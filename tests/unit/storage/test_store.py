@@ -10,7 +10,17 @@ import pytest
 
 from sift.api.errors import Problem, StoreUnavailableError
 from sift.api.ids import CollectionId, first_row
-from sift.storage.database import CACHE_KIBIBYTES, READ_CACHE_KIBIBYTES, Writing, connect, first, reading, run, writing
+from sift.storage.database import (
+    CACHE_KIBIBYTES,
+    READ_CACHE_KIBIBYTES,
+    Writing,
+    connect,
+    first,
+    read_only,
+    reading,
+    run,
+    writing,
+)
 from sift.storage.layout import LAYOUT
 from sift.storage.migrations import Migration, Older
 from sift.storage.store import MISSING_REMEDY, connected, create_store, open_store, read_store
@@ -232,6 +242,21 @@ def test_a_store_on_a_full_disk_is_unavailable_with_a_way_out(tmp_path: Path) ->
         ):
             run(transaction, "INSERT INTO meta(key, value) VALUES ('filler', ?)", ("x" * 100_000,))
     assert refused.value.remedy == "free space on it, then run sift again"
+
+
+def test_a_store_that_cannot_be_opened_says_so_and_names_the_limit_of_open_files(tmp_path: Path) -> None:
+    path = tmp_path / "gone" / "s.sqlite"
+    with (
+        pytest.raises(StoreUnavailableError) as refused,
+        unavailable_if_unusable(path),
+        contextlib.closing(read_only(path)),
+    ):
+        pass
+    assert refused.value.message == f"the store {path} cannot be opened: unable to open database file"
+    assert refused.value.remedy == (
+        "see that its drive is connected and that you may open the file and its folder; if sift has many files open "
+        "at once, raise the open file limit (ulimit -n)"
+    )
 
 
 def test_a_store_of_an_older_layout_is_brought_up_to_this_one_when_opened(tmp_path: Path) -> None:

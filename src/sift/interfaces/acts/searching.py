@@ -6,7 +6,7 @@ from sift.interfaces.acts.acting import Act, Acting
 
 
 def _watching(acting: Acting) -> Watching:
-    return Watching(acting.report, acting.clock, acting.codes, acting.decoded, acting.audience)
+    return Watching(acting.report, acting.clock, acting.codes, acting.decoded, acting.audience, acting.readers_ahead)
 
 
 def _search(acting: Acting, request: SearchKeywords) -> SearchResult:

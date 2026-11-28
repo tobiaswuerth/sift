@@ -48,7 +48,8 @@ diacritics removed, reproduced exactly as a table of every code point's separato
   together cannot reach it are read only where the others bring a passage within reach.
 - The scoring runs in the compiled extension without holding Python's interpreter lock, so searches running at once
   score side by side. It asks Python only for what the store holds: the blocks and lengths a batch of ranges needs,
-  read once a search and kept decoded in the extension's memory, and the documents of the passages it ranks.
+  read once a search and kept decoded in the extension's memory, and the documents of the passages it ranks. The home
+  process keeps what searches decoded for the next ones, up to 512 MiB, until the collection changes.
 - Phrases are bounded by their words, then matched by their positions; a prefix is expanded from the terms of the
   packs between its bounds, counted no further than the most words a search expands. With a time budget, a search
   stops once it is spent and has found anything, returning the best so far marked `partial`.
@@ -102,6 +103,15 @@ and go without the notes linking to them being read again.
   and the vectors' codes, and answers MCP, the UI and the CLI's commands. Searches run side by side, and beside an
   index or an embed, whose transactions they read past; only removing or moving a collection waits for the searches
   reading its store.
+- The queries of one MCP `search` call run at the same time, each within the call's budget, and the questions waiting
+  to be embedded reach the model in one batch.
+- A search reads the rows it needs from a store (exact vectors, the owners of passages, passages, fields and texts)
+  ahead, on up to 4 read-only connections of its own at once, then reads them in its own transaction, so results come
+  from one snapshot while rows not yet in memory are waited for side by side. Lists of fewer than 16 rows are read
+  directly. The home process keeps at most 32 such connections open; a search that finds none free reads as it
+  would without them.
+- On Linux and macOS, `sift serve` raises its soft limit of open files to 10,240, or to the hard limit if that is
+  lower, as many searches at once over many collections hold many store files open.
 - It keeps the embeddings of the last 256 questions and, until anything is written, the results of the last 32
   searches.
 - The UI is rendered on the server, page by page, and runs no scripts.

@@ -9,6 +9,7 @@ from sift.api.jobs import ServedJob
 from sift.app.resident import CodeSource, DecodedSource, decoded_each_search, read_each_time
 from sift.late import late
 from sift.settings import Settings
+from sift.storage.readers import ReaderAllowance
 
 if TYPE_CHECKING:
     from sift.api.serving import WorkerAddress
@@ -52,6 +53,7 @@ class Acting:
     codes: CodeSource = read_each_time
     decoded: DecodedSource = decoded_each_search
     jobs: JobBoard = NO_JOBS
+    readers_ahead: ReaderAllowance | None = None
 
 
 @dataclass(frozen=True, slots=True)

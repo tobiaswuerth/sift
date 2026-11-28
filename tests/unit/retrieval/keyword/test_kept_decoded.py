@@ -2,12 +2,16 @@ import tempfile
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import override
 
 import numpy as np
+import pytest
 
 from sift.domain.codec.postings import HeldBlock, HeldTable, kept_bytes, postings_of
 from sift.domain.query.expressions import Or, Phrase, Term
+from sift.domain.rank.best import Best
 from sift.retrieval.keyword.lists import BlockKey, DecodedLists, opened
+from sift.retrieval.keyword.search import Tuning, planned, prepared, query_of, searched
 from sift.storage.database import Connection, reading
 from tests.keyword_searches import Draws, prose, search
 from tests.keyword_stores import SMALL, applied, opened_store
@@ -66,6 +70,45 @@ def test_a_store_without_documents_searched_beside_another_changes_neither_its_r
         connection.set_trace_callback(None)
     assert (beside, reads(said)) == (alone_found, alone_read)
     assert all(alone_read[table] for table in READS), alone_read
+
+
+class Filed(dict[int, HeldTable]):
+    def __init__(self) -> None:
+        super().__init__()
+        self.filed: list[int] = []
+
+    @override
+    def __setitem__(self, key: int, value: HeldTable, /) -> None:
+        self.filed.append(key)
+        super().__setitem__(key, value)
+
+
+class StoppedError(Exception):
+    pass
+
+
+def stopped() -> bool:
+    raise StoppedError
+
+
+def test_a_table_a_failed_search_filled_further_is_filed_again_to_count_what_it_holds() -> None:
+    lengths = Filed()
+    kept = DecodedLists(lengths, dict[BlockKey, HeldBlock]())
+    widely = Or((Term("w0"), Term("w3"), Term("w7")))
+    tuning = Tuning(first_batch=1, most_batch=1)
+    with store_of(1, 300) as connection:
+        with reading(connection) as transaction:
+            search([opened(transaction, kept)], Term("w20"), 5)
+        (segment,) = lengths
+        table, before = lengths[segment], kept_bytes(lengths[segment])
+        lengths.filed.clear()
+        with reading(connection) as transaction:
+            held = prepared(planned(opened(transaction, kept), widely, tuning))
+            query = query_of(widely, [held])
+            assert query is not None
+            with pytest.raises(StoppedError):
+                searched(held, query, Best(5, by_document=True), tuning, stopped)
+    assert (kept_bytes(table) > before, lengths.filed, lengths[segment] is table) == (True, [segment], True)
 
 
 def test_a_segment_s_lengths_are_one_table_that_the_searches_after_fill_further() -> None:

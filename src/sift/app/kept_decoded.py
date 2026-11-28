@@ -49,6 +49,9 @@ class KeptDecoded:
         with self.lock:
             if self.generations.get((at.store, at.collection)) != at.generation:
                 return
+            held = self.entries.get(key)
+            if held is not None and held[0] is not value and held[1] > size:
+                return
             replaced = self.entries.pop(key, None)
             self.size -= 0 if replaced is None else replaced[1]
             if size > self.budget:

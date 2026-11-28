@@ -12,7 +12,7 @@ from sift.api.search import SearchResult
 from sift.app import hits, searching
 from sift.app.linked import LeftOut
 from sift.app.notes import Note, note_of, read_in
-from sift.app.searching import WATCHING, Wants, Watching
+from sift.app.searching import WATCHING, Watching
 from sift.app.vector_candidates import RESCORING, Rescoring, alike, nearest_hits
 from sift.domain.codec.codes import Floats
 from sift.domain.rank.works import work_of_fields
@@ -59,9 +59,7 @@ def similar(
     like = read_in(named.note.collection, partial(_like, named.note, request.id))
     narrowing = searching.narrowed(home, request, watching.audience, LeftOut(named.note, linking=False))
     with ExitStack() as cleanup:
-        stores = searching.opened(
-            cleanup, narrowing, Wants(model=like.model, vectors_required=True, codes=watching.codes), expired
-        )
+        stores = searching.opened(cleanup, narrowing, watching.wants(model=like.model, vectors_required=True), expired)
         alike(stores, like.model, like.query)
         found = hits.result(stores, nearest_hits(stores, request, like.query, asked, like.work), "vectors")
     return hits.also_unsearched(found, named.unsearched)

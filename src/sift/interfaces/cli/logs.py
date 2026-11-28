@@ -19,7 +19,7 @@ from sift.late import late
 FOLDER = "logs"
 FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 SAID = "sift"
-PARTS = 3
+MOST_OLD_LOGS = 3
 COLUMNS = 120
 HANDLERS = "logging.handlers"
 LEVELS = MappingProxyType({"error": logging.ERROR, "note": logging.WARNING})
@@ -125,7 +125,7 @@ def kept(folder: Path, command: str, now: datetime, heading: str, limits: LogLim
     path = _claimed(folder, f"{command}-{now:%Y-%m-%d_%H%M%S}")
     _pruned(folder, command, limits.kept)
     handlers = late(HANDLERS, Handlers)
-    handler = handlers.RotatingFileHandler(path, APPENDED, limits.most_bytes, PARTS, "utf-8")
+    handler = handlers.RotatingFileHandler(path, APPENDED, limits.most_bytes, MOST_OLD_LOGS, "utf-8")
     handler.setFormatter(logging.Formatter(FORMAT))
     root, said = logging.getLogger(), logging.getLogger(SAID)
     levels, propagates = (root.level, said.level), said.propagate

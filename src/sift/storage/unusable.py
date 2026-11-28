@@ -16,13 +16,20 @@ NOT_WRITABLE = (
     "{what} {path} cannot be written: {error}",
     "see that its drive is connected and writable and that the file is not read-only",
 )
+NOT_OPENED = (
+    "{what} {path} cannot be opened: {error}",
+    (
+        "see that its drive is connected and that you may open the file and its folder; if sift has many files open "
+        "at once, raise the open file limit (ulimit -n)"
+    ),
+)
 UNUSABLE: Mapping[int, tuple[str, str]] = MappingProxyType(
     {
         sqlite3.SQLITE_BUSY: BUSY,
         sqlite3.SQLITE_LOCKED: BUSY,
         sqlite3.SQLITE_FULL: ("the disk holding {what} {path} is full", "free space on it, then run sift again"),
         sqlite3.SQLITE_READONLY: NOT_WRITABLE,
-        sqlite3.SQLITE_CANTOPEN: NOT_WRITABLE,
+        sqlite3.SQLITE_CANTOPEN: NOT_OPENED,
         sqlite3.SQLITE_PERM: NOT_WRITABLE,
         sqlite3.SQLITE_IOERR: ("{what} {path} could not be read or written: {error}", "check the drive it lies on"),
     }

@@ -18,4 +18,4 @@ def search(home: Path, request: SearchKeywords, watching: Watching = WATCHING, t
     )
     expression, looser = parsed(request.query), relaxed(request.query)
     narrowing = searching.narrowed(home, request, watching.audience)
-    return keyword_result(narrowing, request, wanted, (expression, looser), watching.decoded)
+    return keyword_result(narrowing, request, wanted, (expression, looser), watching)

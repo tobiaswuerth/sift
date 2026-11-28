@@ -1,6 +1,6 @@
 use std::mem;
 
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyMemoryError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::pybacked::PyBackedBytes;
 use pyo3::types::PyBytes;
@@ -25,11 +25,10 @@ impl Filling {
     fn new(rows: usize, width: usize) -> PyResult<Self> {
         let size = rows.checked_mul(width).filter(|&size| isize::try_from(size).is_ok());
         let size = size.ok_or_else(|| PyValueError::new_err(TOO_MANY))?;
-        Ok(Self {
-            held: Vec::with_capacity(size),
-            rows,
-            width,
-        })
+        let mut held = Vec::new();
+        held.try_reserve_exact(size)
+            .map_err(|_| PyMemoryError::new_err(TOO_MANY))?;
+        Ok(Self { held, rows, width })
     }
 
     fn extend(&mut self, more: &Bound<'_, PyAny>) -> PyResult<()> {

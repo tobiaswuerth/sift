@@ -96,6 +96,11 @@ def test_codes_are_filled_whole_rows_at_a_time_and_scanned_with_a_query_as_wide(
         measured([held], np.zeros(2, np.uint64))
 
 
+def test_codes_of_more_rows_than_memory_can_hold_are_refused_without_ending_the_process() -> None:
+    with pytest.raises(MemoryError, match="more rows than memory can hold"):
+        filling(1 << 59, 8)
+
+
 @pytest.mark.parametrize("rows, size", [(400_000, 16), (3_000, 8_192)])
 def test_distances_are_scanned_without_a_copy_of_the_codes(rows: int, size: int) -> None:
     rng = np.random.default_rng(5)

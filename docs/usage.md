@@ -365,6 +365,9 @@ command loads what it needs itself.
   command's; stop it to use yours.
 - Writes wait for the searches reading a store, and searches wait for a removal or a move; each store takes one write
   at a time.
+- On Linux and macOS it raises its soft limit of open files to 10,240, or to the hard limit if that is lower. An error
+  that a store cannot be opened and names the open file limit means the hard limit is too low for the searches it
+  runs: raise it (`ulimit -Hn`, or `LimitNOFILE=` for a systemd service).
 - An agent's `reindex` runs as a job: `sift jobs` lists the jobs that run or wait, and `sift jobs --stop 3` stops one at
   its next step, keeping what it wrote.
 - What it says is kept in `SIFT_HOME/logs`, its requests by name and time, without their queries.

@@ -59,6 +59,15 @@ def test_a_value_kept_again_grown_past_the_budget_is_let_go() -> None:
     assert (blocks.get((1, "grows", 0)), kept.size, len(kept.entries)) == (None, 0, 0)
 
 
+def test_a_fuller_value_kept_is_not_replaced_by_a_smaller_other_one_filed_after_it() -> None:
+    kept = KeptDecoded(budget=1 << 20)
+    blocks = kept(A).blocks
+    fuller = arrays(20)
+    blocks[1, "x", 0] = fuller
+    blocks[1, "x", 0] = arrays(2)
+    assert (blocks.get((1, "x", 0)) is fuller, kept.size) == (True, 320 + ENTRY_BYTES)
+
+
 def test_what_a_store_held_at_another_generation_is_let_go_and_other_stores_keep_theirs() -> None:
     kept = KeptDecoded(budget=1 << 20)
     kept(A).blocks[1, "x", 0] = arrays(4)

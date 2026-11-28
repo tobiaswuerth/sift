@@ -78,6 +78,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.domain.text.scans` | `MOST_PAGES` | `50` |
 | `sift.domain.text.tokens` | `MOST_FIELD_CHARACTERS` | `1 << 20` |
 | `sift.inference.accelerator` | `LEAST_BUDGET` | `2 * GIB` |
+| `sift.inference.batches` | `MOST_BATCHES_AHEAD` | `2` |
 | `sift.inference.batches` | `WAITED_SECONDS` | `600.0` |
 | `sift.inference.hub` | `STAMP_BYTES` | `8` |
 | `sift.inference.local` | `MOST_TOKENS` | `1024` |
@@ -99,6 +100,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.ingest.sandbox` | `Patience.base_seconds` | `600.0` |
 | `sift.ingest.sandbox` | `Patience.start_seconds` | `120.0` |
 | `sift.ingest.sandbox` | `Patience.stop_seconds` | `10.0` |
+| `sift.interfaces.cli.logs` | `MOST_OLD_LOGS` | `3` |
 | `sift.interfaces.cli.logs` | `MOST_LOGS_KEPT` | `20` |
 | `sift.interfaces.cli.logs` | `LogLimits.most_bytes` | `16 << 20` |
 | `sift.interfaces.cli.updates` | `TIMEOUT_SECONDS` | `3.0` |
@@ -125,6 +127,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.endpoint` | `LOOK_EVERY_SECONDS` | `0.05` |
 | `sift.interfaces.server.gate` | `ALONE_PATIENCE_SECONDS` | `300.0` |
 | `sift.interfaces.server.gate` | `LOOK_SECONDS` | `0.2` |
+| `sift.interfaces.server.open_files` | `MOST_OPEN_FILES` | `10_240` |
 | `sift.interfaces.server.progress` | `PROGRESS_EVERY_SECONDS` | `0.1` |
 | `sift.interfaces.server.proxy` | `IDLE_SECONDS` | `900` |
 | `sift.interfaces.server.proxy` | `STARTING_SECONDS` | `60.0` |
@@ -169,7 +172,11 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.storage.documents` | `MOST_DESCRIPTION_BYTES` | `512 << 20` |
 | `sift.storage.kept_vectors` | `KEY_BYTES` | `16` |
 | `sift.storage.keyword_lists` | `MOST_POINT` | `0x10FFFF` |
+| `sift.storage.keyword_reads` | `MOST_PARTS_AHEAD` | `2` |
 | `sift.storage.keywords` | `MOST_ROW` | `(1 << 63) - 1` |
+| `sift.storage.readers` | `MOST_READERS_A_STORE` | `4` |
+| `sift.storage.readers` | `FEWEST_ROWS_AHEAD` | `16` |
+| `sift.storage.readers` | `MOST_READERS_AHEAD` | `32` |
 | `sift.storage.readers` | `WAITED_SECONDS` | `600.0` |
 | `sift.storage.writer` | `MOMENT_SECONDS` | `0.5` |
 | `sift.storage.writer` | `ASK_AGAIN_SECONDS` | `0.05` |
