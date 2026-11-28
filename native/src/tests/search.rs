@@ -2,12 +2,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::lists::Block;
-use crate::reading::{LengthsTable, Reached, Segment, length_blocks};
+use crate::reading::{Failure, LengthsTable, Reached, Segment, length_blocks};
 use crate::scoring::Node;
 use crate::search::searched;
 use crate::segment::lengths_written;
-use crate::tests::searching::{Built, GivenLeaf, Posted, built, run, scored, segments};
-use crate::tests::support::refused;
+use crate::tests::searching::{Built, GivenLeaf, Posted, built, failed, run, said, scored, segments};
 
 const A: &[Posted] = &[(1, 1), (5, 3), (6, 2), (9, 1), (14, 1)];
 const A_WHOLE: &[Posted] = &[(40, 2), (47, 1)];
@@ -140,8 +139,20 @@ fn a_search_out_of_time_stops_after_a_batch_once_it_holds_a_passage() -> Result<
     Ok(())
 }
 
-fn refusing(made: Built, saying: &str) -> bool {
-    refused(run(made), saying)
+fn raised(made: Built, saying: &str) -> bool {
+    matches!(failed(made), Some(Failure::Raised(raised)) if raised.to_string() == saying)
+}
+
+fn unsound(made: Built, saying: &str) -> bool {
+    matches!(failed(made), Some(Failure::Unsound(said)) if said.contains(saying))
+}
+
+fn damaged(made: Built, saying: &str) -> bool {
+    matches!(failed(made), Some(Failure::Damaged(said)) if said.contains(saying))
+}
+
+fn lone() -> Vec<Segment> {
+    segments(&[(0, 63, &[])])
 }
 
 fn one_word(segments: Vec<Segment>, whole: &[Posted]) -> Result<Built, String> {
@@ -154,12 +165,11 @@ fn one_word(segments: Vec<Segment>, whole: &[Posted]) -> Result<Built, String> {
 }
 
 #[test]
-fn a_search_whose_reads_fail_or_give_other_than_it_asked_for_is_refused() -> Result<(), String> {
-    let lone = || segments(&[(0, 63, &[])]);
+fn a_search_whose_reads_fail_fails_with_what_they_raised() -> Result<(), String> {
     for name in ["blocks", "lengths", "offered"] {
         let mut made = one_word(lone(), &[(40, 1)])?;
         made.fake.failing = name;
-        assert!(refusing(made, &format!("{name} failed")));
+        assert!(raised(made, &format!("{name} failed")));
     }
     let mut made = built(
         two(),
@@ -168,45 +178,60 @@ fn a_search_whose_reads_fail_or_give_other_than_it_asked_for_is_refused() -> Res
         1,
     )?;
     made.fake.failing = "expired";
-    assert!(refusing(made, "expired failed"));
+    assert!(raised(made, "expired failed"));
+    Ok(())
+}
+
+#[test]
+fn a_search_given_other_than_it_asked_for_or_planned_with_what_it_does_not_hold_is_unsound() -> Result<(), String> {
     for name in ["blocks", "lengths"] {
         let mut made = one_word(lone(), &[(40, 1)])?;
         made.fake.fewer = name;
-        assert!(refusing(made, "other than it asked for"));
+        assert!(unsound(made, "other than it asked for"));
     }
     let mut made = one_word(lone(), &[(40, 1)])?;
     made.fake.lengths.insert((0, 0), Arc::new(vec![1; 3]));
-    assert!(refusing(made, "other than it asked for"));
+    assert!(unsound(made, "other than it asked for"));
+    let mut made = one_word(lone(), &[(40, 1)])?;
+    made.plan.store.parts[0].segment = 3;
+    assert!(unsound(made, "does not hold"));
+    let mut made = one_word(lone(), &[(40, 1)])?;
+    made.plan.batches = (0, 4);
+    assert!(unsound(made, "does not hold"));
+    Ok(())
+}
+
+#[test]
+fn a_search_of_postings_lengths_and_segments_that_disagree_finds_the_keyword_index_damaged() -> Result<(), String> {
     let mut made = one_word(lone(), &[(40, 1)])?;
     made.fake.blocks[0][0] = Arc::new(Block {
         ids: vec![1],
         counts: vec![1],
     });
-    assert!(refusing(made, "fewer postings than its ranges place"));
-    assert!(refusing(
+    assert!(damaged(made, "fewer postings than its ranges place"));
+    assert!(damaged(
         one_word(segments(&[(0, 15, &[]), (20, 63, &[])]), &[(17, 1)])?,
         "outside its segments"
     ));
-    assert!(refusing(
+    assert!(damaged(
         one_word(segments(&[(4, 63, &[])]), &[(40, 1)])?,
         "outside its segments"
     ));
     let mut made = one_word(lone(), &[(40, 1)])?;
     made.plan.store.average = 0.0;
-    assert!(refusing(made, "passages of no length"));
-    let mut made = one_word(lone(), &[(40, 1)])?;
-    made.plan.store.parts[0].segment = 3;
-    assert!(refusing(made, "does not hold"));
-    let mut made = one_word(lone(), &[(40, 1)])?;
-    made.plan.batches = (0, 4);
-    assert!(refusing(made, "does not hold"));
+    assert!(damaged(made, "passages of no length"));
+    Ok(())
+}
+
+#[test]
+fn a_search_whose_threshold_no_range_can_reach_reads_nothing() -> Result<(), String> {
     let made = one_word(lone(), &[(40, 1)])?;
     let (plan, mut fake) = (made.plan, made.fake);
     let reached = Reached {
         threshold: 99.0,
         held: 3,
     };
-    let found = searched(plan, reached, &mut fake).map_err(|failure| failure.to_string())?;
+    let found = searched(plan, reached, &mut fake).map_err(|failure| said(&failure))?;
     assert_eq!((found, fake.offers, fake.asked_blocks.len()), (false, 0, 0));
     Ok(())
 }
@@ -255,9 +280,10 @@ fn rows_of_lengths_come_back_as_a_block_of_lengths_each() -> Result<(), String> 
         .into_iter()
         .map(|(_, row)| row)
         .collect();
-    let found = length_blocks(&rows, 3)?;
+    let found = length_blocks(&rows, 3).map_err(|failure| said(&failure))?;
     let told: Vec<u32> = found.iter().flat_map(|block| block.iter().copied()).collect();
     assert_eq!((found.len(), told), (5, lengths));
-    assert!(refused(length_blocks(&[vec![1u8, 2, 3]], 3), "does not unpack"));
+    let unpacked = length_blocks(&[vec![1u8, 2, 3]], 3);
+    assert!(matches!(unpacked, Err(Failure::Damaged(said)) if said.contains("does not unpack")));
     Ok(())
 }

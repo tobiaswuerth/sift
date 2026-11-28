@@ -143,7 +143,7 @@ fn group_of(remaining: &mut Vec<(i64, f64)>, batch: usize) -> Vec<i64> {
 
 pub fn searched(plan: Plan, reached: Reached, reads: &mut dyn Reads) -> Result<bool, Failure> {
     if !sound(&plan) {
-        return Err(UNPLANNED.into());
+        return Err(Failure::Unsound(UNPLANNED));
     }
     let Plan {
         store,

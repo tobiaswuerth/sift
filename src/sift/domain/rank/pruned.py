@@ -3,12 +3,14 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from sift import _native
+from sift.api.errors import InternalError
 from sift.domain.arrays import Ids
 from sift.domain.codec.postings import HeldRanges, HeldTable
 from sift.domain.errors import DamagedError
 from sift.domain.query.expressions import And, Expression, Leaf, Not, Or, Phrase, Prefix, Term
 
 UNSEARCHED = "nothing is searched for: a query that matches nothing is answered before it gets here"
+UNSOUND_REMEDY = "report it, with the query that met it"
 LEAF, NOT, OR, AND = 0, 1, 2, 3
 
 type ScoringReads = _native.Reads
@@ -87,7 +89,7 @@ def _told(plan: ScoringPlan) -> NativePlan:
 def scored(plan: ScoringPlan, reads: ScoringReads) -> tuple[bool, list[HeldTable]]:
     try:
         return _native.searched(_told(plan), reads)
-    except DamagedError:
-        raise
-    except ValueError as error:
+    except _native.DamagedIndexError as error:
         raise DamagedError(str(error)) from None
+    except _native.UnsoundSearchError as error:
+        raise InternalError(str(error), UNSOUND_REMEDY) from None
