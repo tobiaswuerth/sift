@@ -155,24 +155,25 @@ and long German documents, worse on scientific claims, and faster
 
 ## Performance
 
-Over 45.7 million passages in seven collections (PubMed, OpenAlex, arXiv and bioRxiv abstracts, ACL papers, Swiss
+Over 45.9 million passages in seven collections (PubMed, OpenAlex, arXiv and bioRxiv abstracts, ACL papers, Swiss
 federal law and notes), each question asked for the first time, through `sift serve` with its models loaded, on a
-desktop workstation shared with another workload (median of 8 questions each):
+desktop workstation shared with another workload (sift 2.1.0, median of 8 questions each):
 
 | Use case | MCP tool and mode (command) | Time |
 |---|---|---|
-| A name, an id, a term | `search`, keyword (`sift search`) | 0.16 s |
-| A question, by its keywords | `search`, keyword (`sift search`) | 0.6 s |
-| By meaning | `search`, semantic (`sift vsearch`) | 0.8 s |
-| A question for RAG, reranked on the GPU | `search`, hybrid (`sift query`) | 1.1 s |
-| Documents like one | `related` (`sift similar`) | 0.6 s |
+| A name, an id, a term | `search`, keyword (`sift search`) | 0.13 s |
+| A question, by its keywords | `search`, keyword (`sift search`) | 0.3 s |
+| By meaning | `search`, semantic (`sift vsearch`) | 0.3 s |
+| A question for RAG, reranked on the GPU | `search`, hybrid (`sift query`) | 0.8 s |
+| Documents like one | `related` (`sift similar`) | 0.2 s |
 
-Asked again, with what they read in memory, each takes a fifth to three fifths as long. A hybrid search runs a
-keyword and a semantic search and reranks their best 80 candidates with a cross-encoder on the GPU, which is why it
-takes longest. Once per start, the first semantic or hybrid search of `sift serve` loads the models and the vectors'
-codes, which it then keeps in memory: for those 45.7 million passages, 104 seconds from a cold disk. `sift embed`
-embeds 1,180 abstracts a second on that GPU, after compiling the model for 20 seconds; `sift index` puts 3.3 million
-passages of arXiv in their topical order in two minutes. Every figure and how it was measured:
+Asked again, with what they read in memory, keyword searches take a sixth to a half as long, semantic and hybrid
+searches about half. A hybrid search runs a keyword and a semantic search and reranks their best 80 candidates with a
+cross-encoder on the GPU, which is why it takes longest; five of them in one MCP call take 1.6 s. Once per start, the
+first semantic or hybrid search of `sift serve` loads the models and the vectors' codes, which it then keeps in
+memory: for those passages, 104 seconds from a cold disk. `sift embed` embeds 1,180 abstracts a second on that GPU,
+after compiling the model for 20 seconds; `sift index` puts 3.3 million passages of arXiv in their topical order in
+two minutes. Every figure and how it was measured:
 [benchmarks](https://github.com/tobiaswuerth/sift/blob/main/docs/benchmarks.md).
 
 ## Updating

@@ -14,32 +14,39 @@ models run in bfloat16 on the GPU, as sift runs them.
 
 ## Reference values
 
-Measured on copies of seven collections, 45.7 million passages of abstracts, papers, laws and notes: PubMed 29.9
+Measured on copies of seven collections, 45.9 million passages of abstracts, papers, laws and notes: PubMed 29.9
 million, OpenAlex 12.0 million, arXiv 3.3 million, bioRxiv 0.47 million, the ACL Anthology 0.09 million, Swiss
 federal law 0.08 million and a collection of notes. Another workload shared the CPU (at a lower priority) and the
 GPU throughout.
 
-**Search** over all seven, every passage embedded, through `sift serve` with its models loaded, 10 hits each. Each row
-is the median over 8 questions, of each question's first call and of two more calls asking for 11 and 12 hits, which the
-home process's cache of results cannot answer ("warm": what they read is in memory by then):
+**Search** over all seven, every passage embedded, through `sift serve` of sift 2.1.0 with its models loaded, 10 hits
+each. Each row is the median over 8 questions never asked before, of each question's first call and of two more calls
+asking for 11 and 12 hits, which the home process's cache of results cannot answer ("warm": what they read is in
+memory by then):
 
 | Use case | Mode | First call | Warm |
 |---|---|---|---|
-| A name, an id, a rare term | keyword, one word | 157 ms | 31 ms |
-| A common word ("patients") | keyword, one word | 466 ms | 184 ms |
-| A few words, all required | keyword | 261 ms | 76 ms |
-| A question of 6 to 15 words, by its keywords | keyword | 600 ms | 274 ms |
-| A quoted phrase | keyword | 732 ms | 326 ms |
-| By meaning | semantic | 794 ms | 416 ms |
-| A question for RAG, reranked on the GPU | hybrid | 1.08 s | 0.53 s |
-| More papers like this one | `related` (similar) | 604 ms | 349 ms |
+| A name, an id, a rare term | keyword, one word | 129 ms | 21 ms |
+| A common word ("patients") | keyword, one word | 163 ms | 44 ms |
+| A few words, all required | keyword | 217 ms | 39 ms |
+| A question of 6 to 15 words, by its keywords | keyword | 302 ms | 59 ms |
+| A quoted phrase | keyword | 285 ms | 135 ms |
+| By meaning | semantic | 299 ms | 159 ms |
+| A question for RAG, reranked on the GPU | hybrid | 792 ms | 390 ms |
+| More papers like this one | `related` (similar) | 214 ms | 177 ms |
 
-- **The first semantic search** of a home process reads the codes of every passage's vector, 4.4 GB for 45.7 million,
-  and loads the embedding model: 104 s from a cold disk. Later searches find both in memory.
+- **Five hybrid queries in one MCP call** took 1.6 s (median of 4 calls): they run side by side, their questions are
+  embedded together, and their keyword scoring takes Python's interpreter lock for a few milliseconds only.
+- **Against sift 2.0.0**, measured right after on the same copies with the other half of the questions: a question by
+  its keywords 658 ms first and 293 warm, by meaning 661 and 393, hybrid 1.71 and 0.98 s, similar papers 871 and 763,
+  five hybrid queries in one call 5.0 s. A rare term took the same time; phrases took the same time when both
+  versions were timed on the same phrases.
+- **The first semantic search** of a home process reads the codes of every passage's vector, 4.4 GB here, and loads
+  the embedding model: 104 s from a cold disk (sift 2.0.0). Later searches find both in memory.
 - **A phrase of the commonest words**, such as "in this paper we propose", would read 76 million passages here, more
   than the 10 million a search reads ([limits](limits.md)); it is refused, saying to add a rarer word.
 - **On the CPU alone**, over Swiss federal law and the notes (76,738 passages), a hybrid search took 14 to 23 s a
-  question (median 19 s); keyword search, semantic search and similar documents stayed under 0.2 s.
+  question (median 19 s); keyword search, semantic search and similar documents stayed under 0.2 s (sift 2.0.0).
 
 **Indexing**: reading every file into a new store, then `sift index`, which puts each collection in its topical
 order:
@@ -267,7 +274,7 @@ One bit per dimension, then exact scores, keeps the quality at a sixteenth of th
 more. Ranking by the float query (its values against the codes' signs) needs a quarter of the exact scores Hamming
 distance needs. sift does both, one after the other: Hamming over all codes, the float query over the nearest N
 (3 ms for 10,000), exact scores for its best M. Reading vectors is most of a search's time: 25 ms for 4,000, warm,
-7 ms for 1,000.
+7 ms for 1,000 (sift 2.0.0; since 2.1 a search reads them ahead on several connections at once).
 
 | Hamming nearest N | Float query's best M, scored exactly | Recall@10 | MRR@10 | Hit@10 |
 |---|---|---|---|---|
@@ -300,7 +307,12 @@ distance needs. sift does both, one after the other: Hamming over all codes, the
 - **Searches in the compiled extension:** the lengths of passages, the positions a phrase needs, the blocks a search
   reads and the union a prefix makes are unpacked in Rust, a call for a whole read rather than one a block. Over a
   collection of 2.2 million records, cold, the same hits at every search: a rare word in 15 ms, a question in 43, a
-  phrase in 52, a rare phrase in 126, a phrase of common words in 369 and a prefix of many words in 358.
+  phrase in 52, a rare phrase in 126, a phrase of common words in 369 and a prefix of many words in 358 (sift 2.0.0).
+- **Scoring in the compiled extension:** since 2.1, the extension scores a store's ranges in one call, without
+  Python's interpreter lock. Over copies of PubMed, the ACL Anthology and Swiss federal law (about 30 million
+  passages), the keyword part of a hybrid search took 95 ms instead of 162 for a question never asked before, 52
+  instead of 112 with the files in memory, and held the lock for about 6 ms instead of 52; 30 questions five at a
+  time took 1.1 s instead of 5.4, with the same hits and scores.
 - **Clustering in the compiled extension:** the topical order's k-means measures every code against every centroid
   in one pass on all cores. bioRxiv's 472,612 codes were clustered in 2.1 s where NumPy, a centroid at a time, took
   14.7 s, and into the same order.
