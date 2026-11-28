@@ -69,6 +69,14 @@ fn native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(held::postings_of, module)?)?;
     module.add_function(wrap_pyfunction!(held::kept_bytes, module)?)?;
     module.add_function(wrap_pyfunction!(searching::searched, module)?)?;
+    module.add(
+        "DamagedIndexError",
+        module.py().get_type::<searching::DamagedIndexError>(),
+    )?;
+    module.add(
+        "UnsoundSearchError",
+        module.py().get_type::<searching::UnsoundSearchError>(),
+    )?;
     module.add_function(wrap_pyfunction!(lists::occurrences, module)?)?;
     module.add_function(wrap_pyfunction!(lists::phrase_counts, module)?)?;
     module.add_function(wrap_pyfunction!(lists::summed_by_id, module)?)?;

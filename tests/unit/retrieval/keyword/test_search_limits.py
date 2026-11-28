@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 import numpy as np
@@ -5,7 +6,7 @@ import pytest
 from hypothesis import given
 
 from sift.api.errors import InvalidRequestError
-from sift.domain.arrays import floats, ints
+from sift.domain.arrays import Ids, Mask, floats, ints
 from sift.domain.codec.shape import Shape
 from sift.domain.errors import DamagedError
 from sift.domain.query.expressions import And, Or, Phrase, Prefix, Term
@@ -91,6 +92,32 @@ def test_ranges_outside_their_segment_are_damage(place: int) -> None:
         store.transaction.connection.execute("UPDATE keyword_ranges SET ranges = ?", (far,))
         with pytest.raises(DamagedError, match="outside its segment"):
             search(stores, Term("w0"), 10)
+
+
+@dataclass(frozen=True, slots=True)
+class Raising:
+    error: Exception
+
+    def documents(self, documents: Ids) -> Mask:
+        assert documents.size > 0
+        raise self.error
+
+    def expired(self) -> bool:
+        raise self.error
+
+
+def test_an_error_raised_in_what_a_search_asks_of_its_caller_comes_back_as_it_was() -> None:
+    raising = Raising(ValueError("a sift bug"))
+    with collections([[prose(Draws(np.random.default_rng(7)), 300)]]) as (stores, _):
+        (store,) = stores
+        filtered, held = prepared(planned(store, Term("w0")), allowed=raising), prepared(planned(store, Term("w0")))
+        query = query_of(Term("w0"), [held])
+        assert query is not None
+        with pytest.raises(ValueError, match="a sift bug") as allowing:
+            searched(filtered, query, Best(50), Tuning(first_batch=1))
+        with pytest.raises(ValueError, match="a sift bug") as timing:
+            searched(held, query, Best(50), Tuning(first_batch=1), expired=raising.expired)
+    assert allowing.value is timing.value is raising.error
 
 
 @few(1)

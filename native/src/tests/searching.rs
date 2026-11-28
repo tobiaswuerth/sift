@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io;
 use std::sync::Arc;
 
 use crate::lists::Block;
@@ -39,9 +40,9 @@ pub struct GivenLeaf<'a> {
 }
 
 impl Fake {
-    fn failed(&self, name: &str) -> Result<(), String> {
+    fn failed(&self, name: &str) -> Result<(), Failure> {
         if self.failing == name {
-            return Err(format!("{name} failed"));
+            return Err(Failure::Raised(io::Error::other(format!("{name} failed"))));
         }
         Ok(())
     }
@@ -185,14 +186,30 @@ pub fn built(segments: Vec<Segment>, given: &[GivenLeaf], nodes: Vec<Node>, k: u
     Ok(Built { plan, fake })
 }
 
-pub fn run(made: Built) -> Result<(bool, Fake), String> {
+pub fn said(failure: &Failure) -> String {
+    match failure {
+        Failure::Damaged(said) => said.clone(),
+        Failure::Unsound(said) => (*said).to_owned(),
+        Failure::Raised(raised) => raised.to_string(),
+    }
+}
+
+fn started(made: Built) -> (Result<bool, Failure>, Fake) {
     let Built { plan, mut fake } = made;
     let start = Reached {
         threshold: 0.0,
         held: 0,
     };
-    let cut = searched(plan, start, &mut fake).map_err(|failure| failure.to_string())?;
-    Ok((cut, fake))
+    (searched(plan, start, &mut fake), fake)
+}
+
+pub fn failed(made: Built) -> Option<Failure> {
+    started(made).0.err()
+}
+
+pub fn run(made: Built) -> Result<(bool, Fake), String> {
+    let (found, fake) = started(made);
+    Ok((found.map_err(|failure| said(&failure))?, fake))
 }
 
 pub fn scored(count: i64, bounding: f64) -> f64 {

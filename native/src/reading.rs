@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::error::Error;
+use std::io;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use crate::lists::Block;
@@ -13,8 +13,13 @@ const MISREAD: &str = "the reads of a search gave other than it asked for";
 const UNPLACED: &str = "a block holds fewer postings than its ranges place in it";
 
 pub type LengthBlock = Vec<u32>;
-pub type Failure = Box<dyn Error + Send + Sync>;
 pub type Scored = (Vec<i64>, Vec<f64>);
+
+pub enum Failure {
+    Damaged(String),
+    Unsound(&'static str),
+    Raised(io::Error),
+}
 
 #[derive(Default)]
 pub struct LengthsTable {
@@ -82,8 +87,8 @@ impl LengthsTable {
     }
 }
 
-pub fn length_blocks<R: AsRef<[u8]> + Sync>(rows: &[R], shift: u32) -> Result<Vec<Arc<LengthBlock>>, String> {
-    let found = lengths_read(rows, shift)?;
+pub fn length_blocks<R: AsRef<[u8]> + Sync>(rows: &[R], shift: u32) -> Result<Vec<Arc<LengthBlock>>, Failure> {
+    let found = lengths_read(rows, shift).map_err(Failure::Damaged)?;
     let blocks = found.chunks_exact(size_of::<u32>() << shift).map(|block| {
         let lengths = block.as_chunks::<4>().0.iter().map(|each| u32::from_le_bytes(*each));
         Arc::new(lengths.collect())
@@ -122,7 +127,7 @@ pub fn live(dead: &[i64], places: Vec<i64>, counts: Vec<i64>) -> (Vec<i64>, Vec<
 }
 
 impl Store {
-    fn segment_of(&self, place: i64, near: usize) -> Result<usize, String> {
+    fn segment_of(&self, place: i64, near: usize) -> Result<usize, Failure> {
         let inside = |at: usize| {
             self.segments
                 .get(at)
@@ -132,7 +137,8 @@ impl Store {
             return Ok(near);
         }
         let at = self.segments.partition_point(|held| held.first <= place).checked_sub(1);
-        at.filter(|&at| inside(at)).ok_or_else(|| OUTSIDE.to_owned())
+        at.filter(|&at| inside(at))
+            .ok_or_else(|| Failure::Damaged(OUTSIDE.to_owned()))
     }
 
     fn numbers(&self, part: &Part, ranges: &[usize]) -> Vec<usize> {
@@ -182,7 +188,7 @@ impl<'a> Reader<'a> {
         }
         let found = self.reads.blocks(&missing)?;
         if found.len() != missing.len() {
-            return Err(MISREAD.into());
+            return Err(Failure::Unsound(MISREAD));
         }
         for ((part, number), block) in missing.into_iter().zip(found) {
             self.blocks[part][number] = Some(block);
@@ -190,14 +196,14 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    fn gathered(&self, part: usize, ranges: &[usize]) -> Result<Picked, String> {
+    fn gathered(&self, part: usize, ranges: &[usize]) -> Result<Picked, Failure> {
         let (held, block) = (&self.store.parts[part], self.store.shape.block());
         let (mut places, mut counts) = (Vec::new(), Vec::new());
         for &at in ranges {
             for index in held.ranges.start(at)..held.ranges.ends()[at] {
                 let (found, offset) = (self.blocks[part][index / block].as_ref(), index % block);
                 let posting = found.and_then(|found| found.ids.get(offset).zip(found.counts.get(offset)));
-                let (place, count) = posting.ok_or_else(|| UNPLACED.to_owned())?;
+                let (place, count) = posting.ok_or_else(|| Failure::Damaged(UNPLACED.to_owned()))?;
                 places.push(*place);
                 counts.push(*count);
             }
@@ -208,14 +214,13 @@ impl<'a> Reader<'a> {
 
     pub fn postings(&mut self, wanted: &[(usize, Vec<usize>)]) -> Result<Vec<Picked>, Failure> {
         self.read_blocks(wanted)?;
-        let found: Result<Vec<Picked>, String> = wanted
+        wanted
             .iter()
             .map(|(part, ranges)| self.gathered(*part, ranges))
-            .collect();
-        Ok(found?)
+            .collect()
     }
 
-    fn placed(&self, places: &[i64]) -> Result<Vec<(usize, i64)>, String> {
+    fn placed(&self, places: &[i64]) -> Result<Vec<(usize, i64)>, Failure> {
         let shift = self.store.shape.lengths_shift();
         let (mut found, mut near): (Vec<(usize, i64)>, usize) = (Vec::new(), 0);
         for &place in places {
@@ -251,7 +256,7 @@ impl<'a> Reader<'a> {
         let found = self.reads.lengths(&missing)?;
         let size = 1usize << self.store.shape.lengths_shift();
         if found.len() != missing.len() || found.iter().any(|block| block.len() != size) {
-            return Err(MISREAD.into());
+            return Err(Failure::Unsound(MISREAD));
         }
         for ((segment, number), block) in missing.into_iter().zip(found) {
             self.store.segments[segment].lengths.kept(number, &block);
@@ -260,13 +265,13 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    fn scored(&self, gathered: Picked) -> Result<Scored, String> {
+    fn scored(&self, gathered: Picked) -> Result<Scored, Failure> {
         if gathered.places.is_empty() {
             return Ok((gathered.places, Vec::new()));
         }
         let average = self.store.average;
         if average <= 0.0 {
-            return Err(LENGTHLESS.to_owned());
+            return Err(Failure::Damaged(LENGTHLESS.to_owned()));
         }
         let (shift, mut near) = (self.store.shape.lengths_shift(), 0usize);
         let mask = (1i64 << shift) - 1;
@@ -281,7 +286,6 @@ impl<'a> Reader<'a> {
 
     pub fn scores(&mut self, each: Vec<Picked>) -> Result<Vec<Scored>, Failure> {
         self.read_lengths(&each)?;
-        let found: Result<Vec<Scored>, String> = each.into_iter().map(|gathered| self.scored(gathered)).collect();
-        Ok(found?)
+        each.into_iter().map(|gathered| self.scored(gathered)).collect()
     }
 }
