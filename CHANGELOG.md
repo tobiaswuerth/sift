@@ -6,6 +6,12 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-11-28
+
+Faster searches, and searches that run side by side: keyword scoring and the scan of the vectors' codes run in the
+compiled extension, a search reads the rows it needs ahead, and the queries of one MCP call run at the same time. The
+store layout is that of 2.0, so stores need no upgrade.
+
 ### Fixed
 
 - In a terminal that shows colours, `sift worker` printed the colour codes of its hint on where to set
@@ -113,5 +119,6 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/tobiaswuerth/sift/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/tobiaswuerth/sift/compare/v1.15.2...v2.0.0
