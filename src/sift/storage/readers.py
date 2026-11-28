@@ -11,6 +11,7 @@ from sift.storage.database import Connection, read_only
 
 PARTS = 4
 FEWEST = 16
+MOST_READERS_AHEAD = 32
 WAITED_SECONDS = 600.0
 STUCK_AHEAD = "rows were not read within {seconds:.0f} s: reading the store is stuck"
 STUCK_AHEAD_REMEDY = "search again; if it sticks again, check the drive of the store"
@@ -43,6 +44,24 @@ class ReadPool:
                 connection.close()
 
 
+@dataclass(eq=False, slots=True)
+class ReaderAllowance:
+    most: int = MOST_READERS_AHEAD
+    out: int = 0
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def granted(self, count: int) -> bool:
+        with self.lock:
+            if self.out + count > self.most:
+                return False
+            self.out += count
+            return True
+
+    def given_back(self, count: int) -> None:
+        with self.lock:
+            self.out -= count
+
+
 def readers_of(path: Path, count: int) -> ReadPool:
     with ExitStack() as opening:
         every = [opening.enter_context(closing(read_only(path))) for _ in range(count)]
@@ -72,23 +91,29 @@ class Ahead:
     fewest: int = FEWEST
     opened: Callable[[Path, int], ReadPool] = readers_of
     waited: float = WAITED_SECONDS
+    allowance: ReaderAllowance | None = None
     held: tuple[ReadPool, ThreadPoolExecutor] | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def touched(self, sql: str, keys: Sequence[object]) -> None:
-        if len(keys) < self.fewest:
+        held = self._held() if len(keys) >= self.fewest else None
+        if held is None:
             return
-        readers, pool = self._held()
+        readers, pool = held
         size = -(-len(keys) // min(self.parts, len(keys)))
         pending = [pool.submit(_touched, readers, sql, keys[at : at + size]) for at in range(0, len(keys), size)]
         for each in pending:
             ready(each, self.waited, STUCK_AHEAD, STUCK_AHEAD_REMEDY)
 
-    def _held(self) -> tuple[ReadPool, ThreadPoolExecutor]:
+    def _held(self) -> tuple[ReadPool, ThreadPoolExecutor] | None:
         with self.lock:
-            if self.held is None:
-                pool = ThreadPoolExecutor(self.parts, thread_name_prefix="sift-ahead")
-                self.held = (self.opened(self.path, self.parts), pool)
+            if self.held is None and (self.allowance is None or self.allowance.granted(self.parts)):
+                try:
+                    readers = self.opened(self.path, self.parts)
+                except BaseException:
+                    self._given_back()
+                    raise
+                self.held = (readers, ThreadPoolExecutor(self.parts, thread_name_prefix="sift-ahead"))
             return self.held
 
     def close(self) -> None:
@@ -96,5 +121,12 @@ class Ahead:
             held, self.held = self.held, None
         if held is not None:
             readers, pool = held
-            readers.leave()
-            pool.shutdown(wait=True, cancel_futures=True)
+            try:
+                readers.leave()
+                pool.shutdown(wait=True, cancel_futures=True)
+            finally:
+                self._given_back()
+
+    def _given_back(self) -> None:
+        if self.allowance is not None:
+            self.allowance.given_back(self.parts)

@@ -37,6 +37,7 @@ from sift.interfaces.server.progress import Coalesced
 from sift.interfaces.server.results import KeptResults, Moment
 from sift.settings import Settings
 from sift.storage.catalog import known_collections
+from sift.storage.readers import ReaderAllowance
 from sift.storage.watching import HomeWatch
 
 if TYPE_CHECKING:
@@ -86,6 +87,7 @@ class Serving:
     gate: Gate = field(default_factory=Gate)
     jobs: Jobs = field(default_factory=Jobs)
     clock: Callable[[], float] = time.perf_counter
+    readers_ahead: ReaderAllowance = field(default_factory=ReaderAllowance)
 
 
 def _line(value: Json) -> bytes:
@@ -143,6 +145,7 @@ def _acting(serving: Serving, report: Reporter, audience: Audience) -> Acting:
         serving.codes,
         serving.decoded,
         serving.jobs,
+        serving.readers_ahead,
     )
 
 

@@ -30,6 +30,7 @@ from sift.interfaces.server.app import ALIVE_SECONDS, BODY_SECONDS, LOGGER, Serv
 from sift.interfaces.server.endpoint import SERVER, SERVING, Endpoint, found, own_endpoint, written
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.heads import HeadsInTime
+from sift.interfaces.server.open_files import raise_own_open_files
 from sift.interfaces.server.results import KeptResults
 from sift.interfaces.server.routes import served_app
 from sift.settings import Settings, acting_on
@@ -161,6 +162,7 @@ class Serve:
     body_seconds: float = BODY_SECONDS
     most_connections: int = MOST_CONNECTIONS
     write_endpoint: Callable[[Path, Endpoint], None] = written
+    open_files: Callable[[], None] = raise_own_open_files
 
 
 SERVE = Serve()
@@ -279,6 +281,7 @@ def _leaving_when_idle(running: HomeServer, seconds: int | None, every: float) -
 
 
 def serve(settings: Settings, request: ServeHome, version: str, report: Reporter, how: Serve = SERVE) -> Served:
+    how.open_files()
     with (
         stopped_as_by_ctrl_c(),
         held(settings, request, version, report, how) as running,

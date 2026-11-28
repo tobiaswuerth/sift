@@ -125,6 +125,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.endpoint` | `LOOK_EVERY_SECONDS` | `0.05` |
 | `sift.interfaces.server.gate` | `ALONE_PATIENCE_SECONDS` | `300.0` |
 | `sift.interfaces.server.gate` | `LOOK_SECONDS` | `0.2` |
+| `sift.interfaces.server.open_files` | `MOST_OPEN_FILES` | `10_240` |
 | `sift.interfaces.server.progress` | `PROGRESS_EVERY_SECONDS` | `0.1` |
 | `sift.interfaces.server.proxy` | `IDLE_SECONDS` | `900` |
 | `sift.interfaces.server.proxy` | `STARTING_SECONDS` | `60.0` |
@@ -170,6 +171,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.storage.kept_vectors` | `KEY_BYTES` | `16` |
 | `sift.storage.keyword_lists` | `MOST_POINT` | `0x10FFFF` |
 | `sift.storage.keywords` | `MOST_ROW` | `(1 << 63) - 1` |
+| `sift.storage.readers` | `MOST_READERS_AHEAD` | `32` |
 | `sift.storage.readers` | `WAITED_SECONDS` | `600.0` |
 | `sift.storage.writer` | `MOMENT_SECONDS` | `0.5` |
 | `sift.storage.writer` | `ASK_AGAIN_SECONDS` | `0.05` |

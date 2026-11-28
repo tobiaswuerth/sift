@@ -29,7 +29,7 @@ from sift.storage.database import Reading, abandon, reading
 from sift.storage.keyword_lists import keyword_generation
 from sift.storage.keywords import refuse_stale
 from sift.storage.passing import Passing
-from sift.storage.readers import Ahead
+from sift.storage.readers import Ahead, ReaderAllowance
 from sift.storage.store import read_connected
 from sift.storage.unusable import unavailable_if_unusable
 from sift.storage.vector_meta import left, model_of, width_held
@@ -41,18 +41,6 @@ OUT_OF_TIME = "not searched: the budget was spent before its vectors were read"
 OUT_OF_TIME_REMEDY = "give the search more seconds, or none"
 
 type Clock = Callable[[], float]
-
-
-@dataclass(frozen=True, slots=True)
-class Watching:
-    report: Reporter = unreported
-    clock: Clock = time.perf_counter
-    codes: CodeSource = read_each_time
-    decoded: DecodedSource = decoded_each_search
-    audience: Audience = Audience.PEOPLE
-
-
-WATCHING = Watching()
 
 
 class ScoredChunk(Protocol):
@@ -92,6 +80,23 @@ class Wants:
     vectors_required: bool = False
     codes: CodeSource = read_each_time
     decoded: DecodedSource = decoded_each_search
+    readers_ahead: ReaderAllowance | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Watching:
+    report: Reporter = unreported
+    clock: Clock = time.perf_counter
+    codes: CodeSource = read_each_time
+    decoded: DecodedSource = decoded_each_search
+    audience: Audience = Audience.PEOPLE
+    readers_ahead: ReaderAllowance | None = None
+
+    def wants(self, *, keywords: bool = False, model: str | None = None, vectors_required: bool = False) -> Wants:
+        return Wants(keywords, model, vectors_required, self.codes, self.decoded, self.readers_ahead)
+
+
+WATCHING = Watching()
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -271,7 +276,7 @@ def _searching(one: Collection, asked: Narrowing, wants: Wants) -> Searching | N
     resources = ExitStack()
     with unavailable_if_unusable(one.store):
         try:
-            ahead = resources.enter_context(closing(Ahead(one.store)))
+            ahead = resources.enter_context(closing(Ahead(one.store, allowance=wants.readers_ahead)))
             connection = resources.enter_context(read_connected(one.store, one.id))
             transaction = resources.enter_context(reading(connection, ahead))
             found = condition_in(asked, one, transaction)

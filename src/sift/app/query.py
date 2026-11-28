@@ -16,7 +16,7 @@ from sift.app import hits, searching
 from sift.app.hits import Retrieved, read
 from sift.app.keyword_candidates import Wanted, found
 from sift.app.loading import prepared
-from sift.app.searching import WATCHING, Open, Searching, Wants, Watching, despite_losses
+from sift.app.searching import WATCHING, Open, Searching, Watching, despite_losses
 from sift.app.vector_candidates import (
     QUERY_REMEDY,
     RESCORING,
@@ -231,7 +231,7 @@ def query(
         stores = searching.opened(
             cleanup,
             narrowing,
-            Wants(keywords=True, model=models.name, codes=watching.codes, decoded=watching.decoded),
+            watching.wants(keywords=True, model=models.name),
             expired,
         )
         keywords = _any_word(request.query)

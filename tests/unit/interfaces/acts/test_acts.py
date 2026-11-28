@@ -1,4 +1,5 @@
 import dataclasses
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast, get_type_hints
 
@@ -24,9 +25,11 @@ from sift.interfaces.acts.links import LINKS
 from sift.interfaces.acts.searching import MENTIONS, QUERY, SEARCH, SIMILAR, VSEARCH
 from sift.interfaces.server.handled import HANDLED, for_agents, for_pages
 from sift.settings import Settings
+from sift.storage.readers import PARTS
 from tests.files import write
-from tests.homes import collection, indexed, quiet
+from tests.homes import collection, home_of, indexed, quiet
 from tests.models import Hashed
+from tests.readers_ahead import KESTRELS, MANY, Counted
 from tests.serving import VERSION
 from tests.workers import LOOPBACK, nobody_listens
 
@@ -128,3 +131,18 @@ def test_the_models_are_this_machine_s_unless_a_worker_is_named(tmp_path: Path) 
     assert isinstance(local, Deferred)
     assert isinstance(remote, Remote)
     assert ((local.model, local.reranker), remote.worker) == ((here.embed_model, here.rerank_model), there.embed_remote)
+
+
+SEARCH_ACTS: dict[str, Callable[[Acting], SearchResult]] = {
+    "search": lambda acting: SEARCH.run(acting, SearchKeywords("kestrel", k=MANY)),
+    "vsearch": lambda acting: VSEARCH.run(acting, SearchVectors("kestrel", k=MANY)),
+    "query": lambda acting: QUERY.run(acting, SearchHybrid("kestrel", k=MANY)),
+}
+
+
+@pytest.mark.parametrize("name", sorted(SEARCH_ACTS))
+def test_a_search_act_reads_ahead_on_the_readers_its_acting_allows(tmp_path: Path, name: str) -> None:
+    home, allowance = home_of(tmp_path, KESTRELS, embedded=Hashed()), Counted()
+    acting = Acting(Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, Audience.AGENTS)
+    found = SEARCH_ACTS[name](dataclasses.replace(acting, readers_ahead=allowance))
+    assert (len(found.hits), allowance.asked, allowance.out) == (MANY, [PARTS], 0)

@@ -9,7 +9,7 @@ from typing import cast
 import pytest
 
 from sift.api.errors import StoreUnavailableError
-from sift.storage.readers import STUCK_AHEAD_REMEDY, Ahead, ReadPool, readers_of
+from sift.storage.readers import MOST_READERS_AHEAD, STUCK_AHEAD_REMEDY, Ahead, ReaderAllowance, ReadPool, readers_of
 from tests.waits import crossed, waited
 
 ROWS = "SELECT count(*) FROM rows WHERE id IN (SELECT value FROM json_each(?))"
@@ -26,6 +26,14 @@ def store(tmp_path: Path) -> Path:
         connection.execute("CREATE TABLE rows(id INTEGER PRIMARY KEY, text TEXT NOT NULL)")
         connection.executemany("INSERT INTO rows VALUES (?, ?)", [(n, f"row {n}") for n in range(100)])
     return path
+
+
+def counting(opened: list[int]) -> Opener:
+    def counted(path: Path, count: int) -> ReadPool:
+        opened.append(count)
+        return readers_of(path, count)
+
+    return counted
 
 
 def with_met(met: Callable[[str], int]) -> Opener:
@@ -57,12 +65,7 @@ def test_rows_read_ahead_are_split_among_readers_that_read_them_at_the_same_time
 
 def test_a_few_rows_are_left_to_the_search_to_read(store: Path) -> None:
     opened = list[int]()
-
-    def counted(path: Path, count: int) -> ReadPool:
-        opened.append(count)
-        return readers_of(path, count)
-
-    ahead = Ahead(store, parts=4, fewest=16, opened=counted)
+    ahead = Ahead(store, parts=4, fewest=16, opened=counting(opened))
     ahead.touched(ROWS, list(range(15)))
     ahead.close()
     assert opened == []
@@ -85,6 +88,32 @@ def test_readers_are_opened_once_and_let_go_on_closing(store: Path) -> None:
     for connection in readers.every:
         with pytest.raises(sqlite3.ProgrammingError, match="closed"):
             connection.execute("SELECT 1")
+
+
+def test_searches_at_once_read_ahead_on_no_more_readers_than_are_allowed_and_give_them_back(store: Path) -> None:
+    opened, allowance = list[int](), ReaderAllowance(3)
+    first, second = (Ahead(store, parts=2, fewest=1, opened=counting(opened), allowance=allowance) for _ in range(2))
+    first.touched(ROWS, list(range(10)))
+    second.touched(ROWS, list(range(10)))
+    assert (opened, allowance.out) == ([2], 2)
+    first.close()
+    second.touched(ROWS, list(range(10)))
+    assert (opened, allowance.out) == ([2, 2], 2)
+    second.close()
+    assert allowance.out == 0
+
+
+def test_readers_that_cannot_be_opened_are_given_back_to_be_allowed_again(tmp_path: Path) -> None:
+    allowance = ReaderAllowance(2)
+    ahead = Ahead(tmp_path / "gone" / "store.sqlite", parts=2, fewest=1, allowance=allowance)
+    with pytest.raises(sqlite3.OperationalError, match="unable to open"):
+        ahead.touched(ROWS, [1, 2])
+    ahead.close()
+    assert allowance.out == 0
+
+
+def test_a_process_allows_32_readers_ahead_and_a_search_alone_is_bound_by_none() -> None:
+    assert (ReaderAllowance().most, MOST_READERS_AHEAD, Ahead(Path("store.sqlite")).allowance) == (32, 32, None)
 
 
 def test_a_read_ahead_that_fails_says_so(store: Path) -> None:

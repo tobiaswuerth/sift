@@ -6,8 +6,7 @@ from sift.api.errors import field_at_fault
 from sift.api.search import Options, SearchResult
 from sift.app import hits
 from sift.app.linked import Narrowing
-from sift.app.resident import DecodedSource, decoded_each_search
-from sift.app.searching import Open, Ranked, Wants, despite_losses, opened
+from sift.app.searching import WATCHING, Open, Ranked, Watching, despite_losses, opened
 from sift.domain.query.expressions import NOTHING, Expression
 from sift.domain.rank.best import Best
 from sift.retrieval.keyword.leaves import PHRASE_REMEDY, Expired
@@ -81,10 +80,10 @@ def keyword_result(
     request: Options,
     wanted: Wanted,
     expressions: tuple[Expression, Expression | None],
-    decoded: DecodedSource = decoded_each_search,
+    watching: Watching = WATCHING,
 ) -> SearchResult:
     with ExitStack() as cleanup:
-        stores = opened(cleanup, narrowing, Wants(keywords=True, decoded=decoded))
+        stores = opened(cleanup, narrowing, watching.wants(keywords=True))
         rank = partial(_ranked, stores, wanted, expressions)
         more = partial(_in_time, wanted.expired)
         answered = despite_losses(partial(hits.answered, stores, rank, request, more=more))
