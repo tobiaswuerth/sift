@@ -17,7 +17,7 @@ DOCUMENTS = """SELECT id, substr(title, 1, ?) AS title, substr(meta, 1, ?) AS me
                WHERE id IN (SELECT value FROM json_each(?))"""
 DOCUMENTS_AT_ONCE = """SELECT json_group_array(json_array(id, substr(title, 1, ?), substr(meta, 1, ?)))
                        FROM keyword_documents WHERE id IN (SELECT value FROM json_each(?))"""
-AHEAD = 2
+MOST_PARTS_AHEAD = 2
 MISSING = "the document of a passage is missing from the store"
 STUCK = "passages were not read within {seconds:.0f} s: reading the store is stuck"
 STUCK_REMEDY = (
@@ -99,7 +99,7 @@ def read_ahead(
             connections.given_back(connection)
 
     pool = ThreadPoolExecutor(readers, thread_name_prefix="sift-read")
-    ahead = readers * AHEAD
+    ahead = readers * MOST_PARTS_AHEAD
 
     def each(pending: deque["Future[Passages]"]) -> Iterator[Passages]:
         for at in range(len(parts)):

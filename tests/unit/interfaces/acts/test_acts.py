@@ -25,7 +25,7 @@ from sift.interfaces.acts.links import LINKS
 from sift.interfaces.acts.searching import MENTIONS, QUERY, SEARCH, SIMILAR, VSEARCH
 from sift.interfaces.server.handled import HANDLED, for_agents, for_pages
 from sift.settings import Settings
-from sift.storage.readers import PARTS
+from sift.storage.readers import MOST_READERS_A_STORE
 from tests.files import write
 from tests.homes import collection, home_of, indexed, quiet
 from tests.models import Hashed
@@ -145,4 +145,4 @@ def test_a_search_act_reads_ahead_on_the_readers_its_acting_allows(tmp_path: Pat
     home, allowance = home_of(tmp_path, KESTRELS, embedded=Hashed()), Counted()
     acting = Acting(Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, Audience.AGENTS)
     found = SEARCH_ACTS[name](dataclasses.replace(acting, readers_ahead=allowance))
-    assert (len(found.hits), allowance.asked, allowance.out) == (MANY, [PARTS], 0)
+    assert (len(found.hits), allowance.asked, allowance.out) == (MANY, [MOST_READERS_A_STORE], 0)

@@ -1,4 +1,3 @@
-import threading
 import tracemalloc
 
 import numpy as np
@@ -141,20 +140,6 @@ def test_a_scan_without_a_filter_holds_a_few_bytes_a_code_beside_the_codes_howev
     finally:
         tracemalloc.stop()
     assert peak < BYTES_A_CODE * 200_000
-
-
-def test_a_scan_of_few_codes_starts_no_thread() -> None:
-    held, exact = stores(23, [500, 300], 64)
-    query = unit(np.random.default_rng(24).normal(size=64))
-    before = threading.active_count()
-    seen: list[int] = []
-
-    def counting(store: int, chunks: Ids) -> tuple[Ids, Halves]:
-        seen.append(threading.active_count())
-        return reader(exact)(store, chunks)
-
-    assert nearest(held, query, 5, Reads(counting), rescore=800) == tuple(brute(exact, query, 5))
-    assert seen == [before, before]
 
 
 def exact_stores(seed: int, sizes: list[int], width: int) -> tuple[list[Coded], list[tuple[Ids, Halves]]]:

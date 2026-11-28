@@ -10,7 +10,7 @@ from sift.api.errors import ModelUnavailableError
 from sift.domain.arrays import ints
 from sift.domain.codec.codes import Floats
 
-AHEAD = 2
+MOST_BATCHES_AHEAD = 2
 WAITED_SECONDS = 600.0
 STUCK = "a batch was not ready within {seconds:.0f} s: the tokenizer is stuck"
 STUCK_REMEDY = "stop sift and embed again: what it embedded so far is kept"
@@ -46,13 +46,13 @@ def _ready[P](future: "Future[P]", waited: float) -> P:
 @contextmanager
 def _ahead[P](prepare: Callable[[list[str]], P], parts: Sequence[list[str]], waited: float) -> Generator[Iterator[P]]:
     pool = ThreadPoolExecutor(1, thread_name_prefix="sift-prepare")
-    pending = deque(pool.submit(prepare, part) for part in parts[:AHEAD])
+    pending = deque(pool.submit(prepare, part) for part in parts[:MOST_BATCHES_AHEAD])
 
     def taken() -> Iterator[P]:
         for at in range(len(parts)):
             future = pending.popleft()
-            if at + AHEAD < len(parts):
-                pending.append(pool.submit(prepare, parts[at + AHEAD]))
+            if at + MOST_BATCHES_AHEAD < len(parts):
+                pending.append(pool.submit(prepare, parts[at + MOST_BATCHES_AHEAD]))
             yield _ready(future, waited)
 
     try:

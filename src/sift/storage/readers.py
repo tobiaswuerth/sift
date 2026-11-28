@@ -9,8 +9,8 @@ from pathlib import Path
 from sift.api.errors import StoreUnavailableError
 from sift.storage.database import Connection, read_only
 
-PARTS = 4
-FEWEST = 16
+MOST_READERS_A_STORE = 4
+FEWEST_ROWS_AHEAD = 16
 MOST_READERS_AHEAD = 32
 WAITED_SECONDS = 600.0
 STUCK_AHEAD = "rows were not read within {seconds:.0f} s: reading the store is stuck"
@@ -42,6 +42,7 @@ class ReadPool:
                 connection.interrupt()
             for connection in self.idle:
                 connection.close()
+            self.idle.clear()
 
 
 @dataclass(eq=False, slots=True)
@@ -87,8 +88,8 @@ def _touched(readers: ReadPool, sql: str, keys: Sequence[object]) -> None:
 @dataclass(eq=False, slots=True)
 class Ahead:
     path: Path
-    parts: int = PARTS
-    fewest: int = FEWEST
+    parts: int = MOST_READERS_A_STORE
+    fewest: int = FEWEST_ROWS_AHEAD
     opened: Callable[[Path, int], ReadPool] = readers_of
     waited: float = WAITED_SECONDS
     allowance: ReaderAllowance | None = None
@@ -123,7 +124,7 @@ class Ahead:
             readers, pool = held
             try:
                 readers.leave()
-                pool.shutdown(wait=True, cancel_futures=True)
+                pool.shutdown(wait=False, cancel_futures=True)
             finally:
                 self._given_back()
 

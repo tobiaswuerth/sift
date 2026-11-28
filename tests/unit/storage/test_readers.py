@@ -3,6 +3,7 @@ import sqlite3
 import threading
 from collections.abc import Callable, Generator
 from contextlib import closing
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
@@ -125,25 +126,53 @@ def test_a_read_ahead_that_fails_says_so(store: Path) -> None:
         ahead.close()
 
 
-@pytest.fixture
-def stuck() -> Generator[threading.Event]:
-    let_go = threading.Event()
-    yield let_go
-    let_go.set()
+@dataclass(frozen=True, slots=True)
+class Stuck:
+    entered: threading.Event = field(default_factory=threading.Event)
+    let_go: threading.Event = field(default_factory=threading.Event)
+    done: threading.Event = field(default_factory=threading.Event)
 
-
-def test_rows_not_read_ahead_in_time_say_reading_the_store_is_stuck(store: Path, stuck: threading.Event) -> None:
-    entered = threading.Event()
-
-    def met(_part: str) -> int:
-        entered.set()
-        waited(stuck)
+    def met(self, _part: str) -> int:
+        self.entered.set()
+        try:
+            waited(self.let_go)
+        finally:
+            self.done.set()
         return 0
 
-    ahead = Ahead(store, parts=1, fewest=1, opened=with_met(met), waited=0.05)
+
+@pytest.fixture
+def stuck() -> Generator[Stuck]:
+    held = Stuck()
+    yield held
+    held.let_go.set()
+
+
+def test_rows_not_read_ahead_in_time_say_reading_the_store_is_stuck(store: Path, stuck: Stuck) -> None:
+    ahead = Ahead(store, parts=1, fewest=1, opened=with_met(stuck.met), waited=0.05)
     with pytest.raises(StoreUnavailableError, match="not read within 0 s") as refused:
         ahead.touched(MET, [1, 2])
-    waited(entered)
-    stuck.set()
+    waited(stuck.entered)
+    stuck.let_go.set()
     ahead.close()
     assert refused.value.remedy == STUCK_AHEAD_REMEDY
+
+
+def test_a_search_whose_read_ahead_is_stuck_closes_at_once_and_gives_its_readers_back(
+    store: Path, stuck: Stuck
+) -> None:
+    allowance = ReaderAllowance(1)
+    ahead = Ahead(store, parts=1, fewest=1, opened=with_met(stuck.met), waited=0.05, allowance=allowance)
+    with pytest.raises(StoreUnavailableError, match="reading the store is stuck"):
+        ahead.touched(MET, [1, 2])
+    waited(stuck.entered)
+    ahead.close()
+    assert (stuck.done.is_set(), allowance.out) == (False, 0)
+    stuck.let_go.set()
+    waited(stuck.done)
+
+
+def test_readers_left_are_never_handed_out_again(store: Path) -> None:
+    readers = readers_of(store, 2)
+    readers.leave()
+    assert readers.idle == []

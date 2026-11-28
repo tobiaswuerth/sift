@@ -13,7 +13,7 @@ RAISED_IN_A_PROCESS = """
 import resource
 from sift.interfaces.server.open_files import raise_open_files, system_limits
 hard = resource.getrlimit(resource.RLIMIT_NOFILE)[1]
-resource.setrlimit(resource.RLIMIT_NOFILE, (256, hard))
+resource.setrlimit(resource.RLIMIT_NOFILE, (256 if hard == resource.RLIM_INFINITY else min(256, hard), hard))
 raise_open_files(system_limits())
 print(resource.getrlimit(resource.RLIMIT_NOFILE)[0], hard)
 """

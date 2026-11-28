@@ -15,22 +15,24 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 - Ctrl+C, or a signal to stop, that reached `sift serve` after it wrote the file saying where it listens but before
   it began to answer could end it with exit code 130 or 1, at times leaving that file behind, or leave it hanging. It
   now stops as at any other time.
+- A signal to stop `sift serve` that arrived while it was queuing, starting or ending a job could leave it hanging.
 
 ### Changed
 
 - Semantic and hybrid search scan the vectors' codes in the compiled extension, on all cores and without copying
   them: over tens of millions of passages, that part of a search takes about half as long.
 - Over MCP, the queries of one `search` call run at the same time instead of one after another, each within the
-  call's whole budget, and questions waiting to be embedded reach the model together: a call of several queries
-  takes about half as long.
+  call's whole budget rather than a share of it, and questions waiting to be embedded reach the model together: a
+  call of several queries takes about half as long.
 - A search reads the vectors, passages and texts it needs ahead on a few connections of its own at once, then reads
   them in its own transaction: rows not yet in memory are waited for side by side instead of one after another.
   The home process keeps at most 32 such connections open at once; a search that finds none free reads as before.
 - Keyword search scores in the compiled extension, without holding Python's interpreter lock: searches running at
   once, such as the queries of one MCP call, no longer wait for each other, and a search spends about half the CPU
   time it did. Hits and their scores are unchanged.
-- `sift serve` raises its soft limit of open files to 10,240, or to the hard limit if that is lower, so that many
-  searches at once over many collections do not run out of files where the default is low, such as 256 on macOS.
+- On Linux and macOS, `sift serve` raises its soft limit of open files to 10,240, or to the hard limit if that is
+  lower, so that many searches at once over many collections do not run out of files where the default is low, such
+  as 256 on macOS.
 
 ## [2.0.0] - 2026-11-28
 

@@ -32,7 +32,7 @@ class HeldJob:
 @dataclass(slots=True, eq=False)
 class Jobs:
     clock: Callable[[], float] = time.perf_counter
-    lock: threading.Lock = field(default_factory=threading.Lock)
+    lock: threading.RLock = field(default_factory=threading.RLock)
     held: dict[int, HeldJob] = field(default_factory=dict[int, HeldJob])
     numbers: Iterator[int] = field(default_factory=_numbers)
 

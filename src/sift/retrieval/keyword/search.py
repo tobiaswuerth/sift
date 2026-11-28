@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from sift.api.ids import ChunkId, DocumentId
 from sift.domain.arrays import ints
+from sift.domain.codec.postings import HeldTable
 from sift.domain.errors import DamagedError
 from sift.domain.query.expressions import Expression, Leaf, Phrase, Prefix, Term, leaves
 from sift.domain.rank import pruned
@@ -133,10 +134,19 @@ def query_of(expression: Expression, each: Sequence[Prepared]) -> Query | None:
 def searched(held: Prepared, query: Query, best: Best, tuning: Tuning = TUNING, expired: Expired = never) -> Searched:
     plan, parts = plan_of(held.store, query, held.lists, best, (tuning.first_batch, tuning.most_batch))
     reads = ListReads(held.store, parts, best, held.allowed, expired)
-    cut, tables = pruned.scored(plan, reads)
-    for segment, table in zip(held.store.segments, tables, strict=True):
-        held.store.decoded.lengths[segment.id] = table
+    try:
+        cut, tables = pruned.scored(plan, reads)
+    except BaseException:
+        _filed(held.store, [each.lengths for each in plan.segments])
+        raise
+    _filed(held.store, tables)
     return Searched(reads.best, cut)
+
+
+def _filed(store: Opened, tables: Sequence[HeldTable | None]) -> None:
+    kept = {each.id: table for each, table in zip(store.segments, tables, strict=True) if table is not None}
+    for segment, table in kept.items():
+        store.decoded.lengths[segment] = table
 
 
 def found_in(best: Best) -> tuple[FoundChunk, ...]:

@@ -39,3 +39,7 @@ def raise_open_files(limits: FileLimits | None, wanted: int = MOST_OPEN_FILES) -
 
 def raise_own_open_files() -> None:
     raise_open_files(system_limits())
+
+
+def open_files_kept() -> None:
+    return None

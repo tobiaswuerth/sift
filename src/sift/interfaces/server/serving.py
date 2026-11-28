@@ -30,7 +30,7 @@ from sift.interfaces.server.app import ALIVE_SECONDS, BODY_SECONDS, LOGGER, Serv
 from sift.interfaces.server.endpoint import SERVER, SERVING, Endpoint, found, own_endpoint, written
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.heads import HeadsInTime
-from sift.interfaces.server.open_files import raise_own_open_files
+from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
 from sift.interfaces.server.results import KeptResults
 from sift.interfaces.server.routes import served_app
 from sift.settings import Settings, acting_on
@@ -162,10 +162,10 @@ class Serve:
     body_seconds: float = BODY_SECONDS
     most_connections: int = MOST_CONNECTIONS
     write_endpoint: Callable[[Path, Endpoint], None] = written
-    open_files: Callable[[], None] = raise_own_open_files
+    open_files: Callable[[], None] = open_files_kept
 
 
-SERVE = Serve()
+SERVE = Serve(open_files=raise_own_open_files)
 
 
 @contextmanager
@@ -178,9 +178,11 @@ def reading_pool(workers: int) -> Generator[ThreadPoolExecutor]:
 
 
 @contextmanager
-def _signals_sent_to(handler: Callable[[int, FrameType | None], None], signals: tuple[int, ...]) -> Generator[None]:
-    kept = {each: signal.signal(each, handler) for each in signals}
+def signals_sent_to(handler: Callable[[int, FrameType | None], None], signals: tuple[int, ...]) -> Generator[None]:
+    kept: dict[int, signal.Handlers | int | Callable[[int, FrameType | None], object] | None] = {}
     try:
+        for each in signals:
+            kept[each] = signal.signal(each, handler)
         yield
     finally:
         for each, previous in kept.items():
@@ -251,7 +253,7 @@ def _interrupted(_signal: int, _frame: FrameType | None) -> None:
 
 
 def stopped_as_by_ctrl_c() -> AbstractContextManager[None]:
-    return _signals_sent_to(_interrupted, STOPPING_SIGNALS)
+    return signals_sent_to(_interrupted, STOPPING_SIGNALS)
 
 
 def watched_leaving(running: HomeServer, seconds: int, stop: threading.Event, every: float) -> None:
@@ -285,7 +287,7 @@ def serve(settings: Settings, request: ServeHome, version: str, report: Reporter
     with (
         stopped_as_by_ctrl_c(),
         held(settings, request, version, report, how) as running,
-        _signals_sent_to(running.server.handle_exit, (signal.SIGINT, *STOPPING_SIGNALS)),
+        signals_sent_to(running.server.handle_exit, (signal.SIGINT, *STOPPING_SIGNALS)),
         listing(running, how.write_endpoint),
         _leaving_when_idle(running, request.idle_exit, how.idle_every),
     ):
