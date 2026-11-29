@@ -15,19 +15,10 @@ from sift.api.errors import ModelUnavailableError
 from sift.domain.query.grammar import MOST_QUERY_CHARS
 from sift.inference.accelerator import CPU, Machine
 from sift.inference.held import Embedder, Loaded, OnDevice, Ranker
-from sift.inference.local import (
-    BROKEN_REMEDY,
-    UNLOADED_REMEDY,
-    Local,
-    LocalHost,
-    loading,
-    local,
-    unloaded,
-    width_of,
-    within_memory,
-)
+from sift.inference.local import Local, LocalHost, local, width_of
 from sift.inference.models import Models
 from sift.inference.prepared import ModelsPrepared
+from sift.inference.unavailable import BROKEN_REMEDY, UNLOADED_REMEDY, loading, unloaded, within_memory
 from tests.models import Hashed
 from tests.tiny_model import POSITIONS, WIDTH, tiny_models, tiny_prompted, tiny_routed, tiny_static
 from tests.unit.inference.states import placed

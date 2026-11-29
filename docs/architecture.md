@@ -108,6 +108,9 @@ and go without the notes linking to them being read again.
   and the vectors' codes, and answers MCP, the UI and the CLI's commands. Searches run side by side, and beside an
   index or an embed, whose transactions they read past; only removing or moving a collection waits for the searches
   reading its store.
+- The models run one batch at a time. A search's question and its candidates to rerank go before an embed's next
+  batch, so a search waits for at most the batch running; while the model compiles, searches run it as it is, and it
+  stays on the GPU, however long it was idle, until it is compiled.
 - The queries of one MCP `search` call run at the same time, each within the call's budget, and the questions waiting
   to be embedded reach the model in one batch.
 - A search reads the rows it needs from a store (exact vectors, the owners of passages, passages, fields and texts)

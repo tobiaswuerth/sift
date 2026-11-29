@@ -37,6 +37,9 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
   while the reranker read it, and every other search of the process with it. The query and each passage now reach
   the reranker cut to 8 characters per token it reads (8,192 for 1,024 tokens), which leaves what it reads of prose
   as it was.
+- In `sift serve`, a search waited while an embed ran: for a whole call of 1,024 passages (about 2 s on a GPU, and
+  minutes on the CPU), and for 20 to 60 s while the model compiled. Its question and its reranking now go between
+  the embed's batches, and while the model compiles, searches run it as it is.
 - The help and the guides said that a hybrid search takes `k` candidates of each kind when `k` is larger than
   `--candidates`, and that pages follow each other. A page whose offset plus `k` reaches the candidates in fact takes
   one more than that, reranked anew, so it may repeat or skip hits of the pages before; they now say so, and that
