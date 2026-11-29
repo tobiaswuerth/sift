@@ -1,27 +1,32 @@
 import dataclasses
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast, get_type_hints
 
 import pytest
 
+from sift.api.browsing import BrowseFolder
 from sift.api.collections import AddCollection, Audience, ShowStatus
 from sift.api.documents import GetDocuments, WantedDocument
 from sift.api.embedding import CollectionEmbedded, EmbedCollections, Embedded, EmbedResult
 from sift.api.errors import InvalidRequestError, ModelUnavailableError, NotFoundError
-from sift.api.links import FindMentions, FindSimilar, ShowLinks
+from sift.api.jobs import ListJobs
+from sift.api.links import FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.reindexing import ReindexFiles
 from sift.api.search import SearchHybrid, SearchKeywords, SearchResult, SearchVectors
 from sift.api.serving import WorkerAddress
+from sift.api.wire import encoded
 from sift.app.collections import add
 from sift.app.embedding import embed
 from sift.inference.loading import Deferred
 from sift.inference.remote import Remote
 from sift.interfaces.acts import collections, indexing, jobs, links, searching
 from sift.interfaces.acts.acting import Act, Acting, fresh_models
-from sift.interfaces.acts.collections import GET, STATUS
+from sift.interfaces.acts.collections import BROWSE, GET, STATUS
 from sift.interfaces.acts.indexing import REINDEX
-from sift.interfaces.acts.links import LINKS
+from sift.interfaces.acts.jobs import JOBS
+from sift.interfaces.acts.links import LINKS, UNRESOLVED
 from sift.interfaces.acts.searching import MENTIONS, QUERY, SEARCH, SIMILAR, VSEARCH
 from sift.interfaces.server.handled import HANDLED, for_agents, for_pages
 from sift.settings import Settings
@@ -81,6 +86,65 @@ def test_every_act_an_agent_reaches_keeps_to_the_collections_it_may_see(agents: 
     for each in asked_of:
         with pytest.raises(NotFoundError):
             each()
+
+
+KEPT_WORDS = ("zephyrine", "Zebracorn", "quokkamint", "Layoffs")
+
+
+@pytest.fixture
+def kept(tmp_path: Path) -> Acting:
+    home = tmp_path / "home"
+    collection(tmp_path, home, "open", {"Plan.md": "Note: the plan of Kestrel names [[Budget]].\n"})
+    write(
+        tmp_path / "zephyrine" / "Zebracorn.md", "Note: Kestrel, the quokkamint project behind the Plan: [[Layoffs]].\n"
+    )
+    add(home, AddCollection(str(tmp_path / "zephyrine"), agents=False))
+    indexed(home)
+    embed(home, EmbedCollections(), quiet, Hashed())
+    return Acting(Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, Audience.AGENTS)
+
+
+READS: dict[str, tuple[Callable[[Acting], object], bool]] = {
+    "browse": (lambda acting: BROWSE.run(acting, BrowseFolder("open")), False),
+    "get": (lambda acting: GET.run(acting, GetDocuments((WantedDocument("open/Plan.md"),))), False),
+    "jobs": (lambda acting: JOBS.run(acting, ListJobs()), False),
+    "links": (lambda acting: LINKS.run(acting, ShowLinks("open/Plan.md")), False),
+    "mentions": (lambda acting: MENTIONS.run(acting, FindMentions("open/Plan.md")), True),
+    "query": (lambda acting: QUERY.run(acting, SearchHybrid("Kestrel")), True),
+    "search": (lambda acting: SEARCH.run(acting, SearchKeywords("Kestrel")), True),
+    "similar": (lambda acting: SIMILAR.run(acting, FindSimilar("open/Plan.md")), True),
+    "status": (lambda acting: STATUS.run(acting, ShowStatus()), True),
+    "unresolved": (lambda acting: UNRESOLVED.run(acting, ListUnresolved()), True),
+    "vsearch": (lambda acting: VSEARCH.run(acting, SearchVectors("Kestrel")), True),
+}
+
+
+def _kept_words(answer: object) -> list[str]:
+    said = json.dumps(encoded(answer))
+    return [word for word in KEPT_WORDS if word in said]
+
+
+def test_every_act_that_writes_nothing_is_tried_on_what_agents_may_not_see() -> None:
+    assert sorted(READS) == sorted(act.name for act in ACTS if not act.writes)
+
+
+@pytest.mark.parametrize("name", sorted(READS))
+def test_no_answer_to_an_agent_holds_a_word_of_a_collection_kept_from_agents(kept: Acting, name: str) -> None:
+    run, people_see_it = READS[name]
+    assert bool(_kept_words(run(dataclasses.replace(kept, audience=Audience.PEOPLE)))) is people_see_it
+    assert _kept_words(run(kept)) == []
+
+
+NAMING_KEPT: dict[str, Callable[[Acting], object]] = {
+    "browse": lambda acting: BROWSE.run(acting, BrowseFolder("zephyrine")),
+    "unresolved": lambda acting: UNRESOLVED.run(acting, ListUnresolved(("zephyrine",))),
+}
+
+
+@pytest.mark.parametrize("name", sorted(NAMING_KEPT))
+def test_a_collection_kept_from_agents_that_an_agent_names_is_unknown(kept: Acting, name: str) -> None:
+    with pytest.raises(NotFoundError):
+        NAMING_KEPT[name](kept)
 
 
 def test_an_agent_reindexes_files_it_may_see_and_their_passages_are_embedded(agents: Acting, tmp_path: Path) -> None:

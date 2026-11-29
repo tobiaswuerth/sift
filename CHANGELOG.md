@@ -6,6 +6,12 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+### Security
+
+- The MCP tool `collections`, asked for unresolved links, listed those of collections kept from agents
+  (`sift add --no-agents`), with the ids of the notes that hold them. It now lists those of the collections agents
+  may see, and refuses to name the others, as every other tool does.
+
 ### Fixed
 
 - A fault of sift itself in keyword search was reported as a damaged keyword index, with the advice to remove the

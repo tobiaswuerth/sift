@@ -8,7 +8,7 @@ def _links(acting: Acting, request: ShowLinks) -> Links:
 
 
 def _unresolved(acting: Acting, request: ListUnresolved) -> Unresolved:
-    return links.unresolved(acting.settings.home, request)
+    return links.unresolved(acting.settings.home, request, audience=acting.audience)
 
 
 LINKS = Act("links", ShowLinks, Links, _links)
