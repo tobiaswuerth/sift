@@ -54,11 +54,11 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
   letters ("Müller" no longer becomes "M�ller"), and pages saved as UTF-16 with a byte order mark are read instead of
   turning into garbage. A page is read by its byte order mark, else as UTF-8 where its bytes are UTF-8, else in the
   encoding its `<meta charset>` or `<meta http-equiv="Content-Type">` names in its first 1,024 bytes, as browsers do,
-  else as any text file. An attached web page goes by the charset its part of the mail names first, unless the part
-  names UTF-8 or US-ASCII, as many mailers name every part. Pages indexed before are read again once they change:
-  touch them, or remove the collection and add it again.
-- A mail whose part names a charset holding a NUL character was reported unreadable, its body and attachments with
-  it. Such a name now says nothing, and the mail is read.
+  else as any text file. An attached web page goes by the charset its part of the mail names before its meta, unless
+  the part names UTF-8 or US-ASCII, as many mailers name every part. Pages indexed before are read again once they
+  change: touch them, or remove the collection and add it again.
+- A mail whose part names a charset holding a NUL character, as `charset="utf-8\0"` does, was reported unreadable,
+  its body and attachments with it. Such a name now says nothing, and the mail is read.
 - The text of a mail part named UTF-8 that starts with a byte order mark no longer starts with that mark.
 - The help and the guides said that a hybrid search takes `k` candidates of each kind when `k` is larger than
   `--candidates`, and that pages follow each other. A page whose offset plus `k` reaches the candidates in fact takes
