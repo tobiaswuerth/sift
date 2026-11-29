@@ -47,6 +47,8 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ### Changed
 
+- The command line asks for a home process of sift 2.1.0 or older to be started again with this sift, as such a
+  process cannot say when a hybrid page is ranked anew. Older command lines go on working with a newer home process.
 - `sift index` reads files in pieces of 64 KiB instead of 1 MiB. On Windows, indexing many small notes takes about
   half as long (20,000 notes of 1.4 KB: 24 s before, 12 to 14 s now); large files read as fast as before.
 - A semantic or hybrid search whose nearest passages fall in few documents, as in collections of long PDFs or books,

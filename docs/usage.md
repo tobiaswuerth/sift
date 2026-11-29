@@ -147,7 +147,7 @@ The commands' options; the MCP tool `search` takes the same as parameters (`k`, 
 | `--adaptive` | Only the results before the largest drop in score, and five more, up to `k` |
 | `--offset N` | Leave out the first N results, to page through them: `--offset 10 -k 10` gives results 11 to 20 (in hybrid search, see `--candidates`) |
 | `--budget SECONDS` | Stop after about this long, once anything is found, with the results marked `partial` |
-| `--candidates N` | Hybrid search only: how many passages each of keyword and semantic search hands the reranker (default 40). A page whose offset plus `k` reaches it takes more, reranked anew, so it may repeat or skip hits of the pages before, and says so (`ranked_anew` in JSON): to page deep, set it above the deepest offset plus `k` |
+| `--candidates N` | Hybrid search only: how many passages each of keyword and semantic search hands the reranker (default 40). A page whose offset plus `k` reaches it takes more, reranked anew, so it may repeat or skip hits of the pages before, and says so (`ranked_anew` in JSON): to page deep, set it above the deepest offset plus `k`, and more where copies of one work collapse into one hit |
 
 Over MCP, `search` takes up to 20 queries in one call and searches them at the same time, each within the budget,
 returning the results of each.

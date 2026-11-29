@@ -360,7 +360,7 @@ def test_every_answer_and_refusal_says_the_contract_it_speaks(settings: Settings
                     _ = response.read()
             finally:
                 connection.close()
-    assert spoken == ["2.0", "2.0"]
+    assert spoken == ["2.1", "2.1"]
 
 
 def test_reads_still_waiting_when_the_home_process_stops_are_dropped_and_the_one_running_ends() -> None:
