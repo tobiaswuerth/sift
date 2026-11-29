@@ -17,12 +17,12 @@ from sift.inference import local, ocr
 from sift.inference.held import Embedder
 from sift.inference.hub import pinned
 from sift.inference.loading import REDIRECTS, Deferred, LocalLoader, OcrModule, Resting, ocr_module
-from sift.inference.local import IDLE_SECONDS, Local
+from sift.inference.local import IDLE_SECONDS, WARM_TEXT, Local
 from sift.inference.prepared import ModelsPrepared
 from tests.models import Hashed
-from tests.unit.inference.rooms import Movable, Room
+from tests.unit.inference.rooms import Borrowing, Movable, Room
 from tests.unit.inference.states import placed
-from tests.waits import crossed, joined, paused, until
+from tests.waits import crossed, joined, paused, still_running, until
 
 if TYPE_CHECKING:
     from sift.inference.accelerator import Device
@@ -354,3 +354,39 @@ def test_a_model_idle_while_it_compiles_stays_on_the_gpu_and_embeds_compiled_the
     assert ([on for on, *_ in room.loaded[0].asked], room.loaded[0].moves) == (["cuda"] * 3, [])
     room.now = 2 * IDLE_SECONDS
     assert (found.shared.release_idle(), room.loaded[0].moves) == (True, ["cpu"])
+
+
+def as_it_is(model: Embedder) -> Callable[..., Mapping[str, torch.Tensor]]:
+    return model
+
+
+def asked_while_read(shared: Deferred, first: list[str]) -> tuple[Borrowing, list[threading.Thread]]:
+    asking = list[threading.Thread]()
+
+    def reading(texts: list[str]) -> None:
+        if texts == first and not asking:
+            asking.append(beside(partial(asked, shared), threading.Event()))
+            still_running(asking[0], 0.2)
+
+    return Borrowing(reading), asking
+
+
+def test_a_question_asked_while_passages_are_tokenized_waits_for_the_tokenizer() -> None:
+    room = Room()
+    shared, _ = shared_in(room)
+    tokenizer, asking = asked_while_read(shared, list(PASSAGES[:2]))
+    room.loaded[0].tokenizer = tokenizer
+    assert shared.encode(PASSAGES, query=False).shape == (6, 4)
+    joined(asking[0])
+    assert tokenizer.overlaps == []
+
+
+def test_a_question_asked_while_a_compile_tokenizes_its_warm_up_waits_for_the_tokenizer() -> None:
+    room = Room()
+    shared, held = shared_in(room)
+    tokenizer, asking = asked_while_read(shared, [WARM_TEXT] * 2)
+    room.loaded[0].tokenizer = tokenizer
+    held.model, held.host = COMMITTED, replace(held.host, compiler=as_it_is, compiles=compiles_anywhere)
+    assert shared.prepare_many().built is True
+    joined(asking[0])
+    assert tokenizer.overlaps == []

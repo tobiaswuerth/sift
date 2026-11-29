@@ -297,12 +297,8 @@ class Local:
             try:
                 compiled = self.host.compiler(loaded.model)
                 warm = [WARM_TEXT] * (state.batch or state.device.batch)
-                _run(
-                    loaded.model,
-                    compiled,
-                    _prepared(loaded.model, warm, query=False, pinned=state.device.name in PINNED),
-                    query=False,
-                )
+                made = partial(_prepared, loaded.model, query=False, pinned=state.device.name in PINNED)
+                _run(loaded.model, compiled, turned(self.turns.reading, made, warm), query=False)
             except RecursionError:
                 raise
             except RuntimeError as error:

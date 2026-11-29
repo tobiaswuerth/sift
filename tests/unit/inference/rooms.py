@@ -1,9 +1,11 @@
+import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import cast
+from typing import cast, final, override
 
 import numpy as np
 import torch
+from transformers import BatchEncoding, PreTrainedTokenizerBase
 
 from sift.inference.accelerator import GIB, Device, Machine
 from sift.inference.held import Embedder, Loaded, Ranker
@@ -55,6 +57,8 @@ class Movable:
     def preprocess(self, inputs: list[str], prompt: str | None = None, *, task: str) -> dict[str, object]:
         if self.preparing is not None:
             self.preparing(inputs)
+        if isinstance(self.tokenizer, Borrowing):
+            self.tokenizer(inputs, padding=True, truncation="longest_first", max_length=self.max_seq_length)
         return {"texts": inputs, "prompt": prompt, "task": task}
 
     def __call__(self, features: dict[str, object], *, task: str) -> dict[str, torch.Tensor]:
@@ -73,6 +77,35 @@ class Movable:
         if self.most_batch is not None and batch_size > self.most_batch:
             raise torch.OutOfMemoryError("CUDA out of memory. Tried to allocate 1.00 GiB")
         return np.zeros(len(inputs), np.float32)
+
+
+@final
+@dataclass(eq=False)
+class Borrowing(PreTrainedTokenizerBase):
+    reading: Callable[[list[str]], None]
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    settings: dict[str, object] | None = None
+    overlaps: list[tuple[dict[str, object], dict[str, object]]] = field(
+        default_factory=list[tuple[dict[str, object], dict[str, object]]]
+    )
+
+    @override
+    def __call__(self, *texts: object, **settings: object) -> BatchEncoding:
+        read = cast("list[str]", texts[0])
+        self._borrowed(settings)
+        try:
+            self.reading(read)
+        finally:
+            with self.lock:
+                self.settings = None
+        return BatchEncoding({"input_ids": [[0] * len(each) for each in read]})
+
+    def _borrowed(self, settings: dict[str, object]) -> None:
+        with self.lock:
+            if self.settings is not None:
+                self.overlaps.append((self.settings, settings))
+                raise RuntimeError("Already borrowed")
+            self.settings = settings
 
 
 @dataclass(slots=True)
