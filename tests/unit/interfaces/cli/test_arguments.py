@@ -281,7 +281,7 @@ def test_the_flags_of_a_search_are_named_for_one_value_given_again() -> None:
 
 def test_a_whole_number_s_range_and_default_are_shown_from_its_field() -> None:
     told = {each.name: each.help for each in arguments(SearchHybrid)}
-    assert (told["k"], told["candidates"].endswith(" if fewer (1 to 10,000; default: 40)")) == (
+    assert (told["k"], told["candidates"].endswith(" to page consistently (1 to 10,000; default: 40)")) == (
         "how many results (1 to 10,000; default: 10)",
         True,
     )

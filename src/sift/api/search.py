@@ -24,7 +24,10 @@ QUERY = (
     'what to find: words, "phrases", prefix*, AND, OR, NOT and (parentheses); words side by side must all be in a '
     "passage, and if no passage holds them all, any of them will do"
 )
-CANDIDATES = "passages each of keyword and semantic search hands the reranker, raised to k if fewer"
+CANDIDATES = (
+    "passages each of keyword and semantic search hands the reranker; a page whose offset plus k reaches it takes "
+    "more, ranked anew, so set it above the deepest offset plus k to page consistently"
+)
 ADAPTIVE = "only the results before the largest drop in score, and five more, instead of always k"
 BUDGET = (
     "seconds the search may take, roughly: once they are spent and anything is found, the best found so far, "

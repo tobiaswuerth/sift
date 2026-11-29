@@ -31,6 +31,10 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
   while the reranker read it, and every other search of the process with it. The query and each passage now reach
   the reranker cut to 8 characters per token it reads (8,192 for 1,024 tokens), which leaves what it reads of prose
   as it was.
+- The help and the guides said that a hybrid search takes `k` candidates of each kind when `k` is larger than
+  `--candidates`, and that pages follow each other. A page whose offset plus `k` reaches the candidates in fact takes
+  one more than that, reranked anew, so it may repeat or skip hits of the pages before; they now say so, and that
+  `--candidates` above the deepest offset plus `k` pages consistently.
 
 ### Changed
 

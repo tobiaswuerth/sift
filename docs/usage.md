@@ -145,9 +145,9 @@ The commands' options; the MCP tool `search` takes the same as parameters (`k`, 
 | `--sort=-created` | Order the `k` results by a front-matter field instead of score; `-` for descending. It orders the best `k`, not every match: for the newest of all, filter on a range too (`-f created>=2026`) |
 | `--links-to`, `--linked-from` | Only documents linking to a note, or linked from it ([Linked notes](#linked-notes)) |
 | `--adaptive` | Only the results before the largest drop in score, and five more, up to `k` |
-| `--offset N` | Leave out the first N results, to page through them: `--offset 10 -k 10` gives results 11 to 20 |
+| `--offset N` | Leave out the first N results, to page through them: `--offset 10 -k 10` gives results 11 to 20 (in hybrid search, see `--candidates`) |
 | `--budget SECONDS` | Stop after about this long, once anything is found, with the results marked `partial` |
-| `--candidates N` | Hybrid search only: how many passages each of keyword and semantic search hands the reranker (default 40) |
+| `--candidates N` | Hybrid search only: how many passages each of keyword and semantic search hands the reranker (default 40). A page whose offset plus `k` reaches it takes more, reranked anew, so it may repeat or skip hits of the pages before: to page deep, set it above the deepest offset plus `k` |
 
 Over MCP, `search` takes up to 20 queries in one call and searches them at the same time, each within the budget,
 returning the results of each.
