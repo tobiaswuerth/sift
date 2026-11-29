@@ -278,6 +278,20 @@ def test_only_codes_allowed_are_found_checking_the_nearest_or_listing_all_for_a_
         assert all(each.listings == [True] for each in chosen)
 
 
+@pytest.mark.parametrize("allowed", [[0], [20], [0, 20]])
+def test_a_filter_keeps_the_codes_at_the_low_edge_of_each_band_checked_distance_zero_among_them(
+    allowed: list[int],
+) -> None:
+    distances = np.repeat([0, 1, 2, 3], [1, 19, 1, 2979])
+    halves = np.where(np.arange(24) < distances[:, None], -1, 1).astype(np.float16)
+    ids = np.arange(len(distances), dtype=np.int64) * 3
+    chosen = Chosen(ids[allowed])
+    held = [coded(ids, packed(codes(halves.astype(np.float32))), 24)]
+    found = nearest(held, np.ones(24, np.float32), 2, Reads(reader([(ids, halves)]), [chosen]), rescore=1)
+    assert [near.chunk for near in found] == list(ints(ids[allowed]))
+    assert (chosen.listings, len(chosen.asked)) == ([], 2)
+
+
 def test_a_store_without_a_filter_beside_one_with_it_keeps_every_code() -> None:
     held, exact = stores(13, [3000, 3000], 256)
     rng = np.random.default_rng(14)
