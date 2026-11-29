@@ -80,7 +80,9 @@ diacritics removed, reproduced exactly as a table of every code point's separato
 
 - **Hybrid search** (`sift query`, and the MCP tool `search` in its default mode): the best 40 keyword and 40
   semantic candidates (or `k`, if more) are reranked together by a cross-encoder, which reads each candidate's title,
-  the front-matter values sharing a word with the query (an author, an id), and the passage.
+  the front-matter values sharing a word with the query (an author, an id), and the passage. The query and each
+  candidate reach it cut to 8 characters per token it reads (8,192 for 1,024 tokens): prose holds 3 to 4 per token,
+  so the cut leaves what it reads as it was, and a long query costs no more than its window.
 - **The blend:** a candidate's score is the reranker's plus half its cosine with the query, scaled to the reranker's
   spread over the candidates, so one weight fits any reranker. Candidates whose front matter the query names get the
   best cosine, since the embedding never sees front matter. A reranker alone ranks scientific text worse than the

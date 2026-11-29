@@ -7,9 +7,10 @@ import pytest
 import torch
 
 from sift.api.errors import ModelUnavailableError
+from sift.domain.query.grammar import MOST_QUERY_CHARS
 from sift.inference.accelerator import BATCH, CPU_THREADS, GIB, GPU_THREADS, Device, Machine
 from sift.inference.held import RERANK_BATCH, Embedder, Loaded, Ranker
-from sift.inference.local import FULL_REMEDIES, IDLE_SECONDS, Local, LocalHost
+from sift.inference.local import FULL_REMEDIES, IDLE_SECONDS, MOST_CHARS_PER_TOKEN, MOST_TOKENS, Local, LocalHost
 from sift.inference.prepared import ModelsPrepared
 from tests.devices import FakeCuda
 from tests.unit.inference.states import placed
@@ -261,3 +262,27 @@ def test_a_reranker_short_of_memory_scores_fewer_at_a_time_from_then_on() -> Non
     assert placed(local).rerank_batch == 2
     assert local.rerank("a question", ["passage"] * 9).shape == (9,)
     assert predicted(room)[-1] == (9, 2)
+
+
+def heard(room: Room) -> list[tuple[int, int]]:
+    asked = cast("list[tuple[str, list[tuple[str, str]], int, bool, object]]", room.loaded[0].asked)
+    return [(len(query), len(text)) for _, inputs, *_ in asked for query, text in inputs]
+
+
+@pytest.mark.parametrize("window", [64, 512, None])
+def test_a_reranker_reads_the_query_and_each_text_cut_to_what_its_window_can_hold(window: int | None) -> None:
+    room = Room()
+    local = room.local()
+    local.prepare_ranker()
+    room.loaded[0].max_seq_length = window
+    most = (window or MOST_TOKENS) * MOST_CHARS_PER_TOKEN
+    texts = ["t" * MOST_QUERY_CHARS, "t" * (most + 1), "t" * most, "short"]
+    assert local.rerank("q" * MOST_QUERY_CHARS, texts).shape == (4,)
+    assert heard(room) == [(most, most)] * 3 + [(most, 5)]
+
+
+def test_a_reranker_reads_a_short_query_and_texts_as_they_are() -> None:
+    room = Room()
+    room.local().rerank("dark matter", ["halo models", "pruning"])
+    ((_, inputs, *_),) = room.loaded[0].asked
+    assert inputs == [("dark matter", "halo models"), ("dark matter", "pruning")]

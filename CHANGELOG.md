@@ -27,6 +27,10 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
   `-journal`), left, say, by a database whose main file alone was deleted, said moved, and SQLite then read that
   file into the moved store: its documents were lost. A move now refuses such a place before anything moves, naming
   the file, as it refuses a place where a store lies.
+- A very long query, or a passage with long front-matter values, stalled a search or a `sift worker` for seconds
+  while the reranker read it, and every other search of the process with it. The query and each passage now reach
+  the reranker cut to 8 characters per token it reads (8,192 for 1,024 tokens), which leaves what it reads of prose
+  as it was.
 
 ## [2.1.0] - 2026-11-28
 

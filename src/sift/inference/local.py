@@ -39,6 +39,7 @@ from sift.inference.pairing import read_unpaired
 from sift.inference.prepared import ModelsPrepared
 
 MOST_TOKENS = 1024
+MOST_CHARS_PER_TOKEN = 8
 QUERY_PROMPTS = ("query",)
 DOCUMENT_PROMPTS = ("document", "passage", "corpus")
 IDLE_SECONDS = 300.0
@@ -222,7 +223,8 @@ def _compiles(device: Device) -> bool:
 
 
 def _scored(ranker: Ranker, query: str, texts: list[str], batch: int) -> Floats:
-    pairs = [(query, text) for text in texts]
+    most = (ranker.max_seq_length or MOST_TOKENS) * MOST_CHARS_PER_TOKEN
+    pairs = [(query[:most], text[:most]) for text in texts]
     found = ranker.predict(pairs, batch_size=batch, show_progress_bar=False, activation_fn=torch.nn.Identity())
     return np.asarray(found, np.float32).reshape(-1, 1)
 
