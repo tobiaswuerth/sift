@@ -12,6 +12,7 @@ from sift.app.embedding import embed
 from sift.app.importing import imported
 from sift.storage.catalog import known_collections
 from sift.storage.former import former_store
+from sift.storage.store_files import FORMER_CATALOG
 from sift.storage.writer import sole_writer
 from tests.damage import damage_table
 from tests.files import write
@@ -101,6 +102,18 @@ def test_an_import_run_again_reads_no_passage_of_sift_1_where_none_waits_for_a_v
     again = brought(home, former)
     assert isinstance(again, Brought)
     assert (again.vectors_before, again.vectors) == (2, 2)
+
+
+def test_an_import_run_again_goes_on_where_sift_1_names_its_stores_by_another_path(
+    former: Path, tmp_path: Path
+) -> None:
+    roundabout = former / "collections" / ".." / "collections" / "notes.sqlite"
+    with contextlib.closing(sqlite3.connect(former / FORMER_CATALOG)) as catalog, catalog:
+        catalog.execute("UPDATE collections SET store = ?", (str(roundabout),))
+    home = tmp_path / "home"
+    first = brought(home, former)
+    assert isinstance(first, Brought)
+    assert brought(home, former) == first
 
 
 def test_damage_of_sift_1_s_store_found_as_its_vectors_are_carried_is_said_of_that_store(

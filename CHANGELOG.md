@@ -20,6 +20,9 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 - For a keyword that starts with `-`, the advice was to write `NOT word`, which sift then refused when no word stood
   before `NOT`. It now gives a query it reads, such as `contract NOT word`. The keyword syntax in the usage guide also
   says that words side by side bind closer than `NOT`: `a NOT b c` leaves out what holds both b and c.
+- `sift import` run again over a home of sift 1.x that names its stores by another path to them (through a
+  symbolic link, a junction, a mapped drive or a short name) refused each collection as one of that name that was
+  not imported from there. It now goes on where it stopped.
 
 ## [2.1.0] - 2026-11-28
 
