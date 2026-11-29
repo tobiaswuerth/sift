@@ -14,7 +14,7 @@ from sift.ingest.mail import as_utf8, in_charset, mail, plain
 from sift.ingest.readers import read_whole, unique
 from tests.mails import PARAGRAPH, atoms, failing, mail_bytes, message, only, read, read_file, sample
 
-NO_CHARSET = b"Content-Type:multipart/;boundary=b\r--b\nContent-Type:charset=\x00"
+NO_CHARSET = b"Content-Type: text/plain; charset*=utf-8\x00''utf-8\r\n\r\nx\r\n"
 OCTETS = "application/octet-stream"
 MIXED = b"Subject: x\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n"
 ATTACHED_TEXT = "Content-Disposition: attachment; filename=note.txt\r\n"
@@ -122,8 +122,8 @@ def test_a_mail_in_a_charset_that_is_none_still_reads(charset: str, body: bytes)
     assert body.decode() in only(raw, "x.eml").text
 
 
-@pytest.mark.parametrize("charset", ["us-ascii", "utf-8"])
-def test_text_that_is_not_of_the_charset_it_says_reads_as_ansi(charset: str) -> None:
+@pytest.mark.parametrize("charset", ["us-ascii", "utf-8", '"utf-8\N{NULL}"', "x" * 300])
+def test_text_whose_charset_says_nothing_of_it_reads_as_ansi(charset: str) -> None:
     text = b"Gr\xfc\xdfe von M\xfcller."
     raw = MIXED + _part(charset, "", text) + _part(charset, ATTACHED_TEXT, text) + b"--b--\r\n"
     found = read_file(raw, "m.eml")

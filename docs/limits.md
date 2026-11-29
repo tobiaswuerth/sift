@@ -77,6 +77,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.domain.text.records` | `MOST_RECORD_CHARACTERS` | `64 << 20` |
 | `sift.domain.text.scans` | `MOST_PAGES` | `50` |
 | `sift.domain.text.tokens` | `MOST_FIELD_CHARACTERS` | `1 << 20` |
+| `sift.domain.text.web_pages` | `PRESCAN_BYTES` | `1_024` |
 | `sift.inference.accelerator` | `LEAST_BUDGET` | `2 * GIB` |
 | `sift.inference.batches` | `MOST_BATCHES_AHEAD` | `2` |
 | `sift.inference.batches` | `WAITED_SECONDS` | `600.0` |

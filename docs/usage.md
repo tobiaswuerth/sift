@@ -231,10 +231,12 @@ thematic breaks stays text, and is searched.
 | Saved emails (`.eml`) | The message, and each attachment as a document of its own ([below](#emails)) |
 
 Text files are read as UTF-8, or UTF-16/UTF-32 after a byte order mark; text that isn't valid UTF-8 is read as
-Windows-1252, which Notepad and Excel used to save, so that "Müller" stays "Müller". Damaged files are skipped and
-reported until they change. A file whose reader crashes or doesn't finish in time (ten minutes, longer for a large
-file) is skipped and reported once, and read again only once it changes, or by the next version of sift. Old binary
-Office files (`.doc`, `.ppt`, `.xls`) aren't read.
+Windows-1252, which Notepad and Excel used to save, so that "Müller" stays "Müller". A web page (`.html`, `.htm`) is
+read as a text file when it starts with a byte order mark or its letters beyond ASCII are valid UTF-8, whatever its meta
+says; else in the encoding its `<meta charset>` or `<meta http-equiv="Content-Type">` names in its first 1,024 bytes, as
+browsers read it; else as any text file. Damaged files are skipped and reported until they change. A file whose reader
+crashes or doesn't finish in time (ten minutes, longer for a large file) is skipped and reported once, and read again
+only once it changes, or by the next version of sift. Old binary Office files (`.doc`, `.ppt`, `.xls`) aren't read.
 
 A JSON Lines record or an email attachment is a document named after its file and a `#`: record `T-1042` of
 `2025/tickets.jsonl` is `2025/tickets.jsonl#T-1042`, attachment `contract.pdf` of `offer.eml` is
@@ -281,7 +283,13 @@ zone), `message_id`, `in_reply_to`, `attachments`.
 
 Each attachment sift can read is a document of the mail: `mail/2026/offer.eml` holds
 `mail/2026/offer.eml#contract.pdf`. A forwarded mail is one too, named by its subject if it has no file name, with its
-attachments below it.
+attachments below it. An attached text file or web page that isn't valid UTF-8 is read in the charset its part of the
+mail names, where Python knows that name (a web page also by names only browsers know, such as `x-cp1251`); a web
+page's byte order mark comes first. A part that names UTF-8 or US-ASCII, as many mailers name every part, says
+nothing of its bytes: they are read as they would be in a file, a web page by its meta. A web page of ASCII bytes
+alone, such as one in ISO-2022-JP, is read in its part's charset too, unless that charset is UTF-16, which doesn't
+read ASCII as ASCII. Without a byte order mark, bytes valid as UTF-8 are read as UTF-8 even where the part names
+UTF-16.
 
 ```bash
 sift search "price list" -f from=anna@acme.example -f "date>=2026-06"

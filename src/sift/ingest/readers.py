@@ -16,9 +16,10 @@ from sift.domain.text.documents import (
     text_held,
     too_large,
 )
-from sift.domain.text.kinds import FileKind, kind_of
+from sift.domain.text.kinds import FileKind, kind_of, web_page
 from sift.domain.text.links import folded
 from sift.domain.text.notes import Document, note
+from sift.domain.text.web_pages import web_page_text
 from sift.ingest.documents import convert
 from sift.ingest.files import Identity, at_most
 from sift.ingest.mail import Attachment, mail
@@ -103,12 +104,16 @@ def _keyed(scan: Scan, key: str) -> Scan:
     return replace(scan, document=replace(scan.document, key=key))
 
 
+def _convertible(raw: bytes, name: str) -> bytes:
+    return web_page_text(raw).encode() if web_page(name) else raw
+
+
 def read_whole(
     raw: bytes, name: str, title_from: TitleFrom, convert: Convert, most_text: int = MOST_TEXT
 ) -> FileRead | Unread:
     match kind_of(name):
         case FileKind.DOCUMENT:
-            match document(raw, name, convert(raw, name)):
+            match document(raw, name, convert(_convertible(raw, name), name)):
                 case Unread() as unread:
                     return unread
                 case Scan() as scan:

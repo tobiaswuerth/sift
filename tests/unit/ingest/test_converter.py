@@ -7,7 +7,7 @@ import pytest
 from xberg import ExtractionResult
 
 from sift.domain.text.documents import FileRead, Unread
-from sift.domain.text.kinds import DOCUMENTS
+from sift.domain.text.kinds import DOCUMENTS, WEB_PAGES
 from sift.ingest import converter
 from sift.ingest.converter import converted
 from tests.mails import PARAGRAPH, SAMPLES, only, read, sample
@@ -15,7 +15,6 @@ from tests.mails import PARAGRAPH, SAMPLES, only, read, sample
 if TYPE_CHECKING:
     from sift.ingest.documents import Converter
 
-PAGES = (".html", ".htm")
 WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 
@@ -45,7 +44,7 @@ def test_every_document_reads_whole_as_markdown_in_chunks_of_its_lines(extension
     assert only(raw, f"sample{extension}") == found
 
 
-@pytest.mark.parametrize("extension", sorted(set(DOCUMENTS) - set(PAGES)))
+@pytest.mark.parametrize("extension", sorted(set(DOCUMENTS) - set(WEB_PAGES)))
 def test_a_document_s_properties_are_its_fields(extension: str) -> None:
     found = only(sample(extension).read_bytes(), f"sample{extension}")
     assert (found.title, found.fields["title"], found.fields["authors"]) == (
@@ -79,7 +78,7 @@ def test_office_files_become_markdown() -> None:
     assert "| Ultramarine | PB29 | This sample is the XLSX file. |" in sheet
 
 
-@pytest.mark.parametrize("extension", PAGES)
+@pytest.mark.parametrize("extension", WEB_PAGES)
 def test_a_web_page_is_its_text_titled_by_its_heading(extension: str) -> None:
     found = only(sample(extension).read_bytes(), f"page{extension}")
     kind = extension[1:].upper()
