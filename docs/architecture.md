@@ -129,6 +129,9 @@ and go without the notes linking to them being read again.
   would without them.
 - On Linux and macOS, `sift serve` raises its soft limit of open files to 10,240, or to the hard limit if that is
   lower, as many searches at once over many collections hold many store files open.
+- It serves on asyncio's selector loop, whose listening socket outlives a failed accept, and keeps at most 384
+  connections open: past them it closes each as it is accepted, as the selector on Windows watches at most 512
+  sockets. `sift worker` does the same, and raises its limit of open files as `sift serve` does.
 - It keeps the embeddings of the last 256 questions and, until anything is written, the results of the last 32
   searches.
 - The UI is rendered on the server, page by page, and runs no scripts.

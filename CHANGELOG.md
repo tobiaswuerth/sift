@@ -11,6 +11,16 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 - The MCP tool `collections`, asked for unresolved links, listed those of collections kept from agents
   (`sift add --no-agents`), with the ids of the notes that hold them. It now lists those of the collections agents
   may see, and refuses to name the others, as every other tool does.
+- `sift serve` and `sift worker` no longer end on Windows when many idle connections are open: asyncio's selector
+  there watches at most 512 sockets, and about 512 idle connections, which need no token, ended either server. Both
+  now keep at most 384 connections open and close those past them at once. The worker closes a connection that has
+  not finished TLS within 5 seconds (asyncio waited 60), refuses a request without its token on every path and closes
+  the connection after the refusal, and gives up on a close the other machine does not answer after 5 seconds
+  (asyncio waited 30); `sift serve` also closes a connection whose command it refuses for want of the token. A
+  connection without the token thus holds a place in the worker for at most about 20 seconds. This does not stop a
+  flood: from about 5 such connections a second the worker answers some requests that it is busy, and from about 7
+  every one. Let only your own network reach the worker. On Linux and macOS, `sift worker` raises its soft limit of
+  open files as `sift serve` does.
 
 ### Added
 

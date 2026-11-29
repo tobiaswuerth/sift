@@ -14,13 +14,13 @@ from sift.api.serving import ServeWorker, WorkerAddress
 from sift.inference.loading import Resting
 from sift.inference.remote import Remote, Resolve, addresses, unverified_tls
 from sift.interfaces.worker.keys import WorkerKey
-from sift.interfaces.worker.serving import LEND, Lend, WorkerServer, lent, worker_served_until_stopped
+from sift.interfaces.worker.serving import Lend, WorkerServer, lent, worker_served_until_stopped
 from sift.settings import Settings
 from tests.serving import VERSION
 from tests.waits import joined, until
 
 LOOPBACK = "127.0.0.1"
-QUICK = replace(LEND, grace_seconds=1)
+QUICK = Lend(grace_seconds=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,21 +58,31 @@ def offered(models: Resting) -> Callable[[Settings], Resting]:
 
 
 @contextmanager
+def started(running: WorkerServer) -> Generator[None]:
+    thread = threading.Thread(target=worker_served_until_stopped, args=(running,), daemon=True)
+    thread.start()
+    assert until(lambda: running.server.started), "the worker did not start within 30 s"
+    try:
+        yield
+    finally:
+        running.server.should_exit = True
+        joined(thread, 30)
+
+
+@contextmanager
 def working(settings: Settings, models: Resting, version: str = VERSION, how: Lend = QUICK) -> Generator[LiveWorker]:
     heard = list[Event]()
     asked = ServeWorker(port=0, host=LOOPBACK)
-    with lent(settings, asked, version, heard.append, replace(how, models=offered(models))) as running:
-        thread = threading.Thread(target=worker_served_until_stopped, args=(running,), daemon=True)
-        thread.start()
-        assert until(lambda: running.server.started), "the worker did not start within 30 s"
+    with (
+        lent(settings, asked, version, heard.append, replace(how, models=offered(models))) as running,
+        started(running),
+    ):
         live = LiveWorker(running, heard)
         try:
             yield live
         finally:
             for each in live.reached:
                 each.close()
-            running.server.should_exit = True
-            joined(thread, 30)
 
 
 def asked(

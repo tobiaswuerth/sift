@@ -363,3 +363,11 @@ def test_a_worker_whose_vectors_are_wider_than_sift_codes_is_refused(tmp_path: P
         f"{told}: sift codes at most 65,535",
         "lend a model whose vectors hold fewer numbers",
     )
+
+
+def test_a_wrong_token_on_a_whole_batch_to_rerank_is_refused_as_well(worker: LiveWorker) -> None:
+    wrong = worker.remote(address=replace(worker.address, token=ANOTHER))
+    passages = [f"passage {n} " + "brush strokes on canvas " * 400 for n in range(MOST_TEXTS)]
+    with pytest.raises(ModelUnavailableError) as refused:
+        wrong.rerank("brush strokes", passages)
+    assert refused.value.message == f"embedding remote {worker.address.address} refused the key"

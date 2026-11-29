@@ -1,23 +1,50 @@
 import signal
 import socket
 import ssl
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
 import pytest
+import uvicorn
+from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from sift.api.errors import InvalidRequestError, ModelUnavailableError, Problem, StoreUnavailableError
 from sift.api.events import Event, Lending, Phase, PhaseDone, PhaseStarted
 from sift.api.serving import ALL_INTERFACES, WORKER_PORT, Served, ServeWorker, WorkerAddress
 from sift.inference.loading import Deferred
-from sift.interfaces.server.serving import STOPPING_SIGNALS, bound
+from sift.inference.remote import unverified_tls
+from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
+from sift.interfaces.server.serving import STOPPING_SIGNALS, bound, on_a_selector
+from sift.interfaces.worker.app import REFUSED_BODY_SECONDS
+from sift.interfaces.worker.handshakes import UNBOUND, HandshakesInTime
 from sift.interfaces.worker.keys import worker_key
-from sift.interfaces.worker.serving import LEND, Lend, WorkerServer, lend, lent
+from sift.interfaces.worker.serving import (
+    HANDSHAKE_SECONDS,
+    LEND,
+    SHUTDOWN_SECONDS,
+    Lend,
+    WorkerServer,
+    lend,
+    lent,
+)
 from sift.settings import Settings
 from tests.models import Hashed
 from tests.serving import VERSION
-from tests.workers import LOOPBACK, QUICK, offered, working
+from tests.unit.interfaces.server.test_connections import (
+    LARGE,
+    LONGEST_WAIT,
+    UNHURRIED_SECONDS,
+    answered_on,
+    bodiless,
+    closed,
+    requested,
+)
+from tests.unit.interfaces.server.test_listening import few, only_the_one_past_the_most_closed
+from tests.waits import until
+from tests.workers import LOOPBACK, QUICK, offered, started, working
 
 HERE = ServeWorker(port=0, host=LOOPBACK)
 
@@ -143,3 +170,117 @@ def test_a_worker_whose_model_is_named_at_a_branch_is_refused_before_any_model_i
     with pytest.raises(ModelUnavailableError, match="names main, no whole commit"):
         lend(branch, HERE, VERSION, heard.append, how)
     assert heard == []
+
+
+def test_the_worker_raises_its_limit_of_open_files_and_one_lent_for_a_test_leaves_it() -> None:
+    assert (LEND.open_files, Lend().open_files, QUICK.open_files) == (
+        raise_own_open_files,
+        open_files_kept,
+        open_files_kept,
+    )
+
+
+def test_the_worker_raises_its_limit_of_open_files_before_it_serves(settings: Settings) -> None:
+    done = list[object]()
+    how = replace(quick(), run=done.append, open_files=lambda: done.append("raised"))
+    lend(settings, HERE, VERSION, unheard, how)
+    assert (done[0], [type(each) for each in done[1:]]) == ("raised", [WorkerServer])
+
+
+def test_a_connection_that_sends_nothing_is_closed_once_the_handshake_deadline_it_was_lent_is_due(
+    settings: Settings,
+) -> None:
+    with (
+        working(settings, Hashed(), how=replace(QUICK, handshake_seconds=HANDSHAKE_SECONDS / 20)) as worker,
+        socket.create_connection((LOOPBACK, worker.running.port), timeout=HANDSHAKE_SECONDS / 2) as silent,
+    ):
+        assert closed(silent)
+
+
+def test_the_worker_closes_a_connection_past_its_most_at_once_and_keeps_those_within_it(settings: Settings) -> None:
+    with working(settings, Hashed(), how=replace(QUICK, bind=few, handshake_seconds=UNHURRIED_SECONDS)) as worker:
+        assert only_the_one_past_the_most_closed(worker.running.port)
+
+
+def speaking(given: uvicorn.Config, http: type[H11Protocol]) -> uvicorn.Config:
+    made = uvicorn.Config(
+        given.app,
+        http=http,
+        ssl_certfile=given.ssl_certfile,
+        ssl_keyfile=given.ssl_keyfile,
+        log_config=None,
+        lifespan="off",
+    )
+    made.load()
+    return made
+
+
+@contextmanager
+def shaken(port: int) -> Generator[ssl.SSLSocket]:
+    with (
+        socket.create_connection((LOOPBACK, port), timeout=LONGEST_WAIT) as reached,
+        unverified_tls().wrap_socket(reached, server_hostname=LOOPBACK) as made,
+    ):
+        yield made
+
+
+def test_a_worker_server_makes_its_connections_of_the_protocol_its_config_names(settings: Settings) -> None:
+    with lent(settings, HERE, VERSION, unheard, quick()) as running:
+        plain = replace(running, server=HandshakesInTime(speaking(running.server.config, H11Protocol), 1, 1))
+        with started(plain), shaken(plain.port):
+            assert until(lambda: len(plain.server.server_state.connections) == 1)
+            assert {type(each) for each in plain.server.server_state.connections} == {H11Protocol}
+
+
+def test_a_worker_server_given_no_socket_refuses_to_serve_rather_than_bind_one_itself(settings: Settings) -> None:
+    with lent(settings, HERE, VERSION, unheard, quick()) as running, pytest.raises(ValueError, match=UNBOUND):
+        on_a_selector(running.server.serve())
+
+
+@pytest.mark.parametrize(
+    "method, path, authorization, body",
+    [
+        ("GET", "/", "", b""),
+        ("GET", "/", "Bearer wrong", b""),
+        ("POST", "/embed", "", b"{}"),
+        ("POST", "/rerank", "", LARGE),
+        ("GET", "/embed", "", b""),
+        ("GET", "/x", "", b""),
+    ],
+)
+def test_a_connection_refused_for_want_of_the_key_is_closed_and_one_with_it_is_kept_for_the_next_request(
+    settings: Settings, method: str, path: str, authorization: str, body: bytes
+) -> None:
+    with (
+        working(settings, Hashed(), how=replace(QUICK, keep_alive_seconds=UNHURRIED_SECONDS)) as worker,
+        shaken(worker.running.port) as refused,
+        shaken(worker.running.port) as admitted,
+    ):
+        info = requested("GET", "/", f"Bearer {worker.running.key.token}")
+        assert (answered_on(refused, requested(method, path, authorization, body)), closed(refused)) == (401, True)
+        assert [answered_on(admitted, info) for _ in range(2)] == [200, 200]
+
+
+def test_a_request_refused_for_want_of_the_key_whose_body_does_not_come_is_closed_once_the_deadline_lent_is_due(
+    settings: Settings,
+) -> None:
+    how = replace(QUICK, keep_alive_seconds=UNHURRIED_SECONDS, refused_body_seconds=REFUSED_BODY_SECONDS / 20)
+    with working(settings, Hashed(), how=how) as worker, shaken(worker.running.port) as refused:
+        refused.settimeout(REFUSED_BODY_SECONDS / 2)
+        assert (answered_on(refused, bodiless("/embed")), closed(refused)) == (401, True)
+
+
+@pytest.mark.parametrize(
+    "keep_alive_seconds, sent",
+    [(UNHURRIED_SECONDS, (requested("GET", "/", ""),)), (2, ())],
+    ids=["refused", "silent"],
+)
+def test_a_peer_that_never_reads_leaves_the_worker_once_the_close_deadline_it_was_lent_is_due(
+    settings: Settings, keep_alive_seconds: int, sent: tuple[bytes, ...]
+) -> None:
+    how = replace(QUICK, keep_alive_seconds=keep_alive_seconds, shutdown_seconds=SHUTDOWN_SECONDS / 20)
+    with working(settings, Hashed(), how=how) as worker, shaken(worker.running.port) as unread:
+        assert until(lambda: len(worker.connections()) == 1)
+        for each in sent:
+            unread.sendall(each)
+        assert until(lambda: worker.connections() == set(), SHUTDOWN_SECONDS * 3 / 4)

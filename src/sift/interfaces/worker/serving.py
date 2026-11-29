@@ -16,6 +16,7 @@ from sift.domain.text.embedding import RECIPE
 from sift.inference.loading import Resting
 from sift.interfaces.acts.acting import own_models
 from sift.interfaces.server.heads import HeadsInTime
+from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
 from sift.interfaces.server.serving import (
     IDLE_CHECK_SECONDS,
     bound,
@@ -23,7 +24,8 @@ from sift.interfaces.server.serving import (
     resting,
     stopped_as_by_ctrl_c,
 )
-from sift.interfaces.worker.app import Lent, worker_app
+from sift.interfaces.worker.app import REFUSED_BODY_SECONDS, Lent, worker_app
+from sift.interfaces.worker.handshakes import HandshakesInTime
 from sift.interfaces.worker.keys import FOLDER, WorkerKey, unread_key, worker_key
 from sift.settings import Settings
 from sift.storage.database import private_folder
@@ -33,13 +35,15 @@ WORKING = "sift worker"
 WIDTH_PROBE = "the width of a vector"
 GRACE_SECONDS = 10
 KEEP_ALIVE_SECONDS = 5
+HANDSHAKE_SECONDS = 5
+SHUTDOWN_SECONDS = 5
 MOST_CONNECTIONS = 64
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class WorkerServer:
     key: WorkerKey
-    server: uvicorn.Server
+    server: HandshakesInTime
     socket: socket.socket
     port: int
 
@@ -56,10 +60,14 @@ class Lend:
     bind: Callable[[int, str], socket.socket] = bound
     grace_seconds: int = GRACE_SECONDS
     keep_alive_seconds: int = KEEP_ALIVE_SECONDS
+    handshake_seconds: float = HANDSHAKE_SECONDS
+    shutdown_seconds: float = SHUTDOWN_SECONDS
+    refused_body_seconds: float = REFUSED_BODY_SECONDS
     idle_every: float = IDLE_CHECK_SECONDS
+    open_files: Callable[[], None] = open_files_kept
 
 
-LEND = Lend()
+LEND = Lend(open_files=raise_own_open_files)
 
 
 def _said(settings: Settings, models: Resting, name: str, version: str) -> dict[str, object]:
@@ -90,7 +98,7 @@ def lent(
             resting(models.release_idle, how.idle_every),
         ):
             config = uvicorn.Config(
-                worker_app(Lent(key.token, models, said, work)),
+                worker_app(Lent(key.token, models, said, work, how.refused_body_seconds)),
                 http=HeadsInTime,
                 ssl_certfile=str(key.certificate),
                 ssl_keyfile=str(key.private_key),
@@ -107,10 +115,12 @@ def lent(
                 raise unread_key(key.certificate.parent, error) from None
             cast("ssl.SSLContext", config.ssl).minimum_version = ssl.TLSVersion.TLSv1_2
             port = cast("tuple[str, int]", listening.getsockname())[1]
-            yield WorkerServer(key, uvicorn.Server(config), listening, port)
+            server = HandshakesInTime(config, how.handshake_seconds, how.shutdown_seconds)
+            yield WorkerServer(key, server, listening, port)
 
 
 def lend(settings: Settings, request: ServeWorker, version: str, report: Reporter, how: Lend = LEND) -> Served:
+    how.open_files()
     machine = how.machine() if request.host == ALL_INTERFACES else request.host
     with stopped_as_by_ctrl_c(), lent(settings, request, version, report, how) as running:
         try:

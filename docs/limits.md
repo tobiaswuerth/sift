@@ -132,6 +132,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.endpoint` | `LOOK_EVERY_SECONDS` | `0.05` |
 | `sift.interfaces.server.gate` | `ALONE_PATIENCE_SECONDS` | `300.0` |
 | `sift.interfaces.server.gate` | `LOOK_SECONDS` | `0.2` |
+| `sift.interfaces.server.listening` | `MOST_SOCKETS` | `384` |
 | `sift.interfaces.server.open_files` | `MOST_OPEN_FILES` | `10_240` |
 | `sift.interfaces.server.progress` | `PROGRESS_EVERY_SECONDS` | `0.1` |
 | `sift.interfaces.server.proxy` | `IDLE_SECONDS` | `900` |
@@ -158,13 +159,19 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.web.view` | `MOST_FOLDERS_DEEP` | `256` |
 | `sift.interfaces.worker.app` | `MOST_BODY` | `32 << 20` |
 | `sift.interfaces.worker.app` | `BODY_SECONDS` | `300.0` |
+| `sift.interfaces.worker.app` | `REFUSED_BODY_SECONDS` | `5.0` |
 | `sift.interfaces.worker.app` | `MOST_NESTING` | `4` |
 | `sift.interfaces.worker.keys` | `TOKEN_BYTES` | `32` |
 | `sift.interfaces.worker.serving` | `GRACE_SECONDS` | `10` |
 | `sift.interfaces.worker.serving` | `KEEP_ALIVE_SECONDS` | `5` |
+| `sift.interfaces.worker.serving` | `HANDSHAKE_SECONDS` | `5` |
+| `sift.interfaces.worker.serving` | `SHUTDOWN_SECONDS` | `5` |
 | `sift.interfaces.worker.serving` | `MOST_CONNECTIONS` | `64` |
 | `sift.interfaces.worker.serving` | `Lend.grace_seconds` | `GRACE_SECONDS` |
 | `sift.interfaces.worker.serving` | `Lend.keep_alive_seconds` | `KEEP_ALIVE_SECONDS` |
+| `sift.interfaces.worker.serving` | `Lend.handshake_seconds` | `HANDSHAKE_SECONDS` |
+| `sift.interfaces.worker.serving` | `Lend.shutdown_seconds` | `SHUTDOWN_SECONDS` |
+| `sift.interfaces.worker.serving` | `Lend.refused_body_seconds` | `REFUSED_BODY_SECONDS` |
 | `sift.retrieval.keyword.search` | `Tuning.most_batch` | `4096` |
 | `sift.retrieval.keyword.search` | `Tuning.most_read` | `10_000_000` |
 | `sift.retrieval.keyword.search` | `Tuning.most_expansions` | `100_000` |
