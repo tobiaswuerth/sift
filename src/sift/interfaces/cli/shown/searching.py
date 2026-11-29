@@ -3,9 +3,9 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from sift.api.fields import Fields
-from sift.api.search import Hit, ScoredBy, SearchResult
+from sift.api.search import RANKED_ANEW, RANKED_ANEW_REMEDY, Hit, ScoredBy, SearchResult
 from sift.domain.text.wording import counted
-from sift.interfaces.cli.shown.outcome import Shown, empty, notice_lines, value_text
+from sift.interfaces.cli.shown.outcome import Shown, empty, fix, notice_lines, value_text
 from sift.interfaces.console.progress import DOT
 from sift.interfaces.console.style import Style, Tone
 from sift.interfaces.console.text import GAP, labelled, printable
@@ -49,6 +49,10 @@ def _footer(result: SearchResult, seconds: float) -> str:
     return separator.join((found, SCORED[result.scored_by], *partial, searched, duration(seconds)))
 
 
+def _ranked_anew(style: Style) -> tuple[str, ...]:
+    return (labelled("note", RANKED_ANEW, Tone.WARNING, style), *fix(RANKED_ANEW_REMEDY, style))
+
+
 def hits(result: SearchResult, seconds: float, platform: str, style: Style, first: int = 1) -> Shown:
     if not result.searched and not result.ruled_out and not result.unsearched:
         return empty(platform, style)
@@ -58,4 +62,5 @@ def hits(result: SearchResult, seconds: float, platform: str, style: Style, firs
     problems = notice_lines(result.unsearched, style)
     notes = notice_lines(result.left_out, style, "note")
     loosened = (labelled("note", LOOSENED, Tone.WARNING, style),) if result.loosened else ()
-    return Shown(tuple(lines), (*problems, *notes, *loosened, _footer(result, seconds)))
+    anew = _ranked_anew(style) if result.ranked_anew else ()
+    return Shown(tuple(lines), (*problems, *notes, *loosened, *anew, _footer(result, seconds)))

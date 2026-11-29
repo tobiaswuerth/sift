@@ -107,6 +107,7 @@ SAMPLES: dict[str, Answer] = {
         left_out=(Notice(Problem.NOT_EMBEDDED, "1 document has no vectors: searched by keyword alone", None, "notes"),),
         more=True,
         loosened=True,
+        ranked_anew=True,
         scored_by="keywords",
     ),
     "links": Links(

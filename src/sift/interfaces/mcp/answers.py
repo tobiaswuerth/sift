@@ -1,7 +1,7 @@
 from typing import cast
 
 from sift.api.notices import Notice
-from sift.api.search import Hit, SearchResult
+from sift.api.search import RANKED_ANEW, RANKED_ANEW_REMEDY, Hit, SearchResult
 from sift.api.wire import Json, encoded
 from sift.domain.text.wording import counted
 from sift.interfaces.acts.acting import answered
@@ -14,8 +14,12 @@ FULL = f"this answer's text is at its {MOST_TEXT:,} characters"
 TEXTS_LEFT_OUT = f"the text of {{hits}} is left out, as {FULL}: get them by id and lines"
 
 
+def _fixed(message: str, remedy: str | None) -> str:
+    return f"{message}; fix: {remedy}" if remedy else message
+
+
 def said(notice: Notice) -> str:
-    told = f"{notice.message}; fix: {notice.remedy}" if notice.remedy else notice.message
+    told = _fixed(notice.message, notice.remedy)
     where = notice.id or notice.collection
     return f"{where}: {told}" if where else told
 
@@ -54,6 +58,8 @@ def hits_of(answer: object, room: int = MOST_TEXT) -> tuple[ToolAnswer, int]:
     shown: ToolAnswer = {"hits": hits, "scored_by": result.scored_by}
     shown |= {flag: True for flag in FLAGS if getattr(result, flag)}
     notes: list[Json] = [said(each) for each in (*result.unsearched, *result.left_out)]
+    if result.ranked_anew:
+        notes.append(_fixed(RANKED_ANEW, RANKED_ANEW_REMEDY))
     if cut:
         notes.append(TEXTS_LEFT_OUT.format(hits=counted(cut, "hit")))
     return ({**shown, "notes": notes} if notes else shown), held

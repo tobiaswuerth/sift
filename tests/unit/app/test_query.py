@@ -343,6 +343,25 @@ def test_a_question_of_more_words_than_a_query_reads_is_answered_by_its_first_on
     )
 
 
+def test_a_page_past_the_candidates_is_said_to_be_ranked_anew(home: Path) -> None:
+    assert query(home, SearchHybrid("note", k=2, offset=2, candidates=2), Hashed()).ranked_anew is True
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        SearchHybrid("note", k=2, candidates=2),
+        SearchHybrid("note", k=2, offset=2, candidates=8),
+        SearchHybrid("note", k=5, offset=5, candidates=9),
+        SearchHybrid("note", k=2, offset=20, candidates=2),
+    ],
+)
+def test_a_first_page_one_within_the_candidates_or_one_past_every_document_or_result_is_not_ranked_anew(
+    home: Path, asked: SearchHybrid
+) -> None:
+    assert query(home, asked, Hashed()).ranked_anew is False
+
+
 def test_a_query_whose_nearest_passages_belong_to_few_documents_says_it_read_no_farther(tmp_path: Path) -> None:
     home, root = tmp_path / "home", long_parts(tmp_path)
     write(root / "gamma.md", "# gamma\n\nWombats dig burrows.\n")

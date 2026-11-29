@@ -12,6 +12,12 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
   (`sift add --no-agents`), with the ids of the notes that hold them. It now lists those of the collections agents
   may see, and refuses to name the others, as every other tool does.
 
+### Added
+
+- A hybrid page that reaches past the candidates says that it is ranked anew among more and may repeat or skip
+  results of the pages before, and how to page consistently: in a note on the command line and in the answer of the
+  MCP tool `search`, and as `ranked_anew` in the JSON answer.
+
 ### Fixed
 
 - A fault of sift itself in keyword search was reported as a damaged keyword index, with the advice to remove the

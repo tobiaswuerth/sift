@@ -45,6 +45,11 @@ LINKS_TO = (
 )
 OFFSET = "leave out this many results first, to page through them: offset 10 and k 10 give results 11 to 20"
 LINKED_FROM = "only documents this note links to, named by its id or as links write it; several: any of them"
+RANKED_ANEW = (
+    "this page reaches past the candidates and is ranked anew among more: it may repeat or skip results of the "
+    "pages before"
+)
+RANKED_ANEW_REMEDY = "give every page candidates above the deepest offset plus k, or ask for more with k instead"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -125,4 +130,5 @@ class SearchResult:
     left_out: tuple[Notice, ...] = ()
     more: bool = False
     loosened: bool = False
+    ranked_anew: bool = False
     scored_by: ScoredBy = field(kw_only=True)
