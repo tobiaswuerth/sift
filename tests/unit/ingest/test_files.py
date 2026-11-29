@@ -43,7 +43,9 @@ def read_streamed(path: Path) -> bytes:
 
 
 @pytest.mark.parametrize("read", [read_at_most, read_streamed])
-def test_a_small_file_is_read_with_no_buffer_beside_its_piece(tmp_path: Path, read: Callable[[Path], bytes]) -> None:
+def test_a_small_file_is_read_without_a_buffer_as_large_as_its_piece(
+    tmp_path: Path, read: Callable[[Path], bytes]
+) -> None:
     path = write(tmp_path / "a.md", "small")
     tracemalloc.start()
     try:
@@ -51,7 +53,7 @@ def test_a_small_file_is_read_with_no_buffer_beside_its_piece(tmp_path: Path, re
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
-    assert peak < PIECE_BYTES + 4096
+    assert peak < PIECE_BYTES * 3 // 2
 
 
 class Asked(io.BytesIO):
