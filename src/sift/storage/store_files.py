@@ -9,10 +9,15 @@ FILE_SUFFIXES = ("", "-wal", "-shm", WRITER_SUFFIX, f"{WRITER_SUFFIX}-journal", 
 DATA_SUFFIXES = ("", "-wal")
 LOG_SUFFIXES = ("-wal", "-shm")
 OPENED_SUFFIXES = ("", *LOG_SUFFIXES)
+SQLITE_SUFFIXES = (*OPENED_SUFFIXES, "-journal")
 
 
 def _files(path: Path, suffixes: tuple[str, ...]) -> list[Path]:
     return [file for file in (Path(f"{path}{suffix}") for suffix in suffixes) if file.is_file()]
+
+
+def sqlite_files_at(path: Path) -> tuple[Path, ...]:
+    return tuple(file for file in (Path(f"{path}{suffix}") for suffix in SQLITE_SUFFIXES) if file.exists())
 
 
 def delete_store(path: Path) -> None:

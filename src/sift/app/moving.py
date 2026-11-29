@@ -21,7 +21,7 @@ from sift.storage.catalog import (
 from sift.storage.leftovers import tidied
 from sift.storage.moving import TRANSFER, Copied, Transfer, held_alone, transferred
 from sift.storage.store import read_store, refuse_read_only
-from sift.storage.store_files import OPENED_SUFFIXES, store_files_left, unlinked
+from sift.storage.store_files import OPENED_SUFFIXES, sqlite_files_at, store_files_left, unlinked
 from sift.storage.writer import sole_writer
 
 MB = 1 << 20
@@ -64,21 +64,26 @@ def _taken(new: Path) -> InvalidRequestError:
     return InvalidRequestError(f"{new} exists already", TAKEN_REMEDY, "to")
 
 
+def _refuse_taken(new: Path) -> None:
+    if taken := sqlite_files_at(new):
+        raise _taken(taken[0])
+
+
 def _refused(home: Path, one: Collection, new: Path) -> None:
     refuse_read_only(one.store)
     with read_store(one.store, one.id):
         pass
     others = [other.store for other in known_collections(home) if other.id != one.id]
-    left_by_a_move = any(same_place(new, owed) for owed in owed_to(home, one.id))
-    if (new.exists() and not left_by_a_move) or any(same_place(other, new) for other in others):
+    if any(same_place(other, new) for other in others):
         raise _taken(new)
+    if not any(same_place(new, owed) for owed in owed_to(home, one.id)):
+        _refuse_taken(new)
 
 
 def _carried(home: Path, one: Collection, new: Path, report: Reporter, how: Moving) -> bool:
     with held_alone(one.store) as held:
         tidied(home, one.id, how.unlink)
-        if new.exists():
-            raise _taken(new)
+        _refuse_taken(new)
         owe_files(home, new, one.id)
         copied = transferred(held, one.store, new, _reported(report), how.transfer)
         how.repoint(home, one.id, new)

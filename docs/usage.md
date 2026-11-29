@@ -112,7 +112,9 @@ sift move archive /mnt/big/archive.sqlite           # one collection's
 
 A move on the same drive is instant; to another drive the store is copied, then deleted. Through `sift serve` a move
 waits for the searches that read the store, and the next searches wait for it; without it, a move refuses while another
-sift has the store open, saying so.
+sift has the store open, saying so. A move refuses a place where a file lies already: a store, or the log, shared
+memory or journal SQLite keeps beside one (`NAME.sqlite-wal`, `-shm`, `-journal`), which SQLite would read into the
+moved store.
 
 ## Searching
 

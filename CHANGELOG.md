@@ -23,6 +23,10 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 - `sift import` run again over a home of sift 1.x that names its stores by another path to them (through a
   symbolic link, a junction, a mapped drive or a short name) refused each collection as one of that name that was
   not imported from there. It now goes on where it stopped.
+- `sift move` to a place where a log, shared memory or journal of SQLite already lay (`NAME.sqlite-wal`, `-shm`,
+  `-journal`), left, say, by a database whose main file alone was deleted, said moved, and SQLite then read that
+  file into the moved store: its documents were lost. A move now refuses such a place before anything moves, naming
+  the file, as it refuses a place where a store lies.
 
 ## [2.1.0] - 2026-11-28
 

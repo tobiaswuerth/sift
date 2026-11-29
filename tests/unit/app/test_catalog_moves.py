@@ -1,5 +1,6 @@
 import errno
 import os
+import re
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
@@ -176,6 +177,52 @@ def test_a_store_is_not_moved_onto_a_file(home: Path, tmp_path: Path) -> None:
     with pytest.raises(InvalidRequestError, match="exists already"):
         moved(home, to=tmp_path / "elsewhere")
     assert (tmp_path / "elsewhere" / "notes.sqlite").read_text() == "mine"
+
+
+def foreign_log(log: Path, tmp_path: Path) -> bytes:
+    foreign = tmp_path / "foreign.sqlite"
+    with closing(sqlite3.connect(foreign, isolation_level=None)) as other:
+        other.execute("PRAGMA journal_mode=WAL")
+        other.execute("PRAGMA wal_autocheckpoint=0")
+        other.execute("CREATE TABLE junk(x)")
+        other.executemany("INSERT INTO junk VALUES (randomblob(3000))", [()] * 40)
+        frames = Path(f"{foreign}-wal").read_bytes()
+    log.parent.mkdir(parents=True)
+    log.write_bytes(frames)
+    return frames
+
+
+@pytest.mark.parametrize("transfer", [Transfer(), Transfer(no_link)], ids=["linked", "copied"])
+def test_a_store_is_not_moved_where_a_log_of_another_database_lies(
+    home: Path, tmp_path: Path, transfer: Transfer
+) -> None:
+    old, log = notes(home).store, tmp_path / "elsewhere" / "notes.sqlite-wal"
+    frames = foreign_log(log, tmp_path)
+    with pytest.raises(InvalidRequestError, match=re.escape("notes.sqlite-wal exists already")):
+        moved(home, to=log.parent, how=Moving(transfer))
+    assert (notes(home).store, log.read_bytes()) == (old, frames)
+    assert [path.name for path in log.parent.iterdir()] == ["notes.sqlite-wal"]
+    assert searched(home) == (["notes/rl.md"], ["notes/rl.md"])
+
+
+@pytest.mark.parametrize("suffix", ["-shm", "-journal"])
+def test_a_store_is_not_moved_where_files_sqlite_keeps_beside_a_database_lie(
+    home: Path, tmp_path: Path, suffix: str
+) -> None:
+    beside = write(tmp_path / "elsewhere" / f"notes.sqlite{suffix}", "mine")
+    with pytest.raises(InvalidRequestError, match=re.escape(f"notes.sqlite{suffix} exists already")):
+        moved(home, to=beside.parent, how=Moving(Transfer(no_link)))
+    assert (beside.read_text(), notes(home).store) == ("mine", home / "collections" / "notes.sqlite")
+
+
+def test_a_store_is_not_moved_to_where_another_collection_keeps_its_missing_store(home: Path, tmp_path: Path) -> None:
+    place = tmp_path / "elsewhere" / "notes.sqlite"
+    write(tmp_path / "diary" / "d.md", "# Diary")
+    add(home, AddCollection(str(tmp_path / "diary"), store=str(place)))
+    delete_store(place)
+    with pytest.raises(InvalidRequestError, match="exists already"):
+        moved(home, "notes", to=place.parent)
+    assert (notes(home).store, place.exists()) == (home / "collections" / "notes.sqlite", False)
 
 
 def test_several_stores_move_into_a_folder_only(home: Path, tmp_path: Path) -> None:
