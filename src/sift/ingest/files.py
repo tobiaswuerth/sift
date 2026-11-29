@@ -85,17 +85,17 @@ def _unchanged(held: int, scanned: Identity | None) -> int:
     return held
 
 
-def _file(held: int, scanned: Identity | None) -> BinaryIO:
+def _file(held: int, scanned: Identity | None, *, buffered: bool) -> BinaryIO:
     try:
-        return os.fdopen(_unchanged(held, scanned), "rb")
+        return os.fdopen(_unchanged(held, scanned), "rb", buffering=-1 if buffered else 0)
     except BaseException:
         os.close(held)
         raise
 
 
 @contextmanager
-def opened(path: Path, scanned: Identity | None) -> Generator[BinaryIO]:
-    with _file(os.open(path, _reading()), scanned) as raw:
+def opened(path: Path, scanned: Identity | None, *, buffered: bool = True) -> Generator[BinaryIO]:
+    with _file(os.open(path, _reading()), scanned, buffered=buffered) as raw:
         yield raw
 
 
@@ -105,14 +105,14 @@ def read_in_pieces(raw: BinaryIO) -> Iterator[bytes]:
 
 @contextmanager
 def pieces_of(path: Path, scanned: Identity | None) -> Generator[Iterator[bytes]]:
-    with opened(path, scanned) as raw:
+    with opened(path, scanned, buffered=False) as raw:
         yield read_in_pieces(raw)
 
 
 def at_most(path: Path, most: int, scanned: Identity | None) -> bytes:
     read: list[bytes] = []
     left = most + 1
-    with opened(path, scanned) as raw:
+    with opened(path, scanned, buffered=False) as raw:
         while left and (part := raw.read(min(left, PIECE_BYTES))):
             read.append(part)
             left -= len(part)

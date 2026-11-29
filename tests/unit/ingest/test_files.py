@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import tracemalloc
+from collections.abc import Callable
 from pathlib import Path
 from typing import override
 
@@ -32,15 +33,25 @@ def test_a_file_is_read_only_while_it_is_the_one_scanned(tmp_path: Path) -> None
     assert at_most(path, 3, None) == b"seco"
 
 
-def test_a_small_file_is_read_without_a_buffer_the_size_of_the_limit(tmp_path: Path) -> None:
+def read_at_most(path: Path) -> bytes:
+    return at_most(path, 64 << 20, None)
+
+
+def read_streamed(path: Path) -> bytes:
+    with pieces_of(path, None) as pieces:
+        return b"".join(pieces)
+
+
+@pytest.mark.parametrize("read", [read_at_most, read_streamed])
+def test_a_small_file_is_read_with_no_buffer_beside_its_piece(tmp_path: Path, read: Callable[[Path], bytes]) -> None:
     path = write(tmp_path / "a.md", "small")
     tracemalloc.start()
     try:
-        assert at_most(path, 64 << 20, None) == b"small"
+        assert read(path) == b"small"
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
-    assert peak < 2 * PIECE_BYTES
+    assert peak < PIECE_BYTES + 4096
 
 
 class Asked(io.BytesIO):
