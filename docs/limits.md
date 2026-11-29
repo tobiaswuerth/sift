@@ -90,6 +90,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.inference.remote` | `SHOWN_BYTES` | `200` |
 | `sift.inference.remote` | `HALF_BYTES` | `2` |
 | `sift.ingest.converter` | `MOST_COMPRESSION` | `10_000` |
+| `sift.ingest.files` | `PIECE_BYTES` | `64 << 10` |
 | `sift.ingest.ignore` | `MOST_IGNORE_BYTES` | `1 << 20` |
 | `sift.ingest.links` | `MOST_HOPS` | `40` |
 | `sift.ingest.mail` | `MOST_NESTED` | `50` |

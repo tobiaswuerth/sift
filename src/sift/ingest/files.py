@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import BinaryIO
 
-READ_AT_ONCE = 1 << 20
+PIECE_BYTES = 64 << 10
 CHANGED = "changed while it was indexed; it is read again at the next index"
 
 
@@ -99,17 +99,21 @@ def opened(path: Path, scanned: Identity | None) -> Generator[BinaryIO]:
         yield raw
 
 
+def read_in_pieces(raw: BinaryIO) -> Iterator[bytes]:
+    return iter(partial(raw.read, PIECE_BYTES), b"")
+
+
 @contextmanager
 def pieces_of(path: Path, scanned: Identity | None) -> Generator[Iterator[bytes]]:
     with opened(path, scanned) as raw:
-        yield iter(partial(raw.read, READ_AT_ONCE), b"")
+        yield read_in_pieces(raw)
 
 
 def at_most(path: Path, most: int, scanned: Identity | None) -> bytes:
     read: list[bytes] = []
     left = most + 1
     with opened(path, scanned) as raw:
-        while left and (part := raw.read(min(left, READ_AT_ONCE))):
+        while left and (part := raw.read(min(left, PIECE_BYTES))):
             read.append(part)
             left -= len(part)
     return b"".join(read)

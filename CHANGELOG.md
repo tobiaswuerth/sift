@@ -47,6 +47,8 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ### Changed
 
+- `sift index` reads files in pieces of 64 KiB instead of 1 MiB. On Windows, indexing many small notes takes about
+  half as long (20,000 notes of 1.4 KB: 24 s before, 12 to 14 s now); large files read as fast as before.
 - A semantic or hybrid search whose nearest passages fall in few documents, as in collections of long PDFs or books,
   no longer counts every embedded document of the collections searched, which took about half a second a search
   over 5 million passages.
