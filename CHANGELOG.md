@@ -6,6 +6,12 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+### Fixed
+
+- A fault of sift itself in keyword search was reported as a damaged keyword index, with the advice to remove the
+  collection and index it again. Only a damaged index is reported so now; a fault of sift is an `internal` error to
+  report.
+
 ## [2.1.0] - 2026-11-28
 
 Faster searches, and searches that run side by side: keyword scoring and the scan of the vectors' codes run in the
