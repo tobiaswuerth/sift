@@ -12,7 +12,7 @@ from sift.domain.text.scans import MOST_PAGES, OcrSetting, read_scan
 from sift.inference.hub import OCR_MODEL
 from sift.inference.loading import OcrModule, ocr_module
 from sift.ingest.pictured import Pages, ToPicture
-from sift.ingest.sandbox import OpenPicturing, Picturing, picturing
+from sift.ingest.sandbox import OpenPicturing, Picturing, answered, picturing
 
 if TYPE_CHECKING:
     from sift.inference.ocr import Ocr
@@ -122,7 +122,7 @@ def _named(path: str, key: str) -> str:
 
 def _pictured(run: ScanRun, path: str, scan: Scan) -> Pages | ScanUnread:
     asked = ToPicture(Path(path), len(scan.raw), scan.raw, run.model.scanning.most_pages)
-    ((_, found),) = list(run.picturing([asked]))
+    ((_, found),) = list(answered(run.picturing([asked])))
     match found:
         case Pages():
             return found

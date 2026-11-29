@@ -1,4 +1,4 @@
-from collections.abc import Callable, Generator, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from functools import partial
 
@@ -17,7 +17,7 @@ def later() -> int:
     return LATER_NS
 
 
-def _one_by_one[A, B](read: Callable[[A], B], asked: Sequence[A]) -> Iterator[tuple[int, B]]:
+def _one_by_one[A, B](read: Callable[[A], B], asked: Iterable[A]) -> Iterator[tuple[int, B]]:
     return enumerate(map(read, asked))
 
 

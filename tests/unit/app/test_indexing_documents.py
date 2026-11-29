@@ -23,7 +23,7 @@ from sift.ingest.documents import convert
 from sift.ingest.files import Identity
 from sift.ingest.mail import NESTED_TOO_DEEPLY
 from sift.ingest.readers import ToRead, read_file
-from sift.ingest.sandbox import ENDED
+from sift.ingest.sandbox import ENDED, sandboxed
 from sift.interfaces.cli.written import written
 from sift.storage.catalog import known_collections
 from sift.storage.store import read_store
@@ -246,7 +246,7 @@ def test_a_changed_mail_keeps_its_unchanged_attachments_and_their_vectors(post: 
     assert found(post, "offer") == ["mail/offer.eml"]
 
 
-def test_a_reader_process_that_ends_between_batches_costs_no_file(library: Path) -> None:
+def test_a_reader_process_that_ends_between_files_costs_no_file(library: Path) -> None:
     ended: list[int] = []
 
     def ending_readers(event: Event) -> None:
@@ -256,6 +256,6 @@ def test_a_reader_process_that_ends_between_batches_costs_no_file(library: Path)
                 joined(child, 60)
                 ended.append(child.exitcode or 0)
 
-    limits, readers = Limits(most_files_a_write=1), Readers(clock=later)
+    limits, readers = Limits(most_files_a_write=1), Readers(clock=later, files=partial(sandboxed, workers=1))
     (one,) = index(library, IndexCollections(), ending_readers, limits, readers).collections
     assert (one.outcome, len(ended)) == (Indexed(files=3, added=3, changed=0, removed=0, unreadable=0), 1)

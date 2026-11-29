@@ -90,6 +90,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.inference.remote` | `SHOWN_BYTES` | `200` |
 | `sift.inference.remote` | `HALF_BYTES` | `2` |
 | `sift.ingest.converter` | `MOST_COMPRESSION` | `10_000` |
+| `sift.ingest.feed` | `MOST_LOOKED_AHEAD` | `1_000` |
 | `sift.ingest.files` | `PIECE_BYTES` | `64 << 10` |
 | `sift.ingest.ignore` | `MOST_IGNORE_BYTES` | `1 << 20` |
 | `sift.ingest.links` | `MOST_HOPS` | `40` |
@@ -97,11 +98,12 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.ingest.readers` | `MOST_TEXT` | `100_000_000` |
 | `sift.ingest.records` | `MARK_BYTES` | `4` |
 | `sift.ingest.sandbox` | `MOST_WORKERS` | `30` |
-| `sift.ingest.sandbox` | `MOST_ANSWER_BYTES` | `2 << 30` |
 | `sift.ingest.sandbox` | `HEARD_SECONDS` | `1.0` |
 | `sift.ingest.sandbox` | `Patience.base_seconds` | `600.0` |
 | `sift.ingest.sandbox` | `Patience.start_seconds` | `120.0` |
 | `sift.ingest.sandbox` | `Patience.stop_seconds` | `10.0` |
+| `sift.ingest.sandbox` | `Room.most_answer_bytes` | `2 << 30` |
+| `sift.ingest.sandbox` | `Room.most_reading_bytes` | `64 << 20` |
 | `sift.interfaces.cli.logs` | `MOST_OLD_LOGS` | `3` |
 | `sift.interfaces.cli.logs` | `MOST_LOGS_KEPT` | `20` |
 | `sift.interfaces.cli.logs` | `LogLimits.most_bytes` | `16 << 20` |

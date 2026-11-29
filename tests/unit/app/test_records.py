@@ -1,5 +1,5 @@
 import json
-from collections.abc import Generator, Iterator, Sequence
+from collections.abc import Generator, Iterable, Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import NamedTuple
@@ -194,7 +194,7 @@ def test_a_large_file_is_stored_a_batch_at_a_time_as_it_is_read(tmp_path: Path) 
 def watching(asked: list[str]) -> OpenReading:
     @contextmanager
     def opened() -> Generator[FileReading]:
-        def read(files: Sequence[ToRead]) -> Iterator[tuple[int, Outcome]]:
+        def read(files: Iterable[ToRead]) -> Iterator[tuple[int, Outcome]]:
             asked.extend(each.path.name for each in files)
             return iter(())
 

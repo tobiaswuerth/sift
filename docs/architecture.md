@@ -5,11 +5,20 @@ How sift stores what it reads and how each search ranks it. The measurements beh
 
 ## Reading and storing
 
-- `sift index` lists a collection's folder and compares each file by modification time and size, so unchanged files
-  cost nothing. Documents, PDFs and mails are read in reader processes with a time limit (ten minutes, and a second
-  more for every 100 KB), since a converter's native code can crash or hang; a file that does is skipped and
-  reported, and read again once it changes. JSON Lines are read in the indexing process, a batch at a time, whatever
-  the file's size, and only the records that changed are stored again.
+- `sift index` lists a collection's folder and compares each file by modification time and size, so unchanged files cost
+  nothing. Documents, PDFs and mails are read in reader processes with a time limit (ten minutes, and a second more for
+  every 100 KB), since a converter's native code can crash or hang; a file that does is skipped and reported, and read
+  again once it changes. The readers take a next file as they finish and hold at most 64 MB of files at a time (a larger
+  file alone), so that no reader waits for the slowest file of others; the indexing process describes each file to them
+  only as a reader is free for it. A file that does not fit waits first in line, and each file that fits among the next
+  999 passes it (only then are more files described than there are readers), but only while a file it waited for is
+  still read: once only files that passed it are read, nothing new starts, so that it starts as soon as it fits. What
+  the readers read is written as it comes, in writes of at most 1,000 files and 64 MB, and a write also ends once no
+  reader has said anything for a second, so that what answered is not held back by documents whose readers hang. Notes
+  are read in the indexing process: the first write holds notes before any reader answers, and more are written whenever
+  no reader has an answer ready, so that a slow document holds back no note, and an index stopped keeps what it wrote.
+  JSON Lines are read in the indexing process, a batch at a time, whatever the file's size, and only the records that
+  changed are stored again.
 - Text becomes passages of at most 3,000 characters on line boundaries, preferring headings, each overlapping the one
   before by up to 300.
 - Each collection is one SQLite database (a store) in WAL mode: documents and their text, stored once (passages are

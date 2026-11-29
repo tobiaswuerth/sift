@@ -1,5 +1,6 @@
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TypeGuard
 
 from sift.api.events import Advanced, FilesKept, Noted
@@ -7,12 +8,12 @@ from sift.app.filing import Job, Limits, StoredHere, Tally, too_large_to_describ
 from sift.app.records import records_stored, stored_records
 from sift.app.scans import ScanRun, ScansRead, scans_read
 from sift.app.streamed import stored_note
-from sift.domain.plan.indexing import IndexPlan, Stat, batches
+from sift.domain.plan.indexing import IndexPlan, Stat
 from sift.domain.text.documents import Again, FileRead, Outcome, Refused, text_held, too_large
 from sift.domain.text.kinds import READ_HERE, FileKind, kind_of, streamed
 from sift.ingest.files import Identity
 from sift.ingest.readers import ToRead
-from sift.ingest.sandbox import FileReading
+from sift.ingest.sandbox import FileReading, Lull
 from sift.storage.database import WritingDocuments, reading
 from sift.storage.documents import (
     Mark,
@@ -100,6 +101,7 @@ class _Run:
     identities: Mapping[str, Identity]
     done: int = 0
     written: int = 0
+    writes: int = 0
 
     def advanced(self) -> None:
         self.done += 1
@@ -130,24 +132,35 @@ def _scans_finished(run: _Run, scans: ScanRun, path: str, read: FileRead) -> Sca
     return replace(found, read=_described(found.read, run.job.limits))
 
 
-def _read_and_written(
-    run: _Run, read_files: FileReading, paths: Sequence[str]
-) -> tuple[Tally, list[tuple[str, FileRead]]]:
-    tally, plain, held = Tally(), list[tuple[str, Outcome]](), 0
-    scanned: dict[int, FileRead] = {}
-    for at, outcome in read_files([run.asked(path) for path in paths]):
-        if _scanned(outcome):
-            scanned[at] = outcome
-            continue
+@dataclass(slots=True)
+class _Write:
+    read: list[tuple[str, Outcome]] = field(default_factory=list[tuple[str, Outcome]])
+    here: list[str] = field(default_factory=list[str])
+    scanned: list[tuple[int, str, FileRead]] = field(default_factory=list[tuple[int, str, FileRead]])
+    bytes: int = 0
+    characters: int = 0
+
+    def files(self) -> int:
+        return len(self.read) + len(self.here) + len(self.scanned)
+
+    def scans(self) -> list[tuple[str, FileRead]]:
+        return [(path, read) for _, path, read in sorted(self.scanned, key=lambda each: each[0])]
+
+
+def _taken(run: _Run, write: _Write, at: int, path: str, outcome: Outcome) -> None:
+    if _scanned(outcome):
+        write.scanned.append((at, path, outcome))
+    else:
         run.advanced()
         finished = _finished(run, outcome)
-        plain.append((paths[at], finished))
-        held += text_held(finished)
-        if held >= run.job.limits.most_characters_a_write:
-            tally += _written(run, plain, ())
-            plain, held = [], 0
-    tally += _written(run, plain, ())
-    return tally, [(paths[at], scanned[at]) for at in sorted(scanned)]
+        write.read.append((path, finished))
+        write.characters += text_held(finished)
+
+
+def _full(run: _Run, write: _Write) -> bool:
+    limits = run.job.limits
+    files = limits.most_files_a_write if run.writes else min(limits.first_files_a_write, limits.most_files_a_write)
+    return write.files() >= files or write.characters >= limits.most_characters_a_write
 
 
 def _stored_here(
@@ -187,11 +200,8 @@ def _written(run: _Run, read: Sequence[tuple[str, Outcome]], here: Sequence[str]
     return tally
 
 
-def _batch_stored(run: _Run, read_files: FileReading, scans: ScanRun, batch: Sequence[str]) -> Tally:
-    paths = [path for path in batch if kind_of(path) not in READ_HERE]
-    tally, scanned = _read_and_written(run, read_files, paths)
-    tally += _written(run, (), [path for path in batch if kind_of(path) in READ_HERE])
-    held: list[tuple[str, Outcome]] = []
+def _scans_stored(run: _Run, scans: ScanRun, scanned: Sequence[tuple[str, FileRead]]) -> Tally:
+    tally, held = Tally(), list[tuple[str, Outcome]]()
     for path, outcome in scanned:
         found = _scans_finished(run, scans, path, outcome)
         if found.model_ready:
@@ -205,6 +215,73 @@ def _batch_stored(run: _Run, read_files: FileReading, scans: ScanRun, batch: Seq
     return tally
 
 
+def _flushed(run: _Run, scans: ScanRun, write: _Write) -> Tally:
+    run.writes += 1
+    return _written(run, write.read, write.here) + _scans_stored(run, scans, write.scans())
+
+
+@dataclass(slots=True)
+class _Writes:
+    run: _Run
+    scans: ScanRun
+    apart: Sequence[str]
+    notes: deque[str]
+    write: _Write = field(default_factory=_Write)
+    tally: Tally = field(default_factory=Tally)
+
+    def answered(self, at: int, outcome: Outcome) -> None:
+        path = self.apart[at]
+        self._made_room(path)
+        _taken(self.run, self.write, at, path, outcome)
+        self._written_if_full()
+
+    def flushed(self) -> None:
+        if self.write.files():
+            self.tally += _flushed(self.run, self.scans, self.write)
+            self.write = _Write()
+
+    def lulled(self, lull: Lull) -> None:
+        self.noted()
+        if lull is Lull.NOTHING_HEARD:
+            self.flushed()
+
+    def noted(self) -> None:
+        if not self.notes:
+            return
+        writes = self.run.writes
+        while self.notes and self.run.writes == writes:
+            path = self.notes.popleft()
+            self._made_room(path)
+            self.write.here.append(path)
+            self._written_if_full()
+        if self.run.writes == writes:
+            self.flushed()
+
+    def _made_room(self, path: str) -> None:
+        size = self.run.files[path].size
+        if self.write.files() and self.write.bytes + size > self.run.job.limits.most_bytes_a_write:
+            self.flushed()
+        self.write.bytes += size
+
+    def _written_if_full(self) -> None:
+        if _full(self.run, self.write):
+            self.flushed()
+
+
+def _all_stored(run: _Run, read_files: FileReading, scans: ScanRun, apart: Sequence[str], here: Sequence[str]) -> Tally:
+    writes = _Writes(run, scans, apart, deque(here))
+    writes.noted()
+    for answer in read_files(map(run.asked, apart)):
+        if isinstance(answer, Lull):
+            writes.lulled(answer)
+        else:
+            writes.answered(*answer)
+    while writes.notes:
+        writes.noted()
+    writes.flushed()
+    return writes.tally
+
+
 def read_and_stored(job: Job, plan: IndexPlan, files: Mapping[str, Stat], identities: Mapping[str, Identity]) -> Tally:
     tally, limits, run = Tally(), job.limits, _Run(job, files, identities)
     large = frozenset(path for path in plan.read if streamed(path) and files[path].size > limits.most_bytes_a_write)
@@ -212,13 +289,11 @@ def read_and_stored(job: Job, plan: IndexPlan, files: Mapping[str, Stat], identi
         tally += stored_records(job, path, files[path], job.collection.choices.records, identities.get(path))
         run.advanced()
         run.kept(1)
-    whole = tuple(path for path in plan.read if path not in large)
+    apart = [path for path in plan.read if kind_of(path) not in READ_HERE]
+    here = [path for path in plan.read if kind_of(path) in READ_HERE and path not in large]
     with job.readers.files() as read_files, job.readers.scanning.pictures() as picturing:
         scans = ScanRun(job.ocr, picturing, job.report)
-        written = (limits.first_files_a_write, limits.most_files_a_write, limits.most_bytes_a_write)
-        for batch in batches(whole, files, *written):
-            tally += _batch_stored(run, read_files, scans, batch)
-    return tally
+        return tally + _all_stored(run, read_files, scans, apart, here)
 
 
 def _whole(outcome: FileRead | Refused) -> bool:
