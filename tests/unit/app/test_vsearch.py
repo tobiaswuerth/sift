@@ -252,7 +252,7 @@ def test_documents_are_counted_only_when_the_first_round_finds_too_few(home: Pat
     vsearch(home, SearchVectors("dark matter halo models", k=3), Hashed(), Rescoring(1000, vectors_of, count))
     assert count.counted == []
     vsearch(home, SearchVectors("pruning skips ranges that cannot win", k=3), Hashed(), Rescoring(1, vectors_of, count))
-    assert count.counted == [9]
+    assert count.counted == [(4, 4)]
 
 
 def test_a_first_round_holding_every_embedded_document_is_not_widened(tmp_path: Path) -> None:
@@ -264,7 +264,7 @@ def test_a_first_round_holding_every_embedded_document_is_not_widened(tmp_path: 
     reads, count = VectorReads(), DocumentCounts()
     found = vsearch(home, SearchVectors("comets glaciers", k=3), Hashed(), Rescoring(rescore, reads, count))
     assert sorted(hit.id for hit in found.hits) == ["parts/alpha.md", "parts/beta.md"]
-    assert (reads.read, count.counted) == ([rescore], [2])
+    assert (reads.read, count.counted) == ([rescore], [(4, 2)])
 
 
 def test_a_store_lost_while_its_documents_are_counted_is_passed_over(home: Path, tmp_path: Path) -> None:
@@ -272,11 +272,11 @@ def test_a_store_lost_while_its_documents_are_counted_is_passed_over(home: Path,
     embed(home, EmbedCollections(("more",)), quiet, Hashed())
     counted: list[int] = []
 
-    def count(transaction: Reading) -> int:
+    def count(transaction: Reading, most: int) -> int:
         counted.append(1)
         if len(counted) == 1:
             raise DamagedError("the count of embedded documents is unreadable")
-        return documents_embedded(transaction)
+        return documents_embedded(transaction, most)
 
     request = SearchVectors("pruning skips ranges that cannot win", k=3)
     found = vsearch(home, request, Hashed(), Rescoring(1, vectors_of, count))
@@ -297,7 +297,7 @@ def test_documents_are_counted_once_however_often_the_search_widens(tmp_path: Pa
     embed(home, EmbedCollections(), quiet, Hashed())
     count = DocumentCounts()
     found = vsearch(home, SearchVectors("quokka wombat", k=3), Hashed(), Rescoring(1, vectors_of, count))
-    assert (len(found.hits), count.counted) == (3, [6])
+    assert (len(found.hits), count.counted) == (3, [(4, 4)])
 
 
 def test_the_model_s_loading_is_said_only_when_a_vector_is_needed(home: Path, tmp_path: Path) -> None:

@@ -36,7 +36,7 @@ type ExactReader = Callable[[Reading, Ids], ExactRows]
 class Rescoring:
     rescore: int
     read: ExactReader
-    count: Callable[[Reading], int] = documents_embedded
+    count: Callable[[Reading, int], int] = documents_embedded
 
 
 RESCORING = Rescoring(MOST_RESCORED, vectors_of)
@@ -120,8 +120,8 @@ def _best(wanted: Best, near: tuple[Near, ...], owners: dict[int, int]) -> tuple
     return tuple(Near(ChunkId(chunk), score) for chunk, score in ranked(offered(wanted, chunks, documents, scores)))
 
 
-def _documents(stores: Open, count: Callable[[Reading], int]) -> int:
-    return sum(stores.guarded(one, partial(count, one.transaction)) for one, _ in stores.embedded())
+def _documents(stores: Open, count: Callable[[Reading, int], int], most: int) -> int:
+    return sum(stores.guarded(one, partial(count, one.transaction, most)) for one, _ in stores.embedded())
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +149,7 @@ def near(stores: Open, wanted: Best, query: Floats, asked: Rescoring) -> Nearest
         best = _best(wanted, found, _owned(stores, found))
         if len(best) >= wanted.k or want >= chunks or len(found) < want:
             return Nearest(best)
-        documents = _documents(stores, asked.count) if documents is None else documents
+        documents = _documents(stores, asked.count, wanted.k) if documents is None else documents
         if len(best) >= documents:
             return Nearest(best)
         if want >= farthest:

@@ -83,9 +83,9 @@ def pending(transaction: Reading, after: int, most: int) -> list[Pending]:
     ]
 
 
-def documents_embedded(transaction: Reading) -> int:
-    sql = "SELECT count(DISTINCT c.document) FROM codes k JOIN chunks c ON c.id = k.chunk"
-    (found,) = rows(transaction, Count, sql)
+def documents_embedded(transaction: Reading, most: int) -> int:
+    sql = "SELECT count(*) FROM (SELECT DISTINCT c.document FROM codes k JOIN chunks c ON c.id = k.chunk LIMIT ?)"
+    (found,) = rows(transaction, Count, sql, (most,))
     return found.n
 
 

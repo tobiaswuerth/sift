@@ -32,6 +32,12 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
   the reranker cut to 8 characters per token it reads (8,192 for 1,024 tokens), which leaves what it reads of prose
   as it was.
 
+### Changed
+
+- A semantic or hybrid search whose nearest passages fall in few documents, as in collections of long PDFs or books,
+  no longer counts every embedded document of the collections searched, which took about half a second a search
+  over 5 million passages.
+
 ## [2.1.0] - 2026-11-28
 
 Faster searches, and searches that run side by side: keyword scoring and the scan of the vectors' codes run in the

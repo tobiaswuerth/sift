@@ -17,8 +17,8 @@ class VectorReads:
 
 @dataclass(slots=True)
 class DocumentCounts:
-    counted: list[int] = field(default_factory=list[int])
+    counted: list[tuple[int, int]] = field(default_factory=list[tuple[int, int]])
 
-    def __call__(self, transaction: Reading) -> int:
-        self.counted.append(documents_embedded(transaction))
-        return self.counted[-1]
+    def __call__(self, transaction: Reading, most: int) -> int:
+        self.counted.append((most, documents_embedded(transaction, most)))
+        return self.counted[-1][1]
