@@ -112,11 +112,23 @@ def test_a_call_without_its_token_from_another_host_or_to_no_command_is_refused(
         assert (status, cast("Line", unknown[0]["error"])["code"]) == (404, Problem.NOT_FOUND.value)
 
 
-@pytest.mark.parametrize("authorization", ["", "Basic dGhlOnRva2Vu", "bearer {token}", "Bearer  {token}"])
+@pytest.mark.parametrize(
+    "authorization",
+    [
+        "",
+        "Basic dGhlOnRva2Vu",
+        "bearer {token}",
+        "Bearer  {token}",
+        "Bearer {cut}",
+        "Bearer {changed}",
+        "Bearer {token}x",
+    ],
+)
 @pytest.mark.parametrize("name", ["status", "rm"])
 def test_a_call_without_the_token_in_its_one_form_is_refused(settings: Settings, authorization: str, name: str) -> None:
     with running(settings) as server:
-        given = authorization.format(token=server.endpoint.token)
+        token = server.endpoint.token
+        given = authorization.format(token=token, cut=token[:-1], changed=token[:-1] + chr(ord(token[-1]) ^ 1))
         status, lines = asked(server, name, {"name": "notes"}, authorization=given)
     assert (status, cast("Line", lines[0]["error"])["code"]) == (401, Problem.UNAUTHORIZED.value)
 
