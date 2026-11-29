@@ -155,13 +155,14 @@ returning the results of each.
 `search` requires every word; when no passage holds them all and the query has no operators, it returns passages with
 any of them, ranked by BM25, and says it loosened the query. Write words, `"phrases"`, `prefix*` (one word of letters
 and digits), `AND`, `OR`, `NOT` and parentheses: `'"notice period" AND (contract OR agreement)'`. Operators are
-capitals; `NOT` binds closer than `AND`, and `AND` closer than `OR`. A quote inside a phrase is written `""`. A word
-under `NOT` only leaves passages out and adds nothing to a score.
+capitals. Words side by side bind closest, then `NOT`, then `AND`, then `OR`: `a NOT b c` leaves out what holds both
+b and c, and `a NOT (b OR c)` what holds either. A quote inside a phrase is written `""`. A word under `NOT` only
+leaves passages out and adds nothing to a score.
 
 A query sift can't read is refused, saying where: a quote or a parenthesis not closed, a `)` that closes nothing,
-`NEAR(...)`, which sift doesn't support, or a word that starts with `-`: write `NOT java` to leave out what holds it,
-or `"-5"` in quotes to search for it. Any space separates words, including a no-break space and the ideographic
-space of East Asian text.
+`NEAR(...)`, which sift doesn't support, or a word that starts with `-`: write `contract NOT java` to leave out what
+holds java, or `"-5"` in quotes to search for it. Any space separates words, including a no-break space and the
+ideographic space of East Asian text.
 
 The front matter is searched too, so an author's name or an id finds its documents.
 

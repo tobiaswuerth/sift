@@ -11,6 +11,9 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 - A fault of sift itself in keyword search was reported as a damaged keyword index, with the advice to remove the
   collection and index it again. Only a damaged index is reported so now; a fault of sift is an `internal` error to
   report.
+- For a keyword that starts with `-`, the advice was to write `NOT word`, which sift then refused when no word stood
+  before `NOT`. It now gives a query it reads, such as `contract NOT word`. The keyword syntax in the usage guide also
+  says that words side by side bind closer than `NOT`: `a NOT b c` leaves out what holds both b and c.
 
 ## [2.1.0] - 2026-11-28
 

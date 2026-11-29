@@ -22,7 +22,10 @@ FEWEST_RELAXED = 2
 WORDLIKE = re.compile(r"\w")
 REMEDY = 'write words, "phrases", prefix*, AND, OR, NOT and (parentheses), e.g. (bert OR roberta) AND "fine tuning"'
 PREFIX_REMEDY = "end one word of letters and digits with *, e.g. superconduct*"
-MINUS_REMEDY = 'write NOT {word} to leave out what holds it, or "{written}" to search for it'
+MINUS_REMEDY = (
+    'write NOT {word} after the words to search for, to leave out what holds it, e.g. "contract NOT {word}"; '
+    'or write "{written}" to search for it'
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +72,8 @@ def _bare(query: str, at: int) -> tuple[Lexeme, int]:
         raise _refused("NEAR is not supported", 'write the words side by side, or as a "phrase"')
     if text.startswith(MINUS) and WORDLIKE.search(text):
         written = text if len(text) <= MOST_ECHOED else f"{text[:MOST_ECHOED]}..."
-        remedy = MINUS_REMEDY.format(word=written.removeprefix(MINUS), written=written)
+        word = written.lstrip(MINUS)
+        remedy = MINUS_REMEDY.format(word=word.lower() if word in OPERATORS else word, written=written)
         raise _refused(f"{shown_value(text, MOST_ECHOED)}: no word starts with -", remedy)
     return (text if text in OPERATORS else Word(text, quoted=False)), end
 

@@ -109,6 +109,7 @@ def test_a_dash_between_words_is_no_word_and_one_inside_a_word_makes_a_phrase() 
         ("python -java", "'-java': no word starts with -"),
         ("-5", "'-5': no word starts with -"),
         ("a OR -b*", "'-b*': no word starts with -"),
+        ("python --java", "'--java': no word starts with -"),
         ('a "b', "a quote is not closed"),
         ("(a", 'a "(" is not closed'),
         ("a)", 'a ")" closes nothing'),
@@ -138,6 +139,16 @@ def test_a_query_outside_the_grammar_is_refused_with_what_to_write(query: str, p
         parsed(query)
     assert problem in refused.value.message
     assert refused.value.remedy == REMEDIES.get(problem, SYNTAX)
+
+
+@pytest.mark.parametrize(
+    "query", ["python -java", "-5", "a OR -b*", "a AND -b", "python --java", "-" * 3 + "x", "a -NOT", "-OR"]
+)
+def test_the_remedy_for_a_word_after_a_minus_names_a_query_that_leaves_it_out(query: str) -> None:
+    with pytest.raises(InvalidRequestError) as refused:
+        parsed(query)
+    example = refused.value.remedy.split('e.g. "', 1)[1].split('"', 1)[0]
+    assert isinstance(parsed(example), Not)
 
 
 @pytest.mark.parametrize(
@@ -193,9 +204,22 @@ PREFIX = "end one word of letters and digits with *, e.g. superconduct*"
 REMEDIES = {
     "a quote is not closed": 'close it, or write "" for a quote inside quotes',
     "NEAR is not supported": 'write the words side by side, or as a "phrase"',
-    "'-java': no word starts with -": 'write NOT java to leave out what holds it, or "-java" to search for it',
-    "'-5': no word starts with -": 'write NOT 5 to leave out what holds it, or "-5" to search for it',
-    "'-b*': no word starts with -": 'write NOT b* to leave out what holds it, or "-b*" to search for it',
+    "'-java': no word starts with -": (
+        'write NOT java after the words to search for, to leave out what holds it, e.g. "contract NOT java"; '
+        'or write "-java" to search for it'
+    ),
+    "'-5': no word starts with -": (
+        'write NOT 5 after the words to search for, to leave out what holds it, e.g. "contract NOT 5"; '
+        'or write "-5" to search for it'
+    ),
+    "'-b*': no word starts with -": (
+        'write NOT b* after the words to search for, to leave out what holds it, e.g. "contract NOT b*"; '
+        'or write "-b*" to search for it'
+    ),
+    "'--java': no word starts with -": (
+        'write NOT java after the words to search for, to leave out what holds it, e.g. "contract NOT java"; '
+        'or write "--java" to search for it'
+    ),
     "* ends a prefix": PREFIX,
     "a prefix is one word": PREFIX,
     "+ joins nothing here": 'put the words of a phrase in quotes, e.g. "dark matter"',
