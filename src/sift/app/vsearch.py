@@ -24,7 +24,7 @@ def vsearch(
     narrowing = searching.narrowed(home, request, watching.audience)
     with ExitStack() as cleanup:
         stores = searching.opened(cleanup, narrowing, watching.wants(model=models.name, vectors_required=True), expired)
-        if not any(len(vectors.coded.ids) for _, vectors in stores.embedded()):
+        if not any(vectors.coded.codes.rows for _, vectors in stores.embedded()):
             return hits.result(stores, hits.Answered(()), "vectors")
         prepared(watching.report, (models.prepare,))
         query = query_vector(models, request.query)

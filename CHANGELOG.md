@@ -82,6 +82,14 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 - A semantic or hybrid search whose nearest passages fall in few documents, as in collections of long PDFs or books,
   no longer counts every embedded document of the collections searched, which took about half a second a search
   over 5 million passages.
+- `sift serve` no longer reads every code of a collection again after each batch of `sift embed` or each index that
+  adds vectors, about 30 s at 30 million passages: a search reads only the codes of passages embedded since, and at
+  most five held codes for each passage that waited below them. While those are joined into parts of at most 64 MiB,
+  a collection's codes take at most 64 MiB more, plus 8 bytes for each passage joined, and the codes kept for
+  searches on the snapshot just before the newest at most that much again. Every code is read again once a vector is
+  replaced or removed, once another file lies at the store's path, or once a search finds an older copy put over the
+  store in place; such a copy to which only vectors are added before any search fixes a snapshot on it is told apart
+  by the counts of its vectors alone.
 
 ## [2.1.0] - 2026-11-28
 

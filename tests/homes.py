@@ -13,11 +13,17 @@ from sift.app.embedding import embed
 from sift.app.indexing import index
 from sift.app.search import search
 from sift.inference.models import Models
+from sift.storage.catalog import Collection, known_collections
 from tests.files import write
 
 
 def quiet(_said: object) -> None:
     return None
+
+
+def notes_of(home: Path) -> Collection:
+    (found,) = [one for one in known_collections(home) if one.name == "notes"]
+    return found
 
 
 def indexed(home: Path) -> None:

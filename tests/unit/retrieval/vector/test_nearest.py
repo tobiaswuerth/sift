@@ -14,12 +14,15 @@ from sift.retrieval.vector.nearest import (
     SHORTLIST,
     Coded,
     ExactRead,
+    Measured,
     Near,
     Reads,
     coded,
+    grown,
     nearest,
 )
 from tests.allowed import Chosen
+from tests.counting import Tallied, Tally, held_ids
 from tests.examples import few
 
 RECALL_AT_10 = 0.75
@@ -47,7 +50,7 @@ def stores(seed: int, sizes: list[int], width: int) -> tuple[list[Coded], list[t
 
 
 def masked(held: Coded, mask: NDArray[np.bool_]) -> Coded:
-    return coded(held.ids[mask], packed(rows_of(held.codes, np.flatnonzero(mask))), held.width)
+    return coded(held_ids(held)[mask], packed(rows_of(held.codes, np.flatnonzero(mask))), held.width)
 
 
 def brute(exact: list[tuple[Ids, Halves]], query: Floats, k: int) -> list[Near]:
@@ -246,7 +249,7 @@ def test_codes_not_of_their_width_are_refused() -> None:
 
 
 def test_a_store_without_codes_may_be_of_any_width() -> None:
-    assert len(coded(np.zeros(0, np.int64), packed(np.zeros((0, 0), np.uint8)), 24).ids) == 0
+    assert len(held_ids(coded(np.zeros(0, np.int64), packed(np.zeros((0, 0), np.uint8)), 24))) == 0
 
 
 def test_none_asked_for_reads_nothing() -> None:
@@ -318,3 +321,55 @@ def test_a_filter_over_a_store_without_codes_is_never_listed_and_one_letting_not
     assert (few.listings, empty.listings) == ([True], [])
     nothing = Chosen(np.zeros(0, np.int64))
     assert nearest(held, query, 10, Reads(reader(exact), [nothing, None]), rescore=10) == ()
+
+
+def test_a_store_grown_in_parts_is_searched_as_if_its_codes_were_read_whole() -> None:
+    held, exact = stores(17, [6000, 2000], 64)
+    ids, halves = exact[0]
+    rng = np.random.default_rng(18)
+    order = rng.permutation(len(ids))
+    bits, first = codes(halves.astype(np.float32)), np.sort(order[:3000])
+    parts = coded(ids[first], packed(bits[first]), 64)
+    for chunk in np.array_split(order[3000:], 40):
+        at = np.sort(chunk)
+        parts = grown(parts, ids[at], packed(bits[at]))
+    assert 2 < len(parts.id_parts) < 40
+    assert sorted(ints(held_ids(parts))) == ints(ids)
+    query, chosen = unit(rng.normal(size=64)), Chosen(ids[::7])
+    for allowed in ([None, None], [chosen, None]):
+        found = nearest([parts, held[1]], query, 10, Reads(reader(exact), allowed), rescore=50)
+        assert found == nearest(held, query, 10, Reads(reader(exact), allowed), rescore=50)
+
+
+def test_an_append_copies_none_of_the_ids_and_codes_held_but_those_of_the_part_it_joins() -> None:
+    rows, size = 1_000_000, 8
+    held = coded(np.arange(0, 2 * rows, 2, dtype=np.int64), packed(np.zeros((rows, size), np.uint8)), 64)
+    first = held.id_parts[0]
+    for n in range(30):
+        more = 2 * rows + np.arange(n * 1000, (n + 1) * 1000, dtype=np.int64)
+        read = packed(np.ones((1000, size), np.uint8))
+        tracemalloc.start()
+        held = grown(held, more, read)
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        joined = held.codes.part_rows[-1] if held.codes.parts[-1] not in read.parts else 0
+        assert peak <= 4 * joined * (8 + size) + (64 << 10)
+    assert held.id_parts[0] is first
+    assert ints(held_ids(held)[rows:]) == ints(2 * rows + np.arange(30_000))
+
+
+def test_ids_of_codes_held_in_many_parts_are_found_in_passes_that_do_not_grow_with_the_parts() -> None:
+    tally, at = Tally(), np.random.default_rng(19).integers(0, 64_000, 20_000)
+    parts = tuple(Tallied(np.arange(n * 1000, (n + 1) * 1000, dtype=np.int64) * 3, tally) for n in range(64))
+    found = Measured(np.zeros(64_000, np.uint16), parts, (64_000,), np.zeros(1, np.int64)).ids(Tallied(at, tally))
+    assert len(at) <= tally.elements <= 9 * len(at)
+    assert tally.untallied_keys == 0
+    assert ints(found) == ints(at * 3)
+
+
+def test_ids_are_found_among_no_codes_held_and_among_parts_left_empty() -> None:
+    none = Measured(np.zeros(0, np.uint16), (), (), np.zeros(1, np.int64))
+    assert len(none.ids(np.zeros(0, np.int64))) == 0
+    parts = (np.zeros(0, np.int64), np.array([4, 6], np.int64), np.zeros(0, np.int64), np.array([9], np.int64))
+    some = Measured(np.zeros(3, np.uint16), parts, (3,), np.zeros(1, np.int64))
+    assert ints(some.ids(np.array([2, 0, 1], np.int64))) == [9, 4, 6]

@@ -6,7 +6,7 @@ from sift.api.collections import Audience
 from sift.api.errors import InternalError, NotFoundError
 from sift.api.events import Reporter
 from sift.api.jobs import ServedJob
-from sift.app.resident import CodeSource, DecodedSource, decoded_each_search, read_each_time
+from sift.app.resident import READ_EACH_TIME, CodeSource, DecodedSource, decoded_each_search
 from sift.late import late
 from sift.settings import Settings
 from sift.storage.readers import ReaderAllowance
@@ -50,7 +50,7 @@ class Acting:
     clock: Callable[[], float]
     models: "Callable[[], Models]"
     audience: Audience
-    codes: CodeSource = read_each_time
+    codes: CodeSource = READ_EACH_TIME
     decoded: DecodedSource = decoded_each_search
     jobs: JobBoard = NO_JOBS
     readers_ahead: ReaderAllowance | None = None

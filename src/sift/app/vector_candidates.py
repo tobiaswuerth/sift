@@ -62,7 +62,7 @@ def _unlike(stores: Open, model: str, query: Floats) -> list[tuple[Searching, St
             ),
         )
         for one, vectors in stores.embedded()
-        if len(vectors.coded.ids) and vectors.coded.width != len(query)
+        if vectors.coded.codes.rows and vectors.coded.width != len(query)
     ]
 
 
@@ -141,7 +141,7 @@ def pooled(k: int, rescore: int) -> int:
 
 
 def near(stores: Open, wanted: Best, query: Floats, asked: Rescoring) -> Nearest:
-    chunks = sum(len(vectors.coded.ids) for _, vectors in stores.embedded())
+    chunks = sum(vectors.coded.codes.rows for _, vectors in stores.embedded())
     want, documents, pool = max(asked.rescore, wanted.k), None, pooled(wanted.k, asked.rescore)
     farthest = want * MOST_WIDER
     while True:

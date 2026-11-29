@@ -100,7 +100,7 @@ def _cosines(one: Searching, chunks: Sequence[int], query: Floats, asked: Rescor
 
 
 def _embedded(one: Searching) -> bool:
-    return one.vectors is not None and bool(len(one.vectors.coded.ids))
+    return one.vectors is not None and bool(one.vectors.coded.codes.rows)
 
 
 def _gathered(stores: Open, query: Floats | None, asked: HybridAsked, wanted: int) -> Gathered:

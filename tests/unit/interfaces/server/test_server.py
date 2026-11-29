@@ -98,6 +98,7 @@ def test_codes_and_keywords_of_a_collection_deactivated_or_removed_are_let_go(
         assert decoded_in(server) == ["papers.sqlite"]
         asked(server, "rm", {"name": "papers"})
         assert (list(server.serving.codes.held), decoded_in(server)) == ([], [])
+        assert (list(server.serving.codes.fixed), list(server.serving.codes.reading)) == ([], [])
 
 
 def test_a_call_without_its_token_from_another_host_or_to_no_command_is_refused(settings: Settings) -> None:

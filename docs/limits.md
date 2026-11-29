@@ -45,6 +45,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.app.scans` | `Scanning.most_pages` | `MOST_PAGES` |
 | `sift.app.vector_candidates` | `MOST_WIDER` | `WIDER**2` |
 | `sift.domain.codec.codes` | `WORD_BYTES` | `8` |
+| `sift.domain.codec.codes` | `MOST_JOINED_BYTES` | `64 << 20` |
 | `sift.domain.codec.codes` | `MOST_BITS` | `int(np.iinfo(np.uint16).max)` |
 | `sift.domain.codec.shape` | `MOST_RANGE_SHIFT` | `8` |
 | `sift.domain.codec.shape` | `MOST_BLOCK` | `1 << 12` |
@@ -190,6 +191,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.storage.readers` | `FEWEST_ROWS_AHEAD` | `16` |
 | `sift.storage.readers` | `MOST_READERS_AHEAD` | `32` |
 | `sift.storage.readers` | `WAITED_SECONDS` | `600.0` |
+| `sift.storage.vectors` | `MOST_WAITING_LISTED` | `4_096` |
 | `sift.storage.writer` | `MOMENT_SECONDS` | `0.5` |
 | `sift.storage.writer` | `ASK_AGAIN_SECONDS` | `0.05` |
 | `native::hamming` | `WORD_BYTES` | `8` |

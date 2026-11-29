@@ -6,12 +6,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from sift.api.ids import ChunkId
-from sift.domain.arrays import Ids, Mask, ascending, distinct, floats, ints, last, read_only
+from sift.domain.arrays import Ascending, Ids, Mask, ascending, distinct, floats, ints, last, read_only
 from sift.domain.codec.codes import (
     MOST_BITS,
     Floats,
     Halves,
     HeldCodes,
+    appended,
     bit_scores,
     code_bytes,
     code_of,
@@ -36,7 +37,7 @@ class Reads:
 
 @dataclass(eq=False, frozen=True, slots=True)
 class Coded:
-    ids: Ids
+    id_parts: tuple[Ascending, ...]
     codes: HeldCodes
     width: int
 
@@ -53,18 +54,36 @@ class Candidates:
     rows: Ids
 
 
-def coded(ids: Ids, codes: HeldCodes, width: int) -> Coded:
+def _coded(id_parts: tuple[Ascending, ...], codes: HeldCodes, width: int) -> Coded:
+    if codes.rows and not (0 < width <= MOST_BITS and codes.size == code_bytes(width)):
+        raise ValueError(f"codes of {width:,} dimensions are {code_bytes(width)} bytes each: code them so")
+    return Coded(id_parts, codes, width)
+
+
+def _parts_of(ids: Ids, codes: HeldCodes) -> tuple[Ascending, ...]:
     if codes.rows != len(ids):
         raise ValueError("codes hold a row a chunk: code them so")
-    if len(ids) and not (0 < width <= MOST_BITS and codes.size == code_bytes(width)):
-        raise ValueError(f"codes of {width:,} dimensions are {code_bytes(width)} bytes each: code them so")
-    return Coded(read_only(ids), codes, width)
+    held = read_only(ids)
+    return tuple(Ascending(each) for each in np.split(held, np.cumsum(codes.part_rows)[:-1]))
+
+
+def coded(ids: Ids, codes: HeldCodes, width: int) -> Coded:
+    return _coded(_parts_of(ids, codes), codes, width)
+
+
+def grown(held: Coded, ids: Ids, codes: HeldCodes) -> Coded:
+    together, id_parts = appended(held.codes, codes, (*held.id_parts, *_parts_of(ids, codes)))
+    return _coded(id_parts, together, held.width)
+
+
+def _grouped(parts: Ids, count: int) -> Ids:
+    return np.argsort(parts.astype(np.min_scalar_type(count)), kind="stable").astype(np.int64, copy=False)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Measured:
     distance: NDArray[np.uint16]
-    held_ids: tuple[Ids, ...]
+    id_parts: tuple[Ids, ...]
     sizes: tuple[int, ...]
     counted: Ids
 
@@ -85,19 +104,23 @@ class Measured:
         return at - starts[self.owners(at)]
 
     def ids(self, at: Ids) -> Ids:
-        if len(self.held_ids) == 1:
-            return self.held_ids[0][at]
-        owners, rows = self.owners(at), self.rows(at)
+        if len(self.id_parts) == 1:
+            return self.id_parts[0][at]
+        lengths = np.array([len(part) for part in self.id_parts], np.int64)
+        ends = np.cumsum(lengths)
+        parts = np.searchsorted(ends, at, side="right")
+        rows = at - (ends - lengths)[parts]
+        bounds = np.cumsum(np.bincount(parts, minlength=len(lengths)))
         found = np.empty(len(at), np.int64)
-        for store in ints(np.unique(owners)):
-            mine = np.equal(owners, store)
-            found[mine] = self.held_ids[store][rows[mine]]
+        for part, mine in zip(self.id_parts, np.split(_grouped(parts, len(lengths)), bounds)[:-1], strict=True):
+            found[mine] = part[rows[mine]]
         return found
 
 
 def _measured(held: Sequence[Coded], query: Floats) -> Measured:
     distance, counted = measured([each.codes for each in held], code_of(query))
-    return Measured(distance, tuple(each.ids for each in held), tuple(len(each.ids) for each in held), counted)
+    id_parts = tuple(part.values for each in held for part in each.id_parts)
+    return Measured(distance, id_parts, tuple(each.codes.rows for each in held), counted)
 
 
 def _candidates(found: Measured, at: Ids) -> Candidates:
@@ -131,7 +154,8 @@ def _listed(held: Sequence[Coded], found: Measured, allowed: Sequence[AllowedChu
     for store, each in enumerate(allowed):
         size = found.sizes[store]
         if each is not None and size:
-            let[start : start + size] = np.isin(held[store].ids, each.listed())
+            listed = each.listed()
+            let[start : start + size] = np.concatenate([np.isin(part.values, listed) for part in held[store].id_parts])
         start += size
     return np.flatnonzero(let)
 
@@ -179,7 +203,7 @@ def _refuse(held: Sequence[Coded], query: Floats, k: int) -> None:
         raise ValueError(f"{k} nearest were asked for: ask for none or more")
     if query.ndim != 1 or not bool(np.isfinite(query).all()):
         raise ValueError("the query is not one vector of finite numbers: embed it again")
-    if any(len(each.ids) and each.width != len(query) for each in held):
+    if any(each.codes.rows and each.width != len(query) for each in held):
         raise ValueError(f"the query has {len(query):,} dimensions, unlike the vectors: embed it with their model")
 
 
