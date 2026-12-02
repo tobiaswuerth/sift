@@ -91,7 +91,7 @@ class _Task[A]:
     at: int
     asked: A
     deadline: float
-    passing: bool
+    passed: int | None
 
 
 def came_to_no_end(seconds: float) -> Refused:
@@ -223,6 +223,10 @@ def _next_heard(heard: "queue.Queue[Heard]", seconds: float) -> Heard | None:
         return None
 
 
+def _being_read[A: FileTask](workers: Iterable[_Worker[A]]) -> list[BeingRead]:
+    return [BeingRead(task.asked.size, task.passed) for each in workers if (task := each.task) is not None]
+
+
 @dataclass(slots=True)
 class _Pool[A: FileTask, B]:
     read: Callable[[A], B]
@@ -270,12 +274,10 @@ class _Pool[A: FileTask, B]:
 
     def _given(self, feed: Feed[A]) -> None:
         for worker in [each for each in self.workers.values() if each.task is None]:
-            tasks = [task for each in self.workers.values() if (task := each.task) is not None]
-            reading = [BeingRead(task.asked.size, task.passing) for task in tasks]
-            if (given := feed.given(reading, self.room.most_reading_bytes)) is None:
+            if (given := feed.given(_being_read(self.workers.values()), self.room.most_reading_bytes)) is None:
                 return
-            at, asked, passing = given
-            worker.task = _Task(at, asked, self.clock() + self.patience.seconds(asked.size), passing)
+            at, asked, passed = given
+            worker.task = _Task(at, asked, self.clock() + self.patience.seconds(asked.size), passed)
             worker.began = False
             with suppress(OSError):
                 worker.asked.send(asked)
@@ -323,7 +325,9 @@ class _Pool[A: FileTask, B]:
     def files(self, asked: Iterable[A]) -> Iterator[Reply[B] | Lull]:
         feed = Feed(enumerate(asked))
         while self._busy() or feed.ahead(1):
-            if (wanted := min(self.most, self._busy() + feed.ahead(self.most - self._busy())) - len(self.workers)) > 0:
+            reading = _being_read(self.workers.values())
+            fitting = feed.together(reading, self.most - len(reading), self.room.most_reading_bytes)
+            if (wanted := len(reading) + fitting - len(self.workers)) > 0:
                 self._started(wanted)
             self._given(feed)
             if self.heard.empty():

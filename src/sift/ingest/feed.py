@@ -19,11 +19,16 @@ class FileTask(Protocol):
 @dataclass(frozen=True, slots=True)
 class BeingRead:
     size: int
-    passing: bool
+    passed: int | None
 
 
 def _fits(reading: Sequence[BeingRead], size: int, most: int) -> bool:
     return not reading or sum(each.size for each in reading) + size <= most
+
+
+def _room(reading: Sequence[BeingRead], first: tuple[int, FileTask], most: int) -> int:
+    passing = sum(each.size for each in reading if each.passed == first[0])
+    return min(most - sum(each.size for each in reading), most - first[1].size - passing)
 
 
 def _passing[A: FileTask](waiting: Iterable[tuple[int, A]], room: int) -> int | None:
@@ -40,19 +45,30 @@ class Feed[A: FileTask]:
         self.waiting.extend(islice(self.coming, max(0, count - len(self.waiting))))
         return min(count, len(self.waiting))
 
-    def given(self, reading: Sequence[BeingRead], most: int) -> tuple[int, A, bool] | None:
+    def together(self, reading: Sequence[BeingRead], count: int, most: int) -> int:
+        shadow, held = Feed(self._described(len(self.waiting)), deque(self.waiting)), list(reading)
+        while len(held) - len(reading) < count and (found := shadow.given(held, most)) is not None:
+            held.append(BeingRead(found[1].size, found[2]))
+        return len(held) - len(reading)
+
+    def _described(self, start: int) -> Iterator[tuple[int, A]]:
+        place = start
+        while self.ahead(place + 1) > place:
+            yield self.waiting[place]
+            place += 1
+
+    def given(self, reading: Sequence[BeingRead], most: int) -> tuple[int, A, int | None] | None:
         if not self.ahead(1):
             return None
-        if _fits(reading, self.waiting[0][1].size, most):
-            return *self.waiting.popleft(), False
-        if all(each.passing for each in reading):
-            return None
-        room = most - sum(each.size for each in reading)
+        first = self.waiting[0]
+        if _fits(reading, first[1].size, most):
+            return *self.waiting.popleft(), None
+        room = _room(reading, first, most)
         if (place := _passing(islice(self.waiting, 1, self.ahead(MOST_LOOKED_AHEAD)), room)) is None:
             return None
         at, asked = self.waiting[place]
         del self.waiting[place]
-        return at, asked, True
+        return at, asked, first[0]
 
     def back(self, at: int, asked: A) -> bool:
         if at in self.again:

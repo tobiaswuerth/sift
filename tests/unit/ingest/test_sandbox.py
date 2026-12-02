@@ -1,4 +1,3 @@
-import dataclasses
 import logging
 import multiprocessing
 import os
@@ -16,7 +15,6 @@ import pytest
 
 from sift.api.collections import TitleFrom
 from sift.domain.text.documents import Again, Refused, stopped
-from sift.ingest.feed import MOST_LOOKED_AHEAD
 from sift.ingest.readers import ToRead, read_file
 from sift.ingest.sandbox import (
     ENDED,
@@ -45,22 +43,11 @@ from tests.sandboxed import (
     misbehaving,
     pid_or_hang,
 )
+from tests.unit.ingest.sandboxes import HASTY, PATIENT, asked, read
 from tests.waits import joined
 
 ROOT = Path(__file__).parents[3]
 WAITED_SECONDS = 60.0
-
-PATIENT = Patience(base_seconds=120.0, bytes_a_second=1e12)
-HASTY = Patience(base_seconds=2.0, bytes_a_second=1e12)
-STREAM = 5 * MOST_LOOKED_AHEAD
-
-
-def asked(*paths: Path | str) -> list[ToRead]:
-    return [ToRead(Path(path), 10, 1 << 20, None, TitleFrom.HEADING) for path in paths]
-
-
-def read(*names: str) -> Refused:
-    return Refused(names[0], Again.NEVER)
 
 
 def test_files_read_in_reader_processes_come_back_each_with_its_place() -> None:
@@ -111,49 +98,6 @@ def test_a_reader_that_comes_to_no_end_is_stopped_when_its_time_is_up() -> None:
         found = dict(answered(reading(asked("hang.pdf", "a.pdf", "b.pdf"))))
     assert found == {0: came_to_no_end(2.0), 1: read("a.pdf"), 2: read("b.pdf")}
     assert came_to_no_end(2.0).problem == "its reader came to no end in 2 seconds"
-    assert multiprocessing.active_children() == []
-
-
-@pytest.mark.parametrize(
-    "first_bytes, most_reading_bytes, order",
-    [(10, 20, [1, 0]), (10, 19, [0, 1]), (10, 5, [0, 1]), (0, 5, [0, 1])],
-    ids=["both fit", "one more", "each more", "an empty file and one more"],
-)
-def test_reader_processes_take_no_more_bytes_at_once_than_the_sandbox_holds_and_a_larger_file_alone(
-    first_bytes: int, most_reading_bytes: int, order: list[int]
-) -> None:
-    files = [dataclasses.replace(asked("hang.pdf")[0], size=first_bytes), *asked("a.pdf")]
-    with sandboxed(misbehaving, HASTY, workers=2, room=Room(most_reading_bytes=most_reading_bytes)) as reading:
-        found = list(answered(reading(files)))
-    assert ([at for at, _ in found], dict(found)) == (order, {0: came_to_no_end(2.0), 1: read("a.pdf")})
-    assert multiprocessing.active_children() == []
-
-
-def test_a_file_that_fits_passes_one_waiting_for_room_which_is_read_once_room_is_made() -> None:
-    files = [
-        dataclasses.replace(asked(name)[0], size=size) for name, size in (("hang.pdf", 10), ("b.pdf", 15), ("a.pdf", 1))
-    ]
-    with sandboxed(misbehaving, HASTY, workers=2, room=Room(most_reading_bytes=20)) as reading:
-        found = list(answered(reading(files)))
-    assert found == [(2, read("a.pdf")), (0, came_to_no_end(2.0)), (1, read("b.pdf"))]
-    assert multiprocessing.active_children() == []
-
-
-def test_a_file_larger_than_the_sandbox_holds_is_read_once_room_is_made_while_small_files_keep_coming() -> None:
-    order: list[int] = []
-
-    def files() -> Iterator[ToRead]:
-        yield dataclasses.replace(asked("a.pdf")[0], size=10)
-        yield dataclasses.replace(asked("b.pdf")[0], size=25)
-        for n in range(STREAM):
-            if 1 in order:
-                return
-            yield dataclasses.replace(asked(f"s{n}.pdf")[0], size=1)
-
-    with sandboxed(echoed, PATIENT, workers=2, room=Room(most_reading_bytes=20)) as reading:
-        for at, _ in answered(reading(files())):
-            order.append(at)
-    assert order.index(1) < STREAM
     assert multiprocessing.active_children() == []
 
 
