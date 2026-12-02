@@ -6,16 +6,12 @@ use crate::reading::{Failure, LengthsTable, Reached, Segment, length_blocks};
 use crate::scoring::Node;
 use crate::search::searched;
 use crate::segment::lengths_written;
-use crate::tests::searching::{Built, GivenLeaf, Posted, built, failed, run, said, scored, segments};
+use crate::tests::searching::{Built, GivenLeaf, Posted, built, every, failed, run, said, scored, segments};
 
 const A: &[Posted] = &[(1, 1), (5, 3), (6, 2), (9, 1), (14, 1)];
 const A_WHOLE: &[Posted] = &[(40, 2), (47, 1)];
 const DEAD: [i64; 2] = [6, 47];
 const C: &[Posted] = &[(9, 2), (50, 1)];
-
-fn every(from: i64, to: i64, step: usize) -> Vec<Posted> {
-    (from..to).step_by(step).map(|place| (place, 1)).collect()
-}
 
 fn two() -> Vec<Segment> {
     segments(&[(0, 31, &DEAD[..1]), (32, 63, &DEAD[1..])])

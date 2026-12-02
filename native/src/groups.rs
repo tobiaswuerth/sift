@@ -1,6 +1,6 @@
 use crate::postings::TOP;
 use crate::reading::{Failure, Picked, Reached, Reader, Scored, chosen};
-use crate::scoring::{Expression, Mask, may_reach, unreached_alone};
+use crate::scoring::{Expression, Mask, Present, found_in, may_reach, unreached_alone};
 
 pub struct Leaf {
     pub places: Vec<i64>,
@@ -19,7 +19,7 @@ pub struct Grouping<'a> {
     pub reached: Reached,
 }
 
-type HeldScores = Vec<Option<Vec<f64>>>;
+type Runs = Vec<Option<Scored>>;
 
 impl Leaf {
     fn most(&self) -> f64 {
@@ -57,22 +57,42 @@ fn joined(parts: Vec<Scored>) -> Scored {
     paired.into_iter().unzip()
 }
 
-fn summed(leaves: &[Leaf], held: &HeldScores, size: usize) -> Vec<f64> {
-    let mut total = vec![0.0; size];
-    for (leaf, scores) in leaves.iter().zip(held) {
-        if let Some(scores) = scores {
-            for (sum, score) in total.iter_mut().zip(scores) {
-                *sum += leaf.bounding * score;
-            }
+fn located<'a, K: Ord>(keys: &'a [K], found: &'a [K], scores: &'a [f64]) -> impl Iterator<Item = (usize, f64)> + 'a {
+    let mut at = found_in(keys);
+    found
+        .iter()
+        .zip(scores)
+        .filter_map(move |(key, &score)| at(key).map(|at| (at, score)))
+}
+
+fn run_at(places: &[i64], run: Scored) -> Scored {
+    let mut at = found_in(places);
+    run.0
+        .into_iter()
+        .zip(run.1)
+        .filter(|each| at(&each.0).is_some())
+        .unzip()
+}
+
+fn added(sums: &mut [f64], places: &[i64], run: &Scored, bounding: f64) {
+    for (at, score) in located(places, &run.0, &run.1) {
+        sums[at] += bounding * score;
+    }
+}
+
+fn summed(leaves: &[Leaf], runs: &Runs, places: &[i64]) -> Vec<f64> {
+    let mut total = vec![0.0; places.len()];
+    for (leaf, run) in leaves.iter().zip(runs) {
+        if let Some(run) = run {
+            added(&mut total, places, run, leaf.bounding);
         }
     }
     total
 }
 
-fn matched(places: &[i64], here: &Scored) -> Vec<f64> {
-    let (found, scores) = here;
-    let at = |place: &i64| found.binary_search(place).ok().map_or(0.0, |at| scores[at]);
-    places.iter().map(at).collect()
+fn scoring(places: &[i64], run: Option<&Scored>) -> (Present, Vec<f64>) {
+    let found = run.map(|run| located(places, &run.0, &run.1).filter(|each| each.1 > 0.0));
+    found.into_iter().flatten().unzip()
 }
 
 fn kept(keep: &[bool], values: &[f64]) -> Vec<f64> {
@@ -91,19 +111,19 @@ fn kept_places(keep: &[bool], places: &[i64]) -> Vec<i64> {
         .collect()
 }
 
-fn held_at(eager: &[usize], found: &[Scored], leaves: usize) -> (Vec<i64>, HeldScores) {
+fn held_at(eager: &[usize], found: Vec<Scored>, leaves: usize) -> (Vec<i64>, Runs) {
     let mut places: Vec<i64> = found.iter().flat_map(|(here, _)| here.iter().copied()).collect();
     places.sort_unstable();
     places.dedup();
-    let mut held: HeldScores = vec![None; leaves];
+    let mut runs: Runs = vec![None; leaves];
     for (&leaf, here) in eager.iter().zip(found) {
-        held[leaf] = Some(matched(&places, here));
+        runs[leaf] = Some(here);
     }
-    (places, held)
+    (places, runs)
 }
 
 impl Grouping<'_> {
-    fn within(&mut self, wanted: &[(usize, Vec<i64>)]) -> Result<Vec<Scored>, Failure> {
+    fn within(&mut self, wanted: &[(usize, &[i64])]) -> Result<Vec<Scored>, Failure> {
         let mut asked: Vec<(usize, Vec<usize>)> = Vec::new();
         let mut owners: Vec<usize> = Vec::new();
         for (at, (leaf, ranges)) in wanted.iter().enumerate() {
@@ -150,12 +170,12 @@ impl Grouping<'_> {
     fn with_lazy(
         &mut self,
         mut places: Vec<i64>,
-        mut held: HeldScores,
+        mut runs: Runs,
         mut lazy: Vec<usize>,
-    ) -> Result<(Vec<i64>, HeldScores), Failure> {
+    ) -> Result<(Vec<i64>, Runs), Failure> {
         let shift = self.reader.store.shape.range_shift();
         lazy.sort_by(|&one, &other| self.leaves[other].most().total_cmp(&self.leaves[one].most()));
-        let mut acc = summed(&self.leaves, &held, places.len());
+        let mut acc = summed(&self.leaves, &runs, &places);
         for (n, &leaf) in lazy.iter().enumerate() {
             let rest = lazy[n..]
                 .iter()
@@ -166,47 +186,53 @@ impl Grouping<'_> {
                 .collect();
             places = kept_places(&near, &places);
             acc = kept(&near, &acc);
-            for scores in held.iter_mut().flatten() {
-                *scores = kept(&near, scores);
-            }
-            let wanted = [(leaf, distinct(&places, shift))];
-            let here = self.within(&wanted)?.pop().unwrap_or_default();
-            let found = matched(&places, &here);
-            for (sum, score) in acc.iter_mut().zip(&found) {
-                *sum += self.leaves[leaf].bounding * score;
-            }
-            held[leaf] = Some(found);
+            let ranges = distinct(&places, shift);
+            let here = run_at(&places, self.within(&[(leaf, &ranges)])?.pop().unwrap_or_default());
+            added(&mut acc, &places, &here, self.leaves[leaf].bounding);
+            runs[leaf] = Some(here);
         }
-        Ok((places, held))
+        Ok((places, runs))
     }
 
     fn all_of(&mut self, group: &[i64]) -> Result<(), Failure> {
         let shift = self.reader.store.shape.range_shift();
         let mut order: Vec<usize> = (0..self.leaves.len()).collect();
         order.sort_by_key(|&leaf| self.leaves[leaf].size);
-        let (mut places, mut held): (Vec<i64>, HeldScores) = (Vec::new(), vec![None; self.leaves.len()]);
+        let (mut places, mut runs): (Vec<i64>, Runs) = (Vec::new(), vec![None; self.leaves.len()]);
         for (n, &leaf) in order.iter().enumerate() {
             let ranges = if n == 0 {
                 group.to_vec()
             } else {
                 distinct(&places, shift)
             };
-            let here = self.within(&[(leaf, ranges)])?.pop().unwrap_or_default();
-            if n == 0 {
-                (places, held[leaf]) = (here.0, Some(here.1));
-                continue;
+            let mut here = self.within(&[(leaf, &ranges)])?.pop().unwrap_or_default();
+            if n > 0 {
+                here = run_at(&places, here);
             }
-            let hit: Mask = places.iter().map(|place| here.0.binary_search(place).is_ok()).collect();
-            let found = matched(&places, &here);
-            places = kept_places(&hit, &places);
-            for scores in held.iter_mut().flatten() {
-                *scores = kept(&hit, scores);
-            }
-            held[leaf] = Some(kept(&hit, &found));
+            places.clone_from(&here.0);
+            runs[leaf] = Some(here);
         }
-        let acc = summed(&self.leaves, &held, places.len());
+        let acc = summed(&self.leaves, &runs, &places);
         let keep: Mask = acc.iter().map(|&sum| sum >= self.reached.threshold).collect();
         self.offer(&keep, &places, &acc)
+    }
+
+    fn nested(&mut self, places: &[i64], runs: &Runs) -> Result<(), Failure> {
+        let (present, scores): (Vec<Present>, Vec<Vec<f64>>) =
+            runs.iter().map(|run| scoring(places, run.as_ref())).unzip();
+        let (holds, counting) = self.expression.counted(&present);
+        let mut acc = vec![0.0; places.len()];
+        for (leaf, held) in counting {
+            let weight = self.leaves[leaf].weight;
+            for (at, score) in located(&held, &present[leaf], &scores[leaf]) {
+                acc[held[at]] += weight * score;
+            }
+        }
+        let mut keep = vec![false; places.len()];
+        for at in holds {
+            keep[at] = acc[at] >= self.reached.threshold;
+        }
+        self.offer(&keep, places, &acc)
     }
 
     pub fn scored_group(&mut self, group: &[i64]) -> Result<(), Failure> {
@@ -215,35 +241,20 @@ impl Grouping<'_> {
         }
         let lazy = self.lazy();
         let eager: Vec<usize> = (0..self.leaves.len()).filter(|leaf| !lazy.contains(leaf)).collect();
-        let wanted: Vec<(usize, Vec<i64>)> = eager.iter().map(|&leaf| (leaf, group.to_vec())).collect();
+        let wanted: Vec<(usize, &[i64])> = eager.iter().map(|&leaf| (leaf, group)).collect();
         let found = self.within(&wanted)?;
         if found.iter().all(|(places, _)| places.is_empty()) {
             return Ok(());
         }
-        let (places, held) = held_at(&eager, &found, self.leaves.len());
-        let threshold = self.reached.threshold;
-        if self.expression.flat() {
-            let (places, held) = self.with_lazy(places, held, lazy)?;
-            let acc = summed(&self.leaves, &held, places.len());
-            let keep: Mask = acc.iter().map(|&sum| sum >= threshold && sum > 0.0).collect();
-            return self.offer(&keep, &places, &acc);
+        let (places, runs) = held_at(&eager, found, self.leaves.len());
+        if !self.expression.flat() {
+            return self.nested(&places, &runs);
         }
-        let present: Vec<Mask> = held
+        let (places, runs) = self.with_lazy(places, runs, lazy)?;
+        let acc = summed(&self.leaves, &runs, &places);
+        let keep: Mask = acc
             .iter()
-            .map(|scores| scores.iter().flatten().map(|&score| score > 0.0).collect())
-            .collect();
-        let (holds, counting) = self.expression.counted(&present);
-        let mut acc = vec![0.0; places.len()];
-        for (leaf, mask) in counting {
-            let (weight, scores) = (self.leaves[leaf].weight, held[leaf].as_deref().unwrap_or_default());
-            for ((sum, &score), here) in acc.iter_mut().zip(scores).zip(mask) {
-                *sum += if here { weight * score } else { 0.0 };
-            }
-        }
-        let keep: Vec<bool> = holds
-            .iter()
-            .zip(&acc)
-            .map(|(&holds, &sum)| holds && sum >= threshold)
+            .map(|&sum| sum >= self.reached.threshold && sum > 0.0)
             .collect();
         self.offer(&keep, &places, &acc)
     }

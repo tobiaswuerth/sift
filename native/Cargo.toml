@@ -42,3 +42,6 @@ todo = "deny"
 unimplemented = "deny"
 unreachable = "deny"
 unwrap_used = "deny"
+
+[dev-dependencies]
+dhat = "0.3.3"

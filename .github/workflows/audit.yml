@@ -41,7 +41,8 @@ jobs:
       - run: uvx pip-audit@2.10.1 -r installed.txt --no-deps --disable-pip
 
   crates:
-    # What native/Cargo.lock names is what every wheel of sift is built of: nothing a user installs can change it.
+    # native/Cargo.lock names what every wheel of sift is built of, and the crates its tests alone use: nothing a
+    # user installs can change it.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

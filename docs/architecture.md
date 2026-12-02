@@ -55,7 +55,10 @@ diacritics removed, reproduced exactly as a table of every code point's separato
 - BM25 (k1 1.2, b 0.75) over each passage with its document's title and front-matter values. A query is answered by
   Block-Max Pruning ([Mallia et al. 2024](https://arxiv.org/abs/2405.01117)): the summed best scores of a range bound
   every passage in it, so ranges are scored best bound first until none left can beat the k-th best. Words that
-  together cannot reach it are read only where the others bring a passage within reach.
+  together cannot reach it are read only where the others bring a passage within reach. In a batch of ranges, each word
+  adds its scores to one sum for each passage that holds a word, so a batch costs what its postings hold, not its words
+  times its passages; a word read late, and each word of an AND after its rarest, keeps its scores only where a passage
+  is still in reach.
 - The scoring runs in the compiled extension without holding Python's interpreter lock, so searches running at once
   score side by side. It asks Python only for what the store holds: the blocks and lengths a batch of ranges needs,
   read once a search and kept decoded in the extension's memory, and the documents of the passages it ranks. The home
