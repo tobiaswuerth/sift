@@ -1,5 +1,6 @@
 import math
 import tracemalloc
+from dataclasses import dataclass
 from typing import cast
 
 import numpy as np
@@ -7,9 +8,12 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.extra import numpy as hnp
+from numpy.typing import NDArray
 
+from sift import _native
 from sift.domain.arrays import Ascending, ints
 from sift.domain.codec.codes import (
+    COPIED,
     Bits,
     Floats,
     HeldCodes,
@@ -176,3 +180,38 @@ def test_an_append_makes_at_most_one_part_and_never_one_of_more_bytes_than_the_b
     assert held.rows == len(whole) == sum(held.part_rows)
     assert np.array_equal(by_key(held, keys), whole[np.argsort(np.concatenate(every))])
     assert len(held.parts) <= 2 + math.log2(len(whole)) + 2 * len(whole) * size / most
+
+
+@dataclass(frozen=True, slots=True)
+class PeakFromPicked:
+    codes: _native.Codes
+
+    def picked(self, at: NDArray[np.int64], /) -> bytes:
+        tracemalloc.reset_peak()
+        return self.codes.picked(at)
+
+
+def a_join_gathered(size: int) -> HeldCodes:
+    one, key = packed(np.zeros((1, size), np.uint8)), Ascending(np.arange(1, dtype=np.int64))
+    return appended(one, HeldCodes((*one.parts, *one.parts), (1, 1), 2, size), (key, key, key))[0]
+
+
+def test_codes_joined_are_filled_beside_no_more_than_the_order_and_the_keys_of_their_rows() -> None:
+    rng = np.random.default_rng(17)
+    rows, size = 4 * COPIED, 8
+    first, more = (packed(rng.integers(0, 256, size=(rows, size), dtype=np.uint8)) for _ in range(2))
+    held, keys = appended(packed(np.zeros((1, size), np.uint8)), first, (keys_of(rng, 1), keys_of(rng, rows)))
+    assert a_join_gathered(size).part_rows == (1, 2)
+    peaked = cast("_native.Codes", cast("object", PeakFromPicked(more.parts[0])))
+    watched = HeldCodes((peaked,), more.part_rows, more.rows, size)
+    keys = (*keys, keys_of(rng, rows))
+    tracemalloc.start()
+    start = tracemalloc.get_traced_memory()[0]
+    joined, _ = appended(held, watched, keys)
+    after_picked = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    order_and_keys = (8 + 8) * 2 * rows
+    owners_and_codes_of_a_batch = COPIED * (8 + 1 + size)
+    picked_of_a_batch = COPIED * (8 + 8 + size)
+    assert joined.part_rows == (1, 2 * rows)
+    assert after_picked - start <= order_and_keys + owners_and_codes_of_a_batch + picked_of_a_batch

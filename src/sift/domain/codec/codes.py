@@ -85,7 +85,7 @@ def measured(held: Sequence[HeldCodes], query: Words) -> tuple[Distances, Ids]:
 def rows_of(held: HeldCodes, at: Ids) -> Bits:
     starts = np.cumsum(np.array((0, *held.part_rows[:-1]), np.int64))
     offsets = ints(starts)
-    owners = np.maximum(np.searchsorted(starts, at, side="right") - 1, 0)
+    owners = np.searchsorted(starts, at, side="right") - 1
     found = np.empty((len(at), held.size), np.uint8)
     for part in ints(np.unique(owners)):
         mine = np.equal(owners, part)
@@ -120,6 +120,12 @@ def _keyed(held: HeldCodes, keys: Sequence[Ascending]) -> None:
         raise ValueError("the codes are kept in the order of a key a row, part by part: give each part its keys")
 
 
+def _ordered(keys: Sequence[Ascending]) -> tuple[Ids, Ascending]:
+    joined = np.concatenate([each.values for each in keys])
+    order = np.argsort(joined, kind="stable")
+    return order, Ascending(read_only(joined[order]))
+
+
 def appended(
     held: HeldCodes, more: HeldCodes, keys: Sequence[Ascending], most: int = MOST_JOINED_BYTES
 ) -> tuple[HeldCodes, tuple[Ascending, ...]]:
@@ -131,12 +137,11 @@ def appended(
     count = _joining(rows[1:], held.size, most)
     if count <= 1:
         return both, tuple(keys)
-    joined = np.concatenate([each.values for each in keys[-count:]])
-    order = np.argsort(joined, kind="stable")
+    order, ordered = _ordered(keys[-count:])
     kept = len(rows) - count
     part = _gathered(_tail(both, count), order)
     codes = HeldCodes((*both.parts[:kept], part), (*rows[:kept], len(order)), both.rows, both.size)
-    return codes, (*keys[:kept], Ascending(read_only(joined[order])))
+    return codes, (*keys[:kept], ordered)
 
 
 def bit_scores(bits: Bits, query: Floats) -> Floats:

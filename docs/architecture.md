@@ -86,30 +86,35 @@ diacritics removed, reproduced exactly as a table of every code point's separato
   takes the file's device and inode before it opens the store and after: where they differ, or the file is gone, the
   search reads the codes of its snapshot whole and does not keep them, and the codes of a file put in its place later
   are read whole. A file overwritten in place, or one given the device and inode of the file before it (an inode reused,
-  or a file system that gives every file the same), is told from it by the counts of its vectors alone. Where vectors
-  were only added since, it reads only the codes of passages that then had none. It lists up to 4,096 passages that
-  waited for a vector below the last code held; it reads the codes of the first of those by their ids and every code
-  from the next on, passing over the codes held there, and reads as many by id as costs least: a read by id costs about
-  as much as five codes read in order. So it reads again at most five codes held for each passage listed, and where more
-  than 4,096 waited, also every code held from the 4,097th of them on. It holds them as parts beside the codes it read
-  whole, which are never copied, with the ids of their passages in the same parts, each part in the order of its ids;
-  the parts added last are joined into one once each before is no larger than those after it, but never into one of more
-  than 64 MiB of codes. So the parts stay few, an append copies only the codes and ids of the part it joins, and a read
-  of those added looks only at the ids held from where it starts. While they are joined, a store's codes take at most 64
-  MiB more, and the ids of the passages joined 8 bytes more each. A passage the model failed on costs the search after
+  or a file system that gives every file the same), is told from it by the counts of its vectors alone: changes, vectors
+  written and vectors stored. Where vectors were only added since, each of the three counts grown by as many, it reads
+  only the codes of passages that then had none. It lists up to 4,096 passages that waited for a vector below the last
+  code held; it reads the codes of the first of those by their ids and every code from the next on, passing over the
+  codes held there, and reads as many by id as costs least: a read by id costs about as much as five codes read in
+  order. So it reads again at most five codes held for each passage listed, and where more than 4,096 waited, also every
+  code held from the 4,097th of them on. It holds them as parts beside the codes it read whole, which are never copied,
+  with the ids of their passages in the same parts, each part in the order of its ids; the parts added last are joined
+  into one once each before is no larger than those after it, but never into one of more than 64 MiB of codes. So the
+  parts stay few, an append copies only the codes and ids of the part it joins, and a read of those added looks only at
+  the ids held from where it starts. While they are joined, a store's codes take at most 64 MiB more, plus 16 bytes for
+  each passage joined (its id in the new part and its place in the parts joined) and two batches of 65,536 codes as they
+  are copied; sorting the ids before that takes 25 bytes a passage. A passage the model failed on costs the search after
   it is embedded its own code and at most five of the codes held after it, and a search while `sift embed` runs from
   scratch reads the codes embedded since the search before, at most the others of the 16,384 passages it is embedding,
   and five more for each passage below them the model failed on, while at most 4,096 of those wait. Once a vector is
-  replaced or removed, the next search reads every code again. A search fixes its snapshot with its first statement,
-  which reads the counts of the store's vectors, and takes a ticket right after it, both under a lock of the store held
-  for just those two steps, so the tickets of a store's searches run in the order of their snapshots. Codes are held
-  under the ticket of the search whose snapshot they were read from, and only a search with a later ticket may replace
-  or extend them. One with an earlier ticket keeps nothing: it takes the newest codes, or the codes held just before
-  them, which share all their parts but the last joined, where its snapshot is theirs; else it reads only the codes
-  added to either since, or reads its own whole, and it waits on no other search of the store. Each that reads its own
-  whole holds that copy until it ends: one copy for each that runs at once. One with a later ticket that finds fewer
-  changes of vectors than theirs finds another file, put over the store in place, and reads its codes whole and keeps
-  them.
+  replaced or removed, the next search reads every code again. A copy with the counts of the codes held, or with those
+  that adding vectors to them gives, is taken for their file: it is served the codes held, and those read for the
+  vectors added, until a vector is replaced or removed, another file lies at the path, the home process starts again, or
+  the codes are let go. A read of the codes added keeps the codes held, unless it finds more or fewer codes not held
+  than vectors were added, and then reads them whole. A search fixes its snapshot with its first statement, which reads
+  the counts of the store's vectors, and takes a ticket right after it, both under a lock of the store held for just
+  those two steps, so the tickets of a store's searches run in the order of their snapshots. Codes are held under the
+  ticket of the search whose snapshot they were read from, and only a search with a later ticket may replace or extend
+  them. One with an earlier ticket keeps nothing: it takes the newest codes, or the codes held just before them, which
+  share all their parts but the last joined, where its snapshot is theirs; else it reads only the codes added to either
+  since, or reads its own whole, and it waits on no other search of the store. Each that reads its own whole holds that
+  copy until it ends: one copy for each that runs at once. One with a later ticket that finds counts neither theirs nor
+  theirs with vectors added, as an older copy put over the store in place gives, reads the codes whole and keeps them.
 - A filter on front matter is checked for the nearest candidates first, a batch at a time, until enough pass; one that
   lets few through is listed instead.
 

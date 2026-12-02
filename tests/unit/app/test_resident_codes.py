@@ -1,7 +1,9 @@
 import contextlib
+import gc
 import sqlite3
 import threading
-from dataclasses import replace
+import weakref
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from typing import cast
@@ -10,6 +12,7 @@ import numpy as np
 import pytest
 
 from sift.api.embedding import EmbedCollections
+from sift.api.errors import Problem
 from sift.api.events import Advanced, Event
 from sift.api.links import FindSimilar
 from sift.api.search import SearchHybrid, SearchVectors
@@ -286,3 +289,78 @@ def test_codes_held_for_one_store_file_are_neither_handed_out_nor_extended_for_a
     for file in (Identity(1, 2), Identity(2, 2)):
         assert held(searching(held, grown, file=file), CodeReads(every, added)) is more
     assert reads == ["every", "every"]
+
+
+@dataclass(eq=False, frozen=True, slots=True, weakref_slot=True)
+class Referenced(Coded):
+    pass
+
+
+def held_once(held: ResidentCodes, codes: Coded) -> weakref.ref[Coded]:
+    first = Referenced(codes.id_parts, codes.codes, codes.width)
+    assert held(searching(held, STATE), CodeReads(lambda: first)) is first
+    return weakref.ref(first)
+
+
+def test_codes_held_are_let_go_before_a_store_whose_vectors_were_replaced_is_read_whole() -> None:
+    held, alive = ResidentCodes(), list[bool]()
+    codes = coded(np.arange(2, dtype=np.int64), packed(np.zeros((2, 8), np.uint8)), 64)
+    first = held_once(held, codes)
+
+    def every() -> Coded:
+        gc.collect()
+        alive.append(first() is not None)
+        return codes
+
+    assert held(searching(held, CodesState(2, 2, 2, (), 3)), CodeReads(every)) is codes
+    assert alive == [False]
+
+
+def test_codes_held_are_let_go_when_a_newer_search_replaces_them_while_an_older_one_reads_its_own_whole() -> None:
+    held, alive = ResidentCodes(), list[bool]()
+    codes = coded(np.arange(2, dtype=np.int64), packed(np.zeros((2, 8), np.uint8)), 64)
+    older = searching(held, CodesState(2, 2, 2, (), 3))
+    first = held_once(held, codes)
+
+    def every() -> Coded:
+        assert held(searching(held, CodesState(3, 3, 2, (), 3)), CodeReads(lambda: codes)) is codes
+        gc.collect()
+        alive.append(first() is not None)
+        return codes
+
+    assert held(older, CodeReads(every)) is codes
+    assert alive == [False]
+
+
+@pytest.mark.parametrize("now", [CodesState(*counts, (), 9) for counts in ((7, 5, 4), (6, 6, 4), (6, 5, 5), (8, 6, 5))])
+def test_codes_held_are_read_whole_again_for_counts_that_vectors_only_added_since_cannot_give(now: CodesState) -> None:
+    held, reads = ResidentCodes(), list[str]()
+    codes = coded(np.arange(4, dtype=np.int64), packed(np.zeros((4, 8), np.uint8)), 64)
+    more = coded(np.arange(5, dtype=np.int64), packed(np.ones((5, 8), np.uint8)), 64)
+
+    def every() -> Coded:
+        reads.append("every")
+        return more
+
+    def added(_held: Coded, _since: CodesState, _now: CodesState) -> Coded:
+        reads.append("added")
+        return codes
+
+    assert held(searching(held, CodesState(6, 5, 4, (), 9)), CodeReads(lambda: codes)) is codes
+    assert held(searching(held, now), CodeReads(every, added)) is more
+    assert reads == ["every"]
+
+
+def test_a_code_added_of_another_length_is_damage_of_the_store_that_reading_the_codes_whole_reports(
+    home: Path, tmp_path: Path
+) -> None:
+    counting = Counting()
+    found(home, counting)
+    write(tmp_path / "notes" / "matter.md", "# Matter\n\nDark matter, and matter again.\n")
+    indexed(home)
+    embed(home, EmbedCollections(), quiet, Hashed())
+    damaged = "UPDATE codes SET bits = x'0102030405' WHERE chunk = (SELECT max(chunk) FROM codes)"
+    changed(home / "collections" / "notes.sqlite", damaged)
+    searched = vsearch(home, SearchVectors("dark matter halo"), Hashed(), watching=Watching(codes=counting))
+    assert [(notice.code, notice.collection) for notice in searched.unsearched] == [(Problem.STORE_DAMAGED, "notes")]
+    assert [kind for kind, _, _ in counting.read[2:]] == ["added", "every"]

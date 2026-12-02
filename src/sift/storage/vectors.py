@@ -196,8 +196,12 @@ class CodesState(NamedTuple):
     waiting: tuple[int, ...]
     added_from: int
 
+    def unchanged_since(self, held: "CodesState") -> bool:
+        return (self.changes, self.written, self.vectors) == (held.changes, held.written, held.vectors)
+
     def only_added_since(self, held: "CodesState") -> bool:
-        return self.vectors > held.vectors and self.written - held.written == self.vectors - held.vectors
+        added = self.vectors - held.vectors
+        return added > 0 and self.written - held.written == added == self.changes - held.changes
 
 
 def codes_state(transaction: Reading, most: int = MOST_WAITING_LISTED) -> CodesState:

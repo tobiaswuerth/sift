@@ -123,6 +123,30 @@ def test_codes_grown_on_a_snapshot_taken_before_an_older_copy_is_put_over_the_st
     assert held == stored
 
 
+def test_a_copy_put_over_a_store_in_place_with_as_many_changes_as_the_codes_held_and_other_counts_is_read_whole(
+    home: Path, tmp_path: Path
+) -> None:
+    counting, notes, copy = Counting(), notes_of(home), tmp_path / "copy.sqlite"
+    searched(home, counting)
+    copied(notes.store, copy)
+    more_notes(home, tmp_path, 0)
+    (tmp_path / "notes" / "m2.md").unlink()
+    indexed(home)
+    searched(home, counting)
+    before = identity_at(notes.store)
+    copied(copy, notes.store)
+    assert identity_at(notes.store) == before
+    for n in range(2):
+        write(tmp_path / "notes" / f"n{n}.md", f"# N{n}\n\nSpiral arms of galaxy {n}.\n")
+    indexed(home)
+    embed(home, EmbedCollections(), quiet, Hashed())
+    searched(home, counting)
+    assert [at.state[:3] for at in counting.reads] == [(2, 2, 2), (6, 5, 4), (6, 6, 6)]
+    assert [kind for kind, _, _ in counting.read] == ["every", "every", "every"]
+    held, stored = held_and_stored(counting, notes)
+    assert held == stored
+
+
 @dataclass(slots=True)
 class WritingOnTicket:
     write: Callable[[], None]

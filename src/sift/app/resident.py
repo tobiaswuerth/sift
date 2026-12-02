@@ -34,7 +34,7 @@ class CodesAt:
     ticket: int
 
     def unchanged_since(self, held: "CodesAt") -> bool:
-        return self.file == held.file and self.state.changes == held.state.changes
+        return self.file == held.file and self.state.unchanged_since(held.state)
 
     def only_added_since(self, held: "CodesAt") -> bool:
         return self.file == held.file and self.state.only_added_since(held.state)
@@ -108,11 +108,9 @@ class Holding:
     def serves(self, at: CodesAt) -> bool:
         return at.ticket < self.newest.at.ticket or at.unchanged_since(self.newest.at)
 
-    def served(self, at: CodesAt, reads: CodeReads) -> "Coded":
+    def served(self, at: CodesAt, reads: CodeReads) -> "Coded | None":
         found = self.newest.taken(at, reads)
-        if found is None and self.before is not None:
-            found = self.before.taken(at, reads)
-        return reads.every() if found is None else found
+        return found if found is not None or self.before is None else self.before.taken(at, reads)
 
     def grown(self, at: CodesAt, reads: CodeReads) -> "Holding | None":
         added = self.newest.added(at, reads)
@@ -142,8 +140,16 @@ class ResidentCodes:
     def fixing(self, key: StoreKey, /) -> threading.Lock:
         return self._lock(self.fixed, key)
 
-    def _stored(self, key: StoreKey, kept: Holding | None, at: CodesAt, reads: CodeReads) -> "Coded":
-        made = None if kept is None else kept.grown(at, reads)
+    def _serving(self, key: StoreKey, at: CodesAt) -> Holding | None:
+        kept = self._kept(key)
+        return kept if kept is not None and kept.serves(at) else None
+
+    def _grown(self, key: StoreKey, at: CodesAt, reads: CodeReads) -> Holding | None:
+        kept = self._kept(key)
+        return None if kept is None else kept.grown(at, reads)
+
+    def _stored(self, key: StoreKey, at: CodesAt, reads: CodeReads) -> "Coded":
+        made = self._grown(key, at, reads)
         if made is None:
             with self.lock:
                 self.held.pop(key, None)
@@ -152,15 +158,18 @@ class ResidentCodes:
             self.held[key] = made
         return made.newest.coded
 
-    def __call__(self, at: CodesAt, reads: CodeReads, /) -> "Coded":
-        key = (at.store, at.collection)
-        kept = self._kept(key)
-        if kept is None or not kept.serves(at):
+    def _taken(self, key: StoreKey, at: CodesAt, reads: CodeReads) -> "Coded | None":
+        serving = self._serving(key, at)
+        if serving is None:
             with self._lock(self.reading, key):
-                kept = self._kept(key)
-                if kept is None or not kept.serves(at):
-                    return self._stored(key, kept, at, reads)
-        return kept.served(at, reads)
+                serving = self._serving(key, at)
+                if serving is None:
+                    return self._stored(key, at, reads)
+        return serving.served(at, reads)
+
+    def __call__(self, at: CodesAt, reads: CodeReads, /) -> "Coded":
+        found = self._taken((at.store, at.collection), at, reads)
+        return reads.every() if found is None else found
 
     def kept_only(self, searched: Collection[StoreKey]) -> None:
         with self.lock:
