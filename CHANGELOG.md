@@ -8,11 +8,11 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [2.2.0] - 2026-12-02
 
-Keyword searches of many words several times faster, searches beside indexing and embedding, and the fixes of a review
-of the whole repository: `sift serve` reads only the codes added since its last search and lets searches go between an
-embed's batches, `sift index` keeps its readers busy beside slow and hung files, web pages in other encodings than
-UTF-8 keep their letters, and `sift serve` and `sift worker` stay up under many idle connections. The store layout is
-that of 2.0, so stores need no upgrade; start `sift serve` again after upgrading.
+Keyword searches of many words several times faster, and searches beside indexing and embedding: `sift serve` reads
+only the codes added since its last search and lets searches go between an embed's batches, `sift index` keeps its
+readers busy beside slow and hung files, web pages in other encodings than UTF-8 keep their letters, and `sift serve`
+and `sift worker` stay up under many idle connections. The store layout is that of 2.0, so stores need no upgrade;
+start `sift serve` again after upgrading.
 
 ### Security
 
