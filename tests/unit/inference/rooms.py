@@ -11,6 +11,32 @@ from sift.inference.accelerator import GIB, Device, Machine
 from sift.inference.held import Embedder, Loaded, Ranker
 from sift.inference.local import Local, LocalHost
 from tests.devices import FakeCuda
+from tests.waits import WAITED
+
+
+@dataclass(slots=True)
+class InTurn:
+    turned: threading.Condition = field(default_factory=threading.Condition)
+    taken: int = 0
+    served: int = 0
+
+    def __enter__(self) -> None:
+        with self.turned:
+            ticket = self.taken
+            self.taken += 1
+            assert self.turned.wait_for(lambda: self.served == ticket, WAITED)
+
+    def __exit__(self, *_: object) -> None:
+        with self.turned:
+            self.served += 1
+            self.turned.notify_all()
+
+    def waiting(self) -> int:
+        with self.turned:
+            return self.taken - self.served - 1
+
+    def lock(self) -> threading.Lock:
+        return cast("threading.Lock", cast("object", self))
 
 
 @dataclass(eq=False)

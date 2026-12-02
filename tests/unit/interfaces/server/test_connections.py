@@ -24,6 +24,7 @@ TRICKLED = HEAD + b"X-Slow: " + b"a" * 400
 QUICKLY = Serve(keep_alive_seconds=1)
 LONGEST_WAIT = 10.0
 UNHURRIED_SECONDS = 600
+UNANSWERED_SECONDS = 0.5
 LARGE = b" " * (4 << 20)
 
 
@@ -159,6 +160,17 @@ def test_a_request_refused_for_want_of_the_token_whose_body_does_not_come_is_ans
         opened(server) as left,
     ):
         assert (answered_on(left, bodiless("/api/status")), closed(left)) == (401, True)
+
+
+def test_a_request_refused_for_want_of_the_token_is_answered_once_its_body_is_read_and_then_closed(
+    settings: Settings,
+) -> None:
+    unhurried = Serve(body_seconds=UNHURRIED_SECONDS, keep_alive_seconds=UNHURRIED_SECONDS)
+    body = b"{}"
+    with running(settings, how=unhurried) as server, opened(server) as left:
+        left.sendall(requested("POST", "/api/status", "", body).removesuffix(body))
+        assert select.select([left], [], [], UNANSWERED_SECONDS)[0] == []
+        assert (answered_on(left, body), closed(left)) == (401, True)
 
 
 def test_a_client_gone_before_its_body_came_is_noted_without_an_error(

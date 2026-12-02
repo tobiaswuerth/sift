@@ -134,6 +134,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.gate` | `ALONE_PATIENCE_SECONDS` | `300.0` |
 | `sift.interfaces.server.gate` | `LOOK_SECONDS` | `0.2` |
 | `sift.interfaces.server.listening` | `MOST_SOCKETS` | `384` |
+| `sift.interfaces.server.listening` | `MOST_REFUSED_AT_ONCE` | `64` |
 | `sift.interfaces.server.open_files` | `MOST_OPEN_FILES` | `10_240` |
 | `sift.interfaces.server.progress` | `PROGRESS_EVERY_SECONDS` | `0.1` |
 | `sift.interfaces.server.proxy` | `IDLE_SECONDS` | `900` |

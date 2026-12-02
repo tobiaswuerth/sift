@@ -339,7 +339,8 @@ class Local:
             self.host.machine.threads(state.device.threads)
             found = within_memory(self.model, state.device.name, partial(in_batches, texts, lengths, shape, attempt))
             with self.turns.held():
-                self.state = replace(self._on(), batch=found.batch)
+                now = self._on()
+                self.state = replace(now, batch=min(now.batch or found.batch, found.batch))
             return found.rows.astype(np.float16)
 
     def rerank(self, query: str, texts: Sequence[str]) -> Floats:

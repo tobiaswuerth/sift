@@ -1,18 +1,23 @@
+import errno
 import select
 import socket
+import weakref
+from collections import deque
 from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from typing import cast
 
 import pytest
 
-from sift.interfaces.server.listening import MOST_SOCKETS
+from sift.interfaces.server.listening import MOST_REFUSED_AT_ONCE, MOST_SOCKETS, REFUSED, admitted
 from sift.interfaces.server.serving import LOCALHOST, Serve, bound
 from sift.settings import Settings
 from tests.serving import running
 from tests.unit.interfaces.server.test_connections import LONGEST_WAIT, UNHURRIED_SECONDS, closed
 
 FEW = 3
+NONE_PENDING = "no connection is pending"
 
 
 @contextmanager
@@ -23,6 +28,16 @@ def listening(most: int) -> Generator[tuple[socket.socket, int]]:
 
 def reaching(port: int) -> socket.socket:
     return socket.create_connection((LOCALHOST, port), timeout=LONGEST_WAIT)
+
+
+@dataclass(frozen=True, slots=True)
+class Pending:
+    waiting: deque[socket.socket]
+
+    def accept(self) -> tuple[socket.socket, object]:
+        if not self.waiting:
+            raise BlockingIOError(errno.EAGAIN, NONE_PENDING)
+        return self.waiting.popleft(), (LOCALHOST, 0)
 
 
 def few(port: int, host: str) -> socket.socket:
@@ -68,3 +83,18 @@ def test_the_home_process_closes_a_connection_past_its_most_at_once_and_keeps_th
 ) -> None:
     with running(settings, how=Serve(bind=few, keep_alive_seconds=UNHURRIED_SECONDS)) as server:
         assert only_the_one_past_the_most_closed(server.endpoint.port)
+
+
+def refused_once(pending: Pending, made: list[socket.socket]) -> tuple[str, int, int]:
+    with pytest.raises(BlockingIOError) as refused:
+        admitted(pending.accept, weakref.WeakSet(), 0)
+    return refused.value.strerror or "", sum(each.fileno() == -1 for each in made), len(pending.waiting)
+
+
+def test_a_listening_socket_past_its_most_closes_so_many_connections_at_a_time_and_hands_the_loop_back() -> None:
+    with ExitStack() as held:
+        made = [held.enter_context(socket.socket()) for _ in range(MOST_REFUSED_AT_ONCE + FEW)]
+        pending = Pending(deque(made))
+        first, second = refused_once(pending, made), refused_once(pending, made)
+    said = REFUSED.format(count=MOST_REFUSED_AT_ONCE)
+    assert (first, second) == ((said, MOST_REFUSED_AT_ONCE, FEW), (NONE_PENDING, len(made), 0))
