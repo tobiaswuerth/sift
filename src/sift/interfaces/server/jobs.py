@@ -4,13 +4,13 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-from sift.api.errors import JobStoppedError, NotFoundError
+from sift.api.errors import JobStoppedError
 from sift.api.events import Advanced, CollectionStarted, Event, Reporter
 from sift.api.jobs import ServedJob
+from sift.interfaces.acts.acting import no_job
 
 STOPPED = "the job was stopped: what it wrote so far is kept"
 STOPPED_REMEDY = "run it again to go on from there"
-JOBS_REMEDY = "see the jobs that run or wait with sift jobs"
 
 
 def _numbers() -> Iterator[int]:
@@ -83,7 +83,7 @@ class Jobs:
         with self.lock:
             job = self.held.get(number)
         if job is None:
-            raise NotFoundError(f"there is no job {number}", JOBS_REMEDY)
+            raise no_job(number)
         job.stop.set()
         return self._shown(job)
 

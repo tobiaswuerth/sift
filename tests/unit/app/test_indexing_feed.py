@@ -35,6 +35,7 @@ def _holding(said: list[Event], seen: list[list[int]], *, stops: bool) -> OpenRe
     @contextmanager
     def opened() -> Generator[FileReading]:
         def each(asked: Iterable[ToRead]) -> Iterator[tuple[int, Outcome] | Lull]:
+            seen.append(_kept(said))
             for at, task in enumerate(asked):
                 if task.path.name == HELD:
                     for _ in range(NOTES):
@@ -69,7 +70,7 @@ def test_notes_are_written_while_the_readers_hold_a_document_and_the_first_befor
     said: list[Event] = []
     seen: list[list[int]] = []
     found = _indexed(home, said, _holding(said, seen, stops=False))
-    assert (seen, _kept(said), found) == ([[2, 4, 5]], [2, 4, 5, 6], Indexed(6, 6, 0, 0, 0))
+    assert (seen, _kept(said), found) == ([[2], [2, 4, 5]], [2, 4, 5, 6], Indexed(6, 6, 0, 0, 0))
 
 
 def test_an_index_stopped_while_the_readers_hold_a_document_keeps_the_notes_it_wrote(home: Path) -> None:
@@ -77,7 +78,7 @@ def test_an_index_stopped_while_the_readers_hold_a_document_keeps_the_notes_it_w
     seen: list[list[int]] = []
     with pytest.raises(KeyboardInterrupt):
         _ = _indexed(home, said, _holding(said, seen, stops=True))
-    assert (seen, _indexed(home, said, reading(converting=_paper))) == ([[2, 4, 5]], Indexed(6, 1, 0, 0, 0))
+    assert (seen, _indexed(home, said, reading(converting=_paper))) == ([[2], [2, 4, 5]], Indexed(6, 1, 0, 0, 0))
 
 
 def _to_read_alive() -> int:

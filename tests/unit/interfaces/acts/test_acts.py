@@ -11,7 +11,7 @@ from sift.api.collections import AddCollection, Audience, ShowStatus
 from sift.api.documents import GetDocuments, WantedDocument
 from sift.api.embedding import CollectionEmbedded, EmbedCollections, Embedded, EmbedResult
 from sift.api.errors import InvalidRequestError, ModelUnavailableError, NotFoundError
-from sift.api.jobs import ListJobs
+from sift.api.jobs import ListJobs, ServedJob
 from sift.api.links import FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.reindexing import ReindexFiles
 from sift.api.search import SearchHybrid, SearchKeywords, SearchResult, SearchVectors
@@ -22,7 +22,7 @@ from sift.app.embedding import embed
 from sift.inference.loading import Deferred
 from sift.inference.remote import Remote
 from sift.interfaces.acts import collections, indexing, jobs, links, searching
-from sift.interfaces.acts.acting import Act, Acting, fresh_models
+from sift.interfaces.acts.acting import Act, Acting, fresh_models, no_job
 from sift.interfaces.acts.collections import BROWSE, GET, STATUS
 from sift.interfaces.acts.indexing import REINDEX
 from sift.interfaces.acts.jobs import JOBS
@@ -91,6 +91,25 @@ def test_every_act_an_agent_reaches_keeps_to_the_collections_it_may_see(agents: 
 KEPT_WORDS = ("zephyrine", "Zebracorn", "quokkamint", "Layoffs")
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class Board:
+    held: tuple[ServedJob, ...] = (
+        ServedJob(1, "index", running=True, seconds=1.5, watched=False, collection="zephyrine", done=1),
+        ServedJob(2, "embed", running=False, seconds=0.5, watched=True, collection="open"),
+    )
+    stops: list[int] = dataclasses.field(default_factory=list[int])
+
+    def listed(self) -> tuple[ServedJob, ...]:
+        return self.held
+
+    def stopped(self, number: int) -> ServedJob:
+        found = [job for job in self.held if job.id == number]
+        if not found:
+            raise no_job(number)
+        self.stops.append(number)
+        return found[0]
+
+
 @pytest.fixture
 def kept(tmp_path: Path) -> Acting:
     home = tmp_path / "home"
@@ -101,13 +120,13 @@ def kept(tmp_path: Path) -> Acting:
     add(home, AddCollection(str(tmp_path / "zephyrine"), agents=False))
     indexed(home)
     embed(home, EmbedCollections(), quiet, Hashed())
-    return Acting(Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, Audience.AGENTS)
+    return Acting(Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, Audience.AGENTS, jobs=Board())
 
 
 READS: dict[str, tuple[Callable[[Acting], object], bool]] = {
     "browse": (lambda acting: BROWSE.run(acting, BrowseFolder("open")), False),
     "get": (lambda acting: GET.run(acting, GetDocuments((WantedDocument("open/Plan.md"),))), False),
-    "jobs": (lambda acting: JOBS.run(acting, ListJobs()), False),
+    "jobs": (lambda acting: JOBS.run(acting, ListJobs()), True),
     "links": (lambda acting: LINKS.run(acting, ShowLinks("open/Plan.md")), False),
     "mentions": (lambda acting: MENTIONS.run(acting, FindMentions("open/Plan.md")), True),
     "query": (lambda acting: QUERY.run(acting, SearchHybrid("Kestrel")), True),
@@ -133,6 +152,23 @@ def test_no_answer_to_an_agent_holds_a_word_of_a_collection_kept_from_agents(kep
     run, people_see_it = READS[name]
     assert bool(_kept_words(run(dataclasses.replace(kept, audience=Audience.PEOPLE)))) is people_see_it
     assert _kept_words(run(kept)) == []
+
+
+def test_an_agent_is_told_the_collection_of_a_job_only_where_it_may_see_it(kept: Acting) -> None:
+    listed = (JOBS.run(kept, ListJobs()), JOBS.run(dataclasses.replace(kept, audience=Audience.PEOPLE), ListJobs()))
+    assert [[job.collection for job in each.jobs] for each in listed] == [[None, "open"], ["zephyrine", "open"]]
+
+
+def test_an_agent_may_stop_only_a_job_of_a_collection_it_may_see(kept: Acting) -> None:
+    with pytest.raises(NotFoundError) as hidden:
+        JOBS.run(kept, ListJobs(stop=1))
+    with pytest.raises(NotFoundError) as unknown:
+        JOBS.run(kept, ListJobs(stop=3))
+    people = dataclasses.replace(kept, audience=Audience.PEOPLE)
+    stopped = (JOBS.run(kept, ListJobs(stop=2)).stopped, JOBS.run(people, ListJobs(stop=1)).stopped)
+    assert (hidden.value.message, unknown.value.message) == ("there is no job 1", "there is no job 3")
+    assert hidden.value.remedy == unknown.value.remedy
+    assert (stopped, cast("Board", kept.jobs).stops) == ((2, 1), [2, 1])
 
 
 NAMING_KEPT: dict[str, Callable[[Acting], object]] = {

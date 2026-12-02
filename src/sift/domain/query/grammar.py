@@ -17,14 +17,19 @@ MOST_DEPTH = 100
 MOST_WORDS = 1000
 MOST_QUERY_CHARS = 100_000
 MOST_ECHOED = 60
+MOST_SPELLED_LENGTH = 300
 JOINS = "+"
 FEWEST_RELAXED = 2
 WORDLIKE = re.compile(r"\w")
 REMEDY = 'write words, "phrases", prefix*, AND, OR, NOT and (parentheses), e.g. (bert OR roberta) AND "fine tuning"'
 PREFIX_REMEDY = "end one word of letters and digits with *, e.g. superconduct*"
-MINUS_REMEDY = (
-    'write NOT {word} after the words to search for, to leave out what holds it, e.g. "contract NOT {word}"; '
-    'or write "{written}" to search for it'
+LEAVE_OUT_REMEDY = (
+    'write NOT {word} after the words to search for, to leave out what holds it, e.g. "contract NOT {word}"; or '
+)
+SEARCH_REMEDY = 'write "{written}" to search for it'
+UNSPELLED_REMEDY = (
+    "write NOT and the word without its minus after the words to search for, to leave out what holds it; "
+    "or write the word in quotes to search for it"
 )
 
 
@@ -70,12 +75,44 @@ def _bare(query: str, at: int) -> tuple[Lexeme, int]:
         after += 1
     if text == NEAR and query.startswith(OPEN, after):
         raise _refused("NEAR is not supported", 'write the words side by side, or as a "phrase"')
-    if text.startswith(MINUS) and WORDLIKE.search(text):
-        written = text if len(text) <= MOST_ECHOED else f"{text[:MOST_ECHOED]}..."
-        word = written.lstrip(MINUS)
-        remedy = MINUS_REMEDY.format(word=word.lower() if word in OPERATORS else word, written=written)
-        raise _refused(f"{shown_value(text, MOST_ECHOED)}: no word starts with -", remedy)
+    if text.startswith(MINUS) and tokens(text):
+        raise _refused(f"{shown_value(text, MOST_ECHOED)}: no word starts with -", _minus_remedy(text))
     return (text if text in OPERATORS else Word(text, quoted=False)), end
+
+
+def _minus_remedy(text: str) -> str:
+    stripped = text.lstrip(MINUS)
+    if len(text) <= MOST_ECHOED:
+        return _remedy(stripped.lower() if stripped in OPERATORS else stripped, text)
+    word = _spelled(_unquoted_leaf(stripped), MINUS)
+    written = _spelled(leaf_of(Word(text, quoted=True)), " ")
+    if max(len(word), len(written)) > MOST_SPELLED_LENGTH:
+        return UNSPELLED_REMEDY
+    return _remedy(word, written)
+
+
+def _remedy(word: str, written: str) -> str:
+    search = SEARCH_REMEDY.format(written=written)
+    return LEAVE_OUT_REMEDY.format(word=word) + search if _unquoted_leaf(word) != NOTHING else search
+
+
+def _unquoted_leaf(word: str) -> Expression:
+    try:
+        return leaf_of(Word(word, quoted=False))
+    except InvalidRequestError:
+        return NOTHING
+
+
+def _spelled(leaf: Expression, joiner: str) -> str:
+    match leaf:
+        case Term(text):
+            return text
+        case Prefix(text):
+            return text + STAR
+        case Phrase(found):
+            return joiner.join(found)
+        case _:
+            return ""
 
 
 def lexemes(query: str) -> tuple[Lexeme, ...]:

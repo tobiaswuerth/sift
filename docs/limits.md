@@ -58,6 +58,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.domain.query.grammar` | `MOST_WORDS` | `1000` |
 | `sift.domain.query.grammar` | `MOST_QUERY_CHARS` | `100_000` |
 | `sift.domain.query.grammar` | `MOST_ECHOED` | `60` |
+| `sift.domain.query.grammar` | `MOST_SPELLED_LENGTH` | `300` |
 | `sift.domain.query.grammar` | `FEWEST_RELAXED` | `2` |
 | `sift.domain.rank.bm25` | `LEAST_IDF` | `1e-6` |
 | `sift.domain.rank.hybrid` | `FEWEST_TO_CUT` | `3` |

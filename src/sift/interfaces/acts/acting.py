@@ -23,6 +23,11 @@ REMOTE = "sift.inference.remote"
 
 NO_HOME_PROCESS = "no home process runs, so no job runs in the background"
 SERVE_REMEDY = "jobs run in the background of sift serve alone"
+JOBS_REMEDY = "see the jobs that run or wait with sift jobs"
+
+
+def no_job(number: int) -> NotFoundError:
+    return NotFoundError(f"there is no job {number}", JOBS_REMEDY)
 
 
 class JobBoard(Protocol):
