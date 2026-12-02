@@ -9,6 +9,8 @@ CYRILLIC = "<meta charset=koi8-r>"
 AS_CYRILLIC = str.maketrans({letter: letter.encode("cp1252").decode("koi8-r") for letter in "Üüßé"})
 RUSSIAN = "<html><head><meta charset={charset}></head><body><h1>Привет</h1><p>Щи, ёлка</p></body></html>"
 RUSSIAN_TEXT = "# Привет\n\nЩи, ёлка\n"
+ENGLISH = "<html><body><h1>Hello</h1><p>Plain words.</p></body></html>"
+ENGLISH_TEXT = "# Hello\n\nPlain words.\n"
 
 
 def page(meta: str = "") -> str:
@@ -75,6 +77,10 @@ def attached(charset: str, raw: bytes) -> bytes:
         ("x" * 300, russian("koi8-r"), RUSSIAN_TEXT),
         ("x-cp1251", RUSSIAN.format(charset="x-klingon").encode("cp1251"), RUSSIAN_TEXT),
         ("utf-16", page().encode("ascii", "xmlcharrefreplace"), TEXT),
+        ("utf-16", RUSSIAN.format(charset="utf-16").encode("utf-16-le"), RUSSIAN_TEXT),
+        ("utf-16le", RUSSIAN.format(charset="utf-16").encode("utf-16-le"), RUSSIAN_TEXT),
+        ("utf-16be", RUSSIAN.format(charset="utf-16").encode("utf-16-be"), RUSSIAN_TEXT),
+        ("utf-16", ENGLISH.encode("utf-16-le"), ENGLISH_TEXT),
     ],
 )
 def test_a_web_page_attached_to_a_mail_reads_in_the_charset_its_part_names(charset: str, raw: bytes, text: str) -> None:

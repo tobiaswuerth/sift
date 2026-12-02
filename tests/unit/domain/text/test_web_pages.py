@@ -121,6 +121,18 @@ def test_a_page_of_ascii_bytes_sent_as_utf16_reads_as_ascii(transport: str) -> N
         assert web_page_text(raw, transport) == raw.decode()
 
 
+@pytest.mark.parametrize(
+    "transport, encoding", [("utf-16", "utf-16-le"), ("UTF-16LE", "utf-16-le"), ("utf-16be", "utf-16-be")]
+)
+@pytest.mark.parametrize("text", ["<html><p>Hello world</p></html>", "<html><h1>Привет</h1></html>"])
+def test_a_page_in_utf16_without_a_byte_order_mark_sent_as_utf16_reads_as_utf16(
+    transport: str, encoding: str, text: str
+) -> None:
+    raw = text.encode(encoding)
+    assert raw.isascii()
+    assert web_page_text(raw, transport) == text
+
+
 def test_a_page_of_ascii_bytes_sent_in_an_encoding_that_reads_ascii_as_ascii_reads_in_it() -> None:
     text = "<p>見積書</p>"
     assert web_page_text(text.encode("iso2022_jp"), "iso-2022-jp") == text

@@ -283,13 +283,15 @@ zone), `message_id`, `in_reply_to`, `attachments`.
 
 Each attachment sift can read is a document of the mail: `mail/2026/offer.eml` holds
 `mail/2026/offer.eml#contract.pdf`. A forwarded mail is one too, named by its subject if it has no file name, with its
-attachments below it. An attached text file or web page that isn't valid UTF-8 is read in the charset its part of the
-mail names, where Python knows that name (a web page also by names only browsers know, such as `x-cp1251`); a web
-page's byte order mark comes first. A part that names UTF-8 or US-ASCII, as many mailers name every part, says
-nothing of its bytes: they are read as they would be in a file, a web page by its meta. A web page of ASCII bytes
-alone, such as one in ISO-2022-JP, is read in its part's charset too, unless that charset is UTF-16, which doesn't
-read ASCII as ASCII. Without a byte order mark, bytes valid as UTF-8 are read as UTF-8 even where the part names
-UTF-16.
+attachments below it. An attached text file that isn't valid UTF-8 is read in the charset its part of the mail names,
+where Python knows that name. An attached web page that isn't valid UTF-8 is read in that charset where browsers know
+its name, such as `x-cp1251` but not `cp850`; a web page's byte order mark comes first. A part that names UTF-8 or
+US-ASCII, as many mailers name every part, says nothing of its bytes: they are read as they would be in a file, a web
+page by its meta. A web page of ASCII bytes alone, such as one in ISO-2022-JP, is read in its part's charset too. An
+attached text file or web page of ASCII bytes alone is read in UTF-16 where its part names UTF-16 and the bytes hold a
+NUL, as UTF-16 without a byte order mark does and ASCII text doesn't. The text or HTML of the mail itself is read in
+the charset its part names where Python knows that name, else as a text file: only attached web pages go by their meta
+and by names only browsers know.
 
 ```bash
 sift search "price list" -f from=anna@acme.example -f "date>=2026-06"

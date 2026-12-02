@@ -104,8 +104,9 @@ def _keyed(scan: Scan, key: str) -> Scan:
     return replace(scan, document=replace(scan.document, key=key))
 
 
-def _convertible(raw: bytes, name: str) -> bytes:
-    return web_page_text(raw).encode() if web_page(name) else raw
+def _converted(raw: bytes, name: str, convert: Convert) -> Document | Unread | Scan:
+    convertible = web_page_text(raw).encode() if web_page(name) else raw
+    return document(convertible, name, convert(convertible, name))
 
 
 def read_whole(
@@ -113,7 +114,7 @@ def read_whole(
 ) -> FileRead | Unread:
     match kind_of(name):
         case FileKind.DOCUMENT:
-            match document(raw, name, convert(_convertible(raw, name), name)):
+            match _converted(raw, name, convert):
                 case Unread() as unread:
                     return unread
                 case Scan() as scan:

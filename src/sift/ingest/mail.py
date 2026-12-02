@@ -20,7 +20,7 @@ from sift.domain.text.json_values import LONE_SURROGATE, REPLACEMENT, composed_f
 from sift.domain.text.kinds import CONTROL, FileKind, kind_of, web_page
 from sift.domain.text.markdown import title_of
 from sift.domain.text.notes import Document, digest, file_stem, storable
-from sift.domain.text.web_pages import encoding_named, web_page_text
+from sift.domain.text.web_pages import encoding_named, utf16_sent, web_page_text
 from sift.ingest.nesting import nesting
 
 ADDRESSES = ("from", "to", "cc")
@@ -244,9 +244,12 @@ def attachment_name(part: MIMEPart) -> str | None:
 
 
 def as_utf8(raw: bytes, charset: str | None) -> bytes:
-    if not charset or utf8_text(raw) is not None:
+    if not charset:
         return raw
-    text = in_charset(raw, charset)
+    utf16 = utf16_sent(raw, charset)
+    if utf16 is None and utf8_text(raw) is not None:
+        return raw
+    text = in_charset(raw, utf16 or charset)
     return raw if text is None else _whole(text).encode()
 
 
