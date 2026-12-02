@@ -6,7 +6,7 @@ import pytest
 
 from sift.ingest.feed import MOST_LOOKED_AHEAD
 from sift.ingest.readers import ToRead
-from sift.ingest.sandbox import Room, answered, came_to_no_end, sandboxed
+from sift.ingest.sandbox import Room, answered, came_to_no_end, reader_processes, sandboxed, usable_cpus
 from tests.sandboxed import echoed, misbehaving
 from tests.unit.ingest.sandboxes import HASTY, PATIENT, asked, read
 
@@ -52,7 +52,7 @@ def test_a_sandbox_starts_as_many_reader_processes_as_files_fit_its_room_togethe
     files = [dataclasses.replace(each, size=10) for each in asked("a.pdf", "b.pdf", "c.pdf", "d.pdf", "e.pdf")]
     with sandboxed(echoed, PATIENT, workers=3, room=Room(most_reading_bytes=20)) as reading:
         started = {len(multiprocessing.active_children()) for _ in answered(reading(files))}
-    assert started == {2}
+    assert started == {min(2, reader_processes(3, usable_cpus()))}
     assert multiprocessing.active_children() == []
 
 
@@ -61,7 +61,7 @@ def test_a_sandbox_starts_the_readers_of_small_files_passing_large_ones_at_once(
     files = [dataclasses.replace(asked(name)[0], size=size) for name, size in sizes]
     with sandboxed(echoed, PATIENT, workers=4, room=Room(most_reading_bytes=20)) as reading:
         started = {len(multiprocessing.active_children()) for _ in answered(reading(files))}
-    assert started == {4}
+    assert started == {reader_processes(4, usable_cpus())}
     assert multiprocessing.active_children() == []
 
 
