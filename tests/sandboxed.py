@@ -9,7 +9,7 @@ from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from functools import partial
 from multiprocessing.connection import Connection
-from multiprocessing.synchronize import Barrier
+from multiprocessing.synchronize import Barrier, Event
 from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import NoReturn, final, override
@@ -23,6 +23,7 @@ from tests.waits import WAITED
 CRASHED_EXIT = 3
 FAILED_EXIT = 1
 LARGE = 10_000
+BESIDE_SECONDS = 2.0
 
 
 def echoed(asked: ToRead) -> Outcome:
@@ -64,6 +65,22 @@ def pid_or_hang(asked: ToRead) -> Outcome:
     if asked.path.stem == "hang":
         _ = threading.Event().wait()
     return Refused(str(os.getpid()), Again.NEVER)
+
+
+def hanging_once(folder: Path, asked: ToRead) -> Outcome:
+    tried = folder / asked.path.name
+    if asked.path.stem.startswith("hang") and not tried.exists():
+        tried.touch()
+        _ = threading.Event().wait()
+    return echoed(asked)
+
+
+def alone_or_hanging_once(folder: Path, beside: Event, asked: ToRead) -> Outcome:
+    if asked.path.stem == "alone":
+        return Refused("read beside another", Again.NEVER) if beside.wait(BESIDE_SECONDS) else echoed(asked)
+    answer = hanging_once(folder, asked)
+    beside.set()
+    return answer
 
 
 def held(asked: ToRead) -> Outcome:

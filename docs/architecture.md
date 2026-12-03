@@ -8,22 +8,24 @@ How sift stores what it reads and how each search ranks it. The measurements beh
 - `sift index` lists a collection's folder and compares each file by modification time and size, so unchanged files cost
   nothing. Documents, PDFs and mails are read in reader processes with a time limit (ten minutes, and a second more for
   every 100 KB), since a converter's native code can crash or hang; a file that does is skipped and reported, and read
-  again once it changes. A reader loads the converter for the first document it converts, so that a converter that fails
-  to load refuses only the files that need it, and converts all its documents on one event loop, which it closes as it
-  ends, since on Windows each loop leaves a loopback port waiting for two minutes once closed, and a loop for each
-  document would use up the ports in a fast index. The readers take a next file as they finish and hold at most 64 MB of
-  files at a time (a larger file alone), so that no reader waits for the slowest file of others; the indexing process
-  describes each file to them only as a reader is free for it. A file that does not fit waits first in line, and a file
-  among the next 999 passes it (only then are more files described than there are readers) when it fits beside the files
-  being read and leaves room for the waiting file beside the others that passed it, so that the waiting file starts as
-  soon as the files read before it end, and files that fit go on being read beside one that hangs; no file passes one
-  larger than 64 MB, which is read alone once the files before it end, the other readers waiting meanwhile. What the
-  readers read is written as it comes, in writes of at most 1,000 files and 64 MB, and a write also ends once no reader
-  has said anything for a second, so that what answered is not held back by documents whose readers hang. Notes are read
-  in the indexing process: the first write holds notes before any reader answers, and more are written whenever no
-  reader has an answer ready, so that a slow document holds back no note, and an index stopped keeps what it wrote. JSON
-  Lines are read in the indexing process, a batch at a time, whatever the file's size, and only the records that changed
-  are stored again.
+  again once it changes. One that hangs is first tried once more in a fresh reader, behind the files already described,
+  with two minutes and the same second more for every 100 KB, since a reader is also overdue when the machine slept or
+  every reader stalled together; only if that try comes to no end too is the file skipped. A reader loads the converter
+  for the first document it converts, so that a converter that fails to load refuses only the files that need it, and
+  converts all its documents on one event loop, which it closes as it ends, since on Windows each loop leaves a loopback
+  port waiting for two minutes once closed, and a loop for each document would use up the ports in a fast index. The
+  readers take a next file as they finish and hold at most 64 MB of files at a time (a larger file alone), so that no
+  reader waits for the slowest file of others; the indexing process describes each file to them only as a reader is free
+  for it. A file that does not fit waits first in line, and a file among the next 999 passes it (only then are more
+  files described than there are readers) when it fits beside the files being read and leaves room for the waiting file
+  beside the others that passed it, so that the waiting file starts as soon as the files read before it end, and files
+  that fit go on being read beside one that hangs; no file passes one larger than 64 MB, which is read alone once the
+  files before it end, the other readers waiting meanwhile. What the readers read is written as it comes, in writes of
+  at most 1,000 files and 64 MB, and a write also ends once no reader has said anything for a second, so that what
+  answered is not held back by documents whose readers hang. Notes are read in the indexing process: the first write
+  holds notes before any reader answers, and more are written whenever no reader has an answer ready, so that a slow
+  document holds back no note, and an index stopped keeps what it wrote. JSON Lines are read in the indexing process, a
+  batch at a time, whatever the file's size, and only the records that changed are stored again.
 - Text becomes passages of at most 3,000 characters on line boundaries, preferring headings, each overlapping the one
   before by up to 300.
 - Each collection is one SQLite database (a store) in WAL mode: documents and their text, stored once (passages are

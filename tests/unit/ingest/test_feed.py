@@ -142,3 +142,15 @@ def test_every_file_is_given_once_within_the_bytes_held_unless_alone_and_waits_f
         held = [each.size for _, each in reading]
         assert len(held) <= 1 or sum(held) <= MOST
     assert sorted(handed) == list(range(len(sizes)))
+
+
+def test_a_file_goes_back_once_for_never_having_begun_and_behind_the_files_looked_at_once_for_a_hang() -> None:
+    feed = sized(1, 1, 1)
+    assert feed.ahead(2) == 2
+    first = feed.given([], MOST)
+    assert first is not None
+    at, asked, _ = first
+    assert (feed.back(at, asked), [each for each, _ in feed.waiting]) == (True, [0, 1])
+    assert feed.given([], MOST) == (0, asked, None)
+    assert (feed.behind(at, asked), [each for each, _ in feed.waiting]) == (True, [1, 0])
+    assert [feed.back(at, asked), feed.behind(at, asked), at in feed.hung] == [False, False, True]
