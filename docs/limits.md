@@ -179,7 +179,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.retrieval.keyword.search` | `Tuning.most_read` | `10_000_000` |
 | `sift.retrieval.keyword.search` | `Tuning.most_expansions` | `100_000` |
 | `sift.retrieval.vector.nearest` | `MOST_RESCORED` | `1000` |
-| `sift.storage.catalog` | `MOST_NAME` | `100` |
+| `sift.storage.collection_names` | `MOST_NAME` | `100` |
 | `sift.storage.database` | `BUSY_TIMEOUT_SECONDS` | `30` |
 | `sift.storage.database` | `WAL_LIMIT_BYTES` | `64 << 20` |
 | `sift.storage.database` | `LEAST_SQLITE` | `(3, 38, 0)` |

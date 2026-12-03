@@ -117,8 +117,12 @@ def _verified(transaction: Reading, path: Path, collection: CollectionId, layout
     return found
 
 
+def marked_read_only(path: Path) -> bool:
+    return path.is_file() and not os.access(path, os.W_OK)
+
+
 def refuse_read_only(path: Path) -> None:
-    if path.is_file() and not os.access(path, os.W_OK):
+    if marked_read_only(path):
         raise StoreUnavailableError(READ_ONLY.format(path=path), READ_ONLY_REMEDY)
 
 

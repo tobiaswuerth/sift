@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import sqlite3
 from collections.abc import Generator, Sequence
 from contextlib import closing, contextmanager
@@ -12,6 +11,7 @@ from sift.api.collections import Audience, TitleFrom
 from sift.api.errors import InvalidRequestError, NotFoundError, Problem, StoreUnavailableError
 from sift.api.ids import CollectionId
 from sift.domain.text.records import NO_CHOICE, Chosen
+from sift.storage.collection_names import name_refusal
 from sift.storage.database import (
     BUSY_TIMEOUT_SECONDS,
     Reading,
@@ -27,8 +27,17 @@ from sift.storage.database import (
     writing,
 )
 from sift.storage.ledger import LEFTOVERS, Owed, forgive, owe, owe_the_store_of, owed, reclaimed
-from sift.storage.migrations import Migration, migrated, readable_version, refuse_lacking, writable_version
-from sift.storage.store import create_store, holds_nothing, left_by_add
+from sift.storage.migrations import (
+    Migration,
+    Older,
+    migrated,
+    only_added,
+    readable_version,
+    refuse_lacking,
+    writable_version,
+)
+from sift.storage.rehoming import HOME, home_recorded, rehome, rehomed, settled
+from sift.storage.store import create_store, holds_nothing, left_by_add, marked_read_only
 from sift.storage.store_files import CATALOG, delete_store
 from sift.storage.unusable import Unusable, unavailable_if_unusable
 
@@ -37,10 +46,6 @@ THE_CATALOG = Unusable("the catalog", CATALOG_DAMAGED_REMEDY, Problem.CATALOG_DA
 WRITTEN_THROUGH = "PRAGMA synchronous = FULL"
 STORES = "collections"
 STORE_SUFFIX = ".sqlite"
-NAME = re.compile(r"\w[\w.-]*")
-MOST_NAME = 100
-PORTS = (*"0123456789", "\N{SUPERSCRIPT ONE}", "\N{SUPERSCRIPT TWO}", "\N{SUPERSCRIPT THREE}")
-DEVICES = frozenset({"con", "prn", "aux", "nul", *(f"{kind}{port}" for kind in ("com", "lpt") for port in PORTS)})
 LAYOUT: tuple[Migration, ...] = (
     Migration(
         (
@@ -55,6 +60,7 @@ LAYOUT: tuple[Migration, ...] = (
             LEFTOVERS,
         )
     ),
+    Migration((HOME,), Older.WRITES),
 )
 STORE_TAKEN_REMEDY = "move it away, or choose another place for it"
 IN_USE_REMEDY = "wait until it is closed, then add the folder again"
@@ -135,23 +141,27 @@ def choices_of(written: str) -> Choices:
     )
 
 
-def _collection(row: CollectionRow) -> Collection:
+def _collection(row: CollectionRow, recorded: Path, home: Path) -> Collection:
     try:
         choices = choices_of(row.choices)
     except (ValueError, TypeError) as error:
         said = f"the catalog's choices for {row.name} were written by a newer sift or damaged: {error}"
         raise StoreUnavailableError(said, "upgrade sift", code=Problem.STORE_NEWER) from None
-    return Collection(CollectionId(row.id), row.name, Path(row.folder), Path(row.store), bool(row.active), choices)
+    folder, store = (rehomed(Path(each), recorded, home) for each in (row.folder, row.store))
+    return Collection(CollectionId(row.id), row.name, folder, store, bool(row.active), choices)
 
 
-def _up_to_date(connection: sqlite3.Connection, path: Path) -> None:
+def _up_to_date(connection: sqlite3.Connection, path: Path, home: Path) -> None:
     with reading(connection) as transaction:
         found = writable_version(transaction, len(LAYOUT), path)
         if found >= len(LAYOUT):
             refuse_lacking(transaction, LAYOUT, path)
-    if found < len(LAYOUT):
+        done = found >= len(LAYOUT) and settled(transaction, home)
+    if not done:
         with writing(connection) as transaction:
-            migrated(transaction, LAYOUT, path)
+            if found < len(LAYOUT):
+                migrated(transaction, LAYOUT, path)
+            rehome(transaction, home)
 
 
 def open_catalog(home: Path, timeout: float = BUSY_TIMEOUT_SECONDS) -> sqlite3.Connection:
@@ -160,7 +170,7 @@ def open_catalog(home: Path, timeout: float = BUSY_TIMEOUT_SECONDS) -> sqlite3.C
     kept_private(home)
     try:
         connection.execute(WRITTEN_THROUGH)
-        _up_to_date(connection, path)
+        _up_to_date(connection, path, home.resolve())
     except BaseException:
         connection.close()
         raise
@@ -173,9 +183,12 @@ def catalog_of(home: Path, timeout: float = BUSY_TIMEOUT_SECONDS) -> Generator[s
         yield connection
 
 
-def collections(transaction: Reading) -> tuple[Collection, ...]:
+def collections(transaction: Reading, home: Path) -> tuple[Collection, ...]:
+    here = home.resolve()
+    recorded = home_recorded(transaction) or here
     found = rows(transaction, CollectionRow, "SELECT id, name, folder, store, active, choices FROM collections")
-    return tuple(sorted(map(_collection, found), key=lambda known: (known.name.casefold(), known.name)))
+    held = (_collection(row, recorded, here) for row in found)
+    return tuple(sorted(held, key=lambda known: (known.name.casefold(), known.name)))
 
 
 def named(known: Sequence[Collection], name: str) -> Collection:
@@ -202,11 +215,12 @@ def known_collections(home: Path) -> tuple[Collection, ...]:
         closing(read_only(path)) as connection,
         reading(connection) as transaction,
     ):
-        if readable_version(transaction, len(LAYOUT), path) >= len(LAYOUT):
+        found = readable_version(transaction, len(LAYOUT), path)
+        if found >= len(LAYOUT) or (marked_read_only(path) and only_added(LAYOUT, found)):
             refuse_lacking(transaction, LAYOUT, path)
-            return collections(transaction)
+            return collections(transaction, home)
     with catalog_of(home) as connection, reading(connection) as transaction:
-        return collections(transaction)
+        return collections(transaction, home)
 
 
 def known_to(home: Path, audience: Audience) -> tuple[Collection, ...]:
@@ -264,7 +278,7 @@ def set_active(home: Path, names: Sequence[str], *, active: bool) -> tuple[Colle
     if not (home / CATALOG).is_file():
         return all_named((), names)
     with catalog_of(home) as connection, writing(connection) as transaction:
-        chosen = all_named(collections(transaction), names)
+        chosen = all_named(collections(transaction, home), names)
         run_each(
             transaction,
             "UPDATE collections SET active = ? WHERE id = ?",
@@ -320,21 +334,8 @@ def _clash(wanted: Placed, other: Collection) -> InvalidRequestError | None:
     return None
 
 
-def _name_refusal(name: str) -> InvalidRequestError | None:
-    if not NAME.fullmatch(name):
-        remedy = "name it with letters, digits, '_', '-' and '.', starting with a letter, a digit or '_'"
-        return InvalidRequestError(f"{name!r} is no collection name", remedy)
-    if len(name) > MOST_NAME:
-        said = f"a collection name of {len(name):,} characters is too long"
-        return InvalidRequestError(said, f"name it with at most {MOST_NAME} characters")
-    if name.split(".", 1)[0].casefold() in DEVICES:
-        said = f"{name!r} is no collection name: Windows keeps it for a device"
-        return InvalidRequestError(said, "choose another name, e.g. one ending in _notes")
-    return None
-
-
 def refusal(wanted: Placed, known: tuple[Collection, ...]) -> InvalidRequestError | None:
-    if named_wrong := _name_refusal(wanted.name):
+    if named_wrong := name_refusal(wanted.name):
         return named_wrong
     if clash := next(filter(None, (_clash(wanted, other) for other in known)), None):
         return clash
@@ -349,8 +350,8 @@ def placed(home: Path, new: NewCollection) -> Placed:
     return Placed(folder, name, store_path(home, name, new.store), new.nested)
 
 
-def _registered(transaction: Writing, wanted: Placed, choices: Choices) -> CollectionId:
-    if refused := refusal(wanted, collections(transaction)):
+def _registered(transaction: Writing, home: Path, wanted: Placed, choices: Choices) -> CollectionId:
+    if refused := refusal(wanted, collections(transaction, home)):
         raise refused
     return CollectionId(
         inserted(
@@ -361,15 +362,15 @@ def _registered(transaction: Writing, wanted: Placed, choices: Choices) -> Colle
     )
 
 
-def _left_by_removal(transaction: Writing, store: Path) -> Owed | None:
-    held = {one.id for one in collections(transaction)}
+def _left_by_removal(transaction: Writing, home: Path, store: Path) -> Owed | None:
+    held = {one.id for one in collections(transaction, home)}
     wanted = _same(store)
     removed = (owing for owing in owed(transaction) if owing.collection not in held)
     return next((owing for owing in removed if _same(Path(owing.store)) == wanted), None)
 
 
 def _cleared(transaction: Writing, home: Path, store: Path, identity: CollectionId) -> None:
-    if (owing := _left_by_removal(transaction, store)) is not None and reclaimed(transaction, owing):
+    if (owing := _left_by_removal(transaction, home, store)) is not None and reclaimed(transaction, owing):
         raise InvalidRequestError(f"{store} is open in another program", IN_USE_REMEDY)
     if not store.exists():
         return
@@ -384,7 +385,7 @@ def add_collection(connection: sqlite3.Connection, home: Path, new: NewCollectio
     created = False
     try:
         with writing(connection) as transaction:
-            identity = _registered(transaction, wanted, new.choices)
+            identity = _registered(transaction, home, wanted, new.choices)
             _cleared(transaction, home, wanted.store, identity)
             with unavailable_if_unusable(wanted.store):
                 create_store(wanted.store, identity)

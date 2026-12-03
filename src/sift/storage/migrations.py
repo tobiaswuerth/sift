@@ -117,6 +117,10 @@ def refuse_lacking(transaction: Reading, migrations: Sequence[Migration], path: 
         raise DamagedError(f"it lacks the {kind} {name}")
 
 
+def only_added(migrations: Sequence[Migration], found: int) -> bool:
+    return all(each.older is Older.WRITES for each in migrations[found:])
+
+
 def _last(migrations: Sequence[Migration], needed: frozenset[Older]) -> int:
     return max((number for number, each in enumerate(migrations, 1) if each.older in needed), default=1)
 

@@ -24,8 +24,9 @@ How sift stores what it reads and how each search ranks it. The measurements beh
   before by up to 300.
 - Each collection is one SQLite database (a store) in WAL mode: documents and their text, stored once (passages are
   spans of it), front matter, links, the keyword index and the vectors with their codes. A catalog lists the
-  collections. Ids carry their collection in the high bits (a collection's rows start at its id times 2^40), so results
-  of several collections merge as they are.
+  collections and the home it was last written in, so that the stores and folders under the home are found where a
+  moved or copied home lies, while those elsewhere keep their paths. Ids carry their collection in the high bits (a
+  collection's rows start at its id times 2^40), so results of several collections merge as they are.
 - One command writes a store at a time, held by a lock file beside it; the documents, their keywords and their links
   change in one transaction, so a search never sees one without the others.
 

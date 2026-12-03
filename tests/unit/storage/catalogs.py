@@ -11,6 +11,6 @@ def folder(tmp_path: Path, name: str) -> Path:
     return path
 
 
-def known(catalog: sqlite3.Connection) -> tuple[Collection, ...]:
+def known(catalog: sqlite3.Connection, home: Path) -> tuple[Collection, ...]:
     with reading(catalog) as transaction:
-        return collections(transaction)
+        return collections(transaction, home)

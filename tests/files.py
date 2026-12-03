@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import stat
 import sys
 from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
@@ -22,6 +23,12 @@ def write(path: Path, text: str = "x") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def moved_folder(folder: Path, to: Path) -> Path:
+    shutil.copytree(folder, to)
+    shutil.rmtree(folder)
+    return to
 
 
 def jsonl(records: Sequence[Mapping[str, object]]) -> str:

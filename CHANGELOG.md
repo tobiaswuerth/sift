@@ -6,6 +6,16 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+### Fixed
+
+- A copy of a home went on using the stores of the original: `sift index` in the copy wrote them, and `sift rm` and
+  `sift move` there deleted or moved them. A home moved to another folder, disk or drive letter could not use the
+  stores in its own `collections/`, and no command repaired that. The catalog now records where its home lies, and
+  what it names under the home (the stores, and the folders of collections kept there) goes where the home goes;
+  stores and folders elsewhere stay, so a copy shares those. This holds once this version has opened the home
+  where it lies: run any command, such as `sift status`, on a home before moving or copying it. Older versions of
+  sift 2 go on reading and writing such a catalog.
+
 ## [2.2.0] - 2026-12-02
 
 Keyword searches of many words several times faster, and searches beside indexing and embedding: `sift serve` reads

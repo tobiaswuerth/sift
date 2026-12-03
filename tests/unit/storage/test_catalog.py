@@ -65,7 +65,7 @@ def test_a_collection_is_named_after_its_folder_and_stored_in_the_home_folder(
         active=True,
         choices=Choices(),
     )
-    assert known(catalog) == (added,)
+    assert known(catalog, home) == (added,)
     with contextlib.closing(open_store(added.store, added.id)):
         pass
 
@@ -80,8 +80,8 @@ def test_choices_are_kept(tmp_path: Path, home: Path, catalog: sqlite3.Connectio
     add_collection(catalog, home, NewCollection(folder(tmp_path, "vault"), choices=chosen))
     add_collection(catalog, home, NewCollection(folder(tmp_path, "plain")))
     with reading(catalog) as transaction:
-        assert named(collections(transaction), "vault").choices == chosen
-        assert named(collections(transaction), "plain").choices == Choices(
+        assert named(collections(transaction, home), "vault").choices == chosen
+        assert named(collections(transaction, home), "plain").choices == Choices(
             title_from=TitleFrom.HEADING, follow_links=False
         )
 
@@ -97,24 +97,24 @@ def test_choices_this_sift_cannot_read_name_their_collection_and_ask_for_an_upgr
     with writing(catalog) as transaction:
         run(transaction, "UPDATE collections SET choices = ?", (choices,))
     with pytest.raises(StoreUnavailableError, match="the catalog's choices for vault") as refused:
-        known(catalog)
+        known(catalog, home)
     assert refused.value.remedy == "upgrade sift"
 
 
 def test_collections_are_listed_by_name(tmp_path: Path, home: Path, catalog: sqlite3.Connection) -> None:
     for name in ("b", "a", "c"):
         add_collection(catalog, home, NewCollection(folder(tmp_path, name)))
-    assert [c.name for c in known(catalog)] == ["a", "b", "c"]
+    assert [c.name for c in known(catalog, home)] == ["a", "b", "c"]
 
 
 def test_an_unknown_collection_names_those_there_are(tmp_path: Path, home: Path, catalog: sqlite3.Connection) -> None:
     with pytest.raises(NotFoundError) as missing, reading(catalog) as transaction:
-        named(collections(transaction), "notes")
+        named(collections(transaction, home), "notes")
     assert missing.value.remedy == "add a folder as a collection first"
     add_collection(catalog, home, NewCollection(folder(tmp_path, "papers")))
     add_collection(catalog, home, NewCollection(folder(tmp_path, "mail")))
     with pytest.raises(NotFoundError, match="no collection is named 'notes'") as missing, reading(catalog) as tx:
-        named(collections(tx), "notes")
+        named(collections(tx, home), "notes")
     assert missing.value.remedy == "the collections are: mail, papers"
 
 
@@ -134,7 +134,7 @@ def test_what_is_no_folder_is_refused(tmp_path: Path, home: Path, catalog: sqlit
     for path in (tmp_path / "gone", tmp_path / "file.txt"):
         with pytest.raises(InvalidRequestError, match="is no folder"):
             add_collection(catalog, home, NewCollection(path))
-    assert known(catalog) == ()
+    assert known(catalog, home) == ()
 
 
 def test_a_folder_is_one_collection(tmp_path: Path, home: Path, catalog: sqlite3.Connection) -> None:
@@ -162,7 +162,7 @@ def test_a_store_never_takes_a_file_there_already(tmp_path: Path, home: Path, ca
     taken.write_bytes(b"someone's")
     with pytest.raises(InvalidRequestError, match="exists already"):
         add_collection(catalog, home, NewCollection(folder(tmp_path, "notes"), store=taken))
-    assert (known(catalog), taken.read_bytes()) == ((), b"someone's")
+    assert (known(catalog, home), taken.read_bytes()) == ((), b"someone's")
 
 
 def test_a_store_an_add_left_behind_without_documents_is_made_anew(
@@ -191,7 +191,7 @@ def test_a_file_no_add_of_this_collection_left_is_never_taken(
     before = taken.read_bytes()
     with pytest.raises(InvalidRequestError, match="exists already"):
         add_collection(catalog, home, NewCollection(folder(tmp_path, "notes"), store=taken))
-    assert (taken.read_bytes(), known(catalog)) == (before, ())
+    assert (taken.read_bytes(), known(catalog, home)) == (before, ())
 
 
 @pytest.mark.parametrize("left", [b"", None])
@@ -250,7 +250,7 @@ def test_a_store_that_could_not_be_made_leaves_nothing(tmp_path: Path, home: Pat
     (tmp_path / "blocked").write_text("a file where a folder would go", encoding="utf-8")
     with pytest.raises(FileExistsError):
         add_collection(catalog, home, NewCollection(folder(tmp_path, "notes"), store=tmp_path / "blocked" / "s.sqlite"))
-    assert known(catalog) == ()
+    assert known(catalog, home) == ()
 
 
 def test_an_id_is_never_given_twice(tmp_path: Path, home: Path, catalog: sqlite3.Connection) -> None:
@@ -262,7 +262,7 @@ def test_an_id_is_never_given_twice(tmp_path: Path, home: Path, catalog: sqlite3
 
 def test_a_catalog_is_opened_while_another_program_writes_to_it(home: Path, catalog: sqlite3.Connection) -> None:
     with writing(catalog), contextlib.closing(open_catalog(home)) as second, reading(second) as transaction:
-        assert collections(transaction) == ()
+        assert collections(transaction, home) == ()
 
 
 def test_a_collection_whose_registration_fails_at_the_end_leaves_no_store(
@@ -276,7 +276,7 @@ def test_a_collection_whose_registration_fails_at_the_end_leaves_no_store(
         )
     with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
         add_collection(catalog, home, NewCollection(folder(tmp_path, "notes")))
-    assert known(catalog) == ()
+    assert known(catalog, home) == ()
     assert not (home / "collections" / "notes.sqlite").exists()
 
 
