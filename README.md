@@ -188,8 +188,10 @@ them again, and start new agent sessions, which load sift's tools when they begi
 before the update keep it busy. While one of an older sift that the new one cannot talk to runs, the new sift's commands
 and agents are refused with its port, its process and the command that stops it (`taskkill -PID N -F` on Windows,
 `kill N` elsewhere): run that command, then restart or reconnect the agents that use sift, as an agent whose session
-began during the refusal may not ask again. sift never updates itself; with `SIFT_UPDATE_CHECK=on` it tells you when a
-newer version is out.
+began during the refusal may not ask again. One it can talk to goes on answering with the older code; from 2.3.0 on, a
+home process whose sift was updated since it started says so with every command it answers and to every agent that
+connects, with the same command. sift never updates itself; with `SIFT_UPDATE_CHECK=on` it tells you when a newer
+version is out.
 
 sift follows [semantic versioning](https://semver.org/): within a major version, the commands and their JSON output,
 the MCP tools, the settings, the stores and the worker protocol stay compatible (sift's Python modules may change in any

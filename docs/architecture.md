@@ -179,4 +179,9 @@ and go without the notes linking to them being read again.
   sockets. `sift worker` does the same, and raises its limit of open files as `sift serve` does.
 - It keeps the embeddings of the last 256 questions and, until anything is written, the results of the last 32
   searches.
+- As it starts, it notes the metadata file of the sift it runs, as the record of the install's files names it, and
+  looks for that file (one file system call) before each command's answer and each agent's instructions: once an
+  update or a removal took it away, it says so there, with the command that stops it. The commands compare no versions
+  themselves, as reading their own would cost each about 30 ms. It goes on answering: the update and the restart are
+  the user's to do.
 - The UI is rendered on the server, page by page, and runs no scripts.

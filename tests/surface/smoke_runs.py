@@ -8,7 +8,7 @@ from typing import cast
 from sift.interfaces.server.endpoint import found, own_endpoint, written
 from tests.former_homes import former_home, hashed
 from tests.mails import WORD, mail_bytes, message, sample
-from tests.serving import older_refused, older_shown
+from tests.serving import older_refused, older_shown, replaced_noted
 from tests.surface import process
 from tests.surface.smoke import Answer, Done, Smoke, answer, finding, ids, indexed, listed, ok
 from tests.surface.stdio import STDIO, answers_of, found_ids, stdio_search
@@ -231,3 +231,22 @@ def older_home_run(smoke: Smoke, notes: Path) -> None:
     assert errors == [f"{said}; fix: {fix}"] * 2
     through = process.through_stdio(home, STDIO, sent)
     assert (through.returncode, found_ids(answers_of(through.stdout)[2])) == (0, ["notes/huge.txt"]), through
+
+
+def replaced_home_run(smoke: Smoke, notes: Path) -> None:
+    home = smoke.home
+    indexed(smoke, notes)
+    installed = home.parent / "installed"
+    record = installed / "sift_rag-9.9.9.dist-info"
+    record.mkdir(parents=True)
+    (record / "METADATA").write_text("Metadata-Version: 2.1\nName: sift-rag\nVersion: 9.9.9\n", encoding="utf-8")
+    (record / "RECORD").write_text(f"{record.name}/METADATA,,\n{record.name}/RECORD,,\n", encoding="utf-8")
+    with process.served(home, first_on_path=installed):
+        running = found(process.settings_of(home))
+        assert running is not None
+        assert running.version == "9.9.9"
+        smoke.checked("status", "--json", holds=ok)
+        shutil.rmtree(record)
+        said, fix = replaced_noted(running, sys.platform)
+        noted = f" note  {said}\n  fix  {fix}\n"
+        smoke.checked("status", "--json", holds=lambda done: (done.returncode, done.stderr) == (0, noted))

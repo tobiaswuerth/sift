@@ -29,6 +29,7 @@ from tests.surface.smoke_runs import (
     models_run,
     older_home_run,
     records_run,
+    replaced_home_run,
     served_run,
 )
 from tests.tiny_model import tiny_model, tiny_reranker
@@ -256,6 +257,7 @@ def test_every_command_runs_as_a_process_from_a_folder_to_its_documents(tmp_path
         "documents": Smoke(tmp_path / "documents"),
         "served": Smoke(tmp_path / "served"),
         "older": Smoke(tmp_path / "older"),
+        "replaced": Smoke(tmp_path / "replaced"),
         "lent": Smoke(tmp_path / "lent"),
         "imported": Smoke(tmp_path / "imported"),
         "worker": Smoke(tmp_path / "worker", model, reranker),
@@ -267,6 +269,7 @@ def test_every_command_runs_as_a_process_from_a_folder_to_its_documents(tmp_path
         partial(documents_run, smokes["documents"], tmp_path / "Dokumente"),
         partial(served_run, smokes["served"], notes, tmp_path / "more"),
         partial(older_home_run, smokes["older"], notes),
+        partial(replaced_home_run, smokes["replaced"], notes),
         partial(lent_run, smokes["lent"], smokes["worker"], notes),
         partial(imported_run, smokes["imported"], notes_in(tmp_path / "Importiert")),
     )

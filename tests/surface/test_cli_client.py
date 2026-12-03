@@ -1,6 +1,7 @@
 import dataclasses
 import io
 import json
+import sys
 from pathlib import Path
 from types import MappingProxyType
 from typing import cast
@@ -11,8 +12,9 @@ from sift.api.serving import WorkerAddress
 from sift.domain.text.scans import OcrSetting
 from sift.interfaces.cli.entries import ENTRIES
 from sift.interfaces.cli.main import STOPPED_WATCHING, Host, run
+from sift.interfaces.server.serving import SERVE
 from sift.settings import Settings
-from tests.serving import counted, home_of, older_shown, running, version_asked
+from tests.serving import counted, home_of, older_shown, replaced_noted, running, version_asked
 from tests.surface.commands import indexed_notes
 
 NEWLINE = "\n"
@@ -201,6 +203,22 @@ def test_a_worker_the_home_process_sends_work_to_is_noted_without_its_key(settin
     fix = "  fix  stop sift serve to use yours, or start it again with them" + NEWLINE
     said = " note  the home process uses SIFT_EMBED_REMOTE=https://workstation:8766" + NEWLINE
     assert noted == (alone[0], alone[1], said + fix + alone[2])
+
+
+def test_a_home_process_whose_sift_was_updated_since_it_started_says_so_with_every_command(
+    settings: Settings, notes: Path, tmp_path: Path
+) -> None:
+    indexed_notes(settings, notes)
+    alone = [ran(settings, *argv) for argv in (("status",), ("status", "--json"))]
+    installed = tmp_path / "METADATA"
+    installed.write_bytes(b"")
+    with running(settings, how=dataclasses.replace(SERVE, installed=lambda: installed)) as server:
+        kept = [ran(settings, *argv) for argv in (("status",), ("status", "--json"))]
+        installed.unlink()
+        told = [ran(settings, *argv) for argv in (("status",), ("status", "--json"))]
+    said, fix = replaced_noted(server.endpoint, sys.platform)
+    noted = f" note  {said}{NEWLINE}  fix  {fix}{NEWLINE}"
+    assert (kept, told) == (alone, [(code, out, noted + err) for code, out, err in alone])
 
 
 def test_an_interrupt_while_watching_a_served_move_says_it_goes_on(settings: Settings, notes: Path) -> None:

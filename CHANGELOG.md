@@ -6,6 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+### Added
+
+- A home process whose sift was updated or removed since it started went on answering with the code it started with,
+  and nothing said so. It now says so with every command it answers, and to every agent that connects, in the
+  instructions it gives, naming its port, its process and the command that stops it. It goes on answering meanwhile
+  and does not stop itself: stop it and start `sift serve` again once the update is done.
+
 ### Changed
 
 - A file whose reader did not finish in its time (ten minutes, longer for a large file) was given up at once, until

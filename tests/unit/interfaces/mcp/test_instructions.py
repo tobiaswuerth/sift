@@ -1,7 +1,10 @@
 from sift.api.collections import CollectionStatus, Counted, Status, Unavailable
-from sift.api.errors import Problem
-from sift.interfaces.mcp.instructions import CLIENTS_KEEP, HOW, NONE_YET, instructions
+from sift.api.errors import Problem, StoreUnavailableError
+from sift.api.events import Noted
+from sift.interfaces.mcp.instructions import CLIENTS_KEEP, HOW, LISTED, NONE_YET, instructions, unlisted
 from sift.interfaces.mcp.offered import TOOLS
+
+RESTART = Noted("the home process runs an older sift", "restart it")
 
 
 def counted(documents: int, fields: tuple[str, ...] = (), links: int = 0, unresolved: int = 0) -> Counted:
@@ -11,6 +14,30 @@ def counted(documents: int, fields: tuple[str, ...] = (), links: int = 0, unreso
 def test_how_to_search_comes_first_and_fits_what_clients_keep_of_instructions() -> None:
     assert len(HOW) <= CLIENTS_KEEP
     assert instructions(Status("/home", ())) == f"{HOW}\n\n{NONE_YET}"
+
+
+def test_what_the_user_is_to_be_told_follows_how_to_search_and_comes_before_the_collections() -> None:
+    told = f"{HOW}\n\nTell the user: the home process runs an older sift; fix: restart it\n\n"
+    notes = (CollectionStatus("notes", "/data/notes", "/s/notes", counted(1)),)
+    busy = StoreUnavailableError("the catalog is busy", "ask again")
+    refused = "sift cannot list the collections now: the catalog is busy; fix: ask again"
+    bare = instructions(Status("/home", ()), (Noted("sift moved"),))
+    assert instructions(Status("/home", ()), (RESTART,)) == f"{told}{NONE_YET}"
+    assert instructions(Status("/home", notes), (RESTART,)) == f"{told}{LISTED}\n- notes (/data/notes): 1 document"
+    assert unlisted(busy, (RESTART,)) == f"{told}{refused}"
+    assert bare == f"{HOW}\n\nTell the user: sift moved\n\n{NONE_YET}"
+
+
+def test_what_the_user_is_to_be_told_counts_toward_what_clients_keep() -> None:
+    fields = tuple(f"field{n:02}" for n in range(30))
+    listed = (CollectionStatus("c0", "/data/c0", "/s/c0", counted(1_000, fields, links=5)),)
+    alone, told = instructions(Status("/home", listed)), instructions(Status("/home", listed), (Noted("x" * 300),))
+    assert ("field29" in alone, "field07" in told, "field29" in told, len(told) <= CLIENTS_KEEP) == (
+        True,
+        True,
+        False,
+        True,
+    )
 
 
 def test_each_collection_is_named_with_its_size_fields_and_links() -> None:

@@ -1,6 +1,7 @@
 import dataclasses
 import http.client
 import json
+import sys
 import threading
 from collections.abc import Mapping
 from pathlib import Path
@@ -22,14 +23,14 @@ from sift.interfaces.mcp.tools import Tool, ToolRunning
 from sift.interfaces.server.agents import AgentsRunning, AgentsServed
 from sift.interfaces.server.app import FAILED_REMEDY
 from sift.interfaces.server.handled import HANDLED, Handled
-from sift.interfaces.server.serving import HomeServer
+from sift.interfaces.server.serving import SERVE, HomeServer
 from sift.settings import Settings
 from sift.storage.store_files import CATALOG
 from tests.damage import damage_pages
 from tests.files import write
 from tests.homes import indexed, quiet
 from tests.models import Hashed
-from tests.serving import asked, last, running
+from tests.serving import asked, last, replaced_noted, running
 from tests.workers import LOOPBACK, nobody_listens, working
 
 type Message = dict[str, object]
@@ -97,6 +98,28 @@ def test_an_agent_connecting_while_the_system_refuses_the_listing_is_told_so(hom
     with running(home, {**HANDLED, "status": Handled(refused, writes=False)}) as server:
         hello = result(server, "initialize", {"protocolVersion": "2025-11-25", "capabilities": {}})
     assert "\n\nsift cannot list the collections now: Access is denied; fix: " in cast("str", hello["instructions"])
+
+
+def _denied(_acting: Acting, _data: object) -> object:
+    raise PermissionError(13, "Access is denied")
+
+
+@pytest.mark.parametrize("listing", ["listed", "damaged", "denied"])
+def test_an_agent_connecting_to_a_home_process_whose_sift_was_updated_is_told_to_have_it_restarted(
+    home: Settings, tmp_path: Path, listing: str
+) -> None:
+    if listing == "damaged":
+        damage_pages(home.home / CATALOG)
+    handled = {**HANDLED, "status": Handled(_denied, writes=False)} if listing == "denied" else HANDLED
+    installed = tmp_path / "METADATA"
+    hello: Message = {"protocolVersion": "2025-11-25", "capabilities": {}}
+    installed.write_bytes(b"")
+    with running(home, handled, how=dataclasses.replace(SERVE, installed=lambda: installed)) as server:
+        before = cast("str", result(server, "initialize", hello)["instructions"])
+        installed.unlink()
+        after = cast("str", result(server, "initialize", hello)["instructions"])
+    said, fix = replaced_noted(server.endpoint, sys.platform)
+    assert after == before.replace(HOW, f"{HOW}\n\nTell the user: {said}; fix: {fix}", 1)
 
 
 def test_a_method_that_recurses_too_deep_is_not_answered_as_if_it_had_failed(home: Settings) -> None:

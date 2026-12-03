@@ -69,12 +69,13 @@ class AgentsServed:
     running: AgentsRunning
 
     def instructions(self) -> str:
+        told = self.running.serving.installed.replaced()
         try:
-            return instructions(answered(self.running.read("status", {}), Status))
+            return instructions(answered(self.running.read("status", {}), Status), told)
         except SiftError as error:
-            return unlisted(error)
+            return unlisted(error, told)
         except OSError as error:
-            return unlisted(system_failure(error))
+            return unlisted(system_failure(error), told)
 
     def tools(self) -> tuple[Tool, ...]:
         return TOOLS

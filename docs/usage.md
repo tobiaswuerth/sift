@@ -396,6 +396,10 @@ command loads what it needs itself.
   for an agent leaves by itself after 15 idle minutes, but not while agent sessions from before the upgrade still call
   it; and a client whose session began while it was refused may take sift for a failed server and ask nothing more.
   So after upgrading, stop it with the command named and restart or reconnect the agents that use sift.
+- A home process whose sift was updated or removed since it started goes on answering with the code it started with.
+  It says so with every command it answers, and in the instructions of every agent that connects, with its port and
+  process and the command that stops it; it does not stop itself. It tells by the metadata file of the sift it runs,
+  which an update replaces, so a home process of sift 2.2 or earlier says nothing.
 - Writes wait for the searches reading a store, and searches wait for a removal or a move; each store takes one write
   at a time.
 - On Linux and macOS it raises its soft limit of open files to 10,240, or to the hard limit if that is lower. An error

@@ -11,14 +11,16 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from functools import partial
+from importlib.metadata import PackagePath, distribution
 from pathlib import Path
 from types import FrameType
-from typing import cast, override
+from typing import Protocol, cast, override
 
 import uvicorn
 
 from sift.api.errors import InvalidRequestError, Problem, StoreUnavailableError
 from sift.api.events import Listening, Noted, Reporter
+from sift.api.package import PACKAGE
 from sift.api.serving import Served, ServeHome
 from sift.api.wire import CONTRACT
 from sift.app.kept_decoded import KeptDecoded
@@ -27,7 +29,16 @@ from sift.app.resident import ResidentCodes
 from sift.interfaces.acts.acting import fresh_models
 from sift.interfaces.server.activity import Activity
 from sift.interfaces.server.app import ALIVE_SECONDS, BODY_SECONDS, LOGGER, Serving
-from sift.interfaces.server.endpoint import SERVER, SERVING, Endpoint, ThisSift, own_endpoint, readable, written
+from sift.interfaces.server.endpoint import (
+    SERVER,
+    SERVING,
+    Endpoint,
+    ThisSift,
+    installed_at,
+    own_endpoint,
+    readable,
+    written,
+)
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.heads import HeadsInTime
 from sift.interfaces.server.listening import MOST_SOCKETS, Refusing
@@ -57,6 +68,16 @@ STOPPING_FAILED = "what the home process does first on stopping failed"
 STOPPING_SIGNALS: tuple[int, ...] = tuple(
     cast("int", getattr(signal, name)) for name in ("SIGTERM", "SIGBREAK") if hasattr(signal, name)
 )
+METADATA = "*.dist-info/METADATA"
+
+
+class Recorded(Protocol):
+    @property
+    def files(self) -> list[PackagePath] | None: ...
+
+
+def metadata_file(found: Callable[[str], Recorded] = distribution) -> Path | None:
+    return next((Path(each.locate()) for each in found(PACKAGE).files or () if each.match(METADATA)), None)
 
 
 def _unlisted(listed: Path) -> None:
@@ -166,6 +187,7 @@ class Serve:
     write_endpoint: Callable[[Path, Endpoint], None] = written
     open_files: Callable[[], None] = open_files_kept
     bind: Callable[[int, str], socket.socket] = bound
+    installed: Callable[[], Path | None] = metadata_file
 
 
 SERVE = Serve(open_files=raise_own_open_files)
@@ -223,6 +245,7 @@ def held(
             how.alive_every,
             how.body_seconds,
             clock=how.clock,
+            installed=installed_at(how.installed(), endpoint, this.platform),
         )
         app = served_app(serving, how.handled)
         config = uvicorn.Config(

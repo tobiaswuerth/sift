@@ -3,12 +3,13 @@ import json
 import os
 import stat
 import sys
+from importlib.metadata import PackagePath, version
 from pathlib import Path
 
 import pytest
 
 from sift.api.errors import InvalidRequestError, Problem, StoreUnavailableError
-from sift.api.events import Event
+from sift.api.events import Event, Noted
 from sift.api.serving import ServeHome
 from sift.interfaces.server.endpoint import (
     LOOK_EVERY_SECONDS,
@@ -19,13 +20,14 @@ from sift.interfaces.server.endpoint import (
     STARTING,
     STARTING_REMEDY,
     Endpoint,
+    Installed,
     ThisSift,
     found,
     lock_of,
     own_endpoint,
     written,
 )
-from sift.interfaces.server.serving import held
+from sift.interfaces.server.serving import held, metadata_file
 from sift.settings import Settings
 from sift.storage.database import PRIVATE_FILE, PRIVATE_FOLDER
 from sift.storage.writer import held_by, sole_writer
@@ -133,3 +135,37 @@ def test_a_port_that_is_taken_is_said_to_be(settings: Settings) -> None:
         ):
             pass
         assert refused.value.field == "port"
+
+
+class Unrecorded:
+    files: list[PackagePath] | None = None
+
+
+def test_the_home_process_watches_the_metadata_of_the_sift_it_runs_by_the_record_of_its_files() -> None:
+    watched = metadata_file()
+    assert watched is not None
+    assert (watched.name, watched.parent.name, watched.is_file()) == (
+        "METADATA",
+        f"sift_rag-{version('sift-rag')}.dist-info",
+        True,
+    )
+
+
+def test_a_sift_installed_without_a_record_of_its_files_has_no_metadata_to_watch() -> None:
+    assert metadata_file(lambda _name: Unrecorded()) is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_a_metadata_file_the_home_process_may_not_look_at_is_taken_as_replaced_and_answering_goes_on(
+    tmp_path: Path,
+) -> None:
+    shut = tmp_path / "shut"
+    shut.mkdir()
+    (shut / "METADATA").write_bytes(b"")
+    said = (Noted("the sift it runs was replaced"),)
+    shut.chmod(0)
+    try:
+        replaced = Installed(shut / "METADATA", said).replaced()
+    finally:
+        shut.chmod(stat.S_IRWXU)
+    assert replaced == said
