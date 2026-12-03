@@ -111,7 +111,9 @@ on stdout).
 
    Any other MCP client registers a streamable HTTP server at that address, as its own documentation says. A client
    that only starts servers itself (stdio) runs `sift serve --stdio`, which talks to the running `sift serve`, or starts
-   one that leaves after 15 idle minutes.
+   one that leaves after 15 idle minutes. One an older sift started and this sift cannot talk to is refused with the
+   command that stops it (`taskkill -PID N -F` on Windows, `kill N` elsewhere): tell the user to run it and then to
+   restart or reconnect the agents that use sift.
 
 8. **Check and hand over.** `claude mcp list` shows sift connected, and a new agent session has its tools; on
    connecting, the server tells the agent which tool fits which question and which collections exist. Tell the user

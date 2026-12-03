@@ -10,16 +10,16 @@ from sift.interfaces.cli.commands.serving import opened_once_listening
 from sift.interfaces.cli.main import Host, in_browser, run
 from sift.interfaces.server.endpoint import found
 from sift.settings import Settings
-from tests.serving import running
+from tests.serving import home_of, older_shown, running
 from tests.surface.browser import BrowserAskedError
 from tests.surface.commands import ran
 from tests.surface.test_serve_cli import answers
 from tests.waits import until
 
 
-def opened_by(settings: Settings, opened: list[str], *argv: str) -> tuple[int, str, str]:
+def opened_by(settings: Settings, opened: list[str], *argv: str, platform: str = "linux") -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
-    code = run(argv, settings, out, err, Host(browse=opened.append))
+    code = run(argv, settings, out, err, Host(platform=platform, browse=opened.append))
     return code, out.getvalue(), err.getvalue()
 
 
@@ -31,6 +31,24 @@ def test_sift_ui_opens_the_page_of_the_home_process_that_runs(settings: Settings
     url = f"http://127.0.0.1:{server.endpoint.port}/ui"
     assert (code, out, err, opened) == (0, "", f"   ui  {url}\n", [url])
     assert (listed[0], json.loads(listed[1])) == (0, {"url": url, "served": False})
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux"])
+def test_sift_ui_refuses_a_home_process_of_an_older_contract_saying_how_to_stop_it(
+    settings: Settings, platform: str
+) -> None:
+    opened = list[str]()
+    with home_of(settings) as server:
+        found = opened_by(settings, opened, "ui", platform=platform)
+    assert (found, opened) == ((1, "", older_shown(server.endpoint, "2.0", platform)), [])
+
+
+def test_sift_ui_opens_the_page_of_a_home_process_of_a_newer_minor_contract(settings: Settings) -> None:
+    opened = list[str]()
+    with home_of(settings, (2, 9)) as server:
+        found = opened_by(settings, opened, "ui")
+    url = f"http://127.0.0.1:{server.endpoint.port}/ui"
+    assert (found, opened) == ((0, "", f"   ui  {url}\n"), [url])
 
 
 def test_sift_ui_serves_the_home_here_when_none_runs_and_opens_its_page_once_it_answers(settings: Settings) -> None:

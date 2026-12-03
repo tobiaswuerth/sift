@@ -2,13 +2,16 @@ import hashlib
 import json
 import os
 import threading
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import cast
 
 from sift.api.errors import InvalidRequestError, Problem, StoreUnavailableError
 from sift.api.events import Noted
-from sift.api.wire import read_answer
+from sift.api.wire import CONTRACT, contract_text, read_answer, understood
+from sift.interfaces.console.shell import WINDOWS
 from sift.settings import ActSetting, Settings, acting_on
 from sift.storage.database import private_bytes
 from sift.storage.store_files import WRITER_SUFFIX
@@ -28,6 +31,24 @@ NO_OWN_FOLDER_REMEDY = "set LOCALAPPDATA on Windows, XDG_STATE_HOME elsewhere, t
 KEY_CHARACTERS = 32
 UNSHARED = "the home process uses {settings}"
 UNSHARED_REMEDY = "stop sift serve to use yours, or start it again with them"
+IDLE_SECONDS = 900
+UNREADABLE = (
+    "the home process on port {port} (process {pid}) runs sift {theirs}, "
+    "whose contract {spoken} this sift {ours} ({contract}) cannot read"
+)
+UNREADABLE_REMEDY = (
+    "stop that process ({stop}) and start sift serve again with this sift; "
+    "one that sift serve --stdio started for an agent leaves by itself after {minutes} idle minutes, "
+    "or as its --idle-exit says"
+)
+STOP = "kill {pid}"
+STOPS = MappingProxyType({WINDOWS: "taskkill -PID {pid} -F"})
+
+
+@dataclass(frozen=True, slots=True)
+class ThisSift:
+    version: Callable[[], str]
+    platform: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,3 +110,17 @@ def found(settings: Settings, patience: float = STARTING_SECONDS) -> Endpoint | 
             raise StoreUnavailableError(STARTING.format(pid=holder.pid), STARTING_REMEDY, code=Problem.BUSY)
         looked.wait(LOOK_EVERY_SECONDS)
     return None
+
+
+def readable(
+    settings: Settings, version: Callable[[], str], platform: str, patience: float = STARTING_SECONDS
+) -> Endpoint | None:
+    endpoint = found(settings, patience)
+    if endpoint is None or understood(endpoint.contract):
+        return endpoint
+    spoken, ours = contract_text(endpoint.contract), contract_text(CONTRACT)
+    said = UNREADABLE.format(
+        port=endpoint.port, pid=endpoint.pid, theirs=endpoint.version, spoken=spoken, ours=version(), contract=ours
+    )
+    stop = STOPS.get(platform, STOP).format(pid=endpoint.pid)
+    raise StoreUnavailableError(said, UNREADABLE_REMEDY.format(stop=stop, minutes=IDLE_SECONDS // 60))

@@ -17,11 +17,10 @@ from sift.api.serving import Served
 from sift.api.wire import Json
 from sift.interfaces.mcp.protocol import MCP_PATH
 from sift.interfaces.server.client import BUSY, BUSY_REMEDY, WholeRequests
-from sift.interfaces.server.endpoint import Endpoint, found
+from sift.interfaces.server.endpoint import IDLE_SECONDS, Endpoint, ThisSift, readable
 from sift.settings import Settings
 
 LOCALHOST = "127.0.0.1"
-IDLE_SECONDS = 900
 STARTING_SECONDS = 60.0
 LOOK_EVERY_SECONDS = 0.05
 ANSWERING = 8
@@ -85,6 +84,7 @@ class Pipes:
 @dataclass(slots=True, eq=False)
 class _Home:
     settings: Settings
+    this: ThisSift
     starting: Starting
     report: Reporter
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -93,12 +93,12 @@ class _Home:
     def endpoint(self, *, again: bool = False) -> Endpoint:
         with self.lock:
             if self.held is None or again:
-                self.held = found(self.settings) or self._started()
+                self.held = readable(self.settings, self.this.version, self.this.platform) or self._started()
             return self.held
 
     def _listening(self) -> Endpoint | None:
         try:
-            return found(self.settings, LOOK_EVERY_SECONDS)
+            return readable(self.settings, self.this.version, self.this.platform, LOOK_EVERY_SECONDS)
         except StoreUnavailableError as error:
             if error.code is not Problem.BUSY:
                 raise
@@ -211,8 +211,10 @@ class _Answering:
                 self.pipes.write.flush()
 
 
-def proxied(settings: Settings, report: Reporter, pipes: Pipes, starting: Starting = STARTING) -> Served:
-    home = _Home(settings, starting, report)
+def proxied(
+    settings: Settings, this: ThisSift, report: Reporter, pipes: Pipes, starting: Starting = STARTING
+) -> Served:
+    home = _Home(settings, this, starting, report)
     answering = _Answering(home, pipes, threading.Lock())
     with ThreadPoolExecutor(ANSWERING, thread_name_prefix="sift-stdio") as pool:
         for line in pipes.read:

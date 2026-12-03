@@ -19,6 +19,7 @@ from sift.interfaces.server.endpoint import (
     STARTING,
     STARTING_REMEDY,
     Endpoint,
+    ThisSift,
     found,
     lock_of,
     own_endpoint,
@@ -72,7 +73,12 @@ def test_a_home_process_that_serves_another_user_is_said_to_be_one(settings: Set
 def test_serve_without_a_folder_of_the_user_s_own_is_refused_saying_what_to_set(settings: Settings) -> None:
     with (
         pytest.raises(InvalidRequestError, match=NO_OWN_FOLDER) as refused,
-        held(dataclasses.replace(settings, state=None), ServeHome(port=0), "2.0.0", list[Event]().append),
+        held(
+            dataclasses.replace(settings, state=None),
+            ServeHome(port=0),
+            ThisSift(lambda: "2.0.0", sys.platform),
+            list[Event]().append,
+        ),
     ):
         pass
     assert refused.value.remedy == NO_OWN_FOLDER_REMEDY
@@ -111,7 +117,7 @@ def test_a_second_home_process_is_refused_naming_the_first(settings: Settings) -
     with running(settings) as server:
         with (
             pytest.raises(StoreUnavailableError, match=f"on port {server.endpoint.port}") as refused,
-            held(settings, ServeHome(port=0), "2.0.0", list[Event]().append),
+            held(settings, ServeHome(port=0), ThisSift(lambda: "2.0.0", sys.platform), list[Event]().append),
         ):
             pass
         assert refused.value.code == Problem.BUSY
@@ -123,7 +129,7 @@ def test_a_port_that_is_taken_is_said_to_be(settings: Settings) -> None:
         taken = ServeHome(server.endpoint.port)
         with (
             pytest.raises(InvalidRequestError, match=f"port {taken.port} cannot be had") as refused,
-            held(other, taken, "2.0.0", list[Event]().append),
+            held(other, taken, ThisSift(lambda: "2.0.0", sys.platform), list[Event]().append),
         ):
             pass
         assert refused.value.field == "port"

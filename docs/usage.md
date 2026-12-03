@@ -388,6 +388,13 @@ command loads what it needs itself.
   what it does not: [security](SECURITY.md).
 - It serves the user who started it. It says so when its settings (the models, OCR, GPUs, a worker) differ from the
   command's; stop it to use yours.
+- A home process of an older sift whose answers this one cannot read, as one an agent started before an upgrade, is
+  refused by the commands, `sift ui`, `sift serve` and `sift serve --stdio` alike: they name its port and process and
+  the command that stops it (`taskkill -PID N -F` on Windows, in cmd, PowerShell or Git Bash alike; `kill N`
+  elsewhere). Once it is gone, `sift serve --stdio` starts one of this sift for the next message it gets. One started
+  for an agent leaves by itself after 15 idle minutes, but not while agent sessions from before the upgrade still call
+  it; and a client whose session began while it was refused may take sift for a failed server and ask nothing more.
+  So after upgrading, stop it with the command named and restart or reconnect the agents that use sift.
 - Writes wait for the searches reading a store, and searches wait for a removal or a move; each store takes one write
   at a time.
 - On Linux and macOS it raises its soft limit of open files to 10,240, or to the hard limit if that is lower. An error

@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 from types import MappingProxyType
+from typing import cast
 
 import pytest
 
@@ -10,12 +11,12 @@ from sift.api.serving import WorkerAddress
 from sift.domain.text.scans import OcrSetting
 from sift.interfaces.cli.entries import ENTRIES
 from sift.interfaces.cli.main import STOPPED_WATCHING, Host, run
-from sift.interfaces.server.endpoint import own_endpoint, written
 from sift.settings import Settings
-from tests.serving import VERSION, counted, running
+from tests.serving import counted, home_of, older_shown, running, version_asked
 from tests.surface.commands import indexed_notes
 
 NEWLINE = "\n"
+THIS = "9.9.9"
 ASKED = (
     ("status",),
     ("status", "--json"),
@@ -146,19 +147,35 @@ def test_an_index_sent_to_the_home_process_says_its_progress_as_it_does_alone(
 
 
 @pytest.mark.parametrize(
-    "contract, spoken", [((1, 0), "1.0"), ((2, 0), "2.0"), ((3, 0), "3.0"), ((), "none"), ((2, 9), None)]
+    "contract, spoken, platform",
+    [
+        ((1, 0), "1.0", "win32"),
+        ((2, 0), "2.0", "linux"),
+        ((2, 0), "2.0", "darwin"),
+        ((3, 0), "3.0", "win32"),
+        ((), "none", "linux"),
+        ((2, 1), None, "darwin"),
+        ((2, 9), None, "win32"),
+    ],
 )
-def test_a_home_process_whose_answers_this_sift_cannot_read_is_refused_saying_what_to_do(
-    settings: Settings, notes: Path, contract: tuple[int, ...], spoken: str | None
+def test_a_home_process_whose_answers_this_sift_cannot_read_is_refused_saying_how_to_stop_it(
+    settings: Settings, notes: Path, contract: tuple[int, ...], spoken: str | None, platform: str
 ) -> None:
     indexed_notes(settings, notes)
     alone = ran(settings, "status")
-    with running(settings, of="1.0.0") as server:
-        written(own_endpoint(settings), dataclasses.replace(server.endpoint, contract=contract))
-        found = ran(settings, "status")
-    said = f"error  the home process runs sift 1.0.0, whose contract {spoken} this sift {VERSION} (2.1) cannot read\n"
-    fix = "  fix  stop sift serve where it runs, and start it again with this sift\n"
-    assert found == (alone if spoken is None else (1, "", said + fix))
+    out, err, asked = io.StringIO(), io.StringIO(), list[str]()
+    with home_of(settings, contract) as server:
+        code = run(("status",), settings, out, err, Host(platform=platform, version=version_asked(asked, THIS)))
+    found = (code, out.getvalue(), err.getvalue(), asked)
+    refused = (1, "", older_shown(server.endpoint, spoken or "", platform, THIS), [THIS])
+    assert found == ((*alone, []) if spoken is None else refused)
+
+
+def test_the_refusal_of_a_home_process_of_an_older_contract_is_coded_as_a_store_unavailable(settings: Settings) -> None:
+    with home_of(settings):
+        code, out, _ = ran(settings, "status", "--json")
+    error = cast("dict[str, object]", json.loads(out)["error"])
+    assert (code, error["kind"], error["code"]) == (1, "store_unavailable", "store_unavailable")
 
 
 def test_a_setting_the_home_process_does_not_share_is_noted(settings: Settings, notes: Path) -> None:

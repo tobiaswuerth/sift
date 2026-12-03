@@ -123,19 +123,23 @@ def served(home: Path, model: str = "", reranker: str = "") -> Generator[subproc
         running.communicate(timeout=60)
 
 
+def stdio_ran(home: Path, args: tuple[str, ...], sent: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "sift", *args],
+        input=sent,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+        timeout=180,
+        env=environment(home),
+    )
+
+
 def through_stdio(home: Path, args: tuple[str, ...], sent: str) -> subprocess.CompletedProcess[str]:
     settings = settings_of(home)
     try:
-        return subprocess.run(
-            [sys.executable, "-m", "sift", *args],
-            input=sent,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-            timeout=180,
-            env=environment(home),
-        )
+        return stdio_ran(home, args, sent)
     finally:
         left = found(settings)
         if left is not None:

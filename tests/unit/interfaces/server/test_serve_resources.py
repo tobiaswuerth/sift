@@ -1,9 +1,11 @@
 import dataclasses
+import sys
 from types import MappingProxyType
 
 from sift.api.events import Event
 from sift.api.serving import ServeHome
 from sift.interfaces.acts.acting import Acting
+from sift.interfaces.server.endpoint import ThisSift
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
 from sift.interfaces.server.serving import SERVE, Serve, serve
@@ -37,5 +39,5 @@ def test_the_home_process_raises_its_limit_of_open_files_and_one_served_for_a_te
 def test_serve_raises_its_limit_of_open_files_before_it_serves(settings: Settings) -> None:
     done = list[str]()
     how = Serve(lambda _: done.append("served"), open_files=lambda: done.append("raised"))
-    serve(settings, ServeHome(port=0), "2.0.0", list[Event]().append, how)
+    serve(settings, ServeHome(port=0), ThisSift(lambda: "2.0.0", sys.platform), list[Event]().append, how)
     assert done == ["raised", "served"]

@@ -1,8 +1,9 @@
 import dataclasses
 import http.client
 import json
+import sys
 import threading
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from importlib.metadata import version
 from types import MappingProxyType
@@ -11,12 +12,15 @@ from typing import cast
 from sift.api.events import Event
 from sift.api.serving import ServeHome
 from sift.interfaces.acts.acting import Acting
+from sift.interfaces.server.endpoint import Endpoint, ThisSift, own_endpoint, written
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.serving import SERVE, HomeServer, Serve, held, listing, served_until_stopped
 from sift.settings import Settings
 from tests.waits import joined, until
 
 VERSION = version("sift-rag")
+OLDER = "2.1.0"
+STOPS = MappingProxyType({"win32": "taskkill -PID {pid} -F", "linux": "kill {pid}", "darwin": "kill {pid}"})
 
 
 @contextmanager
@@ -27,7 +31,10 @@ def running(
     how: Serve = SERVE,
 ) -> Generator[HomeServer]:
     heard, served = list[Event](), dataclasses.replace(how, handled=handled)
-    with held(settings, ServeHome(port=0), of, heard.append, served) as server, listing(server, served.write_endpoint):
+    with (
+        held(settings, ServeHome(port=0), ThisSift(lambda: of, sys.platform), heard.append, served) as server,
+        listing(server, served.write_endpoint),
+    ):
         thread = threading.Thread(target=served_until_stopped, args=(server,), daemon=True)
         thread.start()
         assert until(lambda: server.server.started), "the home server did not start within 30 s"
@@ -36,6 +43,35 @@ def running(
         finally:
             server.server.should_exit = True
             joined(thread, 30)
+
+
+@contextmanager
+def home_of(settings: Settings, contract: tuple[int, ...] = (2, 0)) -> Generator[HomeServer]:
+    with running(settings, of=OLDER) as server:
+        written(own_endpoint(settings), dataclasses.replace(server.endpoint, contract=contract))
+        yield server
+
+
+def version_asked(asked: list[str], version: str = VERSION) -> Callable[[], str]:
+    def said() -> str:
+        asked.append(version)
+        return version
+
+    return said
+
+
+def older_refused(endpoint: Endpoint, spoken: str, platform: str, ours: str = VERSION) -> tuple[str, str]:
+    said = f"the home process on port {endpoint.port} (process {endpoint.pid}) runs sift {endpoint.version}, "
+    said += f"whose contract {spoken} this sift {ours} (2.1) cannot read"
+    fix = f"stop that process ({STOPS[platform].format(pid=endpoint.pid)}) and start sift serve again with this sift; "
+    fix += "one that sift serve --stdio started for an agent leaves by itself after 15 idle minutes, "
+    fix += "or as its --idle-exit says"
+    return said, fix
+
+
+def older_shown(endpoint: Endpoint, spoken: str, platform: str, ours: str = VERSION) -> str:
+    said, fix = older_refused(endpoint, spoken, platform, ours)
+    return f"error  {said}\n  fix  {fix}\n"
 
 
 type Line = dict[str, object]

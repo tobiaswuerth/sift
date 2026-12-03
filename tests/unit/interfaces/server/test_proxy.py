@@ -11,6 +11,7 @@ from typing import cast, final, override
 import pytest
 
 from sift.api.collections import AddCollection
+from sift.api.wire import CONTRACT
 from sift.app.collections import add
 from sift.interfaces.server.endpoint import (
     SERVER,
@@ -19,6 +20,7 @@ from sift.interfaces.server.endpoint import (
     UNREAD,
     UNREAD_REMEDY,
     Endpoint,
+    ThisSift,
     own_endpoint,
     written,
 )
@@ -26,7 +28,7 @@ from sift.interfaces.server.proxy import Pipes, Starting, in_the_background, pro
 from sift.settings import Settings
 from sift.storage.writer import sole_writer
 from tests.homes import indexed, quiet
-from tests.serving import running
+from tests.serving import VERSION, running
 from tests.waits import joined, paused
 
 type Message = dict[str, object]
@@ -56,7 +58,12 @@ def test_each_message_goes_to_the_home_process_and_each_answer_back(settings: Se
     indexed(settings.home)
     out = io.BytesIO()
     with running(settings):
-        proxied(settings, quiet, Pipes(lines(HELLO, READY, b"\n", LISTED, SEARCHED), out))
+        proxied(
+            settings,
+            ThisSift(lambda: VERSION, "linux"),
+            quiet,
+            Pipes(lines(HELLO, READY, b"\n", LISTED, SEARCHED), out),
+        )
     found = answers(out)
     assert sorted(found, key=str) == [1, 2, "three"]
     tools = cast("list[Message]", cast("Message", found[2]["result"])["tools"])
@@ -65,22 +72,25 @@ def test_each_message_goes_to_the_home_process_and_each_answer_back(settings: Se
     assert [cast("Message", hit)["id"] for hit in cast("list[object]", called["hits"])] == ["notes/halo.md"]
 
 
+def served_until(stop: threading.Event, asked: Settings) -> None:
+    with running(asked):
+        assert stop.wait(30)
+
+
 def test_a_home_process_is_started_when_none_runs(settings: Settings) -> None:
     started, stop, out = list[Settings](), threading.Event(), io.BytesIO()
-
-    def served(asked: Settings) -> None:
-        with running(asked):
-            assert stop.wait(30)
 
     def start(asked: Settings, idle: int) -> None:
         assert idle == 60
         started.append(asked)
-        threads.append(threading.Thread(target=served, args=(asked,)))
+        threads.append(threading.Thread(target=served_until, args=(stop, asked)))
         threads[-1].start()
 
     threads = list[threading.Thread]()
     try:
-        proxied(settings, quiet, Pipes(lines(LISTED), out), Starting(start, idle=60))
+        proxied(
+            settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(LISTED), out), Starting(start, idle=60)
+        )
     finally:
         stop.set()
         for thread in threads:
@@ -97,15 +107,14 @@ def test_a_home_process_slow_to_say_where_it_listens_is_waited_for_as_long_as_on
         asked.home.mkdir(parents=True, exist_ok=True)
         with sole_writer(asked.home / SERVER, SERVING):
             paused(STARTING_SECONDS + 0.3)
-        with running(asked):
-            assert stop.wait(30)
+        served_until(stop, asked)
 
     def start(asked: Settings, _idle: int) -> None:
         threads.append(threading.Thread(target=served, args=(asked,)))
         threads[-1].start()
 
     try:
-        proxied(settings, quiet, Pipes(lines(LISTED), out), Starting(start))
+        proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(LISTED), out), Starting(start))
     finally:
         stop.set()
         for thread in threads:
@@ -130,7 +139,7 @@ def test_a_home_process_started_that_says_where_it_listens_unreadably_is_said_so
         assert taken.wait(30)
 
     try:
-        proxied(settings, quiet, Pipes(lines(LISTED), out), Starting(start))
+        proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(LISTED), out), Starting(start))
     finally:
         release.set()
         for thread in threads:
@@ -142,7 +151,13 @@ def test_a_home_process_started_that_says_where_it_listens_unreadably_is_said_so
 
 def test_a_home_process_that_does_not_start_is_said_to_each_message_waiting(settings: Settings) -> None:
     out = io.BytesIO()
-    proxied(settings, quiet, Pipes(lines(LISTED, READY), out), Starting(lambda _settings, _idle: None, patience=0.05))
+    proxied(
+        settings,
+        ThisSift(lambda: VERSION, "linux"),
+        quiet,
+        Pipes(lines(LISTED, READY), out),
+        Starting(lambda _settings, _idle: None, patience=0.05),
+    )
     (refused,) = answers(out).values()
     assert refused == {
         "jsonrpc": "2.0",
@@ -158,7 +173,13 @@ def test_a_message_whose_id_is_written_in_escapes_gets_its_refusal_too(settings:
     out = io.BytesIO()
     escaped = b'{"jsonrpc": "2.0", "\\u0069d": 9, "method": "tools/list"}\n'
     past = b'{"jsonrpc": "2.0", "id": 1e400, "method": "tools/list"}\n'
-    proxied(settings, quiet, Pipes(lines(escaped, past), out), Starting(lambda _settings, _idle: None, patience=0.05))
+    proxied(
+        settings,
+        ThisSift(lambda: VERSION, "linux"),
+        quiet,
+        Pipes(lines(escaped, past), out),
+        Starting(lambda _settings, _idle: None, patience=0.05),
+    )
     assert list(answers(out)) == [9]
 
 
@@ -169,7 +190,7 @@ def test_a_home_process_that_cannot_be_started_is_said_to_the_message_waiting(
         raise FileNotFoundError(2, "No such file or directory")
 
     out = io.BytesIO()
-    proxied(settings, quiet, Pipes(lines(LISTED, READY), out), Starting(start))
+    proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(LISTED, READY), out), Starting(start))
     (refused,) = answers(out).values()
     error = cast("Message", refused["error"])
     told = "the message could not be passed to the home process: FileNotFoundError: [Errno 2] No such file"
@@ -182,7 +203,7 @@ def test_a_message_whose_passing_on_recurses_too_deep_is_left_unanswered(setting
         raise RecursionError
 
     out = io.BytesIO()
-    proxied(settings, quiet, Pipes(lines(LISTED), out), Starting(start))
+    proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(LISTED), out), Starting(start))
     assert out.getvalue() == b""
 
 
@@ -208,10 +229,10 @@ def test_an_answer_of_the_home_process_that_is_no_json_is_not_passed_on_as_one(s
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Failing) as failing:
         thread = threading.Thread(target=failing.serve_forever, daemon=True)
         thread.start()
-        written(own_endpoint(settings), Endpoint(failing.server_port, os.getpid(), "t", "2.0.0"))
+        written(own_endpoint(settings), Endpoint(failing.server_port, os.getpid(), "t", "2.0.0", (), CONTRACT))
         try:
             with sole_writer(settings.home / SERVER, SERVING):
-                proxied(settings, quiet, Pipes(lines(LISTED), out))
+                proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(LISTED), out))
         finally:
             failing.shutdown()
             joined(thread, 30)
@@ -230,7 +251,7 @@ def test_an_answer_of_the_home_process_that_is_no_json_is_not_passed_on_as_one(s
 def test_what_is_no_json_is_refused_without_an_id(settings: Settings) -> None:
     out = io.BytesIO()
     with running(settings):
-        proxied(settings, quiet, Pipes(lines(b"{nope\n", LISTED), out))
+        proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(b"{nope\n", LISTED), out))
     found = answers(out)
     assert set(found) == {2, None}
     assert cast("Message", found[None]["error"])["code"] == -32700
@@ -240,10 +261,10 @@ def test_a_home_process_that_stops_answering_is_said_to_each_message_waiting(set
     settings.home.mkdir(parents=True)
     with socket.create_server(("127.0.0.1", 0)) as taken:
         port = cast("tuple[str, int]", taken.getsockname())[1]
-    written(own_endpoint(settings), Endpoint(port, os.getpid(), "t", "2.0.0"))
+    written(own_endpoint(settings), Endpoint(port, os.getpid(), "t", "2.0.0", (), CONTRACT))
     out = io.BytesIO()
     with sole_writer(settings.home / SERVER, SERVING):
-        proxied(settings, quiet, Pipes(lines(LISTED, b'{"id": 5, oops\n'), out))
+        proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(LISTED, b'{"id": 5, oops\n'), out))
     (refused,) = answers(out).values()
     error = cast("Message", refused["error"])
     assert (refused["id"], error["code"]) == (2, -32603)
@@ -266,9 +287,9 @@ def test_a_home_process_that_stays_silent_is_asked_once_and_said_to_the_message_
     out = io.BytesIO()
     with socket.create_server(("127.0.0.1", 0)) as silent:
         port = cast("tuple[str, int]", silent.getsockname())[1]
-        written(own_endpoint(settings), Endpoint(port, os.getpid(), "t", "2.0.0"))
+        written(own_endpoint(settings), Endpoint(port, os.getpid(), "t", "2.0.0", (), CONTRACT))
         with sole_writer(settings.home / SERVER, SERVING):
-            proxied(settings, quiet, Pipes(lines(LISTED), out), Starting(quiet=0.2))
+            proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(LISTED), out), Starting(quiet=0.2))
         asked = connections_waiting(silent)
     (refused,) = answers(out).values()
     said = cast("str", cast("Message", refused["error"])["message"])
@@ -293,7 +314,12 @@ def test_a_message_too_long_or_with_a_number_past_json_is_refused_under_its_own_
     out = io.BytesIO()
     long = {"jsonrpc": "2.0", "id": 5, "method": "ping", "params": {"pad": "x" * (2 << 20)}}
     with running(settings):
-        proxied(settings, quiet, Pipes(lines(long, b'{"jsonrpc": "2.0", "id": 1e400, "method": "ping"}\n'), out))
+        proxied(
+            settings,
+            ThisSift(lambda: VERSION, "linux"),
+            quiet,
+            Pipes(lines(long, b'{"jsonrpc": "2.0", "id": 1e400, "method": "ping"}\n'), out),
+        )
     found = answers(out)
     assert set(found) == {5, None}
     assert cast("Message", found[5]["error"])["code"] == -32600

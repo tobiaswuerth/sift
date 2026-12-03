@@ -8,6 +8,13 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ### Fixed
 
+- After an update to 2.2.0, a home process of the older sift that was still running, as the one that
+  `sift serve --stdio` starts for agents is until it has been idle for 15 minutes, made every command fail without
+  naming the process to stop; `sift serve` then said that commands "are sent to it as they are"; and the new
+  `sift serve --stdio` and `sift ui` went on using the older process, which so never left and kept the update from
+  agents. All four now refuse such a home process alike, naming its port, its process and the command that stops it
+  (`taskkill -PID N -F` on Windows, `kill N` elsewhere), and `sift serve --stdio` passes it nothing and starts a home
+  process of its own once the older one has left. After updating, restart or reconnect the agents that use sift.
 - A copy of a home went on using the stores of the original: `sift index` in the copy wrote them, and `sift rm` and
   `sift move` there deleted or moved them. A home moved to another folder, disk or drive letter could not use the
   stores in its own `collections/`, and no command repaired that. The catalog now records where its home lies, and

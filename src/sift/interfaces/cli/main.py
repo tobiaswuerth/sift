@@ -7,11 +7,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TextIO, cast, override
+from typing import TYPE_CHECKING, BinaryIO, Protocol, TextIO, cast, override
 
-from sift.api.errors import InternalError, InvalidRequestError, SiftError, StoreUnavailableError
+from sift.api.errors import InternalError, InvalidRequestError, SiftError
 from sift.api.package import PACKAGE
-from sift.api.wire import CONTRACT, contract_text, understood
 from sift.domain.text.decoding import encodable
 from sift.interfaces.cli.arguments import flags, options
 from sift.interfaces.cli.context import Context
@@ -59,7 +58,6 @@ SETTINGS_HEADING = "settings, read from the environment:"
 EXIT_CODES = f"  {DONE} done, {FAILED} failed, {USAGE} refused as asked, {INTERRUPTED} stopped"
 NO_TEXT_REMEDY = "name files and folders in UTF-8, or rename this one"
 STOPPED_WATCHING = "stopped watching: the home process goes on with it; sift jobs lists it and stops it"
-OTHER_SIFT_REMEDY = "stop sift serve where it runs, and start it again with this sift"
 BROWSER = "webbrowser"
 JSON_HELP = "answer in JSON"
 COLOR_HELP = "colour what sift says (default: auto)"
@@ -177,6 +175,10 @@ def in_browser(url: str, module: str = BROWSER) -> None:
     _ = late(module, Browser).open_new_tab(url)
 
 
+def _standard_stdio() -> tuple[BinaryIO, BinaryIO]:
+    return sys.stdin.buffer, sys.stdout.buffer
+
+
 @dataclass(frozen=True, slots=True)
 class Host:
     platform: str = sys.platform
@@ -184,6 +186,8 @@ class Host:
     clock: Callable[[], float] = time.perf_counter
     now: Callable[[], datetime] = _local_now
     checking: "Checking | None" = None
+    version: Callable[[], str] = _version
+    stdio: Callable[[], tuple[BinaryIO, BinaryIO]] = _standard_stdio
 
 
 HOST = Host()
@@ -202,16 +206,10 @@ def _escapes_work(descriptor: int) -> bool:
     return console.escapes_work(console.console(), descriptor)
 
 
-def _server(settings: Settings, command: str) -> "Endpoint | None":
+def _server(settings: Settings, command: str, host: Host) -> "Endpoint | None":
     if ENTRIES[command].here:
         return None
-    running = endpoints().found(settings)
-    if running is None or understood(running.contract):
-        return running
-    spoken, ours = contract_text(running.contract), contract_text(CONTRACT)
-    said = f"the home process runs sift {running.version}, whose contract {spoken} "
-    said += f"this sift {_version()} ({ours}) cannot read"
-    raise StoreUnavailableError(said, OTHER_SIFT_REMEDY)
+    return endpoints().readable(settings, host.version, host.platform)
 
 
 def _commanded(chosen: _Chosen, settings: Settings, host: Host, live: Live, log: "Log | None") -> Shown:
@@ -219,10 +217,21 @@ def _commanded(chosen: _Chosen, settings: Settings, host: Host, live: Live, log:
     server: Endpoint | None = None
     command = command_of(chosen.command)
     try:
-        server = _server(settings, chosen.command)
+        server = _server(settings, chosen.command, host)
         for noted in () if server is None else endpoints().unshared(server, settings):
             told(noted)
-        context = Context(settings, host.platform, chosen.json, chosen.style, told, host.browse, host.clock, server)
+        context = Context(
+            settings,
+            host.platform,
+            chosen.json,
+            chosen.style,
+            told,
+            host.browse,
+            host.version,
+            host.stdio,
+            host.clock,
+            server,
+        )
         with ticking(told.tick):
             return command.run(chosen.namespace, context)
     except (SiftError, OSError) as error:
