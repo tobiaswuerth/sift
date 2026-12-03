@@ -1,17 +1,23 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine, Generator
+from contextlib import closing, contextmanager
+from functools import partial
 from typing import TYPE_CHECKING
 
 import xberg
 from xberg.options import ConversionOptions, SecurityLimits
 
-from sift.domain.text.documents import Conversion, Converted, Unread
+from sift.domain.text.documents import Conversion, Convert, Converted, Unread
 
 if TYPE_CHECKING:
     from sift.api.fields import FieldValue
 
 MOST_COMPRESSION = 10_000
 BUILT_IN = "builtins"
+
+type Loops = Callable[[], asyncio.AbstractEventLoop]
+type Run = Callable[[Coroutine[object, object, xberg.ExtractionResult]], xberg.ExtractionResult]
+type Extract = Callable[[bytes, str], xberg.ExtractionResult]
 
 
 def _config() -> xberg.ExtractionConfig:
@@ -24,14 +30,11 @@ def _config() -> xberg.ExtractionConfig:
     )
 
 
-def extracted(raw: bytes, name: str) -> xberg.ExtractionResult:
-    return asyncio.run(xberg.extract(xberg.ExtractInput(kind="bytes", bytes=raw, filename=name), _config()))
+def extracted(raw: bytes, name: str, run: Run) -> xberg.ExtractionResult:
+    return run(xberg.extract(xberg.ExtractInput(kind="bytes", bytes=raw, filename=name), _config()))
 
 
-type Extract = Callable[[bytes, str], xberg.ExtractionResult]
-
-
-def converted(raw: bytes, name: str, extract: Extract = extracted) -> Conversion:
+def converted(raw: bytes, name: str, extract: Extract) -> Conversion:
     try:
         result = extract(raw, name)
     except RecursionError:
@@ -54,3 +57,9 @@ def converted(raw: bytes, name: str, extract: Extract = extracted) -> Conversion
         "modified": about.modified_at,
     }
     return Converted(found.content, {name: value for name, value in named.items() if value})
+
+
+@contextmanager
+def converting(loops: Loops = asyncio.new_event_loop) -> Generator[Convert]:
+    with closing(asyncio.Runner(loop_factory=loops)) as runner:
+        yield partial(converted, extract=partial(extracted, run=runner.run))

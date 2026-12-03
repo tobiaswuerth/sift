@@ -10,9 +10,10 @@ import threading
 import time
 import traceback
 from collections.abc import Callable, Generator, Iterable, Iterator
-from contextlib import AbstractContextManager, contextmanager, suppress
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import partial
 from multiprocessing.process import BaseProcess
 from typing import Protocol, cast
 
@@ -20,11 +21,12 @@ from sift.domain.text.documents import Again, Outcome, Refused, stopped
 from sift.ingest.feed import BeingRead, Feed, FileTask
 from sift.ingest.pictured import Pictured, ToPicture
 from sift.ingest.pictures import picture
-from sift.ingest.readers import ToRead, read_file
+from sift.ingest.readers import ReadOne, ToRead, reading_files
 
 type Reply[B] = tuple[int, B | Refused]
 type Answering[A, B] = Callable[[Iterable[A]], Iterator[Reply[B] | Lull]]
-type ReadOne = Callable[[ToRead], Outcome]
+type OpenRead[A, B] = Callable[[], AbstractContextManager[Callable[[A], B]]]
+type OpenReadOne = Callable[[], AbstractContextManager[ReadOne]]
 type FileReading = Answering[ToRead, Outcome]
 type OpenReading = Callable[[], AbstractContextManager[FileReading]]
 type Picturing = Answering[ToPicture, Pictured]
@@ -146,10 +148,11 @@ def _pickled(outcome: object, most: int) -> bytes:
     return held if len(held) <= most else pickle.dumps(too_large_an_answer(len(held), most), pickle.HIGHEST_PROTOCOL)
 
 
-def _serve[A, B](asked: _Channel, answers: _Channel, read: Callable[[A], B], most: int) -> None:
-    _ = signal.signal(signal.SIGINT, signal.SIG_IGN)
-    parent = cast("BaseProcess", multiprocessing.parent_process())
-    threading.Thread(target=ends_with, args=(parent.sentinel,), daemon=True).start()
+def plainly[A, B](read: Callable[[A], B]) -> OpenRead[A, B]:
+    return partial(nullcontext, read)
+
+
+def _answered[A, B](asked: _Channel, answers: _Channel, read: Callable[[A], B], most: int) -> None:
     answers.send(READY)
     while (each := _message(asked)) is not None:
         answers.send(BEGAN)
@@ -161,6 +164,14 @@ def _serve[A, B](asked: _Channel, answers: _Channel, read: Callable[[A], B], mos
             answers.send(_Raised(traceback.format_exc()))
             raise
         answers.send_bytes(_pickled(outcome, most))
+
+
+def _serve[A, B](asked: _Channel, answers: _Channel, opened: OpenRead[A, B], most: int) -> None:
+    _ = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    parent = cast("BaseProcess", multiprocessing.parent_process())
+    threading.Thread(target=ends_with, args=(parent.sentinel,), daemon=True).start()
+    with opened() as read:
+        _answered(asked, answers, read, most)
 
 
 @dataclass(frozen=True, slots=True)
@@ -229,7 +240,7 @@ def _being_read[A: FileTask](workers: Iterable[_Worker[A]]) -> list[BeingRead]:
 
 @dataclass(slots=True)
 class _Pool[A: FileTask, B]:
-    read: Callable[[A], B]
+    opened: OpenRead[A, B]
     patience: Patience
     most: int
     room: Room
@@ -244,7 +255,7 @@ class _Pool[A: FileTask, B]:
         for _ in range(count):
             asked_there, asked = context.Pipe(duplex=False)
             answers, answers_there = context.Pipe(duplex=False)
-            arguments = (asked_there, answers_there, self.read, self.room.most_answer_bytes)
+            arguments = (asked_there, answers_there, self.opened, self.room.most_answer_bytes)
             process = context.Process(target=_serve, args=arguments, daemon=True)
             process.start()
             asked_there.close()
@@ -349,11 +360,11 @@ class _Pool[A: FileTask, B]:
 
 @contextmanager
 def _sandboxed[A: FileTask, B](
-    read: Callable[[A], B], patience: Patience, workers: int, clock: Callable[[], float], room: Room
+    opened: OpenRead[A, B], patience: Patience, workers: int, clock: Callable[[], float], room: Room
 ) -> Generator[Answering[A, B]]:
     if workers < 1:
         raise ValueError(f"a sandbox of {workers} reader processes reads nothing: give it one at least")
-    pool = _Pool(read, patience, reader_processes(workers, usable_cpus()), room, clock)
+    pool = _Pool(opened, patience, reader_processes(workers, usable_cpus()), room, clock)
     try:
         yield pool.files
     finally:
@@ -361,16 +372,16 @@ def _sandboxed[A: FileTask, B](
 
 
 def sandboxed(
-    read: ReadOne = read_file,
+    opened: OpenReadOne = reading_files,
     patience: Patience = PATIENCE,
     workers: int = MOST_WORKERS,
     clock: Callable[[], float] = time.perf_counter,
     room: Room = ROOM,
 ) -> AbstractContextManager[FileReading]:
-    return _sandboxed(read, patience, workers, clock, room)
+    return _sandboxed(opened, patience, workers, clock, room)
 
 
 def picturing(
     patience: Patience = PATIENCE, clock: Callable[[], float] = time.perf_counter
 ) -> AbstractContextManager[Picturing]:
-    return _sandboxed(picture, patience, 1, clock, ROOM)
+    return _sandboxed(plainly(picture), patience, 1, clock, ROOM)

@@ -1,18 +1,23 @@
+import asyncio
 import gc
 import os
+import signal
 import socket
 import struct
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager, contextmanager
+from functools import partial
 from multiprocessing.connection import Connection
 from multiprocessing.synchronize import Barrier
 from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import NoReturn, final, override
 
-from sift.domain.text.documents import Again, Outcome, Refused
+from sift.domain.text.documents import Again, Convert, Outcome, Refused
+from sift.ingest import converter
 from sift.ingest.files import Identity
-from sift.ingest.readers import ToRead
+from sift.ingest.readers import ReadOne, ToRead
 from tests.waits import WAITED
 
 CRASHED_EXIT = 3
@@ -114,3 +119,42 @@ class CrossesAsItEnds:
     @override
     def __reduce__(self) -> tuple[Callable[[Barrier, Path], None], tuple[Barrier, Path]]:
         return _crossing_as_it_ends, (self.barrier, self.folder)
+
+
+def _noted_closed(loop: asyncio.AbstractEventLoop, note: Path) -> None:
+    _ = note.write_text("closed" if loop.is_closed() else "open")
+
+
+def noted_loop(folder: Path) -> asyncio.AbstractEventLoop:
+    loop = asyncio.new_event_loop()
+    _ = Finalize(None, _noted_closed, (loop, folder / f"{os.getpid()}.{id(loop)}"), exitpriority=0)
+    return loop
+
+
+def unloadable() -> AbstractContextManager[Convert]:
+    raise ImportError("DLL load failed while importing the converter")
+
+
+def loaded_noted(folder: Path) -> AbstractContextManager[Convert]:
+    (folder / str(os.getpid())).touch()
+    return converter.converting()
+
+
+def _said(what: str, _asked: ToRead) -> Outcome:
+    return Refused(what, Again.NEVER)
+
+
+@contextmanager
+def noting_interrupts() -> Generator[ReadOne]:
+    yield partial(_said, str(signal.getsignal(signal.SIGINT) == signal.SIG_IGN))
+
+
+def _converted_then_raised(convert: Convert, asked: ToRead) -> Outcome:
+    _ = convert(asked.path.read_bytes(), asked.path.name)
+    raise ValueError("a reader's bug after converting")
+
+
+@contextmanager
+def converting_then_failing(folder: Path) -> Generator[ReadOne]:
+    with converter.converting(partial(noted_loop, folder)) as convert:
+        yield partial(_converted_then_raised, convert)

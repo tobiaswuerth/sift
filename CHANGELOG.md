@@ -8,6 +8,13 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ### Fixed
 
+- On Windows, an index that converted many documents could stand still for ten minutes and then skip files until
+  the next release. Each converted document (a web page, an office file, a PDF, a mail's HTML body, an attachment)
+  opened an event loop of its own, which on Windows leaves a network port unusable for about two minutes. Past
+  about 15,000 documents within two minutes the ports ran out: every reader process hung, the files then in the
+  readers were given up as "its reader came to no end", and other programs' connections failed meanwhile. A reader
+  process now converts all its documents on one event loop. The files skipped so are read again by the next
+  `sift index` with this version.
 - After an update to 2.2.0, a home process of the older sift that was still running, as the one that
   `sift serve --stdio` starts for agents is until it has been idle for 15 minutes, made every command fail without
   naming the process to stop; `sift serve` then said that commands "are sent to it as they are"; and the new

@@ -4,11 +4,11 @@ from functools import partial
 
 from sift.app.filing import Readers
 from sift.domain.text.documents import Convert
-from sift.ingest.documents import convert
 from sift.ingest.files import at_most
 from sift.ingest.pictures import picture
-from sift.ingest.readers import ReadWhole, read_file
-from sift.ingest.sandbox import FileReading, OpenReading, Picturing, ReadOne
+from sift.ingest.readers import ReadWhole, read_file, reading_files
+from sift.ingest.sandbox import FileReading, OpenReading, OpenReadOne, Picturing, plainly
+from tests.mails import convert
 
 LATER_NS = 2**62
 
@@ -22,8 +22,9 @@ def _one_by_one[A, B](read: Callable[[A], B], asked: Iterable[A]) -> Iterator[tu
 
 
 @contextmanager
-def in_process(read: ReadOne = read_file) -> Generator[FileReading]:
-    yield partial(_one_by_one, read)
+def in_process(opened: OpenReadOne = reading_files) -> Generator[FileReading]:
+    with opened() as read:
+        yield partial(_one_by_one, read)
 
 
 @contextmanager
@@ -32,7 +33,7 @@ def pictured_here() -> Generator[Picturing]:
 
 
 def reading(whole: ReadWhole = at_most, converting: Convert = convert) -> OpenReading:
-    return partial(in_process, partial(read_file, whole=whole, converting=converting))
+    return partial(in_process, plainly(partial(read_file, whole=whole, converting=converting)))
 
 
 LATER = Readers(clock=later)
