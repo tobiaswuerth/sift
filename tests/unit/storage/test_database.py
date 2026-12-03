@@ -1,5 +1,6 @@
 import contextlib
 import sqlite3
+import stat
 from pathlib import Path, PureWindowsPath
 from typing import NamedTuple, cast
 
@@ -14,6 +15,7 @@ from sift.storage.database import (
     inserted,
     primary_code,
     private_bytes,
+    read_only,
     reading,
     require_sqlite,
     rows,
@@ -22,6 +24,7 @@ from sift.storage.database import (
     uri,
     writing,
 )
+from sift.storage.store_files import LOG_SUFFIXES
 from tests.damage import damage_table
 
 
@@ -58,6 +61,22 @@ def test_a_missing_database_is_not_made_unless_asked(tmp_path: Path) -> None:
 def test_a_new_database_gets_its_folders(tmp_path: Path) -> None:
     with database(tmp_path / "a" / "b" / "c.sqlite"):
         assert (tmp_path / "a" / "b" / "c.sqlite").is_file()
+
+
+def test_a_database_is_written_though_its_logs_were_left_read_only_by_a_reading_of_it(tmp_path: Path) -> None:
+    path = tmp_path / "a.sqlite"
+    with database(path) as connection, writing(connection) as transaction:
+        run(transaction, "INSERT INTO items(name) VALUES ('a')")
+    with contextlib.closing(read_only(path)) as reader, reading(reader) as transaction:
+        assert rows(transaction, Item, "SELECT id, name FROM items") == [Item(1, "a")]
+    logs = [Path(f"{path}{suffix}") for suffix in LOG_SUFFIXES]
+    for log in logs:
+        log.chmod(stat.S_IREAD)
+    with contextlib.closing(connect(path, create=False)) as connection:
+        with writing(connection) as transaction:
+            run(transaction, "INSERT INTO items(name) VALUES ('b')")
+        with reading(connection) as transaction:
+            assert rows(transaction, Item, "SELECT id, name FROM items ORDER BY id") == [Item(1, "a"), Item(2, "b")]
 
 
 @pytest.mark.parametrize(

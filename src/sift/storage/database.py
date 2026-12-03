@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 from sift.api.errors import Problem, StoreUnavailableError
 from sift.domain.plan.segments import POLICY, Policy
+from sift.storage.store_files import LOG_SUFFIXES
 
 BUSY_TIMEOUT_SECONDS = 30
 WAL_LIMIT_BYTES = 64 << 20
@@ -101,6 +102,13 @@ def kept_private(path: Path) -> None:
     path.chmod(stat.S_IMODE(path.stat().st_mode) & ~SHARED)
 
 
+def logs_kept_as(path: Path) -> None:
+    mode = stat.S_IMODE(path.stat().st_mode)
+    for suffix in LOG_SUFFIXES:
+        with contextlib.suppress(FileNotFoundError):
+            Path(f"{path}{suffix}").chmod(mode)
+
+
 def private_folder(folder: Path) -> None:
     folder.mkdir(mode=PRIVATE_FOLDER, parents=True, exist_ok=True)
 
@@ -155,6 +163,7 @@ def connect(
     elif not path.is_file():
         raise FileNotFoundError(path)
     kept_private(path)
+    logs_kept_as(path)
     connection = sqlite3.connect(
         uri(path.resolve(), "rwc" if create else "rw"),
         uri=True,

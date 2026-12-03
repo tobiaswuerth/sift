@@ -36,6 +36,11 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
   call of an agent may carry 20 queries. 2.1.0 did the same. A phrase's words are now read and held once each,
   however often the phrase names them: such a phrase takes 2.0 GB at any length, what its two words' own lists
   take, with the same answers.
+- On Linux and macOS, a catalog or a store that sift had read while its file was read-only could not be written
+  once the file was made writable again: SQLite gives its log files (`-wal`, `-shm`) the file's permissions when it
+  makes them, they were left read-only, and sift said the catalog "cannot be written" and to see that the file is
+  not read-only, which it no longer was. A database opened for writing now gives its log files its own
+  permissions.
 - On Windows, an index that converted many documents could stand still for ten minutes and then skip files until
   the next release. Each converted document (a web page, an office file, a PDF, a mail's HTML body, an attachment)
   opened an event loop of its own, which on Windows leaves a network port unusable for about two minutes. Past
