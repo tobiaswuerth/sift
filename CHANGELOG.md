@@ -6,6 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+### Changed
+
+- A file whose reader did not finish in its time (ten minutes, longer for a large file) was given up at once, until
+  it changed or the next version of sift, also when something else had held up every reader together. `sift index`
+  now gives such a file once more to another reader process, behind the files that wait, with two minutes and the
+  same allowance for its size, and gives it up only if that try fails too; what it reports then names both times.
+
 ## [2.2.1] - 2026-12-03
 
 A security fix, and fixes of what 2.2.0 slowed or left broken: the MCP tool `reindex` no longer reads files outside a
