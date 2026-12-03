@@ -6,6 +6,18 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+### Security
+
+- The MCP tool `reindex` read any file its user can read. Given an id made of a collection's name and an absolute
+  path (`notes/C:/...`, a drive-relative or a UNC path too), it read that file into the collection's store, where
+  `search` and `get` answered it to agents: files of collections kept from agents and files in no collection alike.
+  MCP takes no token, so every program on the machine could ask. 2.1.0 did the same. An id's path must now stay
+  inside its collection's folder by the rules of the system's own paths (no drive, no root, no `.` or `..` step),
+  for every tool and command that takes an id. `reindex` also no longer tells whether a file lies outside the
+  folder, below a link or a junction, in a hidden or ignored folder, or under a name `.siftignore` leaves out: it
+  answers such a path the same without looking. Run `sift index` once after updating: it drops any document that
+  was read from outside its collection's folder.
+
 ### Fixed
 
 - Keyword searches with `NOT`, and nested ones over common words, were slower in 2.2.0 than in 2.1.0: `a b c NOT d`

@@ -1,6 +1,23 @@
-import pytest
+import ntpath
+import posixpath
 
-from sift.domain.text.kinds import KINDS, FileKind, keyed_path, kind_of, public_id, split_keyed_path, streamed
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from sift.domain.text.kinds import (
+    KINDS,
+    FileKind,
+    keyed_path,
+    kind_of,
+    public_id,
+    split_keyed_path,
+    stays_inside,
+    streamed,
+)
+
+WINDOWS_ROOT = "C:\\root"
+POSIX_ROOT = "/root"
 
 
 @pytest.mark.parametrize(
@@ -49,3 +66,15 @@ def test_a_document_s_path_names_its_file_and_its_key(path: str, key: str, writt
     assert keyed_path(path, key) == written
     assert split_keyed_path(written) == (path, key)
     assert public_id("c", path, key) == f"c/{written}"
+
+
+def joined(platform: str, relative: str) -> tuple[str, str]:
+    if platform == "win32":
+        return ntpath.normpath(ntpath.join(WINDOWS_ROOT, relative)) + ntpath.sep, WINDOWS_ROOT + ntpath.sep
+    return posixpath.normpath(posixpath.join(POSIX_ROOT, relative)) + posixpath.sep, POSIX_ROOT + posixpath.sep
+
+
+@given(st.sampled_from(["win32", "linux"]), st.text(alphabet="ab./\\:C? $", max_size=12))
+def test_a_path_that_stays_inside_joins_its_root_to_a_place_within_it(platform: str, relative: str) -> None:
+    place, root = joined(platform, relative)
+    assert not stays_inside(relative, platform) or place.startswith(root)

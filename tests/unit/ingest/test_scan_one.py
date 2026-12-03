@@ -36,3 +36,34 @@ def test_a_file_named_through_a_step_up_or_in_place_leads_outside_on_every_syste
         for named in ("../other/a.md", "./b.md"):
             scanned = scan_one(tmp_path / "notes", named, Reach(platform=platform))
             assert (scanned.found.files, scanned.why[named]) == ({}, WhyLeftOut.OUTSIDE)
+
+
+def test_a_file_named_by_an_anchored_path_or_by_steps_up_its_platform_separates_leads_outside(tmp_path: Path) -> None:
+    other = write(tmp_path / "other" / "a.md", "# A\n")
+    write(tmp_path / "notes" / "sub" / "b.md", "# B\n")
+    named = {
+        "win32": (
+            "..\\other\\a.md",
+            "sub\\..\\..\\other\\a.md",
+            "sub/..\\..\\other\\a.md",
+            "C:a.md",
+            "\\a.md",
+            other.as_posix(),
+            f"//?/{other.as_posix()}",
+        ),
+        "linux": (f"/{other.as_posix()}", "/a.md", "//a.md"),
+    }
+    for platform, written in named.items():
+        for each in written:
+            scanned = scan_one(tmp_path / "notes", each, Reach(platform=platform))
+            assert (scanned.found.files, scanned.why[each]) == ({}, WhyLeftOut.OUTSIDE)
+
+
+def test_a_file_named_as_windows_reads_another_name_is_left_out_unlooked_on_windows_alone(
+    tmp_path: Path,
+) -> None:
+    nowhere = tmp_path / "nowhere"
+    for named in ("a.md.", "a.md ", "a.md::$DATA", "sub/a.md:s.md"):
+        on_windows, elsewhere = (scan_one(nowhere, named, Reach(platform=each)) for each in ("win32", "linux"))
+        assert (on_windows.found.files, on_windows.why[named]) == ({}, WhyLeftOut.ANOTHER_NAME)
+        assert WhyLeftOut.ANOTHER_NAME not in elsewhere.why.values()

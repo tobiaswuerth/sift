@@ -1,6 +1,9 @@
+import os
 from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from functools import partial
+from pathlib import Path
 
 from sift.app.filing import Readers
 from sift.domain.text.documents import Convert
@@ -37,3 +40,12 @@ def reading(whole: ReadWhole = at_most, converting: Convert = convert) -> OpenRe
 
 
 LATER = Readers(clock=later)
+
+
+@dataclass(slots=True)
+class Looked:
+    asked: list[Path] = field(default_factory=list[Path])
+
+    def __call__(self, path: Path) -> bool:
+        self.asked.append(path)
+        return os.path.lexists(path)
