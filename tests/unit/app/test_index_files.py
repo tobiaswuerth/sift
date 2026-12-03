@@ -10,7 +10,7 @@ from sift.api.collections import AddCollection, DeactivateCollections
 from sift.api.errors import InvalidRequestError
 from sift.api.indexing import FileIndexed, IndexCollections
 from sift.app.collections import add, deactivate
-from sift.app.filing import LIMITS, Limits, Readers
+from sift.app.filing import Limits, Readers
 from sift.app.indexing import index
 from sift.domain.plan.indexing import Found
 from sift.domain.plan.left_out import WhyLeftOut
@@ -19,7 +19,7 @@ from sift.storage.catalog import known_collections
 from sift.storage.database import reading, rows
 from sift.storage.store import connected
 from tests.files import TORN, jsonl, linked, torn_lines, write
-from tests.homes import found_ids, quiet
+from tests.homes import found_ids, quiet, reindexed
 from tests.later import LATER, later
 
 
@@ -40,11 +40,6 @@ def home(tmp_path: Path) -> Path:
         add(home, AddCollection(str(tmp_path / name)))
     index(home, IndexCollections(), quiet, readers=LATER)
     return home
-
-
-def reindexed(home: Path, *files: str, readers: Readers = LATER, limits: Limits = LIMITS) -> list[FileIndexed]:
-    result = index(home, IndexCollections(files=files), quiet, limits, readers)
-    return [each for collection in result.collections for each in collection.named]
 
 
 def test_files_of_several_collections_are_read_at_once_whatever_their_dates(home: Path, tmp_path: Path) -> None:

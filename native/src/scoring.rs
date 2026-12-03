@@ -6,7 +6,8 @@ const ROUNDING: f64 = 1e-9;
 const UNTOLD: &str = "a query is told with parts that are not each under one other, or with leaves it does not hold";
 
 pub type Mask = Vec<bool>;
-pub type Counting = Vec<(usize, Mask)>;
+pub type Present = Vec<usize>;
+pub type Counting = Vec<(usize, Present)>;
 
 pub enum Node {
     Leaf(usize),
@@ -38,6 +39,21 @@ pub fn unquantized(step: u8) -> f64 {
     f64::from(step) * (TOP / STEPS)
 }
 
+pub fn found_in<K: Ord>(sorted: &[K]) -> impl FnMut(&K) -> Option<usize> + '_ {
+    let mut at = 0usize;
+    move |each| {
+        at += sorted[at..].partition_point(|held| held < each);
+        (sorted.get(at) == Some(each)).then_some(at)
+    }
+}
+
+fn either(parts: Vec<Present>) -> Present {
+    let mut held: Present = parts.into_iter().flatten().collect();
+    held.sort_unstable();
+    held.dedup();
+    held
+}
+
 fn joined(parts: Vec<Mask>, both: fn(bool, bool) -> bool) -> Mask {
     let mut parts = parts.into_iter();
     let first = parts.next().unwrap_or_default();
@@ -49,11 +65,29 @@ fn joined(parts: Vec<Mask>, both: fn(bool, bool) -> bool) -> Mask {
     })
 }
 
-fn narrowed(counting: Counting, held: &[bool]) -> Counting {
-    let each = |(leaf, mask): (usize, Mask)| {
-        let kept = mask.into_iter().zip(held).map(|(one, &other)| one && other);
-        (leaf, kept.collect())
+fn common(one: &[usize], other: &[usize]) -> Present {
+    let (fewer, more) = if one.len() <= other.len() {
+        (one, other)
+    } else {
+        (other, one)
     };
+    let mut found = found_in(more);
+    fewer.iter().copied().filter(|each| found(each).is_some()).collect()
+}
+
+fn apart(kept: &[usize], dropped: &[usize]) -> Present {
+    let mut found = found_in(dropped);
+    kept.iter().copied().filter(|each| found(each).is_none()).collect()
+}
+
+fn every(parts: Vec<Present>) -> Present {
+    let mut parts = parts.into_iter();
+    let first = parts.next().unwrap_or_default();
+    parts.fold(first, |held, part| common(&held, &part))
+}
+
+fn narrowed(counting: Counting, held: &[usize]) -> Counting {
+    let each = |(leaf, present): (usize, Present)| (leaf, common(&present, held));
     counting.into_iter().map(each).collect()
 }
 
@@ -132,28 +166,29 @@ impl Expression {
         found.pop().unwrap_or_default()
     }
 
-    pub fn counted(&self, present: &[Mask]) -> (Mask, Counting) {
-        let mut found: Vec<(Mask, Counting)> = Vec::with_capacity(self.nodes.len());
+    pub fn counted(&self, present: &[Present]) -> (Present, Counting) {
+        let mut found: Vec<(Present, Counting)> = Vec::with_capacity(self.nodes.len());
         for node in &self.nodes {
             let held = match node {
                 Node::Leaf(leaf) => {
-                    let mask = present.get(*leaf).cloned().unwrap_or_default();
-                    (mask.clone(), vec![(*leaf, mask)])
+                    let here = present.get(*leaf).cloned().unwrap_or_default();
+                    (here.clone(), vec![(*leaf, here)])
                 }
                 Node::Not([kept, dropped]) => {
-                    let ((mask, counting), (gone, _)) = (mem::take(&mut found[*kept]), mem::take(&mut found[*dropped]));
-                    let held: Mask = mask.into_iter().zip(gone).map(|(one, other)| one && !other).collect();
+                    let ((here, counting), (gone, _)) = (mem::take(&mut found[*kept]), mem::take(&mut found[*dropped]));
+                    let held = apart(&here, &gone);
                     let counting = narrowed(counting, &held);
                     (held, counting)
                 }
                 Node::Or(parts) | Node::And(parts) => {
-                    let parts: Vec<(Mask, Counting)> = parts.iter().map(|&part| mem::take(&mut found[part])).collect();
-                    let (masks, countings): (Vec<Mask>, Vec<Counting>) = parts.into_iter().unzip();
+                    let parts: Vec<(Present, Counting)> =
+                        parts.iter().map(|&part| mem::take(&mut found[part])).collect();
+                    let (each, countings): (Vec<Present>, Vec<Counting>) = parts.into_iter().unzip();
                     let counting: Counting = countings.into_iter().flatten().collect();
                     if matches!(node, Node::Or(_)) {
-                        (joined(masks, |one, other| one || other), counting)
+                        (either(each), counting)
                     } else {
-                        let held = joined(masks, |one, other| one && other);
+                        let held = every(each);
                         let counting = narrowed(counting, &held);
                         (held, counting)
                     }

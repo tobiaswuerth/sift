@@ -1,0 +1,62 @@
+import contextlib
+import sqlite3
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import cast
+
+import torch
+
+from sift.api.errors import ModelUnavailableError
+from sift.inference.accelerator import Device
+from sift.inference.hub import OCR_MODEL
+from sift.inference.ocr import Generating, Ocr, Processing
+
+GPU = Device("cuda", torch.bfloat16)
+GIB_FULL = "the model ran out of memory on the cuda: CUDA out of memory"
+UNLOADED = f"the model {OCR_MODEL} could not be loaded: 401"
+
+
+@dataclass(slots=True)
+class FakeOcr:
+    device: Device = GPU
+    full: bool = False
+    unloadable: bool = False
+    words: Callable[[int], str] = lambda at: f"read page {at + 1}"
+    read: list[int] = field(default_factory=list[int])
+    loads: int = 0
+    devices: int = 0
+    interrupted_at: int | None = None
+    then: Device | None = None
+    stores: list[Path] = field(default_factory=list[Path])
+    hidden: list[str | None] = field(default_factory=list[str | None])
+    let_go_of: list[Device] = field(default_factory=list[Device])
+
+    def let_go(self, device: Device) -> None:
+        self.let_go_of.append(device)
+
+    def ocr_device(self, gpus: str | None) -> Device:
+        self.devices += 1
+        self.hidden.append(gpus)
+        if self.devices > 1 and self.then is not None:
+            self.device = self.then
+        return self.device
+
+    def loaded_ocr(self, device: Device) -> Ocr:
+        self.loads += 1
+        if self.unloadable:
+            raise ModelUnavailableError(UNLOADED, "log in")
+        return Ocr(cast("Generating", object()), cast("Processing", object()), device)
+
+    def pages_text(self, ocr: Ocr, pictures: Sequence[bytes]) -> list[str]:
+        assert ocr.device == self.device
+        if len(self.read) == self.interrupted_at:
+            raise KeyboardInterrupt
+        self.read.append(len(pictures))
+        for store in self.stores:
+            with contextlib.closing(sqlite3.connect(store, timeout=0)) as other:
+                _ = other.execute("BEGIN IMMEDIATE")
+                other.rollback()
+        if self.full:
+            raise ModelUnavailableError(GIB_FULL, "free the GPU's memory")
+        return [self.words(at) for at in range(len(pictures))]

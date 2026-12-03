@@ -16,14 +16,24 @@ from sift.api.search import MOST_HITS, Options
 from sift.app.collections import searchable
 from sift.app.linked import LeftOut, Narrowing, condition_in, narrowing
 from sift.app.loading import unreported
-from sift.app.resident import CodesAt, CodeSource, DecodedSource, KeywordsAt, decoded_each_search, read_each_time
+from sift.app.resident import (
+    READ_EACH_TIME,
+    CodeReads,
+    CodesAt,
+    CodeSource,
+    DecodedSource,
+    KeywordsAt,
+    Snapshot,
+    decoded_each_search,
+)
 from sift.domain.codec.codes import packed
 from sift.domain.query import fields as shown
 from sift.domain.query.expressions import Expression
+from sift.ingest.files import Identity, identity_at
 from sift.retrieval.keyword import lists
 from sift.retrieval.keyword.leaves import Expired, never
 from sift.retrieval.keyword.search import Prepared
-from sift.retrieval.vector.nearest import Coded, coded
+from sift.retrieval.vector.nearest import Coded, coded, grown
 from sift.storage.catalog import Collection
 from sift.storage.database import Reading, abandon, reading
 from sift.storage.keyword_lists import keyword_generation
@@ -33,7 +43,14 @@ from sift.storage.readers import Ahead, ReaderAllowance
 from sift.storage.store import read_connected
 from sift.storage.unusable import unavailable_if_unusable
 from sift.storage.vector_meta import left, model_of, width_held
-from sift.storage.vectors import EMBED_REMEDY, refuse_recipe, resident_codes_of, vector_generation
+from sift.storage.vectors import (
+    EMBED_REMEDY,
+    CodesState,
+    codes_state,
+    refuse_recipe,
+    resident_codes_added,
+    resident_codes_of,
+)
 
 UNEMBEDDED_REMEDY = "embed the collection"
 EMPTY_QUERY = "an empty query finds nothing"
@@ -78,7 +95,7 @@ class Wants:
     keywords: bool = False
     model: str | None = None
     vectors_required: bool = False
-    codes: CodeSource = read_each_time
+    codes: CodeSource = READ_EACH_TIME
     decoded: DecodedSource = decoded_each_search
     readers_ahead: ReaderAllowance | None = None
 
@@ -87,7 +104,7 @@ class Wants:
 class Watching:
     report: Reporter = unreported
     clock: Clock = time.perf_counter
-    codes: CodeSource = read_each_time
+    codes: CodeSource = READ_EACH_TIME
     decoded: DecodedSource = decoded_each_search
     audience: Audience = Audience.PEOPLE
     readers_ahead: ReaderAllowance | None = None
@@ -207,7 +224,36 @@ def _coded(transaction: Reading) -> Coded:
     return coded(ids, held, width_held(transaction) or 0)
 
 
-def embedded_by(model: str, one: Collection, transaction: Reading, codes: CodeSource) -> Vectors | None:
+def _added(transaction: Reading, held: Coded, since: CodesState, now: CodesState) -> Coded | None:
+    found = resident_codes_added(transaction, since, held.id_parts, now.vectors - since.vectors)
+    return None if found is None else grown(held, *found)
+
+
+def identity_of_store(store: Path) -> Identity | None:
+    try:
+        return identity_at(store)
+    except FileNotFoundError:
+        return None
+
+
+def snapshot_of(one: Collection, file: Identity | None, transaction: Reading, codes: CodeSource) -> Snapshot:
+    with codes.fixing((one.store, one.id)):
+        state = codes_state(transaction)
+        return Snapshot(file, state, codes.ticket())
+
+
+def _codes_of(one: Collection, transaction: Reading, codes: CodeSource, snapshot: Snapshot) -> Coded:
+    reads = CodeReads(partial(_coded, transaction), partial(_added, transaction))
+    file = snapshot.file
+    if file is None or identity_of_store(one.store) != file:
+        return reads.every()
+    at = CodesAt(one.store, one.id, file, snapshot.state, snapshot.ticket)
+    return codes(at, reads)
+
+
+def embedded_by(
+    model: str, one: Collection, transaction: Reading, codes: CodeSource, snapshot: Snapshot
+) -> Vectors | None:
     found = model_of(transaction)
     if found is None:
         return None
@@ -215,13 +261,12 @@ def embedded_by(model: str, one: Collection, transaction: Reading, codes: CodeSo
         said = f"its vectors are of {found}, not of {model}"
         raise StoreUnavailableError(said, EMBED_REMEDY.format(model=model), code=Problem.OTHER_MODEL)
     refuse_recipe(transaction, model)
-    at = CodesAt(one.store, one.id, vector_generation(transaction))
-    return Vectors(codes(at, partial(_coded, transaction)))
+    return Vectors(_codes_of(one, transaction, codes, snapshot))
 
 
-def _vectors(model: str, one: Collection, transaction: Reading, wants: Wants) -> Vectors:
+def _vectors(model: str, one: Collection, transaction: Reading, wants: Wants, snapshot: Snapshot) -> Vectors:
     try:
-        found = embedded_by(model, one, transaction, wants.codes)
+        found = embedded_by(model, one, transaction, wants.codes, snapshot)
     except StoreUnavailableError as error:
         if wants.vectors_required or error.code is not Problem.OTHER_MODEL:
             raise
@@ -240,12 +285,12 @@ def _keywords(one: Collection, transaction: Reading, allowed: Passing | None, de
 
 
 def _held(
-    one: Collection, transaction: Reading, allowed: Passing | None, wants: Wants
+    one: Collection, transaction: Reading, allowed: Passing | None, wants: Wants, snapshot: Snapshot
 ) -> tuple[Keywords | None, Vectors | None]:
     keywords = _keywords(one, transaction, allowed, wants.decoded) if wants.keywords else None
     if wants.model is None:
         return keywords, None
-    return keywords, replace(_vectors(wants.model, one, transaction, wants), allowed=allowed)
+    return keywords, replace(_vectors(wants.model, one, transaction, wants, snapshot), allowed=allowed)
 
 
 def keywords_alone(collection: str, error: StoreUnavailableError) -> Notice:
@@ -277,14 +322,16 @@ def _searching(one: Collection, asked: Narrowing, wants: Wants) -> Searching | N
     with unavailable_if_unusable(one.store):
         try:
             ahead = resources.enter_context(closing(Ahead(one.store, allowance=wants.readers_ahead)))
+            file = identity_of_store(one.store)
             connection = resources.enter_context(read_connected(one.store, one.id))
             transaction = resources.enter_context(reading(connection, ahead))
+            snapshot = snapshot_of(one, file, transaction, wants.codes)
             found = condition_in(asked, one, transaction)
             if found is not None and found.lets_none:
                 resources.close()
                 return None
             allowed = None if found is None else Passing(transaction, found)
-            return Searching(one, transaction, *_held(one, transaction, allowed, wants), resources)
+            return Searching(one, transaction, *_held(one, transaction, allowed, wants, snapshot), resources)
         except BaseException:
             resources.close()
             raise

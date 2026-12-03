@@ -1,21 +1,14 @@
-import contextlib
-import dataclasses
-from collections.abc import Generator, Iterator, Sequence
 from pathlib import Path
 
 import pytest
 
 from sift.api.collections import AddCollection
 from sift.api.embedding import EmbedCollections
-from sift.api.events import Advanced, Event, FilesKept
+from sift.api.events import Advanced, Event, FilesKept, Phase, PhaseStarted, Reporter
 from sift.api.indexing import IndexCollections, Indexed, IndexResult, Skipped
 from sift.app.collections import add
 from sift.app.embedding import embed
-from sift.app.filing import READERS
 from sift.app.indexing import index
-from sift.domain.text.documents import Outcome
-from sift.ingest.readers import ToRead
-from sift.ingest.sandbox import FileReading
 from sift.storage.catalog import known_collections
 from sift.storage.store import read_store
 from sift.storage.vector_meta import left
@@ -74,12 +67,16 @@ def test_a_file_renamed_or_moved_keeps_the_vectors_of_its_passages(home: Path, t
         assert (left(transaction), vectors_by_text(transaction)) == (0, before)
 
 
-@contextlib.contextmanager
-def stopped_reading() -> Generator[FileReading]:
-    def read(asked: Sequence[ToRead]) -> Iterator[tuple[int, Outcome]]:
-        raise KeyboardInterrupt(len(asked))
+def stopped_reading() -> Reporter:
+    phases: list[Phase] = []
 
-    yield read
+    def report(event: Event) -> None:
+        if isinstance(event, PhaseStarted):
+            phases.append(event.phase)
+        elif isinstance(event, Advanced) and phases[-1:] == [Phase.READ]:
+            raise KeyboardInterrupt
+
+    return report
 
 
 def test_a_file_renamed_keeps_its_vectors_though_the_index_that_found_it_renamed_is_stopped(
@@ -92,7 +89,7 @@ def test_a_file_renamed_keeps_its_vectors_though_the_index_that_found_it_renamed
         before = vectors_by_text(transaction)
     (tmp_path / "notes" / "rl.md").rename(tmp_path / "notes" / "robots" / "reward.md")
     with pytest.raises(KeyboardInterrupt):
-        index(home, IndexCollections(), quiet, readers=dataclasses.replace(READERS, files=stopped_reading))
+        index(home, IndexCollections(), stopped_reading())
     assert indexed(home).collections[0].outcome == Indexed(3, 1, 0, 1, 0)
     with read_store(one.store, one.id) as transaction:
         assert (left(transaction), vectors_by_text(transaction)) == (0, before)

@@ -24,7 +24,11 @@ QUERY = (
     'what to find: words, "phrases", prefix*, AND, OR, NOT and (parentheses); words side by side must all be in a '
     "passage, and if no passage holds them all, any of them will do"
 )
-CANDIDATES = "passages each of keyword and semantic search hands the reranker, raised to k if fewer"
+CANDIDATES = (
+    "passages each of keyword and semantic search hands the reranker; a page whose offset plus k reaches it takes "
+    "more, ranked anew, so set it above the deepest offset plus k, and more where copies of one work collapse, to "
+    "page consistently"
+)
 ADAPTIVE = "only the results before the largest drop in score, and five more, instead of always k"
 BUDGET = (
     "seconds the search may take, roughly: once they are spent and anything is found, the best found so far, "
@@ -42,6 +46,14 @@ LINKS_TO = (
 )
 OFFSET = "leave out this many results first, to page through them: offset 10 and k 10 give results 11 to 20"
 LINKED_FROM = "only documents this note links to, named by its id or as links write it; several: any of them"
+RANKED_ANEW = (
+    "this page reaches past the candidates and is ranked anew among more of them: it may repeat or skip results of "
+    "the pages before"
+)
+RANKED_ANEW_REMEDY = (
+    "give every page candidates above the deepest offset plus k, and more where copies of one work collapse, or ask "
+    "for more with k instead"
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -122,4 +134,5 @@ class SearchResult:
     left_out: tuple[Notice, ...] = ()
     more: bool = False
     loosened: bool = False
+    ranked_anew: bool = False
     scored_by: ScoredBy = field(kw_only=True)

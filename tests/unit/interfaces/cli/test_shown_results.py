@@ -3,7 +3,7 @@ import dataclasses
 from sift.api.errors import Problem, StoreUnavailableError
 from sift.api.links import LinkIn, LinkingLine, LinkOut, Links, Target, Unresolved
 from sift.api.notices import Notice
-from sift.api.search import Hit, SearchResult
+from sift.api.search import RANKED_ANEW, RANKED_ANEW_REMEDY, Hit, SearchResult
 from sift.interfaces.cli.shown.links import links as shown_links
 from sift.interfaces.cli.shown.links import unresolved as shown_unresolved
 from sift.interfaces.cli.shown.outcome import failure, notice_lines
@@ -31,6 +31,16 @@ def test_what_a_search_left_out_of_a_collection_is_noted_with_its_remedy_before_
         " next  sift embed notes",
     )
     assert messages[3].startswith("1 result")
+
+
+def test_a_page_ranked_anew_says_it_may_repeat_or_skip_results_and_how_to_page_consistently() -> None:
+    found = SearchResult(
+        (Hit("notes/a.md", "notes", "a.md", "A", 1, 2, 1.5, None),), 1, (), ranked_anew=True, scored_by="reranker"
+    )
+    messages = hits(found, 0.25, "linux", PLAIN).messages
+    assert messages[:2] == (f" note  {RANKED_ANEW}", f"  fix  {RANKED_ANEW_REMEDY}")
+    assert messages[2].startswith("1 result")
+    assert len(hits(dataclasses.replace(found, ranked_anew=False), 0.25, "linux", PLAIN).messages) == 1
 
 
 def test_stores_ruled_out_by_the_links_are_said_apart_from_those_searched() -> None:

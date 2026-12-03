@@ -118,6 +118,39 @@ def test_ranges_compare_numbers_as_numbers_and_text_at_the_precision_given() -> 
     ]
 
 
+BOUNDED: dict[str, Fields] = {
+    "2024-05-31": {"d": "2024-05-31"},
+    "2024-06-15": {"d": "2024-06-15"},
+    "2024-07-01": {"d": "2024-07-01"},
+    "2025": {"d": 2025},
+    "2023.5": {"d": 2023.5},
+    "apple": {"w": "apple"},
+    "b": {"w": "b"},
+    "berry": {"w": "berry"},
+    "cherry": {"w": "cherry"},
+    "7": {"w": 7},
+}
+
+
+@pytest.mark.parametrize(
+    "field, operator, bound, expected",
+    [
+        ("d", Operator.BELOW, "2024-06", ["2023.5", "2024-05-31"]),
+        ("d", Operator.AT_MOST, "2024-06", ["2023.5", "2024-05-31", "2024-06-15"]),
+        ("d", Operator.ABOVE, "2024-06", ["2024-07-01", "2025"]),
+        ("d", Operator.AT_LEAST, "2024-06", ["2024-06-15", "2024-07-01", "2025"]),
+        ("w", Operator.BELOW, "b", ["7", "apple"]),
+        ("w", Operator.AT_MOST, "b", ["7", "apple", "b", "berry"]),
+        ("w", Operator.ABOVE, "b", ["cherry"]),
+        ("w", Operator.AT_LEAST, "b", ["b", "berry", "cherry"]),
+    ],
+)
+def test_a_text_bound_compares_text_and_numbers_as_written_cut_to_its_length(
+    field: str, operator: Operator, bound: str, expected: list[str]
+) -> None:
+    assert passing(BOUNDED, [one(field, operator, bound)]) == expected
+
+
 def test_a_number_range_passes_over_text_without_a_number_and_a_text_range_over_lists_and_yes_or_no() -> None:
     years: dict[str, Fields] = {
         "dated": {"year": "1990"},

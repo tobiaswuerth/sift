@@ -19,7 +19,7 @@ from sift.app.indexing import index
 from sift.domain.arrays import Ids, ints
 from sift.domain.text.embedding import embedded
 from sift.inference.hub import COMMIT, EMBED_MODEL, pinned
-from sift.storage.catalog import Collection, known_collections
+from sift.storage.catalog import Collection, known_collections, same_place
 from sift.storage.database import Connection, reading, writing
 from sift.storage.documents import counts
 from sift.storage.former import STORE_OF_1, FormerCollection, FormerStore, former_collections, former_store
@@ -154,7 +154,7 @@ def _known(home: Path, name: str) -> Collection | None:
 
 def _placed(home: Path, former: FormerCollection, source: Path) -> Collection:
     there = _known(home, former.name)
-    if there is not None and there.store != _target(former):
+    if there is not None and not same_place(there.store, _target(former)):
         raise InvalidRequestError(TAKEN.format(home=source), TAKEN_REMEDY, code=Problem.TAKEN)
     if there is None:
         add(home, _asked(former))

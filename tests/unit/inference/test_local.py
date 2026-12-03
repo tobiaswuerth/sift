@@ -12,21 +12,13 @@ from sentence_transformers.sentence_transformer.modules import Transformer
 from transformers.utils import logging as transformers_logging
 
 from sift.api.errors import ModelUnavailableError
+from sift.domain.query.grammar import MOST_QUERY_CHARS
 from sift.inference.accelerator import CPU, Machine
 from sift.inference.held import Embedder, Loaded, OnDevice, Ranker
-from sift.inference.local import (
-    BROKEN_REMEDY,
-    UNLOADED_REMEDY,
-    Local,
-    LocalHost,
-    loading,
-    local,
-    unloaded,
-    width_of,
-    within_memory,
-)
+from sift.inference.local import Local, LocalHost, local, width_of
 from sift.inference.models import Models
 from sift.inference.prepared import ModelsPrepared
+from sift.inference.unavailable import BROKEN_REMEDY, UNLOADED_REMEDY, loading, unloaded, within_memory
 from tests.models import Hashed
 from tests.tiny_model import POSITIONS, WIDTH, tiny_models, tiny_prompted, tiny_routed, tiny_static
 from tests.unit.inference.states import placed
@@ -229,6 +221,12 @@ def test_a_reranker_reading_fewer_than_1024_tokens_reads_passages_cut_to_its_len
     scores = models.rerank("dark matter", [" ".join(["halo"] * 200), "pruning"])
     assert bool(np.isfinite(scores).all())
     assert ranker_of(models).max_seq_length == POSITIONS
+
+
+def test_a_query_of_the_most_characters_allowed_is_reranked(tiny: Path) -> None:
+    query = ("dark matter " * MOST_QUERY_CHARS)[:MOST_QUERY_CHARS]
+    scores = local(str(tiny), str(tiny.parent / "reranker")).rerank(query, ["halo models " * 5_000, "pruning"])
+    assert (scores.shape, bool(np.isfinite(scores).all())) == ((2,), True)
 
 
 def test_a_model_too_large_for_the_memory_left_says_so_not_to_check_the_network() -> None:

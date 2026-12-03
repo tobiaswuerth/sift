@@ -24,7 +24,7 @@ from sift.api.requests import fits, named, shown_value
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 
 WIRE_REMEDY = "send the request as sift's API describes it"
-CONTRACT = (2, 0)
+CONTRACT = (2, 1)
 CONTRACT_HEADER = "Sift-Contract"
 ERROR_KINDS: Mapping[str, type[SiftError]] = MappingProxyType(
     {

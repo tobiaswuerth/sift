@@ -112,7 +112,9 @@ sift move archive /mnt/big/archive.sqlite           # one collection's
 
 A move on the same drive is instant; to another drive the store is copied, then deleted. Through `sift serve` a move
 waits for the searches that read the store, and the next searches wait for it; without it, a move refuses while another
-sift has the store open, saying so.
+sift has the store open, saying so. A move refuses a place where a file lies already: a store, or the log, shared
+memory or journal SQLite keeps beside one (`NAME.sqlite-wal`, `-shm`, `-journal`), which SQLite would read into the
+moved store.
 
 ## Searching
 
@@ -143,9 +145,9 @@ The commands' options; the MCP tool `search` takes the same as parameters (`k`, 
 | `--sort=-created` | Order the `k` results by a front-matter field instead of score; `-` for descending. It orders the best `k`, not every match: for the newest of all, filter on a range too (`-f created>=2026`) |
 | `--links-to`, `--linked-from` | Only documents linking to a note, or linked from it ([Linked notes](#linked-notes)) |
 | `--adaptive` | Only the results before the largest drop in score, and five more, up to `k` |
-| `--offset N` | Leave out the first N results, to page through them: `--offset 10 -k 10` gives results 11 to 20 |
+| `--offset N` | Leave out the first N results, to page through them: `--offset 10 -k 10` gives results 11 to 20 (in hybrid search, see `--candidates`) |
 | `--budget SECONDS` | Stop after about this long, once anything is found, with the results marked `partial` |
-| `--candidates N` | Hybrid search only: how many passages each of keyword and semantic search hands the reranker (default 40) |
+| `--candidates N` | Hybrid search only: how many passages each of keyword and semantic search hands the reranker (default 40). A page whose offset plus `k` reaches it takes more, reranked anew, so it may repeat or skip hits of the pages before, and says so (`ranked_anew` in JSON): to page deep, set it above the deepest offset plus `k`, and more where copies of one work collapse into one hit |
 
 Over MCP, `search` takes up to 20 queries in one call and searches them at the same time, each within the budget,
 returning the results of each.
@@ -155,13 +157,14 @@ returning the results of each.
 `search` requires every word; when no passage holds them all and the query has no operators, it returns passages with
 any of them, ranked by BM25, and says it loosened the query. Write words, `"phrases"`, `prefix*` (one word of letters
 and digits), `AND`, `OR`, `NOT` and parentheses: `'"notice period" AND (contract OR agreement)'`. Operators are
-capitals; `NOT` binds closer than `AND`, and `AND` closer than `OR`. A quote inside a phrase is written `""`. A word
-under `NOT` only leaves passages out and adds nothing to a score.
+capitals. Words side by side bind closest, then `NOT`, then `AND`, then `OR`: `a NOT b c` leaves out what holds both
+b and c, and `a NOT (b OR c)` what holds either. A quote inside a phrase is written `""`. A word under `NOT` only
+leaves passages out and adds nothing to a score.
 
 A query sift can't read is refused, saying where: a quote or a parenthesis not closed, a `)` that closes nothing,
-`NEAR(...)`, which sift doesn't support, or a word that starts with `-`: write `NOT java` to leave out what holds it,
-or `"-5"` in quotes to search for it. Any space separates words, including a no-break space and the ideographic
-space of East Asian text.
+`NEAR(...)`, which sift doesn't support, or a word that starts with `-`: write `contract NOT java` to leave out what
+holds java, or `"-5"` in quotes to search for it. Any space separates words, including a no-break space and the
+ideographic space of East Asian text.
 
 The front matter is searched too, so an author's name or an id finds its documents.
 
@@ -228,10 +231,12 @@ thematic breaks stays text, and is searched.
 | Saved emails (`.eml`) | The message, and each attachment as a document of its own ([below](#emails)) |
 
 Text files are read as UTF-8, or UTF-16/UTF-32 after a byte order mark; text that isn't valid UTF-8 is read as
-Windows-1252, which Notepad and Excel used to save, so that "Müller" stays "Müller". Damaged files are skipped and
-reported until they change. A file whose reader crashes or doesn't finish in time (ten minutes, longer for a large
-file) is skipped and reported once, and read again only once it changes, or by the next version of sift. Old binary
-Office files (`.doc`, `.ppt`, `.xls`) aren't read.
+Windows-1252, which Notepad and Excel used to save, so that "Müller" stays "Müller". A web page (`.html`, `.htm`) is
+read as a text file when it starts with a byte order mark or its letters beyond ASCII are valid UTF-8, whatever its meta
+says; else in the encoding its `<meta charset>` or `<meta http-equiv="Content-Type">` names in its first 1,024 bytes, as
+browsers read it; else as any text file. Damaged files are skipped and reported until they change. A file whose reader
+crashes or doesn't finish in time (ten minutes, longer for a large file) is skipped and reported once, and read again
+only once it changes, or by the next version of sift. Old binary Office files (`.doc`, `.ppt`, `.xls`) aren't read.
 
 A JSON Lines record or an email attachment is a document named after its file and a `#`: record `T-1042` of
 `2025/tickets.jsonl` is `2025/tickets.jsonl#T-1042`, attachment `contract.pdf` of `offer.eml` is
@@ -278,7 +283,15 @@ zone), `message_id`, `in_reply_to`, `attachments`.
 
 Each attachment sift can read is a document of the mail: `mail/2026/offer.eml` holds
 `mail/2026/offer.eml#contract.pdf`. A forwarded mail is one too, named by its subject if it has no file name, with its
-attachments below it.
+attachments below it. An attached text file that isn't valid UTF-8 is read in the charset its part of the mail names,
+where Python knows that name. An attached web page that isn't valid UTF-8 is read in that charset where browsers know
+its name, such as `x-cp1251` but not `cp850`; a web page's byte order mark comes first. A part that names UTF-8 or
+US-ASCII, as many mailers name every part, says nothing of its bytes: they are read as they would be in a file, a web
+page by its meta. A web page of ASCII bytes alone, such as one in ISO-2022-JP, is read in its part's charset too. An
+attached text file or web page of ASCII bytes alone is read in UTF-16 where its part names UTF-16 and the bytes hold a
+NUL, as UTF-16 without a byte order mark does and ASCII text doesn't. The text or HTML of the mail itself is read in
+the charset its part names where Python knows that name, else as a text file: only attached web pages go by their meta
+and by names only browsers know.
 
 ```bash
 sift search "price list" -f from=anna@acme.example -f "date>=2026-06"
@@ -368,6 +381,8 @@ command loads what it needs itself.
 - On Linux and macOS it raises its soft limit of open files to 10,240, or to the hard limit if that is lower. An error
   that a store cannot be opened and names the open file limit means the hard limit is too low for the searches it
   runs: raise it (`ulimit -Hn`, or `LimitNOFILE=` for a systemd service).
+- It keeps at most 384 connections open and closes those past them as they come, so that idle connections cannot end
+  it; a request without a whole head within 5 seconds is closed too.
 - An agent's `reindex` runs as a job: `sift jobs` lists the jobs that run or wait, and `sift jobs --stop 3` stops one at
   its next step, keeping what it wrote.
 - What it says is kept in `SIFT_HOME/logs`, its requests by name and time, without their queries.

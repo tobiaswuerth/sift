@@ -1,5 +1,5 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import NamedTuple, cast
 
 import numpy as np
@@ -7,7 +7,7 @@ from numpy.typing import NDArray
 
 from sift.api.errors import Problem, StoreUnavailableError
 from sift.api.ids import ChunkId, DocumentId
-from sift.domain.arrays import STORED_HALF, Ids, among, ascending, distinct, ints
+from sift.domain.arrays import STORED_HALF, Ascending, Ids, among, ascending, distinct, first, ints, last
 from sift.domain.codec.codes import (
     MOST_BITS,
     Bits,
@@ -33,6 +33,15 @@ PENDING = """SELECT c.id, c.document, c.start, c.length,
              ORDER BY u.chunk LIMIT ?"""
 TITLES = "SELECT id, title FROM documents WHERE id IN (SELECT value FROM json_each(?))"
 CODES = "SELECT chunk, bits FROM codes ORDER BY chunk"
+CODES_ADDED = """SELECT chunk, bits FROM codes WHERE chunk IN (SELECT value FROM json_each(?))
+                 UNION ALL SELECT chunk, bits FROM codes WHERE chunk >= ? ORDER BY chunk"""
+STATE = """SELECT vector_changes, vectors_written, vectors, coalesce((SELECT max(chunk) FROM codes), 0),
+                  (SELECT json_group_array(chunk) FROM (
+                       SELECT chunk FROM unembedded WHERE chunk < (SELECT coalesce(max(chunk), 0) FROM codes)
+                       ORDER BY chunk LIMIT ?))
+           FROM counts"""
+MOST_WAITING_LISTED = 4_096
+LOOKUP_ROWS = 5
 VECTORS = "SELECT chunk, vector FROM vectors WHERE chunk IN (SELECT value FROM json_each(?)) ORDER BY chunk"
 TOUCH_VECTORS = "SELECT sum(length(vector)) FROM vectors WHERE chunk IN (SELECT value FROM json_each(?))"
 READ = 65_536
@@ -83,9 +92,9 @@ def pending(transaction: Reading, after: int, most: int) -> list[Pending]:
     ]
 
 
-def documents_embedded(transaction: Reading) -> int:
-    sql = "SELECT count(DISTINCT c.document) FROM codes k JOIN chunks c ON c.id = k.chunk"
-    (found,) = rows(transaction, Count, sql)
+def documents_embedded(transaction: Reading, most: int) -> int:
+    sql = "SELECT count(*) FROM (SELECT DISTINCT c.document FROM codes k JOIN chunks c ON c.id = k.chunk LIMIT ?)"
+    (found,) = rows(transaction, Count, sql, (most,))
     return found.n
 
 
@@ -172,9 +181,34 @@ def forget_vectors(transaction: Writing) -> None:
     run(transaction, "DELETE FROM meta WHERE key IN (?, ?, ?)", (MODEL_KEY, WIDTH_KEY, RECIPE_KEY))
 
 
-def vector_generation(transaction: Reading) -> int:
-    (held,) = rows(transaction, Count, "SELECT vector_changes FROM counts")
-    return held.n
+class _StateRow(NamedTuple):
+    changes: int
+    written: int
+    vectors: int
+    last_coded: int
+    waiting: str
+
+
+class CodesState(NamedTuple):
+    changes: int
+    written: int
+    vectors: int
+    waiting: tuple[int, ...]
+    added_from: int
+
+    def unchanged_since(self, held: "CodesState") -> bool:
+        return (self.changes, self.written, self.vectors) == (held.changes, held.written, held.vectors)
+
+    def only_added_since(self, held: "CodesState") -> bool:
+        added = self.vectors - held.vectors
+        return added > 0 and self.written - held.written == added == self.changes - held.changes
+
+
+def codes_state(transaction: Reading, most: int = MOST_WAITING_LISTED) -> CodesState:
+    (found,) = rows(transaction, _StateRow, STATE, (most + 1,))
+    waiting = sorted(cast("list[int]", json.loads(found.waiting)))
+    added_from = waiting[most] if len(waiting) > most else found.last_coded + 1
+    return CodesState(found.changes, found.written, found.vectors, tuple(waiting[:most]), added_from)
 
 
 class _CodesHeld(NamedTuple):
@@ -215,6 +249,52 @@ def resident_codes_of(transaction: Reading, read: int = READ) -> tuple[Ids, Held
         ids[done : done + len(batch)] = batch
         filled(made, joined)
     return ids, finished(made)
+
+
+def _unheld(batch: list[tuple[int, bytes]], held: Ascending) -> list[tuple[int, bytes]]:
+    chunks = np.fromiter((row[0] for row in batch), np.int64, len(batch))
+    return [batch[at] for at in ints(np.flatnonzero(~among(chunks, held)))]
+
+
+class AddedReach(NamedTuple):
+    listed: int
+    start: int
+
+
+def _held_after(held: Sequence[Ascending], starts: Ids) -> Ids:
+    after = np.zeros(len(starts), np.int64)
+    for part in held:
+        if len(part.values) and last(part.values) >= first(starts):
+            after += len(part.values) - np.searchsorted(part.values, starts)
+    return after
+
+
+def added_reach(since: CodesState, held: Sequence[Ascending]) -> AddedReach:
+    starts = np.array((*since.waiting, since.added_from), np.int64)
+    listed = int(np.argmin(np.arange(len(starts)) * LOOKUP_ROWS + _held_after(held, starts)))
+    return AddedReach(listed, first(starts[listed:]))
+
+
+def _held_from(held: Sequence[Ascending], start: int) -> Ascending:
+    tails = [part.values[int(np.searchsorted(part.values, start)) :] for part in held]
+    return ascending(np.concatenate([np.zeros(0, np.int64), *tails]))
+
+
+def resident_codes_added(
+    transaction: Reading, since: CodesState, held: Sequence[Ascending], added: int, read: int = READ
+) -> tuple[Ids, HeldCodes] | None:
+    far = added_reach(since, held)
+    size, known = code_bytes(width_held(transaction) or 0), _held_from(held, far.start)
+    ids, made, done = np.empty(added, np.int64), filling(added, size), 0
+    cursor = transaction.connection.execute(CODES_ADDED, (json.dumps(since.waiting[: far.listed]), far.start))
+    while batch := cast("list[tuple[int, bytes]]", cursor.fetchmany(read)):
+        new = _unheld(batch, known)
+        if done + len(new) > added or any(len(row[1]) != size for row in new):
+            return None
+        ids[done : done + len(new)] = [row[0] for row in new]
+        filled(made, b"".join(row[1] for row in new))
+        done += len(new)
+    return (ids, finished(made)) if done == added else None
 
 
 def vectors_of(transaction: Reading, chunks: Ids) -> tuple[Ids, Halves]:

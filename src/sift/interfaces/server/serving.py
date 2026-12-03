@@ -30,6 +30,7 @@ from sift.interfaces.server.app import ALIVE_SECONDS, BODY_SECONDS, LOGGER, Serv
 from sift.interfaces.server.endpoint import SERVER, SERVING, Endpoint, found, own_endpoint, written
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.heads import HeadsInTime
+from sift.interfaces.server.listening import MOST_SOCKETS, Refusing
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
 from sift.interfaces.server.results import KeptResults
 from sift.interfaces.server.routes import served_app
@@ -110,13 +111,14 @@ def _refuse_another(settings: Settings) -> None:
         raise StoreUnavailableError(said, ANOTHER_REMEDY, code=Problem.BUSY)
 
 
-def bound(port: int, host: str = LOCALHOST) -> socket.socket:
+def bound(port: int, host: str = LOCALHOST, most: int = MOST_SOCKETS) -> socket.socket:
     try:
-        return socket.create_server((host, port))
+        made = socket.create_server((host, port))
     except OSError as error:
         raise InvalidRequestError(
             f"port {port} cannot be had: {error.strerror or error}", PORT_REMEDY, "port"
         ) from None
+    return Refusing(made, most)
 
 
 def watched_idle(release: Callable[[], bool], stop: threading.Event, every: float = IDLE_CHECK_SECONDS) -> None:
@@ -163,6 +165,7 @@ class Serve:
     most_connections: int = MOST_CONNECTIONS
     write_endpoint: Callable[[Path, Endpoint], None] = written
     open_files: Callable[[], None] = open_files_kept
+    bind: Callable[[int, str], socket.socket] = bound
 
 
 SERVE = Serve(open_files=raise_own_open_files)
@@ -199,7 +202,7 @@ def held(
     with (
         closing(fresh_models(settings)) as models,
         sole_writer(settings.home / SERVER, SERVING),
-        bound(request.port) as listening,
+        how.bind(request.port, LOCALHOST) as listening,
         reading_pool(WORKERS) as pool,
         ThreadPoolExecutor(1, thread_name_prefix="sift-write") as writer,
         resting(models.release_idle),

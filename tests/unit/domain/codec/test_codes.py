@@ -1,4 +1,6 @@
+import math
 import tracemalloc
+from dataclasses import dataclass
 from typing import cast
 
 import numpy as np
@@ -6,10 +8,16 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from hypothesis.extra import numpy as hnp
+from numpy.typing import NDArray
 
-from sift.domain.arrays import ints
+from sift import _native
+from sift.domain.arrays import Ascending, ints
 from sift.domain.codec.codes import (
+    COPIED,
+    Bits,
     Floats,
+    HeldCodes,
+    appended,
     bit_scores,
     code_of,
     codes,
@@ -113,3 +121,97 @@ def test_distances_are_scanned_without_a_copy_of_the_codes(rows: int, size: int)
     tracemalloc.stop()
     assert ints(found) == ints(np.bitwise_count(bits ^ query).sum(axis=1))
     assert peak < bits.nbytes / 1.5
+
+
+def keys_of(rng: np.random.Generator, rows: int) -> Ascending:
+    return Ascending(np.sort(rng.choice(1 << 40, rows, replace=False)))
+
+
+def by_key(held: HeldCodes, keys: tuple[Ascending, ...]) -> Bits:
+    every = np.concatenate([each.values for each in keys])
+    return rows_of(held, np.argsort(every))
+
+
+def test_codes_appended_are_scanned_and_gathered_as_if_held_whole_and_those_held_first_are_not_copied() -> None:
+    rng = np.random.default_rng(11)
+    first = rng.integers(0, 256, size=(300, 16), dtype=np.uint8)
+    base = packed(first)
+    held, keys, parts, every = base, (Ascending(np.arange(300, dtype=np.int64)),), [first], [np.arange(300)]
+    for rows in (5, 3, 9, 1, 1, 40, 2, 7) * 8:
+        more, key = rng.integers(0, 256, size=(rows, 16), dtype=np.uint8), keys_of(rng, rows)
+        (held, keys), parts, every = appended(held, packed(more), (*keys, key)), [*parts, more], [*every, key.values]
+    whole, order = np.concatenate(parts), np.argsort(np.concatenate(every))
+    query = rng.integers(0, 256, size=16, dtype=np.uint8).view(np.uint64)
+    assert (held.rows, held.size, held.parts[0]) == (len(whole), 16, base.parts[0])
+    assert len(held.parts) <= 2 + math.log2(len(whole) - len(first))
+    assert np.array_equal(by_key(held, keys), whole[order])
+    mine = np.argsort(np.concatenate([each.values for each in keys]))
+    assert ints(measured([held], query)[0][mine]) == ints(measured([packed(whole)], query)[0][order])
+    for outside in (len(whole), -1):
+        with pytest.raises(ValueError, match="do not hold"):
+            rows_of(held, np.array([outside]))
+
+
+def test_codes_of_another_size_or_without_a_key_a_row_are_not_appended() -> None:
+    held, keys = packed(np.zeros((2, 8), np.uint8)), (Ascending(np.arange(2, dtype=np.int64)),)
+    with pytest.raises(ValueError, match="8 bytes a row, not 16"):
+        appended(held, packed(np.zeros((1, 16), np.uint8)), (*keys, keys[0]))
+    with pytest.raises(ValueError, match="give each part its keys"):
+        appended(held, packed(np.zeros((1, 8), np.uint8)), (*keys, keys[0]))
+
+
+def test_an_append_makes_at_most_one_part_and_never_one_of_more_bytes_than_the_bound() -> None:
+    rng = np.random.default_rng(13)
+    most, size = 40 * 16, 16
+    first = rng.integers(0, 256, size=(2, size), dtype=np.uint8)
+    held, keys, parts = packed(first), (keys_of(rng, 2),), [first]
+    every = [keys[0].values]
+    for rows in (5, 3, 9, 1, 1, 40, 2, 7, 64, 4, 4, 4, 4) * 6:
+        more, key = rng.integers(0, 256, size=(rows, size), dtype=np.uint8), keys_of(rng, rows)
+        read = packed(more)
+        grown, grown_keys = appended(held, read, (*keys, key), most)
+        kept = {id(part) for part in (*held.parts, *read.parts)}
+        made = [each for part, each in zip(grown.parts, grown.part_rows, strict=True) if id(part) not in kept]
+        assert len(made) <= 1
+        assert sum(made) * size <= most
+        assert tuple(len(each.values) for each in grown_keys) == grown.part_rows
+        (held, keys), parts, every = (grown, grown_keys), [*parts, more], [*every, key.values]
+    whole = np.concatenate(parts)
+    assert held.rows == len(whole) == sum(held.part_rows)
+    assert np.array_equal(by_key(held, keys), whole[np.argsort(np.concatenate(every))])
+    assert len(held.parts) <= 2 + math.log2(len(whole)) + 2 * len(whole) * size / most
+
+
+@dataclass(frozen=True, slots=True)
+class PeakFromPicked:
+    codes: _native.Codes
+
+    def picked(self, at: NDArray[np.int64], /) -> bytes:
+        tracemalloc.reset_peak()
+        return self.codes.picked(at)
+
+
+def a_join_gathered(size: int) -> HeldCodes:
+    one, key = packed(np.zeros((1, size), np.uint8)), Ascending(np.arange(1, dtype=np.int64))
+    return appended(one, HeldCodes((*one.parts, *one.parts), (1, 1), 2, size), (key, key, key))[0]
+
+
+def test_codes_joined_are_filled_beside_no_more_than_the_order_and_the_keys_of_their_rows() -> None:
+    rng = np.random.default_rng(17)
+    rows, size = 4 * COPIED, 8
+    first, more = (packed(rng.integers(0, 256, size=(rows, size), dtype=np.uint8)) for _ in range(2))
+    held, keys = appended(packed(np.zeros((1, size), np.uint8)), first, (keys_of(rng, 1), keys_of(rng, rows)))
+    assert a_join_gathered(size).part_rows == (1, 2)
+    peaked = cast("_native.Codes", cast("object", PeakFromPicked(more.parts[0])))
+    watched = HeldCodes((peaked,), more.part_rows, more.rows, size)
+    keys = (*keys, keys_of(rng, rows))
+    tracemalloc.start()
+    start = tracemalloc.get_traced_memory()[0]
+    joined, _ = appended(held, watched, keys)
+    after_picked = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    order_and_keys = (8 + 8) * 2 * rows
+    owners_and_codes_of_a_batch = COPIED * (8 + 1 + size)
+    picked_of_a_batch = COPIED * (8 + 8 + size)
+    assert joined.part_rows == (1, 2 * rows)
+    assert after_picked - start <= order_and_keys + owners_and_codes_of_a_batch + picked_of_a_batch

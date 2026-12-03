@@ -60,33 +60,30 @@ class Deferred:
         return self.named
 
     def _built(self) -> Resting:
-        if self.built is None:
-            self.built = self.loader().local(self.model, self.reranker, self.gpus)
-        return self.built
+        with self.lock:
+            if self.built is None:
+                self.built = self.loader().local(self.model, self.reranker, self.gpus)
+            return self.built
 
     def prepare(self) -> ModelsPrepared:
-        with self.lock:
-            return self._built().prepare()
+        return self._built().prepare()
 
     def prepare_many(self) -> ModelsPrepared:
-        with self.lock:
-            return self._built().prepare_many()
+        return self._built().prepare_many()
 
     def prepare_ranker(self) -> ModelsPrepared:
-        with self.lock:
-            return self._built().prepare_ranker()
+        return self._built().prepare_ranker()
 
     def encode(self, texts: Sequence[str], *, query: bool) -> Halves:
-        with self.lock:
-            return self._built().encode(texts, query=query)
+        return self._built().encode(texts, query=query)
 
     def rerank(self, query: str, texts: Sequence[str]) -> Floats:
-        with self.lock:
-            return self._built().rerank(query, texts)
+        return self._built().rerank(query, texts)
 
     def release_idle(self) -> bool:
         with self.lock:
-            return self.built is not None and self.built.release_idle()
+            built = self.built
+        return built is not None and built.release_idle()
 
     def close(self) -> None:
         with self.lock:

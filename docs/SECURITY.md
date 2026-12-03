@@ -22,6 +22,8 @@ Expect a first reply within a week. Security fixes go into the latest release.
     into a page of its own: the UI answers a page of another site only when you follow a link there, so no site can
     make it search in the background (by `Sec-Fetch-Site`, which browsers have sent since 2023). On a machine others
     use, run `sift serve` only while you need it.
+  - Any program on this machine can open connections to it without the token. It keeps at most 384 open and closes
+    those past them, so many idle connections keep others waiting until they are closed, but cannot end it.
 - **The home.** It holds the text of every indexed file. On Windows a home outside your profile folder takes the
   rights of the folder it lies in, often readable by every local user: keep it in a folder only you may read. On
   other systems sift makes the home and its stores' folders yours alone when it makes them.
@@ -36,7 +38,11 @@ Expect a first reply within a week. Security fixes go into the latest release.
   folders. A linked file is read only if it points into its collection's folder, unless the collection was added with
   `--follow-links`: a link in a folder from elsewhere, a cloned repository, may lead to any file of the machine.
 - **The worker** admits only requests with its token, over HTTPS pinned by its certificate
-  ([details](worker.md#security)). It listens on every address of its machine unless `--host` says otherwise.
+  ([details](worker.md#security)). It listens on every address of its machine unless `--host` says otherwise. Like
+  the home process, it keeps at most 384 connections open, with or without the token. Deadlines close a connection
+  without the token within about 20 seconds, but they do not stop a flood: from about 5 such connections a second,
+  the worker answers some requests that it is busy, as the 64 it serves at once are taken, and from about 7, every
+  one. Let only your own network reach the worker.
 - **Models** come from Hugging Face on first use (embedding, reranker and, for scans, OCR), each at the commit this
   version of sift pins it to: later changes to a model's repository reach no one until a release of sift moves the pin.
   Another model must be named at a full commit too, or as a local folder. Scans are rendered with PDFium, which runs no

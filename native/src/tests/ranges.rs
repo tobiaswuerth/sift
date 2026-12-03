@@ -1,6 +1,7 @@
 use crate::packed::deflated;
 use crate::ranges::{Bounds, ranges_all, ranges_read};
-use crate::tests::support::{held_ranges, ranges_body, refused};
+use crate::tests::ranged::{held_ranges, ranges_body};
+use crate::tests::support::refused;
 
 fn bounds(low: i64, high: i64, chunks: usize) -> Bounds {
     Bounds { low, high, chunks }

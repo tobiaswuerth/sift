@@ -28,9 +28,8 @@ from sift.storage.vectors import EMBED_REMEDY, vectors_of
 from tests.damage import changed, damage_pages, damage_table
 from tests.files import write
 from tests.homes import home_of, indexed, long_parts, quiet
+from tests.hybrid_notes import COPIES, noted
 from tests.models import Hashed
-
-LONG = "\n\n".join(["Pruning skips ranges that cannot win. " * 20] * 8)
 
 
 def collection(home: Path, root: Path, *, embedded: bool = True) -> None:
@@ -40,19 +39,9 @@ def collection(home: Path, root: Path, *, embedded: bool = True) -> None:
         embed(home, EmbedCollections((root.name,)), quiet, Hashed())
 
 
-NOTES = {
-    "notes/pruning.md": f"# Block-Max Pruning\n\nRanges are scored best bound first.\n\n## More\n\n{LONG}\n",
-    "notes/halo.md": "---\nauthor: Ada Quill\ndoi: 10.1000/halo\n---\n# Halo\n\nDark matter halo models.\n",
-    "notes/matter.md": (
-        "---\ntags: [cosmology, physics]\nseen: {by: nobody}\n---\n# Matter\n\nDark matter, and matter again.\n"
-    ),
-    **{f"notes/filler{n}.md": f"# Filler {n}\n\nNothing to see here, note {n}.\n" for n in range(6)},
-}
-
-
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
-    return home_of(tmp_path, NOTES, embedded=Hashed())
+    return noted(tmp_path)
 
 
 def ids(home: Path, request: SearchHybrid, models: Hashed | None = None) -> list[str]:
@@ -78,13 +67,7 @@ def test_a_hit_s_score_blends_what_the_reranker_says_with_how_near_its_meaning_i
 
 
 def test_copies_of_one_work_widen_the_candidates_until_k_works_are_found(tmp_path: Path) -> None:
-    home = tmp_path / "home"
-    for name in ("a", "b", "c"):
-        for n in range(4):
-            text = f"---\ndoi: 10.1000/w{n}\n---\n# Work {n}\n\n{'quasar ' * (4 - n)}light.\n"
-            write(tmp_path / name / f"w{n}.md", text)
-        collection(home, tmp_path / name)
-    found = query(home, SearchHybrid("quasar", k=4, candidates=4), Hashed())
+    found = query(home_of(tmp_path, COPIES, embedded=Hashed()), SearchHybrid("quasar", k=4, candidates=4), Hashed())
     assert len(found.hits) == 4
     assert [len(hit.also) for hit in found.hits] == [2, 2, 2, 2]
 

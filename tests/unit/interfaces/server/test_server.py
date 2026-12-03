@@ -98,6 +98,7 @@ def test_codes_and_keywords_of_a_collection_deactivated_or_removed_are_let_go(
         assert decoded_in(server) == ["papers.sqlite"]
         asked(server, "rm", {"name": "papers"})
         assert (list(server.serving.codes.held), decoded_in(server)) == ([], [])
+        assert (list(server.serving.codes.fixed), list(server.serving.codes.reading)) == ([], [])
 
 
 def test_a_call_without_its_token_from_another_host_or_to_no_command_is_refused(settings: Settings) -> None:
@@ -112,11 +113,23 @@ def test_a_call_without_its_token_from_another_host_or_to_no_command_is_refused(
         assert (status, cast("Line", unknown[0]["error"])["code"]) == (404, Problem.NOT_FOUND.value)
 
 
-@pytest.mark.parametrize("authorization", ["", "Basic dGhlOnRva2Vu", "bearer {token}", "Bearer  {token}"])
+@pytest.mark.parametrize(
+    "authorization",
+    [
+        "",
+        "Basic dGhlOnRva2Vu",
+        "bearer {token}",
+        "Bearer  {token}",
+        "Bearer {cut}",
+        "Bearer {changed}",
+        "Bearer {token}x",
+    ],
+)
 @pytest.mark.parametrize("name", ["status", "rm"])
 def test_a_call_without_the_token_in_its_one_form_is_refused(settings: Settings, authorization: str, name: str) -> None:
     with running(settings) as server:
-        given = authorization.format(token=server.endpoint.token)
+        token = server.endpoint.token
+        given = authorization.format(token=token, cut=token[:-1], changed=token[:-1] + chr(ord(token[-1]) ^ 1))
         status, lines = asked(server, name, {"name": "notes"}, authorization=given)
     assert (status, cast("Line", lines[0]["error"])["code"]) == (401, Problem.UNAUTHORIZED.value)
 
@@ -348,7 +361,7 @@ def test_every_answer_and_refusal_says_the_contract_it_speaks(settings: Settings
                     _ = response.read()
             finally:
                 connection.close()
-    assert spoken == ["2.0", "2.0"]
+    assert spoken == ["2.1", "2.1"]
 
 
 def test_reads_still_waiting_when_the_home_process_stops_are_dropped_and_the_one_running_ends() -> None:

@@ -46,7 +46,7 @@ WIDER = 2
 class Gathered:
     candidates: list[Retrieved]
     cosines: dict[int, float]
-    full: bool
+    deepest: int
     cut: bool
 
 
@@ -81,7 +81,7 @@ class HybridAsked:
 @dataclass(frozen=True, slots=True)
 class CandidateChunks:
     chunks: list[int]
-    full: bool
+    deepest: int
     cut: bool
 
 
@@ -90,8 +90,7 @@ def _candidates(stores: Open, asked: HybridAsked, query: Floats | None, wanted: 
     keyword = found(stores, Wanted(wanted, by_document, TUNING, asked.expired), asked.keywords.expression)
     semantic = near(stores, Best(wanted, by_document), query, asked.rescoring) if query is not None else Nearest(())
     chunks = list(dict.fromkeys([each.chunk for each in keyword.found] + [each.chunk for each in semantic.found]))
-    full = len(keyword.found) >= wanted or len(semantic.found) >= wanted
-    return CandidateChunks(chunks, full, keyword.cut or semantic.cut)
+    return CandidateChunks(chunks, max(len(keyword.found), len(semantic.found)), keyword.cut or semantic.cut)
 
 
 def _cosines(one: Searching, chunks: Sequence[int], query: Floats, asked: Rescoring) -> dict[int, float]:
@@ -101,7 +100,7 @@ def _cosines(one: Searching, chunks: Sequence[int], query: Floats, asked: Rescor
 
 
 def _embedded(one: Searching) -> bool:
-    return one.vectors is not None and bool(len(one.vectors.coded.ids))
+    return one.vectors is not None and bool(one.vectors.coded.codes.rows)
 
 
 def _gathered(stores: Open, query: Floats | None, asked: HybridAsked, wanted: int) -> Gathered:
@@ -115,7 +114,7 @@ def _gathered(stores: Open, query: Floats | None, asked: HybridAsked, wanted: in
         candidates += stores.guarded(one, partial(read, one, mine, dict.fromkeys(mine, 0.0), whole=True))
         if query is not None and _embedded(one):
             cosines |= stores.guarded(one, partial(_cosines, one, mine, query, asked.rescoring))
-    return Gathered(candidates, cosines, found_now.full, found_now.cut)
+    return Gathered(candidates, cosines, found_now.deepest, found_now.cut)
 
 
 def _values(value: FieldValue) -> list[str]:
@@ -181,21 +180,32 @@ def _ordered(request: SearchHybrid, candidates: list[Retrieved], scores: Floats)
     return ranked if request.all_passages else hits.one_each(_first_of_each(ranked))
 
 
-def _ranked(stores: Open, asked: HybridAsked, query: Floats | None) -> tuple[list[Retrieved], bool]:
+@dataclass(frozen=True, slots=True)
+class Pool:
+    ranked: list[Retrieved]
+    cut: bool
+    deepest: int = 0
+
+
+def _ranked(stores: Open, asked: HybridAsked, query: Floats | None) -> Pool:
     request = asked.request
     wanted, kept = max(request.candidates, request.wanted + 1), dict[ChunkId, float]()
     while True:
         gathered = despite_losses(partial(_gathered, stores, query, asked, wanted))
         if not gathered.candidates:
-            return [], gathered.cut
+            return Pool([], gathered.cut)
         scored = _scored(asked, gathered, kept)
         ranked = _ordered(request, scored.candidates, scored.scores)
         cut = gathered.cut or scored.cut
-        if cut or len(ranked) > request.wanted or not gathered.full or wanted > MOST_HITS:
-            return ranked, cut
+        if cut or len(ranked) > request.wanted or gathered.deepest < wanted or wanted > MOST_HITS:
+            return Pool(ranked, cut, gathered.deepest)
         if asked.expired():
-            return ranked, True
+            return Pool(ranked, cut=True, deepest=gathered.deepest)
         wanted = min(wanted * WIDER, MOST_HITS + 1)
+
+
+def _anew(request: SearchHybrid, pool: Pool) -> bool:
+    return request.offset > 0 and pool.deepest > request.candidates and len(pool.ranked) > request.offset
 
 
 def _answered(stores: Open, asked: HybridAsked, report: Reporter) -> hits.Answered:
@@ -207,9 +217,10 @@ def _answered(stores: Open, asked: HybridAsked, report: Reporter) -> hits.Answer
     query = query_vector(models, request.query) if embedded else None
     if query is not None:
         alike_or_by_keywords(stores, models.name, query)
-    ranked, cut = _ranked(stores, asked, query)
+    pool = _ranked(stores, asked, query)
+    ranked = pool.ranked
     plain = [replace(each, hit=replace(each.hit, text=None)) for each in ranked] if request.compact else ranked
-    return hits.shown_of(plain, request, cut=cut)
+    return replace(hits.shown_of(plain, request, cut=pool.cut), ranked_anew=_anew(request, pool))
 
 
 def _checked(request: SearchHybrid) -> None:

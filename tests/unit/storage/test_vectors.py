@@ -16,6 +16,7 @@ from sift.storage.vector_meta import left, model_of, recipe_of, width_held
 from sift.storage.vectors import (
     VectorsPut,
     codes_of,
+    documents_embedded,
     forget_vectors,
     pending,
     put_vectors,
@@ -92,6 +93,27 @@ def test_chunks_waiting_for_vectors_are_found_without_looking_at_those_embedded(
             (waiting,) = pending(transaction, 0, 1024)
         connection.set_progress_handler(None, 0)
         assert waiting.title == "New"
+        assert len(ticks) < 20
+
+
+def test_embedded_documents_are_counted_no_further_than_asked() -> None:
+    many: Round = {f"{n:04}.md": ("", "T", f"w{n}") for n in range(2000)}
+    with tempfile.TemporaryDirectory() as folder, opened_store(Path(folder), 3, SMALL) as connection:
+        applied(connection, [many])
+        ids = chunk_ids(connection, 5000)
+        with writing(connection) as transaction:
+            put_vectors(transaction, ids[:1500], vectors(1500), "m")
+        ticks: list[int] = []
+
+        def tick() -> int:
+            ticks.append(1)
+            return 0
+
+        with reading(connection) as transaction:
+            assert documents_embedded(transaction, 5000) == 1500
+            connection.set_progress_handler(tick, 100)
+            assert documents_embedded(transaction, 3) == 3
+            connection.set_progress_handler(None, 0)
         assert len(ticks) < 20
 
 

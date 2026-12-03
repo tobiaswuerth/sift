@@ -109,20 +109,3 @@ def dropping(paths: Sequence[str]) -> IndexPlan:
     return IndexPlan(
         read=(), too_large=(), drop=gone, kept=(), left_as_indexed=(), emptied=(), forget=gone, unchanged=0
     )
-
-
-def batches(
-    paths: Sequence[str], stats: Mapping[str, Stat], first_files: int, most_files: int, most_bytes: int
-) -> tuple[tuple[str, ...], ...]:
-    done: list[tuple[str, ...]] = []
-    batch: list[str] = []
-    held = 0
-    for path in paths:
-        size = stats[path].size
-        files = min(first_files, most_files) if not done else most_files
-        if batch and (len(batch) == files or held + size > most_bytes):
-            done.append(tuple(batch))
-            batch, held = [], 0
-        batch.append(path)
-        held += size
-    return (*done, tuple(batch)) if batch else tuple(done)

@@ -5,11 +5,15 @@ import struct
 import threading
 from collections.abc import Callable
 from multiprocessing.connection import Connection
+from multiprocessing.synchronize import Barrier
+from multiprocessing.util import Finalize
+from pathlib import Path
 from typing import NoReturn, final, override
 
 from sift.domain.text.documents import Again, Outcome, Refused
 from sift.ingest.files import Identity
 from sift.ingest.readers import ToRead
+from tests.waits import WAITED
 
 CRASHED_EXIT = 3
 FAILED_EXIT = 1
@@ -90,3 +94,23 @@ class StuckWhenUnpickled:
     @override
     def __reduce__(self) -> tuple[Callable[[], bool], tuple[()]]:
         return self.wait, ()
+
+
+def _crossed(barrier: Barrier, folder: Path) -> None:
+    _ = barrier.wait(WAITED)
+    (folder / str(os.getpid())).touch()
+
+
+def _crossing_as_it_ends(barrier: Barrier, folder: Path) -> None:
+    _ = Finalize(None, _crossed, (barrier, folder), exitpriority=0)
+
+
+@final
+class CrossesAsItEnds:
+    def __init__(self, barrier: Barrier, folder: Path) -> None:
+        self.barrier = barrier
+        self.folder = folder
+
+    @override
+    def __reduce__(self) -> tuple[Callable[[Barrier, Path], None], tuple[Barrier, Path]]:
+        return _crossing_as_it_ends, (self.barrier, self.folder)

@@ -26,6 +26,13 @@ def decoded(raw: bytes) -> str:
         return raw.decode("utf-8-sig", "surrogateescape").translate(ANSI)
 
 
+def utf8_text(raw: bytes) -> str | None:
+    try:
+        return raw.decode()
+    except UnicodeDecodeError:
+        return None
+
+
 def _newlines(held: str) -> tuple[str, str]:
     kept = CARRIAGE_RETURN if held.endswith(CARRIAGE_RETURN) else ""
     return held[: len(held) - len(kept)].replace(WINDOWS_NEWLINE, NEWLINE), kept

@@ -52,11 +52,12 @@ fn a_query_of_leaves_alone_is_flat_or_a_conjunction_and_one_nested_is_neither() 
 
 #[test]
 fn a_query_may_hold_where_its_kept_parts_may_and_counts_only_the_leaves_that_hold() -> Result<(), String> {
-    let present = [
+    let masks = [
         vec![true, true, false, false],
         vec![true, false, true, false],
         vec![true, true, true, true],
     ];
+    let present = [vec![0, 1], vec![0, 2], vec![0, 1, 2, 3]];
     let nodes = vec![
         Node::Leaf(0),
         Node::Leaf(1),
@@ -66,17 +67,13 @@ fn a_query_may_hold_where_its_kept_parts_may_and_counts_only_the_leaves_that_hol
         Node::Not([3, 4]),
     ];
     let told = expression(nodes, Node::Or(vec![2, 5]), 3)?;
-    assert_eq!(told.may_hold(&present), [true, true, true, true]);
+    assert_eq!(told.may_hold(&masks), [true, true, true, true]);
     let (holds, counting) = told.counted(&present);
-    assert_eq!(holds, [true, true, false, true]);
-    let want = [
-        (0, vec![true, false, false, false]),
-        (1, vec![true, false, false, false]),
-        (2, vec![false, true, false, true]),
-    ];
+    assert_eq!(holds, [0, 1, 3]);
+    let want = [(0, vec![0]), (1, vec![0]), (2, vec![1, 3])];
     assert_eq!(counting, want);
     let all = expression(leaves(3), Node::And(vec![0, 1, 2]), 3)?;
-    assert_eq!(all.may_hold(&present), [true, false, false, false]);
+    assert_eq!(all.may_hold(&masks), [true, false, false, false]);
     assert_eq!(Expression::new(leaves(1), 1)?.may_hold(&[]), Vec::<bool>::new());
     Ok(())
 }

@@ -1,7 +1,7 @@
 import gc
 import shutil
 import tracemalloc
-from collections.abc import Generator, Iterable, Iterator, Sequence
+from collections.abc import Generator, Iterable, Iterator
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
@@ -11,7 +11,7 @@ import pytest
 
 from sift.api.collections import AddCollection
 from sift.api.embedding import EmbedCollections
-from sift.api.events import Event, Finished, Noted, Phase, PhaseDone, PhaseStarted
+from sift.api.events import Event, FilesKept, Finished, Noted, Phase, PhaseDone, PhaseStarted
 from sift.api.indexing import IndexCollections, Indexed
 from sift.app.collections import add
 from sift.app.embedding import embed
@@ -21,7 +21,7 @@ from sift.domain.text.documents import Conversion, Converted, FileRead, Outcome
 from sift.domain.text.notes import FRONT_MATTER_TOO_LONG, MOST_HEAD
 from sift.ingest.files import CHANGED, Identity, pieces_of
 from sift.ingest.readers import ToRead, read_file
-from sift.ingest.sandbox import FileReading
+from sift.ingest.sandbox import FileReading, Lull
 from sift.storage.catalog import known_collections
 from sift.storage.database import Batches
 from sift.storage.documents import stored
@@ -202,7 +202,7 @@ def test_files_read_are_written_once_their_text_passes_what_a_write_holds(tmp_pa
     def watched() -> Generator[FileReading]:
         with in_process(partial(read_file, converting=_wordy)) as read:
 
-            def each(asked: Sequence[ToRead]) -> Iterator[tuple[int, Outcome]]:
+            def each(asked: Iterable[ToRead]) -> Iterator[tuple[int, Outcome] | Lull]:
                 for found in read(asked):
                     seen.append(_counted(home))
                     yield found
@@ -235,7 +235,7 @@ def test_files_written_are_let_go_however_many_a_batch_holds(tmp_path: Path, hom
     def watched() -> Generator[FileReading]:
         with in_process(partial(read_file, converting=_large)) as read:
 
-            def each(asked: Sequence[ToRead]) -> Iterator[tuple[int, Outcome]]:
+            def each(asked: Iterable[ToRead]) -> Iterator[tuple[int, Outcome] | Lull]:
                 for found in read(asked):
                     seen.append(_large_read_alive())
                     yield found
@@ -244,6 +244,43 @@ def test_files_written_are_let_go_however_many_a_batch_holds(tmp_path: Path, hom
 
     assert indexed(home, Limits(most_characters_a_write=100_000), Readers(clock=later, files=watched)).added == 12
     assert max(seen) <= 3
+
+
+@pytest.mark.parametrize(
+    "limits, kept",
+    [
+        (Limits(most_files_a_write=1, most_bytes_a_write=1), [1, 2, 3, 4, 5]),
+        (Limits(first_files_a_write=1, most_files_a_write=2), [1, 3, 5]),
+        (Limits(first_files_a_write=1, most_bytes_a_write=40), [1, 3, 5]),
+        (Limits(first_files_a_write=9, most_files_a_write=9, most_bytes_a_write=32), [1, 3, 5]),
+    ],
+    ids=["a file a write", "files a write", "bytes a write", "bytes up to the most"],
+)
+def test_the_readers_are_given_every_document_in_one_stream_however_little_a_write_holds(
+    tmp_path: Path, home: Path, limits: Limits, kept: list[int]
+) -> None:
+    root = tmp_path / "papers"
+    for n in range(4):
+        write(root / f"p{n}.pdf", f"%PDF-1.4 paper {n}")
+    write(root / "note.md", "# Note")
+    add(home, AddCollection(str(root)))
+    given: list[int] = []
+
+    @contextmanager
+    def watched() -> Generator[FileReading]:
+        with in_process(partial(read_file, converting=_wordy)) as read:
+
+            def each(asked: Iterable[ToRead]) -> Iterator[tuple[int, Outcome] | Lull]:
+                listed = list(asked)
+                given.append(len(listed))
+                return read(listed)
+
+            yield each
+
+    said: list[Event] = []
+    assert indexed(home, limits, Readers(clock=later, files=watched), said).added == 5
+    assert given == [4]
+    assert [each.files for each in said if isinstance(each, FilesKept)] == kept
 
 
 def test_a_note_whose_front_matter_is_too_long_for_fields_is_stored_and_listed_with_why(

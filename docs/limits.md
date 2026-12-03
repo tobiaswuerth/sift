@@ -45,6 +45,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.app.scans` | `Scanning.most_pages` | `MOST_PAGES` |
 | `sift.app.vector_candidates` | `MOST_WIDER` | `WIDER**2` |
 | `sift.domain.codec.codes` | `WORD_BYTES` | `8` |
+| `sift.domain.codec.codes` | `MOST_JOINED_BYTES` | `64 << 20` |
 | `sift.domain.codec.codes` | `MOST_BITS` | `int(np.iinfo(np.uint16).max)` |
 | `sift.domain.codec.shape` | `MOST_RANGE_SHIFT` | `8` |
 | `sift.domain.codec.shape` | `MOST_BLOCK` | `1 << 12` |
@@ -57,6 +58,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.domain.query.grammar` | `MOST_WORDS` | `1000` |
 | `sift.domain.query.grammar` | `MOST_QUERY_CHARS` | `100_000` |
 | `sift.domain.query.grammar` | `MOST_ECHOED` | `60` |
+| `sift.domain.query.grammar` | `MOST_SPELLED_LENGTH` | `300` |
 | `sift.domain.query.grammar` | `FEWEST_RELAXED` | `2` |
 | `sift.domain.rank.bm25` | `LEAST_IDF` | `1e-6` |
 | `sift.domain.rank.hybrid` | `FEWEST_TO_CUT` | `3` |
@@ -77,11 +79,13 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.domain.text.records` | `MOST_RECORD_CHARACTERS` | `64 << 20` |
 | `sift.domain.text.scans` | `MOST_PAGES` | `50` |
 | `sift.domain.text.tokens` | `MOST_FIELD_CHARACTERS` | `1 << 20` |
+| `sift.domain.text.web_pages` | `PRESCAN_BYTES` | `1_024` |
 | `sift.inference.accelerator` | `LEAST_BUDGET` | `2 * GIB` |
 | `sift.inference.batches` | `MOST_BATCHES_AHEAD` | `2` |
 | `sift.inference.batches` | `WAITED_SECONDS` | `600.0` |
 | `sift.inference.hub` | `STAMP_BYTES` | `8` |
 | `sift.inference.local` | `MOST_TOKENS` | `1024` |
+| `sift.inference.local` | `MOST_CHARS_PER_TOKEN` | `8` |
 | `sift.inference.local` | `IDLE_SECONDS` | `300.0` |
 | `sift.inference.remote` | `MOST_TEXTS` | `256` |
 | `sift.inference.remote` | `CONNECT_SECONDS` | `10.0` |
@@ -89,17 +93,20 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.inference.remote` | `SHOWN_BYTES` | `200` |
 | `sift.inference.remote` | `HALF_BYTES` | `2` |
 | `sift.ingest.converter` | `MOST_COMPRESSION` | `10_000` |
+| `sift.ingest.feed` | `MOST_LOOKED_AHEAD` | `1_000` |
+| `sift.ingest.files` | `PIECE_BYTES` | `64 << 10` |
 | `sift.ingest.ignore` | `MOST_IGNORE_BYTES` | `1 << 20` |
 | `sift.ingest.links` | `MOST_HOPS` | `40` |
 | `sift.ingest.mail` | `MOST_NESTED` | `50` |
 | `sift.ingest.readers` | `MOST_TEXT` | `100_000_000` |
 | `sift.ingest.records` | `MARK_BYTES` | `4` |
 | `sift.ingest.sandbox` | `MOST_WORKERS` | `30` |
-| `sift.ingest.sandbox` | `MOST_ANSWER_BYTES` | `2 << 30` |
 | `sift.ingest.sandbox` | `HEARD_SECONDS` | `1.0` |
 | `sift.ingest.sandbox` | `Patience.base_seconds` | `600.0` |
 | `sift.ingest.sandbox` | `Patience.start_seconds` | `120.0` |
 | `sift.ingest.sandbox` | `Patience.stop_seconds` | `10.0` |
+| `sift.ingest.sandbox` | `Room.most_answer_bytes` | `2 << 30` |
+| `sift.ingest.sandbox` | `Room.most_reading_bytes` | `64 << 20` |
 | `sift.interfaces.cli.logs` | `MOST_OLD_LOGS` | `3` |
 | `sift.interfaces.cli.logs` | `MOST_LOGS_KEPT` | `20` |
 | `sift.interfaces.cli.logs` | `LogLimits.most_bytes` | `16 << 20` |
@@ -127,6 +134,8 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.endpoint` | `LOOK_EVERY_SECONDS` | `0.05` |
 | `sift.interfaces.server.gate` | `ALONE_PATIENCE_SECONDS` | `300.0` |
 | `sift.interfaces.server.gate` | `LOOK_SECONDS` | `0.2` |
+| `sift.interfaces.server.listening` | `MOST_SOCKETS` | `384` |
+| `sift.interfaces.server.listening` | `MOST_REFUSED_AT_ONCE` | `64` |
 | `sift.interfaces.server.open_files` | `MOST_OPEN_FILES` | `10_240` |
 | `sift.interfaces.server.progress` | `PROGRESS_EVERY_SECONDS` | `0.1` |
 | `sift.interfaces.server.proxy` | `IDLE_SECONDS` | `900` |
@@ -153,13 +162,19 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.web.view` | `MOST_FOLDERS_DEEP` | `256` |
 | `sift.interfaces.worker.app` | `MOST_BODY` | `32 << 20` |
 | `sift.interfaces.worker.app` | `BODY_SECONDS` | `300.0` |
+| `sift.interfaces.worker.app` | `REFUSED_BODY_SECONDS` | `5.0` |
 | `sift.interfaces.worker.app` | `MOST_NESTING` | `4` |
 | `sift.interfaces.worker.keys` | `TOKEN_BYTES` | `32` |
 | `sift.interfaces.worker.serving` | `GRACE_SECONDS` | `10` |
 | `sift.interfaces.worker.serving` | `KEEP_ALIVE_SECONDS` | `5` |
+| `sift.interfaces.worker.serving` | `HANDSHAKE_SECONDS` | `5` |
+| `sift.interfaces.worker.serving` | `SHUTDOWN_SECONDS` | `5` |
 | `sift.interfaces.worker.serving` | `MOST_CONNECTIONS` | `64` |
 | `sift.interfaces.worker.serving` | `Lend.grace_seconds` | `GRACE_SECONDS` |
 | `sift.interfaces.worker.serving` | `Lend.keep_alive_seconds` | `KEEP_ALIVE_SECONDS` |
+| `sift.interfaces.worker.serving` | `Lend.handshake_seconds` | `HANDSHAKE_SECONDS` |
+| `sift.interfaces.worker.serving` | `Lend.shutdown_seconds` | `SHUTDOWN_SECONDS` |
+| `sift.interfaces.worker.serving` | `Lend.refused_body_seconds` | `REFUSED_BODY_SECONDS` |
 | `sift.retrieval.keyword.search` | `Tuning.most_batch` | `4096` |
 | `sift.retrieval.keyword.search` | `Tuning.most_read` | `10_000_000` |
 | `sift.retrieval.keyword.search` | `Tuning.most_expansions` | `100_000` |
@@ -178,6 +193,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.storage.readers` | `FEWEST_ROWS_AHEAD` | `16` |
 | `sift.storage.readers` | `MOST_READERS_AHEAD` | `32` |
 | `sift.storage.readers` | `WAITED_SECONDS` | `600.0` |
+| `sift.storage.vectors` | `MOST_WAITING_LISTED` | `4_096` |
 | `sift.storage.writer` | `MOMENT_SECONDS` | `0.5` |
 | `sift.storage.writer` | `ASK_AGAIN_SECONDS` | `0.05` |
 | `native::hamming` | `WORD_BYTES` | `8` |

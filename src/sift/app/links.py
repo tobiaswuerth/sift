@@ -163,10 +163,10 @@ def _unresolved(collection: str, transaction: Reading) -> list[tuple[str, list[s
     ]
 
 
-def unresolved(home: Path, request: ListUnresolved) -> Unresolved:
+def unresolved(home: Path, request: ListUnresolved, *, audience: Audience = Audience.PEOPLE) -> Unresolved:
     found: list[tuple[str, list[str]]] = []
     passed: list[Notice] = []
-    for one in searchable(home, request.collections, Audience.PEOPLE):
+    for one in searchable(home, request.collections, audience):
         try:
             found += read_in(one, partial(_unresolved, one.name))
         except StoreUnavailableError as error:

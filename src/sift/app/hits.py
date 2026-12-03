@@ -27,6 +27,7 @@ class Answered:
     more: bool = False
     loosened: bool = False
     unheld: tuple[Notice, ...] = ()
+    ranked_anew: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +153,7 @@ def result(stores: Open, answered: Answered, scored_by: ScoredBy) -> SearchResul
         left_out=left_out,
         more=answered.more,
         loosened=answered.loosened,
+        ranked_anew=answered.ranked_anew,
         scored_by=scored_by,
     )
 

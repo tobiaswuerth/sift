@@ -5,11 +5,21 @@ How sift stores what it reads and how each search ranks it. The measurements beh
 
 ## Reading and storing
 
-- `sift index` lists a collection's folder and compares each file by modification time and size, so unchanged files
-  cost nothing. Documents, PDFs and mails are read in reader processes with a time limit (ten minutes, and a second
-  more for every 100 KB), since a converter's native code can crash or hang; a file that does is skipped and
-  reported, and read again once it changes. JSON Lines are read in the indexing process, a batch at a time, whatever
-  the file's size, and only the records that changed are stored again.
+- `sift index` lists a collection's folder and compares each file by modification time and size, so unchanged files cost
+  nothing. Documents, PDFs and mails are read in reader processes with a time limit (ten minutes, and a second more for
+  every 100 KB), since a converter's native code can crash or hang; a file that does is skipped and reported, and read
+  again once it changes. The readers take a next file as they finish and hold at most 64 MB of files at a time (a larger
+  file alone), so that no reader waits for the slowest file of others; the indexing process describes each file to them
+  only as a reader is free for it. A file that does not fit waits first in line, and a file among the next 999 passes
+  it (only then are more files described than there are readers) when it fits beside the files being read and leaves
+  room for the waiting file beside the others that passed it, so that the waiting file starts as soon as the files read
+  before it end, and files that fit go on being read beside one that hangs; no file passes one larger than 64 MB, which
+  is read alone once the files before it end, the other readers waiting meanwhile. What the readers read is written as
+  it comes, in writes of at most 1,000 files and 64 MB, and a write also ends once no reader has said anything for a
+  second, so that what answered is not held back by documents whose readers hang. Notes are read in the indexing
+  process: the first write holds notes before any reader answers, and more are written whenever no reader has an answer
+  ready, so that a slow document holds back no note, and an index stopped keeps what it wrote. JSON Lines are read in
+  the indexing process, a batch at a time, whatever the file's size, and only the records that changed are stored again.
 - Text becomes passages of at most 3,000 characters on line boundaries, preferring headings, each overlapping the one
   before by up to 300.
 - Each collection is one SQLite database (a store) in WAL mode: documents and their text, stored once (passages are
@@ -45,7 +55,10 @@ diacritics removed, reproduced exactly as a table of every code point's separato
 - BM25 (k1 1.2, b 0.75) over each passage with its document's title and front-matter values. A query is answered by
   Block-Max Pruning ([Mallia et al. 2024](https://arxiv.org/abs/2405.01117)): the summed best scores of a range bound
   every passage in it, so ranges are scored best bound first until none left can beat the k-th best. Words that
-  together cannot reach it are read only where the others bring a passage within reach.
+  together cannot reach it are read only where the others bring a passage within reach. In a batch of ranges, each word
+  adds its scores to one sum for each passage that holds a word, so a batch costs what its postings hold, not its words
+  times its passages; a word read late, and each word of an AND after its rarest, keeps its scores only where a passage
+  is still in reach.
 - The scoring runs in the compiled extension without holding Python's interpreter lock, so searches running at once
   score side by side. It asks Python only for what the store holds: the blocks and lengths a batch of ranges needs,
   read once a search and kept decoded in the extension's memory, and the documents of the passages it ranks. The home
@@ -73,14 +86,52 @@ diacritics removed, reproduced exactly as a table of every code point's separato
   cores, reading them where they lie. The nearest 10,000 are ranked again by the query's own floats against their bits,
   and the best 1,000 are scored exactly with their vectors. A search for more than 250 hits scores four times as many as
   it asks for, rounded up to a thousand, and shortlists ten times that.
+- The home process keeps each store's codes for the searches after, while the same file lies at the store's path. It
+  takes the file's device and inode before it opens the store and after: where they differ, or the file is gone, the
+  search reads the codes of its snapshot whole and does not keep them, and the codes of a file put in its place later
+  are read whole. A file overwritten in place, or one given the device and inode of the file before it (an inode reused,
+  or a file system that gives every file the same), is told from it by the counts of its vectors alone: changes, vectors
+  written and vectors stored. Where vectors were only added since, each of the three counts grown by as many, it reads
+  only the codes of passages that then had none. It lists up to 4,096 passages that waited for a vector below the last
+  code held; it reads the codes of the first of those by their ids and every code from the next on, passing over the
+  codes held there, and reads as many by id as costs least: a read by id costs about as much as five codes read in
+  order. So it reads again at most five codes held for each passage listed, and where more than 4,096 waited, also every
+  code held from the 4,097th of them on. It holds them as parts beside the codes it read whole, which are never copied,
+  with the ids of their passages in the same parts, each part in the order of its ids; the parts added last are joined
+  into one once each before is no larger than those after it, but never into one of more than 64 MiB of codes. So the
+  parts stay few, an append copies only the codes and ids of the part it joins, and a read of those added looks only at
+  the ids held from where it starts. While they are joined, a store's codes take at most 64 MiB more, plus 16 bytes for
+  each passage joined (its id in the new part and its place in the parts joined) and two batches of 65,536 codes as they
+  are copied; sorting the ids before that takes 25 bytes a passage. A passage the model failed on costs the search after
+  it is embedded its own code and at most five of the codes held after it, and a search while `sift embed` runs from
+  scratch reads the codes embedded since the search before, at most the others of the 16,384 passages it is embedding,
+  and five more for each passage below them the model failed on, while at most 4,096 of those wait. Once a vector is
+  replaced or removed, the next search reads every code again. A copy with the counts of the codes held, or with those
+  that adding vectors to them gives, is taken for their file: it is served the codes held, and those read for the
+  vectors added, until a vector is replaced or removed, another file lies at the path, the home process starts again, or
+  the codes are let go. A read of the codes added keeps the codes held, unless it finds more or fewer codes not held
+  than vectors were added, and then reads them whole. A search fixes its snapshot with its first statement, which reads
+  the counts of the store's vectors, and takes a ticket right after it, both under a lock of the store held for just
+  those two steps, so the tickets of a store's searches run in the order of their snapshots. Codes are held under the
+  ticket of the search whose snapshot they were read from, and only a search with a later ticket may replace or extend
+  them. One with an earlier ticket keeps nothing: it takes the newest codes, or the codes held just before them, which
+  share all their parts but the last joined, where its snapshot is theirs; else it reads only the codes added to either
+  since, or reads its own whole, and it waits on no other search of the store. Each that reads its own whole holds that
+  copy until it ends: one copy for each that runs at once. One with a later ticket that finds counts neither theirs nor
+  theirs with vectors added, as an older copy put over the store in place gives, reads the codes whole and keeps them.
 - A filter on front matter is checked for the nearest candidates first, a batch at a time, until enough pass; one that
   lets few through is listed instead.
 
 ## Hybrid search, similar documents and results
 
 - **Hybrid search** (`sift query`, and the MCP tool `search` in its default mode): the best 40 keyword and 40
-  semantic candidates (or `k`, if more) are reranked together by a cross-encoder, which reads each candidate's title,
-  the front-matter values sharing a word with the query (an author, an id), and the passage.
+  semantic candidates are reranked together by a cross-encoder, which reads each candidate's title, the front-matter
+  values sharing a word with the query (an author, an id), and the passage. A page takes one more than its offset plus
+  `k` of each where that reaches the candidates, and twice as many, round by round, while copies of one work collapse
+  them to no more than its offset plus `k` works; where that brings in more, the page is ranked anew among them, may
+  repeat or skip hits of the pages before, and says so (`ranked_anew`). The query and each candidate reach the
+  reranker cut to 8 characters per token it reads (8,192 for 1,024 tokens): prose holds 3 to 4 per token, so the cut
+  leaves what it reads as it was, and a long query costs no more than its window.
 - **The blend:** a candidate's score is the reranker's plus half its cosine with the query, scaled to the reranker's
   spread over the candidates, so one weight fits any reranker. Candidates whose front matter the query names get the
   best cosine, since the embedding never sees front matter. A reranker alone ranks scientific text worse than the
@@ -103,6 +154,9 @@ and go without the notes linking to them being read again.
   and the vectors' codes, and answers MCP, the UI and the CLI's commands. Searches run side by side, and beside an
   index or an embed, whose transactions they read past; only removing or moving a collection waits for the searches
   reading its store.
+- The models run one batch at a time. A search's question and its candidates to rerank go before an embed's next
+  batch, so a search waits for at most the batch running; while the model compiles, searches run it as it is, and it
+  stays on the GPU, however long it was idle, until it is compiled.
 - The queries of one MCP `search` call run at the same time, each within the call's budget, and the questions waiting
   to be embedded reach the model in one batch.
 - A search reads the rows it needs from a store (exact vectors, the owners of passages, passages, fields and texts)
@@ -112,6 +166,9 @@ and go without the notes linking to them being read again.
   would without them.
 - On Linux and macOS, `sift serve` raises its soft limit of open files to 10,240, or to the hard limit if that is
   lower, as many searches at once over many collections hold many store files open.
+- It serves on asyncio's selector loop, whose listening socket outlives a failed accept, and keeps at most 384
+  connections open: past them it closes each as it is accepted, as the selector on Windows watches at most 512
+  sockets. `sift worker` does the same, and raises its limit of open files as `sift serve` does.
 - It keeps the embeddings of the last 256 questions and, until anything is written, the results of the last 32
   searches.
 - The UI is rendered on the server, page by page, and runs no scripts.

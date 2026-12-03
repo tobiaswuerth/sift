@@ -12,7 +12,8 @@ from sift.api.errors import ModelUnavailableError
 from sift.domain.text.scans import looping, without_loop, worth_reading
 from sift.inference.accelerator import CACHES, MACHINE, Device, Machine, emptied
 from sift.inference.hub import OCR_MODEL, hub
-from sift.inference.local import cache_first, loading, this_device, within_memory
+from sift.inference.local import this_device
+from sift.inference.unavailable import cache_first, loading, within_memory
 
 NEW_TOKENS = 4096
 LOOP_STEP = 16

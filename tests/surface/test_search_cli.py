@@ -70,6 +70,7 @@ def test_search_answers_in_json_when_asked(settings: Settings, notes: Path) -> N
         "left_out": [],
         "more": False,
         "loosened": False,
+        "ranked_anew": False,
         "scored_by": "keywords",
     }
 

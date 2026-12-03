@@ -9,29 +9,21 @@ import sys
 import threading
 import time
 import traceback
-from collections import deque
-from collections.abc import Callable, Generator, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass, field
+from enum import Enum
 from multiprocessing.process import BaseProcess
-from pathlib import Path
 from typing import Protocol, cast
 
 from sift.domain.text.documents import Again, Outcome, Refused, stopped
+from sift.ingest.feed import BeingRead, Feed, FileTask
 from sift.ingest.pictured import Pictured, ToPicture
 from sift.ingest.pictures import picture
 from sift.ingest.readers import ToRead, read_file
 
-
-class FileTask(Protocol):
-    @property
-    def path(self) -> Path: ...
-
-    @property
-    def size(self) -> int: ...
-
-
-type Answering[A, B] = Callable[[Sequence[A]], Iterator[tuple[int, B | Refused]]]
+type Reply[B] = tuple[int, B | Refused]
+type Answering[A, B] = Callable[[Iterable[A]], Iterator[Reply[B] | Lull]]
 type ReadOne = Callable[[ToRead], Outcome]
 type FileReading = Answering[ToRead, Outcome]
 type OpenReading = Callable[[], AbstractContextManager[FileReading]]
@@ -44,12 +36,16 @@ READY = "ready"
 BEGAN = "began"
 ORPHANED = 4
 MOST_WORKERS = 30
-MOST_ANSWER_BYTES = 2 << 30
 HEARD_SECONDS = 1.0
 
 
 class ReaderFailedError(Exception):
     pass
+
+
+class Lull(Enum):
+    NOTHING_READY = "no reader has an answer ready"
+    NOTHING_HEARD = "no reader said anything while the readers were waited for"
 
 
 class _Channel(Protocol):
@@ -77,6 +73,15 @@ PATIENCE = Patience()
 
 
 @dataclass(frozen=True, slots=True)
+class Room:
+    most_answer_bytes: int = 2 << 30
+    most_reading_bytes: int = 64 << 20
+
+
+ROOM = Room()
+
+
+@dataclass(frozen=True, slots=True)
 class _Raised:
     error: str
 
@@ -86,6 +91,7 @@ class _Task[A]:
     at: int
     asked: A
     deadline: float
+    passed: int | None
 
 
 def came_to_no_end(seconds: float) -> Refused:
@@ -117,6 +123,10 @@ def usable_cpus() -> int:
 
 def reader_processes(most: int, cpus: int | None) -> int:
     return min(most, max(1, (cpus or 2) - 1))
+
+
+def answered[B](answers: Iterable[Reply[B] | Lull]) -> Iterator[Reply[B]]:
+    return (each for each in answers if not isinstance(each, Lull))
 
 
 def _message(channel: _Channel) -> object:
@@ -184,10 +194,13 @@ class _Worker[A]:
     began: bool = False
 
 
-def _stopped[A](worker: _Worker[A], seconds: float) -> None:
+def _let_go[A](worker: _Worker[A]) -> None:
     worker.asked.close()
     if worker.task is not None or not worker.greeting.said.is_set():
         worker.process.kill()
+
+
+def _joined[A](worker: _Worker[A], seconds: float) -> None:
     worker.process.join(seconds)
     if worker.process.is_alive():
         worker.process.kill()
@@ -203,16 +216,15 @@ def _settled(greeting: _Greeting, deadline: float, clock: Callable[[], float]) -
     return True
 
 
-@dataclass(slots=True)
-class _Reading[A: FileTask]:
-    todo: deque[tuple[int, A]]
-    again: set[int] = field(default_factory=set[int])
+def _next_heard(heard: "queue.Queue[Heard]", seconds: float) -> Heard | None:
+    try:
+        return heard.get(timeout=seconds)
+    except queue.Empty:
+        return None
 
-    def back(self, task: _Task[A]) -> None:
-        if task.at in self.again:
-            raise ReaderFailedError(f"reader processes ended twice before they began reading {task.asked.path}")
-        self.again.add(task.at)
-        self.todo.appendleft((task.at, task.asked))
+
+def _being_read[A: FileTask](workers: Iterable[_Worker[A]]) -> list[BeingRead]:
+    return [BeingRead(task.asked.size, task.passed) for each in workers if (task := each.task) is not None]
 
 
 @dataclass(slots=True)
@@ -220,7 +232,7 @@ class _Pool[A: FileTask, B]:
     read: Callable[[A], B]
     patience: Patience
     most: int
-    most_answer_bytes: int
+    room: Room
     clock: Callable[[], float]
     workers: dict[int, _Worker[A]] = field(default_factory=dict[int, _Worker[A]])
     heard: "queue.Queue[Heard]" = field(default_factory=queue.Queue[Heard])
@@ -232,7 +244,7 @@ class _Pool[A: FileTask, B]:
         for _ in range(count):
             asked_there, asked = context.Pipe(duplex=False)
             answers, answers_there = context.Pipe(duplex=False)
-            arguments = (asked_there, answers_there, self.read, self.most_answer_bytes)
+            arguments = (asked_there, answers_there, self.read, self.room.most_answer_bytes)
             process = context.Process(target=_serve, args=arguments, daemon=True)
             process.start()
             asked_there.close()
@@ -257,38 +269,43 @@ class _Pool[A: FileTask, B]:
 
     def _dropped(self, worker: _Worker[A]) -> None:
         _ = self.workers.pop(worker.number)
-        _stopped(worker, self.patience.stop_seconds)
+        _let_go(worker)
+        _joined(worker, self.patience.stop_seconds)
 
-    def _given(self, todo: deque[tuple[int, A]]) -> None:
-        for worker in [each for each in self.workers.values() if each.task is None][: len(todo)]:
-            at, asked = todo.popleft()
-            worker.task, worker.began = _Task(at, asked, self.clock() + self.patience.seconds(asked.size)), False
+    def _given(self, feed: Feed[A]) -> None:
+        for worker in [each for each in self.workers.values() if each.task is None]:
+            if (given := feed.given(_being_read(self.workers.values()), self.room.most_reading_bytes)) is None:
+                return
+            at, asked, passed = given
+            worker.task = _Task(at, asked, self.clock() + self.patience.seconds(asked.size), passed)
+            worker.began = False
             with suppress(OSError):
                 worker.asked.send(asked)
 
-    def _overdue(self) -> Iterator[tuple[int, B | Refused]]:
+    def _overdue(self) -> Iterator[Reply[B]]:
         now = self.clock()
         for worker in list(self.workers.values()):
             if (task := worker.task) is not None and now >= task.deadline:
                 self._dropped(worker)
                 yield task.at, came_to_no_end(self.patience.seconds(task.asked.size))
 
-    def _ended(self, worker: _Worker[A], reading: _Reading[A]) -> tuple[int, B | Refused] | None:
+    def _ended(self, worker: _Worker[A], feed: Feed[A]) -> Reply[B] | None:
         task, began = worker.task, worker.began
         self._dropped(worker)
         if task is None:
             return None
         if not began:
-            reading.back(task)
+            if not feed.back(task.at, task.asked):
+                raise ReaderFailedError(f"reader processes ended twice before they began reading {task.asked.path}")
             return None
         return task.at, stopped(ENDED)
 
-    def _answer(self, number: int, message: object, reading: _Reading[A]) -> tuple[int, B | Refused] | None:
+    def _answer(self, number: int, message: object, feed: Feed[A]) -> Reply[B] | None:
         worker = self.workers.get(number)
         if worker is None:
             return None
         if message is None:
-            return self._ended(worker, reading)
+            return self._ended(worker, feed)
         task = cast("_Task[A]", worker.task)
         if message == BEGAN:
             worker.began = True
@@ -305,32 +322,38 @@ class _Pool[A: FileTask, B]:
         nearest = min(task.deadline for worker in self.workers.values() if (task := worker.task) is not None)
         return min(HEARD_SECONDS, max(0.0, nearest - self.clock()))
 
-    def files(self, asked: Sequence[A]) -> Iterator[tuple[int, B | Refused]]:
-        reading = _Reading(deque(enumerate(asked)))
-        while reading.todo or self._busy():
-            if (wanted := min(self.most, self._busy() + len(reading.todo)) - len(self.workers)) > 0:
+    def files(self, asked: Iterable[A]) -> Iterator[Reply[B] | Lull]:
+        feed = Feed(enumerate(asked))
+        while self._busy() or feed.ahead(1):
+            reading = _being_read(self.workers.values())
+            fitting = feed.together(reading, self.most - len(reading), self.room.most_reading_bytes)
+            if (wanted := len(reading) + fitting - len(self.workers)) > 0:
                 self._started(wanted)
-            self._given(reading.todo)
-            try:
-                number, message = self.heard.get(timeout=self._waited())
-            except queue.Empty:
+            self._given(feed)
+            if self.heard.empty():
+                yield Lull.NOTHING_READY
+            if (heard := _next_heard(self.heard, self._waited())) is None:
                 yield from self._overdue()
-                continue
-            if (answer := self._answer(number, message, reading)) is not None:
+                yield Lull.NOTHING_HEARD
+            elif (answer := self._answer(*heard, feed)) is not None:
                 yield answer
 
     def ended(self) -> None:
-        for worker in list(self.workers.values()):
-            self._dropped(worker)
+        workers = list(self.workers.values())
+        self.workers.clear()
+        for worker in workers:
+            _let_go(worker)
+        for worker in workers:
+            _joined(worker, self.patience.stop_seconds)
 
 
 @contextmanager
 def _sandboxed[A: FileTask, B](
-    read: Callable[[A], B], patience: Patience, workers: int, clock: Callable[[], float], most_answer_bytes: int
+    read: Callable[[A], B], patience: Patience, workers: int, clock: Callable[[], float], room: Room
 ) -> Generator[Answering[A, B]]:
     if workers < 1:
         raise ValueError(f"a sandbox of {workers} reader processes reads nothing: give it one at least")
-    pool = _Pool(read, patience, reader_processes(workers, usable_cpus()), most_answer_bytes, clock)
+    pool = _Pool(read, patience, reader_processes(workers, usable_cpus()), room, clock)
     try:
         yield pool.files
     finally:
@@ -342,12 +365,12 @@ def sandboxed(
     patience: Patience = PATIENCE,
     workers: int = MOST_WORKERS,
     clock: Callable[[], float] = time.perf_counter,
-    most_answer_bytes: int = MOST_ANSWER_BYTES,
+    room: Room = ROOM,
 ) -> AbstractContextManager[FileReading]:
-    return _sandboxed(read, patience, workers, clock, most_answer_bytes)
+    return _sandboxed(read, patience, workers, clock, room)
 
 
 def picturing(
     patience: Patience = PATIENCE, clock: Callable[[], float] = time.perf_counter
 ) -> AbstractContextManager[Picturing]:
-    return _sandboxed(picture, patience, 1, clock, MOST_ANSWER_BYTES)
+    return _sandboxed(picture, patience, 1, clock, ROOM)

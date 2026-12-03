@@ -13,13 +13,14 @@ from typing import final, override
 
 from sift.api.fields import Fields, FieldValue
 from sift.domain.text.chunks import chunks
-from sift.domain.text.decoding import decoded
+from sift.domain.text.decoding import decoded, utf8_text
 from sift.domain.text.documents import Convert, Unread
 from sift.domain.text.heads import UnreadableHeadError
 from sift.domain.text.json_values import LONE_SURROGATE, REPLACEMENT, composed_fields
-from sift.domain.text.kinds import CONTROL, FileKind, kind_of
+from sift.domain.text.kinds import CONTROL, FileKind, kind_of, web_page
 from sift.domain.text.markdown import title_of
 from sift.domain.text.notes import Document, digest, file_stem, storable
+from sift.domain.text.web_pages import encoding_named, utf16_sent, web_page_text
 from sift.ingest.nesting import nesting
 
 ADDRESSES = ("from", "to", "cc")
@@ -136,15 +137,27 @@ def plain(html: str) -> str:
     return "\n\n".join(words.paragraphs)
 
 
-def in_charset(raw: bytes, charset: str) -> str | None:
+def _codec(label: str) -> str | None:
     try:
-        if codecs.lookup(charset).name in NO_CHARSETS:
-            return None
-        return raw.decode(charset)
+        return codecs.lookup(label).name
+    except (LookupError, ValueError):
+        return None
+
+
+def _telling(charset: str | None) -> str | None:
+    if charset is None or _codec(charset) in SAYS_NOTHING or encoding_named(charset) in SAYS_NOTHING:
+        return None
+    return charset
+
+
+def in_charset(raw: bytes, charset: str) -> str | None:
+    told = _telling(charset)
+    if told is None or (codec := _codec(told)) is None or codec in NO_CHARSETS:
+        return None
+    try:
+        return raw.decode(told, "replace")
     except LookupError:
         return None
-    except UnicodeError:
-        return None if codecs.lookup(charset).name in SAYS_NOTHING else raw.decode(charset, "replace")
 
 
 def _payload(part: Message) -> bytes:
@@ -230,18 +243,13 @@ def attachment_name(part: MIMEPart) -> str | None:
     return f"{subject or UNNAMED_MAIL}.eml"
 
 
-def _utf8(raw: bytes) -> bool:
-    try:
-        raw.decode()
-    except UnicodeDecodeError:
-        return False
-    return True
-
-
 def as_utf8(raw: bytes, charset: str | None) -> bytes:
-    if not charset or _utf8(raw):
+    if not charset:
         return raw
-    text = in_charset(raw, charset)
+    utf16 = utf16_sent(raw, charset)
+    if utf16 is None and utf8_text(raw) is not None:
+        return raw
+    text = in_charset(raw, utf16 or charset)
     return raw if text is None else _whole(text).encode()
 
 
@@ -258,6 +266,8 @@ def _attachment(part: MIMEPart) -> Attachment | None:
     raw = _payload(part)
     if kind is FileKind.NOTE:
         return Attachment(name, as_utf8(raw, part.get_content_charset()), mail=False)
+    if web_page(name):
+        return Attachment(name, web_page_text(raw, _telling(part.get_content_charset())).encode(), mail=False)
     return Attachment(name, raw, mail=kind is FileKind.MAIL)
 
 

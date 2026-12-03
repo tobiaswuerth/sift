@@ -18,6 +18,7 @@ from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
+from starlette.types import Receive
 
 from sift.api.collections import Audience
 from sift.api.errors import InternalError, InvalidRequestError, NotFoundError, Problem, SiftError, system_failure
@@ -67,6 +68,7 @@ LEFT = InvalidRequestError("the client left before the body of its request came"
 FAILED_REMEDY = "see the home process's log in SIFT_HOME/logs, and report it"
 UNLISTED_AFTER = "the collections could not be listed after %s: nothing of a store stays in memory"
 SPOKEN = MappingProxyType({CONTRACT_HEADER: contract_text(CONTRACT)})
+CLOSING = MappingProxyType({"Connection": "close"})
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -335,10 +337,27 @@ async def body_of(request: Request, *, seconds: float, most: int = MOST_BODY) ->
     return bytes(read)
 
 
+async def drained(receive: Receive, seconds: float) -> None:
+    try:
+        async with asyncio.timeout(seconds):
+            message = await receive()
+            while cast("bool", message.get("more_body", False)):
+                message = await receive()
+    except TimeoutError:
+        return
+
+
+async def _unadmitted(serving: Serving, request: Request) -> Response:
+    await drained(request.receive, serving.body_seconds)
+    refused = _refused(UNAUTHORIZED, 401)
+    refused.headers.update(CLOSING)
+    return refused
+
+
 async def _command(serving: Serving, name: str, handled: Handled, request: Request) -> Response:
     given = (request.headers.get("authorization") or "").encode()
     if not hmac.compare_digest(given, f"Bearer {serving.token}".encode()):
-        return _refused(UNAUTHORIZED, 401)
+        return await _unadmitted(serving, request)
     body = await body_of(request, seconds=serving.body_seconds)
     if isinstance(body, UnreadBody):
         return _refused(body.error, body.status)

@@ -94,15 +94,16 @@ def test_the_worker_takes_a_whole_batch_of_long_passages(worker: LiveWorker) -> 
     assert (status, len(said)) == (200, MOST_TEXTS * 48 * 2)
 
 
-def test_the_worker_refuses_a_request_longer_than_it_reads(worker: LiveWorker) -> None:
-    status, said = asked(worker, "POST", "/embed", b" " * (MOST_BODY + 1))
+@pytest.mark.parametrize("path", ["/embed", "/rerank"])
+def test_the_worker_refuses_a_request_longer_than_it_reads(worker: LiveWorker, path: str) -> None:
+    status, said = asked(worker, "POST", path, b" " * (MOST_BODY + 1))
     assert (status, said.decode()) == (413, f"send at most {MOST_BODY:,} bytes at a time")
 
 
 @pytest.mark.parametrize("authorization", ["", "Bearer wrong", "Basic {token}", "{token}", "Bearer {token}x"])
 def test_the_worker_answers_only_requests_with_its_token(worker: LiveWorker, authorization: str) -> None:
     given = authorization.format(token=worker.running.key.token)
-    for method, path, body in (("GET", "/", None), ("POST", "/embed", {"texts": ["x"]})):
+    for method, path, body in (("GET", "/", None), ("POST", "/embed", {"texts": ["x"]}), ("GET", "/x", None)):
         assert asked(worker, method, path, body, authorization=given) == (401, b"wrong key")
     assert asked(worker, "POST", "/rerank", {"query": "x", "texts": ["x"]}, authorization=given)[0] == 401
 

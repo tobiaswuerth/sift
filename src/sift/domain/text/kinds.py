@@ -14,7 +14,8 @@ class FileKind(Enum):
 
 NOTES = (".md", ".markdown", ".txt")
 RECORDS = (".jsonl", ".ndjson")
-DOCUMENTS = (".pdf", ".docx", ".pptx", ".xlsx", ".odt", ".odp", ".ods", ".rtf", ".epub", ".html", ".htm")
+WEB_PAGES = (".html", ".htm")
+DOCUMENTS = (".pdf", ".docx", ".pptx", ".xlsx", ".odt", ".odp", ".ods", ".rtf", ".epub", *WEB_PAGES)
 MAILS = (".eml",)
 KINDS: Mapping[str, FileKind] = MappingProxyType(
     {
@@ -36,8 +37,16 @@ def windows_cannot_open(name: str, platform: str) -> bool:
     return platform == "win32" and name.endswith((".", " "))
 
 
+def _extension(path: str) -> str:
+    return posixpath.splitext(path)[1].lower()
+
+
 def kind_of(path: str) -> FileKind | None:
-    return KINDS.get(posixpath.splitext(path)[1].lower())
+    return KINDS.get(_extension(path))
+
+
+def web_page(path: str) -> bool:
+    return _extension(path) in WEB_PAGES
 
 
 def streamed(path: str) -> bool:

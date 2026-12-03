@@ -3,7 +3,7 @@ from typing import cast
 import pytest
 
 from sift.api.errors import InternalError
-from sift.api.search import Hit, SearchResult
+from sift.api.search import RANKED_ANEW, RANKED_ANEW_REMEDY, Hit, SearchResult
 from sift.interfaces.acts.acting import answered
 from sift.interfaces.mcp.answers import hits_of
 
@@ -25,6 +25,13 @@ def test_a_hit_keeps_its_text_while_the_answer_has_room_for_it_and_the_rest_are_
     assert shown["notes"] == [
         "the text of 1 hit is left out, as this answer's text is at its 100,000 characters: get them by id and lines"
     ]
+
+
+def test_a_page_ranked_anew_says_so_in_a_note_with_how_to_page_consistently() -> None:
+    hit = Hit("a/x.md", "a", "x.md", "X", 1, 2, 0.5, None)
+    shown, _ = hits_of(SearchResult((hit,), 1, (), ranked_anew=True, scored_by="reranker"))
+    assert (shown["notes"], "ranked_anew" in shown) == ([f"{RANKED_ANEW}; fix: {RANKED_ANEW_REMEDY}"], False)
+    assert "notes" not in hits_of(SearchResult((hit,), 1, (), scored_by="reranker"))[0]
 
 
 def test_an_answer_of_another_kind_is_a_bug_said_to_the_agent() -> None:

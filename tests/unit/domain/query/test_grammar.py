@@ -1,3 +1,4 @@
+import re
 import sqlite3
 from collections.abc import Sequence
 from contextlib import closing
@@ -6,13 +7,23 @@ from typing import cast
 
 import numpy as np
 import pytest
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from sift.api.errors import InvalidRequestError
 from sift.domain.arrays import Mask
 from sift.domain.query.expressions import NOTHING, And, Expression, Leaf, Not, Or, Phrase, Prefix, Term, leaves
-from sift.domain.query.grammar import MOST_DEPTH, MOST_QUERY_CHARS, MOST_WORDS, parsed, relaxed, words_in
+from sift.domain.query.grammar import (
+    MOST_DEPTH,
+    MOST_ECHOED,
+    MOST_QUERY_CHARS,
+    MOST_SPELLED_LENGTH,
+    MOST_WORDS,
+    parsed,
+    relaxed,
+    words_in,
+)
+from sift.domain.text.tokens import tokens
 from tests.examples import few
 from tests.keyword_searches import held_by
 
@@ -109,6 +120,7 @@ def test_a_dash_between_words_is_no_word_and_one_inside_a_word_makes_a_phrase() 
         ("python -java", "'-java': no word starts with -"),
         ("-5", "'-5': no word starts with -"),
         ("a OR -b*", "'-b*': no word starts with -"),
+        ("python --java", "'--java': no word starts with -"),
         ('a "b', "a quote is not closed"),
         ("(a", 'a "(" is not closed'),
         ("a)", 'a ")" closes nothing'),
@@ -138,6 +150,87 @@ def test_a_query_outside_the_grammar_is_refused_with_what_to_write(query: str, p
         parsed(query)
     assert problem in refused.value.message
     assert refused.value.remedy == REMEDIES.get(problem, SYNTAX)
+
+
+LONG = "a" * (MOST_ECHOED + 1)
+LEAF = [
+    *("python -java", "-5", "a OR -b*", "a AND -b", "python --java", "-" * 3 + "x", "a -NOT", "-OR", "-" + LONG),
+    *("-" + "_" * MOST_ECHOED + "x", "report -https://example.org/" + "p" * 50, f"-{LONG}-b", f"-{LONG[2:]}*"),
+]
+NO_LEAF = ["-x*y", "-*a", "-a**", "-a*b*", f"-{LONG}*b"]
+OPERATOR_WORDS = frozenset({"AND", "OR", "NOT"})
+WORDISH = st.one_of(st.sampled_from("ab5_-*.'\N{LATIN SMALL LETTER E WITH ACUTE}"), st.characters())
+
+
+def _minus_remedy(query: str) -> str:
+    try:
+        parsed(query)
+    except InvalidRequestError as refused:
+        return refused.remedy if "no word starts with -" in refused.message else ""
+    return ""
+
+
+def _refused_word(query: str) -> str:
+    return next(each for each in re.split(r'[\s"()\x00]+', query) if each.startswith("-") and tokens(each))
+
+
+def _leaf(word: str) -> Expression:
+    stripped = word.lstrip("-")
+    try:
+        return parsed(stripped.lower() if stripped in OPERATOR_WORDS else stripped)
+    except InvalidRequestError:
+        return NOTHING
+
+
+def _examples(remedy: str) -> list[str]:
+    return re.findall(r'e\.g\. "([^"]*)"', remedy)
+
+
+def _leaves_out(remedy: str, word: str) -> bool:
+    examples = _examples(remedy)
+    return len(examples) == 1 and parsed(examples[0]) == Not(Term("contract"), _leaf(word))
+
+
+def _searches_for(remedy: str, word: str) -> bool:
+    searched: list[str] = re.findall(r'write "([^"]*)" to search for it', remedy)
+    return len(searched) == 1 and parsed(f'"{searched[0]}"') == parsed(f'"{word}"')
+
+
+@pytest.mark.parametrize("query", LEAF)
+def test_the_remedy_for_a_word_after_a_minus_names_a_query_that_leaves_it_out(query: str) -> None:
+    word, remedy = _refused_word(query), _minus_remedy(query)
+    assert _leaves_out(remedy, word)
+    assert _searches_for(remedy, word)
+
+
+@pytest.mark.parametrize("query", NO_LEAF)
+def test_the_remedy_for_a_minus_before_no_word_alone_says_how_to_search_for_it(query: str) -> None:
+    word, remedy = _refused_word(query), _minus_remedy(query)
+    assert _leaf(word) == NOTHING
+    assert _examples(remedy) == []
+    assert _searches_for(remedy, word)
+
+
+def test_the_remedy_for_a_word_too_long_to_write_out_holds_none_of_it() -> None:
+    remedy = _minus_remedy("-" + "a" * (MOST_SPELLED_LENGTH + 1))
+    assert remedy.startswith("write ")
+    assert "e.g." not in remedy
+    assert LONG not in remedy
+
+
+@pytest.mark.parametrize("query", ["-_", "a -_ b", "-" + "_" * 3])
+def test_a_minus_before_no_word_is_left_out_like_other_punctuation(query: str) -> None:
+    assert parsed(query) == parsed(query.replace("_", ""))
+
+
+@few(300)
+@given(st.one_of(st.text(WORDISH, max_size=MOST_ECHOED), st.text(WORDISH, min_size=MOST_ECHOED - 2, max_size=200)))
+def test_every_remedy_for_a_minus_names_queries_read_as_it_says(text: str) -> None:
+    word = re.split(r'[\s"()\x00]', f"-{text}", maxsplit=1)[0]
+    assume(tokens(word))
+    remedy = _minus_remedy(f"-{text}")
+    assert _searches_for(remedy, word)
+    assert _leaves_out(remedy, word) if _leaf(word) != NOTHING else _examples(remedy) == []
 
 
 @pytest.mark.parametrize(
@@ -193,9 +286,22 @@ PREFIX = "end one word of letters and digits with *, e.g. superconduct*"
 REMEDIES = {
     "a quote is not closed": 'close it, or write "" for a quote inside quotes',
     "NEAR is not supported": 'write the words side by side, or as a "phrase"',
-    "'-java': no word starts with -": 'write NOT java to leave out what holds it, or "-java" to search for it',
-    "'-5': no word starts with -": 'write NOT 5 to leave out what holds it, or "-5" to search for it',
-    "'-b*': no word starts with -": 'write NOT b* to leave out what holds it, or "-b*" to search for it',
+    "'-java': no word starts with -": (
+        'write NOT java after the words to search for, to leave out what holds it, e.g. "contract NOT java"; '
+        'or write "-java" to search for it'
+    ),
+    "'-5': no word starts with -": (
+        'write NOT 5 after the words to search for, to leave out what holds it, e.g. "contract NOT 5"; '
+        'or write "-5" to search for it'
+    ),
+    "'-b*': no word starts with -": (
+        'write NOT b* after the words to search for, to leave out what holds it, e.g. "contract NOT b*"; '
+        'or write "-b*" to search for it'
+    ),
+    "'--java': no word starts with -": (
+        'write NOT java after the words to search for, to leave out what holds it, e.g. "contract NOT java"; '
+        'or write "--java" to search for it'
+    ),
     "* ends a prefix": PREFIX,
     "a prefix is one word": PREFIX,
     "+ joins nothing here": 'put the words of a phrase in quotes, e.g. "dark matter"',

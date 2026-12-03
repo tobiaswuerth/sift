@@ -1,6 +1,7 @@
 use crate::lists::{Lists, block, list};
 use crate::postings::{Kept, Postings, Shape, blocks_of, gathered, joined, owned_blocks, ranged};
-use crate::tests::support::{AVERAGE, held_ranges, refused, small};
+use crate::tests::ranged::held_ranges;
+use crate::tests::support::{AVERAGE, refused, small};
 
 fn of(places: &[i64]) -> Result<Postings, String> {
     let mut held = Postings::default();

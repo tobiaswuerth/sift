@@ -1,16 +1,13 @@
 import contextlib
-import sqlite3
-from collections.abc import Callable, Generator, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import cast
 
 import pytest
 import torch
 
 from sift.api.collections import AddCollection
-from sift.api.errors import ModelUnavailableError
 from sift.api.events import Advanced, Event, Noted, Phase, PhaseStarted
 from sift.api.indexing import FileIndexed, IndexCollections, Indexed
 from sift.app.collections import add
@@ -18,72 +15,25 @@ from sift.app.documents import documents
 from sift.app.filing import Readers
 from sift.app.indexing import index
 from sift.app.scans import BUSY, FULL, GPU_UNUSED, NO_GPU, NO_TEXT_FOUND, NOT_LOADED, OFF, Scanning
-from sift.domain.text.documents import Again, Conversion, Refused, Unread
+from sift.domain.text.documents import Again, Conversion, Outcome, Refused, Unread
 from sift.domain.text.scans import MOST_PAGES, OCR_FIELD, OcrSetting
 from sift.inference.accelerator import CPU, HIDDEN, Device
 from sift.inference.hub import OCR_MODEL
-from sift.inference.ocr import Generating, Ocr, Processing
 from sift.ingest.documents import convert
 from sift.ingest.pictured import Pictured, ToPicture, Unpictured
-from sift.ingest.sandbox import ENDED, Picturing
+from sift.ingest.readers import ToRead, read_file
+from sift.ingest.sandbox import ENDED, FileReading, OpenReading, Picturing
 from sift.storage.catalog import known_collections
 from tests.files import write
 from tests.homes import asked, unreadable_files
 from tests.later import later, pictured_here, reading
 from tests.mails import mail_bytes, message
+from tests.ocr import GIB_FULL, GPU, UNLOADED, FakeOcr
 from tests.scans import scan
 
-GPU = Device("cuda", torch.bfloat16)
 BUSY_GPU = Device("cpu", torch.float32, busy=True)
 HIDDEN_GPU = Device("cpu", torch.float32, notice=HIDDEN.format("-1"))
-GIB_FULL = "the model ran out of memory on the cuda: CUDA out of memory"
-UNLOADED = f"the model {OCR_MODEL} could not be loaded: 401"
 READ = ("scan", "read page 1\n\nread page 2", OCR_MODEL)
-
-
-@dataclass(slots=True)
-class FakeOcr:
-    device: Device = GPU
-    full: bool = False
-    unloadable: bool = False
-    words: Callable[[int], str] = lambda at: f"read page {at + 1}"
-    read: list[int] = field(default_factory=list[int])
-    loads: int = 0
-    devices: int = 0
-    interrupted_at: int | None = None
-    then: Device | None = None
-    stores: list[Path] = field(default_factory=list[Path])
-    hidden: list[str | None] = field(default_factory=list[str | None])
-    let_go_of: list[Device] = field(default_factory=list[Device])
-
-    def let_go(self, device: Device) -> None:
-        self.let_go_of.append(device)
-
-    def ocr_device(self, gpus: str | None) -> Device:
-        self.devices += 1
-        self.hidden.append(gpus)
-        if self.devices > 1 and self.then is not None:
-            self.device = self.then
-        return self.device
-
-    def loaded_ocr(self, device: Device) -> Ocr:
-        self.loads += 1
-        if self.unloadable:
-            raise ModelUnavailableError(UNLOADED, "log in")
-        return Ocr(cast("Generating", object()), cast("Processing", object()), device)
-
-    def pages_text(self, ocr: Ocr, pictures: Sequence[bytes]) -> list[str]:
-        assert ocr.device == self.device
-        if len(self.read) == self.interrupted_at:
-            raise KeyboardInterrupt
-        self.read.append(len(pictures))
-        for store in self.stores:
-            with contextlib.closing(sqlite3.connect(store, timeout=0)) as other:
-                _ = other.execute("BEGIN IMMEDIATE")
-                other.rollback()
-        if self.full:
-            raise ModelUnavailableError(GIB_FULL, "free the GPU's memory")
-        return [self.words(at) for at in range(len(pictures))]
 
 
 @dataclass(slots=True)
@@ -140,6 +90,31 @@ def test_a_scan_is_read_by_ocr_when_indexed_saying_so(home: Path) -> None:
     assert (text_of(home, "scans/scan.pdf"), ocr.read) == (READ, [2])
     assert "scan.pdf: a scan, read with OCR (2 pages)" in notes(said)
     assert ocr.let_go_of == [GPU]
+
+
+def _backwards(converting: Converting) -> OpenReading:
+    @contextmanager
+    def opened() -> Generator[FileReading]:
+        def read(asked: Iterable[ToRead]) -> Iterator[tuple[int, Outcome]]:
+            return reversed([(at, read_file(each, converting=converting)) for at, each in enumerate(asked)])
+
+        yield read
+
+    return opened
+
+
+def test_scans_are_read_in_the_order_of_their_paths_whatever_order_the_readers_answer_in(
+    tmp_path: Path, home: Path
+) -> None:
+    root = tmp_path / "scans"
+    root.mkdir()
+    for name in "abc":
+        (root / f"{name}.pdf").write_bytes(scan())
+    add(home, AddCollection(str(root)))
+    said: list[Event] = []
+    readers = Readers(clock=later, files=_backwards(Converting()), scanning=scanning(FakeOcr()))
+    _ = index(home, IndexCollections(), said.append, readers=readers)
+    assert notes(said) == [f"{name}.pdf: a scan, read with OCR (1 page)" for name in "abc"]
 
 
 def test_ocr_never_loaded_by_an_index_has_nothing_to_let_go(home: Path, tmp_path: Path) -> None:
@@ -366,8 +341,8 @@ def test_only_files_whose_scans_were_skipped_are_read_once_the_setting_reads_mor
 
 
 def _painted(found: Pictured | Refused) -> Callable[[], contextlib.AbstractContextManager[Picturing]]:
-    def answered(asked: Sequence[ToPicture]) -> Iterator[tuple[int, Pictured | Refused]]:
-        return iter([(0, found)] * len(asked))
+    def answered(asked: Iterable[ToPicture]) -> Iterator[tuple[int, Pictured | Refused]]:
+        return ((0, found) for _ in asked)
 
     @contextmanager
     def opened() -> Generator[Picturing]:

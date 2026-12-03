@@ -7,7 +7,7 @@ use crate::postings::{Shape, score};
 use crate::reading::{Failure, LengthBlock, Part, Reached, Reads, Segment, Store};
 use crate::scoring::{Expression, Node};
 use crate::search::{Asked, ExactList, Plan, searched};
-use crate::tests::support::held_ranges;
+use crate::tests::ranged::held_ranges;
 
 pub const LENGTH: u32 = 4;
 pub const AVERAGE: f64 = 5.0;
@@ -99,6 +99,10 @@ impl Reads for Fake {
     }
 }
 
+pub fn every(from: i64, to: i64, step: usize) -> Vec<Posted> {
+    (from..to).step_by(step).map(|place| (place, 1)).collect()
+}
+
 pub fn shape() -> Result<Shape, String> {
     Shape::new(2, 2, 3, 3)
 }
@@ -134,7 +138,16 @@ pub fn segments(bounds: &[(i64, i64, &[i64])]) -> Vec<Segment> {
 }
 
 pub fn built(segments: Vec<Segment>, given: &[GivenLeaf], nodes: Vec<Node>, k: usize) -> Result<Built, String> {
-    let shape = shape()?;
+    shaped(shape()?, segments, given, nodes, k)
+}
+
+pub fn shaped(
+    shape: Shape,
+    segments: Vec<Segment>,
+    given: &[GivenLeaf],
+    nodes: Vec<Node>,
+    k: usize,
+) -> Result<Built, String> {
     let mut fake = Fake { k, ..Fake::default() };
     for (at, held) in segments.iter().enumerate() {
         for number in held.first >> shape.lengths_shift()..=held.last >> shape.lengths_shift() {
@@ -195,11 +208,15 @@ pub fn said(failure: &Failure) -> String {
 }
 
 fn started(made: Built) -> (Result<bool, Failure>, Fake) {
-    let Built { plan, mut fake } = made;
     let start = Reached {
         threshold: 0.0,
         held: 0,
     };
+    started_at(made, start)
+}
+
+pub fn started_at(made: Built, start: Reached) -> (Result<bool, Failure>, Fake) {
+    let Built { plan, mut fake } = made;
     (searched(plan, start, &mut fake), fake)
 }
 
