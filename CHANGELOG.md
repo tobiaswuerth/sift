@@ -6,6 +6,15 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-03
+
+A second, shorter try for a file whose reader hangs, and a note from a home process that outlived an update:
+`sift index` gives a file whose reader came to no end in its time once more to another reader before it gives the file
+up, and a home process whose sift was updated or removed since it started says so with every command it answers and to
+every agent that connects, with the command that stops it. The stores are those of 2.2, so they need no upgrade. Stop
+`sift serve` and start it again after updating, and restart or reconnect the agents that use sift: a home process
+started before goes on running the older code, and only one of 2.3.0 or later can tell.
+
 ### Added
 
 - A home process whose sift was updated or removed since it started went on answering with the code it started with,
@@ -302,7 +311,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/tobiaswuerth/sift/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/tobiaswuerth/sift/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/tobiaswuerth/sift/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/tobiaswuerth/sift/compare/v2.0.0...v2.1.0
