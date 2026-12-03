@@ -136,7 +136,8 @@ def test_a_file_the_rules_leave_out_answers_alike_in_any_spelling_windows_reads_
         for name, seen in looked.items()
     }
     assert answers[there] == answers[nowhere]
-    assert sys.platform != "win32" or [seen.asked for seen in looked.values()] == [[], []]
+    windows = sys.platform == "win32"
+    assert not windows or [seen.asked for seen in looked.values()] == [[], []]
     assert found_ids(home, "hiddenword") == []
 
 

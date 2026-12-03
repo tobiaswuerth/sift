@@ -1,8 +1,9 @@
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
@@ -74,13 +75,22 @@ def targets(tmp_path: Path) -> tuple[Path, ...]:
     return (kept / "private.md", kept / "third.md", elsewhere / "diary.md", elsewhere / "none.md")
 
 
+def rooted(target: Path, _up: str) -> tuple[str, ...]:
+    return (f"/{target.as_posix()}",)
+
+
+def windows_own(target: Path, up: str) -> tuple[str, ...]:
+    drive_relative = f"{target.drive}{target.relative_to(target.anchor).as_posix()}"
+    return (str(target), up, f"sub\\{up}", f"//?/{target.as_posix()}", drive_relative)
+
+
+OWN_FORMS: Mapping[str, Callable[[Path, str], tuple[str, ...]]] = MappingProxyType({"win32": windows_own})
+
+
 def forms(tmp_path: Path, target: Path) -> tuple[str, ...]:
     up = os.path.relpath(target, tmp_path / "open")
     common = (target.as_posix(), Path(up).as_posix(), f"sub/{Path(up).as_posix()}")
-    if sys.platform != "win32":
-        return (*common, f"/{target.as_posix()}")
-    drive_relative = f"{target.drive}{target.relative_to(target.anchor).as_posix()}"
-    return (*common, str(target), up, f"sub\\{up}", f"//?/{target.as_posix()}", drive_relative)
+    return (*common, *OWN_FORMS.get(sys.platform, rooted)(target, up))
 
 
 def opened(home: Path) -> Collection:
