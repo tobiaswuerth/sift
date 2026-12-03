@@ -94,7 +94,7 @@ def _phrase(store: Opened, phrase: Phrase, lists: dict[str, list[StoredList]], e
     occurrences = {
         token: joined([none, *(positions_at(store, part, wanted) for part in lists[token])]) for token in order
     }
-    counts = phrase_counts(wanted, [occurrences[token] for token in phrase.tokens])
+    counts = phrase_counts(wanted, occurrences, phrase.tokens)
     found = counts > 0
     return Materialized((candidates[found], counts[found]))
 

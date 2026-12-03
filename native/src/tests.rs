@@ -1,3 +1,4 @@
+mod ascending;
 mod clusters;
 mod hamming;
 #[cfg(not(feature = "python"))]

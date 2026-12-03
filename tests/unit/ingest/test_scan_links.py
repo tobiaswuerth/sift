@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from sift.domain.plan.ignore import ignore_of
 from sift.ingest.files import CHANGED, Identity
 from sift.ingest.scan import LinkChecks, Reach, scan
 from tests.files import linked, write
@@ -164,3 +165,12 @@ def test_a_link_that_leads_outside_is_named_without_being_followed(tmp_path: Pat
     scanned = scan(root, links=targets, listing=listing({str(root): entries}))
     assert (scanned.found.outside, scanned.found.files, scanned.linked_folders) == (("x.md",), {}, ())
     assert scanned.found.unlisted_files == ()
+
+
+def test_a_link_within_its_folder_that_the_rules_leave_out_is_not_read(tmp_path: Path) -> None:
+    never_read = OSError(5, "a link the rules leave out was read")
+    entries = [Fake("a.md", "a.md", symlink=True, refusal=never_read)]
+    reach = Reach(ignore=ignore_of(["a.md"], caseless=False))
+    targets = links({str(tmp_path.resolve() / "a.md"): "b.md"})
+    scanned = scan(tmp_path, reach, links=targets, listing=listing({str(tmp_path): entries}))
+    assert (scanned.found.files, scanned.found.left_out, dict(scanned.refusals)) == ({}, 1, {})

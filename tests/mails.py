@@ -8,7 +8,7 @@ from hypothesis import strategies as st
 from sift.api.collections import TitleFrom
 from sift.domain.text.documents import Conversion, Convert, FileRead, Unread
 from sift.domain.text.notes import Document
-from sift.ingest.documents import convert
+from sift.ingest.documents import converting
 from sift.ingest.readers import read_whole
 
 SAMPLES = Path(__file__).parent / "samples"
@@ -57,6 +57,11 @@ def nested_parts(depth: int) -> bytes:
 
 def mail_bytes(found: EmailMessage) -> bytes:
     return found.as_bytes(policy=policy.SMTP)
+
+
+def convert(raw: bytes, name: str) -> Conversion:
+    with converting() as conversion:
+        return conversion(raw, name)
 
 
 def read(raw: bytes, name: str, converting: Convert = convert) -> FileRead | Unread:

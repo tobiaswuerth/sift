@@ -1,3 +1,4 @@
+import ntpath
 import posixpath
 import re
 from collections.abc import Mapping
@@ -30,11 +31,27 @@ READ_HERE = frozenset({FileKind.NOTE, FileKind.RECORDS})
 KEYED = frozenset({FileKind.RECORDS, FileKind.MAIL})
 CONVERTED = frozenset({FileKind.DOCUMENT, FileKind.MAIL})
 KEY_MARK = "#"
+STREAM_MARK = ":"
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+STEPS = frozenset({".", ".."})
+WINDOWS_SEPARATORS = re.compile(r"[\\/]")
 
 
 def windows_cannot_open(name: str, platform: str) -> bool:
     return platform == "win32" and name.endswith((".", " "))
+
+
+def windows_reads_as_another(name: str, platform: str) -> bool:
+    return windows_cannot_open(name, platform) or (platform == "win32" and STREAM_MARK in name)
+
+
+def parts_of(relative: str, platform: str) -> list[str]:
+    return WINDOWS_SEPARATORS.split(relative) if platform == "win32" else relative.split("/")
+
+
+def stays_inside(relative: str, platform: str) -> bool:
+    drive, root, _ = (ntpath if platform == "win32" else posixpath).splitroot(relative)
+    return not (drive or root) and STEPS.isdisjoint(parts_of(relative, platform))
 
 
 def _extension(path: str) -> str:

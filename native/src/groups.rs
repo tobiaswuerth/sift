@@ -1,6 +1,7 @@
+use crate::ascending::{found_in, partition_from};
 use crate::postings::TOP;
 use crate::reading::{Failure, Picked, Reached, Reader, Scored, chosen};
-use crate::scoring::{Expression, Mask, Present, found_in, may_reach, unreached_alone};
+use crate::scoring::{Expression, Mask, Present, may_reach, unreached_alone};
 
 pub struct Leaf {
     pub places: Vec<i64>,
@@ -27,10 +28,10 @@ impl Leaf {
     }
 
     fn exact_within(&self, ranges: &[i64]) -> Scored {
-        let (mut places, mut scores) = (Vec::new(), Vec::new());
+        let (mut places, mut scores, mut low) = (Vec::new(), Vec::new(), 0usize);
         for &range in ranges {
-            let low = self.ranges.partition_point(|&each| each < range);
-            let high = low + self.ranges[low..].partition_point(|&each| each <= range);
+            low = partition_from(&self.ranges, low, |&each| each < range);
+            let high = partition_from(&self.ranges, low, |&each| each <= range);
             places.extend_from_slice(&self.places[low..high]);
             scores.extend_from_slice(&self.scores[low..high]);
         }
@@ -229,7 +230,7 @@ impl Grouping<'_> {
             }
         }
         let mut keep = vec![false; places.len()];
-        for at in holds {
+        for &at in holds.iter() {
             keep[at] = acc[at] >= self.reached.threshold;
         }
         self.offer(&keep, places, &acc)

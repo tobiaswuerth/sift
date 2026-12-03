@@ -1,6 +1,8 @@
 import posixpath
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 
 from sift.api.collections import TitleFrom
@@ -20,7 +22,7 @@ from sift.domain.text.kinds import FileKind, kind_of, web_page
 from sift.domain.text.links import folded
 from sift.domain.text.notes import Document, note
 from sift.domain.text.web_pages import web_page_text
-from sift.ingest.documents import convert
+from sift.ingest.documents import OpenConvert, converting
 from sift.ingest.files import Identity, at_most
 from sift.ingest.mail import Attachment, mail
 
@@ -28,6 +30,7 @@ MAIL_DEPTH = 3
 MOST_TEXT = 100_000_000
 
 type ReadWhole = Callable[[Path, int, Identity | None], bytes]
+type ReadOne = Callable[[ToRead], Outcome]
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,7 +130,7 @@ def read_whole(
             return FileRead((note(raw, name, title_from),))
 
 
-def read_file(asked: ToRead, whole: ReadWhole = at_most, converting: Convert = convert) -> Outcome:
+def read_file(asked: ToRead, converting: Convert, whole: ReadWhole = at_most) -> Outcome:
     try:
         raw = whole(asked.path, asked.most, asked.scanned)
     except OSError as error:
@@ -138,3 +141,9 @@ def read_file(asked: ToRead, whole: ReadWhole = at_most, converting: Convert = c
     if isinstance(read, Unread):
         return Refused(read.problem, Again.NEXT_RELEASE if read.next_release else Again.NEVER)
     return read
+
+
+@contextmanager
+def reading_files(converters: OpenConvert = converting) -> Generator[ReadOne]:
+    with converters() as convert:
+        yield partial(read_file, converting=convert)

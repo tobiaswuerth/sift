@@ -1,15 +1,17 @@
+import asyncio
 import json
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from xberg import ExtractionResult
 
-from sift.domain.text.documents import FileRead, Unread
+from sift.domain.text.documents import Converted, FileRead, Unread
 from sift.domain.text.kinds import DOCUMENTS, WEB_PAGES
 from sift.ingest import converter
-from sift.ingest.converter import converted
+from sift.ingest.converter import converted, converting
 from tests.mails import PARAGRAPH, SAMPLES, only, read, sample
 
 if TYPE_CHECKING:
@@ -180,4 +182,36 @@ def test_a_panic_of_the_converter_leaves_the_document_unread_and_an_interrupt_st
 
 def test_the_converter_loaded_late_is_what_its_callers_take_it_for() -> None:
     late: Converter = converter
-    assert late.converted is converted
+    assert late.converting is converting
+
+
+def _counted(made: list[asyncio.AbstractEventLoop]) -> Callable[[], asyncio.AbstractEventLoop]:
+    def loop() -> asyncio.AbstractEventLoop:
+        made.append(asyncio.new_event_loop())
+        return made[-1]
+
+    return loop
+
+
+def test_documents_converted_together_share_one_event_loop_that_closes_as_their_converting_ends() -> None:
+    made: list[asyncio.AbstractEventLoop] = []
+    with converting(_counted(made)) as convert:
+        found = [convert(sample(extension).read_bytes(), f"sample{extension}") for extension in DOCUMENTS * 3]
+        closed_while_converting = [loop.is_closed() for loop in made]
+    assert {type(each) for each in found} == {Converted}
+    assert (closed_while_converting, [loop.is_closed() for loop in made]) == ([False], [True])
+
+
+def test_converting_no_document_makes_no_event_loop() -> None:
+    made: list[asyncio.AbstractEventLoop] = []
+    with converting(_counted(made)):
+        pass
+    assert made == []
+
+
+def test_a_document_the_converter_refuses_leaves_the_event_loop_to_the_next() -> None:
+    made: list[asyncio.AbstractEventLoop] = []
+    with converting(_counted(made)) as convert:
+        refused = convert(b"%PDF-1.4 the rest is missing", "broken.pdf")
+        found = convert(sample(".pdf").read_bytes(), "sample.pdf")
+    assert (type(refused), type(found), len(made)) == (Unread, Converted, 1)

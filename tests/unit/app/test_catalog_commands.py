@@ -33,7 +33,7 @@ from sift.storage.catalog import known_collections
 from sift.storage.store import READ_ONLY_REMEDY
 from sift.storage.writer import sole_writer
 from tests.files import write
-from tests.homes import asked, home_of, indexed, quiet
+from tests.homes import asked, found, home_of, indexed, quiet
 from tests.models import Hashed
 
 NOTES = {
@@ -48,17 +48,13 @@ def home(tmp_path: Path) -> Path:
     return home_of(tmp_path, NOTES)
 
 
-def found(home: Path, query_text: str = "robot") -> list[str]:
-    return sorted(hit.id for hit in search(home, SearchKeywords(query_text)).hits)
-
-
 def test_a_collection_removed_takes_its_store_and_leaves_its_files(home: Path, tmp_path: Path) -> None:
     (diary,) = [one for one in known_collections(home) if one.name == "diary"]
     assert remove(home, RemoveCollection("diary")) == CollectionRemoved("diary", str(diary.store), 2, None)
     assert (tmp_path / "diary" / "monday.md").is_file()
     assert not list(diary.store.parent.glob(f"{diary.store.name}*"))
     assert [one.name for one in known_collections(home)] == ["notes"]
-    assert found(home) == ["notes/robots.md"]
+    assert found(home, "robot") == ["notes/robots.md"]
     with pytest.raises(NotFoundError, match="no collection is named 'diary'"):
         remove(home, RemoveCollection("diary"))
 
@@ -100,7 +96,7 @@ def test_a_collection_another_sift_writes_now_stays(home: Path) -> None:
         remove(home, RemoveCollection("diary"))
     assert refused.value.code is Problem.BUSY
     assert [one.name for one in known_collections(home)] == ["diary", "notes"]
-    assert found(home) == ["diary/monday.md", "notes/robots.md"]
+    assert found(home, "robot") == ["diary/monday.md", "notes/robots.md"]
 
 
 def test_a_collection_added_after_one_removed_never_takes_its_id(home: Path, tmp_path: Path) -> None:
@@ -145,9 +141,9 @@ def test_no_catalog_is_made_by_naming_a_collection(tmp_path: Path) -> None:
 
 def test_an_inactive_collection_is_passed_over_by_searches(home: Path) -> None:
     deactivate(home, DeactivateCollections(("diary",)))
-    assert found(home) == ["notes/robots.md"]
+    assert found(home, "robot") == ["notes/robots.md"]
     activate(home, ActivateCollections(("diary",)))
-    assert found(home) == ["diary/monday.md", "notes/robots.md"]
+    assert found(home, "robot") == ["diary/monday.md", "notes/robots.md"]
 
 
 def test_an_inactive_collection_named_is_refused_saying_how_to_search_it(home: Path) -> None:

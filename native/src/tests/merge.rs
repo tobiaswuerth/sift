@@ -57,22 +57,31 @@ fn given(texts: &[(i64, &str)], cuts: &[usize], shape: Shape) -> Result<Vec<Feed
     parts.collect()
 }
 
-#[test]
-fn segments_merge_into_the_segment_their_live_chunks_alone_build() -> Result<(), String> {
-    let dead = [8, 20];
+fn merged_as_live_alone_build(dead: &[i64]) -> Result<(), String> {
     let live: Vec<(i64, &str)> = TEXTS.iter().filter(|each| !dead.contains(&each.0)).copied().collect();
     for shape in [small()?, wide()?] {
         let want = built(&live, shape)?;
         for limits in [WHOLE, PIECES, DENSE] {
             for at_once in [1, 2, 64] {
                 let fed = given(&TEXTS, &[0, 4, 5, 9], shape)?;
-                let mut merger = Merger::new(chunks(&TEXTS, &dead)?, shape, &limits, 2 * fed.len())?;
+                let mut merger = Merger::new(chunks(&TEXTS, dead)?, shape, &limits, 2 * fed.len())?;
                 let made = merged(&mut merger, fed, at_once)?;
                 assert_eq!(shown(&made.filed)?, shown(&want.filed)?);
             }
         }
     }
     Ok(())
+}
+
+#[test]
+fn segments_merge_into_the_segment_their_live_chunks_alone_build() -> Result<(), String> {
+    merged_as_live_alone_build(&[8, 20])
+}
+
+#[test]
+fn dead_chunks_that_open_a_block_or_are_all_of_a_list_are_left_out_of_a_merge() -> Result<(), String> {
+    merged_as_live_alone_build(&[5, 20])?;
+    merged_as_live_alone_build(&[5, 8, 14, 17, 20, 23, 26, 29])
 }
 
 #[test]

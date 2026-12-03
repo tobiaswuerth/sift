@@ -21,7 +21,7 @@ from sift.domain.text.documents import Conversion, Converted, FileRead, Outcome
 from sift.domain.text.notes import FRONT_MATTER_TOO_LONG, MOST_HEAD
 from sift.ingest.files import CHANGED, Identity, pieces_of
 from sift.ingest.readers import ToRead, read_file
-from sift.ingest.sandbox import FileReading, Lull
+from sift.ingest.sandbox import FileReading, Lull, plainly
 from sift.storage.catalog import known_collections
 from sift.storage.database import Batches
 from sift.storage.documents import stored
@@ -200,7 +200,7 @@ def test_files_read_are_written_once_their_text_passes_what_a_write_holds(tmp_pa
 
     @contextmanager
     def watched() -> Generator[FileReading]:
-        with in_process(partial(read_file, converting=_wordy)) as read:
+        with in_process(plainly(partial(read_file, converting=_wordy))) as read:
 
             def each(asked: Iterable[ToRead]) -> Iterator[tuple[int, Outcome] | Lull]:
                 for found in read(asked):
@@ -233,7 +233,7 @@ def test_files_written_are_let_go_however_many_a_batch_holds(tmp_path: Path, hom
 
     @contextmanager
     def watched() -> Generator[FileReading]:
-        with in_process(partial(read_file, converting=_large)) as read:
+        with in_process(plainly(partial(read_file, converting=_large))) as read:
 
             def each(asked: Iterable[ToRead]) -> Iterator[tuple[int, Outcome] | Lull]:
                 for found in read(asked):
@@ -268,7 +268,7 @@ def test_the_readers_are_given_every_document_in_one_stream_however_little_a_wri
 
     @contextmanager
     def watched() -> Generator[FileReading]:
-        with in_process(partial(read_file, converting=_wordy)) as read:
+        with in_process(plainly(partial(read_file, converting=_wordy))) as read:
 
             def each(asked: Iterable[ToRead]) -> Iterator[tuple[int, Outcome] | Lull]:
                 listed = list(asked)

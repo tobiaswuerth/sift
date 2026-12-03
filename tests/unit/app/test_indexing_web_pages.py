@@ -11,7 +11,6 @@ from sift.app.collections import add
 from sift.app.indexing import index
 from sift.domain.text.documents import document
 from sift.domain.text.notes import Document, digest
-from sift.ingest.documents import convert
 from sift.storage.catalog import known_collections
 from sift.storage.documents import add_documents, kept, source_at
 from sift.storage.forgetting import delete_documents
@@ -19,7 +18,7 @@ from sift.storage.keywords import writing_documents
 from sift.storage.store import open_store
 from tests.homes import quiet, reindexed, text_of
 from tests.later import LATER
-from tests.mails import mail_bytes, message, only, sample
+from tests.mails import convert, mail_bytes, message, only, sample
 
 PAGE = "<html><body><h1>Überschrift</h1><p>Herr Müller kauft Brötchen beim Bäcker.</p></body></html>"
 TEXT = "# Überschrift\n\nHerr Müller kauft Brötchen beim Bäcker.\n"

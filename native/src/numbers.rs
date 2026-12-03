@@ -39,10 +39,14 @@ pub fn narrow(number: usize) -> Result<u32, String> {
     u32::try_from(number).map_err(|_| "a segment holds more than it numbers".to_owned())
 }
 
-pub fn little_endian(numbers: &[i64]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(size_of_val(numbers));
-    for number in numbers {
-        bytes.extend_from_slice(&number.to_le_bytes());
+pub fn little_endian_into<'a>(bytes: &mut [u8], numbers: impl Iterator<Item = &'a i64>) {
+    for (slot, number) in bytes.as_chunks_mut().0.iter_mut().zip(numbers) {
+        *slot = number.to_le_bytes();
     }
+}
+
+pub fn little_endian(numbers: &[i64]) -> Vec<u8> {
+    let mut bytes = vec![0; size_of_val(numbers)];
+    little_endian_into(&mut bytes, numbers.iter());
     bytes
 }

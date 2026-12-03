@@ -1,9 +1,8 @@
 import argparse
-import sys
 from collections.abc import Callable, Mapping
 from importlib.metadata import version
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, BinaryIO, Protocol
 
 from sift.api.errors import InvalidRequestError
 from sift.api.events import Event, Listening, Reporter
@@ -16,8 +15,8 @@ from sift.interfaces.cli.context import Command, Context
 from sift.interfaces.cli.shown.outcome import Shown
 from sift.interfaces.console.style import Style, Tone
 from sift.interfaces.console.text import labelled, printable
-from sift.interfaces.server.endpoint import found
-from sift.interfaces.server.proxy import IDLE_SECONDS, LOCALHOST, Pipes, Starting, proxied
+from sift.interfaces.server.endpoint import IDLE_SECONDS, ThisSift, readable
+from sift.interfaces.server.proxy import LOCALHOST, Pipes, Starting, proxied
 from sift.interfaces.web.view import PREFIX
 from sift.late import late
 from sift.settings import Settings
@@ -27,22 +26,30 @@ WORKER = "sift.interfaces.worker.serving"
 
 
 class HomeServes(Protocol):
-    def serve(self, settings: Settings, request: ServeHome, version: str, report: Reporter) -> Served: ...
+    def serve(self, settings: Settings, request: ServeHome, this: ThisSift, report: Reporter) -> Served: ...
 
 
 class ModelsLent(Protocol):
     def lend(self, settings: Settings, request: ServeWorker, version: str, report: Reporter) -> Served: ...
 
 
-def _serve(acting: Acting, request: ServeHome) -> Served:
+def _serve(
+    acting: Acting, request: ServeHome, this: ThisSift, stdio: Callable[[], tuple[BinaryIO, BinaryIO]]
+) -> Served:
     if request.stdio and request.port != PORT:
         said = "sift serve --stdio talks to the home process wherever it listens, so it takes no port"
         raise InvalidRequestError(said, "leave --port out, or start sift serve --port first", "port")
     if request.stdio:
         starting = Starting(idle=request.idle_exit or IDLE_SECONDS)
-        proxied(acting.settings, acting.report, Pipes(sys.stdin.buffer, sys.stdout.buffer), starting)
+        proxied(acting.settings, this, acting.report, Pipes(*stdio()), starting)
         return Served("")
-    return late(SERVING, HomeServes).serve(acting.settings, request, version(PACKAGE), acting.report)
+    return late(SERVING, HomeServes).serve(acting.settings, request, this, acting.report)
+
+
+def _serve_run(namespace: argparse.Namespace, context: Context) -> Shown:
+    this = ThisSift(context.version, context.platform)
+    served = _serve(acting(context), request_of(ServeHome, namespace), this, context.stdio)
+    return Shown((as_json(served),), ()) if context.json else _stopped(served, context.platform, context.style)
 
 
 def _lend(acting: Acting, request: ServeWorker) -> Served:
@@ -62,16 +69,16 @@ def _unopened(_url: str) -> None:
     return None
 
 
-def _ui(acting: Acting, request: OpenUi, browse: Callable[[str], None]) -> UiOpened:
+def _ui(acting: Acting, request: OpenUi, browse: Callable[[str], None], this: ThisSift) -> UiOpened:
     opening = _unopened if request.no_browser else browse
-    endpoint = found(acting.settings)
+    endpoint = readable(acting.settings, this.version, this.platform)
     if endpoint is not None:
         url = f"http://{LOCALHOST}:{endpoint.port}{PREFIX}"
         opening(url)
         return UiOpened(url, served=False)
 
     said = opened_once_listening(acting.report, opening)
-    served = late(SERVING, HomeServes).serve(acting.settings, ServeHome(port=0), version(PACKAGE), said)
+    served = late(SERVING, HomeServes).serve(acting.settings, ServeHome(port=0), this, said)
     return UiOpened(f"{served.url}{PREFIX}", served=True)
 
 
@@ -82,7 +89,9 @@ def _shown_opened(opened: UiOpened, style: Style) -> Shown:
 
 
 def _ui_run(namespace: argparse.Namespace, context: Context) -> Shown:
-    opened = _ui(acting(context), request_of(OpenUi, namespace), context.browse)
+    opened = _ui(
+        acting(context), request_of(OpenUi, namespace), context.browse, ThisSift(context.version, context.platform)
+    )
     return Shown((as_json(opened),), ()) if context.json else _shown_opened(opened, context.style)
 
 
@@ -94,7 +103,7 @@ def _stopped(served: Served, _platform: str, style: Style) -> Shown:
 
 COMMANDS: Mapping[str, Command] = MappingProxyType(
     {
-        "serve": command(Act("serve", ServeHome, Served, _serve), _stopped),
+        "serve": Command(_serve_run),
         "worker": command(Act("worker", ServeWorker, Served, _lend), _stopped),
         "ui": Command(_ui_run),
     }

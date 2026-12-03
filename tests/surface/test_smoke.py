@@ -22,7 +22,15 @@ from tests.surface.smoke import (
     unexercised,
 )
 from tests.surface.smoke_options import SEARCHED, options_run
-from tests.surface.smoke_runs import documents_run, imported_run, lent_run, models_run, records_run, served_run
+from tests.surface.smoke_runs import (
+    documents_run,
+    imported_run,
+    lent_run,
+    models_run,
+    older_home_run,
+    records_run,
+    served_run,
+)
 from tests.tiny_model import tiny_model, tiny_reranker
 
 
@@ -247,6 +255,7 @@ def test_every_command_runs_as_a_process_from_a_folder_to_its_documents(tmp_path
         "records": Smoke(tmp_path / "records", model),
         "documents": Smoke(tmp_path / "documents"),
         "served": Smoke(tmp_path / "served"),
+        "older": Smoke(tmp_path / "older"),
         "lent": Smoke(tmp_path / "lent"),
         "imported": Smoke(tmp_path / "imported"),
         "worker": Smoke(tmp_path / "worker", model, reranker),
@@ -257,6 +266,7 @@ def test_every_command_runs_as_a_process_from_a_folder_to_its_documents(tmp_path
         partial(records_run, smokes["records"], notes_in(tmp_path / "Papiere")),
         partial(documents_run, smokes["documents"], tmp_path / "Dokumente"),
         partial(served_run, smokes["served"], notes, tmp_path / "more"),
+        partial(older_home_run, smokes["older"], notes),
         partial(lent_run, smokes["lent"], smokes["worker"], notes),
         partial(imported_run, smokes["imported"], notes_in(tmp_path / "Importiert")),
     )

@@ -19,7 +19,6 @@ from sift.domain.text.documents import Again, Conversion, Outcome, Refused, Unre
 from sift.domain.text.scans import MOST_PAGES, OCR_FIELD, OcrSetting
 from sift.inference.accelerator import CPU, HIDDEN, Device
 from sift.inference.hub import OCR_MODEL
-from sift.ingest.documents import convert
 from sift.ingest.pictured import Pictured, ToPicture, Unpictured
 from sift.ingest.readers import ToRead, read_file
 from sift.ingest.sandbox import ENDED, FileReading, OpenReading, Picturing
@@ -27,7 +26,7 @@ from sift.storage.catalog import known_collections
 from tests.files import write
 from tests.homes import asked, unreadable_files
 from tests.later import later, pictured_here, reading
-from tests.mails import mail_bytes, message
+from tests.mails import convert, mail_bytes, message
 from tests.ocr import GIB_FULL, GPU, UNLOADED, FakeOcr
 from tests.scans import scan
 

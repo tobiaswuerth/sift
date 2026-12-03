@@ -1,4 +1,5 @@
 import functools
+import os
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager
@@ -77,6 +78,7 @@ class Readers:
     scanning: Scanning = SCANNING
     release: Callable[[], str] = installed
     scan_one: Callable[[Path, str, Reach], Scanned] = scan_one
+    present: Callable[[Path], bool] = os.path.lexists
 
 
 READERS = Readers()

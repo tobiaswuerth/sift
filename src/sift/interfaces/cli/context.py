@@ -3,7 +3,7 @@ import dataclasses
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar, Protocol
+from typing import TYPE_CHECKING, BinaryIO, ClassVar, Protocol
 
 from sift.api.events import Reporter
 from sift.interfaces.cli.shown.outcome import Shown
@@ -22,6 +22,8 @@ class Context:
     style: Style
     report: Reporter
     browse: Callable[[str], None]
+    version: Callable[[], str]
+    stdio: Callable[[], tuple[BinaryIO, BinaryIO]]
     clock: Callable[[], float] = time.perf_counter
     server: "Endpoint | None" = None
 

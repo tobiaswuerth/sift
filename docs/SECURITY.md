@@ -35,8 +35,17 @@ Expect a first reply within a week. Security fixes go into the latest release.
   instructions, but not a sentence.
 - **Your files.** sift never writes to them. Only one MCP tool changes anything, `reindex`, and it changes only sift's
   stores: it reads only files `sift index` would read, inside a collection agents may see, outside hidden and linked
-  folders. A linked file is read only if it points into its collection's folder, unless the collection was added with
-  `--follow-links`: a link in a folder from elsewhere, a cloned repository, may lead to any file of the machine.
+  folders. The path in an id (`collection/path`) names a place inside its collection's folder: one with a drive, a
+  root, or a `.` or `..` step, as the system reads paths, names no document; on Windows neither does a file name that
+  Windows reads as another's (ending in a dot or a space, or holding a colon). For such a path, for one below a folder
+  sift does not enter (a link, a hidden folder, one sift passes over or its `.siftignore` leaves out) and for a file
+  its `.siftignore` leaves out, `reindex` looks at no file there and answers the same whether one lies there or not;
+  only a Windows short name (8.3) of such a folder or file is told from a name of nothing, as sift looks it up to
+  find the name it stands for, which it then leaves out without reading it. An absolute path, given in place of an id
+  or as the target of a link, lies inside a collection's folder only if its folder does once resolved through links
+  and short names; sift resolves it only on the drive of a collection. A linked file is read only if it points into
+  its collection's folder, unless the collection was added with `--follow-links`: a link in a folder from elsewhere, a
+  cloned repository, may lead to any file of the machine.
 - **The worker** admits only requests with its token, over HTTPS pinned by its certificate
   ([details](worker.md#security)). It listens on every address of its machine unless `--host` says otherwise. Like
   the home process, it keeps at most 384 connections open, with or without the token. Deadlines close a connection

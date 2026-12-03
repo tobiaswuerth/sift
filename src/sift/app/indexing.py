@@ -1,4 +1,4 @@
-import os
+import sys
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -34,7 +34,7 @@ from sift.domain.text.kinds import split_keyed_path
 from sift.domain.text.scans import reads_skipped
 from sift.ingest.files import Listings
 from sift.ingest.ignore import IGNORE_FILE, ignore_at
-from sift.ingest.scan import Reach, scan
+from sift.ingest.scan import Reach, named_as_listed, refused_on_the_way, scan
 from sift.storage.catalog import Collection, known_to
 from sift.storage.database import Batches, Connection, reading, writing
 from sift.storage.documents import (
@@ -108,14 +108,30 @@ def _file_said(shown: str, outcome: FileOutcome) -> FileIndexed:
     return FileIndexed(shown, outcome.state, outcome.note, Problem.OS if outcome.system else None)
 
 
-def _file_indexed(job: Job, ignore: Ignore, path: str) -> FileIndexed:
-    shown, folder = f"{job.collection.name}/{path}", job.collection.folder
+def _present(job: Job, reach: Reach, path: str) -> bool | None:
+    folder = job.collection.folder
+    return None if refused_on_the_way(folder, path, reach) is not None else job.readers.present(folder / path)
+
+
+def _gone(job: Job, reach: Reach, path: str) -> bool:
+    return _present(job, reach, path) is False
+
+
+def _file_named(job: Job, reach: Reach, listings: Listings, relative: str) -> str:
+    whole = named_as_listed(job.collection.folder, relative, listings, reach)
+    if _present(job, reach, whole):
+        return whole
+    return named_as_listed(job.collection.folder, split_keyed_path(relative)[0], listings, reach)
+
+
+def _file_indexed(job: Job, reach: Reach, path: str) -> FileIndexed:
+    shown = f"{job.collection.name}/{path}"
     started = job.readers.clock()
-    scanned = job.readers.scan_one(folder, path, Reach(job.collection.choices.follow_links, ignore))
+    scanned = job.readers.scan_one(job.collection.folder, path, reach)
     files = recorded(scanned.found.files, started, job.readers.clock())
     with reading(job.connection) as transaction:
         held = source_at(transaction, path) is not None
-    gone, listed = not os.path.lexists(folder / path), path in files
+    gone, listed = _gone(job, reach, path), path in files
     seen = FileSeen(scanned.refusals.get(path), held, listed, gone, scanned.why.get(path))
     unread = state_unread(seen)
     if unread is not None:
@@ -134,21 +150,23 @@ def _uncounted(report: Reporter) -> Reporter:
     return told
 
 
-def _files_indexed(job: Job, ignore: Ignore, paths: tuple[str, ...]) -> tuple[FileIndexed, ...]:
-    gone = frozenset(path for path in paths if not os.path.lexists(job.collection.folder / path))
+def _files_indexed(job: Job, reach: Reach, paths: tuple[str, ...]) -> tuple[FileIndexed, ...]:
+    gone = frozenset(path for path in paths if _gone(job, reach, path))
     with writing(job.connection) as transaction:
         vectors_held(transaction, documents_at(transaction, sorted(gone)))
     each, found = replace(job, report=_uncounted(job.report)), dict[str, FileIndexed]()
     for path in sorted(paths, key=gone.__contains__):
-        found[path] = _file_indexed(each, ignore, path)
+        found[path] = _file_indexed(each, reach, path)
         job.report(Advanced(len(found)))
         job.report(FilesKept(len(found)))
     return tuple(found[path] for path in paths)
 
 
-def _files_synced(job: Job, ignore: Ignore, paths: tuple[str, ...]) -> CollectionIndexed:
+def _files_synced(job: Job, ignore: Ignore, given: tuple[str, ...]) -> CollectionIndexed:
+    reach, listings = Reach(job.collection.choices.follow_links, ignore), Listings()
+    paths = tuple(dict.fromkeys(_file_named(job, reach, listings, each) for each in given))
     job.report(PhaseStarted(Phase.READ, len(paths)))
-    found = _files_indexed(job, ignore, paths)
+    found = _files_indexed(job, reach, paths)
     with writing(job.connection) as transaction:
         vectors_let_go(transaction)
     job.report(PhaseDone(len(paths)))
@@ -245,18 +263,15 @@ def _indexed(one: Collection, asked: _Indexing, paths: tuple[str, ...] = ()) -> 
         return _skipped(one, report, Skipped(Problem.OS, reason, OUT_OF_REACH_REMEDY))
 
 
-def _file_named(one: Collection, relative: str, listings: Listings) -> str:
-    path = relative if os.path.lexists(one.folder / relative) else split_keyed_path(relative)[0]
-    return listings.listed_as(one.folder, path)
-
-
-def files_of(home: Path, files: Sequence[str], audience: Audience) -> Mapping[Collection, tuple[str, ...]]:
-    known, grouped, listings = known_to(home, audience), dict[Collection, list[str]](), Listings()
+def files_of(
+    home: Path, files: Sequence[str], audience: Audience, *, platform: str = sys.platform
+) -> Mapping[Collection, tuple[str, ...]]:
+    known, grouped = known_to(home, audience), dict[Collection, list[str]]()
     for given in files:
-        found = located(known, given)
+        found = located(known, given, platform=platform)
         if found is None:
             raise InvalidRequestError(f"{given} is in no collection", NO_COLLECTION_REMEDY, "files")
-        grouped.setdefault(found[0], []).append(_file_named(*found, listings))
+        grouped.setdefault(found[0], []).append(found[1])
     return MappingProxyType({one: tuple(dict.fromkeys(paths)) for one, paths in grouped.items()})
 
 

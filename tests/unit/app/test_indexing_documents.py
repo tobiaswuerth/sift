@@ -19,11 +19,10 @@ from sift.app.indexing import index
 from sift.app.search import search
 from sift.domain.text.documents import Conversion, Convert, Converted, Outcome, Unread, stopped
 from sift.domain.text.heads import NESTED_TOO_DEEPLY as HEAD_NESTED_TOO_DEEPLY
-from sift.ingest.documents import convert
 from sift.ingest.files import Identity
 from sift.ingest.mail import NESTED_TOO_DEEPLY
 from sift.ingest.readers import ToRead, read_file
-from sift.ingest.sandbox import ENDED, sandboxed
+from sift.ingest.sandbox import ENDED, plainly, sandboxed
 from sift.interfaces.cli.written import written
 from sift.storage.catalog import known_collections
 from sift.storage.store import read_store
@@ -32,7 +31,7 @@ from tests.files import write
 from tests.homes import asked, quiet, text_of, unreadable_files
 from tests.keyword_stores import vectors_by_text
 from tests.later import in_process, later, reading
-from tests.mails import PARAGRAPH, mail_bytes, message, nested_parts, only, sample
+from tests.mails import PARAGRAPH, convert, mail_bytes, message, nested_parts, only, sample
 from tests.models import Hashed
 from tests.waits import joined
 
@@ -143,13 +142,13 @@ def test_a_document_that_stops_converting_loses_its_document(library: Path) -> N
 
 
 def ending(asked: ToRead) -> Outcome:
-    return stopped(ENDED) if asked.path.name == "pigments.pdf" else read_file(asked)
+    return stopped(ENDED) if asked.path.name == "pigments.pdf" else read_file(asked, convert)
 
 
 def test_a_document_whose_reader_was_stopped_keeps_what_it_held_until_another_sift_reads_it(library: Path) -> None:
     indexed(library)
     (library.parent / "library" / "pigments.pdf").touch()
-    assert indexed(library, readers=Readers(clock=later, files=partial(in_process, ending))).unreadable == 1
+    assert indexed(library, readers=Readers(clock=later, files=partial(in_process, plainly(ending)))).unreadable == 1
     assert unreadable_files(library) == (UnreadableFile("pigments.pdf", ENDED),)
     assert "library/pigments.pdf" in found(library, "absorbs scatters")
     converted: list[str] = []

@@ -14,7 +14,7 @@ def tidied(home: Path, holding: CollectionId, unlink: Callable[[Path], None] = u
             if not owed(transaction):
                 return ()
         with writing(connection) as transaction:
-            known = collections(transaction)
+            known = collections(transaction, home)
             held = {one.id for one in known}
             left: list[Path] = []
             for owing in owed(transaction):

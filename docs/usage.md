@@ -77,7 +77,7 @@ your own folder (below) and the models in Hugging Face's cache:
 
 | Path | What | Lifecycle |
 |---|---|---|
-| `catalog.sqlite`, `catalog.sqlite-wal`, `catalog.sqlite-shm` | The catalog: the collections, their folders, choices and stores | Made by the first `sift add`; the `-wal` and `-shm` files are SQLite's, beside it while a sift has it open and left by one that only read it |
+| `catalog.sqlite`, `catalog.sqlite-wal`, `catalog.sqlite-shm` | The catalog: the collections, their folders, choices and stores, and the home it was last written in | Made by the first `sift add`; the `-wal` and `-shm` files are SQLite's, beside it while a sift has it open and left by one that only read it |
 | `collections/NAME.sqlite`, `NAME.sqlite-wal`, `NAME.sqlite-shm` | A collection's store: documents, passages, the keyword index, links, vectors | Made by `sift add`, moved by `sift move`, deleted by `sift rm` (one open elsewhere then, by the next `sift index`) |
 | `collections/NAME.sqlite.writer`, `NAME.sqlite.writer-journal` | Locked while a command writes the store, so one writes at a time | Made by the first write; moved and deleted with the store |
 | `NAME.sqlite.part`, `NAME.sqlite.part-journal` | A store being copied to another drive by `sift move`, at its new place | Renamed to the store once copied; deleted if the copy stops |
@@ -86,6 +86,18 @@ your own folder (below) and the models in Hugging Face's cache:
 | `worker.writer`, `worker.writer-journal` | Locked while `sift worker` runs | Made by the first `sift worker`; delete freely while none runs |
 | `logs/COMMAND-DATE.log` | What `add`, `rm`, `move`, `activate`, `deactivate`, `index`, `embed`, `serve`, `worker` and `import` said, timed, with errors; the home process's requests by name and time, without their queries; `sift serve --stdio` writes its own, `stdio-DATE.log` | The latest 20 of each command kept; past 16 MB a log goes on in a new part, its last 3 kept as `.log.1` (the latest) to `.log.3`; delete freely |
 | `update.json` | With `SIFT_UPDATE_CHECK=on`: when PyPI was asked, the latest version it named, or why asking failed | Rewritten at most daily, through `update.json.RANDOM` for a moment; delete freely |
+
+A home can be moved or copied as a whole, to another folder or drive, with `SIFT_HOME` then pointing there: the stores
+under its `collections/`, and the folders of collections that lie inside it, go with it, and every command finds them
+where they now lie. A copy is a home of its own: `sift index`, `sift move` and `sift rm` in it change its stores and
+leave the original's as they were. Stores and folders elsewhere stay where they are, and a copy shares them with the
+original: what `sift index` writes to such a store both see, and a `sift move` or `sift rm` in either takes it from the
+other.
+
+This holds once this version of sift has opened the home where it lies: a home of sift 2.2.0 or older records no place,
+and the first command of this sift takes the place it finds the home in as the home's own. Run any command, such as
+`sift status`, on a home before moving or copying it; a home moved before that is moved back, used once, and moved
+again, and a copy made before that is deleted and made anew.
 
 The home process keeps one file outside the home, in your own folder (`%LOCALAPPDATA%\sift` on Windows,
 `$XDG_STATE_HOME/sift` or `~/.local/state/sift` elsewhere), so that only you may read it wherever the home lies:
@@ -376,6 +388,13 @@ command loads what it needs itself.
   what it does not: [security](SECURITY.md).
 - It serves the user who started it. It says so when its settings (the models, OCR, GPUs, a worker) differ from the
   command's; stop it to use yours.
+- A home process of an older sift whose answers this one cannot read, as one an agent started before an upgrade, is
+  refused by the commands, `sift ui`, `sift serve` and `sift serve --stdio` alike: they name its port and process and
+  the command that stops it (`taskkill -PID N -F` on Windows, in cmd, PowerShell or Git Bash alike; `kill N`
+  elsewhere). Once it is gone, `sift serve --stdio` starts one of this sift for the next message it gets. One started
+  for an agent leaves by itself after 15 idle minutes, but not while agent sessions from before the upgrade still call
+  it; and a client whose session began while it was refused may take sift for a failed server and ask nothing more.
+  So after upgrading, stop it with the command named and restart or reconnect the agents that use sift.
 - Writes wait for the searches reading a store, and searches wait for a removal or a move; each store takes one write
   at a time.
 - On Linux and macOS it raises its soft limit of open files to 10,240, or to the hard limit if that is lower. An error

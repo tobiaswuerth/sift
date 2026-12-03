@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::{Arc, PoisonError, RwLock};
 
+use crate::ascending::found_in;
 use crate::lists::Block;
 use crate::postings::{Shape, score};
 use crate::ranges::Ranges;
@@ -97,28 +98,20 @@ pub fn length_blocks<R: AsRef<[u8]> + Sync>(rows: &[R], shift: u32) -> Result<Ve
 }
 
 pub fn chosen(ids: &[i64], wanted: &[i64]) -> Vec<usize> {
-    let (mut found, mut at) = (Vec::new(), 0usize);
-    for &id in wanted {
-        at += ids[at..].partition_point(|&each| each < id);
-        if ids.get(at) == Some(&id) {
-            found.push(at);
-        }
-    }
-    found
+    wanted.iter().filter_map(found_in(ids)).collect()
 }
 
 pub fn live(dead: &[i64], places: Vec<i64>, counts: Vec<i64>) -> (Vec<i64>, Vec<i64>) {
     if dead.is_empty() {
         return (places, counts);
     }
-    let (mut kept, mut times, mut at) = (
+    let (mut kept, mut times, mut gone) = (
         Vec::with_capacity(places.len()),
         Vec::with_capacity(counts.len()),
-        0usize,
+        found_in(dead),
     );
     for (place, count) in places.into_iter().zip(counts) {
-        at += dead[at..].partition_point(|&each| each < place);
-        if dead.get(at) != Some(&place) {
+        if gone(&place).is_none() {
             kept.push(place);
             times.push(count);
         }

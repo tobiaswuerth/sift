@@ -50,8 +50,8 @@ def test_names_that_differ_in_case_alone_are_one_name(tmp_path: Path, home: Path
 def test_a_collection_is_found_by_its_name_in_any_case(tmp_path: Path, home: Path, catalog: sqlite3.Connection) -> None:
     add_collection(catalog, home, NewCollection(folder(tmp_path, "x"), name="Bücher"))
     with reading(catalog) as transaction:
-        assert named(collections(transaction), "BÜCHER").name == "Bücher"
-        assert named(collections(transaction), "bücher").name == "Bücher"
+        assert named(collections(transaction, home), "BÜCHER").name == "Bücher"
+        assert named(collections(transaction, home), "bücher").name == "Bücher"
 
 
 def test_collections_are_listed_by_name_whatever_its_case(
@@ -59,4 +59,4 @@ def test_collections_are_listed_by_name_whatever_its_case(
 ) -> None:
     for name in ("b", "A", "c", "Ä"):
         add_collection(catalog, home, NewCollection(folder(tmp_path, f"folder-{name}"), name=name))
-    assert [one.name for one in known(catalog)] == ["A", "b", "c", "Ä"]
+    assert [one.name for one in known(catalog, home)] == ["A", "b", "c", "Ä"]

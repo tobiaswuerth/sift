@@ -1,6 +1,8 @@
 import json
 import os
+import shutil
 import stat
+import subprocess
 import sys
 from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
@@ -24,6 +26,12 @@ def write(path: Path, text: str = "x") -> Path:
     return path
 
 
+def moved_folder(folder: Path, to: Path) -> Path:
+    shutil.copytree(folder, to)
+    shutil.rmtree(folder)
+    return to
+
+
 def jsonl(records: Sequence[Mapping[str, object]]) -> str:
     return "".join(json.dumps(each) + "\n" for each in records)
 
@@ -44,6 +52,12 @@ def linked(link: Path, target: str, *, folder: bool = False) -> None:
         if os.environ.get("CI") or not _unprivileged(refused):
             raise
         pytest.skip(f"this system makes no symbolic links: {refused}")
+
+
+def junction(link: Path, target: Path) -> None:
+    command = shutil.which("cmd")
+    assert command is not None
+    _ = subprocess.run([command, "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
 
 
 @contextmanager

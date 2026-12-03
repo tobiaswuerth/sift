@@ -159,6 +159,15 @@ def test_an_agent_is_told_the_collection_of_a_job_only_where_it_may_see_it(kept:
     assert [[job.collection for job in each.jobs] for each in listed] == [[None, "open"], ["zephyrine", "open"]]
 
 
+def test_an_agent_is_told_how_far_a_job_got_only_where_it_may_see_its_collection(kept: Acting) -> None:
+    board = Board((*Board().held, ServedJob(3, "reindex", running=True, seconds=0.5, watched=False, done=2)))
+    agents, people = (
+        dataclasses.replace(kept, jobs=board, audience=each) for each in (Audience.AGENTS, Audience.PEOPLE)
+    )
+    listed = (JOBS.run(agents, ListJobs()), JOBS.run(people, ListJobs()))
+    assert [[job.done for job in each.jobs] for each in listed] == [[None, None, 2], [1, None, 2]]
+
+
 def test_an_agent_may_stop_only_a_job_of_a_collection_it_may_see(kept: Acting) -> None:
     with pytest.raises(NotFoundError) as hidden:
         JOBS.run(kept, ListJobs(stop=1))

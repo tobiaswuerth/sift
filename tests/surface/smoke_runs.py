@@ -1,11 +1,14 @@
+import dataclasses
 import json
 import shutil
+import sys
 from pathlib import Path
 from typing import cast
 
-from sift.interfaces.server.endpoint import found
+from sift.interfaces.server.endpoint import found, own_endpoint, written
 from tests.former_homes import former_home, hashed
 from tests.mails import WORD, mail_bytes, message, sample
+from tests.serving import older_refused, older_shown
 from tests.surface import process
 from tests.surface.smoke import Answer, Done, Smoke, answer, finding, ids, indexed, listed, ok
 from tests.surface.stdio import STDIO, answers_of, found_ids, stdio_search
@@ -207,3 +210,24 @@ def served_run(smoke: Smoke, notes: Path, more: Path) -> None:
     through = process.through_stdio(home, STDIO, stdio_search("stroke"))
     assert (through.returncode, found_ids(answers_of(through.stdout)[2])) == (0, ["notes/huge.txt"]), through
     smoke.exercised.append(STDIO)
+
+
+def older_home_run(smoke: Smoke, notes: Path) -> None:
+    home = smoke.home
+    indexed(smoke, notes)
+    settings, sent = process.settings_of(home), stdio_search("stroke")
+    with process.served(home):
+        running = found(settings)
+        assert running is not None
+        older = dataclasses.replace(running, contract=(2, 0))
+        written(own_endpoint(settings), older)
+        shown = older_shown(older, "2.0", sys.platform)
+        for argv in (("status",), ("ui", "--no-browser"), ("serve", "--port", "0")):
+            smoke.checked(*argv, holds=lambda done: (done.returncode, done.stdout, done.stderr) == (1, "", shown))
+        refused = answers_of(process.stdio_ran(home, STDIO, sent).stdout)
+        written(own_endpoint(settings), running)
+    said, fix = older_refused(older, "2.0", sys.platform)
+    errors = [cast("Answer", answer.get("error"))["message"] for answer in refused.values()]
+    assert errors == [f"{said}; fix: {fix}"] * 2
+    through = process.through_stdio(home, STDIO, sent)
+    assert (through.returncode, found_ids(answers_of(through.stdout)[2])) == (0, ["notes/huge.txt"]), through

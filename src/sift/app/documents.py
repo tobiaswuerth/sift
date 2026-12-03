@@ -1,4 +1,5 @@
 import os
+import sys
 import unicodedata
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
@@ -11,7 +12,7 @@ from sift.api.errors import InvalidRequestError, NotFoundError, Problem, SiftErr
 from sift.api.ids import CollectionId
 from sift.api.notices import Notice, notice_of
 from sift.domain.query import fields as shown
-from sift.domain.text.kinds import public_id, split_keyed_path
+from sift.domain.text.kinds import public_id, split_keyed_path, stays_inside
 from sift.domain.text.lines import line_count, refuse_past_end
 from sift.ingest.scan import Reach, scan_one
 from sift.storage.catalog import Collection, known_to, refuse_inactive
@@ -63,14 +64,16 @@ def holding(known: Sequence[Collection], full: Path) -> tuple[Collection, str] |
     return held(full) or (held(full.parent.resolve() / full.name) if anchored else None)
 
 
-def located(known: Sequence[Collection], id_: str) -> tuple[Collection, str] | None:
+def located(known: Sequence[Collection], id_: str, *, platform: str = sys.platform) -> tuple[Collection, str] | None:
     if Path(id_).is_absolute():
         found = holding(known, Path(os.path.normpath(id_)))
     else:
         name, _, relative = id_.partition(SEPARATOR)
         chosen = next((one for one in known if one.name.casefold() == name.casefold()), None)
         found = (chosen, relative) if chosen else None
-    return found if found is not None and found[1] else None
+    if found is None or not found[1] or not stays_inside(split_keyed_path(found[1])[0], platform):
+        return None
+    return found
 
 
 def place(known: Sequence[Collection], id_: str) -> tuple[Collection, str]:

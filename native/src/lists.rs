@@ -202,7 +202,7 @@ fn chosen(row: &[u8], sought: &Sought, held: Range<usize>) -> Result<Occurring, 
     Ok(found)
 }
 
-pub fn occurring<R: AsRef<[u8]> + Sync>(rows: &[R], sought: &Sought) -> Result<Occurring, String> {
+pub fn occurring<R: AsRef<[u8]> + Sync>(rows: &[R], sought: &Sought) -> Result<Vec<Occurring>, String> {
     let bounds = sought.bounds;
     let even = bounds.len() == rows.len() + 1
         && bounds.first() == Some(&0)
@@ -212,14 +212,7 @@ pub fn occurring<R: AsRef<[u8]> + Sync>(rows: &[R], sought: &Sought) -> Result<O
     if !even {
         return Err(UNEVEN.to_owned());
     }
-    let parts = each_of(rows, |at, row| chosen(row, sought, bounds[at]..bounds[at + 1]))?;
-    let mut found = Occurring::default();
-    for part in &parts {
-        found.ids.extend_from_slice(&part.ids);
-        found.counts.extend_from_slice(&part.counts);
-        found.positions.extend_from_slice(&part.positions);
-    }
-    Ok(found)
+    each_of(rows, |at, row| chosen(row, sought, bounds[at]..bounds[at + 1]))
 }
 
 pub fn list(lists: &Lists, start: usize, end: usize) -> Result<Coded, String> {

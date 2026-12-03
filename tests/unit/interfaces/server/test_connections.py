@@ -12,11 +12,12 @@ from sift.api.errors import Problem, StoreUnavailableError
 from sift.api.links import ListUnresolved
 from sift.interfaces.acts.links import UNRESOLVED
 from sift.interfaces.server.client import BUSY, BUSY_REMEDY, sent
+from sift.interfaces.server.endpoint import ThisSift
 from sift.interfaces.server.proxy import Pipes, proxied
 from sift.interfaces.server.serving import HomeServer, Serve
 from sift.settings import Settings
 from tests.homes import quiet
-from tests.serving import running
+from tests.serving import VERSION, running
 from tests.waits import until
 
 HEAD = b"POST /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\n"
@@ -126,7 +127,7 @@ def test_past_its_most_connections_the_home_process_tells_an_agent_it_is_busy_in
     with running(settings, how=Serve(most_connections=3)) as server:
         held = [kept(server), kept(server)]
         try:
-            proxied(settings, quiet, Pipes(io.BytesIO(asked), out))
+            proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(io.BytesIO(asked), out))
         finally:
             for connection in held:
                 connection.close()

@@ -12,15 +12,21 @@ from sift.domain.plan.ignore import NOTHING_LEFT_OUT, Ignore, left_out
 from sift.domain.plan.indexing import Found, Stat, stored_time
 from sift.domain.plan.left_out import WhyLeftOut
 from sift.domain.text.decoding import encodable
-from sift.domain.text.kinds import kind_of, split_keyed_path, windows_cannot_open
-from sift.ingest.files import CHANGED, ChangedError, Identity, identity_at, own_identity_at
+from sift.domain.text.kinds import (
+    kind_of,
+    parts_of,
+    split_keyed_path,
+    stays_inside,
+    windows_cannot_open,
+    windows_reads_as_another,
+)
+from sift.ingest.files import CHANGED, ChangedError, Identity, Listings, identity_at, own_identity_at
 from sift.ingest.links import Landing, LinkTarget, landing, lands_within, link_target
 
 SKIPPED_FOLDERS = frozenset({"node_modules", "__pycache__"})
 GONE = (FileNotFoundError, NotADirectoryError)
 PROGRESS_EVERY = 1000
 HIDDEN_SYSTEM = stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM
-STEPS = frozenset({".", ".."})
 UNOPENABLE = "Windows cannot open a folder whose name ends in a dot or a space: rename it"
 
 
@@ -295,28 +301,57 @@ def _passed_over(root: Path, folder: str, walk: _Walk) -> WhyLeftOut | None:
     if windows_cannot_open(PurePosixPath(folder).name, walk.reach.platform):
         return WhyLeftOut.UNOPENABLE
     entry = _PathEntry(root / folder)
-    if entry.is_junction() or _links_to_a_folder(entry):
+    if entry.is_junction() or entry.is_symlink():
         return WhyLeftOut.LINKED_FOLDER
     if _left_out(walk, folder, folder=True):
         return WhyLeftOut.RULES
     return None if not entry.is_dir() or _folder_taken(entry) else WhyLeftOut.PASSED_OVER
 
 
+def _file_refused(path: str, walk: _Walk) -> WhyLeftOut | None:
+    if windows_reads_as_another(PurePosixPath(path).name, walk.reach.platform):
+        return WhyLeftOut.ANOTHER_NAME
+    return WhyLeftOut.RULES if _left_out(walk, path) else None
+
+
+def _refused(root: Path, relative: str, walk: _Walk) -> WhyLeftOut | None:
+    if not stays_inside(relative, walk.reach.platform):
+        return WhyLeftOut.OUTSIDE
+    parts = parts_of(relative, walk.reach.platform)
+    within = ["/".join(parts[: at + 1]) for at in range(len(parts) - 1)]
+    passed_over = next((why for folder in within if (why := _passed_over(root, folder, walk)) is not None), None)
+    return passed_over or _file_refused("/".join(parts), walk)
+
+
+def refused_on_the_way(root: Path, relative: str, reach: Reach = WITHIN) -> WhyLeftOut | None:
+    return _refused(root, relative, _Walk(_Seen(), [], None, reach))
+
+
+def named_as_listed(root: Path, relative: str, listings: Listings, reach: Reach = WITHIN) -> str:
+    if not stays_inside(relative, reach.platform):
+        return relative
+    walk, parts = _Walk(_Seen(), [], None, reach), parts_of(relative, reach.platform)
+    named, folder = list[str](), root
+    for part in parts[:-1]:
+        named.append(listings.listed_as(folder, part))
+        if _passed_over(root, "/".join(named), walk) is not None:
+            return "/".join([*named, *parts[len(named) :]])
+        folder /= named[-1]
+    given = "/".join([*named, parts[-1]])
+    return given if _file_refused(given, walk) else "/".join([*named, listings.listed_as(folder, parts[-1])])
+
+
 def scan_one(root: Path, relative: str, reach: Reach = WITHIN, *, links: LinkChecks = LINK_CHECKS) -> Scanned:
     seen, guard = _Seen(why={}), None if reach.follow_links else _Guard(root.resolve(), links)
     walk = _Walk(seen, [], guard, reach)
-    if any(part in STEPS for part in relative.split("/")):
-        _because(seen, relative, WhyLeftOut.OUTSIDE)
+    refused = _refused(root, relative, walk)
+    if refused is not None:
+        _because(seen, relative, refused)
         return _scanned(seen)
     *folders, _ = relative.split("/")
-    within = ["/".join(folders[: at + 1]) for at in range(len(folders))]
-    passed_over = next((why for folder in within if (why := _passed_over(root, folder, walk)) is not None), None)
-    if passed_over is not None:
-        _because(seen, relative, passed_over)
-        return _scanned(seen)
     entry = _PathEntry(root / relative)
     _taken(entry, "".join(f"{folder}/" for folder in folders), walk)
-    if entry.is_dir():
+    if entry.is_dir(follow_symlinks=False):
         _because(seen, relative, WhyLeftOut.FOLDER)
     return _scanned(seen)
 

@@ -21,6 +21,7 @@ QUERY = Or(
 )
 KEPT = ("keyword_lengths", "postings FROM keyword_blocks")
 READS = (*KEPT, "positions FROM keyword_blocks", "lists, places FROM keyword_packs")
+LISTED = READS[1:]
 
 
 @contextmanager
@@ -70,6 +71,29 @@ def test_a_store_without_documents_searched_beside_another_changes_neither_its_r
         connection.set_trace_callback(None)
     assert (beside, reads(said)) == (alone_found, alone_read)
     assert all(alone_read[table] for table in READS), alone_read
+
+
+def test_a_phrase_reads_each_of_its_words_once_however_often_it_names_it() -> None:
+    phrases = [
+        ("w0", "w1"),
+        ("w0", "w1") * 20,
+        ("w0", "w0", "w1", "w0"),
+        ("w25", "w0"),
+        ("w25", "w0", "w25", "w25", "w0"),
+    ]
+    read = list[dict[str, int]]()
+    with store_of(3, 30) as connection:
+        said = list[str]()
+        connection.set_trace_callback(said.append)
+        for phrase in phrases:
+            said[:] = []
+            with reading(connection) as transaction:
+                search([opened(transaction)], Phrase(phrase), 5)
+            read.append({table: count for table, count in reads(said).items() if table in LISTED})
+        connection.set_trace_callback(None)
+    ranged, packed = read[0], read[3]
+    assert read == [ranged, ranged, ranged, packed, packed]
+    assert min(ranged["positions FROM keyword_blocks"], packed["lists, places FROM keyword_packs"]) > 0
 
 
 class Filed(dict[int, HeldTable]):

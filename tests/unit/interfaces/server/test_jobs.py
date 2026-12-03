@@ -4,6 +4,7 @@ import http.client
 import io
 import json
 import signal
+import sys
 import threading
 from collections.abc import Callable
 from typing import cast
@@ -16,7 +17,7 @@ from sift.api.events import Advanced, CollectionStarted, Event, Noted
 from sift.api.serving import Served, ServeHome
 from sift.interfaces.acts.acting import NO_HOME_PROCESS, Acting
 from sift.interfaces.cli.main import Host, run
-from sift.interfaces.server.endpoint import found, own_endpoint
+from sift.interfaces.server.endpoint import ThisSift, found, own_endpoint
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.routes import served_app
 from sift.interfaces.server.serving import STOPPING, HomeServer, Serve, held, serve
@@ -128,7 +129,7 @@ def test_ctrl_c_with_a_job_running_stops_the_job_and_says_so(settings: Settings)
             joined(helper, 30)
 
     handled = {**HANDLED, "index": Handled(endless(started, ended), writes=True)}
-    serve(settings, ServeHome(port=0), "2.0.0", said.append, Serve(served, handled))
+    serve(settings, ServeHome(port=0), ThisSift(lambda: "2.0.0", sys.platform), said.append, Serve(served, handled))
     assert (ended, found(settings)) == (["stopped"], None)
     assert [event for event in said if isinstance(event, Noted)] == [Noted(STOPPING.format(jobs="sift index (job 1)"))]
 
@@ -245,7 +246,9 @@ def test_a_write_that_ends_after_its_client_was_let_go_ends_quietly(settings: Se
             asked(server, "add", {})
 
     how = Serve(handled={**HANDLED, "add": Handled(writing, writes=True)}, grace_seconds=0)
-    with held(settings, ServeHome(port=0), "2.0.0", list[Event]().append, how) as server:
+    with held(
+        settings, ServeHome(port=0), ThisSift(lambda: "2.0.0", sys.platform), list[Event]().append, how
+    ) as server:
         thread = threading.Thread(target=server.server.run, kwargs={"sockets": [server.socket]}, daemon=True)
         thread.start()
         assert until(lambda: server.server.started)
@@ -274,7 +277,9 @@ def test_sift_serve_ended_as_a_service_is_ended_stops_as_by_ctrl_c(settings: Set
             joined(helper, 30)
 
     before = signal.getsignal(signal.SIGTERM)
-    served_url = serve(settings, ServeHome(port=0), "2.0.0", list[Event]().append, Serve(served)).url
+    served_url = serve(
+        settings, ServeHome(port=0), ThisSift(lambda: "2.0.0", sys.platform), list[Event]().append, Serve(served)
+    ).url
     assert (served_url.startswith("http://127.0.0.1:"), found(settings)) == (True, None)
     assert signal.getsignal(signal.SIGTERM) is before
 

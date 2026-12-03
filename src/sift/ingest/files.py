@@ -52,7 +52,7 @@ class Listings:
             self.held[folder] = (frozenset(names), names)
         return self.held[folder]
 
-    def _entry(self, folder: Path, part: str) -> str:
+    def listed_as(self, folder: Path, part: str) -> str:
         known, names = self._listed(folder)
         if part in known:
             return part
@@ -61,14 +61,6 @@ class Listings:
         except (OSError, ValueError):
             return part
         return next((name for name in names if _same(folder / name, wanted)), part)
-
-    def listed_as(self, root: Path, relative: str) -> str:
-        named, folder = list[str](), root
-        for part in relative.split("/"):
-            listed = self._entry(folder, part)
-            named.append(listed)
-            folder /= listed
-        return "/".join(named)
 
 
 def _reading() -> int:

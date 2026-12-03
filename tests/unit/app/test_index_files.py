@@ -223,12 +223,12 @@ def test_a_file_named_in_another_case_is_read_under_the_name_its_folder_lists(ho
 
 
 @pytest.mark.parametrize("name", ["rl.md.", "rl.md "])
-def test_a_file_named_with_a_trailing_dot_or_space_is_read_under_the_name_its_folder_lists(
+def test_a_file_named_with_a_trailing_dot_or_space_is_left_out_where_windows_reads_it_as_another(
     home: Path, tmp_path: Path, name: str
 ) -> None:
     write(tmp_path / "papers" / "rl.md", "# Reward shaping\n\nShaped rewards, changed.\n")
     aliased = (tmp_path / "papers" / name).exists()
-    expected = ("papers/rl.md", "changed") if aliased else (f"papers/{name}", "missing")
+    expected = (f"papers/{name}", "left out" if aliased else "missing")
     assert [(each.id, each.state) for each in reindexed(home, f"papers/{name}")] == [expected]
     assert found_ids(home, "rewards") == ["papers/rl.md"]
 

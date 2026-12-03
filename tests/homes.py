@@ -28,6 +28,10 @@ def notes_of(home: Path) -> Collection:
     return found
 
 
+def found(home: Path, words: str) -> list[str]:
+    return sorted(hit.id for hit in search(home, SearchKeywords(words)).hits)
+
+
 def indexed(home: Path) -> None:
     index(home, IndexCollections(), quiet)
 

@@ -161,6 +161,34 @@ def test_collections_says_which_are_inactive_unreadable_or_out_of_reach() -> Non
     }
 
 
+@dataclass(frozen=True, slots=True)
+class Busy:
+    def read(self, name: str, data: Json) -> object:
+        assert (name, data) == ("status", {})
+        return Status("/home", (CollectionStatus("open", "/o", "/s/o", Counted(1, 1, 0, 0, ())),))
+
+    def job(self, name: str, data: Json) -> Started:
+        raise AssertionError((name, data))
+
+    def jobs(self) -> tuple[ServedJob, ...]:
+        return (
+            ServedJob(2, "index", running=True, seconds=0.5, watched=True, collection="hidden", done=7),
+            ServedJob(3, "index", running=True, seconds=0.5, watched=True, collection="open", done=3),
+            ServedJob(4, "move", running=True, seconds=0.5, watched=True, done=1),
+            ServedJob(5, "embed", running=False, seconds=0.5, watched=True, collection="open"),
+        )
+
+
+def test_collections_tells_an_agent_how_far_a_job_got_only_where_it_may_see_its_collection() -> None:
+    answer = cast("Object", tool("collections").call(Busy(), {}))
+    assert [(each.get("collection"), each.get("done")) for each in cast("list[Object]", answer["jobs"])] == [
+        (None, None),
+        ("open", 3),
+        (None, 1),
+        ("open", None),
+    ]
+
+
 def test_collections_names_at_most_200_fields_of_a_collection_and_counts_the_others() -> None:
     names = tuple(f"field {n}" for n in range(201))
     listed = Status(

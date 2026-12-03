@@ -1,13 +1,18 @@
+use std::borrow::Cow;
 use std::mem;
+
+use crate::ascending::found_in;
 
 use crate::postings::{STEPS, TOP};
 
 const ROUNDING: f64 = 1e-9;
+const WORD: usize = 64;
 const UNTOLD: &str = "a query is told with parts that are not each under one other, or with leaves it does not hold";
 
 pub type Mask = Vec<bool>;
 pub type Present = Vec<usize>;
-pub type Counting = Vec<(usize, Present)>;
+pub type Holding<'a> = Cow<'a, [usize]>;
+pub type Counting<'a> = Vec<(usize, Holding<'a>)>;
 
 pub enum Node {
     Leaf(usize),
@@ -39,29 +44,38 @@ pub fn unquantized(step: u8) -> f64 {
     f64::from(step) * (TOP / STEPS)
 }
 
-pub fn found_in<K: Ord>(sorted: &[K]) -> impl FnMut(&K) -> Option<usize> + '_ {
-    let mut at = 0usize;
-    move |each| {
-        at += sorted[at..].partition_point(|held| held < each);
-        (sorted.get(at) == Some(each)).then_some(at)
+fn marked(parts: &[Holding]) -> Vec<u64> {
+    let all = || parts.iter().flat_map(|part| part.iter().copied());
+    let mut words = vec![0u64; all().max().map_or(0, |most| most / WORD + 1)];
+    for each in all() {
+        words[each / WORD] |= 1 << (each % WORD);
     }
+    words
 }
 
-fn either(parts: Vec<Present>) -> Present {
-    let mut held: Present = parts.into_iter().flatten().collect();
-    held.sort_unstable();
-    held.dedup();
-    held
+fn either(parts: &[Holding]) -> Holding<'static> {
+    let words = marked(parts);
+    let size: u64 = words.iter().map(|word| u64::from(word.count_ones())).sum();
+    let mut held = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
+    for (at, &word) in words.iter().enumerate() {
+        let mut left = word;
+        while left != 0 {
+            held.push(at * WORD + usize::try_from(left.trailing_zeros()).unwrap_or(0));
+            left &= left - 1;
+        }
+    }
+    Cow::Owned(held)
 }
 
-fn joined(parts: Vec<Mask>, both: fn(bool, bool) -> bool) -> Mask {
+fn joined(parts: Vec<Cow<[bool]>>, both: fn(bool, bool) -> bool) -> Mask {
     let mut parts = parts.into_iter();
-    let first = parts.next().unwrap_or_default();
-    parts.fold(first, |held, part| {
-        held.into_iter()
-            .zip(part)
-            .map(|(one, other)| both(one, other))
-            .collect()
+    let first = parts.next().unwrap_or_default().into_owned();
+    parts.fold(first, |mut held, part| {
+        held.truncate(part.len());
+        for (one, &other) in held.iter_mut().zip(part.iter()) {
+            *one = both(*one, other);
+        }
+        held
     })
 }
 
@@ -80,14 +94,14 @@ fn apart(kept: &[usize], dropped: &[usize]) -> Present {
     kept.iter().copied().filter(|each| found(each).is_none()).collect()
 }
 
-fn every(parts: Vec<Present>) -> Present {
+fn every(parts: Vec<Holding>) -> Holding {
     let mut parts = parts.into_iter();
     let first = parts.next().unwrap_or_default();
-    parts.fold(first, |held, part| common(&held, &part))
+    parts.fold(first, |held, part| Cow::Owned(common(&held, &part)))
 }
 
-fn narrowed(counting: Counting, held: &[usize]) -> Counting {
-    let each = |(leaf, present): (usize, Present)| (leaf, common(&present, held));
+fn narrowed<'a>(counting: Counting<'a>, held: &[usize]) -> Counting<'a> {
+    let each = |(leaf, present): (usize, Holding)| (leaf, Cow::Owned(common(&present, held)));
     counting.into_iter().map(each).collect()
 }
 
@@ -150,43 +164,44 @@ impl Expression {
             .is_some_and(|root| matches!(root, Node::And(_)) && root.of_leaves(&self.nodes))
     }
 
-    pub fn may_hold(&self, present: &[Mask]) -> Mask {
-        let mut found: Vec<Mask> = Vec::with_capacity(self.nodes.len());
+    pub fn may_hold<'a>(&self, present: &'a [Mask]) -> Cow<'a, [bool]> {
+        let mut found: Vec<Cow<'a, [bool]>> = Vec::with_capacity(self.nodes.len());
         for node in &self.nodes {
-            let mut taken =
-                |parts: &[usize]| -> Vec<Mask> { parts.iter().map(|&part| mem::take(&mut found[part])).collect() };
+            let mut taken = |parts: &[usize]| -> Vec<Cow<'a, [bool]>> {
+                parts.iter().map(|&part| mem::take(&mut found[part])).collect()
+            };
             let held = match node {
-                Node::Leaf(leaf) => present.get(*leaf).cloned().unwrap_or_default(),
+                Node::Leaf(leaf) => Cow::Borrowed(present.get(*leaf).map_or(&[][..], Vec::as_slice)),
                 Node::Not([kept, _]) => mem::take(&mut found[*kept]),
-                Node::Or(parts) => joined(taken(parts), |one, other| one || other),
-                Node::And(parts) => joined(taken(parts), |one, other| one && other),
+                Node::Or(parts) => Cow::Owned(joined(taken(parts), |one, other| one || other)),
+                Node::And(parts) => Cow::Owned(joined(taken(parts), |one, other| one && other)),
             };
             found.push(held);
         }
         found.pop().unwrap_or_default()
     }
 
-    pub fn counted(&self, present: &[Present]) -> (Present, Counting) {
-        let mut found: Vec<(Present, Counting)> = Vec::with_capacity(self.nodes.len());
+    pub fn counted<'a>(&self, present: &'a [Present]) -> (Holding<'a>, Counting<'a>) {
+        let mut found: Vec<(Holding<'a>, Counting<'a>)> = Vec::with_capacity(self.nodes.len());
         for node in &self.nodes {
             let held = match node {
                 Node::Leaf(leaf) => {
-                    let here = present.get(*leaf).cloned().unwrap_or_default();
+                    let here: Holding<'a> = Cow::Borrowed(present.get(*leaf).map_or(&[][..], Vec::as_slice));
                     (here.clone(), vec![(*leaf, here)])
                 }
                 Node::Not([kept, dropped]) => {
                     let ((here, counting), (gone, _)) = (mem::take(&mut found[*kept]), mem::take(&mut found[*dropped]));
                     let held = apart(&here, &gone);
                     let counting = narrowed(counting, &held);
-                    (held, counting)
+                    (Cow::Owned(held), counting)
                 }
                 Node::Or(parts) | Node::And(parts) => {
-                    let parts: Vec<(Present, Counting)> =
+                    let parts: Vec<(Holding<'a>, Counting<'a>)> =
                         parts.iter().map(|&part| mem::take(&mut found[part])).collect();
-                    let (each, countings): (Vec<Present>, Vec<Counting>) = parts.into_iter().unzip();
-                    let counting: Counting = countings.into_iter().flatten().collect();
+                    let (each, countings): (Vec<Holding<'a>>, Vec<Counting<'a>>) = parts.into_iter().unzip();
+                    let counting: Counting<'a> = countings.into_iter().flatten().collect();
                     if matches!(node, Node::Or(_)) {
-                        (either(each), counting)
+                        (either(&each), counting)
                     } else {
                         let held = every(each);
                         let counting = narrowed(counting, &held);

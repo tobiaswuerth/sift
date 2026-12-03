@@ -9,10 +9,9 @@ from hypothesis import strategies as st
 from sift.api.collections import TitleFrom
 from sift.domain.text.decoding import encodable
 from sift.domain.text.documents import FileRead, Unread
-from sift.ingest.documents import convert
 from sift.ingest.mail import as_utf8, in_charset, mail, plain
 from sift.ingest.readers import read_whole, unique
-from tests.mails import PARAGRAPH, atoms, failing, mail_bytes, message, only, read, read_file, sample
+from tests.mails import PARAGRAPH, atoms, convert, failing, mail_bytes, message, only, read, read_file, sample
 
 NO_CHARSET = b"Content-Type: text/plain; charset*=utf-8\x00''utf-8\r\n\r\nx\r\n"
 OCTETS = "application/octet-stream"

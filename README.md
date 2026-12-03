@@ -183,8 +183,13 @@ uv tool upgrade sift-rag     # with pip: pip install -U sift-rag
 ```
 
 Stop `sift serve` and `sift worker` first (on Windows a running sift locks the files an update replaces), then start
-them again, and start new agent sessions, which load sift's tools when they begin. sift never updates itself; with
-`SIFT_UPDATE_CHECK=on` it tells you when a newer version is out.
+them again, and start new agent sessions, which load sift's tools when they begin. A home process an agent's
+`sift serve --stdio` started is a `sift serve` too, in a minimized window on Windows, and the agent sessions open from
+before the update keep it busy. While one of an older sift that the new one cannot talk to runs, the new sift's commands
+and agents are refused with its port, its process and the command that stops it (`taskkill -PID N -F` on Windows,
+`kill N` elsewhere): run that command, then restart or reconnect the agents that use sift, as an agent whose session
+began during the refusal may not ask again. sift never updates itself; with `SIFT_UPDATE_CHECK=on` it tells you when a
+newer version is out.
 
 sift follows [semantic versioning](https://semver.org/): within a major version, the commands and their JSON output,
 the MCP tools, the settings, the stores and the worker protocol stay compatible (sift's Python modules may change in any

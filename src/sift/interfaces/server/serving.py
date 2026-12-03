@@ -27,7 +27,7 @@ from sift.app.resident import ResidentCodes
 from sift.interfaces.acts.acting import fresh_models
 from sift.interfaces.server.activity import Activity
 from sift.interfaces.server.app import ALIVE_SECONDS, BODY_SECONDS, LOGGER, Serving
-from sift.interfaces.server.endpoint import SERVER, SERVING, Endpoint, found, own_endpoint, written
+from sift.interfaces.server.endpoint import SERVER, SERVING, Endpoint, ThisSift, own_endpoint, readable, written
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.heads import HeadsInTime
 from sift.interfaces.server.listening import MOST_SOCKETS, Refusing
@@ -104,8 +104,8 @@ class HomeServer:
         return f"http://{LOCALHOST}:{self.endpoint.port}"
 
 
-def _refuse_another(settings: Settings) -> None:
-    another = found(settings)
+def _refuse_another(settings: Settings, this: ThisSift) -> None:
+    another = readable(settings, this.version, this.platform)
     if another is not None:
         said = f"another sift serves this home on port {another.port} (process {another.pid})"
         raise StoreUnavailableError(said, ANOTHER_REMEDY, code=Problem.BUSY)
@@ -194,11 +194,11 @@ def signals_sent_to(handler: Callable[[int, FrameType | None], None], signals: t
 
 @contextmanager
 def held(
-    settings: Settings, request: ServeHome, version: str, report: Reporter, how: Serve = SERVE
+    settings: Settings, request: ServeHome, this: ThisSift, report: Reporter, how: Serve = SERVE
 ) -> Generator[HomeServer]:
     private_folder(settings.home)
     listed = own_endpoint(settings)
-    _refuse_another(settings)
+    _refuse_another(settings, this)
     with (
         closing(fresh_models(settings)) as models,
         sole_writer(settings.home / SERVER, SERVING),
@@ -208,7 +208,7 @@ def held(
         resting(models.release_idle),
     ):
         listed.unlink(missing_ok=True)
-        port = cast("tuple[str, int]", listening.getsockname())[1]
+        port, version = cast("tuple[str, int]", listening.getsockname())[1], this.version()
         endpoint = Endpoint(port, os.getpid(), secrets.token_urlsafe(32), version, acting_on(settings), CONTRACT)
         kept = (RememberedQuestions(models), ResidentCodes(), KeptDecoded(), KeptResults(), HomeWatch(settings.home))
         activity = Activity(how.clock)
@@ -285,11 +285,11 @@ def _leaving_when_idle(running: HomeServer, seconds: int | None, every: float) -
         watch.join(STOP_SECONDS)
 
 
-def serve(settings: Settings, request: ServeHome, version: str, report: Reporter, how: Serve = SERVE) -> Served:
+def serve(settings: Settings, request: ServeHome, this: ThisSift, report: Reporter, how: Serve = SERVE) -> Served:
     how.open_files()
     with (
         stopped_as_by_ctrl_c(),
-        held(settings, request, version, report, how) as running,
+        held(settings, request, this, report, how) as running,
         signals_sent_to(running.server.handle_exit, (signal.SIGINT, *STOPPING_SIGNALS)),
         listing(running, how.write_endpoint),
         _leaving_when_idle(running, request.idle_exit, how.idle_every),
