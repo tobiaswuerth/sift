@@ -6,6 +6,17 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-03
+
+A security fix, and fixes of what 2.2.0 slowed or left broken: the MCP tool `reindex` no longer reads files outside a
+collection's folder, a home process of an older sift that still runs after an update is named with the command that
+stops it, a home can be moved or copied with its stores, keyword searches with `NOT` are as fast as in 2.1.0 again, a
+quoted phrase's memory no longer grows with its length, and an index of many documents no longer stands still on
+Windows. The store layout is that of 2.0, so stores need no upgrade; the catalog gains a record of where its home
+lies, which older versions of sift 2 go on reading and writing. Stop `sift serve` and start it again after updating,
+and restart or reconnect the agents that use sift: a home process started before goes on running the older code,
+without these fixes.
+
 ### Security
 
 - The MCP tool `reindex` read any file its user can read. Given an id made of a collection's name and an absolute
@@ -277,7 +288,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/tobiaswuerth/sift/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/tobiaswuerth/sift/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/tobiaswuerth/sift/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/tobiaswuerth/sift/compare/v1.15.2...v2.0.0
