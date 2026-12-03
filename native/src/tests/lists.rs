@@ -1,6 +1,6 @@
 use crate::lists::{Lists, Occurring, Sought, block, blocks, list, occurring, placed, positioned};
 use crate::packed::wrapped;
-use crate::tests::support::refused;
+use crate::tests::support::{Decoded, refused};
 
 const RAW: u8 = 0;
 
@@ -126,8 +126,13 @@ fn a_position_held_twice_by_a_passage_is_refused_read_or_written() {
     assert!(refused(list(&lists, 0, 1), "a position twice"));
 }
 
-fn told(found: &Occurring) -> (&[i64], &[i64], &[i64]) {
-    (&found.ids, &found.counts, &found.positions)
+fn told(parts: &[Occurring]) -> Decoded {
+    let joined = |of: fn(&Occurring) -> &[i64]| parts.iter().flat_map(of).copied().collect();
+    (
+        joined(|part| &part.ids),
+        joined(|part| &part.counts),
+        joined(|part| &part.positions),
+    )
 }
 
 #[test]
@@ -154,9 +159,9 @@ fn the_positions_of_the_passages_sought_come_back_from_many_blocks_at_once_as_fr
     let found = occurring(&rows, &sought(&[3, 7, 7, 8, 2990, 2993, 5000]))?;
     assert_eq!(
         told(&found),
-        (&[3, 7, 2990, 2993][..], &[2, 1, 1, 2][..], &[4, 9, 2, 299, 4, 9][..])
+        (vec![3, 7, 2990, 2993], vec![2, 1, 1, 2], vec![4, 9, 2, 299, 4, 9])
     );
-    assert_eq!(told(&occurring(&rows, &sought(&[]))?), (&[][..], &[][..], &[][..]));
+    assert_eq!(told(&occurring(&rows, &sought(&[]))?), Decoded::default());
     let alone = Sought {
         bounds: &[0, 3],
         ids: &ids[3..6],
@@ -164,14 +169,14 @@ fn the_positions_of_the_passages_sought_come_back_from_many_blocks_at_once_as_fr
         wanted: &[0, 10, 17, 20],
     };
     let found = occurring(&rows[1..2], &alone)?;
-    assert_eq!(told(&found), (&[10, 17][..], &[1, 1][..], &[1, 2][..]));
+    assert_eq!(told(&found), (vec![10, 17], vec![1, 1], vec![1, 2]));
     let none = Sought {
         bounds: &[0],
         ids: &[],
         counts: &[],
         wanted: &[5],
     };
-    assert_eq!(told(&occurring::<Vec<u8>>(&[], &none)?), (&[][..], &[][..], &[][..]));
+    assert_eq!(told(&occurring::<Vec<u8>>(&[], &none)?), Decoded::default());
     Ok(())
 }
 

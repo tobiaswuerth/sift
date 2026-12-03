@@ -31,6 +31,11 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
   0.22 s), 300 pairs `(a AND b) OR ...` 0.7 s (4.2 s; 2.7 s), an OR of 1,000 common words 1.4 s (2.0 s; 30 s).
   Hundreds of clauses `(a NOT b) OR ...` over the commonest words stay about three times slower than in 2.1.0 (200
   of them: 1.2 s against 0.4 s).
+- A quoted phrase that names common words many times needed memory in proportion to its length, and nothing bounded
+  it: `"a b a b ..."` of two common words took 8.7 GB at 100 words and 22 GB at 300 over a million passages, and one
+  call of an agent may carry 20 queries. 2.1.0 did the same. A phrase's words are now read and held once each,
+  however often the phrase names them: such a phrase takes 2.0 GB at any length, what its two words' own lists
+  take, with the same answers.
 - On Windows, an index that converted many documents could stand still for ten minutes and then skip files until
   the next release. Each converted document (a web page, an office file, a PDF, a mail's HTML body, an attachment)
   opened an event loop of its own, which on Windows leaves a network port unusable for about two minutes. Past

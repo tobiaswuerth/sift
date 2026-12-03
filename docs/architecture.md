@@ -68,9 +68,10 @@ diacritics removed, reproduced exactly as a table of every code point's separato
   score side by side. It asks Python only for what the store holds: the blocks and lengths a batch of ranges needs,
   read once a search and kept decoded in the extension's memory, and the documents of the passages it ranks. The home
   process keeps what searches decoded for the next ones, up to 512 MiB, until the collection changes.
-- Phrases are bounded by their words, then matched by their positions; a prefix is expanded from the terms of the
-  packs between its bounds, counted no further than the most words a search expands. With a time budget, a search
-  stops once it is spent and has found anything, returning the best so far marked `partial`.
+- Phrases are bounded by their words, then matched by their positions, each word's read and held once however often
+  the phrase names it; a prefix is expanded from the terms of the packs between its bounds, counted no further than
+  the most words a search expands. With a time budget, a search stops once it is spent and has found anything,
+  returning the best so far marked `partial`.
 - Over several collections, terms are weighted by the counts of all of them, as one index would.
 
 ## Vectors and semantic search

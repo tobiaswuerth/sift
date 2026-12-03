@@ -4,7 +4,7 @@ use pyo3::pybacked::{PyBackedBytes, PyBackedStr};
 use pyo3::types::{PyBytes, PyList, PyString};
 
 use crate::lists::{Sought, blocks, occurring};
-use crate::numbers::little_endian;
+use crate::numbers::{little_endian, little_endian_into};
 use crate::packs::{self, Entry, entries};
 use crate::phrases::{Word, phrased};
 use crate::python::{lengths_of, numbers_of};
@@ -31,6 +31,17 @@ pub fn blocked_all<'py>(each: &Bound<'py, PyAny>) -> PyResult<Blocked<'py>> {
     Ok((PyBytes::new(py, &ids), PyBytes::new(py, &counts), found.bounds))
 }
 
+fn joined_bytes<'py, 'a>(
+    py: Python<'py>,
+    parts: impl Iterator<Item = &'a [i64]> + Clone,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let held = parts.clone().map(size_of_val).sum();
+    PyBytes::new_with(py, held, |bytes| {
+        little_endian_into(bytes, parts.flatten());
+        Ok(())
+    })
+}
+
 #[pyfunction]
 pub fn occurrences<'py>(
     each: &Bound<'py, PyAny>,
@@ -51,9 +62,11 @@ pub fn occurrences<'py>(
         counts: &counts,
         wanted: &wanted,
     };
-    let found = py.detach(|| occurring(&rows, &sought)).map_err(PyValueError::new_err)?;
-    let stored = |numbers: &[i64]| PyBytes::new(py, &little_endian(numbers));
-    Ok((stored(&found.ids), stored(&found.counts), stored(&found.positions)))
+    let parts = py.detach(|| occurring(&rows, &sought)).map_err(PyValueError::new_err)?;
+    let ids = joined_bytes(py, parts.iter().map(|part| part.ids.as_slice()))?;
+    let counts = joined_bytes(py, parts.iter().map(|part| part.counts.as_slice()))?;
+    let positions = joined_bytes(py, parts.iter().map(|part| part.positions.as_slice()))?;
+    Ok((ids, counts, positions))
 }
 
 #[pyfunction]
@@ -66,8 +79,7 @@ pub fn summed_by_id<'py>(ids: &Bound<'py, PyAny>, counts: &Bound<'py, PyAny>) ->
     ))
 }
 
-#[pyfunction]
-pub fn phrase_counts<'py>(candidates: &Bound<'py, PyAny>, words: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyBytes>> {
+fn counted_in<'py>(candidates: &Bound<'py, PyAny>, words: &Bound<'py, PyAny>, order: &[usize]) -> PyResult<Vec<i64>> {
     let (py, candidates) = (candidates.py(), numbers_of(candidates)?);
     let mut held = Vec::new();
     for (ids, counts, positions) in words.extract::<Vec<Worded<'py>>>()? {
@@ -77,8 +89,18 @@ pub fn phrase_counts<'py>(candidates: &Bound<'py, PyAny>, words: &Bound<'py, PyA
         .iter()
         .map(|(ids, counts, positions)| Word { ids, counts, positions });
     let words: Vec<Word> = each.collect();
-    let found = py.detach(|| phrased(&candidates, &words));
-    Ok(PyBytes::new(py, &little_endian(&found.map_err(PyValueError::new_err)?)))
+    py.detach(|| phrased(&candidates, &words, order))
+        .map_err(PyValueError::new_err)
+}
+
+#[pyfunction]
+pub fn phrase_counts<'py>(
+    candidates: &Bound<'py, PyAny>,
+    words: &Bound<'py, PyAny>,
+    order: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyBytes>> {
+    let found = counted_in(candidates, words, &order.extract::<Vec<usize>>()?)?;
+    joined_bytes(candidates.py(), [found.as_slice()].into_iter())
 }
 
 fn told<'py>(py: Python<'py>, each: &Entry, placed: bool) -> Unpacked<'py> {
