@@ -1,5 +1,6 @@
 import ntpath
 import posixpath
+from pathlib import PurePosixPath, PureWindowsPath
 
 import pytest
 from hypothesis import given
@@ -78,3 +79,9 @@ def joined(platform: str, relative: str) -> tuple[str, str]:
 def test_a_path_that_stays_inside_joins_its_root_to_a_place_within_it(platform: str, relative: str) -> None:
     place, root = joined(platform, relative)
     assert not stays_inside(relative, platform) or place.startswith(root)
+
+
+@given(st.sampled_from(["win32", "linux"]), st.text(alphabet="ab./\\:C? $", max_size=12))
+def test_a_path_its_platform_s_own_paths_give_an_anchor_does_not_stay_inside(platform: str, relative: str) -> None:
+    anchor = (PureWindowsPath if platform == "win32" else PurePosixPath)(relative).anchor
+    assert not (anchor and stays_inside(relative, platform))

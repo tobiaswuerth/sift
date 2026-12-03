@@ -1,8 +1,8 @@
+import ntpath
 import posixpath
 import re
 from collections.abc import Mapping
 from enum import Enum, auto
-from pathlib import PurePosixPath, PureWindowsPath
 from types import MappingProxyType
 
 
@@ -50,8 +50,8 @@ def parts_of(relative: str, platform: str) -> list[str]:
 
 
 def stays_inside(relative: str, platform: str) -> bool:
-    anchor = (PureWindowsPath if platform == "win32" else PurePosixPath)(relative).anchor
-    return not anchor and STEPS.isdisjoint(parts_of(relative, platform))
+    drive, root, _ = (ntpath if platform == "win32" else posixpath).splitroot(relative)
+    return not (drive or root) and STEPS.isdisjoint(parts_of(relative, platform))
 
 
 def _extension(path: str) -> str:
