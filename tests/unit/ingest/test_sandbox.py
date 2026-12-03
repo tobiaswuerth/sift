@@ -37,6 +37,7 @@ from tests.sandboxed import (
     LARGE,
     CrossesAsItEnds,
     EndsWhenUnpickled,
+    IdentityEndingOnOddTries,
     IdentityEndingWhenUnpickled,
     StuckWhenUnpickled,
     echoed,
@@ -98,8 +99,7 @@ def test_a_reader_that_ends_its_process_costs_its_file_alone_and_its_process_is_
 def test_a_reader_that_comes_to_no_end_is_stopped_when_its_time_is_up() -> None:
     with sandboxed(plainly(misbehaving), HASTY, workers=1) as reading:
         found = dict(answered(reading(asked("hang.pdf", "a.pdf", "b.pdf"))))
-    assert found == {0: came_to_no_end(2.0), 1: read("a.pdf"), 2: read("b.pdf")}
-    assert came_to_no_end(2.0).problem == "its reader came to no end in 2 seconds"
+    assert found == {0: came_to_no_end(2.0, 1.0), 1: read("a.pdf"), 2: read("b.pdf")}
     assert multiprocessing.active_children() == []
 
 
@@ -109,15 +109,15 @@ def test_reader_processes_say_so_while_no_answer_is_ready_and_once_none_was_hear
     assert (found[0], Lull.NOTHING_HEARD in found, list(answered(found))) == (
         Lull.NOTHING_READY,
         True,
-        [(0, came_to_no_end(2.0))],
+        [(0, came_to_no_end(2.0, 1.0))],
     )
 
 
 def test_a_reader_is_given_more_time_the_larger_its_file_is() -> None:
-    by_size = Patience(base_seconds=1.0, bytes_a_second=10.0)
+    by_size = Patience(base_seconds=1.0, again_base_seconds=0.5, bytes_a_second=10.0)
     with sandboxed(plainly(misbehaving), by_size, workers=1) as reading:
         found = dict(answered(reading(asked("hang.pdf"))))
-    assert found == {0: came_to_no_end(2.0)}
+    assert found == {0: came_to_no_end(2.0, 1.5)}
     assert multiprocessing.active_children() == []
 
 
@@ -183,7 +183,7 @@ def test_a_reader_process_that_ends_while_it_waits_is_replaced() -> None:
         _ended(int(first.problem))
         rest = dict(answers)
         again = dict(answered(reading(asked("b.pdf", "c.pdf"))))
-    assert (at, rest, sorted(again)) == (1, {0: came_to_no_end(2.0)}, [0, 1])
+    assert (at, rest, sorted(again)) == (1, {0: came_to_no_end(2.0, 1.0)}, [0, 1])
     assert multiprocessing.active_children() == []
 
 
@@ -203,6 +203,19 @@ def test_a_file_whose_reader_processes_end_twice_before_they_begin_it_ends_the_r
         sandboxed(plainly(echoed), PATIENT) as reading,
     ):
         _ = list(reading([doomed]))
+    assert multiprocessing.active_children() == []
+
+
+def test_a_file_whose_reader_processes_end_before_they_begin_it_on_either_side_of_a_hang_ends_the_reading(
+    tmp_path: Path,
+) -> None:
+    doomed = ToRead(Path("hang.pdf"), 10, 1 << 20, IdentityEndingOnOddTries(1, 1, tmp_path), TitleFrom.HEADING)
+    with (
+        pytest.raises(ReaderFailedError, match=r"reader processes ended twice before they began reading hang\.pdf"),
+        sandboxed(plainly(misbehaving), HASTY) as reading,
+    ):
+        _ = list(reading([doomed]))
+    assert sorted(each.name for each in tmp_path.iterdir()) == ["1", "2", "3"]
     assert multiprocessing.active_children() == []
 
 

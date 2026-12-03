@@ -40,6 +40,7 @@ class Feed[A: FileTask]:
     coming: Iterator[tuple[int, A]]
     waiting: deque[tuple[int, A]] = field(default_factory=deque[tuple[int, A]])
     again: set[int] = field(default_factory=set[int])
+    hung: set[int] = field(default_factory=set[int])
 
     def ahead(self, count: int) -> int:
         self.waiting.extend(islice(self.coming, max(0, count - len(self.waiting))))
@@ -75,4 +76,11 @@ class Feed[A: FileTask]:
             return False
         self.again.add(at)
         self.waiting.appendleft((at, asked))
+        return True
+
+    def behind(self, at: int, asked: A) -> bool:
+        if at in self.hung:
+            return False
+        self.hung.add(at)
+        self.waiting.append((at, asked))
         return True

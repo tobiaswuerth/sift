@@ -63,12 +63,13 @@ class _Channel(Protocol):
 @dataclass(frozen=True, slots=True)
 class Patience:
     base_seconds: float = 600.0
+    again_base_seconds: float = 120.0
     bytes_a_second: float = 100_000.0
     start_seconds: float = 120.0
     stop_seconds: float = 10.0
 
-    def seconds(self, size: int) -> float:
-        return self.base_seconds + size / self.bytes_a_second
+    def seconds(self, size: int, *, again: bool = False) -> float:
+        return (self.again_base_seconds if again else self.base_seconds) + size / self.bytes_a_second
 
 
 PATIENCE = Patience()
@@ -96,8 +97,10 @@ class _Task[A]:
     passed: int | None
 
 
-def came_to_no_end(seconds: float) -> Refused:
-    return stopped(f"its reader came to no end in {seconds:,.0f} seconds")
+def came_to_no_end(seconds: float, again_seconds: float) -> Refused:
+    return stopped(
+        f"its reader came to no end in {seconds:,.0f} seconds, nor in {again_seconds:,.0f} seconds when tried again"
+    )
 
 
 def out_of_memory() -> Refused:
@@ -288,17 +291,20 @@ class _Pool[A: FileTask, B]:
             if (given := feed.given(_being_read(self.workers.values()), self.room.most_reading_bytes)) is None:
                 return
             at, asked, passed = given
-            worker.task = _Task(at, asked, self.clock() + self.patience.seconds(asked.size), passed)
+            deadline = self.clock() + self.patience.seconds(asked.size, again=at in feed.hung)
+            worker.task = _Task(at, asked, deadline, passed)
             worker.began = False
             with suppress(OSError):
                 worker.asked.send(asked)
 
-    def _overdue(self) -> Iterator[Reply[B]]:
+    def _overdue(self, feed: Feed[A]) -> Iterator[Reply[B]]:
         now = self.clock()
         for worker in list(self.workers.values()):
             if (task := worker.task) is not None and now >= task.deadline:
                 self._dropped(worker)
-                yield task.at, came_to_no_end(self.patience.seconds(task.asked.size))
+                if not feed.behind(task.at, task.asked):
+                    size = task.asked.size
+                    yield task.at, came_to_no_end(self.patience.seconds(size), self.patience.seconds(size, again=True))
 
     def _ended(self, worker: _Worker[A], feed: Feed[A]) -> Reply[B] | None:
         task, began = worker.task, worker.began
@@ -344,7 +350,7 @@ class _Pool[A: FileTask, B]:
             if self.heard.empty():
                 yield Lull.NOTHING_READY
             if (heard := _next_heard(self.heard, self._waited())) is None:
-                yield from self._overdue()
+                yield from self._overdue(feed)
                 yield Lull.NOTHING_HEARD
             elif (answer := self._answer(*heard, feed)) is not None:
                 yield answer

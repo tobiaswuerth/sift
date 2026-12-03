@@ -7,9 +7,10 @@ import struct
 import threading
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass
 from functools import partial
 from multiprocessing.connection import Connection
-from multiprocessing.synchronize import Barrier
+from multiprocessing.synchronize import Barrier, Event
 from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import NoReturn, final, override
@@ -23,6 +24,7 @@ from tests.waits import WAITED
 CRASHED_EXIT = 3
 FAILED_EXIT = 1
 LARGE = 10_000
+BESIDE_SECONDS = 2.0
 
 
 def echoed(asked: ToRead) -> Outcome:
@@ -66,6 +68,26 @@ def pid_or_hang(asked: ToRead) -> Outcome:
     return Refused(str(os.getpid()), Again.NEVER)
 
 
+def hanging_once(folder: Path, asked: ToRead) -> Outcome:
+    tried = folder / asked.path.name
+    if asked.path.stem.startswith("hang") and not tried.exists():
+        tried.touch()
+        _ = threading.Event().wait()
+    return echoed(asked)
+
+
+def alone_or_hanging_once(folder: Path, beside: Event, asked: ToRead) -> Outcome:
+    match asked.path.stem:
+        case "alone":
+            return Refused("read beside another", Again.NEVER) if beside.wait(BESIDE_SECONDS) else echoed(asked)
+        case "hang":
+            answer = hanging_once(folder, asked)
+            beside.set()
+            return answer
+        case _:
+            return echoed(asked)
+
+
 def held(asked: ToRead) -> Outcome:
     with socket.create_connection(("127.0.0.1", asked.size)) as connection:
         connection.sendall(b"%d\n" % os.getpid())
@@ -89,6 +111,24 @@ class IdentityEndingWhenUnpickled(Identity):
     @override
     def __reduce__(self) -> tuple[Callable[[int], NoReturn], tuple[int]]:
         return os._exit, (CRASHED_EXIT,)
+
+
+def _identity_ending_on_odd_tries(folder: Path) -> Identity:
+    tries = len(list(folder.iterdir())) + 1
+    (folder / str(tries)).touch()
+    if tries % 2:
+        os._exit(CRASHED_EXIT)
+    return Identity(1, 1)
+
+
+@final
+@dataclass(frozen=True)
+class IdentityEndingOnOddTries(Identity):
+    folder: Path
+
+    @override
+    def __reduce__(self) -> tuple[Callable[[Path], Identity], tuple[Path]]:
+        return _identity_ending_on_odd_tries, (self.folder,)
 
 
 @final

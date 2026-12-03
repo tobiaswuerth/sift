@@ -31,6 +31,7 @@ from sift.domain.text.json_values import deeper_than
 from sift.domain.text.wording import counted
 from sift.interfaces.acts.acting import Acting
 from sift.interfaces.server.activity import Activity
+from sift.interfaces.server.endpoint import Installed
 from sift.interfaces.server.gate import Gate
 from sift.interfaces.server.handled import Handled
 from sift.interfaces.server.jobs import HeldJob, Jobs
@@ -90,10 +91,15 @@ class Serving:
     jobs: Jobs = field(default_factory=Jobs)
     clock: Callable[[], float] = time.perf_counter
     readers_ahead: ReaderAllowance = field(default_factory=ReaderAllowance)
+    installed: Installed = field(default_factory=Installed)
 
 
 def _line(value: Json) -> bytes:
     return json.dumps(value, ensure_ascii=False, allow_nan=False).encode() + b"\n"
+
+
+def _noted(noted: Noted) -> bytes:
+    return _line({"event": EVENT_TAGS[Noted], "data": encoded(noted)})
 
 
 def _no_number(name: str) -> object:
@@ -279,19 +285,20 @@ def _ran(serving: Serving, sent: Sent, lines: _Lines, job: HeldJob | None) -> No
 def _waiting(serving: Serving, job: HeldJob) -> Iterator[bytes]:
     if ahead := serving.jobs.ahead(job):
         said = WAITING.format(count=counted(len(ahead), "job"), command=ahead[0].command, number=ahead[0].number)
-        yield _line({"event": EVENT_TAGS[Noted], "data": encoded(Noted(said))})
+        yield _noted(Noted(said))
 
 
 async def _streamed(serving: Serving, name: str, handled: Handled, data: object) -> AsyncIterator[bytes]:
     lines = _Lines(asyncio.get_running_loop(), asyncio.Queue(), threading.Event())
     job = serving.jobs.queued(name) if handled.writes else None
     waiting = () if job is None else tuple(_waiting(serving, job))
+    told = (*map(_noted, serving.installed.replaced()), *waiting)
     ran = (serving.pool if job is None else serving.writer).submit(
         _ran, serving, Sent(name, handled, data, Audience.PEOPLE), lines, job
     )
     getting = asyncio.ensure_future(lines.queue.get())
     try:
-        for line in waiting:
+        for line in told:
             yield line
         while True:
             if not (await asyncio.wait({getting}, timeout=serving.alive_every))[0]:

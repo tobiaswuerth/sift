@@ -8,23 +8,29 @@ from sift.ingest.feed import MOST_LOOKED_AHEAD
 from sift.ingest.readers import ToRead
 from sift.ingest.sandbox import Room, answered, came_to_no_end, plainly, reader_processes, sandboxed, usable_cpus
 from tests.sandboxed import echoed, misbehaving
-from tests.unit.ingest.sandboxes import HASTY, PATIENT, asked, read
+from tests.unit.ingest.sandboxes import HASTY, PATIENT, STEPPED, asked, read, sized, stepped
 
 STREAM = 5 * MOST_LOOKED_AHEAD
 
 
 @pytest.mark.parametrize(
-    "first_bytes, most_reading_bytes, order",
-    [(10, 20, [1, 0]), (10, 19, [0, 1]), (10, 5, [0, 1]), (0, 5, [0, 1])],
+    "first_bytes, most_reading_bytes, beside",
+    [(10, 20, True), (10, 19, False), (10, 5, False), (0, 5, False)],
     ids=["both fit", "one more", "each more", "an empty file and one more"],
 )
 def test_reader_processes_take_no_more_bytes_at_once_than_the_sandbox_holds_and_a_larger_file_alone(
-    first_bytes: int, most_reading_bytes: int, order: list[int]
+    first_bytes: int, most_reading_bytes: int, *, beside: bool
 ) -> None:
-    files = [dataclasses.replace(asked("hang.pdf")[0], size=first_bytes), *asked("a.pdf")]
-    with sandboxed(plainly(misbehaving), HASTY, workers=2, room=Room(most_reading_bytes=most_reading_bytes)) as reading:
-        found = list(answered(reading(files)))
-    assert ([at for at, _ in found], dict(found)) == (order, {0: came_to_no_end(2.0), 1: read("a.pdf")})
+    now = [0.0]
+    files = sized(("hang.pdf", first_bytes), ("a.pdf", 10))
+    room = Room(most_reading_bytes=most_reading_bytes)
+    with sandboxed(plainly(misbehaving), STEPPED, workers=2, clock=lambda: now[0], room=room) as reading:
+        found = stepped(reading(files), now)
+    read_by = {at: seconds for seconds, (at, _) in found}
+    assert (read_by[1] < STEPPED.base_seconds, dict(answer for _, answer in found)) == (
+        beside,
+        {0: came_to_no_end(10.0, 5.0), 1: read("a.pdf")},
+    )
     assert multiprocessing.active_children() == []
 
 
@@ -34,7 +40,7 @@ def test_a_file_that_fits_passes_one_waiting_for_room_which_is_read_once_room_is
     ]
     with sandboxed(plainly(misbehaving), HASTY, workers=2, room=Room(most_reading_bytes=20)) as reading:
         found = list(answered(reading(files)))
-    assert found == [(2, read("a.pdf")), (0, came_to_no_end(2.0)), (1, read("b.pdf"))]
+    assert found == [(2, read("a.pdf")), (1, read("b.pdf")), (0, came_to_no_end(2.0, 1.0))]
     assert multiprocessing.active_children() == []
 
 
@@ -43,7 +49,7 @@ def test_a_hung_file_holds_back_neither_one_waiting_for_room_nor_the_small_files
     files = [dataclasses.replace(asked(name)[0], size=size) for name, size in sizes]
     with sandboxed(plainly(misbehaving), HASTY, workers=2, room=Room(most_reading_bytes=20)) as reading:
         found = list(answered(reading(files)))
-    assert found[-1] == (2, came_to_no_end(2.0))
+    assert found[-1] == (2, came_to_no_end(2.0, 1.0))
     assert dict(found[:-1]) == {at: read(file.path.name) for at, file in enumerate(files) if at != 2}
     assert multiprocessing.active_children() == []
 

@@ -30,6 +30,10 @@ def reaching(port: int) -> socket.socket:
     return socket.create_connection((LOCALHOST, port), timeout=LONGEST_WAIT)
 
 
+def waiting_at(listener: socket.socket) -> bool:
+    return select.select([listener], [], [], LONGEST_WAIT)[0] == [listener]
+
+
 @dataclass(frozen=True, slots=True)
 class Pending:
     waiting: deque[socket.socket]
@@ -59,6 +63,7 @@ def test_a_listening_socket_takes_connections_up_to_its_most_and_refuses_those_p
         made.settimeout(LONGEST_WAIT)
         first, second = made.accept()[0], made.accept()[0]
         made.settimeout(0)
+        assert waiting_at(made)
         with first, second, pytest.raises(BlockingIOError):
             made.accept()
         assert closed(third)
@@ -69,6 +74,7 @@ def test_a_listening_socket_takes_a_connection_again_once_one_it_took_is_closed(
         made.settimeout(LONGEST_WAIT)
         first = made.accept()[0]
         made.settimeout(0)
+        assert waiting_at(made)
         with pytest.raises(BlockingIOError):
             made.accept()
         first.close()

@@ -103,6 +103,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.ingest.sandbox` | `MOST_WORKERS` | `30` |
 | `sift.ingest.sandbox` | `HEARD_SECONDS` | `1.0` |
 | `sift.ingest.sandbox` | `Patience.base_seconds` | `600.0` |
+| `sift.ingest.sandbox` | `Patience.again_base_seconds` | `120.0` |
 | `sift.ingest.sandbox` | `Patience.start_seconds` | `120.0` |
 | `sift.ingest.sandbox` | `Patience.stop_seconds` | `10.0` |
 | `sift.ingest.sandbox` | `Room.most_answer_bytes` | `2 << 30` |

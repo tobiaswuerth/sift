@@ -36,7 +36,10 @@ UNREADABLE = (
     "the home process on port {port} (process {pid}) runs sift {theirs}, "
     "whose contract {spoken} this sift {ours} ({contract}) cannot read"
 )
-UNREADABLE_REMEDY = (
+REPLACED = (
+    "the home process on port {port} (process {pid}) runs sift {theirs}, which was updated or removed since it started"
+)
+RESTART_REMEDY = (
     "stop that process ({stop}) and start sift serve again with this sift; "
     "one that sift serve --stdio started for an agent leaves by itself after {minutes} idle minutes, "
     "or as its --idle-exit says"
@@ -59,6 +62,24 @@ class Endpoint:
     version: str
     acting_on: tuple[ActSetting, ...] = ()
     contract: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Installed:
+    metadata: Path | None = None
+    said: tuple[Noted, ...] = ()
+
+    def replaced(self) -> tuple[Noted, ...]:
+        return () if self.metadata is None or os.path.lexists(self.metadata) else self.said
+
+
+def _restart(platform: str, pid: int) -> str:
+    return RESTART_REMEDY.format(stop=STOPS.get(platform, STOP).format(pid=pid), minutes=IDLE_SECONDS // 60)
+
+
+def installed_at(metadata: Path | None, endpoint: Endpoint, platform: str) -> Installed:
+    said = REPLACED.format(port=endpoint.port, pid=endpoint.pid, theirs=endpoint.version)
+    return Installed(metadata, (Noted(said, _restart(platform, endpoint.pid)),))
 
 
 def lock_of(home: Path) -> Path:
@@ -122,5 +143,4 @@ def readable(
     said = UNREADABLE.format(
         port=endpoint.port, pid=endpoint.pid, theirs=endpoint.version, spoken=spoken, ours=version(), contract=ours
     )
-    stop = STOPS.get(platform, STOP).format(pid=endpoint.pid)
-    raise StoreUnavailableError(said, UNREADABLE_REMEDY.format(stop=stop, minutes=IDLE_SECONDS // 60))
+    raise StoreUnavailableError(said, _restart(platform, endpoint.pid))

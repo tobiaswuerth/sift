@@ -113,7 +113,8 @@ on stdout).
    that only starts servers itself (stdio) runs `sift serve --stdio`, which talks to the running `sift serve`, or starts
    one that leaves after 15 idle minutes. One an older sift started and this sift cannot talk to is refused with the
    command that stops it (`taskkill -PID N -F` on Windows, `kill N` elsewhere): tell the user to run it and then to
-   restart or reconnect the agents that use sift.
+   restart or reconnect the agents that use sift. One whose sift was updated since it started still answers, and its
+   instructions tell you so with the same command: pass it on to the user.
 
 8. **Check and hand over.** `claude mcp list` shows sift connected, and a new agent session has its tools; on
    connecting, the server tells the agent which tool fits which question and which collections exist. Tell the user

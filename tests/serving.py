@@ -60,13 +60,22 @@ def version_asked(asked: list[str], version: str = VERSION) -> Callable[[], str]
     return said
 
 
+def restart_fix(endpoint: Endpoint, platform: str) -> str:
+    fix = f"stop that process ({STOPS[platform].format(pid=endpoint.pid)}) and start sift serve again with this sift; "
+    fix += "one that sift serve --stdio started for an agent leaves by itself after 15 idle minutes, "
+    return fix + "or as its --idle-exit says"
+
+
 def older_refused(endpoint: Endpoint, spoken: str, platform: str, ours: str = VERSION) -> tuple[str, str]:
     said = f"the home process on port {endpoint.port} (process {endpoint.pid}) runs sift {endpoint.version}, "
     said += f"whose contract {spoken} this sift {ours} (2.1) cannot read"
-    fix = f"stop that process ({STOPS[platform].format(pid=endpoint.pid)}) and start sift serve again with this sift; "
-    fix += "one that sift serve --stdio started for an agent leaves by itself after 15 idle minutes, "
-    fix += "or as its --idle-exit says"
-    return said, fix
+    return said, restart_fix(endpoint, platform)
+
+
+def replaced_noted(endpoint: Endpoint, platform: str) -> tuple[str, str]:
+    said = f"the home process on port {endpoint.port} (process {endpoint.pid}) runs sift {endpoint.version}, "
+    said += "which was updated or removed since it started"
+    return said, restart_fix(endpoint, platform)
 
 
 def older_shown(endpoint: Endpoint, spoken: str, platform: str, ours: str = VERSION) -> str:
