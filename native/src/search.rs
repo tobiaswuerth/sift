@@ -156,8 +156,8 @@ pub fn searched(plan: Plan, reached: Reached, reads: &mut dyn Reads) -> Result<b
     let held = bounded(&leaves, &store.parts);
     let holds = expression.may_hold(&held.present);
     let mut remaining: Vec<(i64, f64)> = (held.start..)
-        .zip(held.bound.iter().zip(holds))
-        .filter(|(_, (bound, holds))| *holds && **bound > 0.0)
+        .zip(held.bound.iter().zip(holds.iter()))
+        .filter(|(_, (bound, holds))| **holds && **bound > 0.0)
         .map(|(range, (&bound, _))| (range, bound))
         .collect();
     let mut grouping = Grouping {

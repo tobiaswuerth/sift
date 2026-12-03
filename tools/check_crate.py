@@ -9,6 +9,7 @@ ROOT_MODULE = "lib"
 TESTS = "tests"
 MOST_LINES = 400
 LAYERS = (
+    "ascending",
     "numbers",
     "packed",
     "ranges",

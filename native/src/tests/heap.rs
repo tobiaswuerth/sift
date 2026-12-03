@@ -7,7 +7,7 @@ use dhat::{Alloc, HeapStats, Profiler};
 
 use crate::postings::Shape;
 use crate::reading::Reached;
-use crate::scoring::Node;
+use crate::scoring::{Expression, Node, Present};
 use crate::tests::searching::{Built, Fake, GivenLeaf, Posted, every, said, segments, shaped, started_at};
 
 #[global_allocator]
@@ -35,6 +35,8 @@ const MASK_BYTES: usize = 2;
 const RANGE_BYTES: usize = 48;
 const POSTING_BYTES: usize = 64;
 const WORD_BYTES: usize = 512;
+const PASSAGES: usize = 1 << 14;
+const NODE_BYTES: usize = 256;
 
 type WordLists = Vec<(f64, Vec<Posted>)>;
 
@@ -141,6 +143,61 @@ fn measured() -> Result<(), String> {
     within(made(&late, any_of(late.len()), WIDE_SHIFT)?, REACHED, most)
 }
 
+fn dropped_or_absent() -> Vec<Node> {
+    vec![
+        Node::Leaf(0),
+        Node::Leaf(1),
+        Node::Not([0, 1]),
+        Node::Leaf(2),
+        Node::Leaf(3),
+        Node::And(vec![3, 4]),
+        Node::Or(vec![2, 5]),
+    ]
+}
+
+fn bytes_of<T>(run: impl FnOnce() -> T) -> (T, u64) {
+    let before = HeapStats::get().total_bytes;
+    let found = run();
+    (found, HeapStats::get().total_bytes - before)
+}
+
+fn copied_by_leaves() -> Result<(), String> {
+    let every: Present = (0..PASSAGES).collect();
+    let present = [every.clone(), every.clone(), every, Vec::new()];
+    let masks = [
+        vec![true; PASSAGES],
+        vec![true; PASSAGES],
+        vec![true; PASSAGES],
+        vec![false; PASSAGES],
+    ];
+    let nodes = dropped_or_absent();
+    let (count, joining) = (
+        nodes.len(),
+        nodes
+            .iter()
+            .filter(|node| matches!(node, Node::Or(_) | Node::And(_)))
+            .count(),
+    );
+    let told = Expression::new(nodes, present.len())?;
+    let profiler = Profiler::builder().testing().file_name(profile()?).build();
+    let ((holds, counting), spent) = bytes_of(|| told.counted(&present));
+    dhat::assert!(holds.is_empty() && counting.iter().all(|each| each.1.is_empty()));
+    let most = u64::try_from(NODE_BYTES * count).unwrap_or(u64::MAX);
+    dhat::assert!(
+        spent <= most,
+        "{spent} bytes to count a query of {count} nodes, more than {most}"
+    );
+    let (may, spent) = bytes_of(|| told.may_hold(&masks));
+    dhat::assert!(may.iter().all(|&each| each));
+    let most = u64::try_from(NODE_BYTES * count + PASSAGES * joining).unwrap_or(u64::MAX);
+    dhat::assert!(
+        spent <= most,
+        "{spent} bytes to mask a query of {count} nodes, more than {most}"
+    );
+    drop(profiler);
+    Ok(())
+}
+
 fn alone() -> Result<(), String> {
     let test = thread::current().name().map(str::to_owned);
     let test = test.ok_or_else(|| "a test runs on a thread named after it".to_owned())?;
@@ -160,6 +217,14 @@ fn a_search_holds_bytes_for_its_postings_and_for_each_word_and_range_not_for_eac
 -> Result<(), String> {
     if env::var_os(ALONE).is_some() {
         return measured();
+    }
+    alone()
+}
+
+#[test]
+fn a_leaf_of_a_nested_query_copies_none_of_its_passages() -> Result<(), String> {
+    if env::var_os(ALONE).is_some() {
+        return copied_by_leaves();
     }
     alone()
 }

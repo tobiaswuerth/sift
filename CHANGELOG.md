@@ -8,6 +8,14 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ### Fixed
 
+- Keyword searches with `NOT`, and nested ones over common words, were slower in 2.2.0 than in 2.1.0: `a b c NOT d`
+  about twice over a million passages, hundreds of nested clauses up to thirty times. The scoring 2.2.0 brought
+  looked each passage up by a search over the whole rest of a list, and copied a word's passages for every place a
+  query names the word. It now steps forward from the place last found and copies nothing. Over a synthetic store
+  of a million passages, with the same hits: `NOT` queries 0.12 to 0.20 s (2.2.0: 0.23 to 0.52 s; 2.1.0: 0.14 to
+  0.22 s), 300 pairs `(a AND b) OR ...` 0.7 s (4.2 s; 2.7 s), an OR of 1,000 common words 1.4 s (2.0 s; 30 s).
+  Hundreds of clauses `(a NOT b) OR ...` over the commonest words stay about three times slower than in 2.1.0 (200
+  of them: 1.2 s against 0.4 s).
 - On Windows, an index that converted many documents could stand still for ten minutes and then skip files until
   the next release. Each converted document (a web page, an office file, a PDF, a mail's HTML body, an attachment)
   opened an event loop of its own, which on Windows leaves a network port unusable for about two minutes. Past

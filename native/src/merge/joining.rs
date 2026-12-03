@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use rayon::prelude::*;
 
+use crate::ascending::found_in;
 use crate::lists::{Block, block, positioned};
 use crate::merge::sources::Fed;
 use crate::postings::{Kept, Piece, Postings, Range, Row, Shape, blocks_of, gathered, joined, ranged};
@@ -96,10 +97,11 @@ impl Joining {
     fn part(&self, found: &Block, coded: &[u8]) -> Result<Postings, String> {
         let places = positioned(coded, &found.counts)?;
         let (mut held, mut from) = (Postings::default(), 0usize);
+        let (mut dead, mut live) = (found_in(&self.chunks.dead), found_in(&self.chunks.live));
         for (&id, &count) in found.ids.iter().zip(&found.counts) {
             let to = from + usize::try_from(count).unwrap_or(0);
-            if self.chunks.dead.binary_search(&id).is_err() {
-                let which = self.chunks.live.binary_search(&id).map_err(|_| ASTRAY.to_owned())?;
+            if dead(&id).is_none() {
+                let which = live(&id).ok_or_else(|| ASTRAY.to_owned())?;
                 held.push(id, self.chunks.lengths[which], places[from..to].iter().copied())?;
             }
             from = to;

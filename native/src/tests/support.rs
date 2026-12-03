@@ -20,6 +20,8 @@ pub type Told = (Vec<String>, Vec<Shown>, Vec<ShownBlock>);
 
 type Left = (VecDeque<(Vec<u8>, Vec<u8>)>, VecDeque<Fed>);
 
+pub struct Draws(pub u64);
+
 pub struct Feed {
     pub packs: Vec<(Vec<u8>, Vec<u8>)>,
     pub blocks: Vec<Fed>,
@@ -42,6 +44,24 @@ static TABLE: LazyLock<Result<Table, String>> = LazyLock::new(|| {
     }
     Table::new(&stored)
 });
+
+impl Draws {
+    pub fn drawn(&mut self) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        self.0
+    }
+
+    pub fn fraction(&mut self) -> f64 {
+        f64::from(u32::try_from(self.drawn() >> 40).unwrap_or(0)) / f64::from(1u32 << 24)
+    }
+
+    pub fn below(&mut self, count: usize) -> usize {
+        usize::try_from(self.drawn() >> 33).unwrap_or(0) % count.max(1)
+    }
+}
 
 pub fn refused<T>(found: Result<T, String>, saying: &str) -> bool {
     found.is_err_and(|problem| problem.contains(saying))
