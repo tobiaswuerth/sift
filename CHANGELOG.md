@@ -17,6 +17,9 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
   folder, below a link or a junction, in a hidden or ignored folder, or under a name `.siftignore` leaves out: it
   answers such a path the same without looking. Run `sift index` once after updating: it drops any document that
   was read from outside its collection's folder.
+- The MCP tool `collections` showed agents how far a job on a collection kept from them had got, so an agent could
+  watch such a collection being indexed file by file. Agents now see neither the collection nor the count of such a
+  job.
 
 ### Fixed
 

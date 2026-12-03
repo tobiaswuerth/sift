@@ -71,7 +71,9 @@ def _job(job: ServedJob, seen: frozenset[str]) -> ToolAnswer:
         "running": job.running,
         "seconds": round(job.seconds, 1),
     }
-    if job.collection in seen:
+    if job.collection is not None and job.collection not in seen:
+        return shown
+    if job.collection is not None:
         shown["collection"] = job.collection
     if job.done is not None:
         shown["done"] = job.done

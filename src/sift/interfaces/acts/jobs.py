@@ -17,7 +17,7 @@ def _kept(job: ServedJob, seen: frozenset[str] | None) -> bool:
 
 
 def _shown(job: ServedJob, seen: frozenset[str] | None) -> ServedJob:
-    return replace(job, collection=None) if _kept(job, seen) else job
+    return replace(job, collection=None, done=None) if _kept(job, seen) else job
 
 
 def _stopped(acting: Acting, number: int, seen: frozenset[str] | None) -> int:
