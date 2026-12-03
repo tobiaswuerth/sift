@@ -8,6 +8,7 @@ from sift.ingest.sandbox import Lull, Patience, Reply
 
 PATIENT = Patience(base_seconds=120.0, bytes_a_second=1e12)
 HASTY = Patience(base_seconds=2.0, again_base_seconds=1.0, bytes_a_second=1e12)
+HASTY_THEN_PATIENT = Patience(base_seconds=2.0, bytes_a_second=1e12)
 STEPPED = Patience(base_seconds=10.0, again_base_seconds=5.0, bytes_a_second=1e12)
 STEP_SECONDS = 5.0
 

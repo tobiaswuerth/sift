@@ -21,7 +21,7 @@ from sift.ingest.sandbox import (
     usable_cpus,
 )
 from tests.sandboxed import alone_or_hanging_once, hanging_once, misbehaving
-from tests.unit.ingest.sandboxes import HASTY, PATIENT, STEPPED, asked, read, sized, stepped
+from tests.unit.ingest.sandboxes import HASTY_THEN_PATIENT, PATIENT, STEPPED, asked, read, sized, stepped
 
 ROOM = Room(most_reading_bytes=20)
 
@@ -38,7 +38,7 @@ def _tried(folder: Path) -> list[str]:
 
 def test_a_file_whose_reader_hangs_only_the_first_time_is_read_on_its_second_try_once(tmp_path: Path) -> None:
     pulled: list[str] = []
-    with sandboxed(plainly(partial(hanging_once, tmp_path)), HASTY, workers=1) as reading:
+    with sandboxed(plainly(partial(hanging_once, tmp_path)), HASTY_THEN_PATIENT, workers=1) as reading:
         answers = answered(reading(_pulling(("hang.pdf", "a.pdf", "b.pdf"), pulled)))
         first = (next(answers), list(pulled))
         rest = list(answers)
@@ -75,7 +75,7 @@ def test_files_whose_readers_are_all_overdue_at_once_as_the_clock_jumps_are_trie
 
 def test_files_waiting_are_read_before_a_hung_file_is_tried_again(tmp_path: Path) -> None:
     files = sized(("hang.pdf", 10), ("b.pdf", 15))
-    with sandboxed(plainly(partial(hanging_once, tmp_path)), HASTY, workers=2, room=ROOM) as reading:
+    with sandboxed(plainly(partial(hanging_once, tmp_path)), HASTY_THEN_PATIENT, workers=2, room=ROOM) as reading:
         found = list(answered(reading(files)))
     assert found == [(1, read("b.pdf")), (0, read("hang.pdf"))]
     assert multiprocessing.active_children() == []
@@ -83,12 +83,15 @@ def test_files_waiting_are_read_before_a_hung_file_is_tried_again(tmp_path: Path
 
 def test_a_file_tried_again_is_read_beside_no_more_bytes_than_the_sandbox_holds(tmp_path: Path) -> None:
     beside = multiprocessing.get_context("spawn").Event()
-    files = sized(("hang.pdf", 10), ("alone.pdf", 15))
+    files = sized(("hang.pdf", 10), ("s1.pdf", 5), ("s2.pdf", 5), ("alone.pdf", 15))
     reader = partial(alone_or_hanging_once, tmp_path, beside)
-    by_size = Patience(base_seconds=2.0, again_base_seconds=1.0, bytes_a_second=5.0)
-    with sandboxed(plainly(reader), by_size, workers=2, room=ROOM) as reading:
+    by_size = Patience(base_seconds=2.0, bytes_a_second=5.0)
+    with sandboxed(plainly(reader), by_size, workers=3, room=ROOM) as reading:
         found = list(answered(reading(files)))
-    assert found == [(1, read("alone.pdf")), (0, read("hang.pdf"))]
+    assert (found[-2:], dict(found)) == (
+        [(3, read("alone.pdf")), (0, read("hang.pdf"))],
+        {at: read(file.path.name) for at, file in enumerate(files)},
+    )
     assert multiprocessing.active_children() == []
 
 
@@ -103,7 +106,7 @@ def test_leaving_the_reading_while_a_file_waits_for_its_second_try_leaves_no_rea
     files = sized(("hang.pdf", 10), ("b.pdf", 15))
     with (
         pytest.raises(KeyError),
-        sandboxed(plainly(partial(hanging_once, tmp_path)), HASTY, workers=2, room=ROOM) as reading,
+        sandboxed(plainly(partial(hanging_once, tmp_path)), HASTY_THEN_PATIENT, workers=2, room=ROOM) as reading,
     ):
         _first_kept(reading(files), kept)
     assert (kept, _tried(tmp_path)) == ([(1, read("b.pdf"))], ["hang.pdf"])

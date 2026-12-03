@@ -8,9 +8,9 @@ How sift stores what it reads and how each search ranks it. The measurements beh
 - `sift index` lists a collection's folder and compares each file by modification time and size, so unchanged files cost
   nothing. Documents, PDFs and mails are read in reader processes with a time limit (ten minutes, and a second more for
   every 100 KB), since a converter's native code can crash or hang; a file that does is skipped and reported, and read
-  again once it changes. One that hangs is first tried once more in a fresh reader, behind the files already described,
-  with two minutes and the same second more for every 100 KB, since a reader is also overdue when the machine slept or
-  every reader stalled together; only if that try comes to no end too is the file skipped. A reader loads the converter
+  again once it changes. One that hangs is first given once more to another reader, behind the files already described,
+  with two minutes and the same second more for every 100 KB, since a reader can be overdue through no fault of its file
+  when something held up every reader together; the file is skipped if that try fails too. A reader loads the converter
   for the first document it converts, so that a converter that fails to load refuses only the files that need it, and
   converts all its documents on one event loop, which it closes as it ends, since on Windows each loop leaves a loopback
   port waiting for two minutes once closed, and a loop for each document would use up the ports in a fast index. The

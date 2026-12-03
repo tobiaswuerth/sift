@@ -7,6 +7,7 @@ import struct
 import threading
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass
 from functools import partial
 from multiprocessing.connection import Connection
 from multiprocessing.synchronize import Barrier, Event
@@ -76,11 +77,15 @@ def hanging_once(folder: Path, asked: ToRead) -> Outcome:
 
 
 def alone_or_hanging_once(folder: Path, beside: Event, asked: ToRead) -> Outcome:
-    if asked.path.stem == "alone":
-        return Refused("read beside another", Again.NEVER) if beside.wait(BESIDE_SECONDS) else echoed(asked)
-    answer = hanging_once(folder, asked)
-    beside.set()
-    return answer
+    match asked.path.stem:
+        case "alone":
+            return Refused("read beside another", Again.NEVER) if beside.wait(BESIDE_SECONDS) else echoed(asked)
+        case "hang":
+            answer = hanging_once(folder, asked)
+            beside.set()
+            return answer
+        case _:
+            return echoed(asked)
 
 
 def held(asked: ToRead) -> Outcome:
@@ -106,6 +111,24 @@ class IdentityEndingWhenUnpickled(Identity):
     @override
     def __reduce__(self) -> tuple[Callable[[int], NoReturn], tuple[int]]:
         return os._exit, (CRASHED_EXIT,)
+
+
+def _identity_ending_on_odd_tries(folder: Path) -> Identity:
+    tries = len(list(folder.iterdir())) + 1
+    (folder / str(tries)).touch()
+    if tries % 2:
+        os._exit(CRASHED_EXIT)
+    return Identity(1, 1)
+
+
+@final
+@dataclass(frozen=True)
+class IdentityEndingOnOddTries(Identity):
+    folder: Path
+
+    @override
+    def __reduce__(self) -> tuple[Callable[[Path], Identity], tuple[Path]]:
+        return _identity_ending_on_odd_tries, (self.folder,)
 
 
 @final
