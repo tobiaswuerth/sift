@@ -40,6 +40,22 @@ def test_what_the_user_is_to_be_told_counts_toward_what_clients_keep() -> None:
     )
 
 
+def folder(number: int) -> str:
+    return f"/data/{'x' * 30}/c{number}"
+
+
+def test_collections_past_what_clients_keep_end_the_list_counted_and_what_the_user_is_told_stays() -> None:
+    listed = tuple(CollectionStatus(f"c{n}", folder(n), f"/s/c{n}", counted(1_000)) for n in range(7))
+    alone = instructions(Status("/home", listed))
+    told = instructions(Status("/home", listed), (Noted("y" * 300, "restart it"),))
+    kept = told.count("\n- c")
+    following = f"- c{kept} ({folder(kept)}): 1,000 documents"
+    assert (alone.count("\n- c"), len(alone) <= CLIENTS_KEEP) == (7, True)
+    assert (f"Tell the user: {'y' * 300}; fix: restart it" in told, 0 < kept < 7) == (True, True)
+    assert len(told) <= CLIENTS_KEEP < len(told) + len(following) + 1
+    assert told.endswith(f"\n- and {7 - kept} more: the tool `collections` lists them")
+
+
 def test_each_collection_is_named_with_its_size_fields_and_links() -> None:
     collections = (
         CollectionStatus("notes", "/data/notes", "/s/notes", counted(1, ("tags", "created"), links=3, unresolved=1)),
@@ -93,7 +109,9 @@ def test_the_collections_stay_within_what_clients_keep_by_naming_fewer_fields_th
         7,
         True,
     )
-    assert (many.count("\n- c"), "; front matter:" in many) == (40, False)
+    listed = many.count("\n- c")
+    assert (len(many) <= CLIENTS_KEEP, "; front matter:" in many) == (True, False)
+    assert many.endswith(f"\n- and {40 - listed} more: the tool `collections` lists them")
 
 
 def test_every_tool_s_description_fits_what_clients_keep() -> None:

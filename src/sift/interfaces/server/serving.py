@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 import secrets
 import signal
 import socket
@@ -11,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from functools import partial
-from importlib.metadata import PackagePath, distribution
+from importlib.metadata import distribution
 from pathlib import Path
 from types import FrameType
 from typing import Protocol, cast, override
@@ -68,16 +69,22 @@ STOPPING_FAILED = "what the home process does first on stopping failed"
 STOPPING_SIGNALS: tuple[int, ...] = tuple(
     cast("int", getattr(signal, name)) for name in ("SIGTERM", "SIGBREAK") if hasattr(signal, name)
 )
-METADATA = "*.dist-info/METADATA"
+METADATA = "{name}-{version}.dist-info/METADATA"
+NAME_RUNS = re.compile(r"[-_.]+")
 
 
-class Recorded(Protocol):
+class Located(Protocol):
     @property
-    def files(self) -> list[PackagePath] | None: ...
+    def version(self) -> str: ...
+
+    def locate_file(self, path: str) -> object: ...
 
 
-def metadata_file(found: Callable[[str], Recorded] = distribution) -> Path | None:
-    return next((Path(each.locate()) for each in found(PACKAGE).files or () if each.match(METADATA)), None)
+def metadata_file(found: Callable[[str], Located] = distribution) -> Path | None:
+    installed = found(PACKAGE)
+    named = METADATA.format(name=NAME_RUNS.sub("_", PACKAGE), version=installed.version)
+    metadata = Path(str(installed.locate_file(named)))
+    return metadata if os.path.lexists(metadata) else None
 
 
 def _unlisted(listed: Path) -> None:

@@ -3,7 +3,7 @@ import json
 import os
 import stat
 import sys
-from importlib.metadata import PackagePath, version
+from importlib.metadata import Distribution, version
 from pathlib import Path
 
 import pytest
@@ -137,11 +137,24 @@ def test_a_port_that_is_taken_is_said_to_be(settings: Settings) -> None:
         assert refused.value.field == "port"
 
 
-class Unrecorded:
-    files: list[PackagePath] | None = None
+@dataclasses.dataclass(frozen=True, slots=True)
+class Elsewhere:
+    version: str
+    folder: Path
+
+    def locate_file(self, path: str) -> Path:
+        return self.folder / path
 
 
-def test_the_home_process_watches_the_metadata_of_the_sift_it_runs_by_the_record_of_its_files() -> None:
+def installed_as(folder: Path, record: bytes) -> Path:
+    info = folder / "sift_rag-9.9.9.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_bytes(b"Metadata-Version: 2.1\nName: sift-rag\nVersion: 9.9.9\n")
+    (info / "RECORD").write_bytes(record)
+    return info / "METADATA"
+
+
+def test_the_home_process_watches_the_metadata_of_the_sift_it_runs_where_its_name_and_version_put_it() -> None:
     watched = metadata_file()
     assert watched is not None
     assert (watched.name, watched.parent.name, watched.is_file()) == (
@@ -151,8 +164,18 @@ def test_the_home_process_watches_the_metadata_of_the_sift_it_runs_by_the_record
     )
 
 
-def test_a_sift_installed_without_a_record_of_its_files_has_no_metadata_to_watch() -> None:
-    assert metadata_file(lambda _name: Unrecorded()) is None
+def test_a_sift_whose_metadata_lies_elsewhere_than_its_name_and_version_put_it_has_none_to_watch(
+    tmp_path: Path,
+) -> None:
+    assert metadata_file(lambda _name: Elsewhere("9.9.9", tmp_path)) is None
+
+
+@pytest.mark.parametrize("record", [b"\xff\xfe\x00bad,,\n", b"\n\n", b"x,,size\n"], ids=["bytes", "empty", "size"])
+def test_the_metadata_of_an_install_is_found_without_reading_the_record_of_its_files(
+    tmp_path: Path, record: bytes
+) -> None:
+    metadata = installed_as(tmp_path, record)
+    assert metadata_file(lambda _name: Distribution.at(metadata.parent)) == metadata
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")

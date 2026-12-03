@@ -1,3 +1,4 @@
+import itertools
 import re
 from collections.abc import Sequence
 
@@ -30,6 +31,7 @@ NONE_YET = "No collections are indexed yet."
 TOLD = "Tell the user: "
 UNLISTED = "sift cannot list the collections now: {message}; fix: {remedy}"
 LISTED = "Indexed collections (the tool `collections` lists them, with their fields and the jobs running):"
+MORE = "- and {count:,} more: the tool `collections` lists them"
 PLAIN_FIELD = re.compile(r"[\w.-]{1,40}")
 CLIENTS_KEEP = 2_048
 FIELDS_NAMED = (30, 8, 0)
@@ -71,9 +73,24 @@ def unlisted(error: SiftError, for_the_user: Sequence[Noted] = ()) -> str:
     return f"{_how(for_the_user)}\n\n{UNLISTED.format(message=error.message, remedy=error.remedy)}"
 
 
+def _fits(length: int, left_out: int) -> bool:
+    return length + 1 + len(MORE.format(count=left_out)) <= CLIENTS_KEEP
+
+
+def _kept(lines: Sequence[str], head: int) -> int:
+    used = itertools.accumulate((len(line) + 1 for line in lines), initial=head)
+    return max((kept for kept, length in enumerate(used) if _fits(length, len(lines) - kept)), default=0)
+
+
+def _cut(how: str, status: Status) -> str:
+    lines = [_line(one, 0) for one in status.collections]
+    kept = _kept(lines, len(how) + 2 + len(LISTED))
+    return "\n".join([f"{how}\n\n{LISTED}", *lines[:kept], MORE.format(count=len(lines) - kept)])
+
+
 def instructions(status: Status, for_the_user: Sequence[Noted] = ()) -> str:
     how = _how(for_the_user)
     if not status.collections:
         return f"{how}\n\n{NONE_YET}"
     fitting = (said for most in FIELDS_NAMED if len(said := _listed(how, status, most)) <= CLIENTS_KEEP)
-    return next(fitting, _listed(how, status, 0))
+    return next(fitting, None) or _cut(how, status)

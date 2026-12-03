@@ -29,6 +29,12 @@ started before goes on running the older code, and only one of 2.3.0 or later ca
   now gives such a file once more to another reader process, behind the files that wait, with two minutes and the
   same allowance for its size, and gives it up only if that try fails too; what it reports then names both times.
 
+### Fixed
+
+- The instructions an agent gets on connecting named every collection, also where the list ran past the 2,048
+  characters clients keep of them, so that a client cut it without a word. The list now ends where it fits and says
+  how many more the tool `collections` lists.
+
 ## [2.2.1] - 2026-12-03
 
 A security fix, and fixes of what 2.2.0 slowed or left broken: the MCP tool `reindex` no longer reads files outside a
