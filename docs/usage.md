@@ -94,7 +94,7 @@ leave the original's as they were. Stores and folders elsewhere stay where they 
 original: what `sift index` writes to such a store both see, and a `sift move` or `sift rm` in either takes it from the
 other.
 
-This holds once this version of sift has opened the home where it lies: a home of sift 2.2 or older records no place,
+This holds once this version of sift has opened the home where it lies: a home of sift 2.2.0 or older records no place,
 and the first command of this sift takes the place it finds the home in as the home's own. Run any command, such as
 `sift status`, on a home before moving or copying it; a home moved before that is moved back, used once, and moved
 again, and a copy made before that is deleted and made anew.
