@@ -9,8 +9,9 @@ import pytest
 
 from sift.api.errors import Problem
 from sift.app.importing import NEW_STORE
+from sift.domain.text.scans import LONGEST
 from sift.inference.accelerator import CUDA_FIX
-from sift.inference.remote import MOST_TEXTS
+from sift.inference.remote import MOST_TEXTS, OCR
 from sift.interfaces.cli.entries import ENTRIES
 from sift.interfaces.cli.logs import FOLDER as LOG_FOLDER
 from sift.interfaces.cli.main import parser
@@ -206,10 +207,11 @@ def section(path: Path, heading: str) -> str:
     return path.read_text(encoding="utf-8").split(f"{heading}\n", 1)[1].split("\n## ", 1)[0]
 
 
-def test_the_protocol_as_documented_says_how_many_texts_a_request_takes() -> None:
+def test_the_protocol_as_documented_says_how_much_a_request_takes_and_how_to_send_a_page() -> None:
     protocol = section(ROOT / "docs" / "worker.md", "## Protocol")
     said = (f"at most {MOST_TEXTS:,} texts" in protocol, f"at most {MOST_BODY >> 20} MiB" in protocol)
-    assert said == (True, True)
+    page = (f"`POST {OCR}`" in protocol, f"at most {LONGEST:,} pixels a side" in protocol)
+    assert (said, page) == ((True, True), (True, True))
 
 
 def kept_files() -> tuple[str, ...]:

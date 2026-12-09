@@ -65,5 +65,5 @@ def test_an_import_beside_a_worker_carries_the_vectors_of_the_worker_s_model(
     former = former_home(tmp_path, {"notes": tmp_path / "notes"}, hashed())
     lending = Settings(tmp_path / "worker", None, tmp_path, state=tmp_path / "worker-state")
     with working(lending, hashed()) as worker:
-        code, out, _ = ran(dataclasses.replace(settings, embed_remote=worker.address), "import", "--home", str(former))
+        code, out, _ = ran(dataclasses.replace(settings, worker=worker.address), "import", "--home", str(former))
     assert (code, out.split("\n")[1].split()[-3:]) == (0, ["1", "->", "1"])

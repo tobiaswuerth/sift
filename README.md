@@ -40,7 +40,7 @@ With pip, in a virtual environment: `pip install sift-rag`. sift is prebuilt for
 or newer), macOS on Apple silicon and Windows on x86-64; anywhere else the install builds its compiled part from
 source, which needs [rustup](https://rustup.rs) (it installs the pinned Rust 1.100.0) and a C compiler. The first use
 downloads two models from Hugging Face (about 2 GB), each pinned to a commit, so that later changes to a model's
-repository never change your vectors. The first scanned PDF read on a GPU downloads a third model, for OCR.
+repository never change your vectors. The first scanned PDF read downloads a third model, for OCR.
 
 sift uses an NVIDIA GPU (CUDA) if there is one, else an Apple GPU, else the CPU, where a hybrid search takes about
 20 seconds per question instead of about one. PyTorch from PyPI uses the GPU on Linux and macOS. On Windows,
@@ -118,7 +118,7 @@ fields exist.
 | `sift serve [--port N] [--stdio] [--idle-exit S]` | The home process: MCP, the UI under `/ui`, and your commands, on 127.0.0.1 (port 8765) |
 | `sift ui [--no-browser]` | Search, browse and read in your browser |
 | `sift jobs [--stop JOB]` | What `sift serve` does in the background, such as an agent's reindex |
-| `sift worker [--port N] [--host H]` | Embed and rerank on this machine's GPU for other machines (port 8766) |
+| `sift worker [--port N] [--host H]` | Embed, rerank and read scans on this machine for other machines (port 8766) |
 | `sift import [--home FOLDER] [-c NAME]` | Bring in the collections of an older home, their vectors kept ([Updating](#updating)) |
 | `sift bench QUESTIONS.json` | How well each search mode finds the documents you expect |
 
@@ -140,8 +140,8 @@ None needed: sift picks the device, its GPU memory budget and batch sizes itself
 | `SIFT_HOME` | `~/.sift` | The catalog, logs, the worker's key, and the stores unless moved |
 | `SIFT_EMBED_MODEL` | `google/embeddinggemma-2` | Any Sentence Transformers embedding model, at a full commit (`owner/model@<40 hex digits>`), or a local folder, identified by its path and its files' sizes and modification times; run `sift embed --reset` after a change |
 | `SIFT_RERANK_MODEL` | `Alibaba-NLP/gte-reranker-modernbert-base` | Any Sentence Transformers cross-encoder, named the same way |
-| `SIFT_EMBED_REMOTE` | none | A `sift worker` to embed and rerank on: the `https://<key>@<machine>:8766` address it prints |
-| `SIFT_OCR` | `auto` | Where scans are read: `auto` on a GPU, `on` also on the CPU (slow), `off` never |
+| `SIFT_WORKER` | none | A `sift worker` to embed, rerank and read scans on: the `https://<key>@<machine>:8766` address it prints |
+| `SIFT_OCR` | `on` | `on`: read scans, on a GPU if there is one, else on the CPU (minutes a page); `off`: never |
 | `SIFT_UPDATE_CHECK` | `off` | `on`: once a day, a command run in a terminal asks PyPI whether a newer sift is out, and says so |
 | `CUDA_VISIBLE_DEVICES` | every GPU | The NVIDIA GPUs sift may use; `-1` for none: the CPU |
 | `HF_HUB_OFFLINE` | unset | `1`: models load only from the cache, and sift never asks PyPI |
@@ -192,6 +192,10 @@ began during the refusal may not ask again. One it can talk to goes on answering
 home process whose sift was updated since it started says so with every command it answers and to every agent that
 connects, with the same command. sift never updates itself; with `SIFT_UPDATE_CHECK=on` it tells you when a newer
 version is out.
+
+From 2.x to 3.x, two settings change: `SIFT_EMBED_REMOTE` is now `SIFT_WORKER`, and `SIFT_OCR` takes `on` or `off`
+(`auto` is gone; `on`, the default, reads scans on the CPU where there is no GPU). Every command refuses the old ones,
+naming what to set. Update a worker and the machines using it together.
 
 sift follows [semantic versioning](https://semver.org/): within a major version, the commands and their JSON output,
 the MCP tools, the settings, the stores and the worker protocol stay compatible (sift's Python modules may change in any

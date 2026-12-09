@@ -1,41 +1,45 @@
-import base64
-import hashlib
 import http.client
 import json
-import socket
 import ssl
 import threading
 import weakref
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import version
-from typing import cast, final, override
+from typing import cast
 from urllib.parse import quote, unquote
 
 import numpy as np
 
 from sift.api.errors import ModelUnavailableError
 from sift.api.package import PACKAGE
-from sift.api.serving import EMBED_REMOTE_VARIABLE, WorkerAddress
+from sift.api.serving import WorkerAddress
 from sift.domain.codec.codes import MOST_BITS, Floats, Halves
 from sift.domain.text.embedding import RECIPE
 from sift.domain.text.wording import counted
+from sift.inference.pinned import (
+    KEY_REMEDY,
+    REACH_REMEDY,
+    WAITS,
+    PinnedConnection,
+    Resolve,
+    Waits,
+    WithinDeadline,
+    addresses,
+)
 from sift.inference.prepared import ModelsPrepared
 
 MOST_TEXTS = 256
-CONNECT_SECONDS = 10.0
-ANSWER_SECONDS = 600.0
 INFO = "/"
 EMBED = "/embed"
 RERANK = "/rerank"
+OCR = "/ocr"
 JSON = "application/json"
 SHOWN_BYTES = 200
 HALF_BYTES = 2
 UNAUTHORIZED = 401
 ANSWERED = 200
 SAME_SIFT = "install the same sift on both, and reach the worker directly"
-REACH_REMEDY = f"start the worker on that machine and let it through its firewall, or unset {EMBED_REMOTE_VARIABLE}"
-KEY_REMEDY = f"copy the address the worker prints into {EMBED_REMOTE_VARIABLE} again"
 FAILED_REMEDY = "see the worker's log for what failed"
 AGAIN_REMEDY = "ask again: this sift then takes the worker's model as it is now"
 MODEL_HEADER = "Sift-Model"
@@ -44,78 +48,10 @@ CLOSED_BY_THE_WORKER = (ConnectionError, ssl.SSLEOFError)
 UNIT_SLACK = 0.01
 WIDE_REMEDY = "lend a model whose vectors hold fewer numbers"
 
-type Resolve = Callable[[str, int], Sequence[tuple[int, object]]]
-
-
-@dataclass(frozen=True, slots=True)
-class Waits:
-    connect: float = CONNECT_SECONDS
-    answer: float = ANSWER_SECONDS
-
-
-WAITS = Waits()
-
-
-def addresses(host: str, port: int) -> list[tuple[int, object]]:
-    return [(family, found[0]) for family, _, _, _, found in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
-
-
-def fingerprint(der: bytes) -> str:
-    return base64.urlsafe_b64encode(hashlib.sha256(der).digest()).rstrip(b"=").decode()
-
-
-def shows(der: bytes | None, pin: str) -> bool:
-    return der is not None and fingerprint(der) == pin
-
 
 def series(release: str) -> tuple[str, ...]:
     parts = tuple(release.split("."))
     return parts[:1] if parts[0] != "0" else parts[:2]
-
-
-def unverified_tls() -> ssl.SSLContext:
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    tls.minimum_version = ssl.TLSVersion.TLSv1_2
-    tls.check_hostname = False
-    tls.verify_mode = ssl.CERT_NONE
-    return tls
-
-
-def _connected(ips: Sequence[str], port: int, seconds: float) -> socket.socket:
-    *others, last = ips
-    for ip in others:
-        try:
-            return socket.create_connection((ip, port), seconds)
-        except OSError:
-            continue
-    return socket.create_connection((last, port), seconds)
-
-
-@final
-class PinnedConnection(http.client.HTTPSConnection):
-    def __init__(self, worker: WorkerAddress, resolve: Resolve, waits: Waits = WAITS) -> None:
-        self.tls: ssl.SSLContext = unverified_tls()
-        super().__init__(worker.host, worker.port, timeout=waits.answer, context=self.tls)
-        self.worker: WorkerAddress = worker
-        self.resolve: Resolve = resolve
-        self.waits: Waits = waits
-
-    @override
-    def connect(self) -> None:
-        reachable = [(family, ip) for family, ip in self.resolve(self.host, self.port) if isinstance(ip, str)]
-        if not reachable:
-            said = f"embedding remote {self.worker.host} resolves to no address this Python can connect to"
-            raise ModelUnavailableError(said, REACH_REMEDY)
-        ordered = sorted(reachable, key=lambda each: each[0] != socket.AF_INET)
-        raw = _connected([ip for _, ip in ordered], self.port, self.waits.connect)
-        raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        held = self.tls.wrap_socket(raw, server_hostname=self.host)
-        held.settimeout(self.waits.answer)
-        if not shows(held.getpeercert(binary_form=True), self.worker.pin):
-            held.close()
-            said = f"embedding remote {self.worker.address} shows another certificate than its key: not that worker"
-            raise ModelUnavailableError(said, KEY_REMEDY)
-        self.sock = held
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +68,7 @@ def _whole(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
-def _read(raw: bytes) -> object:
+def answer_json(raw: bytes) -> object:
     try:
         return cast("object", json.loads(raw))
     except ValueError:
@@ -140,7 +76,7 @@ def _read(raw: bytes) -> object:
 
 
 def _scores(raw: bytes) -> list[float] | None:
-    read = _read(raw)
+    read = answer_json(raw)
     found = cast("dict[str, object]", read).get("scores") if isinstance(read, dict) else None
     if not isinstance(found, list):
         return None
@@ -157,57 +93,62 @@ class OtherModelError(ModelUnavailableError):
     pass
 
 
-def _unfit(
+def unfit(
     worker: WorkerAddress, answered: str, kind: type[ModelUnavailableError] = ModelUnavailableError
 ) -> ModelUnavailableError:
-    told = f"embedding remote {worker.address} answered {answered}: not what this sift asked it for"
+    told = f"worker {worker.address} answered {answered}: not what this sift asked it for"
     return kind(told, SAME_SIFT)
 
 
 def _same_sift(worker: WorkerAddress, release: str, said: dict[str, object]) -> None:
     theirs = said.get("version")
     if not isinstance(theirs, str) or series(theirs) != series(release):
-        told = f"embedding remote {worker.address} runs sift {theirs}, this machine sift {release}"
+        told = f"worker {worker.address} runs sift {theirs}, this machine sift {release}"
         raise ModelUnavailableError(told, SAME_SIFT)
     if said.get("recipe") != RECIPE:
-        told = f"embedding remote {worker.address} makes passages into vectors another way"
+        told = f"worker {worker.address} makes passages into vectors another way"
         raise ModelUnavailableError(f"{told} (recipe {said.get('recipe')}, here {RECIPE})", SAME_SIFT)
 
 
-def _checked(worker: WorkerAddress, release: str, raw: bytes) -> WorkerSays:
-    read = _read(raw)
+def worker_said(worker: WorkerAddress, release: str, raw: bytes) -> dict[str, object]:
+    read = answer_json(raw)
     if not isinstance(read, dict):
-        raise _unfit(worker, NOTHING_SAID)
+        raise unfit(worker, NOTHING_SAID)
     said = cast("dict[str, object]", read)
     _same_sift(worker, release, said)
+    return said
+
+
+def _checked(worker: WorkerAddress, release: str, raw: bytes) -> WorkerSays:
+    said = worker_said(worker, release, raw)
     model, width = _text(said.get("model")), _whole(said.get("width"))
     if model is None:
-        raise _unfit(worker, "no model")
+        raise unfit(worker, "no model")
     if width is None:
-        raise _unfit(worker, "no length of its vectors")
+        raise unfit(worker, "no length of its vectors")
     if width > MOST_BITS:
-        told = f"embedding remote {worker.address} embeds with {model}, whose vectors hold {width:,} numbers"
+        told = f"worker {worker.address} embeds with {model}, whose vectors hold {width:,} numbers"
         raise ModelUnavailableError(f"{told}: sift codes at most {MOST_BITS:,}", WIDE_REMEDY)
     return WorkerSays(model, width)
 
 
 def _vectors_in(worker: WorkerAddress, raw: bytes, texts: int, width: int) -> Halves:
     if len(raw) != texts * width * HALF_BYTES:
-        raise _unfit(worker, f"{len(raw):,} bytes for {counted(texts, 'text')} of {width:,} numbers each")
+        raise unfit(worker, f"{len(raw):,} bytes for {counted(texts, 'text')} of {width:,} numbers each")
     vectors = np.frombuffer(raw, np.float16).reshape(texts, width)
     lengths = np.linalg.norm(vectors.astype(np.float32), axis=1)
     off = lengths[np.isfinite(lengths) & (lengths > 0) & (np.abs(lengths - 1) > UNIT_SLACK)]
     if len(off):
-        raise _unfit(worker, f"a vector of length {off[0]:.3g}, not 1")
+        raise unfit(worker, f"a vector of length {off[0]:.3g}, not 1")
     return vectors
 
 
 def _scores_in(worker: WorkerAddress, raw: bytes, texts: int) -> Floats:
     scores = _scores(raw)
     if scores is None:
-        raise _unfit(worker, "no list of scores")
+        raise unfit(worker, "no list of scores")
     if len(scores) != texts:
-        raise _unfit(worker, f"{counted(len(scores), 'score')} for {counted(texts, 'text')}")
+        raise unfit(worker, f"{counted(len(scores), 'score')} for {counted(texts, 'text')}")
     return np.array(scores, np.float32)
 
 
@@ -221,6 +162,9 @@ class WorkerAnswer:
 def _sent(
     connection: PinnedConnection, method: str, path: str, body: bytes | None, headers: dict[str, str]
 ) -> WorkerAnswer:
+    if connection.sock is None:
+        connection.connect()
+    cast("WithinDeadline", connection.sock).exchanged_within(connection.waits)
     connection.request(method, path, body, headers)
     response = connection.getresponse()
     return WorkerAnswer(response.status, response.read(), response.getheader(MODEL_HEADER))
@@ -228,14 +172,25 @@ def _sent(
 
 def _other_model(worker: WorkerAddress, before: str, now: str | None) -> ModelUnavailableError:
     if now is None:
-        return _unfit(worker, "vectors without the name of their model", OtherModelError)
-    told = f"embedding remote {worker.address} embeds with {unquote(now)} now, not with {before} as before"
+        return unfit(worker, "vectors without the name of their model", OtherModelError)
+    told = f"worker {worker.address} embeds with {unquote(now)} now, not with {before} as before"
     return OtherModelError(told, AGAIN_REMEDY)
 
 
 def _unreachable(worker: WorkerAddress, error: BaseException) -> ModelUnavailableError:
-    said = f"embedding remote {worker.address} is unreachable or failed: {_reason(error)}"
+    said = f"worker {worker.address} is unreachable or failed: {_reason(error)}"
     return ModelUnavailableError(said, REACH_REMEDY)
+
+
+def failed_answer(worker: WorkerAddress, answer: WorkerAnswer) -> str:
+    shown = answer.data[:SHOWN_BYTES].decode(errors="replace")
+    return f"worker {worker.address} answered {answer.status}: {shown}"
+
+
+def checked(worker: WorkerAddress, answer: WorkerAnswer) -> WorkerAnswer:
+    if answer.status != ANSWERED:
+        raise ModelUnavailableError(failed_answer(worker, answer), FAILED_REMEDY)
+    return answer
 
 
 @dataclass(slots=True, eq=False, weakref_slot=True)
@@ -246,18 +201,17 @@ class WorkerLine:
     lock: threading.Lock = field(default_factory=threading.Lock)
     connection: PinnedConnection | None = None
 
-    def asked(self, path: str, payload: object) -> WorkerAnswer:
+    def answered(self, path: str, payload: object) -> WorkerAnswer:
         body = None if payload is None else json.dumps(payload).encode()
         headers = {"Authorization": f"Bearer {self.worker.token}", "Content-Type": JSON}
         with self.lock:
             answer = self._exchanged("GET" if body is None else "POST", path, body, headers)
         if answer.status == UNAUTHORIZED:
-            raise ModelUnavailableError(f"embedding remote {self.worker.address} refused the key", KEY_REMEDY)
-        if answer.status != ANSWERED:
-            shown = answer.data[:SHOWN_BYTES].decode(errors="replace")
-            told = f"embedding remote {self.worker.address} answered {answer.status}: {shown}"
-            raise ModelUnavailableError(told, FAILED_REMEDY)
+            raise ModelUnavailableError(f"worker {self.worker.address} refused the key", KEY_REMEDY)
         return answer
+
+    def asked(self, path: str, payload: object) -> WorkerAnswer:
+        return checked(self.worker, self.answered(path, payload))
 
     def close(self) -> None:
         with self.lock:

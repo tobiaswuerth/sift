@@ -1,8 +1,8 @@
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from enum import Enum
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from sift.api.errors import ModelUnavailableError
 from sift.api.events import Noted, Reporter
@@ -10,31 +10,29 @@ from sift.domain.text.documents import FileRead, Refused, Scan
 from sift.domain.text.notes import Document
 from sift.domain.text.scans import MOST_PAGES, OcrSetting, read_scan
 from sift.inference.hub import OCR_MODEL
-from sift.inference.loading import OcrModule, ocr_module
+from sift.inference.loading import OcrModule, PageFailedError, PageReader, ocr_module
 from sift.ingest.pictured import Pages, ToPicture
 from sift.ingest.sandbox import OpenPicturing, Picturing, answered, picturing
 
-if TYPE_CHECKING:
-    from sift.inference.ocr import Ocr
-
 OFF = "a scan; SIFT_OCR is off"
-NO_GPU = "a scan; sift reads scans on a GPU, and this machine has none; SIFT_OCR=on reads them on the CPU, slowly"
-GPU_UNUSED = "a scan; sift reads scans on a GPU: {}; SIFT_OCR=on reads them on the CPU, slowly"
 BUSY = "a scan; too little of the GPU's memory is free now; the next index tries again"
 NOT_LOADED = "a scan, and its OCR model could not be loaded ({}); the next index tries again"
-FULL = "a scan, and OCR ran out of memory ({}); the next index tries again"
+FAILED = "a scan, and OCR failed ({}); the next index tries again"
+UNREACHED = "a scan, and the worker could not be asked to read it ({}); the next index tries again"
 UNPICTURED = "a scan whose pages could not be pictured: {}"
 NO_TEXT_FOUND = "a scan, and OCR found no text in it"
+CPU_READING = "scans are read on the CPU, which takes minutes a page; SIFT_OCR=off skips them"
 ON_THE_CPU = "cpu"
 
 
 @dataclass(frozen=True, slots=True)
 class Scanning:
-    setting: OcrSetting = OcrSetting.AUTO
+    setting: OcrSetting = OcrSetting.ON
     module: Callable[[], OcrModule] = ocr_module
     pictures: OpenPicturing = picturing
     most_pages: int = MOST_PAGES
     gpus: str | None = None
+    worker: Callable[[], PageReader] | None = None
 
 
 SCANNING = Scanning()
@@ -44,7 +42,7 @@ class ScanAgain(Enum):
     NEVER = "once the file changes"
     NEXT_INDEX = "at the next index"
     PASSING = "once the GPU has room, within this index too"
-    SETTING = "once SIFT_OCR or the GPUs change"
+    SETTING = "once SIFT_OCR is on"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,24 +53,42 @@ class ScanUnread:
 
 @dataclass(frozen=True, slots=True)
 class _Reader:
-    module: OcrModule
-    ocr: "Ocr"
+    model: str
+    read: Callable[[Sequence[bytes]], list[str]]
+    release: Callable[[], None]
+    note: str | None = None
+    fails_for_the_index: bool = False
+
+
+def _on_the_worker(made: Callable[[], PageReader]) -> _Reader | ScanUnread:
+    reader = made()
+    try:
+        model = reader.model
+    except ModelUnavailableError as error:
+        reader.close()
+        return ScanUnread(UNREACHED.format(error.message), ScanAgain.NEXT_INDEX)
+    return _Reader(model, reader.pages_text, reader.close, fails_for_the_index=True)
+
+
+def _here(scanning: Scanning) -> _Reader | ScanUnread:
+    module = scanning.module()
+    device = module.ocr_device(scanning.gpus)
+    if device.busy:
+        return ScanUnread(BUSY, ScanAgain.PASSING)
+    try:
+        ocr = module.loaded_ocr(device)
+    except ModelUnavailableError as error:
+        return ScanUnread(NOT_LOADED.format(error.message), ScanAgain.NEXT_INDEX)
+    note = CPU_READING if device.name == ON_THE_CPU else None
+    return _Reader(OCR_MODEL, partial(module.pages_text, ocr), partial(module.let_go, device), note)
 
 
 def _available(scanning: Scanning) -> _Reader | ScanUnread:
     if scanning.setting is OcrSetting.OFF:
         return ScanUnread(OFF, ScanAgain.SETTING)
-    module = scanning.module()
-    device = module.ocr_device(scanning.gpus)
-    if device.name == ON_THE_CPU and scanning.setting is OcrSetting.AUTO:
-        if device.busy:
-            return ScanUnread(BUSY, ScanAgain.PASSING)
-        reason = NO_GPU if device.notice is None else GPU_UNUSED.format(device.notice)
-        return ScanUnread(reason, ScanAgain.SETTING)
-    try:
-        return _Reader(module, module.loaded_ocr(device))
-    except ModelUnavailableError as error:
-        return ScanUnread(NOT_LOADED.format(error.message), ScanAgain.NEXT_INDEX)
+    if scanning.worker is not None:
+        return _on_the_worker(scanning.worker)
+    return _here(scanning)
 
 
 @dataclass(slots=True)
@@ -88,12 +104,16 @@ class ScanModel:
     def loaded(self) -> bool:
         return isinstance(self.held, _Reader)
 
+    def given_up(self, unread: ScanUnread) -> None:
+        self.let_go()
+        self.held = unread
+
     def let_go(self) -> None:
         held, self.held = self.held, None
         if isinstance(held, _Reader):
-            module, device = held.module, held.ocr.device
+            release = held.release
             del held
-            module.let_go(device)
+            release()
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,14 +156,19 @@ def _scan_read(run: ScanRun, path: str, scan: Scan) -> Document | ScanUnread:
     reader = run.model.reader()
     if isinstance(reader, ScanUnread):
         return reader
+    if reader.note is not None:
+        run.report(Noted(reader.note))
+        run.model.held = replace(reader, note=None)
     pictured = _pictured(run, path, scan)
     if isinstance(pictured, ScanUnread):
         return pictured
     try:
-        texts = reader.module.pages_text(reader.ocr, pictured.pictures)
+        texts = reader.read(pictured.pictures)
     except ModelUnavailableError as error:
-        return ScanUnread(FULL.format(error.message), ScanAgain.NEXT_INDEX)
-    found = read_scan(scan.document, texts, OCR_MODEL)
+        if reader.fails_for_the_index and not isinstance(error, PageFailedError):
+            run.model.given_up(ScanUnread(UNREACHED.format(error.message), ScanAgain.NEXT_INDEX))
+        return ScanUnread(FAILED.format(error.message), ScanAgain.NEXT_INDEX)
+    found = read_scan(scan.document, texts, reader.model)
     if found is None:
         return ScanUnread(NO_TEXT_FOUND, ScanAgain.NEVER)
     run.report(Noted(f"{_named(path, scan.document.key)}: a scan, read with OCR ({_pages_said(pictured)})"))

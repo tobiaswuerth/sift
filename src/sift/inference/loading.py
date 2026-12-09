@@ -5,6 +5,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
+from sift.api.errors import ModelUnavailableError
 from sift.domain.codec.codes import Floats, Halves
 from sift.inference.hub import pinned
 from sift.inference.models import Models
@@ -102,6 +103,25 @@ class OcrModule(Protocol):
     def pages_text(self, ocr: "Ocr", pictures: Sequence[bytes]) -> list[str]: ...
 
     def let_go(self, device: "Device") -> None: ...
+
+
+class PageFailedError(ModelUnavailableError):
+    pass
+
+
+class PageReading(Protocol):
+    def page_text(self, picture: bytes) -> str: ...
+
+    def release_idle(self) -> bool: ...
+
+
+class PageReader(Protocol):
+    @property
+    def model(self) -> str: ...
+
+    def pages_text(self, pictures: Sequence[bytes]) -> list[str]: ...
+
+    def close(self) -> None: ...
 
 
 def ocr_module() -> OcrModule:

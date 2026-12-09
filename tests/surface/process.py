@@ -20,7 +20,7 @@ OWN_GROUP = cast("int", getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 SERVE = ("serve", "--port", "0", "--json")
 LOOPBACK = "127.0.0.1"
 WORKER = ("worker", "--port", "0", "--host", LOOPBACK, "--json")
-REMOTE_SHOWN = re.compile(r"SIFT_EMBED_REMOTE=(https://\S+@127\.0\.0\.1:\d+)")
+REMOTE_SHOWN = re.compile(r"SIFT_WORKER=(https://\S+@127\.0\.0\.1:\d+)")
 
 
 def settings_of(home: Path) -> Settings:
@@ -36,7 +36,7 @@ def environment(home: Path, model: str = "", reranker: str = "", remote: str = "
         NO_COLOR="1",
         SIFT_EMBED_MODEL=model,
         SIFT_RERANK_MODEL=reranker,
-        SIFT_EMBED_REMOTE=remote,
+        SIFT_WORKER=remote,
     )
 
 

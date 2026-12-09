@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from types import MappingProxyType
 
@@ -8,20 +9,31 @@ from hypothesis import strategies as st
 from sift.domain.errors import DamagedError
 from sift.domain.text.notes import note
 from sift.domain.text.scans import (
+    DPI,
+    LONGEST,
     LOOP_LINES,
     OCR_FIELD,
+    POINTS_AN_INCH,
     SHORTEST,
     OcrSetting,
     looping,
     page_scale,
     read_scan,
-    reads_more,
     reads_skipped,
     without_loop,
     worth_reading,
 )
 
 A4 = (595.2, 841.92)
+
+
+@given(st.floats(1, 20_000), st.floats(1, 20_000))
+def test_a_page_is_pictured_no_longer_than_the_longest_side_though_the_renderer_rounds_its_sides_up(
+    width: float, height: float
+) -> None:
+    longest = max(width, height)
+    pictured = math.ceil(longest * page_scale(width, height))
+    assert min(LONGEST, math.ceil(longest * DPI / POINTS_AN_INCH)) - 1 <= pictured <= LONGEST
 
 
 def test_pages_are_pictures_as_the_model_was_trained_on() -> None:
@@ -66,22 +78,17 @@ def test_the_lines_of_a_loop_are_told_from_the_end_as_from_the_whole_page(text: 
     assert looping(text) is _split_looping(text)
 
 
-def test_the_setting_reads_more_from_off_to_auto_to_on() -> None:
-    assert [reads_more(OcrSetting.AUTO, OcrSetting.OFF), reads_more(OcrSetting.ON, OcrSetting.AUTO)] == [True, True]
-    assert [reads_more(OcrSetting.AUTO, OcrSetting.ON), reads_more(OcrSetting.AUTO, OcrSetting.AUTO)] == [False] * 2
-
-
 @pytest.mark.parametrize(
     "now, skipped_under, again",
     [
-        (OcrSetting.AUTO, "off", True),
+        (OcrSetting.ON, "off", True),
         (OcrSetting.ON, "auto", True),
-        (OcrSetting.AUTO, "auto", False),
+        (OcrSetting.OFF, "off", False),
         (OcrSetting.OFF, "auto", False),
         (OcrSetting.ON, None, False),
     ],
 )
-def test_a_file_whose_scan_was_skipped_is_read_again_by_a_setting_that_reads_more(
+def test_a_file_whose_scan_was_skipped_by_ocr_off_or_by_sift_2_for_want_of_a_gpu_is_read_again_once_ocr_is_on(
     now: OcrSetting, skipped_under: str | None, *, again: bool
 ) -> None:
     assert reads_skipped(now, skipped_under) is again

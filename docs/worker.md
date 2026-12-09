@@ -1,7 +1,7 @@
-# Embedding on another machine
+# Models on another machine
 
-A machine without a GPU, such as a notebook, can embed and rerank on another machine's GPU. The worker only computes;
-the machine using it keeps the stores and the files.
+A machine without a GPU, such as a notebook, can embed, rerank and read scans on another machine's GPU. The worker
+only computes; the machine using it keeps the stores and the files.
 
 ## Setting up
 
@@ -11,13 +11,13 @@ the machine using it keeps the stores and the files.
    sift worker
    ```
 
-   It prints a line such as `SIFT_EMBED_REMOTE=https://<key>@workstation:8766`. By default it answers on every address
+   It prints a line such as `SIFT_WORKER=https://<key>@workstation:8766`. By default it answers on every address
    of its machine; `--host` names one, such as the address in your own network.
 
 2. On the other machine, set that variable: with `export` in bash, or for new terminals with `setx` in PowerShell:
 
    ```powershell
-   setx SIFT_EMBED_REMOTE https://<key>@workstation:8766
+   setx SIFT_WORKER https://<key>@workstation:8766
    ```
 
 3. Let the worker through the firewall, from your own network only. On Windows, in PowerShell as administrator:
@@ -34,8 +34,13 @@ the machine using it keeps the stores and the files.
 
 - `sift embed` sends the passages to the worker, 256 at a time, and stores the vectors it returns. Searches embed their
   queries and rerank there too, and so does `sift serve`, so the machine using the worker never loads those models.
-- The worker sees the texts it embeds and reranks, but no store and no files. It sizes its batches to its GPU and frees
-  the GPU after 5 idle minutes, as `sift serve` does.
+- `sift index` and `reindex` send each page of a scan to the worker, as a picture, one at a time. The worker reads it
+  with its OCR model, on its GPU if it has one, else on its CPU, beside its embedding and reranking, which a page being
+  read does not hold up. A scan the worker cannot read now is read again by the next `sift index`, never on the machine
+  using the worker. A page it refuses or fails on leaves that scan alone for then; a worker out of reach, refusing the
+  key or with its GPU's memory taken is asked no more until then. A scan's text names the worker's OCR model.
+- The worker sees the texts it embeds and reranks and the pages it reads, but no store and no files. It sizes its
+  batches to its GPU and frees the GPU after 5 idle minutes, as `sift serve` does.
 - It keeps at most 384 connections open and closes those past them as they come, so that idle connections, which need
   no key, cannot end it. A connection that has not finished its TLS handshake within 5 seconds is closed, and so is
   one without a whole request head within 5 seconds after it; a connection it closes is gone within 5 seconds more,
@@ -67,11 +72,12 @@ machines with the old key are then refused.
 
 HTTPS with the worker's own certificate, pinned by its fingerprint, and `Authorization: Bearer <token>` on every
 request; a request with a wrong or missing token, on any path, is refused (401) and its connection closed. The worker
-runs one request at a time on its GPU. A request body holds at most 32 MiB, and at most 256 texts; more is refused
-(413), and a body of another shape too (400).
+embeds and reranks one request at a time, and reads one page at a time beside them. A request body holds at most 32 MiB,
+and at most 256 texts; more is refused (413), and a body of another shape too (400).
 
 | Request | Answer |
 |---|---|
-| `GET /` | JSON: the embedding `model` at its commit, the vectors' `width`, the `reranker`, sift's `version`, and the `recipe` of how passages become embedding input |
+| `GET /` | JSON: the embedding `model` at its commit, the vectors' `width`, the `reranker`, sift's `version`, the `recipe` of how passages become embedding input, and the `ocr` model |
 | `POST /embed` with `{"texts": [...], "query": false}` | The vectors as raw fp16, one row per text |
 | `POST /rerank` with `{"query": "...", "texts": [...]}` | The raw scores, `{"scores": [...]}` |
+| `POST /ocr` with `{"picture": "<base64>"}`: one page as sift pictures it, an 8-bit RGB PNG at most 1,540 pixels a side, of header, data and end chunks alone | The page's text as Markdown, `{"text": "..."}`; another picture is refused (400), and a page the worker cannot read now, its GPU's memory taken, too (503) |

@@ -282,10 +282,13 @@ tables, and `get` returns that Markdown. Their properties become metadata where 
 [LightOnOCR-2](https://huggingface.co/lightonai/LightOnOCR-2-1B) (1B parameters, Apache-2.0), page by page as Markdown,
 tables and columns in reading order; their metadata says `ocr`.
 
-- On a GPU, at most the first 50 pages of a scan. The first scan downloads the model.
-- Without a GPU, scans are skipped and reported; `SIFT_OCR=on` reads them on the CPU (minutes a page), `off` never.
-  A scan skipped because the GPU's memory was taken, or OCR ran out of it, is read again by the next `sift index`;
-  so are those skipped before `SIFT_OCR` was turned on, or from `off` to `auto`.
+- At most the first 50 pages of a scan. The first scan downloads the model.
+- On a GPU if there is one, else on the CPU, which takes minutes a page: `sift index` says so once, and
+  `SIFT_OCR=off` skips scans. With `SIFT_WORKER` set, the [worker](worker.md) reads them, on its GPU or else its CPU,
+  and nothing is read on this machine.
+- A scan skipped because the GPU's memory was taken, or OCR failed or its worker could not be reached, is read again
+  by the next `sift index`; so are those skipped while `SIFT_OCR` was `off`, once it is `on`, and those sift 2 left
+  unread for want of a GPU.
 - `reindex` reads a scan as `sift index` does, in a job of the home process, so searches go on meanwhile.
 
 ### Emails

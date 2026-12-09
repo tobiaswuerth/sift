@@ -4,11 +4,12 @@ from sift.api.reindexing import Reindexed, ReindexFiles
 from sift.app import embedding, indexing
 from sift.app.filing import Readers
 from sift.app.scans import Scanning
-from sift.interfaces.acts.acting import Act, Acting
+from sift.interfaces.acts.acting import Act, Acting, worker_pages
 
 
 def readers_of(acting: Acting) -> Readers:
-    return Readers(scanning=Scanning(acting.settings.ocr, gpus=acting.settings.gpus))
+    settings = acting.settings
+    return Readers(scanning=Scanning(settings.ocr, gpus=settings.gpus, worker=worker_pages(settings)))
 
 
 def _index(acting: Acting, request: IndexCollections) -> IndexResult:

@@ -6,7 +6,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from sift.api.errors import InvalidRequestError
-from sift.api.serving import EMBED_REMOTE_VARIABLE, WorkerAddress, worker_address
+from sift.api.serving import WORKER_VARIABLE, WorkerAddress, worker_address
 from sift.domain.text.scans import OcrSetting
 from sift.inference.hub import EMBED_MODEL, RERANK_MODEL
 
@@ -15,9 +15,10 @@ EMBED_MODEL_VARIABLE = "SIFT_EMBED_MODEL"
 RERANK_MODEL_VARIABLE = "SIFT_RERANK_MODEL"
 OCR_VARIABLE = "SIFT_OCR"
 GPUS_VARIABLE = "CUDA_VISIBLE_DEVICES"
-OCR_REMEDY = (
-    f"set {OCR_VARIABLE} to auto (on a GPU, the default), on (also on the CPU, which takes minutes a page) or off"
-)
+OCR_REMEDY = f"set {OCR_VARIABLE} to on (the default: on a GPU if there is one, else on the CPU) or off"
+FORMER_WORKER_VARIABLE = "SIFT_EMBED_REMOTE"
+FORMER_WORKER = f"{FORMER_WORKER_VARIABLE} is called {WORKER_VARIABLE} now, and the worker reads scans too"
+FORMER_WORKER_REMEDY = f"rename {FORMER_WORKER_VARIABLE} to {WORKER_VARIABLE}"
 UPDATE_CHECK_VARIABLE = "SIFT_UPDATE_CHECK"
 UPDATE_CHECK_REMEDY = (
     f"set {UPDATE_CHECK_VARIABLE} to on (or 1, yes, true), to be told of a newer sift once a day, "
@@ -46,8 +47,8 @@ VARIABLES = MappingProxyType(
         HOME: f"the folder of sift's collections, stores and logs (default ~/{DEFAULT_HOME})",
         EMBED_MODEL_VARIABLE: f"the model that embeds passages (default {EMBED_MODEL})",
         RERANK_MODEL_VARIABLE: f"the model that reranks the passages of a query (default {RERANK_MODEL})",
-        EMBED_REMOTE_VARIABLE: "the address a worker prints, to embed and rerank there (default: on this machine)",
-        OCR_VARIABLE: "auto, on or off: read the text of scanned pages (default auto: on a GPU)",
+        WORKER_VARIABLE: "the address a worker prints, to embed, rerank and read scans there (default: here)",
+        OCR_VARIABLE: "on or off: read scanned pages, on a GPU if there is one, else on the CPU (default on)",
         UPDATE_CHECK_VARIABLE: "on or off: be told of a newer sift once a day (default off)",
     }
 )
@@ -62,11 +63,11 @@ class Settings:
     dumb: bool = False
     embed_model: str = EMBED_MODEL
     rerank_model: str = RERANK_MODEL
-    ocr: OcrSetting = OcrSetting.AUTO
+    ocr: OcrSetting = OcrSetting.ON
     gpus: str | None = None
     update_check: bool = False
     state: Path | None = None
-    embed_remote: WorkerAddress | None = None
+    worker: WorkerAddress | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +82,7 @@ def acting_on(settings: Settings) -> tuple[ActSetting, ...]:
         ActSetting(RERANK_MODEL_VARIABLE, settings.rerank_model),
         ActSetting(OCR_VARIABLE, settings.ocr.value),
         ActSetting(GPUS_VARIABLE, settings.gpus),
-        ActSetting(EMBED_REMOTE_VARIABLE, None if settings.embed_remote is None else settings.embed_remote.address),
+        ActSetting(WORKER_VARIABLE, None if settings.worker is None else settings.worker.address),
     )
 
 
@@ -124,7 +125,7 @@ def user_folder(home: Callable[[], Path] = Path.home) -> Path | None:
 
 
 def _ocr(written: str | None) -> OcrSetting:
-    chosen = (written or OcrSetting.AUTO.value).strip().lower()
+    chosen = (written or OcrSetting.ON.value).strip().lower()
     found = next((each for each in OcrSetting if each.value == chosen), None)
     if found is None:
         raise InvalidRequestError(f"{OCR_VARIABLE} is {written!r}", OCR_REMEDY, OCR_VARIABLE)
@@ -147,6 +148,8 @@ def _state(environment: Mapping[str, str], user: Path | None, platform: str) -> 
 
 
 def _known_variables(environment: Mapping[str, str]) -> None:
+    if FORMER_WORKER_VARIABLE in environment:
+        raise InvalidRequestError(FORMER_WORKER, FORMER_WORKER_REMEDY, FORMER_WORKER_VARIABLE)
     unknown = sorted(name for name in environment if name.startswith(OWN_PREFIX) and name not in VARIABLES)
     if unknown:
         named, them = ", ".join(unknown), unknown[0] if len(unknown) == 1 else "them"
@@ -177,7 +180,7 @@ def parsed(environment: Mapping[str, str], user: Path | None, cwd: Path, platfor
         gpus=environment.get(GPUS_VARIABLE),
         update_check=_update_check(environment),
         state=_state(environment, user, platform),
-        embed_remote=_remote(environment.get(EMBED_REMOTE_VARIABLE)),
+        worker=_remote(environment.get(WORKER_VARIABLE)),
     )
 
 

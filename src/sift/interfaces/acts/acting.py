@@ -13,12 +13,14 @@ from sift.storage.readers import ReaderAllowance
 
 if TYPE_CHECKING:
     from sift.api.serving import WorkerAddress
-    from sift.inference.loading import Deferred, HeldModels
+    from sift.inference.loading import Deferred, HeldModels, PageReader
     from sift.inference.models import Models
     from sift.inference.remote import Remote
+    from sift.inference.worker_ocr import RemoteOcr
 
 LOADING = "sift.inference.loading"
 REMOTE = "sift.inference.remote"
+WORKER_OCR = "sift.inference.worker_ocr"
 
 
 NO_HOME_PROCESS = "no home process runs, so no job runs in the background"
@@ -84,19 +86,36 @@ class Reaching(Protocol):
     def remote(self, worker: "WorkerAddress") -> "Remote": ...
 
 
+class ReadingElsewhere(Protocol):
+    def remote_ocr(self, worker: "WorkerAddress") -> "RemoteOcr": ...
+
+
 def own_models(settings: Settings) -> "Deferred":
     return late(LOADING, Loading).deferred(settings.embed_model, settings.rerank_model, settings.gpus)
 
 
 def fresh_models(settings: Settings) -> "HeldModels":
-    if settings.embed_remote is not None:
-        return late(REMOTE, Reaching).remote(settings.embed_remote)
+    if settings.worker is not None:
+        return late(REMOTE, Reaching).remote(settings.worker)
     return own_models(settings)
+
+
+def worker_pages(settings: Settings) -> Callable[[], "PageReader"] | None:
+    worker = settings.worker
+    if worker is None:
+        return None
+
+    def made() -> "PageReader":
+        return late(WORKER_OCR, ReadingElsewhere).remote_ocr(worker)
+
+    return made
 
 
 if TYPE_CHECKING:
     from sift.inference import loading as _loading
     from sift.inference import remote as _remote
+    from sift.inference import worker_ocr as _worker_ocr
 
     _LOADING: Loading = _loading
     _REMOTE: Reaching = _remote
+    _WORKER_OCR: ReadingElsewhere = _worker_ocr

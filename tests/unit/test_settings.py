@@ -62,17 +62,19 @@ def test_the_models_are_embeddinggemma_and_gte_s_reranker_unless_set(user: Path,
     assert parsed({"SIFT_RERANK_MODEL": "owner/ranker"}, user, cwd).rerank_model == "owner/ranker"
 
 
-def test_scans_are_read_on_a_gpu_unless_set_and_a_setting_sift_knows_not_says_what_it_takes(
+def test_scans_are_read_unless_switched_off_and_a_setting_sift_knows_not_says_what_it_takes(
     user: Path, cwd: Path
 ) -> None:
-    assert [parsed(asked, user, cwd).ocr for asked in ({}, {"SIFT_OCR": ""}, {"SIFT_OCR": " ON "})] == [
-        OcrSetting.AUTO,
-        OcrSetting.AUTO,
+    assert [parsed(asked, user, cwd).ocr for asked in ({}, {"SIFT_OCR": ""}, {"SIFT_OCR": " OFF "})] == [
         OcrSetting.ON,
+        OcrSetting.ON,
+        OcrSetting.OFF,
     ]
-    with pytest.raises(InvalidRequestError, match="SIFT_OCR is 'maybe'") as refused:
-        parsed({"SIFT_OCR": "maybe"}, user, cwd)
-    assert refused.value.remedy == OCR_REMEDY
+    for written in ("maybe", "auto"):
+        with pytest.raises(InvalidRequestError, match=f"SIFT_OCR is '{written}'") as refused:
+            parsed({"SIFT_OCR": written}, user, cwd)
+        assert refused.value.remedy == OCR_REMEDY
+    assert OCR_REMEDY == "set SIFT_OCR to on (the default: on a GPU if there is one, else on the CPU) or off"
 
 
 def test_sift_asks_pypi_for_a_newer_sift_only_when_switched_on_and_never_offline(user: Path, cwd: Path) -> None:
@@ -158,12 +160,26 @@ def test_every_setting_of_sift_is_in_the_table_of_its_variables(user: Path, cwd:
     assert parsed(every, user, cwd) == parsed({}, user, cwd)
     assert sorted(VARIABLES) == [
         "SIFT_EMBED_MODEL",
-        "SIFT_EMBED_REMOTE",
         "SIFT_HOME",
         "SIFT_OCR",
         "SIFT_RERANK_MODEL",
         "SIFT_UPDATE_CHECK",
+        "SIFT_WORKER",
     ]
+
+
+@pytest.mark.parametrize("written", ["https://t.p@workstation:8766", ""])
+def test_the_variable_sift_2_embedded_on_a_worker_by_is_refused_naming_the_one_that_took_its_place(
+    user: Path, cwd: Path, written: str
+) -> None:
+    with pytest.raises(InvalidRequestError) as refused:
+        parsed({"SIFT_EMBED_REMOTE": written, "SIFT_HOEM": "x"}, user, cwd)
+    said = refused.value
+    assert (said.message, said.remedy, said.field) == (
+        "SIFT_EMBED_REMOTE is called SIFT_WORKER now, and the worker reads scans too",
+        "rename SIFT_EMBED_REMOTE to SIFT_WORKER",
+        "SIFT_EMBED_REMOTE",
+    )
 
 
 def test_names_of_models_are_read_without_the_spaces_around_them(user: Path, cwd: Path) -> None:
@@ -177,7 +193,7 @@ def test_names_of_models_are_read_without_the_spaces_around_them(user: Path, cwd
         ({"SIFT_HOME": "data"}, "SIFT_HOME"),
         ({"SIFT_OCR": "maybe"}, "SIFT_OCR"),
         ({"SIFT_UPDATE_CHECK": "x"}, "SIFT_UPDATE_CHECK"),
-        ({"SIFT_EMBED_REMOTE": "pc:8766"}, "SIFT_EMBED_REMOTE"),
+        ({"SIFT_WORKER": "pc:8766"}, "SIFT_WORKER"),
     ],
 )
 def test_a_setting_refused_names_its_variable_as_the_field_at_fault(
@@ -253,14 +269,14 @@ def test_a_user_folder_that_cannot_be_found_is_none() -> None:
 
 
 def test_a_worker_s_address_is_read_with_its_key_and_shown_without_it(user: Path, cwd: Path) -> None:
-    found = parsed({"SIFT_EMBED_REMOTE": " https://t0ken.p1n@Workstation:9000/ "}, user, cwd).embed_remote
+    found = parsed({"SIFT_WORKER": " https://t0ken.p1n@Workstation:9000/ "}, user, cwd).worker
     assert (found, WorkerAddress("workstation", 9000, "t", "p").address) == (
         WorkerAddress("workstation", 9000, "t0ken", "p1n"),
         "https://workstation:9000",
     )
-    loopback = parsed({"SIFT_EMBED_REMOTE": "https://t.p@[::1]"}, user, cwd)
-    assert (loopback.embed_remote, parsed({}, user, cwd).embed_remote) == (WorkerAddress("::1", 8766, "t", "p"), None)
-    assert acting_on(loopback)[-1].value == "https://[::1]:8766"
+    loopback = parsed({"SIFT_WORKER": "https://t.p@[::1]"}, user, cwd)
+    assert (loopback.worker, parsed({}, user, cwd).worker) == (WorkerAddress("::1", 8766, "t", "p"), None)
+    assert (acting_on(loopback)[-1].variable, acting_on(loopback)[-1].value) == ("SIFT_WORKER", "https://[::1]:8766")
 
 
 @pytest.mark.parametrize(
@@ -287,6 +303,8 @@ def test_a_worker_s_address_must_be_the_one_sift_worker_prints_and_is_never_said
     user: Path, cwd: Path, written: str
 ) -> None:
     with pytest.raises(InvalidRequestError) as refused:
-        parsed({"SIFT_EMBED_REMOTE": written}, user, cwd)
+        parsed({"SIFT_WORKER": written}, user, cwd)
     said = refused.value
-    assert (said.message, said.remedy, said.field) == (NOT_AN_ADDRESS, ADDRESS_REMEDY, "SIFT_EMBED_REMOTE")
+    assert (said.message, said.remedy, said.field) == (NOT_AN_ADDRESS, ADDRESS_REMEDY, "SIFT_WORKER")
+    told = "set SIFT_WORKER to the https://<key>@<machine>:<port> address the worker prints, or unset it"
+    assert told == ADDRESS_REMEDY

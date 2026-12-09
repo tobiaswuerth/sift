@@ -6,12 +6,13 @@ from pathlib import Path
 import pytest
 
 from sift.api.serving import worker_address
-from sift.inference.remote import INFO, unverified_tls
+from sift.inference.remote import INFO
 from sift.interfaces.server.endpoint import found
 from tests.surface import process
 from tests.surface.test_serve_cli import answers
 from tests.tiny_model import tiny_models
 from tests.waits import until
+from tests.workers import unchecked_tls
 
 PAST_A_SELECTOR = 640
 HELD = """
@@ -41,7 +42,7 @@ def held_idle(port: int) -> str:
 
 def lent_answers(remote: str) -> bool:
     address = worker_address(remote)
-    connection = http.client.HTTPSConnection(address.host, address.port, timeout=30, context=unverified_tls())
+    connection = http.client.HTTPSConnection(address.host, address.port, timeout=30, context=unchecked_tls())
     try:
         connection.request("GET", INFO, headers={"Authorization": f"Bearer {address.token}"})
         return connection.getresponse().status == http.client.OK

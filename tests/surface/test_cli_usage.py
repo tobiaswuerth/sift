@@ -84,7 +84,7 @@ def test_a_json_after_two_dashes_is_a_value_and_asks_for_no_json(settings: Setti
 
 def test_settings_refused_are_json_when_json_is_asked(capsys: pytest.CaptureFixture[str]) -> None:
     def refused() -> Settings:
-        raise InvalidRequestError("SIFT_OCR is 'maybe'", "set it to on, off or auto", "SIFT_OCR")
+        raise InvalidRequestError("SIFT_OCR is 'maybe'", "set it to on or off", "SIFT_OCR")
 
     with pytest.raises(SystemExit) as ended:
         main(["status", "--json"], refused)

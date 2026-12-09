@@ -10,6 +10,7 @@ import torch
 from sift.api.errors import ModelUnavailableError
 from sift.inference.accelerator import Device
 from sift.inference.hub import OCR_MODEL
+from sift.inference.loading import PageFailedError
 from sift.inference.ocr import Generating, Ocr, Processing
 
 GPU = Device("cuda", torch.bfloat16)
@@ -60,3 +61,35 @@ class FakeOcr:
         if self.full:
             raise ModelUnavailableError(GIB_FULL, "free the GPU's memory")
         return [self.words(at) for at in range(len(pictures))]
+
+
+WORKER_OCR = "workers/ocr-model"
+
+
+@dataclass(slots=True)
+class FakeReader:
+    named: str = WORKER_OCR
+    unreachable: str | None = None
+    failing: str | None = None
+    page_failing: str | None = None
+    read: list[int] = field(default_factory=list[int])
+    asked: int = 0
+    closed: int = 0
+
+    @property
+    def model(self) -> str:
+        if self.unreachable is not None:
+            raise ModelUnavailableError(self.unreachable, "start the worker")
+        return self.named
+
+    def pages_text(self, pictures: Sequence[bytes]) -> list[str]:
+        self.asked += 1
+        if self.failing is not None:
+            raise ModelUnavailableError(self.failing, "see the worker's log")
+        if self.page_failing is not None and self.asked == 1:
+            raise PageFailedError(self.page_failing, "see the worker's log")
+        self.read.append(len(pictures))
+        return [f"read page {at + 1}" for at in range(len(pictures))]
+
+    def close(self) -> None:
+        self.closed += 1

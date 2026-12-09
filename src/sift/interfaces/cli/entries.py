@@ -133,7 +133,7 @@ ENTRIES = MappingProxyType(
             "sift jobs --stop 3",
         ),
         "worker": CommandEntry(
-            "lend this machine's models to sift on other machines: they embed and rerank here",
+            "lend this machine's models to sift on other machines: they embed, rerank and read scans here",
             ServeWorker,
             "serving",
             "sift worker",

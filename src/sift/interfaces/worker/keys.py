@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from sift.api.errors import StoreUnavailableError
-from sift.inference.remote import fingerprint
+from sift.inference.pinned import fingerprint
 from sift.storage.database import private_bytes
 
 FOLDER = "worker"
