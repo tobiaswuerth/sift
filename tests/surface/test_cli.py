@@ -109,6 +109,7 @@ def test_status_and_add_answer_in_json_when_asked(settings: Settings, notes: Pat
                 },
                 "active": True,
                 "agents": True,
+                "shared": False,
             }
         ],
     }

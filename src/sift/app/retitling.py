@@ -11,7 +11,8 @@ from sift.app.filing import LIMITS, Limits
 from sift.domain.errors import DamagedError
 from sift.domain.text.kinds import FileKind, kind_of
 from sift.domain.text.notes import NoteRead, NoteTitle, read_note
-from sift.storage.catalog import Choices, Collection, choices_json, choices_of, set_choices
+from sift.storage.catalog import Collection, set_choices
+from sift.storage.catalog_choices import Choices, choices_json, choices_of
 from sift.storage.database import Connection, WritingDocuments, reading, writing
 from sift.storage.documents import add_streamed, set_digest
 from sift.storage.forgetting import delete_documents

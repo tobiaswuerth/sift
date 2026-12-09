@@ -6,7 +6,8 @@ from sift.api.collections import NONE_RETITLED, AddCollection, CollectionChanged
 from sift.api.errors import InvalidRequestError
 from sift.api.events import Reporter
 from sift.late import late
-from sift.storage.catalog import Choices, Collection, set_choices
+from sift.storage.catalog import Collection, set_choices
+from sift.storage.catalog_choices import Choices
 
 RETITLING = "sift.app.retitling"
 CHANGE_REMEDY = (

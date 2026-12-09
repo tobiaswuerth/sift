@@ -74,6 +74,20 @@
         "notes"
       ]
     },
+    "share": {
+      "shared": true,
+      "changed": [
+        "diary"
+      ],
+      "already": []
+    },
+    "unshare": {
+      "shared": false,
+      "changed": [],
+      "already": [
+        "notes"
+      ]
+    },
     "status": {
       "home": "/home/.sift",
       "collections": [
@@ -102,7 +116,8 @@
             "state": "counted"
           },
           "active": true,
-          "agents": true
+          "agents": true,
+          "shared": false
         },
         {
           "name": "papers",
@@ -117,7 +132,8 @@
             "state": "unavailable"
           },
           "active": false,
-          "agents": true
+          "agents": true,
+          "shared": false
         }
       ]
     },
@@ -421,6 +437,16 @@
       ]
     },
     "deactivate": {
+      "names": [
+        "diary"
+      ]
+    },
+    "share": {
+      "names": [
+        "diary"
+      ]
+    },
+    "unshare": {
       "names": [
         "diary"
       ]

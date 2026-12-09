@@ -22,7 +22,7 @@ from sift.app.embedding import embed
 from sift.inference.loading import Deferred
 from sift.inference.remote import Remote
 from sift.inference.worker_ocr import RemoteOcr
-from sift.interfaces.acts import collections, indexing, jobs, links, searching
+from sift.interfaces.acts import collections, indexing, jobs, links, searching, sharing
 from sift.interfaces.acts.acting import Act, Acting, fresh_models, no_job
 from sift.interfaces.acts.collections import BROWSE, GET, STATUS
 from sift.interfaces.acts.indexing import REINDEX, readers_of
@@ -41,7 +41,7 @@ from tests.workers import LOOPBACK, nobody_listens
 
 ACTS: list[Act[object, object]] = [
     value
-    for module in (collections, indexing, jobs, links, searching)
+    for module in (collections, indexing, jobs, links, searching, sharing)
     for value in cast("dict[str, object]", vars(module)).values()
     if isinstance(value, Act)
 ]

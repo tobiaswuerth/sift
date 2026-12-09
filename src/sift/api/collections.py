@@ -190,6 +190,7 @@ class CollectionStatus:
     contents: Counted | Unavailable
     active: bool = True
     agents: bool = True
+    shared: bool = False
 
 
 @dataclass(frozen=True, slots=True)

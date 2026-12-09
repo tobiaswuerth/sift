@@ -22,6 +22,8 @@ ORDER = [
     "status",
     "activate",
     "deactivate",
+    "share",
+    "unshare",
     "move",
     "rm",
     "serve",

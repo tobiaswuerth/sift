@@ -19,6 +19,7 @@ from sift.api.indexing import CollectionIndexed, FileIndexed, Indexed, IndexResu
 from sift.api.links import LinkIn, LinkingLine, LinkOut, Links, Target, Unresolved
 from sift.api.notices import Notice
 from sift.api.search import Hit, SearchResult
+from sift.api.sharing import CollectionsShared
 from sift.interfaces.cli.context import Answer
 
 UNSEARCHED = Notice(Problem.BUSY, "the store is busy", "wait, then ask again", "papers")
@@ -44,6 +45,8 @@ SAMPLES: dict[str, Answer] = {
     ),
     "activate": CollectionsSwitched(active=True, changed=("diary",), already=()),
     "deactivate": CollectionsSwitched(active=False, changed=("diary",), already=("notes",)),
+    "share": CollectionsShared(shared=True, changed=("diary",), already=()),
+    "unshare": CollectionsShared(shared=False, changed=(), already=("notes",)),
     "status": Status(
         "/home/.sift",
         (
