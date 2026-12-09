@@ -46,7 +46,9 @@ class LiveWorker:
         return made
 
     def requests(self) -> int:
-        return self.running.server.server_state.total_requests
+        state = self.running.server.server_state
+        assert until(lambda: not state.tasks), "the worker went on answering for 30 s"
+        return state.total_requests
 
     def connections(self) -> set[int]:
         return {id(each) for each in self.running.server.server_state.connections}
