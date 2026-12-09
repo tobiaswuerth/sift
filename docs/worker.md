@@ -36,8 +36,9 @@ only computes; the machine using it keeps the stores and the files.
   queries and rerank there too, and so does `sift serve`, so the machine using the worker never loads those models.
 - `sift index` and `reindex` send each page of a scan to the worker, as a picture, one at a time. The worker reads it
   with its OCR model, on its GPU if it has one, else on its CPU, beside its embedding and reranking, which a page being
-  read does not hold up. A scan the worker cannot read now, its GPU's memory taken or the worker out of reach, is read
-  again by the next `sift index`, never on the machine using the worker; its text names the worker's OCR model.
+  read does not hold up. A scan the worker cannot read now is read again by the next `sift index`, never on the machine
+  using the worker. A page it refuses or fails on leaves that scan alone for then; a worker out of reach, refusing the
+  key or with its GPU's memory taken is asked no more until then. A scan's text names the worker's OCR model.
 - The worker sees the texts it embeds and reranks and the pages it reads, but no store and no files. It sizes its
   batches to its GPU and frees the GPU after 5 idle minutes, as `sift serve` does.
 - It keeps at most 384 connections open and closes those past them as they come, so that idle connections, which need
@@ -79,4 +80,4 @@ and at most 256 texts; more is refused (413), and a body of another shape too (4
 | `GET /` | JSON: the embedding `model` at its commit, the vectors' `width`, the `reranker`, sift's `version`, the `recipe` of how passages become embedding input, and the `ocr` model |
 | `POST /embed` with `{"texts": [...], "query": false}` | The vectors as raw fp16, one row per text |
 | `POST /rerank` with `{"query": "...", "texts": [...]}` | The raw scores, `{"scores": [...]}` |
-| `POST /ocr` with `{"picture": "<base64>"}`: one page as a PNG at most 1,540 pixels a side | The page's text as Markdown, `{"text": "..."}`; another picture is refused (400), and a page the worker cannot read now, its GPU's memory taken, too (503) |
+| `POST /ocr` with `{"picture": "<base64>"}`: one page as sift pictures it, an 8-bit RGB PNG at most 1,540 pixels a side, of header, data and end chunks alone | The page's text as Markdown, `{"text": "..."}`; another picture is refused (400), and a page the worker cannot read now, its GPU's memory taken, too (503) |

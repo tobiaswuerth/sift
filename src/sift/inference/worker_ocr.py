@@ -6,10 +6,24 @@ from typing import cast
 
 from sift.api.package import PACKAGE
 from sift.api.serving import WorkerAddress
-from sift.inference.remote import INFO, OCR, Resolve, Waits, WorkerLine, addresses, answer_json, unfit, worker_said
+from sift.domain.text.decoding import encodable
+from sift.inference.loading import PageFailedError
+from sift.inference.pinned import WAITS, Resolve, Waits, addresses
+from sift.inference.remote import (
+    FAILED_REMEDY,
+    INFO,
+    OCR,
+    WorkerLine,
+    answer_json,
+    checked,
+    failed_answer,
+    unfit,
+    worker_said,
+)
 
 OCR_ANSWER_SECONDS = 1800.0
 OCR_WAITS = Waits(answer=OCR_ANSWER_SECONDS)
+ONE_PAGE = frozenset({400, 500})
 
 
 def _ocr_model(worker: WorkerAddress, release: str, raw: bytes) -> str:
@@ -22,7 +36,7 @@ def _ocr_model(worker: WorkerAddress, release: str, raw: bytes) -> str:
 def _text_in(worker: WorkerAddress, raw: bytes) -> str:
     read = answer_json(raw)
     text = cast("dict[str, object]", read).get("text") if isinstance(read, dict) else None
-    if not isinstance(text, str):
+    if not isinstance(text, str) or not encodable(text):
         raise unfit(worker, "no text of the page")
     return text
 
@@ -33,6 +47,7 @@ class RemoteOcr:
     release: str
     resolve: Resolve = addresses
     waits: Waits = OCR_WAITS
+    info_waits: Waits = WAITS
     said: str | None = None
     line: WorkerLine = field(init=False)
 
@@ -42,7 +57,11 @@ class RemoteOcr:
     @property
     def model(self) -> str:
         if self.said is None:
-            self.said = _ocr_model(self.worker, self.release, self.line.asked(INFO, None).data)
+            asking = WorkerLine(self.worker, self.resolve, self.info_waits)
+            try:
+                self.said = _ocr_model(self.worker, self.release, asking.asked(INFO, None).data)
+            finally:
+                asking.close()
         return self.said
 
     def pages_text(self, pictures: Sequence[bytes]) -> list[str]:
@@ -53,7 +72,10 @@ class RemoteOcr:
 
     def _page_text(self, picture: bytes) -> str:
         sent = {"picture": base64.b64encode(picture).decode()}
-        return _text_in(self.worker, self.line.asked(OCR, sent).data)
+        answer = self.line.answered(OCR, sent)
+        if answer.status in ONE_PAGE:
+            raise PageFailedError(failed_answer(self.worker, answer), FAILED_REMEDY)
+        return _text_in(self.worker, checked(self.worker, answer).data)
 
 
 def remote_ocr(worker: WorkerAddress) -> RemoteOcr:

@@ -16,7 +16,6 @@ from sift.api.events import Event, Lending, Phase, PhaseDone, PhaseStarted
 from sift.api.serving import ALL_INTERFACES, WORKER_PORT, Served, ServeWorker, WorkerAddress
 from sift.inference.lent_ocr import LentOcr
 from sift.inference.loading import Deferred
-from sift.inference.remote import unverified_tls
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
 from sift.interfaces.server.serving import STOPPING_SIGNALS, bound, on_a_selector
 from sift.interfaces.worker.app import REFUSED_BODY_SECONDS
@@ -47,7 +46,7 @@ from tests.unit.interfaces.server.test_connections import (
 )
 from tests.unit.interfaces.server.test_listening import few, only_the_one_past_the_most_closed
 from tests.waits import until
-from tests.workers import LOOPBACK, QUICK, FakePages, offered, started, working
+from tests.workers import LOOPBACK, QUICK, FakePages, offered, started, unchecked_tls, working
 
 HERE = ServeWorker(port=0, host=LOOPBACK)
 
@@ -222,7 +221,7 @@ def speaking(given: uvicorn.Config, http: type[H11Protocol]) -> uvicorn.Config:
 def shaken(port: int) -> Generator[ssl.SSLSocket]:
     with (
         socket.create_connection((LOOPBACK, port), timeout=LONGEST_WAIT) as reached,
-        unverified_tls().wrap_socket(reached, server_hostname=LOOPBACK) as made,
+        unchecked_tls().wrap_socket(reached, server_hostname=LOOPBACK) as made,
     ):
         yield made
 

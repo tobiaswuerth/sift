@@ -28,8 +28,15 @@ together: each refuses a sift of another major version.
 - With `SIFT_WORKER` set, `sift index` and `reindex` send the pages of scans to the worker too, one at a time, and read
   none on the machine using it. The worker reads them with its OCR model, on its GPU or else its CPU, on a thread of its
   own so that embedding and reranking go on meanwhile, and lets the model go after 5 idle minutes. A scan it cannot read
-  now is read again by the next `sift index`, and a worker that failed is asked no more until then. The worker protocol
-  gains `POST /ocr`, and `GET /` names the `ocr` model.
+  now is read again by the next `sift index`: a page the worker refuses or fails on leaves only its scan for then, and a
+  worker out of reach or busy is asked no more until then. The worker protocol gains `POST /ocr`, which takes one page
+  as sift pictures it, and `GET /` names the `ocr` model.
+
+### Fixed
+
+- A worker that answered a few bytes at a time was waited on for as long as it went on, as each read had its own wait
+  and not the request as a whole. Each request to a worker now ends once its time is up: 10 minutes, or 30 for a page
+  of a scan.
 
 ## [2.3.0] - 2026-12-03
 

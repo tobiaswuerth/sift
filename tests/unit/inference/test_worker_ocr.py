@@ -1,5 +1,6 @@
 import json
 import re
+import threading
 from collections.abc import Generator
 from importlib.metadata import version
 from pathlib import Path
@@ -10,7 +11,9 @@ from sift.api.errors import ModelUnavailableError
 from sift.api.serving import WorkerAddress
 from sift.domain.text.embedding import RECIPE
 from sift.inference.hub import OCR_MODEL
-from sift.inference.remote import ANSWER_SECONDS, FAILED_REMEDY, REACH_REMEDY, Waits
+from sift.inference.loading import PageFailedError
+from sift.inference.pinned import ANSWER_SECONDS, REACH_REMEDY, WAITS, Waits
+from sift.inference.remote import FAILED_REMEDY
 from sift.inference.worker_ocr import OCR_ANSWER_SECONDS, RemoteOcr, remote_ocr
 from sift.interfaces.worker.keys import worker_key
 from sift.settings import Settings
@@ -56,6 +59,38 @@ def test_a_page_the_worker_cannot_read_now_fails_with_the_worker_s_reason(lent_s
         remote.close()
     told = f"worker {worker.address.address} answered 503: too little GPU memory; try again later"
     assert (failed.value.message, failed.value.remedy) == (told, FAILED_REMEDY)
+    assert not isinstance(failed.value, PageFailedError)
+
+
+@pytest.mark.parametrize("status, page", [(400, True), (500, True), (502, False), (503, False), (404, False)])
+def test_a_page_the_worker_refuses_or_fails_on_fails_that_page_alone_and_any_other_answer_the_worker(
+    tmp_path: Path, status: int, *, page: bool
+) -> None:
+    answers = {"/": (200, json.dumps(ABOUT).encode()), "/ocr": (status, b"no")}
+    with canned(worker_key(tmp_path), answers) as address:
+        remote = RemoteOcr(address, VERSION)
+        with pytest.raises(ModelUnavailableError) as failed:
+            remote.pages_text([FIRST])
+        remote.close()
+    told = f"worker {address.address} answered {status}: no"
+    assert (failed.value.message, failed.value.remedy, isinstance(failed.value, PageFailedError)) == (
+        told,
+        FAILED_REMEDY,
+        page,
+    )
+
+
+def test_the_worker_is_asked_its_model_with_the_wait_of_a_question_not_of_a_page(tmp_path: Path) -> None:
+    held = threading.Event()
+    with canned(worker_key(tmp_path), {"/": (200, json.dumps(ABOUT).encode())}, held={"/": held}) as address:
+        remote = RemoteOcr(address, VERSION, info_waits=Waits(connect=5, answer=1))
+        try:
+            with pytest.raises(ModelUnavailableError, match=r"is unreachable or failed: .*timed out"):
+                _ = remote.model
+        finally:
+            held.set()
+            remote.close()
+    assert RemoteOcr(address, VERSION).info_waits == WAITS
 
 
 @pytest.mark.parametrize("about", [{**ABOUT, "ocr": None}, {**ABOUT, "ocr": ""}, {**ABOUT, "ocr": 1}])
@@ -87,7 +122,9 @@ def test_a_worker_running_another_sift_is_refused(tmp_path: Path) -> None:
         remote.close()
 
 
-@pytest.mark.parametrize("answer", [b"not json", b"[]", b'["text"]', b"{}", b'{"text": 1}', b'{"text": null}'])
+@pytest.mark.parametrize(
+    "answer", [b"not json", b"[]", b'["text"]', b"{}", b'{"text": 1}', b'{"text": null}', b'{"text": "a \\ud800 b"}']
+)
 def test_an_answer_without_the_text_of_the_page_is_refused(tmp_path: Path, answer: bytes) -> None:
     answers = {"/": (200, json.dumps(ABOUT).encode()), "/ocr": (200, answer)}
     with canned(worker_key(tmp_path), answers) as address:

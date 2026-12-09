@@ -12,7 +12,8 @@ from tests.ocr import WORKER_OCR, FakeReader
 from tests.scans import READ, indexed, notes, scan, text_of
 
 AWAY = "worker https://workstation:8766 is unreachable or failed: timed out"
-FAILING = "worker https://workstation:8766 answered 500: Internal Server Error"
+FAILING = "worker https://workstation:8766 answered 503: too little of the GPU's memory is free now"
+REFUSED = "worker https://workstation:8766 answered 500: Internal Server Error"
 
 
 @pytest.fixture
@@ -55,10 +56,23 @@ def test_a_worker_that_fails_on_a_scan_is_asked_no_more_that_index_and_its_scans
     (scans / "second.pdf").write_bytes(scan())
     failing = FakeReader(failing=FAILING)
     assert indexed(home, on_a_worker(failing)).unreadable == 2
-    assert [each.problem for each in unreadable_files(home)] == [FAILED.format(FAILING)] * 2
+    assert [(each.path, each.problem) for each in unreadable_files(home)] == [
+        ("scan.pdf", FAILED.format(FAILING)),
+        ("second.pdf", UNREACHED.format(FAILING)),
+    ]
     assert (failing.asked, failing.closed) == (1, 1)
     assert indexed(home, on_a_worker(FakeReader())).unreadable == 0
     assert text_of(home, "scans/scan.pdf") == (*READ[:2], WORKER_OCR)
+
+
+def test_a_page_the_worker_fails_on_leaves_its_scan_alone_for_the_next_index_and_the_others_are_read(
+    home: Path, scans: Path
+) -> None:
+    (scans / "second.pdf").write_bytes(scan())
+    reader = FakeReader(page_failing=REFUSED)
+    assert indexed(home, on_a_worker(reader)).unreadable == 1
+    assert [(each.path, each.problem) for each in unreadable_files(home)] == [("scan.pdf", FAILED.format(REFUSED))]
+    assert (reader.asked, reader.read, reader.closed) == (2, [1], 1)
 
 
 def no_worker() -> FakeReader:

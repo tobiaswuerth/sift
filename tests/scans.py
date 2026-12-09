@@ -15,6 +15,7 @@ from sift.app.scans import Scanning
 from sift.domain.text.documents import Conversion, Unread
 from sift.domain.text.scans import MOST_PAGES, OCR_FIELD, OcrSetting
 from sift.inference.hub import OCR_MODEL
+from sift.ingest.pages import PNG_SIGNATURE
 from tests.homes import asked
 from tests.later import later, pictured_here, reading
 from tests.mails import convert
@@ -72,9 +73,9 @@ def scan(pages: int = 1, size: tuple[int, int] = A4_AT_150_DPI) -> bytes:
     return held.getvalue()
 
 
-def picture(size: tuple[int, int], kind: str = "PNG") -> bytes:
+def picture(size: tuple[int, int], kind: str = "PNG", mode: str = "RGB") -> bytes:
     held = io.BytesIO()
-    Image.new("RGB", size, "white").save(held, kind)
+    Image.new(mode, size, "white").save(held, kind)
     return held.getvalue()
 
 
@@ -82,14 +83,43 @@ def chunk(kind: bytes, data: bytes) -> bytes:
     return len(data).to_bytes(4) + kind + data + zlib.crc32(kind + data).to_bytes(4)
 
 
+def chunks_of(png: bytes) -> list[tuple[bytes, bytes]]:
+    found, at = list[tuple[bytes, bytes]](), len(PNG_SIGNATURE)
+    while at < len(png):
+        length = int.from_bytes(png[at : at + 4])
+        found.append((png[at + 4 : at + 8], png[at + 8 : at + 8 + length]))
+        at += 12 + length
+    return found
+
+
+def png_of(chunks: Sequence[tuple[bytes, bytes]]) -> bytes:
+    return PNG_SIGNATURE + b"".join(chunk(kind, data) for kind, data in chunks)
+
+
 def text_first(page: bytes) -> bytes:
-    return page[:8] + chunk(b"tEXt", (16).to_bytes(4) * 2) + page[8:]
+    return png_of([(b"tEXt", (16).to_bytes(4) * 2), *chunks_of(page)])
+
+
+def with_chunk(page: bytes, kind: bytes, data: bytes) -> bytes:
+    header, *rest = chunks_of(page)
+    return png_of([header, (kind, data), *rest])
+
+
+def with_header(page: bytes, header: bytes) -> bytes:
+    _, *rest = chunks_of(page)
+    return png_of([(b"IHDR", header), *rest])
 
 
 def with_data(page: bytes, data: bytes) -> bytes:
-    start = page.index(b"IDAT") - 4
-    end = start + 12 + int.from_bytes(page[start : start + 4])
-    return page[:start] + chunk(b"IDAT", data) + page[end:]
+    return png_of([(kind, data if kind == b"IDAT" else held) for kind, held in chunks_of(page)])
+
+
+def split_data(page: bytes, parts: int) -> bytes:
+    held = chunks_of(page)
+    data = b"".join(each for kind, each in held if kind == b"IDAT")
+    step = -(-len(data) // parts)
+    split = [(b"IDAT", data[at * step : (at + 1) * step]) for at in range(parts)]
+    return png_of([held[0], *split, (b"IEND", b"")])
 
 
 def corrupted(page: bytes) -> bytes:

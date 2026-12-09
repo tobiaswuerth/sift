@@ -10,7 +10,7 @@ from sift.domain.text.documents import FileRead, Refused, Scan
 from sift.domain.text.notes import Document
 from sift.domain.text.scans import MOST_PAGES, OcrSetting, read_scan
 from sift.inference.hub import OCR_MODEL
-from sift.inference.loading import OcrModule, PageReader, ocr_module
+from sift.inference.loading import OcrModule, PageFailedError, PageReader, ocr_module
 from sift.ingest.pictured import Pages, ToPicture
 from sift.ingest.sandbox import OpenPicturing, Picturing, answered, picturing
 
@@ -104,10 +104,9 @@ class ScanModel:
     def loaded(self) -> bool:
         return isinstance(self.held, _Reader)
 
-    def given_up(self, unread: ScanUnread) -> ScanUnread:
+    def given_up(self, unread: ScanUnread) -> None:
         self.let_go()
         self.held = unread
-        return unread
 
     def let_go(self) -> None:
         held, self.held = self.held, None
@@ -166,8 +165,9 @@ def _scan_read(run: ScanRun, path: str, scan: Scan) -> Document | ScanUnread:
     try:
         texts = reader.read(pictured.pictures)
     except ModelUnavailableError as error:
-        unread = ScanUnread(FAILED.format(error.message), ScanAgain.NEXT_INDEX)
-        return run.model.given_up(unread) if reader.fails_for_the_index else unread
+        if reader.fails_for_the_index and not isinstance(error, PageFailedError):
+            run.model.given_up(ScanUnread(UNREACHED.format(error.message), ScanAgain.NEXT_INDEX))
+        return ScanUnread(FAILED.format(error.message), ScanAgain.NEXT_INDEX)
     found = read_scan(scan.document, texts, reader.model)
     if found is None:
         return ScanUnread(NO_TEXT_FOUND, ScanAgain.NEVER)

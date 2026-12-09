@@ -36,7 +36,7 @@ WRONG_KEY = "wrong key"
 EMBED_SHAPE = 'send {"texts": [...], "query": false}'
 RERANK_SHAPE = 'send {"query": "...", "texts": [...]}'
 OCR_SHAPE = 'send {"picture": "<one page as a PNG, in base64>"}'
-NOT_A_PAGE = f"send one page as a PNG at most {LONGEST:,} pixels a side"
+NOT_A_PAGE = f"send one page as an 8-bit RGB PNG at most {LONGEST:,} pixels a side, as sift pictures it"
 TOO_LONG = f"send at most {MOST_BODY:,} bytes at a time"
 
 
@@ -143,10 +143,6 @@ async def rerank_answered(lent: Lent, request: Request) -> Response:
     return JSONResponse({"scores": floats(scores)})
 
 
-def _page_read(pages: PageReading, picture: bytes) -> str | None:
-    return pages.page_text(picture) if fits_a_page(picture) else None
-
-
 async def ocr_answered(lent: Lent, request: Request) -> Response:
     asked = await _asked(request)
     if isinstance(asked, Response):
@@ -154,12 +150,12 @@ async def ocr_answered(lent: Lent, request: Request) -> Response:
     picture = _picture(asked.get("picture"))
     if picture is None:
         return PlainTextResponse(OCR_SHAPE, status_code=400)
+    if not await asyncio.to_thread(fits_a_page, picture):
+        return PlainTextResponse(NOT_A_PAGE, status_code=400)
     try:
-        text = await asyncio.wrap_future(lent.reading.submit(partial(_page_read, lent.pages, picture)))
+        text = await asyncio.wrap_future(lent.reading.submit(partial(lent.pages.page_text, picture)))
     except ModelUnavailableError as error:
         return PlainTextResponse(f"{error.message}; {error.remedy}", status_code=503)
-    if text is None:
-        return PlainTextResponse(NOT_A_PAGE, status_code=400)
     return JSONResponse({"text": text})
 
 

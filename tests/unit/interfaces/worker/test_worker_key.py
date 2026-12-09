@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from sift.api.errors import StoreUnavailableError
-from sift.inference.remote import fingerprint
+from sift.inference.pinned import fingerprint
 from sift.interfaces.worker.keys import worker_key
 
 
