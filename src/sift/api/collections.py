@@ -17,6 +17,8 @@ class TitleFrom(StrEnum):
 class Audience(StrEnum):
     PEOPLE = "people"
     AGENTS = "agents"
+    REMOTE_PEOPLE = "remote people"
+    REMOTE_AGENTS = "remote agents"
 
 
 AGAIN = "; given for a folder that is a collection already, it changes that collection"

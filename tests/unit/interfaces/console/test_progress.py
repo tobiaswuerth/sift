@@ -12,6 +12,7 @@ from sift.api.events import (
     Phase,
     PhaseDone,
     PhaseStarted,
+    Sharing,
 )
 from sift.interfaces.console.progress import Looks, View, running_line, shown
 from sift.interfaces.console.style import PLAIN, Style
@@ -82,6 +83,18 @@ def test_a_worker_says_where_it_is_reached_and_shows_its_key_where_secrets_may_b
     remote = "  set  SIFT_WORKER=https://{key}@workstation:8766  on the machines that send it work"
     keep = " keep  the key private: it lets a machine use this worker; it is shown here alone, not in the log"
     lines = (" lend  https://workstation:8766", remote, keep, " stop  Ctrl+C stops it")
+    assert logged == tuple(line.format(key="<key>") for line in lines)
+    assert screen == tuple(line.format(key="t0ken.p1n") for line in lines)
+
+
+def test_a_home_answering_other_machines_says_how_they_connect_and_shows_its_key_where_secrets_may_be_shown() -> None:
+    sharing = Sharing("laptop", 8767, "t0ken.p1n")
+    logged = shown(View(), sharing, 0.0, LOOKS)[1]
+    screen = shown(View(), sharing, 0.0, Looks(PLAIN, "linux", shows_secrets=True))[1]
+    connect = "  run  sift connect NAME https://{key}@laptop:8767  on the machines that search it"
+    keep = " keep  the key private: it lets a machine search the collections shared; "
+    keep += "it is shown here alone, not in the log"
+    lines = ("share  https://laptop:8767", connect, keep)
     assert logged == tuple(line.format(key="<key>") for line in lines)
     assert screen == tuple(line.format(key="t0ken.p1n") for line in lines)
 

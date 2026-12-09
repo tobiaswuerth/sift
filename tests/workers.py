@@ -16,10 +16,10 @@ from sift.api.serving import ServeWorker, WorkerAddress
 from sift.inference.loading import PageReading, Resting
 from sift.inference.pinned import Resolve, addresses
 from sift.inference.remote import Remote
-from sift.interfaces.worker.keys import WorkerKey
+from sift.interfaces.server.keys import MachineKey
 from sift.interfaces.worker.serving import Lend, WorkerServer, lent, worker_served_until_stopped
 from sift.settings import Settings
-from tests.serving import VERSION
+from tests.serving import VERSION, unchecked_tls
 from tests.waits import joined, until
 
 LOOPBACK = "127.0.0.1"
@@ -132,14 +132,6 @@ def asked(
         connection.close()
 
 
-def unchecked_tls() -> ssl.SSLContext:
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    tls.minimum_version = ssl.TLSVersion.TLSv1_2
-    tls.check_hostname = False
-    tls.verify_mode = ssl.CERT_NONE
-    return tls
-
-
 @dataclass(frozen=True, slots=True)
 class Trickle:
     stopped: threading.Event
@@ -195,7 +187,7 @@ class CannedAnswers(http.server.BaseHTTPRequestHandler):
 
 @contextmanager
 def canned(
-    key: WorkerKey,
+    key: MachineKey,
     answers: Mapping[str, tuple[int, bytes]],
     said: Mapping[str, str] | None = None,
     held: Mapping[str, threading.Event] | None = None,

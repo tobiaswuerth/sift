@@ -17,7 +17,9 @@ from sift.inference.hub import OCR_MODEL
 from sift.inference.lent_ocr import lent_ocr
 from sift.inference.loading import PageReading, Resting
 from sift.interfaces.acts.acting import own_models
+from sift.interfaces.server.handshakes import HANDSHAKE_SECONDS, SHUTDOWN_SECONDS, HandshakesInTime
 from sift.interfaces.server.heads import HeadsInTime
+from sift.interfaces.server.keys import WORKER_FOLDER, MachineKey, unread_key, worker_key
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
 from sift.interfaces.server.serving import (
     IDLE_CHECK_SECONDS,
@@ -27,8 +29,6 @@ from sift.interfaces.server.serving import (
     stopped_as_by_ctrl_c,
 )
 from sift.interfaces.worker.app import REFUSED_BODY_SECONDS, Lent, worker_app
-from sift.interfaces.worker.handshakes import HandshakesInTime
-from sift.interfaces.worker.keys import FOLDER, WorkerKey, unread_key, worker_key
 from sift.settings import Settings
 from sift.storage.database import private_folder
 from sift.storage.writer import sole_writer
@@ -37,14 +37,12 @@ WORKING = "sift worker"
 WIDTH_PROBE = "the width of a vector"
 GRACE_SECONDS = 10
 KEEP_ALIVE_SECONDS = 5
-HANDSHAKE_SECONDS = 5
-SHUTDOWN_SECONDS = 5
 MOST_CONNECTIONS = 64
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class WorkerServer:
-    key: WorkerKey
+    key: MachineKey
     server: HandshakesInTime
     socket: socket.socket
     port: int
@@ -101,7 +99,7 @@ def lent(
     settings: Settings, request: ServeWorker, version: str, report: Reporter, how: Lend = LEND
 ) -> Generator[WorkerServer]:
     private_folder(settings.home)
-    with sole_writer(settings.home / FOLDER, WORKING):
+    with sole_writer(settings.home / WORKER_FOLDER, WORKING):
         key = worker_key(settings.home)
         models = how.models(settings)
         name = models.name

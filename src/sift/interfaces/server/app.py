@@ -2,23 +2,21 @@ import asyncio
 import hmac
 import json
 import logging
-import math
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from starlette.exceptions import HTTPException
-from starlette.requests import ClientDisconnect, Request
+from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
-from starlette.types import Receive
 
 from sift.api.collections import Audience
 from sift.api.errors import InternalError, InvalidRequestError, NotFoundError, Problem, SiftError, system_failure
@@ -27,10 +25,18 @@ from sift.api.ids import CollectionId
 from sift.api.wire import CONTRACT, CONTRACT_HEADER, Json, contract_text, encoded, encoded_error
 from sift.app.kept_decoded import KeptDecoded
 from sift.app.resident import ResidentCodes
-from sift.domain.text.json_values import deeper_than
 from sift.domain.text.wording import counted
 from sift.interfaces.acts.acting import Acting
 from sift.interfaces.server.activity import Activity
+from sift.interfaces.server.bodies import (
+    BODY_SECONDS,
+    LOGGER,
+    NO_JSON,
+    UnreadBody,
+    body_of,
+    drained,
+    json_of,
+)
 from sift.interfaces.server.endpoint import Installed
 from sift.interfaces.server.gate import Gate
 from sift.interfaces.server.handled import Handled
@@ -51,21 +57,12 @@ ALIVE_SECONDS = 30.0
 ALIVE = b'{"alive": true}\n'
 END = b""
 WAITING = "this command waits for {count} ahead of it: sift {command} (job {number}) runs now; see them with sift jobs"
-MOST_BODY = 1 << 20
-MOST_DEPTH = 64
-NO_JSON_REMEDY = "send the request as a JSON object"
-LOGGER = "sift.server"
 UNAUTHORIZED = InvalidRequestError(
     "no token, or a wrong one", "send the token sift serve keeps in its user's own folder", code=Problem.UNAUTHORIZED
 )
 UNKNOWN = NotFoundError("no such command", "send one of sift's commands to /api/COMMAND")
 NOT_BY_POST = 405
 POSTED_ALONE = InvalidRequestError("a command is sent by POST", "POST its request as JSON to /api/COMMAND")
-NO_JSON = InvalidRequestError("the request is no JSON", NO_JSON_REMEDY)
-TOO_LARGE = InvalidRequestError(f"the request is longer than {MOST_BODY:,} bytes", "send a shorter request")
-BODY_SECONDS = 30.0
-SLOW = InvalidRequestError("the body of the request did not come in time", "send the request whole at once")
-LEFT = InvalidRequestError("the client left before the body of its request came", "send the request whole")
 FAILED_REMEDY = "see the home process's log in SIFT_HOME/logs, and report it"
 UNLISTED_AFTER = "the collections could not be listed after %s: nothing of a store stays in memory"
 SPOKEN = MappingProxyType({CONTRACT_HEADER: contract_text(CONTRACT)})
@@ -100,35 +97,6 @@ def _line(value: Json) -> bytes:
 
 def _noted(noted: Noted) -> bytes:
     return _line({"event": EVENT_TAGS[Noted], "data": encoded(noted)})
-
-
-def _no_number(name: str) -> object:
-    raise InvalidRequestError(f"the request holds {name}, which is no JSON number", NO_JSON_REMEDY)
-
-
-def _finite(text: str) -> float:
-    number = float(text)
-    if not math.isfinite(number):
-        _no_number(text[:40])
-    return number
-
-
-def _given_once(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    held = dict[str, object]()
-    for key, value in pairs:
-        if key in held:
-            raise InvalidRequestError(f"the request gives the key {key[:40]!r} twice", NO_JSON_REMEDY)
-        held[key] = value
-    return held
-
-
-def json_of(body: bytes) -> object:
-    text = body.decode()
-    if deeper_than(text, MOST_DEPTH):
-        raise InvalidRequestError(f"the request is nested more than {MOST_DEPTH} deep", NO_JSON_REMEDY)
-    return cast(
-        "object", json.loads(text, parse_float=_finite, parse_constant=_no_number, object_pairs_hook=_given_once)
-    )
 
 
 def _refused(error: SiftError, status: int) -> JSONResponse:
@@ -288,14 +256,12 @@ def _waiting(serving: Serving, job: HeldJob) -> Iterator[bytes]:
         yield _noted(Noted(said))
 
 
-async def _streamed(serving: Serving, name: str, handled: Handled, data: object) -> AsyncIterator[bytes]:
+async def _streamed(serving: Serving, sent: Sent) -> AsyncIterator[bytes]:
     lines = _Lines(asyncio.get_running_loop(), asyncio.Queue(), threading.Event())
-    job = serving.jobs.queued(name) if handled.writes else None
+    job = serving.jobs.queued(sent.name) if sent.handled.writes else None
     waiting = () if job is None else tuple(_waiting(serving, job))
     told = (*map(_noted, serving.installed.replaced()), *waiting)
-    ran = (serving.pool if job is None else serving.writer).submit(
-        _ran, serving, Sent(name, handled, data, Audience.PEOPLE), lines, job
-    )
+    ran = (serving.pool if job is None else serving.writer).submit(_ran, serving, sent, lines, job)
     getting = asyncio.ensure_future(lines.queue.get())
     try:
         for line in told:
@@ -319,41 +285,6 @@ async def _streamed(serving: Serving, name: str, handled: Handled, data: object)
     await asyncio.wrap_future(ran)
 
 
-@dataclass(frozen=True, slots=True)
-class UnreadBody:
-    status: int
-    error: InvalidRequestError
-
-
-TOO_LONG_BODY, SLOW_BODY, LEFT_BODY = UnreadBody(413, TOO_LARGE), UnreadBody(408, SLOW), UnreadBody(400, LEFT)
-
-
-async def body_of(request: Request, *, seconds: float, most: int = MOST_BODY) -> bytes | UnreadBody:
-    read = bytearray()
-    try:
-        async with asyncio.timeout(seconds):
-            async for chunk in request.stream():
-                read += chunk
-                if len(read) > most:
-                    return TOO_LONG_BODY
-    except TimeoutError:
-        return SLOW_BODY
-    except ClientDisconnect:
-        logging.getLogger(LOGGER).info(LEFT.message)
-        return LEFT_BODY
-    return bytes(read)
-
-
-async def drained(receive: Receive, seconds: float) -> None:
-    try:
-        async with asyncio.timeout(seconds):
-            message = await receive()
-            while cast("bool", message.get("more_body", False)):
-                message = await receive()
-    except TimeoutError:
-        return
-
-
 async def _unadmitted(serving: Serving, request: Request) -> Response:
     await drained(request.receive, serving.body_seconds)
     refused = _refused(UNAUTHORIZED, 401)
@@ -361,10 +292,34 @@ async def _unadmitted(serving: Serving, request: Request) -> Response:
     return refused
 
 
-async def _command(serving: Serving, name: str, handled: Handled, request: Request) -> Response:
+@dataclass(frozen=True, slots=True)
+class Door:
+    token: str | None = None
+    header: str | None = None
+    audiences: Mapping[str, Audience] = MappingProxyType({})
+    default: Audience = Audience.PEOPLE
+
+
+LOCAL = Door()
+
+
+def _audience(door: Door, request: Request) -> Audience | None:
+    given = None if door.header is None else request.headers.get(door.header)
+    return door.default if given is None else door.audiences.get(given)
+
+
+def _unknown_audience(door: Door) -> InvalidRequestError:
+    return InvalidRequestError(f"{door.header} names no audience", f"send one of: {', '.join(door.audiences)}")
+
+
+async def _command(serving: Serving, name: str, handled: Handled, door: Door, request: Request) -> Response:
     given = (request.headers.get("authorization") or "").encode()
-    if not hmac.compare_digest(given, f"Bearer {serving.token}".encode()):
+    if not hmac.compare_digest(given, f"Bearer {serving.token if door.token is None else door.token}".encode()):
         return await _unadmitted(serving, request)
+    audience = _audience(door, request)
+    if audience is None:
+        await drained(request.receive, serving.body_seconds)
+        return _refused(_unknown_audience(door), 400)
     body = await body_of(request, seconds=serving.body_seconds)
     if isinstance(body, UnreadBody):
         return _refused(body.error, body.status)
@@ -374,7 +329,8 @@ async def _command(serving: Serving, name: str, handled: Handled, request: Reque
         return _refused(refused, 400)
     except ValueError:
         return _refused(NO_JSON, 400)
-    return StreamingResponse(_streamed(serving, name, handled, data), media_type=LINES, headers=dict(SPOKEN))
+    sent = Sent(name, handled, data, audience)
+    return StreamingResponse(_streamed(serving, sent), media_type=LINES, headers=dict(SPOKEN))
 
 
 async def unknown_command(_request: Request, error: Exception) -> Response:
@@ -385,6 +341,6 @@ async def unknown_command(_request: Request, error: Exception) -> Response:
     return _refused(UNKNOWN, 404)
 
 
-def command_route(serving: Serving, name: str, handled: Handled) -> Route:
-    answer: Callable[[Request], Awaitable[Response]] = partial(_command, serving, name, handled)
+def command_route(serving: Serving, name: str, handled: Handled, door: Door = LOCAL) -> Route:
+    answer: Callable[[Request], Awaitable[Response]] = partial(_command, serving, name, handled, door)
     return Route(f"/api/{name}", answer, methods=["POST"])

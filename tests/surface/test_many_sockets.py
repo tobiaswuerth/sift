@@ -8,11 +8,11 @@ import pytest
 from sift.api.serving import worker_address
 from sift.inference.remote import INFO
 from sift.interfaces.server.endpoint import found
+from tests.serving import unchecked_tls
 from tests.surface import process
 from tests.surface.test_serve_cli import answers
 from tests.tiny_model import tiny_models
 from tests.waits import until
-from tests.workers import unchecked_tls
 
 PAST_A_SELECTOR = 640
 HELD = """

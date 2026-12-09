@@ -13,18 +13,20 @@ from sift.api.errors import StoreUnavailableError
 from sift.inference.pinned import fingerprint
 from sift.storage.database import private_bytes
 
-FOLDER = "worker"
+WORKER_FOLDER = "worker"
+SHARING_FOLDER = "sharing"
 ADMISSION_FILE = "token"
 CERTIFICATE = "cert.pem"
 PRIVATE_KEY = "key.pem"
 TOKEN_BYTES = 32
-COMMON_NAME = "sift worker"
+WORKER_NAME = "sift worker"
+SHARING_NAME = "sift home"
 VALID_DAYS = 100 * 365
-UNREAD_REMEDY = "delete that folder: the worker makes a new key, to copy to the machines that use it"
+UNREAD_REMEDY = "delete that folder: sift makes a new key, to copy to the machines that use it"
 
 
 @dataclass(frozen=True, slots=True)
-class WorkerKey:
+class MachineKey:
     token: str
     pin: str
     certificate: Path
@@ -35,9 +37,9 @@ class WorkerKey:
         return f"{self.token}.{self.pin}"
 
 
-def _made(certificate: Path, private_key: Path, token: Path) -> None:
+def _made(certificate: Path, private_key: Path, token: Path, common_name: str) -> None:
     key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, COMMON_NAME)])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
     now = dt.datetime.now(dt.UTC)
     made = (
         x509.CertificateBuilder()
@@ -56,14 +58,13 @@ def _made(certificate: Path, private_key: Path, token: Path) -> None:
 
 
 def unread_key(folder: Path, why: object) -> StoreUnavailableError:
-    return StoreUnavailableError(f"the worker's key in {folder} cannot be read: {why}", UNREAD_REMEDY)
+    return StoreUnavailableError(f"the key in {folder} cannot be read: {why}", UNREAD_REMEDY)
 
 
-def worker_key(home: Path) -> WorkerKey:
-    folder = home / FOLDER
+def machine_key(folder: Path, common_name: str) -> MachineKey:
     token, certificate, private_key = folder / ADMISSION_FILE, folder / CERTIFICATE, folder / PRIVATE_KEY
     if not (token.is_file() and certificate.is_file() and private_key.is_file()):
-        _made(certificate, private_key, token)
+        _made(certificate, private_key, token, common_name)
     try:
         shown = ssl.PEM_cert_to_DER_cert(certificate.read_text(encoding="ascii"))
         admission = token.read_text(encoding="ascii").strip()
@@ -71,4 +72,12 @@ def worker_key(home: Path) -> WorkerKey:
         raise unread_key(folder, error) from None
     if not (shown and admission):
         raise unread_key(folder, "its certificate or its token is empty")
-    return WorkerKey(admission, fingerprint(shown), certificate, private_key)
+    return MachineKey(admission, fingerprint(shown), certificate, private_key)
+
+
+def worker_key(home: Path) -> MachineKey:
+    return machine_key(home / WORKER_FOLDER, WORKER_NAME)
+
+
+def sharing_key(home: Path) -> MachineKey:
+    return machine_key(home / SHARING_FOLDER, SHARING_NAME)

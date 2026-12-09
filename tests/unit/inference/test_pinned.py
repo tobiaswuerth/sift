@@ -10,7 +10,7 @@ from sift.api.errors import ModelUnavailableError
 from sift.domain.text.embedding import RECIPE
 from sift.inference.pinned import Waits
 from sift.inference.remote import MODEL_HEADER, MOST_TEXTS, Remote
-from sift.interfaces.worker.keys import worker_key
+from sift.interfaces.server.keys import worker_key
 from tests.serving import VERSION
 from tests.workers import Trickle, canned
 

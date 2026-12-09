@@ -1,5 +1,7 @@
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
+from typing import NamedTuple
 
 from sift.api.events import (
     Advanced,
@@ -13,6 +15,7 @@ from sift.api.events import (
     Phase,
     PhaseDone,
     PhaseStarted,
+    Sharing,
 )
 from sift.api.serving import WORKER_VARIABLE
 from sift.interfaces.console.shell import command
@@ -54,6 +57,10 @@ LENDING_STOP_HINT = "Ctrl+C stops it"
 KEY_SHOWN_NOT = "<key>"
 KEEP_THE_KEY = "the key private: it lets a machine use this worker; it is shown here alone, not in the log"
 SET_ELSEWHERE = "on the machines that send it work"
+SEARCHED_ELSEWHERE = "on the machines that search it"
+KEEP_THE_SHARED_KEY = (
+    "the key private: it lets a machine search the collections shared; it is shown here alone, not in the log"
+)
 FILLED = "\N{BOX DRAWINGS HEAVY HORIZONTAL}"
 EMPTY = "\N{BOX DRAWINGS LIGHT HORIZONTAL}"
 DOT = "\N{MIDDLE DOT}"
@@ -119,22 +126,41 @@ def _done(finished: Finished, view: View, now: float, looks: Looks) -> tuple[str
     return line, " " * (len(INDENT) + LABEL) + paint(listing, Tone.SECONDARY, style)
 
 
-def _lent(lending: Lending, looks: Looks) -> tuple[str, ...]:
-    machine, style = printable(lending.machine), looks.style
-    key = printable(lending.key) if looks.shows_secrets else KEY_SHOWN_NOT
-    remote = f"{WORKER_VARIABLE}=https://{key}@{machine}:{lending.port}"
+class _Offer(NamedTuple):
+    verb: str
+    label: str
+    told: str
+    elsewhere: str
+    keep: str
+    after: tuple[tuple[str, str], ...]
+
+
+OFFERS: Mapping[type[Lending | Sharing], _Offer] = MappingProxyType(
+    {
+        Lending: _Offer(
+            "lend", "set", f"{WORKER_VARIABLE}={{address}}", SET_ELSEWHERE, KEEP_THE_KEY, (("stop", LENDING_STOP_HINT),)
+        ),
+        Sharing: _Offer("share", "run", "sift connect NAME {address}", SEARCHED_ELSEWHERE, KEEP_THE_SHARED_KEY, ()),
+    }
+)
+
+
+def _offered(offered: Lending | Sharing, looks: Looks) -> tuple[str, ...]:
+    offer, machine, style = OFFERS[type(offered)], printable(offered.machine), looks.style
+    key = printable(offered.key) if looks.shows_secrets else KEY_SHOWN_NOT
+    told = offer.told.format(address=f"https://{key}@{machine}:{offered.port}")
     return (
-        labelled("lend", f"https://{machine}:{lending.port}", Tone.STRONG, style),
-        labelled("set", remote) + f"  {paint(SET_ELSEWHERE, Tone.SECONDARY, style)}",
-        labelled("keep", KEEP_THE_KEY, Tone.WARNING, style),
-        labelled("stop", LENDING_STOP_HINT),
+        labelled(offer.verb, f"https://{machine}:{offered.port}", Tone.STRONG, style),
+        labelled(offer.label, told) + f"  {paint(offer.elsewhere, Tone.SECONDARY, style)}",
+        labelled("keep", offer.keep, Tone.WARNING, style),
+        *(labelled(label, said) for label, said in offer.after),
     )
 
 
-def _said(said: Noted | Listening | Lending, looks: Looks) -> tuple[str, ...]:
+def _said(said: Noted | Listening | Lending | Sharing, looks: Looks) -> tuple[str, ...]:
     style = looks.style
-    if isinstance(said, Lending):
-        return _lent(said, looks)
+    if isinstance(said, Lending | Sharing):
+        return _offered(said, looks)
     if isinstance(said, Listening):
         return (
             labelled("serve", f"{printable(said.url)}  {printable(said.home)}", Tone.STRONG, style),
@@ -170,7 +196,7 @@ def shown(view: View, event: Event, now: float, looks: Looks) -> tuple[View, tup
             quiet = running is None or (running.phase in QUIET_WHEN_NONE and not event.count)
             lines = () if quiet or running is None else (_row(running, event.count, now, looks.style),)
             return replace(view, running=None, kept=None), lines
-        case Noted() | Listening() | Lending():
+        case Noted() | Listening() | Lending() | Sharing():
             return view, _said(event, looks)
         case _:
             return replace(view, running=None), _done(event, view, now, looks)

@@ -288,7 +288,7 @@ allowed_importers = ["sift.ingest.converter"]
 name = "The certificate library only where the worker makes its key"
 type = "protected"
 protected_modules = ["cryptography"]
-allowed_importers = ["sift.interfaces.worker.keys"]
+allowed_importers = ["sift.interfaces.server.keys"]
 
 [[tool.importlinter.contracts]]
 name = "Worker processes only in the sandbox that reads files"

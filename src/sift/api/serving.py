@@ -8,6 +8,7 @@ from sift.api.requests import Request
 
 PORT = 8765
 WORKER_PORT = 8766
+SHARE_PORT = 8767
 MOST_PORT = 65535
 MOST_IDLE_SECONDS = 604_800
 STDIO = (
@@ -19,6 +20,10 @@ ALL_INTERFACES = "0.0.0.0"
 HOST_LENGTH = Length(1, 253)
 LENT_PORT = "the port to answer other machines on, 0 for any free one"
 LENT_HOST = "the address of this machine to answer on, 0.0.0.0 for every one it has, 127.0.0.1 for itself alone"
+SHARED_HOST = (
+    "also answer other machines, for the collections shared with them: the address of this machine to answer on, "
+    "0.0.0.0 for every one it has (default: answer this machine alone)"
+)
 WORKER_VARIABLE = "SIFT_WORKER"
 NOT_AN_ADDRESS = f"{WORKER_VARIABLE} is no address a worker prints"
 ADDRESS_REMEDY = f"set {WORKER_VARIABLE} to the https://<key>@<machine>:<port> address the worker prints, or unset it"
@@ -49,6 +54,8 @@ class ServeHome(Request):
     ] = PORT
     stdio: Annotated[bool, Help(STDIO)] = False
     idle_exit: Annotated[int | None, Help(IDLE_EXIT), Bounds(1, MOST_IDLE_SECONDS)] = None
+    host: Annotated[str | None, Help(SHARED_HOST), HOST_LENGTH] = None
+    share_port: Annotated[int, Help(LENT_PORT), Bounds(0, MOST_PORT, grouped=False)] = SHARE_PORT
 
 
 @dataclass(frozen=True, slots=True)

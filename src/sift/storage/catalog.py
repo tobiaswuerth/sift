@@ -177,9 +177,16 @@ def known_collections(home: Path) -> tuple[Collection, ...]:
         return collections(transaction, home)
 
 
+REMOTE = frozenset({Audience.REMOTE_PEOPLE, Audience.REMOTE_AGENTS})
+FOR_AGENTS = frozenset({Audience.AGENTS, Audience.REMOTE_AGENTS})
+
+
+def _seen_by(one: Collection, audience: Audience) -> bool:
+    return (one.shared or audience not in REMOTE) and (one.choices.agents or audience not in FOR_AGENTS)
+
+
 def known_to(home: Path, audience: Audience) -> tuple[Collection, ...]:
-    known = known_collections(home)
-    return known if audience is Audience.PEOPLE else tuple(one for one in known if one.choices.agents)
+    return tuple(one for one in known_collections(home) if _seen_by(one, audience))
 
 
 def forget_collection(home: Path, identity: CollectionId) -> None:

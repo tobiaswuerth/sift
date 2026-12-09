@@ -1008,6 +1008,14 @@
         "port": 8766,
         "key": "t0ken.p1n"
       }
+    },
+    "sharing": {
+      "event": "Sharing",
+      "data": {
+        "machine": "laptop",
+        "port": 8767,
+        "key": "t0ken.p1n"
+      }
     }
   }
 }

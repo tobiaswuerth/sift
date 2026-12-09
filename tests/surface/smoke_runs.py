@@ -170,9 +170,9 @@ def served_run(smoke: Smoke, notes: Path, more: Path) -> None:
     indexed(smoke, notes)
     asked = (("search", "brush", "--json"), ("status", "--json"), ("get", "notes/none.md"))
     alone = [said(smoke.ran(*argv)) for argv in asked]
-    with process.served(home) as running:
+    with process.served(home, argv=process.SHARING) as running:
         assert [said(smoke.ran(*argv)) for argv in asked] == alone
-        smoke.exercised.append(process.SERVE)
+        smoke.exercised.append(process.SHARING)
         again = smoke.ran("index")
         assert (again.returncode, "  done  +0  ~0  -0  " in again.stderr) == (0, True)
         smoke.checked(

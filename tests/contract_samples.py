@@ -27,6 +27,7 @@ from sift.api.events import (
     Phase,
     PhaseDone,
     PhaseStarted,
+    Sharing,
 )
 from sift.api.filters import Filter, Operator
 from sift.api.importing import Brought, CollectionImported, HomeImported
@@ -112,6 +113,7 @@ EVENT_SAMPLES: Mapping[str, Event] = MappingProxyType(
         "finished": Finished(1, 2, 3, 4),
         "listening": Listening("http://127.0.0.1:8765", "/home/.sift"),
         "lending": Lending("workstation", 8766, "t0ken.p1n"),
+        "sharing": Sharing("laptop", 8767, "t0ken.p1n"),
     }
 )
 SERVED = Served("http://127.0.0.1:8765")

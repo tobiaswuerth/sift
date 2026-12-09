@@ -6,7 +6,7 @@ import pytest
 
 from sift.api.errors import StoreUnavailableError
 from sift.inference.pinned import fingerprint
-from sift.interfaces.worker.keys import worker_key
+from sift.interfaces.server.keys import worker_key
 
 
 def test_the_worker_makes_its_key_once_and_keeps_it(tmp_path: Path) -> None:
@@ -50,9 +50,9 @@ def test_a_key_with_a_file_missing_is_made_anew(tmp_path: Path) -> None:
 def test_a_key_that_cannot_be_read_is_refused_saying_to_make_a_new_one(tmp_path: Path, name: str, kept: bytes) -> None:
     worker_key(tmp_path)
     (tmp_path / "worker" / name).write_bytes(kept)
-    with pytest.raises(StoreUnavailableError, match=r"the worker's key in .*worker cannot be read: ") as refused:
+    with pytest.raises(StoreUnavailableError, match=r"the key in .*worker cannot be read: ") as refused:
         worker_key(tmp_path)
-    assert refused.value.remedy == "delete that folder: the worker makes a new key, to copy to the machines that use it"
+    assert refused.value.remedy == "delete that folder: sift makes a new key, to copy to the machines that use it"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows guards files with ACLs; a user's folder is private")

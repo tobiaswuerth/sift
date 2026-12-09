@@ -18,18 +18,20 @@ from types import FrameType
 from typing import Protocol, cast, override
 
 import uvicorn
+from starlette.types import ASGIApp
 
 from sift.api.errors import InvalidRequestError, Problem, StoreUnavailableError
-from sift.api.events import Listening, Noted, Reporter
+from sift.api.events import Listening, Noted, Reporter, Sharing
 from sift.api.package import PACKAGE
-from sift.api.serving import Served, ServeHome
+from sift.api.serving import ALL_INTERFACES, Served, ServeHome
 from sift.api.wire import CONTRACT
 from sift.app.kept_decoded import KeptDecoded
 from sift.app.questions import RememberedQuestions
 from sift.app.resident import ResidentCodes
 from sift.interfaces.acts.acting import fresh_models
 from sift.interfaces.server.activity import Activity
-from sift.interfaces.server.app import ALIVE_SECONDS, BODY_SECONDS, LOGGER, Serving
+from sift.interfaces.server.app import ALIVE_SECONDS, Serving
+from sift.interfaces.server.bodies import BODY_SECONDS, LOGGER
 from sift.interfaces.server.endpoint import (
     SERVER,
     SERVING,
@@ -42,10 +44,12 @@ from sift.interfaces.server.endpoint import (
 )
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.heads import HeadsInTime
+from sift.interfaces.server.keys import MachineKey, sharing_key
 from sift.interfaces.server.listening import MOST_SOCKETS, Refusing
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
 from sift.interfaces.server.results import KeptResults
 from sift.interfaces.server.routes import served_app
+from sift.interfaces.server.shared import SharedServer, shared_app, unsignalled
 from sift.settings import Settings, acting_on
 from sift.storage.database import private_folder
 from sift.storage.watching import HomeWatch
@@ -126,6 +130,7 @@ class HomeServer:
     server: StoppingServer
     socket: socket.socket
     listed: Path
+    shared: SharedServer | None = None
 
     @property
     def url(self) -> str:
@@ -176,8 +181,26 @@ def on_a_selector[T](work: Coroutine[object, object, T]) -> T:
     return asyncio.run(work, loop_factory=asyncio.SelectorEventLoop)
 
 
+def _stop(server: uvicorn.Server, _ended: asyncio.Future[None]) -> None:
+    server.should_exit = True
+
+
+async def _until_stopped(running: HomeServer) -> None:
+    shared = running.shared
+    if shared is None:
+        await running.server.serve(sockets=[running.socket])
+        return
+    others = asyncio.ensure_future(shared.server.serve(sockets=[shared.socket]))
+    others.add_done_callback(partial(_stop, running.server))
+    try:
+        await running.server.serve(sockets=[running.socket])
+    finally:
+        shared.server.should_exit = True
+        await others
+
+
 def served_until_stopped(running: HomeServer) -> None:
-    on_a_selector(running.server.serve(sockets=[running.socket]))
+    on_a_selector(_until_stopped(running))
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,6 +218,7 @@ class Serve:
     open_files: Callable[[], None] = open_files_kept
     bind: Callable[[int, str], socket.socket] = bound
     installed: Callable[[], Path | None] = metadata_file
+    machine: Callable[[], str] = socket.gethostname
 
 
 SERVE = Serve(open_files=raise_own_open_files)
@@ -254,22 +278,40 @@ def held(
             clock=how.clock,
             installed=installed_at(how.installed(), endpoint, this.platform),
         )
-        app = served_app(serving, how.handled)
-        config = uvicorn.Config(
-            app,
-            http=HeadsInTime,
-            log_config=None,
-            access_log=False,
-            lifespan="off",
-            timeout_graceful_shutdown=how.grace_seconds,
-            timeout_keep_alive=how.keep_alive_seconds,
-            limit_concurrency=how.most_connections,
+        server = StoppingServer(
+            _configured(served_app(serving, how.handled), how), partial(_stopping, serving, listed, report)
         )
-        server = StoppingServer(config, partial(_stopping, serving, listed, report))
         try:
-            yield HomeServer(endpoint, serving, server, listening, listed)
+            with _answering_others(settings.home, request, serving, how) as shared:
+                yield HomeServer(endpoint, serving, server, listening, listed, shared)
         finally:
             serving.watch.let_go()
+
+
+def _configured(app: ASGIApp, how: Serve, key: MachineKey | None = None) -> uvicorn.Config:
+    return uvicorn.Config(
+        app,
+        http=HeadsInTime,
+        log_config=None,
+        access_log=False,
+        lifespan="off",
+        timeout_graceful_shutdown=how.grace_seconds,
+        timeout_keep_alive=how.keep_alive_seconds,
+        limit_concurrency=how.most_connections,
+        ssl_certfile=None if key is None else str(key.certificate),
+        ssl_keyfile=None if key is None else str(key.private_key),
+    )
+
+
+@contextmanager
+def _answering_others(home: Path, request: ServeHome, serving: Serving, how: Serve) -> Generator[SharedServer | None]:
+    if request.host is None:
+        yield None
+        return
+    key = sharing_key(home)
+    with how.bind(request.share_port, request.host) as listening:
+        server = unsignalled(_configured(shared_app(serving, key.token), how, key), key)
+        yield SharedServer(key, server, listening, cast("tuple[str, int]", listening.getsockname())[1])
 
 
 @contextmanager
@@ -325,5 +367,8 @@ def serve(settings: Settings, request: ServeHome, this: ThisSift, report: Report
         _leaving_when_idle(running, request.idle_exit, how.idle_every),
     ):
         report(Listening(running.url, str(settings.home)))
+        if running.shared is not None:
+            machine = how.machine() if request.host == ALL_INTERFACES else str(request.host)
+            report(Sharing(machine, running.shared.port, running.shared.key.key))
         how.run(running)
     return Served(running.url)
