@@ -10,10 +10,9 @@ from starlette.responses import FileResponse, HTMLResponse, PlainTextResponse, R
 
 from sift.api.collections import Audience
 from sift.api.errors import SiftError
-from sift.api.events import Event
 from sift.api.wire import Json
 from sift.app.documents import source_of
-from sift.interfaces.server.app import Sent, Serving, read_for
+from sift.interfaces.server.app import Sent, Serving, read_for, unheard
 from sift.interfaces.server.handled import Handled
 from sift.interfaces.web.page import page
 from sift.interfaces.web.style import STYLE
@@ -88,13 +87,9 @@ async def home_answered(_request: Request) -> Response:
     return RedirectResponse(PREFIX)
 
 
-def _unheard(_event: Event) -> None:
-    return None
-
-
 def _file(serving: Serving, id_: str) -> Path | None:
     try:
-        with serving.gate.shared(_unheard):
+        with serving.gate.shared(unheard):
             path = source_of(serving.settings.home, id_)
     except SiftError:
         return None
