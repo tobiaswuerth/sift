@@ -50,6 +50,7 @@ def test_a_home_process_of_an_older_contract_is_refused_each_message_until_it_le
                 _ = writing.write(lines(LISTED, READY, SEARCHED).getvalue())
                 writing.flush()
                 assert until(lambda: len(answers(out)) == 2)
+            own_endpoint(settings).unlink()
             asked = connections_waiting(older)
             _ = writing.write(lines(HELLO).getvalue())
         finally:

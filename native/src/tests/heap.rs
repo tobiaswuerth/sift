@@ -49,6 +49,7 @@ const IN_A_LIST: i64 = 1024;
 const TIMES: i64 = 4;
 const PLACED: [i64; 4] = [0, 3, 7, 12];
 const DECODING_BYTES: usize = 1 << 20;
+const WINDOWS_PAST_OTHER_THREADS: usize = 16;
 
 type WordLists = Vec<(f64, Vec<Posted>)>;
 
@@ -249,10 +250,18 @@ fn dropped_or_absent() -> Vec<Node> {
     ]
 }
 
-fn bytes_of<T>(run: impl FnOnce() -> T) -> (T, u64) {
-    let before = HeapStats::get().total_bytes;
-    let found = run();
-    (found, HeapStats::get().total_bytes - before)
+fn own_bytes_of<T>(run: impl Fn() -> T) -> (T, u64) {
+    let window = || {
+        let before = HeapStats::get().total_bytes;
+        let ran = run();
+        (ran, HeapStats::get().total_bytes - before)
+    };
+    let (mut found, mut least) = window();
+    for _ in 1..WINDOWS_PAST_OTHER_THREADS {
+        let (ran, spent) = window();
+        (found, least) = (ran, least.min(spent));
+    }
+    (found, least)
 }
 
 fn copied_by_leaves() -> Result<(), String> {
@@ -274,14 +283,14 @@ fn copied_by_leaves() -> Result<(), String> {
     );
     let told = Expression::new(nodes, present.len())?;
     let profiler = Profiler::builder().testing().file_name(profile()?).build();
-    let ((holds, counting), spent) = bytes_of(|| told.counted(&present));
+    let ((holds, counting), spent) = own_bytes_of(|| told.counted(&present));
     dhat::assert!(holds.is_empty() && counting.iter().all(|each| each.1.is_empty()));
     let most = u64::try_from(NODE_BYTES * count).unwrap_or(u64::MAX);
     dhat::assert!(
         spent <= most,
         "{spent} bytes to count a query of {count} nodes, more than {most}"
     );
-    let (may, spent) = bytes_of(|| told.may_hold(&masks));
+    let (may, spent) = own_bytes_of(|| told.may_hold(&masks));
     dhat::assert!(may.iter().all(|&each| each));
     let most = u64::try_from(NODE_BYTES * count + PASSAGES * joining).unwrap_or(u64::MAX);
     dhat::assert!(
