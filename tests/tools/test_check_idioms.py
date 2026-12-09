@@ -6,7 +6,7 @@ import pytest
 from sift.interfaces.cli.entries import ENTRIES
 from sift.interfaces.cli.flags import FLAGS
 from tests.tools.idiom_problems import problems
-from tools import check_idioms, idioms_storage
+from tools import check_idioms, idioms_recursion, idioms_storage
 from tools.canonical import canonical
 
 
@@ -148,7 +148,7 @@ def test_a_clock_is_found_in_tests_alone(source: str) -> None:
 )
 def test_catching_recursion_error_is_found_outside_tests(handler: str) -> None:
     source = f"try:\n    f()\n{handler}\n    pass\n"
-    assert problems("src/sift/domain/a.py", source) == [check_idioms.RECURSION_CAUGHT]
+    assert problems("src/sift/domain/a.py", source) == [idioms_recursion.RECURSION_CAUGHT]
     assert problems("tests/a.py", source) == []
 
 
@@ -162,7 +162,7 @@ def test_catching_recursion_error_is_found_outside_tests(handler: str) -> None:
     ],
 )
 def test_catching_recursion_error_as_one_of_its_bases_without_letting_it_through_is_found(handlers: str) -> None:
-    assert problems("src/sift/ingest/a.py", f"try:\n    f()\n{handlers}") == [check_idioms.RECURSION_CAUGHT]
+    assert problems("src/sift/ingest/a.py", f"try:\n    f()\n{handlers}") == [idioms_recursion.RECURSION_CAUGHT]
 
 
 @pytest.mark.parametrize(
@@ -181,7 +181,7 @@ def test_catching_recursion_error_and_letting_it_through_passes(handlers: str) -
 def test_catching_recursion_error_named_in_a_tuple_of_the_module_is_found() -> None:
     named = "INNER: tuple[type[Exception], ...] = (KeyError, RecursionError)\nCAUGHT = (ValueError, INNER)\n"
     source = f"{named}try:\n    f()\nexcept CAUGHT:\n    pass\nexcept INNER as error:\n    pass\n"
-    assert problems("src/sift/domain/a.py", source) == [check_idioms.RECURSION_CAUGHT] * 2
+    assert problems("src/sift/domain/a.py", source) == [idioms_recursion.RECURSION_CAUGHT] * 2
     looped = "A = (B,)\nB = (A, ValueError)\ntry:\n    f()\nexcept A:\n    pass\n"
     assert problems("src/sift/domain/a.py", looped) == []
 
@@ -191,13 +191,13 @@ def test_catching_recursion_error_named_in_a_tuple_of_another_module_is_found() 
     modules = {"sift.a": elsewhere, "sift.b": ast.parse("INNER = (KeyError, RecursionError)\n")}
 
     def tuples_of(module: str) -> Mapping[str, list[ast.expr]]:
-        return check_idioms.module_tuples(modules[module]) if module in modules else {}
+        return idioms_recursion.module_tuples(modules[module]) if module in modules else {}
 
     source = "from sift.a import CAUGHT\ntry:\n    f()\nexcept CAUGHT:\n    pass\nexcept xberg.XbergError:\n    pass\n"
     tree = canonical(ast.parse(source))
-    found = list(check_idioms.recursion_caught("src/sift/c.py", tree, tuples_of))
-    assert [each.problem for each in found] == [check_idioms.RECURSION_CAUGHT]
-    unreadable = check_idioms.first_party_tuples("sift.ingest.mail")["UNREADABLE"]
+    found = list(idioms_recursion.recursion_caught("src/sift/c.py", tree, tuples_of))
+    assert [each.problem for each in found] == [idioms_recursion.RECURSION_CAUGHT]
+    unreadable = idioms_recursion.first_party_tuples("sift.ingest.mail")["UNREADABLE"]
     assert [ast.unparse(each) for each in unreadable] == [
         "email.errors.MessageError",
         "ValueError",
