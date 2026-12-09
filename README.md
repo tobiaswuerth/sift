@@ -193,6 +193,10 @@ home process whose sift was updated since it started says so with every command 
 connects, with the same command. sift never updates itself; with `SIFT_UPDATE_CHECK=on` it tells you when a newer
 version is out.
 
+From 2.x to 3.x, two settings change: `SIFT_EMBED_REMOTE` is now `SIFT_WORKER`, and `SIFT_OCR` takes `on` or `off`
+(`auto` is gone; `on`, the default, reads scans on the CPU where there is no GPU). Every command refuses the old ones,
+naming what to set. Update a worker and the machines using it together.
+
 sift follows [semantic versioning](https://semver.org/): within a major version, the commands and their JSON output,
 the MCP tools, the settings, the stores and the worker protocol stay compatible (sift's Python modules may change in any
 release). When a release changes the stores' layout, its first command migrates them once, without reading files or
