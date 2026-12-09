@@ -1,21 +1,28 @@
+import itertools
 import json
+import socket
+import ssl
+import threading
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from sift.api.collections import AddCollection, Audience, SharedCollection
 from sift.api.errors import InvalidRequestError, NotFoundError, Problem, SiftError, StoreUnavailableError
 from sift.api.serving import MachineAddress
-from sift.api.sharing import NamedMachine, ShareCollections
+from sift.api.sharing import FindCandidates, NamedMachine, ShareCollections
 from sift.api.wire import CONTRACT, CONTRACT_HEADER, contract_text
 from sift.app.collections import add
 from sift.app.sharing import share
 from sift.interfaces.server.keys import worker_key
 from sift.remote.homes import HomesOverHttps
+from sift.remote.pinned import Waits
 from sift.settings import Settings
 from tests.files import write
 from tests.homes import indexed
 from tests.serving import running
+from tests.waits import paused
 from tests.workers import LOOPBACK, canned, nobody_listens
 
 SPOKEN = {CONTRACT_HEADER: contract_text(CONTRACT)}
@@ -101,3 +108,36 @@ def test_a_home_lists_its_agents_what_it_keeps_from_them_no_more(tmp_path: Path)
         Audience.PEOPLE: ["notes", "plans"],
         Audience.AGENTS: ["notes"],
     }
+
+
+def test_a_home_that_never_answers_is_given_up_within_the_budget_of_a_search() -> None:
+    with socket.create_server((LOOPBACK, 0)) as silent:
+        port = cast("tuple[str, int]", silent.getsockname())[1]
+        machine = NamedMachine("laptop", MachineAddress(LOOPBACK, port, "t0ken", "p1n"))
+        patient = HomesOverHttps(waits=Waits(connect=600.0, answer=600.0))
+        with pytest.raises(StoreUnavailableError, match="does not answer"):
+            patient.candidates(machine, FindCandidates("robot", budget=0.2), Audience.PEOPLE)
+
+
+def test_a_home_that_never_answers_a_search_is_given_up_after_its_budget_and_some_slack(tmp_path: Path) -> None:
+    with socket.create_server((LOOPBACK, 0)) as dumb:
+        port = cast("tuple[str, int]", dumb.getsockname())[1]
+        key = worker_key(tmp_path)
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.minimum_version = ssl.TLSVersion.TLSv1_2
+        tls.load_cert_chain(key.certificate, key.private_key)
+        accepted = threading.Thread(target=_held, args=(dumb, tls), daemon=True)
+        accepted.start()
+        machine = NamedMachine("laptop", MachineAddress(LOOPBACK, port, key.token, key.pin))
+        hurried = itertools.count(0.0, 10.0).__next__
+        patient = HomesOverHttps(waits=Waits(connect=600.0, answer=600.0, clock=hurried), slack=0.1)
+        with pytest.raises(StoreUnavailableError, match="does not answer: The read operation timed out"):
+            patient.candidates(machine, FindCandidates("robot", budget=0.2), Audience.PEOPLE)
+
+
+def _held(listening: socket.socket, tls: ssl.SSLContext) -> None:
+    raw = listening.accept()[0]
+    with tls.wrap_socket(raw, server_side=True) as held:
+        held.settimeout(30)
+        held.recv(1 << 16)
+        paused(2)

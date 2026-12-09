@@ -119,6 +119,8 @@ fields exist.
 | `sift ui [--no-browser]` | Search, browse and read in your browser |
 | `sift jobs [--stop JOB]` | What `sift serve` does in the background, such as an agent's reindex |
 | `sift worker [--port N] [--host H]` | Embed, rerank and read scans on this machine for other machines (port 8766) |
+| `sift share`, `unshare NAME ...` | Let machines connected to this home search collections, served by `sift serve --host H` (port 8767) |
+| `sift connect NAME ADDRESS`, `disconnect NAME` | Search another machine's shared collections with this one's, as `NAME:COLLECTION` |
 | `sift import [--home FOLDER] [-c NAME]` | Bring in the collections of an older home, their vectors kept ([Updating](#updating)) |
 | `sift bench QUESTIONS.json` | How well each search mode finds the documents you expect |
 
@@ -222,6 +224,8 @@ in the changelog.
 - [Setting sift up with an agent](https://github.com/tobiaswuerth/sift/blob/main/docs/agent-setup.md): the steps for an
   agent that installs sift and connects it for you
 - [Another machine's GPU](https://github.com/tobiaswuerth/sift/blob/main/docs/worker.md): `sift worker`
+- [Collections on other machines](https://github.com/tobiaswuerth/sift/blob/main/docs/sharing.md): `sift share`,
+  `sift serve --host` and `sift connect`
 - [How sift works](https://github.com/tobiaswuerth/sift/blob/main/docs/architecture.md): storage, the keyword and the
   vector index, and how each search ranks
 - [Benchmarks](https://github.com/tobiaswuerth/sift/blob/main/docs/benchmarks.md): reference timings and the

@@ -41,6 +41,7 @@ READ_BACK: Mapping[str, Callable[[Json], object]] = MappingProxyType(
         "connect": partial(read_back, sharing.CONNECT),
         "disconnect": partial(read_back, sharing.DISCONNECT),
         "shared": partial(read_back, sharing.LIST_SHARED),
+        "candidates": partial(read_back, sharing.CANDIDATES),
         "status": partial(read_back, collections.STATUS),
         "index": partial(read_back, indexing.INDEX),
         "index files": partial(read_back, indexing.INDEX),

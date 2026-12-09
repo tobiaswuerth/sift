@@ -21,7 +21,14 @@ from sift.api.indexing import CollectionIndexed, FileIndexed, Indexed, IndexResu
 from sift.api.links import LinkIn, LinkingLine, LinkOut, Links, Target, Unresolved
 from sift.api.notices import Notice
 from sift.api.search import Hit, SearchResult
-from sift.api.sharing import CollectionsShared, MachineConnected, MachineDisconnected, SharedListed
+from sift.api.sharing import (
+    CandidatesFound,
+    CollectionsShared,
+    MachineConnected,
+    MachineDisconnected,
+    SharedCandidate,
+    SharedListed,
+)
 from sift.interfaces.cli.context import Answer
 
 UNSEARCHED = Notice(Problem.BUSY, "the store is busy", "wait, then ask again", "papers")
@@ -52,6 +59,14 @@ SAMPLES: dict[str, Answer] = {
     "connect": MachineConnected("laptop", "https://laptop:8767", (SharedCollection("diary", 2, 5, 5, "a-model"),)),
     "disconnect": MachineDisconnected("laptop"),
     "shared": SharedListed((SharedCollection("diary", 2, 5, 5, "a-model"), SharedCollection("notes", 1, 1))),
+    "candidates": CandidatesFound(
+        (SharedCandidate("notes/a.md", "notes", "a.md", "A", 1, 3, 0.5, "the text", {"year": 2024}, 0.25),),
+        "a-model",
+        1,
+        cut=True,
+        deepest=40,
+        left_out=(Notice(Problem.BUSY, "the store is busy", "wait, then ask again", "papers"),),
+    ),
     "status": Status(
         "/home/.sift",
         (

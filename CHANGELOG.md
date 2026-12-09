@@ -6,6 +6,31 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-09
+
+Machines search each other's collections. The catalog gains a table and a column, which this version adds on its
+first write; sift 3.0 still reads and writes such a catalog.
+
+### Added
+
+- `sift share NAME ...` lets the machines connected to this home search a collection, as `sift activate` takes one
+  into searches; `sift unshare` stops it, and `sift status` shows which are shared.
+- `sift serve --host ADDRESS` also answers other machines, over HTTPS on port 8767 (`--share-port`), for the
+  collections shared with them, and prints the key to connect with. The certificate and token are kept in
+  `SIFT_HOME/sharing`.
+- `sift connect NAME ADDRESS` connects to such a machine, once it answered, and `sift disconnect NAME` drops it.
+  `sift status` lists each connected machine's collections as `NAME:COLLECTION`, or why it could not ask
+  (`machine_unavailable`).
+- Every search mode asks the connected machines at once for candidates and ranks them with its own where its models
+  run: a hybrid search reranks them all; a semantic search scores another model's passages anew. A machine that does
+  not answer is given up within the search's budget, or after 10 seconds to connect. Each hit names its
+  machine; `--collection NAME:COLLECTION` searches one collection there, and `deactivate` leaves one out (refusing
+  a name that machine does not share).
+- `get NAME:ID` reads a document on that machine; `similar`, `links`, `mentions` and `browse` say that such an id
+  lies on another machine. A machine out of reach leaves its collections out of a search with a notice.
+- Agents search other machines for what those let agents see, through the home process as through the CLI.
+- [Collections on other machines](docs/sharing.md) describes it.
+
 ## [3.0.1] - 2026-12-09
 
 Fixes of how sift is built and tested; what sift does is that of 3.0.0, and stores need no upgrade.

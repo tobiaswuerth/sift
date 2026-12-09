@@ -45,6 +45,7 @@ from sift.interfaces.server.progress import Coalesced
 from sift.interfaces.server.results import KeptResults, Moment
 from sift.settings import Settings
 from sift.storage.catalog import known_collections
+from sift.storage.connections import SEEING_MACHINES, connections
 from sift.storage.readers import ReaderAllowance
 from sift.storage.watching import HomeWatch
 
@@ -161,9 +162,13 @@ def _read(serving: Serving, sent: Sent, report: Reporter, noted: threading.Event
         return _answered(serving, sent, report, noted)
 
 
+def _asks_others(serving: Serving, audience: Audience) -> bool:
+    return audience in SEEING_MACHINES and bool(connections(serving.settings.home))
+
+
 def _answered(serving: Serving, sent: Sent, report: Reporter, noted: threading.Event) -> object:
     acting = _acting(serving, report, sent.audience)
-    if sent.handled.kept is None:
+    if sent.handled.kept is None or _asks_others(serving, sent.audience):
         return sent.handled.run(acting, sent.data)
     key = f"{sent.audience.value} {sent.handled.kept(sent.data)}"
     before = _moment(serving)

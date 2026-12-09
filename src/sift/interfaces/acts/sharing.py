@@ -1,7 +1,9 @@
 from sift.api.sharing import (
+    CandidatesFound,
     CollectionsShared,
     ConnectMachine,
     DisconnectMachine,
+    FindCandidates,
     ListShared,
     MachineConnected,
     MachineDisconnected,
@@ -9,8 +11,9 @@ from sift.api.sharing import (
     SharedListed,
     UnshareCollections,
 )
-from sift.app import sharing
+from sift.app import candidates, sharing
 from sift.interfaces.acts.acting import Act, Acting
+from sift.interfaces.acts.searching import watching_of
 
 
 def _share(acting: Acting, request: ShareCollections) -> CollectionsShared:
@@ -29,6 +32,10 @@ def _disconnect(acting: Acting, request: DisconnectMachine) -> MachineDisconnect
     return sharing.disconnect(acting.settings.home, request)
 
 
+def _candidates(acting: Acting, request: FindCandidates) -> CandidatesFound:
+    return candidates.candidates(acting.settings.home, request, acting.models(), watching_of(acting))
+
+
 def _listed(acting: Acting, _request: ListShared) -> SharedListed:
     return sharing.listed(acting.settings.home, acting.audience)
 
@@ -38,3 +45,4 @@ UNSHARE = Act("unshare", UnshareCollections, CollectionsShared, _unshare, writes
 CONNECT = Act("connect", ConnectMachine, MachineConnected, _connect, writes=True)
 DISCONNECT = Act("disconnect", DisconnectMachine, MachineDisconnected, _disconnect, writes=True)
 LIST_SHARED = Act("shared", ListShared, SharedListed, _listed)
+CANDIDATES = Act("candidates", FindCandidates, CandidatesFound, _candidates)

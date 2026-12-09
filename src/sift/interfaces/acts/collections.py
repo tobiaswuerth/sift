@@ -16,7 +16,7 @@ from sift.api.collections import (
     StoresMoved,
 )
 from sift.api.documents import Documents, GetDocuments
-from sift.app import browsing, collections, documents, moving, sharing
+from sift.app import browsing, collections, moving, reading_elsewhere, sharing
 from sift.interfaces.acts.acting import Act, Acting
 
 
@@ -40,10 +40,12 @@ def _move(acting: Acting, request: MoveCollections) -> StoresMoved:
 
 
 def _activate(acting: Acting, request: ActivateCollections) -> CollectionsSwitched:
+    sharing.refuse_unshared(acting.settings.home, request.names, acting.machines, active=True)
     return collections.activate(acting.settings.home, request)
 
 
 def _deactivate(acting: Acting, request: DeactivateCollections) -> CollectionsSwitched:
+    sharing.refuse_unshared(acting.settings.home, request.names, acting.machines, active=False)
     return collections.deactivate(acting.settings.home, request)
 
 
@@ -52,7 +54,7 @@ def _browse(acting: Acting, request: BrowseFolder) -> Browsed:
 
 
 def _get(acting: Acting, request: GetDocuments) -> Documents:
-    return documents.documents(acting.settings.home, request, audience=acting.audience)
+    return reading_elsewhere.documents_everywhere(acting.settings.home, request, acting.machines, acting.audience)
 
 
 ADD = Act("add", AddCollection, CollectionAdded | CollectionChanged, _add, writes=True)

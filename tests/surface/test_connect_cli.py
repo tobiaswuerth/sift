@@ -12,8 +12,9 @@ from sift.app.sharing import share
 from sift.settings import Settings
 from tests.files import write
 from tests.homes import indexed
-from tests.serving import running
+from tests.serving import asked, running
 from tests.surface.commands import ran
+from tests.unit.interfaces.server.test_agents import result
 
 LOOPBACK = "127.0.0.1"
 type Answer = dict[str, object]
@@ -78,6 +79,7 @@ def test_connecting_with_a_wrong_key_says_so_and_keeps_nothing(settings: Setting
         ("laptop", "http://laptop:8767", "is no address"),
         ("laptop", "https://laptop:8767", "is no address"),
         ("lap:top", "https://t.p@laptop:8767", "is no machine name"),
+        ("l" * 101, "https://t.p@laptop:8767", "a machine name of 101 characters is too long"),
     ],
 )
 def test_connecting_by_a_wrong_name_or_address_says_what_is_wrong(
@@ -103,3 +105,81 @@ def test_connecting_and_disconnecting_say_so_in_words(settings: Settings, there:
         status = ran(settings, "status")[1].split("\n")
         assert [line.split()[:2] for line in status if line.startswith("laptop:")] == [["laptop:notes", url]]
     assert ran(settings, "disconnect", "laptop") == (0, "", "  off  laptop: searched no more\n")
+
+
+def test_a_search_finds_in_what_a_connected_machine_shares_and_get_reads_it_there(
+    settings: Settings, there: Settings
+) -> None:
+    with running(there, host=LOOPBACK) as server:
+        shared = server.shared
+        assert shared is not None
+        assert ran(settings, "connect", "laptop", f"https://{shared.key.key}@{LOOPBACK}:{shared.port}")[0] == 0
+        code, found = answered(settings, "search", "robot")
+        hits = cast("list[Answer]", found["hits"])
+        assert (code, [(one["id"], one["collection"]) for one in hits]) == (0, [("laptop:notes/a.md", "laptop:notes")])
+        code, read = answered(settings, "get", "laptop:notes/a.md")
+        (document,) = cast("list[Answer]", read["found"])
+        assert (code, document["id"], "robot vacuum" in str(document["text"])) == (0, "laptop:notes/a.md", True)
+        assert ran(settings, "deactivate", "laptop:notes")[0] == 0
+        assert answered(settings, "search", "robot")[1]["hits"] == []
+        code, _, err = ran(settings, "similar", "laptop:notes/a.md")
+        assert (code != 0, "lies on the machine laptop" in err) == (True, True)
+    code, inactive = answered(settings, "search", "robot", "--collection", "laptop:notes")
+    assert (code, cast("Answer", inactive["error"])["code"]) == (2, "inactive_collection")
+    code, found = answered(settings, "search", "robot")
+    (away,) = cast("list[Answer]", found["unsearched"])
+    assert (code, found["hits"], away["collection"], away["code"]) == (1, [], "laptop", "machine_unavailable")
+
+
+def test_an_agent_searching_through_the_home_process_finds_what_other_machines_share_with_agents(
+    settings: Settings, there: Settings, tmp_path: Path
+) -> None:
+    write(tmp_path / "far" / "private" / "b.md", "# Robot diary\n\nMy robot is lonely.\n")
+    add(there.home, AddCollection(str(tmp_path / "far" / "private"), agents=False))
+    indexed(there.home)
+    share(there.home, ShareCollections(("private",)))
+    asking = {"name": "search", "arguments": {"query": "robot", "mode": "keyword"}}
+    with running(there, host=LOOPBACK) as far:
+        shared = far.shared
+        assert shared is not None
+        assert ran(settings, "connect", "laptop", f"https://{shared.key.key}@{LOOPBACK}:{shared.port}")[0] == 0
+        write(settings.cwd / "mine" / "c.md", "# My robot\n\nA robot of mine.\n")
+        assert ran(settings, "add", str(settings.cwd / "mine"))[0] == 0
+        assert ran(settings, "index")[0] == 0
+        with running(settings) as server:
+            called = result(server, "tools/call", asking)
+            people = asked(server, "search", {"query": "robot"})[1]
+    hits = cast("list[Answer]", cast("Answer", called["structuredContent"])["hits"])
+    assert sorted(str(one["id"]) for one in hits) == ["laptop:notes/a.md", "mine/c.md"]
+    assert "laptop:private/b.md" in json.dumps(people)
+
+
+def test_the_home_process_answers_each_search_anew_from_the_machines_it_is_connected_to(
+    settings: Settings, there: Settings, tmp_path: Path
+) -> None:
+    with running(there, host=LOOPBACK) as far:
+        shared = far.shared
+        assert shared is not None
+        assert ran(settings, "connect", "laptop", f"https://{shared.key.key}@{LOOPBACK}:{shared.port}")[0] == 0
+        with running(settings) as server:
+            before = asked(server, "search", {"query": "robot"})[1]
+            write(tmp_path / "far" / "notes" / "b.md", "# Robot arm\n\nThe robot arm works.\n")
+            indexed(there.home)
+            after = asked(server, "search", {"query": "robot"})[1]
+    assert "laptop:notes/b.md" not in json.dumps(before)
+    assert "laptop:notes/b.md" in json.dumps(after)
+
+
+def test_a_collection_another_machine_does_not_share_is_neither_deactivated_nor_activated(
+    settings: Settings, there: Settings
+) -> None:
+    with running(there, host=LOOPBACK) as far:
+        shared = far.shared
+        assert shared is not None
+        assert ran(settings, "connect", "laptop", f"https://{shared.key.key}@{LOOPBACK}:{shared.port}")[0] == 0
+        for command in ("deactivate", "activate"):
+            code, _, err = ran(settings, command, "laptop:nope")
+            assert (code, "laptop shares no collection named 'nope'" in err) == (1, True)
+        assert ran(settings, "deactivate", "laptop:NOTES")[0] == 0
+        assert ran(there, "unshare", "notes")[0] == 0
+        assert answered(settings, "activate", "laptop:notes")[1]["changed"] == ["laptop:notes"]

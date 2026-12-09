@@ -5,7 +5,6 @@ from functools import partial
 from sift.api.errors import field_at_fault
 from sift.api.search import Options, SearchResult
 from sift.app import hits
-from sift.app.linked import Narrowing
 from sift.app.searching import WATCHING, Open, Ranked, Watching, despite_losses, opened
 from sift.domain.query.expressions import NOTHING, Expression
 from sift.domain.rank.best import Best
@@ -76,15 +75,16 @@ def _in_time(expired: Expired) -> bool:
 
 
 def keyword_result(
-    narrowing: Narrowing,
+    scope: hits.Scope,
     request: Options,
     wanted: Wanted,
     expressions: tuple[Expression, Expression | None],
     watching: Watching = WATCHING,
 ) -> SearchResult:
     with ExitStack() as cleanup:
-        stores = opened(cleanup, narrowing, watching.wants(keywords=True))
+        stores = opened(cleanup, scope.narrowing, watching.wants(keywords=True))
         rank = partial(_ranked, stores, wanted, expressions)
         more = partial(_in_time, wanted.expired)
-        answered = despite_losses(partial(hits.answered, stores, rank, request, more=more))
-        return hits.result(stores, answered, "keywords")
+        also = replace(scope.also, more=more)
+        answered = despite_losses(partial(hits.answered, stores, rank, request, also))
+        return hits.result(stores, answered, "keywords", scope.reached())

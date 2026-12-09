@@ -12,6 +12,7 @@ from sift.domain.text.kinds import public_id
 from sift.domain.text.links import LinkKind, NamedTarget, name_key, named_target, target_key
 from sift.domain.text.resolving import LEADING, Candidate, Resolution, Via, link_path, resolved
 from sift.storage.catalog import Collection, known_to
+from sift.storage.connections import SEEING_MACHINES, lying_elsewhere
 from sift.storage.database import Reading
 from sift.storage.documents import stored
 from sift.storage.links import LinkRow, doubtful, keys_of, links_into, links_keyed, links_out, named, titled
@@ -172,6 +173,7 @@ def _note_of(home: Path, spec: str, audience: Audience) -> NamedNote:
     except NotFoundError:
         found = matches(tuple(one for one in known_to(home, audience) if one.active), spec)
     if not found.found:
-        raise unknown_note(spec, found.unsearched)
+        elsewhere = lying_elsewhere(home, spec) if audience in SEEING_MACHINES else None
+        raise elsewhere or unknown_note(spec, found.unsearched)
     (note,) = found.found
     return NamedNote(note, found.unsearched)

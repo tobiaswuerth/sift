@@ -13,11 +13,15 @@ from sift.api.collections import (
     SharedCollection,
     ShowStatus,
 )
+from sift.api.documents import Documents, GetDocuments
 from sift.api.errors import InvalidRequestError, NotFoundError, Problem, StoreUnavailableError
+from sift.api.notices import Notice
 from sift.api.sharing import (
+    CandidatesFound,
     CollectionsShared,
     ConnectMachine,
     DisconnectMachine,
+    FindCandidates,
     NamedMachine,
     ShareCollections,
     UnshareCollections,
@@ -131,8 +135,22 @@ class Sharing:
             raise StoreUnavailableError("laptop does not answer", "start it", code=Problem.MACHINE_UNAVAILABLE)
         return (SharedCollection("notes", 1, 2),)
 
+    def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound:
+        self.asked.append((machine, audience))
+        return CandidatesFound((), None, len(request.collections))
+
+    def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
+        self.asked.append((machine, audience))
+        return Documents((), tuple(Notice(Problem.NOT_FOUND, one.id, None) for one in request.documents))
+
 
 ADDRESS = "https://t0ken.p1n@laptop:8767"
+
+
+def test_a_machine_may_be_named_as_windows_names_a_device(home: Path) -> None:
+    assert connect(home, ConnectMachine("aux", ADDRESS), Sharing()).name == "aux"
+    with pytest.raises(InvalidRequestError, match="is no collection name: Windows keeps it for a device"):
+        add(home, AddCollection(str(home.parent), name="aux"))
 
 
 def test_connecting_again_by_a_name_in_another_case_changes_that_connection(home: Path) -> None:

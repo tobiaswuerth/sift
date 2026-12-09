@@ -26,6 +26,7 @@ from sift.app.resident import (
     Snapshot,
     decoded_each_search,
 )
+from sift.app.sharing import Machines
 from sift.domain.codec.codes import packed
 from sift.domain.query import fields as shown
 from sift.domain.query.expressions import Expression
@@ -108,6 +109,7 @@ class Watching:
     decoded: DecodedSource = decoded_each_search
     audience: Audience = Audience.PEOPLE
     readers_ahead: ReaderAllowance | None = None
+    machines: Machines | None = None
 
     def wants(self, *, keywords: bool = False, model: str | None = None, vectors_required: bool = False) -> Wants:
         return Wants(keywords, model, vectors_required, self.codes, self.decoded, self.readers_ahead)

@@ -19,7 +19,9 @@ from sift.interfaces.server.handshakes import HANDSHAKE_SECONDS, SHUTDOWN_SECOND
 from sift.interfaces.server.keys import MachineKey, unread_key
 from sift.interfaces.server.routes import CountingRequests
 
-SHARED_HANDLED: Mapping[str, Handled] = MappingProxyType(dict((handled(collections.GET), handled(sharing.LIST_SHARED))))
+SHARED_HANDLED: Mapping[str, Handled] = MappingProxyType(
+    dict((handled(collections.GET), handled(sharing.LIST_SHARED), handled(sharing.CANDIDATES)))
+)
 
 
 class Unsignalled(HandshakesInTime):

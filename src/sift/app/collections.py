@@ -45,6 +45,7 @@ from sift.storage.catalog import (
     set_active,
 )
 from sift.storage.catalog_choices import Choices
+from sift.storage.connections import SEPARATOR, switch_elsewhere
 from sift.storage.database import reading
 from sift.storage.documents import counts, fields_sampled, unreadable
 from sift.storage.links import links_held
@@ -136,8 +137,10 @@ def turned(was: Sequence[tuple[str, bool]], *, now: bool) -> tuple[tuple[str, ..
 
 
 def _switched(home: Path, names: Sequence[str], *, active: bool) -> CollectionsSwitched:
-    switched = set_active(home, names, active=active)
-    return CollectionsSwitched(active, *turned([(one.name, one.active) for one in switched], now=active))
+    here, there = [one for one in names if SEPARATOR not in one], [one for one in names if SEPARATOR in one]
+    switched = [(one.name, one.active) for one in set_active(home, here, active=active)] if here else []
+    switched += switch_elsewhere(home, there, active=active) if there else ()
+    return CollectionsSwitched(active, *turned(switched, now=active))
 
 
 def activate(home: Path, request: ActivateCollections) -> CollectionsSwitched:

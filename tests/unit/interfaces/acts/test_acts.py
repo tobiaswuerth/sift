@@ -16,7 +16,7 @@ from sift.api.links import FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.reindexing import ReindexFiles
 from sift.api.search import SearchHybrid, SearchKeywords, SearchResult, SearchVectors
 from sift.api.serving import MachineAddress
-from sift.api.sharing import ListShared
+from sift.api.sharing import FindCandidates, ListShared
 from sift.api.wire import encoded
 from sift.app.collections import add
 from sift.app.embedding import embed
@@ -30,7 +30,7 @@ from sift.interfaces.acts.indexing import REINDEX, readers_of
 from sift.interfaces.acts.jobs import JOBS
 from sift.interfaces.acts.links import LINKS, UNRESOLVED
 from sift.interfaces.acts.searching import MENTIONS, QUERY, SEARCH, SIMILAR, VSEARCH
-from sift.interfaces.acts.sharing import LIST_SHARED
+from sift.interfaces.acts.sharing import CANDIDATES, LIST_SHARED
 from sift.interfaces.server.handled import HANDLED, for_agents, for_pages
 from sift.interfaces.server.shared import SHARED_HANDLED
 from sift.settings import Settings
@@ -129,6 +129,7 @@ def kept(tmp_path: Path) -> Acting:
 
 READS: dict[str, tuple[Callable[[Acting], object], bool]] = {
     "browse": (lambda acting: BROWSE.run(acting, BrowseFolder("open")), False),
+    "candidates": (lambda acting: CANDIDATES.run(acting, FindCandidates("Kestrel")), True),
     "get": (lambda acting: GET.run(acting, GetDocuments((WantedDocument("open/Plan.md"),))), False),
     "jobs": (lambda acting: JOBS.run(acting, ListJobs()), True),
     "links": (lambda acting: LINKS.run(acting, ShowLinks("open/Plan.md")), False),

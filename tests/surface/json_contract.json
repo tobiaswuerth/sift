@@ -122,6 +122,37 @@
         }
       ]
     },
+    "candidates": {
+      "found": [
+        {
+          "id": "notes/a.md",
+          "collection": "notes",
+          "path": "a.md",
+          "title": "A",
+          "first_line": 1,
+          "last_line": 3,
+          "score": 0.5,
+          "text": "the text",
+          "fields": {
+            "year": 2024
+          },
+          "cosine": 0.25
+        }
+      ],
+      "model": "a-model",
+      "searched": 1,
+      "cut": true,
+      "deepest": 40,
+      "left_out": [
+        {
+          "code": "busy",
+          "message": "the store is busy",
+          "remedy": "wait, then ask again",
+          "collection": "papers",
+          "id": null
+        }
+      ]
+    },
     "status": {
       "home": "/home/.sift",
       "collections": [
@@ -521,6 +552,43 @@
       "name": "laptop"
     },
     "shared": {},
+    "candidates": {
+      "k": 5,
+      "collections": [
+        "notes"
+      ],
+      "path": "2024/*",
+      "filters": [
+        {
+          "field": "year",
+          "operator": ">=",
+          "values": [
+            2024
+          ]
+        }
+      ],
+      "fields": [
+        "url"
+      ],
+      "sort": "-year",
+      "links_to": [
+        "Acme"
+      ],
+      "linked_from": [
+        "notes/a.md"
+      ],
+      "all_passages": true,
+      "compact": true,
+      "adaptive": true,
+      "offset": 1,
+      "budget": 2.5,
+      "query": "dark matter",
+      "mode": "keyword",
+      "candidates": 60,
+      "left_out": [
+        "archive"
+      ]
+    },
     "index": {
       "names": [
         "notes"

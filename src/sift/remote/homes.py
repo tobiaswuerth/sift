@@ -5,8 +5,17 @@ from dataclasses import dataclass
 from typing import cast
 
 from sift.api.collections import Audience, SharedCollection
+from sift.api.documents import Documents, GetDocuments
 from sift.api.errors import InvalidRequestError, Problem, SiftError, StoreUnavailableError
-from sift.api.sharing import AUDIENCE_HEADER, SPOKEN_FOR, ListShared, NamedMachine, SharedListed
+from sift.api.sharing import (
+    AUDIENCE_HEADER,
+    SPOKEN_FOR,
+    CandidatesFound,
+    FindCandidates,
+    ListShared,
+    NamedMachine,
+    SharedListed,
+)
 from sift.api.wire import CONTRACT, CONTRACT_HEADER, contract_text, encoded, understood
 from sift.remote.lines import MOST_LINE, Voice, answer_of, refusal
 from sift.remote.pinned import WAITS, PinnedConnection, Resolve, Spoken, Waits, WithinDeadline, addresses
@@ -16,6 +25,19 @@ KEY_REMEDY = "connect again with the address that home prints now"
 LOG_REMEDY = "see the log of the home there, and ask again"
 CONTRACT_REMEDY = "update sift on both machines to the same version"
 LISTING = Waits(connect=WAITS.connect, answer=30.0)
+SEARCH_SECONDS = 120.0
+READING_SECONDS = 60.0
+BUDGET_SLACK_SECONDS = 10.0
+
+
+@dataclass(frozen=True, slots=True)
+class HomeRequest[A]:
+    name: str
+    request: object
+    kind: type[A]
+    waits: Waits
+
+
 CONTRACT_TEXT = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,9}")
 
 
@@ -56,12 +78,25 @@ def _contract(machine: NamedMachine, response: http.client.HTTPResponse) -> None
 class HomesOverHttps:
     resolve: Resolve = addresses
     waits: Waits = LISTING
+    slack: float = BUDGET_SLACK_SECONDS
 
     def listed(self, machine: NamedMachine, audience: Audience) -> tuple[SharedCollection, ...]:
-        return self._asked(machine, audience, "shared", ListShared(), SharedListed).collections
+        return self._asked(machine, audience, HomeRequest("shared", ListShared(), SharedListed, self.waits)).collections
 
-    def _asked[A](self, machine: NamedMachine, audience: Audience, name: str, request: object, kind: type[A]) -> A:
-        connection = PinnedConnection(machine.address, self.resolve, self.waits, _spoken(machine))
+    def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound:
+        if request.budget is None:
+            waits = Waits(self.waits.connect, SEARCH_SECONDS, self.waits.clock)
+        else:
+            connect = min(self.waits.connect, request.budget)
+            waits = Waits(connect, request.budget + self.slack, self.waits.clock)
+        return self._asked(machine, audience, HomeRequest("candidates", request, CandidatesFound, waits))
+
+    def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
+        waits = Waits(self.waits.connect, READING_SECONDS, self.waits.clock)
+        return self._asked(machine, audience, HomeRequest("get", request, Documents, waits))
+
+    def _asked[A](self, machine: NamedMachine, audience: Audience, asked: "HomeRequest[A]") -> A:
+        connection = PinnedConnection(machine.address, self.resolve, asked.waits, _spoken(machine))
         headers = {
             "Authorization": f"Bearer {machine.address.token}",
             "Content-Type": "application/json",
@@ -69,10 +104,10 @@ class HomesOverHttps:
         }
         try:
             connection.connect()
-            cast("WithinDeadline", connection.sock).exchanged_within(self.waits)
-            connection.request("POST", f"/api/{name}", json.dumps(encoded(request)).encode(), headers)
+            cast("WithinDeadline", connection.sock).exchanged_within(asked.waits)
+            connection.request("POST", f"/api/{asked.name}", json.dumps(encoded(asked.request)).encode(), headers)
             with connection.getresponse() as response:
-                return self._answered(machine, response, kind)
+                return self._answered(machine, response, asked.kind)
         except OSError as error:
             raise _unavailable(f"{_named(machine)} does not answer: {error}", REACH_REMEDY) from None
         finally:

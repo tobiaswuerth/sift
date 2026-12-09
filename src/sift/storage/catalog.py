@@ -10,7 +10,7 @@ from sift.api.collections import Audience
 from sift.api.errors import InvalidRequestError, NotFoundError, Problem, StoreUnavailableError
 from sift.api.ids import CollectionId
 from sift.storage.catalog_choices import DEFAULT_CHOICES, Choices, choices_json, choices_of
-from sift.storage.collection_names import name_refusal
+from sift.storage.collection_names import collection_name_refusal
 from sift.storage.database import (
     BUSY_TIMEOUT_SECONDS,
     Reading,
@@ -309,7 +309,7 @@ def _clash(wanted: Placed, other: Collection) -> InvalidRequestError | None:
 
 
 def refusal(wanted: Placed, known: tuple[Collection, ...]) -> InvalidRequestError | None:
-    if named_wrong := name_refusal(wanted.name):
+    if named_wrong := collection_name_refusal(wanted.name):
         return named_wrong
     if clash := next(filter(None, (_clash(wanted, other) for other in known)), None):
         return clash

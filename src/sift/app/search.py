@@ -2,6 +2,7 @@ from pathlib import Path
 
 from sift.api.search import SearchKeywords, SearchResult
 from sift.app import searching
+from sift.app.elsewhere import elsewhere, narrowed, scope_of
 from sift.app.keyword_candidates import Wanted, keyword_result
 from sift.app.searching import WATCHING, Watching
 from sift.domain.query.grammar import parsed, relaxed
@@ -17,5 +18,6 @@ def search(home: Path, request: SearchKeywords, watching: Watching = WATCHING, t
         request.wanted, not request.all_passages, tuning, searching.expired_after(request.budget, watching.clock)
     )
     expression, looser = parsed(request.query), relaxed(request.query)
-    narrowing = searching.narrowed(home, request, watching.audience)
-    return keyword_result(narrowing, request, wanted, (expression, looser), watching)
+    others = elsewhere(home, request, "keyword", watching, None)
+    narrowing = narrowed(home, request, watching.audience, others=others is not None)
+    return keyword_result(scope_of(narrowing, others), request, wanted, (expression, looser), watching)

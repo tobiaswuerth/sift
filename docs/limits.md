@@ -179,6 +179,9 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.worker.serving` | `Lend.handshake_seconds` | `HANDSHAKE_SECONDS` |
 | `sift.interfaces.worker.serving` | `Lend.shutdown_seconds` | `SHUTDOWN_SECONDS` |
 | `sift.interfaces.worker.serving` | `Lend.refused_body_seconds` | `REFUSED_BODY_SECONDS` |
+| `sift.remote.homes` | `SEARCH_SECONDS` | `120.0` |
+| `sift.remote.homes` | `READING_SECONDS` | `60.0` |
+| `sift.remote.homes` | `BUDGET_SLACK_SECONDS` | `10.0` |
 | `sift.remote.lines` | `MOST_LINE` | `1 << 30` |
 | `sift.remote.pinned` | `CONNECT_SECONDS` | `10.0` |
 | `sift.remote.pinned` | `ANSWER_SECONDS` | `600.0` |

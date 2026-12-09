@@ -1,11 +1,14 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Annotated
+from typing import Annotated, Literal
 
 from sift.api.collections import MOST_NAMED, Audience, SharedCollection
-from sift.api.described import NAME_LENGTH, Bounds, Help, Length
+from sift.api.described import LISTED, NAME_LENGTH, TEXT_LENGTH, Bounds, Help, Length
+from sift.api.fields import Fields
+from sift.api.notices import Notice
 from sift.api.requests import Request
+from sift.api.search import CANDIDATES, MOST_HITS, Options
 from sift.api.serving import SHARE_PORT, AddressWording, MachineAddress
 
 ADDRESS_LENGTH = Length(1, 2_000)
@@ -83,3 +86,40 @@ class SharedListed:
 class NamedMachine:
     name: str
     address: MachineAddress
+
+
+LEFT_OUT = "collections to leave out when none are named: those the asking machine deactivated"
+type CandidateMode = Literal["hybrid", "keyword", "semantic"]
+MODES = "hybrid: passages for the asker to rerank, with their cosines; keyword or semantic: the best by their own score"
+
+
+@dataclass(frozen=True, slots=True)
+class FindCandidates(Options):
+    query: Annotated[str, Help("what to find, as a search asks it"), TEXT_LENGTH]
+    mode: Annotated[CandidateMode, Help(MODES)] = "hybrid"
+    candidates: Annotated[int, Help(CANDIDATES), Bounds(1, MOST_HITS)] = 40
+    left_out: Annotated[tuple[str, ...], Help(LEFT_OUT), LISTED, NAME_LENGTH] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class SharedCandidate:
+    id: str
+    collection: str
+    path: str
+    title: str
+    first_line: int
+    last_line: int
+    score: float
+    text: str | None
+    fields: Fields
+    cosine: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CandidatesFound:
+    found: tuple[SharedCandidate, ...]
+    model: str | None
+    searched: int
+    cut: bool = False
+    deepest: int = 0
+    left_out: tuple[Notice, ...] = ()

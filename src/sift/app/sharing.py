@@ -1,16 +1,20 @@
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
 from sift.api.collections import Audience, CollectionStatus, Counted, MachineStatus, SharedCollection, ShowStatus
-from sift.api.errors import SiftError
+from sift.api.documents import Documents, GetDocuments
+from sift.api.errors import NotFoundError, SiftError
 from sift.api.notices import notice_of
 from sift.api.serving import machine_address
 from sift.api.sharing import (
     CONNECTED_ADDRESS,
+    CandidatesFound,
     CollectionsShared,
     ConnectMachine,
     DisconnectMachine,
+    FindCandidates,
     MachineConnected,
     MachineDisconnected,
     NamedMachine,
@@ -19,14 +23,28 @@ from sift.api.sharing import (
     UnshareCollections,
 )
 from sift.app.collections import status, turned
+from sift.app.together import each_at_once
 from sift.storage.catalog import set_shared
 from sift.storage.collection_names import name_refusal
-from sift.storage.connections import MachineConnection, connections, forget_connection, keep_connection
+from sift.storage.connections import (
+    SEPARATOR,
+    MachineConnection,
+    connected,
+    connections,
+    forget_connection,
+    keep_connection,
+)
 from sift.storage.database import private_folder
+
+UNSHARED_REMEDY = "see what that machine shares in the status of this home"
 
 
 class Machines(Protocol):
     def listed(self, machine: NamedMachine, audience: Audience) -> tuple[SharedCollection, ...]: ...
+
+    def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound: ...
+
+    def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents: ...
 
 
 def _switched(home: Path, names: Sequence[str], *, shared: bool) -> CollectionsShared:
@@ -57,7 +75,7 @@ def disconnect(home: Path, request: DisconnectMachine) -> MachineDisconnected:
     return MachineDisconnected(forget_connection(home, request.name).name)
 
 
-def _machine_status(one: MachineConnection, machines: Machines, audience: Audience) -> MachineStatus:
+def _machine_status(machines: Machines, audience: Audience, one: MachineConnection) -> MachineStatus:
     machine = NamedMachine(one.name, machine_address(one.address, CONNECTED_ADDRESS))
     try:
         listed = machines.listed(machine, audience)
@@ -67,7 +85,7 @@ def _machine_status(one: MachineConnection, machines: Machines, audience: Audien
 
 
 def machine_statuses(home: Path, machines: Machines, audience: Audience) -> tuple[MachineStatus, ...]:
-    return tuple(_machine_status(one, machines, audience) for one in connections(home))
+    return tuple(each_at_once(partial(_machine_status, machines, audience), connections(home)))
 
 
 def _shared(one: CollectionStatus, held: Counted) -> SharedCollection:
@@ -79,3 +97,24 @@ def listed(home: Path, audience: Audience) -> SharedListed:
     return SharedListed(
         tuple(_shared(one, one.contents) for one in shown if one.active and isinstance(one.contents, Counted))
     )
+
+
+def _unshared(machines: Machines, asked: tuple[MachineConnection, list[str]]) -> list[str]:
+    one, names = asked
+    machine = NamedMachine(one.name, machine_address(one.address, CONNECTED_ADDRESS))
+    held = {each.name.casefold() for each in machines.listed(machine, Audience.PEOPLE)}
+    return [f"{one.name}{SEPARATOR}{name}" for name in names if name.casefold() not in held]
+
+
+def refuse_unshared(home: Path, names: Sequence[str], machines: Machines, *, active: bool) -> None:
+    known = connections(home)
+    asked: dict[int, tuple[MachineConnection, list[str]]] = {}
+    for name in (one for one in names if SEPARATOR in one):
+        machine, _, collection = name.partition(SEPARATOR)
+        one = connected(known, machine)
+        if not (active and collection.casefold() in one.inactive):
+            asked.setdefault(one.id, (one, []))[1].append(collection)
+    missing = [name for each in each_at_once(partial(_unshared, machines), list(asked.values())) for name in each]
+    if missing:
+        machine, _, collection = missing[0].partition(SEPARATOR)
+        raise NotFoundError(f"{machine} shares no collection named {collection!r}", UNSHARED_REMEDY)

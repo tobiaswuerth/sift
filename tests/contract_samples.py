@@ -36,7 +36,14 @@ from sift.api.jobs import ListJobs
 from sift.api.links import Direction, FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.search import Options, SearchHybrid, SearchKeywords, SearchVectors
 from sift.api.serving import Served
-from sift.api.sharing import ConnectMachine, DisconnectMachine, ListShared, ShareCollections, UnshareCollections
+from sift.api.sharing import (
+    ConnectMachine,
+    DisconnectMachine,
+    FindCandidates,
+    ListShared,
+    ShareCollections,
+    UnshareCollections,
+)
 
 
 def searched[T: Options](request: T) -> T:
@@ -81,6 +88,25 @@ REQUEST_SAMPLES: Mapping[str, object] = MappingProxyType(
         "connect": ConnectMachine("laptop", "https://t0ken.p1n@laptop:8767"),
         "disconnect": DisconnectMachine("laptop"),
         "shared": ListShared(),
+        "candidates": FindCandidates(
+            "dark matter",
+            mode="keyword",
+            k=5,
+            collections=("notes",),
+            path="2024/*",
+            filters=(Filter("year", Operator.AT_LEAST, (2024,)),),
+            fields=("url",),
+            sort="-year",
+            links_to=("Acme",),
+            linked_from=("notes/a.md",),
+            all_passages=True,
+            compact=True,
+            adaptive=True,
+            offset=1,
+            budget=2.5,
+            candidates=60,
+            left_out=("archive",),
+        ),
         "index": IndexCollections(("notes",), files=("notes/a.md",)),
         "embed": EmbedCollections(("notes",), reset=True),
         "status": ShowStatus(("notes",), unreadable=True),
