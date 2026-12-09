@@ -5,10 +5,10 @@ import json
 import socket
 import ssl
 import threading
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Collection, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import cast, final
+from typing import Protocol, cast, final
 
 from sift.api.errors import ModelUnavailableError
 from sift.api.events import Event
@@ -26,6 +26,19 @@ LOOPBACK = "127.0.0.1"
 TRICKLED_BYTES = 1 << 20
 SIPPED_BYTES = 1 << 10
 QUICK = Lend(grace_seconds=1)
+
+
+class Counting(Protocol):
+    @property
+    def tasks(self) -> Collection[object]: ...
+
+    @property
+    def total_requests(self) -> int: ...
+
+
+def counted(state: Counting) -> int:
+    assert until(lambda: not state.tasks), "the worker went on answering for 30 s"
+    return state.total_requests
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,9 +59,7 @@ class LiveWorker:
         return made
 
     def requests(self) -> int:
-        state = self.running.server.server_state
-        assert until(lambda: not state.tasks), "the worker went on answering for 30 s"
-        return state.total_requests
+        return counted(self.running.server.server_state)
 
     def connections(self) -> set[int]:
         return {id(each) for each in self.running.server.server_state.connections}
