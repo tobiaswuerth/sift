@@ -12,7 +12,7 @@ from sift.settings import Settings
 from sift.storage.readers import ReaderAllowance
 
 if TYPE_CHECKING:
-    from sift.api.serving import WorkerAddress
+    from sift.api.serving import MachineAddress
     from sift.inference.loading import Deferred, HeldModels, PageReader
     from sift.inference.models import Models
     from sift.inference.remote import Remote
@@ -83,11 +83,11 @@ class Loading(Protocol):
 
 
 class Reaching(Protocol):
-    def remote(self, worker: "WorkerAddress") -> "Remote": ...
+    def remote(self, worker: "MachineAddress") -> "Remote": ...
 
 
 class ReadingElsewhere(Protocol):
-    def remote_ocr(self, worker: "WorkerAddress") -> "RemoteOcr": ...
+    def remote_ocr(self, worker: "MachineAddress") -> "RemoteOcr": ...
 
 
 def own_models(settings: Settings) -> "Deferred":

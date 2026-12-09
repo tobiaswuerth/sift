@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from sift.api.errors import InvalidRequestError
-from sift.api.serving import ADDRESS_REMEDY, NOT_AN_ADDRESS, WorkerAddress
+from sift.api.serving import ADDRESS_REMEDY, NOT_AN_ADDRESS, MachineAddress
 from sift.domain.text.scans import OcrSetting
 from sift.settings import (
     OCR_REMEDY,
@@ -270,12 +270,12 @@ def test_a_user_folder_that_cannot_be_found_is_none() -> None:
 
 def test_a_worker_s_address_is_read_with_its_key_and_shown_without_it(user: Path, cwd: Path) -> None:
     found = parsed({"SIFT_WORKER": " https://t0ken.p1n@Workstation:9000/ "}, user, cwd).worker
-    assert (found, WorkerAddress("workstation", 9000, "t", "p").address) == (
-        WorkerAddress("workstation", 9000, "t0ken", "p1n"),
+    assert (found, MachineAddress("workstation", 9000, "t", "p").address) == (
+        MachineAddress("workstation", 9000, "t0ken", "p1n"),
         "https://workstation:9000",
     )
     loopback = parsed({"SIFT_WORKER": "https://t.p@[::1]"}, user, cwd)
-    assert (loopback.worker, parsed({}, user, cwd).worker) == (WorkerAddress("::1", 8766, "t", "p"), None)
+    assert (loopback.worker, parsed({}, user, cwd).worker) == (MachineAddress("::1", 8766, "t", "p"), None)
     assert (acting_on(loopback)[-1].variable, acting_on(loopback)[-1].value) == ("SIFT_WORKER", "https://[::1]:8766")
 
 

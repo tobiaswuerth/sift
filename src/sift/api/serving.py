@@ -65,7 +65,7 @@ class ServeWorker(Request):
 
 
 @dataclass(frozen=True, slots=True)
-class WorkerAddress:
+class MachineAddress:
     host: str
     port: int
     token: str
@@ -89,7 +89,7 @@ def _bare(parts: SplitResult) -> bool:
     return parts.password is None and parts.path in ROOT_PATHS and not parts.query and not parts.fragment
 
 
-def worker_address(written: str) -> WorkerAddress:
+def worker_address(written: str) -> MachineAddress:
     try:
         parts = urlsplit(written)
     except ValueError:
@@ -98,4 +98,4 @@ def worker_address(written: str) -> WorkerAddress:
     port = _port(parts)
     if parts.scheme != SECURE or not (parts.hostname and token and pin and port and _bare(parts)):
         raise InvalidRequestError(NOT_AN_ADDRESS, ADDRESS_REMEDY, WORKER_VARIABLE)
-    return WorkerAddress(parts.hostname, port, token, pin)
+    return MachineAddress(parts.hostname, port, token, pin)

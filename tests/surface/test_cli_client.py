@@ -8,7 +8,7 @@ from typing import cast
 
 import pytest
 
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
 from sift.domain.text.scans import OcrSetting
 from sift.interfaces.cli.entries import ENTRIES
 from sift.interfaces.cli.main import STOPPED_WATCHING, Host, run
@@ -198,7 +198,7 @@ def test_a_setting_the_home_process_does_not_share_is_noted(settings: Settings, 
 
 def test_a_worker_the_home_process_sends_work_to_is_noted_without_its_key(settings: Settings, notes: Path) -> None:
     indexed_notes(settings, notes)
-    elsewhere = dataclasses.replace(settings, worker=WorkerAddress("workstation", 8766, "s3cret", "p1n"))
+    elsewhere = dataclasses.replace(settings, worker=MachineAddress("workstation", 8766, "s3cret", "p1n"))
     alone = ran(settings, "status")
     with running(elsewhere):
         noted = ran(settings, "status")

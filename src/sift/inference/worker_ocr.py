@@ -5,7 +5,7 @@ from importlib.metadata import version
 from typing import cast
 
 from sift.api.package import PACKAGE
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
 from sift.domain.text.decoding import encodable
 from sift.inference.loading import PageFailedError
 from sift.inference.pinned import WAITS, Resolve, Waits, addresses
@@ -26,14 +26,14 @@ OCR_WAITS = Waits(answer=OCR_ANSWER_SECONDS)
 ONE_PAGE = frozenset({400, 500})
 
 
-def _ocr_model(worker: WorkerAddress, release: str, raw: bytes) -> str:
+def _ocr_model(worker: MachineAddress, release: str, raw: bytes) -> str:
     model = worker_said(worker, release, raw).get("ocr")
     if not isinstance(model, str) or not model:
         raise unfit(worker, "no OCR model")
     return model
 
 
-def _text_in(worker: WorkerAddress, raw: bytes) -> str:
+def _text_in(worker: MachineAddress, raw: bytes) -> str:
     read = answer_json(raw)
     text = cast("dict[str, object]", read).get("text") if isinstance(read, dict) else None
     if not isinstance(text, str) or not encodable(text):
@@ -43,7 +43,7 @@ def _text_in(worker: WorkerAddress, raw: bytes) -> str:
 
 @dataclass(slots=True, eq=False)
 class RemoteOcr:
-    worker: WorkerAddress
+    worker: MachineAddress
     release: str
     resolve: Resolve = addresses
     waits: Waits = OCR_WAITS
@@ -78,5 +78,5 @@ class RemoteOcr:
         return _text_in(self.worker, checked(self.worker, answer).data)
 
 
-def remote_ocr(worker: WorkerAddress) -> RemoteOcr:
+def remote_ocr(worker: MachineAddress) -> RemoteOcr:
     return RemoteOcr(worker, version(PACKAGE))

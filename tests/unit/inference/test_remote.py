@@ -15,7 +15,7 @@ from sift.api.embedding import CollectionEmbedded, EmbedCollections
 from sift.api.errors import ModelUnavailableError, Problem
 from sift.api.indexing import Skipped
 from sift.api.search import SearchHybrid, SearchVectors
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
 from sift.app.embedding import embed
 from sift.app.query import query
 from sift.app.vsearch import vsearch
@@ -145,7 +145,7 @@ def test_a_worker_whose_models_fail_says_so(lent_settings: Settings) -> None:
 
 def test_an_unreachable_worker_is_said_so_without_its_key() -> None:
     port = nobody_listens()
-    remote = Remote(WorkerAddress(LOOPBACK, port, "s3cret", "p1n"), VERSION)
+    remote = Remote(MachineAddress(LOOPBACK, port, "s3cret", "p1n"), VERSION)
     with pytest.raises(ModelUnavailableError, match=re.escape(f"worker https://{LOOPBACK}:{port} is")) as e:
         remote.prepare()
     assert ("s3cret" in str(e.value), e.value.remedy) == (
@@ -316,7 +316,7 @@ def test_a_worker_is_reached_at_the_next_address_of_its_name_where_the_first_ref
 
 
 def test_a_worker_no_address_of_whose_name_answers_is_said_unreachable() -> None:
-    nobody = WorkerAddress("workstation.test", nobody_listens(), "token", "pin")
+    nobody = MachineAddress("workstation.test", nobody_listens(), "token", "pin")
     with pytest.raises(ModelUnavailableError, match="is unreachable or failed"):
         Remote(nobody, VERSION, refusing_first).prepare()
 
@@ -330,7 +330,7 @@ def test_a_worker_that_takes_the_connection_and_says_nothing_is_given_up_on_with
         failed.append(refused.value)
 
     with socket.create_server((LOOPBACK, 0)) as silent:
-        mute = WorkerAddress(LOOPBACK, cast("tuple[str, int]", silent.getsockname())[1], "token", "pin")
+        mute = MachineAddress(LOOPBACK, cast("tuple[str, int]", silent.getsockname())[1], "token", "pin")
         thread = threading.Thread(target=asked, args=(Remote(mute, VERSION, waits=Waits(connect=0.2)),), daemon=True)
         thread.start()
         joined(thread)

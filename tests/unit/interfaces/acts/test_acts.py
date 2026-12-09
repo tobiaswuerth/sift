@@ -15,7 +15,7 @@ from sift.api.jobs import ListJobs, ServedJob
 from sift.api.links import FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.reindexing import ReindexFiles
 from sift.api.search import SearchHybrid, SearchKeywords, SearchResult, SearchVectors
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
 from sift.api.wire import encoded
 from sift.app.collections import add
 from sift.app.embedding import embed
@@ -217,7 +217,7 @@ def test_files_of_a_collection_never_embedded_are_indexed_alone(tmp_path: Path) 
 def test_files_reindexed_while_the_worker_cannot_be_reached_are_indexed_and_the_embedding_said_to_fail(
     agents: Acting, tmp_path: Path
 ) -> None:
-    unreachable = Remote(WorkerAddress(LOOPBACK, nobody_listens(), "t", "p"), VERSION)
+    unreachable = Remote(MachineAddress(LOOPBACK, nobody_listens(), "t", "p"), VERSION)
     write(tmp_path / "open" / "Plan.md", "Note: the plan of Osprey.\n")
     with pytest.raises(ModelUnavailableError, match="is unreachable or failed"):
         REINDEX.run(dataclasses.replace(agents, models=lambda: unreachable), ReindexFiles(("open/Plan.md",)))
@@ -228,7 +228,7 @@ def test_files_reindexed_in_a_collection_never_embedded_never_ask_the_models(tmp
     home = tmp_path / "home"
     collection(tmp_path, home, "plain", {"a.md": "Note: alpha.\n"})
     indexed(home)
-    unreachable = Remote(WorkerAddress(LOOPBACK, nobody_listens(), "t", "p"), VERSION)
+    unreachable = Remote(MachineAddress(LOOPBACK, nobody_listens(), "t", "p"), VERSION)
     settings = Settings(home=home, user=None, cwd=tmp_path)
     acting = Acting(settings, quiet, float, lambda: unreachable, Audience.AGENTS)
     assert REINDEX.run(acting, ReindexFiles(("plain/a.md",))).embedded is None
@@ -236,7 +236,7 @@ def test_files_reindexed_in_a_collection_never_embedded_never_ask_the_models(tmp
 
 def test_the_models_are_this_machine_s_unless_a_worker_is_named(tmp_path: Path) -> None:
     here = Settings(home=tmp_path, user=None, cwd=tmp_path)
-    there = dataclasses.replace(here, worker=WorkerAddress("workstation", 8766, "t", "p"))
+    there = dataclasses.replace(here, worker=MachineAddress("workstation", 8766, "t", "p"))
     local, remote = fresh_models(here), fresh_models(there)
     assert isinstance(local, Deferred)
     assert isinstance(remote, Remote)
@@ -245,7 +245,7 @@ def test_the_models_are_this_machine_s_unless_a_worker_is_named(tmp_path: Path) 
 
 def test_scans_are_read_here_unless_a_worker_is_named(tmp_path: Path) -> None:
     here = Settings(home=tmp_path, user=None, cwd=tmp_path, gpus="1")
-    there = dataclasses.replace(here, worker=WorkerAddress("workstation", 8766, "t", "p"))
+    there = dataclasses.replace(here, worker=MachineAddress("workstation", 8766, "t", "p"))
     local, elsewhere = (
         readers_of(Acting(each, quiet, float, Hashed, Audience.PEOPLE)).scanning for each in (here, there)
     )

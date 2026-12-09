@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import final, override
 
 from sift.api.errors import ModelUnavailableError
-from sift.api.serving import WORKER_VARIABLE, WorkerAddress
+from sift.api.serving import WORKER_VARIABLE, MachineAddress
 
 CONNECT_SECONDS = 10.0
 ANSWER_SECONDS = 600.0
@@ -90,10 +90,10 @@ def _connected(ips: Sequence[str], port: int, seconds: float) -> socket.socket:
 
 @final
 class PinnedConnection(http.client.HTTPSConnection):
-    def __init__(self, worker: WorkerAddress, resolve: Resolve, waits: Waits = WAITS) -> None:
+    def __init__(self, worker: MachineAddress, resolve: Resolve, waits: Waits = WAITS) -> None:
         self.tls: ssl.SSLContext = unverified_tls()
         super().__init__(worker.host, worker.port, timeout=waits.answer, context=self.tls)
-        self.worker: WorkerAddress = worker
+        self.worker: MachineAddress = worker
         self.resolve: Resolve = resolve
         self.waits: Waits = waits
 

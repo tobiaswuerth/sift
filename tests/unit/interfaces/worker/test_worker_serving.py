@@ -13,7 +13,7 @@ from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from sift.api.errors import InvalidRequestError, ModelUnavailableError, Problem, StoreUnavailableError
 from sift.api.events import Event, Lending, Phase, PhaseDone, PhaseStarted
-from sift.api.serving import ALL_INTERFACES, WORKER_PORT, Served, ServeWorker, WorkerAddress
+from sift.api.serving import ALL_INTERFACES, WORKER_PORT, MachineAddress, Served, ServeWorker
 from sift.inference.lent_ocr import LentOcr
 from sift.inference.loading import Deferred
 from sift.interfaces.server.handshakes import HANDSHAKE_SECONDS, SHUTDOWN_SECONDS, UNBOUND, HandshakesInTime
@@ -98,7 +98,7 @@ def test_the_worker_answers_where_it_is_told_and_says_that_address(settings: Set
 
 
 def test_the_worker_serves_its_own_machine_s_models_even_where_it_would_send_them_elsewhere(tmp_path: Path) -> None:
-    elsewhere = Settings(tmp_path, None, tmp_path, worker=WorkerAddress("elsewhere", WORKER_PORT, "t", "p"))
+    elsewhere = Settings(tmp_path, None, tmp_path, worker=MachineAddress("elsewhere", WORKER_PORT, "t", "p"))
     own = LEND.models(elsewhere)
     assert isinstance(own, Deferred)
     assert (own.model, own.reranker, own.built) == (elsewhere.embed_model, elsewhere.rerank_model, None)

@@ -11,7 +11,7 @@ from typing import cast
 
 import pytest
 
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
 from sift.inference.lent_ocr import LentOcr
 from sift.interfaces.cli.main import run
 from sift.settings import Settings
@@ -44,15 +44,15 @@ def models(tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
     return str(tiny), str(tiny.parent / "reranker")
 
 
-def shown_address(err: io.StringIO) -> WorkerAddress | None:
+def shown_address(err: io.StringIO) -> MachineAddress | None:
     found = KEY_SHOWN.search(err.getvalue())
-    return None if found is None else WorkerAddress(LOOPBACK, int(found[3]), found[1], found[2])
+    return None if found is None else MachineAddress(LOOPBACK, int(found[3]), found[1], found[2])
 
 
 def test_sift_worker_lends_this_machine_s_models_to_another_sift_and_keeps_its_key_out_of_its_log(
     settings: Settings, notes: Path, tmp_path: Path, models: tuple[str, str]
 ) -> None:
-    elsewhere = WorkerAddress("elsewhere.test", 8766, "t", "p")
+    elsewhere = MachineAddress("elsewhere.test", 8766, "t", "p")
     lending = dataclasses.replace(settings, embed_model=models[0], rerank_model=models[1], worker=elsewhere)
     out, err, asked = io.StringIO(), io.StringIO(), list[tuple[int, str, str]]()
 
@@ -109,7 +109,7 @@ def test_the_cli_says_a_worker_cannot_be_reached_without_its_key(settings: Setti
     indexed_notes(settings, notes)
     assert ran(settings, "index")[0] == 0
     port = nobody_listens()
-    unreachable = dataclasses.replace(settings, worker=WorkerAddress(LOOPBACK, port, "s3cret", "p1n"))
+    unreachable = dataclasses.replace(settings, worker=MachineAddress(LOOPBACK, port, "s3cret", "p1n"))
     code, out, err = ran(unreachable, "embed")
     assert (code, out, "s3cret" in err) == (1, "", False)
     _, said, fix, _ = err.split("\n")

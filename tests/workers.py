@@ -12,7 +12,7 @@ from typing import cast, final
 
 from sift.api.errors import ModelUnavailableError
 from sift.api.events import Event
-from sift.api.serving import ServeWorker, WorkerAddress
+from sift.api.serving import MachineAddress, ServeWorker
 from sift.inference.loading import PageReading, Resting
 from sift.inference.pinned import Resolve, addresses
 from sift.inference.remote import Remote
@@ -35,11 +35,11 @@ class LiveWorker:
     reached: list[Remote] = field(default_factory=list[Remote])
 
     @property
-    def address(self) -> WorkerAddress:
-        return WorkerAddress(LOOPBACK, self.running.port, self.running.key.token, self.running.key.pin)
+    def address(self) -> MachineAddress:
+        return MachineAddress(LOOPBACK, self.running.port, self.running.key.token, self.running.key.pin)
 
     def remote(
-        self, release: str = VERSION, address: WorkerAddress | None = None, resolve: Resolve = addresses
+        self, release: str = VERSION, address: MachineAddress | None = None, resolve: Resolve = addresses
     ) -> Remote:
         made = Remote(address or self.address, release, resolve)
         self.reached.append(made)
@@ -192,7 +192,7 @@ def canned(
     said: Mapping[str, str] | None = None,
     held: Mapping[str, threading.Event] | None = None,
     trickled: "Trickle | None" = None,
-) -> Generator[WorkerAddress]:
+) -> Generator[MachineAddress]:
     server = CannedServer((LOOPBACK, 0), CannedAnswers)
     server.answers, server.said, server.held, server.trickled = answers, said or {}, held or {}, trickled
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -202,7 +202,7 @@ def canned(
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield WorkerAddress(LOOPBACK, cast("tuple[str, int]", server.server_address)[1], key.token, key.pin)
+        yield MachineAddress(LOOPBACK, cast("tuple[str, int]", server.server_address)[1], key.token, key.pin)
     finally:
         server.shutdown()
         server.server_close()
