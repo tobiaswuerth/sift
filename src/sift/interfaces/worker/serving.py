@@ -13,7 +13,9 @@ from sift.api.serving import ALL_INTERFACES, Served, ServeWorker
 from sift.app.loading import prepared
 from sift.domain.codec.codes import width_of
 from sift.domain.text.embedding import RECIPE
-from sift.inference.loading import Resting
+from sift.inference.hub import OCR_MODEL
+from sift.inference.lent_ocr import lent_ocr
+from sift.inference.loading import PageReading, Resting
 from sift.interfaces.acts.acting import own_models
 from sift.interfaces.server.heads import HeadsInTime
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
@@ -52,10 +54,15 @@ def worker_served_until_stopped(running: WorkerServer) -> None:
     on_a_selector(running.server.serve(sockets=[running.socket]))
 
 
+def own_pages(settings: Settings) -> PageReading:
+    return lent_ocr(settings.gpus)
+
+
 @dataclass(frozen=True, slots=True)
 class Lend:
     run: Callable[[WorkerServer], None] = worker_served_until_stopped
     models: Callable[[Settings], Resting] = own_models
+    ocr: Callable[[Settings], PageReading] = own_pages
     machine: Callable[[], str] = socket.gethostname
     bind: Callable[[int, str], socket.socket] = bound
     grace_seconds: int = GRACE_SECONDS
@@ -78,7 +85,15 @@ def _said(settings: Settings, models: Resting, name: str, version: str) -> dict[
         "reranker": settings.rerank_model,
         "version": version,
         "recipe": RECIPE,
+        "ocr": OCR_MODEL,
     }
+
+
+def rested(models: Resting, pages: PageReading) -> Callable[[], bool]:
+    def released() -> bool:
+        return models.release_idle() | pages.release_idle()
+
+    return released
 
 
 @contextmanager
@@ -92,13 +107,15 @@ def lent(
         name = models.name
         prepared(report, (models.prepare, models.prepare_ranker))
         said = _said(settings, models, name, version)
+        pages = how.ocr(settings)
         with (
             how.bind(request.port, request.host) as listening,
             ThreadPoolExecutor(1, thread_name_prefix="sift-worker") as work,
-            resting(models.release_idle, how.idle_every),
+            ThreadPoolExecutor(1, thread_name_prefix="sift-ocr") as reading,
+            resting(rested(models, pages), how.idle_every),
         ):
             config = uvicorn.Config(
-                worker_app(Lent(key.token, models, said, work, how.refused_body_seconds)),
+                worker_app(Lent(key.token, models, said, work, how.refused_body_seconds, pages, reading)),
                 http=HeadsInTime,
                 ssl_certfile=str(key.certificate),
                 ssl_keyfile=str(key.private_key),

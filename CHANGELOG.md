@@ -6,6 +6,29 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+Scans are read wherever sift's models run: on a GPU if there is one, else on the CPU, or on a `sift worker`, which now
+reads scans as well as embedding and reranking for other machines. Two settings change, so this is a major release:
+`SIFT_OCR` takes `on` (the default) or `off`, and `SIFT_EMBED_REMOTE` is now `SIFT_WORKER`. The stores need no upgrade:
+the next `sift index` reads the scans sift 2 left unread for want of a GPU. Update a worker and the machines using it
+together: each refuses a sift of another major version.
+
+### Changed
+
+- **Breaking:** `SIFT_OCR` is `on` or `off`. `auto`, which read scans on a GPU only and skipped them elsewhere, is gone,
+  and a command run with it says to set `on` or `off`. `on`, the default, reads scans on a GPU if there is one, else on
+  the CPU, where a page takes minutes: `sift index` says so once, and `SIFT_OCR=off` skips scans. A GPU whose memory is
+  taken still makes a scan wait for it rather than be read on the CPU.
+- **Breaking:** `SIFT_EMBED_REMOTE` is now `SIFT_WORKER`; a command run with the old name says to rename it, and
+  `sift worker` prints the new one. Messages about a worker call it `worker`, no longer `embedding remote`.
+
+### Added
+
+- With `SIFT_WORKER` set, `sift index` and `reindex` send the pages of scans to the worker too, one at a time, and read
+  none on the machine using it. The worker reads them with its OCR model, on its GPU or else its CPU, on a thread of its
+  own so that embedding and reranking go on meanwhile, and lets the model go after 5 idle minutes. A scan it cannot read
+  now is read again by the next `sift index`, and a worker that failed is asked no more until then. The worker protocol
+  gains `POST /ocr`, and `GET /` names the `ocr` model.
+
 ## [2.3.0] - 2026-12-03
 
 A second, shorter try for a file whose reader hangs, and a note from a home process that outlived an update:

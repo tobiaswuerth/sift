@@ -24,7 +24,7 @@ def test_a_child_keeps_what_runs_it_and_the_session_s_folders_and_nothing_of_the
         "LOCALAPPDATA": "s",
         "SIFT_EMBED_MODEL": "",
         "SIFT_RERANK_MODEL": "",
-        "SIFT_EMBED_REMOTE": "",
+        "SIFT_WORKER": "",
         "SIFT_OCR": "",
         "SIFT_UPDATE_CHECK": "",
         "PYTHONIOENCODING": "utf-8",
@@ -39,4 +39,4 @@ def test_a_child_started_from_a_shell_full_of_settings_sees_sift_s_defaults(tmp_
     ran = subprocess.run(
         [sys.executable, "-c", shown], env=environment, capture_output=True, text=True, check=True, timeout=60
     )
-    assert ran.stdout.split() == ["auto", "False", "False", "None"]
+    assert ran.stdout.split() == ["on", "False", "False", "None"]

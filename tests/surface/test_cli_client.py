@@ -196,12 +196,12 @@ def test_a_setting_the_home_process_does_not_share_is_noted(settings: Settings, 
 
 def test_a_worker_the_home_process_sends_work_to_is_noted_without_its_key(settings: Settings, notes: Path) -> None:
     indexed_notes(settings, notes)
-    elsewhere = dataclasses.replace(settings, embed_remote=WorkerAddress("workstation", 8766, "s3cret", "p1n"))
+    elsewhere = dataclasses.replace(settings, worker=WorkerAddress("workstation", 8766, "s3cret", "p1n"))
     alone = ran(settings, "status")
     with running(elsewhere):
         noted = ran(settings, "status")
     fix = "  fix  stop sift serve to use yours, or start it again with them" + NEWLINE
-    said = " note  the home process uses SIFT_EMBED_REMOTE=https://workstation:8766" + NEWLINE
+    said = " note  the home process uses SIFT_WORKER=https://workstation:8766" + NEWLINE
     assert noted == (alone[0], alone[1], said + fix + alone[2])
 
 

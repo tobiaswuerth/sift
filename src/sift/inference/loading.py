@@ -104,6 +104,21 @@ class OcrModule(Protocol):
     def let_go(self, device: "Device") -> None: ...
 
 
+class PageReading(Protocol):
+    def page_text(self, picture: bytes) -> str: ...
+
+    def release_idle(self) -> bool: ...
+
+
+class PageReader(Protocol):
+    @property
+    def model(self) -> str: ...
+
+    def pages_text(self, pictures: Sequence[bytes]) -> list[str]: ...
+
+    def close(self) -> None: ...
+
+
 def ocr_module() -> OcrModule:
     return _models_module(OCR, OcrModule)
 

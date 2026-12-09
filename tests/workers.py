@@ -9,9 +9,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import cast, final
 
+from sift.api.errors import ModelUnavailableError
 from sift.api.events import Event
 from sift.api.serving import ServeWorker, WorkerAddress
-from sift.inference.loading import Resting
+from sift.inference.loading import PageReading, Resting
 from sift.inference.remote import Remote, Resolve, addresses, unverified_tls
 from sift.interfaces.worker.keys import WorkerKey
 from sift.interfaces.worker.serving import Lend, WorkerServer, lent, worker_served_until_stopped
@@ -50,11 +51,36 @@ class LiveWorker:
         return all(each.transport.is_closing() for each in self.running.server.server_state.connections)
 
 
-def offered(models: Resting) -> Callable[[Settings], Resting]:
-    def given(_settings: Settings) -> Resting:
-        return models
+@dataclass(slots=True)
+class FakePages:
+    read: list[bytes] = field(default_factory=list[bytes])
+    threads: list[str] = field(default_factory=list[str])
+    unavailable: ModelUnavailableError | None = None
+    hold: threading.Event | None = None
+    started: threading.Event = field(default_factory=threading.Event)
+    idle: bool = False
+    rests: int = 0
 
-    return given
+    def page_text(self, picture: bytes) -> str:
+        self.threads.append(threading.current_thread().name)
+        self.started.set()
+        if self.hold is not None:
+            assert self.hold.wait(30), "the page was held for 30 s"
+        if self.unavailable is not None:
+            raise self.unavailable
+        self.read.append(picture)
+        return f"read {len(picture)} bytes"
+
+    def release_idle(self) -> bool:
+        self.rests += 1
+        return self.idle
+
+
+def offered[T](given: T) -> Callable[[Settings], T]:
+    def made(_settings: Settings) -> T:
+        return given
+
+    return made
 
 
 @contextmanager
@@ -70,11 +96,14 @@ def started(running: WorkerServer) -> Generator[None]:
 
 
 @contextmanager
-def working(settings: Settings, models: Resting, version: str = VERSION, how: Lend = QUICK) -> Generator[LiveWorker]:
+def working(
+    settings: Settings, models: Resting, version: str = VERSION, how: Lend = QUICK, pages: PageReading | None = None
+) -> Generator[LiveWorker]:
     heard = list[Event]()
     asked = ServeWorker(port=0, host=LOOPBACK)
+    lending = replace(how, models=offered(models), ocr=offered(pages or FakePages()))
     with (
-        lent(settings, asked, version, heard.append, replace(how, models=offered(models))) as running,
+        lent(settings, asked, version, heard.append, lending) as running,
         started(running),
     ):
         live = LiveWorker(running, heard)

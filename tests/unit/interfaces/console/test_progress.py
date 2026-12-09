@@ -79,7 +79,7 @@ def test_a_worker_says_where_it_is_reached_and_shows_its_key_where_secrets_may_b
     lent = Lending("workstation", 8766, "t0ken.p1n")
     logged = shown(View(), lent, 0.0, LOOKS)[1]
     screen = shown(View(), lent, 0.0, Looks(PLAIN, "linux", shows_secrets=True))[1]
-    remote = "  set  SIFT_EMBED_REMOTE=https://{key}@workstation:8766  on the machines that send it work"
+    remote = "  set  SIFT_WORKER=https://{key}@workstation:8766  on the machines that send it work"
     keep = " keep  the key private: it lets a machine use this worker; it is shown here alone, not in the log"
     lines = (" lend  https://workstation:8766", remote, keep, " stop  Ctrl+C stops it")
     assert logged == tuple(line.format(key="<key>") for line in lines)
@@ -90,7 +90,7 @@ def test_with_colour_a_worker_paints_where_its_address_is_set_rather_than_writin
     lent = Lending("work\x1bstation", 8766, "t0ken.p1n")
     remote = shown(View(), lent, 0.0, Looks(Style(colour=True), "linux"))[1][1]
     elsewhere = "\x1b[2mon the machines that send it work\x1b[0m"
-    assert remote == f"  set  SIFT_EMBED_REMOTE=https://<key>@work\\x1bstation:8766  {elsewhere}"
+    assert remote == f"  set  SIFT_WORKER=https://<key>@work\\x1bstation:8766  {elsewhere}"
 
 
 def test_with_colour_labels_and_secondary_parts_are_painted() -> None:

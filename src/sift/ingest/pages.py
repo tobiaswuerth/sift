@@ -1,12 +1,16 @@
 import io
 
 import pypdfium2
+from PIL import Image
 
-from sift.domain.text.scans import MOST_PAGES, page_scale
+from sift.domain.text.scans import LONGEST, MOST_PAGES, page_scale
 from sift.ingest.pictured import Pages, Pictured, Unpictured
 
 PICTURED_AS = "PNG"
 COLOURS = "RGB"
+PNG_SIGNATURE = bytes([137, 80, 78, 71, 13, 10, 26, 10])
+HEADER = b"IHDR"
+SIDE_BYTES = 4
 
 
 def _pictured(page: pypdfium2.PdfPage) -> bytes:
@@ -40,3 +44,23 @@ def pages(raw: bytes, most: int = MOST_PAGES) -> Pictured:
         return _all_pages(pdf, most)
     finally:
         pdf.close()
+
+
+def _sides(picture: bytes) -> tuple[int, int] | None:
+    if picture[:8] != PNG_SIGNATURE or picture[12:16] != HEADER:
+        return None
+    return int.from_bytes(picture[16 : 16 + SIDE_BYTES]), int.from_bytes(picture[20 : 20 + SIDE_BYTES])
+
+
+def fits_a_page(picture: bytes) -> bool:
+    sides = _sides(picture)
+    if sides is None or max(sides) > LONGEST:
+        return False
+    try:
+        with Image.open(io.BytesIO(picture), formats=(PICTURED_AS,)) as opened:
+            opened.verify()
+        with Image.open(io.BytesIO(picture), formats=(PICTURED_AS,)) as opened:
+            opened.load()
+    except (OSError, SyntaxError):
+        return False
+    return True

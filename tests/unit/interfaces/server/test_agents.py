@@ -297,7 +297,7 @@ def test_an_agent_searches_by_meaning_through_the_worker_the_home_process_sends_
     with working(lent_settings, Hashed()) as worker:
         embed(home.home, EmbedCollections(), quiet, worker.remote())
         before = worker.requests()
-        with running(dataclasses.replace(home, embed_remote=worker.address)) as server:
+        with running(dataclasses.replace(home, worker=worker.address)) as server:
             called = result(server, "tools/call", asking)
         asked_there = worker.requests() - before
     hits = cast("list[Message]", cast("Message", called["structuredContent"])["hits"])
@@ -306,10 +306,10 @@ def test_an_agent_searches_by_meaning_through_the_worker_the_home_process_sends_
 
 def test_a_worker_the_home_process_cannot_reach_is_said_to_the_agent(home: Settings) -> None:
     port = nobody_listens()
-    unreachable = dataclasses.replace(home, embed_remote=WorkerAddress(LOOPBACK, port, "s3cret", "p1n"))
+    unreachable = dataclasses.replace(home, worker=WorkerAddress(LOOPBACK, port, "s3cret", "p1n"))
     with running(unreachable) as server:
         called = result(server, "tools/call", {"name": "search", "arguments": {"query": "halo", "mode": "semantic"}})
     (said,) = cast("list[Message]", called["content"])
     text = cast("str", said["text"])
     assert (called["isError"], "s3cret" in text) == (True, False)
-    assert text.startswith(f"embedding remote https://{LOOPBACK}:{port} is unreachable or failed: ")
+    assert text.startswith(f"worker https://{LOOPBACK}:{port} is unreachable or failed: ")

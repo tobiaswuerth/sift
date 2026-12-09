@@ -21,10 +21,11 @@ from sift.app.collections import add
 from sift.app.embedding import embed
 from sift.inference.loading import Deferred
 from sift.inference.remote import Remote
+from sift.inference.worker_ocr import RemoteOcr
 from sift.interfaces.acts import collections, indexing, jobs, links, searching
 from sift.interfaces.acts.acting import Act, Acting, fresh_models, no_job
 from sift.interfaces.acts.collections import BROWSE, GET, STATUS
-from sift.interfaces.acts.indexing import REINDEX
+from sift.interfaces.acts.indexing import REINDEX, readers_of
 from sift.interfaces.acts.jobs import JOBS
 from sift.interfaces.acts.links import LINKS, UNRESOLVED
 from sift.interfaces.acts.searching import MENTIONS, QUERY, SEARCH, SIMILAR, VSEARCH
@@ -235,11 +236,25 @@ def test_files_reindexed_in_a_collection_never_embedded_never_ask_the_models(tmp
 
 def test_the_models_are_this_machine_s_unless_a_worker_is_named(tmp_path: Path) -> None:
     here = Settings(home=tmp_path, user=None, cwd=tmp_path)
-    there = dataclasses.replace(here, embed_remote=WorkerAddress("workstation", 8766, "t", "p"))
+    there = dataclasses.replace(here, worker=WorkerAddress("workstation", 8766, "t", "p"))
     local, remote = fresh_models(here), fresh_models(there)
     assert isinstance(local, Deferred)
     assert isinstance(remote, Remote)
-    assert ((local.model, local.reranker), remote.worker) == ((here.embed_model, here.rerank_model), there.embed_remote)
+    assert ((local.model, local.reranker), remote.worker) == ((here.embed_model, here.rerank_model), there.worker)
+
+
+def test_scans_are_read_here_unless_a_worker_is_named(tmp_path: Path) -> None:
+    here = Settings(home=tmp_path, user=None, cwd=tmp_path, gpus="1")
+    there = dataclasses.replace(here, worker=WorkerAddress("workstation", 8766, "t", "p"))
+    local, elsewhere = (
+        readers_of(Acting(each, quiet, float, Hashed, Audience.PEOPLE)).scanning for each in (here, there)
+    )
+    assert (local.setting, local.gpus, local.worker) == (here.ocr, "1", None)
+    assert elsewhere.worker is not None
+    reader = elsewhere.worker()
+    assert isinstance(reader, RemoteOcr)
+    assert reader.worker == there.worker
+    reader.close()
 
 
 SEARCH_ACTS: dict[str, Callable[[Acting], SearchResult]] = {

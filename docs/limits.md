@@ -84,6 +84,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.inference.batches` | `MOST_BATCHES_AHEAD` | `2` |
 | `sift.inference.batches` | `WAITED_SECONDS` | `600.0` |
 | `sift.inference.hub` | `STAMP_BYTES` | `8` |
+| `sift.inference.lent_ocr` | `IDLE_SECONDS` | `300.0` |
 | `sift.inference.local` | `MOST_TOKENS` | `1024` |
 | `sift.inference.local` | `MOST_CHARS_PER_TOKEN` | `8` |
 | `sift.inference.local` | `IDLE_SECONDS` | `300.0` |
@@ -92,12 +93,14 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.inference.remote` | `ANSWER_SECONDS` | `600.0` |
 | `sift.inference.remote` | `SHOWN_BYTES` | `200` |
 | `sift.inference.remote` | `HALF_BYTES` | `2` |
+| `sift.inference.worker_ocr` | `OCR_ANSWER_SECONDS` | `1800.0` |
 | `sift.ingest.converter` | `MOST_COMPRESSION` | `10_000` |
 | `sift.ingest.feed` | `MOST_LOOKED_AHEAD` | `1_000` |
 | `sift.ingest.files` | `PIECE_BYTES` | `64 << 10` |
 | `sift.ingest.ignore` | `MOST_IGNORE_BYTES` | `1 << 20` |
 | `sift.ingest.links` | `MOST_HOPS` | `40` |
 | `sift.ingest.mail` | `MOST_NESTED` | `50` |
+| `sift.ingest.pages` | `SIDE_BYTES` | `4` |
 | `sift.ingest.readers` | `MOST_TEXT` | `100_000_000` |
 | `sift.ingest.records` | `MARK_BYTES` | `4` |
 | `sift.ingest.sandbox` | `MOST_WORKERS` | `30` |

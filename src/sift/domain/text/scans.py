@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 from dataclasses import replace
 from enum import Enum
@@ -18,19 +19,19 @@ OCR_FIELD = "ocr"
 
 class OcrSetting(Enum):
     OFF = "off"
-    AUTO = "auto"
     ON = "on"
 
 
-READ_IN_ORDER = (OcrSetting.OFF, OcrSetting.AUTO, OcrSetting.ON)
-
-
-def reads_more(now: OcrSetting, before: OcrSetting) -> bool:
-    return READ_IN_ORDER.index(now) > READ_IN_ORDER.index(before)
+SIFT_2_WITHOUT_A_GPU = "auto"
+SKIPPED_UNDER = frozenset({OcrSetting.OFF.value, SIFT_2_WITHOUT_A_GPU})
 
 
 def page_scale(width: float, height: float) -> float:
-    return min(DPI / POINTS_AN_INCH, LONGEST / max(width, height))
+    longest = max(width, height)
+    scale = min(DPI / POINTS_AN_INCH, LONGEST / longest)
+    while math.ceil(longest * scale) > LONGEST:
+        scale = math.nextafter(scale, 0)
+    return scale
 
 
 def worth_reading(width: int, height: int, darkest: int, lightest: int) -> bool:
@@ -95,12 +96,10 @@ def read_scan(scan: Document, pages: Sequence[str], model: str) -> Document | No
     return replace(scan, title=storable(title), fields=fields, text=text, chunks=chunks(text))
 
 
-def _setting_of(written: str) -> OcrSetting:
-    found = next((each for each in OcrSetting if each.value == written), None)
-    if found is None:
-        raise DamagedError(f"the store holds a scan left unread under SIFT_OCR {written!r}, which this sift knows not")
-    return found
-
-
 def reads_skipped(now: OcrSetting, skipped_under: str | None) -> bool:
-    return skipped_under is not None and reads_more(now, _setting_of(skipped_under))
+    if skipped_under is None:
+        return False
+    if skipped_under not in SKIPPED_UNDER:
+        said = f"the store holds a scan left unread under SIFT_OCR {skipped_under!r}, which this sift knows not"
+        raise DamagedError(said)
+    return now is OcrSetting.ON

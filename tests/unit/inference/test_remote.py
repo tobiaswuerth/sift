@@ -41,11 +41,6 @@ NOTES = {
 
 
 @pytest.fixture
-def lent_settings(tmp_path: Path) -> Settings:
-    return Settings(home=tmp_path / "worker", user=None, cwd=tmp_path, state=tmp_path / "worker-state")
-
-
-@pytest.fixture
 def worker(lent_settings: Settings) -> Generator[LiveWorker]:
     with working(lent_settings, Hashed()) as live:
         yield live
@@ -101,14 +96,14 @@ def test_a_worker_whose_name_has_no_address_this_python_reaches_is_said_so(worke
         return [(socket.AF_INET6, 0)]
 
     remote = worker.remote(address=replace(worker.address, host="workstation.test"), resolve=names)
-    said = "embedding remote workstation.test resolves to no address this Python can connect to"
+    said = "worker workstation.test resolves to no address this Python can connect to"
     with pytest.raises(ModelUnavailableError, match=re.escape(said)):
         remote.prepare()
 
 
 def test_a_worker_is_known_by_its_certificate_before_anything_is_sent(worker: LiveWorker) -> None:
     posing = worker.remote(address=replace(worker.address, pin="A" * 43))
-    said = f"embedding remote {worker.address.address} shows another certificate than its key: not that worker"
+    said = f"worker {worker.address.address} shows another certificate than its key: not that worker"
     with pytest.raises(ModelUnavailableError, match=re.escape(said)):
         posing.encode(TEXTS, query=False)
     assert worker.requests() == 0
@@ -128,8 +123,8 @@ def test_a_wrong_token_is_refused_and_the_key_never_said(worker: LiveWorker) -> 
     with pytest.raises(ModelUnavailableError) as refused:
         wrong.prepare()
     assert (refused.value.message, refused.value.remedy) == (
-        f"embedding remote {worker.address.address} refused the key",
-        "copy the address the worker prints into SIFT_EMBED_REMOTE again",
+        f"worker {worker.address.address} refused the key",
+        "copy the address the worker prints into SIFT_WORKER again",
     )
 
 
@@ -142,7 +137,7 @@ def test_a_worker_whose_models_fail_says_so(lent_settings: Settings) -> None:
             return super().encode(texts, query=query)
 
     with working(lent_settings, Failing()) as worker:
-        said = f"embedding remote {worker.address.address} answered 500: Internal Server Error"
+        said = f"worker {worker.address.address} answered 500: Internal Server Error"
         with pytest.raises(ModelUnavailableError, match=re.escape(said)):
             worker.remote().encode(["fails"], query=False)
 
@@ -150,11 +145,11 @@ def test_a_worker_whose_models_fail_says_so(lent_settings: Settings) -> None:
 def test_an_unreachable_worker_is_said_so_without_its_key() -> None:
     port = nobody_listens()
     remote = Remote(WorkerAddress(LOOPBACK, port, "s3cret", "p1n"), VERSION)
-    with pytest.raises(ModelUnavailableError, match=re.escape(f"embedding remote https://{LOOPBACK}:{port} is")) as e:
+    with pytest.raises(ModelUnavailableError, match=re.escape(f"worker https://{LOOPBACK}:{port} is")) as e:
         remote.prepare()
     assert ("s3cret" in str(e.value), e.value.remedy) == (
         False,
-        "start the worker on that machine and let it through its firewall, or unset SIFT_EMBED_REMOTE",
+        "start the worker on that machine and let it through its firewall, or unset SIFT_WORKER",
     )
 
 
@@ -203,7 +198,7 @@ def test_an_answer_that_fits_no_request_is_said_so(tmp_path: Path, path: str, an
         remote = Remote(address, VERSION)
         ranking = partial(remote.rerank, "q", ["a", "b"])
         asking = ranking if path == "/rerank" else partial(remote.encode, ["a", "b"], query=False)
-        told = f"embedding remote {address.address} answered {said}: not what this sift asked it for"
+        told = f"worker {address.address} answered {said}: not what this sift asked it for"
         with pytest.raises(ModelUnavailableError, match=re.escape(told)):
             asking()
 
@@ -218,7 +213,7 @@ def test_a_worker_started_again_with_another_model_is_noticed_at_its_next_vector
         said[MODEL_HEADER] = "another%2Fembedder"
         with pytest.raises(ModelUnavailableError) as changed:
             remote.encode(["a", "b"], query=False)
-        told = f"embedding remote {address.address} embeds with another/embedder now, not with an/embedder as before"
+        told = f"worker {address.address} embeds with another/embedder now, not with an/embedder as before"
         assert (changed.value.message, changed.value.remedy) == (
             told,
             "ask again: this sift then takes the worker's model as it is now",
@@ -232,7 +227,7 @@ def test_vectors_a_worker_sends_without_naming_their_model_are_refused(tmp_path:
     answers = {"/": (200, json.dumps(ABOUT).encode()), "/embed": (200, np.zeros((2, 4), np.float16).tobytes())}
     with canned(worker_key(tmp_path), answers) as address:
         remote = Remote(address, VERSION)
-        told = f"embedding remote {address.address} answered vectors without the name of their model"
+        told = f"worker {address.address} answered vectors without the name of their model"
         with pytest.raises(ModelUnavailableError, match=re.escape(told)):
             remote.encode(["a", "b"], query=False)
         remote.close()
@@ -251,7 +246,7 @@ def test_a_worker_that_makes_vectors_another_way_is_refused(tmp_path: Path) -> N
     other = {"/": (200, json.dumps({**ABOUT, "recipe": 99}).encode())}
     with canned(worker_key(tmp_path), other) as address, pytest.raises(ModelUnavailableError) as refused:
         Remote(address, VERSION).prepare()
-    told = f"embedding remote {address.address} makes passages into vectors another way (recipe 99, here {RECIPE})"
+    told = f"worker {address.address} makes passages into vectors another way (recipe 99, here {RECIPE})"
     assert refused.value.message == told
 
 
@@ -260,7 +255,7 @@ def test_a_worker_s_error_cut_inside_a_character_is_said_as_far_as_it_reads(tmp_
     with canned(worker_key(tmp_path), cut) as address, pytest.raises(ModelUnavailableError) as failed:
         Remote(address, VERSION).prepare()
     shown = f"{'x' * 199}\N{REPLACEMENT CHARACTER}"
-    assert failed.value.message == f"embedding remote {address.address} answered 502: {shown}"
+    assert failed.value.message == f"worker {address.address} answered 502: {shown}"
 
 
 def test_searches_embed_and_rerank_on_the_worker_as_they_would_here(tmp_path: Path, worker: LiveWorker) -> None:
@@ -338,9 +333,7 @@ def test_a_worker_that_takes_the_connection_and_says_nothing_is_given_up_on_with
         thread = threading.Thread(target=asked, args=(Remote(mute, VERSION, waits=Waits(connect=0.2)),), daemon=True)
         thread.start()
         joined(thread)
-    assert [each.message.split(": ")[0] for each in failed] == [
-        f"embedding remote {mute.address} is unreachable or failed"
-    ]
+    assert [each.message.split(": ")[0] for each in failed] == [f"worker {mute.address} is unreachable or failed"]
 
 
 def test_vectors_of_a_worker_that_are_no_unit_vectors_are_refused(tmp_path: Path) -> None:
@@ -348,7 +341,7 @@ def test_vectors_of_a_worker_that_are_no_unit_vectors_are_refused(tmp_path: Path
     answers = {"/": (200, json.dumps(ABOUT).encode()), "/embed": (200, long)}
     with canned(worker_key(tmp_path), answers, EMBEDDER) as address:
         remote = Remote(address, VERSION)
-        told = f"embedding remote {address.address} answered a vector of length 50, not 1"
+        told = f"worker {address.address} answered a vector of length 50, not 1"
         with pytest.raises(ModelUnavailableError, match=re.escape(told)):
             remote.encode(["a", "b"], query=False)
         remote.close()
@@ -358,7 +351,7 @@ def test_a_worker_whose_vectors_are_wider_than_sift_codes_is_refused(tmp_path: P
     wide = {"/": (200, json.dumps({**ABOUT, "width": 70_000}).encode())}
     with canned(worker_key(tmp_path), wide) as address, pytest.raises(ModelUnavailableError) as refused:
         Remote(address, VERSION).prepare()
-    told = f"embedding remote {address.address} embeds with an/embedder, whose vectors hold 70,000 numbers"
+    told = f"worker {address.address} embeds with an/embedder, whose vectors hold 70,000 numbers"
     assert (refused.value.message, refused.value.remedy) == (
         f"{told}: sift codes at most 65,535",
         "lend a model whose vectors hold fewer numbers",
@@ -370,4 +363,4 @@ def test_a_wrong_token_on_a_whole_batch_to_rerank_is_refused_as_well(worker: Liv
     passages = [f"passage {n} " + "brush strokes on canvas " * 400 for n in range(MOST_TEXTS)]
     with pytest.raises(ModelUnavailableError) as refused:
         wrong.rerank("brush strokes", passages)
-    assert refused.value.message == f"embedding remote {worker.address.address} refused the key"
+    assert refused.value.message == f"worker {worker.address.address} refused the key"

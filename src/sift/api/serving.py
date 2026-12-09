@@ -19,11 +19,9 @@ ALL_INTERFACES = "0.0.0.0"
 HOST_LENGTH = Length(1, 253)
 LENT_PORT = "the port to answer other machines on, 0 for any free one"
 LENT_HOST = "the address of this machine to answer on, 0.0.0.0 for every one it has, 127.0.0.1 for itself alone"
-EMBED_REMOTE_VARIABLE = "SIFT_EMBED_REMOTE"
-NOT_AN_ADDRESS = f"{EMBED_REMOTE_VARIABLE} is no address a worker prints"
-ADDRESS_REMEDY = (
-    f"set {EMBED_REMOTE_VARIABLE} to the https://<key>@<machine>:<port> address the worker prints, or unset it"
-)
+WORKER_VARIABLE = "SIFT_WORKER"
+NOT_AN_ADDRESS = f"{WORKER_VARIABLE} is no address a worker prints"
+ADDRESS_REMEDY = f"set {WORKER_VARIABLE} to the https://<key>@<machine>:<port> address the worker prints, or unset it"
 SECURE = "https"
 ROOT_PATHS = frozenset({"", "/"})
 
@@ -88,9 +86,9 @@ def worker_address(written: str) -> WorkerAddress:
     try:
         parts = urlsplit(written)
     except ValueError:
-        raise InvalidRequestError(NOT_AN_ADDRESS, ADDRESS_REMEDY, EMBED_REMOTE_VARIABLE) from None
+        raise InvalidRequestError(NOT_AN_ADDRESS, ADDRESS_REMEDY, WORKER_VARIABLE) from None
     token, _, pin = (parts.username or "").partition(".")
     port = _port(parts)
     if parts.scheme != SECURE or not (parts.hostname and token and pin and port and _bare(parts)):
-        raise InvalidRequestError(NOT_AN_ADDRESS, ADDRESS_REMEDY, EMBED_REMOTE_VARIABLE)
+        raise InvalidRequestError(NOT_AN_ADDRESS, ADDRESS_REMEDY, WORKER_VARIABLE)
     return WorkerAddress(parts.hostname, port, token, pin)

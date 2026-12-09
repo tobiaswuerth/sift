@@ -5,7 +5,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import cast, override
 
 import pytest
 import uvicorn
@@ -14,6 +14,7 @@ from uvicorn.protocols.http.h11_impl import H11Protocol
 from sift.api.errors import InvalidRequestError, ModelUnavailableError, Problem, StoreUnavailableError
 from sift.api.events import Event, Lending, Phase, PhaseDone, PhaseStarted
 from sift.api.serving import ALL_INTERFACES, WORKER_PORT, Served, ServeWorker, WorkerAddress
+from sift.inference.lent_ocr import LentOcr
 from sift.inference.loading import Deferred
 from sift.inference.remote import unverified_tls
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
@@ -29,6 +30,8 @@ from sift.interfaces.worker.serving import (
     WorkerServer,
     lend,
     lent,
+    own_pages,
+    rested,
 )
 from sift.settings import Settings
 from tests.models import Hashed
@@ -44,7 +47,7 @@ from tests.unit.interfaces.server.test_connections import (
 )
 from tests.unit.interfaces.server.test_listening import few, only_the_one_past_the_most_closed
 from tests.waits import until
-from tests.workers import LOOPBACK, QUICK, offered, started, working
+from tests.workers import LOOPBACK, QUICK, FakePages, offered, started, working
 
 HERE = ServeWorker(port=0, host=LOOPBACK)
 
@@ -98,7 +101,7 @@ def test_the_worker_answers_where_it_is_told_and_says_that_address(settings: Set
 
 
 def test_the_worker_serves_its_own_machine_s_models_even_where_it_would_send_them_elsewhere(tmp_path: Path) -> None:
-    elsewhere = Settings(tmp_path, None, tmp_path, embed_remote=WorkerAddress("elsewhere", WORKER_PORT, "t", "p"))
+    elsewhere = Settings(tmp_path, None, tmp_path, worker=WorkerAddress("elsewhere", WORKER_PORT, "t", "p"))
     own = LEND.models(elsewhere)
     assert isinstance(own, Deferred)
     assert (own.model, own.reranker, own.built) == (elsewhere.embed_model, elsewhere.rerank_model, None)
@@ -284,3 +287,22 @@ def test_a_peer_that_never_reads_leaves_the_worker_once_the_close_deadline_it_wa
         for each in sent:
             unread.sendall(each)
         assert until(lambda: worker.connections() == set(), SHUTDOWN_SECONDS * 3 / 4)
+
+
+class AtRest(Hashed):
+    @override
+    def release_idle(self) -> bool:
+        return True
+
+
+@pytest.mark.parametrize("models_idle, pages_idle", [(True, False), (False, True), (False, False)])
+def test_an_idle_worker_lets_go_of_its_models_and_its_ocr_alike(*, models_idle: bool, pages_idle: bool) -> None:
+    pages = FakePages(idle=pages_idle)
+    models = AtRest() if models_idle else Hashed()
+    assert (rested(models, pages)(), pages.rests) == (models_idle or pages_idle, 1)
+
+
+def test_a_worker_reads_scans_with_the_gpus_cuda_may_use(tmp_path: Path) -> None:
+    pages = own_pages(Settings(tmp_path, None, tmp_path, gpus="1"))
+    assert isinstance(pages, LentOcr)
+    assert pages.gpus == "1"

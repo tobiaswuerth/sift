@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import hmac
 import json
 from collections.abc import Awaitable, Callable, Mapping
@@ -16,11 +17,14 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from sift.api.errors import ModelUnavailableError
 from sift.domain.arrays import floats
 from sift.domain.text.decoding import encodable
 from sift.domain.text.json_values import deeper_than
-from sift.inference.loading import Resting
-from sift.inference.remote import EMBED, INFO, MODEL_HEADER, MOST_TEXTS, RERANK
+from sift.domain.text.scans import LONGEST
+from sift.inference.loading import PageReading, Resting
+from sift.inference.remote import EMBED, INFO, MODEL_HEADER, MOST_TEXTS, OCR, RERANK
+from sift.ingest.pages import fits_a_page
 from sift.interfaces.server.app import CLOSING, TOO_LONG_BODY, UnreadBody, body_of, drained
 
 MOST_BODY = 32 << 20
@@ -31,6 +35,8 @@ OCTETS = "application/octet-stream"
 WRONG_KEY = "wrong key"
 EMBED_SHAPE = 'send {"texts": [...], "query": false}'
 RERANK_SHAPE = 'send {"query": "...", "texts": [...]}'
+OCR_SHAPE = 'send {"picture": "<one page as a PNG, in base64>"}'
+NOT_A_PAGE = f"send one page as a PNG at most {LONGEST:,} pixels a side"
 TOO_LONG = f"send at most {MOST_BODY:,} bytes at a time"
 
 
@@ -41,6 +47,8 @@ class Lent:
     said: Mapping[str, object]
     work: ThreadPoolExecutor
     refused_body_seconds: float
+    pages: PageReading
+    reading: ThreadPoolExecutor
 
     @property
     def model(self) -> str:
@@ -82,6 +90,15 @@ async def _asked(request: Request) -> dict[str, object] | Response:
     except ValueError:
         read = None
     return cast("dict[str, object]", read) if isinstance(read, dict) else {}
+
+
+def _picture(value: object) -> bytes | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return base64.b64decode(value, validate=True)
+    except ValueError:
+        return None
 
 
 def _too_many(texts: list[str]) -> Response | None:
@@ -126,11 +143,37 @@ async def rerank_answered(lent: Lent, request: Request) -> Response:
     return JSONResponse({"scores": floats(scores)})
 
 
+def _page_read(pages: PageReading, picture: bytes) -> str | None:
+    return pages.page_text(picture) if fits_a_page(picture) else None
+
+
+async def ocr_answered(lent: Lent, request: Request) -> Response:
+    asked = await _asked(request)
+    if isinstance(asked, Response):
+        return asked
+    picture = _picture(asked.get("picture"))
+    if picture is None:
+        return PlainTextResponse(OCR_SHAPE, status_code=400)
+    try:
+        text = await asyncio.wrap_future(lent.reading.submit(partial(_page_read, lent.pages, picture)))
+    except ModelUnavailableError as error:
+        return PlainTextResponse(f"{error.message}; {error.remedy}", status_code=503)
+    if text is None:
+        return PlainTextResponse(NOT_A_PAGE, status_code=400)
+    return JSONResponse({"text": text})
+
+
 def worker_app(lent: Lent) -> Starlette:
     info: Callable[[Request], Awaitable[Response]] = partial(info_answered, lent)
     embed: Callable[[Request], Awaitable[Response]] = partial(embed_answered, lent)
     rerank: Callable[[Request], Awaitable[Response]] = partial(rerank_answered, lent)
+    ocr: Callable[[Request], Awaitable[Response]] = partial(ocr_answered, lent)
     return Starlette(
-        routes=[Route(INFO, info), Route(EMBED, embed, methods=["POST"]), Route(RERANK, rerank, methods=["POST"])],
+        routes=[
+            Route(INFO, info),
+            Route(EMBED, embed, methods=["POST"]),
+            Route(RERANK, rerank, methods=["POST"]),
+            Route(OCR, ocr, methods=["POST"]),
+        ],
         middleware=[Middleware(Admitting, lent=lent)],
     )

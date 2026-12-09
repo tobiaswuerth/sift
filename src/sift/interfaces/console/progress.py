@@ -14,7 +14,7 @@ from sift.api.events import (
     PhaseDone,
     PhaseStarted,
 )
-from sift.api.serving import EMBED_REMOTE_VARIABLE
+from sift.api.serving import WORKER_VARIABLE
 from sift.interfaces.console.shell import command
 from sift.interfaces.console.style import Style, Tone, paint
 from sift.interfaces.console.text import fitted, labelled, printable
@@ -122,7 +122,7 @@ def _done(finished: Finished, view: View, now: float, looks: Looks) -> tuple[str
 def _lent(lending: Lending, looks: Looks) -> tuple[str, ...]:
     machine, style = printable(lending.machine), looks.style
     key = printable(lending.key) if looks.shows_secrets else KEY_SHOWN_NOT
-    remote = f"{EMBED_REMOTE_VARIABLE}=https://{key}@{machine}:{lending.port}"
+    remote = f"{WORKER_VARIABLE}=https://{key}@{machine}:{lending.port}"
     return (
         labelled("lend", f"https://{machine}:{lending.port}", Tone.STRONG, style),
         labelled("set", remote) + f"  {paint(SET_ELSEWHERE, Tone.SECONDARY, style)}",
