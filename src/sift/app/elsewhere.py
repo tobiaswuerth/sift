@@ -79,7 +79,7 @@ def narrowed(home: Path, request: Options, audience: Audience, *, others: bool) 
 
 
 def _left_out(target: MachineTarget) -> tuple[str, ...]:
-    return () if target.named else tuple(sorted(target.connection.inactive))
+    return tuple(sorted(target.connection.inactive))
 
 
 @dataclass(slots=True, eq=False)
@@ -143,7 +143,7 @@ class Elsewhere:
 
     def _scored_here(self, found: list[SharedCandidate]) -> list[SharedCandidate]:
         if self.rescored is None or not found:
-            return found
+            return [replace(one, cosine=None) for one in found]
         scores = self.rescored([one.text or one.title for one in found])
         return [replace(one, score=score, cosine=score) for one, score in zip(found, scores, strict=True)]
 

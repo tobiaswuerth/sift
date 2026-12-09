@@ -69,6 +69,10 @@ def test_a_collection_of_another_machine_deactivated_is_left_out_until_activated
         assert deactivate(here, DeactivateCollections(("laptop:notes", "LAPTOP:notes"))) == switched
         left = search(here, SearchKeywords("robot"), watching())
         assert (ids(left), left.searched) == (["laptop:secret/robots.md", "mine/robot.md"], 2)
+        deactivate(here, DeactivateCollections(("laptop:secret",)))
+        none = search(here, SearchKeywords("robot"), watching())
+        assert (ids(none), none.searched) == (["mine/robot.md"], 1)
+        activate(here, ActivateCollections(("laptop:secret",)))
         with pytest.raises(InvalidRequestError, match="the collection laptop:'notes' is inactive"):
             search(here, SearchKeywords("robot", collections=("laptop:notes",)), watching())
         with pytest.raises(InvalidRequestError, match="the collection laptop:'Notes' is inactive"):

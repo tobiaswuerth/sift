@@ -1,3 +1,4 @@
+import dataclasses
 from pathlib import Path
 from typing import Literal, override
 
@@ -37,6 +38,7 @@ from tests.files import write
 from tests.homes import indexed, quiet
 from tests.machines import Away, Meeting, connected, ids, served, watching
 from tests.models import Hashed
+from tests.workers import working
 
 
 def test_a_keyword_search_finds_in_the_collections_other_machines_share_too(there: Settings, here: Path) -> None:
@@ -270,3 +272,45 @@ def test_as_many_results_as_a_search_may_ask_for_are_asked_of_other_machines_too
     with connected(there, here):
         found = search(here, SearchKeywords("robot", k=10_000), watching())
     assert len(found.hits) == 3
+
+
+def test_a_collection_named_there_is_searched_alone_though_others_there_are_deactivated_here(
+    there: Settings, here: Path
+) -> None:
+    share(there.home, ShareCollections(("diary",)))
+    with connected(there, here):
+        deactivate(here, DeactivateCollections(("laptop:diary",)))
+        found = search(here, SearchKeywords("robot", collections=("laptop:notes",)), watching())
+    assert (ids(found), found.searched) == (["laptop:notes/robots.md"], 1)
+
+
+def test_passages_of_another_model_are_weighed_by_their_cosine_here_with_no_vectors_here(
+    there: Settings, here: Path, tmp_path: Path
+) -> None:
+    pair = {"a.md": "robot vacuum alpha beta", "b.md": "robot vacuum gamma delta", "c.md": "robot only here today"}
+    for name, text in pair.items():
+        write(tmp_path / "far" / "pair" / name, f"# {name}\n\n{text}\n")
+    add(there.home, AddCollection(str(tmp_path / "far" / "pair")))
+    indexed(there.home)
+    share(there.home, ShareCollections(("pair",)))
+    deactivate(here, DeactivateCollections(("mine",)))
+    with connected(there, here, Hashed(name="far-words", width=32)):
+        found = query(
+            here, SearchHybrid("robot vacuum", collections=("laptop:pair",)), Hashed(scored=True), watching=watching()
+        )
+    scores = {hit.id: hit.score for hit in found.hits}
+    assert scores["laptop:pair/a.md"] != pytest.approx(scores["laptop:pair/b.md"])
+
+
+def test_a_machine_without_vectors_claims_no_cosines_though_it_names_this_machine_s_model(
+    there: Settings, here: Path, tmp_path: Path
+) -> None:
+    write(tmp_path / "near" / "twin" / "robots.md", "# Robots in notes\n\nThe robot vacuum broke.\n")
+    add(here, AddCollection(str(tmp_path / "near" / "twin")))
+    indexed(here)
+    embed(here, EmbedCollections(), quiet, Hashed())
+    lent = Settings(there.cwd / "worker", None, there.cwd, state=there.cwd / "worker-state")
+    with working(lent, Hashed()) as worker, served(dataclasses.replace(there, worker=worker.address), here):
+        found = query(here, SearchHybrid("robot vacuum broke"), Hashed(scored=True), watching=watching())
+    scores = {hit.id: hit.score for hit in found.hits}
+    assert scores["laptop:notes/robots.md"] == pytest.approx(scores["twin/robots.md"])

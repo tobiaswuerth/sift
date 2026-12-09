@@ -3,6 +3,7 @@ import json
 import socket
 import ssl
 import threading
+from contextlib import closing
 from pathlib import Path
 from typing import cast
 
@@ -22,7 +23,7 @@ from sift.settings import Settings
 from tests.files import write
 from tests.homes import indexed
 from tests.serving import running
-from tests.waits import paused
+from tests.waits import joined, paused
 from tests.workers import LOOPBACK, canned, nobody_listens
 
 SPOKEN = {CONTRACT_HEADER: contract_text(CONTRACT)}
@@ -126,18 +127,22 @@ def test_a_home_that_never_answers_a_search_is_given_up_after_its_budget_and_som
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.minimum_version = ssl.TLSVersion.TLSv1_2
         tls.load_cert_chain(key.certificate, key.private_key)
-        accepted = threading.Thread(target=_held, args=(dumb, tls), daemon=True)
+        accepted = threading.Thread(target=_held, args=(dumb, tls))
         accepted.start()
         machine = NamedMachine("laptop", MachineAddress(LOOPBACK, port, key.token, key.pin))
         hurried = itertools.count(0.0, 10.0).__next__
         patient = HomesOverHttps(waits=Waits(connect=600.0, answer=600.0, clock=hurried), slack=0.1)
         with pytest.raises(StoreUnavailableError, match="does not answer: The read operation timed out"):
             patient.candidates(machine, FindCandidates("robot", budget=0.2), Audience.PEOPLE)
+        joined(accepted)
 
 
 def _held(listening: socket.socket, tls: ssl.SSLContext) -> None:
     raw = listening.accept()[0]
-    with tls.wrap_socket(raw, server_side=True) as held:
-        held.settimeout(30)
-        held.recv(1 << 16)
-        paused(2)
+    with closing(raw):
+        try:
+            with tls.wrap_socket(raw, server_side=True) as held:
+                held.recv(1 << 16)
+                paused(1)
+        except OSError:
+            return
