@@ -83,5 +83,7 @@ def unsorted(each: Sequence[Fields], sort: str | None) -> str | None:
 def order(each: Sequence[Fields], sort: str) -> list[int]:
     field, descending = sorted_by(sort), sort.startswith("-")
     valued = [at for at, held in enumerate(each) if held.get(field) is not None]
-    valued.sort(key=lambda at: _key(each[at][field]), reverse=descending)
+    keys = {at: _key(each[at][field]) for at in valued}
+    valued.sort(key=lambda at: keys[at][1:], reverse=descending)
+    valued.sort(key=lambda at: keys[at][0])
     return valued + [at for at, held in enumerate(each) if held.get(field) is None]

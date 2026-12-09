@@ -155,7 +155,7 @@ The commands' options; the MCP tool `search` takes the same as parameters (`k`, 
 | `--fields url,created` | Front-matter fields to show with each hit, or `*` for all |
 | `--compact` | Results without their text |
 | `--all-passages` | Every passage found, several per document, and copies of one work apart |
-| `--sort=-created` | Order the `k` results by a front-matter field instead of score; `-` for descending. It orders the best `k`, not every match: for the newest of all, filter on a range too (`-f created>=2026`) |
+| `--sort=-created` | Order the `k` results by a front-matter field instead of score; `-` for descending; values that are no number or date come after those that are, either way. It orders the best `k`, not every match: for the newest of all, filter on a range too (`-f created>=2026`) |
 | `--links-to`, `--linked-from` | Only documents linking to a note, or linked from it ([Linked notes](#linked-notes)) |
 | `--adaptive` | Only the results before the largest drop in score, and five more, up to `k` |
 | `--offset N` | Leave out the first N results, to page through them: `--offset 10 -k 10` gives results 11 to 20 (in hybrid search, see `--candidates`) |
