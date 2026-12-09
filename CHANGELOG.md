@@ -6,6 +6,20 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-09
+
+Fixes of how sift is built and tested; what sift does is that of 3.0.0, and stores need no upgrade.
+
+### Security
+
+- The Rust crate's tests take serde_json 1.0.157, which fixes two advisories (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
+  sift itself was not affected: serde_json comes in only through the heap profiler of those tests, and no wheel holds
+  it.
+
+### Changed
+
+- The Linux wheels are built in the manylinux_2_28 images of 2026.12.01-1.
+
 ## [3.0.0] - 2026-12-09
 
 Scans are read wherever sift's models run: on a GPU if there is one, else on the CPU, or on a `sift worker`, which now
@@ -349,7 +363,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.0.1...HEAD
+[3.0.1]: https://github.com/tobiaswuerth/sift/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/tobiaswuerth/sift/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/tobiaswuerth/sift/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/tobiaswuerth/sift/compare/v2.2.0...v2.2.1
