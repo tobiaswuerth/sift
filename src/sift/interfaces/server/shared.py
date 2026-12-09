@@ -11,18 +11,15 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 
 from sift.api.collections import Audience
-from sift.interfaces.acts import collections
+from sift.api.sharing import AUDIENCE_HEADER, HEARD
+from sift.interfaces.acts import collections, sharing
 from sift.interfaces.server.app import Door, Serving, command_route, unknown_command
 from sift.interfaces.server.handled import Handled, handled
 from sift.interfaces.server.handshakes import HANDSHAKE_SECONDS, SHUTDOWN_SECONDS, HandshakesInTime
 from sift.interfaces.server.keys import MachineKey, unread_key
 from sift.interfaces.server.routes import CountingRequests
 
-AUDIENCE_HEADER = "Sift-Audience"
-REMOTE_AUDIENCES: Mapping[str, Audience] = MappingProxyType(
-    {"people": Audience.REMOTE_PEOPLE, "agents": Audience.REMOTE_AGENTS}
-)
-SHARED_HANDLED: Mapping[str, Handled] = MappingProxyType(dict((handled(collections.GET),)))
+SHARED_HANDLED: Mapping[str, Handled] = MappingProxyType(dict((handled(collections.GET), handled(sharing.LIST_SHARED))))
 
 
 class Unsignalled(HandshakesInTime):
@@ -41,7 +38,7 @@ class SharedServer:
 
 
 def shared_app(serving: Serving, token: str, served: Mapping[str, Handled] = SHARED_HANDLED) -> Starlette:
-    door = Door(token, AUDIENCE_HEADER, REMOTE_AUDIENCES, Audience.REMOTE_PEOPLE)
+    door = Door(token, AUDIENCE_HEADER, HEARD, Audience.REMOTE_PEOPLE)
     return Starlette(
         routes=[command_route(serving, name, each, door) for name, each in served.items()],
         middleware=[Middleware(CountingRequests, activity=serving.activity)],

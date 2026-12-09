@@ -24,6 +24,8 @@ ORDER = [
     "deactivate",
     "share",
     "unshare",
+    "connect",
+    "disconnect",
     "move",
     "rm",
     "serve",

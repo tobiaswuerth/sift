@@ -16,6 +16,7 @@ from sift.api.collections import (
 )
 from sift.api.sharing import CollectionsShared
 from sift.domain.text.wording import counted
+from sift.interfaces.cli.shown import sharing
 from sift.interfaces.cli.shown.outcome import Shown, empty, fix, next_step
 from sift.interfaces.console.style import Style, Tone
 from sift.interfaces.console.text import labelled, table
@@ -205,11 +206,13 @@ def _unreadable_files(result: Status) -> tuple[str, ...]:
 
 
 def status(result: Status, platform: str, style: Style) -> Shown:
-    if not result.collections:
+    if not result.collections and not result.machines:
         return empty(platform, style)
     columns = _columns(result)
     header = _header(columns)
     rows = (header, *(_row(each, columns) for each in result.collections))
+    local = table(rows, frozenset(range(2, len(header)))) if result.collections else ()
     messages = tuple(line for each in result.collections for line in _problems(each, style))
-    shown = (*table(rows, frozenset(range(2, len(header)))), *_models(result), *_unreadable_files(result))
-    return Shown(shown, messages)
+    elsewhere, told = sharing.machines(result, style)
+    shown = (*local, *_models(result), *_unreadable_files(result), *elsewhere)
+    return Shown(shown, (*messages, *told))

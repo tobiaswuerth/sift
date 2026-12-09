@@ -77,25 +77,40 @@ class MachineAddress:
         return f"{SECURE}://{host}:{self.port}"
 
 
-def _port(parts: SplitResult) -> int | None:
+@dataclass(frozen=True, slots=True)
+class AddressWording:
+    wrong: str
+    remedy: str
+    field: str
+    port: int
+
+
+WORKER_ADDRESS = AddressWording(NOT_AN_ADDRESS, ADDRESS_REMEDY, WORKER_VARIABLE, WORKER_PORT)
+
+
+def _port(parts: SplitResult, default: int) -> int | None:
     try:
         found = parts.port
     except ValueError:
         return None
-    return WORKER_PORT if found is None else found
+    return default if found is None else found
 
 
 def _bare(parts: SplitResult) -> bool:
     return parts.password is None and parts.path in ROOT_PATHS and not parts.query and not parts.fragment
 
 
-def worker_address(written: str) -> MachineAddress:
+def machine_address(written: str, wording: AddressWording) -> MachineAddress:
     try:
         parts = urlsplit(written)
     except ValueError:
-        raise InvalidRequestError(NOT_AN_ADDRESS, ADDRESS_REMEDY, WORKER_VARIABLE) from None
+        raise InvalidRequestError(wording.wrong, wording.remedy, wording.field) from None
     token, _, pin = (parts.username or "").partition(".")
-    port = _port(parts)
+    port = _port(parts, wording.port)
     if parts.scheme != SECURE or not (parts.hostname and token and pin and port and _bare(parts)):
-        raise InvalidRequestError(NOT_AN_ADDRESS, ADDRESS_REMEDY, WORKER_VARIABLE)
+        raise InvalidRequestError(wording.wrong, wording.remedy, wording.field)
     return MachineAddress(parts.hostname, port, token, pin)
+
+
+def worker_address(written: str) -> MachineAddress:
+    return machine_address(written, WORKER_ADDRESS)

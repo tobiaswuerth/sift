@@ -12,7 +12,8 @@ from sift.interfaces.cli.shown.documents import documents as shown_documents
 
 
 def _some_unavailable(found: Status) -> bool:
-    return any(isinstance(each.contents, Unavailable) for each in found.collections)
+    away = any(each.problem is not None for each in found.machines)
+    return away or any(isinstance(each.contents, Unavailable) for each in found.collections)
 
 
 def _some_not_read(found: Documents) -> bool:

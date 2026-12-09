@@ -36,7 +36,7 @@ from sift.api.jobs import ListJobs
 from sift.api.links import Direction, FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.search import Options, SearchHybrid, SearchKeywords, SearchVectors
 from sift.api.serving import Served
-from sift.api.sharing import ShareCollections, UnshareCollections
+from sift.api.sharing import ConnectMachine, DisconnectMachine, ListShared, ShareCollections, UnshareCollections
 
 
 def searched[T: Options](request: T) -> T:
@@ -78,6 +78,9 @@ REQUEST_SAMPLES: Mapping[str, object] = MappingProxyType(
         "deactivate": DeactivateCollections(("diary",)),
         "share": ShareCollections(("diary",)),
         "unshare": UnshareCollections(("diary",)),
+        "connect": ConnectMachine("laptop", "https://t0ken.p1n@laptop:8767"),
+        "disconnect": DisconnectMachine("laptop"),
+        "shared": ListShared(),
         "index": IndexCollections(("notes",), files=("notes/a.md",)),
         "embed": EmbedCollections(("notes",), reset=True),
         "status": ShowStatus(("notes",), unreadable=True),

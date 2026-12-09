@@ -14,10 +14,10 @@ from sift.api.errors import ModelUnavailableError
 from sift.api.events import Event
 from sift.api.serving import MachineAddress, ServeWorker
 from sift.inference.loading import PageReading, Resting
-from sift.inference.pinned import Resolve, addresses
 from sift.inference.remote import Remote
 from sift.interfaces.server.keys import MachineKey
 from sift.interfaces.worker.serving import Lend, WorkerServer, lent, worker_served_until_stopped
+from sift.remote.pinned import Resolve, addresses
 from sift.settings import Settings
 from tests.serving import VERSION, unchecked_tls
 from tests.waits import joined, until

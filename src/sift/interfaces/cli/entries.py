@@ -19,14 +19,17 @@ from sift.api.jobs import ListJobs
 from sift.api.links import FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.search import SearchHybrid, SearchKeywords, SearchVectors
 from sift.api.serving import OpenUi, ServeHome, ServeWorker
-from sift.api.sharing import ShareCollections, UnshareCollections
+from sift.api.sharing import ConnectMachine, DisconnectMachine, ShareCollections, UnshareCollections
 from sift.interfaces.cli.context import Command, Commands
 from sift.interfaces.cli.reading import ReadDocuments
 from sift.late import late
 
 COMMANDS_PACKAGE = "sift.interfaces.cli.commands"
 LOGGED = frozenset(
-    {"add", "rm", "move", "activate", "deactivate", "share", "unshare", "index", "embed", "serve", "worker", "import"}
+    {
+        *("add", "rm", "move", "activate", "deactivate", "share", "unshare", "connect", "disconnect"),
+        *("index", "embed", "serve", "worker", "import"),
+    }
 )
 STDIO_LOG = "stdio"
 SEARCH_EXAMPLE = 'sift search "dark matter" -k 5'
@@ -111,6 +114,15 @@ ENTRIES = MappingProxyType(
         ),
         "unshare": CommandEntry(
             "stop sharing collections with other machines", UnshareCollections, "sharing", "sift unshare notes"
+        ),
+        "connect": CommandEntry(
+            "search the collections another machine shares too, as NAME:COLLECTION",
+            ConnectMachine,
+            "sharing",
+            "sift connect laptop https://<key>@laptop:8767",
+        ),
+        "disconnect": CommandEntry(
+            "search the collections of another machine no more", DisconnectMachine, "sharing", "sift disconnect laptop"
         ),
         "move": CommandEntry(
             "move the stores of collections, or of all, to another folder or drive",

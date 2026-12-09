@@ -88,6 +88,40 @@
         "notes"
       ]
     },
+    "connect": {
+      "name": "laptop",
+      "url": "https://laptop:8767",
+      "collections": [
+        {
+          "name": "diary",
+          "documents": 2,
+          "passages": 5,
+          "embedded": 5,
+          "model": "a-model"
+        }
+      ]
+    },
+    "disconnect": {
+      "name": "laptop"
+    },
+    "shared": {
+      "collections": [
+        {
+          "name": "diary",
+          "documents": 2,
+          "passages": 5,
+          "embedded": 5,
+          "model": "a-model"
+        },
+        {
+          "name": "notes",
+          "documents": 1,
+          "passages": 1,
+          "embedded": 0,
+          "model": null
+        }
+      ]
+    },
     "status": {
       "home": "/home/.sift",
       "collections": [
@@ -134,6 +168,34 @@
           "active": false,
           "agents": true,
           "shared": false
+        }
+      ],
+      "machines": [
+        {
+          "name": "laptop",
+          "url": "https://laptop:8767",
+          "collections": [
+            {
+              "name": "diary",
+              "documents": 2,
+              "passages": 5,
+              "embedded": 5,
+              "model": "a-model"
+            }
+          ],
+          "problem": null
+        },
+        {
+          "name": "desk",
+          "url": "https://desk:8767",
+          "collections": [],
+          "problem": {
+            "code": "machine_unavailable",
+            "message": "away",
+            "remedy": "start it",
+            "collection": null,
+            "id": null
+          }
         }
       ]
     },
@@ -451,6 +513,14 @@
         "diary"
       ]
     },
+    "connect": {
+      "name": "laptop",
+      "address": "https://t0ken.p1n@laptop:8767"
+    },
+    "disconnect": {
+      "name": "laptop"
+    },
+    "shared": {},
     "index": {
       "names": [
         "notes"
@@ -895,6 +965,15 @@
         "kind": "model_unavailable",
         "code": "model_unavailable",
         "message": "a refusal coded model_unavailable",
+        "remedy": "what to do",
+        "field": null
+      }
+    },
+    "machine_unavailable": {
+      "error": {
+        "kind": "store_unavailable",
+        "code": "machine_unavailable",
+        "message": "a refusal coded machine_unavailable",
         "remedy": "what to do",
         "field": null
       }

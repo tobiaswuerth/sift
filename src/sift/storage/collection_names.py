@@ -8,10 +8,10 @@ PORTS = (*"0123456789", "\N{SUPERSCRIPT ONE}", "\N{SUPERSCRIPT TWO}", "\N{SUPERS
 DEVICES = frozenset({"con", "prn", "aux", "nul", *(f"{kind}{port}" for kind in ("com", "lpt") for port in PORTS)})
 
 
-def name_refusal(name: str) -> InvalidRequestError | None:
+def name_refusal(name: str, kind: str = "collection") -> InvalidRequestError | None:
     if not NAME.fullmatch(name):
         remedy = "name it with letters, digits, '_', '-' and '.', starting with a letter, a digit or '_'"
-        return InvalidRequestError(f"{name!r} is no collection name", remedy)
+        return InvalidRequestError(f"{name!r} is no {kind} name", remedy)
     if len(name) > MOST_NAME:
         said = f"a collection name of {len(name):,} characters is too long"
         return InvalidRequestError(said, f"name it with at most {MOST_NAME} characters")

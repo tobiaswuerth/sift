@@ -14,10 +14,10 @@ from sift.api.sharing import ShareCollections, UnshareCollections
 from sift.api.wire import encoded
 from sift.app.collections import add
 from sift.app.sharing import share, unshare
-from sift.inference.pinned import fingerprint
 from sift.interfaces.server.endpoint import ThisSift
 from sift.interfaces.server.keys import sharing_key
 from sift.interfaces.server.serving import HomeServer, Serve, bound, serve
+from sift.remote.pinned import fingerprint
 from sift.settings import Settings
 from tests.files import write
 from tests.homes import indexed

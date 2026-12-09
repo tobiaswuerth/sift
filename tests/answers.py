@@ -5,6 +5,8 @@ from sift.api.collections import (
     CollectionsSwitched,
     CollectionStatus,
     Counted,
+    MachineStatus,
+    SharedCollection,
     Status,
     StoreMoved,
     StoresMoved,
@@ -19,7 +21,7 @@ from sift.api.indexing import CollectionIndexed, FileIndexed, Indexed, IndexResu
 from sift.api.links import LinkIn, LinkingLine, LinkOut, Links, Target, Unresolved
 from sift.api.notices import Notice
 from sift.api.search import Hit, SearchResult
-from sift.api.sharing import CollectionsShared
+from sift.api.sharing import CollectionsShared, MachineConnected, MachineDisconnected, SharedListed
 from sift.interfaces.cli.context import Answer
 
 UNSEARCHED = Notice(Problem.BUSY, "the store is busy", "wait, then ask again", "papers")
@@ -47,6 +49,9 @@ SAMPLES: dict[str, Answer] = {
     "deactivate": CollectionsSwitched(active=False, changed=("diary",), already=("notes",)),
     "share": CollectionsShared(shared=True, changed=("diary",), already=()),
     "unshare": CollectionsShared(shared=False, changed=(), already=("notes",)),
+    "connect": MachineConnected("laptop", "https://laptop:8767", (SharedCollection("diary", 2, 5, 5, "a-model"),)),
+    "disconnect": MachineDisconnected("laptop"),
+    "shared": SharedListed((SharedCollection("diary", 2, 5, 5, "a-model"), SharedCollection("notes", 1, 1))),
     "status": Status(
         "/home/.sift",
         (
@@ -63,6 +68,10 @@ SAMPLES: dict[str, Answer] = {
                 Unavailable(Problem.STORE_MISSING, "gone", "add it"),
                 active=False,
             ),
+        ),
+        (
+            MachineStatus("laptop", "https://laptop:8767", (SharedCollection("diary", 2, 5, 5, "a-model"),)),
+            MachineStatus("desk", "https://desk:8767", (), Notice(Problem.MACHINE_UNAVAILABLE, "away", "start it")),
         ),
     ),
     "index": IndexResult(

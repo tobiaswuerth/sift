@@ -196,9 +196,27 @@ class CollectionStatus:
 
 
 @dataclass(frozen=True, slots=True)
+class SharedCollection:
+    name: str
+    documents: int
+    passages: int
+    embedded: int = 0
+    model: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MachineStatus:
+    name: str
+    url: str
+    collections: tuple[SharedCollection, ...]
+    problem: Notice | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Status:
     home: str
     collections: tuple[CollectionStatus, ...]
+    machines: tuple[MachineStatus, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

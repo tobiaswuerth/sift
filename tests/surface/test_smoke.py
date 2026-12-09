@@ -57,7 +57,9 @@ def status_run(smoke: Smoke) -> None:
     smoke.checked(
         "status", "notes", "--unreadable", "--json", holds=lambda done: '"unreadable_files": []' in done.stdout
     )
-    smoke.checked("--json", "status", holds=lambda done: ok(done) and sorted(answer(done)) == ["collections", "home"])
+    smoke.checked(
+        "--json", "status", holds=lambda done: ok(done) and sorted(answer(done)) == ["collections", "home", "machines"]
+    )
 
 
 def links_run(smoke: Smoke) -> None:

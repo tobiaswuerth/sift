@@ -219,6 +219,7 @@ layers = [
     "sift.app",
     "sift.retrieval | sift.ingest",
     "sift.storage | sift.inference",
+    "sift.remote",
     "sift.domain",
     "sift.api",
 ]

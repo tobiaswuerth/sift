@@ -9,7 +9,7 @@ from collections.abc import Buffer, Callable, Sequence
 from dataclasses import dataclass
 from typing import final, override
 
-from sift.api.errors import ModelUnavailableError
+from sift.api.errors import ModelUnavailableError, SiftError
 from sift.api.serving import WORKER_VARIABLE, MachineAddress
 
 CONNECT_SECONDS = 10.0
@@ -17,6 +17,24 @@ ANSWER_SECONDS = 600.0
 OVERDUE = "The read operation timed out"
 REACH_REMEDY = f"start the worker on that machine and let it through its firewall, or unset {WORKER_VARIABLE}"
 KEY_REMEDY = f"copy the address the worker prints into {WORKER_VARIABLE} again"
+
+
+@dataclass(frozen=True, slots=True)
+class Spoken:
+    unresolved: str
+    other_certificate: str
+    reach_remedy: str
+    key_remedy: str
+    fails: Callable[[str, str], SiftError]
+
+
+WORKER_SPOKEN = Spoken(
+    "worker {host} resolves to no address this Python can connect to",
+    "worker {address} shows another certificate than its key: not that worker",
+    REACH_REMEDY,
+    KEY_REMEDY,
+    ModelUnavailableError,
+)
 
 type Resolve = Callable[[str, int], Sequence[tuple[int, object]]]
 
@@ -90,10 +108,13 @@ def _connected(ips: Sequence[str], port: int, seconds: float) -> socket.socket:
 
 @final
 class PinnedConnection(http.client.HTTPSConnection):
-    def __init__(self, worker: MachineAddress, resolve: Resolve, waits: Waits = WAITS) -> None:
+    def __init__(
+        self, worker: MachineAddress, resolve: Resolve, waits: Waits = WAITS, spoken: Spoken = WORKER_SPOKEN
+    ) -> None:
         self.tls: ssl.SSLContext = unverified_tls()
         super().__init__(worker.host, worker.port, timeout=waits.answer, context=self.tls)
         self.worker: MachineAddress = worker
+        self.spoken: Spoken = spoken
         self.resolve: Resolve = resolve
         self.waits: Waits = waits
 
@@ -101,8 +122,8 @@ class PinnedConnection(http.client.HTTPSConnection):
     def connect(self) -> None:
         reachable = [(family, ip) for family, ip in self.resolve(self.host, self.port) if isinstance(ip, str)]
         if not reachable:
-            said = f"worker {self.worker.host} resolves to no address this Python can connect to"
-            raise ModelUnavailableError(said, REACH_REMEDY)
+            said = self.spoken.unresolved.format(host=self.worker.host)
+            raise self.spoken.fails(said, self.spoken.reach_remedy)
         ordered = sorted(reachable, key=lambda each: each[0] != socket.AF_INET)
         raw = _connected([ip for _, ip in ordered], self.port, self.waits.connect)
         raw.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -110,6 +131,6 @@ class PinnedConnection(http.client.HTTPSConnection):
         held.settimeout(self.waits.answer)
         if not shows(held.getpeercert(binary_form=True), self.worker.pin):
             held.close()
-            said = f"worker {self.worker.address} shows another certificate than its key: not that worker"
-            raise ModelUnavailableError(said, KEY_REMEDY)
+            said = self.spoken.other_certificate.format(address=self.worker.address)
+            raise self.spoken.fails(said, self.spoken.key_remedy)
         self.sock = held

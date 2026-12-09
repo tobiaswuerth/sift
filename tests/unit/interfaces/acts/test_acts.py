@@ -16,6 +16,7 @@ from sift.api.links import FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.reindexing import ReindexFiles
 from sift.api.search import SearchHybrid, SearchKeywords, SearchResult, SearchVectors
 from sift.api.serving import MachineAddress
+from sift.api.sharing import ListShared
 from sift.api.wire import encoded
 from sift.app.collections import add
 from sift.app.embedding import embed
@@ -29,7 +30,9 @@ from sift.interfaces.acts.indexing import REINDEX, readers_of
 from sift.interfaces.acts.jobs import JOBS
 from sift.interfaces.acts.links import LINKS, UNRESOLVED
 from sift.interfaces.acts.searching import MENTIONS, QUERY, SEARCH, SIMILAR, VSEARCH
+from sift.interfaces.acts.sharing import LIST_SHARED
 from sift.interfaces.server.handled import HANDLED, for_agents, for_pages
+from sift.interfaces.server.shared import SHARED_HANDLED
 from sift.settings import Settings
 from sift.storage.readers import MOST_READERS_A_STORE
 from tests.files import write
@@ -48,7 +51,7 @@ ACTS: list[Act[object, object]] = [
 
 
 def test_every_act_served_names_the_answer_its_run_gives() -> None:
-    assert sorted(act.name for act in ACTS) == sorted({*for_agents(HANDLED), *for_pages(HANDLED)})
+    assert sorted(act.name for act in ACTS) == sorted({*for_agents(HANDLED), *for_pages(HANDLED), *SHARED_HANDLED})
     assert [act.name for act in ACTS if act.answer != get_type_hints(act.run)["return"]] == []
 
 
@@ -132,6 +135,7 @@ READS: dict[str, tuple[Callable[[Acting], object], bool]] = {
     "mentions": (lambda acting: MENTIONS.run(acting, FindMentions("open/Plan.md")), True),
     "query": (lambda acting: QUERY.run(acting, SearchHybrid("Kestrel")), True),
     "search": (lambda acting: SEARCH.run(acting, SearchKeywords("Kestrel")), True),
+    "shared": (lambda acting: LIST_SHARED.run(acting, ListShared()), True),
     "similar": (lambda acting: SIMILAR.run(acting, FindSimilar("open/Plan.md")), True),
     "status": (lambda acting: STATUS.run(acting, ShowStatus()), True),
     "unresolved": (lambda acting: UNRESOLVED.run(acting, ListUnresolved()), True),

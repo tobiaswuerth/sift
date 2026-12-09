@@ -39,6 +39,8 @@ HANDLED: Mapping[str, Handled] = MappingProxyType(
             handled(collections.DEACTIVATE),
             handled(sharing.SHARE),
             handled(sharing.UNSHARE),
+            handled(sharing.CONNECT),
+            handled(sharing.DISCONNECT),
             handled(indexing.INDEX),
             handled(indexing.EMBED),
             handled(collections.STATUS),

@@ -1,16 +1,32 @@
 import contextlib
 import stat
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
 
-from sift.api.collections import ActivateCollections, AddCollection, DeactivateCollections, ShowStatus
-from sift.api.errors import InvalidRequestError, NotFoundError
-from sift.api.sharing import CollectionsShared, ShareCollections, UnshareCollections
+from sift.api.collections import (
+    ActivateCollections,
+    AddCollection,
+    Audience,
+    DeactivateCollections,
+    SharedCollection,
+    ShowStatus,
+)
+from sift.api.errors import InvalidRequestError, NotFoundError, Problem, StoreUnavailableError
+from sift.api.sharing import (
+    CollectionsShared,
+    ConnectMachine,
+    DisconnectMachine,
+    NamedMachine,
+    ShareCollections,
+    UnshareCollections,
+)
 from sift.app.collections import activate, add, deactivate, status
-from sift.app.sharing import share, unshare
+from sift.app.sharing import connect, disconnect, listed, machine_statuses, share, unshare
+from sift.storage import database
 from sift.storage.catalog import LAYOUT, SHARING, known_collections
-from sift.storage.database import connect, run, writing
+from sift.storage.connections import connections
 from sift.storage.migrations import migrated
 from sift.storage.store_files import CATALOG
 from tests.homes import home_of
@@ -82,10 +98,10 @@ def test_status_says_which_collections_are_shared(home: Path) -> None:
 
 def written_by_sift_3_0(home: Path, tmp_path: Path) -> Path:
     path = home / CATALOG
-    with contextlib.closing(connect(path, create=True)) as connection, writing(connection) as transaction:
-        migrated(transaction, LAYOUT[: LAYOUT.index(SHARING)], path)
-        run(
-            transaction,
+    with contextlib.closing(database.connect(path, create=True)) as connection, database.writing(connection) as held:
+        migrated(held, LAYOUT[: LAYOUT.index(SHARING)], path)
+        database.run(
+            held,
             "INSERT INTO collections(name, folder, store, choices) VALUES (?, ?, ?, '{}')",
             ("notes", str(tmp_path / "notes"), str(home / "collections" / "notes.sqlite")),
         )
@@ -97,8 +113,59 @@ def test_a_catalog_sift_3_0_wrote_shares_nothing_and_can_share_once_upgraded(tmp
     path = written_by_sift_3_0(home, tmp_path)
     path.chmod(stat.S_IREAD)
     try:
-        assert shared(home) == {"notes": False}
+        assert (shared(home), connections(home)) == ({"notes": False}, ())
     finally:
         path.chmod(stat.S_IREAD | stat.S_IWRITE)
     assert share(home, ShareCollections(("notes",))).changed == ("notes",)
     assert shared(home) == {"notes": True}
+
+
+@dataclass
+class Sharing:
+    away: bool = False
+    asked: list[tuple[NamedMachine, Audience]] = field(default_factory=list[tuple[NamedMachine, Audience]])
+
+    def listed(self, machine: NamedMachine, audience: Audience) -> tuple[SharedCollection, ...]:
+        self.asked.append((machine, audience))
+        if self.away:
+            raise StoreUnavailableError("laptop does not answer", "start it", code=Problem.MACHINE_UNAVAILABLE)
+        return (SharedCollection("notes", 1, 2),)
+
+
+ADDRESS = "https://t0ken.p1n@laptop:8767"
+
+
+def test_connecting_again_by_a_name_in_another_case_changes_that_connection(home: Path) -> None:
+    connect(home, ConnectMachine("laptop", ADDRESS), Sharing())
+    connected = connect(home, ConnectMachine("Laptop", "https://n3w.p1n@desk"), Sharing())
+    assert (connected.name, connected.url) == ("Laptop", "https://desk:8767")
+    assert [(one.name, one.address) for one in connections(home)] == [("Laptop", "https://n3w.p1n@desk")]
+
+
+def test_a_machine_out_of_reach_is_neither_connected_nor_kept(home: Path) -> None:
+    with pytest.raises(StoreUnavailableError, match="laptop does not answer"):
+        connect(home, ConnectMachine("laptop", ADDRESS), Sharing(away=True))
+    assert connections(home) == ()
+
+
+def test_each_machine_connected_is_asked_for_the_audience_asking_and_one_away_says_why(home: Path) -> None:
+    connect(home, ConnectMachine("laptop", ADDRESS), Sharing())
+    asked = Sharing()
+    (shown,) = machine_statuses(home, asked, Audience.AGENTS)
+    assert (shown.name, shown.url, shown.collections, shown.problem) == (
+        "laptop",
+        "https://laptop:8767",
+        (SharedCollection("notes", 1, 2),),
+        None,
+    )
+    assert [audience for _, audience in asked.asked] == [Audience.AGENTS]
+    (away,) = machine_statuses(home, Sharing(away=True), Audience.PEOPLE)
+    assert (away.collections, away.problem is not None and away.problem.code) == ((), Problem.MACHINE_UNAVAILABLE)
+    assert disconnect(home, DisconnectMachine("LAPTOP")).name == "laptop"
+    assert machine_statuses(home, asked, Audience.PEOPLE) == ()
+
+
+def test_other_machines_are_listed_the_active_collections_shared_alone(home: Path) -> None:
+    share(home, ShareCollections(("diary", "notes")))
+    deactivate(home, DeactivateCollections(("diary",)))
+    assert [one.name for one in listed(home, Audience.REMOTE_PEOPLE).collections] == ["notes"]

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from sift.api.browsing import Browsed, BrowseFolder
 from sift.api.collections import (
     ActivateCollections,
@@ -14,7 +16,7 @@ from sift.api.collections import (
     StoresMoved,
 )
 from sift.api.documents import Documents, GetDocuments
-from sift.app import browsing, collections, documents, moving
+from sift.app import browsing, collections, documents, moving, sharing
 from sift.interfaces.acts.acting import Act, Acting
 
 
@@ -23,7 +25,10 @@ def _add(acting: Acting, request: AddCollection) -> CollectionAdded | Collection
 
 
 def _status(acting: Acting, request: ShowStatus) -> Status:
-    return collections.status(acting.settings.home, request, audience=acting.audience)
+    home, shown = acting.settings.home, collections.status(acting.settings.home, request, audience=acting.audience)
+    if request.names:
+        return shown
+    return replace(shown, machines=sharing.machine_statuses(home, acting.machines, acting.audience))
 
 
 def _remove(acting: Acting, request: RemoveCollection) -> CollectionRemoved:

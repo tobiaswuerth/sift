@@ -7,6 +7,7 @@ from sift.api.events import EVENT_TAGS
 from sift.api.wire import Json, encoded, encoded_error
 from sift.interfaces.cli.commands.making import as_json
 from sift.interfaces.server.handled import HANDLED
+from sift.interfaces.server.shared import SHARED_HANDLED
 from tests.answers import SAMPLES
 from tests.contract_samples import ERROR_SAMPLES, EVENT_SAMPLES, IMPORTED, MEASURED, REQUEST_SAMPLES, SERVED
 
@@ -36,7 +37,7 @@ def test_the_json_of_every_answer_request_error_and_event_keeps_its_shape_and_or
 
 
 def test_the_snapshot_holds_a_request_of_every_kind_served_each_field_off_its_default() -> None:
-    assert set(REQUEST_SAMPLES) == set(HANDLED)
+    assert set(REQUEST_SAMPLES) == {*HANDLED, *SHARED_HANDLED}
     left = [
         f"{name}.{field.name}"
         for name, request in REQUEST_SAMPLES.items()

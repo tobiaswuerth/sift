@@ -17,7 +17,8 @@ from sift.api.serving import MachineAddress
 from sift.domain.codec.codes import MOST_BITS, Floats, Halves
 from sift.domain.text.embedding import RECIPE
 from sift.domain.text.wording import counted
-from sift.inference.pinned import (
+from sift.inference.prepared import ModelsPrepared
+from sift.remote.pinned import (
     KEY_REMEDY,
     REACH_REMEDY,
     WAITS,
@@ -27,7 +28,6 @@ from sift.inference.pinned import (
     WithinDeadline,
     addresses,
 )
-from sift.inference.prepared import ModelsPrepared
 
 MOST_TEXTS = 256
 INFO = "/"

@@ -6,12 +6,14 @@ from pathlib import Path
 from typing import cast
 
 from sift.interfaces.server.endpoint import found, own_endpoint, written
+from sift.interfaces.server.keys import sharing_key
 from tests.former_homes import former_home, hashed
 from tests.mails import WORD, mail_bytes, message, sample
 from tests.serving import older_refused, older_shown, replaced_noted
 from tests.surface import process
 from tests.surface.smoke import Answer, Done, Smoke, answer, finding, ids, indexed, listed, ok
 from tests.surface.stdio import STDIO, answers_of, found_ids, stdio_search
+from tests.workers import nobody_listens
 
 
 def similar_run(smoke: Smoke) -> None:
@@ -165,14 +167,34 @@ def said(done: Done) -> tuple[int, str, str]:
     return done.returncode, done.stdout, done.stderr
 
 
+def _names(each: Answer) -> list[object]:
+    return [one["name"] for one in cast("list[Answer]", each["collections"])]
+
+
+def connected_run(smoke: Smoke, port: int) -> None:
+    elsewhere, address = (
+        Smoke(smoke.home.parent / "elsewhere"),
+        f"https://{sharing_key(smoke.home).key}@127.0.0.1:{port}",
+    )
+    elsewhere.checked("connect", "served", address, "--json", holds=lambda done: _names(answer(done)) == ["notes"])
+    elsewhere.checked(
+        "status", "--json", holds=lambda done: [_names(each) for each in listed(done, "machines")] == [["notes"]]
+    )
+    elsewhere.checked("disconnect", "served", "--json", holds=lambda done: answer(done) == {"name": "served"})
+    smoke.exercised.extend(elsewhere.exercised)
+
+
 def served_run(smoke: Smoke, notes: Path, more: Path) -> None:
     home = smoke.home
     indexed(smoke, notes)
     asked = (("search", "brush", "--json"), ("status", "--json"), ("get", "notes/none.md"))
+    assert smoke.ran("share", "notes").returncode == 0
     alone = [said(smoke.ran(*argv)) for argv in asked]
-    with process.served(home, argv=process.SHARING) as running:
+    port = nobody_listens()
+    with process.served(home, argv=process.sharing_on(port)) as running:
         assert [said(smoke.ran(*argv)) for argv in asked] == alone
-        smoke.exercised.append(process.SHARING)
+        smoke.exercised.append(process.sharing_on(port))
+        connected_run(smoke, port)
         again = smoke.ran("index")
         assert (again.returncode, "  done  +0  ~0  -0  " in again.stderr) == (0, True)
         smoke.checked(

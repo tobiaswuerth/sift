@@ -40,6 +40,8 @@ WRITES = (
     ("add", "../more", "--name", "more"),
     ("share", "more"),
     ("unshare", "more", "--json"),
+    ("connect", "laptop", "http://laptop:8767"),
+    ("disconnect", "laptop", "--json"),
     ("index", "more"),
     ("index", "--file", "../more/m.md"),
     ("move", "more", "kept", "--json"),
@@ -111,8 +113,8 @@ def test_writes_from_another_folder_are_answered_served_as_alone(settings: Setti
     with running(served, counted(asked)):
         said_served = [_seen_from(served.home, ran(served, *argv)) for argv in WRITES]
     assert said_served == said_alone
-    assert asked == ["add", "share", "unshare", "index", "index", "move", "rm", "rm", "add"]
-    assert [code for code, _, _ in said_alone] == [0, 0, 0, 0, 0, 0, 0, 1, 2]
+    assert asked == ["add", "share", "unshare", "connect", "disconnect", "index", "index", "move", "rm", "rm", "add"]
+    assert [code for code, _, _ in said_alone] == [0, 0, 0, 2, 1, 0, 0, 0, 0, 1, 2]
 
 
 def test_every_command_is_compared_served_and_alone_or_says_why_not() -> None:

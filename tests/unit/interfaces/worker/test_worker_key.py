@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from sift.api.errors import StoreUnavailableError
-from sift.inference.pinned import fingerprint
 from sift.interfaces.server.keys import worker_key
+from sift.remote.pinned import fingerprint
 
 
 def test_the_worker_makes_its_key_once_and_keeps_it(tmp_path: Path) -> None:

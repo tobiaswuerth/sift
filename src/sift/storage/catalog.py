@@ -47,7 +47,16 @@ WRITTEN_THROUGH = "PRAGMA synchronous = FULL"
 STORES = "collections"
 STORE_SUFFIX = ".sqlite"
 SHARING = Migration(
-    ("ALTER TABLE collections ADD COLUMN shared INTEGER NOT NULL DEFAULT 0 CHECK (shared IN (0, 1))",), Older.WRITES
+    (
+        "ALTER TABLE collections ADD COLUMN shared INTEGER NOT NULL DEFAULT 0 CHECK (shared IN (0, 1))",
+        """CREATE TABLE connections(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            address TEXT NOT NULL,
+            inactive TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(inactive))
+        ) STRICT""",
+    ),
+    Older.WRITES,
 )
 LAYOUT: tuple[Migration, ...] = (
     Migration(

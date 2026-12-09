@@ -21,10 +21,10 @@ from sift.app.query import query
 from sift.app.vsearch import vsearch
 from sift.domain.codec.codes import Floats, Halves
 from sift.domain.text.embedding import RECIPE
-from sift.inference.pinned import Waits, fingerprint, shows
 from sift.inference.prepared import ModelsPrepared
 from sift.inference.remote import MODEL_HEADER, MOST_TEXTS, Remote
 from sift.interfaces.server.keys import worker_key
+from sift.remote.pinned import Waits, fingerprint, shows
 from sift.settings import Settings
 from sift.storage.vectors import EMBED_REMEDY
 from tests.homes import home_of, quiet

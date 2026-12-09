@@ -12,11 +12,11 @@ from typing import cast
 
 from sift.api.events import Event
 from sift.api.serving import ServeHome
+from sift.api.sharing import AUDIENCE_HEADER
 from sift.interfaces.acts.acting import Acting
 from sift.interfaces.server.endpoint import Endpoint, ThisSift, own_endpoint, written
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.serving import SERVE, HomeServer, Serve, held, listing, served_until_stopped
-from sift.interfaces.server.shared import AUDIENCE_HEADER
 from sift.settings import Settings
 from tests.waits import joined, until
 

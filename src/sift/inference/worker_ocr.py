@@ -8,7 +8,6 @@ from sift.api.package import PACKAGE
 from sift.api.serving import MachineAddress
 from sift.domain.text.decoding import encodable
 from sift.inference.loading import PageFailedError
-from sift.inference.pinned import WAITS, Resolve, Waits, addresses
 from sift.inference.remote import (
     FAILED_REMEDY,
     INFO,
@@ -20,6 +19,7 @@ from sift.inference.remote import (
     unfit,
     worker_said,
 )
+from sift.remote.pinned import WAITS, Resolve, Waits, addresses
 
 OCR_ANSWER_SECONDS = 1800.0
 OCR_WAITS = Waits(answer=OCR_ANSWER_SECONDS)

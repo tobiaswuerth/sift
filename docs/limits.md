@@ -26,6 +26,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.api.serving` | `MOST_PORT` | `65535` |
 | `sift.api.serving` | `MOST_IDLE_SECONDS` | `604_800` |
 | `sift.api.serving` | `HOST_LENGTH` | `Length(1, 253)` |
+| `sift.api.sharing` | `ADDRESS_LENGTH` | `Length(1, 2_000)` |
 | `sift.app.bench` | `MOST_FILE_BYTES` | `64 << 20` |
 | `sift.app.bench` | `MOST_NESTING` | `8` |
 | `sift.app.documents` | `MOST_LISTED` | `5` |
@@ -88,8 +89,6 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.inference.local` | `MOST_TOKENS` | `1024` |
 | `sift.inference.local` | `MOST_CHARS_PER_TOKEN` | `8` |
 | `sift.inference.local` | `IDLE_SECONDS` | `300.0` |
-| `sift.inference.pinned` | `CONNECT_SECONDS` | `10.0` |
-| `sift.inference.pinned` | `ANSWER_SECONDS` | `600.0` |
 | `sift.inference.remote` | `MOST_TEXTS` | `256` |
 | `sift.inference.remote` | `SHOWN_BYTES` | `200` |
 | `sift.inference.remote` | `HALF_BYTES` | `2` |
@@ -135,7 +134,6 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.bodies` | `MOST_DEPTH` | `64` |
 | `sift.interfaces.server.bodies` | `BODY_SECONDS` | `30.0` |
 | `sift.interfaces.server.client` | `QUIET_SECONDS` | `120.0` |
-| `sift.interfaces.server.client` | `MOST_LINE` | `1 << 30` |
 | `sift.interfaces.server.endpoint` | `STARTING_SECONDS` | `2.0` |
 | `sift.interfaces.server.endpoint` | `LOOK_EVERY_SECONDS` | `0.05` |
 | `sift.interfaces.server.endpoint` | `IDLE_SECONDS` | `900` |
@@ -181,6 +179,9 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.worker.serving` | `Lend.handshake_seconds` | `HANDSHAKE_SECONDS` |
 | `sift.interfaces.worker.serving` | `Lend.shutdown_seconds` | `SHUTDOWN_SECONDS` |
 | `sift.interfaces.worker.serving` | `Lend.refused_body_seconds` | `REFUSED_BODY_SECONDS` |
+| `sift.remote.lines` | `MOST_LINE` | `1 << 30` |
+| `sift.remote.pinned` | `CONNECT_SECONDS` | `10.0` |
+| `sift.remote.pinned` | `ANSWER_SECONDS` | `600.0` |
 | `sift.retrieval.keyword.search` | `Tuning.most_batch` | `4096` |
 | `sift.retrieval.keyword.search` | `Tuning.most_read` | `10_000_000` |
 | `sift.retrieval.keyword.search` | `Tuning.most_expansions` | `100_000` |
