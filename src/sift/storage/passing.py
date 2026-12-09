@@ -36,7 +36,8 @@ linked AS MATERIALIZED (
   SELECT g.key, 'none', CAST(l.value AS INTEGER) FROM json_each(:fields) g, json_each(g.value, '$.linked_none') l),
 bounds AS MATERIALIZED (
   SELECT g.key AS grp, json_extract(r.value, '$.op') AS op, json_extract(r.value, '$.text') AS text,
-         json_extract(r.value, '$.len') AS len, json_extract(r.value, '$.value') AS value
+         json_extract(r.value, '$.len') AS len, json_extract(r.value, '$.value') AS value,
+         json_extract(r.value, '$.dated') AS dated
   FROM json_each(:fields) g, json_each(g.value, '$.ranges') r)
 SELECT d.id FROM asked a JOIN documents d ON d.id = a.id JOIN sources s ON s.id = d.source
 WHERE (:path IS NULL OR s.path GLOB :path)
@@ -54,7 +55,8 @@ WHERE (:path IS NULL OR s.path GLOB :path)
              SELECT 1 FROM bounds b
              WHERE b.grp = g.grp AND NOT (
                CASE WHEN b.text
-               THEN v.type IN ('text', 'integer', 'real') AND CASE b.op
+               THEN v.type IN ('text', 'integer', 'real')
+                 AND (NOT b.dated OR v.type <> 'text' OR v.value GLOB '[0-9][0-9][0-9][0-9]*') AND CASE b.op
                  WHEN '<' THEN substr(v.value, 1, b.len) < b.value
                  WHEN '<=' THEN substr(v.value, 1, b.len) <= b.value
                  WHEN '>' THEN substr(v.value, 1, b.len) > b.value

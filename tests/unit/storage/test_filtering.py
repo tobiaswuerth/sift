@@ -295,3 +295,17 @@ def test_true_or_false_however_written_or_sent_keeps_to_that_truth() -> None:
     sent = [decoded(Filter, {"field": "f", "operator": "=", "values": [truth]}) for truth in (True, False)]
     assert [passing(flags, [each]) for each in sent] == [["Yes", "yes"], ["NO", "no"]]
     assert [passing(flags, [written(each)]) for each in ("f=true", "f=False")] == [["Yes", "yes"], ["NO", "no"]]
+
+
+def test_a_bound_written_as_a_date_passes_over_text_that_does_not_start_with_a_year() -> None:
+    kept: dict[str, Fields] = {
+        "draft": {"d": "draft"},
+        "unknown": {"d": "unknown"},
+        "dotted": {"d": "15.06.2024"},
+        "dated": {"d": "2024-06-15"},
+        "bare": {"d": "2024"},
+        "number": {"d": 2025},
+    }
+    assert passing(kept, [one("d", Operator.AT_LEAST, "2024-06")]) == ["dated", "number"]
+    assert passing(kept, [one("d", Operator.BELOW, "2024-06-15")]) == ["bare"]
+    assert passing(kept, [one("d", Operator.ABOVE, "c")]) == ["draft", "unknown"]
