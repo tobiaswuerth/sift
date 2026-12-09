@@ -107,6 +107,13 @@ def test_a_wait_in_a_test_whose_outcome_is_dropped_is_found(dropped: str) -> Non
     assert problems("tests/unit/test_a.py", f"def test_a() -> None:\n    assert {dropped}\n") == []
 
 
+def test_a_request_count_read_where_it_is_not_waited_for_is_found() -> None:
+    source = "def requests(state) -> int:\n    return state.total_requests\n"
+    assert problems("tests/unit/test_a.py", source) == [check_idioms.COUNTED_EARLY]
+    assert problems("src/sift/a.py", source) == [check_idioms.COUNTED_EARLY]
+    assert problems("tests/workers.py", source) == []
+
+
 @pytest.mark.parametrize("held", ["found", "found.hits", "found.hits[0]"])
 def test_an_assertion_that_any_truthy_value_passes_is_found_in_tests(held: str) -> None:
     assert problems("tests/unit/test_a.py", f"assert {held}\n") == [check_idioms.TRUTHY]

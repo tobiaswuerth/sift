@@ -215,17 +215,17 @@ def _answer(serving: Serving, sent: Sent, report: Reporter, noted: threading.Eve
     return _written(serving, sent, serving.jobs.reporting(job, report), partial(serving.jobs.alive, job))
 
 
-def _unheard(_event: Event) -> None:
+def unheard(_event: Event) -> None:
     return None
 
 
 def read_for(serving: Serving, sent: Sent) -> object:
-    return _read(serving, sent, _unheard, threading.Event())
+    return _read(serving, sent, unheard, threading.Event())
 
 
 def run_job(serving: Serving, sent: Sent, job: HeldJob) -> object:
     try:
-        return _answer(serving, sent, _unheard, threading.Event(), job)
+        return _answer(serving, sent, unheard, threading.Event(), job)
     except (SiftError, OSError):
         raise
     except Exception:
