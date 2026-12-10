@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -8,6 +9,8 @@ from sift.api.filters import FILTER_REMEDY, SETS, Filter, FilterValue, Operator,
 from sift.domain.text.front_matter import value_read
 from sift.domain.text.json_values import json_value
 from sift.domain.text.links import link_target
+
+YEAR = re.compile(r"[0-9]{4}")
 
 type SpecValue = str | int | float | bool | list[SpecValue] | dict[str, SpecValue] | None
 
@@ -109,7 +112,8 @@ def _held(filters: list[Filter], operator: Operator) -> SpecValue:
 def _range(each: Filter) -> SpecValue:
     (value,) = each.values
     text = isinstance(value, str)
-    return {"op": str(each.operator), "text": text, "len": len(value) if text else 0, "value": value}
+    dated = text and YEAR.match(value) is not None
+    return {"op": str(each.operator), "text": text, "dated": dated, "len": len(value) if text else 0, "value": value}
 
 
 def _linkings(each: Filter) -> list[LinkFilter]:

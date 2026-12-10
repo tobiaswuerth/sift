@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "sift-rag"
-version = "3.1.0"
+version = "3.1.1"
 description = "Local RAG search engine and MCP server for AI agents (Claude Code, Cursor, VS Code): hybrid BM25 + semantic search with reranking over Markdown and Obsidian notes, PDF, Office files and emails, fast at millions of passages. Backlinks, metadata filters, browser UI. Runs on your own GPU or CPU: no cloud, no API keys."
 readme = "README.md"
 license = "MIT"
@@ -181,7 +181,7 @@ ban-relative-imports = "all"
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "sys.exit".msg = "raise a SiftError; each interface maps it to an exit code"
 "unittest.mock".msg = "pass a fake through a port instead of patching"
-"urllib.request".msg = "network access belongs in sift.inference (the worker client) or sift.interfaces"
+"urllib.request".msg = "network access belongs in sift.inference (the worker client), sift.remote (other homes) or sift.interfaces"
 "time.monotonic".msg = "it ticks every 16 ms on Windows, so short phases take 0 s: use time.perf_counter"
 
 [tool.ruff.lint.flake8-pytest-style]

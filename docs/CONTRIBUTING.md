@@ -22,25 +22,25 @@ dependencies, `python -m tools notices --write` regenerates that file.
 ## The gate
 
 ```bash
-uv run --only-group gate nox
+uv run --locked --only-group gate nox
 ```
 
-It runs every check a change must pass and stops at the first that fails: `lint`
-(pre-commit hooks, `cargo fmt` and clippy on the crate, the licence notices of its crates, and import contracts; it
-refuses files git neither tracks nor ignores), `types` (basedpyright for
-Linux, macOS and Windows, each as Python 3.12 and 3.15), `tests-3.12` and `tests-3.15` (100% line and branch
-coverage of `sift` and `tools`), `lowest` (the lowest versions sift allows, installed afresh on each run, and
-`python -m tools floors` holds each to the version `pyproject.toml` names), `kernel` (the crate's own tests and the
-tests of Python that reach it, with every line of the crate run by one of them), `package` (the wheel and sdist hold
-the tracked sources and nothing else, and the installed commands run). One session:
-`uv run --only-group gate nox -s types`. CI runs these sessions too, the tests on every Python from 3.12 to 3.15
-on Linux (x86 and ARM), macOS and Windows, which no local run covers, and on Python 3.12.0 itself, uv's own build
-of it (`nox -s oldest`). CI also builds the wheels a release would publish, one for each of those platforms, as the
-release builds them (`.github/workflows/wheels.yml`). Every session installs its packages on its first run (`kernel`
-its coverage tool and the crates too), `lowest` and `package` on each run, so those two always need the network. No
-session runs the lowest SQLite sift allows, 3.38: every Python build brings a newer one. On Windows, turn on
-Developer Mode first: without the right to make symbolic links the tests of linked files are skipped, and the lines
-only they run fail the coverage check.
+It runs every check a change must pass and stops at the first that fails: `lint` (pre-commit hooks, `cargo fmt` and
+clippy on the crate, the licence notices of its crates, and import contracts; it refuses files git neither tracks nor
+ignores), `types` (basedpyright for Linux, macOS and Windows, each as Python 3.12 and 3.15), `tests-3.12` and
+`tests-3.15` (100% line and branch coverage of `sift` and `tools`), `lowest` (the lowest versions sift allows, installed
+afresh on each run, and `python -m tools floors` holds each to the version `pyproject.toml` names), `kernel` (the
+crate's own tests and the tests of Python that reach it, with every line of the crate run by one of them), `package`
+(the wheel and sdist hold the tracked sources and nothing else, and the installed commands run). One session: `uv run
+--locked --only-group gate nox -s types`. `--locked` refuses a `uv.lock` that `pyproject.toml` has outgrown, where a
+plain `uv run` would rewrite it first and pass. CI runs these sessions too, the tests on every Python from 3.12 to 3.15
+on Linux (x86 and ARM), macOS and Windows, which no local run covers, and on Python 3.12.0 itself, uv's own build of it
+(`nox -s oldest`). CI also builds the wheels a release would publish, one for each of those platforms, as the release
+builds them (`.github/workflows/wheels.yml`). Every session installs its packages on its first run (`kernel` its
+coverage tool and the crates too), `lowest` and `package` on each run, so those two always need the network. No session
+runs the lowest SQLite sift allows, 3.38: every Python build brings a newer one. On Windows, turn on Developer Mode
+first: without the right to make symbolic links the tests of linked files are skipped, and the lines only they run fail
+the coverage check.
 
 Before a release, `nox -s explore` runs the property tests with fresh random examples, 2,000 each, and 200 at least for
 those that build stores (`few` in `tests/examples.py`); the gate runs them derandomized. And `nox -s real` runs the

@@ -31,7 +31,7 @@ from tests.homes import home_of, quiet
 from tests.models import Hashed
 from tests.serving import VERSION
 from tests.waits import joined, paused, until
-from tests.workers import LOOPBACK, QUICK, LiveWorker, canned, nobody_listens, working
+from tests.workers import LOOPBACK, QUICK, LiveWorker, answering_raw, canned, nobody_listens, working
 
 TEXTS = ["brush strokes", "pigments"]
 ANOTHER = "another"
@@ -365,3 +365,12 @@ def test_a_wrong_token_on_a_whole_batch_to_rerank_is_refused_as_well(worker: Liv
     with pytest.raises(ModelUnavailableError) as refused:
         wrong.rerank("brush strokes", passages)
     assert refused.value.message == f"worker {worker.address.address} refused the key"
+
+
+def test_a_worker_answering_no_http_is_said_to_fail_without_what_it_sent(tmp_path: Path) -> None:
+    with answering_raw(worker_key(tmp_path), b"X" * 60_000 + b"\r\n\r\n") as address:
+        remote = Remote(address, VERSION)
+        with pytest.raises(ModelUnavailableError) as failed:
+            _ = remote.name
+        remote.close()
+    assert failed.value.message == f"worker {address.address} is unreachable or failed: BadStatusLine"

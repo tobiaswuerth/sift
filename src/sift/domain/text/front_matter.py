@@ -16,6 +16,7 @@ BLOCK_SCALAR = re.compile(r"([|>])[+-]?[1-9]?[+-]?(?:[ \t]+#.*)?")
 CLOSERS = frozenset({"", "]", "}"})
 MOST_FLOW_NESTING = 32
 FIRST_INNER_LINE = 2
+QUOTES = frozenset({"'", '"'})
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +94,25 @@ def value_read(text: str) -> FieldValue:
         return json_value(text)
     except ValueError:
         listed = None if deeper_than(text, MOST_FLOW_NESTING) else _flow_list(text)
-        return text.strip("'\"") if listed is None else listed
+        return _unquoted(text) if listed is None else listed
+
+
+def _inside_words(text: str, quote: str) -> bool:
+    return all(
+        0 < at < len(text) - 1 and text[at - 1].isalnum() and text[at + 1].isalnum()
+        for at, each in enumerate(text)
+        if each == quote
+    )
+
+
+def _unquoted(text: str) -> str:
+    first = text[:1]
+    if first not in QUOTES:
+        return text
+    if len(text) > 1 and text.endswith(first):
+        inner = text[1:-1]
+        return inner.replace(first * 2, first) if _inside_words(inner.replace(first * 2, ""), first) else text
+    return text[1:] if _inside_words(text[1:], first) else text
 
 
 def _flow_list(text: str) -> list[FieldValue] | None:

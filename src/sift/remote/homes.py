@@ -17,7 +17,7 @@ from sift.api.sharing import (
     SharedListed,
 )
 from sift.api.wire import CONTRACT, CONTRACT_HEADER, contract_text, encoded, understood
-from sift.remote.lines import MOST_LINE, Voice, answer_of, refusal
+from sift.remote.lines import MOST_LINE, Voice, answer_of, reason_of, refusal
 from sift.remote.pinned import WAITS, PinnedConnection, Resolve, Spoken, Waits, WithinDeadline, addresses
 
 REACH_REMEDY = "start the home there so that it answers other machines, and let it through its firewall"
@@ -68,9 +68,11 @@ def _voice(machine: NamedMachine) -> Voice:
 
 def _contract(machine: NamedMachine, response: http.client.HTTPResponse) -> None:
     spoken = response.getheader(CONTRACT_HEADER) or ""
-    parts = tuple(map(int, spoken.split("."))) if CONTRACT_TEXT.fullmatch(spoken) else ()
+    if not CONTRACT_TEXT.fullmatch(spoken):
+        raise _unavailable(f"{_named(machine)} answers as no home of sift does: it names no contract", KEY_REMEDY)
+    parts = tuple(map(int, spoken.split(".")))
     if not understood(parts):
-        said = f"{_named(machine)} runs a sift whose contract {spoken or 'none'} this sift ({contract_text(CONTRACT)})"
+        said = f"{_named(machine)} runs a sift whose contract {spoken} this sift ({contract_text(CONTRACT)})"
         raise _unavailable(f"{said} cannot read", CONTRACT_REMEDY)
 
 
@@ -109,7 +111,9 @@ class HomesOverHttps:
             with connection.getresponse() as response:
                 return self._answered(machine, response, asked.kind)
         except OSError as error:
-            raise _unavailable(f"{_named(machine)} does not answer: {error}", REACH_REMEDY) from None
+            raise _unavailable(f"{_named(machine)} does not answer: {reason_of(error)}", REACH_REMEDY) from None
+        except http.client.HTTPException as error:
+            raise _unavailable(f"{_voice(machine).unreadable}: {reason_of(error)}", LOG_REMEDY) from None
         finally:
             connection.close()
 

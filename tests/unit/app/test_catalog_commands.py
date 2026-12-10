@@ -90,6 +90,20 @@ def test_a_store_open_elsewhere_when_its_collection_is_removed_is_deleted_by_the
     assert not diary.store.exists()
 
 
+def test_a_store_left_by_removing_the_last_collection_is_deleted_by_the_next_index(home: Path) -> None:
+    stores = {one.name: one.store for one in known_collections(home)}
+
+    def held_open(file: Path) -> None:
+        if file == stores["diary"]:
+            raise PermissionError(13, "The process cannot access the file", str(file))
+        file.unlink()
+
+    remove(home, RemoveCollection("notes"))
+    assert remove(home, RemoveCollection("diary"), held_open).left == (str(stores["diary"]),)
+    indexed(home)
+    assert not stores["diary"].exists()
+
+
 def test_a_collection_another_sift_writes_now_stays(home: Path) -> None:
     (diary,) = [one for one in known_collections(home) if one.name == "diary"]
     with sole_writer(diary.store, "sift index"), pytest.raises(StoreUnavailableError) as refused:

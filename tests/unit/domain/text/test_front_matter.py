@@ -283,3 +283,32 @@ def test_comments_items_holding_keys_and_half_quoted_values_read_as_they_did(tex
     found = front_matter(text)
     assert found is not None
     assert found.fields == fields
+
+
+@pytest.mark.parametrize(
+    "written, read",
+    [
+        ('Say "yes"', 'Say "yes"'),
+        ('5"', '5"'),
+        ("He said 'no'", "He said 'no'"),
+        ('"Quoted" and "more"', '"Quoted" and "more"'),
+        ("'quoted'", "quoted"),
+        ("'it''s'", "it's"),
+        ('"x', "x"),
+        ('"Quoted" first', '"Quoted" first'),
+        ("'it's'", "it's"),
+        ("'it's", "it's"),
+        ("'O'Brien's'", "O'Brien's"),
+        ('"a"b"', 'a"b'),
+        ('"x"y', 'x"y'),
+        ("'Hamlet' and 'Macbeth'", "'Hamlet' and 'Macbeth'"),
+        ('"a" "b"', '"a" "b"'),
+        ("'say 'hi'", "'say 'hi'"),
+        ('""x"', '""x"'),
+        ("'a''", "'a''"),
+        ('"', ""),
+        ("'", ""),
+    ],
+)
+def test_quotes_a_value_holds_are_kept_and_those_around_it_dropped(written: str, read: str) -> None:
+    assert field(written) == read

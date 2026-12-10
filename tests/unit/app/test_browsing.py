@@ -42,10 +42,15 @@ def test_the_top_of_a_collection_shows_its_folders_and_every_document_by_path(ho
     assert browsed.documents[0] == ListedDocument("notes/2024-old/e.md", "E")
 
 
-@pytest.mark.parametrize("written", ["2024", "2024/", "/2024/", "2024//"])
+@pytest.mark.parametrize("written", ["2024", "2024/", "/2024/", "2024//", "./2024", "2024/./"])
 def test_a_folder_is_a_folder_however_written(home: Path, written: str) -> None:
     browsed = browse(home, BrowseFolder("notes", written))
     assert (browsed.folder, browsed.folders, titles(browsed)) == ("2024/", ("deep",), ["B", "C", "D"])
+
+
+@pytest.mark.parametrize("written", [".", "./", "/./"])
+def test_this_folder_written_as_a_dot_is_the_top(home: Path, written: str) -> None:
+    assert browse(home, BrowseFolder("notes", written)) == browse(home, BrowseFolder("notes"))
 
 
 def test_a_folder_named_with_brackets_is_browsed_as_named(home: Path) -> None:

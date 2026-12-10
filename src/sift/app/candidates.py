@@ -43,7 +43,7 @@ def _candidate(hit: Hit, cosine: float | None = None) -> SharedCandidate:
 def _ranked(result: SearchResult, model: str | None = None) -> CandidatesFound:
     found = tuple(_candidate(hit) for hit in result.hits)
     left_out = (*result.unsearched, *result.left_out)
-    return CandidatesFound(found, model, result.searched, result.partial, len(found), left_out)
+    return CandidatesFound(found, model, result.searched, result.partial, len(found), left_out, result.ruled_out)
 
 
 def _gathered(one: Retrieved, cosines: dict[int, float]) -> SharedCandidate:
@@ -66,7 +66,8 @@ def _hybrid(home: Path, request: FindCandidates, models: Models, watching: Watch
         found = tuple(_gathered(each, got.cosines) for each in got.candidates)
         left_out = (*stores.unsearched, *stores.left_out)
         model = models.name if embedded else None
-        return CandidatesFound(found, model, len(stores.searching), got.cut or stores.cut, got.deepest, left_out)
+        cut = got.cut or stores.cut
+        return CandidatesFound(found, model, len(stores.searching), cut, got.deepest, left_out, stores.ruled_out)
 
 
 def _scoped(home: Path, request: FindCandidates, audience: Audience) -> FindCandidates | None:

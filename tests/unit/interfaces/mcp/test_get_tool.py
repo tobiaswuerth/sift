@@ -99,3 +99,11 @@ def test_get_shows_the_front_matter_asked_for(direct: Direct) -> None:
     answer = called(direct, "get", {"documents": [{"id": "open/Plan.md"}], "fields": ["created"]})
     (document,) = cast("list[Object]", answer["documents"])
     assert document["fields"] == {"created": "2026-01-02"}
+
+
+def test_a_line_that_fills_an_answer_is_given_whole_without_its_line_break(direct: Direct, tmp_path: Path) -> None:
+    write(tmp_path / "open" / "full.txt", "x" * MOST_TEXT + "\nend\n")
+    indexed(direct.acting.settings.home)
+    (one,) = cast("list[Object]", called(direct, "get", {"documents": ["open/full.txt"]})["documents"])
+    assert (len(cast("str", one["text"])), one["first_line"], one["last_line"]) == (MOST_TEXT, 1, 1)
+    assert str(one["left_out"]).startswith("lines 2 to 2 are left out")

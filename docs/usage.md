@@ -155,7 +155,7 @@ The commands' options; the MCP tool `search` takes the same as parameters (`k`, 
 | `--fields url,created` | Front-matter fields to show with each hit, or `*` for all |
 | `--compact` | Results without their text |
 | `--all-passages` | Every passage found, several per document, and copies of one work apart |
-| `--sort=-created` | Order the `k` results by a front-matter field instead of score; `-` for descending. It orders the best `k`, not every match: for the newest of all, filter on a range too (`-f created>=2026`) |
+| `--sort=-created` | Order the `k` results by a front-matter field instead of score; `-` for descending; values that are no number or date come after those that are, either way. It orders the best `k`, not every match: for the newest of all, filter on a range too (`-f created>=2026`) |
 | `--links-to`, `--linked-from` | Only documents linking to a note, or linked from it ([Linked notes](#linked-notes)) |
 | `--adaptive` | Only the results before the largest drop in score, and five more, up to `k` |
 | `--offset N` | Leave out the first N results, to page through them: `--offset 10 -k 10` gives results 11 to 20 (in hybrid search, see `--candidates`) |
@@ -222,8 +222,9 @@ sift search invoice -f "created>=2024-06" -f "created<2025"      # a range
 - A list field matches when it contains the value.
 - A value matches whether the document writes it as a number or as text: `-f year=2024` finds `year: 2024` and
   `"year": "2024"`, and `true` and `false` likewise.
-- Ranges take `>`, `>=`, `<`, `<=`. Dates compare at the precision given: `created<=2024` includes all of 2024; a number
-  compares with the number a date starts with, and passes over text that doesn't start with one (`year: unknown`).
+- Ranges take `>`, `>=`, `<`, `<=`. Dates compare at the precision given: `created<=2024` includes all of 2024, and a
+  date passes over values that don't start with a year (`created: draft`); a number compares with the number a date
+  starts with, and passes over text that doesn't start with one (`year: unknown`).
 - Field names are as written in the front matter: `-f journal-ref=Nature`, `-f "date created>=2024"`.
 - Over MCP, `filters` takes the same, as a list of `{"field": ..., "operator": ..., "values": [...]}`.
 
@@ -262,7 +263,7 @@ Each line is a JSON object; sift finds its parts by field name:
 
 | Part | Field |
 |---|---|
-| id | `id` or `_id`, a text or a whole number, else the line number |
+| id | `id` or `_id`, a text or a whole number, else the line number; an empty or blank one counts as none |
 | title | `title`, `name`, `headline` or `subject` |
 | text | the first of `text`, `content`, `body`, `abstract`, `description`, `summary`, else the longest string; a list of strings becomes paragraphs |
 | metadata | every other field, as front matter |

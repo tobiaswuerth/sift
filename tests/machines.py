@@ -69,8 +69,10 @@ def read(here: Path, *ids: str) -> Documents:
 @dataclass
 class Away:
     asked: list[str] = field(default_factory=list[str])
+    listed_for: list[Audience] = field(default_factory=list[Audience])
 
     def listed(self, machine: NamedMachine, audience: Audience) -> tuple[SharedCollection, ...]:
+        self.listed_for.append(audience)
         return (SharedCollection(f"notes-of-{machine.name}-for-{audience}", 1, 1),)
 
     def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound:

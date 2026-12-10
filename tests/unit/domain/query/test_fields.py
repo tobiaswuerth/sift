@@ -13,10 +13,10 @@ def test_the_fields_asked_for_are_picked_and_every_one_but_the_title_for_a_star(
     assert picked(HELD, ()) == {}
 
 
-def test_an_order_by_a_field_puts_numbers_then_truths_then_text_and_those_without_it_last_as_they_came() -> None:
+def test_an_order_by_a_field_puts_numbers_then_truths_then_text_either_way_and_those_without_it_last() -> None:
     each: list[Fields] = [{"r": "b"}, {}, {"r": 2}, {"r": None}, {"r": "a"}, {"r": 1.5}, {"r": True}]
     assert order(each, "r") == [5, 2, 6, 4, 0, 1, 3]
-    assert order(each, "-r") == [0, 4, 6, 2, 5, 1, 3]
+    assert order(each, "-r") == [2, 5, 6, 0, 4, 1, 3]
 
 
 def test_sort_orders_values_as_range_filters_read_them() -> None:
@@ -63,3 +63,9 @@ def test_a_whole_number_of_more_digits_than_python_reads_is_ordered_as_larger_th
     each: list[Fields] = [{"n": huge}, {"n": "7"}, {"n": f"-{huge}"}, {"n": f"9{huge}-01-01"}, {"n": 10**300}]
     assert order(each, "n") == [2, 1, 4, 0, 3]
     assert order(each, "-n") == [3, 0, 4, 1, 2]
+
+
+@pytest.mark.parametrize("sort, ordered", [("y", [1, 0, 3, 2, 4]), ("-y", [0, 1, 3, 2, 4])])
+def test_values_neither_numbers_nor_dates_come_after_those_that_are_either_way(sort: str, ordered: list[int]) -> None:
+    held: list[Fields] = [{"y": 2024}, {"y": -5}, {"y": "unknown"}, {"y": True}, {}]
+    assert order(held, sort) == ordered

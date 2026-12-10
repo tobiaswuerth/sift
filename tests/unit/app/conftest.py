@@ -2,13 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from sift.api.collections import (
-    AddCollection,
-)
+from sift.api.collections import AddCollection
 from sift.api.embedding import EmbedCollections
-from sift.api.sharing import (
-    ShareCollections,
-)
+from sift.api.sharing import ShareCollections
 from sift.app.collections import add
 from sift.app.embedding import embed
 from sift.app.sharing import share

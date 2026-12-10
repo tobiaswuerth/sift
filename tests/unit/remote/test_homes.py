@@ -17,14 +17,14 @@ from sift.api.wire import CONTRACT, CONTRACT_HEADER, contract_text
 from sift.app.collections import add
 from sift.app.sharing import share
 from sift.interfaces.server.keys import worker_key
-from sift.remote.homes import HomesOverHttps
+from sift.remote.homes import KEY_REMEDY, HomesOverHttps
 from sift.remote.pinned import Waits
 from sift.settings import Settings
 from tests.files import write
 from tests.homes import indexed
 from tests.serving import running
 from tests.waits import joined, paused
-from tests.workers import LOOPBACK, canned, nobody_listens
+from tests.workers import LOOPBACK, answering_raw, canned, nobody_listens
 
 SPOKEN = {CONTRACT_HEADER: contract_text(CONTRACT)}
 SHARED = "/api/shared"
@@ -45,19 +45,27 @@ def test_a_home_s_notes_are_passed_over_and_its_answer_read(tmp_path: Path) -> N
         assert listed(address) == (SharedCollection("notes", 1, 2),)
 
 
-@pytest.mark.parametrize("spoken, said", [({CONTRACT_HEADER: "9.0"}, "9.0"), ({}, "none")])
-def test_a_home_whose_contract_this_sift_cannot_read_is_named_with_it(
-    tmp_path: Path, spoken: dict[str, str], said: str
+def test_a_home_whose_contract_this_sift_cannot_read_is_named_with_it(tmp_path: Path) -> None:
+    with (
+        canned(worker_key(tmp_path), {SHARED: (200, lines(LISTED))}, {CONTRACT_HEADER: "9.0"}) as address,
+        pytest.raises(StoreUnavailableError) as refused,
+    ):
+        listed(address)
+    assert refused.value.code is Problem.MACHINE_UNAVAILABLE
+    assert f"runs a sift whose contract 9.0 this sift ({contract_text(CONTRACT)}) cannot read" in refused.value.message
+
+
+@pytest.mark.parametrize("spoken", [{}, {CONTRACT_HEADER: "SECRETHDR" * 1000}, {CONTRACT_HEADER: "2.1x"}])
+def test_an_answer_naming_no_contract_is_said_to_come_from_no_home_of_sift_without_what_it_named(
+    tmp_path: Path, spoken: dict[str, str]
 ) -> None:
     with (
         canned(worker_key(tmp_path), {SHARED: (200, lines(LISTED))}, spoken) as address,
         pytest.raises(StoreUnavailableError) as refused,
     ):
         listed(address)
-    assert refused.value.code is Problem.MACHINE_UNAVAILABLE
-    assert (
-        f"runs a sift whose contract {said} this sift ({contract_text(CONTRACT)}) cannot read" in refused.value.message
-    )
+    assert (refused.value.code, refused.value.remedy) == (Problem.MACHINE_UNAVAILABLE, KEY_REMEDY)
+    assert refused.value.message.endswith(") answers as no home of sift does: it names no contract")
 
 
 @pytest.mark.parametrize(
@@ -146,3 +154,17 @@ def _held(listening: socket.socket, tls: ssl.SSLContext) -> None:
                 paused(1)
         except OSError:
             return
+
+
+@pytest.mark.parametrize(
+    "said",
+    [b"no status at all\r\n\r\n", b"HTTP/9.9 200 OK\r\n\r\n", b"X" * 60_000 + b"\r\n\r\n"],
+    ids=["no status", "another protocol", "a long line of no status"],
+)
+def test_a_home_answering_no_http_is_said_to_be_unavailable_without_what_it_sent(tmp_path: Path, said: bytes) -> None:
+    with (
+        answering_raw(worker_key(tmp_path), said) as address,
+        pytest.raises(StoreUnavailableError, match=r"laptop \(https://127\.0\.0\.1:\d+\) answered what") as refused,
+    ):
+        listed(address)
+    assert (refused.value.code, "X" * 9 in refused.value.message) == (Problem.MACHINE_UNAVAILABLE, False)

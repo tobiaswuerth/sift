@@ -4,6 +4,7 @@ from types import MappingProxyType
 from typing import Protocol, cast
 
 from sift.api.errors import SiftError
+from sift.api.requests import holds_half_a_pair
 from sift.api.wire import Json, encoded_error
 from sift.interfaces.mcp.tools import Tool
 
@@ -15,6 +16,7 @@ NOT_A_MESSAGE = -32600
 NO_METHOD = -32601
 WRONG_PARAMS = -32602
 ONE_MESSAGE = "send one JSON-RPC 2.0 message as a JSON object"
+NO_ID = "a request's id is a string or a number; send one of them"
 FORMER_TOOLS: Mapping[str, str] = MappingProxyType(
     {
         "query": "search",
@@ -149,4 +151,10 @@ def reply(message: object, served: Serves, version: str) -> Json | None:
         return _refused(None, NOT_A_MESSAGE, ONE_MESSAGE)
     if "id" not in held or "method" not in held:
         return None
+    if not an_id(held["id"]):
+        return _refused(None, NOT_A_MESSAGE, NO_ID)
     return _answered(served, held, version)
+
+
+def an_id(at: object) -> bool:
+    return isinstance(at, str | int | float) and not isinstance(at, bool) and not holds_half_a_pair(at)

@@ -29,9 +29,9 @@ GET = (
 
 def _cut(document: DocumentText, room: int) -> ToolAnswer:
     text, first = document.text, document.first_line
-    whole = text[: text.rfind(NEWLINE, 0, room + 1) + 1]
+    whole = text[: min(text.rfind(NEWLINE, 0, room + 1) + 1, room)]
     if whole:
-        last = first + whole.count(NEWLINE) - 1
+        last = first + line_count(whole) - 1
         left = REST.format(first=last + 1, last=first + line_count(text) - 1)
         return {"text": whole, "first_line": first, "last_line": last, "lines": document.lines, "left_out": left}
     if room < MOST_TEXT:

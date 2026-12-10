@@ -37,6 +37,7 @@ class SharedServer:
     server: uvicorn.Server
     socket: socket.socket
     port: int
+    host: str
 
 
 def shared_app(serving: Serving, token: str, served: Mapping[str, Handled] = SHARED_HANDLED) -> Starlette:

@@ -1,6 +1,6 @@
 name: CI
 
-# Every job runs a session of the gate (noxfile.py), as `uv run --only-group gate nox` runs it locally.
+# Every job runs a session of the gate (noxfile.py), as `uv run --locked --only-group gate nox` runs it locally.
 on:
   pull_request:
   push:

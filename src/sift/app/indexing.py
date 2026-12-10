@@ -296,6 +296,7 @@ def index(
         raise InvalidRequestError("give collections or files, not both", BOTH_REMEDY, "files")
     if request.files:
         return index_files(home, files_of(home, request.files, Audience.PEOPLE), report, limits, readers)
+    tidied(home)
     asked = _Indexing(home, report, limits, readers, ScanModel(readers.scanning))
     try:
         return IndexResult(

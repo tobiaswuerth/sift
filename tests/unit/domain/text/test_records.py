@@ -98,7 +98,7 @@ def test_a_key_used_twice_says_whether_a_record_without_an_id_holds_it() -> None
     ]
 
 
-@pytest.mark.parametrize("key", [True, 1.5, [1], {"a": 1}, "a\nb", "a\x1bb", "\x85"])
+@pytest.mark.parametrize("key", [True, 1.5, [1], {"a": 1}, "a\nb", "a\x1bb", "a\x85b"])
 def test_an_id_that_is_no_text_or_whole_number_skips_its_line(key: FieldValue) -> None:
     assert record_of(json.dumps({"id": key, "text": "x"}), 4, NO_CHOICE) == SkippedLine(4, NOT_A_KEY)
 
@@ -169,3 +169,19 @@ def test_a_line_composed_already_gives_the_record_its_escaped_or_decomposed_line
     )
     assert (first.key, first.title, first.chunks) == (second.key, second.title, second.chunks)
     assert first.text == second.text == "# T\n\nZ\u00fcrich body"
+
+
+@pytest.mark.parametrize("empty", ["null", '""', '"  "', '"\\t"'])
+def test_an_empty_id_leaves_the_record_its_other_id(empty: str) -> None:
+    found = record_of(f'{{"id": {empty}, "_id": "x1", "text": "t"}}', 7, Chosen())
+    assert isinstance(found, Document)
+    assert found.key == "x1"
+
+
+@pytest.mark.parametrize("blank", ['"  "', '"\\t"'])
+def test_a_blank_id_and_no_other_keys_the_record_by_its_line(blank: str) -> None:
+    found = record_of(f'{{"id": {blank}, "text": "t"}}', 7, Chosen())
+    assert isinstance(found, Document)
+    assert found.key == "7"
+    chosen = record_of(f'{{"ref": {blank}, "text": "t"}}', 7, Chosen(id="ref"))
+    assert chosen == SkippedLine(7, "no id: it holds no ref")

@@ -10,7 +10,7 @@ from sift.api.collections import (
     DeactivateCollections,
 )
 from sift.api.embedding import EmbedCollections
-from sift.api.errors import InvalidRequestError, Problem
+from sift.api.errors import InvalidRequestError, NotFoundError, Problem
 from sift.api.filters import Filter, Operator
 from sift.api.notices import Notice
 from sift.api.search import SearchHybrid, SearchKeywords, SearchVectors
@@ -314,3 +314,44 @@ def test_a_machine_without_vectors_claims_no_cosines_though_it_names_this_machin
         found = query(here, SearchHybrid("robot vacuum broke"), Hashed(scored=True), watching=watching())
     scores = {hit.id: hit.score for hit in found.hits}
     assert scores["laptop:notes/robots.md"] == pytest.approx(scores["twin/robots.md"])
+
+
+@pytest.mark.parametrize("links_to, linked_from", [(("My robot",), ()), ((), ("My robot",))])
+@pytest.mark.parametrize("named", [("laptop:notes",), ()])
+def test_notes_linked_are_found_on_the_machine_searched_not_on_this_one(
+    there: Settings, here: Path, links_to: tuple[str, ...], linked_from: tuple[str, ...], named: tuple[str, ...]
+) -> None:
+    if not named:
+        deactivate(here, DeactivateCollections(("mine",)))
+    asked = SearchKeywords("robot", collections=named, links_to=links_to, linked_from=linked_from)
+    with connected(there, here):
+        found = search(here, asked, watching())
+    (said,) = found.unsearched
+    assert (found.hits, said.collection, "My robot" in said.message) == ((), "laptop", True)
+
+
+@pytest.mark.parametrize("hybrid", [False, True], ids=["keyword", "hybrid"])
+def test_collections_another_machine_rules_out_by_the_links_are_counted_here(
+    there: Settings, here: Path, *, hybrid: bool
+) -> None:
+    named, linked = ("laptop:notes",), ("notes/robots.md",)
+    with connected(there, here):
+        found = (
+            query(here, SearchHybrid("robot", collections=named, linked_from=linked), Hashed(), watching=watching())
+            if hybrid
+            else search(here, SearchKeywords("robot", collections=named, linked_from=linked), watching())
+        )
+    assert (found.hits, found.searched, found.ruled_out, found.unsearched) == ((), 0, 1, ())
+
+
+def test_a_note_only_another_machine_holds_rules_this_machine_s_collections_out_of_a_search_of_both(
+    there: Settings, here: Path
+) -> None:
+    asked = SearchKeywords("robot", collections=("mine", "laptop:notes"), links_to=("notes/robots.md",))
+    with connected(there, here):
+        found = search(here, asked, watching())
+        with pytest.raises(NotFoundError, match="lies on the machine laptop"):
+            search(here, dataclasses.replace(asked, links_to=("laptop:notes/robots.md",)), watching())
+    assert (found.hits, found.searched, found.ruled_out, found.unsearched) == ((), 0, 2, ())
+    with pytest.raises(NotFoundError, match=r"no note or document 'notes/robots\.md'"):
+        search(here, dataclasses.replace(asked, collections=("mine",)), watching())

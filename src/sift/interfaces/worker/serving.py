@@ -9,7 +9,7 @@ from typing import cast
 import uvicorn
 
 from sift.api.events import Lending, Reporter
-from sift.api.serving import ALL_INTERFACES, Served, ServeWorker
+from sift.api.serving import Served, ServeWorker, reached_at
 from sift.app.loading import prepared
 from sift.domain.codec.codes import width_of
 from sift.domain.text.embedding import RECIPE
@@ -24,6 +24,7 @@ from sift.interfaces.server.open_files import open_files_kept, raise_own_open_fi
 from sift.interfaces.server.serving import (
     IDLE_CHECK_SECONDS,
     bound,
+    bound_as,
     on_a_selector,
     resting,
     stopped_as_by_ctrl_c,
@@ -101,42 +102,42 @@ def lent(
     private_folder(settings.home)
     with sole_writer(settings.home / WORKER_FOLDER, WORKING):
         key = worker_key(settings.home)
-        models = how.models(settings)
-        name = models.name
-        prepared(report, (models.prepare, models.prepare_ranker))
-        said = _said(settings, models, name, version)
-        pages = how.ocr(settings)
-        with (
-            how.bind(request.port, request.host) as listening,
-            ThreadPoolExecutor(1, thread_name_prefix="sift-worker") as work,
-            ThreadPoolExecutor(1, thread_name_prefix="sift-ocr") as reading,
-            resting(rested(models, pages), how.idle_every),
-        ):
-            config = uvicorn.Config(
-                worker_app(Lent(key.token, models, said, work, how.refused_body_seconds, pages, reading)),
-                http=HeadsInTime,
-                ssl_certfile=str(key.certificate),
-                ssl_keyfile=str(key.private_key),
-                log_config=None,
-                access_log=False,
-                lifespan="off",
-                timeout_graceful_shutdown=how.grace_seconds,
-                timeout_keep_alive=how.keep_alive_seconds,
-                limit_concurrency=MOST_CONNECTIONS,
-            )
-            try:
-                config.load()
-            except ssl.SSLError as error:
-                raise unread_key(key.certificate.parent, error) from None
-            cast("ssl.SSLContext", config.ssl).minimum_version = ssl.TLSVersion.TLSv1_2
-            port = cast("tuple[str, int]", listening.getsockname())[1]
-            server = HandshakesInTime(config, how.handshake_seconds, how.shutdown_seconds)
-            yield WorkerServer(key, server, listening, port)
+        with bound_as(how.bind, request.port, request.host, "port") as listening:
+            models = how.models(settings)
+            name = models.name
+            prepared(report, (models.prepare, models.prepare_ranker))
+            said = _said(settings, models, name, version)
+            pages = how.ocr(settings)
+            with (
+                ThreadPoolExecutor(1, thread_name_prefix="sift-worker") as work,
+                ThreadPoolExecutor(1, thread_name_prefix="sift-ocr") as reading,
+                resting(rested(models, pages), how.idle_every),
+            ):
+                config = uvicorn.Config(
+                    worker_app(Lent(key.token, models, said, work, how.refused_body_seconds, pages, reading)),
+                    http=HeadsInTime,
+                    ssl_certfile=str(key.certificate),
+                    ssl_keyfile=str(key.private_key),
+                    log_config=None,
+                    access_log=False,
+                    lifespan="off",
+                    timeout_graceful_shutdown=how.grace_seconds,
+                    timeout_keep_alive=how.keep_alive_seconds,
+                    limit_concurrency=MOST_CONNECTIONS,
+                )
+                try:
+                    config.load()
+                except ssl.SSLError as error:
+                    raise unread_key(key.certificate.parent, error) from None
+                cast("ssl.SSLContext", config.ssl).minimum_version = ssl.TLSVersion.TLSv1_2
+                port = cast("tuple[str, int]", listening.getsockname())[1]
+                server = HandshakesInTime(config, how.handshake_seconds, how.shutdown_seconds)
+                yield WorkerServer(key, server, listening, port)
 
 
 def lend(settings: Settings, request: ServeWorker, version: str, report: Reporter, how: Lend = LEND) -> Served:
     how.open_files()
-    machine = how.machine() if request.host == ALL_INTERFACES else request.host
+    machine = reached_at(request.host, how.machine)
     with stopped_as_by_ctrl_c(), lent(settings, request, version, report, how) as running:
         try:
             report(Lending(machine, running.port, running.key.key))

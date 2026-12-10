@@ -5,7 +5,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from sift.api.collections import Audience
-from sift.api.errors import InvalidRequestError, Problem, SiftError
+from sift.api.errors import InvalidRequestError, NotFoundError, Problem, SiftError
 from sift.api.ids import MOST_COLLECTIONS, ChunkId, CollectionId, first_row
 from sift.api.notices import Notice, notice_of
 from sift.api.search import MOST_HITS, Hit, Options, SearchHybrid, SearchKeywords, SearchVectors
@@ -68,14 +68,23 @@ def targets(home: Path, names: Sequence[str], audience: Audience) -> tuple[Machi
 def narrowed(home: Path, request: Options, audience: Audience, *, others: bool) -> Narrowing:
     local, _ = split(request.collections)
     if request.collections and not local:
-        return narrowing(home, request, (), audience)
+        return narrowing(home, _elsewhere_alone(request), (), audience)
     try:
         scope = searchable(home, local, audience)
     except InvalidRequestError:
         if local or not others:
             raise
-        scope = ()
-    return narrowing(home, request, scope, audience)
+        return narrowing(home, _elsewhere_alone(request), (), audience)
+    try:
+        return narrowing(home, request, scope, audience)
+    except NotFoundError as error:
+        if not others or error.code is not Problem.UNKNOWN_NOTE:
+            raise
+        return replace(narrowing(home, _elsewhere_alone(request), (), audience), ruled_out=len(scope))
+
+
+def _elsewhere_alone(request: Options) -> Options:
+    return replace(request, links_to=(), linked_from=())
 
 
 def _left_out(target: MachineTarget) -> tuple[str, ...]:
@@ -92,6 +101,7 @@ class Elsewhere:
     chunks: dict[tuple[str, str, int, int], ChunkId] = field(default_factory=dict[tuple[str, str, int, int], ChunkId])
     away: dict[str, Notice] = field(default_factory=dict[str, Notice])
     searched: dict[str, int] = field(default_factory=dict[str, int])
+    ruled_out: dict[str, int] = field(default_factory=dict[str, int])
     latest: Fetched = field(default_factory=Fetched)
     rescored: Callable[[Sequence[str]], Sequence[float]] | None = None
     bare: bool = False
@@ -130,6 +140,7 @@ class Elsewhere:
             self.away[name] = notice_of(got, name)
             return Fetched()
         self.searched[name] = got.searched
+        self.ruled_out[name] = got.ruled_out
         for each in got.left_out:
             named = f"{name}{SEPARATOR}{each.collection}" if each.collection else name
             self.away[named] = replace(each, collection=named)
@@ -160,8 +171,8 @@ class Elsewhere:
         return self.latest
 
     def reached(self) -> Reached:
-        searched = sum(self.searched.values())
-        return Reached(frozenset({ELSEWHERE}), searched, tuple(self.away.values()), self.latest.cut)
+        searched, ruled_out = sum(self.searched.values()), sum(self.ruled_out.values())
+        return Reached(frozenset({ELSEWHERE}), searched, tuple(self.away.values()), self.latest.cut, ruled_out)
 
 
 type SearchAsked = SearchKeywords | SearchVectors | SearchHybrid

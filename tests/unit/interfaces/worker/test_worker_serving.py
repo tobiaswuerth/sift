@@ -13,7 +13,7 @@ from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from sift.api.errors import InvalidRequestError, ModelUnavailableError, Problem, StoreUnavailableError
 from sift.api.events import Event, Lending, Phase, PhaseDone, PhaseStarted
-from sift.api.serving import ALL_INTERFACES, WORKER_PORT, MachineAddress, Served, ServeWorker
+from sift.api.serving import ALL_INTERFACES, WORKER_PORT, MachineAddress, Served, ServeWorker, reached_at
 from sift.inference.lent_ocr import LentOcr
 from sift.inference.loading import Deferred
 from sift.interfaces.server.handshakes import HANDSHAKE_SECONDS, SHUTDOWN_SECONDS, UNBOUND, HandshakesInTime
@@ -145,8 +145,9 @@ def test_one_worker_lends_a_home_s_models_at_a_time(settings: Settings) -> None:
 def test_a_port_another_program_holds_is_refused(settings: Settings) -> None:
     with socket.create_server((LOOPBACK, 0)) as taken:
         port = cast("tuple[str, int]", taken.getsockname())[1]
-        with pytest.raises(InvalidRequestError, match=f"port {port} cannot be had"):
+        with pytest.raises(InvalidRequestError, match=f"port {port} cannot be had") as refused:
             lend(settings, ServeWorker(port=port, host=LOOPBACK), VERSION, unheard, quick())
+    assert refused.value.field == "port"
 
 
 def test_a_worker_whose_private_key_cannot_be_read_is_refused_saying_to_make_a_new_one(settings: Settings) -> None:
@@ -303,3 +304,35 @@ def test_a_worker_reads_scans_with_the_gpus_cuda_may_use(tmp_path: Path) -> None
     pages = own_pages(Settings(tmp_path, None, tmp_path, gpus="1"))
     assert isinstance(pages, LentOcr)
     assert pages.gpus == "1"
+
+
+@pytest.mark.parametrize("host", ["203.0.113.9", "no-such-host.invalid"])
+def test_an_address_not_of_this_machine_is_refused_as_the_host_before_any_model_loads(
+    settings: Settings, host: str
+) -> None:
+    models = Hashed()
+    with pytest.raises(InvalidRequestError, match=f"{host} is no address of this machine") as refused:
+        lend(settings, ServeWorker(port=0, host=host), VERSION, unheard, quick(models))
+    assert (refused.value.field, models.prepared) == ("host", [])
+
+
+@pytest.mark.parametrize("host, said", [("::1", "[::1]"), ("::", "workstation"), (ALL_INTERFACES, "workstation")])
+def test_the_worker_says_an_ipv6_address_in_brackets_and_every_interface_as_its_machine(
+    settings: Settings, host: str, said: str
+) -> None:
+    heard = list[Event]()
+
+    def served_not(_running: WorkerServer) -> None:
+        return None
+
+    served = lend(settings, ServeWorker(port=0, host=host), VERSION, heard.append, replace(quick(), run=served_not))
+    assert served.url.startswith(f"https://{said}:")
+    assert isinstance(heard[-1], Lending)
+    assert heard[-1].machine == said
+
+
+@pytest.mark.parametrize(
+    "host, said", [("[::1]", "[::1]"), ("fe80::1", "[fe80::1]"), ("desk", "desk"), ("10.0.0.2", "10.0.0.2")]
+)
+def test_a_host_is_said_as_a_url_takes_it(host: str, said: str) -> None:
+    assert reached_at(host, lambda: "workstation") == said

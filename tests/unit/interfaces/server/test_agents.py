@@ -313,3 +313,12 @@ def test_a_worker_the_home_process_cannot_reach_is_said_to_the_agent(home: Setti
     text = cast("str", said["text"])
     assert (called["isError"], "s3cret" in text) == (True, False)
     assert text.startswith(f"worker https://{LOOPBACK}:{port} is unreachable or failed: ")
+
+
+def test_a_request_whose_id_holds_half_a_surrogate_pair_is_refused_not_failed(home: Settings) -> None:
+    with running(home) as server:
+        status, _, read = posted(server, b'{"jsonrpc": "2.0", "id": "x\\ud800y", "method": "ping"}')
+    assert (status, cast("Message", json.loads(read))["error"]) == (
+        200,
+        {"code": -32600, "message": "a request's id is a string or a number; send one of them"},
+    )

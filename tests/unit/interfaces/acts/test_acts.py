@@ -16,10 +16,11 @@ from sift.api.links import FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.reindexing import ReindexFiles
 from sift.api.search import SearchHybrid, SearchKeywords, SearchResult, SearchVectors
 from sift.api.serving import MachineAddress
-from sift.api.sharing import FindCandidates, ListShared
+from sift.api.sharing import ConnectMachine, FindCandidates, ListShared
 from sift.api.wire import encoded
 from sift.app.collections import add
 from sift.app.embedding import embed
+from sift.app.sharing import connect
 from sift.inference.loading import Deferred
 from sift.inference.remote import Remote
 from sift.inference.worker_ocr import RemoteOcr
@@ -37,6 +38,7 @@ from sift.settings import Settings
 from sift.storage.readers import MOST_READERS_A_STORE
 from tests.files import write
 from tests.homes import collection, home_of, indexed, quiet
+from tests.machines import Away
 from tests.models import Hashed
 from tests.readers_ahead import KESTRELS, MANY, Counted
 from tests.serving import VERSION
@@ -275,3 +277,15 @@ def test_a_search_act_reads_ahead_on_the_readers_its_acting_allows(tmp_path: Pat
     acting = Acting(Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, Audience.AGENTS)
     found = SEARCH_ACTS[name](dataclasses.replace(acting, readers_ahead=allowance))
     assert (len(found.hits), allowance.asked, allowance.out) == (MANY, [MOST_READERS_A_STORE], 0)
+
+
+@pytest.mark.parametrize("audience, asked", [(Audience.PEOPLE, [Audience.PEOPLE]), (Audience.AGENTS, [])])
+def test_the_status_an_agent_reads_waits_on_no_other_machine_as_it_shows_none(
+    tmp_path: Path, audience: Audience, asked: list[Audience]
+) -> None:
+    home = tmp_path / "home"
+    connect(home, ConnectMachine("laptop", "https://t0ken.p1n@laptop:8767"), Away())
+    listing = Away()
+    acting = Acting(Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, audience, machines=listing)
+    shown = STATUS.run(acting, ShowStatus())
+    assert (len(shown.machines), listing.listed_for) == (len(asked), asked)

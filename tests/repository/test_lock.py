@@ -50,3 +50,17 @@ def test_the_lock_holds_this_version_of_sift() -> None:
     named = cast("dict[str, object]", project["project"])["name"]
     (own,) = [one for one in cast("list[dict[str, object]]", lock["package"]) if one["name"] == named]
     assert own["version"] == cast("dict[str, object]", project["project"])["version"], "run uv lock"
+
+
+def test_every_gate_command_written_holds_to_the_lock_as_ci_does() -> None:
+    written = [*ROOT.glob("*.md"), *(ROOT / "docs").glob("*.md"), *(ROOT / ".github").rglob("*.y*ml")]
+    written.append(ROOT / ".github" / "pull_request_template.md")
+    commands = [
+        (path.name, found.group())
+        for path in written
+        for found in re.finditer(r"uv run(?: --[\w-]+)* --only-group gate nox", path.read_text(encoding="utf-8"))
+    ]
+    assert len(commands) > 1
+    assert [(name, command) for name, command in commands if "--locked" not in command] == [], (
+        "write uv run --locked: without it uv rewrites a stale uv.lock before the gate reads it"
+    )
