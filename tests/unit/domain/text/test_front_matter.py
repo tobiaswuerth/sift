@@ -295,6 +295,7 @@ def test_comments_items_holding_keys_and_half_quoted_values_read_as_they_did(tex
         ("'quoted'", "quoted"),
         ("'it''s'", "it's"),
         ('"x', "x"),
+        ('"Quoted" first', '"Quoted" first'),
         ('"', ""),
         ("'", ""),
     ],

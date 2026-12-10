@@ -307,8 +307,10 @@ def test_a_bound_written_as_a_date_passes_over_values_that_do_not_start_with_a_y
         "number": {"d": 2025},
         "small": {"d": 7},
         "part": {"d": 2024.5},
+        "early": {"d": "999-12-31"},
     }
     assert passing(kept, [one("d", Operator.AT_LEAST, "2024-06")]) == ["dated", "number", "part"]
     assert passing(kept, [one("d", Operator.AT_LEAST, "2024")]) == ["bare", "dated", "number", "part"]
     assert passing(kept, [one("d", Operator.BELOW, "2024-06-15")]) == ["bare"]
     assert passing(kept, [one("d", Operator.ABOVE, "c")]) == ["draft", "unknown"]
+    assert passing(kept, [one("d", Operator.AT_LEAST, "999-01")]) == ["draft", "early", "unknown"]

@@ -316,8 +316,14 @@ def test_a_machine_without_vectors_claims_no_cosines_though_it_names_this_machin
     assert scores["laptop:notes/robots.md"] == pytest.approx(scores["twin/robots.md"])
 
 
-def test_notes_linked_to_are_found_on_the_machine_searched_not_on_this_one(there: Settings, here: Path) -> None:
-    asked = SearchKeywords("robot", collections=("laptop:notes",), links_to=("My robot",))
+@pytest.mark.parametrize("links_to, linked_from", [(("My robot",), ()), ((), ("My robot",))])
+@pytest.mark.parametrize("named", [("laptop:notes",), ()])
+def test_notes_linked_are_found_on_the_machine_searched_not_on_this_one(
+    there: Settings, here: Path, links_to: tuple[str, ...], linked_from: tuple[str, ...], named: tuple[str, ...]
+) -> None:
+    if not named:
+        deactivate(here, DeactivateCollections(("mine",)))
+    asked = SearchKeywords("robot", collections=named, links_to=links_to, linked_from=linked_from)
     with connected(there, here):
         found = search(here, asked, watching())
     (said,) = found.unsearched

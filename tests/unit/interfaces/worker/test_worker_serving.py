@@ -145,8 +145,9 @@ def test_one_worker_lends_a_home_s_models_at_a_time(settings: Settings) -> None:
 def test_a_port_another_program_holds_is_refused(settings: Settings) -> None:
     with socket.create_server((LOOPBACK, 0)) as taken:
         port = cast("tuple[str, int]", taken.getsockname())[1]
-        with pytest.raises(InvalidRequestError, match=f"port {port} cannot be had"):
+        with pytest.raises(InvalidRequestError, match=f"port {port} cannot be had") as refused:
             lend(settings, ServeWorker(port=port, host=LOOPBACK), VERSION, unheard, quick())
+    assert refused.value.field == "port"
 
 
 def test_a_worker_whose_private_key_cannot_be_read_is_refused_saying_to_make_a_new_one(settings: Settings) -> None:
