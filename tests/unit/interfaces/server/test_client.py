@@ -125,6 +125,8 @@ def test_an_answer_this_sift_cannot_read_is_said_to_be() -> None:
         _refusal("400 Bad Request", b'{"detail": "a bad request"}'),
         LINES + b'{"answer": {"targets": 3}}\n',
         LINES + b'{"event": "Noted", "data": {"words": "a note"}}\n',
+        b"no status at all\r\n\r\n",
+        b"HTTP/9.9 200 OK\r\n\r\n",
     ):
         assert refused(reply) == UNREADABLE, reply
 

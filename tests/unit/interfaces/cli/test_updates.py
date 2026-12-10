@@ -1,4 +1,5 @@
 import dataclasses
+import http.client
 import importlib.util
 import json
 import threading
@@ -174,6 +175,14 @@ def test_a_check_that_fails_keeps_when_and_why_and_what_it_knew(
     assert (found.checked, found.latest) == (NOW, "2.0.5")
     assert found.failed is not None
     assert found.failed.startswith(why)
+
+
+def test_a_check_answered_with_no_http_keeps_why(tmp_path: Path) -> None:
+    def garbled(_url: str, _installed: str) -> str:
+        raise http.client.BadStatusLine("no status at all")
+
+    assert told(tmp_path, "2.0.0", checking(tmp_path, fetch=garbled)) is None
+    assert known(tmp_path / "update.json") == Known(NOW, None, "BadStatusLine: no status at all")
 
 
 def test_what_pypi_said_that_cannot_be_kept_is_said_and_leaves_nothing_behind(tmp_path: Path) -> None:

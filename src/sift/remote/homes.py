@@ -110,6 +110,9 @@ class HomesOverHttps:
                 return self._answered(machine, response, asked.kind)
         except OSError as error:
             raise _unavailable(f"{_named(machine)} does not answer: {error}", REACH_REMEDY) from None
+        except http.client.HTTPException as error:
+            said = f"{_voice(machine).unreadable}: {type(error).__name__}: {error}"
+            raise _unavailable(said, LOG_REMEDY) from None
         finally:
             connection.close()
 

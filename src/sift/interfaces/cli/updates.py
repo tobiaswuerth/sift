@@ -161,7 +161,7 @@ class PypiAnswer:
 def _ask(answered: PypiAnswer, checking: Checking, installed: str) -> None:
     try:
         answered.latest = checking.fetch(checking.url, installed)
-    except (OSError, ValueError, TypeError) as error:
+    except (OSError, http.client.HTTPException, ValueError, TypeError) as error:
         answered.failed = f"{type(error).__name__}: {error}"
 
 

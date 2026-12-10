@@ -61,5 +61,7 @@ def sent[R, A](endpoint: Endpoint, act: Act[R, A], request: R, report: Reporter,
     except (ConnectionError, TimeoutError) as error:
         said = f"the home process on port {endpoint.port} does not answer: {error}"
         raise StoreUnavailableError(said, SILENT_REMEDY) from None
+    except http.client.HTTPException:
+        raise InternalError(UNREADABLE, LOG_REMEDY) from None
     finally:
         connection.close()
