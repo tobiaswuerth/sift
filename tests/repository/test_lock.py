@@ -42,3 +42,11 @@ def test_the_coverage_badge_says_what_the_gate_enforces() -> None:
     report = cast("dict[str, dict[str, dict[str, int]]]", project["tool"])["coverage"]["report"]
     badge = f"https://img.shields.io/badge/coverage-{report['fail_under']}%25-brightgreen"
     assert badge in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_the_lock_holds_this_version_of_sift() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    named = cast("dict[str, object]", project["project"])["name"]
+    (own,) = [one for one in cast("list[dict[str, object]]", lock["package"]) if one["name"] == named]
+    assert own["version"] == cast("dict[str, object]", project["project"])["version"], "run uv lock"
