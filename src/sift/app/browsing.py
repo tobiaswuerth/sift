@@ -10,11 +10,12 @@ from sift.storage.listing import documents_in, folders_in
 from sift.storage.store import read_store
 
 PARENT = ".."
+HERE = "."
 CLIMBING_REMEDY = 'name a folder inside the collection, e.g. "2024/"'
 
 
 def _folder(written: str) -> str:
-    parts = [part for part in written.split("/") if part]
+    parts = [part for part in written.split("/") if part not in {"", HERE}]
     if PARENT in parts:
         raise InvalidRequestError(f"{written!r} climbs out of the collection", CLIMBING_REMEDY, "folder")
     return "".join(f"{part}/" for part in parts)
