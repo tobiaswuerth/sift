@@ -38,7 +38,8 @@ def test_a_signal_to_stop_right_after_the_home_process_lists_itself_stops_it_as_
     stopping, said = (signal.SIGINT, *STOPPING_SIGNALS), list[Event]()
     before = [signal.getsignal(each) for each in stopping]
     how = Serve(write_endpoint=partial(signalled_once_written, sent))
-    served = serve(settings, ServeHome(port=0), ThisSift(lambda: "2.0.0", sys.platform), said.append, how)
+    plain = ServeHome(port=0, plain=True)
+    served = serve(settings, plain, ThisSift(lambda: "2.0.0", sys.platform), said.append, how)
     assert (served.url.startswith("http://127.0.0.1:"), said) == (True, [Listening(served.url, str(settings.home))])
     assert (found(settings), own_endpoint(settings).exists()) == (None, False)
     assert [signal.getsignal(each) for each in stopping] == before

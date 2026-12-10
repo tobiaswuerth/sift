@@ -64,7 +64,7 @@ def on_the_loopback(port: int, _host: str) -> socket.socket:
 def test_the_worker_loads_its_models_then_says_where_and_with_which_key_it_is_reached(settings: Settings) -> None:
     models, ran, heard = Hashed(), list[WorkerServer](), list[Event]()
     how = replace(quick(models), run=ran.append, bind=on_the_loopback)
-    served = lend(settings, ServeWorker(port=0), VERSION, heard.append, how)
+    served = lend(settings, ServeWorker(port=0, plain=True), VERSION, heard.append, how)
     (running,) = ran
     key = worker_key(settings.home)
     assert heard == [PhaseStarted(Phase.LOAD, None), PhaseDone(2), Lending("workstation", running.port, key.key)]
@@ -325,7 +325,8 @@ def test_the_worker_says_an_ipv6_address_in_brackets_and_every_interface_as_its_
     def served_not(_running: WorkerServer) -> None:
         return None
 
-    served = lend(settings, ServeWorker(port=0, host=host), VERSION, heard.append, replace(quick(), run=served_not))
+    plain = ServeWorker(port=0, host=host, plain=True)
+    served = lend(settings, plain, VERSION, heard.append, replace(quick(), run=served_not))
     assert served.url.startswith(f"https://{said}:")
     assert isinstance(heard[-1], Lending)
     assert heard[-1].machine == said

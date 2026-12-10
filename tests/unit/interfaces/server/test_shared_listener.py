@@ -128,7 +128,11 @@ def sharing_said(settings: Settings, host: str) -> tuple[list[Event], list[str],
 
     how = Serve(ran.append, bind=on_loopback, machine=lambda: "laptop")
     serve(
-        settings, ServeHome(port=0, host=host, share_port=0), ThisSift(lambda: VERSION, sys.platform), said.append, how
+        settings,
+        ServeHome(port=0, host=host, share_port=0, plain=True),
+        ThisSift(lambda: VERSION, sys.platform),
+        said.append,
+        how,
     )
     return said, hosts, ran[0]
 
