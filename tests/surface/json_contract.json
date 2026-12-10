@@ -151,7 +151,8 @@
           "collection": "papers",
           "id": null
         }
-      ]
+      ],
+      "ruled_out": 0
     },
     "status": {
       "home": "/home/.sift",
