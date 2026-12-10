@@ -35,8 +35,9 @@ it lies on.
 
 - `search`, `vsearch` and `query` ask every connected machine at once for the passages its shared and active
   collections hold that fit the question, and rank them together with this machine's. `--collection laptop:notes`
-  searches that collection alone; several names may mix machines. With `--budget`, a machine that does not answer
-  is given up after about that many seconds; else after 10 seconds to connect.
+  searches that collection alone; several names may mix machines. A machine that does not answer is given up once
+  it has not answered within the search's `--budget` and 10 seconds more, or, without a budget, within 10 seconds to
+  connect and 2 minutes to answer.
 - Each machine searches its own stores with its own index, and the asking machine ranks where its own models run: on
   this machine, or on its `SIFT_WORKER`. A hybrid search reranks every candidate, wherever it was found, with this
   machine's reranker. A semantic search takes another machine's cosines as they are when both embed with the same

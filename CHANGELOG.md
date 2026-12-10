@@ -36,6 +36,8 @@ they were read with until their files change; a collection removed and added aga
 - The MCP tool `get` holds an answer to its 100,000 characters, which a line ending just past them exceeded by one.
 - `sift index` deletes the store a `sift rm` left in use also when no collection is left.
 - `browse` reads `.` in a folder as the folder it is in.
+- [Collections on other machines](docs/sharing.md) says how long a search waits for a machine that does not answer:
+  10 seconds past `--budget`, or 10 seconds to connect and 2 minutes to answer.
 - The gate is written `uv run --locked --only-group gate nox`, as CI runs it, so that a lock `pyproject.toml` has
   outgrown fails locally too.
 
