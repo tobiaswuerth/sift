@@ -148,8 +148,9 @@ def _refuse_another(settings: Settings, this: ThisSift) -> None:
 
 def bound(port: int, host: str = LOCALHOST, most: int = MOST_SOCKETS) -> socket.socket:
     try:
-        socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        made = socket.create_server((host, port))
+        families = {found[0] for found in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
+        family = socket.AF_INET if socket.AF_INET in families else families.pop()
+        made = socket.create_server((host, port), family=family)
     except OSError as error:
         said = error.strerror or str(error)
         if isinstance(error, socket.gaierror) or error.errno == errno.EADDRNOTAVAIL:

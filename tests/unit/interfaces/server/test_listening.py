@@ -104,3 +104,14 @@ def test_a_listening_socket_past_its_most_closes_so_many_connections_at_a_time_a
         first, second = refused_once(pending, made), refused_once(pending, made)
     said = REFUSED.format(count=MOST_REFUSED_AT_ONCE)
     assert (first, second) == ((said, MOST_REFUSED_AT_ONCE, FEW), (NONE_PENDING, len(made), 0))
+
+
+@pytest.mark.parametrize("host, family", [("::1", socket.AF_INET6), ("127.0.0.1", socket.AF_INET)])
+def test_an_address_is_bound_as_the_family_it_is_of(host: str, family: socket.AddressFamily) -> None:
+    with bound(0, host) as made:
+        assert (made.family, made.getsockname()[0]) == (family, host)
+
+
+def test_a_name_with_an_address_of_each_family_is_bound_as_before_to_its_ipv4_one() -> None:
+    with bound(0, "localhost") as made:
+        assert made.family == socket.AF_INET
