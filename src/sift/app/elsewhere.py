@@ -68,14 +68,18 @@ def targets(home: Path, names: Sequence[str], audience: Audience) -> tuple[Machi
 def narrowed(home: Path, request: Options, audience: Audience, *, others: bool) -> Narrowing:
     local, _ = split(request.collections)
     if request.collections and not local:
-        return narrowing(home, request, (), audience)
+        return narrowing(home, _elsewhere_alone(request), (), audience)
     try:
         scope = searchable(home, local, audience)
     except InvalidRequestError:
         if local or not others:
             raise
-        scope = ()
+        return narrowing(home, _elsewhere_alone(request), (), audience)
     return narrowing(home, request, scope, audience)
+
+
+def _elsewhere_alone(request: Options) -> Options:
+    return replace(request, links_to=(), linked_from=())
 
 
 def _left_out(target: MachineTarget) -> tuple[str, ...]:

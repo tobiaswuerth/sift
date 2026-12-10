@@ -314,3 +314,11 @@ def test_a_machine_without_vectors_claims_no_cosines_though_it_names_this_machin
         found = query(here, SearchHybrid("robot vacuum broke"), Hashed(scored=True), watching=watching())
     scores = {hit.id: hit.score for hit in found.hits}
     assert scores["laptop:notes/robots.md"] == pytest.approx(scores["twin/robots.md"])
+
+
+def test_notes_linked_to_are_found_on_the_machine_searched_not_on_this_one(there: Settings, here: Path) -> None:
+    asked = SearchKeywords("robot", collections=("laptop:notes",), links_to=("My robot",))
+    with connected(there, here):
+        found = search(here, asked, watching())
+    (said,) = found.unsearched
+    assert (found.hits, said.collection, "My robot" in said.message) == ((), "laptop", True)
