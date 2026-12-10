@@ -17,7 +17,7 @@ from sift.api.sharing import (
     SharedListed,
 )
 from sift.api.wire import CONTRACT, CONTRACT_HEADER, contract_text, encoded, understood
-from sift.remote.lines import MOST_LINE, Voice, answer_of, refusal
+from sift.remote.lines import MOST_LINE, Voice, answer_of, reason_of, refusal
 from sift.remote.pinned import WAITS, PinnedConnection, Resolve, Spoken, Waits, WithinDeadline, addresses
 
 REACH_REMEDY = "start the home there so that it answers other machines, and let it through its firewall"
@@ -109,10 +109,9 @@ class HomesOverHttps:
             with connection.getresponse() as response:
                 return self._answered(machine, response, asked.kind)
         except OSError as error:
-            raise _unavailable(f"{_named(machine)} does not answer: {error}", REACH_REMEDY) from None
+            raise _unavailable(f"{_named(machine)} does not answer: {reason_of(error)}", REACH_REMEDY) from None
         except http.client.HTTPException as error:
-            said = f"{_voice(machine).unreadable}: {type(error).__name__}: {error}"
-            raise _unavailable(said, LOG_REMEDY) from None
+            raise _unavailable(f"{_voice(machine).unreadable}: {reason_of(error)}", LOG_REMEDY) from None
         finally:
             connection.close()
 

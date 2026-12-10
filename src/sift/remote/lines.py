@@ -11,6 +11,14 @@ from sift.api.wire import Json, decoded_error, read_answer
 MOST_LINE = 1 << 30
 
 
+def reason_of(error: BaseException) -> str:
+    if isinstance(error, OSError):
+        return error.strerror or str(error) or type(error).__name__
+    if isinstance(error, http.client.HTTPException):
+        return type(error).__name__
+    return str(error) or type(error).__name__
+
+
 @dataclass(frozen=True, slots=True)
 class Voice:
     unfinished: str

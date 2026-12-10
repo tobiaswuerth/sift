@@ -24,7 +24,7 @@ from tests.files import write
 from tests.homes import indexed
 from tests.serving import running
 from tests.waits import joined, paused
-from tests.workers import LOOPBACK, canned, nobody_listens
+from tests.workers import LOOPBACK, answering_raw, canned, nobody_listens
 
 SPOKEN = {CONTRACT_HEADER: contract_text(CONTRACT)}
 SHARED = "/api/shared"
@@ -148,30 +148,15 @@ def _held(listening: socket.socket, tls: ssl.SSLContext) -> None:
             return
 
 
-def _answered_with(listening: socket.socket, tls: ssl.SSLContext, said: bytes) -> None:
-    raw = listening.accept()[0]
-    with closing(raw), tls.wrap_socket(raw, server_side=True) as held:
-        held.recv(1 << 16)
-        held.sendall(said)
-
-
 @pytest.mark.parametrize(
     "said",
-    [b"no status at all\r\n\r\n", b"HTTP/9.9 200 OK\r\n\r\n"],
-    ids=["no status", "another protocol"],
+    [b"no status at all\r\n\r\n", b"HTTP/9.9 200 OK\r\n\r\n", b"X" * 60_000 + b"\r\n\r\n"],
+    ids=["no status", "another protocol", "a long line of no status"],
 )
-def test_a_home_answering_no_http_is_said_to_be_unavailable(tmp_path: Path, said: bytes) -> None:
-    with socket.create_server((LOOPBACK, 0)) as odd:
-        port = cast("tuple[str, int]", odd.getsockname())[1]
-        key = worker_key(tmp_path)
-        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        tls.minimum_version = ssl.TLSVersion.TLSv1_2
-        tls.load_cert_chain(key.certificate, key.private_key)
-        answering = threading.Thread(target=_answered_with, args=(odd, tls, said))
-        answering.start()
-        with pytest.raises(
-            StoreUnavailableError, match=r"laptop \(https://127\.0\.0\.1:\d+\) answered what"
-        ) as refused:
-            listed(MachineAddress(LOOPBACK, port, key.token, key.pin))
-        joined(answering)
-    assert refused.value.code is Problem.MACHINE_UNAVAILABLE
+def test_a_home_answering_no_http_is_said_to_be_unavailable_without_what_it_sent(tmp_path: Path, said: bytes) -> None:
+    with (
+        answering_raw(worker_key(tmp_path), said) as address,
+        pytest.raises(StoreUnavailableError, match=r"laptop \(https://127\.0\.0\.1:\d+\) answered what") as refused,
+    ):
+        listed(address)
+    assert (refused.value.code, "X" * 9 in refused.value.message) == (Problem.MACHINE_UNAVAILABLE, False)

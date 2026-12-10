@@ -18,6 +18,7 @@ from sift.domain.codec.codes import MOST_BITS, Floats, Halves
 from sift.domain.text.embedding import RECIPE
 from sift.domain.text.wording import counted
 from sift.inference.prepared import ModelsPrepared
+from sift.remote.lines import reason_of
 from sift.remote.pinned import (
     KEY_REMEDY,
     REACH_REMEDY,
@@ -83,10 +84,6 @@ def _scores(raw: bytes) -> list[float] | None:
     scores = cast("list[object]", found)
     numbers = [each for each in scores if isinstance(each, int | float) and not isinstance(each, bool)]
     return [float(each) for each in numbers] if len(numbers) == len(scores) else None
-
-
-def _reason(error: BaseException) -> str:
-    return (error.strerror if isinstance(error, OSError) else None) or str(error) or type(error).__name__
 
 
 class OtherModelError(ModelUnavailableError):
@@ -178,7 +175,7 @@ def _other_model(worker: MachineAddress, before: str, now: str | None) -> ModelU
 
 
 def _unreachable(worker: MachineAddress, error: BaseException) -> ModelUnavailableError:
-    said = f"worker {worker.address} is unreachable or failed: {_reason(error)}"
+    said = f"worker {worker.address} is unreachable or failed: {reason_of(error)}"
     return ModelUnavailableError(said, REACH_REMEDY)
 
 

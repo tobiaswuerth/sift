@@ -25,6 +25,7 @@ from tests.waits import joined, until
 LOOPBACK = "127.0.0.1"
 TRICKLED_BYTES = 1 << 20
 SIPPED_BYTES = 1 << 10
+RAW_SECONDS = 30.0
 QUICK = Lend(grace_seconds=1)
 
 
@@ -226,3 +227,28 @@ def nobody_listens() -> int:
     with socket.socket() as taken:
         taken.bind((LOOPBACK, 0))
         return cast("tuple[str, int]", taken.getsockname())[1]
+
+
+def _answered_with(listening: socket.socket, tls: ssl.SSLContext, said: bytes) -> None:
+    raw = listening.accept()[0]
+    raw.settimeout(RAW_SECONDS)
+    with contextlib.closing(raw), tls.wrap_socket(raw, server_side=True) as held:
+        held.recv(1 << 16)
+        held.sendall(said)
+        with contextlib.suppress(OSError):
+            while held.recv(1 << 16):
+                pass
+
+
+@contextmanager
+def answering_raw(key: MachineKey, said: bytes) -> Generator[MachineAddress]:
+    with socket.create_server((LOOPBACK, 0)) as listening:
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.minimum_version = ssl.TLSVersion.TLSv1_2
+        tls.load_cert_chain(key.certificate, key.private_key)
+        answering = threading.Thread(target=_answered_with, args=(listening, tls, said))
+        answering.start()
+        try:
+            yield MachineAddress(LOOPBACK, cast("tuple[str, int]", listening.getsockname())[1], key.token, key.pin)
+        finally:
+            joined(answering)
