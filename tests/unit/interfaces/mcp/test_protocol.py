@@ -74,7 +74,7 @@ def test_notifications_and_answers_get_no_reply() -> None:
     assert reply({"jsonrpc": "2.0", "id": 3, "result": {}}, Served(), "2.0.0") is None
 
 
-@pytest.mark.parametrize("at", [None, True, [7], {"n": 7}])
+@pytest.mark.parametrize("at", [None, True, [7], {"n": 7}, "x\ud800y"])
 def test_a_request_whose_id_is_no_string_or_number_is_refused_as_no_request(at: object) -> None:
     answer = reply({"jsonrpc": "2.0", "id": at, "method": "ping"}, Served(), "2.0.0")
     assert answer == {

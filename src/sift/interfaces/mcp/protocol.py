@@ -4,6 +4,7 @@ from types import MappingProxyType
 from typing import Protocol, cast
 
 from sift.api.errors import SiftError
+from sift.api.requests import holds_half_a_pair
 from sift.api.wire import Json, encoded_error
 from sift.interfaces.mcp.tools import Tool
 
@@ -156,4 +157,4 @@ def reply(message: object, served: Serves, version: str) -> Json | None:
 
 
 def an_id(at: object) -> bool:
-    return isinstance(at, str | int | float) and not isinstance(at, bool)
+    return isinstance(at, str | int | float) and not isinstance(at, bool) and not holds_half_a_pair(at)
