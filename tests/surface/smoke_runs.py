@@ -11,7 +11,7 @@ from tests.former_homes import former_home, hashed
 from tests.mails import WORD, mail_bytes, message, sample
 from tests.serving import older_refused, older_shown, replaced_noted
 from tests.surface import process
-from tests.surface.smoke import Answer, Done, Smoke, answer, finding, ids, indexed, listed, ok
+from tests.surface.smoke import Answer, Done, Smoke, answer, answering, finding, ids, indexed, listed, ok
 from tests.surface.stdio import STDIO, answers_of, found_ids, stdio_search
 from tests.workers import nobody_listens
 
@@ -180,6 +180,11 @@ def connected_run(smoke: Smoke, port: int) -> None:
     elsewhere.checked(
         "status", "--json", holds=lambda done: [_names(each) for each in listed(done, "machines")] == [["notes"]]
     )
+    elsewhere.checked("search", "stroke", "--json", "--compact", holds=finding("served:notes/huge.txt"))
+    elsewhere.checked("get", "served:notes/sub/brush.md", holds=lambda done: done.stdout == "# Brush\n")
+    elsewhere.checked("deactivate", "served:notes", "--json", holds=answering("changed", ["served:notes"]))
+    elsewhere.checked("search", "stroke", "--json", "--compact", holds=finding())
+    elsewhere.checked("activate", "served:notes", "--json", holds=answering("changed", ["served:notes"]))
     elsewhere.checked("disconnect", "served", "--json", holds=lambda done: answer(done) == {"name": "served"})
     smoke.exercised.extend(elsewhere.exercised)
 
