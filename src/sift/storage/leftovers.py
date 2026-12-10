@@ -5,10 +5,14 @@ from sift.api.ids import CollectionId
 from sift.storage.catalog import catalog_of, collections, same_place
 from sift.storage.database import reading, writing
 from sift.storage.ledger import forgive, owed, reclaimed
-from sift.storage.store_files import unlinked
+from sift.storage.store_files import CATALOG, unlinked
 
 
-def tidied(home: Path, holding: CollectionId, unlink: Callable[[Path], None] = unlinked) -> tuple[Path, ...]:
+def tidied(
+    home: Path, holding: CollectionId | None = None, unlink: Callable[[Path], None] = unlinked
+) -> tuple[Path, ...]:
+    if not (home / CATALOG).is_file():
+        return ()
     with catalog_of(home) as connection:
         with reading(connection) as transaction:
             if not owed(transaction):
