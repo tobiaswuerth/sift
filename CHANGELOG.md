@@ -6,6 +6,39 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-10
+
+Fixes found by a review of the whole codebase; stores need no upgrade. Notes and records read before keep the fields
+they were read with until their files change; `sift rm` and `sift add` of a collection read all of it anew.
+
+### Fixed
+
+- A search of other machines no longer fails as a whole when one of them, or another program at its address, answers
+  with no HTTP: that machine is left out with a notice. The CLI says the home process answered what it cannot read,
+  and the daily update check keeps the error instead of blaming a timeout.
+- An agent's MCP connection and its `collections` tool no longer wait on connected machines, whose statuses neither
+  shows: with one of them down, each start waited up to 10 seconds.
+- A search of another machine's collections alone with `--links-to` or `--linked-from` looks the note up on that
+  machine, not this one.
+- Front matter keeps the quotes a value holds: `title: Say "yes"` and `size: 5"` lost their last quote. The pair
+  around a value is dropped, also when it holds apostrophes (`'it's'`), but not when it holds quoted words
+  (`"a" and "b"`).
+- `--sort=-FIELD` puts values that are no number or date after those that are, as ascending order does, rather than
+  first.
+- A range written as a date (`created>=2024-06`) passes over values that start with no year, such as `draft` or `7`,
+  which compared as text and passed.
+- JSON Lines: an `id` that is empty, null or blank no longer hides the `_id` beside it.
+- `sift serve --host` and `sift worker --host` answer on an IPv6 address, and an address this machine lacks is refused
+  as the host, not as the port. The worker takes its port before loading its models.
+- `sift serve --stdio` answers a message nested too deep to read, as `/mcp` does, where it gave no answer.
+- MCP refuses a request whose id is no string or number, or holds half a surrogate pair, which made the home process
+  fail.
+- The MCP tool `get` holds an answer to its 100,000 characters, which a line ending just past them exceeded by one.
+- `sift index` deletes the store a `sift rm` left in use also when no collection is left.
+- `browse` reads `.` in a folder as the folder it is in.
+- The gate is written `uv run --locked --only-group gate nox`, as CI runs it, so that a lock `pyproject.toml` has
+  outgrown fails locally too.
+
 ## [3.1.0] - 2026-12-10
 
 Machines search each other's collections. The catalog gains a table and a column, which this version adds on its
