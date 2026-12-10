@@ -137,7 +137,7 @@ def sharing_said(settings: Settings, host: str) -> tuple[list[Event], list[str],
 def test_serve_says_how_other_machines_connect_naming_this_machine_when_it_answers_on_every_address(
     settings: Settings,
 ) -> None:
-    for host, named in ((ALL_INTERFACES, "laptop"), (LOOPBACK, LOOPBACK)):
+    for host, named in ((ALL_INTERFACES, "laptop"), ("::", "laptop"), (LOOPBACK, LOOPBACK), ("::1", "[::1]")):
         said, hosts, running = sharing_said(settings, host)
         shared = running.shared
         assert shared is not None

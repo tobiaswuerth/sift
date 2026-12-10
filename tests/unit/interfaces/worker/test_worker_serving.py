@@ -13,7 +13,7 @@ from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from sift.api.errors import InvalidRequestError, ModelUnavailableError, Problem, StoreUnavailableError
 from sift.api.events import Event, Lending, Phase, PhaseDone, PhaseStarted
-from sift.api.serving import ALL_INTERFACES, WORKER_PORT, MachineAddress, Served, ServeWorker
+from sift.api.serving import ALL_INTERFACES, WORKER_PORT, MachineAddress, Served, ServeWorker, reached_at
 from sift.inference.lent_ocr import LentOcr
 from sift.inference.loading import Deferred
 from sift.interfaces.server.handshakes import HANDSHAKE_SECONDS, SHUTDOWN_SECONDS, UNBOUND, HandshakesInTime
@@ -314,3 +314,25 @@ def test_an_address_not_of_this_machine_is_refused_as_the_host_before_any_model_
     with pytest.raises(InvalidRequestError, match=f"{host} is no address of this machine") as refused:
         lend(settings, ServeWorker(port=0, host=host), VERSION, unheard, quick(models))
     assert (refused.value.field, models.prepared) == ("host", [])
+
+
+@pytest.mark.parametrize("host, said", [("::1", "[::1]"), ("::", "workstation"), (ALL_INTERFACES, "workstation")])
+def test_the_worker_says_an_ipv6_address_in_brackets_and_every_interface_as_its_machine(
+    settings: Settings, host: str, said: str
+) -> None:
+    heard = list[Event]()
+
+    def served_not(_running: WorkerServer) -> None:
+        return None
+
+    served = lend(settings, ServeWorker(port=0, host=host), VERSION, heard.append, replace(quick(), run=served_not))
+    assert served.url.startswith(f"https://{said}:")
+    assert isinstance(heard[-1], Lending)
+    assert heard[-1].machine == said
+
+
+@pytest.mark.parametrize(
+    "host, said", [("[::1]", "[::1]"), ("fe80::1", "[fe80::1]"), ("desk", "desk"), ("10.0.0.2", "10.0.0.2")]
+)
+def test_a_host_is_said_as_a_url_takes_it(host: str, said: str) -> None:
+    assert reached_at(host, lambda: "workstation") == said

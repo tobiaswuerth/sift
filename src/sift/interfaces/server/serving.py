@@ -24,7 +24,7 @@ from starlette.types import ASGIApp
 from sift.api.errors import InvalidRequestError, Problem, StoreUnavailableError, field_at_fault
 from sift.api.events import Listening, Noted, Reporter, Sharing
 from sift.api.package import PACKAGE
-from sift.api.serving import ALL_INTERFACES, Served, ServeHome
+from sift.api.serving import Served, ServeHome, reached_at
 from sift.api.wire import CONTRACT
 from sift.app.kept_decoded import KeptDecoded
 from sift.app.questions import RememberedQuestions
@@ -321,7 +321,8 @@ def _answering_others(home: Path, request: ServeHome, serving: Serving, how: Ser
     key = sharing_key(home)
     with bound_as(how.bind, request.share_port, request.host, "share_port") as listening:
         server = unsignalled(_configured(shared_app(serving, key.token), how, key), key)
-        yield SharedServer(key, server, listening, cast("tuple[str, int]", listening.getsockname())[1])
+        port = cast("tuple[str, int]", listening.getsockname())[1]
+        yield SharedServer(key, server, listening, port, request.host)
 
 
 @contextmanager
@@ -377,8 +378,7 @@ def serve(settings: Settings, request: ServeHome, this: ThisSift, report: Report
         _leaving_when_idle(running, request.idle_exit, how.idle_every),
     ):
         report(Listening(running.url, str(settings.home)))
-        if running.shared is not None:
-            machine = how.machine() if request.host == ALL_INTERFACES else str(request.host)
-            report(Sharing(machine, running.shared.port, running.shared.key.key))
+        if (shared := running.shared) is not None:
+            report(Sharing(reached_at(shared.host, how.machine), shared.port, shared.key.key))
         how.run(running)
     return Served(running.url)

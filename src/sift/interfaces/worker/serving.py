@@ -9,7 +9,7 @@ from typing import cast
 import uvicorn
 
 from sift.api.events import Lending, Reporter
-from sift.api.serving import ALL_INTERFACES, Served, ServeWorker
+from sift.api.serving import Served, ServeWorker, reached_at
 from sift.app.loading import prepared
 from sift.domain.codec.codes import width_of
 from sift.domain.text.embedding import RECIPE
@@ -137,7 +137,7 @@ def lent(
 
 def lend(settings: Settings, request: ServeWorker, version: str, report: Reporter, how: Lend = LEND) -> Served:
     how.open_files()
-    machine = how.machine() if request.host == ALL_INTERFACES else request.host
+    machine = reached_at(request.host, how.machine)
     with stopped_as_by_ctrl_c(), lent(settings, request, version, report, how) as running:
         try:
             report(Lending(machine, running.port, running.key.key))

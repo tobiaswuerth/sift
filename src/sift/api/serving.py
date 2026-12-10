@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated
 from urllib.parse import SplitResult, urlsplit
@@ -17,6 +18,7 @@ STDIO = (
 )
 IDLE_EXIT = "stop after this many seconds with no request and no job (default: never)"
 ALL_INTERFACES = "0.0.0.0"
+EVERY_INTERFACE = frozenset({ALL_INTERFACES, "::"})
 HOST_LENGTH = Length(1, 253)
 LENT_PORT = "the port to answer other machines on, 0 for any free one"
 LENT_HOST = "the address of this machine to answer on, 0.0.0.0 for every one it has, 127.0.0.1 for itself alone"
@@ -110,6 +112,12 @@ def machine_address(written: str, wording: AddressWording) -> MachineAddress:
     if parts.scheme != SECURE or not (parts.hostname and token and pin and port and _bare(parts)):
         raise InvalidRequestError(wording.wrong, wording.remedy, wording.field)
     return MachineAddress(parts.hostname, port, token, pin)
+
+
+def reached_at(host: str, machine: Callable[[], str]) -> str:
+    if host in EVERY_INTERFACE:
+        return machine()
+    return f"[{host}]" if ":" in host and not host.startswith("[") else host
 
 
 def worker_address(written: str) -> MachineAddress:
