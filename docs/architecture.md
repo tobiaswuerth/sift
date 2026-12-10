@@ -167,6 +167,9 @@ and go without the notes linking to them being read again.
   stays on the GPU, however long it was idle, until it is compiled.
 - The queries of one MCP `search` call run at the same time, each within the call's budget, and the questions waiting
   to be embedded reach the model in one batch.
+- A thread pings the connected machines and the worker every 10 seconds, each ping on a connection of its own, and
+  keeps for each address how many pings in a row it missed. Searches skip an address that missed the last 2
+  ([sharing](sharing.md#what-it-does)); an address no longer connected is forgotten.
 - A search reads the rows it needs from a store (exact vectors, the owners of passages, passages, fields and texts)
   ahead, on up to 4 read-only connections of its own at once, then reads them in its own transaction, so results come
   from one snapshot while rows not yet in memory are waited for side by side. Lists of fewer than 16 rows are read

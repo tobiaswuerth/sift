@@ -31,6 +31,7 @@ from tests.files import write
 from tests.homes import indexed, quiet
 from tests.models import Hashed
 from tests.serving import asked, last, replaced_noted, running
+from tests.waits import until
 from tests.workers import LOOPBACK, nobody_listens, working
 
 type Message = dict[str, object]
@@ -296,10 +297,13 @@ def test_an_agent_searches_by_meaning_through_the_worker_the_home_process_sends_
     asking = {"name": "search", "arguments": {"query": "dark matter halo", "mode": "semantic", "k": 1}}
     with working(lent_settings, Hashed()) as worker:
         embed(home.home, EmbedCollections(), quiet, worker.remote())
-        before = worker.requests()
-        with running(dataclasses.replace(home, worker=worker.address)) as server:
+        started = worker.requests()
+        once = dataclasses.replace(SERVE, ping_every=3600.0)
+        with running(dataclasses.replace(home, worker=worker.address), how=once) as server:
+            assert until(lambda: worker.requests() == started + 1), "the home did not ping its worker as it started"
+            before = worker.requests()
             called = result(server, "tools/call", asking)
-        asked_there = worker.requests() - before
+            asked_there = worker.requests() - before
     hits = cast("list[Message]", cast("Message", called["structuredContent"])["hits"])
     assert ([hit["id"] for hit in hits], asked_there) == (["notes/halo.md"], 2)
 

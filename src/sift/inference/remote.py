@@ -3,7 +3,7 @@ import json
 import ssl
 import threading
 import weakref
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from typing import cast
@@ -23,12 +23,14 @@ from sift.remote.pinned import (
     KEY_REMEDY,
     REACH_REMEDY,
     WAITS,
+    GivenUpError,
     PinnedConnection,
     Resolve,
     Waits,
     WithinDeadline,
     addresses,
 )
+from sift.remote.pulses import never_silent
 
 MOST_TEXTS = 256
 INFO = "/"
@@ -190,15 +192,23 @@ def checked(worker: MachineAddress, answer: WorkerAnswer) -> WorkerAnswer:
     return answer
 
 
+def _unheard(worker: MachineAddress, silence: str) -> ModelUnavailableError:
+    return ModelUnavailableError(f"worker {worker.address} {silence}", REACH_REMEDY)
+
+
 @dataclass(slots=True, eq=False, weakref_slot=True)
 class WorkerLine:
     worker: MachineAddress
     resolve: Resolve = addresses
     waits: Waits = WAITS
+    silence: Callable[[str], str | None] = never_silent
     lock: threading.Lock = field(default_factory=threading.Lock)
     connection: PinnedConnection | None = None
 
     def answered(self, path: str, payload: object) -> WorkerAnswer:
+        silent = self.silence(self.worker.address)
+        if silent is not None:
+            raise _unheard(self.worker, silent)
         body = None if payload is None else json.dumps(payload).encode()
         headers = {"Authorization": f"Bearer {self.worker.token}", "Content-Type": JSON}
         with self.lock:
@@ -224,6 +234,9 @@ class WorkerLine:
             except ModelUnavailableError:
                 connection.close()
                 raise
+            except GivenUpError as error:
+                connection.close()
+                raise _unheard(self.worker, str(error)) from None
             except (OSError, http.client.HTTPException) as error:
                 connection.close()
                 if not (again and isinstance(error, CLOSED_BY_THE_WORKER)):
@@ -231,7 +244,7 @@ class WorkerLine:
                 again = False
 
     def _connected(self) -> PinnedConnection:
-        connection = PinnedConnection(self.worker, self.resolve, self.waits)
+        connection = PinnedConnection(self.worker, self.resolve, self.waits, silence=self.silence)
         weakref.finalize(self, connection.close)
         self.connection = connection
         return connection
@@ -251,10 +264,11 @@ class Remote:
     resolve: Resolve = addresses
     said: WorkerSays | None = None
     waits: Waits = WAITS
+    silence: Callable[[str], str | None] = never_silent
     line: WorkerLine = field(init=False)
 
     def __post_init__(self) -> None:
-        self.line = WorkerLine(self.worker, self.resolve, self.waits)
+        self.line = WorkerLine(self.worker, self.resolve, self.waits, self.silence)
 
     @property
     def name(self) -> str:
@@ -301,5 +315,5 @@ class Remote:
         return self.said
 
 
-def remote(worker: MachineAddress) -> Remote:
-    return Remote(worker, version(PACKAGE))
+def remote(worker: MachineAddress, silence: Callable[[str], str | None] = never_silent) -> Remote:
+    return Remote(worker, version(PACKAGE), silence=silence)

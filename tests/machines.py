@@ -4,6 +4,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import override
 
 from sift.api.collections import (
     Audience,
@@ -23,7 +24,7 @@ from sift.api.sharing import (
 from sift.app.embedding import embed
 from sift.app.reading_elsewhere import documents_everywhere
 from sift.app.searching import Watching
-from sift.app.sharing import connect
+from sift.app.sharing import Machines, connect
 from sift.remote.homes import HomesOverHttps
 from sift.settings import Settings
 from tests.homes import quiet
@@ -67,20 +68,23 @@ def read(here: Path, *ids: str) -> Documents:
 
 
 @dataclass
-class Away:
+class Away(Machines):
     asked: list[str] = field(default_factory=list[str])
     listed_for: list[Audience] = field(default_factory=list[Audience])
 
+    @override
     def listed(self, machine: NamedMachine, audience: Audience) -> tuple[SharedCollection, ...]:
         self.listed_for.append(audience)
         return (SharedCollection(f"notes-of-{machine.name}-for-{audience}", 1, 1),)
 
+    @override
     def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound:
         self.asked.append(request.query)
         raise StoreUnavailableError(
             f"{machine.name} does not answer {audience}", "start it", code=Problem.MACHINE_UNAVAILABLE
         )
 
+    @override
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
         raise StoreUnavailableError(
             f"{machine.name} does not answer {audience} for {request}", "start it", code=Problem.MACHINE_UNAVAILABLE
@@ -88,13 +92,15 @@ class Away:
 
 
 @dataclass
-class Meeting:
+class Meeting(Machines):
     met: threading.Barrier = field(default_factory=lambda: threading.Barrier(2))
 
+    @override
     def listed(self, machine: NamedMachine, audience: Audience) -> tuple[SharedCollection, ...]:
         crossed(self.met)
         return (SharedCollection(f"notes-of-{machine.name}-for-{audience}", 1, 1),)
 
+    @override
     def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound:
         crossed(self.met)
         found = SharedCandidate(
@@ -102,6 +108,7 @@ class Meeting:
         )
         return CandidatesFound((found,), None, 1)
 
+    @override
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
         crossed(self.met)
         text = f"read on {machine.name} for {audience}"

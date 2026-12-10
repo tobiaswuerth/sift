@@ -35,9 +35,19 @@ it lies on.
 
 - `search`, `vsearch` and `query` ask every connected machine at once for the passages its shared and active
   collections hold that fit the question, and rank them together with this machine's. `--collection laptop:notes`
-  searches that collection alone; several names may mix machines. A machine that does not answer is given up once
-  it has not answered within the search's `--budget` and 10 seconds more, or, without a budget, within 10 seconds to
-  connect and 2 minutes to answer.
+  searches that collection alone; several names may mix machines. A search gives each machine its `--budget`, or 25
+  seconds without one, so a slow machine sends the best it has found in time, and gives a machine up once it has not
+  answered within that budget and 5 seconds more, connecting included. `get` and the listing of what a machine
+  shares wait 30 seconds in all.
+- `sift serve` pings each connected machine, and its `SIFT_WORKER`, every 10 seconds, giving each ping 5 seconds. One
+  that has not answered the last 2 pings is left out of searches, `get` and `status` at once, with a notice that says
+  so, rather than waited for; work for a worker in that state fails at once, and a search, `get` or task already
+  waiting on it is given up within a second. One answered ping is enough to ask it again, and `sift connect` asks a
+  machine whatever its pings said, and starts its pings over once it answers. A home answers a ping without queueing
+  it behind its searches, and a ping does not count as activity, so a home that is only pinged still rests its models
+  and leaves when idle. A machine on a sift older than 3.2 answers that it knows no ping: it counts as answering and
+  is not pinged again while it stays connected. A command run without a home process asks each machine as it goes,
+  bounded by the waits above.
 - Each machine searches its own stores with its own index, and the asking machine ranks where its own models run: on
   this machine, or on its `SIFT_WORKER`. A hybrid search reranks every candidate, wherever it was found, with this
   machine's reranker. A semantic search takes another machine's cosines as they are when both embed with the same

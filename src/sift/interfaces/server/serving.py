@@ -48,9 +48,12 @@ from sift.interfaces.server.heads import HeadsInTime
 from sift.interfaces.server.keys import MachineKey, sharing_key
 from sift.interfaces.server.listening import MOST_SOCKETS, Refusing
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
+from sift.interfaces.server.pings import PING_EVERY_SECONDS, pinging
 from sift.interfaces.server.results import KeptResults
 from sift.interfaces.server.routes import served_app
 from sift.interfaces.server.shared import SharedServer, shared_app, unsignalled
+from sift.remote.homes import HomesOverHttps
+from sift.remote.pulses import Pulses
 from sift.settings import Settings, acting_on
 from sift.storage.database import private_folder
 from sift.storage.watching import HomeWatch
@@ -230,6 +233,7 @@ class Serve:
     bind: Callable[[int, str], socket.socket] = bound
     installed: Callable[[], Path | None] = metadata_file
     machine: Callable[[], str] = socket.gethostname
+    ping_every: float = PING_EVERY_SECONDS
 
 
 SERVE = Serve(open_files=raise_own_open_files)
@@ -263,13 +267,15 @@ def held(
     private_folder(settings.home)
     listed = own_endpoint(settings)
     _refuse_another(settings, this)
+    pulses = Pulses()
     with (
-        closing(fresh_models(settings)) as models,
+        closing(fresh_models(settings, pulses.silence)) as models,
         sole_writer(settings.home / SERVER, SERVING),
         bound_as(how.bind, request.port, LOCALHOST, "port") as listening,
         reading_pool(WORKERS) as pool,
         ThreadPoolExecutor(1, thread_name_prefix="sift-write") as writer,
         resting(models.release_idle),
+        pinging(settings.home, settings.worker, pulses, how.ping_every),
     ):
         listed.unlink(missing_ok=True)
         port, version = cast("tuple[str, int]", listening.getsockname())[1], this.version()
@@ -288,6 +294,7 @@ def held(
             how.body_seconds,
             clock=how.clock,
             installed=installed_at(how.installed(), endpoint, this.platform),
+            machines=HomesOverHttps(pulses=pulses),
         )
         server = StoppingServer(
             _configured(served_app(serving, how.handled), how), partial(_stopping, serving, listed, report)

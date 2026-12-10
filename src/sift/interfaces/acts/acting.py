@@ -10,6 +10,7 @@ from sift.app.resident import READ_EACH_TIME, CodeSource, DecodedSource, decoded
 from sift.app.sharing import Machines
 from sift.late import late
 from sift.remote.homes import HomesOverHttps
+from sift.remote.pulses import never_silent
 from sift.settings import Settings
 from sift.storage.readers import ReaderAllowance
 
@@ -89,7 +90,7 @@ class Loading(Protocol):
 
 
 class Reaching(Protocol):
-    def remote(self, worker: "MachineAddress") -> "Remote": ...
+    def remote(self, worker: "MachineAddress", silence: Callable[[str], str | None]) -> "Remote": ...
 
 
 class ReadingElsewhere(Protocol):
@@ -100,9 +101,9 @@ def own_models(settings: Settings) -> "Deferred":
     return late(LOADING, Loading).deferred(settings.embed_model, settings.rerank_model, settings.gpus)
 
 
-def fresh_models(settings: Settings) -> "HeldModels":
+def fresh_models(settings: Settings, silence: Callable[[str], str | None] = never_silent) -> "HeldModels":
     if settings.worker is not None:
-        return late(REMOTE, Reaching).remote(settings.worker)
+        return late(REMOTE, Reaching).remote(settings.worker, silence)
     return own_models(settings)
 
 

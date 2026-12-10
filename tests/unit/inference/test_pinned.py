@@ -12,7 +12,7 @@ from sift.inference.remote import MODEL_HEADER, MOST_TEXTS, Remote
 from sift.interfaces.server.keys import worker_key
 from sift.remote.pinned import Waits
 from tests.serving import VERSION
-from tests.workers import Trickle, canned
+from tests.workers import Canning, Trickle, canned
 
 ABOUT = {"version": VERSION, "model": "an/embedder", "width": 4, "recipe": RECIPE}
 EMBEDDER = {MODEL_HEADER: "an%2Fembedder"}
@@ -24,7 +24,7 @@ def test_a_worker_that_trickles_its_answer_is_waited_on_no_longer_than_one_answe
     tmp_path: Path, every: float
 ) -> None:
     stopped = threading.Event()
-    with canned(worker_key(tmp_path), {}, trickled=Trickle(stopped, every)) as address:
+    with canned(worker_key(tmp_path), {}, how=Canning(trickled=Trickle(stopped, every))) as address:
         remote = Remote(address, VERSION, waits=Waits(connect=5, answer=1))
         try:
             with pytest.raises(ModelUnavailableError, match="unreachable or failed: The read operation timed out"):
@@ -39,7 +39,9 @@ def test_a_worker_that_takes_its_request_slowly_is_waited_on_no_longer_than_one_
 ) -> None:
     stopped = threading.Event()
     answers = {"/": (200, json.dumps(ABOUT).encode()), "/embed": (200, b"")}
-    with canned(worker_key(tmp_path), answers, EMBEDDER, trickled=Trickle(stopped, 0.01, asking=True)) as address:
+    with canned(
+        worker_key(tmp_path), answers, EMBEDDER, Canning(trickled=Trickle(stopped, 0.01, asking=True))
+    ) as address:
         remote = Remote(address, VERSION, waits=Waits(connect=5, answer=1))
         try:
             with pytest.raises(ModelUnavailableError, match=TIMED_OUT):

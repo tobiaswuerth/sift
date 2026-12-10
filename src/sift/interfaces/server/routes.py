@@ -37,8 +37,12 @@ COMMANDS = "/api/"
 class CountingRequests:
     app: ASGIApp
     activity: Activity
+    unwatched: frozenset[str] = frozenset()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope.get("path") in self.unwatched:
+            await self.app(scope, receive, send)
+            return
         self.activity.began()
         try:
             await self.app(scope, receive, send)
