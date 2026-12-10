@@ -22,7 +22,7 @@ from tests.unit.interfaces.server.test_proxy import (
     lines,
     served_until,
 )
-from tests.waits import joined, until
+from tests.waits import WAITED, joined, until
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux"])
@@ -42,7 +42,13 @@ def test_a_home_process_of_an_older_contract_is_refused_each_message_until_it_le
         port = cast("tuple[str, int]", older.getsockname())[1]
         endpoint = Endpoint(port, os.getpid(), "t", OLDER, (), (2, 0))
         written(own_endpoint(settings), endpoint)
-        args = (settings, ThisSift(lambda: VERSION, platform), quiet, Pipes(reading, out), Starting(start, quiet=0.2))
+        args = (
+            settings,
+            ThisSift(lambda: VERSION, platform),
+            quiet,
+            Pipes(reading, out),
+            Starting(start, quiet=WAITED),
+        )
         proxy = threading.Thread(target=proxied, args=args)
         try:
             with sole_writer(settings.home / SERVER, SERVING):
