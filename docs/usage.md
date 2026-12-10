@@ -83,6 +83,7 @@ your own folder (below) and the models in Hugging Face's cache:
 | `NAME.sqlite.part`, `NAME.sqlite.part-journal` | A store being copied to another drive by `sift move`, at its new place | Renamed to the store once copied; deleted if the copy stops |
 | `server.writer`, `server.writer-journal` | Locked while `sift serve` serves this home, so one home process serves it | Made by the first `sift serve`; delete freely while none runs |
 | `worker/token`, `worker/cert.pem`, `worker/key.pem` | `sift worker`'s access token, certificate and private key, readable by you only | Made on its first start, each through `FILE.PID.part` for a moment; delete the folder to make a new key |
+| `sharing/token`, `sharing/cert.pem`, `sharing/key.pem` | The access token, certificate and private key with which `sift serve --host` answers other machines, readable by you only | Made the first time it answers them, each through `FILE.PID.part` for a moment; delete the folder to make a new key, which the machines that connect need again |
 | `worker.writer`, `worker.writer-journal` | Locked while `sift worker` runs | Made by the first `sift worker`; delete freely while none runs |
 | `logs/COMMAND-DATE.log` | What `add`, `rm`, `move`, `activate`, `deactivate`, `index`, `embed`, `serve`, `worker` and `import` said, timed, with errors; the home process's requests by name and time, without their queries; `sift serve --stdio` writes its own, `stdio-DATE.log` | The latest 20 of each command kept; past 16 MB a log goes on in a new part, its last 3 kept as `.log.1` (the latest) to `.log.3`; delete freely |
 | `update.json` | With `SIFT_UPDATE_CHECK=on`: when PyPI was asked, the latest version it named, or why asking failed | Rewritten at most daily, through `update.json.RANDOM` for a moment; delete freely |
@@ -363,8 +364,9 @@ without `--json`. Documents or collections a command could not read are listed i
 `widened_enough`, `field_not_held`, `not_found`, `folder_missing`, `unknown_collection`, `unknown_document`,
 `unknown_note`, `inactive_collection`, `store_unavailable`, `store_missing`, `store_damaged`, `catalog_damaged`,
 `store_newer`, `sqlite_too_old`, `keywords_remade`, `not_embedded`, `other_model`, `out_of_time`, `busy`,
-`model_unavailable`, `unauthorized`, `os`, `stopped` and `internal`. A failure sift did not foresee is `internal`:
-its traceback goes to standard error, and with `--json` the error is on standard output all the same.
+`model_unavailable`, `machine_unavailable`, `unauthorized`, `os`, `stopped` and `internal`. A failure sift did not
+foresee is `internal`: its traceback goes to standard error, and with `--json` the error is on standard output all the
+same.
 
 | Exit code | Means |
 |---|---|

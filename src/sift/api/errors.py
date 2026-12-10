@@ -31,6 +31,7 @@ class Problem(StrEnum):
     OUT_OF_TIME = "out_of_time"
     BUSY = "busy"
     MODEL_UNAVAILABLE = "model_unavailable"
+    MACHINE_UNAVAILABLE = "machine_unavailable"
     UNAUTHORIZED = "unauthorized"
     OS = "os"
     STOPPED = "stopped"
@@ -115,6 +116,7 @@ CODE_KINDS: Mapping[Problem, type[SiftError]] = MappingProxyType(
         Problem.OUT_OF_TIME: StoreUnavailableError,
         Problem.BUSY: StoreUnavailableError,
         Problem.MODEL_UNAVAILABLE: ModelUnavailableError,
+        Problem.MACHINE_UNAVAILABLE: StoreUnavailableError,
         Problem.OS: SystemFailureError,
         Problem.STOPPED: JobStoppedError,
         Problem.INTERNAL: InternalError,

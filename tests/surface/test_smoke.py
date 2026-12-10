@@ -57,7 +57,9 @@ def status_run(smoke: Smoke) -> None:
     smoke.checked(
         "status", "notes", "--unreadable", "--json", holds=lambda done: '"unreadable_files": []' in done.stdout
     )
-    smoke.checked("--json", "status", holds=lambda done: ok(done) and sorted(answer(done)) == ["collections", "home"])
+    smoke.checked(
+        "--json", "status", holds=lambda done: ok(done) and sorted(answer(done)) == ["collections", "home", "machines"]
+    )
 
 
 def links_run(smoke: Smoke) -> None:
@@ -222,6 +224,11 @@ def catalog_run(smoke: Smoke, notes: Path) -> None:
         ["error  no collection is active", "  fix  activate a collection by its name"],
     )
     smoke.checked("activate", "notes", "--json", holds=answering("changed", ["notes"]))
+    smoke.checked("share", "notes", "--json", holds=answering("changed", ["notes"]))
+    smoke.checked(
+        "status", "--json", holds=lambda done: [one["shared"] for one in listed(done, "collections")] == [True]
+    )
+    smoke.checked("unshare", "notes", "--json", holds=answering("changed", ["notes"]))
     kept = str((home / "kept" / "notes.sqlite").resolve())
     smoke.checked(
         "move",
@@ -241,7 +248,16 @@ def catalog_run(smoke: Smoke, notes: Path) -> None:
     smoke.checked("rm", "notes", "--json", holds=lambda done: (done.returncode, answer(done)["documents"]) == (0, 3))
     assert (list((home / "kept").iterdir()), list((home / "back").iterdir())) == ([], [])
     logs = sorted((home / "logs").iterdir())
-    assert {log.name.split("-20", 1)[0] for log in logs} == {"activate", "add", "deactivate", "index", "move", "rm"}
+    assert {log.name.split("-20", 1)[0] for log in logs} == {
+        "activate",
+        "add",
+        "deactivate",
+        "index",
+        "move",
+        "rm",
+        "share",
+        "unshare",
+    }
     (rm,) = (log for log in logs if log.name.startswith("rm-"))
     assert rm.read_text(encoding="utf-8").endswith(" INFO sift: ended with exit code 0\n")
 

@@ -19,18 +19,8 @@ from sift.interfaces.mcp.instructions import instructions, unlisted
 from sift.interfaces.mcp.offered import TOOLS
 from sift.interfaces.mcp.protocol import SPOKEN, reply
 from sift.interfaces.mcp.tools import Started, Tool
-from sift.interfaces.server.app import (
-    FAILED_REMEDY,
-    HOSTS,
-    LOGGER,
-    Sent,
-    Serving,
-    UnreadBody,
-    body_of,
-    json_of,
-    read_for,
-    run_job,
-)
+from sift.interfaces.server.app import FAILED_REMEDY, HOSTS, Sent, Serving, read_for, run_job
+from sift.interfaces.server.bodies import LOGGER, UnreadBody, body_of, json_of
 from sift.interfaces.server.handled import Handled
 
 JOB_WAIT_SECONDS = 20.0

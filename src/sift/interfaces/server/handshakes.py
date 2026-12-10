@@ -8,7 +8,9 @@ import uvicorn
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-UNBOUND = "the worker serves the sockets it is given and binds none itself: give it its socket"
+UNBOUND = "it serves the sockets it is given and binds none itself: give it its socket"
+HANDSHAKE_SECONDS = 5
+SHUTDOWN_SECONDS = 5
 
 
 class HandshakesInTime(uvicorn.Server):

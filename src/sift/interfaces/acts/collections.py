@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from sift.api.browsing import Browsed, BrowseFolder
 from sift.api.collections import (
     ActivateCollections,
@@ -14,7 +16,7 @@ from sift.api.collections import (
     StoresMoved,
 )
 from sift.api.documents import Documents, GetDocuments
-from sift.app import browsing, collections, documents, moving
+from sift.app import browsing, collections, moving, reading_elsewhere, sharing
 from sift.interfaces.acts.acting import Act, Acting
 
 
@@ -23,7 +25,10 @@ def _add(acting: Acting, request: AddCollection) -> CollectionAdded | Collection
 
 
 def _status(acting: Acting, request: ShowStatus) -> Status:
-    return collections.status(acting.settings.home, request, audience=acting.audience)
+    home, shown = acting.settings.home, collections.status(acting.settings.home, request, audience=acting.audience)
+    if request.names:
+        return shown
+    return replace(shown, machines=sharing.machine_statuses(home, acting.machines, acting.audience))
 
 
 def _remove(acting: Acting, request: RemoveCollection) -> CollectionRemoved:
@@ -35,10 +40,12 @@ def _move(acting: Acting, request: MoveCollections) -> StoresMoved:
 
 
 def _activate(acting: Acting, request: ActivateCollections) -> CollectionsSwitched:
+    sharing.refuse_unshared(acting.settings.home, request.names, acting.machines, active=True)
     return collections.activate(acting.settings.home, request)
 
 
 def _deactivate(acting: Acting, request: DeactivateCollections) -> CollectionsSwitched:
+    sharing.refuse_unshared(acting.settings.home, request.names, acting.machines, active=False)
     return collections.deactivate(acting.settings.home, request)
 
 
@@ -47,7 +54,7 @@ def _browse(acting: Acting, request: BrowseFolder) -> Browsed:
 
 
 def _get(acting: Acting, request: GetDocuments) -> Documents:
-    return documents.documents(acting.settings.home, request, audience=acting.audience)
+    return reading_elsewhere.documents_everywhere(acting.settings.home, request, acting.machines, acting.audience)
 
 
 ADD = Act("add", AddCollection, CollectionAdded | CollectionChanged, _add, writes=True)

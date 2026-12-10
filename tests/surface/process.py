@@ -20,6 +20,12 @@ OWN_GROUP = cast("int", getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 SERVE = ("serve", "--port", "0", "--json")
 LOOPBACK = "127.0.0.1"
 WORKER = ("worker", "--port", "0", "--host", LOOPBACK, "--json")
+
+
+def sharing_on(port: int) -> tuple[str, ...]:
+    return ("serve", "--port", "0", "--host", LOOPBACK, "--share-port", str(port), "--json")
+
+
 REMOTE_SHOWN = re.compile(r"SIFT_WORKER=(https://\S+@127\.0\.0\.1:\d+)")
 
 
@@ -102,13 +108,17 @@ def lending(home: Path, model: str, reranker: str) -> Generator[Lent]:
 
 @contextmanager
 def served(
-    home: Path, model: str = "", reranker: str = "", first_on_path: Path | None = None
+    home: Path,
+    model: str = "",
+    reranker: str = "",
+    first_on_path: Path | None = None,
+    argv: tuple[str, ...] = SERVE,
 ) -> Generator[subprocess.Popen[str]]:
     given = environment(home, model, reranker)
     if first_on_path is not None:
         given["PYTHONPATH"] = os.pathsep.join(filter(None, (str(first_on_path), given.get("PYTHONPATH"))))
     running = subprocess.Popen(
-        [sys.executable, "-m", "sift", *SERVE],
+        [sys.executable, "-m", "sift", *argv],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

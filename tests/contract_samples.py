@@ -27,6 +27,7 @@ from sift.api.events import (
     Phase,
     PhaseDone,
     PhaseStarted,
+    Sharing,
 )
 from sift.api.filters import Filter, Operator
 from sift.api.importing import Brought, CollectionImported, HomeImported
@@ -35,6 +36,14 @@ from sift.api.jobs import ListJobs
 from sift.api.links import Direction, FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.search import Options, SearchHybrid, SearchKeywords, SearchVectors
 from sift.api.serving import Served
+from sift.api.sharing import (
+    ConnectMachine,
+    DisconnectMachine,
+    FindCandidates,
+    ListShared,
+    ShareCollections,
+    UnshareCollections,
+)
 
 
 def searched[T: Options](request: T) -> T:
@@ -74,6 +83,30 @@ REQUEST_SAMPLES: Mapping[str, object] = MappingProxyType(
         "move": MoveCollections(("diary",), to="/data/stores"),
         "activate": ActivateCollections(("diary",)),
         "deactivate": DeactivateCollections(("diary",)),
+        "share": ShareCollections(("diary",)),
+        "unshare": UnshareCollections(("diary",)),
+        "connect": ConnectMachine("laptop", "https://t0ken.p1n@laptop:8767"),
+        "disconnect": DisconnectMachine("laptop"),
+        "shared": ListShared(),
+        "candidates": FindCandidates(
+            "dark matter",
+            mode="keyword",
+            k=5,
+            collections=("notes",),
+            path="2024/*",
+            filters=(Filter("year", Operator.AT_LEAST, (2024,)),),
+            fields=("url",),
+            sort="-year",
+            links_to=("Acme",),
+            linked_from=("notes/a.md",),
+            all_passages=True,
+            compact=True,
+            adaptive=True,
+            offset=1,
+            budget=2.5,
+            candidates=60,
+            left_out=("archive",),
+        ),
         "index": IndexCollections(("notes",), files=("notes/a.md",)),
         "embed": EmbedCollections(("notes",), reset=True),
         "status": ShowStatus(("notes",), unreadable=True),
@@ -109,6 +142,7 @@ EVENT_SAMPLES: Mapping[str, Event] = MappingProxyType(
         "finished": Finished(1, 2, 3, 4),
         "listening": Listening("http://127.0.0.1:8765", "/home/.sift"),
         "lending": Lending("workstation", 8766, "t0ken.p1n"),
+        "sharing": Sharing("laptop", 8767, "t0ken.p1n"),
     }
 )
 SERVED = Served("http://127.0.0.1:8765")

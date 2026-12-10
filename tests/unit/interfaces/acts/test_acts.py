@@ -15,21 +15,24 @@ from sift.api.jobs import ListJobs, ServedJob
 from sift.api.links import FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.reindexing import ReindexFiles
 from sift.api.search import SearchHybrid, SearchKeywords, SearchResult, SearchVectors
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
+from sift.api.sharing import FindCandidates, ListShared
 from sift.api.wire import encoded
 from sift.app.collections import add
 from sift.app.embedding import embed
 from sift.inference.loading import Deferred
 from sift.inference.remote import Remote
 from sift.inference.worker_ocr import RemoteOcr
-from sift.interfaces.acts import collections, indexing, jobs, links, searching
+from sift.interfaces.acts import collections, indexing, jobs, links, searching, sharing
 from sift.interfaces.acts.acting import Act, Acting, fresh_models, no_job
 from sift.interfaces.acts.collections import BROWSE, GET, STATUS
 from sift.interfaces.acts.indexing import REINDEX, readers_of
 from sift.interfaces.acts.jobs import JOBS
 from sift.interfaces.acts.links import LINKS, UNRESOLVED
 from sift.interfaces.acts.searching import MENTIONS, QUERY, SEARCH, SIMILAR, VSEARCH
+from sift.interfaces.acts.sharing import CANDIDATES, LIST_SHARED
 from sift.interfaces.server.handled import HANDLED, for_agents, for_pages
+from sift.interfaces.server.shared import SHARED_HANDLED
 from sift.settings import Settings
 from sift.storage.readers import MOST_READERS_A_STORE
 from tests.files import write
@@ -41,14 +44,14 @@ from tests.workers import LOOPBACK, nobody_listens
 
 ACTS: list[Act[object, object]] = [
     value
-    for module in (collections, indexing, jobs, links, searching)
+    for module in (collections, indexing, jobs, links, searching, sharing)
     for value in cast("dict[str, object]", vars(module)).values()
     if isinstance(value, Act)
 ]
 
 
 def test_every_act_served_names_the_answer_its_run_gives() -> None:
-    assert sorted(act.name for act in ACTS) == sorted({*for_agents(HANDLED), *for_pages(HANDLED)})
+    assert sorted(act.name for act in ACTS) == sorted({*for_agents(HANDLED), *for_pages(HANDLED), *SHARED_HANDLED})
     assert [act.name for act in ACTS if act.answer != get_type_hints(act.run)["return"]] == []
 
 
@@ -126,12 +129,14 @@ def kept(tmp_path: Path) -> Acting:
 
 READS: dict[str, tuple[Callable[[Acting], object], bool]] = {
     "browse": (lambda acting: BROWSE.run(acting, BrowseFolder("open")), False),
+    "candidates": (lambda acting: CANDIDATES.run(acting, FindCandidates("Kestrel")), True),
     "get": (lambda acting: GET.run(acting, GetDocuments((WantedDocument("open/Plan.md"),))), False),
     "jobs": (lambda acting: JOBS.run(acting, ListJobs()), True),
     "links": (lambda acting: LINKS.run(acting, ShowLinks("open/Plan.md")), False),
     "mentions": (lambda acting: MENTIONS.run(acting, FindMentions("open/Plan.md")), True),
     "query": (lambda acting: QUERY.run(acting, SearchHybrid("Kestrel")), True),
     "search": (lambda acting: SEARCH.run(acting, SearchKeywords("Kestrel")), True),
+    "shared": (lambda acting: LIST_SHARED.run(acting, ListShared()), True),
     "similar": (lambda acting: SIMILAR.run(acting, FindSimilar("open/Plan.md")), True),
     "status": (lambda acting: STATUS.run(acting, ShowStatus()), True),
     "unresolved": (lambda acting: UNRESOLVED.run(acting, ListUnresolved()), True),
@@ -217,7 +222,7 @@ def test_files_of_a_collection_never_embedded_are_indexed_alone(tmp_path: Path) 
 def test_files_reindexed_while_the_worker_cannot_be_reached_are_indexed_and_the_embedding_said_to_fail(
     agents: Acting, tmp_path: Path
 ) -> None:
-    unreachable = Remote(WorkerAddress(LOOPBACK, nobody_listens(), "t", "p"), VERSION)
+    unreachable = Remote(MachineAddress(LOOPBACK, nobody_listens(), "t", "p"), VERSION)
     write(tmp_path / "open" / "Plan.md", "Note: the plan of Osprey.\n")
     with pytest.raises(ModelUnavailableError, match="is unreachable or failed"):
         REINDEX.run(dataclasses.replace(agents, models=lambda: unreachable), ReindexFiles(("open/Plan.md",)))
@@ -228,7 +233,7 @@ def test_files_reindexed_in_a_collection_never_embedded_never_ask_the_models(tmp
     home = tmp_path / "home"
     collection(tmp_path, home, "plain", {"a.md": "Note: alpha.\n"})
     indexed(home)
-    unreachable = Remote(WorkerAddress(LOOPBACK, nobody_listens(), "t", "p"), VERSION)
+    unreachable = Remote(MachineAddress(LOOPBACK, nobody_listens(), "t", "p"), VERSION)
     settings = Settings(home=home, user=None, cwd=tmp_path)
     acting = Acting(settings, quiet, float, lambda: unreachable, Audience.AGENTS)
     assert REINDEX.run(acting, ReindexFiles(("plain/a.md",))).embedded is None
@@ -236,7 +241,7 @@ def test_files_reindexed_in_a_collection_never_embedded_never_ask_the_models(tmp
 
 def test_the_models_are_this_machine_s_unless_a_worker_is_named(tmp_path: Path) -> None:
     here = Settings(home=tmp_path, user=None, cwd=tmp_path)
-    there = dataclasses.replace(here, worker=WorkerAddress("workstation", 8766, "t", "p"))
+    there = dataclasses.replace(here, worker=MachineAddress("workstation", 8766, "t", "p"))
     local, remote = fresh_models(here), fresh_models(there)
     assert isinstance(local, Deferred)
     assert isinstance(remote, Remote)
@@ -245,7 +250,7 @@ def test_the_models_are_this_machine_s_unless_a_worker_is_named(tmp_path: Path) 
 
 def test_scans_are_read_here_unless_a_worker_is_named(tmp_path: Path) -> None:
     here = Settings(home=tmp_path, user=None, cwd=tmp_path, gpus="1")
-    there = dataclasses.replace(here, worker=WorkerAddress("workstation", 8766, "t", "p"))
+    there = dataclasses.replace(here, worker=MachineAddress("workstation", 8766, "t", "p"))
     local, elsewhere = (
         readers_of(Acting(each, quiet, float, Hashed, Audience.PEOPLE)).scanning for each in (here, there)
     )

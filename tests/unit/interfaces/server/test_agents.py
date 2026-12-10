@@ -12,7 +12,7 @@ import pytest
 from sift.api.collections import AddCollection
 from sift.api.embedding import EmbedCollections
 from sift.api.errors import InternalError, SystemFailureError
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
 from sift.api.wire import Json
 from sift.app.collections import add
 from sift.app.embedding import embed
@@ -306,7 +306,7 @@ def test_an_agent_searches_by_meaning_through_the_worker_the_home_process_sends_
 
 def test_a_worker_the_home_process_cannot_reach_is_said_to_the_agent(home: Settings) -> None:
     port = nobody_listens()
-    unreachable = dataclasses.replace(home, worker=WorkerAddress(LOOPBACK, port, "s3cret", "p1n"))
+    unreachable = dataclasses.replace(home, worker=MachineAddress(LOOPBACK, port, "s3cret", "p1n"))
     with running(unreachable) as server:
         called = result(server, "tools/call", {"name": "search", "arguments": {"query": "halo", "mode": "semantic"}})
     (said,) = cast("list[Message]", called["content"])

@@ -4,9 +4,10 @@ from functools import partial
 
 from sift.api.errors import Problem
 from sift.api.fields import Fields
-from sift.api.ids import ChunkId, owner
+from sift.api.ids import ChunkId, CollectionId, owner
 from sift.api.notices import Notice
 from sift.api.search import Hit, Options, ScoredBy, SearchResult
+from sift.app.linked import Narrowing
 from sift.app.searching import Open, Ranked, ScoredChunk, Searching, despite_losses
 from sift.domain.errors import DamagedError
 from sift.domain.query import fields as shown
@@ -102,6 +103,35 @@ def always() -> bool:
     return True
 
 
+def nothing_elsewhere(_wanted: int) -> Sequence[Retrieved]:
+    return ()
+
+
+@dataclass(frozen=True, slots=True)
+class Also:
+    more: Callable[[], bool] = always
+    elsewhere: Callable[[int], Sequence[Retrieved]] = nothing_elsewhere
+    copy_of: str | None = None
+
+
+ALSO = Also()
+
+
+@dataclass(frozen=True, slots=True)
+class Reached:
+    live: frozenset[CollectionId] = frozenset()
+    searched: int = 0
+    unsearched: tuple[Notice, ...] = ()
+    cut: bool = False
+
+
+NOT_REACHED = Reached()
+
+
+def merged(here: Sequence[Retrieved], there: Sequence[Retrieved]) -> list[Retrieved]:
+    return sorted([*here, *there], key=lambda each: -each.hit.score) if there else list(here)
+
+
 def _unheld(kept: Sequence[Retrieved], request: Options) -> tuple[Notice, ...]:
     if not kept:
         return ()
@@ -124,31 +154,30 @@ def answered(
     stores: Open,
     rank: Callable[[int], Ranked],
     request: Options,
-    copy_of: str | None = None,
-    more: Callable[[], bool] = always,
+    also: Also = ALSO,
 ) -> Answered:
     wanted = request.wanted + 1
     while True:
         found = rank(wanted)
-        held = hits(stores, found.found, request, copy_of)
+        held = merged(hits(stores, found.found, request, also.copy_of), also.elsewhere(wanted))
         if len(held) > request.wanted or len(found.found) < wanted or found.cut:
             return shown_of(held, request, cut=found.cut, loosened=found.loosened)
-        if not more():
+        if not also.more():
             return shown_of(held, request, cut=True, loosened=found.loosened)
         wanted *= WIDER
 
 
-def result(stores: Open, answered: Answered, scored_by: ScoredBy) -> SearchResult:
+def result(stores: Open, answered: Answered, scored_by: ScoredBy, reached: Reached = NOT_REACHED) -> SearchResult:
     despite_losses(stores.closed)
-    live = {one.collection.id for one in stores.searching}
+    live = {one.collection.id for one in stores.searching} | reached.live
     found = tuple(hit for chunk, hit in answered.found if owner(chunk) in live)
-    searched, unsearched = len(stores.searching), tuple(stores.unsearched)
+    searched, unsearched = len(stores.searching) + reached.searched, (*stores.unsearched, *reached.unsearched)
     left_out = (*stores.left_out, *answered.unheld)
     return SearchResult(
         found,
         searched,
         unsearched,
-        partial=answered.cut or stores.cut,
+        partial=answered.cut or stores.cut or reached.cut,
         ruled_out=stores.ruled_out,
         left_out=left_out,
         more=answered.more,
@@ -161,3 +190,14 @@ def result(stores: Open, answered: Answered, scored_by: ScoredBy) -> SearchResul
 def also_unsearched(found: SearchResult, more: Sequence[Notice]) -> SearchResult:
     said = {each.collection for each in found.unsearched}
     return replace(found, unsearched=(*found.unsearched, *(each for each in more if each.collection not in said)))
+
+
+def not_reached() -> Reached:
+    return NOT_REACHED
+
+
+@dataclass(frozen=True, slots=True)
+class Scope:
+    narrowing: Narrowing
+    also: Also = ALSO
+    reached: Callable[[], Reached] = not_reached

@@ -1,7 +1,7 @@
 import pytest
 
 from tests.tools.idiom_problems import problems
-from tools import check_idioms, idioms_storage
+from tools import check_idioms, idioms_recursion, idioms_storage
 
 
 @pytest.mark.parametrize("called", ["time.time()", "time.perf_counter()", "time.monotonic_ns()", "perf_counter()"])
@@ -39,7 +39,7 @@ def test_the_reader_process_may_end_itself_once_its_parent_is_gone() -> None:
     ],
 )
 def test_recursion_raised_again_only_sometimes_is_caught(handler: str) -> None:
-    assert problems("src/sift/app/a.py", f"try:\n    g()\n{handler}") == [check_idioms.RECURSION_CAUGHT]
+    assert problems("src/sift/app/a.py", f"try:\n    g()\n{handler}") == [idioms_recursion.RECURSION_CAUGHT]
 
 
 @pytest.mark.parametrize("pattern", [r"10\.\d+", r"\D", r"a\\\d"])

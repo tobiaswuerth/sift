@@ -1,17 +1,16 @@
-import json
 import os
 import sqlite3
 from collections.abc import Generator, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
-from sift.api.collections import Audience, TitleFrom
+from sift.api.collections import Audience
 from sift.api.errors import InvalidRequestError, NotFoundError, Problem, StoreUnavailableError
 from sift.api.ids import CollectionId
-from sift.domain.text.records import NO_CHOICE, Chosen
-from sift.storage.collection_names import name_refusal
+from sift.storage.catalog_choices import DEFAULT_CHOICES, Choices, choices_json, choices_of
+from sift.storage.collection_names import collection_name_refusal
 from sift.storage.database import (
     BUSY_TIMEOUT_SECONDS,
     Reading,
@@ -34,6 +33,7 @@ from sift.storage.migrations import (
     only_added,
     readable_version,
     refuse_lacking,
+    version,
     writable_version,
 )
 from sift.storage.rehoming import HOME, home_recorded, rehome, rehomed, settled
@@ -46,6 +46,18 @@ THE_CATALOG = Unusable("the catalog", CATALOG_DAMAGED_REMEDY, Problem.CATALOG_DA
 WRITTEN_THROUGH = "PRAGMA synchronous = FULL"
 STORES = "collections"
 STORE_SUFFIX = ".sqlite"
+SHARING = Migration(
+    (
+        "ALTER TABLE collections ADD COLUMN shared INTEGER NOT NULL DEFAULT 0 CHECK (shared IN (0, 1))",
+        """CREATE TABLE connections(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            address TEXT NOT NULL,
+            inactive TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(inactive))
+        ) STRICT""",
+    ),
+    Older.WRITES,
+)
 LAYOUT: tuple[Migration, ...] = (
     Migration(
         (
@@ -61,21 +73,13 @@ LAYOUT: tuple[Migration, ...] = (
         )
     ),
     Migration((HOME,), Older.WRITES),
+    SHARING,
 )
+LISTED = "SELECT id, name, folder, store, active, choices, shared FROM collections"
+LISTED_UNSHARED = "SELECT id, name, folder, store, active, choices, 0 AS shared FROM collections"
 STORE_TAKEN_REMEDY = "move it away, or choose another place for it"
 IN_USE_REMEDY = "wait until it is closed, then add the folder again"
 INACTIVE_REMEDY = "activate it"
-
-
-@dataclass(frozen=True, slots=True)
-class Choices:
-    title_from: TitleFrom = TitleFrom.HEADING
-    follow_links: bool = False
-    records: Chosen = NO_CHOICE
-    agents: bool = True
-
-
-DEFAULT_CHOICES = Choices()
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +90,7 @@ class Collection:
     store: Path
     active: bool
     choices: Choices
+    shared: bool = False
 
 
 class CollectionRow(NamedTuple):
@@ -95,50 +100,7 @@ class CollectionRow(NamedTuple):
     store: str
     active: int
     choices: str
-
-
-def choices_json(choices: Choices) -> str:
-    records = choices.records
-    chosen = {"id_field": records.id, "title_field": records.title, "text_fields": list(records.text)}
-    flags = {"follow_links": choices.follow_links, "agents": choices.agents}
-    return json.dumps({"title_from": choices.title_from.value, **flags, **chosen})
-
-
-def _named(value: object, key: str) -> str | None:
-    if value is None or isinstance(value, str):
-        return value
-    raise TypeError(f"{key} is no text")
-
-
-def _names(value: object) -> tuple[str, ...]:
-    held = cast("list[object]", value) if isinstance(value, list) else None
-    if held is None or not all(isinstance(each, str) for each in held):
-        raise TypeError("text_fields is no list of texts")
-    return tuple(each for each in held if isinstance(each, str))
-
-
-def _flag(value: object, key: str) -> bool:
-    if not isinstance(value, bool):
-        raise TypeError(f"{key} is neither true nor false")
-    return value
-
-
-def choices_of(written: str) -> Choices:
-    read = cast("object", json.loads(written))
-    if not isinstance(read, dict):
-        raise TypeError("they are no mapping")
-    document = cast("dict[str, object]", read)
-    records = Chosen(
-        _named(document.get("id_field"), "id_field"),
-        _named(document.get("title_field"), "title_field"),
-        _names(document.get("text_fields", [])),
-    )
-    return Choices(
-        title_from=TitleFrom(document.get("title_from", TitleFrom.HEADING.value)),
-        follow_links=_flag(document.get("follow_links", False), "follow_links"),
-        records=records,
-        agents=_flag(document.get("agents", True), "agents"),
-    )
+    shared: int
 
 
 def _collection(row: CollectionRow, recorded: Path, home: Path) -> Collection:
@@ -148,7 +110,7 @@ def _collection(row: CollectionRow, recorded: Path, home: Path) -> Collection:
         said = f"the catalog's choices for {row.name} were written by a newer sift or damaged: {error}"
         raise StoreUnavailableError(said, "upgrade sift", code=Problem.STORE_NEWER) from None
     folder, store = (rehomed(Path(each), recorded, home) for each in (row.folder, row.store))
-    return Collection(CollectionId(row.id), row.name, folder, store, bool(row.active), choices)
+    return Collection(CollectionId(row.id), row.name, folder, store, bool(row.active), choices, bool(row.shared))
 
 
 def _up_to_date(connection: sqlite3.Connection, path: Path, home: Path) -> None:
@@ -186,7 +148,8 @@ def catalog_of(home: Path, timeout: float = BUSY_TIMEOUT_SECONDS) -> Generator[s
 def collections(transaction: Reading, home: Path) -> tuple[Collection, ...]:
     here = home.resolve()
     recorded = home_recorded(transaction) or here
-    found = rows(transaction, CollectionRow, "SELECT id, name, folder, store, active, choices FROM collections")
+    listed = LISTED if version(transaction) > LAYOUT.index(SHARING) else LISTED_UNSHARED
+    found = rows(transaction, CollectionRow, listed)
     held = (_collection(row, recorded, here) for row in found)
     return tuple(sorted(held, key=lambda known: (known.name.casefold(), known.name)))
 
@@ -223,9 +186,16 @@ def known_collections(home: Path) -> tuple[Collection, ...]:
         return collections(transaction, home)
 
 
+REMOTE = frozenset({Audience.REMOTE_PEOPLE, Audience.REMOTE_AGENTS})
+FOR_AGENTS = frozenset({Audience.AGENTS, Audience.REMOTE_AGENTS})
+
+
+def _seen_by(one: Collection, audience: Audience) -> bool:
+    return (one.shared or audience not in REMOTE) and (one.choices.agents or audience not in FOR_AGENTS)
+
+
 def known_to(home: Path, audience: Audience) -> tuple[Collection, ...]:
-    known = known_collections(home)
-    return known if audience is Audience.PEOPLE else tuple(one for one in known if one.choices.agents)
+    return tuple(one for one in known_collections(home) if _seen_by(one, audience))
 
 
 def forget_collection(home: Path, identity: CollectionId) -> None:
@@ -274,17 +244,21 @@ def all_named(known: Sequence[Collection], names: Sequence[str]) -> tuple[Collec
     return tuple(dict.fromkeys(named(known, name) for name in names))
 
 
-def set_active(home: Path, names: Sequence[str], *, active: bool) -> tuple[Collection, ...]:
+def _set_flag(home: Path, names: Sequence[str], update: str, *, value: bool) -> tuple[Collection, ...]:
     if not (home / CATALOG).is_file():
         return all_named((), names)
     with catalog_of(home) as connection, writing(connection) as transaction:
         chosen = all_named(collections(transaction, home), names)
-        run_each(
-            transaction,
-            "UPDATE collections SET active = ? WHERE id = ?",
-            [(int(active), one.id) for one in chosen],
-        )
+        run_each(transaction, update, [(int(value), one.id) for one in chosen])
     return chosen
+
+
+def set_active(home: Path, names: Sequence[str], *, active: bool) -> tuple[Collection, ...]:
+    return _set_flag(home, names, "UPDATE collections SET active = ? WHERE id = ?", value=active)
+
+
+def set_shared(home: Path, names: Sequence[str], *, shared: bool) -> tuple[Collection, ...]:
+    return _set_flag(home, names, "UPDATE collections SET shared = ? WHERE id = ?", value=shared)
 
 
 def store_path(home: Path, name: str, given: Path | None) -> Path:
@@ -335,7 +309,7 @@ def _clash(wanted: Placed, other: Collection) -> InvalidRequestError | None:
 
 
 def refusal(wanted: Placed, known: tuple[Collection, ...]) -> InvalidRequestError | None:
-    if named_wrong := name_refusal(wanted.name):
+    if named_wrong := collection_name_refusal(wanted.name):
         return named_wrong
     if clash := next(filter(None, (_clash(wanted, other) for other in known)), None):
         return clash

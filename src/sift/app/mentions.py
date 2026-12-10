@@ -48,5 +48,5 @@ def mentions(home: Path, request: FindMentions, watching: Watching = WATCHING, t
     expired = searching.expired_after(request.budget, watching.clock)
     wanted = Wanted(request.wanted, not request.all_passages, tuning, expired, "id", COMMON_REMEDY)
     narrowing = searching.narrowed(home, request, watching.audience, LeftOut(named.note, linking=True))
-    result = keyword_result(narrowing, request, wanted, (expression, None), watching)
+    result = keyword_result(hits.Scope(narrowing), request, wanted, (expression, None), watching)
     return hits.also_unsearched(result, named.unsearched)

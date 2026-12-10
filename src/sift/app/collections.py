@@ -30,7 +30,6 @@ from sift.app.notes import unresolved_links
 from sift.app.paths import absolute
 from sift.domain.text.records import Chosen
 from sift.storage.catalog import (
-    Choices,
     Collection,
     NewCollection,
     add_collection,
@@ -45,6 +44,8 @@ from sift.storage.catalog import (
     refuse_inactive,
     set_active,
 )
+from sift.storage.catalog_choices import Choices
+from sift.storage.connections import SEPARATOR, switch_elsewhere
 from sift.storage.database import reading
 from sift.storage.documents import counts, fields_sampled, unreadable
 from sift.storage.links import links_held
@@ -131,10 +132,15 @@ def remove(home: Path, request: RemoveCollection, unlink: Callable[[Path], None]
     return CollectionRemoved(one.name, str(one.store), documents, problem, left)
 
 
+def turned(was: Sequence[tuple[str, bool]], *, now: bool) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    return tuple(name for name, held in was if held != now), tuple(name for name, held in was if held == now)
+
+
 def _switched(home: Path, names: Sequence[str], *, active: bool) -> CollectionsSwitched:
-    switched = set_active(home, names, active=active)
-    changed = tuple(one.name for one in switched if one.active != active)
-    return CollectionsSwitched(active, changed, tuple(one.name for one in switched if one.active == active))
+    here, there = [one for one in names if SEPARATOR not in one], [one for one in names if SEPARATOR in one]
+    switched = [(one.name, one.active) for one in set_active(home, here, active=active)] if here else []
+    switched += switch_elsewhere(home, there, active=active) if there else ()
+    return CollectionsSwitched(active, *turned(switched, now=active))
 
 
 def activate(home: Path, request: ActivateCollections) -> CollectionsSwitched:
@@ -161,7 +167,8 @@ def _contents(one: Collection, *, listed: bool) -> Counted | Unavailable:
 
 def _status(one: Collection, *, listed: bool) -> CollectionStatus:
     contents = _contents(one, listed=listed)
-    return CollectionStatus(one.name, str(one.folder), str(one.store), contents, one.active, one.choices.agents)
+    flags = {"active": one.active, "agents": one.choices.agents, "shared": one.shared}
+    return CollectionStatus(one.name, str(one.folder), str(one.store), contents, **flags)
 
 
 def status(home: Path, request: ShowStatus, *, audience: Audience = Audience.PEOPLE) -> Status:

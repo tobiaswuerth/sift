@@ -19,9 +19,8 @@ from sift.interfaces.cli.shown.outcome import DONE, FAILED, INTERRUPTED, USAGE
 from sift.interfaces.cli.updates import STATE
 from sift.interfaces.cli.usage import UsageError
 from sift.interfaces.server.endpoint import SERVER, SERVERS
+from sift.interfaces.server.keys import ADMISSION_FILE, CERTIFICATE, PRIVATE_KEY, SHARING_FOLDER, WORKER_FOLDER
 from sift.interfaces.worker.app import MOST_BODY
-from sift.interfaces.worker.keys import ADMISSION_FILE, CERTIFICATE, PRIVATE_KEY
-from sift.interfaces.worker.keys import FOLDER as WORKER_FOLDER
 from sift.settings import GPUS_VARIABLE, NO_COLOR, OFFLINE_VARIABLE, TERM, VARIABLES, Settings
 from sift.storage.catalog import STORE_SUFFIX
 from sift.storage.store_files import CATALOG, FILE_SUFFIXES, WRITER_SUFFIX
@@ -217,7 +216,11 @@ def test_the_protocol_as_documented_says_how_much_a_request_takes_and_how_to_sen
 def kept_files() -> tuple[str, ...]:
     store = (f"NAME{STORE_SUFFIX}{suffix}" for suffix in FILE_SUFFIXES)
     catalog = (f"{CATALOG}{suffix}" for suffix in SQLITE_FILES)
-    worker = (f"{WORKER_FOLDER}/{name}" for name in (ADMISSION_FILE, CERTIFICATE, PRIVATE_KEY))
+    worker = (
+        f"{folder}/{name}"
+        for folder in (WORKER_FOLDER, SHARING_FOLDER)
+        for name in (ADMISSION_FILE, CERTIFICATE, PRIVATE_KEY)
+    )
     locks = (f"{name}{WRITER_SUFFIX}" for name in (SERVER, WORKER_FOLDER))
     named = (STATE, f"{SERVERS}/KEY.json", NEW_STORE.format(stem="NAME"), f"{LOG_FOLDER}/COMMAND-DATE.log")
     return (*catalog, *store, *worker, *locks, *named)

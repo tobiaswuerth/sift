@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "sift-rag"
-version = "3.0.1"
+version = "3.1.0"
 description = "Local RAG search engine and MCP server for AI agents (Claude Code, Cursor, VS Code): hybrid BM25 + semantic search with reranking over Markdown and Obsidian notes, PDF, Office files and emails, fast at millions of passages. Backlinks, metadata filters, browser UI. Runs on your own GPU or CPU: no cloud, no API keys."
 readme = "README.md"
 license = "MIT"
@@ -219,6 +219,7 @@ layers = [
     "sift.app",
     "sift.retrieval | sift.ingest",
     "sift.storage | sift.inference",
+    "sift.remote",
     "sift.domain",
     "sift.api",
 ]
@@ -288,7 +289,7 @@ allowed_importers = ["sift.ingest.converter"]
 name = "The certificate library only where the worker makes its key"
 type = "protected"
 protected_modules = ["cryptography"]
-allowed_importers = ["sift.interfaces.worker.keys"]
+allowed_importers = ["sift.interfaces.server.keys"]
 
 [[tool.importlinter.contracts]]
 name = "Worker processes only in the sandbox that reads files"

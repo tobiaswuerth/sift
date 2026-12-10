@@ -7,12 +7,14 @@ from sift.api.errors import InternalError, NotFoundError
 from sift.api.events import Reporter
 from sift.api.jobs import ServedJob
 from sift.app.resident import READ_EACH_TIME, CodeSource, DecodedSource, decoded_each_search
+from sift.app.sharing import Machines
 from sift.late import late
+from sift.remote.homes import HomesOverHttps
 from sift.settings import Settings
 from sift.storage.readers import ReaderAllowance
 
 if TYPE_CHECKING:
-    from sift.api.serving import WorkerAddress
+    from sift.api.serving import MachineAddress
     from sift.inference.loading import Deferred, HeldModels, PageReader
     from sift.inference.models import Models
     from sift.inference.remote import Remote
@@ -50,6 +52,9 @@ class NoJobs:
 NO_JOBS = NoJobs()
 
 
+HOMES = HomesOverHttps()
+
+
 @dataclass(frozen=True, slots=True)
 class Acting:
     settings: Settings
@@ -61,6 +66,7 @@ class Acting:
     decoded: DecodedSource = decoded_each_search
     jobs: JobBoard = NO_JOBS
     readers_ahead: ReaderAllowance | None = None
+    machines: Machines = HOMES
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,11 +89,11 @@ class Loading(Protocol):
 
 
 class Reaching(Protocol):
-    def remote(self, worker: "WorkerAddress") -> "Remote": ...
+    def remote(self, worker: "MachineAddress") -> "Remote": ...
 
 
 class ReadingElsewhere(Protocol):
-    def remote_ocr(self, worker: "WorkerAddress") -> "RemoteOcr": ...
+    def remote_ocr(self, worker: "MachineAddress") -> "RemoteOcr": ...
 
 
 def own_models(settings: Settings) -> "Deferred":

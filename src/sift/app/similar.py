@@ -61,5 +61,7 @@ def similar(
     with ExitStack() as cleanup:
         stores = searching.opened(cleanup, narrowing, watching.wants(model=like.model, vectors_required=True), expired)
         alike(stores, like.model, like.query)
-        found = hits.result(stores, nearest_hits(stores, request, like.query, asked, like.work), "vectors")
+        found = hits.result(
+            stores, nearest_hits(stores, request, like.query, asked, hits.Also(copy_of=like.work)), "vectors"
+        )
     return hits.also_unsearched(found, named.unsearched)

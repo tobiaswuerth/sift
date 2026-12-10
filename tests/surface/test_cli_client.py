@@ -8,7 +8,7 @@ from typing import cast
 
 import pytest
 
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
 from sift.domain.text.scans import OcrSetting
 from sift.interfaces.cli.entries import ENTRIES
 from sift.interfaces.cli.main import STOPPED_WATCHING, Host, run
@@ -38,6 +38,10 @@ ASKED = (
 )
 WRITES = (
     ("add", "../more", "--name", "more"),
+    ("share", "more"),
+    ("unshare", "more", "--json"),
+    ("connect", "laptop", "http://laptop:8767"),
+    ("disconnect", "laptop", "--json"),
     ("index", "more"),
     ("index", "--file", "../more/m.md"),
     ("move", "more", "kept", "--json"),
@@ -109,8 +113,8 @@ def test_writes_from_another_folder_are_answered_served_as_alone(settings: Setti
     with running(served, counted(asked)):
         said_served = [_seen_from(served.home, ran(served, *argv)) for argv in WRITES]
     assert said_served == said_alone
-    assert asked == ["add", "index", "index", "move", "rm", "rm", "add"]
-    assert [code for code, _, _ in said_alone] == [0, 0, 0, 0, 0, 1, 2]
+    assert asked == ["add", "share", "unshare", "connect", "disconnect", "index", "index", "move", "rm", "rm", "add"]
+    assert [code for code, _, _ in said_alone] == [0, 0, 0, 2, 1, 0, 0, 0, 0, 1, 2]
 
 
 def test_every_command_is_compared_served_and_alone_or_says_why_not() -> None:
@@ -196,7 +200,7 @@ def test_a_setting_the_home_process_does_not_share_is_noted(settings: Settings, 
 
 def test_a_worker_the_home_process_sends_work_to_is_noted_without_its_key(settings: Settings, notes: Path) -> None:
     indexed_notes(settings, notes)
-    elsewhere = dataclasses.replace(settings, worker=WorkerAddress("workstation", 8766, "s3cret", "p1n"))
+    elsewhere = dataclasses.replace(settings, worker=MachineAddress("workstation", 8766, "s3cret", "p1n"))
     alone = ran(settings, "status")
     with running(elsewhere):
         noted = ran(settings, "status")

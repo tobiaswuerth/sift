@@ -13,6 +13,7 @@ from sift.api.ids import ChunkId, owner
 from sift.api.notices import Notice
 from sift.api.search import MOST_HITS, SearchHybrid, SearchResult
 from sift.app import hits, searching
+from sift.app.elsewhere import Elsewhere, elsewhere, narrowed, scope_of
 from sift.app.hits import Retrieved, read
 from sift.app.keyword_candidates import Wanted, found
 from sift.app.loading import prepared
@@ -23,6 +24,7 @@ from sift.app.vector_candidates import (
     Nearest,
     Rescoring,
     alike_or_by_keywords,
+    cosines,
     near,
     query_vector,
 )
@@ -56,7 +58,7 @@ class QuestionWords:
     words: int
 
 
-def _any_word(text: str) -> QuestionWords:
+def any_word(text: str) -> QuestionWords:
     found_words = list(dict.fromkeys(words(text)))
     kept = found_words[:MOST_WORDS]
     return QuestionWords(any_phrase(kept) if kept else NOTHING, len(found_words))
@@ -99,11 +101,11 @@ def _cosines(one: Searching, chunks: Sequence[int], query: Floats, asked: Rescor
     return dict(zip(ints(ids), floats(scores), strict=True))
 
 
-def _embedded(one: Searching) -> bool:
+def embedded(one: Searching) -> bool:
     return one.vectors is not None and bool(one.vectors.coded.codes.rows)
 
 
-def _gathered(stores: Open, query: Floats | None, asked: HybridAsked, wanted: int) -> Gathered:
+def gathered(stores: Open, query: Floats | None, asked: HybridAsked, wanted: int) -> Gathered:
     found_now = _candidates(stores, asked, query, wanted)
     candidates: list[Retrieved] = []
     cosines: dict[int, float] = {}
@@ -112,7 +114,7 @@ def _gathered(stores: Open, query: Floats | None, asked: HybridAsked, wanted: in
         if not mine:
             continue
         candidates += stores.guarded(one, partial(read, one, mine, dict.fromkeys(mine, 0.0), whole=True))
-        if query is not None and _embedded(one):
+        if query is not None and embedded(one):
             cosines |= stores.guarded(one, partial(_cosines, one, mine, query, asked.rescoring))
     return Gathered(candidates, cosines, found_now.deepest, found_now.cut)
 
@@ -187,20 +189,28 @@ class Pool:
     deepest: int = 0
 
 
-def _ranked(stores: Open, asked: HybridAsked, query: Floats | None) -> Pool:
+def _with_others(here: Gathered, others: Elsewhere | None, wanted: int) -> Gathered:
+    if others is None:
+        return here
+    there = others.found(wanted)
+    candidates, cosines = [*here.candidates, *there.retrieved], {**here.cosines, **there.cosines}
+    return Gathered(candidates, cosines, max(here.deepest, there.deepest), here.cut or there.cut)
+
+
+def _ranked(stores: Open, asked: HybridAsked, query: Floats | None, others: Elsewhere | None) -> Pool:
     request = asked.request
     wanted, kept = max(request.candidates, request.wanted + 1), dict[ChunkId, float]()
     while True:
-        gathered = despite_losses(partial(_gathered, stores, query, asked, wanted))
-        if not gathered.candidates:
-            return Pool([], gathered.cut)
-        scored = _scored(asked, gathered, kept)
+        found = _with_others(despite_losses(partial(gathered, stores, query, asked, wanted)), others, wanted)
+        if not found.candidates:
+            return Pool([], found.cut)
+        scored = _scored(asked, found, kept)
         ranked = _ordered(request, scored.candidates, scored.scores)
-        cut = gathered.cut or scored.cut
-        if cut or len(ranked) > request.wanted or gathered.deepest < wanted or wanted > MOST_HITS:
-            return Pool(ranked, cut, gathered.deepest)
+        cut = found.cut or scored.cut
+        if cut or len(ranked) > request.wanted or found.deepest < wanted or wanted > MOST_HITS:
+            return Pool(ranked, cut, found.deepest)
         if asked.expired():
-            return Pool(ranked, cut=True, deepest=gathered.deepest)
+            return Pool(ranked, cut=True, deepest=found.deepest)
         wanted = min(wanted * WIDER, MOST_HITS + 1)
 
 
@@ -208,16 +218,18 @@ def _anew(request: SearchHybrid, pool: Pool) -> bool:
     return request.offset > 0 and pool.deepest > request.candidates and len(pool.ranked) > request.offset
 
 
-def _answered(stores: Open, asked: HybridAsked, report: Reporter) -> hits.Answered:
+def _answered(stores: Open, asked: HybridAsked, report: Reporter, others: Elsewhere | None) -> hits.Answered:
     request, models = asked.request, asked.models
-    if not stores.searching:
+    if not stores.searching and others is None:
         return hits.Answered(())
-    embedded = any(map(_embedded, stores.searching))
-    prepared(report, (models.prepare, models.prepare_ranker) if embedded else (models.prepare_ranker,))
-    query = query_vector(models, request.query) if embedded else None
+    vectors = any(map(embedded, stores.searching)) or others is not None
+    prepared(report, (models.prepare, models.prepare_ranker) if vectors else (models.prepare_ranker,))
+    query = query_vector(models, request.query) if vectors else None
     if query is not None:
         alike_or_by_keywords(stores, models.name, query)
-    pool = _ranked(stores, asked, query)
+    if query is not None and others is not None:
+        others.rescored = partial(cosines, models, query)
+    pool = _ranked(stores, asked, query, others)
     ranked = pool.ranked
     plain = [replace(each, hit=replace(each.hit, text=None)) for each in ranked] if request.compact else ranked
     return replace(hits.shown_of(plain, request, cut=pool.cut), ranked_anew=_anew(request, pool))
@@ -237,7 +249,8 @@ def query(
 ) -> SearchResult:
     _checked(request)
     expired = searching.expired_after(request.budget, watching.clock)
-    narrowing = searching.narrowed(home, request, watching.audience)
+    others = elsewhere(home, request, "hybrid", watching, models.name)
+    narrowing = narrowed(home, request, watching.audience, others=others is not None)
     with ExitStack() as cleanup:
         stores = searching.opened(
             cleanup,
@@ -245,7 +258,7 @@ def query(
             watching.wants(keywords=True, model=models.name),
             expired,
         )
-        keywords = _any_word(request.query)
+        keywords = any_word(request.query)
         stores.left_out.extend(_cut_words(keywords))
-        answered = _answered(stores, HybridAsked(request, models, asked, expired, keywords), watching.report)
-        return hits.result(stores, answered, "reranker")
+        answered = _answered(stores, HybridAsked(request, models, asked, expired, keywords), watching.report, others)
+        return hits.result(stores, answered, "reranker", scope_of(narrowing, others).reached())

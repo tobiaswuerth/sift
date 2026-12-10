@@ -25,7 +25,8 @@ from sift.domain.text.scans import LONGEST
 from sift.inference.loading import PageReading, Resting
 from sift.inference.remote import EMBED, INFO, MODEL_HEADER, MOST_TEXTS, OCR, RERANK
 from sift.ingest.pages import fits_a_page
-from sift.interfaces.server.app import CLOSING, TOO_LONG_BODY, UnreadBody, body_of, drained
+from sift.interfaces.server.app import CLOSING
+from sift.interfaces.server.bodies import TOO_LONG_BODY, UnreadBody, body_of, drained
 
 MOST_BODY = 32 << 20
 BODY_SECONDS = 300.0

@@ -18,6 +18,7 @@ from sift.interfaces.cli.shown.searching import hits
 from sift.interfaces.console.style import Style
 from sift.interfaces.console.text import printable_json
 from sift.late import late
+from sift.storage.connections import connections
 
 if TYPE_CHECKING:
     from sift.interfaces.server.endpoint import Endpoint
@@ -83,7 +84,8 @@ def searched[R](act: Act[R, SearchResult]) -> Command:
 
 def needing_collections(made: Command) -> Command:
     def run(namespace: argparse.Namespace, context: Context) -> Shown:
-        if context.json or chosen(context.settings.home, (), Audience.PEOPLE):
+        home = context.settings.home
+        if context.json or chosen(home, (), Audience.PEOPLE) or connections(home):
             return made.run(namespace, context)
         try:
             code = made.run(namespace, context).code

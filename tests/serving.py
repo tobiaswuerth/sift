@@ -1,6 +1,7 @@
 import dataclasses
 import http.client
 import json
+import ssl
 import sys
 import threading
 from collections.abc import Callable, Generator, Mapping
@@ -11,6 +12,7 @@ from typing import cast
 
 from sift.api.events import Event
 from sift.api.serving import ServeHome
+from sift.api.sharing import AUDIENCE_HEADER
 from sift.interfaces.acts.acting import Acting
 from sift.interfaces.server.endpoint import Endpoint, ThisSift, own_endpoint, written
 from sift.interfaces.server.handled import HANDLED, Handled
@@ -29,10 +31,12 @@ def running(
     handled: Mapping[str, Handled] = HANDLED,
     of: str = VERSION,
     how: Serve = SERVE,
+    host: str | None = None,
 ) -> Generator[HomeServer]:
     heard, served = list[Event](), dataclasses.replace(how, handled=handled)
+    asked = ServeHome(port=0, host=host, share_port=0)
     with (
-        held(settings, ServeHome(port=0), ThisSift(lambda: of, sys.platform), heard.append, served) as server,
+        held(settings, asked, ThisSift(lambda: of, sys.platform), heard.append, served) as server,
         listing(server, served.write_endpoint),
     ):
         thread = threading.Thread(target=served_until_stopped, args=(server,), daemon=True)
@@ -97,6 +101,35 @@ def asked(
     sent = body if isinstance(body, bytes) else json.dumps(body).encode()
     try:
         connection.request("POST", f"/api/{name}", sent, headers)
+        response = connection.getresponse()
+        status, read = response.status, response.read()
+    finally:
+        connection.close()
+    if not read.startswith(b"{"):
+        return status, [{"text": read.decode()}]
+    return status, [cast("Line", json.loads(line)) for line in read.split(b"\n") if line]
+
+
+def unchecked_tls() -> ssl.SSLContext:
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.minimum_version = ssl.TLSVersion.TLSv1_2
+    tls.check_hostname = False
+    tls.verify_mode = ssl.CERT_NONE
+    return tls
+
+
+def shared_asked(
+    server: HomeServer, name: str, body: object, *, authorization: str | None = None, audience: str | None = None
+) -> tuple[int, list[Line]]:
+    shared = server.shared
+    assert shared is not None, "the home process answers no other machine"
+    connection = http.client.HTTPSConnection("127.0.0.1", shared.port, timeout=60, context=unchecked_tls())
+    given = f"Bearer {shared.key.token}" if authorization is None else authorization
+    headers = {"Authorization": given} if given else {}
+    if audience is not None:
+        headers[AUDIENCE_HEADER] = audience
+    try:
+        connection.request("POST", f"/api/{name}", json.dumps(body).encode(), headers)
         response = connection.getresponse()
         status, read = response.status, response.read()
     finally:

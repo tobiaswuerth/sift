@@ -76,12 +76,37 @@ class Lending:
     key: str
 
 
+@dataclass(frozen=True, slots=True)
+class Sharing:
+    machine: str
+    port: int
+    key: str
+
+
 type Event = (
-    CollectionStarted | PhaseStarted | Advanced | FilesKept | PhaseDone | Noted | Finished | Listening | Lending
+    CollectionStarted
+    | PhaseStarted
+    | Advanced
+    | FilesKept
+    | PhaseDone
+    | Noted
+    | Finished
+    | Listening
+    | Lending
+    | Sharing
 )
 type Reporter = Callable[[Event], None]
 type EventKind = type[
-    CollectionStarted | PhaseStarted | Advanced | FilesKept | PhaseDone | Noted | Finished | Listening | Lending
+    CollectionStarted
+    | PhaseStarted
+    | Advanced
+    | FilesKept
+    | PhaseDone
+    | Noted
+    | Finished
+    | Listening
+    | Lending
+    | Sharing
 ]
 
 EVENT_KINDS: Mapping[str, EventKind] = MappingProxyType(
@@ -95,6 +120,7 @@ EVENT_KINDS: Mapping[str, EventKind] = MappingProxyType(
         "Finished": Finished,
         "Listening": Listening,
         "Lending": Lending,
+        "Sharing": Sharing,
     }
 )
 EVENT_TAGS: Mapping[EventKind, str] = MappingProxyType({kind: tag for tag, kind in EVENT_KINDS.items()})

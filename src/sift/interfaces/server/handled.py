@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from sift.api.wire import decoded, encoded
-from sift.interfaces.acts import collections, indexing, jobs, links, searching
+from sift.interfaces.acts import collections, indexing, jobs, links, searching, sharing
 from sift.interfaces.acts.acting import Act, Acting
 
 
@@ -37,6 +37,10 @@ HANDLED: Mapping[str, Handled] = MappingProxyType(
             handled(collections.MOVE, alone=True),
             handled(collections.ACTIVATE),
             handled(collections.DEACTIVATE),
+            handled(sharing.SHARE),
+            handled(sharing.UNSHARE),
+            handled(sharing.CONNECT),
+            handled(sharing.DISCONNECT),
             handled(indexing.INDEX),
             handled(indexing.EMBED),
             handled(collections.STATUS),

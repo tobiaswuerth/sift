@@ -6,7 +6,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from sift.api.errors import InvalidRequestError
-from sift.api.serving import WORKER_VARIABLE, WorkerAddress, worker_address
+from sift.api.serving import WORKER_VARIABLE, MachineAddress, worker_address
 from sift.domain.text.scans import OcrSetting
 from sift.inference.hub import EMBED_MODEL, RERANK_MODEL
 
@@ -67,7 +67,7 @@ class Settings:
     gpus: str | None = None
     update_check: bool = False
     state: Path | None = None
-    worker: WorkerAddress | None = None
+    worker: MachineAddress | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +161,7 @@ def _model(environment: Mapping[str, str], variable: str, default: str) -> str:
     return (environment.get(variable) or "").strip() or default
 
 
-def _remote(written: str | None) -> WorkerAddress | None:
+def _remote(written: str | None) -> MachineAddress | None:
     address = (written or "").strip()
     return worker_address(address) if address else None
 

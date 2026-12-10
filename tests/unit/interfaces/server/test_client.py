@@ -13,8 +13,9 @@ from sift.api.events import Advanced, Event, Noted
 from sift.api.links import ListUnresolved, Unresolved
 from sift.api.wire import encoded_error
 from sift.interfaces.acts.links import UNRESOLVED
-from sift.interfaces.server.client import UNFINISHED, UNREADABLE, ClientLimits, event_of, sent
+from sift.interfaces.server.client import UNFINISHED, UNREADABLE, ClientLimits, sent
 from sift.interfaces.server.endpoint import Endpoint
+from sift.remote.lines import event_of
 from tests.waits import joined, waited
 
 LINES = b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n"

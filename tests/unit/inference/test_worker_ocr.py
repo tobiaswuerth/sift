@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 
 from sift.api.errors import ModelUnavailableError
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
 from sift.domain.text.embedding import RECIPE
 from sift.inference.hub import OCR_MODEL
 from sift.inference.loading import PageFailedError
-from sift.inference.pinned import ANSWER_SECONDS, REACH_REMEDY, WAITS, Waits
 from sift.inference.remote import FAILED_REMEDY
 from sift.inference.worker_ocr import OCR_ANSWER_SECONDS, RemoteOcr, remote_ocr
-from sift.interfaces.worker.keys import worker_key
+from sift.interfaces.server.keys import worker_key
+from sift.remote.pinned import ANSWER_SECONDS, REACH_REMEDY, WAITS, Waits
 from sift.settings import Settings
 from tests.models import Hashed
 from tests.scans import picture
@@ -26,8 +26,8 @@ ABOUT = {"version": VERSION, "model": "an/embedder", "width": 4, "recipe": RECIP
 FIRST, SECOND = picture((40, 60)), picture((60, 40))
 
 
-def unreached() -> WorkerAddress:
-    return WorkerAddress(LOOPBACK, nobody_listens(), "t", "p")
+def unreached() -> MachineAddress:
+    return MachineAddress(LOOPBACK, nobody_listens(), "t", "p")
 
 
 @pytest.fixture

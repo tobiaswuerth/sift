@@ -13,18 +13,16 @@ from uvicorn.protocols.http.h11_impl import H11Protocol
 
 from sift.api.errors import InvalidRequestError, ModelUnavailableError, Problem, StoreUnavailableError
 from sift.api.events import Event, Lending, Phase, PhaseDone, PhaseStarted
-from sift.api.serving import ALL_INTERFACES, WORKER_PORT, Served, ServeWorker, WorkerAddress
+from sift.api.serving import ALL_INTERFACES, WORKER_PORT, MachineAddress, Served, ServeWorker
 from sift.inference.lent_ocr import LentOcr
 from sift.inference.loading import Deferred
+from sift.interfaces.server.handshakes import HANDSHAKE_SECONDS, SHUTDOWN_SECONDS, UNBOUND, HandshakesInTime
+from sift.interfaces.server.keys import worker_key
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
 from sift.interfaces.server.serving import STOPPING_SIGNALS, bound, on_a_selector
 from sift.interfaces.worker.app import REFUSED_BODY_SECONDS
-from sift.interfaces.worker.handshakes import UNBOUND, HandshakesInTime
-from sift.interfaces.worker.keys import worker_key
 from sift.interfaces.worker.serving import (
-    HANDSHAKE_SECONDS,
     LEND,
-    SHUTDOWN_SECONDS,
     Lend,
     WorkerServer,
     lend,
@@ -34,7 +32,7 @@ from sift.interfaces.worker.serving import (
 )
 from sift.settings import Settings
 from tests.models import Hashed
-from tests.serving import VERSION
+from tests.serving import VERSION, unchecked_tls
 from tests.unit.interfaces.server.test_connections import (
     LARGE,
     LONGEST_WAIT,
@@ -46,7 +44,7 @@ from tests.unit.interfaces.server.test_connections import (
 )
 from tests.unit.interfaces.server.test_listening import few, only_the_one_past_the_most_closed
 from tests.waits import until
-from tests.workers import LOOPBACK, QUICK, FakePages, offered, started, unchecked_tls, working
+from tests.workers import LOOPBACK, QUICK, FakePages, offered, started, working
 
 HERE = ServeWorker(port=0, host=LOOPBACK)
 
@@ -100,7 +98,7 @@ def test_the_worker_answers_where_it_is_told_and_says_that_address(settings: Set
 
 
 def test_the_worker_serves_its_own_machine_s_models_even_where_it_would_send_them_elsewhere(tmp_path: Path) -> None:
-    elsewhere = Settings(tmp_path, None, tmp_path, worker=WorkerAddress("elsewhere", WORKER_PORT, "t", "p"))
+    elsewhere = Settings(tmp_path, None, tmp_path, worker=MachineAddress("elsewhere", WORKER_PORT, "t", "p"))
     own = LEND.models(elsewhere)
     assert isinstance(own, Deferred)
     assert (own.model, own.reranker, own.built) == (elsewhere.embed_model, elsewhere.rerank_model, None)
@@ -153,9 +151,9 @@ def test_a_port_another_program_holds_is_refused(settings: Settings) -> None:
 
 def test_a_worker_whose_private_key_cannot_be_read_is_refused_saying_to_make_a_new_one(settings: Settings) -> None:
     worker_key(settings.home).private_key.write_bytes(b"no key")
-    with pytest.raises(StoreUnavailableError, match=r"the worker's key in .*worker cannot be read: ") as refused:
+    with pytest.raises(StoreUnavailableError, match=r"the key in .*worker cannot be read: ") as refused:
         lend(settings, HERE, VERSION, unheard, quick())
-    assert refused.value.remedy == "delete that folder: the worker makes a new key, to copy to the machines that use it"
+    assert refused.value.remedy == "delete that folder: sift makes a new key, to copy to the machines that use it"
 
 
 def test_the_worker_takes_no_tls_older_than_1_2(settings: Settings) -> None:

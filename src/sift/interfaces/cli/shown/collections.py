@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import NamedTuple
 
 from sift.api.collections import (
     CollectionAdded,
@@ -13,7 +14,9 @@ from sift.api.collections import (
     TitleFrom,
     Unavailable,
 )
+from sift.api.sharing import CollectionsShared
 from sift.domain.text.wording import counted
+from sift.interfaces.cli.shown import sharing
 from sift.interfaces.cli.shown.outcome import Shown, empty, fix, next_step
 from sift.interfaces.console.style import Style, Tone
 from sift.interfaces.console.text import labelled, table
@@ -26,6 +29,10 @@ COPIED = ", copied: it lay on another drive"
 TITLES = MappingProxyType({TitleFrom.HEADING: "headings", TitleFrom.NAME: "file names"})
 SWITCHED = MappingProxyType(
     {True: "searched again", False: "left out of searches, and of index and embed unless named"}
+)
+YES_NO = MappingProxyType({True: "yes", False: "no"})
+SHARED = MappingProxyType(
+    {True: "shared with the machines that connect to this home (sift serve --host)", False: "shared no more"}
 )
 
 
@@ -93,12 +100,25 @@ def moved(result: StoresMoved, _platform: str, style: Style) -> Shown:
     return Shown((), (*lines, *already))
 
 
+class _Wording(NamedTuple):
+    said: str
+    state: str
+
+
+def _turned(changed: tuple[str, ...], already: tuple[str, ...], wording: _Wording, style: Style, *, on: bool) -> Shown:
+    done = (labelled("on" if on else "off", f"{', '.join(changed)}: {wording.said}", Tone.DONE, style),)
+    kept = (labelled("kept", f"{', '.join(already)}: {wording.state} already"),)
+    return Shown((), (*done * bool(changed), *kept * bool(already)))
+
+
 def switched(result: CollectionsSwitched, _platform: str, style: Style) -> Shown:
-    state, label = ("active", "on") if result.active else ("inactive", "off")
-    said = f"{', '.join(result.changed)}: {SWITCHED[result.active]}"
-    changed = (labelled(label, said, Tone.DONE, style),) if result.changed else ()
-    already = (labelled("kept", f"{', '.join(result.already)}: {state} already"),) if result.already else ()
-    return Shown((), (*changed, *already))
+    wording = _Wording(SWITCHED[result.active], "active" if result.active else "inactive")
+    return _turned(result.changed, result.already, wording, style, on=result.active)
+
+
+def shared(result: CollectionsShared, _platform: str, style: Style) -> Shown:
+    wording = _Wording(SHARED[result.shared], "shared" if result.shared else "unshared")
+    return _turned(result.changed, result.already, wording, style, on=result.shared)
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +127,7 @@ class _Columns:
     linked: bool
     unreadable: bool
     resting: bool
+    sharing: bool
 
 
 def _columns(result: Status) -> _Columns:
@@ -116,6 +137,7 @@ def _columns(result: Status) -> _Columns:
         linked=any(each.links for each in held),
         unreadable=any(each.unreadable for each in held),
         resting=not all(each.active for each in result.collections),
+        sharing=any(each.shared for each in result.collections),
     )
 
 
@@ -130,6 +152,7 @@ def _header(columns: _Columns) -> tuple[str, ...]:
         *(("links", "unresolved") if columns.linked else ()),
         *(("unreadable",) * columns.unreadable),
         *(("active",) * columns.resting),
+        *(("shared",) * columns.sharing),
     )
 
 
@@ -145,13 +168,13 @@ def _counts(held: Counted, columns: _Columns) -> tuple[str, ...]:
 
 
 def _row(collection: CollectionStatus, columns: _Columns) -> tuple[str, ...]:
-    active = (("yes" if collection.active else "no"),) * columns.resting
+    flags = (*(YES_NO[collection.active],) * columns.resting, *(YES_NO[collection.shared],) * columns.sharing)
     match collection.contents:
         case Counted() as held:
             numbers = _counts(held, columns)
         case _:
-            numbers = (NONE,) * (len(_header(columns)) - 2 - len(active))
-    return (collection.name, collection.folder, *numbers, *active)
+            numbers = (NONE,) * (len(_header(columns)) - 2 - len(flags))
+    return (collection.name, collection.folder, *numbers, *flags)
 
 
 def _models(result: Status) -> tuple[str, ...]:
@@ -183,11 +206,13 @@ def _unreadable_files(result: Status) -> tuple[str, ...]:
 
 
 def status(result: Status, platform: str, style: Style) -> Shown:
-    if not result.collections:
+    if not result.collections and not result.machines:
         return empty(platform, style)
     columns = _columns(result)
     header = _header(columns)
     rows = (header, *(_row(each, columns) for each in result.collections))
+    local = table(rows, frozenset(range(2, len(header)))) if result.collections else ()
     messages = tuple(line for each in result.collections for line in _problems(each, style))
-    shown = (*table(rows, frozenset(range(2, len(header)))), *_models(result), *_unreadable_files(result))
-    return Shown(shown, messages)
+    elsewhere, told = sharing.machines(result, style)
+    shown = (*local, *_models(result), *_unreadable_files(result), *elsewhere)
+    return Shown(shown, (*messages, *told))

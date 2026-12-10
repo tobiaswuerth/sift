@@ -17,9 +17,9 @@ from sift.api.events import (
     PhaseStarted,
 )
 from sift.api.wire import Json, decoded, encoded
-from sift.interfaces.acts import collections, indexing, links, searching
+from sift.interfaces.acts import collections, indexing, links, searching, sharing
 from sift.interfaces.acts.acting import Act
-from sift.interfaces.server.client import event_of
+from sift.remote.lines import event_of
 from tests.answers import SAMPLES
 
 
@@ -36,6 +36,12 @@ READ_BACK: Mapping[str, Callable[[Json], object]] = MappingProxyType(
         "move": partial(read_back, collections.MOVE),
         "activate": partial(read_back, collections.ACTIVATE),
         "deactivate": partial(read_back, collections.DEACTIVATE),
+        "share": partial(read_back, sharing.SHARE),
+        "unshare": partial(read_back, sharing.UNSHARE),
+        "connect": partial(read_back, sharing.CONNECT),
+        "disconnect": partial(read_back, sharing.DISCONNECT),
+        "shared": partial(read_back, sharing.LIST_SHARED),
+        "candidates": partial(read_back, sharing.CANDIDATES),
         "status": partial(read_back, collections.STATUS),
         "index": partial(read_back, indexing.INDEX),
         "index files": partial(read_back, indexing.INDEX),

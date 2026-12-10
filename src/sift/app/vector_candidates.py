@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 
@@ -10,7 +10,7 @@ from sift.api.notices import Notice
 from sift.api.search import Options
 from sift.app import hits
 from sift.app.searching import Open, Ranked, Searching, despite_losses
-from sift.domain.arrays import Ids, Mask, ints
+from sift.domain.arrays import Ids, Mask, floats, ints
 from sift.domain.codec.codes import Floats, Halves
 from sift.domain.rank.best import Best, offered, ranked
 from sift.domain.text.wording import counted
@@ -40,6 +40,10 @@ class Rescoring:
 
 
 RESCORING = Rescoring(MOST_RESCORED, vectors_of)
+
+
+def cosines(models: Models, query: Floats, texts: Sequence[str]) -> list[float]:
+    return floats(models.encode(texts, query=False).astype(np.float32) @ query)
 
 
 def query_vector(models: Models, text: str) -> Floats:
@@ -165,7 +169,7 @@ def _round(stores: Open, request: Options, query: Floats, asked: Rescoring, want
 
 
 def nearest_hits(
-    stores: Open, request: Options, query: Floats, asked: Rescoring, copy_of: str | None = None
+    stores: Open, request: Options, query: Floats, asked: Rescoring, also: hits.Also = hits.ALSO
 ) -> hits.Answered:
     rank = partial(_round, stores, request, query, asked)
-    return despite_losses(partial(hits.answered, stores, rank, request, copy_of))
+    return despite_losses(partial(hits.answered, stores, rank, request, also))

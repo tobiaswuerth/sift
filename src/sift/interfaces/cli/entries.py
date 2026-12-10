@@ -19,12 +19,18 @@ from sift.api.jobs import ListJobs
 from sift.api.links import FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.search import SearchHybrid, SearchKeywords, SearchVectors
 from sift.api.serving import OpenUi, ServeHome, ServeWorker
+from sift.api.sharing import ConnectMachine, DisconnectMachine, ShareCollections, UnshareCollections
 from sift.interfaces.cli.context import Command, Commands
 from sift.interfaces.cli.reading import ReadDocuments
 from sift.late import late
 
 COMMANDS_PACKAGE = "sift.interfaces.cli.commands"
-LOGGED = frozenset({"add", "rm", "move", "activate", "deactivate", "index", "embed", "serve", "worker", "import"})
+LOGGED = frozenset(
+    {
+        *("add", "rm", "move", "activate", "deactivate", "share", "unshare", "connect", "disconnect"),
+        *("index", "embed", "serve", "worker", "import"),
+    }
+)
 STDIO_LOG = "stdio"
 SEARCH_EXAMPLE = 'sift search "dark matter" -k 5'
 GET_EXAMPLE = "sift get notes/physics.md --lines 17-26"
@@ -99,6 +105,24 @@ ENTRIES = MappingProxyType(
             DeactivateCollections,
             "collections",
             "sift deactivate archive",
+        ),
+        "share": CommandEntry(
+            "let the machines that connect to this home search collections (sift serve --host)",
+            ShareCollections,
+            "sharing",
+            "sift share notes",
+        ),
+        "unshare": CommandEntry(
+            "stop sharing collections with other machines", UnshareCollections, "sharing", "sift unshare notes"
+        ),
+        "connect": CommandEntry(
+            "search the collections another machine shares too, as NAME:COLLECTION",
+            ConnectMachine,
+            "sharing",
+            "sift connect laptop https://<key>@laptop:8767",
+        ),
+        "disconnect": CommandEntry(
+            "search the collections of another machine no more", DisconnectMachine, "sharing", "sift disconnect laptop"
         ),
         "move": CommandEntry(
             "move the stores of collections, or of all, to another folder or drive",
@@ -177,6 +201,7 @@ if TYPE_CHECKING:
     from sift.interfaces.cli.commands import measuring as _measuring
     from sift.interfaces.cli.commands import searching as _searching
     from sift.interfaces.cli.commands import serving as _serving
+    from sift.interfaces.cli.commands import sharing as _sharing
 
     _COLLECTIONS: Commands = _collections
     _IMPORTING: Commands = _importing
@@ -186,3 +211,4 @@ if TYPE_CHECKING:
     _MEASURING: Commands = _measuring
     _SEARCHING: Commands = _searching
     _SERVING: Commands = _serving
+    _SHARING: Commands = _sharing

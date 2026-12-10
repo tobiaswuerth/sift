@@ -17,6 +17,8 @@ class TitleFrom(StrEnum):
 class Audience(StrEnum):
     PEOPLE = "people"
     AGENTS = "agents"
+    REMOTE_PEOPLE = "remote people"
+    REMOTE_AGENTS = "remote agents"
 
 
 AGAIN = "; given for a folder that is a collection already, it changes that collection"
@@ -190,12 +192,31 @@ class CollectionStatus:
     contents: Counted | Unavailable
     active: bool = True
     agents: bool = True
+    shared: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SharedCollection:
+    name: str
+    documents: int
+    passages: int
+    embedded: int = 0
+    model: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class MachineStatus:
+    name: str
+    url: str
+    collections: tuple[SharedCollection, ...]
+    problem: Notice | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Status:
     home: str
     collections: tuple[CollectionStatus, ...]
+    machines: tuple[MachineStatus, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

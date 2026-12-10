@@ -25,11 +25,11 @@ def test_roots_with_no_file_tracked_are_an_error(tmp_path: Path) -> None:
 
 
 READ_FROM_ELSEWHERE = """
-from tools import check_idioms, check_prose, fts5_table
+from tools import check_prose, fts5_table, idioms_recursion
 from tools.findings import PYTHON_ROOTS, files
 
 assert len(files(PYTHON_ROOTS, (".py",))) > 100
-assert "UNREADABLE" in check_idioms.first_party_tuples("sift.ingest.mail")
+assert "UNREADABLE" in idioms_recursion.first_party_tuples("sift.ingest.mail")
 assert check_prose.main([]) == 0
 assert fts5_table.MODULE.is_file()
 """

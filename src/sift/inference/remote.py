@@ -13,11 +13,12 @@ import numpy as np
 
 from sift.api.errors import ModelUnavailableError
 from sift.api.package import PACKAGE
-from sift.api.serving import WorkerAddress
+from sift.api.serving import MachineAddress
 from sift.domain.codec.codes import MOST_BITS, Floats, Halves
 from sift.domain.text.embedding import RECIPE
 from sift.domain.text.wording import counted
-from sift.inference.pinned import (
+from sift.inference.prepared import ModelsPrepared
+from sift.remote.pinned import (
     KEY_REMEDY,
     REACH_REMEDY,
     WAITS,
@@ -27,7 +28,6 @@ from sift.inference.pinned import (
     WithinDeadline,
     addresses,
 )
-from sift.inference.prepared import ModelsPrepared
 
 MOST_TEXTS = 256
 INFO = "/"
@@ -94,13 +94,13 @@ class OtherModelError(ModelUnavailableError):
 
 
 def unfit(
-    worker: WorkerAddress, answered: str, kind: type[ModelUnavailableError] = ModelUnavailableError
+    worker: MachineAddress, answered: str, kind: type[ModelUnavailableError] = ModelUnavailableError
 ) -> ModelUnavailableError:
     told = f"worker {worker.address} answered {answered}: not what this sift asked it for"
     return kind(told, SAME_SIFT)
 
 
-def _same_sift(worker: WorkerAddress, release: str, said: dict[str, object]) -> None:
+def _same_sift(worker: MachineAddress, release: str, said: dict[str, object]) -> None:
     theirs = said.get("version")
     if not isinstance(theirs, str) or series(theirs) != series(release):
         told = f"worker {worker.address} runs sift {theirs}, this machine sift {release}"
@@ -110,7 +110,7 @@ def _same_sift(worker: WorkerAddress, release: str, said: dict[str, object]) -> 
         raise ModelUnavailableError(f"{told} (recipe {said.get('recipe')}, here {RECIPE})", SAME_SIFT)
 
 
-def worker_said(worker: WorkerAddress, release: str, raw: bytes) -> dict[str, object]:
+def worker_said(worker: MachineAddress, release: str, raw: bytes) -> dict[str, object]:
     read = answer_json(raw)
     if not isinstance(read, dict):
         raise unfit(worker, NOTHING_SAID)
@@ -119,7 +119,7 @@ def worker_said(worker: WorkerAddress, release: str, raw: bytes) -> dict[str, ob
     return said
 
 
-def _checked(worker: WorkerAddress, release: str, raw: bytes) -> WorkerSays:
+def _checked(worker: MachineAddress, release: str, raw: bytes) -> WorkerSays:
     said = worker_said(worker, release, raw)
     model, width = _text(said.get("model")), _whole(said.get("width"))
     if model is None:
@@ -132,7 +132,7 @@ def _checked(worker: WorkerAddress, release: str, raw: bytes) -> WorkerSays:
     return WorkerSays(model, width)
 
 
-def _vectors_in(worker: WorkerAddress, raw: bytes, texts: int, width: int) -> Halves:
+def _vectors_in(worker: MachineAddress, raw: bytes, texts: int, width: int) -> Halves:
     if len(raw) != texts * width * HALF_BYTES:
         raise unfit(worker, f"{len(raw):,} bytes for {counted(texts, 'text')} of {width:,} numbers each")
     vectors = np.frombuffer(raw, np.float16).reshape(texts, width)
@@ -143,7 +143,7 @@ def _vectors_in(worker: WorkerAddress, raw: bytes, texts: int, width: int) -> Ha
     return vectors
 
 
-def _scores_in(worker: WorkerAddress, raw: bytes, texts: int) -> Floats:
+def _scores_in(worker: MachineAddress, raw: bytes, texts: int) -> Floats:
     scores = _scores(raw)
     if scores is None:
         raise unfit(worker, "no list of scores")
@@ -170,24 +170,24 @@ def _sent(
     return WorkerAnswer(response.status, response.read(), response.getheader(MODEL_HEADER))
 
 
-def _other_model(worker: WorkerAddress, before: str, now: str | None) -> ModelUnavailableError:
+def _other_model(worker: MachineAddress, before: str, now: str | None) -> ModelUnavailableError:
     if now is None:
         return unfit(worker, "vectors without the name of their model", OtherModelError)
     told = f"worker {worker.address} embeds with {unquote(now)} now, not with {before} as before"
     return OtherModelError(told, AGAIN_REMEDY)
 
 
-def _unreachable(worker: WorkerAddress, error: BaseException) -> ModelUnavailableError:
+def _unreachable(worker: MachineAddress, error: BaseException) -> ModelUnavailableError:
     said = f"worker {worker.address} is unreachable or failed: {_reason(error)}"
     return ModelUnavailableError(said, REACH_REMEDY)
 
 
-def failed_answer(worker: WorkerAddress, answer: WorkerAnswer) -> str:
+def failed_answer(worker: MachineAddress, answer: WorkerAnswer) -> str:
     shown = answer.data[:SHOWN_BYTES].decode(errors="replace")
     return f"worker {worker.address} answered {answer.status}: {shown}"
 
 
-def checked(worker: WorkerAddress, answer: WorkerAnswer) -> WorkerAnswer:
+def checked(worker: MachineAddress, answer: WorkerAnswer) -> WorkerAnswer:
     if answer.status != ANSWERED:
         raise ModelUnavailableError(failed_answer(worker, answer), FAILED_REMEDY)
     return answer
@@ -195,7 +195,7 @@ def checked(worker: WorkerAddress, answer: WorkerAnswer) -> WorkerAnswer:
 
 @dataclass(slots=True, eq=False, weakref_slot=True)
 class WorkerLine:
-    worker: WorkerAddress
+    worker: MachineAddress
     resolve: Resolve = addresses
     waits: Waits = WAITS
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -249,7 +249,7 @@ def _embedded(line: WorkerLine, said: WorkerSays, part: Sequence[str], *, query:
 
 @dataclass(slots=True, eq=False)
 class Remote:
-    worker: WorkerAddress
+    worker: MachineAddress
     release: str
     resolve: Resolve = addresses
     said: WorkerSays | None = None
@@ -304,5 +304,5 @@ class Remote:
         return self.said
 
 
-def remote(worker: WorkerAddress) -> Remote:
+def remote(worker: MachineAddress) -> Remote:
     return Remote(worker, version(PACKAGE))
