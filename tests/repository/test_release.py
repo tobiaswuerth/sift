@@ -1,3 +1,4 @@
+import itertools
 import re
 import tomllib
 from pathlib import Path
@@ -192,3 +193,14 @@ def test_the_package_says_the_development_status_of_its_version() -> None:
     classifiers = cast("list[str]", project["classifiers"])
     said = [each for each in classifiers if each.startswith("Development Status :: ")]
     assert said == [f"Development Status :: {development_status(cast('str', project['version']))}"]
+
+
+def test_every_version_of_the_changelog_links_what_changed_since_the_one_before() -> None:
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    versions = cast("list[str]", re.findall(r"^## \[(\d+\.\d+\.\d+)\]", text, re.MULTILINE))
+    compared = "https://github.com/tobiaswuerth/sift/compare"
+    wanted = [f"[Unreleased]: {compared}/v{versions[0]}...HEAD"] + [
+        f"[{newer}]: {compared}/v{older}...v{newer}" for newer, older in itertools.pairwise(versions)
+    ]
+    listed = cast("list[str]", re.findall(r"^\[[^\]]+\]: \S+$", text, re.MULTILINE))
+    assert listed[: len(wanted)] == wanted
