@@ -12,6 +12,9 @@ uv sync
 uv run pre-commit install
 ```
 
+`pre-commit install` installs the hooks for merge commits too, which a merge without conflicts would otherwise
+leave unchecked: a clone set up before that runs it once more.
+
 A Rust extension, the crate in `native/`, builds, merges and searches the lists of the keyword index, clusters the
 passages into their topical order, and scans the codes of the vectors for semantic search. Install
 [rustup](https://rustup.rs) and a C compiler first: `uv sync` builds the extension, and builds it again whenever the
