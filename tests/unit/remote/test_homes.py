@@ -17,7 +17,7 @@ from sift.api.wire import CONTRACT, CONTRACT_HEADER, contract_text
 from sift.app.collections import add
 from sift.app.sharing import share
 from sift.interfaces.server.keys import worker_key
-from sift.remote.homes import HomesOverHttps
+from sift.remote.homes import KEY_REMEDY, HomesOverHttps
 from sift.remote.pinned import Waits
 from sift.settings import Settings
 from tests.files import write
@@ -45,19 +45,24 @@ def test_a_home_s_notes_are_passed_over_and_its_answer_read(tmp_path: Path) -> N
         assert listed(address) == (SharedCollection("notes", 1, 2),)
 
 
-@pytest.mark.parametrize("spoken, said", [({CONTRACT_HEADER: "9.0"}, "9.0"), ({}, "none")])
-def test_a_home_whose_contract_this_sift_cannot_read_is_named_with_it(
-    tmp_path: Path, spoken: dict[str, str], said: str
-) -> None:
+def test_a_home_whose_contract_this_sift_cannot_read_is_named_with_it(tmp_path: Path) -> None:
     with (
-        canned(worker_key(tmp_path), {SHARED: (200, lines(LISTED))}, spoken) as address,
+        canned(worker_key(tmp_path), {SHARED: (200, lines(LISTED))}, {CONTRACT_HEADER: "9.0"}) as address,
         pytest.raises(StoreUnavailableError) as refused,
     ):
         listed(address)
     assert refused.value.code is Problem.MACHINE_UNAVAILABLE
-    assert (
-        f"runs a sift whose contract {said} this sift ({contract_text(CONTRACT)}) cannot read" in refused.value.message
-    )
+    assert f"runs a sift whose contract 9.0 this sift ({contract_text(CONTRACT)}) cannot read" in refused.value.message
+
+
+def test_an_answer_naming_no_contract_is_said_to_come_from_no_home_of_sift(tmp_path: Path) -> None:
+    with (
+        canned(worker_key(tmp_path), {SHARED: (200, lines(LISTED))}, {}) as address,
+        pytest.raises(StoreUnavailableError) as refused,
+    ):
+        listed(address)
+    assert (refused.value.code, refused.value.remedy) == (Problem.MACHINE_UNAVAILABLE, KEY_REMEDY)
+    assert refused.value.message.endswith(") answers as no home of sift does: it names no contract")
 
 
 @pytest.mark.parametrize(

@@ -68,9 +68,11 @@ def _voice(machine: NamedMachine) -> Voice:
 
 def _contract(machine: NamedMachine, response: http.client.HTTPResponse) -> None:
     spoken = response.getheader(CONTRACT_HEADER) or ""
+    if not spoken:
+        raise _unavailable(f"{_named(machine)} answers as no home of sift does: it names no contract", KEY_REMEDY)
     parts = tuple(map(int, spoken.split("."))) if CONTRACT_TEXT.fullmatch(spoken) else ()
     if not understood(parts):
-        said = f"{_named(machine)} runs a sift whose contract {spoken or 'none'} this sift ({contract_text(CONTRACT)})"
+        said = f"{_named(machine)} runs a sift whose contract {spoken} this sift ({contract_text(CONTRACT)})"
         raise _unavailable(f"{said} cannot read", CONTRACT_REMEDY)
 
 
