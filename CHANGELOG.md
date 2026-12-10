@@ -14,8 +14,9 @@ they were read with until their files change; a collection removed and added aga
 ### Fixed
 
 - A search of other machines no longer fails as a whole when one of them, or another program at its address, answers
-  with no HTTP: that machine is left out with a notice. The CLI says the home process answered what it cannot read,
-  and the daily update check keeps the error instead of blaming a timeout.
+  with no HTTP: that machine is left out with a notice, which names the error without the bytes sent. An answer
+  without sift's contract says no home of sift answers there. The CLI says the home process answered what it cannot
+  read, and the daily update check keeps the error instead of blaming a timeout, and leaves no file behind.
 - An agent's MCP connection and its `collections` tool no longer wait on connected machines, whose statuses neither
   shows: with one of them down, each start waited up to 10 seconds.
 - `--links-to` and `--linked-from` look a note up on each machine searched: a search of another machine's collections
@@ -29,8 +30,9 @@ they were read with until their files change; a collection removed and added aga
 - A range written as a date (`created>=2024-06`) passes over values that start with no year, such as `draft` or `7`,
   which compared as text and passed.
 - JSON Lines: an `id` that is empty, null or blank no longer hides the `_id` beside it.
-- `sift serve --host` and `sift worker --host` answer on an IPv6 address, and an address this machine lacks is refused
-  as the host, not as the port. The worker takes its port before loading its models.
+- `sift serve --host` and `sift worker --host` answer on an IPv6 address and print it in brackets, as a URL takes it,
+  and `::` as the machine's name; an address this machine lacks is refused as the host, not as the port. The worker
+  takes its port before loading its models.
 - `sift serve --stdio` answers a message nested too deep to read, as `/mcp` does, where it gave no answer.
 - MCP refuses a request whose id is no string or number, or holds half a surrogate pair, which made the home process
   fail.
