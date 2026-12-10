@@ -334,3 +334,16 @@ def test_a_message_nested_too_deep_to_read_is_answered_as_unreadable_and_the_nex
     found = answers(out)
     assert sorted(found, key=str) == [2, None]
     assert "nested more than" in str(found[None]["error"])
+
+
+def test_a_request_whose_id_is_no_string_or_number_is_refused_without_it(settings: Settings) -> None:
+    out = io.BytesIO()
+    with running(settings):
+        proxied(
+            settings,
+            ThisSift(lambda: VERSION, "linux"),
+            quiet,
+            Pipes(lines(b'{"jsonrpc": "2.0", "id": [7], "method": "ping"}\n'), out),
+        )
+    (said,) = out.getvalue().splitlines()
+    assert json.loads(said)["id"] is None

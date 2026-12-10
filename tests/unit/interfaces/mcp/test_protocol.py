@@ -74,6 +74,25 @@ def test_notifications_and_answers_get_no_reply() -> None:
     assert reply({"jsonrpc": "2.0", "id": 3, "result": {}}, Served(), "2.0.0") is None
 
 
+@pytest.mark.parametrize("at", [None, True, [7], {"n": 7}])
+def test_a_request_whose_id_is_no_string_or_number_is_refused_as_no_request(at: object) -> None:
+    answer = reply({"jsonrpc": "2.0", "id": at, "method": "ping"}, Served(), "2.0.0")
+    assert answer == {
+        "jsonrpc": "2.0",
+        "id": None,
+        "error": {"code": -32600, "message": "a request's id is a string or a number; send one of them"},
+    }
+
+
+@pytest.mark.parametrize("at", ["seven", 7, 7.5, -1])
+def test_a_request_whose_id_is_a_string_or_a_number_is_answered_with_it(at: object) -> None:
+    assert reply({"jsonrpc": "2.0", "id": at, "method": "ping"}, Served(), "2.0.0") == {
+        "jsonrpc": "2.0",
+        "id": at,
+        "result": {},
+    }
+
+
 def test_ping_is_answered() -> None:
     assert asked("ping") == {"jsonrpc": "2.0", "id": 7, "result": {}}
 

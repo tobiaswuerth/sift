@@ -16,7 +16,7 @@ from sift.api.events import Noted, Reporter
 from sift.api.serving import Served
 from sift.api.wire import Json
 from sift.domain.text.json_values import deeper_than
-from sift.interfaces.mcp.protocol import MCP_PATH
+from sift.interfaces.mcp.protocol import MCP_PATH, an_id
 from sift.interfaces.server.bodies import MOST_DEPTH
 from sift.interfaces.server.client import BUSY, BUSY_REMEDY, WholeRequests
 from sift.interfaces.server.endpoint import IDLE_SECONDS, Endpoint, ThisSift, readable
@@ -155,7 +155,8 @@ def _message(body: bytes) -> dict[str, object] | None:
 
 
 def _asked_id(body: bytes) -> Json:
-    return cast("Json", (_message(body) or {}).get("id"))
+    at = (_message(body) or {}).get("id")
+    return cast("Json", at) if an_id(at) else None
 
 
 def _failed(body: bytes, message: str) -> bytes | None:
