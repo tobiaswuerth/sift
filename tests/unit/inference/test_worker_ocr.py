@@ -20,7 +20,7 @@ from sift.settings import Settings
 from tests.models import Hashed
 from tests.scans import picture
 from tests.serving import VERSION
-from tests.workers import LOOPBACK, FakePages, canned, nobody_listens, working
+from tests.workers import LOOPBACK, Canning, FakePages, canned, nobody_listens, working
 
 ABOUT = {"version": VERSION, "model": "an/embedder", "width": 4, "recipe": RECIPE, "ocr": "workers/ocr-model"}
 FIRST, SECOND = picture((40, 60)), picture((60, 40))
@@ -82,7 +82,9 @@ def test_a_page_the_worker_refuses_or_fails_on_fails_that_page_alone_and_any_oth
 
 def test_the_worker_is_asked_its_model_with_the_wait_of_a_question_not_of_a_page(tmp_path: Path) -> None:
     held = threading.Event()
-    with canned(worker_key(tmp_path), {"/": (200, json.dumps(ABOUT).encode())}, held={"/": held}) as address:
+    with canned(
+        worker_key(tmp_path), {"/": (200, json.dumps(ABOUT).encode())}, how=Canning(held={"/": held})
+    ) as address:
         remote = RemoteOcr(address, VERSION, info_waits=Waits(connect=5, answer=1))
         try:
             with pytest.raises(ModelUnavailableError, match=r"is unreachable or failed: .*timed out"):

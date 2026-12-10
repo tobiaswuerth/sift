@@ -6,6 +6,28 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-10
+
+Searches of other machines wait less for one that does not answer, and `sift serve` knows which ones answer
+([#117](https://github.com/tobiaswuerth/sift/issues/117)). Stores need no upgrade.
+
+### Added
+
+- `sift serve` pings each connected machine and its `SIFT_WORKER` every 10 seconds. A machine that has not answered
+  the last 2 pings is left out of searches, `get` and `status` at once with a notice that says so, and work for such
+  a worker fails at once, instead of each waiting out its timeout; what already waits on it is given up within a
+  second. One answered ping is enough to ask it again, and `sift connect` asks a machine whatever its pings said. A
+  home answers pings without queueing them behind its searches and without counting them as activity. A machine on
+  an older sift counts as answering and is pinged once.
+
+### Changed
+
+- A search waits for another machine at most 30 seconds without `--budget` (it waited 10 seconds to connect and up to
+  2 minutes to answer), and gives it a budget of 25 seconds, so a slow machine sends the best it has found in time.
+  With `--budget`, it waits the budget and 5 seconds more (10 before). Connecting now counts toward each wait, also
+  for `get` and the listing of another machine's collections, which wait 30 seconds in all (`get` waited 60 seconds
+  to answer).
+
 ## [3.1.1] - 2026-12-10
 
 Fixes found by a review of the whole codebase; stores need no upgrade. Notes and records read before keep the fields
@@ -426,7 +448,10 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.0.1...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/tobiaswuerth/sift/compare/v3.1.1...v3.2.0
+[3.1.1]: https://github.com/tobiaswuerth/sift/compare/v3.1.0...v3.1.1
+[3.1.0]: https://github.com/tobiaswuerth/sift/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/tobiaswuerth/sift/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/tobiaswuerth/sift/compare/v2.3.0...v3.0.0
 [2.3.0]: https://github.com/tobiaswuerth/sift/compare/v2.2.1...v2.3.0

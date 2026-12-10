@@ -1,6 +1,9 @@
+import itertools
 import threading
 from collections.abc import Callable
 from typing import Protocol
+
+from sift.remote.pulses import Pulses
 
 STEP = 0.01
 WAITED = 30.0
@@ -44,3 +47,13 @@ def waited(event: Awaitable, seconds: float = WAITED) -> None:
 
 def crossed(barrier: threading.Barrier, seconds: float = WAITED) -> None:
     barrier.wait(seconds)
+
+
+def clock_at(seconds: float) -> Callable[[], float]:
+    return itertools.chain([0.0], itertools.repeat(seconds)).__next__
+
+
+def missed_twice_later(pulses: Pulses, address: str) -> None:
+    paused(0.2)
+    pulses.missed(address, "timed out")
+    pulses.missed(address, "timed out")

@@ -145,6 +145,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.listening` | `MOST_SOCKETS` | `384` |
 | `sift.interfaces.server.listening` | `MOST_REFUSED_AT_ONCE` | `64` |
 | `sift.interfaces.server.open_files` | `MOST_OPEN_FILES` | `10_240` |
+| `sift.interfaces.server.pings` | `PING_EVERY_SECONDS` | `10.0` |
 | `sift.interfaces.server.progress` | `PROGRESS_EVERY_SECONDS` | `0.1` |
 | `sift.interfaces.server.proxy` | `STARTING_SECONDS` | `60.0` |
 | `sift.interfaces.server.proxy` | `LOOK_EVERY_SECONDS` | `0.05` |
@@ -179,12 +180,15 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.worker.serving` | `Lend.handshake_seconds` | `HANDSHAKE_SECONDS` |
 | `sift.interfaces.worker.serving` | `Lend.shutdown_seconds` | `SHUTDOWN_SECONDS` |
 | `sift.interfaces.worker.serving` | `Lend.refused_body_seconds` | `REFUSED_BODY_SECONDS` |
-| `sift.remote.homes` | `SEARCH_SECONDS` | `120.0` |
-| `sift.remote.homes` | `READING_SECONDS` | `60.0` |
-| `sift.remote.homes` | `BUDGET_SLACK_SECONDS` | `10.0` |
+| `sift.remote.homes` | `ASKED_SECONDS` | `30.0` |
+| `sift.remote.homes` | `GIVEN_BUDGET_SECONDS` | `25.0` |
+| `sift.remote.homes` | `BUDGET_SLACK_SECONDS` | `5.0` |
 | `sift.remote.lines` | `MOST_LINE` | `1 << 30` |
+| `sift.remote.pings` | `PING_SECONDS` | `5.0` |
 | `sift.remote.pinned` | `CONNECT_SECONDS` | `10.0` |
 | `sift.remote.pinned` | `ANSWER_SECONDS` | `600.0` |
+| `sift.remote.pinned` | `LOOK_SECONDS` | `1.0` |
+| `sift.remote.pulses` | `FEWEST_MISSED_PINGS` | `2` |
 | `sift.retrieval.keyword.search` | `Tuning.most_batch` | `4096` |
 | `sift.retrieval.keyword.search` | `Tuning.most_read` | `10_000_000` |
 | `sift.retrieval.keyword.search` | `Tuning.most_expansions` | `100_000` |

@@ -153,12 +153,20 @@ class Trickle:
     asking: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class Canning:
+    held: Mapping[str, threading.Event] = field(default_factory=dict[str, threading.Event])
+    trickled: Trickle | None = None
+    heard: list[bytes] | None = None
+
+
 @final
 class CannedServer(http.server.ThreadingHTTPServer):
     answers: Mapping[str, tuple[int, bytes]] = {}
     said: Mapping[str, str] = {}
     held: Mapping[str, threading.Event] = {}
     trickled: "Trickle | None" = None
+    heard: list[bytes] | None = None
 
 
 @final
@@ -170,7 +178,10 @@ class CannedAnswers(http.server.BaseHTTPRequestHandler):
         trickle, left = cast("CannedServer", self.server).trickled, int(self.headers.get("Content-Length") or 0)
         while trickle is not None and trickle.asking and left > 0 and not trickle.stopped.wait(trickle.every):
             left -= len(self.rfile.read(min(left, SIPPED_BYTES)))
-        self.rfile.read(left)
+        body = self.rfile.read(left)
+        heard = cast("CannedServer", self.server).heard
+        if heard is not None:
+            heard.append(body)
         self._answered()
 
     def _answered(self) -> None:
@@ -204,11 +215,12 @@ def canned(
     key: MachineKey,
     answers: Mapping[str, tuple[int, bytes]],
     said: Mapping[str, str] | None = None,
-    held: Mapping[str, threading.Event] | None = None,
-    trickled: "Trickle | None" = None,
+    how: Canning | None = None,
 ) -> Generator[MachineAddress]:
     server = CannedServer((LOOPBACK, 0), CannedAnswers)
-    server.answers, server.said, server.held, server.trickled = answers, said or {}, held or {}, trickled
+    way = how or Canning()
+    server.answers, server.said, server.held, server.trickled = answers, said or {}, way.held, way.trickled
+    server.heard = way.heard
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(key.certificate, key.private_key)

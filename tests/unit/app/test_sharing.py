@@ -2,6 +2,7 @@ import contextlib
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import override
 
 import pytest
 
@@ -27,7 +28,7 @@ from sift.api.sharing import (
     UnshareCollections,
 )
 from sift.app.collections import activate, add, deactivate, status
-from sift.app.sharing import connect, disconnect, listed, machine_statuses, share, unshare
+from sift.app.sharing import Machines, connect, disconnect, listed, machine_statuses, share, unshare
 from sift.storage import database
 from sift.storage.catalog import LAYOUT, SHARING, known_collections
 from sift.storage.connections import connections
@@ -125,20 +126,23 @@ def test_a_catalog_sift_3_0_wrote_shares_nothing_and_can_share_once_upgraded(tmp
 
 
 @dataclass
-class Sharing:
+class Sharing(Machines):
     away: bool = False
     asked: list[tuple[NamedMachine, Audience]] = field(default_factory=list[tuple[NamedMachine, Audience]])
 
+    @override
     def listed(self, machine: NamedMachine, audience: Audience) -> tuple[SharedCollection, ...]:
         self.asked.append((machine, audience))
         if self.away:
             raise StoreUnavailableError("laptop does not answer", "start it", code=Problem.MACHINE_UNAVAILABLE)
         return (SharedCollection("notes", 1, 2),)
 
+    @override
     def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound:
         self.asked.append((machine, audience))
         return CandidatesFound((), None, len(request.collections))
 
+    @override
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
         self.asked.append((machine, audience))
         return Documents((), tuple(Notice(Problem.NOT_FOUND, one.id, None) for one in request.documents))

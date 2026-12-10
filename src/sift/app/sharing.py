@@ -42,6 +42,9 @@ UNSHARED_REMEDY = "see what that machine shares in the status of this home"
 class Machines(Protocol):
     def listed(self, machine: NamedMachine, audience: Audience) -> tuple[SharedCollection, ...]: ...
 
+    def introduced(self, machine: NamedMachine) -> tuple[SharedCollection, ...]:
+        return self.listed(machine, Audience.PEOPLE)
+
     def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound: ...
 
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents: ...
@@ -65,7 +68,7 @@ def connect(home: Path, request: ConnectMachine, machines: Machines) -> MachineC
     if refused is not None:
         raise refused
     machine = NamedMachine(request.name, machine_address(request.address, CONNECTED_ADDRESS))
-    listed = machines.listed(machine, Audience.PEOPLE)
+    listed = machines.introduced(machine)
     private_folder(home)
     keep_connection(home, request.name, request.address)
     return MachineConnected(request.name, machine.address.address, listed)

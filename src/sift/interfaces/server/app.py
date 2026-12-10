@@ -25,8 +25,9 @@ from sift.api.ids import CollectionId
 from sift.api.wire import CONTRACT, CONTRACT_HEADER, Json, contract_text, encoded, encoded_error
 from sift.app.kept_decoded import KeptDecoded
 from sift.app.resident import ResidentCodes
+from sift.app.sharing import Machines
 from sift.domain.text.wording import counted
-from sift.interfaces.acts.acting import Acting
+from sift.interfaces.acts.acting import HOMES, Acting
 from sift.interfaces.server.activity import Activity
 from sift.interfaces.server.bodies import (
     BODY_SECONDS,
@@ -90,6 +91,7 @@ class Serving:
     clock: Callable[[], float] = time.perf_counter
     readers_ahead: ReaderAllowance = field(default_factory=ReaderAllowance)
     installed: Installed = field(default_factory=Installed)
+    machines: Machines = HOMES
 
 
 def _line(value: Json) -> bytes:
@@ -123,6 +125,7 @@ def _acting(serving: Serving, report: Reporter, audience: Audience) -> Acting:
         serving.decoded,
         serving.jobs,
         serving.readers_ahead,
+        serving.machines,
     )
 
 
@@ -317,9 +320,20 @@ def _unknown_audience(door: Door) -> InvalidRequestError:
     return InvalidRequestError(f"{door.header} names no audience", f"send one of: {', '.join(door.audiences)}")
 
 
-async def _command(serving: Serving, name: str, handled: Handled, door: Door, request: Request) -> Response:
+def _admitted(serving: Serving, door: Door, request: Request) -> bool:
     given = (request.headers.get("authorization") or "").encode()
-    if not hmac.compare_digest(given, f"Bearer {serving.token if door.token is None else door.token}".encode()):
+    return hmac.compare_digest(given, f"Bearer {serving.token if door.token is None else door.token}".encode())
+
+
+async def pinged(serving: Serving, door: Door, request: Request) -> Response:
+    if not _admitted(serving, door, request):
+        return await _unadmitted(serving, request)
+    await drained(request.receive, serving.body_seconds)
+    return Response(status_code=204, headers=dict(SPOKEN))
+
+
+async def _command(serving: Serving, name: str, handled: Handled, door: Door, request: Request) -> Response:
+    if not _admitted(serving, door, request):
         return await _unadmitted(serving, request)
     audience = _audience(door, request)
     if audience is None:

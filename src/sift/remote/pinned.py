@@ -6,14 +6,17 @@ import socket
 import ssl
 import time
 from collections.abc import Buffer, Callable, Sequence
-from dataclasses import dataclass
-from typing import final, override
+from dataclasses import dataclass, replace
+from functools import partial
+from typing import cast, final, override
 
 from sift.api.errors import ModelUnavailableError, SiftError
 from sift.api.serving import WORKER_VARIABLE, MachineAddress
+from sift.remote.pulses import never_silent
 
 CONNECT_SECONDS = 10.0
 ANSWER_SECONDS = 600.0
+LOOK_SECONDS = 1.0
 OVERDUE = "The read operation timed out"
 REACH_REMEDY = f"start the worker on that machine and let it through its firewall, or unset {WORKER_VARIABLE}"
 KEY_REMEDY = f"copy the address the worker prints into {WORKER_VARIABLE} again"
@@ -61,30 +64,41 @@ def shows(der: bytes | None, pin: str) -> bool:
     return der is not None and fingerprint(der) == pin
 
 
+class GivenUpError(TimeoutError):
+    pass
+
+
 @final
 class WithinDeadline(ssl.SSLSocket):
     deadline: float = math.inf
     clock: Callable[[], float] = time.perf_counter
+    given_up: Callable[[], str | None] = partial(never_silent, "")
 
     def exchanged_within(self, waits: Waits) -> None:
         self.clock = waits.clock
         self.deadline = waits.clock() + waits.answer
 
-    def _waits_what_is_left(self) -> None:
+    def _left(self) -> float:
         left = self.deadline - self.clock()
         if left <= 0:
             raise TimeoutError(OVERDUE)
-        self.settimeout(left)
+        return left
 
     @override
     def send(self, data: Buffer, flags: int = 0) -> int:
-        self._waits_what_is_left()
+        self.settimeout(self._left())
         return super().send(data, flags)
 
     @override
     def recv_into(self, buffer: Buffer, nbytes: int | None = None, flags: int = 0) -> int:
-        self._waits_what_is_left()
-        return super().recv_into(buffer, nbytes, flags)
+        while True:
+            self.settimeout(min(self._left(), LOOK_SECONDS))
+            try:
+                return super().recv_into(buffer, nbytes, flags)
+            except TimeoutError:
+                said = self.given_up()
+                if said is not None:
+                    raise GivenUpError(said) from None
 
 
 def unverified_tls() -> ssl.SSLContext:
@@ -109,7 +123,12 @@ def _connected(ips: Sequence[str], port: int, seconds: float) -> socket.socket:
 @final
 class PinnedConnection(http.client.HTTPSConnection):
     def __init__(
-        self, worker: MachineAddress, resolve: Resolve, waits: Waits = WAITS, spoken: Spoken = WORKER_SPOKEN
+        self,
+        worker: MachineAddress,
+        resolve: Resolve,
+        waits: Waits = WAITS,
+        spoken: Spoken = WORKER_SPOKEN,
+        silence: Callable[[str], str | None] = never_silent,
     ) -> None:
         self.tls: ssl.SSLContext = unverified_tls()
         super().__init__(worker.host, worker.port, timeout=waits.answer, context=self.tls)
@@ -117,6 +136,7 @@ class PinnedConnection(http.client.HTTPSConnection):
         self.spoken: Spoken = spoken
         self.resolve: Resolve = resolve
         self.waits: Waits = waits
+        self.silence: Callable[[str], str | None] = silence
 
     @override
     def connect(self) -> None:
@@ -133,4 +153,11 @@ class PinnedConnection(http.client.HTTPSConnection):
             held.close()
             said = self.spoken.other_certificate.format(address=self.worker.address)
             raise self.spoken.fails(said, self.spoken.key_remedy)
+        cast("WithinDeadline", held).given_up = partial(self.silence, self.worker.address)
         self.sock = held
+
+    def opened(self) -> None:
+        started = self.waits.clock()
+        self.connect()
+        left = self.waits.answer - (self.waits.clock() - started)
+        cast("WithinDeadline", self.sock).exchanged_within(replace(self.waits, answer=left))

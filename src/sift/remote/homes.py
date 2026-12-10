@@ -1,8 +1,7 @@
 import http.client
 import json
 import re
-from dataclasses import dataclass
-from typing import cast
+from dataclasses import dataclass, field, replace
 
 from sift.api.collections import Audience, SharedCollection
 from sift.api.documents import Documents, GetDocuments
@@ -18,16 +17,17 @@ from sift.api.sharing import (
 )
 from sift.api.wire import CONTRACT, CONTRACT_HEADER, contract_text, encoded, understood
 from sift.remote.lines import MOST_LINE, Voice, answer_of, reason_of, refusal
-from sift.remote.pinned import WAITS, PinnedConnection, Resolve, Spoken, Waits, WithinDeadline, addresses
+from sift.remote.pinned import WAITS, GivenUpError, PinnedConnection, Resolve, Spoken, Waits, addresses
+from sift.remote.pulses import Pulses, never_silent
 
 REACH_REMEDY = "start the home there so that it answers other machines, and let it through its firewall"
 KEY_REMEDY = "connect again with the address that home prints now"
 LOG_REMEDY = "see the log of the home there, and ask again"
 CONTRACT_REMEDY = "update sift on both machines to the same version"
-LISTING = Waits(connect=WAITS.connect, answer=30.0)
-SEARCH_SECONDS = 120.0
-READING_SECONDS = 60.0
-BUDGET_SLACK_SECONDS = 10.0
+ASKED_SECONDS = 30.0
+GIVEN_BUDGET_SECONDS = 25.0
+BUDGET_SLACK_SECONDS = 5.0
+LISTING = Waits(connect=WAITS.connect, answer=ASKED_SECONDS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +36,7 @@ class HomeRequest[A]:
     request: object
     kind: type[A]
     waits: Waits
+    watched: bool = True
 
 
 CONTRACT_TEXT = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,9}")
@@ -43,6 +44,10 @@ CONTRACT_TEXT = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,9}")
 
 def _unavailable(said: str, remedy: str) -> SiftError:
     return StoreUnavailableError(said, remedy, code=Problem.MACHINE_UNAVAILABLE)
+
+
+def _unheard(machine: NamedMachine, silence: str) -> SiftError:
+    return _unavailable(f"{_named(machine)} {silence}", REACH_REMEDY)
 
 
 def _quiet(_event: object) -> None:
@@ -81,35 +86,45 @@ class HomesOverHttps:
     resolve: Resolve = addresses
     waits: Waits = LISTING
     slack: float = BUDGET_SLACK_SECONDS
+    pulses: Pulses = field(default_factory=Pulses)
 
     def listed(self, machine: NamedMachine, audience: Audience) -> tuple[SharedCollection, ...]:
         return self._asked(machine, audience, HomeRequest("shared", ListShared(), SharedListed, self.waits)).collections
 
+    def introduced(self, machine: NamedMachine) -> tuple[SharedCollection, ...]:
+        asked = HomeRequest("shared", ListShared(), SharedListed, self.waits, watched=False)
+        listed = self._asked(machine, Audience.PEOPLE, asked).collections
+        self.pulses.forget(machine.address.address)
+        return listed
+
     def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound:
-        if request.budget is None:
-            waits = Waits(self.waits.connect, SEARCH_SECONDS, self.waits.clock)
-        else:
-            connect = min(self.waits.connect, request.budget)
-            waits = Waits(connect, request.budget + self.slack, self.waits.clock)
-        return self._asked(machine, audience, HomeRequest("candidates", request, CandidatesFound, waits))
+        budget = GIVEN_BUDGET_SECONDS if request.budget is None else request.budget
+        most = budget + self.slack
+        waits = Waits(min(self.waits.connect, most), most, self.waits.clock)
+        given = replace(request, budget=budget)
+        return self._asked(machine, audience, HomeRequest("candidates", given, CandidatesFound, waits))
 
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
-        waits = Waits(self.waits.connect, READING_SECONDS, self.waits.clock)
-        return self._asked(machine, audience, HomeRequest("get", request, Documents, waits))
+        return self._asked(machine, audience, HomeRequest("get", request, Documents, self.waits))
 
     def _asked[A](self, machine: NamedMachine, audience: Audience, asked: "HomeRequest[A]") -> A:
-        connection = PinnedConnection(machine.address, self.resolve, asked.waits, _spoken(machine))
+        silence = self.pulses.silence if asked.watched else never_silent
+        silent = silence(machine.address.address)
+        if silent is not None:
+            raise _unheard(machine, silent)
+        connection = PinnedConnection(machine.address, self.resolve, asked.waits, _spoken(machine), silence)
         headers = {
             "Authorization": f"Bearer {machine.address.token}",
             "Content-Type": "application/json",
             AUDIENCE_HEADER: SPOKEN_FOR[audience],
         }
         try:
-            connection.connect()
-            cast("WithinDeadline", connection.sock).exchanged_within(asked.waits)
+            connection.opened()
             connection.request("POST", f"/api/{asked.name}", json.dumps(encoded(asked.request)).encode(), headers)
             with connection.getresponse() as response:
                 return self._answered(machine, response, asked.kind)
+        except GivenUpError as error:
+            raise _unheard(machine, str(error)) from None
         except OSError as error:
             raise _unavailable(f"{_named(machine)} does not answer: {reason_of(error)}", REACH_REMEDY) from None
         except http.client.HTTPException as error:
