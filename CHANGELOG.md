@@ -31,8 +31,8 @@ they were read with until their files change; a collection removed and added aga
   which compared as text and passed.
 - JSON Lines: an `id` that is empty, null or blank no longer hides the `_id` beside it.
 - `sift serve --host` and `sift worker --host` answer on an IPv6 address and print it in brackets, as a URL takes it,
-  and `::` as the machine's name; an address this machine lacks is refused as the host, not as the port. The worker
-  takes its port before loading its models.
+  and `::` as the machine's name, answering on its IPv4 addresses too; an address this machine lacks is refused as
+  the host, not as the port. The worker takes its port before loading its models.
 - `sift serve --stdio` answers a message nested too deep to read, as `/mcp` does, where it gave no answer.
 - MCP refuses a request whose id is no string or number, or holds half a surrogate pair, which made the home process
   fail.

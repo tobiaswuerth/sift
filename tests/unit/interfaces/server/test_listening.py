@@ -115,3 +115,10 @@ def test_an_address_is_bound_as_the_family_it_is_of(host: str, family: socket.Ad
 def test_a_name_with_an_address_of_each_family_is_bound_as_before_to_its_ipv4_one() -> None:
     with bound(0, "localhost") as made:
         assert made.family == socket.AF_INET
+
+
+def test_every_ipv6_address_takes_ipv4_connections_too() -> None:
+    with bound(0, "::") as made:
+        port = cast("tuple[str, int, int, int]", made.getsockname())[1]
+        with socket.create_connection((LOCALHOST, port), timeout=LONGEST_WAIT):
+            pass

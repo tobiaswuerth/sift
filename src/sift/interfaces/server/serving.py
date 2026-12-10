@@ -24,7 +24,7 @@ from starlette.types import ASGIApp
 from sift.api.errors import InvalidRequestError, Problem, StoreUnavailableError, field_at_fault
 from sift.api.events import Listening, Noted, Reporter, Sharing
 from sift.api.package import PACKAGE
-from sift.api.serving import Served, ServeHome, reached_at
+from sift.api.serving import EVERY_INTERFACE, Served, ServeHome, reached_at
 from sift.api.wire import CONTRACT
 from sift.app.kept_decoded import KeptDecoded
 from sift.app.questions import RememberedQuestions
@@ -150,7 +150,8 @@ def bound(port: int, host: str = LOCALHOST, most: int = MOST_SOCKETS) -> socket.
     try:
         families = {found[0] for found in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
         family = socket.AF_INET if socket.AF_INET in families else families.pop()
-        made = socket.create_server((host, port), family=family)
+        every = family == socket.AF_INET6 and host in EVERY_INTERFACE and socket.has_dualstack_ipv6()
+        made = socket.create_server((host, port), family=family, dualstack_ipv6=every)
     except OSError as error:
         said = error.strerror or str(error)
         if isinstance(error, socket.gaierror) or error.errno == errno.EADDRNOTAVAIL:
