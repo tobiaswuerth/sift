@@ -174,7 +174,7 @@ def _other_model(worker: MachineAddress, before: str, now: str | None) -> ModelU
     return OtherModelError(told, AGAIN_REMEDY)
 
 
-def _unreachable(worker: MachineAddress, error: BaseException) -> ModelUnavailableError:
+def _unreachable(worker: MachineAddress, error: OSError | http.client.HTTPException) -> ModelUnavailableError:
     said = f"worker {worker.address} is unreachable or failed: {reason_of(error)}"
     return ModelUnavailableError(said, REACH_REMEDY)
 
