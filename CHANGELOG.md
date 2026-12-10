@@ -6,7 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
-## [3.1.0] - 2026-12-09
+## [3.1.0] - 2026-12-10
 
 Machines search each other's collections. The catalog gains a table and a column, which this version adds on its
 first write; sift 3.0 still reads and writes such a catalog.
