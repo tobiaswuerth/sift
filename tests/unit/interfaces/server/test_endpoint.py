@@ -1,10 +1,12 @@
 import dataclasses
 import json
 import os
+import socket
 import stat
 import sys
 from importlib.metadata import Distribution, version
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -192,3 +194,15 @@ def test_a_metadata_file_the_home_process_may_not_look_at_is_taken_as_replaced_a
     finally:
         shut.chmod(stat.S_IRWXU)
     assert replaced == said
+
+
+def test_a_share_port_that_is_taken_is_said_to_be(settings: Settings) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        port = cast("tuple[str, int]", taken.getsockname())[1]
+        asked = ServeHome(port=0, host="127.0.0.1", share_port=port)
+        with (
+            pytest.raises(InvalidRequestError, match=f"port {port} cannot be had") as refused,
+            held(settings, asked, ThisSift(lambda: "2.0.0", sys.platform), list[Event]().append),
+        ):
+            pass
+    assert refused.value.field == "share_port"

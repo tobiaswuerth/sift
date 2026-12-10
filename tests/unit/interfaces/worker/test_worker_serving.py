@@ -303,3 +303,13 @@ def test_a_worker_reads_scans_with_the_gpus_cuda_may_use(tmp_path: Path) -> None
     pages = own_pages(Settings(tmp_path, None, tmp_path, gpus="1"))
     assert isinstance(pages, LentOcr)
     assert pages.gpus == "1"
+
+
+@pytest.mark.parametrize("host", ["203.0.113.9", "no-such-host.invalid"])
+def test_an_address_not_of_this_machine_is_refused_as_the_host_before_any_model_loads(
+    settings: Settings, host: str
+) -> None:
+    models = Hashed()
+    with pytest.raises(InvalidRequestError, match=f"{host} is no address of this machine") as refused:
+        lend(settings, ServeWorker(port=0, host=host), VERSION, unheard, quick(models))
+    assert (refused.value.field, models.prepared) == ("host", [])

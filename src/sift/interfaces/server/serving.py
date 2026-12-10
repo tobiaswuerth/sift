@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import logging
 import os
 import re
@@ -20,7 +21,7 @@ from typing import Protocol, cast, override
 import uvicorn
 from starlette.types import ASGIApp
 
-from sift.api.errors import InvalidRequestError, Problem, StoreUnavailableError
+from sift.api.errors import InvalidRequestError, Problem, StoreUnavailableError, field_at_fault
 from sift.api.events import Listening, Noted, Reporter, Sharing
 from sift.api.package import PACKAGE
 from sift.api.serving import ALL_INTERFACES, Served, ServeHome
@@ -59,6 +60,7 @@ LOCALHOST = "127.0.0.1"
 WORKERS = 32
 ANOTHER_REMEDY = "commands are sent to it as they are; stop it to start another"
 PORT_REMEDY = "give another port, or 0 for any free one"
+HOST_REMEDY = "give an address of this machine, e.g. its address in your network, or 0.0.0.0 for every one"
 IDLE_CHECK_SECONDS = 30.0
 STOP_SECONDS = 5.0
 GRACE_SECONDS = 10
@@ -146,12 +148,19 @@ def _refuse_another(settings: Settings, this: ThisSift) -> None:
 
 def bound(port: int, host: str = LOCALHOST, most: int = MOST_SOCKETS) -> socket.socket:
     try:
+        socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         made = socket.create_server((host, port))
     except OSError as error:
-        raise InvalidRequestError(
-            f"port {port} cannot be had: {error.strerror or error}", PORT_REMEDY, "port"
-        ) from None
+        said = error.strerror or str(error)
+        if isinstance(error, socket.gaierror) or error.errno == errno.EADDRNOTAVAIL:
+            raise InvalidRequestError(f"{host} is no address of this machine: {said}", HOST_REMEDY, "host") from None
+        raise InvalidRequestError(f"port {port} cannot be had: {said}", PORT_REMEDY) from None
     return Refusing(made, most)
+
+
+def bound_as(bind: Callable[[int, str], socket.socket], port: int, host: str, field: str) -> socket.socket:
+    with field_at_fault(field):
+        return bind(port, host)
 
 
 def watched_idle(release: Callable[[], bool], stop: threading.Event, every: float = IDLE_CHECK_SECONDS) -> None:
@@ -255,7 +264,7 @@ def held(
     with (
         closing(fresh_models(settings)) as models,
         sole_writer(settings.home / SERVER, SERVING),
-        how.bind(request.port, LOCALHOST) as listening,
+        bound_as(how.bind, request.port, LOCALHOST, "port") as listening,
         reading_pool(WORKERS) as pool,
         ThreadPoolExecutor(1, thread_name_prefix="sift-write") as writer,
         resting(models.release_idle),
@@ -309,7 +318,7 @@ def _answering_others(home: Path, request: ServeHome, serving: Serving, how: Ser
         yield None
         return
     key = sharing_key(home)
-    with how.bind(request.share_port, request.host) as listening:
+    with bound_as(how.bind, request.share_port, request.host, "share_port") as listening:
         server = unsignalled(_configured(shared_app(serving, key.token), how, key), key)
         yield SharedServer(key, server, listening, cast("tuple[str, int]", listening.getsockname())[1])
 
