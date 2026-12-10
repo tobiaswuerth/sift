@@ -123,3 +123,4 @@ class CandidatesFound:
     cut: bool = False
     deepest: int = 0
     left_out: tuple[Notice, ...] = ()
+    ruled_out: int = 0

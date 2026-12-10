@@ -96,6 +96,7 @@ class Elsewhere:
     chunks: dict[tuple[str, str, int, int], ChunkId] = field(default_factory=dict[tuple[str, str, int, int], ChunkId])
     away: dict[str, Notice] = field(default_factory=dict[str, Notice])
     searched: dict[str, int] = field(default_factory=dict[str, int])
+    ruled_out: dict[str, int] = field(default_factory=dict[str, int])
     latest: Fetched = field(default_factory=Fetched)
     rescored: Callable[[Sequence[str]], Sequence[float]] | None = None
     bare: bool = False
@@ -134,6 +135,7 @@ class Elsewhere:
             self.away[name] = notice_of(got, name)
             return Fetched()
         self.searched[name] = got.searched
+        self.ruled_out[name] = got.ruled_out
         for each in got.left_out:
             named = f"{name}{SEPARATOR}{each.collection}" if each.collection else name
             self.away[named] = replace(each, collection=named)
@@ -164,8 +166,8 @@ class Elsewhere:
         return self.latest
 
     def reached(self) -> Reached:
-        searched = sum(self.searched.values())
-        return Reached(frozenset({ELSEWHERE}), searched, tuple(self.away.values()), self.latest.cut)
+        searched, ruled_out = sum(self.searched.values()), sum(self.ruled_out.values())
+        return Reached(frozenset({ELSEWHERE}), searched, tuple(self.away.values()), self.latest.cut, ruled_out)
 
 
 type SearchAsked = SearchKeywords | SearchVectors | SearchHybrid

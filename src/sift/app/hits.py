@@ -123,6 +123,7 @@ class Reached:
     searched: int = 0
     unsearched: tuple[Notice, ...] = ()
     cut: bool = False
+    ruled_out: int = 0
 
 
 NOT_REACHED = Reached()
@@ -178,7 +179,7 @@ def result(stores: Open, answered: Answered, scored_by: ScoredBy, reached: Reach
         searched,
         unsearched,
         partial=answered.cut or stores.cut or reached.cut,
-        ruled_out=stores.ruled_out,
+        ruled_out=stores.ruled_out + reached.ruled_out,
         left_out=left_out,
         more=answered.more,
         loosened=answered.loosened,

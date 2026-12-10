@@ -328,3 +328,17 @@ def test_notes_linked_are_found_on_the_machine_searched_not_on_this_one(
         found = search(here, asked, watching())
     (said,) = found.unsearched
     assert (found.hits, said.collection, "My robot" in said.message) == ((), "laptop", True)
+
+
+@pytest.mark.parametrize("hybrid", [False, True], ids=["keyword", "hybrid"])
+def test_collections_another_machine_rules_out_by_the_links_are_counted_here(
+    there: Settings, here: Path, *, hybrid: bool
+) -> None:
+    named, linked = ("laptop:notes",), ("notes/robots.md",)
+    with connected(there, here):
+        found = (
+            query(here, SearchHybrid("robot", collections=named, linked_from=linked), Hashed(), watching=watching())
+            if hybrid
+            else search(here, SearchKeywords("robot", collections=named, linked_from=linked), watching())
+        )
+    assert (found.hits, found.searched, found.ruled_out, found.unsearched) == ((), 0, 1, ())
