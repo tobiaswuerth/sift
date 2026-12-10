@@ -6,7 +6,6 @@ from typing import NamedTuple
 from sift.api.events import (
     Advanced,
     CollectionStarted,
-    Event,
     FilesKept,
     Finished,
     Lending,
@@ -16,6 +15,7 @@ from sift.api.events import (
     PhaseDone,
     PhaseStarted,
     Sharing,
+    Told,
 )
 from sift.api.serving import WORKER_VARIABLE
 from sift.interfaces.console.shell import command
@@ -182,7 +182,7 @@ def _progressed(view: View, event: Advanced | FilesKept) -> View:
     return view if running is None else replace(view, running=replace(running, done=event.done))
 
 
-def shown(view: View, event: Event, now: float, looks: Looks) -> tuple[View, tuple[str, ...]]:
+def shown(view: View, event: Told, now: float, looks: Looks) -> tuple[View, tuple[str, ...]]:
     match event:
         case CollectionStarted():
             gap = ("",) if view.collections else ()

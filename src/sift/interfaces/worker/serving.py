@@ -2,8 +2,9 @@ import socket
 import ssl
 from collections.abc import Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from functools import partial
 from typing import cast
 
 import uvicorn
@@ -17,19 +18,15 @@ from sift.inference.hub import OCR_MODEL
 from sift.inference.lent_ocr import lent_ocr
 from sift.inference.loading import PageReading, Resting
 from sift.interfaces.acts.acting import own_models
+from sift.interfaces.server.board import SHOW_EVERY_SECONDS, showing
 from sift.interfaces.server.handshakes import HANDSHAKE_SECONDS, SHUTDOWN_SECONDS, HandshakesInTime
 from sift.interfaces.server.heads import HeadsInTime
+from sift.interfaces.server.idle import IDLE_CHECK_SECONDS, resting
 from sift.interfaces.server.keys import WORKER_FOLDER, MachineKey, unread_key, worker_key
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
-from sift.interfaces.server.serving import (
-    IDLE_CHECK_SECONDS,
-    bound,
-    bound_as,
-    on_a_selector,
-    resting,
-    stopped_as_by_ctrl_c,
-)
+from sift.interfaces.server.serving import bound, bound_as, on_a_selector, stopped_as_by_ctrl_c
 from sift.interfaces.worker.app import REFUSED_BODY_SECONDS, Lent, worker_app
+from sift.interfaces.worker.board import WorkBoard
 from sift.settings import Settings
 from sift.storage.database import private_folder
 from sift.storage.writer import sole_writer
@@ -70,6 +67,7 @@ class Lend:
     shutdown_seconds: float = SHUTDOWN_SECONDS
     refused_body_seconds: float = REFUSED_BODY_SECONDS
     idle_every: float = IDLE_CHECK_SECONDS
+    show_every: float = SHOW_EVERY_SECONDS
     open_files: Callable[[], None] = open_files_kept
 
 
@@ -107,14 +105,16 @@ def lent(
             name = models.name
             prepared(report, (models.prepare, models.prepare_ranker))
             said = _said(settings, models, name, version)
-            pages = how.ocr(settings)
+            pages, board = how.ocr(settings), WorkBoard()
+            shown = nullcontext() if request.plain else showing(report, partial(board.shown, name), how.show_every)
             with (
                 ThreadPoolExecutor(1, thread_name_prefix="sift-worker") as work,
                 ThreadPoolExecutor(1, thread_name_prefix="sift-ocr") as reading,
-                resting(rested(models, pages), how.idle_every),
+                resting(board.rested(rested(models, pages)), how.idle_every),
+                shown,
             ):
                 config = uvicorn.Config(
-                    worker_app(Lent(key.token, models, said, work, how.refused_body_seconds, pages, reading)),
+                    worker_app(Lent(key.token, models, said, work, how.refused_body_seconds, pages, reading, board)),
                     http=HeadsInTime,
                     ssl_certfile=str(key.certificate),
                     ssl_keyfile=str(key.private_key),

@@ -4,7 +4,6 @@ from hypothesis import strategies as st
 from sift.api.events import (
     Advanced,
     CollectionStarted,
-    Event,
     Finished,
     Lending,
     Listening,
@@ -13,13 +12,14 @@ from sift.api.events import (
     PhaseDone,
     PhaseStarted,
     Sharing,
+    Told,
 )
 from sift.interfaces.console.progress import Looks, View, running_line, shown
 from sift.interfaces.console.style import PLAIN, Style
 from sift.interfaces.console.text import width
 
 LOOKS = Looks(PLAIN, "linux")
-RUN: tuple[tuple[float, Event], ...] = (
+RUN: tuple[tuple[float, Told], ...] = (
     (0.0, CollectionStarted("notes", "/data/notes")),
     (0.0, PhaseStarted(Phase.SCAN, None)),
     (0.4, PhaseDone(12_431)),
@@ -30,7 +30,7 @@ RUN: tuple[tuple[float, Event], ...] = (
 )
 
 
-def replayed(events: tuple[tuple[float, Event], ...], looks: Looks = LOOKS) -> tuple[View, list[str]]:
+def replayed(events: tuple[tuple[float, Told], ...], looks: Looks = LOOKS) -> tuple[View, list[str]]:
     view, lines = View(), list[str]()
     for now, event in events:
         view, said = shown(view, event, now, looks)

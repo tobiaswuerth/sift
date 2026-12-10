@@ -27,15 +27,8 @@ from sift.interfaces.server.endpoint import (
 )
 from sift.interfaces.server.gate import WAITING_FOR_ALONE, WAITING_FOR_READS
 from sift.interfaces.server.handled import HANDLED, Handled
-from sift.interfaces.server.serving import (
-    NOT_RESTED,
-    RESTED,
-    HomeServer,
-    Serve,
-    reading_pool,
-    serve,
-    watched_idle,
-)
+from sift.interfaces.server.idle import NOT_RESTED, RESTED, watched_idle
+from sift.interfaces.server.serving import HomeServer, Serve, reading_pool, serve
 from sift.settings import Settings
 from sift.storage.catalog import known_collections
 from sift.storage.store import read_store

@@ -1,5 +1,47 @@
 {
   "answers": {
+    "top": {
+      "queries": [
+        {
+          "kind": "search",
+          "state": "asking",
+          "asked_by": "agents"
+        }
+      ],
+      "answered": 3,
+      "failed": 1,
+      "machines": [
+        {
+          "name": "laptop",
+          "address": "https://192.0.2.7:8767",
+          "missed": 1,
+          "round_trip": 0.003,
+          "heard": 4.0,
+          "reason": "timed out",
+          "pinged": false
+        }
+      ],
+      "worker": {
+        "name": "workstation",
+        "address": "https://192.0.2.8:8766",
+        "missed": 0,
+        "round_trip": 0.002,
+        "heard": 2.0,
+        "reason": "",
+        "pinged": true
+      },
+      "jobs": [
+        {
+          "id": 3,
+          "command": "index",
+          "running": true,
+          "seconds": 1.5,
+          "watched": false,
+          "collection": "notes",
+          "done": 2
+        }
+      ]
+    },
     "add": {
       "name": "notes",
       "folder": "/data/notes",
@@ -801,7 +843,8 @@
     },
     "jobs": {
       "stop": 3
-    }
+    },
+    "top": {}
   },
   "errors": {
     "invalid_request of a field": {
@@ -1163,6 +1206,73 @@
         "machine": "laptop",
         "port": 8767,
         "key": "t0ken.p1n"
+      }
+    },
+    "home board": {
+      "event": "HomeBoard",
+      "data": {
+        "queries": [
+          {
+            "kind": "search",
+            "state": "asking",
+            "asked_by": "agents"
+          }
+        ],
+        "answered": 3,
+        "failed": 1,
+        "machines": [
+          {
+            "name": "laptop",
+            "address": "https://192.0.2.7:8767",
+            "missed": 1,
+            "round_trip": 0.003,
+            "heard": 4.0,
+            "reason": "timed out",
+            "pinged": false
+          }
+        ],
+        "worker": {
+          "name": "workstation",
+          "address": "https://192.0.2.8:8766",
+          "missed": 0,
+          "round_trip": 0.002,
+          "heard": 2.0,
+          "reason": "",
+          "pinged": true
+        },
+        "jobs": [
+          {
+            "id": 3,
+            "command": "index",
+            "running": true,
+            "seconds": 1.5,
+            "watched": false,
+            "collection": "notes",
+            "done": 2
+          }
+        ]
+      }
+    },
+    "worker board": {
+      "event": "WorkerBoard",
+      "data": {
+        "model": "an/embedder",
+        "resting": true,
+        "work": [
+          {
+            "kind": "embed",
+            "running": true,
+            "asked_by": "192.0.2.7"
+          }
+        ],
+        "done": 4,
+        "failed": 1,
+        "clients": [
+          {
+            "address": "192.0.2.7",
+            "heard": 3.0
+          }
+        ]
       }
     }
   }

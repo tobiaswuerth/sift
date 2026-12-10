@@ -12,6 +12,7 @@ class Tone(Enum):
     ERROR = "31"
     DONE = "32"
     WARNING = "33"
+    BUSY = "34"
 
 
 class Colour(StrEnum):

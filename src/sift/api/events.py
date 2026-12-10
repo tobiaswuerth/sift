@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
 
+from sift.api.board import HomeBoard, WorkerBoard
 from sift.api.errors import Problem
 
 
@@ -83,7 +84,7 @@ class Sharing:
     key: str
 
 
-type Event = (
+type Told = (
     CollectionStarted
     | PhaseStarted
     | Advanced
@@ -95,6 +96,7 @@ type Event = (
     | Lending
     | Sharing
 )
+type Event = Told | HomeBoard | WorkerBoard
 type Reporter = Callable[[Event], None]
 type EventKind = type[
     CollectionStarted
@@ -107,6 +109,8 @@ type EventKind = type[
     | Listening
     | Lending
     | Sharing
+    | HomeBoard
+    | WorkerBoard
 ]
 
 EVENT_KINDS: Mapping[str, EventKind] = MappingProxyType(
@@ -121,6 +125,8 @@ EVENT_KINDS: Mapping[str, EventKind] = MappingProxyType(
         "Listening": Listening,
         "Lending": Lending,
         "Sharing": Sharing,
+        "HomeBoard": HomeBoard,
+        "WorkerBoard": WorkerBoard,
     }
 )
 EVENT_TAGS: Mapping[EventKind, str] = MappingProxyType({kind: tag for tag, kind in EVENT_KINDS.items()})

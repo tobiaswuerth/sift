@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from sift.api.bench import Mode, ModeMeasured, SearchesMeasured
+from sift.api.board import ShowBoard
 from sift.api.collections import (
     ActivateCollections,
     AddCollection,
@@ -44,6 +45,7 @@ from sift.api.sharing import (
     ShareCollections,
     UnshareCollections,
 )
+from tests.answers import HOME_BOARD, WORKER_BOARD
 
 
 def searched[T: Options](request: T) -> T:
@@ -119,6 +121,7 @@ REQUEST_SAMPLES: Mapping[str, object] = MappingProxyType(
         "links": ShowLinks("notes/a.md", direction=Direction.BOTH, depth=2, field="related", k=20),
         "unresolved": ListUnresolved(("notes",), k=20),
         "jobs": ListJobs(stop=3),
+        "top": ShowBoard(),
     }
 )
 ERROR_SAMPLES: Mapping[str, SiftError] = MappingProxyType(
@@ -143,6 +146,8 @@ EVENT_SAMPLES: Mapping[str, Event] = MappingProxyType(
         "listening": Listening("http://127.0.0.1:8765", "/home/.sift"),
         "lending": Lending("workstation", 8766, "t0ken.p1n"),
         "sharing": Sharing("laptop", 8767, "t0ken.p1n"),
+        "home board": HOME_BOARD,
+        "worker board": WORKER_BOARD,
     }
 )
 SERVED = Served("http://127.0.0.1:8765")

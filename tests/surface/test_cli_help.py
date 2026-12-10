@@ -31,6 +31,7 @@ ORDER = [
     "serve",
     "ui",
     "jobs",
+    "top",
     "worker",
     "import",
     "bench",

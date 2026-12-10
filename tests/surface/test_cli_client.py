@@ -54,6 +54,7 @@ NOT_COMPARED = MappingProxyType(
         "serve": "it starts the home process",
         "ui": "it opens the home process's pages in the browser",
         "jobs": "it asks the home process alone",
+        "top": "it watches the home process alone",
         "worker": "it lends this machine's models to others, beside any home process",
         "bench": "it measures searches in its own process",
         "import": "it reads a home of sift 1.x in its own process",

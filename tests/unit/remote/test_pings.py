@@ -57,3 +57,12 @@ def test_a_ping_is_given_5_seconds_in_all(tmp_path: Path, after: float, *, silen
     assert (silence is not None, PINGING.answer) == (silent, 5.0)
     if silent:
         assert silence == "has not answered the last 2 pings: The read operation timed out"
+
+
+def test_an_answered_ping_keeps_how_long_the_answer_took_and_when_it_came(tmp_path: Path) -> None:
+    with canned(worker_key(tmp_path), {PINGED: (204, b"")}) as address:
+        pulses = _twice(address)
+    heard = pulses.of(address.address)
+    assert heard.round_trip is not None
+    assert heard.heard_at is not None
+    assert 0.0 < heard.round_trip < PINGING.answer

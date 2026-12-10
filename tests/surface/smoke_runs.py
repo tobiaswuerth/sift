@@ -206,6 +206,11 @@ def served_run(smoke: Smoke, notes: Path, more: Path) -> None:
             "jobs", "--json", holds=lambda done: (done.returncode, answer(done)) == (0, {"jobs": [], "stopped": None})
         )
         smoke.checked(
+            "top",
+            "--json",
+            holds=lambda done: (done.returncode, cast("int", answer(done)["answered"]) >= 2) == (0, True),
+        )
+        smoke.checked(
             "jobs",
             "--stop",
             "99",

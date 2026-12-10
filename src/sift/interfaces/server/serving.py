@@ -10,7 +10,7 @@ import threading
 import time
 from collections.abc import Callable, Coroutine, Generator, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import AbstractContextManager, closing, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from importlib.metadata import distribution
@@ -32,6 +32,7 @@ from sift.app.resident import ResidentCodes
 from sift.interfaces.acts.acting import fresh_models
 from sift.interfaces.server.activity import Activity
 from sift.interfaces.server.app import ALIVE_SECONDS, Serving
+from sift.interfaces.server.board import SHOW_EVERY_SECONDS, Board, Watched, showing
 from sift.interfaces.server.bodies import BODY_SECONDS, LOGGER
 from sift.interfaces.server.endpoint import (
     SERVER,
@@ -45,6 +46,8 @@ from sift.interfaces.server.endpoint import (
 )
 from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.heads import HeadsInTime
+from sift.interfaces.server.idle import IDLE_CHECK_SECONDS, STOP_SECONDS, resting
+from sift.interfaces.server.jobs import Jobs
 from sift.interfaces.server.keys import MachineKey, sharing_key
 from sift.interfaces.server.listening import MOST_SOCKETS, Refusing
 from sift.interfaces.server.open_files import open_files_kept, raise_own_open_files
@@ -64,15 +67,11 @@ WORKERS = 32
 ANOTHER_REMEDY = "commands are sent to it as they are; stop it to start another"
 PORT_REMEDY = "give another port, or 0 for any free one"
 HOST_REMEDY = "give an address of this machine, e.g. its address in your network, or 0.0.0.0 for every one"
-IDLE_CHECK_SECONDS = 30.0
-STOP_SECONDS = 5.0
 GRACE_SECONDS = 10
 KEEP_ALIVE_SECONDS = 5
 MOST_CONNECTIONS = 256
 STOPPING = "stopping: {jobs} stops at its next step; what it wrote so far is kept"
-RESTED = "the models were idle: they wait in RAM, off the GPU, until used again"
 LEFT_IDLE = "stopped: no request and no job for {seconds:,} s, as --idle-exit asks"
-NOT_RESTED = "the idle models could not be let go; they are tried again"
 UNLISTING_FAILED = "the endpoint file %s could not be removed: %s"
 STOPPING_FAILED = "what the home process does first on stopping failed"
 STOPPING_SIGNALS: tuple[int, ...] = tuple(
@@ -168,29 +167,6 @@ def bound_as(bind: Callable[[int, str], socket.socket], port: int, host: str, fi
         return bind(port, host)
 
 
-def watched_idle(release: Callable[[], bool], stop: threading.Event, every: float = IDLE_CHECK_SECONDS) -> None:
-    while not stop.wait(every):
-        try:
-            if release():
-                logging.getLogger(LOGGER).info(RESTED)
-        except RecursionError:
-            raise
-        except Exception:
-            logging.getLogger(LOGGER).exception(NOT_RESTED)
-
-
-@contextmanager
-def resting(release: Callable[[], bool], every: float = IDLE_CHECK_SECONDS) -> Generator[None]:
-    stop = threading.Event()
-    watch = threading.Thread(target=watched_idle, args=(release, stop, every), name="sift-idle", daemon=True)
-    watch.start()
-    try:
-        yield
-    finally:
-        stop.set()
-        watch.join(STOP_SECONDS)
-
-
 def on_a_selector[T](work: Coroutine[object, object, T]) -> T:
     return asyncio.run(work, loop_factory=asyncio.SelectorEventLoop)
 
@@ -234,6 +210,7 @@ class Serve:
     installed: Callable[[], Path | None] = metadata_file
     machine: Callable[[], str] = socket.gethostname
     ping_every: float = PING_EVERY_SECONDS
+    show_every: float = SHOW_EVERY_SECONDS
 
 
 SERVE = Serve(open_files=raise_own_open_files)
@@ -267,7 +244,8 @@ def held(
     private_folder(settings.home)
     listed = own_endpoint(settings)
     _refuse_another(settings, this)
-    pulses = Pulses()
+    pulses, board, jobs = Pulses(), Board(how.clock), Jobs()
+    watched = Watched(board, pulses, settings.home, settings.worker, jobs)
     with (
         closing(fresh_models(settings, pulses.silence)) as models,
         sole_writer(settings.home / SERVER, SERVING),
@@ -294,13 +272,17 @@ def held(
             how.body_seconds,
             clock=how.clock,
             installed=installed_at(how.installed(), endpoint, this.platform),
+            jobs=jobs,
             machines=HomesOverHttps(pulses=pulses),
+            board=board,
+            shown=watched.shown,
         )
         server = StoppingServer(
             _configured(served_app(serving, how.handled), how), partial(_stopping, serving, listed, report)
         )
         try:
-            with _answering_others(settings.home, request, serving, how) as shared:
+            shown = nullcontext() if request.plain else showing(report, watched.shown, how.show_every)
+            with _answering_others(settings.home, request, serving, how) as shared, shown:
                 yield HomeServer(endpoint, serving, server, listening, listed, shared)
         finally:
             serving.watch.let_go()

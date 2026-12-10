@@ -1,4 +1,6 @@
+from sift.api.board import ClientShown, HomeBoard, PeerShown, QueryShown, QueryState, WorkerBoard, WorkShown
 from sift.api.collections import (
+    Audience,
     CollectionAdded,
     CollectionChanged,
     CollectionRemoved,
@@ -18,6 +20,7 @@ from sift.api.documents import Documents, DocumentText
 from sift.api.embedding import CollectionEmbedded, Embedded, EmbedResult
 from sift.api.errors import Problem
 from sift.api.indexing import CollectionIndexed, FileIndexed, Indexed, IndexResult, Skipped
+from sift.api.jobs import ServedJob
 from sift.api.links import LinkIn, LinkingLine, LinkOut, Links, Target, Unresolved
 from sift.api.notices import Notice
 from sift.api.search import Hit, SearchResult
@@ -31,8 +34,26 @@ from sift.api.sharing import (
 )
 from sift.interfaces.cli.context import Answer
 
+HOME_BOARD = HomeBoard(
+    (QueryShown("search", QueryState.ASKING, Audience.AGENTS),),
+    3,
+    1,
+    (PeerShown("laptop", "https://192.0.2.7:8767", 1, 0.003, 4.0, "timed out", pinged=False),),
+    PeerShown("workstation", "https://192.0.2.8:8766", round_trip=0.002, heard=2.0),
+    (ServedJob(3, "index", running=True, seconds=1.5, watched=False, collection="notes", done=2),),
+)
+WORKER_BOARD = WorkerBoard(
+    "an/embedder",
+    resting=True,
+    work=(WorkShown("embed", running=True, asked_by="192.0.2.7"),),
+    done=4,
+    failed=1,
+    clients=(ClientShown("192.0.2.7", 3.0),),
+)
+
 UNSEARCHED = Notice(Problem.BUSY, "the store is busy", "wait, then ask again", "papers")
 SAMPLES: dict[str, Answer] = {
+    "top": HOME_BOARD,
     "add": CollectionAdded(
         "notes",
         "/data/notes",
