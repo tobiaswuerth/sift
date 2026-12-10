@@ -55,9 +55,12 @@ def test_a_home_whose_contract_this_sift_cannot_read_is_named_with_it(tmp_path: 
     assert f"runs a sift whose contract 9.0 this sift ({contract_text(CONTRACT)}) cannot read" in refused.value.message
 
 
-def test_an_answer_naming_no_contract_is_said_to_come_from_no_home_of_sift(tmp_path: Path) -> None:
+@pytest.mark.parametrize("spoken", [{}, {CONTRACT_HEADER: "SECRETHDR" * 1000}, {CONTRACT_HEADER: "2.1x"}])
+def test_an_answer_naming_no_contract_is_said_to_come_from_no_home_of_sift_without_what_it_named(
+    tmp_path: Path, spoken: dict[str, str]
+) -> None:
     with (
-        canned(worker_key(tmp_path), {SHARED: (200, lines(LISTED))}, {}) as address,
+        canned(worker_key(tmp_path), {SHARED: (200, lines(LISTED))}, spoken) as address,
         pytest.raises(StoreUnavailableError) as refused,
     ):
         listed(address)
