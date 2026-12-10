@@ -181,7 +181,7 @@ ban-relative-imports = "all"
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "sys.exit".msg = "raise a SiftError; each interface maps it to an exit code"
 "unittest.mock".msg = "pass a fake through a port instead of patching"
-"urllib.request".msg = "network access belongs in sift.inference (the worker client) or sift.interfaces"
+"urllib.request".msg = "network access belongs in sift.inference (the worker client), sift.remote (other homes) or sift.interfaces"
 "time.monotonic".msg = "it ticks every 16 ms on Windows, so short phases take 0 s: use time.perf_counter"
 
 [tool.ruff.lint.flake8-pytest-style]
