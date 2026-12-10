@@ -17,10 +17,10 @@ from sift.api.events import (
     PhaseStarted,
 )
 from sift.api.wire import Json, decoded, encoded
-from sift.interfaces.acts import collections, indexing, links, searching, sharing
+from sift.interfaces.acts import collections, indexing, links, searching, sharing, watching
 from sift.interfaces.acts.acting import Act
 from sift.remote.lines import event_of
-from tests.answers import SAMPLES
+from tests.answers import HOME_BOARD, SAMPLES, WORKER_BOARD
 
 
 def read_back[R, A](act: Act[R, A], data: Json) -> A:
@@ -50,6 +50,7 @@ READ_BACK: Mapping[str, Callable[[Json], object]] = MappingProxyType(
         "search": partial(read_back, searching.SEARCH),
         "links": partial(read_back, links.LINKS),
         "unresolved": partial(read_back, links.UNRESOLVED),
+        "top": partial(read_back, watching.BOARD),
     }
 )
 EVENTS: tuple[Event, ...] = (
@@ -62,6 +63,8 @@ EVENTS: tuple[Event, ...] = (
     Noted("said"),
     Finished(1, 2, 3, 4),
     Listening("http://127.0.0.1:8765", "/home/.sift"),
+    HOME_BOARD,
+    WORKER_BOARD,
 )
 
 

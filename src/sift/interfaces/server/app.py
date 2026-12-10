@@ -7,7 +7,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
@@ -18,6 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from sift.api.board import HomeBoard
 from sift.api.collections import Audience
 from sift.api.errors import InternalError, InvalidRequestError, NotFoundError, Problem, SiftError, system_failure
 from sift.api.events import EVENT_TAGS, Event, Noted, Reporter
@@ -29,6 +30,7 @@ from sift.app.sharing import Machines
 from sift.domain.text.wording import counted
 from sift.interfaces.acts.acting import HOMES, Acting
 from sift.interfaces.server.activity import Activity
+from sift.interfaces.server.board import Board
 from sift.interfaces.server.bodies import (
     BODY_SECONDS,
     LOGGER,
@@ -44,6 +46,7 @@ from sift.interfaces.server.handled import Handled
 from sift.interfaces.server.jobs import HeldJob, Jobs
 from sift.interfaces.server.progress import Coalesced
 from sift.interfaces.server.results import KeptResults, Moment
+from sift.interfaces.server.staging import staged
 from sift.settings import Settings
 from sift.storage.catalog import known_collections
 from sift.storage.connections import SEEING_MACHINES, connections
@@ -92,6 +95,8 @@ class Serving:
     readers_ahead: ReaderAllowance = field(default_factory=ReaderAllowance)
     installed: Installed = field(default_factory=Installed)
     machines: Machines = HOMES
+    board: Board = field(default_factory=partial(Board, time.perf_counter))
+    shown: Callable[[], HomeBoard] = HomeBoard
 
 
 def _line(value: Json) -> bytes:
@@ -112,6 +117,7 @@ class Sent:
     handled: Handled
     data: object
     audience: Audience
+    asked: int | None = None
 
 
 def _acting(serving: Serving, report: Reporter, audience: Audience) -> Acting:
@@ -126,6 +132,7 @@ def _acting(serving: Serving, report: Reporter, audience: Audience) -> Acting:
         serving.jobs,
         serving.readers_ahead,
         serving.machines,
+        serving.shown,
     )
 
 
@@ -161,8 +168,16 @@ def _moment(serving: Serving) -> Moment:
 
 
 def _read(serving: Serving, sent: Sent, report: Reporter, noted: threading.Event) -> object:
-    with serving.gate.shared(report) if sent.handled.reads_stores else nullcontext():
-        return _answered(serving, sent, report, noted)
+    number = serving.board.asked(sent.name, sent.audience) if sent.asked is None else sent.asked
+    serving.board.began(number)
+    answered = False
+    try:
+        with serving.gate.shared(report) if sent.handled.reads_stores else nullcontext():
+            answer = _answered(serving, replace(sent, asked=number), report, noted)
+        answered = True
+        return answer
+    finally:
+        serving.board.ended(number, answered=answered)
 
 
 def _asks_others(serving: Serving, audience: Audience) -> bool:
@@ -170,7 +185,7 @@ def _asks_others(serving: Serving, audience: Audience) -> bool:
 
 
 def _answered(serving: Serving, sent: Sent, report: Reporter, noted: threading.Event) -> object:
-    acting = _acting(serving, report, sent.audience)
+    acting = staged(_acting(serving, report, sent.audience), serving.board, sent.asked)
     if sent.handled.kept is None or _asks_others(serving, sent.audience):
         return sent.handled.run(acting, sent.data)
     key = f"{sent.audience.value} {sent.handled.kept(sent.data)}"
@@ -264,7 +279,8 @@ def _waiting(serving: Serving, job: HeldJob) -> Iterator[bytes]:
         yield _noted(Noted(said))
 
 
-async def _streamed(serving: Serving, sent: Sent) -> AsyncIterator[bytes]:
+async def _streamed(serving: Serving, given: Sent) -> AsyncIterator[bytes]:
+    sent = replace(given, asked=serving.board.asked(given.name, given.audience))
     lines = _Lines(asyncio.get_running_loop(), asyncio.Queue(), threading.Event())
     job = serving.jobs.queued(sent.name) if sent.handled.writes else None
     waiting = () if job is None else tuple(_waiting(serving, job))

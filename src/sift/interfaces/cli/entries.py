@@ -4,6 +4,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from sift.api.bench import MeasureSearches
+from sift.api.board import ShowBoard
 from sift.api.collections import (
     ActivateCollections,
     AddCollection,
@@ -156,6 +157,12 @@ ENTRIES = MappingProxyType(
             "jobs",
             "sift jobs --stop 3",
         ),
+        "top": CommandEntry(
+            "watch what sift serve and its worker do: queries, machines, work and jobs, drawn live until Ctrl+C",
+            ShowBoard,
+            "watching",
+            "sift top",
+        ),
         "worker": CommandEntry(
             "lend this machine's models to sift on other machines: they embed, rerank and read scans here",
             ServeWorker,
@@ -202,6 +209,7 @@ if TYPE_CHECKING:
     from sift.interfaces.cli.commands import searching as _searching
     from sift.interfaces.cli.commands import serving as _serving
     from sift.interfaces.cli.commands import sharing as _sharing
+    from sift.interfaces.cli.commands import watching as _watching
 
     _COLLECTIONS: Commands = _collections
     _IMPORTING: Commands = _importing
@@ -212,3 +220,4 @@ if TYPE_CHECKING:
     _SEARCHING: Commands = _searching
     _SERVING: Commands = _serving
     _SHARING: Commands = _sharing
+    _WATCHING: Commands = _watching

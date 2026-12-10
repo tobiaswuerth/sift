@@ -167,6 +167,10 @@ and go without the notes linking to them being read again.
   stays on the GPU, however long it was idle, until it is compiled.
 - The queries of one MCP `search` call run at the same time, each within the call's budget, and the questions waiting
   to be embedded reach the model in one batch.
+- A board keeps the queries in flight, each with its state (queued, searching, waiting on another machine, model work),
+  and counts those answered and failed per minute over the last hour, so it holds the same however many come. A thread
+  turns it into a snapshot about 4 times a second, with the machines' pings and the jobs, for the panel of `sift serve`
+  and for `sift top`; drawing is a pure function of a snapshot.
 - A thread pings the connected machines and the worker every 10 seconds, each ping on a connection of its own, and
   keeps for each address how many pings in a row it missed. Searches skip an address that missed the last 2
   ([sharing](sharing.md#what-it-does)); an address no longer connected is forgotten.

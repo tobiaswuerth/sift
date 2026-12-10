@@ -160,7 +160,10 @@ def _style(err: TextIO | None, settings: Settings, choice: Colour) -> Style:
 def _live(err: TextIO | None, settings: Settings, style: Style, platform: str, clock: Callable[[], float]) -> Live:
     redraw = is_terminal(err) and not settings.dumb
     width = partial(columns, err) if err is not None else lambda: 0
-    return Live(err, Looks(style, platform, shows_secrets=True), redraw=redraw, columns=width, clock=clock)
+    target = None if err is None else descriptor(err)
+    escapes = redraw and target is not None and _escapes_work(target)
+    looks = Looks(style, platform, shows_secrets=True)
+    return Live(err, looks, redraw=redraw, columns=width, clock=clock, escapes=escapes)
 
 
 def _local_now() -> datetime:
@@ -231,6 +234,7 @@ def _commanded(chosen: _Chosen, settings: Settings, host: Host, live: Live, log:
             host.stdio,
             host.clock,
             server,
+            drawn_in_place=live.redraw and live.escapes,
         )
         with ticking(told.tick):
             return command.run(chosen.namespace, context)

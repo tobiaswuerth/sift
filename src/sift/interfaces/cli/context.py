@@ -26,6 +26,8 @@ class Context:
     stdio: Callable[[], tuple[BinaryIO, BinaryIO]]
     clock: Callable[[], float] = time.perf_counter
     server: "Endpoint | None" = None
+    drawn_in_place: bool = False
+    rest: Callable[[float], None] = time.sleep
 
 
 class Answer(Protocol):

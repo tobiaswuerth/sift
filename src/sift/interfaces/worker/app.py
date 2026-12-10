@@ -4,7 +4,7 @@ import hmac
 import json
 from collections.abc import Awaitable, Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import cast
 from urllib.parse import quote
@@ -18,15 +18,17 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from sift.api.errors import ModelUnavailableError
+from sift.api.wire import encoded
 from sift.domain.arrays import floats
 from sift.domain.text.decoding import encodable
 from sift.domain.text.json_values import deeper_than
 from sift.domain.text.scans import LONGEST
 from sift.inference.loading import PageReading, Resting
-from sift.inference.remote import EMBED, INFO, MODEL_HEADER, MOST_TEXTS, OCR, RERANK
+from sift.inference.remote import BOARD, EMBED, INFO, MODEL_HEADER, MOST_TEXTS, OCR, RERANK
 from sift.ingest.pages import fits_a_page
 from sift.interfaces.server.app import CLOSING
 from sift.interfaces.server.bodies import TOO_LONG_BODY, UnreadBody, body_of, drained
+from sift.interfaces.worker.board import WorkBoard
 
 MOST_BODY = 32 << 20
 BODY_SECONDS = 300.0
@@ -50,6 +52,7 @@ class Lent:
     refused_body_seconds: float
     pages: PageReading
     reading: ThreadPoolExecutor
+    board: WorkBoard = field(default_factory=WorkBoard)
 
     @property
     def model(self) -> str:
@@ -66,6 +69,7 @@ class Admitting:
             await drained(receive, self.lent.refused_body_seconds)
             await PlainTextResponse(WRONG_KEY, status_code=401, headers=dict(CLOSING))(scope, receive, send)
             return
+        self.lent.board.heard(_client(scope))
         await self.app(scope, receive, send)
 
     def _authorized(self, headers: Headers) -> bool:
@@ -108,12 +112,28 @@ def _too_many(texts: list[str]) -> Response | None:
     return PlainTextResponse(f"send at most {MOST_TEXTS:,} texts at a time, not {len(texts):,}", status_code=413)
 
 
-async def _worked[T](lent: Lent, run: Callable[[], T]) -> T:
-    return await asyncio.wrap_future(lent.work.submit(run))
+def _client(scope: Scope) -> str:
+    client = cast("tuple[str, int] | None", scope.get("client"))
+    return "" if client is None else client[0]
+
+
+async def _worked[T](lent: Lent, pool: ThreadPoolExecutor, kind: str, request: Request, run: Callable[[], T]) -> T:
+    number = lent.board.asked(kind, _client(request.scope))
+    done = False
+    try:
+        answer = await asyncio.wrap_future(pool.submit(partial(lent.board.running, number, run)))
+        done = True
+        return answer
+    finally:
+        lent.board.ended(number, done=done)
 
 
 async def info_answered(lent: Lent, _request: Request) -> Response:
     return JSONResponse(dict(lent.said))
+
+
+async def board_answered(lent: Lent, _request: Request) -> Response:
+    return JSONResponse(encoded(lent.board.shown(lent.model)))
 
 
 async def embed_answered(lent: Lent, request: Request) -> Response:
@@ -126,7 +146,7 @@ async def embed_answered(lent: Lent, request: Request) -> Response:
     refused = _too_many(texts)
     if refused is not None:
         return refused
-    vectors = await _worked(lent, partial(lent.models.encode, texts, query=query))
+    vectors = await _worked(lent, lent.work, "embed", request, partial(lent.models.encode, texts, query=query))
     return Response(vectors.tobytes(), media_type=OCTETS, headers={MODEL_HEADER: quote(lent.model, safe="")})
 
 
@@ -140,7 +160,7 @@ async def rerank_answered(lent: Lent, request: Request) -> Response:
     refused = _too_many(texts)
     if refused is not None:
         return refused
-    scores = await _worked(lent, partial(lent.models.rerank, query, texts))
+    scores = await _worked(lent, lent.work, "rerank", request, partial(lent.models.rerank, query, texts))
     return JSONResponse({"scores": floats(scores)})
 
 
@@ -154,7 +174,7 @@ async def ocr_answered(lent: Lent, request: Request) -> Response:
     if not await asyncio.to_thread(fits_a_page, picture):
         return PlainTextResponse(NOT_A_PAGE, status_code=400)
     try:
-        text = await asyncio.wrap_future(lent.reading.submit(partial(lent.pages.page_text, picture)))
+        text = await _worked(lent, lent.reading, "read", request, partial(lent.pages.page_text, picture))
     except ModelUnavailableError as error:
         return PlainTextResponse(f"{error.message}; {error.remedy}", status_code=503)
     return JSONResponse({"text": text})
@@ -165,12 +185,14 @@ def worker_app(lent: Lent) -> Starlette:
     embed: Callable[[Request], Awaitable[Response]] = partial(embed_answered, lent)
     rerank: Callable[[Request], Awaitable[Response]] = partial(rerank_answered, lent)
     ocr: Callable[[Request], Awaitable[Response]] = partial(ocr_answered, lent)
+    board: Callable[[Request], Awaitable[Response]] = partial(board_answered, lent)
     return Starlette(
         routes=[
             Route(INFO, info),
             Route(EMBED, embed, methods=["POST"]),
             Route(RERANK, rerank, methods=["POST"]),
             Route(OCR, ocr, methods=["POST"]),
+            Route(BOARD, board),
         ],
         middleware=[Middleware(Admitting, lent=lent)],
     )

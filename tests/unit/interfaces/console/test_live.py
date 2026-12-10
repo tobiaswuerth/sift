@@ -1,8 +1,10 @@
 import io
 import threading
 
-from sift.api.events import Advanced, CollectionStarted, Event, Phase, PhaseDone, PhaseStarted
+from sift.api.board import HomeBoard, PeerShown, WorkerBoard
+from sift.api.events import Advanced, CollectionStarted, Event, Noted, Phase, PhaseDone, PhaseStarted
 from sift.interfaces.console.live import Live, ticking
+from sift.interfaces.console.panel import home_lines, worker_lines
 from sift.interfaces.console.progress import Looks
 from sift.interfaces.console.style import PLAIN
 
@@ -101,3 +103,51 @@ def test_ticking_calls_the_tick_until_its_block_ends() -> None:
     ticked = threading.Event()
     with ticking(ticked.set, interval=0.001):
         assert ticked.wait(5)
+
+
+ONE_MACHINE = HomeBoard(machines=(PeerShown("laptop", "https://192.0.2.7:8767"),))
+UP_ONE, CLEARED = "\r\x1b[1A", "\x1b[J"
+
+
+def boards(*events: Event, escapes: bool = True, redraw: bool = True) -> str:
+    out = io.StringIO()
+    live = Live(out, LOOKS, redraw=redraw, columns=lambda: 80, clock=lambda: 0.0, escapes=escapes)
+    for event in events:
+        live(event)
+    live.close()
+    return out.getvalue()
+
+
+def test_a_board_is_drawn_in_place_with_what_is_said_above_it_and_taken_away_when_closed() -> None:
+    first, second = home_lines(HomeBoard(), 80, PLAIN), home_lines(ONE_MACHINE, 80, PLAIN)
+    said = boards(HomeBoard(), ONE_MACHINE, Noted("a machine connected"))
+    drawn = "\n".join(second)
+    assert said == (
+        f"\r{CLEARED}{first[0]}"
+        f"\r{CLEARED}{drawn}"
+        f"{UP_ONE}{CLEARED} note  a machine connected\n"
+        f"\r{CLEARED}{drawn}"
+        f"{UP_ONE}{CLEARED}"
+    )
+
+
+def test_a_worker_s_board_is_drawn_below_the_home_s() -> None:
+    worker = WorkerBoard("an/embedder", resting=False)
+    lines = (*home_lines(HomeBoard(), 80, PLAIN), *worker_lines(worker, 80, PLAIN))
+    home = home_lines(HomeBoard(), 80, PLAIN)[0]
+    said = boards(HomeBoard(), worker)
+    assert said == f"\r{CLEARED}{home}\r{CLEARED}" + "\n".join(lines) + f"\r\x1b[3A{CLEARED}"
+
+
+def test_without_escapes_or_outside_a_terminal_a_board_writes_nothing() -> None:
+    assert (boards(HomeBoard(), escapes=False), boards(HomeBoard(), redraw=False)) == ("", "")
+
+
+def test_a_board_is_cleared_once_however_often_it_is_closed() -> None:
+    out = io.StringIO()
+    live = Live(out, LOOKS, redraw=True, columns=lambda: 80, clock=lambda: 0.0, escapes=True)
+    live(HomeBoard())
+    live.close()
+    cleared = out.getvalue()
+    live.close()
+    assert (out.getvalue(), cleared.endswith(f"\r{CLEARED}")) == (cleared, True)

@@ -19,11 +19,11 @@ INTERRUPT = cast("int", getattr(signal, "CTRL_BREAK_EVENT", signal.SIGINT))
 OWN_GROUP = cast("int", getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 SERVE = ("serve", "--port", "0", "--json")
 LOOPBACK = "127.0.0.1"
-WORKER = ("worker", "--port", "0", "--host", LOOPBACK, "--json")
+WORKER = ("worker", "--port", "0", "--host", LOOPBACK, "--plain", "--json")
 
 
 def sharing_on(port: int) -> tuple[str, ...]:
-    return ("serve", "--port", "0", "--host", LOOPBACK, "--share-port", str(port), "--json")
+    return ("serve", "--port", "0", "--host", LOOPBACK, "--share-port", str(port), "--plain", "--json")
 
 
 REMOTE_SHOWN = re.compile(r"SIFT_WORKER=(https://\S+@127\.0\.0\.1:\d+)")

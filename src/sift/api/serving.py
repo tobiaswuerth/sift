@@ -17,6 +17,7 @@ STDIO = (
     "started if none runs, which then leaves after 15 minutes idle"
 )
 IDLE_EXIT = "stop after this many seconds with no request and no job (default: never)"
+PLAIN = "print log lines alone, without the live panel of queries, machines and work"
 ALL_INTERFACES = "0.0.0.0"
 EVERY_INTERFACE = frozenset({ALL_INTERFACES, "::"})
 HOST_LENGTH = Length(1, 253)
@@ -58,12 +59,14 @@ class ServeHome(Request):
     idle_exit: Annotated[int | None, Help(IDLE_EXIT), Bounds(1, MOST_IDLE_SECONDS)] = None
     host: Annotated[str | None, Help(SHARED_HOST), HOST_LENGTH] = None
     share_port: Annotated[int, Help(LENT_PORT), Bounds(0, MOST_PORT, grouped=False)] = SHARE_PORT
+    plain: Annotated[bool, Help(PLAIN)] = False
 
 
 @dataclass(frozen=True, slots=True)
 class ServeWorker(Request):
     port: Annotated[int, Help(LENT_PORT), Bounds(0, MOST_PORT, grouped=False)] = WORKER_PORT
     host: Annotated[str, Help(LENT_HOST), HOST_LENGTH] = ALL_INTERFACES
+    plain: Annotated[bool, Help(PLAIN)] = False
 
 
 @dataclass(frozen=True, slots=True)

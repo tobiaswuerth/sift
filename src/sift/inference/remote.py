@@ -11,9 +11,11 @@ from urllib.parse import quote, unquote
 
 import numpy as np
 
+from sift.api.board import WorkerBoard
 from sift.api.errors import ModelUnavailableError
 from sift.api.package import PACKAGE
 from sift.api.serving import MachineAddress
+from sift.api.wire import read_answer
 from sift.domain.codec.codes import MOST_BITS, Floats, Halves
 from sift.domain.text.embedding import RECIPE
 from sift.domain.text.wording import counted
@@ -37,6 +39,7 @@ INFO = "/"
 EMBED = "/embed"
 RERANK = "/rerank"
 OCR = "/ocr"
+BOARD = "/board"
 JSON = "application/json"
 SHOWN_BYTES = 200
 HALF_BYTES = 2
@@ -313,6 +316,14 @@ class Remote:
         if self.said is None:
             self.said = _checked(self.worker, self.release, self.line.asked(INFO, None).data)
         return self.said
+
+
+def worker_board(worker: MachineAddress) -> WorkerBoard:
+    line = WorkerLine(worker)
+    try:
+        return read_answer(WorkerBoard, answer_json(line.asked(BOARD, None).data))
+    finally:
+        line.close()
 
 
 def remote(worker: MachineAddress, silence: Callable[[str], str | None] = never_silent) -> Remote:

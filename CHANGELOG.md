@@ -6,6 +6,23 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-10
+
+`sift serve` and `sift worker` show what they do, live ([#119](https://github.com/tobiaswuerth/sift/issues/119)).
+Stores need no upgrade.
+
+### Added
+
+- In a terminal that takes escape sequences, `sift serve` keeps a live panel at its bottom, redrawn in place while
+  its log lines scroll above: a dot for each query in flight by its state (searching here, waiting on another machine,
+  embedding or reranking, queued, failed), those answered and failed in the last hour, each connected machine and the
+  worker by their pings, and the jobs. `sift worker` keeps one too: its model and whether it rests, its work running
+  and waiting, and the machines it heard from. `--plain` keeps either to its log lines; redirected, both print as
+  before.
+- `sift top` draws the same panel for a home process running elsewhere, such as one an agent started, and its
+  worker's below it, until Ctrl+C; redirected, it prints them once, and `--json` prints the home's board.
+- The worker answers `GET /board`, with its key, with what its panel shows.
+
 ## [3.2.0] - 2026-12-10
 
 Searches of other machines wait less for one that does not answer, and `sift serve` knows which ones answer
@@ -448,7 +465,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.3.0...HEAD
+[3.3.0]: https://github.com/tobiaswuerth/sift/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/tobiaswuerth/sift/compare/v3.1.1...v3.2.0
 [3.1.1]: https://github.com/tobiaswuerth/sift/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/tobiaswuerth/sift/compare/v3.0.1...v3.1.0

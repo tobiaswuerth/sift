@@ -112,6 +112,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.ingest.sandbox` | `Patience.stop_seconds` | `10.0` |
 | `sift.ingest.sandbox` | `Room.most_answer_bytes` | `2 << 30` |
 | `sift.ingest.sandbox` | `Room.most_reading_bytes` | `64 << 20` |
+| `sift.interfaces.cli.commands.watching` | `TOP_EVERY_SECONDS` | `0.5` |
 | `sift.interfaces.cli.logs` | `MOST_OLD_LOGS` | `3` |
 | `sift.interfaces.cli.logs` | `MOST_LOGS_KEPT` | `20` |
 | `sift.interfaces.cli.logs` | `LogLimits.most_bytes` | `16 << 20` |
@@ -130,6 +131,9 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.agents` | `JOB_WAIT_SECONDS` | `20.0` |
 | `sift.interfaces.server.app` | `ALIVE_SECONDS` | `30.0` |
 | `sift.interfaces.server.app` | `Serving.body_seconds` | `BODY_SECONDS` |
+| `sift.interfaces.server.board` | `FAILED_SHOWN_SECONDS` | `5.0` |
+| `sift.interfaces.server.board` | `MINUTE_SECONDS` | `60.0` |
+| `sift.interfaces.server.board` | `SHOW_EVERY_SECONDS` | `0.25` |
 | `sift.interfaces.server.bodies` | `MOST_BODY` | `1 << 20` |
 | `sift.interfaces.server.bodies` | `MOST_DEPTH` | `64` |
 | `sift.interfaces.server.bodies` | `BODY_SECONDS` | `30.0` |
@@ -141,6 +145,8 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.gate` | `LOOK_SECONDS` | `0.2` |
 | `sift.interfaces.server.handshakes` | `HANDSHAKE_SECONDS` | `5` |
 | `sift.interfaces.server.handshakes` | `SHUTDOWN_SECONDS` | `5` |
+| `sift.interfaces.server.idle` | `IDLE_CHECK_SECONDS` | `30.0` |
+| `sift.interfaces.server.idle` | `STOP_SECONDS` | `5.0` |
 | `sift.interfaces.server.keys` | `TOKEN_BYTES` | `32` |
 | `sift.interfaces.server.listening` | `MOST_SOCKETS` | `384` |
 | `sift.interfaces.server.listening` | `MOST_REFUSED_AT_ONCE` | `64` |
@@ -153,8 +159,6 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.results` | `MOST_RESULTS` | `32` |
 | `sift.interfaces.server.results` | `MOST_KEPT_HITS` | `1000` |
 | `sift.interfaces.server.results` | `KeptResults.most_hits` | `MOST_KEPT_HITS` |
-| `sift.interfaces.server.serving` | `IDLE_CHECK_SECONDS` | `30.0` |
-| `sift.interfaces.server.serving` | `STOP_SECONDS` | `5.0` |
 | `sift.interfaces.server.serving` | `GRACE_SECONDS` | `10` |
 | `sift.interfaces.server.serving` | `KEEP_ALIVE_SECONDS` | `5` |
 | `sift.interfaces.server.serving` | `MOST_CONNECTIONS` | `256` |
@@ -172,6 +176,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.worker.app` | `BODY_SECONDS` | `300.0` |
 | `sift.interfaces.worker.app` | `REFUSED_BODY_SECONDS` | `5.0` |
 | `sift.interfaces.worker.app` | `MOST_NESTING` | `4` |
+| `sift.interfaces.worker.board` | `HOUR_SECONDS` | `HOUR_MINUTES * MINUTE_SECONDS` |
 | `sift.interfaces.worker.serving` | `GRACE_SECONDS` | `10` |
 | `sift.interfaces.worker.serving` | `KEEP_ALIVE_SECONDS` | `5` |
 | `sift.interfaces.worker.serving` | `MOST_CONNECTIONS` | `64` |

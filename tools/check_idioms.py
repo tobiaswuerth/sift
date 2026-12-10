@@ -102,6 +102,7 @@ COMMANDS = (
     "share",
     "similar",
     "status",
+    "top",
     "ui",
     "unresolved",
     "unshare",

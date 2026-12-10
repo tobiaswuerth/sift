@@ -389,6 +389,30 @@ command loads what it needs itself.
 | `--port N` | Another port than 8765 on 127.0.0.1; `0` for any free one |
 | `--stdio` | MCP over standard input and output, for an agent that starts its servers itself: it talks to the home process, starting one if none runs (on Windows in a minimized window), which leaves after 15 minutes without a request |
 | `--idle-exit SECONDS` | Stop after this long with no request and no job |
+| `--plain` | Print log lines alone, without the live panel |
+
+In a terminal that takes escape sequences, a live panel at its bottom shows what the home process does, redrawn in
+place about 4 times a second while what it says scrolls above it:
+
+```
+ queries  ●●●◐◐◆○  412 answered · 3 failed in the last hour
+machines  laptop ● 3 ms
+          desk ✗ 3 pings missed: timed out · last answered 2 m 5 s ago
+  worker  gpu-box ● 2 ms
+    jobs  #3 index notes · running for 12 s
+```
+
+- **queries**: a dot for each search (of every kind, from you, your agents, the UI or other machines) and `get` in
+  flight: `●` searching here, `◐` waiting on another machine, `◆` embedding or reranking (here or on the worker), `○`
+  queued, `✗` failed (for 5 seconds); counts take the place of dots that do not fit. Then those answered and failed
+  in the last hour.
+- **machines** and **worker**: each connected machine and the `SIFT_WORKER` by their pings
+  ([sharing](sharing.md#what-it-does)): the round trip of the last answered, or the pings missed and why.
+- **jobs**: what runs or waits in the background, as `sift jobs` lists it.
+
+Redirected to a file or run as a service, it prints its log lines as before. `sift top` draws the same panel for a home
+process that runs elsewhere, such as one an agent started, and below it the panel of its worker, until Ctrl+C;
+redirected, it prints them once, and `--json` prints the home's board.
 
 - It listens only on 127.0.0.1 and answers only requests addressed to `127.0.0.1` or `localhost`. Your commands send it
   the token it keeps in your own folder; MCP and the UI refuse pages of other sites. What this protects against, and

@@ -1,5 +1,6 @@
 import argparse
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from importlib.metadata import version
 from types import MappingProxyType
 from typing import TYPE_CHECKING, BinaryIO, Protocol
@@ -8,9 +9,9 @@ from sift.api.errors import InvalidRequestError
 from sift.api.events import Event, Listening, Reporter
 from sift.api.package import PACKAGE
 from sift.api.serving import PORT, OpenUi, Served, ServeHome, ServeWorker, UiOpened
-from sift.interfaces.acts.acting import Act, Acting
+from sift.interfaces.acts.acting import Acting
 from sift.interfaces.cli.arguments import request_of
-from sift.interfaces.cli.commands.making import acting, as_json, command
+from sift.interfaces.cli.commands.making import acting, as_json
 from sift.interfaces.cli.context import Command, Context
 from sift.interfaces.cli.shown.outcome import Shown
 from sift.interfaces.console.style import Style, Tone
@@ -46,14 +47,24 @@ def _serve(
     return late(SERVING, HomeServes).serve(acting.settings, request, this, acting.report)
 
 
+def _where_drawn[R: (ServeHome, ServeWorker)](request: R, context: Context) -> R:
+    return request if context.drawn_in_place else replace(request, plain=True)
+
+
+def _shown_served(served: Served, context: Context) -> Shown:
+    return Shown((as_json(served),), ()) if context.json else _stopped(served, context.style)
+
+
 def _serve_run(namespace: argparse.Namespace, context: Context) -> Shown:
     this = ThisSift(context.version, context.platform)
-    served = _serve(acting(context), request_of(ServeHome, namespace), this, context.stdio)
-    return Shown((as_json(served),), ()) if context.json else _stopped(served, context.platform, context.style)
+    request = _where_drawn(request_of(ServeHome, namespace), context)
+    return _shown_served(_serve(acting(context), request, this, context.stdio), context)
 
 
-def _lend(acting: Acting, request: ServeWorker) -> Served:
-    return late(WORKER, ModelsLent).lend(acting.settings, request, version(PACKAGE), acting.report)
+def _lend_run(namespace: argparse.Namespace, context: Context) -> Shown:
+    request = _where_drawn(request_of(ServeWorker, namespace), context)
+    settings, report = context.settings, context.report
+    return _shown_served(late(WORKER, ModelsLent).lend(settings, request, version(PACKAGE), report), context)
 
 
 def opened_once_listening(report: Reporter, opening: Callable[[str], None]) -> Reporter:
@@ -69,7 +80,7 @@ def _unopened(_url: str) -> None:
     return None
 
 
-def _ui(acting: Acting, request: OpenUi, browse: Callable[[str], None], this: ThisSift) -> UiOpened:
+def _ui(acting: Acting, request: OpenUi, browse: Callable[[str], None], this: ThisSift, *, plain: bool) -> UiOpened:
     opening = _unopened if request.no_browser else browse
     endpoint = readable(acting.settings, this.version, this.platform)
     if endpoint is not None:
@@ -78,7 +89,7 @@ def _ui(acting: Acting, request: OpenUi, browse: Callable[[str], None], this: Th
         return UiOpened(url, served=False)
 
     said = opened_once_listening(acting.report, opening)
-    served = late(SERVING, HomeServes).serve(acting.settings, ServeHome(port=0), this, said)
+    served = late(SERVING, HomeServes).serve(acting.settings, ServeHome(port=0, plain=plain), this, said)
     return UiOpened(f"{served.url}{PREFIX}", served=True)
 
 
@@ -89,13 +100,12 @@ def _shown_opened(opened: UiOpened, style: Style) -> Shown:
 
 
 def _ui_run(namespace: argparse.Namespace, context: Context) -> Shown:
-    opened = _ui(
-        acting(context), request_of(OpenUi, namespace), context.browse, ThisSift(context.version, context.platform)
-    )
+    this = ThisSift(context.version, context.platform)
+    opened = _ui(acting(context), request_of(OpenUi, namespace), context.browse, this, plain=not context.drawn_in_place)
     return Shown((as_json(opened),), ()) if context.json else _shown_opened(opened, context.style)
 
 
-def _stopped(served: Served, _platform: str, style: Style) -> Shown:
+def _stopped(served: Served, style: Style) -> Shown:
     if not served.url:
         return Shown((), ())
     return Shown((), (labelled("done", f"stopped serving {printable(served.url)}", Tone.DONE, style),))
@@ -104,7 +114,7 @@ def _stopped(served: Served, _platform: str, style: Style) -> Shown:
 COMMANDS: Mapping[str, Command] = MappingProxyType(
     {
         "serve": Command(_serve_run),
-        "worker": command(Act("worker", ServeWorker, Served, _lend), _stopped),
+        "worker": Command(_lend_run),
         "ui": Command(_ui_run),
     }
 )

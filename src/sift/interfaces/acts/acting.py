@@ -2,6 +2,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+from sift.api.board import HomeBoard
 from sift.api.collections import Audience
 from sift.api.errors import InternalError, NotFoundError
 from sift.api.events import Reporter
@@ -29,6 +30,12 @@ WORKER_OCR = "sift.inference.worker_ocr"
 NO_HOME_PROCESS = "no home process runs, so no job runs in the background"
 SERVE_REMEDY = "jobs run in the background of sift serve alone"
 JOBS_REMEDY = "see the jobs that run or wait with sift jobs"
+NOTHING_TO_WATCH = "there is nothing to watch: no home process runs"
+WATCH_REMEDY = "start sift serve, then watch it with sift top"
+
+
+def no_board() -> HomeBoard:
+    raise NotFoundError(NOTHING_TO_WATCH, WATCH_REMEDY)
 
 
 def no_job(number: int) -> NotFoundError:
@@ -68,6 +75,7 @@ class Acting:
     jobs: JobBoard = NO_JOBS
     readers_ahead: ReaderAllowance | None = None
     machines: Machines = HOMES
+    board: Callable[[], HomeBoard] = no_board
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,11 +1,13 @@
 import dataclasses
 import json
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import cast, get_type_hints
 
 import pytest
 
+from sift.api.board import HomeBoard, ShowBoard
 from sift.api.browsing import BrowseFolder
 from sift.api.collections import AddCollection, Audience, ShowStatus
 from sift.api.documents import GetDocuments, WantedDocument
@@ -24,7 +26,7 @@ from sift.app.sharing import connect
 from sift.inference.loading import Deferred
 from sift.inference.remote import Remote
 from sift.inference.worker_ocr import RemoteOcr
-from sift.interfaces.acts import collections, indexing, jobs, links, searching, sharing
+from sift.interfaces.acts import collections, indexing, jobs, links, searching, sharing, watching
 from sift.interfaces.acts.acting import Act, Acting, fresh_models, no_job
 from sift.interfaces.acts.collections import BROWSE, GET, STATUS
 from sift.interfaces.acts.indexing import REINDEX, readers_of
@@ -32,6 +34,7 @@ from sift.interfaces.acts.jobs import JOBS
 from sift.interfaces.acts.links import LINKS, UNRESOLVED
 from sift.interfaces.acts.searching import MENTIONS, QUERY, SEARCH, SIMILAR, VSEARCH
 from sift.interfaces.acts.sharing import CANDIDATES, LIST_SHARED
+from sift.interfaces.acts.watching import BOARD
 from sift.interfaces.server.handled import HANDLED, for_agents, for_pages
 from sift.interfaces.server.shared import SHARED_HANDLED
 from sift.settings import Settings
@@ -46,7 +49,7 @@ from tests.workers import LOOPBACK, nobody_listens
 
 ACTS: list[Act[object, object]] = [
     value
-    for module in (collections, indexing, jobs, links, searching, sharing)
+    for module in (collections, indexing, jobs, links, searching, sharing, watching)
     for value in cast("dict[str, object]", vars(module)).values()
     if isinstance(value, Act)
 ]
@@ -126,7 +129,11 @@ def kept(tmp_path: Path) -> Acting:
     add(home, AddCollection(str(tmp_path / "zephyrine"), agents=False))
     indexed(home)
     embed(home, EmbedCollections(), quiet, Hashed())
-    return Acting(Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, Audience.AGENTS, jobs=Board())
+    jobs = Board()
+    board = partial(HomeBoard, jobs=jobs.held)
+    return Acting(
+        Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, Audience.AGENTS, jobs=jobs, board=board
+    )
 
 
 READS: dict[str, tuple[Callable[[Acting], object], bool]] = {
@@ -141,6 +148,7 @@ READS: dict[str, tuple[Callable[[Acting], object], bool]] = {
     "shared": (lambda acting: LIST_SHARED.run(acting, ListShared()), True),
     "similar": (lambda acting: SIMILAR.run(acting, FindSimilar("open/Plan.md")), True),
     "status": (lambda acting: STATUS.run(acting, ShowStatus()), True),
+    "top": (lambda acting: BOARD.run(acting, ShowBoard()), True),
     "unresolved": (lambda acting: UNRESOLVED.run(acting, ListUnresolved()), True),
     "vsearch": (lambda acting: VSEARCH.run(acting, SearchVectors("Kestrel")), True),
 }

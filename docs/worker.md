@@ -46,6 +46,9 @@ only computes; the machine using it keeps the stores and the files.
   one without a whole request head within 5 seconds after it; a connection it closes is gone within 5 seconds more,
   even if the other machine does not answer the close. On Linux and macOS it raises its soft limit of open files as
   `sift serve` does.
+- In a terminal that takes escape sequences, a live panel at its bottom shows its model and whether it rests, the work
+  running (`◆`) and waiting (`○`) with the machine that sent it, what it did and failed in the last hour, and each
+  machine it heard from in the last hour with when. `--plain` keeps to its log lines.
 - Both machines need the same major version of sift; sift refuses another and says which runs where.
 - The worker's `SIFT_EMBED_MODEL` decides the model, at its commit. `sift embed` and `reindex` refuse a worker whose
   model differs from the store's; a semantic search then passes the store over, saying so, and a hybrid search
@@ -80,4 +83,5 @@ and at most 256 texts; more is refused (413), and a body of another shape too (4
 | `GET /` | JSON: the embedding `model` at its commit, the vectors' `width`, the `reranker`, sift's `version`, the `recipe` of how passages become embedding input, and the `ocr` model |
 | `POST /embed` with `{"texts": [...], "query": false}` | The vectors as raw fp16, one row per text |
 | `POST /rerank` with `{"query": "...", "texts": [...]}` | The raw scores, `{"scores": [...]}` |
+| `GET /board` | JSON: what its panel shows: the `model`, whether it is `resting`, the `work` in flight (`kind`, `running`, `asked_by`), what was `done` and `failed` in the last hour, and the `clients` it heard from (`address`, seconds since `heard`) |
 | `POST /ocr` with `{"picture": "<base64>"}`: one page as sift pictures it, an 8-bit RGB PNG at most 1,540 pixels a side, of header, data and end chunks alone | The page's text as Markdown, `{"text": "..."}`; another picture is refused (400), and a page the worker cannot read now, its GPU's memory taken, too (503) |

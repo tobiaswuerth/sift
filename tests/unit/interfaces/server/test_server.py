@@ -27,15 +27,8 @@ from sift.interfaces.server.endpoint import (
 )
 from sift.interfaces.server.gate import WAITING_FOR_ALONE, WAITING_FOR_READS
 from sift.interfaces.server.handled import HANDLED, Handled
-from sift.interfaces.server.serving import (
-    NOT_RESTED,
-    RESTED,
-    HomeServer,
-    Serve,
-    reading_pool,
-    serve,
-    watched_idle,
-)
+from sift.interfaces.server.idle import NOT_RESTED, RESTED, watched_idle
+from sift.interfaces.server.serving import HomeServer, Serve, reading_pool, serve
 from sift.settings import Settings
 from sift.storage.catalog import known_collections
 from sift.storage.store import read_store
@@ -298,7 +291,8 @@ def interrupted(_event: Event) -> None:
 
 def test_ctrl_c_as_the_home_process_says_where_it_listens_stops_it_as_at_any_other_time(settings: Settings) -> None:
     ran = list[HomeServer]()
-    served = serve(settings, ServeHome(port=0), ThisSift(lambda: "2.0.0", sys.platform), interrupted, Serve(ran.append))
+    plain = ServeHome(port=0, plain=True)
+    served = serve(settings, plain, ThisSift(lambda: "2.0.0", sys.platform), interrupted, Serve(ran.append))
     stopped = [each.server.should_exit for each in ran]
     assert (stopped, served.url.startswith("http://127.0.0.1:"), found(settings)) == ([True], True, None)
 
@@ -306,7 +300,8 @@ def test_ctrl_c_as_the_home_process_says_where_it_listens_stops_it_as_at_any_oth
 def test_serve_says_where_it_listens_serves_and_leaves_nothing_behind(settings: Settings) -> None:
     said, seen = list[Event](), list[Endpoint | None]()
     looked = Serve(lambda _: seen.append(found(settings)))
-    served = serve(settings, ServeHome(port=0), ThisSift(lambda: "2.0.0", sys.platform), said.append, looked)
+    plain = ServeHome(port=0, plain=True)
+    served = serve(settings, plain, ThisSift(lambda: "2.0.0", sys.platform), said.append, looked)
     (endpoint,) = seen
     assert endpoint is not None
     url = f"http://127.0.0.1:{endpoint.port}"
