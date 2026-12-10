@@ -263,7 +263,7 @@ Each line is a JSON object; sift finds its parts by field name:
 
 | Part | Field |
 |---|---|
-| id | `id` or `_id`, a text or a whole number, else the line number |
+| id | `id` or `_id`, a text or a whole number, else the line number; an empty or blank one counts as none |
 | title | `title`, `name`, `headline` or `subject` |
 | text | the first of `text`, `content`, `body`, `abstract`, `description`, `summary`, else the longest string; a list of strings becomes paragraphs |
 | metadata | every other field, as front matter |
