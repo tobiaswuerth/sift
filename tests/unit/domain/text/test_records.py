@@ -169,3 +169,10 @@ def test_a_line_composed_already_gives_the_record_its_escaped_or_decomposed_line
     )
     assert (first.key, first.title, first.chunks) == (second.key, second.title, second.chunks)
     assert first.text == second.text == "# T\n\nZ\u00fcrich body"
+
+
+@pytest.mark.parametrize("empty", ["null", '""'])
+def test_an_empty_id_leaves_the_record_its_other_id(empty: str) -> None:
+    found = record_of(f'{{"id": {empty}, "_id": "x1", "text": "t"}}', 7, Chosen())
+    assert isinstance(found, Document)
+    assert found.key == "x1"

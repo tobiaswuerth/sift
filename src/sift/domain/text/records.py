@@ -71,8 +71,7 @@ def _key(written: FieldValue, line: int) -> str | None:
 
 
 def _keyed_by_line(document: Document, chosen: Chosen) -> bool:
-    named = next((name for name in ID_FIELDS if name in document.fields), None)
-    return chosen.id is None and (named is None or document.fields[named] in (None, ""))
+    return chosen.id is None and _id_field(document.fields) is None
 
 
 def used_twice(document: Document, holder: Document | None, chosen: Chosen) -> str:
@@ -83,10 +82,14 @@ def used_twice(document: Document, holder: Document | None, chosen: Chosen) -> s
     return f"id {document.key} used twice"
 
 
+def _id_field(found: Mapping[str, FieldValue]) -> str | None:
+    return next((name for name in ID_FIELDS if found.get(name) not in (None, "")), None)
+
+
 def record(found: Mapping[str, FieldValue], line: int, chosen: Chosen) -> Document | SkippedLine:
     if chosen.id is not None and found.get(chosen.id) in (None, ""):
         return SkippedLine(line, f"no id: it holds no {chosen.id}")
-    id_field = chosen.id or next((name for name in ID_FIELDS if name in found), None)
+    id_field = chosen.id or _id_field(found)
     named = _key(found.get(id_field) if id_field else None, line)
     if named is None:
         return SkippedLine(line, NOT_A_KEY)
