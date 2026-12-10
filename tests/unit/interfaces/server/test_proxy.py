@@ -324,3 +324,13 @@ def test_a_message_too_long_or_with_a_number_past_json_is_refused_under_its_own_
     assert set(found) == {5, None}
     assert cast("Message", found[5]["error"])["code"] == -32600
     assert cast("Message", found[None]["error"])["code"] == -32700
+
+
+def test_a_message_nested_too_deep_to_read_is_answered_as_unreadable_and_the_next_as_ever(settings: Settings) -> None:
+    deep = b'{"jsonrpc": "2.0", "id": 7, "method": "ping", "x": ' + b"[" * 100_000 + b"]" * 100_000 + b"}"
+    out = io.BytesIO()
+    with running(settings):
+        proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(deep + b"\n", LISTED), out))
+    found = answers(out)
+    assert sorted(found, key=str) == [2, None]
+    assert "nested more than" in str(found[None]["error"])

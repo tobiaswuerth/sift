@@ -15,7 +15,9 @@ from sift.api.errors import Problem, StoreUnavailableError
 from sift.api.events import Noted, Reporter
 from sift.api.serving import Served
 from sift.api.wire import Json
+from sift.domain.text.json_values import deeper_than
 from sift.interfaces.mcp.protocol import MCP_PATH
+from sift.interfaces.server.bodies import MOST_DEPTH
 from sift.interfaces.server.client import BUSY, BUSY_REMEDY, WholeRequests
 from sift.interfaces.server.endpoint import IDLE_SECONDS, Endpoint, ThisSift, readable
 from sift.settings import Settings
@@ -143,6 +145,8 @@ def _finite(text: str) -> float:
 
 
 def _message(body: bytes) -> dict[str, object] | None:
+    if deeper_than(body.decode("utf-8", "replace"), MOST_DEPTH):
+        return None
     try:
         read = cast("object", json.loads(body, parse_float=_finite))
     except ValueError:
