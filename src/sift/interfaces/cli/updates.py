@@ -3,7 +3,6 @@ import importlib.util
 import json
 import re
 import sys
-import tempfile
 import threading
 import time
 import urllib.parse
@@ -15,6 +14,7 @@ from typing import cast
 
 from sift.api.package import PACKAGE
 from sift.interfaces.console.shell import command
+from sift.storage.database import private_bytes
 
 PYPI = f"https://pypi.org/pypi/{PACKAGE}/json"
 STATE = "update.json"
@@ -97,14 +97,7 @@ def known(path: Path) -> Known:
 
 
 def _written(path: Path, state: Known) -> None:
-    text = json.dumps({"checked": state.checked, "latest": state.latest, "failed": state.failed})
-    with tempfile.NamedTemporaryFile("wb", dir=path.parent, prefix=f"{path.name}.", delete=False) as part:
-        part.write(text.encode())
-    try:
-        Path(part.name).replace(path)
-    except OSError:
-        Path(part.name).unlink()
-        raise
+    private_bytes(path, json.dumps({"checked": state.checked, "latest": state.latest, "failed": state.failed}).encode())
 
 
 def _latest(body: bytes) -> str:
