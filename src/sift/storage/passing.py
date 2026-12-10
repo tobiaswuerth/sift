@@ -56,7 +56,7 @@ WHERE (:path IS NULL OR s.path GLOB :path)
              WHERE b.grp = g.grp AND NOT (
                CASE WHEN b.text
                THEN v.type IN ('text', 'integer', 'real')
-                 AND (NOT b.dated OR v.type <> 'text' OR v.value GLOB '[0-9][0-9][0-9][0-9]*') AND CASE b.op
+                 AND (NOT b.dated OR v.value GLOB '[0-9][0-9][0-9][0-9]*') AND CASE b.op
                  WHEN '<' THEN substr(v.value, 1, b.len) < b.value
                  WHEN '<=' THEN substr(v.value, 1, b.len) <= b.value
                  WHEN '>' THEN substr(v.value, 1, b.len) > b.value
