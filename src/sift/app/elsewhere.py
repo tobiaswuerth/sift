@@ -5,7 +5,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from sift.api.collections import Audience
-from sift.api.errors import InvalidRequestError, Problem, SiftError
+from sift.api.errors import InvalidRequestError, NotFoundError, Problem, SiftError
 from sift.api.ids import MOST_COLLECTIONS, ChunkId, CollectionId, first_row
 from sift.api.notices import Notice, notice_of
 from sift.api.search import MOST_HITS, Hit, Options, SearchHybrid, SearchKeywords, SearchVectors
@@ -75,7 +75,12 @@ def narrowed(home: Path, request: Options, audience: Audience, *, others: bool) 
         if local or not others:
             raise
         return narrowing(home, _elsewhere_alone(request), (), audience)
-    return narrowing(home, request, scope, audience)
+    try:
+        return narrowing(home, request, scope, audience)
+    except NotFoundError as error:
+        if not others or error.code is not Problem.UNKNOWN_NOTE:
+            raise
+        return replace(narrowing(home, _elsewhere_alone(request), (), audience), ruled_out=len(scope))
 
 
 def _elsewhere_alone(request: Options) -> Options:

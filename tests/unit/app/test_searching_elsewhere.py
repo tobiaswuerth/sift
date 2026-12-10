@@ -10,7 +10,7 @@ from sift.api.collections import (
     DeactivateCollections,
 )
 from sift.api.embedding import EmbedCollections
-from sift.api.errors import InvalidRequestError, Problem
+from sift.api.errors import InvalidRequestError, NotFoundError, Problem
 from sift.api.filters import Filter, Operator
 from sift.api.notices import Notice
 from sift.api.search import SearchHybrid, SearchKeywords, SearchVectors
@@ -342,3 +342,16 @@ def test_collections_another_machine_rules_out_by_the_links_are_counted_here(
             else search(here, SearchKeywords("robot", collections=named, linked_from=linked), watching())
         )
     assert (found.hits, found.searched, found.ruled_out, found.unsearched) == ((), 0, 1, ())
+
+
+def test_a_note_only_another_machine_holds_rules_this_machine_s_collections_out_of_a_search_of_both(
+    there: Settings, here: Path
+) -> None:
+    asked = SearchKeywords("robot", collections=("mine", "laptop:notes"), links_to=("notes/robots.md",))
+    with connected(there, here):
+        found = search(here, asked, watching())
+        with pytest.raises(NotFoundError, match="lies on the machine laptop"):
+            search(here, dataclasses.replace(asked, links_to=("laptop:notes/robots.md",)), watching())
+    assert (found.hits, found.searched, found.ruled_out, found.unsearched) == ((), 0, 2, ())
+    with pytest.raises(NotFoundError, match=r"no note or document 'notes/robots\.md'"):
+        search(here, dataclasses.replace(asked, collections=("mine",)), watching())

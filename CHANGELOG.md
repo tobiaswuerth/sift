@@ -18,8 +18,9 @@ they were read with until their files change; a collection removed and added aga
   and the daily update check keeps the error instead of blaming a timeout.
 - An agent's MCP connection and its `collections` tool no longer wait on connected machines, whose statuses neither
   shows: with one of them down, each start waited up to 10 seconds.
-- A search of another machine's collections alone with `--links-to` or `--linked-from` looks the note up on that
-  machine, not this one.
+- `--links-to` and `--linked-from` look a note up on each machine searched: a search of another machine's collections
+  alone no longer fails for a note this machine lacks, one of both leaves this machine's collections out for it, and
+  those another machine rules out are counted, where the search said "no collections yet".
 - Front matter keeps the quotes a value holds: `title: Say "yes"` and `size: 5"` lost their last quote. The pair
   around a value is dropped, also when it holds apostrophes (`'it's'`), but not when it holds quoted words
   (`"a" and "b"`).
