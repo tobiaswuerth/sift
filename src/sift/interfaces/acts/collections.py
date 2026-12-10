@@ -4,6 +4,7 @@ from sift.api.browsing import Browsed, BrowseFolder
 from sift.api.collections import (
     ActivateCollections,
     AddCollection,
+    Audience,
     CollectionAdded,
     CollectionChanged,
     CollectionRemoved,
@@ -26,7 +27,7 @@ def _add(acting: Acting, request: AddCollection) -> CollectionAdded | Collection
 
 def _status(acting: Acting, request: ShowStatus) -> Status:
     home, shown = acting.settings.home, collections.status(acting.settings.home, request, audience=acting.audience)
-    if request.names:
+    if request.names or acting.audience is Audience.AGENTS:
         return shown
     return replace(shown, machines=sharing.machine_statuses(home, acting.machines, acting.audience))
 
