@@ -9,7 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 ## [3.1.1] - 2026-12-10
 
 Fixes found by a review of the whole codebase; stores need no upgrade. Notes and records read before keep the fields
-they were read with until their files change; `sift rm` and `sift add` of a collection read all of it anew.
+they were read with until their files change; a collection removed and added again is read anew by `sift index`.
 
 ### Fixed
 
