@@ -206,13 +206,24 @@ def test_a_file_whose_reader_processes_end_twice_before_they_begin_it_ends_the_r
     assert multiprocessing.active_children() == []
 
 
+LATER_SECONDS = 60.0
+
+
+def standing_until_marked(folder: Path, marks: int) -> Callable[[], float]:
+    def clock() -> float:
+        return LATER_SECONDS if len(list(folder.iterdir())) >= marks else 0.0
+
+    return clock
+
+
 def test_a_file_whose_reader_processes_end_before_they_begin_it_on_either_side_of_a_hang_ends_the_reading(
     tmp_path: Path,
 ) -> None:
     doomed = ToRead(Path("hang.pdf"), 10, 1 << 20, IdentityEndingOnOddTries(1, 1, tmp_path), TitleFrom.HEADING)
+    hung_once_the_second_began = standing_until_marked(tmp_path, 2)
     with (
         pytest.raises(ReaderFailedError, match=r"reader processes ended twice before they began reading hang\.pdf"),
-        sandboxed(plainly(misbehaving), HASTY) as reading,
+        sandboxed(plainly(misbehaving), HASTY, clock=hung_once_the_second_began) as reading,
     ):
         _ = list(reading([doomed]))
     assert sorted(each.name for each in tmp_path.iterdir()) == ["1", "2", "3"]
