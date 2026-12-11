@@ -202,6 +202,11 @@ def test_the_readme_names_every_setting_sift_reads() -> None:
     assert [name for name in (*VARIABLES, *READ_ALSO) if f"`{name}`" not in readme] == []
 
 
+def test_the_readme_names_every_command_in_its_table() -> None:
+    commands = section(ROOT / "README.md", "## Commands")
+    assert [name for name in ENTRIES if not re.search(rf"`(?:sift )?{re.escape(name)}[ `]", commands)] == []
+
+
 def section(path: Path, heading: str) -> str:
     return path.read_text(encoding="utf-8").split(f"{heading}\n", 1)[1].split("\n## ", 1)[0]
 
