@@ -115,10 +115,11 @@ fields exist.
 | `sift activate`, `deactivate NAME ...` | Take collections into searches again, or leave them out |
 | `sift move [NAME ...] FOLDER` | Move the stores of collections, or of all, to another folder or drive |
 | `sift rm NAME` | Remove a collection and its store; its files stay |
-| `sift serve [--port N] [--stdio] [--idle-exit S]` | The home process: MCP, the UI under `/ui`, and your commands, on 127.0.0.1 (port 8765) |
+| `sift serve [--port N] [--stdio] [--idle-exit S] [--plain]` | The home process: MCP, the UI under `/ui`, and your commands, on 127.0.0.1 (port 8765); in a terminal, a live panel of its queries, machines and jobs |
 | `sift ui [--no-browser]` | Search, browse and read in your browser |
 | `sift jobs [--stop JOB]` | What `sift serve` does in the background, such as an agent's reindex |
-| `sift worker [--port N] [--host H]` | Embed, rerank and read scans on this machine for other machines (port 8766) |
+| `sift top` | Watch what a `sift serve` running elsewhere and its worker do, live, until Ctrl+C |
+| `sift worker [--port N] [--host H] [--plain]` | Embed, rerank and read scans on this machine for other machines (port 8766); in a terminal, a live panel of its work |
 | `sift share`, `unshare NAME ...` | Let machines connected to this home search collections, served by `sift serve --host H` (port 8767) |
 | `sift connect NAME ADDRESS`, `disconnect NAME` | Search another machine's shared collections with this one's, as `NAME:COLLECTION` |
 | `sift import [--home FOLDER] [-c NAME]` | Bring in the collections of an older home, their vectors kept ([Updating](#updating)) |
