@@ -7,6 +7,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 from sift.api.errors import InvalidRequestError
 from sift.api.fields import Fields
@@ -18,8 +20,10 @@ from sift.domain.query.filters import UNLINKED, Linked, LinkFilter, condition
 from sift.domain.text.front_matter import front_matter
 from sift.interfaces.cli.written import written
 from sift.storage.database import Reading
+from sift.storage.field_names import fields_lacked
 from sift.storage.passing import Passing, reads_quotes
 from sift.storage.store import create_store, open_store
+from tests.examples import few
 
 ANY, NONE = Operator.ANY, Operator.NONE
 PAPERS: dict[str, Fields] = {
@@ -61,6 +65,7 @@ def passing(
         every = np.arange(len(names), dtype=np.int64)[::-1]
         let = Passing(Reading(database), found).checked(every)
         assert sorted(names[chunk] for chunk in ints(every[let])) == listed
+        assert not fields_lacked(Reading(database), found.needed) or listed == []
         return listed
 
 
@@ -314,3 +319,31 @@ def test_a_bound_written_as_a_date_passes_over_values_that_do_not_start_with_a_y
     assert passing(kept, [one("d", Operator.BELOW, "2024-06-15")]) == ["bare"]
     assert passing(kept, [one("d", Operator.ABOVE, "c")]) == ["draft", "unknown"]
     assert passing(kept, [one("d", Operator.AT_LEAST, "999-01")]) == ["draft", "early", "unknown"]
+
+
+NAMES = st.sampled_from(["a", "b", "c", "a\N{NULL}b"])
+ASKED = st.sampled_from(["a", "b", "d", "a\N{NULL}b", "a\N{NULL}c", "d\N{NULL}"])
+VALUES = st.sampled_from([1, 2, 2.5, "1", "2024-06", "x", True, False])
+HELD = st.dictionaries(NAMES, st.one_of(VALUES, st.lists(VALUES, max_size=2)), max_size=3)
+SET_FILTERS = st.builds(
+    Filter,
+    ASKED,
+    st.sampled_from([ANY, NONE]),
+    st.lists(VALUES, min_size=1, max_size=2).map(tuple),
+)
+RANGES = st.builds(
+    Filter,
+    ASKED,
+    st.sampled_from([Operator.BELOW, Operator.AT_MOST, Operator.ABOVE, Operator.AT_LEAST]),
+    st.tuples(st.sampled_from([1, 2, "2024", "x"])),
+)
+
+
+@few(40)
+@example([{"a\N{NULL}b": 1}], [Filter("a", ANY, (1,))])
+@example([{"a": 1}], [Filter("a\N{NULL}b", Operator.AT_LEAST, (1,))])
+@given(st.lists(HELD, max_size=4), st.lists(st.one_of(SET_FILTERS, RANGES), min_size=1, max_size=3))
+def test_no_document_passes_a_filter_that_needs_a_field_no_document_holds(
+    held: list[Fields], filters: list[Filter]
+) -> None:
+    passing({f"{at}.md": fields for at, fields in enumerate(held)}, filters)

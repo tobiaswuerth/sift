@@ -46,8 +46,9 @@ FILTERS = (
     'only documents whose front matter passes every filter, each {"field", "operator", "values"} with an operator '
     "of =, !=, <, <=, >, >=. = with several values: any of them; != : none of them, and documents without the field "
     'pass. A list field matches when it holds a value; 2024 and "2024" match alike; dates compare at the precision '
-    'given ("<=" "2024" covers all of 2024). E.g. [{"field": "year", "operator": ">=", "values": [2024]}, '
-    '{"field": "tags", "operator": "=", "values": ["ml", "nlp"]}]'
+    'given ("<=" "2024" covers all of 2024). E.g. [{"field": "created", "operator": ">=", "values": [2024]}, '
+    '{"field": "tags", "operator": "=", "values": ["ml", "nlp"]}]; '
+    "`collections` names the fields each collection holds"
 )
 KIND = (
     "similar (default): documents closest in meaning to it; links: the links it holds and where each leads; "

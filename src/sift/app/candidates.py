@@ -4,6 +4,8 @@ from functools import partial
 from pathlib import Path
 
 from sift.api.collections import Audience
+from sift.api.errors import Problem
+from sift.api.notices import Notice
 from sift.api.search import Hit, SearchHybrid, SearchKeywords, SearchResult, SearchVectors
 from sift.api.sharing import CandidatesFound, FindCandidates, SharedCandidate
 from sift.app import query, searching
@@ -16,6 +18,7 @@ from sift.app.vsearch import vsearch
 from sift.inference.models import Models
 
 EVERY_FIELD = ("*",)
+NOTHING_MISSED = frozenset({Problem.FIELD_NOT_HELD})
 
 
 def _asked[R: (SearchKeywords, SearchVectors, SearchHybrid)](kind: type[R], request: FindCandidates) -> R:
@@ -40,9 +43,13 @@ def _candidate(hit: Hit, cosine: float | None = None) -> SharedCandidate:
     )
 
 
+def _missing(*notices: Notice) -> tuple[Notice, ...]:
+    return tuple(each for each in notices if each.code not in NOTHING_MISSED)
+
+
 def _ranked(result: SearchResult, model: str | None = None) -> CandidatesFound:
     found = tuple(_candidate(hit) for hit in result.hits)
-    left_out = (*result.unsearched, *result.left_out)
+    left_out = _missing(*result.unsearched, *result.left_out)
     return CandidatesFound(found, model, result.searched, result.partial, len(found), left_out, result.ruled_out)
 
 
@@ -64,7 +71,7 @@ def _hybrid(home: Path, request: FindCandidates, models: Models, watching: Watch
         got = despite_losses(partial(query.gathered, stores, vector, hybrid, request.candidates))
         despite_losses(stores.closed)
         found = tuple(_gathered(each, got.cosines) for each in got.candidates)
-        left_out = (*stores.unsearched, *stores.left_out)
+        left_out = _missing(*stores.unsearched, *stores.left_out)
         model = models.name if embedded else None
         cut = got.cut or stores.cut
         return CandidatesFound(found, model, len(stores.searching), cut, got.deepest, left_out, stores.ruled_out)

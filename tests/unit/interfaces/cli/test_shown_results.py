@@ -43,10 +43,10 @@ def test_a_page_ranked_anew_says_it_may_repeat_or_skip_results_and_how_to_page_c
     assert len(hits(dataclasses.replace(found, ranked_anew=False), 0.25, "linux", PLAIN).messages) == 1
 
 
-def test_stores_ruled_out_by_the_links_are_said_apart_from_those_searched() -> None:
+def test_stores_ruled_out_by_the_filters_are_said_apart_from_those_searched() -> None:
     dot = "  \N{MIDDLE DOT}  "
     found = SearchResult((), 1, (), ruled_out=2, scored_by="keywords")
-    said = dot.join(("no matches", "keyword", "1 collection, 2 ruled out by the links", "250 ms"))
+    said = dot.join(("no matches", "keyword", "1 collection, 2 ruled out by the filters", "250 ms"))
     assert hits(found, 0.25, "linux", PLAIN).messages == (said,)
     assert hits(dataclasses.replace(found, searched=0), 0.25, "linux", PLAIN).messages[0].startswith("no matches")
 

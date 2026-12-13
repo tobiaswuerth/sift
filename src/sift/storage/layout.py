@@ -1,5 +1,24 @@
-from sift.storage.migrations import Migration
+from sift.storage.migrations import Migration, Older
 from sift.storage.texts import BLOCK
+
+FIELD_NAMES = Migration(
+    (
+        "CREATE TABLE field_names(name TEXT PRIMARY KEY) STRICT, WITHOUT ROWID",
+        """INSERT OR IGNORE INTO field_names(name)
+           SELECT DISTINCT CASE WHEN instr(f.key, char(0)) THEN substr(f.key, 1, instr(f.key, char(0)) - 1)
+                                ELSE f.key END
+           FROM documents d, json_each(d.fields) f WHERE typeof(f.key) = 'text'""",
+        """CREATE TRIGGER field_names_added AFTER INSERT ON documents
+           BEGIN INSERT OR IGNORE INTO field_names(name)
+                 SELECT CASE WHEN instr(key, char(0)) THEN substr(key, 1, instr(key, char(0)) - 1) ELSE key END
+                 FROM json_each(NEW.fields) WHERE typeof(key) = 'text'; END""",
+        """CREATE TRIGGER field_names_changed AFTER UPDATE OF fields ON documents
+           BEGIN INSERT OR IGNORE INTO field_names(name)
+                 SELECT CASE WHEN instr(key, char(0)) THEN substr(key, 1, instr(key, char(0)) - 1) ELSE key END
+                 FROM json_each(NEW.fields) WHERE typeof(key) = 'text'; END""",
+    ),
+    Older.WRITES,
+)
 
 LAYOUT: tuple[Migration, ...] = (
     Migration(
@@ -182,4 +201,5 @@ LAYOUT: tuple[Migration, ...] = (
                      SELECT OLD.chunk WHERE EXISTS (SELECT 1 FROM chunks WHERE id = OLD.chunk); END""",
         )
     ),
+    FIELD_NAMES,
 )

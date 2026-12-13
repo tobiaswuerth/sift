@@ -17,7 +17,7 @@ MOST_VALUES = 100_000
 WHOLE = re.compile("-?[0-9]+")
 FILTER_REMEDY = (
     "give a field, an operator (=, !=, <, <=, >, >=) and values, "
-    'e.g. {"field": "year", "operator": ">=", "values": [2024]}'
+    'e.g. {"field": "created", "operator": ">=", "values": [2024]}'
 )
 
 

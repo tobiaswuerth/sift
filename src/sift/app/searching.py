@@ -26,6 +26,7 @@ from sift.app.resident import (
     Snapshot,
     decoded_each_search,
 )
+from sift.app.ruling import RuledOut, ruled_out
 from sift.app.sharing import Machines
 from sift.domain.codec.codes import packed
 from sift.domain.query import fields as shown
@@ -319,7 +320,7 @@ def _out_of_time(held: Open, one: Collection, wants: Wants, expired: Expired) ->
     return True
 
 
-def _searching(one: Collection, asked: Narrowing, wants: Wants) -> Searching | None:
+def _searching(one: Collection, asked: Narrowing, wants: Wants) -> Searching | RuledOut:
     resources = ExitStack()
     with unavailable_if_unusable(one.store):
         try:
@@ -329,9 +330,10 @@ def _searching(one: Collection, asked: Narrowing, wants: Wants) -> Searching | N
             transaction = resources.enter_context(reading(connection, ahead))
             snapshot = snapshot_of(one, file, transaction, wants.codes)
             found = condition_in(asked, one, transaction)
-            if found is not None and found.lets_none:
+            ruled = ruled_out(one.name, transaction, found)
+            if ruled is not None:
                 resources.close()
-                return None
+                return ruled
             allowed = None if found is None else Passing(transaction, found)
             return Searching(one, transaction, *_held(one, transaction, allowed, wants, snapshot), resources)
         except BaseException:
@@ -349,8 +351,9 @@ def opened(cleanup: ExitStack, asked: Narrowing, wants: Wants, expired: Expired 
         except StoreUnavailableError as error:
             held.said(one, error)
             continue
-        if each is None:
+        if isinstance(each, RuledOut):
             held.ruled_out += 1
+            held.left_out += each.notices
             continue
         cleanup.callback(each.resources.close)
         held.searching.append(each)

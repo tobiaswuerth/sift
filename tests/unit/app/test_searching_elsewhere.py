@@ -344,6 +344,20 @@ def test_collections_another_machine_rules_out_by_the_links_are_counted_here(
     assert (found.hits, found.searched, found.ruled_out, found.unsearched) == ((), 0, 1, ())
 
 
+@pytest.mark.parametrize("hybrid", [False, True], ids=["keyword", "hybrid"])
+def test_collections_another_machine_rules_out_by_a_field_none_holds_are_counted_here_not_said_unsearched(
+    there: Settings, here: Path, *, hybrid: bool
+) -> None:
+    named, lacked = ("laptop:notes",), (Filter("nosuch", Operator.AT_LEAST, ("1",)),)
+    with connected(there, here):
+        found = (
+            query(here, SearchHybrid("robot", collections=named, filters=lacked), Hashed(), watching=watching())
+            if hybrid
+            else search(here, SearchKeywords("robot", collections=named, filters=lacked), watching())
+        )
+    assert (found.hits, found.searched, found.ruled_out, found.unsearched) == ((), 0, 1, ())
+
+
 def test_a_note_only_another_machine_holds_rules_this_machine_s_collections_out_of_a_search_of_both(
     there: Settings, here: Path
 ) -> None:
