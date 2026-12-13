@@ -27,7 +27,14 @@ from sift.storage.database import (
 )
 from sift.storage.keyword_meta import keyword_meta
 from sift.storage.layout import LAYOUT
-from sift.storage.migrations import Migration, migrated, readable_version, refuse_lacking, writable_version
+from sift.storage.migrations import (
+    Migration,
+    migrated,
+    only_added,
+    readable_version,
+    refuse_lacking,
+    writable_version,
+)
 from sift.storage.store_files import delete_logs, delete_store
 from sift.storage.unusable import DAMAGED_REMEDY, unavailable_if_unusable
 from sift.storage.writer import sole_writer
@@ -171,7 +178,7 @@ def _read_only_store(
 
 def _for_reading(path: Path, collection: CollectionId, layout: Sequence[Migration] = LAYOUT) -> sqlite3.Connection:
     connection, found = _read_only_store(path, collection, layout)
-    if found >= len(layout):
+    if found >= len(layout) or (marked_read_only(path) and only_added(layout, found)):
         return connection
     connection.close()
     with sole_writer(path, BRINGING_UP_TO_DATE), closing(open_store(path, collection, layout)):

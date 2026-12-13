@@ -13,6 +13,7 @@ from sift.domain.text.links import link_target
 YEAR = re.compile(r"[0-9]{4}")
 
 type SpecValue = str | int | float | bool | list[SpecValue] | dict[str, SpecValue] | None
+type Group = dict[str, SpecValue]
 
 SQLITE_INT = 2**63
 TRUTH_WORDS = MappingProxyType({True: ("true", "True", "TRUE"), False: ("false", "False", "FALSE")})
@@ -30,6 +31,7 @@ class Condition:
     fields: str
     within: str | None = None
     without: str | None = None
+    needed: tuple[str, ...] = ()
 
     @property
     def lets_none(self) -> bool:
@@ -132,7 +134,7 @@ def _linked(filters: list[Filter], operator: Operator, linked: Mapping[LinkFilte
 
 def _group(
     field: str, filters: list[Filter], linked: Mapping[LinkFilter, Sequence[int]], *, reads_quotes: bool
-) -> SpecValue:
+) -> Group:
     ranges = [_range(each) for each in filters if each.operator not in SETS]
     return {
         "path": json_path(field, reads_quotes=reads_quotes),
@@ -142,6 +144,10 @@ def _group(
         "linked_any": None if ranges else _linked(filters, Operator.ANY, linked),
         "linked_none": _linked(filters, Operator.NONE, linked),
     }
+
+
+def _needs_field(group: Group) -> bool:
+    return (group["any"] is not None or bool(group["ranges"])) and group["linked_any"] is None
 
 
 def condition(
@@ -156,10 +162,12 @@ def condition(
     asked = gathered(tuple(filters))
     if not path and not asked and linked.within is None and not linked.without:
         return None
+    names = list(dict.fromkeys(each.field for each in asked))
     groups = [
         _group(field, [each for each in asked if each.field == field], linked.values, reads_quotes=reads_quotes)
-        for field in dict.fromkeys(each.field for each in asked)
+        for field in names
     ]
+    needed = tuple(field for field, group in zip(names, groups, strict=True) if _needs_field(group))
     kept = None if linked.within is None else json.dumps(sorted(set(linked.within)))
     left = json.dumps(sorted(set(linked.without))) if linked.without else None
-    return Condition(path or None, json.dumps(groups, ensure_ascii=False), kept, left)
+    return Condition(path or None, json.dumps(groups, ensure_ascii=False), kept, left, needed)
