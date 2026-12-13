@@ -6,6 +6,28 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-13
+
+A filter on a field that none of a collection's documents holds rules that collection out at once, where the search
+read the front matter of every document first: minutes for tens of millions. A store is brought up to date when this
+sift first opens it, which reads its documents' front matter once (a few seconds per million documents; a search
+meanwhile leaves that collection out with a notice). An older sift still reads and writes it. A store marked
+read-only is read as it is, and its collection is ruled out by no field until sift may bring it up to date.
+
+### Changed
+
+- A store keeps the name of every front matter field its documents hold. A filter that needs a field, `=` or a range
+  on it, rules a collection out without searching it when none of its documents holds that field, and the answer's
+  `left_out` says so for each such collection, naming up to 20 fields its documents hold; `ruled_out` counts it.
+  `!=` still lets documents without the field pass, and a collection without documents yet is searched as before.
+  Another machine searching the collections this one shares counts those ruled out so among them, without a notice,
+  which an older sift would report as a failure.
+- The summary under a search says how many collections the filters ruled out, links or fields, not "ruled out by the
+  links".
+- The example filter in the description of `search` and `related` over MCP is on `created`, not on `year`, which
+  agents copied onto collections without that field, and the description says that `collections` names the fields
+  each collection holds.
+
 ## [3.3.0] - 2026-12-10
 
 `sift serve` and `sift worker` show what they do, live ([#119](https://github.com/tobiaswuerth/sift/issues/119)).
@@ -465,7 +487,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.3.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.4.0...HEAD
+[3.4.0]: https://github.com/tobiaswuerth/sift/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/tobiaswuerth/sift/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/tobiaswuerth/sift/compare/v3.1.1...v3.2.0
 [3.1.1]: https://github.com/tobiaswuerth/sift/compare/v3.1.0...v3.1.1

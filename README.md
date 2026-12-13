@@ -1,3 +1,5 @@
+![sift: many documents pass ever finer sieves, keyword, semantic and rerank, and the few that match remain, ranked](https://raw.githubusercontent.com/tobiaswuerth/sift/main/docs/images/sift-header.svg)
+
 # sift: local RAG for AI agents
 
 [![CI](https://github.com/tobiaswuerth/sift/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tobiaswuerth/sift/actions/workflows/ci.yml)

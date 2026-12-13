@@ -226,6 +226,8 @@ sift search invoice -f "created>=2024-06" -f "created<2025"      # a range
   date passes over values that don't start with a year (`created: draft`); a number compares with the number a date
   starts with, and passes over text that doesn't start with one (`year: unknown`).
 - Field names are as written in the front matter: `-f journal-ref=Nature`, `-f "date created>=2024"`.
+- A filter that needs a field, `=` or a range on it, rules out a collection none of whose documents holds that
+  field without searching it, and the search names the fields its documents hold.
 - Over MCP, `filters` takes the same, as a list of `{"field": ..., "operator": ..., "values": [...]}`.
 
 A document's title is its `title` field, else its first heading outside code, else its file name (with

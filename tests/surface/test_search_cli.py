@@ -290,3 +290,19 @@ def test_a_page_further_on_numbers_its_results_from_the_offset(settings: Setting
     code, out, _ = ran(settings, "search", "note", "-k", "1", "--offset", "2")
     (head,) = [line.split() for line in out.splitlines() if line[:1] != " "]
     assert (code, head[0], head[1:]) == (0, "3", heads[2][1:])
+
+
+def test_a_filter_on_a_field_no_note_holds_rules_the_notes_out_and_says_which_fields_they_hold(
+    settings: Settings, notes: Path
+) -> None:
+    (notes / "dated.md").write_text("---\npublished: 2024-03-01\n---\nChatbots answer.\n", encoding="utf-8")
+    indexed_notes(settings, notes)
+    assert ran(settings, "index")[0] == 0
+    code, out, err = ticking(settings, "search", "chatbots", "-f", "year>=2023")
+    dot = "  \N{MIDDLE DOT}  "
+    assert (code, out) == (0, "")
+    assert err.splitlines() == [
+        " note  notes: none of its documents holds the field 'year'",
+        "  fix  filter on a field they hold: published",
+        dot.join(("no matches", "keyword", "0 collections, 1 ruled out by the filters", "250 ms")),
+    ]

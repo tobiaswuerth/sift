@@ -43,6 +43,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.app.kept_decoded` | `ENTRY_BYTES` | `512` |
 | `sift.app.problems` | `MOST_NAMED` | `3` |
 | `sift.app.questions` | `MOST_QUESTIONS` | `256` |
+| `sift.app.ruling` | `MOST_NAMED_LENGTH` | `100` |
 | `sift.app.scans` | `Scanning.most_pages` | `MOST_PAGES` |
 | `sift.app.vector_candidates` | `MOST_WIDER` | `WIDER**2` |
 | `sift.domain.codec.codes` | `WORD_BYTES` | `8` |

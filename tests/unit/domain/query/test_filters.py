@@ -65,3 +65,27 @@ def test_a_path_written_with_backslashes_is_refused_with_how_to_write_it() -> No
         condition("2024\\*", (), reads_quotes=True)
     remedy = "write the folders of a path in a collection with / between them"
     assert (refused.value.remedy, refused.value.field) == (remedy, "path")
+
+
+def needed(*filters: Filter, linked: Linked | None = None) -> tuple[str, ...]:
+    found = condition(None, filters, reads_quotes=True, linked=linked or Linked())
+    assert found is not None
+    return found.needed
+
+
+def test_a_document_must_hold_the_fields_whose_values_or_ranges_are_asked() -> None:
+    assert needed(one("year", ANY, 2024)) == ("year",)
+    assert needed(one("published", Operator.AT_LEAST, "2023"), one("tags", ANY, "ml", "nlp")) == ("published", "tags")
+    assert needed(one("year", Operator.BELOW, 2025), one("year", Operator.NONE, 2020)) == ("year",)
+
+
+def test_a_document_without_a_field_passes_its_negation_so_that_needs_no_field() -> None:
+    assert needed(one("year", Operator.NONE, 2024)) == ()
+
+
+def test_a_field_asked_for_a_link_needs_no_field_of_its_own() -> None:
+    org = LinkFilter("org", ANY, "Acme AG")
+    linked = Linked({org: [4]})
+    assert needed(one("org", ANY, "[[Acme AG]]"), linked=linked) == ()
+    assert needed(one("org", ANY, "[[Acme AG]]", "Acme"), linked=linked) == ()
+    assert needed(one("org", ANY, "[[Acme AG]]"), one("org", Operator.AT_LEAST, "A"), linked=linked) == ("org",)
