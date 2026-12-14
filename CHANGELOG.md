@@ -6,6 +6,35 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-14
+
+Agents reach what connected machines share as people do, a passage that spells one of the model's special
+tokens is embedded as its text, and `sift embed` leaves a store in the order that makes keyword search fast.
+
+### Added
+
+- The MCP tool `collections` lists what each connected machine shares, as `laptop:notes`, with its documents,
+  passages, embedded passages, front matter fields and links, or why the machine did not answer; it takes such
+  names, and the instructions agents get name them too ([#128](https://github.com/tobiaswuerth/sift/issues/128)).
+- `similar`, `links` and `mentions`, and the MCP tool `related`, take another machine's ids, such as
+  `laptop:notes/a.md`, and are answered there, as `get` is; a collection deactivated here stays out of what they
+  find. A machine shares the front matter fields and link counts of its collections. A machine on an older sift
+  refuses them, and an older sift still reads what a newer one shares.
+
+### Changed
+
+- `sift embed` puts a store in its topical order and remakes its keyword index once the passages given vectors
+  since its last order are more than a fifth of all, as only the next `sift index` did
+  ([#130](https://github.com/tobiaswuerth/sift/issues/130)). Its output shows the order and the remake as phases
+  of their own.
+
+### Fixed
+
+- A passage that spells one of the embedding model's special tokens or media markers, such as `<|image|>` or
+  `<|audio|>`, no longer stops `sift embed` ("Found 2 <|image|> tokens in the text but no images were passed"),
+  and no longer reaches the model as a control token: the model reads it as text
+  ([#129](https://github.com/tobiaswuerth/sift/issues/129)). Vectors made before stay as they are.
+
 ## [3.5.0] - 2026-12-14
 
 OCR reads scans about 20 times as fast on a GPU: up to 8 pages at once, each step of all of them in one go, where
@@ -512,7 +541,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.5.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.6.0...HEAD
+[3.6.0]: https://github.com/tobiaswuerth/sift/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/tobiaswuerth/sift/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/tobiaswuerth/sift/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/tobiaswuerth/sift/compare/v3.2.0...v3.3.0
