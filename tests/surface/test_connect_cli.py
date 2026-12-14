@@ -129,8 +129,8 @@ def test_a_search_finds_in_what_a_connected_machine_shares_and_get_and_related_r
         write(far / "notes" / "b.md", "# Vacuum\n\nThe robot vacuum works again, see [[a]].\n")
         indexed(there.home)
         embed(there.home, EmbedCollections(), quiet, Hashed())
-        code, alike = answered(settings, "similar", "laptop:notes/a.md")
-        assert (code, alike["hits"]) == (0, [])
+        code, refused = answered(settings, "similar", "laptop:notes/a.md")
+        assert (code, cast("Answer", refused["error"])["code"]) == (2, "inactive_collection")
         assert ran(settings, "activate", "laptop:notes")[0] == 0
         code, alike = answered(settings, "similar", "laptop:notes/a.md")
         assert (code, [one["id"] for one in cast("list[Answer]", alike["hits"])]) == (0, ["laptop:notes/b.md"])

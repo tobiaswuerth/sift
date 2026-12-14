@@ -6,7 +6,7 @@ import pytest
 
 from sift.api.collections import AddCollection, Audience, MachineStatus, SharedCollection, ShowStatus
 from sift.api.documents import Documents, GetDocuments
-from sift.api.errors import NotFoundError, Problem, StoreUnavailableError
+from sift.api.errors import InvalidRequestError, NotFoundError, Problem, StoreUnavailableError
 from sift.api.links import FindMentions, FindSimilar, LinkIn, LinkOut, Links, ShowLinks
 from sift.api.search import Hit, SearchResult
 from sift.api.sharing import CandidatesFound, ConnectMachine, FindCandidates, NamedMachine
@@ -53,6 +53,8 @@ class Holding(Machines):
         self, machine: NamedMachine, request: FindSimilar | FindMentions, audience: Audience
     ) -> SearchResult:
         self.asked.append(request)
+        if request.id == "notes/gone.md":
+            raise NotFoundError("no note or document 'notes/gone.md'", "search for it", "id")
         return SearchResult((hit("notes", "b.md"), hit("diary", "c.md")), 2, (), scored_by="vectors")
 
     @override
@@ -94,6 +96,29 @@ def test_similar_and_mentions_of_a_document_on_another_machine_are_found_there(h
     mentioned = searched_there(home, FindMentions("laptop:notes/a.md"), machines, Audience.PEOPLE)
     assert mentioned is not None
     assert [each.id for each in mentioned.hits] == ["laptop:notes/b.md"]
+
+
+def test_what_another_machine_refuses_names_the_document_as_asked_here(home: Path) -> None:
+    with pytest.raises(NotFoundError) as refused:
+        searched_there(home, FindSimilar("laptop:notes/gone.md"), Holding(), Audience.AGENTS)
+    assert (refused.value.message, refused.value.remedy, refused.value.field) == (
+        "no note or document 'laptop:notes/gone.md'",
+        "search for it",
+        "id",
+    )
+
+
+def test_a_document_of_a_collection_deactivated_here_is_refused_as_one_of_this_machine_would_be(
+    home: Path,
+) -> None:
+    switch_elsewhere(home, ("laptop:notes",), active=False)
+    for asked in (
+        lambda: searched_there(home, FindMentions("laptop:Notes/a.md"), Holding(), Audience.AGENTS),
+        lambda: links_there(home, ShowLinks("laptop:notes/a.md"), Holding(), Audience.AGENTS),
+    ):
+        with pytest.raises(InvalidRequestError) as refused:
+            asked()
+        assert refused.value.code is Problem.INACTIVE_COLLECTION
 
 
 def test_the_links_of_a_note_on_another_machine_are_read_there(home: Path) -> None:

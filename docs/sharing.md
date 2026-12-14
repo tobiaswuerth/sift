@@ -54,9 +54,9 @@ it lies on.
   model, and else scores its passages anew with this machine's model. A keyword search ranks by each machine's own
   scores, which weigh rare words by that machine's collections.
 - `get laptop:notes/a.md` reads a document there, and `similar`, `links` and `mentions` of it are found there, on
-  that machine's own vectors and links; what they find there in a collection deactivated here is left out. A
-  machine on a sift older than 3.6 refuses them. `browse` reads this machine's collections alone, and says so for
-  another machine's ids.
+  that machine's own vectors and links. Of a collection deactivated here they are refused, as for one of this
+  machine's own, and what they find in one is left out. A machine on a sift older than 3.6 refuses them.
+  `browse` reads this machine's collections alone, and says so for another machine's ids.
 - Agents see what connected machines share: the MCP tool `collections` lists each collection as `laptop:notes`,
   with its documents, passages, front matter fields and links, or why its machine did not answer, and takes such
   names; the instructions agents get at the start name them too.

@@ -17,9 +17,10 @@ tokens is embedded as its text, and `sift embed` leaves a store in the order tha
   passages, embedded passages, front matter fields and links, or why the machine did not answer; it takes such
   names, and the instructions agents get name them too ([#128](https://github.com/tobiaswuerth/sift/issues/128)).
 - `similar`, `links` and `mentions`, and the MCP tool `related`, take another machine's ids, such as
-  `laptop:notes/a.md`, and are answered there, as `get` is; a collection deactivated here stays out of what they
-  find. A machine shares the front matter fields and link counts of its collections. A machine on an older sift
-  refuses them, and an older sift still reads what a newer one shares.
+  `laptop:notes/a.md`, and are answered there, as `get` is; a collection deactivated here is refused, as one of
+  this machine's own is, and stays out of what they find. A machine shares the front matter fields and link counts
+  of its collections. A machine on an older sift refuses them, and an older sift still reads what a newer one
+  shares.
 
 ### Changed
 

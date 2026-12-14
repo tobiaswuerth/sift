@@ -66,6 +66,8 @@ def _shared_lines(machine: MachineStatus, most_fields: int) -> list[str]:
         said = f"- {machine.name}{SEPARATOR}{one.name} (on {machine.name}): {counted(one.documents, 'document')}"
         if one.fields and most_fields:
             said += f"; front matter: {_fields(one.fields, most_fields)}"
+        if one.links:
+            said += f"; {counted(one.links, 'link')}, {one.unresolved:,} unresolved"
         lines.append(said)
     return lines
 

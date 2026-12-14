@@ -64,7 +64,7 @@ def test_the_instructions_name_what_connected_machines_share_and_who_does_not_an
     said = instructions(CONNECTED)
     lines = (
         LISTED,
-        "- laptop:notes (on laptop): 3 documents; front matter: tags, created",
+        "- laptop:notes (on laptop): 3 documents; front matter: tags, created; 5 links, 1 unresolved",
         "- tablet (https://tablet:8767), a connected machine: it sleeps",
     )
     assert said.endswith("\n".join(lines))
