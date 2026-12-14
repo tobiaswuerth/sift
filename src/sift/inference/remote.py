@@ -35,6 +35,7 @@ from sift.remote.pinned import (
 from sift.remote.pulses import never_silent
 
 MOST_TEXTS = 256
+MOST_WORKER_BODY = 32 << 20
 INFO = "/"
 EMBED = "/embed"
 RERANK = "/rerank"

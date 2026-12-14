@@ -12,6 +12,8 @@ from sift.domain.text.scans import (
     DPI,
     LONGEST,
     LOOP_LINES,
+    LOOP_TOKEN_PERIOD,
+    LOOP_TOKENS,
     OCR_FIELD,
     POINTS_AN_INCH,
     SHORTEST,
@@ -20,7 +22,9 @@ from sift.domain.text.scans import (
     page_scale,
     read_scan,
     reads_skipped,
+    tokens_looping,
     without_loop,
+    without_token_loop,
     worth_reading,
 )
 
@@ -130,3 +134,38 @@ def test_a_scan_read_takes_its_text_its_title_from_its_property_or_heading_and_n
     assert (read_scan(titled, ["# Lieferschein"], "m") or scan).title == "Delivery note"
     assert (read_scan(scan, ["plain words"], "m") or titled).title == "scan"
     assert read_scan(scan, ["", "  \n"], "m") is None
+
+
+def test_tokens_that_repeat_one_period_over_their_last_stretch_loop_and_are_cut_to_one_period() -> None:
+    period = [5, 6, 7]
+    looped = [1, 2, 3, *period * (LOOP_TOKENS // len(period) + 1)]
+    assert tokens_looping(looped)
+    assert without_token_loop(looped) == [1, 2, 3, *period]
+
+
+def test_tokens_repeat_in_a_loop_of_up_to_64_and_over_the_last_256() -> None:
+    assert tokens_looping(list(range(64)) * 4)
+    assert not tokens_looping(list(range(65)) * 4)
+    assert not tokens_looping([0, *[7] * 255])
+    assert tokens_looping([0, *[7] * 256])
+
+
+def test_tokens_too_few_or_with_too_long_a_period_do_not_loop_and_stay_whole() -> None:
+    short = [9] * (LOOP_TOKENS - 1)
+    long_period = list(range(LOOP_TOKEN_PERIOD + 1)) * (LOOP_TOKENS // LOOP_TOKEN_PERIOD + 1)
+    assert not tokens_looping(short)
+    assert not tokens_looping(long_period)
+    assert without_token_loop(short) == short
+    assert without_token_loop(long_period) == long_period
+
+
+@given(st.lists(st.integers(0, 3), max_size=40), st.lists(st.integers(0, 3), min_size=1, max_size=LOOP_TOKEN_PERIOD))
+def test_a_token_loop_is_cut_where_its_period_first_began_and_keeps_one_period(
+    before: list[int], period: list[int]
+) -> None:
+    looped = before + period * (LOOP_TOKENS // len(period) + 2)
+    kept = without_token_loop(looped)
+    assert tokens_looping(looped)
+    assert not tokens_looping(kept)
+    assert looped[: len(kept)] == kept
+    assert len(kept) <= len(before) + len(period)

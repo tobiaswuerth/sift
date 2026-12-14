@@ -34,11 +34,13 @@ only computes; the machine using it keeps the stores and the files.
 
 - `sift embed` sends the passages to the worker, 256 at a time, and stores the vectors it returns. Searches embed their
   queries and rerank there too, and so does `sift serve`, so the machine using the worker never loads those models.
-- `sift index` and `reindex` send each page of a scan to the worker, as a picture, one at a time. The worker reads it
-  with its OCR model, on its GPU if it has one, else on its CPU, beside its embedding and reranking, which a page being
-  read does not hold up. A scan the worker cannot read now is read again by the next `sift index`, never on the machine
-  using the worker. A page it refuses or fails on leaves that scan alone for then; a worker out of reach, refusing the
-  key or with its GPU's memory taken is asked no more until then. A scan's text names the worker's OCR model.
+- `sift index` and `reindex` send the pages of a scan to the worker as pictures, up to 32 in one request, or one if
+  the worker reads on its CPU; then it reads up to the first 50 pages of a scan, as it does with a worker of an older
+  sift, which is sent one page a request. The worker reads them together with its OCR model, on its GPU if it has one,
+  else on its CPU, beside its embedding and reranking, which pages being read do not hold up. A scan the worker cannot
+  read now is read again by the next `sift index`, never on the machine using the worker. A page it refuses or fails
+  on leaves that scan alone for then; a worker out of reach, refusing the key or with its GPU's memory taken is asked
+  no more until then. A scan's text names the worker's OCR model.
 - The worker sees the texts it embeds and reranks and the pages it reads, but no store and no files. It sizes its
   batches to its GPU and frees the GPU after 5 idle minutes, as `sift serve` does.
 - It keeps at most 384 connections open and closes those past them as they come, so that idle connections, which need
@@ -75,13 +77,13 @@ machines with the old key are then refused.
 
 HTTPS with the worker's own certificate, pinned by its fingerprint, and `Authorization: Bearer <token>` on every
 request; a request with a wrong or missing token, on any path, is refused (401) and its connection closed. The worker
-embeds and reranks one request at a time, and reads one page at a time beside them. A request body holds at most 32 MiB,
-and at most 256 texts; more is refused (413), and a body of another shape too (400).
+embeds and reranks one request at a time, and reads the pages of one request at a time beside them. A request body
+holds at most 32 MiB, and at most 256 texts; more is refused (413), and a body of another shape too (400).
 
 | Request | Answer |
 |---|---|
-| `GET /` | JSON: the embedding `model` at its commit, the vectors' `width`, the `reranker`, sift's `version`, the `recipe` of how passages become embedding input, and the `ocr` model |
+| `GET /` | JSON: the embedding `model` at its commit, the vectors' `width`, the `reranker`, sift's `version`, the `recipe` of how passages become embedding input, the `ocr` model, and `ocr_pages`, how many pages one `POST /ocr` may hold (32 on a GPU, 1 on the CPU) |
 | `POST /embed` with `{"texts": [...], "query": false}` | The vectors as raw fp16, one row per text |
 | `POST /rerank` with `{"query": "...", "texts": [...]}` | The raw scores, `{"scores": [...]}` |
 | `GET /board` | JSON: what its panel shows: the `model`, whether it is `resting`, the `work` in flight (`kind`, `running`, `asked_by`), what was `done` and `failed` in the last hour, and the `clients` it heard from (`address`, seconds since `heard`) |
-| `POST /ocr` with `{"picture": "<base64>"}`: one page as sift pictures it, an 8-bit RGB PNG at most 1,540 pixels a side, of header, data and end chunks alone | The page's text as Markdown, `{"text": "..."}`; another picture is refused (400), and a page the worker cannot read now, its GPU's memory taken, too (503) |
+| `POST /ocr` with `{"pictures": ["<base64>", ...]}`: up to `ocr_pages` pages as sift pictures them, each an 8-bit RGB PNG at most 1,540 pixels a side, of header, data and end chunks alone | The pages' texts as Markdown, in order, `{"texts": [...]}`; more pages are refused (413), a request with another picture among them too (400), and pages the worker cannot read now, its GPU's memory taken, too (503). `{"picture": "<base64>"}`, one page as older sifts send it, is answered `{"text": "..."}` |

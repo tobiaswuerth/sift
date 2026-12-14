@@ -1,19 +1,23 @@
+import base64
 import json
 import re
 import threading
 from collections.abc import Generator
 from importlib.metadata import version
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from sift.api.errors import ModelUnavailableError
 from sift.api.serving import MachineAddress
 from sift.domain.text.embedding import RECIPE
 from sift.inference.hub import OCR_MODEL
 from sift.inference.loading import PageFailedError
-from sift.inference.remote import FAILED_REMEDY
-from sift.inference.worker_ocr import OCR_ANSWER_SECONDS, RemoteOcr, remote_ocr
+from sift.inference.remote import FAILED_REMEDY, MOST_WORKER_BODY
+from sift.inference.worker_ocr import OCR_ANSWER_SECONDS, RemoteOcr, remote_ocr, requests_of
 from sift.interfaces.server.keys import worker_key
 from sift.remote.pinned import ANSWER_SECONDS, REACH_REMEDY, WAITS, Waits
 from sift.settings import Settings
@@ -30,9 +34,13 @@ def unreached() -> MachineAddress:
     return MachineAddress(LOOPBACK, nobody_listens(), "t", "p")
 
 
+def encoded(*pictures: bytes) -> list[str]:
+    return [base64.b64encode(each).decode() for each in pictures]
+
+
 @pytest.fixture
 def reader(lent_settings: Settings) -> Generator[tuple[RemoteOcr, FakePages]]:
-    pages = FakePages()
+    pages = FakePages(pages_a_request=2)
     with working(lent_settings, Hashed(), pages=pages) as worker:
         made = RemoteOcr(worker.address, VERSION)
         try:
@@ -41,13 +49,92 @@ def reader(lent_settings: Settings) -> Generator[tuple[RemoteOcr, FakePages]]:
             made.close()
 
 
-def test_pages_are_read_on_the_worker_one_by_one_in_order_with_the_model_it_names(
+def test_pages_are_read_on_the_worker_as_many_at_once_as_it_takes_in_order_with_the_model_it_names(
     reader: tuple[RemoteOcr, FakePages],
 ) -> None:
     remote, pages = reader
-    assert remote.model == OCR_MODEL
-    assert remote.pages_text([FIRST, SECOND]) == [f"read {len(FIRST)} bytes", f"read {len(SECOND)} bytes"]
-    assert (remote.pages_text([]), pages.read) == ([], [FIRST, SECOND])
+    assert (remote.model, remote.pages_at_once) == (OCR_MODEL, 2)
+    texts = [f"read {len(FIRST)} bytes", f"read {len(SECOND)} bytes", f"read {len(FIRST)} bytes"]
+    assert remote.pages_text([FIRST, SECOND, FIRST]) == texts
+    assert (remote.pages_text([]), pages.read, pages.batches) == ([], [FIRST, SECOND, FIRST], [2, 1])
+
+
+def test_pages_are_sent_in_requests_the_worker_s_body_limit_holds(lent_settings: Settings) -> None:
+    pages = FakePages(pages_a_request=32)
+    most = len(json.dumps({"pictures": encoded(FIRST, SECOND)}))
+    with working(lent_settings, Hashed(), pages=pages) as worker:
+        remote = RemoteOcr(worker.address, VERSION, most_body=most)
+        try:
+            assert len(remote.pages_text([FIRST, SECOND, FIRST, SECOND, FIRST])) == 5
+            remote.most_body = most - 1
+            assert len(remote.pages_text([FIRST, SECOND])) == 2
+        finally:
+            remote.close()
+    assert pages.batches == [2, 2, 1, 1, 1]
+    assert MOST_WORKER_BODY == 32 << 20
+
+
+@given(
+    st.lists(st.text("AB", min_size=1, max_size=40), max_size=30),
+    st.integers(1, 6),
+    st.integers(0, 200),
+)
+def test_requests_keep_the_pages_in_order_each_within_both_limits_unless_one_page_alone_is_larger(
+    pictures: list[str], most_pages: int, most_bytes: int
+) -> None:
+    requests = requests_of(pictures, most_pages, most_bytes)
+    assert [each for request in requests for each in request] == pictures
+    assert all(0 < len(request) <= most_pages for request in requests)
+    sizes = [len(json.dumps({"pictures": request})) for request in requests]
+    assert all(size <= most_bytes or len(request) == 1 for size, request in zip(sizes, requests, strict=True))
+    fuller = pairwise(requests)
+    assert all(
+        len(request) == most_pages or len(json.dumps({"pictures": [*request, after[0]]})) > most_bytes
+        for request, after in fuller
+    )
+
+
+def test_a_worker_of_an_older_sift_that_names_no_count_is_sent_one_page_a_request(tmp_path: Path) -> None:
+    heard = list[bytes]()
+    answers = {"/": (200, json.dumps(ABOUT).encode()), "/ocr": (200, b'{"text": "a page"}')}
+    with canned(worker_key(tmp_path), answers, how=Canning(heard=heard)) as address:
+        remote = RemoteOcr(address, VERSION)
+        assert (remote.pages_text([FIRST, SECOND]), remote.pages_at_once) == (["a page", "a page"], 1)
+        remote.close()
+    sent = [json.loads(each) for each in heard if each]
+    assert sent == [{"picture": each} for each in encoded(FIRST, SECOND)]
+
+
+@pytest.mark.parametrize("count", [0, -1, "8", True, 1.5, None])
+def test_a_worker_naming_no_usable_count_of_pages_at_once_is_refused(tmp_path: Path, count: object) -> None:
+    with canned(worker_key(tmp_path), {"/": (200, json.dumps({**ABOUT, "ocr_pages": count}).encode())}) as address:
+        remote = RemoteOcr(address, VERSION)
+        told = f"worker {address.address} answered no count of the pages it reads at once: not what this sift asked"
+        with pytest.raises(ModelUnavailableError, match=re.escape(told)):
+            remote.pages_text([FIRST])
+        remote.close()
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        b'{"texts": ["one"]}',
+        b'{"texts": ["one", 2]}',
+        b'{"texts": ["one", 2, "two"]}',
+        b'{"texts": "one two"}',
+        b'{"text": "one"}',
+        b"[]",
+        b"no",
+    ],
+)
+def test_an_answer_without_a_text_for_each_page_sent_is_refused(tmp_path: Path, answer: bytes) -> None:
+    answers = {"/": (200, json.dumps({**ABOUT, "ocr_pages": 2}).encode()), "/ocr": (200, answer)}
+    with canned(worker_key(tmp_path), answers) as address:
+        remote = RemoteOcr(address, VERSION)
+        told = f"worker {address.address} answered no text of each page: not what this sift asked it for"
+        with pytest.raises(ModelUnavailableError, match=re.escape(told)):
+            remote.pages_text([FIRST, SECOND])
+        remote.close()
 
 
 def test_a_page_the_worker_cannot_read_now_fails_with_the_worker_s_reason(lent_settings: Settings) -> None:

@@ -283,11 +283,12 @@ tables, and `get` returns that Markdown. Their properties become metadata where 
 `subject`, `keywords`, `language`, `created`, `modified`. A web page's title is its first heading, else its file name.
 
 **Scans** (PDFs without text, as scanners and phones make them) are read by
-[LightOnOCR-2](https://huggingface.co/lightonai/LightOnOCR-2-1B) (1B parameters, Apache-2.0), page by page as Markdown,
-tables and columns in reading order; their metadata says `ocr`.
+[LightOnOCR-3](https://huggingface.co/lightonai/LightOnOCR-3-1B) (1B parameters, Apache-2.0), page by page as Markdown,
+tables and columns in reading order; a table whose cells span rows or columns stays HTML. Their metadata says `ocr`.
 
-- At most the first 50 pages of a scan. The first scan downloads the model.
-- On a GPU if there is one, else on the CPU, which takes minutes a page: `sift index` says so once, and
+- At most the first 500 pages of a scan, 32 at a time. The first scan downloads the model.
+- On a GPU if there is one, up to 8 pages at once (about 75 dense pages a minute on a 24 GB GPU), else on the CPU, 2
+  at once, which takes minutes a page and at most the first 50 pages: `sift index` says so once, and
   `SIFT_OCR=off` skips scans. With `SIFT_WORKER` set, the [worker](worker.md) reads them, on its GPU or else its CPU,
   and nothing is read on this machine.
 - A scan skipped because the GPU's memory was taken, or OCR failed or its worker could not be reached, is read again

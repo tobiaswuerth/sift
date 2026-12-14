@@ -8,11 +8,14 @@ from sift.domain.text.chunks import chunks
 from sift.domain.text.markdown import heading
 from sift.domain.text.notes import Document, storable, title_field
 
-MOST_PAGES = 50
+MOST_PAGES = 500
+MOST_SLOW_PAGES = 50
+PAGES_AT_ONCE = 32
 DPI, LONGEST, SHORTEST = 200, 1540, 28
 POINTS_AN_INCH = 72
 LOOP_LINES = 10
 LOOP_CHARACTERS, LOOP_PERIOD = 400, 60
+LOOP_TOKENS, LOOP_TOKEN_PERIOD = 256, 64
 PAGES_APART = "\n\n"
 OCR_FIELD = "ocr"
 
@@ -38,17 +41,26 @@ def worth_reading(width: int, height: int, darkest: int, lightest: int) -> bool:
     return min(width, height) >= SHORTEST and darkest < lightest
 
 
-def _repeated_tail(text: str) -> tuple[int, int] | None:
-    tail = text[-LOOP_CHARACTERS:]
-    if len(tail) < LOOP_CHARACTERS:
+def _repeated_tail(items: Sequence[object], length: int, longest: int) -> tuple[int, int] | None:
+    tail = items[-length:]
+    if len(tail) < length:
         return None
-    period = next((each for each in range(1, LOOP_PERIOD + 1) if tail[each:] == tail[:-each]), None)
+    period = next((each for each in range(1, longest + 1) if tail[each:] == tail[:-each]), None)
     if period is None:
         return None
-    start = len(text) - LOOP_CHARACTERS
-    while start > 0 and text[start - 1] == text[start - 1 + period]:
+    start = len(items) - length
+    while start > 0 and items[start - 1] == items[start - 1 + period]:
         start -= 1
     return start, period
+
+
+def tokens_looping(tokens: Sequence[int]) -> bool:
+    return _repeated_tail(tokens, LOOP_TOKENS, LOOP_TOKEN_PERIOD) is not None
+
+
+def without_token_loop(tokens: Sequence[int]) -> list[int]:
+    found = _repeated_tail(tokens, LOOP_TOKENS, LOOP_TOKEN_PERIOD)
+    return list(tokens if found is None else tokens[: found[0] + found[1]])
 
 
 def _last_lines(text: str, count: int) -> list[str]:
@@ -64,7 +76,8 @@ def _last_lines(text: str, count: int) -> list[str]:
 
 def looping(text: str) -> bool:
     last = _last_lines(text, LOOP_LINES)
-    return (len(last) == LOOP_LINES and len(set(last)) == 1) or _repeated_tail(text) is not None
+    repeated = _repeated_tail(text, LOOP_CHARACTERS, LOOP_PERIOD) is not None
+    return (len(last) == LOOP_LINES and len(set(last)) == 1) or repeated
 
 
 def _runs(lines: Sequence[str]) -> list[list[int]]:
@@ -79,7 +92,7 @@ def _runs(lines: Sequence[str]) -> list[list[int]]:
 
 
 def without_loop(text: str) -> str:
-    if found := _repeated_tail(text):
+    if found := _repeated_tail(text, LOOP_CHARACTERS, LOOP_PERIOD):
         start, period = found
         text = text[: start + period]
     lines = text.rstrip().split("\n")

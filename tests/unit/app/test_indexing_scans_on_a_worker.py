@@ -29,6 +29,16 @@ def on_a_worker(reader: FakeReader, setting: OcrSetting = OcrSetting.ON) -> Scan
     return Scanning(setting, no_ocr_here, pictured_here, worker=lambda: reader)
 
 
+@pytest.mark.parametrize("at_once, read", [(32, [3]), (1, [2])])
+def test_a_worker_reading_one_page_at_a_time_reads_fewer_first_pages_of_a_scan(
+    home: Path, scans: Path, at_once: int, read: list[int]
+) -> None:
+    (scans / "scan.pdf").write_bytes(scan(pages=3))
+    reader = FakeReader(at_once=at_once)
+    indexed(home, Scanning(worker=lambda: reader, pictures=pictured_here, most_slow_pages=2))
+    assert reader.read == read
+
+
 @pytest.mark.usefixtures("scans")
 def test_scans_are_read_on_the_worker_when_one_is_set_naming_its_model_and_never_here(home: Path) -> None:
     reader, said = FakeReader(), list[Event]()

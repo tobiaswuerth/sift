@@ -6,6 +6,31 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-14
+
+OCR reads scans about 20 times as fast on a GPU: up to 8 pages at once, each step of all of them in one go, where
+sift read one page at a time. On a 24 GB GPU, dense pages went from 4 a minute to about 75. A worker reads the pages
+of a scan sent together, and a long scan is read in full up to 500 pages.
+
+### Changed
+
+- Scans are read by [LightOnOCR-3](https://huggingface.co/lightonai/LightOnOCR-3-1B) (1B parameters, Apache-2.0),
+  the successor of LightOnOCR-2, built alike; the first scan downloads it. It writes tables as HTML, which sift turns
+  into Markdown tables; a table whose cells span rows or columns, which Markdown cannot hold, stays HTML. Scans read
+  before keep the text LightOnOCR-2 made of them.
+- On a GPU, OCR reads as many pages at once as half its free memory holds, at most 8; on the CPU 2. A page that
+  repeats itself is cut where its repetition begins and read again with a repetition penalty, as before.
+- A scan is read up to its first 500 pages, not 50, 32 pages at a time, so its pictures need no more memory than
+  before. On the CPU, or through a worker of an older sift, it is still read up to its first 50 pages.
+- `sift index` sends a worker up to 32 pages of a scan in one request, and the worker reads them together; a worker
+  on its CPU takes one at a time, and a worker of an older sift is sent one page a request, as before.
+
+### Added
+
+- A worker's `GET /` says how many pages one `POST /ocr` request may hold, as `ocr_pages`, and `POST /ocr` takes
+  `{"pictures": [...]}` and answers their texts in order, `{"texts": [...]}`. A request of one `picture`, as an
+  older sift sends, is read as before.
+
 ## [3.4.0] - 2026-12-13
 
 A filter on a field that none of a collection's documents holds rules that collection out at once, where the search
@@ -487,7 +512,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.4.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.5.0...HEAD
+[3.5.0]: https://github.com/tobiaswuerth/sift/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/tobiaswuerth/sift/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/tobiaswuerth/sift/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/tobiaswuerth/sift/compare/v3.1.1...v3.2.0

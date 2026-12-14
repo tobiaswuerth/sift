@@ -5,7 +5,7 @@ import json
 import socket
 import ssl
 import threading
-from collections.abc import Callable, Collection, Generator, Mapping
+from collections.abc import Callable, Collection, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Protocol, cast, final
@@ -78,16 +78,19 @@ class FakePages:
     started: threading.Event = field(default_factory=threading.Event)
     idle: bool = False
     rests: int = 0
+    pages_a_request: int = 3
+    batches: list[int] = field(default_factory=list[int])
 
-    def page_text(self, picture: bytes) -> str:
+    def pages_text(self, pictures: Sequence[bytes]) -> list[str]:
         self.threads.append(threading.current_thread().name)
         self.started.set()
         if self.hold is not None:
             assert self.hold.wait(30), "the page was held for 30 s"
         if self.unavailable is not None:
             raise self.unavailable
-        self.read.append(picture)
-        return f"read {len(picture)} bytes"
+        self.read.extend(pictures)
+        self.batches.append(len(pictures))
+        return [f"read {len(picture)} bytes" for picture in pictures]
 
     def release_idle(self) -> bool:
         self.rests += 1

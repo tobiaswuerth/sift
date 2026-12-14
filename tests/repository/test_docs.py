@@ -11,7 +11,7 @@ from sift.api.errors import Problem
 from sift.app.importing import NEW_STORE
 from sift.domain.text.scans import LONGEST
 from sift.inference.accelerator import CUDA_FIX
-from sift.inference.remote import MOST_TEXTS, OCR
+from sift.inference.remote import MOST_TEXTS, MOST_WORKER_BODY, OCR
 from sift.interfaces.cli.entries import ENTRIES
 from sift.interfaces.cli.logs import FOLDER as LOG_FOLDER
 from sift.interfaces.cli.main import parser
@@ -20,7 +20,6 @@ from sift.interfaces.cli.updates import STATE
 from sift.interfaces.cli.usage import UsageError
 from sift.interfaces.server.endpoint import SERVER, SERVERS
 from sift.interfaces.server.keys import ADMISSION_FILE, CERTIFICATE, PRIVATE_KEY, SHARING_FOLDER, WORKER_FOLDER
-from sift.interfaces.worker.app import MOST_BODY
 from sift.settings import GPUS_VARIABLE, NO_COLOR, OFFLINE_VARIABLE, TERM, VARIABLES, Settings
 from sift.storage.catalog import STORE_SUFFIX
 from sift.storage.store_files import CATALOG, FILE_SUFFIXES, WRITER_SUFFIX
@@ -213,7 +212,7 @@ def section(path: Path, heading: str) -> str:
 
 def test_the_protocol_as_documented_says_how_much_a_request_takes_and_how_to_send_a_page() -> None:
     protocol = section(ROOT / "docs" / "worker.md", "## Protocol")
-    said = (f"at most {MOST_TEXTS:,} texts" in protocol, f"at most {MOST_BODY >> 20} MiB" in protocol)
+    said = (f"at most {MOST_TEXTS:,} texts" in protocol, f"at most {MOST_WORKER_BODY >> 20} MiB" in protocol)
     page = (f"`POST {OCR}`" in protocol, f"at most {LONGEST:,} pixels a side" in protocol)
     assert (said, page) == ((True, True), (True, True))
 

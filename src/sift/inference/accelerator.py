@@ -62,6 +62,7 @@ class Device:
     threads: int = CPU_THREADS
     notice: str | None = None
     busy: bool = False
+    room: int | None = None
 
 
 CPU = Device("cpu", torch.float32)
@@ -95,7 +96,7 @@ def _on_cuda(cuda: Cuda) -> Device:
         return Device("cpu", torch.float32, notice=notice, busy=True)
     cuda.set_per_process_memory_fraction(held / total, 0)
     dtype = torch.bfloat16 if cuda.is_bf16_supported(including_emulation=False) else torch.float32
-    return Device("cuda", dtype, threads=GPU_THREADS)
+    return Device("cuda", dtype, threads=GPU_THREADS, room=held)
 
 
 def _unused(found: Hardware) -> str | None:

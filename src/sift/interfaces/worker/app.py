@@ -24,13 +24,12 @@ from sift.domain.text.decoding import encodable
 from sift.domain.text.json_values import deeper_than
 from sift.domain.text.scans import LONGEST
 from sift.inference.loading import PageReading, Resting
-from sift.inference.remote import BOARD, EMBED, INFO, MODEL_HEADER, MOST_TEXTS, OCR, RERANK
+from sift.inference.remote import BOARD, EMBED, INFO, MODEL_HEADER, MOST_TEXTS, MOST_WORKER_BODY, OCR, RERANK
 from sift.ingest.pages import fits_a_page
 from sift.interfaces.server.app import CLOSING
 from sift.interfaces.server.bodies import TOO_LONG_BODY, UnreadBody, body_of, drained
 from sift.interfaces.worker.board import WorkBoard
 
-MOST_BODY = 32 << 20
 BODY_SECONDS = 300.0
 REFUSED_BODY_SECONDS = 5.0
 MOST_NESTING = 4
@@ -38,9 +37,10 @@ OCTETS = "application/octet-stream"
 WRONG_KEY = "wrong key"
 EMBED_SHAPE = 'send {"texts": [...], "query": false}'
 RERANK_SHAPE = 'send {"query": "...", "texts": [...]}'
-OCR_SHAPE = 'send {"picture": "<one page as a PNG, in base64>"}'
-NOT_A_PAGE = f"send one page as an 8-bit RGB PNG at most {LONGEST:,} pixels a side, as sift pictures it"
-TOO_LONG = f"send at most {MOST_BODY:,} bytes at a time"
+OCR_SHAPE = 'send {"pictures": ["<each page as a PNG, in base64>", ...]}'
+NOT_A_PAGE = f"send each page as an 8-bit RGB PNG at most {LONGEST:,} pixels a side, as sift pictures it"
+TOO_LONG = f"send at most {MOST_WORKER_BODY:,} bytes at a time"
+ONE, MANY = "picture", "pictures"
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -57,6 +57,10 @@ class Lent:
     @property
     def model(self) -> str:
         return str(self.said["model"])
+
+    @property
+    def pages_a_request(self) -> int:
+        return cast("int", self.said["ocr_pages"])
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +90,7 @@ def _texts(value: object) -> list[str] | None:
 
 
 async def _asked(request: Request) -> dict[str, object] | Response:
-    body = await body_of(request, seconds=BODY_SECONDS, most=MOST_BODY)
+    body = await body_of(request, seconds=BODY_SECONDS, most=MOST_WORKER_BODY)
     if isinstance(body, UnreadBody):
         return PlainTextResponse(TOO_LONG if body is TOO_LONG_BODY else body.error.message, status_code=body.status)
     try:
@@ -104,6 +108,17 @@ def _picture(value: object) -> bytes | None:
         return base64.b64decode(value, validate=True)
     except ValueError:
         return None
+
+
+def _pictures(asked: dict[str, object]) -> list[bytes] | None:
+    if (ONE in asked) == (MANY in asked):
+        return None
+    given = asked[MANY] if MANY in asked else [asked[ONE]]
+    if not isinstance(given, list) or not given:
+        return None
+    listed = cast("list[object]", given)
+    found = [picture for each in listed if (picture := _picture(each)) is not None]
+    return found if len(found) == len(listed) else None
 
 
 def _too_many(texts: list[str]) -> Response | None:
@@ -168,16 +183,19 @@ async def ocr_answered(lent: Lent, request: Request) -> Response:
     asked = await _asked(request)
     if isinstance(asked, Response):
         return asked
-    picture = _picture(asked.get("picture"))
-    if picture is None:
+    pictures = _pictures(asked)
+    if pictures is None:
         return PlainTextResponse(OCR_SHAPE, status_code=400)
-    if not await asyncio.to_thread(fits_a_page, picture):
+    most = lent.pages_a_request
+    if len(pictures) > most:
+        return PlainTextResponse(f"send at most {most:,} pages at a time, not {len(pictures):,}", status_code=413)
+    if not await asyncio.to_thread(all, map(fits_a_page, pictures)):
         return PlainTextResponse(NOT_A_PAGE, status_code=400)
     try:
-        text = await _worked(lent, lent.reading, "read", request, partial(lent.pages.page_text, picture))
+        texts = await _worked(lent, lent.reading, "read", request, partial(lent.pages.pages_text, pictures))
     except ModelUnavailableError as error:
         return PlainTextResponse(f"{error.message}; {error.remedy}", status_code=503)
-    return JSONResponse({"text": text})
+    return JSONResponse({"texts": texts} if MANY in asked else {"text": texts[0]})
 
 
 def worker_app(lent: Lent) -> Starlette:

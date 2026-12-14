@@ -18,6 +18,7 @@ class ToPicture:
     path: Path
     size: int
     raw: bytes
+    first: int
     most: int
 
 
