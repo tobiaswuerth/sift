@@ -62,10 +62,12 @@ def test_link_targets_are_listed_for_the_collections_named_here_alone() -> None:
 
 def test_the_instructions_name_what_connected_machines_share_and_who_does_not_answer() -> None:
     said = instructions(CONNECTED)
-    assert said.endswith(
-        f"{LISTED}\n- laptop:notes (on laptop): 3 documents; front matter: tags, created\n"
-        "- tablet (https://tablet:8767), a connected machine: it sleeps"
+    lines = (
+        LISTED,
+        "- laptop:notes (on laptop): 3 documents; front matter: tags, created",
+        "- tablet (https://tablet:8767), a connected machine: it sleeps",
     )
+    assert said.endswith("\n".join(lines))
     assert "laptop:notes" in instructions(Status("/home", (), (LAPTOP,)))
 
 
