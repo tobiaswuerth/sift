@@ -13,7 +13,7 @@ from sift.app.filing import Readers
 from sift.app.indexing import index
 from sift.app.scans import Scanning
 from sift.domain.text.documents import Conversion, Unread
-from sift.domain.text.scans import MOST_PAGES, OCR_FIELD, OcrSetting
+from sift.domain.text.scans import MOST_PAGES, MOST_SLOW_PAGES, OCR_FIELD, PAGES_AT_ONCE, OcrSetting
 from sift.inference.hub import OCR_MODEL
 from sift.ingest.pages import PNG_SIGNATURE
 from tests.homes import asked
@@ -36,8 +36,14 @@ class Converting:
         return Unread("the converter failed") if name in self.failing else convert(raw, name)
 
 
-def scanning(ocr: FakeOcr, setting: OcrSetting = OcrSetting.ON, pages: int = MOST_PAGES) -> Scanning:
-    return Scanning(setting, lambda: ocr, pictured_here, pages)
+def scanning(
+    ocr: FakeOcr,
+    setting: OcrSetting = OcrSetting.ON,
+    pages: int = MOST_PAGES,
+    slow_pages: int = MOST_SLOW_PAGES,
+    at_once: int = PAGES_AT_ONCE,
+) -> Scanning:
+    return Scanning(setting, lambda: ocr, pictured_here, pages, most_slow_pages=slow_pages, pages_at_once=at_once)
 
 
 def indexed(
@@ -67,7 +73,11 @@ def _inked(size: tuple[int, int]) -> Image.Image:
 
 
 def scan(pages: int = 1, size: tuple[int, int] = A4_AT_150_DPI) -> bytes:
-    pictures = [_inked(size) for _ in range(pages)]
+    return scan_sized([size] * pages)
+
+
+def scan_sized(sizes: Sequence[tuple[int, int]]) -> bytes:
+    pictures = [_inked(size) for size in sizes]
     held = io.BytesIO()
     pictures[0].save(held, "PDF", resolution=150, save_all=True, append_images=pictures[1:])
     return held.getvalue()

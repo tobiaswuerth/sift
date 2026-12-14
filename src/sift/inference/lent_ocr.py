@@ -1,6 +1,6 @@
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from sift.inference.ocr import Ocr
 
 IDLE_SECONDS = 300.0
+PAGES_A_REQUEST = 32
 BUSY = "too little of the GPU's memory is free now to read scans"
 BUSY_REMEDY = "the next index tries again; free the worker's GPU meanwhile"
 
@@ -24,13 +25,16 @@ class LentOcr:
     held: "Ocr | None" = None
     used: float = 0.0
 
-    def page_text(self, picture: bytes) -> str:
+    @property
+    def pages_a_request(self) -> int:
+        return 1 if self.module().ocr_device(self.gpus).name == "cpu" else PAGES_A_REQUEST
+
+    def pages_text(self, pictures: Sequence[bytes]) -> list[str]:
         with self.lock:
             try:
-                (text,) = self.module().pages_text(self._loaded(), [picture])
+                return self.module().pages_text(self._loaded(), pictures)
             finally:
                 self.used = self.clock()
-            return text
 
     def release_idle(self) -> bool:
         if not self.lock.acquire(blocking=False):

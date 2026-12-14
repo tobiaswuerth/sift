@@ -11,8 +11,7 @@ from sift.domain.codec.codes import Floats, Halves
 from sift.domain.text.embedding import RECIPE
 from sift.inference.hub import OCR_MODEL
 from sift.inference.prepared import ModelsPrepared
-from sift.inference.remote import MOST_TEXTS
-from sift.interfaces.worker.app import MOST_BODY
+from sift.inference.remote import MOST_TEXTS, MOST_WORKER_BODY
 from sift.settings import Settings
 from tests.models import Hashed
 from tests.serving import VERSION
@@ -35,7 +34,7 @@ def worker(settings: Settings, models: Hashed) -> Generator[LiveWorker]:
 def test_the_worker_says_which_models_it_runs_in_which_sift(worker: LiveWorker, settings: Settings) -> None:
     status, said = asked(worker, "GET", "/")
     expected = {"model": "hashed-words", "width": 48, "reranker": settings.rerank_model, "version": VERSION}
-    assert (status, json.loads(said)) == (200, {**expected, "recipe": RECIPE, "ocr": OCR_MODEL})
+    assert (status, json.loads(said)) == (200, {**expected, "recipe": RECIPE, "ocr": OCR_MODEL, "ocr_pages": 3})
 
 
 def test_the_worker_embeds_texts_and_queries_as_this_machine_would(worker: LiveWorker, models: Hashed) -> None:
@@ -97,8 +96,8 @@ def test_the_worker_takes_a_whole_batch_of_long_passages(worker: LiveWorker) -> 
 
 @pytest.mark.parametrize("path", ["/embed", "/rerank", "/ocr"])
 def test_the_worker_refuses_a_request_longer_than_it_reads(worker: LiveWorker, path: str) -> None:
-    status, said = asked(worker, "POST", path, b" " * (MOST_BODY + 1))
-    assert (status, said.decode()) == (413, f"send at most {MOST_BODY:,} bytes at a time")
+    status, said = asked(worker, "POST", path, b" " * (MOST_WORKER_BODY + 1))
+    assert (status, said.decode()) == (413, f"send at most {MOST_WORKER_BODY:,} bytes at a time")
 
 
 @pytest.mark.parametrize("authorization", ["", "Bearer wrong", "Basic {token}", "{token}", "Bearer {token}x"])

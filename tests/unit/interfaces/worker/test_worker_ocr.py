@@ -14,11 +14,15 @@ from tests.scans import picture, with_data
 from tests.waits import joined
 from tests.workers import FakePages, LiveWorker, asked, working
 
-PAGE = picture((40, 60))
+PAGE, OTHER = picture((40, 60)), picture((60, 40))
 
 
 def sent(page: bytes) -> dict[str, str]:
     return {"picture": base64.b64encode(page).decode()}
+
+
+def sent_together(*pages: bytes) -> dict[str, list[str]]:
+    return {"pictures": [base64.b64encode(page).decode() for page in pages]}
 
 
 def being_read(worker: LiveWorker, answers: list[tuple[int, bytes]]) -> threading.Thread:
@@ -44,6 +48,25 @@ def test_the_worker_reads_a_page_on_a_thread_of_its_own(worker: LiveWorker, page
     assert (pages.read, pages.threads) == ([PAGE], ["sift-ocr_0"])
 
 
+def test_the_worker_reads_the_pages_of_one_request_together_and_answers_their_texts_in_order(
+    worker: LiveWorker, pages: FakePages
+) -> None:
+    status, said = asked(worker, "POST", "/ocr", sent_together(PAGE, OTHER, PAGE))
+    texts = [f"read {len(PAGE)} bytes", f"read {len(OTHER)} bytes", f"read {len(PAGE)} bytes"]
+    assert (status, json.loads(said)) == (200, {"texts": texts})
+    assert (pages.read, pages.batches) == ([PAGE, OTHER, PAGE], [3])
+
+
+def test_the_worker_refuses_more_pages_at_once_than_it_says_it_takes(worker: LiveWorker, pages: FakePages) -> None:
+    assert asked(worker, "POST", "/ocr", sent_together(*[PAGE] * 4)) == (413, b"send at most 3 pages at a time, not 4")
+    assert pages.read == []
+
+
+def test_a_request_with_one_picture_that_is_no_page_is_refused_whole(worker: LiveWorker, pages: FakePages) -> None:
+    assert asked(worker, "POST", "/ocr", sent_together(PAGE, b"not a picture")) == (400, NOT_A_PAGE.encode())
+    assert pages.read == []
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -55,13 +78,20 @@ def test_the_worker_reads_a_page_on_a_thread_of_its_own(worker: LiveWorker, page
         json.dumps({"picture": "iVBO*" + base64.b64encode(PAGE).decode()[4:]}).encode(),
         b"not json",
         b"[]",
+        b'{"pictures": []}',
+        b'{"pictures": "YWJj"}',
+        b'{"pictures": [1]}',
+        b'{"pictures": ["not base64!"]}',
+        b'{"pictures": null}',
+        json.dumps({"pictures": [sent(PAGE)["picture"], 1]}).encode(),
+        json.dumps({**sent(PAGE), **sent_together(PAGE)}).encode(),
     ],
 )
 def test_the_worker_refuses_a_request_to_read_of_another_shape_saying_which_it_takes(
     worker: LiveWorker, pages: FakePages, body: bytes
 ) -> None:
     assert asked(worker, "POST", "/ocr", body) == (400, OCR_SHAPE.encode())
-    assert OCR_SHAPE == 'send {"picture": "<one page as a PNG, in base64>"}'
+    assert OCR_SHAPE == 'send {"pictures": ["<each page as a PNG, in base64>", ...]}'
     assert pages.read == []
 
 
@@ -71,7 +101,7 @@ def test_the_worker_refuses_a_request_to_read_of_another_shape_saying_which_it_t
 )
 def test_the_worker_reads_only_pages_as_a_sift_pictures_them(worker: LiveWorker, pages: FakePages, page: bytes) -> None:
     assert asked(worker, "POST", "/ocr", sent(page)) == (400, NOT_A_PAGE.encode())
-    assert f"send one page as an 8-bit RGB PNG at most {LONGEST:,} pixels a side, as sift pictures it" == NOT_A_PAGE
+    assert f"send each page as an 8-bit RGB PNG at most {LONGEST:,} pixels a side, as sift pictures it" == NOT_A_PAGE
     assert pages.read == []
 
 

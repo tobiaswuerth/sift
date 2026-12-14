@@ -117,7 +117,7 @@ def test_the_cli_says_a_worker_cannot_be_reached_without_its_key(settings: Setti
     assert fix == "  fix  start the worker on that machine and let it through its firewall, or unset SIFT_WORKER"
 
 
-def test_a_scan_indexed_through_a_worker_is_read_there_page_by_page(settings: Settings, tmp_path: Path) -> None:
+def test_a_scan_indexed_through_a_worker_is_read_there_its_pages_together(settings: Settings, tmp_path: Path) -> None:
     folder = tmp_path / "scans"
     folder.mkdir()
     (folder / "scan.pdf").write_bytes(scan(pages=2))
@@ -127,6 +127,6 @@ def test_a_scan_indexed_through_a_worker_is_read_there_page_by_page(settings: Se
         assert ran(client, "add", str(folder))[0] == 0
         code, _, err = ran(client, "index")
         shown = ran(client, "get", "scans/scan.pdf")[1]
-    assert (code, ocr.loads, ocr.read) == (0, 1, [1, 1])
+    assert (code, ocr.loads, ocr.read) == (0, 1, [2])
     assert "scan.pdf: a scan, read with OCR (2 pages)" in err
-    assert "read page 1\n\nread page 1" in shown
+    assert "read page 1\n\nread page 2" in shown

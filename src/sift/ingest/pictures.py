@@ -7,11 +7,11 @@ PAGES = "sift.ingest.pages"
 
 
 class Painter(Protocol):
-    def pages(self, raw: bytes, most: int) -> Pictured: ...
+    def pages(self, raw: bytes, first: int, most: int) -> Pictured: ...
 
 
 def picture(asked: ToPicture) -> Pictured:
-    return late(PAGES, Painter).pages(asked.raw, asked.most)
+    return late(PAGES, Painter).pages(asked.raw, asked.first, asked.most)
 
 
 if TYPE_CHECKING:

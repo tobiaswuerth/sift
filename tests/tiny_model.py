@@ -54,7 +54,7 @@ class _Random(Protocol):
 RANDOM = late("torch.random", _Random)
 
 
-def _seeded[T](make: Callable[[], T]) -> T:
+def seeded[T](make: Callable[[], T]) -> T:
     with RANDOM.fork_rng(devices=[]):
         RANDOM.manual_seed(SEED)
         return make()
@@ -64,13 +64,13 @@ def tiny_reranker(folder: Path) -> Path:
     made = _vocabulary(folder / "reranker")
     config = _config()
     config.num_labels = 1
-    saved(_seeded(lambda: BertForSequenceClassification(config))).save_pretrained(made)
+    saved(seeded(lambda: BertForSequenceClassification(config))).save_pretrained(made)
     return made
 
 
 def tiny_model(folder: Path) -> Path:
     raw, made = _vocabulary(folder / "raw"), folder / "tiny"
-    saved(_seeded(lambda: BertModel(_config()))).save_pretrained(raw)
+    saved(seeded(lambda: BertModel(_config()))).save_pretrained(raw)
     SentenceTransformer(modules=[Transformer(str(raw), max_seq_length=32), Pooling(WIDTH)]).save(str(made))
     return made
 
@@ -84,7 +84,7 @@ def tiny_static(folder: Path) -> Path:
     tokenizer = Tokenizer(WordLevel(VOCABULARY, "[UNK]"))
     tokenizer.pre_tokenizer = Whitespace()
     made = folder / "static"
-    _seeded(lambda: SentenceTransformer(modules=[StaticEmbedding(tokenizer, embedding_dim=WIDTH)])).save(str(made))
+    seeded(lambda: SentenceTransformer(modules=[StaticEmbedding(tokenizer, embedding_dim=WIDTH)])).save(str(made))
     return made
 
 
@@ -92,7 +92,7 @@ def tiny_prompted(folder: Path, positions: int) -> Path:
     raw, made = _vocabulary(folder / f"prompted-raw-{positions}", positions), folder / f"prompted-{positions}"
     config = _config()
     config.max_position_embeddings = positions
-    saved(_seeded(lambda: BertModel(config))).save_pretrained(raw)
+    saved(seeded(lambda: BertModel(config))).save_pretrained(raw)
     model = SentenceTransformer(
         modules=[Transformer(str(raw), max_seq_length=positions), Pooling(WIDTH)],
         prompts={"query": "halo ", "document": "pruning "},
@@ -105,10 +105,10 @@ def tiny_routed(folder: Path) -> Path:
     raw, made = _vocabulary(folder / "routed-raw", 2048), folder / "routed"
     config = _config()
     config.max_position_embeddings = 2048
-    saved(_seeded(lambda: BertModel(config))).save_pretrained(raw)
+    saved(seeded(lambda: BertModel(config))).save_pretrained(raw)
     tokenizer = Tokenizer(WordLevel(VOCABULARY, "[UNK]"))
     tokenizer.pre_tokenizer = Whitespace()
-    router = _seeded(
+    router = seeded(
         lambda: Router.for_query_document(
             query_modules=[StaticEmbedding(tokenizer, embedding_dim=WIDTH)],
             document_modules=[Transformer(str(raw), max_seq_length=2048), Pooling(WIDTH)],

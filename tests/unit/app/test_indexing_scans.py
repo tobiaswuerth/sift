@@ -15,10 +15,11 @@ from sift.app.filing import Readers
 from sift.app.indexing import index
 from sift.app.scans import BUSY, CPU_READING, FAILED, NO_TEXT_FOUND, NOT_LOADED, OFF, Scanning
 from sift.domain.text.documents import Again, Outcome, Refused
-from sift.domain.text.scans import OcrSetting
+from sift.domain.text.scans import MOST_PAGES, MOST_SLOW_PAGES, PAGES_AT_ONCE, OcrSetting
 from sift.inference.accelerator import CPU, HIDDEN, Device
 from sift.inference.hub import OCR_MODEL
-from sift.ingest.pictured import Pictured, ToPicture, Unpictured
+from sift.ingest.pages import pages
+from sift.ingest.pictured import Pages, Pictured, ToPicture, Unpictured
 from sift.ingest.readers import ToRead, read_file
 from sift.ingest.sandbox import ENDED, FileReading, OpenReading, Picturing
 from sift.storage.catalog import known_collections
@@ -27,7 +28,7 @@ from tests.homes import unreadable_files
 from tests.later import later, pictured_here, reading
 from tests.mails import mail_bytes, message
 from tests.ocr import GIB_FULL, GPU, UNLOADED, FakeOcr
-from tests.scans import READ, Converting, indexed, notes, scan, scanning, text_of
+from tests.scans import READ, Converting, indexed, notes, scan, scan_sized, scanning, text_of
 
 BUSY_GPU = Device("cpu", torch.float32, busy=True)
 HIDDEN_GPU = Device("cpu", torch.float32, notice=HIDDEN.format("-1"))
@@ -99,6 +100,44 @@ def test_a_scan_attached_to_a_mail_is_read_too(tmp_path: Path, home: Path) -> No
     indexed(home, scanning(FakeOcr(words=lambda _: "# Lieferschein")), said)
     assert text_of(home, "post/offer.eml#delivery.pdf") == ("Lieferschein", "# Lieferschein", OCR_MODEL)
     assert "offer.eml#delivery.pdf: a scan, read with OCR (1 page)" in notes(said)
+
+
+@pytest.mark.parametrize("count, read", [(5, [2, 2, 1]), (4, [2, 2])])
+def test_a_long_scan_is_pictured_and_read_a_few_pages_at_a_time_each_page_once_and_in_order(
+    home: Path, scans: Path, count: int, read: list[int]
+) -> None:
+    raw = scan_sized([(300, 200), (200, 300), (400, 100), (100, 400), (250, 250)][:count])
+    (scans / "scan.pdf").write_bytes(raw)
+    ocr, said = FakeOcr(), list[Event]()
+    indexed(home, scanning(ocr, at_once=2), said)
+    whole = pages(raw)
+    assert isinstance(whole, Pages)
+    assert (ocr.read, ocr.seen) == (read, list(whole.pictures))
+    assert f"scan.pdf: a scan, read with OCR ({count} pages)" in notes(said)
+
+
+def test_a_scan_longer_than_its_first_pages_is_read_a_few_at_a_time_up_to_them(home: Path, scans: Path) -> None:
+    (scans / "scan.pdf").write_bytes(scan_sized([(100, 140)] * 7))
+    ocr, said = FakeOcr(), list[Event]()
+    indexed(home, scanning(ocr, pages=5, at_once=2), said)
+    assert (ocr.read, "scan.pdf: a scan, read with OCR (its first 5 of 7 pages)" in notes(said)) == ([2, 2, 1], True)
+
+
+def test_a_scan_read_on_the_cpu_is_read_up_to_fewer_first_pages_than_on_a_gpu(home: Path, scans: Path) -> None:
+    (scans / "scan.pdf").write_bytes(scan(pages=3))
+    ocr, said = FakeOcr(CPU), list[Event]()
+    indexed(home, scanning(ocr, pages=3, slow_pages=2), said)
+    assert (ocr.read, "scan.pdf: a scan, read with OCR (its first 2 of 3 pages)" in notes(said)) == ([2], True)
+    assert (MOST_PAGES, MOST_SLOW_PAGES, PAGES_AT_ONCE) == (500, 50, 32)
+
+
+@pytest.mark.usefixtures("scans")
+def test_a_scan_s_tables_are_stored_as_markdown_tables(home: Path) -> None:
+    table = "<table><tr><th>Item</th><th>2025</th></tr><tr><td>Staff</td><td>455</td></tr></table>"
+    indexed(home, scanning(FakeOcr(words=lambda at: f"# Costs {at + 1}\n\n{table}")))
+    found = text_of(home, "scans/scan.pdf")
+    assert found is not None
+    assert found[1].endswith("# Costs 2\n\n| Item | 2025 |\n| --- | --- |\n| Staff | 455 |")
 
 
 def test_a_long_scan_is_read_up_to_its_first_pages_saying_so(home: Path, scans: Path) -> None:

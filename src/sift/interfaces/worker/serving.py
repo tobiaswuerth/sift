@@ -74,15 +74,16 @@ class Lend:
 LEND = Lend(open_files=raise_own_open_files)
 
 
-def _said(settings: Settings, models: Resting, name: str, version: str) -> dict[str, object]:
+def _said(settings: Settings, models: Resting, pages: PageReading, version: str) -> dict[str, object]:
     width = width_of(models.encode([WIDTH_PROBE], query=False))
     return {
-        "model": name,
+        "model": models.name,
         "width": width,
         "reranker": settings.rerank_model,
         "version": version,
         "recipe": RECIPE,
         "ocr": OCR_MODEL,
+        "ocr_pages": pages.pages_a_request,
     }
 
 
@@ -104,8 +105,8 @@ def lent(
             models = how.models(settings)
             name = models.name
             prepared(report, (models.prepare, models.prepare_ranker))
-            said = _said(settings, models, name, version)
             pages, board = how.ocr(settings), WorkBoard()
+            said = _said(settings, models, pages, version)
             shown = nullcontext() if request.plain else showing(report, partial(board.shown, name), how.show_every)
             with (
                 ThreadPoolExecutor(1, thread_name_prefix="sift-worker") as work,

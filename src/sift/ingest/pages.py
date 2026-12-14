@@ -32,20 +32,20 @@ def _each_page(pdf: pypdfium2.PdfDocument, at: int) -> bytes:
         page.close()
 
 
-def _all_pages(pdf: pypdfium2.PdfDocument, most: int) -> Pictured:
+def _all_pages(pdf: pypdfium2.PdfDocument, first: int, most: int) -> Pictured:
     try:
-        return Pages(tuple(_each_page(pdf, at) for at in range(min(len(pdf), most))), len(pdf))
+        return Pages(tuple(_each_page(pdf, at) for at in range(first, min(len(pdf), first + most))), len(pdf))
     except pypdfium2.PdfiumError as error:
         return Unpictured(str(error))
 
 
-def pages(raw: bytes, most: int = MOST_PAGES) -> Pictured:
+def pages(raw: bytes, first: int = 0, most: int = MOST_PAGES) -> Pictured:
     try:
         pdf = pypdfium2.PdfDocument(raw)
     except pypdfium2.PdfiumError as error:
         return Unpictured(str(error))
     try:
-        return _all_pages(pdf, most)
+        return _all_pages(pdf, first, most)
     finally:
         pdf.close()
 

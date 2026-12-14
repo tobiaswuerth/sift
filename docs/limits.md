@@ -45,6 +45,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.app.questions` | `MOST_QUESTIONS` | `256` |
 | `sift.app.ruling` | `MOST_NAMED_LENGTH` | `100` |
 | `sift.app.scans` | `Scanning.most_pages` | `MOST_PAGES` |
+| `sift.app.scans` | `Scanning.most_slow_pages` | `MOST_SLOW_PAGES` |
 | `sift.app.vector_candidates` | `MOST_WIDER` | `WIDER**2` |
 | `sift.domain.codec.codes` | `WORD_BYTES` | `8` |
 | `sift.domain.codec.codes` | `MOST_JOINED_BYTES` | `64 << 20` |
@@ -79,7 +80,8 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.domain.text.notes` | `MOST_HEAD` | `1 << 20` |
 | `sift.domain.text.notes` | `DIGEST_BYTES` | `16` |
 | `sift.domain.text.records` | `MOST_RECORD_CHARACTERS` | `64 << 20` |
-| `sift.domain.text.scans` | `MOST_PAGES` | `50` |
+| `sift.domain.text.scans` | `MOST_PAGES` | `500` |
+| `sift.domain.text.scans` | `MOST_SLOW_PAGES` | `50` |
 | `sift.domain.text.tokens` | `MOST_FIELD_CHARACTERS` | `1 << 20` |
 | `sift.domain.text.web_pages` | `PRESCAN_BYTES` | `1_024` |
 | `sift.inference.accelerator` | `LEAST_BUDGET` | `2 * GIB` |
@@ -90,10 +92,13 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.inference.local` | `MOST_TOKENS` | `1024` |
 | `sift.inference.local` | `MOST_CHARS_PER_TOKEN` | `8` |
 | `sift.inference.local` | `IDLE_SECONDS` | `300.0` |
+| `sift.inference.ocr_plan` | `MOST_SLOTS` | `8` |
 | `sift.inference.remote` | `MOST_TEXTS` | `256` |
+| `sift.inference.remote` | `MOST_WORKER_BODY` | `32 << 20` |
 | `sift.inference.remote` | `SHOWN_BYTES` | `200` |
 | `sift.inference.remote` | `HALF_BYTES` | `2` |
 | `sift.inference.worker_ocr` | `OCR_ANSWER_SECONDS` | `1800.0` |
+| `sift.inference.worker_ocr` | `RemoteOcr.most_body` | `MOST_WORKER_BODY` |
 | `sift.ingest.converter` | `MOST_COMPRESSION` | `10_000` |
 | `sift.ingest.feed` | `MOST_LOOKED_AHEAD` | `1_000` |
 | `sift.ingest.files` | `PIECE_BYTES` | `64 << 10` |
@@ -173,7 +178,6 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.web.view` | `MOST_FILTERS` | `32` |
 | `sift.interfaces.web.view` | `MOST_PATH_CHARACTERS` | `4_096` |
 | `sift.interfaces.web.view` | `MOST_FOLDERS_DEEP` | `256` |
-| `sift.interfaces.worker.app` | `MOST_BODY` | `32 << 20` |
 | `sift.interfaces.worker.app` | `BODY_SECONDS` | `300.0` |
 | `sift.interfaces.worker.app` | `REFUSED_BODY_SECONDS` | `5.0` |
 | `sift.interfaces.worker.app` | `MOST_NESTING` | `4` |

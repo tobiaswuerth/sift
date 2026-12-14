@@ -14,6 +14,7 @@ from tests.scans import (
     picture,
     png_of,
     scan,
+    scan_sized,
     split_data,
     text_first,
     with_chunk,
@@ -32,6 +33,15 @@ def sizes(found: Pages | Unpictured) -> tuple[int, list[tuple[int, int]]]:
 def test_a_scan_s_first_pages_are_pictures_as_the_model_was_trained_on() -> None:
     assert sizes(pages(scan(pages=3), most=2)) == (3, [(1089, 1540), (1089, 1540)])
     assert sizes(pages(scan(size=(300, 200)))) == (1, [(400, 267)])
+
+
+def test_a_scan_is_pictured_from_any_of_its_pages_on_for_as_many_pages_as_asked() -> None:
+    raw = scan_sized([(300, 200), (200, 300), (400, 100), (100, 400)])
+    _, whole = sizes(pages(raw))
+    assert len(set(whole)) == 4
+    assert sizes(pages(raw, first=1, most=2)) == (4, whole[1:3])
+    assert sizes(pages(raw, first=3, most=5)) == (4, whole[3:])
+    assert sizes(pages(raw, first=4, most=2)) == (4, [])
 
 
 def test_a_pdf_that_cannot_be_opened_is_unpictured_saying_why() -> None:

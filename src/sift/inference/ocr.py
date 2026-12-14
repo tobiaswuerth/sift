@@ -1,6 +1,7 @@
 import io
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Protocol, cast, final, override
 
 import torch
@@ -13,16 +14,21 @@ from sift.domain.text.scans import looping, without_loop, worth_reading
 from sift.inference.accelerator import CACHES, MACHINE, Device, Machine, emptied
 from sift.inference.hub import OCR_MODEL, hub
 from sift.inference.local import this_device
+from sift.inference.ocr_cuda import FLASH, GRAPHED
+from sift.inference.ocr_engine import EAGER, Net, OcrParts, PageRead, Prompting, Runner, Stops, prompted
+from sift.inference.ocr_plan import SlotLayout, longest_prompt, slots_for
+from sift.inference.ocr_slots import Kernel
 from sift.inference.unavailable import cache_first, loading, within_memory
 
 NEW_TOKENS = 4096
+CHECK = 16
 LOOP_STEP = 16
 RETRY_PENALTY = 1.1
 COLOURS = "RGB"
 GREY = "L"
 DEFAULT_REVISION = "main"
-
-type Inputs = Mapping[str, torch.Tensor]
+KERNELS: Mapping[str, Kernel] = MappingProxyType({"cuda": FLASH})
+RUNNERS: Mapping[str, Runner] = MappingProxyType({"cuda": GRAPHED})
 
 
 class Generating(Protocol):
@@ -33,10 +39,41 @@ class Generating(Protocol):
     def generate(self, **inputs: object) -> torch.Tensor: ...
 
 
-class Processing(Protocol):
-    def apply_chat_template(self, conversation: Sequence[Mapping[str, object]], **options: object) -> Inputs: ...
+class Processing(Prompting, Protocol):
+    def decode(self, ids: torch.Tensor | Sequence[int], /, *, skip_special_tokens: bool) -> str: ...
 
-    def decode(self, ids: torch.Tensor, /, *, skip_special_tokens: bool) -> str: ...
+
+class OcrReading(Protocol):
+    @property
+    def active(self) -> bool: ...
+
+    def free(self) -> list[int]: ...
+
+    def start(self, slot: int, key: int, image: Image.Image) -> None: ...
+
+    def advance(self) -> list[PageRead]: ...
+
+    def clear(self) -> None: ...
+
+
+class OcrNet(Net, Generating, Protocol):
+    @property
+    def generation_config(self) -> "_Generation": ...
+
+    @override
+    def to(self, device: str, /) -> "OcrNet": ...
+
+    @override
+    def eval(self) -> "OcrNet": ...
+
+
+class OcrProcessor(Processing, Protocol):
+    @property
+    def tokenizer(self) -> "_Special": ...
+
+
+class MakeOcrReading(Protocol):
+    def __call__(self, model: OcrNet, processor: OcrProcessor, device: Device, /) -> OcrReading: ...
 
 
 class LoadModel(Protocol):
@@ -53,11 +90,32 @@ class _PretrainedProcessor(Protocol):
     ) -> object: ...
 
 
+class _Configured(Protocol):
+    @property
+    def generation_config(self) -> "_Generation": ...
+
+
+class _Generation(Protocol):
+    @property
+    def eos_token_id(self) -> int | list[int] | None: ...
+
+
+class _Tokenized(Protocol):
+    @property
+    def tokenizer(self) -> "_Special": ...
+
+
+class _Special(Protocol):
+    @property
+    def all_special_ids(self) -> list[int]: ...
+
+
 @dataclass(frozen=True, slots=True)
 class Ocr:
     model: Generating
     processor: Processing
     device: Device
+    reading: OcrReading
 
 
 @final
@@ -84,23 +142,23 @@ def stops(processor: Processing, prompt: int) -> StoppingCriteriaList:
     return StoppingCriteriaList([_Looped(processor, prompt)])
 
 
-def _moved(inputs: Inputs, device: Device) -> dict[str, torch.Tensor]:
+def _moved(inputs: Mapping[str, torch.Tensor], device: Device) -> dict[str, torch.Tensor]:
     return {
         key: value.to(device.name, device.dtype) if value.is_floating_point() else value.to(device.name)
         for key, value in inputs.items()
     }
 
 
-def _generated(ocr: Ocr, inputs: dict[str, torch.Tensor], penalty: float | None) -> str:
+def _penalised(ocr: Ocr, picture: Image.Image) -> str:
+    inputs = _moved(prompted(ocr.processor, picture), ocr.device)
     prompt = inputs["input_ids"].shape[1]
-    penalised = {} if penalty is None else {"repetition_penalty": penalty}
     with torch.inference_mode():
         made = ocr.model.generate(
             **inputs,
             max_new_tokens=NEW_TOKENS,
             do_sample=False,
             stopping_criteria=stops(ocr.processor, prompt),
-            **penalised,
+            repetition_penalty=RETRY_PENALTY,
         )
     return ocr.processor.decode(made[0, prompt:], skip_special_tokens=True)
 
@@ -110,43 +168,71 @@ def _worth_reading(picture: Image.Image) -> bool:
     return worth_reading(picture.width, picture.height, darkest, lightest)
 
 
-def page_text(ocr: Ocr, picture: Image.Image) -> str:
-    if not _worth_reading(picture):
-        return ""
-    asked = [{"role": "user", "content": [{"type": "image", "image": picture}]}]
-    inputs = ocr.processor.apply_chat_template(
-        asked, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt"
-    )
-    moved = _moved(inputs, ocr.device)
-    text = _generated(ocr, moved, None)
-    if looping(text):
-        text = max(without_loop(text), without_loop(_generated(ocr, moved, RETRY_PENALTY)), key=len)
+def _opened(picture: bytes) -> Image.Image:
+    with Image.open(io.BytesIO(picture)) as opened:
+        return opened.convert(COLOURS)
+
+
+def _read_all(reading: OcrReading, pictures: Sequence[Image.Image]) -> dict[int, PageRead]:
+    waiting, found = list(enumerate(pictures)), dict[int, PageRead]()
+    try:
+        while True:
+            for slot in reading.free():
+                if not waiting:
+                    break
+                reading.start(slot, *waiting.pop(0))
+            if not reading.active:
+                return found
+            found.update((read.key, read) for read in reading.advance())
+    finally:
+        reading.clear()
+
+
+def _text(ocr: Ocr, picture: Image.Image, read: PageRead) -> str:
+    text = ocr.processor.decode(read.tokens, skip_special_tokens=True)
+    if read.looped or looping(text):
+        text = max(without_loop(text), without_loop(_penalised(ocr, picture)), key=len)
     return without_loop(text)
 
 
-def _read(ocr: Ocr, picture: bytes) -> str:
-    with Image.open(io.BytesIO(picture)) as opened:
-        return page_text(ocr, opened.convert(COLOURS))
+def _texts(ocr: Ocr, pictures: Sequence[bytes]) -> list[str]:
+    opened = [_opened(picture) for picture in pictures]
+    asked = [at for at, picture in enumerate(opened) if _worth_reading(picture)]
+    reads = _read_all(ocr.reading, [opened[at] for at in asked])
+    texts = [""] * len(pictures)
+    for place, at in enumerate(asked):
+        texts[at] = _text(ocr, opened[at], reads[place])
+    return texts
 
 
-def _within_memory(ocr: Ocr, picture: bytes, caches: Mapping[str, Callable[[], None]]) -> str:
+def pages_text(
+    ocr: Ocr, pictures: Sequence[bytes], caches: Mapping[str, Callable[[], None]] = CACHES, machine: Machine = MACHINE
+) -> list[str]:
+    machine.threads(ocr.device.threads)
     try:
-        return within_memory(OCR_MODEL, ocr.device.name, lambda: _read(ocr, picture))
+        return within_memory(OCR_MODEL, ocr.device.name, lambda: _texts(ocr, pictures))
     except ModelUnavailableError as error:
         said = error.message, error.remedy
     emptied(ocr.device, caches)
     raise ModelUnavailableError(*said)
 
 
-def pages_text(
-    ocr: Ocr, pictures: Iterable[bytes], caches: Mapping[str, Callable[[], None]] = CACHES, machine: Machine = MACHINE
-) -> list[str]:
-    machine.threads(ocr.device.threads)
-    return [_within_memory(ocr, picture, caches) for picture in pictures]
-
-
 def let_go(device: Device, caches: Mapping[str, Callable[[], None]] = CACHES) -> None:
     emptied(device, caches)
+
+
+def ends_of(model: _Configured, processor: _Tokenized) -> Stops:
+    ends = model.generation_config.eos_token_id
+    listed = [] if ends is None else [ends] if isinstance(ends, int) else ends
+    special = processor.tokenizer.all_special_ids
+    return Stops(frozenset(listed), frozenset(special), NEW_TOKENS, CHECK)
+
+
+def engine_of(model: OcrNet, processor: OcrProcessor, device: Device) -> OcrReading:
+    parts = OcrParts(model, processor, device.name, device.dtype)
+    layout = SlotLayout(parts, ends_of(model, processor), longest_prompt(parts), KERNELS.get(device.name))
+    count = within_memory(OCR_MODEL, device.name, lambda: slots_for(layout, device))
+    return within_memory(OCR_MODEL, device.name, lambda: layout.engine(count, RUNNERS.get(device.name, EAGER)))
 
 
 def _pretrained_model(repository: str, /, *, dtype: torch.dtype, revision: str, local_files_only: bool) -> object:
@@ -164,20 +250,22 @@ def loaded_ocr(
     name: str = OCR_MODEL,
     load_model: LoadModel = _pretrained_model,
     load_processor: LoadProcessor = _pretrained_processor,
+    reading: MakeOcrReading = engine_of,
 ) -> Ocr:
     repository, pinned_at = hub(name)
     revision = pinned_at or DEFAULT_REVISION
 
-    def model(*, local_files_only: bool) -> Generating:
+    def model(*, local_files_only: bool) -> OcrNet:
         loaded = load_model(repository, dtype=device.dtype, revision=revision, local_files_only=local_files_only)
-        return cast("Generating", loaded)
+        return cast("OcrNet", loaded)
 
-    def processor(*, local_files_only: bool) -> Processing:
-        return cast("Processing", load_processor(repository, revision=revision, local_files_only=local_files_only))
+    def processor(*, local_files_only: bool) -> OcrProcessor:
+        return cast("OcrProcessor", load_processor(repository, revision=revision, local_files_only=local_files_only))
 
     def load() -> Ocr:
         transformers_logging.set_verbosity_error()
-        return Ocr(cache_first(model).to(device.name).eval(), cache_first(processor), device)
+        placed, made = cache_first(model).to(device.name).eval(), cache_first(processor)
+        return Ocr(placed, made, device, reading(placed, made, device))
 
     return loading(name, device, load)
 
