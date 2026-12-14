@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import NamedTuple, cast
 
 from sift.api.collections import Audience
-from sift.api.errors import NotFoundError, Problem
-from sift.storage.catalog import LAYOUT, SHARING, THE_CATALOG, catalog_of
+from sift.api.errors import InvalidRequestError, NotFoundError, Problem
+from sift.storage.catalog import INACTIVE_REMEDY, LAYOUT, SHARING, THE_CATALOG, catalog_of
 from sift.storage.database import read_only, reading, rows, run, writing
 from sift.storage.migrations import version
 from sift.storage.store_files import CATALOG
@@ -17,7 +17,9 @@ LISTED = "SELECT id, name, address, inactive FROM connections"
 SEPARATOR = ":"
 ROOTS = frozenset({"/", "\\"})
 SEEING_MACHINES = frozenset({Audience.PEOPLE, Audience.AGENTS})
-ELSEWHERE_REMEDY = "get reads it from there, and search finds documents there; the rest reads this machine alone"
+ELSEWHERE_REMEDY = (
+    "get and related read it from there, and search finds documents there; the rest reads this machine alone"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +103,11 @@ def switch_elsewhere(home: Path, names: Sequence[str], *, active: bool) -> tuple
                 (json.dumps(sorted(inactive)), identity),
             )
     return tuple(switched)
+
+
+def inactive_refusal(machine: str, collection: str) -> InvalidRequestError:
+    said = f"the collection {machine}{SEPARATOR}{collection!r} is inactive"
+    return InvalidRequestError(said, INACTIVE_REMEDY, code=Problem.INACTIVE_COLLECTION)
 
 
 def placed(spec: str, known: Sequence[MachineConnection]) -> tuple[MachineConnection, str] | None:

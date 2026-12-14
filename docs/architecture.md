@@ -53,10 +53,12 @@ diacritics removed, reproduced exactly as a table of every code point's separato
   stores what it hands back.
 - Passages are numbered in a topical order once they have vectors (clusters of clusters of their codes), so a range's
   passages share their words and its best scores are tight bounds. The clustering runs in the compiled extension, on
-  all cores. `sift index` builds the index of the new order beside the one searches read, a batch at a time, and puts
-  it in its place in one transaction: keyword search answers throughout, and an order stopped midway is taken up by
-  the next `sift index`. Eight readers, each on a connection of its own, read the passages of a batch ahead while the
-  writer tokenizes and writes, as passages in a new order lie scattered over the store. They read the same way when
+  all cores. `sift embed` orders a store once the passages given vectors since its last order are more than a fifth
+  of all, and `sift index` does for a store left due. Either builds the index of the new order beside the one
+  searches read, a batch at a time, and puts it in its place in one transaction: keyword search answers throughout,
+  and an order stopped midway is taken up by the next `sift index` or `sift embed`. Eight readers, each on a
+  connection of its own, read the passages of a batch ahead while the writer tokenizes and writes, as passages in a
+  new order lie scattered over the store. They read the same way when
   `sift index` remakes an index in place that another version of sift, or a SQLite that renders numbers
   differently, wrote; keyword search refuses that store until the remake is done.
 - BM25 (k1 1.2, b 0.75) over each passage with its document's title and front-matter values. A query is answered by

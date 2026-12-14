@@ -6,12 +6,15 @@ from typing import cast
 import pytest
 
 from sift.api.collections import AddCollection
+from sift.api.embedding import EmbedCollections
 from sift.api.sharing import ShareCollections
 from sift.app.collections import add
+from sift.app.embedding import embed
 from sift.app.sharing import share
 from sift.settings import Settings
 from tests.files import write
-from tests.homes import indexed
+from tests.homes import indexed, quiet
+from tests.models import Hashed
 from tests.serving import asked, running
 from tests.surface.commands import ran
 from tests.unit.interfaces.server.test_agents import result
@@ -107,9 +110,10 @@ def test_connecting_and_disconnecting_say_so_in_words(settings: Settings, there:
     assert ran(settings, "disconnect", "laptop") == (0, "", "  off  laptop: searched no more\n")
 
 
-def test_a_search_finds_in_what_a_connected_machine_shares_and_get_reads_it_there(
-    settings: Settings, there: Settings
+def test_a_search_finds_in_what_a_connected_machine_shares_and_get_and_related_read_it_there(
+    settings: Settings, there: Settings, tmp_path: Path
 ) -> None:
+    far = tmp_path / "far"
     with running(there, host=LOOPBACK) as server:
         shared = server.shared
         assert shared is not None
@@ -122,8 +126,23 @@ def test_a_search_finds_in_what_a_connected_machine_shares_and_get_reads_it_ther
         assert (code, document["id"], "robot vacuum" in str(document["text"])) == (0, "laptop:notes/a.md", True)
         assert ran(settings, "deactivate", "laptop:notes")[0] == 0
         assert answered(settings, "search", "robot")[1]["hits"] == []
-        code, _, err = ran(settings, "similar", "laptop:notes/a.md")
-        assert (code != 0, "lies on the machine laptop" in err) == (True, True)
+        write(far / "notes" / "b.md", "# Vacuum\n\nThe robot vacuum works again, see [[a]].\n")
+        indexed(there.home)
+        embed(there.home, EmbedCollections(), quiet, Hashed())
+        code, refused = answered(settings, "similar", "laptop:notes/a.md")
+        assert (code, cast("Answer", refused["error"])["code"]) == (2, "inactive_collection")
+        assert ran(settings, "activate", "laptop:notes")[0] == 0
+        code, alike = answered(settings, "similar", "laptop:notes/a.md")
+        assert (code, [one["id"] for one in cast("list[Answer]", alike["hits"])]) == (0, ["laptop:notes/b.md"])
+        code, refused = answered(settings, "mentions", "laptop:notes/a.md")
+        assert (code, "too short" in str(cast("Answer", refused["error"])["message"])) == (2, True)
+        code, linked = answered(settings, "links", "laptop:notes/b.md")
+        assert (code, linked["id"], cast("list[Answer]", linked["out"])[0]["id"]) == (
+            0,
+            "laptop:notes/b.md",
+            "laptop:notes/a.md",
+        )
+        assert ran(settings, "deactivate", "laptop:notes")[0] == 0
     code, inactive = answered(settings, "search", "robot", "--collection", "laptop:notes")
     assert (code, cast("Answer", inactive["error"])["code"]) == (2, "inactive_collection")
     code, found = answered(settings, "search", "robot")

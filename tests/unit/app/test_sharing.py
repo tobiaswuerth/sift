@@ -16,7 +16,9 @@ from sift.api.collections import (
 )
 from sift.api.documents import Documents, GetDocuments
 from sift.api.errors import InvalidRequestError, NotFoundError, Problem, StoreUnavailableError
+from sift.api.links import FindMentions, FindSimilar, Links, ShowLinks
 from sift.api.notices import Notice
+from sift.api.search import SearchResult
 from sift.api.sharing import (
     CandidatesFound,
     CollectionsShared,
@@ -147,6 +149,18 @@ class Sharing(Machines):
         self.asked.append((machine, audience))
         return Documents((), tuple(Notice(Problem.NOT_FOUND, one.id, None) for one in request.documents))
 
+    @override
+    def searched_from(
+        self, machine: NamedMachine, request: FindSimilar | FindMentions, audience: Audience
+    ) -> SearchResult:
+        self.asked.append((machine, audience))
+        return SearchResult((), 0, (), scored_by="vectors")
+
+    @override
+    def links(self, machine: NamedMachine, request: ShowLinks, audience: Audience) -> Links:
+        self.asked.append((machine, audience))
+        return Links(request.id, "A", (), ())
+
 
 ADDRESS = "https://t0ken.p1n@laptop:8767"
 
@@ -191,3 +205,11 @@ def test_other_machines_are_listed_the_active_collections_shared_alone(home: Pat
     share(home, ShareCollections(("diary", "notes")))
     deactivate(home, DeactivateCollections(("diary",)))
     assert [one.name for one in listed(home, Audience.REMOTE_PEOPLE).collections] == ["notes"]
+
+
+def test_other_machines_are_told_the_fields_and_links_of_each_collection_shared(tmp_path: Path) -> None:
+    notes = {"notes/a.md": "---\ntags: [x]\n---\n# A\n\nSee [[b]] and [[Gone]].\n", "notes/b.md": "# B\n\nPlain.\n"}
+    home = home_of(tmp_path, notes)
+    share(home, ShareCollections(("notes",)))
+    (one,) = listed(home, Audience.REMOTE_AGENTS).collections
+    assert (one.fields, one.links, one.unresolved) == (("tags",), 2, 1)

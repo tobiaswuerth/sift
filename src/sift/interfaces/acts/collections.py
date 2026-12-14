@@ -4,7 +4,6 @@ from sift.api.browsing import Browsed, BrowseFolder
 from sift.api.collections import (
     ActivateCollections,
     AddCollection,
-    Audience,
     CollectionAdded,
     CollectionChanged,
     CollectionRemoved,
@@ -19,6 +18,7 @@ from sift.api.collections import (
 from sift.api.documents import Documents, GetDocuments
 from sift.app import browsing, collections, moving, reading_elsewhere, sharing
 from sift.interfaces.acts.acting import Act, Acting
+from sift.storage.connections import SEEING_MACHINES, SEPARATOR
 
 
 def _add(acting: Acting, request: AddCollection) -> CollectionAdded | CollectionChanged:
@@ -26,10 +26,15 @@ def _add(acting: Acting, request: AddCollection) -> CollectionAdded | Collection
 
 
 def _status(acting: Acting, request: ShowStatus) -> Status:
-    home, shown = acting.settings.home, collections.status(acting.settings.home, request, audience=acting.audience)
-    if request.names or acting.audience is Audience.AGENTS:
+    home = acting.settings.home
+    there = tuple(name for name in request.names if SEPARATOR in name)
+    here = replace(request, names=tuple(name for name in request.names if SEPARATOR not in name))
+    asked_here = bool(here.names) or not there
+    shown = collections.status(home, here, audience=acting.audience) if asked_here else Status(str(home), ())
+    if acting.audience not in SEEING_MACHINES or (request.names and not there):
         return shown
-    return replace(shown, machines=sharing.machine_statuses(home, acting.machines, acting.audience))
+    machines = sharing.machine_statuses(home, acting.machines, acting.audience)
+    return replace(shown, machines=sharing.shown_shared(home, machines, there) if there else machines)
 
 
 def _remove(acting: Acting, request: RemoveCollection) -> CollectionRemoved:

@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Protocol
@@ -6,7 +7,9 @@ from typing import Protocol
 from sift.api.collections import Audience, CollectionStatus, Counted, MachineStatus, SharedCollection, ShowStatus
 from sift.api.documents import Documents, GetDocuments
 from sift.api.errors import NotFoundError, SiftError
+from sift.api.links import FindMentions, FindSimilar, Links, ShowLinks
 from sift.api.notices import notice_of
+from sift.api.search import SearchResult
 from sift.api.serving import machine_address
 from sift.api.sharing import (
     CONNECTED_ADDRESS,
@@ -48,6 +51,12 @@ class Machines(Protocol):
     def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound: ...
 
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents: ...
+
+    def searched_from(
+        self, machine: NamedMachine, request: FindSimilar | FindMentions, audience: Audience
+    ) -> SearchResult: ...
+
+    def links(self, machine: NamedMachine, request: ShowLinks, audience: Audience) -> Links: ...
 
 
 def _switched(home: Path, names: Sequence[str], *, shared: bool) -> CollectionsShared:
@@ -92,7 +101,9 @@ def machine_statuses(home: Path, machines: Machines, audience: Audience) -> tupl
 
 
 def _shared(one: CollectionStatus, held: Counted) -> SharedCollection:
-    return SharedCollection(one.name, held.documents, held.chunks, held.embedded, held.model)
+    return SharedCollection(
+        one.name, held.documents, held.chunks, held.embedded, held.model, held.fields, held.links, held.unresolved
+    )
 
 
 def listed(home: Path, audience: Audience) -> SharedListed:
@@ -107,6 +118,21 @@ def _unshared(machines: Machines, asked: tuple[MachineConnection, list[str]]) ->
     machine = NamedMachine(one.name, machine_address(one.address, CONNECTED_ADDRESS))
     held = {each.name.casefold() for each in machines.listed(machine, Audience.PEOPLE)}
     return [f"{one.name}{SEPARATOR}{name}" for name in names if name.casefold() not in held]
+
+
+def shown_shared(home: Path, statuses: Sequence[MachineStatus], names: Sequence[str]) -> tuple[MachineStatus, ...]:
+    known, wanted = connections(home), dict[str, set[str]]()
+    for name in names:
+        machine, _, collection = name.partition(SEPARATOR)
+        wanted.setdefault(connected(known, machine).name, set()).add(collection.casefold())
+    kept: list[MachineStatus] = []
+    for one in (each for each in statuses if each.name in wanted):
+        held = tuple(each for each in one.collections if each.name.casefold() in wanted[one.name])
+        missing = sorted(wanted[one.name] - {each.name.casefold() for each in held})
+        if missing and one.problem is None:
+            raise NotFoundError(f"{one.name} shares no collection named {missing[0]!r}", UNSHARED_REMEDY)
+        kept.append(replace(one, collections=held))
+    return tuple(kept)
 
 
 def refuse_unshared(home: Path, names: Sequence[str], machines: Machines, *, active: bool) -> None:

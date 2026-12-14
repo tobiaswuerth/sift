@@ -14,7 +14,7 @@ from starlette.routing import Route
 
 from sift.api.collections import Audience
 from sift.api.sharing import AUDIENCE_HEADER, HEARD
-from sift.interfaces.acts import collections, sharing
+from sift.interfaces.acts import collections, links, searching, sharing
 from sift.interfaces.server.app import Door, Serving, command_route, pinged, unknown_command
 from sift.interfaces.server.handled import Handled, handled
 from sift.interfaces.server.handshakes import HANDSHAKE_SECONDS, SHUTDOWN_SECONDS, HandshakesInTime
@@ -23,7 +23,16 @@ from sift.interfaces.server.routes import CountingRequests
 from sift.remote.pings import HOME_PING
 
 SHARED_HANDLED: Mapping[str, Handled] = MappingProxyType(
-    dict((handled(collections.GET), handled(sharing.LIST_SHARED), handled(sharing.CANDIDATES)))
+    dict(
+        (
+            handled(collections.GET),
+            handled(sharing.LIST_SHARED),
+            handled(sharing.CANDIDATES),
+            handled(searching.SIMILAR),
+            handled(searching.MENTIONS),
+            handled(links.LINKS),
+        )
+    )
 )
 
 

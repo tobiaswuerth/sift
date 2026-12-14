@@ -1,6 +1,7 @@
 from sift.api.links import FindMentions, FindSimilar
 from sift.api.search import SearchHybrid, SearchKeywords, SearchResult, SearchVectors
 from sift.app import mentions, query, search, similar, vsearch
+from sift.app.related_elsewhere import searched_there
 from sift.app.searching import Watching
 from sift.interfaces.acts.acting import Act, Acting
 
@@ -23,11 +24,13 @@ def _query(acting: Acting, request: SearchHybrid) -> SearchResult:
 
 
 def _mentions(acting: Acting, request: FindMentions) -> SearchResult:
-    return mentions.mentions(acting.settings.home, request, watching_of(acting))
+    there = searched_there(acting.settings.home, request, acting.machines, acting.audience)
+    return there or mentions.mentions(acting.settings.home, request, watching_of(acting))
 
 
 def _similar(acting: Acting, request: FindSimilar) -> SearchResult:
-    return similar.similar(acting.settings.home, request, watching=watching_of(acting))
+    there = searched_there(acting.settings.home, request, acting.machines, acting.audience)
+    return there or similar.similar(acting.settings.home, request, watching=watching_of(acting))
 
 
 SEARCH = Act("search", SearchKeywords, SearchResult, _search)

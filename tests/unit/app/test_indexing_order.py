@@ -5,11 +5,11 @@ import pytest
 
 from sift.api.collections import AddCollection
 from sift.api.embedding import EmbedCollections
-from sift.api.events import Advanced, Event, Phase, PhaseDone, PhaseStarted
+from sift.api.events import Advanced, Event, Phase, PhaseDone, PhaseStarted, Reporter
 from sift.api.indexing import IndexCollections
 from sift.api.search import SearchKeywords
 from sift.app.collections import add
-from sift.app.embedding import embed
+from sift.app.embedding import Embedding, embed
 from sift.app.filing import Limits
 from sift.app.indexing import index
 from sift.app.search import search
@@ -24,7 +24,8 @@ from tests.models import Hashed
 WORDS = ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta")
 QUERIES = ("alpha", "beta gamma", '"alpha beta"', "gamma OR delta", "alpha NOT beta", "eps*", "zeta eta alpha")
 NOTES = 40
-A_FEW_AT_A_TIME = Limits(batches=Batches(chunks_a_segment=7))
+A_FEW = Batches(chunks_a_segment=7)
+A_FEW_AT_A_TIME = Limits(batches=A_FEW)
 
 
 class Placed(NamedTuple):
@@ -62,12 +63,22 @@ def indexed(home: Path) -> list[Event]:
     return said
 
 
-def test_an_index_orders_its_store_by_topic_once_its_chunks_got_codes_and_finds_what_it_found(home: Path) -> None:
+def embedded(home: Path, report: Reporter = quiet, batches: Batches = A_FEW) -> list[Event]:
+    said: list[Event] = []
+
+    def told(event: Event) -> None:
+        said.append(event)
+        report(event)
+
+    embed(home, EmbedCollections(), told, Hashed(), Embedding(batches=batches))
+    return said
+
+
+def test_an_embed_orders_its_store_by_topic_once_its_chunks_got_codes_and_finds_what_it_found(home: Path) -> None:
     assert PhaseStarted(Phase.ORDER, None) not in indexed(home)
     before, unordered = found(home), placed(home)
     assert all(each.place == each.id for each in unordered)
-    embed(home, EmbedCollections(), quiet, Hashed())
-    said = indexed(home)
+    said = embedded(home)
     start = said.index(PhaseStarted(Phase.ORDER, None))
     assert next(each for each in said[start:] if isinstance(each, PhaseDone)) == PhaseDone(len(unordered))
     assert PhaseStarted(Phase.REMAKE, len(unordered)) in said[start:]
@@ -76,13 +87,31 @@ def test_an_index_orders_its_store_by_topic_once_its_chunks_got_codes_and_finds_
     assert min(each.place for each in ordered) > max(each.place for each in unordered)
     assert found(home) == before
     assert PhaseStarted(Phase.ORDER, None) not in indexed(home)
+    assert PhaseStarted(Phase.ORDER, None) not in embedded(home)
     assert placed(home) == ordered
+
+
+def due_again(home: Path) -> None:
+    (one,) = known_collections(home)
+    with connected(one.store, one.id) as connection, writing(connection) as transaction:
+        run(transaction, "UPDATE counts SET ordered_at = 0")
+
+
+def test_an_index_orders_a_store_an_older_sift_left_due(home: Path) -> None:
+    indexed(home)
+    embedded(home)
+    before = found(home)
+    due_again(home)
+    said = indexed(home)
+    assert PhaseStarted(Phase.ORDER, None) in said
+    assert found(home) == before
 
 
 def test_a_store_whose_keywords_are_stale_when_its_order_is_due_is_remade_once(home: Path) -> None:
     indexed(home)
     before = found(home)
-    embed(home, EmbedCollections(), quiet, Hashed())
+    embedded(home)
+    due_again(home)
     (one,) = known_collections(home)
     with connected(one.store, one.id) as connection, writing(connection) as transaction:
         run(transaction, "UPDATE meta SET value = 'older' WHERE key = 'keyword_fingerprint'")
@@ -95,9 +124,8 @@ def test_a_store_whose_keywords_are_stale_when_its_order_is_due_is_remade_once(h
 def test_a_search_finds_what_it_found_at_every_step_of_an_order_and_after_it(home: Path) -> None:
     indexed(home)
     before, unordered = found(home), placed(home)
-    embed(home, EmbedCollections(), quiet, Hashed())
     steps: list[tuple[Event, bool]] = []
-    index(home, IndexCollections(), lambda event: steps.append((event, found(home) == before)), A_FEW_AT_A_TIME, LATER)
+    embedded(home, lambda event: steps.append((event, found(home) == before)))
     assert sum(isinstance(event, Advanced) for event, _ in steps) > NOTES // 7
     assert all(same for _, same in steps)
     assert placed(home) != unordered
@@ -109,14 +137,16 @@ def test_an_order_stopped_midway_leaves_the_store_searched_as_before_and_the_nex
 ) -> None:
     indexed(home)
     before, unordered = found(home), placed(home)
-    embed(home, EmbedCollections(), quiet, Hashed())
+    phases: list[Phase] = []
 
     def stopped_at_the_second_step(event: Event) -> None:
-        if event == Advanced(14):
+        if isinstance(event, PhaseStarted):
+            phases.append(event.phase)
+        if phases[-1:] == [Phase.REMAKE] and event == Advanced(14):
             raise KeyboardInterrupt
 
     with pytest.raises(KeyboardInterrupt):
-        index(home, IndexCollections(), stopped_at_the_second_step, A_FEW_AT_A_TIME, LATER)
+        embedded(home, stopped_at_the_second_step)
     assert (found(home), placed(home)) == (before, unordered)
     said: list[Event] = []
     index(home, IndexCollections(), said.append, A_FEW_AT_A_TIME, LATER)

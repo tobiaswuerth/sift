@@ -13,6 +13,8 @@ from sift.api.collections import Audience, SharedCollection
 from sift.api.documents import Documents, GetDocuments, WantedDocument
 from sift.api.errors import StoreUnavailableError
 from sift.api.events import Event
+from sift.api.links import FindMentions, FindSimilar, Links, ShowLinks
+from sift.api.search import SearchResult
 from sift.api.serving import MachineAddress
 from sift.api.sharing import CandidatesFound, FindCandidates, NamedMachine
 from sift.app.sharing import Machines
@@ -242,6 +244,18 @@ class Asked(Machines):
         self.seen.append(("documents", _states(self.board)))
         return Documents((), ())
 
+    @override
+    def searched_from(
+        self, machine: NamedMachine, request: FindSimilar | FindMentions, audience: Audience
+    ) -> SearchResult:
+        self.seen.append(("searched_from", _states(self.board)))
+        return SearchResult((), 0, (), scored_by="vectors")
+
+    @override
+    def links(self, machine: NamedMachine, request: ShowLinks, audience: Audience) -> Links:
+        self.seen.append(("links", _states(self.board)))
+        return Links(request.id, "A", (), ())
+
 
 def test_a_query_asking_another_machine_shows_it_waiting_and_listing_the_machine_does_not() -> None:
     board = Board(Clock())
@@ -255,9 +269,25 @@ def test_a_query_asking_another_machine_shows_it_waiting_and_listing_the_machine
         used.introduced(LAPTOP),
         used.candidates(LAPTOP, FindCandidates("robot"), PEOPLE),
         used.documents(LAPTOP, GetDocuments((WantedDocument("laptop:notes/a.md"),)), PEOPLE),
+        used.searched_from(LAPTOP, FindSimilar("notes/a.md"), PEOPLE),
+        used.links(LAPTOP, ShowLinks("notes/a.md"), PEOPLE),
     )
     searching, asking = [QueryState.SEARCHING], [QueryState.ASKING]
     assert (machines.seen, answers) == (
-        [("listed", searching), ("introduced", searching), ("candidates", asking), ("documents", asking)],
-        (LISTED, LISTED, CandidatesFound((), None, 1), Documents((), ())),
+        [
+            ("listed", searching),
+            ("introduced", searching),
+            ("candidates", asking),
+            ("documents", asking),
+            ("searched_from", asking),
+            ("links", asking),
+        ],
+        (
+            LISTED,
+            LISTED,
+            CandidatesFound((), None, 1),
+            Documents((), ()),
+            SearchResult((), 0, (), scored_by="vectors"),
+            Links("notes/a.md", "A", (), ()),
+        ),
     )

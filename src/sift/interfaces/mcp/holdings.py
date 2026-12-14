@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import cast
 
-from sift.api.collections import CollectionStatus, Counted, ShowStatus, Status
+from sift.api.collections import CollectionStatus, Counted, MachineStatus, SharedCollection, ShowStatus, Status
 from sift.api.embedding import Embedded
 from sift.api.errors import InvalidRequestError
 from sift.api.indexing import IndexResult, Skipped
@@ -14,6 +14,7 @@ from sift.interfaces.acts.acting import answered
 from sift.interfaces.mcp.answers import ToolAnswer, said, with_notes
 from sift.interfaces.mcp.schemas import Schema, schema_of
 from sift.interfaces.mcp.tools import Tool, ToolRunning
+from sift.storage.connections import SEPARATOR
 
 MOST_FIELDS_LISTED = 200
 MOST_UNREADABLE_LISTED = 100
@@ -25,8 +26,9 @@ UNRESOLVED = (
 COLLECTIONS = (
     "What the user's indexed collections hold, those agents may search: each one's folder, documents, passages and "
     "how many are embedded (searched by meaning), its front matter fields (to filter and sort by; taken from a "
-    "sample of its documents) and links; and the jobs that run or wait, such as a reindex. An inactive collection "
-    "is not searched until the user activates it."
+    "sample of its documents) and links; the collections connected machines share, named machine:collection, "
+    "searched with the rest and read by get and related; and the jobs that run or wait, such as a reindex. An "
+    "inactive collection is not searched until the user activates it."
 )
 REINDEX = (
     "Read files again right after writing, changing or deleting them, so that searches find them as they are now; "
@@ -41,12 +43,10 @@ def _counted(contents: Counted) -> ToolAnswer:
         "documents": contents.documents,
         "passages": contents.chunks,
         "embedded": contents.embedded,
-        "fields": list[Json](contents.fields[:MOST_FIELDS_LISTED]),
+        **_fields(contents.fields),
         "links": contents.links,
         "unresolved": contents.unresolved,
     }
-    if len(contents.fields) > MOST_FIELDS_LISTED:
-        shown["more_fields"] = len(contents.fields) - MOST_FIELDS_LISTED
     if contents.unreadable:
         shown["unreadable"] = contents.unreadable
     if contents.unreadable_files:
@@ -62,6 +62,31 @@ def _collection(one: CollectionStatus) -> ToolAnswer:
     if isinstance(one.contents, Counted):
         return {**shown, **_counted(one.contents)}
     return {**shown, "problem": said(one.contents)}
+
+
+def _fields(fields: tuple[str, ...]) -> ToolAnswer:
+    shown: ToolAnswer = {"fields": list[Json](fields[:MOST_FIELDS_LISTED])}
+    if len(fields) > MOST_FIELDS_LISTED:
+        shown["more_fields"] = len(fields) - MOST_FIELDS_LISTED
+    return shown
+
+
+def _shared(machine: MachineStatus, one: SharedCollection) -> ToolAnswer:
+    shown: ToolAnswer = {
+        "name": f"{machine.name}{SEPARATOR}{one.name}",
+        "machine": machine.name,
+        "url": machine.url,
+        "documents": one.documents,
+        "passages": one.passages,
+        "embedded": one.embedded,
+    }
+    return {**shown, **_fields(one.fields), "links": one.links, "unresolved": one.unresolved}
+
+
+def _machine(machine: MachineStatus) -> list[Json]:
+    if machine.problem is not None:
+        return [{"machine": machine.name, "url": machine.url, "problem": said(machine.problem)}]
+    return [_shared(machine, one) for one in machine.collections]
 
 
 def _job(job: ServedJob, seen: frozenset[str]) -> ToolAnswer:
@@ -91,6 +116,10 @@ def _unresolved(running: ToolRunning, names: object) -> ToolAnswer:
     return with_notes(shown, found.unsearched)
 
 
+def _names_the_status_took(asked: Mapping[str, object]) -> list[str]:
+    return cast("list[str]", asked.get("names", []))
+
+
 def _collections(running: ToolRunning, arguments: Mapping[str, object]) -> Json:
     asked = dict(arguments)
     unresolved = asked.pop("unresolved", False)
@@ -100,10 +129,17 @@ def _collections(running: ToolRunning, arguments: Mapping[str, object]) -> Json:
     status = answered(running.read("status", cast("Json", asked)), Status)
     seen = frozenset(one.name for one in status.collections)
     shown: ToolAnswer = {
-        "collections": [_collection(one) for one in status.collections],
+        "collections": [
+            *(_collection(one) for one in status.collections),
+            *(each for machine in status.machines for each in _machine(machine)),
+        ],
         "jobs": [_job(job, seen) for job in running.jobs()],
     }
-    return {**shown, **_unresolved(running, asked.get("names", []))} if unresolved else shown
+    names = _names_the_status_took(asked)
+    here = [name for name in names if SEPARATOR not in name]
+    if not unresolved or (names and not here):
+        return shown
+    return {**shown, **_unresolved(running, here)}
 
 
 def _collections_schema() -> Schema:

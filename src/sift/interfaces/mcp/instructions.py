@@ -2,10 +2,11 @@ import itertools
 import re
 from collections.abc import Sequence
 
-from sift.api.collections import CollectionStatus, Counted, Status
+from sift.api.collections import CollectionStatus, Counted, MachineStatus, Status
 from sift.api.errors import SiftError
 from sift.api.events import Noted
 from sift.domain.text.wording import counted
+from sift.storage.connections import SEPARATOR
 
 HOW = """Search the user's local documents and notes, indexed by sift. When a task touches what the collections
 below cover, search here before answering from memory or the web. Cite ids; say so when nothing relevant turns up.
@@ -57,6 +58,25 @@ def _line(one: CollectionStatus, most_fields: int) -> str:
     return said if one.active else f"{said}; inactive: not searched"
 
 
+def _shared_lines(machine: MachineStatus, most_fields: int) -> list[str]:
+    if machine.problem is not None:
+        return [f"- {machine.name} ({machine.url}), a connected machine: {machine.problem.message}"]
+    lines: list[str] = []
+    for one in machine.collections:
+        said = f"- {machine.name}{SEPARATOR}{one.name} (on {machine.name}): {counted(one.documents, 'document')}"
+        if one.fields and most_fields:
+            said += f"; front matter: {_fields(one.fields, most_fields)}"
+        if one.links:
+            said += f"; {counted(one.links, 'link')}, {one.unresolved:,} unresolved"
+        lines.append(said)
+    return lines
+
+
+def _lines(status: Status, most_fields: int) -> list[str]:
+    here = [_line(one, most_fields) for one in status.collections]
+    return here + [line for machine in status.machines for line in _shared_lines(machine, most_fields)]
+
+
 def _said(noted: Noted) -> str:
     return noted.text if noted.remedy is None else f"{noted.text}; fix: {noted.remedy}"
 
@@ -66,7 +86,7 @@ def _how(for_the_user: Sequence[Noted]) -> str:
 
 
 def _listed(how: str, status: Status, most_fields: int) -> str:
-    return f"{how}\n\n{LISTED}\n" + "\n".join(_line(one, most_fields) for one in status.collections)
+    return f"{how}\n\n{LISTED}\n" + "\n".join(_lines(status, most_fields))
 
 
 def unlisted(error: SiftError, for_the_user: Sequence[Noted] = ()) -> str:
@@ -83,14 +103,14 @@ def _kept(lines: Sequence[str], head: int) -> int:
 
 
 def _cut(how: str, status: Status) -> str:
-    lines = [_line(one, 0) for one in status.collections]
+    lines = _lines(status, 0)
     kept = _kept(lines, len(how) + 2 + len(LISTED))
     return "\n".join([f"{how}\n\n{LISTED}", *lines[:kept], MORE.format(count=len(lines) - kept)])
 
 
 def instructions(status: Status, for_the_user: Sequence[Noted] = ()) -> str:
     how = _how(for_the_user)
-    if not status.collections:
+    if not _lines(status, 0):
         return f"{how}\n\n{NONE_YET}"
     fitting = (said for most in FIELDS_NAMED if len(said := _listed(how, status, most)) <= CLIENTS_KEEP)
     return next(fitting, None) or _cut(how, status)

@@ -13,6 +13,7 @@ from sift.api.collections import (
 from sift.api.documents import Documents, DocumentText, GetDocuments, WantedDocument
 from sift.api.embedding import EmbedCollections
 from sift.api.errors import Problem, StoreUnavailableError
+from sift.api.links import FindMentions, FindSimilar, Links, ShowLinks
 from sift.api.search import SearchResult
 from sift.api.sharing import (
     CandidatesFound,
@@ -67,6 +68,11 @@ def read(here: Path, *ids: str) -> Documents:
     return documents_everywhere(here, GetDocuments(tuple(map(WantedDocument, ids))), HOMES, Audience.PEOPLE)
 
 
+def _away(machine: NamedMachine, audience: Audience, request: object) -> StoreUnavailableError:
+    said = f"{machine.name} does not answer {audience} for {request}"
+    return StoreUnavailableError(said, "start it", code=Problem.MACHINE_UNAVAILABLE)
+
+
 @dataclass
 class Away(Machines):
     asked: list[str] = field(default_factory=list[str])
@@ -86,9 +92,17 @@ class Away(Machines):
 
     @override
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
-        raise StoreUnavailableError(
-            f"{machine.name} does not answer {audience} for {request}", "start it", code=Problem.MACHINE_UNAVAILABLE
-        )
+        raise _away(machine, audience, request)
+
+    @override
+    def searched_from(
+        self, machine: NamedMachine, request: FindSimilar | FindMentions, audience: Audience
+    ) -> SearchResult:
+        raise _away(machine, audience, request)
+
+    @override
+    def links(self, machine: NamedMachine, request: ShowLinks, audience: Audience) -> Links:
+        raise _away(machine, audience, request)
 
 
 @dataclass
@@ -113,3 +127,15 @@ class Meeting(Machines):
         crossed(self.met)
         text = f"read on {machine.name} for {audience}"
         return Documents(tuple(DocumentText(one.id, "A", text) for one in request.documents), ())
+
+    @override
+    def searched_from(
+        self, machine: NamedMachine, request: FindSimilar | FindMentions, audience: Audience
+    ) -> SearchResult:
+        crossed(self.met)
+        return SearchResult((), 0, (), scored_by="vectors")
+
+    @override
+    def links(self, machine: NamedMachine, request: ShowLinks, audience: Audience) -> Links:
+        crossed(self.met)
+        return Links(request.id, "A", (), ())

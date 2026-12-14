@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 from sift.api.board import QueryState
 from sift.api.collections import Audience, SharedCollection
 from sift.api.documents import Documents, GetDocuments
+from sift.api.links import FindMentions, FindSimilar, Links, ShowLinks
+from sift.api.search import SearchResult
 from sift.api.sharing import CandidatesFound, FindCandidates, NamedMachine
 from sift.app.sharing import Machines
 from sift.domain.codec.codes import Floats, Halves
@@ -38,6 +40,16 @@ class StagedMachines:
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
         with self.stage(QueryState.ASKING):
             return self.machines.documents(machine, request, audience)
+
+    def searched_from(
+        self, machine: NamedMachine, request: FindSimilar | FindMentions, audience: Audience
+    ) -> SearchResult:
+        with self.stage(QueryState.ASKING):
+            return self.machines.searched_from(machine, request, audience)
+
+    def links(self, machine: NamedMachine, request: ShowLinks, audience: Audience) -> Links:
+        with self.stage(QueryState.ASKING):
+            return self.machines.links(machine, request, audience)
 
 
 @dataclass(frozen=True, slots=True)

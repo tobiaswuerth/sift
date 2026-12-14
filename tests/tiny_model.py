@@ -9,7 +9,14 @@ from sentence_transformers.sentence_transformer.modules import Pooling, StaticEm
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
-from transformers import BertConfig, BertForSequenceClassification, BertModel, BertTokenizer
+from transformers import (
+    BertConfig,
+    BertForSequenceClassification,
+    BertModel,
+    BertTokenizer,
+    CLIPImageProcessor,
+    LlavaProcessor,
+)
 
 from sift.late import late
 
@@ -115,4 +122,19 @@ def tiny_routed(folder: Path) -> Path:
         )
     )
     SentenceTransformer(modules=[router]).save(str(made))
+    return made
+
+
+IMAGE = "<image>"
+
+
+def tiny_multimodal(folder: Path) -> Path:
+    raw, made = folder / "multimodal-raw", folder / "multimodal"
+    raw.mkdir(parents=True)
+    tokenizer = BertTokenizer(vocab=VOCABULARY, model_max_length=POSITIONS)
+    _ = tokenizer.add_special_tokens({"additional_special_tokens": [IMAGE]})
+    processor = LlavaProcessor(image_processor=CLIPImageProcessor(), tokenizer=tokenizer, image_token=IMAGE)
+    saved(processor).save_pretrained(raw)
+    saved(seeded(lambda: BertModel(_config()))).save_pretrained(raw)
+    SentenceTransformer(modules=[Transformer(str(raw), max_seq_length=32), Pooling(WIDTH)]).save(str(made))
     return made

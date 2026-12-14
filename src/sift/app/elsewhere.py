@@ -24,9 +24,15 @@ from sift.app.linked import Narrowing, narrowing
 from sift.app.searching import Watching
 from sift.app.sharing import Machines
 from sift.app.together import each_at_once
-from sift.storage.connections import SEEING_MACHINES, SEPARATOR, MachineConnection, connected, connections
+from sift.storage.connections import (
+    SEEING_MACHINES,
+    SEPARATOR,
+    MachineConnection,
+    connected,
+    connections,
+    inactive_refusal,
+)
 
-INACTIVE_REMEDY = "activate it"
 ELSEWHERE = CollectionId(MOST_COLLECTIONS)
 
 
@@ -59,8 +65,7 @@ def targets(home: Path, names: Sequence[str], audience: Audience) -> tuple[Machi
         machine, _, collection = name.partition(SEPARATOR)
         one = connected(known, machine)
         if collection.casefold() in one.inactive:
-            said = f"the collection {one.name}{SEPARATOR}{collection!r} is inactive"
-            raise InvalidRequestError(said, INACTIVE_REMEDY, code=Problem.INACTIVE_COLLECTION)
+            raise inactive_refusal(one.name, collection)
         grouped.setdefault(one.name, []).append(collection)
     return tuple(MachineTarget(connected(known, machine), tuple(named)) for machine, named in grouped.items())
 

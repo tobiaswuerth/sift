@@ -33,6 +33,7 @@ from sift.inference.held import (
     woken,
 )
 from sift.inference.hub import RERANK_MODEL, hub, pinned
+from sift.inference.markers import as_text, markers, processor_of
 from sift.inference.pairing import read_unpaired
 from sift.inference.prepared import ModelsPrepared
 from sift.inference.turns import Turn, Turns, turned
@@ -141,8 +142,14 @@ def _pinned(value: object) -> object:
     return value.pin_memory() if isinstance(value, torch.Tensor) else value
 
 
+def _markers(model: Embedder) -> frozenset[str]:
+    held = [markers(processor_of(module)) for module in model.modules() if isinstance(module, Transformer)]
+    return frozenset[str]().union(*held)
+
+
 def _prepared(model: Embedder, texts: list[str], *, query: bool, pinned: bool) -> Tokenized:
-    found = model.preprocess(texts, prompt=_prompt(model, query=query), task=_task(query=query))
+    read = as_text(texts, _markers(model))
+    found = model.preprocess(read, prompt=_prompt(model, query=query), task=_task(query=query))
     return Tokenized({key: _pinned(value) for key, value in found.items()} if pinned else found, len(texts))
 
 

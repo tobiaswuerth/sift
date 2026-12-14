@@ -139,7 +139,10 @@
           "documents": 2,
           "passages": 5,
           "embedded": 5,
-          "model": "a-model"
+          "model": "a-model",
+          "fields": [],
+          "links": 0,
+          "unresolved": 0
         }
       ]
     },
@@ -153,14 +156,20 @@
           "documents": 2,
           "passages": 5,
           "embedded": 5,
-          "model": "a-model"
+          "model": "a-model",
+          "fields": [],
+          "links": 0,
+          "unresolved": 0
         },
         {
           "name": "notes",
           "documents": 1,
           "passages": 1,
           "embedded": 0,
-          "model": null
+          "model": null,
+          "fields": [],
+          "links": 0,
+          "unresolved": 0
         }
       ]
     },
@@ -254,7 +263,10 @@
               "documents": 2,
               "passages": 5,
               "embedded": 5,
-              "model": "a-model"
+              "model": "a-model",
+              "fields": [],
+              "links": 0,
+              "unresolved": 0
             }
           ],
           "problem": null

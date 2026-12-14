@@ -56,14 +56,22 @@ def chunks(home: Path, name: str = "notes") -> int:
     return counted(store(home, name), "SELECT count(*) FROM chunks")
 
 
+def embedding_phase(said: list[Event]) -> list[Event]:
+    start = next(at for at, event in enumerate(said) if isinstance(event, PhaseStarted) and event.phase is Phase.EMBED)
+    end = next(at for at in range(start, len(said)) if isinstance(said[at], PhaseDone))
+    return said[start : end + 1]
+
+
 def test_every_chunk_is_embedded_once_with_its_progress(home: Path) -> None:
     said: list[Event] = []
     result = embed(home, EmbedCollections(), said.append, Hashed(), Embedding(chunks_a_call=2))
     total = chunks(home)
     assert result.collections == (CollectionEmbedded("notes", Embedded(total, 0)),)
     assert said[1:4] == [PhaseStarted(Phase.LOAD, None), PhaseDone(1), PhaseStarted(Phase.EMBED, total)]
-    assert [event.done for event in said if isinstance(event, Advanced)] == [*range(2, total, 2), total]
-    assert said[-1] == PhaseDone(total)
+    steps = embedding_phase(said)
+    assert [event.done for event in steps if isinstance(event, Advanced)] == [*range(2, total, 2), total]
+    assert steps[-1] == PhaseDone(total)
+    assert PhaseStarted(Phase.ORDER, None) in said[said.index(steps[-1]) :]
     assert counted(store(home), "SELECT count(*) FROM vectors") == total
     again: list[Event] = []
     assert embed(home, EmbedCollections(), again.append, Hashed()).collections[0].outcome == Embedded(0, 0)
@@ -81,7 +89,7 @@ def test_passages_read_together_are_embedded_longest_first_a_call_at_a_time(tmp_
     embed(home, EmbedCollections(), said.append, models, Embedding(chunks_a_call=2, chunks_a_read=8))
     told = [[len(text.split()) for text in texts] for texts, _ in models.asked]
     assert told == [[88, 79], [61, 52], [43, 25], [16, 7], [97, 70], [34, 7]]
-    assert [event.done for event in said if isinstance(event, Advanced)] == [2, 4, 6, 8, 10, 12]
+    assert [event.done for event in embedding_phase(said) if isinstance(event, Advanced)] == [2, 4, 6, 8, 10, 12]
     assert counted(store(home), "SELECT count(*) FROM vectors") == 12
 
 
@@ -127,7 +135,8 @@ def test_a_chunk_the_model_gives_no_vector_for_is_counted_and_stays_to_embed(hom
     said: list[Event] = []
     outcome = embed(home, EmbedCollections(), said.append, Hashed()).collections[0].outcome
     assert outcome == Embedded(chunks(home) - 1, 1)
-    assert said[-2:] == [
+    done = said.index(PhaseDone(chunks(home) - 1))
+    assert said[done : done + 2] == [
         PhaseDone(chunks(home) - 1),
         Noted("1 chunk could not be embedded: the model gave no vector", BROKEN_REMEDY),
     ]

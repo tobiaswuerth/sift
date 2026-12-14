@@ -202,6 +202,9 @@ class SharedCollection:
     passages: int
     embedded: int = 0
     model: str | None = None
+    fields: tuple[str, ...] = ()
+    links: int = 0
+    unresolved: int = 0
 
 
 @dataclass(frozen=True, slots=True)
