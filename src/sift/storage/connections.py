@@ -17,7 +17,9 @@ LISTED = "SELECT id, name, address, inactive FROM connections"
 SEPARATOR = ":"
 ROOTS = frozenset({"/", "\\"})
 SEEING_MACHINES = frozenset({Audience.PEOPLE, Audience.AGENTS})
-ELSEWHERE_REMEDY = "get reads it from there, and search finds documents there; the rest reads this machine alone"
+ELSEWHERE_REMEDY = (
+    "get and related read it from there, and search finds documents there; the rest reads this machine alone"
+)
 
 
 @dataclass(frozen=True, slots=True)

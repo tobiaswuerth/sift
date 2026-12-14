@@ -6,6 +6,8 @@ from dataclasses import dataclass, field, replace
 from sift.api.collections import Audience, SharedCollection
 from sift.api.documents import Documents, GetDocuments
 from sift.api.errors import InvalidRequestError, Problem, SiftError, StoreUnavailableError
+from sift.api.links import FindMentions, FindSimilar, Links, ShowLinks
+from sift.api.search import SearchResult
 from sift.api.sharing import (
     AUDIENCE_HEADER,
     SPOKEN_FOR,
@@ -106,6 +108,15 @@ class HomesOverHttps:
 
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
         return self._asked(machine, audience, HomeRequest("get", request, Documents, self.waits))
+
+    def searched_from(
+        self, machine: NamedMachine, request: FindSimilar | FindMentions, audience: Audience
+    ) -> SearchResult:
+        name = "similar" if isinstance(request, FindSimilar) else "mentions"
+        return self._asked(machine, audience, HomeRequest(name, request, SearchResult, self.waits))
+
+    def links(self, machine: NamedMachine, request: ShowLinks, audience: Audience) -> Links:
+        return self._asked(machine, audience, HomeRequest("links", request, Links, self.waits))
 
     def _asked[A](self, machine: NamedMachine, audience: Audience, asked: "HomeRequest[A]") -> A:
         silence = self.pulses.silence if asked.watched else never_silent

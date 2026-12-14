@@ -53,8 +53,13 @@ it lies on.
   machine's reranker. A semantic search takes another machine's cosines as they are when both embed with the same
   model, and else scores its passages anew with this machine's model. A keyword search ranks by each machine's own
   scores, which weigh rare words by that machine's collections.
-- `get laptop:notes/a.md` reads a document there. `similar`, `links`, `mentions` and `browse` read this machine's
-  collections alone, and say so for another machine's ids.
+- `get laptop:notes/a.md` reads a document there, and `similar`, `links` and `mentions` of it are found there, on
+  that machine's own vectors and links; what they find there in a collection deactivated here is left out. A
+  machine on a sift older than 3.6 refuses them. `browse` reads this machine's collections alone, and says so for
+  another machine's ids.
+- Agents see what connected machines share: the MCP tool `collections` lists each collection as `laptop:notes`,
+  with its documents, passages, front matter fields and links, or why its machine did not answer, and takes such
+  names; the instructions agents get at the start name them too.
 - `sift deactivate laptop:notes` leaves that collection out of searches here, as for one of this machine's own;
   `sift activate` takes it in again. Both ask that machine whether it shares the collection, so a misspelt name is
   refused. A machine whose collections are all deactivated is still asked; `sift disconnect` stops that.

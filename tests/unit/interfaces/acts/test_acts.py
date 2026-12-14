@@ -287,13 +287,13 @@ def test_a_search_act_reads_ahead_on_the_readers_its_acting_allows(tmp_path: Pat
     assert (len(found.hits), allowance.asked, allowance.out) == (MANY, [MOST_READERS_A_STORE], 0)
 
 
-@pytest.mark.parametrize("audience, asked", [(Audience.PEOPLE, [Audience.PEOPLE]), (Audience.AGENTS, [])])
-def test_the_status_an_agent_reads_waits_on_no_other_machine_as_it_shows_none(
-    tmp_path: Path, audience: Audience, asked: list[Audience]
+@pytest.mark.parametrize("audience", [Audience.PEOPLE, Audience.AGENTS])
+def test_the_status_people_and_agents_read_lists_what_connected_machines_share_with_them(
+    tmp_path: Path, audience: Audience
 ) -> None:
     home = tmp_path / "home"
     connect(home, ConnectMachine("laptop", "https://t0ken.p1n@laptop:8767"), Away())
     listing = Away()
     acting = Acting(Settings(home=home, user=None, cwd=tmp_path), quiet, float, Hashed, audience, machines=listing)
     shown = STATUS.run(acting, ShowStatus())
-    assert (len(shown.machines), listing.listed_for) == (len(asked), asked)
+    assert (len(shown.machines), listing.listed_for) == (1, [audience])
