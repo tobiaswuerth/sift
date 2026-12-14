@@ -3,8 +3,8 @@ import os
 import shutil
 import subprocess
 import sys
-import tracemalloc
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import override
 
@@ -21,6 +21,7 @@ from sift.ingest.files import (
     read_in_pieces,
 )
 from tests.files import write
+from tests.peaks import steady_peak
 
 
 def test_a_file_is_read_only_while_it_is_the_one_scanned(tmp_path: Path) -> None:
@@ -47,12 +48,8 @@ def test_a_small_file_is_read_without_a_buffer_as_large_as_its_piece(
     tmp_path: Path, read: Callable[[Path], bytes]
 ) -> None:
     path = write(tmp_path / "a.md", "small")
-    tracemalloc.start()
-    try:
-        assert read(path) == b"small"
-        _, peak = tracemalloc.get_traced_memory()
-    finally:
-        tracemalloc.stop()
+    found, peak = steady_peak(partial(read, path))
+    assert found == b"small"
     assert peak < PIECE_BYTES * 3 // 2
 
 

@@ -1,4 +1,5 @@
 import tracemalloc
+from functools import partial
 
 import numpy as np
 import pytest
@@ -24,6 +25,7 @@ from sift.retrieval.vector.nearest import (
 from tests.allowed import Chosen
 from tests.counting import Tallied, Tally, held_ids
 from tests.examples import few
+from tests.peaks import steady_peak
 
 RECALL_AT_10 = 0.75
 BYTES_A_CODE = 16
@@ -348,10 +350,7 @@ def test_an_append_copies_none_of_the_ids_and_codes_held_but_those_of_the_part_i
     for n in range(30):
         more = 2 * rows + np.arange(n * 1000, (n + 1) * 1000, dtype=np.int64)
         read = packed(np.ones((1000, size), np.uint8))
-        tracemalloc.start()
-        held = grown(held, more, read)
-        peak = tracemalloc.get_traced_memory()[1]
-        tracemalloc.stop()
+        held, peak = steady_peak(partial(grown, held, more, read))
         joined = held.codes.part_rows[-1] if held.codes.parts[-1] not in read.parts else 0
         assert peak <= 4 * joined * (8 + size) + (64 << 10)
     assert held.id_parts[0] is first
