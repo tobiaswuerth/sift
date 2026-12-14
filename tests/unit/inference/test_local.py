@@ -20,7 +20,16 @@ from sift.inference.models import Models
 from sift.inference.prepared import ModelsPrepared
 from sift.inference.unavailable import BROKEN_REMEDY, UNLOADED_REMEDY, loading, unloaded, within_memory
 from tests.models import Hashed
-from tests.tiny_model import POSITIONS, WIDTH, tiny_models, tiny_prompted, tiny_routed, tiny_static
+from tests.tiny_model import (
+    IMAGE,
+    POSITIONS,
+    WIDTH,
+    tiny_models,
+    tiny_multimodal,
+    tiny_prompted,
+    tiny_routed,
+    tiny_static,
+)
 from tests.unit.inference.states import placed
 
 
@@ -48,6 +57,15 @@ def test_a_model_from_a_folder_embeds_texts_as_normalised_halves_in_their_order(
     assert np.allclose(np.linalg.norm(rows.astype(np.float32), axis=1), 1, atol=1e-2)
     alone = models.encode(texts[1:2], query=False)
     assert np.allclose(alone, rows[1:2], atol=1e-2)
+
+
+def test_a_passage_that_spells_a_models_marker_is_embedded_as_its_text(tmp_path: Path) -> None:
+    models = local(str(tiny_multimodal(tmp_path)))
+    texts = [f"dark {IMAGE} matter", f"[SEP] halo {IMAGE}{IMAGE}", "halo"]
+    for query in (False, True):
+        rows = models.encode(texts, query=query)
+        assert rows.shape == (len(texts), WIDTH)
+        assert np.allclose(models.encode(texts[2:], query=query), rows[2:], atol=1e-2)
 
 
 def test_the_model_loads_once_when_first_needed(tiny: Path) -> None:
