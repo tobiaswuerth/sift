@@ -13,7 +13,7 @@ import pytest
 
 from sift.api.embedding import EmbedCollections
 from sift.api.errors import Problem
-from sift.api.events import Advanced, Event
+from sift.api.events import Advanced, Event, Phase, PhaseStarted
 from sift.api.links import FindSimilar
 from sift.api.search import SearchHybrid, SearchVectors
 from sift.app.embedding import Embedding, embed
@@ -180,11 +180,13 @@ def test_a_passage_the_model_failed_on_and_embedded_later_is_the_only_code_read_
 
 def test_searches_while_passages_are_embedded_read_only_the_codes_of_those_that_were_waiting(tmp_path: Path) -> None:
     notes = {f"notes/n{n:02}.md": f"# N{n}\n\n{'Dark matter halo. ' * (1 + n * 7 % 11)}\n" for n in range(24)}
-    home, counting, alike = home_of(tmp_path, notes), Counting(), list[bool]()
+    home, counting, alike, phases = home_of(tmp_path, notes), Counting(), list[bool](), list[Phase]()
     vsearched = partial(vsearch, home, SearchVectors("dark matter halo", k=30), Hashed())
 
     def searched(event: Event) -> None:
-        if isinstance(event, Advanced):
+        if isinstance(event, PhaseStarted):
+            phases.append(event.phase)
+        if isinstance(event, Advanced) and phases[-1:] == [Phase.EMBED]:
             held = vsearched(watching=Watching(codes=counting)).hits
             alike.append([hit.id for hit in held] == [hit.id for hit in vsearched().hits])
 

@@ -1,6 +1,6 @@
 import sys
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -27,6 +27,7 @@ from sift.app.problems import problems
 from sift.app.retitling import resumed
 from sift.app.scans import ScanModel
 from sift.app.storing import dropped, read_and_stored, readied
+from sift.app.upkeep import keywords_remade, keywords_settled, ordered_when_due
 from sift.domain.plan.changes import FileOutcome, FileSeen, state_read, state_unread
 from sift.domain.plan.ignore import Ignore
 from sift.domain.plan.indexing import Found, Stat, dropping, index_plan, recorded
@@ -36,7 +37,7 @@ from sift.ingest.files import Listings
 from sift.ingest.ignore import IGNORE_FILE, ignore_at
 from sift.ingest.scan import Reach, named_as_listed, refused_on_the_way, scan
 from sift.storage.catalog import Collection, known_to
-from sift.storage.database import Batches, Connection, reading, writing
+from sift.storage.database import reading, writing
 from sift.storage.documents import (
     Unreadable,
     holds_documents,
@@ -47,9 +48,6 @@ from sift.storage.documents import (
 )
 from sift.storage.forgetting import documents_at
 from sift.storage.kept_vectors import vectors_held, vectors_let_go
-from sift.storage.keyword_beside import built, left
-from sift.storage.keyword_order import order_due, ordered
-from sift.storage.keywords import remade, remake_started, settle
 from sift.storage.leftovers import tidied
 from sift.storage.store import connected
 from sift.storage.writer import sole_writer
@@ -88,7 +86,7 @@ def _synced(job: Job, ignore: Ignore) -> Indexed:
     with writing(job.connection) as transaction:
         vectors_let_go(transaction)
     job.report(PhaseDone(len(plan.read)))
-    _settled(job.connection, job.report, job.limits.batches)
+    keywords_settled(job.connection, job.report, job.limits.batches)
     with reading(job.connection) as transaction:
         outstanding = len(unreadable(transaction))
     job.report(Finished(tally.added, tally.changed, tally.removed, outstanding))
@@ -170,7 +168,7 @@ def _files_synced(job: Job, ignore: Ignore, given: tuple[str, ...]) -> Collectio
     with writing(job.connection) as transaction:
         vectors_let_go(transaction)
     job.report(PhaseDone(len(paths)))
-    _settled(job.connection, job.report, job.limits.batches)
+    keywords_settled(job.connection, job.report, job.limits.batches)
     with reading(job.connection) as transaction:
         outstanding = len(unreadable(transaction))
     states = Counter(each.state for each in found)
@@ -195,40 +193,6 @@ def _ignoring(job: Job, paths: tuple[str, ...]) -> CollectionIndexed:
     return CollectionIndexed(job.collection.name, _synced(job, ignore))
 
 
-def _made(connection: Connection, report: Reporter, batches: Batches, waiting: int, steps: Iterator[int]) -> None:
-    if not waiting:
-        return
-    report(PhaseStarted(Phase.REMAKE, waiting))
-    done = 0
-    for done in steps:
-        report(Advanced(done))
-    report(PhaseDone(done))
-    _settled(connection, report, batches)
-
-
-def _remade(connection: Connection, report: Reporter, batches: Batches) -> None:
-    _made(connection, report, batches, remake_started(connection), remade(connection, batches))
-
-
-def _ordered(connection: Connection, report: Reporter, batches: Batches) -> None:
-    with reading(connection) as transaction:
-        due = order_due(transaction)
-    if due:
-        report(PhaseStarted(Phase.ORDER, None))
-        report(PhaseDone(ordered(connection)))
-        _remade(connection, report, batches)
-    _made(connection, report, batches, left(connection), built(connection, batches))
-
-
-def _settled(connection: Connection, report: Reporter, batches: Batches) -> None:
-    done, started = 0, False
-    for done in settle(connection, batches):
-        report(Advanced(done) if started else PhaseStarted(Phase.MERGE, None))
-        started = True
-    if started:
-        report(PhaseDone(done))
-
-
 @dataclass(frozen=True, slots=True)
 class _Indexing:
     home: Path
@@ -248,8 +212,8 @@ def _indexed(one: Collection, asked: _Indexing, paths: tuple[str, ...] = ()) -> 
         with sole_writer(one.store, "an index"), connected(one.store, one.id) as connection:
             tidied(asked.home, one.id)
             current = resumed(asked.home, one, connection, report, limits)
-            _ordered(connection, report, limits.batches)
-            _remade(connection, report, limits.batches)
+            ordered_when_due(connection, report, limits.batches)
+            keywords_remade(connection, report, limits.batches)
             if not current.folder.is_dir():
                 missing = Skipped(
                     Problem.FOLDER_MISSING, f"its folder is missing: {current.folder}", FOLDER_MISSING_REMEDY

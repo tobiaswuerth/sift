@@ -15,12 +15,13 @@ from sift.api.ids import CollectionId
 from sift.api.indexing import Skipped
 from sift.app.collections import chosen, chosen_or_active
 from sift.app.loading import compiled, prepared
+from sift.app.upkeep import ordered_when_due
 from sift.domain.codec.codes import Halves
 from sift.domain.text.embedding import embedded
 from sift.domain.text.wording import counted
 from sift.inference.models import Models
 from sift.storage.catalog import Collection
-from sift.storage.database import Connection, reading, writing
+from sift.storage.database import BATCHES, Batches, Connection, reading, writing
 from sift.storage.store import connected, read_store
 from sift.storage.vector_meta import left, model_of
 from sift.storage.vectors import Pending, VectorsPut, forget_vectors, pending, put_vectors, refuse_model
@@ -38,6 +39,7 @@ class Embedding:
     chunks_a_call: int = 1024
     chunks_a_read: int = 16_384
     compile_from: int = FEWEST_COMPILED
+    batches: Batches = BATCHES
 
 
 EMBEDDING = Embedding()
@@ -110,7 +112,9 @@ def _embedded(one: Collection, work: Work, failed: Failed) -> CollectionEmbedded
         return _skipped(one, work.report, failed[one.id])
     try:
         with sole_writer(one.store, "an embedding"), connected(one.store, one.id) as connection:
-            return CollectionEmbedded(one.name, _filled(connection, work))
+            filled = _filled(connection, work)
+            ordered_when_due(connection, work.report, work.embedding.batches)
+            return CollectionEmbedded(one.name, filled)
     except StoreUnavailableError as error:
         return _skipped(one, work.report, error)
 
