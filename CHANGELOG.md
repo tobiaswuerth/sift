@@ -6,6 +6,23 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-16
+
+### Security
+
+- A passage or a query is embedded as text, whatever it says. With a model that takes images, such as
+  google/embeddinggemma-2, sentence-transformers took a text that starts with `data:image/`, is a bare link to an
+  image, a clip or a sound, or names an existing image file for that medium: sift then fetched the link, opened
+  the file or decoded the data while embedding, as a note, a query from an agent or one from a connected machine
+  said ([#132](https://github.com/tobiaswuerth/sift/issues/132)).
+
+### Fixed
+
+- A data URI that does not decode no longer stops `sift embed` for every collection after it.
+- The first `sift embed` of a store embedded before reads its passages once (the phase `scan`) and embeds again,
+  as text, those a model may have read as a picture, a clip or a sound; the store records that it did, and later
+  embeds skip the scan.
+
 ## [3.6.0] - 2026-12-14
 
 Agents reach what connected machines share as people do, a passage that spells one of the model's special
@@ -542,7 +559,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.6.0...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.6.1...HEAD
+[3.6.1]: https://github.com/tobiaswuerth/sift/compare/v3.6.0...v3.6.1
 [3.6.0]: https://github.com/tobiaswuerth/sift/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/tobiaswuerth/sift/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/tobiaswuerth/sift/compare/v3.3.0...v3.4.0
