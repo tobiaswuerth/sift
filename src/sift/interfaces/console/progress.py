@@ -38,10 +38,21 @@ UNITS = MappingProxyType(
         Phase.TITLE: ("note", "notes"),
         Phase.MEASURE: ("question", "questions"),
         Phase.CARRY: PASSAGES,
+        Phase.CHECK: PASSAGES,
     }
 )
 RATED = frozenset(
-    {Phase.REMAKE, Phase.READ, Phase.MERGE, Phase.EMBED, Phase.COPY, Phase.TITLE, Phase.MEASURE, Phase.CARRY}
+    {
+        Phase.REMAKE,
+        Phase.READ,
+        Phase.MERGE,
+        Phase.EMBED,
+        Phase.COPY,
+        Phase.TITLE,
+        Phase.MEASURE,
+        Phase.CARRY,
+        Phase.CHECK,
+    }
 )
 QUIET_WHEN_NONE = frozenset({Phase.LOAD, Phase.COMPILE})
 SHORTEST_RATED = 0.05

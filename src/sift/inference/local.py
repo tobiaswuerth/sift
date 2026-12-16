@@ -46,6 +46,7 @@ DOCUMENT_PROMPTS = ("document", "passage", "corpus")
 IDLE_SECONDS = 300.0
 RESTS = "cuda"
 PINNED = frozenset({"cuda"})
+MEDIA = frozenset({"image", "audio", "video"})
 WARM_TEXT = "word " * 256
 COMPILED = "{model} was compiled for the GPU in {seconds:.0f} s, as each process does before it embeds many passages"
 UNCOMPILED = "{model} could not be compiled, so it runs as it is: {problem}"
@@ -147,9 +148,13 @@ def _markers(model: Embedder) -> frozenset[str]:
     return frozenset[str]().union(*held)
 
 
+def _named(model: Embedder, texts: list[str]) -> list[str] | list[dict[str, str]]:
+    return texts if MEDIA.isdisjoint(model.modalities) else [{"text": text} for text in texts]
+
+
 def _prepared(model: Embedder, texts: list[str], *, query: bool, pinned: bool) -> Tokenized:
     read = as_text(texts, _markers(model))
-    found = model.preprocess(read, prompt=_prompt(model, query=query), task=_task(query=query))
+    found = model.preprocess(_named(model, read), prompt=_prompt(model, query=query), task=_task(query=query))
     return Tokenized({key: _pinned(value) for key, value in found.items()} if pinned else found, len(texts))
 
 

@@ -15,6 +15,7 @@ from sift.api.ids import CollectionId
 from sift.api.indexing import Skipped
 from sift.app.collections import chosen, chosen_or_active
 from sift.app.loading import compiled, prepared
+from sift.app.media_vectors import read_again_as_text
 from sift.app.upkeep import ordered_when_due
 from sift.domain.codec.codes import Halves
 from sift.domain.text.embedding import embedded
@@ -112,6 +113,7 @@ def _embedded(one: Collection, work: Work, failed: Failed) -> CollectionEmbedded
         return _skipped(one, work.report, failed[one.id])
     try:
         with sole_writer(one.store, "an embedding"), connected(one.store, one.id) as connection:
+            _ = read_again_as_text(connection, work.report)
             filled = _filled(connection, work)
             ordered_when_due(connection, work.report, work.embedding.batches)
             return CollectionEmbedded(one.name, filled)

@@ -91,6 +91,10 @@ diacritics removed, reproduced exactly as a table of every code point's separato
   process let the idle model go, then about twice the passages a second. Queries, single texts and other devices use
   the model as it is. If compiling fails, the model runs as it is too; where the installed Triton is another minor
   release than the one PyTorch's metadata names, sift says which to install.
+- Every passage and query reaches the model as text, named so: a model that takes images too would otherwise read
+  a text that looks like an image link, a file path or a data URI as that image, and fetch or open it. A store an
+  older sift embedded is checked once, by its first `sift embed` (the phase `check`), for passages a model may have
+  read so; their vectors are dropped and embedded again, and the meta key `vectors_read_as_text` records the check.
 - Each vector's signs, one bit per dimension, are held in memory: 96 bytes for 768 dimensions. A query is compared with
   every code by Hamming distance, without an index to build or tune: the compiled extension scans every code on all
   cores, reading them where they lie. The nearest 10,000 are ranked again by the query's own floats against their bits,
