@@ -12,7 +12,7 @@ from starlette.responses import JSONResponse, Response
 
 from sift.api.collections import Audience, Status
 from sift.api.errors import InternalError, InvalidRequestError, SiftError, system_failure
-from sift.api.jobs import ServedJob
+from sift.api.jobs import JobsListed, ServedJob
 from sift.api.wire import Json
 from sift.interfaces.acts.acting import answered
 from sift.interfaces.mcp.instructions import instructions, unlisted
@@ -51,7 +51,7 @@ class AgentsRunning:
         return Started(job.number, ran.result() if done else None)
 
     def jobs(self) -> tuple[ServedJob, ...]:
-        return self.serving.jobs.listed()
+        return answered(self.read("jobs", {}), JobsListed).jobs
 
 
 @dataclass(frozen=True, slots=True)

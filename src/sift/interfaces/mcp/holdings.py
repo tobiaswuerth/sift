@@ -89,15 +89,13 @@ def _machine(machine: MachineStatus) -> list[Json]:
     return [_shared(machine, one) for one in machine.collections]
 
 
-def _job(job: ServedJob, seen: frozenset[str]) -> ToolAnswer:
+def _job(job: ServedJob) -> ToolAnswer:
     shown: ToolAnswer = {
         "job": job.id,
         "command": job.command,
         "running": job.running,
         "seconds": round(job.seconds, 1),
     }
-    if job.collection is not None and job.collection not in seen:
-        return shown
     if job.collection is not None:
         shown["collection"] = job.collection
     if job.done is not None:
@@ -127,13 +125,12 @@ def _collections(running: ToolRunning, arguments: Mapping[str, object]) -> Json:
         said = f"unresolved is {shown_value(unresolved)}, not true or false"
         raise InvalidRequestError(said, "give unresolved as true or false", "unresolved")
     status = answered(running.read("status", cast("Json", asked)), Status)
-    seen = frozenset(one.name for one in status.collections)
     shown: ToolAnswer = {
         "collections": [
             *(_collection(one) for one in status.collections),
             *(each for machine in status.machines for each in _machine(machine)),
         ],
-        "jobs": [_job(job, seen) for job in running.jobs()],
+        "jobs": [_job(job) for job in running.jobs()],
     }
     names = _names_the_status_took(asked)
     here = [name for name in names if SEPARATOR not in name]
