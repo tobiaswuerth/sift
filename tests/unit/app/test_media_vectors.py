@@ -30,21 +30,21 @@ def test_a_store_an_older_sift_embedded_has_its_media_shaped_passages_embedded_a
     fresh: list[Event] = []
     first = embed(home, EmbedCollections(), fresh.append, Hashed())
     assert first.collections[0].outcome == Embedded(2, 0)
-    assert not [event for event in fresh if isinstance(event, PhaseStarted) and event.phase is Phase.SCAN]
+    assert not [event for event in fresh if isinstance(event, PhaseStarted) and event.phase is Phase.CHECK]
     assert not [event for event in fresh if isinstance(event, Noted) and "as text" in event.text]
     as_an_older_sift_left_it(home)
     said: list[Event] = []
     again = embed(home, EmbedCollections(), said.append, Hashed())
     assert again.collections[0].outcome == Embedded(1, 0)
-    scanned = [event for event in said if isinstance(event, PhaseStarted) and event.phase is Phase.SCAN]
-    assert scanned == [PhaseStarted(Phase.SCAN, 2)]
-    start = said.index(PhaseStarted(Phase.SCAN, 2))
+    scanned = [event for event in said if isinstance(event, PhaseStarted) and event.phase is Phase.CHECK]
+    assert scanned == [PhaseStarted(Phase.CHECK, 2)]
+    start = said.index(PhaseStarted(Phase.CHECK, 2))
     assert next(event for event in said[start:] if isinstance(event, PhaseDone)) == PhaseDone(2)
     notes = [event.text for event in said if isinstance(event, Noted)]
     assert any("1 passage" in text and "as text" in text for text in notes), notes
     later: list[Event] = []
     assert embed(home, EmbedCollections(), later.append, Hashed()).collections[0].outcome == Embedded(0, 0)
-    assert not [event for event in later if isinstance(event, PhaseStarted) and event.phase is Phase.SCAN]
+    assert not [event for event in later if isinstance(event, PhaseStarted) and event.phase is Phase.CHECK]
 
 
 def test_the_scan_reads_an_older_stores_passages_a_batch_at_a_time(tmp_path: Path) -> None:

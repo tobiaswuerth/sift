@@ -19,7 +19,7 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 ### Fixed
 
 - A data URI that does not decode no longer stops `sift embed` for every collection after it.
-- The first `sift embed` of a store embedded before reads its passages once (the phase `scan`) and embeds again,
+- The first `sift embed` of a store embedded before reads its passages once (the phase `check`) and embeds again,
   as text, those a model may have read as a picture, a clip or a sound; the store records that it did, and later
   embeds skip the scan.
 

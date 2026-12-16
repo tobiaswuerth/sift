@@ -158,6 +158,11 @@ def test_a_remake_counts_chunks_and_their_speed() -> None:
     assert lines == ["  remake     5,000 passages 2,500 passages/s     2.0 s"]
 
 
+def test_a_check_of_older_vectors_counts_passages_and_their_speed() -> None:
+    lines = replayed(((0.0, PhaseStarted(Phase.CHECK, 5_000)), (2.0, PhaseDone(5_000))))[1]
+    assert lines == ["  check      5,000 passages 2,500 passages/s     2.0 s"]
+
+
 def test_a_phase_done_in_less_than_a_twentieth_of_a_second_shows_no_speed() -> None:
     lines = replayed(((0.0, PhaseStarted(Phase.READ, 2)), (0.049, PhaseDone(2))))[1]
     assert lines == ["  read           2 files" + " " * 24 + "49 ms"]

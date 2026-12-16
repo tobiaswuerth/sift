@@ -15,7 +15,7 @@ def read_again_as_text(connection: Connection, report: Reporter, read_at_once: i
             return 0
         total = vectors_held(transaction)
     if total:
-        report(PhaseStarted(Phase.SCAN, total))
+        report(PhaseStarted(Phase.CHECK, total))
     dropped, after, done = 0, 0, 0
     while held := _held(connection, after, read_at_once):
         media = [each.chunk for each in held if taken_as_media(each)]

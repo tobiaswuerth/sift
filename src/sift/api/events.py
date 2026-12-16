@@ -20,6 +20,7 @@ class Phase(StrEnum):
     TITLE = "title"
     MEASURE = "measure"
     CARRY = "carry"
+    CHECK = "check"
 
 
 @dataclass(frozen=True, slots=True)
