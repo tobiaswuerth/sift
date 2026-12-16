@@ -1,5 +1,4 @@
 import argparse
-import json
 from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING, Protocol, cast
@@ -15,6 +14,7 @@ from sift.interfaces.cli.arguments import request_of
 from sift.interfaces.cli.context import Answer, Command, Context
 from sift.interfaces.cli.shown.outcome import DONE, FAILED, Shown, empty
 from sift.interfaces.cli.shown.searching import hits
+from sift.interfaces.console.pretty import pretty_json
 from sift.interfaces.console.style import Style
 from sift.interfaces.console.text import printable_json
 from sift.late import late
@@ -27,7 +27,7 @@ CLIENT = "sift.interfaces.server.client"
 
 
 def as_json(answer: Answer) -> str:
-    return printable_json(json.dumps(encoded(answer), ensure_ascii=False, indent=2, allow_nan=False))
+    return printable_json(pretty_json(encoded(answer)))
 
 
 def never(_: object) -> bool:

@@ -7,7 +7,7 @@ from typing import cast
 
 from sift.api.described import FIELD_LENGTH, TEXT_LENGTH
 from sift.api.errors import InvalidRequestError
-from sift.api.requests import HALF_PAIR_REMEDY, holds_half_a_pair, shown_value
+from sift.api.requests import half_pair_refused, holds_half_a_pair, shown_value
 
 type FilterValue = str | int | float | bool
 
@@ -46,7 +46,7 @@ class Filter:
         if not isinstance(field, str) or not field:
             raise _wrong("a filter names no field", "field")
         if holds_half_a_pair(field) or holds_half_a_pair(self.values):
-            raise InvalidRequestError("a filter holds half a surrogate pair", HALF_PAIR_REMEDY, "filters")
+            raise half_pair_refused("a filter", "filters")
         if not self.values:
             raise _wrong(f"the filter on {self.field!r} has no value", "values")
         if self.operator not in SETS and len(self.values) > 1:

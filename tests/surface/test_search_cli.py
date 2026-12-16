@@ -2,16 +2,21 @@ import io
 import json
 import threading
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from sift.api.collections import Counted, ShowStatus
 from sift.app.collections import status
+from sift.domain.text.json_values import MOST_DEPTH, depth
 from sift.interfaces.cli.main import Host, run
 from sift.settings import Settings
 from tests.files import write
+from tests.serving import asked, last, running
 from tests.surface.commands import indexed_notes, ran
+
+if TYPE_CHECKING:
+    from sift.api.fields import FieldValue
 
 
 def searched_notes(settings: Settings, notes: Path) -> None:
@@ -138,6 +143,28 @@ def test_search_keeps_to_front_matter_and_paths_shows_it_and_orders_by_it(settin
     code, out, err = ran(settings, "search", "brush", "-f", "year")
     assert (code, out) == (2, "")
     assert err.startswith("error  --filter: the filter 'year' is no KEY=VALUE")
+
+
+def deep_field_of(hits: object) -> int:
+    first = cast("list[dict[str, dict[str, object]]]", hits)[0]
+    return depth(cast("FieldValue", first["fields"]["deep"]))
+
+
+def test_a_field_nested_as_deep_as_the_store_keeps_is_searched_and_shown_alone_and_through_the_home_process(
+    settings: Settings, notes: Path
+) -> None:
+    searched_notes(settings, notes)
+    nesting = "[" * MOST_DEPTH + "]" * MOST_DEPTH
+    (notes / "deep.md").write_text(f"---\ndeep: {nesting}\n---\n# Deep\n\nalpha\n", encoding="utf-8")
+    assert ran(settings, "index")[0] == 0
+    argv = ("search", "alpha", "--fields", "deep", "--json")
+    alone = ran(settings, *argv)
+    with running(settings) as server:
+        served, text = ran(settings, *argv), ran(settings, "search", "alpha", "--fields", "deep")
+        status, lines = asked(server, "search", {"query": "alpha", "fields": ["deep"]})
+    hits = [cast("object", json.loads(out)["hits"]) for _, out, _ in (alone, served)] + [last(lines, "answer")["hits"]]
+    nested = [deep_field_of(each) for each in hits]
+    assert ([alone[0], served[0], text[0], status], nested, served == alone) == ([0, 0, 0, 200], [MOST_DEPTH] * 3, True)
 
 
 def test_unresolved_fails_if_a_collection_could_not_be_read_however_it_answers(settings: Settings, notes: Path) -> None:

@@ -1,10 +1,10 @@
 import dataclasses
 import types
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from enum import Enum
 from functools import cache
 from types import MappingProxyType
-from typing import Annotated, Literal, TypeAliasType, cast, get_args, get_origin, get_type_hints
+from typing import Annotated, Literal, NamedTuple, TypeAliasType, cast, get_args, get_origin, get_type_hints
 
 from sift.api.errors import (
     CODE_KINDS,
@@ -19,7 +19,7 @@ from sift.api.errors import (
     SystemFailureError,
 )
 from sift.api.fields import Fields, FieldValue
-from sift.api.requests import fits, named, shown_value
+from sift.api.requests import fits, half_pair_refused, holds_half_a_pair, named, shown_value
 
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 
@@ -41,18 +41,61 @@ PROBLEMS: Mapping[str, Problem] = MappingProxyType({each.value: each for each in
 FREE: frozenset[object] = frozenset({Fields, FieldValue})
 
 
-def encoded(value: object) -> Json:
+type _Entries = Iterator[tuple[str | None, object]]
+
+
+class _Frame(NamedTuple):
+    entries: _Entries
+    keyed: bool
+    key: str | None
+    done: list[tuple[str | None, Json]]
+
+    def made(self) -> Json:
+        return dict(cast("list[tuple[str, Json]]", self.done)) if self.keyed else [each for _, each in self.done]
+
+
+def _opened(value: object, key: str | None) -> _Frame | None:
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {field.name: encoded(cast("object", getattr(value, field.name))) for field in dataclasses.fields(value)}
+        named = ((one.name, cast("object", getattr(value, one.name))) for one in dataclasses.fields(value))
+        return _Frame(named, keyed=True, key=key, done=[])
+    if isinstance(value, Enum):
+        return None
+    if isinstance(value, tuple | list):
+        return _Frame(((None, each) for each in cast("tuple[object, ...]", value)), keyed=False, key=key, done=[])
+    if isinstance(value, Mapping):
+        named = ((str(each), one) for each, one in cast("Mapping[object, object]", value).items())
+        return _Frame(named, keyed=True, key=key, done=[])
+    return None
+
+
+def _leaf(value: object) -> Json:
     if isinstance(value, Enum):
         return cast("Json", value.value)
-    if isinstance(value, tuple | list):
-        return [encoded(each) for each in cast("tuple[object, ...]", value)]
-    if isinstance(value, Mapping):
-        return {str(key): encoded(each) for key, each in cast("Mapping[object, object]", value).items()}
     if value is None or isinstance(value, str | int | float):
         return value
     raise TypeError(f"{value!r} has no JSON")
+
+
+def encoded(value: object) -> Json:
+    top = _opened(value, None)
+    if top is None:
+        return _leaf(value)
+    stack = [top]
+    while True:
+        frame = stack[-1]
+        entry = next(frame.entries, None)
+        if entry is None:
+            made = stack.pop().made()
+            if not stack:
+                return made
+            stack[-1].done.append((frame.key, made))
+            continue
+        key, item = entry
+        opened = _opened(item, key)
+        if opened is None:
+            frame.done.append((key, _leaf(item)))
+        else:
+            stack.append(opened)
 
 
 class WireError(ValueError):
@@ -105,6 +148,8 @@ def _fields(kind: type) -> tuple[tuple[str, object, bool], ...]:
 def _refuse_unknown(known: Mapping[str, object], given: Mapping[object, object], outer: str | None) -> None:
     whole = "the request" if outer is None else outer
     for key in given:
+        if holds_half_a_pair(key):
+            raise half_pair_refused(whole, outer)
         if key not in known:
             said = shown_value(str(key))
             raise _refused(

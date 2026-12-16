@@ -8,6 +8,7 @@ from typing import cast
 
 from sift.api.errors import InvalidRequestError
 from sift.api.links import FindMentions, FindSimilar, Links, ShowLinks
+from sift.api.requests import half_pair_refused, holds_half_a_pair
 from sift.api.search import MOST_HITS, Options, SearchHybrid, SearchKeywords, SearchVectors
 from sift.api.wire import Json, decoded, encoded
 from sift.interfaces.acts.acting import answered
@@ -152,6 +153,8 @@ def _own(request: type, *but: str) -> tuple[str, ...]:
 
 def _refuse_untaken(tool: str, taken: tuple[str, ...], given: Mapping[str, object]) -> None:
     for key in given:
+        if holds_half_a_pair(key):
+            raise half_pair_refused(f"the call of {tool}", None)
         if key not in taken:
             near = difflib.get_close_matches(key, taken, 1)
             remedy = f"give {near[0]} instead" if near else f"leave out {key!r}: it takes {', '.join(taken)}"

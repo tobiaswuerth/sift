@@ -19,6 +19,7 @@ from sift.api.filters import Filter, Operator
 from sift.api.indexing import CollectionIndexed, Indexed
 from sift.api.links import Direction, FindMentions, FindSimilar, ListUnresolved, ShowLinks
 from sift.api.notices import Notice
+from sift.api.requests import HALF_PAIR_REMEDY
 from sift.api.search import Hit, SearchHybrid, SearchKeywords, SearchResult, SearchVectors
 from sift.api.wire import Json, decoded, decoded_error, encoded, encoded_error, read_answer
 from tests.answers import SAMPLES
@@ -133,6 +134,28 @@ def test_json_that_makes_no_request_is_refused_naming_the_path_at_fault_and_what
         decoded(kind, {"query": "x", **given} if kind is SearchKeywords else given)
     field, said, remedy = refusal
     assert (refused.value.field, refused.value.message, refused.value.remedy.startswith(remedy)) == (field, said, True)
+
+
+@pytest.mark.parametrize(
+    "given, field",
+    [
+        ({"query": "alpha", "\udc00": 1}, None),
+        ({"query": "alpha", "filters": [{"field": "y", "operator": "=", "values": [1], "\ud800x": 1}]}, "filters[0]"),
+    ],
+    ids=["the request", "a filter"],
+)
+def test_a_name_holding_half_a_surrogate_pair_is_refused_without_being_made_a_field(
+    given: dict[str, object], field: str | None
+) -> None:
+    with pytest.raises(InvalidRequestError) as refused:
+        decoded(SearchKeywords, given)
+    said = json.dumps(encoded_error(refused.value), ensure_ascii=False).encode()
+    assert (refused.value.field, refused.value.message, refused.value.remedy) == (
+        field,
+        f"{field or 'the request'} holds half a surrogate pair",
+        HALF_PAIR_REMEDY,
+    )
+    assert said.startswith(b'{"kind": "invalid_request"')
 
 
 def test_a_request_without_a_field_it_needs_is_refused_naming_it() -> None:

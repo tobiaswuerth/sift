@@ -109,6 +109,21 @@ def test_a_call_without_its_token_from_another_host_or_to_no_command_is_refused(
         assert (status, cast("Line", unknown[0]["error"])["code"]) == (404, Problem.NOT_FOUND.value)
 
 
+def test_a_request_naming_a_field_with_half_a_surrogate_pair_is_refused_and_its_answer_is_whole(
+    settings: Settings,
+) -> None:
+    with running(settings) as server:
+        status, lines = asked(server, "search", json.dumps({"\udc00": 1, "query": "alpha"}).encode())
+    refused = last(lines, "error")
+    assert (status, [each.keys() for each in lines], refused["kind"], refused["message"], refused["field"]) == (
+        200,
+        [{"error"}],
+        "invalid_request",
+        "the request holds half a surrogate pair",
+        None,
+    )
+
+
 @pytest.mark.parametrize(
     "authorization",
     [

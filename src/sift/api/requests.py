@@ -193,6 +193,10 @@ def _held_to(name: str, value: object, mark: object) -> None:
         _spanned(name, value, mark)
 
 
+def half_pair_refused(what: str, field: str | None) -> InvalidRequestError:
+    return InvalidRequestError(f"{what} holds half a surrogate pair", HALF_PAIR_REMEDY, field)
+
+
 def holds_half_a_pair(value: object) -> bool:
     if isinstance(value, str):
         return SURROGATE.search(value) is not None
@@ -219,7 +223,7 @@ def checked(request: object) -> None:
             wanted = named(kind)
             raise InvalidRequestError(f"{name} is {shown_value(value)}, not {wanted}", f"give {name} as {wanted}", name)
         if holds_half_a_pair(value):
-            raise InvalidRequestError(f"{name} holds half a surrogate pair", HALF_PAIR_REMEDY, name)
+            raise half_pair_refused(name, name)
         for each in metadata:
             _held_to(name, value, each)
 
