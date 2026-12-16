@@ -1,4 +1,3 @@
-import json
 import math
 import re
 import unicodedata
@@ -14,7 +13,8 @@ type FilterValue = str | int | float | bool
 
 MOST_INTEGER = 2**63
 MOST_VALUES = 100_000
-WHOLE = re.compile("-?[0-9]+")
+JSON_SPACE = " \t\n\r"
+NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?P<fraction>\.[0-9]+)?(?P<exponent>[eE][+-]?[0-9]+)?")
 FILTER_REMEDY = (
     "give a field, an operator (=, !=, <, <=, >, >=) and values, "
     'e.g. {"field": "created", "operator": ">=", "values": [2024]}'
@@ -81,21 +81,20 @@ def _refuse_too_long(field: str, values: tuple[object, ...]) -> None:
         )
 
 
-def _no_constant(name: str) -> object:
-    raise ValueError(name)
-
-
 def _number_in(text: str, field: str) -> object:
-    try:
-        read = cast("object", json.loads(text, parse_constant=_no_constant))
-    except ValueError:
-        if WHOLE.fullmatch(text):
-            size = "small" if text.startswith("-") else "large"
-            raise _wrong(f"the filter on {field!r}: {text[:40]}... is too {size}", "values") from None
+    written = NUMBER.fullmatch(text.strip(JSON_SPACE))
+    if written is None:
         return text
-    if isinstance(read, float) and not math.isfinite(read):
-        raise _wrong(f"the filter on {field!r}: {text[:40]} is no finite number", "values")
-    return read if isinstance(read, int | float) and not isinstance(read, bool) else text
+    if written["fraction"] or written["exponent"]:
+        read = float(written[0])
+        if not math.isfinite(read):
+            raise _wrong(f"the filter on {field!r}: {text[:40]} is no finite number", "values")
+        return read
+    try:
+        return int(written[0])
+    except ValueError:
+        size = "small" if written[0].startswith("-") else "large"
+        raise _wrong(f"the filter on {field!r}: {text[:40]}... is too {size}", "values") from None
 
 
 def _meant(value: object, field: str, *, ranged: bool) -> object:

@@ -149,7 +149,50 @@ def test_a_filter_too_long_is_refused_saying_how_long_it_may_be(field: str, valu
     assert Filter("f" * 1_000, Operator.ANY, ("x" * 10_000,) * 2).values[0] == "x" * 10_000
 
 
-@pytest.mark.parametrize("sign, said", [("", "is too large"), ("-", "is too small")])
+@pytest.mark.parametrize("sign, said", [("", "is too large"), ("-", "is too small"), (" -", "is too small")])
 def test_a_range_of_an_integer_too_long_to_read_is_refused_by_its_sign(sign: str, said: str) -> None:
     with pytest.raises(InvalidRequestError, match=said):
         Filter("n", Operator.AT_LEAST, (sign + "1" + "0" * 5_000,))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[" * 5_000,
+        "[" * 4_000 + "1" + "]" * 4_000,
+        "007",
+        "-007",
+        "0x10",
+        " 0x10 ",
+        "+5",
+        ".5",
+        "5.",
+        "1e",
+        "Infinity",
+        "-NaN",
+    ],
+)
+def test_a_range_of_text_that_is_no_written_number_compares_as_text(text: str) -> None:
+    assert Filter("n", Operator.ABOVE, (text,)).values == (text,)
+
+
+@pytest.mark.parametrize(
+    "text, number",
+    [
+        ("0", 0),
+        ("-0", 0),
+        ("12", 12),
+        ("-12", -12),
+        ("0.5", 0.5),
+        ("-1.50", -1.5),
+        ("1E3", 1000.0),
+        ("2e-2", 0.02),
+        ("7e+1", 70.0),
+        (" 5", 5),
+        ("5 \t", 5),
+        ("\n-2.5\r", -2.5),
+    ],
+)
+def test_a_range_of_a_written_number_compares_as_that_number(text: str, number: float) -> None:
+    (value,) = Filter("n", Operator.AT_LEAST, (text,)).values
+    assert (value, type(value)) == (number, type(number))
