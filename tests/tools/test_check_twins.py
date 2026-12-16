@@ -74,5 +74,14 @@ def test_functions_reading_each_their_own_module_s_value_are_no_twins() -> None:
     assert len(problems({"a.py": shared, "b.py": shared})) == 1
 
 
+def test_functions_reading_each_their_own_constant_of_one_value_are_twins_and_of_two_values_are_not() -> None:
+    bounded = "def bounded(items):\n    found = [each for each in items if each]\n    return found[:MOST]\n"
+    held = {size: f"MOST = {size}\n\n\n{bounded}" for size in (400, 300)}
+    assert problems({"a.py": held[400], "b.py": held[400]}) == [("b.py", 4, "bounded does what bounded (a.py:4) does")]
+    assert problems({"a.py": held[400], "b.py": held[300]}) == []
+    annotated = held[400].replace("MOST =", "MOST: int =")
+    assert problems({"a.py": held[400], "b.py": annotated}) == [("b.py", 4, "bounded does what bounded (a.py:4) does")]
+
+
 def test_the_repository_holds_no_twins() -> None:
     assert check_twins.main([]) == 0

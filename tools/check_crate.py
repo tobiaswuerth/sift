@@ -2,12 +2,12 @@ import re
 from collections.abc import Iterator, Mapping
 from pathlib import PurePosixPath
 
+from tools.check_shape import too_long
 from tools.findings import Finding, files, read, report
 
 CRATE = "native/src"
 ROOT_MODULE = "lib"
 TESTS = "tests"
-MOST_LINES = 400
 LAYERS = (
     "ascending",
     "numbers",
@@ -51,12 +51,6 @@ def module_of(path: str) -> str:
 
 def _line(source: str, at: int) -> int:
     return source.count("\n", 0, at) + 1
-
-
-def too_long(path: str, source: str) -> Iterator[Finding]:
-    lines = source.count("\n")
-    if lines > MOST_LINES:
-        yield Finding(path, 1, f"module of {lines} lines, more than {MOST_LINES}")
 
 
 def renamed(sources: Mapping[str, str]) -> Iterator[Finding]:

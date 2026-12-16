@@ -1,6 +1,7 @@
 import pytest
 
-from tools.check_crate import LAYERS, MOST_LINES, NO_ALLOCATOR, crate, main
+from tools.check_crate import LAYERS, NO_ALLOCATOR, crate, main
+from tools.check_shape import MOST_LINES
 
 
 def problems(sources: dict[str, str]) -> list[tuple[str, int, str]]:

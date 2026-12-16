@@ -108,8 +108,16 @@ def _bound(node: ast.stmt) -> Iterator[str]:
             pass
 
 
+def _meaning(path: str, name: str, node: ast.stmt) -> str:
+    match node:
+        case ast.Assign(value=ast.Constant() as value) | ast.AnnAssign(value=ast.Constant() as value):
+            return f"={ast.dump(value)}"
+        case _:
+            return f"{path}:{name}"
+
+
 def _defined(path: str, tree: ast.Module) -> Mapping[str, str]:
-    return {name: f"{path}:{name}" for node in tree.body for name in _bound(node)}
+    return {name: _meaning(path, name, node) for node in tree.body for name in _bound(node)}
 
 
 def _functions(texts: Mapping[str, str]) -> Iterator[tuple[str, Function]]:
