@@ -13,9 +13,9 @@ UMLAUTS = MappingProxyType(str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "�
 
 
 def names(path: str, key: str, title: str, fields: Fields, also: Sequence[str]) -> list[str]:
-    own = title if key else posixpath.splitext(path.rsplit("/", 1)[-1])[0]
+    own = [title] if key else [posixpath.splitext(path.rsplit("/", 1)[-1])[0], title]
     held = [value for field in ("title", *also) for value in each_of(fields.get(field)) if isinstance(value, str)]
-    return list(dict.fromkeys([own, *aliases(fields), *held]))
+    return list(dict.fromkeys([*own, *aliases(fields), *held]))
 
 
 def _width(token: str) -> int:

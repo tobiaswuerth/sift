@@ -11,7 +11,11 @@ def test_a_note_is_named_by_its_file_its_aliases_its_title_and_the_fields_asked(
         "Dr. J. Bühler",
         "jb@example.com",
     ]
-    assert names("x/notes.txt", "", "Notes", {}, ()) == ["notes"]
+    assert names("x/notes.txt", "", "notes", {}, ()) == ["notes"]
+
+
+def test_a_note_is_also_named_by_the_title_it_takes_from_its_first_heading() -> None:
+    assert names("2024-03 minutes.md", "", "Acme AG", {}, ()) == ["2024-03 minutes", "Acme AG"]
 
 
 def test_a_record_is_named_by_its_title_not_by_its_file() -> None:
