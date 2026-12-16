@@ -169,9 +169,9 @@ def answered(
     while True:
         found = rank(wanted)
         held = merged(hits(stores, found.found, request, also.copy_of), also.elsewhere(wanted))
-        if len(held) > request.wanted or len(found.found) < wanted or found.cut or at_widest(wanted):
+        if len(held) > request.wanted or len(found.found) < wanted or found.cut:
             return shown_of(held, request, cut=found.cut, loosened=found.loosened)
-        if not also.more():
+        if at_widest(wanted) or not also.more():
             return shown_of(held, request, cut=True, loosened=found.loosened)
         wanted = widened(wanted)
 

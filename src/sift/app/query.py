@@ -206,9 +206,9 @@ def _ranked(stores: Open, asked: HybridAsked, query: Floats | None, others: Else
         scored = _scored(asked, found, kept)
         ranked = _ordered(request, scored.candidates, scored.scores)
         cut = found.cut or scored.cut
-        if cut or len(ranked) > request.wanted or found.deepest < wanted or hits.at_widest(wanted):
+        if cut or len(ranked) > request.wanted or found.deepest < wanted:
             return Pool(ranked, cut, found.deepest)
-        if asked.expired():
+        if hits.at_widest(wanted) or asked.expired():
             return Pool(ranked, cut=True, deepest=found.deepest)
         wanted = hits.widened(wanted)
 

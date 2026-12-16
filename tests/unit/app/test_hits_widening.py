@@ -16,7 +16,7 @@ PASSAGES_BEYOND_THE_MOST = 4 * MOST_HITS
 
 
 @pytest.mark.parametrize("k", [1, MOST_HITS - 1, MOST_HITS])
-def test_a_search_whose_passages_all_belong_to_one_document_widens_no_further_than_the_most_hits(
+def test_a_search_whose_passages_all_belong_to_one_document_widens_no_further_than_the_most_hits_and_is_partial(
     tmp_path: Path, k: int
 ) -> None:
     home = home_of(tmp_path, {"notes/one.md": "---\ndoi: 10.1000/pigment\n---\n# One\n\nPigment and binder.\n"})
@@ -36,4 +36,4 @@ def test_a_search_whose_passages_all_belong_to_one_document_widens_no_further_th
 
         answered = hits.answered(stores, rank, request)
     assert (asked[-1], max(asked)) == (MOST_HITS + 1, MOST_HITS + 1)
-    assert [hit.id for _, hit in answered.found] == ["notes/one.md"]
+    assert ([hit.id for _, hit in answered.found], answered.cut) == (["notes/one.md"], True)
