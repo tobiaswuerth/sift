@@ -64,15 +64,18 @@ class In:
 
 
 def _in(resolver: Resolver, document: DocumentId, request: ShowLinks) -> list[In]:
+    shown = request.k + 1
     first = linking(resolver, document, request.field)
     found = [In(source, rows, None) for source, rows in first.items()]
-    if request.depth == FURTHER:
+    if request.depth == FURTHER and len(found) < shown:
         seen = {document, *first}
         for step in first:
             for source, rows in linking(resolver, step, request.field).items():
                 if source not in seen:
                     seen.add(source)
                     found.append(In(source, rows, step))
+                if len(found) >= shown:
+                    return found
     return found
 
 
