@@ -24,6 +24,7 @@ from sift.app.collections import chosen_or_active
 from sift.app.documents import located
 from sift.app.filing import LIMITS, READERS, Job, Limits, Readers, Tally
 from sift.app.problems import problems
+from sift.app.reach import out_of_reach
 from sift.app.retitling import resumed
 from sift.app.scans import ScanModel
 from sift.app.storing import dropped, read_and_stored, readied
@@ -54,7 +55,6 @@ from sift.storage.writer import sole_writer
 
 FOLDER_MISSING_REMEDY = "connect the drive it lies on"
 RELATIVE_REMEDY = "remove the collection, then add its folder again"
-OUT_OF_REACH_REMEDY = "see that its folder and its store can be read, then index it again"
 IGNORE_REMEDY = f"make its {IGNORE_FILE} a file sift can read, or remove it, then index it again"
 NO_COLLECTION_REMEDY = "give a file inside a collection's folder, or its id as collection/path"
 BOTH_REMEDY = "give the collections to index, or the files to read now"
@@ -223,8 +223,7 @@ def _indexed(one: Collection, asked: _Indexing, paths: tuple[str, ...] = ()) -> 
     except StoreUnavailableError as error:
         return _skipped(one, report, Skipped(error.code, error.message, error.remedy))
     except OSError as error:
-        reason = f"it is out of reach ({error.strerror or error})"
-        return _skipped(one, report, Skipped(Problem.OS, reason, OUT_OF_REACH_REMEDY))
+        return _skipped(one, report, out_of_reach(error))
 
 
 def files_of(
