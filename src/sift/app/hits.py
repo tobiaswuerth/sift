@@ -6,7 +6,7 @@ from sift.api.errors import Problem
 from sift.api.fields import Fields
 from sift.api.ids import ChunkId, CollectionId, owner
 from sift.api.notices import Notice
-from sift.api.search import Hit, Options, ScoredBy, SearchResult
+from sift.api.search import MOST_HITS, Hit, Options, ScoredBy, SearchResult
 from sift.app.linked import Narrowing
 from sift.app.searching import Open, Ranked, ScoredChunk, Searching, despite_losses
 from sift.domain.errors import DamagedError
@@ -151,6 +151,14 @@ def shown_of(ranked: Sequence[Retrieved], request: Options, *, cut: bool, loosen
     return Answered(found, cut, more, loosened, _unheld(kept, request))
 
 
+def widened(wanted: int) -> int:
+    return min(wanted * WIDER, MOST_HITS + 1)
+
+
+def at_widest(wanted: int) -> bool:
+    return wanted > MOST_HITS
+
+
 def answered(
     stores: Open,
     rank: Callable[[int], Ranked],
@@ -161,11 +169,11 @@ def answered(
     while True:
         found = rank(wanted)
         held = merged(hits(stores, found.found, request, also.copy_of), also.elsewhere(wanted))
-        if len(held) > request.wanted or len(found.found) < wanted or found.cut:
+        if len(held) > request.wanted or len(found.found) < wanted or found.cut or at_widest(wanted):
             return shown_of(held, request, cut=found.cut, loosened=found.loosened)
         if not also.more():
             return shown_of(held, request, cut=True, loosened=found.loosened)
-        wanted *= WIDER
+        wanted = widened(wanted)
 
 
 def result(stores: Open, answered: Answered, scored_by: ScoredBy, reached: Reached = NOT_REACHED) -> SearchResult:
