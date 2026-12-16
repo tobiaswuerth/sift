@@ -4,12 +4,13 @@ from itertools import accumulate
 from urllib.parse import urlencode
 
 from sift.api.documents import Documents, DocumentText
-from sift.api.errors import SiftError
+from sift.api.errors import Problem, SiftError
 from sift.api.links import Links
+from sift.api.wire import Json
 from sift.interfaces.acts.acting import answered
 from sift.interfaces.web.explore import PageReads, refusal
 from sift.interfaces.web.html import Html, joined, tag
-from sift.interfaces.web.marking import marked, sought
+from sift.interfaces.web.marking import Sought, marked, sought
 from sift.interfaces.web.view import PAGE, PREFIX, PageView, filtered, href
 
 MOST_READER_LINES = 2_000
@@ -45,7 +46,7 @@ def _fields(view: PageView, document: DocumentText) -> Html:
     return tag("dl", {"class": "fields"}, rows) if rows else Html("")
 
 
-def _line(number: int, text: str, span: tuple[int, int] | None, view: PageView) -> Html:
+def _line(number: int, text: str, span: tuple[int, int] | None, terms: Sought) -> Html:
     heading = HEADING.match(text)
     kind = f"h{min(len(heading[1]), 3)}" if heading else None
     shown = text[heading.end() :] if heading else text
@@ -56,7 +57,7 @@ def _line(number: int, text: str, span: tuple[int, int] | None, view: PageView) 
         "div",
         {"class": classes, "id": f"l{number}"},
         tag("span", {"class": "n"}, number),
-        marked(shown[:MOST_READER_CHARACTERS], sought(view.q)),
+        marked(shown[:MOST_READER_CHARACTERS], terms),
         tag("span", {"class": "cut"}, CUT.format(left=left)) if left > 0 else "",
     )
 
@@ -66,16 +67,14 @@ def _fitting(lines: Sequence[str]) -> int:
     return max(sum(1 for each in held if each <= MOST_READER_CHARACTERS), min(1, len(lines)))
 
 
-def _lines(view: PageView, text: str, span: tuple[int, int] | None) -> tuple[Html, int, int, int]:
-    lines = text.split("\n")
+def _lines(document: DocumentText, span: tuple[int, int] | None, terms: Sought) -> tuple[Html, int, int, int]:
+    lines = document.text.split("\n")
     if lines[-1] == "":
         lines.pop()
-    total = len(lines)
-    first = view.at or (max(1, span[0] - MOST_READER_LINES // 10) if span else 1)
-    first = min(first, max(1, total))
-    last = first - 1 + _fitting(lines[first - 1 : first - 1 + MOST_READER_LINES])
-    rows = [_line(number, lines[number - 1], span, view) for number in range(first, last + 1)]
-    return tag("div", {"class": "text"}, rows), first, last, total
+    first = document.first_line
+    last = first - 1 + _fitting(lines)
+    rows = [_line(number, lines[number - first], span, terms) for number in range(first, last + 1)]
+    return tag("div", {"class": "text"}, rows), first, last, document.lines
 
 
 def _linked(view: PageView, reads: PageReads, document: DocumentText) -> Html:
@@ -106,18 +105,42 @@ def _parts(view: PageView, first: int, last: int, total: int) -> Html:
     return tag("p", {"class": "part"}, f"lines {first:,} to {last:,} of {total:,} ", earlier, " ", later)
 
 
+def _asked(id_: str, lines: tuple[int, int] | None) -> Json:
+    wanted: dict[str, Json] = {"id": id_}
+    if lines is not None:
+        wanted |= {"first_line": lines[0], "last_line": lines[1]}
+    return {"documents": [wanted], "fields": ["*"]}
+
+
+def _page_at(reads: PageReads, id_: str, first: int) -> Documents:
+    asked = _asked(id_, (first, first + MOST_READER_LINES - 1))
+    return answered(reads.read("get", asked), Documents)
+
+
+def _read_page(reads: PageReads, id_: str, first: int) -> Documents:
+    documents = _page_at(reads, id_, first)
+    if documents.found or documents.not_read[0].code is not Problem.INVALID_REQUEST:
+        return documents
+    probe = answered(reads.read("get", _asked(id_, (1, 1))), Documents)
+    if probe.found:
+        return _page_at(reads, id_, probe.found[0].lines)
+    return answered(reads.read("get", _asked(id_, None)), Documents)
+
+
 def reader(view: PageView, reads: PageReads) -> Html:
     if not view.doc:
         return Html("")
+    span = span_of(view.lines)
+    first = view.at or (max(1, span[0] - MOST_READER_LINES // 10) if span else 1)
     try:
-        documents = answered(reads.read("get", {"documents": [{"id": view.doc}], "fields": ["*"]}), Documents)
+        documents = _read_page(reads, view.doc, first)
     except SiftError as error:
         return tag("article", {"class": "reader"}, refusal(error.message, error.remedy))
     if not documents.found:
         (notice,) = documents.not_read
         return tag("article", {"class": "reader"}, refusal(notice.message, notice.remedy))
     document = documents.found[0]
-    text, first, last, total = _lines(view, document.text, span_of(view.lines))
+    text, first, last, total = _lines(document, span, sought(view.q))
     heading = tag("header", None, tag("h1", None, document.title), tag("p", {"class": "id"}, document.id))
     parts = _parts(view, first, last, total)
     return tag(
