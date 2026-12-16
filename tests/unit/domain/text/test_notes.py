@@ -134,6 +134,12 @@ def test_windows_line_endings_are_newlines() -> None:
     assert passages(document) == [(4, 6, "# T\n\nbody")]
 
 
+def test_a_carriage_return_alone_ends_a_line() -> None:
+    document = note(b"---\rtitle: T\r---\rintro\r\r## Next\rbody\r", "cr.md")
+    assert (document.fields, passages(document)) == ({"title": "T"}, [(4, 7, "intro\n\n## Next\nbody")])
+    assert note(b"intro\r# Heading\rbody", "cr.md").title == "Heading"
+
+
 @pytest.mark.parametrize(
     "mark, codec",
     [

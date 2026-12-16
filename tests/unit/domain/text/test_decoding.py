@@ -2,6 +2,7 @@ import codecs
 import cProfile
 import itertools
 
+import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
@@ -51,12 +52,31 @@ def test_only_text_that_is_no_utf8_is_passed_through_character_by_character() ->
 
 
 def test_a_file_s_lines_end_in_newlines_alone() -> None:
-    assert "".join(text_pieces([b"a\r", b"\nb\rc\n"])) == "a\nb\rc\n"
+    assert "".join(text_pieces([b"a\r", b"\nb\rc\n"])) == "a\nb\nc\n"
     assert list(text_pieces([])) == []
 
 
+@pytest.mark.parametrize(
+    "parts, text",
+    [
+        ([b"one\rtwo\rthree"], "one\ntwo\nthree"),
+        ([b"one\rtwo\r"], "one\ntwo\n"),
+        ([b"one\r\r\ntwo"], "one\n\ntwo"),
+        ([b"one\r", b"\r\ntwo"], "one\n\ntwo"),
+        ([b"one\r", b"two"], "one\ntwo"),
+        ([b"one\r", b"\ntwo\r\n"], "one\ntwo\n"),
+        ([b"one", b"\r"], "one\n"),
+        ([b"\r"], "\n"),
+        ([b"\r\r"], "\n\n"),
+        ([b"a\r", b"\r", b"\nb"], "a\n\nb"),
+    ],
+)
+def test_a_carriage_return_alone_ends_a_line_as_a_newline_does(parts: list[bytes], text: str) -> None:
+    assert "".join(text_pieces(parts)) == text
+
+
 @given(
-    st.binary(max_size=40).map(lambda raw: raw.replace(b"x", b"\r\n")),
+    st.binary(max_size=40).map(lambda raw: raw.replace(b"x", b"\r\n").replace(b"y", b"\r")),
     st.sampled_from([b"", b"\xef\xbb\xbf", *MARKS_OF_OTHER_ENCODINGS]),
     st.lists(st.integers(0, 50), max_size=6),
 )
@@ -64,7 +84,7 @@ def test_a_file_read_in_pieces_reads_as_it_reads_whole(raw: bytes, mark: bytes, 
     whole = mark + raw
     edges = [0, *sorted(min(cut, len(whole)) for cut in cuts), len(whole)]
     parts = [whole[start:end] for start, end in itertools.pairwise(edges)]
-    assert "".join(text_pieces(parts)) == decoded(whole).replace("\r\n", "\n")
+    assert "".join(text_pieces(parts)) == decoded(whole).replace("\r\n", "\n").replace("\r", "\n")
 
 
 def test_the_encoding_of_a_file_read_line_by_line_is_told_by_its_first_bytes() -> None:

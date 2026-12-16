@@ -185,3 +185,19 @@ def test_a_blank_id_and_no_other_keys_the_record_by_its_line(blank: str) -> None
     assert found.key == "7"
     chosen = record_of(f'{{"ref": {blank}, "text": "t"}}', 7, Chosen(id="ref"))
     assert chosen == SkippedLine(7, "no id: it holds no ref")
+
+
+def test_nested_keys_alike_once_composed_are_kept_apart_as_top_level_names_are() -> None:
+    nfc, nfd = "na\u00efve", "nai\u0308ve"
+    line = json.dumps(
+        {"id": "a", "text": "t", "meta": {nfd: 1, nfc: 2, "deep": [{nfd: 3, nfc: 4}]}}, ensure_ascii=False
+    )
+    found = record_of(line, 1, NO_CHOICE)
+    assert isinstance(found, Document)
+    assert found.fields["meta"] == {nfd: 1, nfc: 2, "deep": [{nfd: 3, nfc: 4}]}
+    tilde = record_of(json.dumps({"id": "a", "text": "t", "m": {"n\u0303": 1, "\u00f1": 2}}), 1, NO_CHOICE)
+    assert isinstance(tilde, Document)
+    assert tilde.fields["m"] == {"n\u0303": 1, "\u00f1": 2}
+    assert read({"id": "a", "text": "t", "m": {nfd: 1}}).fields["m"] == {nfc: 1}
+    nested = {"b": {nfd: 1}, "c": [{nfd: 2}]}
+    assert read({"id": "a", "text": "t", "m": nested}).fields["m"] == {"b": {nfc: 1}, "c": [{nfc: 2}]}
