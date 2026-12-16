@@ -112,11 +112,12 @@ def test_searches_are_answered_while_many_writes_wait(settings: Settings) -> Non
 
 
 def test_ctrl_c_with_a_job_running_stops_the_job_and_says_so(settings: Settings) -> None:
-    started, ended, said = threading.Event(), list[str](), list[Event]()
+    started, ended, said, askers = threading.Event(), list[str](), list[Event](), list[threading.Thread]()
 
     def interrupted_while_indexing(running: HomeServer) -> None:
         assert until(lambda: running.server.started)
-        threading.Thread(target=asked, args=(running, "index", {}), daemon=True).start()
+        askers.append(threading.Thread(target=asked, args=(running, "index", {}), daemon=True))
+        askers[-1].start()
         assert started.wait(30)
         signal.raise_signal(signal.SIGINT)
 
@@ -130,6 +131,8 @@ def test_ctrl_c_with_a_job_running_stops_the_job_and_says_so(settings: Settings)
 
     handled = {**HANDLED, "index": Handled(endless(started, ended), writes=True)}
     serve(settings, ServeHome(port=0), ThisSift(lambda: "2.0.0", sys.platform), said.append, Serve(served, handled))
+    for each in askers:
+        joined(each, 30)
     assert (ended, found(settings)) == (["stopped"], None)
     assert [event for event in said if isinstance(event, Noted)] == [Noted(STOPPING.format(jobs="sift index (job 1)"))]
 
@@ -149,7 +152,8 @@ def test_without_a_home_process_no_job_is_listed_and_none_can_be_stopped(setting
 def test_the_jobs_of_the_home_process_are_listed_and_one_is_stopped_from_the_command_line(settings: Settings) -> None:
     started, ended = threading.Event(), list[str]()
     with running(settings, {**HANDLED, "index": Handled(endless(started, ended), writes=True)}) as server:
-        threading.Thread(target=asked, args=(server, "index", {}), daemon=True).start()
+        asker = threading.Thread(target=asked, args=(server, "index", {}), daemon=True)
+        asker.start()
         assert started.wait(30)
         code, out, _ = ran(settings, "jobs")
         assert (code, out.splitlines()[0].split()) == (
@@ -162,6 +166,7 @@ def test_the_jobs_of_the_home_process_are_listed_and_one_is_stopped_from_the_com
         assert until(lambda: listed(server) == [])
         refused = asked(server, "jobs", {"stop": 99})[1]
         assert cast("Line", refused[-1]["error"])["message"] == "there is no job 99"
+    joined(asker, 30)
     assert ended == ["stopped"]
 
 
@@ -170,7 +175,8 @@ def test_ctrl_c_stops_the_jobs_and_the_home_process_though_its_endpoint_file_can
 ) -> None:
     started, ended = threading.Event(), list[str]()
     with running(settings, {**HANDLED, "index": Handled(endless(started, ended), writes=True)}) as server:
-        threading.Thread(target=asked, args=(server, "index", {}), daemon=True).start()
+        asker = threading.Thread(target=asked, args=(server, "index", {}), daemon=True)
+        asker.start()
         assert started.wait(30)
         endpoint = own_endpoint(settings)
         endpoint.unlink()
@@ -181,6 +187,7 @@ def test_ctrl_c_stops_the_jobs_and_the_home_process_though_its_endpoint_file_can
             assert until(lambda: ended == ["stopped"])
         finally:
             endpoint.rmdir()
+    joined(asker, 30)
     assert f"the endpoint file {endpoint} could not be removed" in caplog.text
 
 
@@ -212,7 +219,8 @@ def test_jobs_are_listed_and_stopped_while_a_command_holds_the_home_alone(settin
     started, ended, stopped = threading.Event(), list[str](), list[Line]()
     handled = {**HANDLED, "rm": Handled(endless(started, ended), writes=True, alone=True)}
     with running(settings, handled) as server:
-        threading.Thread(target=asked, args=(server, "rm", {}), daemon=True).start()
+        remover = threading.Thread(target=asked, args=(server, "rm", {}), daemon=True)
+        remover.start()
         assert started.wait(30)
         asking = threading.Thread(target=lambda: stopped.append(jobs_of(server, {"stop": 1})), daemon=True)
         asking.start()
@@ -221,6 +229,7 @@ def test_jobs_are_listed_and_stopped_while_a_command_holds_the_home_alone(settin
         finally:
             server.serving.jobs.stop_all()
         assert until(lambda: listed(server) == [])
+    joined(remover, 30)
     assert (stopped[0]["stopped"], ended) == (1, ["stopped"])
 
 
