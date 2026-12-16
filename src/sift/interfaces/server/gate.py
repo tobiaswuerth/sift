@@ -43,19 +43,21 @@ class Gate:
         self, report: Reporter, patience: float = ALONE_PATIENCE_SECONDS, alive: Callable[[], None] = _always
     ) -> Generator[None]:
         with self.condition:
-            self.condition.wait_for(lambda: not self.held_alone)
+            while not self.condition.wait_for(lambda: not self.held_alone, timeout=LOOK_SECONDS):
+                alive()
             self.held_alone = True
         try:
             with self.condition:
                 if self.readers:
                     report(Noted(WAITING_FOR_READS))
                 looks = max(1, round(patience / LOOK_SECONDS))
-                while not self.condition.wait_for(lambda: self.readers == 0, timeout=patience / looks):
+                for _ in range(looks):
+                    if self.condition.wait_for(lambda: self.readers == 0, timeout=patience / looks):
+                        break
                     alive()
-                    looks -= 1
-                    if not looks:
-                        said = STILL_READ.format(seconds=patience)
-                        raise StoreUnavailableError(said, STILL_READ_REMEDY, code=Problem.BUSY)
+                else:
+                    said = STILL_READ.format(seconds=patience)
+                    raise StoreUnavailableError(said, STILL_READ_REMEDY, code=Problem.BUSY)
             yield
         finally:
             with self.condition:
