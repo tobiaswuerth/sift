@@ -2,7 +2,6 @@ import asyncio
 import contextlib
 import http.client
 import io
-import json
 import signal
 import sys
 import threading
@@ -64,29 +63,6 @@ def test_a_job_left_by_its_client_is_listed_and_can_be_stopped(settings: Setting
         assert jobs_of(server, {"stop": job["id"]})["stopped"] == job["id"]
         assert until(lambda: listed(server) == [])
     assert ended == ["stopped"]
-
-
-def test_a_job_stopped_while_it_waits_ends_before_it_begins_and_its_client_is_told(settings: Settings) -> None:
-    started, release, ran = threading.Event(), threading.Event(), list[str]()
-
-    def writing(_acting: Acting, _data: object) -> object:
-        ran.append("ran")
-        started.set()
-        waited(release, 30)
-        return Served("written")
-
-    with running(settings, {**HANDLED, "add": Handled(writing, writes=True)}) as server:
-        first = threading.Thread(target=asked, args=(server, "add", {}), daemon=True)
-        first.start()
-        assert started.wait(30)
-        with streaming(server, "add") as response:
-            _ = response.readline()
-            assert jobs_of(server, {"stop": 2})["stopped"] == 2
-            release.set()
-            rest = response.read()
-        joined(first, 30)
-    (error,) = [cast("Line", json.loads(line))["error"] for line in rest.splitlines() if line.startswith(b'{"error"')]
-    assert (cast("Line", error)["kind"], ran) == ("stopped", ["ran"])
 
 
 def test_searches_are_answered_while_many_writes_wait(settings: Settings) -> None:

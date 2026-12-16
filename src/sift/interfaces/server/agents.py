@@ -1,8 +1,9 @@
 import asyncio
-import concurrent.futures
 import logging
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from types import MappingProxyType
 from typing import cast
 from urllib.parse import urlsplit
@@ -22,6 +23,7 @@ from sift.interfaces.mcp.tools import Started, Tool
 from sift.interfaces.server.app import FAILED_REMEDY, HOSTS, Sent, Serving, read_for, run_job
 from sift.interfaces.server.bodies import LOGGER, UnreadBody, body_of, json_of
 from sift.interfaces.server.handled import Handled
+from sift.interfaces.server.jobs import stopped_error
 
 JOB_WAIT_SECONDS = 20.0
 POSTED = MappingProxyType({"Allow": "POST"})
@@ -42,9 +44,15 @@ class AgentsRunning:
     def job(self, name: str, data: Json) -> Started:
         job = self.serving.jobs.queued(name)
         job.watched = False
-        ran = self.serving.writer.submit(run_job, self.serving, self._sent(name, data), job)
-        done, _ = concurrent.futures.wait([ran], timeout=self.wait)
-        return Started(job.number, ran.result() if done else None)
+        run = partial(run_job, self.serving, self._sent(name, data), job)
+        ran = self.serving.jobs.submitted(self.serving.writer, job, run)
+        finished = threading.Event()
+        ran.add_done_callback(lambda _: finished.set())
+        if not finished.wait(self.wait):
+            return Started(job.number, None)
+        if ran.cancelled():
+            raise stopped_error()
+        return Started(job.number, ran.result())
 
     def jobs(self) -> tuple[ServedJob, ...]:
         return answered(self.read("jobs", {}), JobsListed).jobs

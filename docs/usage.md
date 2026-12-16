@@ -442,7 +442,7 @@ redirected, it prints them once, and `--json` prints the home's board.
 - It keeps at most 384 connections open and closes those past them as they come, so that idle connections cannot end
   it; a request without a whole head within 5 seconds is closed too.
 - An agent's `reindex` runs as a job: `sift jobs` lists the jobs that run or wait, and `sift jobs --stop 3` stops one at
-  its next step, keeping what it wrote.
+  its next step, keeping what it wrote; a job still waiting ends at once, before it writes anything.
 - What it says is kept in `SIFT_HOME/logs`, its requests by name and time, without their queries.
 - To lend a GPU to other machines, without the stores: [worker](worker.md).
 
