@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from sift.api.errors import StoreUnavailableError
+from sift.api.serving import worker_address
 from sift.interfaces.server.keys import worker_key
 from sift.remote.pinned import fingerprint
 
@@ -21,6 +22,12 @@ def test_the_key_names_the_certificate_the_worker_shows(tmp_path: Path) -> None:
     found = worker_key(tmp_path)
     shown = ssl.PEM_cert_to_DER_cert(found.certificate.read_text(encoding="ascii"))
     assert fingerprint(shown) == found.pin
+
+
+def test_the_address_of_a_worker_with_the_key_it_made_is_read_back_whole(tmp_path: Path) -> None:
+    made = worker_key(tmp_path)
+    read = worker_address(f"https://{made.key}@workstation:8766")
+    assert (read.token, read.pin) == (made.token, made.pin)
 
 
 def test_another_home_makes_another_key(tmp_path: Path) -> None:

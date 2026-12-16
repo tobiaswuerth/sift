@@ -297,6 +297,10 @@ def test_a_worker_s_address_is_read_with_its_key_and_shown_without_it(user: Path
         "https://t.p@workstation/embed",
         "https://t.p@workstation?k=v",
         "https://t.p@workstation#part",
+        "https://t\N{EN DASH}x.p@workstation:8766",
+        "https://t.p\N{EN DASH}x@workstation:8766",
+        "https://t%E2%80%93x.p@workstation:8766",
+        "https://t.p.q@workstation:8766",
     ],
 )
 def test_a_worker_s_address_must_be_the_one_sift_worker_prints_and_is_never_said_back(

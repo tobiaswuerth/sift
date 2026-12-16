@@ -6,7 +6,8 @@ from types import MappingProxyType
 from typing import NamedTuple, cast
 
 from sift.api.fields import Fields, FieldValue
-from sift.domain.text.json_values import MOST_DEPTH, composed_names, deeper_than, depth, inside, json_value
+from sift.api.outside_json import deeper_than
+from sift.domain.text.json_values import MOST_DEPTH, composed_names, depth, inside, json_value
 from sift.domain.text.links import WIKILINK, WIKILINK_OPENS, Link, in_line
 
 BLOCK = re.compile(r"\A---[ \t]*\r?\n(?:(.*?)\r?\n)??---[ \t]*(?:\r?\n|\Z)", re.DOTALL)

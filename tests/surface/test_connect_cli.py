@@ -81,6 +81,7 @@ def test_connecting_with_a_wrong_key_says_so_and_keeps_nothing(settings: Setting
     [
         ("laptop", "http://laptop:8767", "is no address"),
         ("laptop", "https://laptop:8767", "is no address"),
+        ("laptop", "https://t\N{EN DASH}x.p@laptop:8767", "is no address"),
         ("lap:top", "https://t.p@laptop:8767", "is no machine name"),
         ("l" * 101, "https://t.p@laptop:8767", "a machine name of 101 characters is too long"),
     ],

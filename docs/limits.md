@@ -95,8 +95,10 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.inference.ocr_plan` | `MOST_SLOTS` | `8` |
 | `sift.inference.remote` | `MOST_TEXTS` | `256` |
 | `sift.inference.remote` | `MOST_WORKER_BODY` | `32 << 20` |
-| `sift.inference.remote` | `SHOWN_BYTES` | `200` |
 | `sift.inference.remote` | `HALF_BYTES` | `2` |
+| `sift.inference.remote` | `MOST_WORKER_ANSWER_BYTES` | `2 * MOST_TEXTS * MOST_BITS * HALF_BYTES` |
+| `sift.inference.remote` | `SHOWN_BYTES` | `200` |
+| `sift.inference.remote` | `WorkerLine.most_answer` | `MOST_WORKER_ANSWER_BYTES` |
 | `sift.inference.worker_ocr` | `OCR_ANSWER_SECONDS` | `1800.0` |
 | `sift.inference.worker_ocr` | `RemoteOcr.most_body` | `MOST_WORKER_BODY` |
 | `sift.ingest.converter` | `MOST_COMPRESSION` | `10_000` |

@@ -41,6 +41,8 @@ only computes; the machine using it keeps the stores and the files.
   read now is read again by the next `sift index`, never on the machine using the worker. A page it refuses or fails
   on leaves that scan alone for then; a worker out of reach, refusing the key or with its GPU's memory taken is asked
   no more until then. A scan's text names the worker's OCR model.
+- The machine using the worker reads at most 67,107,840 bytes of an answer and refuses a longer one. It reads the
+  worker's JSON only if it nests no more than 1,024 deep, gives no key twice and holds only finite numbers.
 - The worker sees the texts it embeds and reranks and the pages it reads, but no store and no files. It sizes its
   batches to its GPU and frees the GPU after 5 idle minutes, as `sift serve` does.
 - It keeps at most 384 connections open and closes those past them as they come, so that idle connections, which need

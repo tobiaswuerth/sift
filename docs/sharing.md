@@ -37,8 +37,8 @@ it lies on.
   collections hold that fit the question, and rank them together with this machine's. `--collection laptop:notes`
   searches that collection alone; several names may mix machines. A search gives each machine its `--budget`, or 25
   seconds without one, so a slow machine sends the best it has found in time, and gives a machine up once it has not
-  answered within that budget and 5 seconds more, connecting included. `get` and the listing of what a machine
-  shares wait 30 seconds in all.
+  answered within that budget and 5 seconds more, connecting included, as `similar` and `mentions` of a note on
+  another machine do. `get` and the listing of what a machine shares wait 30 seconds in all.
 - `sift serve` pings each connected machine, and its `SIFT_WORKER`, every 10 seconds, giving each ping 5 seconds. One
   that has not answered the last 2 pings is left out of searches, `get` and `status` at once, with a notice that says
   so, rather than waited for; work for a worker in that state fails at once, and a search, `get` or task already

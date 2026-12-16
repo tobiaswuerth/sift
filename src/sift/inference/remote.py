@@ -13,6 +13,7 @@ import numpy as np
 
 from sift.api.board import WorkerBoard
 from sift.api.errors import ModelUnavailableError
+from sift.api.outside_json import MOST_ANSWER_DEPTH, OutsideJsonError, read_outside_json
 from sift.api.package import PACKAGE
 from sift.api.serving import MachineAddress
 from sift.api.wire import read_answer
@@ -36,6 +37,8 @@ from sift.remote.pulses import never_silent
 
 MOST_TEXTS = 256
 MOST_WORKER_BODY = 32 << 20
+HALF_BYTES = 2
+MOST_WORKER_ANSWER_BYTES = 2 * MOST_TEXTS * MOST_BITS * HALF_BYTES
 INFO = "/"
 EMBED = "/embed"
 RERANK = "/rerank"
@@ -43,7 +46,6 @@ OCR = "/ocr"
 BOARD = "/board"
 JSON = "application/json"
 SHOWN_BYTES = 200
-HALF_BYTES = 2
 UNAUTHORIZED = 401
 ANSWERED = 200
 SAME_SIFT = "install the same sift on both, and reach the worker directly"
@@ -77,8 +79,8 @@ def _whole(value: object) -> int | None:
 
 def answer_json(raw: bytes) -> object:
     try:
-        return cast("object", json.loads(raw))
-    except ValueError:
+        return read_outside_json(raw, MOST_ANSWER_DEPTH)
+    except OutsideJsonError:
         return None
 
 
@@ -162,15 +164,24 @@ class WorkerAnswer:
     model: str | None
 
 
-def _sent(
-    connection: PinnedConnection, method: str, path: str, body: bytes | None, headers: dict[str, str]
-) -> WorkerAnswer:
+@dataclass(frozen=True, slots=True)
+class Asking:
+    method: str
+    path: str
+    body: bytes | None
+    headers: dict[str, str]
+
+
+def _sent(connection: PinnedConnection, asking: Asking, most_answer: int) -> WorkerAnswer:
     if connection.sock is None:
         connection.connect()
     cast("WithinDeadline", connection.sock).exchanged_within(connection.waits)
-    connection.request(method, path, body, headers)
+    connection.request(asking.method, asking.path, asking.body, asking.headers)
     response = connection.getresponse()
-    return WorkerAnswer(response.status, response.read(), response.getheader(MODEL_HEADER))
+    data = response.read(most_answer + 1)
+    if len(data) > most_answer:
+        raise unfit(connection.worker, f"more than {most_answer:,} bytes")
+    return WorkerAnswer(response.status, data, response.getheader(MODEL_HEADER))
 
 
 def _other_model(worker: MachineAddress, before: str, now: str | None) -> ModelUnavailableError:
@@ -206,6 +217,7 @@ class WorkerLine:
     resolve: Resolve = addresses
     waits: Waits = WAITS
     silence: Callable[[str], str | None] = never_silent
+    most_answer: int = MOST_WORKER_ANSWER_BYTES
     lock: threading.Lock = field(default_factory=threading.Lock)
     connection: PinnedConnection | None = None
 
@@ -216,7 +228,7 @@ class WorkerLine:
         body = None if payload is None else json.dumps(payload).encode()
         headers = {"Authorization": f"Bearer {self.worker.token}", "Content-Type": JSON}
         with self.lock:
-            answer = self._exchanged("GET" if body is None else "POST", path, body, headers)
+            answer = self._exchanged(Asking("GET" if body is None else "POST", path, body, headers))
         if answer.status == UNAUTHORIZED:
             raise ModelUnavailableError(f"worker {self.worker.address} refused the key", KEY_REMEDY)
         return answer
@@ -229,12 +241,12 @@ class WorkerLine:
             if self.connection is not None:
                 self.connection.close()
 
-    def _exchanged(self, method: str, path: str, body: bytes | None, headers: dict[str, str]) -> WorkerAnswer:
+    def _exchanged(self, asking: Asking) -> WorkerAnswer:
         connection = self.connection or self._connected()
         again = connection.sock is not None
         while True:
             try:
-                return _sent(connection, method, path, body, headers)
+                return _sent(connection, asking, self.most_answer)
             except ModelUnavailableError:
                 connection.close()
                 raise

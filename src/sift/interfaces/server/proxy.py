@@ -1,7 +1,6 @@
 import http.client
 import json
 import logging
-import math
 import subprocess
 import sys
 import threading
@@ -13,9 +12,9 @@ from typing import BinaryIO, cast
 
 from sift.api.errors import Problem, StoreUnavailableError
 from sift.api.events import Noted, Reporter
+from sift.api.outside_json import OutsideJsonError, read_outside_json
 from sift.api.serving import Served
 from sift.api.wire import Json
-from sift.domain.text.json_values import deeper_than
 from sift.interfaces.mcp.protocol import MCP_PATH, an_id
 from sift.interfaces.server.bodies import MOST_DEPTH
 from sift.interfaces.server.client import BUSY, BUSY_REMEDY, WholeRequests
@@ -137,19 +136,10 @@ def _posted(endpoint: Endpoint, body: bytes, quiet: float) -> _Posted:
         connection.close()
 
 
-def _finite(text: str) -> float:
-    number = float(text)
-    if not math.isfinite(number):
-        raise ValueError(text[:40])
-    return number
-
-
 def _message(body: bytes) -> dict[str, object] | None:
-    if deeper_than(body.decode("utf-8", "replace"), MOST_DEPTH):
-        return None
     try:
-        read = cast("object", json.loads(body, parse_float=_finite))
-    except ValueError:
+        read = read_outside_json(body, MOST_DEPTH)
+    except OutsideJsonError:
         return None
     return cast("dict[str, object]", read) if isinstance(read, dict) else None
 

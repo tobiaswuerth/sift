@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import cast
 
 from sift.api.fields import Fields, FieldValue
+from sift.api.outside_json import deeper_than
 
 MOST_DEPTH = 999
 ESCAPED_SURROGATE = re.compile(r"\\u[dD][89a-fA-F]")
@@ -27,26 +28,6 @@ def _integer(text: str) -> int | str:
         return int(text)
     except ValueError:
         return text
-
-
-def deeper_than(text: str, most: int) -> bool:
-    if text.count("[") + text.count("{") <= most:
-        return False
-    level, in_string, escaped = 0, False, False
-    for character in text:
-        if escaped:
-            escaped = False
-        elif in_string:
-            escaped, in_string = character == "\\", character != '"'
-        elif character == '"':
-            in_string = True
-        elif character in "[{":
-            level += 1
-            if level > most:
-                return True
-        elif character in "]}":
-            level -= 1
-    return False
 
 
 def json_value(text: str) -> FieldValue:

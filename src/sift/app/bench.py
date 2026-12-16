@@ -10,6 +10,7 @@ from sift.api.documents import GetDocuments, WantedDocument
 from sift.api.errors import InvalidRequestError
 from sift.api.events import Advanced, Noted, Phase, PhaseDone, PhaseStarted, Reporter
 from sift.api.notices import Notice
+from sift.api.outside_json import deeper_than
 from sift.api.search import SearchHybrid, SearchKeywords, SearchResult, SearchVectors
 from sift.app import query, search, vsearch
 from sift.app.documents import documents
@@ -19,7 +20,6 @@ from sift.app.resident import ResidentCodes
 from sift.app.searching import Watching
 from sift.domain.query.grammar import parsed
 from sift.domain.rank.measures import CUT, MOST_GRADE, Grades, found, ndcg, recall, reciprocal_rank
-from sift.domain.text.json_values import deeper_than
 from sift.domain.text.tokens import tokens
 from sift.inference.models import Models
 

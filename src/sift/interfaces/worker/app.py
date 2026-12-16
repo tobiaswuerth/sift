@@ -1,7 +1,6 @@
 import asyncio
 import base64
 import hmac
-import json
 from collections.abc import Awaitable, Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -18,10 +17,10 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from sift.api.errors import ModelUnavailableError
+from sift.api.outside_json import OutsideJsonError, read_outside_json
 from sift.api.wire import encoded
 from sift.domain.arrays import floats
 from sift.domain.text.decoding import encodable
-from sift.domain.text.json_values import deeper_than
 from sift.domain.text.scans import LONGEST
 from sift.inference.loading import PageReading, Resting
 from sift.inference.remote import BOARD, EMBED, INFO, MODEL_HEADER, MOST_TEXTS, MOST_WORKER_BODY, OCR, RERANK
@@ -94,9 +93,8 @@ async def _asked(request: Request) -> dict[str, object] | Response:
     if isinstance(body, UnreadBody):
         return PlainTextResponse(TOO_LONG if body is TOO_LONG_BODY else body.error.message, status_code=body.status)
     try:
-        text = body.decode()
-        read = None if deeper_than(text, MOST_NESTING) else cast("object", json.loads(text))
-    except ValueError:
+        read = read_outside_json(body, MOST_NESTING)
+    except OutsideJsonError:
         read = None
     return cast("dict[str, object]", read) if isinstance(read, dict) else {}
 

@@ -7,7 +7,7 @@ from sift.api.collections import Audience, SharedCollection
 from sift.api.documents import Documents, GetDocuments
 from sift.api.errors import InvalidRequestError, Problem, SiftError, StoreUnavailableError
 from sift.api.links import FindMentions, FindSimilar, Links, ShowLinks
-from sift.api.search import SearchResult
+from sift.api.search import Options, SearchResult
 from sift.api.sharing import (
     AUDIENCE_HEADER,
     SPOKEN_FOR,
@@ -100,10 +100,7 @@ class HomesOverHttps:
         return listed
 
     def candidates(self, machine: NamedMachine, request: FindCandidates, audience: Audience) -> CandidatesFound:
-        budget = GIVEN_BUDGET_SECONDS if request.budget is None else request.budget
-        most = budget + self.slack
-        waits = Waits(min(self.waits.connect, most), most, self.waits.clock)
-        given = replace(request, budget=budget)
+        given, waits = self._within_budget(request)
         return self._asked(machine, audience, HomeRequest("candidates", given, CandidatesFound, waits))
 
     def documents(self, machine: NamedMachine, request: GetDocuments, audience: Audience) -> Documents:
@@ -113,10 +110,16 @@ class HomesOverHttps:
         self, machine: NamedMachine, request: FindSimilar | FindMentions, audience: Audience
     ) -> SearchResult:
         name = "similar" if isinstance(request, FindSimilar) else "mentions"
-        return self._asked(machine, audience, HomeRequest(name, request, SearchResult, self.waits))
+        given, waits = self._within_budget(request)
+        return self._asked(machine, audience, HomeRequest(name, given, SearchResult, waits))
 
     def links(self, machine: NamedMachine, request: ShowLinks, audience: Audience) -> Links:
         return self._asked(machine, audience, HomeRequest("links", request, Links, self.waits))
+
+    def _within_budget[R: Options](self, request: R) -> tuple[R, Waits]:
+        budget = GIVEN_BUDGET_SECONDS if request.budget is None else request.budget
+        most = budget + self.slack
+        return replace(request, budget=budget), Waits(min(self.waits.connect, most), most, self.waits.clock)
 
     def _asked[A](self, machine: NamedMachine, audience: Audience, asked: "HomeRequest[A]") -> A:
         silence = self.pulses.silence if asked.watched else never_silent
