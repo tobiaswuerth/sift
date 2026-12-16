@@ -18,19 +18,20 @@ from sift.storage.catalog import (
     Collection,
     NewCollection,
     add_collection,
+    catalog_of,
     known_collections,
     open_catalog,
     owe_files,
     owed_to,
 )
 from sift.storage.database import connect, reading, rows, run, writing
-from sift.storage.ledger import owe_the_store_of
+from sift.storage.ledger import owe_the_store_of, owed, reclaimed
 from sift.storage.leftovers import tidied
 from sift.storage.migrations import Migration, Older, migrated, refuse_lacking, writable_version
 from sift.storage.rehoming import rehomed
 from sift.storage.store_files import CATALOG
 from tests.files import moved_folder
-from tests.unit.storage.catalogs import folder
+from tests.unit.storage.catalogs import folder, held_exclusively
 
 type Fold = Callable[[str], str]
 
@@ -123,6 +124,22 @@ def test_a_store_owed_that_its_collection_under_the_home_holds_is_forgiven_and_k
     assert tidied(home, notes.id) == ()
     assert notes.store.is_file()
     assert owed_to(home, notes.id) == ()
+
+
+def test_a_store_owed_that_cannot_be_read_now_is_kept_and_stays_owed_to_be_tried_on_a_later_run(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    (notes,) = added(tmp_path, home, "notes")
+    owing = tmp_path / "held" / "other.sqlite"
+    owing.parent.mkdir()
+    owe_files(home, owing, notes.id)
+    unlinked: list[Path] = []
+    with held_exclusively(owing, CollectionId(9)), catalog_of(home) as catalog, writing(catalog) as transaction:
+        (debt,) = owed(transaction)
+        assert reclaimed(transaction, debt, unlinked.append, 0) == (owing,)
+    assert (unlinked, owing.is_file()) == ([], True)
+    assert owed_to(home, notes.id) == (owing,)
 
 
 def test_owed_leftovers_follow_the_home_and_those_placed_elsewhere_stay(tmp_path: Path) -> None:
