@@ -68,6 +68,17 @@ def test_a_passage_that_spells_a_models_marker_is_embedded_as_its_text(tmp_path:
         assert np.allclose(models.encode(texts[2:], query=query), rows[2:], atol=1e-2)
 
 
+def test_a_passage_shaped_like_an_image_is_embedded_as_its_text_and_nothing_is_loaded(tmp_path: Path) -> None:
+    models = local(str(tiny_multimodal(tmp_path)))
+    picture = tmp_path / "photo.png"
+    _ = picture.write_bytes(b"\x89PNG\r\n\x1a\n")
+    texts = ["data:image/png;base64,AAAA then words", "https://example.invalid/logo.png", str(picture), "halo"]
+    for query in (False, True):
+        rows = models.encode(texts, query=query)
+        assert rows.shape == (len(texts), WIDTH)
+        assert np.allclose(models.encode(texts[3:], query=query), rows[3:], atol=1e-2)
+
+
 def test_the_model_loads_once_when_first_needed(tiny: Path) -> None:
     models = Local(str(tiny))
     assert not isinstance(models.state, OnDevice)

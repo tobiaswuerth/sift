@@ -1,6 +1,7 @@
-from sift.storage.database import Count, Reading, Value, first, rows
+from sift.storage.database import Count, Reading, Value, Writing, first, rows, run
 
 MODEL_KEY, WIDTH_KEY, RECIPE_KEY = "vector_model", "vector_width", "vector_recipe"
+READ_AS_TEXT_KEY = "vectors_read_as_text"
 HELD_META = "SELECT value FROM meta WHERE key = ? AND (SELECT vectors FROM counts) > 0"
 
 
@@ -24,4 +25,17 @@ def width_held(transaction: Reading) -> int | None:
 
 def left(transaction: Reading) -> int:
     (found,) = rows(transaction, Count, "SELECT chunks - vectors FROM counts")
+    return found.n
+
+
+def read_as_text(transaction: Reading) -> bool:
+    return first(transaction, Value, "SELECT value FROM meta WHERE key = ?", (READ_AS_TEXT_KEY,)) is not None
+
+
+def mark_read_as_text(transaction: Writing) -> None:
+    run(transaction, "INSERT OR REPLACE INTO meta(key, value) VALUES (?, '1')", (READ_AS_TEXT_KEY,))
+
+
+def vectors_held(transaction: Reading) -> int:
+    (found,) = rows(transaction, Count, "SELECT vectors FROM counts")
     return found.n

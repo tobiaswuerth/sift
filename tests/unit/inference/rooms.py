@@ -80,12 +80,19 @@ class Movable:
     def device(self) -> torch.device:
         return torch.device("cpu")
 
-    def preprocess(self, inputs: list[str], prompt: str | None = None, *, task: str) -> dict[str, object]:
+    @property
+    def modalities(self) -> list[str]:
+        return ["text"]
+
+    def preprocess(
+        self, inputs: list[str] | list[dict[str, str]], prompt: str | None = None, *, task: str
+    ) -> dict[str, object]:
+        texts = [each if isinstance(each, str) else each["text"] for each in inputs]
         if self.preparing is not None:
-            self.preparing(inputs)
+            self.preparing(texts)
         if isinstance(self.tokenizer, Borrowing):
-            self.tokenizer(inputs, padding=True, truncation="longest_first", max_length=self.max_seq_length)
-        return {"texts": inputs, "prompt": prompt, "task": task}
+            self.tokenizer(texts, padding=True, truncation="longest_first", max_length=self.max_seq_length)
+        return {"texts": texts, "prompt": prompt, "task": task}
 
     def __call__(self, features: dict[str, object], *, task: str) -> dict[str, torch.Tensor]:
         inputs = cast("list[str]", features["texts"])

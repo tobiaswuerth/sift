@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -45,7 +45,12 @@ class Embedder(Capped, Movable, Protocol):
     @property
     def device(self) -> torch.device: ...
 
-    def preprocess(self, inputs: list[str], prompt: str | None = None, *, task: str) -> dict[str, object]: ...
+    @property
+    def modalities(self) -> Sequence[str | tuple[str, ...]]: ...
+
+    def preprocess(
+        self, inputs: list[str] | list[dict[str, str]], prompt: str | None = None, *, task: str
+    ) -> dict[str, object]: ...
 
     def __call__(self, features: dict[str, object], *, task: str) -> Mapping[str, torch.Tensor]: ...
 

@@ -31,6 +31,11 @@ PENDING = """SELECT c.id, c.document, c.start, c.length,
              FROM unembedded u JOIN chunks c ON c.id = u.chunk
              WHERE u.chunk > ?
              ORDER BY u.chunk LIMIT ?"""
+EMBEDDED = """SELECT c.id, c.document, c.start, c.length,
+                     c.id = (SELECT min(f.id) FROM chunks f WHERE f.document = c.document)
+              FROM vectors v JOIN chunks c ON c.id = v.chunk
+              WHERE v.chunk > ?
+              ORDER BY v.chunk LIMIT ?"""
 TITLES = "SELECT id, title FROM documents WHERE id IN (SELECT value FROM json_each(?))"
 CODES = "SELECT chunk, bits FROM codes ORDER BY chunk"
 CODES_ADDED = """SELECT chunk, bits FROM codes WHERE chunk IN (SELECT value FROM json_each(?))
@@ -82,7 +87,19 @@ class VectorRow(NamedTuple):
 
 
 def pending(transaction: Reading, after: int, most: int) -> list[Pending]:
-    spans = rows(transaction, Waiting, PENDING, (after, most))
+    return _read(transaction, PENDING, after, most)
+
+
+def embedded_chunks(transaction: Reading, after: int, most: int) -> list[Pending]:
+    return _read(transaction, EMBEDDED, after, most)
+
+
+def drop_vectors(transaction: Writing, chunks: Sequence[ChunkId]) -> None:
+    run(transaction, "DELETE FROM vectors WHERE chunk IN (SELECT value FROM json_each(?))", (json.dumps(list(chunks)),))
+
+
+def _read(transaction: Reading, sql: str, after: int, most: int) -> list[Pending]:
+    spans = rows(transaction, Waiting, sql, (after, most))
     wanted = json.dumps(sorted({each.document for each in spans}))
     titles = {held.id: held.title for held in rows(transaction, TitleRow, TITLES, (wanted,))}
     cut = spans_text(transaction, [TextSpan(each.document, each.start, each.length) for each in spans])
