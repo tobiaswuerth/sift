@@ -101,11 +101,15 @@ DEEP = b"[" * 200_000 + b"]" * 200_000 + b"\n"
         (200, b'{"answer": {"collections": [], "more": 1e400}}\n'),
         (200, b'{"answer": {"collections": []}, "answer": {"collections": []}}\n'),
         (200, b"no json\n"),
+        (200, b'{"answer": {"collections": [{"name": "half \\ud800", "documents": 1, "passages": 2}]}}\n'),
+        (200, b'{"answer": {"collections": [{"name": "n", "documents": 1, "passages": 2, "k\\udc00": 0}]}}\n'),
+        (200, b'{"event": "Noted", "data": {"text": "half \\ud83d", "remedy": null}}\n' + json.dumps(LISTED).encode()),
+        (500, b'{"error": {"kind": "not_found", "code": "not_found", "message": "half \\ud800", "remedy": null}}\n'),
         (500, DEEP),
         (500, b'{"error": {"kind": "not_found", "code": "not_found", "message": "no", "more": NaN}}\n'),
     ],
 )
-def test_an_answer_nested_too_deep_or_holding_what_json_does_not_allow_is_said_to_be_unreadable(
+def test_an_answer_too_deep_or_holding_what_json_forbids_or_half_a_surrogate_pair_is_said_to_be_unreadable(
     tmp_path: Path, status: int, body: bytes
 ) -> None:
     said = r"laptop \(https://127\.0\.0\.1:\d+\) answered what this sift cannot read"

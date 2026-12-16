@@ -196,6 +196,8 @@ EMBEDDER = {MODEL_HEADER: "an%2Fembedder"}
         ("/", json.dumps({**ABOUT, "width": 0}).encode(), "no length of its vectors"),
         ("/", json.dumps({**ABOUT, "model": None}).encode(), "no model"),
         ("/", json.dumps({**ABOUT, "model": ""}).encode(), "no model"),
+        ("/", json.dumps({**ABOUT, "model": "\ud800"}).encode(), "nothing a worker says of itself"),
+        ("/", json.dumps({**ABOUT, "extra": {"k\udc00": 1}}).encode(), "nothing a worker says of itself"),
     ],
 )
 def test_an_answer_that_fits_no_request_is_said_so(tmp_path: Path, path: str, answer: bytes, said: str) -> None:

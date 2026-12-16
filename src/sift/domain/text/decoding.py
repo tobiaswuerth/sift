@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable, Iterator
 from types import MappingProxyType
 
-from sift.domain.text.json_values import LONE_SURROGATE
+from sift.api.outside_json import LONE_SURROGATE
 
 MARK_BYTES = 4
 NEWLINE, WINDOWS_NEWLINE, CARRIAGE_RETURN = "\n", "\r\n", "\r"

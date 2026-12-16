@@ -13,7 +13,7 @@ import numpy as np
 
 from sift.api.board import WorkerBoard
 from sift.api.errors import ModelUnavailableError
-from sift.api.outside_json import MOST_ANSWER_DEPTH, OutsideJsonError, read_outside_json
+from sift.api.outside_json import OutsideJsonError, read_outside_answer
 from sift.api.package import PACKAGE
 from sift.api.serving import MachineAddress
 from sift.api.wire import read_answer
@@ -79,7 +79,7 @@ def _whole(value: object) -> int | None:
 
 def answer_json(raw: bytes) -> object:
     try:
-        return read_outside_json(raw, MOST_ANSWER_DEPTH)
+        return read_outside_answer(raw)
     except OutsideJsonError:
         return None
 

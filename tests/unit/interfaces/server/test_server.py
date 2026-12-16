@@ -143,10 +143,14 @@ def test_a_request_of_exactly_the_most_a_request_holds_is_read(settings: Setting
         (b'{"query": "x", "budget": NaN}', "the request holds NaN, which is no JSON number"),
         (b'{"query": "x", "budget": -Infinity}', "the request holds -Infinity, which is no JSON number"),
         (b'{"query": "x", "query": "y"}', "the request gives the key 'query' twice"),
+        (
+            b'{"query": "x", "budget": ' + b"9" * 4_301 + b"}",
+            "the request holds a number of 4,301 digits, which is more than this sift reads",
+        ),
         (b'{"query": "\xff"}', "the request is no JSON"),
     ],
 )
-def test_json_too_deep_not_finite_with_a_key_twice_or_not_utf_8_is_refused(
+def test_json_too_deep_not_finite_too_long_a_number_with_a_key_twice_or_not_utf_8_is_refused(
     settings: Settings, body: bytes, said: str
 ) -> None:
     with running(settings) as server:

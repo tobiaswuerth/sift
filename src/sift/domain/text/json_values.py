@@ -1,16 +1,13 @@
 import json
 import math
-import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import cast
 
 from sift.api.fields import Fields, FieldValue
-from sift.api.outside_json import deeper_than
+from sift.api.outside_json import ESCAPED_SURROGATE, LONE_SURROGATE, deeper_than
 
 MOST_DEPTH = 999
-ESCAPED_SURROGATE = re.compile(r"\\u[dD][89a-fA-F]")
-LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 REPLACEMENT = "\N{REPLACEMENT CHARACTER}"
 
 

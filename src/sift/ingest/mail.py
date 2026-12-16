@@ -12,11 +12,12 @@ from html.parser import HTMLParser
 from typing import final, override
 
 from sift.api.fields import Fields, FieldValue
+from sift.api.outside_json import LONE_SURROGATE
 from sift.domain.text.chunks import chunks
 from sift.domain.text.decoding import decoded, utf8_text
 from sift.domain.text.documents import Convert, Unread
 from sift.domain.text.heads import UnreadableHeadError
-from sift.domain.text.json_values import LONE_SURROGATE, REPLACEMENT, composed_fields
+from sift.domain.text.json_values import REPLACEMENT, composed_fields
 from sift.domain.text.kinds import CONTROL, FileKind, kind_of, web_page
 from sift.domain.text.markdown import title_of
 from sift.domain.text.notes import Document, digest, file_stem, storable

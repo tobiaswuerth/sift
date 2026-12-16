@@ -5,7 +5,7 @@ from typing import cast
 
 from sift.api.errors import InternalError, InvalidRequestError, Problem, SiftError, StoreUnavailableError
 from sift.api.events import EVENT_KINDS, Event, Reporter
-from sift.api.outside_json import MOST_ANSWER_DEPTH, OutsideJsonError, read_outside_json
+from sift.api.outside_json import OutsideJsonError, read_outside_answer
 from sift.api.wire import Json, decoded_error, read_answer
 
 MOST_LINE_BYTES = 1 << 30
@@ -41,7 +41,7 @@ def _readable[**P, T](voice: Voice, decode: Callable[P, T], *given: P.args, **na
 
 def _said(line: bytes, voice: Voice) -> dict[str, Json]:
     try:
-        read = read_outside_json(line, MOST_ANSWER_DEPTH)
+        read = read_outside_answer(line)
     except OutsideJsonError:
         read = None
     if not isinstance(read, dict):
