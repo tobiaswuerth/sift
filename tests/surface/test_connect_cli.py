@@ -135,8 +135,8 @@ def test_a_search_finds_in_what_a_connected_machine_shares_and_get_and_related_r
         assert ran(settings, "activate", "laptop:notes")[0] == 0
         code, alike = answered(settings, "similar", "laptop:notes/a.md")
         assert (code, [one["id"] for one in cast("list[Answer]", alike["hits"])]) == (0, ["laptop:notes/b.md"])
-        code, refused = answered(settings, "mentions", "laptop:notes/a.md")
-        assert (code, "too short" in str(cast("Answer", refused["error"])["message"])) == (2, True)
+        code, named = answered(settings, "mentions", "laptop:notes/a.md")
+        assert (code, named["hits"], named["unsearched"]) == (0, [], [])
         code, linked = answered(settings, "links", "laptop:notes/b.md")
         assert (code, linked["id"], cast("list[Answer]", linked["out"])[0]["id"]) == (
             0,
