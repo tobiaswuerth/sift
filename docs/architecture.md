@@ -153,7 +153,9 @@ diacritics removed, reproduced exactly as a table of every code point's separato
 - **Similar documents** (`sift similar`, and the MCP tool `related`): the mean of a document's passage vectors,
   scored as semantic search scores a query. No model runs.
 - **Results:** each document once, by its best passage. Documents sharing a DOI are one hit, the best ranked, naming
-  the others under `also`. Adaptive k keeps the hits before the largest drop in score among the first 90% of the
+  the others under `also`. Where passages or copies of one work collapse into fewer than the documents asked for, a
+  keyword or hybrid search ranks twice as many, round by round, up to 10,000 passages; one that stops there short of
+  them is marked `partial`. Adaptive k keeps the hits before the largest drop in score among the first 90% of the
   gaps, and five more ([Taguchi et al. 2025](https://arxiv.org/abs/2506.08479)).
 
 ## Links
