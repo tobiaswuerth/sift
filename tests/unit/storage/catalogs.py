@@ -30,6 +30,17 @@ def held_exclusively(path: Path, collection: CollectionId) -> Generator[None]:
         yield
 
 
+def foreign_database(path: Path) -> None:
+    with contextlib.closing(sqlite3.connect(path)) as other:
+        other.execute("CREATE TABLE mine(x INTEGER)")
+        other.commit()
+
+
+def empty_database(path: Path) -> None:
+    with contextlib.closing(sqlite3.connect(path)) as other:
+        other.execute("PRAGMA user_version = 3")
+
+
 def stand_in_folder(tmp_path: Path, given: list[int]) -> Callable[[Path], int]:
     def opened_folder(_folder: Path) -> int:
         given.append(os.open(tmp_path / "stand-in", os.O_RDWR | os.O_CREAT))

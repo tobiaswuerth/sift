@@ -57,9 +57,11 @@ READ_ONLY_REMEDY = "remove its read-only mark, then run sift again"
 
 
 class Whose(StrEnum):
-    OF_ANOTHER = "of another collection"
-    NOT_OF_ANOTHER = "of no other collection"
+    OF_COLLECTION = "of the collection asked"
+    EMPTY = "empty or absent"
+    FOREIGN = "of another collection or no store of sift"
     UNREADABLE = "unreadable now"
+    FOLDER_GONE = "in a folder that is gone"
 
 
 def _probe(path: Path, sql: str, parameters: tuple[str, ...], timeout: float) -> tuple[object, ...] | None:
@@ -82,14 +84,27 @@ def left_by_add(path: Path, collection: CollectionId) -> bool:
     return _probed(path, LEFT_BY_ADD, (str(collection),)) == (1,)
 
 
-def whose_store(path: Path, collection: CollectionId, timeout: float = BUSY_TIMEOUT_SECONDS) -> Whose:
-    if not path.is_file():
-        return Whose.NOT_OF_ANOTHER
+def _looked_at(path: Path, sql: str, timeout: float) -> tuple[object, ...] | Whose | None:
     try:
-        held = _probe(path, COLLECTION_HELD, (), timeout)
+        return _probe(path, sql, (), timeout)
     except sqlite3.DatabaseError as error:
-        return Whose.UNREADABLE if primary_code(error) in UNUSABLE else Whose.NOT_OF_ANOTHER
-    return Whose.NOT_OF_ANOTHER if held is None or held == (str(collection),) else Whose.OF_ANOTHER
+        return Whose.UNREADABLE if primary_code(error) in UNUSABLE else Whose.FOREIGN
+
+
+def whose_store(path: Path, collection: CollectionId, timeout: float = BUSY_TIMEOUT_SECONDS) -> Whose:
+    if not path.parent.is_dir():
+        return Whose.FOLDER_GONE
+    if not path.is_file():
+        return Whose.EMPTY
+    tables = _looked_at(path, SCHEMA_HELD, timeout)
+    if isinstance(tables, Whose):
+        return tables
+    if tables == (0,):
+        return Whose.EMPTY
+    held = _looked_at(path, COLLECTION_HELD, timeout)
+    if isinstance(held, Whose):
+        return held
+    return Whose.OF_COLLECTION if held == (str(collection),) else Whose.FOREIGN
 
 
 def _made(path: Path, collection: CollectionId, layout: Sequence[Migration], shape: Shape) -> None:

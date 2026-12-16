@@ -13,6 +13,9 @@ LEFTOVERS = """CREATE TABLE leftovers(
 ) STRICT, WITHOUT ROWID"""
 
 
+ERASABLE = frozenset({Whose.OF_COLLECTION, Whose.EMPTY})
+
+
 class Owed(NamedTuple):
     store: str
     collection: int
@@ -42,10 +45,9 @@ def reclaimed(
     whose = whose_store(store, CollectionId(owing.collection), timeout)
     if whose is Whose.UNREADABLE:
         return (store,)
-    if whose is Whose.OF_ANOTHER:
-        forgive(transaction, store)
+    if whose is Whose.FOLDER_GONE:
         return ()
-    left = store_files_left(store, unlink)
+    left = store_files_left(store, unlink) if whose in ERASABLE else ()
     if not left:
         forgive(transaction, store)
     return left
