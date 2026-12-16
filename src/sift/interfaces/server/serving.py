@@ -276,6 +276,7 @@ def held(
             machines=HomesOverHttps(pulses=pulses),
             board=board,
             shown=watched.shown,
+            silence=pulses.silence,
         )
         server = StoppingServer(
             _configured(served_app(serving, how.handled), how), partial(_stopping, serving, listed, report)

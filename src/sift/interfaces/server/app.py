@@ -47,6 +47,7 @@ from sift.interfaces.server.jobs import HeldJob, Jobs
 from sift.interfaces.server.progress import Coalesced
 from sift.interfaces.server.results import KeptResults, Moment
 from sift.interfaces.server.staging import staged
+from sift.remote.pulses import never_silent
 from sift.settings import Settings
 from sift.storage.catalog import known_collections
 from sift.storage.connections import SEEING_MACHINES, connections
@@ -97,6 +98,7 @@ class Serving:
     machines: Machines = HOMES
     board: Board = field(default_factory=partial(Board, time.perf_counter))
     shown: Callable[[], HomeBoard] = HomeBoard
+    silence: Callable[[str], str | None] = never_silent
 
 
 def _line(value: Json) -> bytes:
@@ -120,7 +122,7 @@ class Sent:
     asked: int | None = None
 
 
-def _acting(serving: Serving, report: Reporter, audience: Audience) -> Acting:
+def acting_of(serving: Serving, report: Reporter, audience: Audience) -> Acting:
     return Acting(
         serving.settings,
         report,
@@ -133,6 +135,7 @@ def _acting(serving: Serving, report: Reporter, audience: Audience) -> Acting:
         serving.readers_ahead,
         serving.machines,
         serving.shown,
+        serving.silence,
     )
 
 
@@ -155,7 +158,7 @@ def _written(serving: Serving, sent: Sent, report: Reporter, alive: Callable[[],
         serving.results.written()
         try:
             serving.watch.let_go()
-            return sent.handled.run(_acting(serving, report, sent.audience), sent.data)
+            return sent.handled.run(acting_of(serving, report, sent.audience), sent.data)
         finally:
             try:
                 _resident_of_the_searched_alone(serving, sent.name)
@@ -185,7 +188,7 @@ def _asks_others(serving: Serving, audience: Audience) -> bool:
 
 
 def _answered(serving: Serving, sent: Sent, report: Reporter, noted: threading.Event) -> object:
-    acting = staged(_acting(serving, report, sent.audience), serving.board, sent.asked)
+    acting = staged(acting_of(serving, report, sent.audience), serving.board, sent.asked)
     if sent.handled.kept is None or _asks_others(serving, sent.audience):
         return sent.handled.run(acting, sent.data)
     key = f"{sent.audience.value} {sent.handled.kept(sent.data)}"
