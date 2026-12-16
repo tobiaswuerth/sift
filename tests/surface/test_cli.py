@@ -240,6 +240,14 @@ def test_an_empty_path_is_a_usage_error_not_the_current_folder(settings: Setting
     assert not settings.home.exists()
 
 
+@pytest.mark.parametrize("command", ["get", "similar", "mentions", "links"])
+def test_an_empty_id_is_a_usage_error_not_the_current_folder(settings: Settings, command: str) -> None:
+    code, out, err = ran(settings, command, "")
+    assert (code, out) == (2, "")
+    assert "an empty id names nothing" in err
+    assert not settings.home.exists()
+
+
 @pytest.mark.parametrize("stream", ["out", "err"])
 def test_a_stream_of_another_encoding_is_switched_to_utf8(settings: Settings, tmp_path: Path, stream: str) -> None:
     folder = tmp_path / "Notizen-ä"

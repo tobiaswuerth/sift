@@ -57,6 +57,8 @@ METADATA = "importlib.metadata"
 SETTINGS_HEADING = "settings, read from the environment:"
 EXIT_CODES = f"  {DONE} done, {FAILED} failed, {USAGE} refused as asked, {INTERRUPTED} stopped"
 NO_TEXT_REMEDY = "name files and folders in UTF-8, or rename this one"
+NO_COMMAND_GIVEN = "no command given"
+NO_COMMAND_REMEDY = "name one, e.g. sift status --json; see sift --help"
 STOPPED_WATCHING = "stopped watching: the home process goes on with it; sift jobs lists it and stops it"
 BROWSER = "webbrowser"
 JSON_HELP = "answer in JSON"
@@ -103,13 +105,17 @@ class SettingsSource:
     cwd: Path
 
 
-def _placed(user: Path | None, cwd: Path, written: str) -> str:
+def _read(written: str, empty: str, read: Callable[[str], object]) -> str:
     if not written:
-        raise argparse.ArgumentTypeError("an empty path names nothing")
+        raise argparse.ArgumentTypeError(empty)
     try:
-        return str(whole_path(written, user, cwd))
+        return str(read(written))
     except InvalidRequestError as error:
         raise argparse.ArgumentTypeError(f"{error.message}: {error.remedy}") from None
+
+
+def _placed(user: Path | None, cwd: Path, written: str) -> str:
+    return _read(written, "an empty path names nothing", lambda text: whole_path(text, user, cwd))
 
 
 def _epilog() -> str:
@@ -120,10 +126,7 @@ def _epilog() -> str:
 
 
 def _file_or_id(user: Path | None, cwd: Path, written: str) -> str:
-    try:
-        return file_or_id(user, cwd, written)
-    except InvalidRequestError as error:
-        raise argparse.ArgumentTypeError(f"{error.message}: {error.remedy}") from None
+    return _read(written, "an empty id names nothing", lambda text: file_or_id(user, cwd, text))
 
 
 def parser(user: Path | None, cwd: Path) -> argparse.ArgumentParser:
@@ -275,6 +278,12 @@ def _logged(asked: _Chosen, settings: Settings, host: Host, live: Live) -> Shown
         return found
 
 
+def _no_command(built: argparse.ArgumentParser, *, as_json: bool) -> Shown:
+    if as_json:
+        return failure(InvalidRequestError(NO_COMMAND_GIVEN, NO_COMMAND_REMEDY), PLAIN, as_json=True)
+    return Shown((built.format_help().rstrip("\n"),), ())
+
+
 def _ran(
     argv: Sequence[str],
     source: SettingsSource,
@@ -293,7 +302,7 @@ def _ran(
     given = cast("dict[str, object]", vars(namespace))
     chosen = given["command"]
     if not isinstance(chosen, str):
-        return Shown((built.format_help().rstrip("\n"),), ())
+        return _no_command(built, as_json=given["json"] is True)
     try:
         settings = source.read()
     except InvalidRequestError as error:

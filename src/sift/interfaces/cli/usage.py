@@ -100,11 +100,16 @@ def _usage(wrong: UsageError, argv: Sequence[str]) -> str:
     return f"see {wrong.prog} --help"
 
 
+def _said(wrong: UsageError) -> str:
+    unknown = NO_COMMAND.match(wrong.message)
+    return f"unknown command {unknown.group(1)!r}" if unknown else wrong.message
+
+
 def _refused_usage(wrong: UsageError, argv: Sequence[str]) -> Shown:
     remedy, request, found = _usage(wrong, argv), _request(wrong.prog), ARGUMENT.fullmatch(wrong.message)
     field = None if request is None or found is None else _field(request, found.group(1).split("/"))
     if request is None or found is None or field is None:
-        return failure(InvalidRequestError(wrong.message, remedy), PLAIN, as_json=asked_json(argv))
+        return failure(InvalidRequestError(_said(wrong), remedy), PLAIN, as_json=asked_json(argv))
     refused = InvalidRequestError(found.group(2), remedy, field)
     return failure(refused, PLAIN, as_json=asked_json(argv), flags=flags(request))
 
