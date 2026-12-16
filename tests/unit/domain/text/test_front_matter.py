@@ -7,18 +7,18 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from sift.api.fields import Fields, FieldValue
-from sift.domain.text.front_matter import PARSE, TAKES, Brackets, Kind, entries, front_matter, read_on, value_read
+from sift.domain.text.front_matter import (
+    PARSE,
+    TAKES,
+    Brackets,
+    Kind,
+    entries,
+    front_matter,
+    read_on,
+    value_read,
+)
 from sift.domain.text.json_values import MOST_DEPTH, depth
-
-
-def fields(text: str) -> Fields:
-    head = front_matter(text)
-    assert head is not None
-    return head.fields
-
-
-def field(written: str) -> FieldValue:
-    return fields(f"---\nkey: {written}\n---\n")["key"]
+from tests.front_matter import field, fields
 
 
 def test_front_matter_holds_fields_and_ends_where_the_body_starts() -> None:
@@ -152,7 +152,7 @@ def test_each_line_of_a_list_in_brackets_is_looked_at_once_for_the_bracket_that_
     items = 2000
     lines = [line("tags: ["), *(line(f"  item{i},") for i in range(items)), line("]"), line("year: 2024")]
     found = entries(lines).found
-    assert [(entry.kind, len(below)) for entry, below in found.values()] == [(Kind.FLOW, items + 1), (Kind.PLAIN, 0)]
+    assert [(entry.kind, len(below)) for entry, below in found.values()] == [(Kind.FLOW, items + 1), (Kind.TEXT, 0)]
     assert 0 < sum(looked) <= sum(map(len, lines))
 
 

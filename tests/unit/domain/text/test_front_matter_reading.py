@@ -1,0 +1,93 @@
+import pytest
+
+from sift.api.fields import Fields, FieldValue
+from sift.domain.text.front_matter import Kind, entries, front_matter, front_matter_links
+from tests.front_matter import field, fields
+
+
+@pytest.mark.parametrize(
+    "line, key",
+    [
+        ('"title": Foo', "title"),
+        ("'aliases': Foo", "aliases"),
+        ('"a:b": Foo', "a:b"),
+        ('"tab\\tbed": Foo', "tab\tbed"),
+        ("'it''s': Foo", "it's"),
+        ('"title" : Foo', "title"),
+        ('"unclosed: Foo', '"unclosed'),
+        ("'twas: Foo", "'twas"),
+        ('"a" b: Foo', '"a" b'),
+    ],
+)
+def test_a_quoted_key_is_read_without_its_quotes(line: str, key: str) -> None:
+    assert fields(f"---\n{line}\n---\n") == {key: "Foo"}
+
+
+def test_a_quoted_key_that_is_empty_or_blank_is_no_key() -> None:
+    assert fields('---\ntitle: T\n"": x\n" ": y\n---\n') == {"title": "T"}
+
+
+def test_a_quoted_key_the_json_reader_cannot_unescape_keeps_its_backslashes() -> None:
+    assert fields('---\n"bad \\q key": Foo\n---\n') == {"bad \\q key": "Foo"}
+
+
+def test_a_quoted_key_is_the_field_filters_and_links_find() -> None:
+    head = front_matter("---\n'aliases': [A, B]\n\"related\": [[Anna]]\n---\n")
+    assert head is not None
+    assert head.fields == {"aliases": ["A", "B"], "related": "[[Anna]]"}
+
+
+@pytest.mark.parametrize(
+    "written, parsed",
+    [
+        ("[{a: 1, b: 2}]", ["{a: 1, b: 2}"]),
+        ('[{"a": 1, "b": 2}, c]', [{"a": 1, "b": 2}, "c"]),
+        ("[{a: 1, b: [2, 3]}, d, {e: 5, f: 6}]", ["{a: 1, b: [2, 3]}", "d", "{e: 5, f: 6}"]),
+        ("[x, {a: 'b, c', d: 1}]", ["x", "{a: 'b, c', d: 1}"]),
+        ("[{a: 1}, b}]", "[{a: 1}, b}]"),
+    ],
+)
+def test_a_flow_list_splits_only_at_its_own_commas(written: str, parsed: FieldValue) -> None:
+    assert field(written) == parsed
+
+
+@pytest.mark.parametrize(
+    "block, parsed",
+    [
+        ("description: first line\n  second line\n", {"description": "first line second line"}),
+        ("description: first\n  second\n\t third\nyear: 2024\n", {"description": "first second third", "year": 2024}),
+        ("description: first\n\n  second\n\n\n  third\n", {"description": "first\nsecond\n\nthird"}),
+        ("description: first\n  second\n\n", {"description": "first second"}),
+        ('description: "first\n  second"\nyear: 1\n', {"description": "first second", "year": 1}),
+        ("description: 'it''s\n  here'\nyear: 1\n", {"description": "it's here", "year": 1}),
+        (
+            'description: "first\n\n  second\\\\ \\"x\\" y"\nyear: 1\n',
+            {"description": 'first\nsecond\\ "x" y', "year": 1},
+        ),
+        ("description: 'a\n  b'' c'\nyear: 1\n", {"description": "a b' c", "year": 1}),
+        ("description: first\n  # not a comment\nyear: 1\n", {"description": "first", "year": 1}),
+        ("a: 1\n  nested: no\nb: 2\n", {"a": "1 nested: no", "b": 2}),
+        ("a: 'x'\n  nested: no\nb: 2\n", {"a": "x", "b": 2}),
+        ("a: [x]\n  more\nb: 2\n", {"a": ["x"], "b": 2}),
+        ('a: "x\nb: 2\n', {"a": "x", "b": 2}),
+        ('a: "x\n  y: 1\n', {"a": "x y: 1"}),
+        ("a: '[[Anna]]\n  Meier'\n", {"a": "[[Anna]] Meier"}),
+        ('a: "x \\" y\n  z \\" w\n  v"\nb: 2\n', {"a": 'x " y z " w v', "b": 2}),
+        ('a: "x\n  y"\n  stray: 1\nb: 2\n', {"a": "x y", "b": 2}),
+        ("tags: [\n  a\n]\n  stray\nyear: 1\n", {"tags": ["a"], "year": 1}),
+        ("title : Foo\n", {"title": "Foo"}),
+    ],
+)
+def test_a_value_continued_on_indented_lines_is_read_whole_as_yaml_folds_it(block: str, parsed: Fields) -> None:
+    assert fields(f"---\n{block}---\nbody\n") == parsed
+
+
+def test_a_link_in_a_continued_value_is_found_with_the_line_it_is_on() -> None:
+    head = front_matter("---\ntitle: T\nrelated: first\n  see [[Anna]]\n---\n")
+    assert head is not None
+    assert [(link.field, link.line, link.target) for link in front_matter_links(head)] == [("related", 4, "Anna")]
+
+
+def test_a_quote_is_closed_by_its_own_kind_and_a_doubled_single_quote_does_not_close() -> None:
+    lines = ['a: "x""', "b: 'x''", "c: 'x'''"]
+    assert [entry.kind for entry, _ in entries(lines).found.values()] == [Kind.PLAIN, Kind.QUOTED, Kind.PLAIN]
