@@ -6,6 +6,71 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-12-17
+
+Fixes from a review of the whole codebase: requests and answers read within bounds, a command waiting on searches
+for as long as it says, front matter read as YAML reads it, and searches, the UI and the home process doing
+only the work they show.
+
+### Security
+
+- The UI no longer opens a file that its collection's `.siftignore` leaves out, which it did until the next
+  `sift index` dropped it, and opens none of a collection's files while its `.siftignore` cannot be read
+  ([#145](https://github.com/tobiaswuerth/sift/issues/145)).
+- What other machines and a `SIFT_WORKER` answer is read within bounds: JSON nested deeper than sift reads, holding
+  `NaN` or `Infinity` or a key twice, is refused as unreadable, naming who sent it, where deep nesting failed the
+  request with an internal error; a worker's answer is read up to about 64 MiB. Request bodies, the stdio proxy and the
+  worker read JSON by the same rules ([#147](https://github.com/tobiaswuerth/sift/issues/147)).
+
+### Fixed
+
+- A command that needs the home process alone, such as `sift rm` or `sift move` while `sift serve` runs, gives up
+  on searches still reading its stores after 300 seconds, as it says, not after about 40 minutes during which every
+  new search waited; one queued behind another such command ends at once when its job is stopped
+  ([#134](https://github.com/tobiaswuerth/sift/issues/134)).
+- A ranged filter whose value is text of many brackets is compared as text, where it failed the request; a
+  zero-padded value such as `007` is text, not "too large" ([#135](https://github.com/tobiaswuerth/sift/issues/135)).
+- `-"phrase"` and `-(group)` in a query are refused as `-word` is, with the `NOT` form as the remedy, where they
+  found what they meant to leave out ([#136](https://github.com/tobiaswuerth/sift/issues/136)).
+- `sift embed` and `sift embed --reset` skip a collection whose store is out of reach, a drive not connected, and go
+  on with the others, as `sift index` does ([#137](https://github.com/tobiaswuerth/sift/issues/137)).
+- A store left by a removed or moved collection that sift cannot read now, being busy, is kept and tried again
+  later, where it was deleted though it might be another collection's
+  ([#138](https://github.com/tobiaswuerth/sift/issues/138)).
+- Keyword and semantic search stop widening at 10,000 passages, as hybrid search does, where a search whose matches
+  fell into fewer documents than asked for ranked and read every match
+  ([#139](https://github.com/tobiaswuerth/sift/issues/139)).
+- The UI's reader reads only the lines of the page it shows, not the whole document for each page
+  ([#140](https://github.com/tobiaswuerth/sift/issues/140)).
+- Front matter: a quoted key (`"title": Foo`) is read without its quotes, a flow list holding a mapping
+  (`[{a: 1, b: 2}]`) splits only at its own commas, and a value continued on indented lines is read whole, where
+  the lines after the first were in no field and could not be found
+  ([#141](https://github.com/tobiaswuerth/sift/issues/141)).
+- `sift mentions` looks for a note's title taken from its first heading, as for its file name and aliases
+  ([#142](https://github.com/tobiaswuerth/sift/issues/142)).
+- A carriage return alone ends a line, so a text of old Mac line ends is read as lines, its front matter and
+  headings seen; two keys of one nested object of a JSON Lines record that are alike once composed to NFC are kept
+  apart, as top-level names are ([#143](https://github.com/tobiaswuerth/sift/issues/143)).
+- `sift serve` and `sift worker` forget failed queries, per-minute counts and clients as they go, where a home run
+  with `--plain` or by an agent kept them until the panel or `sift top` read them
+  ([#144](https://github.com/tobiaswuerth/sift/issues/144)).
+- Scans sent to a `SIFT_WORKER` that missed its last 2 pings fail at once, and one already waiting is given up
+  within a second, as embedding does, where they waited up to 30 minutes
+  ([#146](https://github.com/tobiaswuerth/sift/issues/146)).
+- `sift connect` refuses a key holding characters sift's keys are not made of, which failed every later request to
+  that machine; `similar` and `mentions` of another machine's note wait their budget and 5 seconds more, as a search
+  does, not a fixed 30 seconds ([#147](https://github.com/tobiaswuerth/sift/issues/147)).
+- The MCP tool `collections` shows a job's collection and progress to an agent that may see that collection,
+  whatever `names` it asked for ([#148](https://github.com/tobiaswuerth/sift/issues/148)).
+- `sift links --direction in --depth 2` stops reading backlinks once it has one more than it shows
+  ([#149](https://github.com/tobiaswuerth/sift/issues/149)).
+- An empty id given to `get`, `similar`, `mentions` or `links` is refused, not read as the working folder;
+  `sift --json` without a command answers a JSON usage error; an unknown command is named as one, with the nearest
+  ([#150](https://github.com/tobiaswuerth/sift/issues/150)).
+- The home's endpoint and token and the keys of a worker and of sharing are synced to disk before they replace the
+  old ones, so a power loss leaves the old file or the new one, not an empty one
+  ([#154](https://github.com/tobiaswuerth/sift/issues/154)).
+
 ## [3.6.1] - 2026-12-16
 
 ### Security
