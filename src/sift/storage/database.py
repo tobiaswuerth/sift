@@ -2,7 +2,8 @@ import contextlib
 import os
 import sqlite3
 import stat
-from collections.abc import Generator, Iterable, Iterator, Mapping, Sequence
+import sys
+from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath
@@ -113,21 +114,42 @@ def private_folder(folder: Path) -> None:
     folder.mkdir(mode=PRIVATE_FOLDER, parents=True, exist_ok=True)
 
 
+def _created(path: Path) -> int:
+    return os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, PRIVATE_FILE)
+
+
 def private_file(path: Path) -> None:
-    os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, PRIVATE_FILE))
+    os.close(_created(path))
 
 
-def private_bytes(path: Path, data: bytes) -> None:
+def opened_folder(folder: Path, platform: str = sys.platform) -> int | None:
+    return None if platform == "win32" else os.open(folder, os.O_RDONLY)
+
+
+def folder_synced(folder: Path, opened: Callable[[Path], int | None] = opened_folder) -> None:
+    descriptor = opened(folder)
+    if descriptor is None:
+        return
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def private_bytes(path: Path, data: bytes, opened: Callable[[Path], int | None] = opened_folder) -> None:
     private_folder(path.parent)
     part = path.with_name(f"{path.name}.{os.getpid()}.part")
     part.unlink(missing_ok=True)
-    private_file(part)
     try:
-        part.write_bytes(data)
+        with os.fdopen(_created(part), "wb") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
         part.replace(path)
     except BaseException:
         part.unlink(missing_ok=True)
         raise
+    folder_synced(path.parent, opened)
 
 
 def private_file_once(path: Path) -> None:
