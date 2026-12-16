@@ -232,7 +232,9 @@ def test_an_argument_that_is_no_text_is_refused_with_what_to_do(settings: Settin
     assert err.endswith("  fix  name files and folders in UTF-8, or rename this one\n")
 
 
-@pytest.mark.parametrize("argv", [("add", ""), ("add", "notes", "--store", "")])
+@pytest.mark.parametrize(
+    "argv", [("add", ""), ("add", " "), ("add", "notes", "--store", ""), ("add", "notes", "--store", " ")]
+)
 def test_an_empty_path_is_a_usage_error_not_the_current_folder(settings: Settings, argv: tuple[str, ...]) -> None:
     code, out, err = ran(settings, *argv)
     assert (code, out) == (2, "")
@@ -240,9 +242,10 @@ def test_an_empty_path_is_a_usage_error_not_the_current_folder(settings: Setting
     assert not settings.home.exists()
 
 
+@pytest.mark.parametrize("written", ["", " ", "\t"])
 @pytest.mark.parametrize("command", ["get", "similar", "mentions", "links"])
-def test_an_empty_id_is_a_usage_error_not_the_current_folder(settings: Settings, command: str) -> None:
-    code, out, err = ran(settings, command, "")
+def test_an_empty_id_is_a_usage_error_not_the_current_folder(settings: Settings, command: str, written: str) -> None:
+    code, out, err = ran(settings, command, written)
     assert (code, out) == (2, "")
     assert "an empty id names nothing" in err
     assert not settings.home.exists()

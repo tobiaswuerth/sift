@@ -106,7 +106,7 @@ class SettingsSource:
 
 
 def _read(written: str, empty: str, read: Callable[[str], object]) -> str:
-    if not written:
+    if not written.strip():
         raise argparse.ArgumentTypeError(empty)
     try:
         return str(read(written))

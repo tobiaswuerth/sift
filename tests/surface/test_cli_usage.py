@@ -88,10 +88,14 @@ def test_no_command_at_all_shows_the_help(settings: Settings) -> None:
     assert (code, out.startswith("usage: sift")) == (0, True)
 
 
-def test_an_unknown_command_is_named_with_the_nearest_one(settings: Settings) -> None:
-    code, out, err = ran(settings, "srch", "x")
+@pytest.mark.parametrize(
+    "written, said",
+    [("srch", "'srch'"), ("SEARCH", "'SEARCH'"), ("srch's", '"srch\'s"'), ("sea\nrch", "'sea\\nrch'")],
+)
+def test_an_unknown_command_is_named_with_the_nearest_one(settings: Settings, written: str, said: str) -> None:
+    code, out, err = ran(settings, written, "x")
     assert (code, out) == (2, "")
-    assert err == "error  unknown command 'srch'\n  fix  did you mean sift search? see sift --help\n"
+    assert err == f"error  unknown command {said}\n  fix  did you mean sift search? see sift --help\n"
 
 
 def test_a_json_after_two_dashes_is_a_value_and_asks_for_no_json(settings: Settings) -> None:

@@ -1,4 +1,5 @@
 import argparse
+import ast
 import contextlib
 import difflib
 import re
@@ -13,7 +14,7 @@ from sift.interfaces.console.style import PLAIN
 
 ONE_VALUE = re.compile(r"argument (\S+): expected one argument")
 ARGUMENT = re.compile(r"argument (\S+): (.+)", re.DOTALL)
-NO_COMMAND = re.compile(r"argument COMMAND: invalid choice: '([^']*)'")
+NO_COMMAND = re.compile(r"""argument COMMAND: invalid choice: ('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")""")
 REQUIRED = "the following arguments are required: "
 OWN_FLAGS = frozenset({"--json", "--color", "-h", "--help"})
 
@@ -83,15 +84,20 @@ def _no_value(names: Sequence[str], prog: str, argv: Sequence[str]) -> str:
     return f"give {typed} a value; see {prog} --help"
 
 
+def _unknown_command(message: str) -> str | None:
+    unknown = NO_COMMAND.match(message)
+    return None if unknown is None else cast("str", ast.literal_eval(unknown.group(1)))
+
+
 def _nearest(written: str) -> str:
-    nearest = difflib.get_close_matches(written, ENTRIES, n=1)
+    nearest = difflib.get_close_matches(written.casefold(), ENTRIES, n=1)
     return f"did you mean sift {nearest[0]}? " if nearest else ""
 
 
 def _usage(wrong: UsageError, argv: Sequence[str]) -> str:
-    unknown = NO_COMMAND.match(wrong.message)
-    if unknown:
-        return f"{_nearest(unknown.group(1))}see {wrong.prog} --help"
+    unknown = _unknown_command(wrong.message)
+    if unknown is not None:
+        return f"{_nearest(unknown)}see {wrong.prog} --help"
     asked = ONE_VALUE.fullmatch(wrong.message)
     if asked:
         return _no_value(asked.group(1).split("/"), wrong.prog, argv)
@@ -101,8 +107,8 @@ def _usage(wrong: UsageError, argv: Sequence[str]) -> str:
 
 
 def _said(wrong: UsageError) -> str:
-    unknown = NO_COMMAND.match(wrong.message)
-    return f"unknown command {unknown.group(1)!r}" if unknown else wrong.message
+    unknown = _unknown_command(wrong.message)
+    return wrong.message if unknown is None else f"unknown command {unknown!r}"
 
 
 def _refused_usage(wrong: UsageError, argv: Sequence[str]) -> Shown:
