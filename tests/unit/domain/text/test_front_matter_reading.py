@@ -76,10 +76,76 @@ def test_a_flow_list_splits_only_at_its_own_commas(written: str, parsed: FieldVa
         ('a: "x\n  y"\n  stray: 1\nb: 2\n', {"a": "x y", "b": 2}),
         ("tags: [\n  a\n]\n  stray\nyear: 1\n", {"tags": ["a"], "year": 1}),
         ("title : Foo\n", {"title": "Foo"}),
+        ("description:\n  quokkaflume is the word\n", {"description": "quokkaflume is the word"}),
+        ("description:\n  first\n  second\nyear: 1\n", {"description": "first second", "year": 1}),
+        ("description:\n\n  # aside\n  first\n\n  second\n", {"description": "first\nsecond"}),
+        ('description:\n  "first\n  second"\nyear: 1\n', {"description": "first second", "year": 1}),
+        ("tags:\n  [a, b]\nyear: 1\n", {"tags": ["a", "b"], "year": 1}),
     ],
 )
 def test_a_value_continued_on_indented_lines_is_read_whole_as_yaml_folds_it(block: str, parsed: Fields) -> None:
     assert fields(f"---\n{block}---\nbody\n") == parsed
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        '"": x\n',
+        'tags:\n"": x\n',
+        '" ": x\n',
+        'rel: "x"\n  wombatfrob\n',
+        "rel: [[Anna]]\n  wombatfrob\n",
+        "# aside\n  wombatfrob\n",
+        "a: 'x'\n  nested: no\n",
+        "tags:\n  - a\n  wombatfrob\n",
+        "tags:\n  see: x\n",
+        "tags:\n-\n- a\n",
+        "a: 1\n# aside\n  wombatfrob\n",
+        "a: [x]\n  more\n",
+    ],
+)
+def test_a_line_no_entry_takes_is_lost_so_the_front_matter_is_kept_as_text(block: str) -> None:
+    head = front_matter(f"---\n{block}---\nbody\n")
+    assert head is not None
+    assert head.lost is True
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "a: 1\n",
+        "# aside\na: 1\n\n  # aside\nb: 2\n",
+        "a: first\n  second\n\nb: 2\n",
+        "tags:\n  - a\n  # aside\n  - b\n\n",
+        "tags: [\n  a\n]\n",
+        "a: |\n  x\n\n  y\nb: >\n  z\n",
+        "a:\n  first\n  second\n",
+        'a: "x\n  y"\n',
+        "",
+    ],
+)
+def test_front_matter_every_line_of_which_is_taken_loses_nothing(block: str) -> None:
+    head = front_matter(f"---\n{block}---\nbody\n")
+    assert head is not None
+    assert head.lost is False
+
+
+def test_a_link_on_a_line_no_entry_takes_belongs_to_no_field() -> None:
+    head = front_matter('---\ntitle: T\nrel: "x"\n  see [[Anna]]\nother: [[Bob]]\n---\n')
+    assert head is not None
+    assert [(link.field, link.line, link.target) for link in front_matter_links(head)] == [
+        (None, 4, "Anna"),
+        ("other", 5, "Bob"),
+    ]
+
+
+def test_a_link_in_a_value_that_begins_below_its_key_belongs_to_that_key() -> None:
+    head = front_matter('---\nrelated:\n  see [[Anna]]\ntags:\n"": [[Bob]]\n---\n')
+    assert head is not None
+    assert [(link.field, link.line, link.target) for link in front_matter_links(head)] == [
+        ("related", 3, "Anna"),
+        (None, 5, "Bob"),
+    ]
 
 
 def test_a_link_in_a_continued_value_is_found_with_the_line_it_is_on() -> None:

@@ -222,8 +222,22 @@ class Entries:
     held: tuple[OwnedLine, ...]
 
 
-def _lost_below_a_list(current: tuple[Entry, list[str]] | None, line: str) -> bool:
-    return current is not None and current[0].kind is Kind.LIST and _key_line(line.lstrip()) is not None
+def _is_aside(line: str) -> bool:
+    return not line.strip() or line.lstrip().startswith("#")
+
+
+def _nested_under(current: tuple[Entry, list[str]] | None, line: str) -> str | None:
+    return current[0].key if current is not None and line[:1].isspace() else None
+
+
+def _starts_value(current: tuple[Entry, list[str]] | None, line: str) -> Entry | None:
+    if current is None or current[0].kind is not Kind.LIST or current[1]:
+        return None
+    written = line.strip()
+    owned = _is_aside(line) or written in AT_THE_MARGIN or _key_line(line.lstrip()) is not None
+    if not line[:1].isspace() or owned:
+        return None
+    return Entry(current[0].key, written, _kind(written))
 
 
 def _complete(entry: Entry, line: str, brackets: Brackets) -> bool:
@@ -246,15 +260,19 @@ def entries(lines: Iterable[str]) -> Entries:
             if _complete(current[0], line, brackets):
                 current = None
             continue
-        lost = lost or (line[:1].isspace() and _lost_below_a_list(current, line))
+        started = _starts_value(current, line)
+        if started:
+            current = found[started.key] = (started, [])
+            brackets = read_on(started.value, Brackets()) if started.kind is Kind.FLOW else Brackets()
+            held.append(OwnedLine(started.key, line))
+            continue
         if current is not None and current[0].kind is not Kind.LIST:
             current = None
         if started := _key_line(line):
             current = found[started.key] = (started, [])
             brackets = read_on(started.value, Brackets()) if started.kind is Kind.FLOW else Brackets()
-        held.append(
-            OwnedLine(started.key, started.value) if started else OwnedLine(held[-1].key if held else None, line)
-        )
+        lost = lost or not (started or _is_aside(line))
+        held.append(OwnedLine(started.key, started.value) if started else OwnedLine(_nested_under(current, line), line))
     return Entries(found, lost, tuple(held))
 
 
@@ -354,5 +372,5 @@ def front_matter_links(found: FrontMatter) -> Iterator[Link]:
     read = entries(found.inner.split("\n"))
     named = composed_names(read.found)
     for number, (key, written) in enumerate(read.held, FIRST_INNER_LINE):
-        if key is not None and WIKILINK_OPENS in written and not written.lstrip().startswith("#"):
-            yield from in_line(written, number, named[key])
+        if WIKILINK_OPENS in written and not written.lstrip().startswith("#"):
+            yield from in_line(written, number, None if key is None else named[key])

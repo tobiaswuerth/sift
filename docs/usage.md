@@ -233,9 +233,9 @@ sift search invoice -f "created>=2024-06" -f "created<2025"      # a range
 
 A document's title is its `title` field, else its first heading outside code, else its file name (with
 `--title-from name`, the file name first; the default in an Obsidian vault, a folder holding `.obsidian/`). A note of
-front matter alone has its front matter as its passage. Lines between two `---` lines are front matter only if each
-could be part of it (`key: value`, `- item`, indented, a closing bracket, a comment or blank); a paragraph between two
-thematic breaks stays text, and is searched.
+front matter alone, or with a line that no field takes, has its front matter as a passage. Lines between two `---`
+lines are front matter only if each could be part of it (`key: value`, `- item`, indented, a closing bracket, a
+comment or blank); a paragraph between two thematic breaks stays text, and is searched.
 
 ## What sift reads
 
