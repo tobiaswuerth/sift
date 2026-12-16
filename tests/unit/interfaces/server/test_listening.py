@@ -10,8 +10,9 @@ from typing import cast
 
 import pytest
 
+from sift.interfaces.server.endpoint import LOCALHOST
 from sift.interfaces.server.listening import MOST_REFUSED_AT_ONCE, MOST_SOCKETS, REFUSED, admitted
-from sift.interfaces.server.serving import LOCALHOST, Serve, bound
+from sift.interfaces.server.serving import Serve, bound
 from sift.settings import Settings
 from tests.serving import running
 from tests.unit.interfaces.server.test_connections import LONGEST_WAIT, UNHURRIED_SECONDS, closed

@@ -14,9 +14,9 @@ from sift.api.collections import AddCollection
 from sift.api.wire import CONTRACT
 from sift.app.collections import add
 from sift.interfaces.server.endpoint import (
+    ENDPOINT_SECONDS,
     SERVER,
     SERVING,
-    STARTING_SECONDS,
     UNREAD,
     UNREAD_REMEDY,
     Endpoint,
@@ -106,7 +106,7 @@ def test_a_home_process_slow_to_say_where_it_listens_is_waited_for_as_long_as_on
     def served(asked: Settings) -> None:
         asked.home.mkdir(parents=True, exist_ok=True)
         with sole_writer(asked.home / SERVER, SERVING):
-            paused(STARTING_SECONDS + 0.3)
+            paused(ENDPOINT_SECONDS + 0.3)
         served_until(stop, asked)
 
     def start(asked: Settings, _idle: int) -> None:

@@ -8,7 +8,7 @@ from sift.api.events import EVENT_KINDS, Event, Reporter
 from sift.api.outside_json import MOST_ANSWER_DEPTH, OutsideJsonError, read_outside_json
 from sift.api.wire import Json, decoded_error, read_answer
 
-MOST_LINE = 1 << 30
+MOST_LINE_BYTES = 1 << 30
 
 
 def reason_of(error: OSError | http.client.HTTPException) -> str:

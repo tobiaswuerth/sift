@@ -15,24 +15,20 @@ from sift.api.events import Noted, Reporter
 from sift.api.outside_json import OutsideJsonError, read_outside_json
 from sift.api.serving import Served
 from sift.api.wire import Json
-from sift.interfaces.mcp.protocol import MCP_PATH, an_id
+from sift.interfaces.mcp.protocol import INTERNAL, JSON, MCP_PATH, an_id
 from sift.interfaces.server.bodies import MOST_DEPTH
 from sift.interfaces.server.client import BUSY, BUSY_REMEDY, WholeRequests
-from sift.interfaces.server.endpoint import IDLE_SECONDS, Endpoint, ThisSift, readable
+from sift.interfaces.server.endpoint import IDLE_SECONDS, LOCALHOST, LOOK_EVERY_SECONDS, Endpoint, ThisSift, readable
 from sift.settings import Settings
 
-LOCALHOST = "127.0.0.1"
 STARTING_SECONDS = 60.0
-LOOK_EVERY_SECONDS = 0.05
 ANSWERING = 8
 QUIET_SECONDS = 600.0
-INTERNAL = -32603
 NOT_STARTED = "the home process did not start within {seconds:,} s"
 LOG_REMEDY = "see its log in SIFT_HOME/logs"
 SILENT = "the home process does not answer: {error}"
 NO_JSON = "the home process answered {status} and no JSON"
 NOT_PASSED_ON = "the message could not be passed to the home process"
-JSON = "application/json"
 STARTED = "started a home process for agents on port {port} (process {pid}); it leaves after {idle:,} s idle"
 NEW_CONSOLE = 0x00000010 | 0x00000200
 USE_SHOW_WINDOW = 0x00000001

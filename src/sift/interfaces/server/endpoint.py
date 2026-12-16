@@ -20,7 +20,8 @@ from sift.storage.writer import Holder, held_by
 SERVERS = "servers"
 SERVER = "server"
 SERVING = "sift serve"
-STARTING_SECONDS = 2.0
+LOCALHOST = "127.0.0.1"
+ENDPOINT_SECONDS = 2.0
 LOOK_EVERY_SECONDS = 0.05
 STARTING = "a home process is starting or stopping, or serves another user (process {pid})"
 STARTING_REMEDY = "ask again in a moment; a home process serves only the user who started it"
@@ -120,7 +121,7 @@ def _written_by(path: Path | None, holder: Holder) -> Endpoint | None:
     return endpoint if endpoint.pid == holder.pid else None
 
 
-def found(settings: Settings, patience: float = STARTING_SECONDS) -> Endpoint | None:
+def found(settings: Settings, patience: float = ENDPOINT_SECONDS) -> Endpoint | None:
     listed = None if settings.state is None else endpoint_of(settings.state, settings.home)
     looked, looks = threading.Event(), max(1, round(patience / LOOK_EVERY_SECONDS))
     while (holder := held_by(lock_of(settings.home))) is not None:
@@ -134,7 +135,7 @@ def found(settings: Settings, patience: float = STARTING_SECONDS) -> Endpoint | 
 
 
 def readable(
-    settings: Settings, version: Callable[[], str], platform: str, patience: float = STARTING_SECONDS
+    settings: Settings, version: Callable[[], str], platform: str, patience: float = ENDPOINT_SECONDS
 ) -> Endpoint | None:
     endpoint = found(settings, patience)
     if endpoint is None or understood(endpoint.contract):

@@ -17,17 +17,13 @@ from sift.api.wire import Json
 from sift.interfaces.acts.acting import answered
 from sift.interfaces.mcp.instructions import instructions, unlisted
 from sift.interfaces.mcp.offered import TOOLS
-from sift.interfaces.mcp.protocol import SPOKEN, reply
+from sift.interfaces.mcp.protocol import INTERNAL, JSON, NOT_A_MESSAGE, PARSE_ERROR, SPOKEN, reply
 from sift.interfaces.mcp.tools import Started, Tool
 from sift.interfaces.server.app import FAILED_REMEDY, HOSTS, Sent, Serving, read_for, run_job
 from sift.interfaces.server.bodies import LOGGER, UnreadBody, body_of, json_of
 from sift.interfaces.server.handled import Handled
 
 JOB_WAIT_SECONDS = 20.0
-PARSE_ERROR = -32700
-NOT_A_MESSAGE = -32600
-INTERNAL = -32603
-JSON = "application/json"
 POSTED = MappingProxyType({"Allow": "POST"})
 
 

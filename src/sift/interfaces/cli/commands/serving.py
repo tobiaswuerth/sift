@@ -16,8 +16,8 @@ from sift.interfaces.cli.context import Command, Context
 from sift.interfaces.cli.shown.outcome import Shown
 from sift.interfaces.console.style import Style, Tone
 from sift.interfaces.console.text import labelled, printable
-from sift.interfaces.server.endpoint import IDLE_SECONDS, ThisSift, readable
-from sift.interfaces.server.proxy import LOCALHOST, Pipes, Starting, proxied
+from sift.interfaces.server.endpoint import IDLE_SECONDS, LOCALHOST, ThisSift, readable
+from sift.interfaces.server.proxy import Pipes, Starting, proxied
 from sift.interfaces.web.view import PREFIX
 from sift.late import late
 from sift.settings import Settings

@@ -27,7 +27,7 @@ from sift.ingest.files import Identity, at_most
 from sift.ingest.mail import Attachment, mail
 
 MAIL_DEPTH = 3
-MOST_TEXT = 100_000_000
+MOST_TEXT_CHARACTERS = 100_000_000
 
 type ReadWhole = Callable[[Path, int, Identity | None], bytes]
 type ReadOne = Callable[[ToRead], Outcome]
@@ -113,7 +113,7 @@ def _converted(raw: bytes, name: str, convert: Convert) -> Document | Unread | S
 
 
 def read_whole(
-    raw: bytes, name: str, title_from: TitleFrom, convert: Convert, most_text: int = MOST_TEXT
+    raw: bytes, name: str, title_from: TitleFrom, convert: Convert, most_text: int = MOST_TEXT_CHARACTERS
 ) -> FileRead | Unread:
     match kind_of(name):
         case FileKind.DOCUMENT:
