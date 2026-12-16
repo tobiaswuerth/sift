@@ -21,7 +21,7 @@ from sift.app.sharing import Machines
 from sift.domain.codec.codes import Floats, Halves
 from sift.inference.prepared import ModelsPrepared
 from sift.interfaces.acts.acting import NO_JOBS, Acting
-from sift.interfaces.server.board import FAILED_SHOWN_SECONDS, UNSHOWN, Board, Watched, shown_until
+from sift.interfaces.server.board import FAILED_SHOWN_SECONDS, HOUR_MINUTES, UNSHOWN, Board, Watched, shown_until
 from sift.interfaces.server.bodies import LOGGER
 from sift.interfaces.server.staging import staged
 from sift.remote.pulses import Pulses
@@ -101,6 +101,20 @@ def test_queries_are_counted_over_the_last_hour_by_the_minute() -> None:
     first = board.queried().answered
     clock.now = 3600.0
     assert (first, board.queried().answered) == (3, 2)
+
+
+def test_what_a_board_keeps_of_failed_and_counted_queries_stays_bounded_while_nobody_reads_it() -> None:
+    clock = Clock()
+    board = Board(clock)
+    for at in range(0, 20 * 3600, 7):
+        clock.now = float(at)
+        number = board.asked("get", PEOPLE)
+        board.ended(number, answered=False)
+    assert (len(board.failures), len(board.hourly.minutes)) == (1, HOUR_MINUTES)
+    clock.now += FAILED_SHOWN_SECONDS
+    assert len(board.queried().queries) == 1
+    clock.now += 1.0
+    assert board.queried().queries == ()
 
 
 def test_what_is_no_query_is_neither_shown_nor_counted() -> None:
