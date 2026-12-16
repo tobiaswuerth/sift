@@ -8,12 +8,13 @@ from pathlib import Path, PurePath
 
 from sift.api.collections import Audience
 from sift.api.documents import MOST_LINE, Documents, DocumentText, GetDocuments, WantedDocument
-from sift.api.errors import InvalidRequestError, NotFoundError, Problem, SiftError
+from sift.api.errors import InvalidRequestError, NotFoundError, Problem, SiftError, SystemFailureError
 from sift.api.ids import CollectionId
 from sift.api.notices import Notice, notice_of
 from sift.domain.query import fields as shown
 from sift.domain.text.kinds import public_id, split_keyed_path, stays_inside
 from sift.domain.text.lines import line_count, refuse_past_end
+from sift.ingest.ignore import IGNORE_FILE, ignore_at
 from sift.ingest.scan import Reach, scan_one
 from sift.storage.catalog import Collection, known_to, refuse_inactive
 from sift.storage.database import Reading
@@ -27,7 +28,12 @@ BACKSLASH = "\\"
 PARENT = ".."
 UNKNOWN_REMEDY = "take the id from a search result"
 LEFT_OUT_REMEDY = "open it from its folder yourself, if you trust where it leads"
+IGNORE_READABLE_REMEDY = f"make its {IGNORE_FILE} a file sift can read, or remove it"
 SEPARATED_REMEDY = "write an id's folders with / between them, as search results give it"
+
+
+def ignore_unreadable(error: OSError) -> str:
+    return f"its {IGNORE_FILE} can't be read ({error.strerror or error})"
 
 
 def _written_oddly(id_: str) -> bool:
@@ -193,7 +199,12 @@ def source_of(home: Path, id_: str, *, audience: Audience = Audience.PEOPLE) -> 
     chosen, relative = place(known_to(home, audience), id_)
     with read_store(chosen.store, chosen.id) as transaction:
         found = resolved_at(transaction, chosen.name, id_, relative, absolute=Path(id_).is_absolute())
-    scanned = scan_one(chosen.folder, found.path, Reach(chosen.choices.follow_links))
+    try:
+        ignore = ignore_at(chosen.folder)
+    except OSError as error:
+        said = f"the file of {id_!r} is not opened: {ignore_unreadable(error)}"
+        raise SystemFailureError(said, IGNORE_READABLE_REMEDY) from error
+    scanned = scan_one(chosen.folder, found.path, Reach(chosen.choices.follow_links, ignore))
     if found.path not in scanned.found.files:
         why = scanned.why.get(found.path)
         said = f"the file of {id_!r} is left out by sift now" + ("" if why is None else f": {why}")

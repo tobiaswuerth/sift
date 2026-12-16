@@ -68,7 +68,8 @@ drafts/
 
 Only the `.siftignore` in the collection's folder counts. If it can't be read, `sift index` skips the collection and
 says so. The next `sift index` applies a changed `.siftignore`, reading files it no longer leaves out and dropping those
-it now does; `reindex` refuses files it leaves out.
+it now does; `reindex` refuses files it leaves out, and so does the UI's Open the file, which also refuses every file
+of the collection while its `.siftignore` can't be read.
 
 ### Where sift keeps its files
 
