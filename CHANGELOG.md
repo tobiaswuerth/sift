@@ -624,7 +624,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.6.1...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.6.2...HEAD
+[3.6.2]: https://github.com/tobiaswuerth/sift/compare/v3.6.1...v3.6.2
 [3.6.1]: https://github.com/tobiaswuerth/sift/compare/v3.6.0...v3.6.1
 [3.6.0]: https://github.com/tobiaswuerth/sift/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/tobiaswuerth/sift/compare/v3.4.0...v3.5.0
