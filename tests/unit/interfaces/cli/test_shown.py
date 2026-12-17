@@ -238,17 +238,26 @@ def test_a_collection_changed_says_its_choices_now_and_what_to_run_next() -> Non
     assert added(plain, "linux", PLAIN).messages[-1] == "agent  notes: seen by agents"
 
 
-def test_a_removal_says_what_its_store_held_and_names_the_files_left_in_use() -> None:
+def test_a_removal_says_what_its_store_held_and_that_it_is_deleted_only_when_no_file_is_left() -> None:
     gone = CollectionRemoved("diary", "/s/diary.sqlite", 1, None)
     said = " gone  diary: its store of 1 document deleted; its files stay where they are"
     assert removed(gone, "linux", PLAIN) == Shown((), (said,))
+    held = CollectionRemoved("diary", "/s/diary.sqlite", 1, None, ("/s/diary.sqlite",))
+    assert removed(held, "linux", PLAIN).messages == (
+        " gone  diary: its store of 1 document not deleted; its files stay where they are",
+        " left  /s/diary.sqlite: not deleted",
+        "  fix  the next sift index deletes it, once no program has it open and its folder is there",
+    )
+
+
+def test_a_removal_whose_store_could_not_be_read_says_why_and_names_the_files_left_in_use() -> None:
     missing = Notice(Problem.STORE_MISSING, "it is missing", "connect the drive it lies on")
     unread = CollectionRemoved("diary", "/s/diary.sqlite", None, missing, ("/s/diary.sqlite-wal",))
     assert removed(unread, "linux", PLAIN).messages == (
-        " gone  diary: its store deleted; its files stay where they are",
+        " gone  diary: its store not deleted; its files stay where they are",
         "store  could not be read: it is missing",
-        " left  /s/diary.sqlite-wal: in use, not deleted",
-        "  fix  the next sift index deletes it, once the program using it has stopped",
+        " left  /s/diary.sqlite-wal: not deleted",
+        "  fix  the next sift index deletes it, once no program has it open and its folder is there",
     )
 
 
