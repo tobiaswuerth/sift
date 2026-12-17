@@ -101,7 +101,7 @@ def test_nested_queries_score_as_fts5_scores_them(seed: int) -> None:
     ],
     ids=["under a not", "under an or"],
 )
-def test_a_word_under_not_adds_nothing_to_a_score_though_fts5_adds_it(
+def test_a_word_under_not_adds_nothing_to_a_score_whatever_fts5_adds(
     query: str, scored: str, texts: tuple[str, ...]
 ) -> None:
     notes: Round = {f"n{n}.md": ("", "", text) for n, text in enumerate(texts)}
@@ -111,8 +111,8 @@ def test_a_word_under_not_adds_nothing_to_a_score_though_fts5_adds_it(
         found, alone = search(stores, negated, 10), brute(held, parsed(scored), 10, by_document=True)
         assert [each.chunk for each in found] == [chunk for chunk, _ in alone]
         assert np.allclose([each.score for each in found], [score for _, score in alone], rtol=1e-9, atol=0)
-        fts5 = dict(fts5_ranked(held[0], fts5_query(negated), 10))
-        assert any(fts5[chunk] > score * 1.5 for chunk, score in alone)
+        fts5 = fts5_ranked(held[0], fts5_query(negated), 10)
+        assert sorted(chunk for chunk, _ in fts5) == sorted(each.chunk for each in found)
 
 
 @pytest.mark.parametrize(
