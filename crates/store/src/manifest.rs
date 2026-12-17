@@ -1,0 +1,98 @@
+use sift_core::hash::checksum;
+use sift_core::num::wide;
+use sift_core::wire::{Damaged, Reader, Writer};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Segment {
+    pub id: u64,
+    pub rows: u32,
+    pub dead: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Manifest {
+    pub number: u64,
+    pub source: String,
+    pub next: u64,
+    pub segments: Vec<Segment>,
+    pub catalogs: Vec<u64>,
+}
+
+impl Manifest {
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut writer = Writer::default();
+        writer.number(self.number);
+        writer.text(&self.source);
+        writer.number(self.next);
+        writer.number(wide(self.segments.len()));
+        for segment in &self.segments {
+            writer.number(segment.id);
+            writer.number(u64::from(segment.rows));
+            writer.number(segment.dead.map_or(0, |version| version + 1));
+        }
+        writer.number(wide(self.catalogs.len()));
+        for catalog in &self.catalogs {
+            writer.number(*catalog);
+        }
+        let mut bytes = writer.finish();
+        bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
+        bytes
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, Damaged> {
+        let (body, sum) = bytes.split_last_chunk::<8>().ok_or(Damaged)?;
+        if checksum(body) != u64::from_le_bytes(*sum) {
+            return Err(Damaged);
+        }
+        let mut reader = Reader::new(body);
+        let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
+        let mut segments = Vec::new();
+        for _ in 0..reader.number()? {
+            let (id, rows, dead) = (reader.number()?, reader.small()?, reader.number()?);
+            segments.push(Segment { id, rows, dead: dead.checked_sub(1) });
+        }
+        let mut catalogs = Vec::new();
+        for _ in 0..reader.number()? {
+            catalogs.push(reader.number()?);
+        }
+        if reader.is_empty() { Ok(Self { number, source, next, segments, catalogs }) } else { Err(Damaged) }
+    }
+
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        let mut names = vec![name(self.number)];
+        for segment in &self.segments {
+            names.push(text_name(segment.id));
+            names.push(lex_name(segment.id));
+            names.extend(segment.dead.map(|version| dead_name(segment.id, version)));
+        }
+        names.extend(self.catalogs.iter().map(|id| catalog_name(*id)));
+        names
+    }
+}
+
+#[must_use]
+pub fn name(number: u64) -> String {
+    format!("MANIFEST-{number}")
+}
+
+#[must_use]
+pub fn text_name(id: u64) -> String {
+    format!("seg/{id}.text")
+}
+
+#[must_use]
+pub fn lex_name(id: u64) -> String {
+    format!("seg/{id}.lex")
+}
+
+#[must_use]
+pub fn dead_name(id: u64, version: u64) -> String {
+    format!("seg/{id}.dead-{version}")
+}
+
+#[must_use]
+pub fn catalog_name(id: u64) -> String {
+    format!("catalog/{id}")
+}

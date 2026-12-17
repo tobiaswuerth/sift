@@ -1,0 +1,233 @@
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use sift_core::hash::ContentHash;
+use sift_core::held::locked;
+use sift_core::markup::{markdown, plain, titled};
+use sift_core::num::wide;
+use sift_index::segment::built;
+use sift_sched::chain::{Emit, Spec};
+use sift_store::catalog::{Entry, State};
+use sift_store::manifest::{Segment, lex_name, text_name};
+
+use crate::convert::{Format, drafted, format};
+use crate::records::record;
+use crate::run::{Ready, Run, Sealed};
+use crate::source::Listed;
+
+const MOST_FILE: u64 = 64 << 20;
+const CHUNK: u64 = 4 << 20;
+pub(crate) const INDEX: usize = 4;
+
+pub(crate) struct Fetch {
+    path: String,
+    stamp: (u64, u64),
+    format: Format,
+    from: u64,
+    line: u64,
+}
+
+pub(crate) enum Work {
+    Folder(String),
+    Listed(String, Vec<Listed>),
+    Read(Fetch),
+    Text(Fetch, ContentHash, Vec<u8>),
+    Records(String, u64, Vec<u8>),
+    Build(Vec<Ready>),
+}
+
+const NAMES: [&str; 5] = ["list", "diff", "read", "convert", "index"];
+
+pub(crate) fn stages(run: &Arc<Run>) -> Vec<Spec<Work>> {
+    let stage = |(name, room): (&'static str, u64)| {
+        let run = Arc::clone(run);
+        Spec { name, room, run: Box::new(move |work: Work, emit: &mut Emit<Work>| step(&run, work, emit)) }
+    };
+    NAMES.into_iter().zip(run.plan.rooms).map(stage).collect()
+}
+
+fn step(run: &Run, work: Work, emit: &mut Emit<Work>) {
+    match work {
+        Work::Folder(folder) => listed(run, folder, emit),
+        Work::Listed(folder, files) => compared(run, &folder, files, emit),
+        Work::Read(fetch) if fetch.format == Format::Records => chunked(run, fetch, emit),
+        Work::Read(fetch) => fetched(run, fetch, emit),
+        Work::Text(fetch, content, bytes) => {
+            let text = String::from_utf8_lossy(&bytes);
+            let converted = if fetch.format == Format::Markdown { markdown(&text) } else { plain(&text) };
+            let draft = Some(drafted(content, converted, run.plan.policy));
+            gathered(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
+        }
+        Work::Records(path, line, bytes) => {
+            let lines = (line..).zip(bytes.split(|byte| *byte == b'\n'));
+            gathered(run, lines.filter_map(|(number, line)| recorded(run, &path, number, line)).collect(), emit);
+        }
+        Work::Build(batch) => indexed(run, batch),
+    }
+}
+
+fn below(folder: &str, name: &str) -> String {
+    if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") }
+}
+
+fn held(path: String, (size, changed): (u64, u64), content: ContentHash) -> Entry {
+    Entry { path, state: State::Held { size, changed, content: Some(content) } }
+}
+
+fn listed(run: &Run, folder: String, emit: &mut Emit<Work>) {
+    let mut waiting = vec![folder];
+    while let Some(folder) = waiting.pop() {
+        let listing = match run.source.list(&folder) {
+            Ok(listing) => listing,
+            Err(failure) => {
+                run.keep_under(&below(&folder, ""));
+                run.fail(folder, failure.to_string());
+                continue;
+            }
+        };
+        for sub in listing.folders.iter().map(|name| below(&folder, name)) {
+            if emit.crowded() {
+                waiting.push(sub);
+            } else {
+                emit.again(Work::Folder(sub), 1);
+            }
+        }
+        if !listing.files.is_empty() {
+            emit.on(Work::Listed(folder, listing.files), 1);
+        }
+    }
+}
+
+fn compared(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
+    for file in files {
+        let path = below(folder, &file.name);
+        let stamp = (file.size, file.changed);
+        let Some(format) = format(&file.name) else {
+            run.counts.skipped.fetch_add(1, Ordering::Relaxed);
+            continue;
+        };
+        if run.see(&path).is_some_and(|entry| entry.state.stamp() == Some(stamp)) {
+            run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
+            run.keep_under(&format!("{path}#"));
+        } else {
+            emit.on(Work::Read(Fetch { path, stamp, format, from: 0, line: 1 }), 1);
+        }
+    }
+}
+
+fn fetched(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
+    let bytes = match run.source.read(&fetch.path, 0, MOST_FILE + 1) {
+        Ok(bytes) => bytes,
+        Err(failure) => return run.fail(fetch.path, failure.to_string()),
+    };
+    if wide(bytes.len()) > MOST_FILE {
+        let reason = "is larger than 64 MiB: split the file".to_owned();
+        run.fail(fetch.path.clone(), reason.clone());
+        let (size, changed) = fetch.stamp;
+        return run.note(Entry { path: fetch.path, state: State::Failed { size, changed, reason } });
+    }
+    let content = ContentHash::of(&bytes);
+    if run.claim(&content) {
+        let weight = wide(bytes.len());
+        emit.on(Work::Text(fetch, content, bytes), weight);
+    } else {
+        run.note(held(fetch.path, fetch.stamp, content));
+    }
+}
+
+fn chunked(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
+    let mut span = CHUNK;
+    let (mut bytes, end, last) = loop {
+        let bytes = match run.source.read(&fetch.path, fetch.from, span) {
+            Ok(bytes) => bytes,
+            Err(failure) => {
+                run.keep_under(&format!("{}#", fetch.path));
+                return run.fail(fetch.path, failure.to_string());
+            }
+        };
+        let last = wide(bytes.len()) < span;
+        let cut = bytes.iter().rposition(|byte| *byte == b'\n').map(|place| place + 1);
+        match if last { Some(bytes.len()) } else { cut } {
+            Some(end) => break (bytes, end, last),
+            None if span >= MOST_FILE => {
+                run.keep_under(&format!("{}#", fetch.path));
+                return run.fail(fetch.path, "holds a line longer than 64 MiB: split it".to_owned());
+            }
+            None => span *= 2,
+        }
+    };
+    bytes.truncate(end);
+    let lines = wide(bytes.split(|byte| *byte == b'\n').count().saturating_sub(1));
+    let (size, changed) = fetch.stamp;
+    if last {
+        let state = State::Held { size, changed, content: None };
+        locked(&run.done).finals.push(Entry { path: fetch.path.clone(), state });
+    } else {
+        let next = Fetch { path: fetch.path.clone(), from: fetch.from + wide(end), line: fetch.line + lines, ..fetch };
+        emit.again(Work::Read(next), 1);
+    }
+    let weight = wide(bytes.len());
+    emit.on(Work::Records(fetch.path, fetch.line, bytes), weight);
+}
+
+fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
+    if line.iter().all(u8::is_ascii_whitespace) {
+        return None;
+    }
+    let record = match record(line, number) {
+        Ok(record) => record,
+        Err(reason) => {
+            run.fail(path.to_owned(), reason);
+            return None;
+        }
+    };
+    let content = ContentHash::of(line);
+    let entry = held(format!("{path}#{}", record.id), (0, 0), content);
+    if run.see(&entry.path).is_some_and(|known| known.state.content() == Some(&content)) {
+        run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
+        return None;
+    }
+    let fresh = run.claim(&content);
+    let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), run.plan.policy));
+    Some(Ready { entry, draft })
+}
+
+fn gathered(run: &Run, ready: Vec<Ready>, emit: &mut Emit<Work>) {
+    let mut pending = locked(&run.pending);
+    for item in ready {
+        match &item.draft {
+            Some(draft) => {
+                pending.rows += draft.cuts.len();
+                pending.bytes += wide(draft.converted.text().len());
+                pending.ready.push(item);
+            }
+            None => run.note(item.entry),
+        }
+    }
+    if pending.rows >= run.plan.segment_rows {
+        let batch = std::mem::take(&mut *pending);
+        emit.on(Work::Build(batch.ready), batch.bytes);
+    }
+}
+
+fn indexed(run: &Run, batch: Vec<Ready>) {
+    let mut entries = Vec::new();
+    let mut drafts = Vec::new();
+    for ready in batch {
+        entries.push(ready.entry);
+        drafts.extend(ready.draft);
+    }
+    let contents = drafts.iter().map(|draft| draft.hash).collect();
+    let built = built(drafts);
+    let id = run.collection.fresh();
+    let text = run.collection.place(&text_name(id), &built.text);
+    match text.and_then(|()| run.collection.place(&lex_name(id), &built.lex)) {
+        Ok(()) => {
+            run.counts.passages.fetch_add(u64::from(built.rows), Ordering::Relaxed);
+            let mut done = locked(&run.done);
+            done.sealed.push(Sealed { segment: Segment { id, rows: built.rows, dead: None }, contents });
+            done.entries.extend(entries);
+        }
+        Err(failure) => run.stop(failure),
+    }
+}

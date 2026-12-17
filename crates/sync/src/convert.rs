@@ -1,0 +1,45 @@
+use std::collections::HashMap;
+
+use sift_core::hash::ContentHash;
+use sift_core::num::at;
+use sift_core::passages::{Passage, Policy, cut};
+use sift_core::score::impact;
+use sift_core::text::Converted;
+use sift_core::words::terms;
+use sift_index::segment::{Cut, Draft};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    Plain,
+    Markdown,
+    Records,
+}
+
+#[must_use]
+pub fn format(name: &str) -> Option<Format> {
+    let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase())?;
+    match extension.as_str() {
+        "md" | "markdown" => Some(Format::Markdown),
+        "txt" | "text" => Some(Format::Plain),
+        "jsonl" | "ndjson" => Some(Format::Records),
+        _ => None,
+    }
+}
+
+#[must_use]
+pub fn drafted(hash: ContentHash, converted: Converted, policy: Policy) -> Draft {
+    let cuts = cut(&converted, policy).iter().map(|passage| words(&converted, passage, policy)).collect();
+    Draft { hash, converted, cuts }
+}
+
+fn words(converted: &Converted, passage: &Passage, policy: Policy) -> Cut {
+    let text = converted.text().get(at(passage.start)..at(passage.end)).unwrap_or_default();
+    let headed = converted.under(passage.first_line).join(" ");
+    let mut counts: HashMap<String, u32> = HashMap::new();
+    for term in terms(text).into_iter().chain(terms(&headed)) {
+        *counts.entry(term).or_default() += 1;
+    }
+    let length = counts.values().sum();
+    let weighed = counts.into_iter().map(|(term, held)| (term, impact(held, length, policy.target())));
+    Cut { first_line: passage.first_line, last_line: passage.last_line, terms: weighed.collect() }
+}

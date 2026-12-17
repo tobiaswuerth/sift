@@ -1,0 +1,106 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use sift_core::held::locked;
+use sift_core::num::{far, wide};
+use sift_store::failure::Failure;
+use sift_sync::source::{Listed, Listing, Source};
+
+#[derive(Default)]
+struct State {
+    files: BTreeMap<String, (Vec<u8>, u64)>,
+    refused: BTreeSet<String>,
+    clock: u64,
+    reads: u64,
+    stall: Duration,
+}
+
+#[derive(Default)]
+pub struct Tree {
+    state: Mutex<State>,
+}
+
+impl Tree {
+    pub fn put(&self, path: &str, text: &str) {
+        let mut state = locked(&self.state);
+        state.clock += 1;
+        let changed = state.clock;
+        state.files.insert(path.to_owned(), (text.as_bytes().to_vec(), changed));
+    }
+
+    pub fn touch(&self, path: &str) {
+        let mut state = locked(&self.state);
+        state.clock += 1;
+        let changed = state.clock;
+        if let Some(file) = state.files.get_mut(path) {
+            file.1 = changed;
+        }
+    }
+
+    pub fn remove(&self, path: &str) {
+        locked(&self.state).files.remove(path);
+    }
+
+    pub fn refuse(&self, path: &str, refused: bool) {
+        let mut state = locked(&self.state);
+        if refused {
+            state.refused.insert(path.to_owned());
+        } else {
+            state.refused.remove(path);
+        }
+    }
+
+    pub fn stall(&self, each: Duration) {
+        locked(&self.state).stall = each;
+    }
+
+    #[must_use]
+    pub fn reads(&self) -> u64 {
+        locked(&self.state).reads
+    }
+}
+
+fn refusal(path: &str) -> Failure {
+    Failure::Refused { path: PathBuf::from(path), reason: "access is denied".to_owned() }
+}
+
+impl Source for Tree {
+    fn list(&self, folder: &str) -> Result<Listing, Failure> {
+        let state = locked(&self.state);
+        if state.refused.contains(folder) {
+            return Err(refusal(folder));
+        }
+        let prefix = if folder.is_empty() { String::new() } else { format!("{folder}/") };
+        let mut listing = Listing::default();
+        let mut folders = BTreeSet::new();
+        for (path, (bytes, changed)) in &state.files {
+            match path.strip_prefix(&prefix).map(|rest| rest.split_once('/')) {
+                Some(Some((sub, _))) => drop(folders.insert(sub.to_owned())),
+                Some(None) => {
+                    let name = path.strip_prefix(&prefix).unwrap_or(path).to_owned();
+                    listing.files.push(Listed { name, size: wide(bytes.len()), changed: *changed });
+                }
+                None => {}
+            }
+        }
+        listing.folders = folders.into_iter().collect();
+        Ok(listing)
+    }
+
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+        let mut state = locked(&self.state);
+        if state.refused.contains(path) {
+            return Err(refusal(path));
+        }
+        state.reads += 1;
+        let stall = state.stall;
+        let bytes = state.files.get(path).map(|file| &file.0).ok_or_else(|| Failure::Missing(PathBuf::from(path)))?;
+        let rest = bytes.get(far(from)..).unwrap_or_default();
+        let read = rest.get(..far(most).min(rest.len())).unwrap_or_default().to_vec();
+        drop(state);
+        std::thread::sleep(stall);
+        Ok(read)
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "sift-index"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lz4_flex = { workspace = true }
+sift-core = { workspace = true }
+sift-store = { workspace = true }
+
+[dev-dependencies]
+sift-sync = { workspace = true }
+sift-testkit = { workspace = true }
+
+[lints]
+workspace = true

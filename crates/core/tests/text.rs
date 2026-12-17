@@ -1,0 +1,160 @@
+use sift_core::markup::{markdown, plain, titled};
+use sift_core::num::at;
+use sift_core::passages::{Passage, Policy, cut};
+use sift_core::text::{Block, Converted, Kind, path};
+use sift_core::words::terms;
+use sift_testkit::seeded::Seeded;
+
+fn block(kind: Kind, first_line: u32, last_line: u32) -> Block {
+    Block { kind, first_line, last_line }
+}
+
+#[test]
+fn plain_text_becomes_paragraphs_between_blank_lines() {
+    let converted = plain("\u{feff}one\r\ntwo\r\n\r\n  \r\nthree\r\n");
+    assert_eq!(converted.text(), "one\ntwo\n\n  \nthree\n");
+    assert_eq!(converted.lines(), 5);
+    assert_eq!(converted.blocks(), [block(Kind::Paragraph, 1, 2), block(Kind::Paragraph, 5, 5)]);
+    assert_eq!(converted.span(1, 2), "one\ntwo");
+    assert_eq!(converted.span(3, 4), "\n  ");
+    assert_eq!(converted.span(5, 9), "three");
+    assert_eq!(converted.span(0, 0), "");
+    assert_eq!(converted.span(4, 2), "");
+    assert_eq!((converted.start(1), converted.start(2), converted.start(6), converted.start(0)), (0, 4, 18, 18));
+    assert_eq!((converted.line_at(0), converted.line_at(3), converted.line_at(4), converted.line_at(17)), (1, 1, 2, 5));
+    assert_eq!(plain(""), Converted::default());
+    assert_eq!(plain("no newline").lines(), 1);
+}
+
+#[test]
+fn markdown_is_split_into_headings_code_items_tables_and_paragraphs() {
+    let text = "# Title\nintro\nmore\n\n## Part ##\n- one\n  goes on\n- two\n1. three\n2) four\n\n| a | b |\n| 1 | 2 |\nafter\n\n```rust\n# not a heading\n\n```\n~~~\nopen";
+    let converted = markdown(text);
+    let expected = [
+        block(Kind::Heading(1), 1, 1),
+        block(Kind::Paragraph, 2, 3),
+        block(Kind::Heading(2), 5, 5),
+        block(Kind::Item, 6, 7),
+        block(Kind::Item, 8, 8),
+        block(Kind::Item, 9, 9),
+        block(Kind::Item, 10, 10),
+        block(Kind::Table, 12, 13),
+        block(Kind::Paragraph, 14, 14),
+        block(Kind::Code, 16, 19),
+        block(Kind::Code, 20, 21),
+    ];
+    assert_eq!(converted.blocks(), expected);
+    assert_eq!(converted.under(1), ["Title"]);
+    assert_eq!(converted.under(4), ["Title"]);
+    assert_eq!(converted.under(13), ["Title", "Part ##"]);
+    assert_eq!(markdown("text\n# Late").under(1).len(), 0);
+    assert_eq!(converted.title(&block(Kind::Heading(2), 5, 5)), "Part ##");
+    let levels = markdown("####### seven\n#none\n#\n### three\n## two\n# one\n*bold* text\n12 apples\n3.no");
+    assert_eq!(
+        levels.blocks(),
+        [
+            block(Kind::Paragraph, 1, 2),
+            block(Kind::Heading(1), 3, 3),
+            block(Kind::Heading(3), 4, 4),
+            block(Kind::Heading(2), 5, 5),
+            block(Kind::Heading(1), 6, 6),
+            block(Kind::Paragraph, 7, 9)
+        ]
+    );
+    assert_eq!(levels.under(9), ["one"]);
+    assert_eq!(levels.under(5), ["", "two"]);
+    let nested = [(1, 1, "a"), (2, 2, "b"), (3, 3, "c"), (2, 4, "d"), (1, 9, "late")];
+    assert_eq!(path(nested.into_iter(), 3), ["a", "b", "c"]);
+    assert_eq!(path(nested.into_iter(), 4), ["a", "d"]);
+}
+
+#[test]
+fn a_record_is_laid_out_as_its_title_over_its_text() {
+    let converted = titled("  A  spread\ntitle ", "first\n\nsecond");
+    assert_eq!(converted.text(), "A spread title\n\nfirst\n\nsecond");
+    assert_eq!(
+        converted.blocks(),
+        [block(Kind::Heading(1), 1, 1), block(Kind::Paragraph, 3, 3), block(Kind::Paragraph, 5, 5)]
+    );
+    assert_eq!(converted.under(5), ["A spread title"]);
+    assert_eq!(titled(" ", "only text"), plain("only text"));
+}
+
+#[test]
+fn a_kind_survives_its_tag() {
+    let kinds = [Kind::Paragraph, Kind::Code, Kind::Item, Kind::Table, Kind::Heading(1), Kind::Heading(6)];
+    for kind in kinds {
+        assert_eq!(Kind::of(kind.tag()), Some(kind));
+    }
+    assert_eq!([Kind::of(4), Kind::of(10), Kind::of(17), Kind::of(255)], [None; 4]);
+}
+
+fn passage(start: u32, end: u32, first_line: u32, last_line: u32) -> Passage {
+    Passage { start, end, first_line, last_line }
+}
+
+#[test]
+fn a_policy_needs_a_target_and_a_most_no_smaller() {
+    assert!(Policy::new(0, 5).is_none());
+    assert!(Policy::new(6, 5).is_none());
+    assert_eq!(Policy::new(5, 5).map(Policy::target), Some(5));
+    assert_eq!(Policy::STANDARD.target(), 200);
+}
+
+#[test]
+fn passages_follow_headings_and_the_word_target() -> Result<(), String> {
+    let policy = Policy::new(4, 6).ok_or("policy")?;
+    let converted = markdown("\nlead a b\n\n# One\nc d e\n\nf g\n\n# Two\n# Three\nh");
+    let passages = cut(&converted, policy);
+    assert_eq!(
+        passages,
+        [
+            passage(0, 11, 1, 3),
+            passage(11, 24, 4, 6),
+            passage(24, 29, 7, 8),
+            passage(29, 35, 9, 9),
+            passage(35, 44, 10, 11)
+        ]
+    );
+    assert_eq!(cut(&plain(""), policy).len(), 0);
+    assert_eq!(cut(&plain("\n\n"), policy).len(), 0);
+    let whole = cut(&plain("a b c d"), policy);
+    assert_eq!(whole, [passage(0, 7, 1, 1)]);
+    Ok(())
+}
+
+#[test]
+fn a_block_past_the_most_is_cut_at_sentences_then_at_words() -> Result<(), String> {
+    let policy = Policy::new(3, 4).ok_or("policy")?;
+    let converted = plain("One two. Three four five six seven eight nine. Ten.");
+    let passages = cut(&converted, policy);
+    let texts: Vec<&str> = passages.iter().filter_map(|cut| converted.text().get(at(cut.start)..at(cut.end))).collect();
+    assert_eq!(texts, ["One two. ", "Three four five ", "six seven eight ", "nine. Ten."]);
+    assert!(passages.iter().all(|cut| (cut.first_line, cut.last_line) == (1, 1)));
+    Ok(())
+}
+
+#[test]
+fn every_word_of_a_text_lies_in_exactly_one_passage() -> Result<(), String> {
+    let mut seeded = Seeded::new(11);
+    for round in 0..60 {
+        let policy = Policy::new(1 + round % 9, 9 + round % 30).ok_or("policy")?;
+        let sections = seeded.below(4);
+        let note = seeded.note(sections);
+        let converted = if round % 2 == 0 { markdown(&note) } else { plain(&note) };
+        let passages = cut(&converted, policy);
+        let mut joined = Vec::new();
+        let mut reached = 0;
+        for passage in &passages {
+            assert_eq!(passage.start, reached);
+            assert!(passage.start < passage.end && passage.first_line <= passage.last_line);
+            assert_eq!(passage.first_line, converted.line_at(at(passage.start)));
+            let text = converted.text().get(at(passage.start)..at(passage.end)).ok_or("range")?;
+            joined.extend(terms(text));
+            reached = passage.end;
+        }
+        assert_eq!(at(reached), if passages.is_empty() { 0 } else { converted.text().len() });
+        assert_eq!(joined, terms(converted.text()));
+    }
+    Ok(())
+}

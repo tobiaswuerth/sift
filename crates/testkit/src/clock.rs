@@ -1,0 +1,40 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use sift_core::time::{Clock, Moment};
+
+#[derive(Default)]
+pub struct Still {
+    nanos: AtomicU64,
+}
+
+impl Still {
+    pub fn advance(&self, span: Duration) {
+        let now = Moment::at(self.nanos.load(Ordering::SeqCst)).after(span);
+        self.nanos.store(now.nanos(), Ordering::SeqCst);
+    }
+}
+
+impl Clock for Still {
+    fn now(&self) -> Moment {
+        Moment::at(self.nanos.load(Ordering::SeqCst))
+    }
+}
+
+#[derive(Default)]
+pub struct Ticking {
+    nanos: AtomicU64,
+    step: AtomicU64,
+}
+
+impl Ticking {
+    pub fn tick(&self, step: Duration) {
+        self.step.store(Moment::default().after(step).nanos(), Ordering::SeqCst);
+    }
+}
+
+impl Clock for Ticking {
+    fn now(&self) -> Moment {
+        Moment::at(self.nanos.fetch_add(self.step.load(Ordering::SeqCst), Ordering::SeqCst))
+    }
+}

@@ -1,0 +1,86 @@
+use std::error::Error;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::passages::Policy;
+use sift_core::time::{Clock, Deadline};
+use sift_index::collection::Collection;
+use sift_sched::pool::Pool;
+use sift_search::answer::{Answer, Lines, Refusal, Request};
+use sift_search::read::read;
+use sift_search::search;
+use sift_store::disk::SystemClock;
+use sift_store::failure::Failure;
+use sift_sync::{Plan, Report, sync};
+
+use crate::memory::Memory;
+use crate::tree::Tree;
+
+pub const VPN: &str =
+    "# VPN access\n\nConnect with the wireguard client.\n\n## Windows\n\nInstall the wireguard tunnel service.\n";
+pub const MFA: &str = "Codes come from the authenticator app.\n\nA lost phone needs the helpdesk.";
+pub const RECORDS: &str = "{\"id\": \"R-1\", \"title\": \"Quartz clocks\", \"abstract\": \"A quartz crystal keeps time.\"}\n{\"_id\": 7, \"name\": \"Tides\", \"body\": [\"The moon pulls.\", \"The sea follows.\"]}\n\n{\"headline\": \"No id\", \"note\": \"the longest string is the text here\"}\n";
+
+pub struct Kit {
+    pub files: Arc<Memory>,
+    pub tree: Arc<Tree>,
+    pub clock: Arc<dyn Clock>,
+    pub pool: Pool,
+    pub collection: Arc<Collection>,
+}
+
+impl Kit {
+    pub fn new() -> Result<Self, Box<dyn Error>> {
+        Self::timed(Arc::new(SystemClock::default()))
+    }
+
+    pub fn timed(clock: Arc<dyn Clock>) -> Result<Self, Box<dyn Error>> {
+        let files = Arc::new(Memory::new(Arc::clone(&clock)));
+        Self::over(files, Arc::new(Tree::default()), clock)
+    }
+
+    pub fn filled() -> Result<Self, Box<dyn Error>> {
+        let kit = Self::new()?;
+        kit.tree.put("notes/vpn.md", VPN);
+        kit.tree.put("notes/mfa.txt", MFA);
+        kit.tree.put("data/items.jsonl", RECORDS);
+        kit.tree.put("skip.bin", "not read");
+        kit.tree.put("deep/er/est/note.md", "a note buried deep");
+        kit.tree.put("notes/sub/more.txt", "more below the notes");
+        Ok(kit)
+    }
+
+    pub fn over(files: Arc<Memory>, tree: Arc<Tree>, clock: Arc<dyn Clock>) -> Result<Self, Box<dyn Error>> {
+        let pool = Pool::start(4, Arc::clone(&clock))?;
+        let collection = Arc::new(Collection::open(files.clone(), Arc::clone(&clock), &PathBuf::from("store"))?);
+        Ok(Self { files, tree, clock, pool, collection })
+    }
+
+    pub fn again(&self, files: &Arc<Memory>) -> Result<Self, Box<dyn Error>> {
+        Self::over(Arc::clone(files), Arc::clone(&self.tree), Arc::clone(&self.clock))
+    }
+
+    pub fn sync(&self) -> Result<Report, Failure> {
+        self.synced(Duration::from_secs(60))
+    }
+
+    pub fn synced(&self, every: Duration) -> Result<Report, Failure> {
+        let rooms = [2, 1, 1, 1, 1];
+        let plan = Plan { policy: Policy::STANDARD, segment_rows: 3, every, rooms, source: "tree".to_owned() };
+        sync(&self.pool, &self.collection, self.tree.clone(), plan)
+    }
+
+    pub fn search(&self, query: &str, size: usize) -> Result<Answer, Refusal> {
+        let deadline = Deadline::within(self.clock.as_ref(), Duration::from_secs(30));
+        search(&self.pool, &self.collection, &Request { query: query.to_owned(), size }, deadline)
+    }
+
+    pub fn found(&self, query: &str) -> Result<Vec<String>, Refusal> {
+        Ok(self.search(query, 100_000)?.hits.into_iter().map(|hit| hit.at).collect())
+    }
+
+    pub fn read(&self, pointer: &str, size: usize) -> Result<Lines, Refusal> {
+        read(&self.collection, pointer, size, Deadline::within(self.clock.as_ref(), Duration::from_secs(30)))
+    }
+}

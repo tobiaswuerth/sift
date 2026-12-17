@@ -1,0 +1,19 @@
+use sift_store::failure::Failure;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub name: String,
+    pub size: u64,
+    pub changed: u64,
+}
+
+#[derive(Debug, Default)]
+pub struct Listing {
+    pub files: Vec<Listed>,
+    pub folders: Vec<String>,
+}
+
+pub trait Source: Send + Sync {
+    fn list(&self, folder: &str) -> Result<Listing, Failure>;
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure>;
+}

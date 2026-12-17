@@ -1,0 +1,23 @@
+use std::collections::BTreeMap;
+
+use sift_core::rows::RowSet;
+use sift_core::score::weighed;
+use sift_index::best::{Found, Wanted};
+use sift_index::lex::RANGE;
+
+#[must_use]
+pub fn exhaustive(wanted: &[Wanted], barred: &RowSet, most: usize) -> Vec<Found> {
+    let mut sums: BTreeMap<u32, f64> = BTreeMap::new();
+    for term in wanted {
+        for head in &term.list.heads {
+            for (offset, impact) in term.list.hits(head) {
+                *sums.entry(head.range * RANGE + u32::from(offset)).or_insert(0.0) += weighed(term.rarity, impact);
+            }
+        }
+    }
+    let live = sums.into_iter().filter(|(row, _)| !barred.contains(*row));
+    let mut found: Vec<Found> = live.map(|(row, score)| Found { row, score }).collect();
+    found.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.row.cmp(&other.row)));
+    found.truncate(most);
+    found
+}

@@ -1,0 +1,68 @@
+use crate::num::at;
+use crate::wire::{Damaged, Reader, Writer};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RowSet {
+    words: Vec<u64>,
+    rows: u32,
+}
+
+impl RowSet {
+    #[must_use]
+    pub fn empty(rows: u32) -> Self {
+        Self { words: vec![0; at(rows.div_ceil(64))], rows }
+    }
+
+    #[must_use]
+    pub const fn rows(&self) -> u32 {
+        self.rows
+    }
+
+    pub fn insert(&mut self, row: u32) {
+        if row < self.rows {
+            self.words.get_mut(at(row / 64)).into_iter().for_each(|word| *word |= 1 << (row % 64));
+        }
+    }
+
+    pub fn remove(&mut self, row: u32) {
+        self.words.get_mut(at(row / 64)).into_iter().for_each(|word| *word &= !(1 << (row % 64)));
+    }
+
+    #[must_use]
+    pub fn contains(&self, row: u32) -> bool {
+        self.words.get(at(row / 64)).is_some_and(|word| word & (1 << (row % 64)) != 0)
+    }
+
+    #[must_use]
+    pub fn count(&self) -> u32 {
+        self.words.iter().map(|word| word.count_ones()).sum()
+    }
+
+    pub fn join(&mut self, other: &Self) {
+        for (word, more) in self.words.iter_mut().zip(&other.words) {
+            *word |= more;
+        }
+    }
+
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut writer = Writer::default();
+        writer.number(u64::from(self.rows));
+        for word in &self.words {
+            writer.fixed(*word);
+        }
+        writer.finish()
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, Damaged> {
+        let mut reader = Reader::new(bytes);
+        let rows = reader.small()?;
+        let mut words = Vec::new();
+        for _ in 0..rows.div_ceil(64) {
+            words.push(reader.fixed()?);
+        }
+        let spare = words.last().map_or(0, |last| last.checked_shr(rows % 64).unwrap_or(0));
+        let whole = rows % 64 == 0 || spare == 0;
+        if reader.is_empty() && whole { Ok(Self { words, rows }) } else { Err(Damaged) }
+    }
+}

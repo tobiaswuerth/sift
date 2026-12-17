@@ -1,0 +1,49 @@
+use std::fs;
+use std::io;
+use std::path::Path;
+
+pub struct Source {
+    pub path: String,
+    pub lines: Vec<String>,
+}
+
+impl Source {
+    #[must_use]
+    pub fn test(&self) -> bool {
+        self.path.contains("/tests/")
+    }
+
+    #[must_use]
+    pub fn support(&self) -> bool {
+        self.path.starts_with("crates/testkit/")
+    }
+
+    #[must_use]
+    pub fn package(&self) -> String {
+        let parts = self.path.split('/').take_while(|part| *part != "src" && *part != "tests");
+        parts.collect::<Vec<_>>().join("/")
+    }
+}
+
+pub fn read(root: &Path) -> io::Result<Vec<Source>> {
+    let mut found = Vec::new();
+    for top in ["crates", "xtask"] {
+        gather(root, &root.join(top), &mut found)?;
+    }
+    found.sort_by(|one, other| one.path.cmp(&other.path));
+    Ok(found)
+}
+
+fn gather(root: &Path, folder: &Path, found: &mut Vec<Source>) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            gather(root, &path, found)?;
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            let lines = fs::read_to_string(&path)?.lines().map(str::to_owned).collect();
+            let relative = path.strip_prefix(root).unwrap_or(&path);
+            found.push(Source { path: relative.to_string_lossy().replace('\\', "/"), lines });
+        }
+    }
+    Ok(())
+}

@@ -1,0 +1,99 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::{Clock, Deadline};
+use sift_store::cache::Cache;
+use sift_store::disk::{Disk, SystemClock};
+use sift_store::failure::Failure;
+use sift_store::files::{Files, Io};
+use sift_store::lock::Lock;
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+fn disk() -> (Disk, Arc<SystemClock>) {
+    let clock = Arc::new(SystemClock::default());
+    (Disk::new(clock.clone()), clock)
+}
+
+#[test]
+fn a_file_written_is_read_back_listed_renamed_linked_and_removed() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, clock) = disk();
+    let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
+    let path = folder.path().join("deep/er/one.bin");
+    disk.write(&path, b"0123456789")?;
+    assert_eq!(disk.length(&path)?, 10);
+    assert_eq!(disk.read(&path, 2, 5, soon)?, b"23456");
+    assert_eq!(disk.read(&path, 0, 0, soon)?, b"");
+    assert_eq!(disk.write(&path, b"again"), Err(Failure::Exists(path.clone())));
+    let moved = folder.path().join("deep/moved/two.bin");
+    disk.rename(&path, &moved)?;
+    assert_eq!(disk.rename(&path, &moved), Err(Failure::Missing(path.clone())));
+    let linked = folder.path().join("linked/three.bin");
+    disk.link(&moved, &linked)?;
+    assert_eq!(disk.link(&moved, &linked), Err(Failure::Exists(linked.clone())));
+    assert_eq!(disk.read(&linked, 0, 10, soon)?, b"0123456789");
+    disk.write(&folder.path().join("deep/a.bin"), b"")?;
+    assert_eq!(disk.list(&folder.path().join("deep"))?, ["a.bin", "er", "moved"]);
+    assert_eq!(disk.list(&folder.path().join("absent"))?.len(), 0);
+    disk.settle(&folder.path().join("deep"))?;
+    assert_eq!(disk.settle(&folder.path().join("absent")), Err(Failure::Missing(folder.path().join("absent"))));
+    disk.remove(&moved)?;
+    assert_eq!(disk.remove(&moved), Err(Failure::Missing(moved.clone())));
+    assert_eq!(disk.length(&moved), Err(Failure::Missing(moved.clone())));
+    assert_eq!(disk.read(&moved, 0, 1, soon), Err(Failure::Missing(moved)));
+    Ok(())
+}
+
+#[test]
+fn a_read_that_is_late_short_or_refused_says_which() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, clock) = disk();
+    let path = folder.path().join("one.bin");
+    disk.write(&path, b"0123")?;
+    let late = Deadline::within(clock.as_ref(), Duration::ZERO);
+    assert_eq!(disk.read(&path, 0, 4, late), Err(Failure::Late(path.clone())));
+    let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
+    assert_eq!(disk.read(&path, 2, 4, soon), Err(Failure::Damaged(path.clone())));
+    assert!(matches!(disk.list(&path), Err(Failure::Refused { .. })));
+    assert!(matches!(disk.write(&path.join("below"), b""), Err(Failure::Refused { .. } | Failure::Exists(_))));
+    let cache = Cache::new(0);
+    let io = Io { files: &disk, cache: &cache, deadline: soon };
+    assert_eq!(io.whole(&path)?, b"0123");
+    assert_eq!(io.whole(Path::new("absent")), Err(Failure::Missing("absent".into())));
+    Ok(())
+}
+
+#[test]
+fn the_system_clock_never_runs_backwards() {
+    let clock = SystemClock::default();
+    let first = clock.now();
+    std::thread::sleep(Duration::from_millis(2));
+    assert!(clock.now() > first);
+}
+
+#[test]
+fn a_store_is_owned_by_one_holder_at_a_time() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let store = folder.path().join("store");
+    let held = Lock::hold(&store)?;
+    assert_eq!(Lock::hold(&store).err(), Some(Failure::Owned(store.clone())));
+    drop(held);
+    drop(Lock::hold(&store)?);
+    std::fs::write(folder.path().join("file"), b"")?;
+    assert!(matches!(Lock::hold(&folder.path().join("file")), Err(Failure::Refused { .. } | Failure::Exists(_))));
+    Ok(())
+}
+
+#[test]
+fn every_failure_says_what_happened_and_what_to_do() {
+    let path = Path::new("x").to_owned();
+    assert_eq!(Failure::Missing(path.clone()).to_string(), "x is missing");
+    assert_eq!(Failure::Exists(path.clone()).to_string(), "x exists already");
+    assert_eq!(Failure::Owned(path.clone()).to_string(), "another sift process owns the store at x: stop it first");
+    assert_eq!(Failure::Late(path.clone()).to_string(), "reading x passed its deadline");
+    let damaged = Failure::Damaged(path.clone()).to_string();
+    assert_eq!(damaged, "x is damaged: delete the store folder and sync again, as it holds derived data only");
+    assert_eq!(Failure::Refused { path, reason: "no".to_owned() }.to_string(), "x: no");
+}

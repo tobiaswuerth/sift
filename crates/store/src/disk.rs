@@ -1,0 +1,118 @@
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+
+use sift_core::num::wide;
+use sift_core::time::{Clock, Deadline, Moment};
+
+use crate::failure::Failure;
+use crate::files::Files;
+
+pub struct SystemClock {
+    origin: Instant,
+}
+
+impl Default for SystemClock {
+    fn default() -> Self {
+        Self { origin: Instant::now() }
+    }
+}
+
+impl Clock for SystemClock {
+    fn now(&self) -> Moment {
+        Moment::at(u64::try_from(self.origin.elapsed().as_nanos()).unwrap_or(u64::MAX))
+    }
+}
+
+pub struct Disk {
+    clock: Arc<dyn Clock>,
+}
+
+impl Disk {
+    #[must_use]
+    pub fn new(clock: Arc<dyn Clock>) -> Self {
+        Self { clock }
+    }
+}
+
+impl Files for Disk {
+    fn length(&self, path: &Path) -> Result<u64, Failure> {
+        checked(fs::metadata(path), path).map(|found| found.len())
+    }
+
+    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        if deadline.passed(self.clock.as_ref()) {
+            return Err(Failure::Late(path.to_owned()));
+        }
+        let mut file = checked(File::open(path), path)?;
+        checked(file.seek(SeekFrom::Start(from)), path)?;
+        let mut bytes = Vec::new();
+        checked(file.take(length).read_to_end(&mut bytes), path)?;
+        if wide(bytes.len()) == length { Ok(bytes) } else { Err(Failure::Damaged(path.to_owned())) }
+    }
+
+    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+        let mut file = created(path, OpenOptions::new().write(true).create_new(true))?;
+        checked(file.write_all(bytes), path)?;
+        checked(file.sync_all(), path)
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        with_parent(to)?;
+        checked(fs::rename(from, to), from)
+    }
+
+    fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        with_parent(to)?;
+        checked(fs::hard_link(from, to), to)
+    }
+
+    fn remove(&self, path: &Path) -> Result<(), Failure> {
+        checked(fs::remove_file(path), path)
+    }
+
+    fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
+        let entries = match fs::read_dir(folder) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => checked(entries, folder)?,
+        };
+        let names = entries.map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()));
+        let mut names = checked(names.collect::<io::Result<Vec<String>>>(), folder)?;
+        names.sort_unstable();
+        Ok(names)
+    }
+
+    fn settle(&self, folder: &Path) -> Result<(), Failure> {
+        checked(settled(folder), folder)
+    }
+}
+
+pub fn checked<T>(result: io::Result<T>, path: &Path) -> Result<T, Failure> {
+    result.map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => Failure::Missing(path.to_owned()),
+        io::ErrorKind::AlreadyExists => Failure::Exists(path.to_owned()),
+        _ => Failure::Refused { path: path.to_owned(), reason: error.to_string() },
+    })
+}
+
+pub(crate) fn created(path: &Path, options: &OpenOptions) -> Result<File, Failure> {
+    with_parent(path)?;
+    checked(options.open(path), path)
+}
+
+fn with_parent(path: &Path) -> Result<(), Failure> {
+    let parent = path.parent().unwrap_or(path);
+    checked(fs::create_dir_all(parent), parent)
+}
+
+#[cfg(unix)]
+fn settled(folder: &Path) -> io::Result<()> {
+    File::open(folder)?.sync_all()
+}
+
+#[cfg(not(unix))]
+fn settled(folder: &Path) -> io::Result<()> {
+    fs::metadata(folder).map(|_| ())
+}

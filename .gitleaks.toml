@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "build output and git's own files"
+paths = ['''^target/''', '''^\.git/''']
