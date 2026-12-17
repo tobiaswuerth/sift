@@ -38,7 +38,10 @@ pub fn served(caller: &Arc<Caller>, input: &mut dyn BufRead, output: Box<dyn Wri
                 let mut count = locked(&flight.count);
                 if *count >= MOST_FLIGHT {
                     drop(count);
-                    written(&output, &tool_answer(&id, Err("too many calls at once: wait for an answer first".to_owned())))?;
+                    written(
+                        &output,
+                        &tool_answer(&id, Err("too many calls at once: wait for an answer first".to_owned())),
+                    )?;
                     continue;
                 }
                 *count += 1;

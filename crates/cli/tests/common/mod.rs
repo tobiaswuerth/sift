@@ -1,7 +1,19 @@
+use std::error::Error;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use serde_json::Value;
+use tempfile::TempDir;
+
+pub(crate) type Tested = Result<(), Box<dyn Error>>;
+
+pub(crate) struct Sandbox {
+    _folder: TempDir,
+    pub(crate) root: PathBuf,
+    pub(crate) home: PathBuf,
+    pub(crate) notes: PathBuf,
+}
 
 pub(crate) fn binary() -> PathBuf {
     let packaged = std::env::var("SIFT_PACKAGED").ok().map(|path| {
@@ -11,11 +23,50 @@ pub(crate) fn binary() -> PathBuf {
     packaged.unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_sift")))
 }
 
-pub(crate) fn sift(store: &Path, arguments: &[&str]) -> Result<Output, std::io::Error> {
-    Command::new(binary()).arg("--store").arg(store).args(arguments).output()
+pub(crate) fn sandbox() -> Result<Sandbox, std::io::Error> {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path().to_owned();
+    let notes = root.join("notes");
+    fs::create_dir_all(&notes)?;
+    fs::write(notes.join("harbor.md"), "# Harbor\n\namber basalt cedar delta ember fjord.\n")?;
+    fs::write(notes.join("valley.md"), "# Valley\n\nwillow yarrow zephyr anchor beacon canyon.\n")?;
+    Ok(Sandbox { home: root.join("home"), notes, root, _folder: folder })
 }
 
-pub(crate) fn shown(output: &Output, pointers: &[&str]) -> Result<Vec<Value>, serde_json::Error> {
-    let value: Value = serde_json::from_slice(&output.stdout)?;
-    Ok(pointers.iter().map(|pointer| value.pointer(pointer).cloned().unwrap_or(Value::Null)).collect())
+pub(crate) fn command(home: Option<&Path>, arguments: &[&str]) -> Command {
+    let mut command = Command::new(binary());
+    command.env_remove("SIFT4_HOME").env_remove("CUDA_PATH");
+    if let Some(home) = home {
+        command.arg("--home").arg(home);
+    }
+    command.args(arguments);
+    command
+}
+
+pub(crate) fn sift(home: &Path, arguments: &[&str]) -> Result<Output, std::io::Error> {
+    command(Some(home), arguments).output()
+}
+
+pub(crate) fn text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+pub(crate) fn json(output: &Output) -> Result<Value, Box<dyn Error>> {
+    if output.status.code() != Some(0) {
+        return Err(format!("exit {:?}: {}", output.status.code(), String::from_utf8_lossy(&output.stderr)).into());
+    }
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+pub(crate) fn at(value: &Value, pointer: &str) -> Value {
+    value.pointer(pointer).cloned().unwrap_or(Value::Null)
+}
+
+pub(crate) fn refused(output: &Output) -> (Option<i32>, String) {
+    (output.status.code(), String::from_utf8_lossy(&output.stderr).trim().to_owned())
+}
+
+pub(crate) fn hits(answer: &Value) -> Vec<String> {
+    let listed = answer.get("hits").and_then(Value::as_array).cloned().unwrap_or_default();
+    listed.iter().filter_map(|hit| hit.get("at").and_then(Value::as_str)).map(str::to_owned).collect()
 }

@@ -1,0 +1,117 @@
+use std::time::Duration;
+
+use sift_core::time::Deadline;
+use sift_search::answer::{Answer, Hit, Refusal, Request, checked};
+use sift_search::search;
+use sift_testkit::kit::{Kit, NO_MODEL};
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+fn asked(kit: &Kit, queries: &[&str]) -> Result<Answer, Refusal> {
+    let queries = queries.iter().map(|query| (*query).to_owned()).collect();
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    search(&kit.pool, &kit.scopes(), &Request { queries, size: 100_000 }, deadline, Err(NO_MODEL))
+}
+
+fn named(hits: &[Hit]) -> Vec<(&str, &[u32])> {
+    hits.iter().map(|hit| (hit.at.as_str(), hit.phrasings.as_slice())).collect()
+}
+
+fn request(count: usize, length: usize, size: usize) -> Request {
+    Request { queries: vec!["a".repeat(length); count], size }
+}
+
+fn refused(request: &Request) -> bool {
+    matches!(checked(request), Err(Refusal::Request(_)))
+}
+
+#[test]
+fn each_phrasing_finds_its_own_document() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("z.txt", "zebra stripes");
+    kit.tree.put("f.txt", "ferry boat");
+    kit.tree.put("n.txt", "nothing relevant");
+    kit.sync()?;
+    let answer = asked(&kit, &["zebra", "ferry"])?;
+    assert_eq!(named(&answer.hits), [("kit/z.txt:1-1", &[0][..]), ("kit/f.txt:1-1", &[1][..])]);
+    Ok(())
+}
+
+#[test]
+fn a_span_found_by_two_phrasings_appears_once_naming_both() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("z.txt", "zebra stripes");
+    kit.tree.put("f.txt", "ferry boat");
+    kit.sync()?;
+    let answer = asked(&kit, &["zebra", "stripes", "ferry"])?;
+    assert_eq!(named(&answer.hits), [("kit/z.txt:1-1", &[0, 1][..]), ("kit/f.txt:1-1", &[2][..])]);
+    Ok(())
+}
+
+#[test]
+fn the_first_hits_alternate_between_phrasings() -> Tested {
+    let kit = Kit::new()?;
+    for number in 0..3 {
+        kit.tree.put(&format!("z{number}.txt"), &format!("zebra z{number}"));
+        kit.tree.put(&format!("f{number}.txt"), &format!("ferry f{number}"));
+    }
+    kit.sync()?;
+    let answer = asked(&kit, &["zebra", "ferry"])?;
+    let turns: Vec<&[u32]> = answer.hits.iter().map(|hit| hit.phrasings.as_slice()).collect();
+    assert_eq!(turns, [&[0][..], &[1], &[0], &[1], &[0], &[1]]);
+    Ok(())
+}
+
+#[test]
+fn the_number_of_phrasings_is_limited_to_one_through_twenty() {
+    assert!(!refused(&request(1, 1, 10)));
+    assert!(!refused(&request(20, 1, 10)));
+    assert!(refused(&request(21, 1, 10)));
+    assert!(refused(&request(0, 1, 10)));
+}
+
+#[test]
+fn a_phrasing_may_hold_two_thousand_characters() {
+    assert!(!refused(&request(1, 2_000, 10)));
+    assert!(refused(&request(1, 2_001, 10)));
+    let mixed = Request { queries: vec!["a".to_owned(), "b".repeat(2_001)], size: 10 };
+    assert!(refused(&mixed));
+}
+
+#[test]
+fn an_answer_may_be_up_to_a_million_characters() {
+    assert!(!refused(&request(1, 1, 0)));
+    assert!(!refused(&request(1, 1, 1_000_000)));
+    assert!(refused(&request(1, 1, 1_000_001)));
+}
+
+#[test]
+fn a_search_refuses_an_unchecked_request_before_looking() -> Tested {
+    let kit = Kit::new()?;
+    let many = ["zebra"; 21];
+    assert!(matches!(asked(&kit, &many).err(), Some(Refusal::Request(_))));
+    assert!(matches!(asked(&kit, &[]).err(), Some(Refusal::Request(_))));
+    Ok(())
+}
+
+#[test]
+fn a_phrasing_with_fewer_hits_gives_up_its_turns_to_the_others() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("f.txt", "ferry boat");
+    for number in 0..3 {
+        kit.tree.put(&format!("z{number}.txt"), &format!("zebra z{number}"));
+    }
+    kit.sync()?;
+    let answer = asked(&kit, &["zebra", "ferry"])?;
+    let turns: Vec<&[u32]> = answer.hits.iter().map(|hit| hit.phrasings.as_slice()).collect();
+    assert_eq!(turns, [&[0][..], &[1], &[0], &[0]]);
+    Ok(())
+}
+
+#[test]
+fn a_refused_request_says_what_to_change() {
+    let refusal = checked(&request(21, 1, 10)).err().map(|refusal| refusal.to_string());
+    assert_eq!(refusal.as_deref(), Some("give between 1 and 20 phrasings, not 21"));
+    let long = checked(&request(1, 2_001, 10)).err().map(|refusal| refusal.to_string());
+    assert_eq!(long.as_deref(), Some("a phrasing holds 2001 characters: keep each under 2000"));
+}

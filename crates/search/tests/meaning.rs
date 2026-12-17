@@ -6,7 +6,7 @@ use sift_encode::Encoder;
 use sift_search::answer::{Answer, Request};
 use sift_search::search;
 use sift_testkit::encoder::Fake;
-use sift_testkit::kit::Kit;
+use sift_testkit::kit::{Kit, NO_MODEL};
 use sift_testkit::meaning::{encode, meant};
 use sift_testkit::seeded::Seeded;
 
@@ -58,7 +58,7 @@ fn a_passage_near_the_query_by_meaning_alone_is_found_first() -> Tested {
     assert_eq!(kit.found("automobile")?, Vec::<String>::new());
     encode(&kit, &encoder, EVERY)?;
     let answer = meant(&kit, "automobile", 100_000, Some(&encoder))?;
-    assert_eq!(places(&answer).first().copied(), Some("garage.md:1-1"));
+    assert_eq!(places(&answer).first().copied(), Some("kit/garage.md:1-1"));
     assert_eq!(answer.partial, None);
     Ok(())
 }
@@ -66,11 +66,11 @@ fn a_passage_near_the_query_by_meaning_alone_is_found_first() -> Tested {
 #[test]
 fn hits_of_both_legs_outrank_hits_of_one_and_the_fused_order_follows_the_summed_scores() -> Tested {
     let kit = store(&NOTES)?;
-    assert_eq!(kit.found("ferry")?, ["p1.txt:1-1", "p3.txt:1-1"], "the words leg ranks the longer note lower");
+    assert_eq!(kit.found("ferry")?, ["kit/p1.txt:1-1", "kit/p3.txt:1-1"], "the words leg ranks the longer note lower");
     let encoder = pair(boats());
     encode(&kit, &encoder, EVERY)?;
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
-    assert_eq!(places(&answer).get(..3), Some(&["p1.txt:1-1", "p2.txt:1-1", "p3.txt:1-1"][..]));
+    assert_eq!(places(&answer).get(..3), Some(&["kit/p1.txt:1-1", "kit/p2.txt:1-1", "kit/p3.txt:1-1"][..]));
     assert_eq!(answer.partial, None);
     Ok(())
 }
@@ -81,12 +81,12 @@ fn a_deleted_document_is_not_returned_by_meaning() -> Tested {
     let encoder = pair(boats());
     encode(&kit, &encoder, EVERY)?;
     let before = meant(&kit, "boat", 100_000, Some(&encoder))?;
-    assert!(places(&before).contains(&"p2.txt:1-1"));
+    assert!(places(&before).contains(&"kit/p2.txt:1-1"));
     kit.tree.remove("p2.txt");
     kit.sync()?;
     let after = meant(&kit, "boat", 100_000, Some(&encoder))?;
-    assert!(!places(&after).iter().any(|at| at.starts_with("p2.txt")), "{:?}", places(&after));
-    assert_eq!(places(&after).first().copied(), Some("p1.txt:1-1"));
+    assert!(!places(&after).iter().any(|at| at.starts_with("kit/p2.txt")), "{:?}", places(&after));
+    assert_eq!(places(&after).first().copied(), Some("kit/p1.txt:1-1"));
     Ok(())
 }
 
@@ -106,9 +106,10 @@ fn vectors_of_a_model_that_is_not_running_leave_meaning_out() -> Tested {
     let words = kit.search("ferry", 100_000)?;
     let missing = meant(&kit, "ferry", 100_000, None)?;
     let other = meant(&kit, "ferry", 100_000, Some(&pair(Fake::new("other"))))?;
-    for answer in [missing, other] {
+    let expected = [(missing, NO_MODEL), (other, "the vectors come from another model than the one running")];
+    for (answer, reason) in expected {
         assert_eq!(places(&answer), places(&words));
-        assert!(answer.partial.as_deref().is_some_and(|note| note.contains("is not running")), "{:?}", answer.partial);
+        assert_eq!(answer.partial, Some(format!("meaning was left out: {reason}")));
     }
     Ok(())
 }
@@ -124,7 +125,7 @@ fn a_store_only_partly_encoded_says_what_meaning_covers() -> Tested {
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
     let percent = held * 100 / (held + added);
     assert_eq!(answer.partial, Some(format!("meaning covers {percent}% of passages")));
-    assert_eq!(places(&answer).first().copied(), Some("p1.txt:1-1"));
+    assert_eq!(places(&answer).first().copied(), Some("kit/p1.txt:1-1"));
     Ok(())
 }
 
@@ -153,8 +154,8 @@ fn a_passed_deadline_gives_the_late_note_with_meaning_too() -> Tested {
     let encoder = pair(boats());
     encode(&kit, &encoder, EVERY)?;
     let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
-    let request = Request { query: "ferry".to_owned(), size: 4000 };
-    let answer = search(&kit.pool, &kit.collection, &request, passed, Some(&encoder))?;
+    let request = Request::one("ferry", 4000);
+    let answer = search(&kit.pool, &kit.scopes(), &request, passed, Ok(&encoder))?;
     assert_eq!(places(&answer), Vec::<&str>::new());
     assert!(answer.partial.as_deref().is_some_and(|note| note.contains(LATE)), "{:?}", answer.partial);
     Ok(())

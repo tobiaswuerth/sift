@@ -154,7 +154,8 @@ fn parsed(body: &[u8]) -> Result<Value, String> {
 pub(crate) fn answer(body: &[u8]) -> Result<Answer, String> {
     let value = parsed(body)?;
     let whole = object(&value, "the answer")?;
-    let mut answer = Answer { partial: whole.get("partial").and_then(Value::as_str).map(str::to_owned), ..Answer::default() };
+    let mut answer =
+        Answer { partial: whole.get("partial").and_then(Value::as_str).map(str::to_owned), ..Answer::default() };
     for hit in whole.get("hits").and_then(Value::as_array).into_iter().flatten() {
         let hit = object(hit, "a hit")?;
         let phrasings = hit.get("for").and_then(Value::as_array).into_iter().flatten();

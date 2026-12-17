@@ -17,7 +17,9 @@ pub(crate) fn texts(object: &Map<String, Value>, key: &str) -> Result<Vec<String
     match object.get(key) {
         None | Some(Value::Null) => Ok(Vec::new()),
         Some(Value::String(text)) => Ok(vec![text.clone()]),
-        Some(Value::Array(items)) => items.iter().map(|item| item.as_str().map(str::to_owned).ok_or_else(|| listed(key))).collect(),
+        Some(Value::Array(items)) => {
+            items.iter().map(|item| item.as_str().map(str::to_owned).ok_or_else(|| listed(key))).collect()
+        }
         Some(_) => Err(listed(key)),
     }
 }

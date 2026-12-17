@@ -1,0 +1,220 @@
+use std::io::Read;
+use std::sync::Arc;
+use std::thread;
+
+use sift_serve::call::{Call, Searched};
+use sift_serve::client::Caller;
+use sift_serve::door::DOOR;
+use sift_serve::home::{Config, Home};
+use sift_testkit::clock::until;
+use sift_testkit::wire::{Fixed, free_address};
+
+use crate::common::{Site, Tested, at, door_of, folders, json, options};
+
+fn caller(home: &Home) -> Caller {
+    Caller::new(home.clone(), options())
+}
+
+fn searching(collections: &[&str]) -> Call {
+    let collections = collections.iter().map(|name| (*name).to_owned()).collect();
+    Call::Search(Searched { queries: vec!["wireguard".to_owned()], collections, size: 4_000, deadline: None })
+}
+
+fn home_with_notes(site: &Site) -> Result<Home, Box<dyn std::error::Error>> {
+    let (alpha, beta) = site.notes()?;
+    let home = site.home("home");
+    home.write(&folders(&[("alpha", &alpha), ("beta", &beta)]))?;
+    Ok(home)
+}
+
+#[test]
+fn with_no_engine_running_a_caller_hosts_one_and_leaves_a_door_until_it_is_dropped() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    assert_eq!(home.get(DOOR)?, None);
+    let first = caller(&home);
+    let status = json(&first.call(&Call::Status)?)?;
+    assert_eq!(at(&status, "/home"), home.folder.to_string_lossy());
+    let (address, token) = door_of(&home)?;
+    assert_eq!(at(&status, "/door"), address);
+    assert_ne!(token.len(), 0);
+    assert_eq!(first.hosting(), None);
+    drop(first);
+    assert_eq!(home.get(DOOR)?, None);
+    Ok(())
+}
+
+#[test]
+fn a_second_caller_in_the_same_process_reaches_the_first_through_its_door() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let first = caller(&home);
+    first.call(&Call::Status)?;
+    let door = door_of(&home)?;
+    let second = caller(&home);
+    let status = json(&second.call(&Call::Status)?)?;
+    assert_eq!(at(&status, "/door"), door.0);
+    let synced = json(&second.call(&Call::Sync(sift_serve::call::Syncing {
+        collections: Vec::new(),
+        wait: sift_serve::call::Wait::Words,
+        patience: std::time::Duration::from_secs(30),
+    }))?)?;
+    assert_eq!(at(&synced, "/synced/0/state"), "done");
+    let found = json(&first.call(&searching(&[]))?)?;
+    assert!(at(&found, "/hits/0/at").contains("vpn.md") || at(&found, "/hits/0/at").contains("rotate.txt"), "{found}");
+    drop(second);
+    assert_eq!(door_of(&home)?, door, "a caller that hosts nothing leaves the door of the first alone");
+    Ok(())
+}
+
+#[test]
+fn a_door_file_that_nobody_listens_at_is_replaced_by_a_fresh_host() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let dead = format!("{{\"address\":\"{}\",\"token\":\"old\"}}", free_address()?);
+    home.put(DOOR, dead.as_bytes())?;
+    let only = caller(&home);
+    let collections = json(&only.call(&Call::Collections)?)?;
+    assert_eq!(at(&collections, "/collections/0/name"), "alpha");
+    let (address, token) = door_of(&home)?;
+    assert_ne!(token, "old");
+    assert!(!dead.contains(&address), "the door file names the new host, not the stale one");
+    Ok(())
+}
+
+#[test]
+fn a_door_file_that_is_not_a_door_is_taken_for_no_door() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    for junk in [
+        "",
+        "not json",
+        "[]",
+        "{\"address\":\"a\"}",
+        "{\"address\":\"a\",\"token\":\"t\",\"x\":1}",
+        "{\"address\":5,\"token\":\"t\"}",
+    ] {
+        home.put(DOOR, junk.as_bytes())?;
+        let only = caller(&home);
+        assert_eq!(at(&json(&only.call(&Call::Collections)?)?, "/collections/1/name"), "beta", "{junk}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_error_reply_comes_back_as_its_message_from_the_hosting_caller_and_from_a_door() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let first = caller(&home);
+    let hosted = first.call(&searching(&["zeta"])).err().unwrap_or_default();
+    assert_eq!(hosted, "there is no collection `zeta`: the collections are alpha, beta");
+    let second = caller(&home);
+    assert_eq!(second.call(&searching(&["zeta"])).err().unwrap_or_default(), hosted);
+    Ok(())
+}
+
+#[test]
+fn a_door_that_answers_with_an_error_is_reported_not_replaced() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let other = Fixed::start(Vec::new())?;
+    let door = format!("{{\"address\":\"{}\",\"token\":\"t\"}}", other.address);
+    home.put(DOOR, door.as_bytes())?;
+    let only = caller(&home);
+    assert_eq!(only.call(&Call::Status).err().unwrap_or_default(), "no such route");
+    assert_eq!(home.get(DOOR)?, Some(door.into_bytes()));
+    assert_eq!(other.seen().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_folder_that_is_no_home_is_refused_with_what_to_do() -> Tested {
+    let site = Site::new()?;
+    let home = site.home("home");
+    std::fs::create_dir_all(&home.folder)?;
+    std::fs::write(home.folder.join("holiday.jpg"), b"x")?;
+    let refused = caller(&home).call(&Call::Status).err().unwrap_or_default();
+    assert!(refused.contains("no sift 4 home") && refused.contains("empty or new folder"), "{refused}");
+    assert_eq!(home.get(DOOR)?, None);
+    Ok(())
+}
+
+#[test]
+fn a_caller_that_hosts_opens_the_network_door_the_config_asks_for() -> Tested {
+    let site = Site::new()?;
+    let (alpha, _) = site.notes()?;
+    let home = site.home("home");
+    let listen = free_address()?;
+    let mut config: Config = folders(&[("alpha", &alpha)]);
+    config.listen = Some(listen.clone());
+    config.token = Some("net-secret".to_owned());
+    home.write(&config)?;
+    let only = caller(&home);
+    only.call(&Call::Status)?;
+    assert_eq!(only.hosting().map(|place| place.to_string()), Some(listen));
+    Ok(())
+}
+
+#[test]
+fn callers_racing_for_a_new_home_all_get_an_answer_from_the_one_engine() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let shared = Arc::new(caller(&home));
+    let answers: Vec<_> = (0..4)
+        .map(|_| {
+            let shared = Arc::clone(&shared);
+            thread::spawn(move || shared.call(&Call::Collections))
+        })
+        .collect();
+    for answer in answers {
+        let body = answer.join().map_err(|_| "a call panicked")??;
+        assert_eq!(at(&json(&body)?, "/collections/0/name"), "alpha");
+    }
+    Ok(())
+}
+
+#[test]
+fn separate_callers_racing_for_a_new_home_agree_on_one_door() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let callers: Vec<Caller> = (0..3).map(|_| caller(&home)).collect();
+    let results: Vec<_> = thread::scope(|scope| {
+        let handles: Vec<_> = callers.iter().map(|each| scope.spawn(|| each.call(&Call::Status))).collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().map_err(|_| "a call panicked".to_owned()).and_then(|done| done))
+            .collect()
+    });
+    let mut homes = Vec::new();
+    for result in results {
+        homes.push(at(&json(&result?)?, "/home"));
+    }
+    assert!(homes.iter().all(|seen| *seen == home.folder.to_string_lossy()), "{homes:?}");
+    drop(callers);
+    until(|| home.get(DOOR).is_ok_and(|door| door.is_none()));
+    Ok(())
+}
+
+#[test]
+fn a_door_that_hangs_up_after_the_request_is_reported_as_answering_oddly_and_not_replaced() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let door = format!("{{\"address\":\"{}\",\"token\":\"t\"}}", listener.local_addr()?);
+    home.put(DOOR, door.as_bytes())?;
+    let hangup = thread::spawn(move || -> std::io::Result<()> {
+        let (mut stream, _) = listener.accept()?;
+        let mut heard = Vec::new();
+        let mut chunk = [0_u8; 512];
+        while !heard.ends_with(b"{}") {
+            let read = stream.read(&mut chunk)?;
+            heard.extend_from_slice(chunk.get(..read).unwrap_or_default());
+        }
+        Ok(())
+    });
+    let refused = caller(&home).call(&Call::Status).err().unwrap_or_default();
+    hangup.join().map_err(|_| "the listener panicked")??;
+    assert!(refused.contains("answered oddly"), "{refused}");
+    assert_eq!(home.get(DOOR)?, Some(door.into_bytes()));
+    Ok(())
+}

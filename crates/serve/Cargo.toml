@@ -18,5 +18,9 @@ sift-search = { workspace = true }
 sift-store = { workspace = true }
 sift-sync = { workspace = true }
 
+[dev-dependencies]
+sift-testkit = { workspace = true }
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

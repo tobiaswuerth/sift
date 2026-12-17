@@ -22,7 +22,7 @@ fn a_synced_folder_is_found_by_its_words() -> Tested {
     assert!(report.elapsed > Duration::ZERO);
     let answer = kit.search("wireguard", 4000)?;
     let hit = answer.hits.first().ok_or("hit")?;
-    assert_eq!((hit.at.as_str(), hit.under.as_str()), ("notes/vpn.md:1-7", "VPN access"));
+    assert_eq!((hit.at.as_str(), hit.under.as_str()), ("kit/notes/vpn.md:1-7", "VPN access"));
     assert_eq!(hit.text, VPN.trim_end());
     assert_eq!((answer.hits.len(), answer.left_out.len(), answer.more, answer.partial.clone()), (1, 0, 0, None));
     assert_eq!(answer.steps.iter().map(|(step, _)| *step).collect::<Vec<_>>(), ["parse", "gather", "assemble"]);
@@ -33,12 +33,12 @@ fn a_synced_folder_is_found_by_its_words() -> Tested {
 fn records_and_text_files_are_found_by_their_words() -> Tested {
     let kit = Kit::filled()?;
     kit.sync()?;
-    assert_eq!(kit.found("quartz")?, ["data/items.jsonl#R-1:1-3"]);
-    assert_eq!(kit.found("moon")?, ["data/items.jsonl#7:1-5"]);
-    assert_eq!(kit.found("longest")?, ["data/items.jsonl#4:1-3"]);
-    assert_eq!(kit.found("HELPDESK authenticator")?, ["notes/mfa.txt:1-3"]);
+    assert_eq!(kit.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"]);
+    assert_eq!(kit.found("moon")?, ["kit/data/items.jsonl#7:1-5"]);
+    assert_eq!(kit.found("longest")?, ["kit/data/items.jsonl#4:1-3"]);
+    assert_eq!(kit.found("HELPDESK authenticator")?, ["kit/notes/mfa.txt:1-3"]);
     assert_eq!(kit.found("absent")?.len(), 0);
-    assert_eq!(kit.read("data/items.jsonl#7", 4000)?.text, "Tides\n\nThe moon pulls.\n\nThe sea follows.");
+    assert_eq!(kit.read("kit/data/items.jsonl#7", 4000)?.text, "Tides\n\nThe moon pulls.\n\nThe sea follows.");
     Ok(())
 }
 
@@ -50,7 +50,7 @@ fn a_second_sync_of_an_unchanged_folder_reads_nothing() -> Tested {
     let report = kit.sync()?;
     assert_eq!((report.added, report.changed, report.removed, report.unchanged, report.passages), (0, 0, 0, 5, 0));
     assert_eq!((kit.tree.reads(), kit.collection.snapshot().manifest().number), (reads, number));
-    assert_eq!(kit.found("quartz")?, ["data/items.jsonl#R-1:1-3"]);
+    assert_eq!(kit.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"]);
     Ok(())
 }
 
@@ -65,16 +65,16 @@ fn changed_moved_copied_and_deleted_files_are_followed() -> Tested {
     let report = kit.sync()?;
     assert_eq!((report.added, report.changed, report.removed, report.unchanged, report.passages), (1, 1, 1, 5, 1));
     assert_eq!(kit.found("wireguard")?.len(), 0);
-    assert_eq!(kit.found("openvpn")?, ["notes/vpn.md:1-3"]);
-    assert_eq!(kit.found("helpdesk")?, ["moved/mfa.txt:1-3"]);
-    assert_eq!(kit.read("notes/mfa.txt:1-1", 100).err(), Some(Refusal::Unknown("notes/mfa.txt".to_owned())));
+    assert_eq!(kit.found("openvpn")?, ["kit/notes/vpn.md:1-3"]);
+    assert_eq!(kit.found("helpdesk")?, ["kit/moved/mfa.txt:1-3"]);
+    assert_eq!(kit.read("kit/notes/mfa.txt:1-1", 100).err(), Some(Refusal::Unknown("kit/notes/mfa.txt".to_owned())));
     kit.tree.put("copy/mfa.txt", MFA);
     kit.tree.touch("notes/vpn.md");
     let copied = kit.sync()?;
     assert_eq!((copied.added, copied.changed, copied.removed, copied.passages), (1, 0, 0, 0));
     let answer = kit.search("helpdesk", 4000)?;
     let hit = answer.hits.first().ok_or("hit")?;
-    assert_eq!((hit.at.as_str(), hit.copies.clone()), ("copy/mfa.txt:1-3", vec!["moved/mfa.txt".to_owned()]));
+    assert_eq!((hit.at.as_str(), hit.copies.clone()), ("kit/copy/mfa.txt:1-3", vec!["kit/moved/mfa.txt".to_owned()]));
     kit.tree.remove("copy/mfa.txt");
     kit.tree.remove("moved/mfa.txt");
     assert_eq!(kit.sync()?.removed, 2);
@@ -82,7 +82,7 @@ fn changed_moved_copied_and_deleted_files_are_followed() -> Tested {
     kit.tree.put("back/mfa.txt", MFA);
     let restored = kit.sync()?;
     assert_eq!((restored.added, restored.passages), (1, 0));
-    assert_eq!(kit.found("helpdesk")?, ["back/mfa.txt:1-3"]);
+    assert_eq!(kit.found("helpdesk")?, ["kit/back/mfa.txt:1-3"]);
     Ok(())
 }
 
@@ -98,10 +98,10 @@ fn changed_added_and_removed_records_are_followed() -> Tested {
     let report = kit.sync()?;
     assert_eq!((report.added, report.changed, report.removed, report.unchanged, report.passages), (1, 1, 1, 5, 2));
     assert_eq!(kit.found("crystal")?.len(), 0);
-    assert_eq!(kit.found("caesium")?, ["data/items.jsonl#R-1:1-3"]);
-    assert_eq!(kit.found("fresh")?, ["data/items.jsonl#new:1-1"]);
+    assert_eq!(kit.found("caesium")?, ["kit/data/items.jsonl#R-1:1-3"]);
+    assert_eq!(kit.found("fresh")?, ["kit/data/items.jsonl#new:1-1"]);
     assert_eq!(kit.found("longest")?.len(), 0);
-    assert_eq!(kit.found("moon")?, ["data/items.jsonl#7:1-5"]);
+    assert_eq!(kit.found("moon")?, ["kit/data/items.jsonl#7:1-5"]);
     kit.tree.remove("data/items.jsonl");
     assert_eq!(kit.sync()?.removed, 3);
     assert_eq!(kit.found("moon")?.len(), 0);
@@ -130,9 +130,9 @@ fn what_cannot_be_read_is_reported_and_what_was_stored_is_kept() -> Tested {
         Some(&[("data/items.jsonl", "data/items.jsonl: access is denied"), ("notes", "notes: access is denied")][..])
     );
     assert_eq!((report.added, report.removed), (1, 0));
-    assert_eq!(kit.found("wireguard")?, ["notes/vpn.md:1-7"]);
-    assert_eq!(kit.found("quartz")?, ["data/items.jsonl#R-1:1-3"]);
-    assert_eq!(kit.found("sound")?, ["bad.jsonl#fine:1-1"]);
+    assert_eq!(kit.found("wireguard")?, ["kit/notes/vpn.md:1-7"]);
+    assert_eq!(kit.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"]);
+    assert_eq!(kit.found("sound")?, ["kit/bad.jsonl#fine:1-1"]);
     kit.tree.refuse("notes", false);
     kit.tree.refuse("data/items.jsonl", false);
     kit.tree.touch("notes/vpn.md");
@@ -143,7 +143,7 @@ fn what_cannot_be_read_is_reported_and_what_was_stored_is_kept() -> Tested {
     kit.tree.refuse("", false);
     let read = kit.sync()?;
     assert_eq!(read.failed, [("notes/vpn.md".to_owned(), "notes/vpn.md: access is denied".to_owned())]);
-    assert_eq!(kit.found("wireguard")?, ["notes/vpn.md:1-7"]);
+    assert_eq!(kit.found("wireguard")?, ["kit/notes/vpn.md:1-7"]);
     Ok(())
 }
 
@@ -164,7 +164,7 @@ fn files_and_lines_past_the_largest_size_are_reported_not_read() -> Tested {
     assert_eq!(report.failed, [large, line]);
     assert_eq!((report.added, report.passages), (70, 70));
     assert_eq!(kit.found("zebra")?.len(), 70);
-    assert_eq!(kit.found("69")?, ["many.jsonl#69:1-1"]);
+    assert_eq!(kit.found("69")?, ["kit/many.jsonl#69:1-1"]);
     let again = kit.sync()?;
     assert_eq!((again.unchanged, again.failed.len(), again.added), (2, 1, 0));
     Ok(())
@@ -183,7 +183,7 @@ fn a_long_sync_publishes_as_it_goes() -> Tested {
     assert!(kit.collection.snapshot().manifest().number > 1);
     let answer = kit.search("marker7", 4000)?;
     let hit = answer.hits.first().ok_or("hit")?;
-    assert_eq!((hit.at.as_str(), hit.copies.clone()), ("7.md:1-1", vec!["copy7.md".to_owned()]));
+    assert_eq!((hit.at.as_str(), hit.copies.clone()), ("kit/7.md:1-1", vec!["kit/copy7.md".to_owned()]));
     Ok(())
 }
 
@@ -205,15 +205,15 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
         assert!(dying.sync().is_err(), "crash {crash}");
         drop(dying);
         let after = kit.again(&Arc::new(files.restarted()))?;
-        let old =
-            after.found("wireguard")? == ["notes/vpn.md:1-7"] && after.found("helpdesk")? == ["notes/mfa.txt:1-3"];
-        let new = after.found("openvpn")? == ["notes/vpn.md:1-3"] && after.found("helpdesk")?.is_empty();
+        let old = after.found("wireguard")? == ["kit/notes/vpn.md:1-7"]
+            && after.found("helpdesk")? == ["kit/notes/mfa.txt:1-3"];
+        let new = after.found("openvpn")? == ["kit/notes/vpn.md:1-3"] && after.found("helpdesk")?.is_empty();
         assert!(old || new, "crash {crash}");
         after.sync()?;
-        assert_eq!(after.found("openvpn")?, ["notes/vpn.md:1-3"], "crash {crash}");
-        assert_eq!(after.found("brand")?, ["new.txt:1-1"], "crash {crash}");
+        assert_eq!(after.found("openvpn")?, ["kit/notes/vpn.md:1-3"], "crash {crash}");
+        assert_eq!(after.found("brand")?, ["kit/new.txt:1-1"], "crash {crash}");
         assert!(after.found("wireguard helpdesk")?.is_empty(), "crash {crash}");
-        assert_eq!(after.found("quartz")?, ["data/items.jsonl#R-1:1-3"], "crash {crash}");
+        assert_eq!(after.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"], "crash {crash}");
     }
     Ok(())
 }

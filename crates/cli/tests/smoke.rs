@@ -1,93 +1,102 @@
 mod common;
 
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
-use serde_json::{Value, json};
-use tempfile::TempDir;
+use serde_json::json;
 
-use crate::common::{binary, shown, sift};
+use crate::common::{Tested, at, command, hits, json, refused, sandbox, sift, text};
 
-type Tested = Result<(), Box<dyn std::error::Error>>;
-
-const RECORD: &str = "{\"id\": \"R-1\", \"title\": \"Quartz\", \"text\": \"A crystal keeps time.\"}\n";
-
-fn said(store: &Path, arguments: &[&str]) -> Result<(Option<i32>, String), std::io::Error> {
-    let output = sift(store, arguments)?;
-    Ok((output.status.code(), String::from_utf8_lossy(&output.stderr).trim().to_owned()))
-}
-
-fn notes() -> Result<(TempDir, PathBuf, String), std::io::Error> {
-    let folder = tempfile::tempdir()?;
-    let source = folder.path().join("notes");
-    fs::create_dir_all(source.join("it"))?;
-    fs::write(source.join("it/vpn.md"), "# VPN access\n\nConnect with the wireguard client.\n")?;
-    fs::write(source.join("items.jsonl"), format!("{RECORD}broken\n"))?;
-    let store = folder.path().join("store");
-    Ok((folder, store, source.to_string_lossy().into_owned()))
+fn searched(home: &Path) -> Result<String, Box<dyn std::error::Error>> {
+    let found = json(&sift(home, &["search", "amber", "--also", "willow yarrow"])?)?;
+    assert_eq!(at(&found, "/partial"), json!(null));
+    let pointers = hits(&found);
+    assert_eq!(pointers.len(), 2, "{pointers:?}");
+    assert!(pointers.iter().any(|at| at.starts_with("notes/harbor.md:")));
+    assert!(pointers.iter().any(|at| at.starts_with("notes/valley.md:")));
+    Ok(pointers.first().ok_or("no hit")?.clone())
 }
 
 #[test]
-fn a_sync_reports_what_it_did_and_fails_when_a_file_could_not_be_read() -> Tested {
-    let (folder, store, source) = notes()?;
-    let synced = sift(&store, &["sync", &source])?;
-    assert_eq!(synced.status.code(), Some(1));
-    let counts = shown(&synced, &["/added", "/passages", "/skipped", "/failed/0/path"])?;
-    assert_eq!(counts, [json!(2), json!(2), json!(0), json!("items.jsonl")]);
-    let stages = shown(&synced, &["/stages/0/stage", "/stages/4/stage", "/stages/5", "/failed/0/reason"])?;
-    assert_eq!(stages.get(..3), Some(&[json!("list"), json!("index"), Value::Null][..]));
-    assert!(stages.get(3).and_then(Value::as_str).is_some_and(|reason| reason.starts_with("line 2 is not JSON")));
-    let measured = shown(&synced, &["/threads_busy", "/elapsed_ms", "/stages/4/work_ms", "/stages/4/units"])?;
-    assert!(measured.iter().all(|number| number.as_f64().is_some_and(|number| number > 0.0)));
-    fs::write(folder.path().join("notes/items.jsonl"), RECORD)?;
-    let again = sift(&store, &["sync", &source])?;
-    assert_eq!(again.status.code(), Some(0));
-    assert_eq!(shown(&again, &["/unchanged", "/added", "/failed"])?, [json!(2), json!(0), json!([])]);
+fn a_folder_is_added_synced_searched_read_counted_and_removed() -> Tested {
+    let kit = sandbox()?;
+    let added = json(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?)?;
+    assert_eq!((at(&added, "/added"), at(&added, "/next")), (json!("notes"), json!("sift sync notes")));
+    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    assert_eq!(at(&synced, "/synced/0/added"), json!(2));
+    assert_eq!(at(&synced, "/synced/0/failed"), json!([]));
+    let listed = json(&sift(&kit.home, &["collections"])?)?;
+    assert_eq!(at(&listed, "/collections/0/name"), json!("notes"));
+    assert_eq!(at(&listed, "/collections/0/documents"), json!(2));
+    let first = searched(&kit.home)?;
+    let read = json(&sift(&kit.home, &["read", &first, "notes/none.md:1-2"])?)?;
+    assert_eq!(at(&read, "/documents/0/at"), json!(first));
+    assert_eq!(at(&read, "/failed/0/pointer"), json!("notes/none.md:1-2"));
+    let status = json(&sift(&kit.home, &["status"])?)?;
+    assert_eq!(at(&status, "/home"), json!(text(&kit.home)));
+    assert_eq!(at(&status, "/collections/0/passages"), json!(2));
+    let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
+    assert_eq!(at(&removed, "/store_erased"), json!("now"));
+    assert_eq!(at(&json(&sift(&kit.home, &["collections"])?)?, "/collections"), json!([]));
+    assert!(fs::read_dir(kit.home.join("stores"))?.next().is_none());
     Ok(())
 }
 
 #[test]
-fn a_synced_folder_is_searched_read_and_counted() -> Tested {
-    let (_folder, store, source) = notes()?;
-    sift(&store, &["sync", &source])?;
-    let found = sift(&store, &["search", "wireguard client", "--size", "500"])?;
-    let hit = shown(&found, &["/hits/0/at", "/hits/0/under", "/hits/0/text", "/hits/0/copies", "/hits/1"])?;
-    let text = "# VPN access\n\nConnect with the wireguard client.";
-    assert_eq!(hit, [json!("it/vpn.md:1-3"), json!("VPN access"), json!(text), json!([]), Value::Null]);
-    let rest = shown(&found, &["/partial", "/omitted/more", "/omitted/size", "/steps/2/step", "/steps/3"])?;
-    assert_eq!(rest, [Value::Null, json!(0), json!([]), json!("assemble"), Value::Null]);
-    let small = sift(&store, &["search", "wireguard", "--size", "20"])?;
-    assert_eq!(shown(&small, &["/hits", "/omitted/size"])?, [json!([]), json!(["it/vpn.md:1-3"])]);
-    let read = sift(&store, &["read", "items.jsonl#R-1:3"])?;
-    let lines = shown(&read, &["/at", "/text", "/rest"])?;
-    assert_eq!(lines, [json!("items.jsonl#R-1:3-3"), json!("A crystal keeps time."), Value::Null]);
-    let status = sift(&store, &["status"])?;
-    let counts = shown(&status, &["/documents", "/passages", "/dead_passages", "/segments", "/source", "/manifest"])?;
-    assert_eq!(counts, [json!(2), json!(2), json!(0), json!(1), json!(source), json!(1)]);
+fn a_command_that_cannot_run_says_why_and_exits_with_one() -> Tested {
+    let kit = sandbox()?;
+    let (home, notes) = (&kit.home, text(&kit.notes));
+    sift(home, &["add", "notes", &notes])?;
+    let sentence = |arguments: &[&str]| Ok::<_, std::io::Error>(refused(&sift(home, arguments)?));
+    let existing = sentence(&["add", "notes", &notes])?;
+    assert_eq!(existing.0, Some(1));
+    assert!(existing.1.starts_with("sift: a collection `notes` exists already"), "{}", existing.1);
+    let absent = text(&kit.root.join("absent"));
+    let missing = sentence(&["add", "gone", &absent])?;
+    assert!(missing.1.starts_with("sift: ") && missing.1.contains("absent"), "{}", missing.1);
+    let file = text(&kit.notes.join("harbor.md"));
+    assert_eq!(sentence(&["add", "flat", &file])?.0, Some(1));
+    let bad = sentence(&["add", "Bad Name", &notes])?;
+    assert!(bad.1.starts_with("sift: `Bad Name` cannot name a collection"), "{}", bad.1);
+    let neither = "sift: give a FOLDER, or --remote HOST:PORT with --token TOKEN";
+    assert_eq!(sentence(&["add", "empty"])?, (Some(1), neither.to_owned()));
+    let unknown = sentence(&["remove", "ghost"])?;
+    assert_eq!(unknown, (Some(1), "sift: there is no collection `ghost`".to_owned()));
+    let elsewhere = sentence(&["search", "amber", "--in", "ghost"])?;
+    assert_eq!(elsewhere.0, Some(1));
+    assert!(elsewhere.1.contains("ghost"), "{}", elsewhere.1);
+    let listed = json(&sift(home, &["collections"])?)?;
+    assert_eq!(at(&listed, "/collections/0/name"), json!("notes"));
     Ok(())
 }
 
 #[test]
-fn a_command_that_cannot_run_says_why_and_fails() -> Tested {
-    let (folder, store, source) = notes()?;
-    sift(&store, &["sync", &source])?;
-    let other = said(&store, &["sync", "elsewhere"])?;
-    assert_eq!(other.0, Some(1));
-    assert!(other.1.starts_with("sift: this store holds ") && other.1.ends_with("give elsewhere a store of its own"));
-    let quoted = "sift: quoted text is not searchable yet, as this index keeps no word positions: leave the quotes out";
-    assert_eq!(said(&store, &["search", "\"alpha\""])?, (Some(1), quoted.to_owned()));
-    let unknown = "sift: no document `none.md` is held: take the path from a search hit";
-    assert_eq!(said(&store, &["read", "none.md:1-2"])?, (Some(1), unknown.to_owned()));
-    fs::write(folder.path().join("file"), b"")?;
-    let refused = said(&folder.path().join("file"), &["status"])?;
-    assert_eq!((refused.0, refused.1.starts_with("sift: ")), (Some(1), true));
-    let absent = folder.path().join("absent").to_string_lossy().into_owned();
-    let missing = sift(&folder.path().join("fresh"), &["sync", &absent])?;
-    assert_eq!(missing.status.code(), Some(1));
-    let reason = shown(&missing, &["/failed/0/reason"])?;
-    assert!(reason.first().and_then(Value::as_str).is_some_and(|reason| reason.ends_with("is missing")));
-    let version = Command::new(binary()).arg("--version").output()?;
-    assert_eq!((version.status.code(), String::from_utf8_lossy(&version.stdout).trim()), (Some(0), "sift 0.0.0"));
+fn a_folder_that_is_no_home_is_refused_and_left_untouched() -> Tested {
+    let kit = sandbox()?;
+    let foreign = kit.root.join("foreign");
+    fs::create_dir_all(&foreign)?;
+    fs::write(foreign.join("diary.txt"), "mine")?;
+    let output = command(Some(&foreign), &["collections"]).output()?;
+    let (code, said) = refused(&output);
+    assert_eq!(code, Some(1));
+    assert!(said.starts_with("sift: ") && said.contains("diary.txt") && said.contains("no sift 4 home"), "{said}");
+    let mut left: Vec<String> = fs::read_dir(&foreign)?
+        .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+        .collect::<Result<_, std::io::Error>>()?;
+    left.sort();
+    assert_eq!(left, ["diary.txt"]);
+    Ok(())
+}
+
+#[test]
+fn a_sync_with_a_document_that_failed_prints_the_report_and_exits_with_one() -> Tested {
+    let kit = sandbox()?;
+    fs::write(kit.notes.join("items.jsonl"), "{\"id\": \"R-1\", \"text\": \"quartz\"}\nbroken\n")?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    let output = sift(&kit.home, &["sync", "--wait", "words"])?;
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(at(&report, "/synced/0/failed/0/path"), json!("items.jsonl"));
+    assert_eq!(at(&report, "/synced/0/added"), json!(3));
     Ok(())
 }

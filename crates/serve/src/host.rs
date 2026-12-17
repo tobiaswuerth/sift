@@ -23,11 +23,18 @@ impl Host {
     pub fn open(engine: &Arc<Engine>) -> Result<Self, String> {
         let token = door::token()?;
         let stop = Arc::new(AtomicBool::new(false));
-        let bound = |address: &str| TcpListener::bind(address).map_err(|error| format!("{address} cannot be opened: {error}"));
+        let bound =
+            |address: &str| TcpListener::bind(address).map_err(|error| format!("{address} cannot be opened: {error}"));
         let local = bound("127.0.0.1:0")?;
         let place = local.local_addr().map_err(|error| error.to_string())?;
         accepting(local, handler(engine, token.clone()), Arc::clone(&stop)).map_err(|error| error.to_string())?;
-        let mut host = Self { home: engine.home().clone(), door: Door { address: place.to_string(), token }, network: None, stop, places: vec![place] };
+        let mut host = Self {
+            home: engine.home().clone(),
+            door: Door { address: place.to_string(), token },
+            network: None,
+            stop,
+            places: vec![place],
+        };
         let config = engine.config()?;
         if let Some(listen) = &config.listen {
             let wanted = config.token.ok_or("the network door needs a token: open it with `sift door HOST:PORT`")?;
@@ -51,7 +58,11 @@ impl Drop for Host {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         for place in &self.places {
-            let reachable = if place.ip().is_unspecified() { SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), place.port()) } else { *place };
+            let reachable = if place.ip().is_unspecified() {
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), place.port())
+            } else {
+                *place
+            };
             TcpStream::connect_timeout(&reachable, WAKE).ok();
         }
         door::closed(&self.home, &self.door).ok();

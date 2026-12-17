@@ -21,7 +21,8 @@ pub(crate) fn renamed(at: &str, from: &str, to: &str) -> Option<String> {
 }
 
 pub(crate) fn answered(name: &str, remote: &Remote, called: Option<Result<Vec<u8>, String>>) -> Answer {
-    let decoded = called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::answer(&body));
+    let decoded =
+        called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::answer(&body));
     let mut answer = match decoded {
         Ok(answer) => answer,
         Err(reason) => return Answer { partial: Some(format!("{name} was left out: {reason}")), ..Answer::default() },

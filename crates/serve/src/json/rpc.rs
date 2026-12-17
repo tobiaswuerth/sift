@@ -87,26 +87,36 @@ fn server() -> Value {
 
 pub(crate) fn answer(incoming: &Incoming) -> Option<String> {
     match incoming {
-        Incoming::Initialize(id, version) => Some(line(id, &json!({
-            "protocolVersion": version,
-            "capabilities": { "tools": { "listChanged": false } },
-            "serverInfo": server(),
-            "instructions": INSTRUCTIONS,
-        }))),
-        Incoming::Discover(id) => Some(line(id, &json!({
-            "resultType": "complete",
-            "supportedVersions": [LATEST, LEGACY[0], LEGACY[1], LEGACY[2], LEGACY[3]],
-            "capabilities": { "tools": {} },
-            "_meta": { "io.modelcontextprotocol/serverInfo": server() },
-            "instructions": INSTRUCTIONS,
-            "ttlMs": 3_600_000,
-            "cacheScope": "public",
-        }))),
-        Incoming::Tools(id) => Some(line(id, &json!({ "resultType": "complete", "tools": tools(), "ttlMs": 3_600_000, "cacheScope": "public" }))),
+        Incoming::Initialize(id, version) => Some(line(
+            id,
+            &json!({
+                "protocolVersion": version,
+                "capabilities": { "tools": { "listChanged": false } },
+                "serverInfo": server(),
+                "instructions": INSTRUCTIONS,
+            }),
+        )),
+        Incoming::Discover(id) => Some(line(
+            id,
+            &json!({
+                "resultType": "complete",
+                "supportedVersions": [LATEST, LEGACY[0], LEGACY[1], LEGACY[2], LEGACY[3]],
+                "capabilities": { "tools": {} },
+                "_meta": { "io.modelcontextprotocol/serverInfo": server() },
+                "instructions": INSTRUCTIONS,
+                "ttlMs": 3_600_000,
+                "cacheScope": "public",
+            }),
+        )),
+        Incoming::Tools(id) => Some(line(
+            id,
+            &json!({ "resultType": "complete", "tools": tools(), "ttlMs": 3_600_000, "cacheScope": "public" }),
+        )),
         Incoming::Ping(id) => Some(line(id, &json!({}))),
         Incoming::Unknown(id, method) => Some(failure(id, -32_601, &format!("Method not found: {method}"), None)),
         Incoming::Unsupported(id, asked) => {
-            let supported = json!({ "supported": [LATEST, LEGACY[0], LEGACY[1], LEGACY[2], LEGACY[3]], "requested": asked });
+            let supported =
+                json!({ "supported": [LATEST, LEGACY[0], LEGACY[1], LEGACY[2], LEGACY[3]], "requested": asked });
             Some(failure(id, -32_022, "Unsupported protocol version", Some(supported)))
         }
         Incoming::Garbled(reason) => Some(failure(&Id(Value::Null), -32_700, &format!("Parse error: {reason}"), None)),

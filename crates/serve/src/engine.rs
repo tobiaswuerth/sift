@@ -122,7 +122,11 @@ impl Engine {
             .iter()
             .map(|(_, remote)| {
                 let inner = span.saturating_sub(span / 5);
-                let call = Call::Search(Searched { collections: vec![remote.collection.clone()], deadline: Some(inner), ..searched.clone() });
+                let call = Call::Search(Searched {
+                    collections: vec![remote.collection.clone()],
+                    deadline: Some(inner),
+                    ..searched.clone()
+                });
                 move || remote::called(remote, &call, span + TRANSIT)
             })
             .collect();
@@ -153,7 +157,9 @@ impl Engine {
                 documents.left_out.push(pointer.clone());
                 continue;
             }
-            let distant = remotes.iter().find(|(name, _)| pointer.strip_prefix(name.as_str()).is_some_and(|rest| rest.starts_with('/')));
+            let distant = remotes
+                .iter()
+                .find(|(name, _)| pointer.strip_prefix(name.as_str()).is_some_and(|rest| rest.starts_with('/')));
             let lines = match distant {
                 Some((name, remote)) => read_remote(name, remote, pointer, budget, self.options.deadline),
                 None => read(&scopes, pointer, budget, deadline).map_err(|refusal| refusal.to_string()),
@@ -189,7 +195,8 @@ impl Engine {
         Described {
             name: scope.name.clone(),
             source,
-            documents: u64::try_from(snapshot.catalog().iter().filter(|entry| entry.state.content().is_some()).count()).unwrap_or(u64::MAX),
+            documents: u64::try_from(snapshot.catalog().iter().filter(|entry| entry.state.content().is_some()).count())
+                .unwrap_or(u64::MAX),
             passages: parts.iter().map(|part| u64::from(part.dead.rows() - part.dead.count())).sum(),
             encoded: parts.iter().map(|part| u64::from(covered(&part.vectors))).sum(),
             syncing: self.jobs.phase(&scope.name),
@@ -217,7 +224,8 @@ impl Engine {
         let now = move || clock.now();
         let (called, mut synced) = alongside(calls, || self.jobs.wait(&names, syncing.wait, syncing.patience, &now));
         for ((name, remote), called) in remotes.iter().zip(called) {
-            let decoded = called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::synced(&body));
+            let decoded =
+                called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::synced(&body));
             synced.push(match decoded.map(|found| found.into_iter().find(|synced| synced.name == remote.collection)) {
                 Ok(Some(found)) => Synced { name: name.clone(), ..found },
                 Ok(None) => failed(name, "the remote engine did not report it"),
@@ -264,7 +272,9 @@ impl Held {
             });
         }
         let (mut scopes, mut remotes) = (Vec::new(), Vec::new());
-        for (name, source) in self.config.collections.iter().filter(|(name, _)| names.is_empty() || names.contains(name)) {
+        for (name, source) in
+            self.config.collections.iter().filter(|(name, _)| names.is_empty() || names.contains(name))
+        {
             match (source, self.local.get(name)) {
                 (Source::Folder(_), Some(local)) => {
                     scopes.push(Scope { name: name.clone(), collection: Arc::clone(&local.collection) });
@@ -280,7 +290,9 @@ impl Held {
 fn built(home: &Home, options: &Options, read: (Config, Vec<u8>), before: Option<&Held>) -> Result<Held, String> {
     let (config, bytes) = read;
     let mut local = BTreeMap::new();
-    for name in config.collections.iter().filter(|(_, source)| matches!(source, Source::Folder(_))).map(|(name, _)| name) {
+    for name in
+        config.collections.iter().filter(|(_, source)| matches!(source, Source::Folder(_))).map(|(name, _)| name)
+    {
         let kept = before.and_then(|before| before.local.get(name)).map(Arc::clone);
         let held = match kept {
             Some(held) => held,
@@ -331,14 +343,20 @@ fn read_remote(name: &str, remote: &Remote, pointer: &str, size: usize, span: Du
 }
 
 fn remote_described(remotes: &Remotes, span: Duration) -> Vec<Described> {
-    let calls: Vec<_> = remotes.iter().map(|(_, remote)| move || remote::called(remote, &Call::Collections, span)).collect();
+    let calls: Vec<_> =
+        remotes.iter().map(|(_, remote)| move || remote::called(remote, &Call::Collections, span)).collect();
     let (called, ()) = alongside(calls, || ());
     let mut listed = Vec::new();
     for ((name, remote), called) in remotes.iter().zip(called) {
-        let decoded = called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::collections(&body));
+        let decoded =
+            called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::collections(&body));
         let found = decoded.map(|found| found.into_iter().find(|found| found.name == remote.collection));
         listed.push(match found {
-            Ok(Some(found)) => Described { name: name.clone(), source: format!("{} at {}", remote.collection, remote.address), ..found },
+            Ok(Some(found)) => Described {
+                name: name.clone(),
+                source: format!("{} at {}", remote.collection, remote.address),
+                ..found
+            },
             Ok(None) => unreachable(name, remote, "it holds no such collection"),
             Err(reason) => unreachable(name, remote, &reason),
         });

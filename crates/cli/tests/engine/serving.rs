@@ -1,0 +1,109 @@
+use std::cell::RefCell;
+use std::net::TcpListener;
+use std::path::Path;
+use std::process::{Child, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use sift_testkit::clock::until;
+
+use crate::common::{Sandbox, Tested, at, command, hits, json, sandbox, sift, text};
+
+const START: Duration = Duration::from_secs(8);
+
+struct Serving(RefCell<Child>);
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        self.0.get_mut().kill().ok();
+        self.0.get_mut().wait().ok();
+    }
+}
+
+fn free_address() -> Result<String, std::io::Error> {
+    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string())
+}
+
+fn serve(home: &Path) -> Result<Serving, Box<dyn std::error::Error>> {
+    let child =
+        command(Some(home), &["serve"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    let serving = Serving(RefCell::new(child));
+    let started = Instant::now();
+    let door = home.join("door.json");
+    until(|| door.is_file() || started.elapsed() > START || serving.0.borrow_mut().try_wait().ok().flatten().is_some());
+    if !door.is_file() {
+        return Err("sift serve did not open its door".into());
+    }
+    Ok(serving)
+}
+
+fn served() -> Result<(Sandbox, String, String), Box<dyn std::error::Error>> {
+    let kit = sandbox()?;
+    let address = free_address()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    sift(&kit.home, &["sync", "--wait", "words"])?;
+    let opened = json(&sift(&kit.home, &["door", &address])?)?;
+    let token = at(&opened, "/token").as_str().ok_or("token")?.to_owned();
+    Ok((kit, address, token))
+}
+
+#[test]
+fn a_door_prints_a_token_keeps_it_on_a_second_call_and_closes_with_off() -> Tested {
+    let kit = sandbox()?;
+    let first = json(&sift(&kit.home, &["door", "127.0.0.1:0"])?)?;
+    let token = at(&first, "/token");
+    assert!(token.as_str().is_some_and(|token| token.len() >= 32), "{first}");
+    assert_eq!(at(&first, "/listen"), json!("127.0.0.1:0"));
+    let second = json(&sift(&kit.home, &["door", "127.0.0.1:1"])?)?;
+    assert_eq!((at(&second, "/token"), at(&second, "/listen")), (token, json!("127.0.0.1:1")));
+    let off = json(&sift(&kit.home, &["door", "--off"])?)?;
+    assert_eq!((at(&off, "/listen"), at(&off, "/token")), (json!(null), json!(null)));
+    Ok(())
+}
+
+#[test]
+fn a_second_home_searches_and_reads_through_the_served_homes_network_door() -> Tested {
+    let (kit, address, token) = served()?;
+    let _serving = serve(&kit.home)?;
+    let other = tempfile::tempdir()?;
+    let home = other.path().join("home");
+    let added = sift(&home, &["add", "papers", "--remote", &address, "--token", &token, "--as", "notes"])?;
+    assert_eq!(at(&json(&added)?, "/source"), json!(format!("notes at {address}")));
+    let found = json(&sift(&home, &["search", "amber", "--in", "papers"])?)?;
+    let pointers = hits(&found);
+    assert!(pointers.iter().any(|at| at.contains("harbor.md")), "{found}");
+    let first = pointers.first().ok_or("no hit")?;
+    let read = json(&sift(&home, &["read", first])?)?;
+    assert!(at(&read, "/documents/0/text").as_str().is_some_and(|text| text.contains("amber basalt")), "{read}");
+    Ok(())
+}
+
+#[test]
+fn a_wrong_token_is_refused_by_the_served_door() -> Tested {
+    let (kit, address, _) = served()?;
+    let _serving = serve(&kit.home)?;
+    let other = tempfile::tempdir()?;
+    let home = other.path().join("home");
+    sift(&home, &["add", "papers", "--remote", &address, "--token", "wrong", "--as", "notes"])?;
+    let found = json(&sift(&home, &["search", "amber", "--in", "papers"])?)?;
+    assert_eq!(hits(&found), Vec::<String>::new());
+    assert!(at(&found, "/partial").as_str().is_some_and(|note| note.contains("token is missing or wrong")), "{found}");
+    let synced = sift(&home, &["sync", "papers"])?;
+    assert_eq!(synced.status.code(), Some(1));
+    assert_eq!(at(&serde_json::from_slice::<serde_json::Value>(&synced.stdout)?, "/synced/0/state"), json!("failed"));
+    Ok(())
+}
+
+#[test]
+fn a_plain_search_in_a_home_that_is_served_answers_through_its_door() -> Tested {
+    let (kit, _, _) = served()?;
+    let _serving = serve(&kit.home)?;
+    let output = sift(&kit.home, &["search", "willow"])?;
+    let found = json(&output)?;
+    assert!(hits(&found).iter().any(|at| at.contains("valley.md")), "{found}");
+    let listed = json(&sift(&kit.home, &["collections"])?)?;
+    assert_eq!(at(&listed, "/collections/0/name"), json!("notes"));
+    let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
+    assert_eq!(at(&removed, "/store_erased"), json!("when the running engine starts next"));
+    Ok(())
+}

@@ -22,9 +22,17 @@ use crate::settle::{Change, changed, home_folder, options, served};
 static ALLOCATOR: MiMalloc = MiMalloc;
 
 #[derive(Parser)]
-#[command(name = "sift", version, about = "Indexes documents and answers retrieval calls by their words and their meaning")]
+#[command(
+    name = "sift",
+    version,
+    about = "Indexes documents and answers retrieval calls by their words and their meaning"
+)]
 struct Arguments {
-    #[arg(long, global = true, help = "The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)")]
+    #[arg(
+        long,
+        global = true,
+        help = "The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)"
+    )]
     home: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,

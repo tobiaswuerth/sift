@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
 use sift_sched::chain::{By, Emit, Run, Spec, Tally};
-use sift_sched::pool::{Job, Pool, alongside, cores, spawned};
+use sift_sched::pool::{Job, Pool, alongside, cores, rested, spawned};
 use sift_store::disk::SystemClock;
 use sift_testkit::clock::{Still, until};
 
@@ -130,8 +130,22 @@ fn a_unit_may_queue_more_for_its_own_stage_and_is_told_when_that_is_crowded() ->
             }
         })),
     }]);
-    (0..3).for_each(|_| chain.feed(0, 1, 1));
-    go.store(true, Ordering::SeqCst);
+    let (held, release) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let (taken, freed) = (Arc::clone(&held), Arc::clone(&release));
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(3600));
+    let occupy = || {
+        let job: Job<()> = Box::new(move || {
+            taken.store(true, Ordering::SeqCst);
+            until(|| freed.load(Ordering::SeqCst));
+        });
+        pool.urgent(deadline, vec![job])
+    };
+    let (_, ()) = alongside(vec![occupy], || {
+        until(|| held.load(Ordering::SeqCst));
+        (0..3).for_each(|_| chain.feed(0, 1, 1));
+        go.store(true, Ordering::SeqCst);
+        release.store(true, Ordering::SeqCst);
+    });
     until(|| chain.wait_dry(MILLI));
     assert_eq!(*locked(&seen), [(1, true), (1, true), (1, true), (0, true), (0, true), (0, false)]);
     pool.release(&chain);
@@ -203,4 +217,24 @@ fn a_spawned_thread_carries_its_name() -> Tested {
     handle.join().map_err(|_| "the thread panicked")?;
     assert_eq!(receiver.recv_timeout(Duration::from_secs(5))?, Some("sift-named".to_owned()));
     Ok(())
+}
+
+#[test]
+fn work_alongside_with_no_jobs_runs_only_the_caller() {
+    let jobs: Vec<Box<dyn FnOnce() -> u8 + Send>> = Vec::new();
+    let (done, kept) = alongside(jobs, || 7);
+    assert_eq!((done, kept), (Vec::new(), 7));
+}
+
+#[test]
+fn a_job_that_panics_leaves_its_slot_empty_and_the_others_answer() {
+    let jobs: Vec<Box<dyn FnOnce() -> u8 + Send>> =
+        vec![Box::new(|| 1), Box::new(|| std::panic::resume_unwind(Box::new("a job failed"))), Box::new(|| 3)];
+    let (done, kept) = alongside(jobs, || "main");
+    assert_eq!((done, kept), (vec![Some(1), None, Some(3)], "main"));
+}
+
+#[test]
+fn resting_for_no_time_returns() {
+    rested(Duration::ZERO);
 }

@@ -97,3 +97,19 @@ fn every_failure_says_what_happened_and_what_to_do() {
     assert_eq!(damaged, "x is damaged: delete the store folder and sync again, as it holds derived data only");
     assert_eq!(Failure::Refused { path, reason: "no".to_owned() }.to_string(), "x: no");
 }
+
+#[test]
+fn erasing_a_folder_removes_everything_under_it_and_a_missing_folder_is_fine() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, _) = disk();
+    let target = folder.path().join("gone");
+    let deep = target.join("below");
+    std::fs::create_dir_all(&deep)?;
+    disk.write(&deep.join("file.bin"), b"bytes")?;
+    disk.write(&folder.path().join("kept.bin"), b"bytes")?;
+    disk.erase(&target)?;
+    assert!(!target.exists());
+    assert!(folder.path().join("kept.bin").exists());
+    disk.erase(&target)?;
+    Ok(())
+}

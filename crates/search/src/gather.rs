@@ -98,7 +98,12 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> Words {
         for (scope, held) in asked.held.iter().enumerate() {
             for (number, part) in held.snapshot.parts().iter().enumerate() {
                 let (collection, query, part) = (Arc::clone(&held.collection), Arc::clone(query), part.clone());
-                places.push(Place { phrasing, scope: thin(scope), part: thin(number), collection: Arc::clone(&collection) });
+                places.push(Place {
+                    phrasing,
+                    scope: thin(scope),
+                    part: thin(number),
+                    collection: Arc::clone(&collection),
+                });
                 loading.push(Box::new(move || lists(&collection, &part, &query, deadline)));
             }
         }

@@ -13,8 +13,11 @@ const READ: [&str; 2] = ["pointers", "size"];
 const SYNC: [&str; 3] = ["collections", "wait", "patience_s"];
 
 pub(crate) fn decoded(name: &str, body: &[u8]) -> Result<Call, String> {
-    let value: Value =
-        if body.iter().all(u8::is_ascii_whitespace) { json!({}) } else { serde_json::from_slice(body).map_err(|error| format!("the request is not JSON: {error}"))? };
+    let value: Value = if body.iter().all(u8::is_ascii_whitespace) {
+        json!({})
+    } else {
+        serde_json::from_slice(body).map_err(|error| format!("the request is not JSON: {error}"))?
+    };
     from(name, &value)
 }
 
@@ -43,7 +46,8 @@ pub(crate) fn from(name: &str, value: &Value) -> Result<Call, String> {
                 Some("nothing") => Wait::Nothing,
                 Some(other) => return Err(format!("`wait` is `{other}`: give words, meaning or nothing")),
             };
-            let patience = number(object, "patience_s", MOST_PATIENCE.as_secs())?.map_or(Duration::from_secs(50), Duration::from_secs);
+            let patience = number(object, "patience_s", MOST_PATIENCE.as_secs())?
+                .map_or(Duration::from_secs(50), Duration::from_secs);
             Ok(Call::Sync(Syncing { collections: texts(object, "collections")?, wait, patience }))
         }
         "collections" => keyed(value, &[], &at).map(|_| Call::Collections),

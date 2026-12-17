@@ -40,8 +40,11 @@ pub fn search(
     let meant = meant(&asked, encoder, &request.queries);
     let found = clock.now();
     let lists = words.found.iter().zip(&meant.found).map(|(words, meant)| {
-        let candidates =
-            if meant.candidates.is_empty() { words.candidates.clone() } else { fused(&[&words.candidates, &meant.candidates]) };
+        let candidates = if meant.candidates.is_empty() {
+            words.candidates.clone()
+        } else {
+            fused(&[&words.candidates, &meant.candidates])
+        };
         spans(&asked, &candidates)
     });
     let turned = interleaved(lists.collect());
