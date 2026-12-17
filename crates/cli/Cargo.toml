@@ -13,17 +13,15 @@ path = "src/main.rs"
 [dependencies]
 clap = { workspace = true }
 mimalloc = { workspace = true }
-serde_json = { workspace = true }
 sift-core = { workspace = true }
-sift-encode = { workspace = true }
 sift-model = { workspace = true }
-sift-index = { workspace = true }
 sift-sched = { workspace = true }
-sift-search = { workspace = true }
+sift-serve = { workspace = true }
 sift-store = { workspace = true }
 sift-sync = { workspace = true }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 sift-testkit = { workspace = true }
 tempfile = { workspace = true }
 

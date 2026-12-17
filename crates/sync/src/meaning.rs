@@ -11,7 +11,7 @@ use sift_index::scan::covered;
 use sift_index::snapshot::Opened;
 use sift_index::vectors::vectored;
 use sift_sched::chain::{By, Chain, Emit, Report as Stage, Spec};
-use sift_sched::pool::{Pool, beside};
+use sift_sched::pool::{Pool, alongside};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, vector_name};
 
@@ -90,8 +90,8 @@ pub fn encoded(
             chain.feed(0, Work { segment, first, count, texts: Vec::new(), ids: Vec::new() }, 1);
         }
     }
-    let published = beside(
-        || taken(&run, &chain),
+    let (_, published) = alongside(
+        vec![|| taken(&run, &chain)],
         || {
             let mut published = Ok(());
             while published.is_ok() && !chain.wait_dry(every) {

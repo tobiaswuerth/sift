@@ -134,11 +134,20 @@ impl Drop for Pool {
     }
 }
 
-pub fn beside<R>(run: impl FnOnce() + Send, main: impl FnOnce() -> R) -> R {
+pub fn alongside<T: Send, R>(jobs: Vec<impl FnOnce() -> T + Send>, main: impl FnOnce() -> R) -> (Vec<Option<T>>, R) {
     thread::scope(|scope| {
-        scope.spawn(run);
-        main()
+        let handles: Vec<_> = jobs.into_iter().map(|job| scope.spawn(job)).collect();
+        let kept = main();
+        (handles.into_iter().map(|handle| handle.join().ok()).collect(), kept)
     })
+}
+
+pub fn rested(span: Duration) {
+    thread::sleep(span);
+}
+
+pub fn spawned(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Result<JoinHandle<()>> {
+    thread::Builder::new().name(name.to_owned()).spawn(run)
 }
 
 fn finished<T>(shared: &(Mutex<Slots<T>>, Condvar), place: usize, value: T) {

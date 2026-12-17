@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
 use sift_sched::chain::{By, Emit, Run, Spec, Tally};
-use sift_sched::pool::{Job, Pool, beside, cores};
+use sift_sched::pool::{Job, Pool, alongside, cores, spawned};
 use sift_store::disk::SystemClock;
 use sift_testkit::clock::{Still, until};
 
@@ -175,12 +175,32 @@ fn bulk_work_waits_while_a_request_lives() -> Tested {
 }
 
 #[test]
-fn work_beside_runs_on_another_thread_while_the_caller_goes_on() -> Tested {
+fn work_alongside_runs_on_other_threads_while_the_caller_goes_on() -> Tested {
     let (sender, receiver) = std::sync::mpsc::channel();
-    let aside = move || {
-        sender.send(std::thread::current().id()).ok();
-    };
-    let other = beside(aside, || receiver.recv_timeout(Duration::from_secs(5)))?;
-    assert_ne!(other, std::thread::current().id());
+    let jobs: Vec<_> = (0..3)
+        .map(|number| {
+            let sender = sender.clone();
+            move || {
+                sender.send(std::thread::current().id()).ok();
+                number * 2
+            }
+        })
+        .collect();
+    let (done, others) = alongside(jobs, || {
+        (0..3).map(|_| receiver.recv_timeout(Duration::from_secs(5))).collect::<Result<Vec<_>, _>>()
+    });
+    assert_eq!(done, [Some(0), Some(2), Some(4)]);
+    assert!(others?.iter().all(|other| *other != std::thread::current().id()));
+    Ok(())
+}
+
+#[test]
+fn a_spawned_thread_carries_its_name() -> Tested {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let handle = spawned("sift-named", move || {
+        sender.send(std::thread::current().name().map(str::to_owned)).ok();
+    })?;
+    handle.join().map_err(|_| "the thread panicked")?;
+    assert_eq!(receiver.recv_timeout(Duration::from_secs(5))?, Some("sift-named".to_owned()));
     Ok(())
 }

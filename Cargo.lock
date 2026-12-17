@@ -1405,6 +1405,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",
@@ -1437,11 +1439,9 @@ dependencies = [
  "mimalloc",
  "serde_json",
  "sift-core",
- "sift-encode",
- "sift-index",
  "sift-model",
  "sift-sched",
- "sift-search",
+ "sift-serve",
  "sift-store",
  "sift-sync",
  "sift-testkit",
@@ -1535,6 +1535,22 @@ dependencies = [
  "sift-store",
  "sift-sync",
  "sift-testkit",
+]
+
+[[package]]
+name = "sift-serve"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "serde_json",
+ "sift-core",
+ "sift-encode",
+ "sift-index",
+ "sift-model",
+ "sift-sched",
+ "sift-search",
+ "sift-store",
+ "sift-sync",
 ]
 
 [[package]]

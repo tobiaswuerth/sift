@@ -1,0 +1,141 @@
+use std::error::Error;
+use std::io::Write;
+use std::path::{PathBuf, absolute};
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::Deadline;
+use sift_model::package::Package;
+use sift_sched::pool::{cores, rested};
+use sift_serve::door::token;
+use sift_serve::engine::{Engine, Options};
+use sift_serve::home::{Config, Home, Remote, Source, named};
+use sift_serve::host::Host;
+use sift_serve::json::object;
+use sift_store::failure::Failure;
+use sift_store::lock::Lock;
+use sift_sync::folder::Folder;
+
+const DEADLINE: Duration = Duration::from_millis(100);
+const ALONE: Duration = Duration::from_secs(1);
+const LOADING: Duration = Duration::from_secs(600);
+const RESTING: Duration = Duration::from_secs(3600);
+
+pub(crate) enum Change {
+    Add { name: String, folder: Option<PathBuf>, remote: Option<String>, token: Option<String>, collection: Option<String> },
+    Remove { name: String },
+    Model { folder: Option<PathBuf>, worker: Option<String>, none: bool },
+    Door { listen: Option<String>, off: bool },
+}
+
+pub(crate) fn home_folder(given: Option<PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
+    let set = std::env::var_os("SIFT4_HOME").filter(|value| !value.is_empty()).map(PathBuf::from);
+    let data = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else {
+        let shared = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share"));
+        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or(shared)
+    };
+    let fallback = data.filter(|data| data.is_absolute()).map(|data| data.join("sift4"));
+    let folder = given.or(set).or(fallback).ok_or("no home folder is known: give --home or set SIFT4_HOME")?;
+    Ok(absolute(folder)?)
+}
+
+pub(crate) fn options(hosting: bool) -> Result<Options, Box<dyn Error>> {
+    let program = std::env::current_exe()?.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
+    let (deadline, patience) = if hosting { (DEADLINE, Duration::ZERO) } else { (ALONE, LOADING) };
+    Ok(Options { program, deadline, patience, threads: cores() })
+}
+
+pub(crate) fn changed(home: &Home, change: Change) -> Result<(String, bool), Box<dyn Error>> {
+    let (mut config, _) = home.read()?;
+    let shown = match change {
+        Change::Add { name, folder, remote, token, collection } => added(&mut config, &name, (folder, remote, token, collection))?,
+        Change::Remove { name } => return removed(home, &mut config, &name),
+        Change::Model { folder, worker, none } => modelled(home, &mut config, folder.filter(|_| !none), worker)?,
+        Change::Door { listen, off } => opened(&mut config, listen.filter(|_| !off))?,
+    };
+    home.write(&config)?;
+    Ok((shown, true))
+}
+
+type Given = (Option<PathBuf>, Option<String>, Option<String>, Option<String>);
+
+fn added(config: &mut Config, name: &str, given: Given) -> Result<String, Box<dyn Error>> {
+    named(name)?;
+    if config.collections.contains_key(name) {
+        return Err(format!("a collection `{name}` exists already: remove it first, or pick another name").into());
+    }
+    let source = match given {
+        (Some(folder), None, None, None) => {
+            let folder = absolute(folder)?;
+            Folder::present(&folder)?;
+            Source::Folder(folder)
+        }
+        (None, Some(address), Some(token), collection) => {
+            let collection = collection.unwrap_or_else(|| name.to_owned());
+            named(&collection)?;
+            Source::Remote(Remote { address, token, collection })
+        }
+        _ => return Err("give a FOLDER, or --remote HOST:PORT with --token TOKEN".into()),
+    };
+    let from = match &source {
+        Source::Folder(folder) => folder.to_string_lossy().into_owned(),
+        Source::Remote(remote) => format!("{} at {}", remote.collection, remote.address),
+    };
+    config.collections.insert(name.to_owned(), source);
+    Ok(object(&[("added", Some(name)), ("source", Some(&from)), ("next", Some(&format!("sift sync {name}")))]))
+}
+
+fn removed(home: &Home, config: &mut Config, name: &str) -> Result<(String, bool), Box<dyn Error>> {
+    if config.collections.remove(name).is_none() {
+        return Err(format!("there is no collection `{name}`").into());
+    }
+    home.write(config)?;
+    let erased = match Lock::hold(&home.folder) {
+        Ok(_lock) => home.erase(name).map(|()| "now"),
+        Err(Failure::Owned(_)) => Ok("when the running engine starts next"),
+        Err(failure) => Err(failure.to_string()),
+    };
+    Ok((object(&[("removed", Some(name)), ("store_erased", Some(erased?))]), true))
+}
+
+fn modelled(home: &Home, config: &mut Config, folder: Option<PathBuf>, worker: Option<String>) -> Result<String, Box<dyn Error>> {
+    let Some(folder) = folder else {
+        config.model = None;
+        config.worker = None;
+        return Ok(object(&[("model", None)]));
+    };
+    let folder = absolute(folder)?;
+    let package = Package::open(home.files.as_ref(), &folder, Deadline::within(home.clock.as_ref(), LOADING))?;
+    config.model = Some(folder.clone());
+    config.worker = worker;
+    let width = package.recipe.width.to_string();
+    Ok(object(&[("model", Some(&folder.to_string_lossy())), ("width", Some(&width)), ("worker", config.worker.as_deref())]))
+}
+
+fn opened(config: &mut Config, listen: Option<String>) -> Result<String, Box<dyn Error>> {
+    match listen {
+        None => {
+            config.listen = None;
+            config.token = None;
+        }
+        Some(listen) => {
+            config.listen = Some(listen);
+            config.token = Some(config.token.take().map_or_else(token, Ok)?);
+        }
+    }
+    let next = config.listen.is_some().then_some("restart `sift serve` to open it");
+    Ok(object(&[("listen", config.listen.as_deref()), ("token", config.token.as_deref()), ("next", next)]))
+}
+
+pub(crate) fn served(home: &Home) -> Result<(String, bool), Box<dyn Error>> {
+    let engine = Arc::new(Engine::open(home.clone(), options(true)?)?);
+    let host = Host::open(&engine)?;
+    let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());
+    let folder = home.folder.display();
+    writeln!(std::io::stderr(), "sift: serving {folder}; network door {network}; stop with Ctrl+C").ok();
+    loop {
+        rested(RESTING);
+    }
+}

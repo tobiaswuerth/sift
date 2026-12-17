@@ -8,7 +8,7 @@ use sift_search::search;
 use sift_store::failure::Failure;
 use sift_sync::meaning::{Meaning, encoded};
 
-use crate::kit::Kit;
+use crate::kit::{Kit, NO_MODEL};
 
 /// Adds vectors to the passages the kit's last sync indexed.
 pub fn encode(kit: &Kit, encoder: &Arc<dyn Encoder>, every: Duration) -> Result<Meaning, Failure> {
@@ -18,5 +18,5 @@ pub fn encode(kit: &Kit, encoder: &Arc<dyn Encoder>, every: Duration) -> Result<
 /// Searches the kit's collection by words and, with an encoder, by meaning.
 pub fn meant(kit: &Kit, query: &str, size: usize, encoder: Option<&Arc<dyn Encoder>>) -> Result<Answer, Refusal> {
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    search(&kit.pool, &kit.collection, &Request { query: query.to_owned(), size }, deadline, encoder)
+    search(&kit.pool, &kit.scopes(), &Request::one(query, size), deadline, encoder.ok_or(NO_MODEL))
 }

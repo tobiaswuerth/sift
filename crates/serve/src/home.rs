@@ -1,0 +1,125 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::{Clock, Deadline};
+use sift_store::failure::Failure;
+use sift_store::files::Files;
+
+use crate::json::config::{parsed, printed};
+
+pub const CONFIG: &str = "sift.json";
+const DRAFT: &str = ".new";
+const STORES: &str = "stores";
+const OWN: [&str; 4] = ["LOCK", "door.json", "door.json.new", STORES];
+const MOST_NAME: usize = 64;
+const PATIENCE: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Remote {
+    pub address: String,
+    pub token: String,
+    pub collection: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    Folder(PathBuf),
+    Remote(Remote),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Config {
+    pub model: Option<PathBuf>,
+    pub worker: Option<String>,
+    pub listen: Option<String>,
+    pub token: Option<String>,
+    pub collections: BTreeMap<String, Source>,
+}
+
+#[derive(Clone)]
+pub struct Home {
+    pub folder: PathBuf,
+    pub files: Arc<dyn Files>,
+    pub clock: Arc<dyn Clock>,
+}
+
+impl Home {
+    #[must_use]
+    pub fn new(folder: &Path, files: Arc<dyn Files>, clock: Arc<dyn Clock>) -> Self {
+        Self { folder: folder.to_owned(), files, clock }
+    }
+
+    pub fn read(&self) -> Result<(Config, Vec<u8>), String> {
+        let Some(bytes) = self.get(CONFIG)? else {
+            let held = self.files.list(&self.folder).map_err(|failure| failure.to_string())?;
+            if let Some(foreign) = held.iter().find(|name| !OWN.contains(&name.as_str()) && !name.starts_with(CONFIG)) {
+                return Err(format!("it holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder"));
+            }
+            return Ok((Config::default(), Vec::new()));
+        };
+        let config = parsed(&bytes).map_err(|fault| format!("{}: {fault}", self.folder.join(CONFIG).display()))?;
+        Ok((config, bytes))
+    }
+
+    pub fn write(&self, config: &Config) -> Result<(), String> {
+        self.put(CONFIG, &printed(config))
+    }
+
+    pub fn get(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
+        let path = self.folder.join(name);
+        let bytes = match self.files.length(&path) {
+            Err(Failure::Missing(_)) => return Ok(None),
+            length => {
+                let deadline = Deadline::within(self.clock.as_ref(), PATIENCE);
+                length.and_then(|length| self.files.read(&path, 0, length, deadline))
+            }
+        };
+        bytes.map(Some).map_err(|failure| failure.to_string())
+    }
+
+    pub fn put(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let (draft, path) = (self.folder.join(format!("{name}{DRAFT}")), self.folder.join(name));
+        let cleared = match self.files.remove(&draft) {
+            Ok(()) | Err(Failure::Missing(_)) => Ok(()),
+            Err(failure) => Err(failure),
+        };
+        let written = cleared.and_then(|()| self.files.write(&draft, bytes)).and_then(|()| self.files.rename(&draft, &path));
+        written.map_err(|failure| failure.to_string())
+    }
+
+    pub fn drop_file(&self, name: &str) -> Result<(), String> {
+        match self.files.remove(&self.folder.join(name)) {
+            Ok(()) | Err(Failure::Missing(_)) => Ok(()),
+            Err(failure) => Err(failure.to_string()),
+        }
+    }
+
+    #[must_use]
+    pub fn store(&self, name: &str) -> PathBuf {
+        self.folder.join(STORES).join(name)
+    }
+
+    pub fn stores(&self) -> Result<Vec<String>, String> {
+        self.files.list(&self.folder.join(STORES)).map_err(|failure| failure.to_string())
+    }
+
+    pub fn erase(&self, name: &str) -> Result<(), String> {
+        named(name)?;
+        self.files.erase(&self.store(name)).map_err(|failure| failure.to_string())
+    }
+}
+
+pub fn named(name: &str) -> Result<(), String> {
+    let letters = name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte));
+    let leading = name.bytes().next().is_some_and(|byte| byte.is_ascii_alphanumeric());
+    if letters && leading && name.len() <= MOST_NAME {
+        Ok(())
+    } else {
+        Err(format!(
+            "`{name}` cannot name a collection: use up to {MOST_NAME} lower-case letters, digits, - and _, starting \
+             with a letter or digit"
+        ))
+    }
+}

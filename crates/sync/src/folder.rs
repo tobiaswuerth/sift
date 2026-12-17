@@ -17,6 +17,14 @@ impl Folder {
     pub const fn new(root: PathBuf) -> Self {
         Self { root }
     }
+
+    pub fn present(root: &std::path::Path) -> Result<(), Failure> {
+        if checked(fs::metadata(root), root)?.is_dir() {
+            Ok(())
+        } else {
+            Err(Failure::Refused { path: root.to_owned(), reason: "is a file, not a folder".to_owned() })
+        }
+    }
 }
 
 impl Source for Folder {

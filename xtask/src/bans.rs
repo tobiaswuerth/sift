@@ -70,7 +70,7 @@ pub const BANS: &[Ban] = &[
     Ban {
         pattern: "serde_json",
         within: "crates/",
-        owners: &["crates/sync/src/records.rs", "crates/cli/src/shown.rs", "crates/model/src/package.rs"],
+        owners: &["crates/sync/src/records.rs", "crates/serve/src/json/", "crates/model/src/package.rs"],
         instead: CONTAINED,
     },
 ];
@@ -89,5 +89,6 @@ pub fn faults(sources: &[Source], bans: &[Ban]) -> Vec<String> {
 }
 
 fn applies(ban: &Ban, path: &str) -> bool {
-    path.starts_with(ban.within) && !ban.owners.contains(&path)
+    let owned = ban.owners.iter().any(|owner| *owner == path || (owner.ends_with('/') && path.starts_with(owner)));
+    path.starts_with(ban.within) && !owned
 }

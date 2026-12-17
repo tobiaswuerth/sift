@@ -1,13 +1,32 @@
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::query::Refused;
+use sift_index::collection::Collection;
 use sift_store::failure::Failure;
+
+pub const MOST_PHRASINGS: usize = 20;
+pub const MOST_QUERY: usize = 2_000;
+pub const MOST_SIZE: usize = 1_000_000;
+
+#[derive(Clone)]
+pub struct Scope {
+    pub name: String,
+    pub collection: Arc<Collection>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
-    pub query: String,
+    pub queries: Vec<String>,
     pub size: usize,
+}
+
+impl Request {
+    #[must_use]
+    pub fn one(query: &str, size: usize) -> Self {
+        Self { queries: vec![query.to_owned()], size }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +35,7 @@ pub struct Hit {
     pub under: String,
     pub text: String,
     pub copies: Vec<String>,
+    pub phrasings: Vec<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -25,6 +45,21 @@ pub struct Answer {
     pub more: u64,
     pub partial: Option<String>,
     pub steps: Vec<(&'static str, Duration)>,
+}
+
+impl Answer {
+    pub fn place(&mut self, budget: &mut usize, hit: Hit) {
+        let cost = hit.at.len() + hit.under.len() + hit.text.len();
+        if !hit.text.is_empty() && cost <= *budget {
+            *budget -= cost;
+            self.hits.push(hit);
+        } else if hit.at.len() <= *budget {
+            *budget -= hit.at.len();
+            self.left_out.push(hit.at);
+        } else {
+            self.more += 1;
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +75,7 @@ pub enum Refusal {
     Store(Failure),
     Pointer(String),
     Unknown(String),
+    Request(String),
 }
 
 impl fmt::Display for Refusal {
@@ -48,11 +84,12 @@ impl fmt::Display for Refusal {
             Self::Query(refused) => refused.fmt(formatter),
             Self::Store(failure) => failure.fmt(formatter),
             Self::Pointer(pointer) => {
-                write!(formatter, "`{pointer}` names no lines: write a pointer as path:first-last")
+                write!(formatter, "`{pointer}` names no lines: write a pointer as collection/path:first-last")
             }
             Self::Unknown(path) => {
-                write!(formatter, "no document `{path}` is held: take the path from a search hit")
+                write!(formatter, "no document `{path}` is held: take the pointer from a search hit")
             }
+            Self::Request(what) => formatter.write_str(what),
         }
     }
 }
@@ -69,4 +106,18 @@ impl From<Failure> for Refusal {
     fn from(failure: Failure) -> Self {
         Self::Store(failure)
     }
+}
+
+pub fn checked(request: &Request) -> Result<(), Refusal> {
+    let refused = |what: String| Err(Refusal::Request(what));
+    if request.queries.is_empty() || request.queries.len() > MOST_PHRASINGS {
+        return refused(format!("give between 1 and {MOST_PHRASINGS} phrasings, not {}", request.queries.len()));
+    }
+    if let Some(long) = request.queries.iter().find(|query| query.len() > MOST_QUERY) {
+        return refused(format!("a phrasing holds {} characters: keep each under {MOST_QUERY}", long.len()));
+    }
+    if request.size > MOST_SIZE {
+        return refused(format!("size {} is past the largest answer, {MOST_SIZE} characters", request.size));
+    }
+    Ok(())
 }

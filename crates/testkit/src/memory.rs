@@ -148,4 +148,10 @@ impl Files for Memory {
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
         self.change(folder).map(|_| ())
     }
+
+    fn erase(&self, folder: &Path) -> Result<(), Failure> {
+        let mut state = self.change(folder)?;
+        state.files.retain(|path, _| !path.starts_with(folder));
+        Ok(())
+    }
 }

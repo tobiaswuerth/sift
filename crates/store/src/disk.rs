@@ -87,6 +87,13 @@ impl Files for Disk {
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
         checked(settled(folder), folder)
     }
+
+    fn erase(&self, folder: &Path) -> Result<(), Failure> {
+        match fs::remove_dir_all(folder) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            erased => checked(erased, folder),
+        }
+    }
 }
 
 pub fn checked<T>(result: io::Result<T>, path: &Path) -> Result<T, Failure> {

@@ -14,6 +14,7 @@ pub trait Files: Send + Sync {
     fn remove(&self, path: &Path) -> Result<(), Failure>;
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure>;
     fn settle(&self, folder: &Path) -> Result<(), Failure>;
+    fn erase(&self, folder: &Path) -> Result<(), Failure>;
 }
 
 #[derive(Clone, Copy)]

@@ -1,85 +1,114 @@
-mod shown;
+mod settle;
 
 use std::error::Error;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Duration;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use mimalloc::MiMalloc;
-use sift_core::passages::Policy;
-use sift_core::time::{Clock, Deadline};
-use sift_encode::Encoder;
-use sift_encode::worker::Worker;
-use sift_index::collection::Collection;
-use sift_model::package::Package;
-use sift_sched::pool::{Pool, cores};
-use sift_search::answer::Request;
-use sift_search::read::read;
-use sift_search::search;
+use sift_core::time::Clock;
+use sift_serve::call::{Call, MOST_PATIENCE, Reading, Searched, Syncing, Wait};
+use sift_serve::client::Caller;
+use sift_serve::home::Home;
+use sift_serve::json::{faulted, pretty};
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::files::Files;
-use sift_store::lock::Lock;
-use sift_sync::folder::Folder;
-use sift_sync::meaning::encoded;
-use sift_sync::{Plan, ROOMS, sync};
+
+use crate::settle::{Change, changed, home_folder, options, served};
 
 #[global_allocator]
 static ALLOCATOR: MiMalloc = MiMalloc;
 
-const DEADLINE: Duration = Duration::from_millis(100);
-const SEGMENT_ROWS: usize = 1 << 15;
-const EVERY: Duration = Duration::from_secs(2);
-const ATTACH: Duration = Duration::from_secs(30);
-const LOADING: Duration = Duration::from_secs(600);
-
 #[derive(Parser)]
-#[command(name = "sift", version, about = "Indexes documents and answers retrieval calls by their words")]
+#[command(name = "sift", version, about = "Indexes documents and answers retrieval calls by their words and their meaning")]
 struct Arguments {
-    #[arg(long, help = "The folder that holds the store")]
-    store: PathBuf,
-    #[arg(long, help = "The folder of the embedding model; without it only words are searched")]
-    model: Option<PathBuf>,
-    #[arg(
-        long,
-        help = "A model worker on another machine, as token@host:port; the model folder is still needed for its tokenizer"
-    )]
-    worker: Option<String>,
+    #[arg(long, global = true, help = "The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)")]
+    home: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum Until {
+    Words,
+    Meaning,
+}
+
 #[derive(Subcommand)]
 enum Command {
-    #[command(about = "Bring the store in line with a folder of documents")]
+    #[command(about = "Add a collection: a folder of documents, or a collection another sift serves")]
+    Add {
+        name: String,
+        #[arg(help = "The folder whose documents the collection holds")]
+        folder: Option<PathBuf>,
+        #[arg(long, help = "Another sift's network door, as host:port")]
+        remote: Option<String>,
+        #[arg(long, help = "The token that door asks for")]
+        token: Option<String>,
+        #[arg(long = "as", help = "The collection's name over there (default: the same name)")]
+        collection: Option<String>,
+    },
+    #[command(about = "Remove a collection and its derived data")]
+    Remove { name: String },
+    #[command(about = "Set the embedding model that encodes passages for search by meaning")]
+    Model {
+        #[arg(help = "The model folder: config.json, tokenizer.json, model.safetensors")]
+        folder: Option<PathBuf>,
+        #[arg(long, help = "Run it on another machine's sift-model, as token@host:port")]
+        worker: Option<String>,
+        #[arg(long, help = "Search by words only")]
+        none: bool,
+    },
+    #[command(about = "Open a network door to this home for other machines, with a token")]
+    Door {
+        #[arg(help = "The address to listen on, as host:port")]
+        listen: Option<String>,
+        #[arg(long, help = "Close the network door")]
+        off: bool,
+    },
+    #[command(about = "List the collections")]
+    Collections,
+    #[command(about = "Bring collections in line with their sources")]
     Sync {
-        #[arg(help = "The folder to index")]
-        source: PathBuf,
+        #[arg(help = "The collections to sync (default: all)")]
+        names: Vec<String>,
+        #[arg(long, value_enum, default_value = "meaning", help = "Return once found by words, or by meaning too")]
+        wait: Until,
     },
     #[command(about = "Find the spans that match a query")]
     Search {
-        #[arg(help = "Words to find; -word leaves out what holds it")]
-        query: String,
+        #[arg(required = true, help = "Words to find; -word leaves out what holds it")]
+        query: Vec<String>,
+        #[arg(long, help = "Another phrasing, searched together with the first")]
+        also: Vec<String>,
+        #[arg(long = "in", help = "Search only this collection")]
+        collections: Vec<String>,
         #[arg(long, default_value_t = 4000, help = "The most characters the answer may hold")]
         size: usize,
     },
-    #[command(about = "Read lines of a document")]
+    #[command(about = "Read lines of documents")]
     Read {
-        #[arg(help = "A pointer from a hit: path:first-last")]
-        pointer: String,
+        #[arg(required = true, help = "Pointers from hits: collection/path:first-last")]
+        pointers: Vec<String>,
         #[arg(long, default_value_t = 4000, help = "The most characters the answer may hold")]
         size: usize,
     },
-    #[command(about = "Show what the store holds")]
+    #[command(about = "Show the home's collections, model and doors in detail")]
     Status,
+    #[command(about = "Run the engine in the foreground and keep its model loaded")]
+    Serve,
+    #[command(about = "Answer an agent over standard input and output (Model Context Protocol)")]
+    Mcp,
 }
 
 fn main() -> ExitCode {
     match run(Arguments::parse()) {
         Ok((shown, whole)) => {
-            writeln!(std::io::stdout(), "{shown}").ok();
+            if !shown.is_empty() {
+                writeln!(std::io::stdout(), "{shown}").ok();
+            }
             if whole { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
         Err(error) => {
@@ -92,57 +121,35 @@ fn main() -> ExitCode {
 fn run(arguments: Arguments) -> Result<(String, bool), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files: Arc<dyn Files> = Arc::new(Disk::new(Arc::clone(&clock)));
-    let _lock = Lock::hold(&arguments.store)?;
-    let collection = Arc::new(Collection::open(Arc::clone(&files), Arc::clone(&clock), &arguments.store)?);
-    let encoder = || {
-        arguments
-            .model
-            .as_deref()
-            .map(|model| started(files.as_ref(), clock.as_ref(), (model, arguments.worker.as_deref())))
-            .transpose()
+    let home = Home::new(&home_folder(arguments.home)?, files, clock);
+    let call = match arguments.command {
+        Command::Add { name, folder, remote, token, collection } => {
+            return changed(&home, Change::Add { name, folder, remote, token, collection });
+        }
+        Command::Remove { name } => return changed(&home, Change::Remove { name }),
+        Command::Model { folder, worker, none } => return changed(&home, Change::Model { folder, worker, none }),
+        Command::Door { listen, off } => return changed(&home, Change::Door { listen, off }),
+        Command::Serve => return served(&home),
+        Command::Mcp => {
+            let caller = Arc::new(Caller::new(home, options(true)?));
+            sift_serve::mcp::served(&caller, &mut std::io::stdin().lock(), Box::new(std::io::stdout()))?;
+            return Ok((String::new(), true));
+        }
+        Command::Collections => Call::Collections,
+        Command::Status => Call::Status,
+        Command::Sync { names, wait } => {
+            let wait = match wait {
+                Until::Words => Wait::Words,
+                Until::Meaning => Wait::Meaning,
+            };
+            Call::Sync(Syncing { collections: names, wait, patience: MOST_PATIENCE })
+        }
+        Command::Search { query, also, collections, size } => {
+            let queries = std::iter::once(query.join(" ")).chain(also).collect();
+            Call::Search(Searched { queries, collections, size, deadline: None })
+        }
+        Command::Read { pointers, size } => Call::Read(Reading { pointers, size }),
     };
-    let pool = Pool::start(cores(), Arc::clone(&clock))?;
-    match arguments.command {
-        Command::Sync { source } => {
-            let name = source.to_string_lossy().into_owned();
-            let held = collection.snapshot().manifest().source.clone();
-            if !held.is_empty() && held != name {
-                return Err(
-                    format!("this store holds {held}: sync that folder, or give {name} a store of its own").into()
-                );
-            }
-            let plan =
-                Plan { policy: Policy::STANDARD, segment_rows: SEGMENT_ROWS, every: EVERY, rooms: ROOMS, source: name };
-            let report = sync(&pool, &collection, Arc::new(Folder::new(source)), plan)?;
-            let meaning = encoder()?.map(|encoder| encoded(&pool, &collection, &encoder, ATTACH)).transpose()?;
-            let whole = report.failed.is_empty() && meaning.as_ref().is_none_or(|meaning| meaning.failed.is_none());
-            Ok((shown::report(&report, meaning.as_ref()), whole))
-        }
-        Command::Search { query, size } => {
-            let deadline = Deadline::within(clock.as_ref(), DEADLINE);
-            let encoder = encoder()?;
-            let deadline = if encoder.is_some() { Deadline::within(clock.as_ref(), LOADING) } else { deadline };
-            let answer = search(&pool, &collection, &Request { query, size }, deadline, encoder.as_ref())?;
-            Ok((shown::answer(&answer), true))
-        }
-        Command::Read { pointer, size } => {
-            let deadline = Deadline::within(clock.as_ref(), DEADLINE);
-            Ok((shown::lines(&read(&collection, &pointer, size, deadline)?), true))
-        }
-        Command::Status => Ok((shown::status(&collection.snapshot()), true)),
-    }
-}
-
-fn started(
-    files: &dyn Files,
-    clock: &dyn Clock,
-    (model, remote): (&std::path::Path, Option<&str>),
-) -> Result<Arc<dyn Encoder>, Box<dyn Error>> {
-    let package = Package::open(files, model, Deadline::within(clock, LOADING))?;
-    if let Some(remote) = remote {
-        let (token, address) = remote.split_once('@').ok_or("write the worker as token@host:port")?;
-        return Ok(Arc::new(Worker::joined(address, token, &package)?));
-    }
-    let beside = std::env::current_exe()?.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
-    Ok(Arc::new(Worker::start(&beside, &package)?))
+    let answered = Caller::new(home, options(false)?).call(&call)?;
+    Ok((pretty(&answered), !faulted(&answered)))
 }

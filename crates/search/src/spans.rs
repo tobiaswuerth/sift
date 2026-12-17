@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
-use sift_core::num::at;
-use sift_index::snapshot::{Part, Snapshot};
+use sift_index::snapshot::Part;
 
-use crate::gather::Candidate;
+use crate::gather::{Asked, Candidate};
 
 pub(crate) struct Span<'a> {
     pub(crate) part: &'a Part,
+    pub(crate) scope: u32,
     pub(crate) number: u32,
     pub(crate) content: u32,
     pub(crate) first_line: u32,
@@ -15,17 +15,23 @@ pub(crate) struct Span<'a> {
     last_row: u32,
 }
 
-pub(crate) fn spans<'a>(snapshot: &'a Snapshot, candidates: &[Candidate]) -> Vec<Span<'a>> {
+impl Span<'_> {
+    pub(crate) const fn document(&self) -> (u32, u32, u32) {
+        (self.scope, self.number, self.content)
+    }
+}
+
+pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Vec<Span<'a>> {
     let mut ordered = candidates.to_vec();
-    ordered.sort_by(|one, other| one.part.cmp(&other.part).then(one.row.cmp(&other.row)));
+    ordered.sort_by_key(Candidate::place);
     let mut spans: Vec<Span<'a>> = Vec::new();
     let placed = ordered.iter().filter_map(|candidate| {
-        let part = snapshot.parts().get(at(candidate.part))?;
+        let part = asked.part(candidate.scope, candidate.part)?;
         Some((candidate, part, part.opened.lexicon.place(candidate.row)?))
     });
     for (candidate, part, place) in placed {
         let joins = |span: &&mut Span<'a>| {
-            span.number == candidate.part && span.content == place.content && span.last_row + 1 == candidate.row
+            span.document() == (candidate.scope, candidate.part, place.content) && span.last_row + 1 == candidate.row
         };
         if let Some(span) = spans.last_mut().filter(joins) {
             span.last_line = span.last_line.max(place.last_line);
@@ -34,6 +40,7 @@ pub(crate) fn spans<'a>(snapshot: &'a Snapshot, candidates: &[Candidate]) -> Vec
         } else {
             spans.push(Span {
                 part,
+                scope: candidate.scope,
                 number: candidate.part,
                 content: place.content,
                 first_line: place.first_line,
@@ -44,16 +51,49 @@ pub(crate) fn spans<'a>(snapshot: &'a Snapshot, candidates: &[Candidate]) -> Vec
         }
     }
     spans.sort_by(|one, other| {
-        let by_place = one.number.cmp(&other.number).then(one.first_line.cmp(&other.first_line));
+        let by_place = one.document().cmp(&other.document()).then(one.first_line.cmp(&other.first_line));
         other.score.total_cmp(&one.score).then(by_place)
     });
-    let mut met: HashMap<(u32, u32), usize> = HashMap::new();
+    let mut met: HashMap<(u32, u32, u32), usize> = HashMap::new();
     let mut ranked: Vec<(usize, Span<'a>)> = Vec::new();
     for span in spans {
-        let rank = met.entry((span.number, span.content)).or_default();
+        let rank = met.entry(span.document()).or_default();
         ranked.push((*rank, span));
         *rank += 1;
     }
     ranked.sort_by_key(|(rank, _)| *rank);
     ranked.into_iter().map(|(_, span)| span).collect()
+}
+
+pub(crate) struct Turned<'a> {
+    pub(crate) span: Span<'a>,
+    pub(crate) phrasings: Vec<u32>,
+}
+
+pub(crate) fn interleaved<'a>(lists: Vec<Vec<Span<'a>>>) -> Vec<Turned<'a>> {
+    let longest = lists.iter().map(Vec::len).max().unwrap_or(0);
+    let mut queues: Vec<std::vec::IntoIter<Span<'a>>> = lists.into_iter().map(Vec::into_iter).collect();
+    let mut turned: Vec<Turned<'a>> = Vec::new();
+    for _ in 0..longest {
+        for (phrasing, queue) in queues.iter_mut().enumerate() {
+            let Some(span) = queue.next() else { continue };
+            let phrasing = u32::try_from(phrasing).unwrap_or(u32::MAX);
+            let overlaps = |held: &&mut Turned<'a>| {
+                held.span.document() == span.document()
+                    && held.span.first_line <= span.last_line
+                    && span.first_line <= held.span.last_line
+            };
+            match turned.iter_mut().find(overlaps) {
+                Some(held) => {
+                    held.span.first_line = held.span.first_line.min(span.first_line);
+                    held.span.last_line = held.span.last_line.max(span.last_line);
+                    if !held.phrasings.contains(&phrasing) {
+                        held.phrasings.push(phrasing);
+                    }
+                }
+                None => turned.push(Turned { span, phrasings: vec![phrasing] }),
+            }
+        }
+    }
+    turned
 }

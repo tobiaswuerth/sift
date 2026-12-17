@@ -1,0 +1,65 @@
+use std::time::Duration;
+
+pub const MOST_POINTERS: usize = 20;
+pub const DEFAULT_SIZE: usize = 4_000;
+pub const MOST_PATIENCE: Duration = Duration::from_hours(24);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Wait {
+    Nothing,
+    #[default]
+    Words,
+    Meaning,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Searched {
+    pub queries: Vec<String>,
+    pub collections: Vec<String>,
+    pub size: usize,
+    pub deadline: Option<Duration>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reading {
+    pub pointers: Vec<String>,
+    pub size: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Syncing {
+    pub collections: Vec<String>,
+    pub wait: Wait,
+    pub patience: Duration,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Call {
+    Search(Searched),
+    Read(Reading),
+    Collections,
+    Sync(Syncing),
+    Status,
+}
+
+impl Call {
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Search(_) => "search",
+            Self::Read(_) => "read",
+            Self::Collections => "collections",
+            Self::Sync(_) => "sync",
+            Self::Status => "status",
+        }
+    }
+
+    #[must_use]
+    pub fn patience(&self) -> Duration {
+        match self {
+            Self::Sync(syncing) => syncing.patience,
+            Self::Search(searched) => searched.deadline.unwrap_or_default(),
+            Self::Read(_) | Self::Collections | Self::Status => Duration::ZERO,
+        }
+    }
+}
