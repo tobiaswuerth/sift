@@ -23,25 +23,15 @@ struct Flight {
 pub fn served(caller: &Arc<Caller>, input: &mut dyn BufRead, output: Box<dyn Write + Send>) -> io::Result<()> {
     let output: Output = Arc::new(Mutex::new(output));
     let flight = Arc::new(Flight::default());
-    loop {
-        let mut line = Vec::new();
-        if input.take(MOST_LINE).read_until(b'\n', &mut line)? == 0 {
-            break;
-        }
-        let text = String::from_utf8_lossy(&line);
-        let text = text.trim();
-        if text.is_empty() {
-            continue;
-        }
-        match incoming(text) {
-            Incoming::Called(id, call) => {
+    while let Some(line) = next(input)? {
+        match line.map(|text| incoming(&text)) {
+            Err(reason) => written(&output, &answer(&Incoming::Garbled(reason)).unwrap_or_default())?,
+            Ok(Incoming::Called(id, call)) => {
                 let mut count = locked(&flight.count);
                 if *count >= MOST_FLIGHT {
                     drop(count);
-                    written(
-                        &output,
-                        &tool_answer(&id, Err("too many calls at once: wait for an answer first".to_owned())),
-                    )?;
+                    let busy = Err("too many calls at once: wait for an answer first".to_owned());
+                    written(&output, &tool_answer(&id, busy))?;
                     continue;
                 }
                 *count += 1;
@@ -57,7 +47,7 @@ pub fn served(caller: &Arc<Caller>, input: &mut dyn BufRead, output: Box<dyn Wri
                     return Err(error);
                 }
             }
-            other => {
+            Ok(other) => {
                 if let Some(reply) = answer(&other) {
                     written(&output, &reply)?;
                 }
@@ -66,6 +56,33 @@ pub fn served(caller: &Arc<Caller>, input: &mut dyn BufRead, output: Box<dyn Wri
     }
     drop(awaited(&flight.landed, locked(&flight.count), DRAIN, |count| *count > 0));
     Ok(())
+}
+
+/// The next line that holds anything, or why it cannot be read; `None` at the end of the input.
+fn next(input: &mut dyn BufRead) -> io::Result<Option<Result<String, String>>> {
+    loop {
+        let mut line = Vec::new();
+        if input.take(MOST_LINE).read_until(b'\n', &mut line)? == 0 {
+            return Ok(None);
+        }
+        if !line.ends_with(b"\n") && u64::try_from(line.len()).is_ok_and(|length| length >= MOST_LINE) {
+            skipped(input)?;
+            return Ok(Some(Err("the line is longer than 8 MiB".to_owned())));
+        }
+        let text = String::from_utf8_lossy(&line).trim().to_owned();
+        if !text.is_empty() {
+            return Ok(Some(Ok(text)));
+        }
+    }
+}
+
+fn skipped(input: &mut dyn BufRead) -> io::Result<()> {
+    loop {
+        let mut rest = Vec::new();
+        if input.take(MOST_LINE).read_until(b'\n', &mut rest)? == 0 || rest.ends_with(b"\n") {
+            return Ok(());
+        }
+    }
 }
 
 fn landed(flight: &Flight) {

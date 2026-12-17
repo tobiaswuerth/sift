@@ -116,6 +116,9 @@ impl Engine {
     fn search(&self, searched: &Searched) -> Result<Answer, String> {
         let held = self.held()?;
         let Scoped { scopes, remotes, broken } = held.scoped(&searched.collections)?;
+        if scopes.is_empty() && remotes.is_empty() && broken.is_empty() {
+            return Err("there is no collection yet: add one with `sift add NAME FOLDER`".to_owned());
+        }
         let span = searched.deadline.unwrap_or(self.options.deadline);
         let vectored = scopes.iter().flat_map(|scope| scope.collection.snapshot().parts().to_vec());
         let encoder = if vectored.into_iter().any(|part| !part.vectors.is_empty()) {

@@ -56,6 +56,10 @@ pub fn sync(pool: &Pool, collection: &Arc<Collection>, source: Arc<dyn Source>, 
     pool.release(&chain);
     let (failed, fault) = run.ended();
     let tally = fault.map_or(tally, Err)?;
+    if let Some((_, reason)) = failed.iter().find(|(path, _)| path.is_empty()) {
+        let reason = format!("its folder could not be listed, so nothing was changed: {reason}");
+        return Err(Failure::Refused { path: run.plan.source.clone().into(), reason });
+    }
     Ok(Report {
         added: tally.added,
         changed: tally.changed,

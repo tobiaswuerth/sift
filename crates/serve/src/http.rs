@@ -1,5 +1,5 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
@@ -13,6 +13,8 @@ const MOST_ANSWER: u64 = 256 << 20;
 const MOST_OPEN: usize = 64;
 const IDLE: Duration = Duration::from_secs(10);
 const REACH: Duration = Duration::from_secs(2);
+const LINGER: Duration = Duration::from_secs(1);
+const BUSY: Duration = Duration::from_millis(100);
 
 pub(crate) struct Asked {
     pub(crate) path: String,
@@ -49,11 +51,9 @@ pub(crate) fn accepting(listener: TcpListener, handler: Handler, stop: Arc<Atomi
             let Ok(stream) = stream else { continue };
             if open.fetch_add(1, Ordering::SeqCst) >= MOST_OPEN {
                 open.fetch_sub(1, Ordering::SeqCst);
-                answer(
-                    &stream,
-                    &Answered { status: 503, body: b"{\"error\":\"too many calls at once: try again\"}".to_vec() },
-                )
-                .ok();
+                let refused =
+                    Answered { status: 503, body: b"{\"error\":\"too many calls at once: try again\"}".to_vec() };
+                answer(&stream, &refused, BUSY).ok();
                 continue;
             }
             let (handler, counted) = (Arc::clone(&handler), Arc::clone(&open));
@@ -80,7 +80,7 @@ fn exchanged(stream: &TcpStream, handler: &(dyn Fn(&Asked) -> Answered + Send + 
         },
         Err(reason) => refused(400, &reason),
     };
-    answer(stream, &answered)
+    answer(stream, &answered, LINGER)
 }
 
 fn asked(reader: &mut impl Read, head: Head) -> Result<Asked, Answered> {
@@ -138,7 +138,7 @@ pub(crate) fn refused(status: u16, reason: &str) -> Answered {
     Answered { status, body: crate::json::replies::refused(reason).to_string().into_bytes() }
 }
 
-fn answer(mut stream: &TcpStream, answered: &Answered) -> io::Result<()> {
+fn answer(mut stream: &TcpStream, answered: &Answered, linger: Duration) -> io::Result<()> {
     let reason = match answered.status {
         200 => "OK",
         400 => "Bad Request",
@@ -155,7 +155,13 @@ fn answer(mut stream: &TcpStream, answered: &Answered) -> io::Result<()> {
     );
     stream.write_all(head.as_bytes())?;
     stream.write_all(&answered.body)?;
-    stream.flush()
+    stream.flush()?;
+    stream.shutdown(Shutdown::Write)?;
+    stream.set_read_timeout(Some(linger))?;
+    // What the caller still sends is read and dropped: closing a socket with unread input resets it, and the caller
+    // would see the reset instead of the answer.
+    io::copy(&mut stream.take(MOST_BODY), &mut io::sink()).ok();
+    Ok(())
 }
 
 pub(crate) fn post(address: &str, path: &str, token: &str, body: &[u8], wait: Duration) -> Result<Answered, Posted> {
