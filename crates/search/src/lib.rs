@@ -1,7 +1,9 @@
 pub mod answer;
+mod expand;
 mod fuse;
 mod gather;
 mod meaning;
+mod phrases;
 pub mod read;
 mod spans;
 
@@ -14,6 +16,7 @@ use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
 use crate::answer::{Answer, Hit, Refusal, Request, Scope, checked};
+use crate::expand::expanded;
 use crate::fuse::fused;
 use crate::gather::{Asked, gathered};
 use crate::meaning::meant;
@@ -32,9 +35,23 @@ pub fn search(
     let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
     let clock = first.collection.clock();
     let started = clock.now();
-    let queries = request.queries.iter().map(|query| parsed(query).map(Arc::new));
-    let queries: Vec<Arc<Query>> = queries.collect::<Result<_, _>>()?;
+    let parsed_queries: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
     let asked = Asked::new(pool, scopes, clock, deadline);
+    let mut notes = Vec::new();
+    let mut absent: Vec<(String, Option<String>)> = Vec::new();
+    let mut queries: Vec<Arc<Query>> = Vec::new();
+    for mut query in parsed_queries {
+        let found = expanded(&asked, &mut query);
+        notes.extend(found.notes);
+        absent.extend(
+            found
+                .absent
+                .into_iter()
+                .filter(|(word, _)| !absent.iter().any(|(held, _)| held == word))
+                .collect::<Vec<_>>(),
+        );
+        queries.push(Arc::new(query));
+    }
     let parsed = clock.now();
     let words = gathered(&asked, &queries);
     let meant = meant(&asked, encoder, &request.queries);
@@ -51,8 +68,9 @@ pub fn search(
     let mut answer = filled(&asked, &turned, request.size)?;
     let whole = words.found.iter().chain(&meant.found).all(|found| found.whole);
     let late = (answer.partial.is_some() || !whole).then(|| LATE.to_owned());
-    let notes: Vec<String> = words.faults.into_iter().chain(meant.note).chain(late).collect();
+    notes.extend(words.faults.into_iter().chain(meant.note).chain(late));
     answer.partial = (!notes.is_empty()).then(|| notes.join("; "));
+    answer.absent = absent;
     let steps = [("parse", parsed.since(started)), ("gather", found.since(parsed))];
     answer.steps = steps.into_iter().chain([("assemble", clock.now().since(found))]).collect();
     Ok(answer)
@@ -61,8 +79,16 @@ pub fn search(
 fn filled(asked: &Asked<'_>, turned: &[Turned<'_>], size: usize) -> Result<Answer, Failure> {
     let mut answer = Answer::default();
     let mut budget = size;
-    let pointed = turned.iter().filter_map(|turned| Some((turned, pointer(asked, turned)?)));
-    for (turned, (at, copies)) in pointed {
+    for turned in turned {
+        let (at, copies) = match pointer(asked, turned) {
+            Ok(Some(pointed)) => pointed,
+            Ok(None) => continue,
+            Err(Failure::Late(_)) => {
+                answer.partial = Some(LATE.to_owned());
+                continue;
+            }
+            Err(failure) => return Err(failure),
+        };
         let (span, collection) = (&turned.span, asked.held.get(sift_core::num::at(turned.span.scope)));
         let texts = &span.part.opened.texts;
         let late = asked.late();
@@ -85,13 +111,13 @@ fn filled(asked: &Asked<'_>, turned: &[Turned<'_>], size: usize) -> Result<Answe
     Ok(answer)
 }
 
-fn pointer(asked: &Asked<'_>, turned: &Turned<'_>) -> Option<(String, Vec<String>)> {
+fn pointer(asked: &Asked<'_>, turned: &Turned<'_>) -> Result<Option<(String, Vec<String>)>, Failure> {
     let span = &turned.span;
-    let held = asked.held.get(sift_core::num::at(span.scope))?;
-    let content = span.part.opened.texts.hash(span.content)?;
-    let paths = held.snapshot.paths(&content);
-    let (first, copies) = paths.split_first()?;
+    let Some(held) = asked.held.get(sift_core::num::at(span.scope)) else { return Ok(None) };
+    let Some(content) = span.part.opened.texts.hash(span.content) else { return Ok(None) };
+    let paths = held.snapshot.catalog().holders(held.collection.io(asked.deadline), &content)?;
+    let Some((first, copies)) = paths.split_first() else { return Ok(None) };
     let name = &held.name;
     let at = format!("{name}/{first}:{}-{}", span.first_line, span.last_line);
-    Some((at, copies.iter().map(|path| format!("{name}/{path}")).collect()))
+    Ok(Some((at, copies.iter().map(|path| format!("{name}/{path}")).collect())))
 }

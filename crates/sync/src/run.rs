@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use sift_core::hash::ContentHash;
@@ -53,7 +53,8 @@ pub(crate) struct Run {
     pub(crate) pending: Mutex<Pending>,
     pub(crate) done: Mutex<Done>,
     pub(crate) counts: Counts,
-    seen: Vec<AtomicBool>,
+    seen: Mutex<HashSet<u128>>,
+    kept: Mutex<HashSet<String>>,
     claimed: Mutex<HashSet<ContentHash>>,
     failed: Mutex<Vec<(String, String)>>,
     fault: Mutex<Option<Failure>>,
@@ -62,7 +63,6 @@ pub(crate) struct Run {
 impl Run {
     pub(crate) fn new(source: Arc<dyn Source>, collection: Arc<Collection>, plan: Plan) -> Self {
         let before = collection.snapshot();
-        let seen = before.catalog().iter().map(|_| AtomicBool::new(false)).collect();
         Self {
             source,
             collection,
@@ -71,31 +71,44 @@ impl Run {
             pending: Mutex::default(),
             done: Mutex::default(),
             counts: Counts::default(),
-            seen,
+            seen: Mutex::default(),
+            kept: Mutex::default(),
             claimed: Mutex::default(),
             failed: Mutex::default(),
             fault: Mutex::default(),
         }
     }
 
-    pub(crate) fn see(&self, path: &str) -> Option<&Entry> {
-        let place = self.before.position(path)?;
-        self.seen.get(place)?.store(true, Ordering::Relaxed);
-        self.before.catalog().get(place)
+    pub(crate) fn see(&self, path: &str) -> Option<Entry> {
+        locked(&self.seen).insert(ContentHash::of(path.as_bytes()).short());
+        match self.before.catalog().get(self.collection.patient(), path) {
+            Ok(entry) => entry,
+            Err(failure) => {
+                self.stop(failure);
+                None
+            }
+        }
     }
 
     pub(crate) fn keep_under(&self, prefix: &str) {
-        let catalog = self.before.catalog();
-        let start = catalog.partition_point(|entry| entry.path.as_str() < prefix);
-        let below = catalog.iter().zip(&self.seen).skip(start);
-        let kept = below.take_while(|(entry, _)| entry.path.starts_with(prefix));
-        kept.for_each(|(_, seen)| seen.store(true, Ordering::Relaxed));
+        locked(&self.kept).insert(prefix.to_owned());
     }
 
-    pub(crate) fn unseen(&self) -> Vec<Entry> {
-        let listed = self.before.catalog().iter().zip(&self.seen);
-        let gone = listed.filter(|(_, seen)| !seen.load(Ordering::Relaxed));
-        gone.map(|(entry, _)| Entry { path: entry.path.clone(), state: State::Gone }).collect()
+    pub(crate) fn unseen(&self) -> Result<Vec<Entry>, Failure> {
+        let (seen, kept) = (locked(&self.seen), locked(&self.kept));
+        let held = |path: &str| {
+            let bounds = path.char_indices().filter(|(_, letter)| *letter == '/' || *letter == '#');
+            let kept_whole = bounds.filter_map(|(place, _)| path.get(..=place)).any(|prefix| kept.contains(prefix));
+            kept_whole || seen.contains(&ContentHash::of(path.as_bytes()).short())
+        };
+        let mut gone = Vec::new();
+        self.before.catalog().scan(self.collection.patient(), "", &mut |entry| {
+            if !held(&entry.path) {
+                gone.push(Entry { path: entry.path, state: State::Gone });
+            }
+            true
+        })?;
+        Ok(gone)
     }
 
     pub(crate) fn claim(&self, content: &ContentHash) -> bool {

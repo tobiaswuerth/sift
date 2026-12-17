@@ -5,6 +5,12 @@ pub struct ContentHash([u8; 32]);
 
 impl ContentHash {
     #[must_use]
+    pub fn short(&self) -> u128 {
+        let (head, _) = self.0.split_first_chunk::<16>().unwrap_or((&[0; 16], &[]));
+        u128::from_le_bytes(*head)
+    }
+
+    #[must_use]
     pub fn of(bytes: &[u8]) -> Self {
         Self(*blake3::hash(bytes).as_bytes())
     }

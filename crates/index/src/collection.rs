@@ -7,7 +7,6 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
-use sift_store::catalog::Entry;
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::Manifest;
@@ -77,11 +76,11 @@ impl Collection {
         placed(self.files.as_ref(), &self.folder, name, bytes)
     }
 
-    pub fn publish(&self, mut manifest: Manifest, catalog: Vec<Entry>) -> Result<Arc<Snapshot>, Failure> {
+    pub fn publish(&self, mut manifest: Manifest) -> Result<Arc<Snapshot>, Failure> {
         let before = self.snapshot();
         manifest.number = before.manifest().number + 1;
         manifest.next = self.fresh.load(Ordering::SeqCst);
-        let next = Arc::new(before.next(self.patient(), &self.folder, manifest, catalog)?);
+        let next = Arc::new(before.next(self.patient(), &self.folder, manifest)?);
         publish(self.files.as_ref(), &self.folder, next.manifest())?;
         *locked(&self.current) = Arc::clone(&next);
         drop(before);

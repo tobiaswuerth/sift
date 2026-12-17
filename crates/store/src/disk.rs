@@ -104,14 +104,34 @@ pub fn checked<T>(result: io::Result<T>, path: &Path) -> Result<T, Failure> {
     })
 }
 
-pub(crate) fn created(path: &Path, options: &OpenOptions) -> Result<File, Failure> {
+pub(crate) fn created(path: &Path, options: &mut OpenOptions) -> Result<File, Failure> {
     with_parent(path)?;
-    checked(options.open(path), path)
+    checked(private(options).open(path), path)
+}
+
+#[cfg(unix)]
+fn private(options: &mut OpenOptions) -> &mut OpenOptions {
+    std::os::unix::fs::OpenOptionsExt::mode(options, 0o600)
+}
+
+#[cfg(not(unix))]
+const fn private(options: &mut OpenOptions) -> &mut OpenOptions {
+    options
 }
 
 fn with_parent(path: &Path) -> Result<(), Failure> {
     let parent = path.parent().unwrap_or(path);
-    checked(fs::create_dir_all(parent), parent)
+    checked(folders(parent), parent)
+}
+
+#[cfg(unix)]
+fn folders(folder: &Path) -> io::Result<()> {
+    std::os::unix::fs::DirBuilderExt::mode(fs::DirBuilder::new().recursive(true), 0o700).create(folder)
+}
+
+#[cfg(not(unix))]
+fn folders(folder: &Path) -> io::Result<()> {
+    fs::create_dir_all(folder)
 }
 
 #[cfg(unix)]

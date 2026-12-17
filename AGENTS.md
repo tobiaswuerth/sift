@@ -16,7 +16,8 @@ It needs on the path: the toolchain of `rust-toolchain.toml`, `cargo-llvm-cov`, 
 Crates are layers, each depending only on those before it (`xtask/src/layers.rs`): `core` (no I/O), `store`,
 `index`, `sched`, `proto` (worker messages), `model` (model folder, tokenizer), `infer` (the forward passes and the
 `sift-model` binary; the only user of the tensor library), `encode` (the engine's side of a worker), `sync`,
-`search`, `cli`. The GPU worker is built inside the Visual Studio build environment with
+`search`, `serve` (the home, the engine over several collections, background syncs, the HTTP and MCP doors, remote
+collections), `cli`. The GPU worker is built inside the Visual Studio build environment with
 `cargo build --release -p sift-infer --features cuda`; the gate builds and tests the CPU form. `testkit` holds the fakes and the reference scorer that tests share.
 [docs/store.md](docs/store.md) names every file a store holds, its owner and when it is deleted.
 

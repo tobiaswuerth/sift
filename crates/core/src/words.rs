@@ -32,7 +32,37 @@ pub fn starts(text: &str) -> Vec<usize> {
     text.unicode_word_indices().map(|(start, _)| start).collect()
 }
 
-fn folded(word: &str) -> String {
+#[must_use]
+pub fn sequence(text: &str) -> Vec<String> {
+    text.unicode_words().map(folded).collect()
+}
+
+#[must_use]
+pub fn apart(one: &str, other: &str) -> usize {
+    let (one, other): (Vec<char>, Vec<char>) = (one.chars().collect(), other.chars().collect());
+    let mut before: Vec<usize> = (0..=other.len()).collect();
+    let mut earlier: Vec<usize> = before.clone();
+    for (place, letter) in one.iter().enumerate() {
+        let mut row = vec![place + 1];
+        for (column, theirs) in other.iter().enumerate() {
+            let replaced = before.get(column).copied().unwrap_or_default() + usize::from(letter != theirs);
+            let deleted = before.get(column + 1).copied().unwrap_or_default() + 1;
+            let inserted = row.get(column).copied().unwrap_or_default() + 1;
+            let mut best = replaced.min(deleted).min(inserted);
+            let swapped =
+                place > 0 && column > 0 && one.get(place - 1) == Some(theirs) && other.get(column - 1) == Some(letter);
+            if swapped {
+                best = best.min(earlier.get(column - 1).copied().unwrap_or_default() + 1);
+            }
+            row.push(best);
+        }
+        earlier = std::mem::replace(&mut before, row);
+    }
+    before.last().copied().unwrap_or_default()
+}
+
+#[must_use]
+pub fn folded(word: &str) -> String {
     word.nfd().filter(|letter| !is_combining_mark(*letter)).flat_map(char::to_lowercase).collect()
 }
 

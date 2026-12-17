@@ -1,30 +1,38 @@
 use std::fmt;
 
-use crate::words::terms;
+use crate::words::{folded, sequence, terms};
+
+pub const MOST_TERMS: usize = 64;
+const LEAST_PREFIX: usize = 2;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Query {
     pub wanted: Vec<String>,
     pub unwanted: Vec<String>,
+    pub phrases: Vec<Vec<String>>,
+    pub prefixes: Vec<String>,
+    pub said: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
     Empty,
-    Quoted,
-    Prefix(String),
+    Unclosed,
+    Left(String),
+    Short(String),
+    Long(usize),
 }
 
 impl fmt::Display for Refused {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Empty => formatter.write_str("the query holds no word to search for: give at least one word"),
-            Self::Quoted => formatter.write_str(
-                "quoted text is not searchable yet, as this index keeps no word positions: leave the quotes out",
-            ),
-            Self::Prefix(word) => {
-                write!(formatter, "`{word}` asks for a prefix, which is not searchable yet: write the whole word")
+            Self::Unclosed => formatter.write_str("a quote is not closed: close it, or leave it out"),
+            Self::Left(what) => write!(formatter, "`{what}` cannot be left out: only single words can, as -word"),
+            Self::Short(prefix) => {
+                write!(formatter, "`{prefix}` is too short a prefix: give at least {LEAST_PREFIX} letters before the *")
             }
+            Self::Long(count) => write!(formatter, "the query holds {count} words: keep it to {MOST_TERMS}"),
         }
     }
 }
@@ -32,23 +40,68 @@ impl fmt::Display for Refused {
 impl std::error::Error for Refused {}
 
 pub fn parsed(text: &str) -> Result<Query, Refused> {
-    if text.contains('"') {
-        return Err(Refused::Quoted);
-    }
     let mut query = Query::default();
-    for token in text.split_whitespace().filter(|token| *token != "OR") {
-        if token.ends_with('*') {
-            return Err(Refused::Prefix(token.to_owned()));
+    let mut rest = text;
+    while let Some(open) = rest.find('"') {
+        let (before, after) = rest.split_at(open);
+        let left = before.ends_with('-');
+        words(&mut query, before.strip_suffix('-').unwrap_or(before))?;
+        let after = after.get(1..).unwrap_or_default();
+        let (quoted, beyond) = after.split_once('"').ok_or(Refused::Unclosed)?;
+        if left {
+            return Err(Refused::Left(format!("-\"{quoted}\"")));
         }
-        if let Some(word) = token.strip_prefix('-') {
+        let phrase = sequence(quoted);
+        for word in &phrase {
+            wanted(&mut query, word);
+        }
+        if !phrase.is_empty() {
+            query.phrases.push(phrase);
+        }
+        rest = beyond;
+    }
+    words(&mut query, rest)?;
+    let count = query.wanted.len() + query.unwanted.len() + query.prefixes.len();
+    if count > MOST_TERMS {
+        return Err(Refused::Long(count));
+    }
+    if query.wanted.is_empty() && query.prefixes.is_empty() { Err(Refused::Empty) } else { Ok(query) }
+}
+
+fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
+    for token in text.split_whitespace().filter(|token| *token != "OR") {
+        if let Some(word) = token.strip_prefix('-').filter(|word| !word.is_empty()) {
             query.unwanted.extend(terms(word).pop());
+        } else if let Some(stem) = token.strip_suffix('*') {
+            let prefix = folded(stem.trim_start_matches('-'));
+            if prefix.chars().count() < LEAST_PREFIX || prefix.chars().any(|letter| !letter.is_alphanumeric()) {
+                return Err(Refused::Short(token.to_owned()));
+            }
+            if !query.prefixes.contains(&prefix) {
+                query.prefixes.push(prefix);
+            }
         } else {
-            for term in terms(token) {
-                if !query.wanted.contains(&term) {
-                    query.wanted.push(term);
-                }
+            for word in sequence(token) {
+                wanted(query, &word);
             }
         }
     }
-    if query.wanted.is_empty() { Err(Refused::Empty) } else { Ok(query) }
+    Ok(())
+}
+
+fn wanted(query: &mut Query, word: &str) {
+    for term in terms(word) {
+        if !query.wanted.contains(&term) {
+            query.wanted.push(term);
+        }
+    }
+    let whole = folded(word);
+    if !query.said.contains(&whole) {
+        query.said.push(whole);
+    }
+}
+
+#[must_use]
+pub fn holds(words: &[String], phrase: &[String]) -> bool {
+    !phrase.is_empty() && words.windows(phrase.len()).any(|window| window == phrase)
 }

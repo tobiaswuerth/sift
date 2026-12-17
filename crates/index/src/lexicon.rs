@@ -93,6 +93,18 @@ impl Lexicon {
         decoded(&heads, hits).map(Some).map_err(|_| self.container.damaged())
     }
 
+    pub fn starting<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = (&'a str, u32)> + 'a {
+        let first = self.terms.partition_point(|term| term.text.as_ref() < prefix);
+        let found = self.terms.get(first..).unwrap_or_default().iter();
+        found.take_while(move |term| term.text.starts_with(prefix)).map(|term| (term.text.as_ref(), term.held))
+    }
+
+    pub fn near<'a>(&'a self, word: &str, reach: usize) -> impl Iterator<Item = (&'a str, u32)> + 'a {
+        let place = self.terms.partition_point(|term| term.text.as_ref() < word);
+        let around = self.terms.get(place.saturating_sub(reach)..(place + reach).min(self.terms.len()));
+        around.unwrap_or_default().iter().map(|term| (term.text.as_ref(), term.held))
+    }
+
     fn term(&self, text: &str) -> Option<&Term> {
         let found = self.terms.binary_search_by(|term| term.text.as_ref().cmp(text)).ok()?;
         self.terms.get(found)
