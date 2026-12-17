@@ -2,12 +2,19 @@ use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
 use sift_core::num::thin;
+use sift_core::query::Query;
+use sift_core::rows::RowSet;
 use sift_encode::{Encoder, vectors};
-use sift_index::scan::{Nearest, covered, nearest};
+use sift_index::best::Found;
+use sift_index::collection::Collection;
+use sift_index::scan::{covered, nearest};
+use sift_index::snapshot::Part;
+use sift_index::vectors::Vectors;
 use sift_sched::pool::Job;
 use sift_store::failure::Failure;
 
-use crate::gather::{Asked, Candidate, GATHER, Gathered};
+use crate::gather::{Asked, Barred, Candidate, GATHER, Gathered};
+use crate::phrases::{Checked, checked};
 
 const OTHER: &str = "meaning was left out: the vectors come from another model than the one running";
 
@@ -22,8 +29,13 @@ struct Scanned {
     part: u32,
 }
 
-pub(crate) fn meant(asked: &Asked<'_>, encoder: Result<&Arc<dyn Encoder>, &str>, texts: &[String]) -> Meant {
-    let nothing = |note: Option<String>| Meant { found: texts.iter().map(|_| Gathered::EMPTY).collect(), note };
+pub(crate) fn meant(
+    asked: &Asked<'_>,
+    encoder: Result<&Arc<dyn Encoder>, &str>,
+    asked_for: &[Arc<Query>],
+    barred: &Barred,
+) -> Meant {
+    let nothing = |note: Option<String>| Meant { found: asked_for.iter().map(|_| Gathered::EMPTY).collect(), note };
     let any = asked.held.iter().flat_map(|held| held.snapshot.parts()).any(|part| !part.vectors.is_empty());
     if !any {
         return nothing(None);
@@ -36,11 +48,12 @@ pub(crate) fn meant(asked: &Asked<'_>, encoder: Result<&Arc<dyn Encoder>, &str>,
     if !asked.held.iter().any(|held| held.snapshot.manifest().encoder == Some(key)) {
         return nothing(Some(OTHER.to_owned()));
     }
-    let tokens: Result<Vec<Vec<u32>>, String> = texts.iter().map(|text| encoder.tokens(text, true)).collect();
+    let tokens: Result<Vec<Vec<u32>>, String> =
+        asked_for.iter().map(|query| encoder.tokens(&query.plain, true)).collect();
     let queries = tokens.and_then(|ids| vectors(encoder.as_ref(), ids, true));
     let found = queries.and_then(|queries| {
         let queries: Vec<Arc<Vec<f32>>> = queries.into_iter().map(Arc::new).collect();
-        scanned(asked, key, &queries).map_err(|failure| failure.to_string())
+        scanned(asked, key, &queries, (asked_for, barred)).map_err(|failure| failure.to_string())
     });
     match found {
         Ok(found) => Meant { found, note: coverage(asked, key) },
@@ -61,40 +74,78 @@ fn coverage(asked: &Asked<'_>, key: ContentHash) -> Option<String> {
     (held < rows).then(|| format!("meaning covers {}% of passages", held.min(rows) * 100 / rows.max(1)))
 }
 
-fn scanned(asked: &Asked<'_>, key: ContentHash, queries: &[Arc<Vec<f32>>]) -> Result<Vec<Gathered>, Failure> {
+type Constraints<'a> = (&'a [Arc<Query>], &'a Barred);
+
+struct Search {
+    query: Arc<Vec<f32>>,
+    excluded: Arc<RowSet>,
+    phrases: Arc<Vec<Vec<String>>>,
+}
+
+fn job(
+    asked: &Asked<'_>,
+    collection: &Arc<Collection>,
+    (part, vectors): (&Part, &Arc<Vectors>),
+    search: Search,
+) -> Job<Result<Checked, Failure>> {
     let deadline = asked.deadline;
+    let (collection, part, vectors) = (Arc::clone(collection), part.clone(), Arc::clone(vectors));
+    Box::new(move || {
+        let mut late = || deadline.passed(collection.clock());
+        let near = nearest(collection.io(deadline), &vectors, &search.query, (GATHER, &search.excluded), &mut late)?;
+        let found = near.found.iter().map(|near| Found { row: near.row, score: f64::from(near.score) });
+        if search.phrases.is_empty() {
+            return Ok(Checked { found: found.collect(), whole: near.whole });
+        }
+        let checked = checked(&collection, &part, &search.phrases, found.collect(), (GATHER, deadline))?;
+        Ok(Checked { whole: checked.whole && near.whole, ..checked })
+    })
+}
+
+fn scanned(
+    asked: &Asked<'_>,
+    key: ContentHash,
+    queries: &[Arc<Vec<f32>>],
+    (asked_for, barred): Constraints<'_>,
+) -> Result<Vec<Gathered>, Failure> {
+    let deadline = asked.deadline;
+    let mut found: Vec<Gathered> = queries.iter().map(|_| Gathered::EMPTY).collect();
     let mut places = Vec::new();
-    let mut jobs: Vec<Job<Result<Nearest, Failure>>> = Vec::new();
-    for (phrasing, query) in queries.iter().enumerate() {
+    let mut jobs: Vec<Job<Result<Checked, Failure>>> = Vec::new();
+    for ((phrasing, query), (gathered, words)) in queries.iter().enumerate().zip(found.iter_mut().zip(asked_for)) {
+        let open = asked.filter.is_none() && words.unwanted.is_empty() && words.phrases.is_empty();
+        let phrases = Arc::new(words.phrases.clone());
         let fitting = asked.held.iter().enumerate().filter(|(_, held)| held.snapshot.manifest().encoder == Some(key));
         for (scope, held) in fitting {
             for (number, part) in held.snapshot.parts().iter().enumerate() {
+                let excluded = match barred.get(&(phrasing, thin(scope), thin(number))) {
+                    Some(rows) => Arc::clone(rows),
+                    None if open => Arc::clone(&part.dead),
+                    None => {
+                        gathered.whole &= part.vectors.is_empty();
+                        continue;
+                    }
+                };
                 for vectors in &part.vectors {
-                    let (collection, query) = (Arc::clone(&held.collection), Arc::clone(query));
-                    let (vectors, dead) = (Arc::clone(vectors), Arc::clone(&part.dead));
+                    let search = Search {
+                        query: Arc::clone(query),
+                        excluded: Arc::clone(&excluded),
+                        phrases: Arc::clone(&phrases),
+                    };
                     places.push(Scanned { phrasing, scope: thin(scope), part: thin(number) });
-                    jobs.push(Box::new(move || {
-                        let mut late = || deadline.passed(collection.clock());
-                        nearest(collection.io(deadline), &vectors, &query, (GATHER, &dead), &mut late)
-                    }));
+                    jobs.push(job(asked, &held.collection, (part, vectors), search));
                 }
             }
         }
     }
-    let mut found: Vec<Gathered> = queries.iter().map(|_| Gathered::EMPTY).collect();
     for (place, answered) in places.into_iter().zip(asked.pool.urgent(deadline, jobs)) {
         let Some(gathered) = found.get_mut(place.phrasing) else { continue };
         match answered {
-            Some(Ok(nearest)) => {
-                gathered.whole &= nearest.whole;
+            Some(Ok(checked)) => {
+                gathered.whole &= checked.whole;
                 let (scope, part) = (place.scope, place.part);
-                let rows = nearest.found.into_iter();
-                gathered.candidates.extend(rows.map(|row| Candidate {
-                    score: f64::from(row.score),
-                    scope,
-                    part,
-                    row: row.row,
-                }));
+                let rows = checked.found.into_iter();
+                gathered.candidates.extend(rows.map(|row| Candidate { score: row.score, scope, part, row: row.row }));
             }
             Some(Err(Failure::Late(_))) | None => gathered.whole = false,
             Some(Err(failure)) => return Err(failure),

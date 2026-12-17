@@ -10,7 +10,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 fn asked(kit: &Kit, queries: &[&str]) -> Result<Answer, Refusal> {
     let queries = queries.iter().map(|query| (*query).to_owned()).collect();
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    search(&kit.pool, &kit.scopes(), &Request { queries, size: 100_000 }, deadline, Err(NO_MODEL))
+    search(&kit.pool, &kit.scopes(), &Request { queries, size: 100_000, filter: None }, deadline, Err(NO_MODEL))
 }
 
 fn named(hits: &[Hit]) -> Vec<(&str, &[u32])> {
@@ -18,7 +18,7 @@ fn named(hits: &[Hit]) -> Vec<(&str, &[u32])> {
 }
 
 fn request(count: usize, length: usize, size: usize) -> Request {
-    Request { queries: vec!["a".repeat(length); count], size }
+    Request { queries: vec!["a".repeat(length); count], size, filter: None }
 }
 
 fn refused(request: &Request) -> bool {
@@ -74,7 +74,7 @@ fn the_number_of_phrasings_is_limited_to_one_through_twenty() {
 fn a_phrasing_may_hold_two_thousand_characters() {
     assert!(!refused(&request(1, 2_000, 10)));
     assert!(refused(&request(1, 2_001, 10)));
-    let mixed = Request { queries: vec!["a".to_owned(), "b".repeat(2_001)], size: 10 };
+    let mixed = Request { queries: vec!["a".to_owned(), "b".repeat(2_001)], size: 10, filter: None };
     assert!(refused(&mixed));
 }
 

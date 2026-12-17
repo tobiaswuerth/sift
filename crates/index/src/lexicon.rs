@@ -41,8 +41,14 @@ impl List {
     }
 
     pub fn rows(&self) -> impl Iterator<Item = u32> + '_ {
-        let rows = |head| self.hits(head).map(|(offset, _)| head.range.saturating_mul(RANGE) + u32::from(offset));
-        self.heads.iter().flat_map(rows)
+        self.pairs().map(|(row, _)| row)
+    }
+
+    pub fn pairs(&self) -> impl Iterator<Item = (u32, u8)> + '_ {
+        self.heads.iter().flat_map(move |head| {
+            let start = head.range.saturating_mul(RANGE);
+            self.hits(head).map(move |(offset, impact)| (start + u32::from(offset), impact))
+        })
     }
 }
 
@@ -103,6 +109,10 @@ impl Lexicon {
         let place = self.terms.partition_point(|term| term.text.as_ref() < word);
         let around = self.terms.get(place.saturating_sub(reach)..(place + reach).min(self.terms.len()));
         around.unwrap_or_default().iter().map(|term| (term.text.as_ref(), term.held))
+    }
+
+    pub fn terms(&self) -> impl Iterator<Item = &str> {
+        self.terms.iter().map(|term| term.text.as_ref())
     }
 
     fn term(&self, text: &str) -> Option<&Term> {

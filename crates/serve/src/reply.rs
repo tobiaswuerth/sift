@@ -1,6 +1,8 @@
 use sift_sched::chain::Report as Stage;
 use sift_search::answer::{Answer, Lines};
 
+pub use sift_search::fields::Field;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Documents {
     pub read: Vec<Lines>,
@@ -15,6 +17,7 @@ pub struct Described {
     pub documents: u64,
     pub passages: u64,
     pub encoded: u64,
+    pub fields: Vec<Field>,
     pub syncing: Option<String>,
     pub fault: Option<String>,
 }
@@ -31,6 +34,7 @@ pub struct Synced {
     pub passages: u64,
     pub encoded: u64,
     pub failed: Vec<(String, String)>,
+    pub failures: u64,
     pub fault: Option<String>,
     pub elapsed_ms: u64,
 }

@@ -3,6 +3,7 @@ pub mod collection;
 pub mod frames;
 pub mod lex;
 pub mod lexicon;
+pub mod merge;
 pub mod scan;
 pub mod segment;
 pub mod snapshot;

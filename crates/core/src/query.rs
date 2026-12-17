@@ -12,6 +12,8 @@ pub struct Query {
     pub phrases: Vec<Vec<String>>,
     pub prefixes: Vec<String>,
     pub said: Vec<String>,
+    /// The query as written without its operators, for the meaning side.
+    pub plain: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +58,7 @@ pub fn parsed(text: &str) -> Result<Query, Refused> {
             wanted(&mut query, word);
         }
         if !phrase.is_empty() {
+            plain(&mut query, quoted.trim());
             query.phrases.push(phrase);
         }
         rest = beyond;
@@ -80,13 +83,26 @@ fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
             if !query.prefixes.contains(&prefix) {
                 query.prefixes.push(prefix);
             }
+            plain(query, stem);
         } else {
+            let mut any = false;
             for word in written(token) {
                 wanted(query, word);
+                any = true;
+            }
+            if any {
+                plain(query, token);
             }
         }
     }
     Ok(())
+}
+
+fn plain(query: &mut Query, text: &str) {
+    if !query.plain.is_empty() {
+        query.plain.push(' ');
+    }
+    query.plain.push_str(text);
 }
 
 fn wanted(query: &mut Query, word: &str) {

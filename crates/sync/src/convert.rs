@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use sift_core::fields::term as field;
 use sift_core::hash::ContentHash;
 use sift_core::num::at;
 use sift_core::passages::{Passage, Policy, cut};
@@ -27,12 +28,13 @@ pub fn format(name: &str) -> Option<Format> {
 }
 
 #[must_use]
-pub fn drafted(hash: ContentHash, converted: Converted, policy: Policy) -> Draft {
-    let cuts = cut(&converted, policy).iter().map(|passage| words(&converted, passage, policy)).collect();
+/// The passages of a converted content with their terms; the document's fields count for every passage.
+pub fn drafted(hash: ContentHash, converted: Converted, fields: &[(String, String)], policy: Policy) -> Draft {
+    let cuts = cut(&converted, policy).iter().map(|passage| words(&converted, passage, (fields, policy))).collect();
     Draft { hash, converted, cuts }
 }
 
-fn words(converted: &Converted, passage: &Passage, policy: Policy) -> Cut {
+fn words(converted: &Converted, passage: &Passage, (fields, policy): (&[(String, String)], Policy)) -> Cut {
     let text = converted.text().get(at(passage.start)..at(passage.end)).unwrap_or_default();
     let headed = converted.under(passage.first_line).join(" ");
     let mut counts: HashMap<String, u32> = HashMap::new();
@@ -41,5 +43,9 @@ fn words(converted: &Converted, passage: &Passage, policy: Policy) -> Cut {
     }
     let length = counts.values().sum();
     let weighed = counts.into_iter().map(|(term, held)| (term, impact(held, length, policy.target())));
-    Cut { first_line: passage.first_line, last_line: passage.last_line, terms: weighed.collect() }
+    let mut terms: Vec<(String, u8)> = weighed.collect();
+    terms.extend(fields.iter().map(|(key, value)| (field(key, value), 0)));
+    terms.sort_unstable();
+    terms.dedup_by(|later, earlier| later.0 == earlier.0);
+    Cut { first_line: passage.first_line, last_line: passage.last_line, terms }
 }

@@ -12,6 +12,7 @@ use sift_index::scan::covered;
 use sift_model::package::Package;
 use sift_sched::pool::{Pool, alongside};
 use sift_search::answer::{Answer, Request, Scope};
+use sift_search::fields::fields;
 use sift_search::read::read;
 use sift_search::search;
 use sift_store::failure::Failure;
@@ -127,7 +128,8 @@ impl Engine {
             Err(NONE.to_owned())
         };
         let deadline = Deadline::within(self.home.clock.as_ref(), span);
-        let request = Request { queries: searched.queries.clone(), size: searched.size };
+        let request =
+            Request { queries: searched.queries.clone(), size: searched.size, filter: searched.filter.clone() };
         let calls: Vec<_> = remotes
             .iter()
             .map(|(_, remote)| {
@@ -175,8 +177,12 @@ impl Engine {
             let fault = broken.iter().find(|(name, _)| within(pointer, name)).map(|(_, reason)| reason.clone());
             let lines = match (distant, fault) {
                 (_, Some(reason)) => Err(reason),
-                (Some((name, remote)), None) => read_remote(name, remote, pointer, budget, self.options.deadline),
-                (None, None) => read(&scopes, pointer, budget, deadline).map_err(|refusal| refusal.to_string()),
+                (Some((name, remote)), None) => {
+                    read_remote((name, remote), pointer, (&reading.shape, budget), self.options.deadline)
+                }
+                (None, None) => {
+                    read(&scopes, pointer, (&reading.shape, budget), deadline).map_err(|refusal| refusal.to_string())
+                }
             };
             match lines {
                 Ok(lines) => {
@@ -202,13 +208,14 @@ impl Engine {
     fn sync(&self, syncing: &Syncing) -> Result<Vec<Synced>, String> {
         let held = self.held()?;
         let Scoped { scopes, remotes, broken } = held.scoped(&syncing.collections)?;
+        let mut rounds = Vec::new();
         for scope in &scopes {
             let Some(Source::Folder(folder)) = held.config.collections.get(&scope.name) else { continue };
             let models = Arc::clone(&held.models);
             let (collection, folder, pool) = (Arc::clone(&scope.collection), folder.clone(), Arc::clone(&self.pool));
-            self.jobs.start(Order { name: scope.name.clone(), collection, folder, pool, models })?;
+            let round = self.jobs.start(Order { name: scope.name.clone(), collection, folder, pool, models })?;
+            rounds.push((scope.name.clone(), round));
         }
-        let names: Vec<String> = scopes.iter().map(|scope| scope.name.clone()).collect();
         let calls: Vec<_> = remotes
             .iter()
             .map(|(_, remote)| {
@@ -218,7 +225,7 @@ impl Engine {
             .collect();
         let clock = Arc::clone(&self.home.clock);
         let now = move || clock.now();
-        let (called, mut synced) = alongside(calls, || self.jobs.wait(&names, syncing.wait, syncing.patience, &now));
+        let (called, mut synced) = alongside(calls, || self.jobs.wait(&rounds, syncing.wait, syncing.patience, &now));
         synced.extend(broken.iter().map(|(name, reason)| failed(name, reason)));
         for ((name, remote), called) in remotes.iter().zip(called) {
             let decoded =
@@ -299,6 +306,7 @@ fn described(jobs: &Jobs, held: &Held, scope: &Scope) -> Described {
         documents: snapshot.manifest().documents,
         passages: parts.iter().map(|part| u64::from(part.dead.rows() - part.dead.count())).sum(),
         encoded: parts.iter().map(|part| u64::from(covered(&part.vectors))).sum(),
+        fields: fields(&snapshot),
         syncing: jobs.phase(&scope.name),
         fault: None,
     }

@@ -19,7 +19,13 @@ fn caller(home: &Home) -> Caller {
 
 fn searching(collections: &[&str]) -> Call {
     let collections = collections.iter().map(|name| (*name).to_owned()).collect();
-    Call::Search(Searched { queries: vec!["wireguard".to_owned()], collections, size: 4_000, deadline: None })
+    Call::Search(Searched {
+        queries: vec!["wireguard".to_owned()],
+        filter: None,
+        collections,
+        size: 4_000,
+        deadline: None,
+    })
 }
 
 fn home_with_notes(site: &Site) -> Result<Home, Box<dyn std::error::Error>> {

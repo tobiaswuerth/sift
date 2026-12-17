@@ -38,6 +38,14 @@ pub(crate) fn number(object: &Map<String, Value>, key: &str, most: u64) -> Resul
     }
 }
 
+pub(crate) fn flag(object: &Map<String, Value>, key: &str) -> Result<bool, String> {
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(flag)) => Ok(*flag),
+        Some(_) => Err(format!("`{key}` must be true or false")),
+    }
+}
+
 pub(crate) fn word(object: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
     match object.get(key) {
         None | Some(Value::Null) => Ok(None),

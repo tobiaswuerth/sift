@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use sift_core::fields::front;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::markup::{markdown, plain, titled};
@@ -54,8 +55,9 @@ fn step(run: &Run, work: Work, emit: &mut Emit<Work>) {
         Work::Read(fetch) => fetched(run, fetch, emit),
         Work::Text(fetch, content, bytes) => {
             let text = String::from_utf8_lossy(&bytes);
-            let converted = if fetch.format == Format::Markdown { markdown(&text) } else { plain(&text) };
-            let draft = Some(drafted(content, converted, run.plan.policy));
+            let marked = fetch.format == Format::Markdown;
+            let (converted, fields) = if marked { (markdown(&text), front(&text)) } else { (plain(&text), Vec::new()) };
+            let draft = Some(drafted(content, converted, &fields, run.plan.policy));
             gathered(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
         }
         Work::Records(path, line, bytes) => {
@@ -188,7 +190,7 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
         return None;
     }
     let fresh = run.claim(&content);
-    let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), run.plan.policy));
+    let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), &record.fields, run.plan.policy));
     Some(Ready { entry, draft })
 }
 

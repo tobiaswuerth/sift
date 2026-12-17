@@ -9,7 +9,7 @@ use std::sync::Arc;
 use clap::{Parser, Subcommand, ValueEnum};
 use mimalloc::MiMalloc;
 use sift_core::time::Clock;
-use sift_serve::call::{Call, MOST_PATIENCE, Reading, Searched, Syncing, Wait};
+use sift_serve::call::{Call, MOST_PATIENCE, Reading, Searched, Shape, Syncing, Wait};
 use sift_serve::client::Caller;
 use sift_serve::home::Home;
 use sift_serve::json::{faulted, pretty};
@@ -93,6 +93,8 @@ enum Command {
         also: Vec<String>,
         #[arg(long = "in", help = "Search only this collection")]
         collections: Vec<String>,
+        #[arg(long = "where", help = "Only documents whose fields pass, e.g. 'year >= 2024 and tags = ml'")]
+        filter: Option<String>,
         #[arg(long, default_value_t = 4000, help = "The most characters the answer may hold")]
         size: usize,
     },
@@ -100,6 +102,10 @@ enum Command {
     Read {
         #[arg(required = true, help = "Pointers from hits: collection/path:first-last")]
         pointers: Vec<String>,
+        #[arg(long, conflicts_with = "find", help = "The headings instead, each with the lines its section spans")]
+        outline: bool,
+        #[arg(long, help = "Only the lines that hold this text, case and accents ignored")]
+        find: Option<String>,
         #[arg(long, default_value_t = 4000, help = "The most characters the answer may hold")]
         size: usize,
     },
@@ -152,11 +158,18 @@ fn run(arguments: Arguments) -> Result<(String, bool), Box<dyn Error>> {
             };
             Call::Sync(Syncing { collections: names, wait, patience: MOST_PATIENCE })
         }
-        Command::Search { query, also, collections, size } => {
+        Command::Search { query, also, collections, filter, size } => {
             let queries = std::iter::once(query.join(" ")).chain(also).collect();
-            Call::Search(Searched { queries, collections, size, deadline: None })
+            Call::Search(Searched { queries, filter, collections, size, deadline: None })
         }
-        Command::Read { pointers, size } => Call::Read(Reading { pointers, size }),
+        Command::Read { pointers, outline, find, size } => {
+            let shape = match find {
+                Some(text) => Shape::Find(text),
+                None if outline => Shape::Outline,
+                None => Shape::Lines,
+            };
+            Call::Read(Reading { pointers, size, shape })
+        }
     };
     let answered = Caller::new(home, options(false)?).call(&call)?;
     Ok((pretty(&answered), !faulted(&answered)))

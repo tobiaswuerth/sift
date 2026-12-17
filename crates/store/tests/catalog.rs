@@ -95,8 +95,8 @@ fn rows_survive_their_encoding_and_a_gone_row_is_not_a_document() -> Tested {
     assert_eq!(catalog.get(rig.io(), "0.md")?, None);
     assert_eq!(catalog.get(rig.io(), "zzz")?, None);
     assert_eq!(paths(&rig.scanned(&catalog, "", 99)?), ["a.md", "b.jsonl", "c.md"]);
-    assert_eq!(catalog.holders(rig.io(), &content(1))?, ["a.md"]);
-    assert_eq!(catalog.holders(rig.io(), &content(2))?, Vec::<String>::new());
+    assert_eq!(catalog.holders(rig.io(), &content(1), usize::MAX)?, ["a.md"]);
+    assert_eq!(catalog.holders(rig.io(), &content(2), usize::MAX)?, Vec::<String>::new());
     let stamps: Vec<_> = entries().iter().map(|entry| entry.state.stamp()).collect();
     assert_eq!(stamps, [Some((3, 9)), Some((4, 8)), Some((5, 7)), None]);
     let contents: Vec<_> = entries().iter().map(|entry| entry.state.content().copied()).collect();
@@ -110,7 +110,7 @@ fn an_empty_layer_holds_nothing() -> Tested {
     rig.put(1, &[])?;
     let catalog = rig.open(&[1])?;
     assert_eq!(catalog.get(rig.io(), "a")?, None);
-    assert_eq!(catalog.holders(rig.io(), &content(1))?, Vec::<String>::new());
+    assert_eq!(catalog.holders(rig.io(), &content(1), usize::MAX)?, Vec::<String>::new());
     assert_eq!(rig.scanned(&catalog, "", 9)?, Vec::<Entry>::new());
     assert_eq!(Catalog::default().due(), None);
     assert_eq!(rig.open(&[])?.layers().len(), 0);
@@ -133,8 +133,8 @@ fn the_newest_row_of_a_path_wins_and_hides_older_rows() -> Tested {
     assert_eq!(catalog.get(rig.io(), "a.md")?, None);
     assert_eq!(catalog.get(rig.io(), "d.md")?, None);
     assert_eq!(catalog.get(rig.io(), "e.md")?, Some(held("e.md", 6)));
-    assert_eq!(catalog.holders(rig.io(), &content(5))?, Vec::<String>::new());
-    assert_eq!(catalog.holders(rig.io(), &content(6))?, ["e.md"]);
+    assert_eq!(catalog.holders(rig.io(), &content(5), usize::MAX)?, Vec::<String>::new());
+    assert_eq!(catalog.holders(rig.io(), &content(6), usize::MAX)?, ["e.md"]);
     let again = Catalog::open(rig.io(), Path::new(FOLDER), &[1, 2, 3], &catalog)?;
     assert!(catalog.layers().iter().zip(again.layers()).all(|(one, two)| Arc::ptr_eq(one, two)));
     Ok(())
@@ -240,7 +240,7 @@ fn agree_on_paths(rig: &Rig, catalog: &Catalog, layers: &[Vec<Entry>]) -> Tested
             .filter(|entry| entry.state.content() == Some(&content(number)))
             .map(|entry| entry.path.clone())
             .collect();
-        assert_eq!(catalog.holders(rig.io(), &content(number))?, held, "holders {number}");
+        assert_eq!(catalog.holders(rig.io(), &content(number), usize::MAX)?, held, "holders {number}");
     }
     Ok(())
 }
@@ -306,7 +306,7 @@ fn exercised(rig: &Rig) -> Result<(), Failure> {
     for entry in entries() {
         catalog.get(rig.io(), &entry.path)?;
     }
-    catalog.holders(rig.io(), &content(1))?;
+    catalog.holders(rig.io(), &content(1), usize::MAX)?;
     rig.scanned(&catalog, "", 99)?;
     Ok(())
 }

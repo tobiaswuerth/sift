@@ -57,15 +57,17 @@ fn owned(terms: &[&str]) -> Vec<String> {
     terms.iter().map(|term| (*term).to_owned()).collect()
 }
 
-fn query(wanted: &[&str], unwanted: &[&str]) -> Query {
-    Query { wanted: owned(wanted), unwanted: owned(unwanted), said: owned(wanted), ..Query::default() }
+fn query(wanted: &[&str], unwanted: &[&str], plain: &str) -> Query {
+    let said = owned(wanted);
+    Query { wanted: owned(wanted), unwanted: owned(unwanted), said, plain: plain.to_owned(), ..Query::default() }
 }
 
 #[test]
 fn a_query_ranks_its_words_and_leaves_out_what_a_minus_names() {
-    assert_eq!(parsed("VPN access vpn"), Ok(query(&["vpn", "access"], &[])));
-    assert_eq!(parsed("alpha OR beta -Gamma"), Ok(query(&["alpha", "beta"], &["gamma"])));
-    assert_eq!(parsed("word - -!"), Ok(query(&["word"], &[])));
+    assert_eq!(parsed("VPN access vpn"), Ok(query(&["vpn", "access"], &[], "VPN access vpn")));
+    assert_eq!(parsed("alpha OR beta -Gamma"), Ok(query(&["alpha", "beta"], &["gamma"], "alpha beta")));
+    assert_eq!(parsed("word - -!"), Ok(query(&["word"], &[], "word")));
+    assert_eq!(parsed("tunn* client").map(|found| found.plain), Ok("tunn client".to_owned()));
     assert_eq!(parsed("-x* word").map(|found| found.unwanted), Ok(owned(&["x"])));
 }
 
@@ -75,6 +77,7 @@ fn a_dotted_word_is_wanted_by_its_parts_and_said_whole() {
         wanted: owned(&["3", "12", "4", "3.12.4"]),
         unwanted: owned(&["snake_case"]),
         said: owned(&["3.12.4"]),
+        plain: "3.12.4".to_owned(),
         ..Query::default()
     };
     assert_eq!(parsed("3.12.4 -snake_case"), Ok(expected));
@@ -86,6 +89,7 @@ fn a_camel_case_word_is_wanted_by_its_parts_and_whole_in_words_and_phrases() {
         wanted: owned(&["get", "user", "getuser", "name"]),
         phrases: vec![owned(&["getuser", "name"])],
         said: owned(&["getuser", "name"]),
+        plain: "getUser getUser name".to_owned(),
         ..Query::default()
     };
     assert_eq!(parsed("getUser \"getUser name\""), Ok(expected));
@@ -97,6 +101,7 @@ fn a_quoted_phrase_is_kept_in_order_and_its_words_are_wanted_too() {
         wanted: owned(&["say", "exactly", "this"]),
         phrases: vec![owned(&["exactly", "this"])],
         said: owned(&["say", "exactly", "this"]),
+        plain: "say Exactly THIS".to_owned(),
         ..Query::default()
     };
     assert_eq!(parsed("say \"Exactly THIS\""), Ok(expected));
@@ -105,8 +110,8 @@ fn a_quoted_phrase_is_kept_in_order_and_its_words_are_wanted_too() {
         two,
         Ok((vec![owned(&["red", "fox"]), owned(&["blue", "fox"])], owned(&["red", "fox", "blue", "tail"])))
     );
-    assert_eq!(parsed("\"  !? \" word"), Ok(query(&["word"], &[])));
-    assert_eq!(parsed("\"\" \"\"word"), Ok(query(&["word"], &[])));
+    assert_eq!(parsed("\"  !? \" word"), Ok(query(&["word"], &[], "word")));
+    assert_eq!(parsed("\"\" \"\"word"), Ok(query(&["word"], &[], "word")));
 }
 
 #[test]

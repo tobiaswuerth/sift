@@ -1,5 +1,7 @@
 pub mod answer;
 mod expand;
+pub mod fields;
+mod filters;
 mod fuse;
 mod gather;
 mod meaning;
@@ -9,20 +11,26 @@ mod spans;
 
 use std::sync::Arc;
 
+use sift_core::filter::{Filter, filter};
 use sift_core::query::{Query, parsed};
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
+use sift_index::snapshot::Snapshot;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
 use crate::answer::{Answer, Hit, Refusal, Request, Scope, checked};
 use crate::expand::expanded;
+use crate::fields::{fields, holds, named};
 use crate::fuse::fused;
 use crate::gather::{Asked, gathered};
 use crate::meaning::meant;
 use crate::spans::{Turned, interleaved, spans};
 
 pub const LATE: &str = "the deadline passed before the answer was whole";
+
+/// The most copies a hit names beside its own path.
+const MOST_COPIES: usize = 10;
 
 pub fn search(
     pool: &Pool,
@@ -36,8 +44,9 @@ pub fn search(
     let clock = first.collection.clock();
     let started = clock.now();
     let parsed_queries: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
-    let asked = Asked::new(pool, scopes, clock, deadline);
-    let mut notes = Vec::new();
+    let filter = request.filter.as_deref().map(filter).transpose()?;
+    let mut notes = filter.as_ref().map(|filter| unheld(scopes, filter)).transpose()?.unwrap_or_default();
+    let asked = Asked::new(pool, scopes, clock, (deadline, filter));
     let mut absent: Vec<(String, Option<String>)> = Vec::new();
     let mut queries: Vec<Arc<Query>> = Vec::new();
     for mut query in parsed_queries {
@@ -54,7 +63,7 @@ pub fn search(
     }
     let parsed = clock.now();
     let words = gathered(&asked, &queries);
-    let meant = meant(&asked, encoder, &request.queries);
+    let meant = meant(&asked, encoder, &queries, &words.barred);
     let found = clock.now();
     let lists = words.found.iter().zip(&meant.found).map(|(words, meant)| {
         let candidates = if meant.candidates.is_empty() {
@@ -111,11 +120,34 @@ fn filled(asked: &Asked<'_>, turned: &[Turned<'_>], size: usize) -> Result<Answe
     Ok(answer)
 }
 
+/// Refuses a filter that names a field no searched collection holds, listing the fields they hold; names each
+/// collection that lacks a field the others hold.
+fn unheld(scopes: &[Scope], filter: &Filter) -> Result<Vec<String>, Refusal> {
+    let snapshots: Vec<(&str, Arc<Snapshot>)> =
+        scopes.iter().map(|scope| (scope.name.as_str(), scope.collection.snapshot())).collect();
+    let mut notes = Vec::new();
+    for key in named(filter) {
+        let lacking: Vec<&str> =
+            snapshots.iter().filter(|(_, snapshot)| !holds(snapshot, &key)).map(|(name, _)| *name).collect();
+        if lacking.len() == snapshots.len() {
+            let mut known: Vec<String> =
+                snapshots.iter().flat_map(|(_, snapshot)| fields(snapshot)).map(|field| field.name).collect();
+            known.sort_unstable();
+            known.dedup();
+            let known = if known.is_empty() { "none".to_owned() } else { known.join(", ") };
+            let said = format!("no searched collection holds the field `{key}` the filter names; they hold: {known}");
+            return Err(Refusal::Request(said));
+        }
+        notes.extend(lacking.into_iter().map(|name| format!("{name} holds no field `{key}`")));
+    }
+    Ok(notes)
+}
+
 fn pointer(asked: &Asked<'_>, turned: &Turned<'_>) -> Result<Option<(String, Vec<String>)>, Failure> {
     let span = &turned.span;
     let Some(held) = asked.held.get(sift_core::num::at(span.scope)) else { return Ok(None) };
     let Some(content) = span.part.opened.texts.hash(span.content) else { return Ok(None) };
-    let paths = held.snapshot.catalog().holders(held.collection.io(asked.deadline), &content)?;
+    let paths = held.snapshot.catalog().holders(held.collection.io(asked.deadline), &content, MOST_COPIES + 1)?;
     let Some((first, copies)) = paths.split_first() else { return Ok(None) };
     let name = &held.name;
     let at = format!("{name}/{first}:{}-{}", span.first_line, span.last_line);

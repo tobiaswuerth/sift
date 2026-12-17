@@ -18,7 +18,7 @@ fn a_call_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is_refused_w
         (
             "search",
             "{\"query\": \"x\", \"nope\": 1}",
-            "the search request holds the unknown key `nope`: the keys are query, collections, size, deadline_ms",
+            "the search request holds the unknown key `nope`: the keys are query, where, collections, size, deadline_ms",
         ),
         ("search", "{\"query\": 5}", "`query` must be a text or a list of texts"),
         ("search", "{\"query\": [\"a\", 5]}", "`query` must be a text or a list of texts"),

@@ -193,6 +193,7 @@ fn a_search_that_names_a_bad_query_or_size_is_refused_not_answered_empty() -> Te
     sync(&engine, &[], Wait::Words)?;
     let none = engine.call(&Call::Search(sift_serve::call::Searched {
         queries: Vec::new(),
+        filter: None,
         collections: Vec::new(),
         size: 100,
         deadline: None,

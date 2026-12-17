@@ -1,5 +1,7 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use sift_core::filter::Filter;
 use sift_core::num::{at, thin, wide};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
@@ -13,6 +15,7 @@ use sift_sched::pool::{Job, Pool};
 use sift_store::failure::Failure;
 
 use crate::answer::Scope;
+use crate::filters::barred_unfiltered;
 use crate::phrases::{Checked, MOST_CHECKED, barred_outside, checked};
 
 pub(crate) const GATHER: usize = 200;
@@ -53,16 +56,22 @@ pub(crate) struct Asked<'a> {
     pub(crate) held: Vec<Held>,
     pub(crate) clock: &'a dyn Clock,
     pub(crate) deadline: Deadline,
+    pub(crate) filter: Option<Arc<Filter>>,
 }
 
 impl<'a> Asked<'a> {
-    pub(crate) fn new(pool: &'a Pool, scopes: &'a [Scope], clock: &'a dyn Clock, deadline: Deadline) -> Self {
+    pub(crate) fn new(
+        pool: &'a Pool,
+        scopes: &'a [Scope],
+        clock: &'a dyn Clock,
+        (deadline, filter): (Deadline, Option<Filter>),
+    ) -> Self {
         let held = scopes.iter().map(|scope| Held {
             name: scope.name.clone(),
             collection: Arc::clone(&scope.collection),
             snapshot: scope.collection.snapshot(),
         });
-        Self { pool, held: held.collect(), clock, deadline }
+        Self { pool, held: held.collect(), clock, deadline, filter: filter.map(Arc::new) }
     }
 
     pub(crate) fn late(&self) -> bool {
@@ -74,15 +83,20 @@ impl<'a> Asked<'a> {
     }
 }
 
+/// The rows each phrasing may not return from each part: dead, filtered out, holding a word left out, or lacking a
+/// word of a phrase; keyed by phrasing, scope and part.
+pub(crate) type Barred = HashMap<(usize, u32, u32), Arc<RowSet>>;
+
 pub(crate) struct Words {
     pub(crate) found: Vec<Gathered>,
     pub(crate) faults: Vec<String>,
+    pub(crate) barred: Barred,
 }
 
 struct Lists {
     wanted: Vec<Option<List>>,
     held: Vec<u64>,
-    barred: RowSet,
+    barred: Arc<RowSet>,
     live: u64,
     allowed: Option<u32>,
 }
@@ -112,15 +126,20 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> Words {
                     opened: part.clone(),
                     phrases: Arc::new(query.phrases.clone()),
                 });
-                loading.push(Box::new(move || lists(&collection, &part, &query, deadline)));
+                let filter = asked.filter.clone();
+                loading.push(Box::new(move || lists(&collection, &part, (&query, filter.as_deref()), deadline)));
             }
         }
     }
-    let mut words = Words { found: queries.iter().map(|_| Gathered::EMPTY).collect(), faults: Vec::new() };
+    let found = queries.iter().map(|_| Gathered::EMPTY).collect();
+    let mut words = Words { found, faults: Vec::new(), barred: Barred::new() };
     let mut loaded = Vec::new();
     for (place, lists) in places.into_iter().zip(asked.pool.urgent(deadline, loading)) {
         match lists {
-            Some(Ok(lists)) => loaded.push((place, lists)),
+            Some(Ok(lists)) => {
+                words.barred.insert((place.phrasing, place.scope, place.part), Arc::clone(&lists.barred));
+                loaded.push((place, lists));
+            }
             Some(Err(Failure::Late(_))) | None => late(&mut words, place.phrasing),
             Some(Err(failure)) => faulted(asked, &mut words, place.scope, &failure),
         }
@@ -208,7 +227,12 @@ fn scored(asked: &Asked<'_>, loaded: Vec<(Place, Lists)>, rarities: &[Arc<Vec<f6
     }
 }
 
-fn lists(collection: &Collection, part: &Part, query: &Query, deadline: Deadline) -> Result<Lists, Failure> {
+fn lists(
+    collection: &Collection,
+    part: &Part,
+    (query, filter): (&Query, Option<&Filter>),
+    deadline: Deadline,
+) -> Result<Lists, Failure> {
     let io = collection.io(deadline);
     let lexicon = &part.opened.lexicon;
     let clean = part.dead.count() == 0;
@@ -225,7 +249,11 @@ fn lists(collection: &Collection, part: &Part, query: &Query, deadline: Deadline
         held.push(if clean { u64::from(lexicon.held(term)) } else { wide(live) });
         wanted.push(list);
     }
+    if let Some(filter) = filter {
+        barred_unfiltered(io, lexicon, filter, &mut barred)?;
+    }
     let allowed =
         if query.phrases.is_empty() { None } else { Some(barred_outside(io, part, &query.phrases, &mut barred)?) };
-    Ok(Lists { wanted, held, barred, live: u64::from(lexicon.rows() - part.dead.count()), allowed })
+    let live = u64::from(lexicon.rows() - part.dead.count());
+    Ok(Lists { wanted, held, barred: Arc::new(barred), live, allowed })
 }

@@ -1,6 +1,7 @@
 pub mod convert;
 pub mod folder;
 pub mod meaning;
+pub mod merge;
 mod publish;
 pub mod records;
 mod run;
@@ -42,7 +43,9 @@ pub struct Report {
     pub unchanged: u64,
     pub skipped: u64,
     pub passages: u64,
+    /// The first documents by path that could not be read, with the reason; `failures` counts them all.
     pub failed: Vec<(String, String)>,
+    pub failures: u64,
     pub stages: Vec<Stage>,
     pub elapsed: Duration,
 }
@@ -56,7 +59,7 @@ pub fn sync(pool: &Pool, collection: &Arc<Collection>, source: Arc<dyn Source>, 
     pool.release(&chain);
     let (failed, fault) = run.ended();
     let tally = fault.map_or(tally, Err)?;
-    if let Some((_, reason)) = failed.iter().find(|(path, _)| path.is_empty()) {
+    if let Some((_, reason)) = failed.kept.iter().find(|(path, _)| path.is_empty()) {
         let reason = format!("its folder could not be listed, so nothing was changed: {reason}");
         return Err(Failure::Refused { path: run.plan.source.clone().into(), reason });
     }
@@ -67,7 +70,8 @@ pub fn sync(pool: &Pool, collection: &Arc<Collection>, source: Arc<dyn Source>, 
         unchanged: run.counts.unchanged.load(Ordering::Relaxed),
         skipped: run.counts.skipped.load(Ordering::Relaxed),
         passages: run.counts.passages.load(Ordering::Relaxed),
-        failed,
+        failures: failed.count,
+        failed: failed.kept.into_iter().collect(),
         stages: chain.report(),
         elapsed: collection.clock().now().since(started),
     })

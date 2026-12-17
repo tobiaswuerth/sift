@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::Value;
 use sift_core::time::Clock;
 use sift_search::answer::Answer;
-use sift_serve::call::{Call, Reading, Searched, Syncing, Wait};
+use sift_serve::call::{Call, Reading, Searched, Shape, Syncing, Wait};
 use sift_serve::door::DOOR;
 use sift_serve::engine::{Engine, Options};
 use sift_serve::home::{Config, Home, Source};
@@ -94,7 +94,8 @@ pub(crate) fn sync(engine: &Engine, collections: &[&str], wait: Wait) -> Result<
 }
 
 pub(crate) fn search(engine: &Engine, queries: &[&str], collections: &[&str], size: usize) -> Result<Answer, String> {
-    let searched = Searched { queries: names(queries), collections: names(collections), size, deadline: None };
+    let searched =
+        Searched { queries: names(queries), filter: None, collections: names(collections), size, deadline: None };
     match engine.call(&Call::Search(searched))? {
         Reply::Answer(answer) => Ok(answer),
         other => Err(format!("a search was answered with {other:?}")),
@@ -102,7 +103,7 @@ pub(crate) fn search(engine: &Engine, queries: &[&str], collections: &[&str], si
 }
 
 pub(crate) fn read(engine: &Engine, pointers: &[&str], size: usize) -> Result<Documents, String> {
-    match engine.call(&Call::Read(Reading { pointers: names(pointers), size }))? {
+    match engine.call(&Call::Read(Reading { pointers: names(pointers), size, shape: Shape::Lines }))? {
         Reply::Documents(documents) => Ok(documents),
         other => Err(format!("a read was answered with {other:?}")),
     }

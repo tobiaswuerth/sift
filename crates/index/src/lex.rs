@@ -16,34 +16,67 @@ pub struct Row {
 #[must_use]
 pub fn lexed(rows: Vec<Row>) -> Vec<u8> {
     let mut lists: HashMap<String, Vec<(u32, u8)>> = HashMap::new();
-    let mut table = Writer::default();
-    table.number(wide(rows.len()));
+    let mut places = Vec::with_capacity(rows.len());
     for (number, row) in rows.into_iter().enumerate() {
-        for value in [row.content, row.first_line, row.last_line] {
-            table.number(u64::from(value));
-        }
+        places.push((row.content, row.first_line, row.last_line));
         for (term, impact) in row.terms {
             lists.entry(term).or_default().push((thin(number), impact));
         }
     }
     let mut terms: Vec<(String, Vec<(u32, u8)>)> = lists.into_iter().collect();
     terms.sort_unstable_by(|one, other| one.0.cmp(&other.0));
-    let (mut dictionary, mut heads, mut hits) = (Writer::default(), Writer::default(), Writer::default());
-    dictionary.number(wide(terms.len()));
+    let mut writer = LexWriter::new(&places);
     for (term, list) in &terms {
-        let before = (heads.written(), hits.written());
-        listed(list, &mut heads, &mut hits);
-        dictionary.text(term);
-        dictionary.number(wide(list.len()));
-        dictionary.number(heads.written() - before.0);
-        dictionary.number(hits.written() - before.1);
+        writer.term(term, list);
     }
-    packed(&[
-        ("rows", &table.finish()),
-        ("terms", &dictionary.finish()),
-        ("heads", &heads.finish()),
-        ("hits", &hits.finish()),
-    ])
+    writer.finish()
+}
+
+/// Writes a word index term by term, the terms in sorted order and each list in row order.
+pub struct LexWriter {
+    table: Writer,
+    dictionary: Writer,
+    heads: Writer,
+    hits: Writer,
+    terms: u64,
+}
+
+impl LexWriter {
+    #[must_use]
+    pub fn new(places: &[(u32, u32, u32)]) -> Self {
+        let mut table = Writer::default();
+        table.number(wide(places.len()));
+        for (content, first_line, last_line) in places {
+            for value in [*content, *first_line, *last_line] {
+                table.number(u64::from(value));
+            }
+        }
+        let (dictionary, heads, hits) = (Writer::default(), Writer::default(), Writer::default());
+        Self { table, dictionary, heads, hits, terms: 0 }
+    }
+
+    pub fn term(&mut self, term: &str, list: &[(u32, u8)]) {
+        let before = (self.heads.written(), self.hits.written());
+        listed(list, &mut self.heads, &mut self.hits);
+        self.dictionary.text(term);
+        self.dictionary.number(wide(list.len()));
+        self.dictionary.number(self.heads.written() - before.0);
+        self.dictionary.number(self.hits.written() - before.1);
+        self.terms += 1;
+    }
+
+    #[must_use]
+    pub fn finish(self) -> Vec<u8> {
+        let mut dictionary = Writer::default();
+        dictionary.number(self.terms);
+        dictionary.raw(&self.dictionary.finish());
+        packed(&[
+            ("rows", &self.table.finish()),
+            ("terms", &dictionary.finish()),
+            ("heads", &self.heads.finish()),
+            ("hits", &self.hits.finish()),
+        ])
+    }
 }
 
 fn listed(list: &[(u32, u8)], heads: &mut Writer, hits: &mut Writer) {

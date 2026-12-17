@@ -1,9 +1,42 @@
 use sift_core::num::at;
+use sift_core::text::Kind;
 use sift_core::time::Deadline;
+use sift_core::words::folded;
+use sift_index::texts::Texts;
 
 use crate::answer::{Lines, Refusal, Scope};
 
-pub fn read(scopes: &[Scope], pointer: &str, size: usize, deadline: Deadline) -> Result<Lines, Refusal> {
+/// What a read returns of the lines a pointer names.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Shape {
+    /// The lines themselves.
+    #[default]
+    Lines,
+    /// The headings among them, each with the lines its section spans.
+    Outline,
+    /// Only the lines that hold this text, case and accents ignored, each with its number.
+    Find(String),
+}
+
+struct Located<'a> {
+    name: &'a str,
+    path: &'a str,
+    first: u32,
+    last: u32,
+}
+
+impl Located<'_> {
+    fn at(&self, first: u32, last: u32) -> String {
+        format!("{}/{}:{first}-{last}", self.name, self.path)
+    }
+}
+
+pub fn read(
+    scopes: &[Scope],
+    pointer: &str,
+    (shape, size): (&Shape, usize),
+    deadline: Deadline,
+) -> Result<Lines, Refusal> {
     let (name, path, first, last) = pointed(pointer).ok_or_else(|| Refusal::Pointer(pointer.to_owned()))?;
     let unknown = || Refusal::Unknown(format!("{name}/{path}"));
     let scope = scopes.iter().find(|scope| scope.name == name).ok_or_else(unknown)?;
@@ -15,20 +48,69 @@ pub fn read(scopes: &[Scope], pointer: &str, size: usize, deadline: Deadline) ->
     let (part, number) = located.ok_or_else(unknown)?;
     let texts = &part.opened.texts;
     let last = last.min(texts.length(number));
-    let lines = texts.lines(scope.collection.io(deadline), number, first, last)?;
+    if first > last {
+        return Err(Refusal::Pointer(pointer.to_owned()));
+    }
+    let here = Located { name, path, first, last };
+    let numbered = |first, last| texts.lines(scope.collection.io(deadline), number, first, last);
+    let entries: Vec<(u32, String)> = match shape {
+        Shape::Lines => (first..).zip(numbered(first, last)?).collect(),
+        Shape::Outline => outline(texts, number, (first, last)),
+        Shape::Find(text) => {
+            let wanted = folded(text.trim());
+            if wanted.is_empty() {
+                return Err(Refusal::Request("`find` holds no text: give the text to find".to_owned()));
+            }
+            let lines = (first..).zip(numbered(first, last)?);
+            lines
+                .filter(|(_, line)| folded(line).contains(&wanted))
+                .map(|(at, line)| (at, format!("{at}: {line}")))
+                .collect()
+        }
+    };
+    Ok(filled(&here, entries, size))
+}
+
+/// The headings of a content between two lines, each as `first-last ## title`, its section ending before the next
+/// heading of its level or above.
+fn outline(texts: &Texts, number: u32, (first, last): (u32, u32)) -> Vec<(u32, String)> {
+    let headings: Vec<(u8, u32, &str)> = texts
+        .marks(number)
+        .iter()
+        .filter_map(|mark| match mark.block.kind {
+            Kind::Heading(level) => Some((level, mark.block.first_line, mark.title.as_str())),
+            _ => None,
+        })
+        .collect();
+    let end = texts.length(number);
+    let mut entries = Vec::new();
+    for (place, (level, start, title)) in headings.iter().enumerate() {
+        if *start < first || *start > last {
+            continue;
+        }
+        let next = headings.iter().skip(place + 1).find(|(other, _, _)| other <= level);
+        let until = next.map_or(end, |(_, line, _)| line.saturating_sub(1));
+        entries.push((*start, format!("{start}-{until} {} {title}", "#".repeat(usize::from(*level)))));
+    }
+    entries
+}
+
+/// The entries that fit `size`, whole, the first always; what is left becomes a pointer to the lines not covered.
+fn filled(here: &Located<'_>, entries: Vec<(u32, String)>, size: usize) -> Lines {
     let mut taken = 0_usize;
-    let mut kept = 0_u32;
-    for line in &lines {
-        if kept > 0 && taken + line.len() >= size {
+    let mut kept = Vec::new();
+    let mut rest = None;
+    for (line, text) in entries {
+        if !kept.is_empty() && taken + text.len() >= size {
+            rest = Some(here.at(line, here.last));
             break;
         }
-        taken += line.len() + 1;
-        kept += 1;
+        taken += text.len() + 1;
+        kept.push((line, text));
     }
-    let end = first + kept.checked_sub(1).ok_or_else(|| Refusal::Pointer(pointer.to_owned()))?;
-    let text = lines.get(..at(kept)).unwrap_or_default().join("\n");
-    let rest = (end < last).then(|| format!("{name}/{path}:{}-{last}", end + 1));
-    Ok(Lines { at: format!("{name}/{path}:{first}-{end}"), text, rest })
+    let end = rest.as_ref().map_or(here.last, |_| kept.last().map_or(here.first, |(line, _)| *line));
+    let text: Vec<String> = kept.into_iter().map(|(_, text)| text).collect();
+    Lines { at: here.at(here.first, end), text: text.join("\n"), rest }
 }
 
 fn pointed(pointer: &str) -> Option<(&str, &str, u32, u32)> {

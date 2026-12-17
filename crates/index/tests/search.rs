@@ -134,7 +134,8 @@ impl Kit {
 }
 
 fn segment(collection: &Collection, texts: &[&str]) -> Result<Segment, Failure> {
-    let drafts = texts.iter().map(|text| drafted(ContentHash::of(text.as_bytes()), markdown(text), Policy::STANDARD));
+    let drafts =
+        texts.iter().map(|text| drafted(ContentHash::of(text.as_bytes()), markdown(text), &[], Policy::STANDARD));
     let built = built(drafts.collect());
     let id = collection.fresh();
     collection.place(&text_name(id), &built.text)?;
@@ -170,8 +171,8 @@ fn a_published_state_is_what_a_reader_sees() -> Tested {
     assert_eq!(old.place(&ContentHash::of(b"# Two\nbeta")), Some((0, 1)));
     assert_eq!(old.place(&ContentHash::of(b"absent")), None);
     let io = collection.patient();
-    assert_eq!(old.catalog().holders(io, &ContentHash::of(b"# One\nalpha"))?, ["a.md", "copy.md"]);
-    assert_eq!(old.catalog().holders(io, &ContentHash::of(b"absent"))?.len(), 0);
+    assert_eq!(old.catalog().holders(io, &ContentHash::of(b"# One\nalpha"), usize::MAX)?, ["a.md", "copy.md"]);
+    assert_eq!(old.catalog().holders(io, &ContentHash::of(b"absent"), usize::MAX)?.len(), 0);
     let (found, absent) = (old.catalog().get(io, "b.md")?, old.catalog().get(io, "z.md")?);
     assert_eq!((found, absent), (Some(held("b.md", "# Two\nbeta")), None));
     assert_eq!(collection.clock().now(), kit.clock.as_ref().now());

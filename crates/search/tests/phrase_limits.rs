@@ -146,7 +146,8 @@ fn a_prefix_that_is_also_a_word_of_the_query_is_searched_once() -> Tested {
 }
 
 fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
-    let request = Request { queries: vec!["zebra stripes".to_owned(), "stripes zebra".to_owned()], size: 4000 };
+    let request =
+        Request { queries: vec!["zebra stripes".to_owned(), "stripes zebra".to_owned()], size: 4000, filter: None };
     let mut once = false;
     for path in kit.files.paths() {
         for place in 0..usize::try_from(kit.files.length(&path)?)? {

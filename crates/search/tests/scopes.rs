@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_search::answer::{Answer, Refusal, Request, Scope};
-use sift_search::read::read;
+use sift_search::read::{Shape, read};
 use sift_search::search;
 use sift_testkit::kit::{Kit, NO_MODEL};
 
@@ -124,13 +124,13 @@ fn reading_names_the_collection_and_refuses_what_it_cannot_place() -> Tested {
     beta.sync()?;
     let scopes = both(&alpha, &beta);
     let deadline = || Deadline::within(alpha.clock.as_ref(), Duration::from_secs(30));
-    assert_eq!(read(&scopes, "beta/same.txt:1-1", 100, deadline())?.text, "from beta");
-    assert_eq!(read(&scopes, "alpha/same.txt", 100, deadline())?.text, "from alpha");
-    let unknown = read(&scopes, "gamma/same.txt:1-1", 100, deadline()).err();
+    assert_eq!(read(&scopes, "beta/same.txt:1-1", (&Shape::Lines, 100), deadline())?.text, "from beta");
+    assert_eq!(read(&scopes, "alpha/same.txt", (&Shape::Lines, 100), deadline())?.text, "from alpha");
+    let unknown = read(&scopes, "gamma/same.txt:1-1", (&Shape::Lines, 100), deadline()).err();
     assert_eq!(unknown, Some(Refusal::Unknown("gamma/same.txt".to_owned())));
-    let lacking = read(&scopes, "same.txt:1-1", 100, deadline()).err();
+    let lacking = read(&scopes, "same.txt:1-1", (&Shape::Lines, 100), deadline()).err();
     assert_eq!(lacking, Some(Refusal::Pointer("same.txt:1-1".to_owned())));
-    let nameless = read(&scopes, "/same.txt:1-1", 100, deadline()).err();
+    let nameless = read(&scopes, "/same.txt:1-1", (&Shape::Lines, 100), deadline()).err();
     assert_eq!(nameless, Some(Refusal::Pointer("/same.txt:1-1".to_owned())));
     Ok(())
 }

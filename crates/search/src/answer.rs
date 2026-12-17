@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::filter::Unfiltered;
 use sift_core::query::Refused;
 use sift_index::collection::Collection;
 use sift_store::failure::Failure;
@@ -20,12 +21,13 @@ pub struct Scope {
 pub struct Request {
     pub queries: Vec<String>,
     pub size: usize,
+    pub filter: Option<String>,
 }
 
 impl Request {
     #[must_use]
     pub fn one(query: &str, size: usize) -> Self {
-        Self { queries: vec![query.to_owned()], size }
+        Self { queries: vec![query.to_owned()], size, filter: None }
     }
 }
 
@@ -77,6 +79,7 @@ pub enum Refusal {
     Pointer(String),
     Unknown(String),
     Request(String),
+    Filter(Unfiltered),
 }
 
 impl fmt::Display for Refusal {
@@ -91,6 +94,7 @@ impl fmt::Display for Refusal {
                 write!(formatter, "no document `{path}` is held: take the pointer from a search hit")
             }
             Self::Request(what) => formatter.write_str(what),
+            Self::Filter(unfiltered) => unfiltered.fmt(formatter),
         }
     }
 }
@@ -100,6 +104,12 @@ impl std::error::Error for Refusal {}
 impl From<Refused> for Refusal {
     fn from(refused: Refused) -> Self {
         Self::Query(refused)
+    }
+}
+
+impl From<Unfiltered> for Refusal {
+    fn from(unfiltered: Unfiltered) -> Self {
+        Self::Filter(unfiltered)
     }
 }
 
@@ -116,6 +126,9 @@ pub fn checked(request: &Request) -> Result<(), Refusal> {
     }
     if let Some(long) = request.queries.iter().find(|query| query.len() > MOST_QUERY) {
         return refused(format!("a phrasing holds {} characters: keep each under {MOST_QUERY}", long.len()));
+    }
+    if request.filter.as_ref().is_some_and(|filter| filter.len() > MOST_QUERY) {
+        return refused(format!("the filter holds more than {MOST_QUERY} characters"));
     }
     if request.size > MOST_SIZE {
         return refused(format!("size {} is past the largest answer, {MOST_SIZE} characters", request.size));

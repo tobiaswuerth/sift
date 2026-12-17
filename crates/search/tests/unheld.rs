@@ -24,7 +24,8 @@ fn held(path: &str, text: &str) -> Entry {
 }
 
 fn segment(collection: &Collection, texts: &[&str]) -> Result<Segment, Failure> {
-    let drafts = texts.iter().map(|text| drafted(ContentHash::of(text.as_bytes()), markdown(text), Policy::STANDARD));
+    let drafts =
+        texts.iter().map(|text| drafted(ContentHash::of(text.as_bytes()), markdown(text), &[], Policy::STANDARD));
     let made = built(drafts.collect());
     let id = collection.fresh();
     collection.place(&text_name(id), &made.text)?;
