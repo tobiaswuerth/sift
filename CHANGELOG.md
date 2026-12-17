@@ -29,7 +29,8 @@ show.
 - A command that needs the home process alone, such as `sift rm` or `sift move` while `sift serve` runs, gives up on
   searches still reading its stores after 300 seconds, as it says, not after about 40 minutes during which every new
   search waited; a job stopped while it waits for another to end, as write jobs do, ends at once, where its client heard
-  nothing until the jobs ahead had ended ([#134](https://github.com/tobiaswuerth/sift/issues/134)).
+  nothing until the jobs ahead had ended, and says it wrote nothing
+  ([#134](https://github.com/tobiaswuerth/sift/issues/134)).
 - A ranged filter whose value is text of many brackets is compared as text, where it failed the request; a zero-padded
   value such as `007` is text, not "too large" ([#135](https://github.com/tobiaswuerth/sift/issues/135)).
 - `-"phrase"` and `-(group)` in a query are refused as `-word` is, with the `NOT` form as the remedy, where they found
@@ -38,17 +39,20 @@ show.
   with the others, as `sift index` does ([#137](https://github.com/tobiaswuerth/sift/issues/137)).
 - A store left by a removed or moved collection is deleted only once it is known to be that collection's: one busy now,
   or on a drive not connected, is kept and tried again later, and a file there that is no store of it, another
-  collection's or another program's, is left alone, where each was deleted or forgotten
-  ([#138](https://github.com/tobiaswuerth/sift/issues/138)).
+  collection's or another program's, is left alone, where each was deleted or forgotten. `sift rm` says a store is
+  deleted only when no file of it is left, and a store whose folder is gone stays owed, deleted by the next `sift index`
+  once the folder is back ([#138](https://github.com/tobiaswuerth/sift/issues/138)).
 - Keyword search stops widening at 10,000 passages, as hybrid search does, where a search whose matches fell into fewer
   documents than asked for ranked and read every match; a keyword or hybrid search that stops there short of the
-  documents asked for is marked `partial` ([#139](https://github.com/tobiaswuerth/sift/issues/139)).
+  documents asked for is marked `partial`, and one that stops with its page filled says `more`, as passages it did not
+  read may hold further documents ([#139](https://github.com/tobiaswuerth/sift/issues/139)).
 - The UI's reader reads only the lines of the page it shows, not the whole document for each page
   ([#140](https://github.com/tobiaswuerth/sift/issues/140)).
 - Front matter: a quoted key (`"title": Foo`) is read without its quotes, a flow list holding a mapping
   (`[{a: 1, b: 2}]`) splits only at its own commas, a value continued on indented lines or begun on the line below its
-  key is read whole, and front matter holding a line no field takes is kept as a passage, where such text was in no
-  field and could not be found ([#141](https://github.com/tobiaswuerth/sift/issues/141)).
+  key is read whole, a colon in it (`https://example.org`, `10:30`) included, and front matter holding a line no field
+  takes is kept as a passage, where such text was in no field and could not be found; a link on a line between a list's
+  items is in no field ([#141](https://github.com/tobiaswuerth/sift/issues/141)).
 - `sift mentions` looks for a note's title taken from its first heading, as for its file name and aliases
   ([#142](https://github.com/tobiaswuerth/sift/issues/142)).
 - A carriage return alone ends a line in a note or text file, so one of old Mac line ends is read as lines, its front
@@ -62,8 +66,8 @@ show.
   ([#146](https://github.com/tobiaswuerth/sift/issues/146)).
 - `sift connect` refuses a key holding characters sift's keys are not made of, which failed every later request to that
   machine; `similar` and `mentions` of another machine's note wait their budget and 5 seconds more, as a search does,
-  not a fixed 30 seconds; a front-matter field nested as deep as a store keeps it, 999 levels, is answered and printed,
-  where it failed every answer holding it ([#147](https://github.com/tobiaswuerth/sift/issues/147)).
+  not a fixed 30 seconds; a front-matter field nested as deep as a store keeps it, 999 levels, is answered, reranked and
+  printed, where it failed every answer holding it ([#147](https://github.com/tobiaswuerth/sift/issues/147)).
 - The MCP tool `collections` shows a job's collection and progress to an agent that may see that collection, whatever
   `names` it asked for ([#148](https://github.com/tobiaswuerth/sift/issues/148)).
 - `sift links --direction in --depth 2` stops reading backlinks once it has one more than it shows
