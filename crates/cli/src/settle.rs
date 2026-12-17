@@ -6,12 +6,14 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_model::package::Package;
-use sift_sched::pool::{cores, rested};
+use sift_sched::pool::cores;
+use sift_serve::call::Call;
+use sift_serve::client::Caller;
 use sift_serve::door::token;
 use sift_serve::engine::{Engine, Options};
 use sift_serve::home::{Config, Home, Remote, Source, named};
 use sift_serve::host::Host;
-use sift_serve::json::object;
+use sift_serve::json::{object, pretty};
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
@@ -45,15 +47,20 @@ pub(crate) enum Change {
 
 pub(crate) fn home_folder(given: Option<PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
     let set = std::env::var_os("SIFT4_HOME").filter(|value| !value.is_empty()).map(PathBuf::from);
-    let data = if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
-    } else {
-        let shared = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share"));
-        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or(shared)
-    };
-    let fallback = data.filter(|data| data.is_absolute()).map(|data| data.join("sift4"));
+    let fallback = data_folder().filter(|data| data.is_absolute()).map(|data| data.join("sift4"));
     let folder = given.or(set).or(fallback).ok_or("no home folder is known: give --home or set SIFT4_HOME")?;
     Ok(absolute(folder)?)
+}
+
+#[cfg(windows)]
+fn data_folder() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+}
+
+#[cfg(not(windows))]
+fn data_folder() -> Option<PathBuf> {
+    let shared = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share"));
+    std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or(shared)
 }
 
 pub(crate) fn options(hosting: bool) -> Result<Options, Box<dyn Error>> {
@@ -158,10 +165,21 @@ fn opened(config: &mut Config, listen: Option<String>) -> Result<String, Box<dyn
 pub(crate) fn served(home: &Home) -> Result<(String, bool), Box<dyn Error>> {
     let engine = Arc::new(Engine::open(home.clone(), options(true)?)?);
     let host = Host::open(&engine)?;
+    engine.halt.serve();
     let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());
     let folder = home.folder.display();
-    writeln!(std::io::stderr(), "sift: serving {folder}; network door {network}; stop with Ctrl+C").ok();
-    loop {
-        rested(RESTING);
-    }
+    writeln!(std::io::stderr(), "sift: serving {folder}; network door {network}; stop with `sift stop`").ok();
+    while !engine.halt.asked(RESTING) {}
+    drop(host);
+    Ok((object(&[("stopped", Some(&folder.to_string()))]), true))
+}
+
+/// Stops the engine `sift serve` runs for the home, if one runs; never starts one.
+pub(crate) fn stopped(home: Home) -> Result<(String, bool), Box<dyn Error>> {
+    let folder = home.folder.display().to_string();
+    let caller = Caller::new(home, options(false)?);
+    Ok(match caller.reach(&Call::Stop)? {
+        Some(answered) => (pretty(&answered), true),
+        None => (object(&[("stopping", None), ("why", Some(&format!("no engine runs for {folder}")))]), true),
+    })
 }

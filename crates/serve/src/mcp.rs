@@ -36,16 +36,13 @@ pub fn served(caller: &Arc<Caller>, input: &mut dyn BufRead, output: Box<dyn Wri
                 }
                 *count += 1;
                 drop(count);
-                let (caller, output, landing) = (Arc::clone(caller), Arc::clone(&output), Arc::clone(&flight));
+                let (caller, output, landing) = (Arc::clone(caller), Arc::clone(&output), Landing(Arc::clone(&flight)));
                 let started = spawned("sift-mcp-call", move || {
                     let answered = call.and_then(|call| caller.call(&call));
                     written(&output, &tool_answer(&id, answered)).ok();
-                    landed(&landing);
+                    drop(landing);
                 });
-                if let Err(error) = started {
-                    landed(&flight);
-                    return Err(error);
-                }
+                started?;
             }
             Ok(other) => {
                 if let Some(reply) = answer(&other) {
@@ -82,6 +79,15 @@ fn skipped(input: &mut dyn BufRead) -> io::Result<()> {
         if input.take(MOST_LINE).read_until(b'\n', &mut rest)? == 0 || rest.ends_with(b"\n") {
             return Ok(());
         }
+    }
+}
+
+/// A call in flight: it lands when dropped, whether its thread ran to the end or never started.
+struct Landing(Arc<Flight>);
+
+impl Drop for Landing {
+    fn drop(&mut self) {
+        landed(&self.0);
     }
 }
 

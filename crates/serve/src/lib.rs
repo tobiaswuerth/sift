@@ -2,6 +2,7 @@ pub mod call;
 pub mod client;
 pub mod door;
 pub mod engine;
+pub mod halt;
 pub mod home;
 pub mod host;
 mod http;

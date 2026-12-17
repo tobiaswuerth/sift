@@ -47,6 +47,8 @@ pub struct Detail {
     pub dead: u64,
     pub encoder: Option<String>,
     pub stages: Vec<Stage>,
+    /// The outcome of the newest sync answered since the engine started, merging included.
+    pub last: Option<Synced>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -66,4 +68,5 @@ pub enum Reply {
     Collections(Vec<Described>),
     Synced(Vec<Synced>),
     Status(Box<Status>),
+    Stopping,
 }

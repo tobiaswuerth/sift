@@ -314,3 +314,13 @@ fn a_last_line_over_eight_mib_that_never_ends_is_answered_once() -> Tested {
     assert_eq!((errors(&messages), messages.len()), (1, 2));
     Ok(())
 }
+
+#[test]
+fn a_tool_called_without_arguments_runs_with_none() -> Tested {
+    let call = message(1, "tools/call", &json!({ "name": "collections" }));
+    let messages = session(&[call])?;
+    let (error, text) = tool_text(&messages, 1)?;
+    assert!(!error, "{text}");
+    assert_eq!(parsed(text.as_bytes())?.pointer("/collections/0/name"), Some(&json!("alpha")));
+    Ok(())
+}

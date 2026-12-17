@@ -8,6 +8,7 @@ use sift_serve::call::Wait;
 use sift_serve::engine::{Engine, Options};
 use sift_serve::home::Home;
 use sift_store::disk::{Disk, SystemClock};
+use sift_testkit::encoder::Fake;
 use sift_testkit::tiny::{Kind, Pooled, write};
 use sift_testkit::worker::Serving;
 
@@ -156,5 +157,18 @@ fn vectors_of_a_model_the_config_no_longer_names_leave_meaning_out_of_a_search()
     assert_ne!(found.hits.len(), 0, "the words leg answers");
     let note = found.partial.unwrap_or_default();
     assert!(note.starts_with("meaning was left out: "), "{note}");
+    Ok(())
+}
+
+#[test]
+fn a_worker_whose_encoding_fails_leaves_the_sync_failed_with_the_reason_of_the_meaning_leg() -> Tested {
+    let site = Site::new()?;
+    let home = site.home("home");
+    let front = modelled(&site, &home, "tok@127.0.0.1:1")?;
+    let served = Serving::with(front, "tok", Fake::new("m").failing_from(0))?;
+    modelled(&site, &home, &format!("tok@{}", served.address))?;
+    let engine = opened(&home)?;
+    let fault = fault_of(&engine)?;
+    assert!(fault.starts_with("meaning: ") && fault.contains("told to fail"), "{fault}");
     Ok(())
 }

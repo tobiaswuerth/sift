@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
 use sift_core::passages::Policy;
+use sift_core::text::told;
 use sift_core::time::Moment;
 use sift_index::collection::Collection;
 use sift_sched::chain::Report as Stage;
@@ -40,13 +41,26 @@ struct Job {
     started: Moment,
     synced: Synced,
     stages: Vec<Stage>,
+    /// The newest round answered, with its reply: what a caller of that round or an earlier one is shown.
+    last: Option<(u64, Synced)>,
 }
 
 impl Job {
-    fn fresh(name: &str, round: u64, started: Moment) -> Self {
+    fn fresh(name: &str, round: u64, started: Moment, last: Option<(u64, Synced)>) -> Self {
         let synced = Synced { name: name.to_owned(), state: "syncing words".to_owned(), ..Synced::default() };
-        Self { phase: Phase::Words, round, again: false, started, synced, stages: Vec::new() }
+        Self { phase: Phase::Words, round, again: false, started, synced, stages: Vec::new(), last }
     }
+
+    fn shown(&self, round: u64, now: Moment) -> Synced {
+        match &self.last {
+            Some((answered, synced)) if *answered >= round => synced.clone(),
+            _ => Synced { elapsed_ms: millis(now.since(self.started)), ..self.synced.clone() },
+        }
+    }
+}
+
+fn millis(span: Duration) -> u64 {
+    u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
 }
 
 pub(crate) struct Order {
@@ -69,19 +83,16 @@ impl Jobs {
     /// Starts a round of the collection's sync, or asks the running job for one more; returns the round to wait for.
     pub(crate) fn start(self: &Arc<Self>, order: Order) -> Result<u64, String> {
         let mut held = locked(&self.held);
-        let round = held.get(&order.name).map_or(1, |job| job.round + 1);
+        let (round, last) = held.get(&order.name).map_or((1, None), |job| (job.round + 1, job.last.clone()));
         if let Some(job) = held.get_mut(&order.name).filter(|job| job.phase != Phase::Done) {
             job.again = true;
             return Ok(round);
         }
-        held.insert(order.name.clone(), Job::fresh(&order.name, round, order.collection.clock().now()));
-        drop(held);
-        let jobs = Arc::clone(self);
-        let name = order.name.clone();
-        spawned(&format!("sift-sync-{name}"), move || jobs.rounds(&order)).map_err(|error| {
-            self.ended(&name, |job| job.synced.fault = Some(format!("the sync could not start: {error}")));
-            error.to_string()
-        })?;
+        let job = Job::fresh(&order.name, round, order.collection.clock().now(), last);
+        let (jobs, name) = (Arc::clone(self), order.name.clone());
+        // The job is listed while the lock is held, so the thread finds it; a thread that cannot start leaves none.
+        spawned(&format!("sift-sync-{name}"), move || jobs.rounds(&order)).map_err(told)?;
+        held.insert(name, job);
         Ok(round)
     }
 
@@ -102,9 +113,8 @@ impl Jobs {
             rounds.iter().any(|(name, round)| held.get(name).is_some_and(|job| behind(job, *round)))
         };
         let held = awaited(&self.changed, locked(&self.held), patience, pending);
-        let shown = rounds.iter().filter_map(|(name, _)| held.get(name));
-        let millis = |job: &Job| u64::try_from(now().since(job.started).as_millis()).unwrap_or(u64::MAX);
-        shown.map(|job| Synced { elapsed_ms: millis(job), ..job.synced.clone() }).collect()
+        let now = now();
+        rounds.iter().filter_map(|(name, round)| Some(held.get(name)?.shown(*round, now))).collect()
     }
 
     pub(crate) fn phase(&self, name: &str) -> Option<String> {
@@ -116,8 +126,11 @@ impl Jobs {
         })
     }
 
-    pub(crate) fn stages(&self, name: &str) -> Vec<Stage> {
-        locked(&self.held).get(name).map_or_else(Vec::new, |job| job.stages.clone())
+    /// The stages of the collection's newest round and the newest round answered.
+    pub(crate) fn last(&self, name: &str) -> (Vec<Stage>, Option<Synced>) {
+        let held = locked(&self.held);
+        held.get(name)
+            .map_or_else(Default::default, |job| (job.stages.clone(), job.last.clone().map(|(_, synced)| synced)))
     }
 
     fn rounds(&self, order: &Order) {
@@ -128,7 +141,8 @@ impl Jobs {
             // Under the same lock as `start`: a round asked for now is either run here or starts a new job.
             let again = job.again;
             if again {
-                *job = Job::fresh(&order.name, job.round + 1, order.collection.clock().now());
+                let last = job.last.take();
+                *job = Job::fresh(&order.name, job.round + 1, order.collection.clock().now(), last);
             } else {
                 job.phase = Phase::Done;
             }
@@ -146,7 +160,7 @@ impl Jobs {
         let words = sync(&order.pool, &order.collection, Arc::new(Folder::new(order.folder.clone())), plan);
         let report = match words {
             Ok(report) => report,
-            Err(failure) => return self.answered(&order.name, |job| job.synced.fault = Some(failure.to_string())),
+            Err(failure) => return self.answered(order, |job| job.synced.fault = Some(failure.to_string())),
         };
         self.update(&order.name, |job| {
             worded(&mut job.synced, &report);
@@ -155,9 +169,10 @@ impl Jobs {
             "encoding".clone_into(&mut job.synced.state);
         });
         if order.models.set() {
-            let meaning = order.models.encoder(LOADING).and_then(|encoder| {
-                encoded(&order.pool, &order.collection, &encoder, ATTACH).map_err(|failure| failure.to_string())
-            });
+            let meaning = order
+                .models
+                .encoder(LOADING)
+                .and_then(|encoder| encoded(&order.pool, &order.collection, &encoder, ATTACH).map_err(told));
             self.update(&order.name, |job| match meaning {
                 Ok(meaning) => {
                     job.synced.encoded = meaning.encoded;
@@ -167,35 +182,33 @@ impl Jobs {
                 Err(reason) => job.synced.fault = Some(format!("meaning: {reason}")),
             });
         }
-        self.answered(&order.name, |_| {});
+        self.answered(order, |_| {});
         if let Err(failure) = merges(&order.collection) {
             self.update(&order.name, |job| {
-                job.synced.fault.get_or_insert_with(|| format!("merging: {failure}"));
-                "failed".clone_into(&mut job.synced.state);
+                let answered = job.last.iter_mut().map(|(_, synced)| synced);
+                for synced in std::iter::once(&mut job.synced).chain(answered) {
+                    synced.fault.get_or_insert_with(|| format!("merging: {failure}"));
+                    "failed".clone_into(&mut synced.state);
+                }
             });
         }
     }
 
     fn update(&self, name: &str, change: impl FnOnce(&mut Job)) {
-        if let Some(job) = locked(&self.held).get_mut(name) {
-            change(job);
-        }
+        locked(&self.held).get_mut(name).map_or_default(change);
         self.changed.notify_all();
     }
 
     /// Ends a round for those waiting on it: done or failed; its segments may still be merged.
-    fn answered(&self, name: &str, change: impl FnOnce(&mut Job)) {
-        self.update(name, |job| {
+    fn answered(&self, order: &Order, change: impl FnOnce(&mut Job)) {
+        let now = order.collection.clock().now();
+        self.update(&order.name, |job| {
             change(job);
             job.phase = Phase::Merging;
             let state = if job.synced.fault.is_some() { "failed" } else { "done" };
             state.clone_into(&mut job.synced.state);
+            job.last = Some((job.round, Synced { elapsed_ms: millis(now.since(job.started)), ..job.synced.clone() }));
         });
-    }
-
-    fn ended(&self, name: &str, change: impl FnOnce(&mut Job)) {
-        self.answered(name, change);
-        self.update(name, |job| job.phase = Phase::Done);
     }
 }
 

@@ -91,14 +91,12 @@ impl Fixed {
         let (seen, stop) = (Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicBool::new(false)));
         let (record, halt) = (Arc::clone(&seen), Arc::clone(&stop));
         let thread = std::thread::spawn(move || {
-            for stream in listener.incoming() {
+            for stream in listener.incoming().flatten() {
                 if halt.load(Ordering::SeqCst) {
                     return;
                 }
-                if let Ok(stream) = stream {
-                    let (routes, record) = (Arc::clone(&routes), Arc::clone(&record));
-                    std::thread::spawn(move || answered(&stream, &routes, &record, pause).ok());
-                }
+                let (routes, record) = (Arc::clone(&routes), Arc::clone(&record));
+                std::thread::spawn(move || answered(&stream, &routes, &record, pause).ok());
             }
         });
         Ok(Self { address, seen, stop, thread: Some(thread) })
@@ -114,13 +112,14 @@ impl Drop for Fixed {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         TcpStream::connect(&self.address).ok();
-        if let Some(thread) = self.thread.take() {
+        self.thread.take().into_iter().for_each(|thread| {
             thread.join().ok();
-        }
+        });
     }
 }
 
-fn answered(stream: &TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>, pause: Duration) -> io::Result<()> {
+/// Reads the head and the body of one call.
+fn heard(stream: &TcpStream) -> io::Result<Seen> {
     stream.set_read_timeout(Some(PATIENCE))?;
     let mut reader = BufReader::new(stream);
     let (mut first, mut bearer, mut length) = (String::new(), String::new(), 0);
@@ -139,7 +138,13 @@ fn answered(stream: &TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>, pause
     let mut body = vec![0; far(length)];
     reader.read_exact(&mut body)?;
     let path = first.split(' ').nth(1).unwrap_or_default().to_owned();
-    locked(seen).push(Seen { path: path.clone(), bearer, body: String::from_utf8_lossy(&body).into_owned() });
+    Ok(Seen { path, bearer, body: String::from_utf8_lossy(&body).into_owned() })
+}
+
+fn answered(stream: &TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>, pause: Duration) -> io::Result<()> {
+    let call = heard(stream)?;
+    let path = call.path.clone();
+    locked(seen).push(call);
     std::thread::sleep(pause);
     let route = routes.iter().find(|route| route.path == path);
     let (status, body) =
@@ -174,4 +179,46 @@ impl Write for Shared {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+/// A thread that reads every call and answers it with the same bytes, as they are, and then keeps the connection open
+/// for `hold` before it closes it: for a client that must cope with an answer that is odd or breaks off.
+pub struct Canned {
+    pub address: String,
+    stop: Arc<AtomicBool>,
+}
+
+impl Canned {
+    pub fn start(reply: Vec<u8>, hold: Duration) -> io::Result<Self> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let address = listener.local_addr()?.to_string();
+        let (stop, reply) = (Arc::new(AtomicBool::new(false)), Arc::new(reply));
+        let stopped = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                if stopped.load(Ordering::SeqCst) {
+                    return;
+                }
+                let reply = Arc::clone(&reply);
+                std::thread::spawn(move || held(&stream, &reply, hold).ok());
+            }
+        });
+        Ok(Self { address, stop })
+    }
+}
+
+impl Drop for Canned {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        TcpStream::connect(&self.address).ok();
+    }
+}
+
+fn held(stream: &TcpStream, reply: &[u8], hold: Duration) -> io::Result<()> {
+    heard(stream)?;
+    let mut out = stream;
+    out.write_all(reply)?;
+    out.flush()?;
+    std::thread::sleep(hold);
+    Ok(())
 }

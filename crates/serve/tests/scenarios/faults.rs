@@ -1,0 +1,121 @@
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_search::fields::Field;
+use sift_serve::door::token_from;
+use sift_serve::engine::{Engine, Options};
+use sift_serve::home::{Config, Remote, Source};
+use sift_store::lock::Lock;
+use sift_testkit::wire::{Canned, Fixed, Route};
+
+use crate::common::{Site, Tested, folders, listed, opened, options, read, search};
+
+fn remote(address: &str) -> Remote {
+    Remote { address: address.to_owned(), token: "t".to_owned(), collection: "alpha".to_owned() }
+}
+
+/// An engine whose only collection, `far`, lives behind `far`; its calls to it wait `deadline` at most.
+fn facing(site: &Site, far: Remote, deadline: Duration) -> Result<Arc<Engine>, Box<dyn std::error::Error>> {
+    let home = site.home("home");
+    let mut config = Config::default();
+    config.collections.insert("far".to_owned(), Source::Remote(far));
+    home.write(&config)?;
+    Ok(Arc::new(Engine::open(home, Options { deadline, ..options() })?))
+}
+
+fn route(path: &'static str, status: u16, body: &str) -> Route {
+    Route { path, status, body: body.to_owned() }
+}
+
+const HITS: &str = r#"{"partial": null, "hits": [{"at": "alpha/a.md:1-1", "under": "", "for": [0, 1], "text": "t"}], "omitted": {"size": [], "more": 0}}"#;
+const COLLECTIONS: &str = r#"{"collections": [{"name": "alpha", "source": "s", "documents": 2, "passages": 3, "encoded": 0, "fields": [{"name": "year", "kind": "number", "common": ["2024", "2020"], "values": 2}, {"name": "bare"}], "syncing": null, "fault": null}]}"#;
+
+#[test]
+fn a_remote_hit_found_by_two_phrasings_and_a_collection_with_fields_are_decoded() -> Tested {
+    let fixed = Fixed::start(vec![route("/v1/search", 200, HITS), route("/v1/collections", 200, COLLECTIONS)])?;
+    let site = Site::new()?;
+    let engine = facing(&site, remote(&fixed.address), Duration::from_secs(30))?;
+    let found = search(&engine, &["one", "two"], &[], 4_000)?;
+    assert_eq!(
+        found.hits.iter().map(|hit| (hit.at.as_str(), hit.phrasings.clone())).collect::<Vec<_>>(),
+        [("far/a.md:1-1", vec![0, 1])]
+    );
+    let all = listed(&engine)?;
+    let fields = all.first().map_or_default(|each| each.fields.clone());
+    let year = Field {
+        name: "year".to_owned(),
+        kind: "number".to_owned(),
+        common: vec!["2024".to_owned(), "2020".to_owned()],
+        values: 2,
+    };
+    let bare = Field { name: "bare".to_owned(), ..Field::default() };
+    assert_eq!(fields, [year, bare]);
+    Ok(())
+}
+
+#[test]
+fn a_remote_refusal_that_is_no_json_is_reported_as_the_text_it_sent() -> Tested {
+    let fixed = Fixed::start(vec![route("/v1/read", 500, "the disk is full")])?;
+    let site = Site::new()?;
+    let engine = facing(&site, remote(&fixed.address), Duration::from_secs(30))?;
+    let documents = read(&engine, &["far/a.md:1-1"], 4_000)?;
+    assert_eq!(documents.failed, [("far/a.md:1-1".to_owned(), "the disk is full".to_owned())]);
+    Ok(())
+}
+
+fn left_out_of(reply: &[u8], hold: Duration, deadline: Duration) -> Result<String, Box<dyn std::error::Error>> {
+    let canned = Canned::start(reply.to_vec(), hold)?;
+    let site = Site::new()?;
+    let engine = facing(&site, remote(&canned.address), deadline)?;
+    Ok(search(&engine, &["one"], &[], 4_000)?.partial.unwrap_or_default())
+}
+
+#[test]
+fn a_remote_that_answers_without_a_numeric_status_is_left_out_saying_so() -> Tested {
+    let note = left_out_of(b"HTTP/1.1 abc X\r\nContent-Length: 0\r\n\r\n", Duration::ZERO, Duration::from_secs(30))?;
+    assert!(note.starts_with("far was left out: ") && note.contains("answered without a status"), "{note}");
+    Ok(())
+}
+
+#[test]
+fn a_remote_that_stops_in_the_middle_of_its_answer_is_left_out_as_having_broken_off() -> Tested {
+    let reply = b"HTTP/1.1 200 X\r\nContent-Length: 100\r\n\r\nshort";
+    let note = left_out_of(reply, Duration::from_secs(3), Duration::from_millis(300))?;
+    assert!(note.starts_with("far was left out: ") && note.contains("broke off the call"), "{note}");
+    Ok(())
+}
+
+#[test]
+fn a_collection_whose_store_another_process_holds_is_listed_as_broken_with_who_holds_it() -> Tested {
+    let site = Site::new()?;
+    let notes = site.folder("alpha", &[("a.md", "amber cedar")])?;
+    let home = site.home("home");
+    home.write(&folders(&[("alpha", &notes)]))?;
+    fs::create_dir_all(home.store("alpha"))?;
+    let _held = Lock::hold(&home.store("alpha"))?;
+    let engine = opened(&home)?;
+    let all = listed(&engine)?;
+    let fault = all.first().and_then(|each| each.fault.clone()).unwrap_or_default();
+    assert!(fault.contains("another sift process owns the store"), "{fault}");
+    Ok(())
+}
+
+#[test]
+fn a_token_comes_from_the_bytes_it_is_given_and_a_source_that_cannot_give_them_is_told() {
+    let made = token_from(|bytes: &mut [u8]| {
+        bytes.fill(0xab);
+        Ok::<(), String>(())
+    });
+    assert_eq!(made, Ok("ab".repeat(24)));
+    let refused = token_from(|_: &mut [u8]| Err("no entropy"));
+    assert_eq!(refused, Err("no random token could be made: no entropy".to_owned()));
+}
+
+#[test]
+fn a_source_names_its_folder_only_when_it_is_one() {
+    let folder = Source::Folder(Path::new("notes").to_path_buf());
+    assert_eq!(folder.folder(), Some(Path::new("notes")));
+    assert_eq!(Source::Remote(remote("127.0.0.1:1")).folder(), None);
+}

@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
@@ -116,4 +117,51 @@ fn blocks_past_the_rows_and_heads_past_the_contents_are_damaged() {
     let sections =
         [("counts", &counts[..]), ("rows", &[]), ("blocks", &blocks), ("contents", &[]), ("content-blocks", &heads)];
     assert_eq!(opened(&packed(&sections), |_, _| Ok(())), Err(damaged()));
+}
+
+/// A catalog file of one block holding `rows`, whose contents section holds `contents` under one head.
+fn held(rows: &[u8], contents: &[u8]) -> Vec<u8> {
+    let counts = written(|writer| writer.number(1));
+    let blocks = written(|writer| {
+        writer.number(1);
+        block(writer, ("a", 0, u64::try_from(rows.len()).unwrap_or(0), 0));
+    });
+    let heads = written(|writer| {
+        writer.number(1);
+        writer.raw(&[0; 32]);
+        writer.number(0);
+        writer.number(u64::try_from(contents.len()).unwrap_or(0));
+    });
+    packed(&[
+        ("counts", &counts[..]),
+        ("rows", rows),
+        ("blocks", &blocks),
+        ("contents", contents),
+        ("content-blocks", &heads),
+        ("paths", &[u8::MAX; 8]),
+    ])
+}
+
+#[test]
+fn rows_cut_off_inside_a_path_or_before_a_state_are_damaged_when_looked_up_or_scanned() {
+    let cut_path = held(&[5], &[]);
+    assert_eq!(opened(&cut_path, |catalog, io| catalog.get(io, "a")), Err(damaged()));
+    assert_eq!(opened(&cut_path, |catalog, io| catalog.scan(io, "", &mut |_| true)), Err(damaged()));
+    let no_state = held(&written(|writer| writer.text("a")), &[]);
+    assert_eq!(opened(&no_state, |catalog, io| catalog.scan(io, "", &mut |_| true)), Err(damaged()));
+}
+
+#[test]
+fn contents_cut_off_inside_a_hash_or_before_a_row_number_are_damaged_when_asked_for_holders() {
+    let content = ContentHash::of(b"content");
+    for contents in [vec![1, 2, 3], vec![0; 32]] {
+        let found = opened(&held(&[0], &contents), |catalog, io| catalog.holders(io, &content, 4));
+        assert_eq!(found, Err(damaged()), "{} bytes", contents.len());
+    }
+}
+
+#[test]
+fn rows_cut_off_inside_a_path_are_damaged_when_the_layers_are_folded() {
+    let found = opened(&held(&[5], &[]), |catalog, io| catalog.folded(io, 0));
+    assert_eq!(found, Err(damaged()));
 }

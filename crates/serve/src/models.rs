@@ -2,6 +2,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
+use sift_core::text::told;
 use sift_encode::Encoder;
 use sift_sched::pool::spawned;
 
@@ -37,11 +38,9 @@ impl Models {
         }
         let mut state = locked(&self.state);
         if matches!(*state, State::Idle) {
-            *state = State::Loading;
             let models = Arc::clone(self);
-            if let Err(error) = spawned("sift-model-start", move || models.loaded()) {
-                *state = State::Failed(format!("the model could not be started: {error}"));
-            }
+            spawned("sift-model-start", move || models.loaded()).map_err(told)?;
+            *state = State::Loading;
         }
         state = awaited(&self.changed, state, patience, |state| matches!(state, State::Loading));
         match &*state {

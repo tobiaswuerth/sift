@@ -49,9 +49,7 @@ pub fn merged(io: Io<'_>, parts: &[&Part]) -> Result<Merged, Failure> {
             copied(io, part, content, &mut texts)?;
             for row in rows {
                 let place = lexicon.place(row).unwrap_or_default();
-                if let Some(slot) = map.get_mut(at(row)) {
-                    *slot = thin(places.len());
-                }
+                map.get_mut(at(row)).into_iter().for_each(|slot| *slot = thin(places.len()));
                 places.push((contents, place.first_line, place.last_line));
                 if let (Some(codes), Some(stored)) = (codes.as_mut(), stored.as_ref()) {
                     carried(codes, stored, row);
@@ -114,11 +112,10 @@ fn stored(io: Io<'_>, vectors: &[std::sync::Arc<Vectors>]) -> Result<Stored, Fai
 }
 
 fn carried(codes: &mut Codes, stored: &Stored, row: u32) {
-    let held = stored.iter().find(|(first, _, signs, _)| {
-        let stride = far(u64::from(codes.width).div_ceil(8));
-        row >= *first && at(row - first) < signs.len() / stride.max(1)
-    });
-    if let Some((first, width, signs, held)) = held {
+    let stride = far(u64::from(codes.width).div_ceil(8));
+    let holding =
+        stored.iter().filter(|(first, _, signs, _)| row >= *first && at(row - first) < signs.len() / stride.max(1));
+    for (first, width, signs, held) in holding.take(1) {
         let (stride, width) = (at(*width).div_ceil(8), at(*width));
         let offset = at(row - first);
         codes.signs.extend(signs.get(offset * stride..(offset + 1) * stride).unwrap_or_default());

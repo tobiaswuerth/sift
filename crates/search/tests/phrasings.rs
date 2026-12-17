@@ -49,6 +49,16 @@ fn a_span_found_by_two_phrasings_appears_once_naming_both() -> Tested {
 }
 
 #[test]
+fn two_spans_of_one_phrasing_inside_a_span_of_another_name_it_once() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("n.md", "# One\n\nalpha beta\n\n# Two\n\nalpha\n\n# Three\n\nalpha beta\n");
+    kit.sync()?;
+    let answer = asked(&kit, &["alpha", "beta"])?;
+    assert_eq!(named(&answer.hits), [("kit/n.md:1-11", &[0, 1][..])]);
+    Ok(())
+}
+
+#[test]
 fn the_first_hits_alternate_between_phrasings() -> Tested {
     let kit = Kit::new()?;
     for number in 0..3 {

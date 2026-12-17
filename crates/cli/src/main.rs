@@ -16,7 +16,7 @@ use sift_serve::json::{faulted, pretty};
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::files::Files;
 
-use crate::settle::{Change, changed, home_folder, options, served};
+use crate::settle::{Change, changed, home_folder, options, served, stopped};
 
 #[global_allocator]
 static ALLOCATOR: MiMalloc = MiMalloc;
@@ -113,6 +113,8 @@ enum Command {
     Status,
     #[command(about = "Run the engine in the foreground and keep its model loaded")]
     Serve,
+    #[command(about = "Stop the engine that `sift serve` runs for this home")]
+    Stop,
     #[command(about = "Answer an agent over standard input and output (Model Context Protocol)")]
     Mcp,
 }
@@ -144,6 +146,7 @@ fn run(arguments: Arguments) -> Result<(String, bool), Box<dyn Error>> {
         Command::Model { folder, worker, none } => return changed(&home, Change::Model { folder, worker, none }),
         Command::Door { listen, off } => return changed(&home, Change::Door { listen, off }),
         Command::Serve => return served(&home),
+        Command::Stop => return stopped(home),
         Command::Mcp => {
             let caller = Arc::new(Caller::new(home, options(true)?));
             sift_serve::mcp::served(&caller, &mut std::io::stdin().lock(), Box::new(std::io::stdout()))?;

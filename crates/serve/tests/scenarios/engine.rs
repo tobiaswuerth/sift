@@ -203,3 +203,17 @@ fn a_search_that_names_a_bad_query_or_size_is_refused_not_answered_empty() -> Te
     assert!(search(&engine, &many, &[], 100).is_err(), "21 phrasings must be refused");
     Ok(())
 }
+
+#[test]
+fn a_stop_call_ends_only_a_served_engine() -> Tested {
+    let site = Site::new()?;
+    let (alpha, _) = site.notes()?;
+    let engine = engine_over(&site.home("home"), &[("alpha", &alpha)])?;
+    let refused = engine.call(&Call::Stop).err().unwrap_or_default();
+    assert!(refused.contains("there is no `sift serve` to stop"), "{refused}");
+    assert!(!engine.halt.asked(std::time::Duration::ZERO));
+    engine.halt.serve();
+    assert!(matches!(engine.call(&Call::Stop), Ok(sift_serve::reply::Reply::Stopping)));
+    assert!(engine.halt.asked(std::time::Duration::ZERO));
+    Ok(())
+}

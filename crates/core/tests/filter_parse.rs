@@ -134,6 +134,7 @@ fn a_stray_token_is_refused_naming_it() -> Outcome {
     assert_eq!(refused("a b")?, "`b` was not expected");
     assert_eq!(refused("a )")?, "`)` was not expected");
     assert_eq!(refused("a = 1 \"x\"")?, "\"x\" was not expected");
+    assert_eq!(refused("a (b)")?, "`(` was not expected");
     Ok(())
 }
 

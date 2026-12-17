@@ -20,6 +20,7 @@ pub(crate) fn encoded(reply: &Reply) -> Value {
         Reply::Collections(listed) => json!({ "collections": listed.iter().map(described).collect::<Vec<_>>() }),
         Reply::Synced(synced) => json!({ "synced": synced.iter().map(sync).collect::<Vec<_>>() }),
         Reply::Status(status) => state(status),
+        Reply::Stopping => json!({ "stopping": true }),
     }
 }
 
@@ -57,18 +58,25 @@ fn answered(answer: &Answer) -> Value {
 }
 
 fn described(described: &Described) -> Value {
-    json!({
-        "name": described.name,
-        "source": described.source,
-        "documents": described.documents,
-        "passages": described.passages,
-        "encoded": described.encoded,
-        "fields": described.fields.iter().map(|field| json!({
-            "name": field.name, "kind": field.kind, "common": field.common, "values": field.values,
-        })).collect::<Vec<_>>(),
-        "syncing": described.syncing,
-        "fault": described.fault,
-    })
+    Value::Object(described_object(described))
+}
+
+fn described_object(described: &Described) -> Map<String, Value> {
+    let fields = described
+        .fields
+        .iter()
+        .map(|field| json!({ "name": field.name, "kind": field.kind, "common": field.common, "values": field.values }));
+    let entries = [
+        ("name", json!(described.name)),
+        ("source", json!(described.source)),
+        ("documents", json!(described.documents)),
+        ("passages", json!(described.passages)),
+        ("encoded", json!(described.encoded)),
+        ("fields", fields.collect()),
+        ("syncing", json!(described.syncing)),
+        ("fault", json!(described.fault)),
+    ];
+    entries.into_iter().map(|(key, value)| (key.to_owned(), value)).collect()
 }
 
 fn pairs(pairs: &[(String, String)], key: &str) -> Vec<Value> {
@@ -122,15 +130,14 @@ fn stages(stages: &[Stage]) -> Vec<Value> {
 }
 
 fn detail(detail: &Detail) -> Value {
-    let mut shown = described(&detail.described);
-    if let Some(object) = shown.as_object_mut() {
-        object.insert("manifest".to_owned(), json!(detail.manifest));
-        object.insert("segments".to_owned(), json!(detail.segments));
-        object.insert("dead_passages".to_owned(), json!(detail.dead));
-        object.insert("encoder".to_owned(), json!(detail.encoder));
-        object.insert("stages".to_owned(), json!(stages(&detail.stages)));
-    }
-    shown
+    let mut shown = described_object(&detail.described);
+    shown.insert("manifest".to_owned(), json!(detail.manifest));
+    shown.insert("segments".to_owned(), json!(detail.segments));
+    shown.insert("dead_passages".to_owned(), json!(detail.dead));
+    shown.insert("encoder".to_owned(), json!(detail.encoder));
+    shown.insert("stages".to_owned(), json!(stages(&detail.stages)));
+    shown.insert("last_sync".to_owned(), detail.last.as_ref().map_or(Value::Null, sync));
+    Value::Object(shown)
 }
 
 fn state(status: &Status) -> Value {

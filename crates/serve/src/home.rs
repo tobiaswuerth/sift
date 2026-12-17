@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::text::told;
 use sift_core::time::{Clock, Deadline};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -29,6 +30,17 @@ pub enum Source {
     Remote(Remote),
 }
 
+impl Source {
+    /// The folder this source indexes, if it is a folder of this machine.
+    #[must_use]
+    pub fn folder(&self) -> Option<&Path> {
+        match self {
+            Self::Folder(folder) => Some(folder),
+            Self::Remote(_) => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Config {
     pub model: Option<PathBuf>,
@@ -53,7 +65,7 @@ impl Home {
 
     pub fn read(&self) -> Result<(Config, Vec<u8>), String> {
         let Some(bytes) = self.get(CONFIG)? else {
-            let held = self.files.list(&self.folder).map_err(|failure| failure.to_string())?;
+            let held = self.files.list(&self.folder).map_err(told)?;
             if let Some(foreign) = held.iter().find(|name| !OWN.contains(&name.as_str()) && !name.starts_with(CONFIG)) {
                 return Err(format!(
                     "it holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder"
@@ -78,7 +90,7 @@ impl Home {
                 length.and_then(|length| self.files.read(&path, 0, length, deadline))
             }
         };
-        bytes.map(Some).map_err(|failure| failure.to_string())
+        bytes.map(Some).map_err(told)
     }
 
     pub fn put(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
@@ -89,7 +101,7 @@ impl Home {
         };
         let written =
             cleared.and_then(|()| self.files.write(&draft, bytes)).and_then(|()| self.files.rename(&draft, &path));
-        written.map_err(|failure| failure.to_string())
+        written.map_err(told)
     }
 
     pub fn drop_file(&self, name: &str) -> Result<(), String> {
@@ -105,12 +117,12 @@ impl Home {
     }
 
     pub fn stores(&self) -> Result<Vec<String>, String> {
-        self.files.list(&self.folder.join(STORES)).map_err(|failure| failure.to_string())
+        self.files.list(&self.folder.join(STORES)).map_err(told)
     }
 
     pub fn erase(&self, name: &str) -> Result<(), String> {
         named(name)?;
-        self.files.erase(&self.store(name)).map_err(|failure| failure.to_string())
+        self.files.erase(&self.store(name)).map_err(told)
     }
 }
 

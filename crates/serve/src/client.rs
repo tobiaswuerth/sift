@@ -29,23 +29,15 @@ impl Caller {
         Self { home, options, hosted: Mutex::new(None) }
     }
 
+    /// Answers a call through the engine that runs for this home, or becomes that engine when none runs.
     pub fn call(&self, call: &Call) -> Result<Vec<u8>, String> {
         if let Some(engine) = locked(&self.hosted).as_ref().map(|(engine, _)| Arc::clone(engine)) {
             return answered(&engine, call);
         }
         let started = self.home.clock.now();
-        let mut stale: Option<Door> = None;
         loop {
-            if let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
-                let body = calls::encoded(call);
-                match post(&door.address, &format!("/v1/{}", call.name()), &door.token, &body, call.patience() + ANSWER)
-                {
-                    Ok(answered) if answered.status == 200 => return Ok(answered.body),
-                    Ok(answered) => return Err(replies::fault(&answered.body)),
-                    Err(Posted::Failed(reason)) => return Err(reason),
-                    Err(Posted::Unreachable(_)) => stale = Some(door),
-                }
-                continue;
+            if let Some(body) = self.reach(call)? {
+                return Ok(body);
             }
             match Engine::open(self.home.clone(), self.options.clone()) {
                 Ok(engine) => {
@@ -64,6 +56,21 @@ impl Caller {
                 Err(failure) => return Err(failure.to_string()),
             }
         }
+    }
+
+    /// Answers a call through the door of the engine that runs for this home; `None` when no engine answers there.
+    pub fn reach(&self, call: &Call) -> Result<Option<Vec<u8>>, String> {
+        let mut stale: Option<Door> = None;
+        while let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
+            let body = calls::encoded(call);
+            match post(&door.address, &format!("/v1/{}", call.name()), &door.token, &body, call.patience() + ANSWER) {
+                Ok(answered) if answered.status == 200 => return Ok(Some(answered.body)),
+                Ok(answered) => return Err(replies::fault(&answered.body)),
+                Err(Posted::Failed(reason)) => return Err(reason),
+                Err(Posted::Unreachable(_)) => stale = Some(door),
+            }
+        }
+        Ok(None)
     }
 
     #[must_use]

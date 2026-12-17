@@ -14,6 +14,7 @@ sift collections                          # what each collection holds
 sift status                               # stages, segments, the model, the doors
 sift mcp                                  # the four calls as an MCP server over stdin and stdout
 sift serve                                # keep the engine and its model loaded for every client
+sift stop                                 # end the engine that sift serve runs for this home
 ```
 
 **Home.** Configuration (`sift.json`) and one store per collection live in a home folder: `--home`, else

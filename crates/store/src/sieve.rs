@@ -30,9 +30,7 @@ impl Sieve {
         let sieve_bits = wide(words.len()) * 64;
         for path in paths {
             for bit in places(&Probe::of(path), sieve_bits) {
-                if let Some(word) = words.get_mut(far(bit / 64)) {
-                    *word |= 1 << (bit % 64);
-                }
+                words.get_mut(far(bit / 64)).into_iter().for_each(|word| *word |= 1 << (bit % 64));
             }
         }
         words.iter().flat_map(|word| word.to_le_bytes()).collect()

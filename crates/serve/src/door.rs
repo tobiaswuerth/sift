@@ -22,8 +22,13 @@ pub(crate) fn closed(home: &Home, door: &Door) -> Result<(), String> {
 }
 
 pub fn token() -> Result<String, String> {
+    token_from(getrandom::fill)
+}
+
+/// A token of 48 hexadecimal digits made from the bytes `fill` provides; a failure of `fill` is told as advice.
+pub fn token_from<E: std::fmt::Display>(fill: impl FnOnce(&mut [u8]) -> Result<(), E>) -> Result<String, String> {
     let mut bytes = [0_u8; 24];
-    getrandom::fill(&mut bytes).map_err(|error| format!("no random token could be made: {error}"))?;
+    fill(&mut bytes).map_err(|error| format!("no random token could be made: {error}"))?;
     let digits = bytes.iter().flat_map(|byte| [byte >> 4, byte & 15]);
     Ok(digits.filter_map(|digit| char::from_digit(u32::from(digit), 16)).collect())
 }

@@ -1,3 +1,4 @@
+use std::convert::identity;
 use std::time::Duration;
 
 use sift_sched::pool::alongside;
@@ -24,13 +25,17 @@ pub(crate) fn called(remote: &Remote, call: &Call, wait: Duration) -> Result<Vec
     }
 }
 
+/// The answer of a call run beside the others, or that it broke off.
+pub(crate) fn settled<T>(called: Option<Result<T, String>>) -> Result<T, String> {
+    called.ok_or("the call broke off".to_owned()).and_then(identity)
+}
+
 pub(crate) fn renamed(at: &str, from: &str, to: &str) -> Option<String> {
     at.strip_prefix(from)?.strip_prefix('/').map(|rest| format!("{to}/{rest}"))
 }
 
 pub(crate) fn answered(name: &str, remote: &Remote, called: Option<Result<Vec<u8>, String>>) -> Answer {
-    let decoded =
-        called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::answer(&body));
+    let decoded = settled(called).and_then(|body| replies::answer(&body));
     let mut answer = match decoded {
         Ok(answer) => answer,
         Err(reason) => return Answer { partial: Some(format!("{name} was left out: {reason}")), ..Answer::default() },
@@ -92,13 +97,14 @@ fn taken<T>(queues: &mut [impl Iterator<Item = T>], mut take: impl FnMut(T)) {
     }
 }
 
+/// Reads the document `rest` below the remote collection that this home names `name`.
 pub(crate) fn read_remote(
     (name, remote): (&str, &Remote),
-    pointer: &str,
+    rest: &str,
     (shape, size): (&Shape, usize),
     span: Duration,
 ) -> Result<Lines, String> {
-    let asked = renamed(pointer, name, &remote.collection).ok_or_else(|| format!("`{pointer}` names no document"))?;
+    let asked = format!("{}/{rest}", remote.collection);
     let call = Call::Read(Reading { pointers: vec![asked], size, shape: shape.clone() });
     let documents = replies::documents(&called(remote, &call, span + SLACK)?)?;
     if let Some((_, reason)) = documents.failed.into_iter().next() {
@@ -115,8 +121,7 @@ pub(crate) fn remote_described(remotes: &Remotes, span: Duration) -> Vec<Describ
     let (called, ()) = alongside(calls, || ());
     let mut listed = Vec::new();
     for ((name, remote), called) in remotes.iter().zip(called) {
-        let decoded =
-            called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::collections(&body));
+        let decoded = settled(called).and_then(|body| replies::collections(&body));
         let found = decoded.map(|found| found.into_iter().find(|found| found.name == remote.collection));
         listed.push(match found {
             Ok(Some(found)) => Described {

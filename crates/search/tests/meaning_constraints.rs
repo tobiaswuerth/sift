@@ -109,3 +109,14 @@ fn every_constraint_together_leaves_only_documents_that_meet_all() -> Tested {
     assert_eq!(found, ["a.md"]);
     Ok(())
 }
+
+#[test]
+fn a_search_with_a_left_out_word_whose_deadline_passed_before_the_words_were_read_returns_no_meaning_hits() -> Tested {
+    let (kit, encoder) = built(&NOTES)?;
+    let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
+    let request = Request { queries: vec!["boat -gale".to_owned()], size: 100_000, filter: None };
+    let answer = search(&kit.pool, &kit.scopes(), &request, passed, Ok(&encoder))?;
+    assert!(answer.hits.is_empty(), "{:?}", answer.hits);
+    assert!(answer.partial.as_deref().is_some_and(|note| note.contains("deadline")), "{:?}", answer.partial);
+    Ok(())
+}

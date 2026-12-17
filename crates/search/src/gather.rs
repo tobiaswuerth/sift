@@ -154,9 +154,7 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> Words {
 }
 
 fn late(words: &mut Words, phrasing: usize) {
-    if let Some(found) = words.found.get_mut(phrasing) {
-        found.whole = false;
-    }
+    words.found.get_mut(phrasing).into_iter().for_each(|found| found.whole = false);
 }
 
 fn faulted(asked: &Asked<'_>, words: &mut Words, scope: u32, failure: &Failure) {

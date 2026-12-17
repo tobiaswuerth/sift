@@ -61,7 +61,10 @@ pub(crate) fn from(name: &str, value: &Value) -> Result<Call, String> {
         }
         "collections" => keyed(value, &[], &at).map(|_| Call::Collections),
         "status" => keyed(value, &[], &at).map(|_| Call::Status),
-        other => Err(format!("there is no call `{other}`: the calls are search, read, collections, sync and status")),
+        "stop" => keyed(value, &[], &at).map(|_| Call::Stop),
+        other => {
+            Err(format!("there is no call `{other}`: the calls are search, read, collections, sync, status and stop"))
+        }
     }
 }
 
@@ -90,7 +93,7 @@ pub(crate) fn encoded(call: &Call) -> Vec<u8> {
             "wait": match syncing.wait { Wait::Nothing => "nothing", Wait::Words => "words", Wait::Meaning => "meaning" },
             "patience_s": syncing.patience.as_secs(),
         }),
-        Call::Collections | Call::Status => json!({}),
+        Call::Collections | Call::Status | Call::Stop => json!({}),
     };
     serde_json::to_vec(&value).unwrap_or_default()
 }

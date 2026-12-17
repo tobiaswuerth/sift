@@ -1,7 +1,7 @@
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::at;
 use sift_core::passages::{Passage, Policy, cut};
-use sift_core::text::{Block, Converted, Kind, path};
+use sift_core::text::{Block, Converted, Kind, path, told};
 use sift_core::words::terms;
 use sift_testkit::seeded::Seeded;
 
@@ -157,4 +157,10 @@ fn every_word_of_a_text_lies_in_exactly_one_passage() -> Result<(), String> {
         assert_eq!(joined, terms(converted.text()));
     }
     Ok(())
+}
+
+#[test]
+fn an_error_is_told_as_the_text_it_displays() {
+    assert_eq!(told(std::io::Error::other("it broke")), "it broke");
+    assert_eq!(told("plain"), "plain");
 }

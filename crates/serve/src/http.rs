@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_core::num::{far, wide};
+use sift_core::text::told;
 use sift_sched::pool::spawned;
 
 const MOST_HEAD: u64 = 16 << 10;
@@ -72,6 +73,15 @@ struct Head {
     bearer: String,
 }
 
+/// A call being served: counted as open while it lives, so that a call whose thread did not start is not left counted.
+struct Counted(Arc<AtomicUsize>);
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 pub(crate) fn accepting(listener: TcpListener, handler: Handler, stop: Arc<AtomicBool>) -> io::Result<()> {
     let open = Arc::new(AtomicUsize::new(0));
     spawned("sift-door", move || {
@@ -89,14 +99,12 @@ pub(crate) fn accepting(listener: TcpListener, handler: Handler, stop: Arc<Atomi
                 answer(&stream, &refused, BUSY).ok();
                 continue;
             }
-            let (handler, counted) = (Arc::clone(&handler), Arc::clone(&open));
-            let spawned = spawned("sift-call", move || {
+            let (handler, counted) = (Arc::clone(&handler), Counted(Arc::clone(&open)));
+            spawned("sift-call", move || {
                 exchanged(&stream, handler.as_ref()).ok();
-                counted.fetch_sub(1, Ordering::SeqCst);
-            });
-            if spawned.is_err() {
-                open.fetch_sub(1, Ordering::SeqCst);
-            }
+                drop(counted);
+            })
+            .ok();
         }
     })
     .map(|_| ())
@@ -137,7 +145,7 @@ fn head(reader: &mut impl BufRead, most: u64) -> Result<Head, String> {
     let mut lines = Vec::new();
     loop {
         let mut line = Vec::new();
-        let read = limited.read_until(b'\n', &mut line).map_err(|error| error.to_string())?;
+        let read = limited.read_until(b'\n', &mut line).map_err(told)?;
         if read == 0 || !line.ends_with(b"\r\n") {
             return Err("the head ended early, was too long or did not end its lines with CRLF".to_owned());
         }

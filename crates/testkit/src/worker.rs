@@ -23,21 +23,24 @@ pub struct Serving {
 impl Serving {
     /// The model it announces: that of the fake encoder, on the `cpu`, with the given front.
     pub fn start(front: ContentHash, token: &str, key: &str) -> io::Result<Self> {
+        Self::with(front, token, Fake::new(key))
+    }
+
+    /// As `start`, with the given fake encoder, for one that is told to fail.
+    pub fn with(front: ContentHash, token: &str, fake: Fake) -> io::Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let address = listener.local_addr()?.to_string();
-        let fake = Arc::new(Fake::new(key));
+        let fake = Arc::new(fake);
         let model = Model { front, device: "cpu".to_owned(), ..fake.model().clone() };
         let (stop, token) = (Arc::new(AtomicBool::new(false)), token.to_owned());
         let stopped = Arc::clone(&stop);
         std::thread::spawn(move || {
-            for stream in listener.incoming() {
+            for stream in listener.incoming().flatten() {
                 if stopped.load(Ordering::SeqCst) {
                     return;
                 }
-                if let Ok(stream) = stream {
-                    let (fake, model, token) = (Arc::clone(&fake), model.clone(), token.clone());
-                    std::thread::spawn(move || talk(stream, &fake, &model, &token).ok());
-                }
+                let (fake, model, token) = (Arc::clone(&fake), model.clone(), token.clone());
+                std::thread::spawn(move || talk(stream, &fake, &model, &token).ok());
             }
         });
         Ok(Self { address, stop })

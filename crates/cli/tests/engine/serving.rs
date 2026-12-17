@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::net::TcpListener;
-use std::path::Path;
-use std::process::{Child, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
@@ -11,11 +11,23 @@ use crate::common::{Sandbox, Tested, at, command, hits, json, sandbox, sift, tex
 
 const START: Duration = Duration::from_secs(8);
 
-struct Serving(RefCell<Child>);
+struct Serving(RefCell<Child>, PathBuf);
+
+impl Serving {
+    /// Stops the engine with `sift stop` and waits for `sift serve` to end; whether it ended in time.
+    fn stopped(&self) -> Result<Option<ExitStatus>, Box<dyn std::error::Error>> {
+        sift(&self.1, &["stop"])?;
+        let started = Instant::now();
+        until(|| self.0.borrow_mut().try_wait().ok().flatten().is_some() || started.elapsed() > START);
+        Ok(self.0.borrow_mut().try_wait()?)
+    }
+}
 
 impl Drop for Serving {
     fn drop(&mut self) {
-        self.0.get_mut().kill().ok();
+        if !matches!(self.stopped(), Ok(Some(_))) {
+            self.0.get_mut().kill().ok();
+        }
         self.0.get_mut().wait().ok();
     }
 }
@@ -27,7 +39,7 @@ fn free_address() -> Result<String, std::io::Error> {
 fn serve(home: &Path) -> Result<Serving, Box<dyn std::error::Error>> {
     let child =
         command(Some(home), &["serve"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
-    let serving = Serving(RefCell::new(child));
+    let serving = Serving(RefCell::new(child), home.to_path_buf());
     let started = Instant::now();
     let door = home.join("door.json");
     until(|| door.is_file() || started.elapsed() > START || serving.0.borrow_mut().try_wait().ok().flatten().is_some());
@@ -105,5 +117,31 @@ fn a_plain_search_in_a_home_that_is_served_answers_through_its_door() -> Tested 
     assert_eq!(at(&listed, "/collections/0/name"), json!("notes"));
     let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
     assert_eq!(at(&removed, "/store_erased"), json!("when the running engine starts next"));
+    Ok(())
+}
+
+#[test]
+fn stop_ends_a_running_serve_which_removes_its_door_and_frees_the_home() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    let serving = serve(&kit.home)?;
+    let ended = serving.stopped()?;
+    assert!(ended.is_some_and(|status| status.success()), "{ended:?}");
+    assert!(!kit.home.join("door.json").exists());
+    let after = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    assert_eq!(at(&after, "/synced/0/state"), json!("done"));
+    Ok(())
+}
+
+#[test]
+fn stop_without_a_running_engine_says_so_and_starts_none() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    let output = sift(&kit.home, &["stop"])?;
+    assert!(output.status.success());
+    let said = json(&output)?;
+    assert_eq!(at(&said, "/stopping"), json!(null));
+    assert!(at(&said, "/why").as_str().is_some_and(|why| why.starts_with("no engine runs for")), "{said}");
+    assert!(!kit.home.join("door.json").exists() && !kit.home.join("LOCK").exists());
     Ok(())
 }

@@ -4,7 +4,7 @@ use std::process::Command;
 
 use serde_json::json;
 
-use crate::common::{Tested, at, command, json, sandbox, text};
+use crate::common::{Tested, at, command, json, refused, sandbox, sift, text};
 
 fn in_data(command: &mut Command, data: &Path) -> PathBuf {
     if cfg!(windows) {
@@ -51,5 +51,24 @@ fn the_given_home_wins_over_the_environment_and_the_data_folder() -> Tested {
     assert!(kit.home.join("sift.json").is_file());
     assert!(!data.exists() && !kit.root.join("environment").exists());
     assert!(fs::read_to_string(kit.home.join("sift.json"))?.contains("notes"));
+    Ok(())
+}
+
+#[test]
+fn a_remote_added_without_a_collection_names_the_collection_after_itself() -> Tested {
+    let kit = sandbox()?;
+    let added = sift(&kit.home, &["add", "papers", "--remote", "127.0.0.1:1", "--token", "t"])?;
+    assert_eq!(at(&json(&added)?, "/source"), json!("papers at 127.0.0.1:1"));
+    Ok(())
+}
+
+#[test]
+fn removing_a_collection_whose_home_cannot_be_locked_says_why_and_exits_with_one() -> Tested {
+    let kit = sandbox()?;
+    json(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?)?;
+    fs::create_dir(kit.home.join("LOCK"))?;
+    let (code, said) = refused(&sift(&kit.home, &["remove", "notes"])?);
+    assert_eq!(code, Some(1));
+    assert!(said.starts_with("sift: ") && said.contains("LOCK"), "{said}");
     Ok(())
 }

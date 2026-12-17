@@ -169,7 +169,7 @@ fn an_unknown_call_is_400_naming_the_calls() -> Tested {
         let answer = hosted.post(path, "{}")?;
         assert_eq!(answer.status, 400, "{path}");
         let said = at(&json(&answer.body)?, "/error");
-        assert!(said.contains("the calls are search, read, collections, sync and status"), "{said}");
+        assert!(said.contains("the calls are search, read, collections, sync, status and stop"), "{said}");
     }
     Ok(())
 }
@@ -288,5 +288,17 @@ fn sixty_four_calls_at_once_are_served_and_the_next_is_told_to_try_again() -> Te
 fn an_engine_that_is_owned_elsewhere_cannot_be_opened_behind_a_second_host() -> Tested {
     let hosted = Hosted::new()?;
     assert!(matches!(opened(&hosted.home).err(), Some(Failure::Owned(_))));
+    Ok(())
+}
+
+#[test]
+fn a_stop_through_the_door_of_an_engine_not_served_is_refused() -> Tested {
+    let hosted = Hosted::new()?;
+    let answer = hosted.post("/v1/stop", "{}")?;
+    assert_eq!(answer.status, 400);
+    assert!(at(&json(&answer.body)?, "/error").contains("there is no `sift serve` to stop"));
+    hosted.engine.halt.serve();
+    let stopping = hosted.post("/v1/stop", "")?;
+    assert_eq!((stopping.status, json(&stopping.body)?), (200, serde_json::json!({ "stopping": true })));
     Ok(())
 }

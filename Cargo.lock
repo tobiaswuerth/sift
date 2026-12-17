@@ -1489,6 +1489,7 @@ dependencies = [
  "candle-nn",
  "clap",
  "sift-core",
+ "sift-encode",
  "sift-model",
  "sift-proto",
  "sift-store",

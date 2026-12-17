@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::text::told;
 use sift_core::time::{Deadline, Moment};
 use sift_encode::Encoder;
 use sift_encode::worker::Worker;
@@ -20,6 +21,7 @@ use sift_store::lock::Lock;
 
 use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::door;
+use crate::halt::Halt;
 use crate::home::{Config, Home, Source};
 use crate::jobs::{Jobs, Order};
 use crate::json::replies;
@@ -65,24 +67,25 @@ pub struct Engine {
     pool: Arc<Pool>,
     jobs: Arc<Jobs>,
     held: Mutex<Arc<Held>>,
+    /// Asked to stop by a call when `sift serve` runs this engine.
+    pub halt: Halt,
     _lock: Lock,
 }
 
 impl Engine {
     pub fn open(home: Home, options: Options) -> Result<Self, Failure> {
-        let refused = |reason: String| Failure::Refused { path: home.folder.clone(), reason };
-        home.read().map_err(&refused)?;
+        refusing(&home, home.read())?;
         let lock = Lock::hold(&home.folder)?;
-        let (config, bytes) = home.read().map_err(refused)?;
-        for stored in home.stores().map_err(refused)? {
+        let (config, bytes) = refusing(&home, home.read())?;
+        for stored in refusing(&home, home.stores())? {
             if !matches!(config.collections.get(&stored), Some(Source::Folder(_))) {
-                home.erase(&stored).map_err(refused)?;
+                refusing(&home, home.erase(&stored))?;
             }
         }
-        let pool = Pool::start(options.threads, Arc::clone(&home.clock)).map_err(|error| refused(error.to_string()))?;
+        let pool = refusing(&home, Pool::start(options.threads, Arc::clone(&home.clock)))?;
         let held = built(&home, &options, (config, bytes), None);
         let held = Mutex::new(Arc::new(held));
-        Ok(Self { home, options, pool: Arc::new(pool), jobs: Arc::default(), held, _lock: lock })
+        Ok(Self { home, options, pool: Arc::new(pool), jobs: Arc::default(), held, halt: Halt::default(), _lock: lock })
     }
 
     #[must_use]
@@ -101,6 +104,7 @@ impl Engine {
             Call::Collections => self.collections().map(Reply::Collections),
             Call::Sync(syncing) => self.sync(syncing).map(Reply::Synced),
             Call::Status => self.status().map(|status| Reply::Status(Box::new(status))),
+            Call::Stop => self.halt.ask().map(|()| Reply::Stopping),
         }
     }
 
@@ -147,7 +151,7 @@ impl Engine {
             alongside(calls, || (!scopes.is_empty()).then(|| search(&self.pool, &scopes, &request, deadline, encoder)));
         let mut answers = Vec::new();
         if let Some(local) = local {
-            answers.push(local.map_err(|refusal| refusal.to_string())?);
+            answers.push(local.map_err(told)?);
         }
         for ((name, remote), called) in remotes.iter().zip(called) {
             answers.push(remote::answered(name, remote, called));
@@ -173,16 +177,15 @@ impl Engine {
                 documents.left_out.push(pointer.clone());
                 continue;
             }
-            let distant = remotes.iter().find(|(name, _)| within(pointer, name));
-            let fault = broken.iter().find(|(name, _)| within(pointer, name)).map(|(_, reason)| reason.clone());
+            let distant = remotes.iter().find_map(|(name, remote)| Some((name, remote, within(pointer, name)?)));
+            let fault =
+                broken.iter().find(|(name, _)| within(pointer, name).is_some()).map(|(_, reason)| reason.clone());
             let lines = match (distant, fault) {
                 (_, Some(reason)) => Err(reason),
-                (Some((name, remote)), None) => {
-                    read_remote((name, remote), pointer, (&reading.shape, budget), self.options.deadline)
+                (Some((name, remote, rest)), None) => {
+                    read_remote((name, remote), rest, (&reading.shape, budget), self.options.deadline)
                 }
-                (None, None) => {
-                    read(&scopes, pointer, (&reading.shape, budget), deadline).map_err(|refusal| refusal.to_string())
-                }
+                (None, None) => read(&scopes, pointer, (&reading.shape, budget), deadline).map_err(told),
             };
             match lines {
                 Ok(lines) => {
@@ -210,9 +213,9 @@ impl Engine {
         let Scoped { scopes, remotes, broken } = held.scoped(&syncing.collections)?;
         let mut rounds = Vec::new();
         for scope in &scopes {
-            let Some(Source::Folder(folder)) = held.config.collections.get(&scope.name) else { continue };
+            let Some(folder) = held.config.collections.get(&scope.name).and_then(Source::folder) else { continue };
             let models = Arc::clone(&held.models);
-            let (collection, folder, pool) = (Arc::clone(&scope.collection), folder.clone(), Arc::clone(&self.pool));
+            let (collection, folder, pool) = (Arc::clone(&scope.collection), folder.to_owned(), Arc::clone(&self.pool));
             let round = self.jobs.start(Order { name: scope.name.clone(), collection, folder, pool, models })?;
             rounds.push((scope.name.clone(), round));
         }
@@ -228,8 +231,7 @@ impl Engine {
         let (called, mut synced) = alongside(calls, || self.jobs.wait(&rounds, syncing.wait, syncing.patience, &now));
         synced.extend(broken.iter().map(|(name, reason)| failed(name, reason)));
         for ((name, remote), called) in remotes.iter().zip(called) {
-            let decoded =
-                called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::synced(&body));
+            let decoded = remote::settled(called).and_then(|body| replies::synced(&body));
             synced.push(match decoded.map(|found| found.into_iter().find(|synced| synced.name == remote.collection)) {
                 Ok(Some(found)) => Synced { name: name.clone(), ..found },
                 Ok(None) => failed(name, "the remote engine did not report it"),
@@ -246,13 +248,15 @@ impl Engine {
         for scope in &scopes {
             let snapshot = scope.collection.snapshot();
             let manifest = snapshot.manifest();
+            let (stages, last) = self.jobs.last(&scope.name);
             collections.push(Detail {
                 described: described(&self.jobs, &held, scope),
                 manifest: manifest.number,
                 segments: u64::try_from(snapshot.parts().len()).unwrap_or(u64::MAX),
                 dead: snapshot.parts().iter().map(|part| u64::from(part.dead.count())).sum(),
                 encoder: manifest.encoder.map(|key| key.to_string()),
-                stages: self.jobs.stages(&scope.name),
+                stages,
+                last,
             });
         }
         Ok(Status {
@@ -277,32 +281,41 @@ impl Held {
             });
         }
         let mut scoped = Scoped { scopes: Vec::new(), remotes: Vec::new(), broken: Vec::new() };
-        let chosen = self.config.collections.iter().filter(|(name, _)| names.is_empty() || names.contains(name));
-        for (name, source) in chosen {
-            match (source, self.local.get(name)) {
-                (Source::Folder(_), Some(Ok(local))) => {
+        let chosen = |name: &&String| names.is_empty() || names.contains(name);
+        for (name, local) in self.local.iter().filter(|(name, _)| chosen(name)) {
+            match local {
+                Ok(local) => {
                     scoped.scopes.push(Scope { name: name.clone(), collection: Arc::clone(&local.collection) });
                 }
-                (Source::Folder(_), Some(Err(reason))) => scoped.broken.push((name.clone(), reason.clone())),
-                (Source::Remote(remote), _) => scoped.remotes.push((name.clone(), remote.clone())),
-                (Source::Folder(_), None) => {}
+                Err(reason) => scoped.broken.push((name.clone(), reason.clone())),
+            }
+        }
+        for (name, source) in self.config.collections.iter().filter(|(name, _)| chosen(name)) {
+            if let Source::Remote(remote) = source {
+                scoped.remotes.push((name.clone(), remote.clone()));
             }
         }
         Ok(scoped)
     }
 }
 
+/// A failure of the home as the refusal to open it.
+fn refusing<T>(home: &Home, outcome: Result<T, impl std::fmt::Display>) -> Result<T, Failure> {
+    outcome.map_err(|reason| Failure::Refused { path: home.folder.clone(), reason: reason.to_string() })
+}
+
+/// The folder a collection of the config indexes, as text; empty for one that is no folder of this home.
+fn folder_text(held: &Held, name: &str) -> String {
+    let folder = held.config.collections.get(name).and_then(Source::folder);
+    folder.map_or_default(|folder| folder.to_string_lossy().into_owned())
+}
+
 fn described(jobs: &Jobs, held: &Held, scope: &Scope) -> Described {
     let snapshot = scope.collection.snapshot();
     let parts = snapshot.parts();
-    let folder = held.config.collections.get(&scope.name);
-    let source = match folder {
-        Some(Source::Folder(folder)) => folder.to_string_lossy().into_owned(),
-        _ => String::new(),
-    };
     Described {
         name: scope.name.clone(),
-        source,
+        source: folder_text(held, &scope.name),
         documents: snapshot.manifest().documents,
         passages: parts.iter().map(|part| u64::from(part.dead.rows() - part.dead.count())).sum(),
         encoded: parts.iter().map(|part| u64::from(covered(&part.vectors))).sum(),
@@ -331,9 +344,9 @@ fn built(home: &Home, options: &Options, read: (Config, Vec<u8>), before: Option
 }
 
 fn opened(home: &Home, store: &Path) -> Result<Local, String> {
-    let lock = Lock::hold(store).map_err(|failure| failure.to_string())?;
+    let lock = Lock::hold(store).map_err(told)?;
     let collection = Collection::open(Arc::clone(&home.files), Arc::clone(&home.clock), store);
-    Ok(Local { collection: Arc::new(collection.map_err(|failure| failure.to_string())?), _lock: lock })
+    Ok(Local { collection: Arc::new(collection.map_err(told)?), _lock: lock })
 }
 
 fn starter(home: &Home, options: &Options, config: &Config) -> Option<Start> {
@@ -342,7 +355,7 @@ fn starter(home: &Home, options: &Options, config: &Config) -> Option<Start> {
     let (program, worker) = (options.program.clone(), config.worker.clone());
     Some(Box::new(move || {
         let package = Package::open(files.as_ref(), &model, Deadline::within(clock.as_ref(), LOADING));
-        let package = package.map_err(|unfit| unfit.to_string())?;
+        let package = package.map_err(told)?;
         let encoder: Arc<dyn Encoder> = match &worker {
             Some(remote) => {
                 let (token, address) = remote.split_once('@').ok_or("write the worker as token@host:port")?;
@@ -355,15 +368,13 @@ fn starter(home: &Home, options: &Options, config: &Config) -> Option<Start> {
 }
 
 fn faulty(held: &Held, name: &str, reason: &str) -> Described {
-    let source = match held.config.collections.get(name) {
-        Some(Source::Folder(folder)) => folder.to_string_lossy().into_owned(),
-        _ => String::new(),
-    };
+    let source = folder_text(held, name);
     Described { name: name.to_owned(), source, fault: Some(reason.to_owned()), ..Described::default() }
 }
 
-fn within(pointer: &str, name: &str) -> bool {
-    pointer.strip_prefix(name).is_some_and(|rest| rest.starts_with('/'))
+/// The rest of a pointer below the collection `name`, after the slash.
+fn within<'a>(pointer: &'a str, name: &str) -> Option<&'a str> {
+    pointer.strip_prefix(name)?.strip_prefix('/')
 }
 
 fn failed(name: &str, reason: &str) -> Synced {

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::at;
+use sift_core::text::told;
 use sift_model::package::{Package, Recipe};
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Call, Message, Model, VERSION};
@@ -115,10 +116,6 @@ impl Drop for Worker {
             child.wait().ok();
         }
     }
-}
-
-fn told(error: impl std::fmt::Display) -> String {
-    error.to_string()
 }
 
 fn unable(named: &str, error: &std::io::Error) -> String {

@@ -118,3 +118,9 @@ pub fn path<'a>(headings: impl Iterator<Item = (u8, u32, &'a str)>, line: u32) -
     }
     path.into_iter().map(|(_, title)| title).collect()
 }
+
+/// An error as the text its reader is told, for the places that report failures as plain text.
+#[must_use]
+pub fn told(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}

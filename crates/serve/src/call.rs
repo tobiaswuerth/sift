@@ -44,6 +44,7 @@ pub enum Call {
     Collections,
     Sync(Syncing),
     Status,
+    Stop,
 }
 
 impl Call {
@@ -55,6 +56,7 @@ impl Call {
             Self::Collections => "collections",
             Self::Sync(_) => "sync",
             Self::Status => "status",
+            Self::Stop => "stop",
         }
     }
 
@@ -63,7 +65,7 @@ impl Call {
         match self {
             Self::Sync(syncing) => syncing.patience,
             Self::Search(searched) => searched.deadline.unwrap_or_default(),
-            Self::Read(_) | Self::Collections | Self::Status => Duration::ZERO,
+            Self::Read(_) | Self::Collections | Self::Status | Self::Stop => Duration::ZERO,
         }
     }
 }
