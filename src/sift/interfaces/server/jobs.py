@@ -91,8 +91,7 @@ class Jobs:
 
     def reporting(self, job: HeldJob, report: Reporter) -> Reporter:
         def said(event: Event) -> None:
-            if job.stop.is_set():
-                raise stopped_error()
+            self.alive(job)
             if isinstance(event, CollectionStarted):
                 job.collection, job.done = event.name, None
             elif isinstance(event, Advanced):
