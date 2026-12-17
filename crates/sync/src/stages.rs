@@ -188,7 +188,8 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
         return None;
     }
     let fresh = run.claim(&content);
-    let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), run.plan.policy));
+    let draft =
+        fresh.then(|| drafted(content, titled(&record.title, &record.text).fielded(record.fields), run.plan.policy));
     Some(Ready { entry, draft })
 }
 

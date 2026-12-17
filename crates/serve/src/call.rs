@@ -15,6 +15,7 @@ pub enum Wait {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Searched {
     pub queries: Vec<String>,
+    pub filter: Option<String>,
     pub collections: Vec<String>,
     pub size: usize,
     pub deadline: Option<Duration>,

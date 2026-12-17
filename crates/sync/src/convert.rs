@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use sift_core::fields::term as field;
 use sift_core::hash::ContentHash;
 use sift_core::num::at;
 use sift_core::passages::{Passage, Policy, cut};
@@ -41,5 +42,10 @@ fn words(converted: &Converted, passage: &Passage, policy: Policy) -> Cut {
     }
     let length = counts.values().sum();
     let weighed = counts.into_iter().map(|(term, held)| (term, impact(held, length, policy.target())));
-    Cut { first_line: passage.first_line, last_line: passage.last_line, terms: weighed.collect() }
+    let mut terms: Vec<(String, u8)> = weighed.collect();
+    let fields = converted.fields().iter().map(|(key, value)| (field(key, value), 0));
+    terms.extend(fields);
+    terms.sort_unstable();
+    terms.dedup_by(|later, earlier| later.0 == earlier.0);
+    Cut { first_line: passage.first_line, last_line: passage.last_line, terms }
 }

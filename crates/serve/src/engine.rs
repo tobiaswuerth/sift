@@ -127,7 +127,8 @@ impl Engine {
             Err(NONE.to_owned())
         };
         let deadline = Deadline::within(self.home.clock.as_ref(), span);
-        let request = Request { queries: searched.queries.clone(), size: searched.size };
+        let request =
+            Request { queries: searched.queries.clone(), size: searched.size, filter: searched.filter.clone() };
         let calls: Vec<_> = remotes
             .iter()
             .map(|(_, remote)| {

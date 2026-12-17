@@ -8,7 +8,7 @@ use crate::call::{Call, DEFAULT_SIZE, MOST_PATIENCE, Reading, Searched, Syncing,
 use crate::json::{keyed, number, texts, word};
 
 const MOST_DEADLINE: u64 = 60_000;
-const SEARCH: [&str; 4] = ["query", "collections", "size", "deadline_ms"];
+const SEARCH: [&str; 5] = ["query", "where", "collections", "size", "deadline_ms"];
 const READ: [&str; 2] = ["pointers", "size"];
 const SYNC: [&str; 3] = ["collections", "wait", "patience_s"];
 
@@ -29,6 +29,7 @@ pub(crate) fn from(name: &str, value: &Value) -> Result<Call, String> {
             let deadline = number(object, "deadline_ms", MOST_DEADLINE)?.map(Duration::from_millis);
             Ok(Call::Search(Searched {
                 queries: texts(object, "query")?,
+                filter: word(object, "where")?.filter(|filter| !filter.trim().is_empty()),
                 collections: texts(object, "collections")?,
                 size: size(object)?,
                 deadline,
@@ -65,6 +66,7 @@ pub(crate) fn encoded(call: &Call) -> Vec<u8> {
     let value = match call {
         Call::Search(searched) => json!({
             "query": searched.queries,
+            "where": searched.filter,
             "collections": searched.collections,
             "size": searched.size,
             "deadline_ms": searched.deadline.map(|deadline| u64::try_from(deadline.as_millis()).unwrap_or(u64::MAX)),

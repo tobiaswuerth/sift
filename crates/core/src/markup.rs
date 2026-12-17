@@ -1,3 +1,4 @@
+use crate::fields::front;
 use crate::text::{Block, Converted, Kind};
 
 #[must_use]
@@ -27,7 +28,7 @@ pub fn markdown(text: &str) -> Converted {
         parser.marked(number, laid.span(number, number));
     }
     let blocks = parser.finish();
-    laid.blocked(blocks)
+    laid.blocked(blocks).fielded(front(text))
 }
 
 fn paragraphs(laid: &Converted, from: u32, blocks: Vec<Block>) -> Vec<Block> {

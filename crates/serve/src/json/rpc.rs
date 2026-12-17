@@ -141,6 +141,7 @@ fn tools() -> Value {
     let collections = json!({ "type": "array", "items": { "type": "string" }, "description": "only these collections (default: all)" });
     let searched = json!({
         "query": one_or_more("words or a question; a list for several phrasings"),
+        "where": { "type": "string", "description": "only documents whose fields (front matter, record keys) pass, e.g. year >= 2024 and tags = \"ml\"; =, !=, <, <=, >, >=, and, or, not, (), * in values" },
         "collections": collections,
         "size": size(),
     });

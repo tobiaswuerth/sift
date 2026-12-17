@@ -46,6 +46,7 @@ pub struct Converted {
     text: String,
     starts: Vec<u32>,
     blocks: Vec<Block>,
+    fields: Vec<(String, String)>,
 }
 
 impl Converted {
@@ -54,13 +55,24 @@ impl Converted {
         let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
         let after = text.bytes().enumerate().filter(|(_, byte)| *byte == b'\n').map(|(place, _)| place + 1);
         let starts = [0].into_iter().chain(after).filter(|start| *start < text.len()).map(thin).collect();
-        Self { text, starts, blocks: Vec::new() }
+        Self { text, starts, blocks: Vec::new(), fields: Vec::new() }
     }
 
     #[must_use]
     pub fn blocked(mut self, blocks: Vec<Block>) -> Self {
         self.blocks = blocks;
         self
+    }
+
+    #[must_use]
+    pub fn fielded(mut self, fields: Vec<(String, String)>) -> Self {
+        self.fields = fields;
+        self
+    }
+
+    #[must_use]
+    pub fn fields(&self) -> &[(String, String)] {
+        &self.fields
     }
 
     #[must_use]

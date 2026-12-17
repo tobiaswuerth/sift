@@ -93,6 +93,8 @@ enum Command {
         also: Vec<String>,
         #[arg(long = "in", help = "Search only this collection")]
         collections: Vec<String>,
+        #[arg(long = "where", help = "Only documents whose fields pass, e.g. 'year >= 2024 and tags = ml'")]
+        filter: Option<String>,
         #[arg(long, default_value_t = 4000, help = "The most characters the answer may hold")]
         size: usize,
     },
@@ -152,9 +154,9 @@ fn run(arguments: Arguments) -> Result<(String, bool), Box<dyn Error>> {
             };
             Call::Sync(Syncing { collections: names, wait, patience: MOST_PATIENCE })
         }
-        Command::Search { query, also, collections, size } => {
+        Command::Search { query, also, collections, filter, size } => {
             let queries = std::iter::once(query.join(" ")).chain(also).collect();
-            Call::Search(Searched { queries, collections, size, deadline: None })
+            Call::Search(Searched { queries, filter, collections, size, deadline: None })
         }
         Command::Read { pointers, size } => Call::Read(Reading { pointers, size }),
     };

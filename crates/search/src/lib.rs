@@ -1,5 +1,6 @@
 pub mod answer;
 mod expand;
+mod filters;
 mod fuse;
 mod gather;
 mod meaning;
@@ -9,6 +10,7 @@ mod spans;
 
 use std::sync::Arc;
 
+use sift_core::filter::filter;
 use sift_core::query::{Query, parsed};
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
@@ -36,7 +38,8 @@ pub fn search(
     let clock = first.collection.clock();
     let started = clock.now();
     let parsed_queries: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
-    let asked = Asked::new(pool, scopes, clock, deadline);
+    let filter = request.filter.as_deref().map(filter).transpose()?;
+    let asked = Asked::new(pool, scopes, clock, (deadline, filter));
     let mut notes = Vec::new();
     let mut absent: Vec<(String, Option<String>)> = Vec::new();
     let mut queries: Vec<Arc<Query>> = Vec::new();
@@ -54,7 +57,7 @@ pub fn search(
     }
     let parsed = clock.now();
     let words = gathered(&asked, &queries);
-    let meant = meant(&asked, encoder, &request.queries);
+    let meant = meant(&asked, encoder, &queries, &words.barred);
     let found = clock.now();
     let lists = words.found.iter().zip(&meant.found).map(|(words, meant)| {
         let candidates = if meant.candidates.is_empty() {

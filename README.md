@@ -8,6 +8,7 @@ sift add notes ~/notes                    # a collection: a folder of Markdown, 
 sift model ~/models/arctic-embed-l-v2     # optional: an embedding model for search by meaning
 sift sync                                 # words at once, meaning as it is encoded; reports what changed
 sift search "tunnel client" vpn* -legacy  # spans that match, within --size characters; --also adds a phrasing
+sift search tunnel --where 'year >= 2024' # only documents whose fields pass
 sift read notes/it/vpn.md:41-67           # exactly those lines
 sift collections                          # what each collection holds
 sift status                               # stages, segments, the model, the doors
@@ -25,6 +26,12 @@ loopback, or becomes the engine itself when none runs.
 in that order; `prefix*` finds words that start so; `-word` leaves out what holds it; `OR` is the default. Several
 phrasings in one call are answered together, each getting its share. Answers lead with their signals: `partial` (what
 is missing and why) and `absent` (query words no passage holds, with the nearest indexed word).
+
+**Fields.** Front matter of Markdown and the short values of JSON Lines records are a document's fields:
+`--where 'year >= 2024 and (tags = ml or tags = nlp) and not draft'` keeps only documents that pass, on both legs.
+Tests: `=`, `!=`, `<`, `<=`, `>`, `>=` (numbers as numbers, dates such as `2024-05` at the precision given, other
+values as text), a bare field name for presence, `*` in a value for any letters; joined by `and`, `or`, `not` and
+parentheses. Values are compared case- and accent-blind; a list holds each of its items.
 
 **Meaning.** With a model set, a sync also encodes every passage and a search fuses both legs. The model runs in
 `sift-model`, a second binary beside `sift`; `sift model FOLDER --worker TOKEN@HOST:PORT` uses one that another

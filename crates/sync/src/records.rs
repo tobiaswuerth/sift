@@ -1,9 +1,11 @@
 use serde_json::{Map, Value};
+use sift_core::fields::kept;
 
 pub struct Record {
     pub id: String,
     pub title: String,
     pub text: String,
+    pub fields: Vec<(String, String)>,
 }
 
 const IDS: &[&str] = &["id", "_id"];
@@ -11,13 +13,33 @@ const TITLES: &[&str] = &["title", "name", "headline", "subject"];
 const TEXTS: &[&str] = &["text", "content", "body", "abstract", "description", "summary"];
 
 pub fn record(line: &[u8], number: u64) -> Result<Record, String> {
-    let parsed = serde_json::from_slice::<Value>(line);
+    let parsed = serde_json::from_slice::<Value>(line.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(line));
     let parsed = parsed.map_err(|error| format!("line {number} is not JSON: {error}"))?;
     let fields = parsed.as_object().ok_or_else(|| format!("line {number} is not a JSON object"))?;
     let id = IDS.iter().find_map(|key| named(fields.get(*key)?)).unwrap_or_else(|| number.to_string());
     let title = TITLES.iter().find_map(|key| fields.get(*key)?.as_str()).unwrap_or_default().to_owned();
     let text = TEXTS.iter().find_map(|key| prose(fields.get(*key)?)).or_else(|| longest(fields));
-    text.map(|text| Record { id, title, text }).ok_or_else(|| format!("line {number} has no text"))
+    let text = text.ok_or_else(|| format!("line {number} has no text"))?;
+    Ok(Record { id, title, fields: kept(scalars(fields, &text)), text })
+}
+
+fn scalars(fields: &Map<String, Value>, text: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for (key, value) in fields {
+        let listed = match value {
+            Value::Array(items) => items.iter().collect(),
+            single => vec![single],
+        };
+        for item in listed {
+            match item {
+                Value::String(held) if held != text => found.push((key.clone(), held.clone())),
+                Value::Number(number) => found.push((key.clone(), number.to_string())),
+                Value::Bool(flag) => found.push((key.clone(), flag.to_string())),
+                _ => {}
+            }
+        }
+    }
+    found
 }
 
 fn named(value: &Value) -> Option<String> {
