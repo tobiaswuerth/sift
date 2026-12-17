@@ -55,7 +55,9 @@ impl Home {
         let Some(bytes) = self.get(CONFIG)? else {
             let held = self.files.list(&self.folder).map_err(|failure| failure.to_string())?;
             if let Some(foreign) = held.iter().find(|name| !OWN.contains(&name.as_str()) && !name.starts_with(CONFIG)) {
-                return Err(format!("it holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder"));
+                return Err(format!(
+                    "it holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder"
+                ));
             }
             return Ok((Config::default(), Vec::new()));
         };
@@ -85,7 +87,8 @@ impl Home {
             Ok(()) | Err(Failure::Missing(_)) => Ok(()),
             Err(failure) => Err(failure),
         };
-        let written = cleared.and_then(|()| self.files.write(&draft, bytes)).and_then(|()| self.files.rename(&draft, &path));
+        let written =
+            cleared.and_then(|()| self.files.write(&draft, bytes)).and_then(|()| self.files.rename(&draft, &path));
         written.map_err(|failure| failure.to_string())
     }
 

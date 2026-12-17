@@ -1,21 +1,43 @@
 # sift 4
 
-A retrieval engine for documents that live elsewhere: it indexes a folder into a store it can rebuild at any time and
-answers searches by words and by meaning, citing lines.
+A retrieval engine for documents that live elsewhere. It indexes folders into stores it can rebuild at any time and
+answers searches by exact words and by meaning together, citing lines, for agents first and people second.
 
 ```sh
-sift --store STORE sync FOLDER        # bring the store in line with the folder; reports each stage
-sift --store STORE search "words -not"  # spans that match, within --size characters
-sift --store STORE read PATH:3-9      # exactly those lines
-sift --store STORE status
+sift add notes ~/notes                    # a collection: a folder of Markdown, text or JSON Lines
+sift model ~/models/arctic-embed-l-v2     # optional: an embedding model for search by meaning
+sift sync                                 # words at once, meaning as it is encoded; reports what changed
+sift search "tunnel client" vpn* -legacy  # spans that match, within --size characters; --also adds a phrasing
+sift read notes/it/vpn.md:41-67           # exactly those lines
+sift collections                          # what each collection holds
+sift status                               # stages, segments, the model, the doors
+sift mcp                                  # the four calls as an MCP server over stdin and stdout
+sift serve                                # keep the engine and its model loaded for every client
 ```
 
-With `--model FOLDER` (a model folder holding `config.json`, `tokenizer.json` and `model.safetensors`) a sync also
-encodes every passage and a search also ranks by meaning. The model runs in `sift-model`, a second binary beside
-`sift`; `--worker TOKEN@HOST:PORT` uses one that another machine started with `sift-model --package FOLDER --listen
-HOST:PORT --token TOKEN` (not encrypted yet: for a network you trust). Models of the kinds `qwen3` and `modernbert` run.
+**Home.** Configuration (`sift.json`) and one store per collection live in a home folder: `--home`, else
+`SIFT4_HOME`, else `sift4` in the user's data folder (`%LOCALAPPDATA%` on Windows, `$XDG_DATA_HOME` or
+`~/.local/share` elsewhere). A folder that holds other files and no `sift.json` is refused as a home. One engine owns a
+home; every other `sift` process (a second agent's `sift mcp`, a CLI call) reaches it through the door it opens on
+loopback, or becomes the engine itself when none runs.
 
-What it reads today: Markdown (`.md`, `.markdown`), text (`.txt`, `.text`) and JSON Lines (`.jsonl`, `.ndjson`, one
-document a record). Quoted phrases and prefixes are refused until the index keeps word positions.
+**Query.** One string: bare words rank passages by how many of them and how rare they are; `"quoted words"` must occur
+in that order; `prefix*` finds words that start so; `-word` leaves out what holds it; `OR` is the default. Several
+phrasings in one call are answered together, each getting its share. Answers lead with their signals: `partial` (what
+is missing and why) and `absent` (query words no passage holds, with the nearest indexed word).
 
-Development: `cargo xtask gate` (see [AGENTS.md](AGENTS.md)). The files of a store: [docs/store.md](docs/store.md).
+**Meaning.** With a model set, a sync also encodes every passage and a search fuses both legs. The model runs in
+`sift-model`, a second binary beside `sift`; `sift model FOLDER --worker TOKEN@HOST:PORT` uses one that another
+machine started with `sift-model --package FOLDER --listen HOST:PORT --token TOKEN`. Models of the kinds `qwen3`,
+`modernbert` and `bert`/`xlm-roberta` run, on CUDA when built with `--features cuda`, else on the CPU.
+
+**Remote collections.** `sift door HOST:PORT` opens a network door (printing its token) for the next `sift serve`;
+another home adds a collection of it with `sift add papers --remote HOST:PORT --token TOKEN --as notes`, and searches
+and reads it with its own collections; answers from several engines are merged by turns. Doors and workers speak plain
+HTTP and TCP with a token: use them on a network you trust.
+
+Formats today: Markdown (`.md`, `.markdown`), text (`.txt`, `.text`) and JSON Lines (`.jsonl`, `.ndjson`, one
+document a record).
+
+Development: `cargo xtask gate` (see [AGENTS.md](AGENTS.md)). The files of a home and a store:
+[docs/store.md](docs/store.md).

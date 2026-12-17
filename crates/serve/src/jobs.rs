@@ -69,7 +69,13 @@ impl Jobs {
         })
     }
 
-    pub(crate) fn wait(&self, names: &[String], wait: Wait, patience: Duration, now: &dyn Fn() -> Moment) -> Vec<Synced> {
+    pub(crate) fn wait(
+        &self,
+        names: &[String],
+        wait: Wait,
+        patience: Duration,
+        now: &dyn Fn() -> Moment,
+    ) -> Vec<Synced> {
         let wanted = match wait {
             Wait::Nothing => Phase::Words,
             Wait::Words => Phase::Meaning,

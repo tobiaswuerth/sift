@@ -49,7 +49,11 @@ pub(crate) fn accepting(listener: TcpListener, handler: Handler, stop: Arc<Atomi
             let Ok(stream) = stream else { continue };
             if open.fetch_add(1, Ordering::SeqCst) >= MOST_OPEN {
                 open.fetch_sub(1, Ordering::SeqCst);
-                answer(&stream, &Answered { status: 503, body: b"{\"error\":\"too many calls at once: try again\"}".to_vec() }).ok();
+                answer(
+                    &stream,
+                    &Answered { status: 503, body: b"{\"error\":\"too many calls at once: try again\"}".to_vec() },
+                )
+                .ok();
                 continue;
             }
             let (handler, counted) = (Arc::clone(&handler), Arc::clone(&open));
@@ -174,7 +178,8 @@ pub(crate) fn post(address: &str, path: &str, token: &str, body: &[u8], wait: Du
     );
     (&stream).write_all(request.as_bytes()).and_then(|()| (&stream).write_all(body)).map_err(failed)?;
     let mut reader = BufReader::new(&stream);
-    let head = head(&mut reader, MOST_ANSWER).map_err(|reason| Posted::Failed(format!("{address} answered oddly: {reason}")))?;
+    let head = head(&mut reader, MOST_ANSWER)
+        .map_err(|reason| Posted::Failed(format!("{address} answered oddly: {reason}")))?;
     let status = head.first.split(' ').nth(1).and_then(|status| status.parse().ok());
     let status = status.ok_or_else(|| Posted::Failed(format!("{address} answered without a status")))?;
     let mut answer = vec![0; far(head.length)];

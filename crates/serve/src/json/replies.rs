@@ -29,23 +29,31 @@ fn answered(answer: &Answer) -> Value {
         .hits
         .iter()
         .map(|hit| {
-            let mut shown = json!({ "at": hit.at, "under": hit.under, "text": hit.text });
-            if let Some(object) = shown.as_object_mut() {
-                if several {
-                    object.insert("for".to_owned(), json!(hit.phrasings));
-                }
-                if !hit.copies.is_empty() {
-                    object.insert("copies".to_owned(), json!(hit.copies));
-                }
+            let mut shown = Map::new();
+            shown.insert("at".to_owned(), json!(hit.at));
+            shown.insert("under".to_owned(), json!(hit.under));
+            if several {
+                shown.insert("for".to_owned(), json!(hit.phrasings));
             }
-            shown
+            if !hit.copies.is_empty() {
+                shown.insert("copies".to_owned(), json!(hit.copies));
+            }
+            shown.insert("text".to_owned(), json!(hit.text));
+            Value::Object(shown)
         })
         .collect();
-    json!({
-        "partial": answer.partial,
-        "hits": hits,
-        "omitted": { "size": answer.left_out, "more": answer.more },
-    })
+    let mut absent = Map::new();
+    for (word, near) in &answer.absent {
+        absent.insert(word.clone(), near.as_ref().map_or(Value::Null, |near| Value::String(near.clone())));
+    }
+    let mut shown = Map::new();
+    shown.insert("partial".to_owned(), json!(answer.partial));
+    if !absent.is_empty() {
+        shown.insert("absent".to_owned(), Value::Object(absent));
+    }
+    shown.insert("hits".to_owned(), Value::Array(hits));
+    shown.insert("omitted".to_owned(), json!({ "size": answer.left_out, "more": answer.more }));
+    Value::Object(shown)
 }
 
 fn described(described: &Described) -> Value {
@@ -56,6 +64,7 @@ fn described(described: &Described) -> Value {
         "passages": described.passages,
         "encoded": described.encoded,
         "syncing": described.syncing,
+        "fault": described.fault,
     })
 }
 
@@ -127,6 +136,7 @@ fn state(status: &Status) -> Value {
         "door": status.door,
         "collections": status.collections.iter().map(detail).collect::<Vec<_>>(),
         "remote": status.remote.iter().map(described).collect::<Vec<_>>(),
+        "broken": status.broken.iter().map(described).collect::<Vec<_>>(),
     })
 }
 
@@ -154,7 +164,8 @@ fn parsed(body: &[u8]) -> Result<Value, String> {
 pub(crate) fn answer(body: &[u8]) -> Result<Answer, String> {
     let value = parsed(body)?;
     let whole = object(&value, "the answer")?;
-    let mut answer = Answer { partial: whole.get("partial").and_then(Value::as_str).map(str::to_owned), ..Answer::default() };
+    let mut answer =
+        Answer { partial: whole.get("partial").and_then(Value::as_str).map(str::to_owned), ..Answer::default() };
     for hit in whole.get("hits").and_then(Value::as_array).into_iter().flatten() {
         let hit = object(hit, "a hit")?;
         let phrasings = hit.get("for").and_then(Value::as_array).into_iter().flatten();
@@ -170,6 +181,8 @@ pub(crate) fn answer(body: &[u8]) -> Result<Answer, String> {
     let omitted = whole.get("omitted").and_then(Value::as_object);
     answer.left_out = list(omitted.and_then(|omitted| omitted.get("size")));
     answer.more = omitted.map_or(0, |omitted| count(omitted, "more"));
+    let absent = whole.get("absent").and_then(Value::as_object).into_iter().flatten();
+    answer.absent = absent.map(|(word, near)| (word.clone(), near.as_str().map(str::to_owned))).collect();
     Ok(answer)
 }
 
@@ -183,52 +196,49 @@ pub(crate) fn documents(body: &[u8]) -> Result<Documents, String> {
     };
     for read in whole.get("documents").and_then(Value::as_array).into_iter().flatten() {
         let read = object(read, "a document")?;
-        let rest = read.get("rest").and_then(Value::as_str).map(str::to_owned);
+        let rest = maybe(read, "rest");
         documents.read.push(Lines { at: text(read, "at"), text: text(read, "text"), rest });
     }
     Ok(documents)
 }
 
-pub(crate) fn collections(body: &[u8]) -> Result<Vec<Described>, String> {
+fn listed<T>(body: &[u8], key: &str, each: impl Fn(&Map<String, Value>) -> T) -> Result<Vec<T>, String> {
     let value = parsed(body)?;
-    let listed = object(&value, "the answer")?.get("collections").and_then(Value::as_array).into_iter().flatten();
-    listed
-        .map(|item| {
-            let item = object(item, "a collection")?;
-            Ok(Described {
-                name: text(item, "name"),
-                source: text(item, "source"),
-                documents: count(item, "documents"),
-                passages: count(item, "passages"),
-                encoded: count(item, "encoded"),
-                syncing: item.get("syncing").and_then(Value::as_str).map(str::to_owned),
-            })
-        })
-        .collect()
+    let items = object(&value, "the answer")?.get(key).and_then(Value::as_array).into_iter().flatten();
+    items.map(|item| object(item, key).map(&each)).collect()
+}
+
+fn maybe(item: &Map<String, Value>, key: &str) -> Option<String> {
+    item.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+pub(crate) fn collections(body: &[u8]) -> Result<Vec<Described>, String> {
+    listed(body, "collections", |item| Described {
+        name: text(item, "name"),
+        source: text(item, "source"),
+        documents: count(item, "documents"),
+        passages: count(item, "passages"),
+        encoded: count(item, "encoded"),
+        syncing: maybe(item, "syncing"),
+        fault: maybe(item, "fault"),
+    })
 }
 
 pub(crate) fn synced(body: &[u8]) -> Result<Vec<Synced>, String> {
-    let value = parsed(body)?;
-    let listed = object(&value, "the answer")?.get("synced").and_then(Value::as_array).into_iter().flatten();
-    listed
-        .map(|item| {
-            let item = object(item, "a sync")?;
-            Ok(Synced {
-                name: text(item, "name"),
-                state: text(item, "state"),
-                added: count(item, "added"),
-                changed: count(item, "changed"),
-                removed: count(item, "removed"),
-                unchanged: count(item, "unchanged"),
-                skipped: count(item, "skipped"),
-                passages: count(item, "passages"),
-                encoded: count(item, "encoded"),
-                failed: unpaired(item.get("failed"), "path"),
-                fault: item.get("fault").and_then(Value::as_str).map(str::to_owned),
-                elapsed_ms: count(item, "elapsed_ms"),
-            })
-        })
-        .collect()
+    listed(body, "synced", |item| Synced {
+        name: text(item, "name"),
+        state: text(item, "state"),
+        added: count(item, "added"),
+        changed: count(item, "changed"),
+        removed: count(item, "removed"),
+        unchanged: count(item, "unchanged"),
+        skipped: count(item, "skipped"),
+        passages: count(item, "passages"),
+        encoded: count(item, "encoded"),
+        failed: unpaired(item.get("failed"), "path"),
+        fault: maybe(item, "fault"),
+        elapsed_ms: count(item, "elapsed_ms"),
+    })
 }
 
 pub(crate) fn fault(body: &[u8]) -> String {

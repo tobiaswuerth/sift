@@ -16,6 +16,7 @@ pub struct Described {
     pub passages: u64,
     pub encoded: u64,
     pub syncing: Option<String>,
+    pub fault: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -51,6 +52,7 @@ pub struct Status {
     pub door: Option<String>,
     pub collections: Vec<Detail>,
     pub remote: Vec<Described>,
+    pub broken: Vec<Described>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

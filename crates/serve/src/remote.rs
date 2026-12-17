@@ -1,11 +1,17 @@
 use std::time::Duration;
 
-use sift_search::answer::{Answer, Hit};
+use sift_sched::pool::alongside;
+use sift_search::answer::{Answer, Hit, Lines};
 
-use crate::call::Call;
+use crate::call::{Call, Reading};
 use crate::home::Remote;
 use crate::http::{Posted, post};
 use crate::json::{calls, replies};
+use crate::reply::Described;
+
+const SLACK: Duration = Duration::from_secs(2);
+
+pub(crate) type Remotes = Vec<(String, Remote)>;
 
 pub(crate) fn called(remote: &Remote, call: &Call, wait: Duration) -> Result<Vec<u8>, String> {
     let body = calls::encoded(call);
@@ -21,7 +27,8 @@ pub(crate) fn renamed(at: &str, from: &str, to: &str) -> Option<String> {
 }
 
 pub(crate) fn answered(name: &str, remote: &Remote, called: Option<Result<Vec<u8>, String>>) -> Answer {
-    let decoded = called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::answer(&body));
+    let decoded =
+        called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::answer(&body));
     let mut answer = match decoded {
         Ok(answer) => answer,
         Err(reason) => return Answer { partial: Some(format!("{name} was left out: {reason}")), ..Answer::default() },
@@ -48,6 +55,12 @@ pub(crate) fn merged(answers: Vec<Answer>, size: usize) -> Answer {
     let notes: Vec<String> = answers.iter().filter_map(|answer| answer.partial.clone()).collect();
     merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
     merged.more = answers.iter().map(|answer| answer.more).sum();
+    let mut absent = answers.iter().map(|answer| answer.absent.clone());
+    let first = absent.next().unwrap_or_default();
+    merged.absent = first
+        .into_iter()
+        .filter(|(word, _)| absent.clone().all(|other| other.iter().any(|(held, _)| held == word)))
+        .collect();
     let mut pointers = Vec::new();
     let mut queues = Vec::new();
     for answer in answers {
@@ -75,4 +88,49 @@ fn taken<T>(queues: &mut [impl Iterator<Item = T>], mut take: impl FnMut(T)) {
             }
         }
     }
+}
+
+pub(crate) fn read_remote(
+    name: &str,
+    remote: &Remote,
+    pointer: &str,
+    size: usize,
+    span: Duration,
+) -> Result<Lines, String> {
+    let asked = renamed(pointer, name, &remote.collection).ok_or_else(|| format!("`{pointer}` names no document"))?;
+    let call = Call::Read(Reading { pointers: vec![asked], size });
+    let documents = replies::documents(&called(remote, &call, span + SLACK)?)?;
+    if let Some((_, reason)) = documents.failed.into_iter().next() {
+        return Err(reason);
+    }
+    let lines = documents.read.into_iter().next().ok_or("the remote engine read nothing")?;
+    let at = renamed(&lines.at, &remote.collection, name).ok_or("the remote engine answered for another collection")?;
+    let rest = lines.rest.and_then(|rest| renamed(&rest, &remote.collection, name));
+    Ok(Lines { at, text: lines.text, rest })
+}
+
+pub(crate) fn remote_described(remotes: &Remotes, span: Duration) -> Vec<Described> {
+    let calls: Vec<_> = remotes.iter().map(|(_, remote)| move || called(remote, &Call::Collections, span)).collect();
+    let (called, ()) = alongside(calls, || ());
+    let mut listed = Vec::new();
+    for ((name, remote), called) in remotes.iter().zip(called) {
+        let decoded =
+            called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::collections(&body));
+        let found = decoded.map(|found| found.into_iter().find(|found| found.name == remote.collection));
+        listed.push(match found {
+            Ok(Some(found)) => Described {
+                name: name.clone(),
+                source: format!("{} at {}", remote.collection, remote.address),
+                ..found
+            },
+            Ok(None) => unreachable(name, remote, "it holds no such collection"),
+            Err(reason) => unreachable(name, remote, &reason),
+        });
+    }
+    listed
+}
+
+fn unreachable(name: &str, remote: &Remote, reason: &str) -> Described {
+    let source = format!("{} at {}: {reason}", remote.collection, remote.address);
+    Described { name: name.to_owned(), source, ..Described::default() }
 }

@@ -4,14 +4,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_core::time::Deadline;
+use sift_core::time::{Deadline, Moment};
 use sift_encode::Encoder;
 use sift_encode::worker::Worker;
 use sift_index::collection::Collection;
 use sift_index::scan::covered;
 use sift_model::package::Package;
 use sift_sched::pool::{Pool, alongside};
-use sift_search::answer::{Answer, Lines, Request, Scope};
+use sift_search::answer::{Answer, Request, Scope};
 use sift_search::read::read;
 use sift_search::search;
 use sift_store::failure::Failure;
@@ -19,16 +19,17 @@ use sift_store::lock::Lock;
 
 use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::door;
-use crate::home::{Config, Home, Remote, Source};
+use crate::home::{Config, Home, Source};
 use crate::jobs::{Jobs, Order};
 use crate::json::replies;
 use crate::models::{Models, NONE, Start};
-use crate::remote::{self, renamed};
+use crate::remote::{self, Remotes, read_remote, remote_described};
 use crate::reply::{Described, Detail, Documents, Reply, Status, Synced};
 
 const LOADING: Duration = Duration::from_secs(600);
 const SLACK: Duration = Duration::from_secs(2);
 const TRANSIT: Duration = Duration::from_millis(50);
+const RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct Options {
@@ -46,11 +47,16 @@ struct Local {
 struct Held {
     bytes: Vec<u8>,
     config: Config,
-    local: BTreeMap<String, Arc<Local>>,
+    local: BTreeMap<String, Result<Arc<Local>, String>>,
     models: Arc<Models>,
+    tried: Moment,
 }
 
-type Remotes = Vec<(String, Remote)>;
+struct Scoped {
+    scopes: Vec<Scope>,
+    remotes: Remotes,
+    broken: Vec<(String, String)>,
+}
 
 pub struct Engine {
     home: Home,
@@ -73,7 +79,7 @@ impl Engine {
             }
         }
         let pool = Pool::start(options.threads, Arc::clone(&home.clock)).map_err(|error| refused(error.to_string()))?;
-        let held = built(&home, &options, (config, bytes), None).map_err(refused)?;
+        let held = built(&home, &options, (config, bytes), None);
         let held = Mutex::new(Arc::new(held));
         Ok(Self { home, options, pool: Arc::new(pool), jobs: Arc::default(), held, _lock: lock })
     }
@@ -100,15 +106,16 @@ impl Engine {
     fn held(&self) -> Result<Arc<Held>, String> {
         let read = self.home.read()?;
         let mut current = locked(&self.held);
-        if current.bytes != read.1 {
-            *current = Arc::new(built(&self.home, &self.options, read, Some(&current))?);
+        let broken = current.local.values().any(Result::is_err);
+        if current.bytes != read.1 || broken && self.home.clock.now().since(current.tried) >= RETRY {
+            *current = Arc::new(built(&self.home, &self.options, read, Some(&current)));
         }
         Ok(Arc::clone(&current))
     }
 
     fn search(&self, searched: &Searched) -> Result<Answer, String> {
         let held = self.held()?;
-        let (scopes, remotes) = held.scoped(&searched.collections)?;
+        let Scoped { scopes, remotes, broken } = held.scoped(&searched.collections)?;
         let span = searched.deadline.unwrap_or(self.options.deadline);
         let vectored = scopes.iter().flat_map(|scope| scope.collection.snapshot().parts().to_vec());
         let encoder = if vectored.into_iter().any(|part| !part.vectors.is_empty()) {
@@ -122,7 +129,11 @@ impl Engine {
             .iter()
             .map(|(_, remote)| {
                 let inner = span.saturating_sub(span / 5);
-                let call = Call::Search(Searched { collections: vec![remote.collection.clone()], deadline: Some(inner), ..searched.clone() });
+                let call = Call::Search(Searched {
+                    collections: vec![remote.collection.clone()],
+                    deadline: Some(inner),
+                    ..searched.clone()
+                });
                 move || remote::called(remote, &call, span + TRANSIT)
             })
             .collect();
@@ -136,7 +147,11 @@ impl Engine {
         for ((name, remote), called) in remotes.iter().zip(called) {
             answers.push(remote::answered(name, remote, called));
         }
-        Ok(remote::merged(answers, searched.size))
+        let mut merged = remote::merged(answers, searched.size);
+        let notes = broken.iter().map(|(name, reason)| format!("{name} was left out: {reason}"));
+        let notes: Vec<String> = notes.chain(merged.partial.take()).collect();
+        merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
+        Ok(merged)
     }
 
     fn read(&self, reading: &Reading) -> Result<Documents, String> {
@@ -144,7 +159,7 @@ impl Engine {
             return Err(format!("give between 1 and {MOST_POINTERS} pointers, not {}", reading.pointers.len()));
         }
         let held = self.held()?;
-        let (scopes, remotes) = held.scoped(&[])?;
+        let Scoped { scopes, remotes, broken } = held.scoped(&[])?;
         let deadline = Deadline::within(self.home.clock.as_ref(), self.options.deadline);
         let mut documents = Documents::default();
         let mut budget = reading.size;
@@ -153,10 +168,12 @@ impl Engine {
                 documents.left_out.push(pointer.clone());
                 continue;
             }
-            let distant = remotes.iter().find(|(name, _)| pointer.strip_prefix(name.as_str()).is_some_and(|rest| rest.starts_with('/')));
-            let lines = match distant {
-                Some((name, remote)) => read_remote(name, remote, pointer, budget, self.options.deadline),
-                None => read(&scopes, pointer, budget, deadline).map_err(|refusal| refusal.to_string()),
+            let distant = remotes.iter().find(|(name, _)| within(pointer, name));
+            let fault = broken.iter().find(|(name, _)| within(pointer, name)).map(|(_, reason)| reason.clone());
+            let lines = match (distant, fault) {
+                (_, Some(reason)) => Err(reason),
+                (Some((name, remote)), None) => read_remote(name, remote, pointer, budget, self.options.deadline),
+                (None, None) => read(&scopes, pointer, budget, deadline).map_err(|refusal| refusal.to_string()),
             };
             match lines {
                 Ok(lines) => {
@@ -171,34 +188,17 @@ impl Engine {
 
     fn collections(&self) -> Result<Vec<Described>, String> {
         let held = self.held()?;
-        let (scopes, remotes) = held.scoped(&[])?;
-        let mut listed: Vec<Described> = scopes.iter().map(|scope| self.described(&held, scope)).collect();
+        let Scoped { scopes, remotes, broken } = held.scoped(&[])?;
+        let mut listed: Vec<Described> = scopes.iter().map(|scope| described(&self.jobs, &held, scope)).collect();
         listed.extend(remote_described(&remotes, self.options.deadline + SLACK));
+        listed.extend(broken.iter().map(|(name, reason)| faulty(&held, name, reason)));
         listed.sort_by(|one, other| one.name.cmp(&other.name));
         Ok(listed)
     }
 
-    fn described(&self, held: &Held, scope: &Scope) -> Described {
-        let snapshot = scope.collection.snapshot();
-        let parts = snapshot.parts();
-        let folder = held.config.collections.get(&scope.name);
-        let source = match folder {
-            Some(Source::Folder(folder)) => folder.to_string_lossy().into_owned(),
-            _ => String::new(),
-        };
-        Described {
-            name: scope.name.clone(),
-            source,
-            documents: u64::try_from(snapshot.catalog().iter().filter(|entry| entry.state.content().is_some()).count()).unwrap_or(u64::MAX),
-            passages: parts.iter().map(|part| u64::from(part.dead.rows() - part.dead.count())).sum(),
-            encoded: parts.iter().map(|part| u64::from(covered(&part.vectors))).sum(),
-            syncing: self.jobs.phase(&scope.name),
-        }
-    }
-
     fn sync(&self, syncing: &Syncing) -> Result<Vec<Synced>, String> {
         let held = self.held()?;
-        let (scopes, remotes) = held.scoped(&syncing.collections)?;
+        let Scoped { scopes, remotes, broken } = held.scoped(&syncing.collections)?;
         for scope in &scopes {
             let Some(Source::Folder(folder)) = held.config.collections.get(&scope.name) else { continue };
             let models = Arc::clone(&held.models);
@@ -216,8 +216,10 @@ impl Engine {
         let clock = Arc::clone(&self.home.clock);
         let now = move || clock.now();
         let (called, mut synced) = alongside(calls, || self.jobs.wait(&names, syncing.wait, syncing.patience, &now));
+        synced.extend(broken.iter().map(|(name, reason)| failed(name, reason)));
         for ((name, remote), called) in remotes.iter().zip(called) {
-            let decoded = called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::synced(&body));
+            let decoded =
+                called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::synced(&body));
             synced.push(match decoded.map(|found| found.into_iter().find(|synced| synced.name == remote.collection)) {
                 Ok(Some(found)) => Synced { name: name.clone(), ..found },
                 Ok(None) => failed(name, "the remote engine did not report it"),
@@ -229,13 +231,13 @@ impl Engine {
 
     fn status(&self) -> Result<Status, String> {
         let held = self.held()?;
-        let (scopes, remotes) = held.scoped(&[])?;
+        let Scoped { scopes, remotes, broken } = held.scoped(&[])?;
         let mut collections = Vec::new();
         for scope in &scopes {
             let snapshot = scope.collection.snapshot();
             let manifest = snapshot.manifest();
             collections.push(Detail {
-                described: self.described(&held, scope),
+                described: described(&self.jobs, &held, scope),
                 manifest: manifest.number,
                 segments: u64::try_from(snapshot.parts().len()).unwrap_or(u64::MAX),
                 dead: snapshot.parts().iter().map(|part| u64::from(part.dead.count())).sum(),
@@ -249,12 +251,13 @@ impl Engine {
             door: door::found(&self.home).map(|door| door.address),
             collections,
             remote: remote_described(&remotes, self.options.deadline + SLACK),
+            broken: broken.iter().map(|(name, reason)| faulty(&held, name, reason)).collect(),
         })
     }
 }
 
 impl Held {
-    fn scoped(&self, names: &[String]) -> Result<(Vec<Scope>, Remotes), String> {
+    fn scoped(&self, names: &[String]) -> Result<Scoped, String> {
         if let Some(unknown) = names.iter().find(|name| !self.config.collections.contains_key(*name)) {
             let known: Vec<&str> = self.config.collections.keys().map(String::as_str).collect();
             return Err(if known.is_empty() {
@@ -263,34 +266,58 @@ impl Held {
                 format!("there is no collection `{unknown}`: the collections are {}", known.join(", "))
             });
         }
-        let (mut scopes, mut remotes) = (Vec::new(), Vec::new());
-        for (name, source) in self.config.collections.iter().filter(|(name, _)| names.is_empty() || names.contains(name)) {
+        let mut scoped = Scoped { scopes: Vec::new(), remotes: Vec::new(), broken: Vec::new() };
+        let chosen = self.config.collections.iter().filter(|(name, _)| names.is_empty() || names.contains(name));
+        for (name, source) in chosen {
             match (source, self.local.get(name)) {
-                (Source::Folder(_), Some(local)) => {
-                    scopes.push(Scope { name: name.clone(), collection: Arc::clone(&local.collection) });
+                (Source::Folder(_), Some(Ok(local))) => {
+                    scoped.scopes.push(Scope { name: name.clone(), collection: Arc::clone(&local.collection) });
                 }
-                (Source::Remote(remote), _) => remotes.push((name.clone(), remote.clone())),
+                (Source::Folder(_), Some(Err(reason))) => scoped.broken.push((name.clone(), reason.clone())),
+                (Source::Remote(remote), _) => scoped.remotes.push((name.clone(), remote.clone())),
                 (Source::Folder(_), None) => {}
             }
         }
-        Ok((scopes, remotes))
+        Ok(scoped)
     }
 }
 
-fn built(home: &Home, options: &Options, read: (Config, Vec<u8>), before: Option<&Held>) -> Result<Held, String> {
+fn described(jobs: &Jobs, held: &Held, scope: &Scope) -> Described {
+    let snapshot = scope.collection.snapshot();
+    let parts = snapshot.parts();
+    let folder = held.config.collections.get(&scope.name);
+    let source = match folder {
+        Some(Source::Folder(folder)) => folder.to_string_lossy().into_owned(),
+        _ => String::new(),
+    };
+    Described {
+        name: scope.name.clone(),
+        source,
+        documents: u64::try_from(snapshot.catalog().iter().filter(|entry| entry.state.content().is_some()).count())
+            .unwrap_or(u64::MAX),
+        passages: parts.iter().map(|part| u64::from(part.dead.rows() - part.dead.count())).sum(),
+        encoded: parts.iter().map(|part| u64::from(covered(&part.vectors))).sum(),
+        syncing: jobs.phase(&scope.name),
+        fault: None,
+    }
+}
+
+fn built(home: &Home, options: &Options, read: (Config, Vec<u8>), before: Option<&Held>) -> Held {
     let (config, bytes) = read;
     let mut local = BTreeMap::new();
-    for name in config.collections.iter().filter(|(_, source)| matches!(source, Source::Folder(_))).map(|(name, _)| name) {
-        let kept = before.and_then(|before| before.local.get(name)).map(Arc::clone);
+    for name in
+        config.collections.iter().filter(|(_, source)| matches!(source, Source::Folder(_))).map(|(name, _)| name)
+    {
+        let kept = before.and_then(|before| before.local.get(name)?.as_ref().ok()).map(Arc::clone);
         let held = match kept {
-            Some(held) => held,
-            None => Arc::new(opened(home, &home.store(name))?),
+            Some(held) => Ok(held),
+            None => opened(home, &home.store(name)).map(Arc::new),
         };
         local.insert(name.clone(), held);
     }
     let same = before.filter(|before| before.config.model == config.model && before.config.worker == config.worker);
     let models = same.map_or_else(|| Models::new(starter(home, options, &config)), |before| Arc::clone(&before.models));
-    Ok(Held { bytes, config, local, models })
+    Held { bytes, config, local, models, tried: home.clock.now() }
 }
 
 fn opened(home: &Home, store: &Path) -> Result<Local, String> {
@@ -317,38 +344,16 @@ fn starter(home: &Home, options: &Options, config: &Config) -> Option<Start> {
     }))
 }
 
-fn read_remote(name: &str, remote: &Remote, pointer: &str, size: usize, span: Duration) -> Result<Lines, String> {
-    let asked = renamed(pointer, name, &remote.collection).ok_or_else(|| format!("`{pointer}` names no document"))?;
-    let call = Call::Read(Reading { pointers: vec![asked], size });
-    let documents = replies::documents(&remote::called(remote, &call, span + SLACK)?)?;
-    if let Some((_, reason)) = documents.failed.into_iter().next() {
-        return Err(reason);
-    }
-    let lines = documents.read.into_iter().next().ok_or("the remote engine read nothing")?;
-    let at = renamed(&lines.at, &remote.collection, name).ok_or("the remote engine answered for another collection")?;
-    let rest = lines.rest.and_then(|rest| renamed(&rest, &remote.collection, name));
-    Ok(Lines { at, text: lines.text, rest })
+fn faulty(held: &Held, name: &str, reason: &str) -> Described {
+    let source = match held.config.collections.get(name) {
+        Some(Source::Folder(folder)) => folder.to_string_lossy().into_owned(),
+        _ => String::new(),
+    };
+    Described { name: name.to_owned(), source, fault: Some(reason.to_owned()), ..Described::default() }
 }
 
-fn remote_described(remotes: &Remotes, span: Duration) -> Vec<Described> {
-    let calls: Vec<_> = remotes.iter().map(|(_, remote)| move || remote::called(remote, &Call::Collections, span)).collect();
-    let (called, ()) = alongside(calls, || ());
-    let mut listed = Vec::new();
-    for ((name, remote), called) in remotes.iter().zip(called) {
-        let decoded = called.unwrap_or_else(|| Err("the call broke off".to_owned())).and_then(|body| replies::collections(&body));
-        let found = decoded.map(|found| found.into_iter().find(|found| found.name == remote.collection));
-        listed.push(match found {
-            Ok(Some(found)) => Described { name: name.clone(), source: format!("{} at {}", remote.collection, remote.address), ..found },
-            Ok(None) => unreachable(name, remote, "it holds no such collection"),
-            Err(reason) => unreachable(name, remote, &reason),
-        });
-    }
-    listed
-}
-
-fn unreachable(name: &str, remote: &Remote, reason: &str) -> Described {
-    let source = format!("{} at {}: {reason}", remote.collection, remote.address);
-    Described { name: name.to_owned(), source, ..Described::default() }
+fn within(pointer: &str, name: &str) -> bool {
+    pointer.strip_prefix(name).is_some_and(|rest| rest.starts_with('/'))
 }
 
 fn failed(name: &str, reason: &str) -> Synced {

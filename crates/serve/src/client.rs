@@ -38,7 +38,8 @@ impl Caller {
         loop {
             if let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
                 let body = calls::encoded(call);
-                match post(&door.address, &format!("/v1/{}", call.name()), &door.token, &body, call.patience() + ANSWER) {
+                match post(&door.address, &format!("/v1/{}", call.name()), &door.token, &body, call.patience() + ANSWER)
+                {
                     Ok(answered) if answered.status == 200 => return Ok(answered.body),
                     Ok(answered) => return Err(replies::fault(&answered.body)),
                     Err(Posted::Failed(reason)) => return Err(reason),
@@ -55,7 +56,10 @@ impl Caller {
                 }
                 Err(Failure::Owned(_)) if self.home.clock.now().since(started) < REACH => rested(AGAIN),
                 Err(Failure::Owned(folder)) => {
-                    return Err(format!("another sift owns {} but did not answer: stop it, or wait for it", folder.display()));
+                    return Err(format!(
+                        "another sift owns {} but did not answer: stop it, or wait for it",
+                        folder.display()
+                    ));
                 }
                 Err(failure) => return Err(failure.to_string()),
             }

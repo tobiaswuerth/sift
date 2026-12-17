@@ -38,7 +38,8 @@ fn source(name: &str, entry: &Value) -> Result<Source, String> {
         return Ok(Source::Folder(PathBuf::from(folder)));
     }
     keyed(entry, &REMOTE, &at)?;
-    let wanted = |key: &str| text(object, key)?.ok_or_else(|| format!("{at} lacks `{key}`: give folder, or remote and token"));
+    let wanted =
+        |key: &str| text(object, key)?.ok_or_else(|| format!("{at} lacks `{key}`: give folder, or remote and token"));
     let collection = text(object, "collection")?.unwrap_or_else(|| name.to_owned());
     named(&collection)?;
     Ok(Source::Remote(Remote { address: wanted("remote")?, token: wanted("token")?, collection }))

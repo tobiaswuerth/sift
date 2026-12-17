@@ -1,7 +1,9 @@
 pub mod answer;
+mod expand;
 mod fuse;
 mod gather;
 mod meaning;
+mod phrases;
 pub mod read;
 mod spans;
 
@@ -14,6 +16,7 @@ use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
 use crate::answer::{Answer, Hit, Refusal, Request, Scope, checked};
+use crate::expand::expanded;
 use crate::fuse::fused;
 use crate::gather::{Asked, gathered};
 use crate::meaning::meant;
@@ -32,24 +35,42 @@ pub fn search(
     let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
     let clock = first.collection.clock();
     let started = clock.now();
-    let queries = request.queries.iter().map(|query| parsed(query).map(Arc::new));
-    let queries: Vec<Arc<Query>> = queries.collect::<Result<_, _>>()?;
+    let parsed_queries: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
     let asked = Asked::new(pool, scopes, clock, deadline);
+    let mut notes = Vec::new();
+    let mut absent: Vec<(String, Option<String>)> = Vec::new();
+    let mut queries: Vec<Arc<Query>> = Vec::new();
+    for mut query in parsed_queries {
+        let found = expanded(&asked, &mut query);
+        notes.extend(found.notes);
+        absent.extend(
+            found
+                .absent
+                .into_iter()
+                .filter(|(word, _)| !absent.iter().any(|(held, _)| held == word))
+                .collect::<Vec<_>>(),
+        );
+        queries.push(Arc::new(query));
+    }
     let parsed = clock.now();
     let words = gathered(&asked, &queries);
     let meant = meant(&asked, encoder, &request.queries);
     let found = clock.now();
     let lists = words.found.iter().zip(&meant.found).map(|(words, meant)| {
-        let candidates =
-            if meant.candidates.is_empty() { words.candidates.clone() } else { fused(&[&words.candidates, &meant.candidates]) };
+        let candidates = if meant.candidates.is_empty() {
+            words.candidates.clone()
+        } else {
+            fused(&[&words.candidates, &meant.candidates])
+        };
         spans(&asked, &candidates)
     });
     let turned = interleaved(lists.collect());
     let mut answer = filled(&asked, &turned, request.size)?;
     let whole = words.found.iter().chain(&meant.found).all(|found| found.whole);
     let late = (answer.partial.is_some() || !whole).then(|| LATE.to_owned());
-    let notes: Vec<String> = words.faults.into_iter().chain(meant.note).chain(late).collect();
+    notes.extend(words.faults.into_iter().chain(meant.note).chain(late));
     answer.partial = (!notes.is_empty()).then(|| notes.join("; "));
+    answer.absent = absent;
     let steps = [("parse", parsed.since(started)), ("gather", found.since(parsed))];
     answer.steps = steps.into_iter().chain([("assemble", clock.now().since(found))]).collect();
     Ok(answer)

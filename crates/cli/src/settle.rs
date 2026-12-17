@@ -22,10 +22,25 @@ const LOADING: Duration = Duration::from_secs(600);
 const RESTING: Duration = Duration::from_secs(3600);
 
 pub(crate) enum Change {
-    Add { name: String, folder: Option<PathBuf>, remote: Option<String>, token: Option<String>, collection: Option<String> },
-    Remove { name: String },
-    Model { folder: Option<PathBuf>, worker: Option<String>, none: bool },
-    Door { listen: Option<String>, off: bool },
+    Add {
+        name: String,
+        folder: Option<PathBuf>,
+        remote: Option<String>,
+        token: Option<String>,
+        collection: Option<String>,
+    },
+    Remove {
+        name: String,
+    },
+    Model {
+        folder: Option<PathBuf>,
+        worker: Option<String>,
+        none: bool,
+    },
+    Door {
+        listen: Option<String>,
+        off: bool,
+    },
 }
 
 pub(crate) fn home_folder(given: Option<PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
@@ -50,7 +65,9 @@ pub(crate) fn options(hosting: bool) -> Result<Options, Box<dyn Error>> {
 pub(crate) fn changed(home: &Home, change: Change) -> Result<(String, bool), Box<dyn Error>> {
     let (mut config, _) = home.read()?;
     let shown = match change {
-        Change::Add { name, folder, remote, token, collection } => added(&mut config, &name, (folder, remote, token, collection))?,
+        Change::Add { name, folder, remote, token, collection } => {
+            added(&mut config, &name, (folder, remote, token, collection))?
+        }
         Change::Remove { name } => return removed(home, &mut config, &name),
         Change::Model { folder, worker, none } => modelled(home, &mut config, folder.filter(|_| !none), worker)?,
         Change::Door { listen, off } => opened(&mut config, listen.filter(|_| !off))?,
@@ -100,7 +117,12 @@ fn removed(home: &Home, config: &mut Config, name: &str) -> Result<(String, bool
     Ok((object(&[("removed", Some(name)), ("store_erased", Some(erased?))]), true))
 }
 
-fn modelled(home: &Home, config: &mut Config, folder: Option<PathBuf>, worker: Option<String>) -> Result<String, Box<dyn Error>> {
+fn modelled(
+    home: &Home,
+    config: &mut Config,
+    folder: Option<PathBuf>,
+    worker: Option<String>,
+) -> Result<String, Box<dyn Error>> {
     let Some(folder) = folder else {
         config.model = None;
         config.worker = None;
@@ -111,7 +133,11 @@ fn modelled(home: &Home, config: &mut Config, folder: Option<PathBuf>, worker: O
     config.model = Some(folder.clone());
     config.worker = worker;
     let width = package.recipe.width.to_string();
-    Ok(object(&[("model", Some(&folder.to_string_lossy())), ("width", Some(&width)), ("worker", config.worker.as_deref())]))
+    Ok(object(&[
+        ("model", Some(&folder.to_string_lossy())),
+        ("width", Some(&width)),
+        ("worker", config.worker.as_deref()),
+    ]))
 }
 
 fn opened(config: &mut Config, listen: Option<String>) -> Result<String, Box<dyn Error>> {

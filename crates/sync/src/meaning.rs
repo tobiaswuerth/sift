@@ -90,17 +90,14 @@ pub fn encoded(
             chain.feed(0, Work { segment, first, count, texts: Vec::new(), ids: Vec::new() }, 1);
         }
     }
-    let (_, published) = alongside(
-        vec![|| taken(&run, &chain)],
-        || {
-            let mut published = Ok(());
-            while published.is_ok() && !chain.wait_dry(every) {
-                published = attached(&run);
-            }
-            run.stop.store(true, Ordering::SeqCst);
-            published
-        },
-    );
+    let (_, published) = alongside(vec![|| taken(&run, &chain)], || {
+        let mut published = Ok(());
+        while published.is_ok() && !chain.wait_dry(every) {
+            published = attached(&run);
+        }
+        run.stop.store(true, Ordering::SeqCst);
+        published
+    });
     pool.release(&chain);
     published?;
     attached(&run)?;

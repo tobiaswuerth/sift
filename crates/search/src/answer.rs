@@ -40,6 +40,7 @@ pub struct Hit {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answer {
+    pub absent: Vec<(String, Option<String>)>,
     pub hits: Vec<Hit>,
     pub left_out: Vec<String>,
     pub more: u64,

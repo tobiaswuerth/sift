@@ -5,7 +5,7 @@ use sift_core::query::Query;
 use sift_core::rows::RowSet;
 use sift_core::score::rarity;
 use sift_core::time::{Clock, Deadline};
-use sift_index::best::{Best, Wanted, best};
+use sift_index::best::{Wanted, best};
 use sift_index::collection::Collection;
 use sift_index::lexicon::List;
 use sift_index::snapshot::{Part, Snapshot};
@@ -13,6 +13,7 @@ use sift_sched::pool::{Job, Pool};
 use sift_store::failure::Failure;
 
 use crate::answer::Scope;
+use crate::phrases::{Checked, MOST_CHECKED, barred_outside, checked};
 
 pub(crate) const GATHER: usize = 200;
 
@@ -81,6 +82,7 @@ struct Lists {
     held: Vec<u64>,
     barred: RowSet,
     live: u64,
+    allowed: Option<u32>,
 }
 
 struct Place {
@@ -88,6 +90,8 @@ struct Place {
     scope: u32,
     part: u32,
     collection: Arc<Collection>,
+    opened: Part,
+    phrases: Arc<Vec<Vec<String>>>,
 }
 
 pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> Words {
@@ -98,7 +102,14 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> Words {
         for (scope, held) in asked.held.iter().enumerate() {
             for (number, part) in held.snapshot.parts().iter().enumerate() {
                 let (collection, query, part) = (Arc::clone(&held.collection), Arc::clone(query), part.clone());
-                places.push(Place { phrasing, scope: thin(scope), part: thin(number), collection: Arc::clone(&collection) });
+                places.push(Place {
+                    phrasing,
+                    scope: thin(scope),
+                    part: thin(number),
+                    collection: Arc::clone(&collection),
+                    opened: part.clone(),
+                    phrases: Arc::new(query.phrases.clone()),
+                });
                 loading.push(Box::new(move || lists(&collection, &part, &query, deadline)));
             }
         }
@@ -149,24 +160,47 @@ fn rarities(queries: &[Arc<Query>], loaded: &[(Place, Lists)]) -> Vec<Arc<Vec<f6
 fn scored(asked: &Asked<'_>, loaded: Vec<(Place, Lists)>, rarities: &[Arc<Vec<f64>>], words: &mut Words) {
     let deadline = asked.deadline;
     let mut places = Vec::new();
-    let mut scoring: Vec<Job<Best>> = Vec::new();
+    let mut scoring: Vec<Job<Result<Checked, Failure>>> = Vec::new();
     for (place, lists) in loaded {
         let rarities = rarities.get(place.phrasing).cloned().unwrap_or_default();
-        let collection = Arc::clone(&place.collection);
+        let (collection, part, phrases) =
+            (Arc::clone(&place.collection), place.opened.clone(), Arc::clone(&place.phrases));
         scoring.push(Box::new(move || {
             let weighed = lists.wanted.into_iter().zip(rarities.iter());
             let wanted: Vec<Wanted> =
                 weighed.filter_map(|(list, rarity)| Some(Wanted { list: list?, rarity: *rarity })).collect();
-            best(&wanted, &lists.barred, GATHER, &mut || deadline.passed(collection.clock()))
+            let most = lists.allowed.map_or(GATHER, |allowed| at(allowed.min(MOST_CHECKED)));
+            let scored = best(&wanted, &lists.barred, most, &mut || deadline.passed(collection.clock()));
+            if phrases.is_empty() {
+                return Ok(Checked { found: scored.found, whole: scored.whole });
+            }
+            let cut = scored.whole && lists.allowed.is_none_or(|allowed| allowed <= MOST_CHECKED);
+            let checked = checked(&collection, &part, &phrases, scored.found, (GATHER, deadline))?;
+            Ok(Checked { whole: checked.whole && cut, ..checked })
         }));
         places.push(place);
     }
     for (place, scored) in places.into_iter().zip(asked.pool.urgent(deadline, scoring)) {
         let Some(found) = words.found.get_mut(place.phrasing) else { continue };
-        found.whole &= scored.as_ref().is_some_and(|best| best.whole);
-        let rows = scored.into_iter().flat_map(|best| best.found);
+        let scored = match scored {
+            Some(Ok(scored)) => scored,
+            Some(Err(Failure::Late(_))) | None => {
+                found.whole = false;
+                continue;
+            }
+            Some(Err(failure)) => {
+                faulted(asked, words, place.scope, &failure);
+                continue;
+            }
+        };
+        found.whole &= scored.whole;
         let (scope, part) = (place.scope, place.part);
-        found.candidates.extend(rows.map(|row| Candidate { score: row.score, scope, part, row: row.row }));
+        found.candidates.extend(scored.found.into_iter().map(|row| Candidate {
+            score: row.score,
+            scope,
+            part,
+            row: row.row,
+        }));
     }
 }
 
@@ -187,5 +221,7 @@ fn lists(collection: &Collection, part: &Part, query: &Query, deadline: Deadline
         held.push(if clean { u64::from(lexicon.held(term)) } else { wide(live) });
         wanted.push(list);
     }
-    Ok(Lists { wanted, held, barred, live: u64::from(lexicon.rows() - part.dead.count()) })
+    let allowed =
+        if query.phrases.is_empty() { None } else { Some(barred_outside(io, part, &query.phrases, &mut barred)?) };
+    Ok(Lists { wanted, held, barred, live: u64::from(lexicon.rows() - part.dead.count()), allowed })
 }

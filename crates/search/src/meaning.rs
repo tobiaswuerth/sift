@@ -89,7 +89,12 @@ fn scanned(asked: &Asked<'_>, key: ContentHash, queries: &[Arc<Vec<f32>>]) -> Re
                 gathered.whole &= nearest.whole;
                 let (scope, part) = (place.scope, place.part);
                 let rows = nearest.found.into_iter();
-                gathered.candidates.extend(rows.map(|row| Candidate { score: f64::from(row.score), scope, part, row: row.row }));
+                gathered.candidates.extend(rows.map(|row| Candidate {
+                    score: f64::from(row.score),
+                    scope,
+                    part,
+                    row: row.row,
+                }));
             }
             Some(Err(Failure::Late(_))) | None => gathered.whole = false,
             Some(Err(failure)) => return Err(failure),
