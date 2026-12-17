@@ -1,7 +1,7 @@
 use candle_core::{Result, Tensor};
 use sift_model::package::Shape;
 
-use crate::ops::{attended, centred, headed, joined, linear, looked, padded};
+use crate::ops::{Shut, affine, attended, carried, centred, folded, headed, joined, linear, looked};
 use crate::weights::Weights;
 
 struct Dense {
@@ -16,11 +16,11 @@ struct Norm {
 
 struct Layer {
     query: Dense,
-    key: Dense,
-    value: Dense,
+    key: Tensor,
+    value: Tensor,
     out: Dense,
     heard: Norm,
-    wide: Dense,
+    wide: Tensor,
     narrow: Dense,
     last: Norm,
 }
@@ -40,7 +40,7 @@ impl Dense {
     }
 
     fn of(&self, input: &Tensor) -> Result<Tensor> {
-        linear(input, &self.weight)?.broadcast_add(&self.bias)
+        affine(input, &self.weight, &self.bias)
     }
 }
 
@@ -63,13 +63,19 @@ impl Bert {
         let mut layers = Vec::new();
         for number in 0..shape.layers {
             let named = |name: &str| format!("encoder.layer.{number}.{name}");
+            // Attention weights sum to one, so the value's bias reaches every position whole and moves behind the
+            // output projection; the key's bias shifts all of a query's scores alike and is left out.
+            let passed = weights.body(&named("attention.self.value.bias"))?.unsqueeze(0)?;
+            let out = Dense::load(weights, &named("attention.output.dense"))?;
+            let bias = (passed.matmul(&out.weight)?.squeeze(0)? + &out.bias)?;
+            let wide = Dense::load(weights, &named("intermediate.dense"))?;
             layers.push(Layer {
                 query: Dense::load(weights, &named("attention.self.query"))?,
-                key: Dense::load(weights, &named("attention.self.key"))?,
-                value: Dense::load(weights, &named("attention.self.value"))?,
-                out: Dense::load(weights, &named("attention.output.dense"))?,
+                key: weights.turned(&named("attention.self.key.weight"))?,
+                value: weights.turned(&named("attention.self.value.weight"))?,
+                out: Dense { weight: out.weight, bias },
                 heard: Norm::load(weights, &named("attention.output.LayerNorm"))?,
-                wide: Dense::load(weights, &named("intermediate.dense"))?,
+                wide: folded(&wide.weight, &wide.bias)?,
                 narrow: Dense::load(weights, &named("output.dense"))?,
                 last: Norm::load(weights, &named("output.LayerNorm"))?,
             });
@@ -88,16 +94,19 @@ impl Bert {
         let summed = (looked(&self.words, ids)? + looked(&self.places, &placed)?)?.broadcast_add(&self.kind)?;
         let eps = self.shape.eps;
         let mut states = self.first.of(&summed, eps)?;
-        let even = lengths.iter().all(|length| *length == longest);
-        let seen = if even { None } else { Some(padded(lengths, longest, &states)?) };
         let heads = self.shape.heads;
+        let shut = Shut::new(lengths, longest, heads, &states)?;
         for layer in &self.layers {
             let query = headed(&layer.query.of(&states)?, heads)?;
-            let key = headed(&layer.key.of(&states)?, heads)?;
-            let value = headed(&layer.value.of(&states)?, heads)?;
-            let heard = joined(&attended(&query, &key, &value, seen.as_ref())?)?;
+            let key = headed(&linear(&states, &layer.key)?, heads)?;
+            let (query, key) = match &shut {
+                Some(shut) => shut.on(&query, &key)?,
+                None => (query, key),
+            };
+            let value = headed(&linear(&states, &layer.value)?, heads)?;
+            let heard = joined(&attended(&query, &key, &value, None)?)?;
             let middle = layer.heard.of(&(&states + layer.out.of(&heard)?)?, eps)?;
-            let inner = layer.wide.of(&middle)?.gelu_erf()?;
+            let inner = carried(&middle, &layer.wide)?.gelu_erf()?;
             states = layer.last.of(&(&middle + layer.narrow.of(&inner)?)?, eps)?;
         }
         Ok(states)

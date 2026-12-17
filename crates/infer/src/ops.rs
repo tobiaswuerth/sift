@@ -5,12 +5,36 @@ use candle_nn::ops::{layer_norm, rms_norm, softmax_last_dim};
 // a wholly shut row even instead of undefined.
 const SHUT: f32 = -1.0e30;
 
-pub(crate) fn linear(input: &Tensor, weight: &Tensor) -> Result<Tensor> {
+// A bias added to a wide result costs about as much as the multiply that made it. As a row of the weight, under a
+// block of ones in the input, it costs a quarter of that; the block is sixteen wide as the multiply slows on odd widths.
+const BLOCK: usize = 16;
+
+fn rows(input: &Tensor, weight: &Tensor, each: impl FnOnce(Tensor) -> Result<Tensor>) -> Result<Tensor> {
     let mut dims = input.dims().to_vec();
     let inner = dims.pop().unwrap_or(1);
-    let flat = input.reshape(((), inner))?.matmul(weight)?;
+    let flat = each(input.reshape(((), inner))?)?;
     dims.push(weight.dim(1)?);
     flat.reshape(dims)
+}
+
+pub(crate) fn linear(input: &Tensor, weight: &Tensor) -> Result<Tensor> {
+    rows(input, weight, |flat| flat.matmul(weight))
+}
+
+pub(crate) fn affine(input: &Tensor, weight: &Tensor, bias: &Tensor) -> Result<Tensor> {
+    rows(input, weight, |flat| flat.matmul(weight)?.broadcast_add(bias))
+}
+
+pub(crate) fn folded(weight: &Tensor, bias: &Tensor) -> Result<Tensor> {
+    let rest = Tensor::zeros((BLOCK - 1, bias.dim(0)?), bias.dtype(), bias.device())?;
+    Tensor::cat(&[weight, &bias.unsqueeze(0)?, &rest], 0)
+}
+
+pub(crate) fn carried(input: &Tensor, weight: &Tensor) -> Result<Tensor> {
+    rows(input, weight, |flat| {
+        let ones = Tensor::ones((flat.dim(0)?, BLOCK), flat.dtype(), flat.device())?;
+        Tensor::cat(&[&flat, &ones], 1)?.matmul(weight)
+    })
 }
 
 pub(crate) fn scaled(input: &Tensor, weight: &Tensor, eps: f32) -> Result<Tensor> {
@@ -74,8 +98,30 @@ pub(crate) fn padded(lengths: &[usize], longest: usize, like: &Tensor) -> Result
     Tensor::from_vec(values, (lengths.len(), 1, 1, longest), like.device())?.to_dtype(like.dtype())
 }
 
+/// Padding as one more column of the queries (ones) and of the keys (nothing for a token, shut for padding): their
+/// product then holds the mask, where adding it to every score would cost three times the product itself.
+pub(crate) struct Shut {
+    ones: Tensor,
+    keys: Tensor,
+}
+
+impl Shut {
+    pub(crate) fn new(lengths: &[usize], longest: usize, heads: usize, like: &Tensor) -> Result<Option<Self>> {
+        if lengths.iter().all(|length| *length == longest) {
+            return Ok(None);
+        }
+        let shape = (lengths.len(), heads, longest, 1);
+        let keys = padded(lengths, longest, like)?.transpose(2, 3)?.broadcast_as(shape)?.contiguous()?;
+        Ok(Some(Self { ones: Tensor::ones(shape, like.dtype(), like.device())?, keys }))
+    }
+
+    pub(crate) fn on(&self, query: &Tensor, key: &Tensor) -> Result<(Tensor, Tensor)> {
+        Ok((Tensor::cat(&[query, &self.ones], 3)?, Tensor::cat(&[key, &self.keys], 3)?))
+    }
+}
+
 pub(crate) fn attended(query: &Tensor, key: &Tensor, value: &Tensor, veil: Option<&Tensor>) -> Result<Tensor> {
-    let width = query.dim(D::Minus1)?;
+    let width = value.dim(D::Minus1)?;
     let scale = 1.0 / f64::from(u32::try_from(width).unwrap_or(1)).sqrt();
     let mut weights = (query * scale)?.matmul(&key.transpose(D::Minus2, D::Minus1)?)?;
     if let Some(veil) = veil {
