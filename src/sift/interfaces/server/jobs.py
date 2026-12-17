@@ -12,6 +12,8 @@ from sift.interfaces.acts.acting import no_job
 
 STOPPED = "the job was stopped: what it wrote so far is kept"
 STOPPED_REMEDY = "run it again to go on from there"
+UNRUN = "the job was stopped before it began: it wrote nothing"
+UNRUN_REMEDY = "run it again to do it"
 
 
 def _numbers() -> Iterator[int]:
@@ -20,6 +22,10 @@ def _numbers() -> Iterator[int]:
 
 def stopped_error() -> JobStoppedError:
     return JobStoppedError(STOPPED, STOPPED_REMEDY)
+
+
+def unrun_error() -> JobStoppedError:
+    return JobStoppedError(UNRUN, UNRUN_REMEDY)
 
 
 @dataclass(slots=True, eq=False)
@@ -75,7 +81,8 @@ class Jobs:
             raise stopped_error()
 
     def began(self, job: HeldJob) -> None:
-        self.alive(job)
+        if job.stop.is_set():
+            raise unrun_error()
         job.running = True
 
     def ended(self, job: HeldJob) -> None:

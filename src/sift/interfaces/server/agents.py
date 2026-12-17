@@ -23,7 +23,7 @@ from sift.interfaces.mcp.tools import Started, Tool
 from sift.interfaces.server.app import FAILED_REMEDY, HOSTS, Sent, Serving, read_for, run_job
 from sift.interfaces.server.bodies import LOGGER, UnreadBody, body_of, json_of
 from sift.interfaces.server.handled import Handled
-from sift.interfaces.server.jobs import stopped_error
+from sift.interfaces.server.jobs import unrun_error
 
 JOB_WAIT_SECONDS = 20.0
 POSTED = MappingProxyType({"Allow": "POST"})
@@ -51,7 +51,7 @@ class AgentsRunning:
         if not finished.wait(self.wait):
             return Started(job.number, None)
         if ran.cancelled():
-            raise stopped_error()
+            raise unrun_error()
         return Started(job.number, ran.result())
 
     def jobs(self) -> tuple[ServedJob, ...]:

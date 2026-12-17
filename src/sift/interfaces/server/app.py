@@ -43,7 +43,7 @@ from sift.interfaces.server.bodies import (
 from sift.interfaces.server.endpoint import Installed
 from sift.interfaces.server.gate import Gate
 from sift.interfaces.server.handled import Handled
-from sift.interfaces.server.jobs import HeldJob, Jobs, stopped_error
+from sift.interfaces.server.jobs import HeldJob, Jobs, unrun_error
 from sift.interfaces.server.progress import Coalesced
 from sift.interfaces.server.results import KeptResults, Moment
 from sift.interfaces.server.staging import staged
@@ -278,7 +278,7 @@ def _ran(serving: Serving, sent: Sent, lines: _Lines, job: HeldJob | None) -> No
 
 def _unrun(lines: _Lines, ran: Future[object]) -> None:
     if ran.cancelled():
-        lines.put(_line({"error": encoded_error(stopped_error())}), END)
+        lines.put(_line({"error": encoded_error(unrun_error())}), END)
 
 
 def _submitted(serving: Serving, sent: Sent, lines: _Lines, job: HeldJob | None) -> Future[object]:

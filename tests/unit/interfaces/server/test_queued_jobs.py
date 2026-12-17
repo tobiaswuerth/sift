@@ -12,7 +12,7 @@ from sift.api.serving import Served
 from sift.interfaces.acts.acting import Acting
 from sift.interfaces.server.app import Sent, run_job
 from sift.interfaces.server.handled import HANDLED, Handled
-from sift.interfaces.server.jobs import STOPPED, Jobs
+from sift.interfaces.server.jobs import UNRUN, Jobs
 from sift.settings import Settings
 from tests.serving import Line, asked, running, streaming
 from tests.unit.interfaces.server.test_jobs import jobs_of, listed
@@ -57,7 +57,7 @@ def test_a_job_stopped_while_it_waits_is_told_at_once_though_the_job_ahead_still
     (error,) = stopped_errors(rest[0])
     assert (error["kind"], error["message"], rest[0].endswith(b"}\n"), ran, leaving) == (
         "stopped",
-        STOPPED,
+        UNRUN,
         True,
         ["ran"],
         [1],
@@ -88,7 +88,7 @@ def test_a_job_stopped_in_the_moment_before_it_begins_ends_at_its_first_check_wi
     with running(settings) as server:
         job = server.serving.jobs.queued("add")
         _ = server.serving.jobs.stopped(job.number)
-        with pytest.raises(JobStoppedError, match=STOPPED):
+        with pytest.raises(JobStoppedError, match=UNRUN):
             run_job(server.serving, Sent("add", handled, {}, Audience.PEOPLE), job)
         assert (ran, job.running, server.serving.jobs.listed()) == ([], False, ())
 

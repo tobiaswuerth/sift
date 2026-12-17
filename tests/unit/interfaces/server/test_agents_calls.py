@@ -13,7 +13,7 @@ from sift.domain.text.json_values import MOST_DEPTH, depth
 from sift.interfaces.acts.acting import Acting
 from sift.interfaces.server.agents import AgentsRunning
 from sift.interfaces.server.handled import HANDLED, Handled
-from sift.interfaces.server.jobs import STOPPED
+from sift.interfaces.server.jobs import UNRUN
 from sift.settings import Settings
 from tests.files import write
 from tests.homes import indexed
@@ -98,4 +98,4 @@ def test_a_job_an_agent_waits_for_that_is_stopped_before_it_begins_tells_the_age
         joined(asking, 10)
         remaining = [job.id for job in server.serving.jobs.listed()]
         release.set()
-    assert (told, ran, remaining) == ([STOPPED], ["ran"], [1])
+    assert (told, ran, remaining) == ([UNRUN], ["ran"], [1])
