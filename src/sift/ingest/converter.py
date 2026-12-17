@@ -41,10 +41,10 @@ def converted(raw: bytes, name: str, extract: Extract) -> Conversion:
         raise
     except (RuntimeError, xberg.XbergError) as error:
         return Unread(str(error))
-    except BaseException as panic:
-        if isinstance(panic, Exception) or type(panic).__module__ == BUILT_IN:
+    except BaseException as failure:
+        if type(failure).__module__ == BUILT_IN:
             raise
-        return Unread(f"the converter failed: {panic}", next_release=True)
+        return Unread(f"the converter failed: {failure}", next_release=True)
     (found,) = result.results
     about = found.metadata
     named: dict[str, FieldValue] = {

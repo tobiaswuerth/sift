@@ -6,6 +6,15 @@ versions follow [Semantic Versioning](https://semver.org/). Releases before 2.0 
 
 ## [Unreleased]
 
+## [3.6.3] - 2026-12-17
+
+### Fixed
+
+- A document on which the converter's native code panics is listed as unreadable, "the converter failed: rust future
+  panicked: …", and read again under the next release of sift, as a panic was meant to be. Until now its reader process
+  ended with a traceback on the console, another one started for the files after it, and the document was listed as
+  one sift failed reading ([#157](https://github.com/tobiaswuerth/sift/issues/157)).
+
 ## [3.6.2] - 2026-12-17
 
 Fixes from a review of the whole codebase: requests and answers read within bounds, a command waiting on searches for as
@@ -632,7 +641,8 @@ once with `sift import`, as [Updating](https://github.com/tobiaswuerth/sift/blob
   from web pages of other sites, and other sites cannot frame, load or trigger the UI
   ([security policy](https://github.com/tobiaswuerth/sift/blob/main/docs/SECURITY.md)).
 
-[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.6.2...HEAD
+[Unreleased]: https://github.com/tobiaswuerth/sift/compare/v3.6.3...HEAD
+[3.6.3]: https://github.com/tobiaswuerth/sift/compare/v3.6.2...v3.6.3
 [3.6.2]: https://github.com/tobiaswuerth/sift/compare/v3.6.1...v3.6.2
 [3.6.1]: https://github.com/tobiaswuerth/sift/compare/v3.6.0...v3.6.1
 [3.6.0]: https://github.com/tobiaswuerth/sift/compare/v3.5.0...v3.6.0

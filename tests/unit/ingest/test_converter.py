@@ -13,6 +13,7 @@ from sift.domain.text.kinds import DOCUMENTS, WEB_PAGES
 from sift.ingest import converter
 from sift.ingest.converter import converted, converting
 from tests.mails import PARAGRAPH, SAMPLES, only, read, sample
+from tests.sandboxed import rust_panicking
 
 if TYPE_CHECKING:
     from sift.ingest.documents import Converter
@@ -171,6 +172,9 @@ def test_a_panic_of_the_converter_leaves_the_document_unread_and_an_interrupt_st
 
     assert converted(b"%PDF", "a.pdf", panicking) == Unread(
         "the converter failed: index out of bounds", next_release=True
+    )
+    assert converted(b"%PDF", "a.pdf", rust_panicking) == Unread(
+        "the converter failed: rust future panicked: index out of bounds", next_release=True
     )
     with pytest.raises(KeyboardInterrupt):
         converted(b"%PDF", "a.pdf", interrupted)
