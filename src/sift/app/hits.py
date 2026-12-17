@@ -147,7 +147,7 @@ def _unheld(kept: Sequence[Retrieved], request: Options) -> tuple[Notice, ...]:
 def shown_of(ranked: Sequence[Retrieved], request: Options, *, cut: bool, loosened: bool = False) -> Answered:
     kept = ranked[: request.wanted]
     found = presented(kept, request)
-    more = len(ranked) > request.offset + len(found)
+    more = len(ranked) > request.offset + len(found) or (cut and len(ranked) >= request.wanted)
     return Answered(found, cut, more, loosened, _unheld(kept, request))
 
 
