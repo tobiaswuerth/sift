@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::Path;
@@ -11,6 +12,7 @@ use crate::container::{Container, packed};
 use crate::failure::Failure;
 use crate::files::Io;
 use crate::manifest::catalog_name;
+use crate::sieve::{Probe, Sieve};
 
 const BLOCK: usize = 128;
 const HASHED: usize = 256;
@@ -67,6 +69,7 @@ pub struct Layer {
     container: Container,
     blocks: Vec<Block>,
     hashed: Vec<Hashed>,
+    sieve: Sieve,
 }
 
 #[must_use]
@@ -107,6 +110,7 @@ pub fn encode(entries: &[Entry]) -> Vec<u8> {
         ("blocks", &blocks.finish()),
         ("contents", &contents.finish()),
         ("content-blocks", &heads.finish()),
+        ("paths", &Sieve::built(entries.iter().map(|entry| entry.path.as_str()))),
     ])
 }
 
@@ -153,7 +157,8 @@ impl Layer {
         let (counts, blocks, heads) = (read("counts")?, read("blocks")?, read("content-blocks")?);
         let lengths = (container.length("rows"), container.length("contents"));
         let (rows, blocks, hashed) = heads_of(&counts, &blocks, &heads, lengths).map_err(|_| container.damaged())?;
-        Ok(Self { id, rows, container, blocks, hashed })
+        let sieve = Sieve::read(&read("paths")?).map_err(|_| container.damaged())?;
+        Ok(Self { id, rows, container, blocks, hashed, sieve })
     }
 
     fn block(&self, io: Io<'_>, number: usize) -> Result<Vec<Entry>, Failure> {
@@ -168,11 +173,25 @@ impl Layer {
         Ok(entries)
     }
 
-    fn found(&self, io: Io<'_>, path: &str) -> Result<Option<Entry>, Failure> {
-        let Some(number) = self.blocks.partition_point(|block| &*block.first <= path).checked_sub(1) else {
+    /// The layer's row of a path; a block is read only if the layer's sieve may hold the path, and only the row
+    /// found is copied out of it.
+    fn found(&self, io: Io<'_>, path: &str, probe: &Probe) -> Result<Option<Entry>, Failure> {
+        let number = self.blocks.partition_point(|block| &*block.first <= path).checked_sub(1);
+        let Some(block) = number.and_then(|number| self.blocks.get(number)).filter(|_| self.sieve.maybe(probe)) else {
             return Ok(None);
         };
-        Ok(self.block(io, number)?.into_iter().find(|entry| entry.path == path))
+        let bytes = self.container.read(io, "rows", block.range.clone())?;
+        let mut reader = Reader::new(&bytes);
+        while !reader.is_empty() {
+            let held = reader.text().map_err(|_| self.container.damaged())?;
+            let state = state(&mut reader).map_err(|_| self.container.damaged())?;
+            match held.cmp(path) {
+                Ordering::Less => {}
+                Ordering::Equal => return Ok(Some(Entry { path: held.to_owned(), state })),
+                Ordering::Greater => return Ok(None),
+            }
+        }
+        Ok(None)
     }
 
     fn holding(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<String>, Failure> {
@@ -256,8 +275,9 @@ impl Catalog {
     }
 
     pub fn get(&self, io: Io<'_>, path: &str) -> Result<Option<Entry>, Failure> {
+        let probe = Probe::of(path);
         for layer in self.layers.iter().rev() {
-            if let Some(entry) = layer.found(io, path)? {
+            if let Some(entry) = layer.found(io, path, &probe)? {
                 return Ok(Some(entry).filter(|entry| entry.state != State::Gone));
             }
         }

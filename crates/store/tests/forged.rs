@@ -28,10 +28,26 @@ fn block(writer: &mut Writer, (first, start, length, ordinal): (&str, u64, u64, 
     writer.number(ordinal);
 }
 
+/// A catalog file of these rows and blocks whose path sieve answers "maybe" for every path.
 fn forged(rows: &[u8], blocks: &[u8]) -> Vec<u8> {
+    sieved(rows, blocks, &[u8::MAX; 8])
+}
+
+fn sieved(rows: &[u8], blocks: &[u8], paths: &[u8]) -> Vec<u8> {
     let counts = written(|writer| writer.number(2));
     let none = written(|writer| writer.number(0));
-    packed(&[("counts", &counts), ("rows", rows), ("blocks", blocks), ("contents", &[]), ("content-blocks", &none)])
+    let sections =
+        [("counts", &counts[..]), ("rows", rows), ("blocks", blocks), ("contents", &[]), ("content-blocks", &none)];
+    packed(&[sections.as_slice(), &[("paths", paths)]].concat())
+}
+
+#[test]
+fn a_path_sieve_of_no_whole_word_is_damaged() {
+    let blocks = written(|writer| writer.number(0));
+    for paths in [&[][..], &[0; 7], &[0; 9]] {
+        assert_eq!(opened(&sieved(&[], &blocks, paths), |_, _| Ok(())), Err(damaged()), "{} bytes", paths.len());
+    }
+    assert_eq!(opened(&sieved(&[], &blocks, &[0; 16]), |_, _| Ok(())), Ok(()));
 }
 
 /// What `then` makes of the catalog of one layer whose file holds `bytes`.
