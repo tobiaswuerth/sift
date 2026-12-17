@@ -44,8 +44,8 @@ show.
   once the folder is back ([#138](https://github.com/tobiaswuerth/sift/issues/138)).
 - Keyword search stops widening at 10,000 passages, as hybrid search does, where a search whose matches fell into fewer
   documents than asked for ranked and read every match; a keyword or hybrid search that stops there short of the
-  documents asked for is marked `partial`, and one that stops with its page filled says `more`, as passages it did not
-  read may hold further documents ([#139](https://github.com/tobiaswuerth/sift/issues/139)).
+  documents asked for is marked `partial`; a `partial` answer whose page is filled says `more`, as the passages and
+  collections it did not read may hold further hits ([#139](https://github.com/tobiaswuerth/sift/issues/139)).
 - The UI's reader reads only the lines of the page it shows, not the whole document for each page
   ([#140](https://github.com/tobiaswuerth/sift/issues/140)).
 - Front matter: a quoted key (`"title": Foo`) is read without its quotes, a flow list holding a mapping
