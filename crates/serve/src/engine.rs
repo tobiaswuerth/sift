@@ -12,6 +12,7 @@ use sift_index::scan::covered;
 use sift_model::package::Package;
 use sift_sched::pool::{Pool, alongside};
 use sift_search::answer::{Answer, Request, Scope};
+use sift_search::fields::fields;
 use sift_search::read::read;
 use sift_search::search;
 use sift_store::failure::Failure;
@@ -304,6 +305,7 @@ fn described(jobs: &Jobs, held: &Held, scope: &Scope) -> Described {
         documents: snapshot.manifest().documents,
         passages: parts.iter().map(|part| u64::from(part.dead.rows() - part.dead.count())).sum(),
         encoded: parts.iter().map(|part| u64::from(covered(&part.vectors))).sum(),
+        fields: fields(&snapshot),
         syncing: jobs.phase(&scope.name),
         fault: None,
     }

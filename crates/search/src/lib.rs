@@ -1,5 +1,6 @@
 pub mod answer;
 mod expand;
+pub mod fields;
 mod filters;
 mod fuse;
 mod gather;
@@ -10,15 +11,17 @@ mod spans;
 
 use std::sync::Arc;
 
-use sift_core::filter::filter;
+use sift_core::filter::{Filter, Unfiltered, filter};
 use sift_core::query::{Query, parsed};
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
+use sift_index::snapshot::Snapshot;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
 use crate::answer::{Answer, Hit, Refusal, Request, Scope, checked};
 use crate::expand::expanded;
+use crate::fields::{fields, holds, named};
 use crate::fuse::fused;
 use crate::gather::{Asked, gathered};
 use crate::meaning::meant;
@@ -39,8 +42,8 @@ pub fn search(
     let started = clock.now();
     let parsed_queries: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
     let filter = request.filter.as_deref().map(filter).transpose()?;
+    let mut notes = filter.as_ref().map(|filter| unheld(scopes, filter)).transpose()?.unwrap_or_default();
     let asked = Asked::new(pool, scopes, clock, (deadline, filter));
-    let mut notes = Vec::new();
     let mut absent: Vec<(String, Option<String>)> = Vec::new();
     let mut queries: Vec<Arc<Query>> = Vec::new();
     for mut query in parsed_queries {
@@ -112,6 +115,30 @@ fn filled(asked: &Asked<'_>, turned: &[Turned<'_>], size: usize) -> Result<Answe
         answer.place(&mut budget, Hit { at, under, text, copies, phrasings: turned.phrasings.clone() });
     }
     Ok(answer)
+}
+
+/// Refuses a filter that names a field no searched collection holds, listing the fields they hold; names each
+/// collection that lacks a field the others hold.
+fn unheld(scopes: &[Scope], filter: &Filter) -> Result<Vec<String>, Refusal> {
+    let snapshots: Vec<(&str, Arc<Snapshot>)> =
+        scopes.iter().map(|scope| (scope.name.as_str(), scope.collection.snapshot())).collect();
+    let mut notes = Vec::new();
+    for key in named(filter) {
+        let lacking: Vec<&str> =
+            snapshots.iter().filter(|(_, snapshot)| !holds(snapshot, &key)).map(|(name, _)| *name).collect();
+        if lacking.len() == snapshots.len() {
+            let mut known: Vec<String> =
+                snapshots.iter().flat_map(|(_, snapshot)| fields(snapshot)).map(|field| field.name).collect();
+            known.sort_unstable();
+            known.dedup();
+            let known = if known.is_empty() { "none".to_owned() } else { known.join(", ") };
+            return Err(Refusal::Filter(Unfiltered(format!(
+                "no searched collection holds the field `{key}`; they hold: {known}"
+            ))));
+        }
+        notes.extend(lacking.into_iter().map(|name| format!("{name} holds no field `{key}`")));
+    }
+    Ok(notes)
 }
 
 fn pointer(asked: &Asked<'_>, turned: &Turned<'_>) -> Result<Option<(String, Vec<String>)>, Failure> {

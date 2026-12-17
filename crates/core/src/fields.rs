@@ -1,6 +1,6 @@
 use crate::words::folded;
 
-const MARK: char = '\u{1}';
+pub const MARK: char = '\u{1}';
 const MOST_FIELDS: usize = 64;
 const MOST_VALUE: usize = 200;
 

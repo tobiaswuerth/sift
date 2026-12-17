@@ -2,7 +2,7 @@ use serde_json::{Map, Value, json};
 use sift_sched::chain::Report as Stage;
 use sift_search::answer::{Answer, Hit, Lines};
 
-use crate::reply::{Described, Detail, Documents, Reply, Status, Synced};
+use crate::reply::{Described, Detail, Documents, Field, Reply, Status, Synced};
 
 fn millis(span: std::time::Duration) -> f64 {
     (span.as_secs_f64() * 10_000.0).round() / 10.0
@@ -63,6 +63,9 @@ fn described(described: &Described) -> Value {
         "documents": described.documents,
         "passages": described.passages,
         "encoded": described.encoded,
+        "fields": described.fields.iter().map(|field| json!({
+            "name": field.name, "kind": field.kind, "common": field.common, "values": field.values,
+        })).collect::<Vec<_>>(),
         "syncing": described.syncing,
         "fault": described.fault,
     })
@@ -219,9 +222,24 @@ pub(crate) fn collections(body: &[u8]) -> Result<Vec<Described>, String> {
         documents: count(item, "documents"),
         passages: count(item, "passages"),
         encoded: count(item, "encoded"),
+        fields: item
+            .get("fields")
+            .and_then(Value::as_array)
+            .map_or_else(Vec::new, |fields| fields.iter().filter_map(Value::as_object).map(field).collect()),
         syncing: maybe(item, "syncing"),
         fault: maybe(item, "fault"),
     })
+}
+
+fn field(item: &Map<String, Value>) -> Field {
+    let common = item.get("common").and_then(Value::as_array);
+    let common = common.map(|values| values.iter().filter_map(Value::as_str).map(str::to_owned).collect());
+    Field {
+        name: text(item, "name"),
+        kind: text(item, "kind"),
+        common: common.unwrap_or_default(),
+        values: count(item, "values"),
+    }
 }
 
 pub(crate) fn synced(body: &[u8]) -> Result<Vec<Synced>, String> {
