@@ -13,6 +13,7 @@ from sift.domain.text.kinds import DOCUMENTS, WEB_PAGES
 from sift.ingest import converter
 from sift.ingest.converter import converted, converting
 from tests.mails import PARAGRAPH, SAMPLES, only, read, sample
+from tests.sandboxed import rust_panicking
 
 if TYPE_CHECKING:
     from sift.ingest.documents import Converter
@@ -172,12 +173,36 @@ def test_a_panic_of_the_converter_leaves_the_document_unread_and_an_interrupt_st
     assert converted(b"%PDF", "a.pdf", panicking) == Unread(
         "the converter failed: index out of bounds", next_release=True
     )
+    assert converted(b"%PDF", "a.pdf", rust_panicking) == Unread(
+        "the converter failed: rust future panicked: index out of bounds", next_release=True
+    )
     with pytest.raises(KeyboardInterrupt):
         converted(b"%PDF", "a.pdf", interrupted)
     with pytest.raises(TypeError, match="a bug"):
         converted(b"%PDF", "a.pdf", mistaken)
     with pytest.raises(RecursionError):
         converted(b"%PDF", "a.pdf", too_deep)
+
+
+class ArrayMemoryError(MemoryError):
+    pass
+
+
+class StopRequestedError(KeyboardInterrupt):
+    pass
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ArrayMemoryError("out of memory"), StopRequestedError(), ExceptionGroup("bugs", [TypeError("a bug")])],
+    ids=["out of memory", "interrupt", "group"],
+)
+def test_a_builtin_failure_from_another_module_still_raises(failure: BaseException) -> None:
+    def failing(_raw: bytes, _name: str) -> ExtractionResult:
+        raise failure
+
+    with pytest.raises(type(failure)):
+        converted(b"%PDF", "a.pdf", failing)
 
 
 def test_the_converter_loaded_late_is_what_its_callers_take_it_for() -> None:

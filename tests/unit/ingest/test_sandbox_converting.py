@@ -3,12 +3,19 @@ import shutil
 from functools import partial
 from pathlib import Path
 
+from sift.domain.text.documents import Again, Refused
 from sift.ingest import converter
 from sift.ingest.documents import converting
 from sift.ingest.readers import ToRead, reading_files
 from sift.ingest.sandbox import answered, reader_failed, sandboxed
 from tests.mails import mail_bytes, message, sample
-from tests.sandboxed import converting_then_failing, loaded_noted, noted_loop, unloadable
+from tests.sandboxed import (
+    converting_rust_panicking,
+    converting_then_failing,
+    loaded_noted,
+    noted_loop,
+    unloadable,
+)
 from tests.unit.ingest.sandboxes import PATIENT, asked
 
 
@@ -57,6 +64,18 @@ def test_a_reader_loads_the_converter_for_its_first_document_and_not_before(tmp_
         rest = dict(answered(reading(files[1:])))
     assert (type(plain[0]).__name__, loaded_for_plain) == ("FileRead", [])
     assert ([type(each).__name__ for each in rest.values()], len(list(loads.iterdir()))) == (["FileRead"] * 2, 1)
+
+
+def test_a_converter_that_panics_leaves_its_file_unread_and_its_reader_reading_on(tmp_path: Path) -> None:
+    files = _converted_and_not(tmp_path / "files")
+    opened = partial(reading_files, partial(converting, converting_rust_panicking))
+    with sandboxed(opened, PATIENT, workers=1) as reading:
+        panicked = dict(answered(reading(files[1:2])))
+        readers = [process.pid for process in multiprocessing.active_children()]
+        plain = dict(answered(reading(files[:1])))
+        assert [process.pid for process in multiprocessing.active_children()] == readers
+    unread = Refused("the converter failed: rust future panicked: index out of bounds", Again.NEXT_RELEASE)
+    assert (panicked, type(plain[0]).__name__, len(readers)) == ({0: unread}, "FileRead", 1)
 
 
 def test_a_reader_that_fails_after_converting_closes_its_event_loop_as_it_ends(tmp_path: Path) -> None:

@@ -198,3 +198,16 @@ def _converted_then_raised(convert: Convert, asked: ToRead) -> Outcome:
 def converting_then_failing(folder: Path) -> Generator[ReadOne]:
     with converter.converting(partial(noted_loop, folder)) as convert:
         yield partial(_converted_then_raised, convert)
+
+
+class RustPanicError(Exception):
+    pass
+
+
+def rust_panicking(_raw: bytes, _name: str) -> NoReturn:
+    raise RustPanicError("rust future panicked: index out of bounds")
+
+
+@contextmanager
+def converting_rust_panicking() -> Generator[Convert]:
+    yield partial(converter.converted, extract=rust_panicking)
