@@ -34,6 +34,7 @@ pub struct Synced {
     pub passages: u64,
     pub encoded: u64,
     pub failed: Vec<(String, String)>,
+    pub failures: u64,
     pub fault: Option<String>,
     pub elapsed_ms: u64,
 }

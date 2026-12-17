@@ -9,7 +9,7 @@ use sift_sched::pool::spawned;
 
 const MOST_HEAD: u64 = 16 << 10;
 const MOST_BODY: u64 = 1 << 20;
-const MOST_ANSWER: u64 = 256 << 20;
+const MOST_ANSWER: u64 = 64 << 20;
 const MOST_OPEN: usize = 64;
 const IDLE: Duration = Duration::from_secs(10);
 const REACH: Duration = Duration::from_secs(2);
@@ -188,8 +188,11 @@ pub(crate) fn post(address: &str, path: &str, token: &str, body: &[u8], wait: Du
         .map_err(|reason| Posted::Failed(format!("{address} answered oddly: {reason}")))?;
     let status = head.first.split(' ').nth(1).and_then(|status| status.parse().ok());
     let status = status.ok_or_else(|| Posted::Failed(format!("{address} answered without a status")))?;
-    let mut answer = vec![0; far(head.length)];
-    reader.read_exact(&mut answer).map_err(failed)?;
+    let mut answer = Vec::new();
+    reader.take(head.length).read_to_end(&mut answer).map_err(failed)?;
+    if wide(answer.len()) < head.length {
+        return Err(Posted::Failed(format!("{address} broke off its answer")));
+    }
     Ok(Answered { status, body: answer })
 }
 

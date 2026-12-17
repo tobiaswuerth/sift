@@ -29,6 +29,9 @@ use crate::spans::{Turned, interleaved, spans};
 
 pub const LATE: &str = "the deadline passed before the answer was whole";
 
+/// The most copies a hit names beside its own path.
+const MOST_COPIES: usize = 10;
+
 pub fn search(
     pool: &Pool,
     scopes: &[Scope],
@@ -144,7 +147,7 @@ fn pointer(asked: &Asked<'_>, turned: &Turned<'_>) -> Result<Option<(String, Vec
     let span = &turned.span;
     let Some(held) = asked.held.get(sift_core::num::at(span.scope)) else { return Ok(None) };
     let Some(content) = span.part.opened.texts.hash(span.content) else { return Ok(None) };
-    let paths = held.snapshot.catalog().holders(held.collection.io(asked.deadline), &content)?;
+    let paths = held.snapshot.catalog().holders(held.collection.io(asked.deadline), &content, MOST_COPIES + 1)?;
     let Some((first, copies)) = paths.split_first() else { return Ok(None) };
     let name = &held.name;
     let at = format!("{name}/{first}:{}-{}", span.first_line, span.last_line);

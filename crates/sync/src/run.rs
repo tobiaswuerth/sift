@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
@@ -45,6 +45,16 @@ pub(crate) struct Counts {
     pub(crate) passages: AtomicU64,
 }
 
+/// The most failed documents a report names; it counts them all.
+const MOST_FAILED: usize = 100;
+
+/// The documents that failed, the first by path kept with their reasons.
+#[derive(Default)]
+pub(crate) struct Failed {
+    pub(crate) kept: BTreeSet<(String, String)>,
+    pub(crate) count: u64,
+}
+
 pub(crate) struct Run {
     pub(crate) source: Arc<dyn Source>,
     pub(crate) collection: Arc<Collection>,
@@ -56,7 +66,7 @@ pub(crate) struct Run {
     seen: Mutex<HashSet<u128>>,
     kept: Mutex<HashSet<String>>,
     claimed: Mutex<HashSet<ContentHash>>,
-    failed: Mutex<Vec<(String, String)>>,
+    failed: Mutex<Failed>,
     fault: Mutex<Option<Failure>>,
 }
 
@@ -120,16 +130,19 @@ impl Run {
     }
 
     pub(crate) fn fail(&self, path: String, reason: String) {
-        locked(&self.failed).push((path, reason));
+        let mut failed = locked(&self.failed);
+        failed.count += 1;
+        failed.kept.insert((path, reason));
+        if failed.kept.len() > MOST_FAILED {
+            failed.kept.pop_last();
+        }
     }
 
     pub(crate) fn stop(&self, failure: Failure) {
         locked(&self.fault).get_or_insert(failure);
     }
 
-    pub(crate) fn ended(&self) -> (Vec<(String, String)>, Option<Failure>) {
-        let mut failed = std::mem::take(&mut *locked(&self.failed));
-        failed.sort();
-        (failed, locked(&self.fault).take())
+    pub(crate) fn ended(&self) -> (Failed, Option<Failure>) {
+        (std::mem::take(&mut *locked(&self.failed)), locked(&self.fault).take())
     }
 }

@@ -100,6 +100,7 @@ fn sync(synced: &Synced) -> Value {
         "passages": synced.passages,
         "encoded": synced.encoded,
         "failed": failed,
+        "failures": synced.failures,
         "fault": synced.fault,
         "elapsed_ms": synced.elapsed_ms,
     })
@@ -254,6 +255,7 @@ pub(crate) fn synced(body: &[u8]) -> Result<Vec<Synced>, String> {
         passages: count(item, "passages"),
         encoded: count(item, "encoded"),
         failed: unpaired(item.get("failed"), "path"),
+        failures: count(item, "failures"),
         fault: maybe(item, "fault"),
         elapsed_ms: count(item, "elapsed_ms"),
     })

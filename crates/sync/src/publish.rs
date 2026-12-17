@@ -92,7 +92,7 @@ fn buried(run: &Run, states: States<'_>, now: &[Entry], manifest: &mut Manifest)
         else {
             continue;
         };
-        let held = !after.holders(io, &content)?.is_empty();
+        let held = !after.holders(io, &content, 1)?.is_empty();
         let rows = dead.entry(number).or_insert_with(|| part.dead.as_ref().clone());
         for row in part.opened.lexicon.rows_of(content_number) {
             if held {

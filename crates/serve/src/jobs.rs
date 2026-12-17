@@ -165,4 +165,5 @@ fn worded(synced: &mut Synced, report: &Report) {
     synced.skipped = report.skipped;
     synced.passages = report.passages;
     synced.failed.clone_from(&report.failed);
+    synced.failures = report.failures;
 }

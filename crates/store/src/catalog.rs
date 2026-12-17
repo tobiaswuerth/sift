@@ -264,7 +264,8 @@ impl Catalog {
         Ok(None)
     }
 
-    pub fn holders(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<String>, Failure> {
+    /// The first `most` live paths, in order, whose newest row holds the content.
+    pub fn holders(&self, io: Io<'_>, content: &ContentHash, most: usize) -> Result<Vec<String>, Failure> {
         let mut paths = Vec::new();
         for layer in &self.layers {
             paths.extend(layer.holding(io, content)?);
@@ -273,6 +274,9 @@ impl Catalog {
         paths.dedup();
         let mut live = Vec::new();
         for path in paths {
+            if live.len() >= most {
+                break;
+            }
             if self.get(io, &path)?.is_some_and(|entry| entry.state.content() == Some(content)) {
                 live.push(path);
             }
