@@ -3,10 +3,11 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
 from types import MappingProxyType
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 from sift.api.fields import Fields, FieldValue
-from sift.domain.text.json_values import MOST_DEPTH, composed_names, deeper_than, depth, inside, json_value
+from sift.api.outside_json import deeper_than
+from sift.domain.text.json_values import MOST_DEPTH, composed_names, depth, inside, json_value
 from sift.domain.text.links import WIKILINK, WIKILINK_OPENS, Link, in_line
 
 BLOCK = re.compile(r"\A---[ \t]*\r?\n(?:(.*?)\r?\n)??---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
@@ -37,6 +38,8 @@ class Brackets:
 
 class Kind(Enum):
     PLAIN = auto()
+    TEXT = auto()
+    QUOTED = auto()
     LIST = auto()
     SCALAR = auto()
     FOLDED = auto()
@@ -67,21 +70,22 @@ def read_on(text: str, state: Brackets) -> Brackets:
 
 def flow_items(text: str) -> list[str] | None:
     items: list[str] = []
-    level, quote, start = 0, None, 1
+    level, quote, start, at_item_start = 0, None, 1, True
     for index, character in enumerate(text):
         if quote:
             quote = None if character == quote else quote
-        elif character in "\"'" and not text[start:index].strip():
+        elif character in QUOTES and at_item_start:
             quote = character
-        elif character == "[":
+        elif character in "[{":
             level += 1
-        elif character == "]":
+        elif character in "]}":
             level -= 1
             if not level and index < len(text) - 1:
                 return None
         elif character == "," and level == 1:
             items.append(text[start:index])
             start = index + 1
+        at_item_start = character in "[{," or (at_item_start and character.isspace())
     if level or quote:
         return None
     return [*items, text[start:-1]]
@@ -122,6 +126,20 @@ def _flow_list(text: str) -> list[FieldValue] | None:
     return None if items is None else [value_read(item.strip()) for item in items if item.strip()]
 
 
+def _quote_end(text: str, quote: str) -> int | None:
+    at = 1
+    while at < len(text):
+        if quote == '"' and text[at] == "\\":
+            at += 2
+        elif text[at] != quote:
+            at += 1
+        elif quote == "'" and text[at + 1 : at + 2] == quote:
+            at += 2
+        else:
+            return at
+    return None
+
+
 def _kind(written: str) -> Kind:
     if not written:
         return Kind.LIST
@@ -129,19 +147,42 @@ def _kind(written: str) -> Kind:
         return Kind.FOLDED if mark.group(1) == ">" else Kind.SCALAR
     if written[:1] in "[{" and written[-1:] in "[{," and read_on(written, Brackets()).depth > 0:
         return Kind.FLOW
-    return Kind.PLAIN
+    if written[0] in QUOTES:
+        return Kind.QUOTED if _quote_end(written, written[0]) is None else Kind.PLAIN
+    return Kind.PLAIN if written[0] in "[{" else Kind.TEXT
+
+
+def _quoted_key(token: str) -> str:
+    if token[0] == "'":
+        return token[1:-1].replace("''", "'")
+    try:
+        return cast("str", json_value(token))
+    except ValueError:
+        return token[1:-1]
+
+
+def _key_and_written(line: str) -> tuple[str, str] | None:
+    end = _quote_end(line, line[0]) if line[:1] in QUOTES else None
+    if end is not None and (after := line[end + 1 :].lstrip()).startswith(":"):
+        return _quoted_key(line[: end + 1]), after[1:]
+    key, colon, written = line.partition(":")
+    return (key.strip(), written) if colon else None
 
 
 def _key_line(line: str) -> Entry | None:
-    key, colon, written = line.partition(":")
-    if not colon or not key.strip() or key[0].isspace() or key[0] == "#":
+    split = _key_and_written(line)
+    if split is None or not split[0].strip() or line[0].isspace() or line[0] == "#":
         return None
-    written = written.strip()
-    return Entry(key.strip(), written, _kind(written))
+    written = split[1].strip()
+    return Entry(split[0], written, _kind(written))
 
 
 def _indented_or_blank(line: str) -> bool:
     return line[:1].isspace() or not line.strip()
+
+
+def _continues_text(line: str) -> bool:
+    return not line.strip() or (line[0].isspace() and line.lstrip()[0] != "#")
 
 
 def _continues_flow(line: str) -> bool:
@@ -159,6 +200,8 @@ def _takes_none(_line: str) -> bool:
 TAKES: Mapping[Kind, Callable[[str], bool]] = MappingProxyType(
     {
         Kind.PLAIN: _takes_none,
+        Kind.TEXT: _continues_text,
+        Kind.QUOTED: _indented_or_blank,
         Kind.LIST: _is_item,
         Kind.SCALAR: _indented_or_blank,
         Kind.FOLDED: _indented_or_blank,
@@ -179,8 +222,41 @@ class Entries:
     held: tuple[OwnedLine, ...]
 
 
-def _lost_below_a_list(current: tuple[Entry, list[str]] | None, line: str) -> bool:
-    return current is not None and current[0].kind is Kind.LIST and _key_line(line.lstrip()) is not None
+def _is_aside(line: str) -> bool:
+    return not line.strip() or line.lstrip().startswith("#")
+
+
+def _nested_under(current: tuple[Entry, list[str]] | None, line: str) -> str | None:
+    return current[0].key if current is not None and not current[1] and line[:1].isspace() else None
+
+
+def _is_nested_key(line: str) -> bool:
+    text = line.strip()
+    if text[:1] in QUOTES:
+        end = _quote_end(text, text[0])
+        return end is not None and text[end + 1 :].lstrip().startswith(":")
+    state = Brackets()
+    for at, character in enumerate(text):
+        if character == ":" and at and state.depth <= 0 and text[at + 1 : at + 2] in {"", " ", "\t"}:
+            return True
+        state = read_on(character, state)
+    return False
+
+
+def _starts_value(current: tuple[Entry, list[str]] | None, line: str) -> Entry | None:
+    if current is None or current[0].kind is not Kind.LIST or current[1]:
+        return None
+    written = line.strip()
+    owned = _is_aside(line) or written in AT_THE_MARGIN or _is_nested_key(line)
+    if not line[:1].isspace() or owned:
+        return None
+    return Entry(current[0].key, written, _kind(written))
+
+
+def _complete(entry: Entry, line: str, brackets: Brackets) -> bool:
+    if entry.kind is Kind.FLOW:
+        return brackets.depth <= 0
+    return entry.kind is Kind.QUOTED and _quote_end(line, entry.value[0]) is not None
 
 
 def entries(lines: Iterable[str]) -> Entries:
@@ -192,18 +268,24 @@ def entries(lines: Iterable[str]) -> Entries:
         if current is not None and TAKES[current[0].kind](line):
             current[1].append(line)
             held.append(OwnedLine(current[0].key, line))
-            if current[0].kind is Kind.FLOW and (brackets := read_on(line.strip(), brackets)).depth <= 0:
+            if current[0].kind is Kind.FLOW:
+                brackets = read_on(line.strip(), brackets)
+            if _complete(current[0], line, brackets):
                 current = None
             continue
-        lost = lost or (line[:1].isspace() and _lost_below_a_list(current, line))
+        started = _starts_value(current, line)
+        if started:
+            current = found[started.key] = (started, [])
+            brackets = read_on(started.value, Brackets()) if started.kind is Kind.FLOW else Brackets()
+            held.append(OwnedLine(started.key, line))
+            continue
         if current is not None and current[0].kind is not Kind.LIST:
             current = None
         if started := _key_line(line):
             current = found[started.key] = (started, [])
             brackets = read_on(started.value, Brackets()) if started.kind is Kind.FLOW else Brackets()
-        held.append(
-            OwnedLine(started.key, started.value) if started else OwnedLine(held[-1].key if held else None, line)
-        )
+        lost = lost or not (started or _is_aside(line))
+        held.append(OwnedLine(started.key, started.value) if started else OwnedLine(_nested_under(current, line), line))
     return Entries(found, lost, tuple(held))
 
 
@@ -219,8 +301,19 @@ def block_scalar(lines: Sequence[str], *, folded: bool) -> str:
 type ParsedPair = tuple[FieldValue, FieldValue]
 
 
-def _plain(entry: Entry, _below: Sequence[str]) -> ParsedPair:
-    return value_read(entry.value), entry.value
+def _run_on(first: str, lines: Sequence[str]) -> str:
+    break_ = "\\n" if first[:1] == '"' else "\n"
+    text, breaks = first, 0
+    for line in (each.strip() for each in lines):
+        if line:
+            text += (break_ * breaks or " ") + line
+        breaks = 0 if line else breaks + 1
+    return text
+
+
+def _plain(entry: Entry, below: Sequence[str]) -> ParsedPair:
+    text = _run_on(entry.value, below)
+    return value_read(text), text
 
 
 def _items(_entry: Entry, below: Sequence[str]) -> ParsedPair:
@@ -245,7 +338,15 @@ def _flow(entry: Entry, below: Sequence[str]) -> ParsedPair:
 
 
 PARSE: Mapping[Kind, Callable[[Entry, Sequence[str]], ParsedPair]] = MappingProxyType(
-    {Kind.PLAIN: _plain, Kind.LIST: _items, Kind.SCALAR: _scalar, Kind.FOLDED: _folded, Kind.FLOW: _flow}
+    {
+        Kind.PLAIN: _plain,
+        Kind.TEXT: _plain,
+        Kind.QUOTED: _plain,
+        Kind.LIST: _items,
+        Kind.SCALAR: _scalar,
+        Kind.FOLDED: _folded,
+        Kind.FLOW: _flow,
+    }
 )
 
 
@@ -284,5 +385,5 @@ def front_matter_links(found: FrontMatter) -> Iterator[Link]:
     read = entries(found.inner.split("\n"))
     named = composed_names(read.found)
     for number, (key, written) in enumerate(read.held, FIRST_INNER_LINE):
-        if key is not None and WIKILINK_OPENS in written and not written.lstrip().startswith("#"):
-            yield from in_line(written, number, named[key])
+        if WIKILINK_OPENS in written and not written.lstrip().startswith("#"):
+            yield from in_line(written, number, None if key is None else named[key])

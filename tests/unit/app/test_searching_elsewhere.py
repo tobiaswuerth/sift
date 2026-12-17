@@ -1,6 +1,6 @@
 import dataclasses
 from pathlib import Path
-from typing import Literal, override
+from typing import TYPE_CHECKING, Literal, cast, override
 
 import pytest
 
@@ -22,6 +22,7 @@ from sift.api.sharing import (
     ShareCollections,
     SharedCandidate,
 )
+from sift.api.wire import encoded
 from sift.app.candidates import candidates
 from sift.app.collections import add, deactivate
 from sift.app.elsewhere import elsewhere
@@ -32,6 +33,7 @@ from sift.app.searching import Watching
 from sift.app.sharing import connect, share
 from sift.app.vector_candidates import cosines, query_vector
 from sift.app.vsearch import vsearch
+from sift.domain.text.json_values import MOST_DEPTH, depth
 from sift.remote.homes import HomesOverHttps
 from sift.settings import Settings
 from tests.files import write
@@ -39,6 +41,9 @@ from tests.homes import indexed, quiet
 from tests.machines import Away, Meeting, connected, ids, served, watching
 from tests.models import Hashed
 from tests.workers import working
+
+if TYPE_CHECKING:
+    from sift.api.fields import FieldValue
 
 
 def test_a_keyword_search_finds_in_the_collections_other_machines_share_too(there: Settings, here: Path) -> None:
@@ -49,6 +54,21 @@ def test_a_keyword_search_finds_in_the_collections_other_machines_share_too(ther
     scores = [hit.score for hit in found.hits]
     assert scores == sorted(scores, reverse=True)
     assert {hit.collection for hit in found.hits} == {"mine", "laptop:notes", "laptop:secret"}
+
+
+def test_a_field_of_another_machine_nested_as_deep_as_its_store_keeps_it_comes_back_whole(
+    there: Settings, here: Path, tmp_path: Path
+) -> None:
+    nesting = "[" * MOST_DEPTH + "]" * MOST_DEPTH
+    write(
+        tmp_path / "far" / "notes" / "robots.md", f"---\ndeep: {nesting}\n---\n# Robots in notes\n\nThe robot vacuum.\n"
+    )
+    indexed(there.home)
+    with connected(there, here):
+        found = search(here, SearchKeywords("robot", fields=("deep",)), watching())
+    (hit,) = [each for each in found.hits if each.id == "laptop:notes/robots.md"]
+    shown = cast("dict[str, FieldValue]", cast("dict[str, object]", encoded(hit))["fields"])
+    assert depth(shown["deep"]) == MOST_DEPTH
 
 
 def test_a_compact_search_leaves_out_the_text_of_every_hit_wherever_it_lies(there: Settings, here: Path) -> None:

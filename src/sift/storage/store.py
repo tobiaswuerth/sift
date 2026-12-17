@@ -2,6 +2,7 @@ import os
 import sqlite3
 from collections.abc import Callable, Generator, Sequence
 from contextlib import closing, contextmanager
+from enum import StrEnum
 from pathlib import Path
 from typing import cast
 
@@ -10,12 +11,14 @@ from sift.api.ids import CollectionId, first_row
 from sift.domain.codec.shape import SHAPE, Shape
 from sift.domain.errors import DamagedError
 from sift.storage.database import (
+    BUSY_TIMEOUT_SECONDS,
     READ_CACHE,
     Count,
     Reading,
     Value,
     connect,
     first,
+    primary_code,
     private_file,
     private_folder,
     read_only,
@@ -36,7 +39,7 @@ from sift.storage.migrations import (
     writable_version,
 )
 from sift.storage.store_files import delete_logs, delete_store
-from sift.storage.unusable import DAMAGED_REMEDY, unavailable_if_unusable
+from sift.storage.unusable import DAMAGED_REMEDY, UNUSABLE, unavailable_if_unusable
 from sift.storage.writer import sole_writer
 
 NUMBERED_TABLES = ("documents", "chunks")
@@ -53,10 +56,22 @@ READ_ONLY = "the store {path} is marked read-only"
 READ_ONLY_REMEDY = "remove its read-only mark, then run sift again"
 
 
+class Whose(StrEnum):
+    OF_COLLECTION = "of the collection asked"
+    EMPTY = "empty or absent"
+    FOREIGN = "of another collection or no store of sift"
+    UNREADABLE = "unreadable now"
+    FOLDER_GONE = "in a folder that is gone"
+
+
+def _probe(path: Path, sql: str, parameters: tuple[str, ...], timeout: float) -> tuple[object, ...] | None:
+    with closing(read_only(path, timeout, immutable=not Path(f"{path}-wal").exists())) as connection:
+        return cast("tuple[object, ...] | None", connection.execute(sql, parameters).fetchone())
+
+
 def _probed(path: Path, sql: str, parameters: tuple[str, ...] = ()) -> tuple[object, ...] | None:
     try:
-        with closing(read_only(path, immutable=not Path(f"{path}-wal").exists())) as connection:
-            return cast("tuple[object, ...] | None", connection.execute(sql, parameters).fetchone())
+        return _probe(path, sql, parameters, BUSY_TIMEOUT_SECONDS)
     except sqlite3.DatabaseError:
         return None
 
@@ -69,9 +84,27 @@ def left_by_add(path: Path, collection: CollectionId) -> bool:
     return _probed(path, LEFT_BY_ADD, (str(collection),)) == (1,)
 
 
-def of_another_collection(path: Path, collection: CollectionId) -> bool:
-    held = _probed(path, COLLECTION_HELD)
-    return held is not None and held != (str(collection),)
+def _looked_at(path: Path, sql: str, timeout: float) -> tuple[object, ...] | Whose | None:
+    try:
+        return _probe(path, sql, (), timeout)
+    except sqlite3.DatabaseError as error:
+        return Whose.UNREADABLE if primary_code(error) in UNUSABLE else Whose.FOREIGN
+
+
+def whose_store(path: Path, collection: CollectionId, timeout: float = BUSY_TIMEOUT_SECONDS) -> Whose:
+    if not path.parent.is_dir():
+        return Whose.FOLDER_GONE
+    if not path.is_file():
+        return Whose.EMPTY
+    tables = _looked_at(path, SCHEMA_HELD, timeout)
+    if isinstance(tables, Whose):
+        return tables
+    if tables == (0,):
+        return Whose.EMPTY
+    held = _looked_at(path, COLLECTION_HELD, timeout)
+    if isinstance(held, Whose):
+        return held
+    return Whose.OF_COLLECTION if held == (str(collection),) else Whose.FOREIGN
 
 
 def _made(path: Path, collection: CollectionId, layout: Sequence[Migration], shape: Shape) -> None:

@@ -1,7 +1,6 @@
 import http.client
 import json
 import logging
-import math
 import subprocess
 import sys
 import threading
@@ -13,27 +12,23 @@ from typing import BinaryIO, cast
 
 from sift.api.errors import Problem, StoreUnavailableError
 from sift.api.events import Noted, Reporter
+from sift.api.outside_json import OutsideJsonError, read_outside_json
 from sift.api.serving import Served
 from sift.api.wire import Json
-from sift.domain.text.json_values import deeper_than
-from sift.interfaces.mcp.protocol import MCP_PATH, an_id
+from sift.interfaces.mcp.protocol import INTERNAL, JSON, MCP_PATH, an_id
 from sift.interfaces.server.bodies import MOST_DEPTH
 from sift.interfaces.server.client import BUSY, BUSY_REMEDY, WholeRequests
-from sift.interfaces.server.endpoint import IDLE_SECONDS, Endpoint, ThisSift, readable
+from sift.interfaces.server.endpoint import IDLE_SECONDS, LOCALHOST, LOOK_EVERY_SECONDS, Endpoint, ThisSift, readable
 from sift.settings import Settings
 
-LOCALHOST = "127.0.0.1"
 STARTING_SECONDS = 60.0
-LOOK_EVERY_SECONDS = 0.05
 ANSWERING = 8
 QUIET_SECONDS = 600.0
-INTERNAL = -32603
 NOT_STARTED = "the home process did not start within {seconds:,} s"
 LOG_REMEDY = "see its log in SIFT_HOME/logs"
 SILENT = "the home process does not answer: {error}"
 NO_JSON = "the home process answered {status} and no JSON"
 NOT_PASSED_ON = "the message could not be passed to the home process"
-JSON = "application/json"
 STARTED = "started a home process for agents on port {port} (process {pid}); it leaves after {idle:,} s idle"
 NEW_CONSOLE = 0x00000010 | 0x00000200
 USE_SHOW_WINDOW = 0x00000001
@@ -137,19 +132,10 @@ def _posted(endpoint: Endpoint, body: bytes, quiet: float) -> _Posted:
         connection.close()
 
 
-def _finite(text: str) -> float:
-    number = float(text)
-    if not math.isfinite(number):
-        raise ValueError(text[:40])
-    return number
-
-
 def _message(body: bytes) -> dict[str, object] | None:
-    if deeper_than(body.decode("utf-8", "replace"), MOST_DEPTH):
-        return None
     try:
-        read = cast("object", json.loads(body, parse_float=_finite))
-    except ValueError:
+        read = read_outside_json(body, MOST_DEPTH)
+    except OutsideJsonError:
         return None
     return cast("dict[str, object]", read) if isinstance(read, dict) else None
 

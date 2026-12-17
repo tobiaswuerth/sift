@@ -9,7 +9,7 @@ from sift.interfaces.acts.acting import Act, Acting, worker_pages
 
 def readers_of(acting: Acting) -> Readers:
     settings = acting.settings
-    return Readers(scanning=Scanning(settings.ocr, gpus=settings.gpus, worker=worker_pages(settings)))
+    return Readers(scanning=Scanning(settings.ocr, gpus=settings.gpus, worker=worker_pages(settings, acting.silence)))
 
 
 def _index(acting: Acting, request: IndexCollections) -> IndexResult:

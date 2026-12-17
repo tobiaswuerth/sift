@@ -127,7 +127,7 @@ class Faked:
         raise AssertionError((name, data))
 
     def jobs(self) -> tuple[ServedJob, ...]:
-        return (ServedJob(2, "index", running=False, seconds=0.04, watched=True, collection="hidden"),)
+        return (ServedJob(2, "index", running=False, seconds=0.04, watched=True),)
 
 
 def test_collections_says_which_are_inactive_unreadable_or_out_of_reach() -> None:
@@ -172,14 +172,14 @@ class Busy:
 
     def jobs(self) -> tuple[ServedJob, ...]:
         return (
-            ServedJob(2, "index", running=True, seconds=0.5, watched=True, collection="hidden", done=7),
+            ServedJob(2, "index", running=True, seconds=0.5, watched=True),
             ServedJob(3, "index", running=True, seconds=0.5, watched=True, collection="open", done=3),
             ServedJob(4, "move", running=True, seconds=0.5, watched=True, done=1),
             ServedJob(5, "embed", running=False, seconds=0.5, watched=True, collection="open"),
         )
 
 
-def test_collections_tells_an_agent_how_far_a_job_got_only_where_it_may_see_its_collection() -> None:
+def test_collections_tells_an_agent_how_far_a_job_got_where_the_home_process_shows_it() -> None:
     answer = cast("Object", tool("collections").call(Busy(), {}))
     assert [(each.get("collection"), each.get("done")) for each in cast("list[Object]", answer["jobs"])] == [
         (None, None),

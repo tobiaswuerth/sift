@@ -5,7 +5,7 @@ import logging
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -43,10 +43,11 @@ from sift.interfaces.server.bodies import (
 from sift.interfaces.server.endpoint import Installed
 from sift.interfaces.server.gate import Gate
 from sift.interfaces.server.handled import Handled
-from sift.interfaces.server.jobs import HeldJob, Jobs
+from sift.interfaces.server.jobs import HeldJob, Jobs, unrun_error
 from sift.interfaces.server.progress import Coalesced
 from sift.interfaces.server.results import KeptResults, Moment
 from sift.interfaces.server.staging import staged
+from sift.remote.pulses import never_silent
 from sift.settings import Settings
 from sift.storage.catalog import known_collections
 from sift.storage.connections import SEEING_MACHINES, connections
@@ -97,6 +98,7 @@ class Serving:
     machines: Machines = HOMES
     board: Board = field(default_factory=partial(Board, time.perf_counter))
     shown: Callable[[], HomeBoard] = HomeBoard
+    silence: Callable[[str], str | None] = never_silent
 
 
 def _line(value: Json) -> bytes:
@@ -120,7 +122,7 @@ class Sent:
     asked: int | None = None
 
 
-def _acting(serving: Serving, report: Reporter, audience: Audience) -> Acting:
+def acting_of(serving: Serving, report: Reporter, audience: Audience) -> Acting:
     return Acting(
         serving.settings,
         report,
@@ -133,6 +135,7 @@ def _acting(serving: Serving, report: Reporter, audience: Audience) -> Acting:
         serving.readers_ahead,
         serving.machines,
         serving.shown,
+        serving.silence,
     )
 
 
@@ -155,7 +158,7 @@ def _written(serving: Serving, sent: Sent, report: Reporter, alive: Callable[[],
         serving.results.written()
         try:
             serving.watch.let_go()
-            return sent.handled.run(_acting(serving, report, sent.audience), sent.data)
+            return sent.handled.run(acting_of(serving, report, sent.audience), sent.data)
         finally:
             try:
                 _resident_of_the_searched_alone(serving, sent.name)
@@ -185,7 +188,7 @@ def _asks_others(serving: Serving, audience: Audience) -> bool:
 
 
 def _answered(serving: Serving, sent: Sent, report: Reporter, noted: threading.Event) -> object:
-    acting = staged(_acting(serving, report, sent.audience), serving.board, sent.asked)
+    acting = staged(acting_of(serving, report, sent.audience), serving.board, sent.asked)
     if sent.handled.kept is None or _asks_others(serving, sent.audience):
         return sent.handled.run(acting, sent.data)
     key = f"{sent.audience.value} {sent.handled.kept(sent.data)}"
@@ -273,6 +276,20 @@ def _ran(serving: Serving, sent: Sent, lines: _Lines, job: HeldJob | None) -> No
         lines.put(*final, END)
 
 
+def _unrun(lines: _Lines, ran: Future[object]) -> None:
+    if ran.cancelled():
+        lines.put(_line({"error": encoded_error(unrun_error())}), END)
+
+
+def _submitted(serving: Serving, sent: Sent, lines: _Lines, job: HeldJob | None) -> Future[object]:
+    run = partial(_ran, serving, sent, lines, job)
+    if job is None:
+        return serving.pool.submit(run)
+    ran = serving.jobs.submitted(serving.writer, job, run)
+    ran.add_done_callback(partial(_unrun, lines))
+    return ran
+
+
 def _waiting(serving: Serving, job: HeldJob) -> Iterator[bytes]:
     if ahead := serving.jobs.ahead(job):
         said = WAITING.format(count=counted(len(ahead), "job"), command=ahead[0].command, number=ahead[0].number)
@@ -285,7 +302,7 @@ async def _streamed(serving: Serving, given: Sent) -> AsyncIterator[bytes]:
     job = serving.jobs.queued(sent.name) if sent.handled.writes else None
     waiting = () if job is None else tuple(_waiting(serving, job))
     told = (*map(_noted, serving.installed.replaced()), *waiting)
-    ran = (serving.pool if job is None else serving.writer).submit(_ran, serving, sent, lines, job)
+    ran = _submitted(serving, sent, lines, job)
     getting = asyncio.ensure_future(lines.queue.get())
     try:
         for line in told:
@@ -306,7 +323,8 @@ async def _streamed(serving: Serving, given: Sent) -> AsyncIterator[bytes]:
         getting.cancel()
         if job is not None and not ran.done():
             job.watched = False
-    await asyncio.wrap_future(ran)
+    if not ran.cancelled():
+        await asyncio.wrap_future(ran)
 
 
 async def _unadmitted(serving: Serving, request: Request) -> Response:

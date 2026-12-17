@@ -1,13 +1,16 @@
 import threading
+from collections.abc import Callable
+from typing import override
 
 import pytest
 
 from sift.api.errors import JobStoppedError, Problem, StoreUnavailableError
 from sift.api.events import Event, Noted
-from sift.interfaces.server.gate import WAITING_FOR_ALONE, WAITING_FOR_READS, Gate
+from sift.interfaces.server.gate import LOOK_SECONDS, WAITING_FOR_ALONE, WAITING_FOR_READS, Gate
 from tests.waits import crossed, joined, until
 
 ROUNDS = 300
+MOST_LOOKS = 20
 
 
 def test_no_read_runs_while_a_command_holds_the_home_alone_and_none_waits_for_good() -> None:
@@ -126,3 +129,38 @@ def test_a_command_looks_more_than_once_for_the_reads_to_end_before_it_is_refuse
         with pytest.raises(StoreUnavailableError) as refused, waiting:
             raise AssertionError
     assert (refused.value.code, looked, said) == (Problem.BUSY, [1, 1], [Noted(WAITING_FOR_READS)])
+
+
+class Looks(threading.Condition):
+    def __init__(self) -> None:
+        super().__init__()
+        self.timeouts: list[float | None] = []
+
+    @override
+    def wait_for[T](self, predicate: Callable[[], T], timeout: float | None = None) -> T:
+        self.timeouts.append(timeout)
+        if len(self.timeouts) > MOST_LOOKS:
+            raise AssertionError("the gate looks for ever")
+        return super().wait_for(predicate, 0)
+
+
+def test_a_command_looks_for_the_reads_in_looks_of_a_fixed_length_that_add_up_to_its_patience() -> None:
+    looks, said = Looks(), list[Event]()
+    gate = Gate(condition=looks)
+    gate.readers = 1
+    with pytest.raises(StoreUnavailableError), gate.alone(said.append, patience=1.0):
+        raise AssertionError
+    assert looks.timeouts == pytest.approx([LOOK_SECONDS] * 6)
+
+
+def test_a_command_stopped_while_it_waits_for_another_command_stops_waiting_at_the_next_look() -> None:
+    looks, said = Looks(), list[Event]()
+    gate = Gate(condition=looks)
+    gate.held_alone = True
+
+    def stopped() -> None:
+        raise JobStoppedError("the job was stopped", "run it again")
+
+    with pytest.raises(JobStoppedError), gate.alone(said.append, alive=stopped):
+        raise AssertionError
+    assert (looks.timeouts, gate.held_alone, gate.readers, said) == ([LOOK_SECONDS], True, 0, [])

@@ -24,7 +24,10 @@ from sift.interfaces.console.units import size
 
 UNREADABLE_HEADER = ("collection", "file", "problem")
 NONE = "-"
+IN_USE = "in use, not deleted"
 LEFT_REMEDY = "the next sift index deletes it, once the program using it has stopped"
+KEPT = "not deleted"
+KEPT_REMEDY = "the next sift index deletes it, once no program has it open and its folder is there"
 COPIED = ", copied: it lay on another drive"
 TITLES = MappingProxyType({TitleFrom.HEADING: "headings", TitleFrom.NAME: "file names"})
 SWITCHED = MappingProxyType(
@@ -74,17 +77,18 @@ def added(result: CollectionAdded | CollectionChanged, platform: str, style: Sty
     )
 
 
-def _left(files: tuple[str, ...], style: Style) -> tuple[str, ...]:
-    return tuple(
-        line for file in files for line in (labelled("left", f"{file}: in use, not deleted"), *fix(LEFT_REMEDY, style))
-    )
+def _left(files: tuple[str, ...], said: tuple[str, str], style: Style) -> tuple[str, ...]:
+    why, remedy = said
+    return tuple(line for file in files for line in (labelled("left", f"{file}: {why}"), *fix(remedy, style)))
 
 
 def removed(result: CollectionRemoved, _platform: str, style: Style) -> Shown:
     held = f" of {counted(result.documents, 'document')}" if result.documents is not None else ""
     unread = (labelled("store", f"could not be read: {result.problem.message}"),) if result.problem is not None else ()
-    said = f"{result.name}: its store{held} deleted; its files stay where they are"
-    return Shown((), (labelled("gone", said, Tone.DONE, style), *unread, *_left(result.left, style)))
+    deleted = KEPT if result.left else "deleted"
+    said = f"{result.name}: its store{held} {deleted}; its files stay where they are"
+    left = _left(result.left, (KEPT, KEPT_REMEDY), style)
+    return Shown((), (labelled("gone", said, Tone.DONE, style), *unread, *left))
 
 
 def moved(result: StoresMoved, _platform: str, style: Style) -> Shown:
@@ -93,7 +97,7 @@ def moved(result: StoresMoved, _platform: str, style: Style) -> Shown:
         for each in result.moved
         for line in (
             labelled("moved", f"{each.name}  {each.new}{COPIED if each.copied else ''}", Tone.DONE, style),
-            *_left(each.left, style),
+            *_left(each.left, (IN_USE, LEFT_REMEDY), style),
         )
     ]
     already = (labelled("kept", f"{', '.join(result.already)}: there already"),) if result.already else ()

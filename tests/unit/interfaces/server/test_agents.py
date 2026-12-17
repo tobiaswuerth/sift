@@ -26,6 +26,7 @@ from sift.interfaces.server.handled import HANDLED, Handled
 from sift.interfaces.server.serving import SERVE, HomeServer
 from sift.settings import Settings
 from sift.storage.store_files import CATALOG
+from tests.agent_tools import Object, tool
 from tests.damage import damage_pages
 from tests.files import write
 from tests.homes import indexed, quiet
@@ -232,6 +233,22 @@ def test_a_job_an_agent_left_runs_on_unwatched_and_is_listed(home: Settings) -> 
         None,
         [(started.number, "reindex", False)],
     )
+
+
+def test_an_agent_is_shown_a_job_on_a_collection_it_may_see_though_it_named_another(
+    home: Settings, tmp_path: Path
+) -> None:
+    write(tmp_path / "other" / "note.md", "# Note\n\nA note of another collection.\n")
+    add(home.home, AddCollection(str(tmp_path / "other")))
+    with running(home) as server:
+        for command, collection in (("index", "notes"), ("embed", "hidden")):
+            job = server.serving.jobs.queued(command)
+            job.collection, job.done = collection, 3
+        answer = cast("Object", tool("collections").call(AgentsRunning(server.serving, HANDLED), {"names": ["other"]}))
+    assert [(each.get("collection"), each.get("done")) for each in cast("list[Object]", answer["jobs"])] == [
+        ("notes", 3),
+        (None, None),
+    ]
 
 
 def test_a_job_that_itself_ran_out_of_time_has_failed_and_is_not_said_to_run_on(home: Settings) -> None:

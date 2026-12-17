@@ -183,6 +183,11 @@ EMBEDDER = {MODEL_HEADER: "an%2Fembedder"}
         ("/rerank", b'{"scores": [0.5, true]}', "no list of scores"),
         ("/rerank", b'{"ranked": [1, 0]}', "no list of scores"),
         ("/rerank", b"<html>a proxy's page</html>", "no list of scores"),
+        ("/rerank", b"[" * 200_000 + b"]" * 200_000, "no list of scores"),
+        ("/rerank", b'{"scores": [0.5, NaN]}', "no list of scores"),
+        ("/rerank", b'{"scores": [0.5, 1e400]}', "no list of scores"),
+        ("/rerank", b'{"scores": [0.5], "scores": [0.5, 0.1]}', "no list of scores"),
+        ("/", b"[" * 200_000 + b"]" * 200_000, "nothing a worker says of itself"),
         ("/", b"<html>a proxy's page</html>", "nothing a worker says of itself"),
         ("/", b'["sift"]', "nothing a worker says of itself"),
         ("/", json.dumps({**ABOUT, "width": None}).encode(), "no length of its vectors"),
@@ -191,6 +196,8 @@ EMBEDDER = {MODEL_HEADER: "an%2Fembedder"}
         ("/", json.dumps({**ABOUT, "width": 0}).encode(), "no length of its vectors"),
         ("/", json.dumps({**ABOUT, "model": None}).encode(), "no model"),
         ("/", json.dumps({**ABOUT, "model": ""}).encode(), "no model"),
+        ("/", json.dumps({**ABOUT, "model": "\ud800"}).encode(), "nothing a worker says of itself"),
+        ("/", json.dumps({**ABOUT, "extra": {"k\udc00": 1}}).encode(), "nothing a worker says of itself"),
     ],
 )
 def test_an_answer_that_fits_no_request_is_said_so(tmp_path: Path, path: str, answer: bytes, said: str) -> None:

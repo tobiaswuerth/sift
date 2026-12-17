@@ -1,7 +1,5 @@
 import asyncio
-import json
 import logging
-import math
 from dataclasses import dataclass
 from typing import cast
 
@@ -9,7 +7,7 @@ from starlette.requests import ClientDisconnect, Request
 from starlette.types import Receive
 
 from sift.api.errors import InvalidRequestError
-from sift.domain.text.json_values import deeper_than
+from sift.api.outside_json import OutsideJsonError, read_outside_json
 
 MOST_BODY = 1 << 20
 MOST_DEPTH = 64
@@ -22,33 +20,13 @@ SLOW = InvalidRequestError("the body of the request did not come in time", "send
 LEFT = InvalidRequestError("the client left before the body of its request came", "send the request whole")
 
 
-def _no_number(name: str) -> object:
-    raise InvalidRequestError(f"the request holds {name}, which is no JSON number", NO_JSON_REMEDY)
-
-
-def _finite(text: str) -> float:
-    number = float(text)
-    if not math.isfinite(number):
-        _no_number(text[:40])
-    return number
-
-
-def _given_once(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    held = dict[str, object]()
-    for key, value in pairs:
-        if key in held:
-            raise InvalidRequestError(f"the request gives the key {key[:40]!r} twice", NO_JSON_REMEDY)
-        held[key] = value
-    return held
-
-
 def json_of(body: bytes) -> object:
-    text = body.decode()
-    if deeper_than(text, MOST_DEPTH):
-        raise InvalidRequestError(f"the request is nested more than {MOST_DEPTH} deep", NO_JSON_REMEDY)
-    return cast(
-        "object", json.loads(text, parse_float=_finite, parse_constant=_no_number, object_pairs_hook=_given_once)
-    )
+    try:
+        return read_outside_json(body, MOST_DEPTH)
+    except OutsideJsonError as error:
+        if error.refusal is None:
+            raise
+        raise InvalidRequestError(f"the request {error.refusal}", NO_JSON_REMEDY) from None
 
 
 @dataclass(frozen=True, slots=True)

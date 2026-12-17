@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable, Iterator
 from types import MappingProxyType
 
-from sift.domain.text.json_values import LONE_SURROGATE
+from sift.api.outside_json import LONE_SURROGATE
 
 MARK_BYTES = 4
 NEWLINE, WINDOWS_NEWLINE, CARRIAGE_RETURN = "\n", "\r\n", "\r"
@@ -33,9 +33,13 @@ def utf8_text(raw: bytes) -> str | None:
         return None
 
 
+def _ended(text: str) -> str:
+    return text.replace(WINDOWS_NEWLINE, NEWLINE).replace(CARRIAGE_RETURN, NEWLINE)
+
+
 def _newlines(held: str) -> tuple[str, str]:
     kept = CARRIAGE_RETURN if held.endswith(CARRIAGE_RETURN) else ""
-    return held[: len(held) - len(kept)].replace(WINDOWS_NEWLINE, NEWLINE), kept
+    return _ended(held[: len(held) - len(kept)]), kept
 
 
 def text_pieces(raw: Iterable[bytes]) -> Iterator[str]:
@@ -52,7 +56,7 @@ def text_pieces(raw: Iterable[bytes]) -> Iterator[str]:
         piece, held = _newlines(held + ansi(decoder.decode(part)))
         if piece:
             yield piece
-    last = (held + ansi(decoder.decode(b"", final=True))).replace(WINDOWS_NEWLINE, NEWLINE)
+    last = _ended(held + ansi(decoder.decode(b"", final=True)))
     if last:
         yield last
 

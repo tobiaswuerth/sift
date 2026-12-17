@@ -9,7 +9,8 @@ import pytest
 
 from sift.api.board import ClientShown, WorkerBoard, WorkShown
 from sift.api.serving import ServeWorker
-from sift.interfaces.worker.board import WorkBoard
+from sift.interfaces.server.board import HOUR_MINUTES
+from sift.interfaces.worker.board import HOUR_SECONDS, WorkBoard
 from sift.interfaces.worker.serving import lent
 from sift.settings import Settings
 from tests.models import Hashed
@@ -57,6 +58,20 @@ def test_the_machines_a_worker_heard_from_are_shown_with_when_and_forgotten_afte
     shown = board.shown("m").clients
     clock.now = 3700.5
     assert shown == (ClientShown("192.0.2.9", 3.0), ClientShown("192.0.2.7", 103.0))
+    assert board.shown("m").clients == ()
+
+
+def test_what_a_worker_keeps_of_its_clients_and_counts_stays_bounded_while_nobody_reads_it() -> None:
+    clock = Clock()
+    board = WorkBoard(clock)
+    for at in range(0, 20 * 3600, 7):
+        clock.now = float(at)
+        board.heard(f"192.0.{at // 256}.{at % 256}")
+        board.ended(board.asked("embed", "192.0.2.7"), done=True)
+    assert (len(board.clients), len(board.hourly.minutes)) == (515, HOUR_MINUTES)
+    clock.now += HOUR_SECONDS
+    assert len(board.shown("m").clients) == 1
+    clock.now += 1.0
     assert board.shown("m").clients == ()
 
 

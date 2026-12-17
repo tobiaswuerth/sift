@@ -27,6 +27,10 @@ LEAVE_OUT_REMEDY = (
     'write NOT {word} after the words to search for, to leave out what holds it, e.g. "contract NOT {word}"; or '
 )
 SEARCH_REMEDY = 'write "{written}" to search for it'
+MINUS_GROUP_REMEDY = (
+    'write NOT before the phrase or group, after the words to search for, e.g. python NOT "java script" or '
+    "python NOT (java script); or leave the - out to search for it"
+)
 UNSPELLED_REMEDY = (
     "write NOT and the word without its minus after the words to search for, to leave out what holds it; "
     "or write the word in quotes to search for it"
@@ -77,7 +81,14 @@ def _bare(query: str, at: int) -> tuple[Lexeme, int]:
         raise _refused("NEAR is not supported", 'write the words side by side, or as a "phrase"')
     if text.startswith(MINUS) and tokens(text):
         raise _refused(f"{shown_value(text, MOST_ECHOED)}: no word starts with -", _minus_remedy(text))
+    if _minus_before_group(query, at, end):
+        raise _refused('a - before a "phrase" or a (group) leaves nothing out', MINUS_GROUP_REMEDY)
     return (text if text in OPERATORS else Word(text, quoted=False)), end
+
+
+def _minus_before_group(query: str, at: int, end: int) -> bool:
+    starts_word = at == 0 or _space(query[at - 1]) or query[at - 1] == OPEN
+    return starts_word and not query[at:end].strip(MINUS) and query.startswith((QUOTE, OPEN), end)
 
 
 def _minus_remedy(text: str) -> str:

@@ -28,9 +28,9 @@ def passages(document: Document) -> list[tuple[int, int, str]]:
 
 
 def test_a_note_s_passages_carry_the_line_numbers_of_the_file() -> None:
-    text = '---\ntitle: "A title"\ntags: ["a", "b"]\nyear: 2024\nnote: plain\nq: \'x\'\n  nested: no\n---\n# H\n'
+    text = '---\ntitle: "A title"\ntags: ["a", "b"]\nyear: 2024\nnote: plain\nq: \'x\'\n---\n# H\n'
     document = written(text)
-    assert (document.key, document.title, passages(document)) == ("", "A title", [(9, 9, "# H")])
+    assert (document.key, document.title, passages(document)) == ("", "A title", [(8, 8, "# H")])
     assert document.text == text
 
 
@@ -134,6 +134,12 @@ def test_windows_line_endings_are_newlines() -> None:
     assert passages(document) == [(4, 6, "# T\n\nbody")]
 
 
+def test_a_carriage_return_alone_ends_a_line() -> None:
+    document = note(b"---\rtitle: T\r---\rintro\r\r## Next\rbody\r", "cr.md")
+    assert (document.fields, passages(document)) == ({"title": "T"}, [(4, 7, "intro\n\n## Next\nbody")])
+    assert note(b"intro\r# Heading\rbody", "cr.md").title == "Heading"
+
+
 @pytest.mark.parametrize(
     "mark, codec",
     [
@@ -191,6 +197,20 @@ NESTED = b"---\nauthor:\n  name: Zanzibarian\npeople:\n  - name: A\n    role: Wo
 def test_words_of_nested_front_matter_are_in_some_passage() -> None:
     read = " ".join(text for _, _, text in passages(note(NESTED, "n.md")))
     assert ("Zanzibarian" in read, "Wombatchief" in read, "body" in read) == (True, True, True)
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        'rel: "x"\n  quokkaflume\n',
+        '"": quokkaflume\n',
+        "# aside\n  quokkaflume\n",
+        "rel: [[Anna]]\n  quokkaflume\n",
+    ],
+)
+def test_front_matter_text_no_entry_takes_is_found_in_a_passage_beside_a_body(block: str) -> None:
+    found = note(f"---\n{block}---\nbody\n".encode(), "n.md")
+    assert any("quokkaflume" in text for _, _, text in passages(found))
 
 
 def test_front_matter_read_whole_is_no_passage_of_its_own_beside_a_body() -> None:

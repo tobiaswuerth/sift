@@ -81,6 +81,7 @@ def test_connecting_with_a_wrong_key_says_so_and_keeps_nothing(settings: Setting
     [
         ("laptop", "http://laptop:8767", "is no address"),
         ("laptop", "https://laptop:8767", "is no address"),
+        ("laptop", "https://t\N{EN DASH}x.p@laptop:8767", "is no address"),
         ("lap:top", "https://t.p@laptop:8767", "is no machine name"),
         ("l" * 101, "https://t.p@laptop:8767", "a machine name of 101 characters is too long"),
     ],
@@ -134,8 +135,8 @@ def test_a_search_finds_in_what_a_connected_machine_shares_and_get_and_related_r
         assert ran(settings, "activate", "laptop:notes")[0] == 0
         code, alike = answered(settings, "similar", "laptop:notes/a.md")
         assert (code, [one["id"] for one in cast("list[Answer]", alike["hits"])]) == (0, ["laptop:notes/b.md"])
-        code, refused = answered(settings, "mentions", "laptop:notes/a.md")
-        assert (code, "too short" in str(cast("Answer", refused["error"])["message"])) == (2, True)
+        code, named = answered(settings, "mentions", "laptop:notes/a.md")
+        assert (code, named["hits"], named["unsearched"]) == (0, [], [])
         code, linked = answered(settings, "links", "laptop:notes/b.md")
         assert (code, linked["id"], cast("list[Answer]", linked["out"])[0]["id"]) == (
             0,

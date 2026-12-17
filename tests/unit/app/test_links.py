@@ -283,18 +283,18 @@ def test_a_target_linked_from_the_root_is_the_target_its_wikilink_names(tmp_path
     assert (target.documents, target.ids) == (2, ("v/Notes/a.md", "v/Notes/b.md"))
 
 
-def resolutions(run: Callable[[], object]) -> int:
+def calls_of(function: str, run: Callable[[], object]) -> int:
     profile = cProfile.Profile()
     _ = profile.runcall(run)
     counted = pstats.Stats(profile).get_stats_profile().func_profiles
-    return int(counted["of"].ncalls.split("/")[0]) if "of" in counted else 0
+    return int(counted[function].ncalls.split("/")[0]) if function in counted else 0
 
 
 def test_links_shown_up_to_k_resolve_no_more_than_one_past_k(tmp_path: Path) -> None:
     many = " ".join(f"[[N{n}]]" for n in range(100))
     home = vault(tmp_path, {"hub.md": f"# Hub\n\n{many}\n", **{f"N{n}.md": f"# N{n}\n" for n in range(100)}})
     found: list[Links] = []
-    resolved = resolutions(lambda: found.append(links(home, ShowLinks("v/hub.md", Direction.OUT, k=5))))
+    resolved = calls_of("of", lambda: found.append(links(home, ShowLinks("v/hub.md", Direction.OUT, k=5))))
     assert (len(found[0].out or ()), found[0].more, resolved <= 6) == (5, True, True)
 
 
@@ -302,3 +302,27 @@ def test_a_note_reached_on_the_first_step_is_not_shown_again_on_the_second(tmp_p
     home = vault(tmp_path, {"A.md": "[[B]] [[C]]", "B.md": "[[C]] [[D]] [[A]] [[Nowhere]]", "C.md": "", "D.md": ""})
     further = links(home, ShowLinks("v/A.md", depth=2)).out or ()
     assert [(each.target, each.through) for each in further] == [("B", None), ("C", None), ("D", "v/B.md")]
+
+
+def backlinks_read(home: Path, k: int) -> tuple[Links, int]:
+    found: list[Links] = []
+    asked = ShowLinks("v/Hub.md", Direction.IN, depth=2, k=k)
+    read = calls_of("linking", lambda: found.append(links(home, asked)))
+    return found[0], read
+
+
+@pytest.mark.parametrize("k", [4, 6])
+def test_backlinks_of_backlinks_are_read_only_until_one_past_k_are_found(tmp_path: Path, k: int) -> None:
+    files = {"Hub.md": "# Hub\n", "A.md": "[[Hub]]", "B.md": "[[Hub]]"}
+    files |= {f"{first}{n}.md": f"[[{first}]]" for first in ("A", "B") for n in range(5)}
+    home = vault(tmp_path, files)
+    every = links(home, ShowLinks("v/Hub.md", Direction.IN, depth=2, k=50)).into or ()
+    shown, read = backlinks_read(home, k)
+    assert (shown.into, shown.more, read) == (every[:k], True, 2)
+    assert len(every) == 12
+
+
+def test_backlinks_of_backlinks_are_not_read_when_the_backlinks_already_pass_k(tmp_path: Path) -> None:
+    files = {"Hub.md": "# Hub\n", **{f"S{n}.md": f"[[Hub]] [[S{n + 1}]]" for n in range(10)}}
+    shown, read = backlinks_read(vault(tmp_path, files), 3)
+    assert (len(shown.into or ()), shown.more, read) == (3, True, 1)

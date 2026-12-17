@@ -18,19 +18,21 @@ from sift.storage.catalog import (
     Collection,
     NewCollection,
     add_collection,
+    catalog_of,
     known_collections,
     open_catalog,
     owe_files,
     owed_to,
 )
 from sift.storage.database import connect, reading, rows, run, writing
-from sift.storage.ledger import owe_the_store_of
+from sift.storage.ledger import owe_the_store_of, owed, reclaimed
 from sift.storage.leftovers import tidied
 from sift.storage.migrations import Migration, Older, migrated, refuse_lacking, writable_version
 from sift.storage.rehoming import rehomed
+from sift.storage.store import create_store
 from sift.storage.store_files import CATALOG
 from tests.files import moved_folder
-from tests.unit.storage.catalogs import folder
+from tests.unit.storage.catalogs import empty_database, folder, foreign_database, held_exclusively
 
 type Fold = Callable[[str], str]
 
@@ -123,6 +125,119 @@ def test_a_store_owed_that_its_collection_under_the_home_holds_is_forgiven_and_k
     assert tidied(home, notes.id) == ()
     assert notes.store.is_file()
     assert owed_to(home, notes.id) == ()
+
+
+def test_a_store_owed_that_cannot_be_read_now_is_kept_and_stays_owed_to_be_tried_on_a_later_run(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    (notes,) = added(tmp_path, home, "notes")
+    owing = tmp_path / "held" / "other.sqlite"
+    owing.parent.mkdir()
+    owe_files(home, owing, notes.id)
+    unlinked: list[Path] = []
+    with held_exclusively(owing, CollectionId(9)), catalog_of(home) as catalog, writing(catalog) as transaction:
+        (debt,) = owed(transaction)
+        assert reclaimed(transaction, debt, unlinked.append, 0) == (owing,)
+    assert (unlinked, owing.is_file()) == ([], True)
+    assert owed_to(home, notes.id) == (owing,)
+
+
+REMOVED = CollectionId(9)
+
+
+def own_store(path: Path) -> None:
+    create_store(path, REMOVED)
+
+
+def another_collections_store(path: Path) -> None:
+    create_store(path, CollectionId(5))
+
+
+def junk_file(path: Path) -> None:
+    path.write_bytes(b"not a database\n" * 100)
+
+
+def zero_bytes(path: Path) -> None:
+    path.touch()
+
+
+@pytest.mark.parametrize("make", [another_collections_store, foreign_database, junk_file])
+def test_a_store_owed_that_is_no_store_of_its_collection_is_kept_and_no_longer_owed(
+    tmp_path: Path, make: Callable[[Path], None]
+) -> None:
+    home = tmp_path / "home"
+    (notes,) = added(tmp_path, home, "notes")
+    owing = tmp_path / "other" / "x.sqlite"
+    owing.parent.mkdir()
+    make(owing)
+    before = owing.read_bytes()
+    owe_files(home, owing, REMOVED)
+    assert tidied(home, notes.id) == ()
+    assert (owing.read_bytes(), owed_to(home, REMOVED)) == (before, ())
+
+
+@pytest.mark.parametrize("make", [own_store, empty_database, zero_bytes])
+def test_a_store_owed_that_is_its_collection_s_or_holds_nothing_is_deleted_and_no_longer_owed(
+    tmp_path: Path, make: Callable[[Path], None]
+) -> None:
+    home = tmp_path / "home"
+    (notes,) = added(tmp_path, home, "notes")
+    owing = tmp_path / "other" / "x.sqlite"
+    owing.parent.mkdir()
+    make(owing)
+    owe_files(home, owing, REMOVED)
+    assert tidied(home, notes.id) == ()
+    assert (owing.exists(), owed_to(home, REMOVED)) == (False, ())
+
+
+def test_a_store_owed_that_is_gone_from_its_folder_is_no_longer_owed(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    (notes,) = added(tmp_path, home, "notes")
+    owing = tmp_path / "other" / "x.sqlite"
+    owing.parent.mkdir()
+    owe_files(home, owing, REMOVED)
+    assert (tidied(home, notes.id), owed_to(home, REMOVED)) == ((), ())
+
+
+def test_a_store_owed_whose_folder_is_gone_stays_owed_and_is_deleted_once_the_folder_is_back(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    (notes,) = added(tmp_path, home, "notes")
+    owing = tmp_path / "drive" / "x.sqlite"
+    owe_files(home, owing, REMOVED)
+    assert (tidied(home, notes.id), owed_to(home, REMOVED)) == ((), (owing,))
+    owing.parent.mkdir()
+    own_store(owing)
+    assert (tidied(home, notes.id), owing.exists(), owed_to(home, REMOVED)) == ((), False, ())
+
+
+def test_an_add_over_a_foreign_database_where_a_removed_collection_had_its_store_is_refused_and_leaves_it(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    (first,) = added(tmp_path, home, "a")
+    with contextlib.closing(open_catalog(home)) as catalog, writing(catalog) as transaction:
+        owe_the_store_of(transaction, first.id)
+        run(transaction, "DELETE FROM collections")
+    first.store.unlink()
+    foreign_database(first.store)
+    before = first.store.read_bytes()
+    with contextlib.closing(open_catalog(home)) as catalog, pytest.raises(InvalidRequestError, match="exists already"):
+        add_collection(catalog, home, NewCollection(folder(tmp_path, "b"), store=first.store))
+    assert tidied(home) == ()
+    assert (first.store.read_bytes(), owed_to(home, first.id)) == (before, ())
+
+
+def test_an_add_where_a_removed_collection_had_its_store_on_a_drive_not_there_is_not_told_the_store_is_open(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    (notes,) = added(tmp_path, home, "notes")
+    store = tmp_path / "drive" / "x.sqlite"
+    owe_files(home, store, REMOVED)
+    with contextlib.closing(open_catalog(home)) as catalog:
+        made = add_collection(catalog, home, NewCollection(folder(tmp_path, "b"), store=store))
+    assert (made.store, store.is_file(), notes.id in {one.id for one in known_collections(home)}) == (store, True, True)
 
 
 def test_owed_leftovers_follow_the_home_and_those_placed_elsewhere_stay(tmp_path: Path) -> None:

@@ -35,6 +35,7 @@ from sift.interfaces.server.app import ALIVE_SECONDS, Serving
 from sift.interfaces.server.board import SHOW_EVERY_SECONDS, Board, Watched, showing
 from sift.interfaces.server.bodies import BODY_SECONDS, LOGGER
 from sift.interfaces.server.endpoint import (
+    LOCALHOST,
     SERVER,
     SERVING,
     Endpoint,
@@ -62,7 +63,6 @@ from sift.storage.database import private_folder
 from sift.storage.watching import HomeWatch
 from sift.storage.writer import sole_writer
 
-LOCALHOST = "127.0.0.1"
 WORKERS = 32
 ANOTHER_REMEDY = "commands are sent to it as they are; stop it to start another"
 PORT_REMEDY = "give another port, or 0 for any free one"
@@ -276,6 +276,7 @@ def held(
             machines=HomesOverHttps(pulses=pulses),
             board=board,
             shown=watched.shown,
+            silence=pulses.silence,
         )
         server = StoppingServer(
             _configured(served_app(serving, how.handled), how), partial(_stopping, serving, listed, report)

@@ -78,6 +78,23 @@ def test_a_note_is_mentioned_by_every_name_it_has(tmp_path: Path) -> None:
         mentions(home, FindMentions("v/AI.md"))
 
 
+def test_a_note_without_a_title_field_is_mentioned_by_the_title_of_its_first_heading(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    collection(
+        tmp_path,
+        home,
+        "v",
+        {
+            "2024-03 minutes.md": "# Acme AG\n\nNotes of the meeting.\n",
+            "a.md": "Called Acme AG today.",
+            "b.md": "Read the 2024-03 minutes today.",
+            "c.md": "Nothing about anyone.",
+        },
+    )
+    indexed(home)
+    assert ids(mentions(home, FindMentions("v/2024-03 minutes.md"))) == ["v/a.md", "v/b.md"]
+
+
 def test_mentions_of_what_is_no_note_or_by_no_field_are_refused(named: Path) -> None:
     with pytest.raises(NotFoundError, match="no note or document 'Nobody'"):
         mentions(named, FindMentions("Nobody"))

@@ -34,15 +34,19 @@ class Hourly:
     minutes: dict[int, tuple[int, int]] = field(default_factory=dict[int, tuple[int, int]])
 
     def counted(self, now: float, *, done: bool) -> None:
+        self._forgotten(now)
         minute = int(now // MINUTE_SECONDS)
         finished, failed = self.minutes.get(minute, (0, 0))
         self.minutes[minute] = (finished + done, failed + (not done))
 
     def counts(self, now: float) -> tuple[int, int]:
+        self._forgotten(now)
+        return sum(done for done, _ in self.minutes.values()), sum(failed for _, failed in self.minutes.values())
+
+    def _forgotten(self, now: float) -> None:
         oldest = int(now // MINUTE_SECONDS) - HOUR_MINUTES
         for minute in [each for each in self.minutes if each <= oldest]:
             del self.minutes[minute]
-        return sum(done for done, _ in self.minutes.values()), sum(failed for _, failed in self.minutes.values())
 
 
 @dataclass(slots=True)
@@ -101,18 +105,22 @@ class Board:
         with self.lock:
             gone = self.asking.pop(number)
             self.hourly.counted(now, done=answered)
+            self._forgotten(now)
             if not answered:
                 self.failures.append((now, QueryShown(gone.kind, QueryState.FAILED, gone.asked_by)))
 
     def queried(self) -> HomeBoard:
         now = self.clock()
         with self.lock:
-            while self.failures and now - self.failures[0][0] > FAILED_SHOWN_SECONDS:
-                self.failures.popleft()
+            self._forgotten(now)
             asking = tuple(QueryShown(each.kind, each.state(), each.asked_by) for each in self.asking.values())
             failing = tuple(shown for _, shown in self.failures)
             answered, failed = self.hourly.counts(now)
         return HomeBoard(asking + failing, answered, failed)
+
+    def _forgotten(self, now: float) -> None:
+        while self.failures and now - self.failures[0][0] > FAILED_SHOWN_SECONDS:
+            self.failures.popleft()
 
 
 class Listed(Protocol):

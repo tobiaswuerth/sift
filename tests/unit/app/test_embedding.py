@@ -15,6 +15,7 @@ from sift.api.indexing import IndexCollections, Skipped
 from sift.app.collections import add, deactivate
 from sift.app.embedding import BROKEN_REMEDY, FORGOTTEN, FORGOTTEN_REMEDY, Embedding, embed, models_held
 from sift.app.indexing import index
+from sift.app.reach import OUT_OF_REACH_REMEDY
 from sift.domain.codec.codes import Floats, Halves
 from sift.inference.prepared import ModelsPrepared
 from sift.storage.catalog import known_collections
@@ -177,6 +178,29 @@ def test_a_collection_whose_store_is_gone_is_skipped_and_others_embedded(home: P
     found = {each.name: each.outcome for each in embed(home, EmbedCollections(), quiet, Hashed()).collections}
     assert isinstance(found["notes"], Skipped)
     assert found["more"] == Embedded(1, 0)
+
+
+@pytest.mark.parametrize("reset", [False, True])
+def test_a_collection_whose_store_lies_out_of_reach_is_skipped_and_the_others_embedded(
+    home: Path, tmp_path: Path, *, reset: bool
+) -> None:
+    write(tmp_path / "more" / "a.md", "# A\n\nAnother note.\n")
+    add(home, AddCollection(str(tmp_path / "more")))
+    indexed(home)
+    blocker = write(tmp_path / "blocker", "a file, not a folder\n")
+    with contextlib.closing(sqlite3.connect(home / CATALOG)) as catalog, catalog:
+        catalog.execute("UPDATE collections SET store = ? WHERE name = 'notes'", (str(blocker / "notes.sqlite"),))
+    said: list[Event] = []
+    found = {
+        each.name: each.outcome
+        for each in embed(home, EmbedCollections(reset=reset), said.append, Hashed()).collections
+    }
+    assert found["more"] == Embedded(1, 0)
+    unreached = found["notes"]
+    assert isinstance(unreached, Skipped)
+    assert (unreached.code, unreached.remedy) == (Problem.OS, OUT_OF_REACH_REMEDY)
+    assert unreached.message.startswith("it is out of reach (")
+    assert Noted(unreached.message, OUT_OF_REACH_REMEDY, Problem.OS) in said
 
 
 def test_the_collections_named_alone_are_embedded_and_one_unknown_embeds_none(home: Path, tmp_path: Path) -> None:

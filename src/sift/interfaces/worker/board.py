@@ -30,6 +30,7 @@ class WorkBoard:
     def heard(self, client: str) -> None:
         now = self.clock()
         with self.lock:
+            self._forgotten(now)
             self.clients[client] = now
 
     def asked(self, kind: str, client: str) -> int:
@@ -63,10 +64,13 @@ class WorkBoard:
     def shown(self, model: str) -> WorkerBoard:
         now = self.clock()
         with self.lock:
-            for client in [each for each, at in self.clients.items() if now - at > HOUR_SECONDS]:
-                del self.clients[client]
+            self._forgotten(now)
             work = tuple(WorkShown(each.kind, each.running, each.asked_by) for each in self.work.values())
             heard = sorted(self.clients.items(), key=lambda each: -each[1])
             clients = tuple(ClientShown(client, float(round(now - at))) for client, at in heard)
             done, failed = self.hourly.counts(now)
             return WorkerBoard(model, self.resting, work, done, failed, clients)
+
+    def _forgotten(self, now: float) -> None:
+        for client in [each for each, at in self.clients.items() if now - at > HOUR_SECONDS]:
+            del self.clients[client]

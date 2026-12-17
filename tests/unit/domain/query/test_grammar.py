@@ -29,6 +29,7 @@ from tests.keyword_searches import held_by
 
 DASH = "\N{EN DASH}"
 a, b, c = Term("a"), Term("b"), Term("c")
+LEAVES_NOTHING = 'a - before a "phrase" or a (group) leaves nothing out'
 
 
 @pytest.mark.parametrize(
@@ -108,6 +109,13 @@ def test_every_space_parts_words_though_fts5_reads_some_as_joining_a_phrase(spac
     assert parsed(f'a{space}"b c"{space}') == And((a, Phrase(("b", "c"))))
 
 
+def test_a_minus_apart_from_a_phrase_or_group_is_left_out_like_other_punctuation() -> None:
+    assert parsed('a - "b c"') == And((a, Phrase(("b", "c"))))
+    assert parsed("a - (b c)") == And((a, b, c))
+    assert parsed('"a"-"b"') == And((a, b))
+    assert parsed("a-(b)") == And((a, b))
+
+
 def test_a_dash_between_words_is_no_word_and_one_inside_a_word_makes_a_phrase() -> None:
     assert parsed("a - b") == And((a, b))
     assert parsed('a "-b"') == And((a, b))
@@ -121,6 +129,12 @@ def test_a_dash_between_words_is_no_word_and_one_inside_a_word_makes_a_phrase() 
         ("-5", "'-5': no word starts with -"),
         ("a OR -b*", "'-b*': no word starts with -"),
         ("python --java", "'--java': no word starts with -"),
+        ('python -"java script"', LEAVES_NOTHING),
+        ("python -(a b)", LEAVES_NOTHING),
+        ('-"a"', LEAVES_NOTHING),
+        ('python --"a"', LEAVES_NOTHING),
+        ("a OR -(b)", LEAVES_NOTHING),
+        ('(-"a")', LEAVES_NOTHING),
         ('a "b', "a quote is not closed"),
         ("(a", 'a "(" is not closed'),
         ("a)", 'a ")" closes nothing'),
@@ -284,6 +298,10 @@ COMPARED, MOST_TRIED = 300, 3000
 SYNTAX = 'write words, "phrases", prefix*, AND, OR, NOT and (parentheses), e.g. (bert OR roberta) AND "fine tuning"'
 PREFIX = "end one word of letters and digits with *, e.g. superconduct*"
 REMEDIES = {
+    LEAVES_NOTHING: (
+        'write NOT before the phrase or group, after the words to search for, e.g. python NOT "java script" or '
+        "python NOT (java script); or leave the - out to search for it"
+    ),
     "a quote is not closed": 'close it, or write "" for a quote inside quotes',
     "NEAR is not supported": 'write the words side by side, or as a "phrase"',
     "'-java': no word starts with -": (

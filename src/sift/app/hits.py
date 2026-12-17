@@ -6,7 +6,7 @@ from sift.api.errors import Problem
 from sift.api.fields import Fields
 from sift.api.ids import ChunkId, CollectionId, owner
 from sift.api.notices import Notice
-from sift.api.search import Hit, Options, ScoredBy, SearchResult
+from sift.api.search import MOST_HITS, Hit, Options, ScoredBy, SearchResult
 from sift.app.linked import Narrowing
 from sift.app.searching import Open, Ranked, ScoredChunk, Searching, despite_losses
 from sift.domain.errors import DamagedError
@@ -29,6 +29,7 @@ class Answered:
     loosened: bool = False
     unheld: tuple[Notice, ...] = ()
     ranked_anew: bool = False
+    filled: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +149,15 @@ def shown_of(ranked: Sequence[Retrieved], request: Options, *, cut: bool, loosen
     kept = ranked[: request.wanted]
     found = presented(kept, request)
     more = len(ranked) > request.offset + len(found)
-    return Answered(found, cut, more, loosened, _unheld(kept, request))
+    return Answered(found, cut, more, loosened, _unheld(kept, request), filled=len(ranked) >= request.wanted)
+
+
+def widened(wanted: int) -> int:
+    return min(wanted * WIDER, MOST_HITS + 1)
+
+
+def at_widest(wanted: int) -> bool:
+    return wanted > MOST_HITS
 
 
 def answered(
@@ -163,9 +172,9 @@ def answered(
         held = merged(hits(stores, found.found, request, also.copy_of), also.elsewhere(wanted))
         if len(held) > request.wanted or len(found.found) < wanted or found.cut:
             return shown_of(held, request, cut=found.cut, loosened=found.loosened)
-        if not also.more():
+        if at_widest(wanted) or not also.more():
             return shown_of(held, request, cut=True, loosened=found.loosened)
-        wanted *= WIDER
+        wanted = widened(wanted)
 
 
 def result(stores: Open, answered: Answered, scored_by: ScoredBy, reached: Reached = NOT_REACHED) -> SearchResult:
@@ -174,14 +183,15 @@ def result(stores: Open, answered: Answered, scored_by: ScoredBy, reached: Reach
     found = tuple(hit for chunk, hit in answered.found if owner(chunk) in live)
     searched, unsearched = len(stores.searching) + reached.searched, (*stores.unsearched, *reached.unsearched)
     left_out = (*stores.left_out, *answered.unheld)
+    partial = answered.cut or stores.cut or reached.cut
     return SearchResult(
         found,
         searched,
         unsearched,
-        partial=answered.cut or stores.cut or reached.cut,
+        partial=partial,
         ruled_out=stores.ruled_out + reached.ruled_out,
         left_out=left_out,
-        more=answered.more,
+        more=answered.more or (partial and answered.filled),
         loosened=answered.loosened,
         ranked_anew=answered.ranked_anew,
         scored_by=scored_by,

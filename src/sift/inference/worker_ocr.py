@@ -1,5 +1,5 @@
 import base64
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from typing import cast
@@ -21,6 +21,7 @@ from sift.inference.remote import (
     worker_said,
 )
 from sift.remote.pinned import WAITS, Resolve, Waits, addresses
+from sift.remote.pulses import never_silent
 
 OCR_ANSWER_SECONDS = 1800.0
 OCR_WAITS = Waits(answer=OCR_ANSWER_SECONDS)
@@ -90,11 +91,12 @@ class RemoteOcr:
     waits: Waits = OCR_WAITS
     info_waits: Waits = WAITS
     most_body: int = MOST_WORKER_BODY
+    silence: Callable[[str], str | None] = never_silent
     said: WorkerReads | None = None
     line: WorkerLine = field(init=False)
 
     def __post_init__(self) -> None:
-        self.line = WorkerLine(self.worker, self.resolve, self.waits)
+        self.line = WorkerLine(self.worker, self.resolve, self.waits, self.silence)
 
     @property
     def model(self) -> str:
@@ -117,7 +119,7 @@ class RemoteOcr:
 
     def _reads(self) -> WorkerReads:
         if self.said is None:
-            asking = WorkerLine(self.worker, self.resolve, self.info_waits)
+            asking = WorkerLine(self.worker, self.resolve, self.info_waits, self.silence)
             try:
                 self.said = _reads(self.worker, self.release, asking.asked(INFO, None).data)
             finally:
@@ -131,5 +133,5 @@ class RemoteOcr:
         return checked(self.worker, answer).data
 
 
-def remote_ocr(worker: MachineAddress) -> RemoteOcr:
-    return RemoteOcr(worker, version(PACKAGE))
+def remote_ocr(worker: MachineAddress, silence: Callable[[str], str | None] = never_silent) -> RemoteOcr:
+    return RemoteOcr(worker, version(PACKAGE), silence=silence)

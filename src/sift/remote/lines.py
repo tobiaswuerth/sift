@@ -1,14 +1,14 @@
 import http.client
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
 from sift.api.errors import InternalError, InvalidRequestError, Problem, SiftError, StoreUnavailableError
 from sift.api.events import EVENT_KINDS, Event, Reporter
+from sift.api.outside_json import OutsideJsonError, read_outside_answer
 from sift.api.wire import Json, decoded_error, read_answer
 
-MOST_LINE = 1 << 30
+MOST_LINE_BYTES = 1 << 30
 
 
 def reason_of(error: OSError | http.client.HTTPException) -> str:
@@ -41,8 +41,8 @@ def _readable[**P, T](voice: Voice, decode: Callable[P, T], *given: P.args, **na
 
 def _said(line: bytes, voice: Voice) -> dict[str, Json]:
     try:
-        read = cast("object", json.loads(line))
-    except ValueError:
+        read = read_outside_answer(line)
+    except OutsideJsonError:
         read = None
     if not isinstance(read, dict):
         raise InternalError(voice.unreadable, voice.log_remedy)

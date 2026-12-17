@@ -68,7 +68,8 @@ drafts/
 
 Only the `.siftignore` in the collection's folder counts. If it can't be read, `sift index` skips the collection and
 says so. The next `sift index` applies a changed `.siftignore`, reading files it no longer leaves out and dropping those
-it now does; `reindex` refuses files it leaves out.
+it now does; `reindex` refuses files it leaves out, and so does the UI's Open the file, which also refuses every file
+of the collection while its `.siftignore` can't be read.
 
 ### Where sift keeps its files
 
@@ -78,7 +79,7 @@ your own folder (below) and the models in Hugging Face's cache:
 | Path | What | Lifecycle |
 |---|---|---|
 | `catalog.sqlite`, `catalog.sqlite-wal`, `catalog.sqlite-shm` | The catalog: the collections, their folders, choices and stores, and the home it was last written in | Made by the first `sift add`; the `-wal` and `-shm` files are SQLite's, beside it while a sift has it open and left by one that only read it |
-| `collections/NAME.sqlite`, `NAME.sqlite-wal`, `NAME.sqlite-shm` | A collection's store: documents, passages, the keyword index, links, vectors | Made by `sift add`, moved by `sift move`, deleted by `sift rm` (one open elsewhere then, by the next `sift index`) |
+| `collections/NAME.sqlite`, `NAME.sqlite-wal`, `NAME.sqlite-shm` | A collection's store: documents, passages, the keyword index, links, vectors | Made by `sift add`, moved by `sift move`, deleted by `sift rm` (one open elsewhere or in a folder that is gone then, by the next `sift index` once the program has stopped or the folder is back) |
 | `collections/NAME.sqlite.writer`, `NAME.sqlite.writer-journal` | Locked while a command writes the store, so one writes at a time | Made by the first write; moved and deleted with the store |
 | `NAME.sqlite.part`, `NAME.sqlite.part-journal` | A store being copied to another drive by `sift move`, at its new place | Renamed to the store once copied; deleted if the copy stops |
 | `server.writer`, `server.writer-journal` | Locked while `sift serve` serves this home, so one home process serves it | Made by the first `sift serve`; delete freely while none runs |
@@ -232,9 +233,9 @@ sift search invoice -f "created>=2024-06" -f "created<2025"      # a range
 
 A document's title is its `title` field, else its first heading outside code, else its file name (with
 `--title-from name`, the file name first; the default in an Obsidian vault, a folder holding `.obsidian/`). A note of
-front matter alone has its front matter as its passage. Lines between two `---` lines are front matter only if each
-could be part of it (`key: value`, `- item`, indented, a closing bracket, a comment or blank); a paragraph between two
-thematic breaks stays text, and is searched.
+front matter alone, or with a line that no field takes, has its front matter as a passage. Lines between two `---`
+lines are front matter only if each could be part of it (`key: value`, `- item`, indented, a closing bracket, a
+comment or blank); a paragraph between two thematic breaks stays text, and is searched.
 
 ## What sift reads
 
@@ -441,7 +442,7 @@ redirected, it prints them once, and `--json` prints the home's board.
 - It keeps at most 384 connections open and closes those past them as they come, so that idle connections cannot end
   it; a request without a whole head within 5 seconds is closed too.
 - An agent's `reindex` runs as a job: `sift jobs` lists the jobs that run or wait, and `sift jobs --stop 3` stops one at
-  its next step, keeping what it wrote.
+  its next step, keeping what it wrote; a job still waiting ends at once, before it writes anything.
 - What it says is kept in `SIFT_HOME/logs`, its requests by name and time, without their queries.
 - To lend a GPU to other machines, without the stores: [worker](worker.md).
 

@@ -126,10 +126,10 @@ def remove(home: Path, request: RemoveCollection, unlink: Callable[[Path], None]
     with sole_writer(one.store, "a removal") if one.store.parent.is_dir() else nullcontext():
         documents, problem = _held(one)
         forget_collection(home, one.id)
-    left = tuple(str(file) for file in store_files_left(one.store, unlink))
+    left = store_files_left(one.store, unlink) if one.store.parent.is_dir() else (one.store,)
     if not left:
         paid(home, one.store)
-    return CollectionRemoved(one.name, str(one.store), documents, problem, left)
+    return CollectionRemoved(one.name, str(one.store), documents, problem, tuple(str(file) for file in left))
 
 
 def turned(was: Sequence[tuple[str, bool]], *, now: bool) -> tuple[tuple[str, ...], tuple[str, ...]]:

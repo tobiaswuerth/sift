@@ -4,27 +4,29 @@ import socket
 import ssl
 import threading
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
 import pytest
 
 from sift.api.collections import AddCollection, Audience, SharedCollection
-from sift.api.errors import InvalidRequestError, NotFoundError, Problem, SiftError, StoreUnavailableError
+from sift.api.errors import InternalError, InvalidRequestError, NotFoundError, Problem, SiftError, StoreUnavailableError
+from sift.api.links import FindMentions, FindSimilar
 from sift.api.serving import MachineAddress
 from sift.api.sharing import FindCandidates, NamedMachine, ShareCollections
 from sift.api.wire import CONTRACT, CONTRACT_HEADER, contract_text
 from sift.app.collections import add
 from sift.app.sharing import share
 from sift.interfaces.server.keys import worker_key
-from sift.remote.homes import KEY_REMEDY, HomesOverHttps
+from sift.remote.homes import GIVEN_BUDGET_SECONDS, KEY_REMEDY, HomesOverHttps
 from sift.remote.pinned import Waits
 from sift.settings import Settings
 from tests.files import write
 from tests.homes import indexed
 from tests.serving import running
 from tests.waits import joined, paused
-from tests.workers import LOOPBACK, answering_raw, canned, nobody_listens
+from tests.workers import LOOPBACK, Canning, answering_raw, canned, nobody_listens
 
 SPOKEN = {CONTRACT_HEADER: contract_text(CONTRACT)}
 SHARED = "/api/shared"
@@ -88,6 +90,36 @@ def test_a_home_that_refuses_says_why(
         listed(address)
 
 
+DEEP = b"[" * 200_000 + b"]" * 200_000 + b"\n"
+
+
+@pytest.mark.parametrize(
+    "status, body",
+    [
+        (200, DEEP),
+        (200, b'{"answer": {"collections": [], "more": NaN}}\n'),
+        (200, b'{"answer": {"collections": [], "more": 1e400}}\n'),
+        (200, b'{"answer": {"collections": []}, "answer": {"collections": []}}\n'),
+        (200, b"no json\n"),
+        (200, b'{"answer": {"collections": [{"name": "half \\ud800", "documents": 1, "passages": 2}]}}\n'),
+        (200, b'{"answer": {"collections": [{"name": "n", "documents": 1, "passages": 2, "k\\udc00": 0}]}}\n'),
+        (200, b'{"event": "Noted", "data": {"text": "half \\ud83d", "remedy": null}}\n' + json.dumps(LISTED).encode()),
+        (500, b'{"error": {"kind": "not_found", "code": "not_found", "message": "half \\ud800", "remedy": null}}\n'),
+        (500, DEEP),
+        (500, b'{"error": {"kind": "not_found", "code": "not_found", "message": "no", "more": NaN}}\n'),
+    ],
+)
+def test_an_answer_too_deep_or_holding_what_json_forbids_or_half_a_surrogate_pair_is_said_to_be_unreadable(
+    tmp_path: Path, status: int, body: bytes
+) -> None:
+    said = r"laptop \(https://127\.0\.0\.1:\d+\) answered what this sift cannot read"
+    with (
+        canned(worker_key(tmp_path), {SHARED: (status, body)}, SPOKEN) as address,
+        pytest.raises(InternalError, match=said),
+    ):
+        listed(address)
+
+
 def test_a_home_out_of_reach_or_showing_another_certificate_is_said_to_be_unavailable(tmp_path: Path) -> None:
     gone = MachineAddress(LOOPBACK, nobody_listens(), "t0ken", "p1n")
     with pytest.raises(StoreUnavailableError, match=r"laptop \(https://127\.0\.0\.1:\d+\) does not answer: "):
@@ -128,7 +160,24 @@ def test_a_home_that_never_answers_is_given_up_within_the_budget_of_a_search() -
             patient.candidates(machine, FindCandidates("robot", budget=0.2), Audience.PEOPLE)
 
 
-def test_a_home_that_never_answers_a_search_is_given_up_after_its_budget_and_some_slack(tmp_path: Path) -> None:
+def _asked(home: HomesOverHttps, machine: NamedMachine, request: FindCandidates | FindSimilar | FindMentions) -> object:
+    if isinstance(request, FindCandidates):
+        return home.candidates(machine, request, Audience.PEOPLE)
+    return home.searched_from(machine, request, Audience.PEOPLE)
+
+
+@pytest.mark.parametrize(
+    "request_",
+    [
+        FindCandidates("robot", budget=0.2),
+        FindSimilar("notes/robots.md", budget=0.2),
+        FindMentions("notes/robots.md", budget=0.2),
+    ],
+    ids=["candidates", "similar", "mentions"],
+)
+def test_a_home_that_never_answers_a_search_is_given_up_after_its_budget_and_some_slack(
+    tmp_path: Path, request_: FindCandidates | FindSimilar | FindMentions
+) -> None:
     with socket.create_server((LOOPBACK, 0)) as dumb:
         port = cast("tuple[str, int]", dumb.getsockname())[1]
         key = worker_key(tmp_path)
@@ -141,8 +190,30 @@ def test_a_home_that_never_answers_a_search_is_given_up_after_its_budget_and_som
         hurried = itertools.count(0.0, 10.0).__next__
         patient = HomesOverHttps(waits=Waits(connect=600.0, answer=600.0, clock=hurried), slack=0.1)
         with pytest.raises(StoreUnavailableError, match="does not answer: The read operation timed out"):
-            patient.candidates(machine, FindCandidates("robot", budget=0.2), Audience.PEOPLE)
+            _asked(patient, machine, request_)
         joined(accepted)
+
+
+@pytest.mark.parametrize(
+    "request_, path",
+    [
+        (FindCandidates("robot"), "/api/candidates"),
+        (FindSimilar("notes/robots.md"), "/api/similar"),
+        (FindMentions("notes/robots.md"), "/api/mentions"),
+    ],
+    ids=["candidates", "similar", "mentions"],
+)
+@pytest.mark.parametrize("budget, sent", [(None, GIVEN_BUDGET_SECONDS), (7.5, 7.5)])
+def test_a_machine_is_asked_for_what_it_finds_within_the_budget_of_the_search_or_the_one_given_to_searches(
+    tmp_path: Path, request_: FindCandidates | FindSimilar | FindMentions, path: str, budget: float | None, sent: float
+) -> None:
+    heard = list[bytes]()
+    with (
+        canned(worker_key(tmp_path), {path: (200, b"")}, SPOKEN, Canning(heard=heard)) as address,
+        pytest.raises(InternalError),
+    ):
+        _asked(HomesOverHttps(), NamedMachine("laptop", address), replace(request_, budget=budget))
+    assert cast("dict[str, object]", json.loads(heard[0]))["budget"] == sent
 
 
 def _held(listening: socket.socket, tls: ssl.SSLContext) -> None:

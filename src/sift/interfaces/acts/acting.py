@@ -76,6 +76,7 @@ class Acting:
     readers_ahead: ReaderAllowance | None = None
     machines: Machines = HOMES
     board: Callable[[], HomeBoard] = no_board
+    silence: Callable[[str], str | None] = never_silent
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,7 +103,7 @@ class Reaching(Protocol):
 
 
 class ReadingElsewhere(Protocol):
-    def remote_ocr(self, worker: "MachineAddress") -> "RemoteOcr": ...
+    def remote_ocr(self, worker: "MachineAddress", silence: Callable[[str], str | None]) -> "RemoteOcr": ...
 
 
 def own_models(settings: Settings) -> "Deferred":
@@ -115,13 +116,15 @@ def fresh_models(settings: Settings, silence: Callable[[str], str | None] = neve
     return own_models(settings)
 
 
-def worker_pages(settings: Settings) -> Callable[[], "PageReader"] | None:
+def worker_pages(
+    settings: Settings, silence: Callable[[str], str | None] = never_silent
+) -> Callable[[], "PageReader"] | None:
     worker = settings.worker
     if worker is None:
         return None
 
     def made() -> "PageReader":
-        return late(WORKER_OCR, ReadingElsewhere).remote_ocr(worker)
+        return late(WORKER_OCR, ReadingElsewhere).remote_ocr(worker, silence)
 
     return made
 

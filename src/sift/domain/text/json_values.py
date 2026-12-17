@@ -1,15 +1,13 @@
 import json
 import math
-import re
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import cast
 
 from sift.api.fields import Fields, FieldValue
+from sift.api.outside_json import ESCAPED_SURROGATE, LONE_SURROGATE, deeper_than
 
 MOST_DEPTH = 999
-ESCAPED_SURROGATE = re.compile(r"\\u[dD][89a-fA-F]")
-LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 REPLACEMENT = "\N{REPLACEMENT CHARACTER}"
 
 
@@ -27,26 +25,6 @@ def _integer(text: str) -> int | str:
         return int(text)
     except ValueError:
         return text
-
-
-def deeper_than(text: str, most: int) -> bool:
-    if text.count("[") + text.count("{") <= most:
-        return False
-    level, in_string, escaped = 0, False, False
-    for character in text:
-        if escaped:
-            escaped = False
-        elif in_string:
-            escaped, in_string = character == "\\", character != '"'
-        elif character == '"':
-            in_string = True
-        elif character in "[{":
-            level += 1
-            if level > most:
-                return True
-        elif character in "]}":
-            level -= 1
-    return False
 
 
 def json_value(text: str) -> FieldValue:
@@ -74,28 +52,32 @@ def depth(value: FieldValue) -> int:
     return deepest
 
 
-def _changed(value: FieldValue, change: Callable[[str], str]) -> FieldValue:
+type Renamer = Callable[[Iterable[str]], dict[str, str]]
+
+
+def _changed(value: FieldValue, change: Callable[[str], str], rename: Renamer) -> FieldValue:
     if isinstance(value, str):
         return change(value)
     if isinstance(value, Mapping):
-        return {change(key): item for key, item in value.items()}
+        renamed = rename(value)
+        return {renamed[key]: item for key, item in value.items()}
     if isinstance(value, Sequence):
         return list(value)
     return value
 
 
-def strings_changed(value: FieldValue, change: Callable[[str], str]) -> FieldValue:
-    top = _changed(value, change)
+def strings_changed(value: FieldValue, change: Callable[[str], str], rename: Renamer) -> FieldValue:
+    top = _changed(value, change, rename)
     todo = [top]
     while todo:
         held = todo.pop()
         if isinstance(held, dict):
             for key, item in held.items():
-                held[key] = changed = _changed(item, change)
+                held[key] = changed = _changed(item, change, rename)
                 todo.append(changed)
         elif isinstance(held, list):
             for at, item in enumerate(held):
-                held[at] = changed = _changed(item, change)
+                held[at] = changed = _changed(item, change, rename)
                 todo.append(changed)
     return top
 
@@ -104,8 +86,12 @@ def _whole_characters(text: str) -> str:
     return LONE_SURROGATE.sub(REPLACEMENT, text)
 
 
+def _whole_names(names: Iterable[str]) -> dict[str, str]:
+    return {name: _whole_characters(name) for name in names}
+
+
 def without_lone_surrogates(value: FieldValue) -> FieldValue:
-    return strings_changed(value, _whole_characters)
+    return strings_changed(value, _whole_characters, _whole_names)
 
 
 def _composed(text: str) -> str:
@@ -124,4 +110,4 @@ def composed_names(names: Iterable[str]) -> dict[str, str]:
 
 def composed_fields(fields: Fields) -> Fields:
     renamed = composed_names(fields)
-    return {renamed[name]: strings_changed(value, _composed) for name, value in fields.items()}
+    return {renamed[name]: strings_changed(value, _composed, composed_names) for name, value in fields.items()}

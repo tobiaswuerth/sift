@@ -8,12 +8,13 @@ from pathlib import Path, PurePath
 
 from sift.api.collections import Audience
 from sift.api.documents import MOST_LINE, Documents, DocumentText, GetDocuments, WantedDocument
-from sift.api.errors import InvalidRequestError, NotFoundError, Problem, SiftError
+from sift.api.errors import InvalidRequestError, NotFoundError, Problem, SiftError, SystemFailureError
 from sift.api.ids import CollectionId
 from sift.api.notices import Notice, notice_of
 from sift.domain.query import fields as shown
 from sift.domain.text.kinds import public_id, split_keyed_path, stays_inside
 from sift.domain.text.lines import line_count, refuse_past_end
+from sift.ingest.ignore import IGNORE_FILE, ignore_at
 from sift.ingest.scan import Reach, scan_one
 from sift.storage.catalog import Collection, known_to, refuse_inactive
 from sift.storage.database import Reading
@@ -21,13 +22,18 @@ from sift.storage.documents import Stored, fields_of, paths_named, stored
 from sift.storage.store import read_store
 from sift.storage.texts import lines_between, text_of
 
-MOST_LISTED = 5
+MOST_ALIKE_NAMED = 5
 SEPARATOR = "/"
 BACKSLASH = "\\"
 PARENT = ".."
 UNKNOWN_REMEDY = "take the id from a search result"
 LEFT_OUT_REMEDY = "open it from its folder yourself, if you trust where it leads"
+IGNORE_READABLE_REMEDY = f"make its {IGNORE_FILE} a file sift can read, or remove it"
 SEPARATED_REMEDY = "write an id's folders with / between them, as search results give it"
+
+
+def ignore_unreadable(error: OSError) -> str:
+    return f"its {IGNORE_FILE} can't be read ({error.strerror or error})"
 
 
 def _written_oddly(id_: str) -> bool:
@@ -43,7 +49,7 @@ def unknown(id_: str, remedy: str = UNKNOWN_REMEDY) -> NotFoundError:
 def _unknown_in(name: str, id_: str, relative: str, candidates: Sequence[str]) -> NotFoundError:
     folded = relative.casefold()
     alike = [path for path in candidates if path.casefold() == folded or path.casefold().endswith(SEPARATOR + folded)]
-    listed = ", ".join(public_id(name, path, "") for path in alike[:MOST_LISTED])
+    listed = ", ".join(public_id(name, path, "") for path in alike[:MOST_ALIKE_NAMED])
     return unknown(id_, f"ids keep their case: give {listed}" if alike else UNKNOWN_REMEDY)
 
 
@@ -100,8 +106,8 @@ def resolved_at(transaction: Reading, name: str, id_: str, relative: str, *, abs
             path for path in candidates if _composed(path) == composed or _composed(path).endswith(SEPARATOR + composed)
         ]
     if len(matches) > 1 and not absolute:
-        shown = [public_id(name, path, "") for path in matches[:MOST_LISTED]]
-        listed = ", ".join(shown) + (", ..." if len(matches) > MOST_LISTED else "")
+        shown = [public_id(name, path, "") for path in matches[:MOST_ALIKE_NAMED]]
+        listed = ", ".join(shown) + (", ..." if len(matches) > MOST_ALIKE_NAMED else "")
         raise InvalidRequestError(f"{id_!r} matches {listed}", "give the whole id", code=Problem.AMBIGUOUS)
     found = stored(transaction, matches[0]) if len(matches) == 1 else None
     if found is None:
@@ -193,7 +199,12 @@ def source_of(home: Path, id_: str, *, audience: Audience = Audience.PEOPLE) -> 
     chosen, relative = place(known_to(home, audience), id_)
     with read_store(chosen.store, chosen.id) as transaction:
         found = resolved_at(transaction, chosen.name, id_, relative, absolute=Path(id_).is_absolute())
-    scanned = scan_one(chosen.folder, found.path, Reach(chosen.choices.follow_links))
+    try:
+        ignore = ignore_at(chosen.folder)
+    except OSError as error:
+        said = f"the file of {id_!r} is not opened: {ignore_unreadable(error)}"
+        raise SystemFailureError(said, IGNORE_READABLE_REMEDY) from error
+    scanned = scan_one(chosen.folder, found.path, Reach(chosen.choices.follow_links, ignore))
     if found.path not in scanned.found.files:
         why = scanned.why.get(found.path)
         said = f"the file of {id_!r} is left out by sift now" + ("" if why is None else f": {why}")

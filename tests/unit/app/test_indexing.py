@@ -26,8 +26,9 @@ from sift.api.indexing import CollectionIndexed, IndexCollections, Indexed, Inde
 from sift.app.collections import add, status
 from sift.app.documents import documents
 from sift.app.filing import LIMITS, Limits, Readers
-from sift.app.indexing import FOLDER_MISSING_REMEDY, OUT_OF_REACH_REMEDY, index
+from sift.app.indexing import FOLDER_MISSING_REMEDY, index
 from sift.app.problems import EMPTY_INSIDE, EMPTY_INSIDE_REMEDY, LEFT_AS_INDEXED
+from sift.app.reach import OUT_OF_REACH_REMEDY
 from sift.domain.plan.segments import Policy
 from sift.storage.database import Batches, reading, rows
 from sift.storage.documents import stored

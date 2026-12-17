@@ -84,21 +84,23 @@ class WithinDeadline(ssl.SSLSocket):
             raise TimeoutError(OVERDUE)
         return left
 
-    @override
-    def send(self, data: Buffer, flags: int = 0) -> int:
-        self.settimeout(self._left())
-        return super().send(data, flags)
-
-    @override
-    def recv_into(self, buffer: Buffer, nbytes: int | None = None, flags: int = 0) -> int:
+    def _looking(self, operate: Callable[[], int]) -> int:
         while True:
             self.settimeout(min(self._left(), LOOK_SECONDS))
             try:
-                return super().recv_into(buffer, nbytes, flags)
+                return operate()
             except TimeoutError:
                 said = self.given_up()
                 if said is not None:
                     raise GivenUpError(said) from None
+
+    @override
+    def send(self, data: Buffer, flags: int = 0) -> int:
+        return self._looking(partial(super().send, data, flags))
+
+    @override
+    def recv_into(self, buffer: Buffer, nbytes: int | None = None, flags: int = 0) -> int:
+        return self._looking(partial(super().recv_into, buffer, nbytes, flags))
 
 
 def unverified_tls() -> ssl.SSLContext:

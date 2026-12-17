@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated
@@ -32,6 +33,7 @@ NOT_AN_ADDRESS = f"{WORKER_VARIABLE} is no address a worker prints"
 ADDRESS_REMEDY = f"set {WORKER_VARIABLE} to the https://<key>@<machine>:<port> address the worker prints, or unset it"
 SECURE = "https"
 ROOT_PATHS = frozenset({"", "/"})
+KEY_PART = re.compile(r"[A-Za-z0-9_-]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +107,10 @@ def _bare(parts: SplitResult) -> bool:
     return parts.password is None and parts.path in ROOT_PATHS and not parts.query and not parts.fragment
 
 
+def _made_of_key(token: str, pin: str) -> bool:
+    return KEY_PART.fullmatch(token) is not None and KEY_PART.fullmatch(pin) is not None
+
+
 def machine_address(written: str, wording: AddressWording) -> MachineAddress:
     try:
         parts = urlsplit(written)
@@ -112,7 +118,7 @@ def machine_address(written: str, wording: AddressWording) -> MachineAddress:
         raise InvalidRequestError(wording.wrong, wording.remedy, wording.field) from None
     token, _, pin = (parts.username or "").partition(".")
     port = _port(parts, wording.port)
-    if parts.scheme != SECURE or not (parts.hostname and token and pin and port and _bare(parts)):
+    if parts.scheme != SECURE or not (parts.hostname and _made_of_key(token, pin) and port and _bare(parts)):
         raise InvalidRequestError(wording.wrong, wording.remedy, wording.field)
     return MachineAddress(parts.hostname, port, token, pin)
 

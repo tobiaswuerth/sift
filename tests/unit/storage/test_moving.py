@@ -14,6 +14,7 @@ from sift.api.ids import CollectionId
 from sift.storage.database import read_only, reading, rows, run, writing
 from sift.storage.moving import Transfer, held_alone, transferred
 from sift.storage.store import create_store, open_store
+from tests.unit.storage.catalogs import stand_in_folder
 
 COLLECTION = CollectionId(3)
 
@@ -149,14 +150,8 @@ def test_the_folder_a_store_moves_into_is_written_through_before_the_move_ends(t
 
 def test_the_folder_written_through_is_closed_after(tmp_path: Path) -> None:
     path, given = store_of(tmp_path), list[int]()
-
-    def opened_folder(_folder: Path) -> int:
-        given.append(os.open(tmp_path / "stand-in", os.O_RDWR | os.O_CREAT))
-        return given[-1]
-
+    how = Transfer(opened_folder=stand_in_folder(tmp_path, given))
     with held_alone(path) as connection:
-        transferred(
-            connection, path, tmp_path / "t.sqlite", lambda _done, _total: None, Transfer(opened_folder=opened_folder)
-        )
+        transferred(connection, path, tmp_path / "t.sqlite", lambda _done, _total: None, how)
     with pytest.raises(OSError, match=r"Bad file descriptor|handle is invalid"):
         os.fstat(given[0])

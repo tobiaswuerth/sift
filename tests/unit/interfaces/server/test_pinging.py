@@ -1,15 +1,18 @@
 import dataclasses
 import logging
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from sift.api.collections import AddCollection
+from sift.api.collections import AddCollection, Audience
 from sift.api.errors import ModelUnavailableError
 from sift.api.serving import MachineAddress
 from sift.api.wire import CONTRACT, CONTRACT_HEADER, contract_text
 from sift.app.collections import add
+from sift.interfaces.acts.indexing import readers_of
+from sift.interfaces.server.app import acting_of
 from sift.interfaces.server.bodies import LOGGER
 from sift.interfaces.server.keys import worker_key
 from sift.interfaces.server.pings import UNPINGED, pinged_once, pinged_until, pinging
@@ -20,7 +23,7 @@ from sift.settings import Settings
 from sift.storage.connections import keep_connection
 from sift.storage.store_files import CATALOG
 from tests.files import write
-from tests.homes import indexed
+from tests.homes import indexed, quiet
 from tests.serving import asked, last, running, shared_asked
 from tests.waits import until
 from tests.workers import LOOPBACK, Canning, canned, nobody_listens
@@ -75,21 +78,45 @@ def test_a_home_leaves_out_at_once_a_machine_that_missed_its_last_two_pings_and_
     assert said == {"name": "laptop", "url": machine.address, "collections": []}
 
 
-def test_a_home_whose_worker_missed_its_last_two_pings_refuses_work_for_its_models_at_once(
-    settings: Settings, tmp_path: Path
-) -> None:
+def _refused_as_silent(settings: Settings, tmp_path: Path, ask: Callable[[HomeServer], object]) -> None:
     key = worker_key(tmp_path / "worker")
     worker = MachineAddress(LOOPBACK, nobody_listens(), key.token, key.pin)
 
     def refused(server: HomeServer) -> str:
         try:
-            server.serving.models.encode(["robot"], query=True)
+            ask(server)
         except ModelUnavailableError as error:
             return error.message
         return ""
 
     with running(dataclasses.replace(settings, worker=worker), how=QUICKLY) as server:
         assert until(lambda: f"worker {worker.address} {PINGS} " in refused(server))
+
+
+def _embedded(server: HomeServer) -> object:
+    return server.serving.models.encode(["robot"], query=True)
+
+
+def _scanned(server: HomeServer) -> object:
+    reader = readers_of(acting_of(server.serving, quiet, Audience.PEOPLE)).scanning.worker
+    assert reader is not None
+    pages = reader()
+    try:
+        return pages.pages_text([b"page"])
+    finally:
+        pages.close()
+
+
+def test_a_home_whose_worker_missed_its_last_two_pings_refuses_work_for_its_models_at_once(
+    settings: Settings, tmp_path: Path
+) -> None:
+    _refused_as_silent(settings, tmp_path, _embedded)
+
+
+def test_a_home_whose_worker_missed_its_last_two_pings_does_not_send_it_the_pages_of_a_scan(
+    settings: Settings, tmp_path: Path
+) -> None:
+    _refused_as_silent(settings, tmp_path, _scanned)
 
 
 def test_a_machine_that_knows_no_pings_is_pinged_once_while_it_stays_connected(

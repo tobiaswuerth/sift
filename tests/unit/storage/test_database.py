@@ -1,4 +1,5 @@
 import contextlib
+import os
 import sqlite3
 import stat
 from pathlib import Path, PureWindowsPath
@@ -26,6 +27,7 @@ from sift.storage.database import (
 )
 from sift.storage.store_files import LOG_SUFFIXES
 from tests.damage import damage_table
+from tests.unit.storage.catalogs import stand_in_folder
 
 
 class Setting(NamedTuple):
@@ -279,3 +281,24 @@ def test_a_private_file_is_written_whole_or_not_at_all(tmp_path: Path) -> None:
     assert (path.read_bytes(), sorted(each.name for each in path.parent.iterdir())) == (b"the old key", ["token"])
     private_bytes(path, b"the new key")
     assert path.read_bytes() == b"the new key"
+
+
+def test_the_folder_of_a_private_file_is_written_through_after_the_file_has_replaced_the_old_one(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "kept" / "token"
+    private_bytes(path, b"the old key")
+    seen = list[tuple[Path, bytes, list[str]]]()
+
+    def opened_folder(folder: Path) -> None:
+        seen.append((folder, path.read_bytes(), sorted(file.name for file in folder.iterdir())))
+
+    private_bytes(path, b"the new key\r\n\x1a", opened_folder)
+    assert seen == [(path.parent, b"the new key\r\n\x1a", ["token"])]
+
+
+def test_the_folder_written_through_for_a_private_file_is_closed_after(tmp_path: Path) -> None:
+    given = list[int]()
+    private_bytes(tmp_path / "token", b"key", stand_in_folder(tmp_path, given))
+    with pytest.raises(OSError, match=r"Bad file descriptor|handle is invalid"):
+        os.fstat(given[0])

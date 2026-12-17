@@ -20,6 +20,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.api.ids` | `MOST_COLLECTIONS` | `(1 << (63 - ROW_BITS)) - 1` |
 | `sift.api.indexing` | `MOST_FILES` | `10_000` |
 | `sift.api.jobs` | `MOST_JOB` | `(1 << 63) - 1` |
+| `sift.api.outside_json` | `MOST_ANSWER_DEPTH` | `1_024` |
 | `sift.api.requests` | `MOST_SHOWN` | `100` |
 | `sift.api.search` | `MOST_HITS` | `10_000` |
 | `sift.api.search` | `MOST_LINKS` | `100` |
@@ -29,7 +30,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.api.sharing` | `ADDRESS_LENGTH` | `Length(1, 2_000)` |
 | `sift.app.bench` | `MOST_FILE_BYTES` | `64 << 20` |
 | `sift.app.bench` | `MOST_NESTING` | `8` |
-| `sift.app.documents` | `MOST_LISTED` | `5` |
+| `sift.app.documents` | `MOST_ALIKE_NAMED` | `5` |
 | `sift.app.embedding` | `FEWEST_COMPILED` | `20_000` |
 | `sift.app.filing` | `Limits.most_record_characters` | `MOST_RECORD_CHARACTERS` |
 | `sift.app.filing` | `Limits.most_file_bytes` | `MOST_FILE_BYTES` |
@@ -95,8 +96,10 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.inference.ocr_plan` | `MOST_SLOTS` | `8` |
 | `sift.inference.remote` | `MOST_TEXTS` | `256` |
 | `sift.inference.remote` | `MOST_WORKER_BODY` | `32 << 20` |
-| `sift.inference.remote` | `SHOWN_BYTES` | `200` |
 | `sift.inference.remote` | `HALF_BYTES` | `2` |
+| `sift.inference.remote` | `MOST_WORKER_ANSWER_BYTES` | `2 * MOST_TEXTS * MOST_BITS * HALF_BYTES` |
+| `sift.inference.remote` | `SHOWN_BYTES` | `200` |
+| `sift.inference.remote` | `WorkerLine.most_answer` | `MOST_WORKER_ANSWER_BYTES` |
 | `sift.inference.worker_ocr` | `OCR_ANSWER_SECONDS` | `1800.0` |
 | `sift.inference.worker_ocr` | `RemoteOcr.most_body` | `MOST_WORKER_BODY` |
 | `sift.ingest.converter` | `MOST_COMPRESSION` | `10_000` |
@@ -108,7 +111,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.ingest.pages` | `SIDE_BYTES` | `4` |
 | `sift.ingest.pages` | `CHUNK_BYTES` | `12` |
 | `sift.ingest.pages` | `MOST_CHUNKS` | `1 << 10` |
-| `sift.ingest.readers` | `MOST_TEXT` | `100_000_000` |
+| `sift.ingest.readers` | `MOST_TEXT_CHARACTERS` | `100_000_000` |
 | `sift.ingest.records` | `MARK_BYTES` | `4` |
 | `sift.ingest.sandbox` | `MOST_WORKERS` | `30` |
 | `sift.ingest.sandbox` | `HEARD_SECONDS` | `1.0` |
@@ -144,7 +147,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.bodies` | `MOST_DEPTH` | `64` |
 | `sift.interfaces.server.bodies` | `BODY_SECONDS` | `30.0` |
 | `sift.interfaces.server.client` | `QUIET_SECONDS` | `120.0` |
-| `sift.interfaces.server.endpoint` | `STARTING_SECONDS` | `2.0` |
+| `sift.interfaces.server.endpoint` | `ENDPOINT_SECONDS` | `2.0` |
 | `sift.interfaces.server.endpoint` | `LOOK_EVERY_SECONDS` | `0.05` |
 | `sift.interfaces.server.endpoint` | `IDLE_SECONDS` | `900` |
 | `sift.interfaces.server.gate` | `ALONE_PATIENCE_SECONDS` | `300.0` |
@@ -160,7 +163,6 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.interfaces.server.pings` | `PING_EVERY_SECONDS` | `10.0` |
 | `sift.interfaces.server.progress` | `PROGRESS_EVERY_SECONDS` | `0.1` |
 | `sift.interfaces.server.proxy` | `STARTING_SECONDS` | `60.0` |
-| `sift.interfaces.server.proxy` | `LOOK_EVERY_SECONDS` | `0.05` |
 | `sift.interfaces.server.proxy` | `QUIET_SECONDS` | `600.0` |
 | `sift.interfaces.server.results` | `MOST_RESULTS` | `32` |
 | `sift.interfaces.server.results` | `MOST_KEPT_HITS` | `1000` |
@@ -193,7 +195,7 @@ Generated from the code by `python -m tools limits --write`; a test checks that 
 | `sift.remote.homes` | `ASKED_SECONDS` | `30.0` |
 | `sift.remote.homes` | `GIVEN_BUDGET_SECONDS` | `25.0` |
 | `sift.remote.homes` | `BUDGET_SLACK_SECONDS` | `5.0` |
-| `sift.remote.lines` | `MOST_LINE` | `1 << 30` |
+| `sift.remote.lines` | `MOST_LINE_BYTES` | `1 << 30` |
 | `sift.remote.pings` | `PING_SECONDS` | `5.0` |
 | `sift.remote.pinned` | `CONNECT_SECONDS` | `10.0` |
 | `sift.remote.pinned` | `ANSWER_SECONDS` | `600.0` |

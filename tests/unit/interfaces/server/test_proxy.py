@@ -14,9 +14,9 @@ from sift.api.collections import AddCollection
 from sift.api.wire import CONTRACT
 from sift.app.collections import add
 from sift.interfaces.server.endpoint import (
+    ENDPOINT_SECONDS,
     SERVER,
     SERVING,
-    STARTING_SECONDS,
     UNREAD,
     UNREAD_REMEDY,
     Endpoint,
@@ -106,7 +106,7 @@ def test_a_home_process_slow_to_say_where_it_listens_is_waited_for_as_long_as_on
     def served(asked: Settings) -> None:
         asked.home.mkdir(parents=True, exist_ok=True)
         with sole_writer(asked.home / SERVER, SERVING):
-            paused(STARTING_SECONDS + 0.3)
+            paused(ENDPOINT_SECONDS + 0.3)
         served_until(stop, asked)
 
     def start(asked: Settings, _idle: int) -> None:
@@ -334,6 +334,25 @@ def test_a_message_nested_too_deep_to_read_is_answered_as_unreadable_and_the_nex
     found = answers(out)
     assert sorted(found, key=str) == [2, None]
     assert "nested more than" in str(found[None]["error"])
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        b'{"jsonrpc": "2.0", "id": 7, "method": "ping", "x": NaN}\n',
+        b'{"jsonrpc": "2.0", "id": 7, "method": "ping", "x": -Infinity}\n',
+        b'{"jsonrpc": "2.0", "id": 7, "method": "ping", "method": "tools/list"}\n',
+    ],
+)
+def test_a_message_json_does_not_allow_is_refused_without_an_id_as_what_is_no_json_is(
+    settings: Settings, message: bytes
+) -> None:
+    out = io.BytesIO()
+    with running(settings):
+        proxied(settings, ThisSift(lambda: VERSION, "linux"), quiet, Pipes(lines(message, LISTED), out))
+    found = answers(out)
+    assert set(found) == {2, None}
+    assert cast("Message", found[None]["error"])["code"] == -32700
 
 
 def test_a_request_whose_id_is_no_string_or_number_is_refused_without_it(settings: Settings) -> None:

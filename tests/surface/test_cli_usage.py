@@ -77,6 +77,27 @@ def test_an_error_asked_for_in_json_is_json_whatever_refused_it(
     assert (code, json.loads(out)["error"]["kind"]) == (2, kind)
 
 
+def test_json_without_a_command_is_a_json_usage_error(settings: Settings) -> None:
+    code, out, err = ran(settings, "--json")
+    assert (code, json.loads(out)["error"]["kind"]) == (2, "invalid_request")
+    assert err.startswith("error  no command given\n")
+
+
+def test_no_command_at_all_shows_the_help(settings: Settings) -> None:
+    code, out, _ = ran(settings)
+    assert (code, out.startswith("usage: sift")) == (0, True)
+
+
+@pytest.mark.parametrize(
+    "written, said",
+    [("srch", "'srch'"), ("SEARCH", "'SEARCH'"), ("srch's", '"srch\'s"'), ("sea\nrch", "'sea\\nrch'")],
+)
+def test_an_unknown_command_is_named_with_the_nearest_one(settings: Settings, written: str, said: str) -> None:
+    code, out, err = ran(settings, written, "x")
+    assert (code, out) == (2, "")
+    assert err == f"error  unknown command {said}\n  fix  did you mean sift search? see sift --help\n"
+
+
 def test_a_json_after_two_dashes_is_a_value_and_asks_for_no_json(settings: Settings) -> None:
     code, out, _ = ran(settings, "search", "--frobnicate", "--", "--json")
     assert (code, out) == (2, "")

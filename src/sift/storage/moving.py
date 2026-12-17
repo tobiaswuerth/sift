@@ -1,7 +1,6 @@
 import errno
 import os
 import sqlite3
-import sys
 from collections.abc import Callable, Generator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
@@ -9,7 +8,7 @@ from pathlib import Path
 from typing import cast
 
 from sift.api.errors import Problem, StoreUnavailableError
-from sift.storage.database import primary_code, private_file, private_folder, uri
+from sift.storage.database import folder_synced, opened_folder, primary_code, private_file, private_folder, uri
 from sift.storage.store_files import PART_SUFFIX
 from sift.storage.unusable import Unusable, unavailable_if_unusable
 
@@ -21,10 +20,6 @@ OPEN_ELSEWHERE_REMEDY = "wait until it is done, or stop that process"
 COPY = Unusable("the copy", "check the drive it goes to, then move the collection again", Problem.STORE_UNAVAILABLE)
 
 type Copied = Callable[[int, int], None]
-
-
-def opened_folder(folder: Path, platform: str = sys.platform) -> int | None:
-    return None if platform == "win32" else os.open(folder, os.O_RDONLY)
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,16 +74,6 @@ def _copied(held: sqlite3.Connection, new: Path, copied: Copied, how: Transfer) 
         raise
 
 
-def _synced(folder: Path, opened: Callable[[Path], int | None]) -> None:
-    descriptor = opened(folder)
-    if descriptor is None:
-        return
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-
-
 def _linked(held: sqlite3.Connection, old: Path, new: Path, copied: Copied, how: Transfer) -> bool:
     try:
         how.link(old, new)
@@ -103,5 +88,5 @@ def _linked(held: sqlite3.Connection, old: Path, new: Path, copied: Copied, how:
 def transferred(held: sqlite3.Connection, old: Path, new: Path, copied: Copied, how: Transfer = TRANSFER) -> bool:
     private_folder(new.parent)
     linked = _linked(held, old, new, copied, how)
-    _synced(new.parent, how.opened_folder)
+    folder_synced(new.parent, how.opened_folder)
     return not linked

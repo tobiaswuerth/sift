@@ -65,6 +65,8 @@ s on 32).
   folder and reading its files, the readers' processes among them.
 - `storage`: all SQL: the catalog, a collection's store and its layout, the keyword index, the vectors, the lock
   of the one writer. `inference`: the models, where they run, and the worker's client.
+- `remote`: other machines: the connection pinned by a machine's key, asking another home, and the pings that say
+  which machines answer.
 - `domain`: what needs no I/O: passages, tokens, the query grammar, the postings' and codes' formats, ranking.
 - `api`: the requests and answers every interface speaks, the errors with their codes, and their JSON.
 
@@ -80,7 +82,8 @@ starts without the model libraries.
   (`python -m tools shape`, the import contracts, basedpyright).
 - Every name of sift is used in sift, and no function is written twice, in sift, its tools or its tests: what two
   places need is kept where both can import it (`python -m tools dead`, `python -m tools twins`).
-- Packages import only those below them: interfaces, app, retrieval and ingest, storage and inference, domain, api.
+- Packages import only those below them: interfaces, app, retrieval and ingest, storage and inference, remote,
+  domain, api.
   No module imports one that imports it (`[tool.importlinter]` in `pyproject.toml`).
 - SQLite, the model libraries, the document converter and worker processes are each imported only in their own module
   (the import contracts).

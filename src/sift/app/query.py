@@ -11,7 +11,7 @@ from sift.api.events import Reporter
 from sift.api.fields import FieldValue
 from sift.api.ids import ChunkId, owner
 from sift.api.notices import Notice
-from sift.api.search import MOST_HITS, SearchHybrid, SearchResult
+from sift.api.search import SearchHybrid, SearchResult
 from sift.app import hits, searching
 from sift.app.elsewhere import Elsewhere, elsewhere, narrowed, scope_of
 from sift.app.hits import Retrieved, read
@@ -41,7 +41,6 @@ from sift.retrieval.keyword.search import TUNING
 EMPTY_REMEDY = "ask a question, e.g. how dark matter halos form"
 RERANK_PART = 32
 WORDS_REMEDY = "ask in fewer words to search by every one of them"
-WIDER = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,9 +119,15 @@ def gathered(stores: Open, query: Floats | None, asked: HybridAsked, wanted: int
 
 
 def _values(value: FieldValue) -> list[str]:
-    if isinstance(value, (list, tuple)):
-        return [text for each in value for text in _values(each)]
-    return [] if value is None or isinstance(value, dict) else [str(value)]
+    texts: list[str] = []
+    todo = [value]
+    while todo:
+        item = todo.pop()
+        if isinstance(item, list):
+            todo.extend(reversed(item))
+        elif item is not None and not isinstance(item, dict):
+            texts.append(str(item))
+    return texts
 
 
 @dataclass(eq=False, frozen=True, slots=True)
@@ -207,11 +212,11 @@ def _ranked(stores: Open, asked: HybridAsked, query: Floats | None, others: Else
         scored = _scored(asked, found, kept)
         ranked = _ordered(request, scored.candidates, scored.scores)
         cut = found.cut or scored.cut
-        if cut or len(ranked) > request.wanted or found.deepest < wanted or wanted > MOST_HITS:
+        if cut or len(ranked) > request.wanted or found.deepest < wanted:
             return Pool(ranked, cut, found.deepest)
-        if asked.expired():
+        if hits.at_widest(wanted) or asked.expired():
             return Pool(ranked, cut=True, deepest=found.deepest)
-        wanted = min(wanted * WIDER, MOST_HITS + 1)
+        wanted = hits.widened(wanted)
 
 
 def _anew(request: SearchHybrid, pool: Pool) -> bool:

@@ -7,10 +7,9 @@ from sift.api.errors import InternalError, StoreUnavailableError
 from sift.api.events import Reporter
 from sift.api.wire import encoded
 from sift.interfaces.acts.acting import Act
-from sift.interfaces.server.endpoint import Endpoint
-from sift.remote.lines import MOST_LINE, Voice, answer_of, refusal
+from sift.interfaces.server.endpoint import LOCALHOST, Endpoint
+from sift.remote.lines import MOST_LINE_BYTES, Voice, answer_of, refusal
 
-LOCALHOST = "127.0.0.1"
 QUIET_SECONDS = 120.0
 UNFINISHED = "the home process ended its answer unfinished"
 UNREADABLE = "the home process answered what this sift cannot read"
@@ -24,7 +23,7 @@ HOME = Voice(UNFINISHED, UNREADABLE, LOG_REMEDY, "the home process", BUSY, BUSY_
 @dataclass(frozen=True, slots=True)
 class ClientLimits:
     quiet: float = QUIET_SECONDS
-    longest: int = MOST_LINE
+    longest: int = MOST_LINE_BYTES
 
 
 NO_LONGER = ClientLimits()

@@ -5,10 +5,11 @@ import pytest
 
 from sift.api.browsing import Browsed, BrowseFolder, ListedDocument
 from sift.api.collections import AddCollection, Audience
-from sift.api.errors import InvalidRequestError, NotFoundError
+from sift.api.errors import InvalidRequestError, NotFoundError, SystemFailureError
 from sift.app.browsing import browse
 from sift.app.collections import add
 from sift.app.documents import source_of
+from sift.ingest.ignore import IGNORE_FILE
 from tests.files import linked, write
 from tests.homes import collection, indexed
 
@@ -103,3 +104,27 @@ def test_a_link_that_took_an_indexed_file_s_place_is_no_source_to_open(home: Pat
     with pytest.raises(NotFoundError, match="a folder on its path is a link"):
         source_of(home, "notes/2024/deep/d.md")
     assert source_of(home, "notes/2024/b.md") == notes / "2024" / "b.md"
+
+
+def test_a_file_the_siftignore_of_its_collection_now_leaves_out_is_no_source_to_open(
+    home: Path, tmp_path: Path
+) -> None:
+    notes = tmp_path / "notes"
+    write(notes / IGNORE_FILE, "2024/\n!2024/c.md\n*.md\n!a.md\n")
+    with pytest.raises(NotFoundError, match="is left out by sift now"):
+        source_of(home, "notes/2024/b.md")
+    with pytest.raises(NotFoundError, match="is left out by sift now"):
+        source_of(home, "notes/2024/deep/d.md")
+    assert source_of(home, "notes/a.md") == notes / "a.md"
+
+
+def test_a_file_stays_no_source_to_open_while_the_siftignore_of_its_collection_cannot_be_read(
+    home: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "notes" / IGNORE_FILE).mkdir()
+    with pytest.raises(SystemFailureError) as refused:
+        source_of(home, "notes/a.md")
+    assert (refused.value.message, refused.value.remedy) == (
+        f"the file of 'notes/a.md' is not opened: its {IGNORE_FILE} can't be read (it is not a file)",
+        f"make its {IGNORE_FILE} a file sift can read, or remove it",
+    )

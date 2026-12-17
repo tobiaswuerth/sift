@@ -16,6 +16,7 @@ from sift.api.indexing import Skipped
 from sift.app.collections import chosen, chosen_or_active
 from sift.app.loading import compiled, prepared
 from sift.app.media_vectors import read_again_as_text
+from sift.app.reach import out_of_reach
 from sift.app.upkeep import ordered_when_due
 from sift.domain.codec.codes import Halves
 from sift.domain.text.embedding import embedded
@@ -46,7 +47,7 @@ class Embedding:
 EMBEDDING = Embedding()
 
 
-type Failed = dict[CollectionId, StoreUnavailableError]
+type Failed = dict[CollectionId, Skipped]
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,9 +103,9 @@ def _filled(connection: Connection, work: Work) -> Embedded:
     return Embedded(stored, broken)
 
 
-def _skipped(one: Collection, report: Reporter, error: StoreUnavailableError) -> CollectionEmbedded:
-    report(Noted(error.message, error.remedy, error.code))
-    return CollectionEmbedded(one.name, Skipped(error.code, error.message, error.remedy))
+def _skipped(one: Collection, report: Reporter, skipped: Skipped) -> CollectionEmbedded:
+    report(Noted(skipped.message, skipped.remedy, skipped.code))
+    return CollectionEmbedded(one.name, skipped)
 
 
 def _embedded(one: Collection, work: Work, failed: Failed) -> CollectionEmbedded:
@@ -118,10 +119,12 @@ def _embedded(one: Collection, work: Work, failed: Failed) -> CollectionEmbedded
             ordered_when_due(connection, work.report, work.embedding.batches)
             return CollectionEmbedded(one.name, filled)
     except StoreUnavailableError as error:
-        return _skipped(one, work.report, error)
+        return _skipped(one, work.report, Skipped(error.code, error.message, error.remedy))
+    except OSError as error:
+        return _skipped(one, work.report, out_of_reach(error))
 
 
-def _forgotten(one: Collection) -> StoreUnavailableError | None:
+def _forgotten(one: Collection) -> Skipped | None:
     try:
         with (
             sole_writer(one.store, "an embedding"),
@@ -130,7 +133,9 @@ def _forgotten(one: Collection) -> StoreUnavailableError | None:
         ):
             forget_vectors(transaction)
     except StoreUnavailableError as error:
-        return StoreUnavailableError(f"its vectors could not be forgotten: {error.message}", error.remedy)
+        return Skipped(error.code, f"its vectors could not be forgotten: {error.message}", error.remedy)
+    except OSError as error:
+        return out_of_reach(error)
     return None
 
 
