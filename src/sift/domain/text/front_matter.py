@@ -230,11 +230,24 @@ def _nested_under(current: tuple[Entry, list[str]] | None, line: str) -> str | N
     return current[0].key if current is not None and line[:1].isspace() else None
 
 
+def _is_nested_key(line: str) -> bool:
+    text = line.strip()
+    if text[:1] in QUOTES:
+        end = _quote_end(text, text[0])
+        return end is not None and text[end + 1 :].lstrip().startswith(":")
+    state = Brackets()
+    for at, character in enumerate(text):
+        if character == ":" and at and state.depth <= 0 and text[at + 1 : at + 2] in {"", " ", "\t"}:
+            return True
+        state = read_on(character, state)
+    return False
+
+
 def _starts_value(current: tuple[Entry, list[str]] | None, line: str) -> Entry | None:
     if current is None or current[0].kind is not Kind.LIST or current[1]:
         return None
     written = line.strip()
-    owned = _is_aside(line) or written in AT_THE_MARGIN or _key_line(line.lstrip()) is not None
+    owned = _is_aside(line) or written in AT_THE_MARGIN or _is_nested_key(line)
     if not line[:1].isspace() or owned:
         return None
     return Entry(current[0].key, written, _kind(written))

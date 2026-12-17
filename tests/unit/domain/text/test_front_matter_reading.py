@@ -148,6 +148,56 @@ def test_a_link_in_a_value_that_begins_below_its_key_belongs_to_that_key() -> No
     ]
 
 
+@pytest.mark.parametrize(
+    "below, value",
+    [
+        ("https://example.com/page", "https://example.com/page"),
+        ("10:30 in the morning", "10:30 in the morning"),
+        ('"quoted: value here"', "quoted: value here"),
+        ("a:b", "a:b"),
+        ("[[Target:Sub]]", "[[Target:Sub]]"),
+        ("'single: quoted'", "single: quoted"),
+        ("[a: b]", ["a: b"]),
+        ("{a: b}", "{a: b}"),
+        ('"unclosed: 1', "unclosed: 1"),
+        (": 5", ": 5"),
+    ],
+)
+def test_a_value_below_its_key_holding_a_colon_that_is_no_key_is_the_value(below: str, value: FieldValue) -> None:
+    head = front_matter(f"---\nkey:\n  {below}\nyear: 1\n---\nbody\n")
+    assert head is not None
+    assert head.fields == {"key": value, "year": 1}
+    assert head.lost is False
+
+
+@pytest.mark.parametrize(
+    "below",
+    ["a: 1", '"b c": 2', "d:", "d:\t5", "'e f': 3", "a:b: 4", "[x]: y"],
+)
+def test_a_value_below_its_key_that_is_a_nested_key_is_no_value(below: str) -> None:
+    head = front_matter(f"---\nmeta:\n  {below}\nyear: 1\n---\nbody\n")
+    assert head is not None
+    assert head.fields["year"] == 1
+    assert head.fields["meta"] is None
+    assert head.lost is True
+
+
+def test_a_key_at_the_margin_is_a_key_wherever_its_colon_stands() -> None:
+    assert fields("---\nurl:http://x\ntime:10:30\n---\n") == {"url": "http://x", "time": "10:30"}
+
+
+def test_a_link_in_a_nested_key_line_belongs_to_the_key_above() -> None:
+    head = front_matter("---\nrelated:\n  see: [[Other]]\n---\n")
+    assert head is not None
+    assert [(link.field, link.line, link.target) for link in front_matter_links(head)] == [("related", 3, "Other")]
+
+
+def test_a_link_in_a_value_with_a_colon_below_its_key_belongs_to_that_key() -> None:
+    head = front_matter("---\nrelated:\n  [[Target:Sub]]\n---\n")
+    assert head is not None
+    assert [(link.field, link.line, link.target) for link in front_matter_links(head)] == [("related", 3, "Target:Sub")]
+
+
 def test_a_link_in_a_continued_value_is_found_with_the_line_it_is_on() -> None:
     head = front_matter("---\ntitle: T\nrelated: first\n  see [[Anna]]\n---\n")
     assert head is not None
