@@ -2,11 +2,13 @@ use std::io::Read;
 use std::sync::Arc;
 use std::thread;
 
+use sift_core::time::Clock;
 use sift_serve::call::{Call, Searched};
 use sift_serve::client::Caller;
 use sift_serve::door::DOOR;
 use sift_serve::home::{Config, Home};
-use sift_testkit::clock::until;
+use sift_store::disk::Disk;
+use sift_testkit::clock::{Ticking, until};
 use sift_testkit::wire::{Fixed, free_address};
 
 use crate::common::{Site, Tested, at, door_of, folders, json, options};
@@ -216,5 +218,22 @@ fn a_door_that_hangs_up_after_the_request_is_reported_as_answering_oddly_and_not
     hangup.join().map_err(|_| "the listener panicked")??;
     assert!(refused.contains("answered oddly"), "{refused}");
     assert_eq!(home.get(DOOR)?, Some(door.into_bytes()));
+    Ok(())
+}
+
+#[test]
+fn a_home_owned_by_an_engine_that_hosts_no_door_is_refused_after_the_reach_with_what_to_do() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let _owner = crate::common::opened(&home)?;
+    let ticking = Arc::new(Ticking::default());
+    ticking.tick(std::time::Duration::from_secs(1));
+    let clock: Arc<dyn Clock> = Arc::<Ticking>::clone(&ticking);
+    let waiting = Home::new(&home.folder, Arc::new(Disk::new(Arc::clone(&clock))), clock);
+    let refused = caller(&waiting).call(&Call::Status).err().unwrap_or_default();
+    assert!(
+        refused.starts_with("another sift owns ") && refused.ends_with("did not answer: stop it, or wait for it"),
+        "{refused}"
+    );
     Ok(())
 }

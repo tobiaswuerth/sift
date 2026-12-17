@@ -109,6 +109,16 @@ fn a_head_that_fills_sixteen_kib_without_ending_is_refused_as_too_long() -> Test
 }
 
 #[test]
+fn a_head_far_over_sixteen_kib_is_answered_400_instead_of_resetting_the_caller() -> Tested {
+    let hosted = Hosted::new()?;
+    let raw = format!("POST /v1/status HTTP/1.1\r\nX-Long: {}\r\n\r\n", "a".repeat(512 << 10));
+    let (status, said) = status_of(&hosted, &raw)?;
+    assert_eq!(status, 400);
+    assert!(said.contains("too long"), "{said}");
+    Ok(())
+}
+
+#[test]
 fn http_one_point_zero_header_case_and_spacing_are_accepted() -> Tested {
     let hosted = Hosted::new()?;
     let raw =
@@ -266,6 +276,9 @@ fn sixty_four_calls_at_once_are_served_and_the_next_is_told_to_try_again() -> Te
     let busy = exchange(&hosted.address, b"")?;
     assert_eq!(busy.status, 503);
     assert!(at(&json(&busy.body)?, "/error").contains("try again"));
+    let body = "x".repeat(300_000);
+    let refused = request(&hosted.address, "/v1/search", Some(&hosted.token), &body)?;
+    assert_eq!(refused.status, 503, "a caller that sends a body still reads the answer");
     drop(idle);
     sift_testkit::clock::until(|| hosted.post("/v1/status", "{}").is_ok_and(|answer| answer.status == 200));
     Ok(())

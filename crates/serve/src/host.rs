@@ -6,7 +6,7 @@ use std::time::Duration;
 use crate::door::{self, Door};
 use crate::engine::Engine;
 use crate::home::Home;
-use crate::http::{Answered, Asked, Handler, accepting, refused, same};
+use crate::http::{Answered, Asked, Handler, Status, accepting, refused, same};
 use crate::json::{calls, replies};
 
 const WAKE: Duration = Duration::from_millis(200);
@@ -73,18 +73,18 @@ fn handler(engine: &Arc<Engine>, token: String) -> Handler {
     let engine = Arc::clone(engine);
     Arc::new(move |asked: &Asked| -> Answered {
         if !same(&asked.bearer, &token) {
-            return refused(401, "the token is missing or wrong: send Authorization: Bearer TOKEN");
+            return refused(Status::Unauthorized, "the token is missing or wrong: send Authorization: Bearer TOKEN");
         }
         let Some(name) = asked.path.strip_prefix("/v1/") else {
-            return refused(404, "the calls live under /v1/: search, read, collections, sync, status");
+            return refused(Status::NotFound, "the calls live under /v1/: search, read, collections, sync, status");
         };
         let call = match calls::decoded(name, &asked.body) {
             Ok(call) => call,
-            Err(reason) => return refused(400, &reason),
+            Err(reason) => return refused(Status::BadRequest, &reason),
         };
         match engine.call(&call) {
-            Ok(reply) => Answered { status: 200, body: replies::encoded(&reply).to_string().into_bytes() },
-            Err(reason) => refused(400, &reason),
+            Ok(reply) => Answered { status: Status::Ok, body: replies::encoded(&reply).to_string().into_bytes() },
+            Err(reason) => refused(Status::BadRequest, &reason),
         }
     })
 }

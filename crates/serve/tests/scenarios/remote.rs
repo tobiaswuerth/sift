@@ -166,7 +166,7 @@ fn an_unreachable_remote_fails_a_read_of_its_pointers() -> Tested {
 
 #[test]
 fn an_unreachable_remote_fails_a_sync_of_it_and_the_others_still_run() -> Tested {
-    let both = sync(&lost()?.1, &[], Wait::Words)?;
+    let both = sync(&lost()?.1, &[], Wait::Meaning)?;
     assert_eq!(
         both.iter().map(|one| (one.name.as_str(), one.state.as_str())).collect::<Vec<_>>(),
         [("near", "done"), ("far", "failed")]

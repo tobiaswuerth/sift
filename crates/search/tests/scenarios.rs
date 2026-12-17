@@ -2,13 +2,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_search::answer::Refusal;
-use sift_testkit::kit::{Kit, MFA, RECORDS, VPN};
+use sift_testkit::kit::{Kit, MFA, RECORDS, VPN, filled};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
 fn a_synced_folder_is_found_by_its_words() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     let report = kit.sync()?;
     assert_eq!((report.added, report.changed, report.removed, report.unchanged, report.skipped), (7, 0, 0, 0, 1));
     assert_eq!((report.passages, report.failed.len()), (8, 0));
@@ -31,7 +31,7 @@ fn a_synced_folder_is_found_by_its_words() -> Tested {
 
 #[test]
 fn records_and_text_files_are_found_by_their_words() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     kit.sync()?;
     assert_eq!(kit.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"]);
     assert_eq!(kit.found("moon")?, ["kit/data/items.jsonl#7:1-5"]);
@@ -44,7 +44,7 @@ fn records_and_text_files_are_found_by_their_words() -> Tested {
 
 #[test]
 fn a_second_sync_of_an_unchanged_folder_reads_nothing() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     kit.sync()?;
     let (reads, number) = (kit.tree.reads(), kit.collection.snapshot().manifest().number);
     let report = kit.sync()?;
@@ -56,7 +56,7 @@ fn a_second_sync_of_an_unchanged_folder_reads_nothing() -> Tested {
 
 #[test]
 fn changed_moved_copied_and_deleted_files_are_followed() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     kit.sync()?;
     kit.tree.put("notes/vpn.md", "# VPN access\n\nConnect with the openvpn client.\n");
     kit.tree.touch("data/items.jsonl");
@@ -88,7 +88,7 @@ fn changed_moved_copied_and_deleted_files_are_followed() -> Tested {
 
 #[test]
 fn changed_added_and_removed_records_are_followed() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     kit.sync()?;
     let changed = RECORDS.replace("A quartz crystal keeps time.", "A caesium atom keeps time.").replace(
         "{\"headline\": \"No id\", \"note\": \"the longest string is the text here\"}\n",
@@ -110,7 +110,7 @@ fn changed_added_and_removed_records_are_followed() -> Tested {
 
 #[test]
 fn what_cannot_be_read_is_reported_and_what_was_stored_is_kept() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     kit.sync()?;
     kit.tree.refuse("notes", true);
     kit.tree.refuse("data/items.jsonl", true);
@@ -138,8 +138,10 @@ fn what_cannot_be_read_is_reported_and_what_was_stored_is_kept() -> Tested {
     kit.tree.touch("notes/vpn.md");
     kit.tree.refuse("notes/vpn.md", true);
     kit.tree.refuse("", true);
-    let refused = kit.sync()?;
-    assert_eq!((refused.removed, refused.failed.len()), (0, 1));
+    let refused = kit.sync().err().map(|failure| failure.to_string());
+    let reason = refused.unwrap_or_default();
+    assert!(reason.contains("its folder could not be listed, so nothing was changed"), "{reason}");
+    assert_eq!(kit.found("wireguard")?, ["kit/notes/vpn.md:1-7"]);
     kit.tree.refuse("", false);
     let read = kit.sync()?;
     assert_eq!(read.failed, [("notes/vpn.md".to_owned(), "notes/vpn.md: access is denied".to_owned())]);
@@ -189,7 +191,7 @@ fn a_long_sync_publishes_as_it_goes() -> Tested {
 
 #[test]
 fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     kit.sync()?;
     kit.tree.put("notes/vpn.md", "# VPN access\n\nConnect with the openvpn client.\n");
     kit.tree.remove("notes/mfa.txt");

@@ -7,8 +7,7 @@ use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
 use sift_core::wire::{Damaged, Writer};
 use sift_store::cache::Cache;
-use sift_store::catalog::{self, Entry, State};
-use sift_store::container::{Container, packed};
+use sift_store::catalog::{self, Catalog};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{
@@ -32,7 +31,15 @@ fn manifest(number: u64) -> Manifest {
         Segment { id: 4, rows: 9, ..Segment::default() },
         Segment { id: 6, rows: 2, dead: Some(0), ..Segment::default() },
     ];
-    Manifest { number, source: "notes".to_owned(), next: 12, encoder: None, segments, catalogs: vec![5, 7] }
+    Manifest {
+        number,
+        source: "notes".to_owned(),
+        next: 12,
+        encoder: None,
+        segments,
+        catalogs: vec![5, 7],
+        documents: 11,
+    }
 }
 
 #[test]
@@ -58,7 +65,8 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
         }
         let (number, next) = (seeded.draw(), seeded.draw());
         let encoder = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.draw().to_le_bytes()));
-        let made = Manifest { number, source: seeded.words(3), next, encoder, segments, catalogs };
+        let documents = seeded.draw();
+        let made = Manifest { number, source: seeded.words(3), next, encoder, segments, catalogs, documents };
         assert_eq!(Manifest::decode(&made.encode())?, made);
     }
     let names =
@@ -165,6 +173,7 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
         next: id + 1,
         segments: Vec::new(),
         catalogs: (1..=number).map(|step| step * 10).collect(),
+        documents: number,
     };
     let step = |files: &Memory, number: u64| -> Result<(), Failure> {
         placed(files, folder, &catalog_name(number * 10), &catalog::encode(&[]))?;
@@ -186,74 +195,14 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
         let io = Io { files: &after, cache: &cache, deadline };
         let found = newest(io, folder)?;
         assert!(found == state(1, 10) || found == state(2, 20), "crash {crash}");
-        assert!(catalog::read(io, folder, &found)?.is_empty(), "crash {crash}");
+        let opened = Catalog::open(io, folder, &found.catalogs, &Catalog::default())?;
+        let mut rows = 0;
+        opened.scan(io, "", &mut |_| {
+            rows += 1;
+            true
+        })?;
+        assert_eq!(rows, 0, "crash {crash}");
     }
-    Ok(())
-}
-
-fn entries() -> Vec<Entry> {
-    let content = Some(ContentHash::of(b"one"));
-    vec![
-        Entry { path: "a.md".to_owned(), state: State::Held { size: 3, changed: 9, content } },
-        Entry { path: "b.jsonl".to_owned(), state: State::Held { size: 4, changed: 8, content: None } },
-        Entry { path: "c.md".to_owned(), state: State::Failed { size: 5, changed: 7, reason: "too large".to_owned() } },
-        Entry { path: "d.md".to_owned(), state: State::Gone },
-    ]
-}
-
-#[test]
-fn catalog_rows_survive_their_encoding_and_the_newest_row_wins() -> Tested {
-    let (files, deadline) = memory();
-    let cache = Cache::new(0);
-    let io = Io { files: &files, cache: &cache, deadline };
-    let folder = Path::new("store");
-    let rows = |bytes: &[u8]| -> Result<Vec<u8>, Failure> {
-        let files = files.restarted();
-        files.write(Path::new("rows"), bytes)?;
-        let io = Io { files: &files, cache: &cache, deadline };
-        Container::open(io, Path::new("rows"))?.whole(io, "rows")
-    };
-    assert_eq!(catalog::decode(&rows(&catalog::encode(&entries()))?)?, entries());
-    let older = vec![Entry { path: "d.md".to_owned(), state: State::Held { size: 1, changed: 1, content: None } }];
-    let newer = vec![
-        Entry { path: "a.md".to_owned(), state: State::Gone },
-        Entry { path: "0.md".to_owned(), state: State::Gone },
-    ];
-    placed(&files, folder, &catalog_name(1), &catalog::encode(&older))?;
-    placed(&files, folder, &catalog_name(2), &catalog::encode(&entries()))?;
-    placed(&files, folder, &catalog_name(3), &catalog::encode(&newer))?;
-    let read = catalog::read(io, folder, &Manifest { catalogs: vec![1, 2, 3], ..Manifest::default() })?;
-    assert_eq!(read.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(), ["b.jsonl", "c.md"]);
-    let merged = catalog::merged([entries(), older]);
-    assert_eq!(merged.iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(), ["a.md", "b.jsonl", "c.md", "d.md"]);
-    let stamps: Vec<_> = entries().iter().map(|entry| entry.state.stamp()).collect();
-    assert_eq!(stamps, [Some((3, 9)), Some((4, 8)), Some((5, 7)), None]);
-    let contents: Vec<_> = entries().iter().map(|entry| entry.state.content().copied()).collect();
-    assert_eq!(contents, [Some(ContentHash::of(b"one")), None, None, None]);
-    files.damage(&folder.join(catalog_name(2)), 12);
-    let damaged = catalog::read(io, folder, &Manifest { catalogs: vec![2], ..Manifest::default() });
-    assert_eq!(damaged, Err(Failure::Damaged(folder.join(catalog_name(2)))));
-    Ok(())
-}
-
-#[test]
-fn catalog_rows_cut_or_of_an_unknown_kind_are_damaged() -> Tested {
-    let (files, deadline) = memory();
-    let cache = Cache::new(0);
-    files.write(Path::new("rows"), &catalog::encode(&entries()))?;
-    let io = Io { files: &files, cache: &cache, deadline };
-    let rows = Container::open(io, Path::new("rows"))?.whole(io, "rows")?;
-    for length in 0..rows.len() {
-        assert_eq!(catalog::decode(rows.get(..length).unwrap_or_default()), Err(Damaged), "length {length}");
-    }
-    let mut padded = rows.clone();
-    padded.push(0);
-    assert_eq!(catalog::decode(&padded), Err(Damaged));
-    assert_eq!(catalog::decode(&[1, 1, b'x', 4, 0, 0]), Err(Damaged));
-    files.write(Path::new("bad"), &packed(&[("rows", &[1, 1, b'x', 9])]))?;
-    files.rename(Path::new("bad"), Path::new("store/catalog/4"))?;
-    let read = catalog::read(io, Path::new("store"), &Manifest { catalogs: vec![4], ..Manifest::default() });
-    assert_eq!(read, Err(Failure::Damaged(Path::new("store").join("catalog/4"))));
     Ok(())
 }
 
@@ -265,6 +214,7 @@ fn an_encoder_field_of_another_length_than_none_or_a_hash_is_damaged() {
         writer.text("notes");
         writer.number(2);
         writer.bytes(&vec![7; length]);
+        writer.number(0);
         writer.number(0);
         writer.number(0);
         let mut bytes = writer.finish();

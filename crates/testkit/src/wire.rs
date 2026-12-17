@@ -42,9 +42,8 @@ pub fn exchange(address: &str, bytes: &[u8]) -> io::Result<Response> {
     let mut stream = TcpStream::connect(address)?;
     stream.set_read_timeout(Some(PATIENCE))?;
     stream.set_write_timeout(Some(PATIENCE))?;
-    // A server that refuses a head early may answer and close before the rest is sent: its answer still counts.
-    stream.write_all(bytes).ok();
-    stream.shutdown(Shutdown::Write).ok();
+    stream.write_all(bytes)?;
+    stream.shutdown(Shutdown::Write)?;
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw)?;
     parsed(&raw)

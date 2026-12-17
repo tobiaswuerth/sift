@@ -137,3 +137,24 @@ fn a_worker_that_does_not_answer_in_time_leaves_meaning_out_of_a_search_and_show
     assert_eq!(status(&engine)?.model, "loading");
     Ok(())
 }
+
+#[test]
+fn vectors_of_a_model_the_config_no_longer_names_leave_meaning_out_of_a_search() -> Tested {
+    let site = Site::new()?;
+    let home = site.home("home");
+    let front = modelled(&site, &home, "tok@127.0.0.1:1")?;
+    let served = Serving::start(front, "tok", "m")?;
+    modelled(&site, &home, &format!("tok@{}", served.address))?;
+    let first = opened(&home)?;
+    sync(&first, &[], Wait::Meaning)?;
+    drop(first);
+    let mut config = home.read()?.0;
+    (config.model, config.worker) = (None, None);
+    home.write(&config)?;
+    let engine = opened(&home)?;
+    let found = search(&engine, &["amber"], &[], 4_000)?;
+    assert_ne!(found.hits.len(), 0, "the words leg answers");
+    let note = found.partial.unwrap_or_default();
+    assert!(note.starts_with("meaning was left out: "), "{note}");
+    Ok(())
+}

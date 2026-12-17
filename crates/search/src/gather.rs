@@ -17,6 +17,8 @@ use crate::phrases::{Checked, MOST_CHECKED, barred_outside, checked};
 
 pub(crate) const GATHER: usize = 200;
 
+const CAPPED: &str = "more than 20,000 passages of a segment hold the words of a quoted phrase: only the 20,000 best by those words were checked for it";
+
 #[derive(Clone, Copy)]
 pub(crate) struct Candidate {
     pub(crate) score: f64,
@@ -162,6 +164,9 @@ fn scored(asked: &Asked<'_>, loaded: Vec<(Place, Lists)>, rarities: &[Arc<Vec<f6
     let mut places = Vec::new();
     let mut scoring: Vec<Job<Result<Checked, Failure>>> = Vec::new();
     for (place, lists) in loaded {
+        if lists.allowed.is_some_and(|allowed| allowed > MOST_CHECKED) && !words.faults.contains(&CAPPED.to_owned()) {
+            words.faults.push(CAPPED.to_owned());
+        }
         let rarities = rarities.get(place.phrasing).cloned().unwrap_or_default();
         let (collection, part, phrases) =
             (Arc::clone(&place.collection), place.opened.clone(), Arc::clone(&place.phrases));
@@ -174,9 +179,8 @@ fn scored(asked: &Asked<'_>, loaded: Vec<(Place, Lists)>, rarities: &[Arc<Vec<f6
             if phrases.is_empty() {
                 return Ok(Checked { found: scored.found, whole: scored.whole });
             }
-            let cut = scored.whole && lists.allowed.is_none_or(|allowed| allowed <= MOST_CHECKED);
             let checked = checked(&collection, &part, &phrases, scored.found, (GATHER, deadline))?;
-            Ok(Checked { whole: checked.whole && cut, ..checked })
+            Ok(Checked { whole: checked.whole && scored.whole, ..checked })
         }));
         places.push(place);
     }

@@ -1,8 +1,12 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use sift_serve::home::{CONFIG, Config, Remote, Source, named};
+use sift_core::time::Clock;
+use sift_serve::home::{CONFIG, Config, Home, Remote, Source, named};
 use sift_store::failure::Failure;
+use sift_testkit::clock::Still;
+use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
 
 use crate::common::{Site, Tested, opened};
@@ -247,5 +251,23 @@ fn erase_refuses_a_bad_name_and_keeps_every_store_while_it_erases_a_good_one() -
     home.erase("keep")?;
     assert_eq!(home.stores()?, ["other"]);
     home.erase("keep")?;
+    Ok(())
+}
+
+#[test]
+fn a_file_that_cannot_be_replaced_or_dropped_is_reported_with_the_reason() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    for change in 0..3 {
+        let files = Arc::new(Memory::new(Arc::clone(&clock)));
+        let home = Home::new(Path::new("home"), files.clone(), Arc::clone(&clock));
+        files.crash_at(change);
+        let refused = home.put("door.json", b"{}").err().unwrap_or_default();
+        assert!(refused.contains("the process crashed"), "change {change}: {refused}");
+    }
+    let files = Arc::new(Memory::new(Arc::clone(&clock)));
+    let home = Home::new(Path::new("home"), files.clone(), clock);
+    home.put("door.json", b"{}")?;
+    files.crash_at(files.changes());
+    assert!(home.drop_file("door.json").err().unwrap_or_default().contains("the process crashed"));
     Ok(())
 }

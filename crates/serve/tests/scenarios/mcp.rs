@@ -275,3 +275,42 @@ fn a_seventeenth_call_in_flight_is_refused_at_once_while_the_sixteen_before_it_a
     }
     Ok(())
 }
+
+fn ping_padded_to(length: usize) -> String {
+    let bare = "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\",\"pad\":\"\"}".len();
+    format!("{{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\",\"pad\":\"{}\"}}", "x".repeat(length - bare))
+}
+
+fn errors(messages: &[Value]) -> usize {
+    messages.iter().filter(|one| one.pointer("/error/code") == Some(&json!(-32_700))).count()
+}
+
+#[test]
+fn a_line_over_eight_mib_is_answered_once_with_a_parse_error_and_skipped_to_its_end() -> Tested {
+    let lines = [message(1, "ping", &Value::Null), ping_padded_to(17 << 20), message(2, "ping", &Value::Null)];
+    let messages = session(&lines)?;
+    assert_eq!(messages.len(), 3, "{messages:?}");
+    assert_eq!(errors(&messages), 1);
+    assert!(reply(&messages, 1)?.get("result").is_some() && reply(&messages, 2)?.get("result").is_some());
+    let garbled = messages.iter().find(|one| one.get("id") == Some(&Value::Null)).ok_or("a parse error")?;
+    assert_eq!(at(garbled, "/error/message"), "Parse error: the line is longer than 8 MiB");
+    Ok(())
+}
+
+#[test]
+fn a_line_of_exactly_eight_mib_with_its_newline_is_read_and_one_byte_more_is_not() -> Tested {
+    let most = 8 << 20;
+    let fits = session(&[ping_padded_to(most - 1), message(2, "ping", &Value::Null)])?;
+    assert_eq!((errors(&fits), fits.len()), (0, 2), "{} messages", fits.len());
+    let over = session(&[ping_padded_to(most), message(2, "ping", &Value::Null)])?;
+    assert_eq!((errors(&over), over.len()), (1, 2));
+    assert!(reply(&over, 2)?.get("result").is_some());
+    Ok(())
+}
+
+#[test]
+fn a_last_line_over_eight_mib_that_never_ends_is_answered_once() -> Tested {
+    let messages = session(&[message(1, "ping", &Value::Null), ping_padded_to(9 << 20)])?;
+    assert_eq!((errors(&messages), messages.len()), (1, 2));
+    Ok(())
+}

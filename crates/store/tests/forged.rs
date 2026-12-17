@@ -1,0 +1,103 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::Deadline;
+use sift_core::wire::Writer;
+use sift_store::cache::Cache;
+use sift_store::catalog::Catalog;
+use sift_store::container::packed;
+use sift_store::failure::Failure;
+use sift_store::files::{Files, Io};
+use sift_store::manifest::catalog_name;
+use sift_testkit::clock::Still;
+use sift_testkit::memory::Memory;
+
+const FOLDER: &str = "store";
+
+fn written(parts: impl FnOnce(&mut Writer)) -> Vec<u8> {
+    let mut writer = Writer::default();
+    parts(&mut writer);
+    writer.finish()
+}
+
+fn block(writer: &mut Writer, (first, start, length, ordinal): (&str, u64, u64, u64)) {
+    writer.text(first);
+    writer.number(start);
+    writer.number(length);
+    writer.number(ordinal);
+}
+
+fn forged(rows: &[u8], blocks: &[u8]) -> Vec<u8> {
+    let counts = written(|writer| writer.number(2));
+    let none = written(|writer| writer.number(0));
+    packed(&[("counts", &counts), ("rows", rows), ("blocks", blocks), ("contents", &[]), ("content-blocks", &none)])
+}
+
+/// What `then` makes of the catalog of one layer whose file holds `bytes`.
+fn opened<T>(bytes: &[u8], then: impl FnOnce(&Catalog, Io<'_>) -> Result<T, Failure>) -> Result<T, Failure> {
+    let clock = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
+    let (files, cache) = (Memory::new(clock), Cache::new(0));
+    files.write(&Path::new(FOLDER).join(catalog_name(1)), bytes)?;
+    let io = Io { files: &files, cache: &cache, deadline };
+    let catalog = Catalog::open(io, Path::new(FOLDER), &[1], &Catalog::default())?;
+    then(&catalog, io)
+}
+
+fn damaged() -> Failure {
+    Failure::Damaged(Path::new(FOLDER).join(catalog_name(1)))
+}
+
+#[test]
+fn rows_of_an_unknown_kind_are_damaged_when_read() {
+    let rows = written(|writer| {
+        writer.text("a");
+        writer.byte(9);
+        writer.number(1);
+        writer.number(1);
+    });
+    let blocks = written(|writer| {
+        writer.number(1);
+        block(writer, ("a", 0, u64::try_from(rows.len()).unwrap_or(0), 0));
+    });
+    assert_eq!(opened(&forged(&rows, &blocks), |catalog, io| catalog.get(io, "a")), Err(damaged()));
+}
+
+#[test]
+fn blocks_that_do_not_ascend_are_damaged() {
+    for second in [("a", 1, 1, 1), ("b", 1, 1, 0)] {
+        let blocks = written(|writer| {
+            writer.number(2);
+            block(writer, ("a", 0, 1, 0));
+            block(writer, second);
+        });
+        assert_eq!(opened(&forged(&[0, 0], &blocks), |_, _| Ok(())), Err(damaged()), "{second:?}");
+    }
+    let ascending = written(|writer| {
+        writer.number(2);
+        block(writer, ("a", 0, 1, 0));
+        block(writer, ("b", 1, 1, 1));
+    });
+    assert_eq!(opened(&forged(&[0, 0], &ascending), |_, _| Ok(())), Ok(()));
+}
+
+#[test]
+fn blocks_past_the_rows_and_heads_past_the_contents_are_damaged() {
+    let past = written(|writer| {
+        writer.number(1);
+        block(writer, ("a", 0, 9, 0));
+    });
+    assert_eq!(opened(&forged(&[0, 0], &past), |_, _| Ok(())), Err(damaged()));
+    let counts = written(|writer| writer.number(0));
+    let blocks = written(|writer| writer.number(0));
+    let heads = written(|writer| {
+        writer.number(1);
+        writer.raw(&[0; 32]);
+        writer.number(0);
+        writer.number(9);
+    });
+    let sections =
+        [("counts", &counts[..]), ("rows", &[]), ("blocks", &blocks), ("contents", &[]), ("content-blocks", &heads)];
+    assert_eq!(opened(&packed(&sections), |_, _| Ok(())), Err(damaged()));
+}

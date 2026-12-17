@@ -25,6 +25,17 @@ pub const VPN: &str =
 pub const MFA: &str = "Codes come from the authenticator app.\n\nA lost phone needs the helpdesk.";
 pub const RECORDS: &str = "{\"id\": \"R-1\", \"title\": \"Quartz clocks\", \"abstract\": \"A quartz crystal keeps time.\"}\n{\"_id\": 7, \"name\": \"Tides\", \"body\": [\"The moon pulls.\", \"The sea follows.\"]}\n\n{\"headline\": \"No id\", \"note\": \"the longest string is the text here\"}\n";
 
+pub fn filled() -> Result<Kit, Box<dyn Error>> {
+    let kit = Kit::new()?;
+    kit.tree.put("notes/vpn.md", VPN);
+    kit.tree.put("notes/mfa.txt", MFA);
+    kit.tree.put("data/items.jsonl", RECORDS);
+    kit.tree.put("skip.bin", "not read");
+    kit.tree.put("deep/er/est/note.md", "a note buried deep");
+    kit.tree.put("notes/sub/more.txt", "more below the notes");
+    Ok(kit)
+}
+
 pub struct Kit {
     pub files: Arc<Memory>,
     pub tree: Arc<Tree>,
@@ -41,17 +52,6 @@ impl Kit {
     pub fn timed(clock: Arc<dyn Clock>) -> Result<Self, Box<dyn Error>> {
         let files = Arc::new(Memory::new(Arc::clone(&clock)));
         Self::over(files, Arc::new(Tree::default()), clock)
-    }
-
-    pub fn filled() -> Result<Self, Box<dyn Error>> {
-        let kit = Self::new()?;
-        kit.tree.put("notes/vpn.md", VPN);
-        kit.tree.put("notes/mfa.txt", MFA);
-        kit.tree.put("data/items.jsonl", RECORDS);
-        kit.tree.put("skip.bin", "not read");
-        kit.tree.put("deep/er/est/note.md", "a note buried deep");
-        kit.tree.put("notes/sub/more.txt", "more below the notes");
-        Ok(kit)
     }
 
     pub fn over(files: Arc<Memory>, tree: Arc<Tree>, clock: Arc<dyn Clock>) -> Result<Self, Box<dyn Error>> {

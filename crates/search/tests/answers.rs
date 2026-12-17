@@ -12,7 +12,7 @@ use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_testkit::clock::Ticking;
-use sift_testkit::kit::{Kit, NAME, NO_MODEL, VPN};
+use sift_testkit::kit::{Kit, NAME, NO_MODEL, VPN, filled};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -49,9 +49,9 @@ fn an_answer_stays_within_its_size_and_names_what_it_left_out() -> Tested {
 
 #[test]
 fn a_query_that_cannot_be_answered_and_a_passed_deadline_say_so() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     kit.sync()?;
-    assert_eq!(kit.search("\"exact\"", 100).err(), Some(Refusal::Query(Refused::Quoted)));
+    assert_eq!(kit.search("\"exact", 100).err(), Some(Refusal::Query(Refused::Unclosed)));
     assert_eq!(kit.search("", 100).err().map(|refusal| refusal.to_string()), Some(Refused::Empty.to_string()));
     let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
     let late = search(&kit.pool, &kit.scopes(), &Request::one("wireguard", 4000), passed, Err(NO_MODEL))?;
@@ -70,7 +70,7 @@ fn a_query_that_cannot_be_answered_and_a_passed_deadline_say_so() -> Tested {
 
 #[test]
 fn a_pointer_reads_exactly_its_lines() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     kit.sync()?;
     let lines = |at: &str, text: &str, rest: Option<&str>| Lines {
         at: at.to_owned(),

@@ -1,6 +1,6 @@
-use sift_core::query::{Query, Refused, parsed};
+use sift_core::query::{MOST_TERMS, Query, Refused, holds, parsed};
 use sift_core::score::{impact, rarity, weighed};
-use sift_core::words::{count, sentences, starts, terms};
+use sift_core::words::{apart, count, folded, sentences, sequence, starts, terms};
 
 #[test]
 fn words_are_folded_without_case_or_diacritics() {
@@ -53,27 +53,147 @@ fn a_term_is_rarer_the_fewer_passages_hold_it() {
     assert_eq!(weighed(1.5, 4).to_bits(), 6.0_f64.to_bits());
 }
 
+fn owned(terms: &[&str]) -> Vec<String> {
+    terms.iter().map(|term| (*term).to_owned()).collect()
+}
+
 fn query(wanted: &[&str], unwanted: &[&str]) -> Query {
-    let owned = |terms: &[&str]| terms.iter().map(|term| (*term).to_owned()).collect();
-    Query { wanted: owned(wanted), unwanted: owned(unwanted) }
+    Query { wanted: owned(wanted), unwanted: owned(unwanted), said: owned(wanted), ..Query::default() }
 }
 
 #[test]
 fn a_query_ranks_its_words_and_leaves_out_what_a_minus_names() {
     assert_eq!(parsed("VPN access vpn"), Ok(query(&["vpn", "access"], &[])));
     assert_eq!(parsed("alpha OR beta -Gamma"), Ok(query(&["alpha", "beta"], &["gamma"])));
-    assert_eq!(parsed("getUser -snake_case"), Ok(query(&["get", "user", "getuser"], &["snake_case"])));
     assert_eq!(parsed("word - -!"), Ok(query(&["word"], &[])));
+    assert_eq!(parsed("-x* word").map(|found| found.unwanted), Ok(owned(&["x"])));
+}
+
+#[test]
+fn a_dotted_word_is_wanted_by_its_parts_and_said_whole() {
+    let expected = Query {
+        wanted: owned(&["3", "12", "4", "3.12.4"]),
+        unwanted: owned(&["snake_case"]),
+        said: owned(&["3.12.4"]),
+        ..Query::default()
+    };
+    assert_eq!(parsed("3.12.4 -snake_case"), Ok(expected));
+}
+
+#[test]
+fn a_camel_case_word_is_wanted_by_its_parts_and_whole_in_words_and_phrases() {
+    let expected = Query {
+        wanted: owned(&["get", "user", "getuser", "name"]),
+        phrases: vec![owned(&["getuser", "name"])],
+        said: owned(&["getuser", "name"]),
+        ..Query::default()
+    };
+    assert_eq!(parsed("getUser \"getUser name\""), Ok(expected));
+}
+
+#[test]
+fn a_quoted_phrase_is_kept_in_order_and_its_words_are_wanted_too() {
+    let expected = Query {
+        wanted: owned(&["say", "exactly", "this"]),
+        phrases: vec![owned(&["exactly", "this"])],
+        said: owned(&["say", "exactly", "this"]),
+        ..Query::default()
+    };
+    assert_eq!(parsed("say \"Exactly THIS\""), Ok(expected));
+    let two = parsed("\"red fox\" \"blue fox\" tail").map(|found| (found.phrases, found.wanted));
+    assert_eq!(
+        two,
+        Ok((vec![owned(&["red", "fox"]), owned(&["blue", "fox"])], owned(&["red", "fox", "blue", "tail"])))
+    );
+    assert_eq!(parsed("\"  !? \" word"), Ok(query(&["word"], &[])));
+    assert_eq!(parsed("\"\" \"\"word"), Ok(query(&["word"], &[])));
+}
+
+#[test]
+fn a_prefix_is_kept_folded_and_without_duplicates() {
+    let found = parsed("Pre* pre* word");
+    assert_eq!(found.map(|query| query.prefixes), Ok(owned(&["pre"])));
+    let only = parsed("caf\u{e9}*");
+    assert_eq!(only.map(|query| (query.prefixes, query.wanted)), Ok((owned(&["cafe"]), Vec::new())));
 }
 
 #[test]
 fn a_query_that_cannot_be_answered_says_what_to_write_instead() {
     assert_eq!(parsed("  "), Err(Refused::Empty));
     assert_eq!(parsed("OR -only"), Err(Refused::Empty));
-    assert_eq!(parsed("say \"exactly this\""), Err(Refused::Quoted));
-    assert_eq!(parsed("pre* fix"), Err(Refused::Prefix("pre*".to_owned())));
+    assert_eq!(parsed("\"\""), Err(Refused::Empty));
+    assert_eq!(parsed("say \"open"), Err(Refused::Unclosed));
+    assert_eq!(parsed("a \"b\" \"c"), Err(Refused::Unclosed));
+    assert_eq!(parsed("a -\"no way\""), Err(Refused::Left("-\"no way\"".to_owned())));
+    assert_eq!(parsed("x* word"), Err(Refused::Short("x*".to_owned())));
+    assert_eq!(parsed("*"), Err(Refused::Short("*".to_owned())));
+    assert_eq!(parsed("a_b* word"), Err(Refused::Short("a_b*".to_owned())));
+    assert_eq!(parsed("a.b* word"), Err(Refused::Short("a.b*".to_owned())));
+}
+
+#[test]
+fn a_query_of_more_than_the_most_terms_is_refused_with_its_count() {
+    let words = |count: usize| {
+        let names = ('a'..='z').flat_map(|first| ('a'..='z').map(move |second| format!("{first}{second}")));
+        names.take(count).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(MOST_TERMS, 64);
+    assert_eq!(parsed(&words(64)).map(|found| found.wanted.len()), Ok(64));
+    assert_eq!(parsed(&words(65)), Err(Refused::Long(65)));
+    assert_eq!(parsed(&format!("{} -x -y pre*", words(64))), Err(Refused::Long(67)));
+}
+
+#[test]
+fn every_refusal_says_what_to_write_instead() {
     assert_eq!(Refused::Empty.to_string(), "the query holds no word to search for: give at least one word");
-    assert!(Refused::Quoted.to_string().ends_with("leave the quotes out"));
-    let prefix = Refused::Prefix("pre*".to_owned()).to_string();
-    assert_eq!(prefix, "`pre*` asks for a prefix, which is not searchable yet: write the whole word");
+    assert_eq!(Refused::Unclosed.to_string(), "a quote is not closed: close it, or leave it out");
+    let left = Refused::Left("-\"a b\"".to_owned()).to_string();
+    assert_eq!(left, "`-\"a b\"` cannot be left out: only single words can, as -word");
+    let short = Refused::Short("x*".to_owned()).to_string();
+    assert_eq!(short, "`x*` is too short a prefix: give at least 2 letters before the *");
+    assert_eq!(Refused::Long(70).to_string(), "the query holds 70 words: keep it to 64");
+}
+
+#[test]
+fn whole_words_are_folded_without_their_parts() {
+    assert_eq!(sequence("Red-Fox, getUser 3.12"), ["red", "fox", "getuser", "3.12"]);
+    assert_eq!(sequence(" ... "), Vec::<String>::new());
+    assert_eq!(folded("\u{c4}rger"), "arger");
+}
+
+#[test]
+fn a_phrase_is_held_where_its_words_follow_each_other() {
+    let words = owned(&["a", "b", "c", "b"]);
+    assert!(holds(&words, &owned(&["b", "c"])));
+    assert!(holds(&words, &owned(&["a", "b", "c", "b"])));
+    assert!(holds(&words, &owned(&["b"])));
+    assert!(!holds(&words, &owned(&["c", "b", "a"])));
+    assert!(!holds(&words, &owned(&["a", "c"])));
+    assert!(!holds(&words, &owned(&["a", "b", "c", "b", "x"])));
+    assert!(!holds(&words, &[]));
+    assert!(!holds(&[], &owned(&["a"])));
+}
+
+#[test]
+fn the_distance_between_words_counts_a_swap_of_neighbours_once() {
+    assert_eq!(apart("same", "same"), 0);
+    assert_eq!(apart("", ""), 0);
+    assert_eq!(apart("abc", ""), 3);
+    assert_eq!(apart("", "ab"), 2);
+    assert_eq!(apart("form", "from"), 1);
+    assert_eq!(apart("ab", "ba"), 1);
+    assert_eq!(apart("color", "colour"), 1);
+    assert_eq!(apart("colour", "color"), 1);
+    assert_eq!(apart("cat", "cut"), 1);
+    assert_eq!(apart("kitten", "sitten"), 1);
+    assert_eq!(apart("vpn", "wan"), 2);
+    assert_eq!(apart("abcd", "badc"), 2);
+    assert_eq!(apart("abcd", "acbd"), 1);
+}
+
+#[test]
+fn the_distance_between_words_counts_inserts_and_letters_not_bytes() {
+    assert_eq!(apart("abc", "xaybzc"), 3);
+    assert_eq!(apart("caf\u{e9}", "cafe"), 1);
+    assert_eq!(apart("ca", "abc"), 3);
 }

@@ -22,7 +22,38 @@ pub(crate) struct Asked {
     pub(crate) body: Vec<u8>,
 }
 
+/// The statuses a door answers with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    Ok,
+    BadRequest,
+    Unauthorized,
+    NotFound,
+    MethodNotAllowed,
+    Busy,
+}
+
+impl Status {
+    const fn line(self) -> (u16, &'static str) {
+        match self {
+            Self::Ok => (200, "OK"),
+            Self::BadRequest => (400, "Bad Request"),
+            Self::Unauthorized => (401, "Unauthorized"),
+            Self::NotFound => (404, "Not Found"),
+            Self::MethodNotAllowed => (405, "Method Not Allowed"),
+            Self::Busy => (503, "Service Unavailable"),
+        }
+    }
+}
+
+/// What a door answers a call.
 pub(crate) struct Answered {
+    pub(crate) status: Status,
+    pub(crate) body: Vec<u8>,
+}
+
+/// What another engine's door answered a call of this one.
+pub(crate) struct Received {
     pub(crate) status: u16,
     pub(crate) body: Vec<u8>,
 }
@@ -51,8 +82,10 @@ pub(crate) fn accepting(listener: TcpListener, handler: Handler, stop: Arc<Atomi
             let Ok(stream) = stream else { continue };
             if open.fetch_add(1, Ordering::SeqCst) >= MOST_OPEN {
                 open.fetch_sub(1, Ordering::SeqCst);
-                let refused =
-                    Answered { status: 503, body: b"{\"error\":\"too many calls at once: try again\"}".to_vec() };
+                let refused = Answered {
+                    status: Status::Busy,
+                    body: b"{\"error\":\"too many calls at once: try again\"}".to_vec(),
+                };
                 answer(&stream, &refused, BUSY).ok();
                 continue;
             }
@@ -78,7 +111,7 @@ fn exchanged(stream: &TcpStream, handler: &(dyn Fn(&Asked) -> Answered + Send + 
             Ok(asked) => handler(&asked),
             Err(answered) => answered,
         },
-        Err(reason) => refused(400, &reason),
+        Err(reason) => refused(Status::BadRequest, &reason),
     };
     answer(stream, &answered, LINGER)
 }
@@ -87,13 +120,15 @@ fn asked(reader: &mut impl Read, head: Head) -> Result<Asked, Answered> {
     let mut parts = head.first.split(' ');
     let (method, path, version) = (parts.next(), parts.next(), parts.next());
     if version != Some("HTTP/1.1") && version != Some("HTTP/1.0") || parts.next().is_some() {
-        return Err(refused(400, "the request line is not METHOD PATH HTTP/1.1"));
+        return Err(refused(Status::BadRequest, "the request line is not METHOD PATH HTTP/1.1"));
     }
     if method != Some("POST") {
-        return Err(refused(405, "every call is a POST of JSON"));
+        return Err(refused(Status::MethodNotAllowed, "every call is a POST of JSON"));
     }
     let mut body = vec![0; far(head.length)];
-    reader.read_exact(&mut body).map_err(|_| refused(400, "the body is shorter than its Content-Length"))?;
+    reader
+        .read_exact(&mut body)
+        .map_err(|_| refused(Status::BadRequest, "the body is shorter than its Content-Length"))?;
     Ok(Asked { path: path.unwrap_or_default().to_owned(), bearer: head.bearer, body })
 }
 
@@ -134,23 +169,14 @@ fn head(reader: &mut impl BufRead, most: u64) -> Result<Head, String> {
     Ok(head)
 }
 
-pub(crate) fn refused(status: u16, reason: &str) -> Answered {
+pub(crate) fn refused(status: Status, reason: &str) -> Answered {
     Answered { status, body: crate::json::replies::refused(reason).to_string().into_bytes() }
 }
 
 fn answer(mut stream: &TcpStream, answered: &Answered, linger: Duration) -> io::Result<()> {
-    let reason = match answered.status {
-        200 => "OK",
-        400 => "Bad Request",
-        401 => "Unauthorized",
-        404 => "Not Found",
-        405 => "Method Not Allowed",
-        503 => "Service Unavailable",
-        _ => "Internal Server Error",
-    };
+    let (code, reason) = answered.status.line();
     let head = format!(
-        "HTTP/1.1 {} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        answered.status,
+        "HTTP/1.1 {code} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         answered.body.len()
     );
     stream.write_all(head.as_bytes())?;
@@ -164,7 +190,7 @@ fn answer(mut stream: &TcpStream, answered: &Answered, linger: Duration) -> io::
     Ok(())
 }
 
-pub(crate) fn post(address: &str, path: &str, token: &str, body: &[u8], wait: Duration) -> Result<Answered, Posted> {
+pub(crate) fn post(address: &str, path: &str, token: &str, body: &[u8], wait: Duration) -> Result<Received, Posted> {
     let unreachable = |error: io::Error| Posted::Unreachable(format!("{address} could not be reached: {error}"));
     let found = address.to_socket_addrs().map_err(unreachable)?.collect::<Vec<_>>();
     let mut stream = Err(Posted::Unreachable(format!("{address} names no machine: write host:port")));
@@ -190,7 +216,7 @@ pub(crate) fn post(address: &str, path: &str, token: &str, body: &[u8], wait: Du
     let status = status.ok_or_else(|| Posted::Failed(format!("{address} answered without a status")))?;
     let mut answer = vec![0; far(head.length)];
     reader.read_exact(&mut answer).map_err(failed)?;
-    Ok(Answered { status, body: answer })
+    Ok(Received { status, body: answer })
 }
 
 #[must_use]

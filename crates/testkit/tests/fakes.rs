@@ -36,14 +36,26 @@ fn behaves(files: &dyn Files, root: &Path, soon: Deadline) -> Result<(), Failure
     Ok(())
 }
 
+fn erases(files: &dyn Files, root: &Path) -> Result<(), Failure> {
+    files.write(&root.join("c/x"), b"x")?;
+    files.write(&root.join("c/d/y"), b"y")?;
+    files.erase(&root.join("c"))?;
+    assert_eq!(files.list(&root.join("c"))?, Vec::<String>::new());
+    files.erase(&root.join("c"))?;
+    assert_eq!(files.list(&root.join("a"))?, ["two"]);
+    Ok(())
+}
+
 #[test]
 fn the_files_in_memory_behave_like_the_files_on_disk() -> Tested {
     let clock = Arc::new(SystemClock::default());
     let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
     let folder = tempfile::tempdir()?;
     behaves(&Disk::new(clock.clone()), folder.path(), soon)?;
+    erases(&Disk::new(clock.clone()), folder.path())?;
     let memory = Memory::new(clock.clone());
     behaves(&memory, Path::new("root"), soon)?;
+    erases(&memory, Path::new("root"))?;
     let late = Deadline::within(clock.as_ref(), Duration::ZERO);
     assert_eq!(memory.read(Path::new("root/a/two"), 0, 1, late), Err(Failure::Late("root/a/two".into())));
     assert_eq!(

@@ -32,6 +32,11 @@ pub fn starts(text: &str) -> Vec<usize> {
     text.unicode_word_indices().map(|(start, _)| start).collect()
 }
 
+/// The words of a text as written, neither folded nor split.
+pub fn written(text: &str) -> impl Iterator<Item = &str> {
+    text.unicode_words()
+}
+
 #[must_use]
 pub fn sequence(text: &str) -> Vec<String> {
     text.unicode_words().map(folded).collect()

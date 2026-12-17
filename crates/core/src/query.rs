@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::words::{folded, sequence, terms};
+use crate::words::{folded, sequence, terms, written};
 
 pub const MOST_TERMS: usize = 64;
 const LEAST_PREFIX: usize = 2;
@@ -52,7 +52,7 @@ pub fn parsed(text: &str) -> Result<Query, Refused> {
             return Err(Refused::Left(format!("-\"{quoted}\"")));
         }
         let phrase = sequence(quoted);
-        for word in &phrase {
+        for word in written(quoted) {
             wanted(&mut query, word);
         }
         if !phrase.is_empty() {
@@ -73,7 +73,7 @@ fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
         if let Some(word) = token.strip_prefix('-').filter(|word| !word.is_empty()) {
             query.unwanted.extend(terms(word).pop());
         } else if let Some(stem) = token.strip_suffix('*') {
-            let prefix = folded(stem.trim_start_matches('-'));
+            let prefix = folded(stem);
             if prefix.chars().count() < LEAST_PREFIX || prefix.chars().any(|letter| !letter.is_alphanumeric()) {
                 return Err(Refused::Short(token.to_owned()));
             }
@@ -81,8 +81,8 @@ fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
                 query.prefixes.push(prefix);
             }
         } else {
-            for word in sequence(token) {
-                wanted(query, &word);
+            for word in written(token) {
+                wanted(query, word);
             }
         }
     }

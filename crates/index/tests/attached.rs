@@ -3,7 +3,7 @@ use std::sync::Arc;
 use sift_index::collection::Collection;
 use sift_index::vectors::vectored;
 use sift_store::manifest::{Attached, vector_name};
-use sift_testkit::kit::Kit;
+use sift_testkit::kit::{Kit, filled};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -18,13 +18,13 @@ fn attach(kit: &Kit) -> Result<Arc<Collection>, Box<dyn std::error::Error>> {
         kit.collection.place(&vector_name(segment.id, id), &vectored(0, WIDTH, &rows))?;
         segment.parts.push(Attached { id, first: 0, rows: segment.rows });
     }
-    kit.collection.publish(manifest, before.catalog().to_vec())?;
+    kit.collection.publish(manifest)?;
     Ok(Arc::clone(&kit.collection))
 }
 
 #[test]
 fn attached_vectors_are_opened_again_with_the_store_and_kept_by_the_next_snapshot() -> Tested {
-    let kit = Kit::filled()?;
+    let kit = filled()?;
     kit.sync()?;
     let collection = attach(&kit)?;
     let published = collection.snapshot();
@@ -36,7 +36,7 @@ fn attached_vectors_are_opened_again_with_the_store_and_kept_by_the_next_snapsho
     }
 
     let manifest = published.manifest().clone();
-    let next = collection.publish(manifest, published.catalog().to_vec())?;
+    let next = collection.publish(manifest)?;
     for (old, new) in published.parts().iter().zip(next.parts()) {
         assert!(Arc::ptr_eq(&old.opened, &new.opened));
         assert!(old.vectors.iter().zip(&new.vectors).all(|(one, two)| Arc::ptr_eq(one, two)));

@@ -16,11 +16,11 @@ use sift_index::lexicon::Lexicon;
 use sift_index::segment::built;
 use sift_index::snapshot::Snapshot;
 use sift_store::cache::Cache;
-use sift_store::catalog::{Entry, State};
+use sift_store::catalog::{self, Entry, State};
 use sift_store::container::packed;
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
-use sift_store::manifest::{Manifest, Segment, dead_name, lex_name, text_name};
+use sift_store::manifest::{Manifest, Segment, catalog_name, dead_name, lex_name, text_name};
 use sift_sync::convert::drafted;
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
@@ -153,8 +153,10 @@ fn catalog() -> Vec<Entry> {
 
 fn published(collection: &Collection) -> Result<(Segment, Arc<Snapshot>), Failure> {
     let first = segment(collection, &["# One\nalpha", "# Two\nbeta"])?;
-    let manifest = Manifest { segments: vec![first.clone()], ..Manifest::default() };
-    Ok((first, collection.publish(manifest, catalog())?))
+    let id = collection.fresh();
+    collection.place(&catalog_name(id), &catalog::encode(&catalog()))?;
+    let manifest = Manifest { segments: vec![first.clone()], catalogs: vec![id], ..Manifest::default() };
+    Ok((first, collection.publish(manifest)?))
 }
 
 #[test]
@@ -162,14 +164,16 @@ fn a_published_state_is_what_a_reader_sees() -> Tested {
     let kit = Kit::new();
     let collection = kit.open()?;
     assert_eq!(collection.snapshot().manifest(), &Manifest::default());
-    assert!(collection.snapshot().parts().is_empty() && collection.snapshot().catalog().is_empty());
+    assert!(collection.snapshot().parts().is_empty() && collection.snapshot().catalog().layers().is_empty());
     let (_, old) = published(&collection)?;
-    assert_eq!((old.manifest().number, old.manifest().next, old.parts().len()), (1, 1, 1));
+    assert_eq!((old.manifest().number, old.manifest().next, old.parts().len()), (1, 2, 1));
     assert_eq!(old.place(&ContentHash::of(b"# Two\nbeta")), Some((0, 1)));
     assert_eq!(old.place(&ContentHash::of(b"absent")), None);
-    assert_eq!(old.paths(&ContentHash::of(b"# One\nalpha")), ["a.md", "copy.md"]);
-    assert_eq!(old.paths(&ContentHash::of(b"absent")).len(), 0);
-    assert_eq!((old.position("b.md"), old.position("z.md")), (Some(1), None));
+    let io = collection.patient();
+    assert_eq!(old.catalog().holders(io, &ContentHash::of(b"# One\nalpha"))?, ["a.md", "copy.md"]);
+    assert_eq!(old.catalog().holders(io, &ContentHash::of(b"absent"))?.len(), 0);
+    let (found, absent) = (old.catalog().get(io, "b.md")?, old.catalog().get(io, "z.md")?);
+    assert_eq!((found, absent), (Some(held("b.md", "# Two\nbeta")), None));
     assert_eq!(collection.clock().now(), kit.clock.as_ref().now());
     let lines = old.parts().first().ok_or("part")?.opened.texts.lines(collection.patient(), 0, 1, 2)?;
     assert_eq!(lines, ["# One", "alpha"]);
@@ -188,25 +192,25 @@ fn a_later_state_keeps_what_readers_hold_and_a_restart_sweeps_the_rest() -> Test
     collection.place(&lex_name(orphan), b"being written")?;
     collection.place(&dead_name(first.id, 7), &packed(&[("rows", &dead.encode())]))?;
     let segments = vec![Segment { dead: Some(7), ..first.clone() }, second];
-    let next = collection.publish(Manifest { segments, ..old.manifest().clone() }, catalog())?;
+    let next = collection.publish(Manifest { segments, ..old.manifest().clone() })?;
     assert_eq!((next.manifest().number, next.parts().len()), (2, 2));
     let parts: Vec<u32> = next.parts().iter().map(|part| part.dead.count()).collect();
     assert_eq!(parts, [1, 0]);
     assert!(Arc::ptr_eq(&old.parts().first().ok_or("part")?.opened, &next.parts().first().ok_or("part")?.opened));
     let names = |files: &Memory| files.list(&kit.folder).map(|root| (root, files.list(&kit.folder.join("seg"))));
     let (root, segments) = names(&kit.files)?;
-    assert_eq!(root, ["MANIFEST-1", "MANIFEST-2", "seg"]);
+    assert_eq!(root, ["MANIFEST-1", "MANIFEST-2", "catalog", "seg"]);
     assert_eq!(segments?.len(), 6);
     drop(old);
-    let again = collection.publish(next.manifest().clone(), next.catalog().to_vec())?;
+    let again = collection.publish(next.manifest().clone())?;
     assert!(Arc::ptr_eq(&again.parts().first().ok_or("part")?.dead, &next.parts().first().ok_or("part")?.dead));
-    assert_eq!(kit.files.list(&kit.folder)?, ["MANIFEST-2", "MANIFEST-3", "seg"]);
+    assert_eq!(kit.files.list(&kit.folder)?, ["MANIFEST-2", "MANIFEST-3", "catalog", "seg"]);
     drop((collection, next, again));
     let reopened = kit.open()?;
-    assert_eq!(kit.files.list(&kit.folder)?, ["MANIFEST-3", "seg"]);
+    assert_eq!(kit.files.list(&kit.folder)?, ["MANIFEST-3", "catalog", "seg"]);
     assert_eq!(kit.files.list(&kit.folder.join("seg"))?.len(), 5);
     let snapshot = reopened.snapshot();
-    assert_eq!((snapshot.manifest().number, snapshot.parts().len(), snapshot.catalog().len()), (3, 2, 0));
+    assert_eq!((snapshot.manifest().number, snapshot.parts().len(), snapshot.catalog().layers().len()), (3, 2, 1));
     assert_eq!(snapshot.parts().first().ok_or("part")?.dead.count(), 1);
     assert_eq!(reopened.fresh(), orphan + 1);
     Ok(())
@@ -217,18 +221,17 @@ fn a_state_with_a_damaged_or_mismatched_file_is_refused() -> Tested {
     let kit = Kit::new();
     let collection = kit.open()?;
     let first = segment(&collection, &["alpha"])?;
-    let published =
-        collection.publish(Manifest { segments: vec![first.clone()], ..Manifest::default() }, Vec::new())?;
+    let published = collection.publish(Manifest { segments: vec![first.clone()], ..Manifest::default() })?;
     collection.place(&dead_name(first.id, 1), &packed(&[("rows", &RowSet::empty(first.rows + 1).encode())]))?;
     collection.place(&dead_name(first.id, 2), &packed(&[("rows", &[9])]))?;
     for version in [1, 2, 3] {
         let segments = vec![Segment { dead: Some(version), ..first.clone() }];
-        let refused = collection.publish(Manifest { segments, ..published.manifest().clone() }, Vec::new());
+        let refused = collection.publish(Manifest { segments, ..published.manifest().clone() });
         assert!(refused.is_err(), "version {version}");
     }
     assert_eq!(collection.snapshot().manifest().number, 1);
     let missing = vec![Segment { id: 99, rows: 1, ..Segment::default() }];
-    assert!(collection.publish(Manifest { segments: missing, ..Manifest::default() }, Vec::new()).is_err());
+    assert!(collection.publish(Manifest { segments: missing, ..Manifest::default() }).is_err());
     drop((collection, published));
     kit.files.damage(&kit.folder.join(lex_name(first.id)), 20);
     assert_eq!(kit.open().err(), Some(Failure::Damaged(kit.folder.join(lex_name(first.id)))));

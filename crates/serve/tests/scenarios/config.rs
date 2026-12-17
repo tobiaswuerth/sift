@@ -98,8 +98,10 @@ fn a_config_naming_a_folder_that_does_not_exist_syncs_to_a_failed_entry_not_a_pa
     let synced = sync(&engine, &[], Wait::Meaning)?;
     let one = synced.first().ok_or("one sync")?;
     assert_eq!(one.added, 0);
-    assert_eq!(one.failed.len(), 1, "{one:?}");
-    assert!(one.failed.first().is_some_and(|(_, reason)| reason.contains("is missing")), "{one:?}");
+    assert_eq!(one.state, "failed", "{one:?}");
+    let fault = one.fault.as_deref().unwrap_or_default();
+    assert!(fault.contains("its folder could not be listed, so nothing was changed"), "{one:?}");
+    assert!(fault.contains("is missing"), "{one:?}");
     Ok(())
 }
 

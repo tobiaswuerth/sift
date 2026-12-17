@@ -98,7 +98,9 @@ impl Run {
         let (seen, kept) = (locked(&self.seen), locked(&self.kept));
         let held = |path: &str| {
             let bounds = path.char_indices().filter(|(_, letter)| *letter == '/' || *letter == '#');
-            let kept_whole = bounds.filter_map(|(place, _)| path.get(..=place)).any(|prefix| kept.contains(prefix));
+            let prefixes = bounds.filter_map(|(place, _)| path.get(..=place));
+            // The empty prefix is the root folder's: kept when the root itself could not be listed.
+            let kept_whole = std::iter::once("").chain(prefixes).any(|prefix| kept.contains(prefix));
             kept_whole || seen.contains(&ContentHash::of(path.as_bytes()).short())
         };
         let mut gone = Vec::new();
