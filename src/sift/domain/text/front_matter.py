@@ -227,7 +227,7 @@ def _is_aside(line: str) -> bool:
 
 
 def _nested_under(current: tuple[Entry, list[str]] | None, line: str) -> str | None:
-    return current[0].key if current is not None and line[:1].isspace() else None
+    return current[0].key if current is not None and not current[1] and line[:1].isspace() else None
 
 
 def _is_nested_key(line: str) -> bool:

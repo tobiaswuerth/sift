@@ -198,6 +198,15 @@ def test_a_link_in_a_value_with_a_colon_below_its_key_belongs_to_that_key() -> N
     assert [(link.field, link.line, link.target) for link in front_matter_links(head)] == [("related", 3, "Target:Sub")]
 
 
+def test_a_link_on_a_line_no_item_of_a_list_takes_belongs_to_no_field() -> None:
+    head = front_matter("---\ntags:\n  - alpha\n  loose [[Faraway]]\n  - [[Near]]\n---\n")
+    assert head is not None
+    assert [(link.field, link.line, link.target) for link in front_matter_links(head)] == [
+        (None, 4, "Faraway"),
+        ("tags", 5, "Near"),
+    ]
+
+
 def test_a_link_in_a_continued_value_is_found_with_the_line_it_is_on() -> None:
     head = front_matter("---\ntitle: T\nrelated: first\n  see [[Anna]]\n---\n")
     assert head is not None
