@@ -176,8 +176,12 @@ impl Engine {
             let fault = broken.iter().find(|(name, _)| within(pointer, name)).map(|(_, reason)| reason.clone());
             let lines = match (distant, fault) {
                 (_, Some(reason)) => Err(reason),
-                (Some((name, remote)), None) => read_remote(name, remote, pointer, budget, self.options.deadline),
-                (None, None) => read(&scopes, pointer, budget, deadline).map_err(|refusal| refusal.to_string()),
+                (Some((name, remote)), None) => {
+                    read_remote((name, remote), pointer, (&reading.shape, budget), self.options.deadline)
+                }
+                (None, None) => {
+                    read(&scopes, pointer, (&reading.shape, budget), deadline).map_err(|refusal| refusal.to_string())
+                }
             };
             match lines {
                 Ok(lines) => {

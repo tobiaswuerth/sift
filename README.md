@@ -9,7 +9,7 @@ sift model ~/models/arctic-embed-l-v2     # optional: an embedding model for sea
 sift sync                                 # words at once, meaning as it is encoded; reports what changed
 sift search "tunnel client" vpn* -legacy  # spans that match, within --size characters; --also adds a phrasing
 sift search tunnel --where 'year >= 2024' # only documents whose fields pass
-sift read notes/it/vpn.md:41-67           # exactly those lines
+sift read notes/it/vpn.md:41-67           # exactly those lines; --outline for headings, --find TEXT for lines
 sift collections                          # what each collection holds
 sift status                               # stages, segments, the model, the doors
 sift mcp                                  # the four calls as an MCP server over stdin and stdout

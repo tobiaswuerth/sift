@@ -3,6 +3,8 @@ use std::time::Duration;
 use sift_sched::pool::alongside;
 use sift_search::answer::{Answer, Hit, Lines};
 
+use sift_search::read::Shape;
+
 use crate::call::{Call, Reading};
 use crate::home::Remote;
 use crate::http::{Posted, post};
@@ -91,14 +93,13 @@ fn taken<T>(queues: &mut [impl Iterator<Item = T>], mut take: impl FnMut(T)) {
 }
 
 pub(crate) fn read_remote(
-    name: &str,
-    remote: &Remote,
+    (name, remote): (&str, &Remote),
     pointer: &str,
-    size: usize,
+    (shape, size): (&Shape, usize),
     span: Duration,
 ) -> Result<Lines, String> {
     let asked = renamed(pointer, name, &remote.collection).ok_or_else(|| format!("`{pointer}` names no document"))?;
-    let call = Call::Read(Reading { pointers: vec![asked], size });
+    let call = Call::Read(Reading { pointers: vec![asked], size, shape: shape.clone() });
     let documents = replies::documents(&called(remote, &call, span + SLACK)?)?;
     if let Some((_, reason)) = documents.failed.into_iter().next() {
         return Err(reason);

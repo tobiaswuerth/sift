@@ -8,7 +8,7 @@ use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
 use sift_search::answer::{Answer, Lines, Refusal, Request, Scope};
-use sift_search::read::read;
+use sift_search::read::{Shape, read};
 use sift_search::search;
 use sift_store::disk::SystemClock;
 use sift_store::failure::Failure;
@@ -89,6 +89,11 @@ impl Kit {
     }
 
     pub fn read(&self, pointer: &str, size: usize) -> Result<Lines, Refusal> {
-        read(&self.scopes(), pointer, size, Deadline::within(self.clock.as_ref(), Duration::from_secs(30)))
+        read(
+            &self.scopes(),
+            pointer,
+            (&Shape::Lines, size),
+            Deadline::within(self.clock.as_ref(), Duration::from_secs(30)),
+        )
     }
 }

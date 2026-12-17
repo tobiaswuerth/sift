@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+pub use sift_search::read::Shape;
+
 pub const MOST_POINTERS: usize = 20;
 pub const DEFAULT_SIZE: usize = 4_000;
 pub const MOST_PATIENCE: Duration = Duration::from_hours(24);
@@ -25,6 +27,7 @@ pub struct Searched {
 pub struct Reading {
     pub pointers: Vec<String>,
     pub size: usize,
+    pub shape: Shape,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
