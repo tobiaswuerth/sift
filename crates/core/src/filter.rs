@@ -146,6 +146,9 @@ impl Tokens {
                     _ => Err(Unfiltered("a parenthesis is not closed".to_owned())),
                 }
             }
+            Some(Token::Word(key)) if ["and", "or"].iter().any(|word| key.eq_ignore_ascii_case(word)) => {
+                Err(Unfiltered(format!("`{key}` cannot start a test: name a field")))
+            }
             Some(Token::Word(key)) => self.test(key),
             Some(token) => Err(Unfiltered(format!("{} cannot start a test: name a field", shown(&token)))),
             None => Err(Unfiltered("it ends where a test was expected".to_owned())),
