@@ -29,6 +29,7 @@ class Answered:
     loosened: bool = False
     unheld: tuple[Notice, ...] = ()
     ranked_anew: bool = False
+    filled: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,8 +148,8 @@ def _unheld(kept: Sequence[Retrieved], request: Options) -> tuple[Notice, ...]:
 def shown_of(ranked: Sequence[Retrieved], request: Options, *, cut: bool, loosened: bool = False) -> Answered:
     kept = ranked[: request.wanted]
     found = presented(kept, request)
-    more = len(ranked) > request.offset + len(found) or (cut and len(ranked) >= request.wanted)
-    return Answered(found, cut, more, loosened, _unheld(kept, request))
+    more = len(ranked) > request.offset + len(found)
+    return Answered(found, cut, more, loosened, _unheld(kept, request), filled=len(ranked) >= request.wanted)
 
 
 def widened(wanted: int) -> int:
@@ -182,14 +183,15 @@ def result(stores: Open, answered: Answered, scored_by: ScoredBy, reached: Reach
     found = tuple(hit for chunk, hit in answered.found if owner(chunk) in live)
     searched, unsearched = len(stores.searching) + reached.searched, (*stores.unsearched, *reached.unsearched)
     left_out = (*stores.left_out, *answered.unheld)
+    partial = answered.cut or stores.cut or reached.cut
     return SearchResult(
         found,
         searched,
         unsearched,
-        partial=answered.cut or stores.cut or reached.cut,
+        partial=partial,
         ruled_out=stores.ruled_out + reached.ruled_out,
         left_out=left_out,
-        more=answered.more,
+        more=answered.more or (partial and answered.filled),
         loosened=answered.loosened,
         ranked_anew=answered.ranked_anew,
         scored_by=scored_by,

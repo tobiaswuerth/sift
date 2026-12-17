@@ -36,4 +36,4 @@ def test_a_search_whose_passages_all_belong_to_one_document_widens_no_further_th
 
         answered = hits.answered(stores, rank, request)
     assert (asked[-1], max(asked)) == (MOST_HITS + 1, MOST_HITS + 1)
-    assert ([hit.id for _, hit in answered.found], answered.cut, answered.more) == (["notes/one.md"], True, k == 1)
+    assert ([hit.id for _, hit in answered.found], answered.cut, answered.filled) == (["notes/one.md"], True, k == 1)
