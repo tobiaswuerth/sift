@@ -1,0 +1,200 @@
+use sift_core::filter::{Filter, Op, Unfiltered, filter};
+
+type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+fn test(key: &str, op: Op, value: &str) -> Filter {
+    Filter::Test { key: key.to_owned(), op, value: value.to_owned() }
+}
+
+fn refused(text: &str) -> Result<String, Box<dyn std::error::Error>> {
+    match filter(text) {
+        Err(Unfiltered(why)) => Ok(why),
+        Ok(parsed) => Err(format!("{text:?} was read as {parsed:?}").into()),
+    }
+}
+
+#[test]
+fn each_comparison_operator_makes_its_test() -> Outcome {
+    assert_eq!(filter("year = 2024")?, test("year", Op::Is, "2024"));
+    assert_eq!(filter("year<2024")?, test("year", Op::Below, "2024"));
+    assert_eq!(filter("year <= 2024")?, test("year", Op::AtMost, "2024"));
+    assert_eq!(filter("year>2024")?, test("year", Op::Above, "2024"));
+    assert_eq!(filter("year >=2024")?, test("year", Op::AtLeast, "2024"));
+    Ok(())
+}
+
+#[test]
+fn not_equal_is_the_negation_of_equal() -> Outcome {
+    let expected = Filter::Not(Box::new(test("type", Op::Is, "note")));
+    assert_eq!(filter("type != note")?, expected);
+    assert_eq!(filter("type!=note")?, expected);
+    Ok(())
+}
+
+#[test]
+fn a_bare_field_name_tests_for_presence() -> Outcome {
+    assert_eq!(filter("author")?, Filter::Has("author".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn quoted_values_may_hold_spaces_and_operators() -> Outcome {
+    assert_eq!(filter("title = \"a b = c (d)\"")?, test("title", Op::Is, "a b = c (d)"));
+    assert_eq!(filter("title = \"\"")?, test("title", Op::Is, ""));
+    Ok(())
+}
+
+#[test]
+fn values_are_folded_and_trimmed() -> Outcome {
+    assert_eq!(filter("city = Zürich")?, test("city", Op::Is, "zurich"));
+    assert_eq!(filter("city = \"  CAFÉ \"")?, test("city", Op::Is, "cafe"));
+    Ok(())
+}
+
+#[test]
+fn keys_keep_their_case() -> Outcome {
+    assert_eq!(filter("Year = 1")?, test("Year", Op::Is, "1"));
+    Ok(())
+}
+
+#[test]
+fn and_binds_tighter_than_or() -> Outcome {
+    let expected = Filter::Any(vec![
+        Filter::All(vec![Filter::Has("a".to_owned()), Filter::Has("b".to_owned())]),
+        Filter::Has("c".to_owned()),
+    ]);
+    assert_eq!(filter("a and b or c")?, expected);
+    let expected = Filter::Any(vec![
+        Filter::Has("a".to_owned()),
+        Filter::All(vec![Filter::Has("b".to_owned()), Filter::Has("c".to_owned())]),
+    ]);
+    assert_eq!(filter("a or b and c")?, expected);
+    Ok(())
+}
+
+#[test]
+fn parentheses_group() -> Outcome {
+    let expected = Filter::All(vec![
+        Filter::Any(vec![Filter::Has("a".to_owned()), Filter::Has("b".to_owned())]),
+        Filter::Has("c".to_owned()),
+    ]);
+    assert_eq!(filter("(a or b) and c")?, expected);
+    assert_eq!(filter("((a))")?, Filter::Has("a".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn the_keywords_are_read_in_any_case() -> Outcome {
+    let expected = Filter::Any(vec![
+        Filter::All(vec![Filter::Has("a".to_owned()), Filter::Not(Box::new(Filter::Has("b".to_owned())))]),
+        Filter::Has("c".to_owned()),
+    ]);
+    assert_eq!(filter("a AND Not b Or c")?, expected);
+    assert_eq!(filter("a and not b or c")?, expected);
+    Ok(())
+}
+
+#[test]
+fn not_applies_to_the_next_test_or_group_and_nests() -> Outcome {
+    let inner = Filter::Has("a".to_owned());
+    assert_eq!(filter("not not a")?, Filter::Not(Box::new(Filter::Not(Box::new(inner)))));
+    let group = Filter::Any(vec![Filter::Has("a".to_owned()), Filter::Has("b".to_owned())]);
+    assert_eq!(filter("not (a or b)")?, Filter::Not(Box::new(group)));
+    Ok(())
+}
+
+#[test]
+fn a_quoted_keyword_is_a_value_not_an_operator() -> Outcome {
+    assert_eq!(filter("kind = \"and\"")?, test("kind", Op::Is, "and"));
+    Ok(())
+}
+
+#[test]
+fn an_unclosed_quote_is_refused() -> Outcome {
+    assert_eq!(refused("title = \"abc")?, "a quote is not closed");
+    Ok(())
+}
+
+#[test]
+fn a_lone_exclamation_mark_is_refused() -> Outcome {
+    assert_eq!(refused("a ! b")?, "a lone ! is no operator: write !=");
+    assert_eq!(refused("a !")?, "a lone ! is no operator: write !=");
+    Ok(())
+}
+
+#[test]
+fn an_operator_without_a_value_is_refused_naming_the_field() -> Outcome {
+    assert_eq!(refused("year >=")?, "`year >=` lacks a value");
+    assert_eq!(refused("(year <)")?, "`year <` lacks a value");
+    Ok(())
+}
+
+#[test]
+fn a_stray_token_is_refused_naming_it() -> Outcome {
+    assert_eq!(refused("a b")?, "`b` was not expected");
+    assert_eq!(refused("a )")?, "`)` was not expected");
+    assert_eq!(refused("a = 1 \"x\"")?, "\"x\" was not expected");
+    Ok(())
+}
+
+#[test]
+fn a_token_that_cannot_start_a_test_is_refused() -> Outcome {
+    assert_eq!(refused("= 3")?, "`=` cannot start a test: name a field");
+    assert_eq!(refused("\"x\"")?, "\"x\" cannot start a test: name a field");
+    assert_eq!(refused(")")?, "`)` cannot start a test: name a field");
+    Ok(())
+}
+
+#[test]
+fn an_unclosed_parenthesis_is_refused() -> Outcome {
+    assert_eq!(refused("(a or b")?, "a parenthesis is not closed");
+    assert_eq!(refused("(")?, "it ends where a test was expected");
+    Ok(())
+}
+
+#[test]
+fn empty_text_and_a_dangling_keyword_are_refused() -> Outcome {
+    assert_eq!(refused("")?, "it ends where a test was expected");
+    assert_eq!(refused("   ")?, "it ends where a test was expected");
+    assert_eq!(refused("a and")?, "it ends where a test was expected");
+    assert_eq!(refused("or a")?, "`or` cannot start a test: name a field");
+    assert_eq!(refused("AND x = 1")?, "`AND` cannot start a test: name a field");
+    Ok(())
+}
+
+#[test]
+fn a_refusal_reads_as_advice() -> Outcome {
+    let Err(error) = filter("a b") else { return Err("a b was accepted".into()) };
+    let shown = error.to_string();
+    assert!(shown.starts_with("the filter cannot be read: `b` was not expected"), "{shown}");
+    assert!(shown.contains("year >= 2024"), "{shown}");
+    Ok(())
+}
+
+#[test]
+fn a_filter_of_thirty_two_tests_is_read_and_one_of_thirty_three_is_refused() -> Outcome {
+    let tests =
+        |count: usize| (0..count).map(|number| format!("f{number} = {number}")).collect::<Vec<_>>().join(" or ");
+    assert!(filter(&tests(32)).is_ok());
+    assert_eq!(refused(&tests(33))?, "it holds more than 32 tests");
+    Ok(())
+}
+
+#[test]
+fn a_filter_nested_sixteen_deep_is_read_and_seventeen_deep_is_refused() -> Outcome {
+    let nested = |depth: usize| format!("{}x{}", "(".repeat(depth), ")".repeat(depth));
+    let negated = |depth: usize| format!("{}x", "not ".repeat(depth));
+    assert!(filter(&nested(16)).is_ok() && filter(&negated(16)).is_ok());
+    assert_eq!(refused(&nested(17))?, "it nests more than 16 levels deep");
+    assert_eq!(refused(&negated(17))?, "it nests more than 16 levels deep");
+    assert_eq!(refused(&nested(5000))?, "it nests more than 16 levels deep");
+    Ok(())
+}
+
+#[test]
+fn a_filter_of_a_hundred_tests_is_refused_and_a_short_one_is_not() -> Outcome {
+    let join = |count: usize| (0..count).map(|number| format!("f{number}")).collect::<Vec<_>>().join(" or ");
+    assert!(filter(&join(10)).is_ok());
+    assert_eq!(refused(&join(100))?, "it holds more than 32 tests");
+    Ok(())
+}

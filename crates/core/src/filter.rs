@@ -4,6 +4,7 @@ use std::fmt;
 use crate::words::folded;
 
 const MOST_TESTS: usize = 32;
+const MOST_DEPTH: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
@@ -45,12 +46,9 @@ enum Token {
 
 pub fn filter(text: &str) -> Result<Filter, Unfiltered> {
     let tokens = tokens(text)?;
-    if tokens.iter().filter(|token| matches!(token, Token::Op(_) | Token::Word(_))).count() > MOST_TESTS * 3 {
-        return Err(Unfiltered(format!("it holds more than {MOST_TESTS} tests")));
-    }
-    let mut reader = Tokens { tokens, at: 0 };
+    let mut reader = Tokens { list: tokens, at: 0, tests: 0, depth: 0 };
     let filter = reader.any()?;
-    match reader.tokens.get(reader.at) {
+    match reader.list.get(reader.at) {
         None => Ok(filter),
         Some(token) => Err(Unfiltered(format!("{} was not expected", shown(token)))),
     }
@@ -101,19 +99,21 @@ fn shown(token: &Token) -> String {
 }
 
 struct Tokens {
-    tokens: Vec<Token>,
+    list: Vec<Token>,
     at: usize,
+    tests: usize,
+    depth: usize,
 }
 
 impl Tokens {
     fn next(&mut self) -> Option<Token> {
-        let token = self.tokens.get(self.at).cloned();
+        let token = self.list.get(self.at).cloned();
         self.at += usize::from(token.is_some());
         token
     }
 
     fn keyword(&mut self, wanted: &str) -> bool {
-        let found = matches!(self.tokens.get(self.at), Some(Token::Word(word)) if word.eq_ignore_ascii_case(wanted));
+        let found = matches!(self.list.get(self.at), Some(Token::Word(word)) if word.eq_ignore_ascii_case(wanted));
         self.at += usize::from(found);
         found
     }
@@ -134,13 +134,26 @@ impl Tokens {
         Ok(if all.len() == 1 { all.remove(0) } else { Filter::All(all) })
     }
 
+    fn deeper(&mut self) -> Result<(), Unfiltered> {
+        self.depth += 1;
+        if self.depth > MOST_DEPTH {
+            return Err(Unfiltered(format!("it nests more than {MOST_DEPTH} levels deep")));
+        }
+        Ok(())
+    }
+
     fn not(&mut self) -> Result<Filter, Unfiltered> {
         if self.keyword("not") {
-            return Ok(Filter::Not(Box::new(self.not()?)));
+            self.deeper()?;
+            let inner = self.not()?;
+            self.depth -= 1;
+            return Ok(Filter::Not(Box::new(inner)));
         }
         match self.next() {
             Some(Token::Open) => {
+                self.deeper()?;
                 let inner = self.any()?;
+                self.depth -= 1;
                 match self.next() {
                     Some(Token::Close) => Ok(inner),
                     _ => Err(Unfiltered("a parenthesis is not closed".to_owned())),
@@ -156,7 +169,11 @@ impl Tokens {
     }
 
     fn test(&mut self, key: String) -> Result<Filter, Unfiltered> {
-        let Some(Token::Op(op)) = self.tokens.get(self.at).cloned() else { return Ok(Filter::Has(key)) };
+        self.tests += 1;
+        if self.tests > MOST_TESTS {
+            return Err(Unfiltered(format!("it holds more than {MOST_TESTS} tests")));
+        }
+        let Some(Token::Op(op)) = self.list.get(self.at).cloned() else { return Ok(Filter::Has(key)) };
         self.at += 1;
         let Some(Token::Word(value) | Token::Quoted(value)) = self.next() else {
             return Err(Unfiltered(format!("`{key} {op}` lacks a value")));

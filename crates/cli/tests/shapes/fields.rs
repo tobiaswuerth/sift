@@ -1,0 +1,90 @@
+use std::fs;
+
+use serde_json::{Value, json};
+
+use crate::common::{Tested, at, hits, json, refused, sandbox, sift, text};
+
+fn filled() -> Result<crate::common::Sandbox, Box<dyn std::error::Error>> {
+    let kit = sandbox()?;
+    let pairs = [("a.md", "2020", "note"), ("b.md", "2024", "memo")];
+    for (name, year, kind) in pairs {
+        fs::write(kit.notes.join(name), format!("---\nyear: {year}\ntype: {kind}\n---\nthe gull cries\n"))?;
+    }
+    fs::write(kit.notes.join("c.md"), "the gull has no fields\n")?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    Ok(kit)
+}
+
+fn paths(answer: &Value) -> Vec<String> {
+    let mut found: Vec<String> =
+        hits(answer).iter().map(|at| at.rsplit_once(':').map_or(at.as_str(), |(path, _)| path).to_owned()).collect();
+    found.sort_unstable();
+    found
+}
+
+#[test]
+fn search_with_where_returns_only_documents_whose_fields_pass() -> Tested {
+    let kit = filled()?;
+    let found = json(&sift(&kit.home, &["search", "gull", "--where", "year >= 2022"])?)?;
+    assert_eq!(paths(&found), ["notes/b.md"]);
+    let found = json(&sift(&kit.home, &["search", "gull", "--where", "not year"])?)?;
+    assert_eq!(paths(&found), ["notes/c.md"]);
+    let all = json(&sift(&kit.home, &["search", "gull"])?)?;
+    assert_eq!(paths(&all), ["notes/a.md", "notes/b.md", "notes/c.md"]);
+    Ok(())
+}
+
+#[test]
+fn a_where_naming_no_held_field_exits_one_naming_the_field_and_the_held_ones() -> Tested {
+    let kit = filled()?;
+    let output = sift(&kit.home, &["search", "gull", "--where", "author = ann"])?;
+    let (code, said) = refused(&output);
+    assert_eq!(code, Some(1));
+    assert!(said.contains("`author`") && said.contains("they hold: type, year"), "{said}");
+    Ok(())
+}
+
+#[test]
+fn a_where_that_cannot_be_read_exits_one_with_advice() -> Tested {
+    let kit = filled()?;
+    let output = sift(&kit.home, &["search", "gull", "--where", "year >="])?;
+    let (code, said) = refused(&output);
+    assert_eq!(code, Some(1));
+    assert!(said.contains("the filter cannot be read: `year >=` lacks a value"), "{said}");
+    Ok(())
+}
+
+#[test]
+fn collections_lists_the_fields_with_kind_common_values_and_count() -> Tested {
+    let kit = filled()?;
+    let listed = json(&sift(&kit.home, &["collections"])?)?;
+    let fields = at(&listed, "/collections/0/fields");
+    let expected = json!([
+        { "name": "type", "kind": "text", "common": ["memo", "note"], "values": 2 },
+        { "name": "year", "kind": "number", "common": ["2020", "2024"], "values": 2 },
+    ]);
+    assert_eq!(fields, expected);
+    Ok(())
+}
+
+#[test]
+fn a_sync_counts_every_failure_and_lists_the_first_hundred_by_path() -> Tested {
+    let kit = sandbox()?;
+    fs::create_dir_all(kit.notes.join("bad"))?;
+    for number in 0..120 {
+        fs::write(kit.notes.join(format!("bad/b{number:03}.jsonl")), "{\n")?;
+    }
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    let output = sift(&kit.home, &["sync", "--wait", "words"])?;
+    assert_eq!(output.status.code(), Some(1), "a sync with failures exits with one");
+    let synced: Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(at(&synced, "/synced/0/failures"), json!(120));
+    let failed = at(&synced, "/synced/0/failed");
+    let listed = failed.as_array().ok_or("a list of failures")?;
+    assert_eq!(listed.len(), 100);
+    assert_eq!(at(&failed, "/0/path"), json!("bad/b000.jsonl"));
+    assert_eq!(at(&failed, "/99/path"), json!("bad/b099.jsonl"));
+    assert_eq!(at(&synced, "/synced/0/added"), json!(2));
+    Ok(())
+}
