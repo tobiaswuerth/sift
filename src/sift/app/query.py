@@ -119,9 +119,15 @@ def gathered(stores: Open, query: Floats | None, asked: HybridAsked, wanted: int
 
 
 def _values(value: FieldValue) -> list[str]:
-    if isinstance(value, (list, tuple)):
-        return [text for each in value for text in _values(each)]
-    return [] if value is None or isinstance(value, dict) else [str(value)]
+    texts: list[str] = []
+    todo = [value]
+    while todo:
+        item = todo.pop()
+        if isinstance(item, list):
+            todo.extend(reversed(item))
+        elif item is not None and not isinstance(item, dict):
+            texts.append(str(item))
+    return texts
 
 
 @dataclass(eq=False, frozen=True, slots=True)
