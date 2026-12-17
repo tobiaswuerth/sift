@@ -29,7 +29,7 @@ from sift.app.moving import move
 from sift.app.query import query
 from sift.app.search import search
 from sift.app.vsearch import vsearch
-from sift.storage.catalog import known_collections
+from sift.storage.catalog import known_collections, owed_to
 from sift.storage.store import READ_ONLY_REMEDY
 from sift.storage.writer import sole_writer
 from tests.files import write
@@ -88,6 +88,22 @@ def test_a_store_open_elsewhere_when_its_collection_is_removed_is_deleted_by_the
     assert diary.store.exists()
     indexed(home)
     assert not diary.store.exists()
+
+
+def test_a_store_whose_folder_is_gone_when_its_collection_is_removed_is_deleted_once_the_folder_is_back(
+    home: Path, tmp_path: Path
+) -> None:
+    (diary,) = [one for one in known_collections(home) if one.name == "diary"]
+    away = tmp_path / "unplugged"
+    diary.store.parent.rename(away)
+    removed = remove(home, RemoveCollection("diary"))
+    assert removed.left == (str(diary.store),)
+    assert owed_to(home, diary.id) == (diary.store,)
+    away.rename(diary.store.parent)
+    assert diary.store.exists()
+    indexed(home)
+    assert not diary.store.exists()
+    assert owed_to(home, diary.id) == ()
 
 
 def test_a_store_left_by_removing_the_last_collection_is_deleted_by_the_next_index(home: Path) -> None:
