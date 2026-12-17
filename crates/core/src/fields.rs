@@ -26,7 +26,12 @@ pub fn front(text: &str) -> Vec<(String, String)> {
     }
     let mut fields = Vec::new();
     let mut listing: Option<String> = None;
-    for line in lines.take_while(|line| !matches!(line.trim_end(), "---" | "...")) {
+    let mut closed = false;
+    for line in lines {
+        if matches!(line.trim_end(), "---" | "...") {
+            closed = true;
+            break;
+        }
         if let (Some(key), Some(item)) = (&listing, line.trim_start().strip_prefix("- ")) {
             fields.push((key.clone(), unquoted(item)));
             continue;
@@ -42,7 +47,7 @@ pub fn front(text: &str) -> Vec<(String, String)> {
             None => fields.push((key.to_owned(), unquoted(value))),
         }
     }
-    kept(fields)
+    if closed { kept(fields) } else { Vec::new() }
 }
 
 #[must_use]

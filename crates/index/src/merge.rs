@@ -96,7 +96,9 @@ fn copied(io: Io<'_>, part: &Part, content: u32, texts: &mut TextWriter) -> Resu
     let lines = opened.lines(io, content, 1, opened.length(content))?;
     let blocks: Vec<Block> = opened.marks(content).iter().map(|mark| mark.block).collect();
     let hash = opened.hash(content).unwrap_or_default();
-    texts.add(&hash, &Converted::laid(&lines.join("\n")).blocked(blocks));
+    // Every line ends in a newline, so that a last empty line stays a line.
+    let text: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();
+    texts.add(&hash, &Converted::laid(&text).blocked(blocks));
     Ok(())
 }
 
