@@ -43,25 +43,29 @@ pub fn merges(collection: &Arc<Collection>) -> Result<u64, Failure> {
 
 fn due(snapshot: &Snapshot) -> Option<Vec<usize>> {
     let parts = snapshot.parts();
-    let whole = |part: &Part| {
-        let encoded = covered(&part.vectors);
-        encoded == 0 && part.vectors.is_empty() || encoded == part.opened.lexicon.rows()
-    };
     let live = |part: &Part| part.opened.lexicon.rows() - part.dead.count();
-    let wasteful = parts.iter().position(|part| whole(part) && part.dead.count() * DEAD_SHARE > part.dead.rows());
+    let wasteful =
+        parts.iter().position(|part| kind(part).is_some() && part.dead.count() * DEAD_SHARE > part.dead.rows());
     if let Some(number) = wasteful {
         return Some(vec![number]);
     }
-    let tier = |part: &Part| live(part).bit_width() / 3;
-    let open: Vec<(usize, u32)> = parts
+    let open: Vec<(usize, (u32, bool))> = parts
         .iter()
         .enumerate()
-        .filter(|(_, part)| whole(part) && live(part) < FINAL)
-        .map(|(number, part)| (number, tier(part)))
+        .filter(|(_, part)| live(part) < FINAL)
+        .filter_map(|(number, part)| Some((number, (live(part).bit_width() / 3, kind(part)?))))
         .collect();
-    let tiers = open.iter().map(|(_, tier)| *tier);
-    tiers.clone().find_map(|wanted| {
-        let alike: Vec<usize> = open.iter().filter(|(_, tier)| *tier == wanted).map(|(number, _)| *number).collect();
+    open.iter().find_map(|(_, wanted)| {
+        let alike: Vec<usize> = open.iter().filter(|(_, class)| class == wanted).map(|(number, _)| *number).collect();
         (alike.len() >= FAN).then(|| alike.into_iter().take(FAN).collect())
     })
+}
+
+/// Whether every row of a segment is encoded (`true`) or none is (`false`); a segment partly encoded is not merged,
+/// and segments of the two kinds are never merged together, so that no vector is lost.
+fn kind(part: &Part) -> Option<bool> {
+    if part.vectors.is_empty() {
+        return Some(false);
+    }
+    (covered(&part.vectors) == part.opened.lexicon.rows()).then_some(true)
 }
