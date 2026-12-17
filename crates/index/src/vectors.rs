@@ -35,13 +35,18 @@ pub fn alike(query: &[f32], code: &[i8]) -> f32 {
 
 #[must_use]
 pub fn vectored(first: u32, width: u32, vectors: &[Vec<f32>]) -> Vec<u8> {
-    let mut head = Writer::default();
-    for number in [first, thin(vectors.len()), width] {
-        head.number(u64::from(number));
-    }
     let signs: Vec<u8> = vectors.iter().flat_map(|vector| bits(vector)).collect();
     let codes: Vec<u8> = vectors.iter().flat_map(|vector| code(vector)).map(i8::cast_unsigned).collect();
-    packed(&[("head", &head.finish()), ("bits", &signs), ("codes", &codes)])
+    coded(first, (thin(vectors.len()), width), &signs, &codes)
+}
+
+#[must_use]
+pub fn coded(first: u32, (rows, width): (u32, u32), signs: &[u8], codes: &[u8]) -> Vec<u8> {
+    let mut head = Writer::default();
+    for number in [first, rows, width] {
+        head.number(u64::from(number));
+    }
+    packed(&[("head", &head.finish()), ("bits", signs), ("codes", codes)])
 }
 
 pub struct Vectors {
@@ -70,6 +75,11 @@ impl Vectors {
     pub fn bits(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<u8>, Failure> {
         let stride = wide(self.stride());
         self.container.read(io, "bits", u64::from(rows.start) * stride..u64::from(rows.end) * stride)
+    }
+
+    /// Every row's sign bits and codes, as stored.
+    pub fn whole(&self, io: Io<'_>) -> Result<(Vec<u8>, Vec<u8>), Failure> {
+        Ok((self.container.whole(io, "bits")?, self.container.whole(io, "codes")?))
     }
 
     pub fn code(&self, io: Io<'_>, row: u32) -> Result<Vec<i8>, Failure> {

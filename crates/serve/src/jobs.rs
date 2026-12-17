@@ -11,6 +11,7 @@ use sift_sched::chain::Report as Stage;
 use sift_sched::pool::{Pool, spawned};
 use sift_sync::folder::Folder;
 use sift_sync::meaning::encoded;
+use sift_sync::merge::merges;
 use sift_sync::{Plan, ROOMS, Report, sync};
 
 use crate::call::Wait;
@@ -114,18 +115,28 @@ impl Jobs {
             "encoding".clone_into(&mut job.synced.state);
         });
         if !order.models.set() {
-            return self.ended(&order.name, |_| {});
+            return self.merged(order);
         }
         let meaning = order.models.encoder(LOADING).and_then(|encoder| {
             encoded(&order.pool, &order.collection, &encoder, ATTACH).map_err(|failure| failure.to_string())
         });
-        self.ended(&order.name, |job| match meaning {
+        self.update(&order.name, |job| match meaning {
             Ok(meaning) => {
                 job.synced.encoded = meaning.encoded;
                 job.synced.fault = meaning.failed.map(|reason| format!("meaning: {reason}"));
                 job.stages.extend(meaning.stages);
             }
             Err(reason) => job.synced.fault = Some(format!("meaning: {reason}")),
+        });
+        self.merged(order);
+    }
+
+    fn merged(&self, order: &Order) {
+        let fault = locked(&self.held).get(&order.name).and_then(|job| job.synced.fault.clone());
+        self.update(&order.name, |job| "merging segments".clone_into(&mut job.synced.state));
+        let merged = merges(&order.collection);
+        self.ended(&order.name, |job| {
+            job.synced.fault = fault.or_else(|| merged.err().map(|failure| format!("merging: {failure}")));
         });
     }
 

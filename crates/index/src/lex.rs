@@ -16,17 +16,26 @@ pub struct Row {
 #[must_use]
 pub fn lexed(rows: Vec<Row>) -> Vec<u8> {
     let mut lists: HashMap<String, Vec<(u32, u8)>> = HashMap::new();
-    let mut table = Writer::default();
-    table.number(wide(rows.len()));
+    let mut places = Vec::with_capacity(rows.len());
     for (number, row) in rows.into_iter().enumerate() {
-        for value in [row.content, row.first_line, row.last_line] {
-            table.number(u64::from(value));
-        }
+        places.push((row.content, row.first_line, row.last_line));
         for (term, impact) in row.terms {
             lists.entry(term).or_default().push((thin(number), impact));
         }
     }
-    let mut terms: Vec<(String, Vec<(u32, u8)>)> = lists.into_iter().collect();
+    written(&places, lists.into_iter().collect())
+}
+
+/// The word index of rows given by their places and, for each term, its rows in order with their impacts.
+#[must_use]
+pub fn written(places: &[(u32, u32, u32)], mut terms: Vec<(String, Vec<(u32, u8)>)>) -> Vec<u8> {
+    let mut table = Writer::default();
+    table.number(wide(places.len()));
+    for (content, first_line, last_line) in places {
+        for value in [*content, *first_line, *last_line] {
+            table.number(u64::from(value));
+        }
+    }
     terms.sort_unstable_by(|one, other| one.0.cmp(&other.0));
     let (mut dictionary, mut heads, mut hits) = (Writer::default(), Writer::default(), Writer::default());
     dictionary.number(wide(terms.len()));

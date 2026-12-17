@@ -1,6 +1,7 @@
 pub mod convert;
 pub mod folder;
 pub mod meaning;
+pub mod merge;
 mod publish;
 pub mod records;
 mod run;
