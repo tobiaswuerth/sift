@@ -1,14 +1,21 @@
-use std::collections::BTreeMap;
+use std::collections::VecDeque;
+use std::ops::Range;
 use std::path::Path;
+use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
-use sift_core::num::wide;
+use sift_core::num::{far, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::container::{Container, packed};
 use crate::failure::Failure;
 use crate::files::Io;
-use crate::manifest::{Manifest, catalog_name};
+use crate::manifest::catalog_name;
+
+const BLOCK: usize = 128;
+const HASHED: usize = 256;
+const FAN: usize = 4;
+const MOST_LAYERS: usize = 32;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
@@ -41,39 +48,85 @@ pub struct Entry {
     pub state: State,
 }
 
-#[must_use]
-pub fn encode(entries: &[Entry]) -> Vec<u8> {
-    let mut writer = Writer::default();
-    writer.number(wide(entries.len()));
-    for entry in entries {
-        writer.text(&entry.path);
-        match &entry.state {
-            State::Gone => writer.byte(0),
-            State::Held { size, changed, content } => {
-                writer.byte(if content.is_some() { 1 } else { 2 });
-                writer.number(*size);
-                writer.number(*changed);
-                writer.raw(content.as_ref().map_or(&[][..], |content| content.bytes().as_slice()));
-            }
-            State::Failed { size, changed, reason } => {
-                writer.byte(3);
-                writer.number(*size);
-                writer.number(*changed);
-                writer.text(reason);
-            }
-        }
-    }
-    packed(&[("rows", &writer.finish())])
+struct Block {
+    first: Box<str>,
+    range: Range<u64>,
+    start: u64,
 }
 
-pub fn decode(rows: &[u8]) -> Result<Vec<Entry>, Damaged> {
-    let mut reader = Reader::new(rows);
-    let mut entries = Vec::new();
-    for _ in 0..reader.number()? {
-        let path = reader.text()?.to_owned();
-        entries.push(Entry { path, state: state(&mut reader)? });
+struct Hashed {
+    first: ContentHash,
+    range: Range<u64>,
+}
+
+/// One immutable catalog file: its rows sorted by path in blocks, and its contents sorted by hash; only the heads of
+/// the blocks stay in memory.
+pub struct Layer {
+    pub id: u64,
+    pub rows: u64,
+    container: Container,
+    blocks: Vec<Block>,
+    hashed: Vec<Hashed>,
+}
+
+#[must_use]
+pub fn encode(entries: &[Entry]) -> Vec<u8> {
+    let (mut rows, mut blocks, mut pairs) = (Writer::default(), Writer::default(), Vec::new());
+    blocks.number(wide(entries.len().div_ceil(BLOCK)));
+    for (number, group) in entries.chunks(BLOCK).enumerate() {
+        let start = rows.written();
+        for entry in group {
+            row(&mut rows, entry);
+        }
+        blocks.text(group.first().map_or("", |entry| entry.path.as_str()));
+        blocks.number(start);
+        blocks.number(rows.written() - start);
+        blocks.number(wide(number * BLOCK));
     }
-    if reader.is_empty() { Ok(entries) } else { Err(Damaged) }
+    for (ordinal, entry) in entries.iter().enumerate() {
+        pairs.extend(entry.state.content().map(|content| (*content, wide(ordinal))));
+    }
+    pairs.sort_unstable();
+    let (mut contents, mut heads) = (Writer::default(), Writer::default());
+    heads.number(wide(pairs.len().div_ceil(HASHED)));
+    for group in pairs.chunks(HASHED) {
+        let start = contents.written();
+        for (content, ordinal) in group {
+            contents.raw(content.bytes());
+            contents.number(*ordinal);
+        }
+        heads.raw(group.first().map_or(&[0; 32], |(content, _)| content.bytes()));
+        heads.number(start);
+        heads.number(contents.written() - start);
+    }
+    let mut counts = Writer::default();
+    counts.number(wide(entries.len()));
+    packed(&[
+        ("counts", &counts.finish()),
+        ("rows", &rows.finish()),
+        ("blocks", &blocks.finish()),
+        ("contents", &contents.finish()),
+        ("content-blocks", &heads.finish()),
+    ])
+}
+
+fn row(writer: &mut Writer, entry: &Entry) {
+    writer.text(&entry.path);
+    match &entry.state {
+        State::Gone => writer.byte(0),
+        State::Held { size, changed, content } => {
+            writer.byte(if content.is_some() { 1 } else { 2 });
+            writer.number(*size);
+            writer.number(*changed);
+            writer.raw(content.as_ref().map_or(&[][..], |content| content.bytes().as_slice()));
+        }
+        State::Failed { size, changed, reason } => {
+            writer.byte(3);
+            writer.number(*size);
+            writer.number(*changed);
+            writer.text(reason);
+        }
+    }
 }
 
 fn state(reader: &mut Reader<'_>) -> Result<State, Damaged> {
@@ -93,22 +146,214 @@ fn state(reader: &mut Reader<'_>) -> Result<State, Damaged> {
     }
 }
 
-#[must_use]
-pub fn merged(layers: impl IntoIterator<Item = Vec<Entry>>) -> Vec<Entry> {
-    let mut newest: BTreeMap<String, State> = BTreeMap::new();
-    for entry in layers.into_iter().flatten() {
-        newest.insert(entry.path, entry.state);
+impl Layer {
+    pub fn open(io: Io<'_>, folder: &Path, id: u64) -> Result<Self, Failure> {
+        let container = Container::open(io, &folder.join(catalog_name(id)))?;
+        let read = |tag: &str| container.whole(io, tag);
+        let (counts, blocks, heads) = (read("counts")?, read("blocks")?, read("content-blocks")?);
+        let lengths = (container.length("rows"), container.length("contents"));
+        let (rows, blocks, hashed) = heads_of(&counts, &blocks, &heads, lengths).map_err(|_| container.damaged())?;
+        Ok(Self { id, rows, container, blocks, hashed })
     }
-    let live = newest.into_iter().filter(|(_, state)| *state != State::Gone);
-    live.map(|(path, state)| Entry { path, state }).collect()
+
+    fn block(&self, io: Io<'_>, number: usize) -> Result<Vec<Entry>, Failure> {
+        let Some(block) = self.blocks.get(number) else { return Ok(Vec::new()) };
+        let bytes = self.container.read(io, "rows", block.range.clone())?;
+        let mut reader = Reader::new(&bytes);
+        let mut entries = Vec::new();
+        while !reader.is_empty() {
+            let path = reader.text().map_err(|_| self.container.damaged())?.to_owned();
+            entries.push(Entry { path, state: state(&mut reader).map_err(|_| self.container.damaged())? });
+        }
+        Ok(entries)
+    }
+
+    fn found(&self, io: Io<'_>, path: &str) -> Result<Option<Entry>, Failure> {
+        let Some(number) = self.blocks.partition_point(|block| &*block.first <= path).checked_sub(1) else {
+            return Ok(None);
+        };
+        Ok(self.block(io, number)?.into_iter().find(|entry| entry.path == path))
+    }
+
+    fn holding(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<String>, Failure> {
+        let first = self.hashed.partition_point(|head| head.first < *content).saturating_sub(1);
+        let mut ordinals = Vec::new();
+        for head in self.hashed.iter().skip(first).take_while(|head| head.first <= *content) {
+            let bytes = self.container.read(io, "contents", head.range.clone())?;
+            let mut reader = Reader::new(&bytes);
+            while !reader.is_empty() {
+                let held = reader.raw(32).map_err(|_| self.container.damaged())?;
+                let ordinal = reader.number().map_err(|_| self.container.damaged())?;
+                if held == content.bytes() {
+                    ordinals.push(ordinal);
+                }
+            }
+        }
+        let mut paths = Vec::new();
+        for ordinal in ordinals {
+            let number = self.blocks.partition_point(|block| block.start <= ordinal).saturating_sub(1);
+            let start = self.blocks.get(number).map_or(0, |block| block.start);
+            let entries = self.block(io, number)?;
+            paths.extend(entries.into_iter().nth(far(ordinal - start)).map(|entry| entry.path));
+        }
+        Ok(paths)
+    }
 }
 
-pub fn read(io: Io<'_>, folder: &Path, manifest: &Manifest) -> Result<Vec<Entry>, Failure> {
-    let mut layers = Vec::new();
-    for id in &manifest.catalogs {
-        let path = folder.join(catalog_name(*id));
-        let rows = Container::open(io, &path)?.whole(io, "rows")?;
-        layers.push(decode(&rows).map_err(|_| Failure::Damaged(path))?);
+type Heads = (u64, Vec<Block>, Vec<Hashed>);
+
+fn heads_of(
+    counts: &[u8],
+    blocks: &[u8],
+    heads: &[u8],
+    (rows_end, contents_end): (u64, u64),
+) -> Result<Heads, Damaged> {
+    let rows = Reader::new(counts).number()?;
+    let mut reader = Reader::new(blocks);
+    let mut listed: Vec<Block> = Vec::new();
+    for _ in 0..reader.number()? {
+        let first: Box<str> = reader.text()?.into();
+        let (start, length, ordinal) = (reader.number()?, reader.number()?, reader.number()?);
+        let end = start.checked_add(length).filter(|end| *end <= rows_end).ok_or(Damaged)?;
+        if listed.last().is_some_and(|before| before.first >= first || before.start >= ordinal) {
+            return Err(Damaged);
+        }
+        listed.push(Block { first, range: start..end, start: ordinal });
     }
-    Ok(merged(layers))
+    let mut reader = Reader::new(heads);
+    let mut hashed = Vec::new();
+    for _ in 0..reader.number()? {
+        let first = ContentHash::from_bytes(<[u8; 32]>::try_from(reader.raw(32)?).map_err(|_| Damaged)?);
+        let (start, length) = (reader.number()?, reader.number()?);
+        let end = start.checked_add(length).filter(|end| *end <= contents_end).ok_or(Damaged)?;
+        hashed.push(Hashed { first, range: start..end });
+    }
+    Ok((rows, listed, hashed))
+}
+
+/// The catalog of one state: its layers, oldest first; a path's row in a newer layer wins.
+#[derive(Clone, Default)]
+pub struct Catalog {
+    layers: Vec<Arc<Layer>>,
+}
+
+impl Catalog {
+    pub fn open(io: Io<'_>, folder: &Path, ids: &[u64], known: &Self) -> Result<Self, Failure> {
+        let mut layers = Vec::new();
+        for id in ids {
+            let held = known.layers.iter().find(|layer| layer.id == *id).map(Arc::clone);
+            layers.push(match held {
+                Some(layer) => layer,
+                None => Arc::new(Layer::open(io, folder, *id)?),
+            });
+        }
+        Ok(Self { layers })
+    }
+
+    #[must_use]
+    pub fn layers(&self) -> &[Arc<Layer>] {
+        &self.layers
+    }
+
+    pub fn get(&self, io: Io<'_>, path: &str) -> Result<Option<Entry>, Failure> {
+        for layer in self.layers.iter().rev() {
+            if let Some(entry) = layer.found(io, path)? {
+                return Ok(Some(entry).filter(|entry| entry.state != State::Gone));
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn holders(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<String>, Failure> {
+        let mut paths = Vec::new();
+        for layer in &self.layers {
+            paths.extend(layer.holding(io, content)?);
+        }
+        paths.sort_unstable();
+        paths.dedup();
+        let mut live = Vec::new();
+        for path in paths {
+            if self.get(io, &path)?.is_some_and(|entry| entry.state.content() == Some(content)) {
+                live.push(path);
+            }
+        }
+        Ok(live)
+    }
+
+    pub fn scan(&self, io: Io<'_>, from: &str, visit: &mut dyn FnMut(Entry) -> bool) -> Result<(), Failure> {
+        merged(io, &self.layers, from, true, visit)
+    }
+
+    /// Where the newest layers to fold into one begin: four of one size tier, or the newest four of too many.
+    #[must_use]
+    pub fn due(&self) -> Option<usize> {
+        let tier = |layer: &Arc<Layer>| layer.rows.max(1).bit_width() / 2;
+        let newest: Vec<u32> = self.layers.iter().rev().take(FAN).map(tier).collect();
+        let alike = newest.len() == FAN && newest.windows(2).all(|pair| pair.first() == pair.last());
+        (alike || self.layers.len() > MOST_LAYERS).then(|| self.layers.len() - FAN)
+    }
+
+    /// The rows of the layers from `from` on, newest winning; rows that say a document is gone are kept unless the
+    /// oldest layer is among them, as they still hide older rows.
+    pub fn folded(&self, io: Io<'_>, from: usize) -> Result<Vec<Entry>, Failure> {
+        let layers = self.layers.get(from..).unwrap_or_default();
+        let mut entries = Vec::new();
+        merged(io, layers, "", from == 0, &mut |entry| {
+            entries.push(entry);
+            true
+        })?;
+        Ok(entries)
+    }
+}
+
+struct Cursor<'a> {
+    layer: &'a Layer,
+    next: usize,
+    queue: VecDeque<Entry>,
+}
+
+impl Cursor<'_> {
+    fn front(&mut self, io: Io<'_>, from: &str) -> Result<Option<&Entry>, Failure> {
+        while self.queue.is_empty() && self.next < self.layer.blocks.len() {
+            let entries = self.layer.block(io, self.next)?;
+            self.queue.extend(entries.into_iter().filter(|entry| entry.path.as_str() >= from));
+            self.next += 1;
+        }
+        Ok(self.queue.front())
+    }
+}
+
+fn merged(
+    io: Io<'_>,
+    layers: &[Arc<Layer>],
+    from: &str,
+    skip_gone: bool,
+    visit: &mut dyn FnMut(Entry) -> bool,
+) -> Result<(), Failure> {
+    let start = |layer: &Arc<Layer>| layer.blocks.partition_point(|block| &*block.first <= from).saturating_sub(1);
+    let mut cursors: Vec<Cursor<'_>> =
+        layers.iter().rev().map(|layer| Cursor { layer, next: start(layer), queue: VecDeque::new() }).collect();
+    loop {
+        let mut least: Option<String> = None;
+        for cursor in &mut cursors {
+            if let Some(entry) = cursor.front(io, from)?
+                && least.as_ref().is_none_or(|least| entry.path < *least)
+            {
+                least = Some(entry.path.clone());
+            }
+        }
+        let Some(least) = least else { return Ok(()) };
+        let mut newest = None;
+        for cursor in &mut cursors {
+            if cursor.queue.front().is_some_and(|entry| entry.path == least) {
+                let entry = cursor.queue.pop_front();
+                newest = newest.or(entry);
+            }
+        }
+        if let Some(entry) = newest.filter(|entry| !skip_gone || entry.state != State::Gone)
+            && !visit(entry)
+        {
+            return Ok(());
+        }
+    }
 }

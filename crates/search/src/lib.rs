@@ -79,8 +79,16 @@ pub fn search(
 fn filled(asked: &Asked<'_>, turned: &[Turned<'_>], size: usize) -> Result<Answer, Failure> {
     let mut answer = Answer::default();
     let mut budget = size;
-    let pointed = turned.iter().filter_map(|turned| Some((turned, pointer(asked, turned)?)));
-    for (turned, (at, copies)) in pointed {
+    for turned in turned {
+        let (at, copies) = match pointer(asked, turned) {
+            Ok(Some(pointed)) => pointed,
+            Ok(None) => continue,
+            Err(Failure::Late(_)) => {
+                answer.partial = Some(LATE.to_owned());
+                continue;
+            }
+            Err(failure) => return Err(failure),
+        };
         let (span, collection) = (&turned.span, asked.held.get(sift_core::num::at(turned.span.scope)));
         let texts = &span.part.opened.texts;
         let late = asked.late();
@@ -103,13 +111,13 @@ fn filled(asked: &Asked<'_>, turned: &[Turned<'_>], size: usize) -> Result<Answe
     Ok(answer)
 }
 
-fn pointer(asked: &Asked<'_>, turned: &Turned<'_>) -> Option<(String, Vec<String>)> {
+fn pointer(asked: &Asked<'_>, turned: &Turned<'_>) -> Result<Option<(String, Vec<String>)>, Failure> {
     let span = &turned.span;
-    let held = asked.held.get(sift_core::num::at(span.scope))?;
-    let content = span.part.opened.texts.hash(span.content)?;
-    let paths = held.snapshot.paths(&content);
-    let (first, copies) = paths.split_first()?;
+    let Some(held) = asked.held.get(sift_core::num::at(span.scope)) else { return Ok(None) };
+    let Some(content) = span.part.opened.texts.hash(span.content) else { return Ok(None) };
+    let paths = held.snapshot.catalog().holders(held.collection.io(asked.deadline), &content)?;
+    let Some((first, copies)) = paths.split_first() else { return Ok(None) };
     let name = &held.name;
     let at = format!("{name}/{first}:{}-{}", span.first_line, span.last_line);
-    Some((at, copies.iter().map(|path| format!("{name}/{path}")).collect()))
+    Ok(Some((at, copies.iter().map(|path| format!("{name}/{path}")).collect())))
 }

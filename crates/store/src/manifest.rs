@@ -25,6 +25,7 @@ pub struct Manifest {
     pub encoder: Option<ContentHash>,
     pub segments: Vec<Segment>,
     pub catalogs: Vec<u64>,
+    pub documents: u64,
 }
 
 impl Manifest {
@@ -51,6 +52,7 @@ impl Manifest {
         for catalog in &self.catalogs {
             writer.number(*catalog);
         }
+        writer.number(self.documents);
         let mut bytes = writer.finish();
         bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
         bytes
@@ -80,7 +82,9 @@ impl Manifest {
         for _ in 0..reader.number()? {
             catalogs.push(reader.number()?);
         }
-        if reader.is_empty() { Ok(Self { number, source, next, encoder, segments, catalogs }) } else { Err(Damaged) }
+        let documents = reader.number()?;
+        let manifest = Self { number, source, next, encoder, segments, catalogs, documents };
+        if reader.is_empty() { Ok(manifest) } else { Err(Damaged) }
     }
 
     #[must_use]

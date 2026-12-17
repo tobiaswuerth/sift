@@ -8,8 +8,8 @@ pub fn read(scopes: &[Scope], pointer: &str, size: usize, deadline: Deadline) ->
     let unknown = || Refusal::Unknown(format!("{name}/{path}"));
     let scope = scopes.iter().find(|scope| scope.name == name).ok_or_else(unknown)?;
     let snapshot = scope.collection.snapshot();
-    let entry = snapshot.position(path).and_then(|place| snapshot.catalog().get(place));
-    let content = entry.and_then(|entry| entry.state.content());
+    let entry = snapshot.catalog().get(scope.collection.io(deadline), path)?;
+    let content = entry.as_ref().and_then(|entry| entry.state.content());
     let placed = content.and_then(|content| snapshot.place(content));
     let located = placed.and_then(|(part, number)| Some((snapshot.parts().get(at(part))?, number)));
     let (part, number) = located.ok_or_else(unknown)?;

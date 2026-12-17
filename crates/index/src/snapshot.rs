@@ -1,11 +1,10 @@
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
 use sift_core::num::thin;
 use sift_core::rows::RowSet;
-use sift_store::catalog::{self, Entry};
+use sift_store::catalog::Catalog;
 use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
@@ -32,40 +31,27 @@ pub struct Part {
 pub struct Snapshot {
     manifest: Manifest,
     parts: Vec<Part>,
-    catalog: Vec<Entry>,
-    places: HashMap<ContentHash, (u32, u32)>,
-    holders: HashMap<ContentHash, Vec<u32>>,
+    catalog: Catalog,
 }
 
 impl Snapshot {
     pub fn open(io: Io<'_>, folder: &Path, manifest: Manifest) -> Result<Self, Failure> {
-        let catalog = catalog::read(io, folder, &manifest)?;
-        Self::assembled(io, folder, (manifest, catalog), &[])
+        Self::assembled(io, folder, manifest, None)
     }
 
-    pub fn next(&self, io: Io<'_>, folder: &Path, manifest: Manifest, catalog: Vec<Entry>) -> Result<Self, Failure> {
-        Self::assembled(io, folder, (manifest, catalog), &self.parts)
+    pub fn next(&self, io: Io<'_>, folder: &Path, manifest: Manifest) -> Result<Self, Failure> {
+        Self::assembled(io, folder, manifest, Some(self))
     }
 
-    fn assembled(io: Io<'_>, folder: &Path, state: (Manifest, Vec<Entry>), known: &[Part]) -> Result<Self, Failure> {
-        let (manifest, catalog) = state;
+    fn assembled(io: Io<'_>, folder: &Path, manifest: Manifest, known: Option<&Self>) -> Result<Self, Failure> {
         let mut parts = Vec::new();
-        let mut places = HashMap::new();
         for segment in &manifest.segments {
-            let part = part(io, folder, segment, known.iter().find(|part| part.opened.id == segment.id))?;
-            for content in 0..part.opened.texts.count() {
-                let hash = part.opened.texts.hash(content).unwrap_or_default();
-                places.insert(hash, (thin(parts.len()), content));
-            }
-            parts.push(part);
+            let held = known.and_then(|known| known.parts.iter().find(|part| part.opened.id == segment.id));
+            parts.push(part(io, folder, segment, held)?);
         }
-        let mut holders: HashMap<ContentHash, Vec<u32>> = HashMap::new();
-        for (place, entry) in catalog.iter().enumerate() {
-            if let Some(content) = entry.state.content() {
-                holders.entry(*content).or_default().push(thin(place));
-            }
-        }
-        Ok(Self { manifest, parts, catalog, places, holders })
+        let catalog =
+            Catalog::open(io, folder, &manifest.catalogs, known.map_or(&Catalog::default(), |known| &known.catalog))?;
+        Ok(Self { manifest, parts, catalog })
     }
 
     #[must_use]
@@ -79,25 +65,14 @@ impl Snapshot {
     }
 
     #[must_use]
-    pub fn catalog(&self) -> &[Entry] {
+    pub const fn catalog(&self) -> &Catalog {
         &self.catalog
     }
 
     #[must_use]
-    pub fn position(&self, path: &str) -> Option<usize> {
-        self.catalog.binary_search_by(|entry| entry.path.as_str().cmp(path)).ok()
-    }
-
-    #[must_use]
     pub fn place(&self, content: &ContentHash) -> Option<(u32, u32)> {
-        self.places.get(content).copied()
-    }
-
-    #[must_use]
-    pub fn paths(&self, content: &ContentHash) -> Vec<&str> {
-        let holders = self.holders.get(content).into_iter().flatten();
-        let entries = holders.filter_map(|place| self.catalog.get(sift_core::num::at(*place)));
-        entries.map(|entry| entry.path.as_str()).collect()
+        let mut found = self.parts.iter().enumerate().rev();
+        found.find_map(|(number, part)| Some((thin(number), part.opened.texts.find(content)?)))
     }
 }
 

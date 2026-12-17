@@ -293,8 +293,7 @@ fn described(jobs: &Jobs, held: &Held, scope: &Scope) -> Described {
     Described {
         name: scope.name.clone(),
         source,
-        documents: u64::try_from(snapshot.catalog().iter().filter(|entry| entry.state.content().is_some()).count())
-            .unwrap_or(u64::MAX),
+        documents: snapshot.manifest().documents,
         passages: parts.iter().map(|part| u64::from(part.dead.rows() - part.dead.count())).sum(),
         encoded: parts.iter().map(|part| u64::from(covered(&part.vectors))).sum(),
         syncing: jobs.phase(&scope.name),

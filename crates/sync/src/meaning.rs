@@ -207,7 +207,7 @@ fn attached(run: &Run) -> Result<(), Failure> {
     drop(done);
     if added > 0 {
         manifest.encoder = Some(run.encoder.model().weights);
-        run.collection.publish(manifest, before.catalog().to_vec())?;
+        run.collection.publish(manifest)?;
         run.encoded.fetch_add(added, Ordering::SeqCst);
     }
     Ok(())
