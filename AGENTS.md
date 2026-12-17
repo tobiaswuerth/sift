@@ -14,14 +14,28 @@ It needs on the path: the toolchain of `rust-toolchain.toml`, `cargo-llvm-cov`, 
 ## Layout
 
 Crates are layers, each depending only on those before it (`xtask/src/layers.rs`): `core` (no I/O), `store`,
-`index`, `sched`, `sync`, `search`, `cli`. `testkit` holds the fakes and the reference scorer that tests share.
+`index`, `sched`, `proto` (worker messages), `model` (model folder, tokenizer), `infer` (the forward passes and the
+`sift-model` binary; the only user of the tensor library), `encode` (the engine's side of a worker), `sync`,
+`search`, `cli`. The GPU worker is built inside the Visual Studio build environment with
+`cargo build --release -p sift-infer --features cuda`; the gate builds and tests the CPU form. `testkit` holds the fakes and the reference scorer that tests share.
 [docs/store.md](docs/store.md) names every file a store holds, its owner and when it is deleted.
 
 ## Decisions on record
 
 - The owner, 2026-12-17: a local repository for now, no remote and no CI. The gate therefore has no CI lint and no
   scheduled advisory audit.
+- The owner, 2026-12-17: remote workers and remote collections stay in sift 4; no graphical interface. A worker
+  therefore speaks one protocol over any byte stream, with tensors inside the message.
+- The owner, 2026-12-17: build the functions first; mutation runs and adversary passes are owed in a later hardening
+  pass. A first mutation run was stopped at 219 of 981 mutants (192 caught, 9 survived in `cli/shown.rs`,
+  `core/passages.rs`, `core/score.rs`, `core/rows.rs` and `core/markup.rs`).
+- The owner, 2026-12-17: the licences ISC and Zlib are allowed and nine crates may appear in two versions
+  (`deny.toml`), as the tensor library's and the tokenizer's trees need.
+- The owner, 2026-12-17: tests may be written by cheaper models (Sonnet) and are reviewed before they are committed.
 - Pending the owner's approval: the lints `missing_errors_doc` and `missing_panics_doc` are off (`Cargo.toml`), as
   they demand a doc comment on every public function.
+- Known limit, to be lifted together with merges: a snapshot holds the whole catalog and every content's hash in
+  memory and rebuilds both at each publish, so opening and publishing cost time and memory in proportion to the
+  number of documents.
 - Not measured: cyclomatic complexity (clippy measures cognitive complexity only) and types on platforms other than
   the host (their targets are not installed here).

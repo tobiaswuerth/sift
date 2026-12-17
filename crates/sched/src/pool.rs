@@ -37,6 +37,10 @@ impl Signal {
         locked(&self.state).epoch += 1;
         self.wake.notify_all();
     }
+
+    pub(crate) fn paused(&self) -> bool {
+        locked(&self.state).living > 0
+    }
 }
 
 struct Slots<T> {
@@ -128,6 +132,13 @@ impl Drop for Pool {
             handle.join().ok();
         }
     }
+}
+
+pub fn beside<R>(run: impl FnOnce() + Send, main: impl FnOnce() -> R) -> R {
+    thread::scope(|scope| {
+        scope.spawn(run);
+        main()
+    })
 }
 
 fn finished<T>(shared: &(Mutex<Slots<T>>, Condvar), place: usize, value: T) {

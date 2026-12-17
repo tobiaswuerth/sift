@@ -6,7 +6,7 @@ use sift_core::held::locked;
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::wide;
 use sift_index::segment::built;
-use sift_sched::chain::{Emit, Spec};
+use sift_sched::chain::{By, Emit, Spec};
 use sift_store::catalog::{Entry, State};
 use sift_store::manifest::{Segment, lex_name, text_name};
 
@@ -41,7 +41,7 @@ const NAMES: [&str; 5] = ["list", "diff", "read", "convert", "index"];
 pub(crate) fn stages(run: &Arc<Run>) -> Vec<Spec<Work>> {
     let stage = |(name, room): (&'static str, u64)| {
         let run = Arc::clone(run);
-        Spec { name, room, run: Box::new(move |work: Work, emit: &mut Emit<Work>| step(&run, work, emit)) }
+        Spec { name, room, by: By::Pool(Box::new(move |work: Work, emit: &mut Emit<Work>| step(&run, work, emit))) }
     };
     NAMES.into_iter().zip(run.plan.rooms).map(stage).collect()
 }
@@ -225,7 +225,7 @@ fn indexed(run: &Run, batch: Vec<Ready>) {
         Ok(()) => {
             run.counts.passages.fetch_add(u64::from(built.rows), Ordering::Relaxed);
             let mut done = locked(&run.done);
-            done.sealed.push(Sealed { segment: Segment { id, rows: built.rows, dead: None }, contents });
+            done.sealed.push(Sealed { segment: Segment { id, rows: built.rows, ..Segment::default() }, contents });
             done.entries.extend(entries);
         }
         Err(failure) => run.stop(failure),

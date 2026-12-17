@@ -9,10 +9,11 @@ use sift_store::catalog::{self, Entry};
 use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::manifest::{Manifest, Segment, dead_name, lex_name, text_name};
+use sift_store::manifest::{Manifest, Segment, dead_name, lex_name, text_name, vector_name};
 
 use crate::lexicon::Lexicon;
 use crate::texts::Texts;
+use crate::vectors::Vectors;
 
 pub struct Opened {
     pub id: u64,
@@ -24,6 +25,7 @@ pub struct Opened {
 pub struct Part {
     pub opened: Arc<Opened>,
     pub dead: Arc<RowSet>,
+    pub vectors: Vec<Arc<Vectors>>,
     version: Option<u64>,
 }
 
@@ -113,7 +115,15 @@ fn part(io: Io<'_>, folder: &Path, segment: &Segment, known: Option<&Part>) -> R
         (_, Some(version)) => Arc::new(dead(io, &folder.join(dead_name(segment.id, version)), segment.rows)?),
         (_, None) => Arc::new(RowSet::empty(segment.rows)),
     };
-    Ok(Part { opened, dead, version: segment.dead })
+    let mut vectors = Vec::new();
+    for attached in &segment.parts {
+        let held = known.and_then(|part| part.vectors.iter().find(|vectors| vectors.id == attached.id));
+        vectors.push(match held {
+            Some(held) => Arc::clone(held),
+            None => Arc::new(Vectors::open(io, &folder.join(vector_name(segment.id, attached.id)), attached.id)?),
+        });
+    }
+    Ok(Part { opened, dead, vectors, version: segment.dead })
 }
 
 fn dead(io: Io<'_>, path: &Path, rows: u32) -> Result<RowSet, Failure> {

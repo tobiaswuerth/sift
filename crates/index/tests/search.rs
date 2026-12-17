@@ -139,7 +139,7 @@ fn segment(collection: &Collection, texts: &[&str]) -> Result<Segment, Failure> 
     let id = collection.fresh();
     collection.place(&text_name(id), &built.text)?;
     collection.place(&lex_name(id), &built.lex)?;
-    Ok(Segment { id, rows: built.rows, dead: None })
+    Ok(Segment { id, rows: built.rows, ..Segment::default() })
 }
 
 fn held(path: &str, text: &str) -> Entry {
@@ -227,7 +227,7 @@ fn a_state_with_a_damaged_or_mismatched_file_is_refused() -> Tested {
         assert!(refused.is_err(), "version {version}");
     }
     assert_eq!(collection.snapshot().manifest().number, 1);
-    let missing = vec![Segment { id: 99, rows: 1, dead: None }];
+    let missing = vec![Segment { id: 99, rows: 1, ..Segment::default() }];
     assert!(collection.publish(Manifest { segments: missing, ..Manifest::default() }, Vec::new()).is_err());
     drop((collection, published));
     kit.files.damage(&kit.folder.join(lex_name(first.id)), 20);

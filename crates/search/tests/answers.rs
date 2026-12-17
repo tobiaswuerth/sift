@@ -45,7 +45,8 @@ fn a_query_that_cannot_be_answered_and_a_passed_deadline_say_so() -> Tested {
     assert_eq!(kit.search("\"exact\"", 100).err(), Some(Refusal::Query(Refused::Quoted)));
     assert_eq!(kit.search("", 100).err().map(|refusal| refusal.to_string()), Some(Refused::Empty.to_string()));
     let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
-    let late = search(&kit.pool, &kit.collection, &Request { query: "wireguard".to_owned(), size: 4000 }, passed)?;
+    let late =
+        search(&kit.pool, &kit.collection, &Request { query: "wireguard".to_owned(), size: 4000 }, passed, None)?;
     assert_eq!(
         (late.hits.len(), late.partial.as_deref()),
         (0, Some("the deadline passed before the answer was whole"))
@@ -126,7 +127,7 @@ fn a_store_file_damaged_anywhere_is_refused_or_answers_as_before() -> Tested {
             let opened = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store")).map(Arc::new);
             let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let answered =
-                opened.map_err(Refusal::Store).and_then(|store| search(&kit.pool, &store, &request, deadline));
+                opened.map_err(Refusal::Store).and_then(|store| search(&kit.pool, &store, &request, deadline, None));
             let sound = match answered {
                 Ok(answer) => answer.hits == expected && answer.partial.is_none(),
                 Err(refusal) => matches!(refusal, Refusal::Store(Failure::Damaged(_))),
@@ -154,7 +155,7 @@ fn a_tighter_deadline_gives_less_but_never_a_wrong_hit() -> Tested {
     for budget in 0..1500 {
         let cold = Arc::new(Collection::open(kit.files.clone(), Arc::clone(&kit.clock), &PathBuf::from("store"))?);
         let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_micros(budget));
-        let answer = search(&alone, &cold, &request, deadline)?;
+        let answer = search(&alone, &cold, &request, deadline, None)?;
         assert!(answer.hits.iter().all(|hit| whole.hits.contains(hit)), "budget {budget}");
         assert!(answer.partial.is_some() || answer.hits == whole.hits, "budget {budget}");
         seen.insert((answer.hits.len(), answer.partial.is_some()));

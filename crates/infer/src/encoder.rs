@@ -1,0 +1,118 @@
+use candle_core::{D, DType, Result, Tensor};
+use sift_model::package::Shape;
+
+use crate::ops::{Turns, attended, centred, headed, joined, linear, looked, padded, veil};
+use crate::weights::Weights;
+
+struct Layer {
+    before: Option<Tensor>,
+    mixed: Tensor,
+    out: Tensor,
+    after: Tensor,
+    wide: Tensor,
+    narrow: Tensor,
+}
+
+pub(crate) struct Head {
+    dense: Tensor,
+    scale: Tensor,
+    none: Tensor,
+    weight: Tensor,
+    bias: Option<Tensor>,
+}
+
+pub(crate) struct Encoder {
+    table: Tensor,
+    first: Tensor,
+    none: Tensor,
+    layers: Vec<Layer>,
+    last: Tensor,
+    far: Turns,
+    near: Turns,
+    shape: Shape,
+}
+
+impl Encoder {
+    pub(crate) fn load(weights: &mut Weights, shape: &Shape, most: usize) -> Result<Self> {
+        let table = weights.body("embeddings.tok_embeddings.weight")?;
+        let first = weights.body("embeddings.norm.weight")?;
+        let mut layers = Vec::new();
+        for number in 0..shape.layers {
+            let named = |name: &str| format!("layers.{number}.{name}.weight");
+            layers.push(Layer {
+                before: if number == 0 { None } else { Some(weights.body(&named("attn_norm"))?) },
+                mixed: weights.turned(&named("attn.Wqkv"))?,
+                out: weights.turned(&named("attn.Wo"))?,
+                after: weights.body(&named("mlp_norm"))?,
+                wide: weights.turned(&named("mlp.Wi"))?,
+                narrow: weights.turned(&named("mlp.Wo"))?,
+            });
+        }
+        let width = shape.hidden / shape.heads;
+        let far = Turns::new(most, width, shape.theta_full, &table)?;
+        let near = Turns::new(most, width, shape.theta_near, &table)?;
+        let (last, none) = (weights.body("final_norm.weight")?, first.zeros_like()?);
+        Ok(Self { table, first, none, layers, last, far, near, shape: shape.clone() })
+    }
+
+    pub(crate) fn states(&self, ids: &Tensor, lengths: &[usize]) -> Result<Tensor> {
+        let length = ids.dim(1)?;
+        let eps = self.shape.eps;
+        let mut states = centred(&looked(&self.table, ids)?, (&self.first, &self.none), eps)?;
+        let even = lengths.iter().all(|held| *held == length);
+        let whole = if even { None } else { Some(padded(lengths, length, &states)?) };
+        let reach = self.shape.window / 2;
+        let window = veil(length, |from, to| from.abs_diff(to) <= reach, &states)?;
+        let close = match &whole {
+            Some(whole) => whole.broadcast_add(&window)?,
+            None => window,
+        };
+        for (layer, full) in self.layers.iter().zip(&self.shape.full) {
+            let (turns, seen) = if *full { (&self.far, whole.as_ref()) } else { (&self.near, Some(&close)) };
+            states = (&states + self.heard(layer, &states, turns, seen)?)?;
+            let split = linear(&centred(&states, (&layer.after, &self.none), eps)?, &layer.wide)?;
+            let half = split.dim(D::Minus1)? / 2;
+            let gated = (split.narrow(D::Minus1, 0, half)?.gelu_erf()? * split.narrow(D::Minus1, half, half)?)?;
+            states = (&states + linear(&gated, &layer.narrow)?)?;
+        }
+        centred(&states, (&self.last, &self.none), eps)
+    }
+
+    fn heard(&self, layer: &Layer, states: &Tensor, turns: &Turns, seen: Option<&Tensor>) -> Result<Tensor> {
+        let inner = match &layer.before {
+            Some(scale) => centred(states, (scale, &self.none), self.shape.eps)?,
+            None => states.clone(),
+        };
+        let mixed = linear(&inner, &layer.mixed)?;
+        let hidden = self.shape.hidden;
+        let part = |number: usize| headed(&mixed.narrow(D::Minus1, number * hidden, hidden)?, self.shape.heads);
+        let heard = attended(&turns.turned(&part(0)?)?, &turns.turned(&part(1)?)?, &part(2)?, seen)?;
+        linear(&joined(&heard)?, &layer.out)
+    }
+}
+
+impl Head {
+    pub(crate) fn load(weights: &mut Weights) -> Result<Self> {
+        let scale = weights.plain("head.norm.weight")?;
+        Ok(Self {
+            dense: weights.plain("head.dense.weight")?.t()?.contiguous()?,
+            none: scale.zeros_like()?,
+            scale,
+            weight: weights.plain("classifier.weight")?.t()?.contiguous()?,
+            bias: weights.spare("classifier.bias")?,
+        })
+    }
+
+    pub(crate) fn kind(&self) -> DType {
+        self.dense.dtype()
+    }
+
+    pub(crate) fn scored(&self, pooled: &Tensor, eps: f32) -> Result<Tensor> {
+        let inner = centred(&linear(pooled, &self.dense)?.gelu_erf()?, (&self.scale, &self.none), eps)?;
+        let scores = linear(&inner, &self.weight)?;
+        match &self.bias {
+            Some(bias) => scores.broadcast_add(bias),
+            None => Ok(scores),
+        }
+    }
+}

@@ -3,8 +3,19 @@ use std::process::Command;
 
 use serde_json::Value;
 
-pub const ORDER: &[&str] =
-    &["sift-core", "sift-store", "sift-index", "sift-sched", "sift-sync", "sift-search", "sift-cli"];
+pub const ORDER: &[&str] = &[
+    "sift-core",
+    "sift-store",
+    "sift-index",
+    "sift-sched",
+    "sift-proto",
+    "sift-model",
+    "sift-infer",
+    "sift-encode",
+    "sift-sync",
+    "sift-search",
+    "sift-cli",
+];
 pub const SUPPORT: &str = "sift-testkit";
 
 pub struct Package {

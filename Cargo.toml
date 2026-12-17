@@ -3,7 +3,11 @@ resolver = "3"
 members = [
     "crates/cli",
     "crates/core",
+    "crates/encode",
     "crates/index",
+    "crates/infer",
+    "crates/model",
+    "crates/proto",
     "crates/sched",
     "crates/search",
     "crates/store",
@@ -21,18 +25,24 @@ publish = false
 
 [workspace.dependencies]
 sift-core = { path = "crates/core" }
+sift-encode = { path = "crates/encode" }
 sift-index = { path = "crates/index" }
+sift-model = { path = "crates/model" }
+sift-proto = { path = "crates/proto" }
 sift-sched = { path = "crates/sched" }
 sift-search = { path = "crates/search" }
 sift-store = { path = "crates/store" }
 sift-sync = { path = "crates/sync" }
 sift-testkit = { path = "crates/testkit" }
 blake3 = "1.8.9"
+candle-core = "=0.11.1"
+candle-nn = "=0.11.1"
 clap = { version = "4.6.10", features = ["derive"] }
 lz4_flex = "0.14.2"
 mimalloc = "0.1.52"
 serde_json = "1.0.157"
 tempfile = "3.27.0"
+tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.14.0"
 

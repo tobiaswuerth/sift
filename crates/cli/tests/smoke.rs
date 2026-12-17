@@ -1,30 +1,17 @@
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Command;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+use crate::common::{binary, shown, sift};
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const RECORD: &str = "{\"id\": \"R-1\", \"title\": \"Quartz\", \"text\": \"A crystal keeps time.\"}\n";
-
-fn binary() -> PathBuf {
-    let packaged = std::env::var("SIFT_PACKAGED").ok().map(|path| {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        root.join(format!("{path}{}", std::env::consts::EXE_SUFFIX))
-    });
-    packaged.unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_sift")))
-}
-
-fn sift(store: &Path, arguments: &[&str]) -> Result<Output, std::io::Error> {
-    Command::new(binary()).arg("--store").arg(store).args(arguments).output()
-}
-
-fn shown(output: &Output, pointers: &[&str]) -> Result<Vec<Value>, serde_json::Error> {
-    let value: Value = serde_json::from_slice(&output.stdout)?;
-    Ok(pointers.iter().map(|pointer| value.pointer(pointer).cloned().unwrap_or(Value::Null)).collect())
-}
 
 fn said(store: &Path, arguments: &[&str]) -> Result<(Option<i32>, String), std::io::Error> {
     let output = sift(store, arguments)?;

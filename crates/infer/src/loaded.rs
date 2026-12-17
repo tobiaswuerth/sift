@@ -1,0 +1,89 @@
+use candle_core::{D, DType, Device, Error, IndexOp, Result, Tensor};
+use sift_core::num::at;
+use sift_model::package::{Family, Package, Pooling};
+
+use crate::bert::Bert;
+use crate::decoder::Decoder;
+use crate::encoder::{Encoder, Head};
+use crate::ops::tokens;
+use crate::weights::Weights;
+
+enum Body {
+    Decoder(Decoder),
+    Encoder(Encoder),
+    Bert(Bert),
+}
+
+pub struct Loaded {
+    body: Body,
+    head: Option<Head>,
+    pooling: Pooling,
+    pad: u32,
+    eps: f32,
+    device: Device,
+}
+
+impl Loaded {
+    pub fn load(package: &Package) -> Result<Self> {
+        let device = Device::cuda_if_available(0)?;
+        let kind = if device.is_cuda() { DType::BF16 } else { DType::F32 };
+        let stored = candle_core::safetensors::load(package.weights(), &Device::Cpu)?;
+        let mut weights = Weights::new(stored, package.shape.prefix, kind, device.clone());
+        let most = at(package.recipe.most_tokens);
+        let body = match package.shape.family {
+            Family::Qwen3 => Body::Decoder(Decoder::load(&mut weights, &package.shape, most)?),
+            Family::ModernBert => Body::Encoder(Encoder::load(&mut weights, &package.shape, most)?),
+            Family::Bert => Body::Bert(Bert::load(&mut weights, &package.shape)?),
+        };
+        let head = if package.recipe.ranks { Some(Head::load(&mut weights)?) } else { None };
+        Ok(Self { body, head, pooling: package.recipe.pooling, pad: package.shape.pad, eps: package.shape.eps, device })
+    }
+
+    #[must_use]
+    pub fn device(&self) -> &'static str {
+        if self.device.is_cuda() { "cuda:0" } else { "cpu" }
+    }
+
+    pub fn embed(&self, rows: &[Vec<u32>]) -> Result<Vec<f32>> {
+        let pooled = self.pooled(rows)?;
+        let size = pooled.sqr()?.sum_keepdim(D::Minus1)?.sqrt()?;
+        pooled.broadcast_div(&size)?.flatten_all()?.to_vec1::<f32>()
+    }
+
+    pub fn score(&self, rows: &[Vec<u32>]) -> Result<Vec<f32>> {
+        let head = self.head.as_ref().ok_or_else(|| Error::Msg("this model embeds and does not rank".to_owned()))?;
+        let pooled = self.pooled(rows)?;
+        let scores = head.scored(&pooled.to_dtype(head.kind())?, self.eps)?;
+        scores.to_dtype(DType::F32)?.flatten_all()?.to_vec1::<f32>()
+    }
+
+    fn pooled(&self, rows: &[Vec<u32>]) -> Result<Tensor> {
+        let (ids, lengths) = tokens(rows, self.pad, &self.device)?;
+        let states = match &self.body {
+            Body::Decoder(decoder) => decoder.states(&ids)?,
+            Body::Encoder(encoder) => encoder.states(&ids, &lengths)?,
+            Body::Bert(bert) => bert.states(&ids, &lengths)?,
+        };
+        let states = states.to_dtype(DType::F32)?;
+        match self.pooling {
+            Pooling::First => states.i((.., 0)),
+            Pooling::Last => {
+                let ends = lengths.iter().enumerate().map(|(row, length)| states.i((row, length - 1)));
+                Tensor::stack(&ends.collect::<Result<Vec<Tensor>>>()?, 0)
+            }
+            Pooling::Mean => mean(&states, &lengths),
+        }
+    }
+}
+
+fn mean(states: &Tensor, lengths: &[usize]) -> Result<Tensor> {
+    let (rows, longest, _) = states.dims3()?;
+    let mut kept = Vec::with_capacity(rows * longest);
+    for length in lengths {
+        kept.extend((0..longest).map(|place| if place < *length { 1.0_f32 } else { 0.0 }));
+    }
+    let kept = Tensor::from_vec(kept, (rows, longest, 1), states.device())?;
+    let counts: Vec<f32> = lengths.iter().map(|length| f32::from(u16::try_from(*length).unwrap_or(u16::MAX))).collect();
+    let counts = Tensor::from_vec(counts, (rows, 1), states.device())?;
+    states.broadcast_mul(&kept)?.sum(1)?.broadcast_div(&counts)
+}

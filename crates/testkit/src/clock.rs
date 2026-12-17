@@ -3,6 +3,12 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Moment};
 
+pub fn until(holds: impl Fn() -> bool) {
+    while !holds() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[derive(Default)]
 pub struct Still {
     nanos: AtomicU64,

@@ -1,18 +1,27 @@
-use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sift_core::held::{locked, waited};
+use sift_core::num::wide;
 use sift_core::time::{Clock, Moment};
 
 use crate::pool::{Bulk, Signal};
+use crate::stage::Stages;
 
 pub type Run<T> = Box<dyn Fn(T, &mut Emit<T>) + Send + Sync>;
+
+pub type Fits<'a, T> = &'a dyn Fn(&[(T, u64)], &(T, u64)) -> bool;
+
+pub enum By<T> {
+    Pool(Run<T>),
+    Lease,
+}
 
 pub struct Spec<T> {
     pub name: &'static str,
     pub room: u64,
-    pub run: Run<T>,
+    pub by: By<T>,
 }
 
 pub struct Emit<T> {
@@ -52,149 +61,155 @@ pub struct Report {
     pub tally: Tally,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
-    Busy,
-    Ready,
-    Starved,
-    Blocked,
-}
-
-struct Stage<T> {
-    queue: VecDeque<(T, u64)>,
-    weight: u64,
-    running: u32,
-    tally: Tally,
-    phase: Phase,
-    since: Moment,
-}
-
 pub struct Chain<T> {
     specs: Vec<Spec<T>>,
-    stages: Mutex<Vec<Stage<T>>>,
+    stages: Mutex<Stages<T>>,
     dry: Condvar,
+    ready: Condvar,
     signal: Arc<Signal>,
     clock: Arc<dyn Clock>,
+    halted: AtomicBool,
 }
 
 impl<T: Send> Chain<T> {
     pub(crate) fn new(specs: Vec<Spec<T>>, signal: Arc<Signal>, clock: Arc<dyn Clock>) -> Self {
-        let since = clock.now();
-        let stage = |_| Stage {
-            queue: VecDeque::new(),
-            weight: 0,
-            running: 0,
-            tally: Tally::default(),
-            phase: Phase::Starved,
-            since,
-        };
-        let stages = Mutex::new(specs.iter().map(stage).collect());
-        Self { specs, stages, dry: Condvar::new(), signal, clock }
+        let stages = Mutex::new(Stages::new(specs.iter().map(|spec| spec.room), clock.now()));
+        Self {
+            specs,
+            stages,
+            dry: Condvar::new(),
+            ready: Condvar::new(),
+            signal,
+            clock,
+            halted: AtomicBool::new(false),
+        }
     }
 
     pub fn feed(&self, place: usize, item: T, weight: u64) {
         let mut stages = locked(&self.stages);
-        if let Some(stage) = stages.get_mut(place) {
-            stage.queue.push_back((item, weight));
-            stage.weight += weight;
+        stages.queue(place, self.kept(vec![(item, weight)]));
+        self.changed(stages);
+    }
+
+    pub fn halt(&self) {
+        let mut stages = locked(&self.stages);
+        self.halted.store(true, Ordering::SeqCst);
+        for place in 0..self.specs.len() {
+            if !stages.take(place, &|_, _| true).is_empty() {
+                stages.ended(place, 0, Duration::ZERO);
+            }
         }
-        self.settle(&mut stages);
-        drop(stages);
-        self.signal.stir();
+        self.changed(stages);
+    }
+
+    fn kept(&self, units: Vec<(T, u64)>) -> Vec<(T, u64)> {
+        if self.halted.load(Ordering::SeqCst) { Vec::new() } else { units }
     }
 
     pub fn wait_dry(&self, most: Duration) -> bool {
         let stages = locked(&self.stages);
-        if idle(&stages) {
+        if stages.idle() {
             return true;
         }
-        idle(&waited(&self.dry, stages, most))
+        waited(&self.dry, stages, most).idle()
     }
 
     pub fn report(&self) -> Vec<Report> {
         let mut stages = locked(&self.stages);
-        self.settle(&mut stages);
-        let tallies = stages.iter().map(|stage| stage.tally);
-        self.specs.iter().zip(tallies).map(|(spec, tally)| Report { name: spec.name, tally }).collect()
+        stages.settle(self.clock.now());
+        self.specs.iter().zip(stages.tallies()).map(|(spec, tally)| Report { name: spec.name, tally }).collect()
     }
 
-    fn full(&self, stages: &[Stage<T>], place: usize) -> bool {
-        let stage = stages.get(place).zip(self.specs.get(place));
-        stage.is_some_and(|(stage, spec)| stage.weight >= spec.room)
-    }
-
-    fn settle(&self, stages: &mut [Stage<T>]) {
-        let now = self.clock.now();
-        let blocked: Vec<bool> = (0..stages.len()).map(|place| self.full(stages, place + 1)).collect();
-        for (stage, blocked) in stages.iter_mut().zip(blocked) {
-            let spent = now.since(stage.since);
-            match stage.phase {
-                Phase::Busy => stage.tally.busy += spent,
-                Phase::Ready => stage.tally.ready += spent,
-                Phase::Starved => stage.tally.starved += spent,
-                Phase::Blocked => stage.tally.blocked += spent,
-            }
-            stage.since = now;
-            stage.phase = match (stage.running > 0, stage.queue.is_empty(), blocked) {
-                (true, _, _) => Phase::Busy,
-                (false, true, _) => Phase::Starved,
-                (false, false, true) => Phase::Blocked,
-                (false, false, false) => Phase::Ready,
-            };
-        }
-    }
-
-    fn taken(&self) -> Option<(usize, &Spec<T>, T, bool)> {
+    #[must_use]
+    pub fn lease(self: &Arc<Self>, place: usize, patience: Duration, fits: Fits<'_, T>) -> Option<Lease<T>> {
+        let leased = self.specs.get(place).is_some_and(|spec| matches!(spec.by, By::Lease));
+        let open = leased && !self.signal.paused();
         let mut stages = locked(&self.stages);
-        let ready = |place: &usize| {
-            stages.get(*place).is_some_and(|stage| !stage.queue.is_empty()) && !self.full(&stages, place + 1)
-        };
-        let place = (0..stages.len()).rev().find(ready)?;
-        let crowded = self.full(&stages, place);
-        let stage = stages.get_mut(place)?;
-        let (item, weight) = stage.queue.pop_front()?;
-        stage.weight -= weight;
-        stage.running += 1;
-        self.settle(&mut stages);
-        Some((place, self.specs.get(place)?, item, crowded))
+        if !(open && stages.ready(place)) {
+            stages = waited(&self.ready, stages, patience);
+        }
+        if !(open && stages.ready(place)) {
+            return None;
+        }
+        let units = stages.take(place, fits);
+        let started = self.clock.now();
+        stages.settle(started);
+        drop(stages);
+        Some(Lease { chain: Arc::clone(self), place, units, started })
     }
 
-    fn returned(&self, place: usize, emit: Emit<T>, started: Moment) {
+    fn taken(&self) -> Option<(usize, &Run<T>, T, bool)> {
         let mut stages = locked(&self.stages);
-        let spent = self.clock.now().since(started);
-        let mut queued = [Some(emit.again), Some(emit.next)].into_iter();
-        for stage in stages.iter_mut().skip(place).take(2) {
-            let more = queued.next().flatten().unwrap_or_default();
-            stage.weight += more.iter().map(|(_, weight)| weight).sum::<u64>();
-            stage.queue.extend(more);
-        }
-        for stage in stages.iter_mut().skip(place).take(1) {
-            stage.running -= 1;
-            stage.tally.units += 1;
-            stage.tally.work += spent;
-        }
-        self.settle(&mut stages);
-        if idle(&stages) {
+        let runs = self.specs.iter().enumerate().rev().filter_map(|(place, spec)| match &spec.by {
+            By::Pool(run) => Some((place, run)),
+            By::Lease => None,
+        });
+        let (place, run) = runs.into_iter().find(|(place, _)| stages.ready(*place))?;
+        let crowded = stages.full(place);
+        let (item, _) = stages.take(place, &|_, _| false).pop()?;
+        stages.settle(self.clock.now());
+        Some((place, run, item, crowded))
+    }
+
+    fn changed(&self, mut stages: MutexGuard<'_, Stages<T>>) {
+        stages.settle(self.clock.now());
+        if stages.idle() {
             self.dry.notify_all();
         }
         drop(stages);
+        self.ready.notify_all();
         self.signal.stir();
     }
-}
 
-fn idle<T>(stages: &[Stage<T>]) -> bool {
-    stages.iter().all(|stage| stage.running == 0 && stage.queue.is_empty())
+    fn returned(&self, place: usize, units: u64, emit: Emit<T>, spent: Duration) {
+        let mut stages = locked(&self.stages);
+        stages.queue(place, self.kept(emit.again));
+        stages.queue(place + 1, self.kept(emit.next));
+        stages.ended(place, units, spent);
+        self.changed(stages);
+    }
 }
 
 impl<T: Send> Bulk for Chain<T> {
     fn step(&self) -> bool {
-        let Some((place, spec, item, crowded)) = self.taken() else {
+        let Some((place, run, item, crowded)) = self.taken() else {
             return false;
         };
         let started = self.clock.now();
         let mut emit = Emit { next: Vec::new(), again: Vec::new(), crowded };
-        (spec.run)(item, &mut emit);
-        self.returned(place, emit, started);
+        run(item, &mut emit);
+        self.returned(place, 1, emit, self.clock.now().since(started));
         true
+    }
+}
+
+pub struct Lease<T: Send> {
+    chain: Arc<Chain<T>>,
+    place: usize,
+    units: Vec<(T, u64)>,
+    started: Moment,
+}
+
+impl<T: Send> Lease<T> {
+    #[must_use]
+    pub fn units(&self) -> &[(T, u64)] {
+        &self.units
+    }
+
+    pub fn done(mut self, next: Vec<(T, u64)>) {
+        let units = wide(std::mem::take(&mut self.units).len());
+        let spent = self.chain.clock.now().since(self.started);
+        self.chain.returned(self.place, units, Emit { next, again: Vec::new(), crowded: false }, spent);
+    }
+}
+
+impl<T: Send> Drop for Lease<T> {
+    fn drop(&mut self) {
+        if !self.units.is_empty() {
+            let mut stages = locked(&self.chain.stages);
+            stages.requeue(self.place, self.chain.kept(std::mem::take(&mut self.units)));
+            stages.ended(self.place, 0, Duration::ZERO);
+            self.chain.changed(stages);
+        }
     }
 }

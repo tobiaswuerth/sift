@@ -1,18 +1,19 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use sift_index::scan::covered;
 use sift_index::snapshot::Snapshot;
+use sift_sched::chain::Report as Stage;
 use sift_search::answer::{Answer, Lines};
 use sift_sync::Report;
+use sift_sync::meaning::Meaning;
 
 fn millis(span: Duration) -> f64 {
     (span.as_secs_f64() * 10_000.0).round() / 10.0
 }
 
-pub(crate) fn report(report: &Report) -> String {
-    let worked: Duration = report.stages.iter().map(|stage| stage.tally.work).sum();
-    let stages: Vec<Value> = report
-        .stages
+fn stages(stages: &[Stage]) -> Vec<Value> {
+    stages
         .iter()
         .map(|stage| {
             json!({
@@ -25,7 +26,23 @@ pub(crate) fn report(report: &Report) -> String {
                 "blocked_ms": millis(stage.tally.blocked),
             })
         })
-        .collect();
+        .collect()
+}
+
+fn meaning(meaning: &Meaning) -> Value {
+    let seconds = meaning.elapsed.as_secs_f64().max(1e-9);
+    let rate = f64::from(u32::try_from(meaning.encoded).unwrap_or(u32::MAX)) / seconds;
+    json!({
+        "encoded": meaning.encoded,
+        "elapsed_ms": millis(meaning.elapsed),
+        "passages_per_second": rate.round(),
+        "failed": meaning.failed,
+        "stages": stages(&meaning.stages),
+    })
+}
+
+pub(crate) fn report(report: &Report, encoded: Option<&Meaning>) -> String {
+    let worked: Duration = report.stages.iter().map(|stage| stage.tally.work).sum();
     let failed: Vec<Value> =
         report.failed.iter().map(|(path, reason)| json!({ "path": path, "reason": reason })).collect();
     let shown = json!({
@@ -38,7 +55,8 @@ pub(crate) fn report(report: &Report) -> String {
         "failed": failed,
         "elapsed_ms": millis(report.elapsed),
         "threads_busy": (worked.as_secs_f64() / report.elapsed.as_secs_f64().max(1e-9) * 100.0).round() / 100.0,
-        "stages": stages,
+        "stages": stages(&report.stages),
+        "meaning": encoded.map(meaning),
     });
     format!("{shown:#}")
 }
@@ -69,6 +87,7 @@ pub(crate) fn status(snapshot: &Snapshot) -> String {
     let documents = snapshot.catalog().iter().filter(|entry| entry.state.content().is_some()).count();
     let rows: u64 = snapshot.parts().iter().map(|part| u64::from(part.dead.rows())).sum();
     let dead: u64 = snapshot.parts().iter().map(|part| u64::from(part.dead.count())).sum();
+    let encoded: u64 = snapshot.parts().iter().map(|part| u64::from(covered(&part.vectors))).sum();
     let shown = json!({
         "source": snapshot.manifest().source,
         "manifest": snapshot.manifest().number,
@@ -76,6 +95,8 @@ pub(crate) fn status(snapshot: &Snapshot) -> String {
         "segments": snapshot.parts().len(),
         "passages": rows - dead,
         "dead_passages": dead,
+        "encoded_passages": encoded,
+        "encoder": snapshot.manifest().encoder.map(|key| key.to_string()),
     });
     format!("{shown:#}")
 }

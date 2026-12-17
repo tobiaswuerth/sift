@@ -32,6 +32,20 @@ impl fmt::Debug for ContentHash {
     }
 }
 
+#[derive(Default)]
+pub struct Hashing(blake3::Hasher);
+
+impl Hashing {
+    pub fn add(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    #[must_use]
+    pub fn done(&self) -> ContentHash {
+        ContentHash(*self.0.finalize().as_bytes())
+    }
+}
+
 #[must_use]
 pub fn checksum(bytes: &[u8]) -> u64 {
     let digest = blake3::hash(bytes);

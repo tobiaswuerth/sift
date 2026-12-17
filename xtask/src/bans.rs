@@ -39,6 +39,21 @@ pub const BANS: &[Ban] = &[
     },
     Ban { pattern: "blake3", within: "crates/", owners: &["crates/core/src/hash.rs"], instead: CONTAINED },
     Ban { pattern: "lz4_flex", within: "crates/", owners: &["crates/index/src/frames.rs"], instead: CONTAINED },
+    Ban { pattern: "tokenizers", within: "crates/", owners: &["crates/model/src/tokens.rs"], instead: CONTAINED },
+    Ban {
+        pattern: "candle",
+        within: "crates/",
+        owners: &[
+            "crates/infer/src/ops.rs",
+            "crates/infer/src/weights.rs",
+            "crates/infer/src/bert.rs",
+            "crates/infer/src/decoder.rs",
+            "crates/infer/src/encoder.rs",
+            "crates/infer/src/loaded.rs",
+            "crates/infer/src/serve.rs",
+        ],
+        instead: CONTAINED,
+    },
     Ban { pattern: "mimalloc", within: "crates/", owners: &["crates/cli/src/main.rs"], instead: CONTAINED },
     Ban {
         pattern: "unicode_segmentation",
@@ -55,7 +70,7 @@ pub const BANS: &[Ban] = &[
     Ban {
         pattern: "serde_json",
         within: "crates/",
-        owners: &["crates/sync/src/records.rs", "crates/cli/src/shown.rs"],
+        owners: &["crates/sync/src/records.rs", "crates/cli/src/shown.rs", "crates/model/src/package.rs"],
         instead: CONTAINED,
     },
 ];

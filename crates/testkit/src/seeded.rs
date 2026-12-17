@@ -1,6 +1,6 @@
 use sift_core::num::far;
 
-const WORDS: &[&str] = &[
+pub const WORDS: &[&str] = &[
     "amber", "basalt", "cedar", "delta", "ember", "fjord", "garnet", "harbor", "island", "juniper", "kelp", "lantern",
     "meadow", "nectar", "orchard", "pebble", "quartz", "river", "summit", "thicket", "umber", "valley", "willow",
     "yarrow", "zephyr", "anchor", "beacon", "canyon", "dune", "estuary",
@@ -24,6 +24,10 @@ impl Seeded {
 
     pub fn below(&mut self, bound: u64) -> u64 {
         self.draw() % bound.max(1)
+    }
+
+    pub fn bytes(&mut self, count: usize) -> Vec<u8> {
+        (0..count).map(|_| u8::try_from(self.draw() & 0xff).unwrap_or(0)).collect()
     }
 
     pub fn word(&mut self) -> &'static str {

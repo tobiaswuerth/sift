@@ -49,6 +49,11 @@ impl Collection {
     }
 
     #[must_use]
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    #[must_use]
     pub fn io(&self, deadline: Deadline) -> Io<'_> {
         Io { files: self.files.as_ref(), cache: &self.cache, deadline }
     }

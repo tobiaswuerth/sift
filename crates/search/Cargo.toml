@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 sift-core = { workspace = true }
+sift-encode = { workspace = true }
 sift-index = { workspace = true }
 sift-sched = { workspace = true }
 sift-store = { workspace = true }

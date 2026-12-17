@@ -4,20 +4,14 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
-use sift_sched::chain::{Emit, Run, Spec, Tally};
-use sift_sched::pool::{Job, Pool, cores};
+use sift_sched::chain::{By, Emit, Run, Spec, Tally};
+use sift_sched::pool::{Job, Pool, beside, cores};
 use sift_store::disk::SystemClock;
-use sift_testkit::clock::Still;
+use sift_testkit::clock::{Still, until};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const MILLI: Duration = Duration::from_millis(1);
-
-fn until(holds: impl Fn() -> bool) {
-    while !holds() {
-        std::thread::sleep(MILLI);
-    }
-}
 
 #[test]
 fn urgent_jobs_answer_in_the_order_given() -> Tested {
@@ -84,19 +78,19 @@ fn a_chain_reports_where_each_stage_was_busy_starved_and_blocked() -> Tested {
         Spec {
             name: "spread",
             room: 100,
-            run: gated(&go, move |item, emit| {
+            by: By::Pool(gated(&go, move |item, emit| {
                 spread.advance(MILLI);
                 (0..3).for_each(|part| emit.on(item * 10 + part, 1));
-            }),
+            })),
         },
         Spec {
             name: "collect",
             room: 2,
-            run: Box::new(move |item, emit| {
+            by: By::Pool(Box::new(move |item, emit| {
                 tick.advance(MILLI);
                 emit.on(item, 1);
                 locked(&sink).push(item);
-            }),
+            })),
         },
     ]);
     chain.feed(0, 1, 1);
@@ -129,12 +123,12 @@ fn a_unit_may_queue_more_for_its_own_stage_and_is_told_when_that_is_crowded() ->
     let chain = pool.chain(vec![Spec {
         name: "count down",
         room: 2,
-        run: gated(&go, move |item, emit| {
+        by: By::Pool(gated(&go, move |item, emit| {
             locked(&log).push((item, emit.crowded()));
             if item > 0 {
                 emit.again(item - 1, 1);
             }
-        }),
+        })),
     }]);
     (0..3).for_each(|_| chain.feed(0, 1, 1));
     go.store(true, Ordering::SeqCst);
@@ -156,7 +150,7 @@ fn bulk_work_waits_while_a_request_lives() -> Tested {
     let run = Box::new(move |_: u64, _: &mut Emit<u64>| {
         counted.fetch_add(1, Ordering::SeqCst);
     });
-    let chain = pool.chain(vec![Spec { name: "bulk", room: 100, run }]);
+    let chain = pool.chain(vec![Spec { name: "bulk", room: 100, by: By::Pool(run) }]);
     let (started, release) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
     let (began, freed, asking) = (Arc::clone(&started), Arc::clone(&release), Arc::clone(&pool));
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(20));
@@ -177,5 +171,16 @@ fn bulk_work_waits_while_a_request_lives() -> Tested {
     until(|| chain.wait_dry(MILLI));
     assert_eq!(done.load(Ordering::SeqCst), 5);
     assert!(clock.now().nanos() > 0);
+    Ok(())
+}
+
+#[test]
+fn work_beside_runs_on_another_thread_while_the_caller_goes_on() -> Tested {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let aside = move || {
+        sender.send(std::thread::current().id()).ok();
+    };
+    let other = beside(aside, || receiver.recv_timeout(Duration::from_secs(5)))?;
+    assert_ne!(other, std::thread::current().id());
     Ok(())
 }

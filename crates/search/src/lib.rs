@@ -1,5 +1,7 @@
 pub mod answer;
+mod fuse;
 mod gather;
+mod meaning;
 pub mod read;
 mod spans;
 
@@ -7,13 +9,16 @@ use std::sync::Arc;
 
 use sift_core::query::parsed;
 use sift_core::time::Deadline;
+use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_index::snapshot::Snapshot;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
 use crate::answer::{Answer, Hit, Refusal, Request};
+use crate::fuse::fused;
 use crate::gather::{Asked, gathered};
+use crate::meaning::meant;
 use crate::spans::{Span, spans};
 
 const LATE: &str = "the deadline passed before the answer was whole";
@@ -23,6 +28,7 @@ pub fn search(
     collection: &Arc<Collection>,
     request: &Request,
     deadline: Deadline,
+    encoder: Option<&Arc<dyn Encoder>>,
 ) -> Result<Answer, Refusal> {
     let clock = collection.clock();
     let started = clock.now();
@@ -30,12 +36,15 @@ pub fn search(
     let snapshot = collection.snapshot();
     let asked = Asked { pool, collection, snapshot: &snapshot, deadline };
     let parsed = clock.now();
-    let gathered = gathered(&asked, &query)?;
+    let words = gathered(&asked, &query)?;
+    let meant = meant(&asked, encoder, &request.query);
     let found = clock.now();
-    let mut answer = filled(&asked, &spans(&snapshot, &gathered.candidates), request.size)?;
-    if !gathered.whole {
-        answer.partial = Some(LATE.to_owned());
-    }
+    let both = [words.candidates.as_slice(), meant.found.candidates.as_slice()];
+    let candidates = if meant.found.candidates.is_empty() { words.candidates.clone() } else { fused(&both) };
+    let mut answer = filled(&asked, &spans(&snapshot, &candidates), request.size)?;
+    let late = answer.partial.is_some() || !words.whole || !meant.found.whole;
+    let notes: Vec<String> = meant.note.into_iter().chain(late.then(|| LATE.to_owned())).collect();
+    answer.partial = (!notes.is_empty()).then(|| notes.join("; "));
     let steps = [("parse", parsed.since(started)), ("gather", found.since(parsed))];
     answer.steps = steps.into_iter().chain([("assemble", clock.now().since(found))]).collect();
     Ok(answer)

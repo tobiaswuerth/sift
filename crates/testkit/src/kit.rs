@@ -73,7 +73,7 @@ impl Kit {
 
     pub fn search(&self, query: &str, size: usize) -> Result<Answer, Refusal> {
         let deadline = Deadline::within(self.clock.as_ref(), Duration::from_secs(30));
-        search(&self.pool, &self.collection, &Request { query: query.to_owned(), size }, deadline)
+        search(&self.pool, &self.collection, &Request { query: query.to_owned(), size }, deadline, None)
     }
 
     pub fn found(&self, query: &str) -> Result<Vec<String>, Refusal> {

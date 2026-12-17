@@ -1,0 +1,202 @@
+mod common;
+
+use std::io::{self, Write};
+
+use sift_core::hash::ContentHash;
+use sift_infer::loaded::Loaded;
+use sift_infer::serve::served;
+use sift_model::package::Package;
+use sift_proto::message::{Call, Message, Model, VERSION};
+use sift_proto::stream::{receive, send};
+use sift_testkit::seeded::Seeded;
+use sift_testkit::tiny::{Kind, Pooled};
+
+use crate::common::{WIDTH, apart, model, row};
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const TOKEN: &str = "s3cret";
+
+fn described(package: &Package) -> Model {
+    Model {
+        front: package.front,
+        weights: ContentHash::of(b"weights"),
+        width: package.recipe.width,
+        most_tokens: package.recipe.most_tokens,
+        ranks: package.recipe.ranks,
+        device: "cpu".to_owned(),
+    }
+}
+
+fn hello() -> Message {
+    Message::Hello { version: VERSION, token: TOKEN.to_owned() }
+}
+
+fn call(id: u64) -> Call {
+    Call { id, urgent: false, budget_ms: 0 }
+}
+
+fn encoded(messages: &[Message]) -> Result<Vec<u8>, io::Error> {
+    let mut wire = Vec::new();
+    messages.iter().try_for_each(|message| send(&mut wire, message))?;
+    Ok(wire)
+}
+
+fn replies(loaded: &Loaded, package: &Package, input: &[u8]) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
+    let mut output = Vec::new();
+    served(loaded, &described(package), TOKEN, &mut &*input, &mut output)?;
+    let mut from = output.as_slice();
+    let mut found = Vec::new();
+    while let Some(message) = receive(&mut from)? {
+        found.push(message);
+    }
+    Ok(found)
+}
+
+fn failure(message: Option<&Message>) -> Option<(u64, &str)> {
+    match message {
+        Some(Message::Failed { id, reason }) => Some((*id, reason.as_str())),
+        _ => None,
+    }
+}
+
+fn vectors(message: Option<&Message>) -> Option<(u64, u32, &[f32])> {
+    match message {
+        Some(Message::Vectors { id, width, values }) => Some((*id, *width, values.as_slice())),
+        _ => None,
+    }
+}
+
+struct Closed;
+
+impl Write for Closed {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
+    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let later = Message::Encode { call: call(1), rows: vec![vec![1, 2]] };
+    let wrong = [
+        Message::Hello { version: VERSION + 1, token: TOKEN.to_owned() },
+        Message::Hello { version: VERSION, token: "other".to_owned() },
+        Message::Hello { version: VERSION, token: String::new() },
+        Message::Bye,
+    ];
+    for greeting in wrong {
+        let answered = replies(&loaded, &package, &encoded(&[greeting.clone(), later.clone()])?)?;
+        assert_eq!(answered.len(), 1, "{greeting:?}");
+        let (id, reason) = failure(answered.first()).ok_or("a failure")?;
+        assert_eq!(id, 0);
+        assert!(reason.contains("wrong token"), "{reason}");
+    }
+    let silent = replies(&loaded, &package, &[])?;
+    assert_eq!(silent.len(), 1);
+    assert!(failure(silent.first()).is_some());
+    Ok(())
+}
+
+#[test]
+fn the_right_greeting_gets_ready_and_a_clean_end_ends_the_session() -> Tested {
+    let (_folder, package, loaded) = model(Kind::ModernBert, Pooled::Mean)?;
+    let answered = replies(&loaded, &package, &encoded(&[hello()])?)?;
+    assert_eq!(answered, [Message::Ready(described(&package))]);
+    Ok(())
+}
+
+#[test]
+fn encode_gets_vectors_of_the_stated_width_with_the_calls_id() -> Tested {
+    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let mut seeded = Seeded::new(9);
+    let rows = vec![row(&mut seeded, 5)?, row(&mut seeded, 2)?];
+    let ask = Message::Encode { call: Call { id: 41, urgent: true, budget_ms: 5 }, rows: rows.clone() };
+    let answered = replies(&loaded, &package, &encoded(&[hello(), ask, Message::Bye])?)?;
+    assert_eq!(answered.len(), 2);
+    let (id, width, values) = vectors(answered.get(1)).ok_or("vectors")?;
+    assert_eq!((id, usize::try_from(width)?, values.len()), (41, WIDTH, 2 * WIDTH));
+    assert!(apart(values, &loaded.embed(&rows)?) < 1e-6);
+    Ok(())
+}
+
+#[test]
+fn rank_gets_scores_from_a_ranker_and_failed_from_an_embedder() -> Tested {
+    let mut seeded = Seeded::new(10);
+    let pairs = vec![row(&mut seeded, 4)?, row(&mut seeded, 4)?, row(&mut seeded, 4)?];
+    let ask = Message::Rank { call: call(7), pairs: pairs.clone() };
+    let (_folder, package, ranker) = model(Kind::Ranker, Pooled::Mean)?;
+    let answered = replies(&ranker, &package, &encoded(&[hello(), ask.clone()])?)?;
+    let Some(Message::Scores { id, values }) = answered.get(1) else { return Err("scores".into()) };
+    assert_eq!((*id, values.len()), (7, 3));
+    assert!(apart(values, &ranker.score(&pairs)?) < 1e-6);
+    let (_other, package, embedder) = model(Kind::Qwen3, Pooled::Last)?;
+    let answered = replies(&embedder, &package, &encoded(&[hello(), ask])?)?;
+    let (id, reason) = failure(answered.get(1)).ok_or("a failure")?;
+    assert_eq!(id, 7);
+    assert!(reason.contains("does not rank"), "{reason}");
+    Ok(())
+}
+
+#[test]
+fn any_other_message_gets_failed_and_the_session_goes_on() -> Tested {
+    let (_folder, package, loaded) = model(Kind::Bert, Pooled::Mean)?;
+    let stray = [
+        hello(),
+        Message::Ready(described(&package)),
+        Message::Vectors { id: 3, width: 1, values: vec![1.0] },
+        Message::Scores { id: 3, values: Vec::new() },
+        Message::Failed { id: 3, reason: String::new() },
+    ];
+    let ask = Message::Encode { call: call(2), rows: vec![vec![1, 5, 2]] };
+    let wire = [vec![hello()], stray.to_vec(), vec![ask]].concat();
+    let answered = replies(&loaded, &package, &encoded(&wire)?)?;
+    assert_eq!(answered.len(), 1 + stray.len() + 1);
+    for each in answered.iter().skip(1).take(stray.len()) {
+        assert_eq!(failure(Some(each)), Some((0, "only encode and rank are answered")));
+    }
+    assert_eq!(vectors(answered.last()).map(|(id, _, values)| (id, values.len())), Some((2, WIDTH)));
+    Ok(())
+}
+
+#[test]
+fn bye_ends_the_session_before_later_calls() -> Tested {
+    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Mean)?;
+    let ask = Message::Encode { call: call(1), rows: vec![vec![1, 2]] };
+    let answered = replies(&loaded, &package, &encoded(&[hello(), Message::Bye, ask])?)?;
+    assert_eq!(answered, [Message::Ready(described(&package))]);
+    Ok(())
+}
+
+#[test]
+fn a_call_the_model_cannot_run_gets_failed_and_the_next_call_is_answered() -> Tested {
+    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let outside = Message::Encode { call: call(5), rows: vec![vec![1, 100_000, 2]] };
+    let fine = Message::Encode { call: call(6), rows: vec![vec![1, 5, 2]] };
+    let answered = replies(&loaded, &package, &encoded(&[hello(), outside, fine])?)?;
+    assert_eq!(answered.len(), 3);
+    assert_eq!(failure(answered.get(1)).map(|(id, _)| id), Some(5));
+    assert_eq!(vectors(answered.get(2)).map(|(id, _, _)| id), Some(6));
+    Ok(())
+}
+
+#[test]
+fn a_session_cut_off_in_a_message_or_unable_to_write_is_an_error() -> Tested {
+    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let mut wire = encoded(&[hello(), Message::Encode { call: call(1), rows: vec![vec![1, 2]] }])?;
+    wire.truncate(wire.len() - 3);
+    let mut output = Vec::new();
+    let cut = served(&loaded, &described(&package), TOKEN, &mut wire.as_slice(), &mut output);
+    assert_eq!(cut.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::UnexpectedEof));
+    let greeting = encoded(&[hello()])?;
+    let refused = served(&loaded, &described(&package), TOKEN, &mut greeting.as_slice(), &mut Closed);
+    assert_eq!(refused.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::BrokenPipe));
+    let wrong = encoded(&[Message::Bye])?;
+    let failed = served(&loaded, &described(&package), TOKEN, &mut wrong.as_slice(), &mut Closed);
+    assert_eq!(failed.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::BrokenPipe));
+    Ok(())
+}

@@ -7,7 +7,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+candle-core = { workspace = true }
 sift-core = { workspace = true }
+sift-encode = { workspace = true }
+sift-proto = { workspace = true }
 sift-index = { workspace = true }
 sift-sched = { workspace = true }
 sift-search = { workspace = true }

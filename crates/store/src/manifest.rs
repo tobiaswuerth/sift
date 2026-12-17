@@ -1,12 +1,20 @@
-use sift_core::hash::checksum;
+use sift_core::hash::{ContentHash, checksum};
 use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Attached {
+    pub id: u64,
+    pub first: u32,
+    pub rows: u32,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Segment {
     pub id: u64,
     pub rows: u32,
     pub dead: Option<u64>,
+    pub parts: Vec<Attached>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -14,6 +22,7 @@ pub struct Manifest {
     pub number: u64,
     pub source: String,
     pub next: u64,
+    pub encoder: Option<ContentHash>,
     pub segments: Vec<Segment>,
     pub catalogs: Vec<u64>,
 }
@@ -25,11 +34,18 @@ impl Manifest {
         writer.number(self.number);
         writer.text(&self.source);
         writer.number(self.next);
+        writer.bytes(self.encoder.as_ref().map_or(&[][..], |encoder| encoder.bytes().as_slice()));
         writer.number(wide(self.segments.len()));
         for segment in &self.segments {
             writer.number(segment.id);
             writer.number(u64::from(segment.rows));
             writer.number(segment.dead.map_or(0, |version| version + 1));
+            writer.number(wide(segment.parts.len()));
+            for part in &segment.parts {
+                writer.number(part.id);
+                writer.number(u64::from(part.first));
+                writer.number(u64::from(part.rows));
+            }
         }
         writer.number(wide(self.catalogs.len()));
         for catalog in &self.catalogs {
@@ -47,16 +63,24 @@ impl Manifest {
         }
         let mut reader = Reader::new(body);
         let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
+        let encoder = match reader.bytes()? {
+            [] => None,
+            held => Some(ContentHash::from_bytes(<[u8; 32]>::try_from(held).map_err(|_| Damaged)?)),
+        };
         let mut segments = Vec::new();
         for _ in 0..reader.number()? {
             let (id, rows, dead) = (reader.number()?, reader.small()?, reader.number()?);
-            segments.push(Segment { id, rows, dead: dead.checked_sub(1) });
+            let mut parts = Vec::new();
+            for _ in 0..reader.number()? {
+                parts.push(Attached { id: reader.number()?, first: reader.small()?, rows: reader.small()? });
+            }
+            segments.push(Segment { id, rows, dead: dead.checked_sub(1), parts });
         }
         let mut catalogs = Vec::new();
         for _ in 0..reader.number()? {
             catalogs.push(reader.number()?);
         }
-        if reader.is_empty() { Ok(Self { number, source, next, segments, catalogs }) } else { Err(Damaged) }
+        if reader.is_empty() { Ok(Self { number, source, next, encoder, segments, catalogs }) } else { Err(Damaged) }
     }
 
     #[must_use]
@@ -66,6 +90,7 @@ impl Manifest {
             names.push(text_name(segment.id));
             names.push(lex_name(segment.id));
             names.extend(segment.dead.map(|version| dead_name(segment.id, version)));
+            names.extend(segment.parts.iter().map(|part| vector_name(segment.id, part.id)));
         }
         names.extend(self.catalogs.iter().map(|id| catalog_name(*id)));
         names
@@ -90,6 +115,11 @@ pub fn lex_name(id: u64) -> String {
 #[must_use]
 pub fn dead_name(id: u64, version: u64) -> String {
     format!("seg/{id}.dead-{version}")
+}
+
+#[must_use]
+pub fn vector_name(id: u64, part: u64) -> String {
+    format!("seg/{id}.vec-{part}")
 }
 
 #[must_use]

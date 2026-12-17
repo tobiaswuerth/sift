@@ -1,6 +1,9 @@
 pub mod clock;
+pub mod encoder;
 pub mod kit;
+pub mod meaning;
 pub mod memory;
 pub mod reference;
 pub mod seeded;
+pub mod tiny;
 pub mod tree;

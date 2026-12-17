@@ -5,13 +5,15 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
-use sift_core::wire::Damaged;
+use sift_core::wire::{Damaged, Writer};
 use sift_store::cache::Cache;
 use sift_store::catalog::{self, Entry, State};
 use sift_store::container::{Container, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
-use sift_store::manifest::{Manifest, Segment, catalog_name, dead_name, lex_name, name, text_name};
+use sift_store::manifest::{
+    Attached, Manifest, Segment, catalog_name, dead_name, lex_name, name, text_name, vector_name,
+};
 use sift_store::publish::{newest, placed, publish, swept};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
@@ -26,8 +28,11 @@ fn memory() -> (Memory, Deadline) {
 }
 
 fn manifest(number: u64) -> Manifest {
-    let segments = vec![Segment { id: 4, rows: 9, dead: None }, Segment { id: 6, rows: 2, dead: Some(0) }];
-    Manifest { number, source: "notes".to_owned(), next: 12, segments, catalogs: vec![5, 7] }
+    let segments = vec![
+        Segment { id: 4, rows: 9, ..Segment::default() },
+        Segment { id: 6, rows: 2, dead: Some(0), ..Segment::default() },
+    ];
+    Manifest { number, source: "notes".to_owned(), next: 12, encoder: None, segments, catalogs: vec![5, 7] }
 }
 
 #[test]
@@ -38,20 +43,46 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
         for _ in 0..seeded.below(4) {
             let dead = (seeded.below(2) == 0).then_some(seeded.below(9));
             let rows = u32::try_from(seeded.below(1 << 30)).unwrap_or(0);
-            segments.push(Segment { id: seeded.draw(), rows, dead });
+            let parts = (0..seeded.below(3))
+                .map(|_| Attached {
+                    id: seeded.draw(),
+                    first: u32::try_from(seeded.below(1 << 30)).unwrap_or(0),
+                    rows: u32::try_from(seeded.below(1 << 30)).unwrap_or(0),
+                })
+                .collect();
+            segments.push(Segment { id: seeded.draw(), rows, dead, parts });
         }
         let mut catalogs = Vec::new();
         for _ in 0..seeded.below(3) {
             catalogs.push(seeded.draw());
         }
-        let made = Manifest { number: seeded.draw(), source: seeded.words(3), next: seeded.draw(), segments, catalogs };
+        let (number, next) = (seeded.draw(), seeded.draw());
+        let encoder = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.draw().to_le_bytes()));
+        let made = Manifest { number, source: seeded.words(3), next, encoder, segments, catalogs };
         assert_eq!(Manifest::decode(&made.encode())?, made);
     }
     let names =
         ["MANIFEST-3", "seg/4.text", "seg/4.lex", "seg/6.text", "seg/6.lex", "seg/6.dead-0", "catalog/5", "catalog/7"];
     assert_eq!(manifest(3).names(), names);
+    assert_eq!(manifest(3).encoder, None);
+    assert_eq!(Manifest::decode(&manifest(3).encode())?.encoder, None);
     assert_eq!((name(3), text_name(4), lex_name(4)), (names[0].to_owned(), names[1].to_owned(), names[2].to_owned()));
     assert_eq!((dead_name(6, 0), catalog_name(5)), (names[5].to_owned(), names[6].to_owned()));
+    Ok(())
+}
+
+#[test]
+fn the_vector_files_of_a_segment_are_named_with_its_other_files() -> Tested {
+    let parts = vec![Attached { id: 8, first: 0, rows: 3 }, Attached { id: 11, first: 3, rows: 2 }];
+    let held = Manifest {
+        number: 2,
+        encoder: Some(ContentHash::of(b"model")),
+        segments: vec![Segment { id: 4, rows: 5, dead: None, parts }],
+        ..Manifest::default()
+    };
+    assert_eq!(held.names(), ["MANIFEST-2", "seg/4.text", "seg/4.lex", "seg/4.vec-8", "seg/4.vec-11"]);
+    assert_eq!(vector_name(4, 8), "seg/4.vec-8");
+    assert_eq!(Manifest::decode(&held.encode())?, held);
     Ok(())
 }
 
@@ -129,6 +160,7 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
     let folder = Path::new("store");
     let state = |number: u64, id: u64| Manifest {
         number,
+        encoder: None,
         source: String::new(),
         next: id + 1,
         segments: Vec::new(),
@@ -223,4 +255,20 @@ fn catalog_rows_cut_or_of_an_unknown_kind_are_damaged() -> Tested {
     let read = catalog::read(io, Path::new("store"), &Manifest { catalogs: vec![4], ..Manifest::default() });
     assert_eq!(read, Err(Failure::Damaged(Path::new("store").join("catalog/4"))));
     Ok(())
+}
+
+#[test]
+fn an_encoder_field_of_another_length_than_none_or_a_hash_is_damaged() {
+    for length in [1, 5, 31, 33, 64] {
+        let mut writer = Writer::default();
+        writer.number(1);
+        writer.text("notes");
+        writer.number(2);
+        writer.bytes(&vec![7; length]);
+        writer.number(0);
+        writer.number(0);
+        let mut bytes = writer.finish();
+        bytes.extend_from_slice(&sift_core::hash::checksum(&bytes).to_le_bytes());
+        assert_eq!(Manifest::decode(&bytes), Err(Damaged), "length {length}");
+    }
 }

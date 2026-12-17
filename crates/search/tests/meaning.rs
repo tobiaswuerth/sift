@@ -1,0 +1,176 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::Deadline;
+use sift_encode::Encoder;
+use sift_search::answer::{Answer, Request};
+use sift_search::search;
+use sift_testkit::encoder::Fake;
+use sift_testkit::kit::Kit;
+use sift_testkit::meaning::{encode, meant};
+use sift_testkit::seeded::Seeded;
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const EVERY: Duration = Duration::from_secs(60);
+const LATE: &str = "the deadline passed before the answer was whole";
+
+fn pair(fake: Fake) -> Arc<dyn Encoder> {
+    Arc::new(fake)
+}
+
+fn fillers(kit: &Kit, from: usize, count: usize) {
+    let mut seeded = Seeded::new(21);
+    for number in from..from + count {
+        kit.tree.put(&format!("filler/f{number}.txt"), &format!("n{number} {}", seeded.words(8)));
+    }
+}
+
+fn places(answer: &Answer) -> Vec<&str> {
+    answer.hits.iter().map(|hit| hit.at.as_str()).collect()
+}
+
+/// A store of fillers and a few chosen notes, with its words indexed.
+fn store(notes: &[(&str, &str)]) -> Result<Kit, Box<dyn std::error::Error>> {
+    let kit = Kit::new()?;
+    fillers(&kit, 0, 12);
+    for (path, text) in notes {
+        kit.tree.put(path, text);
+    }
+    kit.sync()?;
+    Ok(kit)
+}
+
+fn boats() -> Fake {
+    Fake::new("model").aliased("boat", "ferry").aliased("automobile", "car")
+}
+
+const NOTES: [(&str, &str); 3] = [
+    ("p1.txt", "ferry ferry ferry"),
+    ("p2.txt", "boat"),
+    ("p3.txt", "ferry plus nine other unrelated filler words padding out this line"),
+];
+
+#[test]
+fn a_passage_near_the_query_by_meaning_alone_is_found_first() -> Tested {
+    let kit = store(&[("garage.md", "the car stands in the garage")])?;
+    let encoder = pair(boats());
+    assert_eq!(kit.found("automobile")?, Vec::<String>::new());
+    encode(&kit, &encoder, EVERY)?;
+    let answer = meant(&kit, "automobile", 100_000, Some(&encoder))?;
+    assert_eq!(places(&answer).first().copied(), Some("garage.md:1-1"));
+    assert_eq!(answer.partial, None);
+    Ok(())
+}
+
+#[test]
+fn hits_of_both_legs_outrank_hits_of_one_and_the_fused_order_follows_the_summed_scores() -> Tested {
+    let kit = store(&NOTES)?;
+    assert_eq!(kit.found("ferry")?, ["p1.txt:1-1", "p3.txt:1-1"], "the words leg ranks the longer note lower");
+    let encoder = pair(boats());
+    encode(&kit, &encoder, EVERY)?;
+    let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
+    assert_eq!(places(&answer).get(..3), Some(&["p1.txt:1-1", "p2.txt:1-1", "p3.txt:1-1"][..]));
+    assert_eq!(answer.partial, None);
+    Ok(())
+}
+
+#[test]
+fn a_deleted_document_is_not_returned_by_meaning() -> Tested {
+    let kit = store(&NOTES)?;
+    let encoder = pair(boats());
+    encode(&kit, &encoder, EVERY)?;
+    let before = meant(&kit, "boat", 100_000, Some(&encoder))?;
+    assert!(places(&before).contains(&"p2.txt:1-1"));
+    kit.tree.remove("p2.txt");
+    kit.sync()?;
+    let after = meant(&kit, "boat", 100_000, Some(&encoder))?;
+    assert!(!places(&after).iter().any(|at| at.starts_with("p2.txt")), "{:?}", places(&after));
+    assert_eq!(places(&after).first().copied(), Some("p1.txt:1-1"));
+    Ok(())
+}
+
+#[test]
+fn without_vectors_the_answer_is_the_words_answer() -> Tested {
+    let kit = store(&NOTES)?;
+    let encoder = pair(boats());
+    let asked = meant(&kit, "ferry", 100_000, Some(&encoder))?;
+    assert_eq!((places(&asked), asked.partial.clone()), (places(&kit.search("ferry", 100_000)?), None));
+    Ok(())
+}
+
+#[test]
+fn vectors_of_a_model_that_is_not_running_leave_meaning_out() -> Tested {
+    let kit = store(&NOTES)?;
+    encode(&kit, &pair(boats()), EVERY)?;
+    let words = kit.search("ferry", 100_000)?;
+    let missing = meant(&kit, "ferry", 100_000, None)?;
+    let other = meant(&kit, "ferry", 100_000, Some(&pair(Fake::new("other"))))?;
+    for answer in [missing, other] {
+        assert_eq!(places(&answer), places(&words));
+        assert!(answer.partial.as_deref().is_some_and(|note| note.contains("is not running")), "{:?}", answer.partial);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_store_only_partly_encoded_says_what_meaning_covers() -> Tested {
+    let kit = store(&NOTES)?;
+    let encoder = pair(boats());
+    let held = encode(&kit, &encoder, EVERY)?.encoded;
+    fillers(&kit, 12, 4);
+    let added = kit.sync()?.passages;
+    assert!(added > 0);
+    let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
+    let percent = held * 100 / (held + added);
+    assert_eq!(answer.partial, Some(format!("meaning covers {percent}% of passages")));
+    assert_eq!(places(&answer).first().copied(), Some("p1.txt:1-1"));
+    Ok(())
+}
+
+#[test]
+fn an_encoder_that_fails_at_query_time_gives_the_words_answer_with_the_reason() -> Tested {
+    let kit = store(&NOTES)?;
+    encode(&kit, &pair(boats()), EVERY)?;
+    let words = kit.search("ferry", 100_000)?;
+    let notes = [
+        (Fake::new("model").failing_from(0), "told to fail"),
+        (Fake::new("model").refusing("ferry"), "told to refuse"),
+        (Fake::new("model").mute(), "vectors that are missing"),
+    ];
+    for (fake, reason) in notes {
+        let answer = meant(&kit, "ferry", 100_000, Some(&pair(fake)))?;
+        assert_eq!(places(&answer), places(&words));
+        let note = answer.partial.unwrap_or_default();
+        assert!(note.starts_with("meaning was left out: ") && note.contains(reason), "{note}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_passed_deadline_gives_the_late_note_with_meaning_too() -> Tested {
+    let kit = store(&NOTES)?;
+    let encoder = pair(boats());
+    encode(&kit, &encoder, EVERY)?;
+    let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
+    let request = Request { query: "ferry".to_owned(), size: 4000 };
+    let answer = search(&kit.pool, &kit.collection, &request, passed, Some(&encoder))?;
+    assert_eq!(places(&answer), Vec::<&str>::new());
+    assert!(answer.partial.as_deref().is_some_and(|note| note.contains(LATE)), "{:?}", answer.partial);
+    Ok(())
+}
+
+#[test]
+fn a_damaged_vector_file_leaves_meaning_out_and_is_named() -> Tested {
+    let kit = store(&NOTES)?;
+    let encoder = pair(boats());
+    encode(&kit, &encoder, EVERY)?;
+    let words = kit.search("ferry", 100_000)?;
+    let names = kit.collection.snapshot().manifest().names();
+    let vectors = names.iter().find(|name| name.contains(".vec-")).ok_or("a vector file")?;
+    kit.files.damage(&std::path::Path::new("store").join(vectors), 12);
+    let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
+    assert_eq!(places(&answer), places(&words));
+    assert!(answer.partial.as_deref().is_some_and(|note| note.contains(".vec-")), "{:?}", answer.partial);
+    Ok(())
+}

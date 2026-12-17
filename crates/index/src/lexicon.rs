@@ -9,7 +9,7 @@ use sift_store::files::Io;
 
 use crate::lex::RANGE;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Place {
     pub content: u32,
     pub first_line: u32,
