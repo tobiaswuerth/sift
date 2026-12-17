@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
+use mimalloc::MiMalloc;
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
@@ -20,6 +21,9 @@ use sift_store::files::Files;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
 use sift_sync::{Plan, ROOMS, sync};
+
+#[global_allocator]
+static ALLOCATOR: MiMalloc = MiMalloc;
 
 const DEADLINE: Duration = Duration::from_millis(100);
 const SEGMENT_ROWS: usize = 1 << 15;

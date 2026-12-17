@@ -39,6 +39,7 @@ pub const BANS: &[Ban] = &[
     },
     Ban { pattern: "blake3", within: "crates/", owners: &["crates/core/src/hash.rs"], instead: CONTAINED },
     Ban { pattern: "lz4_flex", within: "crates/", owners: &["crates/index/src/frames.rs"], instead: CONTAINED },
+    Ban { pattern: "mimalloc", within: "crates/", owners: &["crates/cli/src/main.rs"], instead: CONTAINED },
     Ban {
         pattern: "unicode_segmentation",
         within: "crates/",
