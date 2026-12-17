@@ -184,6 +184,27 @@ def test_a_panic_of_the_converter_leaves_the_document_unread_and_an_interrupt_st
         converted(b"%PDF", "a.pdf", too_deep)
 
 
+class ArrayMemoryError(MemoryError):
+    pass
+
+
+class StopRequestedError(KeyboardInterrupt):
+    pass
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ArrayMemoryError("out of memory"), StopRequestedError(), ExceptionGroup("bugs", [TypeError("a bug")])],
+    ids=["out of memory", "interrupt", "group"],
+)
+def test_a_builtin_failure_from_another_module_still_raises(failure: BaseException) -> None:
+    def failing(_raw: bytes, _name: str) -> ExtractionResult:
+        raise failure
+
+    with pytest.raises(type(failure)):
+        converted(b"%PDF", "a.pdf", failing)
+
+
 def test_the_converter_loaded_late_is_what_its_callers_take_it_for() -> None:
     late: Converter = converter
     assert late.converting is converting

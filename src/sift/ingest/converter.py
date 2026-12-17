@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import Callable, Coroutine, Generator
+import builtins
+from collections.abc import Callable, Coroutine, Generator, Mapping
 from contextlib import closing, contextmanager
 from functools import partial
 from typing import TYPE_CHECKING
@@ -13,11 +14,21 @@ if TYPE_CHECKING:
     from sift.api.fields import FieldValue
 
 MOST_COMPRESSION = 10_000
-BUILT_IN = "builtins"
 
 type Loops = Callable[[], asyncio.AbstractEventLoop]
 type Run = Callable[[Coroutine[object, object, xberg.ExtractionResult]], xberg.ExtractionResult]
 type Extract = Callable[[bytes, str], xberg.ExtractionResult]
+
+
+def _failures_named(names: Mapping[str, object]) -> tuple[type[BaseException], ...]:
+    return tuple(
+        kind
+        for kind in names.values()
+        if isinstance(kind, type) and issubclass(kind, BaseException) and kind not in {BaseException, Exception}
+    )
+
+
+PYTHONS_OWN = _failures_named(vars(builtins))
 
 
 def _config() -> xberg.ExtractionConfig:
@@ -42,7 +53,7 @@ def converted(raw: bytes, name: str, extract: Extract) -> Conversion:
     except (RuntimeError, xberg.XbergError) as error:
         return Unread(str(error))
     except BaseException as failure:
-        if type(failure).__module__ == BUILT_IN:
+        if isinstance(failure, PYTHONS_OWN):
             raise
         return Unread(f"the converter failed: {failure}", next_release=True)
     (found,) = result.results
