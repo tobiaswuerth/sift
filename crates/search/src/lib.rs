@@ -11,7 +11,7 @@ mod spans;
 
 use std::sync::Arc;
 
-use sift_core::filter::{Filter, Unfiltered, filter};
+use sift_core::filter::{Filter, filter};
 use sift_core::query::{Query, parsed};
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
@@ -132,9 +132,8 @@ fn unheld(scopes: &[Scope], filter: &Filter) -> Result<Vec<String>, Refusal> {
             known.sort_unstable();
             known.dedup();
             let known = if known.is_empty() { "none".to_owned() } else { known.join(", ") };
-            return Err(Refusal::Filter(Unfiltered(format!(
-                "no searched collection holds the field `{key}`; they hold: {known}"
-            ))));
+            let said = format!("no searched collection holds the field `{key}` the filter names; they hold: {known}");
+            return Err(Refusal::Request(said));
         }
         notes.extend(lacking.into_iter().map(|name| format!("{name} holds no field `{key}`")));
     }
