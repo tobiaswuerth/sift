@@ -8,7 +8,8 @@ use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Segment, lex_name, text_name, vector_name};
 
 const FAN: usize = 8;
-const FINAL: u32 = 1 << 24;
+// A merge builds its files in memory, so a segment of a million rows is final.
+const FINAL: u32 = 1 << 20;
 const DEAD_SHARE: u32 = 5;
 
 /// Folds segments until none is due: eight of one size tier become one, and a segment whose dead rows pass a fifth

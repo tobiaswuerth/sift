@@ -1,11 +1,9 @@
-use std::collections::BTreeMap;
-
 use sift_core::num::{at, far, thin};
 use sift_core::text::{Block, Converted};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::lex::written;
+use crate::lex::LexWriter;
 use crate::lexicon::List;
 use crate::scan::covered;
 use crate::snapshot::Part;
@@ -27,18 +25,18 @@ struct Codes {
 }
 
 /// One segment holding the live contents of the given ones, in their order; dead rows are left out, and vectors are
-/// carried over when every row of every part has them.
+/// carried over when every row of every part has them. Word lists are merged one term at a time.
 pub fn merged(io: Io<'_>, parts: &[&Part]) -> Result<Merged, Failure> {
     let encoded = parts.iter().all(|part| covered(&part.vectors) == part.opened.lexicon.rows());
     let width = parts.iter().find_map(|part| part.vectors.first()).map(|vectors| vectors.width);
     let mut codes = encoded.then_some(width).flatten().map(|width| Codes { width, ..Codes::default() });
     let mut texts = TextWriter::default();
     let mut places: Vec<(u32, u32, u32)> = Vec::new();
-    let mut lists: BTreeMap<String, Vec<(u32, u8)>> = BTreeMap::new();
+    let mut renumbered: Vec<Vec<u32>> = Vec::new();
     let mut contents = 0_u32;
     for part in parts {
         let lexicon = &part.opened.lexicon;
-        let mut renumbered: Vec<Option<u32>> = vec![None; at(lexicon.rows())];
+        let mut map = vec![GONE; at(lexicon.rows())];
         let stored = match codes.as_ref() {
             Some(_) => Some(stored(io, &part.vectors)?),
             None => None,
@@ -51,8 +49,8 @@ pub fn merged(io: Io<'_>, parts: &[&Part]) -> Result<Merged, Failure> {
             copied(io, part, content, &mut texts)?;
             for row in rows {
                 let place = lexicon.place(row).unwrap_or_default();
-                if let Some(slot) = renumbered.get_mut(at(row)) {
-                    *slot = Some(thin(places.len()));
+                if let Some(slot) = map.get_mut(at(row)) {
+                    *slot = thin(places.len());
                 }
                 places.push((contents, place.first_line, place.last_line));
                 if let (Some(codes), Some(stored)) = (codes.as_mut(), stored.as_ref()) {
@@ -61,21 +59,36 @@ pub fn merged(io: Io<'_>, parts: &[&Part]) -> Result<Merged, Failure> {
             }
             contents += 1;
         }
-        for term in lexicon.terms() {
-            let list = lexicon.list(io, term)?;
-            let kept = list
-                .iter()
-                .flat_map(List::pairs)
-                .filter_map(|(row, impact)| renumbered.get(at(row)).copied().flatten().map(|row| (row, impact)));
-            let kept: Vec<(u32, u8)> = kept.collect();
-            if !kept.is_empty() {
-                lists.entry(term.to_owned()).or_default().extend(kept);
-            }
-        }
+        renumbered.push(map);
     }
     let rows = thin(places.len());
+    let lex = words(io, parts, &renumbered, LexWriter::new(&places))?;
     let vectors = codes.map(|codes| coded(0, (rows, codes.width), &codes.signs, &codes.values));
-    Ok(Merged { text: texts.finish(), lex: written(&places, lists.into_iter().collect()), rows, vectors })
+    Ok(Merged { text: texts.finish(), lex, rows, vectors })
+}
+
+const GONE: u32 = u32::MAX;
+
+fn words(io: Io<'_>, parts: &[&Part], renumbered: &[Vec<u32>], mut writer: LexWriter) -> Result<Vec<u8>, Failure> {
+    let mut cursors: Vec<_> = parts.iter().map(|part| part.opened.lexicon.terms().peekable()).collect();
+    let mut list = Vec::new();
+    while let Some(least) = cursors.iter_mut().filter_map(|cursor| cursor.peek().copied()).min() {
+        list.clear();
+        for ((cursor, part), map) in cursors.iter_mut().zip(parts).zip(renumbered) {
+            if cursor.next_if_eq(&least).is_none() {
+                continue;
+            }
+            let held = part.opened.lexicon.list(io, least)?;
+            let kept = held.iter().flat_map(List::pairs).filter_map(|(row, impact)| {
+                map.get(at(row)).copied().filter(|row| *row != GONE).map(|row| (row, impact))
+            });
+            list.extend(kept);
+        }
+        if !list.is_empty() {
+            writer.term(least, &list);
+        }
+    }
+    Ok(writer.finish())
 }
 
 fn copied(io: Io<'_>, part: &Part, content: u32, texts: &mut TextWriter) -> Result<(), Failure> {
