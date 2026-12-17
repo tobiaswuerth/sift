@@ -51,7 +51,7 @@ fn a_sync_reports_what_it_did_and_fails_when_a_file_could_not_be_read() -> Teste
     let stages = shown(&synced, &["/stages/0/stage", "/stages/4/stage", "/stages/5", "/failed/0/reason"])?;
     assert_eq!(stages.get(..3), Some(&[json!("list"), json!("index"), Value::Null][..]));
     assert!(stages.get(3).and_then(Value::as_str).is_some_and(|reason| reason.starts_with("line 2 is not JSON")));
-    let measured = shown(&synced, &["/cores_busy", "/elapsed_ms", "/stages/4/work_ms", "/stages/4/units"])?;
+    let measured = shown(&synced, &["/threads_busy", "/elapsed_ms", "/stages/4/work_ms", "/stages/4/units"])?;
     assert!(measured.iter().all(|number| number.as_f64().is_some_and(|number| number > 0.0)));
     fs::write(folder.path().join("notes/items.jsonl"), RECORD)?;
     let again = sift(&store, &["sync", &source])?;

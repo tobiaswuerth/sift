@@ -37,7 +37,7 @@ pub(crate) fn report(report: &Report) -> String {
         "passages": report.passages,
         "failed": failed,
         "elapsed_ms": millis(report.elapsed),
-        "cores_busy": (worked.as_secs_f64() / report.elapsed.as_secs_f64().max(1e-9) * 100.0).round() / 100.0,
+        "threads_busy": (worked.as_secs_f64() / report.elapsed.as_secs_f64().max(1e-9) * 100.0).round() / 100.0,
         "stages": stages,
     });
     format!("{shown:#}")
