@@ -128,3 +128,18 @@ fn adding_a_name_whose_old_store_remains_while_the_home_cannot_be_locked_says_wh
     assert!(said.starts_with("sift: ") && said.contains("LOCK"), "{said}");
     Ok(())
 }
+
+#[test]
+fn a_source_folder_that_holds_the_home_or_lies_inside_it_is_refused() -> Tested {
+    let kit = sandbox()?;
+    assert!(sift(&kit.home, &["add", "notes", &text(&kit.notes)])?.status.success());
+    let inside = kit.home.join("inside");
+    fs::create_dir_all(&inside)?;
+    let parent = kit.home.parent().ok_or("a parent of the home")?.to_path_buf();
+    for folder in [&kit.home, &inside, &parent] {
+        let (code, said) = refused(&sift(&kit.home, &["add", "own", &text(folder)])?);
+        assert_eq!(code, Some(1), "{}", folder.display());
+        assert!(said.contains("overlaps sift's own folder") && said.contains("a collection cannot index"), "{said}");
+    }
+    Ok(())
+}

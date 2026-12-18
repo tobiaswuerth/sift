@@ -1,6 +1,6 @@
 use std::fs::{self, File, Metadata};
 use std::io::{Read, Seek, SeekFrom};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use sift_store::disk::checked;
@@ -24,6 +24,16 @@ impl Folder {
         } else {
             Err(Failure::Refused { path: root.to_owned(), reason: "is a file, not a folder".to_owned() })
         }
+    }
+
+    /// Refuses a root that holds `own`, sift's own folder, or lies inside it: sift's files would be read as sources.
+    pub fn apart(root: &Path, own: &Path) -> Result<(), Failure> {
+        let (real, owned) = (checked(fs::canonicalize(root), root)?, checked(fs::canonicalize(own), own)?);
+        if real.starts_with(&owned) || owned.starts_with(&real) {
+            let reason = format!("overlaps sift's own folder {}, whose files a collection cannot index", own.display());
+            return Err(Failure::Refused { path: root.to_owned(), reason });
+        }
+        Ok(())
     }
 }
 

@@ -101,6 +101,7 @@ fn added(home: &Home, config: &mut Config, name: &str, given: Given) -> Result<S
         (Some(folder), None, None, None) => {
             let folder = absolute(folder)?;
             Folder::present(&folder)?;
+            Folder::apart(&folder, &home.folder)?;
             Source::Folder(folder)
         }
         (None, Some(remote), Some(token), collection) => {
