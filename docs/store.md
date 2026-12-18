@@ -33,6 +33,7 @@ The sweep runs when a store is opened and after each publish. It removes only fi
 `tmp/` and files named `MANIFEST-*`; it spares what a manifest still held by a reader names and what was placed but
 not yet published.
 
-After each sync the segments are merged: eight of one size tier (by live rows, tiers a factor of eight apart, up to
-16 million rows) become one, and a segment whose dead rows pass a fifth of it is written again without them. Only
-segments whose rows are all encoded, or none, take part, so a merge never loses or recomputes vectors.
+After each sync the segments are merged: eight of one size tier (by live rows, tiers a factor of eight apart; a
+segment of a million live rows or more is final, as a merge builds its files in memory) become one, and a segment
+whose dead rows pass a fifth of it is written again without them. Only segments whose rows are all encoded, or none,
+take part, so a merge never loses or recomputes vectors.
