@@ -1,0 +1,53 @@
+# Documents
+
+How office files, PDF, mail and scans become text an agent can read and cite. Decided by the owner on 2026-12-18:
+sift reads them itself, because it serves synchronized team folders as well as curated collections. Nothing of
+this file is built: the engine reads Markdown, text and JSON Lines. Marks as in [README.md](README.md).
+
+## 1. What is read, and into what
+
+| Source | Becomes | Cited by |
+|---|---|---|
+| PDF with a text layer | Its own text, kept as it is, in reading order | Page |
+| Scanned pages, pictures of text | Text read by a model | Page |
+| Word, PowerPoint | Headings, paragraphs, lists, tables, notes | Page where known, slide |
+| Excel | A table per sheet, cut by rows with its header | Sheet and rows |
+| Mail | Headers as fields, the body as text, each attachment a document of its own | Message |
+| Tables | Markdown; HTML where cells are merged | |
+| Formulas | LaTeX | |
+| Pictures and charts | A description in words; a chart also as the table of its data | |
+
+Every block keeps where it stood (page, slide, sheet), so a hit names it and `read` can return a page.
+
+## 2. Rules
+
+| Rule | Why | Standing |
+|---|---|---|
+| Text a file already holds is kept exactly; a model reads only what is missing | Exact text is free and cannot be misread; neural OCR cost 17 times the energy of classical OCR per page and won only on layout-rich documents [2609.31341], and a parser with models of 8 million parameters reads 28 pages a second on a CPU [2611.38018] | Required |
+| What a model read or described is marked as such in the store and in every hit | The agent and its user can tell a document's own words from a model's reading of them; errors in names and numbers hurt retrieval more than error rates show [W7127086800], and OCR noise carries through to answers [2412.02592] | Required |
+| What the office program shows is what is indexed; hidden sheets, tracked deletions and comments are left out or marked | The same valid file gave one view in Office and another to extractors in 21 ways, and assistants returned the hidden fact in 48-76% of trials [2608.25880] | Required |
+| Conversion runs in a process of its own: bytes in, blocks out, a deadline, a memory cap, no network | Files from shared folders are untrusted input | Required |
+| A content is converted once per converter version; a failure is a catalog row with its reason | No retry at every sync; a new converter derives again only what it changes | Required |
+| Figures enter as text, not as picture vectors | One index and one answer format; on scientific papers text retrieval matched page-image retrieval (78% recall@5 each) and answered better (.82 against .71), though both together found most [2602.17687]. Against it: picture vectors beat summaries by 13 points in a small study of financial charts [2511.16654], and derendered charts and picture models each won on some sets [ACL 2024.naacl-long.307] | Proposed; picture vectors stay Optional |
+
+## 3. The reading model
+
+The owner's ocr-layers reads scans with LightOnOCR-3 (a vision-language model of a billion parameters, Apache-2.0)
+and an engine of its own: tables as Markdown, formulas as LaTeX, pictures described, charts with their data, 35
+pages a minute on the reference GPU in PyTorch, the GPU freed after 30 idle seconds. sift takes over what it
+proved and builds it anew in the model worker on TensorRT.
+
+| Part | Rule | Standing |
+|---|---|---|
+| Model | Chosen by a screen like the one for the embedding model [M 2]: accuracy on public page benchmarks and on pages of the owner's kind, pages a second on TensorRT, licence. Candidates: LightOnOCR-3, dots.ocr [2512.02498], models with speculative or parallel decoding [2609.03181, 2603.15206], compact converters [2503.11576] | Required, not run |
+| Speed | Pages are decoded side by side and a finished page frees its slot at once, as ocr-layers does; decoding several tokens a step doubled speed without loss in two studies [2609.03181, 2603.15206]; attending to 5% of the picture tokens a step kept 98% of the accuracy [2605.17447] | Proposed |
+| Place | The same worker and scheduling as the embedding model: bulk work that yields to searches and leaves the GPU when idle ([engine.md](engine.md)) | Required |
+
+## 4. Order
+
+1. Office files, mail and PDF text layers: no model, each a parser in the convert worker.
+2. Pages and addresses: every block keeps its page, hits name it.
+3. The model screen, then scans, tables, formulas, figures on TensorRT.
+
+Open, for the owner: which mail and archive formats (`.eml`, `.msg`, `.pst`, `.zip`); whether a PDF library in C++
+may be a dependency, as the readers in pure Rust are weaker.

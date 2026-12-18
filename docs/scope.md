@@ -14,6 +14,7 @@ left out. Marks as in [README.md](README.md).
 | Few tokens | Four definitions of about 1,050 tokens [M 8]; answers within a stated size, signals first, no scores | Required, partly | One agentic retrieval cost 764,000 input tokens and 107 s [2610.05750]; compact descriptions keep reliability [2602.14878]; a harness cut a third of all tool results at their end [2610.36114] |
 | Survey many candidates, then read the best | A hit without its text still names title and heading path; fields on request | Required, not built | The owner's research method with sift 3 (survey, read, dig); a bare address cannot be judged |
 | Few turns | 20 phrasings or 20 reads a call, one merged answer in 13-26 ms [M 7] | Measured, built | |
+| The best passages first | After fusion a ranking model reads query and passage; its score is blended with the fused one ([retrieval.md](retrieval.md)) | Required, model being chosen | Reranking helped deep-search agents more than added reasoning, at lower cost [2601.14224]; one raised accuracy from 73.9% to 84.7% while searches fell from 23 to 14 [2611.32917] |
 | A stable, plain schema | JSON, short keys, an example answer in each definition | Cited, built | Success ranged from 0 to 97% by schema alone [2609.34971]; return-shape hints in code stubs moved it by up to 39.5 points [2611.19123]; token-saving notations cost 9-14 points [2605.29676] |
 | Telling a weak answer from a strong one | `absent` words and `partial` are facts the answer states; a judgement that nothing relevant was found is not given | Partly; the rest Optional (O1) | A one-sentence refusal raised abstention from 23% to 97% for small models; the largest ignored it, and detectors stay far from an oracle [2610.05348, W7210273558] |
 
@@ -26,6 +27,7 @@ left out. Marks as in [README.md](README.md).
 | Bulk speed bounded only by the model | TensorRT; the feed keeps the GPU busy | Required, partly | 1,140 passages/s possible, 270-735 today; without a model 33,000-58,000 [M 6, 7] |
 | No change takes the store out of service or repeats valid work | A store derived under older rules, or by another model, serves until its successor is whole; a passage that did not change keeps its encoding, found again by its key | Required, not built | Today a change of rules empties the store when it is opened, and another model is refused; encoding takes 33 hours [M 9]. Across models nothing is saved: reuse only defers re-encoding [2611.20702] |
 | Moving and copying | A collection's source can be pointed elsewhere; a store copied while no engine runs is a backup | Required, not built | Today only removing and adding again changes a source, and that erases the store |
+| A shared machine keeps its GPU | After five idle minutes the model leaves the GPU and is loaded again on the next call | Required, not built | Decided by the owner on 2026-12-18 |
 | Knowing the state | `status`: fresh, backlog and its time, every failed or skipped file with its reason; a damaged file costs its segment, says so in `partial`, and is derived again | Required, partly | Failures are named up to 100, skipped files only counted; repair is not built |
 
 **The knowledge worker:** the person whose question the agent works on.
@@ -39,7 +41,7 @@ left out. Marks as in [README.md](README.md).
 | Different sources, no copies | One span per document first; equal contents are one hit | Cited, built | Diverse documents raised answer accuracy by 17-47%, copies added nothing [2608.13956] |
 | Every match, counted, newest first | `all` with an exact total, `order`, a real OR (O3) | Optional, not built | Professional search rests on Boolean strategies and recall [W3048639121]; Boolean and ranked search combined kept the recall and raised precision [W1846229917]. Until then an agent pages by a larger `size` and cannot state that a list is complete |
 | Following from one document to its like | `like` (O2) | Optional, not built | Searchers trace along contextual and historical relations [W4200117230] |
-| Office files, PDF, mail | Converted to Markdown before sift reads them | Left out (4) | |
+| Office files, PDF, mail and scans, with their tables, formulas and figures | Read by sift itself; what a model read or described is marked as such ([documents.md](documents.md)) | Required, not built | Decided by the owner on 2026-12-18; OCR noise carries through to answers [2412.02592] |
 
 **Teams:** several people and machines with knowledge of their own.
 
@@ -62,9 +64,11 @@ left out. Marks as in [README.md](README.md).
 | R5 | A store that scales and cannot be lost | Reads by range under a deadline; immutable files under a manifest; a kill at any instant leaves the last published state; a first build of 10^8 passages finishes |
 | R6 | One engine per home, started by the first call | Later calls reuse it; it ends when idle |
 | R7 | Remote workers and remote collections | As local ones in every call |
-| R8 | Runs without a GPU | Words at once; meaning from a remote worker or a small model |
+| R8 | Runs without a GPU, and shares one | Words at once; meaning from a remote worker or a small model; the GPU is free again after five idle minutes |
 | R9 | No change takes a store out of service or repeats valid work | A new version of the rules or a new model is derived beside the state that serves; an unchanged passage is not encoded again |
 | R10 | A door on a network is safe | TLS; tokens that name their collections and can be withdrawn |
+| R11 | Reads the documents of professional work: office files, PDF, mail, scans | Their text, tables, formulas and figures are found and cited by page; a model's reading is marked |
+| R12 | Ranks with a model, within the deadline | A ranking model after fusion on every search that a GPU can serve in time |
 
 What always holds, each with its test:
 
@@ -78,9 +82,9 @@ What always holds, each with its test:
 | I6 | Every line of a text lies in exactly one passage | Owed as a property test |
 | I7 | Every wait has a deadline; every queue and cache has a bound | By review only |
 
-R1 and R3 to R8 spell out the owner's five musts. Three were added because the four views above need them: R2
-(trust in an answer), R9 (a knowledge base whose encoding takes 33 hours) and R10 (remote collections beyond one's
-own machines). To confirm.
+R1 and R3 to R8 spell out the owner's five musts; R11, R12 and the idle GPU of R8 were decided by the owner on
+2026-12-18. Three were added because the four views above need them: R2 (trust in an answer), R9 (a knowledge base
+whose encoding takes 33 hours) and R10 (remote collections beyond one's own machines). To confirm.
 
 ## 3. Optional, in the order of expected value
 
@@ -94,15 +98,16 @@ Each is built only after its test shows the gain.
 | O4 | Several model workers on one queue; one worker for several engines | Tokens/s add up within 10% |
 | O5 | Inflections and compounds of German words at query time | Fused nDCG@10 on the German sets rises by .005 [W79758414] |
 | O6 | Permissions per document, an access log, erasure on demand | A collection whose documents differ in who may read them |
-| O7 | A converter command per file type, run outside the engine | A collection that cannot be converted beforehand |
-| O8 | A ranking model after fusion | Beats fusion on every group of [M 1] within 30 ms; one lost on scientific text before [M 10], and rankers degrade as they score more documents [2411.11767] |
+| O7 | Further file types through a converter command of the owner's, run outside the engine | A collection with a format [documents.md](documents.md) does not read |
+| O8 | `goal`: the caller's task, read by the ranking model beside the query | Ranking against the task and not the sub-query alone cut searches [2610.35840, 2611.32917]; decided in the agent test |
 
 ## 4. Left out
 
 | Left out | Because |
 |---|---|
 | Graphical interface | Decided 2026-12-17; one would be a client of the HTTP door |
-| Reading PDF, Word, scans, mailboxes; connectors | Conversion is a craft of its own, and the knowledge base arrives as Markdown and JSON Lines. The price: an address cites lines of the converted text, and a page or clause only where the converter wrote it down. O7 keeps a door open |
+| Connectors to remote sources | A synchronized folder is the source; sift lists and reads folders |
+| Picture vectors for pages and figures | Figures enter as text first ([documents.md](documents.md) 2) |
 | Links, backlinks, mentions | Decided by the owner; a field that holds a reference is a filter |
 | Search modes, query rewriting, answer writing | The caller is a model and does that; one fused query serves all, at the price that fusion ranks below its better leg on 13-48% of queries [2610.30612] |
 | Generated index content: summaries, context lines, graphs | A model call per passage gained nothing over a free heading path under a strong retriever [2603.23533]; graph indexes hit construction walls and stay below BM25 [2607.26497] |

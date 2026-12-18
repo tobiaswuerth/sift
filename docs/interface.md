@@ -63,6 +63,7 @@ two files is two documents.
 | One answer for several phrasings | A span found for several appears once and names them in `for` | Built |
 | Copies | Documents with equal contents are one hit that lists the other paths; diverse sources help, copies do not [2608.13956] | Cited, built |
 | No scores | The order is the ranking; a score compares nothing across calls | Built |
+| Pages and readings | A hit from a paged source names its page, and `read` takes pages; text a model read or described is marked ([documents.md](documents.md)) | Required, not built |
 | `read` | Exactly the lines asked for; `outline`: headings with their line ranges; `find`: the lines that hold a text. Past `size` it stops at a line and names the rest | Cited, built |
 
 Optional, each decided by the agent test (O1 in [scope.md](scope.md)): a sentence, or a mark on hits that hold none
@@ -83,7 +84,7 @@ coming back as addresses; plain lines instead of JSON.
 | Part | Rule | State |
 |---|---|---|
 | One engine per home | One process owns the home and its stores under a lock and opens a door on loopback; its address and token lie in a file only the owner reads. Every `sift` command, every `sift mcp` and every HTTP client is a client of that engine | Built |
-| Started by the first call | The first call starts `sift serve` as a process of its own; it serves every later call and ends after an idle hour [P], never during a sync, or by `sift stop`. Build servers work so: the client starts the server when none runs, and it stops when idle ([Bazel](https://bazel.build/run/client-server)) | Required, not built: today the first caller becomes the engine inside its own process; when it exits, a sync in it ends and the next caller loads the model again |
+| Started by the first call | The first call starts `sift serve` as a process of its own; it serves every later call and ends after an idle hour [P], never during a sync, or by `sift stop`; the model leaves the GPU after five idle minutes ([engine.md](engine.md) 4). Build servers work so: the client starts the server when none runs, and it stops when idle ([Bazel](https://bazel.build/run/client-server)) | Required, not built: today the first caller becomes the engine inside its own process; when it exits, a sync in it ends and the next caller loads the model again |
 | Cold start | Words answer at once; meaning joins when the model is loaded, and until then `partial` says so | Built |
 | Unattended | Nothing runs between calls: the system's scheduler calls `sift sync`, and a sync that was killed is picked up by the next one | Built |
 | MCP | `sift mcp` speaks MCP over standard input and output and forwards each call, up to 16 at once | Built |

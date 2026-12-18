@@ -11,6 +11,7 @@ How a search finds its spans. Marks as in [README.md](README.md).
 | Encode | All phrasings as one batch on the model worker, ahead of any bulk batch and within half the time left | 10 ms |
 | Gather | Both legs side by side over all segments; each hands over its best 200 passages | 15 ms |
 | Fuse | Weighted sum of each leg's z-scores (5) | 3 ms |
+| Rank | A ranking model reads the query with each of the best passages (6) | 30 ms |
 | Assemble | Collapse copies, merge spans, fill the size, read only those text frames | 5 ms |
 | Slack | What bulk work in flight can cost | 25 ms |
 
@@ -58,11 +59,24 @@ counts a zero for every passage of its 200 that holds none of the words [M 5].
   1:2 was best or near best for all 14 models [M 5].
 - Even the best fusion ranks below its better leg on 13-48% of queries, while winning on average on every corpus
   [2610.30612]. sift accepts that for one query string without modes.
-- A ranking model after fusion is Optional (O8 in [scope.md](scope.md)).
 - Weights and z-scores were fitted on sets of up to 25,000 passages [M 1]; they are checked again on the reference
   knowledge base.
 
-## 6. Several collections, several engines
+## 6. Ranking
+
+Required (R12 in [scope.md](scope.md)) and not built; the model and its depth are being chosen by a screen on
+TensorRT over the same 12 sets [M 13].
+
+- A ranking model reads query and passage together, which neither leg does. Cited gains: 5 points of nDCG@10
+  over a strong embedding model on BEIR and 8 on MIRACL for a model of 0.4 billion parameters [2606.19037]; for
+  agents, more than added reasoning buys [2601.14224].
+- Its score is blended with the fused score and never replaces it: a ranking model alone lost on scientific and
+  financial text here [M 13] and before [M 10], and rankers degrade as they score more documents [2411.11767].
+- Depth and model follow from the time left: within 25 ms a shallow model beat a large one by 51% [2403.20222],
+  and a depth chosen per query did no better than a fixed one [2611.38368].
+- A machine that cannot rank in time answers with the fused order and says so in `partial`.
+
+## 7. Several collections, several engines
 
 - The collections of one engine that a search names are searched as one corpus: one filter, one ranking.
 - Collections of other engines are asked in parallel and their answers merged by turns, because scores of

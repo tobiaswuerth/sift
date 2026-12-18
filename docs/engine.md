@@ -5,9 +5,19 @@ Processes, scheduling, the model runtime, hardware, and what crosses machines. M
 
 ## 1. Shape
 
-Two binaries in Rust [M 11]: `sift` is the engine, its command line and its doors; `sift-model` is a model worker.
-One engine process owns a home. Crates are layers, each depending only on earlier ones, enforced by the gate:
-`core` (no I/O), `store`, `index`, `sched`, `proto`, `model`, `infer`, `encode`, `sync`, `search`, `serve`, `cli`.
+sift is written in Rust [M 11] and runs in three roles, each a process of its own: the engine with its doors, the
+model worker, and the convert worker ([documents.md](documents.md)). The engine starts its workers; a model worker
+can also be started by hand on another machine.
+
+- **Separate processes** are required: they keep a crashing driver, a hostile file and the GPU's memory away from
+  the engine, and let a worker end to give the GPU back.
+- **Two programs, shipped together** (decided by the owner on 2026-12-18): `sift` is the engine with its command
+  line and doors, `sift-model` the model worker. The GPU build needs its own toolchain, and `sift` stays small and
+  starts fast for every call.
+- No convert worker exists yet.
+
+Crates are layers, each depending only on earlier ones, enforced by the gate: `core` (no I/O), `store`, `index`,
+`sched`, `proto`, `model`, `infer`, `encode`, `sync`, `search`, `serve`, `cli`.
 
 ## 2. One pool
 
@@ -43,6 +53,8 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | Worker | A process of its own that receives token ids and returns vectors, over any byte stream; it never sees text. A worker that does not answer is ended and started anew | Built |
 | Runtime on an NVIDIA GPU | A TensorRT engine in 16-bit floats, built from the model package on first use per GPU and cached: 2.35 times the engine's runtime of today, with vectors equal to the original's [M 6] | Decided, not built |
 | Runtime elsewhere | The forward passes written in the engine on candle, on CUDA or a CPU | Built; not measured on a CPU |
+| Idle | After five idle minutes the worker ends and the GPU is free. The model's files stay in the system's file cache, and the next call starts the worker again while words answer | Decided, not built; the time to load again is not measured |
+| Ranking model | A second model in the same worker and runtime; a search's passages go ahead of bulk work | The worker's message exists; no search uses it |
 | Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. A tool that runs at development time applies the recipe of [M 6] and admits a package only if its vectors match the original's. Python lives only in that tool | Partly: the engine reads the model's published folder today |
 
 **How TensorRT is bound** is open until tested:

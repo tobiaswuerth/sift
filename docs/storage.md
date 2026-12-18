@@ -14,26 +14,28 @@ attached columns), per their documentation.
 | One state per reader | Immutable files under a manifest per state; a manifest counts only with its checksum; publishing is one link that fails if the name exists. A kill at any instant leaves the last published state |
 | Later work attaches files | Vectors attach to a segment in parts; dead rows are a bitmap beside it. No file is rewritten because another derivation finished |
 | One row order per segment | Words, vectors and filters address the same rows, so one filter serves every leg |
-| One container | Sections in blocks of at most 1 MiB, each with a checksum, and a footer that lists them: a file opens with two range reads |
+| One container | Sections in blocks of 64 KiB, each with a checksum, and a footer that lists them: a file opens with two range reads and is written front to back, never held whole in memory |
 | Explicit reads | Every read is a file range into an owned buffer, refused once its deadline has passed, through a block cache of 512 MiB a collection. Nothing is memory-mapped |
-| Merges only bound | Eight segments of one size become one; a segment whose dead rows pass a fifth is written again. A merge changes no exact result |
+| Merges only bound | Eight segments of one size become one, during a sync and after it; a segment whose dead rows pass a fifth is written again. A merge changes no exact result |
 | Removal | A removed document is unreadable at once; its bytes stay until its segment is written again |
 
 ## 2. What terabytes need
 
-Required and not built, in the order in which they block the reference knowledge base [M 9]. Each number marked
-[P] is a proposal until its test has run.
+Required, in the order in which they block the reference knowledge base [M 9]. Each number marked [P] is a
+proposal until its test has run.
 
-**First, what a first build needs to finish at all:**
+**First, what a first build needs to finish at all.** All four are built and were run by hand on 320,000 records
+only; their tests and their numbers at size are owed ([status.md](status.md) 2). "Before" is the state at commit
+c29e26e.
 
-| Change | Today | Design | Done when |
+| Change | Before | Design, as built | Done when |
 |---|---|---|---|
-| Merges during a sync, and streaming | Segments are born with 32,768 rows and merge only after the whole sync: about 4,100 segments at 135 million passages. A merge builds its files in memory, so a segment of a million rows is final | Merges run as maintenance work while a sync runs; a merge reads and writes section by section; a segment is final at 2^24 rows [P] | A merge's memory does not grow with the segment; a search never meets more than 64 segments [P] |
-| The catalog read by pages | A snapshot holds every document and content hash in memory and rebuilds both at each publish, every 2 s during a sync | Catalog files are already sorted in blocks with a filter per file; a snapshot keeps the block index only | Opening and publishing cost the same at 10^5 and 10^8 documents |
-| Row tables and dictionaries read by range | Opening a segment loads its whole row table (20 bytes a row) and dictionary (113-427 bytes a passage [M 8]) into memory: tens of GB at 10^8 passages | A sparse index in memory, the rest read by range, as search engines hold their term dictionaries | Memory per 10^8 passages under 4 GB [P] besides the cache |
-| No change empties a store (R9) | A store derived under other rules is opened empty; a store of another model is refused | The next state is derived beside the one that serves and replaces it by one manifest; a passage's key is stored beside its row, so that an equal passage keeps its encoding; a vector file and the manifest name the model and the dimensions kept | A change of rules on a sample encodes under 10% of the passages again; searches answer throughout |
+| Merges during a sync, and streaming | Segments were born with 32,768 rows and merged only after the whole sync: about 4,100 segments at 135 million passages. A merge built its files in memory, so a segment of a million rows was final | Merges are a stage of the sync, two at once at most, and run again after it; a merge reads and writes in steps of 8,192 rows and term by term; a segment is final at 2^24 live rows [P] | A merge's memory does not grow with the segment; a search never meets more than 64 segments [P] |
+| The catalog read by pages | Feared from the first design; the code already read by pages | Catalog files are sorted in blocks with a filter per file; a snapshot keeps the block index only and takes over the files a publish did not change. What still grows with the documents: 16 bytes per path a sync has listed | Opening and publishing cost the same at 10^5 and 10^8 documents |
+| Row tables and dictionaries read by range | Opening a segment loaded its whole row table (20 bytes a row) and dictionary (113-427 bytes a passage [M 8]) into memory: tens of GB at 10^8 passages | A sparse index in memory (the content of every 128th row, the first term of each block of about 4 KiB), the rest read by range, as search engines hold their term dictionaries | Memory per 10^8 passages under 4 GB [P] besides the cache |
+| No change empties a store (R9) | A store derived under other rules is opened empty; a store of another model is refused | Each segment names the rules of its rows; while older ones remain, a sync derives every content into new segments and marks the older copy dead in the same manifest; a passage's key is stored beside its row, so that an equal passage takes its sign bits and code from the older segment. Not built: another model beside the serving one; a vector file naming its model and dimensions | A change of rules on a sample encodes under 10% of the passages again; searches answer throughout |
 
-**Then, what makes a search fast at that size:**
+**Then, what makes a search fast at that size.** Not built, but for the block size:
 
 | Change | Today | Design | Done when |
 |---|---|---|---|
@@ -41,7 +43,7 @@ Required and not built, in the order in which they block the reference knowledge
 | Words gathered without work per row | Per phrasing, the filter is built anew over every row, whole lists are read, and bounds are sorted for every range | The filter is built once per search; lists are read by range; ranges without any of the words are never touched | Postings read and scored per search grow with the result, not the collection |
 | Text compressed across documents | LZ4 per document: .58-.74 of the text [M 8] | Zstandard in frames of 64 KiB that span documents, or per document with a trained dictionary: .31-.37, about 50 GB of the reference knowledge base. It needs a new dependency, to be chosen and approved | A span is read in under 1 ms |
 | Fields in columns | Every field value is a term; a range enumerates the terms under the field's name. On field-rich records the dictionary is 48% of the word index [M 8] | A typed column per field with the smallest and largest value per 128 rows; only values that several documents share stay terms. Measured first in segments of 16 million rows, where ordinary words no longer weigh | Word index of 350 bytes a passage [P]; a range over ten million distinct dates within the constrain step |
-| Block size by section | A list of ten postings, or one row's code, costs a read of 1 MiB | Sections read at random in blocks of 64 KiB [P] | Bytes read per search, measured |
+| Block size by section | Built: every section lies in blocks of 64 KiB, and adjacent blocks that the cache lacks are read as one range of up to 8 MiB. Before, a list of ten postings or one row's code cost a read of 1 MiB | A size per section, should the measurement ask for one | Bytes read per search, measured |
 
 What supports the vector design: clusters with one-bit codes and rescoring run in production
 ([DiskBBQ](https://www.elastic.co/search-labs/blog/diskbbq-elasticsearch-introduction): hierarchical k-means, made
@@ -64,7 +66,7 @@ deletes.
 | Text | 454-1,153 bytes, .58-.74 of the text | .35 of the text |
 | Word index | 307-889 bytes | 350 bytes |
 | Vectors | 1,152 bytes at 1,024 dims, 576 at 512 | the same |
-| In memory per 10^8 passages | 2 GB of row tables and 11-43 GB of dictionaries, besides the cache | 4 GB besides the cache |
+| In memory per 10^8 passages | Before: 2 GB of row tables and 11-43 GB of dictionaries, besides the cache. Now sparse indexes only; not measured | 4 GB besides the cache |
 | The reference knowledge base | 360 GB | 270 GB |
 
 The vectors are the largest part and the only one a setting changes: 512 dimensions halve them for .007 of fused
@@ -76,7 +78,7 @@ dimensions.
 
 The format is sift's own because every leg shares one row order and one filter, impacts stay free of collection
 statistics, later derivations attach files, and every read carries a deadline. It is small (two crates of about
-1,100 lines each) and its word search equals the exhaustive reference in tests.
+1,300 and 2,000 lines) and its word search equalled the exhaustive reference in the tests of commit c29e26e.
 
 It has not been compared with Tantivy or Lance on the same data. The tripwire: if, on the reference knowledge base,
 word search misses its 15 ms or the word index stays above 500 bytes a passage after the changes above, Tantivy

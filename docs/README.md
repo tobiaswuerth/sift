@@ -25,6 +25,7 @@ Nothing else is built unless these need it or a test named in [scope.md](scope.m
 | [retrieval.md](retrieval.md) | Passages, words, vectors, fusion; what a search costs |
 | [storage.md](storage.md) | The store's design, and what it needs to hold terabytes |
 | [engine.md](engine.md) | Processes, the pool, sync, the model runtime, hardware, remote workers and collections |
+| [documents.md](documents.md) | Office files, PDF, mail and scans: what is read, by which rules, with which model |
 | [evidence.md](evidence.md) | Everything measured: models, passage size, runtime, sizes |
 | [status.md](status.md) | What is built, what falls short, what is redundant, and the order of work |
 | [store.md](store.md) | Every file of a home and a store as built: its owner and when it is deleted |

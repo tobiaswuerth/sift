@@ -1,70 +1,95 @@
 # Status
 
-What exists on 2026-12-18 (commit c29e26e), where it falls short of [scope.md](scope.md), what has become
-redundant, and the order of work.
+What exists on 2026-12-18 in the working tree of the branch `home-serve` (uncommitted work on top of commit
+2e0f125), what is proven, where it falls short of [scope.md](scope.md), what has become redundant, and the order of
+work.
 
 ## 1. Built
 
-About 11,600 lines in twelve crates and 14,200 lines of tests; the gate holds 698 tests and every line.
+About 13,900 lines in thirteen crates.
 
 | Area | Built |
 |---|---|
-| Text and words | The passage cutter; word rules; the query language; `where` over fields |
-| Store | Container, manifest, catalog, text, word index, dead rows, publishing, the sweep, merges by tiers, the lock |
-| Search | Both legs, fusion, spans, sizes, `absent`, `partial`, copies, 20 phrasings; `read` with `outline` and `find` |
-| Sync | Listing, stamps and hashes, Markdown, text and JSON Lines, the chain of stages, vectors attached in parts |
-| Model | Four model families read from their published folders; forward passes on candle for CUDA and CPUs; the worker over pipes and TCP; a search ahead of bulk |
-| Server | Home and configuration, one engine per home, the loopback door, HTTP, MCP, a network door, remote collections, syncs in the background, `status` |
-| Proof | A reference scorer that word search must equal; fakes for clock, files and model; the gate of [AGENTS.md](../AGENTS.md) |
+| Text and words | The passage cutter; word rules; the query language; `where` over fields; a key per passage (its text under its heading path) |
+| Store | A container in blocks of 64 KiB, written front to back; sections spooled to disk past 16 MiB; the manifest with a format number and the rules of each segment; catalog, publishing, the sweep, the lock |
+| Index | Text, word index, row table and two sorted key tables (content hashes, passage keys), all read by range through sparse indexes; dead rows; vectors as sign bits and codes |
+| Merges | Streaming, with memory that does not grow with the segments; run as a stage of the sync and after it; vector files of a segment joined into one; published only when the merged segments are unchanged |
+| Search | Both legs, fusion, a ranking stage after fusion, spans, sizes, `absent`, `partial`, copies, 20 phrasings, `compact`, `fields`; `read` with `outline`, `find` and `fields` |
+| Sync | Listing, stamps and hashes, Markdown, text and JSON Lines, the chain of stages, vectors attached in parts; a change of rules derived beside the state that serves; encodings kept by passage key |
+| Model | Four model families read from their published folders; forward passes on candle for CUDA and CPUs; the worker over pipes and TCP; an encoder and a ranker as separate interfaces; a search ahead of bulk |
+| Engine | Home and configuration, one engine per home started by the first call and ended when idle, syncs in the background, model slots that free the GPU after five idle minutes, remote collections through a port, `status` |
+| Doors | The loopback door, HTTP with a status by kind of fault (400, 500, 502), MCP, a network door, the client with typed replies |
+| Proof | A reference scorer that word search must equal; fakes for clock, files and model; the gate of [AGENTS.md](../AGENTS.md), which now also refuses comments, packed parameters, errors as text and names defined twice |
 
-## 2. Falls short
+## 2. Proven, and not
 
-In the order of what it costs the musts. Rows 1 to 4 together mean: the engine works on collections of 10^5
-passages and cannot yet build or search the reference knowledge base [M 9].
+The tests (14,400 lines, 698 at commit c29e26e) were written against the interfaces before this tree and do not
+compile; the gate's steps `lint` (of tests), `tests`, `package` and `packaged` have not run on it. Nothing of it is
+committed.
+
+| What | How it was checked |
+|---|---|
+| The whole tree | Type check; the linter over libraries and programs; the gate's steps `format`, `structure`, `dependencies`, `unused`, `secrets` |
+| Engine start, the doors, the calls | By hand on small fictional folders: add, sync, search (words, quoted text, prefix, `where`, an absent word, `compact`, `fields`), read (lines, outline, a record, fields), collections, status, a change and a removal, MCP, HTTP statuses, stop |
+| Merges during a sync | By hand: 320,000 fictional records synced in 2.3 s with one merge of eight segments; search, read and filter correct afterwards |
+| Not exercised at all | Anything with vectors (attach, join, merges of encoded segments, encodings kept by key); the ranking stage with a model; the idle release with a model; sections past 16 MiB; a change of rules; rows that die while a merge runs; remote collections after the refactoring |
+
+## 3. Falls short
+
+In the order of what it costs the requirements.
 
 | | What | Measured or read in the code | Needs |
 |---|---|---|---|
-| 1 | A first build does not finish at size: segments of 32,768 rows merge only after the whole sync, each publish rebuilds the catalog in memory, and every open segment holds its row table and dictionary in memory | 4,100 segments at 135 million passages; tens of GB of dictionaries [M 8] | [storage.md](storage.md) 2, first table |
-| 2 | The model runs at a quarter of what the GPU allows | 95,000 against 362,000 tokens/s on real text; 149,000 against 350,000 on uniform batches [M 6] | [engine.md](engine.md) 4 |
-| 3 | A search does work per row: every sign bit is scanned, 1,600 candidates per vector file are ranked by codes read one at a time, the filter is rebuilt per phrasing, whole word lists are read | 17 GB of sign bits [M 9]; fast only on small collections [M 7] | [storage.md](storage.md) 2, second table |
-| 4 | A change of rules empties the store when it is opened; another model is refused; nothing keeps an encoding across either | 33 hours to encode again [M 9] | R9 |
-| 5 | The store is as large as its sources | 360 GB for 190 GB [M 9] | [storage.md](storage.md) 2 |
-| 6 | A sync feeds the model at 75-80% of its speed and runs words, meaning and merges one after another | [M 7] | [engine.md](engine.md) 2, 3 |
-| 7 | The first caller becomes the engine in its own process; when it exits, a sync in it ends and the next caller loads the model again | | [interface.md](interface.md) 5 |
-| 8 | An agent cannot survey or see fields; the definitions name neither the limits nor the fields; a long phrasing is refused; empty parts cost tokens; the definitions hold 1,050 tokens | [M 7, 8] | [interface.md](interface.md) 1 |
-| 9 | Doors and workers speak plain HTTP and TCP with one token for everything | | R10 |
-| 10 | A source cannot be pointed elsewhere without erasing the store; skipped files are counted, not named; a damaged file fails its collection | | [scope.md](scope.md) 1, the maintainer |
-| 11 | `OR` is read as nothing; quoted text is checked in at most 20,000 passages a segment; words count for a phrasing's first 64 | | O3 |
-| 12 | Errors are strings in 43 functions; engine logic sits in the server crate; timeouts are written twice | A review on 2026-12-18 | Step 6 |
+| 1 | Nothing of this tree is under test | Section 2 | Tests written anew, the gate green, then commits by concern |
+| 2 | A first build at size is unproven: merges during a sync, streaming and reads by range are built and were run on 320,000 records only | 4,100 segments at 135 million passages was the state before [M 8] | Step 7 of section 6 |
+| 3 | The model runs at a quarter of what the GPU allows | 95,000 against 362,000 tokens/s on real text; 149,000 against 350,000 on uniform batches [M 6] | [engine.md](engine.md) 4 |
+| 4 | A search does work per row: every sign bit is scanned, 1,600 candidates per vector file are ranked by codes read one at a time, the filter is rebuilt per phrasing, whole word lists are read | 17 GB of sign bits [M 9]; fast only on small collections [M 7] | [storage.md](storage.md) 2, second table |
+| 5 | Only Markdown, text and JSON Lines are read | | [documents.md](documents.md) |
+| 6 | The ranking stage has no model: none is chosen, and none has run through the engine | [M 13] | The owner's choice; the runtime of [engine.md](engine.md) 4 |
+| 7 | The store is as large as its sources | 360 GB for 190 GB [M 9] | [storage.md](storage.md) 2 |
+| 8 | A sync feeds the model at 75-80% of its speed and runs words before meaning | [M 7] | [engine.md](engine.md) 2, 3 |
+| 9 | The tool definitions hold 4,874 characters, about 1,200 tokens at four characters a token (not counted with a tokenizer): above the target of 1,000 | Read from `tools/list` | Shorter descriptions, weighed in the agent test (O1) |
+| 10 | Doors and workers speak plain HTTP and TCP with one token for everything | | R10 |
+| 11 | A source cannot be pointed elsewhere without erasing the store; skipped files are counted, not named; a damaged file fails its collection | | [scope.md](scope.md) 1, the maintainer |
+| 12 | `OR` is read as nothing; quoted text is checked in at most 20,000 passages a segment; words count for a phrasing's first 64 | | O3 |
+| 13 | A sync holds 16 bytes in memory per path listed; `added` counts documents and `unchanged` counts files | Read in the code; seen in a run | Hardening |
+| 14 | The HTTP door is written by hand (300 lines: POST only, one call per connection) | A review on 2026-12-18 | The owner's decision between it and a library |
 
-## 3. Redundant
+## 4. Redundant
 
 | What | Why |
 |---|---|
 | The forward passes in `infer` (about 850 lines), the tensor library, and the nine doubled crates and two licence exceptions it brought | If the first route of [engine.md](engine.md) 4 passes its test, one runtime runs every model on every device |
 | Reading a model's published folder with its module list | A model package replaces it |
 | Three of four model families | With packages, a family is data, not code |
-| The worker's message and forward pass for ranking | No search uses a ranking model (O8) |
 | The hand-fused kernels | A prototype outside the repository; left out [M 6] |
 
-## 4. Owed
+## 5. Owed
 
-- Mutation of changed logic: a first run stopped at 219 of 981 mutants; the three latest logic commits have had
-  none. A second agent's attack on the same commits.
+- Tests for every scenario of this tree: engine start and idle exit; the idle release of a model; `compact`,
+  `fields`, long phrasings and lean answers; the ranking stage; the container written front to back and the spool;
+  readers by range; the streaming merge; merges and joins during a sync and their commit rules; encodings kept by
+  key; a change of rules derived beside the serving state; the manifest's format; the faults and their HTTP
+  statuses; the reply codec's round trip.
+- Mutation of changed logic: a first run stopped at 219 of 981 mutants; nothing since has had any. A second
+  agent's attack on the same code.
 - Every crash point of publishing and merging enumerated; fuzzing of the query language, `where`, store files and
   protocol frames.
 - Anything at scale [M 12]; the agent test (O1).
 - Two things seen and not reproduced: gate timeouts while other heavy jobs ran, and a fresh server not answering
   for about 20 s while the model loaded.
 
-## 5. Order of work
+## 6. Order of work
 
-| Step | Delivers | Done when |
-|---|---|---|
-| 1. Runtime | The binding test; TensorRT in the worker; the package tool; the feed | A sync on real text reaches 344,000 tokens/s, 95% of the model alone; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record |
-| 2. A build that finishes | [storage.md](storage.md) 2, first table: merges during a sync and streaming, the catalog by pages, row tables and dictionaries by range, R9 | The numbers of that table; a sync of 10 million public abstracts ends with under 64 segments and under 4 GB of memory besides the cache |
-| 3. A search that scales | [storage.md](storage.md) 2, second table: vectors, words, text, fields, blocks. The cluster test may start at once on vectors made in the harness | The numbers of that table |
-| 4. Server and interface | The engine started by the first call; the additions of [interface.md](interface.md) 1 | Definitions under 1,000 tokens; a second caller finds the model loaded; a survey of 40 hits fits 4,000 characters |
-| 5. The reference knowledge base | A full sync and search at 135 million passages, on the owner's word: it reads 190 GB and writes about 270 GB | R3 and R4 hold as measured numbers; `status` names every file left out and why |
-| 6. Hardening | Section 4; rows 10 and 12 | Mutation and attack on record for every logic commit |
-| 7. Optional parts | O1 first, each by its test | |
+| Step | Delivers | State | Done when |
+|---|---|---|---|
+| 1. Server and interface | The engine started by the first call; the model off the GPU when idle; the additions of [interface.md](interface.md) 1 | Built; tests owed | A second caller finds the model loaded; a survey of 40 hits fits 4,000 characters; the GPU's memory is free five minutes after the last call |
+| 2. Tests and gate | The tests of section 5, written by cheaper models and reviewed | Not begun: on the owner's word | The gate is green and the tree is committed by concern |
+| 3. Runtime | The binding test; TensorRT in the worker for the embedding and the ranking model; the package tool; the feed | Not built | A sync on real text reaches 344,000 tokens/s, 95% of the model alone; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record |
+| 4. Ranking | The ranking stage after fusion, with the model and depth the owner chooses from the screen [M 13] | Stage built; model to be chosen | Fused nDCG@10 on the 12 sets rises as the screen measured, inside the time it measured |
+| 5. A build that finishes | [storage.md](storage.md) 2, first table | Built; unproven at size | The numbers of that table; a sync of 10 million public abstracts ends with under 64 segments and under 4 GB of memory besides the cache |
+| 6. A search that scales | [storage.md](storage.md) 2, second table: vectors, words, text, fields. The cluster test may start at once on vectors made in the harness | Not built, but for blocks of 64 KiB | The numbers of that table |
+| 7. Documents | [documents.md](documents.md) 4: office files, mail and PDF text first, then pages in addresses, then the model screen and the reading model on TensorRT | Not built | A folder of mixed office files is found and cited by page; scans at a measured number of pages a second |
+| 8. The reference knowledge base | A full sync and search at 135 million passages, on the owner's word: it reads 190 GB and writes about 270 GB | Not run | R3 and R4 hold as measured numbers; `status` names every file left out and why |
+| 9. Hardening | Section 5; rows 11 and 13 | Not begun | Mutation and attack on record for every logic commit |
+| 10. Optional parts | O1 first, each by its test | | |

@@ -193,5 +193,60 @@ test and bans panics, unchecked indexing and `unsafe` in the engine.
 - TensorRT inside the engine, and the tokenizer's share of a sync at that speed.
 - Any agent solving tasks through the four calls: the interface rests on cited studies and on the owner's use of
   sift 3.
-- Inflections and compounds for German words, a ranking model, and the optional parts of
-  [scope.md](scope.md).
+- Inflections and compounds for German words, and the optional parts of [scope.md](scope.md).
+- Any reading model for scans and figures on TensorRT ([documents.md](documents.md)), and the time to load a model
+  again after it left the GPU.
+
+## 13. Ranking models
+
+A screen of open ranking models, each as a TensorRT engine in 16 bits (norms held in 32) whose scores were checked
+against PyTorch in 32 bits. Every model ranks the 50 best fused passages of each query (voyage-4-nano at 1,024
+dims, the fusion of (5)) on 3,633 queries of the 12 sets. "Alone" puts the model's order in place of the fused
+one; "blended" adds the model's z-score to the fused z-score. Numbers are changes of fused nDCG@10 (.766); time is
+one call of the engine for 50 or 20 passages of up to 512 tokens, without the tokenizer (20-35 ms for 50 passages
+on one thread of the harness).
+
+| Model | Parameters | Alone, 50 | Blended, 20 | Blended, 50 | Sets worse | ms for 50 | ms for 20 |
+|---|---|---|---|---|---|---|---|
+| ms-marco-MiniLM-L6 (English) | 23 M | -.108 | -.001 | -.001 | 7 of 12 | 24 | 9 |
+| hs-rerank-1 | 114 M | +.002 | +.020 | +.024 | 1 | 25 | 10 |
+| mmarco-mMiniLMv2-L12 | 118 M | -.042 | +.016 | +.017 | 4 | 38 | 17 |
+| Horizon multilingual-reranker-small | 141 M | +.002 | +.023 | +.025 | 1 | 58 | 23 |
+| gte-multilingual-reranker-base | 306 M | +.003 | +.022 | +.023 | 1 | 80 | 32 |
+| Horizon multilingual-reranker-base | 308 M | +.009 | +.025 | +.027 | 0 | 113 | 42 |
+| gte-reranker-modernbert-base | 150 M | -.025 | +.014 | +.015 | 2 | 116 | 44 |
+| bge-reranker-v2-m3 | 568 M | +.007 | +.025 | +.028 | 1 | 162 | 65 |
+| mxbai-rerank-base-v2 | 494 M | -.033 | +.014 | +.015 | 2 | 181 | 70 |
+| Qwen3-Reranker-0.6B | 596 M | +.009 | +.022 | +.025 | 1 | 248 | 93 |
+| mxbai-rerank-large-v2 | 1,544 M | +.004 | +.027 | +.031 | 1 | 483 | 184 |
+
+Blended at 50, by kind of text:
+
+| Model | Science | Finance | German | Law | Long |
+|---|---|---|---|---|---|
+| hs-rerank-1 | +.015 | -.007 | +.046 | +.018 | +.029 |
+| mmarco-mMiniLMv2-L12 | +.004 | -.013 | +.048 | +.010 | +.019 |
+| Horizon small | +.014 | -.002 | +.056 | +.015 | +.023 |
+| gte-multilingual-base | +.016 | +.033 | +.045 | +.010 | +.011 |
+| Horizon base | +.017 | +.006 | +.057 | +.019 | +.020 |
+| gte-modernbert-base | +.021 | +.036 | +.002 | +.006 | +.020 |
+| bge-reranker-v2-m3 | +.011 | +.001 | +.061 | +.022 | +.031 |
+| mxbai-base-v2 | +.023 | +.013 | +.016 | +.004 | +.007 |
+| Qwen3-0.6B | +.018 | +.022 | +.051 | +.006 | +.022 |
+| mxbai-large-v2 | +.053 | +.023 | +.036 | +.008 | +.005 |
+
+- **Limits:** the three models that answer yes or no were run on fewer queries: mxbai-base and Qwen3-0.6B on every
+  second (1,818), mxbai-large on every fourth (910). On the 910 queries all share, the order holds: mxbai-large
+  +.031, bge-v2-m3 and Qwen3-0.6B +.025, both Horizon models +.024, hs-rerank-1 +.022, gte-multilingual +.018,
+  mxbai-base +.017, mMiniLM +.013. The engines equal PyTorch (Pearson .9999 or better) but for Qwen3-0.6B (.989,
+  rank correlation .951) and mxbai-large (.994, .985), whose numbers carry that loss. Differences below about .005
+  are noise (1).
+- **Not measured:** Qwen3-Reranker-4B and zerank-2 (4 billion parameters each): the engine build ran out of the
+  GPU's 24 GB twice; by the times above a call for 50 passages would take over a second. Prism-Qwen3.5-Reranker:
+  its layers of linear attention use an operator the ONNX exporter does not hold. Gated models and models under a
+  non-commercial licence were left out before the screen.
+- **What it shows:** alone, no model gains more than .009 and four lose, so the score is blended, never put in
+  place of the fused one. Blended, the gain is nearly flat in size: 114 million parameters give +.024 in 25 ms,
+  1.5 billion +.031 in 483 ms. The 20 best passages give five sixths of the gain of 50 in two fifths of the time.
+  German gains most with every multilingual model; on finance only the two gte models and the yes-or-no models
+  gain.
