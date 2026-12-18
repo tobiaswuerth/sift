@@ -89,13 +89,7 @@ impl Home {
     /// Reads the configuration, changes it and writes it back while no other process changes it; waits up to five
     /// seconds for one that does.
     pub fn changing<T>(&self, change: impl FnOnce(&mut Config) -> Result<T, String>) -> Result<T, String> {
-        let started = self.clock.now();
-        let _held = loop {
-            match Lock::file(&self.folder.join(CHANGING)) {
-                Err(Failure::Owned(_)) if self.clock.now().since(started) < PATIENCE => rested(AGAIN),
-                held => break held.map_err(told)?,
-            }
-        };
+        let _held = changeable(&self.folder, self.clock.as_ref())?;
         let (mut config, _) = self.read()?;
         let changed = change(&mut config)?;
         self.write(&config)?;
@@ -167,5 +161,21 @@ pub fn named(name: &str) -> Result<(), String> {
             "`{name}` cannot name a collection: use up to {MOST_NAME} lower-case letters, digits, - and _, starting \
              with a letter or digit"
         ))
+    }
+}
+
+/// The lock of a configuration change in `folder`, once no other process holds it; waits up to five seconds for one
+/// that does.
+fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, String> {
+    let started = clock.now();
+    loop {
+        match Lock::file(&folder.join(CHANGING)) {
+            Err(Failure::Owned(_)) if clock.now().since(started) < PATIENCE => rested(AGAIN),
+            Err(Failure::Owned(_)) => {
+                let folder = folder.display();
+                return Err(format!("another sift process is changing the configuration in {folder}: try again"));
+            }
+            held => return held.map_err(told),
+        }
     }
 }

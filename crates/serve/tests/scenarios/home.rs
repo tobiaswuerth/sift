@@ -1,11 +1,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use sift_core::time::Clock;
 use sift_serve::home::{CONFIG, Config, Home, Remote, Source, named};
+use sift_store::disk::Disk;
 use sift_store::failure::Failure;
-use sift_testkit::clock::Still;
+use sift_store::lock::Lock;
+use sift_testkit::clock::{Still, Ticking};
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
 
@@ -281,4 +284,19 @@ fn names_windows_keeps_for_devices_are_refused_and_longer_ones_are_not() {
     for fine in ["console", "nullable", "com10", "com0", "lpt", "auxiliary"] {
         assert!(named(fine).is_ok(), "{fine}");
     }
+}
+
+#[test]
+fn a_config_change_waits_for_another_process_and_gives_up_after_five_seconds() -> Tested {
+    let site = Site::new()?;
+    let folder = site.dir.path().join("home");
+    std::fs::create_dir_all(&folder)?;
+    let ticking = Arc::new(Ticking::default());
+    ticking.tick(Duration::from_secs(2));
+    let clock: Arc<dyn Clock> = Arc::<Ticking>::clone(&ticking);
+    let home = Home::new(&folder, Arc::new(Disk::new(Arc::clone(&clock))), clock);
+    let _other = Lock::file(&folder.join("sift.json.lock"))?;
+    let refused = home.changing(|_| Ok(())).err().ok_or("a refusal")?;
+    assert!(refused.starts_with("another sift process is changing the configuration in "), "{refused}");
+    Ok(())
 }
