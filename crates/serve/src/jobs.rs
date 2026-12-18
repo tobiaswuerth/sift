@@ -162,13 +162,17 @@ impl Jobs {
             Ok(report) => report,
             Err(failure) => return self.answered(order, |job| job.synced.fault = Some(failure.to_string())),
         };
+        // Without a model the words are the whole sync: it is done, never encoding, when a caller hears of it.
+        let meant = order.models.set();
         self.update(&order.name, |job| {
             worded(&mut job.synced, &report);
             job.stages.clone_from(&report.stages);
-            job.phase = Phase::Meaning;
-            "encoding".clone_into(&mut job.synced.state);
+            if meant {
+                job.phase = Phase::Meaning;
+                "encoding".clone_into(&mut job.synced.state);
+            }
         });
-        if order.models.set() {
+        if meant {
             let meaning = order
                 .models
                 .encoder(LOADING)
