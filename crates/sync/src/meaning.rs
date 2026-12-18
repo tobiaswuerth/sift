@@ -59,11 +59,14 @@ impl Run {
     }
 }
 
+/// Encodes the passages of `collection` that have no vector yet. `seen` is told the stages as the pass begins and,
+/// every `every` while it runs, when the rows encoded since are attached and published.
 pub fn encoded(
     pool: &Pool,
     collection: &Arc<Collection>,
     encoder: &Arc<dyn Encoder>,
     every: Duration,
+    seen: &(dyn Fn(Vec<Stage>) + Sync),
 ) -> Result<Meaning, Failure> {
     let started = collection.clock().now();
     let snapshot = collection.snapshot();
@@ -81,6 +84,7 @@ pub fn encoded(
         encoded: AtomicU64::new(0),
     });
     let chain = pool.chain(stages(&run));
+    seen(chain.report());
     let mut smallest: Vec<_> = snapshot.parts().iter().collect();
     smallest.sort_by_key(|part| part.opened.lexicon.rows());
     for part in smallest {
@@ -95,6 +99,7 @@ pub fn encoded(
         let mut published = Ok(());
         while published.is_ok() && !chain.wait_dry(every) {
             published = attached(&run);
+            seen(chain.report());
         }
         run.stop.store(true, Ordering::SeqCst);
         published

@@ -12,7 +12,7 @@ use crate::kit::{Kit, NO_MODEL};
 
 /// Adds vectors to the passages the kit's last sync indexed.
 pub fn encode(kit: &Kit, encoder: &Arc<dyn Encoder>, every: Duration) -> Result<Meaning, Failure> {
-    encoded(&kit.pool, &kit.collection, encoder, every)
+    encoded(&kit.pool, &kit.collection, encoder, every, &|_| {})
 }
 
 /// Searches the kit's collection by words and, with an encoder, by meaning.

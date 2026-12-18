@@ -144,7 +144,7 @@ fn with_vectors_in_a_store_and_a_model_that_cannot_start_a_search_notes_what_it_
     let collection =
         Arc::new(Collection::open(Arc::clone(&home.files), Arc::clone(&home.clock), &home.store("alpha"))?);
     let encoder: Arc<dyn Encoder> = Arc::new(Fake::new("kit"));
-    let meaning = encoded(&pool, &collection, &encoder, Duration::from_secs(60))?;
+    let meaning = encoded(&pool, &collection, &encoder, Duration::from_secs(60), &|_| {})?;
     assert!(meaning.encoded > 0, "{meaning:?}");
     drop(collection);
     with_model(&site, &home, &[("alpha", &alpha)])?;

@@ -173,15 +173,22 @@ impl Jobs {
             }
         });
         if meant {
+            // The stages of the meaning pass follow those of the words, and show while it runs.
+            let words = report.stages.len();
+            let staged = |job: &mut Job, stages: Vec<Stage>| {
+                job.stages.truncate(words);
+                job.stages.extend(stages);
+            };
+            let seen = |stages: Vec<Stage>| self.update(&order.name, |job| staged(job, stages));
             let meaning = order
                 .models
                 .encoder(LOADING)
-                .and_then(|encoder| encoded(&order.pool, &order.collection, &encoder, ATTACH).map_err(told));
+                .and_then(|encoder| encoded(&order.pool, &order.collection, &encoder, ATTACH, &seen).map_err(told));
             self.update(&order.name, |job| match meaning {
                 Ok(meaning) => {
                     job.synced.encoded = meaning.encoded;
                     job.synced.fault = meaning.failed.map(|reason| format!("meaning: {reason}"));
-                    job.stages.extend(meaning.stages);
+                    staged(job, meaning.stages);
                 }
                 Err(reason) => job.synced.fault = Some(format!("meaning: {reason}")),
             });

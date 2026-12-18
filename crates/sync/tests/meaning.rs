@@ -1,10 +1,13 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sift_core::held::locked;
 use sift_encode::Encoder;
 use sift_index::scan::covered;
+use sift_sched::chain::Report as Stage;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
+use sift_sync::meaning::encoded;
 use sift_testkit::clock::until;
 use sift_testkit::encoder::Fake;
 use sift_testkit::kit::Kit;
@@ -154,7 +157,7 @@ fn parts_are_published_while_the_run_is_still_going() -> Tested {
     let (kit, total) = synced(400)?;
     let (fake, encoder) = pair(Fake::new("one").pausing_at(1));
     let meaning = std::thread::scope(|scope| -> Result<_, Failure> {
-        let running = scope.spawn(|| sift_sync::meaning::encoded(&kit.pool, &kit.collection, &encoder, EVERY));
+        let running = scope.spawn(|| encoded(&kit.pool, &kit.collection, &encoder, EVERY, &|_| {}));
         until(|| kit.collection.snapshot().parts().iter().any(|part| !part.vectors.is_empty()));
         let (midway, _) = held(&kit);
         fake.resume();
@@ -239,5 +242,24 @@ fn passages_cut_inside_one_long_line_are_encoded_from_their_own_words_alone() ->
     let (fake, encoder) = pair(Fake::new("m"));
     encode(&kit, &encoder, EVERY)?;
     assert_eq!(fake.encoded(), (passages, 1_000), "each word of the line reaches the model once");
+    Ok(())
+}
+
+#[test]
+fn the_stages_are_told_as_the_pass_begins_and_while_it_runs() -> Tested {
+    let (kit, _) = synced(6)?;
+    let (fake, encoder) = pair(Fake::new("m").pausing_at(0));
+    let reports: Mutex<Vec<Vec<&'static str>>> = Mutex::new(Vec::new());
+    let seen = |stages: Vec<Stage>| locked(&reports).push(stages.iter().map(|stage| stage.name).collect());
+    let done = std::thread::scope(|scope| {
+        let pass = scope.spawn(|| encoded(&kit.pool, &kit.collection, &encoder, EVERY, &seen));
+        until(|| locked(&reports).len() >= 2);
+        fake.resume();
+        pass.join()
+    });
+    done.map_err(|_| "the pass panicked")??;
+    let reports = locked(&reports);
+    assert!(reports.len() >= 2, "{reports:?}");
+    assert!(reports.iter().all(|names| *names == ["passages", "tokenize", "encode"]), "{reports:?}");
     Ok(())
 }
