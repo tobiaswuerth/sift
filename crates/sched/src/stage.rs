@@ -15,6 +15,8 @@ enum Phase {
 
 struct Stage<T> {
     queue: VecDeque<(T, u64)>,
+    /// Taken by leases: a lease starts at the oldest unit and goes on with those nearest its weight.
+    leased: bool,
     weight: u64,
     room: u64,
     running: u32,
@@ -26,9 +28,10 @@ struct Stage<T> {
 pub(crate) struct Stages<T>(Vec<Stage<T>>);
 
 impl<T> Stages<T> {
-    pub(crate) fn new(rooms: impl Iterator<Item = u64>, since: Moment) -> Self {
-        let stage = |room| Stage {
+    pub(crate) fn new(rooms: impl Iterator<Item = (u64, bool)>, since: Moment) -> Self {
+        let stage = |(room, leased)| Stage {
             queue: VecDeque::new(),
+            leased,
             weight: 0,
             room,
             running: 0,
@@ -65,10 +68,14 @@ impl<T> Stages<T> {
     pub(crate) fn take(&mut self, place: usize, fits: Fits<'_, T>) -> Vec<(T, u64)> {
         let mut taken = Vec::new();
         for stage in self.0.iter_mut().skip(place).take(1) {
-            while let Some(next) = stage.queue.pop_front_if(|next| taken.is_empty() || fits(&taken, next)) {
-                stage.weight -= next.1;
-                taken.push(next);
+            if stage.leased {
+                taken = nearest(&mut stage.queue, fits);
+            } else {
+                while let Some(next) = stage.queue.pop_front_if(|next| taken.is_empty() || fits(&taken, next)) {
+                    taken.push(next);
+                }
             }
+            stage.weight -= taken.iter().map(|(_, weight)| weight).sum::<u64>();
             stage.running += u32::from(!taken.is_empty());
         }
         taken
@@ -109,4 +116,25 @@ impl<T> Stages<T> {
     pub(crate) fn tallies(&self) -> Vec<Tally> {
         self.0.iter().map(|stage| stage.tally).collect()
     }
+}
+
+/// What a lease takes: the oldest unit, then the others by how near their weight is to its (the older first among
+/// equals) while they fit. A batch of token rows costs its count times its longest row, so units of like weight waste
+/// least; the oldest always leaves, so none waits for ever behind units nearer one another. The rest keep their order.
+fn nearest<T>(queue: &mut VecDeque<(T, u64)>, fits: Fits<'_, T>) -> Vec<(T, u64)> {
+    let anchor = queue.front().map_or(0, |(_, weight)| *weight);
+    let mut held: Vec<Option<(T, u64)>> = queue.drain(..).map(Some).collect();
+    let mut order: Vec<(u64, usize)> =
+        held.iter().flatten().zip(0..).map(|((_, weight), age)| (weight.abs_diff(anchor), age)).collect();
+    order.sort_unstable_by_key(|(distance, age)| (*age > 0, *distance, *age));
+    let mut taken = Vec::new();
+    for (_, age) in order {
+        let Some(slot) = held.get_mut(age) else { break };
+        if !slot.as_ref().is_some_and(|next| taken.is_empty() || fits(&taken, next)) {
+            break;
+        }
+        taken.extend(slot.take());
+    }
+    queue.extend(held.into_iter().flatten());
+    taken
 }

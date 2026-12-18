@@ -77,7 +77,8 @@ pub struct Chain<T> {
 
 impl<T: Send> Chain<T> {
     pub(crate) fn new(specs: Vec<Spec<T>>, signal: Arc<Signal>, clock: Arc<dyn Clock>) -> Self {
-        let stages = Mutex::new(Stages::new(specs.iter().map(|spec| spec.room), clock.now()));
+        let stages =
+            Mutex::new(Stages::new(specs.iter().map(|spec| (spec.room, matches!(spec.by, By::Lease))), clock.now()));
         Self {
             specs,
             stages,

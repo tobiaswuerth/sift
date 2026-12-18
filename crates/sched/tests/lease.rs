@@ -150,3 +150,32 @@ fn a_lease_given_back_after_a_halt_is_not_queued_again() -> Tested {
     assert!(chain.lease(0, MILLI, &within(100)).is_none());
     Ok(())
 }
+
+#[test]
+fn leases_of_mixed_weights_hold_units_of_like_weight_and_always_the_oldest() -> Tested {
+    let clock = Arc::new(Still::default());
+    let pool = Pool::start(1, clock.clone())?;
+    let collected = Arc::new(Mutex::new(Vec::new()));
+    let chain = chain(&pool, &collected, 100);
+    let weight = |item: u64| if item.is_multiple_of(2) { 10 } else { 300 };
+    (0..60).for_each(|item| chain.feed(0, item, weight(item)));
+    // A batch costs its count times its heaviest unit, as a padded batch of token rows does.
+    let padded = |taken: &[(u64, u64)], next: &(u64, u64)| {
+        let heaviest = taken.iter().map(|(_, weight)| *weight).max().unwrap_or(0).max(next.1);
+        (u64::try_from(taken.len()).unwrap_or(u64::MAX) + 1) * heaviest <= 3_000
+    };
+    let (mut slots, mut real, mut left) = (0, 0, (0..60).collect::<Vec<u64>>());
+    while let Some(lease) = chain.lease(0, MILLI, &padded) {
+        let taken = items(lease.units());
+        let heaviest = taken.iter().map(|item| weight(*item)).max().unwrap_or(0);
+        slots += u64::try_from(taken.len())? * heaviest;
+        real += taken.iter().map(|item| weight(*item)).sum::<u64>();
+        assert_eq!(taken.first(), left.first(), "the oldest unit leaves with the batch");
+        left.retain(|item| !taken.contains(item));
+        lease.done(Vec::new());
+    }
+    assert_eq!(left, Vec::<u64>::new());
+    assert_eq!(real, 30 * 10 + 30 * 300);
+    assert!(slots * 100 <= real * 105, "{slots} slots computed for {real} real ones");
+    Ok(())
+}
