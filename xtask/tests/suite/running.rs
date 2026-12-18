@@ -63,6 +63,7 @@ fn barred(check: fn() -> Check) -> Vec<Step> {
 #[test]
 fn the_bar_runs_its_steps_once_and_stamps_the_tree() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     let root = folder.path();
     put(root, "AGENTS.md", "a")?;
     seal::seal(root)?;
@@ -80,6 +81,7 @@ fn the_bar_runs_its_steps_once_and_stamps_the_tree() -> Tested {
 #[test]
 fn a_failing_bar_is_not_stamped_and_runs_again() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     let root = folder.path();
     put(root, "AGENTS.md", "a")?;
     let steps = barred(|| Check::Sealed);
@@ -104,6 +106,7 @@ fn a_failing_bar_is_not_stamped_and_runs_again() -> Tested {
 #[test]
 fn a_bar_that_passed_but_could_not_be_stamped_still_passes_and_says_so() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     let root = folder.path();
     put(root, "target", "a file where the folder should be")?;
     let steps = [
@@ -124,6 +127,7 @@ fn a_bar_that_passed_but_could_not_be_stamped_still_passes_and_says_so() -> Test
 #[test]
 fn the_seal_command_writes_the_seal_and_names_a_failure() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     let root = folder.path();
     put(root, "AGENTS.md", "a")?;
     assert_eq!(ran(&["seal"], root, &[]), pass(&[]));

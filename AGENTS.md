@@ -43,14 +43,17 @@ Each fault names its fix. In short:
 
 - **Size and shape:** modules over 400 lines, types over 10 methods (those for a trait of the workspace count),
   functions over 50 lines, 5 parameters, 10 paths or nesting 4; any comment, doc comments included; a tuple in a
-  signature, field or type name, or a tuple struct or variant of two fields; an error returned as text (each crate has its error type: `Failure` in store, `Refusal` in search, `WorkerFault` in
-  encode, `Fault` above); a type or constant name defined twice; a function that only acts named other than by a
+  signature, field or type name, or a tuple struct or variant of two fields; an error returned as text (each crate
+  has its error type: `Failure` in store, `Refusal` in search, `WorkerFault` in encode, `Fault` above); a type or constant name defined twice; a function that only acts named other than by a
   verb; a function that repeats another but for its names; logic written twice.
 - **Architecture:** a crate using a later one; a crate root holding more than `mod` and `use` lines (a program's
   also `fn main` and its allocator); a module using one declared after it (the `mod` lines of a root or module
   folder run from the lowest module up); an undeclared module file; I/O in `core`; `std::env` outside the command
   line; a contained library outside its owning module; a dependency `xtask/src/approved.rs` does not list for that
-  crate; a crate manifest that pins its own versions, loosens the lints or changes how it is built.
+  crate; tests that use a higher layer than the test kit; a crate manifest with any key beyond its name, inherited
+  package fields, shared dependencies, features, targets under `src/` and the workspace's lints; a build script, or
+  a configuration file beside the gate's own (`clippy.toml`, `rustfmt.toml`, `.cargo/`, `.gitleaksignore` and the
+  like); a secret silenced by its marker.
 - **Robustness:** any attribute but `derive`, `must_use`, `inline`, `repr`, `non_exhaustive`, `default`,
   `global_allocator` and the helpers of clap and serde: a `cfg` names `windows` or `unix`, `#[test]` stands only
   under `tests/`, `#[expect]` and `unsafe` only in `crates/cli/src/start.rs`; a macro defined in the code,

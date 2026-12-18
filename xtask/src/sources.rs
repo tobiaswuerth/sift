@@ -2,6 +2,8 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
+use crate::files::walked;
+
 pub struct Source {
     pub path: String,
     pub lines: Vec<String>,
@@ -46,22 +48,11 @@ pub fn lexical(path: &Path) -> PathBuf {
 pub fn read(root: &Path) -> io::Result<Vec<Source>> {
     let mut found = Vec::new();
     for top in ["crates", "xtask"] {
-        gather(root, &root.join(top), &mut found)?;
-    }
-    found.sort_by(|one, other| one.path.cmp(&other.path));
-    Ok(found)
-}
-
-fn gather(root: &Path, folder: &Path, found: &mut Vec<Source>) -> io::Result<()> {
-    for entry in fs::read_dir(folder)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            gather(root, &path, found)?;
-        } else if path.extension().is_some_and(|extension| extension == "rs") {
-            let lines = fs::read_to_string(&path)?.lines().map(str::to_owned).collect();
-            let relative = path.strip_prefix(root).unwrap_or(&path);
-            found.push(Source { path: relative.to_string_lossy().replace('\\', "/"), lines });
+        let rust = |path: &String| Path::new(path).extension().is_some_and(|extension| extension == "rs");
+        for path in walked(root, top)?.into_iter().filter(rust) {
+            let lines = fs::read_to_string(root.join(&path))?.lines().map(str::to_owned).collect();
+            found.push(Source { path, lines });
         }
     }
-    Ok(())
+    Ok(found)
 }

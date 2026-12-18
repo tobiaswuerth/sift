@@ -3,6 +3,7 @@ mod approved;
 mod bans;
 mod binary;
 mod comments;
+mod configs;
 mod docnames;
 mod complexity;
 mod duplicates;
@@ -36,6 +37,7 @@ mod trials;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::process::Command;
 
 use xtask::sources::Source;
 use xtask::syntax::Parsed;
@@ -44,6 +46,34 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn source(path: &str, text: &str) -> Source {
     Source { path: path.to_owned(), lines: text.lines().map(str::to_owned).collect() }
+}
+
+struct Unreadable {
+    held: Option<fs::File>,
+}
+
+impl Unreadable {
+    const fn held(&self) -> bool {
+        self.held.is_some()
+    }
+}
+
+#[cfg(windows)]
+fn unreadable(path: &Path) -> io::Result<Unreadable> {
+    use std::os::windows::fs::OpenOptionsExt;
+    Ok(Unreadable { held: Some(fs::OpenOptions::new().read(true).share_mode(0).open(path)?) })
+}
+
+#[cfg(unix)]
+fn unreadable(path: &Path) -> io::Result<Unreadable> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0))?;
+    Ok(Unreadable { held: None })
+}
+
+fn repository(root: &Path) -> io::Result<()> {
+    let status = Command::new("git").args(["init", "-q"]).current_dir(root).status()?;
+    if status.success() { Ok(()) } else { Err(io::Error::other("git init failed")) }
 }
 
 fn put(root: &Path, path: &str, text: &str) -> io::Result<()> {

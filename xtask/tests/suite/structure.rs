@@ -16,6 +16,7 @@ fn a_workspace_that_cannot_be_read_has_one_fault() {
 #[test]
 fn a_folder_without_a_cargo_workspace_names_the_unreadable_metadata_and_goes_on() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     put(folder.path(), "crates/one/src/lib.rs", "pub mod spare;\n")?;
     put(folder.path(), "crates/one/src/spare.rs", "pub fn idle() {}\n")?;
     put(folder.path(), "crates/one/notes.txt", "not a source")?;
@@ -34,14 +35,15 @@ fn a_folder_without_a_cargo_workspace_names_the_unreadable_metadata_and_goes_on(
 #[test]
 fn a_clean_workspace_has_no_fault() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     let members = [
-        Member { name: "sift-core", needs: &[], borrows: &[] },
-        Member { name: "sift-store", needs: &["sift-core"], borrows: &["tempfile"] },
+        Member { name: "sift-sched", needs: &[], borrows: &[] },
+        Member { name: "sift-search", needs: &["sift-sched"], borrows: &["tempfile"] },
         Member { name: "tempfile", needs: &[], borrows: &[] },
     ];
     workspace(folder.path(), &members)?;
-    put(folder.path(), "crates/sift-core/src/lib.rs", "mod work;\n")?;
-    put(folder.path(), "crates/sift-core/src/work.rs", "fn work() {}\n")?;
+    put(folder.path(), "crates/sched/src/lib.rs", "mod work;\n")?;
+    put(folder.path(), "crates/sched/src/work.rs", "fn work() {}\n")?;
     assert_eq!(structure(folder.path()), Vec::<String>::new());
     Ok(())
 }
@@ -49,9 +51,11 @@ fn a_clean_workspace_has_no_fault() -> Tested {
 #[test]
 fn layers_and_the_approved_list_speak_for_the_packages_of_the_workspace() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     let members = [
-        Member { name: "sift-core", needs: &["sift-store"], borrows: &[] },
-        Member { name: "sift-store", needs: &["mystery"], borrows: &["spare"] },
+        Member { name: "sift-sched", needs: &["sift-search"], borrows: &[] },
+        Member { name: "sift-search", needs: &["mystery"], borrows: &["spare", "sift-cli"] },
+        Member { name: "sift-cli", needs: &[], borrows: &[] },
         Member { name: "mystery", needs: &[], borrows: &[] },
         Member { name: "spare", needs: &[], borrows: &[] },
     ];
@@ -62,9 +66,11 @@ fn layers_and_the_approved_list_speak_for_the_packages_of_the_workspace() -> Tes
     assert_eq!(
         faults,
         [
-            "sift-core must not depend on sift-store: a crate depends only on lower layers".to_owned(),
-            format!("sift-store depends on mystery, which is not approved for it: {advice}"),
-            format!("sift-store depends on spare, which is not approved for it: {advice}"),
+            "sift-sched must not depend on sift-search: a crate depends only on lower layers".to_owned(),
+            format!("sift-search depends on mystery, which is not approved for it: {advice}"),
+            format!("sift-search depends on spare, which is not approved for it: {advice}"),
+            "sift-search must not test with sift-cli: a crate's tests use only lower layers and the test kit"
+                .to_owned(),
         ]
     );
     Ok(())

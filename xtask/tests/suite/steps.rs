@@ -90,6 +90,7 @@ fn a_guard_home_that_cannot_be_cleared_fails_the_step_before_it_runs() -> Tested
 #[test]
 fn the_sealed_step_names_what_differs_from_the_seal() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     put(folder.path(), "AGENTS.md", "a")?;
     let step = Step { name: "sealed", check: Check::Sealed };
     assert!(!passed(&step, folder.path()).green);
@@ -101,6 +102,7 @@ fn the_sealed_step_names_what_differs_from_the_seal() -> Tested {
 #[test]
 fn the_structure_step_tells_each_fault_and_fails_while_there_is_one() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     put(folder.path(), "crates/one/src/lib.rs", "pub mod spare;\n")?;
     put(folder.path(), "crates/one/src/spare.rs", "pub fn idle() {}\n")?;
     put(folder.path(), "xtask/src/lib.rs", "")?;
@@ -189,7 +191,10 @@ fn the_steps_of_tools_private_words_and_the_ratchet_report_through_the_gate() ->
     let tools = Step { name: "tools", check: Check::Tools };
     assert_eq!(passed(&tools, root), pass(&[]));
     let private = Step { name: "private", check: Check::Private };
-    assert_eq!(passed(&private, root), fail(&[xtask::private::UNVERSIONED]));
+    let unversioned = xtask::private::faults(root);
+    assert!(unversioned.first().is_some_and(|fault| fault.starts_with(xtask::private::UNVERSIONED)));
+    let shown: Vec<&str> = unversioned.iter().map(String::as_str).collect();
+    assert_eq!(passed(&private, root), fail(&shown));
     let ratchet = Step { name: "ratchet", check: Check::Ratchet };
     let unread =
         format!("the sources under {} cannot be read: {}", root.display(), failure(xtask::sources::read(root)));
@@ -218,4 +223,36 @@ fn the_linux_step_runs_in_wsl_from_a_windows_drive_and_passes_on_a_linux_host() 
     assert!(!absent.green);
     assert!(absent.said.first().is_some_and(|said| said.starts_with("no-such-program-for-the-gate did not start: ")));
     Ok(())
+}
+
+#[test]
+fn every_command_runs_without_inherited_rustflags_or_wrappers_and_with_the_gates_own_clippy_settings() {
+    let run = xtask::steps::Run {
+        program: "cargo",
+        arguments: &["clippy"],
+        environment: &[xtask::steps::EnvPair { name: "SIFT_EXTRA", value: "kept" }],
+    };
+    let root = std::path::Path::new("/fictional/root");
+    let built = xtask::steps::command(&run, root);
+    let mut set: Vec<String> = built
+        .get_envs()
+        .map(|(name, value)| {
+            format!(
+                "{}={}",
+                name.to_string_lossy(),
+                value.map_or_else(Default::default, |value| value.to_string_lossy())
+            )
+        })
+        .collect();
+    set.sort();
+    assert_eq!(
+        set,
+        [
+            "CARGO_ENCODED_RUSTFLAGS=".to_owned(),
+            format!("CLIPPY_CONF_DIR={}", root.display()),
+            "RUSTC_WORKSPACE_WRAPPER=".to_owned(),
+            "RUSTC_WRAPPER=".to_owned(),
+            "SIFT_EXTRA=kept".to_owned(),
+        ]
+    );
 }

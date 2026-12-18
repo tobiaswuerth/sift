@@ -15,11 +15,20 @@ fn git(root: &Path, arguments: &[&str]) -> Tested {
 #[test]
 fn a_folder_outside_git_and_a_repository_without_a_list_are_named() -> Tested {
     let folder = tempdir()?;
-    assert_eq!(private::faults(folder.path()), [UNVERSIONED]);
+    let outside = private::faults(folder.path());
+    assert_eq!(outside.len(), 1);
+    assert!(outside.first().is_some_and(|fault| fault.starts_with(&format!("{UNVERSIONED}: git rev-parse"))));
     git(folder.path(), &["init", "--quiet"])?;
     assert_eq!(private::faults(folder.path()), [MISSING]);
     put(folder.path(), ".git/info/private", "\n   \n")?;
     assert_eq!(private::faults(folder.path()), [MISSING]);
+    let list = folder.path().join(".git/info/private");
+    let lock = crate::unreadable(&list)?;
+    let why = crate::failure(std::fs::read(&list));
+    let locked = private::faults(folder.path());
+    assert_eq!(locked.len(), 1);
+    assert!(locked.first().is_some_and(|fault| fault.ends_with(&format!("private cannot be read: {why}"))));
+    assert_eq!(lock.held(), cfg!(windows));
     Ok(())
 }
 
@@ -45,5 +54,15 @@ fn a_private_word_in_a_file_that_would_be_committed_is_named_by_its_number() -> 
     faults.sort();
     assert_eq!(faults, expected);
     assert_eq!(PUBLIC, ["LICENSE"]);
+    let file = root.join("docs/page.md");
+    let lock = crate::unreadable(&file)?;
+    let why = crate::failure(std::fs::read(&file));
+    let mut locked = private::faults(root);
+    locked.sort();
+    assert_eq!(
+        locked,
+        [format!("crates/one/src/lib.rs holds private word 2 {LISTED}"), format!("docs/page.md cannot be read: {why}")]
+    );
+    assert_eq!(lock.held(), cfg!(windows));
     Ok(())
 }

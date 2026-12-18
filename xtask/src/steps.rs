@@ -60,8 +60,12 @@ fn ran(command: &mut Command, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     }
 }
 
-fn command(run: &Run) -> Command {
+const CLEARED: &[&str] = &["CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];
+
+#[must_use]
+pub fn command(run: &Run, root: &Path) -> Command {
     let mut command = Command::new(run.program);
+    command.envs(CLEARED.iter().map(|name| (name, ""))).env("CLIPPY_CONF_DIR", root);
     command.args(run.arguments).envs(run.environment.iter().map(|pair| (pair.name, pair.value)));
     command
 }
@@ -128,8 +132,8 @@ pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
 impl Step {
     pub fn passed(&self, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         match &self.check {
-            Check::Command(run) => ran(&mut command(run), root, say),
-            Check::Tests(run) => guarded(&mut command(run), root, say),
+            Check::Command(run) => ran(&mut command(run, root), root, say),
+            Check::Tests(run) => guarded(&mut command(run, root), root, say),
             Check::Structure => told(&structure::faults(root), say),
             Check::Sealed => told(&seal::faults(root), say),
             Check::Tools => told(&tools::faults(tools::PINNED), say),

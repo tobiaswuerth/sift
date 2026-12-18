@@ -2,8 +2,8 @@ use std::path::Path;
 
 use crate::bans::{self, Scope};
 use crate::{
-    allowed, api, approved, comments, complexity, docnames, duplicates, expectations, hatches, hazards, layers, levels,
-    manifests, methods, names, paths, shapes, sizes, sources, surfaces, syntax, trials,
+    allowed, api, approved, comments, complexity, configs, docnames, duplicates, expectations, hatches, hazards,
+    layers, levels, manifests, methods, names, paths, shapes, sizes, sources, surfaces, syntax, trials,
 };
 
 #[must_use]
@@ -22,6 +22,7 @@ pub fn faults(root: &Path) -> Vec<String> {
         Ok(found) => faults.extend(found),
         Err(error) => faults.push(format!("the crates' manifests cannot be read: {error}")),
     }
+    faults.extend(configs::faults(root));
     let trees = syntax::parse(&sources);
     faults.extend(trees.faults);
     faults.extend(sizes::faults(&sources));

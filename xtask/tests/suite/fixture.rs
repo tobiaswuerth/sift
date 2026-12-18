@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::put;
+use crate::{put, repository};
 
 pub(crate) struct Member {
     pub(crate) name: &'static str,
@@ -14,7 +14,7 @@ fn manifest(member: &Member) -> String {
     let needs: String = member.needs.iter().map(line).collect();
     let borrows: String = member.borrows.iter().map(line).collect();
     format!(
-        "[package]\nname = \"{}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n{needs}\n[dev-dependencies]\n{borrows}\n[lints]\nworkspace = true\n",
+        "[package]\nname = \"{}\"\nversion.workspace = true\nedition.workspace = true\nrust-version.workspace = true\nlicense.workspace = true\npublish.workspace = true\n\n[dependencies]\n{needs}\n[dev-dependencies]\n{borrows}\n[lints]\nworkspace = true\n",
         member.name
     )
 }
@@ -35,21 +35,26 @@ fn lock(members: &[Member]) -> String {
     format!("version = 4\n\n{}", blocks.join("\n"))
 }
 
+fn folder(member: &Member) -> String {
+    member.name.strip_prefix("sift-").map_or_else(|| format!("vendor/{}", member.name), |name| format!("crates/{name}"))
+}
+
 pub(crate) fn workspace(root: &Path, members: &[Member]) -> io::Result<()> {
-    let paths: Vec<String> = members.iter().map(|member| format!("\"crates/{}\"", member.name)).collect();
+    let paths: Vec<String> = members.iter().map(|member| format!("\"{}\"", folder(member))).collect();
     let shared: Vec<String> =
-        members.iter().map(|member| format!("{0} = {{ path = \"crates/{0}\" }}\n", member.name)).collect();
+        members.iter().map(|member| format!("{} = {{ path = \"{}\" }}\n", member.name, folder(member))).collect();
     let root_manifest = format!(
-        "[workspace]\nresolver = \"2\"\nmembers = [{}]\n\n[workspace.dependencies]\n{}\n[workspace.lints.rust]\nunsafe_code = \"deny\"\n",
+        "[workspace]\nresolver = \"2\"\nmembers = [{}]\n\n[workspace.package]\nversion = \"0.1.0\"\nedition = \"2021\"\nrust-version = \"1.80\"\nlicense = \"MIT\"\npublish = false\n\n[workspace.dependencies]\n{}\n[workspace.lints.rust]\nunsafe_code = \"deny\"\n",
         paths.join(", "),
         shared.concat()
     );
+    repository(root)?;
     put(root, "Cargo.toml", &root_manifest)?;
     put(root, "Cargo.lock", &lock(members))?;
     put(root, "xtask/src/lib.rs", "")?;
     for member in members {
-        put(root, &format!("crates/{}/Cargo.toml", member.name), &manifest(member))?;
-        put(root, &format!("crates/{}/src/lib.rs", member.name), "")?;
+        put(root, &format!("{}/Cargo.toml", folder(member)), &manifest(member))?;
+        put(root, &format!("{}/src/lib.rs", folder(member)), "")?;
     }
     Ok(())
 }

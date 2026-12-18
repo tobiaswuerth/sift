@@ -29,6 +29,7 @@ fn the_hash_is_fnv_one_a_that_ignores_carriage_returns() {
 #[test]
 fn sealing_lists_every_sealed_file_with_its_hash_and_leaves_the_others_out() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     gate_files(folder.path())?;
     seal::seal(folder.path())?;
     let written = fs::read_to_string(folder.path().join(seal::SEAL))?;
@@ -48,6 +49,7 @@ fn sealing_lists_every_sealed_file_with_its_hash_and_leaves_the_others_out() -> 
 #[test]
 fn a_sealed_file_that_changed_was_added_or_is_gone_is_named() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     gate_files(folder.path())?;
     seal::seal(folder.path())?;
     put(folder.path(), "AGENTS.md", "b")?;
@@ -68,6 +70,7 @@ fn a_sealed_file_that_changed_was_added_or_is_gone_is_named() -> Tested {
 #[test]
 fn line_endings_and_a_seal_written_with_them_change_nothing() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     gate_files(folder.path())?;
     seal::seal(folder.path())?;
     put(folder.path(), "xtask/src/lib.rs", "fn a() {}\r\n")?;
@@ -80,6 +83,7 @@ fn line_endings_and_a_seal_written_with_them_change_nothing() -> Tested {
 #[test]
 fn a_missing_or_malformed_seal_leaves_every_file_unsealed() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     gate_files(folder.path())?;
     let all = [
         format!("AGENTS.md differs from what was sealed: {ADVICE}"),
@@ -89,7 +93,9 @@ fn a_missing_or_malformed_seal_leaves_every_file_unsealed() -> Tested {
     assert_eq!(seal::faults(folder.path()), all);
     put(folder.path(), seal::SEAL, "garbage\n")?;
     assert_eq!(seal::faults(folder.path()), all);
-    assert_eq!(seal::faults(&folder.path().join("nowhere")), Vec::<String>::new());
+    let nowhere = seal::faults(&folder.path().join("nowhere"));
+    assert_eq!(nowhere.len(), 1);
+    assert!(nowhere.first().is_some_and(|fault| fault.starts_with("the gate's files cannot be read: ")));
     Ok(())
 }
 
@@ -104,6 +110,7 @@ fn a_seal_that_cannot_be_written_is_an_error() -> Tested {
 #[test]
 fn a_tree_is_stamped_once_and_any_change_to_a_tracked_file_invalidates_the_stamp() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     gate_files(folder.path())?;
     assert!(!seal::stamped(folder.path()));
     seal::stamp(folder.path())?;
@@ -128,18 +135,50 @@ fn a_tree_is_stamped_once_and_any_change_to_a_tracked_file_invalidates_the_stamp
     Ok(())
 }
 
-#[cfg(windows)]
 #[test]
 fn a_gate_file_that_cannot_be_read_is_named() -> Tested {
-    use std::os::windows::fs::OpenOptionsExt;
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     gate_files(folder.path())?;
     let file = folder.path().join("AGENTS.md");
-    let held = fs::OpenOptions::new().read(true).share_mode(0).open(&file)?;
+    let lock = crate::unreadable(&file)?;
     let why = failure(fs::read(&file));
     assert_eq!(seal::faults(folder.path()), [format!("the gate's files cannot be read: {why}")]);
     assert!(!seal::stamped(folder.path()));
-    drop(held);
+    assert_eq!(lock.held(), cfg!(windows));
+    Ok(())
+}
+
+#[test]
+fn a_new_file_in_a_sealed_folder_is_sealed_whether_or_not_git_tracks_it_but_an_ignored_one_is_not() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    gate_files(root)?;
+    put(root, ".gitignore", "*.local.json\n")?;
+    seal::seal(root)?;
+    put(root, ".claude/settings.local.json", "kept on this machine")?;
+    assert_eq!(seal::faults(root), Vec::<String>::new());
+    put(root, "xtask/src/new.rs", "fn added() {}")?;
+    assert_eq!(seal::faults(root), [format!("xtask/src/new.rs differs from what was sealed: {ADVICE}")]);
+    Ok(())
+}
+
+#[test]
+fn the_stamp_counts_every_file_git_sees_and_the_private_list_but_not_build_output() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    gate_files(root)?;
+    seal::stamp(root)?;
+    put(root, "notes.toml", "a new file at the root")?;
+    assert!(!seal::stamped(root));
+    seal::stamp(root)?;
+    put(root, ".git/info/private", "fictional-word\n")?;
+    assert!(!seal::stamped(root));
+    seal::stamp(root)?;
+    put(root, "target/debug/built", "output")?;
+    assert!(seal::stamped(root));
     Ok(())
 }
 

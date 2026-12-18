@@ -100,3 +100,27 @@ fn a_program_that_is_missing_or_prints_no_metadata_is_an_error() -> Tested {
     );
     Ok(())
 }
+
+#[test]
+fn a_crates_tests_use_only_lower_layers_and_the_test_kit_which_may_use_any() {
+    let borrowing = |name: &str, borrowed: &[&str]| layers::Package {
+        name: name.to_owned(),
+        needs: Vec::new(),
+        borrowed: borrowed.iter().map(|one| (*one).to_owned()).collect(),
+    };
+    let packages = [
+        borrowing("sift-store", &["sift-core", SUPPORT, "tempfile"]),
+        borrowing("sift-core", &["sift-store", "sift-cli"]),
+        borrowing(SUPPORT, &["sift-cli"]),
+        borrowing("xtask", &["sift-core"]),
+    ];
+    let rule = "a crate's tests use only lower layers and the test kit";
+    assert_eq!(
+        layers::faults(&packages),
+        [
+            format!("sift-core must not test with sift-store: {rule}"),
+            format!("sift-core must not test with sift-cli: {rule}"),
+            format!("xtask must not test with sift-core: {rule}"),
+        ]
+    );
+}

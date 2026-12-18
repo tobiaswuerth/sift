@@ -1,5 +1,6 @@
 pub mod layers;
 pub mod approved;
+pub mod files;
 pub mod sources;
 pub mod bans;
 pub mod comments;
@@ -19,6 +20,7 @@ pub mod guard;
 pub mod ledger;
 pub mod levels;
 pub mod manifests;
+pub mod configs;
 pub mod methods;
 pub mod names;
 pub mod private;

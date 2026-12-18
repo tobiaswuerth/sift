@@ -49,6 +49,7 @@ proc-macro2 = { version = "1.0.107", default-features = false, features = ["span
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 syn = { version = "3.0.10", default-features = false, features = ["full", "parsing", "visit"] }
 tempfile = "3.27.0"
+toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.14.0"

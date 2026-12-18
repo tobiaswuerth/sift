@@ -31,6 +31,7 @@ fn a_fault_counts_when_it_names_a_ratcheted_package_or_no_package_at_all() {
 #[test]
 fn the_ratchet_keeps_only_the_faults_it_concerns() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     crate::put(folder.path(), "crates/one/src/lib.rs", "// said\n")?;
     crate::put(folder.path(), "crates/two/src/lib.rs", "// said\n")?;
     crate::put(folder.path(), "xtask/src/lib.rs", "")?;

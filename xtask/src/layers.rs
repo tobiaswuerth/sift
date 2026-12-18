@@ -26,6 +26,34 @@ pub struct Package {
     pub borrowed: Vec<String>,
 }
 
+fn need_faults(package: &Package, own: Option<usize>) -> Vec<String> {
+    let mut found = Vec::new();
+    for need in package.needs.iter().filter(|need| need.starts_with("sift-")) {
+        let allowed = match (own, place(need)) {
+            (Some(own), Some(below)) => below < own,
+            (None, Some(_)) => package.name == SUPPORT,
+            _ => false,
+        };
+        if !allowed {
+            let rule = "a crate depends only on lower layers";
+            found.push(format!("{} must not depend on {need}: {rule}", package.name));
+        }
+    }
+    found
+}
+
+fn borrowed_faults(package: &Package, own: Option<usize>) -> Vec<String> {
+    let mut found = Vec::new();
+    for borrowed in package.borrowed.iter().filter(|need| need.starts_with("sift-") && *need != SUPPORT) {
+        let lower = matches!((own, place(borrowed)), (Some(own), Some(below)) if below < own);
+        if !lower && package.name != SUPPORT {
+            let rule = "a crate's tests use only lower layers and the test kit";
+            found.push(format!("{} must not test with {borrowed}: {rule}", package.name));
+        }
+    }
+    found
+}
+
 #[must_use]
 pub fn faults(packages: &[Package]) -> Vec<String> {
     let mut found = Vec::new();
@@ -34,17 +62,8 @@ pub fn faults(packages: &[Package]) -> Vec<String> {
         if own.is_none() && package.name.starts_with("sift-") && package.name != SUPPORT {
             found.push(format!("{} has no layer: give it a place in ORDER", package.name));
         }
-        for need in package.needs.iter().filter(|need| need.starts_with("sift-")) {
-            let allowed = match (own, place(need)) {
-                (Some(own), Some(below)) => below < own,
-                (None, Some(_)) => package.name == SUPPORT,
-                _ => false,
-            };
-            if !allowed {
-                let rule = "a crate depends only on lower layers";
-                found.push(format!("{} must not depend on {need}: {rule}", package.name));
-            }
-        }
+        found.extend(need_faults(package, own));
+        found.extend(borrowed_faults(package, own));
     }
     found
 }

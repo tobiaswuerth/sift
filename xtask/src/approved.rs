@@ -28,6 +28,7 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "tempfile", users: ANY },
     Approved { name: "tokenizers", users: &["sift-model"] },
     Approved { name: "tokio", users: &["sift-serve"] },
+    Approved { name: "toml", users: &["xtask"] },
     Approved { name: "unicode-normalization", users: &["sift-core"] },
     Approved { name: "unicode-segmentation", users: &["sift-core"] },
     Approved { name: "windows-sys", users: &["sift-cli"] },

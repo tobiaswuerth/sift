@@ -2,93 +2,143 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use toml::{Table, Value};
+
 pub const SHARED: &str = "a dependency is named here with `workspace = true`; its version lives in the root Cargo.toml";
 pub const LINTED: &str =
     "a crate takes the workspace's lints whole: `[lints]` with `workspace = true` and nothing else";
 pub const FIXED: &str = "a crate's manifest does not change how it is built or tested: the root Cargo.toml does that";
-const BARRED_TABLES: &[&str] = &[
-    "[lints.",
-    "[[test]]",
-    "[[bench]]",
-    "[[example]]",
-    "[profile",
-    "[patch",
-    "[replace",
-    "[workspace",
-    "[build-dependencies",
-];
-const BARRED_KEYS: &[&str] =
-    &["build", "links", "harness", "autotests", "autobins", "autobenches", "autoexamples", "autolib", "test", "bench"];
+pub const INHERITED: &str = "a crate takes this from the workspace: write `KEY.workspace = true`";
+pub const PLACED: &str = "a target is a file under the crate's src folder";
+pub const PLATFORM: &str = "a platform section names `cfg(windows)` or `cfg(unix)`";
+pub const UNREADABLE: &str = "is no TOML Cargo reads the same way";
+pub const MISNAMED: &str = "a crate is named sift- and its folder's name, the gate tool xtask";
 
-fn key(line: &str) -> &str {
-    line.split_once('=').map_or("", |(key, _)| key.trim())
-}
+const TOP_KEYS: &[&str] = &["package", "lib", "bin", "dependencies", "dev-dependencies", "target", "features", "lints"];
+const PACKAGE_KEYS: &[&str] = &["name", "version", "edition", "rust-version", "license", "publish"];
+const FROM_WORKSPACE: &[&str] = &["version", "edition", "rust-version", "license", "publish"];
+const TARGET_KEYS: &[&str] = &["name", "path"];
+const DEPENDENCY_KEYS: &[&str] = &["workspace", "features", "optional"];
+const DEPENDENCY_TABLES: &[&str] = &["dependencies", "dev-dependencies"];
+const PLATFORM_SECTIONS: &[&str] = &["cfg(windows)", "cfg(unix)"];
 
 struct Reader<'a> {
     path: &'a str,
-    table: &'a str,
-    linted: bool,
     found: Vec<String>,
 }
 
-impl<'a> Reader<'a> {
-    fn heading(&mut self, number: usize, line: &'a str) {
-        self.table = line;
-        if BARRED_TABLES.iter().any(|barred| line.starts_with(barred)) {
-            self.found.push(format!("{}:{number}: {line}: {FIXED}", self.path));
+fn inherits(value: Option<&Value>) -> bool {
+    let table = value.and_then(Value::as_table);
+    table.is_some_and(|table| table.len() == 1 && table.get("workspace").and_then(Value::as_bool) == Some(true))
+}
+
+impl Reader<'_> {
+    fn fault(&mut self, what: &str, said: &str) {
+        self.found.push(format!("{}: {what}: {said}", self.path));
+    }
+
+    fn keys(&mut self, table: &Table, allowed: &[&str], within: &str, said: &str) {
+        for key in table.keys().filter(|key| !allowed.contains(&key.as_str())) {
+            self.fault(&format!("{within}{key}"), said);
         }
     }
 
-    fn entry(&mut self, number: usize, line: &str) {
-        let named = key(line);
-        let path = self.path;
-        if self.table.ends_with("dependencies]") {
-            if !line.contains("workspace = true") {
-                self.found.push(format!("{path}:{number}: {named}: {SHARED}"));
+    fn package(&mut self, package: Option<&Table>, wanted: &str) {
+        let Some(package) = package else { return self.fault("[package]", FIXED) };
+        self.keys(package, PACKAGE_KEYS, "package.", FIXED);
+        for key in FROM_WORKSPACE.iter().filter(|key| !inherits(package.get(**key))) {
+            self.fault(&format!("package.{key}"), INHERITED);
+        }
+        if package.get("name").and_then(Value::as_str) != Some(wanted) {
+            self.fault("package.name", MISNAMED);
+        }
+    }
+
+    fn target(&mut self, target: &Value, within: &str) {
+        let Some(target) = target.as_table() else { return self.fault(within, PLACED) };
+        self.keys(target, TARGET_KEYS, &format!("{within}."), FIXED);
+        let path = target.get("path").and_then(Value::as_str).unwrap_or("src/");
+        if !path.starts_with("src/") || path.split('/').any(|part| part == "..") {
+            self.fault(&format!("{within}.path"), PLACED);
+        }
+    }
+
+    fn dependencies(&mut self, dependencies: &Table, within: &str) {
+        for (name, dependency) in dependencies {
+            let listed = dependency.as_table();
+            let shared = listed.and_then(|listed| listed.get("workspace")).and_then(Value::as_bool) == Some(true);
+            let known = listed.is_some_and(|listed| listed.keys().all(|key| DEPENDENCY_KEYS.contains(&key.as_str())));
+            if !shared || !known {
+                self.fault(&format!("{within}.{name}"), SHARED);
             }
-        } else if self.table == "[lints]" {
-            self.linted |= line == "workspace = true";
-            if line != "workspace = true" {
-                self.found.push(format!("{path}:{number}: {line}: {LINTED}"));
+        }
+    }
+
+    fn dependency_tables(&mut self, holder: &Table, within: &str) {
+        for kind in DEPENDENCY_TABLES {
+            if let Some(listed) = holder.get(*kind).and_then(Value::as_table) {
+                self.dependencies(listed, &format!("{within}{kind}"));
             }
-        } else if BARRED_KEYS.contains(&named) {
-            self.found.push(format!("{path}:{number}: {named}: {FIXED}"));
+        }
+    }
+
+    fn platforms(&mut self, platforms: &Table) {
+        for (platform, sections) in platforms {
+            if !PLATFORM_SECTIONS.contains(&platform.as_str()) {
+                self.fault(&format!("target.{platform}"), PLATFORM);
+            }
+            let Some(sections) = sections.as_table() else { continue };
+            self.keys(sections, DEPENDENCY_TABLES, &format!("target.{platform}."), FIXED);
+            self.dependency_tables(sections, &format!("target.{platform}."));
+        }
+    }
+
+    fn read(&mut self, manifest: &Table, wanted: &str) {
+        self.keys(manifest, TOP_KEYS, "", FIXED);
+        self.package(manifest.get("package").and_then(Value::as_table), wanted);
+        if let Some(library) = manifest.get("lib") {
+            self.target(library, "lib");
+        }
+        let programs = manifest.get("bin").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+        for program in programs {
+            self.target(program, "bin");
+        }
+        self.dependency_tables(manifest, "");
+        if let Some(platforms) = manifest.get("target").and_then(Value::as_table) {
+            self.platforms(platforms);
+        }
+        if !inherits(manifest.get("lints")) {
+            self.fault("lints", LINTED);
         }
     }
 }
 
-fn table_faults(path: &str, text: &str) -> Vec<String> {
-    let mut reader = Reader { path, table: "", linted: false, found: Vec::new() };
-    for (number, line) in (1_usize..).zip(text.lines()).map(|(number, line)| (number, line.trim())) {
-        if line.starts_with('[') {
-            reader.heading(number, line);
-        } else if !line.is_empty() {
-            reader.entry(number, line);
-        }
-    }
-    if !reader.linted {
-        reader.found.push(format!("{path}: {LINTED}"));
+#[must_use]
+pub fn manifest_faults(path: &str, text: &str) -> Vec<String> {
+    let mut reader = Reader { path, found: Vec::new() };
+    let folder = path.trim_end_matches("/Cargo.toml");
+    let wanted = folder.strip_prefix("crates/").map_or_else(|| folder.to_owned(), |name| format!("sift-{name}"));
+    match text.parse::<Table>() {
+        Ok(manifest) => reader.read(&manifest, &wanted),
+        Err(error) => reader.fault(&error.to_string().replace('\n', " "), UNREADABLE),
     }
     reader.found
 }
 
 pub fn faults(root: &Path) -> io::Result<Vec<String>> {
-    let mut found = Vec::new();
+    let mut manifests = vec!["xtask/Cargo.toml".to_owned()];
     let folder = root.join("crates");
-    if !folder.is_dir() {
-        return Ok(found);
-    }
-    let mut manifests: Vec<String> = Vec::new();
-    for entry in fs::read_dir(folder)? {
-        let manifest = entry?.path().join("Cargo.toml");
-        if manifest.is_file() {
-            let relative = manifest.strip_prefix(root).unwrap_or(&manifest);
-            manifests.push(relative.to_string_lossy().replace('\\', "/"));
+    if folder.is_dir() {
+        for entry in fs::read_dir(folder)? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            manifests.push(format!("crates/{name}/Cargo.toml"));
         }
     }
+    manifests.retain(|path| root.join(path).is_file());
     manifests.sort();
+    let mut found = Vec::new();
     for path in manifests {
-        found.extend(table_faults(&path, &fs::read_to_string(root.join(&path))?));
+        found.extend(manifest_faults(&path, &fs::read_to_string(root.join(&path))?));
     }
     Ok(found)
 }

@@ -1,40 +1,48 @@
 use std::fs;
-use std::path::Path;
-use std::process::Command;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use crate::files::{present, private_list};
 
 pub const PUBLIC: &[&str] = &["LICENSE"];
-const LIST: &str = "info/private";
 pub const MISSING: &str = "the git folder's info/private names no private words: write one per line there (names, \
                            addresses, folders of this machine); it is never tracked";
 pub const LISTED: &str = "of the git folder's info/private: remove it";
 pub const UNVERSIONED: &str = "the private-word check needs a git repository";
 
-fn git(root: &Path, arguments: &[&str]) -> Option<String> {
-    let output = Command::new("git").args(arguments).current_dir(root).output().ok()?;
-    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+struct Listing {
+    listed: Vec<String>,
+    list: PathBuf,
 }
 
 #[must_use]
 pub fn faults(root: &Path) -> Vec<String> {
-    let Some(common) = git(root, &["rev-parse", "--path-format=absolute", "--git-common-dir"]) else {
-        return vec![UNVERSIONED.to_owned()];
+    let located = private_list(root).and_then(|list| Ok(Listing { listed: present(root)?, list }));
+    let Listing { list, listed } = match located {
+        Ok(located) => located,
+        Err(error) => return vec![format!("{UNVERSIONED}: {error}")],
     };
-    let list = Path::new(common.trim()).join(LIST);
-    let words: Vec<String> = fs::read_to_string(&list)
-        .unwrap_or_default()
-        .lines()
-        .map(|line| line.trim().to_lowercase())
-        .filter(|line| !line.is_empty())
-        .collect();
+    let text = match fs::read_to_string(&list) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(error) => return vec![format!("{} cannot be read: {error}", list.display())],
+    };
+    let words: Vec<String> =
+        text.lines().map(|line| line.trim().to_lowercase()).filter(|line| !line.is_empty()).collect();
     if words.is_empty() {
         return vec![MISSING.to_owned()];
     }
-    let listed = git(root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).unwrap_or_default();
     let mut found = Vec::new();
-    for path in listed.split('\0').filter(|path| !path.is_empty() && !PUBLIC.contains(path)) {
-        let Ok(bytes) = fs::read(root.join(path)) else { continue };
-        let text = String::from_utf8_lossy(&bytes).to_lowercase();
-        for (number, _) in (1_usize..).zip(&words).filter(|(_, word)| text.contains(word.as_str())) {
+    for path in listed.iter().filter(|path| !PUBLIC.contains(&path.as_str()) && root.join(path).is_file()) {
+        let bytes = match fs::read(root.join(path)) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                found.push(format!("{path} cannot be read: {error}"));
+                continue;
+            }
+        };
+        let held = String::from_utf8_lossy(&bytes).to_lowercase();
+        for (number, _) in (1_usize..).zip(&words).filter(|(_, word)| held.contains(word.as_str())) {
             found.push(format!("{path} holds private word {number} {LISTED}"));
         }
     }

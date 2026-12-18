@@ -3,6 +3,8 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use crate::files::{present, private_list};
+
 pub const SEAL: &str = "proof/seal";
 pub const SEALED: &[&str] = &[
     "xtask",
@@ -15,10 +17,10 @@ pub const SEALED: &[&str] = &[
     "deny.toml",
     "rustfmt.toml",
     "rust-toolchain.toml",
+    ".gitleaks.toml",
     "AGENTS.md",
     "supply-chain",
 ];
-const WHOLE: &[&str] = &["crates", "docs", "proof", "Cargo.lock", "README.md"];
 const STAMP: &str = "target/gate-stamp";
 const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -29,25 +31,22 @@ pub fn hashed(bytes: &[u8]) -> u64 {
     kept.fold(BASIS, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(PRIME))
 }
 
-fn gather(root: &Path, at: &Path, found: &mut BTreeMap<String, u64>) -> io::Result<()> {
-    if at.is_dir() {
-        for entry in fs::read_dir(at)? {
-            gather(root, &entry?.path(), found)?;
-        }
-    } else if at.is_file() {
-        let relative = at.strip_prefix(root).unwrap_or(at).to_string_lossy().replace('\\', "/");
-        found.insert(relative, hashed(&fs::read(at)?));
-    }
-    Ok(())
+fn within(path: &str, top: &str) -> bool {
+    path == top || path.strip_prefix(top).is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn hashes(root: &Path, tops: &[&str]) -> io::Result<BTreeMap<String, u64>> {
+fn hashes(root: &Path, paths: &[String]) -> io::Result<BTreeMap<String, u64>> {
     let mut found = BTreeMap::new();
-    for top in tops {
-        gather(root, &root.join(top), &mut found)?;
+    for path in paths.iter().filter(|path| *path != SEAL && root.join(path).is_file()) {
+        found.insert(path.clone(), hashed(&fs::read(root.join(path))?));
     }
-    found.remove(SEAL);
     Ok(found)
+}
+
+fn sealed_hashes(root: &Path) -> io::Result<BTreeMap<String, u64>> {
+    let mut gate = present(root)?;
+    gate.retain(|path| SEALED.iter().any(|top| within(path, top)));
+    hashes(root, &gate)
 }
 
 fn listed(hashes: &BTreeMap<String, u64>) -> String {
@@ -58,12 +57,12 @@ fn listed(hashes: &BTreeMap<String, u64>) -> String {
 pub fn seal(root: &Path) -> io::Result<()> {
     let path = root.join(SEAL);
     fs::create_dir_all(path.parent().unwrap_or(root))?;
-    fs::write(path, listed(&hashes(root, SEALED)?))
+    fs::write(path, listed(&sealed_hashes(root)?))
 }
 
 #[must_use]
 pub fn faults(root: &Path) -> Vec<String> {
-    let now = match hashes(root, SEALED) {
+    let now = match sealed_hashes(root) {
         Ok(now) => now,
         Err(error) => return vec![format!("the gate's files cannot be read: {error}")],
     };
@@ -84,8 +83,11 @@ pub fn faults(root: &Path) -> Vec<String> {
 }
 
 pub fn fingerprint(root: &Path) -> io::Result<String> {
-    let all: Vec<&str> = SEALED.iter().chain(WHOLE).copied().collect();
-    Ok(format!("{:016x}", hashed(listed(&hashes(root, &all)?).as_bytes())))
+    let mut files = present(root)?;
+    files.retain(|path| !within(path, "target"));
+    let mut whole = listed(&hashes(root, &files)?);
+    whole.push_str(&fs::read_to_string(private_list(root)?).unwrap_or_default());
+    Ok(format!("{:016x}", hashed(whole.as_bytes())))
 }
 
 #[must_use]
