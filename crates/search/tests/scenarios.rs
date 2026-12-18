@@ -74,6 +74,9 @@ fn quoted_text_that_no_passage_holds_is_named_absent() -> Tested {
     assert_eq!(answer.absent, [("\"wireguard client service\"".to_owned(), None)]);
     let found = kit.search("\"tunnel service\"", 4_000)?;
     assert_eq!((found.hits.len(), found.absent.len()), (1, 0));
+    let both = kit.search("\"wireguard client service\" zebrafish", 4_000)?;
+    let named: Vec<&str> = both.absent.iter().map(|(word, _)| word.as_str()).collect();
+    assert_eq!(named, ["zebrafish", "\"wireguard client service\""]);
     Ok(())
 }
 
