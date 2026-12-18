@@ -1,11 +1,11 @@
 pub mod convert;
+pub mod source;
 pub mod folder;
-pub mod meaning;
 pub mod merge;
+pub mod meaning;
+mod run;
 mod publish;
 pub mod records;
-mod run;
-pub mod source;
 mod stages;
 
 use std::path::PathBuf;

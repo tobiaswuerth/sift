@@ -1,15 +1,14 @@
 pub mod call;
-pub mod config;
-pub mod door;
-pub mod engine;
-pub mod far;
 pub mod fault;
-pub mod halt;
+pub mod config;
 pub mod home;
 pub mod json;
-pub mod model;
+pub mod door;
 pub mod reply;
-
+pub mod far;
+pub mod halt;
+pub mod engine;
 mod handle;
 mod jobs;
 mod setup;
+pub mod model;

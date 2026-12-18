@@ -1,5 +1,5 @@
-mod settle;
 mod start;
+mod settle;
 
 use std::error::Error;
 use std::io::Write;

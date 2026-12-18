@@ -1,11 +1,11 @@
 pub mod answer;
+mod filters;
+mod phrases;
+mod gather;
 mod expand;
 pub mod fields;
-mod filters;
 mod fuse;
-mod gather;
 mod meaning;
-mod phrases;
 mod rank;
 pub mod read;
 mod spans;

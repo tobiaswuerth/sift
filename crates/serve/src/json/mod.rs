@@ -1,6 +1,6 @@
 pub(crate) mod calls;
-pub(crate) mod parsed;
 pub(crate) mod replies;
+pub(crate) mod parsed;
 pub(crate) mod rpc;
 
 use serde_json::{Map, Value};
