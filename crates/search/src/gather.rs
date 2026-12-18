@@ -39,10 +39,12 @@ impl Candidate {
 pub(crate) struct Gathered {
     pub(crate) candidates: Vec<Candidate>,
     pub(crate) whole: bool,
+    /// The passages the leg could have returned: live, and barred by nothing the request asks for.
+    pub(crate) open: u64,
 }
 
 impl Gathered {
-    pub(crate) const EMPTY: Self = Self { candidates: Vec::new(), whole: true };
+    pub(crate) const EMPTY: Self = Self { candidates: Vec::new(), whole: true, open: 0 };
 }
 
 pub(crate) struct Held {
@@ -98,6 +100,7 @@ struct Lists {
     held: Vec<u64>,
     barred: Arc<RowSet>,
     live: u64,
+    open: u64,
     allowed: Option<u32>,
 }
 
@@ -138,6 +141,7 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> Words {
         match lists {
             Some(Ok(lists)) => {
                 words.barred.insert((place.phrasing, place.scope, place.part), Arc::clone(&lists.barred));
+                words.found.get_mut(place.phrasing).into_iter().for_each(|found| found.open += lists.open);
                 loaded.push((place, lists));
             }
             Some(Err(Failure::Late(_))) | None => late(&mut words, place.phrasing),
@@ -253,5 +257,6 @@ fn lists(
     let allowed =
         if query.phrases.is_empty() { None } else { Some(barred_outside(io, part, &query.phrases, &mut barred)?) };
     let live = u64::from(lexicon.rows() - part.dead.count());
-    Ok(Lists { wanted, held, barred: Arc::new(barred), live, allowed })
+    let open = u64::from(lexicon.rows().saturating_sub(barred.count()));
+    Ok(Lists { wanted, held, barred: Arc::new(barred), live, open, allowed })
 }

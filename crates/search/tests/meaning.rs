@@ -193,3 +193,78 @@ fn a_query_the_model_does_not_encode_in_time_is_still_answered_by_its_words() ->
     assert!(note.contains("meaning was left out: the fake encoder did not answer within"), "{note}");
     Ok(())
 }
+
+// Words: both notes match, the fillers count as zeros, so the longer note's lead over the other is a fixed few spreads.
+// Meaning: the match is far above the pack. Counted twice, its lead over the longer note outweighs the words' lead
+// (measured: the order flips at a meaning weight near 1.3); counted once it does not.
+#[test]
+fn where_the_legs_disagree_the_passage_nearer_by_meaning_comes_before_the_one_nearer_by_words() -> Tested {
+    let kit = store(&[("by_words.txt", "boat quay plus two more words here"), ("by_meaning.txt", "ferry quay")])?;
+    let encoder = pair(boats());
+    encode(&kit, &encoder, EVERY)?;
+    assert_eq!(kit.found("boat quay")?, ["kit/by_words.txt:1-1", "kit/by_meaning.txt:1-1"]);
+    let answer = meant(&kit, "boat quay", 100_000, Some(&encoder))?;
+    assert_eq!(places(&answer).get(..2), Some(&["kit/by_meaning.txt:1-1", "kit/by_words.txt:1-1"][..]));
+    Ok(())
+}
+
+// Words: +1 for the long note, -1 for the short one and for every passage the words leg lacks. The long note is near
+// the query by meaning only as far as fillers are, so only its words lift it above them.
+#[test]
+fn a_passage_found_by_words_alone_still_outranks_passages_unrelated_by_meaning() -> Tested {
+    let long = "boat quay plus nine other unrelated filler words padding out this line";
+    let kit = store(&[("by_words.txt", long), ("weak.txt", "quay")])?;
+    let encoder = pair(boats());
+    encode(&kit, &encoder, EVERY)?;
+    let answer = meant(&kit, "boat quay", 100_000, Some(&encoder))?;
+    assert_eq!(places(&answer).get(..2), Some(&["kit/by_words.txt:1-1", "kit/weak.txt:1-1"][..]));
+    Ok(())
+}
+
+// Words: one candidate among about fifteen open passages, so its scaled score is near sqrt(14) = 3.7 while the rest
+// sit near -0.27. Meaning: the three notes lead the lone one by about one spread, which counts 2. Without the zeros
+// the lone word would scale to 0 and the notes would win.
+#[test]
+fn a_passage_that_alone_holds_a_queried_word_comes_first_though_others_are_nearer_by_meaning() -> Tested {
+    let kit = store(&[
+        ("lone.txt", "zebra plus four more words"),
+        ("near1.txt", "ferry plus two"),
+        ("near2.txt", "ferry plus three"),
+        ("near3.txt", "ferry plus four"),
+    ])?;
+    let encoder = pair(boats());
+    encode(&kit, &encoder, EVERY)?;
+    assert_eq!(kit.found("boat zebra")?, ["kit/lone.txt:1-1"]);
+    let answer = meant(&kit, "boat zebra", 100_000, Some(&encoder))?;
+    assert_eq!(places(&answer).first().copied(), Some("kit/lone.txt:1-1"));
+    Ok(())
+}
+
+fn dated(body: &str) -> String {
+    format!("---\nyear: 2024\n---\n{body}\n")
+}
+
+// The filter leaves four of forty-four passages open: the lone word scales to about sqrt(3) = 1.7, less than the
+// meaning's lead of the notes. Counting all live passages as open (44) would scale it to about 6.6 and put it first.
+#[test]
+fn a_filter_that_leaves_few_passages_open_makes_a_lone_word_count_for_less() -> Tested {
+    let kit = Kit::new()?;
+    fillers(&kit, 0, 40);
+    for (path, body) in [
+        ("lone.md", "zebra plus four more words"),
+        ("near1.md", "ferry plus two"),
+        ("near2.md", "ferry plus three"),
+        ("near3.md", "ferry plus four"),
+    ] {
+        kit.tree.put(path, &dated(body));
+    }
+    kit.sync()?;
+    let encoder = pair(boats());
+    encode(&kit, &encoder, EVERY)?;
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    let request =
+        Request { queries: vec!["boat zebra".to_owned()], size: 100_000, filter: Some("year = 2024".to_owned()) };
+    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, Encoding::Ready(&encoder))?;
+    assert!(places(&answer).first().is_some_and(|at| at.starts_with("kit/near")), "{:?}", places(&answer));
+    Ok(())
+}

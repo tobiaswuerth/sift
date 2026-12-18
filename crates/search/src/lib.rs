@@ -12,6 +12,7 @@ mod spans;
 use std::sync::Arc;
 
 use sift_core::filter::{Filter, filter};
+use sift_core::num::far;
 use sift_core::query::{MOST_TERMS, Query, parsed};
 use sift_core::time::Deadline;
 use sift_index::snapshot::Snapshot;
@@ -21,8 +22,8 @@ use sift_store::failure::Failure;
 use crate::answer::{Answer, Encoding, Hit, Refusal, Request, Scope, checked};
 use crate::expand::expanded;
 use crate::fields::{fields, holds, named};
-use crate::fuse::fused;
-use crate::gather::{Asked, Words, gathered};
+use crate::fuse::{Leg, MEANING, WORDS, fused};
+use crate::gather::{Asked, GATHER, Words, gathered};
 use crate::meaning::meant;
 use crate::spans::{Turned, interleaved, spans};
 
@@ -57,7 +58,9 @@ pub fn search(
         let candidates = if meant.candidates.is_empty() {
             words.candidates.clone()
         } else {
-            fused(&[&words.candidates, &meant.candidates])
+            let zeros = GATHER.min(far(words.open)).saturating_sub(words.candidates.len());
+            let by_words = Leg { candidates: &words.candidates, weight: WORDS, zeros };
+            fused(&[by_words, Leg { candidates: &meant.candidates, weight: MEANING, zeros: 0 }])
         };
         spans(&asked, &candidates)
     });
