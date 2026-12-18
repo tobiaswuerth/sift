@@ -113,7 +113,10 @@ fn a_passage_is_read_back_from_where_it_starts_to_where_it_ends_inside_its_lines
     assert_eq!(texts.passage(kit.io(), place(4, 5, 3, 0))?, ["Inner", ""]);
     assert_eq!(texts.passage(kit.io(), place(2, 2, 0, 9)), Err(Failure::Damaged("one.text".into())));
     assert_eq!(texts.passage(kit.io(), place(2, 2, 6, 5)), Err(Failure::Damaged("one.text".into())));
-    assert_eq!(texts.passage(kit.io(), Place { content: 1, ..place(1, 1, 0, 0) })?.len(), 0);
+    let damaged = Err(Failure::Damaged("one.text".into()));
+    assert_eq!(texts.passage(kit.io(), Place { content: 1, ..place(1, 1, 0, 0) }), damaged);
+    assert_eq!(texts.passage(kit.io(), place(5, 6, 0, 0)), damaged);
+    assert_eq!(texts.passage(kit.io(), place(3, 2, 0, 0)), damaged);
     Ok(())
 }
 

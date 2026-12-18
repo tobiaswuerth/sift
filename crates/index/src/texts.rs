@@ -157,18 +157,21 @@ impl Texts {
         paths(headings, lines)
     }
 
-    /// The text of one passage alone, by lines: its first line from where it starts, its last up to where it ends.
+    /// The text of one passage alone, by lines: its first line from where it starts, its last up to where it ends. A
+    /// place its content does not hold whole is damaged.
     pub fn passage(&self, io: Io<'_>, place: Place) -> Result<Vec<String>, Failure> {
-        let mut lines = self.lines(io, place.content, place.first_line, place.last_line)?;
-        if let Some(last) = lines.last_mut() {
-            let kept = last.get(..at(place.to)).ok_or_else(|| self.container.damaged())?;
-            *last = kept.to_owned();
+        let lines = self.lines(io, place.content, place.first_line, place.last_line)?;
+        let held = place.last_line.checked_sub(place.first_line).map(|lines| at(lines) + 1);
+        if held != Some(lines.len()) {
+            return Err(self.container.damaged());
         }
-        if let Some(first) = lines.first_mut() {
-            let kept = first.get(at(place.from)..).ok_or_else(|| self.container.damaged())?;
-            *first = kept.to_owned();
-        }
-        Ok(lines)
+        let count = lines.len();
+        let cut = lines.into_iter().enumerate().map(|(number, line)| {
+            let start = if number == 0 { at(place.from) } else { 0 };
+            let end = if number + 1 == count { at(place.to) } else { line.len() };
+            line.get(start..end).map(str::to_owned).ok_or_else(|| self.container.damaged())
+        });
+        cut.collect()
     }
 
     pub fn lines(&self, io: Io<'_>, content: u32, first: u32, last: u32) -> Result<Vec<String>, Failure> {
