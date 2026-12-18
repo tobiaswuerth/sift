@@ -1,5 +1,46 @@
-use sift_core::markup::{markdown, plain};
+use sift_core::markup::{markdown, plain, titled};
 use sift_core::passages::{Policy, cut};
+use sift_core::text::Converted;
+
+/// The text of each passage; together they are the whole text.
+fn pieces(converted: &Converted, target: u32, most: u32) -> Result<Vec<&str>, String> {
+    let policy = Policy::new(target, most).ok_or("a policy")?;
+    let cuts = cut(converted, policy);
+    let slice = |from: u32, to: u32| converted.text().get(usize::try_from(from).ok()?..usize::try_from(to).ok()?);
+    let pieces: Vec<&str> = cuts.iter().filter_map(|passage| slice(passage.start, passage.end)).collect();
+    assert_eq!(pieces.concat(), converted.text(), "the passages are the text, each part once");
+    Ok(pieces)
+}
+
+#[test]
+fn a_title_stays_with_the_text_under_it_though_together_they_pass_the_target() -> Result<(), String> {
+    let record = titled("A title of five words", "one two three four five six");
+    assert_eq!(pieces(&record, 4, 8)?, ["A title of five words\n\none two three four five six"]);
+    let longer = titled("Title", "one two three four\n\nfive six seven eight");
+    assert_eq!(pieces(&longer, 4, 8)?, ["Title\n\none two three four\n\n", "five six seven eight"]);
+    Ok(())
+}
+
+#[test]
+fn headings_that_follow_each_other_open_one_passage_with_the_block_after_them() -> Result<(), String> {
+    let nested = markdown("# One\n## Two\n### Three\nbody words here\n\nnext block of words");
+    assert_eq!(pieces(&nested, 3, 6)?, ["# One\n## Two\n### Three\nbody words here\n\n", "next block of words"]);
+    Ok(())
+}
+
+#[test]
+fn a_heading_after_text_opens_a_passage_and_one_with_nothing_under_it_stands_alone() -> Result<(), String> {
+    let converted = markdown("lead\n\n# Mid\ntext\n\n# Last");
+    assert_eq!(pieces(&converted, 50, 100)?, ["lead\n\n", "# Mid\ntext\n\n", "# Last"]);
+    Ok(())
+}
+
+#[test]
+fn of_a_block_past_the_most_only_the_first_sentence_joins_its_heading() -> Result<(), String> {
+    let converted = markdown("# Head\nOne two three. Four five six seven eight. Nine.");
+    assert_eq!(pieces(&converted, 3, 4)?, ["# Head\nOne two three. ", "Four five six ", "seven eight. Nine."]);
+    Ok(())
+}
 
 #[test]
 fn text_without_words_is_cut_into_passages_of_at_most_four_kibibytes_at_line_ends() {

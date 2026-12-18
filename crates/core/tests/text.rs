@@ -106,16 +106,7 @@ fn passages_follow_headings_and_the_word_target() -> Result<(), String> {
     let policy = Policy::new(4, 6).ok_or("policy")?;
     let converted = markdown("\nlead a b\n\n# One\nc d e\n\nf g\n\n# Two\n# Three\nh");
     let passages = cut(&converted, policy);
-    assert_eq!(
-        passages,
-        [
-            passage(0, 11, 1, 3),
-            passage(11, 24, 4, 6),
-            passage(24, 29, 7, 8),
-            passage(29, 35, 9, 9),
-            passage(35, 44, 10, 11)
-        ]
-    );
+    assert_eq!(passages, [passage(0, 11, 1, 3), passage(11, 24, 4, 6), passage(24, 29, 7, 8), passage(29, 44, 9, 11)]);
     assert_eq!(cut(&plain(""), policy).len(), 0);
     assert_eq!(cut(&plain("\n\n"), policy).len(), 0);
     let whole = cut(&plain("a b c d"), policy);

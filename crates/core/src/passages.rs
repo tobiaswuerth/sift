@@ -36,14 +36,21 @@ struct Atom {
     opens: bool,
 }
 
+/// The passages of a converted content. A heading opens a passage, and so does a block that would take the passage
+/// past the target; headings alone are no passage, so the block after them joins them whatever its length.
 #[must_use]
 pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
     let mut starts: Vec<usize> = Vec::new();
     let mut held = 0_u32;
+    let mut bare = false;
     for atom in atoms(converted, policy) {
-        if starts.is_empty() || atom.opens || (held > 0 && held + atom.words > policy.target) {
+        let over = held > 0 && held + atom.words > policy.target;
+        if starts.is_empty() || (!bare && (atom.opens || over)) {
             starts.push(if starts.is_empty() { 0 } else { atom.start });
             held = 0;
+            bare = atom.opens;
+        } else {
+            bare = bare && atom.opens;
         }
         held += atom.words;
     }
