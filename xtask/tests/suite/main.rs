@@ -14,7 +14,7 @@ mod names;
 mod private;
 mod proof;
 mod ratchet;
-mod rings;
+mod levels;
 mod running;
 mod seal;
 mod shapes;

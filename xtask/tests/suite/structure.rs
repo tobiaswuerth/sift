@@ -16,14 +16,15 @@ fn a_workspace_that_cannot_be_read_has_one_fault() {
 #[test]
 fn a_folder_without_a_cargo_workspace_names_the_unreadable_metadata_and_goes_on() -> Tested {
     let folder = tempdir()?;
-    put(folder.path(), "crates/one/src/lib.rs", "pub fn idle() {}\n")?;
+    put(folder.path(), "crates/one/src/lib.rs", "pub mod spare;\n")?;
+    put(folder.path(), "crates/one/src/spare.rs", "pub fn idle() {}\n")?;
     put(folder.path(), "crates/one/notes.txt", "not a source")?;
     put(folder.path(), "xtask/src/lib.rs", "")?;
     assert_eq!(
         structure(folder.path()),
         [
             "cargo metadata could not be read: EOF while parsing a value at line 1 column 0",
-            "crates/one/src/lib.rs:1: idle is public and unused: remove it or use it",
+            "crates/one/src/spare.rs:1: idle is public and unused: remove it or use it",
         ]
     );
     Ok(())
@@ -38,7 +39,8 @@ fn a_clean_workspace_has_no_fault() -> Tested {
         Member { name: "tempfile", needs: &[], borrows: &[] },
     ];
     workspace(folder.path(), &members)?;
-    put(folder.path(), "crates/sift-core/src/lib.rs", "fn work() {}\n")?;
+    put(folder.path(), "crates/sift-core/src/lib.rs", "mod work;\n")?;
+    put(folder.path(), "crates/sift-core/src/work.rs", "fn work() {}\n")?;
     assert_eq!(structure(folder.path()), Vec::<String>::new());
     Ok(())
 }
@@ -79,6 +81,7 @@ fn every_check_of_the_sources_reports_into_the_structure_in_its_order() -> Teste
     put(folder.path(), "crates/core/src/said.rs", "// said\nfn work() {}\n")?;
     put(folder.path(), "crates/core/src/loops.rs", "use crate::ring;\nfn work() {}\n")?;
     put(folder.path(), "crates/core/src/ring.rs", "use crate::loops;\nfn work() {}\n")?;
+    put(folder.path(), "crates/core/src/lib.rs", "mod long;\nmod io;\nmod said;\nmod loops;\nmod ring;\n")?;
     put(folder.path(), "crates/core/tests/a.rs", "#[test]\nfn silent() {}\n")?;
     put(folder.path(), "crates/core/tests/b.rs", "")?;
     let expected = [
@@ -87,7 +90,7 @@ fn every_check_of_the_sources_reports_into_the_structure_in_its_order() -> Teste
         "crates/core/src/io.rs:1: std::fs: the core does no I/O: keep this in store or above",
         "crates/core/src/io.rs:1: std::fs: reach files through sift_store::Files or a Source",
         "crates/core/src/said.rs:1: comments are not written here: say it in a name, or in docs/",
-        "crates/core/src/lib.rs: the modules loops, ring need each other in a ring: let them depend one way",
+        "crates/core/src/lib.rs: loops uses ring, which is declared after it: the `mod` lines run from the lowest module to the highest: declare it earlier, or move what is needed into a module declared before both",
         "crates/core has the test programs a, b: keep one, tests/suite/main.rs, with the others as its modules",
         "crates/core/tests/a.rs:2: silent: a test that asserts nothing: assert what the scenario promises",
     ];

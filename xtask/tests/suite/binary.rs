@@ -2,7 +2,7 @@ use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
 use serde_json::json;
-use xtask::USAGE;
+use xtask::commands::USAGE;
 use xtask::guard::{GATE_FILE, RESERVED_COMMAND};
 
 use crate::{Tested, real_root};

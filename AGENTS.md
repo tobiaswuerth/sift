@@ -61,7 +61,10 @@ dead names and duplicates, the `structure` step fails on:
 - a type or a constant name defined twice in the workspace: a name means one thing;
 - a function that returns nothing and is named by a participle: one that only acts is named by a verb (`publish`,
   `attach`, `sweep`), one that returns a value by what it returns;
-- modules of one crate that need each other in a ring (`xtask/src/rings.rs`);
+- a crate root (`lib.rs`, `main.rs`) that holds more than `mod` and `use` lines (a program's root also holds
+  `fn main` and its allocator); a module that uses a module declared after it: the `mod` lines of a root or of a
+  module folder run from the lowest module to the highest, so reading them top to bottom is the architecture; a
+  module file that no `mod` line declares (`xtask/src/levels.rs`);
 - `std::env` outside the command line: the environment is read there and passed in (`xtask/src/bans.rs`);
 - a result dropped with `.ok();` outside the files listed there (teardowns and log lines); `let _ =` is denied
   everywhere, so a result is acted on or passed on;
@@ -138,8 +141,11 @@ These hold for every agent that is given a task here by another agent.
   start a process that inherits no handle. `unsafe_code` is therefore denied, not forbidden, and that block alone
   expects it.
 - The owner, 2026-12-18: the HTTP door and client move onto `hyper` with `tokio`, `hyper-util` and
-  `http-body-util`, and every JSON shape onto `serde` derive; the reviewer writes that change itself. The MCP door
+  `http-body-util`, and every JSON shape onto `serde` derive, as wire types of `sift-serve` converted to and from
+  the engine's types; the reviewer writes that change itself. The MCP door
   stays sift's own, over typed messages, unless the owner chooses the SDK `rmcp`.
+- The owner, 2026-12-18: crate roots are thin and the order of `mod` lines is the hierarchy of modules (rustfmt
+  keeps it: `reorder_modules = false`), in roots and module folders alike.
 - The owner, 2026-12-18: mutation and attack are steps of the gate, owed for new and changed functions; what a
   crate held when its ledger began is inherited debt, burnt down in the hardening pass.
 - The owner, 2026-12-18: work goes to the least model that does it well (Haiku or Sonnet, Opus rarely); the

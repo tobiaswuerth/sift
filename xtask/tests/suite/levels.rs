@@ -1,0 +1,143 @@
+use xtask::levels::{self, LATER, THIN, UNDECLARED};
+
+use crate::{parsed_faults, source};
+
+fn faults_of(files: &[(&str, &str)]) -> Vec<String> {
+    let sources: Vec<_> = files.iter().map(|(path, text)| source(path, text)).collect();
+    parsed_faults(&sources, levels::faults)
+}
+
+fn later(root: &str, user: &str, wanted: &str) -> String {
+    format!("{root}: {user} uses {wanted}, which is declared after it: {LATER}")
+}
+
+const ONE: &str = "crates/one/src/lib.rs";
+
+#[test]
+fn a_module_may_use_only_modules_declared_before_it() {
+    let ordered = [
+        (ONE, "mod b;\nmod a;"),
+        ("crates/one/src/a.rs", "use crate::b::Thing;\nfn f() { crate::b::g(); }"),
+        ("crates/one/src/b.rs", "use std::fmt;\nfn g() {}"),
+    ];
+    assert_eq!(faults_of(&ordered), Vec::<String>::new());
+    let reversed = [(ONE, "mod a;\nmod b;"), ordered[1], ordered[2]];
+    assert_eq!(faults_of(&reversed), [later(ONE, "a", "b")]);
+}
+
+#[test]
+fn every_way_of_naming_a_sibling_is_read_and_each_pair_is_named_once() {
+    let files = [
+        (
+            ONE,
+            "pub mod a;\npub(crate) mod b;\nmod c;\nmod d;\npub use d::Exported;\npub use crate::c::{Inner as Renamed, self};",
+        ),
+        (
+            "crates/one/src/a.rs",
+            "use crate::{b, c::Thing};\nuse super::d;\nfn f() -> crate::b::Kind { crate::Exported::new(); crate::Renamed::go() }",
+        ),
+        ("crates/one/src/b.rs", "use self::inner::x;\nuse super::super::outside;\nuse crate::*;\nuse crate::Unknown;"),
+        ("crates/one/src/c.rs", "fn f() {}"),
+        ("crates/one/src/d.rs", "fn f() {}"),
+    ];
+    let expected = [later(ONE, "a", "b"), later(ONE, "a", "c"), later(ONE, "a", "d")];
+    assert_eq!(faults_of(&files), expected);
+}
+
+#[test]
+fn module_folders_order_their_own_children_and_a_child_may_use_its_parent() {
+    let files = [
+        (ONE, "mod json;"),
+        (
+            "crates/one/src/json/mod.rs",
+            "mod calls;\nmod parsed;\npub(crate) fn keyed() {}\nfn f() { calls::decoded(); }",
+        ),
+        ("crates/one/src/json/calls.rs", "use super::keyed;\nuse super::parsed::Shape;"),
+        ("crates/one/src/json/parsed.rs", "use crate::json::calls::decoded;\nuse super::super::json::keyed;"),
+    ];
+    assert_eq!(faults_of(&files), [later("crates/one/src/json/mod.rs", "calls", "parsed")]);
+}
+
+#[test]
+fn a_crate_root_holds_only_modules_and_imports_and_a_program_also_its_main_and_allocator() {
+    let library = "mod a;\nuse a::Thing;\npub fn helper() {}\npub struct Kept;\nimpl Kept {}\npub enum Kind {}\npub union U { x: u8 }\npub trait T {}\npub type A = u8;\nconst LIMIT: u8 = 1;\nstatic SHARED: u8 = 1;\nmacro_rules! said { () => {} }\nfn main() {}";
+    let program = "mod settle;\n#[global_allocator]\nstatic ALLOCATOR: Alloc = Alloc;\nfn main() { settle::run(); }\nfn run() {}\nstruct Arguments;";
+    let faults = faults_of(&[
+        (ONE, library),
+        ("crates/one/src/a.rs", "pub struct Thing;"),
+        ("crates/two/src/main.rs", program),
+        ("crates/two/src/settle.rs", "pub fn run() {}"),
+    ]);
+    let held = |root: &str, line: usize, name: &str| format!("{root}:{line}: {name}: {THIN}");
+    let two = "crates/two/src/main.rs";
+    let expected = [
+        held(ONE, 3, "helper"),
+        held(ONE, 4, "Kept"),
+        held(ONE, 5, "impl"),
+        held(ONE, 6, "Kind"),
+        held(ONE, 7, "U"),
+        held(ONE, 8, "T"),
+        held(ONE, 9, "A"),
+        held(ONE, 10, "LIMIT"),
+        held(ONE, 11, "SHARED"),
+        held(ONE, 12, "macro"),
+        held(ONE, 13, "main"),
+        held(two, 5, "run"),
+        held(two, 6, "Arguments"),
+    ];
+    assert_eq!(faults, expected);
+}
+
+#[test]
+fn a_module_file_that_no_mod_line_declares_is_named() {
+    let files = [
+        (ONE, "mod a;"),
+        ("crates/one/src/a.rs", "fn f() {}"),
+        ("crates/one/src/a/deep.rs", "fn f() {}"),
+        ("crates/one/src/orphan.rs", "fn f() {}"),
+        ("crates/rootless/src/b.rs", "fn f() {}"),
+        ("crates/one/tests/suite/main.rs", "mod helpers;"),
+        ("build.rs", "fn main() {}"),
+    ];
+    let undeclared = |path: &str| format!("{path}: {UNDECLARED}");
+    let expected = [
+        undeclared("crates/one/src/a/deep.rs"),
+        undeclared("crates/one/src/orphan.rs"),
+        undeclared("crates/rootless/src/b.rs"),
+    ];
+    assert_eq!(faults_of(&files), expected);
+}
+
+#[test]
+fn the_modules_of_a_program_are_ordered_by_its_own_root() {
+    let program = "crates/cli/src/main.rs";
+    let library = "crates/cli/src/lib.rs";
+    let faults = faults_of(&[
+        (program, "mod settle;\nmod start;"),
+        (library, "mod shared;\nmod other;"),
+        ("crates/cli/src/settle.rs", "use crate::start::begin;"),
+        ("crates/cli/src/start.rs", "fn begin() {}"),
+        ("crates/cli/src/shared.rs", "use crate::other::x;"),
+        ("crates/cli/src/other.rs", "fn x() {}"),
+    ]);
+    assert_eq!(faults, [later(library, "shared", "other"), later(program, "settle", "start")]);
+    let alone = faults_of(&[
+        (program, "mod start;\nmod settle;"),
+        ("crates/cli/src/settle.rs", "use crate::start::begin;"),
+        ("crates/cli/src/start.rs", "fn begin() {}"),
+    ]);
+    assert_eq!(alone, Vec::<String>::new());
+}
+
+#[test]
+fn items_imports_and_modules_nested_below_the_top_of_a_root_are_not_its_own() {
+    let program = "crates/two/src/main.rs";
+    let faults = faults_of(&[
+        (
+            program,
+            "mod settle;\nmod outer {\n    mod nested {}\n}\nfn main() {\n    use crate::settle::run;\n    struct Local;\n    run();\n}",
+        ),
+        ("crates/two/src/settle.rs", "pub fn run() {}"),
+    ]);
+    assert_eq!(faults, Vec::<String>::new());
+}

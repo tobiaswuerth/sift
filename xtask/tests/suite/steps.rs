@@ -101,14 +101,15 @@ fn the_sealed_step_names_what_differs_from_the_seal() -> Tested {
 #[test]
 fn the_structure_step_tells_each_fault_and_fails_while_there_is_one() -> Tested {
     let folder = tempdir()?;
-    put(folder.path(), "crates/one/src/lib.rs", "pub fn idle() {}\n")?;
+    put(folder.path(), "crates/one/src/lib.rs", "pub mod spare;\n")?;
+    put(folder.path(), "crates/one/src/spare.rs", "pub fn idle() {}\n")?;
     put(folder.path(), "xtask/src/lib.rs", "")?;
     let step = Step { name: "structure", check: Check::Structure };
     let result = passed(&step, folder.path());
     assert!(!result.green);
     assert_eq!(
         result.said.last().map(String::as_str),
-        Some("crates/one/src/lib.rs:1: idle is public and unused: remove it or use it")
+        Some("crates/one/src/spare.rs:1: idle is public and unused: remove it or use it")
     );
     Ok(())
 }
@@ -125,7 +126,7 @@ fn the_mutants_and_attack_steps_pass_when_nothing_is_owed_and_fail_when_somethin
     assert_eq!(passed(&mutants, root), fail(&[unadopted]));
     assert_eq!(passed(&attack, root), fail(&[unadopted]));
     assert!(
-        heard(|say| xtask::run(
+        heard(|say| xtask::commands::run(
             &["adopt".to_owned(), "crates/one".to_owned()],
             root,
             &Gate { full: &[], bar: &[] },

@@ -2,8 +2,9 @@ use std::fs;
 use std::path::Path;
 
 use tempfile::tempdir;
+use xtask::commands::{USAGE, run};
+use xtask::seal;
 use xtask::steps::{Check, Gate, Run, Step};
-use xtask::{USAGE, run, seal};
 
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
