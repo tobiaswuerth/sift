@@ -11,7 +11,6 @@ use crate::common::{Site, Tested, at, folders, json as parsed, options};
 
 const PAUSE: std::time::Duration = std::time::Duration::from_millis(600);
 
-/// An MCP session over `lines`, on a home of two synced collections: every message the server wrote.
 fn session(lines: &[String]) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
     let site = Site::new()?;
     let (alpha, beta) = site.notes()?;

@@ -1,8 +1,7 @@
 use serde_json::{Map, Value, json};
-use sift_sched::chain::Report as Stage;
-use sift_search::answer::{Answer, Hit, Lines};
-
-use crate::reply::{Described, Detail, Documents, Field, Reply, Status, Synced};
+use sift_engine::reply::{Described, Detail, Documents, ModelStatus, Reply, Status, SyncPhase, Synced};
+use sift_sched::chain::StageReport;
+use sift_search::answer::Answer;
 
 fn millis(span: std::time::Duration) -> f64 {
     (span.as_secs_f64() * 10_000.0).round() / 10.0
@@ -12,16 +11,48 @@ fn millis(span: std::time::Duration) -> f64 {
 pub(crate) fn encoded(reply: &Reply) -> Value {
     match reply {
         Reply::Answer(answer) => answered(answer),
-        Reply::Documents(documents) => json!({
-            "documents": documents.read.iter().map(|lines| json!({ "at": lines.at, "text": lines.text, "rest": lines.rest })).collect::<Vec<_>>(),
-            "omitted": documents.left_out,
-            "failed": pairs(&documents.failed, "pointer"),
-        }),
+        Reply::Documents(documents) => read(documents),
         Reply::Collections(listed) => json!({ "collections": listed.iter().map(described).collect::<Vec<_>>() }),
         Reply::Synced(synced) => json!({ "synced": synced.iter().map(sync).collect::<Vec<_>>() }),
         Reply::Status(status) => state(status),
         Reply::Stopping => json!({ "stopping": true }),
     }
+}
+
+fn read(documents: &Documents) -> Value {
+    let shown = documents.read.iter().map(|lines| {
+        let mut shown = Map::new();
+        shown.insert("at".to_owned(), json!(lines.at));
+        shown.insert("text".to_owned(), json!(lines.text));
+        if let Some(rest) = &lines.rest {
+            shown.insert("rest".to_owned(), json!(rest));
+        }
+        if !lines.fields.is_empty() {
+            shown.insert("fields".to_owned(), fielded(&lines.fields));
+        }
+        Value::Object(shown)
+    });
+    let mut whole = Map::new();
+    whole.insert("documents".to_owned(), Value::Array(shown.collect()));
+    if !documents.left_out.is_empty() {
+        whole.insert("omitted".to_owned(), json!(documents.left_out));
+    }
+    if !documents.failed.is_empty() {
+        whole.insert("failed".to_owned(), json!(pairs(&documents.failed, "pointer")));
+    }
+    Value::Object(whole)
+}
+
+fn fielded(fields: &[(String, String)]) -> Value {
+    let mut shown = Map::new();
+    for (key, value) in fields {
+        match shown.get_mut(key) {
+            None => drop(shown.insert(key.clone(), json!(value))),
+            Some(Value::Array(values)) => values.push(json!(value)),
+            Some(held) => *held = json!([held.take(), value]),
+        }
+    }
+    Value::Object(shown)
 }
 
 fn answered(answer: &Answer) -> Value {
@@ -32,14 +63,21 @@ fn answered(answer: &Answer) -> Value {
         .map(|hit| {
             let mut shown = Map::new();
             shown.insert("at".to_owned(), json!(hit.at));
-            shown.insert("under".to_owned(), json!(hit.under));
+            if !hit.under.is_empty() {
+                shown.insert("under".to_owned(), json!(hit.under));
+            }
             if several {
                 shown.insert("for".to_owned(), json!(hit.phrasings));
             }
             if !hit.copies.is_empty() {
                 shown.insert("copies".to_owned(), json!(hit.copies));
             }
-            shown.insert("text".to_owned(), json!(hit.text));
+            if !hit.fields.is_empty() {
+                shown.insert("fields".to_owned(), fielded(&hit.fields));
+            }
+            if !hit.text.is_empty() {
+                shown.insert("text".to_owned(), json!(hit.text));
+            }
             Value::Object(shown)
         })
         .collect();
@@ -48,12 +86,23 @@ fn answered(answer: &Answer) -> Value {
         absent.insert(word.clone(), near.as_ref().map_or(Value::Null, |near| Value::String(near.clone())));
     }
     let mut shown = Map::new();
-    shown.insert("partial".to_owned(), json!(answer.partial));
+    if let Some(partial) = &answer.partial {
+        shown.insert("partial".to_owned(), json!(partial));
+    }
     if !absent.is_empty() {
         shown.insert("absent".to_owned(), Value::Object(absent));
     }
     shown.insert("hits".to_owned(), Value::Array(hits));
-    shown.insert("omitted".to_owned(), json!({ "size": answer.left_out, "more": answer.more }));
+    let mut omitted = Map::new();
+    if !answer.left_out.is_empty() {
+        omitted.insert("size".to_owned(), json!(answer.left_out));
+    }
+    if answer.more > 0 {
+        omitted.insert("more".to_owned(), json!(answer.more));
+    }
+    if !omitted.is_empty() {
+        shown.insert("omitted".to_owned(), Value::Object(omitted));
+    }
     Value::Object(shown)
 }
 
@@ -73,10 +122,10 @@ fn described_object(described: &Described) -> Map<String, Value> {
         ("passages", json!(described.passages)),
         ("encoded", json!(described.encoded)),
         ("fields", fields.collect()),
-        ("syncing", json!(described.syncing)),
+        ("syncing", json!(described.syncing.and_then(activity))),
         ("fault", json!(described.fault)),
     ];
-    entries.into_iter().map(|(key, value)| (key.to_owned(), value)).collect()
+    entries.into_iter().filter(|(_, value)| !value.is_null()).map(|(key, value)| (key.to_owned(), value)).collect()
 }
 
 fn pairs(pairs: &[(String, String)], key: &str) -> Vec<Value> {
@@ -90,31 +139,34 @@ fn pairs(pairs: &[(String, String)], key: &str) -> Vec<Value> {
     shown
 }
 
-fn unpaired(value: Option<&Value>, key: &str) -> Vec<(String, String)> {
-    let items = value.and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object);
-    items.map(|item| (text(item, key), text(item, "reason"))).collect()
-}
-
 fn sync(synced: &Synced) -> Value {
-    let failed = pairs(&synced.failed, "path");
-    json!({
-        "name": synced.name,
-        "state": synced.state,
-        "added": synced.added,
-        "changed": synced.changed,
-        "removed": synced.removed,
-        "unchanged": synced.unchanged,
-        "skipped": synced.skipped,
-        "passages": synced.passages,
-        "encoded": synced.encoded,
-        "failed": failed,
-        "failures": synced.failures,
-        "fault": synced.fault,
-        "elapsed_ms": synced.elapsed_ms,
-    })
+    let mut shown = Map::new();
+    let counts = [
+        ("added", synced.added),
+        ("changed", synced.changed),
+        ("removed", synced.removed),
+        ("unchanged", synced.unchanged),
+        ("skipped", synced.skipped),
+        ("passages", synced.passages),
+        ("encoded", synced.encoded),
+    ];
+    shown.insert("name".to_owned(), json!(synced.name));
+    shown.insert("state".to_owned(), json!(state_of(synced)));
+    for (key, count) in counts {
+        shown.insert(key.to_owned(), json!(count));
+    }
+    if synced.failures > 0 {
+        shown.insert("failed".to_owned(), json!(pairs(&synced.failed, "path")));
+        shown.insert("failures".to_owned(), json!(synced.failures));
+    }
+    if let Some(fault) = &synced.fault {
+        shown.insert("fault".to_owned(), json!(fault));
+    }
+    shown.insert("elapsed_ms".to_owned(), json!(synced.elapsed_ms));
+    Value::Object(shown)
 }
 
-fn stages(stages: &[Stage]) -> Vec<Value> {
+fn stages(stages: &[StageReport]) -> Vec<Value> {
     let shown = stages.iter().map(|stage| {
         json!({
             "stage": stage.name,
@@ -143,7 +195,8 @@ fn detail(detail: &Detail) -> Value {
 fn state(status: &Status) -> Value {
     json!({
         "home": status.home,
-        "model": status.model,
+        "model": loaded(&status.model),
+        "ranker": loaded(&status.ranker),
         "door": status.door,
         "collections": status.collections.iter().map(detail).collect::<Vec<_>>(),
         "remote": status.remote.iter().map(described).collect::<Vec<_>>(),
@@ -151,126 +204,35 @@ fn state(status: &Status) -> Value {
     })
 }
 
-fn object<'a>(value: &'a Value, at: &str) -> Result<&'a Map<String, Value>, String> {
-    value.as_object().ok_or_else(|| format!("{at} is not an object"))
+pub(crate) const SAID_FAILED: &str = "failed";
+pub(crate) const SAID_DONE: &str = "done";
+pub(crate) const ACTIVITIES: [(SyncPhase, &str); 3] =
+    [(SyncPhase::Words, "syncing words"), (SyncPhase::Meaning, "encoding"), (SyncPhase::Merging, "merging segments")];
+pub(crate) const SAID_UNSET: &str = "none";
+pub(crate) const SAID_UNLOADED: &str = "not loaded";
+pub(crate) const SAID_LOADING: &str = "loading";
+pub(crate) const SAID_READY_ON: &str = "ready on ";
+
+fn activity(phase: SyncPhase) -> Option<&'static str> {
+    ACTIVITIES.iter().find(|(known, _)| *known == phase).map(|(_, said)| *said)
 }
 
-fn text(object: &Map<String, Value>, key: &str) -> String {
-    object.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
-}
-
-fn count(object: &Map<String, Value>, key: &str) -> u64 {
-    object.get(key).and_then(Value::as_u64).unwrap_or_default()
-}
-
-fn list(value: Option<&Value>) -> Vec<String> {
-    let items = value.and_then(Value::as_array).into_iter().flatten();
-    items.filter_map(|item| item.as_str().map(str::to_owned)).collect()
-}
-
-fn parsed(body: &[u8]) -> Result<Value, String> {
-    serde_json::from_slice(body).map_err(|error| format!("the answer is not JSON: {error}"))
-}
-
-pub(crate) fn answer(body: &[u8]) -> Result<Answer, String> {
-    let value = parsed(body)?;
-    let whole = object(&value, "the answer")?;
-    let mut answer =
-        Answer { partial: whole.get("partial").and_then(Value::as_str).map(str::to_owned), ..Answer::default() };
-    for hit in whole.get("hits").and_then(Value::as_array).into_iter().flatten() {
-        let hit = object(hit, "a hit")?;
-        let phrasings = hit.get("for").and_then(Value::as_array).into_iter().flatten();
-        let phrasings: Vec<u32> = phrasings.filter_map(|number| u32::try_from(number.as_u64()?).ok()).collect();
-        answer.hits.push(Hit {
-            at: text(hit, "at"),
-            under: text(hit, "under"),
-            text: text(hit, "text"),
-            copies: list(hit.get("copies")),
-            phrasings: if phrasings.is_empty() { vec![0] } else { phrasings },
-        });
-    }
-    let omitted = whole.get("omitted").and_then(Value::as_object);
-    answer.left_out = list(omitted.and_then(|omitted| omitted.get("size")));
-    answer.more = omitted.map_or(0, |omitted| count(omitted, "more"));
-    let absent = whole.get("absent").and_then(Value::as_object).into_iter().flatten();
-    answer.absent = absent.map(|(word, near)| (word.clone(), near.as_str().map(str::to_owned))).collect();
-    Ok(answer)
-}
-
-pub(crate) fn documents(body: &[u8]) -> Result<Documents, String> {
-    let value = parsed(body)?;
-    let whole = object(&value, "the answer")?;
-    let mut documents = Documents {
-        left_out: list(whole.get("omitted")),
-        failed: unpaired(whole.get("failed"), "pointer"),
-        ..Documents::default()
-    };
-    for read in whole.get("documents").and_then(Value::as_array).into_iter().flatten() {
-        let read = object(read, "a document")?;
-        let rest = maybe(read, "rest");
-        documents.read.push(Lines { at: text(read, "at"), text: text(read, "text"), rest });
-    }
-    Ok(documents)
-}
-
-fn listed<T>(body: &[u8], key: &str, each: impl Fn(&Map<String, Value>) -> T) -> Result<Vec<T>, String> {
-    let value = parsed(body)?;
-    let items = object(&value, "the answer")?.get(key).and_then(Value::as_array).into_iter().flatten();
-    items.map(|item| object(item, key).map(&each)).collect()
-}
-
-fn maybe(item: &Map<String, Value>, key: &str) -> Option<String> {
-    item.get(key).and_then(Value::as_str).map(str::to_owned)
-}
-
-pub(crate) fn collections(body: &[u8]) -> Result<Vec<Described>, String> {
-    listed(body, "collections", |item| Described {
-        name: text(item, "name"),
-        source: text(item, "source"),
-        documents: count(item, "documents"),
-        passages: count(item, "passages"),
-        encoded: count(item, "encoded"),
-        fields: item
-            .get("fields")
-            .and_then(Value::as_array)
-            .map_or_else(Vec::new, |fields| fields.iter().filter_map(Value::as_object).map(field).collect()),
-        syncing: maybe(item, "syncing"),
-        fault: maybe(item, "fault"),
-    })
-}
-
-fn field(item: &Map<String, Value>) -> Field {
-    let common = item.get("common").and_then(Value::as_array);
-    let common = common.map(|values| values.iter().filter_map(Value::as_str).map(str::to_owned).collect());
-    Field {
-        name: text(item, "name"),
-        kind: text(item, "kind"),
-        common: common.unwrap_or_default(),
-        values: count(item, "values"),
+fn state_of(synced: &Synced) -> &'static str {
+    match synced.phase {
+        _ if synced.fault.is_some() => SAID_FAILED,
+        SyncPhase::Merging | SyncPhase::Done => SAID_DONE,
+        running => activity(running).unwrap_or(SAID_DONE),
     }
 }
 
-pub(crate) fn synced(body: &[u8]) -> Result<Vec<Synced>, String> {
-    listed(body, "synced", |item| Synced {
-        name: text(item, "name"),
-        state: text(item, "state"),
-        added: count(item, "added"),
-        changed: count(item, "changed"),
-        removed: count(item, "removed"),
-        unchanged: count(item, "unchanged"),
-        skipped: count(item, "skipped"),
-        passages: count(item, "passages"),
-        encoded: count(item, "encoded"),
-        failed: unpaired(item.get("failed"), "path"),
-        failures: count(item, "failures"),
-        fault: maybe(item, "fault"),
-        elapsed_ms: count(item, "elapsed_ms"),
-    })
-}
-
-pub(crate) fn fault(body: &[u8]) -> String {
-    let value = parsed(body).unwrap_or(Value::Null);
-    value.get("error").and_then(Value::as_str).map_or_else(|| String::from_utf8_lossy(body).into_owned(), str::to_owned)
+fn loaded(status: &ModelStatus) -> String {
+    match status {
+        ModelStatus::Unset => SAID_UNSET.to_owned(),
+        ModelStatus::Unloaded => SAID_UNLOADED.to_owned(),
+        ModelStatus::Loading => SAID_LOADING.to_owned(),
+        ModelStatus::Ready { device } => format!("{SAID_READY_ON}{device}"),
+        ModelStatus::Failed(reason) => reason.clone(),
+    }
 }
 
 #[must_use]

@@ -1,28 +1,32 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::failure::Failure;
-use sift_store::files::{Files, Io};
-use sift_store::manifest::Manifest;
-use sift_store::publish::{newest, placed, publish, swept};
+use sift_store::files::{Draft, Files, Io};
+use sift_store::manifest::{FORMAT, Manifest};
+use sift_store::publish::{drafted, newest, place, promote, publish, sweep};
+use sift_store::spool::Spool;
 
-use crate::lex::RULES;
 use crate::snapshot::Snapshot;
 
 const CACHE: u64 = 512 << 20;
-const PATIENCE: Duration = Duration::from_secs(60);
+const READ_PATIENCE: Duration = Duration::from_secs(60);
+const BULK: u64 = 64 << 20;
+const LONG: Duration = Duration::from_hours(24);
 
 pub struct Collection {
     files: Arc<dyn Files>,
     clock: Arc<dyn Clock>,
     cache: Cache,
+    bulk: Cache,
     folder: PathBuf,
+    turn: Mutex<()>,
     current: Mutex<Arc<Snapshot>>,
     issued: Mutex<Vec<Weak<Snapshot>>>,
     pending: Mutex<HashSet<String>>,
@@ -32,15 +36,16 @@ pub struct Collection {
 impl Collection {
     pub fn open(files: Arc<dyn Files>, clock: Arc<dyn Clock>, folder: &Path) -> Result<Self, Failure> {
         let cache = Cache::new(CACHE);
-        let io = Io { files: files.as_ref(), cache: &cache, deadline: Deadline::within(clock.as_ref(), PATIENCE) };
+        let io = Io { files: files.as_ref(), cache: &cache, deadline: Deadline::within(clock.as_ref(), READ_PATIENCE) };
         let manifest = current(files.as_ref(), folder, newest(io, folder)?)?;
         let named = manifest.names().into_iter().collect();
-        swept(files.as_ref(), folder, &named, &["", "seg", "catalog", "tmp"])?;
+        sweep(files.as_ref(), folder, &named, &["", "seg", "catalog", "tmp"])?;
         let fresh = AtomicU64::new(manifest.next);
         let snapshot = Arc::new(Snapshot::open(io, folder, manifest)?);
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);
         let current = Mutex::new(snapshot);
-        Ok(Self { files, clock, cache, folder: folder.to_owned(), current, issued, pending: Mutex::default(), fresh })
+        let (bulk, folder, turn) = (Cache::new(BULK), folder.to_owned(), Mutex::default());
+        Ok(Self { files, clock, cache, bulk, folder, turn, current, issued, pending: Mutex::default(), fresh })
     }
 
     #[must_use]
@@ -60,7 +65,12 @@ impl Collection {
 
     #[must_use]
     pub fn patient(&self) -> Io<'_> {
-        self.io(Deadline::within(self.clock.as_ref(), PATIENCE))
+        self.io(Deadline::within(self.clock.as_ref(), READ_PATIENCE))
+    }
+
+    #[must_use]
+    pub fn bulk(&self) -> Io<'_> {
+        Io { files: self.files.as_ref(), cache: &self.bulk, deadline: Deadline::within(self.clock.as_ref(), LONG) }
     }
 
     #[must_use]
@@ -72,45 +82,102 @@ impl Collection {
         self.fresh.fetch_add(1, Ordering::SeqCst)
     }
 
-    pub fn place(&self, name: &str, bytes: &[u8]) -> Result<(), Failure> {
-        locked(&self.pending).insert(name.to_owned());
-        placed(self.files.as_ref(), &self.folder, name, bytes)
+    #[must_use]
+    pub const fn files(&self) -> Filing<'_> {
+        Filing { collection: self }
     }
 
-    pub fn publish(&self, mut manifest: Manifest) -> Result<Arc<Snapshot>, Failure> {
-        let before = self.snapshot();
-        manifest.number = before.manifest().number + 1;
-        manifest.rules = RULES;
-        manifest.next = self.fresh.load(Ordering::SeqCst);
-        let next = Arc::new(before.next(self.patient(), &self.folder, manifest)?);
-        publish(self.files.as_ref(), &self.folder, next.manifest())?;
-        *locked(&self.current) = Arc::clone(&next);
-        drop(before);
-        let mut issued = locked(&self.issued);
-        issued.push(Arc::downgrade(&next));
+    #[must_use]
+    pub fn turn(&self) -> Turn<'_> {
+        Turn { collection: self, _held: locked(&self.turn) }
+    }
+}
+
+pub struct Filing<'a> {
+    collection: &'a Collection,
+}
+
+impl<'a> Filing<'a> {
+    pub fn place(&self, name: &str, bytes: &[u8]) -> Result<(), Failure> {
+        let collection = self.collection;
+        locked(&collection.pending).insert(name.to_owned());
+        place(collection.files.as_ref(), &collection.folder, name, bytes)
+    }
+
+    pub fn draft(&self, name: &str) -> Result<Box<dyn Draft>, Failure> {
+        self.collection.files.create(&drafted(&self.collection.folder, name))
+    }
+
+    #[must_use]
+    pub fn spools<const N: usize>(&self, name: &str, tags: [&str; N]) -> [Spool<'a>; N] {
+        let collection = self.collection;
+        tags.map(|tag| Spool::new(collection.files.as_ref(), drafted(&collection.folder, &format!("{name}.{tag}"))))
+    }
+
+    pub fn promote(&self, name: &str) -> Result<(), Failure> {
+        let collection = self.collection;
+        locked(&collection.pending).insert(name.to_owned());
+        promote(collection.files.as_ref(), &collection.folder, name)
+    }
+
+    pub fn discard(&self, names: &[String]) -> Result<(), Failure> {
+        let collection = self.collection;
+        let mut pending = locked(&collection.pending);
+        for name in names.iter().filter(|name| pending.remove(*name)) {
+            collection.files.remove(&collection.folder.join(name))?;
+        }
+        Ok(())
+    }
+
+    pub fn sweep(&self) -> Result<(), Failure> {
+        let collection = self.collection;
+        let mut issued = locked(&collection.issued);
         let alive: Vec<Arc<Snapshot>> = issued.iter().filter_map(Weak::upgrade).collect();
         issued.retain(|snapshot| snapshot.strong_count() > 0);
-        let mut pending = locked(&self.pending);
-        pending.retain(|name| !next.manifest().names().contains(name));
+        let pending = locked(&collection.pending);
         let named = alive.iter().flat_map(|snapshot| snapshot.manifest().names());
         let named = named.chain(pending.iter().cloned()).collect();
-        swept(self.files.as_ref(), &self.folder, &named, &["", "seg", "catalog"])?;
+        sweep(collection.files.as_ref(), &collection.folder, &named, &["", "seg", "catalog"])
+    }
+}
+
+pub struct Turn<'a> {
+    collection: &'a Collection,
+    _held: MutexGuard<'a, ()>,
+}
+
+impl Turn<'_> {
+    #[must_use]
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        self.collection.snapshot()
+    }
+
+    pub fn publish(self, mut manifest: Manifest) -> Result<Arc<Snapshot>, Failure> {
+        let collection = self.collection;
+        let before = collection.snapshot();
+        manifest.number = before.manifest().number + 1;
+        manifest.format = FORMAT;
+        manifest.next = collection.fresh.load(Ordering::SeqCst);
+        let next = Arc::new(before.next(collection.patient(), &collection.folder, manifest)?);
+        publish(collection.files.as_ref(), &collection.folder, next.manifest())?;
+        *locked(&collection.current) = Arc::clone(&next);
+        drop(before);
+        locked(&collection.issued).push(Arc::downgrade(&next));
+        locked(&collection.pending).retain(|name| !next.manifest().names().contains(name));
+        collection.files().sweep()?;
         Ok(next)
     }
 }
 
-/// The state to serve: the newest one, or, where its rows were derived by other rules than these, an empty state
-/// published over it, so that the next sync derives every document again from its sources. The empty state is
-/// published before anything is swept: a crash leaves either state whole.
 fn current(files: &dyn Files, folder: &Path, newest: Manifest) -> Result<Manifest, Failure> {
-    if newest.number == 0 || newest.rules == RULES {
+    if newest.number == 0 || newest.format == FORMAT {
         return Ok(newest);
     }
     let emptied = Manifest {
         number: newest.number + 1,
         source: newest.source,
         next: newest.next,
-        rules: RULES,
+        format: FORMAT,
         ..Manifest::default()
     };
     publish(files, folder, &emptied)?;

@@ -14,7 +14,6 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const LIMIT: Duration = Duration::from_secs(20);
 
-/// A tree whose file `held.txt` cannot be read until the test opens the gate.
 struct Gated {
     tree: Arc<Tree>,
     open: Arc<AtomicBool>,

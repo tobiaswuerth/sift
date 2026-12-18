@@ -9,10 +9,9 @@ use sift_store::failure::Failure;
 use sift_sync::source::{Listed, Listing, Source};
 
 #[derive(Default)]
-struct State {
+struct TreeState {
     files: BTreeMap<String, (Vec<u8>, u64)>,
     refused: BTreeSet<String>,
-    /// Paths whose read unwinds, as a library that panics would.
     breaking: BTreeSet<String>,
     clock: u64,
     reads: u64,
@@ -21,7 +20,7 @@ struct State {
 
 #[derive(Default)]
 pub struct Tree {
-    state: Mutex<State>,
+    state: Mutex<TreeState>,
 }
 
 impl Tree {
@@ -54,7 +53,6 @@ impl Tree {
         }
     }
 
-    /// Makes reading the path unwind, as a library that panics would, until called again with `false`.
     pub fn breaks(&self, path: &str, breaking: bool) {
         let mut state = locked(&self.state);
         if breaking {

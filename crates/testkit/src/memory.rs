@@ -6,10 +6,10 @@ use sift_core::held::locked;
 use sift_core::num::{far, wide};
 use sift_core::time::{Clock, Deadline};
 use sift_store::failure::Failure;
-use sift_store::files::Files;
+use sift_store::files::{Draft, Files};
 
 #[derive(Default)]
-struct State {
+struct MemoryState {
     files: BTreeMap<PathBuf, Vec<u8>>,
     changes: u64,
     crash_at: Option<u64>,
@@ -18,14 +18,14 @@ struct State {
 }
 
 pub struct Memory {
-    state: Mutex<State>,
+    state: Arc<Mutex<MemoryState>>,
     clock: Arc<dyn Clock>,
 }
 
 impl Memory {
     #[must_use]
     pub fn new(clock: Arc<dyn Clock>) -> Self {
-        Self { state: Mutex::default(), clock }
+        Self { state: Arc::default(), clock }
     }
 
     pub fn crash_at(&self, change: u64) {
@@ -45,7 +45,10 @@ impl Memory {
     #[must_use]
     pub fn restarted(&self) -> Self {
         let files = locked(&self.state).files.clone();
-        Self { state: Mutex::new(State { files, ..State::default() }), clock: Arc::clone(&self.clock) }
+        Self {
+            state: Arc::new(Mutex::new(MemoryState { files, ..MemoryState::default() })),
+            clock: Arc::clone(&self.clock),
+        }
     }
 
     pub fn damage(&self, path: &Path, at: usize) {
@@ -60,19 +63,44 @@ impl Memory {
         locked(&self.state).files.keys().cloned().collect()
     }
 
-    fn alive(&self, path: &Path) -> Result<MutexGuard<'_, State>, Failure> {
-        let state = locked(&self.state);
-        if state.crashed { Err(crashed(path)) } else { Ok(state) }
+    fn alive(&self, path: &Path) -> Result<MutexGuard<'_, MemoryState>, Failure> {
+        alive(&self.state, path)
     }
 
-    fn change(&self, path: &Path) -> Result<MutexGuard<'_, State>, Failure> {
-        let mut state = self.alive(path)?;
-        if state.crash_at == Some(state.changes) {
-            state.crashed = true;
-            return Err(crashed(path));
-        }
-        state.changes += 1;
-        Ok(state)
+    fn change(&self, path: &Path) -> Result<MutexGuard<'_, MemoryState>, Failure> {
+        change(&self.state, path)
+    }
+}
+
+fn alive<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'a, MemoryState>, Failure> {
+    let state = locked(state);
+    if state.crashed { Err(crashed(path)) } else { Ok(state) }
+}
+
+fn change<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'a, MemoryState>, Failure> {
+    let mut state = alive(state, path)?;
+    if state.crash_at == Some(state.changes) {
+        state.crashed = true;
+        return Err(crashed(path));
+    }
+    state.changes += 1;
+    Ok(state)
+}
+
+struct Appended {
+    state: Arc<Mutex<MemoryState>>,
+    path: PathBuf,
+}
+
+impl Draft for Appended {
+    fn append(&mut self, bytes: &[u8]) -> Result<(), Failure> {
+        let mut state = change(&self.state, &self.path)?;
+        state.files.entry(self.path.clone()).or_default().extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn seal(self: Box<Self>) -> Result<(), Failure> {
+        change(&self.state, &self.path).map(drop)
     }
 }
 
@@ -95,6 +123,15 @@ impl Files for Memory {
         let bytes = state.files.get(path).ok_or_else(|| Failure::Missing(path.to_owned()))?;
         let end = far(from.saturating_add(length));
         bytes.get(far(from)..end).map(<[u8]>::to_vec).ok_or_else(|| Failure::Damaged(path.to_owned()))
+    }
+
+    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
+        let mut state = self.change(path)?;
+        if state.files.contains_key(path) {
+            return Err(Failure::Exists(path.to_owned()));
+        }
+        state.files.insert(path.to_owned(), Vec::new());
+        Ok(Box::new(Appended { state: Arc::clone(&self.state), path: path.to_owned() }))
     }
 
     fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure> {

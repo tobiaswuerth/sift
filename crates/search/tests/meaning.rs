@@ -30,7 +30,6 @@ fn places(answer: &Answer) -> Vec<&str> {
     answer.hits.iter().map(|hit| hit.at.as_str()).collect()
 }
 
-/// A store of fillers and a few chosen notes, with its words indexed.
 fn store(notes: &[(&str, &str)]) -> Result<Kit, Box<dyn std::error::Error>> {
     let kit = Kit::new()?;
     fillers(&kit, 0, 12);
@@ -175,7 +174,6 @@ fn a_damaged_vector_file_leaves_meaning_out_and_is_named() -> Tested {
     let vectors = names.iter().find(|name| name.contains(".vec-")).ok_or("a vector file")?;
     kit.files.damage(&std::path::Path::new("store").join(vectors), 12);
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
-    // Only the damaged part's meaning is left out; the words still find what they found.
     assert!(places(&words).iter().all(|place| places(&answer).contains(place)), "{:?}", places(&answer));
     assert!(answer.partial.as_deref().is_some_and(|note| note.contains(".vec-")), "{:?}", answer.partial);
     Ok(())
@@ -194,9 +192,6 @@ fn a_query_the_model_does_not_encode_in_time_is_still_answered_by_its_words() ->
     Ok(())
 }
 
-// Words: both notes match, the fillers count as zeros, so the longer note's lead over the other is a fixed few spreads.
-// Meaning: the match is far above the pack. Counted twice, its lead over the longer note outweighs the words' lead
-// (measured: the order flips at a meaning weight near 1.3); counted once it does not.
 #[test]
 fn where_the_legs_disagree_the_passage_nearer_by_meaning_comes_before_the_one_nearer_by_words() -> Tested {
     let kit = store(&[("by_words.txt", "boat quay plus two more words here"), ("by_meaning.txt", "ferry quay")])?;
@@ -208,8 +203,6 @@ fn where_the_legs_disagree_the_passage_nearer_by_meaning_comes_before_the_one_ne
     Ok(())
 }
 
-// Words: +1 for the long note, -1 for the short one and for every passage the words leg lacks. The long note is near
-// the query by meaning only as far as fillers are, so only its words lift it above them.
 #[test]
 fn a_passage_found_by_words_alone_still_outranks_passages_unrelated_by_meaning() -> Tested {
     let long = "boat quay plus nine other unrelated filler words padding out this line";
@@ -221,9 +214,6 @@ fn a_passage_found_by_words_alone_still_outranks_passages_unrelated_by_meaning()
     Ok(())
 }
 
-// Words: one candidate among about fifteen open passages, so its scaled score is near sqrt(14) = 3.7 while the rest
-// sit near -0.27. Meaning: the three notes lead the lone one by about one spread, which counts 2. Without the zeros
-// the lone word would scale to 0 and the notes would win.
 #[test]
 fn a_passage_that_alone_holds_a_queried_word_comes_first_though_others_are_nearer_by_meaning() -> Tested {
     let kit = store(&[
@@ -244,8 +234,6 @@ fn dated(body: &str) -> String {
     format!("---\nyear: 2024\n---\n{body}\n")
 }
 
-// The filter leaves four of forty-four passages open: the lone word scales to about sqrt(3) = 1.7, less than the
-// meaning's lead of the notes. Counting all live passages as open (44) would scale it to about 6.6 and put it first.
 #[test]
 fn a_filter_that_leaves_few_passages_open_makes_a_lone_word_count_for_less() -> Tested {
     let kit = Kit::new()?;

@@ -36,8 +36,6 @@ struct Atom {
     opens: bool,
 }
 
-/// The passages of a converted content. A heading opens a passage, and so does a block that would take the passage
-/// past the target; headings alone are no passage, so the block after them joins them whatever its length.
 #[must_use]
 pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
     let mut starts: Vec<usize> = Vec::new();
@@ -59,8 +57,6 @@ pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
     starts.iter().zip(ends).map(|(start, end)| passage(converted, *start, end)).collect()
 }
 
-/// The most bytes a passage holds: text with few words (rules, tables of symbols, data) is cut by its length, at a
-/// line's end where one falls within reach.
 const MOST_BYTES: usize = 4 << 10;
 
 fn bounded(text: &str, starts: &[usize]) -> Vec<usize> {

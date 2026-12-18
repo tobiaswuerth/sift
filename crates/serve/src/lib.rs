@@ -1,14 +1,8 @@
-pub mod call;
 pub mod client;
-pub mod door;
-pub mod engine;
-pub mod halt;
-pub mod home;
+pub mod far;
 pub mod host;
-mod http;
-mod jobs;
 pub mod json;
 pub mod mcp;
-mod models;
-mod remote;
-pub mod reply;
+pub mod token;
+
+mod http;

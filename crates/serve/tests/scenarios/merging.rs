@@ -24,7 +24,6 @@ enum Mode {
     Refuse,
 }
 
-/// The files of a disk, except that the `nth` word list written is held until released or refused.
 struct Gated {
     inner: Disk,
     mode: Mode,
@@ -110,8 +109,6 @@ struct Merging {
     engine: Arc<Engine>,
 }
 
-/// A collection synced, every document of it rewritten and synced again: the second sync leaves a segment of dead
-/// rows, which is merged after the sync is answered; the third word list written is the merged one.
 fn merging(mode: Mode) -> Result<Merging, Box<dyn std::error::Error>> {
     let site = Site::new()?;
     let notes = site.folder("alpha", &[("a.md", "amber cedar"), ("b.md", "basalt delta")])?;

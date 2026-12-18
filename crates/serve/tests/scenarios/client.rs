@@ -242,7 +242,6 @@ fn a_door_whose_engine_resets_the_call_unread_is_left_and_the_call_made_again() 
         let (stream, _) = listener.accept()?;
         let mut first = [0_u8; 1];
         stream.peek(&mut first)?;
-        // Closed with the call unread, the connection is reset rather than ended.
         drop(stream);
         Ok(())
     });
@@ -275,7 +274,6 @@ fn a_door_that_dropped_a_call_is_not_called_again_while_the_home_is_owned() -> T
             }
         });
         until(|| accepted.load(std::sync::atomic::Ordering::SeqCst) > 0);
-        // Ten rounds of the caller's 50 ms wait for the owned home: a door called again would show here.
         let rounds = std::time::Instant::now();
         until(|| rounds.elapsed() > std::time::Duration::from_millis(500));
         drop(lock);

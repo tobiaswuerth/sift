@@ -1,4 +1,4 @@
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
 
 use crate::disk::created;
@@ -9,7 +9,6 @@ pub struct Lock {
 }
 
 impl Lock {
-    /// Holds the folder's `LOCK`: one process owns a store or a home.
     pub fn hold(folder: &Path) -> Result<Self, Failure> {
         Self::file(&folder.join("LOCK")).map_err(|failure| match failure {
             Failure::Owned(_) => Failure::Owned(folder.to_owned()),
@@ -17,12 +16,14 @@ impl Lock {
         })
     }
 
-    /// Holds a lock file of its own; `Owned` names the file while another process holds it.
     pub fn file(path: &Path) -> Result<Self, Failure> {
         let file = created(path, OpenOptions::new().write(true).create(true).truncate(false))?;
         match file.try_lock() {
             Ok(()) => Ok(Self { _held: file }),
-            Err(_) => Err(Failure::Owned(path.to_owned())),
+            Err(TryLockError::WouldBlock) => Err(Failure::Owned(path.to_owned())),
+            Err(TryLockError::Error(error)) => {
+                Err(Failure::Refused { path: path.to_owned(), reason: format!("it cannot be locked: {error}") })
+            }
         }
     }
 }

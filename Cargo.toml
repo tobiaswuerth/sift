@@ -4,6 +4,7 @@ members = [
     "crates/cli",
     "crates/core",
     "crates/encode",
+    "crates/engine",
     "crates/index",
     "crates/infer",
     "crates/model",
@@ -27,6 +28,7 @@ publish = false
 [workspace.dependencies]
 sift-core = { path = "crates/core" }
 sift-encode = { path = "crates/encode" }
+sift-engine = { path = "crates/engine" }
 sift-index = { path = "crates/index" }
 sift-model = { path = "crates/model" }
 sift-proto = { path = "crates/proto" }
@@ -48,6 +50,7 @@ tempfile = "3.27.0"
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.14.0"
+winsafe = { version = "0.0.19", features = ["kernel"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -72,8 +75,8 @@ todo = "deny"
 unimplemented = "deny"
 unreachable = "deny"
 unwrap_used = "deny"
-# Off, pending the owner's approval: both demand a doc comment on every public function, and this
-# project writes a comment only for a reason the code cannot express.
+# Off: both demand a doc comment on every public function, and the sources hold no comments
+# (the owner, 2026-12-18; AGENTS.md).
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 

@@ -228,7 +228,6 @@ fn an_encoder_field_of_another_length_than_none_or_a_hash_is_damaged() {
 #[test]
 fn a_manifest_written_before_word_rules_were_recorded_reads_as_rules_zero() -> Tested {
     let mut older = manifest(3).encode();
-    // The manifest of an earlier engine ends after the document count: its checksum and its rules number go.
     older.truncate(older.len() - 9);
     older.extend_from_slice(&sift_core::hash::checksum(&older).to_le_bytes());
     assert_eq!(Manifest::decode(&older)?, Manifest { rules: 0, ..manifest(3) });

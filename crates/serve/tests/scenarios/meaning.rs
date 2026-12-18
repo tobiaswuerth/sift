@@ -22,7 +22,6 @@ const NOTES: [(&str, &str); 3] = [
     ("c.md", "juniper kelp lantern meadow"),
 ];
 
-/// A home over `NOTES` whose model is a tiny package, reached through the worker address `worker`.
 fn modelled(site: &Site, home: &Home, worker: &str) -> Result<ContentHash, Box<dyn std::error::Error>> {
     let notes = site.folder("alpha", &NOTES)?;
     let model = site.dir.path().join("model");
@@ -208,7 +207,6 @@ fn a_worker_that_could_not_be_started_is_tried_again_after_a_while() -> Tested {
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&still);
     let timed = Home::new(&home.folder, Arc::new(Disk::new(Arc::clone(&clock))), clock);
     let engine = Arc::new(Engine::open(timed, options())?);
-    // The machine of the worker hangs up at the first start, as one that is still starting would.
     let refusing = std::thread::spawn(move || listener.accept().map(|(stream, _)| drop(stream)).map(|()| listener));
     let fault = fault_of(&engine)?;
     assert!(fault.contains("the model did not start"), "{fault}");

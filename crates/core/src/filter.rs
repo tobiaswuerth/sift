@@ -46,7 +46,7 @@ enum Token {
 
 pub fn filter(text: &str) -> Result<Filter, Unfiltered> {
     let tokens = tokens(text)?;
-    let mut reader = Tokens { list: tokens, at: 0, tests: 0, depth: 0 };
+    let mut reader = Lexed { list: tokens, at: 0, tests: 0, depth: 0 };
     let filter = reader.any()?;
     match reader.list.get(reader.at) {
         None => Ok(filter),
@@ -98,14 +98,14 @@ fn shown(token: &Token) -> String {
     }
 }
 
-struct Tokens {
+struct Lexed {
     list: Vec<Token>,
     at: usize,
     tests: usize,
     depth: usize,
 }
 
-impl Tokens {
+impl Lexed {
     fn next(&mut self) -> Option<Token> {
         let token = self.list.get(self.at).cloned();
         self.at += usize::from(token.is_some());
@@ -190,9 +190,6 @@ impl Tokens {
     }
 }
 
-/// Whether a stored value passes a test against the wanted value: numbers compare as numbers; other values compare
-/// as text, a date or other text of digits and dashes at the precision the wanted value gives; `*` in a wanted value
-/// matches any run of letters.
 #[must_use]
 pub fn passes(op: Op, held: &str, wanted: &str) -> bool {
     let order = match (held.parse::<f64>(), wanted.parse::<f64>()) {

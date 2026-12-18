@@ -5,20 +5,50 @@ use sift_core::wire::Damaged;
 const BITS_PER_PATH: u64 = 10;
 const PROBES: u64 = 7;
 
-/// Where a path falls in every sieve: two hashes of it, from which each sieve derives its probes.
 pub struct Probe(u64, u64);
 
 impl Probe {
     #[must_use]
     pub fn of(path: &str) -> Self {
-        let short = ContentHash::of(path.as_bytes()).short();
+        Self::hashed(&ContentHash::of(path.as_bytes()))
+    }
+
+    #[must_use]
+    pub fn hashed(hash: &ContentHash) -> Self {
+        let short = hash.short();
         let (low, high) = (u64::try_from(short & u128::from(u64::MAX)), u64::try_from(short >> 64));
-        Self(low.unwrap_or_default(), high.unwrap_or_default() | 1)
+        Self::halves(low.unwrap_or_default(), high.unwrap_or_default())
+    }
+
+    #[must_use]
+    pub const fn halves(low: u64, high: u64) -> Self {
+        Self(low, high | 1)
     }
 }
 
-/// A Bloom filter over the paths of a catalog file: "maybe" for every path it holds, "no" for most others, so a
-/// lookup reads a block only of the files that may hold the path.
+pub struct Sifting {
+    words: Vec<u64>,
+}
+
+impl Sifting {
+    #[must_use]
+    pub fn new(entries: u64) -> Self {
+        Self { words: vec![0; far((entries * BITS_PER_PATH).div_ceil(64).max(1))] }
+    }
+
+    pub fn add(&mut self, probe: &Probe) {
+        let sieve_bits = wide(self.words.len()) * 64;
+        for bit in places(probe, sieve_bits) {
+            self.words.get_mut(far(bit / 64)).into_iter().for_each(|word| *word |= 1 << (bit % 64));
+        }
+    }
+
+    #[must_use]
+    pub fn finish(self) -> Vec<u8> {
+        self.words.iter().flat_map(|word| word.to_le_bytes()).collect()
+    }
+}
+
 pub struct Sieve {
     words: Vec<u64>,
 }
@@ -26,14 +56,9 @@ pub struct Sieve {
 impl Sieve {
     #[must_use]
     pub fn built<'a>(paths: impl ExactSizeIterator<Item = &'a str>) -> Vec<u8> {
-        let mut words = vec![0_u64; far((wide(paths.len()) * BITS_PER_PATH).div_ceil(64).max(1))];
-        let sieve_bits = wide(words.len()) * 64;
-        for path in paths {
-            for bit in places(&Probe::of(path), sieve_bits) {
-                words.get_mut(far(bit / 64)).into_iter().for_each(|word| *word |= 1 << (bit % 64));
-            }
-        }
-        words.iter().flat_map(|word| word.to_le_bytes()).collect()
+        let mut sifting = Sifting::new(wide(paths.len()));
+        paths.for_each(|path| sifting.add(&Probe::of(path)));
+        sifting.finish()
     }
 
     pub fn read(bytes: &[u8]) -> Result<Self, Damaged> {

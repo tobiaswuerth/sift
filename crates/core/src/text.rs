@@ -50,8 +50,6 @@ pub struct Converted {
 
 impl Converted {
     #[must_use]
-    /// Lays out a text by lines. Every byte-order mark at its start and every carriage return before a line feed is
-    /// dropped, so that laying out a text again from its own lines, as a merge does, changes nothing.
     pub fn laid(text: &str) -> Self {
         let lines = text.trim_start_matches('\u{feff}').split('\n').map(|line| line.trim_end_matches('\r'));
         let text = lines.collect::<Vec<_>>().join("\n");
@@ -103,7 +101,6 @@ impl Converted {
         self.span(block.first_line, block.first_line).trim_start_matches('#').trim()
     }
 
-    /// The heading path above each of the given lines, in one pass over the headings.
     #[must_use]
     pub fn unders(&self, lines: &[u32]) -> Vec<Vec<&str>> {
         let headings = self.blocks.iter().filter_map(|block| match block.kind {
@@ -119,8 +116,6 @@ pub fn path<'a>(headings: impl Iterator<Item = (u8, u32, &'a str)>, line: u32) -
     paths(headings, &[line]).pop().unwrap_or_default()
 }
 
-/// The heading path above each of the given lines: the headings, in their order, are read once however many lines
-/// are asked about.
 #[must_use]
 pub fn paths<'a>(headings: impl Iterator<Item = (u8, u32, &'a str)>, lines: &[u32]) -> Vec<Vec<&'a str>> {
     let mut order: Vec<(u32, usize)> = lines.iter().copied().zip(0..).collect();
@@ -137,7 +132,19 @@ pub fn paths<'a>(headings: impl Iterator<Item = (u8, u32, &'a str)>, lines: &[u3
     found
 }
 
-/// An error as the text its reader is told, for the places that report failures as plain text.
+#[must_use]
+pub fn headed(under: &[impl AsRef<str>], text: &str) -> String {
+    let path = under.iter().map(AsRef::as_ref).collect::<Vec<&str>>().join(" > ");
+    if path.is_empty() { text.to_owned() } else { format!("{path}\n{text}") }
+}
+
+#[must_use]
+pub fn key(read: &str) -> [u8; 16] {
+    let hash = crate::hash::ContentHash::of(read.as_bytes());
+    let (head, _) = hash.bytes().split_first_chunk::<16>().unwrap_or((&[0; 16], &[]));
+    *head
+}
+
 #[must_use]
 pub fn told(error: impl std::fmt::Display) -> String {
     error.to_string()

@@ -204,8 +204,6 @@ fn a_session_cut_off_in_a_message_or_unable_to_write_is_an_error() -> Tested {
     Ok(())
 }
 
-/// Orders a session: the second part of the input is read only once the first answer is being written, and that
-/// answer is held until the second part has been read to its end, so every later call is queued before the next pick.
 #[derive(Default)]
 struct Gate {
     state: Mutex<(bool, bool)>,
@@ -239,8 +237,6 @@ impl Read for Parted<'_> {
     }
 }
 
-/// Collects the output; at the first answer (the second flush, after Ready) it releases the rest of the input and
-/// waits until that has been read to its end.
 struct Holding {
     written: Vec<u8>,
     flushes: usize,

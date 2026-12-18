@@ -1,19 +1,14 @@
 use sift_core::fields::{prefix, term, value};
 use sift_core::filter::{Filter, Op, passes};
 use sift_core::rows::RowSet;
-use sift_index::lexicon::{Lexicon, List};
+use sift_index::snapshot::Opened;
+use sift_index::words::List;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-/// Bars every row of a segment whose document does not pass the filter.
-pub(crate) fn barred_unfiltered(
-    io: Io<'_>,
-    lexicon: &Lexicon,
-    filter: &Filter,
-    barred: &mut RowSet,
-) -> Result<(), Failure> {
-    let passing = rows(io, lexicon, filter)?;
-    for row in 0..lexicon.rows() {
+pub(crate) fn bar_unfiltered(io: Io<'_>, opened: &Opened, filter: &Filter, barred: &mut RowSet) -> Result<(), Failure> {
+    let passing = rows(io, opened, filter)?;
+    for row in 0..opened.rows.count() {
         if !passing.contains(row) {
             barred.insert(row);
         }
@@ -21,22 +16,22 @@ pub(crate) fn barred_unfiltered(
     Ok(())
 }
 
-fn rows(io: Io<'_>, lexicon: &Lexicon, filter: &Filter) -> Result<RowSet, Failure> {
-    let count = lexicon.rows();
+fn rows(io: Io<'_>, opened: &Opened, filter: &Filter) -> Result<RowSet, Failure> {
+    let count = opened.rows.count();
     match filter {
-        Filter::Has(key) => listed(io, lexicon, &prefix(key), |_| true),
+        Filter::Has(key) => listed(io, opened, &prefix(key), |_| true),
         Filter::Test { key, op: Op::Is, value: wanted } if !wanted.contains('*') && wanted.parse::<f64>().is_err() => {
             let mut found = RowSet::empty(count);
-            let list = lexicon.list(io, &term(key, wanted))?;
+            let list = opened.words.list(io, &term(key, wanted))?;
             list.iter().flat_map(List::rows).for_each(|row| found.insert(row));
             Ok(found)
         }
-        Filter::Test { key, op, value: wanted } => listed(io, lexicon, &prefix(key), |held| passes(*op, held, wanted)),
+        Filter::Test { key, op, value: wanted } => listed(io, opened, &prefix(key), |held| passes(*op, held, wanted)),
         Filter::All(all) => {
             let mut found = RowSet::empty(count);
             (0..count).for_each(|row| found.insert(row));
             for each in all {
-                let passing = rows(io, lexicon, each)?;
+                let passing = rows(io, opened, each)?;
                 (0..count).filter(|row| !passing.contains(*row)).for_each(|row| found.remove(row));
             }
             Ok(found)
@@ -44,12 +39,12 @@ fn rows(io: Io<'_>, lexicon: &Lexicon, filter: &Filter) -> Result<RowSet, Failur
         Filter::Any(any) => {
             let mut found = RowSet::empty(count);
             for each in any {
-                found.join(&rows(io, lexicon, each)?);
+                found.join(&rows(io, opened, each)?);
             }
             Ok(found)
         }
         Filter::Not(inner) => {
-            let passing = rows(io, lexicon, inner)?;
+            let passing = rows(io, opened, inner)?;
             let mut found = RowSet::empty(count);
             (0..count).filter(|row| !passing.contains(*row)).for_each(|row| found.insert(row));
             Ok(found)
@@ -57,16 +52,17 @@ fn rows(io: Io<'_>, lexicon: &Lexicon, filter: &Filter) -> Result<RowSet, Failur
     }
 }
 
-fn listed(io: Io<'_>, lexicon: &Lexicon, prefix: &str, keep: impl Fn(&str) -> bool) -> Result<RowSet, Failure> {
-    let mut found = RowSet::empty(lexicon.rows());
-    let terms: Vec<&str> = lexicon
-        .starting(prefix)
-        .filter(|(held, _)| value(held, prefix).is_some_and(&keep))
-        .map(|(held, _)| held)
-        .collect();
-    for held in terms {
-        let list = lexicon.list(io, held)?;
-        list.iter().flat_map(List::rows).for_each(|row| found.insert(row));
+fn listed(io: Io<'_>, opened: &Opened, prefix: &str, keep: impl Fn(&str) -> bool) -> Result<RowSet, Failure> {
+    let mut found = RowSet::empty(opened.rows.count());
+    let mut terms = Vec::new();
+    opened.words.starting(io, prefix, &mut |term| {
+        if value(&term.text, prefix).is_some_and(&keep) {
+            terms.push(term.clone());
+        }
+        true
+    })?;
+    for term in terms {
+        opened.words.listed(io, &term)?.rows().for_each(|row| found.insert(row));
     }
     Ok(found)
 }

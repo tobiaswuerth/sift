@@ -5,8 +5,14 @@ use sift_core::time::Deadline;
 use crate::cache::Cache;
 use crate::failure::Failure;
 
+pub trait Draft: Send {
+    fn append(&mut self, bytes: &[u8]) -> Result<(), Failure>;
+    fn seal(self: Box<Self>) -> Result<(), Failure>;
+}
+
 pub trait Files: Send + Sync {
     fn length(&self, path: &Path) -> Result<u64, Failure>;
+    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure>;
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure>;
     fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure>;
     fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure>;

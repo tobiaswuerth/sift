@@ -191,7 +191,6 @@ fn a_segment_of_only_dead_rows_leaves_no_rows_behind() -> Tested {
     Ok(())
 }
 
-/// A word made of letters only, so that no tokenizer splits it, and different for every number.
 fn tag(number: usize) -> String {
     let letters: String = number
         .to_string()

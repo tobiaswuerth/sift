@@ -6,39 +6,103 @@ use sift_core::hash::checksum;
 use sift_core::num::{far, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
 
+use crate::cache::BlockKey;
 use crate::failure::Failure;
-use crate::files::Io;
+use crate::files::{Draft, Io};
 
-pub const BLOCK: u64 = 1 << 20;
-const MARK: &[u8; 8] = b"SIFT4\0\0\x01";
+pub const BLOCK: u64 = 64 << 10;
+const MAGIC: &[u8; 8] = b"SIFT4\0\0\x02";
 const TAIL: u64 = 24;
-
-#[must_use]
-pub fn packed(sections: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut file = MARK.to_vec();
-    let mut footer = Writer::default();
-    footer.number(wide(sections.len()));
-    for (tag, bytes) in sections {
-        footer.text(tag);
-        footer.number(wide(bytes.len()));
-        for block in bytes.chunks(far(BLOCK)) {
-            footer.fixed(checksum(block));
-        }
-        file.extend_from_slice(bytes);
-    }
-    let footer = footer.finish();
-    file.extend_from_slice(&footer);
-    file.extend_from_slice(&wide(footer.len()).to_le_bytes());
-    file.extend_from_slice(&checksum(&footer).to_le_bytes());
-    file.extend_from_slice(MARK);
-    file
-}
+const RUN: u64 = 8 << 20;
 
 struct Section {
     tag: String,
     offset: u64,
     length: u64,
     sums: Vec<u64>,
+}
+
+fn footed(sections: &[Section]) -> Vec<u8> {
+    let mut footer = Writer::default();
+    footer.number(wide(sections.len()));
+    for section in sections {
+        footer.text(&section.tag);
+        footer.number(section.length);
+        section.sums.iter().for_each(|sum| footer.fixed(*sum));
+    }
+    let mut end = footer.finish();
+    let (length, sum) = (wide(end.len()), checksum(&end));
+    end.extend_from_slice(&length.to_le_bytes());
+    end.extend_from_slice(&sum.to_le_bytes());
+    end.extend_from_slice(MAGIC);
+    end
+}
+
+#[must_use]
+pub fn packed(sections: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut file = MAGIC.to_vec();
+    let mut listed = Vec::new();
+    for (tag, bytes) in sections {
+        let sums = bytes.chunks(far(BLOCK)).map(checksum).collect();
+        listed.push(Section { tag: (*tag).to_owned(), offset: 0, length: wide(bytes.len()), sums });
+        file.extend_from_slice(bytes);
+    }
+    file.extend_from_slice(&footed(&listed));
+    file
+}
+
+pub struct Packer {
+    draft: Box<dyn Draft>,
+    sections: Vec<Section>,
+    block: Vec<u8>,
+}
+
+impl Packer {
+    pub fn begin(mut draft: Box<dyn Draft>, tag: &str) -> Result<Self, Failure> {
+        draft.append(MAGIC)?;
+        let first = Section { tag: tag.to_owned(), offset: 0, length: 0, sums: Vec::new() };
+        Ok(Self { draft, sections: vec![first], block: Vec::with_capacity(far(BLOCK)) })
+    }
+
+    pub fn section(&mut self, tag: &str) -> Result<(), Failure> {
+        self.flush()?;
+        self.sections.push(Section { tag: tag.to_owned(), offset: 0, length: 0, sums: Vec::new() });
+        Ok(())
+    }
+
+    pub fn write(&mut self, mut bytes: &[u8]) -> Result<(), Failure> {
+        while !bytes.is_empty() {
+            let room = far(BLOCK) - self.block.len();
+            let (now, rest) = bytes.split_at(room.min(bytes.len()));
+            self.block.extend_from_slice(now);
+            bytes = rest;
+            if self.block.len() == far(BLOCK) {
+                self.flush()?;
+            }
+        }
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn written(&self) -> u64 {
+        self.sections.last().map_or(0, |section| section.length) + wide(self.block.len())
+    }
+
+    fn flush(&mut self) -> Result<(), Failure> {
+        if let Some(section) = self.sections.last_mut().filter(|_| !self.block.is_empty()) {
+            section.sums.push(checksum(&self.block));
+            section.length += wide(self.block.len());
+            self.draft.append(&self.block)?;
+        }
+        self.block.clear();
+        Ok(())
+    }
+
+    pub fn finish(mut self) -> Result<(), Failure> {
+        self.flush()?;
+        self.draft.append(&footed(&self.sections))?;
+        self.draft.seal()
+    }
 }
 
 pub struct Container {
@@ -56,7 +120,7 @@ impl Container {
         let start = body.checked_sub(size).ok_or_else(damaged)?;
         let footer = io.files.read(path, start, size, io.deadline)?;
         let sections = sections(&footer).map_err(|_| damaged())?;
-        let end = sections.last().map_or(wide(MARK.len()), |last| last.offset + last.length);
+        let end = sections.last().map_or(wide(MAGIC.len()), |last| last.offset + last.length);
         if checksum(&footer) == identity && end == start {
             Ok(Self { path: path.to_owned(), identity, sections })
         } else {
@@ -81,10 +145,11 @@ impl Container {
     pub fn read(&self, io: Io<'_>, tag: &str, range: Range<u64>) -> Result<Vec<u8>, Failure> {
         let found = self.sections.iter().enumerate().find(|(_, section)| section.tag == tag);
         let within = found.filter(|(_, section)| range.start <= range.end && range.end <= section.length);
-        let (place, section) = within.ok_or_else(|| Failure::Damaged(self.path.clone()))?;
+        let (place, section) = within.ok_or_else(|| self.damaged())?;
+        let first = range.start / BLOCK;
+        let blocks = self.blocks(io, (wide(place), section), first..range.end.div_ceil(BLOCK))?;
         let mut bytes = Vec::with_capacity(far(range.end - range.start));
-        for number in range.start / BLOCK..range.end.div_ceil(BLOCK) {
-            let block = self.block(io, (wide(place), section), number)?;
+        for (number, block) in (first..).zip(&blocks) {
             let base = number * BLOCK;
             let from = far(range.start.saturating_sub(base));
             let to = far((range.end - base).min(BLOCK));
@@ -93,32 +158,51 @@ impl Container {
         Ok(bytes)
     }
 
-    fn block(&self, io: Io<'_>, (place, section): (u64, &Section), number: u64) -> Result<Arc<[u8]>, Failure> {
-        let key = (self.identity, (place << 40) | number);
-        if let Some(block) = io.cache.get(key) {
-            return Ok(block);
+    fn blocks(&self, io: Io<'_>, section: (u64, &Section), numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
+        let key = |number: u64| BlockKey { file: self.identity, block: (section.0 << 40) | number };
+        let mut blocks = Vec::with_capacity(far(numbers.end.saturating_sub(numbers.start)));
+        let mut number = numbers.start;
+        while number < numbers.end {
+            if let Some(block) = io.cache.get(key(number)) {
+                blocks.push(block);
+                number += 1;
+                continue;
+            }
+            let most = (number + RUN / BLOCK).min(numbers.end);
+            let end = (number + 1..most).find(|next| io.cache.holds(key(*next))).unwrap_or(most);
+            for (number, block) in (number..).zip(self.fetched(io, section.1, number..end)?) {
+                io.cache.put(key(number), &block);
+                blocks.push(block);
+            }
+            number = end;
         }
-        let size = (section.length - number * BLOCK).min(BLOCK);
-        let bytes = io.files.read(&self.path, section.offset + number * BLOCK, size, io.deadline)?;
-        if section.sums.get(far(number)).copied() != Some(checksum(&bytes)) {
-            return Err(Failure::Damaged(self.path.clone()));
-        }
-        let block: Arc<[u8]> = bytes.into();
-        io.cache.put(key, &block);
-        Ok(block)
+        Ok(blocks)
+    }
+
+    fn fetched(&self, io: Io<'_>, section: &Section, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
+        let from = numbers.start * BLOCK;
+        let length = (numbers.end * BLOCK).min(section.length).saturating_sub(from);
+        let bytes = io.files.read(&self.path, section.offset + from, length, io.deadline)?;
+        let sums = section.sums.get(far(numbers.start)..far(numbers.end)).unwrap_or_default();
+        let checked = bytes
+            .chunks(far(BLOCK))
+            .zip(sums)
+            .map(|(block, sum)| if checksum(block) == *sum { Ok(Arc::from(block)) } else { Err(self.damaged()) });
+        let blocks: Vec<Arc<[u8]>> = checked.collect::<Result<_, _>>()?;
+        if wide(blocks.len()) == numbers.end - numbers.start { Ok(blocks) } else { Err(self.damaged()) }
     }
 }
 
 fn tailed(tail: &[u8]) -> Result<(u64, u64), Damaged> {
     let mut reader = Reader::new(tail);
     let (size, sum) = (reader.fixed()?, reader.fixed()?);
-    if reader.raw(MARK.len())? == MARK { Ok((size, sum)) } else { Err(Damaged) }
+    if reader.raw(MAGIC.len())? == MAGIC { Ok((size, sum)) } else { Err(Damaged) }
 }
 
 fn sections(footer: &[u8]) -> Result<Vec<Section>, Damaged> {
     let mut reader = Reader::new(footer);
     let mut sections = Vec::new();
-    let mut offset = wide(MARK.len());
+    let mut offset = wide(MAGIC.len());
     for _ in 0..reader.number()? {
         let tag = reader.text()?.to_owned();
         let length = reader.number()?;

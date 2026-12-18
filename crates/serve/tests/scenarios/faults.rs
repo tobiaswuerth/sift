@@ -16,7 +16,6 @@ fn remote(address: &str) -> Remote {
     Remote { address: address.to_owned(), token: "t".to_owned(), collection: "alpha".to_owned() }
 }
 
-/// An engine whose only collection, `far`, lives behind `far`; its calls to it wait `deadline` at most.
 fn facing(site: &Site, far: Remote, deadline: Duration) -> Result<Arc<Engine>, Box<dyn std::error::Error>> {
     let home = site.home("home");
     let mut config = Config::default();
@@ -169,7 +168,6 @@ fn a_closing_host_answers_the_calls_it_has_taken_before_it_is_gone() -> Tested {
             "{\"query\": \"one\", \"collections\": [\"far\"]}",
         )
     });
-    // The engine's first sync called the remote too: the search is in hand once the remote is asked to search.
     sift_testkit::clock::until(|| slow.seen().iter().any(|seen| seen.path == "/v1/search"));
     let closing = std::time::Instant::now();
     drop(hosted.host);

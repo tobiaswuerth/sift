@@ -159,7 +159,6 @@ fn leases_of_mixed_weights_hold_units_of_like_weight_and_always_the_oldest() -> 
     let chain = chain(&pool, &collected, 100);
     let weight = |item: u64| if item.is_multiple_of(2) { 10 } else { 300 };
     (0..60).for_each(|item| chain.feed(0, item, weight(item)));
-    // A batch costs its count times its heaviest unit, as a padded batch of token rows does.
     let padded = |taken: &[(u64, u64)], next: &(u64, u64)| {
         let heaviest = taken.iter().map(|(_, weight)| *weight).max().unwrap_or(0).max(next.1);
         (u64::try_from(taken.len()).unwrap_or(u64::MAX) + 1) * heaviest <= 3_000

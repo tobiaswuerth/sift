@@ -1,0 +1,118 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::{Clock, Deadline};
+use sift_sched::pool::rest;
+use sift_store::failure::Failure;
+use sift_store::files::Files;
+use sift_store::lock::Lock;
+
+use crate::config::{Config, check_name};
+use crate::door::DOOR;
+use crate::fault::Fault;
+use crate::json::config::{parsed, printed};
+
+pub const CONFIG: &str = "sift.json";
+const DRAFT: &str = ".new";
+const STORES: &str = "stores";
+const HOME_LOCK: &str = "LOCK";
+const CHANGING: &str = "sift.json.lock";
+const LOCK_PATIENCE: Duration = Duration::from_secs(5);
+const LOCK_POLL: Duration = Duration::from_millis(20);
+
+#[derive(Clone)]
+pub struct Home {
+    pub folder: PathBuf,
+    pub files: Arc<dyn Files>,
+    pub clock: Arc<dyn Clock>,
+}
+
+impl Home {
+    #[must_use]
+    pub fn new(folder: &Path, files: Arc<dyn Files>, clock: Arc<dyn Clock>) -> Self {
+        Self { folder: folder.to_owned(), files, clock }
+    }
+
+    pub fn read(&self) -> Result<Config, Fault> {
+        let Some(bytes) = self.get(CONFIG)? else {
+            let held = self.files.list(&self.folder)?;
+            let own = |name: &str| name == HOME_LOCK || name == STORES || name.starts_with(DOOR);
+            return match held.iter().find(|name| !own(name) && !name.starts_with(CONFIG)) {
+                None => Ok(Config::default()),
+                Some(foreign) => Err(Fault::Refused(format!(
+                    "{} holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder",
+                    self.folder.display()
+                ))),
+            };
+        };
+        parsed(&bytes).map_err(|fault| Fault::failed(fault).at(self.folder.join(CONFIG).display()))
+    }
+
+    pub fn write(&self, config: &Config) -> Result<(), Fault> {
+        self.put(CONFIG, &printed(config))
+    }
+
+    pub fn change<T>(&self, change: impl FnOnce(&mut Config) -> Result<T, Fault>) -> Result<T, Fault> {
+        let _held = changeable(&self.folder, self.clock.as_ref())?;
+        let mut config = self.read()?;
+        let changed = change(&mut config)?;
+        self.write(&config)?;
+        Ok(changed)
+    }
+
+    pub fn get(&self, name: &str) -> Result<Option<Vec<u8>>, Fault> {
+        let path = self.folder.join(name);
+        match self.files.length(&path) {
+            Err(Failure::Missing(_)) => Ok(None),
+            length => {
+                let deadline = Deadline::within(self.clock.as_ref(), LOCK_PATIENCE);
+                Ok(Some(self.files.read(&path, 0, length?, deadline)?))
+            }
+        }
+    }
+
+    pub fn put(&self, name: &str, bytes: &[u8]) -> Result<(), Fault> {
+        let (draft, path) = (self.folder.join(format!("{name}{DRAFT}")), self.folder.join(name));
+        self.remove(&format!("{name}{DRAFT}"))?;
+        self.files.write(&draft, bytes)?;
+        Ok(self.files.rename(&draft, &path)?)
+    }
+
+    pub fn remove(&self, name: &str) -> Result<(), Fault> {
+        match self.files.remove(&self.folder.join(name)) {
+            Ok(()) | Err(Failure::Missing(_)) => Ok(()),
+            Err(failure) => Err(failure.into()),
+        }
+    }
+
+    #[must_use]
+    pub fn store(&self, name: &str) -> PathBuf {
+        self.folder.join(STORES).join(name)
+    }
+
+    pub fn stores(&self) -> Result<Vec<String>, Fault> {
+        Ok(self.files.list(&self.folder.join(STORES))?)
+    }
+
+    pub fn erase(&self, name: &str) -> Result<(), Fault> {
+        check_name(name)?;
+        Ok(self.files.erase(&self.store(name))?)
+    }
+}
+
+fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, Fault> {
+    let started = clock.now();
+    loop {
+        match Lock::file(&folder.join(CHANGING)) {
+            Err(Failure::Owned(_)) if clock.now().since(started) < LOCK_PATIENCE => rest(LOCK_POLL),
+            Err(Failure::Owned(_)) => {
+                let folder = folder.display();
+                return Err(Fault::Failed(format!(
+                    "another sift process is changing the configuration in {folder}: try again"
+                )));
+            }
+            held => return Ok(held?),
+        }
+    }
+}

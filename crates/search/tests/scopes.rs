@@ -26,7 +26,6 @@ fn places(answer: &Answer) -> Vec<&str> {
     answer.hits.iter().map(|hit| hit.at.as_str()).collect()
 }
 
-/// Passages of two tokens each, so that every one has the same impact for a word it holds.
 fn passages(
     kit: &Kit,
     prefix: &str,

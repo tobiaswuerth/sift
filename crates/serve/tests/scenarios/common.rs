@@ -21,7 +21,6 @@ use sift_testkit::wire::{Response, request};
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
-/// A temporary folder holding homes and the folders they index.
 pub(crate) struct Site {
     pub(crate) dir: tempfile::TempDir,
 }
@@ -36,7 +35,6 @@ impl Site {
         Home::new(&self.dir.path().join(name), Arc::new(Disk::new(Arc::clone(&clock))), clock)
     }
 
-    /// A folder of documents named `name`, holding the given files.
     pub(crate) fn folder(&self, name: &str, files: &[(&str, &str)]) -> Result<PathBuf, Box<dyn Error>> {
         let root = self.dir.path().join("data").join(name);
         fs::create_dir_all(&root)?;
@@ -50,7 +48,6 @@ impl Site {
         Ok(root)
     }
 
-    /// Two folders of notes, `alpha` and `beta`, both mentioning the wireguard client.
     pub(crate) fn notes(&self) -> Result<(PathBuf, PathBuf), Box<dyn Error>> {
         let alpha = self.folder("alpha", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
         let beta = self.folder("beta", &[("keys/rotate.txt", "The wireguard keys rotate every quarter.")])?;
@@ -75,7 +72,6 @@ pub(crate) fn opened(home: &Home) -> Result<Arc<Engine>, Failure> {
     Engine::open(home.clone(), options()).map(Arc::new)
 }
 
-/// An engine over a home that holds the given folders as collections.
 pub(crate) fn engine_over(home: &Home, pairs: &[(&str, &Path)]) -> Result<Arc<Engine>, Box<dyn Error>> {
     home.write(&folders(pairs))?;
     Ok(opened(home)?)
@@ -131,19 +127,16 @@ pub(crate) fn json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
     serde_json::from_slice(bytes)
 }
 
-/// The text at `pointer` of a JSON value, or an empty text.
 pub(crate) fn at(value: &Value, pointer: &str) -> String {
     value.pointer(pointer).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
-/// The address and token a running host wrote into the door file of a home.
 pub(crate) fn door_of(home: &Home) -> Result<(String, String), Box<dyn Error>> {
     let bytes = home.get(DOOR)?.ok_or("the door file is missing")?;
     let door = json(&bytes)?;
     Ok((at(&door, "/address"), at(&door, "/token")))
 }
 
-/// An engine over `alpha` and `beta`, synced, behind a host.
 pub(crate) struct Hosted {
     pub(crate) host: Host,
     pub(crate) engine: Arc<Engine>,
@@ -158,7 +151,6 @@ impl Hosted {
         Self::over(|_| {})
     }
 
-    /// As `new`, with the config changed by `change` before the engine opens.
     pub(crate) fn over(change: impl FnOnce(&mut Config)) -> Result<Self, Box<dyn Error>> {
         let site = Site::new()?;
         let (alpha, beta) = site.notes()?;
@@ -173,7 +165,6 @@ impl Hosted {
         Ok(Self { host, engine, home, address, token, site })
     }
 
-    /// A POST of `body` to the local door with its own token.
     pub(crate) fn post(&self, path: &str, body: &str) -> io::Result<Response> {
         request(&self.address, path, Some(&self.token), body)
     }

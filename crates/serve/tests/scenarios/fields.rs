@@ -10,7 +10,6 @@ use sift_serve::door::DOOR;
 use crate::common::{Tested, options};
 use crate::shelf::home_in;
 
-/// A server that reads one request and writes the given bytes in pieces, then closes.
 fn serving(pieces: Vec<Vec<u8>>) -> Result<(String, JoinHandle<()>), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();

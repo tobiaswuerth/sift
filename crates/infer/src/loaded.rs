@@ -4,19 +4,19 @@ use sift_model::package::{Family, Package, Pooling};
 
 use crate::bert::Bert;
 use crate::decoder::Decoder;
-use crate::encoder::{Encoder, Head};
+use crate::encoder::{Classifier, ModernBert};
 use crate::ops::tokens;
 use crate::weights::Weights;
 
 enum Body {
     Decoder(Decoder),
-    Encoder(Encoder),
+    ModernBert(ModernBert),
     Bert(Bert),
 }
 
 pub struct Loaded {
     body: Body,
-    head: Option<Head>,
+    head: Option<Classifier>,
     project: Option<Tensor>,
     squashed: bool,
     width: usize,
@@ -35,10 +35,10 @@ impl Loaded {
         let most = at(package.recipe.most_tokens);
         let body = match package.shape.family {
             Family::Qwen3 => Body::Decoder(Decoder::load(&mut weights, &package.shape, most)?),
-            Family::ModernBert => Body::Encoder(Encoder::load(&mut weights, &package.shape, most)?),
+            Family::ModernBert => Body::ModernBert(ModernBert::load(&mut weights, &package.shape, most)?),
             Family::Bert => Body::Bert(Bert::load(&mut weights, &package.shape)?),
         };
-        let head = if package.recipe.ranks { Some(Head::load(&mut weights)?) } else { None };
+        let head = if package.recipe.ranks { Some(Classifier::load(&mut weights)?) } else { None };
         let projected = !package.recipe.ranks && at(package.recipe.pooled) != package.shape.hidden;
         let project = if projected { Some(weights.plain("linear.weight")?.to_dtype(DType::F32)?.t()?) } else { None };
         let recipe = &package.recipe;
@@ -75,7 +75,7 @@ impl Loaded {
         let (ids, lengths) = tokens(rows, self.pad, &self.device)?;
         let states = match &self.body {
             Body::Decoder(decoder) => decoder.states(&ids, &lengths)?,
-            Body::Encoder(encoder) => encoder.states(&ids, &lengths)?,
+            Body::ModernBert(encoder) => encoder.states(&ids, &lengths)?,
             Body::Bert(bert) => bert.states(&ids, &lengths)?,
         };
         let states = states.to_dtype(DType::F32)?;

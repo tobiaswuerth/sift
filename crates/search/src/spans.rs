@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
+use sift_core::num::at;
 use sift_index::snapshot::Part;
+use sift_store::failure::Failure;
 
 use crate::gather::{Asked, Candidate};
 
@@ -21,15 +23,15 @@ impl Span<'_> {
     }
 }
 
-pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Vec<Span<'a>> {
+pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Result<Vec<Span<'a>>, Failure> {
     let mut ordered = candidates.to_vec();
-    ordered.sort_by_key(Candidate::place);
+    ordered.sort_by_key(Candidate::at);
     let mut spans: Vec<Span<'a>> = Vec::new();
-    let placed = ordered.iter().filter_map(|candidate| {
-        let part = asked.part(candidate.scope, candidate.part)?;
-        Some((candidate, part, part.opened.lexicon.place(candidate.row)?))
-    });
-    for (candidate, part, place) in placed {
+    for candidate in &ordered {
+        let located = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)));
+        let Some((part, held)) = located else { continue };
+        let io = held.collection.io(asked.deadline);
+        let Some(place) = part.opened.rows.place(io, candidate.row)? else { continue };
         let joins = |span: &&mut Span<'a>| {
             span.document() == (candidate.scope, candidate.part, place.content) && span.last_row + 1 == candidate.row
         };
@@ -62,7 +64,7 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Vec<S
         *rank += 1;
     }
     ranked.sort_by_key(|(rank, _)| *rank);
-    ranked.into_iter().map(|(_, span)| span).collect()
+    Ok(ranked.into_iter().map(|(_, span)| span).collect())
 }
 
 pub(crate) struct Turned<'a> {

@@ -1439,6 +1439,8 @@ dependencies = [
  "mimalloc",
  "serde_json",
  "sift-core",
+ "sift-encode",
+ "sift-engine",
  "sift-model",
  "sift-sched",
  "sift-serve",
@@ -1446,6 +1448,7 @@ dependencies = [
  "sift-sync",
  "sift-testkit",
  "tempfile",
+ "winsafe",
 ]
 
 [[package]]
@@ -1467,6 +1470,23 @@ dependencies = [
  "sift-proto",
  "sift-sched",
  "sift-store",
+ "sift-testkit",
+ "tempfile",
+]
+
+[[package]]
+name = "sift-engine"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "sift-core",
+ "sift-encode",
+ "sift-index",
+ "sift-model",
+ "sift-sched",
+ "sift-search",
+ "sift-store",
+ "sift-sync",
  "sift-testkit",
  "tempfile",
 ]
@@ -1547,12 +1567,9 @@ dependencies = [
  "getrandom 0.4.4",
  "serde_json",
  "sift-core",
- "sift-encode",
- "sift-index",
- "sift-model",
+ "sift-engine",
  "sift-sched",
  "sift-search",
- "sift-store",
  "sift-sync",
  "sift-testkit",
  "tempfile",

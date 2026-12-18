@@ -4,17 +4,17 @@ use sift_core::hash::ContentHash;
 use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
-use sift_encode::{Urgency, vectors};
+use sift_encode::{Encoder, Urgency, WorkerFault, vectors};
 use sift_index::best::Found;
 use sift_index::collection::Collection;
-use sift_index::scan::{covered, nearest};
+use sift_index::scan::{Sought, covered, nearest};
 use sift_index::snapshot::Part;
 use sift_index::vectors::Vectors;
 use sift_sched::pool::Job;
 use sift_store::failure::Failure;
 
-use crate::answer::Encoding;
-use crate::gather::{Asked, Barred, Candidate, GATHER, Gathered};
+use crate::answer::Offer;
+use crate::gather::{Asked, Barred, Candidate, GATHER, Gathered, best_first};
 use crate::phrases::{Checked, checked};
 
 const OTHER: &str = "meaning was left out: the vectors come from another model than the one running";
@@ -30,12 +30,17 @@ struct Scanned {
     part: u32,
 }
 
-pub(crate) fn meant(asked: &Asked<'_>, meaning: Encoding<'_>, asked_for: &[Arc<Query>], barred: &Barred) -> Meant {
+pub(crate) fn meant(
+    asked: &Asked<'_>,
+    meaning: &Offer<dyn Encoder>,
+    asked_for: &[Arc<Query>],
+    barred: &Barred,
+) -> Meant {
     let nothing = |note: Option<String>| Meant { found: asked_for.iter().map(|_| Gathered::EMPTY).collect(), note };
     let encoder = match meaning {
-        Encoding::Off => return nothing(None),
-        Encoding::Unready(why) => return nothing(Some(format!("meaning was left out: {why}"))),
-        Encoding::Ready(encoder) => encoder,
+        Offer::Off => return nothing(None),
+        Offer::Unready(why) => return nothing(Some(format!("meaning was left out: {why}"))),
+        Offer::Ready(encoder) => encoder,
     };
     let key = encoder.model().weights;
     let any = asked.held.iter().flat_map(|held| held.snapshot.parts()).any(|part| !part.vectors.is_empty());
@@ -45,14 +50,13 @@ pub(crate) fn meant(asked: &Asked<'_>, meaning: Encoding<'_>, asked_for: &[Arc<Q
     if !asked.held.iter().any(|held| held.snapshot.manifest().encoder == Some(key)) {
         return nothing(Some(OTHER.to_owned()));
     }
-    let tokens: Result<Vec<Vec<u32>>, String> =
+    let tokens: Result<Vec<Vec<u32>>, WorkerFault> =
         asked_for.iter().map(|query| encoder.tokens(&query.plain, true)).collect();
-    // The query is waited for at most half the time left, so that what the words found can still be answered.
     let within = Urgency::Within(asked.deadline.left(asked.clock) / 2);
     let queries = tokens.and_then(|ids| vectors(encoder.as_ref(), ids, within));
     let found = queries.map(|queries| {
         let queries: Vec<Arc<Vec<f32>>> = queries.into_iter().map(Arc::new).collect();
-        scanned(asked, key, &queries, (asked_for, barred))
+        scanned(asked, key, &queries, asked_for, barred)
     });
     match found {
         Ok((found, faults)) => {
@@ -69,14 +73,12 @@ fn coverage(asked: &Asked<'_>, key: ContentHash) -> Option<String> {
     for scope in &asked.held {
         let fits = scope.snapshot.manifest().encoder == Some(key);
         for part in scope.snapshot.parts() {
-            rows += u64::from(part.opened.lexicon.rows() - part.dead.count());
+            rows += u64::from(part.opened.rows.count() - part.dead.count());
             held += if fits { u64::from(covered(&part.vectors)) } else { 0 };
         }
     }
     (held < rows).then(|| format!("meaning covers {}% of passages", held.min(rows) * 100 / rows.max(1)))
 }
-
-type Constraints<'a> = (&'a [Arc<Query>], &'a Barred);
 
 struct Search {
     query: Arc<Vec<f32>>,
@@ -87,19 +89,21 @@ struct Search {
 fn job(
     asked: &Asked<'_>,
     collection: &Arc<Collection>,
-    (part, vectors): (&Part, &Arc<Vectors>),
+    part: &Part,
+    vectors: &Arc<Vectors>,
     search: Search,
 ) -> Job<Result<Checked, Failure>> {
     let deadline = asked.deadline;
     let (collection, part, vectors) = (Arc::clone(collection), part.clone(), Arc::clone(vectors));
     Box::new(move || {
         let mut late = || deadline.passed(collection.clock());
-        let near = nearest(collection.io(deadline), &vectors, &search.query, (GATHER, &search.excluded), &mut late)?;
+        let sought = Sought { query: &search.query, keep: GATHER, barred: &search.excluded };
+        let near = nearest(collection.io(deadline), &vectors, &sought, &mut late)?;
         let found = near.found.iter().map(|near| Found { row: near.row, score: f64::from(near.score) });
         if search.phrases.is_empty() {
             return Ok(Checked { found: found.collect(), whole: near.whole });
         }
-        let checked = checked(&collection, &part, &search.phrases, found.collect(), (GATHER, deadline))?;
+        let checked = checked(collection.io(deadline), &part, &search.phrases, found.collect(), GATHER)?;
         Ok(Checked { whole: checked.whole && near.whole, ..checked })
     })
 }
@@ -108,7 +112,8 @@ fn scanned(
     asked: &Asked<'_>,
     key: ContentHash,
     queries: &[Arc<Vec<f32>>],
-    (asked_for, barred): Constraints<'_>,
+    asked_for: &[Arc<Query>],
+    barred: &Barred,
 ) -> (Vec<Gathered>, Vec<String>) {
     let deadline = asked.deadline;
     let mut found: Vec<Gathered> = queries.iter().map(|_| Gathered::EMPTY).collect();
@@ -135,7 +140,7 @@ fn scanned(
                         phrases: Arc::clone(&phrases),
                     };
                     places.push(Scanned { phrasing, scope: thin(scope), part: thin(number) });
-                    jobs.push(job(asked, &held.collection, (part, vectors), search));
+                    jobs.push(job(asked, &held.collection, part, vectors, search));
                 }
             }
         }
@@ -143,14 +148,12 @@ fn scanned(
     let faults = taken(asked, places.into_iter().zip(asked.pool.urgent(deadline, jobs)), &mut found);
     for gathered in &mut found {
         let candidates = &mut gathered.candidates;
-        candidates.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.place().cmp(&other.place())));
+        best_first(candidates);
         candidates.truncate(GATHER);
     }
     (found, faults)
 }
 
-/// Adds each part's nearest rows to its phrasing's candidates; a part that failed leaves its collection's meaning
-/// out with a note, and the other collections answer.
 fn taken(
     asked: &Asked<'_>,
     answers: impl Iterator<Item = (Scanned, Option<Result<Checked, Failure>>)>,

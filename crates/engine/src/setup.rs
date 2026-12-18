@@ -1,0 +1,171 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::{Deadline, Moment};
+use sift_encode::worker::Worker;
+use sift_encode::{Encoder, Ranker, Running};
+use sift_index::collection::Collection;
+use sift_model::package::Package;
+use sift_search::answer::{Learned, Offer, Scope};
+use sift_store::lock::Lock;
+
+use crate::config::{Config, Origin, WorkerAt};
+use crate::engine::Options;
+use crate::far::Distant;
+use crate::fault::Fault;
+use crate::home::Home;
+use crate::model::{MODEL_LOADING, ModelSlot, Start};
+use crate::reply::Described;
+
+const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
+const WORKER_ANSWER: Duration = Duration::from_mins(10);
+const NO_COLLECTION: &str = "there is no collection yet: add one with `sift add NAME FOLDER`";
+
+pub(crate) struct Local {
+    pub(crate) collection: Arc<Collection>,
+    _lock: Lock,
+}
+
+pub(crate) struct Broken {
+    pub(crate) name: String,
+    pub(crate) fault: Fault,
+}
+
+#[derive(Default)]
+pub(crate) struct Scoped {
+    pub(crate) scopes: Vec<Scope>,
+    pub(crate) distant: Vec<Distant>,
+    pub(crate) broken: Vec<Broken>,
+}
+
+impl Scoped {
+    pub(crate) fn filled(self) -> Result<Self, Fault> {
+        if self.scopes.is_empty() && self.distant.is_empty() && self.broken.is_empty() {
+            return Err(Fault::Refused(NO_COLLECTION.to_owned()));
+        }
+        Ok(self)
+    }
+}
+
+pub(crate) struct Setup {
+    pub(crate) config: Config,
+    pub(crate) local: BTreeMap<String, Result<Arc<Local>, Fault>>,
+    pub(crate) encoders: Arc<ModelSlot<dyn Encoder>>,
+    pub(crate) rankers: Arc<ModelSlot<dyn Ranker>>,
+    pub(crate) tried: Moment,
+}
+
+struct Starting {
+    home: Home,
+    options: Options,
+    folder: PathBuf,
+    worker: Option<WorkerAt>,
+}
+
+impl Starting {
+    fn start(&self) -> Result<Worker, Fault> {
+        let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
+        let package = Package::open(self.home.files.as_ref(), &self.folder, deadline)?;
+        Ok(match &self.worker {
+            Some(at) => Worker::joined(&at.address, &at.token, &package, WORKER_ANSWER)?,
+            None => Worker::start(&self.options.program, &package, WORKER_ANSWER)?,
+        })
+    }
+}
+
+impl Setup {
+    pub(crate) fn build(home: &Home, options: &Options, config: Config, before: Option<&Self>) -> Self {
+        let mut local = BTreeMap::new();
+        for (name, _) in config.collections.iter().filter(|(_, origin)| origin.folder().is_some()) {
+            let kept = before.and_then(|before| before.local.get(name)?.as_ref().ok()).map(Arc::clone);
+            let held = kept.map_or_else(|| open(home, &home.store(name)).map(Arc::new), Ok);
+            local.insert(name.clone(), held);
+        }
+        let starting = |folder: Option<&PathBuf>, worker: Option<&WorkerAt>| {
+            let (home, options, worker) = (home.clone(), options.clone(), worker.cloned());
+            folder.cloned().map(|folder| Starting { home, options, folder, worker })
+        };
+        let same = before.filter(|before| before.config.model == config.model && before.config.worker == config.worker);
+        let encoders = match same {
+            Some(before) => Arc::clone(&before.encoders),
+            None => slot::<dyn Encoder>(home, starting(config.model.as_ref(), config.worker.as_ref()), |worker| {
+                Arc::new(worker)
+            }),
+        };
+        let rankers = match before.filter(|before| before.config.ranker == config.ranker) {
+            Some(before) => Arc::clone(&before.rankers),
+            None => slot::<dyn Ranker>(home, starting(config.ranker.as_ref(), None), |worker| Arc::new(worker)),
+        };
+        Self { config, local, encoders, rankers, tried: home.clock.now() }
+    }
+
+    pub(crate) fn learned(&self, scopes: &[Scope]) -> Learned {
+        let encoded = |scope: &Scope| scope.collection.snapshot().parts().iter().any(|part| !part.vectors.is_empty());
+        let meaning = if scopes.iter().any(encoded) {
+            self.encoders.offer()
+        } else if self.encoders.set() {
+            Offer::Unready(UNENCODED.to_owned())
+        } else {
+            Offer::Off
+        };
+        Learned { meaning, ranking: self.rankers.offer() }
+    }
+
+    pub(crate) fn scoped(&self, names: &[String]) -> Result<Scoped, Fault> {
+        if let Some(unknown) = names.iter().find(|name| !self.config.collections.contains_key(*name)) {
+            let known: Vec<&str> = self.config.collections.keys().map(String::as_str).collect();
+            return Err(Fault::Refused(if known.is_empty() {
+                NO_COLLECTION.to_owned()
+            } else {
+                format!("there is no collection `{unknown}`: the collections are {}", known.join(", "))
+            }));
+        }
+        let mut scoped = Scoped::default();
+        let chosen = |name: &&String| names.is_empty() || names.contains(name);
+        for (name, local) in self.local.iter().filter(|(name, _)| chosen(name)) {
+            match local {
+                Ok(local) => {
+                    scoped.scopes.push(Scope { name: name.clone(), collection: Arc::clone(&local.collection) });
+                }
+                Err(fault) => scoped.broken.push(Broken { name: name.clone(), fault: fault.clone() }),
+            }
+        }
+        for (name, origin) in self.config.collections.iter().filter(|(name, _)| chosen(name)) {
+            if let Origin::Remote(remote) = origin {
+                scoped.distant.push(Distant { name: name.clone(), remote: remote.clone() });
+            }
+        }
+        Ok(scoped)
+    }
+
+    pub(crate) fn source(&self, name: &str) -> String {
+        let folder = self.config.collections.get(name).and_then(Origin::folder);
+        folder.map_or_default(|folder| folder.to_string_lossy().into_owned())
+    }
+
+    pub(crate) fn faulty(&self, broken: &Broken) -> Described {
+        Described {
+            name: broken.name.clone(),
+            source: self.source(&broken.name),
+            fault: Some(broken.fault.to_string()),
+            ..Described::default()
+        }
+    }
+}
+
+fn slot<M: Running + ?Sized + 'static>(
+    home: &Home,
+    starting: Option<Starting>,
+    shared: fn(Worker) -> Arc<M>,
+) -> Arc<ModelSlot<M>> {
+    let start = starting.map(|starting| -> Start<M> { Arc::new(move || starting.start().map(shared)) });
+    ModelSlot::new(start, Arc::clone(&home.clock))
+}
+
+fn open(home: &Home, store: &Path) -> Result<Local, Fault> {
+    let lock = Lock::hold(store)?;
+    let collection = Collection::open(Arc::clone(&home.files), Arc::clone(&home.clock), store)?;
+    Ok(Local { collection: Arc::new(collection), _lock: lock })
+}

@@ -4,7 +4,7 @@ use sift_model::package::Shape;
 use crate::ops::{Turns, attended, headed, joined, linear, looked, padded, scaled, veil};
 use crate::weights::Weights;
 
-struct Layer {
+struct DecoderLayer {
     before: Tensor,
     query: Tensor,
     key: Tensor,
@@ -20,7 +20,7 @@ struct Layer {
 
 pub(crate) struct Decoder {
     table: Tensor,
-    layers: Vec<Layer>,
+    layers: Vec<DecoderLayer>,
     last: Tensor,
     turns: Turns,
     shape: Shape,
@@ -32,7 +32,7 @@ impl Decoder {
         let mut layers = Vec::new();
         for number in 0..shape.layers {
             let named = |name: &str| format!("layers.{number}.{name}.weight");
-            layers.push(Layer {
+            layers.push(DecoderLayer {
                 before: weights.body(&named("input_layernorm"))?,
                 query: weights.turned(&named("self_attn.q_proj"))?,
                 key: weights.turned(&named("self_attn.k_proj"))?,
@@ -63,8 +63,6 @@ impl Decoder {
         scaled(&states, &self.last, self.shape.eps)
     }
 
-    /// What a token may read: the tokens before it and itself, or in a model that reads both ways every token of its
-    /// row, which shuts only the padding of a shorter row.
     fn seen(&self, length: usize, lengths: &[usize], like: &Tensor) -> Result<Option<Tensor>> {
         if self.shape.causal {
             let single = veil(length, |from, to| to <= from, like)?;
@@ -76,7 +74,7 @@ impl Decoder {
         padded(lengths, length, like).map(Some)
     }
 
-    fn heard(&self, layer: &Layer, states: &Tensor, seen: Option<&Tensor>) -> Result<Tensor> {
+    fn heard(&self, layer: &DecoderLayer, states: &Tensor, seen: Option<&Tensor>) -> Result<Tensor> {
         let inner = scaled(states, &layer.before, self.shape.eps)?;
         let (heads, shared) = (self.shape.heads, self.shape.kv_heads);
         let query = scaled(&headed(&linear(&inner, &layer.query)?, heads)?, &layer.query_scale, self.shape.eps)?;

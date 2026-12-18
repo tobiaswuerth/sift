@@ -9,7 +9,6 @@ use sift_store::failure::Failure;
 use sift_store::files::Files;
 
 const MOST_TOKENS: u64 = 8192;
-/// The widest vector kept of a model that declares shorter ones: a byte a dimension makes a kilobyte a passage.
 const MOST_WIDTH: u64 = 1024;
 const PIECE: u64 = 32 << 20;
 
@@ -41,7 +40,6 @@ pub struct Shape {
     pub window: usize,
     pub full: Vec<bool>,
     pub pad: u32,
-    /// Whether a token reads only the tokens before it.
     pub causal: bool,
 }
 
@@ -49,11 +47,8 @@ pub struct Shape {
 pub struct Recipe {
     pub pooling: Pooling,
     pub ranks: bool,
-    /// The dimensions of a vector as it is given out.
     pub width: u32,
-    /// The dimensions of the pooled state: more than the hidden size where the weights hold a projection.
     pub pooled: u32,
-    /// Whether the pooled state passes a hyperbolic tangent, as models trained for 8-bit vectors have it.
     pub squashed: bool,
     pub most_tokens: u32,
     pub query: String,
@@ -256,15 +251,12 @@ fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Rec
     }
 }
 
-/// The dimensions kept of a vector `width` wide: all of them, or of a model wider than `MOST_WIDTH` the most it
-/// declares it was trained to be cut to that are no more.
 fn kept(config: &Value, width: u64) -> u64 {
     let declared = config.get("matryoshka_dimensions").and_then(Value::as_array).into_iter().flatten();
     let fitting = declared.filter_map(Value::as_u64).filter(|kept| (1..=MOST_WIDTH.min(width)).contains(kept)).max();
     if width > MOST_WIDTH { fitting.unwrap_or(width) } else { width }
 }
 
-/// Whether the steps after the transformer squash the pooled state; a step that cannot be run is refused.
 fn squashed(modules: &Value) -> Result<bool, Unfit> {
     let mut squashed = false;
     for module in modules.as_array().into_iter().flatten() {

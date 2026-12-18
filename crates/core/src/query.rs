@@ -12,9 +12,7 @@ pub struct Query {
     pub phrases: Vec<Vec<String>>,
     pub prefixes: Vec<String>,
     pub said: Vec<String>,
-    /// The query as written without its operators, for the meaning side.
     pub plain: String,
-    /// Whether the words are those of the query's beginning only, as it held more than `MOST_TERMS`.
     pub cut: bool,
 }
 
@@ -43,8 +41,6 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// The query of `text`. A query of more than `MOST_TERMS` words, as a pasted paragraph, is searched by words for its
-/// longest beginning that holds no more; the meaning side reads it whole.
 pub fn parsed(text: &str) -> Result<Query, Refused> {
     let query = read(text)?;
     if counted(&query) <= MOST_TERMS {
@@ -85,7 +81,7 @@ fn read(text: &str) -> Result<Query, Refused> {
         }
         let phrase = sequence(quoted);
         for word in written(quoted) {
-            wanted(&mut query, word);
+            want(&mut query, word);
         }
         if !phrase.is_empty() {
             plain(&mut query, quoted.trim());
@@ -97,8 +93,6 @@ fn read(text: &str) -> Result<Query, Refused> {
     if query.wanted.is_empty() && query.prefixes.is_empty() { Err(Refused::Empty) } else { Ok(query) }
 }
 
-/// Reads bare words: `OR` and `AND` are left aside (passages holding more of the words rank higher), `NOT word` is
-/// `-word`.
 fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
     let mut negated = false;
     for token in text.split_whitespace().filter(|token| !matches!(*token, "OR" | "AND")) {
@@ -119,7 +113,7 @@ fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
         } else {
             let mut any = false;
             for word in written(token) {
-                wanted(query, word);
+                want(query, word);
                 any = true;
             }
             if any {
@@ -137,7 +131,7 @@ fn plain(query: &mut Query, text: &str) {
     query.plain.push_str(text);
 }
 
-fn wanted(query: &mut Query, word: &str) {
+fn want(query: &mut Query, word: &str) {
     for term in terms(word) {
         if !query.wanted.contains(&term) {
             query.wanted.push(term);

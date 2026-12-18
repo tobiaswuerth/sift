@@ -4,20 +4,16 @@ pub const MARK: char = '\u{1}';
 const MOST_FIELDS: usize = 64;
 const MOST_VALUE: usize = 200;
 
-/// The term under which a document's field value is indexed: never a word, as no word holds the mark.
 #[must_use]
 pub fn term(key: &str, value: &str) -> String {
     format!("{MARK}{}={}", folded(key.trim()), folded(value.trim()))
 }
 
-/// What every term of one field starts with.
 #[must_use]
 pub fn prefix(key: &str) -> String {
     format!("{MARK}{}=", folded(key.trim()))
 }
 
-/// The fields of Markdown front matter (`---` lines around `key: value`, `key: [a, b]` or `key:` with `- item`
-/// lines), one pair for each value; values too long to filter by are left out.
 #[must_use]
 pub fn front(text: &str) -> Vec<(String, String)> {
     let mut lines = text.strip_prefix('\u{feff}').unwrap_or(text).lines();
@@ -50,7 +46,6 @@ pub fn front(text: &str) -> Vec<(String, String)> {
     if closed { fields } else { Vec::new() }
 }
 
-/// Adds a field if it fits and fewer than the most are kept, so that no document holds more than that many.
 pub fn keep(fields: &mut Vec<(String, String)>, key: &str, value: &str) {
     let value = unquoted(value);
     let fits = !key.trim().is_empty() && !value.is_empty() && value.len() <= MOST_VALUE;
@@ -65,7 +60,6 @@ fn unquoted(value: &str) -> String {
     inner.unwrap_or(value).to_owned()
 }
 
-/// The value of a field term, if the term belongs to that field's prefix.
 #[must_use]
 pub fn value<'a>(term: &'a str, prefix: &str) -> Option<&'a str> {
     term.strip_prefix(prefix)

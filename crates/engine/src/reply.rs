@@ -1,4 +1,4 @@
-use sift_sched::chain::Report as Stage;
+use sift_sched::chain::StageReport;
 use sift_search::answer::{Answer, Lines};
 
 pub use sift_search::fields::Field;
@@ -10,6 +10,15 @@ pub struct Documents {
     pub failed: Vec<(String, String)>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SyncPhase {
+    #[default]
+    Words,
+    Meaning,
+    Merging,
+    Done,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Described {
     pub name: String,
@@ -18,14 +27,14 @@ pub struct Described {
     pub passages: u64,
     pub encoded: u64,
     pub fields: Vec<Field>,
-    pub syncing: Option<String>,
+    pub syncing: Option<SyncPhase>,
     pub fault: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Synced {
     pub name: String,
-    pub state: String,
+    pub phase: SyncPhase,
     pub added: u64,
     pub changed: u64,
     pub removed: u64,
@@ -39,6 +48,18 @@ pub struct Synced {
     pub elapsed_ms: u64,
 }
 
+impl Synced {
+    #[must_use]
+    pub fn failed(name: &str, reason: impl std::fmt::Display) -> Self {
+        Self { name: name.to_owned(), phase: SyncPhase::Done, fault: Some(reason.to_string()), ..Self::default() }
+    }
+
+    #[must_use]
+    pub const fn faulted(&self) -> bool {
+        self.fault.is_some() || !self.failed.is_empty()
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Detail {
     pub described: Described,
@@ -46,15 +67,27 @@ pub struct Detail {
     pub segments: u64,
     pub dead: u64,
     pub encoder: Option<String>,
-    pub stages: Vec<Stage>,
-    /// The outcome of the newest sync answered since the engine started, merging included.
+    pub stages: Vec<StageReport>,
     pub last: Option<Synced>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ModelStatus {
+    #[default]
+    Unset,
+    Unloaded,
+    Loading,
+    Ready {
+        device: String,
+    },
+    Failed(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
     pub home: String,
-    pub model: String,
+    pub model: ModelStatus,
+    pub ranker: ModelStatus,
     pub door: Option<String>,
     pub collections: Vec<Detail>,
     pub remote: Vec<Described>,
@@ -69,4 +102,15 @@ pub enum Reply {
     Synced(Vec<Synced>),
     Status(Box<Status>),
     Stopping,
+}
+
+impl Reply {
+    #[must_use]
+    pub fn faulted(&self) -> bool {
+        match self {
+            Self::Documents(documents) => !documents.failed.is_empty(),
+            Self::Synced(synced) => synced.iter().any(Synced::faulted),
+            Self::Answer(_) | Self::Collections(_) | Self::Status(_) | Self::Stopping => false,
+        }
+    }
 }

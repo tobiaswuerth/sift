@@ -24,7 +24,7 @@ pub fn markdown(text: &str) -> Converted {
     let laid = Converted::laid(text);
     let mut parser = Parser::default();
     for number in 1..=laid.lines() {
-        parser.marked(number, laid.span(number, number));
+        parser.mark(number, laid.span(number, number));
     }
     let blocks = parser.finish();
     laid.blocked(blocks)
@@ -67,7 +67,7 @@ impl Parser {
         }
     }
 
-    fn marked(&mut self, number: u32, line: &str) {
+    fn mark(&mut self, number: u32, line: &str) {
         let text = line.trim_start();
         if let Some(fence) = self.fence {
             self.extend(Kind::Code, number);

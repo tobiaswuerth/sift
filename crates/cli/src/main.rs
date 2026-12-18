@@ -1,22 +1,25 @@
 mod settle;
+mod start;
 
 use std::error::Error;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use mimalloc::MiMalloc;
 use sift_core::time::Clock;
-use sift_serve::call::{Call, MOST_PATIENCE, Reading, Searched, Shape, Syncing, Wait};
+use sift_engine::call::{Call, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
+use sift_engine::home::Home;
 use sift_serve::client::Caller;
-use sift_serve::home::Home;
-use sift_serve::json::{faulted, pretty};
+use sift_serve::json::shown;
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::files::Files;
 
-use crate::settle::{Change, changed, home_folder, options, served, stopped};
+use crate::settle::{Adding, Change, Outcome, change, home_folder, serve, stop};
+use crate::start::starter;
 
 #[global_allocator]
 static ALLOCATOR: MiMalloc = MiMalloc;
@@ -69,6 +72,11 @@ enum Command {
         #[arg(long, help = "Search by words only")]
         none: bool,
     },
+    #[command(about = "Set the model that ranks what a search found, or none")]
+    Ranker {
+        #[arg(help = "The model folder: config.json, tokenizer.json, model.safetensors (none: leave ranking out)")]
+        folder: Option<PathBuf>,
+    },
     #[command(about = "Open a network door to this home for other machines, with a token")]
     Door {
         #[arg(help = "The address to listen on, as host:port")]
@@ -97,6 +105,10 @@ enum Command {
         filter: Option<String>,
         #[arg(long, default_value_t = 4000, help = "The most characters the answer may hold")]
         size: usize,
+        #[arg(long, help = "Hits by address and heading path only, without their text")]
+        compact: bool,
+        #[arg(long, value_delimiter = ',', help = "Fields of each hit's document to show, as NAME,NAME")]
+        fields: Vec<String>,
     },
     #[command(about = "Read lines of documents")]
     Read {
@@ -108,12 +120,17 @@ enum Command {
         find: Option<String>,
         #[arg(long, default_value_t = 4000, help = "The most characters the answer may hold")]
         size: usize,
+        #[arg(long, value_delimiter = ',', help = "Fields of each document to show, as NAME,NAME")]
+        fields: Vec<String>,
     },
     #[command(about = "Show the home's collections, model and doors in detail")]
     Status,
-    #[command(about = "Run the engine in the foreground and keep its model loaded")]
-    Serve,
-    #[command(about = "Stop the engine that `sift serve` runs for this home")]
+    #[command(about = "Run the engine of this home in the foreground")]
+    Serve {
+        #[arg(long, hide = true, help = "End after this many seconds without a call")]
+        idle: Option<u64>,
+    },
+    #[command(about = "Stop the engine that runs for this home")]
     Stop,
     #[command(about = "Answer an agent over standard input and output (Model Context Protocol)")]
     Mcp,
@@ -121,11 +138,11 @@ enum Command {
 
 fn main() -> ExitCode {
     match run(Arguments::parse()) {
-        Ok((shown, whole)) => {
-            if !shown.is_empty() {
-                writeln!(std::io::stdout(), "{shown}").ok();
+        Ok(outcome) => {
+            if !outcome.text.is_empty() {
+                writeln!(std::io::stdout(), "{}", outcome.text).ok();
             }
-            if whole { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+            if outcome.whole { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
         Err(error) => {
             writeln!(std::io::stderr(), "sift: {error}").ok();
@@ -134,23 +151,24 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(arguments: Arguments) -> Result<(String, bool), Box<dyn Error>> {
+fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files: Arc<dyn Files> = Arc::new(Disk::new(Arc::clone(&clock)));
     let home = Home::new(&home_folder(arguments.home)?, files, clock);
     let call = match arguments.command {
         Command::Add { name, folder, remote, token, collection } => {
-            return changed(&home, Change::Add { name, folder, remote, token, collection });
+            return change(&home, Change::Add(Adding { name, folder, remote, token, collection }));
         }
-        Command::Remove { name } => return changed(&home, Change::Remove { name }),
-        Command::Model { folder, worker, none } => return changed(&home, Change::Model { folder, worker, none }),
-        Command::Door { listen, off } => return changed(&home, Change::Door { listen, off }),
-        Command::Serve => return served(&home),
-        Command::Stop => return stopped(home),
+        Command::Remove { name } => return change(&home, Change::Remove { name }),
+        Command::Model { folder, worker, none } => return change(&home, Change::Model { folder, worker, none }),
+        Command::Ranker { folder } => return change(&home, Change::Ranker { folder }),
+        Command::Door { listen, off } => return change(&home, Change::Door { listen, off }),
+        Command::Serve { idle } => return serve(&home, idle.map(Duration::from_secs)),
+        Command::Stop => return stop(home),
         Command::Mcp => {
-            let caller = Arc::new(Caller::new(home, options(true)?));
-            sift_serve::mcp::served(&caller, &mut std::io::stdin().lock(), Box::new(std::io::stdout()))?;
-            return Ok((String::new(), true));
+            let caller = Arc::new(Caller::new(home, starter()?));
+            sift_serve::mcp::serve(&caller, &mut std::io::stdin().lock(), Box::new(std::io::stdout()))?;
+            return Ok(Outcome::whole(String::new()));
         }
         Command::Collections => Call::Collections,
         Command::Status => Call::Status,
@@ -161,19 +179,19 @@ fn run(arguments: Arguments) -> Result<(String, bool), Box<dyn Error>> {
             };
             Call::Sync(Syncing { collections: names, wait, patience: MOST_PATIENCE })
         }
-        Command::Search { query, also, collections, filter, size } => {
+        Command::Search { query, also, collections, filter, size, compact, fields } => {
             let queries = std::iter::once(query.join(" ")).chain(also).collect();
-            Call::Search(Searched { queries, filter, collections, size, deadline: None })
+            Call::Search(Searched { queries, filter, collections, size, compact, fields, deadline: None })
         }
-        Command::Read { pointers, outline, find, size } => {
+        Command::Read { pointers, outline, find, size, fields } => {
             let shape = match find {
-                Some(text) => Shape::Find(text),
-                None if outline => Shape::Outline,
-                None => Shape::Lines,
+                Some(text) => View::Find(text),
+                None if outline => View::Outline,
+                None => View::Lines,
             };
-            Call::Read(Reading { pointers, size, shape })
+            Call::Read(Reading { pointers, size, shape, fields })
         }
     };
-    let answered = Caller::new(home, options(false)?).call(&call)?;
-    Ok((pretty(&answered), !faulted(&answered)))
+    let reply = Caller::new(home, starter()?).call(&call)?;
+    Ok(Outcome { text: shown(&reply), whole: !reply.faulted() })
 }

@@ -305,7 +305,6 @@ fn a_stop_through_the_door_of_an_engine_not_served_is_refused() -> Tested {
     Ok(())
 }
 
-/// Sends a head line by line, one byte at a time with a pause, until the door answers or closes; the time it took.
 fn trickled(address: &str, pause: Duration, most: Duration) -> Result<(Duration, String), Box<dyn std::error::Error>> {
     let mut stream = TcpStream::connect(address)?;
     stream.set_read_timeout(Some(pause))?;

@@ -6,7 +6,7 @@ use sift_core::rows::RowSet;
 use sift_core::score::weighed;
 
 use crate::lex::RANGE;
-use crate::lexicon::List;
+use crate::words::List;
 
 pub struct Wanted {
     pub list: List,

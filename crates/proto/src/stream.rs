@@ -5,7 +5,7 @@ use sift_core::num::{far, wide};
 
 use crate::message::Message;
 
-pub const MOST: u64 = 256 << 20;
+pub const MOST_MESSAGE: u64 = 256 << 20;
 
 pub fn send(to: &mut dyn Write, message: &Message) -> io::Result<()> {
     let body = message.encode();
@@ -23,7 +23,7 @@ pub fn receive(from: &mut dyn Read) -> io::Result<Option<Message>> {
     let (length, sum) = head.split_at(8);
     let length = u64::from_le_bytes(<[u8; 8]>::try_from(length).unwrap_or_default());
     let sum = u64::from_le_bytes(<[u8; 8]>::try_from(sum).unwrap_or_default());
-    if length > MOST {
+    if length > MOST_MESSAGE {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "a message larger than 256 MiB was announced"));
     }
     let mut body = vec![0_u8; far(length)];

@@ -10,7 +10,6 @@ use crate::{TOKEN, Talk, Tested, finished, greeting_then, joined, opened, ready,
 
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
 
-/// One vector per row, `[call id, first token, 0]`, so a caller can tell its own answer from another's.
 fn marked(id: u64, rows: &[Vec<u32>]) -> Result<Vec<f32>, String> {
     let mut values = Vec::new();
     for row in rows {
@@ -159,7 +158,6 @@ fn a_worker_that_stops_reading_fails_the_call_within_the_patience_and_lets_go() 
     let (_folder, package) = opened(None)?;
     let (release, released) = mpsc::channel::<()>();
     let (address, server) = greeting_then(ready(&package), move |talk| {
-        // It reads nothing more and holds the link open until the test is done with it.
         released.recv_timeout(Duration::from_secs(20)).ok();
         Ok(talk.seen)
     })?;

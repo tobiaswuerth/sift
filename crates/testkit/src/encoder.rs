@@ -6,14 +6,12 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_core::num::wide;
-use sift_encode::{Encoder, Urgency};
+use sift_encode::{Encoder, Running, Urgency, WorkerFault};
 use sift_proto::message::Model;
 
 const WIDTH: u32 = 128;
 const HOLD: Duration = Duration::from_secs(30);
 
-/// An encoder without a model: a text is its lower-cased words, a word is an id, and a row's vector is the
-/// normalised sum of one fixed pseudo-random vector per id, so texts that share words are near.
 pub struct Fake {
     model: Model,
     aliases: BTreeMap<String, String>,
@@ -29,7 +27,6 @@ pub struct Fake {
 }
 
 impl Fake {
-    /// The model key of the encoder is derived from `key`: two fakes with different keys are different models.
     #[must_use]
     pub fn new(key: &str) -> Self {
         let model = Model {
@@ -60,42 +57,36 @@ impl Fake {
         ContentHash::of(key.as_bytes())
     }
 
-    /// `word` gets the id of `like`, so that the two are the same to the model.
     #[must_use]
     pub fn aliased(mut self, word: &str, like: &str) -> Self {
         self.aliases.insert(word.to_owned(), like.to_owned());
         self
     }
 
-    /// Tokenizing a text that holds `word` fails.
     #[must_use]
     pub fn refusing(mut self, word: &str) -> Self {
         self.refused = Some(word.to_owned());
         self
     }
 
-    /// Tokenizing a text that holds `word` unwinds, as a library that panics would.
     #[must_use]
     pub fn unwinding(mut self, word: &str) -> Self {
         self.unwound = Some(word.to_owned());
         self
     }
 
-    /// The `call`-th call of `encode` (counting from zero) and every later one fail.
     #[must_use]
     pub const fn failing_from(mut self, call: u64) -> Self {
         self.failing_from = Some(call);
         self
     }
 
-    /// The `call`-th call of `encode` (counting from zero) and every later one wait until `resume` is called.
     #[must_use]
     pub const fn pausing_at(mut self, call: u64) -> Self {
         self.pausing_at = Some(call);
         self
     }
 
-    /// `encode` answers with no vector at all.
     #[must_use]
     pub const fn mute(mut self) -> Self {
         self.mute = true;
@@ -107,7 +98,6 @@ impl Fake {
         self.released.1.notify_all();
     }
 
-    /// The rows and the tokens encoded so far.
     #[must_use]
     pub fn encoded(&self) -> (u64, u64) {
         (self.rows.load(Ordering::SeqCst), self.tokens.load(Ordering::SeqCst))
@@ -138,17 +128,19 @@ fn vector(ids: &[u32]) -> Vec<f32> {
     sum
 }
 
-impl Encoder for Fake {
+impl Running for Fake {
     fn model(&self) -> &Model {
         &self.model
     }
+}
 
-    fn tokens(&self, text: &str, _query: bool) -> Result<Vec<u32>, String> {
+impl Encoder for Fake {
+    fn tokens(&self, text: &str, _query: bool) -> Result<Vec<u32>, WorkerFault> {
         let lowered = text.to_lowercase();
         let words: Vec<&str> =
             lowered.split(|letter: char| !letter.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
         if let Some(refused) = self.refused.as_deref().filter(|refused| words.contains(refused)) {
-            return Err(format!("the fake tokenizer was told to refuse `{refused}`"));
+            return Err(WorkerFault::Refused(format!("the fake tokenizer was told to refuse `{refused}`")));
         }
         if let Some(unwound) = self.unwound.as_deref().filter(|unwound| words.contains(unwound)) {
             std::panic::resume_unwind(Box::new(format!("the fake tokenizer broke on `{unwound}`")));
@@ -156,7 +148,7 @@ impl Encoder for Fake {
         Ok(words.into_iter().map(|word| id(&self.aliases, word)).collect())
     }
 
-    fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, String> {
+    fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
         if self.pausing_at.is_some_and(|from| call >= from) {
             let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
@@ -164,11 +156,11 @@ impl Encoder for Fake {
             let late = !*released && most < HOLD;
             drop(released);
             if late {
-                return Err(format!("the fake encoder did not answer within {} ms", most.as_millis()));
+                return Err(WorkerFault::Late(most));
             }
         }
         if self.failing_from.is_some_and(|from| call >= from) {
-            return Err(format!("the fake encoder was told to fail, at call {call}"));
+            return Err(WorkerFault::Refused(format!("the fake encoder was told to fail, at call {call}")));
         }
         if self.mute {
             return Ok(Vec::new());

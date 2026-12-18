@@ -1,6 +1,6 @@
 use sift_core::num::far;
 
-pub const WORDS: &[&str] = &[
+pub const VOCABULARY: &[&str] = &[
     "amber", "basalt", "cedar", "delta", "ember", "fjord", "garnet", "harbor", "island", "juniper", "kelp", "lantern",
     "meadow", "nectar", "orchard", "pebble", "quartz", "river", "summit", "thicket", "umber", "valley", "willow",
     "yarrow", "zephyr", "anchor", "beacon", "canyon", "dune", "estuary",
@@ -33,7 +33,7 @@ impl Seeded {
     pub fn word(&mut self) -> &'static str {
         let common = self.below(wide_len());
         let place = self.below(common + 1);
-        WORDS.get(far(place)).copied().unwrap_or("amber")
+        VOCABULARY.get(far(place)).copied().unwrap_or("amber")
     }
 
     pub fn words(&mut self, count: u64) -> String {
@@ -56,5 +56,5 @@ impl Seeded {
 }
 
 fn wide_len() -> u64 {
-    u64::try_from(WORDS.len()).unwrap_or(1)
+    u64::try_from(VOCABULARY.len()).unwrap_or(1)
 }

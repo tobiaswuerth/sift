@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-pub use sift_search::read::Shape;
+pub use sift_search::read::View;
 
 pub const MOST_POINTERS: usize = 20;
 pub const DEFAULT_SIZE: usize = 4_000;
@@ -20,6 +20,8 @@ pub struct Searched {
     pub filter: Option<String>,
     pub collections: Vec<String>,
     pub size: usize,
+    pub compact: bool,
+    pub fields: Vec<String>,
     pub deadline: Option<Duration>,
 }
 
@@ -27,7 +29,8 @@ pub struct Searched {
 pub struct Reading {
     pub pointers: Vec<String>,
     pub size: usize,
-    pub shape: Shape,
+    pub shape: View,
+    pub fields: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

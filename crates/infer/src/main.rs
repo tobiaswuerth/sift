@@ -8,16 +8,16 @@ use std::time::Duration;
 use clap::Parser;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::loaded::Loaded;
-use sift_infer::serve::{listened, served};
+use sift_infer::serve::{listen, serve};
 use sift_model::package::Package;
 use sift_proto::message::Model;
 use sift_store::disk::{Disk, SystemClock};
 
-const PATIENCE: Duration = Duration::from_mins(10);
+const CALL_PATIENCE: Duration = Duration::from_mins(10);
 
 #[derive(Parser)]
 #[command(name = "sift-model", version, about = "Runs one model for sift: token ids in, vectors or scores out")]
-struct Arguments {
+struct WorkerArguments {
     #[arg(long, help = "The folder holding the model: config.json, tokenizer.json, model.safetensors")]
     package: PathBuf,
     #[arg(long, default_value = "", help = "The token a caller must present")]
@@ -27,7 +27,7 @@ struct Arguments {
 }
 
 fn main() -> ExitCode {
-    match run(&Arguments::parse()) {
+    match run(&WorkerArguments::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             writeln!(std::io::stderr(), "sift-model: {error}").ok();
@@ -36,10 +36,10 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(arguments: &Arguments) -> Result<(), Box<dyn Error>> {
+fn run(arguments: &WorkerArguments) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::new(Arc::clone(&clock));
-    let deadline = Deadline::within(clock.as_ref(), PATIENCE);
+    let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
     let package = Package::open(&files, &arguments.package, deadline)?;
     let weights = package.weighed(&files, deadline)?;
     let model = Loaded::load(&package)?;
@@ -52,9 +52,9 @@ fn run(arguments: &Arguments) -> Result<(), Box<dyn Error>> {
         device: model.device().to_owned(),
     };
     match &arguments.listen {
-        Some(address) => listened(&model, &described, &arguments.token, address, &mut std::io::stderr())?,
+        Some(address) => listen(&model, &described, &arguments.token, address, &mut std::io::stderr())?,
         None => {
-            served(&model, &described, &arguments.token, &mut std::io::stdin(), &mut std::io::stdout().lock())?;
+            serve(&model, &described, &arguments.token, &mut std::io::stdin(), &mut std::io::stdout().lock())?;
         }
     }
     Ok(())

@@ -26,7 +26,6 @@ fn reopened(site: &Site) -> Opened {
     Ok((Arc::new(Engine::open(home, options())?), still))
 }
 
-/// Two synced collections, the engine that synced them closed again, and the lexicon file of `alpha`.
 fn synced_and_closed() -> Result<(Site, PathBuf), Box<dyn std::error::Error>> {
     let site = Site::new()?;
     let (alpha, beta) = site.notes()?;

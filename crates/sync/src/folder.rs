@@ -26,7 +26,6 @@ impl Folder {
         }
     }
 
-    /// Refuses a root that holds `own`, sift's own folder, or lies inside it: sift's files would be read as sources.
     pub fn apart(root: &Path, own: &Path) -> Result<(), Failure> {
         let (real, owned) = (checked(fs::canonicalize(root), root)?, checked(fs::canonicalize(own), own)?);
         if real.starts_with(&owned) || owned.starts_with(&real) {

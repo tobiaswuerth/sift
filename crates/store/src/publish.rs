@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::failure::Failure;
 use crate::files::{Files, Io};
@@ -22,11 +22,19 @@ pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
     damaged.map_or_else(|| Ok(Manifest::default()), Err)
 }
 
-pub fn placed(files: &dyn Files, folder: &Path, name: &str, bytes: &[u8]) -> Result<(), Failure> {
-    let draft = folder.join("tmp").join(name.replace('/', "-"));
+#[must_use]
+pub fn drafted(folder: &Path, name: &str) -> PathBuf {
+    folder.join("tmp").join(name.replace('/', "-"))
+}
+
+pub fn place(files: &dyn Files, folder: &Path, name: &str, bytes: &[u8]) -> Result<(), Failure> {
+    files.write(&drafted(folder, name), bytes)?;
+    promote(files, folder, name)
+}
+
+pub fn promote(files: &dyn Files, folder: &Path, name: &str) -> Result<(), Failure> {
     let target = folder.join(name);
-    files.write(&draft, bytes)?;
-    files.rename(&draft, &target)?;
+    files.rename(&drafted(folder, name), &target)?;
     files.settle(target.parent().unwrap_or(folder))
 }
 
@@ -38,7 +46,7 @@ pub fn publish(files: &dyn Files, folder: &Path, manifest: &Manifest) -> Result<
     files.remove(&draft)
 }
 
-pub fn swept(files: &dyn Files, folder: &Path, named: &BTreeSet<String>, subs: &[&str]) -> Result<(), Failure> {
+pub fn sweep(files: &dyn Files, folder: &Path, named: &BTreeSet<String>, subs: &[&str]) -> Result<(), Failure> {
     for sub in subs {
         for name in files.list(&folder.join(sub))? {
             let known = if sub.is_empty() { name.clone() } else { format!("{sub}/{name}") };

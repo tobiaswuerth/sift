@@ -6,23 +6,26 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::wide;
+use sift_index::lex::RULES;
 use sift_index::segment::built;
 use sift_sched::chain::{By, Emit, Spec};
-use sift_store::catalog::{Entry, State};
-use sift_store::manifest::{Segment, lex_name, text_name};
+use sift_store::catalog::{Entry, Stamp, State};
+use sift_store::manifest::Segment;
 
 use crate::convert::{Format, drafted, format};
+use crate::merge::{Fold, folded};
 use crate::records::record;
 use crate::run::{Ready, Run, Sealed};
 use crate::source::Listed;
 
 const MOST_FILE: u64 = 64 << 20;
-const CHUNK: u64 = 4 << 20;
+const RECORDS_READ: u64 = 4 << 20;
 pub(crate) const INDEX: usize = 4;
+pub(crate) const MERGE: usize = 5;
 
 pub(crate) struct Fetch {
     path: String,
-    stamp: (u64, u64),
+    stamp: Stamp,
     format: Format,
     from: u64,
     line: u64,
@@ -35,36 +38,38 @@ pub(crate) enum Work {
     Text(Fetch, ContentHash, Vec<u8>),
     Records(String, u64, Vec<u8>),
     Build(Vec<Ready>),
+    Fold(Fold),
 }
 
-const NAMES: [&str; 5] = ["list", "diff", "read", "convert", "index"];
+pub const WORD_STAGES: [&str; 6] = ["list", "diff", "read", "convert", "index", "merge"];
 
 pub(crate) fn stages(run: &Arc<Run>) -> Vec<Spec<Work>> {
     let stage = |(name, room): (&'static str, u64)| {
         let run = Arc::clone(run);
         Spec { name, room, by: By::Pool(Box::new(move |work: Work, emit: &mut Emit<Work>| step(&run, work, emit))) }
     };
-    NAMES.into_iter().zip(run.plan.rooms).map(stage).collect()
+    WORD_STAGES.into_iter().zip(run.plan.rooms).map(stage).collect()
 }
 
 fn step(run: &Run, work: Work, emit: &mut Emit<Work>) {
     match work {
-        Work::Folder(folder) => listed(run, folder, emit),
-        Work::Listed(folder, files) => compared(run, &folder, files, emit),
-        Work::Read(fetch) if fetch.format == Format::Records => chunked(run, fetch, emit),
-        Work::Read(fetch) => fetched(run, fetch, emit),
+        Work::Folder(folder) => list(run, folder, emit),
+        Work::Listed(folder, files) => compare(run, &folder, files, emit),
+        Work::Read(fetch) if fetch.format == Format::Records => chunk(run, fetch, emit),
+        Work::Read(fetch) => read_whole(run, fetch, emit),
         Work::Text(fetch, content, bytes) => {
             let text = String::from_utf8_lossy(&bytes);
             let marked = fetch.format == Format::Markdown;
             let (converted, fields) = if marked { (markdown(&text), front(&text)) } else { (plain(&text), Vec::new()) };
             let draft = Some(drafted(content, converted, &fields, run.plan.policy));
-            gathered(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
+            gather(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
         }
         Work::Records(path, line, bytes) => {
             let lines = (line..).zip(bytes.split(|byte| *byte == b'\n'));
-            gathered(run, lines.filter_map(|(number, line)| recorded(run, &path, number, line)).collect(), emit);
+            gather(run, lines.filter_map(|(number, line)| recorded(run, &path, number, line)).collect(), emit);
         }
-        Work::Build(batch) => indexed(run, batch),
+        Work::Build(batch) => index(run, batch),
+        Work::Fold(fold) => finish_fold(run, &fold),
     }
 }
 
@@ -72,11 +77,12 @@ fn below(folder: &str, name: &str) -> String {
     if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") }
 }
 
-fn held(path: String, (size, changed): (u64, u64), content: ContentHash) -> Entry {
+fn held(path: String, stamp: Stamp, content: ContentHash) -> Entry {
+    let Stamp { size, changed } = stamp;
     Entry { path, state: State::Held { size, changed, content: Some(content) } }
 }
 
-fn listed(run: &Run, folder: String, emit: &mut Emit<Work>) {
+fn list(run: &Run, folder: String, emit: &mut Emit<Work>) {
     let mut waiting = vec![folder];
     while let Some(folder) = waiting.pop() {
         let listing = match run.source.list(&folder) {
@@ -100,15 +106,16 @@ fn listed(run: &Run, folder: String, emit: &mut Emit<Work>) {
     }
 }
 
-fn compared(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
+fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
     for file in files {
         let path = below(folder, &file.name);
-        let stamp = (file.size, file.changed);
+        let stamp = Stamp { size: file.size, changed: file.changed };
         let Some(format) = format(&file.name) else {
             run.counts.skipped.fetch_add(1, Ordering::Relaxed);
             continue;
         };
-        if run.see(&path).ok().flatten().is_some_and(|entry| entry.state.stamp() == Some(stamp)) {
+        let known = run.see(&path).ok().flatten();
+        if !run.rederiving && known.is_some_and(|entry| entry.state.stamp() == Some(stamp)) {
             run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
             run.keep_under(&format!("{path}#"));
         } else {
@@ -117,7 +124,7 @@ fn compared(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) 
     }
 }
 
-fn fetched(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
+fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     let bytes = match run.source.read(&fetch.path, 0, MOST_FILE + 1) {
         Ok(bytes) => bytes,
         Err(failure) => return run.fail(fetch.path, failure.to_string()),
@@ -125,7 +132,7 @@ fn fetched(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     if wide(bytes.len()) > MOST_FILE {
         let reason = "is larger than 64 MiB: split the file".to_owned();
         run.fail(fetch.path.clone(), reason.clone());
-        let (size, changed) = fetch.stamp;
+        let Stamp { size, changed } = fetch.stamp;
         return run.note(Entry { path: fetch.path, state: State::Failed { size, changed, reason } });
     }
     let content = ContentHash::of(&bytes);
@@ -137,8 +144,8 @@ fn fetched(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     }
 }
 
-fn chunked(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
-    let mut span = CHUNK;
+fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
+    let mut span = RECORDS_READ;
     let (mut bytes, end, last) = loop {
         let bytes = match run.source.read(&fetch.path, fetch.from, span) {
             Ok(bytes) => bytes,
@@ -160,7 +167,7 @@ fn chunked(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     };
     bytes.truncate(end);
     let lines = wide(bytes.split(|byte| *byte == b'\n').count().saturating_sub(1));
-    let (size, changed) = fetch.stamp;
+    let Stamp { size, changed } = fetch.stamp;
     if last {
         let state = State::Held { size, changed, content: None };
         locked(&run.done).finals.push(Entry { path: fetch.path.clone(), state });
@@ -178,13 +185,13 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
     }
     let record = match record(line, number) {
         Ok(record) => record,
-        Err(reason) => {
-            run.fail(path.to_owned(), reason);
+        Err(unread) => {
+            run.fail(path.to_owned(), format!("line {number} {unread}"));
             return None;
         }
     };
     let content = ContentHash::of(line);
-    let entry = held(format!("{path}#{}", record.id), (0, 0), content);
+    let entry = held(format!("{path}#{}", record.id), Stamp { size: 0, changed: 0 }, content);
     let Ok(known) = run.see(&entry.path) else {
         let id = &record.id;
         let reason =
@@ -192,7 +199,7 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
         run.fail(path.to_owned(), reason);
         return None;
     };
-    if known.is_some_and(|known| known.state.content() == Some(&content)) {
+    if !run.rederiving && known.is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;
     }
@@ -201,7 +208,7 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
     Some(Ready { entry, draft })
 }
 
-fn gathered(run: &Run, ready: Vec<Ready>, emit: &mut Emit<Work>) {
+fn gather(run: &Run, ready: Vec<Ready>, emit: &mut Emit<Work>) {
     let mut pending = locked(&run.pending);
     for item in ready {
         match &item.draft {
@@ -219,7 +226,7 @@ fn gathered(run: &Run, ready: Vec<Ready>, emit: &mut Emit<Work>) {
     }
 }
 
-fn indexed(run: &Run, batch: Vec<Ready>) {
+fn index(run: &Run, batch: Vec<Ready>) {
     let mut entries = Vec::new();
     let mut drafts = Vec::new();
     for ready in batch {
@@ -227,16 +234,24 @@ fn indexed(run: &Run, batch: Vec<Ready>) {
         drafts.extend(ready.draft);
     }
     let contents = drafts.iter().map(|draft| draft.hash).collect();
-    let built = built(drafts);
     let id = run.collection.fresh();
-    let text = run.collection.place(&text_name(id), &built.text);
-    match text.and_then(|()| run.collection.place(&lex_name(id), &built.lex)) {
-        Ok(()) => {
-            run.counts.passages.fetch_add(u64::from(built.rows), Ordering::Relaxed);
+    match built(&run.collection, id, drafts) {
+        Ok(rows) => {
+            run.counts.passages.fetch_add(u64::from(rows), Ordering::Relaxed);
             let mut done = locked(&run.done);
-            done.sealed.push(Sealed { segment: Segment { id, rows: built.rows, ..Segment::default() }, contents });
+            done.sealed.push(Sealed { segment: Segment { id, rows, rules: RULES, ..Segment::default() }, contents });
             done.entries.extend(entries);
         }
         Err(failure) => run.stop(failure),
     }
+}
+
+fn finish_fold(run: &Run, fold: &Fold) {
+    let fixed = |id: u64| locked(&run.fixed).contains(&id);
+    match folded(&run.collection, fold, &fixed) {
+        Ok(true) => {}
+        Ok(false) => locked(&run.fixed).extend(fold.segments()),
+        Err(failure) => run.stop(failure),
+    }
+    locked(&run.folding).retain(|held| held != fold);
 }

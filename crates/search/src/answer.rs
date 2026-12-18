@@ -4,12 +4,13 @@ use std::time::Duration;
 
 use sift_core::filter::Unfiltered;
 use sift_core::query::Refused;
-use sift_encode::Encoder;
+use sift_encode::{Encoder, Ranker};
 use sift_index::collection::Collection;
 use sift_store::failure::Failure;
 
 pub const MOST_PHRASINGS: usize = 20;
-pub const MOST_QUERY: usize = 2_000;
+pub const MOST_QUERY: usize = 16_000;
+pub const MOST_FILTER: usize = 2_000;
 pub const MOST_SIZE: usize = 1_000_000;
 
 #[derive(Clone)]
@@ -23,21 +24,29 @@ pub struct Request {
     pub queries: Vec<String>,
     pub size: usize,
     pub filter: Option<String>,
+    pub compact: bool,
+    pub fields: Vec<String>,
 }
 
 impl Request {
     #[must_use]
     pub fn one(query: &str, size: usize) -> Self {
-        Self { queries: vec![query.to_owned()], size, filter: None }
+        Self { queries: vec![query.to_owned()], size, filter: None, compact: false, fields: Vec::new() }
     }
 }
 
-/// What the meaning leg of a search has: no model is set, a model that cannot answer now and why, or its encoder.
-#[derive(Clone, Copy)]
-pub enum Encoding<'a> {
+#[derive(Default)]
+pub enum Offer<M: ?Sized> {
+    #[default]
     Off,
-    Unready(&'a str),
-    Ready(&'a Arc<dyn Encoder>),
+    Unready(String),
+    Ready(Arc<M>),
+}
+
+#[derive(Default)]
+pub struct Learned {
+    pub meaning: Offer<dyn Encoder>,
+    pub ranking: Offer<dyn Ranker>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,14 +56,15 @@ pub struct Hit {
     pub text: String,
     pub copies: Vec<String>,
     pub phrasings: Vec<u32>,
+    pub fields: Vec<(String, String)>,
 }
 
 impl Hit {
-    /// What the hit costs of an answer's size when its text is shown.
     #[must_use]
     pub fn cost(&self) -> usize {
         let copies: usize = self.copies.iter().map(String::len).sum();
-        self.at.len() + self.under.len() + self.text.len() + copies
+        let fields: usize = self.fields.iter().map(|(key, value)| key.len() + value.len()).sum();
+        self.at.len() + self.under.len() + self.text.len() + copies + fields
     }
 }
 
@@ -69,7 +79,6 @@ pub struct Answer {
 }
 
 impl Answer {
-    /// What the answer costs of its size: its hits with their text, its pointers, and its notes.
     #[must_use]
     pub fn cost(&self) -> usize {
         self.hits.iter().map(Hit::cost).sum::<usize>()
@@ -77,23 +86,21 @@ impl Answer {
             + self.noted()
     }
 
-    /// What the answer's notes cost of its size: what it lacks, and the absent words with their nearest ones.
     #[must_use]
     pub fn noted(&self) -> usize {
         let absent = self.absent.iter().map(|(word, nearest)| word.len() + nearest.as_ref().map_or(0, String::len));
         self.partial.as_ref().map_or(0, String::len) + absent.sum::<usize>()
     }
 
-    /// Keeps the answer within `size`: pointers, then hits, are left out from the last, and counted in `more`.
     pub fn fit(&mut self, size: usize) {
         while self.cost() > size && self.left_out.pop().or_else(|| self.hits.pop().map(|hit| hit.at)).is_some() {
             self.more = self.more.saturating_add(1);
         }
     }
 
-    pub fn place(&mut self, budget: &mut usize, hit: Hit) {
+    pub fn place(&mut self, budget: &mut usize, hit: Hit, bare: bool) {
         let cost = hit.cost();
-        if !hit.text.is_empty() && cost <= *budget {
+        if (bare || !hit.text.is_empty()) && cost <= *budget {
             *budget -= cost;
             self.hits.push(hit);
         } else if hit.at.len() <= *budget {
@@ -110,6 +117,7 @@ pub struct Lines {
     pub at: String,
     pub text: String,
     pub rest: Option<String>,
+    pub fields: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,7 +126,6 @@ pub enum Refusal {
     Store(Failure),
     Pointer(String),
     Unknown(String),
-    /// A document the last sync could not read, with why.
     Unread(String, String),
     Request(String),
     Filter(Unfiltered),
@@ -162,7 +169,7 @@ impl From<Failure> for Refusal {
     }
 }
 
-pub fn checked(request: &Request) -> Result<(), Refusal> {
+pub fn check(request: &Request) -> Result<(), Refusal> {
     let refused = |what: String| Err(Refusal::Request(what));
     if request.queries.is_empty() || request.queries.len() > MOST_PHRASINGS {
         return refused(format!("give between 1 and {MOST_PHRASINGS} phrasings, not {}", request.queries.len()));
@@ -170,8 +177,8 @@ pub fn checked(request: &Request) -> Result<(), Refusal> {
     if let Some(long) = request.queries.iter().find(|query| query.len() > MOST_QUERY) {
         return refused(format!("a phrasing holds {} characters: keep each under {MOST_QUERY}", long.len()));
     }
-    if request.filter.as_ref().is_some_and(|filter| filter.len() > MOST_QUERY) {
-        return refused(format!("the filter holds more than {MOST_QUERY} characters"));
+    if request.filter.as_ref().is_some_and(|filter| filter.len() > MOST_FILTER) {
+        return refused(format!("the filter holds more than {MOST_FILTER} characters"));
     }
     if request.size > MOST_SIZE {
         return refused(format!("size {} is past the largest answer, {MOST_SIZE} characters", request.size));

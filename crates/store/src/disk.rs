@@ -8,7 +8,7 @@ use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline, Moment};
 
 use crate::failure::Failure;
-use crate::files::Files;
+use crate::files::{Draft, Files};
 
 pub struct SystemClock {
     origin: Instant,
@@ -53,6 +53,11 @@ impl Files for Disk {
         if wide(bytes.len()) == length { Ok(bytes) } else { Err(Failure::Damaged(path.to_owned())) }
     }
 
+    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
+        let file = created(path, OpenOptions::new().write(true).create_new(true))?;
+        Ok(Box::new(Written { file, path: path.to_owned() }))
+    }
+
     fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
         let mut file = created(path, OpenOptions::new().write(true).create_new(true))?;
         checked(file.write_all(bytes), path)?;
@@ -85,7 +90,7 @@ impl Files for Disk {
     }
 
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
-        checked(settled(folder), folder)
+        checked(settle(folder), folder)
     }
 
     fn erase(&self, folder: &Path) -> Result<(), Failure> {
@@ -93,6 +98,21 @@ impl Files for Disk {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             erased => checked(erased, folder),
         }
+    }
+}
+
+struct Written {
+    file: File,
+    path: std::path::PathBuf,
+}
+
+impl Draft for Written {
+    fn append(&mut self, bytes: &[u8]) -> Result<(), Failure> {
+        checked(self.file.write_all(bytes), &self.path)
+    }
+
+    fn seal(self: Box<Self>) -> Result<(), Failure> {
+        checked(self.file.sync_all(), &self.path)
     }
 }
 
@@ -135,11 +155,11 @@ fn folders(folder: &Path) -> io::Result<()> {
 }
 
 #[cfg(unix)]
-fn settled(folder: &Path) -> io::Result<()> {
+fn settle(folder: &Path) -> io::Result<()> {
     File::open(folder)?.sync_all()
 }
 
 #[cfg(not(unix))]
-fn settled(folder: &Path) -> io::Result<()> {
+fn settle(folder: &Path) -> io::Result<()> {
     fs::metadata(folder).map(|_| ())
 }

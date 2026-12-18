@@ -15,7 +15,6 @@ fn path(number: u64) -> String {
     format!("docs/p{number:02}.txt")
 }
 
-/// One round of changes: adds and edits of fresh texts, deletions, and copies of another path's text.
 fn change(random: &mut Seeded, kit: &Kit, model: &mut BTreeMap<String, String>) {
     for _ in 0..12 {
         let at = path(random.below(PATHS));

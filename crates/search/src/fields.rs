@@ -3,11 +3,12 @@ use std::collections::{BTreeMap, HashMap};
 use sift_core::fields::{MARK, prefix};
 use sift_core::filter::Filter;
 use sift_index::snapshot::Snapshot;
+use sift_store::failure::Failure;
+use sift_store::files::Io;
 
 const MOST_DISTINCT: usize = 10_000;
 const COMMON: usize = 5;
 
-/// A field the documents of a collection hold: its kind, its most common values and how many values it has.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Field {
     pub name: String,
@@ -16,21 +17,21 @@ pub struct Field {
     pub values: u64,
 }
 
-/// The fields of a state, from the field terms of its segments' dictionaries; values are counted by passage.
-#[must_use]
-pub fn fields(snapshot: &Snapshot) -> Vec<Field> {
+pub fn fields(io: Io<'_>, snapshot: &Snapshot) -> Result<Vec<Field>, Failure> {
     let mut found: BTreeMap<String, HashMap<String, u64>> = BTreeMap::new();
     let mark = MARK.to_string();
     for part in snapshot.parts() {
-        for (term, held) in part.opened.lexicon.starting(&mark) {
-            let Some((key, value)) = term.strip_prefix(MARK).and_then(|pair| pair.split_once('=')) else { continue };
-            let values = found.entry(key.to_owned()).or_default();
-            if values.len() < MOST_DISTINCT || values.contains_key(value) {
-                *values.entry(value.to_owned()).or_default() += u64::from(held);
+        part.opened.words.starting(io, &mark, &mut |term| {
+            if let Some((key, value)) = term.text.strip_prefix(MARK).and_then(|pair| pair.split_once('=')) {
+                let values = found.entry(key.to_owned()).or_default();
+                if values.len() < MOST_DISTINCT || values.contains_key(value) {
+                    *values.entry(value.to_owned()).or_default() += u64::from(term.held);
+                }
             }
-        }
+            true
+        })?;
     }
-    found.into_iter().map(|(name, values)| described(name, &values)).collect()
+    Ok(found.into_iter().map(|(name, values)| described(name, &values)).collect())
 }
 
 fn described(name: String, values: &HashMap<String, u64>) -> Field {
@@ -51,14 +52,27 @@ fn described(name: String, values: &HashMap<String, u64>) -> Field {
     Field { name, kind: kind.to_owned(), common, values: u64::try_from(values.len()).unwrap_or(u64::MAX) }
 }
 
-/// Whether any segment of a state holds a value of the field.
-#[must_use]
-pub fn holds(snapshot: &Snapshot, key: &str) -> bool {
+pub fn holds(io: Io<'_>, snapshot: &Snapshot, key: &str) -> Result<bool, Failure> {
     let wanted = prefix(key);
-    snapshot.parts().iter().any(|part| part.opened.lexicon.starting(&wanted).next().is_some())
+    let mut held = false;
+    for part in snapshot.parts() {
+        part.opened.words.starting(io, &wanted, &mut |_| {
+            held = true;
+            false
+        })?;
+        if held {
+            break;
+        }
+    }
+    Ok(held)
 }
 
-/// The fields a filter names, each once.
+#[must_use]
+pub fn chosen(held: Vec<(String, String)>, names: &[String]) -> Vec<(String, String)> {
+    let wanted: Vec<String> = names.iter().map(|name| sift_core::words::folded(name.trim())).collect();
+    held.into_iter().filter(|(key, _)| wanted.contains(&sift_core::words::folded(key.trim()))).collect()
+}
+
 #[must_use]
 pub fn named(filter: &Filter) -> Vec<String> {
     let mut keys = Vec::new();

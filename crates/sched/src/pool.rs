@@ -9,7 +9,7 @@ use sift_core::time::{Clock, Deadline};
 
 use crate::chain::{Chain, Spec};
 
-const IDLE: Duration = Duration::from_millis(50);
+const THREAD_IDLE: Duration = Duration::from_millis(50);
 
 pub trait Bulk: Send + Sync {
     fn step(&self) -> bool;
@@ -18,7 +18,7 @@ pub trait Bulk: Send + Sync {
 pub type Job<T> = Box<dyn FnOnce() -> T + Send>;
 
 #[derive(Default)]
-struct State {
+struct PoolState {
     urgent: BTreeMap<(Deadline, u64), Job<()>>,
     living: usize,
     bulk: Vec<Arc<dyn Bulk>>,
@@ -29,7 +29,7 @@ struct State {
 
 #[derive(Default)]
 pub struct Signal {
-    state: Mutex<State>,
+    state: Mutex<PoolState>,
     wake: Condvar,
 }
 
@@ -97,9 +97,7 @@ impl Pool {
             let order = state.order;
             let run: Job<()> = Box::new(move || {
                 if !deadline.passed(clock.as_ref()) {
-                    // A job that unwinds (a library's panic, which the panic hook reports) is answered as none, as
-                    // one too late is, and the thread that ran it serves on.
-                    finished(&shared, place, catch_unwind(AssertUnwindSafe(job)).ok());
+                    finish(&shared, place, catch_unwind(AssertUnwindSafe(job)).ok());
                 }
             });
             state.urgent.insert((deadline, order), run);
@@ -113,7 +111,7 @@ impl Pool {
         }
         let mut held = locked(&shared.0);
         while held.left > 0 && !deadline.passed(self.clock.as_ref()) {
-            held = waited(&shared.1, held, deadline.left(self.clock.as_ref()).min(IDLE));
+            held = waited(&shared.1, held, deadline.left(self.clock.as_ref()).min(THREAD_IDLE));
         }
         let done = std::mem::take(&mut held.done);
         drop(held);
@@ -145,18 +143,17 @@ pub fn alongside<T: Send, R>(jobs: Vec<impl FnOnce() -> T + Send>, main: impl Fn
     })
 }
 
-pub fn rested(span: Duration) {
+pub fn rest(span: Duration) {
     thread::sleep(span);
 }
 
-/// A thread started by `spawned`, to be joined by whoever ends its work.
 pub type Joined = JoinHandle<()>;
 
 pub fn spawned(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Result<Joined> {
     thread::Builder::new().name(name.to_owned()).spawn(run)
 }
 
-fn finished<T>(shared: &(Mutex<Slots<T>>, Condvar), place: usize, mut value: Option<T>) {
+fn finish<T>(shared: &(Mutex<Slots<T>>, Condvar), place: usize, mut value: Option<T>) {
     let mut held = locked(&shared.0);
     held.done.iter_mut().skip(place).take(1).for_each(|slot| *slot = value.take());
     held.left = held.left.saturating_sub(1);
@@ -176,7 +173,7 @@ fn work(signal: &Signal) {
             continue;
         }
         if state.living > 0 {
-            drop(waited(&signal.wake, state, IDLE));
+            drop(waited(&signal.wake, state, THREAD_IDLE));
             continue;
         }
         let (bulk, epoch) = (state.bulk.clone(), state.epoch);
@@ -186,7 +183,7 @@ fn work(signal: &Signal) {
         }
         let state = locked(&signal.state);
         if state.epoch == epoch && !state.stopping {
-            drop(waited(&signal.wake, state, IDLE));
+            drop(waited(&signal.wake, state, THREAD_IDLE));
         }
     }
 }

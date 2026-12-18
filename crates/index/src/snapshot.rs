@@ -4,20 +4,37 @@ use std::sync::Arc;
 use sift_core::hash::ContentHash;
 use sift_core::num::thin;
 use sift_core::rows::RowSet;
+use sift_core::text::headed;
 use sift_store::catalog::Catalog;
 use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::manifest::{Manifest, Segment, dead_name, lex_name, text_name, vector_name};
 
-use crate::lexicon::Lexicon;
+use crate::rows::{Place, Rows};
 use crate::texts::Texts;
 use crate::vectors::Vectors;
+use crate::words::Words;
 
 pub struct Opened {
     pub id: u64,
     pub texts: Texts,
-    pub lexicon: Lexicon,
+    pub rows: Rows,
+    pub words: Words,
+}
+
+impl Opened {
+    pub fn passages(&self, io: Io<'_>, places: &[Place]) -> Result<Vec<String>, Failure> {
+        let mut texts = Vec::with_capacity(places.len());
+        for run in places.chunk_by(|one, other| one.content == other.content) {
+            let content = run.first().map_or(0, |place| place.content);
+            let lines: Vec<u32> = run.iter().map(|place| place.first_line).collect();
+            for (place, under) in run.iter().zip(self.texts.unders(io, content, &lines)?) {
+                texts.push(headed(&under, &self.texts.passage(io, *place)?.join("\n")));
+            }
+        }
+        Ok(texts)
+    }
 }
 
 #[derive(Clone)]
@@ -25,7 +42,15 @@ pub struct Part {
     pub opened: Arc<Opened>,
     pub dead: Arc<RowSet>,
     pub vectors: Vec<Arc<Vectors>>,
+    pub rules: u64,
     version: Option<u64>,
+}
+
+impl Part {
+    #[must_use]
+    pub fn holding(&self, vectors: Vec<Arc<Vectors>>) -> Self {
+        Self { vectors, ..self.clone() }
+    }
 }
 
 pub struct Snapshot {
@@ -69,21 +94,35 @@ impl Snapshot {
         &self.catalog
     }
 
-    #[must_use]
-    pub fn place(&self, content: &ContentHash) -> Option<(u32, u32)> {
-        let mut found = self.parts.iter().enumerate().rev();
-        found.find_map(|(number, part)| Some((thin(number), part.opened.texts.find(content)?)))
+    pub fn place(&self, io: Io<'_>, content: &ContentHash) -> Result<Option<(u32, u32)>, Failure> {
+        for (number, part) in self.parts.iter().enumerate().rev() {
+            if let Some(found) = part.opened.texts.hashes.find(io, content.bytes())? {
+                return Ok(Some((thin(number), found)));
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn places(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<(u32, u32)>, Failure> {
+        let mut places = Vec::new();
+        for (number, part) in self.parts.iter().enumerate() {
+            places.extend(part.opened.texts.hashes.find(io, content.bytes())?.map(|found| (thin(number), found)));
+        }
+        Ok(places)
     }
 }
 
 fn part(io: Io<'_>, folder: &Path, segment: &Segment, known: Option<&Part>) -> Result<Part, Failure> {
-    let opened = match known {
-        Some(part) => Arc::clone(&part.opened),
-        None => Arc::new(Opened {
+    let opened = if let Some(part) = known {
+        Arc::clone(&part.opened)
+    } else {
+        let words = Arc::new(Container::open(io, &folder.join(lex_name(segment.id)))?);
+        Arc::new(Opened {
             id: segment.id,
             texts: Texts::open(io, &folder.join(text_name(segment.id)))?,
-            lexicon: Lexicon::open(io, &folder.join(lex_name(segment.id)))?,
-        }),
+            rows: Rows::open(io, Arc::clone(&words))?,
+            words: Words::open(io, words)?,
+        })
     };
     let dead = match (known, segment.dead) {
         (Some(part), version) if part.version == version => Arc::clone(&part.dead),
@@ -98,7 +137,7 @@ fn part(io: Io<'_>, folder: &Path, segment: &Segment, known: Option<&Part>) -> R
             None => Arc::new(Vectors::open(io, &folder.join(vector_name(segment.id, attached.id)), attached.id)?),
         });
     }
-    Ok(Part { opened, dead, vectors, version: segment.dead })
+    Ok(Part { opened, dead, vectors, rules: segment.rules, version: segment.dead })
 }
 
 fn dead(io: Io<'_>, path: &Path, rows: u32) -> Result<RowSet, Failure> {

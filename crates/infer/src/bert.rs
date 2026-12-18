@@ -14,7 +14,7 @@ struct Norm {
     bias: Tensor,
 }
 
-struct Layer {
+struct BertLayer {
     query: Dense,
     key: Tensor,
     value: Tensor,
@@ -30,7 +30,7 @@ pub(crate) struct Bert {
     places: Tensor,
     kind: Tensor,
     first: Norm,
-    layers: Vec<Layer>,
+    layers: Vec<BertLayer>,
     shape: Shape,
 }
 
@@ -50,7 +50,7 @@ impl Norm {
     }
 
     fn of(&self, input: &Tensor, eps: f32) -> Result<Tensor> {
-        centred(input, (&self.weight, &self.bias), eps)
+        centred(input, &self.weight, &self.bias, eps)
     }
 }
 
@@ -63,13 +63,11 @@ impl Bert {
         let mut layers = Vec::new();
         for number in 0..shape.layers {
             let named = |name: &str| format!("encoder.layer.{number}.{name}");
-            // Attention weights sum to one, so the value's bias reaches every position whole and moves behind the
-            // output projection; the key's bias shifts all of a query's scores alike and is left out.
             let passed = weights.body(&named("attention.self.value.bias"))?.unsqueeze(0)?;
             let out = Dense::load(weights, &named("attention.output.dense"))?;
             let bias = (passed.matmul(&out.weight)?.squeeze(0)? + &out.bias)?;
             let wide = Dense::load(weights, &named("intermediate.dense"))?;
-            layers.push(Layer {
+            layers.push(BertLayer {
                 query: Dense::load(weights, &named("attention.self.query"))?,
                 key: weights.turned(&named("attention.self.key.weight"))?,
                 value: weights.turned(&named("attention.self.value.weight"))?,

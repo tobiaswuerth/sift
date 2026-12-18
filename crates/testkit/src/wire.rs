@@ -8,9 +8,8 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::num::far;
 
-const PATIENCE: Duration = Duration::from_secs(5);
+const WIRE_PATIENCE: Duration = Duration::from_secs(5);
 
-/// A free loopback address: a listener is bound once to find a port and released again.
 pub fn free_address() -> io::Result<String> {
     Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string())
 }
@@ -37,11 +36,10 @@ fn parsed(raw: &[u8]) -> io::Result<Response> {
     Ok(Response { status, body: raw.get(end + 4..).unwrap_or_default().to_vec() })
 }
 
-/// Sends `bytes` as they are, closes the sending side and reads the whole answer.
 pub fn exchange(address: &str, bytes: &[u8]) -> io::Result<Response> {
     let mut stream = TcpStream::connect(address)?;
-    stream.set_read_timeout(Some(PATIENCE))?;
-    stream.set_write_timeout(Some(PATIENCE))?;
+    stream.set_read_timeout(Some(WIRE_PATIENCE))?;
+    stream.set_write_timeout(Some(WIRE_PATIENCE))?;
     stream.write_all(bytes)?;
     stream.shutdown(Shutdown::Write)?;
     let mut raw = Vec::new();
@@ -49,14 +47,12 @@ pub fn exchange(address: &str, bytes: &[u8]) -> io::Result<Response> {
     parsed(&raw)
 }
 
-/// A well-formed POST of `body`, with a bearer token when one is given.
 pub fn request(address: &str, path: &str, token: Option<&str>, body: &str) -> io::Result<Response> {
     let bearer = token.map_or_else(String::new, |token| format!("Authorization: Bearer {token}\r\n"));
     let head = format!("POST {path} HTTP/1.1\r\nHost: {address}\r\n{bearer}Content-Length: {}\r\n\r\n", body.len());
     exchange(address, format!("{head}{body}").as_bytes())
 }
 
-/// A JSON route of a fixed server: a call to `path` is answered with `status` and `body`.
 pub struct Route {
     pub path: &'static str,
     pub status: u16,
@@ -70,7 +66,6 @@ pub struct Seen {
     pub body: String,
 }
 
-/// A thread that answers every POST with the fixed body of its route, and records what it was asked.
 pub struct Fixed {
     pub address: String,
     seen: Arc<Mutex<Vec<Seen>>>,
@@ -83,7 +78,6 @@ impl Fixed {
         Self::slow(routes, Duration::ZERO)
     }
 
-    /// As `start`, with every answer held back by `pause` and every call served in a thread of its own.
     pub fn slow(routes: Vec<Route>, pause: Duration) -> io::Result<Self> {
         let routes = Arc::new(routes);
         let listener = TcpListener::bind("127.0.0.1:0")?;
@@ -96,7 +90,7 @@ impl Fixed {
                     return;
                 }
                 let (routes, record) = (Arc::clone(&routes), Arc::clone(&record));
-                std::thread::spawn(move || answered(&stream, &routes, &record, pause).ok());
+                std::thread::spawn(move || answer(&stream, &routes, &record, pause).ok());
             }
         });
         Ok(Self { address, seen, stop, thread: Some(thread) })
@@ -118,9 +112,8 @@ impl Drop for Fixed {
     }
 }
 
-/// Reads the head and the body of one call.
 fn heard(stream: &TcpStream) -> io::Result<Seen> {
-    stream.set_read_timeout(Some(PATIENCE))?;
+    stream.set_read_timeout(Some(WIRE_PATIENCE))?;
     let mut reader = BufReader::new(stream);
     let (mut first, mut bearer, mut length) = (String::new(), String::new(), 0);
     reader.read_line(&mut first)?;
@@ -141,7 +134,7 @@ fn heard(stream: &TcpStream) -> io::Result<Seen> {
     Ok(Seen { path, bearer, body: String::from_utf8_lossy(&body).into_owned() })
 }
 
-fn answered(stream: &TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>, pause: Duration) -> io::Result<()> {
+fn answer(stream: &TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>, pause: Duration) -> io::Result<()> {
     let call = heard(stream)?;
     let path = call.path.clone();
     locked(seen).push(call);
@@ -159,7 +152,6 @@ fn answered(stream: &TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>, pause
     out.flush()
 }
 
-/// A writer whose bytes can be read while it is held elsewhere.
 #[derive(Clone, Default)]
 pub struct Shared(Arc<Mutex<Vec<u8>>>);
 
@@ -181,8 +173,6 @@ impl Write for Shared {
     }
 }
 
-/// A thread that reads every call and answers it with the same bytes, as they are, and then keeps the connection open
-/// for `hold` before it closes it: for a client that must cope with an answer that is odd or breaks off.
 pub struct Canned {
     pub address: String,
     stop: Arc<AtomicBool>,
@@ -200,7 +190,7 @@ impl Canned {
                     return;
                 }
                 let reply = Arc::clone(&reply);
-                std::thread::spawn(move || held(&stream, &reply, hold).ok());
+                std::thread::spawn(move || answer_late(&stream, &reply, hold).ok());
             }
         });
         Ok(Self { address, stop })
@@ -214,7 +204,7 @@ impl Drop for Canned {
     }
 }
 
-fn held(stream: &TcpStream, reply: &[u8], hold: Duration) -> io::Result<()> {
+fn answer_late(stream: &TcpStream, reply: &[u8], hold: Duration) -> io::Result<()> {
     heard(stream)?;
     let mut out = stream;
     out.write_all(reply)?;

@@ -10,7 +10,6 @@ use crate::common::{Hosted, Site, Tested, at, folders, json, listed, opened, pla
 
 const SECRET: &str = "net-secret";
 
-/// A home that serves `alpha` and `beta` on a network door.
 fn serving() -> Result<(Hosted, String), Box<dyn std::error::Error>> {
     let listen = free_address()?;
     let wanted = listen.clone();
@@ -25,7 +24,6 @@ fn remote(address: &str, token: &str, collection: &str) -> Remote {
     Remote { address: address.to_owned(), token: token.to_owned(), collection: collection.to_owned() }
 }
 
-/// A home with the local collection `near` and the remote collection `far`.
 fn facing(site: &Site, far: Remote) -> Result<Arc<Engine>, Box<dyn std::error::Error>> {
     let near = site.folder("near", &[("wire.txt", "the wireguard handbook")])?;
     let home = site.home("home-b");

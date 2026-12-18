@@ -1,94 +1,66 @@
-use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
+use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
-use sift_core::num::{at, far, thin, wide};
-use sift_core::text::{Block, Converted, Kind, paths};
+use sift_core::num::at;
+use sift_core::text::{Block, Kind, paths};
 use sift_core::wire::{Damaged, Reader, Writer};
-use sift_store::container::{Container, packed};
+use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::frames::{restored, squeezed};
-use crate::lexicon::Place;
+use crate::frames::restored;
+use crate::rows::Place;
+use crate::sorted::{HASHES, Sorted};
 
-const FRAME: usize = 32 << 10;
+const CONTENT: u64 = 56;
+const FRAMED: u64 = 24;
 
-#[derive(Default)]
-pub struct TextWriter {
-    contents: Writer,
-    index: Writer,
-    frames: Vec<u8>,
-    marks: Writer,
-    counted: (u64, u64, u64),
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub bytes: Range<u64>,
+    pub raw: u64,
+    pub first_line: u32,
+    pub lines: u32,
 }
 
-impl TextWriter {
-    pub fn add(&mut self, hash: &ContentHash, converted: &Converted) {
-        let (frames_before, marks_before) = (self.counted.1, self.counted.2);
-        let mut line = 1;
-        while line <= converted.lines() {
-            let mut last = line;
-            while last < converted.lines() && converted.start(last + 1) - converted.start(line) < FRAME {
-                last += 1;
-            }
-            self.frame(converted.span(line, last).as_bytes(), line, last);
-            line = last + 1;
+impl Frame {
+    pub(crate) fn encoded(&self) -> Vec<u8> {
+        let mut row = Writer::default();
+        row.fixed(self.bytes.start);
+        for value in [self.bytes.end - self.bytes.start, self.raw, u64::from(self.first_line), u64::from(self.lines)] {
+            row.raw(&u32::try_from(value).unwrap_or(u32::MAX).to_le_bytes());
         }
-        for block in converted.blocks() {
-            self.marks.byte(block.kind.tag());
-            self.marks.number(u64::from(block.first_line));
-            self.marks.number(u64::from(block.last_line));
-            let heading = matches!(block.kind, Kind::Heading(_));
-            self.marks.text(if heading { converted.title(block) } else { "" });
-            self.counted.2 += 1;
-        }
-        self.contents.raw(hash.bytes());
-        for number in [u64::from(converted.lines()), frames_before, self.counted.1, marks_before, self.counted.2] {
-            self.contents.number(number);
-        }
-        self.counted.0 += 1;
+        row.finish()
     }
 
-    fn frame(&mut self, raw: &[u8], first: u32, last: u32) {
-        let packed = squeezed(raw);
-        let numbers = [wide(self.frames.len()), wide(packed.len()), wide(raw.len())];
-        for number in numbers.into_iter().chain([u64::from(first), u64::from(last - first + 1)]) {
-            self.index.number(number);
-        }
-        self.frames.extend_from_slice(&packed);
-        self.counted.1 += 1;
-    }
-
-    #[must_use]
-    pub fn finish(self) -> Vec<u8> {
-        let mut counts = Writer::default();
-        for count in [self.counted.0, self.counted.1, self.counted.2] {
-            counts.number(count);
-        }
-        packed(&[
-            ("counts", &counts.finish()),
-            ("contents", &self.contents.finish()),
-            ("frame-index", &self.index.finish()),
-            ("frames", &self.frames),
-            ("marks", &self.marks.finish()),
-        ])
+    fn decoded(row: &[u8; 24]) -> Self {
+        let (start, rest) = row.split_at(8);
+        let start = u64::from_le_bytes(<[u8; 8]>::try_from(start).unwrap_or_default());
+        let mut values = rest.as_chunks::<4>().0.iter().map(|four| u32::from_le_bytes(*four));
+        let mut next = || values.next().unwrap_or(0);
+        let (packed, raw) = (u64::from(next()), u64::from(next()));
+        Self { bytes: start..start + packed, raw, first_line: next(), lines: next() }
     }
 }
 
-struct Content {
-    hash: ContentHash,
-    lines: u32,
-    frames: Range<usize>,
-    marks: Range<usize>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Content {
+    pub hash: ContentHash,
+    pub lines: u32,
+    frames: Range<u32>,
+    marks: Range<u64>,
+    fields: Range<u64>,
 }
 
-struct Frame {
-    bytes: Range<u64>,
-    raw: u64,
-    first_line: u32,
-    lines: u32,
+pub struct Raw {
+    pub hash: ContentHash,
+    pub lines: u32,
+    pub frames: Vec<Frame>,
+    pub packed: Vec<u8>,
+    pub marks: Vec<u8>,
+    pub fields: Vec<u8>,
 }
 
 pub struct Mark {
@@ -97,68 +69,83 @@ pub struct Mark {
 }
 
 pub struct Texts {
-    container: Container,
-    contents: Vec<Content>,
-    frames: Vec<Frame>,
-    marks: Vec<Mark>,
-    places: HashMap<ContentHash, u32>,
+    container: Arc<Container>,
+    count: u32,
+    pub hashes: Sorted<32>,
 }
 
 impl Texts {
     pub fn open(io: Io<'_>, path: &Path) -> Result<Self, Failure> {
-        let container = Container::open(io, path)?;
+        let container = Arc::new(Container::open(io, path)?);
+        let damaged = |_| container.damaged();
         let counts = container.whole(io, "counts")?;
-        let sections = [container.whole(io, "contents")?, container.whole(io, "frame-index")?];
-        let marks = container.whole(io, "marks")?;
-        let parsed = parsed(&counts, &sections, &marks).map_err(|_| container.damaged())?;
-        let hashes = parsed.0.iter().enumerate().map(|(number, content)| (content.hash, thin(number)));
-        let places = hashes.collect();
-        Ok(Self { container, contents: parsed.0, frames: parsed.1, marks: parsed.2, places })
+        let mut reader = Reader::new(&counts);
+        let (count, frames) = (reader.small().map_err(damaged)?, reader.small().map_err(damaged)?);
+        let whole = container.length("contents") == (u64::from(count) + 1) * CONTENT
+            && container.length("frame-index") == u64::from(frames) * FRAMED;
+        if !whole {
+            return Err(container.damaged());
+        }
+        let hashes = Sorted::open(io, Arc::clone(&container), HASHES, count)?;
+        Ok(Self { container, count, hashes })
     }
 
     #[must_use]
-    pub fn count(&self) -> u32 {
-        thin(self.contents.len())
+    pub const fn count(&self) -> u32 {
+        self.count
     }
 
-    #[must_use]
-    pub fn find(&self, hash: &ContentHash) -> Option<u32> {
-        self.places.get(hash).copied()
+    pub fn content(&self, io: Io<'_>, number: u32) -> Result<Option<Content>, Failure> {
+        if number >= self.count {
+            return Ok(None);
+        }
+        let start = u64::from(number) * CONTENT;
+        let bytes = self.container.read(io, "contents", start..start + 2 * CONTENT)?;
+        let rows: Vec<ContentRow> = bytes.as_chunks::<56>().0.iter().map(row).collect();
+        let (Some(own), Some(next)) = (rows.first(), rows.get(1)) else { return Err(self.container.damaged()) };
+        if own.frames > next.frames || own.marks > next.marks || own.fields > next.fields {
+            return Err(self.container.damaged());
+        }
+        let (frames, marks, fields) = (own.frames..next.frames, own.marks..next.marks, own.fields..next.fields);
+        Ok(Some(Content { hash: own.hash, lines: own.lines, frames, marks, fields }))
     }
 
-    #[must_use]
-    pub fn hash(&self, content: u32) -> Option<ContentHash> {
-        self.contents.get(at(content)).map(|content| content.hash)
+    pub fn marks(&self, io: Io<'_>, content: &Content) -> Result<Vec<Mark>, Failure> {
+        let bytes = self.container.read(io, "marks", content.marks.clone())?;
+        let mut reader = Reader::new(&bytes);
+        let mut marks = Vec::new();
+        while !reader.is_empty() {
+            marks.push(mark(&mut reader).map_err(|_| self.container.damaged())?);
+        }
+        Ok(marks)
     }
 
-    #[must_use]
-    pub fn length(&self, content: u32) -> u32 {
-        self.contents.get(at(content)).map_or(0, |content| content.lines)
+    pub fn fields(&self, io: Io<'_>, content: &Content) -> Result<Vec<(String, String)>, Failure> {
+        let bytes = self.container.read(io, "fields", content.fields.clone())?;
+        let mut reader = Reader::new(&bytes);
+        let mut fields = Vec::new();
+        while !reader.is_empty() {
+            let pair = reader.text().and_then(|key| Ok((key.to_owned(), reader.text()?.to_owned())));
+            fields.push(pair.map_err(|_| self.container.damaged())?);
+        }
+        Ok(fields)
     }
 
-    #[must_use]
-    pub fn marks(&self, content: u32) -> &[Mark] {
-        let marks = self.contents.get(at(content)).map(|content| content.marks.clone());
-        marks.and_then(|marks| self.marks.get(marks)).unwrap_or_default()
+    pub fn under(&self, io: Io<'_>, content: u32, line: u32) -> Result<Vec<String>, Failure> {
+        Ok(self.unders(io, content, &[line])?.pop().unwrap_or_default())
     }
 
-    #[must_use]
-    pub fn under(&self, content: u32, line: u32) -> Vec<&str> {
-        self.unders(content, &[line]).pop().unwrap_or_default()
-    }
-
-    /// The heading paths above lines of a content, in one pass over its headings.
-    #[must_use]
-    pub fn unders(&self, content: u32, lines: &[u32]) -> Vec<Vec<&str>> {
-        let headings = self.marks(content).iter().filter_map(|mark| match mark.block.kind {
+    pub fn unders(&self, io: Io<'_>, content: u32, lines: &[u32]) -> Result<Vec<Vec<String>>, Failure> {
+        let content = self.content(io, content)?.ok_or_else(|| self.container.damaged())?;
+        let marks = self.marks(io, &content)?;
+        let headings = marks.iter().filter_map(|mark| match mark.block.kind {
             Kind::Heading(level) => Some((level, mark.block.first_line, mark.title.as_str())),
             _ => None,
         });
-        paths(headings, lines)
+        let found = paths(headings, lines);
+        Ok(found.into_iter().map(|path| path.into_iter().map(str::to_owned).collect()).collect())
     }
 
-    /// The text of one passage alone, by lines: its first line from where it starts, its last up to where it ends. A
-    /// place its content does not hold whole is damaged.
     pub fn passage(&self, io: Io<'_>, place: Place) -> Result<Vec<String>, Failure> {
         let lines = self.lines(io, place.content, place.first_line, place.last_line)?;
         let held = place.last_line.checked_sub(place.first_line).map(|lines| at(lines) + 1);
@@ -175,9 +162,9 @@ impl Texts {
     }
 
     pub fn lines(&self, io: Io<'_>, content: u32, first: u32, last: u32) -> Result<Vec<String>, Failure> {
-        let frames = self.contents.get(at(content)).map(|content| content.frames.clone());
-        let frames = frames.and_then(|frames| self.frames.get(frames)).unwrap_or_default();
+        let Some(content) = self.content(io, content)? else { return Ok(Vec::new()) };
         let mut lines = Vec::new();
+        let frames = frames(&self.container, io, &content)?;
         for frame in frames.iter().filter(|frame| frame.first_line <= last && first < frame.first_line + frame.lines) {
             let packed = self.container.read(io, "frames", frame.bytes.clone())?;
             let raw = restored(&packed, frame.raw).ok().and_then(|raw| String::from_utf8(raw).ok());
@@ -188,37 +175,44 @@ impl Texts {
         }
         Ok(lines)
     }
+
+    pub fn raw(&self, io: Io<'_>, number: u32) -> Result<Raw, Failure> {
+        let content = self.content(io, number)?.ok_or_else(|| self.container.damaged())?;
+        let frames = frames(&self.container, io, &content)?;
+        let span = frames.first().map_or(0, |first| first.bytes.start)..frames.last().map_or(0, |last| last.bytes.end);
+        let joined = frames.windows(2).all(|pair| matches!(pair, [one, next] if one.bytes.end == next.bytes.start));
+        if !joined || span.start > span.end {
+            return Err(self.container.damaged());
+        }
+        let packed = self.container.read(io, "frames", span)?;
+        let marks = self.container.read(io, "marks", content.marks.clone())?;
+        let fields = self.container.read(io, "fields", content.fields.clone())?;
+        Ok(Raw { hash: content.hash, lines: content.lines, frames, packed, marks, fields })
+    }
 }
 
-type Parsed = (Vec<Content>, Vec<Frame>, Vec<Mark>);
-
-fn parsed(counts: &[u8], sections: &[Vec<u8>; 2], marks: &[u8]) -> Result<Parsed, Damaged> {
-    let mut counts = Reader::new(counts);
-    let (contents, frames, marked) = (counts.number()?, counts.number()?, counts.number()?);
-    let [listed, index] = sections;
-    let mut reader = Reader::new(listed);
-    let contents = (0..contents).map(|_| content(&mut reader)).collect::<Result<Vec<_>, _>>()?;
-    let mut indexed = Reader::new(index);
-    let frames = (0..frames).map(|_| frame(&mut indexed)).collect::<Result<Vec<_>, _>>()?;
-    let mut noted = Reader::new(marks);
-    let marks = (0..marked).map(|_| mark(&mut noted)).collect::<Result<Vec<_>, _>>()?;
-    let whole = reader.is_empty() && indexed.is_empty() && noted.is_empty();
-    let within = contents.iter().all(|content| content.frames.end <= frames.len() && content.marks.end <= marks.len());
-    if whole && within { Ok((contents, frames, marks)) } else { Err(Damaged) }
+fn frames(container: &Container, io: Io<'_>, content: &Content) -> Result<Vec<Frame>, Failure> {
+    let rows = u64::from(content.frames.start) * FRAMED..u64::from(content.frames.end) * FRAMED;
+    let bytes = container.read(io, "frame-index", rows)?;
+    Ok(bytes.as_chunks::<24>().0.iter().map(Frame::decoded).collect())
 }
 
-fn content(reader: &mut Reader<'_>) -> Result<Content, Damaged> {
-    let hash = <[u8; 32]>::try_from(reader.raw(32)?).map_err(|_| Damaged)?;
-    let lines = reader.small()?;
-    let frames = far(reader.number()?)..far(reader.number()?);
-    let marks = far(reader.number()?)..far(reader.number()?);
-    Ok(Content { hash: ContentHash::from_bytes(hash), lines, frames, marks })
+struct ContentRow {
+    hash: ContentHash,
+    lines: u32,
+    frames: u32,
+    marks: u64,
+    fields: u64,
 }
 
-fn frame(reader: &mut Reader<'_>) -> Result<Frame, Damaged> {
-    let (offset, packed, raw) = (reader.number()?, reader.number()?, reader.number()?);
-    let end = offset.checked_add(packed).ok_or(Damaged)?;
-    Ok(Frame { bytes: offset..end, raw, first_line: reader.small()?, lines: reader.small()? })
+fn row(row: &[u8; 56]) -> ContentRow {
+    let (hash, rest) = row.split_at(32);
+    let hash = ContentHash::from_bytes(<[u8; 32]>::try_from(hash).unwrap_or_default());
+    let four =
+        |from: usize| rest.get(from..from + 4).and_then(|four| four.try_into().ok()).map_or(0, u32::from_le_bytes);
+    let eight =
+        |from: usize| rest.get(from..from + 8).and_then(|eight| eight.try_into().ok()).map_or(0, u64::from_le_bytes);
+    ContentRow { hash, lines: four(0), frames: four(4), marks: eight(8), fields: eight(16) }
 }
 
 fn mark(reader: &mut Reader<'_>) -> Result<Mark, Damaged> {

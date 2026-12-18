@@ -5,18 +5,22 @@ use std::sync::{Arc, Mutex};
 use sift_core::held::locked;
 use sift_core::num::wide;
 
-pub type Key = (u64, u64);
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct BlockKey {
+    pub file: u64,
+    pub block: u64,
+}
 
 #[derive(Default)]
-struct Held {
-    blocks: HashMap<Key, (Arc<[u8]>, u64)>,
-    order: BTreeMap<u64, Key>,
+struct Lru {
+    blocks: HashMap<BlockKey, (Arc<[u8]>, u64)>,
+    order: BTreeMap<u64, BlockKey>,
     tick: u64,
     bytes: u64,
 }
 
 pub struct Cache {
-    held: Mutex<Held>,
+    held: Mutex<Lru>,
     budget: u64,
 }
 
@@ -27,7 +31,7 @@ impl Cache {
     }
 
     #[must_use]
-    pub fn get(&self, key: Key) -> Option<Arc<[u8]>> {
+    pub fn get(&self, key: BlockKey) -> Option<Arc<[u8]>> {
         let mut guard = locked(&self.held);
         let held = &mut *guard;
         held.tick += 1;
@@ -37,7 +41,12 @@ impl Cache {
         Some(Arc::clone(block))
     }
 
-    pub fn put(&self, key: Key, block: &Arc<[u8]>) {
+    #[must_use]
+    pub fn holds(&self, key: BlockKey) -> bool {
+        locked(&self.held).blocks.contains_key(&key)
+    }
+
+    pub fn put(&self, key: BlockKey, block: &Arc<[u8]>) {
         let mut guard = locked(&self.held);
         let held = &mut *guard;
         held.tick += 1;

@@ -14,10 +14,16 @@ use crate::files::Io;
 use crate::manifest::catalog_name;
 use crate::sieve::{Probe, Sieve};
 
-const BLOCK: usize = 128;
+const PATHS_BLOCK: usize = 128;
 const HASHED: usize = 256;
-const FAN: usize = 4;
+const LAYER_FAN: usize = 4;
 const MOST_LAYERS: usize = 32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    pub size: u64,
+    pub changed: u64,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
@@ -28,9 +34,11 @@ pub enum State {
 
 impl State {
     #[must_use]
-    pub const fn stamp(&self) -> Option<(u64, u64)> {
+    pub const fn stamp(&self) -> Option<Stamp> {
         match self {
-            Self::Held { size, changed, .. } | Self::Failed { size, changed, .. } => Some((*size, *changed)),
+            Self::Held { size, changed, .. } | Self::Failed { size, changed, .. } => {
+                Some(Stamp { size: *size, changed: *changed })
+            }
             Self::Gone => None,
         }
     }
@@ -50,7 +58,7 @@ pub struct Entry {
     pub state: State,
 }
 
-struct Block {
+struct PathBlock {
     first: Box<str>,
     range: Range<u64>,
     start: u64,
@@ -61,13 +69,11 @@ struct Hashed {
     range: Range<u64>,
 }
 
-/// One immutable catalog file: its rows sorted by path in blocks, and its contents sorted by hash; only the heads of
-/// the blocks stay in memory.
 pub struct Layer {
     pub id: u64,
     pub rows: u64,
     container: Container,
-    blocks: Vec<Block>,
+    blocks: Vec<PathBlock>,
     hashed: Vec<Hashed>,
     sieve: Sieve,
 }
@@ -75,8 +81,8 @@ pub struct Layer {
 #[must_use]
 pub fn encode(entries: &[Entry]) -> Vec<u8> {
     let (mut rows, mut blocks, mut pairs) = (Writer::default(), Writer::default(), Vec::new());
-    blocks.number(wide(entries.len().div_ceil(BLOCK)));
-    for (number, group) in entries.chunks(BLOCK).enumerate() {
+    blocks.number(wide(entries.len().div_ceil(PATHS_BLOCK)));
+    for (number, group) in entries.chunks(PATHS_BLOCK).enumerate() {
         let start = rows.written();
         for entry in group {
             row(&mut rows, entry);
@@ -84,7 +90,7 @@ pub fn encode(entries: &[Entry]) -> Vec<u8> {
         blocks.text(group.first().map_or("", |entry| entry.path.as_str()));
         blocks.number(start);
         blocks.number(rows.written() - start);
-        blocks.number(wide(number * BLOCK));
+        blocks.number(wide(number * PATHS_BLOCK));
     }
     for (ordinal, entry) in entries.iter().enumerate() {
         pairs.extend(entry.state.content().map(|content| (*content, wide(ordinal))));
@@ -155,8 +161,10 @@ impl Layer {
         let container = Container::open(io, &folder.join(catalog_name(id)))?;
         let read = |tag: &str| container.whole(io, tag);
         let (counts, blocks, heads) = (read("counts")?, read("blocks")?, read("content-blocks")?);
-        let lengths = (container.length("rows"), container.length("contents"));
-        let (rows, blocks, hashed) = heads_of(&counts, &blocks, &heads, lengths).map_err(|_| container.damaged())?;
+        let damaged = |_| container.damaged();
+        let rows = Reader::new(&counts).number().map_err(damaged)?;
+        let blocks = path_blocks(&blocks, container.length("rows")).map_err(damaged)?;
+        let hashed = hash_blocks(&heads, container.length("contents")).map_err(damaged)?;
         let sieve = Sieve::read(&read("paths")?).map_err(|_| container.damaged())?;
         Ok(Self { id, rows, container, blocks, hashed, sieve })
     }
@@ -173,8 +181,6 @@ impl Layer {
         Ok(entries)
     }
 
-    /// The layer's row of a path; a block is read only if the layer's sieve may hold the path, and only the row
-    /// found is copied out of it.
     fn found(&self, io: Io<'_>, path: &str, probe: &Probe) -> Result<Option<Entry>, Failure> {
         let number = self.blocks.partition_point(|block| &*block.first <= path).checked_sub(1);
         let Some(block) = number.and_then(|number| self.blocks.get(number)).filter(|_| self.sieve.maybe(probe)) else {
@@ -194,8 +200,6 @@ impl Layer {
         Ok(None)
     }
 
-    /// Hands `visit` the paths of this layer whose row holds the content, in path order, until it says stop; each
-    /// block of rows is read once.
     fn holding(
         &self,
         io: Io<'_>,
@@ -232,17 +236,9 @@ impl Layer {
     }
 }
 
-type Heads = (u64, Vec<Block>, Vec<Hashed>);
-
-fn heads_of(
-    counts: &[u8],
-    blocks: &[u8],
-    heads: &[u8],
-    (rows_end, contents_end): (u64, u64),
-) -> Result<Heads, Damaged> {
-    let rows = Reader::new(counts).number()?;
+fn path_blocks(blocks: &[u8], rows_end: u64) -> Result<Vec<PathBlock>, Damaged> {
     let mut reader = Reader::new(blocks);
-    let mut listed: Vec<Block> = Vec::new();
+    let mut listed: Vec<PathBlock> = Vec::new();
     for _ in 0..reader.number()? {
         let first: Box<str> = reader.text()?.into();
         let (start, length, ordinal) = (reader.number()?, reader.number()?, reader.number()?);
@@ -252,8 +248,12 @@ fn heads_of(
         if out_of_order {
             return Err(Damaged);
         }
-        listed.push(Block { first, range: start..end, start: ordinal });
+        listed.push(PathBlock { first, range: start..end, start: ordinal });
     }
+    Ok(listed)
+}
+
+fn hash_blocks(heads: &[u8], contents_end: u64) -> Result<Vec<Hashed>, Damaged> {
     let mut reader = Reader::new(heads);
     let mut hashed = Vec::new();
     for _ in 0..reader.number()? {
@@ -262,10 +262,9 @@ fn heads_of(
         let end = start.checked_add(length).filter(|end| *end <= contents_end).ok_or(Damaged)?;
         hashed.push(Hashed { first, range: start..end });
     }
-    Ok((rows, listed, hashed))
+    Ok(hashed)
 }
 
-/// The catalog of one state: its layers, oldest first; a path's row in a newer layer wins.
 #[derive(Clone, Default)]
 pub struct Catalog {
     layers: Vec<Arc<Layer>>,
@@ -299,9 +298,7 @@ impl Catalog {
         Ok(None)
     }
 
-    /// The first `most` live paths, in order, whose newest row holds the content.
     pub fn holders(&self, io: Io<'_>, content: &ContentHash, most: usize) -> Result<Vec<String>, Failure> {
-        // The first `most` live holders in path order are among the first `most` live ones of each layer.
         let mut live = Vec::new();
         for layer in &self.layers {
             let mut taken = 0;
@@ -323,17 +320,14 @@ impl Catalog {
         merged(io, &self.layers, from, true, visit)
     }
 
-    /// Where the newest layers to fold into one begin: four of one size tier, or the newest four of too many.
     #[must_use]
     pub fn due(&self) -> Option<usize> {
         let tier = |layer: &Arc<Layer>| layer.rows.max(1).bit_width() / 2;
-        let newest: Vec<u32> = self.layers.iter().rev().take(FAN).map(tier).collect();
-        let alike = newest.len() == FAN && newest.windows(2).all(|pair| pair.first() == pair.last());
-        (alike || self.layers.len() > MOST_LAYERS).then(|| self.layers.len() - FAN)
+        let newest: Vec<u32> = self.layers.iter().rev().take(LAYER_FAN).map(tier).collect();
+        let alike = newest.len() == LAYER_FAN && newest.windows(2).all(|pair| pair.first() == pair.last());
+        (alike || self.layers.len() > MOST_LAYERS).then(|| self.layers.len() - LAYER_FAN)
     }
 
-    /// The rows of the layers from `from` on, newest winning; rows that say a document is gone are kept unless the
-    /// oldest layer is among them, as they still hide older rows.
     pub fn folded(&self, io: Io<'_>, from: usize) -> Result<Vec<Entry>, Failure> {
         let layers = self.layers.get(from..).unwrap_or_default();
         let mut entries = Vec::new();

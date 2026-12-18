@@ -1,0 +1,85 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use crate::fault::Fault;
+
+const MOST_NAME: usize = 64;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Remote {
+    pub address: String,
+    pub token: String,
+    pub collection: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Folder(PathBuf),
+    Remote(Remote),
+}
+
+impl Origin {
+    #[must_use]
+    pub fn folder(&self) -> Option<&Path> {
+        match self {
+            Self::Folder(folder) => Some(folder),
+            Self::Remote(_) => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkerAt {
+    pub token: String,
+    pub address: String,
+}
+
+impl WorkerAt {
+    pub fn parse(written: &str) -> Result<Self, Fault> {
+        match written.split_once('@') {
+            Some((token, address)) if !token.is_empty() && !address.is_empty() => {
+                Ok(Self { token: token.to_owned(), address: address.to_owned() })
+            }
+            _ => Err(Fault::Refused(format!("`{written}` names no worker: write it as token@host:port"))),
+        }
+    }
+
+    #[must_use]
+    pub fn written(&self) -> String {
+        format!("{}@{}", self.token, self.address)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Config {
+    pub model: Option<PathBuf>,
+    pub worker: Option<WorkerAt>,
+    pub ranker: Option<PathBuf>,
+    pub listen: Option<String>,
+    pub token: Option<String>,
+    pub collections: BTreeMap<String, Origin>,
+}
+
+fn device(name: &str) -> bool {
+    let numbered =
+        |prefix: &str| name.strip_prefix(prefix).is_some_and(|rest| matches!(rest.as_bytes(), [b'1'..=b'9']));
+    matches!(name, "con" | "prn" | "aux" | "nul") || numbered("com") || numbered("lpt")
+}
+
+pub fn check_name(name: &str) -> Result<(), Fault> {
+    let letters = name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte));
+    let leading = name.bytes().next().is_some_and(|byte| byte.is_ascii_alphanumeric());
+    if device(name) {
+        return Err(Fault::Refused(format!(
+            "`{name}` names a device on Windows, so no store can be made for it: pick another name"
+        )));
+    }
+    if letters && leading && name.len() <= MOST_NAME {
+        Ok(())
+    } else {
+        Err(Fault::Refused(format!(
+            "`{name}` cannot name a collection: use up to {MOST_NAME} lower-case letters, digits, - and _, starting \
+             with a letter or digit"
+        )))
+    }
+}

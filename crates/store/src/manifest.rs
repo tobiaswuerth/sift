@@ -15,6 +15,7 @@ pub struct Segment {
     pub rows: u32,
     pub dead: Option<u64>,
     pub parts: Vec<Attached>,
+    pub rules: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -26,14 +27,17 @@ pub struct Manifest {
     pub segments: Vec<Segment>,
     pub catalogs: Vec<u64>,
     pub documents: u64,
-    /// The version of the rules the segments' rows were derived by; 0 for a manifest written before it was recorded.
-    pub rules: u64,
+    pub format: u64,
 }
+
+pub const FORMAT: u64 = 2;
 
 impl Manifest {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut writer = Writer::default();
+        writer.byte(0);
+        writer.number(self.format);
         writer.number(self.number);
         writer.text(&self.source);
         writer.number(self.next);
@@ -49,13 +53,13 @@ impl Manifest {
                 writer.number(u64::from(part.first));
                 writer.number(u64::from(part.rows));
             }
+            writer.number(segment.rules);
         }
         writer.number(wide(self.catalogs.len()));
         for catalog in &self.catalogs {
             writer.number(*catalog);
         }
         writer.number(self.documents);
-        writer.number(self.rules);
         let mut bytes = writer.finish();
         bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
         bytes
@@ -67,6 +71,11 @@ impl Manifest {
             return Err(Damaged);
         }
         let mut reader = Reader::new(body);
+        if body.first() != Some(&0) {
+            let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
+            return Ok(Self { number, source, next, ..Self::default() });
+        }
+        let format = reader.byte().and_then(|_| reader.number())?;
         let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
         let encoder = match reader.bytes()? {
             [] => None,
@@ -79,15 +88,14 @@ impl Manifest {
             for _ in 0..reader.number()? {
                 parts.push(Attached { id: reader.number()?, first: reader.small()?, rows: reader.small()? });
             }
-            segments.push(Segment { id, rows, dead: dead.checked_sub(1), parts });
+            segments.push(Segment { id, rows, dead: dead.checked_sub(1), parts, rules: reader.number()? });
         }
         let mut catalogs = Vec::new();
         for _ in 0..reader.number()? {
             catalogs.push(reader.number()?);
         }
         let documents = reader.number()?;
-        let rules = if reader.is_empty() { 0 } else { reader.number()? };
-        let manifest = Self { number, source, next, encoder, segments, catalogs, documents, rules };
+        let manifest = Self { number, source, next, encoder, segments, catalogs, documents, format };
         if reader.is_empty() { Ok(manifest) } else { Err(Damaged) }
     }
 

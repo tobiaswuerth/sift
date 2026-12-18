@@ -11,12 +11,12 @@ use sift_core::time::{Clock, Moment};
 use crate::pool::{Bulk, Signal};
 use crate::stage::Stages;
 
-pub type Run<T> = Box<dyn Fn(T, &mut Emit<T>) + Send + Sync>;
+pub type Step<T> = Box<dyn Fn(T, &mut Emit<T>) + Send + Sync>;
 
 pub type Fits<'a, T> = &'a dyn Fn(&[(T, u64)], &(T, u64)) -> bool;
 
 pub enum By<T> {
-    Pool(Run<T>),
+    Pool(Step<T>),
     Lease,
 }
 
@@ -58,7 +58,7 @@ pub struct Tally {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Report {
+pub struct StageReport {
     pub name: &'static str,
     pub tally: Tally,
 }
@@ -71,7 +71,6 @@ pub struct Chain<T> {
     signal: Arc<Signal>,
     clock: Arc<dyn Clock>,
     halted: AtomicBool,
-    /// Why a stage unwound, which halted the chain.
     broken: Mutex<Option<String>>,
 }
 
@@ -94,7 +93,7 @@ impl<T: Send> Chain<T> {
     pub fn feed(&self, place: usize, item: T, weight: u64) {
         let mut stages = locked(&self.stages);
         stages.queue(place, kept(&self.halted, vec![(item, weight)]));
-        self.changed(stages);
+        self.notify(stages);
     }
 
     pub fn halt(&self) {
@@ -102,13 +101,12 @@ impl<T: Send> Chain<T> {
         self.halted.store(true, Ordering::SeqCst);
         for place in 0..self.specs.len() {
             if !stages.take(place, &|_, _| true).is_empty() {
-                stages.ended(place, 0, Duration::ZERO);
+                stages.end(place, 0, Duration::ZERO);
             }
         }
-        self.changed(stages);
+        self.notify(stages);
     }
 
-    /// Why a stage unwound, if one did: the chain was halted then.
     pub fn broken(&self) -> Option<String> {
         locked(&self.broken).clone()
     }
@@ -121,10 +119,10 @@ impl<T: Send> Chain<T> {
         waited(&self.dry, stages, most).idle()
     }
 
-    pub fn report(&self) -> Vec<Report> {
+    pub fn report(&self) -> Vec<StageReport> {
         let mut stages = locked(&self.stages);
         stages.settle(self.clock.now());
-        self.specs.iter().zip(stages.tallies()).map(|(spec, tally)| Report { name: spec.name, tally }).collect()
+        self.specs.iter().zip(stages.tallies()).map(|(spec, tally)| StageReport { name: spec.name, tally }).collect()
     }
 
     #[must_use]
@@ -145,7 +143,7 @@ impl<T: Send> Chain<T> {
         Some(Lease { chain: Arc::clone(self), place, units, started })
     }
 
-    fn taken(&self) -> Option<(usize, &Run<T>, T, bool)> {
+    fn taken(&self) -> Option<(usize, &Step<T>, T, bool)> {
         let mut stages = locked(&self.stages);
         let runs = self.specs.iter().enumerate().rev().filter_map(|(place, spec)| match &spec.by {
             By::Pool(run) => Some((place, run)),
@@ -158,7 +156,7 @@ impl<T: Send> Chain<T> {
         Some((place, run, item, crowded))
     }
 
-    fn changed(&self, mut stages: MutexGuard<'_, Stages<T>>) {
+    fn notify(&self, mut stages: MutexGuard<'_, Stages<T>>) {
         stages.settle(self.clock.now());
         if stages.idle() {
             self.dry.notify_all();
@@ -168,12 +166,12 @@ impl<T: Send> Chain<T> {
         self.signal.stir();
     }
 
-    fn returned(&self, place: usize, units: u64, emit: Emit<T>, spent: Duration) {
+    fn give_back(&self, place: usize, units: u64, emit: Emit<T>, spent: Duration) {
         let mut stages = locked(&self.stages);
         stages.queue(place, kept(&self.halted, emit.again));
         stages.queue(place + 1, kept(&self.halted, emit.next));
-        stages.ended(place, units, spent);
-        self.changed(stages);
+        stages.end(place, units, spent);
+        self.notify(stages);
     }
 }
 
@@ -184,14 +182,12 @@ impl<T: Send> Bulk for Chain<T> {
         };
         let started = self.clock.now();
         let mut emit = Emit { next: Vec::new(), again: Vec::new(), crowded };
-        // A stage that unwinds (a library's panic) halts the chain with its reason, rather than losing its unit and
-        // the pool's thread and leaving the chain never dry.
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| run(item, &mut emit))) {
             locked(&self.broken).get_or_insert_with(|| said(payload.as_ref()));
             emit = Emit { next: Vec::new(), again: Vec::new(), crowded };
             self.halt();
         }
-        self.returned(place, 1, emit, self.clock.now().since(started));
+        self.give_back(place, 1, emit, self.clock.now().since(started));
         true
     }
 }
@@ -209,10 +205,10 @@ impl<T: Send> Lease<T> {
         &self.units
     }
 
-    pub fn done(mut self, next: Vec<(T, u64)>) {
+    pub fn finish(mut self, next: Vec<(T, u64)>) {
         let units = wide(std::mem::take(&mut self.units).len());
         let spent = self.chain.clock.now().since(self.started);
-        self.chain.returned(self.place, units, Emit { next, again: Vec::new(), crowded: false }, spent);
+        self.chain.give_back(self.place, units, Emit { next, again: Vec::new(), crowded: false }, spent);
     }
 }
 
@@ -221,19 +217,17 @@ impl<T: Send> Drop for Lease<T> {
         if !self.units.is_empty() {
             let mut stages = locked(&self.chain.stages);
             stages.requeue(self.place, kept(&self.chain.halted, std::mem::take(&mut self.units)));
-            stages.ended(self.place, 0, Duration::ZERO);
-            self.chain.changed(stages);
+            stages.end(self.place, 0, Duration::ZERO);
+            self.chain.notify(stages);
         }
     }
 }
 
-/// What a panic said, where it said it as text.
 pub(crate) fn said(payload: &(dyn Any + Send)) -> String {
     let text = payload.downcast_ref::<&str>().map(|text| (*text).to_owned());
     text.or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "it gave no reason".to_owned())
 }
 
-/// The units given, or none once the chain is halted.
 fn kept<T>(halted: &AtomicBool, units: Vec<(T, u64)>) -> Vec<(T, u64)> {
     if halted.load(Ordering::SeqCst) { Vec::new() } else { units }
 }

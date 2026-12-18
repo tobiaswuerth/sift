@@ -1,48 +1,64 @@
 use std::error::Error;
+use std::ffi::OsString;
 use std::io::Write;
 use std::path::{PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
+use sift_encode::worker::Program;
+use sift_engine::call::Call;
+use sift_engine::config::{Config, Origin, Remote, WorkerAt, check_name};
+use sift_engine::engine::{Engine, Options};
+use sift_engine::fault::Fault;
+use sift_engine::home::Home;
+use sift_engine::model::MODEL_LOADING;
 use sift_model::package::Package;
 use sift_sched::pool::cores;
-use sift_serve::call::Call;
 use sift_serve::client::Caller;
-use sift_serve::door::token;
-use sift_serve::engine::{Engine, Options};
-use sift_serve::home::{Config, Home, Remote, Source, named};
+use sift_serve::far::HttpFar;
 use sift_serve::host::Host;
-use sift_serve::json::{object, pretty};
+use sift_serve::json::{object, shown};
+use sift_serve::token::token;
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
 
+use crate::start::starter;
+
 const DEADLINE: Duration = Duration::from_millis(100);
-const ALONE: Duration = Duration::from_secs(1);
-const LOADING: Duration = Duration::from_secs(600);
-const RESTING: Duration = Duration::from_secs(3600);
+const UPKEEP: Duration = Duration::from_secs(5);
+
+pub(crate) struct Outcome {
+    pub(crate) text: String,
+    pub(crate) whole: bool,
+}
+
+impl Outcome {
+    pub(crate) const fn whole(text: String) -> Self {
+        Self { text, whole: true }
+    }
+}
+
+pub(crate) struct Adding {
+    pub(crate) name: String,
+    pub(crate) folder: Option<PathBuf>,
+    pub(crate) remote: Option<String>,
+    pub(crate) token: Option<String>,
+    pub(crate) collection: Option<String>,
+}
 
 pub(crate) enum Change {
-    Add {
-        name: String,
-        folder: Option<PathBuf>,
-        remote: Option<String>,
-        token: Option<String>,
-        collection: Option<String>,
-    },
-    Remove {
-        name: String,
-    },
-    Model {
-        folder: Option<PathBuf>,
-        worker: Option<String>,
-        none: bool,
-    },
-    Door {
-        listen: Option<String>,
-        off: bool,
-    },
+    Add(Adding),
+    Remove { name: String },
+    Model { folder: Option<PathBuf>, worker: Option<String>, none: bool },
+    Ranker { folder: Option<PathBuf> },
+    Door { listen: Option<String>, off: bool },
+}
+
+struct Fitting {
+    folder: PathBuf,
+    width: u32,
 }
 
 pub(crate) fn home_folder(given: Option<PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
@@ -63,68 +79,79 @@ fn data_folder() -> Option<PathBuf> {
     std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or(shared)
 }
 
-pub(crate) fn options(hosting: bool) -> Result<Options, Box<dyn Error>> {
-    let program = std::env::current_exe()?.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
-    let (deadline, patience) = if hosting { (DEADLINE, Duration::ZERO) } else { (ALONE, LOADING) };
-    Ok(Options { program, deadline, patience, threads: cores() })
+fn libraries() -> Result<Option<OsString>, std::env::JoinPathsError> {
+    let Some(toolkit) = std::env::var_os("CUDA_PATH").map(PathBuf::from) else { return Ok(None) };
+    let held = std::env::var_os("PATH");
+    let folders = [toolkit.join("bin").join("x64"), toolkit.join("bin")].into_iter();
+    std::env::join_paths(folders.chain(held.iter().flat_map(std::env::split_paths))).map(Some)
 }
 
-pub(crate) fn changed(home: &Home, change: Change) -> Result<(String, bool), Box<dyn Error>> {
-    let shown = match change {
-        Change::Remove { name } => return removed(home, &name),
+fn options() -> Result<Options, Box<dyn Error>> {
+    let path = std::env::current_exe()?.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
+    Ok(Options { program: Program { path, libraries: libraries()? }, deadline: DEADLINE, threads: cores() })
+}
+
+pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Error>> {
+    let text = match change {
+        Change::Remove { name } => remove(home, &name)?,
         Change::Model { folder, worker, none } => {
-            // The package is opened before the configuration is locked: opening it may take long.
-            let package = folder.filter(|_| !none).map(|folder| packaged(home, folder)).transpose()?;
-            home.changing(|config| Ok(modelled(config, package, worker)))?
+            let fitting = folder.filter(|_| !none).map(|folder| fitting(home, folder, false)).transpose()?;
+            let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
+            home.change(|config| Ok(modelled(config, fitting, worker)))?
         }
-        Change::Add { name, folder, remote, token, collection } => home.changing(|config| {
-            added(home, config, &name, (folder, remote, token, collection)).map_err(|error| error.to_string())
-        })?,
-        Change::Door { listen, off } => {
-            home.changing(|config| opened(config, listen.filter(|_| !off)).map_err(|error| error.to_string()))?
+        Change::Ranker { folder } => {
+            let fitting = folder.map(|folder| fitting(home, folder, true)).transpose()?;
+            home.change(|config| {
+                config.ranker = fitting.map(|fitting| fitting.folder);
+                let folder = config.ranker.as_ref().map(|folder| folder.to_string_lossy().into_owned());
+                Ok(object(&[("ranker", folder.as_deref())]))
+            })?
         }
+        Change::Add(adding) => home.change(|config| add(home, config, adding))?,
+        Change::Door { listen, off } => home.change(|config| open(config, listen.filter(|_| !off)))?,
     };
-    Ok((shown, true))
+    Ok(Outcome::whole(text))
 }
 
-type Given = (Option<PathBuf>, Option<String>, Option<String>, Option<String>);
-
-fn added(home: &Home, config: &mut Config, name: &str, given: Given) -> Result<String, Box<dyn Error>> {
-    named(name)?;
-    if config.collections.contains_key(name) {
-        return Err(format!("a collection `{name}` exists already: remove it first, or pick another name").into());
+fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault> {
+    let name = adding.name;
+    check_name(&name)?;
+    if config.collections.contains_key(&name) {
+        return Err(Fault::Refused(format!(
+            "a collection `{name}` exists already: remove it first, or pick another name"
+        )));
     }
-    if home.stores()?.iter().any(|store| store == name) {
-        cleared(home, name)?;
+    if home.stores()?.contains(&name) {
+        clear(home, &name)?;
     }
-    let source = match given {
-        (Some(folder), None, None, None) => {
-            let folder = absolute(folder)?;
+    let origin = match (adding.folder, adding.remote, adding.token) {
+        (Some(folder), None, None) if adding.collection.is_none() => {
+            let folder = absolute(folder).map_err(Fault::refused)?;
             Folder::present(&folder)?;
             Folder::apart(&folder, &home.folder)?;
-            Source::Folder(folder)
+            Origin::Folder(folder)
         }
-        (None, Some(remote), Some(token), collection) => {
-            let address = address(&remote).map(|()| remote)?;
-            let collection = collection.unwrap_or_else(|| name.to_owned());
-            named(&collection)?;
-            Source::Remote(Remote { address, token, collection })
+        (None, Some(remote), Some(token)) => {
+            address(&remote)?;
+            let collection = adding.collection.unwrap_or_else(|| name.clone());
+            check_name(&collection)?;
+            Origin::Remote(Remote { address: remote, token, collection })
         }
-        _ => return Err("give a FOLDER, or --remote HOST:PORT with --token TOKEN".into()),
+        _ => return Err(Fault::Refused("give a FOLDER, or --remote HOST:PORT with --token TOKEN".to_owned())),
     };
-    let from = match &source {
-        Source::Folder(folder) => folder.to_string_lossy().into_owned(),
-        Source::Remote(remote) => format!("{} at {}", remote.collection, remote.address),
+    let from = match &origin {
+        Origin::Folder(folder) => folder.to_string_lossy().into_owned(),
+        Origin::Remote(remote) => format!("{} at {}", remote.collection, remote.address),
     };
-    config.collections.insert(name.to_owned(), source);
-    Ok(object(&[("added", Some(name)), ("source", Some(&from)), ("next", Some(&format!("sift sync {name}")))]))
+    let next = format!("sift sync {name}");
+    config.collections.insert(name.clone(), origin);
+    Ok(object(&[("added", Some(&name)), ("source", Some(&from)), ("next", Some(&next))]))
 }
 
-/// Removes a collection from the configuration, then erases its store when no engine holds the home; the store of
-/// a collection still named would be lost, so the configuration is written first.
-fn removed(home: &Home, name: &str) -> Result<(String, bool), Box<dyn Error>> {
-    home.changing(|config| {
-        config.collections.remove(name).map(|_| ()).ok_or_else(|| format!("there is no collection `{name}`"))
+fn remove(home: &Home, name: &str) -> Result<String, Fault> {
+    home.change(|config| {
+        let known = config.collections.remove(name);
+        known.map(drop).ok_or_else(|| Fault::Refused(format!("there is no collection `{name}`")))
     })?;
     let erased = match Lock::hold(&home.folder) {
         Err(Failure::Owned(_)) => "when the running engine starts next",
@@ -134,52 +161,58 @@ fn removed(home: &Home, name: &str) -> Result<(String, bool), Box<dyn Error>> {
             "now"
         }
     };
-    Ok((object(&[("removed", Some(name)), ("store_erased", Some(erased))]), true))
+    Ok(object(&[("removed", Some(name)), ("store_erased", Some(erased))]))
 }
 
-/// Erases the store a removed collection left, before a new collection takes its name; refused while a running
-/// engine holds the home, which still serves the old store.
-fn cleared(home: &Home, name: &str) -> Result<(), Box<dyn Error>> {
+fn clear(home: &Home, name: &str) -> Result<(), Fault> {
     match Lock::hold(&home.folder) {
-        Err(Failure::Owned(_)) => Err(format!(
+        Err(Failure::Owned(_)) => Err(Fault::Refused(format!(
             "the store of a collection `{name}` removed earlier is still held by the running engine: run `sift stop` \
              first, or pick another name"
-        )
-        .into()),
+        ))),
         held => {
             let _lock = held?;
-            Ok(home.erase(name)?)
+            home.erase(name)
         }
     }
 }
 
-/// The model package of a folder, checked: its width tells that it encodes.
-fn packaged(home: &Home, folder: PathBuf) -> Result<(PathBuf, u32), Box<dyn Error>> {
-    let folder = absolute(folder)?;
-    let package = Package::open(home.files.as_ref(), &folder, Deadline::within(home.clock.as_ref(), LOADING))?;
-    Ok((folder, package.recipe.width))
+fn fitting(home: &Home, folder: PathBuf, ranks: bool) -> Result<Fitting, Fault> {
+    let folder = absolute(folder).map_err(Fault::refused)?;
+    let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
+    let package = Package::open(home.files.as_ref(), &folder, deadline)?;
+    match (package.recipe.ranks, ranks) {
+        (true, false) => {
+            Err(Fault::Refused("this model ranks and does not encode: set it with `sift ranker FOLDER`".to_owned()))
+        }
+        (false, true) => {
+            Err(Fault::Refused("this model encodes and does not rank: set it with `sift model FOLDER`".to_owned()))
+        }
+        _ => Ok(Fitting { folder, width: package.recipe.width }),
+    }
 }
 
-fn modelled(config: &mut Config, package: Option<(PathBuf, u32)>, worker: Option<String>) -> String {
-    let Some((folder, width)) = package else {
+fn modelled(config: &mut Config, fitting: Option<Fitting>, worker: Option<WorkerAt>) -> String {
+    let Some(Fitting { folder, width }) = fitting else {
         config.model = None;
         config.worker = None;
         return object(&[("model", None)]);
     };
-    config.model = Some(folder.clone());
+    let (shown, width) = (folder.to_string_lossy().into_owned(), width.to_string());
+    let address = worker.as_ref().map(|worker| worker.address.clone());
+    config.model = Some(folder);
     config.worker = worker;
-    let width = width.to_string();
-    object(&[("model", Some(&folder.to_string_lossy())), ("width", Some(&width)), ("worker", config.worker.as_deref())])
+    object(&[("model", Some(&shown)), ("width", Some(&width)), ("worker", address.as_deref())])
 }
 
-/// Refuses what cannot be a door's address: a host or IP address and a port, as `HOST:PORT`.
-fn address(given: &str) -> Result<(), Box<dyn Error>> {
+fn address(given: &str) -> Result<(), Fault> {
     let port =
         given.rsplit_once(':').filter(|(host, _)| !host.is_empty()).and_then(|(_, port)| port.parse::<u16>().ok());
-    port.map(|_| ()).ok_or_else(|| format!("`{given}` is no address: write HOST:PORT, as 127.0.0.1:7461").into())
+    let unreadable = || Fault::Refused(format!("`{given}` is no address: write HOST:PORT, as 127.0.0.1:7461"));
+    port.map(drop).ok_or_else(unreadable)
 }
 
-fn opened(config: &mut Config, listen: Option<String>) -> Result<String, Box<dyn Error>> {
+fn open(config: &mut Config, listen: Option<String>) -> Result<String, Fault> {
     match listen {
         None => {
             config.listen = None;
@@ -195,24 +228,25 @@ fn opened(config: &mut Config, listen: Option<String>) -> Result<String, Box<dyn
     Ok(object(&[("listen", config.listen.as_deref()), ("token", config.token.as_deref()), ("next", next)]))
 }
 
-pub(crate) fn served(home: &Home) -> Result<(String, bool), Box<dyn Error>> {
-    let engine = Arc::new(Engine::open(home.clone(), options(true)?)?);
-    engine.halt.serve();
+pub(crate) fn serve(home: &Home, idle: Option<Duration>) -> Result<Outcome, Box<dyn Error>> {
+    let far = Arc::new(HttpFar::new(Arc::clone(&home.clock)));
+    let engine = Arc::new(Engine::open(home.clone(), options()?, far)?);
     let host = Host::open(&engine)?;
     let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());
     let folder = home.folder.display();
     writeln!(std::io::stderr(), "sift: serving {folder}; network door {network}; stop with `sift stop`").ok();
-    while !engine.halt.asked(RESTING) {}
+    while !engine.halt.asked(UPKEEP) && idle.is_none_or(|idle| engine.idle() < idle) {
+        engine.rest();
+    }
     drop(host);
-    Ok((object(&[("stopped", Some(&folder.to_string()))]), true))
+    Ok(Outcome::whole(object(&[("stopped", Some(&folder.to_string()))])))
 }
 
-/// Stops the engine `sift serve` runs for the home, if one runs; never starts one.
-pub(crate) fn stopped(home: Home) -> Result<(String, bool), Box<dyn Error>> {
+pub(crate) fn stop(home: Home) -> Result<Outcome, Box<dyn Error>> {
     let folder = home.folder.display().to_string();
-    let caller = Caller::new(home, options(false)?);
-    Ok(match caller.reach(&Call::Stop)? {
-        Some(answered) => (pretty(&answered), true),
-        None => (object(&[("stopping", None), ("why", Some(&format!("no engine runs for {folder}")))]), true),
-    })
+    let caller = Caller::new(home, starter()?);
+    Ok(Outcome::whole(match caller.reach(&Call::Stop)? {
+        Some(reply) => shown(&reply),
+        None => object(&[("stopping", None), ("why", Some(&format!("no engine runs for {folder}")))]),
+    }))
 }

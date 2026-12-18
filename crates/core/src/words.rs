@@ -32,7 +32,6 @@ pub fn starts(text: &str) -> Vec<usize> {
     text.unicode_word_indices().map(|(start, _)| start).collect()
 }
 
-/// The words of a text as written, neither folded nor split.
 pub fn written(text: &str) -> impl Iterator<Item = &str> {
     text.unicode_words()
 }
@@ -67,8 +66,6 @@ pub fn apart(one: &str, other: &str) -> usize {
 }
 
 #[must_use]
-/// A word as compared: compatibility forms decomposed (fullwidth letters, ligatures), accents and invisible marks
-/// (soft hyphens, zero-width joiners) dropped, case folded as Unicode folds it (`ß` is `ss`, a final `ς` is `σ`).
 pub fn folded(word: &str) -> String {
     let shown = |letter: &char| !is_combining_mark(*letter) && !INVISIBLE.contains(letter);
     let mut folded = String::with_capacity(word.len());
@@ -84,7 +81,6 @@ pub fn folded(word: &str) -> String {
 
 const INVISIBLE: [char; 6] = ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}'];
 
-/// A text in its composed and its decomposed form, as file names come in either.
 #[must_use]
 pub fn forms(text: &str) -> [String; 2] {
     [text.nfc().collect(), text.nfd().collect()]

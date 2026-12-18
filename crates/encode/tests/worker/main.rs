@@ -287,7 +287,6 @@ fn an_answer_that_is_no_message_is_refused_with_what_was_wrong() -> Tested {
 #[test]
 fn a_program_that_is_no_worker_is_ended_and_the_start_says_so() -> Tested {
     let (_folder, package) = opened(None)?;
-    // The test program itself is no worker: it refuses the arguments a worker takes and says nothing a worker would.
     let program = std::env::current_exe()?;
     let message = Worker::start(&program, &package, PATIENCE).err().ok_or("an error")?;
     assert_eq!(message, "the model worker ended without an answer: run it by hand to see why");

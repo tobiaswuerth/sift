@@ -23,7 +23,6 @@ pub(crate) fn home_in(folder: &std::path::Path) -> Home {
     Home::new(folder, Arc::new(Disk::new(Arc::clone(&clock))), clock)
 }
 
-/// A collection `docs` of the given files, synced, behind a host.
 pub(crate) struct Filed {
     _host: Host,
     _engine: Arc<Engine>,

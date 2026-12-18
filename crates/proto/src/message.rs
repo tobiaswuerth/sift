@@ -15,7 +15,7 @@ pub struct Model {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Call {
+pub struct Ticket {
     pub id: u64,
     pub urgent: bool,
     pub budget_ms: u32,
@@ -25,9 +25,9 @@ pub struct Call {
 pub enum Message {
     Hello { version: u32, token: String },
     Ready(Model),
-    Encode { call: Call, rows: Vec<Vec<u32>> },
+    Encode { call: Ticket, rows: Vec<Vec<u32>> },
     Vectors { id: u64, width: u32, values: Vec<f32> },
-    Rank { call: Call, pairs: Vec<Vec<u32>> },
+    Rank { call: Ticket, pairs: Vec<Vec<u32>> },
     Scores { id: u64, values: Vec<f32> },
     Failed { id: u64, reason: String },
     Bye,
@@ -52,14 +52,14 @@ impl Message {
                 writer.byte(u8::from(model.ranks));
                 writer.text(&model.device);
             }
-            Self::Encode { call, rows } => asked(&mut writer, 3, *call, rows),
+            Self::Encode { call, rows } => write_call(&mut writer, 3, *call, rows),
             Self::Vectors { id, width, values } => {
                 writer.byte(4);
                 writer.number(*id);
                 writer.number(u64::from(*width));
                 floats(&mut writer, values);
             }
-            Self::Rank { call, pairs } => asked(&mut writer, 5, *call, pairs),
+            Self::Rank { call, pairs } => write_call(&mut writer, 5, *call, pairs),
             Self::Scores { id, values } => {
                 writer.byte(6);
                 writer.number(*id);
@@ -99,7 +99,7 @@ impl Message {
     }
 }
 
-fn asked(writer: &mut Writer, kind: u8, call: Call, rows: &[Vec<u32>]) {
+fn write_call(writer: &mut Writer, kind: u8, call: Ticket, rows: &[Vec<u32>]) {
     writer.byte(kind);
     writer.number(call.id);
     writer.byte(u8::from(call.urgent));
@@ -131,8 +131,8 @@ fn hash(reader: &mut Reader<'_>) -> Result<ContentHash, Damaged> {
     <[u8; 32]>::try_from(reader.raw(32)?).map(ContentHash::from_bytes).map_err(|_| Damaged)
 }
 
-fn call(reader: &mut Reader<'_>) -> Result<Call, Damaged> {
-    Ok(Call { id: reader.number()?, urgent: flag(reader)?, budget_ms: reader.small()? })
+fn call(reader: &mut Reader<'_>) -> Result<Ticket, Damaged> {
+    Ok(Ticket { id: reader.number()?, urgent: flag(reader)?, budget_ms: reader.small()? })
 }
 
 fn rows(reader: &mut Reader<'_>) -> Result<Vec<Vec<u32>>, Damaged> {

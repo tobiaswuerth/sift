@@ -2,7 +2,6 @@ use sift_core::markup::{markdown, plain, titled};
 use sift_core::passages::{Policy, cut};
 use sift_core::text::Converted;
 
-/// The text of each passage; together they are the whole text.
 fn pieces(converted: &Converted, target: u32, most: u32) -> Result<Vec<&str>, String> {
     let policy = Policy::new(target, most).ok_or("a policy")?;
     let cuts = cut(converted, policy);

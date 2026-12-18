@@ -29,7 +29,6 @@ fn block(writer: &mut Writer, (first, start, length, ordinal): (&str, u64, u64, 
     writer.number(ordinal);
 }
 
-/// A catalog file of these rows and blocks whose path sieve answers "maybe" for every path.
 fn forged(rows: &[u8], blocks: &[u8]) -> Vec<u8> {
     sieved(rows, blocks, &[u8::MAX; 8])
 }
@@ -51,7 +50,6 @@ fn a_path_sieve_of_no_whole_word_is_damaged() {
     assert_eq!(opened(&sieved(&[], &blocks, &[0; 16]), |_, _| Ok(())), Ok(()));
 }
 
-/// What `then` makes of the catalog of one layer whose file holds `bytes`.
 fn opened<T>(bytes: &[u8], then: impl FnOnce(&Catalog, Io<'_>) -> Result<T, Failure>) -> Result<T, Failure> {
     let clock = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
@@ -119,7 +117,6 @@ fn blocks_past_the_rows_and_heads_past_the_contents_are_damaged() {
     assert_eq!(opened(&packed(&sections), |_, _| Ok(())), Err(damaged()));
 }
 
-/// A catalog file of one block holding `rows`, whose contents section holds `contents` under one head.
 fn held(rows: &[u8], contents: &[u8]) -> Vec<u8> {
     let counts = written(|writer| writer.number(1));
     let blocks = written(|writer| {

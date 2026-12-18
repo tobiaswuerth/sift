@@ -9,7 +9,6 @@ use sift_testkit::wire::Shared;
 use crate::common::{Tested, at, options};
 use crate::shelf::{DOC, home_in};
 
-/// The messages of each batch of lines, run one after another on one caller (the calls of a batch run together).
 fn session(batches: &[Vec<String>]) -> Result<Vec<Vec<Value>>, Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     let data = dir.path().join("data");

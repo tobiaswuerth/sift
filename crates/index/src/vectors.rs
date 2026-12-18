@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::path::Path;
 
-use sift_core::num::{at, rounded, thin, wide};
+use sift_core::num::{at, rounded, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_store::container::{Container, packed};
 use sift_store::failure::Failure;
@@ -33,20 +33,25 @@ pub fn alike(query: &[f32], code: &[i8]) -> f32 {
     dot / size.sqrt().max(f32::MIN_POSITIVE)
 }
 
-#[must_use]
-pub fn vectored(first: u32, width: u32, vectors: &[Vec<f32>]) -> Vec<u8> {
-    let signs: Vec<u8> = vectors.iter().flat_map(|vector| bits(vector)).collect();
-    let codes: Vec<u8> = vectors.iter().flat_map(|vector| code(vector)).map(i8::cast_unsigned).collect();
-    coded(first, (thin(vectors.len()), width), &signs, &codes)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Extent {
+    pub first: u32,
+    pub rows: u32,
+    pub width: u32,
 }
 
 #[must_use]
-pub fn coded(first: u32, (rows, width): (u32, u32), signs: &[u8], codes: &[u8]) -> Vec<u8> {
+pub fn coded(span: Extent, signs: &[u8], codes: &[u8]) -> Vec<u8> {
+    packed(&[("head", &head(span)), ("bits", signs), ("codes", codes)])
+}
+
+#[must_use]
+pub fn head(span: Extent) -> Vec<u8> {
     let mut head = Writer::default();
-    for number in [first, rows, width] {
+    for number in [span.first, span.rows, span.width] {
         head.number(u64::from(number));
     }
-    packed(&[("head", &head.finish()), ("bits", signs), ("codes", codes)])
+    head.finish()
 }
 
 pub struct Vectors {
@@ -77,9 +82,9 @@ impl Vectors {
         self.container.read(io, "bits", u64::from(rows.start) * stride..u64::from(rows.end) * stride)
     }
 
-    /// Every row's sign bits and codes, as stored.
-    pub fn whole(&self, io: Io<'_>) -> Result<(Vec<u8>, Vec<u8>), Failure> {
-        Ok((self.container.whole(io, "bits")?, self.container.whole(io, "codes")?))
+    pub fn codes(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<u8>, Failure> {
+        let width = u64::from(self.width);
+        self.container.read(io, "codes", u64::from(rows.start) * width..u64::from(rows.end) * width)
     }
 
     pub fn code(&self, io: Io<'_>, row: u32) -> Result<Vec<i8>, Failure> {

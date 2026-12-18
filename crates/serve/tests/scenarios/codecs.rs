@@ -5,7 +5,6 @@ use sift_serve::json::{faulted, object, pretty};
 
 use crate::common::{Hosted, Tested, at, json};
 
-/// The status and the error text of a call to the hosted engine.
 fn posted(hosted: &Hosted, call: &str, body: &str) -> Result<(u16, String), Box<dyn std::error::Error>> {
     let answer = hosted.post(&format!("/v1/{call}"), body)?;
     Ok((answer.status, at(&json(&answer.body)?, "/error")))

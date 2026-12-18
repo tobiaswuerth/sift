@@ -14,7 +14,6 @@ const START: Duration = Duration::from_secs(8);
 struct Serving(RefCell<Child>, PathBuf);
 
 impl Serving {
-    /// Stops the engine with `sift stop` and waits for `sift serve` to end; whether it ended in time.
     fn stopped(&self) -> Result<Option<ExitStatus>, Box<dyn std::error::Error>> {
         sift(&self.1, &["stop"])?;
         let started = Instant::now();

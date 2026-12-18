@@ -15,7 +15,6 @@ enum Phase {
 
 struct Stage<T> {
     queue: VecDeque<(T, u64)>,
-    /// Taken by leases: a lease starts at the oldest unit and goes on with those nearest its weight.
     leased: bool,
     weight: u64,
     room: u64,
@@ -81,7 +80,7 @@ impl<T> Stages<T> {
         taken
     }
 
-    pub(crate) fn ended(&mut self, place: usize, units: u64, spent: Duration) {
+    pub(crate) fn end(&mut self, place: usize, units: u64, spent: Duration) {
         for stage in self.0.iter_mut().skip(place).take(1) {
             stage.running -= 1;
             stage.tally.units += units;
@@ -118,9 +117,6 @@ impl<T> Stages<T> {
     }
 }
 
-/// What a lease takes: the oldest unit, then the others by how near their weight is to its (the older first among
-/// equals) while they fit. A batch of token rows costs its count times its longest row, so units of like weight waste
-/// least; the oldest always leaves, so none waits for ever behind units nearer one another. The rest keep their order.
 fn nearest<T>(queue: &mut VecDeque<(T, u64)>, fits: Fits<'_, T>) -> Vec<(T, u64)> {
     let anchor = queue.front().map_or(0, |(_, weight)| *weight);
     let mut held: Vec<Option<(T, u64)>> = queue.drain(..).map(Some).collect();

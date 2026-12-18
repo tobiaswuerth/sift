@@ -1,0 +1,71 @@
+use std::fmt;
+
+use sift_encode::WorkerFault;
+use sift_model::package::Unfit;
+use sift_search::answer::Refusal;
+use sift_store::failure::Failure;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fault {
+    Refused(String),
+    Failed(String),
+    Unreachable(String),
+}
+
+impl Fault {
+    pub fn refused(reason: impl fmt::Display) -> Self {
+        Self::Refused(reason.to_string())
+    }
+
+    pub fn failed(reason: impl fmt::Display) -> Self {
+        Self::Failed(reason.to_string())
+    }
+
+    #[must_use]
+    pub fn at(self, place: impl fmt::Display) -> Self {
+        match self {
+            Self::Refused(reason) => Self::Refused(format!("{place}: {reason}")),
+            Self::Failed(reason) => Self::Failed(format!("{place}: {reason}")),
+            Self::Unreachable(reason) => Self::Unreachable(format!("{place}: {reason}")),
+        }
+    }
+}
+
+impl fmt::Display for Fault {
+    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (Self::Refused(reason) | Self::Failed(reason) | Self::Unreachable(reason)) = self;
+        shown.write_str(reason)
+    }
+}
+
+impl std::error::Error for Fault {}
+
+impl From<Failure> for Fault {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Refused { .. } => Self::Refused(failure.to_string()),
+            _ => Self::Failed(failure.to_string()),
+        }
+    }
+}
+
+impl From<WorkerFault> for Fault {
+    fn from(fault: WorkerFault) -> Self {
+        Self::Failed(fault.to_string())
+    }
+}
+
+impl From<Refusal> for Fault {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Store(failure) => failure.into(),
+            asked => Self::Refused(asked.to_string()),
+        }
+    }
+}
+
+impl From<Unfit> for Fault {
+    fn from(unfit: Unfit) -> Self {
+        Self::Refused(unfit.to_string())
+    }
+}

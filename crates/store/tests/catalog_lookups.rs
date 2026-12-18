@@ -24,7 +24,6 @@ fn held(path: String, number: u64) -> Entry {
     Entry { path, state: State::Held { size: 1, changed: 1, content } }
 }
 
-/// One large layer of `old/…` paths under four small layers of other paths, opened without a block cache.
 fn layered(files: &Memory, deadline: Deadline, cache: &Cache) -> Result<Catalog, Box<dyn std::error::Error>> {
     let folder = Path::new(FOLDER);
     let old: Vec<Entry> = (0..OLD).map(|number| held(format!("old/{number:04}"), number)).collect();
@@ -50,7 +49,6 @@ fn a_lookup_reads_a_block_only_of_the_layer_that_holds_the_path() -> Tested {
         assert_eq!(catalog.get(io, &path)?, Some(held(path.clone(), number)));
     }
     let read = files.reads() - before;
-    // One block of the old layer each, and a few more where a newer layer's filter answers maybe.
     assert!((LOOKUPS..LOOKUPS + LOOKUPS / 10).contains(&read), "{read} reads for {LOOKUPS} lookups");
     Ok(())
 }

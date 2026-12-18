@@ -38,7 +38,6 @@ fn synced(docs: usize) -> Result<(Kit, u64), Box<dyn std::error::Error>> {
     Ok((kit, passages))
 }
 
-/// The rows with vectors and all rows; fails unless each segment's vectors are a run from its first row.
 fn held(kit: &Kit) -> (u64, u64) {
     let snapshot = kit.collection.snapshot();
     let (mut vectors, mut rows) = (0, 0);
