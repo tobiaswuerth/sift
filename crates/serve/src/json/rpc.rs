@@ -15,6 +15,7 @@ const INSTRUCTIONS: &str = "Search and read the owner's indexed documents. `sear
 meaning together and cites them as collection/path:first-last; `read` returns exactly those lines. Search before \
 answering from memory; give several phrasings at once; cite pointers.";
 
+#[derive(Clone)]
 pub(crate) struct Id(Value);
 
 pub(crate) enum Incoming {
@@ -27,7 +28,7 @@ pub(crate) enum Incoming {
     Unsupported(Id, String),
     Quiet,
     Garbled(String),
-    Invalid(String),
+    Invalid(Id, String),
 }
 
 pub(crate) fn incoming(line: &str) -> Incoming {
@@ -35,18 +36,24 @@ pub(crate) fn incoming(line: &str) -> Incoming {
         return Incoming::Garbled("the line is not JSON".to_owned());
     };
     if value.is_array() {
-        return Incoming::Invalid("batches are not taken: send one message a line".to_owned());
+        return Incoming::Invalid(Id(Value::Null), "batches are not taken: send one message a line".to_owned());
+    }
+    // An invalid request is answered with its id where one can be read, else with none.
+    let readable = value.get("id").filter(|id| id.is_string() || id.is_number()).cloned().map(Id);
+    let named = || readable.clone().unwrap_or(Id(Value::Null));
+    if value.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return Incoming::Invalid(named(), "`jsonrpc` must be \"2.0\"".to_owned());
     }
     let Some(method) = value.get("method").and_then(Value::as_str) else {
         // A response to a request of ours (there are none) is let be; anything else is no message at all.
         let response = value.get("id").is_some() && (value.get("result").is_some() || value.get("error").is_some());
-        return if response { Incoming::Quiet } else { Incoming::Invalid("no method".to_owned()) };
+        return if response { Incoming::Quiet } else { Incoming::Invalid(named(), "no method".to_owned()) };
     };
-    let Some(given) = value.get("id") else {
+    if value.get("id").is_none() {
         return Incoming::Quiet;
-    };
-    let Some(id) = Some(given).filter(|id| id.is_string() || id.is_number()).cloned().map(Id) else {
-        return Incoming::Invalid("the id is neither a string nor a number".to_owned());
+    }
+    let Some(id) = readable else {
+        return Incoming::Invalid(Id(Value::Null), "the id is neither a string nor a number".to_owned());
     };
     let params = value.get("params").cloned().unwrap_or(Value::Null);
     let asked = params.pointer("/_meta").and_then(|meta| meta.get(VERSION_KEY)).and_then(Value::as_str);
@@ -134,9 +141,7 @@ pub(crate) fn answer(incoming: &Incoming) -> Option<String> {
             Some(failure(id, -32_022, "Unsupported protocol version", Some(supported)))
         }
         Incoming::Garbled(reason) => Some(failure(&Id(Value::Null), -32_700, &format!("Parse error: {reason}"), None)),
-        Incoming::Invalid(reason) => {
-            Some(failure(&Id(Value::Null), -32_600, &format!("Invalid Request: {reason}"), None))
-        }
+        Incoming::Invalid(id, reason) => Some(failure(id, -32_600, &format!("Invalid Request: {reason}"), None)),
         Incoming::Called(..) | Incoming::Quiet => None,
     }
 }

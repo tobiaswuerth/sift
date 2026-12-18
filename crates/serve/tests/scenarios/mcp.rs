@@ -84,18 +84,21 @@ fn a_notification_a_request_without_an_id_and_a_response_get_no_answer() -> Test
 }
 
 #[test]
-fn a_batch_a_bad_id_and_a_message_without_a_method_are_invalid_requests() -> Tested {
+fn a_batch_a_bad_id_a_missing_method_or_version_are_invalid_requests_answered_with_the_id_if_any() -> Tested {
     let lines = [
         json!([{ "jsonrpc": "2.0", "id": 1, "method": "ping" }]).to_string(),
         json!({ "jsonrpc": "2.0", "id": null, "method": "ping" }).to_string(),
         json!({ "jsonrpc": "2.0", "id": true, "method": "ping" }).to_string(),
         json!({ "jsonrpc": "2.0", "id": 4 }).to_string(),
         json!({ "jsonrpc": "2.0" }).to_string(),
+        json!({ "id": 6, "method": "ping" }).to_string(),
+        json!({ "jsonrpc": "1.0", "id": "seven", "method": "ping" }).to_string(),
     ];
     let messages = session(&lines)?;
     let field = |one: &Value, at: &str| one.pointer(at).cloned().unwrap_or_default();
     let said: Vec<(Value, Value)> = messages.iter().map(|one| (field(one, "/id"), field(one, "/error/code"))).collect();
-    assert_eq!(said, vec![(Value::Null, json!(-32_600)); 5]);
+    let ids = [Value::Null, Value::Null, Value::Null, json!(4), Value::Null, json!(6), json!("seven")];
+    assert_eq!(said, ids.into_iter().map(|id| (id, json!(-32_600))).collect::<Vec<_>>());
     let first = messages.first().map(|one| field(one, "/error/message"));
     assert_eq!(first, Some(json!("Invalid Request: batches are not taken: send one message a line")));
     Ok(())
