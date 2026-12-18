@@ -40,7 +40,7 @@ impl Held {
 }
 
 impl Calls {
-    fn until<'a>(&'a self, mut held: MutexGuard<'a, Held>, pending: impl Fn(&Held) -> bool) -> MutexGuard<'a, Held> {
+    fn until<'a>(&'a self, mut held: MutexGuard<'a, Held>, pending: fn(&Held) -> bool) -> MutexGuard<'a, Held> {
         while pending(&held) {
             held = awaited(&self.changed, held, IDLE, |held| pending(held));
         }
@@ -133,11 +133,18 @@ pub fn answering(
     model: &Loaded,
     described: &Model,
     token: &str,
-    callers: impl Iterator<Item = io::Result<TcpStream>>,
+    callers: &mut dyn Iterator<Item = io::Result<TcpStream>>,
     log: &mut dyn Write,
 ) -> io::Result<()> {
     for caller in callers {
-        let mut writing = caller?;
+        // A caller that could not be taken, as one that hung up first, costs no other its turn.
+        let mut writing = match caller {
+            Ok(writing) => writing,
+            Err(error) => {
+                writeln!(log, "sift-model: a caller could not be taken: {error}").ok();
+                continue;
+            }
+        };
         writing.set_read_timeout(Some(IDLE))?;
         writing.set_nodelay(true)?;
         let mut reading = writing.try_clone()?;
@@ -155,5 +162,5 @@ pub fn listened(model: &Loaded, described: &Model, token: &str, address: &str, l
     }
     let listener = TcpListener::bind(address)?;
     writeln!(log, "sift-model: answering on {} with {}", listener.local_addr()?, described.device).ok();
-    answering(model, described, token, listener.incoming(), log)
+    answering(model, described, token, &mut listener.incoming(), log)
 }

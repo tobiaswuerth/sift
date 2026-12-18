@@ -124,8 +124,8 @@ fn callers_are_served_one_after_another_and_a_broken_caller_is_dropped_and_logge
     let oversize = [u64::MAX.to_le_bytes().as_slice(), &[0; 8]].concat();
     let cut = hello.get(..20).ok_or("a prefix")?.to_vec();
     let outcome = std::thread::scope(|scope| {
-        let server =
-            scope.spawn(|| answering(&loaded, &described(&package), TOKEN, listener.incoming().take(6), &mut writing));
+        let server = scope
+            .spawn(|| answering(&loaded, &described(&package), TOKEN, &mut listener.incoming().take(6), &mut writing));
         let clients = || -> Tested {
             answered(&converse(&address, TOKEN, &rows)?, &rows, &loaded)?;
             garbage(&address, &oversize)?;
@@ -144,6 +144,30 @@ fn callers_are_served_one_after_another_and_a_broken_caller_is_dropped_and_logge
     served.map_err(|_| "the server thread panicked")??;
     let dropped = log.text().lines().filter(|line| line.starts_with("sift-model: a caller was dropped: ")).count();
     assert_eq!(dropped, 3, "{}", log.text());
+    Ok(())
+}
+
+#[test]
+fn a_caller_that_could_not_be_taken_is_logged_and_the_next_is_served() -> Tested {
+    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let rows = vec![row(&mut Seeded::new(7), 3)?];
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = listener.local_addr()?.to_string();
+    let log = Shared::default();
+    let mut writing = log.clone();
+    let outcome = std::thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            let mut callers =
+                std::iter::once(Err(io::Error::other("no handle left"))).chain(listener.incoming().take(1));
+            answering(&loaded, &described(&package), TOKEN, &mut callers, &mut writing)
+        });
+        let client = converse(&address, TOKEN, &rows);
+        (client, server.join())
+    });
+    let (client, served) = outcome;
+    answered(&client?, &rows, &loaded)?;
+    served.map_err(|_| "the server thread panicked")??;
+    assert!(log.text().contains("sift-model: a caller could not be taken: no handle left"), "{}", log.text());
     Ok(())
 }
 
