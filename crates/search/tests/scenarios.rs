@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::words::RULES;
 use sift_search::answer::Refusal;
 use sift_testkit::kit::{Kit, MFA, RECORDS, VPN, filled};
 
@@ -245,5 +246,39 @@ fn a_sync_whose_source_unwinds_fails_with_why_and_the_next_sync_runs() -> Tested
     let report = kit.sync()?;
     assert_eq!(report.failed, Vec::new());
     assert!(kit.search("indexed", 4_000)?.hits.iter().any(|hit| hit.at.starts_with("kit/broken.md")));
+    Ok(())
+}
+
+#[test]
+fn a_word_written_with_eszett_is_found_by_its_swiss_spelling_and_the_other_way() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("de.md", "Die Straße ist gesperrt.");
+    kit.tree.put("ch.md", "Die Strasse bleibt offen.");
+    kit.sync()?;
+    let mut by_eszett = kit.found("Straße")?;
+    by_eszett.sort();
+    let mut by_ss = kit.found("strasse")?;
+    by_ss.sort();
+    assert_eq!(by_eszett, ["kit/ch.md:1-1", "kit/de.md:1-1"]);
+    assert_eq!(by_ss, by_eszett);
+    Ok(())
+}
+
+#[test]
+fn a_store_indexed_by_older_word_rules_is_emptied_when_opened_and_rebuilt_by_the_next_sync() -> Tested {
+    let kit = filled()?;
+    kit.sync()?;
+    let found = kit.found("wireguard")?;
+    assert_ne!(found, Vec::<String>::new());
+    let current = kit.collection.snapshot().manifest().clone();
+    let older = sift_store::manifest::Manifest { number: current.number + 1, words: 0, ..current.clone() };
+    sift_store::publish::publish(kit.files.as_ref(), kit.collection.folder(), &older)?;
+    let reopened = kit.again(&kit.files)?;
+    let emptied = reopened.collection.snapshot().manifest().clone();
+    assert_eq!((emptied.number, emptied.words, emptied.segments.len()), (current.number + 2, RULES, 0));
+    assert_eq!(reopened.found("wireguard")?, Vec::<String>::new());
+    let report = reopened.sync()?;
+    assert_eq!(report.added, current.documents);
+    assert_eq!(reopened.found("wireguard")?, found);
     Ok(())
 }

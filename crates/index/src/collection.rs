@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
+use sift_core::words::RULES;
 use sift_store::cache::Cache;
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
@@ -32,7 +33,7 @@ impl Collection {
     pub fn open(files: Arc<dyn Files>, clock: Arc<dyn Clock>, folder: &Path) -> Result<Self, Failure> {
         let cache = Cache::new(CACHE);
         let io = Io { files: files.as_ref(), cache: &cache, deadline: Deadline::within(clock.as_ref(), PATIENCE) };
-        let manifest = newest(io, folder)?;
+        let manifest = current(files.as_ref(), folder, newest(io, folder)?)?;
         let named = manifest.names().into_iter().collect();
         swept(files.as_ref(), folder, &named, &["", "seg", "catalog", "tmp"])?;
         let fresh = AtomicU64::new(manifest.next);
@@ -79,6 +80,7 @@ impl Collection {
     pub fn publish(&self, mut manifest: Manifest) -> Result<Arc<Snapshot>, Failure> {
         let before = self.snapshot();
         manifest.number = before.manifest().number + 1;
+        manifest.words = RULES;
         manifest.next = self.fresh.load(Ordering::SeqCst);
         let next = Arc::new(before.next(self.patient(), &self.folder, manifest)?);
         publish(self.files.as_ref(), &self.folder, next.manifest())?;
@@ -95,4 +97,22 @@ impl Collection {
         swept(self.files.as_ref(), &self.folder, &named, &["", "seg", "catalog"])?;
         Ok(next)
     }
+}
+
+/// The state to serve: the newest one, or, where its words were indexed by other rules than these, an empty state
+/// published over it, so that the next sync derives every document again from its sources. The empty state is
+/// published before anything is swept: a crash leaves either state whole.
+fn current(files: &dyn Files, folder: &Path, newest: Manifest) -> Result<Manifest, Failure> {
+    if newest.number == 0 || newest.words == RULES {
+        return Ok(newest);
+    }
+    let emptied = Manifest {
+        number: newest.number + 1,
+        source: newest.source,
+        next: newest.next,
+        words: RULES,
+        ..Manifest::default()
+    };
+    publish(files, folder, &emptied)?;
+    Ok(emptied)
 }

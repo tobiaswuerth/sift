@@ -26,6 +26,8 @@ pub struct Manifest {
     pub segments: Vec<Segment>,
     pub catalogs: Vec<u64>,
     pub documents: u64,
+    /// The version of the word rules the segments were indexed by; 0 for a manifest written before it was recorded.
+    pub words: u64,
 }
 
 impl Manifest {
@@ -53,6 +55,7 @@ impl Manifest {
             writer.number(*catalog);
         }
         writer.number(self.documents);
+        writer.number(self.words);
         let mut bytes = writer.finish();
         bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
         bytes
@@ -83,7 +86,8 @@ impl Manifest {
             catalogs.push(reader.number()?);
         }
         let documents = reader.number()?;
-        let manifest = Self { number, source, next, encoder, segments, catalogs, documents };
+        let words = if reader.is_empty() { 0 } else { reader.number()? };
+        let manifest = Self { number, source, next, encoder, segments, catalogs, documents, words };
         if reader.is_empty() { Ok(manifest) } else { Err(Damaged) }
     }
 

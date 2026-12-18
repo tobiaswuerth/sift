@@ -219,3 +219,12 @@ fn and_is_left_aside_and_not_leaves_out_the_next_word() {
     assert_eq!(parsed("alpha NOT \"beta gamma\""), Err(Refused::Left("NOT \"beta gamma\"".to_owned())));
     assert_eq!(parsed("alpha NOT").map(|query| query.unwanted), Ok(Vec::new()));
 }
+
+#[test]
+fn eszett_and_final_sigma_fold_as_unicode_case_folding_does() {
+    assert_eq!(folded("Straße"), "strasse");
+    assert_eq!(folded("STRAẞE"), "strasse");
+    assert_eq!(folded("Strasse"), "strasse");
+    assert_eq!(folded("οδός"), folded("ΟΔΟΣ"));
+    assert_eq!(terms("Maßnahme Massnahme"), ["massnahme", "massnahme"]);
+}

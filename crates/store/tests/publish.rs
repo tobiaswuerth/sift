@@ -39,6 +39,7 @@ fn manifest(number: u64) -> Manifest {
         segments,
         catalogs: vec![5, 7],
         documents: 11,
+        words: 1,
     }
 }
 
@@ -65,8 +66,8 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
         }
         let (number, next) = (seeded.draw(), seeded.draw());
         let encoder = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.draw().to_le_bytes()));
-        let documents = seeded.draw();
-        let made = Manifest { number, source: seeded.words(3), next, encoder, segments, catalogs, documents };
+        let (documents, words) = (seeded.draw(), seeded.draw());
+        let made = Manifest { number, source: seeded.words(3), next, encoder, segments, catalogs, documents, words };
         assert_eq!(Manifest::decode(&made.encode())?, made);
     }
     let names =
@@ -174,6 +175,7 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
         segments: Vec::new(),
         catalogs: (1..=number).map(|step| step * 10).collect(),
         documents: number,
+        words: 1,
     };
     let step = |files: &Memory, number: u64| -> Result<(), Failure> {
         placed(files, folder, &catalog_name(number * 10), &catalog::encode(&[]))?;
@@ -221,4 +223,14 @@ fn an_encoder_field_of_another_length_than_none_or_a_hash_is_damaged() {
         bytes.extend_from_slice(&sift_core::hash::checksum(&bytes).to_le_bytes());
         assert_eq!(Manifest::decode(&bytes), Err(Damaged), "length {length}");
     }
+}
+
+#[test]
+fn a_manifest_written_before_word_rules_were_recorded_reads_as_rules_zero() -> Tested {
+    let mut older = manifest(3).encode();
+    // The manifest of an earlier engine ends after the document count: its checksum and its rules number go.
+    older.truncate(older.len() - 9);
+    older.extend_from_slice(&sift_core::hash::checksum(&older).to_le_bytes());
+    assert_eq!(Manifest::decode(&older)?, Manifest { words: 0, ..manifest(3) });
+    Ok(())
 }

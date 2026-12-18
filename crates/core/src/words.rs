@@ -66,12 +66,24 @@ pub fn apart(one: &str, other: &str) -> usize {
     before.last().copied().unwrap_or_default()
 }
 
+/// The version of the rules that turn text into terms (folding, splitting, fields as terms). A store records the
+/// version its words were indexed by; one indexed by other rules is derived again from its sources.
+pub const RULES: u64 = 1;
+
 #[must_use]
 /// A word as compared: compatibility forms decomposed (fullwidth letters, ligatures), accents and invisible marks
-/// (soft hyphens, zero-width joiners) dropped, lower case.
+/// (soft hyphens, zero-width joiners) dropped, case folded as Unicode folds it (`ß` is `ss`, a final `ς` is `σ`).
 pub fn folded(word: &str) -> String {
     let shown = |letter: &char| !is_combining_mark(*letter) && !INVISIBLE.contains(letter);
-    word.nfkd().filter(shown).flat_map(char::to_lowercase).collect()
+    let mut folded = String::with_capacity(word.len());
+    for letter in word.nfkd().filter(shown).flat_map(char::to_lowercase) {
+        match letter {
+            'ß' => folded.push_str("ss"),
+            'ς' => folded.push('σ'),
+            other => folded.push(other),
+        }
+    }
+    folded
 }
 
 const INVISIBLE: [char; 6] = ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}'];

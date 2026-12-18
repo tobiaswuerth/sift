@@ -26,9 +26,8 @@ loopback, or becomes the engine itself when none runs.
 **Query.** One string: bare words rank passages by how many of them and how rare they are; `"quoted words"` must occur
 in that order; `prefix*` finds words that start so; `-word` or `NOT word` leaves out what holds it; `OR` and `AND`
 are read as nothing, as more of the words already rank higher (on the command line, write `--` before a first
-`-word`). Words are compared without case, accents, compatibility forms (fullwidth letters, ligatures) or invisible
-marks, and passages hold at most 4 KiB. Several
-phrasings in one call are answered together, each getting its share. Answers lead with their signals: `partial` (what
+`-word`). Words are compared case-folded (`Straße` is `strasse`), without accents, compatibility forms (fullwidth
+letters, ligatures) or invisible marks, and passages hold at most 4 KiB. Several phrasings in one call are answered together, each getting its share. Answers lead with their signals: `partial` (what
 is missing and why) and `absent` (query words no passage holds, with the nearest indexed word).
 
 **Fields.** Front matter of Markdown and the short values of JSON Lines records are a document's fields:
