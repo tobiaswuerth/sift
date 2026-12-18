@@ -3,12 +3,14 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use sift_core::hash::{ContentHash, Hashing};
-use sift_core::num::{far, thin};
+use sift_core::num::{far, thin, wide};
 use sift_core::time::Deadline;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
 const MOST_TOKENS: u64 = 8192;
+/// The widest vector kept of a model that declares shorter ones: a byte a dimension makes a kilobyte a passage.
+const MOST_WIDTH: u64 = 1024;
 const PIECE: u64 = 32 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,14 +41,20 @@ pub struct Shape {
     pub window: usize,
     pub full: Vec<bool>,
     pub pad: u32,
-    pub prefix: &'static str,
+    /// Whether a token reads only the tokens before it.
+    pub causal: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recipe {
     pub pooling: Pooling,
     pub ranks: bool,
+    /// The dimensions of a vector as it is given out.
     pub width: u32,
+    /// The dimensions of the pooled state: more than the hidden size where the weights hold a projection.
+    pub pooled: u32,
+    /// Whether the pooled state passes a hyperbolic tangent, as models trained for 8-bit vectors have it.
+    pub squashed: bool,
     pub most_tokens: u32,
     pub query: String,
     pub passage: String,
@@ -59,6 +67,7 @@ pub enum Unfit {
     Family(String),
     Tokens(String),
     Extra(&'static str),
+    Module(String),
 }
 
 impl fmt::Display for Unfit {
@@ -77,6 +86,13 @@ impl fmt::Display for Unfit {
             Self::Tokens(reason) => write!(formatter, "the model's tokenizer.json cannot be used: {reason}"),
             Self::Extra(name) => {
                 write!(formatter, "the model's {name} is not JSON: name a folder holding a whole model")
+            }
+            Self::Module(named) => {
+                write!(
+                    formatter,
+                    "the model's modules.json names the step `{named}`, which cannot be run: use a model of a \
+                     transformer, a pooling and at most a normalizing step"
+                )
             }
         }
     }
@@ -103,14 +119,16 @@ impl Package {
         let config = whole(files, &folder.join("config.json"), deadline)?;
         let pooling = optional(files, &folder.join("1_Pooling").join("config.json"), deadline)?;
         let prompts = optional(files, &folder.join("config_sentence_transformers.json"), deadline)?;
+        let modules = optional(files, &folder.join("modules.json"), deadline)?;
         let tokenizer = whole(files, &folder.join("tokenizer.json"), deadline)?;
         let parsed = json(&config).ok_or_else(|| Unfit::Config("is not JSON".to_owned()))?;
         let shape = shape(&parsed)?;
         let pooled = extra(&pooling, "1_Pooling/config.json")?;
         let prompted = extra(&prompts, "config_sentence_transformers.json")?;
-        let recipe = recipe(&parsed, &shape, &pooled, &prompted);
+        let squashed = squashed(&extra(&modules, "modules.json")?)?;
+        let recipe = Recipe { squashed, ..recipe(&parsed, &shape, &pooled, &prompted) };
         let mut front = Hashing::default();
-        for part in [&config, &pooling, &prompts, &tokenizer] {
+        for part in [&config, &pooling, &prompts, &tokenizer, &modules] {
             front.add(ContentHash::of(part).bytes());
         }
         Ok(Self { folder: folder.to_owned(), shape, recipe, front: front.done(), tokenizer })
@@ -174,14 +192,13 @@ fn small(config: &Value, keys: &[&str]) -> Option<f32> {
 fn shape(config: &Value) -> Result<Shape, Unfit> {
     let named = config.get("model_type").and_then(Value::as_str).unwrap_or_default();
     let family = match named {
-        "qwen3" => Family::Qwen3,
+        "qwen3" | "bidirectional_pplx_qwen3" => Family::Qwen3,
         "modernbert" => Family::ModernBert,
         "bert" | "roberta" | "xlm-roberta" => Family::Bert,
         other => return Err(Unfit::Family(other.to_owned())),
     };
     let (layers, hidden) = (needed(config, "num_hidden_layers")?, needed(config, "hidden_size")?);
     let heads = needed(config, "num_attention_heads")?.max(1);
-    let ranks = ranked(config);
     Ok(Shape {
         family,
         layers,
@@ -195,7 +212,8 @@ fn shape(config: &Value) -> Result<Shape, Unfit> {
         window: count(config, "local_attention").map_or(0, far),
         full: (0..layers).map(|layer| full(config, layer)).collect(),
         pad: count(config, "pad_token_id").map_or(0, |pad| thin(far(pad))),
-        prefix: if ranks { "model." } else { "" },
+        causal: family == Family::Qwen3
+            && config.get("use_bidirectional_attention").and_then(Value::as_bool) != Some(true),
     })
 }
 
@@ -212,26 +230,52 @@ fn ranked(config: &Value) -> bool {
     named.filter_map(Value::as_str).any(|name| name.ends_with("ForSequenceClassification"))
 }
 
-fn recipe(config: &Value, shape: &Shape, pooling: &Value, prompts: &Value) -> Recipe {
-    let set = |key: &str| pooling.get(key).and_then(Value::as_bool).unwrap_or(false);
+fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Recipe {
+    let set = |key: &str| stated.get(key).and_then(Value::as_bool).unwrap_or(false);
     let classifier = config.get("classifier_pooling").and_then(Value::as_str);
-    let pooling = if set("pooling_mode_lasttoken") || (pooling.is_null() && shape.family == Family::Qwen3) {
+    let pooling = if set("pooling_mode_lasttoken") || (stated.is_null() && shape.family == Family::Qwen3) {
         Pooling::Last
-    } else if set("pooling_mode_cls_token") || (pooling.is_null() && classifier == Some("cls")) {
+    } else if set("pooling_mode_cls_token") || (stated.is_null() && classifier == Some("cls")) {
         Pooling::First
     } else {
         Pooling::Mean
     };
     let prompt = |key: &str| prompts.pointer(&format!("/prompts/{key}")).and_then(Value::as_str).unwrap_or_default();
     let ranks = ranked(config);
+    let width = stated.get("word_embedding_dimension").and_then(Value::as_u64).filter(|width| *width > 0);
+    let width = width.unwrap_or_else(|| wide(shape.hidden));
     Recipe {
         pooling,
         ranks,
-        width: if ranks { 1 } else { thin(shape.hidden) },
+        width: if ranks { 1 } else { thin(far(kept(config, width))) },
+        pooled: thin(far(width)),
+        squashed: false,
         most_tokens: thin(far(reach(config, shape).min(MOST_TOKENS))),
         query: prompt("query").to_owned(),
         passage: prompt("document").to_owned(),
     }
+}
+
+/// The dimensions kept of a vector `width` wide: all of them, or of a model wider than `MOST_WIDTH` the most it
+/// declares it was trained to be cut to that are no more.
+fn kept(config: &Value, width: u64) -> u64 {
+    let declared = config.get("matryoshka_dimensions").and_then(Value::as_array).into_iter().flatten();
+    let fitting = declared.filter_map(Value::as_u64).filter(|kept| (1..=MOST_WIDTH.min(width)).contains(kept)).max();
+    if width > MOST_WIDTH { fitting.unwrap_or(width) } else { width }
+}
+
+/// Whether the steps after the transformer squash the pooled state; a step that cannot be run is refused.
+fn squashed(modules: &Value) -> Result<bool, Unfit> {
+    let mut squashed = false;
+    for module in modules.as_array().into_iter().flatten() {
+        let named = module.get("type").and_then(Value::as_str).unwrap_or_default();
+        match named.rsplit('.').next().unwrap_or_default() {
+            "Transformer" | "Pooling" | "Normalize" => {}
+            "FlexibleQuantizer" => squashed = true,
+            _ => return Err(Unfit::Module(named.to_owned())),
+        }
+    }
+    Ok(squashed)
 }
 
 fn reach(config: &Value, shape: &Shape) -> u64 {

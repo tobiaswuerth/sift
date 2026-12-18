@@ -17,6 +17,9 @@ enum Body {
 pub struct Loaded {
     body: Body,
     head: Option<Head>,
+    project: Option<Tensor>,
+    squashed: bool,
+    width: usize,
     pooling: Pooling,
     pad: u32,
     eps: f32,
@@ -28,7 +31,7 @@ impl Loaded {
         let device = Device::cuda_if_available(0)?;
         let kind = if device.is_cuda() { DType::BF16 } else { DType::F32 };
         let stored = candle_core::safetensors::load(package.weights(), &Device::Cpu)?;
-        let mut weights = Weights::new(stored, package.shape.prefix, kind, device.clone());
+        let mut weights = Weights::new(stored, kind, device.clone());
         let most = at(package.recipe.most_tokens);
         let body = match package.shape.family {
             Family::Qwen3 => Body::Decoder(Decoder::load(&mut weights, &package.shape, most)?),
@@ -36,7 +39,12 @@ impl Loaded {
             Family::Bert => Body::Bert(Bert::load(&mut weights, &package.shape)?),
         };
         let head = if package.recipe.ranks { Some(Head::load(&mut weights)?) } else { None };
-        Ok(Self { body, head, pooling: package.recipe.pooling, pad: package.shape.pad, eps: package.shape.eps, device })
+        let projected = !package.recipe.ranks && at(package.recipe.pooled) != package.shape.hidden;
+        let project = if projected { Some(weights.plain("linear.weight")?.to_dtype(DType::F32)?.t()?) } else { None };
+        let recipe = &package.recipe;
+        let (squashed, width) = (recipe.squashed, at(if recipe.ranks { recipe.pooled } else { recipe.width }));
+        let (pooling, pad, eps) = (recipe.pooling, package.shape.pad, package.shape.eps);
+        Ok(Self { body, head, project, squashed, width, pooling, pad, eps, device })
     }
 
     #[must_use]
@@ -46,6 +54,12 @@ impl Loaded {
 
     pub fn embed(&self, rows: &[Vec<u32>]) -> Result<Vec<f32>> {
         let pooled = self.pooled(rows)?;
+        let pooled = match &self.project {
+            Some(project) => pooled.matmul(project)?,
+            None => pooled,
+        };
+        let pooled = if self.squashed { pooled.tanh()? } else { pooled };
+        let pooled = pooled.narrow(D::Minus1, 0, self.width)?;
         let size = pooled.sqr()?.sum_keepdim(D::Minus1)?.sqrt()?;
         pooled.broadcast_div(&size)?.flatten_all()?.to_vec1::<f32>()
     }
@@ -60,7 +74,7 @@ impl Loaded {
     fn pooled(&self, rows: &[Vec<u32>]) -> Result<Tensor> {
         let (ids, lengths) = tokens(rows, self.pad, &self.device)?;
         let states = match &self.body {
-            Body::Decoder(decoder) => decoder.states(&ids)?,
+            Body::Decoder(decoder) => decoder.states(&ids, &lengths)?,
             Body::Encoder(encoder) => encoder.states(&ids, &lengths)?,
             Body::Bert(bert) => bert.states(&ids, &lengths)?,
         };

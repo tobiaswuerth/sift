@@ -90,6 +90,8 @@ fn a_weights_file_lacking_a_tensor_is_an_error_that_names_it() -> Tested {
         (Kind::Ranker, "model.layers.0.attn.Wqkv.weight"),
         (Kind::Ranker, "head.dense.weight"),
         (Kind::Ranker, "classifier.weight"),
+        (Kind::Qwen3Wide, "linear.weight"),
+        (Kind::Qwen3Wide, "model.norm.weight"),
         (Kind::Bert, "embeddings.position_embeddings.weight"),
         (Kind::Bert, "encoder.layer.1.output.LayerNorm.bias"),
     ];

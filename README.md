@@ -41,9 +41,11 @@ double quotes; joined by `and`, `or`, `not` and parentheses (at most 32 tests, 1
 
 **Meaning.** With a model set, a sync also encodes every passage and a search fuses both legs. The model runs in
 `sift-model`, a second binary beside `sift`; `sift model FOLDER --worker TOKEN@HOST:PORT` uses one that another
-machine started with `sift-model --package FOLDER --listen HOST:PORT --token TOKEN`. Models of the kinds `qwen3`,
-`modernbert` and `bert`/`xlm-roberta` run, on CUDA when built with `--features cuda`, else on the CPU. A search's
-query is answered by the worker before any queued bulk batch. A worker that does not answer within ten minutes, or
+machine started with `sift-model --package FOLDER --listen HOST:PORT --token TOKEN`. Models of the kinds `qwen3`
+(reading one way or, as its config states, both), `modernbert` and `bert`/`xlm-roberta` run, on CUDA when built with
+`--features cuda`, else on the CPU. A model wider than 1,024 dimensions that declares shorter ones
+(`matryoshka_dimensions`) is cut to the widest of them up to 1,024; a folder whose `modules.json` names a step that
+cannot be run is refused. A search's query is answered by the worker before any queued bulk batch. A worker that does not answer within ten minutes, or
 whose link breaks, is ended and started anew at the next call; one that could not be started is tried again after
 thirty seconds. A listening worker serves one engine at a time.
 

@@ -12,7 +12,7 @@ use sift_encode::{Encoder, Urgency};
 use sift_proto::message::{Call, Message, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::{Kind, Pooled};
+use sift_testkit::tiny::{Kind, Pooled, WIDE};
 
 use crate::common::{WIDTH, apart, model, row};
 
@@ -61,6 +61,20 @@ fn the_worker_greets_encodes_and_ends_on_bye_over_stdin_and_stdout() -> Tested {
     assert_eq!((usize::try_from(ready.width)?, ready.ranks, ready.device.as_str()), (WIDTH, false, "cpu"));
     let Some(Message::Vectors { id, width, values }) = ran.messages.get(1) else { return Err("vectors".into()) };
     assert_eq!((*id, usize::try_from(*width)?), (8, WIDTH));
+    assert!(apart(values, &loaded.embed(&rows)?) < 1e-5);
+    Ok(())
+}
+
+#[test]
+fn the_worker_of_a_wide_model_reports_and_sends_the_width_it_keeps() -> Tested {
+    let (folder, _package, loaded) = model(Kind::Qwen3Wide, Pooled::Last)?;
+    let rows = vec![row(&mut Seeded::new(14), 4)?];
+    let call = Call { id: 3, urgent: false, budget_ms: 0 };
+    let ran = run(folder.path(), &[], &[hello(""), Message::Encode { call, rows: rows.clone() }, Message::Bye])?;
+    let Some(Message::Ready(ready)) = ran.messages.first() else { return Err("ready".into()) };
+    assert_eq!(usize::try_from(ready.width)?, WIDE / 2);
+    let Some(Message::Vectors { width, values, .. }) = ran.messages.get(1) else { return Err("vectors".into()) };
+    assert_eq!((usize::try_from(*width)?, values.len()), (WIDE / 2, WIDE / 2));
     assert!(apart(values, &loaded.embed(&rows)?) < 1e-5);
     Ok(())
 }

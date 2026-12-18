@@ -10,7 +10,9 @@ pub(crate) struct Weights {
 }
 
 impl Weights {
-    pub(crate) fn new(held: HashMap<String, Tensor>, prefix: &'static str, kind: DType, device: Device) -> Self {
+    /// The weights as stored; a body kept under `model.`, beside a head of its own, is found there.
+    pub(crate) fn new(held: HashMap<String, Tensor>, kind: DType, device: Device) -> Self {
+        let prefix = if held.keys().any(|name| name.starts_with("model.")) { "model." } else { "" };
         Self { held, prefix, kind, device }
     }
 

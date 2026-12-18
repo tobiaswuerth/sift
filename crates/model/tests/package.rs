@@ -41,7 +41,7 @@ fn a_qwen3_config_gives_its_shape_and_defaults_to_last_token_pooling() -> Tested
     let package = with(QWEN, &[])?;
     let shape = &package.shape;
     assert_eq!((shape.family, shape.layers, shape.hidden, shape.heads), (Family::Qwen3, 2, 16, 4));
-    assert_eq!((shape.kv_heads, shape.head_dim, shape.window, shape.pad, shape.prefix), (2, 4, 0, 7, ""));
+    assert_eq!((shape.kv_heads, shape.head_dim, shape.window, shape.pad), (2, 4, 0, 7));
     assert_eq!((shape.eps, shape.theta_full, shape.theta_near), (1e-6, 1_000_000.0, 1_000_000.0));
     assert_eq!(shape.full, [true, true]);
     let recipe = &package.recipe;
@@ -84,7 +84,7 @@ fn a_modernbert_config_with_layer_types_marks_the_sliding_layers() -> Tested {
     );
     let shape = with(&body, &[])?.shape;
     assert_eq!((shape.family, shape.full, shape.window), (Family::ModernBert, vec![true, false, true], 128));
-    assert_eq!((shape.theta_full, shape.theta_near, shape.eps, shape.prefix), (160_000.0, 10_000.0, 1e-5, ""));
+    assert_eq!((shape.theta_full, shape.theta_near, shape.eps), (160_000.0, 10_000.0, 1e-5));
     Ok(())
 }
 
@@ -101,17 +101,17 @@ fn global_attention_every_n_layers_marks_every_nth_layer_full() -> Tested {
 }
 
 #[test]
-fn a_sequence_classification_config_ranks_with_one_score_and_a_model_prefix() -> Tested {
+fn a_sequence_classification_config_ranks_with_one_score() -> Tested {
     let ranker = format!("{BASE}, \"architectures\": [\"ModernBertForSequenceClassification\"]");
     let plain = with(&ranker, &[])?;
-    assert_eq!((plain.recipe.ranks, plain.recipe.width, plain.shape.prefix), (true, 1, "model."));
+    assert_eq!((plain.recipe.ranks, plain.recipe.width), (true, 1));
     assert_eq!(plain.recipe.pooling, Pooling::Mean);
     let cls = with(&format!("{ranker}, \"classifier_pooling\": \"cls\""), &[])?;
     assert_eq!(cls.recipe.pooling, Pooling::First);
     let mean = with(&format!("{ranker}, \"classifier_pooling\": \"mean\""), &[])?;
     assert_eq!(mean.recipe.pooling, Pooling::Mean);
     let embedder = with(&format!("{BASE}, \"architectures\": [\"ModernBertModel\"]"), &[])?;
-    assert_eq!((embedder.recipe.ranks, embedder.recipe.width, embedder.shape.prefix), (false, 32, ""));
+    assert_eq!((embedder.recipe.ranks, embedder.recipe.width), (false, 32));
     Ok(())
 }
 
@@ -165,5 +165,114 @@ fn prompts_come_from_the_sentence_transformers_config() -> Tested {
     assert_eq!((one.recipe.query.as_str(), one.recipe.passage.as_str()), ("Q ", ""));
     let none = with(QWEN, &[("config_sentence_transformers.json", "{}")])?;
     assert_eq!((none.recipe.query.as_str(), none.recipe.passage.as_str()), ("", ""));
+    Ok(())
+}
+
+fn wide(pooled: &str, declared: &str) -> Result<Package, Unfit> {
+    let pooling = config(&format!("\"word_embedding_dimension\": {pooled}, \"pooling_mode_lasttoken\": true"));
+    let body =
+        if declared.is_empty() { QWEN.to_owned() } else { format!("{QWEN}, \"matryoshka_dimensions\": {declared}") };
+    with(&body, &[("1_Pooling/config.json", pooling.as_str())])
+}
+
+#[test]
+fn a_model_of_1024_dimensions_or_fewer_keeps_them_all_whatever_it_declares() -> Tested {
+    let exact = wide("1024", "[256, 512, 1024]")?.recipe;
+    assert_eq!((exact.pooled, exact.width), (1024, 1024));
+    let fewer = wide("768", "[128, 256]")?.recipe;
+    assert_eq!((fewer.pooled, fewer.width), (768, 768));
+    Ok(())
+}
+
+#[test]
+fn a_model_wider_than_1024_keeps_the_largest_declared_dimensions_that_fit() -> Tested {
+    let cases = [
+        ("[256, 512, 1024, 2048]", 1024),
+        ("[2048]", 2048),
+        ("[]", 2048),
+        ("[0, 4096, 512]", 512),
+        ("[0, 4096]", 2048),
+        ("[1]", 1),
+        ("[\"512\", 256]", 256),
+        ("512", 2048),
+    ];
+    for (declared, kept) in cases {
+        let recipe = wide("2048", declared)?.recipe;
+        assert_eq!((recipe.pooled, recipe.width), (2048, kept), "{declared}");
+    }
+    let undeclared = wide("2048", "")?.recipe;
+    assert_eq!((undeclared.pooled, undeclared.width), (2048, 2048));
+    let just_above = wide("1025", "[1024, 2048]")?.recipe;
+    assert_eq!((just_above.pooled, just_above.width), (1025, 1024));
+    Ok(())
+}
+
+#[test]
+fn a_pooling_dimension_of_zero_or_none_falls_back_to_the_hidden_size() -> Tested {
+    for pooled in ["0", "-3", "\"many\""] {
+        let recipe = wide(pooled, "[8]")?.recipe;
+        assert_eq!((recipe.pooled, recipe.width), (16, 16), "{pooled}");
+    }
+    let unstated = with(QWEN, &[("1_Pooling/config.json", "{\"pooling_mode_lasttoken\": true}")])?.recipe;
+    assert_eq!((unstated.pooled, unstated.width), (16, 16));
+    let no_file = with(QWEN, &[])?.recipe;
+    assert_eq!((no_file.pooled, no_file.width), (16, 16));
+    Ok(())
+}
+
+#[test]
+fn a_ranker_keeps_one_dimension_whatever_its_pooling_and_declarations_say() -> Tested {
+    let ranker =
+        format!("{BASE}, \"architectures\": [\"ModernBertForSequenceClassification\"], \"matryoshka_dimensions\": [8]");
+    let pooling = config("\"word_embedding_dimension\": 2048, \"pooling_mode_cls_token\": true");
+    let recipe = with(&ranker, &[("1_Pooling/config.json", pooling.as_str())])?.recipe;
+    assert_eq!((recipe.ranks, recipe.width, recipe.pooled), (true, 1, 2048));
+    Ok(())
+}
+
+#[test]
+fn a_qwen3_config_is_causal_unless_it_asks_to_read_both_ways() -> Tested {
+    let cases = [
+        ("", true),
+        (", \"use_bidirectional_attention\": false", true),
+        (", \"use_bidirectional_attention\": true", false),
+    ];
+    for (flag, causal) in cases {
+        let package = with(&format!("{QWEN}{flag}"), &[])?;
+        assert_eq!((package.shape.family, package.shape.causal), (Family::Qwen3, causal), "{flag}");
+        let named = QWEN.replace("\"qwen3\"", "\"bidirectional_pplx_qwen3\"");
+        let other = with(&format!("{named}{flag}"), &[])?;
+        assert_eq!((other.shape.family, other.shape.causal), (Family::Qwen3, causal), "{flag}");
+    }
+    let odd = with(&format!("{QWEN}, \"use_bidirectional_attention\": \"true\""), &[])?;
+    assert!(odd.shape.causal);
+    Ok(())
+}
+
+#[test]
+fn an_encoder_config_is_never_causal() -> Tested {
+    for flag in ["", ", \"use_bidirectional_attention\": false", ", \"use_bidirectional_attention\": true"] {
+        for named in ["modernbert", "bert", "roberta", "xlm-roberta"] {
+            let body = format!("{}{flag}", BASE.replace("modernbert", named));
+            assert!(!with(&body, &[])?.shape.causal, "{named}{flag}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_modules_file_of_known_steps_squashes_only_with_a_flexible_quantizer() -> Tested {
+    let steps = |types: &[&str]| {
+        let objects: Vec<String> = types.iter().map(|named| format!("{{\"type\": \"{named}\"}}")).collect();
+        format!("[{}]", objects.join(", "))
+    };
+    let plain =
+        steps(&["sentence_transformers.models.Transformer", "sentence_transformers.models.Pooling", "Normalize"]);
+    assert!(!with(QWEN, &[("modules.json", plain.as_str())])?.recipe.squashed);
+    let quantized = steps(&["a.Transformer", "a.Pooling", "st_quantize.FlexibleQuantizer"]);
+    assert!(with(QWEN, &[("modules.json", quantized.as_str())])?.recipe.squashed);
+    assert!(!with(QWEN, &[])?.recipe.squashed);
+    assert!(!with(QWEN, &[("modules.json", "[]")])?.recipe.squashed);
+    assert!(!with(QWEN, &[("modules.json", "{}")])?.recipe.squashed);
     Ok(())
 }

@@ -106,7 +106,7 @@ fn a_token_failure_shows_its_reason_and_a_late_read_is_unreadable() -> Tested {
 }
 
 #[test]
-fn the_front_changes_when_any_of_its_four_files_changes() -> Tested {
+fn the_front_changes_when_any_of_its_files_changes() -> Tested {
     let prompts: &[u8] = b"{\"prompts\": {\"query\": \"Q\"}}";
     let pooling: &[u8] = b"{\"pooling_mode_lasttoken\": true}";
     let build = |config: &str, pooling: &[u8], prompts: &[u8], tokens: &[u8]| {
@@ -197,5 +197,51 @@ fn a_pooling_or_prompt_file_that_is_not_json_is_refused_by_name() -> Tested {
         let shown = format!("the model's {name} is not JSON: name a folder holding a whole model");
         assert_eq!(unfit.to_string(), shown);
     }
+    Ok(())
+}
+
+fn with_modules(modules: &str) -> Vec<(&str, &[u8])> {
+    let mut files = complete(CONFIG);
+    files.push(("modules.json", modules.as_bytes()));
+    files
+}
+
+#[test]
+fn a_step_that_cannot_be_run_is_refused_with_its_whole_type_and_a_message_naming_it() -> Tested {
+    let named = "sentence_transformers.models.Dense";
+    let unfit = refusal(&with_modules(&format!("[{{\"type\": \"{named}\"}}]")))?;
+    assert_eq!(unfit, Unfit::Module(named.to_owned()));
+    let shown = "the model's modules.json names the step `sentence_transformers.models.Dense`, which cannot be run: \
+                 use a model of a transformer, a pooling and at most a normalizing step";
+    assert_eq!(unfit.to_string(), shown);
+    let later = "[{\"type\": \"a.Transformer\"}, {\"type\": \"a.Pooling\"}, {\"type\": \"Dense\"}, {\"type\": \"a.Normalize\"}]";
+    assert_eq!(refusal(&with_modules(later))?, Unfit::Module("Dense".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn a_step_without_a_type_string_is_refused_as_an_empty_name() -> Tested {
+    for modules in ["[{}]", "[{\"type\": 3}]", "[7]"] {
+        assert_eq!(refusal(&with_modules(modules))?, Unfit::Module(String::new()), "{modules}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_modules_file_that_is_not_json_is_refused_by_name() -> Tested {
+    let unfit = refusal(&with_modules("not json"))?;
+    assert_eq!(unfit, Unfit::Extra("modules.json"));
+    assert!(unfit.to_string().starts_with("the model's modules.json is not JSON"));
+    Ok(())
+}
+
+#[test]
+fn the_front_changes_when_a_modules_file_is_added_or_changed() -> Tested {
+    let none = open(&complete(CONFIG))?.front;
+    let empty = open(&with_modules("[]"))?.front;
+    let transformer = open(&with_modules("[{\"type\": \"a.Transformer\"}]"))?.front;
+    let distinct: BTreeSet<ContentHash> = [none, empty, transformer].into_iter().collect();
+    assert_eq!(distinct.len(), 3);
+    assert_eq!(transformer, open(&with_modules("[{\"type\": \"a.Transformer\"}]"))?.front);
     Ok(())
 }
