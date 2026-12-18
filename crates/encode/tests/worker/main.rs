@@ -106,7 +106,7 @@ fn refusal(address: &str, package: &Package) -> Result<String, Box<dyn std::erro
 mod link;
 
 #[test]
-fn a_good_greeting_joins_and_encoding_splits_the_values_into_rows_and_dropping_says_bye() -> Tested {
+fn a_good_greeting_joins_and_encoding_splits_the_values_into_rows_and_dropping_shuts_the_link() -> Tested {
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), |mut talk| {
         for answer in [vec![0.5, 1.0, 1.5, 2.0, 2.5, 3.0], Vec::new()] {
@@ -132,7 +132,7 @@ fn a_good_greeting_joins_and_encoding_splits_the_values_into_rows_and_dropping_s
         })
         .collect();
     assert_eq!(asked, [(1, true, 2), (2, false, 0)]);
-    assert_eq!(seen.last(), Some(&Message::Bye));
+    assert!(matches!(seen.last(), Some(Message::Encode { .. })), "a remote link is shut, not told bye: {seen:?}");
     Ok(())
 }
 

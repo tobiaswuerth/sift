@@ -149,7 +149,10 @@ pub fn rested(span: Duration) {
     thread::sleep(span);
 }
 
-pub fn spawned(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Result<JoinHandle<()>> {
+/// A thread started by `spawned`, to be joined by whoever ends its work.
+pub type Joined = JoinHandle<()>;
+
+pub fn spawned(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Result<Joined> {
     thread::Builder::new().name(name.to_owned()).spawn(run)
 }
 

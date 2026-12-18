@@ -1,11 +1,12 @@
 use std::io;
+use std::sync::mpsc;
 use std::time::Duration;
 
 use sift_encode::Encoder;
 use sift_encode::worker::Worker;
 use sift_proto::message::Message;
 
-use crate::{TOKEN, Talk, Tested, finished, greeting_then, joined, opened, ready};
+use crate::{TOKEN, Talk, Tested, finished, greeting_then, joined, opened, ready, remote};
 
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
 
@@ -132,6 +133,53 @@ fn a_damaged_answer_breaks_the_link_and_says_what_was_wrong() -> Tested {
     let message = worker.encode(vec![vec![1, 2]], false).err().ok_or("an error")?;
     assert_eq!(message, "a message larger than 256 MiB was announced");
     assert_eq!(worker.broken().as_deref(), Some(message.as_str()));
+    drop(worker);
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn a_peer_that_never_greets_back_is_given_up_within_the_patience() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = remote(|mut talk| {
+        talk.hear()?;
+        talk.drain()
+    })?;
+    let message = Worker::joined(&address, TOKEN, &package, Duration::from_millis(200)).err().ok_or("an error")?;
+    assert_eq!(message, "the model worker did not answer within 200 ms: it is ended");
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn a_worker_that_stops_reading_fails_the_call_within_the_patience_and_lets_go() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (release, released) = mpsc::channel::<()>();
+    let (address, server) = greeting_then(ready(&package), move |talk| {
+        // It reads nothing more and holds the link open until the test is done with it.
+        released.recv_timeout(Duration::from_secs(20)).ok();
+        Ok(talk.seen)
+    })?;
+    let worker = Worker::joined(&address, TOKEN, &package, Duration::from_millis(300))?;
+    let wide = vec![vec![7_u32; 1 << 20]; 8];
+    let message = worker.encode(wide, false).err().ok_or("an error")?;
+    assert_eq!(message, "the model worker did not answer within 300 ms: it is ended");
+    drop(worker);
+    release.send(())?;
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn a_request_from_the_worker_breaks_the_link_as_unasked() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = greeting_then(ready(&package), |mut talk| {
+        let Some(Message::Encode { call, rows }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        talk.say(&Message::Encode { call, rows })?;
+        talk.drain()
+    })?;
+    let worker = joined(&address, &package)?;
+    assert_eq!(worker.encode(vec![vec![1, 2]], false).err().as_deref(), Some(UNASKED));
     drop(worker);
     finished(server)?;
     Ok(())
