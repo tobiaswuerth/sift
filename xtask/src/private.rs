@@ -34,8 +34,8 @@ pub fn faults(root: &Path) -> Vec<String> {
     for path in listed.split('\0').filter(|path| !path.is_empty() && !PUBLIC.contains(path)) {
         let Ok(bytes) = fs::read(root.join(path)) else { continue };
         let text = String::from_utf8_lossy(&bytes).to_lowercase();
-        for (number, _) in words.iter().enumerate().filter(|(_, word)| text.contains(word.as_str())) {
-            found.push(format!("{path} holds private word {} {LISTED}", number + 1));
+        for (number, _) in (1_usize..).zip(&words).filter(|(_, word)| text.contains(word.as_str())) {
+            found.push(format!("{path} holds private word {number} {LISTED}"));
         }
     }
     found

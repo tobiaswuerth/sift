@@ -7,8 +7,9 @@ search by exact words and by meaning, and a command line, an HTTP and an MCP doo
 ## Gate
 
 `cargo xtask gate` runs every check and exits non-zero if one fails; `cargo xtask gate STEP ...` runs the steps named:
-`format`, `sealed`, `tools`, `lint`, `structure`, `dependencies`, `unused`, `secrets`, `private`, `tests`, `mutants`,
-`attack`, `package`, `packaged`. `tools` holds every tool below to the version `xtask/src/tools.rs` pins; `private`
+`format`, `sealed`, `tools`, `lint`, `structure`, `dependencies`, `unused`, `secrets`, `private`, `tests`, `linux`,
+`mutants`, `attack`, `package`, `packaged`. `linux` runs the lint and the tests with full coverage again on Linux
+(through WSL from a Windows host, cached in `~/.cache/sift4-target`), so code for `unix` is held to the same bar. `tools` holds every tool below to the version `xtask/src/tools.rs` pins; `private`
 fails when a file that would be committed holds a word listed, one per line, in `.git/info/private` (kept out of
 the repository; `LICENSE` names the owner on purpose).
 
@@ -20,6 +21,8 @@ It needs on the path: the toolchain of `rust-toolchain.toml`, `cargo-llvm-cov`, 
 | `cargo xtask bar` | The steps a commit must pass (`BAR` in `xtask/src/steps.rs`): the cheap steps, plus `ratchet`, which holds the packages of `RATCHET` (`xtask/src/ratchet.rs`) to the structure, the lint and their tests with full coverage. A package joins the ratchet once it is clean and is never taken out. The commit hook runs it, once per state of the working tree | Anyone; `git config core.hooksPath hooks` turns the hook on in a clone |
 | `cargo xtask debt` | Per crate: functions never mutated, never attacked | Anyone |
 | `cargo xtask seal` | Records the hashes of the gate's own files in `proof/seal`; the step `sealed` fails when one differs | The reviewer |
+| `cargo xtask api` | Records each crate's public names in `proof/api/<crate>.txt`; the structure step fails when a name is added or removed | The reviewer |
+| `cargo xtask sign` | Records each crate's tests and golden files in `proof/expectations/<crate>.txt`; the structure step fails when a recorded one changes or goes away (new ones are free) | The reviewer, saying why in the commit |
 | `cargo xtask adopt PACKAGE` | Starts a crate's ledger: every function of today counts as inherited | The reviewer |
 | `cargo xtask prove PACKAGE` | Mutates the inherited functions of a crate and records those whose mutants were all caught | The reviewer |
 | `cargo xtask attest PACKAGE BY` | Records that an agent of another model attacked the crate as it stands | The reviewer |
@@ -28,7 +31,8 @@ It needs on the path: the toolchain of `rust-toolchain.toml`, `cargo-llvm-cov`, 
 when its mutants were last all caught, the hash when it was last attacked, and its name. A function that is new or
 whose text changed is owed: `mutants` runs `cargo mutants` on the owed functions alone and records them when no
 mutant survives; `attack` fails until the reviewer attests. A hash that starts with `~` is debt inherited when the
-crate was adopted; it passes the gate and is burnt down by `prove`. A package is named by its folder, as
+crate was adopted; it passes the gate and is burnt down by `prove`, and by every run of `mutants`, which also mutates
+five inherited functions chosen from the tree's fingerprint and records those whose mutants were all caught. A package is named by its folder, as
 `crates/store`.
 
 **The gate guards itself.** Its own files (`SEALED` in `xtask/src/seal.rs`: `xtask/`, `hooks/`, `.claude/`,
@@ -75,6 +79,18 @@ dead names and duplicates, the `structure` step fails on:
 - a crate manifest that names a dependency other than with `workspace = true`, does not take the workspace's lints
   whole, or changes how the crate is built or tested (`xtask/src/manifests.rs`);
 - a dependency that `xtask/src/approved.rs` does not list for that crate;
+- in product code, a wait without a deadline (`recv()`, `wait`, `join()`, `accept()`, an unbounded `channel`,
+  `TcpStream::connect`) and an error turned into nothing (`.ok()`, `let Ok(..) else`, `if let Ok(..)` without
+  `else`, `Err(_)`, `unwrap_or_else(|_| ..)`), unless `xtask/src/allowed.rs` lists the place with its reason
+  (`xtask/src/hazards.rs`);
+- a function of three statements or more that repeats another but for its names;
+- a name in backticks in `docs/`, `AGENTS.md` or `README.md` (a type, a constant, a path of this repository, a
+  `sift_` path) that the code or the repository does not hold;
+- a surface of `xtask/src/surfaces.rs` (an entry point for untrusted input) without its named property test of
+  hostile input;
+- a public name added or removed, or a recorded test or golden file changed, without the reviewer's record
+  (`cargo xtask api`, `cargo xtask sign`). A test compares generated text with a golden file through
+  `sift_testkit::golden::assert_golden`, which leaves the new text beside it as `NAME.new` for the reviewer;
 - in tests (`xtask/src/trials.rs`): more than one test program in a crate (it is `tests/suite/main.rs` with the
   others as its modules); a test without an assertion; an assertion that holds for many values (`.is_ok()`,
   `.is_some()`, `!x.is_empty()`, `matches!(x, Some(_))`); a sleep, `Instant::now`, `SystemTime::now`;
@@ -91,16 +107,16 @@ These hold for every agent that is given a task here by another agent.
 
 - Change only the files your task names. Never the gate's own files (listed above) and never `proof/`. If a check
   seems wrong for your case, do not work around it: report the case.
-- Never commit, stage, stash, reset, check out or restore; never run `cargo xtask seal`, `adopt`, `prove` or
-  `attest`. Other agents work in the same folder: a file you did not change is not yours to undo.
+- Never commit, stage, stash, reset, check out or restore; never run `cargo xtask seal`, `api`, `sign`, `adopt`,
+  `prove` or `attest`. A place that `xtask/src/allowed.rs` should list goes into your report with its reason. Other agents work in the same folder: a file you did not change is not yours to undo.
 - A check is met, never switched off. No new dependency: report the need.
 - Test first where behaviour changes; where it must stay as it was, the existing expectations stay unchanged.
 - Run narrow checks while you work and print only what fails: `cargo check -p sift-NAME`,
   `cargo clippy -p sift-NAME --lib --bins --locked`, `cargo xtask gate structure`,
   `cargo nextest run -p sift-NAME --locked`. Format only your crate: `cargo fmt -p sift-NAME`. If cargo waits for
   a lock, another agent is building: wait. The guard of `.claude/settings.local.json` refuses a write to the
-  gate's files through the edit tools; one through the shell is caught by the `sealed` step and undone by the
-  reviewer.
+  gate's files through the edit tools and through the shell; what slips past is caught by the `sealed` step and
+  undone by the reviewer.
 - Fixtures are fictional: invented names, reserved example domains, no path of this machine.
 - Report at the end, plainly: what changed, the commands you ran with their last lines, what you did not verify,
   what you could not do, and anything in the code that looked wrong beyond your task.

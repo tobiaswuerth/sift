@@ -25,6 +25,7 @@ fn a_folder_without_a_cargo_workspace_names_the_unreadable_metadata_and_goes_on(
         [
             "cargo metadata could not be read: EOF while parsing a value at line 1 column 0",
             "crates/one/src/spare.rs:1: idle is public and unused: remove it or use it",
+            "crates/one has no recorded public interface: the reviewer records it with `cargo xtask api`",
         ]
     );
     Ok(())
@@ -84,16 +85,35 @@ fn every_check_of_the_sources_reports_into_the_structure_in_its_order() -> Teste
     put(folder.path(), "crates/core/src/lib.rs", "mod long;\nmod io;\nmod said;\nmod loops;\nmod ring;\n")?;
     put(folder.path(), "crates/core/tests/a.rs", "#[test]\nfn silent() {}\n")?;
     put(folder.path(), "crates/core/tests/b.rs", "")?;
+    let hostile = |test: &str, reads: &str| {
+        format!("crates/core: no test `hostile_{test}` feeds hostile input to {reads}: {}", xtask::surfaces::OWED)
+    };
     let expected = [
-        "crates/core/src/broken.rs:1: this is no Rust: expected identifier",
-        "crates/core/src/long.rs has 401 lines, the most is 400: split the module",
-        "crates/core/src/io.rs:1: std::fs: the core does no I/O: keep this in store or above",
-        "crates/core/src/io.rs:1: std::fs: reach files through sift_store::Files or a Source",
-        "crates/core/src/said.rs:1: comments are not written here: say it in a name, or in docs/",
-        "crates/core/src/lib.rs: loops uses ring, which is declared after it: the `mod` lines run from the lowest module to the highest: declare it earlier, or move what is needed into a module declared before both",
-        "crates/core has the test programs a, b: keep one, tests/suite/main.rs, with the others as its modules",
-        "crates/core/tests/a.rs:2: silent: a test that asserts nothing: assert what the scenario promises",
+        "crates/core/src/broken.rs:1: this is no Rust: expected identifier".to_owned(),
+        "crates/core/src/long.rs has 401 lines, the most is 400: split the module".to_owned(),
+        "crates/core/src/io.rs:1: std::fs: the core does no I/O: keep this in store or above".to_owned(),
+        "crates/core/src/io.rs:1: std::fs: reach files through sift_store::Files or a Source".to_owned(),
+        "crates/core/src/said.rs:1: comments are not written here: say it in a name, or in docs/".to_owned(),
+        "crates/core/src/lib.rs: loops uses ring, which is declared after it: the `mod` lines run from the lowest module to the highest: declare it earlier, or move what is needed into a module declared before both".to_owned(),
+        hostile("queries_are_parsed_or_refused", "the query language"),
+        hostile("filters_are_parsed_or_refused", "`where` expressions"),
+        hostile("documents_are_cut_into_passages", "markup and front matter"),
+        hostile("wire_bytes_are_read_or_refused", "the wire codec"),
+        "crates/core has the test programs a, b: keep one, tests/suite/main.rs, with the others as its modules".to_owned(),
+        "crates/core/tests/a.rs:2: silent: a test that asserts nothing: assert what the scenario promises".to_owned(),
     ];
     assert_eq!(structure(folder.path()), expected);
+    Ok(())
+}
+
+#[test]
+fn golden_files_that_cannot_be_read_are_named() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "crates/one/src/lib.rs", "")?;
+    put(folder.path(), "crates/one/tests/golden/inner/file.txt", "a folder among the golden files")?;
+    put(folder.path(), "xtask/src/lib.rs", "")?;
+    let why = failure(std::fs::read(folder.path().join("crates/one/tests/golden/inner")));
+    let faults = structure(folder.path());
+    assert_eq!(faults.last(), Some(&format!("the golden files cannot be read: {why}")));
     Ok(())
 }

@@ -23,6 +23,7 @@ pub enum Check {
     Tools,
     Private,
     Ratchet,
+    Linux(&'static str),
     Mutants,
     Attack,
 }
@@ -89,6 +90,41 @@ fn ratcheted(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     structured && ran(&mut lint, root, say) && guarded(&mut tests, root, say)
 }
 
+pub struct Linux<'a> {
+    pub root: &'a Path,
+    pub host: &'a str,
+    pub program: &'a str,
+}
+
+pub const NATIVE: &str = "pass: this host runs Linux, so the steps lint and tests cover it";
+pub const UNMOUNTED: &str = "the Linux step runs lint and tests in WSL, for a workspace on a Windows drive";
+
+#[must_use]
+pub fn mounted(root: &Path) -> Option<String> {
+    let text = root.to_string_lossy().replace('\\', "/");
+    let (drive, rest) = text.split_once(":/")?;
+    let single = drive.len() == 1 && drive.chars().all(|letter| letter.is_ascii_alphabetic());
+    single.then(|| format!("/mnt/{}/{rest}", drive.to_lowercase()))
+}
+
+pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
+    if linux.host == "linux" {
+        say(NATIVE);
+        return true;
+    }
+    let Some(folder) = mounted(linux.root) else {
+        say(UNMOUNTED);
+        return false;
+    };
+    let target = "export CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\"";
+    let tests = WHOLE_TESTS.join(" ");
+    let script =
+        format!("cd '{folder}' && {target} && cargo clippy --workspace --all-targets --locked && cargo {tests}");
+    let mut command = Command::new(linux.program);
+    command.args(["-e", "bash", "-lc", &script]);
+    guarded(&mut command, linux.root, say)
+}
+
 impl Step {
     pub fn passed(&self, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         match &self.check {
@@ -99,6 +135,7 @@ impl Step {
             Check::Tools => told(&tools::faults(tools::PINNED), say),
             Check::Private => told(&private::faults(root), say),
             Check::Ratchet => ratcheted(root, say),
+            Check::Linux(program) => on_linux(&Linux { root, host: std::env::consts::OS, program }, say),
             Check::Mutants => proof::mutants(&Tool { root, mutate: &proof::cargo_mutants }, say),
             Check::Attack => proof::attack(root, say),
         }
@@ -155,6 +192,7 @@ pub const STEPS: &[Step] = &[
     SECRETS_STEP,
     PRIVATE_STEP,
     Step { name: "tests", check: Check::Tests(Run { program: "cargo", arguments: WHOLE_TESTS, environment: PLAIN }) },
+    Step { name: "linux", check: Check::Linux("wsl") },
     Step { name: "mutants", check: Check::Mutants },
     Step { name: "attack", check: Check::Attack },
     Step { name: "package", check: Check::Command(Run { program: "cargo", arguments: PACKAGE, environment: PLAIN }) },

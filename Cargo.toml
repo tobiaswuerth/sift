@@ -73,6 +73,7 @@ all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }
 allow_attributes = "deny"
+arithmetic_side_effects = "deny"
 allow_attributes_without_reason = "deny"
 as_conversions = "deny"
 clone_on_ref_ptr = "deny"
@@ -122,7 +123,7 @@ wildcard_enum_match_arm = "deny"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 # Off: `.ok();` is the one way to drop a result on purpose (`let _ =` is denied), and the gate's structure step
-# allows it only in the files listed in xtask/src/bans.rs.
+# allows it only where xtask/src/allowed.rs lists the place with its reason.
 unused_result_ok = "allow"
 # Off: it contradicts rustc's unreachable_pub, which is kept.
 redundant_pub_crate = "allow"

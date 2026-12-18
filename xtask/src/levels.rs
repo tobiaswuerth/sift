@@ -83,9 +83,9 @@ impl<'a> Visit<'a> for Gatherer<'_> {
         if self.depth == 0 {
             self.module.children.push(item.ident.to_string());
         }
-        self.depth += 1;
+        self.depth = self.depth.saturating_add(1);
         visit::visit_item_mod(self, item);
-        self.depth -= 1;
+        self.depth = self.depth.saturating_sub(1);
     }
 
     fn visit_item_use(&mut self, item: &'a ItemUse) {
@@ -101,23 +101,23 @@ impl<'a> Visit<'a> for Gatherer<'_> {
         if !(self.module.role == Role::Program && item.sig.ident == "main") {
             self.hold_ident(&item.sig.ident);
         }
-        self.depth += 1;
+        self.depth = self.depth.saturating_add(1);
         visit::visit_item_fn(self, item);
-        self.depth -= 1;
+        self.depth = self.depth.saturating_sub(1);
     }
 
     fn visit_item_impl(&mut self, item: &'a ItemImpl) {
         self.hold("impl", line(item.impl_token.span));
-        self.depth += 1;
+        self.depth = self.depth.saturating_add(1);
         visit::visit_item_impl(self, item);
-        self.depth -= 1;
+        self.depth = self.depth.saturating_sub(1);
     }
 
     fn visit_item_trait(&mut self, item: &'a ItemTrait) {
         self.hold_ident(&item.ident);
-        self.depth += 1;
+        self.depth = self.depth.saturating_add(1);
         visit::visit_item_trait(self, item);
-        self.depth -= 1;
+        self.depth = self.depth.saturating_sub(1);
     }
 
     fn visit_item_struct(&mut self, item: &'a ItemStruct) {
@@ -251,7 +251,7 @@ fn exports(tree: &Tree, at: &[String]) -> BTreeMap<String, String> {
     let Some(module) = tree.get(at) else { return found };
     for imported in module.imported.iter().filter(|imported| !imported.alias.is_empty()) {
         let Some(target) = absolute(&imported.path, at, tree) else { continue };
-        if target.len() > at.len() + 1 && target.starts_with(at) {
+        if target.len() > at.len().saturating_add(1) && target.starts_with(at) {
             let child = target.get(at.len()).cloned().unwrap_or_default();
             if module.children.contains(&child) {
                 found.insert(imported.alias.clone(), child);
@@ -291,7 +291,7 @@ fn tree_faults(key: &str, tree: &Tree) -> Vec<String> {
     }
     let mut later = BTreeSet::new();
     for (path, module) in tree.iter().filter(|(path, _)| !path.is_empty()) {
-        let (above, last) = (path.get(..path.len() - 1).unwrap_or_default(), path.last());
+        let (above, last) = (path.get(..path.len().saturating_sub(1)).unwrap_or_default(), path.last());
         let declared = tree.get(above).is_some_and(|owner| last.is_some_and(|name| owner.children.contains(name)));
         if !declared {
             found.push(format!("{}: {UNDECLARED}", module.file));

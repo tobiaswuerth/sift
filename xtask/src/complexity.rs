@@ -9,40 +9,40 @@ struct Paths(usize);
 
 impl<'a> Visit<'a> for Paths {
     fn visit_expr_if(&mut self, branch: &'a ExprIf) {
-        self.0 += 1;
+        self.0 = self.0.saturating_add(1);
         visit::visit_expr_if(self, branch);
     }
 
     fn visit_expr_while(&mut self, repeated: &'a ExprWhile) {
-        self.0 += 1;
+        self.0 = self.0.saturating_add(1);
         visit::visit_expr_while(self, repeated);
     }
 
     fn visit_expr_for_loop(&mut self, repeated: &'a ExprForLoop) {
-        self.0 += 1;
+        self.0 = self.0.saturating_add(1);
         visit::visit_expr_for_loop(self, repeated);
     }
 
     fn visit_expr_match(&mut self, matched: &'a ExprMatch) {
-        self.0 += matched.arms.len().saturating_sub(1);
+        self.0 = self.0.saturating_add(matched.arms.len().saturating_sub(1));
         visit::visit_expr_match(self, matched);
     }
 
     fn visit_pat_guard(&mut self, guarded: &'a PatGuard) {
-        self.0 += 1;
+        self.0 = self.0.saturating_add(1);
         visit::visit_pat_guard(self, guarded);
     }
 
     fn visit_expr_binary(&mut self, binary: &'a ExprBinary) {
         if matches!(binary.op, BinOp::And(_) | BinOp::Or(_)) {
-            self.0 += 1;
+            self.0 = self.0.saturating_add(1);
         }
         visit::visit_expr_binary(self, binary);
     }
 
     fn visit_local(&mut self, local: &'a Local) {
         if local.init.as_ref().is_some_and(|init| init.diverge.is_some()) {
-            self.0 += 1;
+            self.0 = self.0.saturating_add(1);
         }
         visit::visit_local(self, local);
     }

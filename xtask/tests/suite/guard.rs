@@ -164,3 +164,21 @@ fn a_path_that_climbs_out_and_back_in_is_read_where_it_lands() {
         Some(format!("{ROOT}/AGENTS.md: {GATE_FILE}"))
     );
 }
+
+#[test]
+fn a_shell_command_that_writes_into_the_gate_is_refused_and_one_that_reads_it_is_not() {
+    let shell = |command: &str| said("Bash", &json!({"command": command}));
+    let refused = |top: &str| Some(format!("{top}: {GATE_FILE}"));
+    assert_eq!(shell("cat > xtask/src/new.rs <<EOF"), refused("xtask"));
+    assert_eq!(shell(&format!("sed -i s/a/b/ {ROOT}/xtask/src/seal.rs")), refused("xtask"));
+    assert_eq!(shell("echo x >> Cargo.toml"), refused("Cargo.toml"));
+    assert_eq!(shell("echo x > \"AGENTS.md\""), refused("AGENTS.md"));
+    assert_eq!(shell("rm -r proof/ledger"), refused("proof"));
+    assert_eq!(shell("Set-Content -Path .claude/settings.local.json -Value x"), refused(".claude"));
+    assert_eq!(shell("cargo xtask gate structure 2>&1 | grep xtask/src"), None);
+    assert_eq!(shell("grep -n mod xtask/src/lib.rs > found.txt"), None);
+    assert_eq!(shell("echo x >> crates/core/Cargo.toml"), None);
+    assert_eq!(shell("cat AGENTS.md"), None);
+    assert_eq!(shell("echo x > Cargo.tomlish"), None);
+    assert_eq!(said("PowerShell", &json!({"command": "Remove-Item hooks/pre-commit"})), refused("hooks"));
+}

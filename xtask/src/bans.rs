@@ -12,34 +12,12 @@ const FILES: &str = "reach files through sift_store::Files or a Source";
 const CONTAINED: &str = "this library is used only in the module that owns it";
 const EDGE: &str = "the environment is read by the command line and passed in";
 
-const DROPPED: &str =
-    "a result is acted on or passed on; where it cannot be (a teardown, a log line), the reviewer lists the file";
-
 const CHECKED: &str = "product code returns an error where a check fails; assertions live in tests";
 
 pub const BANS: &[Ban] = &[
     Ban { pattern: "assert!(", within: "crates/", owners: &[], instead: CHECKED },
     Ban { pattern: "assert_eq!(", within: "crates/", owners: &[], instead: CHECKED },
     Ban { pattern: "assert_ne!(", within: "crates/", owners: &[], instead: CHECKED },
-    Ban {
-        pattern: ".ok();",
-        within: "crates/",
-        owners: &[
-            "crates/cli/src/main.rs",
-            "crates/cli/src/settle.rs",
-            "crates/encode/src/worker.rs",
-            "crates/index/src/best.rs",
-            "crates/index/src/snapshot.rs",
-            "crates/infer/src/main.rs",
-            "crates/infer/src/serve.rs",
-            "crates/sched/src/pool.rs",
-            "crates/serve/src/host.rs",
-            "crates/serve/src/http.rs",
-            "crates/serve/src/mcp.rs",
-            "crates/store/src/spool.rs",
-        ],
-        instead: DROPPED,
-    },
     Ban { pattern: "std::fs", within: "crates/core/", owners: &[], instead: NO_IO },
     Ban { pattern: "std::io", within: "crates/core/", owners: &[], instead: NO_IO },
     Ban { pattern: "std::net", within: "crates/core/", owners: &[], instead: NO_IO },
@@ -198,8 +176,8 @@ pub fn faults(sources: &[Source], bans: &[Ban], scope: Scope) -> Vec<String> {
     let mut found = Vec::new();
     for source in sources.iter().filter(scoped) {
         for ban in bans.iter().filter(|ban| applies(ban, &source.path)) {
-            for (number, _) in source.lines.iter().enumerate().filter(|(_, line)| line.contains(ban.pattern)) {
-                found.push(format!("{}:{}: {}: {}", source.path, number + 1, ban.pattern, ban.instead));
+            for (number, _) in (1_usize..).zip(&source.lines).filter(|(_, line)| line.contains(ban.pattern)) {
+                found.push(format!("{}:{number}: {}: {}", source.path, ban.pattern, ban.instead));
             }
         }
     }
@@ -215,11 +193,11 @@ fn applies(ban: &Ban, path: &str) -> bool {
 pub fn conditions(sources: &[Source]) -> Vec<String> {
     let mut found = Vec::new();
     for source in sources.iter().filter(|source| source.path.starts_with("crates/")) {
-        for (number, line) in source.lines.iter().enumerate() {
+        for (number, line) in (1_usize..).zip(&source.lines) {
             let line = line.trim();
             let conditional = line.starts_with("#[cfg(") || line.starts_with("#![cfg(");
             if conditional && !CONDITIONS.contains(&line) {
-                found.push(format!("{}:{}: {line}: {CONDITION}", source.path, number + 1));
+                found.push(format!("{}:{number}: {line}: {CONDITION}", source.path));
             }
         }
     }

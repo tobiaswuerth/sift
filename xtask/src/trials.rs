@@ -78,7 +78,7 @@ impl<'a> Visit<'a> for Asserted<'a> {
     fn visit_macro(&mut self, called: &'a Macro) {
         let Some(name) = called.path.segments.last().map(|last| last.ident.to_string()) else { return };
         if ASSERTIONS.contains(&name.as_str()) {
-            self.count += 1;
+            self.count = self.count.saturating_add(1);
             if name == "assert" && first(called).is_some_and(|argument| weak(&argument)) {
                 let at = line(called.bang_token.span);
                 self.found.push(format!("{}:{at}: {WEAK}", self.path));
@@ -91,14 +91,14 @@ impl<'a> Visit<'a> for Asserted<'a> {
         if let Expr::Path(named) = call.func.as_ref()
             && named.path.segments.last().is_some_and(|last| last.ident.to_string().starts_with(HELPER))
         {
-            self.count += 1;
+            self.count = self.count.saturating_add(1);
         }
         visit::visit_expr_call(self, call);
     }
 
     fn visit_expr_method_call(&mut self, call: &'a ExprMethodCall) {
         if call.method.to_string().starts_with(HELPER) {
-            self.count += 1;
+            self.count = self.count.saturating_add(1);
         }
         visit::visit_expr_method_call(self, call);
     }

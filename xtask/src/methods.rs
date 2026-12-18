@@ -10,7 +10,8 @@ pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
     for tree in parsed {
         let owners = counts.entry(tree.source.package()).or_default();
         for function in functions(tree).iter().filter(|function| Function::method(function)) {
-            *owners.entry(function.owner.clone()).or_default() += 1;
+            let count = owners.entry(function.owner.clone()).or_default();
+            *count = usize::saturating_add(*count, 1);
         }
     }
     let mut found = Vec::new();

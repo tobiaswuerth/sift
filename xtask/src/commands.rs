@@ -3,10 +3,10 @@ use std::path::Path;
 use std::io::Read;
 
 use crate::steps::{Gate, Step};
-use crate::{guard, proof, seal};
+use crate::syntax::Parsed;
+use crate::{api, expectations, guard, proof, seal, sources, syntax};
 
-pub const USAGE: &str =
-    "usage: cargo xtask gate [STEP ...] | bar | debt | seal | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY";
+pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY";
 
 fn gate(named: &[String], root: &Path, steps: &[Step], say: &mut dyn FnMut(&str)) -> bool {
     let wanted = |step: &&Step| named.is_empty() || named.iter().any(|name| name == step.name);
@@ -46,6 +46,35 @@ fn sealed(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     }
 }
 
+type Record = fn(&Path, &[Parsed<'_>]) -> std::io::Result<usize>;
+
+fn recorded(root: &Path, what: &str, record: Record, say: &mut dyn FnMut(&str)) -> bool {
+    let sources = match sources::read(root) {
+        Ok(sources) => sources,
+        Err(error) => {
+            say(&format!("the sources under {} cannot be read: {error}", root.display()));
+            return false;
+        }
+    };
+    let trees = syntax::parse(&sources);
+    for fault in &trees.faults {
+        say(fault);
+    }
+    if !trees.faults.is_empty() {
+        return false;
+    }
+    match record(root, &trees.parsed) {
+        Ok(count) => {
+            say(&format!("{count} {what} recorded"));
+            true
+        }
+        Err(error) => {
+            say(&format!("{what} cannot be written: {error}"));
+            false
+        }
+    }
+}
+
 pub fn run(arguments: &[String], root: &Path, plan: &Gate<'_>, say: &mut dyn FnMut(&str)) -> bool {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match words.as_slice() {
@@ -53,6 +82,8 @@ pub fn run(arguments: &[String], root: &Path, plan: &Gate<'_>, say: &mut dyn FnM
         ["bar"] => bar(root, plan.bar, say),
         ["debt"] => proof::debt(root, say),
         ["seal"] => sealed(root, say),
+        ["api"] => recorded(root, "public interfaces", api::record, say),
+        ["sign"] => recorded(root, "expectations", expectations::sign, say),
         ["adopt", package] => proof::adopt(root, package, say),
         ["prove", package] => proof::prove(&proof::Tool { root, mutate: &proof::cargo_mutants }, package, say),
         ["attest", package, by] => proof::attest(root, package, by, say),

@@ -1,8 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::sources::Source;
+use crate::syntax::{Parsed, functions};
 
 pub const WINDOW: usize = 8;
+pub const LEAST_STATEMENTS: usize = 3;
+pub const TWIN: &str = "the same function under other names: keep one and call it";
 const DISTINCT: usize = 6;
 const KEPT: &[&str] = &[
     "as", "break", "const", "continue", "else", "enum", "false", "fn", "for", "if", "impl", "in", "let", "loop",
@@ -40,7 +43,7 @@ struct Numbered {
 }
 
 fn code(lines: &[String]) -> Vec<Numbered> {
-    let numbered = lines.iter().enumerate().map(|(number, line)| (number + 1, line.trim()));
+    let numbered = (1_usize..).zip(lines).map(|(number, line)| (number, line.trim()));
     let kept = numbered.filter(|(_, line)| {
         line.contains(char::is_alphanumeric) && !line.starts_with("use ") && !line.starts_with("#[")
     });
@@ -65,4 +68,24 @@ fn shaped(line: &str) -> String {
         }
     }
     shape
+}
+
+#[must_use]
+pub fn twins(parsed: &[Parsed<'_>]) -> Vec<String> {
+    let mut first: HashMap<String, String> = HashMap::new();
+    let mut found = Vec::new();
+    for tree in parsed.iter().filter(|tree| !tree.source.test()) {
+        for function in functions(tree).iter().filter(|function| !function.given) {
+            let long = function.block.is_some_and(|block| block.stmts.len() >= LEAST_STATEMENTS);
+            let Some(lines) = function.lines().filter(|_| long) else { continue };
+            let text = tree.source.lines.get(lines).unwrap_or_default();
+            let shape = text.iter().map(|line| shaped(line.trim())).collect::<Vec<_>>().join(" ");
+            let here = format!("{}:{} {}", function.path, function.line(), function.titled());
+            match first.get(&shape) {
+                Some(earlier) => found.push(format!("{here} repeats {earlier}: {TWIN}")),
+                None => drop(first.insert(shape, here)),
+            }
+        }
+    }
+    found
 }

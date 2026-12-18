@@ -63,7 +63,7 @@ pub fn known(parsed: &[Parsed<'_>]) -> Vec<Known> {
             let inner = function.path.strip_prefix(&package).unwrap_or(function.path).trim_start_matches('/');
             let plain = format!("{inner} {}", function.titled());
             let count = seen.entry(format!("{package} {plain}")).or_default();
-            *count += 1;
+            *count = usize::saturating_add(*count, 1);
             let key = if *count > 1 { format!("{plain}#{count}") } else { plain };
             let hash = format!("{:016x}", hashed(dense.as_bytes()));
             found.push(Known {
@@ -156,5 +156,5 @@ pub fn adopt(root: &Path, known: &[Known], package: &str) -> io::Result<usize> {
         rows.entry(one.key.clone()).or_insert_with(|| Row { mutants: mark.clone(), attack: mark });
     }
     write(root, package, &rows)?;
-    Ok(rows.len() - before)
+    Ok(rows.len().saturating_sub(before))
 }

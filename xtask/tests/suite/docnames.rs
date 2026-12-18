@@ -1,0 +1,38 @@
+use tempfile::tempdir;
+use xtask::docnames::{self, UNNAMED};
+
+use crate::{Tested, put, source};
+
+#[test]
+fn a_name_in_backticks_must_exist_in_the_code_or_the_repository() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "crates/one/src/lib.rs", "")?;
+    put(root, "Cargo.toml", "")?;
+    put(root, "README.md", "Run `sift add notes` and read `Straße`, `JSON`, `size`.")?;
+    let doc = [
+        "`Held` and `Held.name` and `Kind::Low` and `MOST` and `Act` and `Alias` and `SHARED` and `Pair`",
+        "`sift_store::publish::publish` and `crate::deep::down` and `std::env` and `sift_core::Missing`",
+        "`crates/one/src/lib.rs` and `crates/one/src/lib.rs:12` and `crates/<name>/` and `crates/*/tests`",
+        "`crates/gone.rs` and `Cargo.toml` and `Missing` and `docs/` and `sift_x::{a, b}`",
+    ];
+    put(root, "docs/page.md", &doc.join("\n"))?;
+    put(root, "docs/notes.txt", "`Missing` is not read here")?;
+    let code = "pub struct Held { name: String }\nstruct Pair(u8);\ntype Alias = u8;\nstatic SHARED: u8 = 1;\nenum Kind { Low }\nconst MOST: u8 = 1;\ntrait Act { fn act(&self); }\nmod deep { pub fn down() {} }\nfn publish() {}\nimpl Held { const LIMIT: u8 = 1; fn new() {} }";
+    let sources = [source("crates/one/src/a.rs", code)];
+    let trees = xtask::syntax::parse(&sources);
+    let unnamed = |line: usize, name: &str| format!("docs/page.md:{line}: `{name}` {UNNAMED}");
+    let expected = [unnamed(2, "sift_core::Missing"), unnamed(4, "crates/gone.rs"), unnamed(4, "Missing")];
+    assert_eq!(docnames::faults(root, &trees.parsed), expected);
+    Ok(())
+}
+
+#[test]
+fn a_repository_without_docs_checks_its_root_documents_only() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "AGENTS.md", "`Absent`")?;
+    let sources = [source("crates/one/src/a.rs", "fn present() {}")];
+    let trees = xtask::syntax::parse(&sources);
+    assert_eq!(docnames::faults(folder.path(), &trees.parsed), [format!("AGENTS.md:1: `Absent` {UNNAMED}")]);
+    Ok(())
+}

@@ -14,6 +14,27 @@ const WRITERS: &[&str] = &["Edit", "MultiEdit", "NotebookEdit", "Write"];
 const SHELLS: &[&str] = &["Bash", "PowerShell"];
 const PATHS: &[&str] = &["file_path", "notebook_path"];
 const PROOF: &str = "proof";
+const WRITING: &[&str] = &[
+    "sed -i",
+    "tee ",
+    "mv ",
+    "cp ",
+    "rm ",
+    "touch ",
+    "truncate ",
+    "chmod ",
+    "dd ",
+    "set-content",
+    "add-content",
+    "out-file",
+    "remove-item",
+    "move-item",
+    "copy-item",
+    "new-item",
+    "rename-item",
+    "clear-content",
+];
+const BOUNDARIES: &[char] = &[' ', '"', '\'', '=', '>', '(', '\t'];
 const RESERVED: &[&str] = &[
     "git commit",
     "git push",
@@ -27,6 +48,8 @@ const RESERVED: &[&str] = &[
     "git switch",
     "git worktree",
     "xtask seal",
+    "xtask api",
+    "xtask sign",
     "xtask attest",
     "xtask adopt",
     "xtask prove",
@@ -62,8 +85,46 @@ pub fn refusal(root: &Path, call: &str) -> Option<String> {
     }
     if SHELLS.contains(&tool) {
         let command = input.get("command").and_then(Value::as_str)?;
-        let reserved = RESERVED.iter().find(|phrase| command.contains(**phrase))?;
-        return Some(format!("{reserved}: {RESERVED_COMMAND}"));
+        if let Some(reserved) = RESERVED.iter().find(|phrase| command.contains(**phrase)) {
+            return Some(format!("{reserved}: {RESERVED_COMMAND}"));
+        }
+        return written_by_shell(root, command).map(|top| format!("{top}: {GATE_FILE}"));
     }
     None
+}
+
+fn spoken(root: &Path, command: &str) -> String {
+    let root = format!("{}/", plain(root));
+    let command = format!(" {}", command.replace('\\', "/").to_lowercase());
+    command.replace(&root, " ")
+}
+
+fn places(command: &str, top: &str) -> Vec<usize> {
+    let file = top.trim_start_matches('.').contains('.');
+    let named = if file { top.to_lowercase() } else { format!("{}/", top.to_lowercase()) };
+    let found = command.match_indices(&named).map(|(at, _)| at);
+    let bounded = |at: &usize| {
+        command.get(..*at).and_then(|before| before.chars().last()).is_some_and(|last| BOUNDARIES.contains(&last))
+    };
+    let whole = |at: &usize| {
+        !file
+            || command
+                .get(at.saturating_add(named.len())..)
+                .and_then(|after| after.chars().next())
+                .is_none_or(|next| !next.is_alphanumeric() && next != '.')
+    };
+    found.filter(bounded).filter(whole).collect()
+}
+
+fn redirected(command: &str, at: usize) -> bool {
+    let before = command.get(..at).unwrap_or_default().trim_end_matches([' ', '"', '\'']);
+    before.ends_with('>')
+}
+
+fn written_by_shell(root: &Path, command: &str) -> Option<String> {
+    let spoken = spoken(root, command);
+    let writes = WRITING.iter().any(|verb| spoken.contains(verb));
+    let tops = SEALED.iter().copied().chain([PROOF]);
+    let touched = |top: &str| places(&spoken, top).into_iter().any(|at| writes || redirected(&spoken, at));
+    tops.into_iter().find(|top| touched(top)).map(str::to_owned)
 }

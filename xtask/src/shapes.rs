@@ -122,39 +122,39 @@ fn result(path: &TypePath) -> bool {
 
 impl<'a> Visit<'a> for Typed<'a> {
     fn visit_signature(&mut self, signature: &'a Signature) {
-        self.within += 1;
+        self.within = self.within.saturating_add(1);
         visit::visit_signature(self, signature);
-        self.within -= 1;
+        self.within = self.within.saturating_sub(1);
     }
 
     fn visit_field(&mut self, field: &'a Field) {
-        self.within += 1;
+        self.within = self.within.saturating_add(1);
         visit::visit_field(self, field);
-        self.within -= 1;
+        self.within = self.within.saturating_sub(1);
     }
 
     fn visit_item_type(&mut self, item: &'a ItemType) {
-        self.within += 1;
+        self.within = self.within.saturating_add(1);
         visit::visit_item_type(self, item);
-        self.within -= 1;
+        self.within = self.within.saturating_sub(1);
     }
 
     fn visit_impl_item_type(&mut self, item: &'a ImplItemType) {
-        self.within += 1;
+        self.within = self.within.saturating_add(1);
         visit::visit_impl_item_type(self, item);
-        self.within -= 1;
+        self.within = self.within.saturating_sub(1);
     }
 
     fn visit_item_const(&mut self, item: &'a ItemConst) {
-        self.within += 1;
+        self.within = self.within.saturating_add(1);
         self.visit_type(&item.ty);
-        self.within -= 1;
+        self.within = self.within.saturating_sub(1);
     }
 
     fn visit_item_static(&mut self, item: &'a ItemStatic) {
-        self.within += 1;
+        self.within = self.within.saturating_add(1);
         self.visit_type(&item.ty);
-        self.within -= 1;
+        self.within = self.within.saturating_sub(1);
     }
 
     fn visit_type_tuple(&mut self, tuple: &'a TypeTuple) {

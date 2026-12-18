@@ -109,6 +109,10 @@ fn the_structure_step_tells_each_fault_and_fails_while_there_is_one() -> Tested 
     assert!(!result.green);
     assert_eq!(
         result.said.last().map(String::as_str),
+        Some("crates/one has no recorded public interface: the reviewer records it with `cargo xtask api`")
+    );
+    assert_eq!(
+        result.said.get(1).map(String::as_str),
         Some("crates/one/src/spare.rs:1: idle is public and unused: remove it or use it")
     );
     Ok(())
@@ -134,7 +138,11 @@ fn the_mutants_and_attack_steps_pass_when_nothing_is_owed_and_fail_when_somethin
         ))
         .green
     );
-    assert_eq!(passed(&mutants, root), pass(&[]));
+    let burned = [
+        "1 inherited functions are mutated to burn down the debt",
+        "mutants of inherited functions survived: they stay debt until a test tells them from the original",
+    ];
+    assert_eq!(passed(&mutants, root), pass(&burned));
     assert_eq!(passed(&attack, root), pass(&[]));
     Ok(())
 }
@@ -155,6 +163,7 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "secrets",
             "private",
             "tests",
+            "linux",
             "mutants",
             "attack",
             "package",
@@ -180,5 +189,28 @@ fn the_steps_of_tools_private_words_and_the_ratchet_report_through_the_gate() ->
     let unread =
         format!("the sources under {} cannot be read: {}", root.display(), failure(xtask::sources::read(root)));
     assert_eq!(passed(&ratchet, root), fail(&[unread.as_str()]));
+    Ok(())
+}
+
+#[test]
+fn the_linux_step_runs_in_wsl_from_a_windows_drive_and_passes_on_a_linux_host() -> Tested {
+    use xtask::steps::{Linux, NATIVE, UNMOUNTED, mounted, on_linux};
+    assert_eq!(mounted(std::path::Path::new("D:\\work\\sift")), Some("/mnt/d/work/sift".to_owned()));
+    assert_eq!(mounted(std::path::Path::new("relative/folder")), None);
+    assert_eq!(mounted(std::path::Path::new("AB:/work")), None);
+    let folder = tempdir()?;
+    let here = |host, program| heard(|say| on_linux(&Linux { root: folder.path(), host, program }, say));
+    assert_eq!(here("linux", "wsl"), pass(&[NATIVE]));
+    let relative = |say: &mut dyn FnMut(&str)| {
+        on_linux(&Linux { root: std::path::Path::new("relative"), host: "windows", program: "wsl" }, say)
+    };
+    assert_eq!(heard(relative), fail(&[UNMOUNTED]));
+    let step = Step { name: "linux", check: Check::Linux("no-such-program-for-the-gate") };
+    let through = passed(&step, folder.path());
+    let expected_green = std::env::consts::OS == "linux";
+    assert_eq!(through.green, expected_green);
+    let absent = here("windows", "no-such-program-for-the-gate");
+    assert!(!absent.green);
+    assert!(absent.said.first().is_some_and(|said| said.starts_with("no-such-program-for-the-gate did not start: ")));
     Ok(())
 }

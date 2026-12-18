@@ -82,7 +82,7 @@ pub fn faults(root: &Path) -> Vec<String> {
     found
 }
 
-fn fingerprint(root: &Path) -> io::Result<String> {
+pub fn fingerprint(root: &Path) -> io::Result<String> {
     let all: Vec<&str> = SEALED.iter().chain(WHOLE).copied().collect();
     Ok(format!("{:016x}", hashed(listed(&hashes(root, &all)?).as_bytes())))
 }

@@ -130,7 +130,7 @@ fn a_package_without_a_ledger_cannot_be_mutated_or_attacked() -> Tested {
 }
 
 #[test]
-fn nothing_is_mutated_when_nothing_changed_since_the_adoption() -> Tested {
+fn nothing_changed_mutates_only_inherited_debt_once_and_then_nothing() -> Tested {
     let folder = tempdir()?;
     adopted(folder.path(), "fn alpha() {}")?;
     let calls = RefCell::new(0_usize);
@@ -138,8 +138,10 @@ fn nothing_is_mutated_when_nothing_changed_since_the_adoption() -> Tested {
         *calls.borrow_mut() += 1;
         Some(0)
     };
+    assert_eq!(mutating(folder.path(), &counted), pass(&["1 inherited functions are mutated to burn down the debt"]));
+    assert_eq!(*calls.borrow(), 1);
     assert_eq!(mutating(folder.path(), &counted), pass(&[]));
-    assert_eq!(*calls.borrow(), 0);
+    assert_eq!(*calls.borrow(), 1);
     Ok(())
 }
 
@@ -155,9 +157,13 @@ fn changed_and_new_functions_are_mutated_and_recorded_when_every_mutant_is_caugh
         seen.borrow_mut().push(format!("{} {} {}", at.display(), selection.files.join(","), selection.pattern));
         Some(0)
     };
-    assert_eq!(mutating(root, &caught), pass(&["3 functions are mutated"]));
+    assert_eq!(
+        mutating(root, &caught),
+        pass(&["3 functions are mutated", "1 inherited functions are mutated to burn down the debt"])
+    );
     let wanted = format!("{} crates/one/src/lib.rs,crates/one/src/more.rs \\b(?:alpha|gamma)\\b", root.display());
-    assert_eq!(*seen.borrow(), [wanted]);
+    let burned = format!("{} crates/one/src/lib.rs \\b(?:beta)\\b", root.display());
+    assert_eq!(*seen.borrow(), [wanted, burned]);
     let beta = hash_of("fnbeta(){}");
     let old = hash_of("fnalpha(){}");
     let gamma = hash_of("fngamma(){}");
@@ -166,11 +172,11 @@ fn changed_and_new_functions_are_mutated_and_recorded_when_every_mutant_is_caugh
     assert_eq!(
         ledger(root)?,
         format!(
-            "{alpha} ~{old} src/lib.rs alpha\n~{beta} ~{beta} src/lib.rs beta\n{gamma} - src/lib.rs gamma\n{more} - src/more.rs alpha\n"
+            "{alpha} ~{old} src/lib.rs alpha\n{beta} ~{beta} src/lib.rs beta\n{gamma} - src/lib.rs gamma\n{more} - src/more.rs alpha\n"
         )
     );
     assert_eq!(mutating(root, &caught), pass(&[]));
-    assert_eq!(seen.borrow().len(), 1);
+    assert_eq!(seen.borrow().len(), 2);
     Ok(())
 }
 
@@ -329,5 +335,29 @@ fn the_ending_of_the_mutation_tool_is_told_by_its_code() -> Tested {
     let timed = |_: &Path, _: &Selection| Some(3);
     let survived = "mutants survived: add the test that tells each from the original";
     assert_eq!(mutating(root, &timed), fail(&["1 functions are mutated", survived]));
+    Ok(())
+}
+
+#[test]
+fn each_run_burns_down_five_inherited_functions_until_none_are_left() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let functions: String = ["a", "b", "c", "d", "e", "f", "g"]
+        .iter()
+        .map(|name| format!("fn {name}() {{}}\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    adopted(root, &functions)?;
+    let seen = RefCell::new(Vec::new());
+    let caught = |_: &Path, selection: &Selection| {
+        seen.borrow_mut().push(selection.pattern.clone());
+        Some(0)
+    };
+    assert_eq!(mutating(root, &caught), pass(&["5 inherited functions are mutated to burn down the debt"]));
+    assert_eq!(mutating(root, &caught), pass(&["2 inherited functions are mutated to burn down the debt"]));
+    assert_eq!(mutating(root, &caught), pass(&[]));
+    let burned: Vec<usize> = seen.borrow().iter().map(|pattern| pattern.matches('|').count() + 1).collect();
+    assert_eq!(burned, [5, 2]);
+    assert_eq!(ledger(root)?.matches('~').count(), 7);
     Ok(())
 }

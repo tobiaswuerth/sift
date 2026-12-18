@@ -31,12 +31,12 @@ fn a_fault_counts_when_it_names_a_ratcheted_package_or_no_package_at_all() {
 #[test]
 fn the_ratchet_keeps_only_the_faults_it_concerns() -> Tested {
     let folder = tempdir()?;
-    crate::put(folder.path(), "crates/core/src/lib.rs", "// said\n")?;
-    crate::put(folder.path(), "crates/store/src/lib.rs", "// said\n")?;
+    crate::put(folder.path(), "crates/one/src/lib.rs", "// said\n")?;
+    crate::put(folder.path(), "crates/two/src/lib.rs", "// said\n")?;
     crate::put(folder.path(), "xtask/src/lib.rs", "")?;
-    let faults = ratchet::faults(folder.path(), &["crates/core"]);
+    let faults = ratchet::faults(folder.path(), &["crates/one"]);
     let said = "comments are not written here: say it in a name, or in docs/";
-    assert_eq!(faults.get(1), Some(&format!("crates/core/src/lib.rs:1: {said}")));
+    assert_eq!(faults.get(1), Some(&format!("crates/one/src/lib.rs:1: {said}")));
     assert_eq!(faults.len(), 2);
     Ok(())
 }

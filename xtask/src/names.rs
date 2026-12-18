@@ -11,11 +11,11 @@ pub fn faults(sources: &[Source]) -> Vec<String> {
     let mut found = Vec::new();
     for source in sources.iter().filter(|source| !source.test()) {
         let seen = if source.support() { &all } else { &product };
-        for (number, line) in source.lines.iter().enumerate() {
+        for (number, line) in (1_usize..).zip(&source.lines) {
             let unused = declared(line).filter(|name| seen.get(name).copied().unwrap_or(0) < 2);
             if let Some(name) = unused {
                 let advice = "is public and unused: remove it or use it";
-                found.push(format!("{}:{}: {name} {advice}", source.path, number + 1));
+                found.push(format!("{}:{}: {name} {advice}", source.path, number));
             }
         }
     }
@@ -26,7 +26,8 @@ fn uses<'a>(sources: impl Iterator<Item = &'a Source>) -> HashMap<&'a str, usize
     let mut counts = HashMap::new();
     for line in sources.flat_map(|source| &source.lines) {
         for word in line.split(|letter: char| !named(letter)).filter(|word| !word.is_empty()) {
-            *counts.entry(word).or_default() += 1;
+            let count = counts.entry(word).or_default();
+            *count = usize::saturating_add(*count, 1);
         }
     }
     counts

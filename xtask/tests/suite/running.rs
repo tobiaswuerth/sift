@@ -153,3 +153,53 @@ fn the_ledger_commands_reach_the_proof_module() -> Tested {
     assert_eq!(ran(&["debt"], root, &[]), pass(&["crates/one: 1 functions never mutated, 0 never attacked"]));
     Ok(())
 }
+
+#[test]
+fn the_api_and_sign_commands_record_what_they_name_and_report_why_they_cannot() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "crates/one/src/lib.rs", "pub fn open() {}")?;
+    put(root, "crates/one/tests/suite/main.rs", "#[test]\nfn holds() { assert_eq!(1, 1); }")?;
+    put(root, "xtask/src/lib.rs", "")?;
+    assert_eq!(ran(&["api"], root, &[]), pass(&["1 public interfaces recorded"]));
+    assert_eq!(ran(&["sign"], root, &[]), pass(&["1 expectations recorded"]));
+    put(root, "crates/one/src/broken.rs", "fn (")?;
+    let broken = ran(&["api"], root, &[]);
+    assert!(!broken.green);
+    assert_eq!(broken.said.len(), 1);
+    let empty = tempdir()?;
+    let unread = format!(
+        "the sources under {} cannot be read: {}",
+        empty.path().display(),
+        failure(xtask::sources::read(empty.path()))
+    );
+    assert_eq!(ran(&["sign"], empty.path(), &[]), fail(&[unread.as_str()]));
+    let blocked = tempdir()?;
+    put(blocked.path(), "crates/one/src/lib.rs", "pub fn open() {}")?;
+    put(blocked.path(), "xtask/src/lib.rs", "")?;
+    put(blocked.path(), "proof", "a file where the folder should be")?;
+    let why = failure(fs::create_dir_all(blocked.path().join("proof/api")));
+    assert_eq!(
+        ran(&["api"], blocked.path(), &[]),
+        fail(&[format!("public interfaces cannot be written: {why}").as_str()])
+    );
+    Ok(())
+}
+
+#[test]
+fn the_exit_of_the_program_follows_the_command_and_the_guard_reads_its_call_from_input() -> Tested {
+    use xtask::commands::{FAILURE, SUCCESS, exit, guarded};
+    let folder = tempdir()?;
+    let root = folder.path();
+    let mut said = Vec::new();
+    let call = r#"{"agent_id":"a","tool_name":"Write","tool_input":{"file_path":"xtask/src/a.rs"}}"#;
+    assert_eq!(guarded(root, &mut call.as_bytes(), &mut |text| said.push(text.to_owned())), xtask::guard::BLOCKED);
+    assert_eq!(said, [format!("xtask/src/a.rs: {}", xtask::guard::GATE_FILE)]);
+    assert_eq!(guarded(root, &mut &b"{}"[..], &mut |_| {}), SUCCESS);
+    assert_eq!(guarded(root, &mut [0xff_u8, 0xfe].as_slice(), &mut |_| {}), SUCCESS);
+    let guard = ["guard".to_owned()];
+    assert_eq!(exit(&guard, root, &mut call.as_bytes(), &mut |_| {}), xtask::guard::BLOCKED);
+    assert_eq!(exit(&["other".to_owned()], root, &mut &b""[..], &mut |_| {}), FAILURE);
+    assert_eq!(exit(&["gate".to_owned(), "format".to_owned()], root, &mut &b""[..], &mut |_| {}), FAILURE);
+    Ok(())
+}

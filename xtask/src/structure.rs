@@ -2,8 +2,8 @@ use std::path::Path;
 
 use crate::bans::{self, Scope};
 use crate::{
-    approved, comments, complexity, duplicates, layers, levels, manifests, methods, names, shapes, sizes, sources,
-    syntax, trials,
+    allowed, api, approved, comments, complexity, docnames, duplicates, expectations, hazards, layers, levels,
+    manifests, methods, names, shapes, sizes, sources, surfaces, syntax, trials,
 };
 
 #[must_use]
@@ -34,10 +34,19 @@ pub fn faults(root: &Path) -> Vec<String> {
     faults.extend(bans::conditions(&sources));
     faults.extend(names::faults(&sources));
     faults.extend(duplicates::faults(&sources));
+    faults.extend(duplicates::twins(&trees.parsed));
     faults.extend(comments::faults(&sources));
     faults.extend(shapes::faults(&trees.parsed));
     faults.extend(complexity::faults(&trees.parsed));
     faults.extend(levels::faults(&trees.parsed));
+    faults.extend(hazards::faults(&trees.parsed, allowed::ALLOWED));
+    faults.extend(surfaces::faults(&trees.parsed, surfaces::SURFACES));
+    faults.extend(api::faults(root, &trees.parsed));
+    faults.extend(docnames::faults(root, &trees.parsed));
+    match expectations::faults(root, &trees.parsed) {
+        Ok(found) => faults.extend(found),
+        Err(error) => faults.push(format!("the golden files cannot be read: {error}")),
+    }
     faults.extend(trials::faults(&sources, &trees.parsed));
     faults
 }

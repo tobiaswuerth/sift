@@ -5,11 +5,13 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::ledger::{self, Column, Known};
+use crate::seal::{self, hashed};
 use crate::{sources, syntax};
 
 const ATTACKS: &str = "proof/attacks.txt";
 const LEDGER: &str = "the ledger";
 const SHOWN: usize = 30;
+const BURNED: usize = 5;
 pub struct Selection {
     pub files: Vec<String>,
     pub pattern: String,
@@ -121,7 +123,30 @@ pub fn mutants(tool: &Tool<'_>, say: &mut dyn FnMut(&str)) -> bool {
         return false;
     }
     let owed = ledger::owed(root, &known, Column::Mutants);
-    proven(tool, &known, &owed, say)
+    proven(tool, &known, &owed, say) && burned(tool, &known, say)
+}
+
+fn debt_chosen<'a>(root: &Path, known: &'a [Known]) -> Vec<&'a Known> {
+    let seed = seal::fingerprint(root).unwrap_or_default();
+    let packages = ledger::packages(known);
+    let mut debt: Vec<&Known> =
+        packages.iter().flat_map(|package| ledger::inherited(root, known, package, Column::Mutants)).collect();
+    debt.sort_by_key(|one| hashed(format!("{seed} {} {}", one.package, one.key).as_bytes()));
+    debt.truncate(BURNED);
+    debt
+}
+
+fn burned(tool: &Tool<'_>, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
+    let chosen = debt_chosen(tool.root, known);
+    if chosen.is_empty() {
+        return true;
+    }
+    say(&format!("{} inherited functions are mutated to burn down the debt", chosen.len()));
+    if (tool.mutate)(tool.root, &selection(&chosen)) == Some(CAUGHT) {
+        return recorded(&ledger::settle(tool.root, known, &chosen, Column::Mutants), LEDGER, say);
+    }
+    say("mutants of inherited functions survived: they stay debt until a test tells them from the original");
+    true
 }
 
 pub fn attack(root: &Path, say: &mut dyn FnMut(&str)) -> bool {

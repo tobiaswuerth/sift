@@ -22,9 +22,9 @@ pub fn faults(sources: &[Source]) -> Vec<String> {
     let mut found = Vec::new();
     for source in sources {
         let mut scanner = Scanner::default();
-        for (number, line) in source.lines.iter().enumerate() {
+        for (number, line) in (1_usize..).zip(&source.lines) {
             if scanner.holds_comment(&line.chars().collect::<Vec<char>>()) {
-                found.push(format!("{}:{}: {SAID}", source.path, number + 1));
+                found.push(format!("{}:{number}: {SAID}", source.path));
             }
         }
     }
@@ -50,51 +50,52 @@ impl Scanner {
     }
 
     fn code(&mut self, line: &[char], place: usize) -> Option<usize> {
-        let next = line.get(place + 1).copied();
+        let next = line.get(place.saturating_add(1)).copied();
         match (line.get(place).copied(), next) {
             (Some('/'), Some('/')) => None,
             (Some('/'), Some('*')) => {
                 self.commented = true;
                 self.within = Within::Comment;
-                Some(place + 2)
+                Some(place.saturating_add(2))
             }
             (Some('"'), _) => {
                 self.within = Within::Text;
-                Some(place + 1)
+                Some(place.saturating_add(1))
             }
             (Some('r'), _) => Some(self.opened_raw(line, place)),
-            (Some('\''), _) => Some(place + quoted(line, place)),
-            _ => Some(place + 1),
+            (Some('\''), _) => Some(place.saturating_add(quoted(line, place))),
+            _ => Some(place.saturating_add(1)),
         }
     }
 
     fn text(&mut self, line: &[char], place: usize) -> usize {
         match line.get(place) {
-            Some('\\') => place + 2,
+            Some('\\') => place.saturating_add(2),
             Some('"') => {
                 self.within = Within::Code;
-                place + 1
+                place.saturating_add(1)
             }
-            _ => place + 1,
+            _ => place.saturating_add(1),
         }
     }
 
     fn raw(&mut self, line: &[char], place: usize, hashes: usize) -> usize {
         let closes = line.get(place) == Some(&'"')
-            && line.iter().skip(place + 1).take(hashes).filter(|letter| **letter == '#').count() == hashes;
+            && line.iter().skip(place.saturating_add(1)).take(hashes).filter(|letter| **letter == '#').count()
+                == hashes;
         if closes {
             self.within = Within::Code;
-            return place + 1 + hashes;
+            return place.saturating_add(1).saturating_add(hashes);
         }
-        place + 1
+        place.saturating_add(1)
     }
 
     fn comment(&mut self, line: &[char], place: usize) -> usize {
-        if line.get(place) == Some(&'*') && line.get(place + 1) == Some(&'/') {
+        if line.get(place) == Some(&'*') && line.get(place.saturating_add(1)) == Some(&'/') {
             self.within = Within::Code;
-            return place + 2;
+            return place.saturating_add(2);
         }
-        place + 1
+        place.saturating_add(1)
     }
 
     fn opened_raw(&mut self, line: &[char], place: usize) -> usize {
@@ -102,18 +103,22 @@ impl Scanner {
             .checked_sub(1)
             .and_then(|before| line.get(before))
             .is_some_and(|before| (before.is_alphanumeric() || *before == '_') && *before != 'b');
-        let hashes = line.iter().skip(place + 1).take_while(|letter| **letter == '#').count();
-        if !named && line.get(place + 1 + hashes) == Some(&'"') {
+        let hashes = line.iter().skip(place.saturating_add(1)).take_while(|letter| **letter == '#').count();
+        if !named && line.get(place.saturating_add(1).saturating_add(hashes)) == Some(&'"') {
             self.within = Within::Raw(hashes);
-            return place + 2 + hashes;
+            return place.saturating_add(2).saturating_add(hashes);
         }
-        place + 1
+        place.saturating_add(1)
     }
 }
 
 fn quoted(line: &[char], place: usize) -> usize {
-    match (line.get(place + 1), line.get(place + 2)) {
-        (Some('\\'), _) => line.iter().skip(place + 3).position(|letter| *letter == '\'').map_or(1, |end| end + 4),
+    match (line.get(place.saturating_add(1)), line.get(place.saturating_add(2))) {
+        (Some('\\'), _) => line
+            .iter()
+            .skip(place.saturating_add(3))
+            .position(|letter| *letter == '\'')
+            .map_or(1, |end| end.saturating_add(4)),
         (Some(_), Some('\'')) => 3,
         _ => 1,
     }

@@ -63,3 +63,22 @@ fn code_with_few_distinct_shapes_or_too_short_is_no_repeat() {
     assert_eq!(duplicates::faults(&sources), Vec::<String>::new());
     assert_eq!(duplicates::faults(&[]), Vec::<String>::new());
 }
+
+#[test]
+fn a_function_that_repeats_another_under_other_names_is_named_and_short_or_trait_ones_are_not() {
+    let first = "fn summed(items: &[u64]) -> u64 {\n    let total = items.len();\n    let most = total.max(3);\n    most + 1\n}\n";
+    let renamed =
+        "fn counted(values: &[u64]) -> u64 {\n    let all = values.len();\n    let cap = all.max(3);\n    cap + 1\n}\n";
+    let short = "fn one() -> u8 {\n    1\n}\nfn two() -> u8 {\n    2\n}\n";
+    let given = format!("impl Shown for A {{\n{first}}}\nimpl Shown for B {{\n{first}}}\n");
+    let sources = [
+        source("crates/one/src/a.rs", first),
+        source("crates/one/src/b.rs", &format!("{short}{renamed}")),
+        source("crates/one/src/c.rs", &given),
+        source("crates/one/tests/suite/main.rs", first),
+    ];
+    let trees = xtask::syntax::parse(&sources);
+    let twin = format!("crates/one/src/b.rs:7 counted repeats crates/one/src/a.rs:1 summed: {}", duplicates::TWIN);
+    assert_eq!(duplicates::twins(&trees.parsed), [twin]);
+    assert_eq!(duplicates::LEAST_STATEMENTS, 3);
+}

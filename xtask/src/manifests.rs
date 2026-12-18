@@ -59,7 +59,7 @@ impl<'a> Reader<'a> {
 
 fn table_faults(path: &str, text: &str) -> Vec<String> {
     let mut reader = Reader { path, table: "", linted: false, found: Vec::new() };
-    for (number, line) in text.lines().enumerate().map(|(number, line)| (number + 1, line.trim())) {
+    for (number, line) in (1_usize..).zip(text.lines()).map(|(number, line)| (number, line.trim())) {
         if line.starts_with('[') {
             reader.heading(number, line);
         } else if !line.is_empty() {

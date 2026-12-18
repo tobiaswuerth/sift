@@ -9,3 +9,4 @@ pub mod seeded;
 pub mod tiny;
 pub mod wire;
 pub mod worker;
+pub mod golden;
