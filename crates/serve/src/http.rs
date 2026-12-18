@@ -94,8 +94,9 @@ pub(crate) fn accepting(
     handler: Handler,
     stop: Arc<AtomicBool>,
     clock: Arc<dyn Clock>,
-) -> io::Result<()> {
+) -> io::Result<Arc<AtomicUsize>> {
     let open = Arc::new(AtomicUsize::new(0));
+    let counting = Arc::clone(&open);
     spawned("sift-door", move || {
         for stream in listener.incoming() {
             if stop.load(Ordering::SeqCst) {
@@ -119,7 +120,7 @@ pub(crate) fn accepting(
             .ok();
         }
     })
-    .map(|_| ())
+    .map(|_| counting)
 }
 
 fn exchanged(
@@ -252,6 +253,17 @@ impl Write for Timed<'_> {
     }
 }
 
+/// A call broken off before any answer: an engine that went away (reset, aborted, closed) took nothing in hand,
+/// so the call may be made again elsewhere; any other failure is reported.
+fn broken(address: &str, error: &io::Error) -> Posted {
+    let gone = matches!(
+        error.kind(),
+        io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted | io::ErrorKind::BrokenPipe
+    );
+    let said = format!("{address} broke off the call: {error}");
+    if gone { Posted::Gone(said) } else { Posted::Failed(said) }
+}
+
 pub(crate) fn post(
     address: &str,
     (path, token): (&str, &str),
@@ -268,7 +280,7 @@ pub(crate) fn post(
         }
     }
     let stream = stream?;
-    let failed = |error: io::Error| Posted::Failed(format!("{address} broke off the call: {error}"));
+    let failed = |error: io::Error| broken(address, &error);
     let request = format!(
         "POST {path} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
@@ -278,10 +290,11 @@ pub(crate) fn post(
     let mut reader = BufReader::new(Timed::within(&stream, (wait.max(Duration::from_millis(1)), clock)));
     match reader.fill_buf() {
         Ok([]) => return Err(Posted::Gone(format!("{address} closed the call before answering"))),
-        Err(error) if matches!(error.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::ConnectionAborted) => {
-            return Err(Posted::Gone(format!("{address} broke off the call: {error}")));
+        Err(error) if matches!(error.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => {
+            return Err(Posted::Failed(format!("{address} did not answer within {} ms", wait.as_millis())));
         }
-        Ok(_) | Err(_) => {}
+        Err(error) => return Err(broken(address, &error)),
+        Ok(_) => {}
     }
     let head = head(&mut reader, MOST_ANSWER)
         .map_err(|reason| Posted::Failed(format!("{address} answered oddly: {reason}")))?;

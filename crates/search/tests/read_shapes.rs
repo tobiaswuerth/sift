@@ -146,3 +146,13 @@ fn a_pointer_finds_a_document_whose_name_is_written_in_the_other_unicode_form() 
     assert_eq!(kit.read("kit/the\u{301}.md", 100)?.text, "composed name");
     Ok(())
 }
+
+#[test]
+fn a_document_the_last_sync_could_not_read_is_refused_with_why() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("huge.md", &"x".repeat((64 << 20) + 1));
+    kit.sync()?;
+    let refused = kit.read("kit/huge.md", 100).err().map_or_else(String::new, |refusal| refusal.to_string());
+    assert_eq!(refused, "`kit/huge.md` could not be read at the last sync: is larger than 64 MiB: split the file");
+    Ok(())
+}

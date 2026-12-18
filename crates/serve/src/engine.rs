@@ -22,7 +22,7 @@ use sift_store::lock::Lock;
 use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::door;
 use crate::halt::Halt;
-use crate::home::{Config, Home, Source};
+use crate::home::{Config, Home, Source, named};
 use crate::jobs::{Jobs, Order};
 use crate::json::replies;
 use crate::models::{Models, NONE, Start};
@@ -78,7 +78,8 @@ impl Engine {
         let lock = Lock::hold(&home.folder)?;
         let (config, bytes) = refusing(&home, home.read())?;
         for stored in refusing(&home, home.stores())? {
-            if !matches!(config.collections.get(&stored), Some(Source::Folder(_))) {
+            // Only stores sift names are erased: an entry of any other name is no store of a collection.
+            if named(&stored).is_ok() && !matches!(config.collections.get(&stored), Some(Source::Folder(_))) {
                 refusing(&home, home.erase(&stored))?;
             }
         }

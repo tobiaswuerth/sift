@@ -1,9 +1,10 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use sift_core::text::told;
+use sift_sched::pool::rested;
 
 use crate::door::{self, Door};
 use crate::engine::Engine;
@@ -12,6 +13,9 @@ use crate::http::{Answered, Asked, Handler, Status, accepting, refused, same};
 use crate::json::{calls, replies};
 
 const WAKE: Duration = Duration::from_millis(200);
+const DRAIN: Duration = Duration::from_millis(10);
+/// At most five seconds of waiting for the calls in flight.
+const DRAINS: usize = 500;
 
 pub struct Host {
     home: Home,
@@ -19,6 +23,7 @@ pub struct Host {
     network: Option<SocketAddr>,
     stop: Arc<AtomicBool>,
     places: Vec<SocketAddr>,
+    open: Vec<Arc<AtomicUsize>>,
 }
 
 impl Host {
@@ -29,22 +34,26 @@ impl Host {
             |address: &str| TcpListener::bind(address).map_err(|error| format!("{address} cannot be opened: {error}"));
         let local = bound("127.0.0.1:0")?;
         let place = local.local_addr().map_err(told)?;
-        accepting(local, handler(engine, token.clone()), Arc::clone(&stop), Arc::clone(&engine.home().clock))
-            .map_err(told)?;
+        let open =
+            accepting(local, handler(engine, token.clone()), Arc::clone(&stop), Arc::clone(&engine.home().clock))
+                .map_err(told)?;
         let mut host = Self {
             home: engine.home().clone(),
             door: Door { address: place.to_string(), token },
             network: None,
             stop,
             places: vec![place],
+            open: vec![open],
         };
         let config = engine.config()?;
         if let Some(listen) = &config.listen {
             let wanted = config.token.ok_or("the network door needs a token: open it with `sift door HOST:PORT`")?;
             let network = bound(listen)?;
             let opened = network.local_addr().map_err(told)?;
-            accepting(network, handler(engine, wanted), Arc::clone(&host.stop), Arc::clone(&engine.home().clock))
-                .map_err(told)?;
+            let open =
+                accepting(network, handler(engine, wanted), Arc::clone(&host.stop), Arc::clone(&engine.home().clock))
+                    .map_err(told)?;
+            host.open.push(open);
             host.places.push(opened);
             host.network = Some(opened);
         }
@@ -67,6 +76,14 @@ impl Drop for Host {
             TcpStream::connect_timeout(&reachable, WAKE).ok();
         }
         door::closed(&self.home, &self.door).ok();
+        // The calls already taken are answered before the host is gone, a stop call's own answer among them.
+        let busy = || self.open.iter().any(|open| open.load(Ordering::SeqCst) > 0);
+        for _ in 0..DRAINS {
+            if !busy() {
+                break;
+            }
+            rested(DRAIN);
+        }
     }
 }
 

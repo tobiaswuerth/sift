@@ -217,3 +217,18 @@ fn a_stop_call_ends_only_a_served_engine() -> Tested {
     assert!(engine.halt.asked(std::time::Duration::ZERO));
     Ok(())
 }
+
+#[test]
+fn an_entry_of_the_stores_folder_that_is_no_store_name_is_left_alone() -> Tested {
+    let site = Site::new()?;
+    let (alpha, _) = site.notes()?;
+    let home = site.home("home");
+    home.write(&crate::common::folders(&[("alpha", &alpha)]))?;
+    let stray = home.folder.join("stores").join("Old Data");
+    std::fs::create_dir_all(&stray)?;
+    let engine = crate::common::opened(&home)?;
+    sync(&engine, &[], Wait::Words)?;
+    assert!(stray.is_dir());
+    assert_eq!(listed(&engine)?.len(), 1);
+    Ok(())
+}

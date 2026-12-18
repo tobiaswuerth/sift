@@ -1,3 +1,5 @@
+use std::any::Any;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
@@ -69,6 +71,8 @@ pub struct Chain<T> {
     signal: Arc<Signal>,
     clock: Arc<dyn Clock>,
     halted: AtomicBool,
+    /// Why a stage unwound, which halted the chain.
+    broken: Mutex<Option<String>>,
 }
 
 impl<T: Send> Chain<T> {
@@ -82,12 +86,13 @@ impl<T: Send> Chain<T> {
             signal,
             clock,
             halted: AtomicBool::new(false),
+            broken: Mutex::new(None),
         }
     }
 
     pub fn feed(&self, place: usize, item: T, weight: u64) {
         let mut stages = locked(&self.stages);
-        stages.queue(place, self.kept(vec![(item, weight)]));
+        stages.queue(place, kept(&self.halted, vec![(item, weight)]));
         self.changed(stages);
     }
 
@@ -102,8 +107,9 @@ impl<T: Send> Chain<T> {
         self.changed(stages);
     }
 
-    fn kept(&self, units: Vec<(T, u64)>) -> Vec<(T, u64)> {
-        if self.halted.load(Ordering::SeqCst) { Vec::new() } else { units }
+    /// Why a stage unwound, if one did: the chain was halted then.
+    pub fn broken(&self) -> Option<String> {
+        locked(&self.broken).clone()
     }
 
     pub fn wait_dry(&self, most: Duration) -> bool {
@@ -163,8 +169,8 @@ impl<T: Send> Chain<T> {
 
     fn returned(&self, place: usize, units: u64, emit: Emit<T>, spent: Duration) {
         let mut stages = locked(&self.stages);
-        stages.queue(place, self.kept(emit.again));
-        stages.queue(place + 1, self.kept(emit.next));
+        stages.queue(place, kept(&self.halted, emit.again));
+        stages.queue(place + 1, kept(&self.halted, emit.next));
         stages.ended(place, units, spent);
         self.changed(stages);
     }
@@ -177,7 +183,13 @@ impl<T: Send> Bulk for Chain<T> {
         };
         let started = self.clock.now();
         let mut emit = Emit { next: Vec::new(), again: Vec::new(), crowded };
-        run(item, &mut emit);
+        // A stage that unwinds (a library's panic) halts the chain with its reason, rather than losing its unit and
+        // the pool's thread and leaving the chain never dry.
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| run(item, &mut emit))) {
+            locked(&self.broken).get_or_insert_with(|| said(payload.as_ref()));
+            emit = Emit { next: Vec::new(), again: Vec::new(), crowded };
+            self.halt();
+        }
         self.returned(place, 1, emit, self.clock.now().since(started));
         true
     }
@@ -207,9 +219,20 @@ impl<T: Send> Drop for Lease<T> {
     fn drop(&mut self) {
         if !self.units.is_empty() {
             let mut stages = locked(&self.chain.stages);
-            stages.requeue(self.place, self.chain.kept(std::mem::take(&mut self.units)));
+            stages.requeue(self.place, kept(&self.chain.halted, std::mem::take(&mut self.units)));
             stages.ended(self.place, 0, Duration::ZERO);
             self.chain.changed(stages);
         }
     }
+}
+
+/// What a panic said, where it said it as text.
+pub(crate) fn said(payload: &(dyn Any + Send)) -> String {
+    let text = payload.downcast_ref::<&str>().map(|text| (*text).to_owned());
+    text.or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "it gave no reason".to_owned())
+}
+
+/// The units given, or none once the chain is halted.
+fn kept<T>(halted: &AtomicBool, units: Vec<(T, u64)>) -> Vec<(T, u64)> {
+    if halted.load(Ordering::SeqCst) { Vec::new() } else { units }
 }

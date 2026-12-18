@@ -12,6 +12,8 @@ use sift_sync::source::{Listed, Listing, Source};
 struct State {
     files: BTreeMap<String, (Vec<u8>, u64)>,
     refused: BTreeSet<String>,
+    /// Paths whose read unwinds, as a library that panics would.
+    breaking: BTreeSet<String>,
     clock: u64,
     reads: u64,
     stall: Duration,
@@ -49,6 +51,16 @@ impl Tree {
             state.refused.insert(path.to_owned());
         } else {
             state.refused.remove(path);
+        }
+    }
+
+    /// Makes reading the path unwind, as a library that panics would, until called again with `false`.
+    pub fn breaks(&self, path: &str, breaking: bool) {
+        let mut state = locked(&self.state);
+        if breaking {
+            state.breaking.insert(path.to_owned());
+        } else {
+            state.breaking.remove(path);
         }
     }
 
@@ -91,6 +103,10 @@ impl Source for Tree {
 
     fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
         let mut state = locked(&self.state);
+        if state.breaking.contains(path) {
+            drop(state);
+            std::panic::resume_unwind(Box::new(format!("the source broke reading {path}")));
+        }
         if state.refused.contains(path) {
             return Err(refusal(path));
         }

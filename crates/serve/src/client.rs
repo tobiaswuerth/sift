@@ -31,12 +31,15 @@ impl Caller {
 
     /// Answers a call through the engine that runs for this home, or becomes that engine when none runs.
     pub fn call(&self, call: &Call) -> Result<Vec<u8>, String> {
-        if let Some(engine) = locked(&self.hosted).as_ref().map(|(engine, _)| Arc::clone(engine)) {
+        // The engine is taken out of the lock first, so that calls in other threads do not wait for this one.
+        let hosted = locked(&self.hosted).as_ref().map(|(engine, _)| Arc::clone(engine));
+        if let Some(engine) = hosted {
             return answered(&engine, call);
         }
         let started = self.home.clock.now();
+        let mut stale = None;
         loop {
-            if let Some(body) = self.reach(call)? {
+            if let Some(body) = self.reached(call, &mut stale)? {
                 return Ok(body);
             }
             match Engine::open(self.home.clone(), self.options.clone()) {
@@ -60,7 +63,11 @@ impl Caller {
 
     /// Answers a call through the door of the engine that runs for this home; `None` when no engine answers there.
     pub fn reach(&self, call: &Call) -> Result<Option<Vec<u8>>, String> {
-        let mut stale: Option<Door> = None;
+        self.reached(call, &mut None)
+    }
+
+    /// As `reach`, leaving alone a door that answered nothing before, so that a call is not made there again.
+    fn reached(&self, call: &Call, stale: &mut Option<Door>) -> Result<Option<Vec<u8>>, String> {
         while let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
             let body = calls::encoded(call);
             let path = format!("/v1/{}", call.name());
@@ -71,7 +78,7 @@ impl Caller {
                 Err(Posted::Failed(reason)) => return Err(reason),
                 // An engine that ended before it answered is gone like one that cannot be reached: every call can be
                 // made again, here or by becoming the engine.
-                Err(Posted::Unreachable(_) | Posted::Gone(_)) => stale = Some(door),
+                Err(Posted::Unreachable(_) | Posted::Gone(_)) => *stale = Some(door),
             }
         }
         Ok(None)

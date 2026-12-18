@@ -251,3 +251,79 @@ fn a_door_whose_engine_resets_the_call_unread_is_left_and_the_call_made_again() 
     assert_eq!(at(&collections, "/collections/0/name"), "alpha");
     Ok(())
 }
+
+#[test]
+fn a_door_that_dropped_a_call_is_not_called_again_while_the_home_is_owned() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    home.put(DOOR, format!("{{\"address\":\"{}\",\"token\":\"t\"}}", listener.local_addr()?).as_bytes())?;
+    let address = listener.local_addr()?;
+    let lock = sift_store::lock::Lock::hold(&home.folder)?;
+    let only = caller(&home);
+    let accepted = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let answered = thread::scope(|scope| {
+        let call = scope.spawn(|| only.call(&Call::Collections));
+        scope.spawn(|| {
+            while let Ok((stream, _)) = listener.accept() {
+                if done.load(std::sync::atomic::Ordering::SeqCst) {
+                    break;
+                }
+                accepted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                drop(stream);
+            }
+        });
+        until(|| accepted.load(std::sync::atomic::Ordering::SeqCst) > 0);
+        // Ten rounds of the caller's 50 ms wait for the owned home: a door called again would show here.
+        let rounds = std::time::Instant::now();
+        until(|| rounds.elapsed() > std::time::Duration::from_millis(500));
+        drop(lock);
+        let answered = call.join();
+        done.store(true, std::sync::atomic::Ordering::SeqCst);
+        std::net::TcpStream::connect(address).ok();
+        answered
+    });
+    answered.map_err(|_| "the call panicked")??;
+    assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 1);
+    Ok(())
+}
+
+#[test]
+fn a_hosting_caller_answers_a_read_while_another_of_its_calls_waits_on_a_slow_remote() -> Tested {
+    let route = sift_testkit::wire::Route { path: "/v1/sync", status: 200, body: "{\"synced\": []}".to_owned() };
+    let slow = Fixed::slow(vec![route], std::time::Duration::from_secs(1))?;
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let remote =
+        sift_serve::home::Remote { address: slow.address.clone(), token: "t".to_owned(), collection: "x".to_owned() };
+    home.changing(|config| {
+        config.collections.insert("far".to_owned(), sift_serve::home::Source::Remote(remote));
+        Ok(())
+    })?;
+    let only = caller(&home);
+    only.call(&Call::Collections).ok();
+    let waiting = std::sync::atomic::AtomicBool::new(true);
+    let syncing = Call::Sync(sift_serve::call::Syncing {
+        collections: vec!["far".to_owned()],
+        wait: sift_serve::call::Wait::Words,
+        patience: std::time::Duration::from_secs(10),
+    });
+    thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+        let slow_call = scope.spawn(|| {
+            only.call(&syncing).ok();
+            waiting.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+        until(|| !slow.seen().is_empty());
+        let reading = Call::Read(sift_serve::call::Reading {
+            pointers: vec!["alpha/vpn.md".to_owned()],
+            size: 100,
+            shape: sift_serve::call::Shape::Lines,
+        });
+        only.call(&reading)?;
+        assert!(waiting.load(std::sync::atomic::Ordering::SeqCst), "the read waited for the slow sync");
+        slow_call.join().map_err(|_| "the sync panicked")?;
+        Ok(())
+    })?;
+    Ok(())
+}

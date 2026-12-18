@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -96,7 +97,9 @@ impl Pool {
             let order = state.order;
             let run: Job<()> = Box::new(move || {
                 if !deadline.passed(clock.as_ref()) {
-                    finished(&shared, place, job());
+                    // A job that unwinds (a library's panic, which the panic hook reports) is answered as none, as
+                    // one too late is, and the thread that ran it serves on.
+                    finished(&shared, place, catch_unwind(AssertUnwindSafe(job)).ok());
                 }
             });
             state.urgent.insert((deadline, order), run);
@@ -150,9 +153,8 @@ pub fn spawned(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Resu
     thread::Builder::new().name(name.to_owned()).spawn(run)
 }
 
-fn finished<T>(shared: &(Mutex<Slots<T>>, Condvar), place: usize, value: T) {
+fn finished<T>(shared: &(Mutex<Slots<T>>, Condvar), place: usize, mut value: Option<T>) {
     let mut held = locked(&shared.0);
-    let mut value = Some(value);
     held.done.iter_mut().skip(place).take(1).for_each(|slot| *slot = value.take());
     held.left = held.left.saturating_sub(1);
     drop(held);

@@ -141,3 +141,41 @@ fn answers_of_two_remotes_merge_their_counts_without_overflow_and_their_absent_w
     assert!(found.absent.len() <= 64 && found.absent.iter().any(|(word, _)| word == "w0"), "{}", found.absent.len());
     Ok(())
 }
+
+#[test]
+fn a_remote_that_says_nothing_before_the_deadline_is_left_out_saying_so() -> Tested {
+    let silent = Fixed::slow(vec![route("/v1/search", 200, HITS)], Duration::from_secs(3))?;
+    let site = Site::new()?;
+    let engine = facing(&site, remote(&silent.address), Duration::from_millis(300))?;
+    let found = search(&engine, &["one"], &[], 4_000)?;
+    let note = found.partial.unwrap_or_default();
+    assert!(note.starts_with("far was left out: ") && note.contains("did not answer within"), "{note}");
+    Ok(())
+}
+
+#[test]
+fn a_closing_host_answers_the_calls_it_has_taken_before_it_is_gone() -> Tested {
+    let slow = Fixed::slow(vec![route("/v1/search", 200, HITS)], Duration::from_secs(1))?;
+    let far = remote(&slow.address);
+    let hosted = crate::common::Hosted::over(|config| {
+        config.collections.insert("far".to_owned(), Source::Remote(far));
+    })?;
+    let (address, token) = (hosted.address.clone(), hosted.token.clone());
+    let asking = std::thread::spawn(move || {
+        sift_testkit::wire::request(
+            &address,
+            "/v1/search",
+            Some(&token),
+            "{\"query\": \"one\", \"collections\": [\"far\"]}",
+        )
+    });
+    // The engine's first sync called the remote too: the search is in hand once the remote is asked to search.
+    sift_testkit::clock::until(|| slow.seen().iter().any(|seen| seen.path == "/v1/search"));
+    let closing = std::time::Instant::now();
+    drop(hosted.host);
+    let waited = closing.elapsed();
+    let answer = asking.join().map_err(|_| "the asking thread panicked")??;
+    assert_eq!(answer.status, 200, "{}", answer.text());
+    assert!(waited >= Duration::from_millis(300), "the host closed after {waited:?}, before its call was answered");
+    Ok(())
+}

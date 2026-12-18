@@ -167,3 +167,16 @@ fn a_name_removed_while_serve_runs_is_taken_again_only_with_a_fresh_store() -> T
     assert_eq!(hits(&json(&sift(&kit.home, &["search", "heather"])?)?), ["notes/moor.md:1-3"]);
     Ok(())
 }
+
+#[test]
+fn stop_answers_that_the_engine_is_stopping_before_serve_ends() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    for _ in 0..3 {
+        let serving = serve(&kit.home)?;
+        let said = json(&sift(&kit.home, &["stop"])?)?;
+        assert_eq!(at(&said, "/stopping"), json!(true), "{said}");
+        drop(serving);
+    }
+    Ok(())
+}

@@ -100,6 +100,9 @@ pub fn encoded(
         published
     });
     pool.release(&chain);
+    if let Some(reason) = chain.broken() {
+        run.fail(format!("the encoding stopped on an internal error: {reason}"));
+    }
     published?;
     attached(&run)?;
     Ok(Meaning {

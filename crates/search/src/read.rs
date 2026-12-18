@@ -4,7 +4,7 @@ use sift_core::time::Deadline;
 use sift_core::words::{folded, forms};
 use sift_index::snapshot::Snapshot;
 use sift_index::texts::Texts;
-use sift_store::catalog::Entry;
+use sift_store::catalog::{Entry, State};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -47,6 +47,9 @@ pub fn read(
     let snapshot = scope.collection.snapshot();
     let entry = held(&snapshot, scope.collection.io(deadline), path)?;
     let path = entry.as_ref().map_or(path, |entry| entry.path.as_str());
+    if let Some(State::Failed { reason, .. }) = entry.as_ref().map(|entry| &entry.state) {
+        return Err(Refusal::Unread(format!("{name}/{path}"), reason.clone()));
+    }
     let content = entry.as_ref().and_then(|entry| entry.state.content());
     let placed = content.and_then(|content| snapshot.place(content));
     let located = placed.and_then(|(part, number)| Some((snapshot.parts().get(at(part))?, number)));

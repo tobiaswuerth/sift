@@ -70,17 +70,20 @@ pub(crate) fn options(hosting: bool) -> Result<Options, Box<dyn Error>> {
 }
 
 pub(crate) fn changed(home: &Home, change: Change) -> Result<(String, bool), Box<dyn Error>> {
-    let shown = home.changing(|config| -> Result<String, String> {
-        match change {
-            Change::Add { name, folder, remote, token, collection } => {
-                added(home, config, &name, (folder, remote, token, collection))
-            }
-            Change::Remove { name } => removed(home, config, &name),
-            Change::Model { folder, worker, none } => modelled(home, config, folder.filter(|_| !none), worker),
-            Change::Door { listen, off } => opened(config, listen.filter(|_| !off)),
+    let shown = match change {
+        Change::Remove { name } => return removed(home, &name),
+        Change::Model { folder, worker, none } => {
+            // The package is opened before the configuration is locked: opening it may take long.
+            let package = folder.filter(|_| !none).map(|folder| packaged(home, folder)).transpose()?;
+            home.changing(|config| Ok(modelled(config, package, worker)))?
         }
-        .map_err(|error| error.to_string())
-    })?;
+        Change::Add { name, folder, remote, token, collection } => home.changing(|config| {
+            added(home, config, &name, (folder, remote, token, collection)).map_err(|error| error.to_string())
+        })?,
+        Change::Door { listen, off } => {
+            home.changing(|config| opened(config, listen.filter(|_| !off)).map_err(|error| error.to_string()))?
+        }
+    };
     Ok((shown, true))
 }
 
@@ -116,16 +119,21 @@ fn added(home: &Home, config: &mut Config, name: &str, given: Given) -> Result<S
     Ok(object(&[("added", Some(name)), ("source", Some(&from)), ("next", Some(&format!("sift sync {name}")))]))
 }
 
-fn removed(home: &Home, config: &mut Config, name: &str) -> Result<String, Box<dyn Error>> {
-    if config.collections.remove(name).is_none() {
-        return Err(format!("there is no collection `{name}`").into());
-    }
+/// Removes a collection from the configuration, then erases its store when no engine holds the home; the store of
+/// a collection still named would be lost, so the configuration is written first.
+fn removed(home: &Home, name: &str) -> Result<(String, bool), Box<dyn Error>> {
+    home.changing(|config| {
+        config.collections.remove(name).map(|_| ()).ok_or_else(|| format!("there is no collection `{name}`"))
+    })?;
     let erased = match Lock::hold(&home.folder) {
-        Ok(_lock) => home.erase(name).map(|()| "now")?,
         Err(Failure::Owned(_)) => "when the running engine starts next",
-        Err(failure) => return Err(failure.into()),
+        held => {
+            let _lock = held?;
+            home.erase(name)?;
+            "now"
+        }
     };
-    Ok(object(&[("removed", Some(name)), ("store_erased", Some(erased))]))
+    Ok((object(&[("removed", Some(name)), ("store_erased", Some(erased))]), true))
 }
 
 /// Erases the store a removed collection left, before a new collection takes its name; refused while a running
@@ -144,27 +152,23 @@ fn cleared(home: &Home, name: &str) -> Result<(), Box<dyn Error>> {
     }
 }
 
-fn modelled(
-    home: &Home,
-    config: &mut Config,
-    folder: Option<PathBuf>,
-    worker: Option<String>,
-) -> Result<String, Box<dyn Error>> {
-    let Some(folder) = folder else {
-        config.model = None;
-        config.worker = None;
-        return Ok(object(&[("model", None)]));
-    };
+/// The model package of a folder, checked: its width tells that it encodes.
+fn packaged(home: &Home, folder: PathBuf) -> Result<(PathBuf, u32), Box<dyn Error>> {
     let folder = absolute(folder)?;
     let package = Package::open(home.files.as_ref(), &folder, Deadline::within(home.clock.as_ref(), LOADING))?;
+    Ok((folder, package.recipe.width))
+}
+
+fn modelled(config: &mut Config, package: Option<(PathBuf, u32)>, worker: Option<String>) -> String {
+    let Some((folder, width)) = package else {
+        config.model = None;
+        config.worker = None;
+        return object(&[("model", None)]);
+    };
     config.model = Some(folder.clone());
     config.worker = worker;
-    let width = package.recipe.width.to_string();
-    Ok(object(&[
-        ("model", Some(&folder.to_string_lossy())),
-        ("width", Some(&width)),
-        ("worker", config.worker.as_deref()),
-    ]))
+    let width = width.to_string();
+    object(&[("model", Some(&folder.to_string_lossy())), ("width", Some(&width)), ("worker", config.worker.as_deref())])
 }
 
 /// Refuses what cannot be a door's address: a host or IP address and a port, as `HOST:PORT`.
@@ -192,8 +196,8 @@ fn opened(config: &mut Config, listen: Option<String>) -> Result<String, Box<dyn
 
 pub(crate) fn served(home: &Home) -> Result<(String, bool), Box<dyn Error>> {
     let engine = Arc::new(Engine::open(home.clone(), options(true)?)?);
-    let host = Host::open(&engine)?;
     engine.halt.serve();
+    let host = Host::open(&engine)?;
     let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());
     let folder = home.folder.display();
     writeln!(std::io::stderr(), "sift: serving {folder}; network door {network}; stop with `sift stop`").ok();

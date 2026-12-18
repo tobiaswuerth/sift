@@ -238,3 +238,36 @@ fn a_job_that_panics_leaves_its_slot_empty_and_the_others_answer() {
 fn resting_for_no_time_returns() {
     rested(Duration::ZERO);
 }
+
+#[test]
+fn a_stage_that_unwinds_halts_its_chain_with_why_and_the_pool_serves_on() -> Tested {
+    let clock = Arc::new(SystemClock::default());
+    let pool = Pool::start(1, clock.clone())?;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    let run: Run<u64> = Box::new(move |item, _| {
+        if item == 3 {
+            std::panic::resume_unwind(Box::new("stage three broke"));
+        }
+        locked(&sink).push(item);
+    });
+    let chain = pool.chain(vec![Spec { name: "only", room: 1, by: By::Pool(run) }]);
+    for item in 1..=6 {
+        chain.feed(0, item, 1);
+    }
+    until(|| chain.wait_dry(MILLI));
+    assert_eq!(chain.broken().as_deref(), Some("stage three broke"));
+    assert!(locked(&seen).iter().all(|item| *item < 3), "nothing after the break is run: {:?}", locked(&seen));
+    pool.release(&chain);
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(20));
+    let unwinding: Job<u64> = Box::new(|| std::panic::resume_unwind(Box::new(String::from("job broke"))));
+    let answered = pool.urgent(deadline, vec![unwinding, Box::new(|| 7)]);
+    assert_eq!(answered, [None, Some(7)], "the one thread outlives a job that unwinds");
+    let mute: Run<u64> = Box::new(|_, _| std::panic::resume_unwind(Box::new(7_u32)));
+    let silent = pool.chain(vec![Spec { name: "mute", room: 1, by: By::Pool(mute) }]);
+    silent.feed(0, 1, 1);
+    until(|| silent.wait_dry(MILLI));
+    assert_eq!(silent.broken().as_deref(), Some("it gave no reason"));
+    pool.release(&silent);
+    Ok(())
+}

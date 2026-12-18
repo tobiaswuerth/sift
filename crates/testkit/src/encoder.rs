@@ -18,6 +18,7 @@ pub struct Fake {
     model: Model,
     aliases: BTreeMap<String, String>,
     refused: Option<String>,
+    unwound: Option<String>,
     failing_from: Option<u64>,
     pausing_at: Option<u64>,
     mute: bool,
@@ -42,6 +43,7 @@ impl Fake {
             model,
             aliases: BTreeMap::new(),
             refused: None,
+            unwound: None,
             failing_from: None,
             pausing_at: None,
             mute: false,
@@ -67,6 +69,13 @@ impl Fake {
     #[must_use]
     pub fn refusing(mut self, word: &str) -> Self {
         self.refused = Some(word.to_owned());
+        self
+    }
+
+    /// Tokenizing a text that holds `word` unwinds, as a library that panics would.
+    #[must_use]
+    pub fn unwinding(mut self, word: &str) -> Self {
+        self.unwound = Some(word.to_owned());
         self
     }
 
@@ -101,12 +110,12 @@ impl Fake {
     pub fn rows(&self) -> u64 {
         self.rows.load(Ordering::SeqCst)
     }
+}
 
-    fn id(&self, word: &str) -> u32 {
-        let word = self.aliases.get(word).map_or(word, String::as_str);
-        let [one, two, three, four, ..] = *ContentHash::of(word.as_bytes()).bytes();
-        u32::from_le_bytes([one, two, three, four])
-    }
+fn id(aliases: &BTreeMap<String, String>, word: &str) -> u32 {
+    let word = aliases.get(word).map_or(word, String::as_str);
+    let [one, two, three, four, ..] = *ContentHash::of(word.as_bytes()).bytes();
+    u32::from_le_bytes([one, two, three, four])
 }
 
 fn component(id: u32, place: u32) -> f32 {
@@ -139,7 +148,10 @@ impl Encoder for Fake {
         if let Some(refused) = self.refused.as_deref().filter(|refused| words.contains(refused)) {
             return Err(format!("the fake tokenizer was told to refuse `{refused}`"));
         }
-        Ok(words.into_iter().map(|word| self.id(word)).collect())
+        if let Some(unwound) = self.unwound.as_deref().filter(|unwound| words.contains(unwound)) {
+            std::panic::resume_unwind(Box::new(format!("the fake tokenizer broke on `{unwound}`")));
+        }
+        Ok(words.into_iter().map(|word| id(&self.aliases, word)).collect())
     }
 
     fn encode(&self, rows: Vec<Vec<u32>>, _urgent: bool) -> Result<Vec<Vec<f32>>, String> {

@@ -79,6 +79,8 @@ pub enum Refusal {
     Store(Failure),
     Pointer(String),
     Unknown(String),
+    /// A document the last sync could not read, with why.
+    Unread(String, String),
     Request(String),
     Filter(Unfiltered),
 }
@@ -91,6 +93,7 @@ impl fmt::Display for Refusal {
             Self::Pointer(pointer) => {
                 write!(formatter, "`{pointer}` names no lines: write a pointer as collection/path:first-last")
             }
+            Self::Unread(path, reason) => write!(formatter, "`{path}` could not be read at the last sync: {reason}"),
             Self::Unknown(path) => {
                 write!(formatter, "no document `{path}` is held: take the pointer from a search hit")
             }

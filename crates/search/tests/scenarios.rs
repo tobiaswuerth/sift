@@ -233,3 +233,17 @@ fn a_record_whose_id_another_record_of_its_file_has_is_reported_and_the_other_ke
     assert_eq!(kit.read("kit/rows.jsonl#2", 4000)?.text, "first granite");
     Ok(())
 }
+
+#[test]
+fn a_sync_whose_source_unwinds_fails_with_why_and_the_next_sync_runs() -> Tested {
+    let kit = filled()?;
+    kit.tree.put("broken.md", "never indexed");
+    kit.tree.breaks("broken.md", true);
+    let failed = kit.sync().err().map_or_else(String::new, |failure| failure.to_string());
+    assert!(failed.ends_with("the sync stopped on an internal error: the source broke reading broken.md"), "{failed}");
+    kit.tree.breaks("broken.md", false);
+    let report = kit.sync()?;
+    assert_eq!(report.failed, Vec::new());
+    assert!(kit.search("indexed", 4_000)?.hits.iter().any(|hit| hit.at.starts_with("kit/broken.md")));
+    Ok(())
+}

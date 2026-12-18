@@ -8,6 +8,7 @@ mod run;
 pub mod source;
 mod stages;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -57,6 +58,10 @@ pub fn sync(pool: &Pool, collection: &Arc<Collection>, source: Arc<dyn Source>, 
     chain.feed(0, Work::Folder(String::new()), 1);
     let tally = drained(&chain, &run);
     pool.release(&chain);
+    if let Some(reason) = chain.broken() {
+        let path = PathBuf::from(&run.plan.source);
+        run.stop(Failure::Refused { path, reason: format!("the sync stopped on an internal error: {reason}") });
+    }
     let (failed, fault) = run.ended();
     let tally = fault.map_or(tally, Err)?;
     if let Some((_, reason)) = failed.kept.iter().find(|(path, _)| path.is_empty()) {

@@ -214,3 +214,18 @@ fn a_failing_encoder_ends_the_run_without_waiting_for_the_publish_interval() -> 
     assert!(run.failed.is_some());
     Ok(())
 }
+
+#[test]
+fn a_tokenizer_that_unwinds_ends_the_run_with_why_and_a_later_run_finishes_the_rest() -> Tested {
+    let (kit, passages) = synced(12)?;
+    kit.tree.put("docs/poison.txt", &format!("poison {}", Seeded::new(9).words(59)));
+    let total = passages + kit.sync()?.passages;
+    let (_, broken) = pair(Fake::new("one").unwinding("poison"));
+    let first = encode(&kit, &broken, EVERY)?;
+    let reason = first.failed.unwrap_or_default();
+    assert_eq!(reason, "the encoding stopped on an internal error: the fake tokenizer broke on `poison`");
+    let (_, working) = pair(Fake::new("one"));
+    let second = encode(&kit, &working, EVERY)?;
+    assert_eq!((second.failed, first.encoded + second.encoded), (None, total));
+    Ok(())
+}
