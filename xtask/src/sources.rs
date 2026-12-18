@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 pub struct Source {
     pub path: String,
@@ -23,6 +23,19 @@ impl Source {
         let parts = self.path.split('/').take_while(|part| *part != "src" && *part != "tests");
         parts.collect::<Vec<_>>().join("/")
     }
+}
+
+#[must_use]
+pub fn lexical(path: &Path) -> PathBuf {
+    let mut kept = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => drop(kept.pop()),
+            Component::CurDir => {}
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => kept.push(part),
+        }
+    }
+    kept
 }
 
 pub fn read(root: &Path) -> io::Result<Vec<Source>> {

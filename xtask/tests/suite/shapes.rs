@@ -1,0 +1,162 @@
+use xtask::shapes;
+
+use crate::{parsed_faults, source};
+
+fn faults_of(path: &str, text: &str) -> Vec<String> {
+    parsed_faults(&[source(path, text)], shapes::faults)
+}
+
+fn at(path: &str, line: usize, said: &str) -> String {
+    format!("{path}:{line}: {said}")
+}
+
+#[test]
+fn a_tuple_in_a_signature_a_field_or_a_type_name_is_named() {
+    let code = [
+        "type Pair = (u32, u32);",
+        "const BOTH: (u8, u8) = (1, 2);",
+        "static ALL: [(u8, u8); 1] = [(1, 2)];",
+        "struct Held {",
+        "    pair: (u8, u8),",
+        "    single: (u8,),",
+        "    unit: (),",
+        "}",
+        "struct Plain(u8, u8);",
+        "fn joined((first, last): (u32, u32), held: &Held) -> (u8, u8) {",
+        "    let (one, other): (u32, u32) = (first, last);",
+        "}",
+        "impl Held {",
+        "    fn nested(&self) -> Option<(u8, u8)> {}",
+        "}",
+        "impl Iterator for Held {",
+        "    type Item = (u8, u8);",
+        "}",
+        "fn quiet(one: u8) -> () {}",
+    ];
+    let path = "crates/one/src/a.rs";
+    let tuple = |line| at(path, line, shapes::TUPLE);
+    let expected = [tuple(1), tuple(2), tuple(3), tuple(5), tuple(10), tuple(10), tuple(14), tuple(17)];
+    assert_eq!(faults_of(path, &code.join("\n")), expected);
+}
+
+#[test]
+fn an_error_returned_as_text_is_named_but_other_errors_and_results_are_not() {
+    let code = [
+        "fn a() -> Result<u32, String> {}",
+        "fn b() -> Result<(), &'static str> {}",
+        "fn c() -> std::result::Result<u8, String> {}",
+        "fn d() -> Result<u8, Failure> {}",
+        "fn e() -> Result<String, Failure> {}",
+        "fn f() -> io::Result<u8> {}",
+        "fn g() -> fmt::Result {}",
+        "fn h() -> Result<u8, &String> {}",
+        "fn i() -> Result<(u8, u8), String> {}",
+        "fn j() -> Option<String> {}",
+        "struct Held { read: Result<u8, String> }",
+        "fn k() { let local: Result<u8, String> = Ok(1); }",
+    ];
+    let path = "crates/one/src/a.rs";
+    let text = |line| at(path, line, shapes::TEXT_ERROR);
+    let expected = [text(1), text(2), text(3), text(8), text(9), at(path, 9, shapes::TUPLE), text(11)];
+    let mut faults = faults_of(path, &code.join("\n"));
+    faults.sort();
+    let mut wanted = expected.to_vec();
+    wanted.sort();
+    assert_eq!(faults, wanted);
+}
+
+#[test]
+fn a_type_or_a_constant_defined_twice_is_named_within_one_top_folder() {
+    let first = ["pub struct Held {}", "const IDLE: u64 = 5;", "type Alias = u8;", "const _: () = ();", "enum Kind {}"];
+    let second = [
+        "struct Held;",
+        "    pub(crate) const IDLE: u64 = 9;",
+        "trait Kind {}",
+        "static IDLE: u8 = 1;",
+        "const _: () = ();",
+        "impl Held { const IDLE: u8 = 3; }",
+        "const fn idle() {}",
+    ];
+    let third = ["enum Alias {}", "struct Held;", "const IDLE: u8 = 0;"];
+    let sources = [
+        source("crates/one/src/a.rs", &first.join("\n")),
+        source("crates/two/src/b.rs", &second.join("\n")),
+        source("crates/two/tests/c.rs", "struct Held;"),
+        source("xtask/src/d.rs", &third.join("\n")),
+    ];
+    let twice =
+        |at: &str, name: &str, before: &str| format!("{at}: {name} is defined in {before} too: {}", shapes::TWICE);
+    let one = "crates/one/src/a.rs";
+    let expected = [
+        twice("crates/two/src/b.rs:1", "Held", one),
+        twice("crates/two/src/b.rs:3", "Kind", one),
+        twice("crates/two/src/b.rs:2", "IDLE", one),
+        twice("crates/two/src/b.rs:4", "IDLE", one),
+    ];
+    assert_eq!(parsed_faults(&sources, shapes::faults), expected);
+}
+
+#[test]
+fn a_name_repeated_inside_one_file_or_inside_a_function_is_named() {
+    let code = [
+        "struct Held;",
+        "fn body() {",
+        "    struct Held;",
+        "    const LIMIT: u8 = 1;",
+        "    const LIMIT: u8 = 2;",
+        "}",
+    ];
+    let path = "crates/one/src/a.rs";
+    let twice = |line, name: &str| format!("{path}:{line}: {name} is defined in {path} too: {}", shapes::TWICE);
+    assert_eq!(faults_of(path, &code.join("\n")), [twice(3, "Held"), twice(5, "LIMIT")]);
+}
+
+#[test]
+fn a_function_that_only_acts_is_named_by_a_verb_not_a_participle() {
+    let code = [
+        "fn published() {}",
+        "fn load_done() -> Result<(), Failure> {}",
+        "fn closed() -> () {}",
+        "fn kept() -> u32 { 1 }",
+        "fn need() {}",
+        "fn seed(self) {}",
+        "fn read_closed() -> io::Result<()> {}",
+        "fn left() -> Result<u8, Failure> {}",
+        "fn closed_by() {}",
+        "fn never() -> ! {}",
+        "fn shown() -> fmt::Result {}",
+        "struct Held;",
+        "impl Held {",
+        "    fn sealed(&self) {}",
+        "}",
+        "impl Display for Held {",
+        "    fn shown(&self) {}",
+        "}",
+        "trait Walk {",
+        "    fn stopped(&self);",
+        "}",
+        "fn outer() {",
+        "    fn inner_written() {}",
+        "}",
+    ];
+    let path = "crates/one/src/a.rs";
+    let misnamed = |line, name: &str| format!("{path}:{line}: {name}: {}", shapes::PARTICIPLE);
+    let expected = [
+        misnamed(1, "published"),
+        misnamed(2, "load_done"),
+        misnamed(3, "closed"),
+        misnamed(7, "read_closed"),
+        misnamed(11, "shown"),
+        misnamed(14, "Held::sealed"),
+        misnamed(20, "Walk::stopped"),
+        misnamed(23, "inner_written"),
+    ];
+    assert_eq!(faults_of(path, &code.join("\n")), expected);
+}
+
+#[test]
+fn test_files_are_not_held_to_these_shapes() {
+    let code = "struct Held;\nfn published() -> Result<(), String> { let _: (u8, u8); }\n";
+    assert_eq!(faults_of("crates/one/tests/a.rs", code), Vec::<String>::new());
+    assert_eq!(faults_of("crates/one/src/a.rs", ""), Vec::<String>::new());
+}

@@ -1,2 +1,5 @@
 [alias]
 xtask = "run --quiet --locked --package xtask --"
+
+[env]
+SIFT4_HOME = { value = "target/guard-home", force = true, relative = true }

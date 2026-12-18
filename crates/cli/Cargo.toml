@@ -23,7 +23,7 @@ sift-store = { workspace = true }
 sift-sync = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
-winsafe = { workspace = true }
+windows-sys = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }

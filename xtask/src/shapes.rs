@@ -1,0 +1,284 @@
+use std::collections::HashMap;
+
+use syn::visit::{self, Visit};
+use syn::{
+    Field, GenericArgument, ImplItemType, ItemConst, ItemEnum, ItemStatic, ItemStruct, ItemTrait, ItemType,
+    PathArguments, ReturnType, Signature, Type, TypePath, TypeTuple,
+};
+
+use crate::syntax::{Function, Parsed, functions, line};
+
+pub const TUPLE: &str = "a tuple in a signature, a field or a type name: make it a struct with named fields";
+pub const TEXT_ERROR: &str = "an error as text: return an error type, and make its text where it is shown";
+pub const TWICE: &str = "give each type and each constant a name of its own, so that a name means one thing";
+pub const PARTICIPLE: &str = "a function that only acts is named by a verb: publish, not published";
+
+const VERBS_ON_ED: &[&str] = &[
+    "bed", "bleed", "breed", "embed", "exceed", "feed", "heed", "need", "proceed", "seed", "shed", "shred", "speed",
+    "succeed", "wed", "weed",
+];
+const IRREGULAR: &[&str] = &[
+    "begun",
+    "born",
+    "bought",
+    "bound",
+    "broken",
+    "brought",
+    "built",
+    "caught",
+    "chosen",
+    "dealt",
+    "done",
+    "drawn",
+    "driven",
+    "eaten",
+    "fallen",
+    "fed",
+    "felt",
+    "flown",
+    "forgotten",
+    "fought",
+    "found",
+    "frozen",
+    "given",
+    "gone",
+    "gotten",
+    "grown",
+    "heard",
+    "held",
+    "hidden",
+    "kept",
+    "known",
+    "laid",
+    "led",
+    "left",
+    "lost",
+    "made",
+    "meant",
+    "met",
+    "paid",
+    "ridden",
+    "risen",
+    "said",
+    "sat",
+    "seen",
+    "sent",
+    "shown",
+    "slept",
+    "sold",
+    "sought",
+    "spent",
+    "spoken",
+    "stolen",
+    "stood",
+    "sworn",
+    "swept",
+    "taken",
+    "taught",
+    "thought",
+    "thrown",
+    "told",
+    "torn",
+    "understood",
+    "woken",
+    "won",
+    "worn",
+    "written",
+];
+
+struct Typed<'a> {
+    path: &'a str,
+    within: usize,
+    found: Vec<String>,
+}
+
+impl Typed<'_> {
+    fn fault(&mut self, line: usize, said: &str) {
+        self.found.push(format!("{}:{line}: {said}", self.path));
+    }
+}
+
+fn text(kind: &Type) -> bool {
+    if let Type::Reference(reference) = kind {
+        let named = |path: &TypePath| path.path.is_ident("str") || path.path.is_ident("String");
+        return matches!(reference.elem.as_ref(), Type::Path(path) if named(path));
+    }
+    matches!(kind, Type::Path(path) if path.path.is_ident("String"))
+}
+
+fn types(path: &TypePath) -> Vec<&Type> {
+    let Some(last) = path.path.segments.last() else { return Vec::new() };
+    let PathArguments::AngleBracketed(given) = &last.arguments else { return Vec::new() };
+    let kinds = given
+        .args
+        .iter()
+        .filter_map(|argument| if let GenericArgument::Type(kind) = argument { Some(kind) } else { None });
+    kinds.collect()
+}
+
+fn result(path: &TypePath) -> bool {
+    path.path.segments.last().is_some_and(|last| last.ident == "Result")
+}
+
+impl<'a> Visit<'a> for Typed<'a> {
+    fn visit_signature(&mut self, signature: &'a Signature) {
+        self.within += 1;
+        visit::visit_signature(self, signature);
+        self.within -= 1;
+    }
+
+    fn visit_field(&mut self, field: &'a Field) {
+        self.within += 1;
+        visit::visit_field(self, field);
+        self.within -= 1;
+    }
+
+    fn visit_item_type(&mut self, item: &'a ItemType) {
+        self.within += 1;
+        visit::visit_item_type(self, item);
+        self.within -= 1;
+    }
+
+    fn visit_impl_item_type(&mut self, item: &'a ImplItemType) {
+        self.within += 1;
+        visit::visit_impl_item_type(self, item);
+        self.within -= 1;
+    }
+
+    fn visit_item_const(&mut self, item: &'a ItemConst) {
+        self.within += 1;
+        self.visit_type(&item.ty);
+        self.within -= 1;
+    }
+
+    fn visit_item_static(&mut self, item: &'a ItemStatic) {
+        self.within += 1;
+        self.visit_type(&item.ty);
+        self.within -= 1;
+    }
+
+    fn visit_type_tuple(&mut self, tuple: &'a TypeTuple) {
+        if self.within > 0 && tuple.elems.len() > 1 {
+            self.fault(line(tuple.paren_token.span.open()), TUPLE);
+        }
+        visit::visit_type_tuple(self, tuple);
+    }
+
+    fn visit_type_path(&mut self, path: &'a TypePath) {
+        if self.within > 0 && result(path) && matches!(types(path).as_slice(), [_, error] if text(error)) {
+            let at = path.path.segments.first().map_or(0, |first| line(first.ident.span()));
+            self.fault(at, TEXT_ERROR);
+        }
+        visit::visit_type_path(self, path);
+    }
+}
+
+struct Named<'a> {
+    path: &'a str,
+    types: Vec<Defined<'a>>,
+    constants: Vec<Defined<'a>>,
+}
+
+struct Defined<'a> {
+    name: String,
+    path: &'a str,
+    line: usize,
+}
+
+impl<'a> Named<'a> {
+    fn defined(&self, ident: &syn::Ident) -> Defined<'a> {
+        Defined { name: ident.to_string(), path: self.path, line: line(ident.span()) }
+    }
+}
+
+impl<'a> Visit<'a> for Named<'a> {
+    fn visit_item_struct(&mut self, item: &'a ItemStruct) {
+        self.types.push(self.defined(&item.ident));
+        visit::visit_item_struct(self, item);
+    }
+
+    fn visit_item_enum(&mut self, item: &'a ItemEnum) {
+        self.types.push(self.defined(&item.ident));
+        visit::visit_item_enum(self, item);
+    }
+
+    fn visit_item_trait(&mut self, item: &'a ItemTrait) {
+        self.types.push(self.defined(&item.ident));
+        visit::visit_item_trait(self, item);
+    }
+
+    fn visit_item_type(&mut self, item: &'a ItemType) {
+        self.types.push(self.defined(&item.ident));
+    }
+
+    fn visit_item_const(&mut self, item: &'a ItemConst) {
+        if item.ident != "_" {
+            self.constants.push(self.defined(&item.ident));
+        }
+    }
+
+    fn visit_item_static(&mut self, item: &'a ItemStatic) {
+        self.constants.push(self.defined(&item.ident));
+    }
+}
+
+fn twice(defined: &[Defined<'_>]) -> Vec<String> {
+    let mut first: HashMap<&str, &str> = HashMap::new();
+    let mut found = Vec::new();
+    for one in defined {
+        match first.get(one.name.as_str()) {
+            Some(before) => {
+                let (path, line, name) = (one.path, one.line, &one.name);
+                found.push(format!("{path}:{line}: {name} is defined in {before} too: {TWICE}"));
+            }
+            None => drop(first.insert(&one.name, one.path)),
+        }
+    }
+    found
+}
+
+fn nothing(kind: &Type) -> bool {
+    matches!(kind, Type::Tuple(tuple) if tuple.elems.is_empty())
+}
+
+fn acts(signature: &Signature) -> bool {
+    let ReturnType::Type(_, kind) = &signature.output else { return true };
+    if let Type::Path(path) = kind.as_ref()
+        && result(path)
+    {
+        return types(path).first().is_none_or(|first| nothing(first));
+    }
+    nothing(kind)
+}
+
+fn participle(name: &str) -> bool {
+    let last = name.rsplit('_').next().unwrap_or(name);
+    IRREGULAR.contains(&last) || (last.ends_with("ed") && !VERBS_ON_ED.contains(&last))
+}
+
+fn misnamed(function: &Function<'_>) -> Option<String> {
+    let named = !function.given && acts(function.signature) && participle(&function.name());
+    named.then(|| format!("{}:{}: {}: {PARTICIPLE}", function.path, function.line(), function.titled()))
+}
+
+#[must_use]
+pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
+    let code: Vec<&Parsed<'_>> = parsed.iter().filter(|tree| !tree.source.test()).collect();
+    let mut found = Vec::new();
+    for tree in &code {
+        let mut typed = Typed { path: &tree.source.path, within: 0, found: Vec::new() };
+        typed.visit_file(&tree.file);
+        found.append(&mut typed.found);
+        found.extend(functions(tree).iter().filter_map(misnamed));
+    }
+    for top in ["crates/", "xtask/"] {
+        let mut named = Named { path: "", types: Vec::new(), constants: Vec::new() };
+        for tree in code.iter().filter(|tree| tree.source.path.starts_with(top)) {
+            named.path = &tree.source.path;
+            named.visit_file(&tree.file);
+        }
+        found.extend(twice(&named.types));
+        found.extend(twice(&named.constants));
+    }
+    found
+}

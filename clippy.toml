@@ -1,3 +1,8 @@
 too-many-lines-threshold = 50
 too-many-arguments-threshold = 5
 cognitive-complexity-threshold = 15
+excessive-nesting-threshold = 4
+max-fn-params-bools = 0
+max-struct-bools = 2
+min-ident-chars-threshold = 1
+allow-renamed-params-for = ["core::fmt::Debug", "core::fmt::Display", "syn::visit::Visit", ".."]

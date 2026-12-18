@@ -18,8 +18,8 @@ pub fn faults(sources: &[Source]) -> Vec<String> {
     for source in sources.iter().filter(|source| !source.test()) {
         let code = code(&source.lines);
         for window in code.windows(WINDOW) {
-            let shape: Vec<String> = window.iter().map(|(_, line)| line.clone()).collect();
-            let here = window.first().map_or(0, |(number, _)| *number);
+            let shape: Vec<String> = window.iter().map(|line| line.shape.clone()).collect();
+            let here = window.first().map_or(0, |line| line.number);
             if shape.iter().collect::<HashSet<_>>().len() < DISTINCT {
                 continue;
             }
@@ -34,12 +34,17 @@ pub fn faults(sources: &[Source]) -> Vec<String> {
     found
 }
 
-fn code(lines: &[String]) -> Vec<(usize, String)> {
+struct Numbered {
+    number: usize,
+    shape: String,
+}
+
+fn code(lines: &[String]) -> Vec<Numbered> {
     let numbered = lines.iter().enumerate().map(|(number, line)| (number + 1, line.trim()));
     let kept = numbered.filter(|(_, line)| {
         line.contains(char::is_alphanumeric) && !line.starts_with("use ") && !line.starts_with("#[")
     });
-    kept.map(|(number, line)| (number, shaped(line))).collect()
+    kept.map(|(number, line)| Numbered { number, shape: shaped(line) }).collect()
 }
 
 fn shaped(line: &str) -> String {

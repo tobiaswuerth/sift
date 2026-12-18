@@ -45,40 +45,89 @@ clap = { version = "4.6.10", features = ["derive"] }
 getrandom = "0.4.4"
 lz4_flex = "0.14.2"
 mimalloc = "0.1.52"
+proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
+syn = { version = "3.0.10", default-features = false, features = ["full", "parsing", "visit"] }
 tempfile = "3.27.0"
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.14.0"
-winsafe = { version = "0.0.19", features = ["kernel"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Denied, not forbidden: one block in crates/cli/src/start.rs starts the engine on Windows without inherited
+# handles (the owner, 2026-12-18). The gate's structure step refuses `unsafe` and `#[expect]` anywhere else.
+unsafe_code = "deny"
 unreachable_pub = "deny"
+elided_lifetimes_in_paths = "deny"
+let_underscore_drop = "deny"
+redundant_lifetimes = "deny"
+single_use_lifetimes = "deny"
+trivial_casts = "deny"
+unit_bindings = "deny"
+unused_lifetimes = "deny"
 warnings = { level = "deny", priority = -1 }
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
 as_conversions = "deny"
+clone_on_ref_ptr = "deny"
 cognitive_complexity = "deny"
 dbg_macro = "deny"
+error_impl_error = "deny"
+excessive_nesting = "deny"
 exit = "deny"
 expect_used = "deny"
+format_push_string = "deny"
+get_unwrap = "deny"
+host_endian_bytes = "deny"
+if_then_some_else_none = "deny"
 indexing_slicing = "deny"
+infinite_loop = "deny"
+iter_over_hash_type = "deny"
+let_underscore_must_use = "deny"
+map_err_ignore = "deny"
 mem_forget = "deny"
+min_ident_chars = "deny"
+missing_asserts_for_indexing = "deny"
+multiple_inherent_impl = "deny"
+mutex_atomic = "deny"
 panic = "deny"
+partial_pub_fields = "deny"
 print_stderr = "deny"
 print_stdout = "deny"
+pub_without_shorthand = "deny"
+redundant_type_annotations = "deny"
+renamed_function_params = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+same_name_method = "deny"
+semicolon_outside_block = "deny"
+shadow_unrelated = "deny"
+str_to_string = "deny"
 string_slice = "deny"
 todo = "deny"
+try_err = "deny"
 unimplemented = "deny"
 unreachable = "deny"
+unwrap_in_result = "deny"
 unwrap_used = "deny"
+verbose_file_reads = "deny"
+wildcard_enum_match_arm = "deny"
 # Off: both demand a doc comment on every public function, and the sources hold no comments
 # (the owner, 2026-12-18; AGENTS.md).
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
+# Off: `.ok();` is the one way to drop a result on purpose (`let _ =` is denied), and the gate's structure step
+# allows it only in the files listed in xtask/src/bans.rs.
+unused_result_ok = "allow"
+# Off: it contradicts rustc's unreachable_pub, which is kept.
+redundant_pub_crate = "allow"
+# Off: it proposes changes that do not compile or that drop a lock too early (known false positives).
+significant_drop_tightening = "allow"
 
 [profile.release]
 codegen-units = 1

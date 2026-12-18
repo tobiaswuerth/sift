@@ -23,6 +23,7 @@ pub const SUPPORT: &str = "sift-testkit";
 pub struct Package {
     pub name: String,
     pub needs: Vec<String>,
+    pub borrowed: Vec<String>,
 }
 
 #[must_use]
@@ -52,24 +53,35 @@ fn place(name: &str) -> Option<usize> {
     ORDER.iter().position(|layer| *layer == name)
 }
 
-pub fn packages(program: &str, root: &Path) -> Result<Vec<Package>, String> {
+pub fn packages(program: &str, root: &Path) -> std::io::Result<Vec<Package>> {
     let mut command = Command::new(program);
     command.args(["metadata", "--format-version", "1", "--no-deps", "--locked"]).current_dir(root);
-    let output = command.output().map_err(|error| format!("{program} metadata did not start: {error}"))?;
-    let listed = serde_json::from_slice(&output.stdout);
-    listed.map(|listed| read(&listed)).map_err(|error| format!("{program} metadata was unreadable: {error}"))
+    let listed = serde_json::from_slice(&command.output()?.stdout)?;
+    Ok(read(&listed))
 }
 
 #[must_use]
 pub fn read(listed: &Value) -> Vec<Package> {
     let packages = listed.get("packages").and_then(Value::as_array).into_iter().flatten();
-    packages.map(|package| Package { name: text(package, "name"), needs: needs(package) }).collect()
+    let read = |package: &Value| Package {
+        name: text(package, "name"),
+        needs: needs(package, Kind::Normal),
+        borrowed: needs(package, Kind::Other),
+    };
+    packages.map(read).collect()
 }
 
-fn needs(package: &Value) -> Vec<String> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Normal,
+    Other,
+}
+
+fn needs(package: &Value, kind: Kind) -> Vec<String> {
     let listed = package.get("dependencies").and_then(Value::as_array).into_iter().flatten();
-    let normal = listed.filter(|need| need.get("kind").is_none_or(Value::is_null));
-    normal.map(|need| text(need, "name")).collect()
+    let normal = |need: &&Value| need.get("kind").is_none_or(Value::is_null);
+    let chosen = listed.filter(|need| normal(need) == (kind == Kind::Normal));
+    chosen.map(|need| text(need, "name")).collect()
 }
 
 fn text(value: &Value, key: &str) -> String {

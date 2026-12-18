@@ -1,0 +1,183 @@
+use std::fs;
+use std::process::Command;
+
+use tempfile::tempdir;
+use xtask::seal;
+use xtask::steps::{BAR, Check, EnvPair, GATE, GUARD_HOME, Gate, Run, STEPS, Step};
+
+use crate::{Heard, Tested, fail, failure, heard, pass, put};
+
+const NO_ENVIRONMENT: &[EnvPair] = &[];
+const BROKEN_TOOLCHAIN: &[EnvPair] = &[EnvPair { name: "RUSTUP_TOOLCHAIN", value: "no-such-toolchain-for-the-gate" }];
+
+const fn cargo(arguments: &'static [&'static str], environment: &'static [EnvPair]) -> Run {
+    Run { program: "cargo", arguments, environment }
+}
+
+fn passed(step: &Step, root: &std::path::Path) -> Heard {
+    heard(|say| step.passed(root, say))
+}
+
+#[test]
+fn a_command_step_passes_when_the_program_succeeds_and_fails_when_it_does_not() -> Tested {
+    let folder = tempdir()?;
+    let version = Step { name: "version", check: Check::Command(cargo(&["--version"], NO_ENVIRONMENT)) };
+    let unknown =
+        Step { name: "unknown", check: Check::Command(cargo(&["no-such-subcommand-for-the-gate"], NO_ENVIRONMENT)) };
+    assert_eq!(passed(&version, folder.path()), pass(&[]));
+    assert_eq!(passed(&unknown, folder.path()), fail(&[]));
+    Ok(())
+}
+
+#[test]
+fn the_environment_of_a_step_reaches_its_program() -> Tested {
+    let folder = tempdir()?;
+    let step = Step { name: "broken", check: Check::Command(cargo(&["--version"], BROKEN_TOOLCHAIN)) };
+    assert_eq!(passed(&step, folder.path()), fail(&[]));
+    Ok(())
+}
+
+#[test]
+fn a_program_that_does_not_start_is_named_with_the_reason() -> Tested {
+    let folder = tempdir()?;
+    let run = Run { program: "no-such-program-for-the-gate", arguments: &[], environment: NO_ENVIRONMENT };
+    let why = failure(Command::new(run.program).status());
+    let step = Step { name: "absent", check: Check::Command(run) };
+    let said = format!("no-such-program-for-the-gate did not start: {why}");
+    assert_eq!(passed(&step, folder.path()), fail(&[said.as_str()]));
+    Ok(())
+}
+
+#[test]
+fn a_test_step_fails_when_a_test_used_the_home_of_the_environment() -> Tested {
+    let folder = tempdir()?;
+    let made = Run {
+        program: "cargo",
+        arguments: &["new", "--lib", "--vcs", "none", "--quiet", GUARD_HOME],
+        environment: NO_ENVIRONMENT,
+    };
+    let step = Step { name: "tests", check: Check::Tests(made) };
+    let said = "a test used the home of the environment: give each test a temporary home of its own";
+    assert_eq!(passed(&step, folder.path()), fail(&[said]));
+    assert!(folder.path().join(GUARD_HOME).is_dir());
+    Ok(())
+}
+
+#[test]
+fn a_test_step_passes_when_the_guard_home_stays_untouched_and_clears_a_stale_one_first() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "target/guard-home/stale", "left by a run before")?;
+    let step = Step { name: "tests", check: Check::Tests(cargo(&["--version"], NO_ENVIRONMENT)) };
+    assert_eq!(passed(&step, folder.path()), pass(&[]));
+    assert!(!folder.path().join(GUARD_HOME).exists());
+    let failing =
+        Step { name: "tests", check: Check::Tests(cargo(&["no-such-subcommand-for-the-gate"], NO_ENVIRONMENT)) };
+    assert_eq!(passed(&failing, folder.path()), fail(&[]));
+    Ok(())
+}
+
+#[test]
+fn a_guard_home_that_cannot_be_cleared_fails_the_step_before_it_runs() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "target/guard-home", "a file where the folder should be")?;
+    let why = failure(fs::remove_dir_all(folder.path().join(GUARD_HOME)));
+    let step = Step { name: "tests", check: Check::Tests(cargo(&["--version"], NO_ENVIRONMENT)) };
+    let said = format!("target/guard-home could not be cleared: {why}");
+    assert_eq!(passed(&step, folder.path()), fail(&[said.as_str()]));
+    Ok(())
+}
+
+#[test]
+fn the_sealed_step_names_what_differs_from_the_seal() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "AGENTS.md", "a")?;
+    let step = Step { name: "sealed", check: Check::Sealed };
+    assert!(!passed(&step, folder.path()).green);
+    seal::seal(folder.path())?;
+    assert_eq!(passed(&step, folder.path()), pass(&[]));
+    Ok(())
+}
+
+#[test]
+fn the_structure_step_tells_each_fault_and_fails_while_there_is_one() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "crates/one/src/lib.rs", "pub fn idle() {}\n")?;
+    put(folder.path(), "xtask/src/lib.rs", "")?;
+    let step = Step { name: "structure", check: Check::Structure };
+    let result = passed(&step, folder.path());
+    assert!(!result.green);
+    assert_eq!(
+        result.said.last().map(String::as_str),
+        Some("crates/one/src/lib.rs:1: idle is public and unused: remove it or use it")
+    );
+    Ok(())
+}
+
+#[test]
+fn the_mutants_and_attack_steps_pass_when_nothing_is_owed_and_fail_when_something_is() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "crates/one/src/lib.rs", "fn alpha() {}")?;
+    put(root, "xtask/src/lib.rs", "")?;
+    let mutants = Step { name: "mutants", check: Check::Mutants };
+    let attack = Step { name: "attack", check: Check::Attack };
+    let unadopted = "crates/one has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
+    assert_eq!(passed(&mutants, root), fail(&[unadopted]));
+    assert_eq!(passed(&attack, root), fail(&[unadopted]));
+    assert!(
+        heard(|say| xtask::run(
+            &["adopt".to_owned(), "crates/one".to_owned()],
+            root,
+            &Gate { full: &[], bar: &[] },
+            say
+        ))
+        .green
+    );
+    assert_eq!(passed(&mutants, root), pass(&[]));
+    assert_eq!(passed(&attack, root), pass(&[]));
+    Ok(())
+}
+
+#[test]
+fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ratchet() {
+    let names: Vec<&str> = STEPS.iter().map(|step| step.name).collect();
+    assert_eq!(
+        names,
+        [
+            "format",
+            "sealed",
+            "tools",
+            "lint",
+            "structure",
+            "dependencies",
+            "unused",
+            "secrets",
+            "private",
+            "tests",
+            "mutants",
+            "attack",
+            "package",
+            "packaged"
+        ]
+    );
+    let bar: Vec<&str> = BAR.iter().map(|step| step.name).collect();
+    assert_eq!(bar, ["format", "sealed", "tools", "ratchet", "dependencies", "unused", "secrets", "private"]);
+    assert_eq!(GATE.full.len(), STEPS.len());
+    assert_eq!(GATE.bar.len(), BAR.len());
+    assert_eq!(GUARD_HOME, "target/guard-home");
+}
+
+#[test]
+fn the_steps_of_tools_private_words_and_the_ratchet_report_through_the_gate() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let tools = Step { name: "tools", check: Check::Tools };
+    assert_eq!(passed(&tools, root), pass(&[]));
+    let private = Step { name: "private", check: Check::Private };
+    assert_eq!(passed(&private, root), fail(&[xtask::private::UNVERSIONED]));
+    let ratchet = Step { name: "ratchet", check: Check::Ratchet };
+    let unread =
+        format!("the sources under {} cannot be read: {}", root.display(), failure(xtask::sources::read(root)));
+    assert_eq!(passed(&ratchet, root), fail(&[unread.as_str()]));
+    Ok(())
+}

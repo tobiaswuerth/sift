@@ -1,0 +1,96 @@
+use std::path::Path;
+
+use tempfile::tempdir;
+use xtask::structure::faults as structure;
+
+use crate::fixture::{Member, workspace};
+use crate::{Tested, failure, put};
+
+#[test]
+fn a_workspace_that_cannot_be_read_has_one_fault() {
+    let missing = Path::new("no-such-workspace-for-the-gate");
+    let why = failure(xtask::sources::read(missing));
+    assert_eq!(structure(missing), [format!("the sources under no-such-workspace-for-the-gate cannot be read: {why}")]);
+}
+
+#[test]
+fn a_folder_without_a_cargo_workspace_names_the_unreadable_metadata_and_goes_on() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "crates/one/src/lib.rs", "pub fn idle() {}\n")?;
+    put(folder.path(), "crates/one/notes.txt", "not a source")?;
+    put(folder.path(), "xtask/src/lib.rs", "")?;
+    assert_eq!(
+        structure(folder.path()),
+        [
+            "cargo metadata could not be read: EOF while parsing a value at line 1 column 0",
+            "crates/one/src/lib.rs:1: idle is public and unused: remove it or use it",
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_clean_workspace_has_no_fault() -> Tested {
+    let folder = tempdir()?;
+    let members = [
+        Member { name: "sift-core", needs: &[], borrows: &[] },
+        Member { name: "sift-store", needs: &["sift-core"], borrows: &["tempfile"] },
+        Member { name: "tempfile", needs: &[], borrows: &[] },
+    ];
+    workspace(folder.path(), &members)?;
+    put(folder.path(), "crates/sift-core/src/lib.rs", "fn work() {}\n")?;
+    assert_eq!(structure(folder.path()), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn layers_and_the_approved_list_speak_for_the_packages_of_the_workspace() -> Tested {
+    let folder = tempdir()?;
+    let members = [
+        Member { name: "sift-core", needs: &["sift-store"], borrows: &[] },
+        Member { name: "sift-store", needs: &["mystery"], borrows: &["spare"] },
+        Member { name: "mystery", needs: &[], borrows: &[] },
+        Member { name: "spare", needs: &[], borrows: &[] },
+    ];
+    workspace(folder.path(), &members)?;
+    let advice = "the owner approves a dependency, and the reviewer lists it in xtask/src/approved.rs";
+    let mut faults = structure(folder.path());
+    faults.sort();
+    assert_eq!(
+        faults,
+        [
+            "sift-core must not depend on sift-store: a crate depends only on lower layers".to_owned(),
+            format!("sift-store depends on mystery, which is not approved for it: {advice}"),
+            format!("sift-store depends on spare, which is not approved for it: {advice}"),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn every_check_of_the_sources_reports_into_the_structure_in_its_order() -> Tested {
+    let folder = tempdir()?;
+    let members = [Member { name: "sift-core", needs: &[], borrows: &[] }];
+    workspace(folder.path(), &members)?;
+    let long = "fn filler() {}\n".repeat(401);
+    put(folder.path(), "crates/core/src/long.rs", &long)?;
+    put(folder.path(), "crates/core/src/broken.rs", "fn (broken) {}")?;
+    put(folder.path(), "crates/core/src/io.rs", "use std::fs;\nfn work() {}\n")?;
+    put(folder.path(), "crates/core/src/said.rs", "// said\nfn work() {}\n")?;
+    put(folder.path(), "crates/core/src/loops.rs", "use crate::ring;\nfn work() {}\n")?;
+    put(folder.path(), "crates/core/src/ring.rs", "use crate::loops;\nfn work() {}\n")?;
+    put(folder.path(), "crates/core/tests/a.rs", "#[test]\nfn silent() {}\n")?;
+    put(folder.path(), "crates/core/tests/b.rs", "")?;
+    let expected = [
+        "crates/core/src/broken.rs:1: this is no Rust: expected identifier",
+        "crates/core/src/long.rs has 401 lines, the most is 400: split the module",
+        "crates/core/src/io.rs:1: std::fs: the core does no I/O: keep this in store or above",
+        "crates/core/src/io.rs:1: std::fs: reach files through sift_store::Files or a Source",
+        "crates/core/src/said.rs:1: comments are not written here: say it in a name, or in docs/",
+        "crates/core/src/lib.rs: the modules loops, ring need each other in a ring: let them depend one way",
+        "crates/core has the test programs a, b: keep one, tests/suite/main.rs, with the others as its modules",
+        "crates/core/tests/a.rs:2: silent: a test that asserts nothing: assert what the scenario promises",
+    ];
+    assert_eq!(structure(folder.path()), expected);
+    Ok(())
+}

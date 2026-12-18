@@ -7,10 +7,35 @@ search by exact words and by meaning, and a command line, an HTTP and an MCP doo
 ## Gate
 
 `cargo xtask gate` runs every check and exits non-zero if one fails; `cargo xtask gate STEP ...` runs the steps named:
-`format`, `lint`, `structure`, `dependencies`, `unused`, `secrets`, `tests`, `package`, `packaged`.
+`format`, `sealed`, `tools`, `lint`, `structure`, `dependencies`, `unused`, `secrets`, `private`, `tests`, `mutants`,
+`attack`, `package`, `packaged`. `tools` holds every tool below to the version `xtask/src/tools.rs` pins; `private`
+fails when a file that would be committed holds a word listed, one per line, in `.git/info/private` (kept out of
+the repository; `LICENSE` names the owner on purpose).
 
 It needs on the path: the toolchain of `rust-toolchain.toml`, `cargo-llvm-cov`, `cargo-nextest`, `cargo-deny`,
-`cargo-machete` and `gitleaks`. Mutants of changed logic: `cargo mutants --in-diff FILE`.
+`cargo-machete`, `cargo-mutants` and `gitleaks`.
+
+| Command | Does | Who |
+|---|---|---|
+| `cargo xtask bar` | The steps a commit must pass (`BAR` in `xtask/src/steps.rs`): the cheap steps, plus `ratchet`, which holds the packages of `RATCHET` (`xtask/src/ratchet.rs`) to the structure, the lint and their tests with full coverage. A package joins the ratchet once it is clean and is never taken out. The commit hook runs it, once per state of the working tree | Anyone; `git config core.hooksPath hooks` turns the hook on in a clone |
+| `cargo xtask debt` | Per crate: functions never mutated, never attacked | Anyone |
+| `cargo xtask seal` | Records the hashes of the gate's own files in `proof/seal`; the step `sealed` fails when one differs | The reviewer |
+| `cargo xtask adopt PACKAGE` | Starts a crate's ledger: every function of today counts as inherited | The reviewer |
+| `cargo xtask prove PACKAGE` | Mutates the inherited functions of a crate and records those whose mutants were all caught | The reviewer |
+| `cargo xtask attest PACKAGE BY` | Records that an agent of another model attacked the crate as it stands | The reviewer |
+
+**Proof for changed functions only.** `proof/ledger/<crate>.txt` holds one line per function: the hash of its text
+when its mutants were last all caught, the hash when it was last attacked, and its name. A function that is new or
+whose text changed is owed: `mutants` runs `cargo mutants` on the owed functions alone and records them when no
+mutant survives; `attack` fails until the reviewer attests. A hash that starts with `~` is debt inherited when the
+crate was adopted; it passes the gate and is burnt down by `prove`. A package is named by its folder, as
+`crates/store`.
+
+**The gate guards itself.** Its own files (`SEALED` in `xtask/src/seal.rs`: `xtask/`, `hooks/`, `.claude/`,
+`.cargo/`, `.config/`, the root `Cargo.toml`, `clippy.toml`, `deny.toml`, `rustfmt.toml`, `rust-toolchain.toml`,
+`AGENTS.md`) are sealed. `.claude/settings.local.json` (per machine, not tracked) calls `target/debug/xtask guard`
+before a tool runs: it refuses a sub-agent that writes to a sealed file or to `proof/`, commits, moves branches,
+undoes files or signs off proof. After `cargo clean`, any `cargo xtask` command builds it again.
 
 ## Layout
 
@@ -26,18 +51,56 @@ owner and when it is deleted.
 
 ## Conventions the gate holds
 
-Beside layers, sizes, dead names and duplicates, the `structure` step fails on:
+Beside layers, sizes (module 400 lines, type 10 methods, function 50 lines, 5 parameters, 10 paths, nesting 4),
+dead names and duplicates, the `structure` step fails on:
 
 - any comment in a Rust source, doc comments included (`xtask/src/comments.rs`);
-- several values packed into one tuple parameter, and a tuple under a type name: they are structs with named fields;
+- a tuple in a signature, a field or a type name: they are structs with named fields (`xtask/src/shapes.rs`);
 - an error returned as text: each crate has its error type, and its text is made where it is shown
   (`Failure` in store, `Refusal` in search, `WorkerFault` in encode, `Fault` in engine and above);
 - a type or a constant name defined twice in the workspace: a name means one thing;
-- `std::env` outside the command line: the environment is read there and passed in (`xtask/src/idioms.rs`,
-  `bans.rs`).
+- a function that returns nothing and is named by a participle: one that only acts is named by a verb (`publish`,
+  `attach`, `sweep`), one that returns a value by what it returns;
+- modules of one crate that need each other in a ring (`xtask/src/rings.rs`);
+- `std::env` outside the command line: the environment is read there and passed in (`xtask/src/bans.rs`);
+- a result dropped with `.ok();` outside the files listed there (teardowns and log lines); `let _ =` is denied
+  everywhere, so a result is acted on or passed on;
+- a way around a check: `#[allow]`, `#[expect]`, `#[ignore]`, `#[cfg(test)]`, `#[path]`, `cfg_attr`, a skipped
+  format, mutant or coverage, and `unsafe` anywhere but the one block of `crates/cli/src/start.rs`;
+- a condition other than `#[cfg(windows)]`, `#[cfg(not(windows))]`, `#[cfg(unix)]`, `#[cfg(not(unix))]`;
+- an assertion in product code (it returns an error), and a `#[test]` outside `tests/`;
+- a crate manifest that names a dependency other than with `workspace = true`, does not take the workspace's lints
+  whole, or changes how the crate is built or tested (`xtask/src/manifests.rs`);
+- a dependency that `xtask/src/approved.rs` does not list for that crate;
+- in tests (`xtask/src/trials.rs`): more than one test program in a crate (it is `tests/suite/main.rs` with the
+  others as its modules); a test without an assertion; an assertion that holds for many values (`.is_ok()`,
+  `.is_some()`, `!x.is_empty()`, `matches!(x, Some(_))`); a sleep, `Instant::now`, `SystemTime::now`;
+  `#[should_panic]`. A helper whose name starts with `assert_` counts as an assertion. In tests and the test kit, a
+  program is pointed at a home only through `sift_testkit::homes` (`APPDATA`, `HOME`, `XDG_`, `SIFT4_HOME`,
+  `env_clear`, `env_remove` appear nowhere else), and no literal path of a real machine appears.
 
-A function that only acts is named by a verb (`publish`, `attach`, `sweep`); one that returns a value by what it
-returns.
+Tests never use the home of the environment: cargo sets `SIFT4_HOME` to `target/guard-home` (`.cargo/config.toml`),
+and the `tests` step fails if that folder appears.
+
+## Working as a sub-agent
+
+These hold for every agent that is given a task here by another agent.
+
+- Change only the files your task names. Never the gate's own files (listed above) and never `proof/`. If a check
+  seems wrong for your case, do not work around it: report the case.
+- Never commit, stage, stash, reset, check out or restore; never run `cargo xtask seal`, `adopt`, `prove` or
+  `attest`. Other agents work in the same folder: a file you did not change is not yours to undo.
+- A check is met, never switched off. No new dependency: report the need.
+- Test first where behaviour changes; where it must stay as it was, the existing expectations stay unchanged.
+- Run narrow checks while you work and print only what fails: `cargo check -p sift-NAME`,
+  `cargo clippy -p sift-NAME --lib --bins --locked`, `cargo xtask gate structure`,
+  `cargo nextest run -p sift-NAME --locked`. Format only your crate: `cargo fmt -p sift-NAME`. If cargo waits for
+  a lock, another agent is building: wait. The guard of `.claude/settings.local.json` refuses a write to the
+  gate's files through the edit tools; one through the shell is caught by the `sealed` step and undone by the
+  reviewer.
+- Fixtures are fictional: invented names, reserved example domains, no path of this machine.
+- Report at the end, plainly: what changed, the commands you ran with their last lines, what you did not verify,
+  what you could not do, and anything in the code that looked wrong beyond your task.
 
 ## Decisions on record
 
@@ -70,10 +133,20 @@ returns.
   (`Cargo.toml`): they demand a doc comment on every public function.
 - The owner, 2026-12-18: architecture is reviewed and refactored before the tests are written anew; the code is
   written as if the gate ran at each step.
-- Pending the owner's approval: `winsafe` 0.0.19 as a direct dependency of the command line on Windows. It starts
-  the engine without inherited handles, which the standard library cannot do in the pinned toolchain; the other
-  way is `windows-sys` and one `unsafe` block.
+- The owner, 2026-12-18: the command line starts the engine on Windows through `windows-sys` (Microsoft's binding)
+  and one `unsafe` block in `crates/cli/src/start.rs`, because the standard library of the pinned toolchain cannot
+  start a process that inherits no handle. `unsafe_code` is therefore denied, not forbidden, and that block alone
+  expects it.
+- The owner, 2026-12-18: the HTTP door and client move onto `hyper` with `tokio`, `hyper-util` and
+  `http-body-util`, and every JSON shape onto `serde` derive; the reviewer writes that change itself. The MCP door
+  stays sift's own, over typed messages, unless the owner chooses the SDK `rmcp`.
+- The owner, 2026-12-18: mutation and attack are steps of the gate, owed for new and changed functions; what a
+  crate held when its ledger began is inherited debt, burnt down in the hardening pass.
+- The owner, 2026-12-18: work goes to the least model that does it well (Haiku or Sonnet, Opus rarely); the
+  reviewer checks every result and rewrites what falls short. Sub-agents never commit.
+- Off, with the reviewer's reasons and pending the owner's approval: the lints `redundant_pub_crate` (it
+  contradicts `unreachable_pub`), `significant_drop_tightening` (it proposes changes that do not compile or
+  that release a lock too early) and `unused_result_ok` (the gate allows `.ok();` in listed files only).
 - Known limit: a sync keeps 16 bytes in memory for every path it has listed, so its memory grows with the number of
   documents (1.6 GB at 10^8).
-- Not measured: cyclomatic complexity (clippy measures cognitive complexity only) and types on platforms other than
-  the host (their targets are not installed here).
+- Not measured: types on platforms other than the host (their targets are not installed here).

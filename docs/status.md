@@ -1,7 +1,6 @@
 # Status
 
-What exists on 2026-12-18 in the working tree of the branch `home-serve` (uncommitted work on top of commit
-2e0f125), what is proven, where it falls short of [scope.md](scope.md), what has become redundant, and the order of
+What exists on 2026-12-18 on the branch `home-serve`, what is proven, where it falls short of [scope.md](scope.md), what has become redundant, and the order of
 work.
 
 ## 1. Built
@@ -19,13 +18,13 @@ About 13,900 lines in thirteen crates.
 | Model | Four model families read from their published folders; forward passes on candle for CUDA and CPUs; the worker over pipes and TCP; an encoder and a ranker as separate interfaces; a search ahead of bulk |
 | Engine | Home and configuration, one engine per home started by the first call and ended when idle, syncs in the background, model slots that free the GPU after five idle minutes, remote collections through a port, `status` |
 | Doors | The loopback door, HTTP with a status by kind of fault (400, 500, 502), MCP, a network door, the client with typed replies |
-| Proof | A reference scorer that word search must equal; fakes for clock, files and model; the gate of [AGENTS.md](../AGENTS.md), which now also refuses comments, packed parameters, errors as text and names defined twice |
+| Proof | A reference scorer that word search must equal; fakes for clock, files and model; the gate of [AGENTS.md](../AGENTS.md): checks on the syntax tree (tuples, paths, module rings, names), rules for tests, no way around a check, approved dependencies, a ledger that owes mutation and attack for changed functions, a seal over its own files, a commit hook |
 
 ## 2. Proven, and not
 
 The tests (14,400 lines, 698 at commit c29e26e) were written against the interfaces before this tree and do not
-compile; the gate's steps `lint` (of tests), `tests`, `package` and `packaged` have not run on it. Nothing of it is
-committed.
+compile; the gate's steps `lint` (of tests), `tests`, `mutants`, `attack`, `package` and `packaged` have not run on
+it. It is committed along the way, on the owner's word of 2026-12-18.
 
 | What | How it was checked |
 |---|---|
@@ -53,7 +52,8 @@ In the order of what it costs the requirements.
 | 11 | A source cannot be pointed elsewhere without erasing the store; skipped files are counted, not named; a damaged file fails its collection | | [scope.md](scope.md) 1, the maintainer |
 | 12 | `OR` is read as nothing; quoted text is checked in at most 20,000 passages a segment; words count for a phrasing's first 64 | | O3 |
 | 13 | A sync holds 16 bytes in memory per path listed; `added` counts documents and `unchanged` counts files | Read in the code; seen in a run | Hardening |
-| 14 | The HTTP door is written by hand (300 lines: POST only, one call per connection) | A review on 2026-12-18 | The owner's decision between it and a library |
+| 14 | The HTTP door and client, the JSON codecs and the MCP framing are written by hand (about 1,650 lines) | A review on 2026-12-18 | Decided by the owner on 2026-12-18: `hyper` with `tokio` for HTTP, `serde` derive for JSON; not yet changed |
+| 15 | The code does not meet the gate as fortified on 2026-12-18 | 95 tuples in signatures and fields, 9 functions past 10 paths, 5 module rings, 187 findings of the stricter lints; of the tests: 11 crates with several test programs, 86 weak assertions, 15 tests without one | Cleaned crate by crate by cheaper models, reviewed |
 
 ## 4. Redundant
 

@@ -1,0 +1,65 @@
+use xtask::duplicates;
+
+use crate::source;
+
+fn body(names: [&str; 3]) -> String {
+    let [total, item, limit] = names;
+    format!(
+        "fn summed(items: &[u64]) -> u64 {{
+    let mut {total} = 0;
+    for {item} in items {{
+        if *{item} > {limit} {{
+            {total} += {item} * 2;
+        }} else {{
+            {total} -= 1;
+        }}
+    }}
+    #[inline]
+    use std::fmt;
+    let checked = {total}.max(3);
+    checked + 1
+}}
+"
+    )
+}
+
+#[test]
+fn logic_written_twice_is_named_once_for_each_pair_of_files() {
+    let first = body(["total", "item", "LIMIT"]);
+    let renamed = body(["sum", "value", "MOST"]);
+    let repetitive = "    writer.number(one);\n".repeat(30);
+    let sources = [
+        source("crates/one/src/a.rs", &first),
+        source("crates/one/src/b.rs", &format!("fn before() {{}}\n{renamed}{renamed}")),
+        source("crates/one/src/c.rs", &repetitive),
+        source("crates/one/tests/d.rs", &first),
+        source("crates/two/src/e.rs", &format!("{first}\n\nfn between() {{ let kept = 1; }}\n{first}")),
+    ];
+    let advice = "move the shared logic into one function";
+    let expected = [
+        format!("crates/one/src/b.rs:2 repeats crates/one/src/a.rs:1: {advice}"),
+        format!("crates/two/src/e.rs:1 repeats crates/one/src/a.rs:1: {advice}"),
+    ];
+    assert_eq!(duplicates::faults(&sources), expected);
+    assert_eq!(duplicates::WINDOW, 8);
+}
+
+#[test]
+fn a_repeat_inside_one_file_counts_only_when_the_copies_are_a_window_apart() {
+    let first = body(["total", "item", "LIMIT"]);
+    let same = [source("crates/one/src/a.rs", &format!("{first}{first}"))];
+    assert_eq!(
+        duplicates::faults(&same),
+        ["crates/one/src/a.rs:15 repeats crates/one/src/a.rs:1: move the shared logic into one function"]
+    );
+    let overlapping = [source("crates/one/src/a.rs", &"let x = a + b;\n".repeat(3))];
+    assert_eq!(duplicates::faults(&overlapping), Vec::<String>::new());
+}
+
+#[test]
+fn code_with_few_distinct_shapes_or_too_short_is_no_repeat() {
+    let short = "fn short() {\n    let a = 1;\n    let b = 2;\n}\n";
+    let sources = [source("crates/one/src/a.rs", short), source("crates/two/src/a.rs", short)];
+    assert_eq!(duplicates::faults(&sources), Vec::<String>::new());
+    assert_eq!(duplicates::faults(&[]), Vec::<String>::new());
+}

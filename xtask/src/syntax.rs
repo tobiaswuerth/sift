@@ -1,0 +1,146 @@
+use std::ops::Range;
+
+use proc_macro2::Span;
+
+use syn::visit::{self, Visit};
+use syn::{Attribute, Block, File, ImplItemFn, ItemFn, ItemImpl, ItemTrait, Signature, TraitItemFn, Type};
+
+use crate::sources::Source;
+
+#[must_use]
+pub fn line(span: Span) -> usize {
+    span.start().line
+}
+
+#[must_use]
+pub fn last_line(span: Span) -> usize {
+    span.end().line
+}
+
+pub struct Parsed<'a> {
+    pub source: &'a Source,
+    pub file: File,
+}
+
+pub struct Trees<'a> {
+    pub parsed: Vec<Parsed<'a>>,
+    pub faults: Vec<String>,
+}
+
+#[must_use]
+pub fn parse(sources: &[Source]) -> Trees<'_> {
+    let mut trees = Trees { parsed: Vec::new(), faults: Vec::new() };
+    for source in sources {
+        match syn::parse_file(&source.lines.join("\n")) {
+            Ok(file) => trees.parsed.push(Parsed { source, file }),
+            Err(error) => {
+                let at = line(error.span());
+                trees.faults.push(format!("{}:{at}: this is no Rust: {error}", source.path));
+            }
+        }
+    }
+    trees
+}
+
+pub struct Function<'a> {
+    pub path: &'a str,
+    pub owner: String,
+    pub given: bool,
+    pub attributes: &'a [Attribute],
+    pub signature: &'a Signature,
+    pub block: Option<&'a Block>,
+}
+
+impl Function<'_> {
+    #[must_use]
+    pub fn name(&self) -> String {
+        self.signature.ident.to_string()
+    }
+
+    #[must_use]
+    pub fn titled(&self) -> String {
+        if self.owner.is_empty() { self.name() } else { format!("{}::{}", self.owner, self.name()) }
+    }
+
+    #[must_use]
+    pub fn line(&self) -> usize {
+        line(self.signature.fn_token.span)
+    }
+
+    #[must_use]
+    pub const fn method(&self) -> bool {
+        !self.owner.is_empty() && !self.given
+    }
+
+    #[must_use]
+    pub fn test(&self) -> bool {
+        self.attributes.iter().any(|attribute| attribute.path().is_ident("test"))
+    }
+
+    #[must_use]
+    pub fn lines(&self) -> Option<Range<usize>> {
+        let block = self.block?;
+        Some(self.line().saturating_sub(1)..last_line(block.brace_token.span.close()))
+    }
+}
+
+struct Collector<'a> {
+    path: &'a str,
+    owner: String,
+    given: bool,
+    found: Vec<Function<'a>>,
+}
+
+impl<'a> Collector<'a> {
+    fn keep(&mut self, attributes: &'a [Attribute], signature: &'a Signature, block: Option<&'a Block>) {
+        let (path, owner, given) = (self.path, self.owner.clone(), self.given);
+        self.found.push(Function { path, owner, given, attributes, signature, block });
+    }
+}
+
+fn named(owner: &Type) -> String {
+    let Type::Path(path) = owner else { return "impl".to_owned() };
+    path.path.segments.last().map_or_else(String::new, |last| last.ident.to_string())
+}
+
+impl<'a> Visit<'a> for Collector<'a> {
+    fn visit_item_fn(&mut self, item: &'a ItemFn) {
+        let owner = std::mem::take(&mut self.owner);
+        let given = std::mem::replace(&mut self.given, false);
+        self.keep(&item.attrs, &item.sig, Some(&item.block));
+        visit::visit_item_fn(self, item);
+        self.owner = owner;
+        self.given = given;
+    }
+
+    fn visit_item_impl(&mut self, item: &'a ItemImpl) {
+        let owner = std::mem::replace(&mut self.owner, named(&item.self_ty));
+        let given = std::mem::replace(&mut self.given, item.trait_.is_some());
+        visit::visit_item_impl(self, item);
+        self.owner = owner;
+        self.given = given;
+    }
+
+    fn visit_item_trait(&mut self, item: &'a ItemTrait) {
+        let owner = std::mem::replace(&mut self.owner, item.ident.to_string());
+        visit::visit_item_trait(self, item);
+        self.owner = owner;
+    }
+
+    fn visit_impl_item_fn(&mut self, item: &'a ImplItemFn) {
+        self.keep(&item.attrs, &item.sig, Some(&item.block));
+        visit::visit_impl_item_fn(self, item);
+    }
+
+    fn visit_trait_item_fn(&mut self, item: &'a TraitItemFn) {
+        self.keep(&item.attrs, &item.sig, item.default.as_ref());
+        visit::visit_trait_item_fn(self, item);
+    }
+}
+
+#[must_use]
+pub fn functions<'a>(parsed: &'a Parsed<'a>) -> Vec<Function<'a>> {
+    let mut collector = Collector { path: &parsed.source.path, owner: String::new(), given: false, found: Vec::new() };
+    collector.visit_file(&parsed.file);
+    collector.found
+}

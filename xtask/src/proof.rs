@@ -1,0 +1,193 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::process::Command;
+
+use crate::ledger::{self, Column, Known};
+use crate::{sources, syntax};
+
+const ATTACKS: &str = "proof/attacks.txt";
+const LEDGER: &str = "the ledger";
+const SHOWN: usize = 30;
+pub struct Selection {
+    pub files: Vec<String>,
+    pub pattern: String,
+}
+
+pub struct Tool<'a> {
+    pub root: &'a Path,
+    pub mutate: &'a dyn Fn(&Path, &Selection) -> Option<i32>,
+}
+
+const CAUGHT: i32 = 0;
+const MISSED: i32 = 2;
+const TIMED_OUT: i32 = 3;
+const UNSOUND: i32 = 4;
+
+#[must_use]
+pub fn cargo_mutants(root: &Path, selection: &Selection) -> Option<i32> {
+    let mut command = Command::new("cargo");
+    command.current_dir(root).args(["mutants", "--no-shuffle", "--test-tool", "nextest", "--output", "target"]);
+    for file in &selection.files {
+        command.args(["--file", file]);
+    }
+    command.args(["--re", &selection.pattern]).status().ok().and_then(|status| status.code())
+}
+
+const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
+
+fn surveyed(root: &Path, say: &mut dyn FnMut(&str)) -> Option<Vec<Known>> {
+    let sources = match sources::read(root) {
+        Ok(sources) => sources,
+        Err(error) => {
+            say(&format!("the sources under {} cannot be read: {error}", root.display()));
+            return None;
+        }
+    };
+    let trees = syntax::parse(&sources);
+    for fault in &trees.faults {
+        say(fault);
+    }
+    trees.faults.is_empty().then(|| ledger::known(&trees.parsed))
+}
+
+fn selection(chosen: &[&Known]) -> Selection {
+    let names: BTreeSet<&str> = chosen.iter().map(|known| known.name.as_str()).collect();
+    let files: BTreeSet<&str> = chosen.iter().map(|known| known.path.as_str()).collect();
+    Selection {
+        files: files.into_iter().map(str::to_owned).collect(),
+        pattern: format!(r"\b(?:{})\b", names.into_iter().collect::<Vec<_>>().join("|")),
+    }
+}
+
+fn survivors(root: &Path, say: &mut dyn FnMut(&str)) {
+    for list in ["missed.txt", "timeout.txt"] {
+        let listed = fs::read_to_string(root.join("target/mutants.out").join(list)).unwrap_or_default();
+        for line in listed.lines().take(SHOWN) {
+            say(line);
+        }
+    }
+    say("mutants survived: add the test that tells each from the original");
+}
+
+fn mutated(tool: &Tool<'_>, chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
+    match (tool.mutate)(tool.root, &selection(chosen)) {
+        Some(CAUGHT) => return true,
+        Some(MISSED | TIMED_OUT) => survivors(tool.root, say),
+        Some(UNSOUND) => say("the tests fail before anything is mutated: make them pass first"),
+        Some(code) => say(&format!("cargo mutants ended with code {code}")),
+        None => say("cargo mutants did not start: install it as AGENTS.md says"),
+    }
+    false
+}
+
+fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
+    if chosen.is_empty() {
+        return true;
+    }
+    say(&format!("{} functions are mutated", chosen.len()));
+    mutated(tool, chosen, say) && recorded(&ledger::settle(tool.root, known, chosen, Column::Mutants), LEDGER, say)
+}
+
+fn recorded(written: &std::io::Result<()>, what: &str, say: &mut dyn FnMut(&str)) -> bool {
+    if let Err(error) = written {
+        say(&format!("{what} cannot be written: {error}"));
+    }
+    written.is_ok()
+}
+
+fn named<'a>(known: &'a [Known], package: &str, say: &mut dyn FnMut(&str)) -> Vec<&'a Known> {
+    let own: Vec<&Known> = known.iter().filter(|one| one.package == package).collect();
+    if own.is_empty() {
+        say(&format!("{package} has no functions here: name a package by its folder, as crates/core or xtask"));
+    }
+    own
+}
+
+fn unadopted(root: &Path, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
+    let missing: Vec<&str> =
+        ledger::packages(known).into_iter().filter(|package| !ledger::adopted(root, package)).collect();
+    for package in &missing {
+        say(&format!("{package} {UNADOPTED}"));
+    }
+    !missing.is_empty()
+}
+
+pub fn mutants(tool: &Tool<'_>, say: &mut dyn FnMut(&str)) -> bool {
+    let root = tool.root;
+    let Some(known) = surveyed(root, say) else { return false };
+    if unadopted(root, &known, say) {
+        return false;
+    }
+    let owed = ledger::owed(root, &known, Column::Mutants);
+    proven(tool, &known, &owed, say)
+}
+
+pub fn attack(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let Some(known) = surveyed(root, say) else { return false };
+    if unadopted(root, &known, say) {
+        return false;
+    }
+    let owed = ledger::owed(root, &known, Column::Attack);
+    for one in owed.iter().take(SHOWN) {
+        say(&format!("{} {}", one.package, one.key));
+    }
+    if !owed.is_empty() {
+        let advice = "an agent of another model attacks them through the real entry points, then the reviewer \
+                      records it with `cargo xtask attest PACKAGE BY`";
+        say(&format!("{} functions changed since they were last attacked: {advice}", owed.len()));
+    }
+    owed.is_empty()
+}
+
+pub fn prove(tool: &Tool<'_>, package: &str, say: &mut dyn FnMut(&str)) -> bool {
+    let Some(known) = surveyed(tool.root, say) else { return false };
+    if named(&known, package, say).is_empty() {
+        return false;
+    }
+    let debt = ledger::inherited(tool.root, &known, package, Column::Mutants);
+    proven(tool, &known, &debt, say)
+}
+
+pub fn attest(root: &Path, package: &str, by: &str, say: &mut dyn FnMut(&str)) -> bool {
+    let Some(known) = surveyed(root, say) else { return false };
+    let all = named(&known, package, say);
+    if all.is_empty() || !recorded(&ledger::settle(root, &known, &all, Column::Attack), LEDGER, say) {
+        return false;
+    }
+    let noted = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(root.join(ATTACKS))
+        .and_then(|mut log| writeln!(log, "{package}: {} functions, attacked by {by}", all.len()));
+    recorded(&noted, ATTACKS, say)
+}
+
+pub fn adopt(root: &Path, package: &str, say: &mut dyn FnMut(&str)) -> bool {
+    let Some(known) = surveyed(root, say) else { return false };
+    if named(&known, package, say).is_empty() {
+        return false;
+    }
+    match ledger::adopt(root, &known, package) {
+        Ok(added) => {
+            say(&format!("{package}: {added} functions adopted as inherited"));
+            true
+        }
+        Err(error) => recorded(&Err(error), LEDGER, say),
+    }
+}
+
+pub fn debt(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let Some(known) = surveyed(root, say) else { return false };
+    for package in ledger::packages(&known) {
+        if !ledger::adopted(root, package) {
+            say(&format!("{package} {UNADOPTED}"));
+            continue;
+        }
+        let mutants = ledger::inherited(root, &known, package, Column::Mutants).len();
+        let attack = ledger::inherited(root, &known, package, Column::Attack).len();
+        say(&format!("{package}: {mutants} functions never mutated, {attack} never attacked"));
+    }
+    true
+}
