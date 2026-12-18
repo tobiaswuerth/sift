@@ -27,17 +27,26 @@ pub(crate) enum Incoming {
     Unsupported(Id, String),
     Quiet,
     Garbled(String),
+    Invalid(String),
 }
 
 pub(crate) fn incoming(line: &str) -> Incoming {
     let Ok(value) = serde_json::from_str::<Value>(line) else {
         return Incoming::Garbled("the line is not JSON".to_owned());
     };
+    if value.is_array() {
+        return Incoming::Invalid("batches are not taken: send one message a line".to_owned());
+    }
     let Some(method) = value.get("method").and_then(Value::as_str) else {
-        return if value.get("id").is_some() { Incoming::Quiet } else { Incoming::Garbled("no method".to_owned()) };
+        // A response to a request of ours (there are none) is let be; anything else is no message at all.
+        let response = value.get("id").is_some() && (value.get("result").is_some() || value.get("error").is_some());
+        return if response { Incoming::Quiet } else { Incoming::Invalid("no method".to_owned()) };
     };
-    let Some(id) = value.get("id").filter(|id| id.is_string() || id.is_number()).cloned().map(Id) else {
+    let Some(given) = value.get("id") else {
         return Incoming::Quiet;
+    };
+    let Some(id) = Some(given).filter(|id| id.is_string() || id.is_number()).cloned().map(Id) else {
+        return Incoming::Invalid("the id is neither a string nor a number".to_owned());
     };
     let params = value.get("params").cloned().unwrap_or(Value::Null);
     let asked = params.pointer("/_meta").and_then(|meta| meta.get(VERSION_KEY)).and_then(Value::as_str);
@@ -125,6 +134,9 @@ pub(crate) fn answer(incoming: &Incoming) -> Option<String> {
             Some(failure(id, -32_022, "Unsupported protocol version", Some(supported)))
         }
         Incoming::Garbled(reason) => Some(failure(&Id(Value::Null), -32_700, &format!("Parse error: {reason}"), None)),
+        Incoming::Invalid(reason) => {
+            Some(failure(&Id(Value::Null), -32_600, &format!("Invalid Request: {reason}"), None))
+        }
         Incoming::Called(..) | Incoming::Quiet => None,
     }
 }

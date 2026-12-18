@@ -70,17 +70,34 @@ fn initialize_echoes_a_supported_version_and_answers_any_other_with_the_newest_l
 }
 
 #[test]
-fn a_notification_and_a_request_without_an_id_get_no_answer() -> Tested {
+fn a_notification_a_request_without_an_id_and_a_response_get_no_answer() -> Tested {
     let lines = [
         json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }).to_string(),
         json!({ "jsonrpc": "2.0", "method": "tools/list" }).to_string(),
-        json!({ "jsonrpc": "2.0", "id": null, "method": "ping" }).to_string(),
-        json!({ "jsonrpc": "2.0", "id": true, "method": "ping" }).to_string(),
         json!({ "jsonrpc": "2.0", "id": 9, "result": {} }).to_string(),
+        json!({ "jsonrpc": "2.0", "id": 9, "error": { "code": 1, "message": "no" } }).to_string(),
         String::new(),
         "   ".to_owned(),
     ];
     assert_eq!(session(&lines)?, Vec::<Value>::new());
+    Ok(())
+}
+
+#[test]
+fn a_batch_a_bad_id_and_a_message_without_a_method_are_invalid_requests() -> Tested {
+    let lines = [
+        json!([{ "jsonrpc": "2.0", "id": 1, "method": "ping" }]).to_string(),
+        json!({ "jsonrpc": "2.0", "id": null, "method": "ping" }).to_string(),
+        json!({ "jsonrpc": "2.0", "id": true, "method": "ping" }).to_string(),
+        json!({ "jsonrpc": "2.0", "id": 4 }).to_string(),
+        json!({ "jsonrpc": "2.0" }).to_string(),
+    ];
+    let messages = session(&lines)?;
+    let field = |one: &Value, at: &str| one.pointer(at).cloned().unwrap_or_default();
+    let said: Vec<(Value, Value)> = messages.iter().map(|one| (field(one, "/id"), field(one, "/error/code"))).collect();
+    assert_eq!(said, vec![(Value::Null, json!(-32_600)); 5]);
+    let first = messages.first().map(|one| field(one, "/error/message"));
+    assert_eq!(first, Some(json!("Invalid Request: batches are not taken: send one message a line")));
     Ok(())
 }
 
@@ -185,9 +202,12 @@ fn protocol_errors_carry_their_codes_and_ids() -> Tested {
     let unknown = reply(&messages, 1)?;
     assert_eq!(unknown.pointer("/error/code"), Some(&json!(-32_601)));
     assert_eq!(at(unknown, "/error/message"), "Method not found: resources/list");
-    let garbled: Vec<&Value> = messages.iter().filter(|one| one.get("id") == Some(&Value::Null)).collect();
-    assert_eq!(garbled.len(), 2);
-    assert!(garbled.iter().all(|one| one.pointer("/error/code") == Some(&json!(-32_700))));
+    let garbled: Vec<Value> = messages
+        .iter()
+        .filter(|one| one.get("id") == Some(&Value::Null))
+        .map(|one| one.pointer("/error/code").cloned().unwrap_or_default())
+        .collect();
+    assert_eq!(garbled, [json!(-32_700), json!(-32_600)], "not JSON is a parse error, an empty object no request");
     let unsupported = reply(&messages, 3)?;
     assert_eq!(unsupported.pointer("/error/code"), Some(&json!(-32_022)));
     assert_eq!(at(unsupported, "/error/data/requested"), "1999-01-01");
