@@ -12,7 +12,7 @@ mod spans;
 use std::sync::Arc;
 
 use sift_core::filter::{Filter, filter};
-use sift_core::query::{Query, parsed};
+use sift_core::query::{MOST_TERMS, Query, parsed};
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::snapshot::Snapshot;
@@ -23,7 +23,7 @@ use crate::answer::{Answer, Hit, Refusal, Request, Scope, checked};
 use crate::expand::expanded;
 use crate::fields::{fields, holds, named};
 use crate::fuse::fused;
-use crate::gather::{Asked, gathered};
+use crate::gather::{Asked, Words, gathered};
 use crate::meaning::meant;
 use crate::spans::{Turned, interleaved, spans};
 
@@ -47,22 +47,11 @@ pub fn search(
     let filter = request.filter.as_deref().map(filter).transpose()?;
     let mut notes = filter.as_ref().map(|filter| unheld(scopes, filter)).transpose()?.unwrap_or_default();
     let asked = Asked::new(pool, scopes, clock, (deadline, filter));
-    let mut absent: Vec<(String, Option<String>)> = Vec::new();
-    let mut queries: Vec<Arc<Query>> = Vec::new();
-    for mut query in parsed_queries {
-        let found = expanded(&asked, &mut query);
-        notes.extend(found.notes);
-        absent.extend(
-            found
-                .absent
-                .into_iter()
-                .filter(|(word, _)| !absent.iter().any(|(held, _)| held == word))
-                .collect::<Vec<_>>(),
-        );
-        queries.push(Arc::new(query));
-    }
+    let (queries, mut absent) = prepared(&asked, parsed_queries, &mut notes);
     let parsed = clock.now();
     let words = gathered(&asked, &queries);
+    let quoted = unquoted(&asked, &queries, (&words, &absent));
+    joined(&mut absent, quoted);
     let meant = meant(&asked, encoder, &queries, &words.barred);
     let found = clock.now();
     let lists = words.found.iter().zip(&meant.found).map(|(words, meant)| {
@@ -152,4 +141,53 @@ fn pointer(asked: &Asked<'_>, turned: &Turned<'_>) -> Result<Option<(String, Vec
     let name = &held.name;
     let at = format!("{name}/{first}:{}-{}", span.first_line, span.last_line);
     Ok(Some((at, copies.iter().map(|path| format!("{name}/{path}")).collect())))
+}
+
+/// Words, prefixes and quoted texts no passage holds, each with the nearest indexed word where one is near.
+type Absent = Vec<(String, Option<String>)>;
+
+/// The quoted text of each phrasing that found nothing which no passage holds: the answer names it, as it names absent
+/// words, so that the caller can loosen it. Only a whole search tells that nothing holds it; one holding a word
+/// already named absent is told by that word.
+fn unquoted(asked: &Asked<'_>, queries: &[Arc<Query>], (words, named): (&Words, &Absent)) -> Absent {
+    let mut absent = Vec::new();
+    let named = |word: &String| named.iter().any(|(held, _)| held == word);
+    for (query, _) in queries.iter().zip(&words.found).filter(|(_, found)| found.whole && found.candidates.is_empty()) {
+        let phrases = query.phrases.iter().filter(|phrase| !phrase.iter().any(named));
+        for quoted in phrases.map(|phrase| format!("\"{}\"", phrase.join(" "))) {
+            let held = parsed(&quoted).map(|probe| gathered(asked, &[Arc::new(probe)]));
+            let none = held.is_ok_and(|held| held.found.iter().all(|found| found.whole && found.candidates.is_empty()));
+            if none {
+                absent.push((quoted, None));
+            }
+        }
+    }
+    absent
+}
+
+/// The phrasings with their prefixes expanded, the notes they give, and the words no passage holds.
+fn prepared(asked: &Asked<'_>, parsed: Vec<Query>, notes: &mut Vec<String>) -> (Vec<Arc<Query>>, Absent) {
+    if parsed.iter().any(|query| query.cut) {
+        notes.push(format!(
+            "a phrasing of more than {MOST_TERMS} words was searched by words for its first words; meaning read it whole"
+        ));
+    }
+    let mut absent = Vec::new();
+    let mut queries = Vec::new();
+    for mut query in parsed {
+        let found = expanded(asked, &mut query);
+        notes.extend(found.notes);
+        joined(&mut absent, found.absent);
+        queries.push(Arc::new(query));
+    }
+    (queries, absent)
+}
+
+/// Adds what is absent, each once.
+fn joined(absent: &mut Absent, more: Absent) {
+    for word in more {
+        if !absent.iter().any(|(held, _)| *held == word.0) {
+            absent.push(word);
+        }
+    }
 }

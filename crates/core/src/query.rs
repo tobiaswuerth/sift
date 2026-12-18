@@ -14,6 +14,8 @@ pub struct Query {
     pub said: Vec<String>,
     /// The query as written without its operators, for the meaning side.
     pub plain: String,
+    /// Whether the words are those of the query's beginning only, as it held more than `MOST_TERMS`.
+    pub cut: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,7 +43,31 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
+/// The query of `text`. A query of more than `MOST_TERMS` words, as a pasted paragraph, is searched by words for its
+/// longest beginning that holds no more; the meaning side reads it whole.
 pub fn parsed(text: &str) -> Result<Query, Refused> {
+    let query = read(text)?;
+    if counted(&query) <= MOST_TERMS {
+        return Ok(query);
+    }
+    let mut kept = None;
+    for end in text.char_indices().filter(|(_, letter)| letter.is_whitespace()).map(|(place, _)| place) {
+        match text.get(..end).map(read) {
+            Some(Ok(shorter)) if counted(&shorter) > MOST_TERMS => break,
+            Some(Ok(shorter)) => kept = Some(shorter),
+            _ => {}
+        }
+    }
+    let mut kept = kept.ok_or_else(|| Refused::Long(counted(&query)))?;
+    (kept.plain, kept.cut) = (query.plain, true);
+    Ok(kept)
+}
+
+fn counted(query: &Query) -> usize {
+    query.wanted.len() + query.unwanted.len() + query.prefixes.len()
+}
+
+fn read(text: &str) -> Result<Query, Refused> {
     let mut query = Query::default();
     let mut rest = text;
     while let Some(open) = rest.find('"') {
@@ -68,10 +94,6 @@ pub fn parsed(text: &str) -> Result<Query, Refused> {
         rest = beyond;
     }
     words(&mut query, rest)?;
-    let count = query.wanted.len() + query.unwanted.len() + query.prefixes.len();
-    if count > MOST_TERMS {
-        return Err(Refused::Long(count));
-    }
     if query.wanted.is_empty() && query.prefixes.is_empty() { Err(Refused::Empty) } else { Ok(query) }
 }
 

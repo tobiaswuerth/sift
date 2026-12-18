@@ -54,6 +54,30 @@ fn a_record_with_a_title_and_no_text_is_found_by_its_title() -> Tested {
 }
 
 #[test]
+fn a_query_longer_than_the_words_searched_says_it_was_searched_by_its_beginning() -> Tested {
+    let kit = filled()?;
+    kit.sync()?;
+    let rest: Vec<String> = (0..80).map(|number| format!("filler{number}")).collect();
+    let answer = kit.search(&format!("wireguard tunnel {}", rest.join(" ")), 4_000)?;
+    assert_eq!(answer.hits.first().map(|hit| hit.at.as_str()), Some("kit/notes/vpn.md:1-7"));
+    let note = answer.partial.unwrap_or_default();
+    assert!(note.contains("was searched by words for its first words"), "{note}");
+    Ok(())
+}
+
+#[test]
+fn quoted_text_that_no_passage_holds_is_named_absent() -> Tested {
+    let kit = filled()?;
+    kit.sync()?;
+    let answer = kit.search("\"wireguard client service\" \"tunnel service\"", 4_000)?;
+    assert!(answer.hits.is_empty(), "{:?}", answer.hits);
+    assert_eq!(answer.absent, [("\"wireguard client service\"".to_owned(), None)]);
+    let found = kit.search("\"tunnel service\"", 4_000)?;
+    assert_eq!((found.hits.len(), found.absent.len()), (1, 0));
+    Ok(())
+}
+
+#[test]
 fn a_second_sync_of_an_unchanged_folder_reads_nothing() -> Tested {
     let kit = filled()?;
     kit.sync()?;

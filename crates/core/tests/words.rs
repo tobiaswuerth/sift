@@ -137,15 +137,23 @@ fn a_query_that_cannot_be_answered_says_what_to_write_instead() {
 }
 
 #[test]
-fn a_query_of_more_than_the_most_terms_is_refused_with_its_count() {
+fn a_query_of_more_than_the_most_terms_is_searched_by_words_for_its_beginning_and_meant_whole() -> Result<(), Refused> {
     let words = |count: usize| {
         let names = ('a'..='z').flat_map(|first| ('a'..='z').map(move |second| format!("{first}{second}")));
         names.take(count).collect::<Vec<_>>().join(" ")
     };
     assert_eq!(MOST_TERMS, 64);
-    assert_eq!(parsed(&words(64)).map(|found| found.wanted.len()), Ok(64));
-    assert_eq!(parsed(&words(65)), Err(Refused::Long(65)));
-    assert_eq!(parsed(&format!("{} -x -y pre*", words(64))), Err(Refused::Long(67)));
+    let fits = parsed(&words(64))?;
+    assert_eq!((fits.wanted.len(), fits.cut), (64, false));
+    let long = parsed(&words(90))?;
+    assert_eq!((long.wanted, long.plain, long.cut), (parsed(&words(64))?.wanted, words(90), true));
+    let operated = parsed(&format!("{} -x -y pre*", words(63)))?;
+    assert_eq!((operated.wanted.len(), operated.unwanted.len(), operated.prefixes.len()), (63, 1, 0));
+    let quoted = parsed(&format!("{} \"x y\" z", words(63)))?;
+    assert_eq!((quoted.wanted.len(), quoted.phrases.len(), quoted.cut), (63, 0, true));
+    let one: String = ('A'..='Z').flat_map(|upper| ('a'..='c').map(move |lower| format!("{upper}{lower}"))).collect();
+    assert!(matches!(parsed(&one), Err(Refused::Long(count)) if count > MOST_TERMS), "{one}");
+    Ok(())
 }
 
 #[test]
