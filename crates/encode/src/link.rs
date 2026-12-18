@@ -73,7 +73,7 @@ impl Link {
         locked(&self.held).broken.clone()
     }
 
-    /// Sends what callers put out until `Bye` is sent or the link breaks.
+    /// Sends what callers put out until the link breaks; after `Bye` the worker ends it.
     pub(crate) fn write(&self, to: &mut dyn Write) {
         loop {
             let pending = |waiting: &mut Waiting| waiting.outgoing.is_empty() && waiting.broken.is_none();
@@ -84,7 +84,7 @@ impl Link {
             let Some(next) = waiting.outgoing.pop_front() else { continue };
             drop(waiting);
             // A send that fails needs no record here: the reader sees the link end, or the call's patience runs out.
-            if send(to, &next).is_err() || matches!(next, Message::Bye) {
+            if send(to, &next).is_err() {
                 return;
             }
         }
@@ -106,7 +106,7 @@ impl Link {
                 },
                 Err(error) => Some(told(error)),
             };
-            let ended = fault.is_some() || waiting.broken.is_some();
+            let ended = fault.is_some();
             if let Some(reason) = fault {
                 waiting.broken.get_or_insert(reason);
             }
