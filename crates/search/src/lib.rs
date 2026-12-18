@@ -26,7 +26,7 @@ use crate::fields::{chosen, fields, holds, named};
 use crate::fuse::{Leg, MEANING, WORDS, fused};
 use crate::gather::{Asked, ByWords, Candidate, GATHER, Gathered, gathered};
 use crate::meaning::meant;
-use crate::rank::{SURVEY_DEPTH, USUAL_DEPTH, ranked};
+use crate::rank::ranked;
 use crate::spans::{Span, Turned, interleaved, spans};
 
 pub const LATE: &str = "the deadline passed before the answer was whole";
@@ -56,8 +56,7 @@ pub fn search(
     let meant = meant(&asked, &learned.meaning, &queries, &words.barred);
     let found = clock.now();
     let both = words.found.iter().zip(&meant.found).map(|(words, meant)| by_both(words, meant));
-    let depth = if request.compact { SURVEY_DEPTH } else { USUAL_DEPTH };
-    let ranked = ranked(&asked, &learned.ranking, &queries, both.collect(), depth);
+    let ranked = ranked(&asked, &learned.ranking, &queries, both.collect());
     let read = clock.now();
     let (spanned, placed) = timely(ranked.lists.iter().map(|candidates| spans(&asked, candidates)).collect())?;
     let turned = interleaved(spanned);

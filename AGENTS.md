@@ -63,7 +63,7 @@ returns.
   cheaper model and reviewed; no tests or gate runs while a benchmark is timing. Nothing is committed before the
   gate is green.
 - The owner, 2026-12-18: the ranking model is Horizon multilingual-reranker-base, reading the best 20 passages of
-  a phrasing and the best 50 for a `compact` call (`docs/evidence.md` 13).
+  a phrasing (`docs/evidence.md` 13).
 - The owner, 2026-12-18: commits are made along the way while the tests are written anew.
 - The owner, 2026-12-18: no comments in the sources, as none can be enforced and the code is to speak for itself;
   the gate fails on any. The lints `missing_errors_doc` and `missing_panics_doc` are off for that reason

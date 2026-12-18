@@ -11,8 +11,7 @@ use crate::LATE;
 use crate::answer::Offer;
 use crate::gather::{Asked, Candidate, best_first};
 
-pub(crate) const USUAL_DEPTH: usize = 20;
-pub(crate) const SURVEY_DEPTH: usize = 50;
+const DEPTH: usize = 20;
 const LEAST_DEPTH: usize = 5;
 const PAIRS: usize = 100;
 const WEIGHT: f64 = 1.0;
@@ -57,14 +56,13 @@ pub(crate) fn ranked(
     ranking: &Offer<dyn Ranker>,
     queries: &[Arc<Query>],
     lists: Vec<Vec<Candidate>>,
-    most: usize,
 ) -> Ranked {
     let ranker = match ranking {
         Offer::Off => return Ranked { lists, note: None },
         Offer::Unready(why) => return Ranked { lists, note: Some(format!("ranking was left out: {why}")) },
         Offer::Ready(ranker) => ranker,
     };
-    match scored(asked, ranker, queries, &lists, most) {
+    match scored(asked, ranker, queries, &lists) {
         Ok(scores) => {
             let lists = lists.into_iter().zip(&scores).map(|(list, scores)| blended(list, scores)).collect();
             Ranked { lists, note: None }
@@ -78,9 +76,8 @@ fn scored(
     ranker: &Arc<dyn Ranker>,
     queries: &[Arc<Query>],
     lists: &[Vec<Candidate>],
-    most: usize,
 ) -> Result<Vec<Vec<f32>>, Unranked> {
-    let depth = (PAIRS / lists.len().max(1)).clamp(LEAST_DEPTH, most);
+    let depth = (PAIRS / lists.len().max(1)).clamp(LEAST_DEPTH, DEPTH);
     let mut pairing: Vec<Job<Result<Vec<u32>, WorkerFault>>> = Vec::new();
     for (query, list) in queries.iter().zip(lists) {
         for candidate in list.iter().take(depth) {
