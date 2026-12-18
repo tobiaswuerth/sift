@@ -19,6 +19,8 @@ pub fn record(line: &[u8], number: u64) -> Result<Record, String> {
     let id = IDS.iter().find_map(|key| named(fields.get(*key)?)).unwrap_or_else(|| number.to_string());
     let title = TITLES.iter().find_map(|key| fields.get(*key)?.as_str()).unwrap_or_default().to_owned();
     let text = TEXTS.iter().find_map(|key| prose(fields.get(*key)?)).or_else(|| longest(fields));
+    // A record with a title and no text, as a paper without its abstract, is its title.
+    let text = text.or_else(|| (!title.trim().is_empty()).then(String::new));
     let text = text.ok_or_else(|| format!("line {number} has no text"))?;
     Ok(Record { id, title, fields: scalars(fields, &text), text })
 }

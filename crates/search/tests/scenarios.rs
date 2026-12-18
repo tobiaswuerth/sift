@@ -44,6 +44,16 @@ fn records_and_text_files_are_found_by_their_words() -> Tested {
 }
 
 #[test]
+fn a_record_with_a_title_and_no_text_is_found_by_its_title() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("papers.jsonl", "{\"id\": \"p1\", \"title\": \"Basalt columns of the north\", \"abstract\": \"\"}\n");
+    let report = kit.sync()?;
+    assert_eq!((report.added, report.failed.len()), (1, 0), "{:?}", report.failed);
+    assert_eq!(kit.found("basalt columns")?, ["kit/papers.jsonl#p1:1-1"]);
+    Ok(())
+}
+
+#[test]
 fn a_second_sync_of_an_unchanged_folder_reads_nothing() -> Tested {
     let kit = filled()?;
     kit.sync()?;

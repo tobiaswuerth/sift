@@ -13,7 +13,7 @@ pub fn titled(title: &str, body: &str) -> Converted {
     if title.is_empty() {
         return plain(body);
     }
-    let laid = Converted::laid(&format!("{title}\n\n{body}"));
+    let laid = Converted::laid(&if body.is_empty() { title } else { format!("{title}\n\n{body}") });
     let heading = Block { kind: Kind::Heading(1), first_line: 1, last_line: 1 };
     let blocks = paragraphs(&laid, 2, vec![heading]);
     laid.blocked(blocks)

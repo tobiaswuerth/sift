@@ -36,7 +36,7 @@ fn a_record_gives_its_id_title_and_text_by_field_name() {
         read(r#"{"id": true, "text": "", "note": "short", "long": "the longest"}"#),
         owned("9", "", "the longest")
     );
-    assert_eq!(read(r#"{"title": "only a title", "id": "x"}"#), Err("line 9 has no text".to_owned()));
+    assert_eq!(read(r#"{"title": "only a title", "id": "x", "abstract": ""}"#), owned("x", "only a title", ""));
     assert_eq!(read(r#"{"text": [], "body": [1], "abstract": " "}"#), Err("line 9 has no text".to_owned()));
     assert_eq!(read("[]"), Err("line 9 is not a JSON object".to_owned()));
     assert!(read("{").is_err_and(|reason| reason.starts_with("line 9 is not JSON: ")));
