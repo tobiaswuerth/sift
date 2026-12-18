@@ -39,6 +39,12 @@ pub const PINNED: &[Pinned] = &[
         install: "cargo install cargo-mutants --version 27.1.0 --locked",
     },
     Pinned {
+        program: "cargo",
+        arguments: &["vet", "--version"],
+        version: "cargo-vet 0.10.5",
+        install: "cargo install cargo-vet --version 0.10.5 --locked",
+    },
+    Pinned {
         program: "gitleaks",
         arguments: &["version"],
         version: "8.30.1",

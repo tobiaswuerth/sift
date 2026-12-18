@@ -30,11 +30,12 @@ fn the_gate_pins_every_tool_it_runs_and_says_how_to_install_it() {
             "cargo-deny 0.22.1",
             "0.10.1",
             "cargo-mutants 27.1.0",
+            "cargo-vet 0.10.5",
             "8.30.1"
         ]
     );
     assert_eq!(
         PINNED.iter().filter(|tool| tool.install.contains(tool.version.rsplit(' ').next().unwrap_or_default())).count(),
-        6
+        7
     );
 }

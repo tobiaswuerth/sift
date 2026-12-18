@@ -159,8 +159,10 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "lint",
             "structure",
             "dependencies",
+            "vet",
             "unused",
             "secrets",
+            "history",
             "private",
             "tests",
             "linux",
@@ -171,7 +173,10 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
         ]
     );
     let bar: Vec<&str> = BAR.iter().map(|step| step.name).collect();
-    assert_eq!(bar, ["format", "sealed", "tools", "ratchet", "dependencies", "unused", "secrets", "private"]);
+    assert_eq!(
+        bar,
+        ["format", "sealed", "tools", "ratchet", "dependencies", "vet", "unused", "secrets", "history", "private"]
+    );
     assert_eq!(GATE.full.len(), STEPS.len());
     assert_eq!(GATE.bar.len(), BAR.len());
     assert_eq!(GUARD_HOME, "target/guard-home");

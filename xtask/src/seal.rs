@@ -16,6 +16,7 @@ pub const SEALED: &[&str] = &[
     "rustfmt.toml",
     "rust-toolchain.toml",
     "AGENTS.md",
+    "supply-chain",
 ];
 const WHOLE: &[&str] = &["crates", "docs", "proof", "Cargo.lock", "README.md"];
 const STAMP: &str = "target/gate-stamp";

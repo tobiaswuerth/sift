@@ -160,6 +160,10 @@ const DEPENDENCIES_STEP: Step = Step {
     name: "dependencies",
     check: Check::Command(Run { program: "cargo", arguments: &["deny", "check"], environment: PLAIN }),
 };
+const VET_STEP: Step = Step {
+    name: "vet",
+    check: Check::Command(Run { program: "cargo", arguments: &["vet", "--locked"], environment: PLAIN }),
+};
 const UNUSED_STEP: Step = Step {
     name: "unused",
     check: Check::Command(Run { program: "cargo-machete", arguments: &["--skip-target-dir"], environment: PLAIN }),
@@ -169,6 +173,14 @@ const SECRETS_STEP: Step = Step {
     check: Check::Command(Run {
         program: "gitleaks",
         arguments: &["dir", ".", "--no-banner", "--redact"],
+        environment: PLAIN,
+    }),
+};
+const HISTORY_STEP: Step = Step {
+    name: "history",
+    check: Check::Command(Run {
+        program: "gitleaks",
+        arguments: &["git", ".", "--no-banner", "--redact"],
         environment: PLAIN,
     }),
 };
@@ -188,8 +200,10 @@ pub const STEPS: &[Step] = &[
     },
     Step { name: "structure", check: Check::Structure },
     DEPENDENCIES_STEP,
+    VET_STEP,
     UNUSED_STEP,
     SECRETS_STEP,
+    HISTORY_STEP,
     PRIVATE_STEP,
     Step { name: "tests", check: Check::Tests(Run { program: "cargo", arguments: WHOLE_TESTS, environment: PLAIN }) },
     Step { name: "linux", check: Check::Linux("wsl") },
@@ -212,8 +226,10 @@ pub const BAR: &[Step] = &[
     TOOLS_STEP,
     Step { name: "ratchet", check: Check::Ratchet },
     DEPENDENCIES_STEP,
+    VET_STEP,
     UNUSED_STEP,
     SECRETS_STEP,
+    HISTORY_STEP,
     PRIVATE_STEP,
 ];
 
