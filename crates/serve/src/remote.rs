@@ -64,7 +64,6 @@ pub(crate) fn merged(answers: Vec<Answer>, size: usize) -> Answer {
         return answers.into_iter().next().unwrap_or_default();
     }
     let mut merged = Answer::default();
-    let mut budget = size;
     let notes: Vec<String> = answers.iter().filter_map(|answer| answer.partial.clone()).collect();
     merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
     merged.more = answers.iter().fold(0, |more, answer| more.saturating_add(answer.more));
@@ -79,6 +78,8 @@ pub(crate) fn merged(answers: Vec<Answer>, size: usize) -> Answer {
         .into_iter()
         .filter(|(word, _)| others.iter().all(|other| other.contains(word)))
         .collect();
+    // The notes are kept whole, as they say what the answer lacks; the hits and pointers fill what they leave.
+    let mut budget = size.saturating_sub(merged.noted());
     let mut pointers = Vec::new();
     let mut queues = Vec::new();
     for answer in answers {

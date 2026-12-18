@@ -195,3 +195,22 @@ fn a_remote_that_ignores_the_size_is_cut_to_it() -> Tested {
     assert_eq!((found.hits.len(), found.left_out.len()), (1, 9));
     Ok(())
 }
+
+#[test]
+fn a_remote_note_counts_against_the_size() -> Tested {
+    let text = "w".repeat(300);
+    let hits: Vec<String> = (0..10)
+        .map(|number| format!(r#"{{"at": "alpha/{number}.md:1-1", "under": "", "for": [0], "text": "{text}"}}"#))
+        .collect();
+    let note = "n".repeat(3_000);
+    let body =
+        format!(r#"{{"partial": "{note}", "hits": [{}], "omitted": {{"size": [], "more": 0}}}}"#, hits.join(", "));
+    let wide = Fixed::start(vec![route("/v1/search", 200, &body)])?;
+    let site = Site::new()?;
+    let engine = facing(&site, remote(&wide.address), Duration::from_secs(30))?;
+    let found = search(&engine, &["one"], &[], 4_000)?;
+    assert!(found.cost() <= 4_000, "{} of 4000", found.cost());
+    assert!(found.partial.as_deref().is_some_and(|said| said.contains(&note)), "{:?}", found.partial);
+    assert!(found.hits.len() < 10 && !found.left_out.is_empty(), "{} hits", found.hits.len());
+    Ok(())
+}

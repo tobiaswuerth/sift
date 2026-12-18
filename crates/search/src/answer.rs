@@ -60,10 +60,19 @@ pub struct Answer {
 }
 
 impl Answer {
-    /// What the answer costs of its size: its hits with their text and its pointers.
+    /// What the answer costs of its size: its hits with their text, its pointers, and its notes.
     #[must_use]
     pub fn cost(&self) -> usize {
-        self.hits.iter().map(Hit::cost).sum::<usize>() + self.left_out.iter().map(String::len).sum::<usize>()
+        self.hits.iter().map(Hit::cost).sum::<usize>()
+            + self.left_out.iter().map(String::len).sum::<usize>()
+            + self.noted()
+    }
+
+    /// What the answer's notes cost of its size: what it lacks, and the absent words with their nearest ones.
+    #[must_use]
+    pub fn noted(&self) -> usize {
+        let absent = self.absent.iter().map(|(word, nearest)| word.len() + nearest.as_ref().map_or(0, String::len));
+        self.partial.as_ref().map_or(0, String::len) + absent.sum::<usize>()
     }
 
     pub fn place(&mut self, budget: &mut usize, hit: Hit) {
