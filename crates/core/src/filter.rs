@@ -61,11 +61,11 @@ fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
         let (token, after) = match first {
             '(' => (Token::Open, rest.get(1..).unwrap_or_default()),
             ')' => (Token::Close, rest.get(1..).unwrap_or_default()),
-            '"' => {
+            '"' | '\'' => {
                 let (quoted, after) = rest
                     .get(1..)
                     .unwrap_or_default()
-                    .split_once('"')
+                    .split_once(first)
                     .ok_or_else(|| Unfiltered("a quote is not closed".to_owned()))?;
                 (Token::Quoted(quoted.to_owned()), after)
             }
@@ -76,7 +76,7 @@ fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
             }
             _ => {
                 let end = rest
-                    .find(|letter: char| letter.is_whitespace() || "()<>=!\"".contains(letter))
+                    .find(|letter: char| letter.is_whitespace() || "()<>=!\"'".contains(letter))
                     .unwrap_or(rest.len());
                 let (word, after) = rest.split_at(end);
                 (Token::Word(word.to_owned()), after)

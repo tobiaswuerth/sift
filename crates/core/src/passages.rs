@@ -47,8 +47,29 @@ pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
         }
         held += atom.words;
     }
+    let starts = bounded(converted.text(), &starts);
     let ends = starts.iter().skip(1).copied().chain([converted.text().len()]);
     starts.iter().zip(ends).map(|(start, end)| passage(converted, *start, end)).collect()
+}
+
+/// The most bytes a passage holds: text with few words (rules, tables of symbols, data) is cut by its length, at a
+/// line's end where one falls within reach.
+const MOST_BYTES: usize = 4 << 10;
+
+fn bounded(text: &str, starts: &[usize]) -> Vec<usize> {
+    let mut bounded = Vec::with_capacity(starts.len());
+    let ends = starts.iter().skip(1).copied().chain([text.len()]);
+    for (start, end) in starts.iter().copied().zip(ends) {
+        let mut at = start;
+        bounded.push(at);
+        while end.saturating_sub(at) > MOST_BYTES {
+            let reach = text.floor_char_boundary(at + MOST_BYTES);
+            let line = text.get(at..reach).and_then(|piece| piece.rfind('\n')).map(|place| at + place + 1);
+            at = line.filter(|line| *line < reach).unwrap_or(reach);
+            bounded.push(at);
+        }
+    }
+    bounded
 }
 
 fn passage(converted: &Converted, start: usize, end: usize) -> Passage {

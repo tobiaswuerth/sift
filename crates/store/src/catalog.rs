@@ -194,7 +194,14 @@ impl Layer {
         Ok(None)
     }
 
-    fn holding(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<String>, Failure> {
+    /// Hands `visit` the paths of this layer whose row holds the content, in path order, until it says stop; each
+    /// block of rows is read once.
+    fn holding(
+        &self,
+        io: Io<'_>,
+        content: &ContentHash,
+        visit: &mut dyn FnMut(String) -> Result<bool, Failure>,
+    ) -> Result<(), Failure> {
         let first = self.hashed.partition_point(|head| head.first < *content).saturating_sub(1);
         let mut ordinals = Vec::new();
         for head in self.hashed.iter().skip(first).take_while(|head| head.first <= *content) {
@@ -208,14 +215,20 @@ impl Layer {
                 }
             }
         }
-        let mut paths = Vec::new();
+        ordinals.sort_unstable();
+        let mut read: (usize, Vec<Entry>) = (usize::MAX, Vec::new());
         for ordinal in ordinals {
             let number = self.blocks.partition_point(|block| block.start <= ordinal).saturating_sub(1);
+            if read.0 != number {
+                read = (number, self.block(io, number)?);
+            }
             let start = self.blocks.get(number).map_or(0, |block| block.start);
-            let entries = self.block(io, number)?;
-            paths.extend(entries.into_iter().nth(far(ordinal - start)).map(|entry| entry.path));
+            let path = read.1.get(far(ordinal.saturating_sub(start))).map(|entry| entry.path.clone());
+            if !path.map_or(Ok(true), &mut *visit)? {
+                return Ok(());
+            }
         }
-        Ok(paths)
+        Ok(())
     }
 }
 
@@ -234,7 +247,9 @@ fn heads_of(
         let first: Box<str> = reader.text()?.into();
         let (start, length, ordinal) = (reader.number()?, reader.number()?, reader.number()?);
         let end = start.checked_add(length).filter(|end| *end <= rows_end).ok_or(Damaged)?;
-        if listed.last().is_some_and(|before| before.first >= first || before.start >= ordinal) {
+        let out_of_order =
+            listed.last().map_or(ordinal != 0, |before| before.first >= first || before.start >= ordinal);
+        if out_of_order {
             return Err(Damaged);
         }
         listed.push(Block { first, range: start..end, start: ordinal });
@@ -286,21 +301,21 @@ impl Catalog {
 
     /// The first `most` live paths, in order, whose newest row holds the content.
     pub fn holders(&self, io: Io<'_>, content: &ContentHash, most: usize) -> Result<Vec<String>, Failure> {
-        let mut paths = Vec::new();
-        for layer in &self.layers {
-            paths.extend(layer.holding(io, content)?);
-        }
-        paths.sort_unstable();
-        paths.dedup();
+        // The first `most` live holders in path order are among the first `most` live ones of each layer.
         let mut live = Vec::new();
-        for path in paths {
-            if live.len() >= most {
-                break;
-            }
-            if self.get(io, &path)?.is_some_and(|entry| entry.state.content() == Some(content)) {
-                live.push(path);
-            }
+        for layer in &self.layers {
+            let mut taken = 0;
+            layer.holding(io, content, &mut |path| {
+                if self.get(io, &path)?.is_some_and(|entry| entry.state.content() == Some(content)) {
+                    live.push(path);
+                    taken += 1;
+                }
+                Ok(taken < most)
+            })?;
         }
+        live.sort_unstable();
+        live.dedup();
+        live.truncate(most);
         Ok(live)
     }
 

@@ -7,6 +7,7 @@ use sift_core::held::locked;
 use sift_core::num::{at, thin, wide};
 use sift_encode::{Encoder, vectors};
 use sift_index::collection::Collection;
+use sift_index::lexicon::Place;
 use sift_index::scan::covered;
 use sift_index::snapshot::Opened;
 use sift_index::vectors::vectored;
@@ -122,13 +123,19 @@ fn stages(run: &Arc<Run>) -> Vec<Spec<Work>> {
 fn read(run: &Run, mut work: Work, emit: &mut Emit<Work>) {
     let io = run.collection.patient();
     let segment = Arc::clone(&work.segment);
-    for row in work.first..work.first + work.count {
-        let place = segment.lexicon.place(row).unwrap_or_default();
+    let places: Vec<Place> =
+        (work.first..work.first + work.count).map(|row| segment.lexicon.place(row).unwrap_or_default()).collect();
+    let mut unders = Vec::with_capacity(places.len());
+    for run in places.chunk_by(|one, other| one.content == other.content) {
+        let (content, lines) = (run.first().map_or(0, |place| place.content), run.iter().map(|place| place.first_line));
+        let found = segment.texts.unders(content, &lines.collect::<Vec<_>>());
+        unders.extend(found.into_iter().map(|under| under.join(" > ")));
+    }
+    for (place, under) in places.iter().zip(unders) {
         let lines = match segment.texts.lines(io, place.content, place.first_line, place.last_line) {
             Ok(lines) => lines,
             Err(failure) => return run.fail(failure.to_string()),
         };
-        let under = segment.texts.under(place.content, place.first_line).join(" > ");
         let text = lines.join("\n");
         work.texts.push(if under.is_empty() { text } else { format!("{under}\n{text}") });
     }

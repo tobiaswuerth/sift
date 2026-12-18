@@ -1,4 +1,3 @@
-use std::io::Read;
 use std::sync::Arc;
 use std::thread;
 
@@ -204,30 +203,6 @@ fn separate_callers_racing_for_a_new_home_agree_on_one_door() -> Tested {
 }
 
 #[test]
-fn a_door_that_hangs_up_after_the_request_is_reported_as_answering_oddly_and_not_replaced() -> Tested {
-    let site = Site::new()?;
-    let home = home_with_notes(&site)?;
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let door = format!("{{\"address\":\"{}\",\"token\":\"t\"}}", listener.local_addr()?);
-    home.put(DOOR, door.as_bytes())?;
-    let hangup = thread::spawn(move || -> std::io::Result<()> {
-        let (mut stream, _) = listener.accept()?;
-        let mut heard = Vec::new();
-        let mut chunk = [0_u8; 512];
-        while !heard.ends_with(b"{}") {
-            let read = stream.read(&mut chunk)?;
-            heard.extend_from_slice(chunk.get(..read).unwrap_or_default());
-        }
-        Ok(())
-    });
-    let refused = caller(&home).call(&Call::Status).err().unwrap_or_default();
-    hangup.join().map_err(|_| "the listener panicked")??;
-    assert!(refused.contains("answered oddly"), "{refused}");
-    assert_eq!(home.get(DOOR)?, Some(door.into_bytes()));
-    Ok(())
-}
-
-#[test]
 fn a_home_owned_by_an_engine_that_hosts_no_door_is_refused_after_the_reach_with_what_to_do() -> Tested {
     let site = Site::new()?;
     let home = home_with_notes(&site)?;
@@ -241,5 +216,38 @@ fn a_home_owned_by_an_engine_that_hosts_no_door_is_refused_after_the_reach_with_
         refused.starts_with("another sift owns ") && refused.ends_with("did not answer: stop it, or wait for it"),
         "{refused}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_door_whose_engine_ends_before_answering_is_left_and_the_call_made_again() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let ending = sift_testkit::wire::Canned::start(Vec::new(), std::time::Duration::ZERO)?;
+    home.put(DOOR, format!("{{\"address\":\"{}\",\"token\":\"t\"}}", ending.address).as_bytes())?;
+    let only = caller(&home);
+    let collections = json(&only.call(&Call::Collections)?)?;
+    assert_eq!(at(&collections, "/collections/0/name"), "alpha");
+    assert_ne!(door_of(&home)?.0, ending.address);
+    Ok(())
+}
+
+#[test]
+fn a_door_whose_engine_resets_the_call_unread_is_left_and_the_call_made_again() -> Tested {
+    let site = Site::new()?;
+    let home = home_with_notes(&site)?;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    home.put(DOOR, format!("{{\"address\":\"{}\",\"token\":\"t\"}}", listener.local_addr()?).as_bytes())?;
+    let resetting = thread::spawn(move || -> std::io::Result<()> {
+        let (stream, _) = listener.accept()?;
+        let mut first = [0_u8; 1];
+        stream.peek(&mut first)?;
+        // Closed with the call unread, the connection is reset rather than ended.
+        drop(stream);
+        Ok(())
+    });
+    let collections = json(&caller(&home).call(&Call::Collections)?)?;
+    resetting.join().map_err(|_| "the listener panicked")??;
+    assert_eq!(at(&collections, "/collections/0/name"), "alpha");
     Ok(())
 }

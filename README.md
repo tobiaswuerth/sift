@@ -24,15 +24,18 @@ home; every other `sift` process (a second agent's `sift mcp`, a CLI call) reach
 loopback, or becomes the engine itself when none runs.
 
 **Query.** One string: bare words rank passages by how many of them and how rare they are; `"quoted words"` must occur
-in that order; `prefix*` finds words that start so; `-word` leaves out what holds it; `OR` is the default. Several
+in that order; `prefix*` finds words that start so; `-word` or `NOT word` leaves out what holds it; `OR` and `AND`
+are read as nothing, as more of the words already rank higher (on the command line, write `--` before a first
+`-word`). Words are compared without case, accents, compatibility forms (fullwidth letters, ligatures) or invisible
+marks, and passages hold at most 4 KiB. Several
 phrasings in one call are answered together, each getting its share. Answers lead with their signals: `partial` (what
 is missing and why) and `absent` (query words no passage holds, with the nearest indexed word).
 
 **Fields.** Front matter of Markdown and the short values of JSON Lines records are a document's fields:
 `--where 'year >= 2024 and (tags = ml or tags = nlp) and not draft'` keeps only documents that pass, on both legs.
 Tests: `=`, `!=`, `<`, `<=`, `>`, `>=` (numbers as numbers, dates such as `2024-05` at the precision given, other
-values as text), a bare field name for presence, `*` in a value for any letters; joined by `and`, `or`, `not` and
-parentheses. Values are compared case- and accent-blind; a list holds each of its items.
+values as text), a bare field name for presence, `*` in a value for any letters, values with spaces in single or
+double quotes; joined by `and`, `or`, `not` and parentheses (at most 32 tests, 16 levels deep). Values are compared case- and accent-blind; a list holds each of its items.
 
 **Meaning.** With a model set, a sync also encodes every passage and a search fuses both legs. The model runs in
 `sift-model`, a second binary beside `sift`; `sift model FOLDER --worker TOKEN@HOST:PORT` uses one that another

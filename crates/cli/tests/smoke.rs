@@ -29,7 +29,9 @@ fn a_folder_is_added_synced_searched_read_counted_and_removed() -> Tested {
     assert_eq!(at(&listed, "/collections/0/name"), json!("notes"));
     assert_eq!(at(&listed, "/collections/0/documents"), json!(2));
     let first = searched(&kit.home)?;
-    let read = json(&sift(&kit.home, &["read", &first, "notes/none.md:1-2"])?)?;
+    let output = sift(&kit.home, &["read", &first, "notes/none.md:1-2"])?;
+    assert_eq!(output.status.code(), Some(1), "a read with a failed pointer exits with one");
+    let read: serde_json::Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(at(&read, "/documents/0/at"), json!(first));
     assert_eq!(at(&read, "/failed/0/pointer"), json!("notes/none.md:1-2"));
     let status = json(&sift(&kit.home, &["status"])?)?;

@@ -120,3 +120,22 @@ fn a_search_with_a_left_out_word_whose_deadline_passed_before_the_words_were_rea
     assert!(answer.partial.as_deref().is_some_and(|note| note.contains("deadline")), "{:?}", answer.partial);
     Ok(())
 }
+
+#[test]
+fn a_collection_whose_vectors_are_damaged_leaves_only_its_own_meaning_out() -> Tested {
+    let (alpha, encoder) = built(&NOTES)?;
+    let (beta, _) = built(&[("other.txt", "a ferry in the fog")])?;
+    for path in beta.files.paths().into_iter().filter(|path| path.to_string_lossy().contains(".vec-")) {
+        beta.files.damage(&path, 40);
+    }
+    let mut scopes = alpha.scopes();
+    scopes
+        .extend(beta.scopes().into_iter().map(|scope| sift_search::answer::Scope { name: "beta".to_owned(), ..scope }));
+    let deadline = Deadline::within(alpha.clock.as_ref(), Duration::from_secs(30));
+    let request = Request { queries: vec!["boat".to_owned()], size: 100_000, filter: None };
+    let answer = search(&alpha.pool, &scopes, &request, deadline, Ok(&encoder))?;
+    let said = answer.partial.clone().unwrap_or_default();
+    assert!(said.contains("the meaning of beta is left out where it reads"), "{said}");
+    assert!(paths(&answer).contains(&"near.txt".to_owned()), "{:?}", paths(&answer));
+    Ok(())
+}

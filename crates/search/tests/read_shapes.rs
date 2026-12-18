@@ -117,3 +117,32 @@ fn a_shape_still_refuses_what_a_read_of_lines_refuses() -> Tested {
     }
     Ok(())
 }
+
+#[test]
+fn a_read_of_size_zero_or_one_gives_the_first_line_and_points_at_the_rest() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("three.txt", "alpha\nbeta\ngamma");
+    kit.sync()?;
+    for size in [0, 1, 5] {
+        let lines = kit.read("kit/three.txt", size)?;
+        assert_eq!((lines.at.as_str(), lines.text.as_str()), ("kit/three.txt:1-1", "alpha"), "size {size}");
+        assert_eq!(lines.rest.as_deref(), Some("kit/three.txt:2-3"), "size {size}");
+    }
+    let two = kit.read("kit/three.txt:2-3", 6)?;
+    assert_eq!((two.text.as_str(), two.rest.as_deref()), ("beta", Some("kit/three.txt:3-3")));
+    let whole = kit.read("kit/three.txt", 17)?;
+    assert_eq!((whole.text.as_str(), whole.rest), ("alpha\nbeta\ngamma", None));
+    Ok(())
+}
+
+#[test]
+fn a_pointer_finds_a_document_whose_name_is_written_in_the_other_unicode_form() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("cafe\u{301}.md", "decomposed name");
+    kit.tree.put("th\u{e9}.md", "composed name");
+    kit.sync()?;
+    let decomposed = kit.read("kit/caf\u{e9}.md", 100)?;
+    assert_eq!((decomposed.at.as_str(), decomposed.text.as_str()), ("kit/cafe\u{301}.md:1-1", "decomposed name"));
+    assert_eq!(kit.read("kit/the\u{301}.md", 100)?.text, "composed name");
+    Ok(())
+}

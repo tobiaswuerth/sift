@@ -5,8 +5,10 @@ use std::time::Duration;
 
 use sift_core::text::told;
 use sift_core::time::{Clock, Deadline};
+use sift_sched::pool::rested;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
+use sift_store::lock::Lock;
 
 use crate::json::config::{parsed, printed};
 
@@ -16,6 +18,9 @@ const STORES: &str = "stores";
 const OWN: [&str; 4] = ["LOCK", "door.json", "door.json.new", STORES];
 const MOST_NAME: usize = 64;
 const PATIENCE: Duration = Duration::from_secs(5);
+/// Held while a process reads, changes and writes the configuration, so that no change is lost.
+const CHANGING: &str = "sift.json.lock";
+const AGAIN: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Remote {
@@ -81,6 +86,22 @@ impl Home {
         self.put(CONFIG, &printed(config))
     }
 
+    /// Reads the configuration, changes it and writes it back while no other process changes it; waits up to five
+    /// seconds for one that does.
+    pub fn changing<T>(&self, change: impl FnOnce(&mut Config) -> Result<T, String>) -> Result<T, String> {
+        let started = self.clock.now();
+        let _held = loop {
+            match Lock::file(&self.folder.join(CHANGING)) {
+                Err(Failure::Owned(_)) if self.clock.now().since(started) < PATIENCE => rested(AGAIN),
+                held => break held.map_err(told)?,
+            }
+        };
+        let (mut config, _) = self.read()?;
+        let changed = change(&mut config)?;
+        self.write(&config)?;
+        Ok(changed)
+    }
+
     pub fn get(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
         let path = self.folder.join(name);
         let bytes = match self.files.length(&path) {
@@ -126,9 +147,19 @@ impl Home {
     }
 }
 
+/// Whether a name is one Windows reserves for a device, which no folder may take.
+fn device(name: &str) -> bool {
+    let numbered =
+        |prefix: &str| name.strip_prefix(prefix).is_some_and(|rest| matches!(rest.as_bytes(), [b'1'..=b'9']));
+    matches!(name, "con" | "prn" | "aux" | "nul") || numbered("com") || numbered("lpt")
+}
+
 pub fn named(name: &str) -> Result<(), String> {
     let letters = name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte));
     let leading = name.bytes().next().is_some_and(|byte| byte.is_ascii_alphanumeric());
+    if device(name) {
+        return Err(format!("`{name}` names a device on Windows, so no store can be made for it: pick another name"));
+    }
     if letters && leading && name.len() <= MOST_NAME {
         Ok(())
     } else {

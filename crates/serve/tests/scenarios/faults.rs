@@ -119,3 +119,25 @@ fn a_source_names_its_folder_only_when_it_is_one() {
     assert_eq!(folder.folder(), Some(Path::new("notes")));
     assert_eq!(Source::Remote(remote("127.0.0.1:1")).folder(), None);
 }
+
+#[test]
+fn answers_of_two_remotes_merge_their_counts_without_overflow_and_their_absent_words_within_bounds() -> Tested {
+    let absent: Vec<String> = (0..1_000).map(|number| format!("\"w{number}\": null")).collect();
+    let body = format!(
+        r#"{{"partial": null, "absent": {{{}}}, "hits": [], "omitted": {{"size": [], "more": 18446744073709551615}}}}"#,
+        absent.join(", ")
+    );
+    let (one, two) =
+        (Fixed::start(vec![route("/v1/search", 200, &body)])?, Fixed::start(vec![route("/v1/search", 200, &body)])?);
+    let site = Site::new()?;
+    let home = site.home("home");
+    let mut config = Config::default();
+    config.collections.insert("one".to_owned(), Source::Remote(remote(&one.address)));
+    config.collections.insert("two".to_owned(), Source::Remote(remote(&two.address)));
+    home.write(&config)?;
+    let engine = Arc::new(Engine::open(home, options())?);
+    let found = search(&engine, &["w0"], &[], 4_000)?;
+    assert_eq!(found.more, u64::MAX);
+    assert!(found.absent.len() <= 64 && found.absent.iter().any(|(word, _)| word == "w0"), "{}", found.absent.len());
+    Ok(())
+}

@@ -72,3 +72,59 @@ fn removing_a_collection_whose_home_cannot_be_locked_says_why_and_exits_with_one
     assert!(said.starts_with("sift: ") && said.contains("LOCK"), "{said}");
     Ok(())
 }
+
+#[test]
+fn collections_added_at_the_same_time_are_all_kept() -> Tested {
+    let kit = sandbox()?;
+    let names: Vec<String> = (0..8).map(|number| format!("c{number}")).collect();
+    let added: Vec<bool> = std::thread::scope(|scope| {
+        let runs: Vec<_> =
+            names.iter().map(|name| scope.spawn(|| sift(&kit.home, &["add", name, &text(&kit.notes)]))).collect();
+        runs.into_iter()
+            .map(|run| run.join().is_ok_and(|output| output.is_ok_and(|output| output.status.success())))
+            .collect()
+    });
+    assert!(added.iter().all(|done| *done), "{added:?}");
+    let listed = json(&sift(&kit.home, &["collections"])?)?;
+    let all = listed.pointer("/collections").and_then(serde_json::Value::as_array).ok_or("a list")?;
+    let held: Vec<&str> = all.iter().filter_map(|one| one.pointer("/name")?.as_str()).collect();
+    assert_eq!(held, names.iter().map(String::as_str).collect::<Vec<_>>());
+    Ok(())
+}
+
+#[test]
+fn an_address_that_is_no_host_and_port_is_refused_for_a_remote_and_a_door() -> Tested {
+    let kit = sandbox()?;
+    for bad in ["not an address", "127.0.0.1", ":80", "host:port", "127.0.0.1:99999"] {
+        let (code, said) = refused(&sift(&kit.home, &["add", "r", "--remote", bad, "--token", "t"])?);
+        assert_eq!(code, Some(1), "{bad}");
+        assert!(said.contains("is no address: write HOST:PORT"), "{bad}: {said}");
+        let (code, said) = refused(&sift(&kit.home, &["door", bad])?);
+        assert!(code == Some(1) && said.contains("is no address"), "{bad}: {said}");
+    }
+    assert!(sift(&kit.home, &["add", "r", "--remote", "example.org:7461", "--token", "t"])?.status.success());
+    Ok(())
+}
+
+#[test]
+fn a_read_whose_pointers_all_fail_exits_with_one() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    sift(&kit.home, &["sync", "--wait", "words"])?;
+    let output = sift(&kit.home, &["read", "notes/none.md"])?;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(sift(&kit.home, &["read", "notes/harbor.md"])?.status.success());
+    Ok(())
+}
+
+#[test]
+fn adding_a_name_whose_old_store_remains_while_the_home_cannot_be_locked_says_why() -> Tested {
+    let kit = sandbox()?;
+    json(&sift(&kit.home, &["add", "other", &text(&kit.notes)])?)?;
+    fs::create_dir_all(kit.home.join("stores").join("notes"))?;
+    fs::create_dir(kit.home.join("LOCK"))?;
+    let (code, said) = refused(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?);
+    assert_eq!(code, Some(1));
+    assert!(said.starts_with("sift: ") && said.contains("LOCK"), "{said}");
+    Ok(())
+}

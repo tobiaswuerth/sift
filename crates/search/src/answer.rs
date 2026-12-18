@@ -52,7 +52,8 @@ pub struct Answer {
 
 impl Answer {
     pub fn place(&mut self, budget: &mut usize, hit: Hit) {
-        let cost = hit.at.len() + hit.under.len() + hit.text.len();
+        let copies: usize = hit.copies.iter().map(String::len).sum();
+        let cost = hit.at.len() + hit.under.len() + hit.text.len() + copies;
         if !hit.text.is_empty() && cost <= *budget {
             *budget -= cost;
             self.hits.push(hit);

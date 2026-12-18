@@ -1,7 +1,7 @@
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::at;
 use sift_core::passages::{Passage, Policy, cut};
-use sift_core::text::{Block, Converted, Kind, path, told};
+use sift_core::text::{Block, Converted, Kind, path, paths, told};
 use sift_core::words::terms;
 use sift_testkit::seeded::Seeded;
 
@@ -44,10 +44,10 @@ fn markdown_is_split_into_headings_code_items_tables_and_paragraphs() {
         block(Kind::Code, 20, 21),
     ];
     assert_eq!(converted.blocks(), expected);
-    assert_eq!(converted.under(1), ["Title"]);
-    assert_eq!(converted.under(4), ["Title"]);
-    assert_eq!(converted.under(13), ["Title", "Part ##"]);
-    assert_eq!(markdown("text\n# Late").under(1).len(), 0);
+    assert_eq!(converted.unders(&[1]).concat(), ["Title"]);
+    assert_eq!(converted.unders(&[4]).concat(), ["Title"]);
+    assert_eq!(converted.unders(&[13]).concat(), ["Title", "Part ##"]);
+    assert_eq!(markdown("text\n# Late").unders(&[1]).concat().len(), 0);
     assert_eq!(converted.title(&block(Kind::Heading(2), 5, 5)), "Part ##");
     let levels = markdown("####### seven\n#none\n#\n### three\n## two\n# one\n*bold* text\n12 apples\n3.no");
     assert_eq!(
@@ -61,8 +61,8 @@ fn markdown_is_split_into_headings_code_items_tables_and_paragraphs() {
             block(Kind::Paragraph, 7, 9)
         ]
     );
-    assert_eq!(levels.under(9), ["one"]);
-    assert_eq!(levels.under(5), ["", "two"]);
+    assert_eq!(levels.unders(&[9]).concat(), ["one"]);
+    assert_eq!(levels.unders(&[5]).concat(), ["", "two"]);
     let nested = [(1, 1, "a"), (2, 2, "b"), (3, 3, "c"), (2, 4, "d"), (1, 9, "late")];
     assert_eq!(path(nested.into_iter(), 3), ["a", "b", "c"]);
     assert_eq!(path(nested.into_iter(), 4), ["a", "d"]);
@@ -76,7 +76,7 @@ fn a_record_is_laid_out_as_its_title_over_its_text() {
         converted.blocks(),
         [block(Kind::Heading(1), 1, 1), block(Kind::Paragraph, 3, 3), block(Kind::Paragraph, 5, 5)]
     );
-    assert_eq!(converted.under(5), ["A spread title"]);
+    assert_eq!(converted.unders(&[5]).concat(), ["A spread title"]);
     assert_eq!(titled(" ", "only text"), plain("only text"));
 }
 
@@ -163,4 +163,26 @@ fn every_word_of_a_text_lies_in_exactly_one_passage() -> Result<(), String> {
 fn an_error_is_told_as_the_text_it_displays() {
     assert_eq!(told(std::io::Error::other("it broke")), "it broke");
     assert_eq!(told("plain"), "plain");
+}
+
+#[test]
+fn the_paths_of_many_lines_in_any_order_agree_with_each_line_alone() {
+    let mut seed = 7_u64;
+    let mut next = |most: u64| {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % most
+    };
+    let titles: Vec<String> = (0..200).map(|number| format!("h{number}")).collect();
+    let mut line = 0_u32;
+    let headings: Vec<(u8, u32, &str)> = titles
+        .iter()
+        .map(|title| {
+            line += u32::try_from(next(5)).unwrap_or(0) + 1;
+            (u8::try_from(next(4)).unwrap_or(0) + 1, line, title.as_str())
+        })
+        .collect();
+    let lines: Vec<u32> = (0..300).map(|_| u32::try_from(next(u64::from(line) + 10)).unwrap_or(0)).collect();
+    let alone: Vec<Vec<&str>> = lines.iter().map(|line| path(headings.iter().copied(), *line)).collect();
+    assert_eq!(paths(headings.iter().copied(), &lines), alone);
+    assert_eq!(paths(headings.iter().copied(), &[]), Vec::<Vec<&str>>::new());
 }

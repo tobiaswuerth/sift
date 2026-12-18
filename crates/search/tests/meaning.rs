@@ -171,7 +171,8 @@ fn a_damaged_vector_file_leaves_meaning_out_and_is_named() -> Tested {
     let vectors = names.iter().find(|name| name.contains(".vec-")).ok_or("a vector file")?;
     kit.files.damage(&std::path::Path::new("store").join(vectors), 12);
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
-    assert_eq!(places(&answer), places(&words));
+    // Only the damaged part's meaning is left out; the words still find what they found.
+    assert!(places(&words).iter().all(|place| places(&answer).contains(place)), "{:?}", places(&answer));
     assert!(answer.partial.as_deref().is_some_and(|note| note.contains(".vec-")), "{:?}", answer.partial);
     Ok(())
 }

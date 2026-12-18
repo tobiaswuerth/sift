@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 pub(crate) fn keyed<'a>(value: &'a Value, keys: &[&str], at: &str) -> Result<&'a Map<String, Value>, String> {
     let object = value.as_object().ok_or_else(|| format!("{at} is not an object"))?;
     match object.keys().find(|key| !keys.contains(&key.as_str())) {
+        Some(key) if keys.is_empty() => Err(format!("{at} holds the unknown key `{key}`: it takes no keys")),
         Some(key) => Err(format!("{at} holds the unknown key `{key}`: the keys are {}", keys.join(", "))),
         None => Ok(object),
     }
@@ -74,6 +75,9 @@ pub fn object(pairs: &[(&str, Option<&str>)]) -> String {
 #[must_use]
 pub fn faulted(body: &[u8]) -> bool {
     let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    if value.get("failed").and_then(Value::as_array).is_some_and(|failed| !failed.is_empty()) {
+        return true;
+    }
     let synced = value.get("synced").and_then(Value::as_array).into_iter().flatten();
     synced.into_iter().any(|synced| {
         let failed = synced.get("failed").and_then(Value::as_array).is_some_and(|failed| !failed.is_empty());

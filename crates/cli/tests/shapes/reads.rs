@@ -78,7 +78,9 @@ fn outline_and_find_together_are_refused_by_the_command_line() -> Tested {
 #[test]
 fn find_with_empty_text_is_reported_as_a_failed_pointer() -> Tested {
     let kit = ready(&[])?;
-    let found = read(&kit.home, &["notes/outline.md", "--find", ""])?;
+    let output = sift(&kit.home, &["read", "notes/outline.md", "--find", ""])?;
+    assert_eq!(output.status.code(), Some(1), "a read with a failed pointer exits with one");
+    let found: Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(at(&found, "/documents"), json!([]));
     let reason = at(&found, "/failed/0/reason");
     assert!(reason.as_str().is_some_and(|reason| reason.contains("`find` holds no text")), "{found}");

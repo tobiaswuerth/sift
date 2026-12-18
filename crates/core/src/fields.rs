@@ -33,7 +33,7 @@ pub fn front(text: &str) -> Vec<(String, String)> {
             break;
         }
         if let (Some(key), Some(item)) = (&listing, line.trim_start().strip_prefix("- ")) {
-            fields.push((key.clone(), unquoted(item)));
+            keep(&mut fields, key, item);
             continue;
         }
         listing = None;
@@ -42,18 +42,21 @@ pub fn front(text: &str) -> Vec<(String, String)> {
         };
         let (key, value) = (key.trim(), value.trim());
         match value.strip_prefix('[').and_then(|listed| listed.strip_suffix(']')) {
-            Some(listed) => fields.extend(listed.split(',').map(|item| (key.to_owned(), unquoted(item)))),
+            Some(listed) => listed.split(',').take(MOST_FIELDS).for_each(|item| keep(&mut fields, key, item)),
             None if value.is_empty() => listing = Some(key.to_owned()),
-            None => fields.push((key.to_owned(), unquoted(value))),
+            None => keep(&mut fields, key, value),
         }
     }
-    if closed { kept(fields) } else { Vec::new() }
+    if closed { fields } else { Vec::new() }
 }
 
-#[must_use]
-pub fn kept(fields: Vec<(String, String)>) -> Vec<(String, String)> {
-    let fits = |(key, value): &(String, String)| !key.is_empty() && !value.is_empty() && value.len() <= MOST_VALUE;
-    fields.into_iter().filter(fits).take(MOST_FIELDS).collect()
+/// Adds a field if it fits and fewer than the most are kept, so that no document holds more than that many.
+pub fn keep(fields: &mut Vec<(String, String)>, key: &str, value: &str) {
+    let value = unquoted(value);
+    let fits = !key.trim().is_empty() && !value.is_empty() && value.len() <= MOST_VALUE;
+    if fits && fields.len() < MOST_FIELDS {
+        fields.push((key.trim().to_owned(), value));
+    }
 }
 
 fn unquoted(value: &str) -> String {

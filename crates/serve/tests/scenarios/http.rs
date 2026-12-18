@@ -1,4 +1,6 @@
+use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::time::Duration;
 
 use sift_serve::door::DOOR;
 use sift_serve::host::Host;
@@ -300,5 +302,58 @@ fn a_stop_through_the_door_of_an_engine_not_served_is_refused() -> Tested {
     hosted.engine.halt.serve();
     let stopping = hosted.post("/v1/stop", "")?;
     assert_eq!((stopping.status, json(&stopping.body)?), (200, serde_json::json!({ "stopping": true })));
+    Ok(())
+}
+
+/// Sends a head line by line, one byte at a time with a pause, until the door answers or closes; the time it took.
+fn trickled(address: &str, pause: Duration, most: Duration) -> Result<(Duration, String), Box<dyn std::error::Error>> {
+    let mut stream = TcpStream::connect(address)?;
+    stream.set_read_timeout(Some(pause))?;
+    let started = std::time::Instant::now();
+    let mut answer = Vec::new();
+    for byte in b"POST /v1/status HTTP/1.1\r\nX-Slow: ".iter().cycle() {
+        if started.elapsed() > most || stream.write_all(&[*byte]).is_err() {
+            break;
+        }
+        let mut piece = [0; 256];
+        match stream.read(&mut piece) {
+            Ok(0) => break,
+            Ok(count) => answer.extend(piece.get(..count).unwrap_or_default()),
+            Err(_) => {}
+        }
+        if !answer.is_empty() {
+            break;
+        }
+    }
+    Ok((started.elapsed(), String::from_utf8_lossy(&answer).into_owned()))
+}
+
+#[test]
+fn a_caller_that_trickles_its_request_is_cut_off_within_five_seconds() -> Tested {
+    let hosted = Hosted::new()?;
+    let (took, answer) = trickled(&hosted.address, Duration::from_millis(300), Duration::from_secs(12))?;
+    assert!(took >= Duration::from_secs(4) && took < Duration::from_secs(8), "{took:?}");
+    assert!(answer.is_empty() || answer.starts_with("HTTP/1.1 400"), "{answer}");
+    Ok(())
+}
+
+#[test]
+fn with_every_place_held_by_slow_callers_another_is_turned_away_at_once_and_served_after() -> Tested {
+    let hosted = Hosted::new()?;
+    let mut held = Vec::new();
+    for _ in 0..64 {
+        let mut stream = TcpStream::connect(&hosted.address)?;
+        stream.write_all(b"POST /v1/status HTTP/1.1\r\n")?;
+        held.push(stream);
+    }
+    let (took, answer) = trickled(&hosted.address, Duration::from_millis(50), Duration::from_secs(4))?;
+    assert!(answer.starts_with("HTTP/1.1 503") && took < Duration::from_secs(2), "{took:?} {answer}");
+    let started = std::time::Instant::now();
+    sift_testkit::clock::until(|| {
+        hosted.post("/v1/status", "{}").is_ok_and(|answer| answer.status == 200)
+            || started.elapsed() > Duration::from_secs(9)
+    });
+    assert_eq!(hosted.post("/v1/status", "{}")?.status, 200);
+    drop(held);
     Ok(())
 }

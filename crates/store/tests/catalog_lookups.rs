@@ -83,3 +83,21 @@ fn a_sieve_says_maybe_for_every_path_it_holds_and_no_for_most_others() -> Tested
     assert!(!empty.maybe(&Probe::of("anything")));
     Ok(())
 }
+
+#[test]
+fn the_first_holders_of_a_content_held_by_thousands_cost_a_few_reads() -> Tested {
+    let clock = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
+    let (files, cache) = (Memory::new(clock), Cache::new(0));
+    let folder = Path::new(FOLDER);
+    let copies: Vec<Entry> = (0..2_000).map(|number| held(format!("copy/{number:05}"), 7)).collect();
+    placed(&files, folder, &catalog_name(1), &catalog::encode(&copies))?;
+    let io = Io { files: &files, cache: &cache, deadline };
+    let catalog = Catalog::open(io, folder, &[1], &Catalog::default())?;
+    let before = files.reads();
+    let first = catalog.holders(io, &ContentHash::of(&7_u64.to_le_bytes()), 10)?;
+    let read = files.reads() - before;
+    assert_eq!(first, (0..10).map(|number| format!("copy/{number:05}")).collect::<Vec<_>>());
+    assert!(read <= 40, "{read} reads for the first ten of 2000 holders");
+    Ok(())
+}

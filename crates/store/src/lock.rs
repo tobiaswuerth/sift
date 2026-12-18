@@ -9,12 +9,20 @@ pub struct Lock {
 }
 
 impl Lock {
+    /// Holds the folder's `LOCK`: one process owns a store or a home.
     pub fn hold(folder: &Path) -> Result<Self, Failure> {
-        let path = folder.join("LOCK");
-        let file = created(&path, OpenOptions::new().write(true).create(true).truncate(false))?;
+        Self::file(&folder.join("LOCK")).map_err(|failure| match failure {
+            Failure::Owned(_) => Failure::Owned(folder.to_owned()),
+            other => other,
+        })
+    }
+
+    /// Holds a lock file of its own; `Owned` names the file while another process holds it.
+    pub fn file(path: &Path) -> Result<Self, Failure> {
+        let file = created(path, OpenOptions::new().write(true).create(true).truncate(false))?;
         match file.try_lock() {
             Ok(()) => Ok(Self { _held: file }),
-            Err(_) => Err(Failure::Owned(folder.to_owned())),
+            Err(_) => Err(Failure::Owned(path.to_owned())),
         }
     }
 }

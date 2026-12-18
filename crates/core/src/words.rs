@@ -67,12 +67,23 @@ pub fn apart(one: &str, other: &str) -> usize {
 }
 
 #[must_use]
+/// A word as compared: compatibility forms decomposed (fullwidth letters, ligatures), accents and invisible marks
+/// (soft hyphens, zero-width joiners) dropped, lower case.
 pub fn folded(word: &str) -> String {
-    word.nfd().filter(|letter| !is_combining_mark(*letter)).flat_map(char::to_lowercase).collect()
+    let shown = |letter: &char| !is_combining_mark(*letter) && !INVISIBLE.contains(letter);
+    word.nfkd().filter(shown).flat_map(char::to_lowercase).collect()
+}
+
+const INVISIBLE: [char; 6] = ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}'];
+
+/// A text in its composed and its decomposed form, as file names come in either.
+#[must_use]
+pub fn forms(text: &str) -> [String; 2] {
+    [text.nfc().collect(), text.nfd().collect()]
 }
 
 fn pieces(word: &str) -> Vec<String> {
-    let letters: Vec<char> = word.chars().collect();
+    let letters: Vec<char> = word.chars().filter(|letter| !INVISIBLE.contains(letter)).collect();
     let mut pieces = Vec::new();
     let mut piece = String::new();
     for (place, letter) in letters.iter().copied().enumerate() {

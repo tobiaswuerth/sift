@@ -43,7 +43,8 @@ pub fn merged(io: Io<'_>, parts: &[&Part]) -> Result<Merged, Failure> {
         };
         for content in 0..part.opened.texts.count() {
             let rows = lexicon.rows_of(content);
-            if rows.clone().all(|row| part.dead.contains(row)) {
+            // A content without passages stays: it is cheap, and a document may still name it.
+            if !rows.is_empty() && rows.clone().all(|row| part.dead.contains(row)) {
                 continue;
             }
             copied(io, part, content, &mut texts)?;

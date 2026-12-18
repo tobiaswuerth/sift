@@ -46,12 +46,16 @@ pub fn parsed(text: &str) -> Result<Query, Refused> {
     let mut rest = text;
     while let Some(open) = rest.find('"') {
         let (before, after) = rest.split_at(open);
-        let left = before.ends_with('-');
+        let left = if before.ends_with('-') {
+            Some("-")
+        } else {
+            (before.split_whitespace().next_back() == Some("NOT")).then_some("NOT ")
+        };
         words(&mut query, before.strip_suffix('-').unwrap_or(before))?;
         let after = after.get(1..).unwrap_or_default();
         let (quoted, beyond) = after.split_once('"').ok_or(Refused::Unclosed)?;
-        if left {
-            return Err(Refused::Left(format!("-\"{quoted}\"")));
+        if let Some(how) = left {
+            return Err(Refused::Left(format!("{how}\"{quoted}\"")));
         }
         let phrase = sequence(quoted);
         for word in written(quoted) {
@@ -71,9 +75,15 @@ pub fn parsed(text: &str) -> Result<Query, Refused> {
     if query.wanted.is_empty() && query.prefixes.is_empty() { Err(Refused::Empty) } else { Ok(query) }
 }
 
+/// Reads bare words: `OR` and `AND` are left aside (passages holding more of the words rank higher), `NOT word` is
+/// `-word`.
 fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
-    for token in text.split_whitespace().filter(|token| *token != "OR") {
-        if let Some(word) = token.strip_prefix('-').filter(|word| !word.is_empty()) {
+    let mut negated = false;
+    for token in text.split_whitespace().filter(|token| !matches!(*token, "OR" | "AND")) {
+        let left = if std::mem::take(&mut negated) { Some(token) } else { token.strip_prefix('-') };
+        if token == "NOT" {
+            negated = true;
+        } else if let Some(word) = left.filter(|word| !word.is_empty()) {
             query.unwanted.extend(terms(word).pop());
         } else if let Some(stem) = token.strip_suffix('*') {
             let prefix = folded(stem);

@@ -29,7 +29,8 @@ impl Host {
             |address: &str| TcpListener::bind(address).map_err(|error| format!("{address} cannot be opened: {error}"));
         let local = bound("127.0.0.1:0")?;
         let place = local.local_addr().map_err(told)?;
-        accepting(local, handler(engine, token.clone()), Arc::clone(&stop)).map_err(told)?;
+        accepting(local, handler(engine, token.clone()), Arc::clone(&stop), Arc::clone(&engine.home().clock))
+            .map_err(told)?;
         let mut host = Self {
             home: engine.home().clone(),
             door: Door { address: place.to_string(), token },
@@ -42,7 +43,8 @@ impl Host {
             let wanted = config.token.ok_or("the network door needs a token: open it with `sift door HOST:PORT`")?;
             let network = bound(listen)?;
             let opened = network.local_addr().map_err(told)?;
-            accepting(network, handler(engine, wanted), Arc::clone(&host.stop)).map_err(told)?;
+            accepting(network, handler(engine, wanted), Arc::clone(&host.stop), Arc::clone(&engine.home().clock))
+                .map_err(told)?;
             host.places.push(opened);
             host.network = Some(opened);
         }

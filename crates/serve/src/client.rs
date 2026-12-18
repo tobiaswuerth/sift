@@ -63,11 +63,15 @@ impl Caller {
         let mut stale: Option<Door> = None;
         while let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
             let body = calls::encoded(call);
-            match post(&door.address, &format!("/v1/{}", call.name()), &door.token, &body, call.patience() + ANSWER) {
+            let path = format!("/v1/{}", call.name());
+            match post(&door.address, (&path, &door.token), &body, (call.patience() + ANSWER, self.home.clock.as_ref()))
+            {
                 Ok(answered) if answered.status == 200 => return Ok(Some(answered.body)),
                 Ok(answered) => return Err(replies::fault(&answered.body)),
                 Err(Posted::Failed(reason)) => return Err(reason),
-                Err(Posted::Unreachable(_)) => stale = Some(door),
+                // An engine that ended before it answered is gone like one that cannot be reached: every call can be
+                // made again, here or by becoming the engine.
+                Err(Posted::Unreachable(_) | Posted::Gone(_)) => stale = Some(door),
             }
         }
         Ok(None)

@@ -1,5 +1,5 @@
 use serde_json::{Map, Value};
-use sift_core::fields::kept;
+use sift_core::fields::keep;
 
 pub struct Record {
     pub id: String,
@@ -20,7 +20,7 @@ pub fn record(line: &[u8], number: u64) -> Result<Record, String> {
     let title = TITLES.iter().find_map(|key| fields.get(*key)?.as_str()).unwrap_or_default().to_owned();
     let text = TEXTS.iter().find_map(|key| prose(fields.get(*key)?)).or_else(|| longest(fields));
     let text = text.ok_or_else(|| format!("line {number} has no text"))?;
-    Ok(Record { id, title, fields: kept(scalars(fields, &text)), text })
+    Ok(Record { id, title, fields: scalars(fields, &text), text })
 }
 
 fn scalars(fields: &Map<String, Value>, text: &str) -> Vec<(String, String)> {
@@ -32,9 +32,9 @@ fn scalars(fields: &Map<String, Value>, text: &str) -> Vec<(String, String)> {
         };
         for item in listed {
             match item {
-                Value::String(held) if held != text => found.push((key.clone(), held.clone())),
-                Value::Number(number) => found.push((key.clone(), number.to_string())),
-                Value::Bool(flag) => found.push((key.clone(), flag.to_string())),
+                Value::String(held) if held != text => keep(&mut found, key, held),
+                Value::Number(number) => keep(&mut found, key, &number.to_string()),
+                Value::Bool(flag) => keep(&mut found, key, &flag.to_string()),
                 _ => {}
             }
         }

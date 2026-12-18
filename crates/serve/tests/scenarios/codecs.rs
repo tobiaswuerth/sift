@@ -38,7 +38,7 @@ fn a_call_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is_refused_w
         ("sync", "{\"wait\": 5}", "`wait` must be a text"),
         ("sync", "{\"patience_s\": 86401}", "`patience_s` must be a whole number from 0 to 86400"),
         ("sync", "{\"deadline_ms\": 5}", "the keys are collections, wait, patience_s"),
-        ("collections", "{\"x\": 1}", "the collections request holds the unknown key `x`: the keys are "),
+        ("collections", "{\"x\": 1}", "the collections request holds the unknown key `x`: it takes no keys"),
         ("status", "{\"x\": 1}", "the status request holds the unknown key `x`"),
         ("status", "[]", "the status request is not an object"),
         ("status", "\"text\"", "the status request is not an object"),

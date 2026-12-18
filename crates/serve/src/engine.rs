@@ -143,7 +143,7 @@ impl Engine {
                     deadline: Some(inner),
                     ..searched.clone()
                 });
-                move || remote::called(remote, &call, span + TRANSIT)
+                move || remote::called(remote, &call, (span + TRANSIT, self.home.clock.as_ref()))
             })
             .collect();
         let encoder = encoder.as_ref().map_err(String::as_str);
@@ -182,9 +182,12 @@ impl Engine {
                 broken.iter().find(|(name, _)| within(pointer, name).is_some()).map(|(_, reason)| reason.clone());
             let lines = match (distant, fault) {
                 (_, Some(reason)) => Err(reason),
-                (Some((name, remote, rest)), None) => {
-                    read_remote((name, remote), rest, (&reading.shape, budget), self.options.deadline)
-                }
+                (Some((name, remote, rest)), None) => read_remote(
+                    (name, remote),
+                    rest,
+                    (&reading.shape, budget),
+                    (self.options.deadline, self.home.clock.as_ref()),
+                ),
                 (None, None) => read(&scopes, pointer, (&reading.shape, budget), deadline).map_err(told),
             };
             match lines {
@@ -202,7 +205,7 @@ impl Engine {
         let held = self.held()?;
         let Scoped { scopes, remotes, broken } = held.scoped(&[])?;
         let mut listed: Vec<Described> = scopes.iter().map(|scope| described(&self.jobs, &held, scope)).collect();
-        listed.extend(remote_described(&remotes, self.options.deadline + SLACK));
+        listed.extend(remote_described(&remotes, (self.options.deadline + SLACK, self.home.clock.as_ref())));
         listed.extend(broken.iter().map(|(name, reason)| faulty(&held, name, reason)));
         listed.sort_by(|one, other| one.name.cmp(&other.name));
         Ok(listed)
@@ -223,7 +226,7 @@ impl Engine {
             .iter()
             .map(|(_, remote)| {
                 let call = Call::Sync(Syncing { collections: vec![remote.collection.clone()], ..syncing.clone() });
-                move || remote::called(remote, &call, syncing.patience + SLACK)
+                move || remote::called(remote, &call, (syncing.patience + SLACK, self.home.clock.as_ref()))
             })
             .collect();
         let clock = Arc::clone(&self.home.clock);
@@ -264,7 +267,7 @@ impl Engine {
             model: held.models.described(),
             door: door::found(&self.home).map(|door| door.address),
             collections,
-            remote: remote_described(&remotes, self.options.deadline + SLACK),
+            remote: remote_described(&remotes, (self.options.deadline + SLACK, self.home.clock.as_ref())),
             broken: broken.iter().map(|(name, reason)| faulty(&held, name, reason)).collect(),
         })
     }

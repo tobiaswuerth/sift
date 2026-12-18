@@ -201,3 +201,15 @@ fn tag(number: usize) -> String {
         .collect();
     format!("q{letters}")
 }
+
+#[test]
+fn a_document_without_passages_is_still_read_after_its_segment_is_merged() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("docs/blank.txt", "   \n");
+    put(&kit, 0, 23);
+    kit.sync()?;
+    let before = kit.read("kit/docs/blank.txt", 100)?;
+    assert_eq!(merges(&kit.collection)?, 8);
+    assert_eq!(kit.read("kit/docs/blank.txt", 100)?, before);
+    Ok(())
+}

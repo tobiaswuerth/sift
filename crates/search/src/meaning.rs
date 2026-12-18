@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
-use sift_core::num::thin;
+use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
 use sift_encode::{Encoder, vectors};
@@ -51,12 +51,15 @@ pub(crate) fn meant(
     let tokens: Result<Vec<Vec<u32>>, String> =
         asked_for.iter().map(|query| encoder.tokens(&query.plain, true)).collect();
     let queries = tokens.and_then(|ids| vectors(encoder.as_ref(), ids, true));
-    let found = queries.and_then(|queries| {
+    let found = queries.map(|queries| {
         let queries: Vec<Arc<Vec<f32>>> = queries.into_iter().map(Arc::new).collect();
-        scanned(asked, key, &queries, (asked_for, barred)).map_err(|failure| failure.to_string())
+        scanned(asked, key, &queries, (asked_for, barred))
     });
     match found {
-        Ok(found) => Meant { found, note: coverage(asked, key) },
+        Ok((found, faults)) => {
+            let notes: Vec<String> = faults.into_iter().chain(coverage(asked, key)).collect();
+            Meant { found, note: (!notes.is_empty()).then(|| notes.join("; ")) }
+        }
         Err(reason) => nothing(Some(format!("meaning was left out: {reason}"))),
     }
 }
@@ -107,7 +110,7 @@ fn scanned(
     key: ContentHash,
     queries: &[Arc<Vec<f32>>],
     (asked_for, barred): Constraints<'_>,
-) -> Result<Vec<Gathered>, Failure> {
+) -> (Vec<Gathered>, Vec<String>) {
     let deadline = asked.deadline;
     let mut found: Vec<Gathered> = queries.iter().map(|_| Gathered::EMPTY).collect();
     let mut places = Vec::new();
@@ -138,7 +141,24 @@ fn scanned(
             }
         }
     }
-    for (place, answered) in places.into_iter().zip(asked.pool.urgent(deadline, jobs)) {
+    let faults = taken(asked, places.into_iter().zip(asked.pool.urgent(deadline, jobs)), &mut found);
+    for gathered in &mut found {
+        let candidates = &mut gathered.candidates;
+        candidates.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.place().cmp(&other.place())));
+        candidates.truncate(GATHER);
+    }
+    (found, faults)
+}
+
+/// Adds each part's nearest rows to its phrasing's candidates; a part that failed leaves its collection's meaning
+/// out with a note, and the other collections answer.
+fn taken(
+    asked: &Asked<'_>,
+    answers: impl Iterator<Item = (Scanned, Option<Result<Checked, Failure>>)>,
+    found: &mut [Gathered],
+) -> Vec<String> {
+    let mut faults = Vec::new();
+    for (place, answered) in answers {
         let Some(gathered) = found.get_mut(place.phrasing) else { continue };
         match answered {
             Some(Ok(checked)) => {
@@ -148,13 +168,13 @@ fn scanned(
                 gathered.candidates.extend(rows.map(|row| Candidate { score: row.score, scope, part, row: row.row }));
             }
             Some(Err(Failure::Late(_))) | None => gathered.whole = false,
-            Some(Err(failure)) => return Err(failure),
+            Some(Err(failure)) => {
+                let name = asked.held.get(at(place.scope)).map_or("a collection", |held| held.name.as_str());
+                faults.push(format!("the meaning of {name} is left out where it reads {failure}"));
+            }
         }
     }
-    for gathered in &mut found {
-        let candidates = &mut gathered.candidates;
-        candidates.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.place().cmp(&other.place())));
-        candidates.truncate(GATHER);
-    }
-    Ok(found)
+    faults.sort_unstable();
+    faults.dedup();
+    faults
 }

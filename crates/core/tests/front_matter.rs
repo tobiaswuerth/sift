@@ -1,4 +1,4 @@
-use sift_core::fields::{MARK, front, kept, prefix, term, value};
+use sift_core::fields::{MARK, front, keep, prefix, term, value};
 
 fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
     list.iter().map(|(key, held)| ((*key).to_owned(), (*held).to_owned())).collect()
@@ -100,11 +100,22 @@ fn at_most_64_fields_are_kept_and_a_dropped_value_takes_no_place() {
 }
 
 #[test]
-fn kept_applies_the_same_limits_to_pairs_from_other_sources() {
-    let input = pairs(&[("a", "1"), ("", "x"), ("b", ""), ("c", &"q".repeat(201)), ("d", "4")]);
-    assert_eq!(kept(input), pairs(&[("a", "1"), ("d", "4")]));
-    let many: Vec<(String, String)> = (0..100).map(|number| (format!("k{number}"), "v".to_owned())).collect();
-    assert_eq!(kept(many).len(), 64);
+fn keep_applies_the_same_limits_to_pairs_from_other_sources() {
+    let mut fields = Vec::new();
+    for (key, value) in [("a", "1"), ("", "x"), ("b", ""), ("c", &"q".repeat(201)), ("d", "4"), ("e", "'5'")] {
+        keep(&mut fields, key, value);
+    }
+    assert_eq!(fields, pairs(&[("a", "1"), ("d", "4"), ("e", "5")]));
+    let mut many = Vec::new();
+    (0..100).for_each(|number| keep(&mut many, &format!("k{number}"), "v"));
+    assert_eq!((many.len(), many.last()), (64, Some(&("k63".to_owned(), "v".to_owned()))));
+}
+
+#[test]
+fn a_list_of_millions_of_items_keeps_the_first_that_fit() {
+    let text = format!("---\ntags: [{}]\n---\n", "x,".repeat(2_000_000));
+    let fields = front(&text);
+    assert_eq!(fields.len(), 64);
 }
 
 #[test]

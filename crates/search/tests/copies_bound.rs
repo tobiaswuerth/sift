@@ -72,3 +72,26 @@ fn holders_returns_at_most_the_asked_number_of_live_paths_in_path_order() -> Tes
     assert_eq!(snapshot.catalog().holders(io(&kit), content, 0)?, Vec::<String>::new());
     Ok(())
 }
+
+#[test]
+fn an_answer_with_copies_stays_within_its_size() -> Tested {
+    let kit = Kit::new()?;
+    for number in 0..11 {
+        kit.tree.put(&format!("a-rather-long-folder-name-for-copies/copy-number-{number:02}.txt"), "obsidian shard");
+    }
+    kit.tree.put("other.txt", "obsidian flake");
+    kit.sync()?;
+    for size in [60, 200, 400, 800] {
+        let answer = kit.search("obsidian", size)?;
+        let hits: usize = answer
+            .hits
+            .iter()
+            .map(|hit| {
+                hit.at.len() + hit.under.len() + hit.text.len() + hit.copies.iter().map(String::len).sum::<usize>()
+            })
+            .sum();
+        let pointers: usize = answer.left_out.iter().map(String::len).sum();
+        assert!(hits + pointers <= size, "size {size}: {hits} + {pointers}");
+    }
+    Ok(())
+}

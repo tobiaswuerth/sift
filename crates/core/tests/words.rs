@@ -202,3 +202,20 @@ fn the_distance_between_words_counts_inserts_and_letters_not_bytes() {
     assert_eq!(apart("caf\u{e9}", "cafe"), 1);
     assert_eq!(apart("ca", "abc"), 3);
 }
+
+#[test]
+fn folding_maps_compatibility_forms_and_drops_invisible_marks() {
+    assert_eq!(folded("ｚｅｂｒａ"), "zebra");
+    assert_eq!(folded("zeb\u{ad}ra"), "zebra");
+    assert_eq!(folded("zeb\u{200b}ra"), "zebra");
+    assert_eq!(folded("ﬁle"), "file");
+    assert_eq!(terms("ｚｅｂｒａ zeb\u{ad}ra"), ["zebra", "zebra"]);
+}
+
+#[test]
+fn and_is_left_aside_and_not_leaves_out_the_next_word() {
+    let found = parsed("alpha NOT beta AND gamma").map(|query| (query.wanted, query.unwanted));
+    assert_eq!(found, Ok((owned(&["alpha", "gamma"]), owned(&["beta"]))));
+    assert_eq!(parsed("alpha NOT \"beta gamma\""), Err(Refused::Left("NOT \"beta gamma\"".to_owned())));
+    assert_eq!(parsed("alpha NOT").map(|query| query.unwanted), Ok(Vec::new()));
+}

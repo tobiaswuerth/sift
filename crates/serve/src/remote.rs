@@ -1,6 +1,8 @@
+use std::collections::HashSet;
 use std::convert::identity;
 use std::time::Duration;
 
+use sift_core::query::MOST_TERMS;
 use sift_sched::pool::alongside;
 use sift_search::answer::{Answer, Hit, Lines};
 
@@ -8,7 +10,7 @@ use sift_search::read::Shape;
 
 use crate::call::{Call, Reading};
 use crate::home::Remote;
-use crate::http::{Posted, post};
+use crate::http::{Posted, Within, post};
 use crate::json::{calls, replies};
 use crate::reply::Described;
 
@@ -16,12 +18,12 @@ const SLACK: Duration = Duration::from_secs(2);
 
 pub(crate) type Remotes = Vec<(String, Remote)>;
 
-pub(crate) fn called(remote: &Remote, call: &Call, wait: Duration) -> Result<Vec<u8>, String> {
+pub(crate) fn called(remote: &Remote, call: &Call, within: Within<'_>) -> Result<Vec<u8>, String> {
     let body = calls::encoded(call);
-    match post(&remote.address, &format!("/v1/{}", call.name()), &remote.token, &body, wait) {
+    match post(&remote.address, (&format!("/v1/{}", call.name()), &remote.token), &body, within) {
         Ok(answered) if answered.status == 200 => Ok(answered.body),
         Ok(answered) => Err(replies::fault(&answered.body)),
-        Err(Posted::Unreachable(reason) | Posted::Failed(reason)) => Err(reason),
+        Err(Posted::Unreachable(reason) | Posted::Gone(reason) | Posted::Failed(reason)) => Err(reason),
     }
 }
 
@@ -61,12 +63,17 @@ pub(crate) fn merged(answers: Vec<Answer>, size: usize) -> Answer {
     let mut budget = size;
     let notes: Vec<String> = answers.iter().filter_map(|answer| answer.partial.clone()).collect();
     merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
-    merged.more = answers.iter().map(|answer| answer.more).sum();
-    let mut absent = answers.iter().map(|answer| answer.absent.clone());
-    let first = absent.next().unwrap_or_default();
+    merged.more = answers.iter().fold(0, |more, answer| more.saturating_add(answer.more));
+    // A query holds at most MOST_TERMS words, so no answer names more absent ones; an engine that does is cut short.
+    let absent = |answer: &Answer| -> HashSet<String> {
+        answer.absent.iter().take(MOST_TERMS).map(|(word, _)| word.clone()).collect()
+    };
+    let others: Vec<HashSet<String>> = answers.iter().skip(1).map(absent).collect();
+    let first = answers.first().map(|answer| answer.absent.iter().take(MOST_TERMS).cloned().collect::<Vec<_>>());
     merged.absent = first
+        .unwrap_or_default()
         .into_iter()
-        .filter(|(word, _)| absent.clone().all(|other| other.iter().any(|(held, _)| held == word)))
+        .filter(|(word, _)| others.iter().all(|other| other.contains(word)))
         .collect();
     let mut pointers = Vec::new();
     let mut queues = Vec::new();
@@ -102,11 +109,11 @@ pub(crate) fn read_remote(
     (name, remote): (&str, &Remote),
     rest: &str,
     (shape, size): (&Shape, usize),
-    span: Duration,
+    (span, clock): Within<'_>,
 ) -> Result<Lines, String> {
     let asked = format!("{}/{rest}", remote.collection);
     let call = Call::Read(Reading { pointers: vec![asked], size, shape: shape.clone() });
-    let documents = replies::documents(&called(remote, &call, span + SLACK)?)?;
+    let documents = replies::documents(&called(remote, &call, (span + SLACK, clock))?)?;
     if let Some((_, reason)) = documents.failed.into_iter().next() {
         return Err(reason);
     }
@@ -116,8 +123,8 @@ pub(crate) fn read_remote(
     Ok(Lines { at, text: lines.text, rest })
 }
 
-pub(crate) fn remote_described(remotes: &Remotes, span: Duration) -> Vec<Described> {
-    let calls: Vec<_> = remotes.iter().map(|(_, remote)| move || called(remote, &Call::Collections, span)).collect();
+pub(crate) fn remote_described(remotes: &Remotes, within: Within<'_>) -> Vec<Described> {
+    let calls: Vec<_> = remotes.iter().map(|(_, remote)| move || called(remote, &Call::Collections, within)).collect();
     let (called, ()) = alongside(calls, || ());
     let mut listed = Vec::new();
     for ((name, remote), called) in remotes.iter().zip(called) {

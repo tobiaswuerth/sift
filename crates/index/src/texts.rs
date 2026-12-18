@@ -4,7 +4,7 @@ use std::path::Path;
 
 use sift_core::hash::ContentHash;
 use sift_core::num::{at, far, thin, wide};
-use sift_core::text::{Block, Converted, Kind, path};
+use sift_core::text::{Block, Converted, Kind, paths};
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_store::container::{Container, packed};
 use sift_store::failure::Failure;
@@ -143,11 +143,17 @@ impl Texts {
 
     #[must_use]
     pub fn under(&self, content: u32, line: u32) -> Vec<&str> {
+        self.unders(content, &[line]).pop().unwrap_or_default()
+    }
+
+    /// The heading paths above lines of a content, in one pass over its headings.
+    #[must_use]
+    pub fn unders(&self, content: u32, lines: &[u32]) -> Vec<Vec<&str>> {
         let headings = self.marks(content).iter().filter_map(|mark| match mark.block.kind {
             Kind::Heading(level) => Some((level, mark.block.first_line, mark.title.as_str())),
             _ => None,
         });
-        path(headings, line)
+        paths(headings, lines)
     }
 
     pub fn lines(&self, io: Io<'_>, content: u32, first: u32, last: u32) -> Result<Vec<String>, Failure> {

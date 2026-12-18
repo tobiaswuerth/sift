@@ -199,3 +199,10 @@ fn a_filter_of_a_hundred_tests_is_refused_and_a_short_one_is_not() -> Outcome {
     assert_eq!(refused(&join(100))?, "it holds more than 32 tests");
     Ok(())
 }
+
+#[test]
+fn single_quotes_quote_a_value_as_double_ones_do() -> Outcome {
+    assert_eq!(filter("tags = 'machine learning'"), filter("tags = \"machine learning\""));
+    assert_eq!(refused("tags = 'ml")?, "a quote is not closed");
+    Ok(())
+}

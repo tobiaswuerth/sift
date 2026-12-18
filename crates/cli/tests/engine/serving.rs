@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sift_testkit::clock::until;
 
-use crate::common::{Sandbox, Tested, at, command, hits, json, sandbox, sift, text};
+use crate::common::{Sandbox, Tested, at, command, hits, json, refused, sandbox, sift, text};
 
 const START: Duration = Duration::from_secs(8);
 
@@ -143,5 +143,27 @@ fn stop_without_a_running_engine_says_so_and_starts_none() -> Tested {
     assert_eq!(at(&said, "/stopping"), json!(null));
     assert!(at(&said, "/why").as_str().is_some_and(|why| why.starts_with("no engine runs for")), "{said}");
     assert!(!kit.home.join("door.json").exists() && !kit.home.join("LOCK").exists());
+    Ok(())
+}
+
+#[test]
+fn a_name_removed_while_serve_runs_is_taken_again_only_with_a_fresh_store() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    sift(&kit.home, &["sync", "--wait", "words"])?;
+    let other = kit.root.join("other");
+    std::fs::create_dir_all(&other)?;
+    std::fs::write(other.join("moor.md"), "# Moor\n\nheather peat bog.\n")?;
+    let serving = serve(&kit.home)?;
+    let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
+    assert_eq!(at(&removed, "/store_erased"), json!("when the running engine starts next"));
+    let (code, said) = refused(&sift(&kit.home, &["add", "notes", &text(&other)])?);
+    assert_eq!(code, Some(1));
+    assert!(said.contains("still held by the running engine"), "{said}");
+    assert!(serving.stopped()?.is_some());
+    sift(&kit.home, &["add", "notes", &text(&other)])?;
+    assert_eq!(hits(&json(&sift(&kit.home, &["search", "amber"])?)?), Vec::<String>::new());
+    sift(&kit.home, &["sync", "--wait", "words"])?;
+    assert_eq!(hits(&json(&sift(&kit.home, &["search", "heather"])?)?), ["notes/moor.md:1-3"]);
     Ok(())
 }

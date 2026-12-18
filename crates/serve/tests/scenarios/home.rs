@@ -271,3 +271,14 @@ fn a_file_that_cannot_be_replaced_or_dropped_is_reported_with_the_reason() -> Te
     assert!(home.drop_file("door.json").err().unwrap_or_default().contains("the process crashed"));
     Ok(())
 }
+
+#[test]
+fn names_windows_keeps_for_devices_are_refused_and_longer_ones_are_not() {
+    for device in ["con", "prn", "aux", "nul", "com1", "com9", "lpt1", "lpt9"] {
+        let refusal = named(device).err().unwrap_or_default();
+        assert!(refusal.contains("names a device on Windows"), "{device}: {refusal}");
+    }
+    for fine in ["console", "nullable", "com10", "com0", "lpt", "auxiliary"] {
+        assert!(named(fine).is_ok(), "{fine}");
+    }
+}

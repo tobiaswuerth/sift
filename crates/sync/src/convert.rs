@@ -30,15 +30,26 @@ pub fn format(name: &str) -> Option<Format> {
 #[must_use]
 /// The passages of a converted content with their terms; the document's fields count for every passage.
 pub fn drafted(hash: ContentHash, converted: Converted, fields: &[(String, String)], policy: Policy) -> Draft {
-    let cuts = cut(&converted, policy).iter().map(|passage| words(&converted, passage, (fields, policy))).collect();
+    let passages = cut(&converted, policy);
+    let lines: Vec<u32> = passages.iter().map(|passage| passage.first_line).collect();
+    let unders = converted.unders(&lines);
+    let cuts = passages
+        .iter()
+        .zip(unders)
+        .map(|(passage, under)| words(&converted, passage, &under.join(" "), (fields, policy)));
+    let cuts = cuts.collect();
     Draft { hash, converted, cuts }
 }
 
-fn words(converted: &Converted, passage: &Passage, (fields, policy): (&[(String, String)], Policy)) -> Cut {
+fn words(
+    converted: &Converted,
+    passage: &Passage,
+    headed: &str,
+    (fields, policy): (&[(String, String)], Policy),
+) -> Cut {
     let text = converted.text().get(at(passage.start)..at(passage.end)).unwrap_or_default();
-    let headed = converted.under(passage.first_line).join(" ");
     let mut counts: HashMap<String, u32> = HashMap::new();
-    for term in terms(text).into_iter().chain(terms(&headed)) {
+    for term in terms(text).into_iter().chain(terms(headed)) {
         *counts.entry(term).or_default() += 1;
     }
     let length = counts.values().sum();

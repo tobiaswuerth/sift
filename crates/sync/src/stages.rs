@@ -108,7 +108,7 @@ fn compared(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) 
             run.counts.skipped.fetch_add(1, Ordering::Relaxed);
             continue;
         };
-        if run.see(&path).is_some_and(|entry| entry.state.stamp() == Some(stamp)) {
+        if run.see(&path).ok().flatten().is_some_and(|entry| entry.state.stamp() == Some(stamp)) {
             run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
             run.keep_under(&format!("{path}#"));
         } else {
@@ -185,7 +185,14 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
     };
     let content = ContentHash::of(line);
     let entry = held(format!("{path}#{}", record.id), (0, 0), content);
-    if run.see(&entry.path).is_some_and(|known| known.state.content() == Some(&content)) {
+    let Ok(known) = run.see(&entry.path) else {
+        let id = &record.id;
+        let reason =
+            format!("line {number}: another record of this file has the id `{id}` too: give each record its own id");
+        run.fail(path.to_owned(), reason);
+        return None;
+    };
+    if known.is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;
     }

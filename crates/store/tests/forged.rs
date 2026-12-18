@@ -165,3 +165,12 @@ fn rows_cut_off_inside_a_path_are_damaged_when_the_layers_are_folded() {
     let found = opened(&held(&[5], &[]), |catalog, io| catalog.folded(io, 0));
     assert_eq!(found, Err(damaged()));
 }
+
+#[test]
+fn a_first_block_that_does_not_start_at_row_zero_is_damaged() {
+    let blocks = written(|writer| {
+        writer.number(1);
+        block(writer, ("a", 0, 0, 128));
+    });
+    assert_eq!(opened(&forged(&[], &blocks), |_, _| Ok(())), Err(damaged()));
+}

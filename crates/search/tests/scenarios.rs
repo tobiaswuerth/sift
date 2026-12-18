@@ -219,3 +219,17 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
     }
     Ok(())
 }
+
+#[test]
+fn a_record_whose_id_another_record_of_its_file_has_is_reported_and_the_other_kept() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("rows.jsonl", "{\"id\": \"2\", \"text\": \"first granite\"}\n{\"text\": \"second granite\"}\n");
+    let report = kit.sync()?;
+    assert_eq!(report.failures, 1, "{report:?}");
+    let (path, reason) = report.failed.first().ok_or("one failure")?;
+    assert_eq!(path, "rows.jsonl");
+    assert!(reason.starts_with("line 2: another record of this file has the id `2` too"), "{reason}");
+    assert_eq!(kit.found("granite")?, ["kit/rows.jsonl#2:1-1"]);
+    assert_eq!(kit.read("kit/rows.jsonl#2", 4000)?.text, "first granite");
+    Ok(())
+}

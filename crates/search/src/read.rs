@@ -1,8 +1,12 @@
-use sift_core::num::at;
+use sift_core::num::{at, thin};
 use sift_core::text::Kind;
 use sift_core::time::Deadline;
-use sift_core::words::folded;
+use sift_core::words::{folded, forms};
+use sift_index::snapshot::Snapshot;
 use sift_index::texts::Texts;
+use sift_store::catalog::Entry;
+use sift_store::failure::Failure;
+use sift_store::files::Io;
 
 use crate::answer::{Lines, Refusal, Scope};
 
@@ -41,7 +45,8 @@ pub fn read(
     let unknown = || Refusal::Unknown(format!("{name}/{path}"));
     let scope = scopes.iter().find(|scope| scope.name == name).ok_or_else(unknown)?;
     let snapshot = scope.collection.snapshot();
-    let entry = snapshot.catalog().get(scope.collection.io(deadline), path)?;
+    let entry = held(&snapshot, scope.collection.io(deadline), path)?;
+    let path = entry.as_ref().map_or(path, |entry| entry.path.as_str());
     let content = entry.as_ref().and_then(|entry| entry.state.content());
     let placed = content.and_then(|content| snapshot.place(content));
     let located = placed.and_then(|(part, number)| Some((snapshot.parts().get(at(part))?, number)));
@@ -54,7 +59,10 @@ pub fn read(
     let here = Located { name, path, first, last };
     let numbered = |first, last| texts.lines(scope.collection.io(deadline), number, first, last);
     let entries: Vec<(u32, String)> = match shape {
-        Shape::Lines => (first..).zip(numbered(first, last)?).collect(),
+        // Each line kept costs at least one character, so lines past `size` and one more are never needed.
+        Shape::Lines => {
+            (first..).zip(numbered(first, last.min(first.saturating_add(thin(size).saturating_add(1))))?).collect()
+        }
         Shape::Outline => outline(texts, number, (first, last)),
         Shape::Find(text) => {
             let wanted = folded(text.trim());
@@ -111,6 +119,17 @@ fn filled(here: &Located<'_>, entries: Vec<(u32, String)>, size: usize) -> Lines
     let end = rest.as_ref().map_or(here.last, |_| kept.last().map_or(here.first, |(line, _)| *line));
     let text: Vec<String> = kept.into_iter().map(|(_, text)| text).collect();
     Lines { at: here.at(here.first, end), text: text.join("\n"), rest }
+}
+
+/// The row of a path as given, else as written in its composed or decomposed form: names of files come in either,
+/// and callers type the composed one.
+fn held(snapshot: &Snapshot, io: Io<'_>, path: &str) -> Result<Option<Entry>, Failure> {
+    for form in std::iter::once(path.to_owned()).chain(forms(path)) {
+        if let Some(entry) = snapshot.catalog().get(io, &form)? {
+            return Ok(Some(entry));
+        }
+    }
+    Ok(None)
 }
 
 fn pointed(pointer: &str) -> Option<(&str, &str, u32, u32)> {

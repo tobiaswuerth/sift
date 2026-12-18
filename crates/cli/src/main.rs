@@ -87,7 +87,7 @@ enum Command {
     },
     #[command(about = "Find the spans that match a query")]
     Search {
-        #[arg(required = true, help = "Words to find; -word leaves out what holds it")]
+        #[arg(required = true, help = "Words to find; -word leaves out what holds it (write -- before a first -word)")]
         query: Vec<String>,
         #[arg(long, help = "Another phrasing, searched together with the first")]
         also: Vec<String>,

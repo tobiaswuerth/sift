@@ -64,8 +64,9 @@ pub(crate) fn checked(
             lines => lines?,
         };
         let words = sequence(&lines.join("\n"));
-        let headings = sequence(&texts.under(place.content, place.first_line).join(" "));
-        if phrases.iter().all(|phrase| holds(&words, phrase) || holds(&headings, phrase)) {
+        // The heading path is read only for a phrase the passage itself does not hold.
+        let headed = || sequence(&texts.under(place.content, place.first_line).join(" "));
+        if phrases.iter().all(|phrase| holds(&words, phrase) || holds(&headed(), phrase)) {
             checked.found.push(row);
         }
     }

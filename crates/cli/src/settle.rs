@@ -70,25 +70,29 @@ pub(crate) fn options(hosting: bool) -> Result<Options, Box<dyn Error>> {
 }
 
 pub(crate) fn changed(home: &Home, change: Change) -> Result<(String, bool), Box<dyn Error>> {
-    let (mut config, _) = home.read()?;
-    let shown = match change {
-        Change::Add { name, folder, remote, token, collection } => {
-            added(&mut config, &name, (folder, remote, token, collection))?
+    let shown = home.changing(|config| -> Result<String, String> {
+        match change {
+            Change::Add { name, folder, remote, token, collection } => {
+                added(home, config, &name, (folder, remote, token, collection))
+            }
+            Change::Remove { name } => removed(home, config, &name),
+            Change::Model { folder, worker, none } => modelled(home, config, folder.filter(|_| !none), worker),
+            Change::Door { listen, off } => opened(config, listen.filter(|_| !off)),
         }
-        Change::Remove { name } => return removed(home, &mut config, &name),
-        Change::Model { folder, worker, none } => modelled(home, &mut config, folder.filter(|_| !none), worker)?,
-        Change::Door { listen, off } => opened(&mut config, listen.filter(|_| !off))?,
-    };
-    home.write(&config)?;
+        .map_err(|error| error.to_string())
+    })?;
     Ok((shown, true))
 }
 
 type Given = (Option<PathBuf>, Option<String>, Option<String>, Option<String>);
 
-fn added(config: &mut Config, name: &str, given: Given) -> Result<String, Box<dyn Error>> {
+fn added(home: &Home, config: &mut Config, name: &str, given: Given) -> Result<String, Box<dyn Error>> {
     named(name)?;
     if config.collections.contains_key(name) {
         return Err(format!("a collection `{name}` exists already: remove it first, or pick another name").into());
+    }
+    if home.stores()?.iter().any(|store| store == name) {
+        cleared(home, name)?;
     }
     let source = match given {
         (Some(folder), None, None, None) => {
@@ -96,7 +100,8 @@ fn added(config: &mut Config, name: &str, given: Given) -> Result<String, Box<dy
             Folder::present(&folder)?;
             Source::Folder(folder)
         }
-        (None, Some(address), Some(token), collection) => {
+        (None, Some(remote), Some(token), collection) => {
+            let address = address(&remote).map(|()| remote)?;
             let collection = collection.unwrap_or_else(|| name.to_owned());
             named(&collection)?;
             Source::Remote(Remote { address, token, collection })
@@ -111,17 +116,32 @@ fn added(config: &mut Config, name: &str, given: Given) -> Result<String, Box<dy
     Ok(object(&[("added", Some(name)), ("source", Some(&from)), ("next", Some(&format!("sift sync {name}")))]))
 }
 
-fn removed(home: &Home, config: &mut Config, name: &str) -> Result<(String, bool), Box<dyn Error>> {
+fn removed(home: &Home, config: &mut Config, name: &str) -> Result<String, Box<dyn Error>> {
     if config.collections.remove(name).is_none() {
         return Err(format!("there is no collection `{name}`").into());
     }
-    home.write(config)?;
     let erased = match Lock::hold(&home.folder) {
-        Ok(_lock) => home.erase(name).map(|()| "now"),
-        Err(Failure::Owned(_)) => Ok("when the running engine starts next"),
-        Err(failure) => Err(failure.to_string()),
+        Ok(_lock) => home.erase(name).map(|()| "now")?,
+        Err(Failure::Owned(_)) => "when the running engine starts next",
+        Err(failure) => return Err(failure.into()),
     };
-    Ok((object(&[("removed", Some(name)), ("store_erased", Some(erased?))]), true))
+    Ok(object(&[("removed", Some(name)), ("store_erased", Some(erased))]))
+}
+
+/// Erases the store a removed collection left, before a new collection takes its name; refused while a running
+/// engine holds the home, which still serves the old store.
+fn cleared(home: &Home, name: &str) -> Result<(), Box<dyn Error>> {
+    match Lock::hold(&home.folder) {
+        Err(Failure::Owned(_)) => Err(format!(
+            "the store of a collection `{name}` removed earlier is still held by the running engine: run `sift stop` \
+             first, or pick another name"
+        )
+        .into()),
+        held => {
+            let _lock = held?;
+            Ok(home.erase(name)?)
+        }
+    }
 }
 
 fn modelled(
@@ -147,6 +167,13 @@ fn modelled(
     ]))
 }
 
+/// Refuses what cannot be a door's address: a host or IP address and a port, as `HOST:PORT`.
+fn address(given: &str) -> Result<(), Box<dyn Error>> {
+    let port =
+        given.rsplit_once(':').filter(|(host, _)| !host.is_empty()).and_then(|(_, port)| port.parse::<u16>().ok());
+    port.map(|_| ()).ok_or_else(|| format!("`{given}` is no address: write HOST:PORT, as 127.0.0.1:7461").into())
+}
+
 fn opened(config: &mut Config, listen: Option<String>) -> Result<String, Box<dyn Error>> {
     match listen {
         None => {
@@ -154,6 +181,7 @@ fn opened(config: &mut Config, listen: Option<String>) -> Result<String, Box<dyn
             config.token = None;
         }
         Some(listen) => {
+            address(&listen)?;
             config.listen = Some(listen);
             config.token = Some(config.token.take().map_or_else(token, Ok)?);
         }

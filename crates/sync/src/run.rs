@@ -45,6 +45,9 @@ pub(crate) struct Counts {
     pub(crate) passages: AtomicU64,
 }
 
+/// A path listed twice in one run.
+pub(crate) struct Again;
+
 /// The most failed documents a report names; it counts them all.
 const MOST_FAILED: usize = 100;
 
@@ -89,13 +92,16 @@ impl Run {
         }
     }
 
-    pub(crate) fn see(&self, path: &str) -> Option<Entry> {
-        locked(&self.seen).insert(ContentHash::of(path.as_bytes()).short());
+    /// Marks a path as listed in this run and gives its row before the run; `Err` when it was listed already.
+    pub(crate) fn see(&self, path: &str) -> Result<Option<Entry>, Again> {
+        if !locked(&self.seen).insert(ContentHash::of(path.as_bytes()).short()) {
+            return Err(Again);
+        }
         match self.before.catalog().get(self.collection.patient(), path) {
-            Ok(entry) => entry,
+            Ok(entry) => Ok(entry),
             Err(failure) => {
                 self.stop(failure);
-                None
+                Ok(None)
             }
         }
     }

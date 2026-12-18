@@ -100,23 +100,38 @@ impl Converted {
         self.span(block.first_line, block.first_line).trim_start_matches('#').trim()
     }
 
+    /// The heading path above each of the given lines, in one pass over the headings.
     #[must_use]
-    pub fn under(&self, line: u32) -> Vec<&str> {
+    pub fn unders(&self, lines: &[u32]) -> Vec<Vec<&str>> {
         let headings = self.blocks.iter().filter_map(|block| match block.kind {
             Kind::Heading(level) => Some((level, block.first_line, self.title(block))),
             _ => None,
         });
-        path(headings, line)
+        paths(headings, lines)
     }
 }
 
+#[must_use]
 pub fn path<'a>(headings: impl Iterator<Item = (u8, u32, &'a str)>, line: u32) -> Vec<&'a str> {
-    let mut path: Vec<(u8, &str)> = Vec::new();
-    for (level, _, title) in headings.take_while(|(_, first, _)| *first <= line) {
-        path.retain(|(above, _)| *above < level);
-        path.push((level, title));
+    paths(headings, &[line]).pop().unwrap_or_default()
+}
+
+/// The heading path above each of the given lines: the headings, in their order, are read once however many lines
+/// are asked about.
+#[must_use]
+pub fn paths<'a>(headings: impl Iterator<Item = (u8, u32, &'a str)>, lines: &[u32]) -> Vec<Vec<&'a str>> {
+    let mut order: Vec<(u32, usize)> = lines.iter().copied().zip(0..).collect();
+    order.sort_unstable();
+    let mut found = vec![Vec::new(); lines.len()];
+    let (mut stack, mut headings): (Vec<(u8, &str)>, _) = (Vec::new(), headings.peekable());
+    for (line, index) in order {
+        while let Some((level, _, title)) = headings.next_if(|(_, first, _)| *first <= line) {
+            stack.retain(|(above, _)| *above < level);
+            stack.push((level, title));
+        }
+        found.get_mut(index).into_iter().for_each(|path| *path = stack.iter().map(|(_, title)| *title).collect());
     }
-    path.into_iter().map(|(_, title)| title).collect()
+    found
 }
 
 /// An error as the text its reader is told, for the places that report failures as plain text.
