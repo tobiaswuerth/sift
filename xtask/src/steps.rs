@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::proof::Tool;
-use crate::{private, proof, ratchet, seal, structure, tools};
+use crate::{private, proof, ratchet, seal, staged, structure, tools};
 
 pub const GUARD_HOME: &str = "target/guard-home";
 const UNGUARDED: &str = "a test used the home of the environment: give each test a temporary home of its own";
@@ -15,13 +15,32 @@ pub struct Run {
     pub environment: &'static [EnvPair],
 }
 
-pub enum Check {
-    Command(Run),
-    Tests(Run),
+#[derive(Clone, Copy)]
+pub enum Told {
     Structure,
     Sealed,
     Tools,
     Private,
+    Staged,
+}
+
+impl Told {
+    #[must_use]
+    pub fn faults(self, root: &Path) -> Vec<String> {
+        match self {
+            Self::Structure => structure::faults(root),
+            Self::Sealed => seal::faults(root),
+            Self::Tools => tools::faults(tools::PINNED),
+            Self::Private => private::faults(root),
+            Self::Staged => staged::faults(root),
+        }
+    }
+}
+
+pub enum Check {
+    Command(Run),
+    Tests(Run),
+    Told(Told),
     Ratchet,
     Linux(&'static str),
     Mutants,
@@ -134,10 +153,7 @@ impl Step {
         match &self.check {
             Check::Command(run) => ran(&mut command(run, root), root, say),
             Check::Tests(run) => guarded(&mut command(run, root), root, say),
-            Check::Structure => told(&structure::faults(root), say),
-            Check::Sealed => told(&seal::faults(root), say),
-            Check::Tools => told(&tools::faults(tools::PINNED), say),
-            Check::Private => told(&private::faults(root), say),
+            Check::Told(check) => told(&check.faults(root), say),
             Check::Ratchet => ratcheted(root, say),
             Check::Linux(program) => on_linux(&Linux { root, host: std::env::consts::OS, program }, say),
             Check::Mutants => proof::mutants(&Tool { root, mutate: &proof::cargo_mutants }, say),
@@ -158,8 +174,8 @@ const FORMAT_STEP: Step = Step {
     name: "format",
     check: Check::Command(Run { program: "cargo", arguments: &["fmt", "--all", "--check"], environment: PLAIN }),
 };
-const SEALED_STEP: Step = Step { name: "sealed", check: Check::Sealed };
-const TOOLS_STEP: Step = Step { name: "tools", check: Check::Tools };
+const SEALED_STEP: Step = Step { name: "sealed", check: Check::Told(Told::Sealed) };
+const TOOLS_STEP: Step = Step { name: "tools", check: Check::Told(Told::Tools) };
 const DEPENDENCIES_STEP: Step = Step {
     name: "dependencies",
     check: Check::Command(Run { program: "cargo", arguments: &["deny", "check"], environment: PLAIN }),
@@ -188,7 +204,16 @@ const HISTORY_STEP: Step = Step {
         environment: PLAIN,
     }),
 };
-const PRIVATE_STEP: Step = Step { name: "private", check: Check::Private };
+const PRIVATE_STEP: Step = Step { name: "private", check: Check::Told(Told::Private) };
+const STAGED_STEP: Step = Step { name: "staged", check: Check::Told(Told::Staged) };
+const STAGED_SECRETS_STEP: Step = Step {
+    name: "staged-secrets",
+    check: Check::Command(Run {
+        program: "gitleaks",
+        arguments: &["git", ".", "--pre-commit", "--staged", "--no-banner", "--redact"],
+        environment: PLAIN,
+    }),
+};
 
 pub const STEPS: &[Step] = &[
     FORMAT_STEP,
@@ -202,7 +227,7 @@ pub const STEPS: &[Step] = &[
             environment: PLAIN,
         }),
     },
-    Step { name: "structure", check: Check::Structure },
+    Step { name: "structure", check: Check::Told(Told::Structure) },
     DEPENDENCIES_STEP,
     VET_STEP,
     UNUSED_STEP,
@@ -235,6 +260,8 @@ pub const BAR: &[Step] = &[
     SECRETS_STEP,
     HISTORY_STEP,
     PRIVATE_STEP,
+    STAGED_STEP,
+    STAGED_SECRETS_STEP,
 ];
 
 pub const GATE: Gate<'static> = Gate { full: STEPS, bar: BAR };

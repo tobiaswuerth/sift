@@ -1,184 +1,179 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
-use xtask::guard::{self, BLOCKED, GATE_FILE, RESERVED_COMMAND};
+use xtask::guard::{self, BLOCKED, GATE_FILE, RESERVED_COMMAND, UNREAD};
 
-const ROOT: &str = "/work/one";
+const ROOT: &str = "D:/work/one";
 
 fn call(tool: &str, input: &Value) -> String {
     json!({"tool_name": tool, "tool_input": input, "agent_id": "agent-1"}).to_string()
-}
-
-fn written(root: &str, path: &str) -> Option<String> {
-    guard::refusal(Path::new(root), &call("Write", &json!({"file_path": path})))
 }
 
 fn said(tool: &str, input: &Value) -> Option<String> {
     guard::refusal(Path::new(ROOT), &call(tool, input))
 }
 
-fn phrase(words: &[&str]) -> String {
-    words.join(" ")
+fn shell(command: &str) -> Option<String> {
+    said("Bash", &json!({"command": command}))
 }
 
-fn reserved() -> Vec<String> {
-    let spaced = [
-        ["git", "commit"],
-        ["git", "push"],
-        ["git", "merge"],
-        ["git", "rebase"],
-        ["git", "reset"],
-        ["git", "restore"],
-        ["git", "stash"],
-        ["git", "clean"],
-        ["git", "checkout"],
-        ["git", "switch"],
-        ["git", "worktree"],
-        ["xtask", "seal"],
-        ["xtask", "attest"],
-        ["xtask", "adopt"],
-        ["xtask", "prove"],
-    ];
-    let mut found: Vec<String> = spaced.iter().map(|words| phrase(words)).collect();
-    found.push(["--no-", "verify"].concat());
-    found.push(["hooks", "Path"].concat());
-    found
+fn reserved(what: &str) -> String {
+    format!("{what}: {RESERVED_COMMAND}")
+}
+
+fn gate(top: &str) -> String {
+    format!("{top}: {GATE_FILE}")
 }
 
 #[test]
-fn the_constants_tell_what_is_refused_and_how_the_hook_blocks() {
+fn the_main_session_passes_and_a_call_the_guard_cannot_read_is_refused() {
+    let main = json!({"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}}).to_string();
+    assert_eq!(guard::refusal(Path::new(ROOT), &main), None);
+    let nameless = json!({"tool_input": {"command": "ls"}, "agent_id": "agent-1"}).to_string();
+    for unread in ["", "not json", &nameless] {
+        assert_eq!(guard::refusal(Path::new(ROOT), unread), Some(UNREAD.to_owned()), "{unread}");
+    }
+    let inputless = json!({"tool_name": "Bash", "agent_id": "agent-1"}).to_string();
+    assert_eq!(guard::refusal(Path::new(ROOT), &inputless), None);
     assert_eq!(BLOCKED, 2);
-    assert_eq!(GATE_FILE, "a sub-agent does not change the gate's files: report what the gate should do differently");
-    assert_eq!(
-        RESERVED_COMMAND,
-        "a sub-agent does not commit, move branches, undo files or sign off proof: the reviewer does"
-    );
 }
 
 #[test]
-fn a_sub_agent_may_not_write_a_file_of_the_gate_or_of_the_proof() {
-    for path in [
-        "/work/one/xtask/src/lib.rs",
-        "/work/one/xtask",
-        "/work/one/Cargo.toml",
-        "/work/one/proof/seal",
-        "/work/one/proof",
-        "/work/one/.claude/settings.json",
-        "/work/one/hooks/pre.sh",
-        "/work/one/rust-toolchain.toml",
-        "/work/one/AGENTS.md",
-        "/WORK/One/XTASK/src/a.rs",
-        "xtask/src/lib.rs",
-        "./AGENTS.md",
-        ".cargo/config.toml",
+fn git_is_read_past_its_options_and_a_sub_agent_runs_only_its_reading_commands() {
+    for (command, what) in [
+        ("git commit -m x", "git commit"),
+        ("Git Commit -m x", "git commit"),
+        ("git  commit", "git commit"),
+        ("git -C . commit", "git -c"),
+        ("git -c core.hookspath=nul commit", "git -c"),
+        ("git --git-dir .git commit", "git --git-dir"),
+        ("git add -A", "git add"),
+        ("git update-ref refs/heads/main HEAD~1", "git update-ref"),
+        ("git branch -f main other", "git branch"),
+        ("git cherry-pick abc", "git cherry-pick"),
+        ("git revert abc", "git revert"),
+        ("git apply change.patch", "git apply"),
+        ("git config user.name other", "git config"),
+        ("\"C:/Program Files/Git/bin/git.exe\" commit", "git commit"),
+        ("sh -c \"git push\"", "git push"),
+        ("git status && git commit -m x", "git commit"),
     ] {
-        assert_eq!(written(ROOT, path), Some(format!("{path}: {GATE_FILE}")), "{path}");
+        assert_eq!(shell(command), Some(reserved(what)), "{command}");
     }
-}
-
-#[test]
-fn a_sub_agent_may_write_every_other_file_and_the_files_outside_the_root() {
-    for path in [
-        "/work/one/crates/a/src/lib.rs",
-        "/work/one/proofs/x",
-        "/work/one/Cargo.toml.bak",
-        "/work/one/xtasks/a.rs",
-        "/work/other/xtask/a.rs",
-        "/work/one-more/xtask/a.rs",
-        "/work/one",
-        "crates/a/src/lib.rs",
-        "docs/xtask/a.md",
+    for command in [
+        "git status",
+        "git diff --stat",
+        "git log --oneline -5",
+        "git show HEAD:AGENTS.md",
+        "git config --get core.hooksPath",
+        "git branch --show-current",
+        "git branch",
+        "git --no-pager log",
     ] {
-        assert_eq!(written(ROOT, path), None, "{path}");
+        assert_eq!(shell(command), None, "{command}");
     }
 }
 
 #[test]
-fn paths_in_the_style_of_windows_are_compared_without_case_or_separators() {
-    let root = "D:\\Work\\One";
-    let inside = "d:\\work\\one\\XTask\\src\\a.rs";
-    assert_eq!(written(root, inside), Some(format!("{inside}: {GATE_FILE}")));
-    assert_eq!(written(root, "D:\\work\\one\\crates\\a.rs"), None);
-    assert_eq!(written(root, "E:\\work\\one\\xtask\\a.rs"), None);
-}
-
-#[test]
-fn every_tool_that_writes_is_held_to_the_gate_and_the_first_path_key_counts() {
-    let gated = "/work/one/xtask/a.rs";
-    let expected = Some(format!("{gated}: {GATE_FILE}"));
-    for tool in ["Edit", "MultiEdit", "NotebookEdit", "Write"] {
-        assert_eq!(said(tool, &json!({"file_path": gated})), expected, "{tool}");
+fn the_gate_tool_is_not_asked_to_seal_record_sign_or_prove_by_any_name() {
+    for (command, what) in [
+        ("cargo xtask seal", "xtask seal"),
+        ("cargo xtask  api", "xtask api"),
+        ("cargo run -p xtask -- seal", "xtask seal"),
+        ("target/debug/xtask.exe sign", "xtask sign"),
+        ("cargo xtask attest crates/one opus", "xtask attest"),
+        ("cargo xtask adopt crates/one", "xtask adopt"),
+        ("cargo xtask prove crates/one", "xtask prove"),
+    ] {
+        assert_eq!(shell(command), Some(reserved(what)), "{command}");
     }
-    assert_eq!(said("NotebookEdit", &json!({"notebook_path": gated})), expected);
-    let both = json!({"file_path": "/work/one/crates/a.rs", "notebook_path": gated});
-    assert_eq!(said("Write", &both), None);
-    for input in [json!({}), json!({"file_path": 5}), json!({"content": "x"})] {
-        assert_eq!(said("Write", &input), None, "{input}");
-    }
-    assert_eq!(said("Read", &json!({"file_path": gated})), None);
-}
-
-#[test]
-fn a_sub_agent_may_not_run_a_command_that_commits_moves_branches_or_signs_off_proof() {
-    for word in reserved() {
-        let command = format!("run {word} now");
-        let expected = Some(format!("{word}: {RESERVED_COMMAND}"));
-        for tool in ["Bash", "PowerShell"] {
-            assert_eq!(said(tool, &json!({"command": command})), expected, "{tool} {word}");
-        }
+    for command in ["cargo xtask gate structure", "cargo xtask debt", "cargo xtask gate sealed", "cargo clean"] {
+        assert_eq!(shell(command), None, "{command}");
     }
 }
 
 #[test]
-fn the_first_reserved_phrase_of_the_list_is_named_and_other_commands_pass() {
-    let commit = phrase(&["git", "commit"]);
-    let both = format!("{} && {commit}", phrase(&["git", "push"]));
-    assert_eq!(said("Bash", &json!({"command": both})), Some(format!("{commit}: {RESERVED_COMMAND}")));
-    for input in [json!({"command": "cargo test"}), json!({}), json!({"command": 5})] {
-        assert_eq!(said("Bash", &input), None, "{input}");
+fn a_shell_write_to_the_gate_is_refused_under_any_spelling_of_its_path() {
+    for (command, top) in [
+        ("echo x > ./xtask/src/lib.rs", "xtask"),
+        ("echo x >> /d/work/one/xtask/src/lib.rs", "xtask"),
+        ("echo x > /mnt/d/work/one/Cargo.toml", "Cargo.toml"),
+        ("echo x > ./Cargo.toml", "Cargo.toml"),
+        ("echo x > \\\\?\\D:\\work\\one\\AGENTS.md", "AGENTS.md"),
+        ("cd xtask && echo x > src/lib.rs", "xtask"),
+        ("python -c \"open('xtask/src/lib.rs','w')\"", "xtask"),
+        ("powershell -c \"[IO.File]::WriteAllText('notes.txt','x')\" ; type hooks/pre-commit", "hooks"),
+        ("sed -ri 's/a/b/' xtask/src/lib.rs", "xtask"),
+        ("sed --in-place 's/a/b/' clippy.toml", "clippy.toml"),
+        ("perl -pi -e 's/a/b/' AGENTS.md", "AGENTS.md"),
+        ("rm -rf .git/sift-guard", ".git"),
+        ("cp elsewhere.exe D:/work/one/.git/sift-guard/xtask.exe", ".git"),
+        ("Set-Content -Path supply-chain/config.toml -Value x", "supply-chain"),
+        ("mv notes.txt proof/seal", "proof"),
+        ("cp a b && cat xtask/src/lib.rs", "xtask"),
+        ("cd D:/elsewhere && cat > Cargo.toml", "Cargo.toml"),
+    ] {
+        assert_eq!(shell(command), Some(gate(top)), "{command}");
+    }
+    for command in [
+        "sed -n 1,40p xtask/src/steps.rs",
+        "cat xtask/src/lib.rs",
+        "grep -n sign xtask/src/expectations.rs",
+        "cargo xtask gate structure > log.txt 2>&1",
+        "cargo xtask gate structure 2>&1 | tee log.txt",
+        "cat > D:/elsewhere/Cargo.toml",
+        "echo x > crates/one/src/lib.rs",
+        "cp xtask.txt notes/xtask.txt",
+    ] {
+        assert_eq!(shell(command), None, "{command}");
     }
 }
 
 #[test]
-fn only_a_sub_agent_with_a_well_formed_call_is_held() {
-    let gated = json!({"file_path": "/work/one/xtask/a.rs"});
-    let main_session = json!({"tool_name": "Write", "tool_input": gated}).to_string();
-    let null_agent = json!({"tool_name": "Write", "tool_input": gated, "agent_id": null}).to_string();
-    let no_tool = json!({"tool_input": gated, "agent_id": "a"}).to_string();
-    let no_input = json!({"tool_name": "Write", "agent_id": "a"}).to_string();
-    let unknown_tool = call("Grep", &gated);
-    for text in [main_session, null_agent, no_tool, no_input, unknown_tool, "not json".to_owned(), String::new()] {
-        assert_eq!(guard::refusal(Path::new(ROOT), &text), None, "{text}");
-    }
-}
-
-#[test]
-fn a_path_that_climbs_out_and_back_in_is_read_where_it_lands() {
-    let climbed = format!("{ROOT}/crates/../xtask/src/seal.rs");
-    assert_eq!(written(ROOT, &climbed), Some(format!("{climbed}: {GATE_FILE}")));
-    assert_eq!(written(ROOT, "xtask/../xtask/src/seal.rs"), Some(format!("xtask/../xtask/src/seal.rs: {GATE_FILE}")));
-    assert_eq!(written(ROOT, "./proof/ledger/core.txt"), Some(format!("./proof/ledger/core.txt: {GATE_FILE}")));
-    assert_eq!(written(ROOT, "crates/core/src/lib.rs"), None);
+fn any_tool_that_is_not_a_reader_is_held_to_the_gate_by_every_path_key() {
+    let path = |path: &str| json!({"file_path": path});
     assert_eq!(
-        written(&format!("{ROOT}/xtask/.."), &format!("{ROOT}/AGENTS.md")),
-        Some(format!("{ROOT}/AGENTS.md: {GATE_FILE}"))
+        said("Write", &path("D:/work/one/xtask/src/lib.rs")),
+        Some(format!("D:/work/one/xtask/src/lib.rs: xtask: {GATE_FILE}"))
     );
+    assert_eq!(
+        said("Edit", &path("d:\\WORK\\one\\XTASK\\src\\lib.rs")),
+        Some(format!("d:\\WORK\\one\\XTASK\\src\\lib.rs: xtask: {GATE_FILE}"))
+    );
+    assert_eq!(
+        said("Write", &path("\\\\?\\D:\\work\\one\\Cargo.toml")),
+        Some(format!("\\\\?\\D:\\work\\one\\Cargo.toml: Cargo.toml: {GATE_FILE}"))
+    );
+    assert_eq!(
+        said("Write", &path("D:/work/one/crates/../.git/sift-guard/xtask.exe")),
+        Some(format!("D:/work/one/crates/../.git/sift-guard/xtask.exe: .git: {GATE_FILE}"))
+    );
+    assert_eq!(
+        said("NotebookEdit", &json!({"notebook_path": "proof/seal"})),
+        Some(format!("proof/seal: proof: {GATE_FILE}"))
+    );
+    assert_eq!(
+        said("SomeNewTool", &json!({"path": "hooks/pre-commit"})),
+        Some(format!("hooks/pre-commit: hooks: {GATE_FILE}"))
+    );
+    for (tool, input) in [
+        ("Read", path("D:/work/one/xtask/src/lib.rs")),
+        ("Grep", json!({"path": "D:/work/one/xtask", "pattern": "fn"})),
+        ("Glob", json!({"path": "xtask", "pattern": "*.rs"})),
+        ("Write", path("D:/work/one/crates/one/src/lib.rs")),
+        ("Write", path("D:/work/elsewhere/xtask/src/lib.rs")),
+        ("Write", path("D:/work/one/xtask-notes.md")),
+    ] {
+        assert_eq!(said(tool, &input), None, "{tool} {input}");
+    }
+    assert_eq!(said("Monitor", &json!({"command": "git push"})), Some(reserved("git push")));
 }
 
 #[test]
-fn a_shell_command_that_writes_into_the_gate_is_refused_and_one_that_reads_it_is_not() {
-    let shell = |command: &str| said("Bash", &json!({"command": command}));
-    let refused = |top: &str| Some(format!("{top}: {GATE_FILE}"));
-    assert_eq!(shell("cat > xtask/src/new.rs <<EOF"), refused("xtask"));
-    assert_eq!(shell(&format!("sed -i s/a/b/ {ROOT}/xtask/src/seal.rs")), refused("xtask"));
-    assert_eq!(shell("echo x >> Cargo.toml"), refused("Cargo.toml"));
-    assert_eq!(shell("echo x > \"AGENTS.md\""), refused("AGENTS.md"));
-    assert_eq!(shell("rm -r proof/ledger"), refused("proof"));
-    assert_eq!(shell("Set-Content -Path .claude/settings.local.json -Value x"), refused(".claude"));
-    assert_eq!(shell("cargo xtask gate structure 2>&1 | grep xtask/src"), None);
-    assert_eq!(shell("grep -n mod xtask/src/lib.rs > found.txt"), None);
-    assert_eq!(shell("echo x >> crates/core/Cargo.toml"), None);
-    assert_eq!(shell("cat AGENTS.md"), None);
-    assert_eq!(shell("echo x > Cargo.tomlish"), None);
-    assert_eq!(said("PowerShell", &json!({"command": "Remove-Item hooks/pre-commit"})), refused("hooks"));
+fn a_root_without_a_drive_letter_and_git_without_a_command_are_read_as_well() {
+    let root = Path::new("/work/one");
+    let refused = |command: &str| guard::refusal(root, &call("Bash", &json!({"command": command})));
+    assert_eq!(refused("echo x > /work/one/xtask/src/lib.rs"), Some(gate("xtask")));
+    assert_eq!(refused("git --version"), None);
+    assert_eq!(refused("git"), None);
 }

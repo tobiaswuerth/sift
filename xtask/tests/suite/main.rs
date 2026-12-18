@@ -25,6 +25,7 @@ mod levels;
 mod running;
 mod seal;
 mod shapes;
+mod staged;
 mod sizes;
 mod sources;
 mod steps;

@@ -24,6 +24,7 @@ pub mod configs;
 pub mod methods;
 pub mod names;
 pub mod private;
+pub mod staged;
 pub mod proof;
 pub mod shapes;
 pub mod sizes;

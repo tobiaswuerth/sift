@@ -21,9 +21,10 @@ environment with `cargo build --release -p sift-infer --features cuda`; the gate
 `mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml` and the tools pinned in
 `xtask/src/tools.rs`. `linux` repeats lint and tests on Linux (WSL from a Windows host). `private` refuses a file
 that holds a word of `.git/info/private`, kept outside the repository. `vet` requires a recorded audit of every
-dependency version (`supply-chain/`). `cargo xtask bar` runs the cheap steps and the ratchet (the packages of
+dependency version (`supply-chain/`). `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
 `RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean package joins and never
-leaves); the commit hook runs it (`git config core.hooksPath hooks`).
+leaves) and the checks of what is staged; the commit hook runs it, and `hooks/commit-msg` reads the message for
+private words (`git config core.hooksPath hooks`).
 
 Proof is owed per function: `proof/ledger/<crate>.txt` holds each function's hash when its mutants were last all
 caught and when it was last attacked. A new or changed function is owed: `mutants` mutates the owed ones and
@@ -35,8 +36,9 @@ The gate guards itself. Its files (`SEALED` in `xtask/src/seal.rs`) are sealed i
 interface, signatures included, in `proof/api/<crate>.txt`, its tests, their helpers, the test kit and the golden
 files in `proof/expectations/<crate>.txt`. Only the reviewer changes them and
 records them again: `cargo xtask seal`, `api`, `sign` (saying why in the commit). `.claude/settings.local.json`
-runs `target/debug/xtask guard` before each tool call of a sub-agent and refuses writes to those files and to
-`proof/`, commits and other moves of git.
+runs the guard before every tool call of a sub-agent, from the copy that `cargo xtask seal` places in the git
+folder: it refuses writes to those files, to `proof/` and to `.git/`, every git command but the reading ones, and
+the reviewer's commands of the gate tool.
 
 ## What the gate refuses
 

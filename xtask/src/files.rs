@@ -24,9 +24,13 @@ pub fn present(root: &Path) -> io::Result<Vec<String>> {
     listed(root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
 }
 
-pub fn private_list(root: &Path) -> io::Result<PathBuf> {
+pub fn git_folder(root: &Path) -> io::Result<PathBuf> {
     let common = git(root, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
-    Ok(Path::new(common.trim()).join(PRIVATE_LIST))
+    Ok(PathBuf::from(common.trim()))
+}
+
+pub fn private_list(root: &Path) -> io::Result<PathBuf> {
+    Ok(git_folder(root)?.join(PRIVATE_LIST))
 }
 
 #[must_use]

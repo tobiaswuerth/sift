@@ -4,9 +4,9 @@ use std::io::Read;
 
 use crate::steps::{Gate, Step};
 use crate::syntax::Parsed;
-use crate::{api, expectations, guard, proof, seal, sources, syntax};
+use crate::{api, expectations, guard, private, proof, seal, sources, syntax};
 
-pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY";
+pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY";
 
 fn gate(named: &[String], root: &Path, steps: &[Step], say: &mut dyn FnMut(&str)) -> bool {
     let wanted = |step: &&Step| named.is_empty() || named.iter().any(|name| name == step.name);
@@ -36,9 +36,24 @@ fn bar(root: &Path, steps: &[Step], say: &mut dyn FnMut(&str)) -> bool {
     green
 }
 
+fn message(root: &Path, file: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let faults = match std::fs::read_to_string(file) {
+        Ok(text) => private::message_faults(root, &text),
+        Err(error) => vec![format!("the commit message {} cannot be read: {error}", file.display())],
+    };
+    for fault in &faults {
+        say(fault);
+    }
+    faults.is_empty()
+}
+
 fn sealed(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    match seal::seal(root) {
-        Ok(()) => true,
+    let placed = seal::seal(root).and_then(|()| seal::place_guard(root, &std::env::current_exe()?));
+    match placed {
+        Ok(guard) => {
+            say(&format!("sealed; the guard runs from {}", guard.display()));
+            true
+        }
         Err(error) => {
             say(&format!("the seal could not be written: {error}"));
             false
@@ -80,10 +95,17 @@ pub fn run(arguments: &[String], root: &Path, plan: &Gate<'_>, say: &mut dyn FnM
     match words.as_slice() {
         ["gate", ..] => gate(arguments.get(1..).unwrap_or_default(), root, plan.full, say),
         ["bar"] => bar(root, plan.bar, say),
-        ["debt"] => proof::debt(root, say),
+        ["message", file] => message(root, Path::new(file), say),
         ["seal"] => sealed(root, say),
         ["api"] => recorded(root, "public interfaces", api::record, say),
         ["sign"] => recorded(root, "expectations", expectations::sign, say),
+        _ => proving(&words, root, say),
+    }
+}
+
+fn proving(words: &[&str], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    match words {
+        ["debt"] => proof::debt(root, say),
         ["adopt", package] => proof::adopt(root, package, say),
         ["prove", package] => proof::prove(&proof::Tool { root, mutate: &proof::cargo_mutants }, package, say),
         ["attest", package, by] => proof::attest(root, package, by, say),
@@ -101,7 +123,7 @@ pub const FAILURE: u8 = 1;
 pub fn guarded(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {
     let mut call = String::new();
     if input.read_to_string(&mut call).is_err() {
-        return SUCCESS;
+        call.clear();
     }
     guard::refusal(root, &call).map_or(SUCCESS, |reason| {
         say(&reason);

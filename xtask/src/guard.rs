@@ -5,25 +5,43 @@ use serde_json::Value;
 use crate::seal::SEALED;
 use crate::sources::lexical;
 
-pub const GATE_FILE: &str = "a sub-agent does not change the gate's files: report what the gate should do differently";
+pub const GATE_FILE: &str = "a sub-agent does not change the gate's files: report what the gate should do differently, \
+                             and write files elsewhere by their full path";
 pub const RESERVED_COMMAND: &str =
     "a sub-agent does not commit, move branches, undo files or sign off proof: the reviewer does";
+pub const UNREAD: &str = "the guard cannot read this tool call, so it refuses it";
 pub const BLOCKED: u8 = 2;
 
-const WRITERS: &[&str] = &["Edit", "MultiEdit", "NotebookEdit", "Write"];
-const SHELLS: &[&str] = &["Bash", "PowerShell"];
-const PATHS: &[&str] = &["file_path", "notebook_path"];
-const PROOF: &str = "proof";
+const READERS: &[&str] = &["Read", "Grep", "Glob", "LS", "NotebookRead", "ToolSearch", "WebFetch", "WebSearch"];
+const PATHS: &[&str] = &["file_path", "notebook_path", "path"];
+const GUARDED: &[&str] = &["proof", ".git"];
+const SEPARATORS: &[char] =
+    &[' ', '\t', '\n', '\r', '"', '\'', '`', ';', '|', '&', '(', ')', '<', '>', '=', ',', '{', '}'];
 const WRITING: &[&str] = &[
-    "sed -i",
-    "tee ",
-    "mv ",
-    "cp ",
-    "rm ",
-    "touch ",
-    "truncate ",
-    "chmod ",
-    "dd ",
+    "tee",
+    "mv",
+    "cp",
+    "rm",
+    "rmdir",
+    "mkdir",
+    "touch",
+    "truncate",
+    "chmod",
+    "dd",
+    "install",
+    "ln",
+    "rsync",
+    "patch",
+    "python",
+    "python3",
+    "py",
+    "node",
+    "ruby",
+    "pwsh",
+    "powershell",
+    "cmd",
+    "sh",
+    "bash",
     "set-content",
     "add-content",
     "out-file",
@@ -34,97 +52,171 @@ const WRITING: &[&str] = &[
     "rename-item",
     "clear-content",
 ];
-const BOUNDARIES: &[char] = &[' ', '"', '\'', '=', '>', '(', '\t'];
-const RESERVED: &[&str] = &[
-    "git commit",
-    "git push",
-    "git merge",
-    "git rebase",
-    "git reset",
-    "git restore",
-    "git stash",
-    "git clean",
-    "git checkout",
-    "git switch",
-    "git worktree",
-    "xtask seal",
-    "xtask api",
-    "xtask sign",
-    "xtask attest",
-    "xtask adopt",
-    "xtask prove",
-    "--no-verify",
-    "hooksPath",
+const WRITING_CALLS: &[&str] = &["[io.file]", "writealltext", "writeallbytes", "appendalltext", "[system.io.file]"];
+const GIT_READING: &[&str] = &[
+    "status",
+    "diff",
+    "log",
+    "show",
+    "blame",
+    "grep",
+    "ls-files",
+    "ls-tree",
+    "rev-parse",
+    "cat-file",
+    "describe",
+    "shortlog",
 ];
+const GIT_OPTIONS_WITH_VALUE: &[&str] = &["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path"];
+const CONFIG_READING: &[&str] = &["--get", "--get-all", "--get-regexp", "--list", "-l"];
+const BRANCH_READING: &[&str] = &["--list", "--show-current", "-a", "-v", "-vv", "-r", "--contains", "--merged"];
+const RESERVED_XTASK: &[&str] = &["seal", "api", "sign", "attest", "adopt", "prove"];
+const EDITORS: &[&str] = &["sed", "perl"];
 
 fn plain(path: &Path) -> String {
     lexical(path).to_string_lossy().replace('\\', "/").to_lowercase()
 }
 
-fn gated(root: &Path, path: &str) -> bool {
-    let named = Path::new(path);
-    let full = if named.is_absolute() { named.to_path_buf() } else { root.join(named) };
-    let (root, full) = (plain(root), plain(&full));
-    let Some(inner) = full.strip_prefix(&root).and_then(|rest| rest.strip_prefix('/')) else { return false };
-    let holds = |top: &str| {
+fn inside(inner: &str) -> Option<&'static str> {
+    let tops = SEALED.iter().chain(GUARDED);
+    let holds = |top: &&&str| {
         let top = top.to_lowercase();
         inner == top || inner.strip_prefix(&top).is_some_and(|rest| rest.starts_with('/'))
     };
-    SEALED.iter().any(|top| holds(top)) || holds(PROOF)
+    tops.into_iter().find(holds).copied()
+}
+
+fn gated(root: &Path, path: &str) -> Option<&'static str> {
+    let unprefixed = path.trim_start_matches(r"\\?\").trim_start_matches("//?/");
+    let named = Path::new(unprefixed);
+    let full = if named.is_absolute() { named.to_path_buf() } else { root.join(named) };
+    let (root, full) = (plain(root), plain(&full));
+    full.strip_prefix(&root).and_then(|rest| rest.strip_prefix('/')).and_then(inside)
+}
+
+fn roots(root: &Path) -> Vec<String> {
+    let root = plain(root);
+    let mut found = vec![root.clone()];
+    if let Some((drive, rest)) = root.split_once(":/") {
+        found.extend([format!("/{drive}/{rest}"), format!("/mnt/{drive}/{rest}"), format!("/cygdrive/{drive}/{rest}")]);
+    }
+    found.sort_by_key(|prefix| std::cmp::Reverse(prefix.len()));
+    found
+}
+
+fn spoken(root: &Path, command: &str) -> String {
+    let mut spoken = command.replace('\\', "/").to_lowercase().replace("//?/", "");
+    for prefix in roots(root) {
+        spoken = spoken.replace(&format!("{prefix}/"), " ").replace(&prefix, " ");
+    }
+    spoken
+}
+
+fn words(spoken: &str) -> Vec<&str> {
+    spoken.split(SEPARATORS).filter(|word| !word.is_empty()).collect()
+}
+
+fn mentioned(word: &str) -> Option<&'static str> {
+    let relative = plain(Path::new(word.trim_start_matches("./")));
+    if relative.starts_with('/') || relative.contains(':') {
+        return None;
+    }
+    inside(&relative)
+}
+
+enum Git<'w> {
+    Absent,
+    Refused(String),
+    Called { command: &'w str, arguments: Vec<&'w str> },
+}
+
+fn git_call<'w>(words: &[&'w str]) -> Git<'w> {
+    let git = |word: &&str| *word == "git" || word.ends_with("/git") || word.ends_with("/git.exe");
+    let Some(at) = words.iter().position(git) else { return Git::Absent };
+    let rest = words.get(at.saturating_add(1)..).unwrap_or_default();
+    for (index, word) in rest.iter().enumerate() {
+        if GIT_OPTIONS_WITH_VALUE.contains(word) {
+            return Git::Refused(format!("git {word}"));
+        }
+        if !word.starts_with('-') {
+            let arguments = rest.get(index.saturating_add(1)..).unwrap_or_default().to_vec();
+            return Git::Called { command: word, arguments };
+        }
+    }
+    Git::Absent
+}
+
+fn reading(command: &str, arguments: &[&str]) -> bool {
+    GIT_READING.contains(&command)
+        || (command == "config" && arguments.iter().any(|argument| CONFIG_READING.contains(argument)))
+        || (command == "branch" && arguments.iter().all(|argument| BRANCH_READING.contains(argument)))
+}
+
+fn git_refusal(words: &[&str]) -> Option<String> {
+    match git_call(words) {
+        Git::Absent => None,
+        Git::Refused(said) => Some(said),
+        Git::Called { command, arguments } if reading(command, &arguments) => git_refusal(&arguments),
+        Git::Called { command, .. } => Some(format!("git {command}")),
+    }
+}
+
+fn xtask_refusal(words: &[&str]) -> Option<String> {
+    let called = words.iter().any(|word| *word == "xtask" || word.ends_with("/xtask") || word.ends_with("/xtask.exe"));
+    let reserved = words.iter().find(|word| RESERVED_XTASK.contains(word))?;
+    called.then(|| format!("xtask {reserved}"))
+}
+
+fn written(spoken: &str, words: &[&str]) -> Option<&'static str> {
+    let redirected = spoken.split('>').skip(1).filter_map(|after| words_after(after).first().copied());
+    if let Some(top) = redirected.into_iter().find_map(mentioned) {
+        return Some(top);
+    }
+    let edits = words.iter().any(|word| EDITORS.contains(word)) && words.iter().any(|word| in_place(word));
+    let writes = edits
+        || words.iter().any(|word| WRITING.contains(word))
+        || WRITING_CALLS.iter().any(|call| spoken.contains(call));
+    let moved =
+        words.windows(2).any(|pair| matches!(pair, [first, second] if *first == "cd" && mentioned(second).is_some()));
+    let alias = |index: usize| index > 0 && words.get(index.saturating_sub(1)) == Some(&"cargo");
+    let touched = words.iter().enumerate().filter(|(index, _)| !alias(*index)).find_map(|(_, word)| mentioned(word));
+    let redirects = spoken.contains('>');
+    touched.filter(|_| writes || (moved && redirects))
+}
+
+fn in_place(word: &str) -> bool {
+    word == "--in-place"
+        || word.starts_with("--in-place=")
+        || (word.starts_with('-') && !word.starts_with("--") && word.contains('i'))
+}
+
+fn words_after(text: &str) -> Vec<&str> {
+    words(text.trim_start_matches(['>', '&', '|']))
+}
+
+fn shell_refusal(root: &Path, command: &str) -> Option<String> {
+    let spoken = spoken(root, command);
+    let said = words(&spoken);
+    if let Some(reserved) = git_refusal(&said).or_else(|| xtask_refusal(&said)) {
+        return Some(format!("{reserved}: {RESERVED_COMMAND}"));
+    }
+    written(&spoken, &said).map(|top| format!("{top}: {GATE_FILE}"))
 }
 
 #[must_use]
 pub fn refusal(root: &Path, call: &str) -> Option<String> {
-    let call: Value = serde_json::from_str(call).ok()?;
+    let Ok(call) = serde_json::from_str::<Value>(call) else { return Some(UNREAD.to_owned()) };
     call.get("agent_id").filter(|agent| !agent.is_null())?;
-    let tool = call.get("tool_name").and_then(Value::as_str)?;
+    let Some(tool) = call.get("tool_name").and_then(Value::as_str) else { return Some(UNREAD.to_owned()) };
     let input = call.get("tool_input")?;
-    if WRITERS.contains(&tool) {
-        let path = PATHS.iter().find_map(|key| input.get(key).and_then(Value::as_str))?;
-        return gated(root, path).then(|| format!("{path}: {GATE_FILE}"));
+    if let Some(command) = input.get("command").and_then(Value::as_str)
+        && let Some(refused) = shell_refusal(root, command)
+    {
+        return Some(refused);
     }
-    if SHELLS.contains(&tool) {
-        let command = input.get("command").and_then(Value::as_str)?;
-        if let Some(reserved) = RESERVED.iter().find(|phrase| command.contains(**phrase)) {
-            return Some(format!("{reserved}: {RESERVED_COMMAND}"));
-        }
-        return written_by_shell(root, command).map(|top| format!("{top}: {GATE_FILE}"));
+    if READERS.contains(&tool) {
+        return None;
     }
-    None
-}
-
-fn spoken(root: &Path, command: &str) -> String {
-    let root = format!("{}/", plain(root));
-    let command = format!(" {}", command.replace('\\', "/").to_lowercase());
-    command.replace(&root, " ")
-}
-
-fn places(command: &str, top: &str) -> Vec<usize> {
-    let file = top.trim_start_matches('.').contains('.');
-    let named = if file { top.to_lowercase() } else { format!("{}/", top.to_lowercase()) };
-    let found = command.match_indices(&named).map(|(at, _)| at);
-    let bounded = |at: &usize| {
-        command.get(..*at).and_then(|before| before.chars().last()).is_some_and(|last| BOUNDARIES.contains(&last))
-    };
-    let whole = |at: &usize| {
-        !file
-            || command
-                .get(at.saturating_add(named.len())..)
-                .and_then(|after| after.chars().next())
-                .is_none_or(|next| !next.is_alphanumeric() && next != '.')
-    };
-    found.filter(bounded).filter(whole).collect()
-}
-
-fn redirected(command: &str, at: usize) -> bool {
-    let before = command.get(..at).unwrap_or_default().trim_end_matches([' ', '"', '\'']);
-    before.ends_with('>')
-}
-
-fn written_by_shell(root: &Path, command: &str) -> Option<String> {
-    let spoken = spoken(root, command);
-    let writes = WRITING.iter().any(|verb| spoken.contains(verb));
-    let tops = SEALED.iter().copied().chain([PROOF]);
-    let touched = |top: &str| places(&spoken, top).into_iter().any(|at| writes || redirected(&spoken, at));
-    tops.into_iter().find(|top| touched(top)).map(str::to_owned)
+    let paths = PATHS.iter().filter_map(|key| input.get(key).and_then(Value::as_str));
+    paths.into_iter().find_map(|path| gated(root, path).map(|top| format!("{path}: {top}: {GATE_FILE}")))
 }

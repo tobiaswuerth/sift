@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::files::{present, private_list};
+use crate::files::{git, git_folder, present, private_list};
 
 pub const SEAL: &str = "proof/seal";
 pub const SEALED: &[&str] = &[
@@ -54,6 +54,16 @@ fn listed(hashes: &BTreeMap<String, u64>) -> String {
     lines.concat()
 }
 
+const GUARD_FOLDER: &str = "sift-guard";
+
+pub fn place_guard(root: &Path, program: &Path) -> io::Result<PathBuf> {
+    let folder = git_folder(root)?.join(GUARD_FOLDER);
+    fs::create_dir_all(&folder)?;
+    let placed = folder.join(program.file_name().unwrap_or_default());
+    fs::copy(program, &placed)?;
+    Ok(placed)
+}
+
 pub fn seal(root: &Path) -> io::Result<()> {
     let path = root.join(SEAL);
     fs::create_dir_all(path.parent().unwrap_or(root))?;
@@ -86,6 +96,7 @@ pub fn fingerprint(root: &Path) -> io::Result<String> {
     let mut files = present(root)?;
     files.retain(|path| !within(path, "target"));
     let mut whole = listed(&hashes(root, &files)?);
+    whole.push_str(&git(root, &["ls-files", "--stage"])?);
     whole.push_str(&fs::read_to_string(private_list(root)?).unwrap_or_default());
     Ok(format!("{:016x}", hashed(whole.as_bytes())))
 }

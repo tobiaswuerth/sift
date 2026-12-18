@@ -66,3 +66,20 @@ fn a_private_word_in_a_file_that_would_be_committed_is_named_by_its_number() -> 
     assert_eq!(lock.held(), cfg!(windows));
     Ok(())
 }
+
+#[test]
+fn a_file_name_or_a_commit_message_that_holds_a_private_word_is_named() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    git(root, &["init", "--quiet"])?;
+    assert_eq!(xtask::private::message_faults(root, "any text"), [MISSING]);
+    put(root, ".git/info/private", "hidden name\n")?;
+    put(root, "docs/Hidden Name notes.md", "plain")?;
+    assert_eq!(private::faults(root), [format!("docs/Hidden Name notes.md: its name holds private word 1 {LISTED}")]);
+    assert_eq!(
+        xtask::private::message_faults(root, "Thanks to Hidden Name"),
+        [format!("the commit message holds private word 1 {LISTED}")]
+    );
+    assert_eq!(xtask::private::message_faults(root, "A plain message"), Vec::<String>::new());
+    Ok(())
+}

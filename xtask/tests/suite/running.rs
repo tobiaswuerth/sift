@@ -4,7 +4,7 @@ use std::path::Path;
 use tempfile::tempdir;
 use xtask::commands::{USAGE, run};
 use xtask::seal;
-use xtask::steps::{Check, Gate, Run, Step};
+use xtask::steps::{Check, Gate, Run, Step, Told};
 
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
@@ -67,7 +67,7 @@ fn the_bar_runs_its_steps_once_and_stamps_the_tree() -> Tested {
     let root = folder.path();
     put(root, "AGENTS.md", "a")?;
     seal::seal(root)?;
-    let steps = barred(|| Check::Sealed);
+    let steps = barred(|| Check::Told(Told::Sealed));
     let passed = pass(&["pass format", "pass sealed", "pass dependencies", "pass unused", "pass secrets"]);
     assert_eq!(ran(&["bar"], root, &steps), passed);
     let again = pass(&["pass bar: this tree passed it already"]);
@@ -84,7 +84,7 @@ fn a_failing_bar_is_not_stamped_and_runs_again() -> Tested {
     crate::repository(folder.path())?;
     let root = folder.path();
     put(root, "AGENTS.md", "a")?;
-    let steps = barred(|| Check::Sealed);
+    let steps = barred(|| Check::Told(Told::Sealed));
     let failed = fail(&[
         "AGENTS.md differs from what was sealed: only the reviewer changes the gate, and seals it with `cargo xtask seal`",
         "FAIL format",
@@ -111,7 +111,7 @@ fn a_bar_that_passed_but_could_not_be_stamped_still_passes_and_says_so() -> Test
     put(root, "target", "a file where the folder should be")?;
     let steps = [
         Step { name: "format", check: Check::Command(VERSION) },
-        Step { name: "sealed", check: Check::Sealed },
+        Step { name: "sealed", check: Check::Told(Told::Sealed) },
         Step { name: "dependencies", check: Check::Command(VERSION) },
         Step { name: "unused", check: Check::Command(VERSION) },
         Step { name: "secrets", check: Check::Command(VERSION) },
@@ -130,7 +130,13 @@ fn the_seal_command_writes_the_seal_and_names_a_failure() -> Tested {
     crate::repository(folder.path())?;
     let root = folder.path();
     put(root, "AGENTS.md", "a")?;
-    assert_eq!(ran(&["seal"], root, &[]), pass(&[]));
+    let sealed = ran(&["seal"], root, &[]);
+    assert!(sealed.green);
+    assert!(sealed.said.first().is_some_and(|said| said.starts_with("sealed; the guard runs from ")));
+    assert_eq!(sealed.said.len(), 1);
+    let program = std::env::current_exe()?;
+    let placed = root.join(".git/sift-guard").join(program.file_name().unwrap_or_default());
+    assert_eq!(fs::read(&placed)?, fs::read(&program)?);
     assert_eq!(fs::read_to_string(root.join(seal::SEAL))?, format!("{:016x} AGENTS.md\n", seal::hashed(b"a")));
     fs::remove_dir_all(root.join("proof"))?;
     put(root, "proof", "a file")?;
@@ -198,12 +204,38 @@ fn the_exit_of_the_program_follows_the_command_and_the_guard_reads_its_call_from
     let mut said = Vec::new();
     let call = r#"{"agent_id":"a","tool_name":"Write","tool_input":{"file_path":"xtask/src/a.rs"}}"#;
     assert_eq!(guarded(root, &mut call.as_bytes(), &mut |text| said.push(text.to_owned())), xtask::guard::BLOCKED);
-    assert_eq!(said, [format!("xtask/src/a.rs: {}", xtask::guard::GATE_FILE)]);
+    assert_eq!(said, [format!("xtask/src/a.rs: xtask: {}", xtask::guard::GATE_FILE)]);
     assert_eq!(guarded(root, &mut &b"{}"[..], &mut |_| {}), SUCCESS);
-    assert_eq!(guarded(root, &mut [0xff_u8, 0xfe].as_slice(), &mut |_| {}), SUCCESS);
+    assert_eq!(guarded(root, &mut [0xff_u8, 0xfe].as_slice(), &mut |_| {}), xtask::guard::BLOCKED);
     let guard = ["guard".to_owned()];
     assert_eq!(exit(&guard, root, &mut call.as_bytes(), &mut |_| {}), xtask::guard::BLOCKED);
     assert_eq!(exit(&["other".to_owned()], root, &mut &b""[..], &mut |_| {}), FAILURE);
     assert_eq!(exit(&["gate".to_owned(), "format".to_owned()], root, &mut &b""[..], &mut |_| {}), FAILURE);
+    Ok(())
+}
+
+#[test]
+fn the_message_command_reads_the_commit_message_for_private_words() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    put(root, ".git/info/private", "hidden name\n")?;
+    put(root, "message.txt", "Thanks to Hidden Name")?;
+    put(root, "plain.txt", "A plain message")?;
+    let listed = "of the git folder's info/private: remove it";
+    let message = root.join("message.txt").to_string_lossy().into_owned();
+    assert_eq!(
+        ran(&["message", &message], root, &[]),
+        fail(&[format!("the commit message holds private word 1 {listed}").as_str()])
+    );
+    let plain = root.join("plain.txt").to_string_lossy().into_owned();
+    assert_eq!(ran(&["message", &plain], root, &[]), pass(&[]));
+    let missing = root.join("missing.txt");
+    let why = failure(fs::read_to_string(&missing));
+    let shown = missing.to_string_lossy().into_owned();
+    assert_eq!(
+        ran(&["message", &shown], root, &[]),
+        fail(&[format!("the commit message {shown} cannot be read: {why}").as_str()])
+    );
     Ok(())
 }

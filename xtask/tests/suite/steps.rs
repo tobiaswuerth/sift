@@ -3,7 +3,7 @@ use std::process::Command;
 
 use tempfile::tempdir;
 use xtask::seal;
-use xtask::steps::{BAR, Check, EnvPair, GATE, GUARD_HOME, Gate, Run, STEPS, Step};
+use xtask::steps::{BAR, Check, EnvPair, GATE, GUARD_HOME, Gate, Run, STEPS, Step, Told};
 
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
@@ -92,7 +92,7 @@ fn the_sealed_step_names_what_differs_from_the_seal() -> Tested {
     let folder = tempdir()?;
     crate::repository(folder.path())?;
     put(folder.path(), "AGENTS.md", "a")?;
-    let step = Step { name: "sealed", check: Check::Sealed };
+    let step = Step { name: "sealed", check: Check::Told(Told::Sealed) };
     assert!(!passed(&step, folder.path()).green);
     seal::seal(folder.path())?;
     assert_eq!(passed(&step, folder.path()), pass(&[]));
@@ -106,7 +106,7 @@ fn the_structure_step_tells_each_fault_and_fails_while_there_is_one() -> Tested 
     put(folder.path(), "crates/one/src/lib.rs", "pub mod spare;\n")?;
     put(folder.path(), "crates/one/src/spare.rs", "pub fn idle() {}\n")?;
     put(folder.path(), "xtask/src/lib.rs", "")?;
-    let step = Step { name: "structure", check: Check::Structure };
+    let step = Step { name: "structure", check: Check::Told(Told::Structure) };
     let result = passed(&step, folder.path());
     assert!(!result.green);
     assert_eq!(
@@ -177,7 +177,20 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
     let bar: Vec<&str> = BAR.iter().map(|step| step.name).collect();
     assert_eq!(
         bar,
-        ["format", "sealed", "tools", "ratchet", "dependencies", "vet", "unused", "secrets", "history", "private"]
+        [
+            "format",
+            "sealed",
+            "tools",
+            "ratchet",
+            "dependencies",
+            "vet",
+            "unused",
+            "secrets",
+            "history",
+            "private",
+            "staged",
+            "staged-secrets"
+        ]
     );
     assert_eq!(GATE.full.len(), STEPS.len());
     assert_eq!(GATE.bar.len(), BAR.len());
@@ -188,9 +201,9 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
 fn the_steps_of_tools_private_words_and_the_ratchet_report_through_the_gate() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
-    let tools = Step { name: "tools", check: Check::Tools };
+    let tools = Step { name: "tools", check: Check::Told(Told::Tools) };
     assert_eq!(passed(&tools, root), pass(&[]));
-    let private = Step { name: "private", check: Check::Private };
+    let private = Step { name: "private", check: Check::Told(Told::Private) };
     let unversioned = xtask::private::faults(root);
     assert!(unversioned.first().is_some_and(|fault| fault.starts_with(xtask::private::UNVERSIONED)));
     let shown: Vec<&str> = unversioned.iter().map(String::as_str).collect();

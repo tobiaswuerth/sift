@@ -3,7 +3,7 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::json;
 use xtask::commands::USAGE;
-use xtask::guard::{GATE_FILE, RESERVED_COMMAND};
+use xtask::guard::{GATE_FILE, RESERVED_COMMAND, UNREAD};
 
 use crate::{Tested, real_root};
 
@@ -42,10 +42,10 @@ fn the_binary_fails_for_a_step_that_does_not_exist() -> Tested {
 }
 
 #[test]
-fn the_guard_lets_a_call_through_that_is_empty_unreadable_or_from_the_main_session() -> Tested {
+fn the_guard_refuses_a_call_it_cannot_read_and_lets_the_main_session_through() -> Tested {
     for input in [&b""[..], &[0xff, 0xfe], b"not json"] {
         let output = guarded(input)?;
-        assert_eq!((output.status.code(), shown(&output.stderr)), (Some(0), String::new()));
+        assert_eq!((output.status.code(), shown(&output.stderr)), (Some(2), format!("{UNREAD}\n")));
     }
     let root = real_root();
     let path = root.join("proof/seal").to_string_lossy().into_owned();
@@ -61,7 +61,7 @@ fn the_guard_blocks_a_sub_agent_that_writes_a_gate_file_with_exit_code_two() -> 
     let path = root.join("proof/seal").to_string_lossy().into_owned();
     let call = json!({"tool_name": "Write", "tool_input": {"file_path": path}, "agent_id": "agent-1"});
     let output = guarded(call.to_string().as_bytes())?;
-    assert_eq!((output.status.code(), shown(&output.stderr)), (Some(2), format!("{path}: {GATE_FILE}\n")));
+    assert_eq!((output.status.code(), shown(&output.stderr)), (Some(2), format!("{path}: proof: {GATE_FILE}\n")));
     Ok(())
 }
 
