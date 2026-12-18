@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
-use sift_search::answer::{Answer, Refusal, Request};
+use sift_search::answer::{Answer, Encoding, Refusal, Request};
 use sift_search::search;
 use sift_testkit::encoder::Fake;
 use sift_testkit::kit::Kit;
@@ -31,7 +31,7 @@ fn built(notes: &[(&str, &str)]) -> Result<(Kit, Arc<dyn Encoder>), Box<dyn std:
 fn ask(kit: &Kit, encoder: &Arc<dyn Encoder>, query: &str, filter: Option<&str>) -> Result<Answer, Refusal> {
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request { queries: vec![query.to_owned()], size: 100_000, filter: filter.map(str::to_owned) };
-    search(&kit.pool, &kit.scopes(), &request, deadline, Ok(encoder))
+    search(&kit.pool, &kit.scopes(), &request, deadline, Encoding::Ready(encoder))
 }
 
 fn paths(answer: &Answer) -> Vec<String> {
@@ -115,7 +115,7 @@ fn a_search_with_a_left_out_word_whose_deadline_passed_before_the_words_were_rea
     let (kit, encoder) = built(&NOTES)?;
     let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
     let request = Request { queries: vec!["boat -gale".to_owned()], size: 100_000, filter: None };
-    let answer = search(&kit.pool, &kit.scopes(), &request, passed, Ok(&encoder))?;
+    let answer = search(&kit.pool, &kit.scopes(), &request, passed, Encoding::Ready(&encoder))?;
     assert!(answer.hits.is_empty(), "{:?}", answer.hits);
     assert!(answer.partial.as_deref().is_some_and(|note| note.contains("deadline")), "{:?}", answer.partial);
     Ok(())
@@ -133,7 +133,7 @@ fn a_collection_whose_vectors_are_damaged_leaves_only_its_own_meaning_out() -> T
         .extend(beta.scopes().into_iter().map(|scope| sift_search::answer::Scope { name: "beta".to_owned(), ..scope }));
     let deadline = Deadline::within(alpha.clock.as_ref(), Duration::from_secs(30));
     let request = Request { queries: vec!["boat".to_owned()], size: 100_000, filter: None };
-    let answer = search(&alpha.pool, &scopes, &request, deadline, Ok(&encoder))?;
+    let answer = search(&alpha.pool, &scopes, &request, deadline, Encoding::Ready(&encoder))?;
     let said = answer.partial.clone().unwrap_or_default();
     assert!(said.contains("the meaning of beta is left out where it reads"), "{said}");
     assert!(paths(&answer).contains(&"near.txt".to_owned()), "{:?}", paths(&answer));

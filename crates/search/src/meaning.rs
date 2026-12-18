@@ -4,7 +4,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
-use sift_encode::{Encoder, vectors};
+use sift_encode::{Urgency, vectors};
 use sift_index::best::Found;
 use sift_index::collection::Collection;
 use sift_index::scan::{covered, nearest};
@@ -13,6 +13,7 @@ use sift_index::vectors::Vectors;
 use sift_sched::pool::Job;
 use sift_store::failure::Failure;
 
+use crate::answer::Encoding;
 use crate::gather::{Asked, Barred, Candidate, GATHER, Gathered};
 use crate::phrases::{Checked, checked};
 
@@ -29,28 +30,26 @@ struct Scanned {
     part: u32,
 }
 
-pub(crate) fn meant(
-    asked: &Asked<'_>,
-    encoder: Result<&Arc<dyn Encoder>, &str>,
-    asked_for: &[Arc<Query>],
-    barred: &Barred,
-) -> Meant {
+pub(crate) fn meant(asked: &Asked<'_>, meaning: Encoding<'_>, asked_for: &[Arc<Query>], barred: &Barred) -> Meant {
     let nothing = |note: Option<String>| Meant { found: asked_for.iter().map(|_| Gathered::EMPTY).collect(), note };
-    let any = asked.held.iter().flat_map(|held| held.snapshot.parts()).any(|part| !part.vectors.is_empty());
-    if !any {
-        return nothing(None);
-    }
-    let encoder = match encoder {
-        Ok(encoder) => encoder,
-        Err(why) => return nothing(Some(format!("meaning was left out: {why}"))),
+    let encoder = match meaning {
+        Encoding::Off => return nothing(None),
+        Encoding::Unready(why) => return nothing(Some(format!("meaning was left out: {why}"))),
+        Encoding::Ready(encoder) => encoder,
     };
     let key = encoder.model().weights;
+    let any = asked.held.iter().flat_map(|held| held.snapshot.parts()).any(|part| !part.vectors.is_empty());
+    if !any {
+        return nothing(coverage(asked, key));
+    }
     if !asked.held.iter().any(|held| held.snapshot.manifest().encoder == Some(key)) {
         return nothing(Some(OTHER.to_owned()));
     }
     let tokens: Result<Vec<Vec<u32>>, String> =
         asked_for.iter().map(|query| encoder.tokens(&query.plain, true)).collect();
-    let queries = tokens.and_then(|ids| vectors(encoder.as_ref(), ids, true));
+    // The query is waited for at most half the time left, so that what the words found can still be answered.
+    let within = Urgency::Within(asked.deadline.left(asked.clock) / 2);
+    let queries = tokens.and_then(|ids| vectors(encoder.as_ref(), ids, within));
     let found = queries.map(|queries| {
         let queries: Vec<Arc<Vec<f32>>> = queries.into_iter().map(Arc::new).collect();
         scanned(asked, key, &queries, (asked_for, barred))

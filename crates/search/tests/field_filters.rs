@@ -3,11 +3,11 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
-use sift_search::answer::{Answer, Refusal, Request, Scope};
+use sift_search::answer::{Answer, Encoding, Refusal, Request, Scope};
 use sift_search::fields::fields;
 use sift_search::search;
 use sift_testkit::encoder::Fake;
-use sift_testkit::kit::{Kit, NO_MODEL};
+use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -36,7 +36,7 @@ fn asked(
 ) -> Result<Answer, Refusal> {
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let request = Request { queries: vec!["gull".to_owned()], size: 100_000, filter: filter.map(str::to_owned) };
-    search(&kit.pool, scopes, &request, deadline, encoder.ok_or(NO_MODEL))
+    search(&kit.pool, scopes, &request, deadline, encoder.map_or(Encoding::Off, Encoding::Ready))
 }
 
 fn names(answer: &Answer) -> Vec<String> {

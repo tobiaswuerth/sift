@@ -7,8 +7,8 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_encode::Encoder;
 use sift_encode::worker::Worker;
+use sift_encode::{Encoder, Urgency};
 use sift_proto::message::{Call, Message, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::seeded::Seeded;
@@ -117,7 +117,7 @@ fn an_engine_starts_the_worker_program_encodes_through_it_and_waits_for_it_to_en
     let (_folder, package, _loaded) = model(Kind::Qwen3, Pooled::Last)?;
     let worker = Worker::start(Path::new(env!("CARGO_BIN_EXE_sift-model")), &package, Duration::from_secs(60))?;
     let rows = vec![row(&mut Seeded::new(5), 4)?, row(&mut Seeded::new(6), 2)?];
-    let vectors = worker.encode(rows, false)?;
+    let vectors = worker.encode(rows, Urgency::Bulk)?;
     assert_eq!(vectors.iter().map(Vec::len).collect::<Vec<_>>(), [WIDTH, WIDTH]);
     drop(worker);
     Ok(())

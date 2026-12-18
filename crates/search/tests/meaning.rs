@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
-use sift_search::answer::{Answer, Request};
+use sift_search::answer::{Answer, Encoding, Request};
 use sift_search::search;
 use sift_testkit::encoder::Fake;
 use sift_testkit::kit::{Kit, NO_MODEL};
@@ -91,11 +91,12 @@ fn a_deleted_document_is_not_returned_by_meaning() -> Tested {
 }
 
 #[test]
-fn without_vectors_the_answer_is_the_words_answer() -> Tested {
+fn without_vectors_the_answer_is_the_words_answer_saying_meaning_covers_nothing() -> Tested {
     let kit = store(&NOTES)?;
     let encoder = pair(boats());
     let asked = meant(&kit, "ferry", 100_000, Some(&encoder))?;
-    assert_eq!((places(&asked), asked.partial.clone()), (places(&kit.search("ferry", 100_000)?), None));
+    let covering = Some("meaning covers 0% of passages".to_owned());
+    assert_eq!((places(&asked), asked.partial.clone()), (places(&kit.search("ferry", 100_000)?), covering));
     Ok(())
 }
 
@@ -104,7 +105,10 @@ fn vectors_of_a_model_that_is_not_running_leave_meaning_out() -> Tested {
     let kit = store(&NOTES)?;
     encode(&kit, &pair(boats()), EVERY)?;
     let words = kit.search("ferry", 100_000)?;
-    let missing = meant(&kit, "ferry", 100_000, None)?;
+    assert_eq!(words.partial, None, "with no model set, meaning is off and nothing is missing");
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    let request = Request::one("ferry", 100_000);
+    let missing = search(&kit.pool, &kit.scopes(), &request, deadline, Encoding::Unready(NO_MODEL))?;
     let other = meant(&kit, "ferry", 100_000, Some(&pair(Fake::new("other"))))?;
     let expected = [(missing, NO_MODEL), (other, "the vectors come from another model than the one running")];
     for (answer, reason) in expected {
@@ -155,7 +159,7 @@ fn a_passed_deadline_gives_the_late_note_with_meaning_too() -> Tested {
     encode(&kit, &encoder, EVERY)?;
     let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
     let request = Request::one("ferry", 4000);
-    let answer = search(&kit.pool, &kit.scopes(), &request, passed, Ok(&encoder))?;
+    let answer = search(&kit.pool, &kit.scopes(), &request, passed, Encoding::Ready(&encoder))?;
     assert_eq!(places(&answer), Vec::<&str>::new());
     assert!(answer.partial.as_deref().is_some_and(|note| note.contains(LATE)), "{:?}", answer.partial);
     Ok(())
@@ -174,5 +178,18 @@ fn a_damaged_vector_file_leaves_meaning_out_and_is_named() -> Tested {
     // Only the damaged part's meaning is left out; the words still find what they found.
     assert!(places(&words).iter().all(|place| places(&answer).contains(place)), "{:?}", places(&answer));
     assert!(answer.partial.as_deref().is_some_and(|note| note.contains(".vec-")), "{:?}", answer.partial);
+    Ok(())
+}
+
+#[test]
+fn a_query_the_model_does_not_encode_in_time_is_still_answered_by_its_words() -> Tested {
+    let kit = store(&NOTES)?;
+    encode(&kit, &pair(boats()), EVERY)?;
+    let slow = pair(boats().pausing_at(0));
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_millis(400));
+    let answer = search(&kit.pool, &kit.scopes(), &Request::one("ferry", 4_000), deadline, Encoding::Ready(&slow))?;
+    assert_eq!(places(&answer).first().copied(), Some("kit/p1.txt:1-1"), "{answer:?}");
+    let note = answer.partial.unwrap_or_default();
+    assert!(note.contains("meaning was left out: the fake encoder did not answer within"), "{note}");
     Ok(())
 }

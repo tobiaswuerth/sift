@@ -61,7 +61,7 @@ fn a_query_longer_than_the_words_searched_says_it_was_searched_by_its_beginning(
     let answer = kit.search(&format!("wireguard tunnel {}", rest.join(" ")), 4_000)?;
     assert_eq!(answer.hits.first().map(|hit| hit.at.as_str()), Some("kit/notes/vpn.md:1-7"));
     let note = answer.partial.unwrap_or_default();
-    assert!(note.contains("was searched by words for its first words"), "{note}");
+    assert!(note.contains("was searched by words for its first 64; a model, where set, read it whole"), "{note}");
     Ok(())
 }
 

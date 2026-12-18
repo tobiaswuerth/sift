@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_encode::Encoder;
+use sift_encode::{Encoder, Urgency};
 use sift_proto::message::{Message, Model};
 use sift_proto::stream::{receive, send};
 
@@ -91,7 +91,8 @@ fn talk(mut stream: TcpStream, fake: &Fake, model: &Model, token: &str, limit: O
             Message::Encode { .. } if limit.is_some_and(|limit| answered >= limit) => return Ok(()),
             Message::Encode { call, rows } => {
                 answered += 1;
-                match fake.encode(rows, call.urgent) {
+                let urgency = if call.urgent { Urgency::Within(IDLE) } else { Urgency::Bulk };
+                match fake.encode(rows, urgency) {
                     Ok(vectors) => Message::Vectors { id: call.id, width: model.width, values: vectors.concat() },
                     Err(reason) => Message::Failed { id: call.id, reason },
                 }

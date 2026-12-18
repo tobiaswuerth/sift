@@ -15,8 +15,8 @@ use sift_model::tokens::Tokens;
 use sift_proto::message::{Call, Message, Model, VERSION};
 use sift_sched::pool::{Joined, spawned};
 
-use crate::Encoder;
 use crate::link::{Link, SILENT};
+use crate::{Encoder, Urgency};
 
 const REACH: Duration = Duration::from_secs(5);
 /// How long a worker told to end is given to end on its own before it is ended.
@@ -115,7 +115,7 @@ impl Worker {
         let tokens = Tokens::load(&package.tokenizer, package.recipe.most_tokens).map_err(told)?;
         let hello = Message::Hello { version: VERSION, token: token.to_owned() };
         // The link answers the greeting only with `Ready` or a failure.
-        let answer = ends.link.call(0, hello, patience)?;
+        let answer = ends.link.call(0, hello, (patience, false))?;
         let Message::Ready(model) = answer else {
             return Err(if let Message::Failed { reason, .. } = answer { reason } else { SILENT.to_owned() });
         };
@@ -126,9 +126,13 @@ impl Worker {
         Ok(Self { ends, patience, tokens, recipe, model, calls: AtomicU64::new(1) })
     }
 
-    fn asked(&self, id: u64, message: Message) -> Result<Message, String> {
-        let answer = self.ends.link.call(id, message, self.patience);
-        if answer.is_err() {
+    fn asked(&self, id: u64, message: Message, urgency: Urgency) -> Result<Message, String> {
+        let waiting = match urgency {
+            Urgency::Bulk => (self.patience, false),
+            Urgency::Within(limit) => (limit.min(self.patience), true),
+        };
+        let answer = self.ends.link.call(id, message, waiting);
+        if self.ends.link.broken().is_some() {
             self.ends.end(Duration::ZERO);
         }
         answer
@@ -145,10 +149,14 @@ impl Encoder for Worker {
         self.tokens.ids(&format!("{prompt}{text}")).map_err(told)
     }
 
-    fn encode(&self, rows: Vec<Vec<u32>>, urgent: bool) -> Result<Vec<Vec<f32>>, String> {
-        let call = Call { id: self.calls.fetch_add(1, Ordering::Relaxed), urgent, budget_ms: 0 };
+    fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, String> {
+        let budget_ms = match urgency {
+            Urgency::Bulk => 0,
+            Urgency::Within(limit) => u32::try_from(limit.as_millis()).unwrap_or(u32::MAX),
+        };
+        let call = Call { id: self.calls.fetch_add(1, Ordering::Relaxed), urgent: budget_ms > 0, budget_ms };
         let count = rows.len();
-        match self.asked(call.id, Message::Encode { call, rows })? {
+        match self.asked(call.id, Message::Encode { call, rows }, urgency)? {
             Message::Vectors { width, values, .. } if values.len() == count * at(width) && width > 0 => {
                 Ok(values.chunks(at(width)).map(<[f32]>::to_vec).collect())
             }

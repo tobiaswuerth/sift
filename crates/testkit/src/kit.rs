@@ -7,7 +7,7 @@ use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_search::answer::{Answer, Lines, Refusal, Request, Scope};
+use sift_search::answer::{Answer, Encoding, Lines, Refusal, Request, Scope};
 use sift_search::read::{Shape, read};
 use sift_search::search;
 use sift_store::disk::SystemClock;
@@ -81,7 +81,7 @@ impl Kit {
 
     pub fn search(&self, query: &str, size: usize) -> Result<Answer, Refusal> {
         let deadline = Deadline::within(self.clock.as_ref(), Duration::from_secs(30));
-        search(&self.pool, &self.scopes(), &Request::one(query, size), deadline, Err(NO_MODEL))
+        search(&self.pool, &self.scopes(), &Request::one(query, size), deadline, Encoding::Off)
     }
 
     pub fn found(&self, query: &str) -> Result<Vec<String>, Refusal> {

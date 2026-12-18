@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use sift_core::filter::Unfiltered;
 use sift_core::query::Refused;
+use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_store::failure::Failure;
 
@@ -29,6 +30,14 @@ impl Request {
     pub fn one(query: &str, size: usize) -> Self {
         Self { queries: vec![query.to_owned()], size, filter: None }
     }
+}
+
+/// What the meaning leg of a search has: no model is set, a model that cannot answer now and why, or its encoder.
+#[derive(Clone, Copy)]
+pub enum Encoding<'a> {
+    Off,
+    Unready(&'a str),
+    Ready(&'a Arc<dyn Encoder>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +82,13 @@ impl Answer {
     pub fn noted(&self) -> usize {
         let absent = self.absent.iter().map(|(word, nearest)| word.len() + nearest.as_ref().map_or(0, String::len));
         self.partial.as_ref().map_or(0, String::len) + absent.sum::<usize>()
+    }
+
+    /// Keeps the answer within `size`: pointers, then hits, are left out from the last, and counted in `more`.
+    pub fn fit(&mut self, size: usize) {
+        while self.cost() > size && self.left_out.pop().or_else(|| self.hits.pop().map(|hit| hit.at)).is_some() {
+            self.more = self.more.saturating_add(1);
+        }
     }
 
     pub fn place(&mut self, budget: &mut usize, hit: Hit) {

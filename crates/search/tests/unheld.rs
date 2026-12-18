@@ -7,7 +7,7 @@ use sift_core::passages::Policy;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
 use sift_index::segment::built;
-use sift_search::answer::{Request, Scope};
+use sift_search::answer::{Encoding, Request, Scope};
 use sift_search::search;
 use sift_store::catalog::{self, Entry, State};
 use sift_store::failure::Failure;
@@ -50,7 +50,7 @@ fn a_text_that_no_live_document_holds_is_not_answered() -> Tested {
     let scopes = vec![Scope { name: "held".to_owned(), collection }];
     let ask = |query: &str| {
         let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-        search(&pool, &scopes, &Request::one(query, 10_000), deadline, Err("no model"))
+        search(&pool, &scopes, &Request::one(query, 10_000), deadline, Encoding::Off)
     };
     let both = ask("shared")?;
     assert_eq!(both.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), ["held/a.md:1-1"]);

@@ -27,13 +27,21 @@ pub(crate) struct Link {
 struct Waiting {
     outgoing: VecDeque<Message>,
     asked: HashSet<u64>,
+    /// Calls given up before their answer came: it is let go when it comes.
+    abandoned: HashSet<u64>,
     answered: HashMap<u64, Message>,
     broken: Option<String>,
 }
 
 impl Link {
-    /// Sends `message` as call `id` and waits at most `most` for its answer; past it, the link counts as broken.
-    pub(crate) fn call(&self, id: u64, message: Message, most: Duration) -> Result<Message, String> {
+    /// Sends `message` as call `id` and waits at most `most` for its answer. Past it, the call is given up where
+    /// `giving_up`, else the link counts as broken.
+    pub(crate) fn call(
+        &self,
+        id: u64,
+        message: Message,
+        (most, giving_up): (Duration, bool),
+    ) -> Result<Message, String> {
         let mut waiting = locked(&self.held);
         if let Some(reason) = &waiting.broken {
             return Err(reason.clone());
@@ -46,6 +54,10 @@ impl Link {
         waiting.asked.remove(&id);
         if let Some(answer) = waiting.answered.remove(&id) {
             return Ok(answer);
+        }
+        if giving_up && waiting.broken.is_none() {
+            waiting.abandoned.insert(id);
+            return Err(format!("the model worker did not answer within {} ms", most.as_millis()));
         }
         let late = || format!("the model worker did not answer within {} ms: it is ended", most.as_millis());
         let reason = waiting.broken.get_or_insert_with(late).clone();
@@ -102,6 +114,7 @@ impl Link {
                         waiting.answered.insert(id, answer);
                         None
                     }
+                    Some(id) if waiting.abandoned.remove(&id) => None,
                     _ => Some(if let Message::Failed { id: 0, reason } = answer { reason } else { UNASKED.to_owned() }),
                 },
                 Err(error) => Some(told(error)),

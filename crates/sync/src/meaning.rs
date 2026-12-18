@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::{at, thin, wide};
-use sift_encode::{Encoder, vectors};
+use sift_encode::{Encoder, Urgency, vectors};
 use sift_index::collection::Collection;
 use sift_index::lexicon::Place;
 use sift_index::scan::covered;
@@ -178,7 +178,7 @@ fn taken(run: &Run, chain: &Arc<Chain<Work>>) {
             let rows: Vec<Vec<u32>> = lease.units().iter().map(|(work, _)| work.ids.clone()).collect();
             let area = wide(rows.len()) * rows.iter().map(|row| wide(row.len())).max().unwrap_or(1);
             let started = run.collection.clock().now();
-            match vectors(run.encoder.as_ref(), rows, false) {
+            match vectors(run.encoder.as_ref(), rows, Urgency::Bulk) {
                 Ok(vectors) => {
                     let mut done = locked(&run.done);
                     for ((work, _), vector) in lease.units().iter().zip(vectors) {

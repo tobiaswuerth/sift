@@ -2,8 +2,8 @@ use std::io;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use sift_encode::Encoder;
 use sift_encode::worker::Worker;
+use sift_encode::{Encoder, Urgency};
 use sift_proto::message::Message;
 
 use crate::{TOKEN, Talk, Tested, finished, greeting_then, joined, opened, ready, remote};
@@ -48,8 +48,8 @@ fn two_calls_in_flight_are_answered_out_of_order_and_each_caller_gets_its_own_ve
     let worker = joined(&address, &package)?;
     let (few, many) = (vec![vec![10, 1]], vec![vec![20, 1], vec![21, 1]]);
     let (found_few, found_many) = std::thread::scope(|scope| {
-        let first = scope.spawn(|| worker.encode(few.clone(), false));
-        let second = scope.spawn(|| worker.encode(many.clone(), true));
+        let first = scope.spawn(|| worker.encode(few.clone(), Urgency::Bulk));
+        let second = scope.spawn(|| worker.encode(many.clone(), Urgency::Within(Duration::from_secs(20))));
         (first.join(), second.join())
     });
     let found_few = found_few.map_err(|_| "a caller panicked")??;
@@ -81,9 +81,12 @@ fn an_answer_to_a_call_that_was_not_asked_breaks_the_link_and_every_later_call_s
     })?;
     let worker = joined(&address, &package)?;
     assert_eq!(worker.broken(), None);
-    assert_eq!(worker.encode(vec![vec![1, 2]], false).err().as_deref(), Some(UNASKED));
+    assert_eq!(worker.encode(vec![vec![1, 2]], Urgency::Bulk).err().as_deref(), Some(UNASKED));
     assert_eq!(worker.broken().as_deref(), Some(UNASKED));
-    assert_eq!(worker.encode(vec![vec![1, 2]], true).err().as_deref(), Some(UNASKED));
+    assert_eq!(
+        worker.encode(vec![vec![1, 2]], Urgency::Within(Duration::from_secs(20))).err().as_deref(),
+        Some(UNASKED)
+    );
     drop(worker);
     finished(server)?;
     Ok(())
@@ -99,9 +102,9 @@ fn a_failure_without_a_call_id_breaks_the_link_with_its_reason() -> Tested {
         Ok(talk.seen)
     })?;
     let worker = joined(&address, &package)?;
-    assert_eq!(worker.encode(vec![vec![1, 2]], false).err().as_deref(), Some(reason));
+    assert_eq!(worker.encode(vec![vec![1, 2]], Urgency::Bulk).err().as_deref(), Some(reason));
     assert_eq!(worker.broken().as_deref(), Some(reason));
-    assert_eq!(worker.encode(vec![vec![1, 2]], false).err().as_deref(), Some(reason));
+    assert_eq!(worker.encode(vec![vec![1, 2]], Urgency::Bulk).err().as_deref(), Some(reason));
     drop(worker);
     finished(server)?;
     Ok(())
@@ -112,10 +115,10 @@ fn a_call_not_answered_within_the_patience_ends_the_worker_and_says_so() -> Test
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), Talk::drain)?;
     let worker = Worker::joined(&address, TOKEN, &package, Duration::from_millis(200))?;
-    let message = worker.encode(vec![vec![1, 2]], true).err().ok_or("an error")?;
+    let message = worker.encode(vec![vec![1, 2]], Urgency::Bulk).err().ok_or("an error")?;
     assert_eq!(message, "the model worker did not answer within 200 ms: it is ended");
     assert_eq!(worker.broken().as_deref(), Some(message.as_str()));
-    assert_eq!(worker.encode(vec![vec![1, 2]], false).err().as_deref(), Some(message.as_str()));
+    assert_eq!(worker.encode(vec![vec![1, 2]], Urgency::Bulk).err().as_deref(), Some(message.as_str()));
     drop(worker);
     finished(server)?;
     Ok(())
@@ -130,7 +133,7 @@ fn a_damaged_answer_breaks_the_link_and_says_what_was_wrong() -> Tested {
         talk.drain()
     })?;
     let worker = joined(&address, &package)?;
-    let message = worker.encode(vec![vec![1, 2]], false).err().ok_or("an error")?;
+    let message = worker.encode(vec![vec![1, 2]], Urgency::Bulk).err().ok_or("an error")?;
     assert_eq!(message, "a message larger than 256 MiB was announced");
     assert_eq!(worker.broken().as_deref(), Some(message.as_str()));
     drop(worker);
@@ -162,7 +165,7 @@ fn a_worker_that_stops_reading_fails_the_call_within_the_patience_and_lets_go() 
     })?;
     let worker = Worker::joined(&address, TOKEN, &package, Duration::from_millis(300))?;
     let wide = vec![vec![7_u32; 1 << 20]; 8];
-    let message = worker.encode(wide, false).err().ok_or("an error")?;
+    let message = worker.encode(wide, Urgency::Bulk).err().ok_or("an error")?;
     assert_eq!(message, "the model worker did not answer within 300 ms: it is ended");
     drop(worker);
     release.send(())?;
@@ -179,7 +182,31 @@ fn a_request_from_the_worker_breaks_the_link_as_unasked() -> Tested {
         talk.drain()
     })?;
     let worker = joined(&address, &package)?;
-    assert_eq!(worker.encode(vec![vec![1, 2]], false).err().as_deref(), Some(UNASKED));
+    assert_eq!(worker.encode(vec![vec![1, 2]], Urgency::Bulk).err().as_deref(), Some(UNASKED));
+    drop(worker);
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn an_urgent_call_past_its_limit_is_given_up_and_the_worker_answers_on() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (late, answer_late) = mpsc::channel::<()>();
+    let (address, server) = greeting_then(ready(&package), move |mut talk| {
+        let Some(Message::Encode { call: first, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        answer_late.recv_timeout(Duration::from_secs(20)).map_err(|error| error.to_string())?;
+        talk.say(&Message::Vectors { id: first.id, width: 3, values: vec![9.0; 3] })?;
+        let Some(Message::Encode { call: second, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        talk.say(&Message::Vectors { id: second.id, width: 3, values: vec![1.0, 2.0, 3.0] })?;
+        talk.drain()
+    })?;
+    let worker = joined(&address, &package)?;
+    let given_up = worker.encode(vec![vec![1, 2]], Urgency::Within(Duration::from_millis(100))).err();
+    assert_eq!(given_up.as_deref(), Some("the model worker did not answer within 100 ms"));
+    assert_eq!(worker.broken(), None);
+    late.send(())?;
+    assert_eq!(worker.encode(vec![vec![4]], Urgency::Bulk)?, [vec![1.0, 2.0, 3.0]]);
+    assert_eq!(worker.broken(), None);
     drop(worker);
     finished(server)?;
     Ok(())

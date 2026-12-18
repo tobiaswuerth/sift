@@ -7,12 +7,12 @@ use sift_core::query::Refused;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_search::answer::{Answer, Lines, Refusal, Request, Scope};
+use sift_search::answer::{Answer, Encoding, Hit, Lines, Refusal, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_testkit::clock::Ticking;
-use sift_testkit::kit::{Kit, NAME, NO_MODEL, VPN, filled};
+use sift_testkit::kit::{Kit, NAME, VPN, filled};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -54,7 +54,7 @@ fn a_query_that_cannot_be_answered_and_a_passed_deadline_say_so() -> Tested {
     assert_eq!(kit.search("\"exact", 100).err(), Some(Refusal::Query(Refused::Unclosed)));
     assert_eq!(kit.search("", 100).err().map(|refusal| refusal.to_string()), Some(Refused::Empty.to_string()));
     let passed = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
-    let late = search(&kit.pool, &kit.scopes(), &Request::one("wireguard", 4000), passed, Err(NO_MODEL))?;
+    let late = search(&kit.pool, &kit.scopes(), &Request::one("wireguard", 4000), passed, Encoding::Off)?;
     assert_eq!(
         (late.hits.len(), late.partial.as_deref()),
         (0, Some("the deadline passed before the answer was whole"))
@@ -136,7 +136,7 @@ fn a_store_file_damaged_anywhere_is_refused_or_answers_as_before() -> Tested {
             let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let answered = opened
                 .map_err(Refusal::Store)
-                .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, Err(NO_MODEL)));
+                .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, Encoding::Off));
             let sound = match answered {
                 Ok(answer) => (answer.hits == expected && answer.partial.is_none()) || left_out(&answer),
                 Err(refusal) => matches!(refusal, Refusal::Store(Failure::Damaged(_))),
@@ -164,7 +164,7 @@ fn a_tighter_deadline_gives_less_but_never_a_wrong_hit() -> Tested {
     for budget in 0..1500 {
         let cold = Arc::new(Collection::open(kit.files.clone(), Arc::clone(&kit.clock), &PathBuf::from("store"))?);
         let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_micros(budget));
-        let answer = search(&alone, &scopes_of(cold), &request, deadline, Err(NO_MODEL))?;
+        let answer = search(&alone, &scopes_of(cold), &request, deadline, Encoding::Off)?;
         assert!(answer.hits.iter().all(|hit| whole.hits.contains(hit)), "budget {budget}");
         assert!(answer.partial.is_some() || answer.hits == whole.hits, "budget {budget}");
         seen.insert((answer.hits.len(), answer.partial.is_some()));
@@ -172,4 +172,52 @@ fn a_tighter_deadline_gives_less_but_never_a_wrong_hit() -> Tested {
     assert!(seen.contains(&(0, true)) && seen.contains(&(6, false)));
     assert!(seen.iter().any(|(hits, partial)| *partial && (1..6).contains(hits)), "{seen:?}");
     Ok(())
+}
+
+#[test]
+fn many_absent_words_are_named_only_as_far_as_the_size_allows_and_hits_still_fit() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("a.md", "zebra stripes in the savanna");
+    kit.sync()?;
+    let letter = |number: u8| char::from(b'a' + number % 26);
+    let unknown: Vec<String> =
+        (0..60_u8).map(|number| format!("zq{}{}", letter(number / 26), letter(number))).collect();
+    let query = format!("zebra {}", unknown.join(" "));
+    for (size, all) in [(300, false), (1_000, true)] {
+        let answer = kit.search(&query, size)?;
+        assert!(answer.cost() <= size, "{size}: {} > {size}: {answer:?}", answer.cost());
+        let named = answer.absent.len();
+        assert_eq!((named > 0, named == 60), (true, all), "{size}: {:?}", answer.absent);
+        let note = answer.partial.clone().unwrap_or_default();
+        assert_eq!(note.contains(&format!("{} more absent words are not named", 60 - named)), !all, "{size}: {note}");
+        assert_eq!(answer.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), ["kit/a.md:1-1"], "{size}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_answer_past_its_size_leaves_out_pointers_then_hits_from_the_last_and_counts_them() {
+    let hit = |at: &str| Hit {
+        at: at.to_owned(),
+        under: "H".to_owned(),
+        text: "ten chars.".to_owned(),
+        copies: vec!["c".to_owned()],
+        phrasings: vec![0],
+    };
+    let mut answer = Answer {
+        hits: vec![hit("a.md:1-1"), hit("b.md:1-1")],
+        left_out: vec!["c.md:1-1".to_owned()],
+        more: 2,
+        partial: Some("late".to_owned()),
+        ..Answer::default()
+    };
+    assert_eq!(answer.cost(), 2 * (8 + 1 + 10 + 1) + 8 + 4);
+    answer.fit(64);
+    assert_eq!((answer.hits.len(), answer.left_out.len(), answer.more), (2, 1, 2));
+    answer.fit(44);
+    assert_eq!((answer.hits.len(), answer.left_out.len(), answer.more), (2, 0, 3));
+    answer.fit(43);
+    assert_eq!((answer.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), answer.more), (vec!["a.md:1-1"], 4));
+    answer.fit(0);
+    assert_eq!((answer.hits.len(), answer.more, answer.cost()), (0, 5, 4));
 }

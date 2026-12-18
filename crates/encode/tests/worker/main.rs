@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
-use sift_encode::Encoder;
 use sift_encode::worker::Worker;
+use sift_encode::{Encoder, Urgency};
 use sift_model::package::Package;
 use sift_proto::message::{Message, Model, VERSION};
 use sift_proto::stream::{receive, send};
@@ -118,8 +118,11 @@ fn a_good_greeting_joins_and_encoding_splits_the_values_into_rows_and_dropping_s
     let worker = joined(&address, &package)?;
     assert_eq!(worker.model(), &ready(&package));
     let rows = vec![vec![1, 5, 2], vec![1, 2]];
-    assert_eq!(worker.encode(rows.clone(), true)?, [vec![0.5, 1.0, 1.5], vec![2.0, 2.5, 3.0]]);
-    assert_eq!(worker.encode(Vec::new(), false)?, Vec::<Vec<f32>>::new());
+    assert_eq!(
+        worker.encode(rows.clone(), Urgency::Within(Duration::from_secs(20)))?,
+        [vec![0.5, 1.0, 1.5], vec![2.0, 2.5, 3.0]]
+    );
+    assert_eq!(worker.encode(Vec::new(), Urgency::Bulk)?, Vec::<Vec<f32>>::new());
     drop(worker);
     let seen = finished(server)?;
     let Some(Message::Hello { version, token }) = seen.first() else { return Err("a hello".into()) };
@@ -213,12 +216,12 @@ fn an_encode_answered_with_a_failure_another_kind_or_a_wrong_count_is_an_error()
     })?;
     let worker = joined(&address, &package)?;
     let rows = vec![vec![1, 2], vec![1, 3]];
-    assert_eq!(worker.encode(rows.clone(), false).err().as_deref(), Some("out of memory"));
+    assert_eq!(worker.encode(rows.clone(), Urgency::Bulk).err().as_deref(), Some("out of memory"));
     for _ in 0..3 {
-        let message = worker.encode(rows.clone(), false).err().ok_or("an error")?;
+        let message = worker.encode(rows.clone(), Urgency::Bulk).err().ok_or("an error")?;
         assert_eq!(message, "the model worker answered something else than vectors");
     }
-    assert!(worker.encode(vec![vec![1, 2]], false).is_ok());
+    assert!(worker.encode(vec![vec![1, 2]], Urgency::Bulk).is_ok());
     drop(worker);
     finished(server)?;
     Ok(())
@@ -232,7 +235,7 @@ fn an_encode_after_the_worker_hung_up_says_it_ended_without_an_answer() -> Teste
         Ok(talk.seen)
     })?;
     let worker = joined(&address, &package)?;
-    let message = worker.encode(vec![vec![1, 2]], true).err().ok_or("an error")?;
+    let message = worker.encode(vec![vec![1, 2]], Urgency::Within(Duration::from_secs(20))).err().ok_or("an error")?;
     assert!(message.contains("ended without an answer"), "{message}");
     finished(server)?;
     Ok(())

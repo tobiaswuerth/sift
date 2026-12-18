@@ -12,7 +12,7 @@ use sift_index::collection::Collection;
 use sift_index::scan::covered;
 use sift_model::package::Package;
 use sift_sched::pool::{Pool, alongside};
-use sift_search::answer::{Answer, Request, Scope};
+use sift_search::answer::{Answer, Encoding, Request, Scope};
 use sift_search::fields::fields;
 use sift_search::read::read;
 use sift_search::search;
@@ -25,11 +25,12 @@ use crate::halt::Halt;
 use crate::home::{Config, Home, Source, named};
 use crate::jobs::{Jobs, Order};
 use crate::json::replies;
-use crate::models::{Models, NONE, Start};
+use crate::models::{Models, Start};
 use crate::remote::{self, Remotes, read_remote, remote_described};
 use crate::reply::{Described, Detail, Documents, Reply, Status, Synced};
 
 const LOADING: Duration = Duration::from_secs(600);
+const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
 const SLACK: Duration = Duration::from_secs(2);
 const TRANSIT: Duration = Duration::from_millis(50);
 const RETRY: Duration = Duration::from_secs(30);
@@ -130,9 +131,9 @@ impl Engine {
         let span = searched.deadline.unwrap_or(self.options.deadline);
         let vectored = scopes.iter().flat_map(|scope| scope.collection.snapshot().parts().to_vec());
         let encoder = if vectored.into_iter().any(|part| !part.vectors.is_empty()) {
-            held.models.encoder(self.options.patience)
+            Some(held.models.encoder(self.options.patience))
         } else {
-            Err(NONE.to_owned())
+            held.models.set().then(|| Err(UNENCODED.to_owned()))
         };
         let deadline = Deadline::within(self.home.clock.as_ref(), span);
         let request =
@@ -149,9 +150,13 @@ impl Engine {
                 move || remote::called(remote, &call, (span + TRANSIT, self.home.clock.as_ref()))
             })
             .collect();
-        let encoder = encoder.as_ref().map_err(String::as_str);
+        let meaning = match &encoder {
+            None => Encoding::Off,
+            Some(Err(why)) => Encoding::Unready(why),
+            Some(Ok(encoder)) => Encoding::Ready(encoder),
+        };
         let (called, local) =
-            alongside(calls, || (!scopes.is_empty()).then(|| search(&self.pool, &scopes, &request, deadline, encoder)));
+            alongside(calls, || (!scopes.is_empty()).then(|| search(&self.pool, &scopes, &request, deadline, meaning)));
         let mut answers = Vec::new();
         if let Some(local) = local {
             answers.push(local.map_err(told)?);

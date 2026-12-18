@@ -2,10 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
-use sift_search::answer::{Answer, Refusal, Request, Scope};
+use sift_search::answer::{Answer, Encoding, Refusal, Request, Scope};
 use sift_search::read::{Shape, read};
 use sift_search::search;
-use sift_testkit::kit::{Kit, NO_MODEL};
+use sift_testkit::kit::Kit;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -19,7 +19,7 @@ fn both(alpha: &Kit, beta: &Kit) -> Vec<Scope> {
 
 fn asked(kit: &Kit, scopes: &[Scope], query: &str) -> Result<Answer, Refusal> {
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    search(&kit.pool, scopes, &Request::one(query, 100_000), deadline, Err(NO_MODEL))
+    search(&kit.pool, scopes, &Request::one(query, 100_000), deadline, Encoding::Off)
 }
 
 fn places(answer: &Answer) -> Vec<&str> {

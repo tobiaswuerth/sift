@@ -1,11 +1,13 @@
-use sift_encode::Encoder;
+use std::time::Duration;
+
+use sift_encode::{Encoder, Urgency};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::Fake;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn vector(fake: &Fake, text: &str) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
-    let rows = fake.encode(vec![fake.tokens(text, false)?], false)?;
+    let rows = fake.encode(vec![fake.tokens(text, false)?], Urgency::Bulk)?;
     rows.into_iter().next().ok_or_else(|| "a vector".into())
 }
 
@@ -45,8 +47,8 @@ fn a_model_key_names_the_model_and_the_rows_encoded_are_counted() -> Tested {
     assert_eq!(one.model().weights, Fake::key("a"));
     assert_ne!(one.model().weights, two.model().weights);
     assert_eq!((one.encoded(), one.broken()), ((0, 0), None));
-    one.encode(vec![vec![1], vec![2], vec![3]], false)?;
-    one.encode(vec![vec![4]], true)?;
+    one.encode(vec![vec![1], vec![2], vec![3]], Urgency::Bulk)?;
+    one.encode(vec![vec![4]], Urgency::Within(Duration::from_secs(20)))?;
     assert_eq!(one.encoded().0, 4);
     Ok(())
 }
@@ -58,16 +60,16 @@ fn a_fake_fails_mute_or_waits_on_demand() -> Tested {
     assert!(refusing.tokens("a pill", false).is_ok());
 
     let failing = Fake::new("a").failing_from(1);
-    assert!(failing.encode(vec![vec![1]], false).is_ok());
-    assert!(failing.encode(vec![vec![1]], false).is_err());
-    assert!(failing.encode(vec![vec![1]], false).is_err());
+    assert!(failing.encode(vec![vec![1]], Urgency::Bulk).is_ok());
+    assert!(failing.encode(vec![vec![1]], Urgency::Bulk).is_err());
+    assert!(failing.encode(vec![vec![1]], Urgency::Bulk).is_err());
     assert_eq!(failing.encoded().0, 1);
 
-    assert_eq!(Fake::new("a").mute().encode(vec![vec![1]], false), Ok(Vec::new()));
+    assert_eq!(Fake::new("a").mute().encode(vec![vec![1]], Urgency::Bulk), Ok(Vec::new()));
 
     let paused = Fake::new("a").pausing_at(0);
     std::thread::scope(|scope| -> Tested {
-        let waiting = scope.spawn(|| paused.encode(vec![vec![1]], false));
+        let waiting = scope.spawn(|| paused.encode(vec![vec![1]], Urgency::Bulk));
         paused.resume();
         assert_eq!(waiting.join().map_err(|_| "the thread panicked")?.map(|rows| rows.len()), Ok(1));
         Ok(())

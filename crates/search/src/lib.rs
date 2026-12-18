@@ -14,12 +14,11 @@ use std::sync::Arc;
 use sift_core::filter::{Filter, filter};
 use sift_core::query::{MOST_TERMS, Query, parsed};
 use sift_core::time::Deadline;
-use sift_encode::Encoder;
 use sift_index::snapshot::Snapshot;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
-use crate::answer::{Answer, Hit, Refusal, Request, Scope, checked};
+use crate::answer::{Answer, Encoding, Hit, Refusal, Request, Scope, checked};
 use crate::expand::expanded;
 use crate::fields::{fields, holds, named};
 use crate::fuse::fused;
@@ -37,7 +36,7 @@ pub fn search(
     scopes: &[Scope],
     request: &Request,
     deadline: Deadline,
-    encoder: Result<&Arc<dyn Encoder>, &str>,
+    meaning: Encoding<'_>,
 ) -> Result<Answer, Refusal> {
     checked(request)?;
     let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
@@ -52,7 +51,7 @@ pub fn search(
     let words = gathered(&asked, &queries);
     let quoted = unquoted(&asked, &queries, (&words, &absent));
     joined(&mut absent, quoted);
-    let meant = meant(&asked, encoder, &queries, &words.barred);
+    let meant = meant(&asked, meaning, &queries, &words.barred);
     let found = clock.now();
     let lists = words.found.iter().zip(&meant.found).map(|(words, meant)| {
         let candidates = if meant.candidates.is_empty() {
@@ -63,12 +62,17 @@ pub fn search(
         spans(&asked, &candidates)
     });
     let turned = interleaved(lists.collect());
-    let mut answer = filled(&asked, &turned, request.size)?;
+    // The notes and the absent words count against the size: hits and pointers fill what they leave.
+    notes.extend(words.faults.into_iter().chain(meant.note));
+    let absent = fitted(absent, request.size / 2, &mut notes);
+    let signals = Answer { absent, partial: Some(notes.join("; ")), ..Answer::default() };
+    let mut answer = filled(&asked, &turned, request.size.saturating_sub(signals.noted()))?;
     let whole = words.found.iter().chain(&meant.found).all(|found| found.whole);
     let late = (answer.partial.is_some() || !whole).then(|| LATE.to_owned());
-    notes.extend(words.faults.into_iter().chain(meant.note).chain(late));
+    notes.extend(late);
     answer.partial = (!notes.is_empty()).then(|| notes.join("; "));
-    answer.absent = absent;
+    answer.absent = signals.absent;
+    answer.fit(request.size);
     let steps = [("parse", parsed.since(started)), ("gather", found.since(parsed))];
     answer.steps = steps.into_iter().chain([("assemble", clock.now().since(found))]).collect();
     Ok(answer)
@@ -169,7 +173,8 @@ fn unquoted(asked: &Asked<'_>, queries: &[Arc<Query>], (words, named): (&Words, 
 fn prepared(asked: &Asked<'_>, parsed: Vec<Query>, notes: &mut Vec<String>) -> (Vec<Arc<Query>>, Absent) {
     if parsed.iter().any(|query| query.cut) {
         notes.push(format!(
-            "a phrasing of more than {MOST_TERMS} words was searched by words for its first words; meaning read it whole"
+            "a phrasing of more than {MOST_TERMS} words was searched by words for its first {MOST_TERMS}; a model, where \
+             set, read it whole"
         ));
     }
     let mut absent = Vec::new();
@@ -190,4 +195,24 @@ fn joined(absent: &mut Absent, more: Absent) {
             absent.push(word);
         }
     }
+}
+
+/// The absent words that fit in `room`, first named first; how many more there are is told in a note.
+fn fitted(absent: Absent, room: usize, notes: &mut Vec<String>) -> Absent {
+    let mut left = room;
+    let mut kept = Vec::new();
+    let mut more = 0_usize;
+    for (word, nearest) in absent {
+        let cost = word.len() + nearest.as_ref().map_or(0, String::len);
+        if more == 0 && cost <= left {
+            left -= cost;
+            kept.push((word, nearest));
+        } else {
+            more += 1;
+        }
+    }
+    if more > 0 {
+        notes.push(format!("{more} more absent words are not named, for lack of size"));
+    }
+    kept
 }

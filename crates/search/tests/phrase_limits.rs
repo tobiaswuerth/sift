@@ -7,13 +7,13 @@ use sift_core::passages::Policy;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_search::answer::{Refusal, Request, Scope};
+use sift_search::answer::{Encoding, Refusal, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::{Plan, sync};
 use sift_testkit::clock::Ticking;
-use sift_testkit::kit::{Kit, NAME, NO_MODEL};
+use sift_testkit::kit::{Kit, NAME};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -86,7 +86,7 @@ fn a_tighter_deadline_gives_fewer_phrase_hits_but_never_a_wrong_one() -> Tested 
             &scopes_of(cold),
             &Request::one("\"zebra\" \"stripes\" herd", 4000),
             deadline,
-            Err(NO_MODEL),
+            Encoding::Off,
         )?;
         assert!(answer.hits.iter().all(|hit| whole.hits.contains(hit)), "budget {budget}");
         assert!(answer.partial.is_some() || answer.hits == whole.hits, "budget {budget}");
@@ -115,7 +115,7 @@ fn a_store_file_damaged_anywhere_never_gives_a_phrase_answer_that_differs() -> T
             let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let answered = opened
                 .map_err(Refusal::Store)
-                .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, Err(NO_MODEL)));
+                .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, Encoding::Off));
             let left_out =
                 |note: &Option<String>| note.as_deref().is_some_and(|note| note.starts_with("kit was left out: "));
             let sound = match answered {
@@ -155,7 +155,7 @@ fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
             files.damage(&path, place);
             let Ok(store) = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store")) else { continue };
             let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-            let Ok(answer) = search(&kit.pool, &scopes_of(Arc::new(store)), &request, deadline, Err(NO_MODEL)) else {
+            let Ok(answer) = search(&kit.pool, &scopes_of(Arc::new(store)), &request, deadline, Encoding::Off) else {
                 continue;
             };
             let note = answer.partial.unwrap_or_default();

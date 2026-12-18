@@ -128,7 +128,8 @@ fn a_model_that_cannot_start_fails_the_meaning_leg_of_a_sync_and_shows_in_status
     assert!(status(&engine)?.model.starts_with("the model did not start"), "{}", status(&engine)?.model);
     let found = search(&engine, &["wireguard"], &[], 4_000)?;
     assert_ne!(found.hits.len(), 0);
-    assert_eq!(found.partial, None, "without vectors nothing is left out");
+    let note = found.partial.as_deref();
+    assert_eq!(note, Some("meaning was left out: no passage is encoded yet: sync to encode them"));
     Ok(())
 }
 

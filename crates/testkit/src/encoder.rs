@@ -4,9 +4,9 @@ use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::held::locked;
+use sift_core::held::{awaited, locked};
 use sift_core::num::wide;
-use sift_encode::Encoder;
+use sift_encode::{Encoder, Urgency};
 use sift_proto::message::Model;
 
 const WIDTH: u32 = 128;
@@ -156,11 +156,16 @@ impl Encoder for Fake {
         Ok(words.into_iter().map(|word| id(&self.aliases, word)).collect())
     }
 
-    fn encode(&self, rows: Vec<Vec<u32>>, _urgent: bool) -> Result<Vec<Vec<f32>>, String> {
+    fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, String> {
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
         if self.pausing_at.is_some_and(|from| call >= from) {
-            let waiting = self.released.1.wait_timeout_while(locked(&self.released.0), HOLD, |released| !*released);
-            drop(waiting);
+            let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
+            let released = awaited(&self.released.1, locked(&self.released.0), most, |released| !*released);
+            let late = !*released && most < HOLD;
+            drop(released);
+            if late {
+                return Err(format!("the fake encoder did not answer within {} ms", most.as_millis()));
+            }
         }
         if self.failing_from.is_some_and(|from| call >= from) {
             return Err(format!("the fake encoder was told to fail, at call {call}"));
