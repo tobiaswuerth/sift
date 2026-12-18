@@ -1,4 +1,5 @@
 use xtask::bans::{self, Ban, Scope};
+use xtask::paths;
 
 use crate::source;
 
@@ -9,27 +10,27 @@ const BAN: &[Ban] = &[Ban {
     instead: "use Files",
 }];
 
-fn lines(faults: &[String]) -> Vec<&str> {
-    faults.iter().map(String::as_str).collect()
+fn banned(sources: &[xtask::sources::Source], bans: &[Ban], scope: Scope) -> Vec<String> {
+    let trees = xtask::syntax::parse(sources);
+    paths::faults(&trees.parsed, bans, scope)
 }
 
 #[test]
-fn a_banned_text_is_named_with_what_to_use_instead_unless_its_owner_holds_it() {
+fn a_banned_path_is_named_with_what_to_use_instead_unless_its_owner_holds_it() {
     let sources = [
         source("crates/one/src/disk.rs", "use std::fs;"),
         source("crates/one/src/io/deep.rs", "use std::fs;"),
-        source("crates/one/src/ion.rs", "fn one() {}\nuse std::fs::File;\nlet again = std::fs::read;"),
+        source("crates/one/src/ion.rs", "fn one() {}\nuse std::fs::File;\nconst AGAIN: u8 = std::fs::read;"),
         source("crates/one/src/io.rs", "use std::fs;"),
         source("crates/one/tests/other.rs", "use std::fs;"),
         source("crates/testkit/src/tree.rs", "use std::fs;"),
         source("xtask/src/sources.rs", "use std::fs;"),
     ];
-    let faults = bans::faults(&sources, BAN, Scope::Product);
     assert_eq!(
-        lines(&faults),
+        banned(&sources, BAN, Scope::Product),
         [
-            "crates/one/src/ion.rs:2: std::fs: use Files",
-            "crates/one/src/ion.rs:3: std::fs: use Files",
+            "crates/one/src/ion.rs:2: std::fs::File: use Files",
+            "crates/one/src/ion.rs:3: std::fs::read: use Files",
             "crates/one/src/io.rs:1: std::fs: use Files",
         ]
     );
@@ -42,128 +43,138 @@ fn a_scope_picks_product_tests_or_everything() {
         source("crates/one/tests/b.rs", "use std::fs;"),
         source("crates/testkit/src/c.rs", "use std::fs;"),
     ];
-    let instead = "use Files";
-    let of = |path: &str| format!("{path}:1: std::fs: {instead}");
-    assert_eq!(bans::faults(&sources, BAN, Scope::Product), [of("crates/one/src/a.rs")]);
-    assert_eq!(bans::faults(&sources, BAN, Scope::Tests), [of("crates/one/tests/b.rs")]);
+    let of = |path: &str| format!("{path}:1: std::fs: use Files");
+    assert_eq!(banned(&sources, BAN, Scope::Product), [of("crates/one/src/a.rs")]);
+    assert_eq!(banned(&sources, BAN, Scope::Tests), [of("crates/one/tests/b.rs")]);
+    assert_eq!(banned(&sources, BAN, Scope::Code), [of("crates/one/src/a.rs"), of("crates/testkit/src/c.rs")]);
+    assert_eq!(banned(&sources, BAN, Scope::Trials), [of("crates/one/tests/b.rs"), of("crates/testkit/src/c.rs")]);
     assert_eq!(
-        bans::faults(&sources, BAN, Scope::All),
+        banned(&sources, BAN, Scope::All),
         [of("crates/one/src/a.rs"), of("crates/one/tests/b.rs"), of("crates/testkit/src/c.rs")]
     );
 }
 
 #[test]
+fn a_renamed_or_grouped_import_is_followed_to_the_path_it_names() {
+    let core = "use std::{env, fs as disk};\nfn read() { let _ = (env::var(\"A\"), disk::read(\"b\")); }\nfn shown() -> String { format!(\"{}\", ::std::env::args().count()) }";
+    let sources = [source("crates/core/src/a.rs", core)];
+    let no_io = "the core does no I/O: keep this in store or above";
+    let edge = "the environment is read by the command line and passed in";
+    let files = "reach files through sift_store::Files or a Source";
+    let found = banned(&sources, bans::BANS, Scope::Product);
+    let lines: Vec<String> = [
+        ("1: std::env", edge),
+        ("1: std::fs", files),
+        ("2: std::env::var", edge),
+        ("2: std::fs::read", files),
+        ("3: std::env::args", edge),
+    ]
+    .iter()
+    .flat_map(|(place, also)| {
+        [format!("crates/core/src/a.rs:{place}: {no_io}"), format!("crates/core/src/a.rs:{place}: {also}")]
+    })
+    .collect();
+    assert_eq!(found, lines);
+}
+
+#[test]
+fn a_test_may_not_sleep_or_read_the_real_clock_under_any_name() {
+    let text = "use std::thread::sleep as nap;\nuse std::time::{Instant as Clock, SystemTime};\nfn t() { nap(ONE); Clock::now(); SystemTime::UNIX_EPOCH.elapsed(); tokio::time::sleep(ONE); }";
+    let sources = [source("crates/one/tests/suite/a.rs", text), source("crates/one/src/a.rs", "fn t() { nap(ONE); }")];
+    let waits = "a test waits on a fake clock, or through the test kit's waits with a deadline";
+    let expected: Vec<String> = [
+        "1: std::thread::sleep",
+        "2: std::time::Instant",
+        "2: std::time::SystemTime",
+        "3: std::thread::sleep",
+        "3: std::time::Instant::now",
+        "3: std::time::SystemTime::UNIX_EPOCH",
+        "3: tokio::time::sleep",
+    ]
+    .iter()
+    .map(|place| format!("crates/one/tests/suite/a.rs:{place}: {waits}"))
+    .collect();
+    assert_eq!(banned(&sources, bans::TEST_BANS, Scope::Tests), expected);
+}
+
+#[test]
 fn the_core_does_no_io_and_each_contained_library_has_its_one_owner() {
     let sources = [
-        source("crates/core/src/a.rs", "use std::fs;\nlet at = std::time::SystemTime;"),
+        source("crates/core/src/a.rs", "use std::fs;\nconst AT: u8 = core::time::SystemTime;"),
         source("crates/core/src/hash.rs", "use blake3::Hasher;"),
-        source("crates/store/src/b.rs", "use blake3::Hasher;\nuse std::thread;"),
-        source("crates/sched/src/pool.rs", "use std::thread;"),
-        source("crates/cli/src/main.rs", "let home = std::env::var(\"X\");"),
-        source("crates/serve/src/json/c.rs", "use serde_json::Value;"),
-        source("crates/serve/src/d.rs", "use serde_json::Value;"),
+        source("crates/store/src/b.rs", "use blake3::Hasher;\nuse std::thread;\nfn f() { candle_nn::ops(); }"),
+        source("crates/infer/src/ops.rs", "use candle_core::Tensor;"),
     ];
-    let faults = bans::faults(&sources, bans::BANS, Scope::Product);
-    let core = "the core does no I/O: keep this in store or above";
+    let found = banned(&sources, bans::BANS, Scope::Product);
     let contained = "this library is used only in the module that owns it";
-    let expected = [
-        format!("crates/core/src/a.rs:1: std::fs: {core}"),
-        format!("crates/core/src/a.rs:2: SystemTime: {core}"),
-        "crates/core/src/a.rs:1: std::fs: reach files through sift_store::Files or a Source".to_owned(),
-        "crates/store/src/b.rs:2: std::thread: work runs as units on the pool".to_owned(),
-        format!("crates/store/src/b.rs:1: blake3: {contained}"),
-        format!("crates/serve/src/d.rs:1: serde_json: {contained}"),
-    ];
-    assert_eq!(faults, expected);
+    assert_eq!(
+        found,
+        [
+            "crates/core/src/a.rs:1: std::fs: the core does no I/O: keep this in store or above".to_owned(),
+            "crates/core/src/a.rs:1: std::fs: reach files through sift_store::Files or a Source".to_owned(),
+            "crates/core/src/a.rs:2: std::time::SystemTime: the core does no I/O: keep this in store or above"
+                .to_owned(),
+            format!("crates/store/src/b.rs:1: blake3::Hasher: {contained}"),
+            "crates/store/src/b.rs:2: std::thread: work runs as units on the pool".to_owned(),
+            format!("crates/store/src/b.rs:3: candle_nn::ops: {contained}"),
+        ]
+    );
 }
 
 #[test]
-fn a_test_may_not_sleep_read_the_clock_or_switch_itself_off() {
-    let sleep = ["thread", "sleep"].join("::");
-    let pattern = ["sleep", "("].concat();
-    let instant = ["Instant", "now"].join("::");
-    let ignore = ["#[", "ignore]"].concat();
-    let sources = [
-        source("crates/one/tests/a.rs", &format!("fn f() {{ {sleep}(1); }}\n{ignore}\nlet at = {instant}();")),
-        source("xtask/tests/b.rs", &format!("{sleep}(2);")),
-        source("crates/one/src/c.rs", &format!("{sleep}(3);")),
-    ];
-    let faults = bans::faults(&sources, bans::TEST_BANS, Scope::Tests);
-    let waits = "a test waits on a fake clock, or through the test kit's waits with a deadline";
-    let expected = [
-        format!("crates/one/tests/a.rs:1: {pattern}: {waits}"),
-        format!("crates/one/tests/a.rs:3: {instant}: {waits}"),
-        format!("crates/one/tests/a.rs:2: {}: a test runs or is removed", ["#[", "ignore"].concat()),
-        format!("xtask/tests/b.rs:1: {pattern}: {waits}"),
-    ];
-    assert_eq!(faults, expected);
+fn product_code_asserts_nothing_and_no_code_is_hidden_in_a_macro_or_an_included_file() {
+    let text =
+        "macro_rules! keep { () => {} }\nfn f() { assert!(ready); debug_assert_eq!(a, b); include!(\"hidden.txt\"); }";
+    let sources = [source("crates/one/src/a.rs", text), source("xtask/src/b.rs", text)];
+    let checked = "product code returns an error where a check fails; assertions live in tests";
+    let hidden = "code is written out where it runs, not generated by a macro or included from a file";
+    assert_eq!(
+        banned(&sources, bans::BANS, Scope::Product),
+        [
+            format!("crates/one/src/a.rs:2: assert!: {checked}"),
+            format!("crates/one/src/a.rs:2: debug_assert_eq!: {checked}")
+        ]
+    );
+    let everywhere = banned(&sources, bans::EVERYWHERE, Scope::All);
+    let expected: Vec<String> = ["crates/one/src/a.rs", "xtask/src/b.rs"]
+        .iter()
+        .flat_map(|path| [format!("{path}:1: macro_rules!: {hidden}"), format!("{path}:2: include!: {hidden}")])
+        .collect();
+    assert_eq!(everywhere, expected);
 }
 
 #[test]
-fn a_check_is_met_not_switched_off_and_one_unsafe_block_has_its_place() {
-    let allow = ["#[", "allow(dead_code)]"].concat();
-    let expect = ["#[", "expect(x)]"].concat();
-    let unsafe_fn = ["un", "safe fn f() {}"].concat();
-    let unsafe_block = ["un", "safe { go() }"].concat();
-    let sources = [
-        source("crates/one/src/a.rs", &format!("{allow}\n{unsafe_fn}")),
-        source("crates/cli/src/start.rs", &format!("{unsafe_block}\n{expect}")),
-        source("crates/one/src/b.rs", &format!("{expect}\nmod inner;")),
-        source("xtask/src/c.rs", &unsafe_fn),
-    ];
-    let faults = bans::faults(&sources, bans::HATCHES, Scope::All);
-    let hatch = "a check is met, not switched off: ask the owner where one is truly wrong";
-    let expected = [
-        format!("crates/one/src/a.rs:1: {}: {hatch}", ["#[", "allow"].concat()),
-        "crates/one/src/a.rs:2: unsafe: the one unsafe block starts the engine on Windows: nothing else needs one"
-            .to_owned(),
-        format!("crates/one/src/b.rs:1: {}: {hatch}", ["#[", "expect"].concat()),
-    ];
-    assert_eq!(faults, expected);
+fn text_in_a_string_is_no_path_and_trips_no_path_ban() {
+    let text = "fn f() -> &'static str { \"std::fs and Instantly unsafe\" }";
+    let sources = [source("crates/core/src/a.rs", text), source("crates/one/tests/suite/a.rs", text)];
+    assert_eq!(banned(&sources, bans::BANS, Scope::Product), Vec::<String>::new());
+    assert_eq!(banned(&sources, bans::TEST_BANS, Scope::Tests), Vec::<String>::new());
 }
 
 #[test]
-fn each_scope_reaches_the_code_it_names_and_the_test_kit_may_set_homes() {
-    let text = "assert!(ready);\n#[test]\nlet at = \"APPDATA\";";
+fn a_test_sets_homes_only_through_the_test_kit_and_names_no_real_machine() {
+    let text =
+        "let at = \"APPDATA\";\nlet far = \"E:/data\";\nlet near = \"\\\\\\\\server\\\\share\";\nlet fine = \"e:\";";
     let sources = [
         source("crates/one/src/a.rs", text),
         source("crates/testkit/src/homes.rs", text),
         source("crates/testkit/src/other.rs", text),
         source("crates/one/tests/suite/main.rs", text),
     ];
-    let checked = "product code returns an error where a check fails; assertions live in tests";
-    let product = bans::faults(&sources, bans::BANS, Scope::Product);
-    assert_eq!(product, [format!("crates/one/src/a.rs:1: assert!(: {checked}")]);
-    let lives = "a test lives under tests/";
-    let code = bans::faults(&sources, bans::CODE_BANS, Scope::Code);
-    let tested = ["crates/one/src/a.rs", "crates/testkit/src/homes.rs", "crates/testkit/src/other.rs"]
-        .map(|path| format!("{path}:2: #[test]: {lives}"));
-    assert_eq!(code, tested);
     let homed =
         "a test points a program at a home only through sift_testkit::homes, which keeps it in a temporary folder";
+    let reach = "a test reaches only temporary folders of its own and the fakes of the test kit";
     let trials = bans::faults(&sources, bans::TRIAL_BANS, Scope::Trials);
-    let reached = ["crates/testkit/src/other.rs", "crates/one/tests/suite/main.rs"]
-        .map(|path| format!("{path}:3: APPDATA: {homed}"));
-    assert_eq!(trials, reached);
-}
-
-#[test]
-fn code_is_compiled_everywhere_or_on_one_named_platform() {
-    let text = [
-        "#[cfg(windows)]",
-        "    #[cfg(not(windows))]",
-        "#[cfg(unix)]",
-        "#[cfg(not(unix))]",
-        "#[cfg(feature = \"fast\")]",
-        "#![cfg(any())]",
-        "let shown = cfg!(test);",
-    ];
-    let sources = [source("crates/one/src/a.rs", &text.join("\n")), source("xtask/src/b.rs", "#[cfg(any())]")];
-    let reason = "code is compiled on every platform, or on one named: windows, unix";
-    let expected = [
-        format!("crates/one/src/a.rs:5: #[cfg(feature = \"fast\")]: {reason}"),
-        format!("crates/one/src/a.rs:6: #![cfg(any())]: {reason}"),
-    ];
-    assert_eq!(bans::conditions(&sources), expected);
-    assert_eq!(bans::CONDITIONS.len(), 4);
+    let unc = |path: &str| format!("{path}:3: \"\\\\\\\\: {reach}");
+    let mut expected = vec![unc("crates/testkit/src/homes.rs")];
+    for path in ["crates/testkit/src/other.rs", "crates/one/tests/suite/main.rs"] {
+        expected.extend([format!("{path}:1: APPDATA: {homed}"), unc(path)]);
+    }
+    assert_eq!(trials, expected);
+    let driven: Vec<String> =
+        ["crates/testkit/src/homes.rs", "crates/testkit/src/other.rs", "crates/one/tests/suite/main.rs"]
+            .iter()
+            .map(|path| format!("{path}:2: a drive letter: {reach}"))
+            .collect();
+    assert_eq!(bans::drives(&sources), driven);
 }

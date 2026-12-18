@@ -135,9 +135,19 @@ fn items_imports_and_modules_nested_below_the_top_of_a_root_are_not_its_own() {
     let faults = faults_of(&[
         (
             program,
-            "mod settle;\nmod outer {\n    mod nested {}\n}\nfn main() {\n    use crate::settle::run;\n    struct Local;\n    run();\n}",
+            "mod settle;\nfn main() {\n    mod nested {}\n    use crate::settle::run;\n    struct Local;\n    run();\n}",
         ),
         ("crates/two/src/settle.rs", "pub fn run() {}"),
     ]);
     assert_eq!(faults, Vec::<String>::new());
+}
+
+#[test]
+fn a_macro_argument_counts_as_a_use_and_an_inline_module_is_held_by_its_root() {
+    let files = [
+        (ONE, "mod a;\nmod later;\nmod inner { pub fn everything() {} }"),
+        ("crates/one/src/a.rs", "fn f() -> String { format!(\"{}\", crate::later::last()) }"),
+        ("crates/one/src/later.rs", "pub fn last() -> u8 { 1 }"),
+    ];
+    assert_eq!(faults_of(&files), [format!("{ONE}:3: inner: {THIN}"), later(ONE, "a", "later")]);
 }

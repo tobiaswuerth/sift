@@ -3,9 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use syn::visit::{self, Visit};
 use syn::{
     Ident, ItemConst, ItemEnum, ItemFn, ItemImpl, ItemMacro, ItemMod, ItemStatic, ItemStruct, ItemTrait, ItemType,
-    ItemUnion, ItemUse, Path, UseTree,
+    ItemUnion, ItemUse, Macro, Path,
 };
 
+use crate::paths::{Imported, arguments, imports};
 use crate::syntax::{Parsed, line};
 
 pub const THIN: &str = "a crate root holds only `mod` and `use` lines, a program's also its `fn main` and allocator: \
@@ -15,11 +16,6 @@ pub const LATER: &str = "the `mod` lines run from the lowest module to the highe
 pub const UNDECLARED: &str = "no `mod` line declares this module: declare it or remove the file";
 const LIBRARY: &str = "lib.rs";
 const PROGRAM: &str = "main.rs";
-
-struct Imported {
-    path: Vec<String>,
-    alias: String,
-}
 
 struct RootItem {
     name: String,
@@ -41,24 +37,6 @@ struct Module {
     imported: Vec<Imported>,
     held: Vec<RootItem>,
     uses: Vec<Vec<String>>,
-}
-
-fn flatten(tree: &UseTree, prefix: &mut Vec<String>, into: &mut Vec<Imported>) {
-    let joined = |head: &[String], last: &Ident| head.iter().cloned().chain([last.to_string()]).collect();
-    match tree {
-        UseTree::Path(path) => {
-            let kept = prefix.len();
-            prefix.push(path.ident.to_string());
-            flatten(&path.tree, prefix, into);
-            prefix.truncate(kept);
-        }
-        UseTree::Name(name) => into.push(Imported { path: joined(prefix, &name.ident), alias: name.ident.to_string() }),
-        UseTree::Rename(renamed) => {
-            into.push(Imported { path: joined(prefix, &renamed.ident), alias: renamed.rename.to_string() });
-        }
-        UseTree::Glob(_) => into.push(Imported { path: prefix.clone(), alias: String::new() }),
-        UseTree::Group(group) => group.items.iter().for_each(|item| flatten(item, prefix, into)),
-    }
 }
 
 struct Gatherer<'m> {
@@ -83,14 +61,16 @@ impl<'a> Visit<'a> for Gatherer<'_> {
         if self.depth == 0 {
             self.module.children.push(item.ident.to_string());
         }
+        if item.content.is_some() {
+            self.hold_ident(&item.ident);
+        }
         self.depth = self.depth.saturating_add(1);
         visit::visit_item_mod(self, item);
         self.depth = self.depth.saturating_sub(1);
     }
 
     fn visit_item_use(&mut self, item: &'a ItemUse) {
-        let mut found = Vec::new();
-        flatten(&item.tree, &mut Vec::new(), &mut found);
+        let mut found = imports(item);
         self.module.uses.extend(found.iter().map(|imported| imported.path.clone()));
         if self.depth == 0 {
             self.module.imported.append(&mut found);
@@ -155,6 +135,13 @@ impl<'a> Visit<'a> for Gatherer<'_> {
     fn visit_item_macro(&mut self, item: &'a ItemMacro) {
         self.hold("macro", line(item.mac.bang_token.span));
         visit::visit_item_macro(self, item);
+    }
+
+    fn visit_macro(&mut self, called: &'a Macro) {
+        for argument in arguments(&called.tokens) {
+            self.visit_expr(&argument);
+        }
+        visit::visit_macro(self, called);
     }
 
     fn visit_path(&mut self, path: &'a Path) {
@@ -229,21 +216,17 @@ fn tree(code: &[&Parsed<'_>]) -> BTreeMap<String, Tree> {
 fn absolute(path: &[String], here: &[String], tree: &Tree) -> Option<Vec<String>> {
     let (first, rest) = path.split_first()?;
     let children = tree.get(here).map_or(&[][..], |module| module.children.as_slice());
-    let mut found = match first.as_str() {
-        "crate" => rest.to_vec(),
-        "self" => here.iter().chain(rest).cloned().collect(),
+    match first.as_str() {
+        "crate" => Some(rest.to_vec()),
+        "self" => Some(here.iter().chain(rest).cloned().collect()),
         "super" => {
             let ups = path.iter().take_while(|segment| *segment == "super").count();
             let base = here.get(..here.len().checked_sub(ups)?)?;
-            base.iter().chain(path.iter().skip(ups)).cloned().collect()
+            Some(base.iter().chain(path.iter().skip(ups)).cloned().collect())
         }
-        named if children.iter().any(|child| child == named) => here.iter().chain(path).cloned().collect(),
-        _ => return None,
-    };
-    if found.last().is_some_and(|last| last == "self") {
-        found.pop();
+        named if children.iter().any(|child| child == named) => Some(here.iter().chain(path).cloned().collect()),
+        _ => None,
     }
-    Some(found)
 }
 
 fn exports(tree: &Tree, at: &[String]) -> BTreeMap<String, String> {

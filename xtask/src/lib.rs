@@ -4,6 +4,8 @@ pub mod sources;
 pub mod bans;
 pub mod comments;
 pub mod syntax;
+pub mod paths;
+pub mod hatches;
 pub mod allowed;
 pub mod hazards;
 pub mod api;

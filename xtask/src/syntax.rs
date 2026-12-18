@@ -74,7 +74,9 @@ impl Function<'_> {
 
     #[must_use]
     pub fn test(&self) -> bool {
-        self.attributes.iter().any(|attribute| attribute.path().is_ident("test"))
+        self.attributes
+            .iter()
+            .any(|attribute| attribute.path().segments.last().is_some_and(|last| last.ident == "test"))
     }
 
     #[must_use]

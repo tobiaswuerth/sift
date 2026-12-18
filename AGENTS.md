@@ -51,10 +51,12 @@ Each fault names its fix. In short:
   folder run from the lowest module up); an undeclared module file; I/O in `core`; `std::env` outside the command
   line; a contained library outside its owning module; a dependency `xtask/src/approved.rs` does not list for that
   crate; a crate manifest that pins its own versions, loosens the lints or changes how it is built.
-- **Robustness:** a way around a check (`#[allow]`, `#[expect]`, `#[ignore]`, `#[cfg(test)]`, `#[path]`,
-  `cfg_attr`, skipped format, mutants or coverage, `unsafe` but in `crates/cli/src/start.rs`); a condition other
-  than on `windows` or `unix`; an assertion in product code; unchecked integer arithmetic; and in product code a
+- **Robustness:** any attribute but `derive`, `must_use`, `inline`, `repr`, `non_exhaustive`, `default`,
+  `global_allocator` and the helpers of clap and serde: a `cfg` names `windows` or `unix`, `#[test]` stands only
+  under `tests/`, `#[expect]` and `unsafe` only in `crates/cli/src/start.rs`; a macro defined in the code,
+  `include!` or a glob import; an assertion in product code; unchecked integer arithmetic; and in product code a
   wait without a deadline or an error turned into nothing, unless `xtask/src/allowed.rs` lists the place and why.
+  A banned path is found under any name an import gives it.
 - **Tests:** more than one test program in a crate (it is `tests/suite/main.rs`); a test without an assertion, or
   with one that holds for many values; a sleep or the real clock; `#[should_panic]`; a home set anywhere but through
   `sift_testkit::homes`; a real machine's path. A helper named `assert_*` counts as an assertion; generated text is

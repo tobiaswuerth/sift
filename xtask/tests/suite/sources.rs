@@ -21,6 +21,19 @@ fn a_path_tells_whether_it_is_a_test_support_code_and_which_package() {
 }
 
 #[test]
+fn a_test_is_a_file_under_the_tests_folder_of_its_own_package() {
+    let tested = |path: &str| {
+        let one = source(path, "");
+        format!("{} {} {}", one.test(), one.package(), one.within())
+    };
+    assert_eq!(tested("crates/core/src/kit/tests/deep/mod.rs"), "false crates/core src/kit/tests/deep/mod.rs");
+    assert_eq!(tested("crates/core/tests/suite/main.rs"), "true crates/core tests/suite/main.rs");
+    assert_eq!(tested("xtask/tests/suite/a.rs"), "true xtask tests/suite/a.rs");
+    assert_eq!(tested("xtask/src/tests.rs"), "false xtask src/tests.rs");
+    assert_eq!(tested("crates/core/build.rs"), "false crates/core build.rs");
+}
+
+#[test]
 fn rust_files_under_crates_and_xtask_are_read_sorted_with_slashes() -> Tested {
     let folder = tempdir()?;
     put(folder.path(), "crates/two/src/b.rs", "fn b() {}\r\nfn c() {}\r\n")?;

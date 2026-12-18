@@ -1,0 +1,76 @@
+use xtask::hatches::{self, CONDITION, DOCUMENTED, HATCH, TESTS_ONLY, UNSAFE};
+
+use crate::{parsed_faults, source};
+
+fn named(path: &str, found: &[(usize, &str, &str)]) -> Vec<String> {
+    found.iter().map(|(line, what, said)| format!("{path}:{line}: {what}: {said}")).collect()
+}
+
+#[test]
+fn only_the_attributes_that_switch_nothing_off_are_kept() {
+    let text = [
+        "#![allow(dead_code)]",
+        "#[warn(clippy::unwrap_used)]",
+        "#[deny(missing_docs)] #[forbid(x)]",
+        "#[rustfmt :: skip]",
+        "#[cfg_attr(windows, allow(x))]",
+        "#[path = \"elsewhere.rs\"]",
+        "#[ignore] #[should_panic] #[mutants::skip] #[tokio::test]",
+        "#[doc = \"a comment in another form\"]",
+        "/// a doc comment, named by the comment check",
+        "#[derive(Debug, Clone)] #[must_use] #[inline] #[repr(C)] #[non_exhaustive]",
+        "#[expect(unsafe_code)]",
+        "struct Kept;",
+    ]
+    .join("\n");
+    let path = "crates/one/src/a.rs";
+    let expected = named(
+        path,
+        &[
+            (1, "#[allow]", HATCH),
+            (2, "#[warn]", HATCH),
+            (3, "#[deny]", HATCH),
+            (3, "#[forbid]", HATCH),
+            (4, "#[rustfmt::skip]", HATCH),
+            (5, "#[cfg_attr]", HATCH),
+            (6, "#[path]", HATCH),
+            (7, "#[ignore]", HATCH),
+            (7, "#[should_panic]", HATCH),
+            (7, "#[mutants::skip]", HATCH),
+            (7, "#[tokio::test]", HATCH),
+            (8, "#[doc]", DOCUMENTED),
+            (11, "#[expect]", HATCH),
+        ],
+    );
+    assert_eq!(parsed_faults(&[source(path, &text)], hatches::faults), expected);
+}
+
+#[test]
+fn code_is_compiled_everywhere_or_on_one_named_platform() {
+    let text = "#[cfg(windows)] fn a() {}\n#[cfg(not( unix ))] fn b() {}\n#[cfg(feature = \"fast\")] fn c() {}\n#[cfg] fn d() {}\nfn e() -> bool { cfg!(debug_assertions) || cfg!(unix) }";
+    let path = "xtask/src/a.rs";
+    let expected = named(path, &[(3, "#[cfg]", CONDITION), (4, "#[cfg]", CONDITION), (5, "cfg!", CONDITION)]);
+    assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), expected);
+}
+
+#[test]
+fn a_test_lives_under_tests_and_one_unsafe_block_has_its_place() {
+    let text = "#[test] fn t() {}\nunsafe fn f() {}\nfn g() { unsafe { go() } }\nunsafe impl Send for Kept {}\nunsafe trait Marked {}\nextern \"C\" { fn h(); }\nimpl Kept {}\ntrait Plain {}";
+    let sources = [
+        source("crates/one/src/a.rs", text),
+        source("crates/one/tests/suite/a.rs", "#[test] fn t() {}"),
+        source("crates/cli/src/start.rs", "#[expect(unsafe_code)]\nfn g() { unsafe { go() } }"),
+    ];
+    let expected = named(
+        "crates/one/src/a.rs",
+        &[
+            (1, "#[test]", TESTS_ONLY),
+            (2, "unsafe", UNSAFE),
+            (3, "unsafe", UNSAFE),
+            (4, "unsafe", UNSAFE),
+            (5, "unsafe", UNSAFE),
+            (6, "unsafe", UNSAFE),
+        ],
+    );
+    assert_eq!(parsed_faults(&sources, hatches::faults), expected);
+}

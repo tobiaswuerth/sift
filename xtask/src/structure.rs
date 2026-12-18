@@ -2,8 +2,8 @@ use std::path::Path;
 
 use crate::bans::{self, Scope};
 use crate::{
-    allowed, api, approved, comments, complexity, docnames, duplicates, expectations, hazards, layers, levels,
-    manifests, methods, names, shapes, sizes, sources, surfaces, syntax, trials,
+    allowed, api, approved, comments, complexity, docnames, duplicates, expectations, hatches, hazards, layers, levels,
+    manifests, methods, names, paths, shapes, sizes, sources, surfaces, syntax, trials,
 };
 
 #[must_use]
@@ -26,12 +26,13 @@ pub fn faults(root: &Path) -> Vec<String> {
     faults.extend(trees.faults);
     faults.extend(sizes::faults(&sources));
     faults.extend(methods::faults(&trees.parsed));
-    faults.extend(bans::faults(&sources, bans::BANS, Scope::Product));
-    faults.extend(bans::faults(&sources, bans::CODE_BANS, Scope::Code));
-    faults.extend(bans::faults(&sources, bans::TEST_BANS, Scope::Tests));
+    faults.extend(paths::faults(&trees.parsed, bans::BANS, Scope::Product));
+    faults.extend(paths::faults(&trees.parsed, bans::TEST_BANS, Scope::Tests));
+    faults.extend(paths::faults(&trees.parsed, bans::EVERYWHERE, Scope::All));
+    faults.extend(paths::globs(&trees.parsed));
     faults.extend(bans::faults(&sources, bans::TRIAL_BANS, Scope::Trials));
-    faults.extend(bans::faults(&sources, bans::HATCHES, Scope::All));
-    faults.extend(bans::conditions(&sources));
+    faults.extend(bans::drives(&sources));
+    faults.extend(hatches::faults(&trees.parsed));
     faults.extend(names::faults(&sources));
     faults.extend(duplicates::faults(&sources));
     faults.extend(duplicates::twins(&trees.parsed));

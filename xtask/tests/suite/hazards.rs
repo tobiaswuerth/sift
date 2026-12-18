@@ -79,3 +79,35 @@ fn a_wait_without_a_deadline_and_an_error_turned_into_nothing_are_named_unless_l
     assert_eq!(hazards::faults(&trees.parsed, &allowed), kept);
     assert_eq!(xtask::allowed::ALLOWED.len(), 0);
 }
+
+#[test]
+fn a_renamed_wait_a_let_chain_a_dropped_result_and_an_unnamed_error_are_named() {
+    let text = "use std::sync::mpsc::channel as chan;
+fn f(read: Result<u8, Failure>) {
+    let (send, take) = chan::<u8>();
+    for link in listener.incoming() {}
+    let made = command.output();
+    if let Ok(done) = read && done > 1 { first(done); }
+    match read { Err(..) => 0, Err(_quiet) => 1, Err(kept) => 2, _ => 3 }
+    drop(send.send(1));
+    drop(guard);
+    std::mem::drop(take.recv_timeout(most));
+}";
+    let sources = [source("crates/one/src/a.rs", text)];
+    let trees = xtask::syntax::parse(&sources);
+    let named =
+        |line: usize, kind: &str, said: &str| format!("crates/one/src/a.rs:{line}: f: {kind}: {said}, {OR_LISTED}");
+    assert_eq!(
+        hazards::faults(&trees.parsed, &[]),
+        [
+            named(3, "channel", UNBOUND_WAIT),
+            named(4, "incoming", UNBOUND_WAIT),
+            named(5, "output", UNBOUND_WAIT),
+            named(6, "if let Ok", SWALLOWED),
+            named(7, "Err(_)", SWALLOWED),
+            named(7, "Err(_)", SWALLOWED),
+            named(8, "drop", SWALLOWED),
+            named(10, "drop", SWALLOWED),
+        ]
+    );
+}

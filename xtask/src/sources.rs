@@ -10,7 +10,12 @@ pub struct Source {
 impl Source {
     #[must_use]
     pub fn test(&self) -> bool {
-        self.path.contains("/tests/")
+        self.within().starts_with("tests/")
+    }
+
+    #[must_use]
+    pub fn within(&self) -> &str {
+        self.path.get(self.package().len().saturating_add(1)..).unwrap_or_default()
     }
 
     #[must_use]
@@ -20,8 +25,8 @@ impl Source {
 
     #[must_use]
     pub fn package(&self) -> String {
-        let parts = self.path.split('/').take_while(|part| *part != "src" && *part != "tests");
-        parts.collect::<Vec<_>>().join("/")
+        let depth = if self.path.starts_with("crates/") { 2 } else { 1 };
+        self.path.split('/').take(depth).collect::<Vec<_>>().join("/")
     }
 }
 
