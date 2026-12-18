@@ -1,0 +1,197 @@
+# Evidence
+
+What was measured for sift 4 on 2026-12-17 and 2026-12-18. The other files cite a section here as [M n]. The numbers
+come from throwaway harnesses on public data; raw results, vectors and scripts stay outside the repository.
+
+## 1. Method and limits
+
+- **Machine:** 32 threads, 192 GB RAM, one 24 GB GPU (RTX 4090), NVMe, Windows 11. Speeds were taken with the GPU
+  otherwise idle.
+- **Quality:** nDCG@10 over 12 public sets with 3,833 queries: science (4 sets, among them SciFact, NFCorpus,
+  LitSearch), finance (FiQA), German (3, among them GermanQuAD, MIRACL-de), law (LegalQuAD, GerDaLIR) and long
+  documents (MLDR-de, MLDR-en). The long sets were subsampled; no set holds more than 25,000 passages.
+- **Fidelity:** texts were cut by the engine's cutter and words scored by the engine's rules (equal to the engine to
+  four digits on two sets); "fused" applies the engine's fusion (5). The engine's vectors equal PyTorch's (cosine
+  .99996).
+- **Limits:** small corpora, so nothing here speaks for vector search at 10^7 passages or more. One machine. Model
+  speeds are forward passes unless stated. Differences below about .005 are noise (paired bootstrap of the two
+  leading models: -.004 [-.010, +.001]).
+
+## 2. Models
+
+Passages of 200 words; names are the harness's short names. Fused with words, and meaning alone:
+
+| Model | Fused | Meaning | | Model | Fused | Meaning |
+|---|---|---|---|---|---|---|
+| pplx-embed 0.6b (28 layers) | .767 | .755 | | gte-multilingual-base | .742 | .696 |
+| **voyage-4-nano**, 2,048 dims | .765 | .746 | | bge-m3 | .741 | .709 |
+| **voyage-4-nano**, 1,024 dims | **.763** | .741 | | harrier 270m | .737 | .701 |
+| harrier 0.6b | .757 | .736 | | bekko a25m | .736 | .706 |
+| arctic-embed-l v2 | .753 | .733 | | granite r2 311m | .734 | .687 |
+| qwen3-embedding 0.6b | .750 | .718 | | multilingual-e5-small | .722 | .673 |
+| EmbeddingGemma 2 (sift 3's default) | .745 | .706 | | granite 97m | .717 | .657 |
+| multilingual-e5-large-instruct | .742 | .705 | | words alone | .639 | |
+
+- Voyage at 1,024 dims by group: science .674, finance .569, German .823, law .822, long documents .889.
+- The fast small model loses where it matters to the owner: bekko a25m finance .479, law .777; EmbeddingGemma 2
+  finance .443.
+- **Decided (owner, 2026-12-18): voyage-4-nano at 1,024 dimensions.** Within noise of the best, 2.2 times its speed
+  (6), Apache-2.0. It is a Qwen3 that reads both ways: 12 layers, hidden size 1,024, a projection to 2,048, trained to
+  be cut to 1,024, 512 or 256 ([model card](https://huggingface.co/voyageai/voyage-4-nano)).
+- Not screened: models under non-commercial or gated licences, and models that need unreviewed custom code.
+
+## 3. Dimensions and codes
+
+The engine stores one sign bit and one 8-bit code per dimension: 9 bits. Fused nDCG@10 by dimensions kept:
+
+| Dims | voyage-4-nano | pplx 0.6b | arctic-l | Bytes per passage |
+|---|---|---|---|---|
+| 1,024 | .763 | .767 | .753 | 1,152 |
+| 512 | .756 | .763 | .750 | 576 |
+| 256 | .746 | .751 | .748 | 288 |
+
+- Candidates by sign bits (2,000), rescored by the 8-bit codes, ranked the same as exact vectors at every size, on
+  these small sets.
+- This agrees with 168 configurations on 38 tasks: 8-bit costs at most 1.5 points, one halving of dimensions is not
+  detectable, one-bit codes alone are significantly worse [2611.06859]; one-bit search keeps about 96% only with
+  rescoring ([Hugging Face](https://huggingface.co/blog/embedding-quantization)).
+
+## 4. Passage size and variants
+
+Six sets with long documents, voyage-4-nano at 1,024 dims. The text is the same for every cut (27.3 million tokens),
+so encoding time does not change with passage size; storage and scan do.
+
+| Words per passage (target) | 100 | 200 | 400 | 800 |
+|---|---|---|---|---|
+| Fused nDCG@10 | .804 | .806 | .802 | .794 |
+| Meaning alone, long sets (2,048 dims) | .827 | .810 | .780 | .749 |
+| Passages | 160k | 82k | 44k | 27k |
+| Tokens per passage | 172 | 335 | 623 | 1,011 |
+| Questions whose 4,000-character answer holds a relevant passage's text | 88% | 84% | 77% | 31% |
+| The same for 8,000 characters | 91% | 88% | 85% | 76% |
+
+- At equal storage, halving dimensions beats doubling passages: 200 words at 512 dims .799 (text in the answer 83%)
+  against 400 words at 1,024 dims .802 (77%).
+- Variants on the four long sets (meaning / fused): as cut .810 / .856; first line repeated as title .798 / .850;
+  15% overlap read by the model .811 / .856; late chunking over 4,096 tokens .775 / .844. None helps.
+- A heading joined to the block after it (built) cut 13-40% of the passages on titled sets and gained .006 on each
+  leg.
+- **Decided (owner, 2026-12-18): 200 words target, 400 at most, no overlap.**
+
+## 5. Fusion
+
+Each leg hands over its best 200 passages. Scores become z-scores within the leg (the word leg counts a zero for
+each passage that holds none of the words, up to 200) and are summed with weights words 1, meaning 2.
+
+- Equal weights: pplx .746, voyage .743, arctic .741. Weights 1:2: .767, .765, .753.
+- A weight fitted on held-out sets puts .67-.75 on meaning for the leading models; 1:2 is best or near best for all
+  14 models. The zeros add .001, never lose on a set, and repair the case of a single word candidate.
+
+## 6. Runtime
+
+Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
+
+| Route | voyage-4-nano | pplx 0.6b | arctic-l | bekko a25m |
+|---|---|---|---|---|
+| Engine today (candle, bf16) | 149k | 64k | 116k | 489k |
+| The same with two hand-fused kernels (prototype, needs `unsafe`) | 195k | 84k | | |
+| PyTorch, bf16 | 154k | 67k | 207k | 680k |
+| ONNX Runtime 1.32, CUDA provider, fp16 | 131k, NaN on real text | | 138k | |
+| **TensorRT 10.16, fp16** | **350k** | 177k | 259k | 1,312k |
+
+- **On real text** (4,000 passages in padded batches sorted by length): voyage 362k tokens/s = 1,140 passages/s,
+  cosine to PyTorch .99997 (lowest .99977); pplx 160k = 515 passages/s (lowest cosine .9955, not investigated).
+  The engine's runtime of today reaches 95k tokens/s on real text, about 300 passages/s.
+- **The recipe for Qwen3-family models,** whose values pass the range of 16-bit floats (voyage about 70,000 in the last
+  layer, pplx 305,000): divide the token embeddings and each layer's two output projections by 64 and each norm's
+  epsilon by 64 squared, which leaves a pre-norm model exactly unchanged (cosine 1.0000000 in 32 bits); build the
+  padding mask outside the model as a finite number; hold the norms in 32 bits. A plain fp16 build gives NaN, a
+  bf16 build drifts (cosine .96-.99).
+- **Where the time goes** in the engine today (voyage): rotary positions 25%, activation 8%, norms 5%, attention
+  core 11% (43% at 2,048 tokens); with its matrix products alone it would reach 295k tokens/s. Voyage needs 201
+  million multiply-adds a token, arctic-l 315, pplx 470, bekko 27. PyTorch's fastest matrix product ran at
+  160 TFLOPS in 16 bits; by the same count TensorRT runs the three larger models at 141-166, so that figure is no
+  ceiling.
+- An engine file is built in about 40 s and holds 696 MB; it was tested for 8 to 512 tokens a text.
+- **Decided (owner, 2026-12-18): TensorRT.** Not built into the engine yet.
+
+## 7. The engine end to end
+
+Commit c29e26e with voyage-4-nano on candle, the 12 sets through the HTTP door:
+
+- Quality: mean .757 against .767 for the same model, dimensions and cutter in the harness (the table of (2) was
+  made before headings joined their blocks). Eleven sets agree within about .01; on GerDaLIR 39 of 400 queries
+  exceed the engine's 2,000-character query limit.
+- A search: median 13-26 ms, 95th percentile 31-44 ms (sets of up to 25,000 passages).
+- A sync with the model: 270-735 passages/s, 75-80% of what the model does alone. A sync without a model:
+  33,000-58,000 passages/s, so the model is nearly the whole cost.
+- Gate: 698 tests, every line covered; word search equals the exhaustive reference scorer.
+
+## 8. Sizes
+
+Bytes per passage after a sync without a model, on samples of eight kinds of collection (20,000 records or 500
+files each):
+
+| Collection | Passages per document | Text | Word index | Catalog per document |
+|---|---|---|---|---|
+| Paper abstracts with many fields | 1.03 | 1,153 | 889 | 88 |
+| Paper abstracts with few fields | 1.00-1.08 | 923-961 | 463-745 | 90-95 |
+| Question and answer threads | 3.0-3.5 | 698-741 | 434-510 | 107-125 |
+| Court rulings, statutes | 10-16 | 563-626 | 455-523 | 107-131 |
+| Developer documentation | 10.7 | 454 | 307 | 125 |
+
+- The word index splits into dictionary 113-427, postings 235-289 and range heads 100-166 bytes per passage: on the
+  field-rich abstracts the dictionary is 48% of it.
+- The text is compressed one document at a time (LZ4) to .58-.74 of its size. Zstandard at level 3 in frames of
+  64 KiB across documents reaches .35, with a trained dictionary per document .31-.37.
+- Vectors add 1,152 bytes per passage at 1,024 dims (3).
+- The four tool definitions hold 4,194 characters, about 1,050 tokens; the server's instructions 274 characters.
+
+## 9. A reference knowledge base
+
+The knowledge base sift 4 is sized for, as sift 3 holds it: 79 million documents (45 million paper abstracts, 33 million
+question and answer threads, 1 million laws, rulings and developer documents), cut by sift 3 into 103 million
+passages of up to 3,000 characters. Estimated for sift 4 from the samples of (8), within about 10%:
+
+| | Now | With the changes of [storage.md](storage.md) |
+|---|---|---|
+| Passages | 135 million | the same |
+| Sources | about 190 GB | |
+| Text | 114 GB | about 60 GB |
+| Word index and catalogs | 90 GB | about 55 GB if 350 bytes a passage are reached [P] |
+| Vectors at 1,024 dims (512) | 156 GB (78 GB) | the same |
+| **Store** | **about 360 GB** | about 270 GB |
+
+Encoding takes about 33 hours at the measured 1,140 passages/s and more than five days at the 300 passages/s of the
+engine's runtime of today (arithmetic from (6)). The sign bits alone hold 17 GB.
+
+## 10. Carried over from sift 3
+
+Measured on its code on the same machine; only the numbers are reused.
+
+- Listing 94,367 files: 2.5 s with one thread and a second call per file, 0.35 s from directory entries in parallel.
+- A full scan of the one-bit codes of 46 million passages: 96 ms.
+- Plain 8-bit vectors found .962-.974 of the true neighbours, 16-bit floats .996.
+- A cross-encoder on 80 passages of up to 3,000 characters: 284 ms on the GPU, 27 s on a CPU; alone it scored .760
+  where the cosine scored .840 on scientific text.
+- One loop for tokenizing, batching, forward pass and writing left the GPU 80% busy.
+- Searches during a bulk run took 1.8-3.3 s against 0.4-0.8 s idle when bulk work yielded only inside a model call.
+
+## 11. Why Rust
+
+Decided by the owner on 2026-12-18 after the first engine. What it rests on: two binaries without an interpreter
+or a collector pause inside a deadline; a sync without a model at 33,000-58,000 passages/s on all cores and a
+search in 13-26 ms (7); vectors equal to the reference implementation's (1); a gate that holds every line under
+test and bans panics, unchecked indexing and `unsafe` in the engine.
+
+## 12. Not measured
+
+- Vector and word search beyond 25,000 passages a set; the store beyond samples; a first build at full size; 100
+  searches a second; a search while a sync runs at full load; what a killed sync costs to resume.
+- A query in one language against documents in another.
+- The model on a CPU, on other GPUs than the one above, and texts longer than 512 tokens on TensorRT.
+- TensorRT inside the engine, and the tokenizer's share of a sync at that speed.
+- Any agent solving tasks through the four calls: the interface rests on cited studies and on the owner's use of
+  sift 3.
+- Inflections and compounds for German words, a ranking model, and the optional parts of
+  [scope.md](scope.md).

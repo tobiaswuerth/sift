@@ -1,0 +1,91 @@
+# Interface
+
+One typed request model with three encodings, the doors: command line, HTTP and MCP. Marks as in
+[README.md](README.md).
+
+## 1. The calls
+
+| Call | Does | Inputs | State |
+|---|---|---|---|
+| `search` | Locates the spans that answer a query, by words and meaning together | `query`: one phrasing or up to 20; `where`; `collections`; `size` | Built |
+| `read` | Returns exactly the lines asked for, a document's outline, or the lines that hold a text | `pointers`: up to 20; `outline`; `find`; `size` | Built |
+| `collections` | Orients: each collection's source, size, fields with their kinds and common values, and how far meaning is encoded | | Built |
+| `sync` | Brings collections in line with their sources and reports what changed | `collections`; `wait` for words, meaning or nothing, at most 24 hours | Built |
+
+An agent sees these four and nothing else: sift 3 offered five tools with 40 inputs, sift 4 offers four with 10.
+Shorter tool lists are chosen from more reliably (93.1% against 87.1% [2605.24660]), and the gain of a
+locate-and-read interface lies in the interface itself [2608.06305]. Adding, removing, the model, the doors,
+`status`, `serve` and `stop` are the operator's and exist on the command line only.
+
+Required and not built:
+
+| Addition | Why |
+|---|---|
+| `search` with `compact`: hits by address, title and heading path, without text | A survey of 40 candidates fits one answer. Today a 4,000-character answer holds two or three spans and lists the rest as bare addresses that cannot be judged |
+| `fields` on `search` and `read`: the named fields of each document | A date, an author, an address or a version to cite [W2143552639]; today no answer carries a field |
+| The definitions say what the calls do with their input | `search` does not name its limits (2) and `collections` does not show that it answers the fields, so an agent learns neither |
+| A phrasing longer than 2,000 characters is accepted | A pasted paragraph is a query: 39 of 400 legal questions were refused [M 7] |
+| Empty parts of an answer are left out | `"partial": null` and empty lists cost tokens in every answer |
+
+## 2. The query
+
+One string, as agents already write searches [2602.05975]:
+
+- Bare words rank passages by how many of them they hold and how rare those are; by meaning the phrasing is read
+  whole.
+- `"quoted words"` must occur in that order, `-word` must not occur, `prefix*` finds words that start so.
+- `where` is an expression over a document's fields: `year >= 2024 and (tags = ml or tags = nlp) and not draft`.
+- Several phrasings may restate one need or ask different things; they are encoded as one batch and answered
+  together.
+- Limits today: the first 64 words of a phrasing count as words; `OR` and `AND` are read as nothing (a real OR is
+  O3 in [scope.md](scope.md)); only single words can be left out, not quoted text.
+- Every error names the input at fault and what would be valid.
+
+A document's address is `collection/path`, a record's `collection/path#key`, where the key is the record's id or,
+without one, its line; `:first-last` adds lines. A record is replaced by writing its file again: the same id in
+two files is two documents.
+
+## 3. The answer
+
+```json
+{"partial": "meaning covers 62% of the passages",
+ "absent": {"delegatoin": "delegation"},
+ "hits": [{"at": "handbook/it/vpn.md:41-67", "under": "VPN access > Windows", "for": [0],
+           "copies": ["archive/2025/vpn.md"], "text": "..."}],
+ "omitted": {"size": ["hr/travel.md:8-40"], "more": 3}}
+```
+
+| Rule | Detail | Standing, state |
+|---|---|---|
+| Signals first | `partial` says what the answer lacks and why: a deadline, passages not yet encoded, a collection or engine that did not answer. `absent` names query words and quoted texts no passage holds, with the nearest indexed word. Both precede the hits, because harnesses cut at the end [2610.36114] | Cited, built |
+| Spans, not passages | Adjacent passages of a document merge into one span with its heading path; `at` is the address `read` takes | Built |
+| A stated size | `size` in characters caps the whole answer, default 4,000: at 200 words a passage, 84% of questions get a relevant passage's text within it [M 4]. Spans enter best first, by turns among the phrasings, one per document before any second; what does not fit is listed as addresses, then counted. No line is cut | Measured, built |
+| One answer for several phrasings | A span found for several appears once and names them in `for` | Built |
+| Copies | Documents with equal contents are one hit that lists the other paths; diverse sources help, copies do not [2608.13956] | Cited, built |
+| No scores | The order is the ranking; a score compares nothing across calls | Built |
+| `read` | Exactly the lines asked for; `outline`: headings with their line ranges; `find`: the lines that hold a text. Past `size` it stops at a line and names the rest | Cited, built |
+
+Optional, each decided by the agent test (O1 in [scope.md](scope.md)): a sentence, or a mark on hits that hold none
+of the query's words, where an answer is weak; ending the list where scores fall; spans the caller names as seen
+coming back as addresses; plain lines instead of JSON.
+
+## 4. Tokens
+
+| Part | Costs | Rule |
+|---|---|---|
+| Tool definitions | About 1,050 tokens for all four [M 8]; target under 1,000 | Purpose first, then limits, then one example answer: compact descriptions keep reliability [2602.14878], and a stated return shape moved success by up to 39.5 points for tools offered as code stubs [2611.19123] |
+| Server instructions | 274 characters | When to search, how to cite |
+| An answer | At most `size`; 4,000 characters are about 1,000 tokens | The caller sets the budget; nothing is cut silently |
+| Notation | JSON with short keys | Token-saving notations lose 9-14 points of accuracy [2605.29676]; a schema is tested with real calls before it changes, since success moved from 0 to 97% by schema alone [2609.34971] |
+
+## 5. One server
+
+| Part | Rule | State |
+|---|---|---|
+| One engine per home | One process owns the home and its stores under a lock and opens a door on loopback; its address and token lie in a file only the owner reads. Every `sift` command, every `sift mcp` and every HTTP client is a client of that engine | Built |
+| Started by the first call | The first call starts `sift serve` as a process of its own; it serves every later call and ends after an idle hour [P], never during a sync, or by `sift stop`. Build servers work so: the client starts the server when none runs, and it stops when idle ([Bazel](https://bazel.build/run/client-server)) | Required, not built: today the first caller becomes the engine inside its own process; when it exits, a sync in it ends and the next caller loads the model again |
+| Cold start | Words answer at once; meaning joins when the model is loaded, and until then `partial` says so | Built |
+| Unattended | Nothing runs between calls: the system's scheduler calls `sift sync`, and a sync that was killed is picked up by the next one | Built |
+| MCP | `sift mcp` speaks MCP over standard input and output and forwards each call, up to 16 at once | Built |
+| HTTP | The same calls under `/v1/` with a bearer token; a second door on a network address on request | Built |
+| On a network | One token per door and plain HTTP today: a trusted network only. R10 of [scope.md](scope.md) comes before any other use | Not built |

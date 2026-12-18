@@ -1,0 +1,86 @@
+# Engine
+
+Processes, scheduling, the model runtime, hardware, and what crosses machines. Marks as in
+[README.md](README.md).
+
+## 1. Shape
+
+Two binaries in Rust [M 11]: `sift` is the engine, its command line and its doors; `sift-model` is a model worker.
+One engine process owns a home. Crates are layers, each depending only on earlier ones, enforced by the gate:
+`core` (no I/O), `store`, `index`, `sched`, `proto`, `model`, `infer`, `encode`, `sync`, `search`, `serve`, `cli`.
+
+## 2. One pool
+
+| Rule | Standing, state | Evidence |
+|---|---|---|
+| All CPU work runs on one pool with as many threads as cores | Required, built | A sync without a model: 33,000-58,000 passages/s [M 7] |
+| A sync is a chain of stages with bounded queues between them; a free thread takes the stage furthest downstream that has input and room. So the slowest stage draws the threads, and nobody sets a parallelism | Built | One loop for all stages left the GPU 80% busy in sift 3 [M 10] |
+| Batches are cut by tokens from a window sorted by length, not by count | Cited, built | Batching from measured timings raised throughput by 26-47% [W7147250517] |
+| A search runs ahead of bulk work: on the pool by deadline, on the worker ahead of any queued batch | Required, partly | Searches took 1.8-3.3 s when bulk yielded only inside a model call [M 10]; under full load it is not measured |
+| A bulk batch on the GPU is capped at 25 ms [P] from a timing table | Required, not built | Feeding the GPU only while no request waits holds latency within a few percent of running alone [2611.25091] |
+| The feed keeps the GPU 95% busy | Required, not built | A sync reaches 75-80% of the model alone [M 7] |
+
+## 3. Sync
+
+```
+list > diff > read and hash > convert > cut > index words > publish > tokenize > batch > encode > attach > publish
+```
+
+- A file whose size and change time are unchanged is not read again; of a file read, only the content hash decides
+  whether anything changed.
+- Text is found by its words after the first publish and by meaning as its encodings attach, part by part.
+- Sync keeps no memory of jobs: stopping, killing or doubling it changes nothing about what is missing. A kill
+  costs time only: record files whose sync did not finish are read again, though not derived again.
+- Markdown, text and JSON Lines are read inside the engine; anything else is converted before (O7).
+- Today a sync runs in three phases, each over the whole collection: words, then meaning, then merges. Within
+  meaning the smallest segment is encoded first, so a file that just changed is found before a backlog goes on.
+  Required: merges run during the sync ([storage.md](storage.md) 2).
+
+## 4. The model
+
+| Part | Rule | State |
+|---|---|---|
+| Worker | A process of its own that receives token ids and returns vectors, over any byte stream; it never sees text. A worker that does not answer is ended and started anew | Built |
+| Runtime on an NVIDIA GPU | A TensorRT engine in 16-bit floats, built from the model package on first use per GPU and cached: 2.35 times the engine's runtime of today, with vectors equal to the original's [M 6] | Decided, not built |
+| Runtime elsewhere | The forward passes written in the engine on candle, on CUDA or a CPU | Built; not measured on a CPU |
+| Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. A tool that runs at development time applies the recipe of [M 6] and admits a package only if its vectors match the original's. Python lives only in that tool | Partly: the engine reads the model's published folder today |
+
+**How TensorRT is bound** is open until tested:
+
+| Route | For | Against |
+|---|---|---|
+| ONNX Runtime through the `ort` crate, TensorRT as its provider | No `unsafe` in sift; the same runtime also runs CPUs and other vendors' GPUs, so the forward passes written in the engine and the tensor library could go | The crate is a release candidate (2.0.0-rc.13); a plain 16-bit build through this provider gave NaN before the recipe [M 6], and whether it can hold the norms in 32 bits is not tested |
+| An own thin binding to TensorRT | Exactly the measured route | `unsafe` in one crate and NVIDIA's SDK at build time, both to be approved; NVIDIA only, so candle stays for everything else |
+
+The test: the recipe's model through the first route on real text. If it reaches 350,000 tokens/s with equal
+vectors, the first route is taken.
+
+## 5. Hardware
+
+| Machine | Words | Meaning | State |
+|---|---|---|---|
+| One NVIDIA GPU | All cores | TensorRT: 1,140 passages/s [M 6] | Runtime pending |
+| Several GPUs or machines | All cores | One worker per GPU on one queue | O4 |
+| No GPU | All cores | A remote worker; or a small model on the CPU, such as bekko a25m: 27 million multiply-adds a token against 201 [M 6] and .736 fused [M 2]; its family's smallest model was the fastest on a CPU in its authors' comparison [2607.25180] | Remote worker built; CPU speed not measured |
+| Apple GPU | All cores | Through the runtime's provider | Not built |
+
+A collection is encoded by one model: vectors of different models cannot be mixed.
+
+## 6. Across machines
+
+| Part | Rule | State |
+|---|---|---|
+| Remote worker | `sift-model` listens on an address with a token and serves one engine at a time (several: O4); the engine tokenizes and sends ids. Token ids are text to whoever holds the tokenizer | Built |
+| Remote collection | A home adds a collection of another engine by address, token and name; it is searched and read with the local ones and merged by turns ([retrieval.md](retrieval.md)); a call is passed on at most 64 times | Built |
+| Trust | A token and plain TCP or HTTP: a trusted network only. TLS and tokens that name what they may reach and can be withdrawn are R10 of [scope.md](scope.md) | Not built |
+
+## 7. Failure
+
+- A derived file is named by what it holds; a failed or killed step is found missing by the next sync.
+- A file that cannot be read is a catalog row with its reason, tried again when the file changes.
+- A worker silent for ten minutes or with a broken link is ended and started at the next call; one that could not
+  start is tried again after thirty seconds.
+- Every wait has a deadline and every queue a bound. A deadline is checked before each read; a read in flight is
+  not interrupted.
+- Not built: a damaged file costing only its segment, and a check of free space before a merge
+  ([storage.md](storage.md) 2).

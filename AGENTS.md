@@ -1,7 +1,8 @@
 # sift 4
 
-The engine of sift 4, built from the concept `2026-12-17-sift-v4-concept.md`: a store of immutable segments under
-manifests, one pool that balances the stages of a sync, exact word search, and a command line over them.
+The engine of sift 4: a store of immutable segments under manifests, one pool that balances the stages of a sync,
+search by exact words and by meaning, and a command line, an HTTP and an MCP door over them. Its concept is
+[docs/README.md](docs/README.md): what it must do, the design, the evidence and the order of work.
 
 ## Gate
 
@@ -33,6 +34,11 @@ collections), `cli`. The GPU worker is built inside the Visual Studio build envi
 - The owner, 2026-12-17: the licences ISC and Zlib are allowed and nine crates may appear in two versions
   (`deny.toml`), as the tensor library's and the tokenizer's trees need.
 - The owner, 2026-12-17: tests may be written by cheaper models (Sonnet) and are reviewed before they are committed.
+- The owner, 2026-12-18: Rust stays. sift 4 serves five musts (`docs/README.md`); what sift 3 held beyond them is
+  left out unless a test named in `docs/scope.md` admits it. The concept lives in `docs/` and replaces the concept of
+  2026-12-17.
+- The owner, 2026-12-18: the model is voyage-4-nano at 1,024 dimensions, run through TensorRT on NVIDIA GPUs;
+  passages aim at 200 words and hold 400 at most (`docs/evidence.md`).
 - Pending the owner's approval: the lints `missing_errors_doc` and `missing_panics_doc` are off (`Cargo.toml`), as
   they demand a doc comment on every public function.
 - Known limit, to be lifted together with merges: a snapshot holds the whole catalog and every content's hash in

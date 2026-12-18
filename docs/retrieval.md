@@ -1,0 +1,69 @@
+# Retrieval
+
+How a search finds its spans. Marks as in [README.md](README.md).
+
+## 1. A search
+
+| Step | What happens | Budget at 10^8 passages [P] |
+|---|---|---|
+| Enter | Parse into a typed request; pin one manifest per collection | 1 ms |
+| Constrain | Quoted text, negations and `where` become one filter per segment | 3 ms |
+| Encode | All phrasings as one batch on the model worker, ahead of any bulk batch and within half the time left | 10 ms |
+| Gather | Both legs side by side over all segments; each hands over its best 200 passages | 15 ms |
+| Fuse | Weighted sum of each leg's z-scores (5) | 3 ms |
+| Assemble | Collapse copies, merge spans, fill the size, read only those text frames | 5 ms |
+| Slack | What bulk work in flight can cost | 25 ms |
+
+Today the whole takes 13-26 ms at the median and 31-44 ms at the 95th percentile on sets of up to 25,000 passages
+[M 7]; nothing is measured at scale [M 12]. Every step checks the deadline and hands on its best so far, and
+`partial` says where an answer was cut.
+
+## 2. Passages
+
+| Rule | Standing, state | Evidence |
+|---|---|---|
+| A passage is a run of blocks of about 200 words, 400 at most; a heading stays with the block after it | Measured, built | 100 to 400 words rank alike (.802-.806), and smaller passages put more usable text into an answer [M 4]; no single size suits all sets [2505.21700] |
+| Passages partition the text: no overlap, no repeated titles | Measured, built | Neither helped [M 4] |
+| Cuts follow the document's structure, never a count from its start | Cited, built | Structure-based cuts beat model-guided ones for search across a corpus [2602.16974]; a pre-registered study advises cutting at headings [2603.23533] |
+| The model reads the heading path with the passage | Cited, built | A free heading path matched a generated context line under a strong retriever [2603.23533] |
+
+## 3. Words
+
+| Rule | Standing, state | Evidence |
+|---|---|---|
+| The index holds what the text says: Unicode words, case-folded, without accents; quoted text, names and identifiers match exactly | Cited, built | Lexical search is the strongest scalable default, and agents write keyword queries [2607.26497, 2602.05975] |
+| A posting holds an 8-bit impact that depends on the passage alone; a word's rarity is counted at query time over the passages searched | Cited, built | Impacts free of collection statistics allow an index written in one pass [W164060832] |
+| Lists carry a maximum per range of 128 rows; ranges are visited best bound first until none can enter the result, which equals scoring every passage | Cited, built; equality tested | Block-max pruning [W1980344365]; the gate compares it with the exhaustive reference [M 7]. It saves scoring, not reading: whole lists are read today ([storage.md](storage.md) 2) |
+| A document's fields are terms; `where` is a filter over them | Built; costly | Dictionary 48% of the index on field-rich records, and a range enumerates terms [M 8]; [storage.md](storage.md) 2 |
+| Quoted text is checked against the text of the passages that hold its words, at most 20,000 a segment, else `partial` | Built | Positions in the index would lift the bound: Optional, if the bound is met in use |
+| Inflections and compounds found at query time, at lower weight | Optional (O5), not built | Query-time expansion recalled more than stemming the index [W79758414]; the meaning leg already covers word forms |
+| Rows ordered by shared words when a segment is written | Optional, not built | Tighter bounds and smaller lists for slower builds [1602.08820, W3152671171]; first measure the postings a search scores |
+
+## 4. Vectors
+
+| Rule | Standing, state | Evidence |
+|---|---|---|
+| voyage-4-nano, 1,024 of its 2,048 dimensions; 512 where storage decides, once a collection can be set so | Measured, built on the engine's runtime of today | [M 2, 3]; no setting exists yet |
+| A row stores one sign bit and one 8-bit code per dimension; candidates are found by the sign bits and ranked by the codes | Measured on small sets, built | Equal to exact vectors [M 3]; 8-bit costs at most 1.5 points, one bit alone is significantly worse [2611.06859] |
+| Today every search scans every sign bit and ranks 1,600 candidates per vector file by codes read one at a time | Falls short at scale | 17 GB of sign bits for the reference knowledge base [M 9]; 46 million codes took 96 ms in memory [M 10] |
+| Rows grouped into clusters per segment; a search reads the nearest clusters only, within one budget | Required, not built | [storage.md](storage.md) 2 |
+| The engine tokenizes; the worker receives token ids and returns vectors | Built | Nothing a passage spells becomes a control token |
+
+## 5. Fusion
+
+Each leg's scores become z-scores within the leg and are summed with weights words 1, meaning 2; the word leg
+counts a zero for every passage of its 200 that holds none of the words [M 5].
+
+- A weighted sum of scores beats rank fusion in and out of domain and needs few examples to tune [2210.11934]; here
+  1:2 was best or near best for all 14 models [M 5].
+- Even the best fusion ranks below its better leg on 13-48% of queries, while winning on average on every corpus
+  [2610.30612]. sift accepts that for one query string without modes.
+- A ranking model after fusion is Optional (O8 in [scope.md](scope.md)).
+- Weights and z-scores were fitted on sets of up to 25,000 passages [M 1]; they are checked again on the reference
+  knowledge base.
+
+## 6. Several collections, several engines
+
+- The collections of one engine that a search names are searched as one corpus: one filter, one ranking.
+- Collections of other engines are asked in parallel and their answers merged by turns, because scores of
+  separate engines cannot be compared [W2023624732]. Each answer keeps its own signals.
