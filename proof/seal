@@ -1,7 +1,7 @@
 a246788a325b5421 .cargo/config.toml
 2e4cee41d2d47c81 .claude/settings.local.json
 ca4a11b17de1e84a .config/nextest.toml
-b968ad8cab3677e4 AGENTS.md
+db0c6c4520569294 AGENTS.md
 b860b6b27029b2a6 Cargo.toml
 e6834e73679f2d23 clippy.toml
 3376559de5e11357 deny.toml

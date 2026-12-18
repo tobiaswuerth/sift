@@ -101,6 +101,29 @@ dead names and duplicates, the `structure` step fails on:
 Tests never use the home of the environment: cargo sets `SIFT4_HOME` to `target/guard-home` (`.cargo/config.toml`),
 and the `tests` step fails if that folder appears.
 
+## Style
+
+Code reads as plain prose about the domain. Names are ordinary words of the problem, never abbreviations or
+type tags: a type or a value is a noun (section, packer, progress), a function that acts is a verb (begin,
+flush, publish), one that returns a value is named by what it returns, often an adjective or a past form
+(packed, fresh, behind). A name says what something is for, not how it is built. Every number that
+means something is a named constant with its unit visible in its value (`64 << 10`, `Duration::from_secs(30)`);
+limits, depths and deadlines live as constants beside the code they bound.
+
+Functions are short and do one thing; the happy path runs straight down, and the other paths leave early through
+`?`, `let ... else` and early returns rather than nested blocks. Iterator chains and the combinators of options
+and results (`map_or`, `filter`, `ok_or_else`) replace loops that only collect or test. State sits in structs
+with private fields, built by a constructor and changed by methods that keep it valid; closed choices are enums,
+variation is data in tables, and a trait appears only where a seam is real (a file, a clock, a model). Numbers
+change width only through checked helpers, never `as`; time comes from an injected clock, every wait has a
+deadline, every queue a bound.
+
+Errors carry their cause and are passed on; the text that reaches a person is made at the edge and says, in one
+plain sentence, what happened and what to do. Modules hold one responsibility, imports run from the standard
+library through foreign crates to the crate's own, and nothing is written twice: a second use moves the logic
+into one function that both call. Prefer the simple, explicit form an experienced reader expects over a clever
+one, and leave a file more consistent than you found it.
+
 ## Working as a sub-agent
 
 These hold for every agent that is given a task here by another agent.
