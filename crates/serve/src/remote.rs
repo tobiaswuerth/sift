@@ -56,7 +56,11 @@ pub(crate) fn answered(name: &str, remote: &Remote, called: Option<Result<Vec<u8
 }
 
 pub(crate) fn merged(answers: Vec<Answer>, size: usize) -> Answer {
-    if answers.len() == 1 {
+    // One answer within its size is kept whole, with its timings; any other is placed anew, so that a remote engine
+    // that ignores the size cannot widen the answer.
+    if let [one] = answers.as_slice()
+        && one.cost() <= size
+    {
         return answers.into_iter().next().unwrap_or_default();
     }
     let mut merged = Answer::default();

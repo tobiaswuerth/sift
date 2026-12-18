@@ -179,3 +179,19 @@ fn a_closing_host_answers_the_calls_it_has_taken_before_it_is_gone() -> Tested {
     assert!(waited >= Duration::from_millis(300), "the host closed after {waited:?}, before its call was answered");
     Ok(())
 }
+
+#[test]
+fn a_remote_that_ignores_the_size_is_cut_to_it() -> Tested {
+    let text = "w".repeat(3_000);
+    let hits: Vec<String> = (0..10)
+        .map(|number| format!(r#"{{"at": "alpha/{number}.md:1-1", "under": "", "for": [0], "text": "{text}"}}"#))
+        .collect();
+    let body = format!(r#"{{"partial": null, "hits": [{}], "omitted": {{"size": [], "more": 0}}}}"#, hits.join(", "));
+    let wide = Fixed::start(vec![route("/v1/search", 200, &body)])?;
+    let site = Site::new()?;
+    let engine = facing(&site, remote(&wide.address), Duration::from_secs(30))?;
+    let found = search(&engine, &["one"], &[], 4_000)?;
+    assert!(found.cost() <= 4_000, "{} of 4000", found.cost());
+    assert_eq!((found.hits.len(), found.left_out.len()), (1, 9));
+    Ok(())
+}

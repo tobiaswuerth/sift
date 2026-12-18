@@ -40,6 +40,15 @@ pub struct Hit {
     pub phrasings: Vec<u32>,
 }
 
+impl Hit {
+    /// What the hit costs of an answer's size when its text is shown.
+    #[must_use]
+    pub fn cost(&self) -> usize {
+        let copies: usize = self.copies.iter().map(String::len).sum();
+        self.at.len() + self.under.len() + self.text.len() + copies
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answer {
     pub absent: Vec<(String, Option<String>)>,
@@ -51,9 +60,14 @@ pub struct Answer {
 }
 
 impl Answer {
+    /// What the answer costs of its size: its hits with their text and its pointers.
+    #[must_use]
+    pub fn cost(&self) -> usize {
+        self.hits.iter().map(Hit::cost).sum::<usize>() + self.left_out.iter().map(String::len).sum::<usize>()
+    }
+
     pub fn place(&mut self, budget: &mut usize, hit: Hit) {
-        let copies: usize = hit.copies.iter().map(String::len).sum();
-        let cost = hit.at.len() + hit.under.len() + hit.text.len() + copies;
+        let cost = hit.cost();
         if !hit.text.is_empty() && cost <= *budget {
             *budget -= cost;
             self.hits.push(hit);
