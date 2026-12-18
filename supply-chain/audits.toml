@@ -1,7 +1,185 @@
 
 # cargo-vet audits file
 
-[audits]
+[[audits.allocator-api2]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.2.21 -> 0.2.22"
+notes = "One expression inside an existing unsafe block takes an explicit reference; manifest reordered."
+
+[[audits.arrayvec]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.7.6 -> 0.7.9"
+notes = "extend_from_iter writes the length back through a drop guard; Clone copies whole arrays only for types without drop; IntoIter::as_slice avoids a slice over moved-out items."
+
+[[audits.bitflags]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "2.11.1 -> 2.13.2"
+notes = "Macro and iterator additions; no unsafe."
+
+[[audits.bytemuck]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.22.0 -> 1.25.2"
+notes = "Marker-trait impls for arrays and function pointers, Error impls behind a feature."
+
+[[audits.bytemuck_derive]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.9.3 -> 1.12.1"
+notes = "Derive macro moved to syn 3, more NoUninit and Pod derives; token manipulation only."
+
+[[audits.castaway]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.2.2 -> 0.2.4"
+notes = "The unsafe changes were read twice. no_std support, tuple LifetimeFree impls, and a type comparison through TypeId with a lifetime-erasing transmute of a PhantomData trait object (the technique of the typeid crate), plus a size assertion against an LLVM miscompile."
+
+[[audits.cfg-if]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.0.4 -> 1.0.5"
+notes = "A deprecation note and CI versions; no code change."
+
+[[audits.cpufeatures]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.3.1 -> 0.2.17"
+notes = "The older 0.2 line: plain CPU feature detection."
+
+[[audits.crypto-common]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.1.6 -> 0.1.7"
+notes = "Only the manifest: generic-array pinned exactly."
+
+[[audits.darling_macro]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.13.4"
+notes = "A procedural macro that only forwards derives to darling_core."
+
+[[audits.derive_builder_macro]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.20.2"
+notes = "One derive that parses with syn and calls derive_builder_core."
+
+[[audits.either]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.16.0 -> 1.19.0"
+notes = "Predicates, Extend and FromIterator for pairs, formatting impls; no unsafe."
+
+[[audits.env_home]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.0"
+notes = "Reads HOME or USERPROFILE and nothing else; no unsafe, build script or dependency."
+
+[[audits.fastrand]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "2.3.0 -> 2.5.0"
+notes = "Inclusive float ranges, a const seed constructor, getrandom 0.4 API; no unsafe."
+
+[[audits.glob]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.3.3 -> 0.3.4"
+notes = "Caches file names for sorting, adds a conversion into io::Error; no unsafe."
+
+[[audits.half]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "2.5.0 -> 2.7.1"
+notes = "Transmutes replaced by zerocopy's checked macros, NaN handling of min and max fixed."
+
+[[audits.indexmap]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "2.14.0 -> 2.15.0"
+notes = "Selection and splitting helpers; get_disjoint_mut checks bounds and duplicates before creating references."
+
+[[audits.libloading]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.9.0 -> 0.9.1"
+notes = "New target conditions, portable OsStr encoding, the musl link name; prebuilt test DLLs removed; no new unsafe."
+
+[[audits.log]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.4.29 -> 0.4.35"
+notes = "An alloc feature, static keys, ToValue for network types; no unsafe."
+
+[[audits.mimalloc]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.1.37 -> 0.1.52"
+notes = "The Rust wrapper always calls the aligned allocation functions; the C library is libmimalloc-sys, audited apart."
+
+[[audits.rand]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.9.4 -> 0.9.5"
+notes = "A deserialisation check for UniformChar (soundness fix) and a crate-private helper; no unsafe."
+
+[[audits.raw-cpuid]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "11.5.0 -> 11.6.0"
+notes = "More CPUID leaves and vendor names; no unsafe added."
+
+[[audits.stable_deref_trait]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.2.0 -> 1.2.1"
+notes = "The unsafe changes were read twice. StableDeref for Cow over str, slices, Path, CStr and OsStr: both the borrowed and the owned target stay put when the Cow moves; Arc and Rc impls limited to targets with pointer atomics."
+
+[[audits.synstructure]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.13.2 -> 0.14.0"
+notes = "Procedural-macro helper moved to syn 3; no file, environment, process or network use."
+
+[[audits.version_check]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.9.4 -> 0.9.5"
+notes = "Documentation only; it still runs `rustc --version`, its purpose."
+
+[[audits.yoke]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.8.0 -> 0.8.4"
+notes = "The unsafe changes were read twice. Send and Sync bounds of CartableOptionPointer corrected (they were swapped); map_with_cart and its variants repeat the safety argument of attach_to_cart; transmutes replaced by equivalent pointer casts; replace_cart leaks the yokeable if its closure panics."
+
+[[audits.zerofrom]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.1.6 -> 0.1.8"
+notes = "Metadata and lint configuration; no behaviour change."
+
+[[audits.zerofrom-derive]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.1.6 -> 0.1.8"
+notes = "Derive macro moved to syn 3; token manipulation only."
+
+[[audits.zeroize]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.9.1 -> 1.9.2"
+notes = "The unsafe changes were read twice. Bulk zeroing writes every byte with write_bytes before a slice over them exists, then an optimisation barrier; volatile writes on other targets."
+
+[[audits.zeroize_derive]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "1.4.2 -> 1.5.0"
+notes = "Edition 2024, formatting clean-ups, an allow on generated code."
 
 [[trusted.aho-corasick]]
 criteria = "safe-to-deploy"

@@ -14,17 +14,17 @@ ignore = true
 
 [bans]
 multiple-versions = "deny"
-# The owner, 2026-12-17: the tensor library's and the tokenizer's dependency trees hold these in two versions.
+# The owner, 2026-12-17: these come in a second version through the trees named in each reason.
 skip = [
-    { crate = "cpufeatures@0.2.17", reason = "second version in the tensor library's tree" },
-    { crate = "getrandom@0.3.4", reason = "second version in the tensor library's tree" },
-    { crate = "hashbrown@0.16.1", reason = "second version in the tensor library's tree" },
-    { crate = "r-efi@5.3.0", reason = "second version in the tensor library's tree" },
-    { crate = "syn@2.0.119", reason = "second version in the tensor library's tree" },
-    { crate = "thiserror@1.0.69", reason = "second version in the tensor library's tree" },
-    { crate = "thiserror-impl@1.0.69", reason = "second version in the tensor library's tree" },
-    { crate = "windows-link@0.2.1", reason = "second version in the tensor library's tree" },
-    { crate = "windows-sys@0.61.2", reason = "second version in the tensor library's tree" },
+    { crate = "cpufeatures@0.2.17", reason = "sha2 of cudaforge, the CUDA build of the tensor library" },
+    { crate = "getrandom@0.3.4", reason = "rand 0.9 and the tokenizer" },
+    { crate = "hashbrown@0.16.1", reason = "safetensors of the tensor library" },
+    { crate = "r-efi@5.3.0", reason = "getrandom 0.3 of rand 0.9 and the tokenizer" },
+    { crate = "syn@2.0.119", reason = "the tokenizer's derive macros (derive_builder, darling, monostate) and zerocopy-derive" },
+    { crate = "thiserror@1.0.69", reason = "sysctl of gemm-common, the tensor library's matrix kernels" },
+    { crate = "thiserror-impl@1.0.69", reason = "sysctl of gemm-common, the tensor library's matrix kernels" },
+    { crate = "windows-link@0.2.1", reason = "windows-sys 0.61 of tempfile and walkdir" },
+    { crate = "windows-sys@0.61.2", reason = "tempfile and walkdir" },
 ]
 wildcards = "deny"
 allow-wildcard-paths = true

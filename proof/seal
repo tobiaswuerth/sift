@@ -4,13 +4,13 @@ ca4a11b17de1e84a .config/nextest.toml
 f52bf5b71c99eb86 AGENTS.md
 b860b6b27029b2a6 Cargo.toml
 e6834e73679f2d23 clippy.toml
-3376559de5e11357 deny.toml
+d9a1dd7b129cae2d deny.toml
 bb04d7333613f380 hooks/pre-commit
 a5ead47f5faa56fb rust-toolchain.toml
 33c260fd5a454771 rustfmt.toml
-e4225f4dbe051d30 supply-chain/audits.toml
-6a8a2624680adcfe supply-chain/config.toml
-866a434d07e5d721 supply-chain/imports.lock
+6928c2ceaafa5271 supply-chain/audits.toml
+ca0990fcaace8031 supply-chain/config.toml
+65c0b9cb5852f3bb supply-chain/imports.lock
 1cd7f869f9dc3c4a xtask/Cargo.toml
 3f7e62c416e8e915 xtask/src/allowed.rs
 58b0f015f988f6ef xtask/src/api.rs
