@@ -50,8 +50,11 @@ pub struct Converted {
 
 impl Converted {
     #[must_use]
+    /// Lays out a text by lines. Every byte-order mark at its start and every carriage return before a line feed is
+    /// dropped, so that laying out a text again from its own lines, as a merge does, changes nothing.
     pub fn laid(text: &str) -> Self {
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text).replace("\r\n", "\n");
+        let lines = text.trim_start_matches('\u{feff}').split('\n').map(|line| line.trim_end_matches('\r'));
+        let text = lines.collect::<Vec<_>>().join("\n");
         let after = text.bytes().enumerate().filter(|(_, byte)| *byte == b'\n').map(|(place, _)| place + 1);
         let starts = [0].into_iter().chain(after).filter(|start| *start < text.len()).map(thin).collect();
         Self { text, starts, blocks: Vec::new() }

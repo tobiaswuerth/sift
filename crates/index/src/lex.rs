@@ -11,7 +11,8 @@ pub const RANGE: u32 = 128;
 /// The version of the rules that derive a segment's rows from its contents: how text becomes terms
 /// (`sift_core::words`) and where each passage lies. A store records the version its rows were derived by; one derived
 /// by other rules is derived again from its sources. 2: a passage records where it starts and ends inside its lines.
-pub const RULES: u64 = 2;
+/// 3: every carriage return before a line feed is dropped, and every byte-order mark at a text's start.
+pub const RULES: u64 = 3;
 
 pub struct Row {
     pub place: Place,

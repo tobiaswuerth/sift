@@ -1,5 +1,5 @@
 use sift_core::markup::{markdown, plain, titled};
-use sift_core::num::at;
+use sift_core::num::{at, far};
 use sift_core::passages::{Passage, Policy, cut};
 use sift_core::text::{Block, Converted, Kind, path, paths, told};
 use sift_core::words::terms;
@@ -185,4 +185,23 @@ fn the_paths_of_many_lines_in_any_order_agree_with_each_line_alone() {
     let alone: Vec<Vec<&str>> = lines.iter().map(|line| path(headings.iter().copied(), *line)).collect();
     assert_eq!(paths(headings.iter().copied(), &lines), alone);
     assert_eq!(paths(headings.iter().copied(), &[]), Vec::<Vec<&str>>::new());
+}
+
+fn lines_of(converted: &Converted) -> Vec<String> {
+    converted.text().split('\n').take(at(converted.lines())).map(str::to_owned).collect()
+}
+
+#[test]
+fn laying_out_a_text_again_from_its_own_lines_changes_nothing() {
+    let pieces = ["a", "ä", " ", "\n", "\r", "\r\n", "\u{feff}", "word"];
+    let mut seeded = Seeded::new(23);
+    for _ in 0..500 {
+        let length = seeded.below(12);
+        let text: String = (0..length).filter_map(|_| pieces.get(far(seeded.below(8)))).copied().collect();
+        let once = Converted::laid(&text);
+        let lines = lines_of(&once);
+        let again: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();
+        assert_eq!(lines_of(&Converted::laid(&again)), lines, "{text:?}");
+        assert_eq!(Converted::laid(once.text()).text(), once.text(), "{text:?}");
+    }
 }
