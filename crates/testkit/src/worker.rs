@@ -37,8 +37,22 @@ impl Serving {
         Self::listening(front, token, fake, Some(calls))
     }
 
+    /// As `with`, answering on a listener the caller holds already.
+    pub fn on(listener: TcpListener, front: ContentHash, token: &str, fake: Fake) -> io::Result<Self> {
+        Self::answering(listener, front, token, fake, None)
+    }
+
     fn listening(front: ContentHash, token: &str, fake: Fake, cut: Option<usize>) -> io::Result<Self> {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
+        Self::answering(TcpListener::bind("127.0.0.1:0")?, front, token, fake, cut)
+    }
+
+    fn answering(
+        listener: TcpListener,
+        front: ContentHash,
+        token: &str,
+        fake: Fake,
+        cut: Option<usize>,
+    ) -> io::Result<Self> {
         let address = listener.local_addr()?.to_string();
         let fake = Arc::new(fake);
         let model = Model { front, device: "cpu".to_owned(), ..fake.model().clone() };

@@ -345,7 +345,8 @@ fn built(home: &Home, options: &Options, read: (Config, Vec<u8>), before: Option
         local.insert(name.clone(), held);
     }
     let same = before.filter(|before| before.config.model == config.model && before.config.worker == config.worker);
-    let models = same.map_or_else(|| Models::new(starter(home, options, &config)), |before| Arc::clone(&before.models));
+    let fresh = || Models::new(starter(home, options, &config), Arc::clone(&home.clock));
+    let models = same.map_or_else(fresh, |before| Arc::clone(&before.models));
     Held { bytes, config, local, models, tried: home.clock.now() }
 }
 
@@ -359,7 +360,7 @@ fn starter(home: &Home, options: &Options, config: &Config) -> Option<Start> {
     let model = config.model.clone()?;
     let (files, clock) = (Arc::clone(&home.files), Arc::clone(&home.clock));
     let (program, worker) = (options.program.clone(), config.worker.clone());
-    Some(Box::new(move || {
+    Some(Arc::new(move || {
         let package = Package::open(files.as_ref(), &model, Deadline::within(clock.as_ref(), LOADING));
         let package = package.map_err(told)?;
         let encoder: Arc<dyn Encoder> = match &worker {

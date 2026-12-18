@@ -1,3 +1,4 @@
+use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,6 +9,7 @@ use sift_serve::call::Wait;
 use sift_serve::engine::{Engine, Options};
 use sift_serve::home::Home;
 use sift_store::disk::{Disk, SystemClock};
+use sift_testkit::clock::Still;
 use sift_testkit::encoder::Fake;
 use sift_testkit::tiny::{Kind, Pooled, write};
 use sift_testkit::worker::Serving;
@@ -193,5 +195,30 @@ fn a_remote_worker_whose_link_broke_is_started_anew_at_the_next_call() -> Tested
     let found = search(&engine, &["amber cedar"], &[], 4_000)?;
     assert_eq!(places(&found).first().map(String::as_str), Some("alpha/a.md:1-1"), "{found:?}");
     assert_eq!(found.partial, None);
+    Ok(())
+}
+
+#[test]
+fn a_worker_that_could_not_be_started_is_tried_again_after_a_while() -> Tested {
+    let site = Site::new()?;
+    let home = site.home("home");
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let front = modelled(&site, &home, &format!("tok@{}", listener.local_addr()?))?;
+    let still = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&still);
+    let timed = Home::new(&home.folder, Arc::new(Disk::new(Arc::clone(&clock))), clock);
+    let engine = Arc::new(Engine::open(timed, options())?);
+    // The machine of the worker hangs up at the first start, as one that is still starting would.
+    let refusing = std::thread::spawn(move || listener.accept().map(|(stream, _)| drop(stream)).map(|()| listener));
+    let fault = fault_of(&engine)?;
+    assert!(fault.contains("the model did not start"), "{fault}");
+    let listener = refusing.join().map_err(|_| "the refusing thread panicked")??;
+    let _served = Serving::on(listener, front, "tok", Fake::new("m"))?;
+    assert!(fault_of(&engine)?.contains("the model did not start"), "a failed start is not tried again at once");
+    still.advance(Duration::from_secs(31));
+    let synced = sync(&engine, &[], Wait::Meaning)?;
+    let one = synced.first().ok_or("one sync")?;
+    assert_eq!((one.state.as_str(), one.fault.as_deref()), ("done", None), "{one:?}");
+    assert_eq!(listed(&engine)?.first().map(|one| (one.encoded, one.passages)), Some((3, 3)));
     Ok(())
 }
