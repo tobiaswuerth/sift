@@ -62,10 +62,20 @@ fn tests_and_the_test_kit_are_not_known() {
 }
 
 #[test]
-fn two_functions_of_one_name_in_one_file_are_told_apart_by_a_number() {
-    let code = "mod a {\n    fn same() {}\n}\nmod b {\n    fn same() {}\n}\nfn same() {}\n";
+fn two_functions_of_one_name_in_one_file_are_told_apart_by_their_module_or_else_by_a_number() {
+    let code = "mod a {\n    fn same() {}\n}\nmod b {\n    fn same() {}\n}\nfn same() {}\nimpl Show for Held {\n    fn same() {}\n}\nimpl Tell for Held {\n    fn same() {}\n}\n";
     let known = known_of(&[source("crates/one/src/a.rs", code), source("crates/two/src/a.rs", "fn same() {}")]);
-    assert_eq!(keys(&known), ["src/a.rs same", "src/a.rs same#2", "src/a.rs same#3", "src/a.rs same"]);
+    assert_eq!(
+        keys(&known),
+        [
+            "src/a.rs a::same",
+            "src/a.rs b::same",
+            "src/a.rs same",
+            "src/a.rs Held::same",
+            "src/a.rs Held::same#2",
+            "src/a.rs same"
+        ]
+    );
     let hashes: Vec<&str> = known.iter().map(|one| one.hash.as_str()).collect();
     assert_eq!(hashes.iter().collect::<std::collections::BTreeSet<_>>().len(), 1);
 }

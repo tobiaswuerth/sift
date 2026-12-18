@@ -19,6 +19,7 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "lz4_flex", users: &["sift-index"] },
     Approved { name: "mimalloc", users: &["sift-cli"] },
     Approved { name: "proc-macro2", users: &["xtask"] },
+    Approved { name: "quote", users: &["xtask"] },
     Approved { name: "serde", users: &["sift-engine", "sift-model", "sift-serve", "sift-sync"] },
     Approved {
         name: "serde_json",

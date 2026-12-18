@@ -17,7 +17,7 @@ fn a_signed_test_or_golden_file_that_changes_or_goes_away_is_named_and_new_ones_
     let signed = [source("crates/one/tests/suite/main.rs", TESTS), source("crates/one/src/lib.rs", "fn f() {}")];
     let trees = xtask::syntax::parse(&signed);
     assert_eq!(expectations::faults(root, &trees.parsed)?, Vec::<String>::new());
-    assert_eq!(expectations::sign(root, &trees.parsed)?, 3);
+    assert_eq!(expectations::sign(root, &trees.parsed)?, 4);
     assert_eq!(expectations::faults(root, &trees.parsed)?, Vec::<String>::new());
     let changed = TESTS.replace("assert_eq!(1, 1)", "assert_eq!(1, 2)").replace("fn also", "fn renamed");
     let now =
@@ -45,5 +45,57 @@ fn a_ledger_or_golden_folder_that_cannot_be_read_or_written_is_an_error() -> Tes
     put(blocked.path(), "proof", "a file where the folder should be")?;
     let why = failure(std::fs::create_dir_all(blocked.path().join("proof/expectations")));
     assert_eq!(failure(expectations::sign(blocked.path(), &none.parsed)), why);
+    Ok(())
+}
+
+#[test]
+fn helpers_fakes_conditions_modules_golden_folders_and_vanished_tests_are_all_held() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "crates/one/tests/golden/inner/shape.txt", "a")?;
+    let tests = "mod reads {\n    #[test]\n    fn works() { assert_eq!(1, 1); }\n}\nmod writes {\n    #[test]\n    fn works() { assert_eq!(2, 2); }\n}\nfn assert_kept(value: u8) { assert_eq!(value, 1); }\n";
+    let kit = "pub fn fake() -> u8 { 1 }";
+    let first = [source("crates/one/tests/suite/main.rs", tests), source("crates/testkit/src/fake.rs", kit)];
+    let trees = xtask::syntax::parse(&first);
+    assert_eq!(expectations::sign(root, &trees.parsed)?, 5);
+    let signed = std::fs::read_to_string(root.join("proof/expectations/one.txt"))?;
+    let keys: Vec<&str> = signed.lines().filter_map(|line| line.split_once(' ').map(|(_, key)| key)).collect();
+    assert_eq!(
+        keys,
+        [
+            "golden/inner/shape.txt",
+            "tests/suite/main.rs::assert_kept",
+            "tests/suite/main.rs::reads::works",
+            "tests/suite/main.rs::writes::works"
+        ]
+    );
+    let weakened = tests
+        .replacen("assert_eq!(1, 1)", "assert_eq!(1, 1.min(1))", 1)
+        .replace("assert_eq!(value, 1)", "assert_eq!(value, value)")
+        .replacen(
+            "    #[test]\n    fn works() { assert_eq!(2",
+            "    #[cfg(windows)]\n    #[cfg(unix)]\n    #[test]\n    fn works() { assert_eq!(2",
+            1,
+        );
+    let later = [
+        source("crates/one/tests/suite/main.rs", &weakened),
+        source("crates/testkit/src/fake.rs", "pub fn fake() -> u8 { 2 }"),
+    ];
+    let changed = xtask::syntax::parse(&later);
+    let moved = |package: &str, key: &str| format!("{package}: {key}: {MOVED}");
+    assert_eq!(
+        expectations::faults(root, &changed.parsed)?,
+        [
+            moved("crates/one", "tests/suite/main.rs::assert_kept"),
+            moved("crates/one", "tests/suite/main.rs::reads::works"),
+            moved("crates/one", "tests/suite/main.rs::writes::works"),
+            moved("crates/testkit", "src/fake.rs::fake"),
+        ]
+    );
+    std::fs::remove_dir_all(root.join("crates/one/tests"))?;
+    let none = xtask::syntax::parse(&[]);
+    let vanished = expectations::faults(root, &none.parsed)?;
+    assert_eq!(vanished.len(), 5);
+    assert_eq!(vanished.first(), Some(&moved("crates/one", "golden/inner/shape.txt")));
     Ok(())
 }

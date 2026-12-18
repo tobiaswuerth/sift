@@ -2,13 +2,14 @@ use syn::visit::{self, Visit};
 use syn::{Attribute, ExprUnsafe, ItemForeignMod, ItemImpl, ItemTrait, Macro, Meta, Safety, Signature};
 
 use crate::sources::Source;
-use crate::syntax::{Parsed, line};
+use crate::syntax::{Parsed, dense, functions, line};
 
 pub const HATCH: &str = "a check is met, not switched off: ask the owner where one is truly wrong";
 pub const CONDITION: &str = "code is compiled on every platform, or on one named: windows, unix";
 pub const UNSAFE: &str = "the one unsafe block starts the engine on Windows: nothing else needs one";
 pub const TESTS_ONLY: &str = "a test lives under tests/";
 pub const DOCUMENTED: &str = "the sources hold no comments, doc attributes included: let the code speak";
+pub const STACKED: &str = "two conditions on one function compile it nowhere or under one of them: keep one cfg";
 const START: &str = "crates/cli/src/start.rs";
 const PERMITTED: &[&str] = &[
     "derive",
@@ -23,10 +24,6 @@ const PERMITTED: &[&str] = &[
     "serde",
 ];
 const PLATFORMS: &[&str] = &["windows", "unix", "not(windows)", "not(unix)"];
-
-fn dense(text: &str) -> String {
-    text.chars().filter(|character| !character.is_whitespace()).collect()
-}
 
 fn platform(tokens: &proc_macro2::TokenStream) -> bool {
     PLATFORMS.contains(&dense(&tokens.to_string()).as_str())
@@ -125,6 +122,11 @@ pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
         let mut hatches = Hatches { source: tree.source, found: Vec::new() };
         hatches.visit_file(&tree.file);
         found.append(&mut hatches.found);
+        for function in functions(tree) {
+            if function.attributes.iter().filter(|attribute| attribute.path().is_ident("cfg")).count() > 1 {
+                found.push(format!("{}:{}: {}: {STACKED}", tree.source.path, function.line(), function.titled()));
+            }
+        }
     }
     found
 }

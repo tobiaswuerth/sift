@@ -122,8 +122,18 @@ fn programs_of_different_packages_are_counted_apart() {
 }
 
 #[test]
-fn a_call_to_a_helper_named_assert_counts_as_an_assertion() {
-    let code = "#[test]\nfn by_function() { assert_round_trip(1); }\n#[test]\nfn by_method() { checker.assert_same(2); }\n#[test]\nfn by_path() { crate::kit::assert_close(3); }\n#[test]\nfn silent() { helper(); value.check(); (make)(1); }\n";
-    let sources = [source("crates/one/tests/suite/main.rs", code)];
-    assert_eq!(faults_of(&sources), [format!("crates/one/tests/suite/main.rs:8: silent: {}", trials::SILENT)]);
+fn a_call_to_a_helper_named_assert_counts_as_an_assertion_only_when_the_helper_asserts() {
+    let code = "#[test]\nfn by_function() { assert_round_trip(1); }\n#[test]\nfn by_method() { checker.assert_same(2); }\n#[test]\nfn by_path() { crate::kit::assert_close(3); }\n#[test]\nfn silent() { helper(); value.check(); (make)(1); }\n#[test]\nfn hollow() { assert_fine(&4); }\n#[test]\nfn unknown() { assert_elsewhere(5); }\nfn assert_round_trip(value: u8) { assert_eq!(value, value.clone()); }\nfn assert_fine<T>(_: &T) {}\nfn assert_chain(value: u8) { assert_round_trip(value); }\n";
+    let kit = "pub fn assert_close(value: u8) { assert_chain_kit(value); }\npub fn assert_chain_kit(value: u8) { assert!(value < 9); }\npub struct Checker;\nimpl Checker {\n    pub fn assert_same(&self, value: u8) { assert_eq!(value, 2); }\n}\npub trait Checks {\n    fn assert_declared(&self);\n}";
+    let sources = [source("crates/one/tests/suite/main.rs", code), source("crates/testkit/src/kit.rs", kit)];
+    let silent = |line: usize, name: &str| format!("crates/one/tests/suite/main.rs:{line}: {name}: {}", trials::SILENT);
+    assert_eq!(faults_of(&sources), [silent(8, "silent"), silent(10, "hollow"), silent(12, "unknown")]);
+}
+
+#[test]
+fn a_matches_assertion_is_weak_when_its_pattern_admits_every_value_of_a_kind() {
+    let code = "#[test]\nfn t() {\n    assert!(matches!(x, Ok(..)));\n    assert!(matches!(x, Ok(_) | Err(_)));\n    assert!(matches!(x, Some(_)));\n    assert!(matches!(x, None));\n    assert!(matches!(x, _));\n    assert!(matches!(x, Ok(1)));\n    assert!(matches!(x, Ok(_) if ready));\n    assert!(matches!(x, Kind::One));\n    assert!(matches!(x, Ok(_) | Err(Kind::Gone)));\n}\n";
+    let path = "crates/one/tests/suite/main.rs";
+    let weak: Vec<String> = [3, 4, 5, 6, 7].iter().map(|line| format!("{path}:{line}: {}", trials::WEAK)).collect();
+    assert_eq!(faults_of(&[source(path, code)]), weak);
 }

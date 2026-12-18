@@ -115,11 +115,18 @@ fn every_check_of_the_sources_reports_into_the_structure_in_its_order() -> Teste
 #[test]
 fn golden_files_that_cannot_be_read_are_named() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     put(folder.path(), "crates/one/src/lib.rs", "")?;
-    put(folder.path(), "crates/one/tests/golden/inner/file.txt", "a folder among the golden files")?;
+    put(folder.path(), "crates/one/tests/golden/inner/file.txt", "a golden file in a folder of its own")?;
     put(folder.path(), "xtask/src/lib.rs", "")?;
-    let why = failure(std::fs::read(folder.path().join("crates/one/tests/golden/inner")));
+    let file = folder.path().join("crates/one/tests/golden/inner/file.txt");
+    let lock = crate::unreadable(&file)?;
+    let why = failure(std::fs::read(&file));
     let faults = structure(folder.path());
-    assert_eq!(faults.last(), Some(&format!("the golden files cannot be read: {why}")));
+    assert_eq!(
+        faults.iter().rfind(|fault| fault.starts_with("the golden files")),
+        Some(&format!("the golden files cannot be read: {why}"))
+    );
+    assert_eq!(lock.held(), cfg!(windows));
     Ok(())
 }

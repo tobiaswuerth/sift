@@ -74,3 +74,11 @@ fn a_test_lives_under_tests_and_one_unsafe_block_has_its_place() {
     );
     assert_eq!(parsed_faults(&sources, hatches::faults), expected);
 }
+
+#[test]
+fn a_function_under_two_conditions_is_named() {
+    let text = "#[cfg(windows)]\n#[cfg(unix)]\nfn nowhere() {}\n#[cfg(unix)]\nfn somewhere() {}\nimpl Held {\n    #[cfg(windows)]\n    #[cfg(not(windows))]\n    fn never() {}\n}";
+    let path = "crates/one/tests/suite/a.rs";
+    let expected = named(path, &[(3, "nowhere", xtask::hatches::STACKED), (9, "Held::never", xtask::hatches::STACKED)]);
+    assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), expected);
+}

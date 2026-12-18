@@ -3,7 +3,7 @@ use std::ops::Range;
 use proc_macro2::Span;
 
 use syn::visit::{self, Visit};
-use syn::{Attribute, Block, File, ImplItemFn, ItemFn, ItemImpl, ItemTrait, Signature, TraitItemFn, Type};
+use syn::{Attribute, Block, File, ImplItemFn, ItemFn, ItemImpl, ItemMod, ItemTrait, Signature, TraitItemFn, Type};
 
 use crate::sources::Source;
 
@@ -15,6 +15,16 @@ pub fn line(span: Span) -> usize {
 #[must_use]
 pub fn last_line(span: Span) -> usize {
     span.end().line
+}
+
+#[must_use]
+pub fn dense(text: &str) -> String {
+    text.chars().filter(|letter| !letter.is_whitespace()).collect()
+}
+
+#[must_use]
+pub fn tokens(node: &impl quote::ToTokens) -> String {
+    node.to_token_stream().to_string()
 }
 
 pub struct Parsed<'a> {
@@ -44,6 +54,7 @@ pub fn parse(sources: &[Source]) -> Trees<'_> {
 
 pub struct Function<'a> {
     pub path: &'a str,
+    pub module: String,
     pub owner: String,
     pub given: bool,
     pub implemented: String,
@@ -61,6 +72,11 @@ impl Function<'_> {
     #[must_use]
     pub fn titled(&self) -> String {
         if self.owner.is_empty() { self.name() } else { format!("{}::{}", self.owner, self.name()) }
+    }
+
+    #[must_use]
+    pub fn qualified(&self) -> String {
+        if self.module.is_empty() { self.titled() } else { format!("{}::{}", self.module, self.titled()) }
     }
 
     #[must_use]
@@ -96,6 +112,7 @@ impl Function<'_> {
 
 struct Collector<'a> {
     path: &'a str,
+    module: Vec<String>,
     owner: String,
     given: bool,
     implemented: String,
@@ -104,8 +121,9 @@ struct Collector<'a> {
 
 impl<'a> Collector<'a> {
     fn keep(&mut self, attributes: &'a [Attribute], signature: &'a Signature, block: Option<&'a Block>) {
-        let (path, owner, given, implemented) = (self.path, self.owner.clone(), self.given, self.implemented.clone());
-        self.found.push(Function { path, owner, given, implemented, attributes, signature, block });
+        let (path, module, owner) = (self.path, self.module.join("::"), self.owner.clone());
+        let (given, implemented) = (self.given, self.implemented.clone());
+        self.found.push(Function { path, module, owner, given, implemented, attributes, signature, block });
     }
 }
 
@@ -115,6 +133,12 @@ fn named(owner: &Type) -> String {
 }
 
 impl<'a> Visit<'a> for Collector<'a> {
+    fn visit_item_mod(&mut self, item: &'a ItemMod) {
+        self.module.push(item.ident.to_string());
+        visit::visit_item_mod(self, item);
+        self.module.pop();
+    }
+
     fn visit_item_fn(&mut self, item: &'a ItemFn) {
         let owner = std::mem::take(&mut self.owner);
         let given = std::mem::replace(&mut self.given, false);
@@ -157,6 +181,7 @@ impl<'a> Visit<'a> for Collector<'a> {
 pub fn functions<'a>(parsed: &'a Parsed<'a>) -> Vec<Function<'a>> {
     let mut collector = Collector {
         path: &parsed.source.path,
+        module: Vec::new(),
         owner: String::new(),
         given: false,
         implemented: String::new(),

@@ -32,7 +32,8 @@ from when the crate was adopted (`cargo xtask adopt PACKAGE`); every `mutants` r
 `cargo xtask prove PACKAGE` the rest. `cargo xtask debt` shows what is left. A package is named by its folder.
 
 The gate guards itself. Its files (`SEALED` in `xtask/src/seal.rs`) are sealed in `proof/seal`; each crate's public
-names in `proof/api/<crate>.txt`, its tests and golden files in `proof/expectations/<crate>.txt`. Only the reviewer changes them and
+interface, signatures included, in `proof/api/<crate>.txt`, its tests, their helpers, the test kit and the golden
+files in `proof/expectations/<crate>.txt`. Only the reviewer changes them and
 records them again: `cargo xtask seal`, `api`, `sign` (saying why in the commit). `.claude/settings.local.json`
 runs `target/debug/xtask guard` before each tool call of a sub-agent and refuses writes to those files and to
 `proof/`, commits and other moves of git.
@@ -61,8 +62,9 @@ Each fault names its fix. In short:
   wait without a deadline or an error turned into nothing, unless `xtask/src/allowed.rs` lists the place and why.
   A banned path is found under any name an import gives it.
 - **Tests:** more than one test program in a crate (it is `tests/suite/main.rs`); a test without an assertion, or
-  with one that holds for many values; a sleep or the real clock; `#[should_panic]`; a home set anywhere but through
-  `sift_testkit::homes`; a real machine's path. A helper named `assert_*` counts as an assertion; generated text is
+  with one that holds for many values; a sleep or the real clock; a function under two conditions; a home set
+  anywhere but through `sift_testkit::homes`; a real machine's path. A helper named `assert_*` that asserts counts
+  as an assertion; generated text is
   compared with a golden file through `sift_testkit::golden::assert_golden`, which writes `NAME.new` for review.
   Each entry point for untrusted input in `xtask/src/surfaces.rs` owes its named property test of hostile input.
   Tests run with `SIFT4_HOME` at `target/guard-home`, and the `tests` step fails if that folder appears.

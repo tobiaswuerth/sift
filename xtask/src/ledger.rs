@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::seal::hashed;
-use crate::syntax::{Parsed, functions};
+use crate::syntax::{Parsed, dense, functions};
 
 const LEDGERS: &str = "proof/ledger";
 const UNPROVEN: &[&str] = &["crates/testkit/"];
@@ -58,10 +58,8 @@ pub fn known(parsed: &[Parsed<'_>]) -> Vec<Known> {
         let package = tree.source.package();
         for function in functions(tree) {
             let Some(lines) = function.whole() else { continue };
-            let text: String = tree.source.lines.get(lines).unwrap_or_default().concat();
-            let dense: String = text.chars().filter(|letter| !letter.is_whitespace()).collect();
-            let inner = function.path.strip_prefix(&package).unwrap_or(function.path).trim_start_matches('/');
-            let plain = format!("{inner} {}", function.titled());
+            let dense = dense(&tree.source.lines.get(lines).unwrap_or_default().concat());
+            let plain = format!("{} {}", tree.source.within(), function.qualified());
             let count = seen.entry(format!("{package} {plain}")).or_default();
             *count = usize::saturating_add(*count, 1);
             let key = if *count > 1 { format!("{plain}#{count}") } else { plain };
