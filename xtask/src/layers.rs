@@ -14,6 +14,7 @@ pub const ORDER: &[&str] = &[
     "sift-encode",
     "sift-sync",
     "sift-search",
+    "sift-engine",
     "sift-serve",
     "sift-cli",
 ];

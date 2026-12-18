@@ -10,6 +10,7 @@ pub struct Ban {
 const NO_IO: &str = "the core does no I/O: keep this in store or above";
 const FILES: &str = "reach files through sift_store::Files or a Source";
 const CONTAINED: &str = "this library is used only in the module that owns it";
+const EDGE: &str = "the environment is read by the command line and passed in";
 
 pub const BANS: &[Ban] = &[
     Ban { pattern: "std::fs", within: "crates/core/", owners: &[], instead: NO_IO },
@@ -36,6 +37,12 @@ pub const BANS: &[Ban] = &[
         within: "crates/",
         owners: &["crates/sched/src/pool.rs"],
         instead: "work runs as units on the pool",
+    },
+    Ban {
+        pattern: "std::env",
+        within: "crates/",
+        owners: &["crates/cli/src/", "crates/infer/src/main.rs"],
+        instead: EDGE,
     },
     Ban { pattern: "blake3", within: "crates/", owners: &["crates/core/src/hash.rs"], instead: CONTAINED },
     Ban { pattern: "lz4_flex", within: "crates/", owners: &["crates/index/src/frames.rs"], instead: CONTAINED },
@@ -70,7 +77,12 @@ pub const BANS: &[Ban] = &[
     Ban {
         pattern: "serde_json",
         within: "crates/",
-        owners: &["crates/sync/src/records.rs", "crates/serve/src/json/", "crates/model/src/package.rs"],
+        owners: &[
+            "crates/sync/src/records.rs",
+            "crates/engine/src/json/",
+            "crates/serve/src/json/",
+            "crates/model/src/package.rs",
+        ],
         instead: CONTAINED,
     },
 ];

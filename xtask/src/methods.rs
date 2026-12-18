@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::sources::Source;
 
-pub const MOST: usize = 10;
+pub const MOST_METHODS: usize = 10;
 
 #[must_use]
 pub fn faults(sources: &[Source]) -> Vec<String> {
@@ -12,10 +12,10 @@ pub fn faults(sources: &[Source]) -> Vec<String> {
             *counts.entry((source.package(), owner)).or_default() += methods;
         }
     }
-    let crowded = counts.into_iter().filter(|(_, methods)| *methods > MOST);
+    let crowded = counts.into_iter().filter(|(_, methods)| *methods > MOST_METHODS);
     crowded
         .map(|((package, owner), methods)| {
-            format!("{package}: {owner} has {methods} methods, the most is {MOST}: split it")
+            format!("{package}: {owner} has {methods} methods, the most is {MOST_METHODS}: split it")
         })
         .collect()
 }

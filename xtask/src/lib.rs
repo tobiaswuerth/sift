@@ -1,5 +1,7 @@
 pub mod bans;
+pub mod comments;
 pub mod duplicates;
+pub mod idioms;
 pub mod layers;
 pub mod methods;
 pub mod names;
@@ -45,6 +47,8 @@ pub fn structure(root: &Path) -> Vec<String> {
     faults.extend(sizes::faults(&sources));
     faults.extend(methods::faults(&sources));
     faults.extend(bans::faults(&sources, bans::BANS));
+    faults.extend(comments::faults(&sources));
+    faults.extend(idioms::faults(&sources));
     faults.extend(names::faults(&sources));
     faults.extend(duplicates::faults(&sources));
     faults

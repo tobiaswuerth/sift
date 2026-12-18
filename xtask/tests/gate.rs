@@ -6,7 +6,7 @@ use xtask::bans::{BANS, Ban};
 use xtask::layers::{ORDER, Package, SUPPORT};
 use xtask::sources::Source;
 use xtask::steps::{Check, STEPS, Step};
-use xtask::{USAGE, bans, duplicates, layers, methods, names, run, sizes, sources, structure};
+use xtask::{USAGE, bans, comments, duplicates, idioms, layers, methods, names, run, sizes, sources, structure};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -141,9 +141,11 @@ fn a_crate_depends_only_on_lower_layers() -> Tested {
 
 #[test]
 fn a_module_and_a_type_stay_within_their_limits() {
-    let long = "line\n".repeat(sizes::MOST + 1);
-    let sources =
-        [source("crates/one/src/long.rs", &long), source("crates/one/src/fits.rs", &"line\n".repeat(sizes::MOST))];
+    let long = "line\n".repeat(sizes::MOST_LINES + 1);
+    let sources = [
+        source("crates/one/src/long.rs", &long),
+        source("crates/one/src/fits.rs", &"line\n".repeat(sizes::MOST_LINES)),
+    ];
     assert_eq!(sizes::faults(&sources), ["crates/one/src/long.rs has 401 lines, the most is 400: split the module"]);
     let methods_of = |count: usize| "    pub fn one(&self) {}\n".repeat(count);
     let crowded = format!(
@@ -174,7 +176,7 @@ fn a_module_and_a_type_stay_within_their_limits() {
         "crates/one: Wide has 13 methods, the most is 10: split it",
     ];
     assert_eq!(methods::faults(&sources), expected);
-    assert_eq!(methods::MOST, 10);
+    assert_eq!(methods::MOST_METHODS, 10);
 }
 
 #[test]
@@ -244,4 +246,53 @@ fn logic_written_twice_is_named_once_for_each_pair_of_files() {
     ];
     assert_eq!(duplicates::faults(&sources), expected);
     assert_eq!(duplicates::WINDOW, 8);
+}
+
+#[test]
+fn a_comment_of_any_kind_is_named_and_text_that_looks_like_one_is_not() {
+    let code = [
+        "/// what a function does",
+        "fn first() {",
+        "    let address = \"https://example.org/a\"; // why",
+        "    let quote = '\"'; let mark = '\\''; let life: &'static str = \"//\";",
+        "    let raw = r#\"one \" // two",
+        "    // still inside the raw text\"#;",
+        "    let bytes = br\"// bytes\"; /* a block",
+        "    that goes on */ let after = 1;",
+        "}",
+    ];
+    let faults =
+        comments::faults(&[source("crates/one/src/a.rs", &code.join("\n")), source("xtask/tests/b.rs", "//! inner")]);
+    let named = |line: usize| format!("crates/one/src/a.rs:{line}: {}", comments::SAID);
+    let expected = vec![named(1), named(3), named(7), named(8), format!("xtask/tests/b.rs:1: {}", comments::SAID)];
+    assert_eq!(faults, expected);
+}
+
+#[test]
+fn packed_parameters_text_errors_and_names_defined_twice_are_named() {
+    let first = [
+        "pub struct Held {}",
+        "const IDLE: u64 = 5;",
+        "type Pair = (u32, u32);",
+        "fn joined((first, last): (u32, u32), held: &Held) -> Result<u32, String> {",
+        "    let (one, other): (u32, u32) = (first, last);",
+        "    let read: Result<Vec<String>, Failure> = Ok(Vec::new());",
+        "}",
+    ];
+    let second = ["struct Held;", "    pub(crate) const IDLE: u64 = 9;", "    type Item = u32;", "const fn idle() {}"];
+    let test = ["struct Held;", "fn packed((a, b): (u32, u32)) -> Result<(), String> {}"];
+    let sources = [
+        source("crates/one/src/a.rs", &first.join("\n")),
+        source("crates/two/src/b.rs", &second.join("\n")),
+        source("crates/two/tests/c.rs", &test.join("\n")),
+    ];
+    let twice = |at: &str, name: &str| format!("{at}: {name} is defined in crates/one/src/a.rs too: {}", idioms::TWICE);
+    let expected = vec![
+        format!("crates/one/src/a.rs:3: {}", idioms::TUPLE),
+        format!("crates/one/src/a.rs:4: {}", idioms::PACKED),
+        format!("crates/one/src/a.rs:4: {}", idioms::TEXT_ERROR),
+        twice("crates/two/src/b.rs:1", "Held"),
+        twice("crates/two/src/b.rs:2", "IDLE"),
+    ];
+    assert_eq!(idioms::faults(&sources), expected);
 }
