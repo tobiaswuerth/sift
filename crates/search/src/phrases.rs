@@ -56,7 +56,7 @@ pub(crate) fn checked(
             break;
         }
         let Some(place) = part.opened.lexicon.place(row.row) else { continue };
-        let lines = match texts.lines(io, place.content, place.first_line, place.last_line) {
+        let lines = match texts.passage(io, place) {
             Err(Failure::Late(_)) => {
                 checked.whole = false;
                 break;

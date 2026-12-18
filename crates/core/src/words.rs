@@ -66,10 +66,6 @@ pub fn apart(one: &str, other: &str) -> usize {
     before.last().copied().unwrap_or_default()
 }
 
-/// The version of the rules that turn text into terms (folding, splitting, fields as terms). A store records the
-/// version its words were indexed by; one indexed by other rules is derived again from its sources.
-pub const RULES: u64 = 1;
-
 #[must_use]
 /// A word as compared: compatibility forms decomposed (fullwidth letters, ligatures), accents and invisible marks
 /// (soft hyphens, zero-width joiners) dropped, case folded as Unicode folds it (`ß` is `ss`, a final `ς` is `σ`).

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::words::RULES;
+use sift_index::lex::RULES;
 use sift_search::answer::Refusal;
 use sift_testkit::kit::{Kit, MFA, RECORDS, VPN, filled};
 
@@ -271,11 +271,11 @@ fn a_store_indexed_by_older_word_rules_is_emptied_when_opened_and_rebuilt_by_the
     let found = kit.found("wireguard")?;
     assert_ne!(found, Vec::<String>::new());
     let current = kit.collection.snapshot().manifest().clone();
-    let older = sift_store::manifest::Manifest { number: current.number + 1, words: 0, ..current.clone() };
+    let older = sift_store::manifest::Manifest { number: current.number + 1, rules: 0, ..current.clone() };
     sift_store::publish::publish(kit.files.as_ref(), kit.collection.folder(), &older)?;
     let reopened = kit.again(&kit.files)?;
     let emptied = reopened.collection.snapshot().manifest().clone();
-    assert_eq!((emptied.number, emptied.words, emptied.segments.len()), (current.number + 2, RULES, 0));
+    assert_eq!((emptied.number, emptied.rules, emptied.segments.len()), (current.number + 2, RULES, 0));
     assert_eq!(reopened.found("wireguard")?, Vec::<String>::new());
     let report = reopened.sync()?;
     assert_eq!(report.added, current.documents);

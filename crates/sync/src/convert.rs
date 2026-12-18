@@ -2,11 +2,12 @@ use std::collections::HashMap;
 
 use sift_core::fields::term as field;
 use sift_core::hash::ContentHash;
-use sift_core::num::at;
+use sift_core::num::{at, thin};
 use sift_core::passages::{Passage, Policy, cut};
 use sift_core::score::impact;
 use sift_core::text::Converted;
 use sift_core::words::terms;
+use sift_index::lexicon::Place;
 use sift_index::segment::{Cut, Draft};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,5 +59,18 @@ fn words(
     terms.extend(fields.iter().map(|(key, value)| (field(key, value), 0)));
     terms.sort_unstable();
     terms.dedup_by(|later, earlier| later.0 == earlier.0);
-    Cut { first_line: passage.first_line, last_line: passage.last_line, terms }
+    Cut { place: placed(converted, passage), terms }
+}
+
+/// Where a passage lies within its lines: the bytes of its first line before it and of its last line within it.
+fn placed(converted: &Converted, passage: &Passage) -> Place {
+    let (first, last) = (converted.start(passage.first_line), converted.start(passage.last_line));
+    let tail = converted.text().get(last..at(passage.end)).unwrap_or_default();
+    Place {
+        content: 0,
+        first_line: passage.first_line,
+        last_line: passage.last_line,
+        from: thin(at(passage.start).saturating_sub(first)),
+        to: thin(tail.strip_suffix('\n').unwrap_or(tail).len()),
+    }
 }

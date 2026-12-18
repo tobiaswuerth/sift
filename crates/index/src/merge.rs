@@ -5,6 +5,7 @@ use sift_store::files::Io;
 
 use crate::lex::LexWriter;
 use crate::lexicon::List;
+use crate::lexicon::Place;
 use crate::scan::covered;
 use crate::snapshot::Part;
 use crate::texts::TextWriter;
@@ -31,7 +32,7 @@ pub fn merged(io: Io<'_>, parts: &[&Part]) -> Result<Merged, Failure> {
     let width = parts.iter().find_map(|part| part.vectors.first()).map(|vectors| vectors.width);
     let mut codes = encoded.then_some(width).flatten().map(|width| Codes { width, ..Codes::default() });
     let mut texts = TextWriter::default();
-    let mut places: Vec<(u32, u32, u32)> = Vec::new();
+    let mut places: Vec<Place> = Vec::new();
     let mut renumbered: Vec<Vec<u32>> = Vec::new();
     let mut contents = 0_u32;
     for part in parts {
@@ -51,7 +52,7 @@ pub fn merged(io: Io<'_>, parts: &[&Part]) -> Result<Merged, Failure> {
             for row in rows {
                 let place = lexicon.place(row).unwrap_or_default();
                 map.get_mut(at(row)).into_iter().for_each(|slot| *slot = thin(places.len()));
-                places.push((contents, place.first_line, place.last_line));
+                places.push(Place { content: contents, ..place });
                 if let (Some(codes), Some(stored)) = (codes.as_mut(), stored.as_ref()) {
                     carried(codes, stored, row);
                 }

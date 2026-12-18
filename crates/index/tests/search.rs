@@ -12,7 +12,7 @@ use sift_core::time::{Clock, Deadline};
 use sift_index::best::{Found, Wanted, best};
 use sift_index::collection::Collection;
 use sift_index::lex::{Row, lexed};
-use sift_index::lexicon::Lexicon;
+use sift_index::lexicon::{Lexicon, Place};
 use sift_index::segment::built;
 use sift_index::snapshot::Snapshot;
 use sift_store::cache::Cache;
@@ -36,7 +36,10 @@ fn corpus(seeded: &mut Seeded, rows: u32) -> Vec<Row> {
         for _ in 0..=seeded.below(6) {
             terms.insert(seeded.word().to_owned(), u8::try_from(1 + seeded.below(255)).unwrap_or(1));
         }
-        made.push(Row { content: row / 3, first_line: 1, last_line: 1, terms: terms.into_iter().collect() });
+        made.push(Row {
+            place: Place { content: row / 3, first_line: 1, last_line: 1, ..Place::default() },
+            terms: terms.into_iter().collect(),
+        });
     }
     made
 }
@@ -88,7 +91,10 @@ fn the_best_rows_are_found_without_scoring_every_range_and_a_late_search_says_so
     let files = Memory::new(clock.clone());
     let cache = Cache::new(0);
     let io = Io { files: &files, cache: &cache, deadline: Deadline::within(clock.as_ref(), Duration::from_secs(1)) };
-    let row = |impact: u8| Row { content: 0, first_line: 1, last_line: 1, terms: vec![("amber".to_owned(), impact)] };
+    let row = |impact: u8| Row {
+        place: Place { first_line: 1, last_line: 1, ..Place::default() },
+        terms: vec![("amber".to_owned(), impact)],
+    };
     let rows: Vec<Row> = (0..1280_u32).map(|number| row(if number / 128 == 7 { 200 } else { 10 })).collect();
     files.write(Path::new("one.lex"), &lexed(rows))?;
     let lexicon = Lexicon::open(io, Path::new("one.lex"))?;
@@ -246,7 +252,7 @@ fn hits_past_the_end_of_a_damaged_index_are_passed_over() -> Tested {
     let cache = Cache::new(0);
     let io = Io { files: &files, cache: &cache, deadline: Deadline::within(clock.as_ref(), Duration::from_secs(1)) };
     let sections: [(&str, &[u8]); 4] = [
-        ("rows", &[1, 0, 1, 1]),
+        ("rows", &[1, 0, 1, 1, 0, 0]),
         ("terms", &[1, 1, b'a', 1, 6, 6]),
         ("heads", &[0, 1, 9, 5, 0, 9]),
         ("hits", &[0, 5, 200, 9, 3, 9]),

@@ -135,7 +135,7 @@ fn read(run: &Run, mut work: Work, emit: &mut Emit<Work>) {
         unders.extend(found.into_iter().map(|under| under.join(" > ")));
     }
     for (place, under) in places.iter().zip(unders) {
-        let lines = match segment.texts.lines(io, place.content, place.first_line, place.last_line) {
+        let lines = match segment.texts.passage(io, *place) {
             Ok(lines) => lines,
             Err(failure) => return run.fail(failure.to_string()),
         };

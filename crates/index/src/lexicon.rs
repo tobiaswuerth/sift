@@ -9,11 +9,15 @@ use sift_store::files::Io;
 
 use crate::lex::RANGE;
 
+/// Where a passage lies in its content: its lines, and the bytes of its first line before it (`from`) and of its last
+/// line within it (`to`), as a passage may start or end inside a line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Place {
     pub content: u32,
     pub first_line: u32,
     pub last_line: u32,
+    pub from: u32,
+    pub to: u32,
 }
 
 struct Term {
@@ -125,7 +129,8 @@ fn places(table: &[u8]) -> Result<Vec<Place>, Damaged> {
     let mut reader = Reader::new(table);
     let mut places: Vec<Place> = Vec::new();
     for _ in 0..reader.number()? {
-        let place = Place { content: reader.small()?, first_line: reader.small()?, last_line: reader.small()? };
+        let (content, first_line, last_line) = (reader.small()?, reader.small()?, reader.small()?);
+        let place = Place { content, first_line, last_line, from: reader.small()?, to: reader.small()? };
         if places.last().is_some_and(|before| before.content > place.content) {
             return Err(Damaged);
         }

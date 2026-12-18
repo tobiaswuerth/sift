@@ -25,6 +25,7 @@ pub struct Fake {
     released: (Mutex<bool>, Condvar),
     calls: AtomicU64,
     rows: AtomicU64,
+    tokens: AtomicU64,
 }
 
 impl Fake {
@@ -50,6 +51,7 @@ impl Fake {
             released: (Mutex::new(false), Condvar::new()),
             calls: AtomicU64::new(0),
             rows: AtomicU64::new(0),
+            tokens: AtomicU64::new(0),
         }
     }
 
@@ -105,10 +107,10 @@ impl Fake {
         self.released.1.notify_all();
     }
 
-    /// The rows encoded so far.
+    /// The rows and the tokens encoded so far.
     #[must_use]
-    pub fn rows(&self) -> u64 {
-        self.rows.load(Ordering::SeqCst)
+    pub fn encoded(&self) -> (u64, u64) {
+        (self.rows.load(Ordering::SeqCst), self.tokens.load(Ordering::SeqCst))
     }
 }
 
@@ -167,6 +169,7 @@ impl Encoder for Fake {
             return Ok(Vec::new());
         }
         self.rows.fetch_add(wide(rows.len()), Ordering::SeqCst);
+        self.tokens.fetch_add(rows.iter().map(|ids| wide(ids.len())).sum(), Ordering::SeqCst);
         Ok(rows.iter().map(|ids| vector(ids)).collect())
     }
 }

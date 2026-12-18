@@ -4,12 +4,17 @@ use sift_core::num::{thin, wide};
 use sift_core::wire::Writer;
 use sift_store::container::packed;
 
+use crate::lexicon::Place;
+
 pub const RANGE: u32 = 128;
 
+/// The version of the rules that derive a segment's rows from its contents: how text becomes terms
+/// (`sift_core::words`) and where each passage lies. A store records the version its rows were derived by; one derived
+/// by other rules is derived again from its sources. 2: a passage records where it starts and ends inside its lines.
+pub const RULES: u64 = 2;
+
 pub struct Row {
-    pub content: u32,
-    pub first_line: u32,
-    pub last_line: u32,
+    pub place: Place,
     pub terms: Vec<(String, u8)>,
 }
 
@@ -18,7 +23,7 @@ pub fn lexed(rows: Vec<Row>) -> Vec<u8> {
     let mut lists: HashMap<String, Vec<(u32, u8)>> = HashMap::new();
     let mut places = Vec::with_capacity(rows.len());
     for (number, row) in rows.into_iter().enumerate() {
-        places.push((row.content, row.first_line, row.last_line));
+        places.push(row.place);
         for (term, impact) in row.terms {
             lists.entry(term).or_default().push((thin(number), impact));
         }
@@ -43,11 +48,11 @@ pub struct LexWriter {
 
 impl LexWriter {
     #[must_use]
-    pub fn new(places: &[(u32, u32, u32)]) -> Self {
+    pub fn new(places: &[Place]) -> Self {
         let mut table = Writer::default();
         table.number(wide(places.len()));
-        for (content, first_line, last_line) in places {
-            for value in [*content, *first_line, *last_line] {
+        for place in places {
+            for value in [place.content, place.first_line, place.last_line, place.from, place.to] {
                 table.number(u64::from(value));
             }
         }

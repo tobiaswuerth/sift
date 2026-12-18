@@ -3,11 +3,12 @@ use sift_core::num::thin;
 use sift_core::text::Converted;
 
 use crate::lex::{Row, lexed};
+use crate::lexicon::Place;
 use crate::texts::TextWriter;
 
+/// A passage of a draft: where it lies (its content is the draft's) and its terms.
 pub struct Cut {
-    pub first_line: u32,
-    pub last_line: u32,
+    pub place: Place,
     pub terms: Vec<(String, u8)>,
 }
 
@@ -30,8 +31,7 @@ pub fn built(drafts: Vec<Draft>) -> Built {
     for (content, draft) in drafts.into_iter().enumerate() {
         texts.add(&draft.hash, &draft.converted);
         for cut in draft.cuts {
-            let (first_line, last_line) = (cut.first_line, cut.last_line);
-            rows.push(Row { content: thin(content), first_line, last_line, terms: cut.terms });
+            rows.push(Row { place: Place { content: thin(content), ..cut.place }, terms: cut.terms });
         }
     }
     let count = thin(rows.len());

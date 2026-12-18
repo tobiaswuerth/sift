@@ -103,6 +103,20 @@ fn texts_are_read_back_by_lines() -> Tested {
     Ok(())
 }
 
+#[test]
+fn a_passage_is_read_back_from_where_it_starts_to_where_it_ends_inside_its_lines() -> Tested {
+    let kit = Kit::new();
+    let texts = texts(&kit)?;
+    let place = |first_line, last_line, from, to| Place { content: 0, first_line, last_line, from, to };
+    assert_eq!(texts.passage(kit.io(), place(2, 2, 1, 4))?, ["irs"]);
+    assert_eq!(texts.passage(kit.io(), place(1, 2, 2, 5))?, ["Top", "first"]);
+    assert_eq!(texts.passage(kit.io(), place(4, 5, 3, 0))?, ["Inner", ""]);
+    assert_eq!(texts.passage(kit.io(), place(2, 2, 0, 9)), Err(Failure::Damaged("one.text".into())));
+    assert_eq!(texts.passage(kit.io(), place(2, 2, 6, 5)), Err(Failure::Damaged("one.text".into())));
+    assert_eq!(texts.passage(kit.io(), Place { content: 1, ..place(1, 1, 0, 0) })?.len(), 0);
+    Ok(())
+}
+
 fn text_file(counts: [u64; 3], contents: &[u8], index: &[u8], marks: &[u8]) -> Vec<u8> {
     let mut counted = Writer::default();
     for count in counts {
@@ -157,9 +171,7 @@ fn a_text_file_whose_lists_do_not_hold_is_damaged() -> Tested {
 
 fn rows() -> Vec<Row> {
     let row = |content: u32, line: u32, terms: &[(&str, u8)]| Row {
-        content,
-        first_line: line,
-        last_line: line + 1,
+        place: Place { content, first_line: line, last_line: line + 1, from: line % 7, to: 2 * line },
         terms: terms.iter().map(|(term, impact)| ((*term).to_owned(), *impact)).collect(),
     };
     let mut rows =
@@ -176,7 +188,7 @@ fn a_word_index_lists_its_rows_and_terms() -> Tested {
     kit.files.write(Path::new("one.lex"), &lexed(rows()))?;
     let lexicon = Lexicon::open(kit.io(), Path::new("one.lex"))?;
     assert_eq!(lexicon.rows(), 303);
-    assert_eq!(lexicon.place(1), Some(Place { content: 0, first_line: 3, last_line: 4 }));
+    assert_eq!(lexicon.place(1), Some(Place { content: 0, first_line: 3, last_line: 4, from: 3, to: 6 }));
     assert_eq!(lexicon.place(303), None);
     assert_eq!(
         (lexicon.rows_of(0), lexicon.rows_of(1), lexicon.rows_of(3), lexicon.rows_of(9)),
@@ -218,7 +230,7 @@ fn a_word_index_whose_lists_do_not_hold_is_damaged() -> Tested {
     let cases: [(&str, Vec<u8>); 8] = [
         ("short rows", lex_file(&[1, 0, 1], &[0], &[], &[])),
         ("stray rows", lex_file(&[0, 0], &[0], &[], &[])),
-        ("rows out of order", lex_file(&[2, 1, 1, 1, 0, 1, 1], &[0], &[], &[])),
+        ("rows out of order", lex_file(&[2, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0], &[0], &[], &[])),
         ("stray terms", lex_file(&[0], &[0, 0], &[], &[])),
         ("terms out of order", lex_file(&[0], &[vec![2], term("b", 0, 0), term("a", 0, 0)].concat(), &[], &[])),
         ("terms twice", lex_file(&[0], &[vec![2], term("a", 0, 0), term("a", 0, 0)].concat(), &[], &[])),

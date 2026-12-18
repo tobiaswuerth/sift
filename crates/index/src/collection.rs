@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
-use sift_core::words::RULES;
 use sift_store::cache::Cache;
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::Manifest;
 use sift_store::publish::{newest, placed, publish, swept};
 
+use crate::lex::RULES;
 use crate::snapshot::Snapshot;
 
 const CACHE: u64 = 512 << 20;
@@ -80,7 +80,7 @@ impl Collection {
     pub fn publish(&self, mut manifest: Manifest) -> Result<Arc<Snapshot>, Failure> {
         let before = self.snapshot();
         manifest.number = before.manifest().number + 1;
-        manifest.words = RULES;
+        manifest.rules = RULES;
         manifest.next = self.fresh.load(Ordering::SeqCst);
         let next = Arc::new(before.next(self.patient(), &self.folder, manifest)?);
         publish(self.files.as_ref(), &self.folder, next.manifest())?;
@@ -99,18 +99,18 @@ impl Collection {
     }
 }
 
-/// The state to serve: the newest one, or, where its words were indexed by other rules than these, an empty state
+/// The state to serve: the newest one, or, where its rows were derived by other rules than these, an empty state
 /// published over it, so that the next sync derives every document again from its sources. The empty state is
 /// published before anything is swept: a crash leaves either state whole.
 fn current(files: &dyn Files, folder: &Path, newest: Manifest) -> Result<Manifest, Failure> {
-    if newest.number == 0 || newest.words == RULES {
+    if newest.number == 0 || newest.rules == RULES {
         return Ok(newest);
     }
     let emptied = Manifest {
         number: newest.number + 1,
         source: newest.source,
         next: newest.next,
-        words: RULES,
+        rules: RULES,
         ..Manifest::default()
     };
     publish(files, folder, &emptied)?;
