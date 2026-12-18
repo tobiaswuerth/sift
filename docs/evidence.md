@@ -245,6 +245,9 @@ Blended at 50, by kind of text:
   GPU's 24 GB twice; by the times above a call for 50 passages would take over a second. Prism-Qwen3.5-Reranker:
   its layers of linear attention use an operator the ONNX exporter does not hold. Gated models and models under a
   non-commercial licence were left out before the screen.
+- **Chosen** by the owner on 2026-12-18: Horizon multilingual-reranker-base at 20 passages (+.025 in 42 ms; by
+  kind: science +.015, finance +.006, German +.055, law +.016, long +.018), the only model that improved every
+  set; 50 passages for surveys.
 - **What it shows:** alone, no model gains more than .009 and four lose, so the score is blended, never put in
   place of the fused one. Blended, the gain is nearly flat in size: 114 million parameters give +.024 in 25 ms,
   1.5 billion +.031 in 483 ms. The 20 best passages give five sixths of the gain of 50 in two fifths of the time.

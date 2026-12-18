@@ -11,7 +11,7 @@ How a search finds its spans. Marks as in [README.md](README.md).
 | Encode | All phrasings as one batch on the model worker, ahead of any bulk batch and within half the time left | 10 ms |
 | Gather | Both legs side by side over all segments; each hands over its best 200 passages | 15 ms |
 | Fuse | Weighted sum of each leg's z-scores (5) | 3 ms |
-| Rank | A ranking model reads the query with each of the best passages (6) | 30 ms |
+| Rank | A ranking model reads the query with each of the best 20 passages of a phrasing (6) | 45 ms |
 | Assemble | Collapse copies, merge spans, fill the size, read only those text frames | 5 ms |
 | Slack | What bulk work in flight can cost | 25 ms |
 
@@ -64,8 +64,15 @@ counts a zero for every passage of its 200 that holds none of the words [M 5].
 
 ## 6. Ranking
 
-Required (R12 in [scope.md](scope.md)) and not built; the model and its depth are being chosen by a screen on
-TensorRT over the same 12 sets [M 13].
+Required (R12 in [scope.md](scope.md)). The stage is built; the model has not yet run through the engine, which
+waits for the runtime of [engine.md](engine.md) 4. Decided by the owner on 2026-12-18 from the screen [M 13]:
+Horizon multilingual-reranker-base (308 million parameters, Apache-2.0, 46 languages) reads the best 20 passages
+of each phrasing, and the best 50 when a call asks for `compact`, at most 100 pairs a search.
+
+- Blended with the fused score, it raised fused nDCG@10 by .025 at 20 passages in 42 ms and by .027 at 50 in
+  113 ms, and it was the only model of eleven that improved every one of the 12 sets [M 13]. The depth is how
+  many passages the model reads, not how many an answer shows: passages beyond it follow in the fused order, so
+  only a survey that lists more than 20 hits sees the deeper order.
 
 - A ranking model reads query and passage together, which neither leg does. Cited gains: 5 points of nDCG@10
   over a strong embedding model on BEIR and 8 on MIRACL for a model of 0.4 billion parameters [2606.19037]; for
