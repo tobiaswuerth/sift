@@ -1,44 +1,136 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
-use crate::sources::Source;
+use syn::visit::{self, Visit};
+use syn::{
+    Expr, ExprMethodCall, ImplItemConst, ImplItemFn, ItemConst, ItemEnum, ItemFn, ItemStatic, ItemStruct, ItemTrait,
+    ItemType, ItemUse, Lit, Macro, Path, Visibility,
+};
 
-const KINDS: &[&str] = &["const fn ", "fn ", "struct ", "enum ", "trait ", "const ", "type ", "static "];
+use crate::paths::{arguments, captured};
+use crate::syntax::{Parsed, line};
 
-#[must_use]
-pub fn faults(sources: &[Source]) -> Vec<String> {
-    let product = uses(sources.iter().filter(|source| !source.test() && !source.support()));
-    let all = uses(sources.iter());
-    let mut found = Vec::new();
-    for source in sources.iter().filter(|source| !source.test()) {
-        let seen = if source.support() { &all } else { &product };
-        for (number, line) in (1_usize..).zip(&source.lines) {
-            let unused = declared(line).filter(|name| seen.get(name).copied().unwrap_or(0) < 2);
-            if let Some(name) = unused {
-                let advice = "is public and unused: remove it or use it";
-                found.push(format!("{}:{}: {name} {advice}", source.path, number));
+pub const UNUSED: &str = "is public and unused: remove it or use it";
+
+#[derive(Default)]
+struct Mentions {
+    counted: BTreeMap<String, usize>,
+}
+
+impl Mentions {
+    fn mention(&mut self, name: String) {
+        let count = self.counted.entry(name).or_default();
+        *count = usize::saturating_add(*count, 1);
+    }
+
+    fn count_captures(&mut self, argument: &Expr) {
+        if let Expr::Lit(literal) = argument
+            && let Lit::Str(text) = &literal.lit
+        {
+            for name in captured(&text.value()) {
+                self.mention(name);
             }
         }
     }
-    found
 }
 
-fn uses<'a>(sources: impl Iterator<Item = &'a Source>) -> HashMap<&'a str, usize> {
-    let mut counts = HashMap::new();
-    for line in sources.flat_map(|source| &source.lines) {
-        for word in line.split(|letter: char| !named(letter)).filter(|word| !word.is_empty()) {
-            let count = counts.entry(word).or_default();
-            *count = usize::saturating_add(*count, 1);
+impl<'a> Visit<'a> for Mentions {
+    fn visit_item_use(&mut self, _imported: &'a ItemUse) {}
+
+    fn visit_path(&mut self, path: &'a Path) {
+        path.segments.iter().for_each(|segment| self.mention(segment.ident.to_string()));
+        visit::visit_path(self, path);
+    }
+
+    fn visit_expr_method_call(&mut self, call: &'a ExprMethodCall) {
+        self.mention(call.method.to_string());
+        visit::visit_expr_method_call(self, call);
+    }
+
+    fn visit_macro(&mut self, called: &'a Macro) {
+        for argument in arguments(&called.tokens) {
+            self.count_captures(&argument);
+            self.visit_expr(&argument);
+        }
+        visit::visit_macro(self, called);
+    }
+}
+
+struct Declared {
+    name: String,
+    line: usize,
+}
+
+#[derive(Default)]
+struct Declarations {
+    found: Vec<Declared>,
+}
+
+impl Declarations {
+    fn declare(&mut self, visibility: &Visibility, ident: &syn::Ident) {
+        if matches!(visibility, Visibility::Public(_)) {
+            self.found.push(Declared { name: ident.to_string(), line: line(ident.span()) });
         }
     }
-    counts
 }
 
-fn declared(line: &str) -> Option<&str> {
-    let rest = line.trim_start().strip_prefix("pub ")?;
-    let name = KINDS.iter().find_map(|kind| rest.strip_prefix(kind))?;
-    name.get(..name.find(|letter: char| !named(letter)).unwrap_or(name.len()))
+impl<'a> Visit<'a> for Declarations {
+    fn visit_item_fn(&mut self, item: &'a ItemFn) {
+        self.declare(&item.vis, &item.sig.ident);
+    }
+
+    fn visit_item_struct(&mut self, item: &'a ItemStruct) {
+        self.declare(&item.vis, &item.ident);
+    }
+
+    fn visit_item_enum(&mut self, item: &'a ItemEnum) {
+        self.declare(&item.vis, &item.ident);
+    }
+
+    fn visit_item_trait(&mut self, item: &'a ItemTrait) {
+        self.declare(&item.vis, &item.ident);
+    }
+
+    fn visit_item_const(&mut self, item: &'a ItemConst) {
+        self.declare(&item.vis, &item.ident);
+    }
+
+    fn visit_item_type(&mut self, item: &'a ItemType) {
+        self.declare(&item.vis, &item.ident);
+    }
+
+    fn visit_item_static(&mut self, item: &'a ItemStatic) {
+        self.declare(&item.vis, &item.ident);
+    }
+
+    fn visit_impl_item_fn(&mut self, item: &'a ImplItemFn) {
+        self.declare(&item.vis, &item.sig.ident);
+    }
+
+    fn visit_impl_item_const(&mut self, item: &'a ImplItemConst) {
+        self.declare(&item.vis, &item.ident);
+    }
 }
 
-fn named(letter: char) -> bool {
-    letter.is_alphanumeric() || letter == '_'
+fn mentions<'a>(trees: impl Iterator<Item = &'a Parsed<'a>>) -> BTreeMap<String, usize> {
+    let mut mentions = Mentions::default();
+    for tree in trees {
+        mentions.visit_file(&tree.file);
+    }
+    mentions.counted
+}
+
+#[must_use]
+pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
+    let product = mentions(parsed.iter().filter(|tree| !tree.source.test() && !tree.source.support()));
+    let all = mentions(parsed.iter());
+    let mut found = Vec::new();
+    for tree in parsed.iter().filter(|tree| !tree.source.test()) {
+        let seen = if tree.source.support() { &all } else { &product };
+        let mut declarations = Declarations::default();
+        declarations.visit_file(&tree.file);
+        for unused in declarations.found.into_iter().filter(|declared| !seen.contains_key(&declared.name)) {
+            found.push(format!("{}:{}: {} {UNUSED}", tree.source.path, unused.line, unused.name));
+        }
+    }
+    found
 }

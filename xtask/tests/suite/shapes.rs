@@ -35,7 +35,7 @@ fn a_tuple_in_a_signature_a_field_or_a_type_name_is_named() {
     ];
     let path = "crates/one/src/a.rs";
     let tuple = |line| at(path, line, shapes::TUPLE);
-    let expected = [tuple(1), tuple(2), tuple(3), tuple(5), tuple(10), tuple(10), tuple(14), tuple(17)];
+    let expected = [tuple(1), tuple(2), tuple(3), tuple(5), tuple(9), tuple(10), tuple(10), tuple(14), tuple(17)];
     assert_eq!(faults_of(path, &code.join("\n")), expected);
 }
 
@@ -159,4 +159,40 @@ fn test_files_are_not_held_to_these_shapes() {
     let code = "struct Held;\nfn published() -> Result<(), String> { let _: (u8, u8); }\n";
     assert_eq!(faults_of("crates/one/tests/a.rs", code), Vec::<String>::new());
     assert_eq!(faults_of("crates/one/src/a.rs", ""), Vec::<String>::new());
+}
+
+#[test]
+fn a_tuple_struct_or_variant_and_a_wrapped_or_aliased_text_error_are_named_but_what_a_trait_dictates_is_not() {
+    let path = "crates/one/src/a.rs";
+    let text = [
+        "pub struct Pair(pub u8, pub u8);",
+        "struct Id(u8);",
+        "enum Shape { Both(u8, u8), One(u8), Named { a: u8, b: u8 } }",
+        "type Problem = String;",
+        "type Worse = Problem;",
+        "fn a() -> Result<Pair, std::string::String> {}",
+        "fn b() -> Result<u8, Box<str>> {}",
+        "fn c() -> Result<u8, Worse> {}",
+        "impl FromIterator<(u8, u8)> for Bag {",
+        "    fn from_iter<I: IntoIterator<Item = (u8, u8)>>(items: I) -> Self {}",
+        "}",
+        "impl Iterator for Bag {",
+        "    type Item = (u8, u8);",
+        "}",
+        "fn d() -> Result<u8, Box<Failure>> {}",
+    ]
+    .join("\n");
+    let tuple = "a tuple in a signature, a field or a type name: make it a struct with named fields";
+    let textual = "an error as text: return an error type, and make its text where it is shown";
+    assert_eq!(
+        faults_of(path, &text),
+        [
+            at(path, 1, tuple),
+            at(path, 3, tuple),
+            at(path, 6, textual),
+            at(path, 7, textual),
+            at(path, 8, textual),
+            at(path, 13, tuple),
+        ]
+    );
 }

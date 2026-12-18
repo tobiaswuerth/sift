@@ -33,7 +33,7 @@ pub fn faults(root: &Path) -> Vec<String> {
     faults.extend(bans::faults(&sources, bans::TRIAL_BANS, Scope::Trials));
     faults.extend(bans::drives(&sources));
     faults.extend(hatches::faults(&trees.parsed));
-    faults.extend(names::faults(&sources));
+    faults.extend(names::faults(&trees.parsed));
     faults.extend(duplicates::faults(&sources));
     faults.extend(duplicates::twins(&trees.parsed));
     faults.extend(comments::faults(&sources));

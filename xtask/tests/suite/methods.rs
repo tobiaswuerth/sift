@@ -74,3 +74,16 @@ fn generics_where_clauses_and_traits_name_their_owner_and_unparsed_files_count_n
     let broken = format!("impl Broken {{\n{}\n", methods_of(11));
     assert_eq!(counted(&[source("crates/one/src/a.rs", &broken)]), Vec::<String>::new());
 }
+
+#[test]
+fn methods_written_for_a_trait_of_the_workspace_count_and_those_for_a_foreign_trait_do_not() {
+    let code = format!(
+        "impl Walker {{\n{}}}\nimpl Steps for Walker {{\n{}}}\nimpl Iterator for Walker {{\n{}}}\n",
+        methods_of(6),
+        methods_of(5),
+        methods_of(9)
+    );
+    let sources =
+        [source("crates/one/src/a.rs", &code), source("crates/two/src/b.rs", "mod inner {\n    pub trait Steps {}\n}")];
+    assert_eq!(counted(&sources), ["crates/one: Walker has 11 methods, the most is 10: split it"]);
+}

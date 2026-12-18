@@ -174,3 +174,14 @@ fn a_ledger_that_cannot_be_written_is_an_error() -> Tested {
     assert_eq!(kind, Err(std::io::ErrorKind::AlreadyExists));
     Ok(())
 }
+
+#[test]
+fn the_attributes_above_a_function_are_part_of_its_text() {
+    let hash = |code: &str| known_of(&[source("crates/one/src/a.rs", code)]).first().map(|one| one.hash.clone());
+    assert_eq!(hash("pub fn last() -> u8 { 1 }"), Some(hash_of("pubfnlast()->u8{1}")));
+    assert_eq!(hash("#[must_use]\npub fn last() -> u8 { 1 }"), Some(hash_of("#[must_use]pubfnlast()->u8{1}")));
+    assert_eq!(
+        hash("#[cfg(unix)]\n#[must_use]\n\npub fn last() -> u8 { 1 }"),
+        Some(hash_of("#[cfg(unix)]#[must_use]pubfnlast()->u8{1}"))
+    );
+}

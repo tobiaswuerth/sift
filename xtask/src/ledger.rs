@@ -57,7 +57,7 @@ pub fn known(parsed: &[Parsed<'_>]) -> Vec<Known> {
     for tree in parsed.iter().filter(proven) {
         let package = tree.source.package();
         for function in functions(tree) {
-            let Some(lines) = function.lines() else { continue };
+            let Some(lines) = function.whole() else { continue };
             let text: String = tree.source.lines.get(lines).unwrap_or_default().concat();
             let dense: String = text.chars().filter(|letter| !letter.is_whitespace()).collect();
             let inner = function.path.strip_prefix(&package).unwrap_or(function.path).trim_start_matches('/');

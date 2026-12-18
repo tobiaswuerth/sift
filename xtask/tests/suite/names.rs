@@ -1,33 +1,45 @@
-use xtask::names;
+use xtask::names::{self, UNUSED};
+use xtask::sources::Source;
 
-use crate::source;
+use crate::{parsed_faults, source};
+
+fn dead(sources: &[Source]) -> Vec<String> {
+    parsed_faults(sources, names::faults)
+}
+
+fn unused(path: &str, line: usize, name: &str) -> String {
+    format!("{path}:{line}: {name} {UNUSED}")
+}
 
 #[test]
 fn a_public_name_nothing_uses_is_dead() {
+    let lib = "crates/one/src/lib.rs";
+    let kit = "crates/testkit/src/lib.rs";
     let sources = [
         source(
-            "crates/one/src/lib.rs",
-            "pub fn used() {}\npub const fn unused() {}\npub struct Kept;\n    pub fn method_unused(&self) {}\npub(crate) fn inner() {}\nfn private() {}\npub mod name;",
+            lib,
+            "pub fn used() {}\npub const fn unused() {}\npub struct Kept;\nimpl Kept {\n    pub fn method_unused(&self) {}\n    pub const LIMIT: u8 = 1;\n}\npub(crate) fn inner() {}\nfn private() {}\npub mod name;",
         ),
-        source("crates/one/src/user.rs", "fn caller() { used(); let _ = Kept; }"),
+        source("crates/one/src/user.rs", "fn caller() { used(); let kept = Kept; }"),
         source("crates/one/tests/all.rs", "fn test() { unused(); helper(); }"),
         source(
-            "crates/testkit/src/lib.rs",
+            kit,
             "pub fn helper() {}\npub fn idle() {}\npub enum Shape {}\npub trait Idle {}\npub type Alias = u8;\npub static ONE: u8 = 1;\npub const TWO: u8 = 2;\npub fn é() {}",
         ),
     ];
     let expected = [
-        "crates/one/src/lib.rs:2: unused is public and unused: remove it or use it",
-        "crates/one/src/lib.rs:4: method_unused is public and unused: remove it or use it",
-        "crates/testkit/src/lib.rs:2: idle is public and unused: remove it or use it",
-        "crates/testkit/src/lib.rs:3: Shape is public and unused: remove it or use it",
-        "crates/testkit/src/lib.rs:4: Idle is public and unused: remove it or use it",
-        "crates/testkit/src/lib.rs:5: Alias is public and unused: remove it or use it",
-        "crates/testkit/src/lib.rs:6: ONE is public and unused: remove it or use it",
-        "crates/testkit/src/lib.rs:7: TWO is public and unused: remove it or use it",
-        "crates/testkit/src/lib.rs:8: é is public and unused: remove it or use it",
+        unused(lib, 2, "unused"),
+        unused(lib, 5, "method_unused"),
+        unused(lib, 6, "LIMIT"),
+        unused(kit, 2, "idle"),
+        unused(kit, 3, "Shape"),
+        unused(kit, 4, "Idle"),
+        unused(kit, 5, "Alias"),
+        unused(kit, 6, "ONE"),
+        unused(kit, 7, "TWO"),
+        unused(kit, 8, "é"),
     ];
-    assert_eq!(names::faults(&sources), expected);
+    assert_eq!(dead(&sources), expected);
 }
 
 #[test]
@@ -38,17 +50,34 @@ fn a_name_used_by_the_test_kit_only_is_dead_for_the_product_but_alive_for_the_ki
         source("crates/one/src/more.rs", "fn caller() { twice(); }"),
     ];
     assert_eq!(
-        names::faults(&sources),
-        [
-            "crates/one/src/lib.rs:1: shared is public and unused: remove it or use it",
-            "crates/testkit/src/lib.rs:1: kit is public and unused: remove it or use it",
-        ]
+        dead(&sources),
+        [unused("crates/one/src/lib.rs", 1, "shared"), unused("crates/testkit/src/lib.rs", 1, "kit")]
     );
-    assert_eq!(names::faults(&[]), Vec::<String>::new());
+    assert_eq!(dead(&[]), Vec::<String>::new());
 }
 
 #[test]
 fn a_name_that_only_contains_another_is_not_a_use() {
     let sources = [source("crates/one/src/lib.rs", "pub fn run() {}\nfn caller() { runner(); run_all(); }")];
-    assert_eq!(names::faults(&sources), ["crates/one/src/lib.rs:1: run is public and unused: remove it or use it"]);
+    assert_eq!(dead(&sources), [unused("crates/one/src/lib.rs", 1, "run")]);
+}
+
+#[test]
+fn a_reexport_is_no_use_but_a_method_call_a_trait_impl_method_and_a_name_captured_by_a_format_string_are() {
+    let lib = "crates/one/src/lib.rs";
+    let said = format!("pub fn said() -> String {{ format!(\"{{{0}:>4}} {{{{literal}}}} {{0}}\", 1) }}", "SHOWN");
+    let text = [
+        "pub use crate::inner::exported;",
+        "pub fn exported() {}",
+        "pub const SHOWN: &str = \"x\";",
+        "pub fn read() {}",
+        &said,
+        "impl Display for Kept {",
+        "    fn fmt(&self) {}",
+        "}",
+    ]
+    .join("\n");
+    let sources =
+        [source(lib, &text), source("crates/one/src/user.rs", "fn caller(file: File) { file.read(); said(); }")];
+    assert_eq!(dead(&sources), [unused(lib, 2, "exported")]);
 }

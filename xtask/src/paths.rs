@@ -133,6 +133,25 @@ pub fn arguments(tokens: &TokenStream) -> Vec<Expr> {
     pieces(tokens).into_iter().filter_map(|piece| syn::parse2::<Expr>(piece).ok()).collect()
 }
 
+#[must_use]
+pub fn captured(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        if character != '{' || characters.next_if_eq(&'{').is_some() {
+            continue;
+        }
+        let mut name = String::new();
+        while let Some(letter) = characters.next_if(|letter| letter.is_alphanumeric() || *letter == '_') {
+            name.push(letter);
+        }
+        if name.starts_with(|letter: char| letter.is_alphabetic() || letter == '_') {
+            found.push(name);
+        }
+    }
+    found
+}
+
 pub struct Reference {
     pub path: String,
     pub line: usize,

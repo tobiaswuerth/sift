@@ -41,9 +41,9 @@ runs `target/debug/xtask guard` before each tool call of a sub-agent and refuses
 
 Each fault names its fix. In short:
 
-- **Size and shape:** modules over 400 lines, types over 10 methods, functions over 50 lines, 5 parameters, 10
-  paths or nesting 4; any comment, doc comments included; a tuple in a signature, field or type name; an error
-  returned as text (each crate has its error type: `Failure` in store, `Refusal` in search, `WorkerFault` in
+- **Size and shape:** modules over 400 lines, types over 10 methods (those for a trait of the workspace count),
+  functions over 50 lines, 5 parameters, 10 paths or nesting 4; any comment, doc comments included; a tuple in a
+  signature, field or type name, or a tuple struct or variant of two fields; an error returned as text (each crate has its error type: `Failure` in store, `Refusal` in search, `WorkerFault` in
   encode, `Fault` above); a type or constant name defined twice; a function that only acts named other than by a
   verb; a function that repeats another but for its names; logic written twice.
 - **Architecture:** a crate using a later one; a crate root holding more than `mod` and `use` lines (a program's

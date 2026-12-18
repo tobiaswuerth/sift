@@ -46,6 +46,7 @@ pub struct Function<'a> {
     pub path: &'a str,
     pub owner: String,
     pub given: bool,
+    pub implemented: String,
     pub attributes: &'a [Attribute],
     pub signature: &'a Signature,
     pub block: Option<&'a Block>,
@@ -84,19 +85,27 @@ impl Function<'_> {
         let block = self.block?;
         Some(self.line().saturating_sub(1)..last_line(block.brace_token.span.close()))
     }
+
+    #[must_use]
+    pub fn whole(&self) -> Option<Range<usize>> {
+        let body = self.lines()?;
+        let first = self.attributes.iter().map(|attribute| line(attribute.pound_token.span)).min();
+        Some(first.map_or(body.start, |first| first.saturating_sub(1).min(body.start))..body.end)
+    }
 }
 
 struct Collector<'a> {
     path: &'a str,
     owner: String,
     given: bool,
+    implemented: String,
     found: Vec<Function<'a>>,
 }
 
 impl<'a> Collector<'a> {
     fn keep(&mut self, attributes: &'a [Attribute], signature: &'a Signature, block: Option<&'a Block>) {
-        let (path, owner, given) = (self.path, self.owner.clone(), self.given);
-        self.found.push(Function { path, owner, given, attributes, signature, block });
+        let (path, owner, given, implemented) = (self.path, self.owner.clone(), self.given, self.implemented.clone());
+        self.found.push(Function { path, owner, given, implemented, attributes, signature, block });
     }
 }
 
@@ -118,9 +127,13 @@ impl<'a> Visit<'a> for Collector<'a> {
     fn visit_item_impl(&mut self, item: &'a ItemImpl) {
         let owner = std::mem::replace(&mut self.owner, named(&item.self_ty));
         let given = std::mem::replace(&mut self.given, item.trait_.is_some());
+        let promised = item.trait_.as_ref().and_then(|promise| promise.0.segments.last());
+        let implemented = promised.map_or_else(String::new, |last| last.ident.to_string());
+        let implemented = std::mem::replace(&mut self.implemented, implemented);
         visit::visit_item_impl(self, item);
         self.owner = owner;
         self.given = given;
+        self.implemented = implemented;
     }
 
     fn visit_item_trait(&mut self, item: &'a ItemTrait) {
@@ -142,7 +155,13 @@ impl<'a> Visit<'a> for Collector<'a> {
 
 #[must_use]
 pub fn functions<'a>(parsed: &'a Parsed<'a>) -> Vec<Function<'a>> {
-    let mut collector = Collector { path: &parsed.source.path, owner: String::new(), given: false, found: Vec::new() };
+    let mut collector = Collector {
+        path: &parsed.source.path,
+        owner: String::new(),
+        given: false,
+        implemented: String::new(),
+        found: Vec::new(),
+    };
     collector.visit_file(&parsed.file);
     collector.found
 }

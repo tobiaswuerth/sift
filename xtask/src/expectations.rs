@@ -22,7 +22,7 @@ fn tests(parsed: &[Parsed<'_>], into: &mut BTreeMap<String, Signed>) {
     for tree in parsed.iter().filter(|tree| tree.source.path.starts_with("crates/") && tree.source.test()) {
         let Some((package, inner)) = tree.source.path.split_once("/tests/") else { continue };
         for function in functions(tree).iter().filter(|function| Function::test(function)) {
-            let Some(lines) = function.lines() else { continue };
+            let Some(lines) = function.whole() else { continue };
             let text = dense(tree.source.lines.get(lines).unwrap_or_default());
             let key = format!("tests/{inner}::{}", function.name());
             into.entry(package.to_owned()).or_default().insert(key, format!("{:016x}", hashed(text.as_bytes())));
