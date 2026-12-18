@@ -1,3 +1,4 @@
+mod answers;
 pub mod worker;
 
 use sift_proto::message::Model;
@@ -8,6 +9,11 @@ pub trait Encoder: Send + Sync {
     fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, String>;
 
     fn encode(&self, rows: Vec<Vec<u32>>, urgent: bool) -> Result<Vec<Vec<f32>>, String>;
+
+    /// Why the encoder answers no more calls, once it cannot: a worker whose link broke. It is then started anew.
+    fn broken(&self) -> Option<String> {
+        None
+    }
 }
 
 pub fn vectors(encoder: &dyn Encoder, rows: Vec<Vec<u32>>, urgent: bool) -> Result<Vec<Vec<f32>>, String> {

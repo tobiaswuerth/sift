@@ -37,6 +37,13 @@ impl Models {
             return Err(NONE.to_owned());
         }
         let mut state = locked(&self.state);
+        if matches!(&*state, State::Ready(encoder) if encoder.broken().is_some()) {
+            // A worker whose link broke is started anew; the broken one ends once no sync holds it.
+            let broken = std::mem::replace(&mut *state, State::Idle);
+            drop(state);
+            drop(broken);
+            state = locked(&self.state);
+        }
         if matches!(*state, State::Idle) {
             let models = Arc::clone(self);
             spawned("sift-model-start", move || models.loaded()).map_err(told)?;

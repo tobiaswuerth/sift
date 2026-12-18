@@ -4,6 +4,7 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_encode::Encoder;
@@ -114,7 +115,7 @@ fn the_worker_reports_its_version_and_refuses_unknown_options() -> Tested {
 #[test]
 fn an_engine_starts_the_worker_program_encodes_through_it_and_waits_for_it_to_end_when_dropped() -> Tested {
     let (_folder, package, _loaded) = model(Kind::Qwen3, Pooled::Last)?;
-    let worker = Worker::start(Path::new(env!("CARGO_BIN_EXE_sift-model")), &package)?;
+    let worker = Worker::start(Path::new(env!("CARGO_BIN_EXE_sift-model")), &package, Duration::from_secs(60))?;
     let rows = vec![row(&mut Seeded::new(5), 4)?, row(&mut Seeded::new(6), 2)?];
     let vectors = worker.encode(rows, false)?;
     assert_eq!(vectors.iter().map(Vec::len).collect::<Vec<_>>(), [WIDTH, WIDTH]);

@@ -93,13 +93,17 @@ fn finished(server: JoinHandle<Seen>) -> Result<Vec<Message>, Box<dyn std::error
     Ok(server.join().map_err(|_| "the fake worker panicked")??)
 }
 
+const PATIENCE: Duration = Duration::from_secs(20);
+
 fn joined(address: &str, package: &Package) -> Result<Worker, String> {
-    Worker::joined(address, TOKEN, package)
+    Worker::joined(address, TOKEN, package, PATIENCE)
 }
 
 fn refusal(address: &str, package: &Package) -> Result<String, Box<dyn std::error::Error>> {
     Ok(joined(address, package).err().ok_or("the worker was accepted")?)
 }
+
+mod link;
 
 #[test]
 fn a_good_greeting_joins_and_encoding_splits_the_values_into_rows_and_dropping_says_bye() -> Tested {
@@ -127,7 +131,7 @@ fn a_good_greeting_joins_and_encoding_splits_the_values_into_rows_and_dropping_s
             _ => None,
         })
         .collect();
-    assert_eq!(asked, [(0, true, 2), (1, false, 0)]);
+    assert_eq!(asked, [(1, true, 2), (2, false, 0)]);
     assert_eq!(seen.last(), Some(&Message::Bye));
     Ok(())
 }
@@ -194,16 +198,16 @@ fn an_address_without_a_port_or_to_a_closed_port_names_the_address() -> Tested {
 fn an_encode_answered_with_a_failure_another_kind_or_a_wrong_count_is_an_error() -> Tested {
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), |mut talk| {
-        let wrong = [
-            Message::Failed { id: 0, reason: "out of memory".to_owned() },
-            Message::Scores { id: 1, values: vec![1.0] },
-            Message::Vectors { id: 2, width: 3, values: vec![1.0; 5] },
-            Message::Vectors { id: 3, width: 0, values: Vec::new() },
-            Message::Vectors { id: 4, width: 3, values: vec![1.0; 3] },
+        let wrong: [fn(u64) -> Message; 5] = [
+            |id| Message::Failed { id, reason: "out of memory".to_owned() },
+            |id| Message::Scores { id, values: vec![1.0] },
+            |id| Message::Vectors { id, width: 3, values: vec![1.0; 5] },
+            |id| Message::Vectors { id, width: 0, values: Vec::new() },
+            |id| Message::Vectors { id, width: 3, values: vec![1.0; 3] },
         ];
         for answer in wrong {
-            talk.hear()?;
-            talk.say(&answer)?;
+            let Some(Message::Encode { call, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+            talk.say(&answer(call.id))?;
         }
         talk.drain()
     })?;
@@ -259,7 +263,7 @@ fn tokens_start_with_the_query_or_the_passage_prompt() -> Tested {
 fn a_worker_program_that_does_not_exist_is_an_error_naming_it() -> Tested {
     let (_folder, package) = opened(None)?;
     let program = Path::new("definitely-not-a-program-sift");
-    let message = Worker::start(program, &package).err().ok_or("an error")?;
+    let message = Worker::start(program, &package, PATIENCE).err().ok_or("an error")?;
     assert!(message.contains("definitely-not-a-program-sift") && message.contains("could not be reached"), "{message}");
     Ok(())
 }
@@ -274,5 +278,15 @@ fn an_answer_that_is_no_message_is_refused_with_what_was_wrong() -> Tested {
     })?;
     assert_eq!(refusal(&address, &package)?, "a message larger than 256 MiB was announced");
     finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn a_program_that_is_no_worker_is_ended_and_the_start_says_so() -> Tested {
+    let (_folder, package) = opened(None)?;
+    // The test program itself is no worker: it refuses the arguments a worker takes and says nothing a worker would.
+    let program = std::env::current_exe()?;
+    let message = Worker::start(&program, &package, PATIENCE).err().ok_or("an error")?;
+    assert_eq!(message, "the model worker ended without an answer: run it by hand to see why");
     Ok(())
 }

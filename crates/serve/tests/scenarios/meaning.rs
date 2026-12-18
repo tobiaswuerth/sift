@@ -172,3 +172,26 @@ fn a_worker_whose_encoding_fails_leaves_the_sync_failed_with_the_reason_of_the_m
     assert!(fault.starts_with("meaning: ") && fault.contains("told to fail"), "{fault}");
     Ok(())
 }
+
+#[test]
+fn a_remote_worker_whose_link_broke_is_started_anew_at_the_next_call() -> Tested {
+    let site = Site::new()?;
+    let home = site.home("home");
+    let front = modelled(&site, &home, "tok@127.0.0.1:1")?;
+    let served = Serving::cutting(front, "tok", Fake::new("m"), 0)?;
+    modelled(&site, &home, &format!("tok@{}", served.address))?;
+    let engine = opened(&home)?;
+    let fault = fault_of(&engine)?;
+    assert!(fault.contains("ended without an answer"), "{fault}");
+    let synced = sync(&engine, &[], Wait::Meaning)?;
+    let one = synced.first().ok_or("one sync")?;
+    assert_eq!((one.state.as_str(), one.fault.as_deref()), ("done", None), "{one:?}");
+    assert_eq!(status(&engine)?.model, "ready on cpu");
+    let all = listed(&engine)?;
+    let collection = all.first().ok_or("one collection")?;
+    assert_eq!((collection.encoded, collection.passages), (3, 3));
+    let found = search(&engine, &["amber cedar"], &[], 4_000)?;
+    assert_eq!(places(&found).first().map(String::as_str), Some("alpha/a.md:1-1"), "{found:?}");
+    assert_eq!(found.partial, None);
+    Ok(())
+}

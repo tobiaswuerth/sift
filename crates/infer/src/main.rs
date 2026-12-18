@@ -54,7 +54,7 @@ fn run(arguments: &Arguments) -> Result<(), Box<dyn Error>> {
     match &arguments.listen {
         Some(address) => listened(&model, &described, &arguments.token, address, &mut std::io::stderr())?,
         None => {
-            served(&model, &described, &arguments.token, &mut std::io::stdin().lock(), &mut std::io::stdout().lock())?;
+            served(&model, &described, &arguments.token, &mut std::io::stdin(), &mut std::io::stdout().lock())?;
         }
     }
     Ok(())

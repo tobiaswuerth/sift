@@ -54,3 +54,20 @@ fn a_worker_given_a_failing_fake_answers_an_encode_with_the_failure() -> Tested 
     );
     Ok(())
 }
+
+#[test]
+fn a_cutting_worker_ends_its_first_connection_after_the_given_calls_and_answers_later_ones() -> Tested {
+    let served = Serving::cutting(ContentHash::of(b"front"), "right", Fake::new("m"), 1)?;
+    let call = Call { id: 1, urgent: false, budget_ms: 1000 };
+    let encode = Message::Encode { call, rows: vec![vec![1]] };
+    let mut first = TcpStream::connect(&served.address)?;
+    asked(&mut first, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    assert!(matches!(asked(&mut first, &encode)?, Some(Message::Vectors { id: 1, .. })));
+    assert_eq!(asked(&mut first, &encode)?, None);
+    let mut later = TcpStream::connect(&served.address)?;
+    asked(&mut later, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    for _ in 0..2 {
+        assert!(matches!(asked(&mut later, &encode)?, Some(Message::Vectors { id: 1, .. })));
+    }
+    Ok(())
+}

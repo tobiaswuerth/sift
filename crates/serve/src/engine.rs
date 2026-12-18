@@ -33,6 +33,8 @@ const LOADING: Duration = Duration::from_secs(600);
 const SLACK: Duration = Duration::from_secs(2);
 const TRANSIT: Duration = Duration::from_millis(50);
 const RETRY: Duration = Duration::from_secs(30);
+/// How long a model worker may take to answer one call before it counts as hung and is started anew.
+const ANSWER: Duration = Duration::from_mins(10);
 
 #[derive(Clone)]
 pub struct Options {
@@ -363,9 +365,9 @@ fn starter(home: &Home, options: &Options, config: &Config) -> Option<Start> {
         let encoder: Arc<dyn Encoder> = match &worker {
             Some(remote) => {
                 let (token, address) = remote.split_once('@').ok_or("write the worker as token@host:port")?;
-                Arc::new(Worker::joined(address, token, &package)?)
+                Arc::new(Worker::joined(address, token, &package, ANSWER)?)
             }
-            None => Arc::new(Worker::start(&program, &package)?),
+            None => Arc::new(Worker::start(&program, &package, ANSWER)?),
         };
         Ok(encoder)
     }))
