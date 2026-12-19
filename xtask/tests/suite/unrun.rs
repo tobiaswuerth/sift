@@ -13,24 +13,23 @@ fn function(file: &str, place: [u64; 2], count: u64) -> String {
     )
 }
 
-fn report(functions: &[String]) -> String {
+const ONE: &str = "/work/crates/one/src/a.rs";
+const GATE: &str = "/work/xtask/src/b.rs";
+
+fn report(measured: &[&str], functions: &[String]) -> String {
+    let files: Vec<String> = measured.iter().map(|file| format!(r#"{{"filename": "{file}"}}"#)).collect();
     format!(
-        r#"{{"data": [{{"files": [], "functions": [{}]}}], "type": "llvm.coverage.json.export"}}"#,
+        r#"{{"data": [{{"files": [{}], "functions": [{}]}}], "type": "llvm.coverage.json.export"}}"#,
+        files.join(", "),
         functions.join(", ")
     )
 }
 
 #[test]
 fn a_function_or_closure_no_test_runs_is_named_by_file_line_and_column() {
-    let found = unrun(
-        &report(&[
-            function("/work/crates/one/src/a.rs", [12, 5], 0),
-            function("/work/crates/one/src/a.rs", [12, 40], 0),
-            function("/work/crates/one/src/a.rs", [3, 1], 7),
-            function("/work/xtask/src/b.rs", [9, 20], 0),
-        ]),
-        Path::new("/work"),
-    );
+    let functions =
+        [function(ONE, [12, 5], 0), function(ONE, [12, 40], 0), function(ONE, [3, 1], 7), function(GATE, [9, 20], 0)];
+    let found = unrun(&report(&[ONE, GATE], &functions), Path::new("/work"));
     let expected = [
         format!("crates/one/src/a.rs:12:5: {NEVER}"),
         format!("crates/one/src/a.rs:12:40: {NEVER}"),
@@ -41,20 +40,25 @@ fn a_function_or_closure_no_test_runs_is_named_by_file_line_and_column() {
 
 #[test]
 fn a_function_that_ran_in_one_program_is_not_named_for_another_where_it_did_not() {
-    let twice = [function("/work/crates/one/src/a.rs", [12, 5], 0), function("/work/crates/one/src/a.rs", [12, 5], 3)];
-    assert_eq!(unrun(&report(&twice), Path::new("/work")), Vec::<String>::new());
-    let reversed =
-        [function("/work/crates/one/src/a.rs", [12, 5], 3), function("/work/crates/one/src/a.rs", [12, 5], 0)];
-    assert_eq!(unrun(&report(&reversed), Path::new("/work")), Vec::<String>::new());
+    let twice = [function(ONE, [12, 5], 0), function(ONE, [12, 5], 3)];
+    assert_eq!(unrun(&report(&[ONE], &twice), Path::new("/work")), Vec::<String>::new());
+    let reversed = [function(ONE, [12, 5], 3), function(ONE, [12, 5], 0)];
+    assert_eq!(unrun(&report(&[ONE], &reversed), Path::new("/work")), Vec::<String>::new());
 }
 
 #[test]
 fn tests_and_code_outside_the_repository_are_not_named() {
-    let outside = [
-        function("/work/crates/one/tests/suite/a.rs", [4, 1], 0),
-        function("/elsewhere/registry/dep/src/lib.rs", [4, 1], 0),
-    ];
-    assert_eq!(unrun(&report(&outside), Path::new("/work")), Vec::<String>::new());
+    let (test, foreign) = ("/work/crates/one/tests/suite/a.rs", "/elsewhere/registry/dep/src/lib.rs");
+    let outside = [function(test, [4, 1], 0), function(foreign, [4, 1], 0)];
+    assert_eq!(unrun(&report(&[test, foreign], &outside), Path::new("/work")), Vec::<String>::new());
+}
+
+#[test]
+fn a_function_of_a_file_the_report_does_not_measure_is_not_named() {
+    let functions = [function(ONE, [12, 5], 0), function("/work/crates/other/src/c.rs", [7, 1], 0)];
+    let found = unrun(&report(&[ONE], &functions), Path::new("/work"));
+    assert_eq!(found, [format!("crates/one/src/a.rs:12:5: {NEVER}")]);
+    assert_eq!(unrun(&report(&[], &functions), Path::new("/work")), Vec::<String>::new());
 }
 
 #[test]
@@ -63,8 +67,7 @@ fn a_report_that_is_no_report_says_so_and_one_without_functions_names_nothing() 
     assert_eq!(unread, ["the coverage report could not be read: expected value at line 1 column 1"]);
     assert_eq!(unrun("{}", Path::new("/work")), Vec::<String>::new());
     assert_eq!(unrun(r#"{"data": [{"files": []}]}"#, Path::new("/work")), Vec::<String>::new());
-    let shapeless =
-        r#"{"data": [{"functions": [{"count": 0}, {"count": 0, "filenames": ["/work/crates/one/src/a.rs"]}]}]}"#;
+    let shapeless = r#"{"data": [{"files": [{"filename": "/work/crates/one/src/a.rs"}, {"name": 1}], "functions": [{"count": 0}, {"count": 0, "filenames": ["/work/crates/one/src/a.rs"]}]}]}"#;
     assert_eq!(unrun(shapeless, Path::new("/work")), Vec::<String>::new());
 }
 

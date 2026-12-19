@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde_json::Value;
@@ -21,8 +21,12 @@ struct Seen {
     ran: bool,
 }
 
-fn seen(function: &Value, root: &Path) -> Option<Seen> {
-    let file = function.get("filenames")?.get(0)?.as_str()?;
+fn listed<'a>(export: &'a Value, list: &str) -> &'a [Value] {
+    export.get(list).and_then(Value::as_array).map_or(&[][..], Vec::as_slice)
+}
+
+fn seen(function: &Value, root: &Path, measured: &BTreeSet<&str>) -> Option<Seen> {
+    let file = function.get("filenames")?.get(0)?.as_str().filter(|file| measured.contains(file))?;
     let path = Path::new(file).strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/");
     let region = function.get("regions")?.get(0)?;
     let (line, column) = (region.get(0)?.as_u64()?, region.get(1)?.as_u64()?);
@@ -36,12 +40,14 @@ pub fn unrun(report: &str, root: &Path) -> Vec<String> {
         Ok(parsed) => parsed,
         Err(error) => return vec![format!("{UNPARSED}: {error}")],
     };
-    let exports = parsed.get("data").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-    let functions = exports.iter().filter_map(|export| export.get("functions")?.as_array()).flatten();
     let mut places: BTreeMap<Place, bool> = BTreeMap::new();
-    for found in functions.filter_map(|function| seen(function, root)) {
-        let ran = places.entry(found.place).or_insert(false);
-        *ran = *ran || found.ran;
+    for export in listed(&parsed, "data") {
+        let measured: BTreeSet<&str> =
+            listed(export, "files").iter().filter_map(|file| file.get("filename")?.as_str()).collect();
+        for found in listed(export, "functions").iter().filter_map(|function| seen(function, root, &measured)) {
+            let ran = places.entry(found.place).or_insert(false);
+            *ran = *ran || found.ran;
+        }
     }
     let never = places.into_iter().filter(|(_, ran)| !ran);
     never.map(|(place, _)| format!("{}:{}:{}: {UNRUN}", place.path, place.line, place.column)).collect()
