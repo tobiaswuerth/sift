@@ -296,6 +296,15 @@ fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
 }
 
 #[test]
+fn the_ratchet_lints_its_packages_alone_and_not_the_workspace_crates_they_build_on() {
+    let linted = BAR.iter().find(|step| step.name == "ratchet-lint").map(|step| match &step.check {
+        Check::Command(run) => run.arguments,
+        Check::Tests(_) | Check::Told(_) | Check::Linux(_) | Check::Mutants | Check::Attack => &[],
+    });
+    assert_eq!(linted, Some(["clippy", "--locked", "--all-targets", "--no-deps"].as_slice()));
+}
+
+#[test]
 fn a_plain_run_sets_no_variable_and_covers_the_whole_workspace() {
     let run = Run::plain("cargo-machete", &["--skip-target-dir"]);
     let built = xtask::processes::command(&run, std::path::Path::new("/fictional/root"));

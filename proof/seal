@@ -47,7 +47,7 @@ abed5f97a9e83262 xtask/src/private.rs
 70f8d66747fdb8c0 xtask/src/sizes.rs
 bbe36b2c26367465 xtask/src/sources.rs
 a71aba1a9f45530b xtask/src/staged.rs
-95b24ee3a9f06ce6 xtask/src/steps.rs
+d273312d1f237b24 xtask/src/steps.rs
 6398599b4409729e xtask/src/structure.rs
 ce9c445f5e4ff3ab xtask/src/surfaces.rs
 d29a2c398fdd80b6 xtask/src/syntax.rs
@@ -85,7 +85,7 @@ d7fbe6364758987d xtask/tests/suite/seal.rs
 b916dc18368033f1 xtask/tests/suite/sizes.rs
 b28270310bc066eb xtask/tests/suite/sources.rs
 9b4cf68936664708 xtask/tests/suite/staged.rs
-7d5d508e71870440 xtask/tests/suite/steps.rs
+decec9cea134bc01 xtask/tests/suite/steps.rs
 980f9dd28d93dbf3 xtask/tests/suite/structure.rs
 cbc9d1c74e391aa3 xtask/tests/suite/surfaces.rs
 0e152bda30c7f917 xtask/tests/suite/syntax.rs

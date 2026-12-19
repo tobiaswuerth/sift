@@ -127,7 +127,7 @@ pub const BAR: &[Step] = &[
         name: "ratchet-lint",
         check: Check::Command(Run {
             program: "cargo",
-            arguments: &["clippy", "--locked", "--all-targets"],
+            arguments: &["clippy", "--locked", "--all-targets", "--no-deps"],
             environment: PLAIN,
             packages: ratchet::RATCHET,
         }),
