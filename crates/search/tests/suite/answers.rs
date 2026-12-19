@@ -164,6 +164,7 @@ fn a_tighter_deadline_gives_less_but_never_a_wrong_hit() -> Tested {
     let request = Request::one("zebra", 4000);
     let whole = kit.search("zebra stripes", request.size)?;
     assert_eq!((whole.hits.len(), whole.partial.clone()), (6, None));
+    drop(kit.pool);
     let alone = Pool::start(0, Arc::clone(&kit.clock))?;
     ticking.tick(Duration::from_micros(1));
     let mut seen = BTreeSet::new();

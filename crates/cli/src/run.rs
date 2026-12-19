@@ -12,7 +12,7 @@ use sift_store::files::Files;
 
 use crate::arguments::{Arguments, Command, Question, Service};
 use crate::outcome::Outcome;
-use crate::settle::{change, home_folder, serve, stop};
+use crate::settle::{DEADLINE, change, home_folder, serve, stop};
 use crate::start::starter;
 
 pub fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
@@ -33,7 +33,9 @@ fn ask(home: Home, question: Question) -> Result<Outcome, Box<dyn Error>> {
 
 fn provide(home: Home, service: &Service) -> Result<Outcome, Box<dyn Error>> {
     match service {
-        Service::Serve { idle } => serve(&home, idle.map(Duration::from_secs)),
+        Service::Serve { idle, deadline } => {
+            serve(&home, idle.map(Duration::from_secs), deadline.map_or(DEADLINE, Duration::from_millis))
+        }
         Service::Stop => stop(home),
         Service::Mcp => {
             let caller = Arc::new(Caller::new(home, starter()?));

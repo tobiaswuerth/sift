@@ -29,7 +29,7 @@ use crate::outcome::Outcome;
 use crate::start::starter;
 use crate::words::say;
 
-const DEADLINE: Duration = Duration::from_millis(100);
+pub(crate) const DEADLINE: Duration = Duration::from_millis(100);
 const UPKEEP: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy)]
@@ -68,14 +68,9 @@ fn libraries() -> Result<Option<OsString>, std::env::JoinPathsError> {
     std::env::join_paths(folders.chain(held.iter().flat_map(std::env::split_paths))).map(Some)
 }
 
-fn options() -> Result<Options, Box<dyn Error>> {
+fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
     let path = std::env::current_exe()?.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
-    Ok(Options {
-        program: Program { path, libraries: libraries()? },
-        deadline: DEADLINE,
-        threads: cores(),
-        starter: threaded(),
-    })
+    Ok(Options { program: Program { path, libraries: libraries()? }, deadline, threads: cores(), starter: threaded() })
 }
 
 pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Error>> {
@@ -235,9 +230,9 @@ fn continuing(engine: &Engine, idle: Option<Duration>) -> bool {
     !engine.halt().asked(until_idle(idle, engine.idle())) && idle.is_none_or(|idle| engine.idle() < idle)
 }
 
-pub(crate) fn serve(home: &Home, idle: Option<Duration>) -> Result<Outcome, Box<dyn Error>> {
+pub(crate) fn serve(home: &Home, idle: Option<Duration>, deadline: Duration) -> Result<Outcome, Box<dyn Error>> {
     let far = Arc::new(HttpFar);
-    let engine = Arc::new(Engine::open(home.clone(), options()?, far)?);
+    let engine = Arc::new(Engine::open(home.clone(), options(deadline)?, far)?);
     let host = Host::open(&engine)?;
     let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());
     let folder = home.folder.display();

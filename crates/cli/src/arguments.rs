@@ -140,6 +140,8 @@ pub(crate) enum Service {
     Serve {
         #[arg(long, hide = true, help = "End after this many seconds without a call")]
         idle: Option<u64>,
+        #[arg(long, hide = true, help = "Give a search that names no deadline this many milliseconds")]
+        deadline: Option<u64>,
     },
     #[command(about = "Stop the engine that runs for this home")]
     Stop,
