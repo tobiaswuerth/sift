@@ -32,7 +32,7 @@ const fn layer(id: u64) -> Layered {
     Layered { id, imprint: Imprint { length: id.saturating_mul(100), identity: id.saturating_add(1) } }
 }
 
-fn drawn(seeded: &mut Seeded) -> Imprint {
+const fn drawn(seeded: &mut Seeded) -> Imprint {
     Imprint { length: seeded.draw(), identity: seeded.draw() }
 }
 

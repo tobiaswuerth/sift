@@ -108,7 +108,7 @@ fn change<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'
         state.crashed = true;
         return Err(crashed(path));
     }
-    state.changes += 1;
+    state.changes = state.changes.saturating_add(1);
     Ok(state)
 }
 
@@ -148,7 +148,7 @@ impl Files for Memory {
         if deadline.passed(self.clock.as_ref()) {
             return Err(Failure::Late(path.to_owned()));
         }
-        state.reads += 1;
+        state.reads = state.reads.saturating_add(1);
         let bytes = state.files.get(path).ok_or_else(|| Failure::Missing(path.to_owned()))?;
         let end = far(from.saturating_add(length));
         bytes.get(far(from)..end).map(<[u8]>::to_vec).ok_or_else(|| Failure::Damaged(path.to_owned()))

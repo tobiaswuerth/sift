@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -48,12 +48,12 @@ fn erases(files: &dyn Files, root: &Path) -> Result<(), Failure> {
 
 #[test]
 fn the_files_in_memory_behave_like_the_files_on_disk() -> Tested {
-    let clock = Arc::new(SystemClock::default());
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
     let folder = tempfile::tempdir()?;
-    behaves(&Disk::new(clock.clone()), folder.path(), soon)?;
-    erases(&Disk::new(clock.clone()), folder.path())?;
-    let memory = Memory::new(clock.clone());
+    behaves(&Disk::new(Arc::clone(&clock)), folder.path(), soon)?;
+    erases(&Disk::new(Arc::clone(&clock)), folder.path())?;
+    let memory = Memory::new(Arc::clone(&clock));
     behaves(&memory, Path::new("root"), soon)?;
     erases(&memory, Path::new("root"))?;
     let late = Deadline::within(clock.as_ref(), Duration::ZERO);

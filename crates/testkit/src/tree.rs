@@ -31,14 +31,14 @@ pub struct Tree {
 impl Tree {
     pub fn put(&self, path: &str, text: &str) {
         let mut state = locked(&self.state);
-        state.clock += 1;
+        state.clock = state.clock.saturating_add(1);
         let changed = state.clock;
         state.files.insert(path.to_owned(), Leaf { bytes: text.as_bytes().to_vec(), changed });
     }
 
     pub fn touch(&self, path: &str) {
         let mut state = locked(&self.state);
-        state.clock += 1;
+        state.clock = state.clock.saturating_add(1);
         let changed = state.clock;
         if let Some(file) = state.files.get_mut(path) {
             file.changed = changed;
@@ -113,7 +113,7 @@ impl Source for Tree {
         if state.refused.contains(path) {
             return Err(refusal(path));
         }
-        state.reads += 1;
+        state.reads = state.reads.saturating_add(1);
         let stall = state.stall;
         let bytes =
             state.files.get(path).map(|file| &file.bytes).ok_or_else(|| Failure::Missing(PathBuf::from(path)))?;

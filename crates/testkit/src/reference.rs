@@ -11,7 +11,7 @@ pub fn exhaustive(wanted: &[Wanted], barred: &RowSet, most: usize) -> Vec<Found>
     for term in wanted {
         for head in &term.list.heads {
             for hit in term.list.hits(head) {
-                *sums.entry(head.range * RANGE + u32::from(hit.offset)).or_insert(0.0) +=
+                *sums.entry(head.range.saturating_mul(RANGE).saturating_add(u32::from(hit.offset))).or_insert(0.0) +=
                     weighed(term.rarity, hit.impact);
             }
         }

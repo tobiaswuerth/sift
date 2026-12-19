@@ -12,6 +12,8 @@ type Made = Result<(), Box<dyn Error>>;
 const HIDDEN: usize = 16;
 const INNER: usize = 24;
 const PLACES: usize = 40;
+const SPECIALS: usize = 3;
+const HEAD: usize = 4;
 pub const WIDE: usize = 2048;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,9 +34,16 @@ pub enum Pooled {
     Mean,
 }
 
+const fn vocabulary() -> usize {
+    VOCABULARY.len().saturating_add(SPECIALS)
+}
+
 #[must_use]
 pub fn id(word: &str) -> Option<u32> {
-    VOCABULARY.iter().position(|known| *known == word).and_then(|place| u32::try_from(place + 3).ok())
+    VOCABULARY
+        .iter()
+        .position(|known| *known == word)
+        .and_then(|place| u32::try_from(place.saturating_add(SPECIALS)).ok())
 }
 
 #[must_use]
@@ -106,11 +115,11 @@ const fn last_step(kind: TinyModel) -> Option<&'static str> {
     match kind {
         TinyModel::Qwen3Both => Some("st_quantize.FlexibleQuantizer"),
         TinyModel::Qwen3Wide => Some("sentence_transformers.models.Normalize"),
-        _ => None,
+        TinyModel::Qwen3 | TinyModel::Qwen3Mha | TinyModel::ModernBert | TinyModel::Ranker | TinyModel::Bert => None,
     }
 }
 
-fn seed(kind: TinyModel) -> u64 {
+const fn seed(kind: TinyModel) -> u64 {
     match kind {
         TinyModel::Qwen3 => 1,
         TinyModel::Qwen3Mha => 5,
@@ -136,7 +145,11 @@ fn config(kind: TinyModel, pooled: Pooled) -> String {
                 TinyModel::Qwen3Wide => {
                     ", \"use_bidirectional_attention\": true, \"matryoshka_dimensions\": [256, 512, 1024, 2048]"
                 }
-                _ => "",
+                TinyModel::Qwen3
+                | TinyModel::Qwen3Mha
+                | TinyModel::ModernBert
+                | TinyModel::Ranker
+                | TinyModel::Bert => "",
             };
             format!(
                 "{{\"model_type\": \"{named}\", \"num_hidden_layers\": 2, \"hidden_size\": 16, \
@@ -170,7 +183,7 @@ impl Maker {
         let count = shape.iter().product::<usize>();
         let mut values = Vec::with_capacity(count);
         for _ in 0..count {
-            let drawn = i16::try_from(self.seeded.below(2001))? - 1000;
+            let drawn = i16::try_from(self.seeded.below(2001))?.saturating_sub(1000);
             values.push(around + spread * f32::from(drawn) / 1000.0);
         }
         self.held.insert(name.to_owned(), Tensor::from_vec(values, shape, &Device::Cpu)?);
@@ -191,13 +204,13 @@ impl Maker {
 }
 
 fn qwen3(maker: &mut Maker, shared: usize, prefix: &str) -> Made {
-    maker.matrix(&format!("{prefix}embed_tokens.weight"), VOCABULARY.len() + 3, HIDDEN)?;
+    maker.matrix(&format!("{prefix}embed_tokens.weight"), vocabulary(), HIDDEN)?;
     for number in 0..2 {
         let named = |name: &str| format!("{prefix}layers.{number}.{name}.weight");
         maker.scale(&named("input_layernorm"), HIDDEN)?;
         maker.matrix(&named("self_attn.q_proj"), 16, HIDDEN)?;
-        maker.matrix(&named("self_attn.k_proj"), 4 * shared, HIDDEN)?;
-        maker.matrix(&named("self_attn.v_proj"), 4 * shared, HIDDEN)?;
+        maker.matrix(&named("self_attn.k_proj"), shared.saturating_mul(HEAD), HIDDEN)?;
+        maker.matrix(&named("self_attn.v_proj"), shared.saturating_mul(HEAD), HIDDEN)?;
         maker.matrix(&named("self_attn.o_proj"), HIDDEN, 16)?;
         maker.scale(&named("self_attn.q_norm"), 4)?;
         maker.scale(&named("self_attn.k_norm"), 4)?;
@@ -210,7 +223,7 @@ fn qwen3(maker: &mut Maker, shared: usize, prefix: &str) -> Made {
 }
 
 fn modernbert(maker: &mut Maker, prefix: &str) -> Made {
-    maker.matrix(&format!("{prefix}embeddings.tok_embeddings.weight"), VOCABULARY.len() + 3, HIDDEN)?;
+    maker.matrix(&format!("{prefix}embeddings.tok_embeddings.weight"), vocabulary(), HIDDEN)?;
     maker.scale(&format!("{prefix}embeddings.norm.weight"), HIDDEN)?;
     for number in 0..3 {
         let named = |name: &str| format!("{prefix}layers.{number}.{name}.weight");
@@ -245,7 +258,7 @@ fn norm(maker: &mut Maker, name: &str) -> Made {
 }
 
 fn bert(maker: &mut Maker) -> Made {
-    maker.matrix("embeddings.word_embeddings.weight", VOCABULARY.len() + 3, HIDDEN)?;
+    maker.matrix("embeddings.word_embeddings.weight", vocabulary(), HIDDEN)?;
     maker.matrix("embeddings.position_embeddings.weight", PLACES, HIDDEN)?;
     maker.matrix("embeddings.token_type_embeddings.weight", 2, HIDDEN)?;
     norm(maker, "embeddings.LayerNorm")?;

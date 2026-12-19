@@ -84,6 +84,7 @@ impl FakeRanker {
         self
     }
 
+    #[must_use]
     pub fn expiring(mut self, clock: Arc<Still>, span: Duration) -> Self {
         self.expiring = Some(Expiry { clock, span });
         self

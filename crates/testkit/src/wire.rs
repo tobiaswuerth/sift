@@ -1,13 +1,15 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::ops::Deref;
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::far;
 
+use crate::listen::{Acceptor, Guard};
+
+const HEAD_END: &[u8] = b"\r\n\r\n";
 const WIRE_PATIENCE: Duration = Duration::from_secs(5);
 
 pub fn free_address() -> io::Result<String> {
@@ -29,11 +31,11 @@ impl Response {
 
 fn parsed(raw: &[u8]) -> io::Result<Response> {
     let end =
-        raw.windows(4).position(|window| window == b"\r\n\r\n").ok_or_else(|| io::Error::other("no head came back"))?;
+        raw.windows(4).position(|window| window == HEAD_END).ok_or_else(|| io::Error::other("no head came back"))?;
     let head = String::from_utf8_lossy(raw.get(..end).unwrap_or_default()).into_owned();
     let status = head.split(' ').nth(1).and_then(|status| status.parse().ok());
     let status = status.ok_or_else(|| io::Error::other(format!("no status in `{head}`")))?;
-    Ok(Response { status, body: raw.get(end + 4..).unwrap_or_default().to_vec() })
+    Ok(Response { status, body: raw.get(end.saturating_add(HEAD_END.len())..).unwrap_or_default().to_vec() })
 }
 
 pub fn exchange(address: &str, bytes: &[u8]) -> io::Result<Response> {
@@ -66,11 +68,24 @@ pub struct Seen {
     pub body: String,
 }
 
+#[derive(Clone, Default)]
+pub struct Log(Arc<Mutex<Vec<Seen>>>);
+
+impl Log {
+    fn push(&self, call: Seen) {
+        locked(&self.0).push(call);
+    }
+
+    #[must_use]
+    pub fn seen(&self) -> Vec<Seen> {
+        locked(&self.0).clone()
+    }
+}
+
 pub struct Fixed {
     pub address: String,
-    seen: Arc<Mutex<Vec<Seen>>>,
-    stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+    pub guard: Guard,
+    pub log: Log,
 }
 
 impl Fixed {
@@ -79,36 +94,17 @@ impl Fixed {
     }
 
     pub fn slow(routes: Vec<Route>, pause: Duration) -> io::Result<Self> {
-        let routes = Arc::new(routes);
-        let listener = TcpListener::bind("127.0.0.1:0")?;
-        let address = listener.local_addr()?.to_string();
-        let (seen, stop) = (Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicBool::new(false)));
-        let (record, halt) = (Arc::clone(&seen), Arc::clone(&stop));
-        let thread = std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                if halt.load(Ordering::SeqCst) {
-                    return;
-                }
-                let (routes, record) = (Arc::clone(&routes), Arc::clone(&record));
-                std::thread::spawn(move || answer(&stream, &routes, &record, pause).ok());
-            }
-        });
-        Ok(Self { address, seen, stop, thread: Some(thread) })
+        let log = Log::default();
+        let record = log.clone();
+        let Acceptor { address, guard } = Acceptor::start(move |stream| {
+            answer(&stream, &routes, &record, pause).ok();
+        })?;
+        Ok(Self { address, guard, log })
     }
 
     #[must_use]
     pub fn seen(&self) -> Vec<Seen> {
-        locked(&self.seen).clone()
-    }
-}
-
-impl Drop for Fixed {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        TcpStream::connect(&self.address).ok();
-        self.thread.take().into_iter().for_each(|thread| {
-            thread.join().ok();
-        });
+        self.log.seen()
     }
 }
 
@@ -134,10 +130,10 @@ fn heard(stream: &TcpStream) -> io::Result<Seen> {
     Ok(Seen { path, bearer, body: String::from_utf8_lossy(&body).into_owned() })
 }
 
-fn answer(stream: &TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>, pause: Duration) -> io::Result<()> {
+fn answer(stream: &TcpStream, routes: &[Route], log: &Log, pause: Duration) -> io::Result<()> {
     let call = heard(stream)?;
     let path = call.path.clone();
-    locked(seen).push(call);
+    log.push(call);
     std::thread::sleep(pause);
     let route = routes.iter().find(|route| route.path == path);
     let (status, body) =
@@ -163,9 +159,9 @@ impl Shared {
 }
 
 impl Write for Shared {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        locked(&self.0).extend_from_slice(bytes);
-        Ok(bytes.len())
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        locked(&self.0).extend_from_slice(buf);
+        Ok(buf.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -173,34 +169,22 @@ impl Write for Shared {
     }
 }
 
-pub struct Canned {
-    pub address: String,
-    stop: Arc<AtomicBool>,
+pub struct Canned(Acceptor);
+
+impl Deref for Canned {
+    type Target = Acceptor;
+
+    fn deref(&self) -> &Acceptor {
+        &self.0
+    }
 }
 
 impl Canned {
     pub fn start(reply: Vec<u8>, hold: Duration) -> io::Result<Self> {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
-        let address = listener.local_addr()?.to_string();
-        let (stop, reply) = (Arc::new(AtomicBool::new(false)), Arc::new(reply));
-        let stopped = Arc::clone(&stop);
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                if stopped.load(Ordering::SeqCst) {
-                    return;
-                }
-                let reply = Arc::clone(&reply);
-                std::thread::spawn(move || answer_late(&stream, &reply, hold).ok());
-            }
-        });
-        Ok(Self { address, stop })
-    }
-}
-
-impl Drop for Canned {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        TcpStream::connect(&self.address).ok();
+        Acceptor::start(move |stream| {
+            answer_late(&stream, &reply, hold).ok();
+        })
+        .map(Self)
     }
 }
 

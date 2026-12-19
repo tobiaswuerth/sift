@@ -58,6 +58,13 @@ crate::latch mod
 crate::latch::Latch struct
 crate::latch::Latch::closed_after fn closed_after (& self , most : Duration) -> bool
 crate::latch::Latch::release fn release (& self)
+crate::listen mod
+crate::listen::Acceptor struct
+crate::listen::Acceptor.address field String
+crate::listen::Acceptor.guard field Guard
+crate::listen::Acceptor::on fn on (listener : TcpListener , handle : impl Fn (TcpStream) + Send + Sync + 'static) -> io :: Result < Self >
+crate::listen::Acceptor::start fn start (handle : impl Fn (TcpStream) + Send + Sync + 'static) -> io :: Result < Self >
+crate::listen::Guard struct
 crate::meaning mod
 crate::meaning::encode fn encode (kit : & Kit , encoder : & Arc < dyn Encoder > , every : Duration) -> Result < Meaning , Failure >
 crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , encoder : Option < & Arc < dyn Encoder > >) -> Result < Answer , Refusal >
@@ -92,7 +99,7 @@ crate::seeded mod
 crate::seeded::Seeded struct
 crate::seeded::Seeded::below fn below (& mut self , bound : u64) -> u64
 crate::seeded::Seeded::bytes fn bytes (& mut self , count : usize) -> Vec < u8 >
-crate::seeded::Seeded::draw fn draw (& mut self) -> u64
+crate::seeded::Seeded::draw const fn draw (& mut self) -> u64
 crate::seeded::Seeded::new fn new (fallback : u64) -> Self
 crate::seeded::Seeded::note fn note (& mut self , sections : u64) -> String
 crate::seeded::Seeded::word fn word (& mut self) -> & 'static str
@@ -116,13 +123,16 @@ crate::tree::Tree::stall fn stall (& self , each : Duration)
 crate::tree::Tree::touch fn touch (& self , path : & str)
 crate::wire mod
 crate::wire::Canned struct
-crate::wire::Canned.address field String
 crate::wire::Canned::start fn start (reply : Vec < u8 > , hold : Duration) -> io :: Result < Self >
 crate::wire::Fixed struct
 crate::wire::Fixed.address field String
+crate::wire::Fixed.guard field Guard
+crate::wire::Fixed.log field Log
 crate::wire::Fixed::seen fn seen (& self) -> Vec < Seen >
 crate::wire::Fixed::slow fn slow (routes : Vec < Route > , pause : Duration) -> io :: Result < Self >
 crate::wire::Fixed::start fn start (routes : Vec < Route >) -> io :: Result < Self >
+crate::wire::Log struct
+crate::wire::Log::seen fn seen (& self) -> Vec < Seen >
 crate::wire::Response struct
 crate::wire::Response.body field Vec < u8 >
 crate::wire::Response.status field u16
@@ -142,7 +152,6 @@ crate::wire::free_address fn free_address () -> io :: Result < String >
 crate::wire::request fn request (address : & str , path : & str , token : Option < & str > , body : & str) -> io :: Result < Response >
 crate::worker mod
 crate::worker::Serving struct
-crate::worker::Serving.address field String
 crate::worker::Serving::cutting fn cutting (front : ContentHash , token : & str , fake : Fake , calls : usize) -> io :: Result < Self >
 crate::worker::Serving::on fn on (listener : TcpListener , front : ContentHash , token : & str , fake : Fake) -> io :: Result < Self >
 crate::worker::Serving::start fn start (front : ContentHash , token : & str , key : & str) -> io :: Result < Self >

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use sift_encode::{Encoder, Urgency};
+use sift_encode::{Encoder, Running, Urgency, WorkerFault};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Fed};
 
@@ -46,23 +46,30 @@ fn a_model_key_names_the_model_and_the_rows_encoded_are_counted() -> Tested {
     let (one, two) = (Fake::new("a"), Fake::new("b"));
     assert_eq!(one.model().weights, Fake::key("a"));
     assert_ne!(one.model().weights, two.model().weights);
-    assert_eq!((one.encoded(), one.broken()), (Fed { rows: 0, tokens: 0 }, None));
+    assert_eq!(one.encoded(), Fed { rows: 0, tokens: 0 });
     one.encode(vec![vec![1], vec![2], vec![3]], Urgency::Bulk)?;
     one.encode(vec![vec![4]], Urgency::Within(Duration::from_secs(20)))?;
-    assert_eq!(one.encoded().rows, 4);
+    assert_eq!(one.encoded(), Fed { rows: 4, tokens: 4 });
     Ok(())
 }
 
 #[test]
 fn a_fake_fails_mute_or_waits_on_demand() -> Tested {
     let refusing = Fake::new("a").refusing("poison");
-    assert!(refusing.tokens("a Poison pill", false).err().is_some_and(|reason| reason.contains("poison")));
-    assert!(refusing.tokens("a pill", false).is_ok());
+    assert_eq!(
+        refusing.tokens("a Poison pill", false),
+        Err(WorkerFault::Refused("the fake tokenizer was told to refuse `poison`".to_owned()))
+    );
+    assert_eq!(refusing.tokens("a pill", false)?.len(), 2);
 
     let failing = Fake::new("a").failing_from(1);
-    assert!(failing.encode(vec![vec![1]], Urgency::Bulk).is_ok());
-    assert!(failing.encode(vec![vec![1]], Urgency::Bulk).is_err());
-    assert!(failing.encode(vec![vec![1]], Urgency::Bulk).is_err());
+    let failure = Err(WorkerFault::Refused("the fake encoder was told to fail, at call 1".to_owned()));
+    assert_eq!(failing.encode(vec![vec![1]], Urgency::Bulk)?.len(), 1);
+    assert_eq!(failing.encode(vec![vec![1]], Urgency::Bulk), failure);
+    assert_eq!(
+        failing.encode(vec![vec![1]], Urgency::Bulk),
+        Err(WorkerFault::Refused("the fake encoder was told to fail, at call 2".to_owned()))
+    );
     assert_eq!(failing.encoded().rows, 1);
 
     assert_eq!(Fake::new("a").mute().encode(vec![vec![1]], Urgency::Bulk), Ok(Vec::new()));
@@ -71,7 +78,10 @@ fn a_fake_fails_mute_or_waits_on_demand() -> Tested {
     std::thread::scope(|scope| -> Tested {
         let waiting = scope.spawn(|| paused.encode(vec![vec![1]], Urgency::Bulk));
         paused.resume();
-        assert_eq!(waiting.join().map_err(|_| "the thread panicked")?.map(|rows| rows.len()), Ok(1));
+        assert_eq!(
+            waiting.join().map_err(|payload| format!("the thread panicked: {payload:?}"))?.map(|rows| rows.len()),
+            Ok(1)
+        );
         Ok(())
     })?;
     until(|| paused.encoded().rows == 1);

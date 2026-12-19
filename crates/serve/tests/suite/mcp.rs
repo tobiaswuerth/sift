@@ -326,7 +326,7 @@ fn a_seventeenth_call_in_flight_is_refused_at_once_while_the_sixteen_before_it_a
     let slow = Fixed::slow(routes, SLOW)?;
     let rig = Rig::new()?;
     let mut config = rig.notes()?;
-    let remote = Remote { address: slow.address.clone(), token: "t".to_owned(), collection: "docs".to_owned() };
+    let remote = Remote { address: slow.address, token: "t".to_owned(), collection: "docs".to_owned() };
     config.collections.insert("far".to_owned(), Origin::Remote(remote));
     rig.home.write(&config)?;
     let engines = Engines::new();

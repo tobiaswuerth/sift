@@ -132,7 +132,7 @@ d2754155df2e1e0d1494b4be23d37f79 tests/suite/publish.rs::a_name_that_publish_cou
 9a61ca9cb4fa338d1baaecdb74949637 tests/suite/publish.rs::a_placed_file_lands_under_its_name_and_a_sweep_removes_what_nothing_names
 ebac3d172ea5c6a9136df76ac069a5c0 tests/suite/publish.rs::an_encoder_field_of_another_length_than_none_or_a_hash_is_damaged
 f41bf6a7285d6c31005289614f59d1db tests/suite/publish.rs::cause
-09a5bb4cb229ea0a5dd90447db3ebc9b tests/suite/publish.rs::drawn
+c533975eb4d35a79cd1bf838fb81bb3e tests/suite/publish.rs::drawn
 d81dd9a732d291ef1dff1a871c300b00 tests/suite/publish.rs::layer
 1a0ddec6bd68e8d27125b2b6fd56abfc tests/suite/publish.rs::manifest
 fed7183b500da2a899b82de54cc05abe tests/suite/publish.rs::memory

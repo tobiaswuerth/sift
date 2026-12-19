@@ -12,7 +12,9 @@ use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
 use sift_store::disk::SystemClock;
 use sift_store::failure::Failure;
+use sift_store::files::Files;
 pub use sift_sync::convert::drafted;
+use sift_sync::source::Source;
 use sift_sync::{Plan, Report, sync};
 
 use crate::memory::Memory;
@@ -57,7 +59,9 @@ impl Kit {
 
     pub fn over(files: Arc<Memory>, tree: Arc<Tree>, clock: Arc<dyn Clock>) -> Result<Self, Box<dyn Error>> {
         let pool = Pool::start(4, Arc::clone(&clock))?;
-        let collection = Arc::new(Collection::open(files.clone(), Arc::clone(&clock), &PathBuf::from("store"))?);
+        let held = Arc::clone(&files);
+        let storage: Arc<dyn Files> = held;
+        let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), &PathBuf::from("store"))?);
         Ok(Self { files, tree, clock, pool, collection })
     }
 
@@ -72,7 +76,9 @@ impl Kit {
     pub fn synced(&self, every: Duration) -> Result<Report, Failure> {
         let rooms = [2, 1, 1, 1, 1, 1];
         let plan = Plan { policy: Policy::STANDARD, segment_rows: 3, every, rooms, source: "tree".to_owned() };
-        sync(&self.pool, &self.collection, self.tree.clone(), plan)
+        let held = Arc::clone(&self.tree);
+        let source: Arc<dyn Source> = held;
+        sync(&self.pool, &self.collection, source, plan)
     }
 
     #[must_use]

@@ -1,21 +1,28 @@
 use std::io;
 use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::ops::Deref;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::held::locked;
 use sift_encode::{Encoder, Running, Urgency};
-use sift_proto::message::{Message, Model};
+use sift_proto::message::{Message, Model, Ticket};
 use sift_proto::stream::{receive, send};
 
 use crate::encoder::Fake;
+use crate::listen::Acceptor;
 
 const FAKE_IDLE: Duration = Duration::from_secs(20);
 
-pub struct Serving {
-    pub address: String,
-    stop: Arc<AtomicBool>,
+pub struct Serving(Acceptor);
+
+impl Deref for Serving {
+    type Target = Acceptor;
+
+    fn deref(&self) -> &Acceptor {
+        &self.0
+    }
 }
 
 impl Serving {
@@ -46,53 +53,62 @@ impl Serving {
         fake: Fake,
         cut: Option<usize>,
     ) -> io::Result<Self> {
-        let address = listener.local_addr()?.to_string();
-        let fake = Arc::new(fake);
         let model = Model { front, device: "cpu".to_owned(), ..fake.model().clone() };
-        let (stop, token) = (Arc::new(AtomicBool::new(false)), token.to_owned());
-        let stopped = Arc::clone(&stop);
-        std::thread::spawn(move || {
-            let mut cut = cut;
-            for stream in listener.incoming().flatten() {
-                if stopped.load(Ordering::SeqCst) {
-                    return;
-                }
-                let (fake, model, token) = (Arc::clone(&fake), model.clone(), token.clone());
-                let limit = cut.take();
-                std::thread::spawn(move || talk(stream, &fake, &model, &token, limit).ok());
-            }
-        });
-        Ok(Self { address, stop })
+        let (fake, token, cut) = (Arc::new(fake), token.to_owned(), Mutex::new(cut));
+        let listening = Acceptor::on(listener, move |stream| {
+            let limit = locked(&cut).take();
+            let worker = Responder { fake: &fake, model: &model, token: &token, limit, answered: 0 };
+            talk(stream, worker).ok();
+        })?;
+        Ok(Self(listening))
     }
 }
 
-impl Drop for Serving {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        TcpStream::connect(&self.address).ok();
+struct Responder<'a> {
+    fake: &'a Fake,
+    model: &'a Model,
+    token: &'a str,
+    limit: Option<usize>,
+    answered: usize,
+}
+
+impl Responder<'_> {
+    fn reply(&mut self, message: Message) -> Option<Message> {
+        match message {
+            Message::Hello { token, .. } if token == self.token => Some(Message::Ready(self.model.clone())),
+            Message::Hello { .. } => Some(refusal("the worker token is wrong")),
+            Message::Encode { call, rows } => self.encoded(call, rows),
+            Message::Bye => None,
+            Message::Ready(_)
+            | Message::Vectors { .. }
+            | Message::Rank { .. }
+            | Message::Scores { .. }
+            | Message::Failed { .. } => Some(refusal("this worker only encodes")),
+        }
+    }
+
+    fn encoded(&mut self, call: Ticket, rows: Vec<Vec<u32>>) -> Option<Message> {
+        if self.limit.is_some_and(|limit| self.answered >= limit) {
+            return None;
+        }
+        self.answered = self.answered.saturating_add(1);
+        let urgency = if call.urgent { Urgency::Within(FAKE_IDLE) } else { Urgency::Bulk };
+        Some(match self.fake.encode(rows, urgency) {
+            Ok(vectors) => Message::Vectors { id: call.id, width: self.model.width, values: vectors.concat() },
+            Err(fault) => Message::Failed { id: call.id, reason: fault.to_string() },
+        })
     }
 }
 
-fn talk(mut stream: TcpStream, fake: &Fake, model: &Model, token: &str, limit: Option<usize>) -> io::Result<()> {
-    let mut answered = 0_usize;
+fn refusal(reason: &str) -> Message {
+    Message::Failed { id: 0, reason: reason.to_owned() }
+}
+
+fn talk(mut stream: TcpStream, mut worker: Responder<'_>) -> io::Result<()> {
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(FAKE_IDLE))?;
     while let Some(message) = receive(&mut stream)? {
-        let answer = match message {
-            Message::Hello { token: heard, .. } if heard == token => Message::Ready(model.clone()),
-            Message::Hello { .. } => Message::Failed { id: 0, reason: "the worker token is wrong".to_owned() },
-            Message::Encode { .. } if limit.is_some_and(|limit| answered >= limit) => return Ok(()),
-            Message::Encode { call, rows } => {
-                answered += 1;
-                let urgency = if call.urgent { Urgency::Within(FAKE_IDLE) } else { Urgency::Bulk };
-                match fake.encode(rows, urgency) {
-                    Ok(vectors) => Message::Vectors { id: call.id, width: model.width, values: vectors.concat() },
-                    Err(fault) => Message::Failed { id: call.id, reason: fault.to_string() },
-                }
-            }
-            Message::Bye => return Ok(()),
-            _ => Message::Failed { id: 0, reason: "this worker only encodes".to_owned() },
-        };
+        let Some(answer) = worker.reply(message) else { return Ok(()) };
         send(&mut stream, &answer)?;
     }
     Ok(())

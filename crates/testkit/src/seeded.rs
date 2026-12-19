@@ -15,7 +15,7 @@ impl Seeded {
         Self(named.parse().unwrap_or(fallback))
     }
 
-    pub fn draw(&mut self) -> u64 {
+    pub const fn draw(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mixed = (self.0 ^ (self.0 >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         let mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
@@ -23,7 +23,7 @@ impl Seeded {
     }
 
     pub fn below(&mut self, bound: u64) -> u64 {
-        self.draw() % bound.max(1)
+        self.draw().checked_rem(bound).unwrap_or(0)
     }
 
     pub fn bytes(&mut self, count: usize) -> Vec<u8> {
@@ -32,7 +32,7 @@ impl Seeded {
 
     pub fn word(&mut self) -> &'static str {
         let common = self.below(wide_len());
-        let place = self.below(common + 1);
+        let place = self.below(common.saturating_add(1));
         VOCABULARY.get(far(place)).copied().unwrap_or("amber")
     }
 
@@ -46,7 +46,7 @@ impl Seeded {
             let heading = format!("# {} {section}\n\n", self.word());
             note.push_str(&heading);
             for _ in 0..=self.below(3) {
-                let count = 1 + self.below(40);
+                let count = self.below(40).saturating_add(1);
                 note.push_str(&self.words(count));
                 note.push_str(".\n\n");
             }

@@ -1,7 +1,7 @@
 use std::net::TcpStream;
 
 use sift_core::hash::ContentHash;
-use sift_proto::message::{Call, Message};
+use sift_proto::message::{Message, Ticket};
 use sift_proto::stream::{receive, send};
 use sift_testkit::encoder::Fake;
 use sift_testkit::worker::Serving;
@@ -26,7 +26,7 @@ fn a_fake_worker_greets_with_its_model_encodes_and_refuses_what_it_does_not_do()
     let right = asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
     let Some(Message::Ready(model)) = right else { return Err(format!("{right:?}").into()) };
     assert_eq!((model.front, model.device.as_str()), (front, "cpu"));
-    let call = Call { id: 7, urgent: false, budget_ms: 1000 };
+    let call = Ticket { id: 7, urgent: false, budget_ms: 1000 };
     let vectors = asked(&mut stream, &Message::Encode { call, rows: vec![vec![1, 2], vec![3]] })?;
     let Some(Message::Vectors { id, width, values }) = vectors else { return Err(format!("{vectors:?}").into()) };
     assert_eq!((id, width, values.len()), (7, model.width, 2 * usize::try_from(model.width)?));
@@ -46,7 +46,7 @@ fn a_worker_given_a_failing_fake_answers_an_encode_with_the_failure() -> Tested 
     let served = Serving::with(front, "right", Fake::new("m").failing_from(0))?;
     let mut stream = TcpStream::connect(&served.address)?;
     asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
-    let call = Call { id: 3, urgent: false, budget_ms: 1000 };
+    let call = Ticket { id: 3, urgent: false, budget_ms: 1000 };
     let failed = asked(&mut stream, &Message::Encode { call, rows: vec![vec![1]] })?;
     assert!(
         matches!(failed, Some(Message::Failed { id: 3, ref reason }) if reason.contains("told to fail")),
@@ -58,7 +58,7 @@ fn a_worker_given_a_failing_fake_answers_an_encode_with_the_failure() -> Tested 
 #[test]
 fn a_cutting_worker_ends_its_first_connection_after_the_given_calls_and_answers_later_ones() -> Tested {
     let served = Serving::cutting(ContentHash::of(b"front"), "right", Fake::new("m"), 1)?;
-    let call = Call { id: 1, urgent: false, budget_ms: 1000 };
+    let call = Ticket { id: 1, urgent: false, budget_ms: 1000 };
     let encode = Message::Encode { call, rows: vec![vec![1]] };
     let mut first = TcpStream::connect(&served.address)?;
     asked(&mut first, &Message::Hello { version: 1, token: "right".to_owned() })?;
