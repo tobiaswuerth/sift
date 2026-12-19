@@ -143,3 +143,13 @@ fn a_term_is_never_a_word() {
     let words = sift_core::words::terms("tag red tag=red year 2024");
     assert!(words.iter().all(|word| !word.contains(MARK)));
 }
+
+#[test]
+fn a_key_that_holds_the_mark_between_key_and_value_is_left_out() {
+    assert_eq!(front("---\na=b: c\nkind: note\n---\n"), pairs(&[("kind", "note")]));
+    let mut fields = Vec::new();
+    keep(&mut fields, "a=b", "c");
+    keep(&mut fields, "a", "b=c");
+    assert_eq!(fields, pairs(&[("a", "b=c")]));
+    assert_ne!(term("a", "b=c"), term("ab", "c"));
+}

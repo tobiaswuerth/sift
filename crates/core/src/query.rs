@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::words::{folded, sequence, terms, written};
+use crate::words::{folded, ignorable, sequence, terms, written};
 
 pub const MOST_TERMS: usize = 64;
 const LEAST_PREFIX: usize = 2;
@@ -42,69 +42,106 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-pub fn parsed(text: &str) -> Result<Query, Refused> {
-    let query = read(text)?;
-    if counted(&query) <= MOST_TERMS {
-        return Ok(query);
-    }
-    let mut kept = None;
-    for end in text.char_indices().filter(|(_, letter)| letter.is_whitespace()).map(|(place, _)| place) {
-        match text.get(..end).map(read) {
-            Some(Ok(shorter)) if counted(&shorter) > MOST_TERMS => break,
-            Some(Ok(shorter)) => kept = Some(shorter),
-            _ => {}
+struct Within {
+    wanted: usize,
+    unwanted: usize,
+    phrases: usize,
+    prefixes: usize,
+    said: usize,
+}
+
+#[derive(Default)]
+struct Reading {
+    query: Query,
+    fitting: Option<Within>,
+}
+
+impl Reading {
+    const fn settle(&mut self) {
+        let query = &self.query;
+        if counted(query) <= MOST_TERMS && !(query.wanted.is_empty() && query.prefixes.is_empty()) {
+            self.fitting = Some(Within {
+                wanted: query.wanted.len(),
+                unwanted: query.unwanted.len(),
+                phrases: query.phrases.len(),
+                prefixes: query.prefixes.len(),
+                said: query.said.len(),
+            });
         }
     }
-    let mut kept = kept.ok_or_else(|| Refused::Long(counted(&query)))?;
-    (kept.plain, kept.cut) = (query.plain, true);
-    Ok(kept)
-}
 
-const fn counted(query: &Query) -> usize {
-    query.wanted.len().saturating_add(query.unwanted.len()).saturating_add(query.prefixes.len())
-}
+    fn words(&mut self, text: &str) -> Result<(), Refused> {
+        let mut negated = false;
+        let tokens = text.split_whitespace().map(|token| token.trim_matches(ignorable));
+        for token in tokens.filter(|token| !matches!(*token, "" | "OR" | "AND")) {
+            let left = if std::mem::take(&mut negated) { Some(token) } else { token.strip_prefix('-') };
+            match left.filter(|word| !word.is_empty()) {
+                _ if token == "NOT" => negated = true,
+                Some(word) => leave_out(&mut self.query, token, word)?,
+                None => look_for(&mut self.query, token)?,
+            }
+            self.settle();
+        }
+        Ok(())
+    }
 
-fn read(text: &str) -> Result<Query, Refused> {
-    let mut query = Query::default();
-    let mut rest = text;
-    while let Some(open) = rest.find('"') {
-        let (before, after) = rest.split_at(open);
+    fn phrase(&mut self, before: &str, quoted: &str) -> Result<(), Refused> {
         let left = if before.ends_with('-') {
             Some("-")
         } else {
             (before.split_whitespace().next_back() == Some("NOT")).then_some("NOT ")
         };
-        words(&mut query, before.strip_suffix('-').unwrap_or(before))?;
-        let after = after.get(1..).unwrap_or_default();
-        let (quoted, beyond) = after.split_once('"').ok_or(Refused::Unclosed)?;
+        self.words(before.strip_suffix('-').unwrap_or(before))?;
         if let Some(how) = left {
             return Err(Refused::Left(format!("{how}\"{quoted}\"")));
         }
         let phrase = sequence(quoted);
         for word in written(quoted) {
-            want(&mut query, word);
+            want(&mut self.query, word);
         }
         if !phrase.is_empty() {
-            plain(&mut query, quoted.trim());
-            query.phrases.push(phrase);
+            plain(&mut self.query, quoted.trim());
+            self.query.phrases.push(phrase);
         }
-        rest = beyond;
+        self.settle();
+        Ok(())
     }
-    words(&mut query, rest)?;
-    if query.wanted.is_empty() && query.prefixes.is_empty() { Err(Refused::Empty) } else { Ok(query) }
+
+    fn cut(mut self) -> Result<Query, Refused> {
+        let query = &mut self.query;
+        if counted(query) <= MOST_TERMS {
+            return Ok(self.query);
+        }
+        let fitting = self.fitting.ok_or_else(|| Refused::Long(counted(query)))?;
+        query.wanted.truncate(fitting.wanted);
+        query.unwanted.truncate(fitting.unwanted);
+        query.phrases.truncate(fitting.phrases);
+        query.prefixes.truncate(fitting.prefixes);
+        query.said.truncate(fitting.said);
+        query.cut = true;
+        Ok(self.query)
+    }
 }
 
-fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
-    let mut negated = false;
-    for token in text.split_whitespace().filter(|token| !matches!(*token, "OR" | "AND")) {
-        let left = if std::mem::take(&mut negated) { Some(token) } else { token.strip_prefix('-') };
-        match left.filter(|word| !word.is_empty()) {
-            _ if token == "NOT" => negated = true,
-            Some(word) => leave_out(query, token, word)?,
-            None => look_for(query, token)?,
-        }
+pub fn parsed(text: &str) -> Result<Query, Refused> {
+    let mut reading = Reading::default();
+    let mut rest = text;
+    while let Some(open) = rest.find('"') {
+        let (before, after) = rest.split_at(open);
+        let after = after.get(1..).unwrap_or_default();
+        let (quoted, beyond) = after.split_once('"').ok_or(Refused::Unclosed)?;
+        reading.phrase(before, quoted)?;
+        rest = beyond;
     }
-    Ok(())
+    reading.words(rest)?;
+    if reading.query.wanted.is_empty() && reading.query.prefixes.is_empty() {
+        return Err(Refused::Empty);
+    }
+    reading.cut()
+}
+
+const fn counted(query: &Query) -> usize {
+    query.wanted.len().saturating_add(query.unwanted.len()).saturating_add(query.prefixes.len())
 }
 
 fn leave_out(query: &mut Query, token: &str, word: &str) -> Result<(), Refused> {

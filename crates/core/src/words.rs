@@ -110,7 +110,7 @@ const IGNORABLE: [RangeInclusive<char>; 17] = [
     '\u{e0000}'..='\u{e0fff}',
 ];
 
-fn ignorable(letter: char) -> bool {
+pub(crate) fn ignorable(letter: char) -> bool {
     IGNORABLE.iter().any(|range| range.contains(&letter))
 }
 

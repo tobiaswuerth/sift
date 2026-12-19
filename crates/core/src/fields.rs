@@ -1,6 +1,7 @@
 use crate::words::folded;
 
 pub const MARK: char = '\u{1}';
+const SPLIT: char = '=';
 const MOST_FIELDS: usize = 64;
 const MOST_VALUE: usize = 200;
 
@@ -12,12 +13,12 @@ pub struct FieldValue {
 
 #[must_use]
 pub fn term(key: &str, value: &str) -> String {
-    format!("{MARK}{}={}", folded(key.trim()), folded(value.trim()))
+    format!("{MARK}{}{SPLIT}{}", folded(key.trim()), folded(value.trim()))
 }
 
 #[must_use]
 pub fn prefix(key: &str) -> String {
-    format!("{MARK}{}=", folded(key.trim()))
+    format!("{MARK}{}{SPLIT}", folded(key.trim()))
 }
 
 #[must_use]
@@ -54,7 +55,8 @@ pub fn front(text: &str) -> Vec<FieldValue> {
 
 pub fn keep(fields: &mut Vec<FieldValue>, key: &str, value: &str) {
     let value = unquoted(value);
-    let fits = !key.trim().is_empty() && !value.is_empty() && value.len() <= MOST_VALUE;
+    let named = !key.trim().is_empty() && !key.contains(SPLIT);
+    let fits = named && !value.is_empty() && value.len() <= MOST_VALUE;
     if fits && fields.len() < MOST_FIELDS {
         fields.push(FieldValue { name: key.trim().to_owned(), value });
     }
