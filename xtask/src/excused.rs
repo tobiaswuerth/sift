@@ -10,6 +10,41 @@ pub struct Excused {
 
 pub const EXCUSED: &[Excused] = &[
     Excused {
+        package: "crates/index",
+        key: "src/words.rs Terms::peek",
+        hash: "f311eb60ce21670e1582c30989f4ed4f",
+        mutant: "replace < with <= in Terms<'_>::peek",
+        reason: "at the last block the mutant asks for one block more, which holds no term, and the walk ends at the same place",
+    },
+    Excused {
+        package: "crates/index",
+        key: "src/vectors.rs bits",
+        hash: "58fdc86da7cfd8ff6d11ca73f0074e3f",
+        mutant: "replace | with ^ in bits",
+        reason: "each bit of a byte is set at most once, so setting it with or and with exclusive or gives the same byte",
+    },
+    Excused {
+        package: "crates/index",
+        key: "src/texts.rs quad",
+        hash: "513c0353a0f321abb48c82b8110ea0fe",
+        mutant: "replace | with ^ in quad",
+        reason: "the low half fills bits 0 to 31 and the high half bits 32 to 63, so the two never overlap and or equals exclusive or",
+    },
+    Excused {
+        package: "crates/index",
+        key: "src/collection.rs Filing::sweep",
+        hash: "5cb58a3687eaac7d51f96d629a9a3495",
+        mutant: "replace > with >= in Filing<'a>::sweep",
+        reason: "it decides only whether references to snapshots nobody holds are dropped from the list of issued ones; a sweep skips such references either way, and nothing outside reads the list",
+    },
+    Excused {
+        package: "crates/index",
+        key: "src/merge.rs Merge::least",
+        hash: "2bad9754089dba9a575a3e2ca179ec11",
+        mutant: "replace < with <= in Merge<'_>::least",
+        reason: "the two differ only when both terms are equal, and then either assigns the same text",
+    },
+    Excused {
         package: "crates/sched",
         key: "src/pool.rs work",
         hash: "45b3f3b8b89780c70972992926d87f67",

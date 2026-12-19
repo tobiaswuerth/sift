@@ -124,3 +124,10 @@ fn a_damaged_head_a_zero_width_or_lengths_that_do_not_fit_are_refused() {
         assert_eq!(opened.err(), expected, "{name}");
     }
 }
+
+#[test]
+fn a_vector_is_coded_by_its_direction_and_one_too_small_to_measure_is_coded_to_zero() {
+    assert_eq!(code(&[3.0; 16]), [32_i8; 16]);
+    assert_eq!(code(&[1.0; 16]), [32_i8; 16]);
+    assert_eq!(code(&[1.0e-30; 16]), [0_i8; 16]);
+}
