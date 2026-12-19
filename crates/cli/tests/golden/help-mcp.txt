@@ -1,0 +1,7 @@
+Answer an agent over standard input and output (Model Context Protocol)
+
+Usage: sift mcp [OPTIONS]
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+  -h, --help         Print help

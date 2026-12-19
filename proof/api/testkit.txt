@@ -22,6 +22,14 @@ crate::encoder::Fed.rows field u64
 crate::encoder::Fed.tokens field u64
 crate::golden mod
 crate::golden::assert_golden fn assert_golden (crate_folder : & Path , name : & str , actual : & str)
+crate::homes mod
+crate::homes::HOME_VARIABLE const & str
+crate::homes::data fn data (command : & mut Command , folder : & Path) -> PathBuf
+crate::homes::environment fn environment < 'a > (command : & 'a mut Command , home : & Path) -> & 'a mut Command
+crate::homes::sealed fn sealed (command : & mut Command) -> & mut Command
+crate::imprints mod
+crate::imprints::imprint fn imprint (io : Io < '_ > , path : & Path) -> Result < Imprint , Failure >
+crate::imprints::layers fn layers (io : Io < '_ > , folder : & Path , ids : & [u64]) -> Result < Vec < Layered > , Failure >
 crate::kit mod
 crate::kit use sift_sync :: convert :: drafted
 crate::kit::Kit struct

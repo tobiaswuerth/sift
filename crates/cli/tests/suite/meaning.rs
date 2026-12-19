@@ -1,14 +1,14 @@
 use std::fs;
 
 use serde_json::json;
-use sift_testkit::tiny::{Kind, Pooled, write};
+use sift_testkit::tiny::{Pooled, TinyModel, write};
 
 use crate::common::{Sandbox, Tested, at, hits, json, refused, sandbox, sift, text};
 
 fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>> {
     let kit = sandbox()?;
     let model = kit.root.join("model");
-    write(&model, Kind::Qwen3, Pooled::Last)?;
+    write(&model, TinyModel::Qwen3, Pooled::Last)?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     Ok((kit, text(&model)))
 }
@@ -24,7 +24,7 @@ fn a_model_is_accepted_with_its_width_and_cleared_again() -> Tested {
     );
     assert_eq!(at(&set, "/worker"), json!(null));
     let status = json(&sift(&kit.home, &["status"])?)?;
-    assert_eq!(at(&status, "/model"), json!("not started"));
+    assert_eq!(at(&status, "/model"), json!("not loaded"));
     let cleared = json(&sift(&kit.home, &["model", "--none"])?)?;
     assert_eq!(at(&cleared, "/model"), json!(null));
     assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/model"), json!("none"));
@@ -45,7 +45,7 @@ fn a_folder_that_is_no_model_is_refused_with_the_packages_reason_and_changes_not
     sift(&kit.home, &["model", &model])?;
     let again = refused(&sift(&kit.home, &["model", &text(&empty)])?);
     assert_eq!(again.0, Some(1));
-    assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/model"), json!("not started"));
+    assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/model"), json!("not loaded"));
     Ok(())
 }
 
@@ -57,7 +57,7 @@ fn a_sync_with_a_model_encodes_every_passage_and_a_search_answers_by_meaning() -
     let passages = at(&synced, "/synced/0/passages");
     assert!(passages.as_u64().is_some_and(|count| count >= 2), "{synced}");
     assert_eq!(at(&synced, "/synced/0/encoded"), passages);
-    assert_eq!(at(&synced, "/synced/0/failed"), json!([]));
+    assert_eq!(at(&synced, "/synced/0/failed"), json!(null));
     let found = json(&sift(&kit.home, &["search", "basalt cedar", "--size", "1000"])?)?;
     assert_eq!(at(&found, "/partial"), json!(null));
     assert!(hits(&found).iter().any(|at| at.starts_with("notes/harbor.md")), "{found}");
@@ -75,5 +75,43 @@ fn a_sync_that_waits_for_words_only_still_finds_by_words() -> Tested {
     assert_eq!(at(&synced, "/synced/0/added"), json!(2));
     let found = json(&sift(&kit.home, &["search", "willow"])?)?;
     assert!(hits(&found).iter().any(|at| at.starts_with("notes/valley.md")), "{found}");
+    Ok(())
+}
+
+fn ranking(kit: &Sandbox) -> Result<String, Box<dyn std::error::Error>> {
+    let folder = kit.root.join("ranker");
+    write(&folder, TinyModel::Ranker, Pooled::Last)?;
+    Ok(text(&folder))
+}
+
+#[test]
+fn a_ranking_model_is_set_with_ranker_and_cleared_again() -> Tested {
+    let (kit, _) = modelled()?;
+    let folder = ranking(&kit)?;
+    let set = json(&sift(&kit.home, &["ranker", &folder])?)?;
+    assert_eq!(at(&set, "/ranker"), json!(folder));
+    let cleared = json(&sift(&kit.home, &["ranker"])?)?;
+    assert_eq!(at(&cleared, "/ranker"), json!(null));
+    Ok(())
+}
+
+#[test]
+fn a_model_of_the_other_kind_is_refused_with_the_command_that_takes_it() -> Tested {
+    let (kit, model) = modelled()?;
+    let folder = ranking(&kit)?;
+    let (code, said) = refused(&sift(&kit.home, &["model", &folder])?);
+    assert_eq!(code, Some(1));
+    assert_eq!(said, "sift: this model ranks and does not encode: set it with `sift ranker FOLDER`");
+    let (again, told) = refused(&sift(&kit.home, &["ranker", &model])?);
+    assert_eq!(again, Some(1));
+    assert_eq!(told, "sift: this model encodes and does not rank: set it with `sift model FOLDER`");
+    Ok(())
+}
+
+#[test]
+fn a_model_may_run_on_a_worker_of_another_machine() -> Tested {
+    let (kit, model) = modelled()?;
+    let set = json(&sift(&kit.home, &["model", &model, "--worker", "secret@127.0.0.1:7777"])?)?;
+    assert_eq!(at(&set, "/worker"), json!("127.0.0.1:7777"));
     Ok(())
 }

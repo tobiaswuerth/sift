@@ -1,0 +1,11 @@
+Open a network door to this home for other machines, with a token
+
+Usage: sift door [OPTIONS] [LISTEN]
+
+Arguments:
+  [LISTEN]  The address to listen on, as host:port
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --off          Close the network door
+  -h, --help         Print help

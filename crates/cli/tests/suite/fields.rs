@@ -26,10 +26,10 @@ fn paths(answer: &Value) -> Vec<String> {
 #[test]
 fn search_with_where_returns_only_documents_whose_fields_pass() -> Tested {
     let kit = filled()?;
-    let found = json(&sift(&kit.home, &["search", "gull", "--where", "year >= 2022"])?)?;
-    assert_eq!(paths(&found), ["notes/b.md"]);
-    let found = json(&sift(&kit.home, &["search", "gull", "--where", "not year"])?)?;
-    assert_eq!(paths(&found), ["notes/c.md"]);
+    let recent = json(&sift(&kit.home, &["search", "gull", "--where", "year >= 2022"])?)?;
+    assert_eq!(paths(&recent), ["notes/b.md"]);
+    let undated = json(&sift(&kit.home, &["search", "gull", "--where", "not year"])?)?;
+    assert_eq!(paths(&undated), ["notes/c.md"]);
     let all = json(&sift(&kit.home, &["search", "gull"])?)?;
     assert_eq!(paths(&all), ["notes/a.md", "notes/b.md", "notes/c.md"]);
     Ok(())

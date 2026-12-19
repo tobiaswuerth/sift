@@ -36,9 +36,9 @@ fn an_agent_initializes_lists_the_tools_and_searches_over_standard_streams() -> 
         tools.as_array().into_iter().flatten().filter_map(|tool| tool.get("name")?.as_str()).collect();
     assert!(names.contains(&"search") && names.contains(&"read"), "{names:?}");
     let called = answers.get(2).ok_or("call")?;
-    assert!(called.get("error").is_none(), "{called}");
+    assert_eq!(called.get("error"), None, "{called}");
     assert!(called.to_string().contains("harbor.md"), "{called}");
-    assert!(!kit.home.join("door.json").exists());
+    assert!(kit.home.join("door.json").is_file());
     Ok(())
 }
 

@@ -1,11 +1,9 @@
-mod common;
-
 use std::fs;
 use std::path::Path;
 
 use serde_json::json;
 
-use crate::common::{Tested, at, command, hits, json, refused, sandbox, sift, text};
+use crate::common::{Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
 
 fn searched(home: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let found = json(&sift(home, &["search", "amber", "--also", "willow yarrow"])?)?;
@@ -24,7 +22,7 @@ fn a_folder_is_added_synced_searched_read_counted_and_removed() -> Tested {
     assert_eq!((at(&added, "/added"), at(&added, "/next")), (json!("notes"), json!("sift sync notes")));
     let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
     assert_eq!(at(&synced, "/synced/0/added"), json!(2));
-    assert_eq!(at(&synced, "/synced/0/failed"), json!([]));
+    assert_eq!(at(&synced, "/synced/0/failed"), json!(null));
     let listed = json(&sift(&kit.home, &["collections"])?)?;
     assert_eq!(at(&listed, "/collections/0/name"), json!("notes"));
     assert_eq!(at(&listed, "/collections/0/documents"), json!(2));
@@ -37,10 +35,11 @@ fn a_folder_is_added_synced_searched_read_counted_and_removed() -> Tested {
     let status = json(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&status, "/home"), json!(text(&kit.home)));
     assert_eq!(at(&status, "/collections/0/passages"), json!(2));
+    quiet(&kit.home)?;
     let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
     assert_eq!(at(&removed, "/store_erased"), json!("now"));
     assert_eq!(at(&json(&sift(&kit.home, &["collections"])?)?, "/collections"), json!([]));
-    assert!(fs::read_dir(kit.home.join("stores"))?.next().is_none());
+    assert_eq!(fs::read_dir(kit.home.join("stores"))?.count(), 0);
     Ok(())
 }
 

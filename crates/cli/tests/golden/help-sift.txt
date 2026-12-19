@@ -1,0 +1,24 @@
+Indexes documents and answers retrieval calls by their words and their meaning
+
+Usage: sift [OPTIONS] <COMMAND>
+
+Commands:
+  add          Add a collection: a folder of documents, or a collection another sift serves
+  remove       Remove a collection and its derived data
+  model        Set the embedding model that encodes passages for search by meaning
+  ranker       Set the model that ranks what a search found, or none
+  door         Open a network door to this home for other machines, with a token
+  collections  List the collections
+  sync         Bring collections in line with their sources
+  search       Find the spans that match a query
+  read         Read lines of documents
+  status       Show the home's collections, model and doors in detail
+  serve        Run the engine of this home in the foreground
+  stop         Stop the engine that runs for this home
+  mcp          Answer an agent over standard input and output (Model Context Protocol)
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+  -h, --help         Print help
+  -V, --version      Print version

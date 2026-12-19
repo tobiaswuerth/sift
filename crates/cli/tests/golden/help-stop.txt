@@ -1,0 +1,7 @@
+Stop the engine that runs for this home
+
+Usage: sift stop [OPTIONS]
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+  -h, --help         Print help

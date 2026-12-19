@@ -2,22 +2,21 @@ use std::cell::RefCell;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
 
 use serde_json::json;
-use sift_testkit::clock::until;
 
-use crate::common::{Sandbox, Tested, at, command, hits, json, refused, sandbox, sift, text};
-
-const START: Duration = Duration::from_secs(8);
+use crate::common::{Sandbox, Tested, at, command, hits, json, quiet, refused, sandbox, sift, text, waited};
 
 struct Serving(RefCell<Child>, PathBuf);
 
 impl Serving {
+    fn ended(&self) -> bool {
+        self.0.borrow_mut().try_wait().ok().flatten().is_some()
+    }
+
     fn stopped(&self) -> Result<Option<ExitStatus>, Box<dyn std::error::Error>> {
         sift(&self.1, &["stop"])?;
-        let started = Instant::now();
-        until(|| self.0.borrow_mut().try_wait().ok().flatten().is_some() || started.elapsed() > START);
+        waited(|| self.ended());
         Ok(self.0.borrow_mut().try_wait()?)
     }
 }
@@ -39,9 +38,8 @@ fn serve(home: &Path) -> Result<Serving, Box<dyn std::error::Error>> {
     let child =
         command(Some(home), &["serve"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     let serving = Serving(RefCell::new(child), home.to_path_buf());
-    let started = Instant::now();
     let door = home.join("door.json");
-    until(|| door.is_file() || started.elapsed() > START || serving.0.borrow_mut().try_wait().ok().flatten().is_some());
+    waited(|| door.is_file() || serving.ended());
     if !door.is_file() {
         return Err("sift serve did not open its door".into());
     }
@@ -53,6 +51,7 @@ fn served() -> Result<(Sandbox, String, String), Box<dyn std::error::Error>> {
     let address = free_address()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     sift(&kit.home, &["sync", "--wait", "words"])?;
+    quiet(&kit.home)?;
     let opened = json(&sift(&kit.home, &["door", &address])?)?;
     let token = at(&opened, "/token").as_str().ok_or("token")?.to_owned();
     Ok((kit, address, token))
@@ -86,6 +85,7 @@ fn a_second_home_searches_and_reads_through_the_served_homes_network_door() -> T
     let first = pointers.first().ok_or("no hit")?;
     let read = json(&sift(&home, &["read", first])?)?;
     assert!(at(&read, "/documents/0/text").as_str().is_some_and(|text| text.contains("amber basalt")), "{read}");
+    quiet(&home)?;
     Ok(())
 }
 
@@ -102,6 +102,7 @@ fn a_wrong_token_is_refused_by_the_served_door() -> Tested {
     let synced = sift(&home, &["sync", "papers"])?;
     assert_eq!(synced.status.code(), Some(1));
     assert_eq!(at(&serde_json::from_slice::<serde_json::Value>(&synced.stdout)?, "/synced/0/state"), json!("failed"));
+    quiet(&home)?;
     Ok(())
 }
 
@@ -153,13 +154,14 @@ fn a_name_removed_while_serve_runs_is_taken_again_only_with_a_fresh_store() -> T
     let other = kit.root.join("other");
     std::fs::create_dir_all(&other)?;
     std::fs::write(other.join("moor.md"), "# Moor\n\nheather peat bog.\n")?;
+    quiet(&kit.home)?;
     let serving = serve(&kit.home)?;
     let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
     assert_eq!(at(&removed, "/store_erased"), json!("when the running engine starts next"));
     let (code, said) = refused(&sift(&kit.home, &["add", "notes", &text(&other)])?);
     assert_eq!(code, Some(1));
     assert!(said.contains("still held by the running engine"), "{said}");
-    assert!(serving.stopped()?.is_some());
+    assert_eq!(serving.stopped()?.map(|status| status.code()), Some(Some(0)));
     sift(&kit.home, &["add", "notes", &text(&other)])?;
     assert_eq!(hits(&json(&sift(&kit.home, &["search", "amber"])?)?), Vec::<String>::new());
     sift(&kit.home, &["sync", "--wait", "words"])?;

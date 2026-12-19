@@ -22,9 +22,10 @@ pub(crate) fn starter() -> Result<EngineStart, Box<dyn Error>> {
 
 fn idle() -> Result<Duration, Box<dyn Error>> {
     let Some(set) = std::env::var_os(IDLE_VARIABLE).filter(|value| !value.is_empty()) else { return Ok(ENGINE_IDLE) };
-    let seconds = set.to_str().and_then(|text| text.parse().ok());
-    let unreadable = || format!("{IDLE_VARIABLE} is `{}`: give whole seconds, as 3600", set.to_string_lossy());
-    Ok(Duration::from_secs(seconds.ok_or_else(unreadable)?))
+    let text = set.to_string_lossy();
+    let seconds =
+        text.parse().map_err(|error| format!("{IDLE_VARIABLE} is `{text}`: give whole seconds, as 3600 ({error})"))?;
+    Ok(Duration::from_secs(seconds))
 }
 
 fn unstarted(error: impl std::fmt::Display) -> Fault {
@@ -66,13 +67,13 @@ fn start(program: &Path, arguments: &[OsString]) -> Result<(), Fault> {
     use windows_sys::Win32::System::Threading::{
         CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW,
     };
-    let path = wide(program.as_os_str())?;
+    let path = wide(program.as_os_str());
     let mut line = quoted(&path);
     for argument in arguments {
         line.push(SPACE);
-        line.extend(quoted(&wide(argument)?));
+        line.extend(quoted(&wide(argument)));
     }
-    let launch = Launch { path: ended(path), line: ended(line), folder: ended(wide(folder(program).as_os_str())?) };
+    let launch = Launch { path: ended(path), line: ended(line), folder: ended(wide(folder(program).as_os_str())) };
     let apart = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
     let started = match launch.create(apart | CREATE_BREAKAWAY_FROM_JOB) {
         Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => launch.create(apart),
@@ -121,13 +122,9 @@ impl Launch {
 }
 
 #[cfg(windows)]
-fn wide(text: &std::ffi::OsStr) -> Result<Vec<u16>, Fault> {
+fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
-    let units: Vec<u16> = text.encode_wide().collect();
-    if units.contains(&END) {
-        return Err(unstarted(format!("{} holds a zero character", text.display())));
-    }
-    Ok(units)
+    text.encode_wide().collect()
 }
 
 #[cfg(windows)]
@@ -138,20 +135,10 @@ fn ended(mut units: Vec<u16>) -> Vec<u16> {
 
 #[cfg(windows)]
 fn quoted(argument: &[u16]) -> Vec<u16> {
+    let trailing = argument.iter().rev().take_while(|unit| **unit == BACKSLASH).count();
     let mut quoted = vec![QUOTE];
-    let mut backslashes = 0;
-    for unit in argument {
-        match *unit {
-            BACKSLASH => backslashes += 1,
-            QUOTE => {
-                quoted.extend(std::iter::repeat_n(BACKSLASH, backslashes + 1));
-                backslashes = 0;
-            }
-            _ => backslashes = 0,
-        }
-        quoted.push(*unit);
-    }
-    quoted.extend(std::iter::repeat_n(BACKSLASH, backslashes));
+    quoted.extend_from_slice(argument);
+    quoted.extend(std::iter::repeat_n(BACKSLASH, trailing));
     quoted.push(QUOTE);
     quoted
 }

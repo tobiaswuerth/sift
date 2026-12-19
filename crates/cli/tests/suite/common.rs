@@ -1,10 +1,16 @@
+use std::cell::Cell;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use serde_json::Value;
+use sift_testkit::clock::until;
+use sift_testkit::homes;
 use tempfile::TempDir;
+
+const PATIENCE: u32 = 8_000;
+const IDLE: &str = "20";
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
@@ -13,6 +19,31 @@ pub(crate) struct Sandbox {
     pub(crate) root: PathBuf,
     pub(crate) home: PathBuf,
     pub(crate) notes: PathBuf,
+}
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        quiet(&self.home).ok();
+    }
+}
+
+pub(crate) fn waited(holds: impl Fn() -> bool) {
+    let polls = Cell::new(0_u32);
+    until(|| {
+        polls.set(polls.get().saturating_add(1));
+        holds() || polls.get() > PATIENCE
+    });
+}
+
+fn released(home: &Path) -> bool {
+    fs::File::open(home.join("LOCK")).is_err_and(|_| true)
+        || fs::File::open(home.join("LOCK")).is_ok_and(|file| file.try_lock_shared().is_ok())
+}
+
+pub(crate) fn quiet(home: &Path) -> Result<(), std::io::Error> {
+    sift(home, &["stop"])?;
+    waited(|| !home.join("door.json").exists() && released(home));
+    Ok(())
 }
 
 pub(crate) fn binary() -> PathBuf {
@@ -35,7 +66,7 @@ pub(crate) fn sandbox() -> Result<Sandbox, std::io::Error> {
 
 pub(crate) fn command(home: Option<&Path>, arguments: &[&str]) -> Command {
     let mut command = Command::new(binary());
-    command.env_remove("SIFT4_HOME").env_remove("CUDA_PATH");
+    homes::sealed(&mut command).env("SIFT4_IDLE_S", IDLE);
     if let Some(home) = home {
         command.arg("--home").arg(home);
     }

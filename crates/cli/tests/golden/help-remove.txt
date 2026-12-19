@@ -1,0 +1,10 @@
+Remove a collection and its derived data
+
+Usage: sift remove [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>  
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+  -h, --help         Print help

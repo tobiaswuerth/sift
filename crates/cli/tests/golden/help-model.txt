@@ -1,0 +1,12 @@
+Set the embedding model that encodes passages for search by meaning
+
+Usage: sift model [OPTIONS] [FOLDER]
+
+Arguments:
+  [FOLDER]  The model folder: config.json, tokenizer.json, model.safetensors
+
+Options:
+      --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --worker <WORKER>  Run it on another machine's sift-model, as token@host:port
+      --none             Search by words only
+  -h, --help             Print help

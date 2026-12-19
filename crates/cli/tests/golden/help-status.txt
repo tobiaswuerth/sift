@@ -1,0 +1,7 @@
+Show the home's collections, model and doors in detail
+
+Usage: sift status [OPTIONS]
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+  -h, --help         Print help

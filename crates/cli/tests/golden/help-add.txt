@@ -1,0 +1,14 @@
+Add a collection: a folder of documents, or a collection another sift serves
+
+Usage: sift add [OPTIONS] <NAME> [FOLDER]
+
+Arguments:
+  <NAME>    
+  [FOLDER]  The folder whose documents the collection holds
+
+Options:
+      --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --remote <REMOTE>  Another sift's network door, as host:port
+      --token <TOKEN>    The token that door asks for
+      --as <COLLECTION>  The collection's name over there (default: the same name)
+  -h, --help             Print help

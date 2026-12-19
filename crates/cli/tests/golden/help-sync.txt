@@ -1,0 +1,11 @@
+Bring collections in line with their sources
+
+Usage: sift sync [OPTIONS] [NAMES]...
+
+Arguments:
+  [NAMES]...  The collections to sync (default: all)
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --wait <WAIT>  Return once found by words, or by meaning too [default: meaning] [possible values: words, meaning]
+  -h, --help         Print help
