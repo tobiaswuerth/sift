@@ -1,0 +1,116 @@
+crate::clock mod
+crate::clock::Still struct
+crate::clock::Still::advance fn advance (& self , span : Duration)
+crate::clock::Ticking struct
+crate::clock::Ticking::tick fn tick (& self , step : Duration)
+crate::clock::until fn until (holds : impl Fn () -> bool)
+crate::encoder mod
+crate::encoder::Fake struct
+crate::encoder::Fake::aliased fn aliased (mut self , word : & str , like : & str) -> Self
+crate::encoder::Fake::encoded fn encoded (& self) -> (u64 , u64)
+crate::encoder::Fake::failing_from const fn failing_from (mut self , call : u64) -> Self
+crate::encoder::Fake::key fn key (key : & str) -> ContentHash
+crate::encoder::Fake::mute const fn mute (mut self) -> Self
+crate::encoder::Fake::new fn new (key : & str) -> Self
+crate::encoder::Fake::pausing_at const fn pausing_at (mut self , call : u64) -> Self
+crate::encoder::Fake::refusing fn refusing (mut self , word : & str) -> Self
+crate::encoder::Fake::resume fn resume (& self)
+crate::encoder::Fake::unwinding fn unwinding (mut self , word : & str) -> Self
+crate::golden mod
+crate::golden::assert_golden fn assert_golden (crate_folder : & Path , name : & str , actual : & str)
+crate::kit mod
+crate::kit::Kit struct
+crate::kit::Kit.clock field Arc < dyn Clock >
+crate::kit::Kit.collection field Arc < Collection >
+crate::kit::Kit.files field Arc < Memory >
+crate::kit::Kit.pool field Pool
+crate::kit::Kit.tree field Arc < Tree >
+crate::kit::Kit::again fn again (& self , files : & Arc < Memory >) -> Result < Self , Box < dyn Error > >
+crate::kit::Kit::found fn found (& self , query : & str) -> Result < Vec < String > , Refusal >
+crate::kit::Kit::new fn new () -> Result < Self , Box < dyn Error > >
+crate::kit::Kit::over fn over (files : Arc < Memory > , tree : Arc < Tree > , clock : Arc < dyn Clock >) -> Result < Self , Box < dyn Error > >
+crate::kit::Kit::read fn read (& self , pointer : & str , size : usize) -> Result < Lines , Refusal >
+crate::kit::Kit::scopes fn scopes (& self) -> Vec < Scope >
+crate::kit::Kit::search fn search (& self , query : & str , size : usize) -> Result < Answer , Refusal >
+crate::kit::Kit::sync fn sync (& self) -> Result < Report , Failure >
+crate::kit::Kit::synced fn synced (& self , every : Duration) -> Result < Report , Failure >
+crate::kit::Kit::timed fn timed (clock : Arc < dyn Clock >) -> Result < Self , Box < dyn Error > >
+crate::kit::MFA const & str
+crate::kit::NAME const & str
+crate::kit::NO_MODEL const & str
+crate::kit::RECORDS const & str
+crate::kit::VPN const & str
+crate::kit::filled fn filled () -> Result < Kit , Box < dyn Error > >
+crate::meaning mod
+crate::meaning::encode fn encode (kit : & Kit , encoder : & Arc < dyn Encoder > , every : Duration) -> Result < Meaning , Failure >
+crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , encoder : Option < & Arc < dyn Encoder > >) -> Result < Answer , Refusal >
+crate::memory mod
+crate::memory::Memory struct
+crate::memory::Memory::changes fn changes (& self) -> u64
+crate::memory::Memory::crash_at fn crash_at (& self , change : u64)
+crate::memory::Memory::damage fn damage (& self , path : & Path , at : usize)
+crate::memory::Memory::new fn new (clock : Arc < dyn Clock >) -> Self
+crate::memory::Memory::paths fn paths (& self) -> Vec < PathBuf >
+crate::memory::Memory::reads fn reads (& self) -> u64
+crate::memory::Memory::restarted fn restarted (& self) -> Self
+crate::reference mod
+crate::reference::exhaustive fn exhaustive (wanted : & [Wanted] , barred : & RowSet , most : usize) -> Vec < Found >
+crate::seeded mod
+crate::seeded::Seeded struct
+crate::seeded::Seeded::below fn below (& mut self , bound : u64) -> u64
+crate::seeded::Seeded::bytes fn bytes (& mut self , count : usize) -> Vec < u8 >
+crate::seeded::Seeded::draw fn draw (& mut self) -> u64
+crate::seeded::Seeded::new fn new (fallback : u64) -> Self
+crate::seeded::Seeded::note fn note (& mut self , sections : u64) -> String
+crate::seeded::Seeded::word fn word (& mut self) -> & 'static str
+crate::seeded::Seeded::words fn words (& mut self , count : u64) -> String
+crate::seeded::VOCABULARY const & [& str]
+crate::tiny mod
+crate::tiny::Pooled enum {Last, First, Mean}
+crate::tiny::TinyModel enum {Qwen3, Qwen3Mha, Qwen3Both, Qwen3Wide, ModernBert, Ranker, Bert}
+crate::tiny::WIDE const usize
+crate::tiny::id fn id (word : & str) -> Option < u32 >
+crate::tiny::tokenizer fn tokenizer () -> String
+crate::tiny::write fn write (folder : & Path , kind : TinyModel , pooled : Pooled) -> Made
+crate::tree mod
+crate::tree::Tree struct
+crate::tree::Tree::breaks fn breaks (& self , path : & str , breaking : bool)
+crate::tree::Tree::put fn put (& self , path : & str , text : & str)
+crate::tree::Tree::reads fn reads (& self) -> u64
+crate::tree::Tree::refuse fn refuse (& self , path : & str , refused : bool)
+crate::tree::Tree::remove fn remove (& self , path : & str)
+crate::tree::Tree::stall fn stall (& self , each : Duration)
+crate::tree::Tree::touch fn touch (& self , path : & str)
+crate::wire mod
+crate::wire::Canned struct
+crate::wire::Canned.address field String
+crate::wire::Canned::start fn start (reply : Vec < u8 > , hold : Duration) -> io :: Result < Self >
+crate::wire::Fixed struct
+crate::wire::Fixed.address field String
+crate::wire::Fixed::seen fn seen (& self) -> Vec < Seen >
+crate::wire::Fixed::slow fn slow (routes : Vec < Route > , pause : Duration) -> io :: Result < Self >
+crate::wire::Fixed::start fn start (routes : Vec < Route >) -> io :: Result < Self >
+crate::wire::Response struct
+crate::wire::Response.body field Vec < u8 >
+crate::wire::Response.status field u16
+crate::wire::Response::text fn text (& self) -> String
+crate::wire::Route struct
+crate::wire::Route.body field String
+crate::wire::Route.path field & 'static str
+crate::wire::Route.status field u16
+crate::wire::Seen struct
+crate::wire::Seen.bearer field String
+crate::wire::Seen.body field String
+crate::wire::Seen.path field String
+crate::wire::Shared struct
+crate::wire::Shared::text fn text (& self) -> String
+crate::wire::exchange fn exchange (address : & str , bytes : & [u8]) -> io :: Result < Response >
+crate::wire::free_address fn free_address () -> io :: Result < String >
+crate::wire::request fn request (address : & str , path : & str , token : Option < & str > , body : & str) -> io :: Result < Response >
+crate::worker mod
+crate::worker::Serving struct
+crate::worker::Serving.address field String
+crate::worker::Serving::cutting fn cutting (front : ContentHash , token : & str , fake : Fake , calls : usize) -> io :: Result < Self >
+crate::worker::Serving::on fn on (listener : TcpListener , front : ContentHash , token : & str , fake : Fake) -> io :: Result < Self >
+crate::worker::Serving::start fn start (front : ContentHash , token : & str , key : & str) -> io :: Result < Self >
+crate::worker::Serving::with fn with (front : ContentHash , token : & str , fake : Fake) -> io :: Result < Self >

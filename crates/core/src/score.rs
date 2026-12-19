@@ -6,8 +6,9 @@ pub fn impact(occurrences: u32, length: u32, target: u32) -> u8 {
     let held = u64::from(occurrences.min(MOST_COUNTED));
     let target = u64::from(target.clamp(1, MOST_COUNTED));
     let length = u64::from(length.min(MOST_LENGTH));
-    let weight = 255 * held * 10 * target;
-    let norm = 10 * target * held + 3 * (target + 3 * length);
+    let weight = 255_u64.saturating_mul(held).saturating_mul(10).saturating_mul(target);
+    let spread = target.saturating_add(length.saturating_mul(3)).saturating_mul(3);
+    let norm = 10_u64.saturating_mul(target).saturating_mul(held).saturating_add(spread);
     u8::try_from(weight.div_ceil(norm)).unwrap_or(u8::MAX)
 }
 
@@ -15,7 +16,7 @@ pub fn impact(occurrences: u32, length: u32, target: u32) -> u8 {
 pub fn rarity(passages: u64, holding: u64) -> f64 {
     let all = counted(passages);
     let with = counted(holding.min(passages));
-    (1.0 + (all - with + 0.5) / (with + 0.5)).ln()
+    ((all - with + 0.5) / (with + 0.5)).ln_1p()
 }
 
 #[must_use]

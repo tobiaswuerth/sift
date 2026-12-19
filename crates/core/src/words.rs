@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 use unicode_segmentation::UnicodeSegmentation;
@@ -53,27 +55,30 @@ pub fn apart(one: &str, other: &str) -> usize {
     let mut before: Vec<usize> = (0..=other.len()).collect();
     let mut earlier: Vec<usize> = before.clone();
     for (place, letter) in one.iter().enumerate() {
-        let mut row = vec![place + 1];
+        let mut row = vec![place.saturating_add(1)];
         for (column, theirs) in other.iter().enumerate() {
-            let replaced = before.get(column).copied().unwrap_or_default() + usize::from(letter != theirs);
-            let deleted = before.get(column + 1).copied().unwrap_or_default() + 1;
-            let inserted = row.get(column).copied().unwrap_or_default() + 1;
-            let mut best = replaced.min(deleted).min(inserted);
-            let swapped =
-                place > 0 && column > 0 && one.get(place - 1) == Some(theirs) && other.get(column - 1) == Some(letter);
-            if swapped {
-                best = best.min(earlier.get(column - 1).copied().unwrap_or_default() + 1);
-            }
-            row.push(best);
+            let replaced = cell(&before, column).saturating_add(usize::from(letter != theirs));
+            let deleted = cell(&before, column.saturating_add(1)).saturating_add(1);
+            let inserted = cell(&row, column).saturating_add(1);
+            let best = replaced.min(deleted).min(inserted);
+            let swapped = place.checked_sub(1).zip(column.checked_sub(1)).and_then(|(above, left)| {
+                (one.get(above) == Some(theirs) && other.get(left) == Some(letter))
+                    .then_some(cell(&earlier, left).saturating_add(1))
+            });
+            row.push(swapped.map_or(best, |swap| best.min(swap)));
         }
         earlier = std::mem::replace(&mut before, row);
     }
     before.last().copied().unwrap_or_default()
 }
 
+fn cell(row: &[usize], column: usize) -> usize {
+    row.get(column).copied().unwrap_or_default()
+}
+
 #[must_use]
 pub fn folded(word: &str) -> String {
-    let shown = |letter: &char| !is_combining_mark(*letter) && !INVISIBLE.contains(letter);
+    let shown = |letter: &char| !is_combining_mark(*letter) && !ignorable(*letter);
     let mut folded = String::with_capacity(word.len());
     for letter in word.nfkd().filter(shown).flat_map(char::to_lowercase) {
         match letter {
@@ -85,7 +90,29 @@ pub fn folded(word: &str) -> String {
     folded
 }
 
-const INVISIBLE: [char; 6] = ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}', '\u{feff}'];
+const IGNORABLE: [RangeInclusive<char>; 17] = [
+    '\u{ad}'..='\u{ad}',
+    '\u{34f}'..='\u{34f}',
+    '\u{61c}'..='\u{61c}',
+    '\u{115f}'..='\u{1160}',
+    '\u{17b4}'..='\u{17b5}',
+    '\u{180b}'..='\u{180f}',
+    '\u{200b}'..='\u{200f}',
+    '\u{202a}'..='\u{202e}',
+    '\u{2060}'..='\u{206f}',
+    '\u{3164}'..='\u{3164}',
+    '\u{fe00}'..='\u{fe0f}',
+    '\u{feff}'..='\u{feff}',
+    '\u{ffa0}'..='\u{ffa0}',
+    '\u{fff0}'..='\u{fff8}',
+    '\u{1bca0}'..='\u{1bca3}',
+    '\u{1d173}'..='\u{1d17a}',
+    '\u{e0000}'..='\u{e0fff}',
+];
+
+fn ignorable(letter: char) -> bool {
+    IGNORABLE.iter().any(|range| range.contains(&letter))
+}
 
 #[must_use]
 pub fn forms(text: &str) -> [String; 2] {
@@ -93,12 +120,12 @@ pub fn forms(text: &str) -> [String; 2] {
 }
 
 fn pieces(word: &str) -> Vec<String> {
-    let letters: Vec<char> = word.chars().filter(|letter| !INVISIBLE.contains(letter)).collect();
+    let letters: Vec<char> = word.chars().filter(|letter| !ignorable(*letter)).collect();
     let mut pieces = Vec::new();
     let mut piece = String::new();
     for (place, letter) in letters.iter().copied().enumerate() {
         let before = place.checked_sub(1).and_then(|before| letters.get(before)).copied();
-        let after = letters.get(place + 1).copied();
+        let after = letters.get(place.saturating_add(1)).copied();
         if !joins(letter) || before.is_some_and(|before| parted(before, letter, after)) {
             pieces.push(folded(&piece));
             piece.clear();
@@ -108,7 +135,7 @@ fn pieces(word: &str) -> Vec<String> {
         }
     }
     pieces.push(folded(&piece));
-    pieces.retain(|piece| !piece.is_empty());
+    pieces.retain(|found| !found.is_empty());
     pieces
 }
 

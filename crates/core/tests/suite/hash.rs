@@ -47,3 +47,11 @@ fn a_checksum_differs_for_different_bytes_and_agrees_for_the_same() {
     assert_ne!(checksum(b"amber"), checksum(b"ambeR"));
     assert_ne!(checksum(b""), checksum(b"\0"));
 }
+
+#[test]
+fn the_short_form_is_the_first_sixteen_bytes_read_little_endian() {
+    let hash = ContentHash::of(b"abc");
+    let head = hash.bytes().first_chunk::<16>().copied().unwrap_or_default();
+    assert_eq!(hash.short(), u128::from_le_bytes(head));
+    assert_eq!(ContentHash::default().short(), 0);
+}

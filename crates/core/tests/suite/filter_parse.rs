@@ -59,16 +59,16 @@ fn keys_keep_their_case() -> Outcome {
 
 #[test]
 fn and_binds_tighter_than_or() -> Outcome {
-    let expected = Filter::Any(vec![
+    let and_first = Filter::Any(vec![
         Filter::All(vec![Filter::Has("a".to_owned()), Filter::Has("b".to_owned())]),
         Filter::Has("c".to_owned()),
     ]);
-    assert_eq!(filter("a and b or c")?, expected);
-    let expected = Filter::Any(vec![
+    assert_eq!(filter("a and b or c")?, and_first);
+    let and_last = Filter::Any(vec![
         Filter::Has("a".to_owned()),
         Filter::All(vec![Filter::Has("b".to_owned()), Filter::Has("c".to_owned())]),
     ]);
-    assert_eq!(filter("a or b and c")?, expected);
+    assert_eq!(filter("a or b and c")?, and_last);
     Ok(())
 }
 
@@ -117,8 +117,8 @@ fn an_unclosed_quote_is_refused() -> Outcome {
 
 #[test]
 fn a_lone_exclamation_mark_is_refused() -> Outcome {
-    assert_eq!(refused("a ! b")?, "a lone ! is no operator: write !=");
-    assert_eq!(refused("a !")?, "a lone ! is no operator: write !=");
+    assert_eq!(refused("a ! b")?, "`!` is no operator: write =, !=, <, <=, > or >=");
+    assert_eq!(refused("a !")?, "`!` is no operator: write =, !=, <, <=, > or >=");
     Ok(())
 }
 
@@ -176,7 +176,8 @@ fn a_refusal_reads_as_advice() -> Outcome {
 fn a_filter_of_thirty_two_tests_is_read_and_one_of_thirty_three_is_refused() -> Outcome {
     let tests =
         |count: usize| (0..count).map(|number| format!("f{number} = {number}")).collect::<Vec<_>>().join(" or ");
-    assert!(filter(&tests(32)).is_ok());
+    let all_tests = (0..32).map(|number| test(&format!("f{number}"), Op::Is, &number.to_string())).collect();
+    assert_eq!(filter(&tests(32))?, Filter::Any(all_tests));
     assert_eq!(refused(&tests(33))?, "it holds more than 32 tests");
     Ok(())
 }
@@ -185,7 +186,9 @@ fn a_filter_of_thirty_two_tests_is_read_and_one_of_thirty_three_is_refused() -> 
 fn a_filter_nested_sixteen_deep_is_read_and_seventeen_deep_is_refused() -> Outcome {
     let nested = |depth: usize| format!("{}x{}", "(".repeat(depth), ")".repeat(depth));
     let negated = |depth: usize| format!("{}x", "not ".repeat(depth));
-    assert!(filter(&nested(16)).is_ok() && filter(&negated(16)).is_ok());
+    let deepest = (0..16).fold(Filter::Has("x".to_owned()), |inner, _| Filter::Not(Box::new(inner)));
+    assert_eq!(filter(&nested(16))?, Filter::Has("x".to_owned()));
+    assert_eq!(filter(&negated(16))?, deepest);
     assert_eq!(refused(&nested(17))?, "it nests more than 16 levels deep");
     assert_eq!(refused(&negated(17))?, "it nests more than 16 levels deep");
     assert_eq!(refused(&nested(5000))?, "it nests more than 16 levels deep");
@@ -195,7 +198,8 @@ fn a_filter_nested_sixteen_deep_is_read_and_seventeen_deep_is_refused() -> Outco
 #[test]
 fn a_filter_of_a_hundred_tests_is_refused_and_a_short_one_is_not() -> Outcome {
     let join = |count: usize| (0..count).map(|number| format!("f{number}")).collect::<Vec<_>>().join(" or ");
-    assert!(filter(&join(10)).is_ok());
+    let fields = (0..10).map(|number| Filter::Has(format!("f{number}"))).collect();
+    assert_eq!(filter(&join(10))?, Filter::Any(fields));
     assert_eq!(refused(&join(100))?, "it holds more than 32 tests");
     Ok(())
 }
@@ -204,5 +208,16 @@ fn a_filter_of_a_hundred_tests_is_refused_and_a_short_one_is_not() -> Outcome {
 fn single_quotes_quote_a_value_as_double_ones_do() -> Outcome {
     assert_eq!(filter("tags = 'machine learning'"), filter("tags = \"machine learning\""));
     assert_eq!(refused("tags = 'ml")?, "a quote is not closed");
+    Ok(())
+}
+
+#[test]
+fn an_operator_that_is_not_one_is_named_with_the_ones_there_are() -> Outcome {
+    let told = |written: &str| format!("`{written}` is no operator: write =, !=, <, <=, > or >=");
+    assert_eq!(refused("year == 2020")?, told("=="));
+    assert_eq!(refused("year <> 2020")?, told("<>"));
+    assert_eq!(refused("year => 2020")?, told("=>"));
+    assert_eq!(refused("year ! 2020")?, told("!"));
+    assert_eq!(filter("year!=-5")?, Filter::Not(Box::new(test("year", Op::Is, "-5"))));
     Ok(())
 }

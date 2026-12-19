@@ -79,3 +79,15 @@ fn ordinary_prose_keeps_its_word_counted_passages() {
     let longer = "The quick brown fox jumps over the lazy dog. ".repeat(50);
     assert_eq!(cut(&plain(&longer), Policy::STANDARD).len(), 3, "450 words are cut by sentences near 200");
 }
+
+#[test]
+fn a_passage_of_exactly_the_most_bytes_stays_whole_and_one_byte_more_is_cut() {
+    let most = 4 << 10;
+    let whole = cut(&plain(&"a".repeat(most)), Policy::STANDARD);
+    let over = cut(&plain(&"a".repeat(most + 1)), Policy::STANDARD);
+    let spans = |passages: &[sift_core::passages::Passage]| -> Vec<(u32, u32)> {
+        passages.iter().map(|passage| (passage.start, passage.end)).collect()
+    };
+    assert_eq!(spans(&whole), [(0, 4096)]);
+    assert_eq!(spans(&over), [(0, 4096), (4096, 4097)]);
+}

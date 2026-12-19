@@ -9,27 +9,37 @@ pub enum Kind {
     Table,
 }
 
+const PARAGRAPH_TAG: u8 = 0;
+const CODE_TAG: u8 = 1;
+const ITEM_TAG: u8 = 2;
+const TABLE_TAG: u8 = 3;
+const HEADING_BASE: u8 = 10;
+const LEAST_HEADING: u8 = 1;
+const MOST_HEADING: u8 = 6;
+
 impl Kind {
     #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
-            Self::Paragraph => 0,
-            Self::Code => 1,
-            Self::Item => 2,
-            Self::Table => 3,
-            Self::Heading(level) => 10 + level,
+            Self::Paragraph => PARAGRAPH_TAG,
+            Self::Code => CODE_TAG,
+            Self::Item => ITEM_TAG,
+            Self::Table => TABLE_TAG,
+            Self::Heading(level) => HEADING_BASE.saturating_add(level),
         }
     }
 
     #[must_use]
     pub const fn of(tag: u8) -> Option<Self> {
         match tag {
-            0 => Some(Self::Paragraph),
-            1 => Some(Self::Code),
-            2 => Some(Self::Item),
-            3 => Some(Self::Table),
-            11..=16 => Some(Self::Heading(tag - 10)),
-            _ => None,
+            PARAGRAPH_TAG => Some(Self::Paragraph),
+            CODE_TAG => Some(Self::Code),
+            ITEM_TAG => Some(Self::Item),
+            TABLE_TAG => Some(Self::Table),
+            _ => match tag.checked_sub(HEADING_BASE) {
+                Some(level) if level >= LEAST_HEADING && level <= MOST_HEADING => Some(Self::Heading(level)),
+                _ => None,
+            },
         }
     }
 }
@@ -52,10 +62,11 @@ impl Converted {
     #[must_use]
     pub fn laid(text: &str) -> Self {
         let lines = text.trim_start_matches('\u{feff}').split('\n').map(|line| line.trim_end_matches('\r'));
-        let text = lines.collect::<Vec<_>>().join("\n");
-        let after = text.bytes().enumerate().filter(|(_, byte)| *byte == b'\n').map(|(place, _)| place + 1);
-        let starts = [0].into_iter().chain(after).filter(|start| *start < text.len()).map(thin).collect();
-        Self { text, starts, blocks: Vec::new() }
+        let joined = lines.collect::<Vec<_>>().join("\n");
+        let after =
+            joined.bytes().enumerate().filter(|(_, byte)| *byte == b'\n').map(|(place, _)| place.saturating_add(1));
+        let starts = std::iter::once(0).chain(after).filter(|start| *start < joined.len()).map(thin).collect();
+        Self { text: joined, starts, blocks: Vec::new() }
     }
 
     #[must_use]
@@ -98,14 +109,16 @@ impl Converted {
 
     #[must_use]
     pub fn title(&self, block: &Block) -> &str {
-        self.span(block.first_line, block.first_line).trim_start_matches('#').trim()
+        let text = self.span(block.first_line, block.first_line).trim().trim_start_matches('#').trim();
+        let closed = text.trim_end_matches('#');
+        if closed.is_empty() || closed.ends_with([' ', '\t']) { closed.trim_end() } else { text }
     }
 
     #[must_use]
     pub fn unders(&self, lines: &[u32]) -> Vec<Vec<&str>> {
         let headings = self.blocks.iter().filter_map(|block| match block.kind {
             Kind::Heading(level) => Some(Heading { level, line: block.first_line, title: self.title(block) }),
-            _ => None,
+            Kind::Paragraph | Kind::Code | Kind::Item | Kind::Table => None,
         });
         paths(headings, lines)
     }

@@ -1,6 +1,14 @@
 use crate::text::{Block, Converted, Kind};
 
 const MOST_LEVEL: usize = 6;
+const CODE_INDENT: usize = 4;
+const LEAST_FENCE: usize = 3;
+
+#[derive(Clone, Copy)]
+struct Fence {
+    mark: char,
+    length: usize,
+}
 
 #[must_use]
 pub fn plain(text: &str) -> Converted {
@@ -44,7 +52,7 @@ fn paragraphs(laid: &Converted, from: u32, blocks: Vec<Block>) -> Vec<Block> {
 struct Parser {
     blocks: Vec<Block>,
     open: Option<Block>,
-    fence: Option<&'static str>,
+    fence: Option<Fence>,
 }
 
 impl Parser {
@@ -71,17 +79,17 @@ impl Parser {
 
     fn mark(&mut self, number: u32, line: &str) {
         let text = line.trim_start();
-        if let Some(fence) = self.fence {
+        if let Some(open) = self.fence {
             self.extend(Kind::Code, number);
-            if text.starts_with(fence) {
+            if closes(open, line) {
                 self.fence = None;
                 self.close();
             }
-        } else if let Some(fence) = ["```", "~~~"].into_iter().find(|fence| text.starts_with(fence)) {
+        } else if let Some(open) = fence(line) {
             self.close();
             self.extend(Kind::Code, number);
-            self.fence = Some(fence);
-        } else if let Some(level) = heading(text) {
+            self.fence = Some(open);
+        } else if let Some(level) = heading(line) {
             self.close();
             self.extend(Kind::Heading(level), number);
             self.close();
@@ -111,11 +119,32 @@ impl Parser {
     }
 }
 
-fn heading(text: &str) -> Option<u8> {
+fn unindented(line: &str) -> Option<&str> {
+    let text = line.trim_start_matches([' ', '\t']);
+    let lead = line.get(..line.len().saturating_sub(text.len())).unwrap_or_default();
+    (!lead.contains('\t') && lead.len() < CODE_INDENT).then_some(text)
+}
+
+fn fence(line: &str) -> Option<Fence> {
+    let text = unindented(line)?;
+    let mark = text.chars().next().filter(|mark| matches!(mark, '`' | '~'))?;
+    let length = text.chars().take_while(|letter| *letter == mark).count();
+    let info = text.get(length..).unwrap_or_default();
+    (length >= LEAST_FENCE && !(mark == '`' && info.contains('`'))).then_some(Fence { mark, length })
+}
+
+fn closes(open: Fence, line: &str) -> bool {
+    let Some(text) = unindented(line) else { return false };
+    let length = text.chars().take_while(|letter| *letter == open.mark).count();
+    length >= open.length && text.get(length..).is_some_and(|rest| rest.trim().is_empty())
+}
+
+fn heading(line: &str) -> Option<u8> {
+    let text = unindented(line)?;
     let marks = text.bytes().take_while(|byte| *byte == b'#').count();
     let rest = text.get(marks..).unwrap_or_default();
     let level = (1..=MOST_LEVEL).zip(1_u8..).find_map(|(count, level)| (count == marks).then_some(level))?;
-    (rest.is_empty() || rest.starts_with(' ')).then_some(level)
+    (rest.is_empty() || rest.starts_with([' ', '\t'])).then_some(level)
 }
 
 fn item(text: &str) -> bool {

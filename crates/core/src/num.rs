@@ -18,6 +18,16 @@ pub fn thin(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
+const MANTISSA_BITS: u32 = 23;
+const EXPONENT_MASK: u32 = 0xff;
+const MANTISSA_MASK: u32 = (1 << MANTISSA_BITS) - 1;
+const IMPLICIT_BIT: u32 = 1 << MANTISSA_BITS;
+const SIGNIFICAND_MASK: u32 = IMPLICIT_BIT | MANTISSA_MASK;
+const EXPONENT_BIAS: u32 = 127;
+const POINT_SHIFT: u32 = EXPONENT_BIAS + MANTISSA_BITS;
+const MOST_SHIFT: u32 = 31;
+const MOST_MAGNITUDE: u32 = 127;
+
 #[must_use]
 pub fn rounded(value: f32) -> i8 {
     let nearest = value.round();
@@ -25,9 +35,12 @@ pub fn rounded(value: f32) -> i8 {
         return 0;
     }
     let bits = nearest.abs().to_bits();
-    let exponent = (bits >> 23) & 0xff;
-    let whole =
-        if exponent < 127 { 0 } else { ((bits & 0x7f_ffff) | 0x80_0000) >> 150_u32.saturating_sub(exponent).min(31) };
-    let size = i8::try_from(whole.min(127)).unwrap_or(i8::MAX);
-    if nearest < 0.0 { -size } else { size }
+    let exponent = (bits >> MANTISSA_BITS) & EXPONENT_MASK;
+    let whole = if exponent < EXPONENT_BIAS {
+        0
+    } else {
+        ((bits | IMPLICIT_BIT) & SIGNIFICAND_MASK) >> POINT_SHIFT.saturating_sub(exponent).min(MOST_SHIFT)
+    };
+    let size = i8::try_from(whole.min(MOST_MAGNITUDE)).unwrap_or(i8::MAX);
+    if nearest.is_sign_negative() { size.saturating_neg() } else { size }
 }

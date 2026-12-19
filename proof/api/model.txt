@@ -1,0 +1,41 @@
+crate::package mod
+crate::package::Family enum {Qwen3, ModernBert, Bert}
+crate::package::Package struct
+crate::package::Package.folder field PathBuf
+crate::package::Package.front field ContentHash
+crate::package::Package.recipe field Recipe
+crate::package::Package.shape field Shape
+crate::package::Package.tokenizer field Vec < u8 >
+crate::package::Package::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
+crate::package::Package::weighed fn weighed (& self , files : & dyn Files , deadline : Deadline) -> Result < ContentHash , Unfit >
+crate::package::Package::weights fn weights (& self) -> PathBuf
+crate::package::Pooling enum {Last, Mean, First}
+crate::package::Recipe struct
+crate::package::Recipe.most_tokens field u32
+crate::package::Recipe.passage field String
+crate::package::Recipe.pooled field u32
+crate::package::Recipe.pooling field Pooling
+crate::package::Recipe.query field String
+crate::package::Recipe.ranks field bool
+crate::package::Recipe.squashed field bool
+crate::package::Recipe.width field u32
+crate::package::Shape struct
+crate::package::Shape.causal field bool
+crate::package::Shape.eps field f32
+crate::package::Shape.family field Family
+crate::package::Shape.full field Vec < bool >
+crate::package::Shape.head_dim field usize
+crate::package::Shape.heads field usize
+crate::package::Shape.hidden field usize
+crate::package::Shape.kv_heads field usize
+crate::package::Shape.layers field usize
+crate::package::Shape.pad field u32
+crate::package::Shape.theta_full field f64
+crate::package::Shape.theta_near field f64
+crate::package::Shape.window field usize
+crate::package::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra (& 'static str), Module (String)}
+crate::tokens mod
+crate::tokens::Tokens struct
+crate::tokens::Tokens::ids fn ids (& self , text : & str) -> Result < Vec < u32 > , Unfit >
+crate::tokens::Tokens::load fn load (bytes : & [u8] , most : u32) -> Result < Self , Unfit >
+crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) -> Result < Vec < u32 > , Unfit >

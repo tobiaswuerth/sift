@@ -1,11 +1,12 @@
+use sift_core::hash::ContentHash;
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::{at, far};
 use sift_core::passages::{Passage, Policy, cut};
-use sift_core::text::{Block, Converted, Kind, path, paths, told};
+use sift_core::text::{Block, Converted, Kind, headed, key, path, paths, told};
 use sift_core::words::terms;
 use sift_testkit::seeded::Seeded;
 
-fn block(kind: Kind, first_line: u32, last_line: u32) -> Block {
+const fn block(kind: Kind, first_line: u32, last_line: u32) -> Block {
     Block { kind, first_line, last_line }
 }
 
@@ -46,9 +47,9 @@ fn markdown_is_split_into_headings_code_items_tables_and_paragraphs() {
     assert_eq!(converted.blocks(), expected);
     assert_eq!(converted.unders(&[1]).concat(), ["Title"]);
     assert_eq!(converted.unders(&[4]).concat(), ["Title"]);
-    assert_eq!(converted.unders(&[13]).concat(), ["Title", "Part ##"]);
+    assert_eq!(converted.unders(&[13]).concat(), ["Title", "Part"]);
     assert_eq!(markdown("text\n# Late").unders(&[1]).concat().len(), 0);
-    assert_eq!(converted.title(&block(Kind::Heading(2), 5, 5)), "Part ##");
+    assert_eq!(converted.title(&block(Kind::Heading(2), 5, 5)), "Part");
     let levels = markdown("####### seven\n#none\n#\n### three\n## two\n# one\n*bold* text\n12 apples\n3.no");
     assert_eq!(
         levels.blocks(),
@@ -91,14 +92,14 @@ fn a_kind_survives_its_tag() {
     assert_eq!([Kind::of(4), Kind::of(10), Kind::of(17), Kind::of(255)], [None; 4]);
 }
 
-fn passage(start: u32, end: u32, first_line: u32, last_line: u32) -> Passage {
+const fn passage(start: u32, end: u32, first_line: u32, last_line: u32) -> Passage {
     Passage { start, end, first_line, last_line }
 }
 
 #[test]
 fn a_policy_needs_a_target_and_a_most_no_smaller() {
-    assert!(Policy::new(0, 5).is_none());
-    assert!(Policy::new(6, 5).is_none());
+    assert_eq!(Policy::new(0, 5), None);
+    assert_eq!(Policy::new(6, 5), None);
     assert_eq!(Policy::new(5, 5).map(Policy::target), Some(5));
     assert_eq!(Policy::STANDARD.target(), 200);
 }
@@ -175,7 +176,7 @@ fn the_paths_of_many_lines_in_any_order_agree_with_each_line_alone() {
         })
         .collect();
     let lines: Vec<u32> = (0..300).map(|_| u32::try_from(next(u64::from(line) + 10)).unwrap_or(0)).collect();
-    let alone: Vec<Vec<&str>> = lines.iter().map(|line| path(headings.iter().copied(), *line)).collect();
+    let alone: Vec<Vec<&str>> = lines.iter().map(|wanted| path(headings.iter().copied(), *wanted)).collect();
     assert_eq!(paths(headings.iter().copied(), &lines), alone);
     assert_eq!(paths(headings.iter().copied(), &[]), Vec::<Vec<&str>>::new());
 }
@@ -197,4 +198,47 @@ fn laying_out_a_text_again_from_its_own_lines_changes_nothing() {
         assert_eq!(lines_of(&Converted::laid(&again)), lines, "{text:?}");
         assert_eq!(Converted::laid(once.text()).text(), once.text(), "{text:?}");
     }
+}
+
+#[test]
+fn a_heading_path_leads_the_text_it_heads_and_a_key_is_the_front_of_the_hash() {
+    assert_eq!(headed(&["One", "Two"], "body"), "One > Two\nbody");
+    assert_eq!(headed(&Vec::<String>::new(), "body"), "body");
+    let hash = ContentHash::of(b"body");
+    assert_eq!(key("body").as_slice(), hash.bytes().get(..16).unwrap_or_default());
+}
+
+#[test]
+fn a_heading_is_read_as_commonmark_reads_its_indent_its_space_and_its_closing_marks() {
+    let converted = markdown("   ## Indented ##\n\n    # Code, not a heading\n\n#\tTabbed\n\n# C#\n\n### ###\n");
+    let headings: Vec<(Kind, &str)> = converted
+        .blocks()
+        .iter()
+        .filter(|block| matches!(block.kind, Kind::Heading(_)))
+        .map(|block| (block.kind, converted.title(block)))
+        .collect();
+    let expected = [
+        (Kind::Heading(2), "Indented"),
+        (Kind::Heading(1), "Tabbed"),
+        (Kind::Heading(1), "C#"),
+        (Kind::Heading(3), ""),
+    ];
+    assert_eq!(headings, expected);
+}
+
+#[test]
+fn a_code_fence_closes_only_with_its_own_mark_at_its_length_or_more_and_nothing_after() {
+    let titles = |text: &str| -> Vec<String> {
+        let converted = markdown(text);
+        let headings = converted.blocks().iter().filter(|block| matches!(block.kind, Kind::Heading(_)));
+        headings.map(|block| converted.title(block).to_owned()).collect()
+    };
+    assert_eq!(titles("```\n# in\n```js\n# still in\n```\n# after"), ["after"]);
+    assert_eq!(titles("````\n```\n# inner\n````\n# after"), ["after"]);
+    assert_eq!(titles("~~~~~\n~~~\n# inner\n```\n~~~~~~\n# after"), ["after"]);
+    assert_eq!(titles("```\n    ```\n# inside\n   ```\n# after"), ["after"]);
+    assert_eq!(titles("    ```\n# heading"), ["heading"]);
+    assert_eq!(titles("``` a`b\n# heading"), ["heading"]);
+    assert_eq!(titles("~~~ a`b\n# inside"), Vec::<String>::new());
+    assert_eq!(titles("``\n# heading"), ["heading"]);
 }

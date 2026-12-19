@@ -21,7 +21,7 @@ pub enum Refused {
     Empty,
     Unclosed,
     Left(String),
-    Short(String),
+    Prefix(String),
     Long(usize),
 }
 
@@ -31,8 +31,9 @@ impl fmt::Display for Refused {
             Self::Empty => formatter.write_str("the query holds no word to search for: give at least one word"),
             Self::Unclosed => formatter.write_str("a quote is not closed: close it, or leave it out"),
             Self::Left(what) => write!(formatter, "`{what}` cannot be left out: only single words can, as -word"),
-            Self::Short(prefix) => {
-                write!(formatter, "`{prefix}` is too short a prefix: give at least {LEAST_PREFIX} letters before the *")
+            Self::Prefix(prefix) => {
+                let rule = format!("write at least {LEAST_PREFIX} letters or digits and end them with one *");
+                write!(formatter, "`{prefix}` is no prefix sift can search: {rule}")
             }
             Self::Long(count) => write!(formatter, "the query holds {count} words: keep it to {MOST_TERMS}"),
         }
@@ -59,8 +60,8 @@ pub fn parsed(text: &str) -> Result<Query, Refused> {
     Ok(kept)
 }
 
-fn counted(query: &Query) -> usize {
-    query.wanted.len() + query.unwanted.len() + query.prefixes.len()
+const fn counted(query: &Query) -> usize {
+    query.wanted.len().saturating_add(query.unwanted.len()).saturating_add(query.prefixes.len())
 }
 
 fn read(text: &str) -> Result<Query, Refused> {
@@ -107,7 +108,7 @@ fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
 }
 
 fn leave_out(query: &mut Query, token: &str, word: &str) -> Result<(), Refused> {
-    if word.ends_with('*') {
+    if word.contains('*') {
         return Err(Refused::Left(token.to_owned()));
     }
     query.unwanted.extend(terms(word).pop());
@@ -118,13 +119,16 @@ fn look_for(query: &mut Query, token: &str) -> Result<(), Refused> {
     if let Some(stem) = token.strip_suffix('*') {
         let prefix = folded(stem);
         if prefix.chars().count() < LEAST_PREFIX || prefix.chars().any(|letter| !letter.is_alphanumeric()) {
-            return Err(Refused::Short(token.to_owned()));
+            return Err(Refused::Prefix(token.to_owned()));
         }
         if !query.prefixes.contains(&prefix) {
             query.prefixes.push(prefix);
         }
         plain(query, stem);
         return Ok(());
+    }
+    if token.contains('*') {
+        return Err(Refused::Prefix(token.to_owned()));
     }
     let mut any = false;
     for word in written(token) {

@@ -50,5 +50,16 @@ fn only_a_single_whole_word_can_be_left_out() {
 fn a_prefix_needs_two_letters_before_its_star() {
     use sift_core::query::Refused;
     assert_eq!(parsed("ab*").map(|query| query.prefixes), Ok(vec!["ab".to_owned()]));
-    assert_eq!(parsed("a*").map(|query| query.prefixes), Err(Refused::Short("a*".to_owned())));
+    assert_eq!(parsed("a*").map(|query| query.prefixes), Err(Refused::Prefix("a*".to_owned())));
+}
+
+#[test]
+fn a_star_may_only_end_a_prefix() {
+    use sift_core::query::Refused;
+    let refused = |text: &str| parsed(text).map(|query| query.plain).err();
+    assert_eq!(refused("ze*bra"), Some(Refused::Prefix("ze*bra".to_owned())));
+    assert_eq!(refused("ze*bra*"), Some(Refused::Prefix("ze*bra*".to_owned())));
+    assert_eq!(refused("cats -ze*bra"), Some(Refused::Left("-ze*bra".to_owned())));
+    let told = Refused::Prefix("a-b*".to_owned()).to_string();
+    assert_eq!(told, "`a-b*` is no prefix sift can search: write at least 2 letters or digits and end them with one *");
 }

@@ -1,0 +1,148 @@
+crate::call mod
+crate::call use sift_search :: read :: View
+crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Syncing), Status, Stop}
+crate::call::Call::name const fn name (& self) -> & 'static str
+crate::call::Call::patience fn patience (& self) -> Duration
+crate::call::DEFAULT_SIZE const usize
+crate::call::MOST_PATIENCE const Duration
+crate::call::MOST_POINTERS const usize
+crate::call::Reading struct
+crate::call::Reading.fields field Vec < String >
+crate::call::Reading.pointers field Vec < String >
+crate::call::Reading.shape field View
+crate::call::Reading.size field usize
+crate::call::Searched struct
+crate::call::Searched.collections field Vec < String >
+crate::call::Searched.compact field bool
+crate::call::Searched.deadline field Option < Duration >
+crate::call::Searched.fields field Vec < String >
+crate::call::Searched.filter field Option < String >
+crate::call::Searched.queries field Vec < String >
+crate::call::Searched.size field usize
+crate::call::Syncing struct
+crate::call::Syncing.collections field Vec < String >
+crate::call::Syncing.patience field Duration
+crate::call::Syncing.wait field Wait
+crate::call::Wait enum {Nothing, # [default] Words, Meaning}
+crate::config mod
+crate::config::Config struct
+crate::config::Config.collections field BTreeMap < String , Origin >
+crate::config::Config.listen field Option < String >
+crate::config::Config.model field Option < PathBuf >
+crate::config::Config.ranker field Option < PathBuf >
+crate::config::Config.token field Option < String >
+crate::config::Config.worker field Option < WorkerAt >
+crate::config::Origin enum {Folder (PathBuf), Remote (Remote)}
+crate::config::Origin::folder fn folder (& self) -> Option < & Path >
+crate::config::Remote struct
+crate::config::Remote.address field String
+crate::config::Remote.collection field String
+crate::config::Remote.token field String
+crate::config::WorkerAt struct
+crate::config::WorkerAt.address field String
+crate::config::WorkerAt.token field String
+crate::config::WorkerAt::parse fn parse (written : & str) -> Result < Self , Fault >
+crate::config::WorkerAt::written fn written (& self) -> String
+crate::config::check_name fn check_name (name : & str) -> Result < () , Fault >
+crate::door mod
+crate::door::DOOR const & str
+crate::door::Door struct
+crate::door::Door.address field String
+crate::door::Door.token field String
+crate::door::announce fn announce (home : & Home , door : & Door) -> Result < () , Fault >
+crate::door::found fn found (home : & Home) -> Option < Door >
+crate::door::withdraw fn withdraw (home : & Home , door : & Door) -> Result < () , Fault >
+crate::engine mod
+crate::engine::Engine struct
+crate::engine::Engine.halt field Halt
+crate::engine::Engine.home field Home
+crate::engine::Engine::call fn call (& self , call : & Call) -> Result < Reply , Fault >
+crate::engine::Engine::config fn config (& self) -> Result < Config , Fault >
+crate::engine::Engine::idle fn idle (& self) -> Duration
+crate::engine::Engine::open fn open (home : Home , options : Options , far : Arc < dyn Far >) -> Result < Self , Fault >
+crate::engine::Engine::rest fn rest (& self)
+crate::engine::Options struct
+crate::engine::Options.deadline field Duration
+crate::engine::Options.program field Program
+crate::engine::Options.threads field usize
+crate::far mod
+crate::far::Far trait : Send + Sync
+crate::far::Far::call fn call (& self , remote : & Remote , call : & Call , patience : Duration) -> Result < Reply , Fault >
+crate::fault mod
+crate::fault::Fault enum {Refused (String), Failed (String), Unreachable (String)}
+crate::fault::Fault::at fn at (self , place : impl fmt :: Display) -> Self
+crate::fault::Fault::failed fn failed (reason : impl fmt :: Display) -> Self
+crate::fault::Fault::refused fn refused (reason : impl fmt :: Display) -> Self
+crate::halt mod
+crate::halt::Halt struct
+crate::halt::Halt::asked fn asked (& self , span : Duration) -> bool
+crate::home mod
+crate::home::CONFIG const & str
+crate::home::Home struct
+crate::home::Home.clock field Arc < dyn Clock >
+crate::home::Home.files field Arc < dyn Files >
+crate::home::Home.folder field PathBuf
+crate::home::Home::change fn change < T > (& self , change : impl FnOnce (& mut Config) -> Result < T , Fault >) -> Result < T , Fault >
+crate::home::Home::erase fn erase (& self , name : & str) -> Result < () , Fault >
+crate::home::Home::get fn get (& self , name : & str) -> Result < Option < Vec < u8 > > , Fault >
+crate::home::Home::new fn new (folder : & Path , files : Arc < dyn Files > , clock : Arc < dyn Clock >) -> Self
+crate::home::Home::put fn put (& self , name : & str , bytes : & [u8]) -> Result < () , Fault >
+crate::home::Home::read fn read (& self) -> Result < Config , Fault >
+crate::home::Home::remove fn remove (& self , name : & str) -> Result < () , Fault >
+crate::home::Home::store fn store (& self , name : & str) -> PathBuf
+crate::home::Home::stores fn stores (& self) -> Result < Vec < String > , Fault >
+crate::home::Home::write fn write (& self , config : & Config) -> Result < () , Fault >
+crate::json mod
+crate::model mod
+crate::model::MODEL_LOADING const Duration
+crate::reply mod
+crate::reply use sift_search :: fields :: Field
+crate::reply::Described struct
+crate::reply::Described.documents field u64
+crate::reply::Described.encoded field u64
+crate::reply::Described.fault field Option < String >
+crate::reply::Described.fields field Vec < Field >
+crate::reply::Described.name field String
+crate::reply::Described.passages field u64
+crate::reply::Described.source field String
+crate::reply::Described.syncing field Option < SyncPhase >
+crate::reply::Detail struct
+crate::reply::Detail.dead field u64
+crate::reply::Detail.described field Described
+crate::reply::Detail.encoder field Option < String >
+crate::reply::Detail.last field Option < Synced >
+crate::reply::Detail.manifest field u64
+crate::reply::Detail.segments field u64
+crate::reply::Detail.stages field Vec < StageReport >
+crate::reply::Documents struct
+crate::reply::Documents.failed field Vec < (String , String) >
+crate::reply::Documents.left_out field Vec < String >
+crate::reply::Documents.read field Vec < Lines >
+crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , }, Failed (String)}
+crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Status (Box < Status >), Stopping}
+crate::reply::Reply::faulted fn faulted (& self) -> bool
+crate::reply::Status struct
+crate::reply::Status.broken field Vec < Described >
+crate::reply::Status.collections field Vec < Detail >
+crate::reply::Status.door field Option < String >
+crate::reply::Status.home field String
+crate::reply::Status.model field ModelStatus
+crate::reply::Status.ranker field ModelStatus
+crate::reply::Status.remote field Vec < Described >
+crate::reply::SyncPhase enum {# [default] Words, Meaning, Merging, Done}
+crate::reply::Synced struct
+crate::reply::Synced.added field u64
+crate::reply::Synced.changed field u64
+crate::reply::Synced.elapsed_ms field u64
+crate::reply::Synced.encoded field u64
+crate::reply::Synced.failed field Vec < (String , String) >
+crate::reply::Synced.failures field u64
+crate::reply::Synced.fault field Option < String >
+crate::reply::Synced.name field String
+crate::reply::Synced.passages field u64
+crate::reply::Synced.phase field SyncPhase
+crate::reply::Synced.removed field u64
+crate::reply::Synced.skipped field u64
+crate::reply::Synced.unchanged field u64
+crate::reply::Synced::failed fn failed (name : & str , reason : impl std :: fmt :: Display) -> Self
+crate::reply::Synced::faulted const fn faulted (& self) -> bool

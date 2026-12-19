@@ -16,11 +16,15 @@ fn model(op: Op, order: Ordering) -> bool {
 }
 
 fn number(random: &mut Seeded) -> i64 {
-    i64::try_from(random.below(2001)).unwrap_or(0) - 1000
+    i64::try_from(random.below(2001)).unwrap_or(0).saturating_sub(1000)
 }
 
 fn day(random: &mut Seeded) -> Vec<u64> {
-    vec![1990 + random.below(40), 1 + random.below(12), 1 + random.below(28)]
+    vec![
+        1990_u64.saturating_add(random.below(40)),
+        1_u64.saturating_add(random.below(12)),
+        1_u64.saturating_add(random.below(28)),
+    ]
 }
 
 fn written(parts: &[u64], places: usize) -> String {
@@ -124,11 +128,11 @@ fn a_star_with_equals_matches_any_run() {
 fn a_glob_matches_like_a_simple_model_over_a_small_alphabet() {
     let mut random = Seeded::new(43);
     let letters = ["a", "b"];
-    let draw = |random: &mut Seeded, stars: bool| -> String {
-        let count = random.below(6);
+    let draw = |source: &mut Seeded, stars: bool| -> String {
+        let count = source.below(6);
         (0..count)
             .map(|_| {
-                let at = usize::try_from(random.below(if stars { 3 } else { 2 })).unwrap_or(0);
+                let at = usize::try_from(source.below(if stars { 3 } else { 2 })).unwrap_or(0);
                 letters.get(at).copied().unwrap_or("*")
             })
             .collect()
@@ -154,4 +158,34 @@ fn a_star_matters_only_for_equals() {
     assert!(passes(Op::Above, "b", "a*"));
     assert!(!passes(Op::Below, "b", "a*"));
     assert!(!passes(Op::Is, "b", "a*"));
+}
+
+#[test]
+fn whole_numbers_past_the_precision_of_a_float_compare_exactly() {
+    use sift_core::filter::{Op, passes};
+    let (held, wanted) = ("9007199254740993", "9007199254740992");
+    let found = [Op::Is, Op::Above, Op::AtMost].map(|op| passes(op, held, wanted));
+    let padded = [Op::Is, Op::Above].map(|op| passes(op, "007", "7"));
+    assert_eq!([found.as_slice(), padded.as_slice()].concat(), [false, true, false, true, false]);
+}
+
+#[test]
+fn decimals_of_any_length_compare_exactly() {
+    use sift_core::filter::{Op, passes};
+    let below = |held: &str, wanted: &str| [Op::Below, Op::Is, Op::Above].map(|op| passes(op, held, wanted));
+    assert_eq!(
+        below("170141183460469231731687303715884105726", "170141183460469231731687303715884105728"),
+        [true, false, false]
+    );
+    assert_eq!(
+        below("-340282366920938463463374607431768211456", "-340282366920938463463374607431768211455"),
+        [true, false, false]
+    );
+    assert_eq!(below("9007199254740992", "9007199254740992.5"), [true, false, false]);
+    assert_eq!(below("9007199254740993", "9007199254740992.5"), [false, false, true]);
+    assert_eq!(below("0.25", ".5"), [true, false, false]);
+    assert_eq!(below("-0", "0.000"), [false, true, false]);
+    assert_eq!(below("+7.50", "007.5"), [false, true, false]);
+    assert_eq!(below("1e3", "999"), [false, false, true]);
+    assert_eq!([".", "-", "+", ""].map(|held| passes(Op::Is, held, "0")), [false; 4]);
 }

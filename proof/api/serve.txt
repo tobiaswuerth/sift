@@ -1,0 +1,24 @@
+crate::client mod
+crate::client::Caller struct
+crate::client::Caller::call fn call (& self , call : & Call) -> Result < Reply , Fault >
+crate::client::Caller::new fn new (home : Home , start : EngineStart) -> Self
+crate::client::Caller::reach fn reach (& self , call : & Call) -> Result < Option < Reply > , Fault >
+crate::client::EngineStart type = Arc < dyn Fn (& Home) -> Result < () , Fault > + Send + Sync >
+crate::far mod
+crate::far::HttpFar struct
+crate::host mod
+crate::host::Host struct
+crate::host::Host::network const fn network (& self) -> Option < SocketAddr >
+crate::host::Host::open fn open (engine : & Arc < Engine >) -> Result < Self , Fault >
+crate::mcp mod
+crate::mcp::serve fn serve (caller : & Arc < Caller > , input : & mut dyn BufRead , output : Box < dyn Write + Send >) -> io :: Result < () >
+crate::token mod
+crate::token::token fn token () -> Result < String , Fault >
+crate::token::token_from fn token_from < E : std :: fmt :: Display > (fill : impl FnOnce (& mut [u8]) -> Result < () , E >) -> Result < String , Fault >
+crate::wire mod
+crate::wire::printed mod
+crate::wire::printed::Notice struct
+crate::wire::printed::Notice::new fn new () -> Self
+crate::wire::printed::Notice::shown fn shown (& self) -> String
+crate::wire::printed::Notice::with fn with (mut self , key : & 'static str , value : Option < & str >) -> Self
+crate::wire::printed::shown fn shown (reply : & Reply) -> String

@@ -13,6 +13,18 @@ impl fmt::Display for Damaged {
 
 impl std::error::Error for Damaged {}
 
+impl From<std::num::TryFromIntError> for Damaged {
+    fn from(_: std::num::TryFromIntError) -> Self {
+        Self
+    }
+}
+
+impl From<std::str::Utf8Error> for Damaged {
+    fn from(_: std::str::Utf8Error) -> Self {
+        Self
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Writer {
     bytes: Vec<u8>,
@@ -59,8 +71,9 @@ impl Writer {
     }
 }
 
-fn low(value: u64) -> u8 {
-    u8::try_from(value & 0x7f).unwrap_or(0x7f)
+const fn low(value: u64) -> u8 {
+    let [low, ..] = value.to_le_bytes();
+    low
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -101,7 +114,7 @@ impl<'a> Reader<'a> {
     }
 
     pub fn small(&mut self) -> Result<u32, Damaged> {
-        u32::try_from(self.number()?).map_err(|_| Damaged)
+        Ok(u32::try_from(self.number()?)?)
     }
 
     pub fn long(&mut self) -> Result<u64, Damaged> {
@@ -122,6 +135,6 @@ impl<'a> Reader<'a> {
     }
 
     pub fn text(&mut self) -> Result<&'a str, Damaged> {
-        std::str::from_utf8(self.bytes()?).map_err(|_| Damaged)
+        Ok(std::str::from_utf8(self.bytes()?)?)
     }
 }

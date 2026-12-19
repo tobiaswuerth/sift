@@ -1,0 +1,157 @@
+crate::fields mod
+crate::fields::FieldValue struct
+crate::fields::FieldValue.name field String
+crate::fields::FieldValue.value field String
+crate::fields::MARK const char
+crate::fields::front fn front (text : & str) -> Vec < FieldValue >
+crate::fields::keep fn keep (fields : & mut Vec < FieldValue > , key : & str , value : & str)
+crate::fields::prefix fn prefix (key : & str) -> String
+crate::fields::term fn term (key : & str , value : & str) -> String
+crate::fields::value fn value < 'a > (term : & 'a str , prefix : & str) -> Option < & 'a str >
+crate::filter mod
+crate::filter::Filter enum {Has (String), Test { key : String , op : Op , value : String }, All (Vec < Self >), Any (Vec < Self >), Not (Box < Self >)}
+crate::filter::Op enum {Is, Below, AtMost, Above, AtLeast}
+crate::filter::Unfiltered struct
+crate::filter::Unfiltered.0 field String
+crate::filter::filter fn filter (text : & str) -> Result < Filter , Unfiltered >
+crate::filter::passes fn passes (op : Op , held : & str , wanted : & str) -> bool
+crate::hash mod
+crate::hash::ContentHash struct
+crate::hash::ContentHash::bytes const fn bytes (& self) -> & [u8 ; 32]
+crate::hash::ContentHash::from_bytes const fn from_bytes (bytes : [u8 ; 32]) -> Self
+crate::hash::ContentHash::of fn of (bytes : & [u8]) -> Self
+crate::hash::ContentHash::short fn short (& self) -> u128
+crate::hash::Hashing struct
+crate::hash::Hashing::add fn add (& mut self , bytes : & [u8])
+crate::hash::Hashing::done fn done (& self) -> ContentHash
+crate::hash::checksum fn checksum (bytes : & [u8]) -> u64
+crate::held mod
+crate::held::awaited fn awaited < 'a , T > (signal : & Condvar , guard : MutexGuard < 'a , T > , most : Duration , pending : impl FnMut (& mut T) -> bool ,) -> MutexGuard < 'a , T >
+crate::held::locked fn locked < T > (mutex : & Mutex < T >) -> MutexGuard < '_ , T >
+crate::held::waited fn waited < 'a , T > (signal : & Condvar , guard : MutexGuard < 'a , T > , most : Duration) -> MutexGuard < 'a , T >
+crate::markup mod
+crate::markup::markdown fn markdown (text : & str) -> Converted
+crate::markup::plain fn plain (text : & str) -> Converted
+crate::markup::titled fn titled (title : & str , body : & str) -> Converted
+crate::num mod
+crate::num::at fn at (value : u32) -> usize
+crate::num::far fn far (value : u64) -> usize
+crate::num::rounded fn rounded (value : f32) -> i8
+crate::num::thin fn thin (value : usize) -> u32
+crate::num::wide fn wide (value : usize) -> u64
+crate::passages mod
+crate::passages::Passage struct
+crate::passages::Passage.end field u32
+crate::passages::Passage.first_line field u32
+crate::passages::Passage.last_line field u32
+crate::passages::Passage.start field u32
+crate::passages::Policy struct
+crate::passages::Policy::STANDARD const Self
+crate::passages::Policy::new fn new (target : u32 , most : u32) -> Option < Self >
+crate::passages::Policy::target const fn target (self) -> u32
+crate::passages::cut fn cut (converted : & Converted , policy : Policy) -> Vec < Passage >
+crate::query mod
+crate::query::MOST_TERMS const usize
+crate::query::Query struct
+crate::query::Query.cut field bool
+crate::query::Query.phrases field Vec < Vec < String > >
+crate::query::Query.plain field String
+crate::query::Query.prefixes field Vec < String >
+crate::query::Query.said field Vec < String >
+crate::query::Query.unwanted field Vec < String >
+crate::query::Query.wanted field Vec < String >
+crate::query::Refused enum {Empty, Unclosed, Left (String), Prefix (String), Long (usize)}
+crate::query::holds fn holds (words : & [String] , phrase : & [String]) -> bool
+crate::query::parsed fn parsed (text : & str) -> Result < Query , Refused >
+crate::rows mod
+crate::rows::Ranks struct
+crate::rows::Ranks::before fn before (& self , set : & RowSet , row : u32) -> u32
+crate::rows::Ranks::of fn of (set : & RowSet) -> Self
+crate::rows::RowSet struct
+crate::rows::RowSet::contains fn contains (& self , row : u32) -> bool
+crate::rows::RowSet::count fn count (& self) -> u32
+crate::rows::RowSet::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
+crate::rows::RowSet::empty fn empty (rows : u32) -> Self
+crate::rows::RowSet::encode fn encode (& self) -> Vec < u8 >
+crate::rows::RowSet::insert fn insert (& mut self , row : u32)
+crate::rows::RowSet::join fn join (& mut self , other : & Self)
+crate::rows::RowSet::remove fn remove (& mut self , row : u32)
+crate::rows::RowSet::rows const fn rows (& self) -> u32
+crate::score mod
+crate::score::impact fn impact (occurrences : u32 , length : u32 , target : u32) -> u8
+crate::score::rarity fn rarity (passages : u64 , holding : u64) -> f64
+crate::score::weighed fn weighed (rarity : f64 , impact : u8) -> f64
+crate::text mod
+crate::text::Block struct
+crate::text::Block.first_line field u32
+crate::text::Block.kind field Kind
+crate::text::Block.last_line field u32
+crate::text::Converted struct
+crate::text::Converted::blocked fn blocked (mut self , blocks : Vec < Block >) -> Self
+crate::text::Converted::blocks fn blocks (& self) -> & [Block]
+crate::text::Converted::laid fn laid (text : & str) -> Self
+crate::text::Converted::line_at fn line_at (& self , offset : usize) -> u32
+crate::text::Converted::lines fn lines (& self) -> u32
+crate::text::Converted::span fn span (& self , first : u32 , last : u32) -> & str
+crate::text::Converted::start fn start (& self , line : u32) -> usize
+crate::text::Converted::text fn text (& self) -> & str
+crate::text::Converted::title fn title (& self , block : & Block) -> & str
+crate::text::Converted::unders fn unders (& self , lines : & [u32]) -> Vec < Vec < & str > >
+crate::text::Heading struct < 'a >
+crate::text::Heading.level field u8
+crate::text::Heading.line field u32
+crate::text::Heading.title field & 'a str
+crate::text::Kind enum {Heading (u8), Paragraph, Code, Item, Table}
+crate::text::Kind::of const fn of (tag : u8) -> Option < Self >
+crate::text::Kind::tag const fn tag (self) -> u8
+crate::text::headed fn headed (under : & [impl AsRef < str >] , text : & str) -> String
+crate::text::key fn key (read : & str) -> [u8 ; 16]
+crate::text::path fn path < 'a > (headings : impl Iterator < Item = Heading < 'a > > , line : u32) -> Vec < & 'a str >
+crate::text::paths fn paths < 'a > (headings : impl Iterator < Item = Heading < 'a > > , lines : & [u32]) -> Vec < Vec < & 'a str > >
+crate::text::told fn told (error : impl std :: fmt :: Display) -> String
+crate::time mod
+crate::time::Clock trait : Send + Sync
+crate::time::Clock::now fn now (& self) -> Moment
+crate::time::Deadline struct
+crate::time::Deadline::left fn left (self , clock : & dyn Clock) -> Duration
+crate::time::Deadline::passed fn passed (self , clock : & dyn Clock) -> bool
+crate::time::Deadline::within fn within (clock : & dyn Clock , span : Duration) -> Self
+crate::time::Moment struct
+crate::time::Moment::after fn after (self , span : Duration) -> Self
+crate::time::Moment::at const fn at (nanos : u64) -> Self
+crate::time::Moment::nanos const fn nanos (self) -> u64
+crate::time::Moment::since const fn since (self , earlier : Self) -> Duration
+crate::wire mod
+crate::wire::Damaged struct
+crate::wire::Reader struct < 'a >
+crate::wire::Reader::byte fn byte (& mut self) -> Result < u8 , Damaged >
+crate::wire::Reader::bytes fn bytes (& mut self) -> Result < & 'a [u8] , Damaged >
+crate::wire::Reader::is_empty const fn is_empty (& self) -> bool
+crate::wire::Reader::long fn long (& mut self) -> Result < u64 , Damaged >
+crate::wire::Reader::new const fn new (bytes : & 'a [u8]) -> Self
+crate::wire::Reader::number fn number (& mut self) -> Result < u64 , Damaged >
+crate::wire::Reader::raw fn raw (& mut self , length : usize) -> Result < & 'a [u8] , Damaged >
+crate::wire::Reader::small fn small (& mut self) -> Result < u32 , Damaged >
+crate::wire::Reader::text fn text (& mut self) -> Result < & 'a str , Damaged >
+crate::wire::Writer struct
+crate::wire::Writer::byte fn byte (& mut self , value : u8)
+crate::wire::Writer::bytes fn bytes (& mut self , bytes : & [u8])
+crate::wire::Writer::finish fn finish (self) -> Vec < u8 >
+crate::wire::Writer::long fn long (& mut self , value : u64)
+crate::wire::Writer::number fn number (& mut self , mut value : u64)
+crate::wire::Writer::raw fn raw (& mut self , bytes : & [u8])
+crate::wire::Writer::text fn text (& mut self , text : & str)
+crate::wire::Writer::written fn written (& self) -> u64
+crate::words mod
+crate::words::Sentence struct < 'a >
+crate::words::Sentence.offset field usize
+crate::words::Sentence.text field & 'a str
+crate::words::apart fn apart (one : & str , other : & str) -> usize
+crate::words::count fn count (text : & str) -> u32
+crate::words::folded fn folded (word : & str) -> String
+crate::words::forms fn forms (text : & str) -> [String ; 2]
+crate::words::sentences fn sentences (text : & str) -> Vec < Sentence < '_ > >
+crate::words::sequence fn sequence (text : & str) -> Vec < String >
+crate::words::starts fn starts (text : & str) -> Vec < usize >
+crate::words::terms fn terms (text : & str) -> Vec < String >
+crate::words::written fn written (text : & str) -> impl Iterator < Item = & str >

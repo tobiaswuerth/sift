@@ -1,6 +1,6 @@
 use sift_core::query::{MOST_TERMS, Query, Refused, holds, parsed};
 use sift_core::score::{impact, rarity, weighed};
-use sift_core::words::{apart, count, folded, sentences, sequence, starts, terms};
+use sift_core::words::{apart, count, folded, forms, sentences, sequence, starts, terms};
 
 #[test]
 fn words_are_folded_without_case_or_diacritics() {
@@ -50,7 +50,7 @@ fn a_term_is_rarer_the_fewer_passages_hold_it() {
     assert!(rarity(1000, 10) > rarity(1000, 1000));
     assert!(rarity(1000, 1000) > 0.0);
     assert_eq!(rarity(10, 50).to_bits(), rarity(10, 10).to_bits());
-    assert_eq!(rarity(3, 1).to_bits(), (1.0_f64 + 2.5 / 1.5).ln().to_bits());
+    assert_eq!(rarity(3, 1).to_bits(), (2.5_f64 / 1.5).ln_1p().to_bits());
     assert_eq!(rarity(u64::MAX, 0).to_bits(), rarity(u64::from(u32::MAX), 0).to_bits());
     assert_eq!(weighed(1.5, 4).to_bits(), 6.0_f64.to_bits());
 }
@@ -132,10 +132,10 @@ fn a_query_that_cannot_be_answered_says_what_to_write_instead() {
     assert_eq!(parsed("say \"open"), Err(Refused::Unclosed));
     assert_eq!(parsed("a \"b\" \"c"), Err(Refused::Unclosed));
     assert_eq!(parsed("a -\"no way\""), Err(Refused::Left("-\"no way\"".to_owned())));
-    assert_eq!(parsed("x* word"), Err(Refused::Short("x*".to_owned())));
-    assert_eq!(parsed("*"), Err(Refused::Short("*".to_owned())));
-    assert_eq!(parsed("a_b* word"), Err(Refused::Short("a_b*".to_owned())));
-    assert_eq!(parsed("a.b* word"), Err(Refused::Short("a.b*".to_owned())));
+    assert_eq!(parsed("x* word"), Err(Refused::Prefix("x*".to_owned())));
+    assert_eq!(parsed("*"), Err(Refused::Prefix("*".to_owned())));
+    assert_eq!(parsed("a_b* word"), Err(Refused::Prefix("a_b*".to_owned())));
+    assert_eq!(parsed("a.b* word"), Err(Refused::Prefix("a.b*".to_owned())));
 }
 
 #[test]
@@ -164,8 +164,8 @@ fn every_refusal_says_what_to_write_instead() {
     assert_eq!(Refused::Unclosed.to_string(), "a quote is not closed: close it, or leave it out");
     let left = Refused::Left("-\"a b\"".to_owned()).to_string();
     assert_eq!(left, "`-\"a b\"` cannot be left out: only single words can, as -word");
-    let short = Refused::Short("x*".to_owned()).to_string();
-    assert_eq!(short, "`x*` is too short a prefix: give at least 2 letters before the *");
+    let short = Refused::Prefix("x*".to_owned()).to_string();
+    assert_eq!(short, "`x*` is no prefix sift can search: write at least 2 letters or digits and end them with one *");
     assert_eq!(Refused::Long(70).to_string(), "the query holds 70 words: keep it to 64");
 }
 
@@ -237,4 +237,21 @@ fn eszett_and_final_sigma_fold_as_unicode_case_folding_does() {
     assert_eq!(folded("Strasse"), "strasse");
     assert_eq!(folded("οδός"), folded("ΟΔΟΣ"));
     assert_eq!(terms("Maßnahme Massnahme"), ["massnahme", "massnahme"]);
+}
+
+#[test]
+fn a_text_is_given_composed_and_decomposed() {
+    assert_eq!(forms("\u{e9}"), ["\u{e9}".to_owned(), "e\u{301}".to_owned()]);
+}
+
+#[test]
+fn marks_that_steer_direction_or_join_are_not_part_of_a_word() {
+    let marked = "alphaone\u{200e} betatwo\u{200f} gammathree\u{2066} deltafour\u{2069} \u{202b}hello\u{202c}";
+    assert_eq!(terms(marked), ["alphaone", "betatwo", "gammathree", "deltafour", "hello"]);
+    assert_eq!(folded("se\u{34f}e\u{e0001}n\u{180e}"), "seen");
+}
+
+#[test]
+fn rarity_weighs_the_passages_without_the_word_against_those_with_it() {
+    assert_eq!(rarity(10, 3).to_bits(), (7.5_f64 / 3.5).ln_1p().to_bits());
 }

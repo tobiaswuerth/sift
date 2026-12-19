@@ -1,0 +1,64 @@
+crate::LATE const & str
+crate::answer mod
+crate::answer::Answer struct
+crate::answer::Answer.absent field Vec < (String , Option < String >) >
+crate::answer::Answer.hits field Vec < Hit >
+crate::answer::Answer.left_out field Vec < String >
+crate::answer::Answer.more field u64
+crate::answer::Answer.partial field Option < String >
+crate::answer::Answer.steps field Vec < (& 'static str , Duration) >
+crate::answer::Answer::cost fn cost (& self) -> usize
+crate::answer::Answer::fit fn fit (& mut self , size : usize)
+crate::answer::Answer::noted fn noted (& self) -> usize
+crate::answer::Answer::place fn place (& mut self , budget : & mut usize , hit : Hit , bare : bool)
+crate::answer::Hit struct
+crate::answer::Hit.at field String
+crate::answer::Hit.copies field Vec < String >
+crate::answer::Hit.fields field Vec < FieldValue >
+crate::answer::Hit.phrasings field Vec < u32 >
+crate::answer::Hit.text field String
+crate::answer::Hit.under field String
+crate::answer::Hit::cost fn cost (& self) -> usize
+crate::answer::Learned struct
+crate::answer::Learned.meaning field Offer < dyn Encoder >
+crate::answer::Learned.ranking field Offer < dyn Ranker >
+crate::answer::Lines struct
+crate::answer::Lines.at field String
+crate::answer::Lines.fields field Vec < FieldValue >
+crate::answer::Lines.rest field Option < String >
+crate::answer::Lines.text field String
+crate::answer::MOST_FILTER const usize
+crate::answer::MOST_PHRASINGS const usize
+crate::answer::MOST_QUERY const usize
+crate::answer::MOST_SIZE const usize
+crate::answer::Offer enum < M : ? Sized > {# [default] Off, Unready (String), Ready (Arc < M >)}
+crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Unknown (String), Unread (String , String), Request (String), Filter (Unfiltered)}
+crate::answer::Request struct
+crate::answer::Request.compact field bool
+crate::answer::Request.fields field Vec < String >
+crate::answer::Request.filter field Option < String >
+crate::answer::Request.queries field Vec < String >
+crate::answer::Request.size field usize
+crate::answer::Request::one fn one (query : & str , size : usize) -> Self
+crate::answer::Scope struct
+crate::answer::Scope.collection field Arc < Collection >
+crate::answer::Scope.name field String
+crate::answer::check fn check (request : & Request) -> Result < () , Refusal >
+crate::fields mod
+crate::fields::Field struct
+crate::fields::Field.common field Vec < String >
+crate::fields::Field.kind field String
+crate::fields::Field.name field String
+crate::fields::Field.values field u64
+crate::fields::chosen fn chosen (held : Vec < FieldValue > , names : & [String]) -> Vec < FieldValue >
+crate::fields::fields fn fields (io : Io < '_ > , snapshot : & Snapshot) -> Result < Vec < Field > , Failure >
+crate::fields::holds fn holds (io : Io < '_ > , snapshot : & Snapshot , key : & str) -> Result < bool , Failure >
+crate::fields::named fn named (filter : & Filter) -> Vec < String >
+crate::read mod
+crate::read::Excerpt struct < 'a >
+crate::read::Excerpt.fields field & 'a [String]
+crate::read::Excerpt.shape field & 'a View
+crate::read::Excerpt.size field usize
+crate::read::View enum {# [default] Lines, Outline, Find (String)}
+crate::read::read fn read (scopes : & [Scope] , pointer : & str , wanted : Excerpt < '_ > , deadline : Deadline) -> Result < Lines , Refusal >
+crate::search fn search (pool : & Pool , scopes : & [Scope] , request : & Request , deadline : Deadline , learned : & Learned ,) -> Result < Answer , Refusal >

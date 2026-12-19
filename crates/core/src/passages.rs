@@ -42,7 +42,7 @@ pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
     let mut held = 0_u32;
     let mut bare = false;
     for atom in atoms(converted, policy) {
-        let over = held > 0 && held + atom.words > policy.target;
+        let over = held > 0 && held.saturating_add(atom.words) > policy.target;
         if starts.is_empty() || (!bare && (atom.opens || over)) {
             starts.push(if starts.is_empty() { 0 } else { atom.start });
             held = 0;
@@ -50,7 +50,7 @@ pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
         } else {
             bare = bare && atom.opens;
         }
-        held += atom.words;
+        held = held.saturating_add(atom.words);
     }
     let starts = bounded(converted.text(), &starts);
     let ends = starts.iter().skip(1).copied().chain([converted.text().len()]);
@@ -66,9 +66,12 @@ fn bounded(text: &str, starts: &[usize]) -> Vec<usize> {
         let mut at = start;
         bounded.push(at);
         while end.saturating_sub(at) > MOST_BYTES {
-            let reach = text.floor_char_boundary(at + MOST_BYTES);
-            let line = text.get(at..reach).and_then(|piece| piece.rfind('\n')).map(|place| at + place + 1);
-            at = line.filter(|line| *line < reach).unwrap_or(reach);
+            let reach = text.floor_char_boundary(at.saturating_add(MOST_BYTES));
+            let line = text
+                .get(at..reach)
+                .and_then(|piece| piece.rfind('\n'))
+                .map(|place| at.saturating_add(place).saturating_add(1));
+            at = line.unwrap_or(reach);
             bounded.push(at);
         }
     }
@@ -107,12 +110,16 @@ fn split(text: &str, base: usize, policy: Policy, atoms: &mut Vec<Atom>) {
     for words::Sentence { offset, text: sentence } in words::sentences(text) {
         let counted = words::count(sentence);
         if counted <= policy.most {
-            atoms.push(Atom { start: base + offset, words: counted, opens: false });
+            atoms.push(Atom { start: base.saturating_add(offset), words: counted, opens: false });
             continue;
         }
         for (run, chunk) in words::starts(sentence).chunks(at(policy.target)).enumerate() {
             let first = if run == 0 { 0 } else { chunk.first().copied().unwrap_or(0) };
-            atoms.push(Atom { start: base + offset + first, words: thin(chunk.len()), opens: false });
+            atoms.push(Atom {
+                start: base.saturating_add(offset).saturating_add(first),
+                words: thin(chunk.len()),
+                opens: false,
+            });
         }
     }
 }

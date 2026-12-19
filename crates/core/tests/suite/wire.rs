@@ -4,7 +4,7 @@ use std::time::Duration;
 use sift_core::hash::{ContentHash, checksum};
 use sift_core::held::{locked, waited};
 use sift_core::num::{at, far, thin, wide};
-use sift_core::rows::RowSet;
+use sift_core::rows::{Ranks, RowSet};
 use sift_core::time::{Clock, Deadline, Moment};
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_testkit::clock::Still;
@@ -39,9 +39,9 @@ fn what_a_writer_wrote_a_reader_reads_back() -> Tested {
         assert_eq!(reader.long()?, numbers[0]);
         assert_eq!(reader.text()?, text);
         assert_eq!(reader.bytes()?, [1, 2, 3]);
-        assert!(!reader.is_empty());
+        let pending = reader.is_empty();
         assert_eq!(reader.raw(2)?, [4, 5]);
-        assert!(reader.is_empty());
+        assert_eq!([pending, reader.is_empty()], [false, true]);
     }
     Ok(())
 }
@@ -161,7 +161,7 @@ fn a_lock_whose_holder_died_is_still_taken_and_waited_on() {
         let _held = locked(&poisoner.0);
         std::panic::resume_unwind(Box::new(()));
     });
-    assert!(died.join().is_err());
+    assert_eq!(died.join().err().map(|payload| payload.is::<()>()), Some(true));
     assert!(shared.0.is_poisoned());
     *locked(&shared.0) += 1;
     let guard = waited(&shared.1, locked(&shared.0), Duration::from_millis(1));
@@ -169,4 +169,28 @@ fn a_lock_whose_holder_died_is_still_taken_and_waited_on() {
     drop(guard);
     let fine = (Mutex::new(1_u32), Condvar::new());
     assert_eq!(*waited(&fine.1, locked(&fine.0), Duration::from_millis(1)), 1);
+}
+
+#[test]
+fn a_rank_counts_the_rows_held_below_a_row_across_words() {
+    let mut set = RowSet::empty(130);
+    for row in [0, 3, 64, 65, 129] {
+        set.insert(row);
+    }
+    let ranks = Ranks::of(&set);
+    let counted: Vec<u32> =
+        [0, 1, 4, 64, 65, 66, 128, 129, 130, 500].iter().map(|row| ranks.before(&set, *row)).collect();
+    assert_eq!(counted, [0, 1, 2, 2, 3, 4, 4, 4, 5, 5]);
+}
+
+#[test]
+fn a_removed_row_is_gone_from_its_word_and_the_rest_stay() {
+    let mut set = RowSet::empty(130);
+    for row in [3, 5, 70, 129] {
+        set.insert(row);
+    }
+    set.remove(5);
+    set.remove(70);
+    let held: Vec<u32> = (0..130).filter(|row| set.contains(*row)).collect();
+    assert_eq!(held, [3, 129]);
 }

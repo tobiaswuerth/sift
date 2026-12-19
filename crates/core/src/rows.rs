@@ -8,11 +8,11 @@ pub struct Ranks {
 impl Ranks {
     #[must_use]
     pub fn of(set: &RowSet) -> Self {
-        let mut starts = Vec::with_capacity(set.words.len() + 1);
+        let mut starts = Vec::with_capacity(set.words.len().saturating_add(1));
         let mut before = 0_u32;
         for word in &set.words {
             starts.push(before);
-            before += word.count_ones();
+            before = before.saturating_add(word.count_ones());
         }
         starts.push(before);
         Self { starts }
@@ -23,7 +23,7 @@ impl Ranks {
         let place = at(row / 64).min(set.words.len());
         let word = set.words.get(place).copied().unwrap_or(0);
         let below = word & !(u64::MAX << (row % 64));
-        self.starts.get(place).copied().unwrap_or(0) + below.count_ones()
+        self.starts.get(place).copied().unwrap_or(0).saturating_add(below.count_ones())
     }
 }
 

@@ -1,0 +1,134 @@
+crate::cache mod
+crate::cache::BlockKey struct
+crate::cache::BlockKey.block field u64
+crate::cache::BlockKey.file field u64
+crate::cache::Cache struct
+crate::cache::Cache::get fn get (& self , key : BlockKey) -> Option < Arc < [u8] > >
+crate::cache::Cache::holds fn holds (& self , key : BlockKey) -> bool
+crate::cache::Cache::new fn new (budget : u64) -> Self
+crate::cache::Cache::put fn put (& self , key : BlockKey , block : & Arc < [u8] >)
+crate::catalog mod
+crate::catalog::Catalog struct
+crate::catalog::Catalog::due fn due (& self) -> Option < usize >
+crate::catalog::Catalog::folded fn folded (& self , io : Io < '_ > , from : usize) -> Result < Vec < Entry > , Failure >
+crate::catalog::Catalog::get fn get (& self , io : Io < '_ > , path : & str) -> Result < Option < Entry > , Failure >
+crate::catalog::Catalog::holders fn holders (& self , io : Io < '_ > , content : & ContentHash , most : usize) -> Result < Vec < String > , Failure >
+crate::catalog::Catalog::layers fn layers (& self) -> & [Arc < Layer >]
+crate::catalog::Catalog::open fn open (io : Io < '_ > , folder : & Path , ids : & [u64] , known : & Self) -> Result < Self , Failure >
+crate::catalog::Catalog::scan fn scan (& self , io : Io < '_ > , from : & str , visit : & mut dyn FnMut (Entry) -> bool) -> Result < () , Failure >
+crate::catalog::Entry struct
+crate::catalog::Entry.path field String
+crate::catalog::Entry.state field State
+crate::catalog::Layer struct
+crate::catalog::Layer.id field u64
+crate::catalog::Layer.rows field u64
+crate::catalog::Layer::open fn open (io : Io < '_ > , folder : & Path , id : u64) -> Result < Self , Failure >
+crate::catalog::Stamp struct
+crate::catalog::Stamp.changed field u64
+crate::catalog::Stamp.size field u64
+crate::catalog::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Failed { size : u64 , changed : u64 , reason : String }, Gone}
+crate::catalog::State::content const fn content (& self) -> Option < & ContentHash >
+crate::catalog::State::stamp const fn stamp (& self) -> Option < Stamp >
+crate::catalog::encode fn encode (entries : & [Entry]) -> Vec < u8 >
+crate::container mod
+crate::container::BLOCK const u64
+crate::container::Container struct
+crate::container::Container::damaged fn damaged (& self) -> Failure
+crate::container::Container::length fn length (& self , tag : & str) -> u64
+crate::container::Container::open fn open (io : Io < '_ > , path : & Path) -> Result < Self , Failure >
+crate::container::Container::read fn read (& self , io : Io < '_ > , tag : & str , range : Range < u64 >) -> Result < Vec < u8 > , Failure >
+crate::container::Container::whole fn whole (& self , io : Io < '_ > , tag : & str) -> Result < Vec < u8 > , Failure >
+crate::container::Packer struct
+crate::container::Packer::begin fn begin (mut draft : Box < dyn Draft > , tag : & str) -> Result < Self , Failure >
+crate::container::Packer::finish fn finish (mut self) -> Result < () , Failure >
+crate::container::Packer::section fn section (& mut self , tag : & str) -> Result < () , Failure >
+crate::container::Packer::write fn write (& mut self , mut bytes : & [u8]) -> Result < () , Failure >
+crate::container::Packer::written fn written (& self) -> u64
+crate::container::packed fn packed (sections : & [(& str , & [u8])]) -> Vec < u8 >
+crate::disk mod
+crate::disk::Disk struct
+crate::disk::Disk::new fn new (clock : Arc < dyn Clock >) -> Self
+crate::disk::SystemClock struct
+crate::disk::checked fn checked < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
+crate::failure mod
+crate::failure::Failure enum {Missing (PathBuf), Exists (PathBuf), Owned (PathBuf), Late (PathBuf), Damaged (PathBuf), Refused { path : PathBuf , reason : String }}
+crate::files mod
+crate::files::Draft trait : Send
+crate::files::Draft::append fn append (& mut self , bytes : & [u8]) -> Result < () , Failure >
+crate::files::Draft::seal fn seal (self : Box < Self >) -> Result < () , Failure >
+crate::files::Files trait : Send + Sync
+crate::files::Files::create fn create (& self , path : & Path) -> Result < Box < dyn Draft > , Failure >
+crate::files::Files::erase fn erase (& self , folder : & Path) -> Result < () , Failure >
+crate::files::Files::length fn length (& self , path : & Path) -> Result < u64 , Failure >
+crate::files::Files::link fn link (& self , from : & Path , to : & Path) -> Result < () , Failure >
+crate::files::Files::list fn list (& self , folder : & Path) -> Result < Vec < String > , Failure >
+crate::files::Files::read fn read (& self , path : & Path , from : u64 , length : u64 , deadline : Deadline) -> Result < Vec < u8 > , Failure >
+crate::files::Files::remove fn remove (& self , path : & Path) -> Result < () , Failure >
+crate::files::Files::rename fn rename (& self , from : & Path , to : & Path) -> Result < () , Failure >
+crate::files::Files::settle fn settle (& self , folder : & Path) -> Result < () , Failure >
+crate::files::Files::write fn write (& self , path : & Path , bytes : & [u8]) -> Result < () , Failure >
+crate::files::Io struct < 'a >
+crate::files::Io.cache field & 'a Cache
+crate::files::Io.deadline field Deadline
+crate::files::Io.files field & 'a dyn Files
+crate::files::Io::whole fn whole (& self , path : & Path) -> Result < Vec < u8 > , Failure >
+crate::lock mod
+crate::lock::Lock struct
+crate::lock::Lock::file fn file (path : & Path) -> Result < Self , Failure >
+crate::lock::Lock::hold fn hold (folder : & Path) -> Result < Self , Failure >
+crate::manifest mod
+crate::manifest::Attached struct
+crate::manifest::Attached.first field u32
+crate::manifest::Attached.id field u64
+crate::manifest::Attached.rows field u32
+crate::manifest::FORMAT const u64
+crate::manifest::Manifest struct
+crate::manifest::Manifest.catalogs field Vec < u64 >
+crate::manifest::Manifest.documents field u64
+crate::manifest::Manifest.encoder field Option < ContentHash >
+crate::manifest::Manifest.format field u64
+crate::manifest::Manifest.next field u64
+crate::manifest::Manifest.number field u64
+crate::manifest::Manifest.segments field Vec < Segment >
+crate::manifest::Manifest.source field String
+crate::manifest::Manifest::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
+crate::manifest::Manifest::encode fn encode (& self) -> Vec < u8 >
+crate::manifest::Manifest::names fn names (& self) -> Vec < String >
+crate::manifest::Segment struct
+crate::manifest::Segment.dead field Option < u64 >
+crate::manifest::Segment.id field u64
+crate::manifest::Segment.parts field Vec < Attached >
+crate::manifest::Segment.rows field u32
+crate::manifest::Segment.rules field u64
+crate::manifest::catalog_name fn catalog_name (id : u64) -> String
+crate::manifest::dead_name fn dead_name (id : u64 , version : u64) -> String
+crate::manifest::lex_name fn lex_name (id : u64) -> String
+crate::manifest::name fn name (number : u64) -> String
+crate::manifest::text_name fn text_name (id : u64) -> String
+crate::manifest::vector_name fn vector_name (id : u64 , part : u64) -> String
+crate::publish mod
+crate::publish::drafted fn drafted (folder : & Path , name : & str) -> PathBuf
+crate::publish::newest fn newest (io : Io < '_ > , folder : & Path) -> Result < Manifest , Failure >
+crate::publish::place fn place (files : & dyn Files , folder : & Path , name : & str , bytes : & [u8]) -> Result < () , Failure >
+crate::publish::promote fn promote (files : & dyn Files , folder : & Path , name : & str) -> Result < () , Failure >
+crate::publish::publish fn publish (files : & dyn Files , folder : & Path , manifest : & Manifest) -> Result < () , Failure >
+crate::publish::sweep fn sweep (files : & dyn Files , folder : & Path , named : & BTreeSet < String > , subs : & [& str]) -> Result < () , Failure >
+crate::sieve mod
+crate::sieve::Probe struct
+crate::sieve::Probe::halves const fn halves (low : u64 , high : u64) -> Self
+crate::sieve::Probe::hashed fn hashed (hash : & ContentHash) -> Self
+crate::sieve::Probe::of fn of (path : & str) -> Self
+crate::sieve::Sieve struct
+crate::sieve::Sieve::built fn built < 'a > (paths : impl ExactSizeIterator < Item = & 'a str >) -> Vec < u8 >
+crate::sieve::Sieve::maybe fn maybe (& self , probe : & Probe) -> bool
+crate::sieve::Sieve::read fn read (bytes : & [u8]) -> Result < Self , Damaged >
+crate::sieve::Sifting struct
+crate::sieve::Sifting::add fn add (& mut self , probe : & Probe)
+crate::sieve::Sifting::finish fn finish (self) -> Vec < u8 >
+crate::sieve::Sifting::new fn new (entries : u64) -> Self
+crate::spool mod
+crate::spool::Spool struct < 'a >
+crate::spool::Spool::append fn append (& mut self , bytes : & [u8]) -> Result < () , Failure >
+crate::spool::Spool::new fn new (files : & 'a dyn Files , path : PathBuf) -> Self
+crate::spool::Spool::pour fn pour (mut self , packer : & mut Packer , deadline : Deadline) -> Result < () , Failure >
+crate::spool::Spool::written const fn written (& self) -> u64

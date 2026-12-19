@@ -33,8 +33,10 @@ One string, as agents already write searches [2602.05975]:
 
 - Bare words rank passages by how many of them they hold and how rare those are; by meaning the phrasing is read
   whole.
-- `"quoted words"` must occur in that order, `-word` must not occur, `prefix*` finds words that start so.
+- `"quoted words"` must occur in that order, `-word` must not occur, `prefix*` finds words that start so; a prefix
+  holds two letters or digits at least, and a `*` anywhere else is refused.
 - `where` is an expression over a document's fields: `year >= 2024 and (tags = ml or tags = nlp) and not draft`.
+  Numbers written in digits compare exactly, at any length; with an exponent, as floating point; the rest as text.
 - Several phrasings may restate one need or ask different things; they are encoded as one batch and answered
   together.
 - Limits today: the first 64 words of a phrasing count as words; `OR` and `AND` are read as nothing (a real OR is

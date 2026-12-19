@@ -33,7 +33,7 @@ fn awaited_returns_once_another_thread_clears_the_condition() -> Tested {
     let guard = awaited(&shared.1, guard, MOST, |pending| *pending);
     assert!(!*guard);
     drop(guard);
-    clearing.join().map_err(|_| "the clearing thread panicked")?;
+    clearing.join().map_err(|panicked| format!("the clearing thread panicked: {panicked:?}"))?;
     Ok(())
 }
 
@@ -51,6 +51,7 @@ fn awaited_hands_back_a_state_whose_holder_panicked() {
     let guard = awaited(&shared.1, guard, MOST, |pending| *pending);
     assert!(!*guard);
     drop(guard);
-    assert!(failing.join().is_err());
+    let payload = failing.join().err().and_then(|payload| payload.downcast_ref::<&str>().copied());
+    assert_eq!(payload, Some("the holder failed"));
     assert!(shared.0.is_poisoned());
 }

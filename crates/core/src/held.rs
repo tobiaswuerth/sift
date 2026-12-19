@@ -7,7 +7,7 @@ pub fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub fn waited<'a, T>(signal: &Condvar, guard: MutexGuard<'a, T>, most: Duration) -> MutexGuard<'a, T> {
     let waited = signal.wait_timeout(guard, most);
-    waited.map_or_else(|poisoned| poisoned.into_inner().0, |(guard, _)| guard)
+    waited.map_or_else(|poisoned| poisoned.into_inner().0, |(held, _)| held)
 }
 
 pub fn awaited<'a, T>(
@@ -17,5 +17,5 @@ pub fn awaited<'a, T>(
     pending: impl FnMut(&mut T) -> bool,
 ) -> MutexGuard<'a, T> {
     let waited = signal.wait_timeout_while(guard, most, pending);
-    waited.map_or_else(|poisoned| poisoned.into_inner().0, |(guard, _)| guard)
+    waited.map_or_else(|poisoned| poisoned.into_inner().0, |(held, _)| held)
 }

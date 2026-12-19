@@ -84,8 +84,7 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
   branches; it would owe a test for every error path, `?` included); and the hook setting that runs the guard for
   every tool from its sealed copy, which the session could not change itself.
 - Found by the repository review of 2026-12-19 and checked in the code, each owed a failing test, then its fix:
-  a damaged newest manifest makes every later publish fail on the name it holds (store `publish`); `-word*` drops
-  the wildcard and leaves out the exact word (core `query`); a home that lost its `sift.json` has every store erased
+  a damaged newest manifest makes every later publish fail on the name it holds (store `publish`); a home that lost its `sift.json` has every store erased
   when the engine opens (engine); `add` erases an orphaned store before the new origin is checked (cli `settle`);
   a peer's stage time beyond a duration's range panics the client (serve `wire/replies`); a failed send leaves the
   worker's calls waiting their whole deadline, and a reader that does not start leaves the writer's join hanging
@@ -94,8 +93,22 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
   ones (sched `pool`); short reads are taken as shorter tables (store `container`, index `sorted`, `rows`) and a
   catalog row without its path is skipped (store `catalog`); field values `nan` and `inf` count as numbers (search
   `fields`); file names that are not Unicode are listed under a name that cannot be opened (sync `folder`); tokens
-  print through a derived Debug; and numbers with meaning that lack a name (proto frames and tags, core `num` and
-  `text`, index widths, search and sync messages, the command line's default size, serve `token`).
+  print through a derived Debug; and numbers with meaning that lack a name (proto frames and tags, index widths, search and sync messages, the command line's default size, serve `token`).
+- Found by an adversarial agent against the command line on 2026-12-19, each owed a failing test, then its fix: a
+  hit inside a line of a megabyte is omitted at every size, while `read` returns the line whole (passages or
+  search); a word that no document holds reports a passed deadline after a quarter second and returns unrelated
+  passages (search); a pointer that is malformed is told as no document held, lines past the end and an empty
+  document as a pointer naming no lines, and a JSON Lines id holding `:` gives a pointer that cannot be read back
+  (`read`); a JSON Lines number past 64 bits is read as a float, shown as `1e+29` and compared at its precision (sync
+  `records`); field names that no
+  document holds are taken by `--fields` without a word, and JSON Lines values that are objects or nested lists
+  are dropped without one; a file in UTF-16 is indexed as garbled text and not reported (sync).
+- For the owner, from the same attack: a quoted `*` in `where` is still a wildcard and a value cannot hold a quote,
+  as no escape exists; front matter is read as a small part of YAML, so block texts (`|`, `>`), quoted commas in
+  lists, quoted keys and trailing comments come out as written. [documents.md](documents.md) could name the part
+  that is read, or the reader could take more. Also: where text and numbers mix in one field, `where` can order them
+  in a cycle (9 < 10 < `1a` < 9), since numbers compare as numbers and text with a number as text; and a mark
+  that is invisible after a prefix's `*` makes the prefix refused.
 - For the owner: an adversarial agent ran about 900 calls against the guard on 2026-12-19. What it found about
   git, the gate files' spellings on Windows (trailing dots, streams, UNC and Unix forms of the root) and the
   common writers and PowerShell aliases is closed. What stays open is in the nature of a list of refusals: a
@@ -117,7 +130,7 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
 | Step | Delivers | State | Done when |
 |---|---|---|---|
 | 1. Server and interface | The engine started by the first call; the model off the GPU when idle; the additions of [interface.md](interface.md) 1 | Built; tests owed | A second caller finds the model loaded; a survey of 40 hits fits 4,000 characters; the GPU's memory is free five minutes after the last call |
-| 2. Tests and gate | The tests of section 5, written by cheaper models and reviewed | The gate is fortified, reviewed and mutated; the doors are on `hyper`, `tokio` and `serde`; the tests are not begun | The gate is green and the tree is committed by concern |
+| 2. Tests and gate | The tests of section 5, written by cheaper models and reviewed | The gate is fortified, reviewed and mutated; the doors are on `hyper`, `tokio` and `serde`. sift-core is the first crate cleaned to the gate: one test program, hostile input, every line covered, its functions mutated, and the defects an attack on it found fixed. The other crates' tests are not begun | The gate is green and the tree is committed by concern |
 | 3. Runtime | The binding test; TensorRT in the worker for the embedding and the ranking model; the package tool; the feed | The binding test ran: the first route reaches the speed but not equal vectors [M 6]. The second route waits for the owner's approval of `unsafe` and NVIDIA's SDK | A sync on real text reaches 344,000 tokens/s, 95% of the model alone; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record |
 | 4. Ranking | The ranking stage after fusion, with Horizon multilingual-reranker-base at 20 passages a phrasing [M 13] | Stage built; the model waits for the runtime | Fused nDCG@10 on the 12 sets rises as the screen measured, inside the time it measured |
 | 5. A build that finishes | [storage.md](storage.md) 2, first table | Built; unproven at size | The numbers of that table; a sync of 10 million public abstracts ends with under 64 segments and under 4 GB of memory besides the cache |

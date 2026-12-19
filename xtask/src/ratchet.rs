@@ -1,6 +1,6 @@
 use std::path::Path;
 
-pub const RATCHET: &[&str] = &["xtask"];
+pub const RATCHET: &[&str] = &["crates/core", "xtask"];
 const NAMED: &[&str] = &["crates/", "xtask", "sift-"];
 
 #[must_use]

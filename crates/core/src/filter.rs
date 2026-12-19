@@ -19,9 +19,9 @@ pub enum Op {
 pub enum Filter {
     Has(String),
     Test { key: String, op: Op, value: String },
-    All(Vec<Filter>),
-    Any(Vec<Filter>),
-    Not(Box<Filter>),
+    All(Vec<Self>),
+    Any(Vec<Self>),
+    Not(Box<Self>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,11 +48,14 @@ pub fn filter(text: &str) -> Result<Filter, Unfiltered> {
     let tokens = tokens(text)?;
     let mut reader = Lexed { list: tokens, at: 0, tests: 0, depth: 0 };
     let filter = reader.any()?;
-    match reader.list.get(reader.at) {
-        None => Ok(filter),
-        Some(token) => Err(Unfiltered(format!("{} was not expected", shown(token)))),
-    }
+    reader
+        .list
+        .get(reader.at)
+        .map_or_else(|| Ok(filter), |token| Err(Unfiltered(format!("{} was not expected", shown(token)))))
 }
+
+const OPERATORS: [&str; 6] = ["=", "!=", "<", "<=", ">", ">="];
+const OPERATOR_LETTERS: &str = "<>=!";
 
 fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
     let mut tokens = Vec::new();
@@ -70,13 +73,18 @@ fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
                 (Token::Quoted(quoted.to_owned()), after)
             }
             '<' | '>' | '=' | '!' => {
-                let op = ["<=", ">=", "!=", "<", ">", "="].into_iter().find(|op| rest.starts_with(op));
-                let op = op.ok_or_else(|| Unfiltered("a lone ! is no operator: write !=".to_owned()))?;
-                (Token::Op(op), rest.get(op.len()..).unwrap_or_default())
+                let end = rest.find(|letter: char| !OPERATOR_LETTERS.contains(letter)).unwrap_or(rest.len());
+                let (written, after) = rest.split_at(end);
+                let op = OPERATORS.into_iter().find(|op| *op == written);
+                let op =
+                    op.ok_or_else(|| Unfiltered(format!("`{written}` is no operator: write =, !=, <, <=, > or >=")))?;
+                (Token::Op(op), after)
             }
             _ => {
                 let end = rest
-                    .find(|letter: char| letter.is_whitespace() || "()<>=!\"'".contains(letter))
+                    .find(|letter: char| {
+                        letter.is_whitespace() || "()\"'".contains(letter) || OPERATOR_LETTERS.contains(letter)
+                    })
                     .unwrap_or(rest.len());
                 let (word, after) = rest.split_at(end);
                 (Token::Word(word.to_owned()), after)
@@ -98,7 +106,7 @@ fn shown(token: &Token) -> String {
     }
 }
 
-type Part = fn(&mut Lexed) -> Result<Filter, Unfiltered>;
+type Clause = fn(&mut Lexed) -> Result<Filter, Unfiltered>;
 
 struct Lexed {
     list: Vec<Token>,
@@ -110,17 +118,17 @@ struct Lexed {
 impl Lexed {
     fn next(&mut self) -> Option<Token> {
         let token = self.list.get(self.at).cloned();
-        self.at += usize::from(token.is_some());
+        self.at = self.at.saturating_add(usize::from(token.is_some()));
         token
     }
 
     fn keyword(&mut self, wanted: &str) -> bool {
         let found = matches!(self.list.get(self.at), Some(Token::Word(word)) if word.eq_ignore_ascii_case(wanted));
-        self.at += usize::from(found);
+        self.at = self.at.saturating_add(usize::from(found));
         found
     }
 
-    fn joined(&mut self, word: &str, part: Part, whole: fn(Vec<Filter>) -> Filter) -> Result<Filter, Unfiltered> {
+    fn joined(&mut self, word: &str, part: Clause, whole: fn(Vec<Filter>) -> Filter) -> Result<Filter, Unfiltered> {
         let mut parts = vec![part(self)?];
         while self.keyword(word) {
             parts.push(part(self)?);
@@ -137,7 +145,7 @@ impl Lexed {
     }
 
     fn deeper(&mut self) -> Result<(), Unfiltered> {
-        self.depth += 1;
+        self.depth = self.depth.saturating_add(1);
         if self.depth > MOST_DEPTH {
             return Err(Unfiltered(format!("it nests more than {MOST_DEPTH} levels deep")));
         }
@@ -148,14 +156,14 @@ impl Lexed {
         if self.keyword("not") {
             self.deeper()?;
             let inner = self.not()?;
-            self.depth -= 1;
+            self.depth = self.depth.saturating_sub(1);
             return Ok(Filter::Not(Box::new(inner)));
         }
         match self.next() {
             Some(Token::Open) => {
                 self.deeper()?;
                 let inner = self.any()?;
-                self.depth -= 1;
+                self.depth = self.depth.saturating_sub(1);
                 match self.next() {
                     Some(Token::Close) => Ok(inner),
                     _ => Err(Unfiltered("a parenthesis is not closed".to_owned())),
@@ -171,16 +179,16 @@ impl Lexed {
     }
 
     fn test(&mut self, key: String) -> Result<Filter, Unfiltered> {
-        self.tests += 1;
+        self.tests = self.tests.saturating_add(1);
         if self.tests > MOST_TESTS {
             return Err(Unfiltered(format!("it holds more than {MOST_TESTS} tests")));
         }
         let Some(Token::Op(op)) = self.list.get(self.at).cloned() else { return Ok(Filter::Has(key)) };
-        self.at += 1;
+        self.at = self.at.saturating_add(1);
         let Some(Token::Word(value) | Token::Quoted(value)) = self.next() else {
             return Err(Unfiltered(format!("`{key} {op}` lacks a value")));
         };
-        let test = |op| Filter::Test { key: key.clone(), op, value: folded(value.trim()) };
+        let test = |kind| Filter::Test { key: key.clone(), op: kind, value: folded(value.trim()) };
         Ok(match op {
             "=" => test(Op::Is),
             "!=" => Filter::Not(Box::new(test(Op::Is))),
@@ -194,11 +202,7 @@ impl Lexed {
 
 #[must_use]
 pub fn passes(op: Op, held: &str, wanted: &str) -> bool {
-    let order = match (held.parse::<f64>(), wanted.parse::<f64>()) {
-        (Ok(held), Ok(wanted)) => held.partial_cmp(&wanted),
-        _ if dated(wanted) => Some(held.get(..wanted.len()).unwrap_or(held).cmp(wanted)),
-        _ => Some(held.cmp(wanted)),
-    };
+    let order = ordered(held, wanted);
     match op {
         Op::Is if wanted.contains('*') => globbed(held, wanted),
         Op::Is => order == Some(Ordering::Equal),
@@ -206,6 +210,47 @@ pub fn passes(op: Op, held: &str, wanted: &str) -> bool {
         Op::AtMost => matches!(order, Some(Ordering::Less | Ordering::Equal)),
         Op::Above => order == Some(Ordering::Greater),
         Op::AtLeast => matches!(order, Some(Ordering::Greater | Ordering::Equal)),
+    }
+}
+
+struct Decimal<'a> {
+    negative: bool,
+    whole: &'a str,
+    fraction: &'a str,
+}
+
+fn decimal(text: &str) -> Option<Decimal<'_>> {
+    let (negative, digits) =
+        text.strip_prefix('-').map_or_else(|| (false, text.strip_prefix('+').unwrap_or(text)), |rest| (true, rest));
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let plain = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    if (whole.is_empty() && fraction.is_empty()) || !plain(whole) || !plain(fraction) {
+        return None;
+    }
+    let (whole, fraction) = (whole.trim_start_matches('0'), fraction.trim_end_matches('0'));
+    let zero = whole.is_empty() && fraction.is_empty();
+    Some(Decimal { negative: negative && !zero, whole, fraction })
+}
+
+fn compared(held: &Decimal<'_>, wanted: &Decimal<'_>) -> Ordering {
+    let size = held.whole.len().cmp(&wanted.whole.len());
+    let magnitude = size.then_with(|| held.whole.cmp(wanted.whole)).then_with(|| held.fraction.cmp(wanted.fraction));
+    match (held.negative, wanted.negative) {
+        (false, false) => magnitude,
+        (true, true) => magnitude.reverse(),
+        (true, false) => Ordering::Less,
+        (false, true) => Ordering::Greater,
+    }
+}
+
+fn ordered(held: &str, wanted: &str) -> Option<Ordering> {
+    if let (Some(held), Some(wanted)) = (decimal(held), decimal(wanted)) {
+        return Some(compared(&held, &wanted));
+    }
+    match (held.parse::<f64>(), wanted.parse::<f64>()) {
+        (Ok(held), Ok(wanted)) => held.partial_cmp(&wanted),
+        _ if dated(wanted) => Some(held.get(..wanted.len()).unwrap_or(held).cmp(wanted)),
+        _ => Some(held.cmp(wanted)),
     }
 }
 
@@ -222,7 +267,7 @@ fn globbed(held: &str, pattern: &str) -> bool {
     let Some((last, middle)) = pieces.split_last() else { return rest.is_empty() };
     for piece in middle {
         match rest.find(piece) {
-            Some(found) => rest = rest.get(found + piece.len()..).unwrap_or_default(),
+            Some(found) => rest = rest.get(found.saturating_add(piece.len())..).unwrap_or_default(),
             None => return false,
         }
     }
