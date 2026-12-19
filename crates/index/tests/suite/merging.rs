@@ -17,7 +17,7 @@ use crate::vectors::vectored;
 
 const WIDTH: u32 = 8;
 
-fn two_syncs() -> Result<Kit, Box<dyn std::error::Error>> {
+pub(crate) fn two_syncs() -> Result<Kit, Box<dyn std::error::Error>> {
     let kit = filled()?;
     kit.sync()?;
     kit.tree.put("notes/extra.md", "# Extra\n\nfresh words about harbor tides\n");
@@ -25,7 +25,7 @@ fn two_syncs() -> Result<Kit, Box<dyn std::error::Error>> {
     Ok(kit)
 }
 
-fn attached(kit: &Kit) -> Result<Vec<Part>, Box<dyn std::error::Error>> {
+pub(crate) fn attached(kit: &Kit) -> Result<Vec<Part>, Box<dyn std::error::Error>> {
     let before = kit.collection.snapshot();
     let mut manifest = before.manifest().clone();
     for segment in &mut manifest.segments {
@@ -41,11 +41,11 @@ fn attached(kit: &Kit) -> Result<Vec<Part>, Box<dyn std::error::Error>> {
     Ok(kit.collection.turn().publish(manifest)?.parts().to_vec())
 }
 
-fn live(parts: &[&Part]) -> u32 {
+pub(crate) fn live(parts: &[&Part]) -> u32 {
     parts.iter().map(|part| part.opened.rows.count().saturating_sub(part.dead.count())).sum()
 }
 
-fn target(kit: &Kit) -> Target {
+pub(crate) fn target(kit: &Kit) -> Target {
     Target { segment: kit.collection.fresh(), vectors: kit.collection.fresh() }
 }
 

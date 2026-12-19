@@ -238,6 +238,7 @@ fn terms_that_are_out_of_order_or_do_not_start_their_block_are_damaged() -> Test
         ("descending", "a", "b", vec![(0, "a"), (0, "")]),
         ("inside a character", "\u{e9}", "\u{e9}z", vec![(0, "\u{e9}"), (1, "\u{e9}")]),
         ("wrong first term", "a", "a", vec![(0, "b")]),
+        ("repeated", "a", "b", vec![(0, "a"), (0, "a")]),
     ];
     for (case, term, lookup, entries) in cases {
         let path = format!("{case}.lex");
