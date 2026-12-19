@@ -1,3 +1,45 @@
+crate::onnx mod
+crate::onnx::Attribute struct
+crate::onnx::Attribute.name field String
+crate::onnx::Attribute.setting field Setting
+crate::onnx::Contents enum {Raw (Vec < u8 >), External (External)}
+crate::onnx::Dimension enum {Fixed (u64), Named (String)}
+crate::onnx::Element enum {Float, Float16, Int8, Int32, Int64}
+crate::onnx::External struct
+crate::onnx::External.length field u64
+crate::onnx::External.location field String
+crate::onnx::External.offset field u64
+crate::onnx::Flaw enum {Repeated (String), Missing { node : String , input : String }, Unmade (String)}
+crate::onnx::Graph struct
+crate::onnx::Graph.inputs field Vec < ValueInfo >
+crate::onnx::Graph.name field String
+crate::onnx::Graph.nodes field Vec < Node >
+crate::onnx::Graph.outputs field Vec < ValueInfo >
+crate::onnx::Graph.tensors field Vec < Tensor >
+crate::onnx::NetworkModel struct
+crate::onnx::NetworkModel.graph field Graph
+crate::onnx::NetworkModel.ir_version field u64
+crate::onnx::NetworkModel.opsets field Vec < Opset >
+crate::onnx::NetworkModel::encoded fn encoded (& self) -> Result < Vec < u8 > , Flaw >
+crate::onnx::Node struct
+crate::onnx::Node.attributes field Vec < Attribute >
+crate::onnx::Node.inputs field Vec < String >
+crate::onnx::Node.name field String
+crate::onnx::Node.operator field String
+crate::onnx::Node.outputs field Vec < String >
+crate::onnx::Opset struct
+crate::onnx::Opset.domain field String
+crate::onnx::Opset.version field u64
+crate::onnx::Setting enum {Int (i64), Ints (Vec < i64 >), Float (f32), Text (String)}
+crate::onnx::Tensor struct
+crate::onnx::Tensor.contents field Contents
+crate::onnx::Tensor.dims field Vec < u64 >
+crate::onnx::Tensor.element field Element
+crate::onnx::Tensor.name field String
+crate::onnx::ValueInfo struct
+crate::onnx::ValueInfo.element field Element
+crate::onnx::ValueInfo.name field String
+crate::onnx::ValueInfo.shape field Vec < Dimension >
 crate::package mod
 crate::package::Family enum {Qwen3, ModernBert, Bert}
 crate::package::Package struct
@@ -34,6 +76,16 @@ crate::package::Shape.theta_full field f64
 crate::package::Shape.theta_near field f64
 crate::package::Shape.window field usize
 crate::package::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra (& 'static str), Module (String)}
+crate::protobuf mod
+crate::protobuf::Emitter struct
+crate::protobuf::Emitter::bytes fn bytes (& mut self , number : u32 , payload : & [u8])
+crate::protobuf::Emitter::finish fn finish (self) -> Vec < u8 >
+crate::protobuf::Emitter::float fn float (& mut self , number : u32 , value : f32)
+crate::protobuf::Emitter::integer fn integer (& mut self , number : u32 , value : i64)
+crate::protobuf::Emitter::message fn message (& mut self , number : u32 , inner : & Self)
+crate::protobuf::Emitter::natural fn natural (& mut self , number : u32 , value : u64)
+crate::protobuf::Emitter::text fn text (& mut self , number : u32 , text : & str)
+crate::protobuf::Emitter::varint fn varint (& mut self , value : u64)
 crate::tokens mod
 crate::tokens::Tokens struct
 crate::tokens::Tokens::ids fn ids (& self , text : & str) -> Result < Vec < u32 > , Unfit >
