@@ -17,6 +17,7 @@ cuda = ["candle-core/cuda", "candle-nn/cuda"]
 candle-core = { workspace = true }
 candle-nn = { workspace = true }
 clap = { workspace = true }
+ort = { workspace = true }
 sift-core = { workspace = true }
 sift-model = { workspace = true }
 sift-proto = { workspace = true }

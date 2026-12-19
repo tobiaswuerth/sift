@@ -8,3 +8,10 @@ crate::serve mod
 crate::serve::answering fn answering (model : & Loaded , described : & Model , token : & str , callers : & mut dyn Iterator < Item = io :: Result < TcpStream > > , log : & mut dyn Write ,) -> io :: Result < () >
 crate::serve::listen fn listen (model : & Loaded , described : & Model , token : & str , address : & str , log : & mut dyn Write) -> io :: Result < () >
 crate::serve::serve fn serve (model : & Loaded , described : & Model , token : & str , from : & mut (dyn Read + Send) , to : & mut dyn Write ,) -> io :: Result < () >
+crate::session mod
+crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String)}
+crate::session::Runtime struct
+crate::session::Runtime::cpu fn cpu (& self , graph : & Path , threads : usize) -> Result < Session , Breakdown >
+crate::session::Runtime::open fn open (library : & Path) -> Result < Self , Breakdown >
+crate::session::Session struct
+crate::session::Session::embed fn embed (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < Vec < f32 > > , Breakdown >

@@ -106,6 +106,8 @@ crate::ranker::Taste.refused field Option < String >
 crate::ranker::Taste.unwound field Option < String >
 crate::reference mod
 crate::reference::exhaustive fn exhaustive (wanted : & [Wanted] , barred : & RowSet , most : usize) -> Vec < Found >
+crate::runtime mod
+crate::runtime::library fn library () -> Option < PathBuf >
 crate::seeded mod
 crate::seeded::Seeded struct
 crate::seeded::Seeded::below fn below (& mut self , bound : u64) -> u64
