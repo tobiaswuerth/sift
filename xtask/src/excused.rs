@@ -8,7 +8,33 @@ pub struct Excused {
     pub reason: &'static str,
 }
 
-pub const EXCUSED: &[Excused] = &[];
+pub const EXCUSED: &[Excused] = &[
+    Excused {
+        package: "crates/search",
+        key: "src/expand.rs nearest",
+        hash: "db190ce8e8d3ccf281cfccc2d9b753c9",
+        mutant: "replace < with <= in nearest",
+        reason: "a spelling that ties the best one in distance, documents held and text is the same spelling: \
+                 taking it in its place returns the same text",
+    },
+    Excused {
+        package: "crates/search",
+        key: "src/rank.rs scale",
+        hash: "aad56565b56c0b2ae1ede147ecd67bca",
+        mutant: "replace / with * in scale",
+        reason: "both lists a ranking blends are scaled over the same number of passages, so a spread taken times \
+                 that number instead of divided by it shrinks both standard scores alike and keeps their order; \
+                 a hit carries no score, so only the order shows",
+    },
+    Excused {
+        package: "crates/search",
+        key: "src/rank.rs scale",
+        hash: "aad56565b56c0b2ae1ede147ecd67bca",
+        mutant: "replace - with + in scale",
+        reason: "adding the mean instead of subtracting it moves every score of a list by the same amount, which \
+                 keeps their order; a hit carries no score, so only the order shows",
+    },
+];
 
 pub const TABLE: &str = "xtask/src/excused.rs";
 
