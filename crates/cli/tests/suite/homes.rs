@@ -149,3 +149,15 @@ fn a_refused_add_leaves_the_store_of_the_same_name_as_it_was() -> Tested {
     assert_eq!(fs::read_to_string(orphan.join("old.seg"))?, "kept");
     Ok(())
 }
+
+#[test]
+fn a_ranker_set_on_a_home_whose_configuration_is_not_sifts_says_why_and_exits_with_one() -> Tested {
+    let kit = sandbox()?;
+    fs::create_dir_all(&kit.home)?;
+    fs::write(kit.home.join("sift.json"), "not a configuration")?;
+    let (code, said) = refused(&sift(&kit.home, &["ranker"])?);
+    let file = kit.home.join("sift.json");
+    let expected = format!("sift: {}: is not a sift configuration: expected ident at line 1 column 2", file.display());
+    assert_eq!((code, said), (Some(1), expected));
+    Ok(())
+}

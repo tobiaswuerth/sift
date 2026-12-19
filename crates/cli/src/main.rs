@@ -1,18 +1,10 @@
-mod words;
-mod start;
-mod outcome;
-mod arguments;
-mod settle;
-mod run;
-
 use std::process::ExitCode;
 
 use clap::Parser;
 use mimalloc::MiMalloc;
-
-use crate::arguments::Arguments;
-use crate::outcome::finish;
-use crate::run::run;
+use sift_cli::arguments::Arguments;
+use sift_cli::outcome::finish;
+use sift_cli::run::run;
 
 #[global_allocator]
 static ALLOCATOR: MiMalloc = MiMalloc;

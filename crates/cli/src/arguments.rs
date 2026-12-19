@@ -9,7 +9,7 @@ use sift_engine::call::{Call, MOST_PATIENCE, Reading, Searched, Syncing, View, W
     version,
     about = "Indexes documents and answers retrieval calls by their words and their meaning"
 )]
-pub(crate) struct Arguments {
+pub struct Arguments {
     #[arg(
         long,
         global = true,

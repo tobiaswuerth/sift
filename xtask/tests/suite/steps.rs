@@ -198,6 +198,7 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "tools",
             "ratchet",
             "ratchet-lint",
+            "ratchet-programs",
             "ratchet-tests",
             "dependencies",
             "vet",

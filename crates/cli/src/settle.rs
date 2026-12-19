@@ -213,9 +213,14 @@ fn open(config: &mut Config, listen: Option<String>) -> Result<String, Fault> {
         .shown())
 }
 
+#[must_use]
+pub fn until_idle(span: Option<Duration>, idle: Duration) -> Duration {
+    span.map_or(UPKEEP, |span| span.saturating_sub(idle).min(UPKEEP))
+}
+
 fn continuing(engine: &Engine, idle: Option<Duration>) -> bool {
     engine.rest();
-    !engine.halt().asked(UPKEEP) && idle.is_none_or(|idle| engine.idle() < idle)
+    !engine.halt().asked(until_idle(idle, engine.idle())) && idle.is_none_or(|idle| engine.idle() < idle)
 }
 
 pub(crate) fn serve(home: &Home, idle: Option<Duration>) -> Result<Outcome, Box<dyn Error>> {

@@ -15,7 +15,7 @@ use crate::outcome::Outcome;
 use crate::settle::{change, home_folder, serve, stop};
 use crate::start::starter;
 
-pub(crate) fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
+pub fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files: Arc<dyn Files> = Arc::new(Disk::new(Arc::clone(&clock)));
     let home = Home::new(&home_folder(arguments.home)?, files, clock);
