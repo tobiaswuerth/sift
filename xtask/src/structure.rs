@@ -2,9 +2,9 @@ use std::path::Path;
 
 use crate::bans::{self, Scope};
 use crate::{
-    allowed, api, approved, comments, complexity, configs, docnames, duplicates, excused, expectations, hatches,
-    hazards, layers, ledger, levels, lookups, manifests, methods, names, paths, shapes, sizes, sources, surfaces,
-    syntax, trials,
+    allowed, api, approved, comments, complexity, configs, docnames, duplicates, encoding, excused, expectations,
+    hatches, hazards, layers, ledger, levels, lookups, manifests, methods, names, paths, shapes, sizes, sources,
+    surfaces, syntax, trials,
 };
 
 #[must_use]
@@ -27,6 +27,7 @@ pub fn faults(root: &Path) -> Vec<String> {
     let trees = syntax::parse(&sources);
     faults.extend(trees.faults);
     faults.extend(sizes::faults(&sources));
+    faults.extend(encoding::faults(&sources));
     faults.extend(methods::faults(&trees.parsed));
     faults.extend(paths::faults(&trees.parsed, bans::BANS, Scope::Product));
     faults.extend(paths::faults(&trees.parsed, bans::TEST_BANS, Scope::Tests));
