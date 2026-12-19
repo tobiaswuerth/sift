@@ -1,9 +1,17 @@
 use std::cmp::Ordering;
 
-use sift_core::filter::{Op, passes};
+use sift_core::filter::{Op, Wanted};
 use sift_testkit::seeded::Seeded;
 
 const OPS: [Op; 5] = [Op::Is, Op::Below, Op::AtMost, Op::Above, Op::AtLeast];
+
+fn passes(op: Op, held: &str, wanted: &str) -> bool {
+    sift_core::filter::passes(op, held, &Wanted::Written(wanted.to_owned()))
+}
+
+fn quoted(op: Op, held: &str, wanted: &str) -> bool {
+    sift_core::filter::passes(op, held, &Wanted::Quoted(wanted.to_owned()))
+}
 
 fn model(op: Op, order: Ordering) -> bool {
     match op {
@@ -105,10 +113,51 @@ fn text_compares_by_order_of_its_characters() {
 }
 
 #[test]
-fn text_against_a_number_compares_as_text() {
-    assert!(passes(Op::Above, "abc", "5"));
+fn a_comparison_stays_within_one_kind_so_that_no_order_runs_in_a_circle() {
+    let circle = (passes(Op::Below, "9", "10"), passes(Op::Below, "10", "1a"), passes(Op::Below, "1a", "9"));
+    assert_eq!(circle, (true, false, false));
     assert!(passes(Op::Is, "x1", "x1"));
     assert!(!passes(Op::Is, "five", "5"));
+    for op in [Op::Below, Op::Is, Op::Above] {
+        assert!(!passes(op, "abc", "5"), "text against a number, {op:?}");
+        assert!(!passes(op, "1.5", "abc"), "a number against text, {op:?}");
+        assert!(!passes(op, "2024-05-17", "1.5"), "a date against a fraction, {op:?}");
+        assert!(!passes(op, "2024-05-17", "-3"), "a date against a negative number, {op:?}");
+        assert!(!passes(op, "-3", "2024-05"), "a negative number against a date, {op:?}");
+        assert!(!passes(op, "2024-05-17", "abc"), "a date against text, {op:?}");
+    }
+}
+
+#[test]
+fn a_quoted_value_compares_as_text_with_any_value_and_its_star_is_a_star() {
+    assert!(quoted(Op::Above, "abc", "5"));
+    assert!(quoted(Op::Below, "10", "9"));
+    assert!(quoted(Op::AtLeast, "2024-05-17", "2024"));
+    assert!(quoted(Op::Below, "2024-05-17", "2025"));
+    assert!(!quoted(Op::Is, "2024-05-17", "2024"));
+    assert!(!quoted(Op::Is, "007", "7"));
+    assert!(!quoted(Op::Is, "release-notes", "release*"));
+    assert!(quoted(Op::Is, "release*", "release*"));
+}
+
+#[test]
+fn dates_compare_part_by_part_as_numbers() {
+    assert!(passes(Op::Is, "2024-5-7", "2024-05"));
+    assert!(passes(Op::Below, "2024-5-7", "2024-10"));
+    assert!(passes(Op::Above, "2024-10-01", "2024-9"));
+    assert!(passes(Op::Below, "2024", "2024-01"));
+    assert!(passes(Op::Above, "12345-1", "999"));
+    assert!(!passes(Op::Is, "2024-05", "2024-05-01"));
+}
+
+#[test]
+fn only_text_that_is_no_number_no_date_and_no_pattern_can_be_met_by_its_term_alone() {
+    let exact = |wanted: &Wanted| wanted.exact().map(str::to_owned);
+    assert_eq!(exact(&Wanted::Written("note".to_owned())), Some("note".to_owned()));
+    assert_eq!(exact(&Wanted::Quoted("2024*".to_owned())), Some("2024*".to_owned()));
+    for other in ["2024", "1.5", "1e3", "2024-05", "note*"] {
+        assert_eq!(exact(&Wanted::Written(other.to_owned())), None, "{other}");
+    }
 }
 
 #[test]
@@ -162,7 +211,6 @@ fn a_star_matters_only_for_equals() {
 
 #[test]
 fn whole_numbers_past_the_precision_of_a_float_compare_exactly() {
-    use sift_core::filter::{Op, passes};
     let (held, wanted) = ("9007199254740993", "9007199254740992");
     let found = [Op::Is, Op::Above, Op::AtMost].map(|op| passes(op, held, wanted));
     let padded = [Op::Is, Op::Above].map(|op| passes(op, "007", "7"));
@@ -171,7 +219,6 @@ fn whole_numbers_past_the_precision_of_a_float_compare_exactly() {
 
 #[test]
 fn decimals_of_any_length_compare_exactly() {
-    use sift_core::filter::{Op, passes};
     let below = |held: &str, wanted: &str| [Op::Below, Op::Is, Op::Above].map(|op| passes(op, held, wanted));
     assert_eq!(
         below("170141183460469231731687303715884105726", "170141183460469231731687303715884105728"),
@@ -192,7 +239,6 @@ fn decimals_of_any_length_compare_exactly() {
 
 #[test]
 fn words_that_a_float_parser_takes_for_numbers_are_text() {
-    use sift_core::filter::{Op, passes};
     let found = ["nan", "inf", "infinity", "NaN"].map(|held| passes(Op::Is, held, held));
     assert_eq!(found, [true; 4]);
     assert_eq!([passes(Op::Below, "inf", "nap"), passes(Op::Above, "1e3", "999.5")], [true, true]);

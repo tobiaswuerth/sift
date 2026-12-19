@@ -16,9 +16,25 @@ pub enum Op {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Wanted {
+    Written(String),
+    Quoted(String),
+}
+
+impl Wanted {
+    #[must_use]
+    pub fn exact(&self) -> Option<&str> {
+        match self {
+            Self::Written(text) if text.contains('*') || numeric(text) || dated(text) => None,
+            Self::Written(text) | Self::Quoted(text) => Some(text),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Filter {
     Has(String),
-    Test { key: String, op: Op, value: String },
+    Test { key: String, op: Op, value: Wanted },
     All(Vec<Self>),
     Any(Vec<Self>),
     Not(Box<Self>),
@@ -66,12 +82,8 @@ fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
             '(' => (Token::Open, rest.get(1..).unwrap_or_default()),
             ')' => (Token::Close, rest.get(1..).unwrap_or_default()),
             '"' | '\'' => {
-                let (quoted, after) = rest
-                    .get(1..)
-                    .unwrap_or_default()
-                    .split_once(first)
-                    .ok_or_else(|| Unfiltered("a quote is not closed".to_owned()))?;
-                (Token::Quoted(quoted.to_owned()), after)
+                let quote = quote(rest, first)?;
+                (Token::Quoted(quote.text), quote.after)
             }
             '<' | '>' | '=' | '!' => {
                 let end = rest.find(|letter: char| !OPERATOR_LETTERS.contains(letter)).unwrap_or(rest.len());
@@ -95,6 +107,28 @@ fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
         rest = after.trim_start();
     }
     Ok(tokens)
+}
+
+struct Unquoted<'a> {
+    text: String,
+    after: &'a str,
+}
+
+fn quote(rest: &str, mark: char) -> Result<Unquoted<'_>, Unfiltered> {
+    let inner = rest.get(mark.len_utf8()..).unwrap_or_default();
+    let mut text = String::new();
+    let mut letters = inner.char_indices().peekable();
+    while let Some((at, letter)) = letters.next() {
+        if letter != mark {
+            text.push(letter);
+        } else if letters.next_if(|(_, next)| *next == mark).is_some() {
+            text.push(mark);
+        } else {
+            let after = inner.get(at.saturating_add(mark.len_utf8())..).unwrap_or_default();
+            return Ok(Unquoted { text, after });
+        }
+    }
+    Err(Unfiltered("a quote is not closed".to_owned()))
 }
 
 fn shown(token: &Token) -> String {
@@ -186,10 +220,12 @@ impl Lexed {
         }
         let Some(Token::Op(op)) = self.list.get(self.at).cloned() else { return Ok(Filter::Has(key)) };
         self.at = self.at.saturating_add(1);
-        let Some(Token::Word(value) | Token::Quoted(value)) = self.next() else {
-            return Err(Unfiltered(format!("`{key} {op}` lacks a value")));
+        let wanted = match self.next() {
+            Some(Token::Word(value)) => Wanted::Written(folded(value.trim())),
+            Some(Token::Quoted(value)) => Wanted::Quoted(folded(value.trim())),
+            _ => return Err(Unfiltered(format!("`{key} {op}` lacks a value"))),
         };
-        let test = |kind| Filter::Test { key: key.clone(), op: kind, value: folded(value.trim()) };
+        let test = |kind| Filter::Test { key: key.clone(), op: kind, value: wanted.clone() };
         Ok(match op {
             "=" => test(Op::Is),
             "!=" => Filter::Not(Box::new(test(Op::Is))),
@@ -202,10 +238,13 @@ impl Lexed {
 }
 
 #[must_use]
-pub fn passes(op: Op, held: &str, wanted: &str) -> bool {
-    let order = ordered(held, wanted);
+pub fn passes(op: Op, held: &str, wanted: &Wanted) -> bool {
+    let order = match wanted {
+        Wanted::Written(pattern) if op == Op::Is && pattern.contains('*') => return globbed(held, pattern),
+        Wanted::Written(written) => ordered(held, written),
+        Wanted::Quoted(text) => Some(held.cmp(text.as_str())),
+    };
     match op {
-        Op::Is if wanted.contains('*') => globbed(held, wanted),
         Op::Is => order == Some(Ordering::Equal),
         Op::Below => order == Some(Ordering::Less),
         Op::AtMost => matches!(order, Some(Ordering::Less | Ordering::Equal)),
@@ -248,11 +287,31 @@ fn ordered(held: &str, wanted: &str) -> Option<Ordering> {
     if let (Some(held), Some(wanted)) = (decimal(held), decimal(wanted)) {
         return Some(compared(&held, &wanted));
     }
-    match (float(held), float(wanted)) {
-        (Some(Ok(held)), Some(Ok(wanted))) => held.partial_cmp(&wanted),
-        _ if dated(wanted) => Some(held.get(..wanted.len()).unwrap_or(held).cmp(wanted)),
-        _ => Some(held.cmp(wanted)),
+    if let (Some(Ok(held)), Some(Ok(wanted))) = (float(held), float(wanted)) {
+        return held.partial_cmp(&wanted);
     }
+    match (dated(held), dated(wanted)) {
+        (true, true) => Some(by_parts(held, wanted)),
+        (false, false) if !numeric(held) && !numeric(wanted) => Some(held.cmp(wanted)),
+        _ => None,
+    }
+}
+
+fn numeric(text: &str) -> bool {
+    decimal(text).is_some() || matches!(float(text), Some(Ok(_)))
+}
+
+fn by_parts(held: &str, wanted: &str) -> Ordering {
+    let mut parts = held.split('-');
+    for sought in wanted.split('-') {
+        let Some(own) = parts.next() else { return Ordering::Less };
+        let (own, sought) = (own.trim_start_matches('0'), sought.trim_start_matches('0'));
+        let order = own.len().cmp(&sought.len()).then_with(|| own.cmp(sought));
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+    Ordering::Equal
 }
 
 fn float(text: &str) -> Option<Result<f64, std::num::ParseFloatError>> {

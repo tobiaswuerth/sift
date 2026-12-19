@@ -1,9 +1,13 @@
-use sift_core::filter::{Filter, Op, Unfiltered, filter};
+use sift_core::filter::{Filter, Op, Unfiltered, Wanted, filter};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 fn test(key: &str, op: Op, value: &str) -> Filter {
-    Filter::Test { key: key.to_owned(), op, value: value.to_owned() }
+    Filter::Test { key: key.to_owned(), op, value: Wanted::Written(value.to_owned()) }
+}
+
+fn quoted(key: &str, op: Op, value: &str) -> Filter {
+    Filter::Test { key: key.to_owned(), op, value: Wanted::Quoted(value.to_owned()) }
 }
 
 fn refused(text: &str) -> Result<String, Box<dyn std::error::Error>> {
@@ -39,15 +43,15 @@ fn a_bare_field_name_tests_for_presence() -> Outcome {
 
 #[test]
 fn quoted_values_may_hold_spaces_and_operators() -> Outcome {
-    assert_eq!(filter("title = \"a b = c (d)\"")?, test("title", Op::Is, "a b = c (d)"));
-    assert_eq!(filter("title = \"\"")?, test("title", Op::Is, ""));
+    assert_eq!(filter("title = \"a b = c (d)\"")?, quoted("title", Op::Is, "a b = c (d)"));
+    assert_eq!(filter("title = \"\"")?, quoted("title", Op::Is, ""));
     Ok(())
 }
 
 #[test]
 fn values_are_folded_and_trimmed() -> Outcome {
     assert_eq!(filter("city = Zürich")?, test("city", Op::Is, "zurich"));
-    assert_eq!(filter("city = \"  CAFÉ \"")?, test("city", Op::Is, "cafe"));
+    assert_eq!(filter("city = \"  CAFÉ \"")?, quoted("city", Op::Is, "cafe"));
     Ok(())
 }
 
@@ -105,7 +109,7 @@ fn not_applies_to_the_next_test_or_group_and_nests() -> Outcome {
 
 #[test]
 fn a_quoted_keyword_is_a_value_not_an_operator() -> Outcome {
-    assert_eq!(filter("kind = \"and\"")?, test("kind", Op::Is, "and"));
+    assert_eq!(filter("kind = \"and\"")?, quoted("kind", Op::Is, "and"));
     Ok(())
 }
 
@@ -219,5 +223,17 @@ fn an_operator_that_is_not_one_is_named_with_the_ones_there_are() -> Outcome {
     assert_eq!(refused("year => 2020")?, told("=>"));
     assert_eq!(refused("year ! 2020")?, told("!"));
     assert_eq!(filter("year!=-5")?, Filter::Not(Box::new(test("year", Op::Is, "-5"))));
+    Ok(())
+}
+
+#[test]
+fn a_quoted_value_is_kept_as_written_and_a_mark_written_twice_is_the_mark() -> Outcome {
+    assert_eq!(filter("title = \"release*\"")?, quoted("title", Op::Is, "release*"));
+    assert_eq!(filter("title = release*")?, test("title", Op::Is, "release*"));
+    assert_eq!(filter("title = \"say \"\"hi\"\"\"")?, quoted("title", Op::Is, "say \"hi\""));
+    let both = Filter::All(vec![quoted("title", Op::Is, "it's"), test("year", Op::Above, "2000")]);
+    assert_eq!(filter("title = 'it''s' and year > 2000")?, both);
+    assert_eq!(filter("title >= '2024'")?, quoted("title", Op::AtLeast, "2024"));
+    assert_eq!(refused("title = 'it''s")?, "a quote is not closed");
     Ok(())
 }

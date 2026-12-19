@@ -113,6 +113,19 @@ fn list_items_and_dates_are_values_of_their_field() -> Tested {
 }
 
 #[test]
+fn a_month_meets_its_days_a_quoted_value_only_itself_and_kinds_do_not_mix() -> Tested {
+    let kit = gulls()?;
+    assert_eq!(passing(&kit, "day = 2024-05")?, ["d.md"]);
+    assert_eq!(passing(&kit, "day = \"2024-05\"")?, Vec::<String>::new());
+    assert_eq!(passing(&kit, "day >= \"2024\"")?, ["d.md"]);
+    assert_eq!(passing(&kit, "type = \"m*\"")?, Vec::<String>::new());
+    assert_eq!(passing(&kit, "type > 5")?, Vec::<String>::new());
+    assert_eq!(passing(&kit, "type > \"5\"")?, ["a.md", "b.md"]);
+    assert_eq!(passing(&kit, "year > note")?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
 fn a_star_matches_a_run_of_letters_with_equals() -> Tested {
     let kit = gulls()?;
     assert_eq!(passing(&kit, "type = m*")?, ["b.md"]);

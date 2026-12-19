@@ -9,12 +9,14 @@ crate::fields::prefix fn prefix (key : & str) -> String
 crate::fields::term fn term (key : & str , value : & str) -> String
 crate::fields::value fn value < 'a > (term : & 'a str , prefix : & str) -> Option < & 'a str >
 crate::filter mod
-crate::filter::Filter enum {Has (String), Test { key : String , op : Op , value : String }, All (Vec < Self >), Any (Vec < Self >), Not (Box < Self >)}
+crate::filter::Filter enum {Has (String), Test { key : String , op : Op , value : Wanted }, All (Vec < Self >), Any (Vec < Self >), Not (Box < Self >)}
 crate::filter::Op enum {Is, Below, AtMost, Above, AtLeast}
 crate::filter::Unfiltered struct
 crate::filter::Unfiltered.0 field String
+crate::filter::Wanted enum {Written (String), Quoted (String)}
+crate::filter::Wanted::exact fn exact (& self) -> Option < & str >
 crate::filter::filter fn filter (text : & str) -> Result < Filter , Unfiltered >
-crate::filter::passes fn passes (op : Op , held : & str , wanted : & str) -> bool
+crate::filter::passes fn passes (op : Op , held : & str , wanted : & Wanted) -> bool
 crate::hash mod
 crate::hash::ContentHash struct
 crate::hash::ContentHash::bytes const fn bytes (& self) -> & [u8 ; 32]
