@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_index::scan::covered;
-use sift_sched::pool::alongside;
+use sift_sched::pool::{Alongside, alongside};
 use sift_search::answer::{Answer, Request, Scope};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, read};
@@ -52,7 +52,7 @@ impl Handling<'_> {
                 move || far.call(&distant.remote, &call, span + TRANSIT)
             })
             .collect();
-        let (called, local) = alongside(calls, || {
+        let Alongside { jobs: called, main: local } = alongside(calls, || {
             (!scopes.is_empty()).then(|| search(&self.engine.pool, &scopes, &request, deadline, &learned))
         });
         let mut answers = Vec::new();
@@ -140,7 +140,8 @@ impl Handling<'_> {
                 move || far.call(&distant.remote, &call, syncing.patience + FAR_SLACK)
             })
             .collect();
-        let (called, mut synced) = alongside(calls, || self.engine.jobs.wait(&started, syncing.wait, syncing.patience));
+        let Alongside { jobs: called, main: mut synced } =
+            alongside(calls, || self.engine.jobs.wait(&started, syncing.wait, syncing.patience));
         synced.extend(broken.iter().map(|broken| Synced::failed(&broken.name, &broken.fault)));
         synced.extend(distant.iter().zip(called).map(|(distant, called)| distant.synced(called)));
         Ok(synced)

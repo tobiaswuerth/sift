@@ -97,12 +97,12 @@ pub fn serve(
     }
     send(to, &Message::Ready(described.clone()))?;
     let calls = Calls::default();
-    let (_, done) = alongside(vec![|| calls.heard(from)], || {
+    let answered = alongside(vec![|| calls.heard(from)], || {
         let done = answer(model, described, &calls, to);
         calls.leave();
         done
     });
-    done
+    answered.main
 }
 
 fn answer(model: &Loaded, described: &Model, calls: &Calls, to: &mut dyn Write) -> io::Result<()> {

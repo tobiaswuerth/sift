@@ -11,8 +11,8 @@ use sift_index::collection::Collection;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Opened, Snapshot};
 use sift_index::vectors::{Extent, Vectors, bits, code, coded};
-use sift_sched::chain::{By, Chain, Emit, Spec, StageReport};
-use sift_sched::pool::{Pool, alongside};
+use sift_sched::chain::{By, Chain, Emit, Spec, StageReport, Unit};
+use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::manifest::{Attached, vector_name};
@@ -125,7 +125,7 @@ pub fn encoded(
             chain.feed(0, Batch { segment, first, count, rows: Vec::new(), texts: Vec::new(), ids: Vec::new() }, 1);
         }
     }
-    let (_, published) = alongside(vec![|| encode(&run, &chain)], || {
+    let Alongside { main: published, .. } = alongside(vec![|| encode(&run, &chain)], || {
         let mut published = Ok(());
         while published.is_ok() && !chain.wait_dry(every) {
             published = attach(&run).and_then(|()| joins(&run.collection));
@@ -218,19 +218,19 @@ fn cut(run: &Pass, work: &Batch, emit: &mut Emit<Batch>) {
 fn encode(run: &Pass, chain: &Arc<Chain<Batch>>) {
     let mut budget = FIRST;
     while !run.stop.load(Ordering::SeqCst) {
-        let fits = |taken: &[(Batch, u64)], next: &(Batch, u64)| {
-            let longest = taken.iter().map(|(_, weight)| *weight).max().unwrap_or(0).max(next.1);
+        let fits = |taken: &[Unit<Batch>], next: &Unit<Batch>| {
+            let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
             wide(taken.len() + 1) * longest <= budget
         };
         if let Some(lease) = chain.lease(ENCODE, LEASE_PATIENCE, &fits) {
-            let rows: Vec<Vec<u32>> = lease.units().iter().map(|(work, _)| work.ids.clone()).collect();
+            let rows: Vec<Vec<u32>> = lease.units().iter().map(|unit| unit.item.ids.clone()).collect();
             let area = wide(rows.len()) * rows.iter().map(|row| wide(row.len())).max().unwrap_or(1);
             let started = run.collection.clock().now();
             match vectors(run.encoder.as_ref(), rows, Urgency::Bulk) {
                 Ok(vectors) => {
                     let mut done = locked(&run.done);
-                    for ((work, _), vector) in lease.units().iter().zip(vectors) {
-                        done.entry(work.segment.id).or_default().insert(work.first, stored(&vector));
+                    for (unit, vector) in lease.units().iter().zip(vectors) {
+                        done.entry(unit.item.segment.id).or_default().insert(unit.item.first, stored(&vector));
                     }
                     drop(done);
                     lease.finish(Vec::new());

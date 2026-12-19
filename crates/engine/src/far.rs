@@ -118,7 +118,7 @@ fn left_out(name: &str, why: &Fault) -> Answer {
 pub(crate) fn described(far: &dyn Far, distant: &[Distant], patience: Duration) -> Vec<Described> {
     let calls: Vec<_> =
         distant.iter().map(|distant| move || far.call(&distant.remote, &Call::Collections, patience)).collect();
-    let (called, ()) = alongside(calls, || ());
+    let called = alongside(calls, || ()).jobs;
     distant.iter().zip(called).map(|(distant, called)| distant.described(called)).collect()
 }
 

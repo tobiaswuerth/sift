@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
@@ -8,51 +7,22 @@ use sift_core::held::{locked, waited};
 use sift_core::time::{Clock, Deadline};
 
 use crate::chain::{Chain, Spec};
-
-const THREAD_IDLE: Duration = Duration::from_millis(50);
-
-pub trait Bulk: Send + Sync {
-    fn step(&self) -> bool;
-}
-
-pub type Job<T> = Box<dyn FnOnce() -> T + Send>;
-
-#[derive(Default)]
-struct PoolState {
-    urgent: BTreeMap<(Deadline, u64), Job<()>>,
-    living: usize,
-    bulk: Vec<Arc<dyn Bulk>>,
-    epoch: u64,
-    order: u64,
-    stopping: bool,
-}
-
-#[derive(Default)]
-pub struct Signal {
-    state: Mutex<PoolState>,
-    wake: Condvar,
-}
-
-impl Signal {
-    pub fn stir(&self) {
-        locked(&self.state).epoch += 1;
-        self.wake.notify_all();
-    }
-
-    pub(crate) fn paused(&self) -> bool {
-        locked(&self.state).living > 0
-    }
-}
+pub use crate::signal::Job;
+use crate::signal::{Alive, Bulk, Signal, THREAD_IDLE};
 
 struct Slots<T> {
     done: Vec<Option<T>>,
     left: usize,
 }
 
+struct Gate<T> {
+    slots: Mutex<Slots<T>>,
+    changed: Condvar,
+}
+
 pub struct Pool {
     signal: Arc<Signal>,
     clock: Arc<dyn Clock>,
-    threads: Vec<JoinHandle<()>>,
 }
 
 #[must_use]
@@ -62,45 +32,38 @@ pub fn cores() -> usize {
 
 impl Pool {
     pub fn start(threads: usize, clock: Arc<dyn Clock>) -> std::io::Result<Self> {
-        let signal = Arc::new(Signal::default());
-        let mut handles = Vec::new();
+        let pool = Self { signal: Arc::new(Signal::default()), clock };
         for number in 0..threads {
-            let signal = Arc::clone(&signal);
+            let alive = Alive::enter(&pool.signal);
             let builder = thread::Builder::new().name(format!("sift-pool-{number}"));
-            handles.push(builder.spawn(move || work(&signal))?);
+            builder.spawn(move || work(&alive))?;
         }
-        Ok(Self { signal, clock, threads: handles })
+        Ok(pool)
     }
 
     #[must_use]
     pub fn chain<T: Send + 'static>(&self, specs: Vec<Spec<T>>) -> Arc<Chain<T>> {
         let chain = Arc::new(Chain::new(specs, Arc::clone(&self.signal), Arc::clone(&self.clock)));
-        let bulk: Arc<dyn Bulk> = chain.clone();
+        let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(&chain);
         locked(&self.signal.state).bulk.push(bulk);
         chain
     }
 
     pub fn release<T: Send + 'static>(&self, chain: &Arc<Chain<T>>) {
-        let bulk: Arc<dyn Bulk> = chain.clone();
+        let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(chain);
         locked(&self.signal.state).bulk.retain(|held| !Arc::ptr_eq(held, &bulk));
     }
 
     #[must_use]
     pub fn urgent<T: Send + 'static>(&self, deadline: Deadline, jobs: Vec<Job<T>>) -> Vec<Option<T>> {
         let slots = Slots { done: jobs.iter().map(|_| None).collect(), left: jobs.len() };
-        let shared = Arc::new((Mutex::new(slots), Condvar::new()));
+        let gate = Arc::new(Gate { slots: Mutex::new(slots), changed: Condvar::new() });
         let mut state = locked(&self.signal.state);
-        state.living += 1;
+        state.living = state.living.saturating_add(1);
         for (place, job) in jobs.into_iter().enumerate() {
-            let (shared, clock) = (Arc::clone(&shared), Arc::clone(&self.clock));
-            state.order += 1;
-            let order = state.order;
-            let run: Job<()> = Box::new(move || {
-                if !deadline.passed(clock.as_ref()) {
-                    finish(&shared, place, catch_unwind(AssertUnwindSafe(job)).ok());
-                }
-            });
-            state.urgent.insert((deadline, order), run);
+            let priority = state.priority(deadline);
+            let run = runner(job, place, Arc::clone(&gate), deadline, Arc::clone(&self.clock));
+            state.urgent.insert(priority, run);
         }
         drop(state);
         self.signal.stir();
@@ -109,13 +72,15 @@ impl Pool {
         {
             job();
         }
-        let mut held = locked(&shared.0);
+        let mut held = locked(&gate.slots);
         while held.left > 0 && !deadline.passed(self.clock.as_ref()) {
-            held = waited(&shared.1, held, deadline.left(self.clock.as_ref()).min(THREAD_IDLE));
+            held = waited(&gate.changed, held, deadline.left(self.clock.as_ref()).min(THREAD_IDLE));
         }
         let done = std::mem::take(&mut held.done);
         drop(held);
-        locked(&self.signal.state).living -= 1;
+        let mut ending = locked(&self.signal.state);
+        ending.living = ending.living.saturating_sub(1);
+        drop(ending);
         self.signal.stir();
         done
     }
@@ -127,19 +92,20 @@ impl Pool {
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        locked(&self.signal.state).stopping = true;
-        self.signal.stir();
-        for handle in self.threads.drain(..) {
-            handle.join().ok();
-        }
+        self.signal.stop();
     }
 }
 
-pub fn alongside<T: Send, R>(jobs: Vec<impl FnOnce() -> T + Send>, main: impl FnOnce() -> R) -> (Vec<Option<T>>, R) {
+pub struct Alongside<T, R> {
+    pub jobs: Vec<Option<T>>,
+    pub main: R,
+}
+
+pub fn alongside<T: Send, R>(jobs: Vec<impl FnOnce() -> T + Send>, main: impl FnOnce() -> R) -> Alongside<T, R> {
     thread::scope(|scope| {
         let handles: Vec<_> = jobs.into_iter().map(|job| scope.spawn(job)).collect();
         let kept = main();
-        (handles.into_iter().map(|handle| handle.join().ok()).collect(), kept)
+        Alongside { jobs: handles.into_iter().map(|handle| handle.join().ok()).collect(), main: kept }
     })
 }
 
@@ -153,15 +119,30 @@ pub fn spawned(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Resu
     thread::Builder::new().name(name.to_owned()).spawn(run)
 }
 
-fn finish<T>(shared: &(Mutex<Slots<T>>, Condvar), place: usize, mut value: Option<T>) {
-    let mut held = locked(&shared.0);
+fn runner<T: Send + 'static>(
+    job: Job<T>,
+    place: usize,
+    gate: Arc<Gate<T>>,
+    deadline: Deadline,
+    clock: Arc<dyn Clock>,
+) -> Job<()> {
+    Box::new(move || {
+        if !deadline.passed(clock.as_ref()) {
+            finish(&gate, place, catch_unwind(AssertUnwindSafe(job)).ok());
+        }
+    })
+}
+
+fn finish<T>(gate: &Gate<T>, place: usize, mut value: Option<T>) {
+    let mut held = locked(&gate.slots);
     held.done.iter_mut().skip(place).take(1).for_each(|slot| *slot = value.take());
     held.left = held.left.saturating_sub(1);
     drop(held);
-    shared.1.notify_all();
+    gate.changed.notify_all();
 }
 
-fn work(signal: &Signal) {
+fn work(alive: &Alive) {
+    let signal = alive.signal();
     loop {
         let mut state = locked(&signal.state);
         if state.stopping {
@@ -173,7 +154,7 @@ fn work(signal: &Signal) {
             continue;
         }
         if state.living > 0 {
-            drop(waited(&signal.wake, state, THREAD_IDLE));
+            signal.nap(state);
             continue;
         }
         let (bulk, epoch) = (state.bulk.clone(), state.epoch);
@@ -181,9 +162,9 @@ fn work(signal: &Signal) {
         if bulk.iter().any(|chain| chain.step()) {
             continue;
         }
-        let state = locked(&signal.state);
-        if state.epoch == epoch && !state.stopping {
-            drop(waited(&signal.wake, state, THREAD_IDLE));
+        let later = locked(&signal.state);
+        if later.epoch == epoch && !later.stopping {
+            signal.nap(later);
         }
     }
 }

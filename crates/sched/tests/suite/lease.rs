@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::Deadline;
-use sift_sched::chain::{By, Chain, Spec, Tally};
+use sift_sched::chain::{By, Chain, Spec, Tally, Unit};
 use sift_sched::pool::{Job, Pool};
 use sift_testkit::clock::{Still, until};
 
@@ -20,18 +20,26 @@ fn chain(pool: &Pool, sink: &Arc<Mutex<Vec<u64>>>, room: u64) -> Arc<Chain<u64>>
     ])
 }
 
-fn items(units: &[(u64, u64)]) -> Vec<u64> {
-    units.iter().map(|(item, _)| *item).collect()
+fn items(units: &[Unit<u64>]) -> Vec<u64> {
+    units.iter().map(|unit| unit.item).collect()
 }
 
-fn within(most: u64) -> impl Fn(&[(u64, u64)], &(u64, u64)) -> bool {
-    move |taken, next| taken.iter().map(|(_, weight)| weight).sum::<u64>() + next.1 <= most
+fn units(pairs: &[[u64; 2]]) -> Vec<Unit<u64>> {
+    pairs.iter().map(|[item, weight]| Unit { item: *item, weight: *weight }).collect()
+}
+
+fn leased(chain: &Arc<Chain<u64>>, place: usize) -> Option<Vec<u64>> {
+    chain.lease(place, MILLI, &within(100)).map(|lease| items(lease.units()))
+}
+
+fn within(most: u64) -> impl Fn(&[Unit<u64>], &Unit<u64>) -> bool {
+    move |taken, next| taken.iter().fold(next.weight, |total, unit| total.saturating_add(unit.weight)) <= most
 }
 
 #[test]
 fn a_leased_stage_hands_its_units_in_order_to_whoever_takes_them() -> Tested {
     let clock = Arc::new(Still::default());
-    let pool = Pool::start(1, clock.clone())?;
+    let pool = Pool::start(1, Arc::<Still>::clone(&clock))?;
     let collected = Arc::new(Mutex::new(Vec::new()));
     let chain = chain(&pool, &collected, 100);
     (1..=5).for_each(|item| chain.feed(0, item, item));
@@ -40,7 +48,7 @@ fn a_leased_stage_hands_its_units_in_order_to_whoever_takes_them() -> Tested {
     let lease = chain.lease(0, MILLI, &within(6)).ok_or("a lease")?;
     assert_eq!(items(lease.units()), [1, 2, 3]);
     clock.advance(MILLI * 4);
-    lease.done(vec![(10, 1), (20, 1)]);
+    lease.finish(units(&[[10, 1], [20, 1]]));
     until(|| locked(&collected).len() == 2);
     assert_eq!(*locked(&collected), [10, 20]);
     let alone = chain.lease(0, MILLI, &within(0)).ok_or("the next unit alone")?;
@@ -49,7 +57,7 @@ fn a_leased_stage_hands_its_units_in_order_to_whoever_takes_them() -> Tested {
     let rest = chain.lease(0, MILLI, &within(100)).ok_or("the rest")?;
     assert_eq!(items(rest.units()), [4, 5]);
     assert!(!chain.wait_dry(MILLI));
-    rest.done(Vec::new());
+    rest.finish(Vec::new());
     assert!(chain.wait_dry(MILLI));
     let milli = Duration::from_millis;
     let zero = Duration::ZERO;
@@ -62,17 +70,17 @@ fn a_leased_stage_hands_its_units_in_order_to_whoever_takes_them() -> Tested {
 #[test]
 fn nothing_is_leased_from_an_empty_stage_a_pool_stage_or_before_a_full_one() -> Tested {
     let clock = Arc::new(Still::default());
-    let pool = Pool::start(0, clock.clone())?;
+    let pool = Pool::start(0, clock)?;
     let collected = Arc::new(Mutex::new(Vec::new()));
     let chain = chain(&pool, &collected, 1);
-    assert!(chain.lease(0, MILLI, &within(100)).is_none());
-    assert!(chain.lease(7, MILLI, &within(100)).is_none());
+    assert_eq!(leased(&chain, 0), None);
+    assert_eq!(leased(&chain, 7), None);
     chain.feed(0, 1, 1);
     chain.feed(0, 2, 1);
     let first = chain.lease(0, MILLI, &within(1)).ok_or("the first unit")?;
-    first.done(vec![(9, 1)]);
-    assert!(chain.lease(0, MILLI, &within(100)).is_none());
-    assert!(chain.lease(1, MILLI, &within(100)).is_none());
+    first.finish(units(&[[9, 1]]));
+    assert_eq!(leased(&chain, 0), None);
+    assert_eq!(leased(&chain, 1), None);
     assert_eq!(locked(&collected).len(), 0);
     Ok(())
 }
@@ -80,7 +88,7 @@ fn nothing_is_leased_from_an_empty_stage_a_pool_stage_or_before_a_full_one() -> 
 #[test]
 fn nothing_is_leased_while_a_request_lives() -> Tested {
     let clock = Arc::new(Still::default());
-    let pool = Arc::new(Pool::start(0, clock.clone())?);
+    let pool = Arc::new(Pool::start(0, Arc::<Still>::clone(&clock))?);
     let chain = chain(&pool, &Arc::new(Mutex::new(Vec::new())), 100);
     chain.feed(0, 1, 1);
     let (started, release) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
@@ -95,7 +103,7 @@ fn nothing_is_leased_while_a_request_lives() -> Tested {
         asking.urgent(deadline, vec![job])
     });
     until(|| started.load(Ordering::SeqCst));
-    assert!(chain.lease(0, MILLI, &within(100)).is_none());
+    assert_eq!(leased(&chain, 0), None);
     release.store(true, Ordering::SeqCst);
     assert_eq!(request.join().ok(), Some(vec![Some(1)]));
     assert_eq!(chain.lease(0, MILLI, &within(100)).map(|lease| items(lease.units())), Some(vec![1]));
@@ -105,7 +113,7 @@ fn nothing_is_leased_while_a_request_lives() -> Tested {
 #[test]
 fn a_waiting_taker_is_woken_by_new_work() -> Tested {
     let clock = Arc::new(Still::default());
-    let pool = Pool::start(0, clock.clone())?;
+    let pool = Pool::start(0, clock)?;
     let chain = chain(&pool, &Arc::new(Mutex::new(Vec::new())), 100);
     let waiting = Arc::clone(&chain);
     let taker = std::thread::spawn(move || {
@@ -120,18 +128,18 @@ fn a_waiting_taker_is_woken_by_new_work() -> Tested {
 #[test]
 fn a_halted_chain_drops_what_is_queued_and_takes_nothing_more() -> Tested {
     let clock = Arc::new(Still::default());
-    let pool = Pool::start(0, clock.clone())?;
+    let pool = Pool::start(0, clock)?;
     let collected = Arc::new(Mutex::new(Vec::new()));
     let chain = chain(&pool, &collected, 100);
     (1..=4).for_each(|item| chain.feed(0, item, 1));
     let out = chain.lease(0, MILLI, &within(1)).ok_or("a lease")?;
     chain.halt();
     assert!(!chain.wait_dry(MILLI), "the leased unit is still out");
-    out.done(vec![(9, 1)]);
+    out.finish(units(&[[9, 1]]));
     assert!(chain.wait_dry(MILLI), "what the lease passed on is dropped");
     chain.feed(0, 5, 1);
     assert!(chain.wait_dry(MILLI), "a halted chain takes no new unit");
-    assert!(chain.lease(0, MILLI, &within(100)).is_none());
+    assert_eq!(leased(&chain, 0), None);
     assert_eq!(locked(&collected).len(), 0);
     Ok(())
 }
@@ -139,7 +147,7 @@ fn a_halted_chain_drops_what_is_queued_and_takes_nothing_more() -> Tested {
 #[test]
 fn a_lease_given_back_after_a_halt_is_not_queued_again() -> Tested {
     let clock = Arc::new(Still::default());
-    let pool = Pool::start(0, clock.clone())?;
+    let pool = Pool::start(0, clock)?;
     let collected = Arc::new(Mutex::new(Vec::new()));
     let chain = chain(&pool, &collected, 100);
     chain.feed(0, 1, 1);
@@ -147,21 +155,21 @@ fn a_lease_given_back_after_a_halt_is_not_queued_again() -> Tested {
     chain.halt();
     drop(out);
     assert!(chain.wait_dry(MILLI));
-    assert!(chain.lease(0, MILLI, &within(100)).is_none());
+    assert_eq!(leased(&chain, 0), None);
     Ok(())
 }
 
 #[test]
 fn leases_of_mixed_weights_hold_units_of_like_weight_and_always_the_oldest() -> Tested {
     let clock = Arc::new(Still::default());
-    let pool = Pool::start(1, clock.clone())?;
+    let pool = Pool::start(1, clock)?;
     let collected = Arc::new(Mutex::new(Vec::new()));
     let chain = chain(&pool, &collected, 100);
     let weight = |item: u64| if item.is_multiple_of(2) { 10 } else { 300 };
     (0..60).for_each(|item| chain.feed(0, item, weight(item)));
-    let padded = |taken: &[(u64, u64)], next: &(u64, u64)| {
-        let heaviest = taken.iter().map(|(_, weight)| *weight).max().unwrap_or(0).max(next.1);
-        (u64::try_from(taken.len()).unwrap_or(u64::MAX) + 1) * heaviest <= 3_000
+    let padded = |taken: &[Unit<u64>], next: &Unit<u64>| {
+        let heaviest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
+        u64::try_from(taken.len()).unwrap_or(u64::MAX).saturating_add(1).saturating_mul(heaviest) <= 3_000
     };
     let (mut slots, mut real, mut left) = (0, 0, (0..60).collect::<Vec<u64>>());
     while let Some(lease) = chain.lease(0, MILLI, &padded) {
@@ -171,7 +179,7 @@ fn leases_of_mixed_weights_hold_units_of_like_weight_and_always_the_oldest() -> 
         real += taken.iter().map(|item| weight(*item)).sum::<u64>();
         assert_eq!(taken.first(), left.first(), "the oldest unit leaves with the batch");
         left.retain(|item| !taken.contains(item));
-        lease.done(Vec::new());
+        lease.finish(Vec::new());
     }
     assert_eq!(left, Vec::<u64>::new());
     assert_eq!(real, 30 * 10 + 30 * 300);

@@ -1,4 +1,6 @@
 crate::chain mod
+crate::chain use crate :: stage :: { Fits , Unit }
+crate::chain use crate :: tally :: Tally
 crate::chain::By enum < T > {Pool (Step < T >), Lease}
 crate::chain::Chain struct < T >
 crate::chain::Chain::broken fn broken (& self) -> Option < String >
@@ -11,10 +13,9 @@ crate::chain::Emit struct < T >
 crate::chain::Emit::again fn again (& mut self , item : T , weight : u64)
 crate::chain::Emit::crowded const fn crowded (& self) -> bool
 crate::chain::Emit::on fn on (& mut self , item : T , weight : u64)
-crate::chain::Fits type < 'a , T > = & 'a dyn Fn (& [(T , u64)] , & (T , u64)) -> bool
 crate::chain::Lease struct < T : Send >
-crate::chain::Lease::finish fn finish (mut self , next : Vec < (T , u64) >)
-crate::chain::Lease::units fn units (& self) -> & [(T , u64)]
+crate::chain::Lease::finish fn finish (mut self , next : Vec < Unit < T > >)
+crate::chain::Lease::units fn units (& self) -> & [Unit < T >]
 crate::chain::Spec struct < T >
 crate::chain::Spec.by field By < T >
 crate::chain::Spec.name field & 'static str
@@ -23,26 +24,30 @@ crate::chain::StageReport struct
 crate::chain::StageReport.name field & 'static str
 crate::chain::StageReport.tally field Tally
 crate::chain::Step type < T > = Box < dyn Fn (T , & mut Emit < T >) + Send + Sync >
-crate::chain::Tally struct
-crate::chain::Tally.blocked field Duration
-crate::chain::Tally.busy field Duration
-crate::chain::Tally.ready field Duration
-crate::chain::Tally.starved field Duration
-crate::chain::Tally.units field u64
-crate::chain::Tally.work field Duration
 crate::pool mod
-crate::pool::Bulk trait : Send + Sync
-crate::pool::Bulk::step fn step (& self) -> bool
-crate::pool::Job type < T > = Box < dyn FnOnce () -> T + Send >
+crate::pool use crate :: signal :: Job
+crate::pool::Alongside struct < T , R >
+crate::pool::Alongside.jobs field Vec < Option < T > >
+crate::pool::Alongside.main field R
 crate::pool::Joined type = JoinHandle < () >
 crate::pool::Pool struct
 crate::pool::Pool::chain fn chain < T : Send + 'static > (& self , specs : Vec < Spec < T > >) -> Arc < Chain < T > >
 crate::pool::Pool::release fn release < T : Send + 'static > (& self , chain : & Arc < Chain < T > >)
 crate::pool::Pool::start fn start (threads : usize , clock : Arc < dyn Clock >) -> std :: io :: Result < Self >
 crate::pool::Pool::urgent fn urgent < T : Send + 'static > (& self , deadline : Deadline , jobs : Vec < Job < T > >) -> Vec < Option < T > >
-crate::pool::Signal struct
-crate::pool::Signal::stir fn stir (& self)
-crate::pool::alongside fn alongside < T : Send , R > (jobs : Vec < impl FnOnce () -> T + Send > , main : impl FnOnce () -> R) -> (Vec < Option < T > > , R)
+crate::pool::alongside fn alongside < T : Send , R > (jobs : Vec < impl FnOnce () -> T + Send > , main : impl FnOnce () -> R) -> Alongside < T , R >
 crate::pool::cores fn cores () -> usize
 crate::pool::rest fn rest (span : Duration)
 crate::pool::spawned fn spawned (name : & str , run : impl FnOnce () + Send + 'static) -> std :: io :: Result < Joined >
+crate::signal::Job type < T > = Box < dyn FnOnce () -> T + Send >
+crate::stage::Fits type < 'a , T > = & 'a dyn Fn (& [Unit < T >] , & Unit < T >) -> bool
+crate::stage::Unit struct < T >
+crate::stage::Unit.item field T
+crate::stage::Unit.weight field u64
+crate::tally::Tally struct
+crate::tally::Tally.blocked field Duration
+crate::tally::Tally.busy field Duration
+crate::tally::Tally.ready field Duration
+crate::tally::Tally.starved field Duration
+crate::tally::Tally.units field u64
+crate::tally::Tally.work field Duration
