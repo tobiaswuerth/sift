@@ -114,6 +114,16 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
   ceiling.
 - An engine file is built in about 40 s and holds 696 MB; it was tested for 8 to 512 tokens a text.
 - **Decided (owner, 2026-12-18): TensorRT.** Not built into the engine yet.
+- **The binding test of [engine.md](engine.md) 4, run on 2026-12-19:** ONNX Runtime 1.32 with its TensorRT
+  provider (16 bits, the layer-norm fallback, optimization level 3) on the recipe's export, over 4,000 real passages
+  of up to 512 tokens sorted by length in batches of 64: 358,700-370,000 tokens/s on real text (913-941
+  passages/s) and 392,000-410,000 on uniform batches of 64 by 256, the speed of TensorRT alone. But 46 of the
+  4,000 vectors were NaN, all of passages of 198 tokens or more, and the rest reached a mean cosine of .99993 to the
+  export in 32 bits, the lowest .9956, worst between 384 and 512 tokens. Neither a norm computed on a scaled input,
+  nor one normalization operator per norm, nor rotary positions read from a table built in 32 bits, nor pooling in
+  a second session in 32 bits changed the 46. The provider holds only the power and the mean of a norm in 32 bits;
+  TensorRT's own interface held every reduction, unary operation, power and division there (the lowest cosine
+  .99977 above). The first route meets the speed and fails on equal vectors.
 
 ## 7. The engine end to end
 

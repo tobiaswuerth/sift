@@ -83,6 +83,27 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
 - For the owner: whether coverage counts regions as well as lines (the stable tooling measures regions, not
   branches; it would owe a test for every error path, `?` included); and the hook setting that runs the guard for
   every tool from its sealed copy, which the session could not change itself.
+- Found by the repository review of 2026-12-19 and checked in the code, each owed a failing test, then its fix:
+  a damaged newest manifest makes every later publish fail on the name it holds (store `publish`); `-word*` drops
+  the wildcard and leaves out the exact word (core `query`); a home that lost its `sift.json` has every store erased
+  when the engine opens (engine); `add` erases an orphaned store before the new origin is checked (cli `settle`);
+  a peer's stage time beyond a duration's range panics the client (serve `wire/replies`); a failed send leaves the
+  worker's calls waiting their whole deadline, and a reader that does not start leaves the writer's join hanging
+  (encode `link`, `worker`); urgent calls wait behind a full bulk queue, a slow greeting holds the one listener and
+  the worker's token is compared by `==` (infer `serve`); a pool whose later thread fails to start leaks the started
+  ones (sched `pool`); short reads are taken as shorter tables (store `container`, index `sorted`, `rows`) and a
+  catalog row without its path is skipped (store `catalog`); field values `nan` and `inf` count as numbers (search
+  `fields`); file names that are not Unicode are listed under a name that cannot be opened (sync `folder`); tokens
+  print through a derived Debug; and numbers with meaning that lack a name (proto frames and tags, core `num` and
+  `text`, index widths, search and sync messages, the command line's default size, serve `token`).
+- For the owner: an adversarial agent ran about 900 calls against the guard on 2026-12-19. What it found about
+  git, the gate files' spellings on Windows (trailing dots, streams, UNC and Unix forms of the root) and the
+  common writers and PowerShell aliases is closed. What stays open is in the nature of a list of refusals: a
+  program the list does not name, a path built in the shell (variables, globs, `cd ..`), 8.3 short names, and an
+  interpreter running a script file. The seal catches any such change when it is committed; a guard that lets a
+  sub-agent run only listed commands would close the rest.
+- For the owner: the seal and the ledger hash with FNV-1a, which a sub-agent could collide on purpose; a
+  cryptographic digest would take a dependency edge for `xtask` (`blake3` is already in the workspace).
 - For the owner: the places that drop an error or wait without a deadline by design, to be listed in
   `xtask/src/allowed.rs` with their reasons if approved: the door's connection errors (one caller's broken call),
   its failed accepts (it pauses and goes on), its drain on close (at most 5 s, then the runtime stops) and its accept
@@ -97,7 +118,7 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
 |---|---|---|---|
 | 1. Server and interface | The engine started by the first call; the model off the GPU when idle; the additions of [interface.md](interface.md) 1 | Built; tests owed | A second caller finds the model loaded; a survey of 40 hits fits 4,000 characters; the GPU's memory is free five minutes after the last call |
 | 2. Tests and gate | The tests of section 5, written by cheaper models and reviewed | The gate is fortified, reviewed and mutated; the doors are on `hyper`, `tokio` and `serde`; the tests are not begun | The gate is green and the tree is committed by concern |
-| 3. Runtime | The binding test; TensorRT in the worker for the embedding and the ranking model; the package tool; the feed | Not built. The binding test's inputs are on this machine from the screen: the recipe's export of voyage-4-nano, the ranking model's export, ONNX Runtime 1.32 with its TensorRT provider, TensorRT 10.16 | A sync on real text reaches 344,000 tokens/s, 95% of the model alone; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record |
+| 3. Runtime | The binding test; TensorRT in the worker for the embedding and the ranking model; the package tool; the feed | The binding test ran: the first route reaches the speed but not equal vectors [M 6]. The second route waits for the owner's approval of `unsafe` and NVIDIA's SDK | A sync on real text reaches 344,000 tokens/s, 95% of the model alone; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record |
 | 4. Ranking | The ranking stage after fusion, with Horizon multilingual-reranker-base at 20 passages a phrasing [M 13] | Stage built; the model waits for the runtime | Fused nDCG@10 on the 12 sets rises as the screen measured, inside the time it measured |
 | 5. A build that finishes | [storage.md](storage.md) 2, first table | Built; unproven at size | The numbers of that table; a sync of 10 million public abstracts ends with under 64 segments and under 4 GB of memory besides the cache |
 | 6. A search that scales | [storage.md](storage.md) 2, second table: vectors, words, text, fields. The cluster test may start at once on vectors made in the harness | Not built, but for blocks of 64 KiB | The numbers of that table |
