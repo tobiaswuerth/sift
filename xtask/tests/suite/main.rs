@@ -4,6 +4,7 @@ mod bans;
 mod binary;
 mod comments;
 mod configs;
+mod coverage;
 mod debt;
 mod docnames;
 mod complexity;

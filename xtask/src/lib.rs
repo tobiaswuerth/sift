@@ -36,6 +36,7 @@ pub mod structure;
 pub mod ratchet;
 pub mod tools;
 pub mod processes;
+pub mod coverage;
 pub mod unrun;
 pub mod linux;
 pub mod steps;

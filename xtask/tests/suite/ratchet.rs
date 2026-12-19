@@ -17,6 +17,7 @@ fn a_package_is_named_by_its_folder_and_its_cargo_name() {
         "crates/search",
         "crates/model",
         "crates/engine",
+        "crates/serve",
         "crates/cli",
         "xtask",
     ];

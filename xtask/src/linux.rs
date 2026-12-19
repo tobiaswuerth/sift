@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::processes::{PROFILES, WHOLE_TESTS, guarded};
+use crate::processes::{PROFILES, guarded};
 use crate::tools::PINNED;
 
 const LINUX_TOOLS: &[&str] = &["cargo-nextest", "cargo-llvm-cov"];
@@ -51,9 +51,8 @@ pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
         say(UNMOUNTED);
         return false;
     };
-    let tests = WHOLE_TESTS.join(" ");
     let script = format!(
-        "{} && cd '{folder}' && {} && cargo clippy --workspace --all-targets --locked && cargo {tests}",
+        "{} && cd '{folder}' && {} && cargo clippy --workspace --all-targets --locked && cargo xtask gate tests",
         settled(&folder, linux.runtime),
         pinned()
     );
