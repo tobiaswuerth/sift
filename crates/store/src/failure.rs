@@ -1,5 +1,5 @@
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -21,11 +21,18 @@ impl fmt::Display for Failure {
             }
             Self::Late(path) => write!(formatter, "reading {} passed its deadline", path.display()),
             Self::Damaged(path) => {
-                let advice = "delete the store folder and sync again, as it holds derived data only";
+                let advice = "the next sync derives what it held anew, as a store holds derived data only";
                 write!(formatter, "{} is damaged: {advice}", path.display())
             }
             Self::Refused { path, reason } => write!(formatter, "{}: {reason}", path.display()),
         }
+    }
+}
+
+impl Failure {
+    #[must_use]
+    pub fn unusable(&self) -> Option<&Path> {
+        if let Self::Damaged(path) | Self::Missing(path) = self { Some(path) } else { None }
     }
 }
 

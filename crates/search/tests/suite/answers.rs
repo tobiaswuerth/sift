@@ -7,7 +7,7 @@ use sift_core::query::Refused;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_search::answer::{Answer, Hit, Learned, Lines, Refusal, Request, Scope};
+use sift_search::answer::{Answer, Hit, LACKING, Learned, Lines, Refusal, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -19,7 +19,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn left_out(answer: &Answer) -> bool {
     let note = answer.partial.as_deref().unwrap_or_default();
-    answer.hits.is_empty() && note.contains("kit was left out: ")
+    answer.hits.is_empty() && (note.contains("kit was left out: ") || note.starts_with(&format!("kit {LACKING}: ")))
 }
 
 fn scopes_of(collection: Arc<Collection>) -> Vec<Scope> {

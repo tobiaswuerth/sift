@@ -45,6 +45,7 @@ pub struct Manifest {
     pub catalogs: Vec<Layered>,
     pub documents: u64,
     pub format: u64,
+    pub lacking: bool,
 }
 
 pub const FORMAT: u64 = 3;
@@ -113,6 +114,7 @@ impl Manifest {
             imprint(&mut writer, layer.imprint);
         }
         writer.number(self.documents);
+        writer.byte(u8::from(self.lacking));
         let mut bytes = writer.finish();
         bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
         bytes
@@ -144,7 +146,8 @@ impl Manifest {
             catalogs.push(Layered { id: reader.number()?, imprint: imprinted(reader)? });
         }
         let documents = reader.number()?;
-        let manifest = Self { encoder, segments, catalogs, documents, ..self };
+        let lacking = !reader.is_empty() && reader.byte()? != 0;
+        let manifest = Self { encoder, segments, catalogs, documents, lacking, ..self };
         if reader.is_empty() { Ok(manifest) } else { Err(Damaged) }
     }
 

@@ -30,6 +30,7 @@ pub fn search(
     let restriction = request.filter.as_deref().map(filter).transpose()?;
     let mut notes = restriction.as_ref().map(|each| unheld(scopes, each, deadline)).transpose()?.unwrap_or_default();
     let asked = Asked::new(pool, scopes, clock, deadline, restriction);
+    notes.extend(asked.damage());
     let Prepared { queries, absent: mut missing, looked } = prepared(&asked, phrasings, &mut notes);
     let parsed_at = clock.now();
     let words = gathered(&asked, &queries);

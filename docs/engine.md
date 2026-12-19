@@ -93,5 +93,7 @@ A collection is encoded by one model: vectors of different models cannot be mixe
   start is tried again after thirty seconds.
 - Every wait has a deadline and every queue a bound. A deadline is checked before each read; a read in flight is
   not interrupted.
-- Not built: a damaged file costing only its segment, and a check of free space before a merge
-  ([storage.md](storage.md) 2).
+- A damaged file costs only its segment, and the next sync derives what it held anew ([store.md](store.md)).
+  Built for damage met when a store is opened; damage met in the middle of a search still ends that search or
+  leaves its collection out.
+- Not built: a check of free space before a merge ([storage.md](storage.md) 2).

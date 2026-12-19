@@ -51,6 +51,7 @@ pub struct Learned {
 }
 
 pub const LATE: &str = "the deadline passed before the answer was whole";
+pub const LACKING: &str = "lacks documents until its next sync, as a file of its store cannot be used";
 
 pub(crate) fn total(parts: impl IntoIterator<Item = usize>) -> usize {
     parts.into_iter().fold(0, usize::saturating_add)

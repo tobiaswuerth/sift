@@ -101,7 +101,7 @@ pub(crate) struct Run {
 impl Run {
     pub(crate) fn new(source: Arc<dyn Source>, collection: Arc<Collection>, plan: Plan) -> Self {
         let before = collection.snapshot();
-        let rederiving = before.parts().iter().any(|part| part.rules != RULES);
+        let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
         Self {
             source,
             collection,

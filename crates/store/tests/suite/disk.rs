@@ -101,7 +101,11 @@ fn every_failure_says_what_happened_and_what_to_do() {
     assert_eq!(Failure::Owned(path.clone()).to_string(), "another sift process owns the store at x: stop it first");
     assert_eq!(Failure::Late(path.clone()).to_string(), "reading x passed its deadline");
     let damaged = Failure::Damaged(path.clone()).to_string();
-    assert_eq!(damaged, "x is damaged: delete the store folder and sync again, as it holds derived data only");
+    let advice = "the next sync derives what it held anew, as a store holds derived data only";
+    assert_eq!(damaged, format!("x is damaged: {advice}"));
+    assert_eq!(Failure::Damaged(path.clone()).unusable(), Some(path.as_path()));
+    assert_eq!(Failure::Missing(path.clone()).unusable(), Some(path.as_path()));
+    assert_eq!(Failure::Late(path.clone()).unusable(), None);
     assert_eq!(Failure::Refused { path, reason: "no".to_owned() }.to_string(), "x: no");
 }
 

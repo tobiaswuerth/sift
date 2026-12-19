@@ -17,7 +17,7 @@ A store is one folder. It holds derived data only: deleting it loses time, never
 
 | File | Holds | Written by | Deleted |
 |---|---|---|---|
-| `MANIFEST-<n>` | One complete state: the format's number, the segments (each with the version of the rules its rows were derived by, its dead-row file and its vector files with their first row and count), the catalog files, the source, the count of documents, the model's key and the next file id; every file it names stands with its length and its footer's checksum (`Imprint` in `sift_store::container`); ends in a checksum | `sift_store::publish::publish`, linked into place so that an existing number is never replaced | By the sweep after a later manifest is published and no reader holds this one; all but the newest whole one when the store is opened |
+| `MANIFEST-<n>` | One complete state: the format's number, the segments (each with the version of the rules its rows were derived by, its dead-row file and its vector files with their first row and count), the catalog files, the source, the count of documents, the model's key and the next file id; every file it names stands with its length and its footer's checksum (`Imprint` in `sift_store::container`); a mark that the store lacks what a damaged file held; ends in a checksum | `sift_store::publish::publish`, linked into place so that an existing number is never replaced | By the sweep after a later manifest is published and no reader holds this one; all but the newest whole one when the store is opened |
 | `seg/<id>.text` | The text of each content in compressed frames of whole lines (`frames`); a row of 56 bytes per content (`contents`); the frames' places (`frame-index`); blocks and heading titles (`marks`); the document's fields (`fields`); the content hashes sorted, with a sparse index and a filter (`by-hash`, `hash-heads`, `hash-sieve`) | `sift_sync` (index stage) through `sift_index::segment`; `sift_index::merge` when segments are merged | By the sweep once no manifest a reader holds names it |
 | `seg/<id>.lex` | A row of 36 bytes per passage: content, lines and the passage's key (`rows`), the content of every 128th row (`row-heads`); the word index: terms in front-coded blocks of about 4 KiB with a sparse index (`terms`, `term-heads`), and for each term its rows by range with their impacts (`hits`, `heads`); the passage keys sorted, with a sparse index and a filter (`by-key`, `key-heads`, `key-sieve`). A document's fields are terms that start with the byte 0x01, `key=value` | as above | as above |
 | `seg/<id>.vec-<part>` | The vectors of a run of the segment's rows: the first row, the count and the width (`head`), one sign bit per dimension (`bits`), one 8-bit code per dimension (`codes`) | `sift_sync::meaning` (attach); `sift_index::merge` when segments are merged or a segment's vector files are joined into one | as above |
@@ -56,3 +56,13 @@ in the same manifest; a passage whose key is found in an older segment takes tha
 not encoded again. A manifest of another format (`FORMAT` in `sift_store::manifest`, now 3) is read as far as its
 number, source and next file id and opened as an empty state, published over it, and the next sync derives every
 document again.
+
+A damaged file costs only what it held. When a store is opened, a segment whose text, word or dead-row file is
+damaged, gone or not the one the manifest names is left out, a vector file alone is left out without its segment,
+and a damaged catalog layer leaves the segments under an empty catalog. Searches answer from the rest and say in
+`partial` which collection lacks documents and which file is at fault; the listing of collections says the same.
+The state in memory no longer names the lost files and carries the mark; the next sync reads every source again
+(contents a whole segment still holds are taken from it, the others derived anew), publishes without the lost
+files, which the sweep then deletes, and clears the mark when it has seen every source. A sync cut short leaves
+the mark, so the next one goes on. A state that names a damaged file is still refused when it is published, and a
+read that fails for another reason (a deadline, a refusal of the system) refuses the opening and costs nothing.

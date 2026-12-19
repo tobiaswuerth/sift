@@ -7,7 +7,7 @@ use sift_core::passages::Policy;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_search::answer::{Learned, Refusal, Request, Scope};
+use sift_search::answer::{LACKING, Learned, Refusal, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -124,11 +124,14 @@ fn a_store_file_damaged_anywhere_never_gives_a_phrase_answer_that_differs() -> T
                 .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, &Learned::default()));
             let left_out =
                 |note: &Option<String>| note.as_deref().is_some_and(|note| note.contains("kit was left out: "));
+            let lacking = |note: &Option<String>| {
+                note.as_deref().is_some_and(|note| note.starts_with(&format!("kit {LACKING}: ")))
+            };
             let sound = match answered {
                 Ok(answer) if answer.hits == expected && answer.partial.is_none() => true,
                 Ok(answer) => {
                     named += usize::from(left_out(&answer.partial));
-                    answer.hits.is_empty() && left_out(&answer.partial)
+                    answer.hits.is_empty() && (left_out(&answer.partial) || lacking(&answer.partial))
                 }
                 Err(refusal) => matches!(refusal, Refusal::Store(Failure::Damaged(_))),
             };

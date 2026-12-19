@@ -64,6 +64,7 @@ crate::entries::State::stamp const fn stamp (& self) -> Option < Stamp >
 crate::entries::encode fn encode (entries : & [Entry]) -> Packed
 crate::failure mod
 crate::failure::Failure enum {Missing (PathBuf), Exists (PathBuf), Owned (PathBuf), Late (PathBuf), Damaged (PathBuf), Refused { path : PathBuf , reason : String }}
+crate::failure::Failure::unusable fn unusable (& self) -> Option < & Path >
 crate::files mod
 crate::files::Draft trait : Send
 crate::files::Draft::append fn append (& mut self , bytes : & [u8]) -> Result < () , Failure >
@@ -107,6 +108,7 @@ crate::manifest::Manifest.catalogs field Vec < Layered >
 crate::manifest::Manifest.documents field u64
 crate::manifest::Manifest.encoder field Option < ContentHash >
 crate::manifest::Manifest.format field u64
+crate::manifest::Manifest.lacking field bool
 crate::manifest::Manifest.next field u64
 crate::manifest::Manifest.number field u64
 crate::manifest::Manifest.segments field Vec < Segment >

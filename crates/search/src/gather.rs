@@ -18,6 +18,7 @@ use sift_store::failure::Failure;
 
 use crate::answer::Scope;
 use crate::filters::bar_failing;
+use crate::lack::lack;
 use crate::phrases::{Checked, MOST_CHECKED, barred_outside, checked};
 
 pub(crate) const GATHER: usize = 200;
@@ -87,6 +88,11 @@ impl<'a> Asked<'a> {
             snapshot: scope.collection.snapshot(),
         });
         Self { pool, held: held.collect(), clock, deadline, filter: filter.map(Arc::new) }
+    }
+
+    pub(crate) fn damage(&self) -> Vec<String> {
+        let noted = |pinned: &Pinned| Some(format!("{} {}", pinned.name, lack(&pinned.snapshot)?));
+        self.held.iter().filter_map(noted).collect()
     }
 
     pub(crate) fn late(&self) -> bool {

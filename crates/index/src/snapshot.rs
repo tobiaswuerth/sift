@@ -64,26 +64,47 @@ pub struct Snapshot {
     manifest: Manifest,
     parts: Vec<Part>,
     catalog: Catalog,
+    damaged: Vec<Failure>,
+}
+
+struct Salvaged {
+    segment: Segment,
+    part: Part,
 }
 
 impl Snapshot {
     pub fn open(io: Io<'_>, folder: &Path, manifest: Manifest) -> Result<Self, Failure> {
-        Self::assembled(io, folder, manifest, None)
+        let mut damaged = Vec::new();
+        let mut live = Manifest { segments: Vec::new(), ..manifest.clone() };
+        let mut parts = Vec::new();
+        for segment in manifest.segments {
+            match salvaged(io, folder, segment, &mut damaged)? {
+                Some(kept) => {
+                    live.segments.push(kept.segment);
+                    parts.push(kept.part);
+                }
+                None => live.lacking = true,
+            }
+        }
+        let catalog = match Catalog::open(io, folder, &live.catalogs, &Catalog::default()) {
+            Ok(catalog) => catalog,
+            Err(failure) => {
+                damaged.push(lost(failure)?);
+                live = Manifest { catalogs: Vec::new(), documents: 0, lacking: true, ..live };
+                Catalog::default()
+            }
+        };
+        Ok(Self { manifest: live, parts, catalog, damaged })
     }
 
     pub fn next(&self, io: Io<'_>, folder: &Path, manifest: Manifest) -> Result<Self, Failure> {
-        Self::assembled(io, folder, manifest, Some(self))
-    }
-
-    fn assembled(io: Io<'_>, folder: &Path, manifest: Manifest, known: Option<&Self>) -> Result<Self, Failure> {
         let mut parts = Vec::new();
         for segment in &manifest.segments {
-            let held = known.and_then(|known| known.parts.iter().find(|part| part.opened.id == segment.id));
+            let held = self.parts.iter().find(|part| part.opened.id == segment.id);
             parts.push(part(io, folder, segment, held)?);
         }
-        let empty = Catalog::default();
-        let catalog = Catalog::open(io, folder, &manifest.catalogs, known.map_or(&empty, |known| &known.catalog))?;
-        Ok(Self { manifest, parts, catalog })
+        let catalog = Catalog::open(io, folder, &manifest.catalogs, &self.catalog)?;
+        Ok(Self { manifest, parts, catalog, damaged: Vec::new() })
     }
 
     #[must_use]
@@ -99,6 +120,11 @@ impl Snapshot {
     #[must_use]
     pub const fn catalog(&self) -> &Catalog {
         &self.catalog
+    }
+
+    #[must_use]
+    pub fn damaged(&self) -> &[Failure] {
+        &self.damaged
     }
 
     pub fn place(&self, io: Io<'_>, content: &ContentHash) -> Result<Option<Seat>, Failure> {
@@ -122,6 +148,31 @@ impl Snapshot {
             );
         }
         Ok(places)
+    }
+}
+
+fn lost(failure: Failure) -> Result<Failure, Failure> {
+    if failure.unusable().is_some() { Ok(failure) } else { Err(failure) }
+}
+
+fn salvaged(
+    io: Io<'_>,
+    folder: &Path,
+    mut segment: Segment,
+    damaged: &mut Vec<Failure>,
+) -> Result<Option<Salvaged>, Failure> {
+    loop {
+        let failure = match part(io, folder, &segment, None) {
+            Ok(part) => return Ok(Some(Salvaged { segment, part })),
+            Err(failure) => lost(failure)?,
+        };
+        let attached = segment.parts.len();
+        let unusable = failure.unusable().map(Path::to_owned);
+        segment.parts.retain(|vectors| Some(folder.join(vector_name(segment.id, vectors.id))) != unusable);
+        damaged.push(failure);
+        if segment.parts.len() == attached {
+            return Ok(None);
+        }
     }
 }
 

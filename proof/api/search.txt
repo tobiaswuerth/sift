@@ -21,6 +21,7 @@ crate::answer::Hit.phrasings field Vec < u32 >
 crate::answer::Hit.text field String
 crate::answer::Hit.under field String
 crate::answer::Hit::cost fn cost (& self) -> usize
+crate::answer::LACKING const & str
 crate::answer::LATE const & str
 crate::answer::Learned struct
 crate::answer::Learned.meaning field Offer < dyn Encoder >
@@ -63,6 +64,8 @@ crate::fields::chosen fn chosen (held : Vec < FieldValue > , names : & [String])
 crate::fields::fields fn fields (io : Io < '_ > , snapshot : & Snapshot) -> Result < Vec < Field > , Failure >
 crate::fields::holds fn holds (io : Io < '_ > , snapshot : & Snapshot , key : & str) -> Result < bool , Failure >
 crate::fields::named fn named (filter : & Filter) -> Vec < String >
+crate::lack mod
+crate::lack::lack fn lack (snapshot : & Snapshot) -> Option < String >
 crate::lookup::search fn search (pool : & Pool , scopes : & [Scope] , request : & Request , deadline : Deadline , learned : & Learned ,) -> Result < Answer , Refusal >
 crate::read mod
 crate::read::Excerpt struct < 'a >

@@ -11,7 +11,7 @@ use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::{Described, Documents, Missed, Reply, SyncPhase, Synced};
-use sift_search::answer::Answer;
+use sift_search::answer::{Answer, LACKING};
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files};
@@ -181,8 +181,42 @@ fn a_store_whose_index_cannot_be_read_is_listed_with_the_damage() -> Tested {
     let all = listed(&engine)?;
     let fault = all.first().and_then(|each| each.fault.clone()).ok_or("a fault")?;
     assert!(
-        fault.ends_with("0.lex is damaged: delete the store folder and sync again, as it holds derived data only"),
+        fault
+            .ends_with("0.lex is damaged: the next sync derives what it held anew, as a store holds derived data only"),
         "{fault}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_store_with_a_damaged_segment_is_listed_with_what_it_lacks_until_a_sync_heals_it() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+    rig.add("notes", &folder)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    let whole = answered(&engine, &searching(&["wireguard"], &[], 4000))?.hits.len();
+    assert_eq!(whole, 1);
+    drop(engine);
+    let store = rig.home.store("notes");
+    let held = fs::read_dir(store.join("seg"))?.filter_map(Result::ok).map(|entry| entry.file_name());
+    let mut texts = held.filter(|name| Path::new(name).extension() == Some(OsStr::new("text")));
+    let name = texts.find_map(|name| name.into_string().ok()).ok_or("a text")?;
+    let path = store.join(format!("seg/{name}"));
+    let mut bytes = fs::read(&path)?;
+    let last = bytes.len().saturating_sub(5);
+    let Some(byte) = bytes.get_mut(last) else { return Err("a byte".into()) };
+    *byte ^= 0xff;
+    fs::write(&path, bytes)?;
+    let again = rig.engine()?;
+    let lacking = format!("{LACKING}: {}", path.display());
+    assert_eq!(listed(&again)?.first().and_then(|each| each.fault.clone()), Some(lacking.clone()));
+    let answer = answered(&again, &searching(&["wireguard"], &[], 4000))?;
+    assert_eq!((answer.hits.len(), answer.partial), (0, Some(format!("notes {lacking}"))));
+    sync(&again, &[], Wait::Words)?;
+    settled(&again);
+    assert_eq!(listed(&again)?.first().and_then(|each| each.fault.clone()), None);
+    let healed = answered(&again, &searching(&["wireguard"], &[], 4000))?;
+    assert_eq!((healed.hits.len(), healed.partial), (whole, None));
     Ok(())
 }

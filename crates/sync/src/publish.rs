@@ -50,10 +50,12 @@ struct Publishing<'a> {
 pub(crate) fn publish(run: &Run, round: Round) -> Result<Changes, Failure> {
     let turn = run.collection.turn();
     let mut publishing = Publishing::gather(run, turn.snapshot(), round)?;
-    if publishing.rows.is_empty() && publishing.sealed.is_empty() {
+    let healed = round == Round::Final && publishing.before.manifest().lacking && !run.stopped();
+    if publishing.rows.is_empty() && publishing.sealed.is_empty() && !healed {
         return Ok(Changes::default());
     }
     let mut manifest = publishing.before.manifest().clone();
+    manifest.lacking = manifest.lacking && !healed;
     manifest.source.clone_from(&run.plan.source);
     manifest.segments.append(&mut publishing.sealed);
     let changes = publishing.count(&mut manifest)?;

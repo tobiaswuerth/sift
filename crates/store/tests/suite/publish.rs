@@ -51,6 +51,7 @@ fn manifest(number: u64) -> Manifest {
         catalogs: vec![layer(5), layer(7)],
         documents: 11,
         format: FORMAT,
+        lacking: false,
     }
 }
 
@@ -82,7 +83,8 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
         let encoder = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.draw().to_le_bytes()));
         let documents = seeded.draw();
         let source = seeded.words(3);
-        let made = Manifest { number, source, next, encoder, segments, catalogs, documents, format: FORMAT };
+        let lacking = seeded.below(2) == 0;
+        let made = Manifest { number, source, next, encoder, segments, catalogs, documents, format: FORMAT, lacking };
         assert_eq!(Manifest::decode(&made.encode())?, made);
     }
     let names =
@@ -201,6 +203,7 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
             .collect(),
         documents: number,
         format: FORMAT,
+        lacking: false,
     };
     let step = |store: &Memory, number: u64| -> Result<(), Failure> {
         let id = number.saturating_mul(10);
@@ -322,5 +325,19 @@ fn a_manifest_of_another_format_is_read_as_its_head_alone() -> Tested {
         assert_eq!(Manifest::decode(&other.encode())?, head, "format {format}");
     }
     assert_eq!(Manifest::decode(&manifest(8).encode())?, manifest(8));
+    Ok(())
+}
+
+#[test]
+fn a_manifest_says_whether_the_store_lacks_what_a_damaged_file_held() -> Tested {
+    let whole = manifest(4);
+    let lacking = Manifest { lacking: true, ..manifest(4) };
+    assert_eq!(Manifest::decode(&lacking.encode())?, lacking);
+    assert_ne!(lacking.encode(), whole.encode());
+    let written = whole.encode();
+    let body = written.get(..written.len().saturating_sub(9)).ok_or("a body")?;
+    let mut earlier = body.to_vec();
+    earlier.extend_from_slice(&sift_core::hash::checksum(body).to_le_bytes());
+    assert_eq!(Manifest::decode(&earlier)?, whole);
     Ok(())
 }

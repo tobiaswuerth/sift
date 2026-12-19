@@ -6,6 +6,7 @@ use sift_index::scan::covered;
 use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_search::answer::{Answer, Form, Lines, Request, Scope};
 use sift_search::fields::fields;
+use sift_search::lack::lack;
 use sift_search::read::{Excerpt, read};
 use sift_search::search;
 
@@ -181,7 +182,7 @@ impl Handling<'_> {
         let snapshot = scope.collection.snapshot();
         let parts = snapshot.parts();
         let (fields, fault) = match fields(scope.collection.patient(), &snapshot) {
-            Ok(fields) => (fields, None),
+            Ok(fields) => (fields, lack(&snapshot)),
             Err(failure) => (Vec::new(), Some(failure.to_string())),
         };
         Described {

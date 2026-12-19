@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::rows::RowSet;
@@ -14,6 +15,8 @@ use sift_store::manifest::{
     Attached, Buried, FORMAT, Layered, Manifest, Segment, catalog_name, dead_name, lex_name, vector_name,
 };
 use sift_store::publish::publish;
+use sift_testkit::clock::Ticking;
+use sift_testkit::memory::Memory;
 
 use crate::rig::{FOLDER, Rig, Tested, lex_path, raw, segment, text_path};
 use crate::vectors::vectored;
@@ -141,7 +144,9 @@ fn a_state_with_a_damaged_or_mismatched_file_is_refused() -> Tested {
     let lex = lex_path(first.id);
     let size = usize::try_from(rig.files.length(&lex)?)?;
     rig.files.damage(&lex, size - 5);
-    assert_eq!(rig.collection().err(), Some(Failure::Damaged(PathBuf::from(&lex))));
+    let opened = rig.collection()?.snapshot();
+    assert_eq!(opened.damaged(), [Failure::Damaged(PathBuf::from(&lex))]);
+    assert_eq!((opened.parts().len(), opened.manifest().segments.len(), opened.manifest().lacking), (0, 0, true));
     Ok(())
 }
 
@@ -184,8 +189,20 @@ fn files_placed_and_not_published_are_discarded_only_when_named() -> Tested {
     Ok(())
 }
 
+fn swap(rig: &Rig, kept: &Path, taken: &Path) -> Result<Vec<u8>, Failure> {
+    let before = rig.io().whole(kept)?;
+    rig.files.remove(kept)?;
+    rig.files.write(kept, &rig.io().whole(taken)?)?;
+    Ok(before)
+}
+
+fn restore(rig: &Rig, kept: &Path, before: &[u8]) -> Result<(), Failure> {
+    rig.files.remove(kept)?;
+    rig.files.write(kept, before)
+}
+
 #[test]
-fn a_file_swapped_for_another_segments_file_of_its_kind_is_refused_as_damaged() -> Tested {
+fn a_file_swapped_for_another_segments_or_gone_costs_only_its_segment() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;
     let (one, other) = (segment(&collection, &["alpha"])?, segment(&collection, &["beta"])?);
@@ -193,19 +210,24 @@ fn a_file_swapped_for_another_segments_file_of_its_kind_is_refused_as_damaged() 
     drop(collection);
     for path in [text_path, lex_path] {
         let (kept, taken) = (path(one.id), path(other.id));
-        let before = rig.io().whole(&kept)?;
+        let before = swap(&rig, &kept, &taken)?;
+        let swapped = rig.collection()?.snapshot();
+        assert_eq!(swapped.damaged(), [Failure::Damaged(kept.clone())]);
+        assert_eq!((swapped.manifest().segments.clone(), swapped.manifest().lacking), (vec![other.clone()], true));
+        assert_eq!(swapped.parts().iter().map(|part| part.opened.id).collect::<Vec<u64>>(), [other.id]);
         rig.files.remove(&kept)?;
-        rig.files.write(&kept, &rig.io().whole(&taken)?)?;
-        assert_eq!(rig.collection().err(), Some(Failure::Damaged(kept.clone())));
-        rig.files.remove(&kept)?;
+        let gone = rig.collection()?.snapshot();
+        assert_eq!(gone.damaged(), [Failure::Missing(kept.clone())]);
+        assert_eq!(gone.manifest().segments.as_slice(), std::slice::from_ref(&other));
         rig.files.write(&kept, &before)?;
     }
-    assert_eq!(rig.collection()?.snapshot().parts().len(), 2);
+    let whole = rig.collection()?.snapshot();
+    assert_eq!((whole.parts().len(), whole.damaged().len(), whole.manifest().lacking), (2, 0, false));
     Ok(())
 }
 
 #[test]
-fn a_vector_or_dead_rows_file_swapped_for_another_segments_is_refused_as_damaged() -> Tested {
+fn a_damaged_dead_rows_file_costs_its_segment_and_a_damaged_vector_file_only_itself() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;
     let files = collection.files();
@@ -221,21 +243,69 @@ fn a_vector_or_dead_rows_file_swapped_for_another_segments_is_refused_as_damaged
         let attached = files.place(&vector_name(segment.id, 6), &vectored(0, 8, &[vec![value; 8]]))?;
         segment.parts.push(Attached { id: 6, first: 0, rows: 1, imprint: attached });
     }
-    let ids: Vec<u64> = segments.iter().map(|segment| segment.id).collect();
+    let [one, other] = segments.as_slice() else { return Err("two segments".into()) };
+    let (one, other) = (one.clone(), other.clone());
     collection.turn().publish(Manifest { segments, ..Manifest::default() })?;
     drop(collection);
-    let [one, other] = ids.as_slice() else { return Err("two segments".into()) };
     let folder = Path::new(FOLDER);
-    for name in [|id: u64| dead_name(id, 5), |id: u64| vector_name(id, 6)] {
-        let (kept, taken) = (folder.join(name(*one)), folder.join(name(*other)));
-        let before = rig.io().whole(&kept)?;
-        rig.files.remove(&kept)?;
-        rig.files.write(&kept, &rig.io().whole(&taken)?)?;
-        assert_eq!(rig.collection().err(), Some(Failure::Damaged(kept.clone())));
-        rig.files.remove(&kept)?;
-        rig.files.write(&kept, &before)?;
-    }
-    assert_eq!(rig.collection()?.snapshot().parts().len(), 2);
+    let (kept, taken) = (folder.join(dead_name(one.id, 5)), folder.join(dead_name(other.id, 5)));
+    let before = swap(&rig, &kept, &taken)?;
+    let without = rig.collection()?.snapshot();
+    assert_eq!(without.damaged(), [Failure::Damaged(kept.clone())]);
+    assert_eq!((without.manifest().segments.clone(), without.manifest().lacking), (vec![other.clone()], true));
+    restore(&rig, &kept, &before)?;
+    let (own, lent) = (folder.join(vector_name(one.id, 6)), folder.join(vector_name(other.id, 6)));
+    let earlier = swap(&rig, &own, &lent)?;
+    let bare = rig.collection()?.snapshot();
+    assert_eq!(bare.damaged(), [Failure::Damaged(own.clone())]);
+    let stripped = Segment { parts: Vec::new(), ..one };
+    assert_eq!(bare.manifest().segments, [stripped, other.clone()]);
+    assert!(!bare.manifest().lacking);
+    let held: Vec<usize> = bare.parts().iter().map(|part| part.vectors.len()).collect();
+    assert_eq!(held, [0, 1]);
+    restore(&rig, &own, &earlier)?;
+    let whole = rig.collection()?.snapshot();
+    assert_eq!(
+        (whole.parts().len(), whole.damaged().len(), whole.manifest().segments.clone()),
+        (2, 0, vec![one, other])
+    );
+    Ok(())
+}
+
+#[test]
+fn a_damaged_catalog_layer_leaves_the_segments_and_an_empty_catalog() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let (first, published) = published(&collection)?;
+    let counted = collection.turn().publish(Manifest { documents: 3, ..published.manifest().clone() })?;
+    let layer = counted.manifest().catalogs.first().map(|layer| layer.id).ok_or("a layer")?;
+    assert_eq!(counted.manifest().documents, 3);
+    drop((collection, published, counted));
+    let path = Path::new(FOLDER).join(catalog_name(layer));
+    let size = usize::try_from(rig.files.length(&path)?)?;
+    rig.files.damage(&path, size.saturating_sub(5));
+    let opened = rig.collection()?.snapshot();
+    assert_eq!(opened.damaged(), [Failure::Damaged(path)]);
+    assert_eq!((opened.manifest().segments.clone(), opened.parts().len()), (vec![first], 1));
+    assert_eq!(
+        (opened.manifest().catalogs.len(), opened.manifest().documents, opened.manifest().lacking),
+        (0, 0, true)
+    );
+    assert_eq!(opened.catalog().layers().len(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_read_that_runs_late_refuses_the_opening_instead_of_costing_a_segment() -> Tested {
+    let ticking = Arc::new(Ticking::default());
+    let timing: Arc<dyn Clock> = Arc::<Ticking>::clone(&ticking);
+    let rig = Rig::over(Arc::new(Memory::new(timing)));
+    let collection = rig.collection()?;
+    let first = segment(&collection, &["alpha"])?;
+    collection.turn().publish(Manifest { segments: vec![first], ..Manifest::default() })?;
+    drop(collection);
+    ticking.tick(Duration::from_secs(3600));
+    assert!(matches!(rig.collection().err(), Some(Failure::Late(_))));
     Ok(())
 }
 
