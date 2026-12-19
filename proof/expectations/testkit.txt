@@ -50,10 +50,11 @@ a32a119196c4554e8a405082940aba17 src/memory.rs::Appended::seal
 c4fbae4dc36838b677c55a0e9f86e830 src/memory.rs::Faults::crash_at
 b38902c46e504daa445d98a00b057360 src/memory.rs::Faults::crashed
 34625bd748dba51c8edc8f3c77c85dd1 src/memory.rs::Faults::damage
+9f8e1fed4b13327348f5bb760532b5b8 src/memory.rs::Faults::lose_unsettled_on_restart
 739bb6c4c4773a13ca72186b31ca25c8 src/memory.rs::Faults::paths
 dd27d09f80847187bda123c76252b890 src/memory.rs::Faults::reads
 0c999fc57ab02baf6c2b8879b847858c src/memory.rs::Faults::refuse_at
-a1f30807605a52b03f231aaedbb77f73 src/memory.rs::Faults::restarted
+0f0ef2005ea56606fd54cdeb90bd35be src/memory.rs::Faults::restarted
 9adacdb1d06cc40e4d403376481647ae src/memory.rs::Faults::unwind_on_read
 3bc36d9fc4b87f2266836538476cffc4 src/memory.rs::Memory::create
 c26416859e0140ddff15b5ad9492d55a src/memory.rs::Memory::erase
@@ -64,8 +65,9 @@ f0861a9efa456b294ae00c9624973bde src/memory.rs::Memory::link
 f049a91a10da30c51e2c76465fb5aa95 src/memory.rs::Memory::read
 30848277e6166de2186d7a2a9dee87a7 src/memory.rs::Memory::remove
 bb721f6677ccb56224cb9717ccffb654 src/memory.rs::Memory::rename
-00cb6ee069c516dfc9e23238737c5784 src/memory.rs::Memory::settle
+35b75e7bd6ca314434200b7673338d22 src/memory.rs::Memory::settle
 f5c33f7b42588f9b48090426456e624e src/memory.rs::Memory::write
+f5eb3813173fe74017ee25b33e776192 src/memory.rs::MemoryState::settle
 8d7226556499d13385206f1aba2f47bb src/memory.rs::MemoryState::tripped
 e8bfab556b33ef8aa0a2816e26ce2235 src/memory.rs::alive
 7a05728591a7a0c6456e9db46eb0d127 src/memory.rs::change
@@ -156,6 +158,9 @@ ded4ff18cb52219960fefd8af10b7909 tests/suite/encoder.rs::cosine
 9ed754c47712d3402687d01c06c52437 tests/suite/encoder.rs::vector
 dcd803f449d227c8987bfedbe2a33022 tests/suite/encoder.rs::words_are_ids_without_case_or_punctuation_and_an_alias_shares_the_id_of_its_word
 831206715a3b5ea51b45fb33b0310d76 tests/suite/fakes.rs::a_change_the_files_refuse_fails_once_and_leaves_the_file_as_it_was
+01c6417de678d59d26cd1ebddc76d8da tests/suite/fakes.rs::a_restart_keeps_everything_unless_told_to_lose_what_was_not_settled
+65c5b42cb674f356e760f935079bdb64 tests/suite/fakes.rs::a_restart_that_loses_what_was_not_settled_keeps_only_settled_names_and_bytes
+81a14e9b17eb98bc50fcb3cb75054b7f tests/suite/fakes.rs::a_settled_removal_is_lost_only_until_its_folder_is_settled
 d08278ac6447d08c042cc59af76986a9 tests/suite/fakes.rs::a_tree_lists_and_reads_what_was_put_in
 8af240bf9dce57d2b9f19190ade93c0f tests/suite/fakes.rs::behaves
 c27a39a7ea3eeac7df8799bf70648310 tests/suite/fakes.rs::erases

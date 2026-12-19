@@ -296,3 +296,37 @@ fn a_file_is_checked_in_runs_so_that_only_one_run_of_it_is_held_at_once() -> Tes
     assert_eq!(files.faults.reads().saturating_sub(opened), opening.saturating_add(2));
     Ok(())
 }
+
+#[test]
+fn blocks_not_cached_are_fetched_in_runs_that_stop_at_a_cached_block() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(64 << 20);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let path = Path::new("store/one");
+    let big = big();
+    files.write(path, &packed(&[Tagged { tag: "big", bytes: &big }]).bytes)?;
+    let container = Container::open(io, path)?;
+    assert_eq!(
+        container.read(io, "big", BLOCK..BLOCK.saturating_add(1))?,
+        big.get(usize::try_from(BLOCK)?..=usize::try_from(BLOCK)?).unwrap_or_default()
+    );
+    let before = files.faults.reads();
+    assert_eq!(container.whole(io, "big")?, big);
+    assert_eq!(files.faults.reads() - before, 2);
+    Ok(())
+}
+
+#[test]
+fn a_section_of_more_than_one_run_of_blocks_is_fetched_in_runs() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let path = Path::new("store/one");
+    let long: Vec<u8> = (0..=BLOCK * 128).map(|place| u8::try_from(place % 241).unwrap_or(0)).collect();
+    files.write(path, &packed(&[Tagged { tag: "long", bytes: &long }]).bytes)?;
+    let container = Container::open(io, path)?;
+    let before = files.faults.reads();
+    assert_eq!(container.whole(io, "long")?, long);
+    assert_eq!(files.faults.reads() - before, 2);
+    Ok(())
+}

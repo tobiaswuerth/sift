@@ -16,6 +16,8 @@ struct Trip {
 #[derive(Default)]
 struct MemoryState {
     files: BTreeMap<PathBuf, Vec<u8>>,
+    settled: BTreeMap<PathBuf, Vec<u8>>,
+    lossy: bool,
     changes: u64,
     crash_at: Option<u64>,
     refuse_at: Option<u64>,
@@ -24,6 +26,12 @@ struct MemoryState {
     unwinding: Option<Trip>,
 }
 impl MemoryState {
+    fn settle(&mut self, folder: &Path) {
+        self.settled.retain(|path, _| path.parent() != Some(folder));
+        let inside = self.files.iter().filter(|(path, _)| path.parent() == Some(folder));
+        self.settled.extend(inside.map(|(path, bytes)| (path.clone(), bytes.clone())));
+    }
+
     fn tripped(&mut self, path: &Path) -> Option<String> {
         let trip = self.unwinding.as_mut().filter(|trip| path.to_string_lossy().contains(trip.name.as_str()))?;
         if trip.after > 0 {
@@ -77,10 +85,17 @@ impl Faults {
         locked(&self.state).reads
     }
 
+    pub fn lose_unsettled_on_restart(&self) {
+        locked(&self.state).lossy = true;
+    }
+
     #[must_use]
     pub fn restarted(&self) -> Memory {
-        let files = locked(&self.state).files.clone();
-        let state = Arc::new(Mutex::new(MemoryState { files, ..MemoryState::default() }));
+        let old = locked(&self.state);
+        let files = if old.lossy { old.settled.clone() } else { old.files.clone() };
+        let fresh = MemoryState { settled: files.clone(), files, lossy: old.lossy, ..MemoryState::default() };
+        drop(old);
+        let state = Arc::new(Mutex::new(fresh));
         Memory { faults: Self { state, clock: Arc::clone(&self.clock) } }
     }
 
@@ -216,7 +231,9 @@ impl Files for Memory {
     }
 
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
-        change(&self.faults.state, folder).map(|_| ())
+        let mut state = change(&self.faults.state, folder)?;
+        state.settle(folder);
+        Ok(())
     }
 
     fn erase(&self, folder: &Path) -> Result<(), Failure> {
