@@ -141,6 +141,51 @@ pub const EXCUSED: &[Excused] = &[
                  instead of the stored lookup, which answers the same (the content is already stored) inside \
                  the same run, and the claim dies with the run",
     },
+    Excused {
+        package: "crates/search",
+        key: "src/rank.rs unscored",
+        hash: "86253eb972d53fb22200680ff44a9e4a",
+        mutant: "replace unscored -> Vec<Vec<f32>> with vec![]",
+        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
+                 one immutable snapshot, and with no pair every list is empty so the answer has no hits \
+                 whatever placeholder list is returned",
+    },
+    Excused {
+        package: "crates/search",
+        key: "src/rank.rs unscored",
+        hash: "86253eb972d53fb22200680ff44a9e4a",
+        mutant: "replace unscored -> Vec<Vec<f32>> with vec![vec![]]",
+        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
+                 one immutable snapshot, and with no pair every list is empty so the answer has no hits \
+                 whatever placeholder list is returned",
+    },
+    Excused {
+        package: "crates/search",
+        key: "src/rank.rs unscored",
+        hash: "86253eb972d53fb22200680ff44a9e4a",
+        mutant: "replace unscored -> Vec<Vec<f32>> with vec![vec![0.0]]",
+        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
+                 one immutable snapshot, and a placeholder score of zero is never read: blending leaves a \
+                 list with fewer than two scores in its order",
+    },
+    Excused {
+        package: "crates/search",
+        key: "src/rank.rs unscored",
+        hash: "86253eb972d53fb22200680ff44a9e4a",
+        mutant: "replace unscored -> Vec<Vec<f32>> with vec![vec![1.0]]",
+        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
+                 one immutable snapshot, and a placeholder score of one is never read: blending leaves a \
+                 list with fewer than two scores in its order",
+    },
+    Excused {
+        package: "crates/search",
+        key: "src/rank.rs unscored",
+        hash: "86253eb972d53fb22200680ff44a9e4a",
+        mutant: "replace unscored -> Vec<Vec<f32>> with vec![vec![-1.0]]",
+        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
+                 one immutable snapshot, and a placeholder score of minus one is never read: blending \
+                 leaves a list with fewer than two scores in its order",
+    },
 ];
 
 pub const TABLE: &str = "xtask/src/excused.rs";

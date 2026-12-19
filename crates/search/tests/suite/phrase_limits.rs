@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fmt::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -151,6 +152,48 @@ fn a_prefix_that_is_also_a_word_of_the_query_is_searched_once() -> Tested {
     let both = kit.search("network net*", 1_000_000)?;
     assert_eq!(both.hits.len(), 1);
     assert!(both.hits.iter().all(|hit| hit.text.contains("network") && hit.text.contains("netware")));
+    Ok(())
+}
+
+#[test]
+fn more_than_two_hundred_hits_keep_the_best_from_every_segment() -> Tested {
+    let kit = Kit::new()?;
+    for number in 0..220 {
+        kit.tree.put(&format!("low-{number:03}.md"), &format!("zebra doc{number}"));
+    }
+    big_segment(&kit, 250)?;
+    kit.tree.put("z-high.md", "zebra zebra zebra zebra");
+    big_segment(&kit, 250)?;
+    assert_eq!(kit.collection.snapshot().parts().len(), 2);
+    let answer = kit.search("zebra", 1_000_000)?;
+    assert_eq!(answer.hits.len(), 200);
+    assert_eq!(answer.hits.first().map(|hit| hit.at.as_str()), Some("kit/z-high.md:1-1"));
+    Ok(())
+}
+
+fn spelled(mut number: usize) -> String {
+    let mut made = String::new();
+    for _ in 0..4 {
+        let digit = u8::try_from(number % 26).unwrap_or(0);
+        made.push(char::from(b'a'.saturating_add(digit)));
+        number /= 26;
+    }
+    made
+}
+
+#[test]
+fn a_quoted_phrase_is_not_named_absent_when_the_query_has_a_hit() -> Tested {
+    let kit = Kit::new()?;
+    let mut rows = String::new();
+    for number in 0..20_000 {
+        writeln!(rows, "{{\"id\": \"r{number:05}\", \"text\": \"{} beta alpha\"}}", spelled(number))?;
+    }
+    writeln!(rows, "{{\"id\": \"z\", \"text\": \"alpha beta zzz\"}}")?;
+    kit.tree.put("rows.jsonl", &rows);
+    big_segment(&kit, 20_002)?;
+    let answer = kit.search("\"alpha beta\" zzz", 1_000_000)?;
+    assert_eq!(answer.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), ["kit/rows.jsonl#z:1-1"]);
+    assert_eq!(answer.absent, []);
     Ok(())
 }
 
