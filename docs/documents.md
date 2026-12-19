@@ -49,5 +49,6 @@ proved and builds it anew in the model worker on TensorRT.
 2. Pages and addresses: every block keeps its page, hits name it.
 3. The model screen, then scans, tables, formulas, figures on TensorRT.
 
-Open, for the owner: which mail and archive formats (`.eml`, `.msg`, `.pst`, `.zip`); whether a PDF library in C++
-may be a dependency, as the readers in pure Rust are weaker.
+Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst` and not `.zip`; the PDF library
+in C++ is used as a pinned binary that the convert worker alone loads at run time, since the readers in pure Rust
+are weaker; the convert worker runs under a memory cap set by the crate that starts processes.

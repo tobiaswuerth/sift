@@ -121,22 +121,23 @@ one, and leave a file more consistent than you found it.
 
 ## Working from the issues
 
-What is left to do is the open issues of the project's repository on GitHub, in milestones 0 to 10. An issue's
-title begins with its id (M2.05); its body gives the goal, the decided design, the tests to write first and when
-it is done, and names the issues it comes after.
+What is left to do is the open issues of the project's repository on GitHub, in milestones named after the steps
+of `docs/status.md`. An issue's title begins with its id (M2.05); its body gives the goal, where the code lies,
+the change, the tests to write first and when it is done, and names the issues it comes after.
 
 - **Order:** take an issue of the earliest milestone whose predecessors are closed. Issues without open
   predecessors run side by side when they touch different crates.
 - **Roles:** the session that works an issue is the reviewer of this file: it alone records (`cargo xtask api`,
   `sign`, `seal`, `adopt`, `prove`, `attest`), commits, pushes and merges. It hands an issue, or one part of it,
-  to a sub-agent in a worktree on the least model that does it well (the issue's tier label), checks what comes
-  back and rewrites what falls short. Sub-agents never commit.
+  to a sub-agent in a worktree on the least model that does it well (the issue says a weak, a medium or a strong
+  model), checks what comes back and rewrites what falls short. Sub-agents never commit.
 - **Landing:** one branch per issue, named by its id and cut from v4; one pull request into v4 that closes the
   issue and says the scenarios, what changed, the commands run with their last lines and what is unverified.
-  The reviewer merges it once the required check is green and it has read the whole diff.
-- **Waiting for the owner:** an issue labelled as a decision or as needing the owner waits for the owner's
-  answer in that issue; nothing in it is assumed. A new dependency is proposed there with its licence, its last
-  release and who maintains it, unless the issue says the owner has decided.
+  The reviewer merges it once the bar has passed on its last commit and it has read the whole diff.
+- **Waiting for the owner:** an issue labelled as needing the owner says what it needs (a dependency, a
+  download, a copy of data) and waits for the owner's answer in that issue; nothing in it is assumed. A new
+  dependency is proposed there with its licence, its last release and who maintains it, unless the issue says
+  the owner has decided.
 - **What is found on the way** (a defect, a gap, a number that misses its bar) becomes an issue of its own in
   the milestone where it belongs. `docs/status.md` keeps progress, proof and decisions; the issues keep what is
   owed.
@@ -150,11 +151,18 @@ By the owner unless marked otherwise.
 
 - 2026-12-17: remote workers and remote collections stay; no graphical interface.
 - 2026-12-19: sift 4 lives in the sift repository on GitHub as the public branch v4, beside sift 3 on its
-  default branch. The decision of 2026-12-17 for a local repository without CI ends: CI runs the gate, and an
-  advisory audit runs on a schedule (milestone 0).
-- 2026-12-19: a finished issue lands by a pull request into v4 that the reviewer merges once the required check
-  is green and it has read the diff. Never into the default branch, no force push, and no tag or release without
-  the owner.
+  default branch. There is no CI for the time being: the gate runs on the developer's machine. CI, also for
+  macOS, and the scheduled advisory audit come later.
+- 2026-12-19: a finished issue lands by a pull request into v4 that the reviewer merges once the bar has passed
+  and it has read the diff. Never into the default branch, no force push, and no tag or release without the
+  owner.
+- 2026-12-19: a model becomes a package through a packer written in Rust, a command of the model worker's
+  program, which writes the graph from the published weights; no Python anywhere. The engine for full speed is
+  built by TensorRT's own command-line builder.
+- 2026-12-19: PDF files are read by the established C++ library as a pinned binary, loaded at run time by the
+  convert worker only; mail is read as `.eml` and `.msg`; the module that starts processes moves, with its one
+  `unsafe` block, into a crate of its own below `encode`, so that the engine can start a worker under a memory
+  cap.
 - 2026-12-19: the gate gets ONNX Runtime 1.32.0, the CPU build, from Microsoft's own release: the archives for
   Windows x64 and Linux x64, pinned by checksum as a tool, unpacked outside the repository and named to the
   tests by the environment variable the binding crate reads.
