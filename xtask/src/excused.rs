@@ -10,6 +10,15 @@ pub struct Excused {
 
 pub const EXCUSED: &[Excused] = &[
     Excused {
+        package: "crates/sched",
+        key: "src/pool.rs work",
+        hash: "45b3f3b8b89780c70972992926d87f67",
+        mutant: "replace && with || in work",
+        reason: "the guard keeps a thread from napping when work arrived between its last look and the lock it \
+                 naps under; without it that work waits for the nap to end, which only a test that controls \
+                 the moment between two statements could show, and no public interface offers one",
+    },
+    Excused {
         package: "crates/search",
         key: "src/expand.rs nearest",
         hash: "db190ce8e8d3ccf281cfccc2d9b753c9",

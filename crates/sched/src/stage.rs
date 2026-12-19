@@ -122,7 +122,7 @@ fn nearest<T>(queue: &mut VecDeque<Unit<T>>, fits: Fits<'_, T>) -> Vec<Unit<T>> 
     let mut held: Vec<Option<Unit<T>>> = queue.drain(..).map(Some).collect();
     let mut order: Vec<(u64, usize)> =
         held.iter().flatten().zip(0..).map(|(unit, age)| (unit.weight.abs_diff(anchor), age)).collect();
-    order.sort_unstable_by_key(|(distance, age)| (*age > 0, *distance, *age));
+    order.sort_unstable_by_key(|(distance, age)| (*distance, *age));
     let mut taken = Vec::new();
     for (_, age) in order {
         let Some(slot) = held.get_mut(age) else { break };

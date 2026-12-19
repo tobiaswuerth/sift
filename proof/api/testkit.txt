@@ -1,4 +1,6 @@
 crate::clock mod
+crate::clock::Counting struct
+crate::clock::Counting::reads fn reads (& self) -> u64
 crate::clock::Still struct
 crate::clock::Still::advance fn advance (& self , span : Duration)
 crate::clock::Ticking struct
