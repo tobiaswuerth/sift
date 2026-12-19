@@ -163,3 +163,50 @@ fn a_body_that_is_no_message_names_the_cause() -> Tested {
     assert_eq!(error.to_string(), "a message arrived damaged: the bytes end early or hold a value out of range");
     Ok(())
 }
+
+struct Interrupting {
+    wire: Vec<u8>,
+    at: usize,
+    interrupted: bool,
+}
+
+impl io::Read for Interrupting {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if !self.interrupted && self.at == 4 {
+            self.interrupted = true;
+            return Err(io::Error::from(ErrorKind::Interrupted));
+        }
+        let left = self.wire.get(self.at..).unwrap_or_default();
+        let count = left.len().min(buf.len()).min(4);
+        buf.iter_mut().zip(left.iter().take(count)).for_each(|(slot, byte)| *slot = *byte);
+        self.at = self.at.saturating_add(count);
+        Ok(count)
+    }
+}
+
+#[test]
+fn a_read_interrupted_inside_a_frame_is_taken_up_again() -> Tested {
+    let mut from = Interrupting { wire: sent(&sample())?, at: 0, interrupted: false };
+    let received = receive(&mut from)?;
+    assert_eq!((received, from.interrupted), (Some(sample()), true));
+    Ok(())
+}
+
+#[test]
+fn a_message_larger_than_the_limit_is_refused_before_anything_is_written() {
+    let large = Message::Failed { id: 1, reason: "x".repeat(usize::try_from(MOST_MESSAGE).unwrap_or(usize::MAX)) };
+    let mut wire = Vec::new();
+    let refused = send(&mut wire, &large).err().map(|error| error.kind());
+    assert_eq!((refused, wire.len()), (Some(ErrorKind::InvalidInput), 0));
+}
+
+#[test]
+fn a_message_of_exactly_the_limit_is_sent() -> Tested {
+    let most = usize::try_from(MOST_MESSAGE)?;
+    let frame = 6;
+    let exact = Message::Failed { id: 1, reason: "x".repeat(most - frame) };
+    let mut wire = Vec::new();
+    send(&mut wire, &exact)?;
+    assert_eq!(wire.len(), most + 16);
+    Ok(())
+}

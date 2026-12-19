@@ -186,3 +186,21 @@ fn leases_of_mixed_weights_hold_units_of_like_weight_and_always_the_oldest() -> 
     assert!(slots * 100 <= real * 105, "{slots} slots computed for {real} real ones");
     Ok(())
 }
+
+#[test]
+fn a_stage_that_is_not_leased_refuses_a_lease_at_once_rather_than_after_its_patience() -> Tested {
+    let pool = Pool::start(0, Arc::new(Still::default()))?;
+    let chain = chain(&pool, &Arc::new(Mutex::new(Vec::new())), 100);
+    chain.feed(1, 5, 1);
+    assert_eq!(chain.lease(1, Duration::from_secs(30), &within(100)).map(|lease| items(lease.units())), None);
+    Ok(())
+}
+
+#[test]
+fn a_dropped_pool_lets_go_of_the_chains_it_was_never_asked_to_release() -> Tested {
+    let pool = Pool::start(2, Arc::new(Still::default()))?;
+    let chain = chain(&pool, &Arc::new(Mutex::new(Vec::new())), 100);
+    drop(pool);
+    assert_eq!(Arc::strong_count(&chain), 1);
+    Ok(())
+}

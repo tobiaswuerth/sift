@@ -63,3 +63,12 @@ fn a_star_may_only_end_a_prefix() {
     let told = Refused::Prefix("a-b*".to_owned()).to_string();
     assert_eq!(told, "`a-b*` is no prefix sift can search: write at least 2 letters or digits and end them with one *");
 }
+
+#[test]
+fn a_word_of_several_words_cannot_be_left_out() {
+    use sift_core::query::Refused;
+    let refused = |text: &str| parsed(text).map(|query| query.unwanted).err();
+    assert_eq!(refused("cats -red-fox"), Some(Refused::Left("-red-fox".to_owned())));
+    assert_eq!(refused("cats NOT red-fox"), Some(Refused::Left("red-fox".to_owned())));
+    assert_eq!(parsed("cats -snake_case").map(|query| query.unwanted), Ok(vec!["snake_case".to_owned()]));
+}

@@ -110,8 +110,10 @@ impl<T: Send> Chain<T> {
 
     #[must_use]
     pub fn lease(self: &Arc<Self>, place: usize, patience: Duration, fits: Fits<'_, T>) -> Option<Lease<T>> {
-        let leased = self.specs.get(place).is_some_and(|spec| matches!(spec.by, By::Lease));
-        let open = leased && !self.lanes.paused();
+        if !self.specs.get(place).is_some_and(|spec| matches!(spec.by, By::Lease)) {
+            return None;
+        }
+        let open = !self.lanes.paused();
         let mut stages = self.lanes.stages();
         if !(open && stages.ready(place)) {
             stages = self.lanes.hold(stages, patience);

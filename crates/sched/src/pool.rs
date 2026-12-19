@@ -93,6 +93,9 @@ impl Pool {
 impl Drop for Pool {
     fn drop(&mut self) {
         self.signal.stop();
+        let mut state = locked(&self.signal.state);
+        state.bulk.clear();
+        state.urgent.clear();
     }
 }
 

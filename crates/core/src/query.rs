@@ -108,7 +108,7 @@ fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
 }
 
 fn leave_out(query: &mut Query, token: &str, word: &str) -> Result<(), Refused> {
-    if word.contains('*') {
+    if word.contains('*') || written(word).count() > 1 {
         return Err(Refused::Left(token.to_owned()));
     }
     query.unwanted.extend(terms(word).pop());

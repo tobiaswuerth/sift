@@ -1,6 +1,8 @@
+22db00953b688205 tests/suite/lease.rs::a_dropped_pool_lets_go_of_the_chains_it_was_never_asked_to_release
 2029f19b3e54f9ef tests/suite/lease.rs::a_halted_chain_drops_what_is_queued_and_takes_nothing_more
 d1291d8f5cfcf400 tests/suite/lease.rs::a_lease_given_back_after_a_halt_is_not_queued_again
 5f8ec403371cdb40 tests/suite/lease.rs::a_leased_stage_hands_its_units_in_order_to_whoever_takes_them
+01a068db0c1bd5e5 tests/suite/lease.rs::a_stage_that_is_not_leased_refuses_a_lease_at_once_rather_than_after_its_patience
 b588e0789aff3f55 tests/suite/lease.rs::a_waiting_taker_is_woken_by_new_work
 40516e7f8fb948fb tests/suite/lease.rs::chain
 2f35dd7fa751a04b tests/suite/lease.rs::items

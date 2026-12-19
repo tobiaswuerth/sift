@@ -27,6 +27,7 @@ f7a1cb8f49744a34 tests/suite/message.rs::rows
 2158b28bdda67d29 tests/suite/message.rs::text_that_is_not_utf8_is_rejected
 54da171d94af2b30 tests/suite/message.rs::trailing_bytes_are_rejected_for_every_kind
 fc0e26c5071290fe tests/suite/message.rs::truncated_bytes_are_rejected_at_every_cut
+c89ae15588172727 tests/suite/stream.rs::Interrupting::read
 fce8725e6de6843a tests/suite/stream.rs::Lying::read
 7fcd569ddc31c18b tests/suite/stream.rs::Refusing::flush
 70c6e9325ea76b63 tests/suite/stream.rs::Refusing::write
@@ -35,6 +36,9 @@ fbc8ea7e47f5f5df tests/suite/stream.rs::a_body_that_is_no_message_is_an_error_ev
 81f00cc844dab065 tests/suite/stream.rs::a_body_that_is_no_message_names_the_cause
 ab0cc44136fbddb1 tests/suite/stream.rs::a_damaged_body_or_checksum_is_an_error
 8ee8851c0e372c3b tests/suite/stream.rs::a_head_cut_off_anywhere_is_an_error_and_not_a_clean_end
+139de3cdd298adc2 tests/suite/stream.rs::a_message_larger_than_the_limit_is_refused_before_anything_is_written
+fd668de48f8eb9f7 tests/suite/stream.rs::a_message_of_exactly_the_limit_is_sent
+4247c36ed7579005 tests/suite/stream.rs::a_read_interrupted_inside_a_frame_is_taken_up_again
 fc64a6c27763e70a tests/suite/stream.rs::a_reader_claiming_more_bytes_than_it_was_given_is_refused
 6f235d052fc52bb5 tests/suite/stream.rs::a_whole_frame_with_a_fitting_checksum_is_received
 1070c216b37a5207 tests/suite/stream.rs::a_writer_that_fails_makes_the_send_fail

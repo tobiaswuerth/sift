@@ -71,13 +71,13 @@ impl Message {
                 writer.byte(KIND_VECTORS);
                 writer.number(*id);
                 writer.number(u64::from(*width));
-                floats(&mut writer, values);
+                write_floats(&mut writer, values);
             }
             Self::Rank { call, pairs } => write_call(&mut writer, KIND_RANK, *call, pairs),
             Self::Scores { id, values } => {
                 writer.byte(KIND_SCORES);
                 writer.number(*id);
-                floats(&mut writer, values);
+                write_floats(&mut writer, values);
             }
             Self::Failed { id, reason } => {
                 writer.byte(KIND_FAILED);
@@ -129,7 +129,7 @@ fn write_call(writer: &mut Writer, kind: u8, call: Ticket, rows: &[Vec<u32>]) {
     }
 }
 
-fn floats(writer: &mut Writer, values: &[f32]) {
+fn write_floats(writer: &mut Writer, values: &[f32]) {
     writer.number(wide(values.len()));
     let bytes: Vec<u8> = values.iter().flat_map(|value| value.to_le_bytes()).collect();
     writer.raw(&bytes);

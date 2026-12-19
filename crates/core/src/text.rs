@@ -160,9 +160,7 @@ pub fn headed(under: &[impl AsRef<str>], text: &str) -> String {
 
 #[must_use]
 pub fn key(read: &str) -> [u8; 16] {
-    let hash = crate::hash::ContentHash::of(read.as_bytes());
-    let (head, _) = hash.bytes().split_first_chunk::<16>().unwrap_or((&[0; 16], &[]));
-    *head
+    crate::hash::ContentHash::of(read.as_bytes()).short().to_le_bytes()
 }
 
 #[must_use]

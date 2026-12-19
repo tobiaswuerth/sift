@@ -56,6 +56,7 @@ pub fn filter(text: &str) -> Result<Filter, Unfiltered> {
 
 const OPERATORS: [&str; 6] = ["=", "!=", "<", "<=", ">", ">="];
 const OPERATOR_LETTERS: &str = "<>=!";
+const FLOAT_MARKS: &[u8] = b"+-.eE";
 
 fn tokens(text: &str) -> Result<Vec<Token>, Unfiltered> {
     let mut tokens = Vec::new();
@@ -247,11 +248,16 @@ fn ordered(held: &str, wanted: &str) -> Option<Ordering> {
     if let (Some(held), Some(wanted)) = (decimal(held), decimal(wanted)) {
         return Some(compared(&held, &wanted));
     }
-    match (held.parse::<f64>(), wanted.parse::<f64>()) {
-        (Ok(held), Ok(wanted)) => held.partial_cmp(&wanted),
+    match (float(held), float(wanted)) {
+        (Some(Ok(held)), Some(Ok(wanted))) => held.partial_cmp(&wanted),
         _ if dated(wanted) => Some(held.get(..wanted.len()).unwrap_or(held).cmp(wanted)),
         _ => Some(held.cmp(wanted)),
     }
+}
+
+fn float(text: &str) -> Option<Result<f64, std::num::ParseFloatError>> {
+    let written = text.bytes().all(|byte| byte.is_ascii_digit() || FLOAT_MARKS.contains(&byte));
+    written.then(|| text.parse::<f64>())
 }
 
 fn dated(value: &str) -> bool {

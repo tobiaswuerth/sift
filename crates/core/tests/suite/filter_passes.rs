@@ -189,3 +189,11 @@ fn decimals_of_any_length_compare_exactly() {
     assert_eq!(below("1e3", "999"), [false, false, true]);
     assert_eq!([".", "-", "+", ""].map(|held| passes(Op::Is, held, "0")), [false; 4]);
 }
+
+#[test]
+fn words_that_a_float_parser_takes_for_numbers_are_text() {
+    use sift_core::filter::{Op, passes};
+    let found = ["nan", "inf", "infinity", "NaN"].map(|held| passes(Op::Is, held, held));
+    assert_eq!(found, [true; 4]);
+    assert_eq!([passes(Op::Below, "inf", "nap"), passes(Op::Above, "1e3", "999.5")], [true, true]);
+}

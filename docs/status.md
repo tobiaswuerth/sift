@@ -132,6 +132,13 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
   led by zeros) broke it; both are now swept. A container's leading magic is not checked, which loses nothing, as
   every block and the footer carry checksums. The attack's syncs of 2,000 files, of 50 MB files, of two collections
   at once and of files changing meanwhile all came out whole.
+- Found by the review of the cleaned crates (2026-12-19) and left, each owed a test, then its fix or the owner's word:
+  a heading joins the passage after it past the most words, and a run of headings is bounded only by bytes (core
+  `passages`, a ranking change to measure before and after); a field key holding `=` makes the same term as
+  another key and value (core `fields`); a query of a megabyte is parsed in quadratic time before its words are
+  counted (core `query`); a message may announce as many rows as it has bytes, each an allocation (proto);
+  folders are not synced to disk on Windows, as the standard library offers no way (store `disk`); a spool that
+  goes on after a failed spill would pour only its tail, which no caller does, as each stops at the error.
 - sched's mutation leaves eight survivors that differ only in timing, how long a thread naps or a dropped pool
   waits, or in the machine's count of cores; telling them apart needs a hook into the pool's waits.
 - For the owner: the places that drop an error or wait without a deadline by design, to be listed in

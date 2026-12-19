@@ -40,6 +40,7 @@ a4aedde820edfdb5 tests/suite/filter_passes.rs::numbers_agree_with_a_model_for_ev
 5a28e49153b36ffe tests/suite/filter_passes.rs::text_compares_by_order_of_its_characters
 d6a126e120a7e62d tests/suite/filter_passes.rs::whole_numbers_compare_as_numbers_not_as_text
 bfd118ebef4985c4 tests/suite/filter_passes.rs::whole_numbers_past_the_precision_of_a_float_compare_exactly
+870794c071e95493 tests/suite/filter_passes.rs::words_that_a_float_parser_takes_for_numbers_are_text
 ffc7a4828c18b498 tests/suite/filter_passes.rs::written
 72dad6d1d681e0fa tests/suite/front_matter.rs::a_block_of_key_value_lines_gives_one_pair_each
 c885c49c6d2c0f78 tests/suite/front_matter.rs::a_bracketed_list_gives_one_pair_per_item_with_quotes_removed
@@ -100,6 +101,7 @@ c242287bdf743c0b tests/suite/query_plain.rs::a_left_out_word_and_the_or_word_are
 88a410995cc0811d tests/suite/query_plain.rs::a_prefix_needs_two_letters_before_its_star
 5c1adbd33bad3ebd tests/suite/query_plain.rs::a_prefix_stays_as_its_stem
 db578c97d43a3075 tests/suite/query_plain.rs::a_star_may_only_end_a_prefix
+ca357856f114d8e0 tests/suite/query_plain.rs::a_word_of_several_words_cannot_be_left_out
 22d57ce748cea5e0 tests/suite/query_plain.rs::every_operator_together_leaves_only_the_words
 0e353c64edec5718 tests/suite/query_plain.rs::only_a_single_whole_word_can_be_left_out
 87c8258bee96cee9 tests/suite/query_plain.rs::plain

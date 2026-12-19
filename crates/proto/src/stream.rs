@@ -1,7 +1,7 @@
 use std::io::{self, Read, Write};
 
 use sift_core::hash::checksum;
-use sift_core::num::{far, wide};
+use sift_core::num::wide;
 
 use crate::message::Message;
 
@@ -12,6 +12,10 @@ const CUT_OFF: &str = "a message was cut off";
 
 pub fn send(to: &mut dyn Write, message: &Message) -> io::Result<()> {
     let body = message.encode();
+    if wide(body.len()) > MOST_MESSAGE {
+        let said = format!("a message larger than {} MiB cannot be sent: send it in parts", MOST_MESSAGE >> 20);
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, said));
+    }
     to.write_all(&wide(body.len()).to_le_bytes())?;
     to.write_all(&checksum(&body).to_le_bytes())?;
     to.write_all(&body)?;
@@ -32,8 +36,11 @@ pub fn receive(from: &mut dyn Read) -> io::Result<Option<Message>> {
         let said = format!("a message larger than {} MiB was announced", MOST_MESSAGE >> 20);
         return Err(io::Error::new(io::ErrorKind::InvalidData, said));
     }
-    let mut body = vec![0_u8; far(length)];
-    from.read_exact(&mut body)?;
+    let mut body = Vec::new();
+    (&mut *from).take(length).read_to_end(&mut body)?;
+    if wide(body.len()) != length {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, CUT_OFF));
+    }
     if checksum(&body) != u64::from_le_bytes(sum) {
         return Err(io::Error::new(io::ErrorKind::InvalidData, DAMAGED));
     }
@@ -46,7 +53,10 @@ fn filled(from: &mut dyn Read, head: &mut [u8]) -> io::Result<bool> {
     let whole = head.len();
     let mut rest = head;
     while !rest.is_empty() {
-        let read = from.read(rest)?;
+        let read = match from.read(rest) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            read => read?,
+        };
         if read == 0 {
             return if rest.len() == whole {
                 Ok(false)
