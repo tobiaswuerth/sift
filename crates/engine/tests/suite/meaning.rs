@@ -7,7 +7,7 @@ use sift_engine::call::{Call, Syncing, Wait};
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, Reply, SyncPhase};
 use sift_testkit::clock::until;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::worker::Serving;
 
 use crate::rig::{
@@ -220,5 +220,31 @@ fn a_silent_worker_shows_the_model_loading_and_a_sync_asked_meanwhile_runs_again
     let seen = status(&engine)?;
     let last = seen.collections.first().and_then(|each| each.last.as_ref()).ok_or("a finished sync")?;
     assert!(last.fault.as_deref().is_some_and(|fault| fault.starts_with("meaning: ")), "{last:?}");
+    Ok(())
+}
+
+#[test]
+fn a_model_in_use_stays_loaded_past_the_idle_span_and_leaves_at_the_rest_after_its_work_is_done() -> Tested {
+    let kit = meant()?;
+    let paused = Fake::with("m", Manner { pausing_at: Some(0), ..Manner::default() });
+    let served = Serving::with(kit.front, "tok", paused)?;
+    kit.rig.serve(&format!("tok@{}", served.address))?;
+    let engine = Arc::new(kit.rig.engine()?);
+    sync(&engine, &[], Wait::Words)?;
+    modelled(&engine, |model| matches!(model, ModelStatus::Ready { .. }));
+    kit.rig.clock.advance(Duration::from_secs(301));
+    engine.rest();
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    served.resume();
+    settled(&engine);
+    kit.rig.clock.advance(Duration::from_secs(299));
+    engine.rest();
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    until(|| {
+        kit.rig.clock.advance(Duration::from_secs(300));
+        resting(&engine);
+        status(&engine).is_ok_and(|seen| seen.model == ModelStatus::Unloaded)
+    });
+    abandoned(engine);
     Ok(())
 }

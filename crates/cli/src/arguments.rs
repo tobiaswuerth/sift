@@ -77,6 +77,8 @@ pub(crate) enum Change {
     Ranker {
         #[arg(help = "The model folder: config.json, tokenizer.json, model.safetensors (none: leave ranking out)")]
         folder: Option<PathBuf>,
+        #[arg(long, help = "Run it on another machine's sift-model, as token@host:port")]
+        worker: Option<String>,
     },
     #[command(about = "Open a network door to this home for other machines, with a token")]
     Door {

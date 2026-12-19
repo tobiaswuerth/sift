@@ -17,6 +17,7 @@ use crate::fault::Fault;
 use crate::home::Home;
 use crate::model::{MODEL_LOADING, ModelSlot, Start};
 use crate::reply::Described;
+use crate::starter::Starter;
 
 const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
 const WORKER_ANSWER: Duration = Duration::from_mins(10);
@@ -51,8 +52,8 @@ impl Scoped {
 pub(crate) struct Setup {
     pub(crate) config: Config,
     pub(crate) local: BTreeMap<String, Result<Arc<Local>, Fault>>,
-    pub(crate) encoders: Arc<ModelSlot<dyn Encoder>>,
-    pub(crate) rankers: Arc<ModelSlot<dyn Ranker>>,
+    pub(crate) encoders: Option<Arc<ModelSlot<dyn Encoder>>>,
+    pub(crate) rankers: Option<Arc<ModelSlot<dyn Ranker>>>,
     pub(crate) tried: Moment,
 }
 
@@ -75,7 +76,13 @@ impl Starting {
 }
 
 impl Setup {
-    pub(crate) fn build(home: &Home, program: &Program, config: Config, before: Option<&Self>) -> Self {
+    pub(crate) fn build(
+        home: &Home,
+        program: &Program,
+        starter: &Starter,
+        config: Config,
+        before: Option<&Self>,
+    ) -> Self {
         let mut local = BTreeMap::new();
         for (name, _) in config.collections.iter().filter(|(_, origin)| origin.folder().is_some()) {
             let kept = before.and_then(|before| before.local.get(name)).filter(|held| held.is_ok());
@@ -89,28 +96,36 @@ impl Setup {
         let same =
             before.filter(|earlier| earlier.config.model == config.model && earlier.config.worker == config.worker);
         let encoders = match same {
-            Some(earlier) => Arc::clone(&earlier.encoders),
-            None => slot::<dyn Encoder>(home, starting(config.model.as_ref(), config.worker.as_ref()), |worker| {
-                Arc::new(worker)
-            }),
+            Some(earlier) => earlier.encoders.clone(),
+            None => {
+                slot::<dyn Encoder>(home, starter, starting(config.model.as_ref(), config.worker.as_ref()), |worker| {
+                    Arc::new(worker)
+                })
+            }
         };
-        let rankers = match before.filter(|earlier| earlier.config.ranker == config.ranker) {
-            Some(earlier) => Arc::clone(&earlier.rankers),
-            None => slot::<dyn Ranker>(home, starting(config.ranker.as_ref(), None), |worker| Arc::new(worker)),
+        let unchanged = |earlier: &&Self| {
+            earlier.config.ranker == config.ranker && earlier.config.ranker_worker == config.ranker_worker
+        };
+        let rankers = match before.filter(unchanged) {
+            Some(earlier) => earlier.rankers.clone(),
+            None => slot::<dyn Ranker>(
+                home,
+                starter,
+                starting(config.ranker.as_ref(), config.ranker_worker.as_ref()),
+                |worker| Arc::new(worker),
+            ),
         };
         Self { config, local, encoders, rankers, tried: home.clock.now() }
     }
 
     pub(crate) fn learned(&self, scopes: &[Scope]) -> Learned {
         let encoded = |scope: &Scope| scope.collection.snapshot().parts().iter().any(|part| !part.vectors.is_empty());
-        let meaning = if scopes.iter().any(encoded) {
-            self.encoders.offer()
-        } else if self.encoders.set() {
-            Offer::Unready(UNENCODED.to_owned())
-        } else {
-            Offer::Off
+        let meaning = match &self.encoders {
+            None => Offer::Off,
+            Some(slot) if scopes.iter().any(encoded) => slot.offer(),
+            Some(_) => Offer::Unready(UNENCODED.to_owned()),
         };
-        Learned { meaning, ranking: self.rankers.offer() }
+        Learned { meaning, ranking: self.rankers.as_ref().map_or(Offer::Off, ModelSlot::offer) }
     }
 
     pub(crate) fn scoped(&self, names: &[String]) -> Result<Scoped, Fault> {
@@ -160,11 +175,15 @@ impl Setup {
 
 fn slot<M: Running + ?Sized + 'static>(
     home: &Home,
+    starter: &Starter,
     starting: Option<Starting>,
     shared: fn(Worker) -> Arc<M>,
-) -> Arc<ModelSlot<M>> {
-    let start = starting.map(|starting| -> Start<M> { Arc::new(move || starting.start().map(shared)) });
-    ModelSlot::new(start, Arc::clone(&home.clock))
+) -> Option<Arc<ModelSlot<M>>> {
+    let slot = |ready: Starting| {
+        let start: Start<M> = Arc::new(move || ready.start().map(shared));
+        ModelSlot::new(start, Arc::clone(&home.clock), Arc::clone(starter))
+    };
+    starting.map(slot)
 }
 
 fn open(home: &Home, store: &Path) -> Result<Local, Fault> {

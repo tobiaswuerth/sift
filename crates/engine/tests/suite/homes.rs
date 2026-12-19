@@ -14,6 +14,7 @@ fn full() -> Result<Config, Fault> {
         model: Some(PathBuf::from("models/small")),
         worker: Some(WorkerAt::parse("tok@127.0.0.1:4000")?),
         ranker: Some(PathBuf::from("models/ranker")),
+        ranker_worker: Some(WorkerAt::parse("rank-tok@127.0.0.1:4001")?),
         listen: Some("0.0.0.0:7000".to_owned()),
         token: Some("door-token".to_owned()),
         ..Config::default()
@@ -193,5 +194,18 @@ fn a_change_while_another_process_changes_waits_five_seconds_of_the_clock_then_s
     assert_eq!(fault, Fault::Failed(wanted));
     assert!(rig.clock.now().since(before) >= Duration::from_secs(5));
     assert!(rig.clock.now() > Moment::at(0));
+    Ok(())
+}
+
+#[test]
+fn a_configuration_without_a_ranker_worker_reads_as_none_and_one_with_it_reads_it() -> Tested {
+    let rig = Rig::new()?;
+    rig.home.put(CONFIG, br#"{"ranker": "r", "collections": {}}"#)?;
+    assert_eq!(rig.home.read()?.ranker_worker, None);
+    rig.home.put(CONFIG, br#"{"ranker": "r", "ranker_worker": "t@h:1", "collections": {}}"#)?;
+    assert_eq!(rig.home.read()?.ranker_worker, Some(WorkerAt::parse("t@h:1")?));
+    rig.home.put(CONFIG, br#"{"ranker": "r", "ranker_worker": "", "collections": {}}"#)?;
+    let fault = rig.home.read().err().ok_or("a fault")?;
+    assert!(fault.to_string().contains("`ranker_worker` must not be empty"), "{fault}");
     Ok(())
 }

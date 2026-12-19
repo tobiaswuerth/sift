@@ -17,6 +17,7 @@ use crate::home::Home;
 use crate::jobs::Jobs;
 use crate::reply::Reply;
 use crate::setup::Setup;
+use crate::starter::Starter;
 
 const REOPEN_AFTER: Duration = Duration::from_secs(30);
 
@@ -25,6 +26,7 @@ pub struct Options {
     pub program: Program,
     pub deadline: Duration,
     pub threads: usize,
+    pub starter: Starter,
 }
 
 pub struct Engine {
@@ -49,10 +51,10 @@ impl Engine {
                 home.erase(&stored)?;
             }
         }
-        let pool = Pool::start(options.threads, Arc::clone(&home.clock))
+        let pool = Pool::staffed(options.threads, Arc::clone(&home.clock), options.starter.as_ref())
             .map_err(|error| Fault::Failed(format!("the engine's threads could not be started: {error}")))?;
-        let setup = Mutex::new(Arc::new(Setup::build(&home, &options.program, config, None)));
-        let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock)));
+        let setup = Mutex::new(Arc::new(Setup::build(&home, &options.program, &options.starter, config, None)));
+        let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
         let used = Mutex::new(home.clock.now());
         Ok(Self { home, halt: Halt::default(), options, pool: Arc::new(pool), jobs, far, setup, used, _lock: lock })
     }
@@ -88,8 +90,12 @@ impl Engine {
 
     pub fn rest(&self) {
         let setup = Arc::clone(&locked(&self.setup));
-        setup.encoders.rest();
-        setup.rankers.rest();
+        if let Some(slot) = &setup.encoders {
+            slot.rest();
+        }
+        if let Some(slot) = &setup.rankers {
+            slot.rest();
+        }
     }
 
     #[must_use]
@@ -116,7 +122,13 @@ impl Engine {
         let mut current = locked(&self.setup);
         let broken = current.local.values().any(Result::is_err);
         if current.config != config || broken && self.home.clock.now().since(current.tried) >= REOPEN_AFTER {
-            *current = Arc::new(Setup::build(&self.home, &self.options.program, config, Some(&current)));
+            *current = Arc::new(Setup::build(
+                &self.home,
+                &self.options.program,
+                &self.options.starter,
+                config,
+                Some(&current),
+            ));
         }
         Ok(Arc::clone(&current))
     }

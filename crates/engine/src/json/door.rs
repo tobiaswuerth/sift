@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::fault::Fault;
 
@@ -15,6 +16,6 @@ pub(crate) fn door_parsed(bytes: &[u8]) -> Result<DoorFile, Fault> {
     serde_json::from_slice(bytes).map_err(|error| Fault::Refused(format!("is not a sift door: {error}")))
 }
 
-pub(crate) fn door_printed(file: &DoorFile) -> Result<Vec<u8>, Fault> {
-    serde_json::to_vec(file).map_err(|error| Fault::Failed(format!("the door file cannot be written: {error}")))
+pub(crate) fn door_printed(file: &DoorFile) -> Vec<u8> {
+    json!(file).to_string().into_bytes()
 }

@@ -115,3 +115,17 @@ fn a_model_may_run_on_a_worker_of_another_machine() -> Tested {
     assert_eq!(at(&set, "/worker"), json!("127.0.0.1:7777"));
     Ok(())
 }
+
+#[test]
+fn a_ranking_model_may_run_on_a_worker_of_another_machine_and_clearing_it_clears_the_worker() -> Tested {
+    let (kit, _) = modelled()?;
+    let folder = ranking(&kit)?;
+    let set = json(&sift(&kit.home, &["ranker", &folder, "--worker", "secret@127.0.0.1:7778"])?)?;
+    assert_eq!((at(&set, "/ranker"), at(&set, "/worker")), (json!(folder), json!("127.0.0.1:7778")));
+    let cleared = json(&sift(&kit.home, &["ranker", "--worker", "secret@127.0.0.1:7778"])?)?;
+    assert_eq!((at(&cleared, "/ranker"), at(&cleared, "/worker")), (json!(null), json!(null)));
+    let (code, said) = refused(&sift(&kit.home, &["ranker", &folder, "--worker", "nowhere"])?);
+    assert_eq!(code, Some(1));
+    assert_eq!(said, "sift: `nowhere` names no worker: write it as token@host:port");
+    Ok(())
+}

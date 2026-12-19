@@ -30,6 +30,7 @@ const PIECES: &[&str] = &[
     "\"model\"",
     "\"worker\"",
     "\"ranker\"",
+    "\"ranker_worker\"",
     "\"listen\"",
     "\"token\"",
     "\"collections\"",
@@ -52,7 +53,7 @@ const PIECES: &[&str] = &[
 
 const BASES: &[&str] = &[
     "{}",
-    r#"{"model": "m", "worker": "t@h:1", "ranker": "r", "listen": "0.0.0.0:1", "token": "t"}"#,
+    r#"{"model": "m", "worker": "t@h:1", "ranker": "r", "ranker_worker": "u@h:2", "listen": "0.0.0.0:1", "token": "t"}"#,
     r#"{"collections": {"notes": {"folder": "data"}, "team": {"remote": "h:1", "token": "t", "collection": "c"}}}"#,
     r#"{"address": "127.0.0.1:1", "token": "t"}"#,
 ];

@@ -15,17 +15,24 @@ use crate::listen::Acceptor;
 
 const FAKE_IDLE: Duration = Duration::from_secs(20);
 
-pub struct Serving(Acceptor);
+pub struct Serving {
+    acceptor: Acceptor,
+    fake: Option<Arc<Fake>>,
+}
 
 impl Deref for Serving {
     type Target = Acceptor;
 
     fn deref(&self) -> &Acceptor {
-        &self.0
+        &self.acceptor
     }
 }
 
 impl Serving {
+    pub fn resume(&self) {
+        self.fake.iter().for_each(|fake| fake.resume());
+    }
+
     pub fn start(front: ContentHash, token: &str, key: &str) -> io::Result<Self> {
         Self::with(front, token, Fake::new(key))
     }
@@ -46,6 +53,18 @@ impl Serving {
         Self::answering(TcpListener::bind("127.0.0.1:0")?, front, token, fake, cut)
     }
 
+    pub fn ranking(front: ContentHash, token: &str, key: &str) -> io::Result<Self> {
+        let model = Model {
+            front,
+            weights: ContentHash::of(key.as_bytes()),
+            width: 0,
+            most_tokens: 4096,
+            ranks: true,
+            device: "cpu".to_owned(),
+        };
+        Self::bound(TcpListener::bind("127.0.0.1:0")?, model, None, token, None)
+    }
+
     fn answering(
         listener: TcpListener,
         front: ContentHash,
@@ -54,18 +73,29 @@ impl Serving {
         cut: Option<usize>,
     ) -> io::Result<Self> {
         let model = Model { front, device: "cpu".to_owned(), ..fake.model().clone() };
-        let (fake, token, cut) = (Arc::new(fake), token.to_owned(), Mutex::new(cut));
+        Self::bound(listener, model, Some(fake), token, cut)
+    }
+
+    fn bound(
+        listener: TcpListener,
+        model: Model,
+        fake: Option<Fake>,
+        token: &str,
+        cut: Option<usize>,
+    ) -> io::Result<Self> {
+        let (fake, token, cut) = (fake.map(Arc::new), token.to_owned(), Mutex::new(cut));
+        let kept = fake.clone();
         let listening = Acceptor::on(listener, move |stream| {
             let limit = locked(&cut).take();
-            let worker = Responder { fake: &fake, model: &model, token: &token, limit, answered: 0 };
+            let worker = Responder { fake: fake.as_deref(), model: &model, token: &token, limit, answered: 0 };
             talk(stream, worker).ok();
         })?;
-        Ok(Self(listening))
+        Ok(Self { acceptor: listening, fake: kept })
     }
 }
 
 struct Responder<'a> {
-    fake: &'a Fake,
+    fake: Option<&'a Fake>,
     model: &'a Model,
     token: &'a str,
     limit: Option<usize>,
@@ -78,13 +108,20 @@ impl Responder<'_> {
             Message::Hello { token, .. } if token == self.token => Some(Message::Ready(self.model.clone())),
             Message::Hello { .. } => Some(refusal("the worker token is wrong")),
             Message::Encode { call, rows } => self.encoded(call, rows),
+            Message::Rank { call, pairs } => Some(self.ranked(call, &pairs)),
             Message::Bye => None,
-            Message::Ready(_)
-            | Message::Vectors { .. }
-            | Message::Rank { .. }
-            | Message::Scores { .. }
-            | Message::Failed { .. } => Some(refusal("this worker only encodes")),
+            Message::Ready(_) | Message::Vectors { .. } | Message::Scores { .. } | Message::Failed { .. } => {
+                Some(refusal("this worker only encodes"))
+            }
         }
+    }
+
+    fn ranked(&self, call: Ticket, pairs: &[Vec<u32>]) -> Message {
+        if self.fake.is_some() {
+            return refusal("this worker only encodes");
+        }
+        let long = |pair: &Vec<u32>| f32::from(u16::try_from(pair.len()).unwrap_or(u16::MAX));
+        Message::Scores { id: call.id, values: pairs.iter().map(long).collect() }
     }
 
     fn encoded(&mut self, call: Ticket, rows: Vec<Vec<u32>>) -> Option<Message> {
@@ -93,7 +130,8 @@ impl Responder<'_> {
         }
         self.answered = self.answered.saturating_add(1);
         let urgency = if call.urgent { Urgency::Within(FAKE_IDLE) } else { Urgency::Bulk };
-        Some(match self.fake.encode(rows, urgency) {
+        let Some(fake) = self.fake else { return Some(refusal("this worker only ranks")) };
+        Some(match fake.encode(rows, urgency) {
             Ok(vectors) => Message::Vectors { id: call.id, width: self.model.width, values: vectors.concat() },
             Err(fault) => Message::Failed { id: call.id, reason: fault.to_string() },
         })

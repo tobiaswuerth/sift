@@ -6,5 +6,6 @@ Arguments:
   [FOLDER]  The model folder: config.json, tokenizer.json, model.safetensors (none: leave ranking out)
 
 Options:
-      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
-  -h, --help         Print help
+      --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --worker <WORKER>  Run it on another machine's sift-model, as token@host:port
+  -h, --help             Print help
