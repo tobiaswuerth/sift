@@ -5,12 +5,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
-use hyper::body::{Bytes, Incoming};
+use hyper::body::{Body, Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
+use sift_core::num::wide;
 use tokio::runtime::Runtime;
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
@@ -34,7 +35,7 @@ const UNREAD_BODY: &str = "the body could not be read (give at most 1 MiB)";
 pub(crate) struct Listening {
     runtime: Option<Runtime>,
     open: Arc<Semaphore>,
-    accepting: Vec<JoinHandle<()>>,
+    accepting: Vec<JoinHandle<Infallible>>,
 }
 
 fn responded(answered: Answered) -> Response<Full<Bytes>> {
@@ -47,6 +48,9 @@ fn responded(answered: Answered) -> Response<Full<Bytes>> {
 async fn inbound(request: Request<Incoming>) -> Result<Inbound, Answered> {
     if request.method() != Method::POST {
         return Err(refused(HttpStatus::MethodNotAllowed, POST_ONLY));
+    }
+    if request.body().size_hint().lower() > wide(MOST_BODY) {
+        return Err(refused(HttpStatus::BadRequest, UNREAD_BODY));
     }
     let path = request.uri().path().to_owned();
     let given = request.headers().get(AUTHORIZATION).map(HeaderValue::as_bytes);
@@ -83,17 +87,21 @@ async fn serve(stream: tokio::net::TcpStream, handler: Handler, open: Arc<Semaph
         }
     });
     let mut builder = http1::Builder::new();
-    builder.keep_alive(false).max_buf_size(MOST_HEAD).timer(TokioTimer::new()).header_read_timeout(ASKING);
+    builder
+        .keep_alive(false)
+        .half_close(true)
+        .max_buf_size(MOST_HEAD)
+        .timer(TokioTimer::new())
+        .header_read_timeout(ASKING);
     builder.serve_connection(TokioIo::new(stream), service).await.ok();
 }
 
-async fn accept_calls(listener: tokio::net::TcpListener, handler: Handler, open: Arc<Semaphore>) {
+async fn next_stream(listener: &tokio::net::TcpListener) -> tokio::net::TcpStream {
     loop {
-        let Some(accepted) = listener.accept().await.ok() else {
-            tokio::time::sleep(ACCEPT_PAUSE).await;
-            continue;
-        };
-        tokio::spawn(serve(accepted.0, Arc::clone(&handler), Arc::clone(&open)));
+        match listener.accept().await {
+            Ok((stream, _)) => return stream,
+            Err(_) => tokio::time::sleep(ACCEPT_PAUSE).await,
+        }
     }
 }
 
@@ -116,12 +124,16 @@ impl Listening {
             let _entered = runtime.enter();
             tokio::net::TcpListener::from_std(listener)?
         };
-        self.accepting.push(runtime.spawn(accept_calls(listener, handler, Arc::clone(&self.open))));
+        let open = Arc::clone(&self.open);
+        self.accepting.push(runtime.spawn(async move {
+            loop {
+                let stream = next_stream(&listener).await;
+                tokio::spawn(serve(stream, Arc::clone(&handler), Arc::clone(&open)));
+            }
+        }));
         Ok(())
     }
-}
 
-impl Listening {
     pub(crate) fn close(&mut self) {
         self.accepting.iter().for_each(JoinHandle::abort);
         let Some(runtime) = self.runtime.take() else { return };

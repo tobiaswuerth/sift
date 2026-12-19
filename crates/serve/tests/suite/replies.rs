@@ -1,0 +1,176 @@
+use std::time::Duration;
+
+use sift_core::fields::FieldValue;
+use sift_engine::call::Call;
+use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, SyncPhase, Synced};
+use sift_sched::chain::{StageReport, Tally};
+use sift_search::answer::{Answer, Hit, Lines, Missing};
+use sift_serve::wire::printed::shown;
+use sift_sync::report::Skipped;
+
+use crate::far::{path_of, read_call, searching, sync_call, through};
+use crate::rig::Tested;
+
+fn field(name: &str, value: &str) -> FieldValue {
+    FieldValue { name: name.to_owned(), value: value.to_owned() }
+}
+
+fn hit(at: &str, phrasings: &[u32]) -> Hit {
+    Hit {
+        at: at.to_owned(),
+        under: "VPN access > Windows".to_owned(),
+        text: "Install the wireguard tunnel service.".to_owned(),
+        copies: vec!["archive/vpn.md".to_owned()],
+        phrasings: phrasings.to_vec(),
+        fields: vec![field("tags", "net"), field("tags", "vpn"), field("tags", "wg"), field("year", "2024")],
+    }
+}
+
+fn answer(phrasings: &[&[u32]]) -> Answer {
+    Answer {
+        absent: vec![
+            Missing { word: "wirgeuard".to_owned(), nearest: Some("wireguard".to_owned()) },
+            Missing { word: "zzzzzz".to_owned(), nearest: None },
+        ],
+        hits: phrasings.iter().enumerate().map(|(place, each)| hit(&format!("docs/vpn{place}.md:1-3"), each)).collect(),
+        left_out: vec!["docs/mfa.md:5-9".to_owned()],
+        more: 3,
+        partial: Some("meaning covers 62% of the passages".to_owned()),
+        steps: Vec::new(),
+    }
+}
+
+fn skipped(path: &str) -> Skipped {
+    Skipped { path: path.to_owned(), reason: "the file is not text".to_owned() }
+}
+
+fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
+    Synced {
+        name: "docs".to_owned(),
+        phase,
+        added: 1,
+        changed: 2,
+        removed: 3,
+        unchanged: 4,
+        skipped: 5,
+        passages: 6,
+        encoded: 7,
+        failed: vec![skipped("a.bin"), skipped("b.bin")],
+        failures: 2,
+        fault: fault.map(str::to_owned),
+        elapsed_ms: 8,
+    }
+}
+
+fn described(syncing: Option<SyncPhase>, fault: Option<&str>) -> Described {
+    let year = Field { name: "year".to_owned(), kind: "number".to_owned(), common: vec!["2024".to_owned()], values: 2 };
+    Described {
+        name: "docs".to_owned(),
+        source: "notes".to_owned(),
+        documents: 9,
+        passages: 10,
+        encoded: 11,
+        fields: vec![year],
+        syncing,
+        fault: fault.map(str::to_owned),
+    }
+}
+
+fn stages() -> Vec<StageReport> {
+    let tally = Tally {
+        units: 4,
+        work: Duration::from_micros(1_500),
+        busy: Duration::from_millis(2),
+        ready: Duration::from_micros(300),
+        starved: Duration::ZERO,
+        blocked: Duration::from_secs(1),
+    };
+    vec![StageReport { name: "list", tally }, StageReport { name: "encode", tally }]
+}
+
+fn status() -> Status {
+    let detail = Detail {
+        described: described(Some(SyncPhase::Merging), None),
+        manifest: 12,
+        segments: 13,
+        dead: 14,
+        encoder: Some("kit".to_owned()),
+        stages: stages(),
+        last: Some(synced(SyncPhase::Done, None)),
+    };
+    Status {
+        home: "home".to_owned(),
+        model: ModelStatus::Ready { device: "cpu".to_owned() },
+        ranker: ModelStatus::Failed("the model did not start: no such folder".to_owned()),
+        door: Some("127.0.0.1:7461".to_owned()),
+        collections: vec![detail],
+        remote: vec![described(None, None)],
+        broken: vec![described(None, Some("the store is damaged"))],
+    }
+}
+
+fn lines() -> Lines {
+    Lines {
+        at: "docs/a.md:1-2".to_owned(),
+        text: "one\ntwo".to_owned(),
+        rest: Some("docs/a.md:3-9".to_owned()),
+        fields: vec![field("year", "2024")],
+    }
+}
+
+fn documents() -> Documents {
+    Documents {
+        read: vec![lines(), Lines { rest: None, fields: Vec::new(), ..lines() }],
+        left_out: vec!["docs/b.md".to_owned()],
+        failed: vec![Missed { pointer: "docs/c.md".to_owned(), reason: "it is missing".to_owned() }],
+    }
+}
+
+fn assert_round(call: &Call, reply: &Reply) -> Tested {
+    assert_eq!(through(path_of(call), 200, &shown(reply), call)?, Ok(reply.clone()), "{}", call.name());
+    Ok(())
+}
+
+#[test]
+fn every_kind_of_reply_survives_the_trip_through_its_json() -> Tested {
+    assert_round(&searching(), &Reply::Answer(answer(&[&[0], &[0]])))?;
+    assert_round(&searching(), &Reply::Answer(answer(&[&[0, 1], &[1]])))?;
+    assert_round(&searching(), &Reply::Answer(Answer::default()))?;
+    assert_round(&read_call(), &Reply::Documents(documents()))?;
+    assert_round(
+        &Call::Collections,
+        &Reply::Collections(vec![
+            described(Some(SyncPhase::Meaning), None),
+            described(Some(SyncPhase::Words), Some("late")),
+        ]),
+    )?;
+    assert_round(
+        &sync_call(),
+        &Reply::Synced(vec![
+            synced(SyncPhase::Words, None),
+            synced(SyncPhase::Meaning, None),
+            synced(SyncPhase::Done, Some("meaning: x")),
+        ]),
+    )?;
+    assert_round(&Call::Status, &Reply::Status(Box::new(status())))?;
+    let unset = Status { model: ModelStatus::Unset, ranker: ModelStatus::Unloaded, ..status() };
+    assert_round(&Call::Status, &Reply::Status(Box::new(unset)))?;
+    let loading = Status { model: ModelStatus::Loading, ranker: ModelStatus::Unset, door: None, ..status() };
+    assert_round(&Call::Status, &Reply::Status(Box::new(loading)))?;
+    assert_round(&Call::Stop, &Reply::Stopping)
+}
+
+#[test]
+fn a_status_names_only_the_stages_the_engine_knows_and_clamps_the_times_it_reads() -> Tested {
+    let body = r#"{"home": "h", "model": "", "ranker": "none", "collections": [{"name": "docs", "stages": [
+        {"stage": "list", "units": 1, "work_ms": 1e300, "busy_ms": -5.0, "ready_ms": 2.5},
+        {"stage": "invented", "units": 9}]}]}"#;
+    let Reply::Status(status) = through("/v1/status", 200, body, &Call::Status)?? else {
+        return Err("no status".into());
+    };
+    let tally = Tally { units: 1, work: Duration::MAX, ready: Duration::from_micros(2_500), ..Tally::default() };
+    let wanted = vec![StageReport { name: "list", tally }];
+    assert_eq!(status.collections.first().map(|detail| detail.stages.clone()), Some(wanted));
+    assert_eq!((status.model, status.ranker), (ModelStatus::Unset, ModelStatus::Unset));
+    Ok(())
+}

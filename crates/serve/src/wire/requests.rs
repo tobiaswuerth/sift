@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use sift_core::num::{far, wide};
 use sift_engine::call::{Call, DEFAULT_SIZE, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
 use sift_engine::fault::Fault;
@@ -13,6 +13,7 @@ use crate::wire::texts::{listed, texts};
 const MOST_DEADLINE_MS: u64 = 60_000;
 const SYNC_PATIENCE: Duration = Duration::from_secs(50);
 const CALLS: &str = "search, read, collections, sync, status and stop";
+const EMPTY: &[u8] = b"{}";
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
@@ -58,10 +59,6 @@ pub(crate) struct SyncBody {
     wait: Option<WaitWord>,
     patience_s: Option<u64>,
 }
-
-#[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct EmptyBody {}
 
 fn bounded(found: Option<u64>, key: &str, most: u64) -> Result<Option<u64>, Fault> {
     match found {
@@ -122,8 +119,26 @@ impl TryFrom<SyncBody> for Call {
     }
 }
 
+fn object(name: &str, value: Value) -> Result<Map<String, Value>, Fault> {
+    match value {
+        Value::Object(map) => Ok(map),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+            Err(Fault::Refused(format!("the {name} request is not an object")))
+        }
+    }
+}
+
 fn body<T: DeserializeOwned>(name: &str, value: Value) -> Result<T, Fault> {
-    serde_json::from_value(value).map_err(|error| Fault::Refused(format!("the {name} request is refused: {error}")))
+    let map = object(name, value)?;
+    serde_json::from_value(Value::Object(map))
+        .map_err(|error| Fault::Refused(format!("the {name} request is refused: {error}")))
+}
+
+fn keyless(name: &str, value: Value) -> Result<(), Fault> {
+    let map = object(name, value)?;
+    let unknown =
+        |key: &String| Fault::Refused(format!("the {name} request holds the unknown key `{key}`: it takes no keys"));
+    map.keys().next().map_or(Ok(()), |key| Err(unknown(key)))
 }
 
 pub(crate) fn called(name: &str, value: Value) -> Result<Call, Fault> {
@@ -131,9 +146,9 @@ pub(crate) fn called(name: &str, value: Value) -> Result<Call, Fault> {
         "search" => body::<SearchBody>(name, value)?.try_into(),
         "read" => body::<ReadBody>(name, value)?.try_into(),
         "sync" => body::<SyncBody>(name, value)?.try_into(),
-        "collections" => body::<EmptyBody>(name, value).map(|_| Call::Collections),
-        "status" => body::<EmptyBody>(name, value).map(|_| Call::Status),
-        "stop" => body::<EmptyBody>(name, value).map(|_| Call::Stop),
+        "collections" => keyless(name, value).map(|()| Call::Collections),
+        "status" => keyless(name, value).map(|()| Call::Status),
+        "stop" => keyless(name, value).map(|()| Call::Stop),
         other => Err(Fault::Refused(format!("there is no call `{other}`: the calls are {CALLS}"))),
     }
 }
@@ -148,7 +163,7 @@ pub(crate) fn decoded(name: &str, bytes: &[u8]) -> Result<Call, Fault> {
     called(name, value)
 }
 
-fn waited(wait: Wait) -> WaitWord {
+const fn waited(wait: Wait) -> WaitWord {
     match wait {
         Wait::Words => WaitWord::Words,
         Wait::Meaning => WaitWord::Meaning,
@@ -160,9 +175,9 @@ fn millis(span: Duration) -> u64 {
     u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
 }
 
-pub(crate) fn encoded(call: &Call) -> Result<Vec<u8>, Fault> {
-    let written = match call {
-        Call::Search(searched) => serde_json::to_vec(&SearchBody {
+pub(crate) fn encoded(call: &Call) -> Vec<u8> {
+    let value = match call {
+        Call::Search(searched) => json!(SearchBody {
             query: searched.queries.clone(),
             filter: searched.filter.clone(),
             collections: searched.collections.clone(),
@@ -171,19 +186,19 @@ pub(crate) fn encoded(call: &Call) -> Result<Vec<u8>, Fault> {
             fields: searched.fields.clone(),
             deadline_ms: searched.deadline.map(millis),
         }),
-        Call::Read(reading) => serde_json::to_vec(&ReadBody {
+        Call::Read(reading) => json!(ReadBody {
             pointers: reading.pointers.clone(),
             size: Some(wide(reading.size)),
             outline: reading.shape == View::Outline,
             find: if let View::Find(text) = &reading.shape { Some(text.clone()) } else { None },
             fields: reading.fields.clone(),
         }),
-        Call::Sync(syncing) => serde_json::to_vec(&SyncBody {
+        Call::Sync(syncing) => json!(SyncBody {
             collections: syncing.collections.clone(),
             wait: Some(waited(syncing.wait)),
             patience_s: Some(syncing.patience.as_secs()),
         }),
-        Call::Collections | Call::Status | Call::Stop => serde_json::to_vec(&EmptyBody {}),
+        Call::Collections | Call::Status | Call::Stop => return EMPTY.to_vec(),
     };
-    written.map_err(|error| Fault::Failed(format!("the call cannot be written as JSON: {error}")))
+    value.to_string().into_bytes()
 }

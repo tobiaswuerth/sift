@@ -21,6 +21,7 @@ sift-sync = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+sift-encode = { workspace = true }
 sift-testkit = { workspace = true }
 tempfile = { workspace = true }
 

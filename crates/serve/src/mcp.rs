@@ -3,15 +3,18 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
+use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_sched::pool::spawned;
 
 use crate::client::Caller;
-use crate::wire::rpc::{Incoming, answer, incoming, tool_answer};
+use crate::wire::rpc::{Id, Incoming, answer, incoming, tool_answer};
 
 const MOST_LINE: u64 = 8 << 20;
 const MOST_FLIGHT: usize = 16;
 const MCP_DRAIN: Duration = Duration::from_secs(60);
+const TOO_MANY_CALLS: &str = "too many calls at once: wait for an answer first";
+const OVERLONG: &str = "the line is longer than 8 MiB";
 
 type Output = Arc<Mutex<Box<dyn Write + Send>>>;
 
@@ -19,44 +22,64 @@ type Output = Arc<Mutex<Box<dyn Write + Send>>>;
 struct Flight {
     count: Mutex<usize>,
     landed: Condvar,
+    broken: Mutex<Option<io::Error>>,
+}
+
+impl Flight {
+    fn admitted(&self) -> bool {
+        let mut count = locked(&self.count);
+        if *count >= MOST_FLIGHT {
+            return false;
+        }
+        *count = count.saturating_add(1);
+        true
+    }
+
+    fn broke(&self) -> Option<io::Error> {
+        locked(&self.broken).take()
+    }
 }
 
 pub fn serve(caller: &Arc<Caller>, input: &mut dyn BufRead, output: Box<dyn Write + Send>) -> io::Result<()> {
     let output: Output = Arc::new(Mutex::new(output));
     let flight = Arc::new(Flight::default());
     while let Some(line) = next(input)? {
-        let taken = match line {
-            Line::Text(text) => incoming(&text),
-            Line::TooLong => Incoming::Garbled("the line is longer than 8 MiB".to_owned()),
-        };
-        match taken {
-            Incoming::Called { id, call } => {
-                let mut count = locked(&flight.count);
-                if *count >= MOST_FLIGHT {
-                    drop(count);
-                    let busy = Err(Fault::Failed("too many calls at once: wait for an answer first".to_owned()));
-                    write(&output, &tool_answer(&id, &busy))?;
-                    continue;
-                }
-                *count += 1;
-                drop(count);
-                let (caller, output, landing) = (Arc::clone(caller), Arc::clone(&output), Landing(Arc::clone(&flight)));
-                let started = spawned("sift-mcp-call", move || {
-                    let answered = call.and_then(|call| caller.call(&call));
-                    write(&output, &tool_answer(&id, &answered)).ok();
-                    drop(landing);
-                });
-                started?;
-            }
-            other => {
-                if let Some(reply) = answer(&other) {
-                    write(&output, &reply)?;
-                }
-            }
+        let taken = taken(line);
+        if let Incoming::Called { id, call } = taken {
+            take_call(caller, &output, &flight, id, call)?;
+        } else if let Some(reply) = answer(&taken) {
+            write(&output, &reply)?;
         }
     }
     drop(awaited(&flight.landed, locked(&flight.count), MCP_DRAIN, |count| *count > 0));
-    Ok(())
+    flight.broke().map_or(Ok(()), Err)
+}
+
+fn taken(line: Line) -> Incoming {
+    match line {
+        Line::Text(text) => incoming(&text),
+        Line::TooLong => Incoming::Garbled(OVERLONG.to_owned()),
+    }
+}
+
+fn take_call(
+    caller: &Arc<Caller>,
+    output: &Output,
+    flight: &Arc<Flight>,
+    id: Id,
+    call: Result<Call, Fault>,
+) -> io::Result<()> {
+    if !flight.admitted() {
+        let busy = Err(Fault::Failed(TOO_MANY_CALLS.to_owned()));
+        return write(output, &tool_answer(&id, &busy));
+    }
+    let (caller, output, landing) = (Arc::clone(caller), Arc::clone(output), Landing(Arc::clone(flight)));
+    spawned("sift-mcp-call", move || {
+        let answered = call.and_then(|call| caller.call(&call));
+        let written = write(&output, &tool_answer(&id, &answered));
+        landing.settle(written);
+    })
+    .map(drop)
 }
 
 enum Line {
@@ -91,6 +114,14 @@ fn skip(input: &mut dyn BufRead) -> io::Result<()> {
 }
 
 struct Landing(Arc<Flight>);
+
+impl Landing {
+    fn settle(self, written: io::Result<()>) {
+        if let Err(error) = written {
+            locked(&self.0.broken).get_or_insert(error);
+        }
+    }
+}
 
 impl Drop for Landing {
     fn drop(&mut self) {

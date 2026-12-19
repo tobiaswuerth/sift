@@ -1,0 +1,187 @@
+use std::fmt::Write;
+
+use serde_json::{Value, json};
+
+use crate::rig::{Hosted, Tested, at};
+
+const TEXTS: &str = "expected a text or a list of texts";
+const SIZE_RULE: &str = "`size` must be a whole number from 0 to 1000000";
+
+fn refused(call: &str, detail: &str) -> String {
+    format!("the {call} request is refused: {detail}")
+}
+
+fn assert_refused(cases: &[(&str, &str, String)]) -> Tested {
+    let hosted = Hosted::new()?;
+    for (call, body, wanted) in cases {
+        let (status, answered) = hosted.value(&format!("/v1/{call}"), body)?;
+        assert_eq!((status, at(&answered, "/error")), (400, wanted.clone()), "{call} {body}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_search_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is_refused_with_the_rule() -> Tested {
+    assert_refused(&[
+        (
+            "search",
+            "{\"query\": \"x\", \"nope\": 1}",
+            refused(
+                "search",
+                "unknown field `nope`, expected one of `query`, `where`, `collections`, `size`, `compact`, `fields`, \
+                 `deadline_ms`",
+            ),
+        ),
+        ("search", "{\"query\": 5}", refused("search", &format!("invalid type: integer `5`, {TEXTS}"))),
+        ("search", "{\"query\": [\"a\", 5]}", refused("search", "invalid type: integer `5`, expected a string")),
+        (
+            "search",
+            "{\"query\": \"x\", \"collections\": {}}",
+            refused("search", &format!("invalid type: map, {TEXTS}")),
+        ),
+        (
+            "search",
+            "{\"query\": \"x\", \"size\": \"big\"}",
+            refused("search", "invalid type: string \"big\", expected u64"),
+        ),
+        ("search", "{\"query\": \"x\", \"size\": -1}", refused("search", "invalid value: integer `-1`, expected u64")),
+        (
+            "search",
+            "{\"query\": \"x\", \"size\": 1.5}",
+            refused("search", "invalid type: floating point `1.5`, expected u64"),
+        ),
+        ("search", "{\"query\": \"x\", \"size\": 1000001}", SIZE_RULE.to_owned()),
+        (
+            "search",
+            "{\"query\": \"x\", \"deadline_ms\": 60001}",
+            "`deadline_ms` must be a whole number from 0 to 60000".to_owned(),
+        ),
+    ])
+}
+
+#[test]
+fn a_read_or_a_sync_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is_refused_with_the_rule() -> Tested {
+    assert_refused(&[
+        (
+            "read",
+            "{\"pointers\": [\"a/b\"], \"query\": \"x\"}",
+            refused("read", "unknown field `query`, expected one of `pointers`, `size`, `outline`, `find`, `fields`"),
+        ),
+        ("read", "{\"pointers\": 5}", refused("read", &format!("invalid type: integer `5`, {TEXTS}"))),
+        (
+            "read",
+            "{\"pointers\": \"a\", \"outline\": 1}",
+            refused("read", "invalid type: integer `1`, expected a boolean"),
+        ),
+        (
+            "read",
+            "{\"pointers\": \"a\", \"outline\": true, \"find\": \"x\"}",
+            "give `outline` or `find`, not both".to_owned(),
+        ),
+        (
+            "sync",
+            "{\"wait\": \"later\"}",
+            refused("sync", "unknown variant `later`, expected one of `words`, `meaning`, `nothing`"),
+        ),
+        ("sync", "{\"wait\": 5}", refused("sync", "invalid type: integer `5`, expected string or map")),
+        ("sync", "{\"patience_s\": 86401}", "`patience_s` must be a whole number from 0 to 86400".to_owned()),
+        (
+            "sync",
+            "{\"deadline_ms\": 5}",
+            refused("sync", "unknown field `deadline_ms`, expected one of `collections`, `wait`, `patience_s`"),
+        ),
+    ])
+}
+
+#[test]
+fn a_call_that_takes_no_keys_or_no_object_or_no_json_is_refused_with_the_rule() -> Tested {
+    assert_refused(&[
+        ("collections", "{\"x\": 1}", "the collections request holds the unknown key `x`: it takes no keys".to_owned()),
+        ("status", "{\"x\": 1}", "the status request holds the unknown key `x`: it takes no keys".to_owned()),
+        ("status", "[]", "the status request is not an object".to_owned()),
+        ("status", "\"text\"", "the status request is not an object".to_owned()),
+        ("search", "[\"wireguard\"]", "the search request is not an object".to_owned()),
+        ("search", "null", "the search request is not an object".to_owned()),
+        ("search", "{", "the search request is not JSON: EOF while parsing an object at line 1 column 1".to_owned()),
+        ("search", "", "give between 1 and 20 phrasings, not 0".to_owned()),
+        ("search", "{\"query\": []}", "give between 1 and 20 phrasings, not 0".to_owned()),
+    ])
+}
+
+#[test]
+fn the_bounds_themselves_are_accepted() -> Tested {
+    let hosted = Hosted::new()?;
+    for (call, body) in [
+        ("search", "{\"query\": \"wireguard\", \"size\": 1000000}"),
+        ("search", "{\"query\": \"wireguard\", \"size\": 0}"),
+        ("search", "{\"query\": \"wireguard\", \"deadline_ms\": 60000}"),
+        ("search", "{\"query\": [\"wireguard\"], \"collections\": \"alpha\", \"deadline_ms\": null, \"size\": null}"),
+        ("search", "{\"query\": \"wireguard\", \"where\": \"  \", \"fields\": \"year\", \"compact\": true}"),
+        ("search", "{\"query\": \"wireguard\", \"collections\": null, \"fields\": null}"),
+        ("read", "{\"pointers\": \"alpha/vpn.md\", \"size\": 1000000}"),
+        ("sync", "{\"patience_s\": 86400, \"wait\": \"nothing\", \"collections\": []}"),
+        ("sync", "{\"patience_s\": 0, \"wait\": \"meaning\"}"),
+        ("sync", "{\"wait\": \"words\", \"collections\": \"alpha\"}"),
+    ] {
+        let (status, answered) = hosted.value(&format!("/v1/{call}"), body)?;
+        assert_eq!(status, 200, "{call} {body}: {answered}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_empty_or_blank_body_means_an_empty_object() -> Tested {
+    let hosted = Hosted::new()?;
+    for call in ["collections", "status", "sync"] {
+        for body in ["", " ", "\r\n\t "] {
+            assert_eq!(hosted.value(&format!("/v1/{call}"), body)?.0, 200, "{call} {body:?}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_read_without_a_size_stops_at_four_thousand_characters_and_points_at_the_rest() -> Tested {
+    let hosted = Hosted::new()?;
+    let mut long = String::new();
+    for line in 0..400 {
+        writeln!(long, "line {line:04} of a long note about wireguard")?;
+    }
+    hosted.rig.folder("alpha", &[("long.md", &long)])?;
+    let (_, synced) = hosted.value("/v1/sync", "{\"collections\": [\"alpha\"]}")?;
+    assert_eq!(at(&synced, "/synced/0/state"), "done");
+    let (_, cut) = hosted.value("/v1/read", "{\"pointers\": \"alpha/long.md\"}")?;
+    let text = at(&cut, "/documents/0/text");
+    assert_eq!((text.len() <= 4_000, text.len() > 3_000), (true, true), "{}", text.len());
+    assert!(at(&cut, "/documents/0/rest").starts_with("alpha/long.md:"), "{cut}");
+    let (_, whole) = hosted.value("/v1/read", "{\"pointers\": \"alpha/long.md\", \"size\": 1000000}")?;
+    assert_eq!(at(&whole, "/documents/0/text").len(), long.trim_end().len());
+    assert_eq!(whole.pointer("/documents/0/rest"), None);
+    Ok(())
+}
+
+#[test]
+fn a_search_answer_names_the_phrasings_only_when_there_are_several() -> Tested {
+    let hosted = Hosted::new()?;
+    let (_, one) = hosted.value("/v1/search", "{\"query\": [\"wireguard\"]}")?;
+    assert_eq!(one.pointer("/hits/0/for"), None);
+    let (_, several) = hosted.value("/v1/search", "{\"query\": [\"wireguard\", \"wireguard client\"]}")?;
+    let vpn = several
+        .pointer("/hits")
+        .and_then(Value::as_array)
+        .and_then(|hits| hits.iter().find(|hit| at(hit, "/at").starts_with("alpha/vpn.md")));
+    assert_eq!(vpn.and_then(|hit| hit.get("for")), Some(&json!([1, 0])));
+    Ok(())
+}
+
+#[test]
+fn a_document_held_twice_is_one_hit_naming_the_other_place_as_a_copy() -> Tested {
+    let hosted = Hosted::new()?;
+    let same = "Zebrafish tanks need a heater.";
+    hosted.rig.folder("beta", &[("tank/one.md", same), ("tank/two.md", same)])?;
+    hosted.value("/v1/sync", "{}")?;
+    let (_, found) = hosted.value("/v1/search", "{\"query\": \"zebrafish\"}")?;
+    assert_eq!(found.pointer("/hits").and_then(Value::as_array).map(Vec::len), Some(1), "{found}");
+    assert_eq!(found.pointer("/hits/0/copies"), Some(&json!(["beta/tank/two.md"])));
+    Ok(())
+}

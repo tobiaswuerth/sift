@@ -80,21 +80,23 @@ fn invalid(id: Option<&Value>, reason: &str) -> Incoming {
     Incoming::Invalid { id: Id(readable), reason: reason.to_owned() }
 }
 
-fn requested(envelope: Envelope) -> Result<RpcRequest, Incoming> {
+fn requested(envelope: Envelope) -> Result<RpcRequest, Box<Incoming>> {
     if envelope.jsonrpc.as_deref() != Some(RPC_VERSION) {
-        return Err(invalid(envelope.id.as_ref(), "`jsonrpc` must be \"2.0\""));
+        return Err(Box::new(invalid(envelope.id.as_ref(), "`jsonrpc` must be \"2.0\"")));
     }
     let Some(method) = envelope.method else {
         let response = envelope.id.is_some() && (envelope.result.is_some() || envelope.error.is_some());
-        return Err(if response { Incoming::Quiet } else { invalid(envelope.id.as_ref(), "no method") });
+        return Err(Box::new(if response { Incoming::Quiet } else { invalid(envelope.id.as_ref(), "no method") }));
     };
-    let Some(id) = envelope.id else { return Err(Incoming::Quiet) };
+    let Some(id) = envelope.id else { return Err(Box::new(Incoming::Quiet)) };
     if !(id.is_string() || id.is_number()) {
-        return Err(invalid(None, "the id is neither a string nor a number"));
+        return Err(Box::new(invalid(None, "the id is neither a string nor a number")));
     }
     let params = match envelope.params {
         None | Some(Value::Null) => Params::default(),
-        Some(given) => serde_json::from_value(given).map_err(|error| invalid(Some(&id), &error.to_string()))?,
+        Some(given) => {
+            serde_json::from_value(given).map_err(|error| Box::new(invalid(Some(&id), &error.to_string())))?
+        }
     };
     Ok(RpcRequest { id: Id(id), method, params })
 }
@@ -129,7 +131,7 @@ pub(crate) fn incoming(line: &str) -> Incoming {
     }
     let id = value.get("id").cloned();
     match serde_json::from_value::<Envelope>(value) {
-        Ok(envelope) => requested(envelope).map_or_else(|refused| refused, routed),
+        Ok(envelope) => requested(envelope).map_or_else(|refused| *refused, routed),
         Err(error) => invalid(id.as_ref(), &error.to_string()),
     }
 }
@@ -252,11 +254,9 @@ pub(crate) fn answer(incoming: &Incoming) -> Option<String> {
 }
 
 pub(crate) fn tool_answer(id: &Id, answered: &Result<Reply, Fault>) -> String {
-    let shown =
-        answered.as_ref().map_err(ToString::to_string).and_then(|reply| text(reply).map_err(|fault| fault.to_string()));
-    let (said, is_error) = match shown {
-        Ok(said) => (said, false),
-        Err(said) => (said, true),
+    let (said, is_error) = match answered {
+        Ok(reply) => (text(reply), false),
+        Err(fault) => (fault.to_string(), true),
     };
     let result =
         ToolResult { result_type: "complete", content: vec![ToolContent { kind: "text", text: said }], is_error };

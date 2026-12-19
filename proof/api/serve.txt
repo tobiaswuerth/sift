@@ -8,6 +8,7 @@ crate::far mod
 crate::far::HttpFar struct
 crate::host mod
 crate::host::Host struct
+crate::host::Host::close fn close (self) -> Result < () , Fault >
 crate::host::Host::network const fn network (& self) -> Option < SocketAddr >
 crate::host::Host::open fn open (engine : & Arc < Engine >) -> Result < Self , Fault >
 crate::mcp mod

@@ -1,0 +1,239 @@
+use std::time::Duration;
+
+use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
+use sift_engine::config::Remote;
+use sift_engine::far::Far;
+use sift_engine::fault::Fault;
+use sift_engine::reply::Reply;
+use sift_search::answer::Answer;
+use sift_serve::far::HttpFar;
+use sift_testkit::wire::{Canned, Fixed, Route, free_address};
+
+use crate::rig::{Hosted, Tested};
+
+pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
+
+pub(crate) fn remote(address: &str, token: &str) -> Remote {
+    Remote { address: address.to_owned(), token: token.to_owned(), collection: "docs".to_owned() }
+}
+
+pub(crate) fn searching() -> Call {
+    Call::Search(searched())
+}
+
+pub(crate) fn searched() -> Searched {
+    Searched {
+        queries: vec!["wireguard".to_owned()],
+        filter: None,
+        collections: vec!["docs".to_owned()],
+        size: 4_000,
+        compact: false,
+        fields: Vec::new(),
+        deadline: None,
+    }
+}
+
+pub(crate) fn route(path: &'static str, status: u16, body: &str) -> Route {
+    Route { path, status, body: body.to_owned() }
+}
+
+pub(crate) fn through(
+    path: &'static str,
+    status: u16,
+    body: &str,
+    call: &Call,
+) -> Result<Result<Reply, Fault>, std::io::Error> {
+    let server = Fixed::start(vec![route(path, status, body)])?;
+    Ok(HttpFar.call(&remote(&server.address, "tok"), call, PATIENCE))
+}
+
+pub(crate) fn reading(shape: View) -> Call {
+    Call::Read(Reading { pointers: vec!["docs/a.md".to_owned()], size: 100, shape, fields: Vec::new() })
+}
+
+pub(crate) fn read_call() -> Call {
+    reading(View::Lines)
+}
+
+pub(crate) const fn syncing(wait: Wait) -> Call {
+    Call::Sync(Syncing { collections: Vec::new(), wait, patience: PATIENCE })
+}
+
+pub(crate) const fn sync_call() -> Call {
+    syncing(Wait::Words)
+}
+
+pub(crate) const fn path_of(call: &Call) -> &'static str {
+    match call {
+        Call::Search(_) => "/v1/search",
+        Call::Read(_) => "/v1/read",
+        Call::Collections => "/v1/collections",
+        Call::Sync(_) => "/v1/sync",
+        Call::Status => "/v1/status",
+        Call::Stop => "/v1/stop",
+    }
+}
+
+#[test]
+fn an_error_status_comes_back_as_the_fault_its_code_stands_for() -> Tested {
+    let refused = through("/v1/search", 400, r#"{"error": "give a query"}"#, &searching())?;
+    assert_eq!(refused, Err(Fault::Refused("give a query".to_owned())));
+    let unauthorized = through("/v1/search", 401, r#"{"error": "the token is wrong"}"#, &searching())?;
+    assert_eq!(unauthorized, Err(Fault::Refused("the token is wrong".to_owned())));
+    let gateway = through("/v1/search", 502, r#"{"error": "it is down"}"#, &searching())?;
+    assert_eq!(gateway, Err(Fault::Unreachable("it is down".to_owned())));
+    let failed = through("/v1/search", 500, "the disk is full", &searching())?;
+    assert_eq!(failed, Err(Fault::Failed("the disk is full".to_owned())));
+    let silent = through("/v1/search", 200, "not json", &searching())?;
+    let Err(Fault::Failed(said)) = silent else { return Err(format!("{silent:?}").into()) };
+    assert!(said.starts_with("the answer is not the JSON expected: "), "{said}");
+    Ok(())
+}
+
+#[test]
+fn a_call_is_sent_to_the_path_of_its_name_with_the_token_and_its_json() -> Tested {
+    let server = Fixed::start(vec![route("/v1/search", 200, r#"{"hits": []}"#)])?;
+    let call = HttpFar.call(&remote(&server.address, "tok"), &searching(), PATIENCE);
+    assert_eq!(call, Ok(Reply::Answer(Answer::default())));
+    let seen = server.seen();
+    let body = serde_json::from_str::<serde_json::Value>(&seen.first().map_or_default(|one| one.body.clone()))?;
+    assert_eq!(
+        (seen.len(), seen.first().map(|one| (one.path.as_str(), one.bearer.as_str()))),
+        (1, Some(("/v1/search", "tok")))
+    );
+    assert_eq!(
+        body,
+        serde_json::json!({
+            "query": ["wireguard"], "where": null, "collections": ["docs"], "size": 4000, "compact": false,
+            "fields": [], "deadline_ms": null
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
+    let server = Fixed::start(vec![
+        route("/v1/read", 200, r#"{"documents": []}"#),
+        route("/v1/sync", 200, r#"{"synced": []}"#),
+        route("/v1/collections", 200, r#"{"collections": []}"#),
+        route("/v1/search", 200, "{}"),
+    ])?;
+    let door = remote(&server.address, "tok");
+    let timed = Call::Search(Searched { deadline: Some(Duration::from_millis(1_500)), ..searched() });
+    let calls = [
+        reading(View::Find("gull".to_owned())),
+        reading(View::Outline),
+        sync_call(),
+        syncing(Wait::Meaning),
+        syncing(Wait::Nothing),
+        Call::Collections,
+        timed,
+    ];
+    for call in calls {
+        HttpFar.call(&door, &call, PATIENCE)?;
+    }
+    let bodies: Vec<String> = server.seen().into_iter().map(|one| one.body).collect();
+    assert_eq!(
+        bodies,
+        [
+            r#"{"pointers":["docs/a.md"],"size":100,"outline":false,"find":"gull","fields":[]}"#,
+            r#"{"pointers":["docs/a.md"],"size":100,"outline":true,"find":null,"fields":[]}"#,
+            r#"{"collections":[],"wait":"words","patience_s":5}"#,
+            r#"{"collections":[],"wait":"meaning","patience_s":5}"#,
+            r#"{"collections":[],"wait":"nothing","patience_s":5}"#,
+            "{}",
+            r#"{"query":["wireguard"],"where":null,"collections":["docs"],"size":4000,"compact":false,"fields":[],"deadline_ms":1500}"#,
+        ]
+    );
+    Ok(())
+}
+
+fn blamed(address: &str, call: &Call, patience: Duration) -> Result<Fault, String> {
+    HttpFar.call(&remote(address, "tok"), call, patience).err().ok_or_else(|| format!("{address} answered"))
+}
+
+const fn kind(fault: &Fault) -> &'static str {
+    match fault {
+        Fault::Refused(_) => "refused",
+        Fault::Failed(_) => "failed",
+        Fault::Unreachable(_) => "unreachable",
+    }
+}
+
+#[test]
+fn a_remote_nobody_listens_at_is_unreachable_and_one_that_stays_silent_is_given_up_on() -> Tested {
+    let address = free_address()?;
+    let nobody = blamed(&address, &searching(), PATIENCE)?;
+    assert_eq!(kind(&nobody), "unreachable");
+    assert!(nobody.to_string().starts_with(&format!("{address} could not be reached: ")), "{nobody}");
+    let silent = Canned::start(Vec::new(), Duration::from_secs(30))?;
+    let gave_up = blamed(&silent.address, &Call::Status, Duration::from_millis(200))?;
+    assert_eq!(kind(&gave_up), "failed");
+    assert!(gave_up.to_string().starts_with(&format!("{} did not answer within 200 ms", silent.address)), "{gave_up}");
+    let nowhere = blamed("not an address", &Call::Status, PATIENCE)?;
+    assert_eq!(kind(&nowhere), "unreachable");
+    Ok(())
+}
+
+#[test]
+fn an_answer_that_breaks_off_or_is_no_http_is_reported_with_where_it_came_from() -> Tested {
+    let cut = Canned::start(b"HTTP/1.1 200 X\r\nContent-Length: 100\r\n\r\nshort".to_vec(), Duration::ZERO)?;
+    let short = blamed(&cut.address, &Call::Status, PATIENCE)?;
+    assert_eq!(kind(&short), "failed");
+    assert!(short.to_string().starts_with(&format!("{} answered past what is read: ", cut.address)), "{short}");
+    let odd = Canned::start(b"HTTP/1.1 abc X\r\nContent-Length: 0\r\n\r\n".to_vec(), Duration::ZERO)?;
+    let strange = blamed(&odd.address, &Call::Status, PATIENCE)?;
+    assert_eq!(kind(&strange), "failed");
+    assert!(strange.to_string().starts_with(&format!("{} broke off the call: ", odd.address)), "{strange}");
+    let ended = Canned::start(Vec::new(), Duration::ZERO)?;
+    let hung_up = blamed(&ended.address, &Call::Status, PATIENCE)?;
+    assert_eq!(kind(&hung_up), "unreachable");
+    assert!(hung_up.to_string().starts_with(&format!("{} broke off the call: ", ended.address)), "{hung_up}");
+    Ok(())
+}
+
+#[test]
+fn an_answer_that_promises_more_than_64_mib_is_refused_before_it_is_read() -> Tested {
+    let past = (64_u64 << 20) + 1;
+    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {past}\r\n\r\n");
+    let big = Canned::start(head.into_bytes(), Duration::from_secs(30))?;
+    let promised = blamed(&big.address, &Call::Status, PATIENCE)?;
+    assert_eq!(promised, Fault::Failed(format!("{} promised more than 64 MiB: none of it is read", big.address)));
+    Ok(())
+}
+
+#[test]
+fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
+    let listen = free_address()?;
+    let wanted = listen.clone();
+    let hosted = Hosted::over(|config| {
+        config.listen = Some(wanted);
+        config.token = Some("net-secret".to_owned());
+    })?;
+    let door = Remote { address: listen, token: "net-secret".to_owned(), collection: "alpha".to_owned() };
+    let Reply::Collections(found) = HttpFar.call(&door, &Call::Collections, PATIENCE)? else {
+        return Err("no collections".into());
+    };
+    assert_eq!(
+        found.iter().map(|one| (one.name.as_str(), one.documents)).collect::<Vec<_>>(),
+        [("alpha", 2), ("beta", 1)]
+    );
+    let wrong = Remote { token: "wrong".to_owned(), ..door };
+    let refused = HttpFar.call(&wrong, &Call::Collections, PATIENCE);
+    assert_eq!(
+        refused,
+        Err(Fault::Refused("the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned()))
+    );
+    drop(hosted);
+    Ok(())
+}
+
+#[test]
+fn a_token_that_cannot_be_a_header_is_reported_as_a_call_that_cannot_be_written() -> Tested {
+    let server = Fixed::start(vec![route("/v1/status", 200, "{}")])?;
+    let unsent = HttpFar.call(&remote(&server.address, "two\nlines"), &Call::Status, PATIENCE);
+    let Err(Fault::Failed(said)) = unsent else { return Err("a token with a newline was sent".into()) };
+    assert!(said.starts_with(&format!("the call to {} cannot be written: ", server.address)), "{said}");
+    Ok(())
+}

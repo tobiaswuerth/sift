@@ -15,7 +15,7 @@ pub struct HttpFar;
 
 impl Far for HttpFar {
     fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault> {
-        let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call)?);
+        let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call));
         let request = Post { address: &remote.address, path: &path, token: &remote.token, body: &body };
         let received = post(&request, patience).map_err(Fault::from)?;
         replies::settled(call, received.status, &received.body)

@@ -1,13 +1,16 @@
 use serde_json::{Value, json};
+use sift_engine::reply::Reply;
 
-use crate::common::{Tested, at};
-use crate::shelf::{DOC, Filed};
+use crate::rig::{Hosted, Tested, at};
 
-fn hosted() -> Result<Filed, Box<dyn std::error::Error>> {
+const DOC: &str =
+    "# Top\n\nintro text\n\n## Alpha\n\nalpha body\n\n### Deep\n\ndeep body\n\n## Beta\n\nbeta Caf\u{e9} body\n";
+
+fn hosted() -> Result<Hosted, Box<dyn std::error::Error>> {
     let flat = "one\ntwo needle\nthree\nNEEDLE four\nfive";
     let first = "---\nyear: 2020\ntype: note\n---\nthe gull cries";
     let second = "---\nyear: 2024\ntype: memo\n---\na gull in flight";
-    Filed::new(&[("n.md", DOC), ("flat.txt", flat), ("a.md", first), ("b.md", second), ("c.md", "a gull alone")])
+    Hosted::filed(&[("n.md", DOC), ("flat.txt", flat), ("a.md", first), ("b.md", second), ("c.md", "a gull alone")])
 }
 
 fn texts(value: &Value) -> Vec<String> {
@@ -55,56 +58,47 @@ fn outline_false_and_no_find_read_the_lines() -> Tested {
 }
 
 #[test]
-fn outline_and_find_together_are_refused_with_400() -> Tested {
-    let hosted = hosted()?;
-    let (status, value) = hosted.value("/v1/read", r#"{"pointers": ["docs/n.md"], "outline": true, "find": "x"}"#)?;
-    assert_eq!(status, 400);
-    assert_eq!(at(&value, "/error"), "give `outline` or `find`, not both");
-    Ok(())
-}
-
-#[test]
-fn outline_and_find_must_be_a_boolean_and_a_text() -> Tested {
-    let hosted = hosted()?;
-    for body in [r#"{"pointers": ["docs/n.md"], "outline": "yes"}"#, r#"{"pointers": ["docs/n.md"], "find": 3}"#] {
-        let (status, value) = hosted.value("/v1/read", body)?;
-        assert_eq!(status, 400, "{body}");
-        assert!(!at(&value, "/error").is_empty(), "{body}");
-    }
-    Ok(())
-}
-
-#[test]
 fn an_empty_find_is_reported_for_its_pointer() -> Tested {
     let hosted = hosted()?;
     let (_, value) = hosted.value("/v1/read", r#"{"pointers": ["docs/n.md"], "find": ""}"#)?;
     assert_eq!(value.pointer("/documents"), Some(&json!([])));
-    assert!(at(&value, "/failed/0/reason").contains("`find` holds no text"), "{value}");
+    assert_eq!(value.pointer("/failed/0/pointer"), Some(&json!("docs/n.md")));
+    assert_eq!(value.pointer("/failed/0/reason"), Some(&json!("`find` holds no text: give the text to find")));
     Ok(())
 }
 
 #[test]
 fn where_in_a_search_returns_only_documents_whose_fields_pass() -> Tested {
     let hosted = hosted()?;
-    let (_, value) = hosted.value("/v1/search", r#"{"query": "gull", "where": "year >= 2022"}"#)?;
-    assert_eq!(paths(&value), ["docs/b.md"]);
-    let (_, value) = hosted.value("/v1/search", r#"{"query": "gull", "where": "  "}"#)?;
-    assert_eq!(paths(&value), ["docs/a.md", "docs/b.md", "docs/c.md"]);
-    let (_, value) = hosted.value("/v1/search", r#"{"query": "gull", "where": "type != note and year"}"#)?;
-    assert_eq!(paths(&value), ["docs/b.md"]);
+    let (_, recent) = hosted.value("/v1/search", r#"{"query": "gull", "where": "year >= 2022"}"#)?;
+    assert_eq!(paths(&recent), ["docs/b.md"]);
+    let (_, blank) = hosted.value("/v1/search", r#"{"query": "gull", "where": "  "}"#)?;
+    assert_eq!(paths(&blank), ["docs/a.md", "docs/b.md", "docs/c.md"]);
+    let (_, memos) = hosted.value("/v1/search", r#"{"query": "gull", "where": "type != note and year"}"#)?;
+    assert_eq!(paths(&memos), ["docs/b.md"]);
+    Ok(())
+}
+
+#[test]
+fn fields_asked_for_come_back_with_each_hit_and_each_read() -> Tested {
+    let hosted = hosted()?;
+    let (_, found) = hosted.value("/v1/search", r#"{"query": "flight", "fields": ["year", "type"]}"#)?;
+    assert_eq!(found.pointer("/hits/0/fields"), Some(&json!({ "type": "memo", "year": "2024" })));
+    let (_, read) = hosted.value("/v1/read", r#"{"pointers": "docs/b.md", "fields": "year"}"#)?;
+    assert_eq!(read.pointer("/documents/0/fields"), Some(&json!({ "year": "2024" })));
     Ok(())
 }
 
 #[test]
 fn a_where_on_a_field_nobody_holds_is_refused_naming_it() -> Tested {
     let hosted = hosted()?;
-    let (status, value) = hosted.value("/v1/search", r#"{"query": "gull", "where": "author = ann"}"#)?;
-    assert_eq!(status, 400);
-    let said = at(&value, "/error");
+    let (author_status, author) = hosted.value("/v1/search", r#"{"query": "gull", "where": "author = ann"}"#)?;
+    assert_eq!(author_status, 400);
+    let said = at(&author, "/error");
     assert!(said.contains("`author`") && said.contains("they hold: type, year"), "{said}");
-    let (status, value) = hosted.value("/v1/search", r#"{"query": "gull", "where": "year >"}"#)?;
-    assert_eq!(status, 400);
-    assert!(at(&value, "/error").contains("`year >` lacks a value"));
+    let (bare_status, bare) = hosted.value("/v1/search", r#"{"query": "gull", "where": "year >"}"#)?;
+    assert_eq!(bare_status, 400);
+    assert!(at(&bare, "/error").contains("`year >` lacks a value"));
     Ok(())
 }
 
@@ -124,11 +118,11 @@ fn collections_list_their_fields() -> Tested {
 fn a_sync_reports_all_failures_and_lists_the_first_hundred() -> Tested {
     let bad: Vec<(String, &str)> = (0..130).map(|number| (format!("bad/b{number:03}.jsonl"), "{\n")).collect();
     let files: Vec<(&str, &str)> = bad.iter().map(|(path, text)| (path.as_str(), *text)).collect();
-    let hosted = Filed::new(&files)?;
-    let synced = hosted.synced.first().ok_or("a sync of the collection")?;
-    assert_eq!(synced.failures, 130);
-    assert_eq!(synced.failed.len(), 100);
-    assert_eq!(synced.failed.first().map(|skipped| skipped.path.as_str()), Some("bad/b000.jsonl"));
-    assert_eq!(synced.failed.last().map(|skipped| skipped.path.as_str()), Some("bad/b099.jsonl"));
+    let hosted = Hosted::filed(&files)?;
+    let Reply::Synced(synced) = &hosted.synced else { return Err("no sync reply".into()) };
+    let one = synced.first().ok_or("a sync of the collection")?;
+    assert_eq!((one.failures, one.failed.len()), (130, 100));
+    assert_eq!(one.failed.first().map(|skipped| skipped.path.as_str()), Some("bad/b000.jsonl"));
+    assert_eq!(one.failed.last().map(|skipped| skipped.path.as_str()), Some("bad/b099.jsonl"));
     Ok(())
 }

@@ -1,0 +1,190 @@
+use std::error::Error;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::Value;
+use sift_core::held::locked;
+use sift_core::time::Clock;
+use sift_encode::worker::Program;
+use sift_engine::call::{Call, Syncing, Wait};
+use sift_engine::config::{Config, Origin};
+use sift_engine::door::DOOR;
+use sift_engine::engine::{Engine, Options};
+use sift_engine::far::Far;
+use sift_engine::fault::Fault;
+use sift_engine::home::Home;
+use sift_engine::reply::Reply;
+use sift_serve::client::{Caller, EngineStart};
+use sift_serve::far::HttpFar;
+use sift_serve::host::Host;
+use sift_testkit::clock::Still;
+use sift_testkit::kit::{MFA, VPN};
+use sift_testkit::memory::Memory;
+use sift_testkit::wire::{Response, request};
+use tempfile::TempDir;
+
+pub(crate) type Tested = Result<(), Box<dyn Error>>;
+
+const WORKER_DEADLINE: Duration = Duration::from_secs(30);
+const WORKER_THREADS: usize = 2;
+const SYNC_PATIENCE: Duration = Duration::from_secs(30);
+
+pub(crate) fn options() -> Options {
+    let program = Program { path: PathBuf::from("a-worker-program-that-does-not-exist"), libraries: None };
+    Options { program, deadline: WORKER_DEADLINE, threads: WORKER_THREADS }
+}
+
+pub(crate) struct Rig {
+    pub(crate) dir: TempDir,
+    pub(crate) home: Home,
+    pub(crate) files: Arc<Memory>,
+}
+
+impl Rig {
+    pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let clock: Arc<dyn Clock> = Arc::new(Still::default());
+        let files = Arc::new(Memory::new(Arc::clone(&clock)));
+        let home = Home::new(&dir.path().join("home"), Arc::<Memory>::clone(&files), clock);
+        Ok(Self { dir, home, files })
+    }
+
+    pub(crate) fn seeded() -> Result<Self, Box<dyn Error>> {
+        let rig = Self::new()?;
+        rig.home.write(&rig.notes()?)?;
+        Ok(rig)
+    }
+
+    pub(crate) fn folder(&self, name: &str, files: &[(&str, &str)]) -> Result<PathBuf, Box<dyn Error>> {
+        let root = self.dir.path().join("data").join(name);
+        fs::create_dir_all(&root)?;
+        for (path, text) in files {
+            let place = root.join(path);
+            if let Some(parent) = place.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(place, text)?;
+        }
+        Ok(root)
+    }
+
+    pub(crate) fn notes(&self) -> Result<Config, Box<dyn Error>> {
+        let alpha = self.folder("alpha", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+        let beta = self.folder("beta", &[("keys/rotate.txt", "The wireguard keys rotate every quarter.")])?;
+        Ok(folders(&[("alpha", &alpha), ("beta", &beta)]))
+    }
+
+    pub(crate) fn engine(&self) -> Result<Arc<Engine>, Fault> {
+        self.engine_with(Arc::new(HttpFar))
+    }
+
+    pub(crate) fn engine_with(&self, far: Arc<dyn Far>) -> Result<Arc<Engine>, Fault> {
+        Engine::open(self.home.clone(), options(), far).map(Arc::new)
+    }
+}
+
+pub(crate) fn folders(pairs: &[(&str, &Path)]) -> Config {
+    let mut config = Config::default();
+    for (name, folder) in pairs {
+        config.collections.insert((*name).to_owned(), Origin::Folder(folder.to_path_buf()));
+    }
+    config
+}
+
+pub(crate) const fn synced_words() -> Call {
+    Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Words, patience: SYNC_PATIENCE })
+}
+
+pub(crate) fn json(bytes: &[u8]) -> Result<Value, serde_json::Error> {
+    serde_json::from_slice(bytes)
+}
+
+pub(crate) fn at(value: &Value, pointer: &str) -> String {
+    value.pointer(pointer).and_then(Value::as_str).unwrap_or_default().to_owned()
+}
+
+pub(crate) fn door_of(home: &Home) -> Result<(String, String), Box<dyn Error>> {
+    let bytes = home.get(DOOR)?.ok_or("the door file is missing")?;
+    let door = json(&bytes)?;
+    Ok((at(&door, "/address"), at(&door, "/token")))
+}
+
+pub(crate) struct Hosted {
+    pub(crate) host: Host,
+    pub(crate) engine: Arc<Engine>,
+    pub(crate) rig: Rig,
+    pub(crate) address: String,
+    pub(crate) token: String,
+    pub(crate) synced: Reply,
+}
+
+impl Hosted {
+    pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
+        Self::over(|_| {})
+    }
+
+    pub(crate) fn over(change: impl FnOnce(&mut Config)) -> Result<Self, Box<dyn Error>> {
+        Self::faring(Arc::new(HttpFar), change)
+    }
+
+    pub(crate) fn faring(far: Arc<dyn Far>, change: impl FnOnce(&mut Config)) -> Result<Self, Box<dyn Error>> {
+        let rig = Rig::new()?;
+        let mut config = rig.notes()?;
+        change(&mut config);
+        Self::opened(rig, &config, far)
+    }
+
+    pub(crate) fn filed(files: &[(&str, &str)]) -> Result<Self, Box<dyn Error>> {
+        let rig = Rig::new()?;
+        let docs = rig.folder("docs", files)?;
+        Self::opened(rig, &folders(&[("docs", &docs)]), Arc::new(HttpFar))
+    }
+
+    fn opened(rig: Rig, config: &Config, far: Arc<dyn Far>) -> Result<Self, Box<dyn Error>> {
+        rig.home.write(config)?;
+        let engine = rig.engine_with(far)?;
+        let synced = engine.call(&synced_words())?;
+        let host = Host::open(&engine)?;
+        let (address, token) = door_of(&rig.home)?;
+        Ok(Self { host, engine, rig, address, token, synced })
+    }
+
+    pub(crate) fn post(&self, path: &str, body: &str) -> Result<Response, Box<dyn Error>> {
+        Ok(request(&self.address, path, Some(&self.token), body)?)
+    }
+
+    pub(crate) fn value(&self, path: &str, body: &str) -> Result<(u16, Value), Box<dyn Error>> {
+        let answer = self.post(path, body)?;
+        Ok((answer.status, json(&answer.body)?))
+    }
+}
+
+pub(crate) struct Engines {
+    kept: Mutex<Vec<(Arc<Engine>, Host)>>,
+}
+
+impl Engines {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self { kept: Mutex::new(Vec::new()) })
+    }
+
+    pub(crate) fn starter(self: &Arc<Self>) -> EngineStart {
+        let engines = Arc::clone(self);
+        Arc::new(move |home: &Home| {
+            let engine = Arc::new(Engine::open(home.clone(), options(), Arc::new(HttpFar))?);
+            let host = Host::open(&engine)?;
+            locked(&engines.kept).push((engine, host));
+            Ok(())
+        })
+    }
+
+    pub(crate) fn started(&self) -> usize {
+        locked(&self.kept).len()
+    }
+}
+
+pub(crate) fn caller(home: &Home, engines: &Arc<Engines>) -> Caller {
+    Caller::new(home.clone(), engines.starter())
+}

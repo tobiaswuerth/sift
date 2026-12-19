@@ -1,6 +1,8 @@
+use std::io;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 
+use sift_engine::config::Config;
 use sift_engine::door::{self, Door};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
@@ -21,31 +23,53 @@ pub struct Host {
     listening: Listening,
 }
 
-fn unopened(address: &str, error: &std::io::Error) -> Fault {
-    Fault::Failed(format!("{address} cannot be opened: {error}"))
+struct Bound {
+    listener: TcpListener,
+    place: SocketAddr,
 }
 
-fn bound(address: &str) -> Result<TcpListener, Fault> {
-    TcpListener::bind(address).map_err(|error| unopened(address, &error))
+fn unopened(address: &str, error: &io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("{address} cannot be opened: {error}"))
+}
+
+fn bound(address: &str) -> io::Result<Bound> {
+    let opened = TcpListener::bind(address).and_then(|listener| {
+        let place = listener.local_addr()?;
+        Ok(Bound { listener, place })
+    });
+    opened.map_err(|error| unopened(address, &error))
+}
+
+struct NetworkDoor {
+    address: String,
+    token: String,
+}
+
+fn network_door(config: &Config) -> Result<Option<NetworkDoor>, Fault> {
+    let Some(address) = &config.listen else { return Ok(None) };
+    let token = config.token.clone().ok_or_else(|| Fault::Refused(TOKENLESS.to_owned()))?;
+    Ok(Some(NetworkDoor { address: address.clone(), token }))
+}
+
+fn hosted(engine: &Arc<Engine>, token: String, network: Option<&NetworkDoor>) -> io::Result<Host> {
+    let mut listening = Listening::begin()?;
+    let local = bound(LOOPBACK)?;
+    listening.serve(local.listener, handler(engine, token.clone()))?;
+    let mut opened = None;
+    if let Some(network) = network {
+        let door = bound(&network.address)?;
+        opened = Some(door.place);
+        listening.serve(door.listener, handler(engine, network.token.clone()))?;
+    }
+    let door = Door { address: local.place.to_string(), token };
+    Ok(Host { home: engine.home().clone(), door, network: opened, listening })
 }
 
 impl Host {
     pub fn open(engine: &Arc<Engine>) -> Result<Self, Fault> {
         let token = token()?;
-        let mut listening = Listening::begin().map_err(|error| unopened(LOOPBACK, &error))?;
-        let local = bound(LOOPBACK)?;
-        let place = local.local_addr().map_err(|error| unopened(LOOPBACK, &error))?;
-        listening.serve(local, handler(engine, token.clone())).map_err(|error| unopened(LOOPBACK, &error))?;
-        let config = engine.config()?;
-        let mut network = None;
-        if let Some(listen) = &config.listen {
-            let wanted = config.token.ok_or_else(|| Fault::Refused(TOKENLESS.to_owned()))?;
-            let opened = bound(listen)?;
-            network = Some(opened.local_addr().map_err(|error| unopened(listen, &error))?);
-            listening.serve(opened, handler(engine, wanted)).map_err(|error| unopened(listen, &error))?;
-        }
-        let host =
-            Self { home: engine.home.clone(), door: Door { address: place.to_string(), token }, network, listening };
+        let network = network_door(&engine.config()?)?;
+        let host = hosted(engine, token, network.as_ref()).map_err(|error| Fault::Failed(error.to_string()))?;
         door::announce(&host.home, &host.door)?;
         Ok(host)
     }
@@ -53,6 +77,10 @@ impl Host {
     #[must_use]
     pub const fn network(&self) -> Option<SocketAddr> {
         self.network
+    }
+
+    pub fn close(self) -> Result<(), Fault> {
+        door::withdraw(&self.home, &self.door)
     }
 }
 
@@ -78,11 +106,9 @@ fn handler(engine: &Arc<Engine>, token: String) -> Handler {
                 "the calls live under /v1/: search, read, collections, sync, status, stop",
             );
         };
-        let answered = requests::decoded(name, &asked.body)
-            .and_then(|call| engine.call(&call))
-            .and_then(|reply| replies::encoded(&reply));
+        let answered = requests::decoded(name, &asked.body).and_then(|call| engine.call(&call));
         match answered {
-            Ok(body) => Answered { status: HttpStatus::Ok, body },
+            Ok(reply) => Answered { status: HttpStatus::Ok, body: replies::encoded(&reply) },
             Err(fault) => faulted(&fault),
         }
     })
@@ -91,8 +117,7 @@ fn handler(engine: &Arc<Engine>, token: String) -> Handler {
 fn faulted(fault: &Fault) -> Answered {
     let status = match fault {
         Fault::Refused(_) => HttpStatus::BadRequest,
-        Fault::Failed(_) => HttpStatus::Failed,
-        Fault::Unreachable(_) => HttpStatus::BadGateway,
+        Fault::Failed(_) | Fault::Unreachable(_) => HttpStatus::Failed,
     };
     refused(status, &fault.to_string())
 }

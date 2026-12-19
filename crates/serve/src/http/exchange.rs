@@ -19,7 +19,6 @@ pub(crate) enum HttpStatus {
     NotFound,
     MethodNotAllowed,
     Failed,
-    BadGateway,
     Busy,
 }
 
@@ -32,7 +31,6 @@ impl HttpStatus {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::Failed => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::BadGateway => StatusCode::BAD_GATEWAY,
             Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
         }
     }

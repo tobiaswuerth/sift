@@ -1,8 +1,7 @@
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
-use serde_json::map::Entry;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, SyncPhase, Synced};
@@ -29,7 +28,8 @@ const SAID_UNSET: &str = "none";
 const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
-const TENTHS: f64 = 10_000.0;
+const MILLIS_PER_SECOND: f64 = 1_000.0;
+const TENTHS_OF_MILLIS_PER_SECOND: f64 = 10_000.0;
 
 #[derive(Clone, Copy)]
 struct Activity {
@@ -45,21 +45,21 @@ fn phase(said: &str) -> Option<SyncPhase> {
     ACTIVITIES.iter().find(|known| known.said == said).map(|known| known.phase)
 }
 
-fn fielded(fields: &[FieldValue]) -> Map<String, Value> {
-    let mut shown = Map::new();
-    for field in fields {
-        let added = Value::String(field.value.clone());
-        match shown.entry(field.name.clone()) {
-            Entry::Vacant(vacant) => {
-                vacant.insert(added);
-            }
-            Entry::Occupied(mut occupied) => match occupied.get_mut() {
-                Value::Array(values) => values.push(added),
-                held => *held = Value::Array(vec![held.take(), added]),
-            },
-        }
+fn single(value: Value) -> Value {
+    let Value::Array(mut values) = value else { return value };
+    match values.as_mut_slice() {
+        [only] => only.take(),
+        _ => Value::Array(values),
     }
-    shown
+}
+
+fn fielded(fields: &[FieldValue]) -> Map<String, Value> {
+    let mut grouped: Map<String, Value> = Map::new();
+    for field in fields {
+        let held = grouped.entry(field.name.clone()).or_insert_with(|| Value::Array(Vec::new()));
+        held.as_array_mut().into_iter().for_each(|values| values.push(Value::String(field.value.clone())));
+    }
+    grouped.into_iter().map(|(name, value)| (name, single(value))).collect()
 }
 
 fn unfielded(shown: &Map<String, Value>) -> Vec<FieldValue> {
@@ -179,10 +179,10 @@ fn state_of(synced: &Synced) -> &'static str {
     if synced.fault.is_some() {
         return SAID_FAILED;
     }
-    match synced.phase {
-        SyncPhase::Merging | SyncPhase::Done => SAID_DONE,
-        running => said(running).unwrap_or(SAID_DONE),
+    if matches!(synced.phase, SyncPhase::Merging | SyncPhase::Done) {
+        return SAID_DONE;
     }
+    said(synced.phase).unwrap_or(SAID_DONE)
 }
 
 fn reported(synced: &Synced) -> SyncReportBody {
@@ -224,11 +224,11 @@ fn synced(body: SyncReportBody) -> Synced {
 }
 
 fn millis(span: Duration) -> f64 {
-    (span.as_secs_f64() * TENTHS).round() / 10.0
+    (span.as_secs_f64() * TENTHS_OF_MILLIS_PER_SECOND).round() / 10.0
 }
 
 fn spans(millis: f64) -> Duration {
-    Duration::from_secs_f64(millis.max(0.0) / 1_000.0)
+    Duration::try_from_secs_f64(millis.max(0.0) / MILLIS_PER_SECOND).unwrap_or(Duration::MAX)
 }
 
 fn staged(stage: &StageReport) -> StageBody {
@@ -326,33 +326,27 @@ fn status(body: StatusBody) -> Status {
     }
 }
 
-fn bodied(reply: &Reply) -> Result<Value, serde_json::Error> {
+fn bodied(reply: &Reply) -> Value {
     match reply {
-        Reply::Answer(answer) => serde_json::to_value(answered(answer)),
-        Reply::Documents(documents) => serde_json::to_value(read(documents)),
-        Reply::Collections(listed) => {
-            serde_json::to_value(CollectionsBody { collections: listed.iter().map(described).collect() })
-        }
-        Reply::Synced(listed) => serde_json::to_value(SyncedBody { synced: listed.iter().map(reported).collect() }),
-        Reply::Status(status) => serde_json::to_value(stated(status)),
-        Reply::Stopping => serde_json::to_value(StoppingBody { stopping: true }),
+        Reply::Answer(answer) => json!(answered(answer)),
+        Reply::Documents(documents) => json!(read(documents)),
+        Reply::Collections(listed) => json!(CollectionsBody { collections: listed.iter().map(described).collect() }),
+        Reply::Synced(listed) => json!(SyncedBody { synced: listed.iter().map(reported).collect() }),
+        Reply::Status(status) => json!(stated(status)),
+        Reply::Stopping => json!(StoppingBody { stopping: true }),
     }
 }
 
-fn unwritten(error: &serde_json::Error) -> Fault {
-    Fault::Failed(format!("the reply cannot be written as JSON: {error}"))
+pub(crate) fn encoded(reply: &Reply) -> Vec<u8> {
+    bodied(reply).to_string().into_bytes()
 }
 
-pub(crate) fn encoded(reply: &Reply) -> Result<Vec<u8>, Fault> {
-    bodied(reply).map(|value| value.to_string().into_bytes()).map_err(|error| unwritten(&error))
+pub(crate) fn text(reply: &Reply) -> String {
+    bodied(reply).to_string()
 }
 
-pub(crate) fn text(reply: &Reply) -> Result<String, Fault> {
-    bodied(reply).map(|value| value.to_string()).map_err(|error| unwritten(&error))
-}
-
-pub(crate) fn pretty(reply: &Reply) -> Result<String, Fault> {
-    bodied(reply).map(|value| format!("{value:#}")).map_err(|error| unwritten(&error))
+pub(crate) fn pretty(reply: &Reply) -> String {
+    format!("{:#}", bodied(reply))
 }
 
 pub(crate) fn refused(reason: &str) -> Vec<u8> {

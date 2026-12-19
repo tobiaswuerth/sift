@@ -17,7 +17,7 @@ pub(crate) fn tools() -> Value {
         "collections": collections,
         "size": size(),
         "compact": { "type": "boolean", "description": "hits without text: pointer and heading path only" },
-        "fields": fields.clone(),
+        "fields": fields,
     });
     let read = json!({
         "pointers": one_or_more("pointers from hits, as collection/path:first-last"),
