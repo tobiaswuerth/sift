@@ -8,6 +8,7 @@ pub const RATCHET: &[&str] = &[
     "crates/index",
     "crates/sync",
     "crates/search",
+    "crates/cli",
     "xtask",
 ];
 const NAMED: &[&str] = &["crates/", "xtask", "sift-"];

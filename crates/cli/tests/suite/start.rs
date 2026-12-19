@@ -63,3 +63,12 @@ fn a_sealed_environment_names_no_home_so_the_program_asks_for_one() -> Tested {
     assert_eq!(said, format!("sift: no home folder is known: give --home or set {HOME_VARIABLE}"));
     Ok(())
 }
+
+#[test]
+fn only_a_refused_breakaway_is_tried_again_without_it() {
+    let refused = Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+    let broken = Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+    assert!(sift_cli::start::retried(&refused));
+    assert!(!sift_cli::start::retried(&broken));
+    assert!(!sift_cli::start::retried(&Ok(())));
+}

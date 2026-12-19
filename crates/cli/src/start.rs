@@ -32,6 +32,11 @@ fn unstarted(error: impl std::fmt::Display) -> Fault {
     Fault::Failed(format!("the engine could not be started: {error}"))
 }
 
+#[must_use]
+pub fn retried(first: &std::io::Result<()>) -> bool {
+    matches!(first, Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
 fn folder(program: &Path) -> &Path {
     program.parent().unwrap_or(program)
 }
@@ -75,10 +80,8 @@ fn start(program: &Path, arguments: &[OsString]) -> Result<(), Fault> {
     }
     let launch = Launch { path: ended(path), line: ended(line), folder: ended(wide(folder(program).as_os_str())) };
     let apart = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
-    let started = match launch.create(apart | CREATE_BREAKAWAY_FROM_JOB) {
-        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => launch.create(apart),
-        other => other,
-    };
+    let first = launch.create(apart | CREATE_BREAKAWAY_FROM_JOB);
+    let started = if retried(&first) { launch.create(apart) } else { first };
     started.map_err(unstarted)
 }
 

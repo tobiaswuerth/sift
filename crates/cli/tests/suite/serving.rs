@@ -2,8 +2,10 @@ use std::cell::RefCell;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
+use std::time::Duration;
 
 use serde_json::json;
+use sift_cli::settle::until_idle;
 
 use crate::common::{Sandbox, Tested, at, command, hits, json, quiet, refused, sandbox, sift, text, waited};
 
@@ -180,4 +182,16 @@ fn stop_answers_that_the_engine_is_stopping_before_serve_ends() -> Tested {
         drop(serving);
     }
     Ok(())
+}
+
+#[test]
+fn the_idle_loop_waits_for_the_time_left_but_never_longer_than_one_upkeep() {
+    let second = Duration::from_secs(1);
+    let upkeep = Duration::from_secs(5);
+    assert_eq!(until_idle(Some(second * 3), Duration::ZERO), second * 3);
+    assert_eq!(until_idle(Some(second * 3), second), second * 2);
+    assert_eq!(until_idle(Some(second * 3), second * 3), Duration::ZERO);
+    assert_eq!(until_idle(Some(second * 3), second * 9), Duration::ZERO);
+    assert_eq!(until_idle(Some(second * 60), second), upkeep);
+    assert_eq!(until_idle(None, second), upkeep);
 }

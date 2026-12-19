@@ -82,6 +82,8 @@ impl Step {
 }
 
 const PLAIN: &[EnvPair] = &[];
+const RATCHET_PROGRAMS: &[&str] =
+    &["build", "--locked", "--package", "sift-infer", "--bin", "sift-model", "--target-dir", "target/llvm-cov-target"];
 const TESTS: &[&str] = &["llvm-cov", "nextest", "--locked", "--fail-under-lines", "100", "--show-missing-lines"];
 const PACKAGE: &[&str] =
     &["install", "--path", "crates/cli", "--locked", "--root", "target/package", "--force", "--quiet"];
@@ -152,6 +154,7 @@ pub const BAR: &[Step] = &[
             packages: ratchet::RATCHET,
         }),
     },
+    Step { name: "ratchet-programs", check: Check::Command(Run::plain("cargo", RATCHET_PROGRAMS)) },
     Step {
         name: "ratchet-tests",
         check: Check::Tests(Run { program: "cargo", arguments: TESTS, environment: PLAIN, packages: ratchet::RATCHET }),
