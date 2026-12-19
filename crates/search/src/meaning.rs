@@ -219,7 +219,10 @@ fn taken(
                 gathered.candidates.extend(rows.map(|row| Candidate { score: row.score, scope, part, row: row.row }));
             }
             Ok(Err(Failure::Late(_))) | Err(Lost::Late) => gathered.whole = false,
-            Ok(Err(failure)) => faults.push(unread(asked, site, &failure)),
+            Ok(Err(failure)) => {
+                asked.wound(Some(&failure));
+                faults.push(unread(asked, site, &failure));
+            }
             Err(broke) => faults.push(unread(asked, site, &broke)),
         }
     }

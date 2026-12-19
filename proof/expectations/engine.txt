@@ -21,6 +21,7 @@ a9dcd63582171dd34a265e03e536212a tests/suite/corners.rs::Failing::read
 b221ea0bed96586a872212a25fb2c88e tests/suite/corners.rs::Failing::remove
 ab6270d530de2721df60e23fd89def36 tests/suite/corners.rs::Failing::rename
 5ae4ab70d7b9e90c8c4dc683055ee3c5 tests/suite/corners.rs::Failing::settle
+67eb3a62fa1df0810b48327220261f9c tests/suite/corners.rs::a_file_damaged_under_a_running_engine_costs_its_segment_until_a_sync_heals_it
 7a2fea7f6fac86339e4ae3a0285ec839 tests/suite/corners.rs::a_file_of_the_home_that_cannot_be_removed_says_why
 ed0098e3ea6324cf366e7bf1d6afb789 tests/suite/corners.rs::a_model_that_has_encoded_nothing_yet_says_to_sync_when_a_search_wants_meaning
 c32c375f340cf1fb720ddfe581fb22bd tests/suite/corners.rs::a_store_whose_index_cannot_be_read_is_listed_with_the_damage

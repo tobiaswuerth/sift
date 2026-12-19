@@ -39,7 +39,8 @@ crate::answer::Missing struct
 crate::answer::Missing.nearest field Option < String >
 crate::answer::Missing.word field String
 crate::answer::Offer enum < M : ? Sized > {# [default] Off, Unready (String), Ready (Arc < M >)}
-crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Unknown (String), Unread { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
+crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Unknown (String), Unread { pointer : String , reason : String }, Lacking { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
+crate::answer::Refusal::store const fn store (& self) -> Option < & Failure >
 crate::answer::Request struct
 crate::answer::Request.compact field bool
 crate::answer::Request.fields field Vec < String >

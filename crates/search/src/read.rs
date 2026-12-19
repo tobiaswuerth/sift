@@ -2,6 +2,7 @@ use sift_core::num::{at, thin};
 use sift_core::text::Kind;
 use sift_core::time::Deadline;
 use sift_core::words::{folded, forms};
+use sift_index::collection::retried;
 use sift_index::snapshot::Snapshot;
 use sift_index::texts::Mark;
 use sift_store::catalog::{Entry, State};
@@ -10,6 +11,7 @@ use sift_store::files::Io;
 
 use crate::answer::{Lines, Refusal, Scope};
 use crate::fields::chosen;
+use crate::lack::{Blamed, lack, refused};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum View {
@@ -50,6 +52,11 @@ struct Range {
 }
 
 pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
+    let blamed = Blamed { scopes, deadline };
+    retried(|| excerpted(scopes, pointer, wanted, deadline), |lines| blamed.forsaken(&refused(lines)))
+}
+
+fn excerpted(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
     let size = wanted.size;
     let wished = pointed(pointer).ok_or_else(|| Refusal::Pointer(pointer.to_owned()))?;
     let unknown = || Refusal::Unknown(format!("{}/{}", wished.name, wished.path));
@@ -67,7 +74,11 @@ pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Dead
         None => None,
     };
     let located = placed.and_then(|seat| Some((snapshot.parts().get(at(seat.part))?, seat.content)));
-    let (part, number) = located.ok_or_else(unknown)?;
+    let lacking = || {
+        let told = |reason: String| Refusal::Lacking { pointer: format!("{}/{path}", wished.name), reason };
+        hash.and_then(|_| lack(&snapshot)).map_or_else(unknown, told)
+    };
+    let (part, number) = located.ok_or_else(lacking)?;
     let texts = &part.opened.texts;
     let content = texts.content(io, number)?.ok_or_else(unknown)?;
     let end = wished.last.min(content.lines);

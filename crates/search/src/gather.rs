@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use sift_core::filter::Filter;
+use sift_core::held::locked;
 use sift_core::num::{at, thin, wide};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
@@ -72,6 +73,7 @@ pub(crate) struct Asked<'a> {
     pub(crate) clock: &'a dyn Clock,
     pub(crate) deadline: Deadline,
     pub(crate) filter: Option<Arc<Filter>>,
+    wounds: Mutex<Vec<Failure>>,
 }
 
 impl<'a> Asked<'a> {
@@ -87,7 +89,15 @@ impl<'a> Asked<'a> {
             collection: Arc::clone(&scope.collection),
             snapshot: scope.collection.snapshot(),
         });
-        Self { pool, held: held.collect(), clock, deadline, filter: filter.map(Arc::new) }
+        Self { pool, held: held.collect(), clock, deadline, filter: filter.map(Arc::new), wounds: Mutex::default() }
+    }
+
+    pub(crate) fn wound(&self, failure: Option<&Failure>) {
+        locked(&self.wounds).extend(failure.filter(|failure| failure.unusable().is_some()).cloned());
+    }
+
+    pub(crate) fn wounded(&self) -> Vec<Failure> {
+        std::mem::take(&mut *locked(&self.wounds))
     }
 
     pub(crate) fn damage(&self) -> Vec<String> {
@@ -175,7 +185,7 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> ByWords {
                 loaded.push(Fetched { portion, lists });
             }
             Ok(Err(Failure::Late(_))) | Err(Lost::Late) => late(&mut words, site.phrasing),
-            Ok(Err(failure)) => note_fault(asked, &mut words, site.scope, &failure),
+            Ok(Err(failure)) => note_failure(asked, &mut words, site.scope, &failure),
             Err(broke) => note_fault(asked, &mut words, site.scope, &broke),
         }
     }
@@ -196,6 +206,11 @@ fn open(words: &mut ByWords, phrasing: usize, rows: u64) {
 fn late(words: &mut ByWords, phrasing: usize) {
     let Some(gathered) = words.found.get_mut(phrasing) else { return };
     gathered.whole = false;
+}
+
+fn note_failure(asked: &Asked<'_>, words: &mut ByWords, scope: u32, failure: &Failure) {
+    asked.wound(Some(failure));
+    note_fault(asked, words, scope, failure);
 }
 
 fn note_fault(asked: &Asked<'_>, words: &mut ByWords, scope: u32, why: &dyn fmt::Display) {
@@ -272,7 +287,7 @@ fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Result<Res
             }));
         }
         Ok(Err(Failure::Late(_))) | Err(Lost::Late) => gathered.whole = false,
-        Ok(Err(failure)) => note_fault(asked, words, site.scope, &failure),
+        Ok(Err(failure)) => note_failure(asked, words, site.scope, &failure),
         Err(broke) => note_fault(asked, words, site.scope, &broke),
     }
 }

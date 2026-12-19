@@ -51,7 +51,7 @@ pub struct Learned {
 }
 
 pub const LATE: &str = "the deadline passed before the answer was whole";
-pub const LACKING: &str = "lacks documents until its next sync, as a file of its store cannot be used";
+pub const LACKING: &str = "is searched in part until its next sync, as a file of its store cannot be used";
 
 pub(crate) fn total(parts: impl IntoIterator<Item = usize>) -> usize {
     parts.into_iter().fold(0, usize::saturating_add)
@@ -154,6 +154,7 @@ pub enum Refusal {
     Pointer(String),
     Unknown(String),
     Unread { pointer: String, reason: String },
+    Lacking { pointer: String, reason: String },
     Request(String),
     Filter(Unfiltered),
 }
@@ -167,12 +168,20 @@ impl fmt::Display for Refusal {
                 write!(f, "`{pointer}` names no lines: write a pointer as collection/path:first-last")
             }
             Self::Unread { pointer, reason } => write!(f, "`{pointer}` could not be read at the last sync: {reason}"),
+            Self::Lacking { pointer, reason } => write!(f, "`{pointer}` cannot be read now: its collection {reason}"),
             Self::Unknown(path) => {
                 write!(f, "no document `{path}` is held: take the pointer from a search hit")
             }
             Self::Request(what) => f.write_str(what),
             Self::Filter(unfiltered) => unfiltered.fmt(f),
         }
+    }
+}
+
+impl Refusal {
+    #[must_use]
+    pub const fn store(&self) -> Option<&Failure> {
+        if let Self::Store(failure) = self { Some(failure) } else { None }
     }
 }
 

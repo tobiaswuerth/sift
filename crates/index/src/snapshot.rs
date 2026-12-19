@@ -7,10 +7,10 @@ use sift_core::rows::RowSet;
 use sift_core::text::headed;
 use sift_core::wire::Damaged;
 use sift_store::catalog::Catalog;
-use sift_store::container::Container;
+use sift_store::container::{Container, Imprint};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::manifest::{Buried, Manifest, Segment, dead_name, lex_name, text_name, vector_name};
+use sift_store::manifest::{Buried, Manifest, Segment, catalog_name, dead_name, lex_name, text_name, vector_name};
 
 use crate::rows::{Place, Rows};
 use crate::texts::Texts;
@@ -104,7 +104,8 @@ impl Snapshot {
             parts.push(part(io, folder, segment, held)?);
         }
         let catalog = Catalog::open(io, folder, &manifest.catalogs, &self.catalog)?;
-        Ok(Self { manifest, parts, catalog, damaged: Vec::new() })
+        let damaged = if manifest.lacking { self.damaged.clone() } else { Vec::new() };
+        Ok(Self { manifest, parts, catalog, damaged })
     }
 
     #[must_use]
@@ -125,6 +126,29 @@ impl Snapshot {
     #[must_use]
     pub fn damaged(&self) -> &[Failure] {
         &self.damaged
+    }
+
+    #[must_use]
+    pub fn without(&self, folder: &Path, failure: &Failure) -> Option<Self> {
+        let unusable = failure.unusable()?;
+        let named = |name: String| folder.join(name) == unusable;
+        let (mut manifest, mut parts, mut catalog) = (self.manifest.clone(), self.parts.clone(), self.catalog.clone());
+        if let Some(place) = manifest.segments.iter().position(|segment| owns(segment, &named)) {
+            manifest.segments.remove(place);
+            parts.remove(place);
+            manifest.lacking = true;
+        } else if manifest.catalogs.iter().any(|layer| named(catalog_name(layer.id))) {
+            manifest = Manifest { catalogs: Vec::new(), documents: 0, lacking: true, ..manifest };
+            catalog = Catalog::default();
+        } else {
+            let mut stripped = false;
+            for (segment, part) in manifest.segments.iter_mut().zip(&mut parts) {
+                stripped = strip(segment, part, &named) || stripped;
+            }
+            stripped.then_some(())?;
+        }
+        let damaged = self.damaged.iter().cloned().chain([failure.clone()]).collect();
+        Some(Self { manifest, parts, catalog, damaged })
     }
 
     pub fn place(&self, io: Io<'_>, content: &ContentHash) -> Result<Option<Seat>, Failure> {
@@ -149,6 +173,34 @@ impl Snapshot {
         }
         Ok(places)
     }
+}
+
+pub(crate) fn recorded(manifest: &Manifest, folder: &Path, path: &Path) -> Option<Imprint> {
+    let at = |name: String| folder.join(name) == path;
+    let of_segment = |segment: &Segment| {
+        let attached = segment.parts.iter().find(|attached| at(vector_name(segment.id, attached.id)));
+        let vectors = attached.map(|attached| attached.imprint);
+        let dead = segment.dead.filter(|buried| at(dead_name(segment.id, buried.version))).map(|buried| buried.imprint);
+        let text = at(text_name(segment.id)).then_some(segment.text);
+        let lex = at(lex_name(segment.id)).then_some(segment.lex);
+        text.or(lex).or(dead).or(vectors)
+    };
+    let layer = manifest.catalogs.iter().find(|layer| at(catalog_name(layer.id))).map(|layer| layer.imprint);
+    manifest.segments.iter().find_map(of_segment).or(layer)
+}
+
+fn owns(segment: &Segment, named: &dyn Fn(String) -> bool) -> bool {
+    let dead = segment.dead.is_some_and(|buried| named(dead_name(segment.id, buried.version)));
+    dead || named(text_name(segment.id)) || named(lex_name(segment.id))
+}
+
+fn strip(segment: &mut Segment, part: &mut Part, named: &dyn Fn(String) -> bool) -> bool {
+    let Some(place) = segment.parts.iter().position(|attached| named(vector_name(segment.id, attached.id))) else {
+        return false;
+    };
+    let id = segment.parts.remove(place).id;
+    part.vectors.retain(|vectors| vectors.id() != id);
+    true
 }
 
 fn lost(failure: Failure) -> Result<Failure, Failure> {

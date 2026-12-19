@@ -173,6 +173,25 @@ impl Container {
         self.imprint
     }
 
+    pub fn sound(io: Io<'_>, path: &Path, named: Imprint) -> Result<(), Failure> {
+        let container = Self::open(io, path)?;
+        named.admit(container.imprint, path)?;
+        container.check(io)
+    }
+
+    fn check(&self, io: Io<'_>) -> Result<(), Failure> {
+        for section in &self.sections {
+            let blocks = section.length.div_ceil(BLOCK);
+            let mut from = 0;
+            while from < blocks {
+                let to = from.saturating_add(RUN / BLOCK).min(blocks);
+                self.fetched(io, section, from..to)?;
+                from = to;
+            }
+        }
+        Ok(())
+    }
+
     #[must_use]
     pub fn damaged(&self) -> Failure {
         Failure::Damaged(self.path.clone())

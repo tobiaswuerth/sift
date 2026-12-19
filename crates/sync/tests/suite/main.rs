@@ -1,5 +1,6 @@
 mod empty_segments;
 mod failure_count;
+mod healing;
 mod hostile;
 mod meaning;
 mod merges;

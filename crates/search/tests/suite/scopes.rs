@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
-use sift_search::answer::{Answer, Learned, Refusal, Request, Scope};
+use sift_search::answer::{Answer, LACKING, Learned, Refusal, Request, Scope};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
 use sift_testkit::kit::Kit;
@@ -107,14 +107,11 @@ fn a_collection_whose_files_fail_is_left_out_with_a_note_while_the_other_answers
         .into_iter()
         .filter(|path| path.extension().is_some_and(|extension| extension == "lex"))
         .collect();
-    lexicons.first().ok_or("a lexicon file")?;
-    for path in &lexicons {
-        sift_store::files::Files::remove(beta.files.as_ref(), path)?;
-    }
+    let [lexicon] = lexicons.as_slice() else { return Err("one lexicon file".into()) };
+    sift_store::files::Files::remove(beta.files.as_ref(), lexicon)?;
     let answer = asked(&alpha, &scopes, "gull")?;
     assert_eq!(places(&answer), ["alpha/a.txt:1-1"]);
-    let note = answer.partial.unwrap_or_default();
-    assert!(note.starts_with("beta was left out: "), "{note}");
+    assert_eq!(answer.partial, Some(format!("beta {LACKING}: {}", lexicon.display())));
     Ok(())
 }
 

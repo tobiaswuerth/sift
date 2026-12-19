@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use sift_core::held::locked;
 use sift_core::num::wide;
-use sift_index::collection::Collection;
+use sift_index::collection::{Collection, retried};
 use sift_sched::chain::Chain;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
@@ -17,9 +17,23 @@ use crate::run::{Ended, Run};
 use crate::source::Source;
 use crate::stages::{INDEX, MERGE, Work, stages};
 
+struct Errand<'a> {
+    pool: &'a Pool,
+    collection: &'a Arc<Collection>,
+    source: Arc<dyn Source>,
+    plan: Plan,
+}
+
 pub fn sync(pool: &Pool, collection: &Arc<Collection>, source: Arc<dyn Source>, plan: Plan) -> Result<Report, Failure> {
+    let errand = Errand { pool, collection, source, plan };
+    let forsaken = |failure: &Failure| collection.turn().forsake(failure, collection.patient().deadline);
+    retried(|| attempted(&errand), |ended| ended.as_ref().err().is_some_and(forsaken))
+}
+
+fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
+    let (pool, collection) = (errand.pool, errand.collection);
     let started = collection.clock().now();
-    let run = Arc::new(Run::new(source, Arc::clone(collection), plan));
+    let run = Arc::new(Run::new(Arc::clone(&errand.source), Arc::clone(collection), errand.plan.clone()));
     let chain = pool.chain(stages(&run));
     chain.feed(0, Work::Folder(String::new()), 1);
     let tally = drained(&chain, &run);

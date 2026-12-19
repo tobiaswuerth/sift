@@ -2,18 +2,26 @@ use sift_core::filter::filter;
 use sift_core::num::far;
 use sift_core::query::{Query, parsed};
 use sift_core::time::Deadline;
+use sift_index::collection::retried;
 use sift_sched::pool::Pool;
+use sift_store::failure::Failure;
 
 use crate::absent::{Prepared, fitted, join, prepared, unquoted};
 use crate::answer::{Answer, LATE, Learned, Refusal, Request, Scope, Timed, check};
 use crate::assemble::filled;
 use crate::fuse::{Leg, MEANING, WORDS, fused};
 use crate::gather::{Asked, Candidate, GATHER, Gathered, gathered};
+use crate::lack::{Blamed, refused};
 use crate::late::timely;
 use crate::meaning::meant;
 use crate::rank::ranked;
 use crate::spans::{interleaved, spans};
 use crate::unheld::unheld;
+
+struct Attempt {
+    answer: Answer,
+    wounds: Vec<Failure>,
+}
 
 pub fn search(
     pool: &Pool,
@@ -22,6 +30,21 @@ pub fn search(
     deadline: Deadline,
     learned: &Learned,
 ) -> Result<Answer, Refusal> {
+    let blamed = Blamed { scopes, deadline };
+    let wounds = |attempt: &Result<Attempt, Refusal>| {
+        attempt.as_ref().map_or_else(|_| refused(attempt), |attempt| attempt.wounds.clone())
+    };
+    let attempt = || attempted(pool, scopes, request, deadline, learned);
+    retried(attempt, |made| blamed.forsaken(&wounds(made))).map(|attempt| attempt.answer)
+}
+
+fn attempted(
+    pool: &Pool,
+    scopes: &[Scope],
+    request: &Request,
+    deadline: Deadline,
+    learned: &Learned,
+) -> Result<Attempt, Refusal> {
     check(request)?;
     let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
     let clock = first.collection.clock();
@@ -60,7 +83,7 @@ pub fn search(
         Timed { step: "assemble", took: clock.now().since(ranked_at) },
     ];
     answer.steps = steps.into_iter().collect();
-    Ok(answer)
+    Ok(Attempt { answer, wounds: asked.wounded() })
 }
 
 fn by_both(by_words: &Gathered, by_meaning: &Gathered) -> Vec<Candidate> {

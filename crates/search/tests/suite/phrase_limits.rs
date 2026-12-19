@@ -122,24 +122,23 @@ fn a_store_file_damaged_anywhere_never_gives_a_phrase_answer_that_differs() -> T
             let answered = opened
                 .map_err(Refusal::Store)
                 .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, &Learned::default()));
-            let left_out =
-                |note: &Option<String>| note.as_deref().is_some_and(|note| note.contains("kit was left out: "));
             let lacking = |note: &Option<String>| {
                 note.as_deref().is_some_and(|note| note.starts_with(&format!("kit {LACKING}: ")))
             };
+            let whole = path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("MANIFEST-"));
             let sound = match answered {
                 Ok(answer) if answer.hits == expected && answer.partial.is_none() => true,
                 Ok(answer) => {
-                    named += usize::from(left_out(&answer.partial));
-                    answer.hits.is_empty() && (left_out(&answer.partial) || lacking(&answer.partial))
+                    named += usize::from(lacking(&answer.partial));
+                    answer.hits.is_empty() && lacking(&answer.partial)
                 }
-                Err(refusal) => matches!(refusal, Refusal::Store(Failure::Damaged(_))),
+                Err(refusal) => refusal == Refusal::Store(Failure::Damaged(path.clone())) && whole,
             };
             assert!(sound, "{} byte {place}", path.display());
         }
     }
-    assert!(named > 0, "a damaged text is found while the phrase is checked");
-    assert!(noted_twice(&kit)?, "the same fault of two phrasings is named once");
+    assert!(named > 0, "a damaged file is told in the answer");
+    assert!(noted_twice(&kit)?, "the same lack of two phrasings is named once");
     Ok(())
 }
 
@@ -174,7 +173,7 @@ fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
                 continue;
             };
             let note = answer.partial.unwrap_or_default();
-            once |= note.matches("kit was left out: ").count() == 1 && note.contains("was left out");
+            once |= note.matches(LACKING).count() == 1;
         }
     }
     Ok(once)

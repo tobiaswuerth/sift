@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +19,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn left_out(answer: &Answer) -> bool {
     let note = answer.partial.as_deref().unwrap_or_default();
-    answer.hits.is_empty() && (note.contains("kit was left out: ") || note.starts_with(&format!("kit {LACKING}: ")))
+    answer.hits.is_empty() && note.starts_with(&format!("kit {LACKING}: "))
 }
 
 fn scopes_of(collection: Arc<Collection>) -> Vec<Scope> {
@@ -141,12 +141,16 @@ fn a_store_file_damaged_anywhere_is_refused_or_answers_as_before() -> Tested {
                 .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, &Learned::default()));
             let sound = match answered {
                 Ok(answer) => (answer.hits == expected && answer.partial.is_none()) || left_out(&answer),
-                Err(refusal) => matches!(refusal, Refusal::Store(Failure::Damaged(_))),
+                Err(refusal) => refusal == Refusal::Store(Failure::Damaged(path.clone())) && manifest(&path),
             };
             assert!(sound, "{} byte {place}", path.display());
         }
     }
     Ok(())
+}
+
+fn manifest(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("MANIFEST-"))
 }
 
 #[test]

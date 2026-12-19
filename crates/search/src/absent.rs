@@ -28,7 +28,10 @@ pub(crate) fn prepared(asked: &Asked<'_>, phrasings: Vec<Query>, notes: &mut Vec
                 join(&mut prepared.absent, found.absent);
             }
             Err(Failure::Late(_)) => prepared.looked = false,
-            Err(failure) => notes.push(format!("words were looked up in part: {failure}")),
+            Err(failure) => {
+                asked.wound(Some(&failure));
+                notes.push(format!("words were looked up in part: {failure}"));
+            }
         }
         prepared.queries.push(Arc::new(query));
     }

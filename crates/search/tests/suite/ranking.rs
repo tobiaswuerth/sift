@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_encode::Ranker;
-use sift_search::answer::{Answer, Learned, Offer, Request};
+use sift_search::answer::{Answer, LACKING, Learned, Offer, Request};
 use sift_search::search;
 use sift_store::files::Files;
+use sift_store::manifest::text_name;
 use sift_testkit::clock::Still;
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::ranked;
@@ -166,12 +167,50 @@ fn pairs_that_are_still_to_start_when_the_deadline_passes_leave_the_fused_order_
 }
 
 #[test]
-fn a_passage_the_store_cannot_read_fails_the_search_with_the_cause() -> Tested {
-    let kit = store(&trio())?;
-    kit.files.remove(Path::new("store/seg/0.text"))?;
+fn a_passage_the_store_cannot_read_costs_its_segment_and_the_rest_is_ranked() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("a.txt", "ferry ferry ferry ferry alpha");
+    kit.sync()?;
+    let lost = kit.collection.snapshot().manifest().segments.first().map(|segment| segment.id).ok_or("a segment")?;
+    let kit = stocked(kit, &trio())?;
+    let path = Path::new("store").join(text_name(lost));
+    kit.files.remove(&path)?;
     let (fake, ranker) = pair(FakeRanker::new("rank"));
-    let failed =
-        ranked(&kit, "ferry", 100_000, &ranker).err().map(|refusal| refusal.to_string().ends_with("0.text is missing"));
-    assert_eq!((fake.asked().len(), failed), (0, Some(true)));
+    let answer = ranked(&kit, "ferry", 100_000, &ranker)?;
+    let told = format!("kit {LACKING}: {}", path.display());
+    assert_eq!((places(&answer), answer.partial), (["b", "c"].map(String::from).to_vec(), Some(told)));
+    let mut asked: Vec<String> = fake.asked().into_iter().map(|asked| asked.passage).collect();
+    asked.sort_unstable();
+    assert_eq!(asked, ["ferry ferry beta", "ferry gamma delta epsilon zeta"]);
+    Ok(())
+}
+
+#[test]
+fn a_text_damaged_at_any_byte_costs_its_segment_and_never_only_the_ranking() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("a.txt", "ferry ferry ferry ferry alpha");
+    kit.sync()?;
+    let lost = kit.collection.snapshot().manifest().segments.first().map(|segment| segment.id).ok_or("a segment")?;
+    let kit = stocked(kit, &trio())?;
+    let path = Path::new("store").join(text_name(lost));
+    let told = Some(format!("kit {LACKING}: {}", path.display()));
+    let ferry = vec!["ferry".to_owned()];
+    let request = Request { queries: ferry, size: 100_000, filter: None, compact: true, fields: Vec::new() };
+    let mut healed = 0_usize;
+    for place in 0..usize::try_from(kit.files.length(&path)?)? {
+        let files = Arc::new(kit.files.restarted());
+        let open = kit.again(&files)?;
+        files.damage(&path, place);
+        let (_, ranker) = pair(FakeRanker::new("rank"));
+        let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+        let deadline = Deadline::within(open.clock.as_ref(), Duration::from_secs(30));
+        let answer = search(&open.pool, &open.scopes(), &request, deadline, &learned)?;
+        let found = places(&answer);
+        let whole = answer.partial.is_none() && found == ["a", "b", "c"];
+        let without = answer.partial == told && found == ["b", "c"];
+        assert!(whole || without, "byte {place}: {found:?}, {:?}", answer.partial);
+        healed += usize::from(without);
+    }
+    assert!(healed > 0, "no byte of the text was met by the search");
     Ok(())
 }

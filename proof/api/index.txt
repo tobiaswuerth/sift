@@ -28,9 +28,13 @@ crate::collection::Filing::place fn place (& self , name : & str , packed : & Pa
 crate::collection::Filing::promote fn promote (& self , name : & str) -> Result < () , Failure >
 crate::collection::Filing::spools fn spools < const N : usize > (& self , name : & str , tags : [& str ; N]) -> [Spool < 'a > ; N]
 crate::collection::Filing::sweep fn sweep (& self) -> Result < () , Failure >
+crate::collection::MOST_LOSSES const u32
 crate::collection::Turn struct < 'a >
+crate::collection::Turn::forsake fn forsake (& self , failure : & Failure , deadline : Deadline) -> bool
+crate::collection::Turn::losses fn losses (& self) -> u64
 crate::collection::Turn::publish fn publish (self , mut manifest : Manifest) -> Result < Arc < Snapshot > , Failure >
 crate::collection::Turn::snapshot fn snapshot (& self) -> Arc < Snapshot >
+crate::collection::retried fn retried < T > (attempt : impl Fn () -> T , lost : impl Fn (& T) -> bool) -> T
 crate::frames mod
 crate::frames::MOST_FRAME const u64
 crate::frames::restored fn restored (bytes : & [u8] , raw : u64) -> Result < Vec < u8 > , Damaged >
@@ -133,6 +137,7 @@ crate::snapshot::Snapshot::open fn open (io : Io < '_ > , folder : & Path , mani
 crate::snapshot::Snapshot::parts fn parts (& self) -> & [Part]
 crate::snapshot::Snapshot::place fn place (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < Seat > , Failure >
 crate::snapshot::Snapshot::places fn places (& self , io : Io < '_ > , content : & ContentHash) -> Result < Vec < Seat > , Failure >
+crate::snapshot::Snapshot::without fn without (& self , folder : & Path , failure : & Failure) -> Option < Self >
 crate::sorted mod
 crate::sorted::HASHES const Tags
 crate::sorted::KEYS const Tags

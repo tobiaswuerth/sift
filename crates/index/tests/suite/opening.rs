@@ -30,7 +30,7 @@ fn catalog() -> Vec<Entry> {
     vec![held("a.md", "# One\nalpha"), held("b.md", "# Two\nbeta"), held("copy.md", "# One\nalpha")]
 }
 
-fn published(collection: &Collection) -> Result<(Segment, Arc<Snapshot>), Box<dyn std::error::Error>> {
+pub(crate) fn published(collection: &Collection) -> Result<(Segment, Arc<Snapshot>), Box<dyn std::error::Error>> {
     let first = segment(collection, &["# One\nalpha", "# Two\nbeta"])?;
     let id = collection.fresh();
     let imprint = collection.files().place(&catalog_name(id), &encode(&catalog()))?;

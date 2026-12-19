@@ -19,7 +19,7 @@ use sift_testkit::clock::{Still, until};
 use sift_testkit::kit::{MFA, VPN};
 
 use crate::fakes::Scripted;
-use crate::rig::{Rig, Tested, answered, listed, options, searching, settled, status, sync};
+use crate::rig::{Rig, Tested, answered, listed, options, read, searching, settled, status, sync};
 
 #[derive(Default)]
 struct Armed {
@@ -218,5 +218,36 @@ fn a_store_with_a_damaged_segment_is_listed_with_what_it_lacks_until_a_sync_heal
     assert_eq!(listed(&again)?.first().and_then(|each| each.fault.clone()), None);
     let healed = answered(&again, &searching(&["wireguard"], &[], 4000))?;
     assert_eq!((healed.hits.len(), healed.partial), (whole, None));
+    Ok(())
+}
+
+#[test]
+fn a_file_damaged_under_a_running_engine_costs_its_segment_until_a_sync_heals_it() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+    rig.add("notes", &folder)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    let store = rig.home.store("notes");
+    let held = fs::read_dir(store.join("seg"))?.filter_map(Result::ok).map(|entry| entry.file_name());
+    let mut texts = held.filter(|name| Path::new(name).extension() == Some(OsStr::new("text")));
+    let name = texts.find_map(|name| name.into_string().ok()).ok_or("a text")?;
+    let path = store.join(format!("seg/{name}"));
+    let mut bytes = fs::read(&path)?;
+    let Some(byte) = bytes.get_mut(30) else { return Err("a byte".into()) };
+    *byte ^= 0xff;
+    fs::write(&path, bytes)?;
+    let lacking = format!("{LACKING}: {}", path.display());
+    let answer = answered(&engine, &searching(&["wireguard"], &[], 4000))?;
+    assert_eq!((answer.hits.len(), answer.partial), (0, Some(format!("notes {lacking}"))));
+    assert_eq!(listed(&engine)?.first().and_then(|each| each.fault.clone()), Some(lacking.clone()));
+    let unread = read(&engine, &["notes/vpn.md:1-2"], 4_000)?;
+    let reasons: Vec<&str> = unread.failed.iter().map(|missed| missed.reason.as_str()).collect();
+    assert_eq!(reasons, [format!("`notes/vpn.md` cannot be read now: its collection {lacking}")]);
+    sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
+    assert_eq!(listed(&engine)?.first().and_then(|each| each.fault.clone()), None);
+    let healed = answered(&engine, &searching(&["wireguard"], &[], 4000))?;
+    assert_eq!((healed.hits.len(), healed.partial), (1, None));
     Ok(())
 }

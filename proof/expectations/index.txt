@@ -6,6 +6,11 @@ e520526f7cca699e7fff8e0c455d9307 tests/suite/attached.rs::attach
 fc7df724f6cad8a6a632d18422bcd0cf tests/suite/crashing.rs::crash_reason
 b7d7a6bcfd6d12aa6efbaeeff41d628b tests/suite/crashing.rs::merge_written
 f63741e35b0a75253ca4355e1a0b9666 tests/suite/crashing.rs::segment_written
+0ed068b2fd2b0e32f264ae6391dc281d tests/suite/forsaking.rs::a_collection_forsakes_a_file_only_once_it_has_proven_it_unusable
+27c67e723f819fae83df1e2b7b190276 tests/suite/forsaking.rs::a_forsaken_dead_row_file_costs_its_segment
+b95bfaa8a28d01c5bc9389a2a1fcc54d tests/suite/forsaking.rs::a_forsaken_vector_file_leaves_its_segment_and_a_forsaken_catalog_layer_an_empty_catalog
+66a49e3a5f15b4f25a46d5c4829561c8 tests/suite/forsaking.rs::a_publish_keeps_the_names_of_the_lost_files_for_as_long_as_the_mark_stands
+c1a65341e30b3e7ac0aaf6a156f150c1 tests/suite/forsaking.rs::an_attempt_is_made_again_for_each_loss_and_at_most_sixteen_times
 2d45159aecde5c1fe4ec075ef82e4f7f tests/suite/frames.rs::a_frame_survives_squeezing_and_a_wrong_one_is_damaged
 5f349165f2c23c4ea559dd3717e324c9 tests/suite/hostile.rs::Kind::tags
 658bed5b6b4a4dea249df171b194217b tests/suite/hostile.rs::Kind::weak
@@ -52,7 +57,7 @@ d8a196c07184270c4bce4d3329ef5ba6 tests/suite/opening.rs::a_read_that_runs_late_r
 c1e545a16f11750c87ad3c27ab326143 tests/suite/opening.rs::files_placed_and_not_published_are_discarded_only_when_named
 0f19bab474e02d97ff85184efea51131 tests/suite/opening.rs::held
 90756933e8b8fcf99f9a4b2d8e6d34ae tests/suite/opening.rs::listed
-e0a1d22a5f60a9a6d9b31b223b067200 tests/suite/opening.rs::published
+b380b9e801c8369c2819dee966cd1b37 tests/suite/opening.rs::published
 876c4f6284d613cd6d17cd19e587cf7c tests/suite/opening.rs::restore
 15e33de9b177f136f4835572fd42f298 tests/suite/opening.rs::swap
 87d20212af01559effaef32b95334e38 tests/suite/opening.rs::the_passages_of_a_published_segment_are_read_back_under_their_headings

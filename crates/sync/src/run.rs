@@ -85,6 +85,7 @@ pub(crate) struct Run {
     pub(crate) collection: Arc<Collection>,
     pub(crate) before: Arc<Snapshot>,
     pub(crate) rederiving: bool,
+    pub(crate) losses: u64,
     pub(crate) plan: Plan,
     pub(crate) pending: Mutex<Pending>,
     pub(crate) done: Mutex<Done>,
@@ -100,13 +101,16 @@ pub(crate) struct Run {
 
 impl Run {
     pub(crate) fn new(source: Arc<dyn Source>, collection: Arc<Collection>, plan: Plan) -> Self {
-        let before = collection.snapshot();
+        let turn = collection.turn();
+        let (before, losses) = (turn.snapshot(), turn.losses());
+        drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
         Self {
             source,
             collection,
             before,
             rederiving,
+            losses,
             plan,
             pending: Mutex::default(),
             done: Mutex::default(),

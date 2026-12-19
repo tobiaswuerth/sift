@@ -29,6 +29,7 @@ crate::container::Container::imprint const fn imprint (& self) -> Imprint
 crate::container::Container::length fn length (& self , tag : & str) -> u64
 crate::container::Container::open fn open (io : Io < '_ > , path : & Path) -> Result < Self , Failure >
 crate::container::Container::read fn read (& self , io : Io < '_ > , tag : & str , range : Range < u64 >) -> Result < Vec < u8 > , Failure >
+crate::container::Container::sound fn sound (io : Io < '_ > , path : & Path , named : Imprint) -> Result < () , Failure >
 crate::container::Container::whole fn whole (& self , io : Io < '_ > , tag : & str) -> Result < Vec < u8 > , Failure >
 crate::container::Imprint struct
 crate::container::Imprint.identity field u64

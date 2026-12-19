@@ -3,7 +3,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use sift_search::answer::Refusal;
-use sift_store::failure::Failure;
 use sift_testkit::kit::{Kit, filled};
 use sift_testkit::seeded::{Seeded, VOCABULARY};
 
@@ -121,16 +120,20 @@ fn layers_that_fold_to_nothing_leave_a_catalog_without_layers() -> Tested {
 }
 
 #[test]
-fn a_sync_over_a_damaged_catalog_row_fails_with_the_damage_and_changes_nothing() -> Tested {
+fn a_sync_over_a_damaged_catalog_row_leaves_the_layer_out_and_builds_the_catalog_anew() -> Tested {
     let kit = filled()?;
     kit.sync()?;
+    let whole = kit.found("wireguard")?;
+    let documents = kit.collection.snapshot().manifest().documents;
     let catalog =
         kit.files.paths().into_iter().find(|path| path.to_string_lossy().contains("catalog")).ok_or("a layer")?;
     let files = Arc::new(kit.files.restarted());
     files.damage(&catalog, 9);
     let again = kit.again(&files)?;
-    let before = again.collection.snapshot().manifest().clone();
-    assert_eq!(again.sync().err(), Some(Failure::Damaged(catalog)));
-    assert_eq!(again.collection.snapshot().manifest(), &before);
+    let report = again.sync()?;
+    assert_eq!((report.added, report.passages, report.failures), (documents, 0, 0));
+    let now = again.collection.snapshot();
+    assert_eq!((now.manifest().documents, now.manifest().lacking, now.damaged().len()), (documents, false, 0));
+    assert_eq!((whole.len(), again.found("wireguard")?), (1, whole));
     Ok(())
 }

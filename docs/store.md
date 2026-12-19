@@ -57,12 +57,19 @@ not encoded again. A manifest of another format (`FORMAT` in `sift_store::manife
 number, source and next file id and opened as an empty state, published over it, and the next sync derives every
 document again.
 
-A damaged file costs only what it held. When a store is opened, a segment whose text, word or dead-row file is
-damaged, gone or not the one the manifest names is left out, a vector file alone is left out without its segment,
-and a damaged catalog layer leaves the segments under an empty catalog. Searches answer from the rest and say in
-`partial` which collection lacks documents and which file is at fault; the listing of collections says the same.
-The state in memory no longer names the lost files and carries the mark; the next sync reads every source again
-(contents a whole segment still holds are taken from it, the others derived anew), publishes without the lost
-files, which the sweep then deletes, and clears the mark when it has seen every source. A sync cut short leaves
-the mark, so the next one goes on. A state that names a damaged file is still refused when it is published, and a
-read that fails for another reason (a deadline, a refusal of the system) refuses the opening and costs nothing.
+A damaged file costs only what it held. A segment whose text, word or dead-row file is damaged, gone or not the
+one the manifest names is left out, a vector file alone is left out without its segment, and a damaged catalog
+layer leaves the segments under an empty catalog. That happens when a store is opened, and afterwards whenever a
+search, a read or a sync meets such a file: the collection then reads the whole file once more, past every cache,
+and leaves it out only if that proves it unusable, so a read that failed once costs nothing. The search, the read
+or the sync starts over on what is left. A search answers and says in `partial` which collection is searched in
+part and which file is at fault; a read of a document the lost segment held says the same; the listing of
+collections shows it as the collection's fault.
+
+The state in memory no longer names the lost files and carries a mark (`lacking`). While it stands, a sync reads
+every source again (contents a whole segment still holds are taken from it, the others derived anew), publishes
+without the lost files, which the sweep then deletes, and clears the mark once it has seen every source and no
+further file was lost meanwhile. A sync cut short leaves the mark, so the next one goes on. The report of a sync
+that started over is that of the run that completed; it does not yet name the files it left out. A state that
+names a damaged file is still refused when it is published, and a read that fails for another reason (a deadline,
+a refusal of the system) costs nothing.

@@ -50,7 +50,8 @@ struct Publishing<'a> {
 pub(crate) fn publish(run: &Run, round: Round) -> Result<Changes, Failure> {
     let turn = run.collection.turn();
     let mut publishing = Publishing::gather(run, turn.snapshot(), round)?;
-    let healed = round == Round::Final && publishing.before.manifest().lacking && !run.stopped();
+    let unbroken = run.losses == turn.losses() && !run.stopped();
+    let healed = round == Round::Final && publishing.before.manifest().lacking && unbroken;
     if publishing.rows.is_empty() && publishing.sealed.is_empty() && !healed {
         return Ok(Changes::default());
     }

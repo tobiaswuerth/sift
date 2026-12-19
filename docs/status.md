@@ -7,7 +7,7 @@ Marks: ✅ met · 🟡 partly · ❌ not yet · ⛔ waits for the owner.
 
 ## 1. Progress
 
-16,000 lines of product code in thirteen crates, 1,600 in the test kit, 5,100 in the gate tool. What each area
+16,300 lines of product code in thirteen crates, 1,700 in the test kit, 5,100 in the gate tool. What each area
 does is described in the concept's own files; this section says how far each crate is from the gate of
 [AGENTS.md](../AGENTS.md).
 
@@ -21,17 +21,17 @@ Tests one test program that passes, Covered every line run by a test, Mutated an
 | core | 1,677 | ✅ | ✅ | ✅ 148 | ✅ | 🟡 proven; the functions changed since are owed | ✅ twice | 92% |
 | proto | 242 | ✅ | ✅ | ✅ 27 | ✅ | 🟡 proven; two functions changed since | ❌ | 75% |
 | sched | 752 | ✅ | ✅ | ✅ 23 | ✅ | 🟡 8 survivors, all timing | 🟡 with the store, not attested | 83% |
-| store | 1,508 | ✅ | ✅ | ✅ 66 | ✅ | 🟡 6 survivors; what D4 changed is proven | 🟡 not attested | 83% |
-| index | 2,227 | ✅ | ✅ | ✅ 42 | ✅ | 🟡 what D4 changed | ❌ | 75% |
-| sync | 1,620 | ✅ | ✅ | ✅ 77 | ✅ | 🟡 what D4 changed; one survivor | ❌ | 75% |
-| search | 1,907 | ✅ | ✅ | ✅ 140 | ✅ | ❌ | ❌ | 67% |
-| engine | 1,732 | ✅ | ✅ | ✅ 80 | 🟡 all but six lines | ❌ | ❌ | 58% |
+| store | 1,537 | ✅ | ✅ | ✅ 69 | ✅ | 🟡 6 survivors; what D4 and D5 changed is proven | 🟡 not attested | 83% |
+| index | 2,362 | ✅ | ✅ | ✅ 47 | ✅ | 🟡 what D4 and D5 changed | ❌ | 75% |
+| sync | 1,646 | ✅ | ✅ | ✅ 78 | ✅ | 🟡 what D4 and D5 changed; one survivor | ❌ | 75% |
+| search | 2,028 | ✅ | ✅ | ✅ 162 | ✅ | 🟡 23 of the 29 survivors of a full run are caught, 6 are argued equal and not yet listed; what D5 changed | ❌ | 75% |
+| engine | 1,733 | ✅ | ✅ | ✅ 82 | 🟡 all but six lines | ❌ | ❌ | 58% |
 | serve | 1,928 | ✅ | ✅ | ✅ 88 | 🟡 all but one line | ❌ | ❌ | 58% |
 | cli | 650 | ✅ | ✅ | ✅ 50 | 🟡 all but one line | ❌ | ❌ | 58% |
 | model | 310 | ❌ 8 | 🟡 3 | 🟡 37 pass, three programs | ❌ not measured | ❌ | ❌ | 17% |
 | encode | 420 | ❌ 16 | 🟡 6 | ❌ do not compile | ❌ | ❌ | ❌ | 8% |
 | infer | 838 | ❌ 22 | ❌ 38 | ❌ do not compile | ❌ | ❌ | ❌ | 0% |
-| test kit | 1,625 | ❌ 10 | ❌ | 🟡 its own two programs do not compile | | | | |
+| test kit | 1,700 | 🟡 3 | 🟡 2 | ✅ 11 | | | | |
 | gate tool | 5,118 | ✅ | ✅ | ✅ 226 | ✅ | 🟡 whole before this week's additions, which are owed | 🟡 reviewed twice, the guard attacked | 83% |
 
 The ratchet (`RATCHET` in `xtask/src/ratchet.rs`) holds core, proto, sched, store, index, sync, search and the
@@ -56,13 +56,14 @@ is the ratchet. encode, infer and model wait for D1, which replaces most of them
 
 | What | How it was checked |
 |---|---|
-| core, proto, sched, store, index, sync, search (9,900 lines) | 523 tests in one program per crate, on fakes for clock, files, model and ranker, all passing; every line run; hostile input drawn from a fixed seed for queries, filters, markup, wire bytes, frames, store files, segments and records |
-| engine, serve, cli (4,300 lines) | 218 tests: the engine on fakes, the doors over the loopback, the real program against temporary homes; hostile configuration, requests and MCP lines from a fixed seed; all but eight lines run |
+| core, proto, sched, store, index, sync, search (10,200 lines) | 554 tests in one program per crate, on fakes for clock, files, model and ranker, all passing; every line run; hostile input drawn from a fixed seed for queries, filters, markup, wire bytes, frames, store files, segments and records |
+| engine, serve, cli (4,300 lines) | 220 tests: the engine on fakes, the doors over the loopback, the real program against temporary homes; hostile configuration, requests and MCP lines from a fixed seed; all but eight lines run |
 | Word search | Equal to a reference scorer that scores every passage |
 | Vectors with a fake model | Attached in parts, kept by passage key, carried through merges, refused for another model or width |
 | A publish and a merge killed at any write | The last state stays whole and the next sync completes it |
 | A store file swapped for another of its kind (D4) | Refused as damaged for text, words, vectors, dead rows and catalog layers; each of the five checks removed in turn and seen to fail a test |
-| The gate tool | 226 tests; mutated whole before this week's additions; reviewed by two adversarial agents |
+| A store file damaged at any byte, or gone (D5) | The store opens or the search goes on without what the file held, the answer says so, and after at most two syncs every document is found again and the mark is gone; a healing sync killed at any write is finished by the next; a file lost while a healing sync runs leaves the mark for the next |
+| The gate tool | 232 tests; mutated whole before this week's additions; reviewed by two adversarial agents |
 | Engine start, the doors, the calls, a remote collection, MCP, the HTTP limits | By hand on small fictional folders, last on 2026-12-19 |
 | Merges during a sync | By hand: 320,000 fictional records in 2.3 s with one merge of eight segments |
 | Not exercised | A real model (embedding, ranking, the idle release); anything at size [M 12] |
@@ -83,7 +84,7 @@ In the order of what it costs the requirements.
 | 8 | A sync feeds the model at 75-80% of its speed and runs words before meaning | [M 7] | [engine.md](engine.md) 2, 3 |
 | 9 | The tool definitions hold 4,874 characters, about 1,200 tokens at four characters a token (not counted with a tokenizer): above the target of 1,000 | Read from `tools/list` | Shorter descriptions, weighed in the agent test (O1) |
 | 10 | Doors and workers speak plain HTTP and TCP with one token for everything | | R10 |
-| 11 | A source cannot be pointed elsewhere without erasing the store; skipped files are counted, not named; a damaged file fails its collection | | [scope.md](scope.md) 1, the maintainer |
+| 11 | A source cannot be pointed elsewhere without erasing the store; skipped files are counted, not named | | [scope.md](scope.md) 1, the maintainer |
 | 12 | `OR` is read as nothing; quoted text is checked in at most 20,000 passages a segment; words count for a phrasing's first 64 | | O3 |
 | 13 | A sync holds 16 bytes in memory per path listed; `added` counts documents and `unchanged` counts files | Read in the code; seen in a run | Hardening |
 
@@ -98,7 +99,7 @@ is.
 | D2 | The places that drop an error or wait without a deadline | Listed with their reasons: last words to the error stream, a drop behind a close that passes its error on, a drain with a deadline of its own, the door going on after a broken connection or a failed accept. The rest fixed in the code | ✅ Ten places in `xtask/src/allowed.rs`; a lost job says why; a parse carries its cause. The places in encode, infer and model follow with those crates |
 | D3 | A mutant no test can tell from the original | Make it visible first (the pool's naps and its patience as values a test sets, a seam for starting threads, a crash mode in the fake files that loses what was not synced); list what remains with its reason and the function's hash | 🟡 The list exists (`xtask/src/excused.rs`, empty) and lapses when a function changes; the seam for starting threads is in. The pool's values and the crash mode are owed, and with them sched's eight and store's six survivors |
 | D4 | A store file swapped for another's was read as its own | The manifest names each file by its length and its footer's checksum, and opening compares them | ✅ Manifest format 3 |
-| D5 | A store that cannot be read | It heals: a search leaves out a damaged segment and says so in `partial`; the next sync derives its documents again; `status` names what was damaged and rebuilt; exit 0 whenever an answer was given | 🟡 Built for damage met on opening: a segment, a vector file or the catalog is left out, the search and the listing say so, the next sync heals. Owed: damage met in the middle of a search |
+| D5 | A store that cannot be read | It heals: a search leaves out a damaged segment and says so in `partial`; the next sync derives its documents again; `status` names what was damaged and rebuilt; exit 0 whenever an answer was given | ✅ A segment, a vector file or the catalog is left out when the store is opened and whenever a search, a read or a sync meets the damage; the collection proves the file unusable first; the answer and the listing say so; the next sync heals. For every byte of a store: whole again after at most two syncs. Owed: a sync's report does not name the files it left out |
 | D6 | The query's edges | Quotes make a value literal, an ordered comparison stays within one kind, front matter through a maintained YAML parser | 🟡 The filter is done. The YAML parser is a dependency to choose and audit |
 | D7 | The third model family (BERT and XLM-RoBERTa) | Nothing now: it leaves with D1, since a package makes a family data | Waits for D1 |
 | D8 | The gate's own open points | Lines stay the measure; `blake3` for the seal and ledger; the guard grows no further, a worker gets a worktree of its own; the hook names the sealed copy of the guard; the three lints stay off; the audit exemptions are read after D1 | 🟡 Done but for the hook in `.claude/settings.local.json`, a setting only the owner changes, and the exemptions |
@@ -115,13 +116,13 @@ Each defect owes a failing test, then its fix.
 | proto | A message may announce as many rows as it has bytes, each an allocation; an attack |
 | sched | A dropped pool waits five seconds for its threads and then leaves them; D3's values |
 | store | Folders are not synced to disk on Windows; a damaged newest manifest and later publishes, to check again after the sweep's change; D3's crash mode |
-| index, sync | Proof by mutation and an attack; one mutant of sync survives (which segments a failed merge leaves alone). A JSON Lines number past 64 bits is read as a float; values that are objects or nested lists are dropped without a word; a file in UTF-16 is indexed garbled |
-| search | Proof and attack. A file that breaks on the caller's own thread ends the search instead of reaching `partial`, and so does a passage that cannot be read (both with D5). A hit inside a line of a megabyte is omitted at every size; a word no document holds reports a passed deadline after a quarter second and returns unrelated passages; `read` tells a malformed pointer as no document held, lines past the end as a pointer naming no lines, and a record id holding `:` cannot be read back; `--fields` takes unknown names without a word |
+| index, sync | Proof by mutation and an attack; one mutant of sync survives (which segments a failed merge leaves alone). No test tells a healing sync that a failed step stopped from one that ran through: it needs fake files that refuse one write and go on. A JSON Lines number past 64 bits is read as a float; values that are objects or nested lists are dropped without a word; a file in UTF-16 is indexed garbled |
+| search | Proof and attack. A hit inside a line of a megabyte is omitted at every size; a word no document holds reports a passed deadline after a quarter second and returns unrelated passages; `read` tells a malformed pointer as no document held, lines past the end as a pointer naming no lines, and a record id holding `:` cannot be read back; `--fields` takes unknown names without a word |
 | engine | Six lines without a test: the three places a thread cannot be started (a seam, as the pool has), the two prints of a file of plain fields, the ranker's slot being filled. A home that lost its `sift.json` has every store erased when the engine opens; `status` lists no store as broken; a store without a manifest answers with no hits and no word that it is empty; a read-only store and a stop during a sync are told by bare system errors; tokens print through a derived Debug |
 | serve | One line without a test: the pause after an accept that fails (a seam for what accepts). To verify: that a peer's stage time beyond a duration's range is clamped. Seen once and not again in six runs: the test of 64 connections at once ran into its 10 s limit under load |
 | cli | One line without a test: starting the engine from inside a Windows job that forbids breaking away. `serve --idle` takes five seconds to notice |
 | encode, infer, model | A failed send leaves the worker's calls waiting their whole deadline, and a reader that does not start leaves the writer's join hanging; urgent calls wait behind a full bulk queue, a slow greeting holds the one listener and the worker's token is compared by `==`. Cleaned after D1, which replaces most of `infer` |
-| The test kit | Ten structure faults; its own two test programs do not compile |
+| The test kit | The fake encoder, the fake ranker and the in-memory files have more methods than a type may (14, 11 and 21 against 10), and two methods of the fake tree take a flag: each changes a name that the tests of eight crates use, so they go in one sweep |
 | Beyond a crate | Every crash point of a merge (I2); anything at scale [M 12]; the agent test (O1). Seen and not reproduced: gate timeouts while other heavy jobs ran; the dependency check failing once at a commit and passing at the next; a fresh server not answering for about 20 s while the model loaded |
 
 ## 6. Order of work

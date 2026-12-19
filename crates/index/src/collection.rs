@@ -7,19 +7,31 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
-use sift_store::container::{Imprint, Packed};
+use sift_store::container::{Container, Imprint, Packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io};
 use sift_store::manifest::{FORMAT, Manifest};
 use sift_store::publish::{drafted, newest, place, promote, publish, sweep};
 use sift_store::spool::Spool;
 
-use crate::snapshot::Snapshot;
+use crate::snapshot::{Snapshot, recorded};
 
 const CACHE: u64 = 512 << 20;
 const READ_PATIENCE: Duration = Duration::from_secs(60);
 const BULK: u64 = 64 << 20;
 const LONG: Duration = Duration::from_hours(24);
+pub const MOST_LOSSES: u32 = 16;
+
+pub fn retried<T>(attempt: impl Fn() -> T, lost: impl Fn(&T) -> bool) -> T {
+    let mut made = attempt();
+    for _ in 0..MOST_LOSSES {
+        if !lost(&made) {
+            break;
+        }
+        made = attempt();
+    }
+    made
+}
 
 pub struct Collection {
     files: Arc<dyn Files>,
@@ -32,6 +44,7 @@ pub struct Collection {
     issued: Mutex<Vec<Weak<Snapshot>>>,
     pending: Mutex<HashSet<String>>,
     fresh: AtomicU64,
+    losses: AtomicU64,
 }
 
 impl Collection {
@@ -46,7 +59,8 @@ impl Collection {
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);
         let current = Mutex::new(snapshot);
         let (bulk, folder, turn) = (Cache::new(BULK), folder.to_owned(), Mutex::default());
-        Ok(Self { files, clock, cache, bulk, folder, turn, current, issued, pending: Mutex::default(), fresh })
+        let (pending, losses) = (Mutex::default(), AtomicU64::new(0));
+        Ok(Self { files, clock, cache, bulk, folder, turn, current, issued, pending, fresh, losses })
     }
 
     #[must_use]
@@ -152,6 +166,36 @@ impl Turn<'_> {
     #[must_use]
     pub fn snapshot(&self) -> Arc<Snapshot> {
         self.collection.snapshot()
+    }
+
+    #[must_use]
+    pub fn losses(&self) -> u64 {
+        self.collection.losses.load(Ordering::SeqCst)
+    }
+
+    #[must_use]
+    pub fn forsake(&self, failure: &Failure, deadline: Deadline) -> bool {
+        let collection = self.collection;
+        let before = collection.snapshot();
+        let Some(path) = failure.unusable() else { return false };
+        if before.damaged().iter().any(|lost| lost.unusable() == Some(path)) {
+            return true;
+        }
+        let Some(without) = self.proven(&before, path, deadline) else { return false };
+        let next = Arc::new(without);
+        locked(&collection.issued).push(Arc::downgrade(&next));
+        *locked(&collection.current) = next;
+        collection.losses.fetch_add(1, Ordering::SeqCst);
+        true
+    }
+
+    fn proven(&self, before: &Snapshot, path: &Path, deadline: Deadline) -> Option<Snapshot> {
+        let collection = self.collection;
+        let named = recorded(before.manifest(), &collection.folder, path)?;
+        let unshared = Cache::new(0);
+        let io = Io { files: collection.files.as_ref(), cache: &unshared, deadline };
+        let found = Container::sound(io, path, named).err()?;
+        before.without(&collection.folder, &found)
     }
 
     pub fn publish(self, mut manifest: Manifest) -> Result<Arc<Snapshot>, Failure> {

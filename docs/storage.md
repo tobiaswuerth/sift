@@ -55,9 +55,9 @@ about three times in its life; a clustered file is written in two passes. What m
 rotation with correction terms [2405.12497], rows near a border filed in two clusters as DiskBBQ does, or scanning
 only the first 256 dimensions' bits, which the model is trained to allow [2205.13147]. The test decides.
 
-A failure the store must survive, not built: a damaged file costs its segment only, the answer says so in
-`partial`, and the next sync derives the segment again; a merge checks free space first, since it writes before it
-deletes.
+A damaged file costs its segment only, the answer says so in `partial`, and the next sync derives the segment
+again ([store.md](store.md)). A failure the store must survive, not built: a merge checks free space first, since
+it writes before it deletes.
 
 ## 3. Sizes
 

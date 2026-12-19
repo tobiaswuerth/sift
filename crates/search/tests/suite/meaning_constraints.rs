@@ -1,9 +1,10 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
-use sift_search::answer::{Answer, Refusal, Request};
+use sift_search::answer::{Answer, LACKING, Refusal, Request};
 use sift_search::search;
 use sift_testkit::encoder::Fake;
 use sift_testkit::kit::Kit;
@@ -139,9 +140,10 @@ fn a_search_with_a_left_out_word_whose_deadline_passed_before_the_words_were_rea
 fn a_collection_whose_vectors_are_damaged_leaves_only_its_own_meaning_out() -> Tested {
     let (alpha, encoder) = built(&NOTES)?;
     let (beta, _) = built(&[("other.txt", "a ferry in the fog")])?;
-    for path in beta.files.paths().into_iter().filter(|path| path.to_string_lossy().contains(".vec-")) {
-        beta.files.damage(&path, 40);
-    }
+    let vectors: Vec<PathBuf> =
+        beta.files.paths().into_iter().filter(|path| path.to_string_lossy().contains(".vec-")).collect();
+    let [damaged] = vectors.as_slice() else { return Err("one vector file".into()) };
+    beta.files.damage(damaged, 40);
     let mut scopes = alpha.scopes();
     scopes
         .extend(beta.scopes().into_iter().map(|scope| sift_search::answer::Scope { name: "beta".to_owned(), ..scope }));
@@ -149,8 +151,8 @@ fn a_collection_whose_vectors_are_damaged_leaves_only_its_own_meaning_out() -> T
     let request =
         Request { queries: vec!["boat".to_owned()], size: 100_000, filter: None, compact: false, fields: Vec::new() };
     let answer = search(&alpha.pool, &scopes, &request, deadline, &learned::ready(&encoder))?;
-    let said = answer.partial.clone().unwrap_or_default();
-    assert!(said.contains("the meaning of beta is left out where it reads"), "{said}");
+    let told = format!("beta {LACKING}: {}; meaning covers 80% of passages", damaged.display());
+    assert_eq!(answer.partial, Some(told));
     assert!(paths(&answer).contains(&"near.txt".to_owned()), "{:?}", paths(&answer));
     Ok(())
 }

@@ -27,6 +27,12 @@ enum Unranked {
     Broke(String),
 }
 
+impl Unranked {
+    const fn store(&self) -> Option<&Failure> {
+        if let Self::Store(failure) = self { Some(failure) } else { None }
+    }
+}
+
 impl From<Lost> for Unranked {
     fn from(lost: Lost) -> Self {
         match lost {
@@ -75,7 +81,10 @@ pub(crate) fn ranked(
             let lists = lists.into_iter().zip(&scores).map(|(list, scores)| blended(list, scores)).collect();
             Ranked { lists, note: None }
         }
-        Err(reason) => Ranked { lists, note: Some(format!("ranking was left out: {reason}")) },
+        Err(reason) => {
+            asked.wound(reason.store());
+            Ranked { lists, note: Some(format!("ranking was left out: {reason}")) }
+        }
     }
 }
 

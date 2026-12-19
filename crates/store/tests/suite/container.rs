@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::hash::checksum;
 use sift_core::time::Deadline;
 use sift_store::cache::{BlockKey, Cache};
-use sift_store::container::{BLOCK, Container, Tagged, packed};
+use sift_store::container::{BLOCK, Container, Imprint, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io};
 use sift_testkit::clock::Still;
@@ -255,5 +255,44 @@ fn a_container_without_sections_opens_and_holds_nothing() -> Tested {
     files.write(path, &packed(&[]).bytes)?;
     let container = Container::open(io, path)?;
     assert_eq!((container.length("any"), container.whole(io, "any")), (0, Err(Failure::Damaged(path.to_owned()))));
+    Ok(())
+}
+
+#[test]
+fn a_file_is_sound_only_if_it_is_the_one_named_and_every_block_of_it_holds() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let big = big();
+    let whole = packed(&[Tagged { tag: "small", bytes: b"hello" }, Tagged { tag: "big", bytes: &big }]);
+    let path = Path::new("store/one");
+    files.write(path, &whole.bytes)?;
+    assert_eq!(Container::sound(io, path, whole.imprint), Ok(()));
+    let other = Imprint { identity: whole.imprint.identity ^ 1, ..whole.imprint };
+    let damaged = Err(Failure::Damaged(path.to_owned()));
+    assert_eq!(Container::sound(io, path, other), damaged);
+    assert_eq!(Container::sound(io, Path::new("absent"), whole.imprint), Err(Failure::Missing("absent".into())));
+    files.damage(path, 70_000);
+    assert_eq!(Container::open(io, path).map(|container| container.imprint()), Ok(whole.imprint));
+    assert_eq!(Container::sound(io, path, whole.imprint), damaged);
+    Ok(())
+}
+
+#[test]
+fn a_file_is_checked_in_runs_so_that_only_one_run_of_it_is_held_at_once() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let run: u64 = 8 << 20;
+    let long = vec![7_u8; usize::try_from(run + BLOCK)?];
+    let whole = packed(&[Tagged { tag: "long", bytes: &long }]);
+    let path = Path::new("store/long");
+    files.write(path, &whole.bytes)?;
+    let before = files.reads();
+    Container::open(io, path)?;
+    let opening = files.reads().saturating_sub(before);
+    let opened = files.reads();
+    Container::sound(io, path, whole.imprint)?;
+    assert_eq!(files.reads().saturating_sub(opened), opening.saturating_add(2));
     Ok(())
 }

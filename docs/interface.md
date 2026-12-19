@@ -63,7 +63,7 @@ two files is two documents.
 
 | Rule | Detail | Standing, state |
 |---|---|---|
-| Signals first | `partial` says what the answer lacks and why: a deadline, passages not yet encoded, a collection or engine that did not answer, a collection that lacks documents until its next sync because a file of its store cannot be used. `absent` names query words and quoted texts no passage holds, with the nearest indexed word. Both precede the hits, because harnesses cut at the end [2610.36114] | Cited, built |
+| Signals first | `partial` says what the answer lacks and why: a deadline, passages not yet encoded, a collection or engine that did not answer, a collection searched in part until its next sync because a file of its store cannot be used. `absent` names query words and quoted texts no passage holds, with the nearest indexed word. Both precede the hits, because harnesses cut at the end [2610.36114] | Cited, built |
 | Spans, not passages | Adjacent passages of a document merge into one span with its heading path; `at` is the address `read` takes | Built |
 | A stated size | `size` in characters caps the whole answer, default 4,000: at 200 words a passage, 84% of questions get a relevant passage's text within it [M 4]. Spans enter best first, by turns among the phrasings, one per document before any second; what does not fit is listed as addresses, then counted. No line is cut | Measured, built |
 | One answer for several phrasings | A span found for several appears once and names them in `for` | Built |

@@ -269,27 +269,35 @@ fn a_document_deleted_and_added_back_is_found_again_without_being_indexed_twice(
 }
 
 #[test]
-fn a_lost_store_file_fails_the_sync_that_checks_a_copy_against_it() -> Tested {
+fn a_lost_store_file_met_by_a_sync_is_left_out_and_what_it_held_is_derived_again() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("old.txt", "an old note");
     kit.sync()?;
     let id = kit.collection.snapshot().manifest().segments.first().map(|segment| segment.id).ok_or("a segment")?;
     kit.files.remove(&Path::new("store").join(format!("seg/{id}.lex")))?;
     kit.tree.put("copy.txt", "an old note");
-    let failed = reason(kit.sync());
-    assert!(failed.contains(".lex"), "{failed}");
+    let report = kit.sync()?;
+    assert_eq!((report.added, report.changed, report.passages, report.failures), (1, 0, 1, 0));
+    let now = kit.collection.snapshot();
+    assert_eq!((now.manifest().documents, now.manifest().lacking, now.damaged().len()), (2, false, 0));
+    let places: Vec<String> =
+        kit.search("old", 4000)?.hits.into_iter().flat_map(|hit| [vec![hit.at], hit.copies].concat()).collect();
+    assert_eq!(places, ["kit/copy.txt:1-1", "kit/old.txt"]);
     Ok(())
 }
 
 #[test]
-fn a_lost_catalog_file_fails_the_next_sync() -> Tested {
+fn a_lost_catalog_file_met_by_a_sync_is_left_out_and_the_catalog_built_anew() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("old.txt", "an old note");
     kit.sync()?;
     let lost = kit.files.paths().into_iter().find(|path| path.to_string_lossy().contains("cat")).ok_or("a catalog")?;
     kit.files.remove(&lost)?;
-    let failed = reason(kit.sync());
-    assert!(failed.contains("cat"), "{failed}");
+    let report = kit.sync()?;
+    assert_eq!((report.added, report.unchanged, report.passages, report.failures), (1, 0, 0, 0));
+    let now = kit.collection.snapshot();
+    assert_eq!((now.manifest().documents, now.manifest().lacking, now.damaged().len()), (1, false, 0));
+    assert_eq!(kit.found("old")?, ["kit/old.txt:1-1"]);
     Ok(())
 }
 
