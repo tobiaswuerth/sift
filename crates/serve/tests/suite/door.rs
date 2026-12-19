@@ -237,7 +237,6 @@ fn sixty_four_connections_at_once_are_served_and_the_next_is_told_to_try_again()
     let hosted = Hosted::new()?;
     let idle: Vec<TcpStream> = (0..MOST_OPEN).map(|_| TcpStream::connect(&hosted.address)).collect::<Result<_, _>>()?;
     let probe = head("POST /v1/status HTTP/1.1", &hosted.token, "Content-Length: 0\r\n");
-    until(|| exchange(&hosted.address, probe.as_bytes()).is_ok_and(|answered| answered.status == 503));
     let refused = exchange(&hosted.address, probe.as_bytes())?;
     assert_eq!(
         (refused.status, at(&json(&refused.body)?, "/error")),
