@@ -115,3 +115,32 @@ fn a_spool_that_cannot_create_its_file_says_so() {
     let failed = spool.append(&vec![1; SPILL]).err().map(|failure| failure.to_string());
     assert_eq!(failed, Some("tmp/section: the process crashed".to_owned()));
 }
+
+const GIVEN_UP: &str = "an earlier write to this file failed";
+
+fn spool_after_failed_spill(files: &Memory) -> Spool<'_> {
+    files.crash_at(1);
+    let mut spool = Spool::new(files, Path::new("tmp/section").to_owned());
+    let first = spool.append(&vec![1; SPILL]).err().map(|failure| failure.to_string());
+    assert_eq!(first, Some("tmp/section: the process crashed".to_owned()));
+    spool
+}
+
+#[test]
+fn a_spool_whose_spill_failed_refuses_to_take_more() {
+    let (files, _) = memory();
+    let mut spool = spool_after_failed_spill(&files);
+    let refused = spool.append(&vec![2; SPILL]).err();
+    assert!(matches!(&refused, Some(Failure::Refused { reason, .. }) if reason.starts_with(GIVEN_UP)), "{refused:?}");
+}
+
+#[test]
+fn a_spool_whose_spill_failed_refuses_to_be_poured() -> Tested {
+    let (files, deadline) = memory();
+    let (target, _) = memory();
+    let mut packer = Packer::begin(target.create(Path::new("one"))?, "text")?;
+    let spool = spool_after_failed_spill(&files);
+    let refused = spool.pour(&mut packer, deadline).err();
+    assert!(matches!(&refused, Some(Failure::Refused { reason, .. }) if reason.starts_with(GIVEN_UP)), "{refused:?}");
+    Ok(())
+}

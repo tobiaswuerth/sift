@@ -134,3 +134,11 @@ fn a_stray_folder_in_a_store_is_swept_with_what_it_holds() -> Tested {
     );
     Ok(())
 }
+
+#[test]
+fn the_system_clock_rests_for_the_span_given() {
+    let clock = SystemClock::default();
+    let before = clock.now();
+    clock.rest(Duration::from_millis(2));
+    assert!(clock.now().since(before) >= Duration::from_millis(2));
+}

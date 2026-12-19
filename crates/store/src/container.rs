@@ -53,7 +53,6 @@ fn footed(sections: &[Section]) -> Vec<u8> {
     end
 }
 
-#[derive(Clone, Copy, Debug)]
 pub struct Tagged<'a> {
     pub tag: &'a str,
     pub bytes: &'a [u8],
@@ -205,7 +204,7 @@ impl Container {
         let from = numbers.start.saturating_mul(BLOCK);
         let length = numbers.end.saturating_mul(BLOCK).min(section.length).saturating_sub(from);
         let bytes = io.exact(&self.path, section.offset.saturating_add(from), length)?;
-        let sums = section.sums.get(far(numbers.start)..far(numbers.end)).ok_or_else(|| self.damaged())?;
+        let sums = section.sums.iter().skip(far(numbers.start));
         bytes
             .chunks(far(BLOCK))
             .zip(sums)

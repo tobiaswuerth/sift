@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::hash::checksum;
 use sift_core::time::Deadline;
 use sift_store::cache::{BlockKey, Cache};
 use sift_store::container::{BLOCK, Container, Tagged, packed};
@@ -193,5 +194,67 @@ fn a_read_that_returns_fewer_bytes_than_asked_is_damaged_never_a_shorter_table()
         assert_eq!(container.read(io, "big", 3..BLOCK + 9), Err(damaged.clone()), "range, clip {clip}");
         assert_eq!(io.whole(path), Err(damaged.clone()), "file, clip {clip}");
     }
+    Ok(())
+}
+
+struct Tail {
+    size: usize,
+    identity: u64,
+    footer: usize,
+}
+
+fn tail(file: &[u8]) -> Result<Tail, Box<dyn std::error::Error>> {
+    let (rest, tail) = file.split_last_chunk::<24>().ok_or("a tail")?;
+    let (size, later) = tail.split_first_chunk::<8>().ok_or("a size")?;
+    let (identity, _) = later.split_first_chunk::<8>().ok_or("an identity")?;
+    let size = usize::try_from(u64::from_le_bytes(*size))?;
+    let footer = rest.len().checked_sub(size).ok_or("a footer")?;
+    Ok(Tail { size, identity: u64::from_le_bytes(*identity), footer })
+}
+
+#[test]
+fn a_footer_that_does_not_read_as_sections_is_damaged_though_its_checksum_holds() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(64 << 20);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let whole = packed(&[Tagged { tag: "small", bytes: b"hello" }]);
+    let held = tail(&whole)?;
+    let footer = [0xff_u8; 3];
+    assert!(held.size > footer.len());
+    let mut forged = whole.get(..held.footer).unwrap_or_default().to_vec();
+    forged.extend_from_slice(&footer);
+    forged.extend_from_slice(&3_u64.to_le_bytes());
+    forged.extend_from_slice(&checksum(&footer).to_le_bytes());
+    forged.extend_from_slice(whole.last_chunk::<8>().ok_or("a magic")?);
+    let path = Path::new("store/forged");
+    files.write(path, &forged)?;
+    assert_eq!(Container::open(io, path).err(), Some(Failure::Damaged(path.to_owned())));
+    Ok(())
+}
+
+#[test]
+fn a_block_in_the_cache_that_is_shorter_than_its_section_says_is_refused_not_misread() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(64 << 20);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let whole = packed(&[Tagged { tag: "small", bytes: b"hello" }]);
+    let identity = tail(&whole)?.identity;
+    let path = Path::new("store/short");
+    files.write(path, &whole)?;
+    let container = Container::open(io, path)?;
+    cache.put(BlockKey { file: identity, block: 8 }, &Arc::from(&b"he"[..]));
+    assert_eq!(container.read(io, "small", 0..5), Err(Failure::Damaged(path.to_owned())));
+    Ok(())
+}
+
+#[test]
+fn a_container_without_sections_opens_and_holds_nothing() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(64 << 20);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let path = Path::new("store/empty");
+    files.write(path, &packed(&[]))?;
+    let container = Container::open(io, path)?;
+    assert_eq!((container.length("any"), container.whole(io, "any")), (0, Err(Failure::Damaged(path.to_owned()))));
     Ok(())
 }

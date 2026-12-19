@@ -12,6 +12,7 @@ use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
 use sift_store::disk::SystemClock;
 use sift_store::failure::Failure;
+pub use sift_sync::convert::drafted;
 use sift_sync::{Plan, Report, sync};
 
 use crate::memory::Memory;

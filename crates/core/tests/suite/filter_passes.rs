@@ -1,16 +1,16 @@
 use std::cmp::Ordering;
 
-use sift_core::filter::{Op, Wanted};
+use sift_core::filter::{Op, Operand};
 use sift_testkit::seeded::Seeded;
 
 const OPS: [Op; 5] = [Op::Is, Op::Below, Op::AtMost, Op::Above, Op::AtLeast];
 
 fn passes(op: Op, held: &str, wanted: &str) -> bool {
-    sift_core::filter::passes(op, held, &Wanted::Written(wanted.to_owned()))
+    sift_core::filter::passes(op, held, &Operand::Written(wanted.to_owned()))
 }
 
 fn quoted(op: Op, held: &str, wanted: &str) -> bool {
-    sift_core::filter::passes(op, held, &Wanted::Quoted(wanted.to_owned()))
+    sift_core::filter::passes(op, held, &Operand::Quoted(wanted.to_owned()))
 }
 
 fn model(op: Op, order: Ordering) -> bool {
@@ -152,11 +152,11 @@ fn dates_compare_part_by_part_as_numbers() {
 
 #[test]
 fn only_text_that_is_no_number_no_date_and_no_pattern_can_be_met_by_its_term_alone() {
-    let exact = |wanted: &Wanted| wanted.exact().map(str::to_owned);
-    assert_eq!(exact(&Wanted::Written("note".to_owned())), Some("note".to_owned()));
-    assert_eq!(exact(&Wanted::Quoted("2024*".to_owned())), Some("2024*".to_owned()));
+    let exact = |wanted: &Operand| wanted.exact().map(str::to_owned);
+    assert_eq!(exact(&Operand::Written("note".to_owned())), Some("note".to_owned()));
+    assert_eq!(exact(&Operand::Quoted("2024*".to_owned())), Some("2024*".to_owned()));
     for other in ["2024", "1.5", "1e3", "2024-05", "note*"] {
-        assert_eq!(exact(&Wanted::Written(other.to_owned())), None, "{other}");
+        assert_eq!(exact(&Operand::Written(other.to_owned())), None, "{other}");
     }
 }
 

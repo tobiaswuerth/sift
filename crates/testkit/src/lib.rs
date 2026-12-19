@@ -1,5 +1,7 @@
 pub mod clock;
+pub mod latch;
 pub mod encoder;
+pub mod ranker;
 pub mod memory;
 pub mod tree;
 pub mod kit;

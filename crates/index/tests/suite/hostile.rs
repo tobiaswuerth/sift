@@ -12,7 +12,7 @@ use sift_index::vectors::Vectors;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::vector_name;
-use sift_sync::convert::drafted;
+use sift_testkit::kit::drafted;
 use sift_testkit::seeded::Seeded;
 
 use crate::rig::{LEX_TAGS, Rig, TEXT_TAGS, Tested, lex_path, text_path};

@@ -1,0 +1,177 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::Deadline;
+use sift_encode::Ranker;
+use sift_search::answer::{Answer, Learned, Offer, Request};
+use sift_search::search;
+use sift_store::files::Files;
+use sift_testkit::clock::Still;
+use sift_testkit::kit::Kit;
+use sift_testkit::meaning::ranked;
+use sift_testkit::ranker::FakeRanker;
+use sift_testkit::seeded::Seeded;
+
+const LATE: &str = "the deadline passed before the answer was whole";
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+fn pair(fake: FakeRanker) -> (Arc<FakeRanker>, Arc<dyn Ranker>) {
+    let fake = Arc::new(fake);
+    let ranker: Arc<dyn Ranker> = Arc::<FakeRanker>::clone(&fake);
+    (fake, ranker)
+}
+
+fn places(answer: &Answer) -> Vec<String> {
+    answer.hits.iter().map(|hit| hit.at.replace("kit/", "").replace(".txt:1-1", "")).collect()
+}
+
+fn store(notes: &[(String, String)]) -> Result<Kit, Box<dyn std::error::Error>> {
+    stocked(Kit::new()?, notes)
+}
+
+fn stocked(kit: Kit, notes: &[(String, String)]) -> Result<Kit, Box<dyn std::error::Error>> {
+    let mut seeded = Seeded::new(21);
+    for number in 0..12 {
+        kit.tree.put(&format!("filler/f{number}.txt"), &format!("n{number} {}", seeded.words(8)));
+    }
+    for (path, text) in notes {
+        kit.tree.put(path, text);
+    }
+    kit.sync()?;
+    Ok(kit)
+}
+
+fn trio() -> Vec<(String, String)> {
+    [
+        ("a.txt", "ferry ferry ferry ferry alpha"),
+        ("b.txt", "ferry ferry beta"),
+        ("c.txt", "ferry gamma delta epsilon zeta"),
+    ]
+    .map(|(path, text)| (path.to_owned(), text.to_owned()))
+    .to_vec()
+}
+
+fn crowd() -> Vec<(String, String)> {
+    (0..25)
+        .map(|number| {
+            (format!("d{number:02}.txt"), format!("{} w{number:02}", "ferry ".repeat(26_usize.saturating_sub(number))))
+        })
+        .collect()
+}
+
+fn fused(kit: &Kit) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    Ok(places(&kit.search("ferry", 100_000)?))
+}
+
+fn with(kit: &Kit, fake: FakeRanker) -> Result<(Arc<FakeRanker>, Answer), Box<dyn std::error::Error>> {
+    let (fake, ranker) = pair(fake);
+    let answer = ranked(kit, "ferry", 100_000, &ranker)?;
+    Ok((fake, answer))
+}
+
+#[test]
+fn the_ranker_and_the_fusion_both_count_and_neither_decides_alone() -> Tested {
+    let kit = store(&trio())?;
+    assert_eq!(fused(&kit)?, ["a", "b", "c"]);
+    let (fake, liking_c) = with(&kit, FakeRanker::new("rank").liking("gamma"))?;
+    assert_eq!((places(&liking_c), liking_c.partial), (["a", "c", "b"].map(String::from).to_vec(), None));
+    let queries: Vec<String> = fake.asked().into_iter().map(|asked| asked.query).collect();
+    assert_eq!((queries, fake.ranked()), (vec!["ferry".to_owned(); 3], 3));
+    let (_, liking_b) = with(&kit, FakeRanker::new("rank").liking("beta"))?;
+    assert_eq!(places(&liking_b), ["b", "a", "c"]);
+    let (_, liking_a) = with(&kit, FakeRanker::new("rank").liking("alpha"))?;
+    assert_eq!(places(&liking_a), ["a", "b", "c"]);
+    Ok(())
+}
+
+#[test]
+fn only_the_best_twenty_passages_are_read_by_the_model_and_the_rest_follow_in_fused_order() -> Tested {
+    let kit = store(&crowd())?;
+    let before = fused(&kit)?;
+    assert_eq!(before.len(), 25);
+    let (fake, answer) = with(&kit, FakeRanker::new("rank").liking("w24"))?;
+    assert_eq!(fake.asked().len(), 20);
+    assert_eq!(fake.ranked(), 20);
+    assert_eq!(places(&answer).get(20..), before.get(20..));
+    assert_eq!(places(&answer).iter().position(|place| place == "d24"), before.iter().position(|place| place == "d24"));
+    assert_eq!(answer.partial, None);
+    Ok(())
+}
+
+#[test]
+fn a_ranker_that_fails_leaves_the_fused_order_and_says_so() -> Tested {
+    let kit = store(&trio())?;
+    let (fake, answer) =
+        with(&kit, FakeRanker::new("rank").refusing("the ranking model was told to fail").liking("gamma"))?;
+    assert_eq!(places(&answer), ["a", "b", "c"]);
+    assert_eq!(answer.partial.as_deref(), Some("ranking was left out: the ranking model was told to fail"));
+    assert_eq!((fake.asked().len(), fake.ranked()), (3, 0));
+    Ok(())
+}
+
+#[test]
+fn a_ranker_that_answers_late_leaves_the_fused_order_and_says_so() -> Tested {
+    let kit = stocked(Kit::timed(Arc::new(Still::default()))?, &trio())?;
+    let (_, answer) = with(&kit, FakeRanker::new("rank").late().liking("gamma"))?;
+    assert_eq!(places(&answer), ["a", "b", "c"]);
+    assert_eq!(
+        answer.partial.as_deref(),
+        Some("ranking was left out: the model worker did not answer within 15000 ms")
+    );
+    Ok(())
+}
+
+#[test]
+fn a_pairing_job_that_breaks_is_told_and_the_fused_order_stays() -> Tested {
+    let kit = store(&trio())?;
+    let (_, answer) = with(&kit, FakeRanker::new("rank").unwinding("beta").liking("gamma"))?;
+    assert_eq!(places(&answer), ["a", "b", "c"]);
+    assert_eq!(
+        answer.partial.as_deref(),
+        Some("ranking was left out: the pairing broke off: the fake ranker broke on `beta`")
+    );
+    Ok(())
+}
+
+#[test]
+fn a_ranking_that_is_off_unready_or_has_nothing_to_read_changes_nothing_but_the_note() -> Tested {
+    let kit = store(&trio())?;
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    let request = Request::one("ferry", 100_000);
+    let off = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
+    assert_eq!((places(&off), off.partial), (["a", "b", "c"].map(String::from).to_vec(), None));
+    let unready = Learned { meaning: Offer::Off, ranking: Offer::Unready("the model folder is missing".to_owned()) };
+    let left = search(&kit.pool, &kit.scopes(), &request, deadline, &unready)?;
+    assert_eq!(places(&left), ["a", "b", "c"]);
+    assert_eq!(left.partial.as_deref(), Some("ranking was left out: the model folder is missing"));
+    let (fake, ranker) = pair(FakeRanker::new("rank"));
+    let nothing = ranked(&kit, "absent", 100_000, &ranker)?;
+    assert_eq!((nothing.hits.len(), nothing.partial, fake.asked().len()), (0, None, 0));
+    let single = ranked(&kit, "alpha", 100_000, &ranker)?;
+    assert_eq!((places(&single), single.partial, fake.asked().len()), (vec!["a".to_owned()], None, 1));
+    Ok(())
+}
+
+#[test]
+fn pairs_that_are_still_to_start_when_the_deadline_passes_leave_the_fused_order_and_say_so() -> Tested {
+    let clock = Arc::new(Still::default());
+    let kit = stocked(Kit::timed(Arc::<Still>::clone(&clock))?, &crowd())?;
+    let expiring = FakeRanker::new("rank").expiring(Arc::clone(&clock), Duration::from_secs(31));
+    let (_, answer) = with(&kit, expiring)?;
+    assert_eq!(places(&answer), Vec::<String>::new());
+    assert_eq!(answer.partial.as_deref(), Some(format!("ranking was left out: {LATE}; {LATE}").as_str()));
+    Ok(())
+}
+
+#[test]
+fn a_passage_the_store_cannot_read_fails_the_search_with_the_cause() -> Tested {
+    let kit = store(&trio())?;
+    kit.files.remove(Path::new("store/seg/0.text"))?;
+    let (fake, ranker) = pair(FakeRanker::new("rank"));
+    let failed =
+        ranked(&kit, "ferry", 100_000, &ranker).err().map(|refusal| refusal.to_string().ends_with("0.text is missing"));
+    assert_eq!((fake.asked().len(), failed), (0, Some(true)));
+    Ok(())
+}

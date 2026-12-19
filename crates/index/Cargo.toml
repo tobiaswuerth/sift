@@ -12,7 +12,6 @@ sift-core = { workspace = true }
 sift-store = { workspace = true }
 
 [dev-dependencies]
-sift-sync = { workspace = true }
 sift-testkit = { workspace = true }
 
 [lints]

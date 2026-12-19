@@ -19,8 +19,8 @@ use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{Segment, lex_name, text_name};
 use sift_store::spool::Spool;
-use sift_sync::convert::drafted;
 use sift_testkit::clock::Still;
+use sift_testkit::kit::drafted;
 use sift_testkit::memory::Memory;
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;

@@ -16,12 +16,14 @@ crate::encoder::Fake::pausing_at const fn pausing_at (mut self , call : u64) -> 
 crate::encoder::Fake::refusing fn refusing (mut self , word : & str) -> Self
 crate::encoder::Fake::resume fn resume (& self)
 crate::encoder::Fake::unwinding fn unwinding (mut self , word : & str) -> Self
+crate::encoder::Fake::unwinding_from const fn unwinding_from (mut self , call : u64) -> Self
 crate::encoder::Fed struct
 crate::encoder::Fed.rows field u64
 crate::encoder::Fed.tokens field u64
 crate::golden mod
 crate::golden::assert_golden fn assert_golden (crate_folder : & Path , name : & str , actual : & str)
 crate::kit mod
+crate::kit use sift_sync :: convert :: drafted
 crate::kit::Kit struct
 crate::kit::Kit.clock field Arc < dyn Clock >
 crate::kit::Kit.collection field Arc < Collection >
@@ -44,9 +46,14 @@ crate::kit::NO_MODEL const & str
 crate::kit::RECORDS const & str
 crate::kit::VPN const & str
 crate::kit::filled fn filled () -> Result < Kit , Box < dyn Error > >
+crate::latch mod
+crate::latch::Latch struct
+crate::latch::Latch::closed_after fn closed_after (& self , most : Duration) -> bool
+crate::latch::Latch::release fn release (& self)
 crate::meaning mod
 crate::meaning::encode fn encode (kit : & Kit , encoder : & Arc < dyn Encoder > , every : Duration) -> Result < Meaning , Failure >
 crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , encoder : Option < & Arc < dyn Encoder > >) -> Result < Answer , Refusal >
+crate::meaning::ranked fn ranked (kit : & Kit , query : & str , size : usize , ranker : & Arc < dyn Ranker >) -> Result < Answer , Refusal >
 crate::memory mod
 crate::memory::Memory struct
 crate::memory::Memory::changes fn changes (& self) -> u64
@@ -57,6 +64,20 @@ crate::memory::Memory::new fn new (clock : Arc < dyn Clock >) -> Self
 crate::memory::Memory::paths fn paths (& self) -> Vec < PathBuf >
 crate::memory::Memory::reads fn reads (& self) -> u64
 crate::memory::Memory::restarted fn restarted (& self) -> Self
+crate::memory::Memory::unwind_on_read fn unwind_on_read (& self , name : & str , after : u64)
+crate::ranker mod
+crate::ranker::FakeRanker struct
+crate::ranker::FakeRanker::asked fn asked (& self) -> Vec < Pairing >
+crate::ranker::FakeRanker::expiring fn expiring (mut self , clock : Arc < Still > , span : Duration) -> Self
+crate::ranker::FakeRanker::late const fn late (mut self) -> Self
+crate::ranker::FakeRanker::liking fn liking (mut self , word : & str) -> Self
+crate::ranker::FakeRanker::new fn new (key : & str) -> Self
+crate::ranker::FakeRanker::ranked fn ranked (& self) -> u64
+crate::ranker::FakeRanker::refusing fn refusing (mut self , reason : & str) -> Self
+crate::ranker::FakeRanker::unwinding fn unwinding (mut self , word : & str) -> Self
+crate::ranker::Pairing struct
+crate::ranker::Pairing.passage field String
+crate::ranker::Pairing.query field String
 crate::reference mod
 crate::reference::exhaustive fn exhaustive (wanted : & [Wanted] , barred : & RowSet , most : usize) -> Vec < Found >
 crate::seeded mod

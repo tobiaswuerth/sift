@@ -11,7 +11,7 @@ use sift_index::rows::Place;
 use sift_index::segment::built;
 use sift_index::texts::Texts;
 use sift_store::failure::Failure;
-use sift_sync::convert::drafted;
+use sift_testkit::kit::drafted;
 
 use crate::rig::{Rig, Tested, text_path};
 

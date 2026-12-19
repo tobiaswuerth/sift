@@ -7,7 +7,17 @@ use crate::Tested;
 fn a_package_is_named_by_its_folder_and_its_cargo_name() {
     assert_eq!(ratchet::name("crates/core"), "sift-core");
     assert_eq!(ratchet::name("xtask"), "xtask");
-    assert_eq!(RATCHET, ["crates/core", "crates/proto", "xtask"]);
+    let held = [
+        "crates/core",
+        "crates/proto",
+        "crates/sched",
+        "crates/store",
+        "crates/index",
+        "crates/sync",
+        "crates/search",
+        "xtask",
+    ];
+    assert_eq!(RATCHET, held);
 }
 
 #[test]

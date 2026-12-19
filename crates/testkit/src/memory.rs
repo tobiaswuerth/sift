@@ -8,6 +8,11 @@ use sift_core::time::{Clock, Deadline};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files};
 
+struct Trip {
+    name: String,
+    after: u64,
+}
+
 #[derive(Default)]
 struct MemoryState {
     files: BTreeMap<PathBuf, Vec<u8>>,
@@ -15,6 +20,17 @@ struct MemoryState {
     crash_at: Option<u64>,
     crashed: bool,
     reads: u64,
+    unwinding: Option<Trip>,
+}
+impl MemoryState {
+    fn tripped(&mut self, path: &Path) -> Option<String> {
+        let trip = self.unwinding.as_mut().filter(|trip| path.to_string_lossy().contains(trip.name.as_str()))?;
+        if trip.after > 0 {
+            trip.after = trip.after.saturating_sub(1);
+            return None;
+        }
+        Some(trip.name.clone())
+    }
 }
 
 pub struct Memory {
@@ -26,6 +42,10 @@ impl Memory {
     #[must_use]
     pub fn new(clock: Arc<dyn Clock>) -> Self {
         Self { state: Arc::default(), clock }
+    }
+
+    pub fn unwind_on_read(&self, name: &str, after: u64) {
+        locked(&self.state).unwinding = Some(Trip { name: name.to_owned(), after });
     }
 
     pub fn crash_at(&self, change: u64) {
@@ -121,6 +141,10 @@ impl Files for Memory {
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
         let mut state = self.alive(path)?;
+        if let Some(name) = state.tripped(path) {
+            drop(state);
+            std::panic::resume_unwind(Box::new(format!("the fake files broke on reading `{name}`")));
+        }
         if deadline.passed(self.clock.as_ref()) {
             return Err(Failure::Late(path.to_owned()));
         }

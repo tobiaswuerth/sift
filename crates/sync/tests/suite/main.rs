@@ -4,6 +4,7 @@ mod hostile;
 mod meaning;
 mod merges;
 mod race;
+mod revived;
 mod record_fields;
 mod rig;
 mod sources;

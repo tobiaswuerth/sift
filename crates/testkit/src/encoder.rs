@@ -1,21 +1,16 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::held::{awaited, locked};
 use sift_core::num::wide;
 use sift_encode::{Encoder, Running, Urgency, WorkerFault};
 use sift_proto::message::Model;
 
+use crate::latch::Latch;
+
 const WIDTH: u32 = 128;
 const HOLD: Duration = Duration::from_secs(30);
-
-struct Latch {
-    open: Mutex<bool>,
-    changed: Condvar,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fed {
@@ -29,6 +24,7 @@ pub struct Fake {
     refused: Option<String>,
     unwound: Option<String>,
     failing_from: Option<u64>,
+    unwinding_from: Option<u64>,
     pausing_at: Option<u64>,
     mute: bool,
     released: Latch,
@@ -54,9 +50,10 @@ impl Fake {
             refused: None,
             unwound: None,
             failing_from: None,
+            unwinding_from: None,
             pausing_at: None,
             mute: false,
-            released: Latch { open: Mutex::new(false), changed: Condvar::new() },
+            released: Latch::default(),
             calls: AtomicU64::new(0),
             rows: AtomicU64::new(0),
             tokens: AtomicU64::new(0),
@@ -93,6 +90,12 @@ impl Fake {
     }
 
     #[must_use]
+    pub const fn unwinding_from(mut self, call: u64) -> Self {
+        self.unwinding_from = Some(call);
+        self
+    }
+
+    #[must_use]
     pub const fn pausing_at(mut self, call: u64) -> Self {
         self.pausing_at = Some(call);
         self
@@ -105,8 +108,7 @@ impl Fake {
     }
 
     pub fn resume(&self) {
-        *locked(&self.released.open) = true;
-        self.released.changed.notify_all();
+        self.released.release();
     }
 
     #[must_use]
@@ -115,7 +117,11 @@ impl Fake {
     }
 }
 
-fn id(aliases: &BTreeMap<String, String>, word: &str) -> u32 {
+pub(crate) fn spoken(lowered: &str) -> Vec<&str> {
+    lowered.split(|letter: char| !letter.is_alphanumeric()).filter(|word| !word.is_empty()).collect()
+}
+
+pub(crate) fn id(aliases: &BTreeMap<String, String>, word: &str) -> u32 {
     let word = aliases.get(word).map_or(word, String::as_str);
     let [one, two, three, four, ..] = *ContentHash::of(word.as_bytes()).bytes();
     u32::from_le_bytes([one, two, three, four])
@@ -148,8 +154,7 @@ impl Running for Fake {
 impl Encoder for Fake {
     fn tokens(&self, text: &str, _query: bool) -> Result<Vec<u32>, WorkerFault> {
         let lowered = text.to_lowercase();
-        let words: Vec<&str> =
-            lowered.split(|letter: char| !letter.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        let words = spoken(&lowered);
         if let Some(refused) = self.refused.as_deref().filter(|refused| words.contains(refused)) {
             return Err(WorkerFault::Refused(format!("the fake tokenizer was told to refuse `{refused}`")));
         }
@@ -163,12 +168,13 @@ impl Encoder for Fake {
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
         if self.pausing_at.is_some_and(|from| call >= from) {
             let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
-            let released = awaited(&self.released.changed, locked(&self.released.open), most, |released| !*released);
-            let late = !*released && most < HOLD;
-            drop(released);
+            let late = self.released.closed_after(most) && most < HOLD;
             if late {
                 return Err(WorkerFault::Late(most));
             }
+        }
+        if self.unwinding_from.is_some_and(|from| call >= from) {
+            std::panic::resume_unwind(Box::new(format!("the fake encoder broke at call {call}")));
         }
         if self.failing_from.is_some_and(|from| call >= from) {
             return Err(WorkerFault::Refused(format!("the fake encoder was told to fail, at call {call}")));

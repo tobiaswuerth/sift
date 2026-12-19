@@ -1622,7 +1622,6 @@ dependencies = [
  "lz4_flex",
  "sift-core",
  "sift-store",
- "sift-sync",
  "sift-testkit",
 ]
 

@@ -1,7 +1,8 @@
 use std::fs::{File, OpenOptions, TryLockError};
+use std::io;
 use std::path::Path;
 
-use crate::disk::created;
+use crate::disk::{checked, created};
 use crate::failure::Failure;
 
 pub struct Lock {
@@ -17,12 +18,11 @@ impl Lock {
 
     pub fn file(path: &Path) -> Result<Self, Failure> {
         let file = created(path, OpenOptions::new().write(true).create(true).truncate(false))?;
-        match file.try_lock() {
-            Ok(()) => Ok(Self { _held: file }),
-            Err(TryLockError::WouldBlock) => Err(Failure::Owned(path.to_owned())),
-            Err(TryLockError::Error(error)) => {
-                Err(Failure::Refused { path: path.to_owned(), reason: format!("it cannot be locked: {error}") })
-            }
+        let locked = file.try_lock();
+        if matches!(locked, Err(TryLockError::WouldBlock)) {
+            return Err(Failure::Owned(path.to_owned()));
         }
+        checked(locked.map_err(io::Error::from), path)?;
+        Ok(Self { _held: file })
     }
 }

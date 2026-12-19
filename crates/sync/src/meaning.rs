@@ -116,7 +116,11 @@ pub fn encoded(
     let chain = pool.chain(stages(&run));
     seen(chain.report());
     feed(&chain, &snapshot);
-    let Alongside { jobs: encoding, main: published } = alongside(vec![|| encode(&run, &chain)], || {
+    let encoding = || {
+        let _watch = Watch { run: &run, chain: &chain };
+        encode(&run, &chain);
+    };
+    let Alongside { jobs: encoding, main: published } = alongside(vec![encoding], || {
         let mut published = Ok(());
         while published.is_ok() && !chain.wait_dry(every) {
             published = attach(&run).and_then(|()| joins(&run.collection));
@@ -141,6 +145,19 @@ pub fn encoded(
         elapsed: collection.clock().now().since(started),
         failed: locked(&run.failed).take(),
     })
+}
+
+struct Watch<'a> {
+    run: &'a Pass,
+    chain: &'a Chain<Chunk>,
+}
+
+impl Drop for Watch<'_> {
+    fn drop(&mut self) {
+        if !self.run.stop.load(Ordering::SeqCst) {
+            self.chain.halt();
+        }
+    }
 }
 
 fn feed(chain: &Chain<Chunk>, snapshot: &Snapshot) {

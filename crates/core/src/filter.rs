@@ -16,12 +16,12 @@ pub enum Op {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Wanted {
+pub enum Operand {
     Written(String),
     Quoted(String),
 }
 
-impl Wanted {
+impl Operand {
     #[must_use]
     pub fn exact(&self) -> Option<&str> {
         match self {
@@ -34,7 +34,7 @@ impl Wanted {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Filter {
     Has(String),
-    Test { key: String, op: Op, value: Wanted },
+    Test { key: String, op: Op, value: Operand },
     All(Vec<Self>),
     Any(Vec<Self>),
     Not(Box<Self>),
@@ -221,8 +221,8 @@ impl Lexed {
         let Some(Token::Op(op)) = self.list.get(self.at).cloned() else { return Ok(Filter::Has(key)) };
         self.at = self.at.saturating_add(1);
         let wanted = match self.next() {
-            Some(Token::Word(value)) => Wanted::Written(folded(value.trim())),
-            Some(Token::Quoted(value)) => Wanted::Quoted(folded(value.trim())),
+            Some(Token::Word(value)) => Operand::Written(folded(value.trim())),
+            Some(Token::Quoted(value)) => Operand::Quoted(folded(value.trim())),
             _ => return Err(Unfiltered(format!("`{key} {op}` lacks a value"))),
         };
         let test = |kind| Filter::Test { key: key.clone(), op: kind, value: wanted.clone() };
@@ -238,11 +238,11 @@ impl Lexed {
 }
 
 #[must_use]
-pub fn passes(op: Op, held: &str, wanted: &Wanted) -> bool {
+pub fn passes(op: Op, held: &str, wanted: &Operand) -> bool {
     let order = match wanted {
-        Wanted::Written(pattern) if op == Op::Is && pattern.contains('*') => return globbed(held, pattern),
-        Wanted::Written(written) => ordered(held, written),
-        Wanted::Quoted(text) => Some(held.cmp(text.as_str())),
+        Operand::Written(pattern) if op == Op::Is && pattern.contains('*') => return globbed(held, pattern),
+        Operand::Written(written) => ordered(held, written),
+        Operand::Quoted(text) => Some(held.cmp(text.as_str())),
     };
     match op {
         Op::Is => order == Some(Ordering::Equal),

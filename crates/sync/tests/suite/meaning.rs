@@ -307,3 +307,28 @@ fn vectors_of_another_width_are_not_reused_and_the_rows_are_encoded_again() -> T
     assert_eq!((meaning.encoded, meaning.failed), (15, None));
     Ok(())
 }
+
+#[test]
+fn an_encoding_thread_that_breaks_beside_a_broken_stage_is_ended_with_the_run() -> Tested {
+    let (kit, passages) = synced(4)?;
+    kit.tree.put("docs/poison.txt", &format!("poison {}", Seeded::new(9).words(59)));
+    let total = passages + kit.sync()?.passages;
+    let (_, broken) = pair(Fake::new("one").unwinding("poison").unwinding_from(0));
+    let run = encode(&kit, &broken, EVERY)?;
+    let reason = "the encoding stopped on an internal error: the fake tokenizer broke on `poison`";
+    assert_eq!(why(&run).as_deref(), Some(reason));
+    assert_eq!(run.encoded, 0);
+    assert!(held(&kit).0 < total);
+    Ok(())
+}
+
+#[test]
+fn an_encoding_thread_that_breaks_ends_the_run_with_why() -> Tested {
+    let (kit, _) = synced(4)?;
+    let (_, broken) = pair(Fake::new("one").unwinding_from(0));
+    let run = encode(&kit, &broken, EVERY)?;
+    let reason = "the encoding stopped on an internal error: the work broke off: the fake encoder broke at call 0";
+    assert_eq!(why(&run).as_deref(), Some(reason));
+    assert_eq!(run.encoded, 0);
+    Ok(())
+}

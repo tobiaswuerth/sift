@@ -1,13 +1,13 @@
-use sift_core::filter::{Filter, Op, Unfiltered, Wanted, filter};
+use sift_core::filter::{Filter, Op, Operand, Unfiltered, filter};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 fn test(key: &str, op: Op, value: &str) -> Filter {
-    Filter::Test { key: key.to_owned(), op, value: Wanted::Written(value.to_owned()) }
+    Filter::Test { key: key.to_owned(), op, value: Operand::Written(value.to_owned()) }
 }
 
 fn quoted(key: &str, op: Op, value: &str) -> Filter {
-    Filter::Test { key: key.to_owned(), op, value: Wanted::Quoted(value.to_owned()) }
+    Filter::Test { key: key.to_owned(), op, value: Operand::Quoted(value.to_owned()) }
 }
 
 fn refused(text: &str) -> Result<String, Box<dyn std::error::Error>> {
