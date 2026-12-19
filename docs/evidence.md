@@ -114,37 +114,47 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
   ceiling.
 - An engine file is built in about 40 s and holds 696 MB; it was tested for 8 to 512 tokens a text.
 - **Decided (owner, 2026-12-18): TensorRT.** Not built into the engine yet.
-- **The binding test of [engine.md](engine.md) 4, run on 2026-12-19:** ONNX Runtime 1.32 with its TensorRT
-  provider (16 bits, the layer-norm fallback, optimization level 3) on the recipe's export, over 4,000 real passages
-  of up to 512 tokens sorted by length in batches of 64: 358,700-370,000 tokens/s on real text (913-941
-  passages/s) and 392,000-410,000 on uniform batches of 64 by 256, the speed of TensorRT alone. But 46 of the
-  4,000 vectors were NaN, all of passages of 198 tokens or more, and the rest reached a mean cosine of .99993 to the
-  export in 32 bits, the lowest .9956, worst between 384 and 512 tokens. Neither a norm computed on a scaled input,
-  nor one normalization operator per norm, nor rotary positions read from a table built in 32 bits, nor pooling in
-  a second session in 32 bits changed the 46. The provider holds only the power and the mean of a norm in 32 bits;
-  TensorRT's own interface held every reduction, unary operation, power and division there (the lowest cosine
-  .99977 above). The first route meets the speed and fails on equal vectors.
+- **Binding TensorRT through ONNX Runtime 1.32** ([engine.md](engine.md) 4; three tests on 2026-12-19). One
+  method throughout: 4,000 real passages of up to 512 tokens, sorted by length, in batches of 64, compared with
+  the same model in 32 bits. The bar: 344,000 tokens/s, no NaN, every vector at cosine .9997 or more.
 
-- **The second binding test, 2026-12-19:** the same export with its precisions written into the graph (16 bits,
-  with casts to 32 bits around all 49 norms, the rotary angles and the pooling; 101 casts), on the same 4,000
-  passages against the same model in 32 bits:
-
-  | Route | Tokens/s on real text | Uniform 64 by 256 | NaN | Cosine, mean and lowest | Engine |
+  | Who builds the engine, from what | Who runs it | Tokens/s | NaN | Cosine, mean and lowest | Meets the bar |
   |---|---|---|---|---|---|
-  | ONNX Runtime 1.32, TensorRT 10.16, 16-bit flag off | 91,900 | 102,200 | 0 | 1.000000, .999998 | 1,389 MB |
-  | The same with the 16-bit flag on | 351,000 | 310,200 | 47 | .999857, .9914 | 696 MB |
-  | ONNX Runtime 1.32, NVIDIA's TensorRT RTX provider 0.5.1 | 270,000-281,000 | 288,800 | 0 | .999993, .999965 | 703 MB |
-  | ONNX Runtime 1.32, CUDA provider | 110,400 | 116,500 | 0 | 1.000000, .999994 | |
+  | ONNX Runtime's TensorRT provider, 16-bit flag, the recipe's export | the same | 358,700-370,000 | 46 | .99993, .9956 | No: vectors |
+  | The same, from an export with its precisions written in | the same | 351,000 | 47 | .999857, .9914 | No: vectors |
+  | The same export, 16-bit flag off | the same | 91,900 | 0 | 1.000000, .999998 | No: it runs in 32 bits |
+  | NVIDIA's TensorRT RTX provider 0.5.1, the same export | the same | 270,000-281,000 | 0 | .999993, .999965 | No: 78-82% of the speed |
+  | ONNX Runtime's CUDA provider | the same | 110,400 | 0 | 1.000000, .999994 | No: speed |
+  | TensorRT's own builder, typed, the same export | ONNX Runtime | 334,300 | 0 | .999993, .999969 | No: 97% of the speed |
+  | TensorRT's own builder, typed, the lean export | ONNX Runtime | 346,100-353,900 | 0 | .999992, .999961 | **Yes** |
+  | TensorRT's own builder, untyped, norms held by layer | ONNX Runtime | 349,500-354,000 | 0 | .999984, .999627 | No: one vector under .9997 |
 
-  ONNX Runtime 1.32 never asks TensorRT 10 for a network that follows the graph's types: its check of the
-  TensorRT version is wrong, so the casts are hints at best. The correction is merged
-  ([onnxruntime 34339](https://github.com/microsoft/onnxruntime/pull/34339)) and in no release yet; with it, and
-  the 16-bit flag off, TensorRT 10 follows the graph. That is not measured. The TensorRT RTX provider follows the
-  graph's types by design and gives equal vectors, at 78-82% of the speed wanted and 2.8 times the engine's
-  runtime of today; a model all in 16 bits reaches 277,000 on it, so the bound is the provider, not the casts.
-  The NaN of the first test is explained: the first norm of the export has no epsilon, and with the embeddings
-  divided by 64 a rare token's mean square falls under the smallest 16-bit number; every norm must stay in 32
-  bits. No released combination reaches 344,000 tokens/s with equal vectors without TensorRT's own interface.
+  The export with its precisions written in is the recipe's in 16 bits with casts to 32 bits around all 49
+  norms, the rotary angles and the pooling. The lean export keeps of each norm only the reduction in 32 bits (its
+  power, mean, sum, root and reciprocal) and the two products after it in 16. The last three rows are means of
+  five runs, the lean export over three builds; single runs scatter by 3%, so its margin over the bar is one to
+  three in a hundred.
+
+  - **ONNX Runtime costs nothing when it only runs an engine:** the typed engine gives 333,000 through it and
+    332,000 on TensorRT alone, the lean one 346,000-354,000 and 335,000-352,000. The 362,000 measured earlier on
+    TensorRT alone came by another method (batches of up to 256 rows, inputs already on the GPU, the best of three
+    runs, another mix of text) and does not compare.
+  - **ONNX Runtime 1.32 cannot build a typed engine on TensorRT 10:** its check of the TensorRT version is wrong
+    (`tensorrt_execution_provider.cc`, lines 2396 and 3146), so it never asks for a network that follows the
+    graph's types, and the casts of rows 1 and 2 were hints at best. The correction is merged
+    ([onnxruntime 34339](https://github.com/microsoft/onnxruntime/pull/34339), 2026-11-17) and in no release. A
+    build from source with it was not made: it needs the headers of NVIDIA's TensorRT SDK, whose download asks
+    for a licence to be accepted by hand.
+  - **Why the first rows gave NaN:** the first norm of the export has no epsilon, and with the embeddings divided
+    by 64 a rare token's mean square falls under the smallest 16-bit number. Every norm's reduction must stay in
+    32 bits; the provider's own fallback holds only the power and the mean.
+  - **The RTX provider's bound is the provider:** a model all in 16 bits reaches 277,000 on it.
+  - **The engine that meets the bar:** 696 MB, built in 17 to 21 s at optimization level 3 (level 5 and tiling
+    bring nothing), bound to the GPU's model and the TensorRT version. ONNX Runtime runs it from a file of 419
+    bytes that names it: one node of ONNX Runtime's kind for a provider's own context, the engine file in the
+    same folder.
+  - **Not tested:** the same through the `ort` crate from Rust; a typed engine built by ONNX Runtime once the
+    correction is released.
 
 ## 7. The engine end to end
 

@@ -57,21 +57,14 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | Ranking model | A second model in the same worker and runtime; a search's passages go ahead of bulk work | The worker's message exists; no search uses it |
 | Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. A tool that runs at development time applies the recipe of [M 6] and admits a package only if its vectors match the original's. Python lives only in that tool | Partly: the engine reads the model's published folder today |
 
-**How TensorRT is bound** is open until tested:
+**How TensorRT is bound** was tested three times on 2026-12-19 [M 6] and waits for the owner
+([status.md](status.md) 4, D1):
 
-| Route | For | Against |
+| Route | Measured | Against |
 |---|---|---|
-| ONNX Runtime through the `ort` crate, TensorRT as its provider | No `unsafe` in sift; the same runtime also runs CPUs and other vendors' GPUs, so the forward passes written in the engine and the tensor library could go | The crate is a release candidate (2.0.0-rc.13); a plain 16-bit build through this provider gave NaN before the recipe [M 6], and whether it can hold the norms in 32 bits is not tested |
-| An own thin binding to TensorRT | Exactly the measured route | `unsafe` in one crate and NVIDIA's SDK at build time, both to be approved; NVIDIA only, so candle stays for everything else |
-
-The test: the recipe's model through the first route on real text. If it reaches 350,000 tokens/s with equal
-vectors, the first route is taken. Run twice on 2026-12-19 [M 6]. Through TensorRT's provider it reached the
-speed but not equal vectors: ONNX Runtime 1.32 does not let TensorRT 10 follow the precisions of the graph, which
-is corrected upstream and not yet released. Through NVIDIA's TensorRT RTX provider, which follows them, it gave
-equal vectors at 270,000-281,000 tokens/s, 2.8 times the runtime of today and 78-82% of the speed wanted. So
-three ways stand, for the owner: the first route with the RTX provider now and TensorRT's provider once the
-correction is released; the first route on an ONNX Runtime built from source with the correction; or the second
-route.
+| ONNX Runtime through the `ort` crate, running an engine that TensorRT built | 346,000-354,000 tokens/s on real text with equal vectors: the speed of TensorRT alone. No `unsafe` in sift; the same runtime also runs CPUs and other vendors' GPUs, so the forward passes written in the engine and the tensor library can go | The crate is a release candidate (2.0.0-rc.13). No released ONNX Runtime builds that engine itself on TensorRT 10; the correction is merged upstream. Until its release the engine comes from TensorRT's own builder |
+| The same with NVIDIA's TensorRT RTX provider, which builds its own engine | 270,000-281,000 tokens/s with equal vectors, 2.8 times the runtime of today | Four fifths of the speed |
+| An own thin binding to TensorRT | The speed of the first route, no more | `unsafe` in one crate, a shim in C++ and NVIDIA's SDK at build time; NVIDIA only, so the tensor library stays for everything else |
 
 ## 5. Hardware
 
