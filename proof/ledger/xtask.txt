@@ -148,7 +148,6 @@
 ~84dd4e1d50fedabc48ce7ec70f0444ff ~84dd4e1d50fedabc48ce7ec70f0444ff src/hazards.rs fresh
 ~2e54d2734f30a2558c38a4af0a8801b0 ~2e54d2734f30a2558c38a4af0a8801b0 src/hazards.rs function_faults
 ~4e6da7b98723e12c1e83d7f509cd9b22 ~4e6da7b98723e12c1e83d7f509cd9b22 src/hazards.rs ignores_error
-~cf9d7e48237b7ab7ddf9016c695f43c4 ~cf9d7e48237b7ab7ddf9016c695f43c4 src/hazards.rs listed
 ~ce1711b25ade72d544e4964e73fef16c ~ce1711b25ade72d544e4964e73fef16c src/hazards.rs ok_pattern
 ~057eac911600ca4b5c2c470a209575eb ~057eac911600ca4b5c2c470a209575eb src/hazards.rs unnamed
 ~a86db63bc21419c5fce576a77e87cfee ~a86db63bc21419c5fce576a77e87cfee src/layers.rs borrowed_faults

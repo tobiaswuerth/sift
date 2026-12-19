@@ -1,3 +1,6 @@
+9e51a3c6a3be7006089ef67016a7424f src/clock.rs::Counting::now
+3fcc5dccd74fcddb18d12c983b4ed6c6 src/clock.rs::Counting::reads
+e5a47820c16e74d348f8b8d2d549c2b8 src/clock.rs::Counting::rest
 346aabf82644e79f1b105982b61290ca src/clock.rs::Still::advance
 9f3a793c08cad768d0bfdc90fa7c7335 src/clock.rs::Still::now
 a4c7fcfd0df462a447a65475847c4c03 src/clock.rs::Still::rest

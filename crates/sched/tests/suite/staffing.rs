@@ -3,9 +3,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_core::time::Deadline;
-use sift_sched::pool::{Job, Lost, Pool, spawned};
-use sift_testkit::clock::{Still, until};
+use sift_core::time::{Clock, Deadline, Moment};
+use sift_sched::pool::{Job, Lost, Naps, Pool, spawned};
+use sift_testkit::clock::{Still, Ticking, until};
+use sift_testkit::latch::Latch;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -55,5 +56,34 @@ fn a_pool_staffed_by_hand_answers_urgent_jobs() -> Tested {
     let mut seen = started.lock().map_err(|_poisoned| Error::other("poisoned"))?.clone();
     seen.sort();
     assert_eq!(seen, ["sift-pool-0", "sift-pool-1"]);
+    Ok(())
+}
+
+#[test]
+fn the_pool_naps_and_waits_as_long_as_it_always_did_unless_told_otherwise() {
+    let naps = Naps::default();
+    assert_eq!(naps.idle, Duration::from_millis(50));
+    assert_eq!(naps.patience, Duration::from_secs(5));
+}
+
+#[test]
+fn a_pool_gives_up_on_a_thread_that_never_ends_after_its_patience_on_the_clock() -> Tested {
+    let clock = Arc::new(Ticking::default());
+    clock.tick(Duration::from_millis(1));
+    let blocked = Arc::new(Latch::default());
+    let naps = Naps { idle: Duration::from_millis(1), patience: Duration::from_millis(5) };
+    let release = Arc::clone(&blocked);
+    let stuck = move |name: String, work: sift_sched::pool::Task| {
+        let waiting = Arc::clone(&release);
+        spawned(&name, move || {
+            waiting.closed_after(Duration::from_secs(20));
+            work();
+        })
+        .map(|_running| ())
+    };
+    let pool = Pool::paced(1, Arc::<Ticking>::clone(&clock), naps, &stuck)?;
+    drop(pool);
+    blocked.release();
+    assert_eq!(clock.now(), Moment::at(6_000_000));
     Ok(())
 }

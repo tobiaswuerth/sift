@@ -52,3 +52,23 @@ impl Clock for Ticking {
         self.nanos.fetch_add(Moment::default().after(span).nanos(), Ordering::SeqCst);
     }
 }
+
+#[derive(Default)]
+pub struct Counting {
+    reads: AtomicU64,
+}
+
+impl Counting {
+    pub fn reads(&self) -> u64 {
+        self.reads.load(Ordering::SeqCst)
+    }
+}
+
+impl Clock for Counting {
+    fn now(&self) -> Moment {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        Moment::default()
+    }
+
+    fn rest(&self, _span: Duration) {}
+}

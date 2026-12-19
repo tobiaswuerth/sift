@@ -7,8 +7,8 @@ use sift_core::held::{locked, waited};
 use sift_core::time::{Clock, Deadline};
 
 use crate::chain::{Chain, Spec};
-pub use crate::signal::Job;
-use crate::signal::{Alive, Bulk, Signal, THREAD_IDLE, said};
+use crate::signal::{Alive, Bulk, Signal, said};
+pub use crate::signal::{Job, Naps};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lost {
@@ -56,10 +56,15 @@ impl Pool {
     }
 
     pub fn staffed(threads: usize, clock: Arc<dyn Clock>, spawn: Spawn<'_>) -> std::io::Result<Self> {
-        let pool = Self { signal: Arc::new(Signal::default()), clock };
+        Self::paced(threads, clock, Naps::default(), spawn)
+    }
+
+    pub fn paced(threads: usize, clock: Arc<dyn Clock>, naps: Naps, spawn: Spawn<'_>) -> std::io::Result<Self> {
+        let pool = Self { signal: Arc::new(Signal::new(naps)), clock };
         for number in 0..threads {
             let alive = Alive::enter(&pool.signal);
-            spawn(format!("sift-pool-{number}"), Box::new(move || work(&alive)))?;
+            let tick = Arc::clone(&pool.clock);
+            spawn(format!("sift-pool-{number}"), Box::new(move || work(&alive, tick.as_ref())))?;
         }
         Ok(pool)
     }
@@ -97,7 +102,7 @@ impl Pool {
         }
         let mut held = locked(&gate.slots);
         while held.left > 0 && !deadline.passed(self.clock.as_ref()) {
-            held = waited(&gate.changed, held, deadline.left(self.clock.as_ref()).min(THREAD_IDLE));
+            held = waited(&gate.changed, held, deadline.left(self.clock.as_ref()).min(self.signal.naps().idle));
         }
         let done = std::mem::take(&mut held.done);
         drop(held);
@@ -115,7 +120,7 @@ impl Pool {
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        self.signal.stop();
+        self.signal.stop(self.clock.as_ref());
         let mut state = locked(&self.signal.state);
         state.bulk.clear();
         state.urgent.clear();
@@ -173,7 +178,7 @@ fn finish<T>(gate: &Gate<T>, place: usize, ended: Result<T, Lost>) {
     gate.changed.notify_all();
 }
 
-fn work(alive: &Alive) {
+fn work(alive: &Alive, clock: &dyn Clock) {
     let signal = alive.signal();
     loop {
         let mut state = locked(&signal.state);
@@ -186,17 +191,19 @@ fn work(alive: &Alive) {
             continue;
         }
         if state.living > 0 {
-            signal.nap(state);
+            signal.nap(state, clock);
             continue;
         }
         let (bulk, epoch) = (state.bulk.clone(), state.epoch);
         drop(state);
-        if bulk.iter().any(|chain| chain.step()) {
+        let stepped = bulk.iter().any(|chain| chain.step());
+        drop(bulk);
+        if stepped {
             continue;
         }
         let later = locked(&signal.state);
         if later.epoch == epoch && !later.stopping {
-            signal.nap(later);
+            signal.nap(later, clock);
         }
     }
 }

@@ -2,7 +2,6 @@
 91a1946b08a1b7e8 ~91a1946b08a1b7e8 src/message.rs Message::encode
 fe50737bfe577e996448237b2bd30aed ~fe50737bfe577e996448237b2bd30aed src/message.rs call
 584a50d9f8d7e834d7dd2d3019b7de97 ~584a50d9f8d7e834d7dd2d3019b7de97 src/message.rs flag
-e1f2fdaddbfee51e ~e1f2fdaddbfee51e src/message.rs floats
 e539cad11f24b835e78df36892ca8485 ~e539cad11f24b835e78df36892ca8485 src/message.rs hash
 08340c5096e9590ca0144b94f43d796f ~08340c5096e9590ca0144b94f43d796f src/message.rs rows
 02e16f365d84034f8a198c5bdf357c25 ~02e16f365d84034f8a198c5bdf357c25 src/message.rs values

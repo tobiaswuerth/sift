@@ -4,10 +4,22 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sift_core::held::{locked, waited};
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 
-pub(crate) const THREAD_IDLE: Duration = Duration::from_millis(50);
-const EXIT_ROUNDS: u32 = 100;
+const THREAD_IDLE: Duration = Duration::from_millis(50);
+const EXIT_PATIENCE: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Naps {
+    pub idle: Duration,
+    pub patience: Duration,
+}
+
+impl Default for Naps {
+    fn default() -> Self {
+        Self { idle: THREAD_IDLE, patience: EXIT_PATIENCE }
+    }
+}
 
 pub type Job<T> = Box<dyn FnOnce() -> T + Send>;
 
@@ -44,14 +56,22 @@ impl PoolState {
     }
 }
 
-#[derive(Default)]
 pub(crate) struct Signal {
+    naps: Naps,
     pub(crate) state: Mutex<PoolState>,
     pub(crate) wake: Condvar,
     exited: Condvar,
 }
 
 impl Signal {
+    pub(crate) fn new(naps: Naps) -> Self {
+        Self { naps, state: Mutex::default(), wake: Condvar::new(), exited: Condvar::new() }
+    }
+
+    pub(crate) const fn naps(&self) -> Naps {
+        self.naps
+    }
+
     pub(crate) fn stir(&self) {
         let mut state = locked(&self.state);
         state.epoch = state.epoch.wrapping_add(1);
@@ -63,20 +83,19 @@ impl Signal {
         locked(&self.state).living > 0
     }
 
-    pub(crate) fn stop(&self) {
+    pub(crate) fn stop(&self, clock: &dyn Clock) {
         locked(&self.state).stopping = true;
         self.stir();
+        let deadline = Deadline::within(clock, self.naps.patience);
         let mut state = locked(&self.state);
-        for _ in 0..EXIT_ROUNDS {
-            if state.alive == 0 {
-                break;
-            }
-            state = waited(&self.exited, state, THREAD_IDLE);
+        while state.alive > 0 && !deadline.passed(clock) {
+            state = waited(&self.exited, state, self.naps.idle);
         }
     }
 
-    pub(crate) fn nap(&self, state: MutexGuard<'_, PoolState>) {
-        let held = waited(&self.wake, state, THREAD_IDLE);
+    pub(crate) fn nap(&self, state: MutexGuard<'_, PoolState>, clock: &dyn Clock) {
+        let deadline = Deadline::within(clock, self.naps.idle);
+        let held = waited(&self.wake, state, deadline.left(clock));
         drop(held);
     }
 }
