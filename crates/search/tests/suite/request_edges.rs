@@ -61,3 +61,39 @@ fn a_field_lists_at_most_ten_thousand_distinct_values() -> Tested {
     assert_eq!(code.values, 10_000);
     Ok(())
 }
+
+fn letter(number: usize) -> char {
+    "abcdefghijklmnopqrstuvwxyz".chars().nth(number).unwrap_or('a')
+}
+
+fn zetas(count: usize) -> Result<Kit, Box<dyn std::error::Error>> {
+    let kit = Kit::new()?;
+    let words: Vec<String> =
+        (0..count).map(|number| format!("zeta{}{}", letter(number / 26), letter(number % 26))).collect();
+    for (number, chunk) in words.chunks(16).enumerate() {
+        kit.tree.put(&format!("z{number}.txt"), &chunk.join(" "));
+    }
+    kit.sync()?;
+    Ok(kit)
+}
+
+#[test]
+fn a_prefix_matching_exactly_sixty_four_words_searches_them_all_without_a_note() -> Tested {
+    let answer = zetas(64)?.search("zeta*", 100_000)?;
+    assert_eq!((answer.hits.len(), answer.partial), (4, None));
+    let more = zetas(65)?.search("zeta*", 100_000)?;
+    assert_eq!(more.partial.as_deref(), Some("`zeta*` matched 65 words: the 64 most common were searched"));
+    Ok(())
+}
+
+#[test]
+fn the_note_of_a_wide_prefix_is_paid_from_the_size_before_hits_are_placed() -> Tested {
+    let answer = zetas(65)?.search("zeta*", 150)?;
+    assert_eq!(answer.hits, []);
+    let mut pointers = answer.left_out;
+    pointers.sort_unstable();
+    assert_eq!(pointers, ["kit/z0.txt:1-1", "kit/z1.txt:1-1", "kit/z2.txt:1-1", "kit/z3.txt:1-1"]);
+    assert_eq!(answer.more, 0);
+    assert_eq!(answer.partial.as_deref(), Some("`zeta*` matched 65 words: the 64 most common were searched"));
+    Ok(())
+}

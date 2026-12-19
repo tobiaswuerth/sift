@@ -293,3 +293,16 @@ fn path(pointer: &str) -> String {
     let whole = pointer.rsplit_once(':').map_or(pointer, |(path, _)| path);
     whole.split_once('/').map_or(whole, |(_, rest)| rest).to_owned()
 }
+
+#[test]
+fn only_values_of_digits_and_date_marks_that_are_long_enough_make_a_date_field() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("a.md", "---\nauthor: gullfeather\nmark: tt\nshort: 2024-1\nwhen: 2024-05-17T10:30\n---\ntext");
+    kit.tree.put("b.md", "---\nauthor: harbourmaster\nmark: t\nshort: 2024-2\nwhen: 2025-01-02\n---\ntext");
+    kit.sync()?;
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    let held = fields(kit.collection.io(deadline), &kit.collection.snapshot())?;
+    let kinds: Vec<(&str, &str)> = held.iter().map(|field| (field.name.as_str(), field.kind.as_str())).collect();
+    assert_eq!(kinds, [("author", "text"), ("mark", "text"), ("short", "text"), ("when", "date")]);
+    Ok(())
+}

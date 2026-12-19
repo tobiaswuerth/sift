@@ -214,3 +214,17 @@ fn a_text_damaged_at_any_byte_costs_its_segment_and_never_only_the_ranking() -> 
     assert!(healed > 0, "no byte of the text was met by the search");
     Ok(())
 }
+
+#[test]
+fn two_passages_of_equal_fused_score_are_ordered_by_the_ranker() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("a.txt", "ferry alpha");
+    kit.sync()?;
+    kit.tree.put("b.txt", "ferry omega");
+    kit.sync()?;
+    assert_eq!(fused(&kit)?, ["a", "b"]);
+    let (fake, answer) = with(&kit, FakeRanker::new("rank").liking("omega"))?;
+    assert_eq!((places(&answer), answer.partial), (["b", "a"].map(String::from).to_vec(), None));
+    assert_eq!(fake.ranked(), 2);
+    Ok(())
+}

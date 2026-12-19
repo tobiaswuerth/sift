@@ -1,0 +1,151 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::Deadline;
+use sift_encode::Encoder;
+use sift_index::collection::Collection;
+use sift_sched::pool::Pool;
+use sift_search::answer::{Answer, Learned, Offer, Request, Scope};
+use sift_search::search;
+use sift_testkit::clock::{Still, Ticking};
+use sift_testkit::encoder::Fake;
+use sift_testkit::kit::{Kit, NAME};
+use sift_testkit::meaning::{encode, meant};
+use sift_testkit::memory::Memory;
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const EVERY: Duration = Duration::from_secs(60);
+
+fn scopes_of(collection: Arc<Collection>) -> Vec<Scope> {
+    vec![Scope { name: NAME.to_owned(), collection }]
+}
+
+fn sweep(
+    kit: &Kit,
+    ticking: &Arc<Ticking>,
+    request: &Request,
+    learned: &Learned,
+    budgets: std::ops::Range<u64>,
+) -> Result<Vec<(u64, Answer)>, Box<dyn std::error::Error>> {
+    let idle = Pool::start(0, Arc::new(Still::default()))?;
+    ticking.tick(Duration::from_micros(1));
+    let mut all = Vec::new();
+    for budget in budgets {
+        let cold = Arc::new(Collection::open(
+            Arc::<Memory>::clone(&kit.files),
+            Arc::<Ticking>::clone(ticking),
+            &PathBuf::from("store"),
+        )?);
+        let deadline = Deadline::within(ticking.as_ref(), Duration::from_micros(budget));
+        all.push((budget, search(&idle, &scopes_of(cold), request, deadline, learned)?));
+    }
+    Ok(all)
+}
+
+fn zebras() -> Result<(Arc<Ticking>, Kit), Box<dyn std::error::Error>> {
+    let ticking = Arc::new(Ticking::default());
+    let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
+    for number in 0..6 {
+        kit.tree.put(&format!("{number}.md"), &format!("# Zebra {number}\n\nstripes of herd {number}"));
+    }
+    kit.sync()?;
+    Ok((ticking, kit))
+}
+
+fn never_silent(all: &[(u64, Answer)], whole: &Answer) {
+    for (budget, answer) in all {
+        assert!(answer.partial.is_some() || answer.hits == whole.hits, "budget {budget}: {answer:?}");
+    }
+    assert_eq!(all.last().map(|(_, answer)| answer.partial.clone()), Some(None));
+}
+
+#[test]
+fn a_word_search_out_of_time_while_scoring_says_so_even_with_no_hit_to_read() -> Tested {
+    let (ticking, kit) = zebras()?;
+    let whole = kit.search("zebra", 4000)?;
+    assert_eq!(whole.hits.len(), 6);
+    let all = sweep(&kit, &ticking, &Request::one("zebra", 4000), &Learned::default(), 0..300)?;
+    never_silent(&all, &whole);
+    Ok(())
+}
+
+#[test]
+fn a_phrase_search_out_of_time_while_scoring_says_so_even_with_no_hit_to_read() -> Tested {
+    let (ticking, kit) = zebras()?;
+    let whole = kit.search("\"zebra\" stripes", 4000)?;
+    assert_eq!(whole.hits.len(), 6);
+    let all = sweep(&kit, &ticking, &Request::one("\"zebra\" stripes", 4000), &Learned::default(), 0..300)?;
+    never_silent(&all, &whole);
+    Ok(())
+}
+
+struct Boats {
+    ticking: Arc<Ticking>,
+    kit: Kit,
+    encoder: Arc<dyn Encoder>,
+}
+
+fn boats() -> Result<Boats, Box<dyn std::error::Error>> {
+    let ticking = Arc::new(Ticking::default());
+    let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
+    for number in 0..6 {
+        kit.tree.put(&format!("{number}.md"), &format!("# Ferry {number}\n\nstripes of herd {number}"));
+    }
+    kit.sync()?;
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::new("model").aliased("boat", "ferry"));
+    encode(&kit, &encoder, EVERY)?;
+    Ok(Boats { ticking, kit, encoder })
+}
+
+#[test]
+fn a_meaning_search_out_of_time_says_so_even_with_no_hit_to_read() -> Tested {
+    let Boats { ticking, kit, encoder } = boats()?;
+    let whole = meant(&kit, "boat", 4000, Some(&encoder))?;
+    assert_eq!(whole.hits.len(), 6);
+    let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
+    let all = sweep(&kit, &ticking, &Request::one("boat", 4000), &learned, 0..400)?;
+    never_silent(&all, &whole);
+    Ok(())
+}
+
+fn once_whole_stays_whole(all: &[(u64, Answer)]) {
+    for pair in all.windows(2) {
+        let [(_, before), (budget, after)] = pair else { return };
+        assert!(
+            before.partial.is_some() || after.partial.is_none(),
+            "a longer budget {budget} gave a late answer after a whole one: {after:?}"
+        );
+    }
+}
+
+#[test]
+fn a_meaning_search_for_a_phrase_nobody_holds_out_of_time_says_so() -> Tested {
+    let Boats { ticking, kit, encoder } = boats()?;
+    let query = "boat \"herd stripes\"";
+    let whole = meant(&kit, query, 4000, Some(&encoder))?;
+    assert_eq!((whole.hits.len(), whole.partial), (0, None));
+    let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
+    let all = sweep(&kit, &ticking, &Request::one(query, 4000), &learned, 0..400)?;
+    once_whole_stays_whole(&all);
+    Ok(())
+}
+
+const LATE: &str = "the deadline passed before the answer was whole";
+
+#[test]
+fn a_deadline_passing_while_hits_are_assembled_leaves_the_rest_as_pointers_without_text() -> Tested {
+    let (ticking, kit) = zebras()?;
+    let all = sweep(&kit, &ticking, &Request::one("zebra", 4000), &Learned::default(), 0..40)?;
+    let shapes: Vec<(u64, usize, usize, u64, Option<&str>)> = all
+        .iter()
+        .filter(|(budget, _)| [22, 25, 33].contains(budget))
+        .map(|(budget, answer)| {
+            (*budget, answer.hits.len(), answer.left_out.len(), answer.more, answer.partial.as_deref())
+        })
+        .collect();
+    let pinned = [(22, 0, 3, 0, Some(LATE)), (25, 2, 1, 0, Some(LATE)), (33, 4, 2, 0, Some(LATE))];
+    assert_eq!(shapes, pinned, "a search that reads the clock more or less often moves these budgets: {all:?}");
+    Ok(())
+}
