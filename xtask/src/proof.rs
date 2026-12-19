@@ -73,15 +73,32 @@ fn survivors(root: &Path, say: &mut dyn FnMut(&str)) {
     say("mutants survived: add the test that tells each from the original");
 }
 
-fn mutated(tool: &Tool<'_>, chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
-    match (tool.mutate)(tool.root, &selection(chosen)) {
-        Some(CAUGHT) => return true,
-        Some(MISSED | TIMED_OUT) => survivors(tool.root, say),
+enum Verdict {
+    Caught,
+    Survived,
+    Broken,
+}
+
+fn verdict(code: Option<i32>, say: &mut dyn FnMut(&str)) -> Verdict {
+    match code {
+        Some(CAUGHT) => return Verdict::Caught,
+        Some(MISSED | TIMED_OUT) => return Verdict::Survived,
         Some(UNSOUND) => say("the tests fail before anything is mutated: make them pass first"),
         Some(code) => say(&format!("cargo mutants ended with code {code}")),
         None => say("cargo mutants did not start: install it as AGENTS.md says"),
     }
-    false
+    Verdict::Broken
+}
+
+fn mutated(tool: &Tool<'_>, chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
+    match verdict((tool.mutate)(tool.root, &selection(chosen)), say) {
+        Verdict::Caught => true,
+        Verdict::Survived => {
+            survivors(tool.root, say);
+            false
+        }
+        Verdict::Broken => false,
+    }
 }
 
 fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
@@ -116,37 +133,51 @@ fn unadopted(root: &Path, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
     !missing.is_empty()
 }
 
+fn readable<T>(read: std::io::Result<T>, say: &mut dyn FnMut(&str)) -> Option<T> {
+    match read {
+        Ok(value) => Some(value),
+        Err(error) => {
+            say(&format!("{LEDGER} cannot be read: {error}"));
+            None
+        }
+    }
+}
+
 pub fn mutants(tool: &Tool<'_>, say: &mut dyn FnMut(&str)) -> bool {
     let root = tool.root;
     let Some(known) = surveyed(root, say) else { return false };
     if unadopted(root, &known, say) {
         return false;
     }
-    let owed = ledger::owed(root, &known, Column::Mutants);
+    let Some(owed) = readable(ledger::owed(root, &known, Column::Mutants), say) else { return false };
     proven(tool, &known, &owed, say) && burned(tool, &known, say)
 }
 
-fn debt_chosen<'a>(root: &Path, known: &'a [Known]) -> Vec<&'a Known> {
+fn debt_chosen<'a>(root: &Path, known: &'a [Known]) -> std::io::Result<Vec<&'a Known>> {
     let seed = seal::fingerprint(root).unwrap_or_default();
-    let packages = ledger::packages(known);
-    let mut debt: Vec<&Known> =
-        packages.iter().flat_map(|package| ledger::inherited(root, known, package, Column::Mutants)).collect();
+    let mut debt = Vec::new();
+    for package in ledger::packages(known) {
+        debt.extend(ledger::inherited(root, known, package, Column::Mutants)?);
+    }
     debt.sort_by_key(|one| hashed(format!("{seed} {} {}", one.package, one.key).as_bytes()));
     debt.truncate(BURNED);
-    debt
+    Ok(debt)
 }
 
 fn burned(tool: &Tool<'_>, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
-    let chosen = debt_chosen(tool.root, known);
+    let Some(chosen) = readable(debt_chosen(tool.root, known), say) else { return false };
     if chosen.is_empty() {
         return true;
     }
     say(&format!("{} inherited functions are mutated to burn down the debt", chosen.len()));
-    if (tool.mutate)(tool.root, &selection(&chosen)) == Some(CAUGHT) {
-        return recorded(&ledger::settle(tool.root, known, &chosen, Column::Mutants), LEDGER, say);
+    match verdict((tool.mutate)(tool.root, &selection(&chosen)), say) {
+        Verdict::Caught => recorded(&ledger::settle(tool.root, known, &chosen, Column::Mutants), LEDGER, say),
+        Verdict::Survived => {
+            say("mutants of inherited functions survived: they stay debt until a test tells them from the original");
+            true
+        }
+        Verdict::Broken => false,
     }
-    say("mutants of inherited functions survived: they stay debt until a test tells them from the original");
-    true
 }
 
 pub fn attack(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
@@ -154,7 +185,7 @@ pub fn attack(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     if unadopted(root, &known, say) {
         return false;
     }
-    let owed = ledger::owed(root, &known, Column::Attack);
+    let Some(owed) = readable(ledger::owed(root, &known, Column::Attack), say) else { return false };
     for one in owed.iter().take(SHOWN) {
         say(&format!("{} {}", one.package, one.key));
     }
@@ -171,7 +202,9 @@ pub fn prove(tool: &Tool<'_>, package: &str, say: &mut dyn FnMut(&str)) -> bool 
     if named(&known, package, say).is_empty() {
         return false;
     }
-    let debt = ledger::inherited(tool.root, &known, package, Column::Mutants);
+    let Some(debt) = readable(ledger::inherited(tool.root, &known, package, Column::Mutants), say) else {
+        return false;
+    };
     proven(tool, &known, &debt, say)
 }
 
@@ -210,8 +243,9 @@ pub fn debt(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
             say(&format!("{package} {UNADOPTED}"));
             continue;
         }
-        let mutants = ledger::inherited(root, &known, package, Column::Mutants).len();
-        let attack = ledger::inherited(root, &known, package, Column::Attack).len();
+        let read = ledger::inherited(root, &known, package, Column::Mutants)
+            .and_then(|mutants| Ok((mutants.len(), ledger::inherited(root, &known, package, Column::Attack)?.len())));
+        let Some((mutants, attack)) = readable(read, say) else { return false };
         say(&format!("{package}: {mutants} functions never mutated, {attack} never attacked"));
     }
     true

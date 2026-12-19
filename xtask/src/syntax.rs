@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use proc_macro2::Span;
@@ -189,4 +190,26 @@ pub fn functions<'a>(parsed: &'a Parsed<'a>) -> Vec<Function<'a>> {
     };
     collector.visit_file(&parsed.file);
     collector.found
+}
+
+pub struct Keyed<'a> {
+    pub key: String,
+    pub text: String,
+    pub function: Function<'a>,
+}
+
+#[must_use]
+pub fn keyed<'a>(parsed: &'a Parsed<'a>, joint: &str) -> Vec<Keyed<'a>> {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    let mut found = Vec::new();
+    for function in functions(parsed) {
+        let Some(lines) = function.whole() else { continue };
+        let text = dense(&parsed.source.lines.get(lines).unwrap_or_default().concat());
+        let plain = format!("{}{joint}{}", parsed.source.within(), function.qualified());
+        let count = seen.entry(plain.clone()).or_default();
+        *count = usize::saturating_add(*count, 1);
+        let key = if *count > 1 { format!("{plain}#{count}") } else { plain };
+        found.push(Keyed { key, text, function });
+    }
+    found
 }

@@ -124,7 +124,7 @@ fn the_structure_step_tells_each_fault_and_fails_while_there_is_one() -> Tested 
 }
 
 #[test]
-fn the_mutants_and_attack_steps_pass_when_nothing_is_owed_and_fail_when_something_is() -> Tested {
+fn the_mutants_and_attack_steps_need_a_ledger_and_a_debt_run_whose_tool_breaks_fails() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
     put(root, "crates/one/src/lib.rs", "fn alpha() {}")?;
@@ -143,11 +143,8 @@ fn the_mutants_and_attack_steps_pass_when_nothing_is_owed_and_fail_when_somethin
         ))
         .green
     );
-    let burned = [
-        "1 inherited functions are mutated to burn down the debt",
-        "mutants of inherited functions survived: they stay debt until a test tells them from the original",
-    ];
-    assert_eq!(passed(&mutants, root), pass(&burned));
+    let broken = ["1 inherited functions are mutated to burn down the debt", "cargo mutants ended with code 1"];
+    assert_eq!(passed(&mutants, root), fail(&broken));
     assert_eq!(passed(&attack, root), pass(&[]));
     Ok(())
 }

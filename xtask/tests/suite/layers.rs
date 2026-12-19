@@ -93,11 +93,8 @@ fn a_program_that_is_missing_or_prints_no_metadata_is_an_error() -> Tested {
     let folder = tempdir()?;
     let missing = layers::packages("no-such-program-for-the-gate", folder.path()).map(|found| found.len());
     assert_eq!(missing.map_err(|error| error.kind()), Err(std::io::ErrorKind::NotFound));
-    let empty = layers::packages("cargo", folder.path()).map(|found| found.len());
-    assert_eq!(
-        empty.map_err(|error| error.to_string()),
-        Err("EOF while parsing a value at line 1 column 0".to_owned())
-    );
+    let failed = layers::packages("cargo", folder.path()).map(|found| found.len()).map_err(|error| error.to_string());
+    assert!(failed.is_err_and(|said| said.starts_with("cargo metadata failed: error: could not find `Cargo.toml`")));
     Ok(())
 }
 

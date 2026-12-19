@@ -75,7 +75,12 @@ fn place(name: &str) -> Option<usize> {
 pub fn packages(program: &str, root: &Path) -> std::io::Result<Vec<Package>> {
     let mut command = Command::new(program);
     command.args(["metadata", "--format-version", "1", "--no-deps", "--locked"]).current_dir(root);
-    let listed = serde_json::from_slice(&command.output()?.stdout)?;
+    let output = command.output()?;
+    if !output.status.success() {
+        let said = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(std::io::Error::other(format!("{program} metadata failed: {said}")));
+    }
+    let listed = serde_json::from_slice(&output.stdout)?;
     Ok(read(&listed))
 }
 

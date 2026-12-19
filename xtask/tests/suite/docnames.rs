@@ -1,7 +1,7 @@
 use tempfile::tempdir;
-use xtask::docnames::{self, UNNAMED};
+use xtask::docnames::{self, UNNAMED, UNREAD_DOCUMENT};
 
-use crate::{Tested, put, source};
+use crate::{Tested, failure, put, source, unreadable};
 
 #[test]
 fn a_name_in_backticks_must_exist_in_the_code_or_the_repository() -> Tested {
@@ -54,5 +54,29 @@ fn a_root_file_or_document_in_backticks_is_a_path_that_must_exist() -> Tested {
         docnames::faults(folder.path(), &trees.parsed),
         [format!("AGENTS.md:1: `rustfmt.toml` {UNNAMED}"), format!("AGENTS.md:1: `README.md` {UNNAMED}")]
     );
+    Ok(())
+}
+
+#[test]
+fn a_document_that_cannot_be_read_is_named_and_a_missing_one_is_not() -> Tested {
+    let folder = tempdir()?;
+    let path = folder.path().join("AGENTS.md");
+    put(folder.path(), "AGENTS.md", "`Absent`")?;
+    let trees = xtask::syntax::parse(&[]);
+    let locked = unreadable(&path)?;
+    let why = failure(std::fs::read_to_string(&path));
+    let found = docnames::faults(folder.path(), &trees.parsed);
+    drop(locked);
+    assert_eq!(found, [format!("AGENTS.md: {why}: {UNREAD_DOCUMENT}")]);
+    Ok(())
+}
+
+#[test]
+fn a_docs_folder_that_cannot_be_listed_is_named() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "docs", "a file where the folder should be")?;
+    let why = failure(std::fs::read_dir(folder.path().join("docs")));
+    let trees = xtask::syntax::parse(&[]);
+    assert_eq!(docnames::faults(folder.path(), &trees.parsed), [format!("docs: {why}: {UNREAD_DOCUMENT}")]);
     Ok(())
 }

@@ -90,16 +90,19 @@ fn reformatting_keeps_the_hash_and_a_changed_body_changes_it() {
 }
 
 #[test]
-fn a_package_is_adopted_when_its_ledger_file_exists_and_a_malformed_line_is_skipped() -> Tested {
+fn a_package_is_adopted_when_its_ledger_file_exists_and_a_malformed_line_is_refused() -> Tested {
     let folder = tempdir()?;
     assert!(!ledger::adopted(folder.path(), "crates/one"));
-    assert_eq!(ledger::read(folder.path(), "crates/one").len(), 0);
-    put(folder.path(), "proof/ledger/one.txt", "~aa ~bb src/a.rs Held::go\nbroken\ntwo words\n- cc src/a.rs run#2\n")?;
+    assert_eq!(ledger::read(folder.path(), "crates/one")?.len(), 0);
+    put(folder.path(), "proof/ledger/one.txt", "~aa ~bb src/a.rs Held::go\n- cc src/a.rs run#2\n")?;
     assert!(ledger::adopted(folder.path(), "crates/one"));
-    let rows = ledger::read(folder.path(), "crates/one");
+    let rows = ledger::read(folder.path(), "crates/one")?;
     let shown: Vec<(&str, &str, &str)> =
         rows.iter().map(|(key, row)| (key.as_str(), row.mutants.as_str(), row.attack.as_str())).collect();
     assert_eq!(shown, [("src/a.rs Held::go", "~aa", "~bb"), ("src/a.rs run#2", "-", "cc")]);
+    put(folder.path(), "proof/ledger/one.txt", "~aa ~bb src/a.rs Held::go\ntwo words\n")?;
+    let broken = ledger::read(folder.path(), "crates/one").map(|held| held.len()).map_err(|error| error.kind());
+    assert_eq!(broken, Err(std::io::ErrorKind::InvalidData));
     Ok(())
 }
 
@@ -127,19 +130,19 @@ fn adopting_marks_every_function_as_inherited_and_adds_only_the_new_ones_later()
 fn what_is_inherited_or_changed_since_is_owed_and_reformatting_is_not() -> Tested {
     let folder = tempdir()?;
     let known = known_of(&[source("crates/one/src/a.rs", "fn one() {}\nfn two() {}\n")]);
-    assert_eq!(names(&ledger::owed(folder.path(), &known, Column::Mutants)), ["src/a.rs one", "src/a.rs two"]);
+    assert_eq!(names(&ledger::owed(folder.path(), &known, Column::Mutants)?), ["src/a.rs one", "src/a.rs two"]);
     ledger::adopt(folder.path(), &known, "crates/one")?;
-    assert_eq!(names(&ledger::owed(folder.path(), &known, Column::Mutants)), Vec::<String>::new());
+    assert_eq!(names(&ledger::owed(folder.path(), &known, Column::Mutants)?), Vec::<String>::new());
     assert_eq!(
-        names(&ledger::inherited(folder.path(), &known, "crates/one", Column::Attack)),
+        names(&ledger::inherited(folder.path(), &known, "crates/one", Column::Attack)?),
         ["src/a.rs one", "src/a.rs two"]
     );
     let edited = known_of(&[source("crates/one/src/a.rs", "fn  one()  {}\nfn two() { let x = 1; }\nfn added() {}\n")]);
-    let owed = ledger::owed(folder.path(), &edited, Column::Attack);
+    let owed = ledger::owed(folder.path(), &edited, Column::Attack)?;
     assert_eq!(names(&owed), ["src/a.rs two", "src/a.rs added"]);
-    assert_eq!(names(&ledger::inherited(folder.path(), &edited, "crates/one", Column::Mutants)), ["src/a.rs one"]);
+    assert_eq!(names(&ledger::inherited(folder.path(), &edited, "crates/one", Column::Mutants)?), ["src/a.rs one"]);
     assert_eq!(
-        names(&ledger::inherited(folder.path(), &edited, "crates/other", Column::Mutants)),
+        names(&ledger::inherited(folder.path(), &edited, "crates/other", Column::Mutants)?),
         Vec::<String>::new()
     );
     Ok(())

@@ -61,7 +61,7 @@ fn module_folders_order_their_own_children_and_a_child_may_use_its_parent() {
 #[test]
 fn a_crate_root_holds_only_modules_and_imports_and_a_program_also_its_main_and_allocator() {
     let library = "mod a;\nuse a::Thing;\npub fn helper() {}\npub struct Kept;\nimpl Kept {}\npub enum Kind {}\npub union U { x: u8 }\npub trait T {}\npub type A = u8;\nconst LIMIT: u8 = 1;\nstatic SHARED: u8 = 1;\nmacro_rules! said { () => {} }\nfn main() {}";
-    let program = "mod settle;\n#[global_allocator]\nstatic ALLOCATOR: Alloc = Alloc;\nfn main() { settle::run(); }\nfn run() {}\nstruct Arguments;";
+    let program = "mod settle;\n#[global_allocator]\nstatic ALLOCATOR: Alloc = Alloc;\nfn main() { settle::run(); }\nfn run() {}\nstruct Arguments;\nstatic SHARED: u8 = 1;";
     let faults = faults_of(&[
         (ONE, library),
         ("crates/one/src/a.rs", "pub struct Thing;"),
@@ -84,6 +84,7 @@ fn a_crate_root_holds_only_modules_and_imports_and_a_program_also_its_main_and_a
         held(ONE, 13, "main"),
         held(two, 5, "run"),
         held(two, 6, "Arguments"),
+        held(two, 7, "SHARED"),
     ];
     assert_eq!(faults, expected);
 }

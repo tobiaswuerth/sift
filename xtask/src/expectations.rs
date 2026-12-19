@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::files::walked;
 use crate::seal::hashed;
-use crate::syntax::{Parsed, dense, functions};
+use crate::syntax::{Parsed, keyed};
 
 pub const MOVED: &str = "an expectation changed or went away: the reviewer signs it with `cargo xtask sign` and says \
                          why in the commit";
@@ -19,15 +19,9 @@ fn gather_expectations(parsed: &[Parsed<'_>], into: &mut BTreeMap<String, Signed
     let held =
         |tree: &&Parsed<'_>| tree.source.path.starts_with("crates/") && (tree.source.test() || tree.source.support());
     for tree in parsed.iter().filter(held) {
-        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-        for function in functions(tree) {
-            let Some(lines) = function.whole() else { continue };
-            let text = dense(&tree.source.lines.get(lines).unwrap_or_default().concat());
-            let plain = format!("{}::{}", tree.source.within(), function.qualified());
-            let count = seen.entry(plain.clone()).or_default();
-            *count = usize::saturating_add(*count, 1);
-            let key = if *count > 1 { format!("{plain}#{count}") } else { plain };
-            into.entry(tree.source.package()).or_default().insert(key, format!("{:016x}", hashed(text.as_bytes())));
+        for function in keyed(tree, "::") {
+            let hash = format!("{:016x}", hashed(function.text.as_bytes()));
+            into.entry(tree.source.package()).or_default().insert(function.key, hash);
         }
     }
 }
@@ -98,7 +92,7 @@ pub fn sign(root: &Path, parsed: &[Parsed<'_>]) -> io::Result<usize> {
     fs::create_dir_all(root.join(SIGNED))?;
     for (package, held) in &now {
         let lines: Vec<String> = held.iter().map(|(key, hash)| format!("{hash} {key}\n")).collect();
-        fs::write(signed_path(root, package), lines.concat())?;
+        crate::files::replace(&signed_path(root, package), lines.concat().as_bytes())?;
     }
     Ok(now.values().map(BTreeMap::len).sum())
 }

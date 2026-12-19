@@ -175,7 +175,7 @@ pub fn record(root: &Path, parsed: &[Parsed<'_>]) -> io::Result<usize> {
     fs::create_dir_all(root.join(RECORDS))?;
     for (package, names) in &packages {
         let lines: Vec<String> = names.iter().map(|name| format!("{name}\n")).collect();
-        fs::write(record_path(root, package), lines.concat())?;
+        crate::files::replace(&record_path(root, package), lines.concat().as_bytes())?;
     }
     Ok(packages.len())
 }

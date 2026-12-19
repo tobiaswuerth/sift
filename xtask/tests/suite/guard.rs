@@ -187,3 +187,84 @@ fn reading_or_standing_in_the_gate_is_free_and_a_stream_of_a_gate_file_is_held_l
         assert_eq!(shell(command), None, "{command}");
     }
 }
+
+#[test]
+fn a_reading_git_command_may_not_write_a_file_or_run_a_program() {
+    for (command, what) in [
+        ("git diff --output=proof/seal", "git --output"),
+        ("git log --output proof/seal -1", "git --output"),
+        ("git show --ext-diff HEAD", "git --ext-diff"),
+        ("git grep -Ovim word", "git -o"),
+        ("git grep -o word", "git -o"),
+        ("git grep --open-files-in-pager=sh word", "git --open-files-in-pager"),
+    ] {
+        assert_eq!(shell(command), Some(reserved(what)), "{command}");
+    }
+    for command in ["git log -Oorder.txt -p", "git diff --stat --output-indicator-new=+"] {
+        assert_eq!(shell(command), None, "{command}");
+    }
+}
+
+#[test]
+fn git_is_known_by_every_spelling_its_settings_and_quotes_hide_nothing() {
+    for (command, what) in [
+        ("git config zz.q --list", "git config"),
+        ("GIT_EXTERNAL_DIFF=./p.sh git diff", "git environment"),
+        ("env GIT_PAGER=sh git log", "git environment"),
+        ("$env:GIT_CONFIG_COUNT='1'; git log", "git environment"),
+        ("git grep -nO./p.sh word", "git -o"),
+        ("git grep --open-f=./p.sh word", "git --open-files-in-pager"),
+        ("git diff --out\"put=proof/x\"", "git --output"),
+        ("git ls-files --refresh", "git --refresh"),
+        ("git.exe add .", "git add"),
+        ("git.cmd add .", "git add"),
+        ("git-add .", "git add"),
+        ("/usr/lib/git-core/git-upload-pack .", "git upload-pack"),
+        ("g''it add .", "git add"),
+    ] {
+        assert_eq!(shell(command), Some(reserved(what)), "{command}");
+    }
+    for command in [
+        "git log --oneline -5",
+        "git grep -n word",
+        "git config --get core.hooksPath",
+        "git diff --stat --output-indicator-new=+",
+        "cat \"my notes.txt\"",
+        "grep -n GIT_DIR crates/one/src/lib.rs",
+        "cat git-notes.md",
+        "git log -- crates/one/src/lib.rs",
+    ] {
+        assert_eq!(shell(command), None, "{command}");
+    }
+}
+
+#[test]
+fn powershell_aliases_and_split_names_write_like_their_commands() {
+    for (command, top) in [
+        ("sc xtask/x 1", "xtask"),
+        ("ni proof/x", "proof"),
+        ("del AGENTS.md", "AGENTS.md"),
+        ("copy notes.txt hooks", "hooks"),
+        ("echo x > pro\"\"of/x", "proof"),
+        ("curl -o proof/x https://example.com", "proof"),
+    ] {
+        assert_eq!(shell(command), Some(gate(top)), "{command}");
+    }
+}
+
+#[test]
+fn a_tool_path_is_placed_as_windows_reads_it() {
+    let path = |path: &str| json!({"file_path": path});
+    for (written, top) in [
+        ("D:/work/one/xtask./src/lib.rs", "xtask"),
+        ("D:/work/one/xtask /src/lib.rs", "xtask"),
+        ("D:/work/one/AGENTS.md:stream", "AGENTS.md"),
+        ("D:/work/one/AGENTS.md:", "AGENTS.md"),
+        ("/d/work/one/xtask/src/lib.rs", "xtask"),
+        ("\\\\localhost\\D$\\work\\one\\proof\\seal", "proof"),
+        ("\\\\.\\D:\\work\\one\\hooks\\pre-commit", "hooks"),
+    ] {
+        assert_eq!(said("Write", &path(written)), Some(format!("{written}: {top}: {GATE_FILE}")), "{written}");
+    }
+    assert_eq!(said("Write", &path("D:/work/one/crates/one/notes.md:stream")), None);
+}

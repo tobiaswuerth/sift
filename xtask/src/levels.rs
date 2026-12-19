@@ -126,7 +126,8 @@ impl<'a> Visit<'a> for Gatherer<'_> {
     }
 
     fn visit_item_static(&mut self, item: &'a ItemStatic) {
-        if self.module.role == Role::Library {
+        let allocator = item.attrs.iter().any(|attribute| attribute.path().is_ident("global_allocator"));
+        if !(self.module.role == Role::Program && allocator) {
             self.hold_ident(&item.ident);
         }
         visit::visit_item_static(self, item);

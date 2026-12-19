@@ -16,7 +16,7 @@ fn hash_of(text: &str) -> String {
     format!("{:016x}", hashed(text.as_bytes()))
 }
 
-fn project(root: &Path, code: &str) -> io::Result<()> {
+pub(crate) fn project(root: &Path, code: &str) -> io::Result<()> {
     put(root, "crates/one/src/lib.rs", code)?;
     put(root, "xtask/src/lib.rs", "")
 }
@@ -25,7 +25,7 @@ fn ledger(root: &Path) -> io::Result<String> {
     fs::read_to_string(root.join("proof/ledger/one.txt"))
 }
 
-fn adopted(root: &Path, code: &str) -> io::Result<()> {
+pub(crate) fn adopted(root: &Path, code: &str) -> io::Result<()> {
     project(root, code)?;
     if heard(|say| proof::adopt(root, "crates/one", say)).green {
         return Ok(());
@@ -33,7 +33,7 @@ fn adopted(root: &Path, code: &str) -> io::Result<()> {
     Err(io::Error::other("the adoption failed"))
 }
 
-fn mutating(root: &Path, mutate: &dyn Fn(&Path, &Selection) -> Option<i32>) -> Heard {
+pub(crate) fn mutating(root: &Path, mutate: &dyn Fn(&Path, &Selection) -> Option<i32>) -> Heard {
     heard(|say| proof::mutants(&Tool { root, mutate }, say))
 }
 

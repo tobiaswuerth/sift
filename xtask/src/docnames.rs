@@ -11,6 +11,7 @@ use syn::{
 use crate::syntax::Parsed;
 
 pub const UNNAMED: &str = "names nothing in the code or the repository: correct the doc or the name";
+pub const UNREAD_DOCUMENT: &str = "a document the gate cannot read leaves its names unchecked: make it readable";
 const DOCUMENTS: &[&str] = &["AGENTS.md", "README.md"];
 const OURS: &[&str] = &["sift_", "crate::"];
 const FOLDERS: &[&str] = &["crates/", "xtask/", "docs/", "proof/", "hooks/", ".cargo/", ".config/", ".claude/"];
@@ -132,13 +133,17 @@ fn known(text: &str, root: &Path, defined: &BTreeSet<String>) -> bool {
     !named || defined.contains(text)
 }
 
-fn documents(root: &Path) -> Vec<String> {
+fn documents(root: &Path) -> std::io::Result<Vec<String>> {
     let mut found: Vec<String> = DOCUMENTS.iter().map(|name| (*name).to_owned()).collect();
-    let listed = fs::read_dir(root.join("docs")).into_iter().flatten().flatten();
-    let markdown = listed.filter(|entry| entry.path().extension().is_some_and(|extension| extension == "md"));
+    let listed = match fs::read_dir(root.join("docs")) {
+        Ok(listed) => listed.collect::<std::io::Result<Vec<_>>>()?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(error),
+    };
+    let markdown = listed.iter().filter(|entry| entry.path().extension().is_some_and(|extension| extension == "md"));
     found.extend(markdown.map(|entry| format!("docs/{}", entry.file_name().to_string_lossy())));
     found.sort();
-    found
+    Ok(found)
 }
 
 #[must_use]
@@ -148,8 +153,19 @@ pub fn faults(root: &Path, parsed: &[Parsed<'_>]) -> Vec<String> {
         defined.visit_file(&tree.file);
     }
     let mut found = Vec::new();
-    for document in documents(root) {
-        let text = fs::read_to_string(root.join(&document)).unwrap_or_default();
+    let listed = match documents(root) {
+        Ok(listed) => listed,
+        Err(error) => return vec![format!("docs: {error}: {UNREAD_DOCUMENT}")],
+    };
+    for document in listed {
+        let text = match fs::read_to_string(root.join(&document)) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                found.push(format!("{document}: {error}: {UNREAD_DOCUMENT}"));
+                continue;
+            }
+        };
         for (number, line) in (1_usize..).zip(text.lines()) {
             let unknown = spans(line).into_iter().filter(|span| !span.contains(' ') && !known(span, root, &defined.0));
             found.extend(unknown.map(|span| format!("{document}:{number}: `{span}` {UNNAMED}")));

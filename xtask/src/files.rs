@@ -1,5 +1,5 @@
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -58,4 +58,24 @@ fn gather(root: &Path, at: &Path, found: &mut Vec<String>) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+const REPLACING: &str = ".writing";
+
+pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    fs::create_dir_all(path.parent().unwrap_or(path))?;
+    let mut named = path.as_os_str().to_owned();
+    named.push(REPLACING);
+    let writing = PathBuf::from(named);
+    let mut file = fs::File::create(&writing)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    match fs::rename(&writing, path) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            fs::remove_file(&writing)?;
+            Err(error)
+        }
+    }
 }

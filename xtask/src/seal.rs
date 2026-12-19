@@ -65,9 +65,7 @@ pub fn place_guard(root: &Path, program: &Path) -> io::Result<PathBuf> {
 }
 
 pub fn seal(root: &Path) -> io::Result<()> {
-    let path = root.join(SEAL);
-    fs::create_dir_all(path.parent().unwrap_or(root))?;
-    fs::write(path, listed(&sealed_hashes(root)?))
+    crate::files::replace(&root.join(SEAL), listed(&sealed_hashes(root)?).as_bytes())
 }
 
 #[must_use]
@@ -108,7 +106,5 @@ pub fn stamped(root: &Path) -> bool {
 }
 
 pub fn stamp(root: &Path) -> io::Result<()> {
-    let path = root.join(STAMP);
-    fs::create_dir_all(path.parent().unwrap_or(root))?;
-    fs::write(path, fingerprint(root)?)
+    crate::files::replace(&root.join(STAMP), fingerprint(root)?.as_bytes())
 }

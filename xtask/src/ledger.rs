@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::seal::hashed;
-use crate::syntax::{Parsed, dense, functions};
+use crate::syntax::{Parsed, keyed};
 
 const LEDGERS: &str = "proof/ledger";
 const UNPROVEN: &[&str] = &["crates/testkit/"];
@@ -51,24 +51,17 @@ pub type Rows = BTreeMap<String, Row>;
 #[must_use]
 pub fn known(parsed: &[Parsed<'_>]) -> Vec<Known> {
     let mut found = Vec::new();
-    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     let proven =
         |tree: &&Parsed<'_>| !tree.source.test() && !UNPROVEN.iter().any(|prefix| tree.source.path.starts_with(prefix));
     for tree in parsed.iter().filter(proven) {
         let package = tree.source.package();
-        for function in functions(tree) {
-            let Some(lines) = function.whole() else { continue };
-            let dense = dense(&tree.source.lines.get(lines).unwrap_or_default().concat());
-            let plain = format!("{} {}", tree.source.within(), function.qualified());
-            let count = seen.entry(format!("{package} {plain}")).or_default();
-            *count = usize::saturating_add(*count, 1);
-            let key = if *count > 1 { format!("{plain}#{count}") } else { plain };
-            let hash = format!("{:016x}", hashed(dense.as_bytes()));
+        for keyed in keyed(tree, " ") {
+            let hash = format!("{:016x}", hashed(keyed.text.as_bytes()));
             found.push(Known {
                 package: package.clone(),
-                path: function.path.to_owned(),
-                name: function.name(),
-                key,
+                path: keyed.function.path.to_owned(),
+                name: keyed.function.name(),
+                key: keyed.key,
                 hash,
             });
         }
@@ -85,24 +78,28 @@ pub fn adopted(root: &Path, package: &str) -> bool {
     file(root, package).is_file()
 }
 
-#[must_use]
-pub fn read(root: &Path, package: &str) -> Rows {
-    let text = fs::read_to_string(file(root, package)).unwrap_or_default();
+pub fn read(root: &Path, package: &str) -> io::Result<Rows> {
+    let path = file(root, package);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Rows::new()),
+        Err(error) => return Err(error),
+    };
     let mut rows = Rows::new();
-    for line in text.lines() {
+    for (number, line) in (1_usize..).zip(text.lines()) {
         let mut parts = line.splitn(3, ' ');
-        if let (Some(mutants), Some(attack), Some(key)) = (parts.next(), parts.next(), parts.next()) {
-            rows.insert(key.to_owned(), Row { mutants: mutants.to_owned(), attack: attack.to_owned() });
-        }
+        let (Some(mutants), Some(attack), Some(key)) = (parts.next(), parts.next(), parts.next()) else {
+            let said = format!("{}:{number} holds no mutation mark, attack mark and function", path.display());
+            return Err(io::Error::new(io::ErrorKind::InvalidData, said));
+        };
+        rows.insert(key.to_owned(), Row { mutants: mutants.to_owned(), attack: attack.to_owned() });
     }
-    rows
+    Ok(rows)
 }
 
 fn write(root: &Path, package: &str, rows: &Rows) -> io::Result<()> {
-    let path = file(root, package);
-    fs::create_dir_all(path.parent().unwrap_or(root))?;
     let lines: Vec<String> = rows.iter().map(|(key, row)| format!("{} {} {key}\n", row.mutants, row.attack)).collect();
-    fs::write(path, lines.concat())
+    crate::files::replace(&file(root, package), lines.concat().as_bytes())
 }
 
 #[must_use]
@@ -110,28 +107,26 @@ pub fn packages(known: &[Known]) -> BTreeSet<&str> {
     known.iter().map(|one| one.package.as_str()).collect()
 }
 
-#[must_use]
-pub fn owed<'a>(root: &Path, known: &'a [Known], column: Column) -> Vec<&'a Known> {
+pub fn owed<'a>(root: &Path, known: &'a [Known], column: Column) -> io::Result<Vec<&'a Known>> {
     let mut found = Vec::new();
     for package in packages(known) {
-        let rows = read(root, package);
+        let rows = read(root, package)?;
         let settled =
             |one: &&Known| rows.get(&one.key).is_some_and(|row| row.mark(column).trim_start_matches('~') == one.hash);
         found.extend(known.iter().filter(|one| one.package == package).filter(|one| !settled(one)));
     }
-    found
+    Ok(found)
 }
 
-#[must_use]
-pub fn inherited<'a>(root: &Path, known: &'a [Known], package: &str, column: Column) -> Vec<&'a Known> {
-    let rows = read(root, package);
+pub fn inherited<'a>(root: &Path, known: &'a [Known], package: &str, column: Column) -> io::Result<Vec<&'a Known>> {
+    let rows = read(root, package)?;
     let debt = |one: &&Known| rows.get(&one.key).is_some_and(|row| row.mark(column) == format!("~{}", one.hash));
-    known.iter().filter(|one| one.package == package).filter(debt).collect()
+    Ok(known.iter().filter(|one| one.package == package).filter(debt).collect())
 }
 
 pub fn settle(root: &Path, known: &[Known], proven: &[&Known], column: Column) -> io::Result<()> {
     for package in packages(known) {
-        let mut rows = read(root, package);
+        let mut rows = read(root, package)?;
         let live: BTreeSet<&str> =
             known.iter().filter(|known| known.package == package).map(|known| known.key.as_str()).collect();
         rows.retain(|key, _| live.contains(key.as_str()));
@@ -147,7 +142,7 @@ pub fn settle(root: &Path, known: &[Known], proven: &[&Known], column: Column) -
 }
 
 pub fn adopt(root: &Path, known: &[Known], package: &str) -> io::Result<usize> {
-    let mut rows = read(root, package);
+    let mut rows = read(root, package)?;
     let before = rows.len();
     for one in known.iter().filter(|known| known.package == package) {
         let mark = format!("~{}", one.hash);

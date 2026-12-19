@@ -102,6 +102,7 @@ fn a_missing_or_malformed_seal_leaves_every_file_unsealed() -> Tested {
 #[test]
 fn a_seal_that_cannot_be_written_is_an_error() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     put(folder.path(), "proof", "a file where the folder should be")?;
     assert_eq!(seal::seal(folder.path()).map_err(|error| error.kind()), Err(ErrorKind::AlreadyExists));
     Ok(())
@@ -185,6 +186,7 @@ fn the_stamp_counts_every_file_git_sees_and_the_private_list_but_not_build_outpu
 #[test]
 fn a_stamp_that_cannot_be_written_is_an_error() -> Tested {
     let folder = tempdir()?;
+    crate::repository(folder.path())?;
     put(folder.path(), "target", "a file where the folder should be")?;
     assert_eq!(seal::stamp(folder.path()).map_err(|error| error.kind()), Err(ErrorKind::AlreadyExists));
     Ok(())
@@ -204,5 +206,20 @@ fn a_tracked_gate_file_deleted_from_the_tree_is_gone_and_a_line_that_holds_no_ha
     assert_eq!(seal::faults(root), Vec::<String>::new());
     fs::remove_file(root.join("AGENTS.md"))?;
     assert_eq!(seal::faults(root), [format!("AGENTS.md was sealed and is gone: {ADVICE}")]);
+    Ok(())
+}
+
+#[test]
+fn a_file_that_cannot_be_replaced_keeps_what_it_held() -> Tested {
+    let folder = tempdir()?;
+    let file = folder.path().join("proof/kept.txt");
+    xtask::files::replace(&file, b"before")?;
+    let blocking = folder.path().join("proof/kept.txt.writing");
+    fs::create_dir_all(&blocking)?;
+    assert_eq!(failure(xtask::files::replace(&file, b"after")), failure(fs::File::create(&blocking)));
+    assert_eq!(fs::read(&file)?, b"before");
+    fs::remove_dir(&blocking)?;
+    xtask::files::replace(&file, b"")?;
+    assert_eq!(fs::read(&file)?, b"");
     Ok(())
 }

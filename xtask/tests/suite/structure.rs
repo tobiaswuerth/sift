@@ -21,10 +21,13 @@ fn a_folder_without_a_cargo_workspace_names_the_unreadable_metadata_and_goes_on(
     put(folder.path(), "crates/one/src/spare.rs", "pub fn idle() {}\n")?;
     put(folder.path(), "crates/one/notes.txt", "not a source")?;
     put(folder.path(), "xtask/src/lib.rs", "")?;
+    let metadata =
+        format!("cargo metadata could not be read: {}", failure(xtask::layers::packages("cargo", folder.path())));
+    assert!(metadata.contains("cargo metadata failed: error: could not find `Cargo.toml`"));
     assert_eq!(
         structure(folder.path()),
         [
-            "cargo metadata could not be read: EOF while parsing a value at line 1 column 0",
+            metadata.as_str(),
             "crates/one/src/spare.rs:1: idle is public and unused: remove it or use it",
             "crates/one has no recorded public interface: the reviewer records it with `cargo xtask api`",
         ]
