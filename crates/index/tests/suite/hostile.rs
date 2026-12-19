@@ -107,8 +107,8 @@ fn exercised(rig: &Rig, kind: Kind, path: &Path) -> Result<(), Failure> {
         }
         Kind::Lex => {
             let (table, words) = rig.opened(&path.to_string_lossy())?;
-            for (_, key) in table.keyed(io, 0..table.count())? {
-                table.keys().find(io, &key)?;
+            for keyed in table.keyed(io, 0..table.count())? {
+                table.keys().find(io, &keyed.key)?;
             }
             let mut terms = words.terms();
             while let Some(text) = terms.peek(io)?.map(|term| term.text.clone()) {

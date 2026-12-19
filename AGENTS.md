@@ -30,7 +30,9 @@ Proof is owed per function: `proof/ledger/<crate>.txt` holds each function's has
 caught and when it was last attacked. A new or changed function is owed: `mutants` mutates the owed ones and
 records them, `attack` fails until the reviewer attests (`cargo xtask attest PACKAGE BY`). A hash marked `~` is debt
 from when the crate was adopted (`cargo xtask adopt PACKAGE`); every `mutants` run burns down five of them, and
-`cargo xtask prove PACKAGE` the rest. `cargo xtask debt` shows what is left. A package is named by its folder.
+`cargo xtask prove PACKAGE` the rest. `cargo xtask debt` shows what is left. A package is named by its folder. A
+mutant no test can tell from the original is listed in `xtask/src/excused.rs` with its reason and the function's
+hash: a run passes only if exactly the listed ones survive, and an entry lapses when its function changes.
 
 The gate guards itself. Its files (`SEALED` in `xtask/src/seal.rs`) are sealed in `proof/seal`; each crate's public
 interface, signatures included, in `proof/api/<crate>.txt`, its tests, their helpers, the test kit and the golden
@@ -38,7 +40,8 @@ files in `proof/expectations/<crate>.txt`. Only the reviewer changes them and
 records them again: `cargo xtask seal`, `api`, `sign` (saying why in the commit). `.claude/settings.local.json`
 runs the guard before every tool call of a sub-agent, from the copy that `cargo xtask seal` places in the git
 folder: it refuses writes to those files, to `proof/` and to `.git/`, every git command but the reading ones, and
-the reviewer's commands of the gate tool.
+the reviewer's commands of the gate tool. A worktree under `.claude/worktrees/` is a sub-agent's own, but for the
+gate's files in it.
 
 ## What the gate refuses
 
@@ -62,6 +65,8 @@ Each fault names its fix. In short:
   under `tests/`, `#[expect]` and `unsafe` only in `crates/cli/src/start.rs`; a macro defined in the code,
   `include!` or a glob import; an assertion in product code; unchecked integer arithmetic; and in product code a
   wait without a deadline or an error turned into nothing, unless `xtask/src/allowed.rs` lists the place and why.
+  A listed place that no longer needs its leave is a fault. A lookup turned into a loop
+  (`get_mut(..).into_iter().for_each(..)`, `skip(n).take(1)`): write `let Some(..) = .. else { return };`.
   A banned path is found under any name an import gives it.
 - **Tests:** more than one test program in a crate (it is `tests/suite/main.rs`); a test without an assertion, or
   with one that holds for many values; a sleep or the real clock; a function under two conditions; a home set
@@ -88,7 +93,9 @@ and results (`map_or`, `filter`, `ok_or_else`) replace loops that only collect o
 with private fields, built by a constructor and changed by methods that keep it valid; closed choices are enums,
 variation is data in tables, and a trait appears only where a seam is real (a file, a clock, a model). Numbers
 change width only through checked helpers, never `as`; time comes from an injected clock, every wait has a
-deadline, every queue a bound.
+deadline, every queue a bound. Arithmetic on what a file or a peer said is checked and refused, never saturated:
+saturating is for counts and spans. A limit is met by splitting a function, never by hiding a branch in a chain.
+A drop only tidies: a type that can fail to close has a close that returns the error.
 
 Errors carry their cause and are passed on; the text that reaches a person is made at the edge and says, in one
 plain sentence, what happened and what to do. Modules hold one responsibility, imports run from the standard
@@ -109,7 +116,8 @@ one, and leave a file more consistent than you found it.
   cargo waits for a lock, another agent is building: wait.
 - Fixtures are fictional: invented names, reserved example domains, no path of this machine.
 - Report plainly: what changed, the commands run with their last lines, what is unverified or undone, and anything
-  that looked wrong beyond your task.
+  that looked wrong beyond your task. A test that fails is reported with its cause found (which line gives which
+  value), not as a question.
 
 ## Decisions on record
 

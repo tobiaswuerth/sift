@@ -1,3 +1,4 @@
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
@@ -9,6 +10,11 @@ pub(crate) const THREAD_IDLE: Duration = Duration::from_millis(50);
 const EXIT_ROUNDS: u32 = 100;
 
 pub type Job<T> = Box<dyn FnOnce() -> T + Send>;
+
+pub(crate) fn said(payload: &(dyn Any + Send)) -> String {
+    let text = payload.downcast_ref::<&str>().map(|text| (*text).to_owned());
+    text.or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "it gave no reason".to_owned())
+}
 
 pub(crate) trait Bulk: Send + Sync {
     fn step(&self) -> bool;

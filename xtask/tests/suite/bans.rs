@@ -115,7 +115,8 @@ fn the_core_does_no_io_and_each_contained_library_has_its_one_owner() {
             "crates/core/src/a.rs:2: std::time::SystemTime: the core does no I/O: keep this in store or above"
                 .to_owned(),
             format!("crates/store/src/b.rs:1: blake3::Hasher: {contained}"),
-            "crates/store/src/b.rs:2: std::thread: work runs as units on the pool".to_owned(),
+            "crates/store/src/b.rs:2: std::thread: work runs as units on the pool, and a wait rests on the clock"
+                .to_owned(),
             format!("crates/store/src/b.rs:3: candle_nn::ops: {contained}"),
         ]
     );

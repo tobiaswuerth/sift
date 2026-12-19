@@ -128,7 +128,7 @@ fn a_sync_reports_all_failures_and_lists_the_first_hundred() -> Tested {
     let synced = hosted.synced.first().ok_or("a sync of the collection")?;
     assert_eq!(synced.failures, 130);
     assert_eq!(synced.failed.len(), 100);
-    assert_eq!(synced.failed.first().map(|(path, _)| path.as_str()), Some("bad/b000.jsonl"));
-    assert_eq!(synced.failed.last().map(|(path, _)| path.as_str()), Some("bad/b099.jsonl"));
+    assert_eq!(synced.failed.first().map(|skipped| skipped.path.as_str()), Some("bad/b000.jsonl"));
+    assert_eq!(synced.failed.last().map(|skipped| skipped.path.as_str()), Some("bad/b099.jsonl"));
     Ok(())
 }

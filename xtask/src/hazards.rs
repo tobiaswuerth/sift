@@ -6,7 +6,11 @@ use crate::paths::{Resolver, path_line};
 use crate::syntax::{Function, Parsed, functions, line};
 
 pub const UNBOUND_WAIT: &str = "waits without a deadline: use the form with a timeout";
-pub const SWALLOWED: &str = "turns an error into nothing: pass it on";
+pub const SWALLOWED: &str = "turns an error into nothing: pass it on with its cause";
+pub const TEARDOWN: &str = "turns an error into nothing where a drop cannot pass it on: let a close of the type pass \
+                            it on, and the reviewer lists the drop with its reason in xtask/src/allowed.rs";
+pub const UNNEEDED: &str = "is listed in xtask/src/allowed.rs and nothing there needs it: remove the entry";
+const DROP: &str = "::drop";
 pub const OR_LISTED: &str = "or the reviewer lists the place with its reason in xtask/src/allowed.rs";
 const WAITING: &[&str] = &["wait", "wait_while"];
 const WAITING_BARE: &[&str] = &["recv", "join", "accept", "incoming", "output", "wait_with_output"];
@@ -130,33 +134,61 @@ impl<'a> Visit<'a> for Hazards<'_> {
     }
 }
 
-fn listed(allowed: &[Allowed], place: &str, kind: &str) -> bool {
-    allowed.iter().any(|entry| entry.place == place && entry.kind == kind)
+struct Leave<'a> {
+    allowed: &'a [Allowed],
+    needed: Vec<bool>,
 }
 
-fn function_faults(function: &Function<'_>, resolver: &Resolver, allowed: &[Allowed]) -> Vec<String> {
+impl Leave<'_> {
+    fn given(&mut self, place: &str, kind: &str) -> bool {
+        let at = self.allowed.iter().position(|entry| entry.place == place && entry.kind == kind);
+        if let Some(needed) = at.and_then(|at| self.needed.get_mut(at)) {
+            *needed = true;
+        }
+        at.is_some()
+    }
+
+    fn unneeded(&self, parsed: &[Parsed<'_>]) -> Vec<String> {
+        let file = |place: &'static str| place.split_once(' ').map_or(place, |(file, _)| file);
+        let idle = self.allowed.iter().zip(&self.needed).filter(|(_, needed)| !**needed);
+        let present = idle.filter(|(entry, _)| parsed.iter().any(|tree| tree.source.path == file(entry.place)));
+        present.map(|(entry, _)| format!("{} {} {UNNEEDED}", entry.place, entry.kind)).collect()
+    }
+}
+
+fn function_faults(function: &Function<'_>, resolver: &Resolver, leave: &mut Leave<'_>) -> Vec<String> {
     let Some(block) = function.block else { return Vec::new() };
     let mut hazards = Hazards { resolver, found: Vec::new() };
     hazards.visit_block(block);
-    let place = format!("{} {}", function.path, function.titled());
-    let open = hazards.found.into_iter().filter(|found| !listed(allowed, &place, &found.kind));
-    let said = |found: Found| {
-        let (path, titled) = (function.path, function.titled());
-        format!("{path}:{}: {titled}: {}: {}, {OR_LISTED}", found.line, found.kind, found.said)
-    };
-    open.map(said).collect()
+    let (path, titled) = (function.path, function.titled());
+    let place = format!("{path} {titled}");
+    let mut said = Vec::new();
+    for found in hazards.found {
+        if leave.given(&place, &found.kind) {
+            continue;
+        }
+        let (at, kind) = (found.line, &found.kind);
+        said.push(if found.said == SWALLOWED && titled.ends_with(DROP) {
+            format!("{path}:{at}: {titled}: {kind}: {TEARDOWN}")
+        } else {
+            format!("{path}:{at}: {titled}: {kind}: {}, {OR_LISTED}", found.said)
+        });
+    }
+    said
 }
 
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>], allowed: &[Allowed]) -> Vec<String> {
     let product =
         |tree: &&Parsed<'_>| tree.source.path.starts_with("crates/") && !tree.source.test() && !tree.source.support();
+    let mut leave = Leave { allowed, needed: vec![false; allowed.len()] };
     let mut found = Vec::new();
     for tree in parsed.iter().filter(product) {
         let resolver = Resolver::of(&tree.file);
         for function in functions(tree) {
-            found.extend(function_faults(&function, &resolver, allowed));
+            found.extend(function_faults(&function, &resolver, &mut leave));
         }
     }
+    found.extend(leave.unneeded(parsed));
     found
 }

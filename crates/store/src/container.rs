@@ -53,14 +53,20 @@ fn footed(sections: &[Section]) -> Vec<u8> {
     end
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Tagged<'a> {
+    pub tag: &'a str,
+    pub bytes: &'a [u8],
+}
+
 #[must_use]
-pub fn packed(sections: &[(&str, &[u8])]) -> Vec<u8> {
+pub fn packed(sections: &[Tagged<'_>]) -> Vec<u8> {
     let mut file = MAGIC.to_vec();
     let mut listed = Vec::new();
-    for (tag, bytes) in sections {
-        let sums = bytes.chunks(far(BLOCK)).map(checksum).collect();
-        listed.push(Section { length: wide(bytes.len()), sums, ..Section::empty(tag) });
-        file.extend_from_slice(bytes);
+    for section in sections {
+        let sums = section.bytes.chunks(far(BLOCK)).map(checksum).collect();
+        listed.push(Section { length: wide(section.bytes.len()), sums, ..Section::empty(section.tag) });
+        file.extend_from_slice(section.bytes);
     }
     file.extend_from_slice(&footed(&listed));
     file

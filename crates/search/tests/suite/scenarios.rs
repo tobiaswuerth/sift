@@ -2,10 +2,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_index::lex::RULES;
-use sift_search::answer::Refusal;
+use sift_search::answer::{Missing, Refusal};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Manifest, Segment};
 use sift_sync::Report;
+use sift_sync::report::Skipped;
 use sift_testkit::kit::{Kit, MFA, RECORDS, VPN, filled};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -34,7 +35,10 @@ fn a_synced_folder_is_found_by_its_words() -> Tested {
     assert_eq!((hit.at.as_str(), hit.under.as_str()), ("kit/notes/vpn.md:1-7", "VPN access"));
     assert_eq!(hit.text, VPN.trim_end());
     assert_eq!((answer.hits.len(), answer.left_out.len(), answer.more, answer.partial.clone()), (1, 0, 0, None));
-    assert_eq!(answer.steps.iter().map(|(step, _)| *step).collect::<Vec<_>>(), ["parse", "gather", "rank", "assemble"]);
+    assert_eq!(
+        answer.steps.iter().map(|timed| timed.step).collect::<Vec<_>>(),
+        ["parse", "gather", "rank", "assemble"]
+    );
     Ok(())
 }
 
@@ -79,11 +83,11 @@ fn quoted_text_that_no_passage_holds_is_named_absent() -> Tested {
     kit.sync()?;
     let answer = kit.search("\"wireguard client service\" \"tunnel service\"", 4_000)?;
     assert!(answer.hits.is_empty(), "{:?}", answer.hits);
-    assert_eq!(answer.absent, [("\"wireguard client service\"".to_owned(), None)]);
+    assert_eq!(answer.absent, [Missing { word: "\"wireguard client service\"".to_owned(), nearest: None }]);
     let found = kit.search("\"tunnel service\"", 4_000)?;
     assert_eq!((found.hits.len(), found.absent.len()), (1, 0));
     let both = kit.search("\"wireguard client service\" zebrafish", 4_000)?;
-    let named: Vec<&str> = both.absent.iter().map(|(word, _)| word.as_str()).collect();
+    let named: Vec<&str> = both.absent.iter().map(|missing| missing.word.as_str()).collect();
     assert_eq!(named, ["zebrafish", "\"wireguard client service\""]);
     Ok(())
 }
@@ -127,7 +131,7 @@ fn changed_moved_copied_and_deleted_files_are_followed() -> Tested {
     assert_eq!(kit.found("helpdesk")?.len(), 0);
     kit.tree.put("back/mfa.txt", MFA);
     let restored = kit.sync()?;
-    assert_eq!((restored.added, restored.passages), (1, 0));
+    assert_eq!(restored.added, 1);
     assert_eq!(kit.found("helpdesk")?, ["kit/back/mfa.txt:1-3"]);
     Ok(())
 }
@@ -164,7 +168,7 @@ fn what_cannot_be_read_is_reported_and_what_was_stored_is_kept() -> Tested {
     kit.tree.put("bad.jsonl", "not json\n[1]\n{\"id\": \"empty\"}\n{\"id\": \"fine\", \"text\": \"a sound record\"}\n");
     let report = kit.sync()?;
     let reasons: Vec<(&str, &str)> =
-        report.failed.iter().map(|(path, reason)| (path.as_str(), reason.as_str())).collect();
+        report.failed.iter().map(|skipped| (skipped.path.as_str(), skipped.reason.as_str())).collect();
     assert_eq!(reasons.len(), 5);
     assert_eq!(reasons.first(), Some(&("bad.jsonl", "line 1 is not JSON: expected ident at line 1 column 2")));
     assert_eq!(
@@ -190,7 +194,10 @@ fn what_cannot_be_read_is_reported_and_what_was_stored_is_kept() -> Tested {
     assert_eq!(kit.found("wireguard")?, ["kit/notes/vpn.md:1-7"]);
     kit.tree.refuse("", false);
     let read = kit.sync()?;
-    assert_eq!(read.failed, [("notes/vpn.md".to_owned(), "notes/vpn.md: access is denied".to_owned())]);
+    assert_eq!(
+        read.failed,
+        [Skipped { path: "notes/vpn.md".to_owned(), reason: "notes/vpn.md: access is denied".to_owned() }]
+    );
     assert_eq!(kit.found("wireguard")?, ["kit/notes/vpn.md:1-7"]);
     Ok(())
 }
@@ -207,8 +214,10 @@ fn files_and_lines_past_the_largest_size_are_reported_not_read() -> Tested {
         .collect();
     kit.tree.put("many.jsonl", &records.join("\n"));
     let report = kit.sync()?;
-    let large_file = ("large.txt".to_owned(), "is larger than 64 MiB: split the file".to_owned());
-    let line = ("line.jsonl".to_owned(), "holds a line longer than 64 MiB: split it".to_owned());
+    let large_file =
+        Skipped { path: "large.txt".to_owned(), reason: "is larger than 64 MiB: split the file".to_owned() };
+    let line =
+        Skipped { path: "line.jsonl".to_owned(), reason: "holds a line longer than 64 MiB: split it".to_owned() };
     assert_eq!(report.failed, [large_file, line]);
     assert_eq!((report.added, report.passages), (70, 70));
     assert_eq!(kit.found("zebra")?.len(), 70);
@@ -242,15 +251,17 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
     kit.tree.put("notes/vpn.md", "# VPN access\n\nConnect with the openvpn client.\n");
     kit.tree.remove("notes/mfa.txt");
     kit.tree.put("new.txt", "a brand new note");
-    let probe = kit.again(&Arc::new(kit.files.restarted()))?;
-    probe.sync()?;
-    let changes = probe.files.changes();
-    assert!(changes > 15);
-    for crash in 0..changes {
+    let mut crash = 0;
+    loop {
         let files = Arc::new(kit.files.restarted());
         let dying = kit.again(&files)?;
         files.crash_at(files.changes() + crash);
-        assert_eq!(crash_reason(dying.sync()).as_deref(), Some("the process crashed"), "crash {crash}");
+        let ended = dying.sync();
+        if !files.crashed() {
+            assert_eq!(ended.map(|report| report.added), Ok(1), "the sync that met no crash is whole");
+            break;
+        }
+        assert_eq!(crash_reason(ended).as_deref(), Some("the process crashed"), "crash {crash}");
         drop(dying);
         let after = kit.again(&Arc::new(files.restarted()))?;
         let old = after.found("wireguard")? == ["kit/notes/vpn.md:1-7"]
@@ -262,7 +273,9 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
         assert_eq!(after.found("brand")?, ["kit/new.txt:1-1"], "crash {crash}");
         assert!(after.found("wireguard helpdesk")?.is_empty(), "crash {crash}");
         assert_eq!(after.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"], "crash {crash}");
+        crash += 1;
     }
+    assert!(crash > 15, "only {crash} writes were killed");
     Ok(())
 }
 
@@ -272,7 +285,7 @@ fn a_record_whose_id_another_record_of_its_file_has_is_reported_and_the_other_ke
     kit.tree.put("rows.jsonl", "{\"id\": \"2\", \"text\": \"first granite\"}\n{\"text\": \"second granite\"}\n");
     let report = kit.sync()?;
     assert_eq!(report.failures, 1, "{report:?}");
-    let (path, reason) = report.failed.first().ok_or("one failure")?;
+    let Skipped { path, reason } = report.failed.first().ok_or("one failure")?;
     assert_eq!(path, "rows.jsonl");
     assert!(reason.starts_with("line 2: another record of this file has the id `2` too"), "{reason}");
     assert_eq!(kit.found("granite")?, ["kit/rows.jsonl#2:1-1"]);

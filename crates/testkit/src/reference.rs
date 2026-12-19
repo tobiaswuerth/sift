@@ -10,8 +10,9 @@ pub fn exhaustive(wanted: &[Wanted], barred: &RowSet, most: usize) -> Vec<Found>
     let mut sums: BTreeMap<u32, f64> = BTreeMap::new();
     for term in wanted {
         for head in &term.list.heads {
-            for (offset, impact) in term.list.hits(head) {
-                *sums.entry(head.range * RANGE + u32::from(offset)).or_insert(0.0) += weighed(term.rarity, impact);
+            for hit in term.list.hits(head) {
+                *sums.entry(head.range * RANGE + u32::from(hit.offset)).or_insert(0.0) +=
+                    weighed(term.rarity, hit.impact);
             }
         }
     }

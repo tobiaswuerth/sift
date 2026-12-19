@@ -113,6 +113,7 @@ const CONFIG_READING: &[&str] = &["--get", "--get-all", "--get-regexp", "--list"
 const BRANCH_READING: &[&str] = &["--list", "--show-current", "-a", "-v", "-vv", "-r", "--contains", "--merged"];
 const RESERVED_XTASK: &[&str] = &["seal", "api", "sign", "attest", "adopt", "prove"];
 const EDITORS: &[&str] = &["sed", "perl"];
+pub const WORKTREES: &str = ".claude/worktrees/";
 
 fn component(part: &str) -> &str {
     if matches!(part, "." | "..") || (part.len() == 2 && part.ends_with(':')) {
@@ -127,6 +128,8 @@ fn plain(path: &Path) -> String {
 }
 
 fn inside(inner: &str) -> Option<&'static str> {
+    let worktree = inner.strip_prefix(WORKTREES).and_then(|rest| rest.split_once('/'));
+    let inner = worktree.map_or(inner, |(_, own)| own);
     let tops = SEALED.iter().chain(GUARDED);
     let holds = |top: &&&str| {
         let top = top.to_lowercase();

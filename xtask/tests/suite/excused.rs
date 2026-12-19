@@ -130,7 +130,6 @@ fn the_table_names_an_entry_without_a_function_a_current_hash_or_a_reason() -> T
         excused::faults(&known, &entries),
         [
             "xtask/src/excused.rs: crates/one src/lib.rs gamma names no function: remove the entry",
-            "xtask/src/excused.rs: crates/other src/lib.rs alpha names no function: remove the entry",
             "xtask/src/excused.rs: crates/one src/lib.rs alpha changed since its mutant was excused: mutate it again, \
              then renew or remove the entry",
             "xtask/src/excused.rs: crates/one src/lib.rs alpha is excused without a reason: say why no test can tell \

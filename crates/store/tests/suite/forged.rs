@@ -7,7 +7,7 @@ use sift_core::time::Deadline;
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
 use sift_store::catalog::Catalog;
-use sift_store::container::packed;
+use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::catalog_name;
@@ -36,9 +36,15 @@ fn forged(rows: &[u8], blocks: &[u8]) -> Vec<u8> {
 fn sieved(rows: &[u8], blocks: &[u8], paths: &[u8]) -> Vec<u8> {
     let counts = written(|writer| writer.number(2));
     let none = written(|writer| writer.number(0));
-    let sections =
-        [("counts", &counts[..]), ("rows", rows), ("blocks", blocks), ("contents", &[]), ("content-blocks", &none)];
-    packed(&[sections.as_slice(), &[("paths", paths)]].concat())
+    let sections = [
+        Tagged { tag: "counts", bytes: &counts },
+        Tagged { tag: "rows", bytes: rows },
+        Tagged { tag: "blocks", bytes: blocks },
+        Tagged { tag: "contents", bytes: &[] },
+        Tagged { tag: "content-blocks", bytes: &none },
+        Tagged { tag: "paths", bytes: paths },
+    ];
+    packed(&sections)
 }
 
 #[test]
@@ -112,8 +118,13 @@ fn blocks_past_the_rows_and_heads_past_the_contents_are_damaged() {
         writer.number(0);
         writer.number(9);
     });
-    let sections =
-        [("counts", &counts[..]), ("rows", &[]), ("blocks", &blocks), ("contents", &[]), ("content-blocks", &heads)];
+    let sections = [
+        Tagged { tag: "counts", bytes: &counts },
+        Tagged { tag: "rows", bytes: &[] },
+        Tagged { tag: "blocks", bytes: &blocks },
+        Tagged { tag: "contents", bytes: &[] },
+        Tagged { tag: "content-blocks", bytes: &heads },
+    ];
     assert_eq!(opened(&packed(&sections), |_, _| Ok(())), Err(damaged()));
 }
 
@@ -130,12 +141,12 @@ fn held(rows: &[u8], contents: &[u8]) -> Vec<u8> {
         writer.number(u64::try_from(contents.len()).unwrap_or(0));
     });
     packed(&[
-        ("counts", &counts[..]),
-        ("rows", rows),
-        ("blocks", &blocks),
-        ("contents", contents),
-        ("content-blocks", &heads),
-        ("paths", &[u8::MAX; 8]),
+        Tagged { tag: "counts", bytes: &counts },
+        Tagged { tag: "rows", bytes: rows },
+        Tagged { tag: "blocks", bytes: &blocks },
+        Tagged { tag: "contents", bytes: contents },
+        Tagged { tag: "content-blocks", bytes: &heads },
+        Tagged { tag: "paths", bytes: &[u8::MAX; 8] },
     ])
 }
 

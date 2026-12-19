@@ -115,17 +115,8 @@ pub fn encoded(
     });
     let chain = pool.chain(stages(&run));
     seen(chain.report());
-    let mut smallest: Vec<_> = snapshot.parts().iter().collect();
-    smallest.sort_by_key(|part| part.opened.rows.count());
-    for part in smallest {
-        let rows = part.opened.rows.count();
-        for first in (covered(&part.vectors)..rows).step_by(at(UNIT_ROWS)) {
-            let segment = Arc::clone(&part.opened);
-            let count = UNIT_ROWS.min(rows.saturating_sub(first));
-            chain.feed(0, Chunk { segment, first, count, rows: Vec::new(), texts: Vec::new(), ids: Vec::new() }, 1);
-        }
-    }
-    let Alongside { main: published, .. } = alongside(vec![|| encode(&run, &chain)], || {
+    feed(&chain, &snapshot);
+    let Alongside { jobs: encoding, main: published } = alongside(vec![|| encode(&run, &chain)], || {
         let mut published = Ok(());
         while published.is_ok() && !chain.wait_dry(every) {
             published = attach(&run).and_then(|()| joins(&run.collection));
@@ -138,6 +129,9 @@ pub fn encoded(
     if let Some(reason) = chain.broken() {
         run.fail(Stopped::Broken(reason));
     }
+    for lost in encoding.into_iter().filter_map(Result::err) {
+        run.fail(Stopped::Broken(lost.to_string()));
+    }
     published?;
     attach(&run)?;
     joins(&run.collection)?;
@@ -147,6 +141,19 @@ pub fn encoded(
         elapsed: collection.clock().now().since(started),
         failed: locked(&run.failed).take(),
     })
+}
+
+fn feed(chain: &Chain<Chunk>, snapshot: &Snapshot) {
+    let mut smallest: Vec<_> = snapshot.parts().iter().collect();
+    smallest.sort_by_key(|part| part.opened.rows.count());
+    for part in smallest {
+        let rows = part.opened.rows.count();
+        for first in (covered(&part.vectors)..rows).step_by(at(UNIT_ROWS)) {
+            let segment = Arc::clone(&part.opened);
+            let count = UNIT_ROWS.min(rows.saturating_sub(first));
+            chain.feed(0, Chunk { segment, first, count, rows: Vec::new(), texts: Vec::new(), ids: Vec::new() }, 1);
+        }
+    }
 }
 
 fn stages(run: &Arc<Pass>) -> Vec<Spec<Chunk>> {
@@ -178,12 +185,12 @@ fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
     let io = run.collection.bulk();
     let (mut rows, mut places) = (Vec::new(), Vec::new());
     let end = work.first.saturating_add(work.count);
-    for (row, (place, key)) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
-        if let Some(held) = kept(run, io, &key)? {
+    for (row, keyed) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
+        if let Some(held) = kept(run, io, &keyed.key)? {
             locked(&run.done).entry(work.segment.id).or_default().insert(row, held);
         } else {
             rows.push(row);
-            places.push(place);
+            places.push(keyed.place);
         }
     }
     Ok(Unencoded { rows, texts: work.segment.passages(io, &places)? })

@@ -1,6 +1,7 @@
 use sift_testkit::wire::{Fixed, Route};
 
 use crate::common::{Hosted, Site, Tested, folders, json, opened, places, search, sync};
+use sift_search::answer::Missing;
 use sift_serve::call::Wait;
 use sift_serve::home::{Remote, Source};
 
@@ -47,11 +48,14 @@ fn over_two(first: &Fixed, second: &Fixed) -> Result<sift_search::answer::Answer
 #[test]
 fn a_word_is_absent_in_a_merged_answer_only_when_every_source_reports_it() -> Tested {
     let (one, two) = (answering("{\"wirgeuard\": \"wireguard\", \"zzzzzz\": null}")?, answering("{\"zzzzzz\": null}")?);
-    assert_eq!(over_two(&one, &two)?.absent, [("zzzzzz".to_owned(), None)]);
+    assert_eq!(over_two(&one, &two)?.absent, [Missing { word: "zzzzzz".to_owned(), nearest: None }]);
     let (both_one, both_two) = (answering("{\"a\": \"b\", \"c\": null}")?, answering("{\"c\": null, \"a\": \"b\"}")?);
     assert_eq!(
         over_two(&both_one, &both_two)?.absent,
-        [("a".to_owned(), Some("b".to_owned())), ("c".to_owned(), None)]
+        [
+            Missing { word: "a".to_owned(), nearest: Some("b".to_owned()) },
+            Missing { word: "c".to_owned(), nearest: None }
+        ]
     );
     let (quiet_one, quiet_two) = (answering("{\"a\": null}")?, answering("{}")?);
     assert_eq!(over_two(&quiet_one, &quiet_two)?.absent, []);

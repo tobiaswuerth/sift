@@ -15,6 +15,7 @@ use sift_store::manifest::Segment;
 
 use crate::merge::Fold;
 use crate::plan::Plan;
+use crate::report::Skipped;
 use crate::source::Source;
 
 pub(crate) struct Ready {
@@ -51,12 +52,6 @@ pub(crate) struct Tallies {
 pub(crate) struct Again;
 
 const MOST_FAILED: usize = 100;
-
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Skipped {
-    pub(crate) path: String,
-    pub(crate) reason: String,
-}
 
 #[derive(Default)]
 pub(crate) struct Failed {
@@ -165,7 +160,7 @@ impl Run {
         let claimed = self.claims.take(content, || {
             let (snapshot, io) = (self.collection.snapshot(), self.collection.patient());
             let places = snapshot.places(io, content)?.into_iter().rev();
-            let held = places.filter_map(|(part, number)| Some((snapshot.parts().get(at(part))?, number)));
+            let held = places.filter_map(|seat| Some((snapshot.parts().get(at(seat.part))?, seat.content)));
             let Some((part, number)) = held.into_iter().find(|(part, _)| part.rules == RULES) else {
                 return Ok(false);
             };

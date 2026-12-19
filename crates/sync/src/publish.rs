@@ -8,7 +8,7 @@ use sift_core::rows::RowSet;
 use sift_index::lex::RULES;
 use sift_index::snapshot::Snapshot;
 use sift_store::catalog::{self, Catalog, Entry, State};
-use sift_store::container::packed;
+use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::manifest::{Manifest, Segment, catalog_name, dead_name};
@@ -147,13 +147,13 @@ impl<'a> Publishing<'a> {
         after: &Catalog,
     ) -> Result<(), Failure> {
         let copies = self.before.places(self.io, content)?;
-        let numbers: Vec<u32> = copies.iter().map(|(number, _)| *number).collect();
+        let numbers: Vec<u32> = copies.iter().map(|seat| seat.part).collect();
         let live = self.live_copy(&numbers, content, after)?;
-        for (number, content_number) in &copies {
-            let Some(part) = self.before.parts().get(at(*number)) else { continue };
-            let rows = dead.entry(*number).or_insert_with(|| part.dead.as_ref().clone());
-            let held = part.opened.rows.rows_of(self.io, *content_number)?;
-            if live == Some(*number) {
+        for seat in &copies {
+            let Some(part) = self.before.parts().get(at(seat.part)) else { continue };
+            let rows = dead.entry(seat.part).or_insert_with(|| part.dead.as_ref().clone());
+            let held = part.opened.rows.rows_of(self.io, seat.content)?;
+            if live == Some(seat.part) {
                 held.for_each(|row| rows.remove(row));
             } else {
                 held.for_each(|row| rows.insert(row));
@@ -172,7 +172,10 @@ impl<'a> Publishing<'a> {
             let unchanged = self.before.parts().get(at(number)).is_some_and(|part| *part.dead == rows);
             if let Some(segment) = manifest.segments.get_mut(at(number)).filter(|_| !unchanged) {
                 let version = collection.fresh();
-                collection.files().place(&dead_name(segment.id, version), &packed(&[("rows", &rows.encode())]))?;
+                collection.files().place(
+                    &dead_name(segment.id, version),
+                    &packed(&[Tagged { tag: "rows", bytes: &rows.encode() }]),
+                )?;
                 segment.dead = Some(version);
             }
         }

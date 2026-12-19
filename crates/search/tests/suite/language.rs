@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use sift_core::query::holds;
 use sift_core::words::sequence;
-use sift_search::answer::{Answer, Refusal};
+use sift_search::answer::{Answer, Missing, Refusal};
 use sift_testkit::kit::{Kit, VPN, filled};
 use sift_testkit::seeded::Seeded;
 
@@ -78,7 +78,7 @@ fn a_phrase_with_a_word_the_store_lacks_finds_nothing_and_names_it() -> Tested {
     let kit = fox()?;
     let answer = kit.search("\"brown unicorn\"", 100)?;
     assert_eq!(texts(&answer), Vec::<String>::new());
-    assert_eq!(answer.absent, [("unicorn".to_owned(), None)]);
+    assert_eq!(answer.absent, [Missing { word: "unicorn".to_owned(), nearest: None }]);
     Ok(())
 }
 
@@ -191,10 +191,10 @@ fn a_prefix_stands_for_the_words_that_start_so() -> Tested {
 fn a_prefix_without_a_word_is_absent_and_a_phrase_may_hold_none() -> Tested {
     let kit = prefixed()?;
     let answer = kit.search("zzq*", 100)?;
-    assert_eq!((answer.hits.len(), answer.absent), (0, vec![("zzq*".to_owned(), None)]));
+    assert_eq!((answer.hits.len(), answer.absent), (0, vec![Missing { word: "zzq*".to_owned(), nearest: None }]));
     let beside = kit.search("zzq* nettle", 100)?;
     assert_eq!(texts(&beside), ["nettle soup"]);
-    assert_eq!(beside.absent, [("zzq*".to_owned(), None)]);
+    assert_eq!(beside.absent, [Missing { word: "zzq*".to_owned(), nearest: None }]);
     Ok(())
 }
 
@@ -241,15 +241,18 @@ fn a_word_the_store_lacks_is_absent_with_its_nearest_indexed_word() -> Tested {
     let kit = filled()?;
     kit.sync()?;
     let swapped = kit.search("wirgeuard", 100)?;
-    assert_eq!(swapped.absent, [("wirgeuard".to_owned(), Some("wireguard".to_owned()))]);
+    assert_eq!(swapped.absent, [Missing { word: "wirgeuard".to_owned(), nearest: Some("wireguard".to_owned()) }]);
     assert_eq!(swapped.hits.len(), 0);
     let one = kit.search("wireguardx clientt", 100)?;
     assert_eq!(
         one.absent,
-        [("wireguardx".to_owned(), Some("wireguard".to_owned())), ("clientt".to_owned(), Some("client".to_owned()))]
+        [
+            Missing { word: "wireguardx".to_owned(), nearest: Some("wireguard".to_owned()) },
+            Missing { word: "clientt".to_owned(), nearest: Some("client".to_owned()) }
+        ]
     );
     let far = kit.search("wireguard xylophone", 1_000_000)?;
-    assert_eq!(far.absent, [("xylophone".to_owned(), None)]);
+    assert_eq!(far.absent, [Missing { word: "xylophone".to_owned(), nearest: None }]);
     assert_eq!(texts(&far).len(), 2);
     assert_eq!(kit.search("wireguard client", 100)?.absent, []);
     Ok(())
@@ -259,8 +262,11 @@ fn a_word_the_store_lacks_is_absent_with_its_nearest_indexed_word() -> Tested {
 fn a_word_two_edits_away_is_near_and_three_are_not() -> Tested {
     let kit = filled()?;
     kit.sync()?;
-    assert_eq!(kit.search("wirgeuardd", 100)?.absent, [("wirgeuardd".to_owned(), Some("wireguard".to_owned()))]);
-    assert_eq!(kit.search("wirgeuarddd", 100)?.absent, [("wirgeuarddd".to_owned(), None)]);
+    assert_eq!(
+        kit.search("wirgeuardd", 100)?.absent,
+        [Missing { word: "wirgeuardd".to_owned(), nearest: Some("wireguard".to_owned()) }]
+    );
+    assert_eq!(kit.search("wirgeuarddd", 100)?.absent, [Missing { word: "wirgeuarddd".to_owned(), nearest: None }]);
     Ok(())
 }
 
@@ -273,9 +279,9 @@ fn a_word_held_by_any_searched_segment_is_not_absent() -> Tested {
     kit.sync()?;
     let near = kit.search("toka tokb zzzzzz", 100)?;
     let expected = [
-        ("toka".to_owned(), Some("tokaa".to_owned())),
-        ("tokb".to_owned(), Some("tokab".to_owned())),
-        ("zzzzzz".to_owned(), None),
+        Missing { word: "toka".to_owned(), nearest: Some("tokaa".to_owned()) },
+        Missing { word: "tokb".to_owned(), nearest: Some("tokab".to_owned()) },
+        Missing { word: "zzzzzz".to_owned(), nearest: None },
     ];
     assert_eq!(near.absent, expected);
     assert_eq!(kit.search("tokaa tokah", 100)?.absent, []);

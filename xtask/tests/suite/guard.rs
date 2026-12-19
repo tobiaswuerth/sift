@@ -268,3 +268,21 @@ fn a_tool_path_is_placed_as_windows_reads_it() {
     }
     assert_eq!(said("Write", &path("D:/work/one/crates/one/notes.md:stream")), None);
 }
+
+#[test]
+fn a_worktree_of_a_sub_agent_is_free_but_for_the_gate_files_it_holds() {
+    let write = |path: &str| said("Write", &json!({"file_path": path, "content": "x"}));
+    let held = |path: &str, top: &str| Some(format!("{path}: {top}: {GATE_FILE}"));
+    assert_eq!(write("D:/work/one/.claude/worktrees/agent-1/crates/core/src/lib.rs"), None);
+    assert_eq!(write(".claude/worktrees/agent-1/docs/status.md"), None);
+    let tool = "D:/work/one/.claude/worktrees/agent-1/xtask/src/lib.rs";
+    assert_eq!(write(tool), held(tool, "xtask"));
+    let seal = ".claude/worktrees/agent-1/proof/seal";
+    assert_eq!(write(seal), held(seal, "proof"));
+    let settings = ".claude/worktrees/agent-1/.claude/settings.local.json";
+    assert_eq!(write(settings), held(settings, ".claude"));
+    assert_eq!(write(".claude/worktrees/agent-1"), held(".claude/worktrees/agent-1", ".claude"));
+    assert_eq!(write(".claude/settings.local.json"), held(".claude/settings.local.json", ".claude"));
+    assert_eq!(shell("rm -rf .claude/worktrees/agent-1/target"), None);
+    assert_eq!(shell("rm .claude/worktrees/agent-1/Cargo.toml"), Some(gate("Cargo.toml")));
+}

@@ -70,7 +70,7 @@ fn a_collection_whose_store_is_damaged_is_left_out_while_the_other_answers() -> 
     let documents = read(&engine, &["alpha/vpn.md", "beta/keys/rotate.txt"], 100_000)?;
     assert_eq!(documents.read.len(), 1);
     assert_eq!(documents.failed.len(), 1);
-    assert_eq!(documents.failed.first().map(|(pointer, _)| pointer.as_str()), Some("alpha/vpn.md"));
+    assert_eq!(documents.failed.first().map(|missed| missed.pointer.as_str()), Some("alpha/vpn.md"));
     Ok(())
 }
 

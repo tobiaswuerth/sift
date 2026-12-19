@@ -8,16 +8,12 @@ use sift_index::words::Words;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::answer::Missing;
 use crate::gather::Asked;
 
 pub(crate) const MOST_EXPANDED: usize = 64;
 const NEAR_REACH: usize = 48;
 const NEAR: usize = 2;
-
-pub(crate) struct Missing {
-    pub(crate) word: String,
-    pub(crate) nearest: Option<String>,
-}
 
 #[derive(Default)]
 pub(crate) struct Expanded {

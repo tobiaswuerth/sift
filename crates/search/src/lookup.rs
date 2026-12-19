@@ -5,7 +5,7 @@ use sift_core::time::Deadline;
 use sift_sched::pool::Pool;
 
 use crate::absent::{Prepared, fitted, join, prepared, unquoted};
-use crate::answer::{Answer, LATE, Learned, Refusal, Request, Scope, check};
+use crate::answer::{Answer, LATE, Learned, Refusal, Request, Scope, Timed, check};
 use crate::assemble::filled;
 use crate::fuse::{Leg, MEANING, WORDS, fused};
 use crate::gather::{Asked, Candidate, GATHER, Gathered, gathered};
@@ -44,11 +44,7 @@ pub fn search(
     let order = interleaved(spanned.value);
     notes.extend(words.faults.into_iter().chain(meaning.note).chain(ranking.note));
     let absent = fitted(missing, request.size.div_euclid(2), &mut notes);
-    let signals = Answer {
-        absent: absent.into_iter().map(|each| (each.word, each.nearest)).collect(),
-        partial: Some(notes.join("; ")),
-        ..Answer::default()
-    };
+    let signals = Answer { absent, partial: Some(notes.join("; ")), ..Answer::default() };
     let mut answer = filled(&asked, &order, request.size.saturating_sub(signals.noted()), request)?;
     let whole = looked && spanned.whole && words.found.iter().chain(&meaning.found).all(|each| each.whole);
     let late = (answer.partial.is_some() || !whole).then(|| LATE.to_owned());
@@ -57,10 +53,10 @@ pub fn search(
     answer.absent = signals.absent;
     answer.fit(request.size);
     let steps = [
-        ("parse", parsed_at.since(started)),
-        ("gather", gathered_at.since(parsed_at)),
-        ("rank", ranked_at.since(gathered_at)),
-        ("assemble", clock.now().since(ranked_at)),
+        Timed { step: "parse", took: parsed_at.since(started) },
+        Timed { step: "gather", took: gathered_at.since(parsed_at) },
+        Timed { step: "rank", took: ranked_at.since(gathered_at) },
+        Timed { step: "assemble", took: clock.now().since(ranked_at) },
     ];
     answer.steps = steps.into_iter().collect();
     Ok(answer)

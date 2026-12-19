@@ -1,17 +1,37 @@
+use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
 
 use sift_core::held::{locked, waited};
 use sift_core::time::{Clock, Deadline};
 
 use crate::chain::{Chain, Spec};
 pub use crate::signal::Job;
-use crate::signal::{Alive, Bulk, Signal, THREAD_IDLE};
+use crate::signal::{Alive, Bulk, Signal, THREAD_IDLE, said};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lost {
+    Late,
+    Broke(String),
+}
+
+impl fmt::Display for Lost {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Late => formatter.write_str("the deadline passed before the work was done"),
+            Self::Broke(why) => write!(formatter, "the work broke off: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for Lost {}
+
+pub type Task = Box<dyn FnOnce() + Send>;
+pub type Spawn<'a> = &'a dyn Fn(String, Task) -> std::io::Result<()>;
 
 struct Slots<T> {
-    done: Vec<Option<T>>,
+    done: Vec<Result<T, Lost>>,
     left: usize,
 }
 
@@ -32,11 +52,14 @@ pub fn cores() -> usize {
 
 impl Pool {
     pub fn start(threads: usize, clock: Arc<dyn Clock>) -> std::io::Result<Self> {
+        Self::staffed(threads, clock, &|name, work| spawned(&name, work).map(|_running| ()))
+    }
+
+    pub fn staffed(threads: usize, clock: Arc<dyn Clock>, spawn: Spawn<'_>) -> std::io::Result<Self> {
         let pool = Self { signal: Arc::new(Signal::default()), clock };
         for number in 0..threads {
             let alive = Alive::enter(&pool.signal);
-            let builder = thread::Builder::new().name(format!("sift-pool-{number}"));
-            builder.spawn(move || work(&alive))?;
+            spawn(format!("sift-pool-{number}"), Box::new(move || work(&alive)))?;
         }
         Ok(pool)
     }
@@ -55,8 +78,8 @@ impl Pool {
     }
 
     #[must_use]
-    pub fn urgent<T: Send + 'static>(&self, deadline: Deadline, jobs: Vec<Job<T>>) -> Vec<Option<T>> {
-        let slots = Slots { done: jobs.iter().map(|_| None).collect(), left: jobs.len() };
+    pub fn urgent<T: Send + 'static>(&self, deadline: Deadline, jobs: Vec<Job<T>>) -> Vec<Result<T, Lost>> {
+        let slots = Slots { done: jobs.iter().map(|_| Err(Lost::Late)).collect(), left: jobs.len() };
         let gate = Arc::new(Gate { slots: Mutex::new(slots), changed: Condvar::new() });
         let mut state = locked(&self.signal.state);
         state.living = state.living.saturating_add(1);
@@ -100,20 +123,21 @@ impl Drop for Pool {
 }
 
 pub struct Alongside<T, R> {
-    pub jobs: Vec<Option<T>>,
+    pub jobs: Vec<Result<T, Lost>>,
     pub main: R,
+}
+
+fn broke(payload: &(dyn std::any::Any + Send)) -> Lost {
+    Lost::Broke(said(payload))
 }
 
 pub fn alongside<T: Send, R>(jobs: Vec<impl FnOnce() -> T + Send>, main: impl FnOnce() -> R) -> Alongside<T, R> {
     thread::scope(|scope| {
         let handles: Vec<_> = jobs.into_iter().map(|job| scope.spawn(job)).collect();
         let kept = main();
-        Alongside { jobs: handles.into_iter().map(|handle| handle.join().ok()).collect(), main: kept }
+        let ended = handles.into_iter().map(|handle| handle.join().map_err(|payload| broke(payload.as_ref())));
+        Alongside { jobs: ended.collect(), main: kept }
     })
-}
-
-pub fn rest(span: Duration) {
-    thread::sleep(span);
 }
 
 pub type Joined = JoinHandle<()>;
@@ -131,16 +155,19 @@ fn runner<T: Send + 'static>(
 ) -> Job<()> {
     Box::new(move || {
         if !deadline.passed(clock.as_ref()) {
-            finish(&gate, place, catch_unwind(AssertUnwindSafe(job)).ok());
+            finish(&gate, place, catch_unwind(AssertUnwindSafe(job)).map_err(|payload| broke(payload.as_ref())));
         }
     })
 }
 
-fn finish<T>(gate: &Gate<T>, place: usize, value: Option<T>) {
+fn settle<T>(slots: &mut Slots<T>, place: usize, ended: Result<T, Lost>) {
+    let Some(slot) = slots.done.get_mut(place) else { return };
+    *slot = ended;
+}
+
+fn finish<T>(gate: &Gate<T>, place: usize, ended: Result<T, Lost>) {
     let mut held = locked(&gate.slots);
-    if let Some(slot) = held.done.get_mut(place) {
-        *slot = value;
-    }
+    settle(&mut held, place, ended);
     held.left = held.left.saturating_sub(1);
     drop(held);
     gate.changed.notify_all();

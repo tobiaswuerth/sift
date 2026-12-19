@@ -6,6 +6,7 @@ use sift_store::failure::Failure;
 use sift_sync::convert::{Format, format};
 use sift_sync::folder::Folder;
 use sift_sync::records::record;
+use sift_sync::report::Skipped;
 use sift_sync::source::{Listed, Source};
 use sift_sync::sync;
 use sift_testkit::kit::Kit;
@@ -120,7 +121,7 @@ fn a_file_whose_name_is_not_unicode_is_named_as_failed_and_not_listed_under_a_lo
     let report = sync(&kit.pool, &kit.collection, source, plan(3, Duration::from_secs(60)))?;
     assert_eq!((report.added, report.failures), (1, 1));
     let reason = "has a name that is not Unicode: rename it";
-    assert_eq!(report.failed, [("f\u{fffd}.md".to_owned(), reason.to_owned())]);
+    assert_eq!(report.failed, [Skipped { path: "f\u{fffd}.md".to_owned(), reason: reason.to_owned() }]);
     let listing = Folder::new(root.path().to_owned()).list("")?;
     assert_eq!(listing.files.iter().map(|file| file.name.as_str()).collect::<Vec<_>>(), ["ok.md"]);
     Ok(())

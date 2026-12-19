@@ -22,7 +22,7 @@ enum ModelStage<M: ?Sized> {
     Idle,
     Loading,
     Ready(Arc<M>),
-    Failed(Fault, Moment),
+    Failed { fault: Fault, at: Moment },
 }
 
 struct Slotted<M: ?Sized> {
@@ -56,7 +56,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
             drop(broken);
             kept = locked(&self.kept);
         }
-        if matches!(&kept.stage, ModelStage::Failed(_, at) if self.clock.now().since(*at) >= RESTART_AFTER) {
+        if matches!(&kept.stage, ModelStage::Failed { at, .. } if self.clock.now().since(*at) >= RESTART_AFTER) {
             kept.stage = ModelStage::Idle;
         }
         if matches!(kept.stage, ModelStage::Idle) {
@@ -69,7 +69,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         kept.used = self.clock.now();
         match &kept.stage {
             ModelStage::Ready(model) => Ok(Arc::clone(model)),
-            ModelStage::Failed(fault, _) => Err(fault.clone()),
+            ModelStage::Failed { fault, .. } => Err(fault.clone()),
             ModelStage::Idle | ModelStage::Loading => Err(Fault::Failed("the model is still loading".to_owned())),
         }
     }
@@ -89,7 +89,9 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         let mut kept = locked(&self.kept);
         kept.stage = match started {
             Ok(model) => ModelStage::Ready(model),
-            Err(fault) => ModelStage::Failed(Fault::failed(fault).at("the model did not start"), self.clock.now()),
+            Err(fault) => {
+                ModelStage::Failed { fault: Fault::failed(fault).at("the model did not start"), at: self.clock.now() }
+            }
         };
         kept.used = self.clock.now();
         drop(kept);
@@ -117,7 +119,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
             ModelStage::Idle => ModelStatus::Unloaded,
             ModelStage::Loading => ModelStatus::Loading,
             ModelStage::Ready(model) => ModelStatus::Ready { device: model.model().device.clone() },
-            ModelStage::Failed(fault, _) => ModelStatus::Failed(fault.to_string()),
+            ModelStage::Failed { fault, .. } => ModelStatus::Failed(fault.to_string()),
         }
     }
 }

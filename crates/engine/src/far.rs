@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use sift_core::query::MOST_TERMS;
-use sift_sched::pool::alongside;
+use sift_sched::pool::{Lost, alongside};
 use sift_search::answer::{Answer, Form, Hit, Lines};
 use sift_search::read::Excerpt;
 
@@ -15,7 +15,7 @@ pub trait Far: Send + Sync {
     fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault>;
 }
 
-pub(crate) type Called = Option<Result<Reply, Fault>>;
+pub(crate) type Called = Result<Result<Reply, Fault>, Lost>;
 
 pub(crate) struct Distant {
     pub(crate) name: String,
@@ -23,7 +23,7 @@ pub(crate) struct Distant {
 }
 
 fn settled(called: Called) -> Result<Reply, Fault> {
-    called.unwrap_or_else(|| Err(Fault::Unreachable("the call broke off".to_owned())))
+    called.unwrap_or_else(|lost| Err(Fault::Unreachable(format!("the call to the remote engine was lost: {lost}"))))
 }
 
 fn other() -> Fault {
@@ -68,8 +68,8 @@ impl Distant {
         let (size, shape, fields) = (wanted.size, wanted.shape.clone(), wanted.fields.to_vec());
         let call = Call::Read(Reading { pointers: vec![asked], size, shape, fields });
         let Reply::Documents(documents) = far.call(&self.remote, &call, patience)? else { return Err(other()) };
-        if let Some((_, reason)) = documents.failed.into_iter().next() {
-            return Err(Fault::Refused(reason));
+        if let Some(missed) = documents.failed.into_iter().next() {
+            return Err(Fault::Refused(missed.reason));
         }
         let nothing = || Fault::Unreachable("the remote engine read nothing".to_owned());
         let lines = documents.read.into_iter().next().ok_or_else(nothing)?;
@@ -133,14 +133,14 @@ pub(crate) fn merged(answers: Vec<Answer>, size: usize, bare: bool) -> Answer {
     merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
     merged.more = answers.iter().fold(0, |more, answer| more.saturating_add(answer.more));
     let absent = |answer: &Answer| -> HashSet<String> {
-        answer.absent.iter().take(MOST_TERMS).map(|(word, _)| word.clone()).collect()
+        answer.absent.iter().take(MOST_TERMS).map(|missing| missing.word.clone()).collect()
     };
     let others: Vec<HashSet<String>> = answers.iter().skip(1).map(absent).collect();
     let first = answers.first().map(|answer| answer.absent.iter().take(MOST_TERMS).cloned().collect::<Vec<_>>());
     merged.absent = first
         .unwrap_or_default()
         .into_iter()
-        .filter(|(word, _)| others.iter().all(|other| other.contains(word)))
+        .filter(|missing| others.iter().all(|other| other.contains(&missing.word)))
         .collect();
     let mut budget = size.saturating_sub(merged.noted());
     let mut pointers = Vec::new();

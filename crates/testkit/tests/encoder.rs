@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use sift_encode::{Encoder, Urgency};
 use sift_testkit::clock::until;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Fed};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -46,10 +46,10 @@ fn a_model_key_names_the_model_and_the_rows_encoded_are_counted() -> Tested {
     let (one, two) = (Fake::new("a"), Fake::new("b"));
     assert_eq!(one.model().weights, Fake::key("a"));
     assert_ne!(one.model().weights, two.model().weights);
-    assert_eq!((one.encoded(), one.broken()), ((0, 0), None));
+    assert_eq!((one.encoded(), one.broken()), (Fed { rows: 0, tokens: 0 }, None));
     one.encode(vec![vec![1], vec![2], vec![3]], Urgency::Bulk)?;
     one.encode(vec![vec![4]], Urgency::Within(Duration::from_secs(20)))?;
-    assert_eq!(one.encoded().0, 4);
+    assert_eq!(one.encoded().rows, 4);
     Ok(())
 }
 
@@ -63,7 +63,7 @@ fn a_fake_fails_mute_or_waits_on_demand() -> Tested {
     assert!(failing.encode(vec![vec![1]], Urgency::Bulk).is_ok());
     assert!(failing.encode(vec![vec![1]], Urgency::Bulk).is_err());
     assert!(failing.encode(vec![vec![1]], Urgency::Bulk).is_err());
-    assert_eq!(failing.encoded().0, 1);
+    assert_eq!(failing.encoded().rows, 1);
 
     assert_eq!(Fake::new("a").mute().encode(vec![vec![1]], Urgency::Bulk), Ok(Vec::new()));
 
@@ -74,6 +74,6 @@ fn a_fake_fails_mute_or_waits_on_demand() -> Tested {
         assert_eq!(waiting.join().map_err(|_| "the thread panicked")?.map(|rows| rows.len()), Ok(1));
         Ok(())
     })?;
-    until(|| paused.encoded().0 == 1);
+    until(|| paused.encoded().rows == 1);
     Ok(())
 }

@@ -43,7 +43,8 @@ impl Sifting {
 
     pub fn add(&mut self, probe: &Probe) {
         for bit in places(probe, bits_of(&self.words)) {
-            self.words.get_mut(far(bit / WORD_BITS)).into_iter().for_each(|word| *word |= 1 << (bit % WORD_BITS));
+            let Some(word) = self.words.get_mut(far(bit / WORD_BITS)) else { continue };
+            *word |= 1 << (bit % WORD_BITS);
         }
     }
 

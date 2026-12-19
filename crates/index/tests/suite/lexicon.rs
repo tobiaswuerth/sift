@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use sift_core::wire::Writer;
 use sift_index::lex::{Row, Weighted};
 use sift_index::rows::Place;
-use sift_store::container::packed;
+use sift_index::words::InRange;
+use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
@@ -60,7 +61,10 @@ fn a_word_index_lists_its_rows_and_terms() -> Tested {
     let beta = words.list(io, "beta")?.ok_or("beta")?;
     assert_eq!(beta.rows().collect::<Vec<_>>(), [0, 1]);
     assert_eq!(beta.heads.iter().map(|head| (head.range, head.most)).collect::<Vec<_>>(), [(0, 200)]);
-    assert_eq!(beta.heads.iter().flat_map(|head| beta.hits(head)).collect::<Vec<_>>(), [(0, 3), (1, 200)]);
+    assert_eq!(
+        beta.heads.iter().flat_map(|head| beta.hits(head)).collect::<Vec<_>>(),
+        [InRange { offset: 0, impact: 3 }, InRange { offset: 1, impact: 200 }]
+    );
     let alpha = words.list(io, "alpha")?.ok_or("alpha")?;
     assert_eq!(alpha.rows().collect::<Vec<_>>(), std::iter::once(0).chain(3..303).collect::<Vec<_>>());
     assert_eq!(
@@ -142,7 +146,13 @@ fn lex_file(counts: [u64; 2], rows: &[u8], terms: &[u8]) -> Vec<u8> {
     for count in counts {
         counted.number(count);
     }
-    packed(&[("counts", &counted.finish()), ("rows", rows), ("terms", terms), ("row-heads", &[]), ("term-heads", &[])])
+    packed(&[
+        Tagged { tag: "counts", bytes: &counted.finish() },
+        Tagged { tag: "rows", bytes: rows },
+        Tagged { tag: "terms", bytes: terms },
+        Tagged { tag: "row-heads", bytes: &[] },
+        Tagged { tag: "term-heads", bytes: &[] },
+    ])
 }
 
 #[test]

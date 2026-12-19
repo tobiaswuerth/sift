@@ -140,16 +140,17 @@ pub fn path<'a>(headings: impl Iterator<Item = Heading<'a>>, line: u32) -> Vec<&
 pub fn paths<'a>(headings: impl Iterator<Item = Heading<'a>>, lines: &[u32]) -> Vec<Vec<&'a str>> {
     let mut order: Vec<(u32, usize)> = lines.iter().copied().zip(0..).collect();
     order.sort_unstable();
-    let mut found = vec![Vec::new(); lines.len()];
+    let mut found = Vec::with_capacity(lines.len());
     let (mut stack, mut headings): (Vec<(u8, &str)>, _) = (Vec::new(), headings.peekable());
     for (line, index) in order {
         while let Some(heading) = headings.next_if(|heading| heading.line <= line) {
             stack.retain(|(above, _)| *above < heading.level);
             stack.push((heading.level, heading.title));
         }
-        found.get_mut(index).into_iter().for_each(|path| *path = stack.iter().map(|(_, title)| *title).collect());
+        found.push((index, stack.iter().map(|(_, title)| *title).collect::<Vec<&str>>()));
     }
-    found
+    found.sort_unstable_by_key(|(index, _)| *index);
+    found.into_iter().map(|(_, path)| path).collect()
 }
 
 #[must_use]

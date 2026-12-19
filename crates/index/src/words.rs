@@ -24,15 +24,21 @@ pub struct List {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InRange {
+    pub offset: u8,
+    pub impact: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Posting {
     pub row: u32,
     pub impact: u8,
 }
 
 impl List {
-    pub fn hits(&self, head: &RangeHead) -> impl Iterator<Item = (u8, u8)> + '_ {
+    pub fn hits(&self, head: &RangeHead) -> impl Iterator<Item = InRange> + '_ {
         let bytes = self.bytes.get(head.span.clone()).unwrap_or_default();
-        bytes.as_chunks::<2>().0.iter().copied().map(<(u8, u8)>::from)
+        bytes.as_chunks::<2>().0.iter().map(|&[offset, impact]| InRange { offset, impact })
     }
 
     pub fn rows(&self) -> impl Iterator<Item = u32> + '_ {
@@ -43,7 +49,7 @@ impl List {
         self.heads.iter().flat_map(move |head| {
             let start = head.range.saturating_mul(RANGE);
             self.hits(head)
-                .map(move |(offset, impact)| Posting { row: start.saturating_add(u32::from(offset)), impact })
+                .map(move |hit| Posting { row: start.saturating_add(u32::from(hit.offset)), impact: hit.impact })
         })
     }
 }

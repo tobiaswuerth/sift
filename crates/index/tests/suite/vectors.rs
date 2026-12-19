@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use sift_core::num::thin;
 use sift_core::wire::Writer;
 use sift_index::vectors::{Extent, Vectors, alike, bits, code, coded};
-use sift_store::container::packed;
+use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_testkit::seeded::Seeded;
@@ -111,7 +111,15 @@ fn a_damaged_head_a_zero_width_or_lengths_that_do_not_fit_are_refused() {
         ("more_rows", headed([0, 3, 16]), two_rows.to_vec(), two_codes.to_vec(), false),
     ];
     for (name, head, bits, codes, whole) in cases {
-        let opened = open(&rig, name, &packed(&[("head", &head), ("bits", &bits), ("codes", &codes)]));
+        let opened = open(
+            &rig,
+            name,
+            &packed(&[
+                Tagged { tag: "head", bytes: &head },
+                Tagged { tag: "bits", bytes: &bits },
+                Tagged { tag: "codes", bytes: &codes },
+            ]),
+        );
         let expected = (!whole).then(|| Failure::Damaged(PathBuf::from(name)));
         assert_eq!(opened.err(), expected, "{name}");
     }

@@ -159,9 +159,9 @@ fn copy_rows(io: Io<'_>, writer: &mut LexWriter<'_>, source: &Donor<'_>) -> Resu
     let table = &source.part.opened.rows;
     let mut written = 0_u32;
     for from in (0..table.count()).step_by(at(MERGE_STEP)) {
-        for (row, (place, key)) in (from..).zip(table.keyed(io, from..from.saturating_add(MERGE_STEP))?) {
-            if let (Some(_), Some(content)) = (source.kept.row(row), source.kept.content(place.content)) {
-                writer.row(&Place { content, ..place }, &key)?;
+        for (row, held) in (from..).zip(table.keyed(io, from..from.saturating_add(MERGE_STEP))?) {
+            if let (Some(_), Some(content)) = (source.kept.row(row), source.kept.content(held.place.content)) {
+                writer.row(&Place { content, ..held.place }, &held.key)?;
                 written = written.saturating_add(1);
             }
         }

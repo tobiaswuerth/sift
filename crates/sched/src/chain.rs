@@ -1,4 +1,3 @@
-use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -9,7 +8,7 @@ use sift_core::num::wide;
 use sift_core::time::{Clock, Moment};
 
 use crate::lanes::Lanes;
-use crate::signal::{Bulk, Signal};
+use crate::signal::{Bulk, Signal, said};
 use crate::stage::Room;
 pub use crate::stage::{Fits, Unit};
 pub use crate::tally::Tally;
@@ -196,11 +195,6 @@ impl<T: Send> Drop for Lease<T> {
             self.chain.lanes.notify(stages);
         }
     }
-}
-
-fn said(payload: &(dyn Any + Send)) -> String {
-    let text = payload.downcast_ref::<&str>().map(|text| (*text).to_owned());
-    text.or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "it gave no reason".to_owned())
 }
 
 fn kept<T>(halted: &AtomicBool, units: Vec<Unit<T>>) -> Vec<Unit<T>> {

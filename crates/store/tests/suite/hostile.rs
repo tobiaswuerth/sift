@@ -8,7 +8,7 @@ use sift_core::time::Deadline;
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
 use sift_store::catalog::{self, Catalog, Entry, State};
-use sift_store::container::{Container, packed};
+use sift_store::container::{Container, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{Manifest, catalog_name};
@@ -107,7 +107,7 @@ fn contents() -> Vec<Vec<u8>> {
 
 fn container_bytes() -> Vec<u8> {
     let held = contents();
-    let sections: Vec<(&str, &[u8])> = TAGS.iter().copied().zip(held.iter().map(Vec::as_slice)).collect();
+    let sections: Vec<Tagged<'_>> = TAGS.iter().zip(&held).map(|(tag, bytes)| Tagged { tag, bytes }).collect();
     packed(&sections)
 }
 
@@ -187,7 +187,7 @@ fn forged_catalog(random: &mut Seeded, sections: &[Vec<u8>]) -> Vec<u8> {
         .iter()
         .map(|section| if random.below(3) == 0 { mutated(random, section) } else { section.clone() })
         .collect();
-    let listed: Vec<(&str, &[u8])> = CATALOG_TAGS.iter().copied().zip(changed.iter().map(Vec::as_slice)).collect();
+    let listed: Vec<Tagged<'_>> = CATALOG_TAGS.iter().zip(&changed).map(|(tag, bytes)| Tagged { tag, bytes }).collect();
     packed(&listed)
 }
 

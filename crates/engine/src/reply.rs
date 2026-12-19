@@ -1,13 +1,21 @@
 use sift_sched::chain::StageReport;
 use sift_search::answer::{Answer, Lines};
 
+use sift_sync::report::Skipped;
+
 pub use sift_search::fields::Field;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Missed {
+    pub pointer: String,
+    pub reason: String,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Documents {
     pub read: Vec<Lines>,
     pub left_out: Vec<String>,
-    pub failed: Vec<(String, String)>,
+    pub failed: Vec<Missed>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,7 +50,7 @@ pub struct Synced {
     pub skipped: u64,
     pub passages: u64,
     pub encoded: u64,
-    pub failed: Vec<(String, String)>,
+    pub failed: Vec<Skipped>,
     pub failures: u64,
     pub fault: Option<String>,
     pub elapsed_ms: u64,

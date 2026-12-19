@@ -37,6 +37,8 @@ fn a_configuration_beside_the_gates_own_is_named_wherever_it_lies_and_git_ignore
     }
     put(root, ".gitignore", "ignored/\n")?;
     put(root, "target/clippy.toml", "build output")?;
+    put(root, ".claude/worktrees/agent-1/clippy.toml", "a sub-agent's checkout")?;
+    put(root, ".claude/worktrees/agent-1/crates/one/build.rs", "a sub-agent's checkout")?;
     put(root, "crates/one/src/config.rs", "fn config() {}")?;
     let expected: Vec<String> = shadows.iter().map(|path| format!("{path}: {SHADOW}")).collect();
     assert_eq!(configs::faults(root), expected);

@@ -56,9 +56,8 @@ impl<T> Stages<T> {
     pub(crate) fn requeue(&mut self, place: usize, units: Vec<Unit<T>>) {
         let back = units.len();
         self.queue(place, units);
-        if let Some(stage) = self.0.get_mut(place) {
-            stage.queue.rotate_right(back);
-        }
+        let Some(stage) = self.0.get_mut(place) else { return };
+        stage.queue.rotate_right(back);
     }
 
     pub(crate) fn full(&self, place: usize) -> bool {
@@ -78,10 +77,9 @@ impl<T> Stages<T> {
     }
 
     pub(crate) fn end(&mut self, place: usize, units: u64, spent: Duration) {
-        if let Some(stage) = self.0.get_mut(place) {
-            stage.running = stage.running.saturating_sub(1);
-            stage.tally.credit(units, spent);
-        }
+        let Some(stage) = self.0.get_mut(place) else { return };
+        stage.running = stage.running.saturating_sub(1);
+        stage.tally.credit(units, spent);
     }
 
     pub(crate) fn settle(&mut self, now: Moment) {

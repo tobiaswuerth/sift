@@ -8,6 +8,7 @@ use sift_core::passages::{Passage, Policy, cut};
 use sift_core::score::impact;
 use sift_core::text::{Converted, headed, key};
 use sift_core::words::terms;
+use sift_index::lex::Weighted;
 use sift_index::rows::Place;
 use sift_index::segment::{Cut, Derived};
 
@@ -47,11 +48,12 @@ fn words(converted: &Converted, passage: &Passage, under: &[&str], fields: &[Fie
         *held = held.saturating_add(1);
     }
     let length = counts.values().sum();
-    let weighed = counts.into_iter().map(|(term, held)| (term, impact(held, length, policy.target())));
-    let mut terms: Vec<(String, u8)> = weighed.collect();
-    terms.extend(fields.iter().map(|held| (field(&held.name, &held.value), 0)));
+    let weighed =
+        counts.into_iter().map(|(word, held)| Weighted { text: word, impact: impact(held, length, policy.target()) });
+    let mut terms: Vec<Weighted> = weighed.collect();
+    terms.extend(fields.iter().map(|held| Weighted { text: field(&held.name, &held.value), impact: 0 }));
     terms.sort_unstable();
-    terms.dedup_by(|later, earlier| later.0 == earlier.0);
+    terms.dedup_by(|later, earlier| later.text == earlier.text);
     let key = key(&headed(under, text.strip_suffix('\n').unwrap_or(text)));
     Cut { place: placed(converted, passage), key, terms }
 }

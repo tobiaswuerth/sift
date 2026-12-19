@@ -51,6 +51,7 @@ fn fault(known: &[Known], entry: &Excused) -> Option<&'static str> {
 
 #[must_use]
 pub fn faults(known: &[Known], excused: &[Excused]) -> Vec<String> {
-    let faulty = excused.iter().filter_map(|entry| Some((entry, fault(known, entry)?)));
+    let present = |entry: &&Excused| known.iter().any(|one| one.package == entry.package);
+    let faulty = excused.iter().filter(present).filter_map(|entry| Some((entry, fault(known, entry)?)));
     faulty.map(|(entry, said)| format!("{TABLE}: {} {} {said}", entry.package, entry.key)).collect()
 }

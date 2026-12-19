@@ -67,7 +67,7 @@ fn a_read_of_a_remote_pointer_is_forwarded_and_comes_back_under_the_local_name()
     let remote = documents.read.first().ok_or("a remote read")?;
     assert!(remote.at.starts_with("far/vpn.md") && remote.text.contains("wireguard"), "{remote:?}");
     assert_eq!(documents.failed.len(), 1);
-    assert_eq!(documents.failed.first().map(|(pointer, _)| pointer.as_str()), Some("far/nothing.md"));
+    assert_eq!(documents.failed.first().map(|missed| missed.pointer.as_str()), Some("far/nothing.md"));
     let cut = read(&engine, &["far/vpn.md"], 40)?;
     let rest = cut.read.first().and_then(|lines| lines.rest.clone()).ok_or("a rest pointer")?;
     assert!(rest.starts_with("far/vpn.md:"), "{rest}");
@@ -117,7 +117,7 @@ fn noting(engine: &Engine, reason: &str) -> Tested {
 
 fn failing_read(engine: &Engine, reason: &str) -> Tested {
     let documents = read(engine, &["far/vpn.md"], 1_000)?;
-    assert!(documents.failed.first().is_some_and(|(_, said)| said.contains(reason)), "{documents:?}");
+    assert!(documents.failed.first().is_some_and(|missed| missed.reason.contains(reason)), "{documents:?}");
     Ok(())
 }
 
@@ -259,7 +259,7 @@ fn a_remote_read_that_answers_for_another_collection_fails_that_pointer() -> Tes
     let documents = read(&engine, &["far/x.md"], 1_000)?;
     assert_eq!(documents.read.len(), 0);
     assert!(
-        documents.failed.first().is_some_and(|(_, said)| said.contains("answered for another collection")),
+        documents.failed.first().is_some_and(|missed| missed.reason.contains("answered for another collection")),
         "{documents:?}"
     );
     let seen = server.seen();

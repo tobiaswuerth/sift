@@ -2,7 +2,7 @@ use syn::Path;
 use syn::visit::{self, Visit};
 
 use crate::paths::arguments;
-use crate::syntax::{Function, Parsed, functions};
+use crate::syntax::{Function, Parsed, functions, holds};
 
 #[derive(Default)]
 struct Drawn {
@@ -69,9 +69,7 @@ pub fn faults(parsed: &[Parsed<'_>], surfaces: &[Surface]) -> Vec<String> {
             functions(tree).iter().any(|function| function.test() && function.name() == surface.test && drawn(function))
         })
     };
-    let present = |surface: &&Surface| {
-        parsed.iter().any(|tree| tree.source.path.starts_with(&format!("{}/src/", surface.package)))
-    };
+    let present = |surface: &&Surface| holds(parsed, surface.package);
     let owed = surfaces.iter().filter(present).filter(|surface| !tested(surface));
     owed.map(|surface| {
         format!("{}: no test `{}` feeds hostile input to {}: {OWED}", surface.package, surface.test, surface.reads)

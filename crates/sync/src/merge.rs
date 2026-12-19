@@ -7,7 +7,7 @@ use sift_index::merge::{Merged, Target, join, merged};
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_index::vectors::{Extent, Vectors};
-use sift_store::container::packed;
+use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Segment, dead_name, lex_name, text_name, vector_name};
 
@@ -192,7 +192,9 @@ impl Replacing<'_> {
         }
         if died.count() > 0 {
             let version = collection.fresh();
-            collection.files().place(&dead_name(id, version), &packed(&[("rows", &died.encode())]))?;
+            collection
+                .files()
+                .place(&dead_name(id, version), &packed(&[Tagged { tag: "rows", bytes: &died.encode() }]))?;
             segment.dead = Some(version);
         }
         Ok(segment)

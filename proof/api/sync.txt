@@ -48,13 +48,16 @@ crate::report::Report struct
 crate::report::Report.added field u64
 crate::report::Report.changed field u64
 crate::report::Report.elapsed field Duration
-crate::report::Report.failed field Vec < (String , String) >
+crate::report::Report.failed field Vec < Skipped >
 crate::report::Report.failures field u64
 crate::report::Report.passages field u64
 crate::report::Report.removed field u64
 crate::report::Report.skipped field u64
 crate::report::Report.stages field Vec < StageReport >
 crate::report::Report.unchanged field u64
+crate::report::Skipped struct
+crate::report::Skipped.path field String
+crate::report::Skipped.reason field String
 crate::source mod
 crate::source::Listed struct
 crate::source::Listed.changed field u64

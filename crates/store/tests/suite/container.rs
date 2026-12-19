@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_store::cache::{BlockKey, Cache};
-use sift_store::container::{BLOCK, Container, packed};
+use sift_store::container::{BLOCK, Container, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io};
 use sift_testkit::clock::Still;
@@ -30,7 +30,14 @@ fn sections_are_read_back_whole_and_by_range_across_blocks() -> Tested {
     let io = Io { files: &files, cache: &cache, deadline };
     let path = Path::new("store/one");
     let big = big();
-    files.write(path, &packed(&[("small", b"hello"), ("empty", b""), ("big", &big)]))?;
+    files.write(
+        path,
+        &packed(&[
+            Tagged { tag: "small", bytes: b"hello" },
+            Tagged { tag: "empty", bytes: b"" },
+            Tagged { tag: "big", bytes: &big },
+        ]),
+    )?;
     let before = files.reads();
     let container = Container::open(io, path)?;
     assert_eq!(files.reads() - before, 2);
@@ -57,7 +64,7 @@ fn a_block_read_once_is_served_from_the_cache() -> Tested {
     let cache = Cache::new(64 << 20);
     let io = Io { files: &files, cache: &cache, deadline };
     let path = Path::new("one");
-    files.write(path, &packed(&[("big", &big())]))?;
+    files.write(path, &packed(&[Tagged { tag: "big", bytes: &big() }]))?;
     let container = Container::open(io, path)?;
     container.whole(io, "big")?;
     let after_first = files.reads();
@@ -99,7 +106,7 @@ fn a_cache_keeps_the_blocks_used_last_within_its_budget() {
 fn a_file_with_any_byte_changed_or_cut_is_damaged_not_misread() -> Tested {
     let (files, deadline) = memory();
     let path = Path::new("one");
-    let bytes = packed(&[("a", b"alpha"), ("b", b"beta")]);
+    let bytes = packed(&[Tagged { tag: "a", bytes: b"alpha" }, Tagged { tag: "b", bytes: b"beta" }]);
     let damaged = Err(Failure::Damaged(path.to_owned()));
     for place in 0..bytes.len() {
         let files = files.restarted();
@@ -174,7 +181,7 @@ impl Files for Clipped<'_> {
 fn a_read_that_returns_fewer_bytes_than_asked_is_damaged_never_a_shorter_table() -> Tested {
     let (files, deadline) = memory();
     let (path, cache) = (Path::new("one"), Cache::new(0));
-    files.write(path, &packed(&[("big", &big())]))?;
+    files.write(path, &packed(&[Tagged { tag: "big", bytes: &big() }]))?;
     let whole = Io { files: &files, cache: &cache, deadline };
     let container = Container::open(whole, path)?;
     let damaged = Failure::Damaged(path.to_owned());

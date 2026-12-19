@@ -25,6 +25,10 @@ impl Clock for Still {
     fn now(&self) -> Moment {
         Moment::at(self.nanos.load(Ordering::SeqCst))
     }
+
+    fn rest(&self, span: Duration) {
+        self.advance(span);
+    }
 }
 
 #[derive(Default)]
@@ -42,5 +46,9 @@ impl Ticking {
 impl Clock for Ticking {
     fn now(&self) -> Moment {
         Moment::at(self.nanos.fetch_add(self.step.load(Ordering::SeqCst), Ordering::SeqCst))
+    }
+
+    fn rest(&self, span: Duration) {
+        self.nanos.fetch_add(Moment::default().after(span).nanos(), Ordering::SeqCst);
     }
 }

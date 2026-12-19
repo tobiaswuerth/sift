@@ -66,6 +66,9 @@ crate::merge::Target.vectors field u64
 crate::merge::join fn join (collection : & Collection , part : & Part , name : & str , span : Extent) -> Result < () , Failure >
 crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target) -> Result < Merged , Failure >
 crate::rows mod
+crate::rows::Keyed struct
+crate::rows::Keyed.key field [u8 ; 16]
+crate::rows::Keyed.place field Place
 crate::rows::Place struct
 crate::rows::Place.content field u32
 crate::rows::Place.first_line field u32
@@ -75,7 +78,7 @@ crate::rows::Place.to field u32
 crate::rows::RANGE const u32
 crate::rows::Rows struct
 crate::rows::Rows::count const fn count (& self) -> u32
-crate::rows::Rows::keyed fn keyed (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < (Place , [u8 ; 16]) > , Failure >
+crate::rows::Rows::keyed fn keyed (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < Keyed > , Failure >
 crate::rows::Rows::keys const fn keys (& self) -> & Sorted < 16 >
 crate::rows::Rows::open fn open (io : Io < '_ > , container : Arc < Container >) -> Result < Self , Failure >
 crate::rows::Rows::place fn place (& self , io : Io < '_ > , row : u32) -> Result < Option < Place > , Failure >
@@ -98,7 +101,7 @@ crate::segment mod
 crate::segment::Cut struct
 crate::segment::Cut.key field [u8 ; 16]
 crate::segment::Cut.place field Place
-crate::segment::Cut.terms field Vec < (String , u8) >
+crate::segment::Cut.terms field Vec < Weighted >
 crate::segment::Derived struct
 crate::segment::Derived.converted field Converted
 crate::segment::Derived.cuts field Vec < Cut >
@@ -119,14 +122,17 @@ crate::snapshot::Part.rules field u64
 crate::snapshot::Part.vectors field Vec < Arc < Vectors > >
 crate::snapshot::Part.version field Option < u64 >
 crate::snapshot::Part::holding fn holding (& self , vectors : Vec < Arc < Vectors > >) -> Self
+crate::snapshot::Seat struct
+crate::snapshot::Seat.content field u32
+crate::snapshot::Seat.part field u32
 crate::snapshot::Snapshot struct
 crate::snapshot::Snapshot::catalog const fn catalog (& self) -> & Catalog
 crate::snapshot::Snapshot::manifest const fn manifest (& self) -> & Manifest
 crate::snapshot::Snapshot::next fn next (& self , io : Io < '_ > , folder : & Path , manifest : Manifest) -> Result < Self , Failure >
 crate::snapshot::Snapshot::open fn open (io : Io < '_ > , folder : & Path , manifest : Manifest) -> Result < Self , Failure >
 crate::snapshot::Snapshot::parts fn parts (& self) -> & [Part]
-crate::snapshot::Snapshot::place fn place (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < (u32 , u32) > , Failure >
-crate::snapshot::Snapshot::places fn places (& self , io : Io < '_ > , content : & ContentHash) -> Result < Vec < (u32 , u32) > , Failure >
+crate::snapshot::Snapshot::place fn place (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < Seat > , Failure >
+crate::snapshot::Snapshot::places fn places (& self , io : Io < '_ > , content : & ContentHash) -> Result < Vec < Seat > , Failure >
 crate::sorted mod
 crate::sorted::HASHES const Tags
 crate::sorted::KEYS const Tags
@@ -208,11 +214,14 @@ crate::vectors::code fn code (vector : & [f32]) -> Vec < i8 >
 crate::vectors::coded fn coded (span : Extent , signs : & [u8] , codes : & [u8]) -> Vec < u8 >
 crate::vectors::head fn head (span : Extent) -> Vec < u8 >
 crate::words mod
+crate::words::InRange struct
+crate::words::InRange.impact field u8
+crate::words::InRange.offset field u8
 crate::words::List struct
 crate::words::List.bytes field Vec < u8 >
 crate::words::List.heads field Vec < RangeHead >
 crate::words::List.held field u32
-crate::words::List::hits fn hits (& self , head : & RangeHead) -> impl Iterator < Item = (u8 , u8) > + '_
+crate::words::List::hits fn hits (& self , head : & RangeHead) -> impl Iterator < Item = InRange > + '_
 crate::words::List::postings fn postings (& self) -> impl Iterator < Item = Posting > + '_
 crate::words::List::rows fn rows (& self) -> impl Iterator < Item = u32 > + '_
 crate::words::Posting struct

@@ -7,7 +7,7 @@ crate::clock::until fn until (holds : impl Fn () -> bool)
 crate::encoder mod
 crate::encoder::Fake struct
 crate::encoder::Fake::aliased fn aliased (mut self , word : & str , like : & str) -> Self
-crate::encoder::Fake::encoded fn encoded (& self) -> (u64 , u64)
+crate::encoder::Fake::encoded fn encoded (& self) -> Fed
 crate::encoder::Fake::failing_from const fn failing_from (mut self , call : u64) -> Self
 crate::encoder::Fake::key fn key (key : & str) -> ContentHash
 crate::encoder::Fake::mute const fn mute (mut self) -> Self
@@ -16,6 +16,9 @@ crate::encoder::Fake::pausing_at const fn pausing_at (mut self , call : u64) -> 
 crate::encoder::Fake::refusing fn refusing (mut self , word : & str) -> Self
 crate::encoder::Fake::resume fn resume (& self)
 crate::encoder::Fake::unwinding fn unwinding (mut self , word : & str) -> Self
+crate::encoder::Fed struct
+crate::encoder::Fed.rows field u64
+crate::encoder::Fed.tokens field u64
 crate::golden mod
 crate::golden::assert_golden fn assert_golden (crate_folder : & Path , name : & str , actual : & str)
 crate::kit mod
@@ -48,6 +51,7 @@ crate::memory mod
 crate::memory::Memory struct
 crate::memory::Memory::changes fn changes (& self) -> u64
 crate::memory::Memory::crash_at fn crash_at (& self , change : u64)
+crate::memory::Memory::crashed fn crashed (& self) -> bool
 crate::memory::Memory::damage fn damage (& self , path : & Path , at : usize)
 crate::memory::Memory::new fn new (clock : Arc < dyn Clock >) -> Self
 crate::memory::Memory::paths fn paths (& self) -> Vec < PathBuf >

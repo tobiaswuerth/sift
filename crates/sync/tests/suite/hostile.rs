@@ -149,9 +149,9 @@ fn hostile_records_are_read_or_named() -> Result<(), Box<dyn std::error::Error>>
         let failed: BTreeSet<String> = report
             .failed
             .iter()
-            .map(|(path, reason)| {
-                assert_eq!(path, RECORDS);
-                reason.clone()
+            .map(|skipped| {
+                assert_eq!(skipped.path, RECORDS);
+                skipped.reason.clone()
             })
             .collect();
         assert_eq!(failed, wanted.failed, "round {round}");

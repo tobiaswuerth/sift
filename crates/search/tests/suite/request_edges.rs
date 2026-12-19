@@ -41,7 +41,7 @@ fn a_word_no_phrasing_finds_is_listed_once_however_many_phrasings_hold_it() -> T
     kit.tree.put("n.md", "alpha beta gamma");
     kit.sync()?;
     let answer = asked(&kit, &["qqzz alpha", "qqzz beta", "qqzz gamma"])?;
-    let names: Vec<&str> = answer.absent.iter().map(|(word, _)| word.as_str()).collect();
+    let names: Vec<&str> = answer.absent.iter().map(|missing| missing.word.as_str()).collect();
     assert_eq!(names, ["qqzz"]);
     Ok(())
 }

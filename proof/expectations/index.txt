@@ -10,7 +10,7 @@ b7d7a6bcfd6d12aa6efbaeeff41d628b tests/suite/crashing.rs::merge_written
 5f349165f2c23c4ea559dd3717e324c9 tests/suite/hostile.rs::Kind::tags
 658bed5b6b4a4dea249df171b194217b tests/suite/hostile.rs::Kind::weak
 8e2e4fcc80871783b432d06071aca8ab tests/suite/hostile.rs::bases
-8a74f5a7f085e47d42a5d14267e6450f tests/suite/hostile.rs::exercised
+3ccb97c1bfa78a2e12f68db674d43537 tests/suite/hostile.rs::exercised
 e19cfdbe38f5922681ca7c262591deb3 tests/suite/hostile.rs::hostile_segments_are_refused_as_damaged
 ce040b328eecce71043deed41f83365d tests/suite/hostile.rs::limit
 c0b5bf719fd9b9ef83ec248441b78ce6 tests/suite/hostile.rs::noise
@@ -18,11 +18,11 @@ c0b5bf719fd9b9ef83ec248441b78ce6 tests/suite/hostile.rs::noise
 a335c851147958512c6416f3e76398a3 tests/suite/hostile.rs::recounted
 51ba608458f24ecda3b2b5978f51e8b1 tests/suite/hostile.rs::sectioned
 58fdaeaaa0543ad4abcc6963a54b7a34 tests/suite/hostile.rs::whole_file
-4656891ccfc9bb6de30a74daad0e9991 tests/suite/lexicon.rs::a_word_index_lists_its_rows_and_terms
+21f7fe9fd387549df886a03bd54efe02 tests/suite/lexicon.rs::a_word_index_lists_its_rows_and_terms
 71084e52ef16a6704123b92bf8c320b4 tests/suite/lexicon.rs::a_word_index_whose_lists_do_not_hold_is_damaged
 aa02bfe19503eaa395c54cea624363b3 tests/suite/lexicon.rs::key
 317c878e713e7b26054928d18f03058e tests/suite/lexicon.rs::keys_find_their_rows_and_terms_are_listed_in_order
-28d921faa08ddb01e8c333a09664373a tests/suite/lexicon.rs::lex_file
+8935e5533e20c7ffa4917e3d3b404d8e tests/suite/lexicon.rs::lex_file
 472fdb8a561f553a36123e0b9c1c6ece tests/suite/lexicon.rs::lists_that_do_not_add_up_are_damaged_when_read
 5f23217c701baf7da07b13ad37017c26 tests/suite/lexicon.rs::many_terms_span_blocks_and_stay_findable
 1178c362d58b24dfa857deb3500854aa tests/suite/lexicon.rs::row
@@ -39,10 +39,10 @@ ce832be1843c4924656d3c3bf2b832f4 tests/suite/lexicon.rs::terms_of
 a6dd044130958cdb5272c161d4ea6958 tests/suite/merging.rs::target
 df396152af32e6266a0fd8fbd9f92142 tests/suite/merging.rs::two_syncs
 f6dc0e25bff0d4c321e9ccc41b4a4cb7 tests/suite/merging.rs::vectors_are_carried_into_the_merge_when_every_part_is_covered
-a87cc02ed47b6b02ba03194e19bf8fc1 tests/suite/opening.rs::a_later_state_keeps_what_readers_hold_and_a_restart_sweeps_the_rest
+9753c5300121777ea4dfbd159b77331c tests/suite/opening.rs::a_later_state_keeps_what_readers_hold_and_a_restart_sweeps_the_rest
 def4c4c797b74028173470145bff095d tests/suite/opening.rs::a_manifest_of_an_older_format_is_opened_as_an_empty_state_that_keeps_the_source
-4a5840bc880aac35a4f1eed6473f2862 tests/suite/opening.rs::a_published_state_is_what_a_reader_sees
-26e16960ed005ab85cc322c74832bbe4 tests/suite/opening.rs::a_state_with_a_damaged_or_mismatched_file_is_refused
+e77d9438ce78a0948e6a30527d08d7ad tests/suite/opening.rs::a_published_state_is_what_a_reader_sees
+732a4748ecdf6d25dbd0edd9276c93f6 tests/suite/opening.rs::a_state_with_a_damaged_or_mismatched_file_is_refused
 13f4a2c377cf8a9478e52e29709cb87c tests/suite/opening.rs::catalog
 406e00c47d643fcf2505523bac13c102 tests/suite/opening.rs::files_placed_and_not_published_are_discarded_only_when_named
 0f19bab474e02d97ff85184efea51131 tests/suite/opening.rs::held
@@ -57,7 +57,7 @@ df4150e9ba4063d28c5b763b711831be tests/suite/rig.rs::Rig::new
 38921fd051320bfe5b91ca708ffcf437 tests/suite/rig.rs::Rig::over
 176f5a7f0ecd9a52bb00dba7c8f60267 tests/suite/rig.rs::Rig::sections
 0db0063c415a3ce395778961efcf04d6 tests/suite/rig.rs::Rig::texts
-2f81978e74485542b828d72e75cb296e tests/suite/rig.rs::Rig::written
+d32b06b0772f7bba2f2541514f8aa104 tests/suite/rig.rs::Rig::written
 49325934ced1dcb2b24d5166cef832fd tests/suite/rig.rs::derive
 74ef5bf4dcb75e90191c7336c8086d17 tests/suite/rig.rs::lex_path
 da4e5074ba8b39e936c21b8f5586eb96 tests/suite/rig.rs::segment
@@ -94,7 +94,7 @@ ab6270d530de2721df60e23fd89def36 tests/suite/short.rs::Clipped::rename
 85b0d763d4fbc2237c22be2f9850cbc1 tests/suite/texts.rs::texts_are_found_by_their_hash_and_know_their_headings
 e83b51ecbc835842f1f9d46b0640b123 tests/suite/texts.rs::texts_are_read_back_by_lines
 69a804e2e5794a1a5e566d1621f6478d tests/suite/texts.rs::written
-a652d443f8f3136214007f22071b8e9a tests/suite/vectors.rs::a_damaged_head_a_zero_width_or_lengths_that_do_not_fit_are_refused
+68719f58a9436fe994a0bc5bf8bc19a6 tests/suite/vectors.rs::a_damaged_head_a_zero_width_or_lengths_that_do_not_fit_are_refused
 53f9361e087951eb53fbfca95bc90733 tests/suite/vectors.rs::a_vector_is_cut_to_its_sign_bits_and_its_codes
 b5232c388097c2a7190f3ff9cb2c3c40 tests/suite/vectors.rs::headed
 701042bb110416545617ed0ae0a37d9f tests/suite/vectors.rs::open

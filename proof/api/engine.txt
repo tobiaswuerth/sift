@@ -115,9 +115,12 @@ crate::reply::Detail.manifest field u64
 crate::reply::Detail.segments field u64
 crate::reply::Detail.stages field Vec < StageReport >
 crate::reply::Documents struct
-crate::reply::Documents.failed field Vec < (String , String) >
+crate::reply::Documents.failed field Vec < Missed >
 crate::reply::Documents.left_out field Vec < String >
 crate::reply::Documents.read field Vec < Lines >
+crate::reply::Missed struct
+crate::reply::Missed.pointer field String
+crate::reply::Missed.reason field String
 crate::reply::ModelStatus enum {# [default] Unset, Unloaded, Loading, Ready { device : String , }, Failed (String)}
 crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (Vec < Described >), Synced (Vec < Synced >), Status (Box < Status >), Stopping}
 crate::reply::Reply::faulted fn faulted (& self) -> bool
@@ -135,7 +138,7 @@ crate::reply::Synced.added field u64
 crate::reply::Synced.changed field u64
 crate::reply::Synced.elapsed_ms field u64
 crate::reply::Synced.encoded field u64
-crate::reply::Synced.failed field Vec < (String , String) >
+crate::reply::Synced.failed field Vec < Skipped >
 crate::reply::Synced.failures field u64
 crate::reply::Synced.fault field Option < String >
 crate::reply::Synced.name field String

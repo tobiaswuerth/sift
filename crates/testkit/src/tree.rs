@@ -8,9 +8,14 @@ use sift_core::num::{far, wide};
 use sift_store::failure::Failure;
 use sift_sync::source::{Listed, Listing, Source};
 
+struct Leaf {
+    bytes: Vec<u8>,
+    changed: u64,
+}
+
 #[derive(Default)]
 struct TreeState {
-    files: BTreeMap<String, (Vec<u8>, u64)>,
+    files: BTreeMap<String, Leaf>,
     refused: BTreeSet<String>,
     breaking: BTreeSet<String>,
     clock: u64,
@@ -28,7 +33,7 @@ impl Tree {
         let mut state = locked(&self.state);
         state.clock += 1;
         let changed = state.clock;
-        state.files.insert(path.to_owned(), (text.as_bytes().to_vec(), changed));
+        state.files.insert(path.to_owned(), Leaf { bytes: text.as_bytes().to_vec(), changed });
     }
 
     pub fn touch(&self, path: &str) {
@@ -36,7 +41,7 @@ impl Tree {
         state.clock += 1;
         let changed = state.clock;
         if let Some(file) = state.files.get_mut(path) {
-            file.1 = changed;
+            file.changed = changed;
         }
     }
 
@@ -85,7 +90,7 @@ impl Source for Tree {
         let prefix = if folder.is_empty() { String::new() } else { format!("{folder}/") };
         let mut listing = Listing::default();
         let mut folders = BTreeSet::new();
-        for (path, (bytes, changed)) in &state.files {
+        for (path, Leaf { bytes, changed }) in &state.files {
             match path.strip_prefix(&prefix).map(|rest| rest.split_once('/')) {
                 Some(Some((sub, _))) => drop(folders.insert(sub.to_owned())),
                 Some(None) => {
@@ -110,7 +115,8 @@ impl Source for Tree {
         }
         state.reads += 1;
         let stall = state.stall;
-        let bytes = state.files.get(path).map(|file| &file.0).ok_or_else(|| Failure::Missing(PathBuf::from(path)))?;
+        let bytes =
+            state.files.get(path).map(|file| &file.bytes).ok_or_else(|| Failure::Missing(PathBuf::from(path)))?;
         let rest = bytes.get(far(from)..).unwrap_or_default();
         let read = rest.get(..far(most).min(rest.len())).unwrap_or_default().to_vec();
         drop(state);

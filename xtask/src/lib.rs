@@ -9,6 +9,7 @@ pub mod paths;
 pub mod hatches;
 pub mod allowed;
 pub mod hazards;
+pub mod lookups;
 pub mod api;
 pub mod seal;
 pub mod expectations;

@@ -42,7 +42,7 @@ pub fn sync(pool: &Pool, collection: &Arc<Collection>, source: Arc<dyn Source>, 
         skipped: run.counts.skipped.load(Ordering::Relaxed),
         passages: run.counts.passages.load(Ordering::Relaxed),
         failures: failed.count,
-        failed: failed.kept.into_iter().map(|skipped| (skipped.path, skipped.reason)).collect(),
+        failed: failed.kept.into_iter().collect(),
         stages: chain.report(),
         elapsed: collection.clock().now().since(started),
     })

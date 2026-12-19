@@ -2,7 +2,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 
-use crate::container::packed;
+use crate::container::{Tagged, packed};
 use crate::manifest::content;
 use crate::sieve::Sieve;
 
@@ -81,12 +81,12 @@ pub fn encode(entries: &[Entry]) -> Vec<u8> {
     let mut counts = Writer::default();
     counts.number(wide(entries.len()));
     packed(&[
-        ("counts", &counts.finish()),
-        ("rows", &rows.finish()),
-        ("blocks", &blocks.finish()),
-        ("contents", &contents.finish()),
-        ("content-blocks", &heads.finish()),
-        ("paths", &Sieve::built(entries.iter().map(|entry| entry.path.as_str()))),
+        Tagged { tag: "counts", bytes: &counts.finish() },
+        Tagged { tag: "rows", bytes: &rows.finish() },
+        Tagged { tag: "blocks", bytes: &blocks.finish() },
+        Tagged { tag: "contents", bytes: &contents.finish() },
+        Tagged { tag: "content-blocks", bytes: &heads.finish() },
+        Tagged { tag: "paths", bytes: &Sieve::built(entries.iter().map(|entry| entry.path.as_str())) },
     ])
 }
 

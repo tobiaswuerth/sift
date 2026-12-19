@@ -112,6 +112,7 @@ crate::text::told fn told (error : impl std :: fmt :: Display) -> String
 crate::time mod
 crate::time::Clock trait : Send + Sync
 crate::time::Clock::now fn now (& self) -> Moment
+crate::time::Clock::rest fn rest (& self , span : Duration)
 crate::time::Deadline struct
 crate::time::Deadline::left fn left (self , clock : & dyn Clock) -> Duration
 crate::time::Deadline::passed fn passed (self , clock : & dyn Clock) -> bool

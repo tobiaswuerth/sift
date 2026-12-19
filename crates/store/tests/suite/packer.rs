@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_store::cache::Cache;
-use sift_store::container::{BLOCK, Container, Packer, packed};
+use sift_store::container::{BLOCK, Container, Packer, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::spool::Spool;
@@ -46,7 +46,11 @@ fn a_packer_writes_the_file_that_packed_describes_across_block_boundaries() -> T
     packer.write(&second)?;
     assert_eq!(packer.written(), 5);
     packer.finish()?;
-    let expected = packed(&[("first", &first), ("empty", b""), ("second", &second)]);
+    let expected = packed(&[
+        Tagged { tag: "first", bytes: &first },
+        Tagged { tag: "empty", bytes: b"" },
+        Tagged { tag: "second", bytes: &second },
+    ]);
     assert_eq!(stored(&files, path)?, expected);
     let cache = Cache::new(0);
     let io = Io { files: &files, cache: &cache, deadline };
@@ -67,7 +71,7 @@ fn a_spool_that_stays_small_is_poured_from_memory_and_leaves_no_file() -> Tested
     spool.pour(&mut packer, deadline)?;
     packer.finish()?;
     assert_eq!(files.paths(), [Path::new("one").to_owned()]);
-    assert_eq!(stored(&files, Path::new("one"))?, packed(&[("text", b"hello world")]));
+    assert_eq!(stored(&files, Path::new("one"))?, packed(&[Tagged { tag: "text", bytes: b"hello world" }]));
     Ok(())
 }
 

@@ -105,7 +105,7 @@ fn nothing_is_leased_while_a_request_lives() -> Tested {
     until(|| started.load(Ordering::SeqCst));
     assert_eq!(leased(&chain, 0), None);
     release.store(true, Ordering::SeqCst);
-    assert_eq!(request.join().ok(), Some(vec![Some(1)]));
+    assert_eq!(request.join().ok(), Some(vec![Ok(1)]));
     assert_eq!(chain.lease(0, MILLI, &within(100)).map(|lease| items(lease.units())), Some(vec![1]));
     Ok(())
 }

@@ -35,7 +35,10 @@ crate::container::Packer::finish fn finish (mut self) -> Result < () , Failure >
 crate::container::Packer::section fn section (& mut self , tag : & str) -> Result < () , Failure >
 crate::container::Packer::write fn write (& mut self , mut bytes : & [u8]) -> Result < () , Failure >
 crate::container::Packer::written fn written (& self) -> u64
-crate::container::packed fn packed (sections : & [(& str , & [u8])]) -> Vec < u8 >
+crate::container::Tagged struct < 'a >
+crate::container::Tagged.bytes field & 'a [u8]
+crate::container::Tagged.tag field & 'a str
+crate::container::packed fn packed (sections : & [Tagged < '_ >]) -> Vec < u8 >
 crate::disk mod
 crate::disk::Disk struct
 crate::disk::Disk::new fn new (clock : Arc < dyn Clock >) -> Self

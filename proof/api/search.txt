@@ -2,12 +2,12 @@ crate use crate :: answer :: LATE
 crate use crate :: lookup :: search
 crate::answer mod
 crate::answer::Answer struct
-crate::answer::Answer.absent field Vec < (String , Option < String >) >
+crate::answer::Answer.absent field Vec < Missing >
 crate::answer::Answer.hits field Vec < Hit >
 crate::answer::Answer.left_out field Vec < String >
 crate::answer::Answer.more field u64
 crate::answer::Answer.partial field Option < String >
-crate::answer::Answer.steps field Vec < (& 'static str , Duration) >
+crate::answer::Answer.steps field Vec < Timed >
 crate::answer::Answer::cost fn cost (& self) -> usize
 crate::answer::Answer::fit fn fit (& mut self , size : usize)
 crate::answer::Answer::noted fn noted (& self) -> usize
@@ -34,8 +34,11 @@ crate::answer::MOST_FILTER const usize
 crate::answer::MOST_PHRASINGS const usize
 crate::answer::MOST_QUERY const usize
 crate::answer::MOST_SIZE const usize
+crate::answer::Missing struct
+crate::answer::Missing.nearest field Option < String >
+crate::answer::Missing.word field String
 crate::answer::Offer enum < M : ? Sized > {# [default] Off, Unready (String), Ready (Arc < M >)}
-crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Unknown (String), Unread (String , String), Request (String), Filter (Unfiltered)}
+crate::answer::Refusal enum {Query (Refused), Store (Failure), Pointer (String), Unknown (String), Unread { pointer : String , reason : String }, Request (String), Filter (Unfiltered)}
 crate::answer::Request struct
 crate::answer::Request.compact field bool
 crate::answer::Request.fields field Vec < String >
@@ -46,6 +49,9 @@ crate::answer::Request::one fn one (query : & str , size : usize) -> Self
 crate::answer::Scope struct
 crate::answer::Scope.collection field Arc < Collection >
 crate::answer::Scope.name field String
+crate::answer::Timed struct
+crate::answer::Timed.step field & 'static str
+crate::answer::Timed.took field Duration
 crate::answer::check fn check (request : & Request) -> Result < () , Refusal >
 crate::fields mod
 crate::fields::Field struct

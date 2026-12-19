@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline, Moment};
 use sift_sched::chain::{By, Emit, Spec, Step, Tally};
-use sift_sched::pool::{Alongside, Job, Pool, alongside, cores, rest, spawned};
+use sift_sched::pool::{Alongside, Job, Lost, Pool, alongside, cores, spawned};
 use sift_store::disk::SystemClock;
 use sift_testkit::clock::{Still, until};
 
@@ -21,9 +21,9 @@ fn urgent_jobs_answer_in_the_order_given() -> Tested {
     let squared = |number: u64| -> Job<u64> { Box::new(move || number * number) };
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(20));
     let done = pool.urgent(deadline, (0..40).map(squared).collect());
-    assert_eq!(done, (0..40_u64).map(|number| Some(number * number)).collect::<Vec<_>>());
+    assert_eq!(done, (0..40_u64).map(|number| Ok(number * number)).collect::<Vec<_>>());
     assert_eq!(pool.urgent::<u64>(deadline, Vec::new()).len(), 0);
-    assert!(cores() >= 1);
+    assert_eq!(cores(), std::thread::available_parallelism().map_or(1, usize::from));
     Ok(())
 }
 
@@ -48,13 +48,13 @@ fn a_job_not_started_by_the_deadline_is_left_out() -> Tested {
         time.advance(Duration::from_secs(1));
     });
     let done = pool.urgent(deadline, jobs);
-    assert_eq!(done.get(2), Some(&None));
-    assert!(done.first() == Some(&Some(0)) || done.get(1) == Some(&Some(1)));
-    assert!(done.iter().zip(0..).all(|(slot, number)| slot.is_none_or(|value| value == number)));
+    assert_eq!(done.get(2), Some(&Err(Lost::Late)));
+    assert!(done.first() == Some(&Ok(0)) || done.get(1) == Some(&Ok(1)));
+    assert!(done.iter().zip(0..).all(|(slot, number)| *slot == Ok(number) || *slot == Err(Lost::Late)));
     assert_eq!(late.join().ok(), Some(()));
     let later = Deadline::within(clock.as_ref(), Duration::from_secs(3600));
     let after: Job<u64> = Box::new(|| 7);
-    assert_eq!(pool.urgent(later, vec![after]), [Some(7)]);
+    assert_eq!(pool.urgent(later, vec![after]), [Ok(7)]);
     assert_eq!(started.load(Ordering::SeqCst), 2);
     Ok(())
 }
@@ -182,7 +182,7 @@ fn bulk_work_waits_while_a_request_lives() -> Tested {
     assert!(!chain.wait_dry(Duration::from_millis(120)));
     assert_eq!(done.load(Ordering::SeqCst), 0);
     release.store(true, Ordering::SeqCst);
-    assert_eq!(request.join().ok(), Some(vec![Some(1)]));
+    assert_eq!(request.join().ok(), Some(vec![Ok(1)]));
     until(|| chain.wait_dry(MILLI));
     assert_eq!(done.load(Ordering::SeqCst), 5);
     assert!(clock.now().nanos() > 0);
@@ -204,7 +204,7 @@ fn work_alongside_runs_on_other_threads_while_the_caller_goes_on() -> Tested {
     let Alongside { jobs: done, main: others } = alongside(jobs, || {
         (0..3).map(|_| receiver.recv_timeout(Duration::from_secs(5))).collect::<Result<Vec<_>, _>>()
     });
-    assert_eq!(done, [Some(0), Some(2), Some(4)]);
+    assert_eq!(done, [Ok(0), Ok(2), Ok(4)]);
     assert!(others?.iter().all(|other| *other != std::thread::current().id()));
     Ok(())
 }
@@ -228,19 +228,11 @@ fn work_alongside_with_no_jobs_runs_only_the_caller() {
 }
 
 #[test]
-fn a_job_that_panics_leaves_its_slot_empty_and_the_others_answer() {
+fn a_job_that_panics_says_why_in_its_slot_and_the_others_answer() {
     let jobs: Vec<Box<dyn FnOnce() -> u8 + Send>> =
         vec![Box::new(|| 1), Box::new(|| std::panic::resume_unwind(Box::new("a job failed"))), Box::new(|| 3)];
     let Alongside { jobs: done, main: kept } = alongside(jobs, || "main");
-    assert_eq!((done, kept), (vec![Some(1), None, Some(3)], "main"));
-}
-
-#[test]
-fn resting_for_no_time_returns() {
-    let clock = SystemClock::default();
-    let before = clock.now();
-    rest(Duration::ZERO);
-    assert!(clock.now().since(before) < Duration::from_secs(5));
+    assert_eq!((done, kept), (vec![Ok(1), Err(Lost::Broke("a job failed".to_owned())), Ok(3)], "main"));
 }
 
 #[test]
@@ -266,7 +258,8 @@ fn a_stage_that_unwinds_halts_its_chain_with_why_and_the_pool_serves_on() -> Tes
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(20));
     let unwinding: Job<u64> = Box::new(|| std::panic::resume_unwind(Box::new(String::from("job broke"))));
     let answered = pool.urgent(deadline, vec![unwinding, Box::new(|| 7)]);
-    assert_eq!(answered, [None, Some(7)], "the one thread outlives a job that unwinds");
+    let broke = Err(Lost::Broke("job broke".to_owned()));
+    assert_eq!(answered, [broke, Ok(7)], "the one thread outlives a job that unwinds and says why");
     let mute: Step<u64> = Box::new(|_, _| std::panic::resume_unwind(Box::new(7_u32)));
     let silent = pool.chain(vec![Spec { name: "mute", room: 1, by: By::Pool(mute) }]);
     silent.feed(0, 1, 1);
@@ -286,6 +279,8 @@ impl Clock for Counting {
         self.reads.fetch_add(1, Ordering::SeqCst);
         Moment::at(0)
     }
+
+    fn rest(&self, _span: Duration) {}
 }
 
 #[test]
@@ -310,6 +305,6 @@ fn a_request_waits_for_a_job_that_another_thread_still_runs() -> Tested {
             1
         })
     };
-    assert_eq!(pool.urgent(deadline, vec![job(), job()]), [Some(1), Some(1)]);
+    assert_eq!(pool.urgent(deadline, vec![job(), job()]), [Ok(1), Ok(1)]);
     Ok(())
 }

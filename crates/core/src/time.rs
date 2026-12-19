@@ -27,6 +27,8 @@ impl Moment {
 
 pub trait Clock: Send + Sync {
     fn now(&self) -> Moment;
+
+    fn rest(&self, span: Duration);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

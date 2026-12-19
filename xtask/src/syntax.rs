@@ -199,6 +199,11 @@ pub struct Keyed<'a> {
 }
 
 #[must_use]
+pub fn holds(parsed: &[Parsed<'_>], package: &str) -> bool {
+    parsed.iter().any(|tree| tree.source.path.starts_with(&format!("{package}/src/")))
+}
+
+#[must_use]
 pub fn keyed<'a>(parsed: &'a Parsed<'a>, joint: &str) -> Vec<Keyed<'a>> {
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     let mut found = Vec::new();

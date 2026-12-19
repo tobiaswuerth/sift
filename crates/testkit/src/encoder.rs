@@ -12,6 +12,17 @@ use sift_proto::message::Model;
 const WIDTH: u32 = 128;
 const HOLD: Duration = Duration::from_secs(30);
 
+struct Latch {
+    open: Mutex<bool>,
+    changed: Condvar,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fed {
+    pub rows: u64,
+    pub tokens: u64,
+}
+
 pub struct Fake {
     model: Model,
     aliases: BTreeMap<String, String>,
@@ -20,7 +31,7 @@ pub struct Fake {
     failing_from: Option<u64>,
     pausing_at: Option<u64>,
     mute: bool,
-    released: (Mutex<bool>, Condvar),
+    released: Latch,
     calls: AtomicU64,
     rows: AtomicU64,
     tokens: AtomicU64,
@@ -45,7 +56,7 @@ impl Fake {
             failing_from: None,
             pausing_at: None,
             mute: false,
-            released: (Mutex::new(false), Condvar::new()),
+            released: Latch { open: Mutex::new(false), changed: Condvar::new() },
             calls: AtomicU64::new(0),
             rows: AtomicU64::new(0),
             tokens: AtomicU64::new(0),
@@ -94,13 +105,13 @@ impl Fake {
     }
 
     pub fn resume(&self) {
-        *locked(&self.released.0) = true;
-        self.released.1.notify_all();
+        *locked(&self.released.open) = true;
+        self.released.changed.notify_all();
     }
 
     #[must_use]
-    pub fn encoded(&self) -> (u64, u64) {
-        (self.rows.load(Ordering::SeqCst), self.tokens.load(Ordering::SeqCst))
+    pub fn encoded(&self) -> Fed {
+        Fed { rows: self.rows.load(Ordering::SeqCst), tokens: self.tokens.load(Ordering::SeqCst) }
     }
 }
 
@@ -152,7 +163,7 @@ impl Encoder for Fake {
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
         if self.pausing_at.is_some_and(|from| call >= from) {
             let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
-            let released = awaited(&self.released.1, locked(&self.released.0), most, |released| !*released);
+            let released = awaited(&self.released.changed, locked(&self.released.open), most, |released| !*released);
             let late = !*released && most < HOLD;
             drop(released);
             if late {

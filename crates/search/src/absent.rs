@@ -3,8 +3,8 @@ use std::sync::Arc;
 use sift_core::query::{MOST_TERMS, Query, parsed};
 use sift_store::failure::Failure;
 
-use crate::answer::total;
-use crate::expand::{Missing, expanded};
+use crate::answer::{Missing, total};
+use crate::expand::expanded;
 use crate::gather::{Asked, ByWords, gathered};
 
 pub(crate) struct Prepared {

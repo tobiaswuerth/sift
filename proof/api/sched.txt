@@ -27,17 +27,20 @@ crate::chain::Step type < T > = Box < dyn Fn (T , & mut Emit < T >) + Send + Syn
 crate::pool mod
 crate::pool use crate :: signal :: Job
 crate::pool::Alongside struct < T , R >
-crate::pool::Alongside.jobs field Vec < Option < T > >
+crate::pool::Alongside.jobs field Vec < Result < T , Lost > >
 crate::pool::Alongside.main field R
 crate::pool::Joined type = JoinHandle < () >
+crate::pool::Lost enum {Late, Broke (String)}
 crate::pool::Pool struct
 crate::pool::Pool::chain fn chain < T : Send + 'static > (& self , specs : Vec < Spec < T > >) -> Arc < Chain < T > >
 crate::pool::Pool::release fn release < T : Send + 'static > (& self , chain : & Arc < Chain < T > >)
+crate::pool::Pool::staffed fn staffed (threads : usize , clock : Arc < dyn Clock > , spawn : Spawn < '_ >) -> std :: io :: Result < Self >
 crate::pool::Pool::start fn start (threads : usize , clock : Arc < dyn Clock >) -> std :: io :: Result < Self >
-crate::pool::Pool::urgent fn urgent < T : Send + 'static > (& self , deadline : Deadline , jobs : Vec < Job < T > >) -> Vec < Option < T > >
+crate::pool::Pool::urgent fn urgent < T : Send + 'static > (& self , deadline : Deadline , jobs : Vec < Job < T > >) -> Vec < Result < T , Lost > >
+crate::pool::Spawn type < 'a > = & 'a dyn Fn (String , Task) -> std :: io :: Result < () >
+crate::pool::Task type = Box < dyn FnOnce () + Send >
 crate::pool::alongside fn alongside < T : Send , R > (jobs : Vec < impl FnOnce () -> T + Send > , main : impl FnOnce () -> R) -> Alongside < T , R >
 crate::pool::cores fn cores () -> usize
-crate::pool::rest fn rest (span : Duration)
 crate::pool::spawned fn spawned (name : & str , run : impl FnOnce () + Send + 'static) -> std :: io :: Result < Joined >
 crate::signal::Job type < T > = Box < dyn FnOnce () -> T + Send >
 crate::stage::Fits type < 'a , T > = & 'a dyn Fn (& [Unit < T >] , & Unit < T >) -> bool

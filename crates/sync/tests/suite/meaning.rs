@@ -9,7 +9,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::meaning::{Meaning, encoded};
 use sift_testkit::clock::until;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Fed};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
 use sift_testkit::seeded::Seeded;
@@ -67,7 +67,7 @@ fn every_passage_gets_a_vector_and_the_stages_report_what_they_handled() -> Test
     let (fake, encoder) = pair(Fake::new("one"));
     let meaning = encode(&kit, &encoder, EVERY)?;
     assert_eq!((meaning.encoded, meaning.failed.clone()), (passages, None));
-    assert_eq!(fake.encoded().0, passages);
+    assert_eq!(fake.encoded().rows, passages);
     assert_eq!(held(&kit), (passages, passages));
     assert!(passages > 3, "several segments are needed");
     assert_eq!(kit.collection.snapshot().manifest().encoder, Some(Fake::key("one")));
@@ -85,14 +85,14 @@ fn a_second_run_encodes_nothing_and_a_later_sync_adds_only_its_new_rows() -> Tes
     let number = kit.collection.snapshot().manifest().number;
     let again = encode(&kit, &encoder, EVERY)?;
     assert_eq!((again.encoded, again.failed), (0, None));
-    assert_eq!((fake.encoded().0, kit.collection.snapshot().manifest().number), (passages, number));
+    assert_eq!((fake.encoded().rows, kit.collection.snapshot().manifest().number), (passages, number));
 
     put(&kit, 6, 4);
     let added = kit.sync()?.passages;
     assert!(added > 0);
     assert_eq!(held(&kit), (passages, passages + added));
     let more = encode(&kit, &encoder, EVERY)?;
-    assert_eq!((more.encoded, fake.encoded().0), (added, passages + added));
+    assert_eq!((more.encoded, fake.encoded().rows), (added, passages + added));
     assert_eq!(held(&kit), (passages + added, passages + added));
     Ok(())
 }
@@ -108,7 +108,7 @@ fn an_encoder_of_another_model_is_refused_and_leaves_the_vectors_alone() -> Test
         matches!(&refused, Some(Failure::Refused { reason, .. }) if reason.contains("another model")),
         "{refused:?}"
     );
-    assert_eq!((other.encoded().0, held(&kit)), (0, (passages, passages)));
+    assert_eq!((other.encoded().rows, held(&kit)), (0, (passages, passages)));
     assert_eq!(kit.collection.snapshot().manifest().encoder, Some(Fake::key("one")));
     Ok(())
 }
@@ -253,7 +253,7 @@ fn passages_cut_inside_one_long_line_are_encoded_from_their_own_words_alone() ->
     assert!(passages > 1, "one line of a thousand words is cut into several passages, not {passages}");
     let (fake, encoder) = pair(Fake::new("m"));
     encode(&kit, &encoder, EVERY)?;
-    assert_eq!(fake.encoded(), (passages, 1_000), "each word of the line reaches the model once");
+    assert_eq!(fake.encoded(), Fed { rows: passages, tokens: 1_000 }, "each word of the line reaches the model once");
     Ok(())
 }
 
@@ -285,13 +285,13 @@ fn a_changed_document_reuses_the_vectors_of_its_unchanged_passages() -> Tested {
     let first = sized(&kit, 100)?.passages;
     let (fake, encoder) = pair(Fake::new("m"));
     encode(&kit, &encoder, EVERY)?;
-    assert_eq!(fake.encoded().0, first);
+    assert_eq!(fake.encoded().rows, first);
     kit.tree.put("docs/note.md", &format!("{note}\n\nA closing remark about the harbor.\n"));
     let second = sized(&kit, 100)?.passages;
     assert!(second > 0, "the changed note is indexed again");
     let again = encode(&kit, &encoder, EVERY)?;
     assert!(again.encoded >= second, "{} of {second}", again.encoded);
-    assert!(fake.encoded().0 < first.saturating_add(second), "the unchanged passages kept their vectors");
+    assert!(fake.encoded().rows < first.saturating_add(second), "the unchanged passages kept their vectors");
     assert_eq!(held(&kit).0, held(&kit).1);
     Ok(())
 }

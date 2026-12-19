@@ -1,3 +1,4 @@
+use std::fmt;
 use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
@@ -10,7 +11,7 @@ use sift_index::collection::Collection;
 use sift_index::scan::{Sought, covered, nearest};
 use sift_index::snapshot::Part;
 use sift_index::vectors::Vectors;
-use sift_sched::pool::Job;
+use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 
 use crate::answer::Offer;
@@ -196,27 +197,30 @@ fn scanned(
     Scanning { found, faults }
 }
 
+fn unread(asked: &Asked<'_>, site: &Site, why: &dyn fmt::Display) -> String {
+    let name = asked.held.get(at(site.scope)).map_or("a collection", |held| held.name.as_str());
+    format!("the meaning of {name} is left out where it reads {why}")
+}
+
 fn taken(
     asked: &Asked<'_>,
     sites: &[Site],
-    answers: Vec<Option<Result<Checked, Failure>>>,
+    answers: Vec<Result<Result<Checked, Failure>, Lost>>,
     found: &mut [Gathered],
 ) -> Vec<String> {
     let mut faults = Vec::new();
     for (site, answered) in sites.iter().zip(answers) {
         let Some(gathered) = found.get_mut(site.phrasing) else { continue };
         match answered {
-            Some(Ok(checked)) => {
+            Ok(Ok(checked)) => {
                 gathered.whole &= checked.whole;
                 let rows = checked.found.into_iter();
                 let (scope, part) = (site.scope, site.part);
                 gathered.candidates.extend(rows.map(|row| Candidate { score: row.score, scope, part, row: row.row }));
             }
-            Some(Err(Failure::Late(_))) | None => gathered.whole = false,
-            Some(Err(failure)) => {
-                let name = asked.held.get(at(site.scope)).map_or("a collection", |held| held.name.as_str());
-                faults.push(format!("the meaning of {name} is left out where it reads {failure}"));
-            }
+            Ok(Err(Failure::Late(_))) | Err(Lost::Late) => gathered.whole = false,
+            Ok(Err(failure)) => faults.push(unread(asked, site, &failure)),
+            Err(broke) => faults.push(unread(asked, site, &broke)),
         }
     }
     faults.sort_unstable();

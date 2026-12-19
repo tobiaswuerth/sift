@@ -5,9 +5,9 @@ use sift_core::hash::ContentHash;
 use sift_core::rows::RowSet;
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
-use sift_index::snapshot::Snapshot;
+use sift_index::snapshot::{Seat, Snapshot};
 use sift_store::catalog::{Entry, State, encode};
-use sift_store::container::packed;
+use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::{FORMAT, Manifest, Segment, catalog_name, dead_name, lex_name};
@@ -45,9 +45,9 @@ fn a_published_state_is_what_a_reader_sees() -> Tested {
     let (_, old) = published(&collection)?;
     assert_eq!((old.manifest().number, old.manifest().next, old.parts().len()), (1, 2, 1));
     let io = collection.patient();
-    assert_eq!(old.place(io, &ContentHash::of(b"# Two\nbeta"))?, Some((0, 1)));
+    assert_eq!(old.place(io, &ContentHash::of(b"# Two\nbeta"))?, Some(Seat { part: 0, content: 1 }));
     assert_eq!(old.place(io, &ContentHash::of(b"absent"))?, None);
-    assert_eq!(old.places(io, &ContentHash::of(b"# Two\nbeta"))?, [(0, 1)]);
+    assert_eq!(old.places(io, &ContentHash::of(b"# Two\nbeta"))?, [Seat { part: 0, content: 1 }]);
     assert_eq!(old.catalog().holders(io, &ContentHash::of(b"# One\nalpha"), usize::MAX)?, ["a.md", "copy.md"]);
     assert_eq!(old.catalog().holders(io, &ContentHash::of(b"absent"), usize::MAX)?.len(), 0);
     let (found, absent) = (old.catalog().get(io, "b.md")?, old.catalog().get(io, "z.md")?);
@@ -83,7 +83,7 @@ fn a_later_state_keeps_what_readers_hold_and_a_restart_sweeps_the_rest() -> Test
     dead.insert(1);
     let orphan = collection.fresh();
     collection.files().place(&lex_name(orphan), b"being written")?;
-    collection.files().place(&dead_name(first.id, 7), &packed(&[("rows", &dead.encode())]))?;
+    collection.files().place(&dead_name(first.id, 7), &packed(&[Tagged { tag: "rows", bytes: &dead.encode() }]))?;
     let segments = vec![Segment { dead: Some(7), ..first }, second];
     let next = collection.turn().publish(Manifest { segments, ..old.manifest().clone() })?;
     assert_eq!((next.manifest().number, next.parts().len()), (2, 2));
@@ -114,8 +114,8 @@ fn a_state_with_a_damaged_or_mismatched_file_is_refused() -> Tested {
     let first = segment(&collection, &["alpha"])?;
     let published = collection.turn().publish(Manifest { segments: vec![first.clone()], ..Manifest::default() })?;
     let mismatched = RowSet::empty(first.rows + 1).encode();
-    collection.files().place(&dead_name(first.id, 1), &packed(&[("rows", &mismatched)]))?;
-    collection.files().place(&dead_name(first.id, 2), &packed(&[("rows", &[9])]))?;
+    collection.files().place(&dead_name(first.id, 1), &packed(&[Tagged { tag: "rows", bytes: &mismatched }]))?;
+    collection.files().place(&dead_name(first.id, 2), &packed(&[Tagged { tag: "rows", bytes: &[9] }]))?;
     for version in [1, 2, 3] {
         let segments = vec![Segment { dead: Some(version), ..first.clone() }];
         let refused = collection.turn().publish(Manifest { segments, ..published.manifest().clone() });

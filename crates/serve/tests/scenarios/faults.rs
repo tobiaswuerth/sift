@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_engine::reply::Missed;
 use sift_search::fields::Field;
 use sift_serve::door::token_from;
 use sift_serve::engine::{Engine, Options};
@@ -60,7 +61,10 @@ fn a_remote_refusal_that_is_no_json_is_reported_as_the_text_it_sent() -> Tested 
     let site = Site::new()?;
     let engine = facing(&site, remote(&fixed.address), Duration::from_secs(30))?;
     let documents = read(&engine, &["far/a.md:1-1"], 4_000)?;
-    assert_eq!(documents.failed, [("far/a.md:1-1".to_owned(), "the disk is full".to_owned())]);
+    assert_eq!(
+        documents.failed,
+        [Missed { pointer: "far/a.md:1-1".to_owned(), reason: "the disk is full".to_owned() }]
+    );
     Ok(())
 }
 
@@ -137,7 +141,11 @@ fn answers_of_two_remotes_merge_their_counts_without_overflow_and_their_absent_w
     let engine = Arc::new(Engine::open(home, options())?);
     let found = search(&engine, &["w0"], &[], 4_000)?;
     assert_eq!(found.more, u64::MAX);
-    assert!(found.absent.len() <= 64 && found.absent.iter().any(|(word, _)| word == "w0"), "{}", found.absent.len());
+    assert!(
+        found.absent.len() <= 64 && found.absent.iter().any(|missing| missing.word == "w0"),
+        "{}",
+        found.absent.len()
+    );
     Ok(())
 }
 

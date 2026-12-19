@@ -1,5 +1,6 @@
+use xtask::allowed::ALLOWED;
 use xtask::allowed::Allowed;
-use xtask::hazards::{self, OR_LISTED, SWALLOWED, UNBOUND_WAIT};
+use xtask::hazards::{self, OR_LISTED, SWALLOWED, TEARDOWN, UNBOUND_WAIT, UNNEEDED};
 
 use crate::source;
 
@@ -74,10 +75,21 @@ fn a_wait_without_a_deadline_and_an_error_turned_into_nothing_are_named_unless_l
         Allowed { place: "crates/one/src/a.rs swallows", kind: "ok", reason: "a fictional optional value" },
         Allowed { place: "crates/one/src/a.rs elsewhere", kind: "recv", reason: "another function" },
     ];
-    let kept: Vec<String> =
+    let mut kept: Vec<String> =
         all.iter().filter(|fault| !fault.contains(": join:") && !fault.contains(": ok:")).cloned().collect();
+    kept.push(format!("crates/one/src/a.rs elsewhere recv {UNNEEDED}"));
     assert_eq!(hazards::faults(&trees.parsed, &allowed), kept);
-    assert_eq!(xtask::allowed::ALLOWED.len(), 0);
+    assert_eq!(ALLOWED.iter().filter(|entry| entry.reason.trim().is_empty()).count(), 0);
+}
+
+#[test]
+fn an_error_dropped_in_a_drop_is_told_to_pass_through_a_close() {
+    let code = "struct Held;\nimpl Drop for Held {\n    fn drop(&mut self) {\n        self.close().ok();\n    }\n}\n";
+    let sources = [source("crates/one/src/a.rs", code)];
+    let trees = xtask::syntax::parse(&sources);
+    assert_eq!(hazards::faults(&trees.parsed, &[]), [format!("crates/one/src/a.rs:4: Held::drop: ok: {TEARDOWN}")]);
+    let listed = [Allowed { place: "crates/one/src/a.rs Held::drop", kind: "ok", reason: "a fictional teardown" }];
+    assert_eq!(hazards::faults(&trees.parsed, &listed), Vec::<String>::new());
 }
 
 #[test]

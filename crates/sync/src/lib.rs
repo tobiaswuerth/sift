@@ -5,10 +5,10 @@ pub mod folder;
 pub mod merge;
 pub mod meaning;
 pub mod plan;
+pub mod report;
 mod run;
 mod publish;
 mod stages;
-pub mod report;
 mod sync;
 
 pub use crate::plan::{Plan, ROOMS};

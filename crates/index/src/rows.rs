@@ -18,6 +18,12 @@ pub struct Place {
     pub to: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Keyed {
+    pub place: Place,
+    pub key: [u8; 16],
+}
+
 impl Place {
     pub(crate) fn encoded(&self) -> [u8; 20] {
         let mut bytes = [0; 20];
@@ -87,10 +93,10 @@ impl Rows {
     }
 
     pub fn places(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<Place>, Failure> {
-        Ok(self.keyed(io, rows)?.into_iter().map(|(place, _)| place).collect())
+        Ok(self.keyed(io, rows)?.into_iter().map(|keyed| keyed.place).collect())
     }
 
-    pub fn keyed(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<(Place, [u8; 16])>, Failure> {
+    pub fn keyed(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<Keyed>, Failure> {
         let rows = rows.start.min(self.count)..rows.end.min(self.count);
         let bytes = self.container.read(
             io,
@@ -99,7 +105,7 @@ impl Rows {
         )?;
         let split = |row: &[u8; 36]| {
             let (place, key) = row.split_first_chunk::<20>().unwrap_or((&[0; 20], &[]));
-            (Place::decoded(place), key.first_chunk::<16>().copied().unwrap_or_default())
+            Keyed { place: Place::decoded(place), key: key.first_chunk::<16>().copied().unwrap_or_default() }
         };
         Ok(bytes.as_chunks::<36>().0.iter().map(split).collect())
     }

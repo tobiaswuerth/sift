@@ -91,8 +91,8 @@ fn a_read_returns_the_lines_of_a_hit_and_names_what_failed_and_what_did_not_fit(
     assert_eq!(documents.read.first().map(|lines| lines.at.as_str()), Some(hit.at.as_str()));
     assert!(documents.read.first().is_some_and(|lines| lines.text.contains("wireguard")));
     assert_eq!(documents.failed.len(), 1);
-    assert_eq!(documents.failed.first().map(|(pointer, _)| pointer.as_str()), Some("alpha/missing.md"));
-    assert!(documents.failed.first().is_some_and(|(_, reason)| reason.contains("no document")), "{documents:?}");
+    assert_eq!(documents.failed.first().map(|missed| missed.pointer.as_str()), Some("alpha/missing.md"));
+    assert!(documents.failed.first().is_some_and(|missed| missed.reason.contains("no document")), "{documents:?}");
     assert_eq!(documents.left_out.len(), 0);
     Ok(())
 }

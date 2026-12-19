@@ -3,7 +3,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_sched::pool::rest;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::lock::Lock;
@@ -105,7 +104,7 @@ fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, Fault> {
     let started = clock.now();
     loop {
         match Lock::file(&folder.join(CHANGING)) {
-            Err(Failure::Owned(_)) if clock.now().since(started) < LOCK_PATIENCE => rest(LOCK_POLL),
+            Err(Failure::Owned(_)) if clock.now().since(started) < LOCK_PATIENCE => clock.rest(LOCK_POLL),
             Err(Failure::Owned(_)) => {
                 let folder = folder.display();
                 return Err(Fault::Failed(format!(

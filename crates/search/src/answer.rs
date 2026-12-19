@@ -81,14 +81,26 @@ impl Hit {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Missing {
+    pub word: String,
+    pub nearest: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Timed {
+    pub step: &'static str,
+    pub took: Duration,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answer {
-    pub absent: Vec<(String, Option<String>)>,
+    pub absent: Vec<Missing>,
     pub hits: Vec<Hit>,
     pub left_out: Vec<String>,
     pub more: u64,
     pub partial: Option<String>,
-    pub steps: Vec<(&'static str, Duration)>,
+    pub steps: Vec<Timed>,
 }
 
 impl Answer {
@@ -99,8 +111,10 @@ impl Answer {
 
     #[must_use]
     pub fn noted(&self) -> usize {
-        let absent =
-            self.absent.iter().map(|(word, nearest)| total([word.len(), nearest.as_ref().map_or(0, String::len)]));
+        let absent = self
+            .absent
+            .iter()
+            .map(|missing| total([missing.word.len(), missing.nearest.as_ref().map_or(0, String::len)]));
         total([self.partial.as_ref().map_or(0, String::len), total(absent)])
     }
 
@@ -138,7 +152,7 @@ pub enum Refusal {
     Store(Failure),
     Pointer(String),
     Unknown(String),
-    Unread(String, String),
+    Unread { pointer: String, reason: String },
     Request(String),
     Filter(Unfiltered),
 }
@@ -151,7 +165,7 @@ impl fmt::Display for Refusal {
             Self::Pointer(pointer) => {
                 write!(f, "`{pointer}` names no lines: write a pointer as collection/path:first-last")
             }
-            Self::Unread(path, reason) => write!(f, "`{path}` could not be read at the last sync: {reason}"),
+            Self::Unread { pointer, reason } => write!(f, "`{pointer}` could not be read at the last sync: {reason}"),
             Self::Unknown(path) => {
                 write!(f, "no document `{path}` is held: take the pointer from a search hit")
             }

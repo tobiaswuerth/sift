@@ -9,6 +9,7 @@ use crate::files::{Draft, Files};
 
 const HELD: usize = 16 << 20;
 const POUR_STEP: u64 = 4 << 20;
+const GIVEN_UP: &str = "an earlier write to this file failed, so what it holds is not whole: write the file anew";
 
 pub struct Spool<'a> {
     files: &'a dyn Files,
@@ -39,6 +40,9 @@ impl<'a> Spool<'a> {
     fn spill(&mut self) -> Result<(), Failure> {
         let mut draft = match self.spilled.take() {
             Some(draft) => draft,
+            None if self.on_disk => {
+                return Err(Failure::Refused { path: self.path.clone(), reason: GIVEN_UP.to_owned() });
+            }
             None => self.files.create(&self.path)?,
         };
         self.on_disk = true;
@@ -49,7 +53,7 @@ impl<'a> Spool<'a> {
     }
 
     pub fn pour(mut self, packer: &mut Packer, deadline: Deadline) -> Result<(), Failure> {
-        if self.spilled.is_none() {
+        if self.spilled.is_none() && !self.on_disk {
             return packer.write(&self.held);
         }
         self.spill()?;

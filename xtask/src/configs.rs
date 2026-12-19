@@ -2,6 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::files::{present, walked};
+use crate::guard::WORKTREES;
 
 pub const SHADOW: &str = "a configuration beside the gate's own changes how a check runs: remove it";
 pub const SILENCED: &str = "a secret scan is met, not silenced: remove the marker and the secret";
@@ -41,7 +42,10 @@ fn shadowing(path: &str) -> bool {
 pub fn faults(root: &Path) -> Vec<String> {
     let mut found = Vec::new();
     match walked(root, "") {
-        Ok(all) => found.extend(all.into_iter().filter(|path| shadowing(path)).map(|path| format!("{path}: {SHADOW}"))),
+        Ok(all) => {
+            let shadows = all.into_iter().filter(|path| shadowing(path) && !path.starts_with(WORKTREES));
+            found.extend(shadows.map(|path| format!("{path}: {SHADOW}")));
+        }
         Err(error) => found.push(format!("the repository's files cannot be listed: {error}")),
     }
     let listed = match present(root) {

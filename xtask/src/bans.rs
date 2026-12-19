@@ -57,8 +57,8 @@ pub const BANS: &[Ban] = &[
     Ban {
         pattern: "std::thread",
         within: "crates/",
-        owners: &["crates/sched/src/pool.rs"],
-        instead: "work runs as units on the pool",
+        owners: &["crates/sched/src/pool.rs", "crates/store/src/disk.rs"],
+        instead: "work runs as units on the pool, and a wait rests on the clock",
     },
     Ban {
         pattern: "std::env",

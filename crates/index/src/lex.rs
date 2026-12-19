@@ -15,6 +15,7 @@ use crate::terms::{BlockHead, TERMS_BLOCK, Term, enter, write_head};
 
 pub const RULES: u64 = 4;
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Weighted {
     pub text: String,
     pub impact: u8,

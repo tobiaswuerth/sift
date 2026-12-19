@@ -17,6 +17,12 @@ use crate::texts::Texts;
 use crate::vectors::Vectors;
 use crate::words::Words;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Seat {
+    pub part: u32,
+    pub content: u32,
+}
+
 pub struct Opened {
     pub id: u64,
     pub texts: Texts,
@@ -95,19 +101,25 @@ impl Snapshot {
         &self.catalog
     }
 
-    pub fn place(&self, io: Io<'_>, content: &ContentHash) -> Result<Option<(u32, u32)>, Failure> {
+    pub fn place(&self, io: Io<'_>, content: &ContentHash) -> Result<Option<Seat>, Failure> {
         for (number, part) in self.parts.iter().enumerate().rev() {
             if let Some(found) = part.opened.texts.hashes.find(io, content.bytes())? {
-                return Ok(Some((thin(number), found)));
+                return Ok(Some(Seat { part: thin(number), content: found }));
             }
         }
         Ok(None)
     }
 
-    pub fn places(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<(u32, u32)>, Failure> {
+    pub fn places(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<Seat>, Failure> {
         let mut places = Vec::new();
         for (number, part) in self.parts.iter().enumerate() {
-            places.extend(part.opened.texts.hashes.find(io, content.bytes())?.map(|found| (thin(number), found)));
+            places.extend(
+                part.opened
+                    .texts
+                    .hashes
+                    .find(io, content.bytes())?
+                    .map(|found| Seat { part: thin(number), content: found }),
+            );
         }
         Ok(places)
     }

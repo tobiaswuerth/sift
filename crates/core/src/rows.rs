@@ -45,13 +45,17 @@ impl RowSet {
     }
 
     pub fn insert(&mut self, row: u32) {
-        if row < self.rows {
-            self.words.get_mut(at(row / 64)).into_iter().for_each(|word| *word |= 1 << (row % 64));
+        if row < self.rows
+            && let Some(word) = self.words.get_mut(at(row / 64))
+        {
+            *word |= 1 << (row % 64);
         }
     }
 
     pub fn remove(&mut self, row: u32) {
-        self.words.get_mut(at(row / 64)).into_iter().for_each(|word| *word &= !(1 << (row % 64)));
+        if let Some(word) = self.words.get_mut(at(row / 64)) {
+            *word &= !(1 << (row % 64));
+        }
     }
 
     #[must_use]

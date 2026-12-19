@@ -93,20 +93,19 @@ fn atoms(converted: &Converted, policy: Policy) -> Vec<Atom> {
         let start = converted.start(block.first_line);
         let end = converted.start(block.last_line.saturating_add(1));
         let text = converted.text().get(start..end).unwrap_or_default();
-        let from = atoms.len();
-        split(text, start, policy, &mut atoms);
-        let opens = matches!(block.kind, Kind::Heading(_));
-        atoms.get_mut(from).into_iter().for_each(|first| first.opens = opens);
+        let heading = matches!(block.kind, Kind::Heading(_));
+        let split = split(text, start, policy).into_iter().zip(0_u32..);
+        atoms.extend(split.map(|(atom, number)| Atom { opens: heading && number == 0, ..atom }));
     }
     atoms
 }
 
-fn split(text: &str, base: usize, policy: Policy, atoms: &mut Vec<Atom>) {
+fn split(text: &str, base: usize, policy: Policy) -> Vec<Atom> {
     let words = words::count(text);
     if words <= policy.most {
-        atoms.push(Atom { start: base, words, opens: false });
-        return;
+        return vec![Atom { start: base, words, opens: false }];
     }
+    let mut atoms = Vec::new();
     for words::Sentence { offset, text: sentence } in words::sentences(text) {
         let counted = words::count(sentence);
         if counted <= policy.most {
@@ -122,4 +121,5 @@ fn split(text: &str, base: usize, policy: Policy, atoms: &mut Vec<Atom>) {
             });
         }
     }
+    atoms
 }

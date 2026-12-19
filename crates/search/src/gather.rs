@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::Arc;
 
 use sift_core::filter::Filter;
@@ -12,7 +13,7 @@ use sift_index::best::{Wanted, best};
 use sift_index::collection::Collection;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_index::words::List;
-use sift_sched::pool::{Job, Pool};
+use sift_sched::pool::{Job, Lost, Pool};
 use sift_store::failure::Failure;
 
 use crate::answer::Scope;
@@ -162,14 +163,14 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> ByWords {
     for (portion, lists) in places.into_iter().zip(asked.pool.urgent(deadline, loading)) {
         let site = portion.site;
         match lists {
-            Some(Ok(lists)) => {
+            Ok(Ok(lists)) => {
                 words.barred.insert(site, Arc::clone(&lists.barred));
-                let opened = |gathered: &mut Gathered| gathered.open = gathered.open.saturating_add(lists.open);
-                words.found.get_mut(site.phrasing).into_iter().for_each(opened);
+                open(&mut words, site.phrasing, lists.open);
                 loaded.push(Fetched { portion, lists });
             }
-            Some(Err(Failure::Late(_))) | None => late(&mut words, site.phrasing),
-            Some(Err(failure)) => note_fault(asked, &mut words, site.scope, &failure),
+            Ok(Err(Failure::Late(_))) | Err(Lost::Late) => late(&mut words, site.phrasing),
+            Ok(Err(failure)) => note_fault(asked, &mut words, site.scope, &failure),
+            Err(broke) => note_fault(asked, &mut words, site.scope, &broke),
         }
     }
     let rarities = rarities(queries, &loaded);
@@ -181,13 +182,19 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> ByWords {
     words
 }
 
-fn late(words: &mut ByWords, phrasing: usize) {
-    words.found.get_mut(phrasing).into_iter().for_each(|gathered| gathered.whole = false);
+fn open(words: &mut ByWords, phrasing: usize, rows: u64) {
+    let Some(gathered) = words.found.get_mut(phrasing) else { return };
+    gathered.open = gathered.open.saturating_add(rows);
 }
 
-fn note_fault(asked: &Asked<'_>, words: &mut ByWords, scope: u32, failure: &Failure) {
+fn late(words: &mut ByWords, phrasing: usize) {
+    let Some(gathered) = words.found.get_mut(phrasing) else { return };
+    gathered.whole = false;
+}
+
+fn note_fault(asked: &Asked<'_>, words: &mut ByWords, scope: u32, why: &dyn fmt::Display) {
     let name = asked.held.get(at(scope)).map_or("a collection", |held| held.name.as_str());
-    let note = format!("{name} was left out: {failure}");
+    let note = format!("{name} was left out: {why}");
     if !words.faults.contains(&note) {
         words.faults.push(note);
     }
@@ -245,10 +252,10 @@ fn scoring_job(
     })
 }
 
-fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Option<Result<Checked, Failure>>) {
+fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Result<Result<Checked, Failure>, Lost>) {
     let Some(gathered) = words.found.get_mut(site.phrasing) else { return };
     match scored {
-        Some(Ok(scored)) => {
+        Ok(Ok(scored)) => {
             gathered.whole &= scored.whole;
             let rows = scored.found.into_iter();
             gathered.candidates.extend(rows.map(|row| Candidate {
@@ -258,8 +265,9 @@ fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Option<Res
                 row: row.row,
             }));
         }
-        Some(Err(Failure::Late(_))) | None => gathered.whole = false,
-        Some(Err(failure)) => note_fault(asked, words, site.scope, &failure),
+        Ok(Err(Failure::Late(_))) | Err(Lost::Late) => gathered.whole = false,
+        Ok(Err(failure)) => note_fault(asked, words, site.scope, &failure),
+        Err(broke) => note_fault(asked, words, site.scope, &broke),
     }
 }
 

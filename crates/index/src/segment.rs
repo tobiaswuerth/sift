@@ -13,7 +13,7 @@ use crate::text::TextWriter;
 pub struct Cut {
     pub place: Place,
     pub key: [u8; 16],
-    pub terms: Vec<(String, u8)>,
+    pub terms: Vec<Weighted>,
 }
 
 pub struct Derived {
@@ -37,11 +37,7 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<u
         let content = texts.count();
         texts.add(&draft.hash, &draft.converted, &draft.fields)?;
         hashes.push((draft.hash, content));
-        let placed = |cut: Cut| Row {
-            place: Place { content, ..cut.place },
-            key: cut.key,
-            terms: cut.terms.into_iter().map(|(term, impact)| Weighted { text: term, impact }).collect(),
-        };
+        let placed = |cut: Cut| Row { place: Place { content, ..cut.place }, key: cut.key, terms: cut.terms };
         rows.extend(draft.cuts.into_iter().map(placed));
     }
     hashes.sort_unstable();

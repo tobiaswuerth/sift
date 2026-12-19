@@ -7,7 +7,6 @@ use sift_engine::door::{self, Door};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
-use sift_sched::pool::rest;
 
 use crate::http::exchange::{Post, Posted};
 use crate::http::post::post;
@@ -54,7 +53,7 @@ impl Caller {
                     "the engine of {folder} did not open its door: run `sift serve` to see why"
                 )));
             }
-            rest(DOOR_POLL);
+            self.home.clock.rest(DOOR_POLL);
         }
     }
 

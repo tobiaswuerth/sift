@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use sift_store::failure::Failure;
 use sift_store::files::Files;
+use sift_sync::report::Skipped;
 use sift_sync::source::{Listed, Listing, Source};
 use sift_sync::{Report, sync};
 use sift_testkit::kit::Kit;
@@ -79,7 +80,7 @@ fn a_folder_that_cannot_be_listed_is_named_and_what_it_held_is_kept() -> Tested 
     assert_eq!(kit.sync()?.added, 3);
     kit.tree.refuse("bad", true);
     let report = kit.sync()?;
-    assert_eq!(report.failed, [("bad".to_owned(), "bad: access is denied".to_owned())]);
+    assert_eq!(report.failed, [Skipped { path: "bad".to_owned(), reason: "bad: access is denied".to_owned() }]);
     assert_eq!((report.removed, report.unchanged), (0, 1));
     assert_eq!(kit.collection.snapshot().manifest().documents, 3);
     Ok(())
@@ -156,7 +157,10 @@ fn files_and_records_with_the_same_text_are_indexed_once_and_both_kept() -> Test
 fn a_file_over_64_mib_is_named_as_failed_and_not_indexed() -> Tested {
     let kit = Kit::new()?;
     let report = sync(&kit.pool, &kit.collection, Arc::new(Huge), plan(3, Duration::from_secs(60)))?;
-    assert_eq!(report.failed, [("huge.txt".to_owned(), "is larger than 64 MiB: split the file".to_owned())]);
+    assert_eq!(
+        report.failed,
+        [Skipped { path: "huge.txt".to_owned(), reason: "is larger than 64 MiB: split the file".to_owned() }]
+    );
     assert_eq!((report.added, report.failures), (0, 1));
     assert_eq!(kit.collection.snapshot().manifest().documents, 0);
     Ok(())
@@ -167,7 +171,7 @@ fn a_record_line_over_64_mib_is_named_as_failed() -> Tested {
     let kit = Kit::new()?;
     let report = sync(&kit.pool, &kit.collection, Arc::new(Endless), plan(3, Duration::from_secs(60)))?;
     let reason = "holds a line longer than 64 MiB: split it";
-    assert_eq!(report.failed, [("endless.jsonl".to_owned(), reason.to_owned())]);
+    assert_eq!(report.failed, [Skipped { path: "endless.jsonl".to_owned(), reason: reason.to_owned() }]);
     Ok(())
 }
 
@@ -198,8 +202,8 @@ fn a_records_file_over_the_first_read_is_read_in_parts_with_true_line_numbers() 
     let report = kit.sync()?;
     assert_eq!((report.added, report.failures), (499, 1));
     let failed = report.failed.first().ok_or("one failure")?;
-    assert_eq!(failed.0, "many.jsonl");
-    assert!(failed.1.starts_with("line 450 is not JSON: "), "{}", failed.1);
+    assert_eq!(failed.path, "many.jsonl");
+    assert!(failed.reason.starts_with("line 450 is not JSON: "), "{}", failed.reason);
     Ok(())
 }
 
@@ -211,7 +215,10 @@ fn a_records_file_that_cannot_be_read_is_named_and_its_records_are_kept() -> Tes
     kit.tree.touch("rows.jsonl");
     kit.tree.refuse("rows.jsonl", true);
     let report = kit.sync()?;
-    assert_eq!(report.failed, [("rows.jsonl".to_owned(), "rows.jsonl: access is denied".to_owned())]);
+    assert_eq!(
+        report.failed,
+        [Skipped { path: "rows.jsonl".to_owned(), reason: "rows.jsonl: access is denied".to_owned() }]
+    );
     assert_eq!((report.removed, kit.collection.snapshot().manifest().documents), (0, 1));
     Ok(())
 }

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use sift_core::num::at;
 use sift_core::query::Query;
 use sift_encode::{Ranker, WorkerFault, scores};
-use sift_sched::pool::Job;
+use sift_sched::pool::{Job, Lost};
 use sift_store::failure::Failure;
 
 use crate::answer::{LATE, Offer};
@@ -24,6 +24,16 @@ enum Unranked {
     Model(WorkerFault),
     Store(Failure),
     Late,
+    Broke(String),
+}
+
+impl From<Lost> for Unranked {
+    fn from(lost: Lost) -> Self {
+        match lost {
+            Lost::Late => Self::Late,
+            Lost::Broke(why) => Self::Broke(why),
+        }
+    }
 }
 
 impl fmt::Display for Unranked {
@@ -32,6 +42,7 @@ impl fmt::Display for Unranked {
             Self::Model(fault) => fault.fmt(f),
             Self::Store(failure) => failure.fmt(f),
             Self::Late => f.write_str(LATE),
+            Self::Broke(why) => write!(f, "the pairing broke off: {why}"),
         }
     }
 }
@@ -88,7 +99,7 @@ fn scored(
     }
     let mut pairs: Vec<Vec<u32>> = Vec::new();
     for paired in asked.pool.urgent(asked.deadline, pairing) {
-        pairs.push(paired.ok_or(Unranked::Late)??);
+        pairs.push(paired.map_err(Unranked::from)??);
     }
     let mut scores = scores(ranker.as_ref(), pairs, asked.urgency())?.into_iter();
     Ok(lists.iter().map(|list| scores.by_ref().take(list.len().min(depth)).collect()).collect())

@@ -5,11 +5,12 @@ use serde_json::map::Entry;
 use serde_json::{Map, Value};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
-use sift_engine::reply::{Described, Detail, Documents, Field, ModelStatus, Reply, Status, SyncPhase, Synced};
+use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, SyncPhase, Synced};
 use sift_sched::chain::{StageReport, Tally};
-use sift_search::answer::{Answer, Hit, Lines};
+use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_sync::WORD_STAGES;
 use sift_sync::meaning::MEANING_STAGES;
+use sift_sync::report::Skipped;
 
 use crate::wire::bodies::{
     AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody, HitBody, LinesBody,
@@ -82,7 +83,7 @@ fn answered(answer: &Answer) -> AnswerBody {
         text: hit.text.clone(),
     };
     let absent =
-        answer.absent.iter().map(|(word, near)| (word.clone(), near.clone().map_or(Value::Null, Value::String)));
+        answer.absent.iter().map(|each| (each.word.clone(), each.nearest.clone().map_or(Value::Null, Value::String)));
     let omitted = OmittedBody { size: answer.left_out.clone(), more: answer.more };
     let listed = !omitted.size.is_empty() || omitted.more > 0;
     AnswerBody {
@@ -102,9 +103,10 @@ fn answer(body: AnswerBody) -> Answer {
         text: hit.text,
         copies: hit.copies,
     };
+    let missing = |(word, near): (String, Value)| Missing { word, nearest: near.as_str().map(str::to_owned) };
     let omitted = body.omitted.unwrap_or_default();
     Answer {
-        absent: body.absent.into_iter().map(|(word, near)| (word, near.as_str().map(str::to_owned))).collect(),
+        absent: body.absent.into_iter().map(missing).collect(),
         hits: body.hits.into_iter().map(hit).collect(),
         left_out: omitted.size,
         more: omitted.more,
@@ -120,10 +122,8 @@ fn read(documents: &Documents) -> DocumentsBody {
         rest: lines.rest.clone(),
         fields: fielded(&lines.fields),
     };
-    let unread = documents
-        .failed
-        .iter()
-        .map(|(pointer, reason)| UnreadBody { pointer: pointer.clone(), reason: reason.clone() });
+    let unread =
+        documents.failed.iter().map(|each| UnreadBody { pointer: each.pointer.clone(), reason: each.reason.clone() });
     DocumentsBody {
         documents: documents.read.iter().map(lines).collect(),
         omitted: documents.left_out.clone(),
@@ -137,7 +137,7 @@ fn documents(body: DocumentsBody) -> Documents {
     Documents {
         read: body.documents.into_iter().map(lines).collect(),
         left_out: body.omitted,
-        failed: body.failed.into_iter().map(|unread| (unread.pointer, unread.reason)).collect(),
+        failed: body.failed.into_iter().map(|each| Missed { pointer: each.pointer, reason: each.reason }).collect(),
     }
 }
 
@@ -186,7 +186,7 @@ fn state_of(synced: &Synced) -> &'static str {
 }
 
 fn reported(synced: &Synced) -> SyncReportBody {
-    let skipped = synced.failed.iter().map(|(path, reason)| SkippedBody { path: path.clone(), reason: reason.clone() });
+    let skipped = synced.failed.iter().map(|each| SkippedBody { path: each.path.clone(), reason: each.reason.clone() });
     SyncReportBody {
         name: synced.name.clone(),
         state: state_of(synced).to_owned(),
@@ -216,7 +216,7 @@ fn synced(body: SyncReportBody) -> Synced {
         skipped: body.skipped,
         passages: body.passages,
         encoded: body.encoded,
-        failed: body.failed.into_iter().map(|skipped| (skipped.path, skipped.reason)).collect(),
+        failed: body.failed.into_iter().map(|each| Skipped { path: each.path, reason: each.reason }).collect(),
         failures: body.failures,
         fault: body.fault,
         elapsed_ms: body.elapsed_ms,

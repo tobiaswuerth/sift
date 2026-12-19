@@ -38,6 +38,11 @@ impl Memory {
     }
 
     #[must_use]
+    pub fn crashed(&self) -> bool {
+        locked(&self.state).crashed
+    }
+
+    #[must_use]
     pub fn reads(&self) -> u64 {
         locked(&self.state).reads
     }

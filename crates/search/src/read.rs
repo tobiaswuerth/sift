@@ -58,7 +58,7 @@ pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Dead
     let entry = held(&snapshot, scope.collection.io(deadline), wished.path)?;
     let path = entry.as_ref().map_or(wished.path, |entry| entry.path.as_str());
     if let Some(State::Failed { reason, .. }) = entry.as_ref().map(|entry| &entry.state) {
-        return Err(Refusal::Unread(format!("{}/{path}", wished.name), reason.clone()));
+        return Err(Refusal::Unread { pointer: format!("{}/{path}", wished.name), reason: reason.clone() });
     }
     let hash = entry.as_ref().and_then(|entry| entry.state.content());
     let io = scope.collection.io(deadline);
@@ -66,7 +66,7 @@ pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Dead
         Some(hash) => snapshot.place(io, hash)?,
         None => None,
     };
-    let located = placed.and_then(|(part, number)| Some((snapshot.parts().get(at(part))?, number)));
+    let located = placed.and_then(|seat| Some((snapshot.parts().get(at(seat.part))?, seat.content)));
     let (part, number) = located.ok_or_else(unknown)?;
     let texts = &part.opened.texts;
     let content = texts.content(io, number)?.ok_or_else(unknown)?;

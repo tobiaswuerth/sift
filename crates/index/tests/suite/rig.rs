@@ -14,7 +14,7 @@ use sift_index::segment::{Derived, built};
 use sift_index::texts::Texts;
 use sift_index::words::Words;
 use sift_store::cache::Cache;
-use sift_store::container::{Container, packed};
+use sift_store::container::{Container, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{Segment, lex_name, text_name};
@@ -76,8 +76,7 @@ impl Rig {
     }
 
     pub(crate) fn written(&self, path: &str, sections: &[(String, Vec<u8>)]) -> Result<(), Failure> {
-        let borrowed: Vec<(&str, &[u8])> =
-            sections.iter().map(|(tag, bytes)| (tag.as_str(), bytes.as_slice())).collect();
+        let borrowed: Vec<Tagged<'_>> = sections.iter().map(|(tag, bytes)| Tagged { tag, bytes }).collect();
         self.files.write(Path::new(path), &packed(&borrowed))
     }
 

@@ -19,10 +19,14 @@ fn a_sync_keeps_the_first_hundred_failures_by_path_and_counts_all() -> Tested {
     let report = kit.sync()?;
     assert_eq!(report.failures, 150);
     assert_eq!(report.failed.len(), 100);
-    let paths: Vec<&str> = report.failed.iter().map(|(path, _)| path.as_str()).collect();
+    let paths: Vec<&str> = report.failed.iter().map(|skipped| skipped.path.as_str()).collect();
     let expected: Vec<String> = (0..100).map(|number| format!("bad/b{number:03}.txt")).collect();
     assert_eq!(paths, expected);
-    assert!(report.failed.iter().all(|(_, reason)| reason.contains("access is denied")), "{:?}", report.failed.first());
+    assert!(
+        report.failed.iter().all(|skipped| skipped.reason.contains("access is denied")),
+        "{:?}",
+        report.failed.first()
+    );
     assert_eq!(report.added, 1);
     Ok(())
 }
@@ -46,7 +50,7 @@ fn the_kept_failures_are_the_first_by_path_whatever_the_order_they_happen_in() -
     let mut sorted = report.failed.clone();
     sorted.sort();
     assert_eq!(report.failed, sorted);
-    assert_eq!(report.failed.first().map(|(path, _)| path.as_str()), Some("bad/b000.txt"));
-    assert_eq!(report.failed.last().map(|(path, _)| path.as_str()), Some("bad/b099.txt"));
+    assert_eq!(report.failed.first().map(|skipped| skipped.path.as_str()), Some("bad/b000.txt"));
+    assert_eq!(report.failed.last().map(|skipped| skipped.path.as_str()), Some("bad/b099.txt"));
     Ok(())
 }

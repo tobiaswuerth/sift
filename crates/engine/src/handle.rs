@@ -16,7 +16,7 @@ use crate::engine::Engine;
 use crate::far::{self, Distant, merged};
 use crate::fault::Fault;
 use crate::jobs::Order;
-use crate::reply::{Described, Detail, Documents, Status, Synced};
+use crate::reply::{Described, Detail, Documents, Missed, Status, Synced};
 use crate::setup::{Scoped, Setup};
 
 const FAR_SLACK: Duration = Duration::from_secs(2);
@@ -86,7 +86,7 @@ impl Handling<'_> {
                     budget = budget.saturating_sub(lines.at.len() + lines.text.len());
                     documents.read.push(lines);
                 }
-                Err(fault) => documents.failed.push((pointer.clone(), fault.to_string())),
+                Err(fault) => documents.failed.push(Missed { pointer: pointer.clone(), reason: fault.to_string() }),
             }
         }
         Ok(documents)
