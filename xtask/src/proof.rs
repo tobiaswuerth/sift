@@ -63,7 +63,13 @@ pub fn arguments(selection: &Selection) -> Vec<String> {
 #[must_use]
 pub fn cargo_mutants(root: &Path, selection: &Selection) -> Option<i32> {
     let mut command = Command::new("cargo");
-    command.current_dir(root).args(arguments(selection)).status().ok().and_then(|status| status.code())
+    command
+        .current_dir(root)
+        .env_remove("CARGO_TARGET_DIR")
+        .args(arguments(selection))
+        .status()
+        .ok()
+        .and_then(|status| status.code())
 }
 
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
@@ -105,11 +111,17 @@ struct Survivors {
     unexcused: usize,
 }
 
-fn survivors(tool: &Tool<'_>, expected: &mut Vec<Expected<'_>>, say: &mut dyn FnMut(&str)) -> Survivors {
+fn survivors(
+    tool: &Tool<'_>,
+    chosen: &[&Known],
+    expected: &mut Vec<Expected<'_>>,
+    say: &mut dyn FnMut(&str),
+) -> Survivors {
     let mut count = Survivors { seen: 0, unexcused: 0 };
     for list in LISTS {
         let listed = fs::read_to_string(tool.root.join(REPORT).join(list)).unwrap_or_default();
-        let left: Vec<&str> = listed.lines().filter(|line| !excused::taken(expected, line)).collect();
+        let ours = listed.lines().filter(|line| in_chosen(chosen, line));
+        let left: Vec<&str> = ours.filter(|line| !excused::taken(expected, line)).collect();
         for line in left.iter().take(SHOWN) {
             say(line);
         }
@@ -117,6 +129,16 @@ fn survivors(tool: &Tool<'_>, expected: &mut Vec<Expected<'_>>, say: &mut dyn Fn
         count.unexcused = count.unexcused.saturating_add(left.len());
     }
     count
+}
+
+fn in_chosen(chosen: &[&Known], line: &str) -> bool {
+    let Some((place, _)) = line.split_once(": ") else { return true };
+    let mut parts = place.rsplitn(3, ':');
+    let (Some(_), Some(number), Some(path)) = (parts.next(), parts.next(), parts.next()) else { return true };
+    let Ok(number) = number.parse::<usize>() else { return true };
+    let path = path.replace('\\', "/");
+    let index = number.saturating_sub(1);
+    chosen.iter().any(|one| one.path == path && one.lines.contains(&index))
 }
 
 enum Verdict {
@@ -140,7 +162,7 @@ fn mutated(tool: &Tool<'_>, chosen: &[&Known], say: &mut dyn FnMut(&str)) -> boo
     let mut expected = excused::expected(chosen, tool.excused);
     let count = match verdict((tool.mutate)(tool.root, &selection(chosen)), say) {
         Verdict::Caught => None,
-        Verdict::Survived => Some(survivors(tool, &mut expected, say)),
+        Verdict::Survived => Some(survivors(tool, chosen, &mut expected, say)),
         Verdict::Broken => return false,
     };
     let unexplained = count.is_some_and(|count| count.seen == 0 || count.unexcused > 0);
@@ -221,8 +243,12 @@ pub fn platform_mutants(tool: &Tool<'_>, target: Platform, say: &mut dyn FnMut(&
         return false;
     }
     let Some(known) = surveyed(tool.root, say) else { return false };
-    if unadopted(tool.root, &known, say) {
-        return false;
+    for package in ledger::packages(&known) {
+        let involved = known.iter().any(|one| one.package == package && one.platform == target);
+        if involved && !ledger::adopted(tool.root, package) {
+            say(&format!("{package} {UNADOPTED}"));
+            return false;
+        }
     }
     let Some(candidates) = readable(ledger::waiting(tool.root, &known, Column::Mutants), say) else { return false };
     let chosen: Vec<&Known> = candidates.into_iter().filter(|one| one.platform == target).collect();

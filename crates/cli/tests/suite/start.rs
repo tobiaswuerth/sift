@@ -50,7 +50,8 @@ fn the_cuda_toolkit_folders_join_the_search_path_of_the_engine_or_are_refused() 
     let stopped = json(&set.env("CUDA_PATH", &toolkit).output()?)?;
     assert_eq!(at(&stopped, "/stopped"), serde_json::json!(text(&kit.home)));
     let mut broken = command(Some(&kit.home), &["serve", "--idle", "0"]);
-    let (code, said) = refused(&broken.env("CUDA_PATH", "a\"b").output()?);
+    let bad_path = if std::env::consts::OS == "windows" { "a\"b" } else { "a:b" };
+    let (code, said) = refused(&broken.env("CUDA_PATH", bad_path).output()?);
     assert_eq!(code, Some(1));
     assert!(said.starts_with("sift: path segment contains"), "{said}");
     Ok(())

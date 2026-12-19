@@ -52,7 +52,7 @@ pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
         return false;
     };
     let script = format!(
-        "{} && cd '{folder}' && {} && cargo clippy --workspace --all-targets --locked && cargo xtask gate tests && cargo xtask mutants unix",
+        "{} && cd '{folder}' && {} && cargo clippy --workspace --all-targets --locked && cargo xtask gate tests && cargo build --locked --package sift-infer --bin sift-model && cargo xtask mutants unix",
         settled(&folder, linux.runtime),
         pinned()
     );

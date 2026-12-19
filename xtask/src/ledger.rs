@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use crate::seal::hashed;
@@ -17,6 +18,7 @@ pub struct Known {
     pub key: String,
     pub hash: String,
     pub platform: Platform,
+    pub lines: Range<usize>,
 }
 
 #[derive(Clone)]
@@ -65,6 +67,7 @@ pub fn known(parsed: &[Parsed<'_>]) -> Vec<Known> {
                 key: keyed.key,
                 hash,
                 platform: keyed.function.platform(),
+                lines: keyed.function.lines().unwrap_or(0..0),
             });
         }
     }

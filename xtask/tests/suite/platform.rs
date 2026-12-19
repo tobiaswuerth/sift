@@ -10,10 +10,11 @@ use xtask::syntax::{self, Platform};
 use xtask::{ledger, sources};
 
 use crate::proof::project;
-use crate::{Heard, Tested, fail, heard, put};
+use crate::{Heard, Tested, fail, heard, pass, put};
 
 const WRONG_HOST: &str = "mutants for one platform run on a host of that platform: the Linux-only ones run in WSL";
-const CODE: &str = "#[cfg(unix)]\nfn on_unix() {}\n#[cfg(not(windows))]\nfn not_windows() {}\n#[cfg(windows)]\nfn on_windows() {}\n#[cfg(not(unix))]\nfn not_unix() {}\n#[cfg(feature = \"odd\")]\nfn odd() {}\n#[must_use]\nfn plain() {}\n#[must_use]\n#[cfg(unix)]\nfn later() {}\nfn bare() {}\n";
+const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
+const CODE: &str = "#[cfg(unix)]\nfn on_unix() {}\n#[cfg(not(windows))]\nfn not_windows() {}\n#[cfg(windows)]\nfn on_windows() {}\n#[cfg(not(unix))]\nfn not_unix() {}\n#[cfg(feature = \"odd\")]\nfn odd() {}\n#[must_use]\nfn plain() {}\n#[must_use]\n#[cfg(unix)]\nfn later() {}\nfn bare() {}\n#[cfg(windows)]\nimpl Thing { fn born_on_windows() {} }\nimpl Thing { fn born_everywhere() {} }\n#[cfg(unix)]\nmod hidden { fn nested() {} }\n#[cfg(unix)]\ntrait Hidden { fn promised() {} }\n";
 const BOTH: &str = "#[cfg(unix)]\nfn only_unix() {}\n#[cfg(windows)]\nfn only_windows() {}\nfn both() {}\n";
 const BOTH_CHANGED: &str =
     "#[cfg(unix)]\nfn only_unix() {}\n#[cfg(windows)]\nfn only_windows() {}\nfn both() { let _ = 1; }\n";
@@ -56,13 +57,17 @@ fn platforms_name_the_system_a_function_is_built_on() -> Tested {
     found.sort_by(|one, other| one.0.cmp(other.0));
     let wanted = [
         ("bare", Platform::Any),
+        ("born_everywhere", Platform::Any),
+        ("born_on_windows", Platform::Windows),
         ("later", Platform::Unix),
+        ("nested", Platform::Unix),
         ("not_unix", Platform::Windows),
         ("not_windows", Platform::Unix),
         ("odd", Platform::Any),
         ("on_unix", Platform::Unix),
         ("on_windows", Platform::Windows),
         ("plain", Platform::Any),
+        ("promised", Platform::Unix),
     ];
     assert_eq!(found, wanted);
     Ok(())
@@ -117,6 +122,12 @@ fn one_platform_mutants_settle_only_inherited_functions_of_that_platform() -> Te
     };
     let tool = Tool { root, mutate: &caught, excused: &[] };
     assert_eq!(heard(|say| proof::platform_mutants(&tool, other, say)), fail(&[WRONG_HOST]));
+    let unadopted = format!("crates/one {UNADOPTED}");
+    let fresh = tempdir()?;
+    let (cfg, name) = if host == Platform::Windows { ("windows", "only_windows") } else { ("unix", "only_unix") };
+    project(fresh.path(), &format!("#[cfg({cfg})]\nfn {name}() {{}}\n"))?;
+    let fresh_tool = Tool { root: fresh.path(), mutate: &caught, excused: &[] };
+    assert_eq!(heard(|say| proof::platform_mutants(&fresh_tool, host, say)), fail(&[unadopted.as_str()]));
     assert!(heard(|say| proof::platform_mutants(&tool, host, say)).green);
     let first = seen.borrow().clone();
     assert!(first.contains(host_name), "{first}");
@@ -155,6 +166,46 @@ fn changed_platform_functions_are_mutated_by_their_platform_command() -> Tested 
 }
 
 #[test]
+fn survivors_outside_the_chosen_functions_are_ignored() -> Tested {
+    let host = Platform::host();
+    let (host_name, other_name) = host_names();
+    let (host_line, other_line) = if host == Platform::Windows { (4, 2) } else { (2, 4) };
+    let outside = format!("crates/one/src/lib.rs:{other_line}:1: replace {other_name} with 1\n");
+    let folder = tempdir()?;
+    project(folder.path(), BOTH)?;
+    assert!(adopted(folder.path()).green);
+    let ignored = |base: &Path, _: &Selection| -> Option<i32> {
+        if crate::put(base, "target/mutants.out/missed.txt", &outside).is_err() {
+            return None;
+        }
+        Some(2)
+    };
+    let tool = Tool { root: folder.path(), mutate: &ignored, excused: &[] };
+    assert_eq!(heard(|say| proof::platform_mutants(&tool, host, say)), pass(&["1 functions are mutated"]));
+    let done = ledger_text(folder.path())?;
+    assert!(!row(&done, host_name).starts_with('~'));
+    let inside = format!("crates/one/src/lib.rs:{host_line}:1: replace {host_name} with 1\n");
+    let folder2 = tempdir()?;
+    project(folder2.path(), BOTH)?;
+    assert!(adopted(folder2.path()).green);
+    let shown = |base: &Path, _: &Selection| -> Option<i32> {
+        if crate::put(base, "target/mutants.out/missed.txt", &inside).is_err() {
+            return None;
+        }
+        Some(2)
+    };
+    let second_tool = Tool { root: folder2.path(), mutate: &shown, excused: &[] };
+    let failed = heard(|say| proof::platform_mutants(&second_tool, host, say));
+    let wanted = [
+        "1 functions are mutated".to_owned(),
+        inside.trim().to_owned(),
+        "mutants survived: add the test that tells each from the original".to_owned(),
+    ];
+    assert_eq!(failed.said, wanted);
+    Ok(())
+}
+
+#[test]
 fn the_mutants_command_takes_a_platform_word_and_refuses_another() -> Tested {
     let gate = Gate { full: &[], bar: &[] };
     let host = if std::env::consts::OS == "windows" { "windows" } else { "unix" };
@@ -166,7 +217,7 @@ fn the_mutants_command_takes_a_platform_word_and_refuses_another() -> Tested {
         heard(|say| commands::run(&owned, base, &gate, say))
     };
     project(root, "fn alpha() {}\n")?;
-    assert!(!call(&["mutants", host], root).green);
+    assert!(call(&["mutants", host], root).green);
     assert!(call(&["adopt", "crates/one"], root).green);
     assert!(call(&["mutants", host], root).green);
     assert_eq!(call(&["mutants", other], root), fail(&[WRONG_HOST]));

@@ -17,7 +17,9 @@ impl Outcome {
 fn printed(outcome: Outcome) -> Result<bool, Box<dyn Error>> {
     let Outcome { text, whole } = outcome;
     if !text.is_empty() {
-        writeln!(std::io::stdout(), "{text}")?;
+        let mut out = std::io::stdout();
+        writeln!(out, "{text}")?;
+        out.flush()?;
     }
     Ok(whole)
 }

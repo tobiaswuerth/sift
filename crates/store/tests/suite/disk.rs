@@ -46,6 +46,21 @@ fn a_file_written_is_read_back_listed_renamed_linked_and_removed() -> Tested {
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn created_files_and_folders_are_private_to_their_owner() -> Tested {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir()?;
+    let (disk, _) = disk();
+    let path = folder.path().join("private/one.bin");
+    disk.write(&path, b"data")?;
+    let mode = |at: &Path| -> std::io::Result<u32> { Ok(fs::metadata(at)?.permissions().mode() & 0o777) };
+    assert_eq!(mode(&path)?, 0o600);
+    assert_eq!(mode(&folder.path().join("private"))?, 0o700);
+    Ok(())
+}
+
 #[test]
 fn a_read_that_is_late_short_or_refused_says_which() -> Tested {
     let folder = tempfile::tempdir()?;

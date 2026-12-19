@@ -55,6 +55,22 @@ pub(crate) fn binary() -> PathBuf {
     packaged.unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_sift")))
 }
 
+pub(crate) fn worker() -> Result<PathBuf, Box<dyn Error>> {
+    let path = binary().with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
+    if path.is_file() {
+        return Ok(path);
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let status = Command::new("cargo")
+        .args(["build", "--locked", "--package", "sift-infer", "--bin", "sift-model"])
+        .current_dir(root)
+        .status()?;
+    if !status.success() {
+        return Err("sift-model could not be built for the model tests: build the infer package".into());
+    }
+    Ok(path)
+}
+
 pub(crate) fn sandbox() -> Result<Sandbox, std::io::Error> {
     let folder = tempfile::tempdir()?;
     let root = folder.path().to_owned();

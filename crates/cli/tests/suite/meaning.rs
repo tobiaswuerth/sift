@@ -3,9 +3,10 @@ use std::fs;
 use serde_json::json;
 use sift_testkit::tiny::{Pooled, TinyModel, write};
 
-use crate::common::{Sandbox, Tested, at, hits, json, refused, sandbox, sift, text};
+use crate::common::{Sandbox, Tested, at, hits, json, refused, sandbox, sift, text, worker};
 
 fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>> {
+    worker()?;
     let kit = sandbox()?;
     let model = kit.root.join("model");
     write(&model, TinyModel::Qwen3, Pooled::Last)?;
@@ -79,6 +80,7 @@ fn a_sync_that_waits_for_words_only_still_finds_by_words() -> Tested {
 }
 
 fn ranking(kit: &Sandbox) -> Result<String, Box<dyn std::error::Error>> {
+    worker()?;
     let folder = kit.root.join("ranker");
     write(&folder, TinyModel::Ranker, Pooled::Last)?;
     Ok(text(&folder))

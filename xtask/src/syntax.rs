@@ -64,6 +64,7 @@ pub struct Function<'a> {
     pub attributes: &'a [Attribute],
     pub signature: &'a Signature,
     pub block: Option<&'a Block>,
+    pub context: Platform,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,16 +140,21 @@ impl Function<'_> {
 
     #[must_use]
     pub fn platform(&self) -> Platform {
-        for attribute in self.attributes.iter().filter(|attribute| attribute.path().is_ident("cfg")) {
-            let Meta::List(list) = &attribute.meta else { continue };
-            match dense(&tokens(&list.tokens)).as_str() {
-                "unix" | "not(windows)" => return Platform::Unix,
-                "windows" | "not(unix)" => return Platform::Windows,
-                _ => {}
-            }
-        }
-        Platform::Any
+        let own = stated(self.attributes);
+        if own == Platform::Any { self.context } else { own }
     }
+}
+
+fn stated(attributes: &[Attribute]) -> Platform {
+    for attribute in attributes.iter().filter(|attribute| attribute.path().is_ident("cfg")) {
+        let Meta::List(list) = &attribute.meta else { continue };
+        match dense(&tokens(&list.tokens)).as_str() {
+            "unix" | "not(windows)" => return Platform::Unix,
+            "windows" | "not(unix)" => return Platform::Windows,
+            _ => {}
+        }
+    }
+    Platform::Any
 }
 
 struct Collector<'a> {
@@ -157,6 +163,7 @@ struct Collector<'a> {
     owner: String,
     given: bool,
     implemented: String,
+    context: Platform,
     found: Vec<Function<'a>>,
 }
 
@@ -164,7 +171,18 @@ impl<'a> Collector<'a> {
     fn keep(&mut self, attributes: &'a [Attribute], signature: &'a Signature, block: Option<&'a Block>) {
         let (path, module, owner) = (self.path, self.module.join("::"), self.owner.clone());
         let (given, implemented) = (self.given, self.implemented.clone());
-        self.found.push(Function { path, module, owner, given, implemented, attributes, signature, block });
+        let context = self.context;
+        self.found.push(Function { path, module, owner, given, implemented, attributes, signature, block, context });
+    }
+
+    fn restrict(&mut self, attributes: &'a [Attribute], inside: impl FnOnce(&mut Self)) {
+        let previous = self.context;
+        let own = stated(attributes);
+        if own != Platform::Any {
+            self.context = own;
+        }
+        inside(self);
+        self.context = previous;
     }
 }
 
@@ -176,7 +194,7 @@ fn owner_of(owner: &Type) -> String {
 impl<'a> Visit<'a> for Collector<'a> {
     fn visit_item_mod(&mut self, item: &'a ItemMod) {
         self.module.push(item.ident.to_string());
-        visit::visit_item_mod(self, item);
+        self.restrict(&item.attrs, |inside| visit::visit_item_mod(inside, item));
         self.module.pop();
     }
 
@@ -195,7 +213,7 @@ impl<'a> Visit<'a> for Collector<'a> {
         let promised = item.trait_.as_ref().and_then(|promise| promise.0.segments.last());
         let implemented = promised.map_or_else(String::new, |last| last.ident.to_string());
         let implemented = std::mem::replace(&mut self.implemented, implemented);
-        visit::visit_item_impl(self, item);
+        self.restrict(&item.attrs, |inside| visit::visit_item_impl(inside, item));
         self.owner = owner;
         self.given = given;
         self.implemented = implemented;
@@ -203,7 +221,7 @@ impl<'a> Visit<'a> for Collector<'a> {
 
     fn visit_item_trait(&mut self, item: &'a ItemTrait) {
         let owner = std::mem::replace(&mut self.owner, item.ident.to_string());
-        visit::visit_item_trait(self, item);
+        self.restrict(&item.attrs, |inside| visit::visit_item_trait(inside, item));
         self.owner = owner;
     }
 
@@ -226,6 +244,7 @@ pub fn functions<'a>(parsed: &'a Parsed<'a>) -> Vec<Function<'a>> {
         owner: String::new(),
         given: false,
         implemented: String::new(),
+        context: Platform::Any,
         found: Vec::new(),
     };
     collector.visit_file(&parsed.file);
