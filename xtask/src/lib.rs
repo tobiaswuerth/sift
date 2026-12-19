@@ -30,6 +30,7 @@ pub mod staged;
 pub mod proof;
 pub mod shapes;
 pub mod sizes;
+pub mod encoding;
 pub mod trials;
 pub mod structure;
 pub mod ratchet;

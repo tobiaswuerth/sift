@@ -31,6 +31,7 @@ mod seal;
 mod shapes;
 mod staged;
 mod sizes;
+mod encoding;
 mod sources;
 mod steps;
 mod structure;

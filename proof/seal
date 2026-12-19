@@ -8,7 +8,7 @@ a00b798b0de5fbba09c348dd8e34f2ae Cargo.toml
 951047896907ab2c27b48da4417205b9 hooks/commit-msg
 88979bc58e05407e20705f50f087c508 hooks/pre-commit
 b03f521fc93e8ab1dd348d1cea094a0b rust-toolchain.toml
-1eacf6514a6c7c60fa1e4cf100ebf7ee rustfmt.toml
+7a1f6599628b64e7295eb807e3b113a4 rustfmt.toml
 45bb59cb55bda6df09bee99c0ff6cc7a supply-chain/audits.toml
 e26229f318845d4813b585f3110b1e91 supply-chain/config.toml
 5690ea03d14635f2118938edeb834480 supply-chain/imports.lock
@@ -23,6 +23,7 @@ bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
 fe4ca963d05acc82d6794f5b54fbdc3b xtask/src/configs.rs
 c5a0ec94120a9c2d33cbea43d8e35818 xtask/src/docnames.rs
 c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
+4433a52d6260d8575d354ac79a7034dd xtask/src/encoding.rs
 6a37dd78dc694f97540e2eba399dce0c xtask/src/excused.rs
 96e8dbc6e132970823888c81d52e005a xtask/src/expectations.rs
 923d6f2bedae677c6babdced96d4c3d3 xtask/src/files.rs
@@ -32,7 +33,7 @@ c9fc3b1fe9bfc7d9bd0b0d88822347d3 xtask/src/hatches.rs
 c2a18d70a03aca0d96bce1b9ec90faa2 xtask/src/layers.rs
 83d64161f34110d6a032bbdcae35eedf xtask/src/ledger.rs
 75800d92bfdf344ca1a12dea66e36e74 xtask/src/levels.rs
-394ab8cf79ef666763e8f00bcd95c48c xtask/src/lib.rs
+fa61afe93fe722a789c493b51cb3adb1 xtask/src/lib.rs
 db97ac5244be384035a56a46b3288f8a xtask/src/linux.rs
 944c1e0e550e2a1ea8b0362c96eadb58 xtask/src/lookups.rs
 ca6580c591cfa1b8753e3922dbf5c6b4 xtask/src/main.rs
@@ -50,7 +51,7 @@ bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
 15ca68b0ba7413fe5654ff48b062da7e xtask/src/sources.rs
 706bb58458590ae57dbcd35845155993 xtask/src/staged.rs
 b8d10c4ed8afa876067aa3d91087d4fa xtask/src/steps.rs
-d2e6481c7f0bd47f015be81a464c3da2 xtask/src/structure.rs
+3e838e1f2d3e746147b078a32f282f5b xtask/src/structure.rs
 72b3e9ed401c1855266282a9efca3244 xtask/src/surfaces.rs
 246848ce924c8e626f1d3cdaede2ef9f xtask/src/syntax.rs
 d8542ea9749ecee8f6794a5379f4e54b xtask/src/tools.rs
@@ -66,6 +67,7 @@ bfac82de00c003b54a2c7478bca01229 xtask/tests/suite/complexity.rs
 c1db969abeb27fd230ba050c99b63003 xtask/tests/suite/debt.rs
 0fda2f9a9ee7437b78885b98325766fc xtask/tests/suite/docnames.rs
 84b11f03697d1b4a431a50995677e69b xtask/tests/suite/duplicates.rs
+cc787a01112e8517274ea4bb7ee23bc3 xtask/tests/suite/encoding.rs
 d7666b38c33bac6938b992d592ede67e xtask/tests/suite/excused.rs
 bfd7cbab1677c8e3a6e0cc8517b8d165 xtask/tests/suite/expectations.rs
 f4ebfdac09d8850dde106b380c64e7f5 xtask/tests/suite/fixture.rs
@@ -76,7 +78,7 @@ d485d7ad9443cac21b3eb771cb02ee28 xtask/tests/suite/layers.rs
 61ebfa9a54c11ba3f3934541fc70648b xtask/tests/suite/ledger.rs
 e816216f379064e617b5d6256dfca50d xtask/tests/suite/levels.rs
 f4dc305dcbbfe61aaf75a2ff14ab88b0 xtask/tests/suite/lookups.rs
-81d6d90ba7f7f504a43ac78c1ff0dff6 xtask/tests/suite/main.rs
+3347ee80240368ef75f0cefb4277f1b8 xtask/tests/suite/main.rs
 e0161212acc0d3c9c81a073d1cefcaec xtask/tests/suite/manifests.rs
 871667a4c1f77a638dcb5cca5a9f4902 xtask/tests/suite/methods.rs
 59942401eaed4657839025e404ac91d7 xtask/tests/suite/names.rs
