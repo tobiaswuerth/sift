@@ -119,12 +119,45 @@ one, and leave a file more consistent than you found it.
   that looked wrong beyond your task. A test that fails is reported with its cause found (which line gives which
   value), not as a question.
 
+## Working from the issues
+
+What is left to do is the open issues of the project's repository on GitHub, in milestones 0 to 10. An issue's
+title begins with its id (M2.05); its body gives the goal, the decided design, the tests to write first and when
+it is done, and names the issues it comes after.
+
+- **Order:** take an issue of the earliest milestone whose predecessors are closed. Issues without open
+  predecessors run side by side when they touch different crates.
+- **Roles:** the session that works an issue is the reviewer of this file: it alone records (`cargo xtask api`,
+  `sign`, `seal`, `adopt`, `prove`, `attest`), commits, pushes and merges. It hands an issue, or one part of it,
+  to a sub-agent in a worktree on the least model that does it well (the issue's tier label), checks what comes
+  back and rewrites what falls short. Sub-agents never commit.
+- **Landing:** one branch per issue, named by its id and cut from v4; one pull request into v4 that closes the
+  issue and says the scenarios, what changed, the commands run with their last lines and what is unverified.
+  The reviewer merges it once the required check is green and it has read the whole diff.
+- **Waiting for the owner:** an issue labelled as a decision or as needing the owner waits for the owner's
+  answer in that issue; nothing in it is assumed. A new dependency is proposed there with its licence, its last
+  release and who maintains it, unless the issue says the owner has decided.
+- **What is found on the way** (a defect, a gap, a number that misses its bar) becomes an issue of its own in
+  the milestone where it belongs. `docs/status.md` keeps progress, proof and decisions; the issues keep what is
+  owed.
+- **The machine:** at most four heavy jobs at once (a benchmark, a full gate, a mutation run); look at the load
+  before a measurement. Nothing of the owner's machine or data goes into an issue, a pull request or a commit:
+  where harnesses and data sets lie is in the reviewer's notes outside the repository.
+
 ## Decisions on record
 
 By the owner unless marked otherwise.
 
-- 2026-12-17: a local repository, no remote and no CI; hence no scheduled advisory audit yet (to come with a
-  remote). Remote workers and remote collections stay; no graphical interface.
+- 2026-12-17: remote workers and remote collections stay; no graphical interface.
+- 2026-12-19: sift 4 lives in the sift repository on GitHub as the public branch v4, beside sift 3 on its
+  default branch. The decision of 2026-12-17 for a local repository without CI ends: CI runs the gate, and an
+  advisory audit runs on a schedule (milestone 0).
+- 2026-12-19: a finished issue lands by a pull request into v4 that the reviewer merges once the required check
+  is green and it has read the diff. Never into the default branch, no force push, and no tag or release without
+  the owner.
+- 2026-12-19: the gate gets ONNX Runtime 1.32.0, the CPU build, from Microsoft's own release: the archives for
+  Windows x64 and Linux x64, pinned by checksum as a tool, unpacked outside the repository and named to the
+  tests by the environment variable the binding crate reads.
 - 2026-12-17: the licences ISC and Zlib are allowed, and nine crates may appear in two versions (`deny.toml`), as
   the tensor library's and the tokenizer's trees need.
 - 2026-12-18: Rust stays; sift 4 serves the five musts of `docs/README.md`, and what sift 3 held beyond them stays
