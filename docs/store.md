@@ -4,7 +4,7 @@ As built on 2026-12-18. A home is one folder:
 
 | File | Holds | Written by | Deleted |
 |---|---|---|---|
-| `sift.json` | The configuration: the collections (a folder, or a remote engine's address, token and collection), the model with its worker, the ranking model, the network door's address and token | `sift add`, `remove`, `model`, `ranker`, `door` through `Home::change` (a draft `sift.json.new` renamed over it) | Never by sift |
+| `sift.json` | The configuration: the collections (a folder, or a remote engine's address, token and collection), the model with its worker, the ranking model with its worker, the network door's address and token | `sift add`, `remove`, `model`, `ranker`, `door` through `Home::change` (a draft `sift.json.new` renamed over it) | Never by sift |
 | `sift.json.lock` | Nothing; locked while a command reads, changes and writes `sift.json`, so that two at once lose no change | `Home::change` | Never |
 | `door.json` | The loopback address and token of the engine that owns the home | `sift_serve::host::Host` when it opens, through `sift_engine::door::announce` | By that host when it closes, if the file still names it |
 | `stores/<name>/` | The store of a collection, as below | The engine | By `sift remove` when no engine runs, else when the engine starts next; on start, every store no collection names |

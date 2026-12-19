@@ -23,7 +23,7 @@ pub fn found(home: &Home) -> Option<Door> {
 
 pub fn announce(home: &Home, door: &Door) -> Result<(), Fault> {
     let file = DoorFile { address: door.address.clone(), token: door.token.clone() };
-    home.put(DOOR, &door_printed(&file)?)
+    home.put(DOOR, &door_printed(&file))
 }
 
 pub fn withdraw(home: &Home, door: &Door) -> Result<(), Fault> {

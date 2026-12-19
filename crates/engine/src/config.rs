@@ -55,6 +55,7 @@ pub struct Config {
     pub model: Option<PathBuf>,
     pub worker: Option<WorkerAt>,
     pub ranker: Option<PathBuf>,
+    pub ranker_worker: Option<WorkerAt>,
     pub listen: Option<String>,
     pub token: Option<String>,
     pub collections: BTreeMap<String, Origin>,

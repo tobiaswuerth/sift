@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::config::{Config, Origin, Remote, WorkerAt, check_name};
 use crate::fault::Fault;
@@ -15,6 +16,8 @@ struct ConfigFile {
     worker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ranker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ranker_worker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     listen: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -76,6 +79,7 @@ pub(crate) fn parsed(bytes: &[u8]) -> Result<Config, Fault> {
         model: filled(file.model, "model")?.map(PathBuf::from),
         worker: filled(file.worker, "worker")?.as_deref().map(WorkerAt::parse).transpose()?,
         ranker: filled(file.ranker, "ranker")?.map(PathBuf::from),
+        ranker_worker: filled(file.ranker_worker, "ranker_worker")?.as_deref().map(WorkerAt::parse).transpose()?,
         listen: filled(file.listen, "listen")?,
         token: filled(file.token, "token")?,
         collections,
@@ -96,17 +100,15 @@ fn written(origin: &Origin) -> OriginFile {
     }
 }
 
-pub(crate) fn printed(config: &Config) -> Result<Vec<u8>, Fault> {
+pub(crate) fn printed(config: &Config) -> Vec<u8> {
     let file = ConfigFile {
         model: config.model.as_ref().map(|model| model.to_string_lossy().into_owned()),
         worker: config.worker.as_ref().map(WorkerAt::written),
         ranker: config.ranker.as_ref().map(|ranker| ranker.to_string_lossy().into_owned()),
+        ranker_worker: config.ranker_worker.as_ref().map(WorkerAt::written),
         listen: config.listen.clone(),
         token: config.token.clone(),
         collections: config.collections.iter().map(|(name, origin)| (name.clone(), written(origin))).collect(),
     };
-    let mut bytes = serde_json::to_vec_pretty(&file)
-        .map_err(|error| Fault::Failed(format!("the configuration cannot be written: {error}")))?;
-    bytes.push(b'\n');
-    Ok(bytes)
+    format!("{:#}\n", json!(file)).into_bytes()
 }

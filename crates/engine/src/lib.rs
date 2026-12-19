@@ -7,6 +7,7 @@ pub mod json;
 pub mod home;
 pub mod door;
 pub mod far;
+pub mod starter;
 pub mod model;
 mod jobs;
 mod setup;

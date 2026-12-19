@@ -9,7 +9,7 @@ use sift_core::time::{Clock, Moment};
 use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_sched::chain::StageReport;
-use sift_sched::pool::{Pool, spawned};
+use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
 use sift_sync::meaning::encoded;
@@ -20,6 +20,7 @@ use crate::call::Wait;
 use crate::fault::Fault;
 use crate::model::{MODEL_LOADING, ModelSlot};
 use crate::reply::{SyncPhase, Synced};
+use crate::starter::Starter;
 
 const SEGMENT_ROWS: usize = 1 << 15;
 const EVERY: Duration = Duration::from_secs(2);
@@ -76,7 +77,7 @@ pub(crate) struct Order {
     pub(crate) collection: Arc<Collection>,
     pub(crate) folder: PathBuf,
     pub(crate) pool: Arc<Pool>,
-    pub(crate) encoders: Arc<ModelSlot<dyn Encoder>>,
+    pub(crate) encoders: Option<Arc<ModelSlot<dyn Encoder>>>,
 }
 
 pub(crate) struct Started {
@@ -94,11 +95,12 @@ pub(crate) struct Jobs {
     held: Mutex<BTreeMap<String, SyncJob>>,
     changed: Condvar,
     clock: Arc<dyn Clock>,
+    starter: Starter,
 }
 
 impl Jobs {
-    pub(crate) fn new(clock: Arc<dyn Clock>) -> Self {
-        Self { held: Mutex::default(), changed: Condvar::new(), clock }
+    pub(crate) fn new(clock: Arc<dyn Clock>, starter: Starter) -> Self {
+        Self { held: Mutex::default(), changed: Condvar::new(), clock, starter }
     }
 
     pub(crate) fn start(self: &Arc<Self>, order: Order) -> Result<Started, Fault> {
@@ -111,7 +113,7 @@ impl Jobs {
         }
         let job = SyncJob::fresh(&name, round, self.clock.now(), last);
         let jobs = Arc::clone(self);
-        spawned(&format!("sift-sync-{name}"), move || Rounds { jobs: &jobs, order: &order }.run())
+        (self.starter)(format!("sift-sync-{name}"), Box::new(move || Rounds { jobs: &jobs, order: &order }.run()))
             .map_err(|error| Fault::Failed(format!("no thread could be started for the sync: {error}")))?;
         held.insert(name.clone(), job);
         Ok(Started { name, round })
@@ -190,8 +192,11 @@ impl Rounds<'_> {
     fn round(&self) {
         let order = self.order;
         match self.words() {
-            Ok(stages) if order.encoders.set() => self.meaning(stages),
-            Ok(_) => {}
+            Ok(stages) => {
+                if let Some(encoders) = &order.encoders {
+                    self.meaning(stages, encoders);
+                }
+            }
             Err(failure) => {
                 self.update(|job| job.synced.fault = Some(failure.to_string()));
                 return self.answer();
@@ -208,7 +213,7 @@ impl Rounds<'_> {
         let source = order.folder.to_string_lossy().into_owned();
         let plan = Plan { policy: Policy::STANDARD, segment_rows: SEGMENT_ROWS, every: EVERY, rooms: ROOMS, source };
         let report = sync(&order.pool, &order.collection, Arc::new(Folder::new(order.folder.clone())), plan)?;
-        let meant = order.encoders.set();
+        let meant = order.encoders.is_some();
         self.update(|job| {
             count(&mut job.synced, &report);
             job.stages.clone_from(&report.stages);
@@ -219,15 +224,14 @@ impl Rounds<'_> {
         Ok(report.stages.len())
     }
 
-    fn meaning(&self, words: usize) {
+    fn meaning(&self, words: usize, encoders: &Arc<ModelSlot<dyn Encoder>>) {
         let order = self.order;
         let staged = |job: &mut SyncJob, stages: Vec<StageReport>| {
             job.stages.truncate(words);
             job.stages.extend(stages);
         };
         let seen = |stages: Vec<StageReport>| self.update(|job| staged(job, stages));
-        let meaning = order
-            .encoders
+        let meaning = encoders
             .loaded(MODEL_LOADING)
             .and_then(|encoder| encoded(&order.pool, &order.collection, &encoder, ATTACH, &seen).map_err(Fault::from));
         self.update(|job| match meaning {

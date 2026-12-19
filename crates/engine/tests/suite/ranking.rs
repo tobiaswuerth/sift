@@ -1,0 +1,70 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::hash::ContentHash;
+use sift_core::time::{Clock, Deadline};
+use sift_engine::call::Wait;
+use sift_engine::config::WorkerAt;
+use sift_engine::reply::ModelStatus;
+use sift_model::package::Package;
+use sift_store::disk::Disk;
+use sift_testkit::clock::{Still, until};
+use sift_testkit::tiny::{Pooled, TinyModel, write};
+use sift_testkit::worker::Serving;
+
+use crate::rig::{
+    PATIENCE, Rig, Tested, abandoned, answered, modelled_ranker, places, resting, searching, settled, status, sync,
+};
+
+const NOTES: [(&str, &str); 3] = [
+    ("short.md", "amber"),
+    ("middle.md", "amber cedar delta ember fjord garnet harbor island juniper"),
+    ("long.md", "amber cedar delta ember fjord garnet harbor island juniper kelp lantern"),
+];
+
+fn ranker_folder(rig: &Rig) -> Result<(PathBuf, ContentHash), Box<dyn std::error::Error>> {
+    let folder = rig.dir.path().join("ranker");
+    write(&folder, TinyModel::Ranker, Pooled::Last)?;
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
+    let deadline = Deadline::within(clock.as_ref(), PATIENCE);
+    Ok((folder.clone(), Package::open(&Disk::new(clock), &folder, deadline)?.front))
+}
+
+fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std::error::Error>> {
+    let worker = WorkerAt { token: "tok".to_owned(), address: served.address.clone() };
+    rig.configure(|config| {
+        config.ranker = Some(folder.to_path_buf());
+        config.ranker_worker = Some(worker);
+    })
+}
+
+#[test]
+fn a_search_is_ordered_by_a_ranker_joined_over_a_worker_address_and_a_new_address_starts_it_anew() -> Tested {
+    let rig = Rig::new()?;
+    let notes = rig.folder("notes", &NOTES)?;
+    rig.add("notes", &notes)?;
+    let (folder, front) = ranker_folder(&rig)?;
+    let served = Serving::ranking(front, "tok", "r")?;
+    let engine = Arc::new(rig.engine()?);
+    sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
+    let query = searching(&["amber"], &[], 4_000);
+    let before = answered(&engine, &query)?;
+    assert_eq!(places(&before), ["notes/short.md:1-1", "notes/middle.md:1-1", "notes/long.md:1-1"]);
+    joined(&rig, &folder, &served)?;
+    answered(&engine, &query)?;
+    modelled_ranker(&engine, |model| matches!(model, ModelStatus::Ready { .. }));
+    let after = answered(&engine, &query)?;
+    assert_eq!(places(&after).first().copied(), Some("notes/middle.md:1-1"));
+    until(|| {
+        rig.clock.advance(Duration::from_secs(300));
+        resting(&engine);
+        status(&engine).is_ok_and(|seen| seen.ranker == ModelStatus::Unloaded)
+    });
+    let elsewhere = Serving::ranking(front, "tok", "r")?;
+    joined(&rig, &folder, &elsewhere)?;
+    assert_eq!(status(&engine)?.ranker, ModelStatus::Unloaded);
+    abandoned(engine);
+    Ok(())
+}

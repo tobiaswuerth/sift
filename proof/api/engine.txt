@@ -30,6 +30,7 @@ crate::config::Config.collections field BTreeMap < String , Origin >
 crate::config::Config.listen field Option < String >
 crate::config::Config.model field Option < PathBuf >
 crate::config::Config.ranker field Option < PathBuf >
+crate::config::Config.ranker_worker field Option < WorkerAt >
 crate::config::Config.token field Option < String >
 crate::config::Config.worker field Option < WorkerAt >
 crate::config::Origin enum {Folder (PathBuf), Remote (Remote)}
@@ -64,6 +65,7 @@ crate::engine::Engine::rest fn rest (& self)
 crate::engine::Options struct
 crate::engine::Options.deadline field Duration
 crate::engine::Options.program field Program
+crate::engine::Options.starter field Starter
 crate::engine::Options.threads field usize
 crate::far mod
 crate::far::Far trait : Send + Sync
@@ -149,3 +151,6 @@ crate::reply::Synced.skipped field u64
 crate::reply::Synced.unchanged field u64
 crate::reply::Synced::failed fn failed (name : & str , reason : impl std :: fmt :: Display) -> Self
 crate::reply::Synced::faulted const fn faulted (& self) -> bool
+crate::starter mod
+crate::starter::Starter type = Arc < dyn Fn (String , Task) -> io :: Result < () > + Send + Sync >
+crate::starter::threaded fn threaded () -> Starter

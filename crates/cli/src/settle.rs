@@ -12,6 +12,7 @@ use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::model::MODEL_LOADING;
+use sift_engine::starter::threaded;
 use sift_model::package::Package;
 use sift_sched::pool::cores;
 use sift_serve::client::Caller;
@@ -69,7 +70,12 @@ fn libraries() -> Result<Option<OsString>, std::env::JoinPathsError> {
 
 fn options() -> Result<Options, Box<dyn Error>> {
     let path = std::env::current_exe()?.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
-    Ok(Options { program: Program { path, libraries: libraries()? }, deadline: DEADLINE, threads: cores() })
+    Ok(Options {
+        program: Program { path, libraries: libraries()? },
+        deadline: DEADLINE,
+        threads: cores(),
+        starter: threaded(),
+    })
 }
 
 pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Error>> {
@@ -80,13 +86,10 @@ pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Err
             let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
             home.change(|config| Ok(modelled(config, fitting, worker)))?
         }
-        Change::Ranker { folder } => {
+        Change::Ranker { folder, worker } => {
             let fitting = folder.map(|folder| fitting(home, folder, Role::Ranker)).transpose()?;
-            home.change(|config| {
-                config.ranker = fitting.map(|fitting| fitting.folder);
-                let named = config.ranker.as_ref().map(|path| path.to_string_lossy().into_owned());
-                Ok(Notice::new().with("ranker", named.as_deref()).shown())
-            })?
+            let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
+            home.change(|config| Ok(ranked(config, fitting, worker)))?
         }
         Change::Add(adding) => home.change(|config| add(home, config, adding))?,
         Change::Door { listen, off } => home.change(|config| open(config, listen.filter(|_| !off)))?,
@@ -184,6 +187,15 @@ fn modelled(config: &mut Config, fitting: Option<Fitting>, worker: Option<Worker
     config.model = Some(folder);
     config.worker = worker;
     Notice::new().with("model", Some(&shown)).with("width", Some(&width)).with("worker", address.as_deref()).shown()
+}
+
+fn ranked(config: &mut Config, fitting: Option<Fitting>, worker: Option<WorkerAt>) -> String {
+    let worker = worker.filter(|_| fitting.is_some());
+    let named = fitting.as_ref().map(|fitting| fitting.folder.to_string_lossy().into_owned());
+    let address = worker.as_ref().map(|worker| worker.address.clone());
+    config.ranker = fitting.map(|fitting| fitting.folder);
+    config.ranker_worker = worker;
+    Notice::new().with("ranker", named.as_deref()).with("worker", address.as_deref()).shown()
 }
 
 fn address(given: &str) -> Result<(), Fault> {

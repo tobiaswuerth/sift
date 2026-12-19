@@ -15,6 +15,7 @@ use sift_engine::engine::{Engine, Options};
 use sift_engine::far::Far;
 use sift_engine::home::Home;
 use sift_engine::reply::{Described, Documents, ModelStatus, Reply, Status, Synced};
+use sift_engine::starter::{Starter, threaded};
 use sift_model::package::Package;
 use sift_search::answer::Answer;
 use sift_store::disk::Disk;
@@ -97,10 +98,10 @@ impl Rig {
 
 pub(crate) fn options() -> Options {
     let program = Program { path: PathBuf::from("a-worker-program-that-does-not-exist"), libraries: None };
-    Options { program, deadline: PATIENCE, threads: 2 }
+    Options { program, deadline: PATIENCE, threads: 2, starter: threaded() }
 }
 
-struct Unplugged;
+pub(crate) struct Unplugged;
 
 impl Far for Unplugged {
     fn call(
@@ -188,4 +189,18 @@ pub(crate) fn abandoned(engine: Arc<Engine>) {
 pub(crate) fn resting(engine: &Arc<Engine>) {
     let engine = Arc::clone(engine);
     drop(std::thread::spawn(move || engine.rest()));
+}
+
+pub(crate) fn refusing(prefix: &'static str) -> Starter {
+    let standard = threaded();
+    Arc::new(move |name, work| {
+        if name.starts_with(prefix) {
+            return Err(std::io::Error::other("the test refuses to start it"));
+        }
+        standard(name, work)
+    })
+}
+
+pub(crate) fn modelled_ranker(engine: &Engine, wanted: impl Fn(&ModelStatus) -> bool) {
+    until(|| status(engine).is_ok_and(|seen| wanted(&seen.ranker)));
 }

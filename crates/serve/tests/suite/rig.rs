@@ -16,6 +16,7 @@ use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
+use sift_engine::starter::threaded;
 use sift_serve::client::{Caller, EngineStart};
 use sift_serve::far::HttpFar;
 use sift_serve::host::Host;
@@ -33,7 +34,7 @@ const SYNC_PATIENCE: Duration = Duration::from_secs(30);
 
 pub(crate) fn options() -> Options {
     let program = Program { path: PathBuf::from("a-worker-program-that-does-not-exist"), libraries: None };
-    Options { program, deadline: WORKER_DEADLINE, threads: WORKER_THREADS }
+    Options { program, deadline: WORKER_DEADLINE, threads: WORKER_THREADS, starter: threaded() }
 }
 
 pub(crate) struct Rig {

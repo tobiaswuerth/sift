@@ -16,7 +16,7 @@ use crate::far::{self, Distant, Far, merged};
 use crate::fault::Fault;
 use crate::home::Home;
 use crate::jobs::{Jobs, Order};
-use crate::reply::{Described, Detail, Documents, Missed, Status, Synced};
+use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Status, Synced};
 use crate::setup::{Scoped, Setup};
 
 const FAR_SLACK: Duration = Duration::from_secs(2);
@@ -127,7 +127,7 @@ impl Handling<'_> {
             collection: Arc::clone(&scope.collection),
             folder: self.setup.folder(&scope.name),
             pool: Arc::clone(self.pool),
-            encoders: Arc::clone(&self.setup.encoders),
+            encoders: self.setup.encoders.clone(),
         };
         let started = scopes.iter().map(|scope| self.jobs.start(order(scope))).collect::<Result<Vec<_>, Fault>>()?;
         let far = self.far;
@@ -165,8 +165,8 @@ impl Handling<'_> {
         }
         Ok(Status {
             home: self.home.folder.to_string_lossy().into_owned(),
-            model: self.setup.encoders.status(),
-            ranker: self.setup.rankers.status(),
+            model: self.setup.encoders.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
+            ranker: self.setup.rankers.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
             door: door::found(self.home).map(|door| door.address),
             collections,
             remote: self.far_described(&distant),
