@@ -1,12 +1,18 @@
 use std::fs;
 
+use std::sync::Arc;
+
 use sift_engine::call::{Call, Wait};
 use sift_engine::door::{Door, announce};
+use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{ModelStatus, SyncPhase, Synced};
 use sift_testkit::kit::{MFA, VPN};
 
-use crate::rig::{Rig, Tested, answered, listed, places, read, searching, settled, status, sync, syncing};
+use crate::rig::{
+    Gate, Rig, Tested, Unplugged, answered, gated_options, listed, places, read, searching, settled, status, sync,
+    syncing,
+};
 
 fn notes(rig: &Rig) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
@@ -42,6 +48,19 @@ fn a_search_finds_the_synced_words_and_a_read_returns_the_lines_of_the_hit() -> 
         ["## Windows\n\nInstall the wireguard tunnel service.", "Codes come from the authenticator app."]
     );
     assert!(documents.failed.is_empty() && documents.left_out.is_empty());
+    Ok(())
+}
+
+#[test]
+fn one_answer_that_does_not_fit_is_cut_down_to_addresses() -> Tested {
+    let rig = Rig::new()?;
+    notes(&rig)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    let found = answered(&engine, &searching(&["wireguard"], &["notes"], 17))?;
+    assert_eq!(found.hits.len(), 0);
+    assert_eq!(found.left_out, ["notes/vpn.md:1-7"]);
+    assert_eq!(found.more, 0);
     Ok(())
 }
 
@@ -89,6 +108,21 @@ fn a_status_names_the_home_the_models_and_the_door_once_one_is_announced() -> Te
     assert!(before.remote.is_empty() && before.broken.is_empty());
     announce(&rig.home, &Door { address: "127.0.0.1:7000".to_owned(), token: "t".to_owned() })?;
     assert_eq!(status(&engine)?.door.as_deref(), Some("127.0.0.1:7000"));
+    Ok(())
+}
+
+#[test]
+fn a_background_sync_after_a_finished_one_shows_the_new_round_not_the_old_answer() -> Tested {
+    let rig = Rig::new()?;
+    notes(&rig)?;
+    let gate = Gate::closed();
+    let engine = Engine::open(rig.home, gated_options(Arc::clone(&gate), 2), Arc::new(Unplugged))?;
+    sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
+    let started = sync(&engine, &[], Wait::Nothing)?;
+    assert_eq!(started.first().map(|one| (one.phase, one.added)), Some((SyncPhase::Words, 0)));
+    gate.open();
+    settled(&engine);
     Ok(())
 }
 

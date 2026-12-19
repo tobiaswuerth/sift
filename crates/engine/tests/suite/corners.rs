@@ -137,6 +137,16 @@ fn a_file_of_the_home_that_cannot_be_removed_says_why() -> Tested {
 }
 
 #[test]
+fn a_failed_sync_names_its_collection_is_done_and_carries_the_reason() {
+    let failed = Synced::failed("notes", "the disk refuses");
+    assert_eq!(failed.name, "notes");
+    assert_eq!(failed.phase, SyncPhase::Done);
+    assert_eq!(failed.fault.as_deref(), Some("the disk refuses"));
+    assert_eq!(failed.failed.len(), 0);
+    assert_eq!(failed.elapsed_ms, 0);
+}
+
+#[test]
 fn only_a_failed_read_or_a_failed_sync_counts_as_faulted() {
     let quiet = [
         Reply::Answer(Answer::default()),

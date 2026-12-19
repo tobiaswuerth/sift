@@ -1,10 +1,12 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::held::{awaited, locked};
 use sift_core::time::Clock;
 use sift_core::time::Deadline;
 use sift_encode::worker::Program;
@@ -17,6 +19,7 @@ use sift_engine::home::Home;
 use sift_engine::reply::{Described, Documents, ModelStatus, Reply, Status, Synced};
 use sift_engine::starter::{Starter, threaded};
 use sift_model::published::Published;
+use sift_sched::pool::Task;
 use sift_search::answer::Answer;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
@@ -99,6 +102,62 @@ impl Rig {
 pub(crate) fn options() -> Options {
     let program = Program { path: PathBuf::from("a-worker-program-that-does-not-exist"), libraries: None };
     Options { program, deadline: PATIENCE, threads: 2, starter: threaded() }
+}
+
+pub(crate) fn timing_options(rig: &Rig, span: Duration) -> Options {
+    let mut chosen = options();
+    let clock = Arc::clone(&rig.clock);
+    let standard = threaded();
+    chosen.starter = Arc::new(move |name, work| {
+        if name.starts_with("sift-sync") {
+            clock.advance(span);
+        }
+        standard(name, work)
+    });
+    chosen
+}
+
+pub(crate) struct Gate {
+    passed: Mutex<bool>,
+    changed: Condvar,
+}
+
+impl Gate {
+    pub(crate) fn closed() -> Arc<Self> {
+        Arc::new(Self { passed: Mutex::new(false), changed: Condvar::new() })
+    }
+
+    pub(crate) fn open(&self) {
+        *locked(&self.passed) = true;
+        self.changed.notify_all();
+    }
+
+    pub(crate) fn pass(&self) {
+        drop(awaited(&self.changed, locked(&self.passed), Duration::from_secs(30), |passed| !*passed));
+    }
+}
+
+pub(crate) fn gated_options(gate: Arc<Gate>, gated: usize) -> Options {
+    let mut chosen = options();
+    let standard = threaded();
+    let count = Arc::new(AtomicUsize::new(0));
+    chosen.starter = Arc::new(move |name, work| {
+        if name.starts_with("sift-sync") {
+            let number = count.fetch_add(1, Ordering::SeqCst).saturating_add(1);
+            if number == gated {
+                return standard(name, held_work(Arc::clone(&gate), work));
+            }
+        }
+        standard(name, work)
+    });
+    chosen
+}
+
+fn held_work(gate: Arc<Gate>, work: Task) -> Task {
+    Box::new(move || {
+        gate.pass();
+        work();
+    })
 }
 
 pub(crate) struct Unplugged;

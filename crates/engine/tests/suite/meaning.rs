@@ -1,17 +1,24 @@
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
+use std::sync::mpsc;
 use std::time::Duration;
 
-use sift_core::hash::ContentHash;
+use sift_core::hash::{ContentHash, checksum};
+use sift_core::num::{far, wide};
+use sift_core::wire::Writer;
 use sift_engine::call::{Call, Syncing, Wait};
+use sift_engine::config::WorkerAt;
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, Reply, SyncPhase};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::kit::VPN;
 use sift_testkit::worker::Serving;
 
 use crate::rig::{
-    Rig, Tested, abandoned, answered, listed, modelled, places, resting, searching, settled, status, sync,
+    Rig, Tested, Unplugged, abandoned, answered, listed, modelled, places, resting, searching, settled, status, sync,
+    timing_options,
 };
 
 const NOTES: [(&str, &str); 3] = [
@@ -19,6 +26,47 @@ const NOTES: [(&str, &str); 3] = [
     ("b.md", "fjord garnet harbor island"),
     ("c.md", "juniper kelp lantern meadow"),
 ];
+const WRONG_TOKEN: &str = "the worker token is wrong";
+const FAILED_KIND: u8 = 7;
+
+fn refusal_frame(reason: &str) -> Vec<u8> {
+    let mut writer = Writer::default();
+    writer.byte(FAILED_KIND);
+    writer.number(0);
+    writer.text(reason);
+    let body = writer.finish();
+    let mut frame = Vec::new();
+    frame.extend_from_slice(&wide(body.len()).to_le_bytes());
+    frame.extend_from_slice(&checksum(&body).to_le_bytes());
+    frame.extend_from_slice(&body);
+    frame
+}
+
+fn drained(stream: &mut TcpStream) -> std::io::Result<()> {
+    let mut head = [0_u8; 8];
+    stream.read_exact(&mut head)?;
+    let mut check = [0_u8; 8];
+    stream.read_exact(&mut check)?;
+    let mut body = vec![0_u8; far(u64::from_le_bytes(head))];
+    stream.read_exact(&mut body)
+}
+
+fn refusal_stream(mut stream: TcpStream, frame: &[u8]) -> std::io::Result<()> {
+    drained(&mut stream)?;
+    stream.write_all(frame)?;
+    stream.flush()
+}
+
+fn refusing_worker(reason: &str) -> Result<String, Box<dyn std::error::Error>> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = listener.local_addr()?.to_string();
+    let frame = refusal_frame(reason);
+    drop(std::thread::spawn(move || -> std::io::Result<()> {
+        let (stream, _) = listener.accept()?;
+        refusal_stream(stream, &frame)
+    }));
+    Ok(address)
+}
 
 struct Meant {
     rig: Rig,
@@ -62,7 +110,10 @@ fn with_a_worker_a_sync_encodes_every_passage_and_a_search_answers_by_words_and_
     assert_eq!(places(&found).first().copied(), Some("notes/a.md:1-1"));
     assert_eq!(found.partial, None);
     let seen = status(&engine)?;
-    assert!(seen.collections.first().is_some_and(|each| each.encoder.is_some() && !each.stages.is_empty()));
+    let detail = seen.collections.first().ok_or("one collection")?;
+    assert_eq!(detail.encoder.as_deref().map(str::len), Some(64));
+    let stages: Vec<&str> = detail.stages.iter().map(|stage| stage.name).collect();
+    assert_eq!(stages, ["list", "diff", "read", "convert", "index", "merge", "passages", "tokenize", "encode"]);
     abandoned(engine);
     Ok(())
 }
@@ -149,11 +200,76 @@ fn a_worker_that_hangs_up_is_replaced_and_one_that_cannot_be_reached_is_tried_ag
 }
 
 #[test]
+fn a_sync_started_while_another_runs_waits_for_a_fresh_round_before_answering() -> Tested {
+    let kit = meant()?;
+    let silent = TcpListener::bind("127.0.0.1:0")?;
+    kit.rig.serve(&format!("tok@{}", silent.local_addr()?))?;
+    let engine = Arc::new(kit.rig.engine()?);
+    sync(&engine, &[], Wait::Nothing)?;
+    until(|| listed(&engine).is_ok_and(|all| all.iter().all(|each| each.syncing == Some(SyncPhase::Meaning))));
+    let running = Arc::clone(&engine);
+    let (done_tx, done_rx) = mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        let again = sync(&running, &[], Wait::Meaning).map_err(|error| error.to_string());
+        drop(done_tx.send(again));
+    });
+    let early = done_rx.recv_timeout(Duration::from_millis(100));
+    drop(silent);
+    settled(&engine);
+    let second = match early {
+        Ok(second) => second.map_err(std::io::Error::other)?,
+        Err(_) => done_rx.recv()?.map_err(std::io::Error::other)?,
+    };
+    waiter.join().map_err(|_error| "the helper thread panicked")?;
+    assert_eq!(second.first().map(|one| (one.phase, one.unchanged, one.added)), Some((SyncPhase::Done, 3, 0)));
+    Ok(())
+}
+
+#[test]
+fn a_failed_model_is_kept_when_another_setting_changes_and_rebuilt_when_its_worker_does() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &folder)?;
+    rig.configure(|config| config.model = Some(rig.dir.path().join("no-model")))?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Meaning)?;
+    let ModelStatus::Failed(reason) = status(&engine)?.model else { return Err("a failure".into()) };
+    rig.configure(|config| config.listen = Some("127.0.0.1:7000".to_owned()))?;
+    assert_eq!(status(&engine)?.model, ModelStatus::Failed(reason));
+    let elsewhere = WorkerAt::parse("tok@127.0.0.1:1")?;
+    rig.configure(|config| config.worker = Some(elsewhere))?;
+    assert_eq!(status(&engine)?.model, ModelStatus::Unloaded);
+    Ok(())
+}
+
+#[test]
+fn a_sync_reports_the_time_it_took_and_is_not_idle_while_a_worker_is_still_waiting() -> Tested {
+    let kit = meant()?;
+    let silent = TcpListener::bind("127.0.0.1:0")?;
+    kit.rig.serve(&format!("tok@{}", silent.local_addr()?))?;
+    let chosen = timing_options(&kit.rig, Duration::from_secs(5));
+    let engine = Engine::open(kit.rig.home.clone(), chosen, Arc::new(Unplugged))?;
+    let queued = sync(&engine, &[], Wait::Nothing)?;
+    assert_eq!(queued.first().map(|one| one.elapsed_ms), Some(5_000));
+    assert_eq!(engine.idle(), Duration::ZERO);
+    drop(silent);
+    settled(&engine);
+    let seen = status(&engine)?;
+    let last = seen.collections.first().and_then(|each| each.last.as_ref()).ok_or("a finished sync")?;
+    assert_eq!((last.elapsed_ms, last.phase), (5_000, SyncPhase::Done));
+    assert_eq!(listed(&engine)?.len(), 1);
+    kit.rig.clock.advance(Duration::from_secs(2));
+    assert_eq!(engine.idle(), Duration::from_secs(2));
+    Ok(())
+}
+
+#[test]
 fn a_worker_with_a_wrong_token_fails_the_meaning_leg_with_why() -> Tested {
     let kit = meant()?;
-    let served = Serving::start(kit.front, "right", "m")?;
-    kit.rig.serve(&format!("wrong@{}", served.address))?;
-    assert!(fault_of(&kit.rig.engine()?)?.contains("the worker token is wrong"));
+    let address = refusing_worker(WRONG_TOKEN)?;
+    kit.rig.serve(&format!("wrong@{address}"))?;
+    let fault = fault_of(&kit.rig.engine()?)?;
+    assert!(fault.contains(WRONG_TOKEN), "{fault}");
     Ok(())
 }
 

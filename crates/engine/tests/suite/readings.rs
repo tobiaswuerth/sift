@@ -43,6 +43,18 @@ fn a_pointer_that_names_nothing_held_is_missed_with_the_reason_and_the_others_ar
 }
 
 #[test]
+fn a_read_of_exactly_twenty_pointers_reads_them_all() -> Tested {
+    let rig = Rig::new()?;
+    let engine = synced(&rig)?;
+    let many = vec!["notes/mfa.txt:1-1"; 20];
+    let documents = read(&engine, &many, 4_000)?;
+    assert_eq!(documents.read.len(), 20);
+    assert_eq!(documents.failed.len(), 0);
+    assert_eq!(documents.left_out.len(), 0);
+    Ok(())
+}
+
+#[test]
 fn once_the_size_is_used_up_the_pointers_left_come_back_as_addresses() -> Tested {
     let rig = Rig::new()?;
     let engine = synced(&rig)?;

@@ -192,7 +192,7 @@ fn a_change_while_another_process_changes_waits_five_seconds_of_the_clock_then_s
     let wanted =
         format!("another sift process is changing the configuration in {}: try again", rig.home.folder.display());
     assert_eq!(fault, Fault::Failed(wanted));
-    assert!(rig.clock.now().since(before) >= Duration::from_secs(5));
+    assert_eq!(rig.clock.now().since(before), Duration::from_secs(5));
     assert!(rig.clock.now() > Moment::at(0));
     Ok(())
 }

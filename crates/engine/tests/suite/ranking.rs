@@ -40,6 +40,26 @@ fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std:
 }
 
 #[test]
+fn a_failed_ranking_model_is_kept_when_another_setting_changes_and_rebuilt_when_its_worker_does() -> Tested {
+    let rig = Rig::new()?;
+    let notes = rig.folder("notes", &NOTES)?;
+    rig.add("notes", &notes)?;
+    rig.configure(|config| config.ranker = Some(rig.dir.path().join("no-ranker")))?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
+    engine.call(&searching(&["amber"], &[], 4_000))?;
+    until(|| status(&engine).is_ok_and(|seen| matches!(seen.ranker, ModelStatus::Failed(_))));
+    let ModelStatus::Failed(reason) = status(&engine)?.ranker else { return Err("a failure".into()) };
+    rig.configure(|config| config.listen = Some("127.0.0.1:7000".to_owned()))?;
+    assert_eq!(status(&engine)?.ranker, ModelStatus::Failed(reason));
+    let elsewhere = WorkerAt::parse("tok@127.0.0.1:1")?;
+    rig.configure(|config| config.ranker_worker = Some(elsewhere))?;
+    assert_eq!(status(&engine)?.ranker, ModelStatus::Unloaded);
+    Ok(())
+}
+
+#[test]
 fn a_search_is_ordered_by_a_ranker_joined_over_a_worker_address_and_a_new_address_starts_it_anew() -> Tested {
     let rig = Rig::new()?;
     let notes = rig.folder("notes", &NOTES)?;

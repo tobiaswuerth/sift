@@ -125,6 +125,18 @@ fn words_missing_from_every_answer_stay_absent_and_counts_and_pointers_are_carri
 }
 
 #[test]
+fn a_single_remote_answer_that_does_not_fit_is_cut_down_to_addresses() -> Tested {
+    let long = "wireguard ".repeat(5);
+    let far = answering(Answer { hits: vec![hit("shared/a.md:1-2", &long, &[])], ..Answer::default() });
+    let (_rig, engine) = teamed(far)?;
+    let found = answered(&engine, &searching(&["wireguard"], &["team"], 20))?;
+    assert_eq!(found.hits.len(), 0);
+    assert_eq!(found.left_out, ["team/a.md:1-2"]);
+    assert_eq!(found.more, 0);
+    Ok(())
+}
+
+#[test]
 fn a_size_too_small_for_every_hit_lists_the_rest_as_addresses_and_counts_what_is_left() -> Tested {
     let long = "wireguard ".repeat(30);
     let far = answering(Answer {
