@@ -3,8 +3,9 @@ use std::path::Path;
 
 use tempfile::tempdir;
 use xtask::commands::{USAGE, run};
+use xtask::processes::Run;
 use xtask::seal;
-use xtask::steps::{Check, Gate, Run, Step, Told};
+use xtask::steps::{Check, Gate, Step, Told};
 
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 

@@ -32,5 +32,7 @@ pub mod trials;
 pub mod structure;
 pub mod ratchet;
 pub mod tools;
+pub mod processes;
+pub mod linux;
 pub mod steps;
 pub mod commands;

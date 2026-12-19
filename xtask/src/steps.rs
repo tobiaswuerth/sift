@@ -1,19 +1,10 @@
-use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
 
+use crate::linux::{Linux, on_linux};
+use crate::processes::{EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
 use crate::proof::Tool;
 use crate::{private, proof, ratchet, seal, staged, structure, tools};
-
-pub const GUARD_HOME: &str = "target/guard-home";
-const UNGUARDED: &str = "a test used the home of the environment: give each test a temporary home of its own";
-
-pub struct Run {
-    pub program: &'static str,
-    pub arguments: &'static [&'static str],
-    pub environment: &'static [EnvPair],
-}
 
 #[derive(Clone, Copy)]
 pub enum Told {
@@ -47,11 +38,6 @@ pub enum Check {
     Attack,
 }
 
-pub struct EnvPair {
-    pub name: &'static str,
-    pub value: &'static str,
-}
-
 pub struct Step {
     pub name: &'static str,
     pub check: Check,
@@ -62,48 +48,6 @@ pub struct Gate<'a> {
     pub bar: &'a [Step],
 }
 
-fn told(faults: &[String], say: &mut dyn FnMut(&str)) -> bool {
-    for fault in faults {
-        say(fault);
-    }
-    faults.is_empty()
-}
-
-fn ran(command: &mut Command, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    match command.current_dir(root).status() {
-        Ok(status) => status.success(),
-        Err(error) => {
-            say(&format!("{} did not start: {error}", command.get_program().to_string_lossy()));
-            false
-        }
-    }
-}
-
-const CLEARED: &[&str] = &["CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];
-
-#[must_use]
-pub fn command(run: &Run, root: &Path) -> Command {
-    let mut command = Command::new(run.program);
-    command.envs(CLEARED.iter().map(|name| (name, ""))).env("CLIPPY_CONF_DIR", root);
-    command.args(run.arguments).envs(run.environment.iter().map(|pair| (pair.name, pair.value)));
-    command
-}
-
-fn guarded(command: &mut Command, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    let guard = root.join(GUARD_HOME);
-    if let Err(error) = fs::remove_dir_all(&guard)
-        && error.kind() != ErrorKind::NotFound
-    {
-        say(&format!("{GUARD_HOME} could not be cleared: {error}"));
-        return false;
-    }
-    let passed = ran(command, root, say);
-    if guard.exists() {
-        say(UNGUARDED);
-    }
-    passed && !guard.exists()
-}
-
 fn ratcheted(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     let structured = told(&ratchet::faults(root, ratchet::RATCHET), say);
     let mut lint = Command::new("cargo");
@@ -111,41 +55,6 @@ fn ratcheted(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     let mut tests = Command::new("cargo");
     tests.args(ratchet::selected(TESTS, ratchet::RATCHET));
     structured && ran(&mut lint, root, say) && guarded(&mut tests, root, say)
-}
-
-pub struct Linux<'a> {
-    pub root: &'a Path,
-    pub host: &'a str,
-    pub program: &'a str,
-}
-
-pub const NATIVE: &str = "pass: this host runs Linux, so the steps lint and tests cover it";
-pub const UNMOUNTED: &str = "the Linux step runs lint and tests in WSL, for a workspace on a Windows drive";
-
-#[must_use]
-pub fn mounted(root: &Path) -> Option<String> {
-    let text = root.to_string_lossy().replace('\\', "/");
-    let (drive, rest) = text.split_once(":/")?;
-    let single = drive.len() == 1 && drive.chars().all(|letter| letter.is_ascii_alphabetic());
-    single.then(|| format!("/mnt/{}/{rest}", drive.to_lowercase()))
-}
-
-pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
-    if linux.host == "linux" {
-        say(NATIVE);
-        return true;
-    }
-    let Some(folder) = mounted(linux.root) else {
-        say(UNMOUNTED);
-        return false;
-    };
-    let target = "export CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\"";
-    let tests = WHOLE_TESTS.join(" ");
-    let script =
-        format!("cd '{folder}' && {target} && cargo clippy --workspace --all-targets --locked && cargo {tests}");
-    let mut command = Command::new(linux.program);
-    command.args(["-e", "bash", "-lc", &script]);
-    guarded(&mut command, linux.root, say)
 }
 
 impl Step {
@@ -164,8 +73,6 @@ impl Step {
 
 const PLAIN: &[EnvPair] = &[];
 const TESTS: &[&str] = &["llvm-cov", "nextest", "--locked", "--fail-under-lines", "100", "--show-missing-lines"];
-const WHOLE_TESTS: &[&str] =
-    &["llvm-cov", "nextest", "--workspace", "--locked", "--fail-under-lines", "100", "--show-missing-lines"];
 const PACKAGE: &[&str] =
     &["install", "--path", "crates/cli", "--locked", "--root", "target/package", "--force", "--quiet"];
 const PACKAGED: &[&str] = &["nextest", "run", "--package", "sift-cli", "--locked", "smoke"];

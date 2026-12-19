@@ -3,7 +3,7 @@ use std::io;
 use std::path::Path;
 
 use crate::files::git;
-use crate::private::{LISTED, held, listed_words, named};
+use crate::private::{LISTED, held, listed_words, name_faults};
 
 pub const PARTIAL: &str =
     "is staged with changes beside it: the bar checks the working tree, so stage the whole file or set the rest aside";
@@ -18,7 +18,7 @@ fn staged_faults(root: &Path, words: &[String]) -> io::Result<Vec<String>> {
     let changed = names(root, &["diff", "--name-only", "-z"])?;
     let mut found: Vec<String> = staged.intersection(&changed).map(|path| format!("{path} {PARTIAL}")).collect();
     for path in &staged {
-        found.extend(named(path, words));
+        found.extend(name_faults(path, words));
         let text = git(root, &["show", &format!(":{path}")])?;
         let numbers = held(&text, words);
         found

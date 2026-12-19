@@ -68,7 +68,8 @@ Each fault names its fix. In short:
   anywhere but through `sift_testkit::homes`; a real machine's path. A helper named `assert_*` that asserts counts
   as an assertion; generated text is
   compared with a golden file through `sift_testkit::golden::assert_golden`, which writes `NAME.new` for review.
-  Each entry point for untrusted input in `xtask/src/surfaces.rs` owes its named property test of hostile input.
+  Each entry point for untrusted input in `xtask/src/surfaces.rs` owes its named property test of hostile input,
+  drawn from `sift_testkit::seeded::Seeded`.
   Tests run with `SIFT4_HOME` at `target/guard-home`, and the `tests` step fails if that folder appears.
 - **Docs:** a name in backticks in `docs/`, `AGENTS.md` or `README.md` that the code or the repository lacks.
 

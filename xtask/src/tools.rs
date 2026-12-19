@@ -53,13 +53,19 @@ pub const PINNED: &[Pinned] = &[
 ];
 
 #[must_use]
+pub fn states(line: &str, version: &str) -> bool {
+    let said: Vec<&str> = line.split_whitespace().collect();
+    let wanted: Vec<&str> = version.split_whitespace().collect();
+    !wanted.is_empty() && said.windows(wanted.len()).any(|words| words == wanted.as_slice())
+}
+
+#[must_use]
 pub fn faults(pinned: &[Pinned]) -> Vec<String> {
     let mut found = Vec::new();
     for tool in pinned {
         let output = Command::new(tool.program).args(tool.arguments).output();
         let said = output.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
-        let held =
-            said.as_deref().is_ok_and(|said| said.lines().next().is_some_and(|line| line.contains(tool.version)));
+        let held = said.as_deref().is_ok_and(|said| said.lines().next().is_some_and(|line| states(line, tool.version)));
         if !held {
             let found_text = said.unwrap_or_else(|error| format!("nothing ({error})"));
             let (version, install) = (tool.version, tool.install);

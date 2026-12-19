@@ -127,7 +127,7 @@ impl<'a> Collector<'a> {
     }
 }
 
-fn named(owner: &Type) -> String {
+fn owner_of(owner: &Type) -> String {
     let Type::Path(path) = owner else { return "impl".to_owned() };
     path.path.segments.last().map_or_else(String::new, |last| last.ident.to_string())
 }
@@ -149,7 +149,7 @@ impl<'a> Visit<'a> for Collector<'a> {
     }
 
     fn visit_item_impl(&mut self, item: &'a ItemImpl) {
-        let owner = std::mem::replace(&mut self.owner, named(&item.self_ty));
+        let owner = std::mem::replace(&mut self.owner, owner_of(&item.self_ty));
         let given = std::mem::replace(&mut self.given, item.trait_.is_some());
         let promised = item.trait_.as_ref().and_then(|promise| promise.0.segments.last());
         let implemented = promised.map_or_else(String::new, |last| last.ident.to_string());

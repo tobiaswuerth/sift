@@ -2,8 +2,9 @@ use std::fs;
 use std::process::Command;
 
 use tempfile::tempdir;
+use xtask::processes::{EnvPair, GUARD_HOME, Run};
 use xtask::seal;
-use xtask::steps::{BAR, Check, EnvPair, GATE, GUARD_HOME, Gate, Run, STEPS, Step, Told};
+use xtask::steps::{BAR, Check, GATE, Gate, STEPS, Step, Told};
 
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
@@ -217,7 +218,7 @@ fn the_steps_of_tools_private_words_and_the_ratchet_report_through_the_gate() ->
 
 #[test]
 fn the_linux_step_runs_in_wsl_from_a_windows_drive_and_passes_on_a_linux_host() -> Tested {
-    use xtask::steps::{Linux, NATIVE, UNMOUNTED, mounted, on_linux};
+    use xtask::linux::{Linux, NATIVE, UNMOUNTED, mounted, on_linux};
     assert_eq!(mounted(std::path::Path::new("D:\\work\\sift")), Some("/mnt/d/work/sift".to_owned()));
     assert_eq!(mounted(std::path::Path::new("relative/folder")), None);
     assert_eq!(mounted(std::path::Path::new("AB:/work")), None);
@@ -240,13 +241,13 @@ fn the_linux_step_runs_in_wsl_from_a_windows_drive_and_passes_on_a_linux_host() 
 
 #[test]
 fn every_command_runs_without_inherited_rustflags_or_wrappers_and_with_the_gates_own_clippy_settings() {
-    let run = xtask::steps::Run {
+    let run = xtask::processes::Run {
         program: "cargo",
         arguments: &["clippy"],
-        environment: &[xtask::steps::EnvPair { name: "SIFT_EXTRA", value: "kept" }],
+        environment: &[xtask::processes::EnvPair { name: "SIFT_EXTRA", value: "kept" }],
     };
     let root = std::path::Path::new("/fictional/root");
-    let built = xtask::steps::command(&run, root);
+    let built = xtask::processes::command(&run, root);
     let mut set: Vec<String> = built
         .get_envs()
         .map(|(name, value)| {

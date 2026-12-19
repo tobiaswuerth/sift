@@ -107,10 +107,22 @@ fn path_like(text: &str) -> bool {
     FOLDERS.iter().any(|folder| text.starts_with(folder)) || ROOT_FILES.contains(&text) || DOCUMENTS.contains(&text)
 }
 
+fn held_exactly(root: &Path, plain: &str) -> bool {
+    let mut at = root.to_path_buf();
+    for part in plain.split('/').filter(|part| !part.is_empty() && *part != ".") {
+        let listed = fs::read_dir(&at).into_iter().flatten().flatten();
+        if !listed.into_iter().any(|entry| entry.file_name().to_string_lossy() == part) {
+            return false;
+        }
+        at.push(part);
+    }
+    true
+}
+
 fn known(text: &str, root: &Path, defined: &BTreeSet<String>) -> bool {
     if path_like(text) {
         let plain = text.split(':').next().unwrap_or(text).trim_end_matches('/');
-        return plain.contains(['*', '<']) || root.join(plain).exists();
+        return plain.contains(['*', '<']) || held_exactly(root, plain);
     }
     if let Some((_, last)) = text.rsplit_once("::") {
         let ours = OURS.iter().any(|start| text.starts_with(start));

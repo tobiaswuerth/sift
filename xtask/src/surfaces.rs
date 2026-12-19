@@ -1,4 +1,34 @@
+use syn::Path;
+use syn::visit::{self, Visit};
+
+use crate::paths::arguments;
 use crate::syntax::{Function, Parsed, functions};
+
+#[derive(Default)]
+struct Drawn {
+    seeded: bool,
+}
+
+impl<'a> Visit<'a> for Drawn {
+    fn visit_path(&mut self, path: &'a Path) {
+        self.seeded |= path.segments.iter().any(|segment| segment.ident == GENERATOR);
+        visit::visit_path(self, path);
+    }
+
+    fn visit_macro(&mut self, called: &'a syn::Macro) {
+        for argument in arguments(&called.tokens) {
+            self.visit_expr(&argument);
+        }
+    }
+}
+
+fn drawn(function: &Function<'_>) -> bool {
+    function.block.is_some_and(|block| {
+        let mut drawn = Drawn::default();
+        drawn.visit_block(block);
+        drawn.seeded
+    })
+}
 
 pub struct Surface {
     pub package: &'static str,
@@ -6,8 +36,9 @@ pub struct Surface {
     pub reads: &'static str,
 }
 
-pub const OWED: &str = "write it as a property test that feeds generated hostile input with a fixed seed and asserts \
-                        that every input is read or refused, never a panic or a hang";
+pub const OWED: &str = "write it as a property test that draws hostile input from sift_testkit::seeded::Seeded with \
+                        a fixed seed and asserts that every input is read or refused, never a panic or a hang";
+const GENERATOR: &str = "Seeded";
 
 pub const SURFACES: &[Surface] = &[
     Surface { package: "crates/core", test: "hostile_queries_are_parsed_or_refused", reads: "the query language" },
@@ -35,7 +66,7 @@ pub fn faults(parsed: &[Parsed<'_>], surfaces: &[Surface]) -> Vec<String> {
         let within =
             |tree: &&Parsed<'_>| tree.source.test() && tree.source.path.starts_with(&format!("{}/", surface.package));
         parsed.iter().filter(within).any(|tree| {
-            functions(tree).iter().any(|function| Function::test(function) && function.name() == surface.test)
+            functions(tree).iter().any(|function| function.test() && function.name() == surface.test && drawn(function))
         })
     };
     let present = |surface: &&Surface| {

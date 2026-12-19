@@ -58,7 +58,7 @@ pub fn held(text: &str, words: &[String]) -> Vec<usize> {
 }
 
 #[must_use]
-pub fn named(path: &str, words: &[String]) -> Vec<String> {
+pub fn name_faults(path: &str, words: &[String]) -> Vec<String> {
     held(path, words)
         .into_iter()
         .map(|number| format!("{path}: its name holds private word {number} {LISTED}"))
@@ -73,7 +73,7 @@ pub fn faults(root: &Path) -> Vec<String> {
     };
     let mut found = Vec::new();
     for path in listed.iter().filter(|path| !PUBLIC.contains(&path.as_str())) {
-        found.extend(named(path, &words));
+        found.extend(name_faults(path, &words));
         if !root.join(path).is_file() {
             continue;
         }

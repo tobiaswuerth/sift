@@ -39,3 +39,13 @@ fn the_gate_pins_every_tool_it_runs_and_says_how_to_install_it() {
         7
     );
 }
+
+#[test]
+fn a_version_counts_only_as_whole_words_in_the_first_line() {
+    use xtask::tools::states;
+    assert!(states("cargo-nextest 0.9.152 (abc 2026-01-01)", "cargo-nextest 0.9.152"));
+    assert!(states("gitleaks version 8.30.1", "8.30.1"));
+    assert!(!states("cargo-machete 0.10.12", "0.10.1"));
+    assert!(!states("cargo-machete 10.10.1", "0.10.1"));
+    assert!(!states("cargo-nextest 0.9.152", ""));
+}
