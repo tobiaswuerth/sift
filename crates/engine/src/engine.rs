@@ -28,12 +28,12 @@ pub struct Options {
 }
 
 pub struct Engine {
-    pub home: Home,
-    pub halt: Halt,
-    pub(crate) options: Options,
-    pub(crate) pool: Arc<Pool>,
-    pub(crate) jobs: Arc<Jobs>,
-    pub(crate) far: Arc<dyn Far>,
+    home: Home,
+    halt: Halt,
+    options: Options,
+    pool: Arc<Pool>,
+    jobs: Arc<Jobs>,
+    far: Arc<dyn Far>,
     setup: Mutex<Arc<Setup>>,
     used: Mutex<Moment>,
     _lock: Lock,
@@ -51,10 +51,20 @@ impl Engine {
         }
         let pool = Pool::start(options.threads, Arc::clone(&home.clock))
             .map_err(|error| Fault::Failed(format!("the engine's threads could not be started: {error}")))?;
-        let setup = Mutex::new(Arc::new(Setup::build(&home, &options, config, None)));
+        let setup = Mutex::new(Arc::new(Setup::build(&home, &options.program, config, None)));
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock)));
         let used = Mutex::new(home.clock.now());
         Ok(Self { home, halt: Halt::default(), options, pool: Arc::new(pool), jobs, far, setup, used, _lock: lock })
+    }
+
+    #[must_use]
+    pub const fn home(&self) -> &Home {
+        &self.home
+    }
+
+    #[must_use]
+    pub const fn halt(&self) -> &Halt {
+        &self.halt
     }
 
     pub fn config(&self) -> Result<Config, Fault> {
@@ -63,13 +73,12 @@ impl Engine {
 
     pub fn call(&self, call: &Call) -> Result<Reply, Fault> {
         *locked(&self.used) = self.home.clock.now();
-        let handling = || self.setup().map(|setup| Handling { engine: self, setup });
         match call {
-            Call::Search(searched) => handling()?.search(searched).map(Reply::Answer),
-            Call::Read(reading) => handling()?.read(reading).map(Reply::Documents),
-            Call::Collections => handling()?.collections().map(Reply::Collections),
-            Call::Sync(syncing) => handling()?.sync(syncing).map(Reply::Synced),
-            Call::Status => handling()?.status().map(|status| Reply::Status(Box::new(status))),
+            Call::Search(searched) => self.handling()?.search(searched).map(Reply::Answer),
+            Call::Read(reading) => self.handling()?.read(reading).map(Reply::Documents),
+            Call::Collections => self.handling()?.collections().map(Reply::Collections),
+            Call::Sync(syncing) => self.handling()?.sync(syncing).map(Reply::Synced),
+            Call::Status => self.handling()?.status().map(|status| Reply::Status(Box::new(status))),
             Call::Stop => {
                 self.halt.ask();
                 Ok(Reply::Stopping)
@@ -91,12 +100,23 @@ impl Engine {
         self.home.clock.now().since(*locked(&self.used))
     }
 
+    fn handling(&self) -> Result<Handling<'_>, Fault> {
+        Ok(Handling {
+            home: &self.home,
+            deadline: self.options.deadline,
+            pool: &self.pool,
+            jobs: &self.jobs,
+            far: self.far.as_ref(),
+            setup: self.setup()?,
+        })
+    }
+
     fn setup(&self) -> Result<Arc<Setup>, Fault> {
         let config = self.home.read()?;
         let mut current = locked(&self.setup);
         let broken = current.local.values().any(Result::is_err);
         if current.config != config || broken && self.home.clock.now().since(current.tried) >= REOPEN_AFTER {
-            *current = Arc::new(Setup::build(&self.home, &self.options, config, Some(&current)));
+            *current = Arc::new(Setup::build(&self.home, &self.options.program, config, Some(&current)));
         }
         Ok(Arc::clone(&current))
     }

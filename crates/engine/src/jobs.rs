@@ -54,6 +54,14 @@ impl SyncJob {
         }
     }
 
+    fn note_merge_failure(&mut self, failure: &Failure) {
+        let note = format!("merging: {failure}");
+        let answered = self.last.iter_mut().map(|last| &mut last.synced);
+        for synced in std::iter::once(&mut self.synced).chain(answered) {
+            synced.fault.get_or_insert_with(|| note.clone());
+        }
+    }
+
     fn behind(&self, round: u64, wanted: SyncPhase) -> bool {
         self.round < round || (self.round == round && self.synced.phase < wanted)
     }
@@ -96,7 +104,7 @@ impl Jobs {
     pub(crate) fn start(self: &Arc<Self>, order: Order) -> Result<Started, Fault> {
         let mut held = locked(&self.held);
         let name = order.name.clone();
-        let (round, last) = held.get(&name).map_or((1, None), |job| (job.round + 1, job.last.clone()));
+        let (round, last) = held.get(&name).map_or((1, None), |job| (job.round.saturating_add(1), job.last.clone()));
         if let Some(job) = held.get_mut(&name).filter(|job| job.synced.phase != SyncPhase::Done) {
             job.again = true;
             return Ok(Started { name, round });
@@ -109,7 +117,7 @@ impl Jobs {
         Ok(Started { name, round })
     }
 
-    pub(crate) fn wait(&self, started: &[Started], wait: Wait, patience: Duration) -> Vec<Synced> {
+    pub(crate) fn synced(&self, started: &[Started], wait: Wait, patience: Duration) -> Vec<Synced> {
         let wanted = match wait {
             Wait::Nothing => SyncPhase::Words,
             Wait::Words => SyncPhase::Meaning,
@@ -162,7 +170,12 @@ impl Rounds<'_> {
             let Some(job) = held.get_mut(&self.order.name) else { break };
             let again = job.again;
             if again {
-                *job = SyncJob::fresh(&self.order.name, job.round + 1, self.jobs.clock.now(), job.last.take());
+                *job = SyncJob::fresh(
+                    &self.order.name,
+                    job.round.saturating_add(1),
+                    self.jobs.clock.now(),
+                    job.last.take(),
+                );
             } else {
                 job.synced.phase = SyncPhase::Done;
             }
@@ -186,12 +199,7 @@ impl Rounds<'_> {
         }
         self.answer();
         if let Err(failure) = merges(&order.collection).and_then(|_| order.collection.files().sweep()) {
-            self.update(|job| {
-                let answered = job.last.iter_mut().map(|last| &mut last.synced);
-                for synced in std::iter::once(&mut job.synced).chain(answered) {
-                    synced.fault.get_or_insert_with(|| format!("merging: {failure}"));
-                }
-            });
+            self.update(|job| job.note_merge_failure(&failure));
         }
     }
 

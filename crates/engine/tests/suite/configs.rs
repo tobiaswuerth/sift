@@ -1,0 +1,74 @@
+use std::path::{Path, PathBuf};
+
+use sift_engine::config::{Origin, Remote, WorkerAt, check_name};
+use sift_engine::fault::Fault;
+
+use crate::rig::Tested;
+
+fn refused(name: &str) -> Result<String, Box<dyn std::error::Error>> {
+    match check_name(name) {
+        Err(Fault::Refused(reason)) => Ok(reason),
+        other => Err(format!("`{name}` gave {other:?}").into()),
+    }
+}
+
+#[test]
+fn a_worker_written_as_token_at_address_is_read_and_written_back() -> Tested {
+    let worker = WorkerAt::parse("secret@127.0.0.1:4000")?;
+    assert_eq!((worker.token.as_str(), worker.address.as_str()), ("secret", "127.0.0.1:4000"));
+    assert_eq!(worker.written(), "secret@127.0.0.1:4000");
+    Ok(())
+}
+
+#[test]
+fn a_worker_without_a_token_or_an_address_is_refused_with_the_form_to_write() -> Tested {
+    for written in ["host:1", "@host:1", "token@", "@"] {
+        let fault = WorkerAt::parse(written).err().ok_or("a fault")?;
+        let wanted = format!("`{written}` names no worker: write it as token@host:port");
+        assert_eq!(fault, Fault::Refused(wanted));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_name_of_lower_case_letters_digits_dash_and_underscore_names_a_collection() {
+    let longest = "a".repeat(64);
+    let names = ["notes", "a", "9lives", "team-notes_2", "com", "com0", "com10", longest.as_str()];
+    let accepted: Vec<bool> = names.iter().map(|name| check_name(name).is_ok()).collect();
+    assert_eq!(accepted, [true; 8]);
+}
+
+#[test]
+fn a_name_that_is_empty_upper_case_too_long_or_not_starting_with_a_letter_or_digit_is_refused() -> Tested {
+    let too_long = "a".repeat(65);
+    for name in ["", "Notes", "-notes", "_notes", "a b", "a/b", "ä", too_long.as_str()] {
+        let reason = refused(name)?;
+        assert!(reason.contains("cannot name a collection"), "{reason}");
+        assert!(reason.contains("up to 64 lower-case letters, digits, - and _"), "{reason}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_name_of_a_windows_device_is_refused_whatever_the_system() -> Tested {
+    for name in ["con", "prn", "aux", "nul", "com1", "com9", "lpt1", "lpt9"] {
+        let reason = refused(name)?;
+        assert_eq!(
+            reason,
+            format!("`{name}` names a device on Windows, so no store can be made for it: pick another name")
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_folder_origin_names_its_folder_and_a_remote_origin_none() {
+    let folder = Origin::Folder(PathBuf::from("notes-folder"));
+    let remote = Origin::Remote(Remote {
+        address: "127.0.0.1:1".to_owned(),
+        token: "t".to_owned(),
+        collection: "shared".to_owned(),
+    });
+    assert_eq!(folder.folder(), Some(Path::new("notes-folder")));
+    assert_eq!(remote.folder(), None);
+}

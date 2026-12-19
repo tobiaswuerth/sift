@@ -51,12 +51,12 @@ struct Within {
 }
 
 #[derive(Default)]
-struct Reading {
+struct Parsing {
     query: Query,
     fitting: Option<Within>,
 }
 
-impl Reading {
+impl Parsing {
     const fn settle(&mut self) {
         let query = &self.query;
         if counted(query) <= MOST_TERMS && !(query.wanted.is_empty() && query.prefixes.is_empty()) {
@@ -124,7 +124,7 @@ impl Reading {
 }
 
 pub fn parsed(text: &str) -> Result<Query, Refused> {
-    let mut reading = Reading::default();
+    let mut reading = Parsing::default();
     let mut rest = text;
     while let Some(open) = rest.find('"') {
         let (before, after) = rest.split_at(open);

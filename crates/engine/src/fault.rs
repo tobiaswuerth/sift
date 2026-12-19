@@ -42,9 +42,10 @@ impl std::error::Error for Fault {}
 
 impl From<Failure> for Fault {
     fn from(failure: Failure) -> Self {
-        match failure {
-            Failure::Refused { .. } => Self::Refused(failure.to_string()),
-            _ => Self::Failed(failure.to_string()),
+        if matches!(failure, Failure::Refused { .. }) {
+            Self::Refused(failure.to_string())
+        } else {
+            Self::Failed(failure.to_string())
         }
     }
 }
@@ -57,10 +58,10 @@ impl From<WorkerFault> for Fault {
 
 impl From<Refusal> for Fault {
     fn from(refusal: Refusal) -> Self {
-        match refusal {
-            Refusal::Store(failure) => failure.into(),
-            asked => Self::Refused(asked.to_string()),
+        if let Refusal::Store(failure) = refusal {
+            return failure.into();
         }
+        Self::Refused(refusal.to_string())
     }
 }
 

@@ -1,8 +1,8 @@
 use crate::fault::Fault;
 use crate::home::Home;
-use crate::json::door::{door_parsed, door_printed};
+use crate::json::door::{DoorFile, FILE, door_parsed, door_printed};
 
-pub const DOOR: &str = "door.json";
+pub const DOOR: &str = FILE;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Door {
@@ -10,13 +10,20 @@ pub struct Door {
     pub token: String,
 }
 
+fn heard(home: &Home) -> Result<Option<Door>, Fault> {
+    let Some(bytes) = home.get(DOOR)? else { return Ok(None) };
+    let file = door_parsed(&bytes)?;
+    Ok(Some(Door { address: file.address, token: file.token }))
+}
+
 #[must_use]
 pub fn found(home: &Home) -> Option<Door> {
-    home.get(DOOR).ok().flatten().and_then(|bytes| door_parsed(&bytes))
+    heard(home).ok().flatten()
 }
 
 pub fn announce(home: &Home, door: &Door) -> Result<(), Fault> {
-    home.put(DOOR, &door_printed(door)?)
+    let file = DoorFile { address: door.address.clone(), token: door.token.clone() };
+    home.put(DOOR, &door_printed(&file)?)
 }
 
 pub fn withdraw(home: &Home, door: &Door) -> Result<(), Fault> {

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Deadline, Moment};
-use sift_encode::worker::Worker;
+use sift_encode::worker::{Program, Worker};
 use sift_encode::{Encoder, Ranker, Running};
 use sift_index::collection::Collection;
 use sift_model::package::Package;
@@ -12,7 +12,6 @@ use sift_search::answer::{Learned, Offer, Scope};
 use sift_store::lock::Lock;
 
 use crate::config::{Config, Origin, WorkerAt};
-use crate::engine::Options;
 use crate::far::Distant;
 use crate::fault::Fault;
 use crate::home::Home;
@@ -59,7 +58,7 @@ pub(crate) struct Setup {
 
 struct Starting {
     home: Home,
-    options: Options,
+    program: Program,
     folder: PathBuf,
     worker: Option<WorkerAt>,
 }
@@ -70,32 +69,33 @@ impl Starting {
         let package = Package::open(self.home.files.as_ref(), &self.folder, deadline)?;
         Ok(match &self.worker {
             Some(at) => Worker::joined(&at.address, &at.token, &package, WORKER_ANSWER)?,
-            None => Worker::start(&self.options.program, &package, WORKER_ANSWER)?,
+            None => Worker::start(&self.program, &package, WORKER_ANSWER)?,
         })
     }
 }
 
 impl Setup {
-    pub(crate) fn build(home: &Home, options: &Options, config: Config, before: Option<&Self>) -> Self {
+    pub(crate) fn build(home: &Home, program: &Program, config: Config, before: Option<&Self>) -> Self {
         let mut local = BTreeMap::new();
         for (name, _) in config.collections.iter().filter(|(_, origin)| origin.folder().is_some()) {
-            let kept = before.and_then(|before| before.local.get(name)?.as_ref().ok()).map(Arc::clone);
-            let held = kept.map_or_else(|| open(home, &home.store(name)).map(Arc::new), Ok);
+            let kept = before.and_then(|before| before.local.get(name)).filter(|held| held.is_ok());
+            let held = kept.map_or_else(|| open(home, &home.store(name)).map(Arc::new), Clone::clone);
             local.insert(name.clone(), held);
         }
         let starting = |folder: Option<&PathBuf>, worker: Option<&WorkerAt>| {
-            let (home, options, worker) = (home.clone(), options.clone(), worker.cloned());
-            folder.cloned().map(|folder| Starting { home, options, folder, worker })
+            let (home, program, worker) = (home.clone(), program.clone(), worker.cloned());
+            folder.cloned().map(|folder| Starting { home, program, folder, worker })
         };
-        let same = before.filter(|before| before.config.model == config.model && before.config.worker == config.worker);
+        let same =
+            before.filter(|earlier| earlier.config.model == config.model && earlier.config.worker == config.worker);
         let encoders = match same {
-            Some(before) => Arc::clone(&before.encoders),
+            Some(earlier) => Arc::clone(&earlier.encoders),
             None => slot::<dyn Encoder>(home, starting(config.model.as_ref(), config.worker.as_ref()), |worker| {
                 Arc::new(worker)
             }),
         };
-        let rankers = match before.filter(|before| before.config.ranker == config.ranker) {
-            Some(before) => Arc::clone(&before.rankers),
+        let rankers = match before.filter(|earlier| earlier.config.ranker == config.ranker) {
+            Some(earlier) => Arc::clone(&earlier.rankers),
             None => slot::<dyn Ranker>(home, starting(config.ranker.as_ref(), None), |worker| Arc::new(worker)),
         };
         Self { config, local, encoders, rankers, tried: home.clock.now() }
@@ -140,9 +140,12 @@ impl Setup {
         Ok(scoped)
     }
 
+    pub(crate) fn folder(&self, name: &str) -> PathBuf {
+        self.config.collections.get(name).and_then(Origin::folder).map_or_default(Path::to_path_buf)
+    }
+
     pub(crate) fn source(&self, name: &str) -> String {
-        let folder = self.config.collections.get(name).and_then(Origin::folder);
-        folder.map_or_default(|folder| folder.to_string_lossy().into_owned())
+        self.folder(name).to_string_lossy().into_owned()
     }
 
     pub(crate) fn faulty(&self, broken: &Broken) -> Described {

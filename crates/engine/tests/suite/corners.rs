@@ -1,0 +1,188 @@
+use std::ffi::OsStr;
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use sift_core::time::{Clock, Deadline};
+use sift_engine::call::Wait;
+use sift_engine::engine::Engine;
+use sift_engine::fault::Fault;
+use sift_engine::home::Home;
+use sift_engine::reply::{Described, Documents, Missed, Reply, SyncPhase, Synced};
+use sift_search::answer::Answer;
+use sift_store::disk::Disk;
+use sift_store::failure::Failure;
+use sift_store::files::{Draft, Files};
+use sift_testkit::clock::{Still, until};
+use sift_testkit::kit::{MFA, VPN};
+
+use crate::fakes::Scripted;
+use crate::rig::{Rig, Tested, answered, listed, options, searching, settled, status, sync};
+
+#[derive(Default)]
+struct Armed {
+    removals: AtomicBool,
+    reads: AtomicBool,
+}
+
+struct Failing {
+    inner: Disk,
+    armed: Arc<Armed>,
+}
+
+impl Files for Failing {
+    fn length(&self, path: &Path) -> Result<u64, Failure> {
+        self.inner.length(path)
+    }
+
+    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
+        self.inner.create(path)
+    }
+
+    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        if self.armed.reads.load(Ordering::SeqCst) && path.extension() == Some(OsStr::new("lex")) {
+            return Err(Failure::Damaged(path.to_path_buf()));
+        }
+        self.inner.read(path, from, length, deadline)
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.rename(from, to)
+    }
+
+    fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.link(from, to)
+    }
+
+    fn remove(&self, path: &Path) -> Result<(), Failure> {
+        if self.armed.removals.load(Ordering::SeqCst)
+            && path.to_string_lossy().contains("stores")
+            && path.parent().and_then(Path::file_name) != Some(OsStr::new("tmp"))
+        {
+            return Err(Failure::Refused { path: path.to_path_buf(), reason: "the disk refuses".to_owned() });
+        }
+        self.inner.remove(path)
+    }
+
+    fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
+        self.inner.list(folder)
+    }
+
+    fn settle(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.settle(folder)
+    }
+
+    fn erase(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.erase(folder)
+    }
+}
+
+fn failing_engine(rig: &Rig) -> Result<(Engine, Arc<Armed>), Box<dyn std::error::Error>> {
+    let armed = Arc::new(Armed::default());
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
+    let files = Failing { inner: Disk::new(Arc::clone(&clock)), armed: Arc::clone(&armed) };
+    let home = Home::new(&rig.home.folder, Arc::new(files), clock);
+    Ok((Engine::open(home, options(), Scripted::new(|_, _| Err(Fault::refused("never"))))?, armed))
+}
+
+#[test]
+fn a_sync_of_a_folder_that_vanished_reports_the_failure_and_is_done() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &folder)?;
+    let engine = rig.engine()?;
+    fs::remove_dir_all(&folder)?;
+    let synced = sync(&engine, &[], Wait::Meaning)?;
+    let one = synced.first().ok_or("one sync")?;
+    assert_eq!(one.phase, SyncPhase::Done);
+    assert!(one.fault.as_deref().is_some_and(|fault| fault.contains("notes")), "{one:?}");
+    assert!(Reply::Synced(synced).faulted());
+    Ok(())
+}
+
+#[test]
+fn a_sweep_that_fails_after_a_sync_is_noted_on_the_sync_and_its_last_answer() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+    rig.add("notes", &folder)?;
+    let (engine, armed) = failing_engine(&rig)?;
+    sync(&engine, &[], Wait::Words)?;
+    settled(&engine);
+    fs::write(folder.join("mfa.txt"), "Codes now come from a hardware key.")?;
+    armed.removals.store(true, Ordering::SeqCst);
+    let synced = sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    assert_eq!(synced.len(), 1);
+    let detail = status(&engine)?;
+    let last = detail.collections.first().and_then(|each| each.last.as_ref()).ok_or("a last sync")?;
+    assert!(last.fault.as_deref().is_some_and(|fault| fault.starts_with("merging: ")), "{last:?}");
+    Ok(())
+}
+
+#[test]
+fn a_file_of_the_home_that_cannot_be_removed_says_why() -> Tested {
+    let rig = Rig::new()?;
+    let armed = Arc::new(Armed::default());
+    armed.removals.store(true, Ordering::SeqCst);
+    let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
+    let files = Failing { inner: Disk::new(Arc::clone(&clock)), armed };
+    let home = Home::new(&rig.home.folder, Arc::new(files), clock);
+    let path = rig.home.store("notes").join("segment");
+    home.files.write(&path, b"x")?;
+    let fault = home.remove("stores/notes/segment").err().ok_or("a fault")?;
+    assert!(matches!(&fault, Fault::Refused(reason) if reason.contains("the disk refuses")), "{fault:?}");
+    Ok(())
+}
+
+#[test]
+fn only_a_failed_read_or_a_failed_sync_counts_as_faulted() {
+    let quiet = [
+        Reply::Answer(Answer::default()),
+        Reply::Collections(vec![Described::default()]),
+        Reply::Stopping,
+        Reply::Documents(Documents::default()),
+        Reply::Synced(vec![Synced::default()]),
+    ];
+    assert!(quiet.iter().all(|reply| !reply.faulted()));
+    let missed = Documents {
+        failed: vec![Missed { pointer: "a/b".to_owned(), reason: "no".to_owned() }],
+        ..Documents::default()
+    };
+    assert!(Reply::Documents(missed).faulted());
+}
+
+#[test]
+fn a_model_that_has_encoded_nothing_yet_says_to_sync_when_a_search_wants_meaning() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &folder)?;
+    rig.serve("tok@127.0.0.1:1")?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    let found = answered(&engine, &searching(&["wireguard"], &[], 4_000))?;
+    assert_eq!(found.partial.as_deref(), Some("meaning was left out: no passage is encoded yet: sync to encode them"));
+    assert_eq!(listed(&engine)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_store_whose_index_cannot_be_read_is_listed_with_the_damage() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+    rig.add("notes", &folder)?;
+    let (engine, armed) = failing_engine(&rig)?;
+    sync(&engine, &[], Wait::Words)?;
+    rig.clock.advance(Duration::from_secs(1));
+    until(|| engine.idle() > Duration::ZERO);
+    armed.reads.store(true, Ordering::SeqCst);
+    let all = listed(&engine)?;
+    let fault = all.first().and_then(|each| each.fault.clone()).ok_or("a fault")?;
+    assert!(
+        fault.ends_with("0.lex is damaged: delete the store folder and sync again, as it holds derived data only"),
+        "{fault}"
+    );
+    Ok(())
+}

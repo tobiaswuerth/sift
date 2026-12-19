@@ -60,11 +60,11 @@ impl Distant {
     pub(crate) fn read(
         &self,
         far: &dyn Far,
-        rest: &str,
+        within: &str,
         wanted: Excerpt<'_>,
         patience: Duration,
     ) -> Result<Lines, Fault> {
-        let asked = format!("{}/{rest}", self.remote.collection);
+        let asked = format!("{}/{within}", self.remote.collection);
         let (size, shape, fields) = (wanted.size, wanted.shape.clone(), wanted.fields.to_vec());
         let call = Call::Read(Reading { pointers: vec![asked], size, shape, fields });
         let Reply::Documents(documents) = far.call(&self.remote, &call, patience)? else { return Err(other()) };
@@ -100,10 +100,11 @@ impl Distant {
         };
         match settled(called) {
             Ok(Reply::Collections(listed)) => {
-                match listed.into_iter().find(|found| found.name == self.remote.collection) {
-                    Some(found) => Described { name: self.name.clone(), source: place, ..found },
-                    None => unreachable(&"it holds no such collection"),
-                }
+                let found = listed.into_iter().find(|found| found.name == self.remote.collection);
+                found.map_or_else(
+                    || unreachable(&"it holds no such collection"),
+                    |found| Described { name: self.name.clone(), source: place.clone(), ..found },
+                )
             }
             Ok(_) => unreachable(&other()),
             Err(fault) => unreachable(&fault),
@@ -122,7 +123,7 @@ pub(crate) fn described(far: &dyn Far, distant: &[Distant], patience: Duration) 
     distant.iter().zip(called).map(|(distant, called)| distant.described(called)).collect()
 }
 
-pub(crate) fn merged(answers: Vec<Answer>, size: usize, bare: bool) -> Answer {
+pub(crate) fn merged(answers: Vec<Answer>, size: usize, form: Form) -> Answer {
     if let [one] = answers.as_slice()
         && one.cost() <= size
     {
@@ -149,7 +150,6 @@ pub(crate) fn merged(answers: Vec<Answer>, size: usize, bare: bool) -> Answer {
         pointers.push(answer.left_out.into_iter());
         queues.push(answer.hits.into_iter());
     }
-    let form = if bare { Form::Bare } else { Form::Whole };
     in_turns(&mut queues, |hit| merged.place(&mut budget, hit, form));
     let mut pointed: Vec<_> = pointers.into_iter().map(|pointers| pointers.map(pointed)).collect();
     in_turns(&mut pointed, |hit| merged.place(&mut budget, hit, Form::Whole));

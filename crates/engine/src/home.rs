@@ -8,9 +8,9 @@ use sift_store::files::Files;
 use sift_store::lock::Lock;
 
 use crate::config::{Config, check_name};
-use crate::door::DOOR;
 use crate::fault::Fault;
 use crate::json::config::{parsed, printed};
+use crate::json::door::FILE as DOOR;
 
 pub const CONFIG: &str = "sift.json";
 const DRAFT: &str = ".new";
@@ -35,15 +35,8 @@ impl Home {
 
     pub fn read(&self) -> Result<Config, Fault> {
         let Some(bytes) = self.get(CONFIG)? else {
-            let held = self.files.list(&self.folder)?;
-            let own = |name: &str| name == HOME_LOCK || name == STORES || name.starts_with(DOOR);
-            return match held.iter().find(|name| !own(name) && !name.starts_with(CONFIG)) {
-                None => Ok(Config::default()),
-                Some(foreign) => Err(Fault::Refused(format!(
-                    "{} holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder",
-                    self.folder.display()
-                ))),
-            };
+            refuse_foreign(&self.folder, &self.files.list(&self.folder)?)?;
+            return Ok(Config::default());
         };
         parsed(&bytes).map_err(|fault| Fault::failed(fault).at(self.folder.join(CONFIG).display()))
     }
@@ -114,4 +107,13 @@ fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, Fault> {
             held => return Ok(held?),
         }
     }
+}
+
+fn refuse_foreign(folder: &Path, held: &[String]) -> Result<(), Fault> {
+    let own = |name: &str| name == HOME_LOCK || name == STORES || name.starts_with(DOOR);
+    let Some(foreign) = held.iter().find(|name| !own(name) && !name.starts_with(CONFIG)) else { return Ok(()) };
+    Err(Fault::Refused(format!(
+        "{} holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder",
+        folder.display()
+    )))
 }

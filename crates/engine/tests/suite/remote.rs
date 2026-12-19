@@ -1,0 +1,257 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_engine::call::{Call, Reading, Syncing, View, Wait};
+use sift_engine::config::{Origin, Remote};
+use sift_engine::engine::Engine;
+use sift_engine::fault::Fault;
+use sift_engine::reply::{Described, Documents, Missed, Reply, SyncPhase, Synced};
+use sift_search::answer::{Answer, Hit, Lines, Missing};
+use sift_testkit::kit::VPN;
+
+use crate::fakes::{Asked, Scripted};
+use crate::rig::{Rig, Tested, answered, listed, places, read, searching, settled, status, sync};
+
+const ADDRESS: &str = "127.0.0.1:9";
+
+fn remote() -> Remote {
+    Remote { address: ADDRESS.to_owned(), token: "peer".to_owned(), collection: "shared".to_owned() }
+}
+
+fn teamed(far: Arc<Scripted>) -> Result<(Rig, Engine), Box<dyn std::error::Error>> {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &folder)?;
+    rig.configure(|config| drop(config.collections.insert("team".to_owned(), Origin::Remote(remote()))))?;
+    let engine = rig.engine_with(far)?;
+    sync(&engine, &["notes"], Wait::Words)?;
+    settled(&engine);
+    Ok((rig, engine))
+}
+
+fn hit(at: &str, text: &str, copies: &[&str]) -> Hit {
+    Hit {
+        at: at.to_owned(),
+        under: String::new(),
+        text: text.to_owned(),
+        copies: copies.iter().map(|copy| (*copy).to_owned()).collect(),
+        phrasings: vec![0],
+        fields: Vec::new(),
+    }
+}
+
+fn pointers(items: &[&str]) -> Vec<String> {
+    items.iter().map(|item| (*item).to_owned()).collect()
+}
+
+fn remote_answer() -> Answer {
+    Answer {
+        hits: vec![hit("shared/x.md:1-2", "wireguard keys rotate", &["shared/y.md:1-2", "other/z.md:1-2"])],
+        left_out: pointers(&["shared/q.md:1-9", "other/w.md:1-2"]),
+        partial: Some("meaning covers 50%".to_owned()),
+        ..Answer::default()
+    }
+}
+
+fn answering(answer: Answer) -> Arc<Scripted> {
+    Scripted::new(move |_, _| Ok(Reply::Answer(answer.clone())))
+}
+
+fn described(name: &str, documents: u64) -> Described {
+    Described { name: name.to_owned(), source: "far away".to_owned(), documents, passages: 9, ..Described::default() }
+}
+
+#[test]
+fn a_search_merges_the_hits_of_the_home_and_the_remote_by_turns_under_the_local_names() -> Tested {
+    let far = answering(remote_answer());
+    let (_rig, engine) = teamed(Arc::clone(&far))?;
+    let found = answered(&engine, &searching(&["wireguard"], &[], 4_000))?;
+    assert_eq!(places(&found), ["notes/vpn.md:1-7", "team/x.md:1-2"]);
+    assert_eq!(found.hits.get(1).map(|each| each.copies.clone()), Some(pointers(&["team/y.md:1-2"])));
+    assert_eq!(found.left_out, ["team/q.md:1-9"]);
+    assert_eq!(found.partial.as_deref(), Some("team: meaning covers 50%"));
+    let asked = far.seen();
+    let searches = asked.into_iter().find(|each| matches!(each.call, Call::Search(_)));
+    let Some(Asked { remote: peer, call: Call::Search(sent), patience }) = searches else {
+        return Err("a search was sent".into());
+    };
+    assert_eq!(peer, remote());
+    assert_eq!(
+        (sent.collections, sent.queries, sent.deadline),
+        (pointers(&["shared"]), pointers(&["wireguard"]), Some(Duration::from_secs(24)))
+    );
+    assert_eq!(patience, Duration::from_millis(30_050));
+    Ok(())
+}
+
+#[test]
+fn a_search_of_the_remote_alone_returns_its_answer_under_the_local_name() -> Tested {
+    let (_rig, engine) = teamed(answering(remote_answer()))?;
+    let found = answered(&engine, &searching(&["wireguard"], &["team"], 4_000))?;
+    assert_eq!(places(&found), ["team/x.md:1-2"]);
+    assert_eq!(found.partial.as_deref(), Some("team: meaning covers 50%"));
+    Ok(())
+}
+
+#[test]
+fn a_remote_that_fails_answers_something_else_or_breaks_is_left_out_with_why() -> Tested {
+    let cases: [(Arc<Scripted>, &str); 3] = [
+        (Scripted::new(|_, _| Err(Fault::Unreachable("no engine listens".to_owned()))), "no engine listens"),
+        (Scripted::new(|_, _| Ok(Reply::Stopping)), "the remote engine answered another call than the one asked"),
+        (
+            Scripted::new(|_, _| std::panic::resume_unwind(Box::new("the line broke"))),
+            "the call to the remote engine was lost: the work broke off: the line broke",
+        ),
+    ];
+    for (far, why) in cases {
+        let (_rig, engine) = teamed(far)?;
+        let found = answered(&engine, &searching(&["wireguard"], &[], 4_000))?;
+        assert_eq!(places(&found), ["notes/vpn.md:1-7"]);
+        assert_eq!(found.partial, Some(format!("team was left out: {why}")));
+    }
+    Ok(())
+}
+
+#[test]
+fn words_missing_from_every_answer_stay_absent_and_counts_and_pointers_are_carried() -> Tested {
+    let absent =
+        |words: &[&str]| words.iter().map(|word| Missing { word: (*word).to_owned(), nearest: None }).collect();
+    let far = answering(Answer { absent: absent(&["zzzz"]), more: 3, ..Answer::default() });
+    let (_rig, engine) = teamed(far)?;
+    let found = answered(&engine, &searching(&["wireguard zzzz yyyy"], &[], 4_000))?;
+    assert_eq!(found.absent.iter().map(|missing| missing.word.as_str()).collect::<Vec<_>>(), ["zzzz"]);
+    assert_eq!(found.more, 3);
+    Ok(())
+}
+
+#[test]
+fn a_size_too_small_for_every_hit_lists_the_rest_as_addresses_and_counts_what_is_left() -> Tested {
+    let long = "wireguard ".repeat(30);
+    let far = answering(Answer {
+        hits: vec![hit("shared/a.md:1-2", &long, &[]), hit("shared/b.md:1-2", &long, &[])],
+        ..Answer::default()
+    });
+    let (_rig, engine) = teamed(far)?;
+    let found = answered(&engine, &searching(&["wireguard"], &[], 150))?;
+    assert_eq!(places(&found), ["notes/vpn.md:1-7"]);
+    assert_eq!(found.left_out, ["team/a.md:1-2"]);
+    assert_eq!(found.more, 1);
+    Ok(())
+}
+
+#[test]
+fn the_collections_of_a_remote_are_listed_under_its_local_name_with_where_they_are() -> Tested {
+    let far = Scripted::new(|_, _| Ok(Reply::Collections(vec![described("other", 1), described("shared", 5)])));
+    let (_rig, engine) = teamed(far)?;
+    let all = listed(&engine)?;
+    assert_eq!(all.iter().map(|each| each.name.as_str()).collect::<Vec<_>>(), ["notes", "team"]);
+    let team = all.get(1).ok_or("the remote")?;
+    assert_eq!((team.documents, team.passages, team.source.as_str()), (5, 9, "shared at 127.0.0.1:9"));
+    assert_eq!(status(&engine)?.remote.iter().map(|each| each.documents).collect::<Vec<_>>(), [5]);
+    Ok(())
+}
+
+#[test]
+fn a_remote_that_holds_no_such_collection_is_unreachable_or_confused_is_listed_with_the_reason() -> Tested {
+    let cases: [(Arc<Scripted>, &str); 3] = [
+        (Scripted::new(|_, _| Ok(Reply::Collections(Vec::new()))), "it holds no such collection"),
+        (Scripted::new(|_, _| Err(Fault::Unreachable("down".to_owned()))), "down"),
+        (Scripted::new(|_, _| Ok(Reply::Stopping)), "the remote engine answered another call than the one asked"),
+    ];
+    for (far, why) in cases {
+        let (_rig, engine) = teamed(far)?;
+        let team = listed(&engine)?.into_iter().find(|each| each.name == "team").ok_or("the remote")?;
+        assert_eq!(team.source, format!("shared at 127.0.0.1:9: {why}"));
+        assert_eq!(team.documents, 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_sync_asks_the_remote_for_its_collection_and_reports_it_under_the_local_name() -> Tested {
+    let reported = Synced { name: "shared".to_owned(), phase: SyncPhase::Done, added: 4, ..Synced::default() };
+    let far = Scripted::new(move |_, _| {
+        Ok(Reply::Synced(vec![Synced { name: "other".to_owned(), ..Synced::default() }, reported.clone()]))
+    });
+    let (_rig, engine) = teamed(Arc::clone(&far))?;
+    let synced = sync(&engine, &["team"], Wait::Words)?;
+    let wanted = Synced { name: "team".to_owned(), phase: SyncPhase::Done, added: 4, ..Synced::default() };
+    assert_eq!(synced, [wanted]);
+    let asked = far.seen();
+    let sent = Call::Sync(Syncing {
+        collections: pointers(&["shared"]),
+        wait: Wait::Words,
+        patience: Duration::from_secs(30),
+    });
+    assert_eq!(asked.last().map(|each| (each.call.clone(), each.patience)), Some((sent, Duration::from_secs(32))));
+    Ok(())
+}
+
+#[test]
+fn a_remote_sync_that_reports_nothing_fails_or_is_confused_is_reported_as_failed() -> Tested {
+    let cases: [(Arc<Scripted>, &str); 3] = [
+        (Scripted::new(|_, _| Ok(Reply::Synced(Vec::new()))), "the remote engine did not report it"),
+        (Scripted::new(|_, _| Err(Fault::Unreachable("down".to_owned()))), "down"),
+        (Scripted::new(|_, _| Ok(Reply::Stopping)), "the remote engine answered another call than the one asked"),
+    ];
+    for (far, why) in cases {
+        let (_rig, engine) = teamed(far)?;
+        let synced = sync(&engine, &["team"], Wait::Words)?;
+        assert_eq!(synced, [Synced::failed("team", why)]);
+        assert!(Reply::Synced(synced).faulted());
+    }
+    Ok(())
+}
+
+fn reading_reply(documents: Documents) -> Arc<Scripted> {
+    Scripted::new(move |_, _| Ok(Reply::Documents(documents.clone())))
+}
+
+fn lines(at: &str, rest: Option<&str>) -> Lines {
+    Lines { at: at.to_owned(), text: "remote text".to_owned(), rest: rest.map(str::to_owned), fields: Vec::new() }
+}
+
+#[test]
+fn a_read_of_a_remote_pointer_asks_for_the_remote_name_and_answers_with_the_local_one() -> Tested {
+    let documents =
+        Documents { read: vec![lines("shared/doc.md:1-3", Some("shared/doc.md:4-9"))], ..Documents::default() };
+    let far = reading_reply(documents);
+    let (_rig, engine) = teamed(Arc::clone(&far))?;
+    let answered = read(&engine, &["team/doc.md:1-3"], 1_000)?;
+    assert_eq!(answered.read, [lines("team/doc.md:1-3", Some("team/doc.md:4-9"))]);
+    let sent =
+        Reading { pointers: pointers(&["shared/doc.md:1-3"]), size: 1_000, shape: View::Lines, fields: Vec::new() };
+    assert_eq!(far.seen().last().map(|each| each.call.clone()), Some(Call::Read(sent)));
+    Ok(())
+}
+
+#[test]
+fn a_remote_read_that_fails_reads_nothing_or_answers_wrongly_is_missed_with_the_reason() -> Tested {
+    let missed = Documents {
+        failed: vec![Missed { pointer: "shared/doc.md".to_owned(), reason: "no such document".to_owned() }],
+        ..Documents::default()
+    };
+    let elsewhere = Documents { read: vec![lines("other/doc.md:1-3", None)], ..Documents::default() };
+    let cases: [(Arc<Scripted>, &str); 5] = [
+        (reading_reply(missed), "no such document"),
+        (reading_reply(Documents::default()), "the remote engine read nothing"),
+        (reading_reply(elsewhere), "the remote engine answered another call than the one asked"),
+        (Scripted::new(|_, _| Ok(Reply::Stopping)), "the remote engine answered another call than the one asked"),
+        (Scripted::new(|_, _| Err(Fault::Unreachable("down".to_owned()))), "down"),
+    ];
+    for (far, why) in cases {
+        let (_rig, engine) = teamed(far)?;
+        let answered = read(&engine, &["team/doc.md:1-3"], 1_000)?;
+        assert_eq!(answered.failed, [Missed { pointer: "team/doc.md:1-3".to_owned(), reason: why.to_owned() }]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_sync_naming_only_a_local_collection_never_asks_the_remote_to_sync() -> Tested {
+    let far = Scripted::new(|_, _| Err(Fault::Unreachable("down".to_owned())));
+    let (_rig, engine) = teamed(Arc::clone(&far))?;
+    assert!(far.seen().iter().all(|asked| asked.call.name() != "sync"));
+    assert!(engine.config()?.collections.contains_key("team"));
+    Ok(())
+}
