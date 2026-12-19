@@ -38,6 +38,35 @@ pub(crate) fn mutating(root: &Path, mutate: &dyn Fn(&Path, &Selection) -> Option
 }
 
 #[test]
+fn the_mutation_tool_copies_no_ignored_folder_and_mutates_only_the_chosen_files_and_functions() {
+    let selection = Selection {
+        files: vec!["crates/one/src/lib.rs".to_owned(), "crates/one/src/more.rs".to_owned()],
+        pattern: "one".to_owned(),
+    };
+    let expected = [
+        "mutants",
+        "--no-shuffle",
+        "--test-tool",
+        "nextest",
+        "--output",
+        "target",
+        "--jobs",
+        "4",
+        "--cap-lints",
+        "true",
+        "--gitignore",
+        "true",
+        "--file",
+        "crates/one/src/lib.rs",
+        "--file",
+        "crates/one/src/more.rs",
+        "--re",
+        "one",
+    ];
+    assert_eq!(proof::arguments(&selection), expected);
+}
+
+#[test]
 fn the_real_mutation_tool_fails_in_a_folder_that_holds_no_project() -> Tested {
     let folder = tempdir()?;
     let selection = Selection { files: vec!["crates/one/src/lib.rs".to_owned()], pattern: "one".to_owned() };
