@@ -1,8 +1,8 @@
 use std::io::{self, ErrorKind, Write};
 
 use sift_core::hash::checksum;
-use sift_proto::message::{Call, Message};
-use sift_proto::stream::{MOST, receive, send};
+use sift_proto::message::{Message, Ticket};
+use sift_proto::stream::{MOST_MESSAGE, receive, send};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -12,7 +12,7 @@ fn framed(body: &[u8], sum: u64) -> Vec<u8> {
 }
 
 fn sample() -> Message {
-    Message::Encode { call: Call { id: 4, urgent: true, budget_ms: 9 }, rows: vec![vec![1, 2, 3], Vec::new()] }
+    Message::Encode { call: Ticket { id: 4, urgent: true, budget_ms: 9 }, rows: vec![vec![1, 2, 3], Vec::new()] }
 }
 
 fn sent(message: &Message) -> Result<Vec<u8>, io::Error> {
@@ -34,8 +34,8 @@ struct Refusing {
 }
 
 impl Write for Refusing {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if self.flushes { Ok(bytes.len()) } else { Err(io::Error::new(ErrorKind::BrokenPipe, "closed")) }
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.flushes { Ok(buf.len()) } else { Err(io::Error::new(ErrorKind::BrokenPipe, "closed")) }
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -89,7 +89,7 @@ fn a_body_cut_off_anywhere_is_an_error() -> Tested {
 
 #[test]
 fn an_announced_length_over_the_limit_is_refused_before_reading_it() -> Tested {
-    for length in [MOST + 1, u64::MAX] {
+    for length in [MOST_MESSAGE + 1, u64::MAX] {
         let wire = [length.to_le_bytes().as_slice(), &[0; 8]].concat();
         let error = failure(&wire)?;
         assert_eq!(error.kind(), ErrorKind::InvalidData);
@@ -140,4 +140,26 @@ fn a_writer_that_fails_makes_the_send_fail() {
     assert_eq!(writing.err().as_ref().map(io::Error::kind), Some(ErrorKind::BrokenPipe));
     let flushing = send(&mut Refusing { flushes: true }, &sample());
     assert_eq!(flushing.err().map(|error| error.to_string()), Some("not flushed".to_owned()));
+}
+
+struct Lying;
+
+impl io::Read for Lying {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        Ok(buf.len().saturating_add(1))
+    }
+}
+
+#[test]
+fn a_reader_claiming_more_bytes_than_it_was_given_is_refused() {
+    let error = receive(&mut Lying).err().map(|error| (error.kind(), error.to_string()));
+    assert_eq!(error, Some((ErrorKind::InvalidData, "a reader reported more bytes than it was given".to_owned())));
+}
+
+#[test]
+fn a_body_that_is_no_message_names_the_cause() -> Tested {
+    let body = [99_u8];
+    let error = failure(&framed(&body, checksum(&body)))?;
+    assert_eq!(error.to_string(), "a message arrived damaged: the bytes end early or hold a value out of range");
+    Ok(())
 }

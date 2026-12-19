@@ -4,6 +4,20 @@ use sift_core::wire::{Damaged, Reader, Writer};
 
 pub const VERSION: u32 = 1;
 
+const KIND_HELLO: u8 = 1;
+const KIND_READY: u8 = 2;
+const KIND_ENCODE: u8 = 3;
+const KIND_VECTORS: u8 = 4;
+const KIND_RANK: u8 = 5;
+const KIND_SCORES: u8 = 6;
+const KIND_FAILED: u8 = 7;
+const KIND_BYE: u8 = 8;
+
+const FLAG_CLEAR: u8 = 0;
+const FLAG_SET: u8 = 1;
+const HASH_BYTES: usize = 32;
+const FLOAT_BYTES: usize = 4;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Model {
     pub front: ContentHash,
@@ -39,38 +53,38 @@ impl Message {
         let mut writer = Writer::default();
         match self {
             Self::Hello { version, token } => {
-                writer.byte(1);
+                writer.byte(KIND_HELLO);
                 writer.number(u64::from(*version));
                 writer.text(token);
             }
             Self::Ready(model) => {
-                writer.byte(2);
+                writer.byte(KIND_READY);
                 writer.raw(model.front.bytes());
                 writer.raw(model.weights.bytes());
                 writer.number(u64::from(model.width));
                 writer.number(u64::from(model.most_tokens));
-                writer.byte(u8::from(model.ranks));
+                writer.byte(if model.ranks { FLAG_SET } else { FLAG_CLEAR });
                 writer.text(&model.device);
             }
-            Self::Encode { call, rows } => write_call(&mut writer, 3, *call, rows),
+            Self::Encode { call, rows } => write_call(&mut writer, KIND_ENCODE, *call, rows),
             Self::Vectors { id, width, values } => {
-                writer.byte(4);
+                writer.byte(KIND_VECTORS);
                 writer.number(*id);
                 writer.number(u64::from(*width));
                 floats(&mut writer, values);
             }
-            Self::Rank { call, pairs } => write_call(&mut writer, 5, *call, pairs),
+            Self::Rank { call, pairs } => write_call(&mut writer, KIND_RANK, *call, pairs),
             Self::Scores { id, values } => {
-                writer.byte(6);
+                writer.byte(KIND_SCORES);
                 writer.number(*id);
                 floats(&mut writer, values);
             }
             Self::Failed { id, reason } => {
-                writer.byte(7);
+                writer.byte(KIND_FAILED);
                 writer.number(*id);
                 writer.text(reason);
             }
-            Self::Bye => writer.byte(8),
+            Self::Bye => writer.byte(KIND_BYE),
         }
         writer.finish()
     }
@@ -78,8 +92,8 @@ impl Message {
     pub fn decode(bytes: &[u8]) -> Result<Self, Damaged> {
         let mut reader = Reader::new(bytes);
         let message = match reader.byte()? {
-            1 => Self::Hello { version: reader.small()?, token: reader.text()?.to_owned() },
-            2 => Self::Ready(Model {
+            KIND_HELLO => Self::Hello { version: reader.small()?, token: reader.text()?.to_owned() },
+            KIND_READY => Self::Ready(Model {
                 front: hash(&mut reader)?,
                 weights: hash(&mut reader)?,
                 width: reader.small()?,
@@ -87,12 +101,14 @@ impl Message {
                 ranks: flag(&mut reader)?,
                 device: reader.text()?.to_owned(),
             }),
-            3 => Self::Encode { call: call(&mut reader)?, rows: rows(&mut reader)? },
-            4 => Self::Vectors { id: reader.number()?, width: reader.small()?, values: values(&mut reader)? },
-            5 => Self::Rank { call: call(&mut reader)?, pairs: rows(&mut reader)? },
-            6 => Self::Scores { id: reader.number()?, values: values(&mut reader)? },
-            7 => Self::Failed { id: reader.number()?, reason: reader.text()?.to_owned() },
-            8 => Self::Bye,
+            KIND_ENCODE => Self::Encode { call: call(&mut reader)?, rows: rows(&mut reader)? },
+            KIND_VECTORS => {
+                Self::Vectors { id: reader.number()?, width: reader.small()?, values: values(&mut reader)? }
+            }
+            KIND_RANK => Self::Rank { call: call(&mut reader)?, pairs: rows(&mut reader)? },
+            KIND_SCORES => Self::Scores { id: reader.number()?, values: values(&mut reader)? },
+            KIND_FAILED => Self::Failed { id: reader.number()?, reason: reader.text()?.to_owned() },
+            KIND_BYE => Self::Bye,
             _ => return Err(Damaged),
         };
         if reader.is_empty() { Ok(message) } else { Err(Damaged) }
@@ -102,7 +118,7 @@ impl Message {
 fn write_call(writer: &mut Writer, kind: u8, call: Ticket, rows: &[Vec<u32>]) {
     writer.byte(kind);
     writer.number(call.id);
-    writer.byte(u8::from(call.urgent));
+    writer.byte(if call.urgent { FLAG_SET } else { FLAG_CLEAR });
     writer.number(u64::from(call.budget_ms));
     writer.number(wide(rows.len()));
     for row in rows {
@@ -121,14 +137,14 @@ fn floats(writer: &mut Writer, values: &[f32]) {
 
 fn flag(reader: &mut Reader<'_>) -> Result<bool, Damaged> {
     match reader.byte()? {
-        0 => Ok(false),
-        1 => Ok(true),
+        FLAG_CLEAR => Ok(false),
+        FLAG_SET => Ok(true),
         _ => Err(Damaged),
     }
 }
 
 fn hash(reader: &mut Reader<'_>) -> Result<ContentHash, Damaged> {
-    <[u8; 32]>::try_from(reader.raw(32)?).map(ContentHash::from_bytes).map_err(|_| Damaged)
+    reader.raw(HASH_BYTES)?.first_chunk::<HASH_BYTES>().map(|bytes| ContentHash::from_bytes(*bytes)).ok_or(Damaged)
 }
 
 fn call(reader: &mut Reader<'_>) -> Result<Ticket, Damaged> {
@@ -146,6 +162,6 @@ fn rows(reader: &mut Reader<'_>) -> Result<Vec<Vec<u32>>, Damaged> {
 
 fn values(reader: &mut Reader<'_>) -> Result<Vec<f32>, Damaged> {
     let count = far(reader.number()?);
-    let bytes = reader.raw(count.checked_mul(4).ok_or(Damaged)?)?;
-    Ok(bytes.as_chunks::<4>().0.iter().map(|chunk| f32::from_le_bytes(*chunk)).collect())
+    let bytes = reader.raw(count.checked_mul(FLOAT_BYTES).ok_or(Damaged)?)?;
+    Ok(bytes.as_chunks::<FLOAT_BYTES>().0.iter().map(|chunk| f32::from_le_bytes(*chunk)).collect())
 }

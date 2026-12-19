@@ -1,5 +1,6 @@
 use sift_core::hash::ContentHash;
-use sift_proto::message::{Call, Message, Model};
+use sift_core::wire::Damaged;
+use sift_proto::message::{Message, Model, Ticket};
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -11,14 +12,14 @@ fn floats(seeded: &mut Seeded, count: u64) -> Result<Vec<f32>, std::num::TryFrom
 fn rows(seeded: &mut Seeded, count: u64, longest: u64) -> Result<Vec<Vec<u32>>, std::num::TryFromIntError> {
     (0..count)
         .map(|_| {
-            let length = seeded.below(longest + 1);
+            let length = seeded.below(longest.saturating_add(1));
             (0..length).map(|_| u32::try_from(seeded.below(u64::from(u32::MAX) + 1))).collect()
         })
         .collect()
 }
 
-fn call(seeded: &mut Seeded) -> Result<Call, std::num::TryFromIntError> {
-    Ok(Call { id: seeded.draw(), urgent: seeded.below(2) == 1, budget_ms: u32::try_from(seeded.below(1 << 32))? })
+fn call(seeded: &mut Seeded) -> Result<Ticket, std::num::TryFromIntError> {
+    Ok(Ticket { id: seeded.draw(), urgent: seeded.below(2) == 1, budget_ms: u32::try_from(seeded.below(1 << 32))? })
 }
 
 fn text(seeded: &mut Seeded) -> String {
@@ -83,13 +84,13 @@ fn random_messages_survive_encoding_and_decoding() -> Tested {
 
 #[test]
 fn empty_extreme_and_large_payloads_survive() -> Tested {
-    let call = Call { id: u64::MAX, urgent: true, budget_ms: u32::MAX };
+    let call = Ticket { id: u64::MAX, urgent: true, budget_ms: u32::MAX };
     let mut seeded = Seeded::new(3);
     let large = rows(&mut seeded, 40, 5000)?;
     let cases = [
         Message::Encode { call, rows: Vec::new() },
         Message::Encode { call, rows: vec![Vec::new(), vec![u32::MAX, 0], Vec::new()] },
-        Message::Rank { call: Call { urgent: false, ..call }, pairs: large },
+        Message::Rank { call: Ticket { urgent: false, ..call }, pairs: large },
         Message::Vectors { id: 0, width: u32::MAX, values: Vec::new() },
         Message::Vectors { id: 1, width: 4, values: floats(&mut seeded, 100_000)? },
         Message::Scores { id: u64::MAX, values: vec![f32::MIN, f32::MAX, 0.0, -0.0, f32::INFINITY] },
@@ -104,9 +105,9 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
 
 #[test]
 fn an_unknown_kind_or_no_bytes_are_rejected() {
-    assert!(Message::decode(&[]).is_err());
+    assert_eq!(Message::decode(&[]), Err(Damaged));
     for kind in [0_u8, 9, 10, 100, 255] {
-        assert!(Message::decode(&[kind]).is_err(), "kind {kind}");
+        assert_eq!(Message::decode(&[kind]), Err(Damaged), "kind {kind}");
     }
 }
 
@@ -115,7 +116,7 @@ fn trailing_bytes_are_rejected_for_every_kind() -> Tested {
     for message in every_kind()? {
         let mut bytes = message.encode();
         bytes.push(0);
-        assert!(Message::decode(&bytes).is_err(), "{message:?}");
+        assert_eq!(Message::decode(&bytes), Err(Damaged), "{message:?}");
     }
     Ok(())
 }
@@ -125,7 +126,7 @@ fn truncated_bytes_are_rejected_at_every_cut() -> Tested {
     for message in every_kind()? {
         let bytes = message.encode();
         for cut in 0..bytes.len() {
-            assert!(Message::decode(bytes.get(..cut).unwrap_or_default()).is_err(), "{message:?} cut at {cut}");
+            assert_eq!(Message::decode(bytes.get(..cut).unwrap_or_default()), Err(Damaged), "{message:?} cut at {cut}");
         }
     }
     Ok(())
@@ -137,44 +138,49 @@ fn announced_counts_beyond_the_bytes_are_rejected_without_exhausting_memory() {
     for kind in [3_u8, 5] {
         let mut bytes = vec![kind, 0, 0, 0, 0];
         bytes.extend_from_slice(&forever);
-        assert!(Message::decode(&bytes).is_err(), "rows of kind {kind}");
+        assert_eq!(Message::decode(&bytes), Err(Damaged), "rows of kind {kind}");
     }
     for count in [forever.as_slice(), [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01].as_slice()] {
         let mut vectors = vec![4_u8, 0, 1];
         vectors.extend_from_slice(count);
-        assert!(Message::decode(&vectors).is_err());
+        assert_eq!(Message::decode(&vectors), Err(Damaged));
         let mut scores = vec![6_u8, 0];
         scores.extend_from_slice(count);
-        assert!(Message::decode(&scores).is_err());
+        assert_eq!(Message::decode(&scores), Err(Damaged));
     }
 }
 
 #[test]
 fn a_number_too_long_or_a_value_out_of_range_is_rejected() {
     let overlong = [vec![1_u8], vec![0x80; 11]].concat();
-    assert!(Message::decode(&overlong).is_err());
+    assert_eq!(Message::decode(&overlong), Err(Damaged));
     let beyond = [1_u8, 0x80, 0x80, 0x80, 0x80, 0x10, 0];
-    assert!(Message::decode(&beyond).is_err(), "a version above u32");
+    assert_eq!(Message::decode(&beyond), Err(Damaged), "a version above u32");
 }
 
 #[test]
 fn text_that_is_not_utf8_is_rejected() {
-    assert!(Message::decode(&[7, 0, 2, 0xc3, 0x28]).is_err());
+    assert_eq!(Message::decode(&[7, 0, 2, 0xc3, 0x28]), Err(Damaged));
     assert_eq!(Message::decode(&[7, 5, 0]).ok(), Some(Message::Failed { id: 5, reason: String::new() }));
 }
 
 #[test]
 fn a_flag_that_is_neither_set_nor_clear_is_refused() -> Tested {
     let described = model(&mut Seeded::new(9))?;
-    let asked = |urgent| Message::Encode { call: Call { id: 7, urgent, budget_ms: 0 }, rows: vec![vec![1, 2]] };
+    let asked = |urgent| Message::Encode { call: Ticket { id: 7, urgent, budget_ms: 0 }, rows: vec![vec![1, 2]] };
     let ready = |ranks| Message::Ready(Model { ranks, ..described.clone() });
     for (clear, set) in [(asked(false), asked(true)), (ready(false), ready(true))] {
-        let (clear, set) = (clear.encode(), set.encode());
-        let place = clear.iter().zip(&set).position(|(one, other)| one != other).ok_or("the flag changes no byte")?;
-        let mut odd = clear.clone();
+        let (clear_bytes, set_bytes) = (clear.encode(), set.encode());
+        let place = clear_bytes
+            .iter()
+            .zip(&set_bytes)
+            .position(|(one, other)| one != other)
+            .ok_or("the flag changes no byte")?;
+        let mut odd = clear_bytes.clone();
         *odd.get_mut(place).ok_or("the flag's byte is missing")? = 2;
-        assert!(Message::decode(&clear).is_ok() && Message::decode(&set).is_ok());
-        assert!(Message::decode(&odd).is_err(), "a flag byte of 2 at {place}");
+        assert_eq!(Message::decode(&clear_bytes), Ok(clear));
+        assert_eq!(Message::decode(&set_bytes), Ok(set));
+        assert_eq!(Message::decode(&odd), Err(Damaged), "a flag byte of 2 at {place}");
     }
     Ok(())
 }
