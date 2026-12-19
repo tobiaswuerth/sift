@@ -24,9 +24,9 @@ attached columns), per their documentation.
 Required, in the order in which they block the reference knowledge base [M 9]. Each number marked [P] is a
 proposal until its test has run.
 
-**First, what a first build needs to finish at all.** All four are built and were run by hand on 320,000 records
-only; their tests and their numbers at size are owed ([status.md](status.md) 2). "Before" is the state at commit
-c29e26e.
+**First, what a first build needs to finish at all.** All four are built, tested on small stores and
+run by hand on 320,000 records; their numbers at size are owed ([status.md](status.md) 2). "Before" is the state
+at commit c29e26e.
 
 | Change | Before | Design, as built | Done when |
 |---|---|---|---|
