@@ -128,6 +128,8 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
   | TensorRT's own builder, typed, the same export | ONNX Runtime | 334,300 | 0 | .999993, .999969 | No: 97% of the speed |
   | TensorRT's own builder, typed, the lean export | ONNX Runtime | 346,100-353,900 | 0 | .999992, .999961 | **Yes** |
   | TensorRT's own builder, untyped, norms held by layer | ONNX Runtime | 349,500-354,000 | 0 | .999984, .999627 | No: one vector under .9997 |
+  | TensorRT's own builder, typed, the lean export | ONNX Runtime from Rust, the `ort` crate | 359,100-362,500 | 0 | .999992, .999961 | **Yes** |
+  | NVIDIA's TensorRT RTX provider, as a plugin library | ONNX Runtime from Rust, the `ort` crate | 270,100-281,900 | 0 | .999993, .999965 | The fallback |
 
   The export with its precisions written in is the recipe's in 16 bits with casts to 32 bits around all 49
   norms, the rotary angles and the pooling. The lean export keeps of each norm only the reduction in 32 bits (its
@@ -153,8 +155,12 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     bring nothing), bound to the GPU's model and the TensorRT version. ONNX Runtime runs it from a file of 419
     bytes that names it: one node of ONNX Runtime's kind for a provider's own context, the engine file in the
     same folder.
-  - **Not tested:** the same through the `ort` crate from Rust; a typed engine built by ONNX Runtime once the
-    correction is released.
+  - **From Rust** (a spike outside the repository, `ort` 2.0.0-rc.15 loading the 1.32 library at run time, five
+    runs each): no `unsafe` in the program; plain runs with host tensors are as fast as bound device memory
+    (within 0.4%), so the simple call is the one to build on. The crate is made for ONNX Runtime 1.31 and loads
+    1.32 without complaint. The RTX provider comes as a plugin library that the environment registers, not as
+    the crate's built-in type. TensorRT's provider needs cuDNN and cuBLAS beside it although nothing is built.
+  - **Not tested:** a typed engine built by ONNX Runtime once the correction is released.
 
 ## 7. The engine end to end
 
