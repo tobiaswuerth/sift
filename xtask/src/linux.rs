@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::processes::{WHOLE_TESTS, guarded};
+use crate::processes::{PROFILES, WHOLE_TESTS, guarded};
 use crate::tools::PINNED;
 
 const LINUX_TOOLS: &[&str] = &["cargo-nextest", "cargo-llvm-cov"];
@@ -9,8 +9,9 @@ const LINUX_TOOLS: &[&str] = &["cargo-nextest", "cargo-llvm-cov"];
 #[must_use]
 pub fn settled(folder: &str, runtime: Option<&str>) -> String {
     let library = runtime.map_or_else(String::new, |runtime| format!(" ORT_DYLIB_PATH='{runtime}'"));
+    let (profiles, pattern) = (PROFILES.name, PROFILES.value);
     format!(
-        "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='{folder}' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER={library}"
+        "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='{folder}' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= {profiles}='{pattern}'{library}"
     )
 }
 

@@ -259,7 +259,7 @@ fn the_linux_step_runs_in_wsl_from_a_windows_drive_and_passes_on_a_linux_host() 
 #[test]
 fn the_linux_step_hands_the_runtime_of_wsl_to_its_tests_and_names_none_without_one() {
     use xtask::linux::settled;
-    let plain = "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='/mnt/q/work' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER=";
+    let plain = "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='/mnt/q/work' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= LLVM_PROFILE_FILE_NAME='sift-%9m.profraw'";
     assert_eq!(settled("/mnt/q/work", None), plain);
     let named = format!("{plain} ORT_DYLIB_PATH='/mnt/q/runtime/libexample.so'");
     assert_eq!(settled("/mnt/q/work", Some("/mnt/q/runtime/libexample.so")), named);
@@ -291,6 +291,7 @@ fn every_command_runs_without_inherited_rustflags_or_wrappers_and_with_the_gates
         [
             "CARGO_ENCODED_RUSTFLAGS=".to_owned(),
             format!("CLIPPY_CONF_DIR={}", root.display()),
+            "LLVM_PROFILE_FILE_NAME=sift-%9m.profraw".to_owned(),
             "RUSTC_WORKSPACE_WRAPPER=".to_owned(),
             "RUSTC_WRAPPER=".to_owned(),
             "SIFT_EXTRA=kept".to_owned(),
