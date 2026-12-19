@@ -9,23 +9,32 @@ use sift_engine::home::Home;
 use sift_serve::client::EngineStart;
 
 const ENGINE_IDLE: Duration = Duration::from_hours(1);
-const IDLE_VARIABLE: &str = "SIFT4_IDLE_S";
+
+struct Setting {
+    variable: &'static str,
+    example: &'static str,
+}
+
+const IDLE: Setting = Setting { variable: "SIFT4_IDLE_S", example: "whole seconds, as 3600" };
+const ANSWER_DEADLINE: Setting = Setting { variable: "SIFT4_DEADLINE_MS", example: "whole milliseconds, as 100" };
+
+fn configured(setting: &Setting) -> Result<Option<u64>, Box<dyn Error>> {
+    let Some(set) = std::env::var_os(setting.variable).filter(|value| !value.is_empty()) else { return Ok(None) };
+    let text = set.to_string_lossy();
+    let (variable, example) = (setting.variable, setting.example);
+    let count = text.parse().map_err(|error| format!("{variable} is `{text}`: give {example} ({error})"))?;
+    Ok(Some(count))
+}
 
 pub(crate) fn starter() -> Result<EngineStart, Box<dyn Error>> {
     let program = std::env::current_exe()?;
-    let idle = idle()?.as_secs().to_string();
+    let idle = configured(&IDLE)?.unwrap_or(ENGINE_IDLE.as_secs()).to_string();
+    let deadline = configured(&ANSWER_DEADLINE)?.map(|millis| ["--deadline".to_owned(), millis.to_string()]);
     Ok(Arc::new(move |home: &Home| {
         let arguments = ["--home".into(), home.folder.clone().into_os_string(), "serve".into(), "--idle".into()];
-        start(&program, &arguments.into_iter().chain([OsString::from(&idle)]).collect::<Vec<_>>())
+        let told = std::iter::once(OsString::from(&idle)).chain(deadline.iter().flatten().map(OsString::from));
+        start(&program, &arguments.into_iter().chain(told).collect::<Vec<_>>())
     }))
-}
-
-fn idle() -> Result<Duration, Box<dyn Error>> {
-    let Some(set) = std::env::var_os(IDLE_VARIABLE).filter(|value| !value.is_empty()) else { return Ok(ENGINE_IDLE) };
-    let text = set.to_string_lossy();
-    let seconds =
-        text.parse().map_err(|error| format!("{IDLE_VARIABLE} is `{text}`: give whole seconds, as 3600 ({error})"))?;
-    Ok(Duration::from_secs(seconds))
 }
 
 fn unstarted(error: impl std::fmt::Display) -> Fault {

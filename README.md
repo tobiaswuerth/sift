@@ -21,7 +21,9 @@ sift stop                                 # end the engine that sift serve runs 
 `SIFT4_HOME`, else `sift4` in the user's data folder (`%LOCALAPPDATA%` on Windows, `$XDG_DATA_HOME` or
 `~/.local/share` elsewhere). A folder that holds other files and no `sift.json` is refused as a home. One engine owns a
 home; every other `sift` process (a second agent's `sift mcp`, a CLI call) reaches it through the door it opens on
-loopback, or becomes the engine itself when none runs.
+loopback, or becomes the engine itself when none runs. An engine started this way ends after an hour without a call
+(`SIFT4_IDLE_S` sets other whole seconds) and gives a search that names no deadline 100 ms (`SIFT4_DEADLINE_MS`
+sets other whole milliseconds).
 
 **Query.** One string: bare words rank passages by how many of them and how rare they are; `"quoted words"` must occur
 in that order; `prefix*` finds words that start so; `-word` or `NOT word` leaves out what holds it; `OR` and `AND` are

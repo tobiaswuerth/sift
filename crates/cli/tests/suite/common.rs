@@ -11,6 +11,7 @@ use tempfile::TempDir;
 
 const PATIENCE: u32 = 8_000;
 const IDLE: &str = "20";
+const PATIENT: &str = "60000";
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
@@ -66,7 +67,7 @@ pub(crate) fn sandbox() -> Result<Sandbox, std::io::Error> {
 
 pub(crate) fn command(home: Option<&Path>, arguments: &[&str]) -> Command {
     let mut command = Command::new(binary());
-    homes::sealed(&mut command).env("SIFT4_IDLE_S", IDLE);
+    homes::sealed(&mut command).env("SIFT4_IDLE_S", IDLE).env("SIFT4_DEADLINE_MS", PATIENT);
     if let Some(home) = home {
         command.arg("--home").arg(home);
     }

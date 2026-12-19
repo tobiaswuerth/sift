@@ -15,7 +15,7 @@ ae4c01a2e0ff9fa10d32eb7f69e29b4a golden/help-status.txt
 6f17f2ad35695c7e091909ca37105431 tests/suite/common.rs::Sandbox::drop
 0dc4e0d95b0ae516a320d3f7b21923ae tests/suite/common.rs::at
 90f6146fe0a5555221f386467f319718 tests/suite/common.rs::binary
-7230ab5476133ce0578251c5c3ef23b9 tests/suite/common.rs::command
+f2664ff60a9e92fb3b011524cfc2c5be tests/suite/common.rs::command
 323a78906082db17c51dab2194267741 tests/suite/common.rs::hits
 2715bab1a0de6a5253679aea9161b497 tests/suite/common.rs::json
 5e68bd3bcd33a97852e48efcd1da080f tests/suite/common.rs::quiet
@@ -90,6 +90,7 @@ d9c2b92e3cfa29b1475f7472e6b5e630 tests/suite/serving.rs::stop_without_a_running_
 b5a423076272e33cbaae3efaae49aca7 tests/suite/smoke.rs::a_sync_with_a_document_that_failed_prints_the_report_and_exits_with_one
 faf2ea60913511c704a81f96099af984 tests/suite/smoke.rs::searched
 214c6e1714b40c4a71cabdc5d5b9d697 tests/suite/start.rs::a_sealed_environment_names_no_home_so_the_program_asks_for_one
+991f68c8260852f3010c128d928a8e1f tests/suite/start.rs::a_whole_number_of_milliseconds_is_the_deadline_of_a_search_that_names_none
 57c1cb058d4a5eb642de62dbadd4df5f tests/suite/start.rs::a_whole_number_of_seconds_is_the_idle_time_and_anything_else_is_refused
 70e7e5354728ebbeae3cb3c3a23bf806 tests/suite/start.rs::an_engine_that_cannot_be_started_says_so_and_exits_with_one
 9413eb4d50422653cf9a52bc779d52f3 tests/suite/start.rs::only_a_refused_breakaway_is_tried_again_without_it

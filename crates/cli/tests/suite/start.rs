@@ -3,7 +3,7 @@ use std::path::Path;
 
 use sift_testkit::homes::HOME_VARIABLE;
 
-use crate::common::{Tested, at, binary, command, json, refused, sandbox, text};
+use crate::common::{Tested, at, binary, command, json, quiet, refused, sandbox, sift, text};
 
 const VERBATIM: &str = r"\\?\";
 const PART: &str = "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh";
@@ -71,4 +71,24 @@ fn only_a_refused_breakaway_is_tried_again_without_it() {
     assert!(sift_cli::start::retried(&refused));
     assert!(!sift_cli::start::retried(&broken));
     assert!(!sift_cli::start::retried(&Ok(())));
+}
+
+#[test]
+fn a_whole_number_of_milliseconds_is_the_deadline_of_a_search_that_names_none() -> Tested {
+    let kit = sandbox()?;
+    let mut soon = command(Some(&kit.home), &["collections"]);
+    let (code, said) = refused(&soon.env("SIFT4_DEADLINE_MS", "soon").output()?);
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        said,
+        "sift: SIFT4_DEADLINE_MS is `soon`: give whole milliseconds, as 100 (invalid digit found in string)"
+    );
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    let mut hasty = command(Some(&kit.home), &["sync", "--wait", "words"]);
+    json(&hasty.env("SIFT4_DEADLINE_MS", "0").output()?)?;
+    let mut late = command(Some(&kit.home), &["search", "amber"]);
+    let answer = json(&late.env("SIFT4_DEADLINE_MS", "0").output()?)?;
+    assert_eq!(at(&answer, "/partial"), serde_json::json!("the deadline passed before the answer was whole"));
+    quiet(&kit.home)?;
+    Ok(())
 }
