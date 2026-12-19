@@ -14,6 +14,7 @@ const LEDGER: &str = "the ledger";
 const SHOWN: usize = 30;
 const BURNED: usize = 5;
 const JOBS: &str = "4";
+const LONGEST_RUN: &str = "60";
 const REPORT: &str = "target/mutants.out";
 const LISTS: [&str; 2] = ["missed.txt", "timeout.txt"];
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
@@ -46,6 +47,8 @@ const SETTINGS: &[&str] = &[
     "true",
     "--gitignore",
     "true",
+    "--minimum-test-timeout",
+    LONGEST_RUN,
 ];
 
 #[must_use]
@@ -78,12 +81,20 @@ fn surveyed(root: &Path, say: &mut dyn FnMut(&str)) -> Option<Vec<Known>> {
     trees.faults.is_empty().then(|| ledger::known(&trees.parsed))
 }
 
+fn spelled(known: &Known) -> String {
+    let titled = known.key.split_once(' ').map_or(known.name.as_str(), |(_, titled)| titled);
+    titled
+        .rsplit_once("::")
+        .map_or_else(|| titled.to_owned(), |(owner, name)| format!(r"{owner}(?:<[^>]*>)?>?::{name}"))
+}
+
 fn selection(chosen: &[&Known]) -> Selection {
-    let names: BTreeSet<&str> = chosen.iter().map(|known| known.name.as_str()).collect();
+    let spellings: BTreeSet<String> = chosen.iter().map(|known| spelled(known)).collect();
     let files: BTreeSet<&str> = chosen.iter().map(|known| known.path.as_str()).collect();
+    let alternatives = spellings.into_iter().collect::<Vec<_>>().join("|");
     Selection {
         files: files.into_iter().map(str::to_owned).collect(),
-        pattern: format!(r"\b(?:{})\b", names.into_iter().collect::<Vec<_>>().join("|")),
+        pattern: format!(r"(?:replace |in )(?:<impl .+? for )?(?:{alternatives})\b"),
     }
 }
 

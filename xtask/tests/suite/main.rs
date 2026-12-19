@@ -22,6 +22,7 @@ mod names;
 mod paths;
 mod private;
 mod proof;
+mod selection;
 mod ratchet;
 mod levels;
 mod lookups;

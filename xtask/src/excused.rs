@@ -39,19 +39,28 @@ pub fn taken(expected: &mut Vec<Expected<'_>>, line: &str) -> bool {
     true
 }
 
-fn fault(known: &[Known], entry: &Excused) -> Option<&'static str> {
+fn fault(known: &[Known], entry: &Excused) -> Option<String> {
     let Some(function) = known.iter().find(|one| names(entry, one)) else {
-        return Some("names no function: remove the entry");
+        return Some("names no function: remove the entry".to_owned());
     };
     if function.hash != entry.hash {
-        return Some("changed since its mutant was excused: mutate it again, then renew or remove the entry");
+        let now = &function.hash;
+        return Some(format!(
+            "changed since its mutant was excused (its hash is now {now}): mutate it again, then renew or remove the entry"
+        ));
     }
-    entry.reason.trim().is_empty().then_some("is excused without a reason: say why no test can tell the mutant")
+    let unexplained = entry.reason.trim().is_empty();
+    unexplained.then(|| "is excused without a reason: say why no test can tell the mutant".to_owned())
+}
+
+fn file(key: &str) -> &str {
+    key.split_once(' ').map_or(key, |(file, _)| file)
 }
 
 #[must_use]
 pub fn faults(known: &[Known], excused: &[Excused]) -> Vec<String> {
-    let present = |entry: &&Excused| known.iter().any(|one| one.package == entry.package);
+    let present =
+        |entry: &&Excused| known.iter().any(|one| one.package == entry.package && file(&one.key) == file(entry.key));
     let faulty = excused.iter().filter(present).filter_map(|entry| Some((entry, fault(known, entry)?)));
     faulty.map(|(entry, said)| format!("{TABLE}: {} {} {said}", entry.package, entry.key)).collect()
 }

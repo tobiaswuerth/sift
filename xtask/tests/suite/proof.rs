@@ -8,6 +8,7 @@ use xtask::proof::{self, Selection, Tool};
 use xtask::seal::hashed;
 use xtask::sources;
 
+use crate::selection::SELECTED;
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
@@ -56,6 +57,8 @@ fn the_mutation_tool_copies_no_ignored_folder_and_mutates_only_the_chosen_files_
         "true",
         "--gitignore",
         "true",
+        "--minimum-test-timeout",
+        "60",
         "--file",
         "crates/one/src/lib.rs",
         "--file",
@@ -190,8 +193,8 @@ fn changed_and_new_functions_are_mutated_and_recorded_when_every_mutant_is_caugh
         mutating(root, &caught),
         pass(&["3 functions are mutated", "1 inherited functions are mutated to burn down the debt"])
     );
-    let wanted = format!("{} crates/one/src/lib.rs,crates/one/src/more.rs \\b(?:alpha|gamma)\\b", root.display());
-    let burned = format!("{} crates/one/src/lib.rs \\b(?:beta)\\b", root.display());
+    let wanted = format!("{} crates/one/src/lib.rs,crates/one/src/more.rs {SELECTED}alpha|gamma)\\b", root.display());
+    let burned = format!("{} crates/one/src/lib.rs {SELECTED}beta)\\b", root.display());
     assert_eq!(*seen.borrow(), [wanted, burned]);
     let beta = hash_of("fnbeta(){}");
     let old = hash_of("fnalpha(){}");
@@ -311,7 +314,7 @@ fn proving_mutates_only_the_inherited_debt_of_the_package_and_clears_it() -> Tes
     };
     let result = heard(|say| proof::prove(&Tool { root, mutate: &caught, excused: &[] }, "crates/one", say));
     assert_eq!(result, pass(&["2 functions are mutated"]));
-    assert_eq!(*seen.borrow(), ["\\b(?:alpha|beta)\\b"]);
+    assert_eq!(*seen.borrow(), ["(?:replace |in )(?:<impl .+? for )?(?:alpha|beta)\\b"]);
     let alpha = hash_of("fnalpha(){}");
     let beta = hash_of("fnbeta(){}");
     assert_eq!(ledger(root)?, format!("{alpha} ~{alpha} src/lib.rs alpha\n{beta} ~{beta} src/lib.rs beta\n"));
@@ -372,7 +375,7 @@ fn the_ending_of_the_mutation_tool_is_told_by_its_code() -> Tested {
 fn each_run_burns_down_five_inherited_functions_until_none_are_left() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
-    let functions: String = ["a", "b", "c", "d", "e", "f", "g"]
+    let functions: String = ["ant", "bee", "cat", "dog", "eel", "fox", "gnu"]
         .iter()
         .map(|name| format!("fn {name}() {{}}\n"))
         .collect::<Vec<_>>()
@@ -386,7 +389,11 @@ fn each_run_burns_down_five_inherited_functions_until_none_are_left() -> Tested 
     assert_eq!(mutating(root, &caught), pass(&["5 inherited functions are mutated to burn down the debt"]));
     assert_eq!(mutating(root, &caught), pass(&["2 inherited functions are mutated to burn down the debt"]));
     assert_eq!(mutating(root, &caught), pass(&[]));
-    let burned: Vec<usize> = seen.borrow().iter().map(|pattern| pattern.matches('|').count() + 1).collect();
+    let names = ["ant", "bee", "cat", "dog", "eel", "fox", "gnu"];
+    let counted = |pattern: &String| {
+        pattern.split(|letter: char| !letter.is_alphanumeric()).filter(|word| names.contains(word)).count()
+    };
+    let burned: Vec<usize> = seen.borrow().iter().map(counted).collect();
     assert_eq!(burned, [5, 2]);
     assert_eq!(ledger(root)?.matches('~').count(), 7);
     Ok(())

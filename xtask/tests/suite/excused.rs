@@ -123,17 +123,23 @@ fn the_table_names_an_entry_without_a_function_a_current_hash_or_a_reason() -> T
     let entries = [
         Excused { key: "src/lib.rs gamma", ..alpha(current()) },
         Excused { package: "crates/other", ..alpha(current()) },
+        Excused { key: "src/gone.rs alpha", ..alpha(current()) },
         alpha("an older hash"),
         Excused { reason: " ", ..alpha(current()) },
     ];
+    let changed = format!(
+        "xtask/src/excused.rs: crates/one src/lib.rs alpha changed since its mutant was excused (its hash is now {}): \
+         mutate it again, then renew or remove the entry",
+        current()
+    );
     assert_eq!(
         excused::faults(&known, &entries),
         [
-            "xtask/src/excused.rs: crates/one src/lib.rs gamma names no function: remove the entry",
-            "xtask/src/excused.rs: crates/one src/lib.rs alpha changed since its mutant was excused: mutate it again, \
-             then renew or remove the entry",
+            "xtask/src/excused.rs: crates/one src/lib.rs gamma names no function: remove the entry".to_owned(),
+            changed,
             "xtask/src/excused.rs: crates/one src/lib.rs alpha is excused without a reason: say why no test can tell \
-             the mutant",
+             the mutant"
+                .to_owned(),
         ]
     );
     Ok(())
@@ -161,6 +167,6 @@ fn the_proof_of_named_packages_leaves_the_others_and_the_inherited_debt_alone() 
     put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\nfn beta() {}\n")?;
     assert!(!heard(|say| proof::attack(root, &["crates/one"], say)).green);
     assert_eq!(heard(|say| proof::mutants(&tool, &["crates/one"], say)), pass(&["1 functions are mutated"]));
-    assert_eq!(*seen.borrow(), ["\\b(?:alpha)\\b"]);
+    assert_eq!(*seen.borrow(), ["(?:replace |in )(?:<impl .+? for )?(?:alpha)\\b"]);
     Ok(())
 }
