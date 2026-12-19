@@ -210,3 +210,27 @@ fn a_message_of_exactly_the_limit_is_sent() -> Tested {
     assert_eq!(wire.len(), most + 16);
     Ok(())
 }
+
+struct FailsOnce<'a> {
+    failed: bool,
+    rest: &'a [u8],
+}
+
+impl io::Read for FailsOnce<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if !self.failed {
+            self.failed = true;
+            return Err(io::Error::new(ErrorKind::ConnectionReset, "reset"));
+        }
+        io::Read::read(&mut self.rest, buf)
+    }
+}
+
+#[test]
+fn a_read_that_fails_for_a_reason_other_than_an_interruption_is_not_retried() -> Tested {
+    let wire = sent(&sample())?;
+    let mut from = FailsOnce { failed: false, rest: &wire };
+    let error = receive(&mut from).err().ok_or("the failure was swallowed")?;
+    assert_eq!(error.kind(), ErrorKind::ConnectionReset);
+    Ok(())
+}

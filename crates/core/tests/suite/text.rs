@@ -242,3 +242,9 @@ fn a_code_fence_closes_only_with_its_own_mark_at_its_length_or_more_and_nothing_
     assert_eq!(titles("~~~ a`b\n# inside"), Vec::<String>::new());
     assert_eq!(titles("``\n# heading"), ["heading"]);
 }
+
+#[test]
+fn a_line_that_begins_with_a_dot_or_a_bracket_but_no_number_is_no_list_item() {
+    assert_eq!(markdown(". one\n) two").blocks(), [block(Kind::Paragraph, 1, 2)]);
+    assert_eq!(markdown("1. one\n2) two").blocks(), [block(Kind::Item, 1, 1), block(Kind::Item, 2, 2)]);
+}

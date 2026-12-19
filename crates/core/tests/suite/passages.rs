@@ -91,3 +91,19 @@ fn a_passage_of_exactly_the_most_bytes_stays_whole_and_one_byte_more_is_cut() {
     assert_eq!(spans(&whole), [(0, 4096)]);
     assert_eq!(spans(&over), [(0, 4096), (4096, 4097)]);
 }
+
+#[test]
+fn blocks_that_together_hold_exactly_the_target_stay_one_passage_and_one_word_more_is_cut() -> Result<(), String> {
+    assert_eq!(pieces(&markdown("one two\n\nthree four"), 4, 8)?, ["one two\n\nthree four"]);
+    assert_eq!(pieces(&markdown("one two\n\nthree four five"), 4, 8)?, ["one two\n\n", "three four five"]);
+    Ok(())
+}
+
+#[test]
+fn a_block_without_words_does_not_cut_off_the_block_after_it_though_that_passes_the_target() -> Result<(), String> {
+    assert_eq!(
+        pieces(&markdown("-----\n\none two three four five six"), 4, 8)?,
+        ["-----\n\none two three four five six"]
+    );
+    Ok(())
+}
