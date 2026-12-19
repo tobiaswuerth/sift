@@ -17,7 +17,7 @@ Shorter tool lists are chosen from more reliably (93.1% against 87.1% [2605.2466
 locate-and-read interface lies in the interface itself [2608.06305]. Adding, removing, the model, the doors,
 `status`, `serve` and `stop` are the operator's and exist on the command line only.
 
-Required and not built:
+Required, and built since 2026-12-18 (each reason describes the state before):
 
 | Addition | Why |
 |---|---|
@@ -84,7 +84,7 @@ coming back as addresses; plain lines instead of JSON.
 | Part | Rule | State |
 |---|---|---|
 | One engine per home | One process owns the home and its stores under a lock and opens a door on loopback; its address and token lie in a file only the owner reads. Every `sift` command, every `sift mcp` and every HTTP client is a client of that engine | Built |
-| Started by the first call | The first call starts `sift serve` as a process of its own; it serves every later call and ends after an idle hour [P], never during a sync, or by `sift stop`; the model leaves the GPU after five idle minutes ([engine.md](engine.md) 4). Build servers work so: the client starts the server when none runs, and it stops when idle ([Bazel](https://bazel.build/run/client-server)) | Required, not built: today the first caller becomes the engine inside its own process; when it exits, a sync in it ends and the next caller loads the model again |
+| Started by the first call | The first call starts `sift serve` as a process of its own; it serves every later call and ends after an idle hour [P], never during a sync, or by `sift stop`; the model leaves the GPU after five idle minutes ([engine.md](engine.md) 4). Build servers work so: the client starts the server when none runs, and it stops when idle ([Bazel](https://bazel.build/run/client-server)) | Built; the release of a loaded model is not yet exercised |
 | Cold start | Words answer at once; meaning joins when the model is loaded, and until then `partial` says so | Built |
 | Unattended | Nothing runs between calls: the system's scheduler calls `sift sync`, and a sync that was killed is picked up by the next one | Built |
 | MCP | `sift mcp` speaks MCP over standard input and output and forwards each call, up to 16 at once | Built |

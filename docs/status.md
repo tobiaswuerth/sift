@@ -17,8 +17,8 @@ About 13,900 lines in thirteen crates.
 | Sync | Listing, stamps and hashes, Markdown, text and JSON Lines, the chain of stages, vectors attached in parts; a change of rules derived beside the state that serves; encodings kept by passage key |
 | Model | Four model families read from their published folders; forward passes on candle for CUDA and CPUs; the worker over pipes and TCP; an encoder and a ranker as separate interfaces; a search ahead of bulk |
 | Engine | Home and configuration, one engine per home started by the first call and ended when idle, syncs in the background, model slots that free the GPU after five idle minutes, remote collections through a port, `status` |
-| Doors | The loopback door, HTTP with a status by kind of fault (400, 500, 502), MCP, a network door, the client with typed replies |
-| Proof | A reference scorer that word search must equal; fakes for clock, files and model; the gate of [AGENTS.md](../AGENTS.md): checks on the syntax tree (attributes from a list, paths resolved through their imports, shapes, the module hierarchy, names, waits and swallowed errors), rules for tests and their expectations, a schema for crate manifests, no configuration beside its own, approved and audited dependencies, a ledger that owes mutation and attack for changed functions, a seal over its own files, a guard for sub-agents, commit hooks that check what is staged and the message. Reviewed by an adversarial agent on 2026-12-19; its 22 findings are fixed but one left to the owner (section 5) |
+| Doors | The loopback door and a network door on `hyper` and `tokio`: a head within 5 s and 16 KiB, a body within 5 s and 1 MiB, 64 calls at once and 503 past them, a status by kind of fault (400, 401, 404, 405, 500, 502); every JSON body a `serde` type that refuses unknown keys, the engine's configuration and door file included; MCP over typed messages; the client with typed replies |
+| Proof | A reference scorer that word search must equal; fakes for clock, files and model; the gate of [AGENTS.md](../AGENTS.md): checks on the syntax tree (attributes from a list, paths resolved through their imports, shapes, the module hierarchy, names, waits and swallowed errors), rules for tests and their expectations, a schema for crate manifests, no configuration beside its own, approved and audited dependencies, a ledger that owes mutation and attack for changed functions, a seal over its own files, a guard for sub-agents, commit hooks that check what is staged and the message. Reviewed by an adversarial agent on 2026-12-19; its 22 findings are fixed but one left to the owner (section 5). The gate's own code mutated whole (1,146 mutants): every survivor is killed by a test or shown equivalent |
 
 ## 2. Proven, and not
 
@@ -29,9 +29,9 @@ it. It is committed along the way, on the owner's word of 2026-12-18.
 | What | How it was checked |
 |---|---|
 | The whole tree | Type check; the linter over libraries and programs; the gate's steps `format`, `structure`, `dependencies`, `unused`, `secrets` |
-| Engine start, the doors, the calls | By hand on small fictional folders: add, sync, search (words, quoted text, prefix, `where`, an absent word, `compact`, `fields`), read (lines, outline, a record, fields), collections, status, a change and a removal, MCP, HTTP statuses, stop |
+| Engine start, the doors, the calls | By hand on small fictional folders: add, sync, search (words, quoted text, prefix, `where`, an absent word, `compact`, `fields`, two phrasings), read (lines, outline, a record, fields), collections, status, a change and a removal, MCP (every kind of message, malformed ones included), HTTP (each status, a body past 1 MiB, a stalled head and body, 200 calls at once, 66 open connections), a remote collection through another home's network door, broken configuration files, stop |
 | Merges during a sync | By hand: 320,000 fictional records synced in 2.3 s with one merge of eight segments; search, read and filter correct afterwards |
-| Not exercised at all | Anything with vectors (attach, join, merges of encoded segments, encodings kept by key); the ranking stage with a model; the idle release with a model; sections past 16 MiB; a change of rules; rows that die while a merge runs; remote collections after the refactoring |
+| Not exercised at all | Anything with vectors (attach, join, merges of encoded segments, encodings kept by key); the ranking stage with a model; the idle release with a model; sections past 16 MiB; a change of rules; rows that die while a merge runs |
 
 ## 3. Falls short
 
@@ -52,8 +52,7 @@ In the order of what it costs the requirements.
 | 11 | A source cannot be pointed elsewhere without erasing the store; skipped files are counted, not named; a damaged file fails its collection | | [scope.md](scope.md) 1, the maintainer |
 | 12 | `OR` is read as nothing; quoted text is checked in at most 20,000 passages a segment; words count for a phrasing's first 64 | | O3 |
 | 13 | A sync holds 16 bytes in memory per path listed; `added` counts documents and `unchanged` counts files | Read in the code; seen in a run | Hardening |
-| 14 | The HTTP door and client, the JSON codecs and the MCP framing are written by hand (about 1,650 lines) | A review on 2026-12-18 | Decided by the owner on 2026-12-18: `hyper` with `tokio` for HTTP, `serde` derive for JSON; not yet changed |
-| 15 | The code does not meet the gate as fortified on 2026-12-19 | 102 tuples, 62 errors turned into nothing and 7 waits without a deadline, 35 crate roots that hold code, 22 modules using one declared after them, 9 functions past 10 paths, 6 types past 10 methods, 7 participles, 2 crates testing with a higher layer, 266 findings of the arithmetic lint; of the tests: 13 crates with several test programs, 79 weak assertions, 15 tests without one, 12 that sleep or read the clock, 7 that set a home themselves, 13 hostile-input tests owed; no public interface recorded yet | Cleaned crate by crate by cheaper models, reviewed |
+| 14 | The code does not meet the gate as fortified on 2026-12-19 | 92 tuples, 52 errors turned into nothing and 7 waits without a deadline, 35 crate roots that hold code, 21 modules using one declared after them, 6 functions past 10 paths, 6 types past 10 methods, 6 participles, 2 crates testing with a higher layer, 3 repeats, 266 findings of the arithmetic lint (not counted again); of the tests: 13 crates with several test programs, 79 weak assertions, 15 tests without one, 12 that sleep or read the clock, 7 that set a home themselves, 13 hostile-input tests owed; no public interface recorded yet | Cleaned crate by crate by cheaper models, reviewed |
 
 ## 4. Redundant
 
@@ -84,6 +83,11 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
 - For the owner: whether coverage counts regions as well as lines (the stable tooling measures regions, not
   branches; it would owe a test for every error path, `?` included); and the hook setting that runs the guard for
   every tool from its sealed copy, which the session could not change itself.
+- For the owner: the places that drop an error or wait without a deadline by design, to be listed in
+  `xtask/src/allowed.rs` with their reasons if approved: the door's connection errors (one caller's broken call),
+  its failed accepts (it pauses and goes on), its drain on close (at most 5 s, then the runtime stops) and its accept
+  that waits for the next caller until the door closes; the host withdrawing its door file when it ends; and a door
+  file that cannot be read, which counts as no engine running, so that a fresh engine replaces it.
 - 92 dependency versions are recorded as exempt from audit (`supply-chain/`), most of them the tensor library, its
   CUDA bindings and generated Windows bindings.
 
@@ -92,8 +96,8 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
 | Step | Delivers | State | Done when |
 |---|---|---|---|
 | 1. Server and interface | The engine started by the first call; the model off the GPU when idle; the additions of [interface.md](interface.md) 1 | Built; tests owed | A second caller finds the model loaded; a survey of 40 hits fits 4,000 characters; the GPU's memory is free five minutes after the last call |
-| 2. Tests and gate | The tests of section 5, written by cheaper models and reviewed | The gate is fortified and reviewed; the tests are not begun | The gate is green and the tree is committed by concern |
-| 3. Runtime | The binding test; TensorRT in the worker for the embedding and the ranking model; the package tool; the feed | Not built | A sync on real text reaches 344,000 tokens/s, 95% of the model alone; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record |
+| 2. Tests and gate | The tests of section 5, written by cheaper models and reviewed | The gate is fortified, reviewed and mutated; the doors are on `hyper`, `tokio` and `serde`; the tests are not begun | The gate is green and the tree is committed by concern |
+| 3. Runtime | The binding test; TensorRT in the worker for the embedding and the ranking model; the package tool; the feed | Not built. The binding test's inputs are on this machine from the screen: the recipe's export of voyage-4-nano, the ranking model's export, ONNX Runtime 1.32 with its TensorRT provider, TensorRT 10.16 | A sync on real text reaches 344,000 tokens/s, 95% of the model alone; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record |
 | 4. Ranking | The ranking stage after fusion, with Horizon multilingual-reranker-base at 20 passages a phrasing [M 13] | Stage built; the model waits for the runtime | Fused nDCG@10 on the 12 sets rises as the screen measured, inside the time it measured |
 | 5. A build that finishes | [storage.md](storage.md) 2, first table | Built; unproven at size | The numbers of that table; a sync of 10 million public abstracts ends with under 64 segments and under 4 GB of memory besides the cache |
 | 6. A search that scales | [storage.md](storage.md) 2, second table: vectors, words, text, fields. The cluster test may start at once on vectors made in the harness | Not built, but for blocks of 64 KiB | The numbers of that table |
