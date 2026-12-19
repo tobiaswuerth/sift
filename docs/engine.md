@@ -65,9 +65,13 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | An own thin binding to TensorRT | Exactly the measured route | `unsafe` in one crate and NVIDIA's SDK at build time, both to be approved; NVIDIA only, so candle stays for everything else |
 
 The test: the recipe's model through the first route on real text. If it reaches 350,000 tokens/s with equal
-vectors, the first route is taken. Run on 2026-12-19 [M 6]: it reached the speed but not equal vectors, since the
-provider cannot hold a layer in 32 bits beyond part of a norm. The second route waits for the owner's approval of
-`unsafe` in one crate and of NVIDIA's SDK at build time.
+vectors, the first route is taken. Run twice on 2026-12-19 [M 6]. Through TensorRT's provider it reached the
+speed but not equal vectors: ONNX Runtime 1.32 does not let TensorRT 10 follow the precisions of the graph, which
+is corrected upstream and not yet released. Through NVIDIA's TensorRT RTX provider, which follows them, it gave
+equal vectors at 270,000-281,000 tokens/s, 2.8 times the runtime of today and 78-82% of the speed wanted. So
+three ways stand, for the owner: the first route with the RTX provider now and TensorRT's provider once the
+correction is released; the first route on an ONNX Runtime built from source with the correction; or the second
+route.
 
 ## 5. Hardware
 

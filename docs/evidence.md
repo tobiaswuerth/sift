@@ -125,6 +125,27 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
   TensorRT's own interface held every reduction, unary operation, power and division there (the lowest cosine
   .99977 above). The first route meets the speed and fails on equal vectors.
 
+- **The second binding test, 2026-12-19:** the same export with its precisions written into the graph (16 bits,
+  with casts to 32 bits around all 49 norms, the rotary angles and the pooling; 101 casts), on the same 4,000
+  passages against the same model in 32 bits:
+
+  | Route | Tokens/s on real text | Uniform 64 by 256 | NaN | Cosine, mean and lowest | Engine |
+  |---|---|---|---|---|---|
+  | ONNX Runtime 1.32, TensorRT 10.16, 16-bit flag off | 91,900 | 102,200 | 0 | 1.000000, .999998 | 1,389 MB |
+  | The same with the 16-bit flag on | 351,000 | 310,200 | 47 | .999857, .9914 | 696 MB |
+  | ONNX Runtime 1.32, NVIDIA's TensorRT RTX provider 0.5.1 | 270,000-281,000 | 288,800 | 0 | .999993, .999965 | 703 MB |
+  | ONNX Runtime 1.32, CUDA provider | 110,400 | 116,500 | 0 | 1.000000, .999994 | |
+
+  ONNX Runtime 1.32 never asks TensorRT 10 for a network that follows the graph's types: its check of the
+  TensorRT version is wrong, so the casts are hints at best. The correction is merged
+  ([onnxruntime 34339](https://github.com/microsoft/onnxruntime/pull/34339)) and in no release yet; with it, and
+  the 16-bit flag off, TensorRT 10 follows the graph. That is not measured. The TensorRT RTX provider follows the
+  graph's types by design and gives equal vectors, at 78-82% of the speed wanted and 2.8 times the engine's
+  runtime of today; a model all in 16 bits reaches 277,000 on it, so the bound is the provider, not the casts.
+  The NaN of the first test is explained: the first norm of the export has no epsilon, and with the embeddings
+  divided by 64 a rare token's mean square falls under the smallest 16-bit number; every norm must stay in 32
+  bits. No released combination reaches 344,000 tokens/s with equal vectors without TensorRT's own interface.
+
 ## 7. The engine end to end
 
 Commit c29e26e with voyage-4-nano on candle, the 12 sets through the HTTP door:
