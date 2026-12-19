@@ -27,8 +27,9 @@ pub struct EnvPair {
     pub value: &'static str,
 }
 
+pub const COVERAGE_REPORT: &str = "target/llvm-cov-report.txt";
 pub const WHOLE_TESTS: &[&str] =
-    &["llvm-cov", "nextest", "--workspace", "--locked", "--fail-under-lines", "100", "--show-missing-lines"];
+    &["llvm-cov", "nextest", "--workspace", "--locked", "--summary-only", "--output-path", COVERAGE_REPORT];
 
 pub fn told(faults: &[String], say: &mut dyn FnMut(&str)) -> bool {
     for fault in faults {

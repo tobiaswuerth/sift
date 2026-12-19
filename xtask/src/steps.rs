@@ -1,10 +1,10 @@
 use std::path::{Path, PathBuf};
 
 use crate::linux::{Linux, on_linux};
-use crate::processes::{EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
+use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
 use crate::proof::Tool;
 use crate::unrun::{MEASURED, explain};
-use crate::{excused, private, proof, ratchet, seal, staged, structure, tools};
+use crate::{coverage, excused, private, proof, ratchet, seal, staged, structure, tools};
 
 #[derive(Clone, Copy)]
 pub enum Told {
@@ -50,8 +50,11 @@ pub struct Step {
 }
 
 fn covered(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    let passed = guarded(&mut command(run, root), root, say);
-    if !passed && run.arguments.first() == MEASURED.first() {
+    let measured = run.arguments.first() == MEASURED.first();
+    let folder = coverage::folder(root, std::env::var_os("CARGO_TARGET_DIR").as_deref());
+    let passed = guarded(&mut command(run, root), root, say)
+        && (!measured || coverage::covered(root, &folder, run.packages, say));
+    if !passed && measured {
         explain(&Run { arguments: MEASURED, ..*run }, root, say);
     }
     passed
@@ -84,7 +87,7 @@ impl Step {
 const PLAIN: &[EnvPair] = &[];
 const RATCHET_PROGRAMS: &[&str] =
     &["build", "--locked", "--package", "sift-infer", "--bin", "sift-model", "--target-dir", "target/llvm-cov-target"];
-const TESTS: &[&str] = &["llvm-cov", "nextest", "--locked", "--fail-under-lines", "100", "--show-missing-lines"];
+const TESTS: &[&str] = &["llvm-cov", "nextest", "--locked", "--summary-only", "--output-path", COVERAGE_REPORT];
 const PACKAGE: &[&str] =
     &["install", "--path", "crates/cli", "--locked", "--root", "target/package", "--force", "--quiet"];
 const PACKAGED: &[&str] = &["nextest", "run", "--package", "sift-cli", "--locked", "smoke"];
