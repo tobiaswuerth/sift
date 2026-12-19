@@ -146,3 +146,15 @@ fn the_system_clock_rests_for_the_span_given() {
     clock.rest(Duration::from_millis(2));
     assert!(clock.now().since(before) >= Duration::from_millis(2));
 }
+
+#[test]
+fn erasing_what_is_not_a_folder_is_refused_and_leaves_it_alone() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, _) = disk();
+    let path = folder.path().join("one.bin");
+    disk.write(&path, b"kept")?;
+    assert!(matches!(disk.erase(&path), Err(Failure::Refused { .. })));
+    assert_eq!(disk.length(&path)?, 4);
+    disk.erase(&folder.path().join("absent"))?;
+    Ok(())
+}

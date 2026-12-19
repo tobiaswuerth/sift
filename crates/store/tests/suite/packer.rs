@@ -69,6 +69,7 @@ fn a_spool_that_stays_small_is_poured_from_memory_and_leaves_no_file() -> Tested
     spool.append(b"hello ")?;
     spool.append(b"world")?;
     assert_eq!(spool.written(), 11);
+    assert_eq!(files.faults.changes(), 0);
     let mut packer = Packer::begin(files.create(Path::new("one"))?, "text")?;
     spool.pour(&mut packer, deadline)?;
     packer.finish()?;

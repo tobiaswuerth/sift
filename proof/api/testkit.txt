@@ -78,6 +78,7 @@ crate::memory::Faults::changes fn changes (& self) -> u64
 crate::memory::Faults::crash_at fn crash_at (& self , change : u64)
 crate::memory::Faults::crashed fn crashed (& self) -> bool
 crate::memory::Faults::damage fn damage (& self , path : & Path , at : usize)
+crate::memory::Faults::lose_unsettled_on_restart fn lose_unsettled_on_restart (& self)
 crate::memory::Faults::paths fn paths (& self) -> Vec < PathBuf >
 crate::memory::Faults::reads fn reads (& self) -> u64
 crate::memory::Faults::refuse_at fn refuse_at (& self , change : u64)

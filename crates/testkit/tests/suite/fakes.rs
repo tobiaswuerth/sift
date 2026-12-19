@@ -97,3 +97,57 @@ fn a_change_the_files_refuse_fails_once_and_leaves_the_file_as_it_was() -> Teste
     assert_eq!(memory.faults.changes(), 3);
     Ok(())
 }
+
+#[test]
+fn a_restart_that_loses_what_was_not_settled_keeps_only_settled_names_and_bytes() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
+    let memory = Memory::from(clock);
+    memory.faults.lose_unsettled_on_restart();
+    let (kept, grown, moved, fresh) =
+        (Path::new("root/kept"), Path::new("root/grown"), Path::new("root/moved"), Path::new("root/fresh"));
+    memory.write(kept, b"kept")?;
+    let mut draft = memory.create(grown)?;
+    draft.append(b"before")?;
+    memory.write(moved, b"moved")?;
+    memory.settle(Path::new("root"))?;
+    draft.append(b"after")?;
+    memory.rename(moved, Path::new("root/renamed"))?;
+    memory.write(fresh, b"fresh")?;
+    memory.write(Path::new("root/deep/inner"), b"inner")?;
+    memory.settle(Path::new("root/deep"))?;
+    assert_eq!(memory.faults.restarted().faults.paths(), [Path::new("root/deep/inner"), grown, kept, moved]);
+    let restarted = memory.faults.restarted();
+    assert_eq!(restarted.read(grown, 0, 6, soon)?, b"before");
+    assert_eq!(restarted.length(grown)?, 6);
+    assert_eq!(restarted.read(moved, 0, 5, soon)?, b"moved");
+    restarted.write(fresh, b"again")?;
+    restarted.settle(Path::new("root"))?;
+    assert_eq!(restarted.faults.restarted().read(fresh, 0, 5, soon)?, b"again");
+    Ok(())
+}
+
+#[test]
+fn a_restart_keeps_everything_unless_told_to_lose_what_was_not_settled() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let memory = Memory::from(clock);
+    memory.write(Path::new("root/one"), b"one")?;
+    assert_eq!(memory.faults.restarted().faults.paths(), [Path::new("root/one")]);
+    Ok(())
+}
+
+#[test]
+fn a_settled_removal_is_lost_only_until_its_folder_is_settled() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let memory = Memory::from(clock);
+    memory.faults.lose_unsettled_on_restart();
+    let (one, two) = (Path::new("root/one"), Path::new("root/two"));
+    memory.write(one, b"one")?;
+    memory.write(two, b"two")?;
+    memory.settle(Path::new("root"))?;
+    memory.remove(one)?;
+    assert_eq!(memory.faults.restarted().faults.paths(), [one, two]);
+    memory.settle(Path::new("root"))?;
+    assert_eq!(memory.faults.restarted().faults.paths(), [two]);
+    Ok(())
+}

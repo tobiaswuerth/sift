@@ -15,7 +15,7 @@ use sift_store::manifest::{
     Attached, Buried, FORMAT, Layered, Manifest, Segment, catalog_name, dead_name, lex_name, name, text_name,
     vector_name,
 };
-use sift_store::publish::{newest, place, publish, sweep};
+use sift_store::publish::{drafted, newest, place, publish, sweep};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
@@ -188,9 +188,24 @@ fn cause<T>(result: Result<T, Failure>) -> Option<String> {
     result.err().and_then(|failure| failure.to_string().rsplit(": ").next().map(str::to_owned))
 }
 
+fn reopened(files: &Memory, deadline: Deadline, folder: &Path) -> Result<Manifest, Failure> {
+    let cache = Cache::new(0);
+    let io = Io { files, cache: &cache, deadline };
+    let found = newest(io, folder)?;
+    let opened = Catalog::open(io, folder, &found.catalogs, &Catalog::default())?;
+    let mut rows = 0;
+    opened.scan(io, "", &mut |_| {
+        rows = usize::saturating_add(rows, 1);
+        true
+    })?;
+    assert_eq!(rows, 0);
+    Ok(found)
+}
+
 #[test]
 fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
     let (files, deadline) = memory();
+    files.faults.lose_unsettled_on_restart();
     let folder = Path::new("store");
     let state = |number: u64, id: u64| Manifest {
         number,
@@ -221,19 +236,12 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
         files.faults.crash_at(crash);
         assert_eq!(cause(step(&files, 2)), Some(CRASHED.to_owned()), "crash {crash}");
         assert_eq!(cause(files.list(folder)), Some(CRASHED.to_owned()));
-        let after = files.faults.restarted();
-        let cache = Cache::new(0);
-        let io = Io { files: &after, cache: &cache, deadline };
-        let found = newest(io, folder)?;
+        let found = reopened(&files.faults.restarted(), deadline, folder)?;
         assert!(found == state(1, 10) || found == state(2, 20), "crash {crash}");
-        let opened = Catalog::open(io, folder, &found.catalogs, &Catalog::default())?;
-        let mut rows = 0;
-        opened.scan(io, "", &mut |_| {
-            rows += 1;
-            true
-        })?;
-        assert_eq!(rows, 0, "crash {crash}");
     }
+    let done = files.faults.restarted();
+    step(&done, 2)?;
+    assert_eq!(reopened(&done.faults.restarted(), deadline, folder)?, state(2, 20));
     Ok(())
 }
 
@@ -339,5 +347,21 @@ fn a_manifest_says_whether_the_store_lacks_what_a_damaged_file_held() -> Tested 
     let mut earlier = body.to_vec();
     earlier.extend_from_slice(&sift_core::hash::checksum(body).to_le_bytes());
     assert_eq!(Manifest::decode(&earlier)?, whole);
+    Ok(())
+}
+
+#[test]
+fn a_draft_waits_in_the_tmp_folder_under_its_flattened_name_until_it_is_promoted() -> Tested {
+    let (files, _) = memory();
+    let folder = Path::new("store");
+    assert_eq!(drafted(folder, "seg/4.text"), Path::new("store/tmp/seg-4.text"));
+    files.faults.refuse_at(1);
+    let refused = Failure::Refused {
+        path: drafted(folder, "seg/4.text"),
+        reason: "the fake files refused this write".to_owned(),
+    };
+    assert_eq!(place(&files, folder, "seg/4.text", b"text"), Err(refused));
+    assert_eq!(files.list(&folder.join("tmp"))?, ["seg-4.text"]);
+    assert_eq!(files.list(&folder.join("seg"))?, Vec::<String>::new());
     Ok(())
 }
