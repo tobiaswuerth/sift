@@ -78,6 +78,69 @@ pub const EXCUSED: &[Excused] = &[
         reason: "adding the mean instead of subtracting it moves every score of a list by the same amount, which \
                  keeps their order; a hit carries no score, so only the order shows",
     },
+    Excused {
+        package: "crates/sync",
+        key: "src/merge.rs due",
+        hash: "6fe48fe7786d1edcca3a4ab38baf7fc4",
+        mutant: "replace < with <= in due",
+        reason: "the cap admits a part of exactly 16777216 live rows; a test would have to build a segment of that \
+                 many rows with its text and coded files written, which no test can afford, and every part below \
+                 the cap takes the same path in both readings",
+    },
+    Excused {
+        package: "crates/sync",
+        key: "src/merge.rs Replacing::published",
+        hash: "31236696fe3b99497cbcb026b0092c32",
+        mutant: "replace > with < in Replacing<'_>::published",
+        reason: "a merged segment writes only the rows whose text was kept, so its row count is positive only when \
+                 its kept text count is positive; the mutant decides from the kept text count alone and keeps or \
+                 drops the same segment",
+    },
+    Excused {
+        package: "crates/sync",
+        key: "src/meaning.rs encode",
+        hash: "f2018ecb58f464587a6c7d9ad1dcd322",
+        mutant: "replace <= with > in encode",
+        reason: "the predicate only decides how many ready units join one encoding lease and a lease always takes \
+                 at least one; every row is encoded once whatever the batch size, and which units are ready at \
+                 the moment of the lease follows the pool's schedule, so no deterministic test can pin it",
+    },
+    Excused {
+        package: "crates/sync",
+        key: "src/meaning.rs tuned",
+        hash: "54a535cdcee38850b69e1180c54e85c4",
+        mutant: "replace tuned -> u64 with 0",
+        reason: "the tuned budget only bounds how many ready units join a later encoding lease and the clamp \
+                 turns a constant into the least budget; the same rows are encoded and stored, and the batch \
+                 boundary follows the pool's schedule so no deterministic test can pin it",
+    },
+    Excused {
+        package: "crates/sync",
+        key: "src/meaning.rs tuned",
+        hash: "54a535cdcee38850b69e1180c54e85c4",
+        mutant: "replace tuned -> u64 with 1",
+        reason: "the tuned budget only bounds how many ready units join a later encoding lease and the clamp \
+                 turns a constant into the least budget; the same rows are encoded and stored, and the batch \
+                 boundary follows the pool's schedule so no deterministic test can pin it",
+    },
+    Excused {
+        package: "crates/sync",
+        key: "src/sync.rs folds",
+        hash: "9454cf5f31c85fa33484d8d24ccd162c",
+        mutant: "replace < with <= in folds",
+        reason: "the cap only limits how many folds one look starts before the run publishes and looks again; \
+                 the loop repeats until no fold is due, so at most one more fold starts in the first look and \
+                 the same folds with the same targets run",
+    },
+    Excused {
+        package: "crates/sync",
+        key: "src/run.rs Claims::settle",
+        hash: "787124869c25f41816c4534f9e95029b",
+        mutant: "replace Claims::settle with ()",
+        reason: "a claim kept after its content was published only lets a later duplicate take the held path \
+                 instead of the stored lookup, which answers the same (the content is already stored) inside \
+                 the same run, and the claim dies with the run",
+    },
 ];
 
 pub const TABLE: &str = "xtask/src/excused.rs";

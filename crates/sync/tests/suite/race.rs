@@ -177,3 +177,97 @@ fn an_entry_whose_content_never_reached_a_segment_is_not_published() -> Tested {
     assert_eq!(rig.collection.snapshot().manifest().documents, 0);
     Ok(())
 }
+
+#[test]
+fn a_fold_names_the_segments_it_would_merge_or_join() {
+    assert_eq!(Fold::Merge(vec![4, 7]).segments(), [4, 7]);
+    assert_eq!(Fold::Join { segment: 9, files: vec![1, 2] }.segments(), [9]);
+}
+
+#[test]
+fn a_merge_that_fails_leaves_its_segments_alone_for_the_rest_of_the_sync() -> Tested {
+    let rig = Rig::new()?;
+    put(&rig, 0, 27);
+    let hook = amend(&rig.collection, |manifest| drop(manifest.segments.remove(0)));
+    rig.files.arm(MERGED_TARGET, 18, hook);
+    rig.sync(3)?;
+    assert_eq!(ids(&rig.collection).len(), 8);
+    Ok(())
+}
+
+#[test]
+fn eight_segments_of_two_sizes_in_one_tier_merge_into_one() -> Tested {
+    let rig = Rig::new()?;
+    for number in 0..4 {
+        rig.craft(&texts(number, 1))?;
+        rig.craft(&texts(number.saturating_add(10), 3))?;
+    }
+    assert_eq!(merges(&rig.collection)?, 1);
+    assert_eq!(ids(&rig.collection).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn two_vector_files_covering_a_whole_segment_are_joined() -> Tested {
+    let rig = Rig::new()?;
+    let id = rig.craft(&texts(0, 16))?;
+    rig.attach(id, 0, 8)?;
+    rig.attach(id, 8, 8)?;
+    joins(&rig.collection)?;
+    let snapshot = rig.collection.snapshot();
+    let held: Vec<(u32, u32)> =
+        snapshot.parts().iter().flat_map(|part| part.vectors.iter().map(|file| (file.first(), file.rows()))).collect();
+    assert_eq!(held, [(0, 16)]);
+    Ok(())
+}
+
+#[test]
+fn eight_scattered_vector_files_of_two_sizes_in_one_tier_are_joined() -> Tested {
+    let rig = Rig::new()?;
+    let id = rig.craft(&texts(0, 20))?;
+    for (first, rows) in [(0, 1), (1, 1), (2, 1), (3, 1), (4, 3), (7, 3), (10, 3), (13, 3)] {
+        rig.attach(id, first, rows)?;
+    }
+    joins(&rig.collection)?;
+    let snapshot = rig.collection.snapshot();
+    let held: Vec<(u32, u32)> =
+        snapshot.parts().iter().flat_map(|part| part.vectors.iter().map(|file| (file.first(), file.rows()))).collect();
+    assert_eq!(held, [(0, 16)]);
+    Ok(())
+}
+
+#[test]
+fn a_merge_without_deletions_records_no_dead_rows() -> Tested {
+    let rig = Rig::new()?;
+    for number in 0..8 {
+        rig.craft(&texts(number, 1))?;
+    }
+    assert_eq!(merges(&rig.collection)?, 1);
+    let manifest = rig.collection.snapshot().manifest().clone();
+    assert_eq!(
+        (manifest.segments.len(), manifest.segments.first().map(|segment| segment.dead.is_none())),
+        (1, Some(true))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_merge_dropped_when_a_dead_row_is_revived_meanwhile_leaves_the_segments_as_they_are() -> Tested {
+    let rig = Rig::new()?;
+    put(&rig, 0, 70);
+    rig.sync(10)?;
+    rig.tree.remove("docs/d000.txt");
+    rig.sync(10)?;
+    rig.craft(&texts(70, 8))?;
+    let hook = amend(&rig.collection, |manifest| {
+        for segment in &mut manifest.segments {
+            if segment.dead.is_some() {
+                segment.dead = None;
+            }
+        }
+    });
+    rig.files.arm(MERGED_TARGET, 0, hook);
+    assert_eq!(merges(&rig.collection)?, 0);
+    assert_eq!(ids(&rig.collection).len(), 8);
+    Ok(())
+}

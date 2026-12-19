@@ -9,7 +9,7 @@ use sift_sync::source::{Listed, Listing, Source};
 use sift_sync::{Report, sync};
 use sift_testkit::kit::Kit;
 
-use crate::support::{plan, put, run, sized, tag};
+use crate::support::{plan, put, reopened, run, sized, tag};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -311,22 +311,24 @@ fn many_small_syncs_fold_the_catalog_layers_and_lose_no_document() -> Tested {
     }
     assert_eq!(kit.collection.snapshot().manifest().documents, 9);
     assert_eq!(kit.found("granite")?.len(), 9);
+    assert_eq!(kit.collection.snapshot().manifest().catalogs.len(), 3);
     Ok(())
 }
 
 #[test]
 fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested {
-    let kit = Kit::new()?;
+    let mut kit = Kit::new()?;
     put(&kit, 0, 24);
-    let probe = kit.again(&Arc::new(kit.files.faults.restarted()))?;
-    probe.sync()?;
-    let changes = probe.files.faults.changes();
+    let seed = Arc::new(kit.files.faults.restarted());
+    kit.collection = reopened(&seed, &kit.clock)?;
+    kit.sync()?;
+    let changes = seed.faults.changes();
     assert!(changes > 40, "{changes}");
     for crash in 0..changes {
         let files = Arc::new(kit.files.faults.restarted());
-        let dying = kit.again(&files)?;
+        kit.collection = reopened(&files, &kit.clock)?;
         files.faults.crash_at(crash);
-        let ended = dying.sync();
+        let ended = kit.sync();
         if files.faults.crashed() {
             let failed = reason(ended);
             assert!(failed.ends_with("the process crashed"), "crash {crash}: {failed}");
@@ -337,10 +339,10 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
                 "crash {crash}: a sync that met no crash ends whole"
             );
         }
-        drop(dying);
-        let after = kit.again(&Arc::new(files.faults.restarted()))?;
-        after.sync()?;
-        assert_eq!(after.found("ferry")?.len(), 24, "crash {crash}");
+        let after = Arc::new(files.faults.restarted());
+        kit.collection = reopened(&after, &kit.clock)?;
+        kit.sync()?;
+        assert_eq!(kit.found("ferry")?.len(), 24, "crash {crash}");
     }
     Ok(())
 }
@@ -368,5 +370,15 @@ fn a_catalog_folded_down_to_nothing_leaves_an_empty_store() -> Tested {
     }
     assert_eq!(kit.collection.snapshot().manifest().documents, 0);
     assert_eq!(kit.found("note")?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_file_whose_path_became_failed_is_not_counted_as_removed() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("huge.txt", "a small note");
+    assert_eq!(kit.sync()?.added, 1);
+    let report = sync(&kit.pool, &kit.collection, Arc::new(Huge), plan(3, Duration::from_secs(60)))?;
+    assert_eq!((report.failures, report.removed), (1, 0));
     Ok(())
 }

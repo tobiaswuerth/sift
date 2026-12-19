@@ -7,6 +7,7 @@ use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
+use crate::rig::Rig;
 use crate::support::{put, rows, segments, sized, tag, vectors};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -184,5 +185,16 @@ fn a_document_without_passages_is_still_read_after_its_segment_is_merged() -> Te
     kit.sync()?;
     assert_eq!(segments(&kit), 1);
     assert_eq!(kit.read("kit/docs/blank.txt", 100)?, before);
+    Ok(())
+}
+
+#[test]
+fn eight_segments_of_blank_documents_merge_and_keep_their_text() -> Tested {
+    let rig = Rig::new()?;
+    for number in 0_usize..8 {
+        rig.craft(&[format!("{}\n", " ".repeat(number.saturating_add(1)))])?;
+    }
+    assert_eq!(merges(&rig.collection)?, 1);
+    assert_eq!(rig.collection.snapshot().parts().len(), 1);
     Ok(())
 }

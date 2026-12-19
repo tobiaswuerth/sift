@@ -133,10 +133,16 @@ impl Rig {
     }
 
     pub(crate) fn attach(&self, segment: u64, first: u32, rows: u32) -> Result<(), Failure> {
+        self.attach_span(segment, first, rows, WIDTH)
+    }
+
+    pub(crate) fn attach_span(&self, segment: u64, first: u32, rows: u32, width: u32) -> Result<(), Failure> {
         let id = self.collection.fresh();
-        let width = usize::try_from(WIDTH).unwrap_or(0);
         let count = usize::try_from(rows).unwrap_or(0);
-        let file = coded(Extent { first, rows, width: WIDTH }, &vec![0; count], &vec![0; count.saturating_mul(width)]);
+        let stride = usize::try_from(width).unwrap_or(0).div_ceil(8);
+        let signs = vec![0; stride.saturating_mul(count)];
+        let codes = vec![0; usize::try_from(width).unwrap_or(0).saturating_mul(count)];
+        let file = coded(Extent { first, rows, width }, &signs, &codes);
         let imprint = self.collection.files().place(&vector_name(segment, id), &file)?;
         let turn = self.collection.turn();
         let mut manifest = turn.snapshot().manifest().clone();

@@ -1,10 +1,15 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::passages::Policy;
+use sift_core::time::Clock;
+use sift_index::collection::Collection;
 use sift_store::failure::Failure;
+use sift_store::files::Files;
 use sift_sync::{Plan, Report, sync};
 use sift_testkit::kit::Kit;
+use sift_testkit::memory::Memory;
 use sift_testkit::tree::Tree;
 
 pub(crate) const ROOMS: [u64; 6] = [2, 1, 1, 1, 1, 1];
@@ -47,4 +52,9 @@ pub(crate) fn sized(kit: &Kit, rows: usize) -> Result<Report, Failure> {
 
 pub(crate) fn run(kit: &Kit, plan: Plan) -> Result<Report, Failure> {
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)
+}
+
+pub(crate) fn reopened(files: &Arc<Memory>, clock: &Arc<dyn Clock>) -> Result<Arc<Collection>, Failure> {
+    let held: Arc<dyn Files> = Arc::<Memory>::clone(files);
+    Ok(Arc::new(Collection::open(held, Arc::clone(clock), Path::new("store"))?))
 }
