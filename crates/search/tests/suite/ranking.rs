@@ -11,7 +11,7 @@ use sift_store::manifest::text_name;
 use sift_testkit::clock::Still;
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::ranked;
-use sift_testkit::ranker::FakeRanker;
+use sift_testkit::ranker::{Expiry, FakeRanker, Taste};
 use sift_testkit::seeded::Seeded;
 
 const LATE: &str = "the deadline passed before the answer was whole";
@@ -76,13 +76,16 @@ fn with(kit: &Kit, fake: FakeRanker) -> Result<(Arc<FakeRanker>, Answer), Box<dy
 fn the_ranker_and_the_fusion_both_count_and_neither_decides_alone() -> Tested {
     let kit = store(&trio())?;
     assert_eq!(fused(&kit)?, ["a", "b", "c"]);
-    let (fake, liking_c) = with(&kit, FakeRanker::new("rank").liking("gamma"))?;
+    let (fake, liking_c) =
+        with(&kit, FakeRanker::with("rank", Taste { liked: Some("gamma".to_owned()), ..Taste::default() }))?;
     assert_eq!((places(&liking_c), liking_c.partial), (["a", "c", "b"].map(String::from).to_vec(), None));
     let queries: Vec<String> = fake.asked().into_iter().map(|asked| asked.query).collect();
     assert_eq!((queries, fake.ranked()), (vec!["ferry".to_owned(); 3], 3));
-    let (_, liking_b) = with(&kit, FakeRanker::new("rank").liking("beta"))?;
+    let (_, liking_b) =
+        with(&kit, FakeRanker::with("rank", Taste { liked: Some("beta".to_owned()), ..Taste::default() }))?;
     assert_eq!(places(&liking_b), ["b", "a", "c"]);
-    let (_, liking_a) = with(&kit, FakeRanker::new("rank").liking("alpha"))?;
+    let (_, liking_a) =
+        with(&kit, FakeRanker::with("rank", Taste { liked: Some("alpha".to_owned()), ..Taste::default() }))?;
     assert_eq!(places(&liking_a), ["a", "b", "c"]);
     Ok(())
 }
@@ -92,7 +95,8 @@ fn only_the_best_twenty_passages_are_read_by_the_model_and_the_rest_follow_in_fu
     let kit = store(&crowd())?;
     let before = fused(&kit)?;
     assert_eq!(before.len(), 25);
-    let (fake, answer) = with(&kit, FakeRanker::new("rank").liking("w24"))?;
+    let (fake, answer) =
+        with(&kit, FakeRanker::with("rank", Taste { liked: Some("w24".to_owned()), ..Taste::default() }))?;
     assert_eq!(fake.asked().len(), 20);
     assert_eq!(fake.ranked(), 20);
     assert_eq!(places(&answer).get(20..), before.get(20..));
@@ -104,8 +108,17 @@ fn only_the_best_twenty_passages_are_read_by_the_model_and_the_rest_follow_in_fu
 #[test]
 fn a_ranker_that_fails_leaves_the_fused_order_and_says_so() -> Tested {
     let kit = store(&trio())?;
-    let (fake, answer) =
-        with(&kit, FakeRanker::new("rank").refusing("the ranking model was told to fail").liking("gamma"))?;
+    let (fake, answer) = with(
+        &kit,
+        FakeRanker::with(
+            "rank",
+            Taste {
+                refused: Some("the ranking model was told to fail".to_owned()),
+                liked: Some("gamma".to_owned()),
+                ..Taste::default()
+            },
+        ),
+    )?;
     assert_eq!(places(&answer), ["a", "b", "c"]);
     assert_eq!(answer.partial.as_deref(), Some("ranking was left out: the ranking model was told to fail"));
     assert_eq!((fake.asked().len(), fake.ranked()), (3, 0));
@@ -115,7 +128,8 @@ fn a_ranker_that_fails_leaves_the_fused_order_and_says_so() -> Tested {
 #[test]
 fn a_ranker_that_answers_late_leaves_the_fused_order_and_says_so() -> Tested {
     let kit = stocked(Kit::timed(Arc::new(Still::default()))?, &trio())?;
-    let (_, answer) = with(&kit, FakeRanker::new("rank").late().liking("gamma"))?;
+    let (_, answer) =
+        with(&kit, FakeRanker::with("rank", Taste { liked: Some("gamma".to_owned()), ..Taste::default() }).late())?;
     assert_eq!(places(&answer), ["a", "b", "c"]);
     assert_eq!(
         answer.partial.as_deref(),
@@ -127,7 +141,13 @@ fn a_ranker_that_answers_late_leaves_the_fused_order_and_says_so() -> Tested {
 #[test]
 fn a_pairing_job_that_breaks_is_told_and_the_fused_order_stays() -> Tested {
     let kit = store(&trio())?;
-    let (_, answer) = with(&kit, FakeRanker::new("rank").unwinding("beta").liking("gamma"))?;
+    let (_, answer) = with(
+        &kit,
+        FakeRanker::with(
+            "rank",
+            Taste { unwound: Some("beta".to_owned()), liked: Some("gamma".to_owned()), ..Taste::default() },
+        ),
+    )?;
     assert_eq!(places(&answer), ["a", "b", "c"]);
     assert_eq!(
         answer.partial.as_deref(),
@@ -159,7 +179,13 @@ fn a_ranking_that_is_off_unready_or_has_nothing_to_read_changes_nothing_but_the_
 fn pairs_that_are_still_to_start_when_the_deadline_passes_leave_the_fused_order_and_say_so() -> Tested {
     let clock = Arc::new(Still::default());
     let kit = stocked(Kit::timed(Arc::<Still>::clone(&clock))?, &crowd())?;
-    let expiring = FakeRanker::new("rank").expiring(Arc::clone(&clock), Duration::from_secs(31));
+    let expiring = FakeRanker::with(
+        "rank",
+        Taste {
+            expiring: Some(Expiry { clock: Arc::clone(&clock), span: Duration::from_secs(31) }),
+            ..Taste::default()
+        },
+    );
     let (_, answer) = with(&kit, expiring)?;
     assert_eq!(places(&answer), Vec::<String>::new());
     assert_eq!(answer.partial.as_deref(), Some(format!("ranking was left out: {LATE}; {LATE}").as_str()));
@@ -198,9 +224,9 @@ fn a_text_damaged_at_any_byte_costs_its_segment_and_never_only_the_ranking() -> 
     let request = Request { queries: ferry, size: 100_000, filter: None, compact: true, fields: Vec::new() };
     let mut healed = 0_usize;
     for place in 0..usize::try_from(kit.files.length(&path)?)? {
-        let files = Arc::new(kit.files.restarted());
+        let files = Arc::new(kit.files.faults.restarted());
         let open = kit.again(&files)?;
-        files.damage(&path, place);
+        files.faults.damage(&path, place);
         let (_, ranker) = pair(FakeRanker::new("rank"));
         let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
         let deadline = Deadline::within(open.clock.as_ref(), Duration::from_secs(30));
@@ -223,7 +249,8 @@ fn two_passages_of_equal_fused_score_are_ordered_by_the_ranker() -> Tested {
     kit.tree.put("b.txt", "ferry omega");
     kit.sync()?;
     assert_eq!(fused(&kit)?, ["a", "b"]);
-    let (fake, answer) = with(&kit, FakeRanker::new("rank").liking("omega"))?;
+    let (fake, answer) =
+        with(&kit, FakeRanker::with("rank", Taste { liked: Some("omega".to_owned()), ..Taste::default() }))?;
     assert_eq!((places(&answer), answer.partial), (["b", "a"].map(String::from).to_vec(), None));
     assert_eq!(fake.ranked(), 2);
     Ok(())

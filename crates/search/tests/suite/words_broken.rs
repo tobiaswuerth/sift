@@ -29,7 +29,7 @@ fn pair() -> Result<Pair, Box<dyn std::error::Error>> {
 #[test]
 fn meaning_does_not_stand_in_for_words_that_broke_when_a_word_is_excluded() -> Tested {
     let Pair { kit, encoder } = pair()?;
-    kit.files.unwind_on_read("0.lex", VOCABULARY_READS);
+    kit.files.faults.unwind_on_read("0.lex", VOCABULARY_READS);
     let answer = meant(&kit, "ferry -beta", 100_000, Some(&encoder))?;
     assert_eq!(answer.hits, []);
     assert_eq!(

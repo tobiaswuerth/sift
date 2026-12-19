@@ -17,10 +17,10 @@ fn crash_reason(outcome: Result<u32, Failure>) -> Option<String> {
 fn segment_written(crash_after: Option<u64>) -> Result<(u32, u64), Failure> {
     let rig = Rig::new();
     let collection = rig.collection()?;
-    let from = rig.files.changes();
-    rig.files.crash_at(crash_after.map_or(u64::MAX, |steps| from.saturating_add(steps)));
+    let from = rig.files.faults.changes();
+    rig.files.faults.crash_at(crash_after.map_or(u64::MAX, |steps| from.saturating_add(steps)));
     let rows = built(&collection, collection.fresh(), vec![derive("# One\nalpha\n")])?.rows;
-    Ok((rows, rig.files.changes().saturating_sub(from)))
+    Ok((rows, rig.files.faults.changes().saturating_sub(from)))
 }
 
 #[test]
@@ -41,11 +41,11 @@ fn merge_written(crash_after: Option<u64>) -> Result<u64, Box<dyn std::error::Er
     let segments = vec![segment(&collection, &["# One\nalpha\n"])?, segment(&collection, &["# Two\nbeta\n", "gamma"])?];
     let snapshot = collection.turn().publish(Manifest { segments, ..Manifest::default() })?;
     let parts: Vec<_> = snapshot.parts().iter().collect();
-    let from = rig.files.changes();
-    rig.files.crash_at(crash_after.map_or(u64::MAX, |steps| from.saturating_add(steps)));
+    let from = rig.files.faults.changes();
+    rig.files.faults.crash_at(crash_after.map_or(u64::MAX, |steps| from.saturating_add(steps)));
     let target = Target { segment: collection.fresh(), vectors: collection.fresh() };
     merged(&collection, &parts, target)?;
-    Ok(rig.files.changes().saturating_sub(from))
+    Ok(rig.files.faults.changes().saturating_sub(from))
 }
 
 #[test]

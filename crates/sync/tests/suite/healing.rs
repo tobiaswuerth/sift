@@ -27,7 +27,7 @@ struct Losing {
 impl Source for Losing {
     fn list(&self, folder: &str) -> Result<Listing, Failure> {
         if !self.done.swap(true, Ordering::SeqCst) {
-            self.files.damage(&self.lost, 30);
+            self.files.faults.damage(&self.lost, 30);
             let failure = Failure::Damaged(self.lost.clone());
             if !self.collection.turn().forsake(&failure, self.collection.patient().deadline) {
                 return Err(failure);
@@ -55,7 +55,7 @@ fn a_file_lost_while_a_healing_sync_runs_leaves_the_mark_for_the_next() -> Teste
     kit.tree.put("new.txt", "a new granite note");
     kit.sync()?;
     let (first, second) = (text_of(&kit, 0)?, text_of(&kit, 1)?);
-    kit.files.damage(&first, 30);
+    kit.files.faults.damage(&first, 30);
     assert!(kit.collection.turn().forsake(&Failure::Damaged(first), kit.collection.patient().deadline));
     let losing = Losing {
         tree: Arc::clone(&kit.tree),

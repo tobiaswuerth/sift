@@ -86,7 +86,7 @@ fn hostile(seeded: &mut Seeded) -> Vec<u8> {
 
 fn home() -> Home {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
-    Home::new(std::path::Path::new("hostile-home"), Arc::new(Memory::new(Arc::clone(&clock))), clock)
+    Home::new(std::path::Path::new("hostile-home"), Arc::new(Memory::from(Arc::clone(&clock))), clock)
 }
 
 #[test]

@@ -72,12 +72,12 @@ fn a_merge_that_breaks_off_ends_the_sync_with_why_and_the_store_stays_whole() ->
     put(&kit, 21, 3);
     let oldest = kit.collection.snapshot().manifest().segments.first().map(|segment| segment.id).ok_or("a segment")?;
     let name = lex_name(oldest);
-    let cold = kit.again(&Arc::new(kit.files.restarted()))?;
-    cold.files.unwind_on_read(&name, 0);
+    let cold = kit.again(&Arc::new(kit.files.faults.restarted()))?;
+    cold.files.faults.unwind_on_read(&name, 0);
     let reason = cold.sync().err().map_or_else(String::new, |failure| failure.to_string());
     let broke = format!("the sync stopped on an internal error: the fake files broke on reading `{name}`");
     assert!(reason.ends_with(&broke), "{reason}");
-    let after = kit.again(&Arc::new(cold.files.restarted()))?;
+    let after = kit.again(&Arc::new(cold.files.faults.restarted()))?;
     assert_eq!((segments(&after), after.search("ferry", 100_000)?.hits.len()), (8, 24));
     after.sync()?;
     assert_eq!((segments(&after), after.search("ferry", 100_000)?.hits.len()), (1, 24));

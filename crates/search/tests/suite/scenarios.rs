@@ -162,8 +162,7 @@ fn changed_added_and_removed_records_are_followed() -> Tested {
 fn what_cannot_be_read_is_reported_and_what_was_stored_is_kept() -> Tested {
     let kit = filled()?;
     kit.sync()?;
-    kit.tree.refuse("notes", true);
-    kit.tree.refuse("data/items.jsonl", true);
+    kit.tree.refuse(&["notes", "data/items.jsonl"]);
     kit.tree.touch("data/items.jsonl");
     kit.tree.put("bad.jsonl", "not json\n[1]\n{\"id\": \"empty\"}\n{\"id\": \"fine\", \"text\": \"a sound record\"}\n");
     let report = kit.sync()?;
@@ -183,16 +182,14 @@ fn what_cannot_be_read_is_reported_and_what_was_stored_is_kept() -> Tested {
     assert_eq!(kit.found("wireguard")?, ["kit/notes/vpn.md:1-7"]);
     assert_eq!(kit.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"]);
     assert_eq!(kit.found("sound")?, ["kit/bad.jsonl#fine:1-1"]);
-    kit.tree.refuse("notes", false);
-    kit.tree.refuse("data/items.jsonl", false);
+    kit.tree.refuse(&[]);
     kit.tree.touch("notes/vpn.md");
-    kit.tree.refuse("notes/vpn.md", true);
-    kit.tree.refuse("", true);
+    kit.tree.refuse(&["notes/vpn.md", ""]);
     let refused = kit.sync().err().map(|failure| failure.to_string());
     let reason = refused.unwrap_or_default();
     assert!(reason.contains("its folder could not be listed, so nothing was changed"), "{reason}");
     assert_eq!(kit.found("wireguard")?, ["kit/notes/vpn.md:1-7"]);
-    kit.tree.refuse("", false);
+    kit.tree.refuse(&["notes/vpn.md"]);
     let read = kit.sync()?;
     assert_eq!(
         read.failed,
@@ -253,17 +250,17 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
     kit.tree.put("new.txt", "a brand new note");
     let mut crash = 0;
     loop {
-        let files = Arc::new(kit.files.restarted());
+        let files = Arc::new(kit.files.faults.restarted());
         let dying = kit.again(&files)?;
-        files.crash_at(files.changes() + crash);
+        files.faults.crash_at(files.faults.changes() + crash);
         let ended = dying.sync();
-        if !files.crashed() {
+        if !files.faults.crashed() {
             assert_eq!(ended.map(|report| report.added), Ok(1), "the sync that met no crash is whole");
             break;
         }
         assert_eq!(crash_reason(ended).as_deref(), Some("the process crashed"), "crash {crash}");
         drop(dying);
-        let after = kit.again(&Arc::new(files.restarted()))?;
+        let after = kit.again(&Arc::new(files.faults.restarted()))?;
         let old = after.found("wireguard")? == ["kit/notes/vpn.md:1-7"]
             && after.found("helpdesk")? == ["kit/notes/mfa.txt:1-3"];
         let new = after.found("openvpn")? == ["kit/notes/vpn.md:1-3"] && after.found("helpdesk")?.is_empty();
@@ -297,10 +294,10 @@ fn a_record_whose_id_another_record_of_its_file_has_is_reported_and_the_other_ke
 fn a_sync_whose_source_unwinds_fails_with_why_and_the_next_sync_runs() -> Tested {
     let kit = filled()?;
     kit.tree.put("broken.md", "never indexed");
-    kit.tree.breaks("broken.md", true);
+    kit.tree.breaks(&["broken.md"]);
     let failed = kit.sync().err().map_or_else(String::new, |failure| failure.to_string());
     assert!(failed.ends_with("the sync stopped on an internal error: the source broke reading broken.md"), "{failed}");
-    kit.tree.breaks("broken.md", false);
+    kit.tree.breaks(&[]);
     let report = kit.sync()?;
     assert_eq!(report.failed, Vec::new());
     assert!(kit.search("indexed", 4_000)?.hits.iter().any(|hit| hit.at.starts_with("kit/broken.md")));

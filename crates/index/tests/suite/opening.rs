@@ -143,7 +143,7 @@ fn a_state_with_a_damaged_or_mismatched_file_is_refused() -> Tested {
     drop((collection, published));
     let lex = lex_path(first.id);
     let size = usize::try_from(rig.files.length(&lex)?)?;
-    rig.files.damage(&lex, size - 5);
+    rig.files.faults.damage(&lex, size - 5);
     let opened = rig.collection()?.snapshot();
     assert_eq!(opened.damaged(), [Failure::Damaged(PathBuf::from(&lex))]);
     assert_eq!((opened.parts().len(), opened.manifest().segments.len(), opened.manifest().lacking), (0, 0, true));
@@ -283,7 +283,7 @@ fn a_damaged_catalog_layer_leaves_the_segments_and_an_empty_catalog() -> Tested 
     drop((collection, published, counted));
     let path = Path::new(FOLDER).join(catalog_name(layer));
     let size = usize::try_from(rig.files.length(&path)?)?;
-    rig.files.damage(&path, size.saturating_sub(5));
+    rig.files.faults.damage(&path, size.saturating_sub(5));
     let opened = rig.collection()?.snapshot();
     assert_eq!(opened.damaged(), [Failure::Damaged(path)]);
     assert_eq!((opened.manifest().segments.clone(), opened.parts().len()), (vec![first], 1));
@@ -299,7 +299,7 @@ fn a_damaged_catalog_layer_leaves_the_segments_and_an_empty_catalog() -> Tested 
 fn a_read_that_runs_late_refuses_the_opening_instead_of_costing_a_segment() -> Tested {
     let ticking = Arc::new(Ticking::default());
     let timing: Arc<dyn Clock> = Arc::<Ticking>::clone(&ticking);
-    let rig = Rig::over(Arc::new(Memory::new(timing)));
+    let rig = Rig::over(Arc::new(Memory::from(timing)));
     let collection = rig.collection()?;
     let first = segment(&collection, &["alpha"])?;
     collection.turn().publish(Manifest { segments: vec![first], ..Manifest::default() })?;

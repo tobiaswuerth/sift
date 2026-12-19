@@ -41,7 +41,7 @@ impl Rig {
     pub(crate) fn new() -> Self {
         let clock = Arc::new(Still::default());
         let timing: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
-        Self::over(Arc::new(Memory::new(timing)))
+        Self::over(Arc::new(Memory::from(timing)))
     }
 
     pub(crate) fn over(files: Arc<Memory>) -> Self {

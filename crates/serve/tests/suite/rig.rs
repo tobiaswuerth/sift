@@ -46,7 +46,7 @@ impl Rig {
     pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
         let clock: Arc<dyn Clock> = Arc::new(Still::default());
-        let files = Arc::new(Memory::new(Arc::clone(&clock)));
+        let files = Arc::new(Memory::from(Arc::clone(&clock)));
         let home = Home::new(&dir.path().join("home"), Arc::<Memory>::clone(&files), clock);
         Ok(Self { dir, home, files })
     }

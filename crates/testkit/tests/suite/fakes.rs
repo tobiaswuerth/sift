@@ -53,7 +53,7 @@ fn the_files_in_memory_behave_like_the_files_on_disk() -> Tested {
     let folder = tempfile::tempdir()?;
     behaves(&Disk::new(Arc::clone(&clock)), folder.path(), soon)?;
     erases(&Disk::new(Arc::clone(&clock)), folder.path())?;
-    let memory = Memory::new(Arc::clone(&clock));
+    let memory = Memory::from(Arc::clone(&clock));
     behaves(&memory, Path::new("root"), soon)?;
     erases(&memory, Path::new("root"))?;
     let late = Deadline::within(clock.as_ref(), Duration::ZERO);
@@ -77,5 +77,23 @@ fn a_tree_lists_and_reads_what_was_put_in() -> Tested {
     assert_eq!(tree.read("a/one.md", 50, 5)?, b"");
     assert_eq!(tree.read("absent.md", 0, 5), Err(Failure::Missing("absent.md".into())));
     assert_eq!(tree.reads(), 4);
+    Ok(())
+}
+
+#[test]
+fn a_change_the_files_refuse_fails_once_and_leaves_the_file_as_it_was() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
+    let memory = Memory::from(clock);
+    let (from, to) = (Path::new("root/a"), Path::new("root/b"));
+    memory.write(from, b"kept")?;
+    memory.faults.refuse_at(1);
+    let refused = Failure::Refused { path: from.to_owned(), reason: "the fake files refused this write".to_owned() };
+    assert_eq!(memory.rename(from, to), Err(refused));
+    assert_eq!(memory.read(from, 0, 4, soon)?, b"kept");
+    assert_eq!(memory.length(to), Err(Failure::Missing(to.to_owned())));
+    memory.rename(from, to)?;
+    assert_eq!(memory.read(to, 0, 4, soon)?, b"kept");
+    assert_eq!(memory.faults.changes(), 3);
     Ok(())
 }

@@ -5,11 +5,12 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 fn refused(count: usize) -> Result<Kit, Box<dyn std::error::Error>> {
     let kit = Kit::new()?;
     kit.tree.put("ok.txt", "a readable note");
-    for number in 0..count {
-        let path = format!("bad/b{number:03}.txt");
-        kit.tree.put(&path, "unreadable");
-        kit.tree.refuse(&path, true);
+    let paths: Vec<String> = (0..count).map(|number| format!("bad/b{number:03}.txt")).collect();
+    for path in &paths {
+        kit.tree.put(path, "unreadable");
     }
+    let refused: Vec<&str> = paths.iter().map(String::as_str).collect();
+    kit.tree.refuse(&refused);
     Ok(kit)
 }
 

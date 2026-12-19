@@ -3,7 +3,7 @@ use std::net::TcpStream;
 use sift_core::hash::ContentHash;
 use sift_proto::message::{Message, Ticket};
 use sift_proto::stream::{receive, send};
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::worker::Serving;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -43,7 +43,7 @@ fn a_fake_worker_greets_with_its_model_encodes_and_refuses_what_it_does_not_do()
 #[test]
 fn a_worker_given_a_failing_fake_answers_an_encode_with_the_failure() -> Tested {
     let front = ContentHash::of(b"front");
-    let served = Serving::with(front, "right", Fake::new("m").failing_from(0))?;
+    let served = Serving::with(front, "right", Fake::with("m", Manner { failing_from: Some(0), ..Manner::default() }))?;
     let mut stream = TcpStream::connect(&served.address)?;
     asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
     let call = Ticket { id: 3, urgent: false, budget_ms: 1000 };

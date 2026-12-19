@@ -76,7 +76,7 @@ fn a_network_door_on_an_address_in_use_or_no_address_refuses_to_open() -> Tested
 fn a_host_that_cannot_announce_its_door_does_not_open() -> Tested {
     let rig = Rig::seeded()?;
     let engine = rig.engine()?;
-    rig.files.crash_at(rig.files.changes());
+    rig.files.faults.crash_at(rig.files.faults.changes());
     let refused = Host::open(&engine).err();
     let draft = rig.home.folder.join("door.json.new");
     assert_eq!(refused, Some(Fault::Refused(format!("{}: the process crashed", draft.display()))));

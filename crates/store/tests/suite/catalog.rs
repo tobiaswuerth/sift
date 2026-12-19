@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::catalog::{self, Catalog, Entry, Stamp, State};
 use sift_store::failure::Failure;
@@ -30,9 +30,9 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
-        let clock = Arc::new(Still::default());
+        let clock: Arc<dyn Clock> = Arc::new(Still::default());
         let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
-        Self { files: Memory::new(clock), cache: Cache::new(1 << 24), deadline }
+        Self { files: Memory::from(clock), cache: Cache::new(1 << 24), deadline }
     }
 
     fn io(&self) -> Io<'_> {
@@ -355,8 +355,8 @@ fn a_catalog_file_changed_at_any_byte_is_damaged_when_read() -> Tested {
     let length = usize::try_from(rig.files.length(&path)?)?;
     exercised(&rig)?;
     for place in 8..length {
-        let damaged = Rig { files: rig.files.restarted(), cache: Cache::new(0), deadline: rig.deadline };
-        damaged.files.damage(&path, place);
+        let damaged = Rig { files: rig.files.faults.restarted(), cache: Cache::new(0), deadline: rig.deadline };
+        damaged.files.faults.damage(&path, place);
         assert_eq!(exercised(&damaged), Err(Failure::Damaged(path.clone())), "byte {place}");
     }
     Ok(())

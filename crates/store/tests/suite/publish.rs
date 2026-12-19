@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_core::wire::{Damaged, Writer};
 use sift_store::cache::Cache;
 use sift_store::catalog::{self, Catalog};
@@ -23,9 +23,9 @@ use sift_testkit::seeded::Seeded;
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn memory() -> (Memory, Deadline) {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
-    (Memory::new(clock), deadline)
+    (Memory::from(clock), deadline)
 }
 
 const fn layer(id: u64) -> Layered {
@@ -146,15 +146,15 @@ fn the_newest_whole_manifest_is_the_state() -> Tested {
     assert_eq!(newest(io, folder)?, manifest(10));
     assert_eq!(publish(&files, folder, &manifest(2)), Err(Failure::Exists(folder.join("MANIFEST-2"))));
     files.remove(&folder.join("tmp/MANIFEST-2"))?;
-    files.damage(&folder.join("MANIFEST-10"), 3);
+    files.faults.damage(&folder.join("MANIFEST-10"), 3);
     assert_eq!(newest(io, folder)?, manifest(2));
     files.write(&folder.join("MANIFEST-11"), &manifest(1).encode())?;
     files.write(&folder.join("MANIFEST-x"), b"")?;
     assert_eq!(newest(io, folder)?, manifest(2));
     assert_eq!(files.list(&folder.join("tmp"))?, Vec::<String>::new());
-    files.damage(&folder.join("MANIFEST-2"), 3);
-    files.damage(&folder.join("MANIFEST-1"), 3);
-    files.damage(&folder.join("absent"), 3);
+    files.faults.damage(&folder.join("MANIFEST-2"), 3);
+    files.faults.damage(&folder.join("MANIFEST-1"), 3);
+    files.faults.damage(&folder.join("absent"), 3);
     assert_eq!(newest(io, folder), Err(Failure::Damaged(folder.join("MANIFEST-11"))));
     assert_eq!(files.write(&folder.join("MANIFEST-1"), b""), Err(Failure::Exists(folder.join("MANIFEST-1"))));
     Ok(())
@@ -174,7 +174,7 @@ fn a_placed_file_lands_under_its_name_and_a_sweep_removes_what_nothing_names() -
     publish(&files, folder, &manifest(2))?;
     let named: BTreeSet<String> = manifest(2).names().into_iter().collect();
     sweep(&files, folder, &named, &["", "seg", "catalog"])?;
-    let left = |held: &Memory| -> Vec<PathBuf> { held.paths() };
+    let left = |held: &Memory| -> Vec<PathBuf> { held.faults.paths() };
     let kept = ["LOCK", "MANIFEST-2", "catalog/5", "seg/4.text", "tmp/half"];
     assert_eq!(left(&files), kept.map(|name| folder.join(name)));
     sweep(&files, folder, &named, &["tmp"])?;
@@ -211,17 +211,17 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
         publish(store, folder, &state(number, id))
     };
     step(&files, 1)?;
-    let before = files.changes();
-    let probe = files.restarted();
+    let before = files.faults.changes();
+    let probe = files.faults.restarted();
     step(&probe, 2)?;
-    let changes = probe.changes();
+    let changes = probe.faults.changes();
     assert_eq!((before, changes), (7, 7));
     for crash in 0..changes {
-        let files = files.restarted();
-        files.crash_at(crash);
+        let files = files.faults.restarted();
+        files.faults.crash_at(crash);
         assert_eq!(cause(step(&files, 2)), Some(CRASHED.to_owned()), "crash {crash}");
         assert_eq!(cause(files.list(folder)), Some(CRASHED.to_owned()));
-        let after = files.restarted();
+        let after = files.faults.restarted();
         let cache = Cache::new(0);
         let io = Io { files: &after, cache: &cache, deadline };
         let found = newest(io, folder)?;
@@ -279,7 +279,7 @@ fn a_damaged_newest_manifest_is_passed_over_and_swept_by_the_opener_so_the_next_
     publish(&files, folder, &manifest(1))?;
     publish(&files, folder, &manifest(2))?;
     publish(&files, folder, &manifest(3))?;
-    files.damage(&folder.join("MANIFEST-3"), 3);
+    files.faults.damage(&folder.join("MANIFEST-3"), 3);
     let opened = newest(io, folder)?;
     assert_eq!(opened, manifest(2));
     sweep(&files, folder, &opened.names().into_iter().collect(), &[""])?;

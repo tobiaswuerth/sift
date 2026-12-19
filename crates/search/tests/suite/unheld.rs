@@ -4,7 +4,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::markup::markdown;
 use sift_core::passages::Policy;
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
 use sift_index::segment::built;
 use sift_search::answer::{Learned, Request, Scope};
@@ -32,11 +32,9 @@ fn segment(collection: &Collection, texts: &[&str]) -> Result<Segment, Failure> 
 #[test]
 fn a_text_that_no_live_document_holds_is_not_answered() -> Tested {
     let clock = Arc::new(Still::default());
-    let collection = Arc::new(Collection::open(
-        Arc::new(Memory::new(Arc::<Still>::clone(&clock))),
-        Arc::<Still>::clone(&clock),
-        "store".as_ref(),
-    )?);
+    let shared: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
+    let collection =
+        Arc::new(Collection::open(Arc::new(Memory::from(shared)), Arc::<Still>::clone(&clock), "store".as_ref())?);
     let first = segment(&collection, &["alpha shared", "beta shared"])?;
     let layer = collection.fresh();
     let imprint = collection.files().place(&catalog_name(layer), &catalog::encode(&[held("a.md", "alpha shared")]))?;

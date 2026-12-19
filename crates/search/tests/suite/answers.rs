@@ -130,10 +130,10 @@ fn a_store_file_damaged_anywhere_is_refused_or_answers_as_before() -> Tested {
     let request = Request::one("zebra stripes", 4000);
     let expected = kit.search("zebra stripes", request.size)?.hits;
     assert_eq!(expected.len(), 2);
-    for path in kit.files.paths() {
+    for path in kit.files.faults.paths() {
         for place in 0..usize::try_from(kit.files.length(&path)?)? {
-            let files = Arc::new(kit.files.restarted());
-            files.damage(&path, place);
+            let files = Arc::new(kit.files.faults.restarted());
+            files.faults.damage(&path, place);
             let opened = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store")).map(Arc::new);
             let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let answered = opened

@@ -9,7 +9,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::meaning::{Meaning, encoded};
 use sift_testkit::clock::until;
-use sift_testkit::encoder::{Fake, Fed};
+use sift_testkit::encoder::{Fake, Fed, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
 use sift_testkit::seeded::Seeded;
@@ -118,7 +118,7 @@ fn a_tokenizer_that_fails_ends_the_run_and_a_later_run_finishes_the_rest() -> Te
     let (kit, passages) = synced(12)?;
     kit.tree.put("docs/poison.txt", &format!("poison {}", Seeded::new(9).words(59)));
     let total = passages + kit.sync()?.passages;
-    let (_, broken) = pair(Fake::new("one").refusing("poison"));
+    let (_, broken) = pair(Fake::with("one", Manner { refused: Some("poison".to_owned()), ..Manner::default() }));
     let first = encode(&kit, &broken, EVERY)?;
     assert!(why(&first).is_some_and(|reason| reason.contains("poison")), "{:?}", first.failed);
     let (vectors, rows) = held(&kit);
@@ -133,7 +133,7 @@ fn a_tokenizer_that_fails_ends_the_run_and_a_later_run_finishes_the_rest() -> Te
 #[test]
 fn an_encoder_that_fails_after_some_batches_keeps_what_was_whole() -> Tested {
     let (kit, total) = synced(400)?;
-    let (_, failing) = pair(Fake::new("one").failing_from(1));
+    let (_, failing) = pair(Fake::with("one", Manner { failing_from: Some(1), ..Manner::default() }));
     let first = encode(&kit, &failing, EVERY)?;
     assert!(why(&first).is_some_and(|reason| reason.contains("told to fail")), "{:?}", first.failed);
     let (vectors, rows) = held(&kit);
@@ -149,7 +149,7 @@ fn an_encoder_that_fails_after_some_batches_keeps_what_was_whole() -> Tested {
 fn an_encoder_that_fails_at_once_attaches_nothing() -> Tested {
     let (kit, total) = synced(5)?;
     let number = kit.collection.snapshot().manifest().number;
-    let (_, failing) = pair(Fake::new("one").failing_from(0));
+    let (_, failing) = pair(Fake::with("one", Manner { failing_from: Some(0), ..Manner::default() }));
     let run = encode(&kit, &failing, EVERY)?;
     assert_eq!(why(&run).as_deref(), Some("the fake encoder was told to fail, at call 0"));
     assert_eq!((run.encoded, held(&kit)), (0, (0, total)));
@@ -161,7 +161,7 @@ fn an_encoder_that_fails_at_once_attaches_nothing() -> Tested {
 #[test]
 fn parts_are_published_while_the_run_is_still_going() -> Tested {
     let (kit, total) = synced(400)?;
-    let (fake, encoder) = pair(Fake::new("one").pausing_at(1));
+    let (fake, encoder) = pair(Fake::with("one", Manner { pausing_at: Some(1), ..Manner::default() }));
     let meaning = std::thread::scope(|scope| -> Result<_, Failure> {
         let running = scope.spawn(|| encoded(&kit.pool, &kit.collection, &encoder, EVERY, &|_| {}));
         until(|| kit.collection.snapshot().parts().iter().any(|part| !part.vectors.is_empty()));
@@ -191,7 +191,7 @@ fn a_store_file_lost_after_the_words_sync_fails_the_run_with_the_reason() -> Tes
 fn a_store_that_cannot_be_written_fails_the_run_itself() -> Tested {
     let (kit, _) = synced(4)?;
     let (_, encoder) = pair(Fake::new("one"));
-    kit.files.crash_at(kit.files.changes());
+    kit.files.faults.crash_at(kit.files.faults.changes());
     let crashed = encode(&kit, &encoder, EVERY).err().map(|failure| failure.to_string());
     assert!(crashed.is_some_and(|reason| reason.ends_with("the process crashed")));
     Ok(())
@@ -200,7 +200,7 @@ fn a_store_that_cannot_be_written_fails_the_run_itself() -> Tested {
 #[test]
 fn an_encoder_that_answers_with_fewer_vectors_than_rows_fails_the_run() -> Tested {
     let (kit, total) = synced(4)?;
-    let (_, mute) = pair(Fake::new("one").mute());
+    let (_, mute) = pair(Fake::with("one", Manner { mute: true, ..Manner::default() }));
     let run = encode(&kit, &mute, EVERY)?;
     assert_eq!(
         why(&run).as_deref(),
@@ -215,7 +215,7 @@ fn an_encoder_that_answers_with_fewer_vectors_than_rows_fails_the_run() -> Teste
 #[test]
 fn a_failing_tokenizer_ends_the_run_without_waiting_for_the_publish_interval() -> Tested {
     let (kit, _) = synced(6)?;
-    let (_, broken) = pair(Fake::new("one").refusing("doc2"));
+    let (_, broken) = pair(Fake::with("one", Manner { refused: Some("doc2".to_owned()), ..Manner::default() }));
     let run = encode(&kit, &broken, Duration::from_secs(60))?;
     assert_eq!(why(&run).as_deref(), Some("the fake tokenizer was told to refuse `doc2`"));
     Ok(())
@@ -224,7 +224,7 @@ fn a_failing_tokenizer_ends_the_run_without_waiting_for_the_publish_interval() -
 #[test]
 fn a_failing_encoder_ends_the_run_without_waiting_for_the_publish_interval() -> Tested {
     let (kit, _) = synced(6)?;
-    let (_, failing) = pair(Fake::new("one").failing_from(0));
+    let (_, failing) = pair(Fake::with("one", Manner { failing_from: Some(0), ..Manner::default() }));
     let run = encode(&kit, &failing, Duration::from_secs(60))?;
     assert_eq!(why(&run).as_deref(), Some("the fake encoder was told to fail, at call 0"));
     Ok(())
@@ -235,7 +235,7 @@ fn a_tokenizer_that_unwinds_ends_the_run_with_why_and_a_later_run_finishes_the_r
     let (kit, passages) = synced(12)?;
     kit.tree.put("docs/poison.txt", &format!("poison {}", Seeded::new(9).words(59)));
     let total = passages + kit.sync()?.passages;
-    let (_, broken) = pair(Fake::new("one").unwinding("poison"));
+    let (_, broken) = pair(Fake::with("one", Manner { unwound: Some("poison".to_owned()), ..Manner::default() }));
     let first = encode(&kit, &broken, EVERY)?;
     let reason = why(&first).unwrap_or_default();
     assert_eq!(reason, "the encoding stopped on an internal error: the fake tokenizer broke on `poison`");
@@ -260,7 +260,7 @@ fn passages_cut_inside_one_long_line_are_encoded_from_their_own_words_alone() ->
 #[test]
 fn the_stages_are_told_as_the_pass_begins_and_while_it_runs() -> Tested {
     let (kit, _) = synced(6)?;
-    let (fake, encoder) = pair(Fake::new("m").pausing_at(0));
+    let (fake, encoder) = pair(Fake::with("m", Manner { pausing_at: Some(0), ..Manner::default() }));
     let reports: Mutex<Vec<Vec<&'static str>>> = Mutex::new(Vec::new());
     let seen = |stages: Vec<Stage>| locked(&reports).push(stages.iter().map(|stage| stage.name).collect());
     let done = std::thread::scope(|scope| {
@@ -313,7 +313,10 @@ fn an_encoding_thread_that_breaks_beside_a_broken_stage_is_ended_with_the_run() 
     let (kit, passages) = synced(4)?;
     kit.tree.put("docs/poison.txt", &format!("poison {}", Seeded::new(9).words(59)));
     let total = passages + kit.sync()?.passages;
-    let (_, broken) = pair(Fake::new("one").unwinding("poison").unwinding_from(0));
+    let (_, broken) = pair(Fake::with(
+        "one",
+        Manner { unwound: Some("poison".to_owned()), unwinding_from: Some(0), ..Manner::default() },
+    ));
     let run = encode(&kit, &broken, EVERY)?;
     let reason = "the encoding stopped on an internal error: the fake tokenizer broke on `poison`";
     assert_eq!(why(&run).as_deref(), Some(reason));
@@ -325,7 +328,7 @@ fn an_encoding_thread_that_breaks_beside_a_broken_stage_is_ended_with_the_run() 
 #[test]
 fn an_encoding_thread_that_breaks_ends_the_run_with_why() -> Tested {
     let (kit, _) = synced(4)?;
-    let (_, broken) = pair(Fake::new("one").unwinding_from(0));
+    let (_, broken) = pair(Fake::with("one", Manner { unwinding_from: Some(0), ..Manner::default() }));
     let run = encode(&kit, &broken, EVERY)?;
     let reason = "the encoding stopped on an internal error: the work broke off: the fake encoder broke at call 0";
     assert_eq!(why(&run).as_deref(), Some(reason));

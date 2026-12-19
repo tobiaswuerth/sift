@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_model::package::{Family, Package, Pooling, Unfit};
 use sift_store::files::Files;
 use sift_testkit::clock::Still;
@@ -17,8 +17,8 @@ const BASE: &str = "\"model_type\": \"modernbert\", \"num_hidden_layers\": 3, \"
     \"num_attention_heads\": 4";
 
 fn opened(files: &[(&str, &str)]) -> Result<Package, Unfit> {
-    let clock = Arc::new(Still::default());
-    let memory = Memory::new(clock.clone());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let memory = Memory::from(Arc::clone(&clock));
     for (name, text) in files.iter().chain(&[("tokenizer.json", "{}")]) {
         memory.write(&Path::new("model").join(name), text.as_bytes())?;
     }

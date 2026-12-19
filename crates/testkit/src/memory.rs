@@ -18,6 +18,7 @@ struct MemoryState {
     files: BTreeMap<PathBuf, Vec<u8>>,
     changes: u64,
     crash_at: Option<u64>,
+    refuse_at: Option<u64>,
     crashed: bool,
     reads: u64,
     unwinding: Option<Trip>,
@@ -34,22 +35,31 @@ impl MemoryState {
 }
 
 pub struct Memory {
+    pub faults: Faults,
+}
+
+pub struct Faults {
     state: Arc<Mutex<MemoryState>>,
     clock: Arc<dyn Clock>,
 }
 
-impl Memory {
-    #[must_use]
-    pub fn new(clock: Arc<dyn Clock>) -> Self {
-        Self { state: Arc::default(), clock }
+impl From<Arc<dyn Clock>> for Memory {
+    fn from(clock: Arc<dyn Clock>) -> Self {
+        Self { faults: Faults { state: Arc::default(), clock } }
     }
+}
 
+impl Faults {
     pub fn unwind_on_read(&self, name: &str, after: u64) {
         locked(&self.state).unwinding = Some(Trip { name: name.to_owned(), after });
     }
 
     pub fn crash_at(&self, change: u64) {
         locked(&self.state).crash_at = Some(change);
+    }
+
+    pub fn refuse_at(&self, change: u64) {
+        locked(&self.state).refuse_at = Some(change);
     }
 
     #[must_use]
@@ -68,12 +78,10 @@ impl Memory {
     }
 
     #[must_use]
-    pub fn restarted(&self) -> Self {
+    pub fn restarted(&self) -> Memory {
         let files = locked(&self.state).files.clone();
-        Self {
-            state: Arc::new(Mutex::new(MemoryState { files, ..MemoryState::default() })),
-            clock: Arc::clone(&self.clock),
-        }
+        let state = Arc::new(Mutex::new(MemoryState { files, ..MemoryState::default() }));
+        Memory { faults: Self { state, clock: Arc::clone(&self.clock) } }
     }
 
     pub fn damage(&self, path: &Path, at: usize) {
@@ -86,14 +94,6 @@ impl Memory {
     #[must_use]
     pub fn paths(&self) -> Vec<PathBuf> {
         locked(&self.state).files.keys().cloned().collect()
-    }
-
-    fn alive(&self, path: &Path) -> Result<MutexGuard<'_, MemoryState>, Failure> {
-        alive(&self.state, path)
-    }
-
-    fn change(&self, path: &Path) -> Result<MutexGuard<'_, MemoryState>, Failure> {
-        change(&self.state, path)
     }
 }
 
@@ -108,7 +108,11 @@ fn change<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'
         state.crashed = true;
         return Err(crashed(path));
     }
-    state.changes = state.changes.saturating_add(1);
+    let number = state.changes;
+    state.changes = number.saturating_add(1);
+    if state.refuse_at == Some(number) {
+        return Err(Failure::Refused { path: path.to_owned(), reason: "the fake files refused this write".to_owned() });
+    }
     Ok(state)
 }
 
@@ -135,17 +139,17 @@ fn crashed(path: &Path) -> Failure {
 
 impl Files for Memory {
     fn length(&self, path: &Path) -> Result<u64, Failure> {
-        let state = self.alive(path)?;
+        let state = alive(&self.faults.state, path)?;
         state.files.get(path).map(|bytes| wide(bytes.len())).ok_or_else(|| Failure::Missing(path.to_owned()))
     }
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-        let mut state = self.alive(path)?;
+        let mut state = alive(&self.faults.state, path)?;
         if let Some(name) = state.tripped(path) {
             drop(state);
             std::panic::resume_unwind(Box::new(format!("the fake files broke on reading `{name}`")));
         }
-        if deadline.passed(self.clock.as_ref()) {
+        if deadline.passed(self.faults.clock.as_ref()) {
             return Err(Failure::Late(path.to_owned()));
         }
         state.reads = state.reads.saturating_add(1);
@@ -155,20 +159,20 @@ impl Files for Memory {
     }
 
     fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
-        let mut state = self.change(path)?;
+        let mut state = change(&self.faults.state, path)?;
         if state.files.contains_key(path) {
             return Err(Failure::Exists(path.to_owned()));
         }
         state.files.insert(path.to_owned(), Vec::new());
-        Ok(Box::new(Appended { state: Arc::clone(&self.state), path: path.to_owned() }))
+        Ok(Box::new(Appended { state: Arc::clone(&self.faults.state), path: path.to_owned() }))
     }
 
     fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
         let torn = bytes.get(..bytes.len() / 2).unwrap_or_default().to_vec();
-        let mut state = match self.change(path) {
+        let mut state = match change(&self.faults.state, path) {
             Ok(state) => state,
             Err(failure) => {
-                locked(&self.state).files.entry(path.to_owned()).or_insert(torn);
+                locked(&self.faults.state).files.entry(path.to_owned()).or_insert(torn);
                 return Err(failure);
             }
         };
@@ -180,14 +184,14 @@ impl Files for Memory {
     }
 
     fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
-        let mut state = self.change(from)?;
+        let mut state = change(&self.faults.state, from)?;
         let bytes = state.files.remove(from).ok_or_else(|| Failure::Missing(from.to_owned()))?;
         state.files.insert(to.to_owned(), bytes);
         Ok(())
     }
 
     fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
-        let mut state = self.change(to)?;
+        let mut state = change(&self.faults.state, to)?;
         if state.files.contains_key(to) {
             return Err(Failure::Exists(to.to_owned()));
         }
@@ -197,12 +201,12 @@ impl Files for Memory {
     }
 
     fn remove(&self, path: &Path) -> Result<(), Failure> {
-        let mut state = self.change(path)?;
+        let mut state = change(&self.faults.state, path)?;
         state.files.remove(path).map(|_| ()).ok_or_else(|| Failure::Missing(path.to_owned()))
     }
 
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
-        let state = self.alive(folder)?;
+        let state = alive(&self.faults.state, folder)?;
         let below = state.files.keys().filter_map(|path| path.strip_prefix(folder).ok());
         let names: BTreeSet<String> = below
             .filter_map(|rest| rest.components().next())
@@ -212,11 +216,11 @@ impl Files for Memory {
     }
 
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
-        self.change(folder).map(|_| ())
+        change(&self.faults.state, folder).map(|_| ())
     }
 
     fn erase(&self, folder: &Path) -> Result<(), Failure> {
-        let mut state = self.change(folder)?;
+        let mut state = change(&self.faults.state, folder)?;
         state.files.retain(|path, _| !path.starts_with(folder));
         Ok(())
     }

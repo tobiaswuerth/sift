@@ -23,7 +23,7 @@ fn stocked() -> Result<(Kit, Arc<dyn Encoder>), Box<dyn std::error::Error>> {
 #[test]
 fn a_word_search_whose_job_breaks_says_so_and_names_the_collection() -> Tested {
     let (kit, _) = stocked()?;
-    kit.files.unwind_on_read("0.lex", VOCABULARY_READS);
+    kit.files.faults.unwind_on_read("0.lex", VOCABULARY_READS);
     let answer = kit.search("ferry", 100_000)?;
     assert_eq!(
         answer.partial.as_deref(),
@@ -36,7 +36,7 @@ fn a_word_search_whose_job_breaks_says_so_and_names_the_collection() -> Tested {
 #[test]
 fn a_meaning_search_whose_job_breaks_says_so_and_names_the_collection() -> Tested {
     let (kit, encoder) = stocked()?;
-    kit.files.unwind_on_read(".vec", 0);
+    kit.files.faults.unwind_on_read(".vec", 0);
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
     assert_eq!(
         answer.partial.as_deref(),
@@ -51,7 +51,7 @@ fn a_meaning_search_whose_job_breaks_says_so_and_names_the_collection() -> Teste
 #[test]
 fn a_phrase_check_whose_job_breaks_says_so_and_names_the_collection() -> Tested {
     let (kit, _) = stocked()?;
-    kit.files.unwind_on_read("0.text", 0);
+    kit.files.faults.unwind_on_read("0.text", 0);
     let answer = kit.search("\"ferry alpha\"", 100_000)?;
     assert_eq!(
         answer.partial.as_deref(),

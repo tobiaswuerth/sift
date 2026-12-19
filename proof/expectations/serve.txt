@@ -103,7 +103,7 @@ d12bef617e06c02e3f34d8505f0af7fd tests/suite/mcp.rs::session
 225d3eff60d99e74106d0a07a454970d tests/suite/mcp.rs::the_tool_schemas_offer_where_outline_and_find
 b15a73ac4ff6f61a7544ef1a9fc14dcf tests/suite/mcp.rs::tool_text
 4f1c86d236e4de11b6c0e7195efb76b1 tests/suite/mcp.rs::tools_list_holds_the_four_tools_each_with_an_input_schema
-796fb931f036aa7b7dd8c732988cec89 tests/suite/network.rs::a_host_that_cannot_announce_its_door_does_not_open
+7a51bcc47ce1f49eec24a30041e2e463 tests/suite/network.rs::a_host_that_cannot_announce_its_door_does_not_open
 37c80de6409fde70f4a9a5f0c3ee9cf5 tests/suite/network.rs::a_host_without_a_network_door_has_none
 4c47e7dd68df7ce44c01d3335e63b996 tests/suite/network.rs::a_network_door_answers_with_its_own_token_and_the_local_door_with_its_own
 9d34d8bcb868bbec40351ef66847c8e5 tests/suite/network.rs::a_network_door_on_an_address_in_use_or_no_address_refuses_to_open
@@ -144,7 +144,7 @@ c166b02b1ae48bc0113bcbd9b3c4241e tests/suite/rig.rs::Hosted::value
 eead1411d7416d5caf04984e384d0963 tests/suite/rig.rs::Rig::engine
 1ba2ee4e768c312237a5b75a8954e722 tests/suite/rig.rs::Rig::engine_with
 e000491ca0f97513310a20d34100d42a tests/suite/rig.rs::Rig::folder
-a64fb06f63ee11da3654086b3e204d10 tests/suite/rig.rs::Rig::new
+265ace24507d18f5a5e15cd950632fb4 tests/suite/rig.rs::Rig::new
 3955fa98325a8755b5c972dd77af80f5 tests/suite/rig.rs::Rig::notes
 02aa4f64de7f5129ca7a8f1365dedf35 tests/suite/rig.rs::Rig::seeded
 aed0d2c1283abd48a6a60677177682f6 tests/suite/rig.rs::at

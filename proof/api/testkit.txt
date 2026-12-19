@@ -6,20 +6,23 @@ crate::clock::Ticking::tick fn tick (& self , step : Duration)
 crate::clock::until fn until (holds : impl Fn () -> bool)
 crate::encoder mod
 crate::encoder::Fake struct
-crate::encoder::Fake::aliased fn aliased (mut self , word : & str , like : & str) -> Self
 crate::encoder::Fake::encoded fn encoded (& self) -> Fed
-crate::encoder::Fake::failing_from const fn failing_from (mut self , call : u64) -> Self
 crate::encoder::Fake::key fn key (key : & str) -> ContentHash
-crate::encoder::Fake::mute const fn mute (mut self) -> Self
 crate::encoder::Fake::new fn new (key : & str) -> Self
-crate::encoder::Fake::pausing_at const fn pausing_at (mut self , call : u64) -> Self
-crate::encoder::Fake::refusing fn refusing (mut self , word : & str) -> Self
 crate::encoder::Fake::resume fn resume (& self)
-crate::encoder::Fake::unwinding fn unwinding (mut self , word : & str) -> Self
-crate::encoder::Fake::unwinding_from const fn unwinding_from (mut self , call : u64) -> Self
+crate::encoder::Fake::with fn with (key : & str , manner : Manner) -> Self
 crate::encoder::Fed struct
 crate::encoder::Fed.rows field u64
 crate::encoder::Fed.tokens field u64
+crate::encoder::Manner struct
+crate::encoder::Manner.aliases field BTreeMap < String , String >
+crate::encoder::Manner.failing_from field Option < u64 >
+crate::encoder::Manner.mute field bool
+crate::encoder::Manner.pausing_at field Option < u64 >
+crate::encoder::Manner.refused field Option < String >
+crate::encoder::Manner.unwinding_from field Option < u64 >
+crate::encoder::Manner.unwound field Option < String >
+crate::encoder::Manner::aliased fn aliased (pairs : & [[& str ; 2]]) -> Self
 crate::golden mod
 crate::golden::assert_golden fn assert_golden (crate_folder : & Path , name : & str , actual : & str)
 crate::homes mod
@@ -70,29 +73,36 @@ crate::meaning::encode fn encode (kit : & Kit , encoder : & Arc < dyn Encoder > 
 crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , encoder : Option < & Arc < dyn Encoder > >) -> Result < Answer , Refusal >
 crate::meaning::ranked fn ranked (kit : & Kit , query : & str , size : usize , ranker : & Arc < dyn Ranker >) -> Result < Answer , Refusal >
 crate::memory mod
+crate::memory::Faults struct
+crate::memory::Faults::changes fn changes (& self) -> u64
+crate::memory::Faults::crash_at fn crash_at (& self , change : u64)
+crate::memory::Faults::crashed fn crashed (& self) -> bool
+crate::memory::Faults::damage fn damage (& self , path : & Path , at : usize)
+crate::memory::Faults::paths fn paths (& self) -> Vec < PathBuf >
+crate::memory::Faults::reads fn reads (& self) -> u64
+crate::memory::Faults::refuse_at fn refuse_at (& self , change : u64)
+crate::memory::Faults::restarted fn restarted (& self) -> Memory
+crate::memory::Faults::unwind_on_read fn unwind_on_read (& self , name : & str , after : u64)
 crate::memory::Memory struct
-crate::memory::Memory::changes fn changes (& self) -> u64
-crate::memory::Memory::crash_at fn crash_at (& self , change : u64)
-crate::memory::Memory::crashed fn crashed (& self) -> bool
-crate::memory::Memory::damage fn damage (& self , path : & Path , at : usize)
-crate::memory::Memory::new fn new (clock : Arc < dyn Clock >) -> Self
-crate::memory::Memory::paths fn paths (& self) -> Vec < PathBuf >
-crate::memory::Memory::reads fn reads (& self) -> u64
-crate::memory::Memory::restarted fn restarted (& self) -> Self
-crate::memory::Memory::unwind_on_read fn unwind_on_read (& self , name : & str , after : u64)
+crate::memory::Memory.faults field Faults
 crate::ranker mod
+crate::ranker::Expiry struct
+crate::ranker::Expiry.clock field Arc < Still >
+crate::ranker::Expiry.span field Duration
 crate::ranker::FakeRanker struct
 crate::ranker::FakeRanker::asked fn asked (& self) -> Vec < Pairing >
-crate::ranker::FakeRanker::expiring fn expiring (mut self , clock : Arc < Still > , span : Duration) -> Self
 crate::ranker::FakeRanker::late const fn late (mut self) -> Self
-crate::ranker::FakeRanker::liking fn liking (mut self , word : & str) -> Self
 crate::ranker::FakeRanker::new fn new (key : & str) -> Self
 crate::ranker::FakeRanker::ranked fn ranked (& self) -> u64
-crate::ranker::FakeRanker::refusing fn refusing (mut self , reason : & str) -> Self
-crate::ranker::FakeRanker::unwinding fn unwinding (mut self , word : & str) -> Self
+crate::ranker::FakeRanker::with fn with (key : & str , taste : Taste) -> Self
 crate::ranker::Pairing struct
 crate::ranker::Pairing.passage field String
 crate::ranker::Pairing.query field String
+crate::ranker::Taste struct
+crate::ranker::Taste.expiring field Option < Expiry >
+crate::ranker::Taste.liked field Option < String >
+crate::ranker::Taste.refused field Option < String >
+crate::ranker::Taste.unwound field Option < String >
 crate::reference mod
 crate::reference::exhaustive fn exhaustive (wanted : & [Wanted] , barred : & RowSet , most : usize) -> Vec < Found >
 crate::seeded mod
@@ -114,10 +124,10 @@ crate::tiny::tokenizer fn tokenizer () -> String
 crate::tiny::write fn write (folder : & Path , kind : TinyModel , pooled : Pooled) -> Made
 crate::tree mod
 crate::tree::Tree struct
-crate::tree::Tree::breaks fn breaks (& self , path : & str , breaking : bool)
+crate::tree::Tree::breaks fn breaks (& self , paths : & [& str])
 crate::tree::Tree::put fn put (& self , path : & str , text : & str)
 crate::tree::Tree::reads fn reads (& self) -> u64
-crate::tree::Tree::refuse fn refuse (& self , path : & str , refused : bool)
+crate::tree::Tree::refuse fn refuse (& self , paths : & [& str])
 crate::tree::Tree::remove fn remove (& self , path : & str)
 crate::tree::Tree::stall fn stall (& self , each : Duration)
 crate::tree::Tree::touch fn touch (& self , path : & str)

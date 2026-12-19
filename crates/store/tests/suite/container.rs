@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::checksum;
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_store::cache::{BlockKey, Cache};
 use sift_store::container::{BLOCK, Container, Imprint, Tagged, packed};
 use sift_store::failure::Failure;
@@ -15,9 +15,9 @@ use sift_testkit::memory::Memory;
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn memory() -> (Memory, Deadline) {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
-    (Memory::new(clock), deadline)
+    (Memory::from(clock), deadline)
 }
 
 fn big() -> Vec<u8> {
@@ -40,9 +40,9 @@ fn sections_are_read_back_whole_and_by_range_across_blocks() -> Tested {
         ])
         .bytes,
     )?;
-    let before = files.reads();
+    let before = files.faults.reads();
     let container = Container::open(io, path)?;
-    assert_eq!(files.reads() - before, 2);
+    assert_eq!(files.faults.reads() - before, 2);
     assert_eq!(container.whole(io, "small")?, b"hello");
     assert_eq!(container.whole(io, "empty")?, b"");
     assert_eq!((container.length("big"), container.length("absent")), (BLOCK * 2 + BLOCK / 2, 0));
@@ -69,13 +69,13 @@ fn a_block_read_once_is_served_from_the_cache() -> Tested {
     files.write(path, &packed(&[Tagged { tag: "big", bytes: &big() }]).bytes)?;
     let container = Container::open(io, path)?;
     container.whole(io, "big")?;
-    let after_first = files.reads();
+    let after_first = files.faults.reads();
     container.whole(io, "big")?;
     Container::open(io, path)?.read(io, "big", 5..BLOCK + 9)?;
-    assert_eq!(files.reads() - after_first, 2);
+    assert_eq!(files.faults.reads() - after_first, 2);
     let none = Cache::new(0);
     container.whole(Io { files: &files, cache: &none, deadline }, "big")?;
-    assert_eq!(files.reads() - after_first, 3);
+    assert_eq!(files.faults.reads() - after_first, 3);
     Ok(())
 }
 
@@ -111,9 +111,9 @@ fn a_file_with_any_byte_changed_or_cut_is_damaged_not_misread() -> Tested {
     let bytes = packed(&[Tagged { tag: "a", bytes: b"alpha" }, Tagged { tag: "b", bytes: b"beta" }]).bytes;
     let damaged = Err(Failure::Damaged(path.to_owned()));
     for place in 0..bytes.len() {
-        let files = files.restarted();
+        let files = files.faults.restarted();
         files.write(path, &bytes)?;
-        files.damage(path, place);
+        files.faults.damage(path, place);
         let cache = Cache::new(1 << 20);
         let io = Io { files: &files, cache: &cache, deadline };
         let read =
@@ -122,7 +122,7 @@ fn a_file_with_any_byte_changed_or_cut_is_damaged_not_misread() -> Tested {
         assert!(read == damaged.clone().map(|()| (Vec::new(), Vec::new())) || (head && read.is_ok()), "byte {place}");
     }
     for length in [0, 5, 23, bytes.len() - 1] {
-        let files = files.restarted();
+        let files = files.faults.restarted();
         files.write(path, bytes.get(..length).unwrap_or_default())?;
         let cache = Cache::new(0);
         let opened = Container::open(Io { files: &files, cache: &cache, deadline }, path);
@@ -272,7 +272,7 @@ fn a_file_is_sound_only_if_it_is_the_one_named_and_every_block_of_it_holds() -> 
     let damaged = Err(Failure::Damaged(path.to_owned()));
     assert_eq!(Container::sound(io, path, other), damaged);
     assert_eq!(Container::sound(io, Path::new("absent"), whole.imprint), Err(Failure::Missing("absent".into())));
-    files.damage(path, 70_000);
+    files.faults.damage(path, 70_000);
     assert_eq!(Container::open(io, path).map(|container| container.imprint()), Ok(whole.imprint));
     assert_eq!(Container::sound(io, path, whole.imprint), damaged);
     Ok(())
@@ -288,11 +288,11 @@ fn a_file_is_checked_in_runs_so_that_only_one_run_of_it_is_held_at_once() -> Tes
     let whole = packed(&[Tagged { tag: "long", bytes: &long }]);
     let path = Path::new("store/long");
     files.write(path, &whole.bytes)?;
-    let before = files.reads();
+    let before = files.faults.reads();
     Container::open(io, path)?;
-    let opening = files.reads().saturating_sub(before);
-    let opened = files.reads();
+    let opening = files.faults.reads().saturating_sub(before);
+    let opened = files.faults.reads();
     Container::sound(io, path, whole.imprint)?;
-    assert_eq!(files.reads().saturating_sub(opened), opening.saturating_add(2));
+    assert_eq!(files.faults.reads().saturating_sub(opened), opening.saturating_add(2));
     Ok(())
 }

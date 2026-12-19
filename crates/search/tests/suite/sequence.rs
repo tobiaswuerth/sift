@@ -90,11 +90,11 @@ fn a_sync_of_a_folder_that_cannot_be_listed_changes_nothing() -> Tested {
     let kit = filled()?;
     kit.sync()?;
     let before = kit.collection.snapshot().manifest().clone();
-    kit.tree.refuse("", true);
+    kit.tree.refuse(&[""]);
     let refused = kit.sync().err().map_or_else(String::new, |failure| failure.to_string());
     assert!(refused.contains("its folder could not be listed, so nothing was changed"), "{refused}");
     assert_eq!(kit.collection.snapshot().manifest(), &before);
-    kit.tree.refuse("", false);
+    kit.tree.refuse(&[]);
     assert_eq!(kit.found("wireguard")?, ["kit/notes/vpn.md:1-7"]);
     let again = kit.sync()?;
     assert_eq!((again.added, again.changed, again.removed), (0, 0, 0));
@@ -125,10 +125,15 @@ fn a_sync_over_a_damaged_catalog_row_leaves_the_layer_out_and_builds_the_catalog
     kit.sync()?;
     let whole = kit.found("wireguard")?;
     let documents = kit.collection.snapshot().manifest().documents;
-    let catalog =
-        kit.files.paths().into_iter().find(|path| path.to_string_lossy().contains("catalog")).ok_or("a layer")?;
-    let files = Arc::new(kit.files.restarted());
-    files.damage(&catalog, 9);
+    let catalog = kit
+        .files
+        .faults
+        .paths()
+        .into_iter()
+        .find(|path| path.to_string_lossy().contains("catalog"))
+        .ok_or("a layer")?;
+    let files = Arc::new(kit.files.faults.restarted());
+    files.faults.damage(&catalog, 9);
     let again = kit.again(&files)?;
     let report = again.sync()?;
     assert_eq!((report.added, report.passages, report.failures), (documents, 0, 0));

@@ -49,22 +49,12 @@ impl Tree {
         locked(&self.state).files.remove(path);
     }
 
-    pub fn refuse(&self, path: &str, refused: bool) {
-        let mut state = locked(&self.state);
-        if refused {
-            state.refused.insert(path.to_owned());
-        } else {
-            state.refused.remove(path);
-        }
+    pub fn refuse(&self, paths: &[&str]) {
+        locked(&self.state).refused = paths.iter().map(|path| (*path).to_owned()).collect();
     }
 
-    pub fn breaks(&self, path: &str, breaking: bool) {
-        let mut state = locked(&self.state);
-        if breaking {
-            state.breaking.insert(path.to_owned());
-        } else {
-            state.breaking.remove(path);
-        }
+    pub fn breaks(&self, paths: &[&str]) {
+        locked(&self.state).breaking = paths.iter().map(|path| (*path).to_owned()).collect();
     }
 
     pub fn stall(&self, each: Duration) {

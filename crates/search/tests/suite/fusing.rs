@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_encode::Encoder;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
@@ -16,7 +16,7 @@ fn places(kit: &Kit, query: &str, encoder: &Arc<dyn Encoder>) -> Result<Vec<Stri
 }
 
 fn aliased() -> Arc<dyn Encoder> {
-    Arc::new(Fake::new("model").aliased("boat", "ferry").aliased("fjord", "gamma"))
+    Arc::new(Fake::with("model", Manner::aliased(&[["boat", "ferry"], ["fjord", "gamma"]])))
 }
 
 #[test]

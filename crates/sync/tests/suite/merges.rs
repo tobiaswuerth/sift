@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_encode::Encoder;
 use sift_sync::merge::merges;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
@@ -14,7 +14,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 const EVERY: Duration = Duration::from_secs(60);
 
 fn encoder() -> Arc<dyn Encoder> {
-    Arc::new(Fake::new("model").aliased("boat", "ferry"))
+    Arc::new(Fake::with("model", Manner::aliased(&[["boat", "ferry"]])))
 }
 
 #[test]
@@ -109,7 +109,8 @@ fn a_store_encoded_only_in_part_merges_in_the_next_sync_without_losing_a_vector(
     let kit = Kit::new()?;
     put(&kit, 0, 400);
     kit.sync()?;
-    let failing: Arc<dyn Encoder> = Arc::new(Fake::new("model").failing_from(1));
+    let failing: Arc<dyn Encoder> =
+        Arc::new(Fake::with("model", Manner { failing_from: Some(1), ..Manner::default() }));
     let meaning = encode(&kit, &failing, EVERY)?;
     assert_eq!(
         meaning.failed.map(|why| why.to_string()).as_deref(),
@@ -162,7 +163,8 @@ fn a_segment_of_only_dead_rows_leaves_no_rows_behind() -> Tested {
     assert_eq!(kit.search("ferry", 100)?.hits.len(), 0);
     assert_eq!(kit.collection.snapshot().manifest().documents, 0);
     kit.collection.files().sweep()?;
-    let left: Vec<String> = kit.files.paths().iter().map(|path| path.to_string_lossy().replace('\\', "/")).collect();
+    let left: Vec<String> =
+        kit.files.faults.paths().iter().map(|path| path.to_string_lossy().replace('\\', "/")).collect();
     assert_eq!(left.iter().filter(|path| path.contains("/seg/")).count(), 0, "{left:?}");
     Ok(())
 }

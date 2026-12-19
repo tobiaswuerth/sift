@@ -25,7 +25,7 @@ fn a_collection_forsakes_a_file_only_once_it_has_proven_it_unusable() -> Tested 
     assert!(!collection.turn().forsake(&Failure::Damaged(text_path(99)), deadline), "no file of the store");
     assert!(!collection.turn().forsake(&Failure::Late(text_path(one.id)), deadline), "no damage");
     assert_eq!((collection.snapshot().parts().len(), collection.turn().losses()), (2, 0));
-    rig.files.damage(&text_path(one.id), 30);
+    rig.files.faults.damage(&text_path(one.id), 30);
     assert!(collection.turn().forsake(&accused, deadline));
     let now = collection.snapshot();
     assert_eq!(now.damaged(), std::slice::from_ref(&accused));
@@ -49,7 +49,7 @@ fn a_forsaken_vector_file_leaves_its_segment_and_a_forsaken_catalog_layer_an_emp
     collection.turn().publish(manifest)?;
     let deadline = rig.io().deadline;
     let vectors = Path::new(FOLDER).join(vector_name(first.id, 6));
-    rig.files.damage(&vectors, 30);
+    rig.files.faults.damage(&vectors, 30);
     assert!(collection.turn().forsake(&Failure::Damaged(vectors.clone()), deadline));
     let bare = collection.snapshot();
     assert_eq!(bare.manifest().segments.as_slice(), std::slice::from_ref(&first));
@@ -74,7 +74,7 @@ fn a_publish_keeps_the_names_of_the_lost_files_for_as_long_as_the_mark_stands() 
     let (one, other) = (segment(&collection, &["alpha"])?, segment(&collection, &["beta"])?);
     collection.turn().publish(Manifest { segments: vec![one.clone(), other], ..Manifest::default() })?;
     let accused = Failure::Damaged(text_path(one.id));
-    rig.files.damage(&text_path(one.id), 30);
+    rig.files.faults.damage(&text_path(one.id), 30);
     assert!(collection.turn().forsake(&accused, rig.io().deadline));
     let lacking = collection.snapshot().manifest().clone();
     let midway = collection.turn().publish(lacking.clone())?;

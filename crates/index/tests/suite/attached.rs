@@ -48,7 +48,7 @@ fn attached_vectors_are_opened_again_with_the_store_and_kept_by_the_next_snapsho
         assert!(old.vectors.iter().zip(&new.vectors).all(|(one, two)| Arc::ptr_eq(one, two)));
     }
 
-    let again = kit.again(&Arc::new(kit.files.restarted()))?;
+    let again = kit.again(&Arc::new(kit.files.faults.restarted()))?;
     let reopened = again.collection.snapshot();
     assert_eq!(reopened.manifest(), next.manifest());
     assert_eq!(spans(&reopened), spans(&next));

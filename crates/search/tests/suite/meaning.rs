@@ -5,7 +5,7 @@ use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_search::answer::{Answer, Request};
 use sift_search::search;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::{Kit, NO_MODEL};
 use sift_testkit::meaning::{encode, meant};
 use sift_testkit::seeded::Seeded;
@@ -42,8 +42,12 @@ fn store(notes: &[(&str, &str)]) -> Result<Kit, Box<dyn std::error::Error>> {
     Ok(kit)
 }
 
+fn sailors() -> Manner {
+    Manner::aliased(&[["boat", "ferry"], ["automobile", "car"]])
+}
+
 fn boats() -> Fake {
-    Fake::new("model").aliased("boat", "ferry").aliased("automobile", "car")
+    Fake::with("model", sailors())
 }
 
 const NOTES: [(&str, &str); 3] = [
@@ -140,9 +144,9 @@ fn an_encoder_that_fails_at_query_time_gives_the_words_answer_with_the_reason() 
     encode(&kit, &pair(boats()), EVERY)?;
     let words = kit.search("ferry", 100_000)?;
     let notes = [
-        (Fake::new("model").failing_from(0), "told to fail"),
-        (Fake::new("model").refusing("ferry"), "told to refuse"),
-        (Fake::new("model").mute(), "vectors that are missing"),
+        (Fake::with("model", Manner { failing_from: Some(0), ..Manner::default() }), "told to fail"),
+        (Fake::with("model", Manner { refused: Some("ferry".to_owned()), ..Manner::default() }), "told to refuse"),
+        (Fake::with("model", Manner { mute: true, ..Manner::default() }), "vectors that are missing"),
     ];
     for (fake, reason) in notes {
         let answer = meant(&kit, "ferry", 100_000, Some(&pair(fake)))?;
@@ -174,7 +178,7 @@ fn a_damaged_vector_file_leaves_meaning_out_and_is_named() -> Tested {
     let words = kit.search("ferry", 100_000)?;
     let names = kit.collection.snapshot().manifest().names();
     let vectors = names.iter().find(|name| name.contains(".vec-")).ok_or("a vector file")?;
-    kit.files.damage(&std::path::Path::new("store").join(vectors), 12);
+    kit.files.faults.damage(&std::path::Path::new("store").join(vectors), 12);
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
     assert!(places(&words).iter().all(|place| places(&answer).contains(place)), "{:?}", places(&answer));
     assert!(answer.partial.as_deref().is_some_and(|note| note.contains(".vec-")), "{:?}", answer.partial);
@@ -185,7 +189,7 @@ fn a_damaged_vector_file_leaves_meaning_out_and_is_named() -> Tested {
 fn a_query_the_model_does_not_encode_in_time_is_still_answered_by_its_words() -> Tested {
     let kit = store(&NOTES)?;
     encode(&kit, &pair(boats()), EVERY)?;
-    let slow = pair(boats().pausing_at(0));
+    let slow = pair(Fake::with("model", Manner { pausing_at: Some(0), ..sailors() }));
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_millis(400));
     let answer = search(&kit.pool, &kit.scopes(), &Request::one("ferry", 4_000), deadline, &learned::ready(&slow))?;
     assert_eq!(places(&answer).first().copied(), Some("kit/p1.txt:1-1"), "{answer:?}");

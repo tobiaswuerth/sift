@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::container::{BLOCK, Container, Packer, Tagged, packed};
 use sift_store::failure::Failure;
@@ -17,9 +17,9 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 const SPILL: usize = 17 << 20;
 
 fn memory() -> (Memory, Deadline) {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-    (Memory::new(clock), deadline)
+    (Memory::from(clock), deadline)
 }
 
 fn stored(files: &Memory, path: &Path) -> Result<Vec<u8>, Failure> {
@@ -72,7 +72,7 @@ fn a_spool_that_stays_small_is_poured_from_memory_and_leaves_no_file() -> Tested
     let mut packer = Packer::begin(files.create(Path::new("one"))?, "text")?;
     spool.pour(&mut packer, deadline)?;
     packer.finish()?;
-    assert_eq!(files.paths(), [Path::new("one").to_owned()]);
+    assert_eq!(files.faults.paths(), [Path::new("one").to_owned()]);
     assert_eq!(stored(&files, Path::new("one"))?, packed(&[Tagged { tag: "text", bytes: b"hello world" }]).bytes);
     Ok(())
 }
@@ -86,12 +86,12 @@ fn a_spool_past_sixteen_mebibytes_spills_to_its_file_and_is_removed_once_poured(
     for chunk in bytes.chunks(1 << 20) {
         spool.append(chunk)?;
     }
-    assert_eq!(files.paths(), std::slice::from_ref(&spooled));
+    assert_eq!(files.faults.paths(), std::slice::from_ref(&spooled));
     assert_eq!(spool.written(), u64::try_from(SPILL)?);
     let mut packer = Packer::begin(files.create(&one)?, "big")?;
     spool.pour(&mut packer, deadline)?;
     packer.finish()?;
-    assert_eq!(files.paths(), std::slice::from_ref(&one));
+    assert_eq!(files.faults.paths(), std::slice::from_ref(&one));
     let cache = Cache::new(0);
     let io = Io { files: &files, cache: &cache, deadline };
     assert_eq!(Container::open(io, &one)?.whole(io, "big")?, bytes);
@@ -103,16 +103,16 @@ fn a_spool_dropped_before_it_is_poured_removes_its_file() -> Tested {
     let (files, _) = memory();
     let mut spool = Spool::new(&files, Path::new("tmp/section").to_owned());
     spool.append(&vec![1; SPILL])?;
-    assert_eq!(files.paths(), [Path::new("tmp/section").to_owned()]);
+    assert_eq!(files.faults.paths(), [Path::new("tmp/section").to_owned()]);
     drop(spool);
-    assert_eq!(files.paths(), Vec::<std::path::PathBuf>::new());
+    assert_eq!(files.faults.paths(), Vec::<std::path::PathBuf>::new());
     Ok(())
 }
 
 #[test]
 fn a_spool_that_cannot_create_its_file_says_so() {
     let (files, _) = memory();
-    files.crash_at(0);
+    files.faults.crash_at(0);
     let mut spool = Spool::new(&files, Path::new("tmp/section").to_owned());
     let failed = spool.append(&vec![1; SPILL]).err().map(|failure| failure.to_string());
     assert_eq!(failed, Some("tmp/section: the process crashed".to_owned()));
@@ -121,7 +121,7 @@ fn a_spool_that_cannot_create_its_file_says_so() {
 const GIVEN_UP: &str = "an earlier write to this file failed";
 
 fn spool_after_failed_spill(files: &Memory) -> Spool<'_> {
-    files.crash_at(1);
+    files.faults.crash_at(1);
     let mut spool = Spool::new(files, Path::new("tmp/section").to_owned());
     let first = spool.append(&vec![1; SPILL]).err().map(|failure| failure.to_string());
     assert_eq!(first, Some("tmp/section: the process crashed".to_owned()));

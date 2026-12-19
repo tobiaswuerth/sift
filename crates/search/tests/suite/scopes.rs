@@ -103,6 +103,7 @@ fn a_collection_whose_files_fail_is_left_out_with_a_note_while_the_other_answers
     let scopes = both(&alpha, &beta);
     let lexicons: Vec<_> = beta
         .files
+        .faults
         .paths()
         .into_iter()
         .filter(|path| path.extension().is_some_and(|extension| extension == "lex"))

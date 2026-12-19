@@ -9,7 +9,7 @@ use sift_sched::pool::Pool;
 use sift_search::answer::{Answer, Learned, Offer, Request, Scope};
 use sift_search::search;
 use sift_testkit::clock::{Still, Ticking};
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::{Kit, NAME};
 use sift_testkit::meaning::{encode, meant};
 use sift_testkit::memory::Memory;
@@ -94,7 +94,7 @@ fn boats() -> Result<Boats, Box<dyn std::error::Error>> {
         kit.tree.put(&format!("{number}.md"), &format!("# Ferry {number}\n\nstripes of herd {number}"));
     }
     kit.sync()?;
-    let encoder: Arc<dyn Encoder> = Arc::new(Fake::new("model").aliased("boat", "ferry"));
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["boat", "ferry"]])));
     encode(&kit, &encoder, EVERY)?;
     Ok(Boats { ticking, kit, encoder })
 }

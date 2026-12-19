@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::catalog::{self, Catalog, Entry, State};
 use sift_store::files::Io;
@@ -40,33 +40,33 @@ fn layered(files: &Memory, deadline: Deadline, cache: &Cache) -> Result<Catalog,
 
 #[test]
 fn a_lookup_reads_a_block_only_of_the_layer_that_holds_the_path() -> Tested {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-    let (files, cache) = (Memory::new(clock), Cache::new(0));
+    let (files, cache) = (Memory::from(clock), Cache::new(0));
     let catalog = layered(&files, deadline, &cache)?;
     let io = Io { files: &files, cache: &cache, deadline };
-    let before = files.reads();
+    let before = files.faults.reads();
     for number in (0..OLD).step_by(usize::try_from(OLD / LOOKUPS)?) {
         let path = format!("old/{number:04}");
         assert_eq!(catalog.get(io, &path)?, Some(held(path.clone(), number)));
     }
-    let read = files.reads() - before;
+    let read = files.faults.reads() - before;
     assert!((LOOKUPS..LOOKUPS + LOOKUPS / 10).contains(&read), "{read} reads for {LOOKUPS} lookups");
     Ok(())
 }
 
 #[test]
 fn a_lookup_of_a_path_no_layer_holds_reads_almost_nothing() -> Tested {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-    let (files, cache) = (Memory::new(clock), Cache::new(0));
+    let (files, cache) = (Memory::from(clock), Cache::new(0));
     let catalog = layered(&files, deadline, &cache)?;
     let io = Io { files: &files, cache: &cache, deadline };
-    let before = files.reads();
+    let before = files.faults.reads();
     for number in 0..LOOKUPS {
         assert_eq!(catalog.get(io, &format!("old/{number:04}x"))?, None);
     }
-    let read = files.reads() - before;
+    let read = files.faults.reads() - before;
     assert!(read <= LOOKUPS / 10, "{read} reads for {LOOKUPS} lookups of absent paths");
     Ok(())
 }
@@ -86,17 +86,17 @@ fn a_sieve_says_maybe_for_every_path_it_holds_and_no_for_most_others() -> Tested
 
 #[test]
 fn the_first_holders_of_a_content_held_by_thousands_cost_a_few_reads() -> Tested {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-    let (files, cache) = (Memory::new(clock), Cache::new(0));
+    let (files, cache) = (Memory::from(clock), Cache::new(0));
     let folder = Path::new(FOLDER);
     let copies: Vec<Entry> = (0..2_000).map(|number| held(format!("copy/{number:05}"), 7)).collect();
     place(&files, folder, &catalog_name(1), &catalog::encode(&copies).bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
     let catalog = Catalog::open(io, folder, &layers(io, folder, &[1])?, &Catalog::default())?;
-    let before = files.reads();
+    let before = files.faults.reads();
     let first = catalog.holders(io, &ContentHash::of(&7_u64.to_le_bytes()), 10)?;
-    let read = files.reads() - before;
+    let read = files.faults.reads() - before;
     assert_eq!(first, (0..10).map(|number| format!("copy/{number:05}")).collect::<Vec<_>>());
     assert!(read <= 40, "{read} reads for the first ten of 2000 holders");
     Ok(())
@@ -104,9 +104,9 @@ fn the_first_holders_of_a_content_held_by_thousands_cost_a_few_reads() -> Tested
 
 #[test]
 fn a_content_sorting_first_among_several_hash_blocks_is_still_found() -> Tested {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-    let (files, cache) = (Memory::new(clock), Cache::new(0));
+    let (files, cache) = (Memory::from(clock), Cache::new(0));
     let folder = Path::new(FOLDER);
     let rows: Vec<Entry> = (0..400).map(|number| held(format!("row/{number:04}"), number)).collect();
     place(&files, folder, &catalog_name(1), &catalog::encode(&rows).bytes)?;
@@ -120,17 +120,17 @@ fn a_content_sorting_first_among_several_hash_blocks_is_still_found() -> Tested 
 
 #[test]
 fn collecting_the_first_holder_of_a_layer_stops_the_layer_there() -> Tested {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-    let (files, cache) = (Memory::new(clock), Cache::new(0));
+    let (files, cache) = (Memory::from(clock), Cache::new(0));
     let folder = Path::new(FOLDER);
     let copies: Vec<Entry> = (0..3).map(|number| held(format!("copy/{number}"), 7)).collect();
     place(&files, folder, &catalog_name(1), &catalog::encode(&copies).bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
     let catalog = Catalog::open(io, folder, &layers(io, folder, &[1])?, &Catalog::default())?;
-    let before = files.reads();
+    let before = files.faults.reads();
     let first = catalog.holders(io, &ContentHash::of(&7_u64.to_le_bytes()), 1)?;
-    assert_eq!((first, files.reads() - before), (vec!["copy/0".to_owned()], 3));
+    assert_eq!((first, files.faults.reads() - before), (vec!["copy/0".to_owned()], 3));
     Ok(())
 }
 

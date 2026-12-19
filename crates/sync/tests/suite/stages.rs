@@ -78,7 +78,7 @@ fn a_folder_that_cannot_be_listed_is_named_and_what_it_held_is_kept() -> Tested 
     kit.tree.put("bad/x.txt", "a held note");
     kit.tree.put("bad/y.jsonl", ONE_RECORD);
     assert_eq!(kit.sync()?.added, 3);
-    kit.tree.refuse("bad", true);
+    kit.tree.refuse(&["bad"]);
     let report = kit.sync()?;
     assert_eq!(report.failed, [Skipped { path: "bad".to_owned(), reason: "bad: access is denied".to_owned() }]);
     assert_eq!((report.removed, report.unchanged), (0, 1));
@@ -91,7 +91,7 @@ fn a_root_that_cannot_be_listed_fails_the_sync_and_changes_nothing() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("ok.txt", "a readable note");
     kit.sync()?;
-    kit.tree.refuse("", true);
+    kit.tree.refuse(&[""]);
     let failed = reason(kit.sync());
     assert!(failed.ends_with("its folder could not be listed, so nothing was changed: : access is denied"), "{failed}");
     assert_eq!(kit.collection.snapshot().manifest().documents, 1);
@@ -102,7 +102,7 @@ fn a_root_that_cannot_be_listed_fails_the_sync_and_changes_nothing() -> Tested {
 fn a_source_that_unwinds_fails_the_sync_with_why() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("boom.txt", "never indexed");
-    kit.tree.breaks("boom.txt", true);
+    kit.tree.breaks(&["boom.txt"]);
     let failed = reason(kit.sync());
     assert!(failed.ends_with("the sync stopped on an internal error: the source broke reading boom.txt"), "{failed}");
     Ok(())
@@ -213,7 +213,7 @@ fn a_records_file_that_cannot_be_read_is_named_and_its_records_are_kept() -> Tes
     kit.tree.put("rows.jsonl", ONE_RECORD);
     assert_eq!(kit.sync()?.added, 1);
     kit.tree.touch("rows.jsonl");
-    kit.tree.refuse("rows.jsonl", true);
+    kit.tree.refuse(&["rows.jsonl"]);
     let report = kit.sync()?;
     assert_eq!(
         report.failed,
@@ -291,7 +291,8 @@ fn a_lost_catalog_file_met_by_a_sync_is_left_out_and_the_catalog_built_anew() ->
     let kit = Kit::new()?;
     kit.tree.put("old.txt", "an old note");
     kit.sync()?;
-    let lost = kit.files.paths().into_iter().find(|path| path.to_string_lossy().contains("cat")).ok_or("a catalog")?;
+    let lost =
+        kit.files.faults.paths().into_iter().find(|path| path.to_string_lossy().contains("cat")).ok_or("a catalog")?;
     kit.files.remove(&lost)?;
     let report = kit.sync()?;
     assert_eq!((report.added, report.unchanged, report.passages, report.failures), (1, 0, 0, 0));
@@ -317,18 +318,18 @@ fn many_small_syncs_fold_the_catalog_layers_and_lose_no_document() -> Tested {
 fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested {
     let kit = Kit::new()?;
     put(&kit, 0, 24);
-    let probe = kit.again(&Arc::new(kit.files.restarted()))?;
+    let probe = kit.again(&Arc::new(kit.files.faults.restarted()))?;
     probe.sync()?;
-    let changes = probe.files.changes();
+    let changes = probe.files.faults.changes();
     assert!(changes > 40, "{changes}");
     for crash in 0..changes {
-        let files = Arc::new(kit.files.restarted());
+        let files = Arc::new(kit.files.faults.restarted());
         let dying = kit.again(&files)?;
-        files.crash_at(crash);
+        files.faults.crash_at(crash);
         let failed = reason(dying.sync());
         assert!(failed.ends_with("the process crashed"), "crash {crash}: {failed}");
         drop(dying);
-        let after = kit.again(&Arc::new(files.restarted()))?;
+        let after = kit.again(&Arc::new(files.faults.restarted()))?;
         after.sync()?;
         assert_eq!(after.found("ferry")?.len(), 24, "crash {crash}");
     }

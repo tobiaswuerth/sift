@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_model::package::{Package, Unfit};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -20,7 +20,8 @@ const MINUTE: Duration = Duration::from_secs(60);
 
 fn stored(files: &[(&str, &[u8])]) -> Result<(Memory, Arc<Still>), Failure> {
     let clock = Arc::new(Still::default());
-    let memory = Memory::new(clock.clone());
+    let shared: Arc<dyn Clock> = clock.clone();
+    let memory = Memory::from(shared);
     for (name, bytes) in files {
         memory.write(&Path::new("m").join(name), bytes)?;
     }
@@ -151,7 +152,7 @@ fn weighed_whole(size: usize) -> Tested {
     let deadline = Deadline::within(clock.as_ref(), MINUTE);
     let package = Package::open(&memory, Path::new("m"), deadline)?;
     assert_eq!(package.weighed(&memory, deadline)?, ContentHash::of(&whole), "size {size}");
-    assert_eq!(memory.reads(), 2 + u64::try_from(size.div_ceil(PIECE))?, "size {size}");
+    assert_eq!(memory.faults.reads(), 2 + u64::try_from(size.div_ceil(PIECE))?, "size {size}");
     Ok(())
 }
 

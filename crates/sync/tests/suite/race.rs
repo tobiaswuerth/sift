@@ -38,7 +38,7 @@ fn amend(collection: &Arc<Collection>, change: impl FnOnce(&mut Manifest) + Send
 }
 
 fn seg_files(rig: &Rig) -> usize {
-    let paths = rig.files.inner.paths();
+    let paths = rig.files.inner.faults.paths();
     paths
         .iter()
         .filter(|path| path.to_string_lossy().contains("seg/") && path.extension().is_some_and(|ext| ext == "lex"))

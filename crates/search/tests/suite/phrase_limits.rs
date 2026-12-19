@@ -113,10 +113,10 @@ fn a_store_file_damaged_anywhere_never_gives_a_phrase_answer_that_differs() -> T
     let expected = kit.search("\"zebra stripes\"", request.size)?.hits;
     assert_eq!(expected.len(), 2);
     let mut named = 0;
-    for path in kit.files.paths() {
+    for path in kit.files.faults.paths() {
         for place in 0..usize::try_from(kit.files.length(&path)?)? {
-            let files = Arc::new(kit.files.restarted());
-            files.damage(&path, place);
+            let files = Arc::new(kit.files.faults.restarted());
+            files.faults.damage(&path, place);
             let opened = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store")).map(Arc::new);
             let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let answered = opened
@@ -162,10 +162,10 @@ fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
         fields: Vec::new(),
     };
     let mut once = false;
-    for path in kit.files.paths() {
+    for path in kit.files.faults.paths() {
         for place in 0..usize::try_from(kit.files.length(&path)?)? {
-            let files = Arc::new(kit.files.restarted());
-            files.damage(&path, place);
+            let files = Arc::new(kit.files.faults.restarted());
+            files.faults.damage(&path, place);
             let Ok(store) = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store")) else { continue };
             let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let Ok(answer) = search(&kit.pool, &scopes_of(Arc::new(store)), &request, deadline, &Learned::default())

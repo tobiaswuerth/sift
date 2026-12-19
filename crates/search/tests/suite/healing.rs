@@ -25,14 +25,14 @@ fn two_segments() -> Result<Kit, Box<dyn std::error::Error>> {
 }
 
 fn hurt(kit: &Kit, path: &Path) -> Result<Kit, Box<dyn std::error::Error>> {
-    let files = Arc::new(kit.files.restarted());
+    let files = Arc::new(kit.files.faults.restarted());
     let size = usize::try_from(files.length(path)?)?;
-    files.damage(path, size.saturating_sub(5));
+    files.faults.damage(path, size.saturating_sub(5));
     kit.again(&files)
 }
 
 fn stored(files: &Memory) -> Vec<String> {
-    files.paths().iter().map(|path| path.to_string_lossy().replace('\\', "/")).collect()
+    files.faults.paths().iter().map(|path| path.to_string_lossy().replace('\\', "/")).collect()
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn a_sync_that_finds_nothing_to_change_still_ends_the_lack_it_met() -> Tested {
     assert_eq!((report.added, report.changed, report.removed, report.passages), (0, 0, 0, 0));
     let after = hurt.collection.snapshot().manifest().clone();
     assert_eq!((after.lacking, after.number), (false, before.number.saturating_add(1)));
-    let reopened = hurt.again(&Arc::new(hurt.files.restarted()))?.collection.snapshot();
+    let reopened = hurt.again(&Arc::new(hurt.files.faults.restarted()))?.collection.snapshot();
     assert_eq!((reopened.damaged().len(), reopened.manifest().lacking), (0, false));
     Ok(())
 }
@@ -104,11 +104,11 @@ fn several_damaged_files_are_told_as_the_first_and_how_many_more() -> Tested {
     let kit = two_segments()?;
     let ids: Vec<u64> = kit.collection.snapshot().manifest().segments.iter().map(|segment| segment.id).collect();
     let [first, second] = ids.as_slice() else { return Err("two segments".into()) };
-    let files = Arc::new(kit.files.restarted());
+    let files = Arc::new(kit.files.faults.restarted());
     for id in [first, second] {
         let path = PathBuf::from("store").join(text_name(*id));
         let size = usize::try_from(files.length(&path)?)?;
-        files.damage(&path, size.saturating_sub(5));
+        files.faults.damage(&path, size.saturating_sub(5));
     }
     let hurt = kit.again(&files)?;
     let answer = hurt.search("stripes", 100_000)?;
@@ -132,13 +132,13 @@ fn a_healing_sync_killed_at_any_write_is_finished_by_the_next() -> Tested {
     let damaged = hurt(&kit, &path)?.files;
     let mut crash = 0_u64;
     loop {
-        let files = Arc::new(damaged.restarted());
+        let files = Arc::new(damaged.faults.restarted());
         let dying = kit.again(&files)?;
-        files.crash_at(files.changes().saturating_add(crash));
+        files.faults.crash_at(files.faults.changes().saturating_add(crash));
         let ended = dying.synced(Duration::ZERO);
         drop(dying);
-        let after = kit.again(&Arc::new(files.restarted()))?;
-        if files.crashed() {
+        let after = kit.again(&Arc::new(files.faults.restarted()))?;
+        if files.faults.crashed() {
             let reason = match ended {
                 Err(Failure::Refused { reason, .. }) => Some(reason),
                 Ok(_) | Err(_) => None,
@@ -149,7 +149,7 @@ fn a_healing_sync_killed_at_any_write_is_finished_by_the_next() -> Tested {
         assert_eq!(after.found("stripes")?, whole, "crash {crash}");
         let now = after.collection.snapshot();
         assert_eq!((now.damaged().len(), now.manifest().lacking), (0, false), "crash {crash}");
-        if !files.crashed() {
+        if !files.faults.crashed() {
             break;
         }
         crash = crash.saturating_add(1);
@@ -159,7 +159,7 @@ fn a_healing_sync_killed_at_any_write_is_finished_by_the_next() -> Tested {
 }
 
 fn reopened(kit: &Kit) -> Result<Kit, Box<dyn std::error::Error>> {
-    kit.again(&Arc::new(kit.files.restarted()))
+    kit.again(&Arc::new(kit.files.faults.restarted()))
 }
 
 fn oldest_text(kit: &Kit) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -173,7 +173,7 @@ fn a_file_damaged_under_an_open_store_costs_its_segment_in_the_search_that_meets
     let whole = kit.found("stripes")?;
     let path = oldest_text(&kit)?;
     let open = reopened(&kit)?;
-    open.files.damage(&path, 30);
+    open.files.faults.damage(&path, 30);
     let told = Some(format!("kit {LACKING}: {}", path.display()));
     let kept: Vec<String> = whole.iter().filter(|at| at.contains("gull")).cloned().collect();
     for _ in 0..2 {
@@ -197,7 +197,7 @@ fn a_read_that_meets_a_damaged_file_says_what_its_collection_lacks_and_reads_the
     let path = oldest_text(&kit)?;
     let open = reopened(&kit)?;
     let gull = open.read("kit/new/gull.md:1-3", 100_000)?;
-    open.files.damage(&path, 30);
+    open.files.faults.damage(&path, 30);
     let reason = format!("{LACKING}: {}", path.display());
     let lacking = Refusal::Lacking { pointer: "kit/old/zebra.md".to_owned(), reason: reason.clone() };
     assert_eq!(open.read("kit/old/zebra.md:1-3", 100_000).err(), Some(lacking.clone()));
@@ -221,10 +221,10 @@ fn a_store_damaged_at_any_byte_is_whole_again_after_at_most_two_syncs() -> Teste
     whole.sort_unstable();
     assert_eq!(whole.len(), 3);
     let mut healed = 0_usize;
-    for path in kit.files.paths() {
+    for path in kit.files.faults.paths() {
         for place in 0..usize::try_from(kit.files.length(&path)?)? {
-            let files = Arc::new(kit.files.restarted());
-            files.damage(&path, place);
+            let files = Arc::new(kit.files.faults.restarted());
+            files.faults.damage(&path, place);
             let Ok(hurt) = kit.again(&files) else { continue };
             hurt.sync()?;
             let first = hurt.search("stripes", 100_000)?;

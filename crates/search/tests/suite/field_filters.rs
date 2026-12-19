@@ -8,7 +8,7 @@ use sift_search::answer::{Answer, Form, Learned, Refusal, Request, Scope};
 use sift_search::fields::fields;
 use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
 
@@ -238,7 +238,7 @@ fn a_filter_bars_documents_on_the_meaning_leg_too() -> Tested {
     kit.tree.put("b.md", &note("2024", "memo", "a car in the garage"));
     kit.tree.put("c.md", "a car without fields");
     kit.sync()?;
-    let encoder: Arc<dyn Encoder> = Arc::new(Fake::new("model").aliased("gull", "car"));
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["gull", "car"]])));
     encode(&kit, &encoder, EVERY)?;
     let open = asked(&kit.scopes(), &kit, None, Some(&encoder))?;
     assert_eq!(names(&open), ["a.md", "b.md", "c.md"].map(str::to_owned));

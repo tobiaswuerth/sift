@@ -21,18 +21,24 @@ pub struct Pairing {
     pub passage: String,
 }
 
-struct Expiry {
-    clock: Arc<Still>,
-    span: Duration,
+pub struct Expiry {
+    pub clock: Arc<Still>,
+    pub span: Duration,
+}
+
+#[derive(Default)]
+pub struct Taste {
+    pub refused: Option<String>,
+    pub liked: Option<String>,
+    pub unwound: Option<String>,
+    pub expiring: Option<Expiry>,
 }
 
 pub struct FakeRanker {
     model: Model,
-    refused: Option<String>,
+    taste: Taste,
     liked: Option<u32>,
-    unwound: Option<String>,
     late: bool,
-    expiring: Option<Expiry>,
     asked: Mutex<Vec<Pairing>>,
     ranked: AtomicU64,
 }
@@ -40,6 +46,11 @@ pub struct FakeRanker {
 impl FakeRanker {
     #[must_use]
     pub fn new(key: &str) -> Self {
+        Self::with(key, Taste::default())
+    }
+
+    #[must_use]
+    pub fn with(key: &str, taste: Taste) -> Self {
         let model = Model {
             front: ContentHash::of(b"front"),
             weights: ContentHash::of(key.as_bytes()),
@@ -48,45 +59,13 @@ impl FakeRanker {
             ranks: true,
             device: "none".to_owned(),
         };
-        Self {
-            model,
-            refused: None,
-            liked: None,
-            unwound: None,
-            late: false,
-            expiring: None,
-            asked: Mutex::new(Vec::new()),
-            ranked: AtomicU64::new(0),
-        }
-    }
-
-    #[must_use]
-    pub fn refusing(mut self, reason: &str) -> Self {
-        self.refused = Some(reason.to_owned());
-        self
-    }
-
-    #[must_use]
-    pub fn liking(mut self, word: &str) -> Self {
-        self.liked = Some(id(&BTreeMap::new(), word));
-        self
-    }
-
-    #[must_use]
-    pub fn unwinding(mut self, word: &str) -> Self {
-        self.unwound = Some(word.to_owned());
-        self
+        let liked = taste.liked.as_deref().map(|word| id(&BTreeMap::new(), word));
+        Self { model, taste, liked, late: false, asked: Mutex::new(Vec::new()), ranked: AtomicU64::new(0) }
     }
 
     #[must_use]
     pub const fn late(mut self) -> Self {
         self.late = true;
-        self
-    }
-
-    #[must_use]
-    pub fn expiring(mut self, clock: Arc<Still>, span: Duration) -> Self {
-        self.expiring = Some(Expiry { clock, span });
         self
     }
 
@@ -125,10 +104,12 @@ impl Running for FakeRanker {
 impl Ranker for FakeRanker {
     fn pair(&self, query: &str, passage: &str) -> Result<Vec<u32>, WorkerFault> {
         locked(&self.asked).push(Pairing { query: query.to_owned(), passage: passage.to_owned() });
-        if let Some(expiry) = &self.expiring {
+        if let Some(expiry) = &self.taste.expiring {
             expiry.clock.advance(expiry.span);
         }
-        if let Some(word) = self.unwound.as_deref().filter(|word| ids(passage).contains(&id(&BTreeMap::new(), word))) {
+        if let Some(word) =
+            self.taste.unwound.as_deref().filter(|word| ids(passage).contains(&id(&BTreeMap::new(), word)))
+        {
             std::panic::resume_unwind(Box::new(format!("the fake ranker broke on `{word}`")));
         }
         Ok(ids(query).into_iter().chain([BETWEEN]).chain(ids(passage)).collect())
@@ -139,7 +120,7 @@ impl Ranker for FakeRanker {
             let most = if let Urgency::Within(limit) = urgency { limit } else { PATIENCE };
             return Err(WorkerFault::Late(most));
         }
-        if let Some(reason) = &self.refused {
+        if let Some(reason) = &self.taste.refused {
             return Err(WorkerFault::Refused(reason.clone()));
         }
         self.ranked.fetch_add(wide(pairs.len()), Ordering::SeqCst);

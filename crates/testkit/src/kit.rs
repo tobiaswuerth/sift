@@ -53,7 +53,7 @@ impl Kit {
     }
 
     pub fn timed(clock: Arc<dyn Clock>) -> Result<Self, Box<dyn Error>> {
-        let files = Arc::new(Memory::new(Arc::clone(&clock)));
+        let files = Arc::new(Memory::from(Arc::clone(&clock)));
         Self::over(files, Arc::new(Tree::default()), clock)
     }
 

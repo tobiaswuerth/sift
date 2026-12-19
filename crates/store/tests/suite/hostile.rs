@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
 use sift_store::catalog::{self, Catalog, Entry, State};
@@ -29,9 +29,9 @@ const PATHS: u64 = 300;
 const CONTENTS: u64 = 7;
 
 fn rig() -> (Memory, Cache, Deadline) {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
-    (Memory::new(clock), Cache::new(1 << 20), deadline)
+    (Memory::from(clock), Cache::new(1 << 20), deadline)
 }
 
 fn place(random: &mut Seeded, length: usize) -> usize {

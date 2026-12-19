@@ -18,15 +18,28 @@ pub struct Fed {
     pub tokens: u64,
 }
 
+#[derive(Default)]
+pub struct Manner {
+    pub aliases: BTreeMap<String, String>,
+    pub refused: Option<String>,
+    pub unwound: Option<String>,
+    pub failing_from: Option<u64>,
+    pub unwinding_from: Option<u64>,
+    pub pausing_at: Option<u64>,
+    pub mute: bool,
+}
+
+impl Manner {
+    #[must_use]
+    pub fn aliased(pairs: &[[&str; 2]]) -> Self {
+        let aliases = pairs.iter().map(|[word, like]| ((*word).to_owned(), (*like).to_owned())).collect();
+        Self { aliases, ..Self::default() }
+    }
+}
+
 pub struct Fake {
     model: Model,
-    aliases: BTreeMap<String, String>,
-    refused: Option<String>,
-    unwound: Option<String>,
-    failing_from: Option<u64>,
-    unwinding_from: Option<u64>,
-    pausing_at: Option<u64>,
-    mute: bool,
+    manner: Manner,
     released: Latch,
     calls: AtomicU64,
     rows: AtomicU64,
@@ -36,6 +49,11 @@ pub struct Fake {
 impl Fake {
     #[must_use]
     pub fn new(key: &str) -> Self {
+        Self::with(key, Manner::default())
+    }
+
+    #[must_use]
+    pub fn with(key: &str, manner: Manner) -> Self {
         let model = Model {
             front: ContentHash::of(b"front"),
             weights: Self::key(key),
@@ -46,13 +64,7 @@ impl Fake {
         };
         Self {
             model,
-            aliases: BTreeMap::new(),
-            refused: None,
-            unwound: None,
-            failing_from: None,
-            unwinding_from: None,
-            pausing_at: None,
-            mute: false,
+            manner,
             released: Latch::default(),
             calls: AtomicU64::new(0),
             rows: AtomicU64::new(0),
@@ -63,48 +75,6 @@ impl Fake {
     #[must_use]
     pub fn key(key: &str) -> ContentHash {
         ContentHash::of(key.as_bytes())
-    }
-
-    #[must_use]
-    pub fn aliased(mut self, word: &str, like: &str) -> Self {
-        self.aliases.insert(word.to_owned(), like.to_owned());
-        self
-    }
-
-    #[must_use]
-    pub fn refusing(mut self, word: &str) -> Self {
-        self.refused = Some(word.to_owned());
-        self
-    }
-
-    #[must_use]
-    pub fn unwinding(mut self, word: &str) -> Self {
-        self.unwound = Some(word.to_owned());
-        self
-    }
-
-    #[must_use]
-    pub const fn failing_from(mut self, call: u64) -> Self {
-        self.failing_from = Some(call);
-        self
-    }
-
-    #[must_use]
-    pub const fn unwinding_from(mut self, call: u64) -> Self {
-        self.unwinding_from = Some(call);
-        self
-    }
-
-    #[must_use]
-    pub const fn pausing_at(mut self, call: u64) -> Self {
-        self.pausing_at = Some(call);
-        self
-    }
-
-    #[must_use]
-    pub const fn mute(mut self) -> Self {
-        self.mute = true;
-        self
     }
 
     pub fn resume(&self) {
@@ -155,31 +125,31 @@ impl Encoder for Fake {
     fn tokens(&self, text: &str, _query: bool) -> Result<Vec<u32>, WorkerFault> {
         let lowered = text.to_lowercase();
         let words = spoken(&lowered);
-        if let Some(refused) = self.refused.as_deref().filter(|refused| words.contains(refused)) {
+        if let Some(refused) = self.manner.refused.as_deref().filter(|refused| words.contains(refused)) {
             return Err(WorkerFault::Refused(format!("the fake tokenizer was told to refuse `{refused}`")));
         }
-        if let Some(unwound) = self.unwound.as_deref().filter(|unwound| words.contains(unwound)) {
+        if let Some(unwound) = self.manner.unwound.as_deref().filter(|unwound| words.contains(unwound)) {
             std::panic::resume_unwind(Box::new(format!("the fake tokenizer broke on `{unwound}`")));
         }
-        Ok(words.into_iter().map(|word| id(&self.aliases, word)).collect())
+        Ok(words.into_iter().map(|word| id(&self.manner.aliases, word)).collect())
     }
 
     fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
-        if self.pausing_at.is_some_and(|from| call >= from) {
+        if self.manner.pausing_at.is_some_and(|from| call >= from) {
             let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
             let late = self.released.closed_after(most) && most < HOLD;
             if late {
                 return Err(WorkerFault::Late(most));
             }
         }
-        if self.unwinding_from.is_some_and(|from| call >= from) {
+        if self.manner.unwinding_from.is_some_and(|from| call >= from) {
             std::panic::resume_unwind(Box::new(format!("the fake encoder broke at call {call}")));
         }
-        if self.failing_from.is_some_and(|from| call >= from) {
+        if self.manner.failing_from.is_some_and(|from| call >= from) {
             return Err(WorkerFault::Refused(format!("the fake encoder was told to fail, at call {call}")));
         }
-        if self.mute {
+        if self.manner.mute {
             return Ok(Vec::new());
         }
         self.rows.fetch_add(wide(rows.len()), Ordering::SeqCst);

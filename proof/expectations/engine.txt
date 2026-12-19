@@ -59,7 +59,7 @@ ac568deed764ca3d956860e349c52919 tests/suite/homes.rs::a_store_cannot_be_erased_
 a3d0ea8b2c646297c9ed40a2ab54e25a tests/suite/homes.rs::stores_are_listed_and_a_store_is_erased_by_name
 d6b2a778700760abeaf6adc337b402a5 tests/suite/homes.rs::the_locks_the_door_and_the_stores_belong_to_a_home_without_a_configuration
 89f0c715c6b5079c62cff2284e7fc7d4 tests/suite/hostile.rs::at
-46f14f9c78d469fb8aa7296c6dbddb51 tests/suite/hostile.rs::home
+db6e4cd6637a4921528a7f1646726fb0 tests/suite/hostile.rs::home
 ad999dd54f7369a787cbc7c7f22782d0 tests/suite/hostile.rs::hostile
 b9f0f89c062b66674fa32f6427198485 tests/suite/hostile.rs::hostile_configuration_is_refused
 24c480cbc2e1a0ae0cb74f3eb973aefa tests/suite/meaning.rs::a_model_folder_that_is_missing_or_a_program_that_does_not_exist_fails_with_where_it_looked

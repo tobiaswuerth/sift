@@ -6,7 +6,7 @@ use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_search::answer::{Answer, LACKING, Refusal, Request};
 use sift_search::search;
-use sift_testkit::encoder::Fake;
+use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
 
@@ -17,7 +17,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 const EVERY: Duration = Duration::from_secs(60);
 
 fn encoder() -> Arc<dyn Encoder> {
-    Arc::new(Fake::new("model").aliased("boat", "ferry"))
+    Arc::new(Fake::with("model", Manner::aliased(&[["boat", "ferry"]])))
 }
 
 fn built(notes: &[(&str, &str)]) -> Result<(Kit, Arc<dyn Encoder>), Box<dyn std::error::Error>> {
@@ -141,9 +141,9 @@ fn a_collection_whose_vectors_are_damaged_leaves_only_its_own_meaning_out() -> T
     let (alpha, encoder) = built(&NOTES)?;
     let (beta, _) = built(&[("other.txt", "a ferry in the fog")])?;
     let vectors: Vec<PathBuf> =
-        beta.files.paths().into_iter().filter(|path| path.to_string_lossy().contains(".vec-")).collect();
+        beta.files.faults.paths().into_iter().filter(|path| path.to_string_lossy().contains(".vec-")).collect();
     let [damaged] = vectors.as_slice() else { return Err("one vector file".into()) };
-    beta.files.damage(damaged, 40);
+    beta.files.faults.damage(damaged, 40);
     let mut scopes = alpha.scopes();
     scopes
         .extend(beta.scopes().into_iter().map(|scope| sift_search::answer::Scope { name: "beta".to_owned(), ..scope }));

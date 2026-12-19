@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::time::Deadline;
+use sift_core::time::{Clock, Deadline};
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
 use sift_store::catalog::Catalog;
@@ -58,9 +58,9 @@ fn a_path_sieve_of_no_whole_word_is_damaged() {
 }
 
 fn opened<T>(bytes: &[u8], then: impl FnOnce(&Catalog, Io<'_>) -> Result<T, Failure>) -> Result<T, Failure> {
-    let clock = Arc::new(Still::default());
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(1));
-    let (files, cache) = (Memory::new(clock), Cache::new(0));
+    let (files, cache) = (Memory::from(clock), Cache::new(0));
     files.write(&Path::new(FOLDER).join(catalog_name(1)), bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
     let catalog = Catalog::open(io, Path::new(FOLDER), &layers(io, Path::new(FOLDER), &[1])?, &Catalog::default())?;
