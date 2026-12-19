@@ -7,7 +7,7 @@ Marks: ✅ met · 🟡 partly · ❌ not yet · ⛔ waits for the owner.
 
 ## 1. Progress
 
-16,300 lines of product code in thirteen crates, 1,700 in the test kit, 5,100 in the gate tool. What each area
+17,622 lines of product code in thirteen crates, 1,729 in the test kit, 5,410 in the gate tool. What each area
 does is described in the concept's own files; this section says how far each crate is from the gate of
 [AGENTS.md](../AGENTS.md).
 
@@ -18,33 +18,34 @@ Tests one test program that passes, Covered every line run by a test, Mutated an
 
 | Crate | Lines | Shape | Lint | Tests | Covered | Mutated | Attacked | Done |
 |---|---|---|---|---|---|---|---|---|
-| core | 1,677 | ✅ | ✅ | ✅ 148 | ✅ | 🟡 proven; the functions changed since are owed | ✅ twice | 92% |
-| proto | 242 | ✅ | ✅ | ✅ 27 | ✅ | 🟡 proven; two functions changed since | ❌ | 75% |
-| sched | 752 | ✅ | ✅ | ✅ 23 | ✅ | 🟡 8 survivors, all timing | 🟡 with the store, not attested | 83% |
-| store | 1,537 | ✅ | ✅ | ✅ 69 | ✅ | 🟡 6 survivors; what D4 and D5 changed is proven | 🟡 not attested | 83% |
-| index | 2,362 | ✅ | ✅ | ✅ 47 | ✅ | 🟡 what D4 and D5 changed | ❌ | 75% |
-| sync | 1,646 | ✅ | ✅ | ✅ 78 | ✅ | 🟡 what D4 and D5 changed; one survivor | ❌ | 75% |
-| search | 2,028 | ✅ | ✅ | ✅ 162 | ✅ | 🟡 23 of the 29 survivors of a full run are caught, 6 are argued equal and not yet listed; what D5 changed | ❌ | 75% |
-| engine | 1,733 | ✅ | ✅ | ✅ 82 | 🟡 all but six lines | ❌ | ❌ | 58% |
-| serve | 1,928 | ✅ | ✅ | ✅ 88 | 🟡 all but one line | ❌ | ❌ | 58% |
-| cli | 650 | ✅ | ✅ | ✅ 50 | 🟡 all but one line | ❌ | ❌ | 58% |
-| model | 310 | ❌ 8 | 🟡 3 | 🟡 37 pass, three programs | ❌ not measured | ❌ | ❌ | 17% |
+| core | 1,676 | ✅ | ✅ | ✅ 151 | ✅ | ✅ proven again with capped lints | ✅ twice | 100% |
+| proto | 242 | ✅ | ✅ | ✅ 28 | ✅ | ✅ proven again with capped lints | ❌ | 83% |
+| sched | 778 | ✅ | ✅ | ✅ 28 | ✅ | ✅ proven; one mutant listed (a lost wake-up's window) | 🟡 with the store, not attested | 92% |
+| store | 1,537 | ✅ | ✅ | ✅ 73 | ✅ | 🟡 94 functions owed: Linux-only code is not mutated on Windows (#254) | 🟡 not attested | 83% |
+| index | 2,374 | ✅ | ✅ | ✅ 70 | ✅ | ✅ proven; five mutants listed as equal | ❌ | 83% |
+| sync | 1,647 | ✅ | ✅ | ✅ 83 | ✅ | 🟡 what D4 and D5 changed; no ledger yet | ❌ | 75% |
+| search | 2,026 | ✅ | ✅ | ✅ 169 | ✅ | 🟡 the survivors of a full run are caught or listed; no ledger yet | ❌ | 75% |
+| engine | 1,776 | ✅ | ✅ | ✅ 89 | ✅ | ❌ | ❌ | 67% |
+| serve | 1,985 | ✅ | ✅ | ✅ 91 | 🟡 whole alone; not yet in the ratchet (#265) | ❌ | ❌ | 58% |
+| cli | 678 | ✅ | ✅ | ✅ 55 | ✅ | ❌ | ❌ | 67% |
+| model | 1,535 | ✅ | ✅ | ✅ 123 | ✅ | ❌ | ❌ | 67% |
 | encode | 420 | ❌ 16 | 🟡 6 | ❌ do not compile | ❌ | ❌ | ❌ | 8% |
-| infer | 838 | ❌ 22 | ❌ 38 | ❌ do not compile | ❌ | ❌ | ❌ | 0% |
-| test kit | 1,700 | ✅ | ✅ | ✅ 12 | | | | |
-| gate tool | 5,118 | ✅ | ✅ | ✅ 226 | ✅ | 🟡 whole before this week's additions, which are owed | 🟡 reviewed twice, the guard attacked | 83% |
+| infer | 948 | ❌ 22 | ❌ 38 | 🟡 the runtime's tests pass; the older programs do not compile | ❌ | ❌ | ❌ | 8% |
+| test kit | 1,729 | ✅ | ✅ | ✅ 15 | | | | |
+| gate tool | 5,410 | ✅ | ✅ | ✅ 239 | ✅ | 🟡 whole before this month's additions, which are owed | 🟡 reviewed twice, the guard attacked | 83% |
 
-The ratchet (`RATCHET` in `xtask/src/ratchet.rs`) holds core, proto, sched, store, index, sync, search and the
-gate tool: 749 tests, every line run. The full gate is red until every crate is clean; the bar a commit must pass
-is the ratchet. encode, infer and model wait for D1, which replaces most of them.
+The ratchet (`RATCHET` in `xtask/src/ratchet.rs`) holds core, proto, sched, store, index, sync, search, engine,
+cli, model and the gate tool, every line run; serve joins it once #265 is fixed. The full gate is red until every
+crate is clean; the bar a commit must pass is the ratchet. encode and infer wait for the worker on the runtime
+(milestone 2), which replaces most of them.
 
 **By step of section 6.** Estimates, not measurements.
 
 | Step | Done | Left |
 |---|---|---|
-| 1. Server and interface | 🟡 85% | Eight lines without a test; the defects of section 5; proofs |
-| 2. Tests and gate | 🟡 65% | encode, infer, model and the test kit to clean; proofs and attacks from sched upward; the proof steps in the bar |
-| 3. Runtime | 🟡 25% | The binding is decided and shown from Rust (section 4, D1): the worker, the package tool, the feed |
+| 1. Server and interface | 🟡 92% | Serve in the ratchet (#265); the defects of section 5; proofs |
+| 2. Tests and gate | 🟡 75% | encode and infer to clean; proofs of store, sync, search, engine, serve, cli; attacks; the proof steps in the bar |
+| 3. Runtime | 🟡 35% | ONNX Runtime is pinned and bound, sift writes ONNX graphs, and the package format is built; the routes, the packer, the worker on sessions, the feed |
 | 4. Ranking | 🟡 45% | The model through the runtime; the stage is tested on a fake ranker |
 | 5. A build that finishes | 🟡 60% | Its numbers at size |
 | 6. A search that scales | ❌ 5% | Everything but the block size |
@@ -74,7 +75,7 @@ In the order of what it costs the requirements.
 
 | | What | Measured or read in the code | Needs |
 |---|---|---|---|
-| 1 | The engine, the doors, the command line and the model worker are under no test | Section 1 | Step 2 |
+| 1 | The model worker is under no test, and serve is not yet measured in the ratchet | Section 1 | Step 2, #265 |
 | 2 | A first build at size is unproven: merges during a sync, streaming and reads by range ran on 320,000 records only | 4,100 segments at 135 million passages was the state before [M 8] | Step 5 |
 | 3 | The model runs at a quarter of what the GPU allows | 95,000 against 346,000-354,000 tokens/s on real text [M 6] | [engine.md](engine.md) 4 |
 | 4 | A search does work per row: every sign bit is scanned, 1,600 candidates per vector file are ranked by codes read one at a time, the filter is rebuilt per phrasing, whole word lists are read | 17 GB of sign bits [M 9]; fast only on small collections [M 7] | [storage.md](storage.md) 2, second table |
