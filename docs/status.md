@@ -1,6 +1,6 @@
 # Status
 
-What exists on 2026-12-18 on the branch `home-serve`, what is proven, where it falls short of [scope.md](scope.md), what has become redundant, and the order of
+What exists on 2026-12-19 on the branch `home-serve`, what is proven, where it falls short of [scope.md](scope.md), what has become redundant, and the order of
 work.
 
 ## 1. Built
@@ -18,7 +18,7 @@ About 13,900 lines in thirteen crates.
 | Model | Four model families read from their published folders; forward passes on candle for CUDA and CPUs; the worker over pipes and TCP; an encoder and a ranker as separate interfaces; a search ahead of bulk |
 | Engine | Home and configuration, one engine per home started by the first call and ended when idle, syncs in the background, model slots that free the GPU after five idle minutes, remote collections through a port, `status` |
 | Doors | The loopback door, HTTP with a status by kind of fault (400, 500, 502), MCP, a network door, the client with typed replies |
-| Proof | A reference scorer that word search must equal; fakes for clock, files and model; the gate of [AGENTS.md](../AGENTS.md): checks on the syntax tree (tuples, paths, module rings, names), rules for tests, no way around a check, approved dependencies, a ledger that owes mutation and attack for changed functions, a seal over its own files, a commit hook |
+| Proof | A reference scorer that word search must equal; fakes for clock, files and model; the gate of [AGENTS.md](../AGENTS.md): checks on the syntax tree (attributes from a list, paths resolved through their imports, shapes, the module hierarchy, names, waits and swallowed errors), rules for tests and their expectations, a schema for crate manifests, no configuration beside its own, approved and audited dependencies, a ledger that owes mutation and attack for changed functions, a seal over its own files, a guard for sub-agents, commit hooks that check what is staged and the message. Reviewed by an adversarial agent on 2026-12-19; its 22 findings are fixed but one left to the owner (section 5) |
 
 ## 2. Proven, and not
 
@@ -53,13 +53,16 @@ In the order of what it costs the requirements.
 | 12 | `OR` is read as nothing; quoted text is checked in at most 20,000 passages a segment; words count for a phrasing's first 64 | | O3 |
 | 13 | A sync holds 16 bytes in memory per path listed; `added` counts documents and `unchanged` counts files | Read in the code; seen in a run | Hardening |
 | 14 | The HTTP door and client, the JSON codecs and the MCP framing are written by hand (about 1,650 lines) | A review on 2026-12-18 | Decided by the owner on 2026-12-18: `hyper` with `tokio` for HTTP, `serde` derive for JSON; not yet changed |
-| 15 | The code does not meet the gate as fortified on 2026-12-18 | 95 tuples in signatures and fields, 9 functions past 10 paths, 5 module rings, 187 findings of the stricter lints; of the tests: 11 crates with several test programs, 86 weak assertions, 15 tests without one | Cleaned crate by crate by cheaper models, reviewed |
+| 15 | The code does not meet the gate as fortified on 2026-12-19 | 102 tuples, 62 errors turned into nothing and 7 waits without a deadline, 35 crate roots that hold code, 22 modules using one declared after them, 9 functions past 10 paths, 6 types past 10 methods, 7 participles, 2 crates testing with a higher layer, 266 findings of the arithmetic lint; of the tests: 13 crates with several test programs, 79 weak assertions, 15 tests without one, 12 that sleep or read the clock, 7 that set a home themselves, 13 hostile-input tests owed; no public interface recorded yet | Cleaned crate by crate by cheaper models, reviewed |
 
 ## 4. Redundant
 
+Removed once the runtime of [engine.md](engine.md) 4 runs in the worker, on the owner's word of 2026-12-19 (TensorRT
+was benchmarked before); nothing of it is removed earlier, since it is the only runtime until then.
+
 | What | Why |
 |---|---|
-| The forward passes in `infer` (about 850 lines), the tensor library, and the nine doubled crates and two licence exceptions it brought | If the first route of [engine.md](engine.md) 4 passes its test, one runtime runs every model on every device |
+| The forward passes in `infer` (about 850 lines) and the tensor library, with four of the nine crates `deny.toml` allows in two versions (`hashbrown`, `thiserror` and `thiserror-impl` 1, `cpufeatures` 0.2) and both licence exceptions (`libloading` under ISC, `foldhash` under Zlib) | One runtime runs every model on every device; the other five second versions come from the tokenizer, `rand` and `tempfile` and stay |
 | Reading a model's published folder with its module list | A model package replaces it |
 | Three of four model families | With packages, a family is data, not code |
 | The hand-fused kernels | A prototype outside the repository; left out [M 6] |
@@ -78,13 +81,18 @@ In the order of what it costs the requirements.
 - Anything at scale [M 12]; the agent test (O1).
 - Two things seen and not reproduced: gate timeouts while other heavy jobs ran, and a fresh server not answering
   for about 20 s while the model loaded.
+- For the owner: whether coverage counts regions as well as lines (the stable tooling measures regions, not
+  branches; it would owe a test for every error path, `?` included); and the hook setting that runs the guard for
+  every tool from its sealed copy, which the session could not change itself.
+- 92 dependency versions are recorded as exempt from audit (`supply-chain/`), most of them the tensor library, its
+  CUDA bindings and generated Windows bindings.
 
 ## 6. Order of work
 
 | Step | Delivers | State | Done when |
 |---|---|---|---|
 | 1. Server and interface | The engine started by the first call; the model off the GPU when idle; the additions of [interface.md](interface.md) 1 | Built; tests owed | A second caller finds the model loaded; a survey of 40 hits fits 4,000 characters; the GPU's memory is free five minutes after the last call |
-| 2. Tests and gate | The tests of section 5, written by cheaper models and reviewed | Not begun: on the owner's word | The gate is green and the tree is committed by concern |
+| 2. Tests and gate | The tests of section 5, written by cheaper models and reviewed | The gate is fortified and reviewed; the tests are not begun | The gate is green and the tree is committed by concern |
 | 3. Runtime | The binding test; TensorRT in the worker for the embedding and the ranking model; the package tool; the feed | Not built | A sync on real text reaches 344,000 tokens/s, 95% of the model alone; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record |
 | 4. Ranking | The ranking stage after fusion, with Horizon multilingual-reranker-base at 20 passages a phrasing [M 13] | Stage built; the model waits for the runtime | Fused nDCG@10 on the 12 sets rises as the screen measured, inside the time it measured |
 | 5. A build that finishes | [storage.md](storage.md) 2, first table | Built; unproven at size | The numbers of that table; a sync of 10 million public abstracts ends with under 64 segments and under 4 GB of memory besides the cache |
