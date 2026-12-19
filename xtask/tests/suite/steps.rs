@@ -239,10 +239,10 @@ fn the_linux_step_runs_in_wsl_from_a_windows_drive_and_passes_on_a_linux_host() 
     assert_eq!(mounted(std::path::Path::new("relative/folder")), None);
     assert_eq!(mounted(std::path::Path::new("AB:/work")), None);
     let folder = tempdir()?;
-    let here = |host, program| heard(|say| on_linux(&Linux { root: folder.path(), host, program }, say));
+    let here = |host, program| heard(|say| on_linux(&Linux { root: folder.path(), host, program, runtime: None }, say));
     assert_eq!(here("linux", "wsl"), pass(&[NATIVE]));
     let relative = |say: &mut dyn FnMut(&str)| {
-        on_linux(&Linux { root: std::path::Path::new("relative"), host: "windows", program: "wsl" }, say)
+        on_linux(&Linux { root: std::path::Path::new("relative"), host: "windows", program: "wsl", runtime: None }, say)
     };
     assert_eq!(heard(relative), fail(&[UNMOUNTED]));
     let step = Step { name: "linux", check: Check::Linux("no-such-program-for-the-gate") };
@@ -253,6 +253,15 @@ fn the_linux_step_runs_in_wsl_from_a_windows_drive_and_passes_on_a_linux_host() 
     assert!(!absent.green);
     assert!(absent.said.first().is_some_and(|said| said.starts_with("no-such-program-for-the-gate did not start: ")));
     Ok(())
+}
+
+#[test]
+fn the_linux_step_hands_the_runtime_of_wsl_to_its_tests_and_names_none_without_one() {
+    use xtask::linux::settled;
+    let plain = "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='/mnt/q/work' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER=";
+    assert_eq!(settled("/mnt/q/work", None), plain);
+    let named = format!("{plain} ORT_DYLIB_PATH='/mnt/q/runtime/libexample.so'");
+    assert_eq!(settled("/mnt/q/work", Some("/mnt/q/runtime/libexample.so")), named);
 }
 
 #[test]
