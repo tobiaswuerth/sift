@@ -326,8 +326,17 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
         let files = Arc::new(kit.files.faults.restarted());
         let dying = kit.again(&files)?;
         files.faults.crash_at(crash);
-        let failed = reason(dying.sync());
-        assert!(failed.ends_with("the process crashed"), "crash {crash}: {failed}");
+        let ended = dying.sync();
+        if files.faults.crashed() {
+            let failed = reason(ended);
+            assert!(failed.ends_with("the process crashed"), "crash {crash}: {failed}");
+        } else {
+            assert_eq!(
+                ended.map(|report| report.failures).ok(),
+                Some(0),
+                "crash {crash}: a sync that met no crash ends whole"
+            );
+        }
         drop(dying);
         let after = kit.again(&Arc::new(files.faults.restarted()))?;
         after.sync()?;

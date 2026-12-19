@@ -107,7 +107,10 @@ fn eight_unencoded_segments_merge_in_the_sync_without_vectors_and_can_be_encoded
 #[test]
 fn a_store_encoded_only_in_part_merges_in_the_next_sync_without_losing_a_vector() -> Tested {
     let kit = Kit::new()?;
-    put(&kit, 0, 400);
+    let filler = "word ".repeat(60);
+    for number in 0..400 {
+        kit.tree.put(&format!("docs/d{number:03}.txt"), &format!("ferry {} cargo {filler}", tag(number)));
+    }
     kit.sync()?;
     let failing: Arc<dyn Encoder> =
         Arc::new(Fake::with("model", Manner { failing_from: Some(1), ..Manner::default() }));
