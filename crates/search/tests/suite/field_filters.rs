@@ -306,3 +306,10 @@ fn only_values_of_digits_and_date_marks_that_are_long_enough_make_a_date_field()
     assert_eq!(kinds, [("author", "text"), ("mark", "text"), ("short", "text"), ("when", "date")]);
     Ok(())
 }
+
+#[test]
+fn an_ignorable_mark_before_a_space_does_not_keep_a_value_from_its_field() -> Tested {
+    let kit = gulls()?;
+    assert_eq!(passing(&kit, "type = \"\u{200b} note\"")?, ["a.md"]);
+    Ok(())
+}

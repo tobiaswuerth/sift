@@ -149,3 +149,24 @@ fn a_deadline_passing_while_hits_are_assembled_leaves_the_rest_as_pointers_witho
     assert_eq!(shapes, pinned, "a search that reads the clock more or less often moves these budgets: {all:?}");
     Ok(())
 }
+
+fn first_whole(all: &[(u64, Answer)]) -> Option<u64> {
+    all.iter().find(|(_, answer)| answer.partial.is_none()).map(|(budget, _)| *budget)
+}
+
+#[test]
+fn a_hit_with_room_for_its_pointer_alone_is_read_as_cheaply_as_in_the_compact_form() -> Tested {
+    let ticking = Arc::new(Ticking::default());
+    let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
+    kit.tree.put("0.md", "# Zebra\n\nstripes of herd");
+    kit.sync()?;
+    let pointer = kit.search("zebra", 4000)?.hits.first().map_or_default(|hit| hit.at.len());
+    let request = Request::one("zebra", pointer);
+    let compact = Request { compact: true, ..request.clone() };
+    let whole = sweep(&kit, &ticking, &request, &Learned::default(), 0..400)?;
+    let bare = sweep(&kit, &ticking, &compact, &Learned::default(), 0..400)?;
+    let left_out = |all: &[(u64, Answer)]| all.last().map(|(_, answer)| answer.left_out.len());
+    assert_eq!((left_out(&whole), left_out(&bare)), (Some(1), Some(1)));
+    assert_eq!(first_whole(&whole), first_whole(&bare));
+    Ok(())
+}
