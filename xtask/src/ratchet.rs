@@ -25,9 +25,3 @@ pub fn concerns(fault: &str, ratchet: &[&str]) -> bool {
 pub fn faults(root: &Path, ratchet: &[&str]) -> Vec<String> {
     crate::structure::faults(root).into_iter().filter(|fault| concerns(fault, ratchet)).collect()
 }
-
-#[must_use]
-pub fn selected(head: &[&str], ratchet: &[&str]) -> Vec<String> {
-    let chosen = ratchet.iter().flat_map(|package| ["--package".to_owned(), name(package)]);
-    head.iter().map(|word| (*word).to_owned()).chain(chosen).collect()
-}

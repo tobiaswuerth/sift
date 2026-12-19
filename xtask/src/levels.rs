@@ -234,11 +234,9 @@ fn exports(tree: &Tree, at: &[String]) -> BTreeMap<String, String> {
     let Some(module) = tree.get(at) else { return found };
     for imported in module.imported.iter().filter(|imported| !imported.alias.is_empty()) {
         let Some(target) = absolute(&imported.path, at, tree) else { continue };
-        if target.len() > at.len().saturating_add(1) && target.starts_with(at) {
-            let child = target.get(at.len()).cloned().unwrap_or_default();
-            if module.children.contains(&child) {
-                found.insert(imported.alias.clone(), child);
-            }
+        let Some([child, ..]) = target.strip_prefix(at) else { continue };
+        if module.children.contains(child) {
+            found.insert(imported.alias.clone(), child.clone());
         }
     }
     found

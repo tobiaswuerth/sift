@@ -82,3 +82,43 @@ fn a_function_that_repeats_another_under_other_names_is_named_and_short_or_trait
     assert_eq!(duplicates::twins(&trees.parsed), [twin]);
     assert_eq!(duplicates::LEAST_STATEMENTS, 3);
 }
+
+fn walked(keywords: [&str; 3], operators: [&str; 2], spacer: &str) -> String {
+    let [first, second, last] = keywords;
+    let [less, more] = operators;
+    format!(
+        "fn walked() {{
+    let first = load(one);
+    {first} first {more} 2 {{
+        store(first, 10);
+    }}{spacer}
+    let second = load(two);
+    {second} second {less} 3 {{
+        shift(second, 20);
+    }}
+    let third = load(three);
+    {last} third;
+}}
+"
+    )
+}
+
+#[test]
+fn keywords_numbers_and_operators_tell_code_apart_and_blank_use_and_attribute_lines_do_not() {
+    let keywords = ["if", "while", "return"];
+    let operators = ["<", ">"];
+    let plain = walked(keywords, operators, "");
+    let sources = [
+        source("crates/one/src/a.rs", &plain),
+        source("crates/one/src/b.rs", &plain),
+        source("crates/one/src/c.rs", &walked(["while", "if", "return"], operators, "")),
+        source("crates/one/src/d.rs", &walked(keywords, [">", "<"], "")),
+        source("crates/one/src/f.rs", &walked(keywords, operators, "\n\n    use std::fmt;\n    #[inline]")),
+    ];
+    let advice = "move the shared logic into one function";
+    let expected = [
+        format!("crates/one/src/b.rs:1 repeats crates/one/src/a.rs:1: {advice}"),
+        format!("crates/one/src/f.rs:1 repeats crates/one/src/a.rs:1: {advice}"),
+    ];
+    assert_eq!(duplicates::faults(&sources), expected);
+}

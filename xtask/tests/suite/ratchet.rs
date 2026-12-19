@@ -8,8 +8,6 @@ fn a_package_is_named_by_its_folder_and_its_cargo_name() {
     assert_eq!(ratchet::name("crates/core"), "sift-core");
     assert_eq!(ratchet::name("xtask"), "xtask");
     assert_eq!(RATCHET, ["xtask"]);
-    let selected = ratchet::selected(&["clippy", "--locked"], &["xtask", "crates/core"]);
-    assert_eq!(selected, ["clippy", "--locked", "--package", "xtask", "--package", "sift-core"]);
 }
 
 #[test]

@@ -43,3 +43,17 @@ fn a_registered_surface_owes_its_named_test_while_its_package_exists() {
     assert_eq!(SURFACES.len(), 13);
     assert!(SURFACES.iter().all(|surface| surface.test.starts_with("hostile_")));
 }
+
+#[test]
+fn a_surface_test_counts_only_among_the_tests_of_its_own_package() {
+    let registry = [Surface { package: "crates/six", test: "hostile_rows_are_refused", reads: "rows" }];
+    let test = "#[test]\nfn hostile_rows_are_refused() { let mut drawn = Seeded::new(7); assert_eq!(read(&drawn.bytes(9)), Ok(())); }";
+    let sources = [
+        source("crates/six/src/lib.rs", test),
+        source("crates/seven/tests/suite/main.rs", test),
+        source("crates/sixty/tests/suite/main.rs", test),
+    ];
+    let trees = xtask::syntax::parse(&sources);
+    let owed = format!("crates/six: no test `hostile_rows_are_refused` feeds hostile input to rows: {OWED}");
+    assert_eq!(surfaces::faults(&trees.parsed, &registry), [owed]);
+}

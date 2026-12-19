@@ -177,3 +177,13 @@ fn a_root_without_a_drive_letter_and_git_without_a_command_are_read_as_well() {
     assert_eq!(refused("git --version"), None);
     assert_eq!(refused("git"), None);
 }
+
+#[test]
+fn reading_or_standing_in_the_gate_is_free_and_a_stream_of_a_gate_file_is_held_like_the_file() {
+    assert_eq!(shell("echo x > proof/seal:hidden"), Some(gate("proof")));
+    for command in
+        ["cat proof/seal > copy.txt", "cd proof && ls", "cat /proof/seal", "echo x > C:/elsewhere/proof/seal"]
+    {
+        assert_eq!(shell(command), None, "{command}");
+    }
+}

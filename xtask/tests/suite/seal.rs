@@ -189,3 +189,20 @@ fn a_stamp_that_cannot_be_written_is_an_error() -> Tested {
     assert_eq!(seal::stamp(folder.path()).map_err(|error| error.kind()), Err(ErrorKind::AlreadyExists));
     Ok(())
 }
+
+#[test]
+fn a_tracked_gate_file_deleted_from_the_tree_is_gone_and_a_line_that_holds_no_hash_is_ignored() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    crate::repository(root)?;
+    gate_files(root)?;
+    xtask::files::git(root, &["add", "--all"])?;
+    seal::seal(root)?;
+    let mut sealed = fs::read_to_string(root.join(seal::SEAL))?;
+    sealed.push_str("cafe xtask/src/gone.rs\n");
+    fs::write(root.join(seal::SEAL), sealed)?;
+    assert_eq!(seal::faults(root), Vec::<String>::new());
+    fs::remove_file(root.join("AGENTS.md"))?;
+    assert_eq!(seal::faults(root), [format!("AGENTS.md was sealed and is gone: {ADVICE}")]);
+    Ok(())
+}

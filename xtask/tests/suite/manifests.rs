@@ -83,3 +83,14 @@ fn a_workspace_without_crates_has_no_manifest_to_check_and_an_unreadable_one_is_
     assert_eq!(structured.get(1), Some(&format!("the crates' manifests cannot be read: {why}")));
     Ok(())
 }
+
+#[test]
+fn a_shared_dependency_with_a_key_of_its_own_is_named() {
+    let manifest = format!(
+        "{HEAD}\n[dependencies]\nsift-core = {{ workspace = true, path = \"../core\" }}\nserde = {{ workspace = true, default-features = false }}\n\n[lints]\nworkspace = true\n"
+    );
+    assert_eq!(
+        manifests::manifest_faults(ONE, &manifest),
+        [of("dependencies.serde", SHARED), of("dependencies.sift-core", SHARED)]
+    );
+}

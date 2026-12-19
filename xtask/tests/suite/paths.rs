@@ -53,3 +53,10 @@ fn the_arguments_of_a_macro_are_read_as_expressions_where_they_parse() {
         ["format!", "crate::later::last", "matches!", "std::env::var", "Ok", "matches!", "crate::first::one"]
     );
 }
+
+#[test]
+fn a_format_string_captures_only_names_that_start_with_a_letter_or_underscore() {
+    let open = '{';
+    let text = format!("{open}0}} {open}{open}kept}}}} {open}_hidden:>4}} x{open}tail}} {open}}} {open}9lives}}");
+    assert_eq!(paths::captured(&text), ["_hidden", "tail"]);
+}

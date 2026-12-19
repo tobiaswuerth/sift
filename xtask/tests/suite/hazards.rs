@@ -111,3 +111,11 @@ fn f(read: Result<u8, Failure>) {
         ]
     );
 }
+
+#[test]
+fn a_let_else_that_keeps_an_option_or_binds_the_error_swallows_nothing() {
+    let code = "fn f(maybe: Option<u8>, read: Result<u8, Failure>) -> u8 {\n    let Some(found) = maybe else { return 0 };\n    let Err(error) = read else { return found };\n    error.code()\n}\n";
+    let sources = [source("crates/one/src/a.rs", code)];
+    let trees = xtask::syntax::parse(&sources);
+    assert_eq!(hazards::faults(&trees.parsed, &[]), Vec::<String>::new());
+}

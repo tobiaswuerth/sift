@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use std::io::Read;
+use std::io::{Read, Write};
 
 use crate::steps::{Gate, Step};
 use crate::syntax::Parsed;
@@ -118,6 +118,13 @@ fn proving(words: &[&str], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
 
 pub const SUCCESS: u8 = 0;
 pub const FAILURE: u8 = 1;
+
+#[must_use]
+pub fn spoken(arguments: &[String], root: &Path, input: &mut dyn Read, out: &mut dyn Write) -> u8 {
+    let mut unsaid = false;
+    let code = exit(arguments, root, input, &mut |text| unsaid |= writeln!(out, "{text}").is_err());
+    if unsaid && code == SUCCESS { FAILURE } else { code }
+}
 
 #[must_use]
 pub fn guarded(root: &Path, input: &mut dyn Read, say: &mut dyn FnMut(&str)) -> u8 {

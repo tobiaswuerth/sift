@@ -117,11 +117,7 @@ fn words(spoken: &str) -> Vec<&str> {
 }
 
 fn mentioned(word: &str) -> Option<&'static str> {
-    let relative = plain(Path::new(word.trim_start_matches("./")));
-    if relative.starts_with('/') || relative.contains(':') {
-        return None;
-    }
-    inside(&relative)
+    inside(&plain(Path::new(word.trim_start_matches("./"))))
 }
 
 enum Git<'w> {

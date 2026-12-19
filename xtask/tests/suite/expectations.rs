@@ -99,3 +99,18 @@ fn helpers_fakes_conditions_modules_golden_folders_and_vanished_tests_are_all_he
     assert_eq!(vanished.first(), Some(&moved("crates/one", "golden/inner/shape.txt")));
     Ok(())
 }
+
+#[test]
+fn functions_of_one_name_in_one_file_are_signed_apart() -> Tested {
+    let folder = tempdir()?;
+    let tests = "#[cfg(windows)]\n#[test]\nfn works() { assert_eq!(1, 1); }\n#[cfg(unix)]\n#[test]\nfn works() { assert_eq!(2, 2); }\n";
+    let signed = [source("crates/one/tests/suite/main.rs", tests)];
+    let first = xtask::syntax::parse(&signed);
+    assert_eq!(expectations::sign(folder.path(), &first.parsed)?, 2);
+    let changed = tests.replacen("assert_eq!(1, 1)", "assert_eq!(1, 3)", 1);
+    let edited = [source("crates/one/tests/suite/main.rs", &changed)];
+    let later = xtask::syntax::parse(&edited);
+    let moved = format!("crates/one: tests/suite/main.rs::works: {MOVED}");
+    assert_eq!(expectations::faults(folder.path(), &later.parsed)?, [moved]);
+    Ok(())
+}

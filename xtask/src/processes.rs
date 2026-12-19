@@ -3,6 +3,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
 
+use crate::ratchet;
+
 pub const GUARD_HOME: &str = "target/guard-home";
 const UNGUARDED: &str = "a test used the home of the environment: give each test a temporary home of its own";
 
@@ -10,6 +12,14 @@ pub struct Run {
     pub program: &'static str,
     pub arguments: &'static [&'static str],
     pub environment: &'static [EnvPair],
+    pub packages: &'static [&'static str],
+}
+
+impl Run {
+    #[must_use]
+    pub const fn plain(program: &'static str, arguments: &'static [&'static str]) -> Self {
+        Self { program, arguments, environment: &[], packages: &[] }
+    }
 }
 
 pub struct EnvPair {
@@ -44,6 +54,7 @@ pub fn command(run: &Run, root: &Path) -> Command {
     let mut command = Command::new(run.program);
     command.envs(CLEARED.iter().map(|name| (name, ""))).env("CLIPPY_CONF_DIR", root);
     command.args(run.arguments).envs(run.environment.iter().map(|pair| (pair.name, pair.value)));
+    command.args(run.packages.iter().flat_map(|package| ["--package".to_owned(), ratchet::name(package)]));
     command
 }
 

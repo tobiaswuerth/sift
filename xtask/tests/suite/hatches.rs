@@ -82,3 +82,12 @@ fn a_function_under_two_conditions_is_named() {
     let expected = named(path, &[(3, "nowhere", xtask::hatches::STACKED), (9, "Held::never", xtask::hatches::STACKED)]);
     assert_eq!(parsed_faults(&[source(path, text)], hatches::faults), expected);
 }
+
+#[test]
+fn the_cfg_macro_is_held_to_the_platforms_like_the_attribute() {
+    let path = "crates/one/src/a.rs";
+    let text =
+        "fn f() -> bool {\n    cfg!(windows) || cfg!(not(unix))\n}\nfn g() -> bool {\n    cfg!(feature = \"fast\")\n}";
+    let sources = [source(path, text)];
+    assert_eq!(parsed_faults(&sources, hatches::faults), named(path, &[(5, "cfg!", CONDITION)]));
+}

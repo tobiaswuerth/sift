@@ -12,7 +12,7 @@ const NO_ENVIRONMENT: &[EnvPair] = &[];
 const BROKEN_TOOLCHAIN: &[EnvPair] = &[EnvPair { name: "RUSTUP_TOOLCHAIN", value: "no-such-toolchain-for-the-gate" }];
 
 const fn cargo(arguments: &'static [&'static str], environment: &'static [EnvPair]) -> Run {
-    Run { program: "cargo", arguments, environment }
+    Run { program: "cargo", arguments, environment, packages: &[] }
 }
 
 fn passed(step: &Step, root: &std::path::Path) -> Heard {
@@ -41,7 +41,8 @@ fn the_environment_of_a_step_reaches_its_program() -> Tested {
 #[test]
 fn a_program_that_does_not_start_is_named_with_the_reason() -> Tested {
     let folder = tempdir()?;
-    let run = Run { program: "no-such-program-for-the-gate", arguments: &[], environment: NO_ENVIRONMENT };
+    let run =
+        Run { program: "no-such-program-for-the-gate", arguments: &[], environment: NO_ENVIRONMENT, packages: &[] };
     let why = failure(Command::new(run.program).status());
     let step = Step { name: "absent", check: Check::Command(run) };
     let said = format!("no-such-program-for-the-gate did not start: {why}");
@@ -56,6 +57,7 @@ fn a_test_step_fails_when_a_test_used_the_home_of_the_environment() -> Tested {
         program: "cargo",
         arguments: &["new", "--lib", "--vcs", "none", "--quiet", GUARD_HOME],
         environment: NO_ENVIRONMENT,
+        packages: &[],
     };
     let step = Step { name: "tests", check: Check::Tests(made) };
     let said = "a test used the home of the environment: give each test a temporary home of its own";
@@ -183,6 +185,8 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "sealed",
             "tools",
             "ratchet",
+            "ratchet-lint",
+            "ratchet-tests",
             "dependencies",
             "vet",
             "unused",
@@ -209,7 +213,7 @@ fn the_steps_of_tools_private_words_and_the_ratchet_report_through_the_gate() ->
     assert!(unversioned.first().is_some_and(|fault| fault.starts_with(xtask::private::UNVERSIONED)));
     let shown: Vec<&str> = unversioned.iter().map(String::as_str).collect();
     assert_eq!(passed(&private, root), fail(&shown));
-    let ratchet = Step { name: "ratchet", check: Check::Ratchet };
+    let ratchet = Step { name: "ratchet", check: Check::Told(Told::Ratchet) };
     let unread =
         format!("the sources under {} cannot be read: {}", root.display(), failure(xtask::sources::read(root)));
     assert_eq!(passed(&ratchet, root), fail(&[unread.as_str()]));
@@ -245,6 +249,7 @@ fn every_command_runs_without_inherited_rustflags_or_wrappers_and_with_the_gates
         program: "cargo",
         arguments: &["clippy"],
         environment: &[xtask::processes::EnvPair { name: "SIFT_EXTRA", value: "kept" }],
+        packages: &[],
     };
     let root = std::path::Path::new("/fictional/root");
     let built = xtask::processes::command(&run, root);
@@ -269,4 +274,36 @@ fn every_command_runs_without_inherited_rustflags_or_wrappers_and_with_the_gates
             "SIFT_EXTRA=kept".to_owned(),
         ]
     );
+}
+
+#[test]
+fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
+    let ratcheted: Vec<&[&str]> = BAR
+        .iter()
+        .filter_map(|step| match &step.check {
+            Check::Command(run) | Check::Tests(run) => Some(run.packages),
+            Check::Told(_) | Check::Linux(_) | Check::Mutants | Check::Attack => None,
+        })
+        .filter(|packages| !packages.is_empty())
+        .collect();
+    assert_eq!(ratcheted, [xtask::ratchet::RATCHET, xtask::ratchet::RATCHET]);
+    let run = Run {
+        program: "cargo",
+        arguments: &["clippy", "--locked"],
+        environment: &[],
+        packages: &["xtask", "crates/core"],
+    };
+    let built = xtask::processes::command(&run, std::path::Path::new("/fictional/root"));
+    let arguments: Vec<String> = built.get_args().map(|argument| argument.to_string_lossy().into_owned()).collect();
+    assert_eq!(arguments, ["clippy", "--locked", "--package", "xtask", "--package", "sift-core"]);
+}
+
+#[test]
+fn a_plain_run_sets_no_variable_and_covers_the_whole_workspace() {
+    let run = Run::plain("cargo-machete", &["--skip-target-dir"]);
+    let built = xtask::processes::command(&run, std::path::Path::new("/fictional/root"));
+    let arguments: Vec<String> = built.get_args().map(|argument| argument.to_string_lossy().into_owned()).collect();
+    assert_eq!(built.get_program(), "cargo-machete");
+    assert_eq!(arguments, ["--skip-target-dir"]);
+    assert!(run.environment.is_empty() && run.packages.is_empty());
 }

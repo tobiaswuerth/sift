@@ -77,3 +77,20 @@ fn every_source_is_scanned_on_its_own_and_empty_ones_are_clean() {
     expected.extend(named("crates/one/src/d.rs", &[1]));
     assert_eq!(comments::faults(&sources), expected);
 }
+
+#[test]
+fn a_block_comment_ends_only_at_its_closing_mark_and_a_quote_inside_a_literal_opens_nothing() {
+    let path = "crates/one/src/a.rs";
+    let code = [
+        "fn f() {",
+        "    let star = 1; /* a block",
+        "     * whose lines start with a star",
+        "     */ let after = 2;",
+        "    let quote = '\\\"'// why",
+        "    let raw = cr\"\\\"; // why",
+        "    let bytes = br\"\\\"; // why",
+        "    let fine = 3;",
+        "}",
+    ];
+    assert_eq!(lines_flagged(path, &code), named(path, &[2, 3, 4, 5, 6, 7]));
+}

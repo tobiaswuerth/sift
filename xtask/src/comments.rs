@@ -99,12 +99,8 @@ impl Scanner {
     }
 
     fn opened_raw(&mut self, line: &[char], place: usize) -> usize {
-        let named = place
-            .checked_sub(1)
-            .and_then(|before| line.get(before))
-            .is_some_and(|before| (before.is_alphanumeric() || *before == '_') && *before != 'b');
         let hashes = line.iter().skip(place.saturating_add(1)).take_while(|letter| **letter == '#').count();
-        if !named && line.get(place.saturating_add(1).saturating_add(hashes)) == Some(&'"') {
+        if line.get(place.saturating_add(1).saturating_add(hashes)) == Some(&'"') {
             self.within = Within::Raw(hashes);
             return place.saturating_add(2).saturating_add(hashes);
         }

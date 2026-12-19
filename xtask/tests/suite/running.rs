@@ -9,8 +9,9 @@ use xtask::steps::{Check, Gate, Step, Told};
 
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
-const VERSION: Run = Run { program: "cargo", arguments: &["--version"], environment: &[] };
-const UNKNOWN: Run = Run { program: "cargo", arguments: &["no-such-subcommand-for-the-gate"], environment: &[] };
+const VERSION: Run = Run { program: "cargo", arguments: &["--version"], environment: &[], packages: &[] };
+const UNKNOWN: Run =
+    Run { program: "cargo", arguments: &["no-such-subcommand-for-the-gate"], environment: &[], packages: &[] };
 
 fn arguments(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
@@ -238,5 +239,35 @@ fn the_message_command_reads_the_commit_message_for_private_words() -> Tested {
         ran(&["message", &shown], root, &[]),
         fail(&[format!("the commit message {shown} cannot be read: {why}").as_str()])
     );
+    Ok(())
+}
+
+struct ClosedOutput;
+
+impl std::io::Write for ClosedOutput {
+    fn write(&mut self, _bytes: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("the output is closed"))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_command_that_succeeds_fails_when_what_it_says_cannot_be_written() -> Tested {
+    use xtask::commands::{FAILURE, SUCCESS, spoken};
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "crates/one/src/lib.rs", "pub fn f() {}")?;
+    put(root, "xtask/src/lib.rs", "pub fn g() {}")?;
+    let debt = arguments(&["debt"]);
+    let mut written = Vec::new();
+    assert_eq!(spoken(&debt, root, &mut &b""[..], &mut written), SUCCESS);
+    assert!(String::from_utf8_lossy(&written).starts_with("crates/one "));
+    assert_eq!(spoken(&debt, root, &mut &b""[..], &mut ClosedOutput), FAILURE);
+    assert_eq!(spoken(&arguments(&["guard"]), root, &mut &b"{}"[..], &mut ClosedOutput), SUCCESS);
+    let refused = r#"{"agent_id":"a","tool_name":"Write","tool_input":{"file_path":"xtask/src/a.rs"}}"#;
+    assert_eq!(spoken(&arguments(&["guard"]), root, &mut refused.as_bytes(), &mut ClosedOutput), xtask::guard::BLOCKED);
     Ok(())
 }

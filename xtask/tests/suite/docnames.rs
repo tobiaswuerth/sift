@@ -43,3 +43,16 @@ fn a_repository_without_docs_checks_its_root_documents_only() -> Tested {
     assert_eq!(docnames::faults(folder.path(), &trees.parsed), [format!("AGENTS.md:1: `Absent` {UNNAMED}")]);
     Ok(())
 }
+
+#[test]
+fn a_root_file_or_document_in_backticks_is_a_path_that_must_exist() -> Tested {
+    let folder = tempdir()?;
+    put(folder.path(), "deny.toml", "")?;
+    put(folder.path(), "AGENTS.md", "`deny.toml`, `AGENTS.md`, `rustfmt.toml` and `README.md`")?;
+    let trees = xtask::syntax::parse(&[]);
+    assert_eq!(
+        docnames::faults(folder.path(), &trees.parsed),
+        [format!("AGENTS.md:1: `rustfmt.toml` {UNNAMED}"), format!("AGENTS.md:1: `README.md` {UNNAMED}")]
+    );
+    Ok(())
+}

@@ -37,7 +37,7 @@ fn within(path: &str, top: &str) -> bool {
 
 fn hashes(root: &Path, paths: &[String]) -> io::Result<BTreeMap<String, u64>> {
     let mut found = BTreeMap::new();
-    for path in paths.iter().filter(|path| *path != SEAL && root.join(path).is_file()) {
+    for path in paths.iter().filter(|path| root.join(path).is_file()) {
         found.insert(path.clone(), hashed(&fs::read(root.join(path))?));
     }
     Ok(found)

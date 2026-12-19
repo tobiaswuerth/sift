@@ -151,3 +151,19 @@ fn a_macro_argument_counts_as_a_use_and_an_inline_module_is_held_by_its_root() {
     ];
     assert_eq!(faults_of(&files), [format!("{ONE}:3: inner: {THIN}"), later(ONE, "a", "later")]);
 }
+
+#[test]
+fn a_sibling_reached_through_a_re_export_of_an_item_or_a_module_is_read() {
+    let files = |root: &'static str, user: &'static str| {
+        [
+            (ONE, root),
+            ("crates/one/src/a.rs", user),
+            ("crates/one/src/b.rs", "pub fn g() {}"),
+            ("crates/one/src/c.rs", ""),
+        ]
+    };
+    let item = files("mod a;\nmod b;\nmod c;\npub use self::b::g;", "fn f() { crate::g(); }");
+    assert_eq!(faults_of(&item), [later(ONE, "a", "b")]);
+    let module = files("mod a;\nmod b;\nmod c;\npub use b as second;", "use super::second::g;");
+    assert_eq!(faults_of(&module), [later(ONE, "a", "b")]);
+}

@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::process::Command;
 
 use crate::linux::{Linux, on_linux};
 use crate::processes::{EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
@@ -13,6 +12,7 @@ pub enum Told {
     Tools,
     Private,
     Staged,
+    Ratchet,
 }
 
 impl Told {
@@ -24,6 +24,7 @@ impl Told {
             Self::Tools => tools::faults(tools::PINNED),
             Self::Private => private::faults(root),
             Self::Staged => staged::faults(root),
+            Self::Ratchet => ratchet::faults(root, ratchet::RATCHET),
         }
     }
 }
@@ -32,7 +33,6 @@ pub enum Check {
     Command(Run),
     Tests(Run),
     Told(Told),
-    Ratchet,
     Linux(&'static str),
     Mutants,
     Attack,
@@ -48,22 +48,12 @@ pub struct Gate<'a> {
     pub bar: &'a [Step],
 }
 
-fn ratcheted(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    let structured = told(&ratchet::faults(root, ratchet::RATCHET), say);
-    let mut lint = Command::new("cargo");
-    lint.args(ratchet::selected(&["clippy", "--locked", "--all-targets"], ratchet::RATCHET));
-    let mut tests = Command::new("cargo");
-    tests.args(ratchet::selected(TESTS, ratchet::RATCHET));
-    structured && ran(&mut lint, root, say) && guarded(&mut tests, root, say)
-}
-
 impl Step {
     pub fn passed(&self, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         match &self.check {
             Check::Command(run) => ran(&mut command(run, root), root, say),
             Check::Tests(run) => guarded(&mut command(run, root), root, say),
             Check::Told(check) => told(&check.faults(root), say),
-            Check::Ratchet => ratcheted(root, say),
             Check::Linux(program) => on_linux(&Linux { root, host: std::env::consts::OS, program }, say),
             Check::Mutants => proof::mutants(&Tool { root, mutate: &proof::cargo_mutants }, say),
             Check::Attack => proof::attack(root, say),
@@ -77,49 +67,24 @@ const PACKAGE: &[&str] =
     &["install", "--path", "crates/cli", "--locked", "--root", "target/package", "--force", "--quiet"];
 const PACKAGED: &[&str] = &["nextest", "run", "--package", "sift-cli", "--locked", "smoke"];
 
-const FORMAT_STEP: Step = Step {
-    name: "format",
-    check: Check::Command(Run { program: "cargo", arguments: &["fmt", "--all", "--check"], environment: PLAIN }),
-};
+const FORMAT_STEP: Step =
+    Step { name: "format", check: Check::Command(Run::plain("cargo", &["fmt", "--all", "--check"])) };
 const SEALED_STEP: Step = Step { name: "sealed", check: Check::Told(Told::Sealed) };
 const TOOLS_STEP: Step = Step { name: "tools", check: Check::Told(Told::Tools) };
-const DEPENDENCIES_STEP: Step = Step {
-    name: "dependencies",
-    check: Check::Command(Run { program: "cargo", arguments: &["deny", "check"], environment: PLAIN }),
-};
-const VET_STEP: Step = Step {
-    name: "vet",
-    check: Check::Command(Run { program: "cargo", arguments: &["vet", "--locked"], environment: PLAIN }),
-};
-const UNUSED_STEP: Step = Step {
-    name: "unused",
-    check: Check::Command(Run { program: "cargo-machete", arguments: &["--skip-target-dir"], environment: PLAIN }),
-};
-const SECRETS_STEP: Step = Step {
-    name: "secrets",
-    check: Check::Command(Run {
-        program: "gitleaks",
-        arguments: &["dir", ".", "--no-banner", "--redact"],
-        environment: PLAIN,
-    }),
-};
-const HISTORY_STEP: Step = Step {
-    name: "history",
-    check: Check::Command(Run {
-        program: "gitleaks",
-        arguments: &["git", ".", "--no-banner", "--redact"],
-        environment: PLAIN,
-    }),
-};
+const DEPENDENCIES_STEP: Step =
+    Step { name: "dependencies", check: Check::Command(Run::plain("cargo", &["deny", "check"])) };
+const VET_STEP: Step = Step { name: "vet", check: Check::Command(Run::plain("cargo", &["vet", "--locked"])) };
+const UNUSED_STEP: Step =
+    Step { name: "unused", check: Check::Command(Run::plain("cargo-machete", &["--skip-target-dir"])) };
+const SECRETS_STEP: Step =
+    Step { name: "secrets", check: Check::Command(Run::plain("gitleaks", &["dir", ".", "--no-banner", "--redact"])) };
+const HISTORY_STEP: Step =
+    Step { name: "history", check: Check::Command(Run::plain("gitleaks", &["git", ".", "--no-banner", "--redact"])) };
 const PRIVATE_STEP: Step = Step { name: "private", check: Check::Told(Told::Private) };
 const STAGED_STEP: Step = Step { name: "staged", check: Check::Told(Told::Staged) };
 const STAGED_SECRETS_STEP: Step = Step {
     name: "staged-secrets",
-    check: Check::Command(Run {
-        program: "gitleaks",
-        arguments: &["git", ".", "--pre-commit", "--staged", "--no-banner", "--redact"],
-        environment: PLAIN,
-    }),
+    check: Check::Command(Run::plain("gitleaks", &["git", ".", "--pre-commit", "--staged", "--no-banner", "--redact"])),
 };
 
 pub const STEPS: &[Step] = &[
@@ -128,11 +93,7 @@ pub const STEPS: &[Step] = &[
     TOOLS_STEP,
     Step {
         name: "lint",
-        check: Check::Command(Run {
-            program: "cargo",
-            arguments: &["clippy", "--workspace", "--all-targets", "--locked"],
-            environment: PLAIN,
-        }),
+        check: Check::Command(Run::plain("cargo", &["clippy", "--workspace", "--all-targets", "--locked"])),
     },
     Step { name: "structure", check: Check::Told(Told::Structure) },
     DEPENDENCIES_STEP,
@@ -141,17 +102,18 @@ pub const STEPS: &[Step] = &[
     SECRETS_STEP,
     HISTORY_STEP,
     PRIVATE_STEP,
-    Step { name: "tests", check: Check::Tests(Run { program: "cargo", arguments: WHOLE_TESTS, environment: PLAIN }) },
+    Step { name: "tests", check: Check::Tests(Run::plain("cargo", WHOLE_TESTS)) },
     Step { name: "linux", check: Check::Linux("wsl") },
     Step { name: "mutants", check: Check::Mutants },
     Step { name: "attack", check: Check::Attack },
-    Step { name: "package", check: Check::Command(Run { program: "cargo", arguments: PACKAGE, environment: PLAIN }) },
+    Step { name: "package", check: Check::Command(Run::plain("cargo", PACKAGE)) },
     Step {
         name: "packaged",
         check: Check::Command(Run {
             program: "cargo",
             arguments: PACKAGED,
             environment: &[EnvPair { name: "SIFT_PACKAGED", value: "target/package/bin/sift" }],
+            packages: &[],
         }),
     },
 ];
@@ -160,7 +122,20 @@ pub const BAR: &[Step] = &[
     FORMAT_STEP,
     SEALED_STEP,
     TOOLS_STEP,
-    Step { name: "ratchet", check: Check::Ratchet },
+    Step { name: "ratchet", check: Check::Told(Told::Ratchet) },
+    Step {
+        name: "ratchet-lint",
+        check: Check::Command(Run {
+            program: "cargo",
+            arguments: &["clippy", "--locked", "--all-targets"],
+            environment: PLAIN,
+            packages: ratchet::RATCHET,
+        }),
+    },
+    Step {
+        name: "ratchet-tests",
+        check: Check::Tests(Run { program: "cargo", arguments: TESTS, environment: PLAIN, packages: ratchet::RATCHET }),
+    },
     DEPENDENCIES_STEP,
     VET_STEP,
     UNUSED_STEP,
