@@ -233,7 +233,7 @@ fn open(config: &mut Config, listen: Option<String>) -> Result<String, Fault> {
 }
 
 pub(crate) fn serve(home: &Home, idle: Option<Duration>) -> Result<Outcome, Box<dyn Error>> {
-    let far = Arc::new(HttpFar::new(Arc::clone(&home.clock)));
+    let far = Arc::new(HttpFar);
     let engine = Arc::new(Engine::open(home.clone(), options()?, far)?);
     let host = Host::open(&engine)?;
     let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());

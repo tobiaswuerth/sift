@@ -9,7 +9,8 @@ use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 use sift_sched::pool::rest;
 
-use crate::http::{Post, Posted, post};
+use crate::http::exchange::{Post, Posted};
+use crate::http::post::post;
 use crate::wire::{replies, requests};
 
 const DOOR_REACH: Duration = Duration::from_secs(20);
@@ -65,7 +66,7 @@ impl Caller {
         while let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
             let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call)?);
             let request = Post { address: &door.address, path: &path, token: &door.token, body: &body };
-            match post(&request, call.patience() + CALL_ANSWER, self.home.clock.as_ref()) {
+            match post(&request, call.patience() + CALL_ANSWER) {
                 Ok(received) => return replies::settled(call, received.status, &received.body).map(Some),
                 Err(Posted::Failed(reason)) => return Err(Fault::Failed(reason)),
                 Err(Posted::Unreachable(_) | Posted::Gone(_)) => *stale = Some(door),
