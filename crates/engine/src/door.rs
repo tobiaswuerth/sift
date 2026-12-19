@@ -1,6 +1,6 @@
 use crate::fault::Fault;
 use crate::home::Home;
-use crate::json::config::{door_parsed, door_printed};
+use crate::json::door::{door_parsed, door_printed};
 
 pub const DOOR: &str = "door.json";
 
@@ -16,7 +16,7 @@ pub fn found(home: &Home) -> Option<Door> {
 }
 
 pub fn announce(home: &Home, door: &Door) -> Result<(), Fault> {
-    home.put(DOOR, &door_printed(door))
+    home.put(DOOR, &door_printed(door)?)
 }
 
 pub fn withdraw(home: &Home, door: &Door) -> Result<(), Fault> {

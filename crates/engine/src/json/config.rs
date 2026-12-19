@@ -1,101 +1,112 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::config::{Config, Origin, Remote, WorkerAt, check_name};
-use crate::door::Door;
 use crate::fault::Fault;
-use crate::json::{keyed, word};
 
-const CONFIG_KEYS: [&str; 6] = ["model", "worker", "ranker", "listen", "token", "collections"];
-const FOLDER: [&str; 1] = ["folder"];
-const REMOTE: [&str; 3] = ["remote", "token", "collection"];
-
-pub(crate) fn parsed(bytes: &[u8]) -> Result<Config, Fault> {
-    let value: Value =
-        serde_json::from_slice(bytes).map_err(|error| Fault::Refused(format!("is not JSON: {error}")))?;
-    let object = keyed(&value, &CONFIG_KEYS, "the file")?;
-    let mut config = Config {
-        model: text(object, "model")?.map(PathBuf::from),
-        worker: text(object, "worker")?.as_deref().map(WorkerAt::parse).transpose()?,
-        ranker: text(object, "ranker")?.map(PathBuf::from),
-        listen: text(object, "listen")?,
-        token: text(object, "token")?,
-        collections: BTreeMap::new(),
-    };
-    let listed = match object.get("collections") {
-        None => None,
-        Some(listed) => {
-            Some(listed.as_object().ok_or_else(|| Fault::Refused("`collections` is not an object".to_owned()))?)
-        }
-    };
-    for (name, entry) in listed.into_iter().flatten() {
-        check_name(name)?;
-        config.collections.insert(name.clone(), origin(name, entry)?);
-    }
-    Ok(config)
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ConfigFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    worker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ranker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    listen: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    token: Option<String>,
+    #[serde(default)]
+    collections: BTreeMap<String, OriginFile>,
 }
 
-fn origin(name: &str, entry: &Value) -> Result<Origin, Fault> {
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct OriginFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remote: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    collection: Option<String>,
+}
+
+fn filled(given: Option<String>, key: &str) -> Result<Option<String>, Fault> {
+    match given {
+        Some(text) if text.is_empty() => Err(Fault::Refused(format!("`{key}` must not be empty"))),
+        kept => Ok(kept),
+    }
+}
+
+fn origin(name: &str, file: OriginFile) -> Result<Origin, Fault> {
     let at = format!("collection `{name}`");
-    let object = entry.as_object().ok_or_else(|| Fault::Refused(format!("{at} is not an object")))?;
-    if object.contains_key("folder") {
-        keyed(entry, &FOLDER, &at)?;
-        let folder = text(object, "folder")?.ok_or_else(|| Fault::Refused(format!("{at} names no folder")))?;
+    if let Some(folder) = filled(file.folder, "folder")? {
+        let mixed = [("remote", &file.remote), ("token", &file.token), ("collection", &file.collection)];
+        if let Some((key, _)) = mixed.iter().find(|(_, given)| given.is_some()) {
+            return Err(Fault::Refused(format!("{at} holds `folder` and `{key}`: give folder, or remote and token")));
+        }
         return Ok(Origin::Folder(PathBuf::from(folder)));
     }
-    keyed(entry, &REMOTE, &at)?;
-    let wanted = |key: &str| {
-        let lacking = || Fault::Refused(format!("{at} lacks `{key}`: give folder, or remote and token"));
-        text(object, key)?.ok_or_else(lacking)
+    let wanted = |given: Option<String>, key: &str| {
+        filled(given, key)?
+            .ok_or_else(|| Fault::Refused(format!("{at} lacks `{key}`: give folder, or remote and token")))
     };
-    let collection = text(object, "collection")?.unwrap_or_else(|| name.to_owned());
+    let address = wanted(file.remote, "remote")?;
+    let token = wanted(file.token, "token")?;
+    let collection = filled(file.collection, "collection")?.unwrap_or_else(|| name.to_owned());
     check_name(&collection)?;
-    Ok(Origin::Remote(Remote { address: wanted("remote")?, token: wanted("token")?, collection }))
+    Ok(Origin::Remote(Remote { address, token, collection }))
 }
 
-fn text(object: &Map<String, Value>, key: &str) -> Result<Option<String>, Fault> {
-    match word(object, key)? {
-        Some(text) if text.is_empty() => Err(Fault::Refused(format!("`{key}` must not be empty"))),
-        found => Ok(found),
+pub(crate) fn parsed(bytes: &[u8]) -> Result<Config, Fault> {
+    let file: ConfigFile = serde_json::from_slice(bytes)
+        .map_err(|error| Fault::Refused(format!("is not a sift configuration: {error}")))?;
+    let mut collections = BTreeMap::new();
+    for (name, entry) in file.collections {
+        check_name(&name)?;
+        let origin = origin(&name, entry)?;
+        collections.insert(name, origin);
     }
+    Ok(Config {
+        model: filled(file.model, "model")?.map(PathBuf::from),
+        worker: filled(file.worker, "worker")?.as_deref().map(WorkerAt::parse).transpose()?,
+        ranker: filled(file.ranker, "ranker")?.map(PathBuf::from),
+        listen: filled(file.listen, "listen")?,
+        token: filled(file.token, "token")?,
+        collections,
+    })
 }
 
-pub(crate) fn printed(config: &Config) -> Vec<u8> {
-    let mut collections = Map::new();
-    for (name, origin) in &config.collections {
-        let entry = match origin {
-            Origin::Folder(folder) => json!({ "folder": folder.to_string_lossy() }),
-            Origin::Remote(remote) => {
-                json!({ "remote": remote.address, "token": remote.token, "collection": remote.collection })
-            }
-        };
-        collections.insert(name.clone(), entry);
-    }
-    let mut object = Map::new();
-    let fields = [
-        ("model", config.model.as_ref().map(|model| model.to_string_lossy().into_owned())),
-        ("worker", config.worker.as_ref().map(WorkerAt::written)),
-        ("ranker", config.ranker.as_ref().map(|ranker| ranker.to_string_lossy().into_owned())),
-        ("listen", config.listen.clone()),
-        ("token", config.token.clone()),
-    ];
-    for (key, value) in fields {
-        if let Some(value) = value {
-            object.insert(key.to_owned(), Value::String(value));
+fn written(origin: &Origin) -> OriginFile {
+    match origin {
+        Origin::Folder(folder) => {
+            OriginFile { folder: Some(folder.to_string_lossy().into_owned()), ..OriginFile::default() }
         }
+        Origin::Remote(remote) => OriginFile {
+            remote: Some(remote.address.clone()),
+            token: Some(remote.token.clone()),
+            collection: Some(remote.collection.clone()),
+            ..OriginFile::default()
+        },
     }
-    object.insert("collections".to_owned(), Value::Object(collections));
-    format!("{:#}\n", Value::Object(object)).into_bytes()
 }
 
-pub(crate) fn door_parsed(bytes: &[u8]) -> Option<Door> {
-    let value: Value = serde_json::from_slice(bytes).ok()?;
-    let object = keyed(&value, &["address", "token"], "the door").ok()?;
-    Some(Door { address: word(object, "address").ok()??, token: word(object, "token").ok()?? })
-}
-
-pub(crate) fn door_printed(door: &Door) -> Vec<u8> {
-    json!({ "address": door.address, "token": door.token }).to_string().into_bytes()
+pub(crate) fn printed(config: &Config) -> Result<Vec<u8>, Fault> {
+    let file = ConfigFile {
+        model: config.model.as_ref().map(|model| model.to_string_lossy().into_owned()),
+        worker: config.worker.as_ref().map(WorkerAt::written),
+        ranker: config.ranker.as_ref().map(|ranker| ranker.to_string_lossy().into_owned()),
+        listen: config.listen.clone(),
+        token: config.token.clone(),
+        collections: config.collections.iter().map(|(name, origin)| (name.clone(), written(origin))).collect(),
+    };
+    let mut bytes = serde_json::to_vec_pretty(&file)
+        .map_err(|error| Fault::Failed(format!("the configuration cannot be written: {error}")))?;
+    bytes.push(b'\n');
+    Ok(bytes)
 }

@@ -50,7 +50,7 @@ impl Home {
     }
 
     pub fn write(&self, config: &Config) -> Result<(), Fault> {
-        self.put(CONFIG, &printed(config))
+        self.put(CONFIG, &printed(config)?)
     }
 
     pub fn change<T>(&self, change: impl FnOnce(&mut Config) -> Result<T, Fault>) -> Result<T, Fault> {
