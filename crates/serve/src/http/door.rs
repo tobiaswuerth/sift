@@ -12,6 +12,7 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use sift_core::num::wide;
+use sift_core::time::Clock;
 use tokio::runtime::Runtime;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use tokio::task::JoinHandle;
@@ -37,6 +38,7 @@ pub(crate) struct Listening {
     runtime: Option<Runtime>,
     open: Arc<Semaphore>,
     accepting: Vec<JoinHandle<Infallible>>,
+    clock: Arc<dyn Clock>,
     pause: Duration,
 }
 
@@ -121,17 +123,17 @@ async fn arrived(arrivals: &dyn Arrivals) -> io::Result<tokio::net::TcpStream> {
     tokio::net::TcpStream::from_std(stream)
 }
 
-async fn next_stream(arrivals: &dyn Arrivals, pause: Duration) -> tokio::net::TcpStream {
+async fn next_stream(arrivals: &dyn Arrivals, clock: &dyn Clock, pause: Duration) -> tokio::net::TcpStream {
     loop {
         match arrived(arrivals).await {
             Ok(stream) => return stream,
-            Err(_) => tokio::time::sleep(pause).await,
+            Err(_) => clock.rest(pause),
         }
     }
 }
 
 impl Listening {
-    pub(crate) fn begin(pause: Duration) -> io::Result<Self> {
+    pub(crate) fn begin(clock: Arc<dyn Clock>, pause: Duration) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(DOOR_THREADS)
             .thread_name("sift-door")
@@ -139,7 +141,13 @@ impl Listening {
             .enable_time()
             .build()?;
         let permits = usize::try_from(MOST_OPEN).unwrap_or(usize::MAX);
-        Ok(Self { runtime: Some(runtime), open: Arc::new(Semaphore::new(permits)), accepting: Vec::new(), pause })
+        Ok(Self {
+            runtime: Some(runtime),
+            open: Arc::new(Semaphore::new(permits)),
+            accepting: Vec::new(),
+            clock,
+            pause,
+        })
     }
 
     pub(crate) fn serve(&mut self, opening: Opening, handler: Handler) -> io::Result<()> {
@@ -149,10 +157,11 @@ impl Listening {
             opening()?
         };
         let open = Arc::clone(&self.open);
+        let clock = Arc::clone(&self.clock);
         let pause = self.pause;
         self.accepting.push(runtime.spawn(async move {
             loop {
-                let stream = next_stream(arrivals.as_ref(), pause).await;
+                let stream = next_stream(arrivals.as_ref(), clock.as_ref(), pause).await;
                 let admission = Arc::clone(&open).try_acquire_owned();
                 tokio::spawn(serve(stream, Arc::clone(&handler), admission));
             }

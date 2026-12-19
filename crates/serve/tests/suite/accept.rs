@@ -11,6 +11,8 @@ use sift_testkit::wire::request;
 
 use crate::rig::{Rig, Tested, door_of};
 
+const PAUSE: Duration = Duration::from_millis(25);
+
 struct FailsOnce {
     failed: AtomicBool,
     taken: AtomicBool,
@@ -40,10 +42,12 @@ fn a_door_whose_accept_fails_pauses_and_goes_on_serving() -> Tested {
     let arrivals: Box<dyn Arrivals> =
         Box::new(FailsOnce { failed: AtomicBool::new(false), taken: AtomicBool::new(false), listener });
     let opening: Opening = Box::new(move || Ok(arrivals));
-    let host = Host::open_given(&engine, Given { opening, place, pause: Duration::ZERO })?;
+    let started = rig.home.clock.now();
+    let host = Host::open_given(&engine, Given { opening, place, pause: PAUSE })?;
     let (address, token) = door_of(&rig.home)?;
     assert_eq!(address, place.to_string());
     assert_eq!(request(&address, "/v1/status", Some(&token), "{}")?.status, 200);
+    assert_eq!(rig.home.clock.now().since(started), PAUSE);
     host.close()?;
     Ok(())
 }

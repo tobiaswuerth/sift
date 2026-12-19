@@ -67,7 +67,8 @@ impl Given {
 }
 
 fn hosted(engine: &Arc<Engine>, token: String, given: Given, network: Option<&NetworkDoor>) -> io::Result<Host> {
-    let mut listening = Listening::begin(given.pause)?;
+    let clock = Arc::clone(&engine.home().clock);
+    let mut listening = Listening::begin(clock, given.pause)?;
     listening.serve(given.opening, handler(engine, token.clone()))?;
     let mut opened = None;
     if let Some(network) = network {

@@ -1,4 +1,4 @@
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,6 +20,7 @@ const CALLS_UNDER_V1: &str = "the calls live under /v1/: search, read, collectio
 const ONLY_POST: &str = "every call is a POST of JSON";
 const MOST_BODY: usize = 1 << 20;
 const MOST_OPEN: usize = 64;
+const PATIENCE: Duration = Duration::from_secs(5);
 
 fn error_of(raw: &[u8]) -> Result<(u16, String), Box<dyn std::error::Error>> {
     let response = answer(raw);
@@ -242,7 +243,14 @@ fn sixty_four_connections_at_once_are_served_and_the_next_is_told_to_try_again()
         (refused.status, at(&json(&refused.body)?, "/error")),
         (503, "too many calls at once: try again".to_owned())
     );
-    drop(idle);
+    let ask = format!("{}Content-Length: 2\r\n\r\n{{}}", head("POST /v1/status HTTP/1.1", &hosted.token, ""));
+    for mut stream in idle {
+        stream.set_read_timeout(Some(PATIENCE))?;
+        stream.write_all(ask.as_bytes())?;
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw)?;
+        assert_eq!(answer(&raw).status, 200);
+    }
     until(|| hosted.post("/v1/status", "{}").is_ok_and(|answered| answered.status == 200));
     Ok(())
 }
