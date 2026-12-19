@@ -6,7 +6,7 @@ use sift_store::failure::Failure;
 use sift_store::manifest::{lex_name, text_name};
 
 use crate::collection::Collection;
-use crate::lex::{LexWriter, Row, write_lex};
+use crate::lex::{LexWriter, Row, Weighted, write_lex};
 use crate::rows::Place;
 use crate::text::TextWriter;
 
@@ -37,7 +37,11 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<u
         let content = texts.count();
         texts.add(&draft.hash, &draft.converted, &draft.fields)?;
         hashes.push((draft.hash, content));
-        let placed = |cut: Cut| Row { place: Place { content, ..cut.place }, key: cut.key, terms: cut.terms };
+        let placed = |cut: Cut| Row {
+            place: Place { content, ..cut.place },
+            key: cut.key,
+            terms: cut.terms.into_iter().map(|(term, impact)| Weighted { text: term, impact }).collect(),
+        };
         rows.extend(draft.cuts.into_iter().map(placed));
     }
     hashes.sort_unstable();

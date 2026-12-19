@@ -1,4 +1,4 @@
-use std::fs::{self, File, Metadata};
+use std::fs::{self, DirEntry, File, FileType, Metadata};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -42,13 +42,9 @@ impl Source for Folder {
         let mut listing = Listing::default();
         for entry in checked(fs::read_dir(&path), &path)? {
             let entry = checked(entry, &path)?;
-            let name = entry.file_name().to_string_lossy().into_owned();
             let kind = checked(entry.file_type(), &path)?;
-            if kind.is_dir() {
-                listing.folders.push(name);
-            } else if kind.is_file() {
-                let found = checked(entry.metadata(), &path)?;
-                listing.files.push(Listed { name, size: found.len(), changed: changed(&found) });
+            if kind.is_dir() || kind.is_file() {
+                sort(&mut listing, &entry, kind, &path)?;
             }
         }
         Ok(listing)
@@ -64,7 +60,24 @@ impl Source for Folder {
     }
 }
 
-fn changed(found: &Metadata) -> u64 {
-    let since = found.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
-    since.map_or(0, |since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX))
+fn sort(listing: &mut Listing, entry: &DirEntry, kind: FileType, path: &Path) -> Result<(), Failure> {
+    let name = match entry.file_name().into_string() {
+        Ok(name) => name,
+        Err(raw) => {
+            listing.unnamed.push(raw.to_string_lossy().into_owned());
+            return Ok(());
+        }
+    };
+    if kind.is_dir() {
+        listing.folders.push(name);
+    } else {
+        let found = checked(entry.metadata(), path)?;
+        listing.files.push(Listed { name, size: found.len(), changed: changed(&found, path)? });
+    }
+    Ok(())
+}
+
+fn changed(found: &Metadata, path: &Path) -> Result<u64, Failure> {
+    let time = checked(found.modified(), path)?;
+    Ok(time.duration_since(UNIX_EPOCH).map_or(0, |since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX)))
 }

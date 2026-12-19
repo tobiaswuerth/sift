@@ -1,22 +1,7 @@
+crate use crate :: plan :: { Plan , ROOMS }
+crate use crate :: report :: Report
 crate use crate :: stages :: WORD_STAGES
-crate::Plan struct
-crate::Plan.every field Duration
-crate::Plan.policy field Policy
-crate::Plan.rooms field [u64 ; 6]
-crate::Plan.segment_rows field usize
-crate::Plan.source field String
-crate::ROOMS const [u64 ; 6]
-crate::Report struct
-crate::Report.added field u64
-crate::Report.changed field u64
-crate::Report.elapsed field Duration
-crate::Report.failed field Vec < (String , String) >
-crate::Report.failures field u64
-crate::Report.passages field u64
-crate::Report.removed field u64
-crate::Report.skipped field u64
-crate::Report.stages field Vec < StageReport >
-crate::Report.unchanged field u64
+crate use crate :: sync :: sync
 crate::convert mod
 crate::convert::Format enum {Plain, Markdown, Records}
 crate::convert::drafted fn drafted (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy) -> Derived
@@ -42,6 +27,14 @@ crate::merge::due fn due (snapshot : & Snapshot , busy : & dyn Fn (u64) -> bool)
 crate::merge::folded fn folded (collection : & Arc < Collection > , fold : & Fold , held : & dyn Fn (u64) -> bool) -> Result < bool , Failure >
 crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () , Failure >
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >
+crate::plan mod
+crate::plan::Plan struct
+crate::plan::Plan.every field Duration
+crate::plan::Plan.policy field Policy
+crate::plan::Plan.rooms field [u64 ; 6]
+crate::plan::Plan.segment_rows field usize
+crate::plan::Plan.source field String
+crate::plan::ROOMS const [u64 ; 6]
 crate::records mod
 crate::records::Record struct
 crate::records::Record.fields field Vec < FieldValue >
@@ -50,6 +43,18 @@ crate::records::Record.text field String
 crate::records::Record.title field String
 crate::records::Unread enum {NotJson (String), NotObject, NoText}
 crate::records::record fn record (line : & [u8] , number : u64) -> Result < Record , Unread >
+crate::report mod
+crate::report::Report struct
+crate::report::Report.added field u64
+crate::report::Report.changed field u64
+crate::report::Report.elapsed field Duration
+crate::report::Report.failed field Vec < (String , String) >
+crate::report::Report.failures field u64
+crate::report::Report.passages field u64
+crate::report::Report.removed field u64
+crate::report::Report.skipped field u64
+crate::report::Report.stages field Vec < StageReport >
+crate::report::Report.unchanged field u64
 crate::source mod
 crate::source::Listed struct
 crate::source::Listed.changed field u64
@@ -58,8 +63,9 @@ crate::source::Listed.size field u64
 crate::source::Listing struct
 crate::source::Listing.files field Vec < Listed >
 crate::source::Listing.folders field Vec < String >
+crate::source::Listing.unnamed field Vec < String >
 crate::source::Source trait : Send + Sync
 crate::source::Source::list fn list (& self , folder : & str) -> Result < Listing , Failure >
 crate::source::Source::read fn read (& self , path : & str , from : u64 , most : u64) -> Result < Vec < u8 > , Failure >
 crate::stages::WORD_STAGES const [& str ; 6]
-crate::sync fn sync (pool : & Pool , collection : & Arc < Collection > , source : Arc < dyn Source > , plan : Plan) -> Result < Report , Failure >
+crate::sync::sync fn sync (pool : & Pool , collection : & Arc < Collection > , source : Arc < dyn Source > , plan : Plan) -> Result < Report , Failure >

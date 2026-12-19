@@ -49,14 +49,14 @@ fn scalars(fields: &Map<String, Value>, text: &str) -> Vec<FieldValue> {
     for (key, value) in fields {
         let listed = match value {
             Value::Array(items) => items.iter().collect(),
-            single => vec![single],
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Object(_) => vec![value],
         };
         for item in listed {
             match item {
                 Value::String(held) if held != text => keep(&mut found, key, held),
                 Value::Number(number) => keep(&mut found, key, &number.to_string()),
                 Value::Bool(flag) => keep(&mut found, key, &flag.to_string()),
-                _ => {}
+                Value::String(_) | Value::Null | Value::Array(_) | Value::Object(_) => {}
             }
         }
     }
@@ -67,7 +67,7 @@ fn named(value: &Value) -> Option<String> {
     match value {
         Value::String(text) if !text.trim().is_empty() => Some(text.clone()),
         Value::Number(number) => Some(number.to_string()),
-        _ => None,
+        Value::String(_) | Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => None,
     }
 }
 
@@ -78,7 +78,7 @@ fn prose(value: &Value) -> Option<String> {
             let parts: Vec<&str> = parts.iter().filter_map(Value::as_str).collect();
             (!parts.is_empty()).then(|| parts.join("\n\n"))
         }
-        _ => None,
+        Value::String(_) | Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => None,
     }
 }
 

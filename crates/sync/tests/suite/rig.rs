@@ -1,0 +1,151 @@
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use sift_core::fields::FieldValue;
+use sift_core::hash::ContentHash;
+use sift_core::held::locked;
+use sift_core::markup::plain;
+use sift_core::passages::Policy;
+use sift_core::time::{Clock, Deadline};
+use sift_index::collection::Collection;
+use sift_index::lex::RULES;
+use sift_index::segment::built;
+use sift_index::vectors::{Extent, coded};
+use sift_sched::pool::Pool;
+use sift_store::disk::SystemClock;
+use sift_store::failure::Failure;
+use sift_store::files::{Draft, Files};
+use sift_store::manifest::{Attached, Segment, vector_name};
+use sift_sync::convert::drafted;
+use sift_testkit::memory::Memory;
+use sift_testkit::tree::Tree;
+
+pub(crate) type Hook = Box<dyn FnOnce() -> Result<(), Failure> + Send>;
+
+struct Armed {
+    pattern: String,
+    skip: usize,
+    hook: Hook,
+}
+
+pub(crate) struct Hooked {
+    pub(crate) inner: Arc<Memory>,
+    armed: Mutex<Option<Armed>>,
+}
+
+impl Hooked {
+    pub(crate) fn arm(&self, pattern: &str, skip: usize, hook: Hook) {
+        *locked(&self.armed) = Some(Armed { pattern: pattern.to_owned(), skip, hook });
+    }
+}
+
+fn touched(hooked: &Hooked, path: &Path) -> Result<(), Failure> {
+    let name = path.to_string_lossy().into_owned();
+    let mut armed = locked(&hooked.armed);
+    let Some(waiting) = armed.as_mut() else { return Ok(()) };
+    if !name.contains(&waiting.pattern) {
+        return Ok(());
+    }
+    if waiting.skip > 0 {
+        waiting.skip = waiting.skip.saturating_sub(1);
+        return Ok(());
+    }
+    let fired = armed.take();
+    drop(armed);
+    fired.map_or(Ok(()), |fired| (fired.hook)())
+}
+
+impl Files for Hooked {
+    fn length(&self, path: &Path) -> Result<u64, Failure> {
+        self.inner.length(path)
+    }
+
+    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
+        touched(self, path)?;
+        self.inner.create(path)
+    }
+
+    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        self.inner.read(path, from, length, deadline)
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        touched(self, to)?;
+        self.inner.rename(from, to)
+    }
+
+    fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        touched(self, to)?;
+        self.inner.link(from, to)
+    }
+
+    fn remove(&self, path: &Path) -> Result<(), Failure> {
+        self.inner.remove(path)
+    }
+
+    fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
+        self.inner.list(folder)
+    }
+
+    fn settle(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.settle(folder)
+    }
+
+    fn erase(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.erase(folder)
+    }
+}
+
+pub(crate) struct Rig {
+    pub(crate) pool: Pool,
+    pub(crate) collection: Arc<Collection>,
+    pub(crate) tree: Arc<Tree>,
+    pub(crate) files: Arc<Hooked>,
+}
+
+impl Rig {
+    pub(crate) fn new() -> Result<Arc<Self>, Box<dyn std::error::Error>> {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+        let files = Arc::new(Hooked { inner: Arc::new(Memory::new(Arc::clone(&clock))), armed: Mutex::new(None) });
+        let pool = Pool::start(4, Arc::clone(&clock))?;
+        let collection = Arc::new(Collection::open(Arc::<Hooked>::clone(&files), clock, Path::new("store"))?);
+        Ok(Arc::new(Self { pool, collection, tree: Arc::new(Tree::default()), files }))
+    }
+
+    pub(crate) fn sync(&self, rows: usize) -> Result<sift_sync::Report, Failure> {
+        let plan = crate::support::plan(rows, Duration::from_secs(60));
+        sift_sync::sync(&self.pool, &self.collection, Arc::<Tree>::clone(&self.tree), plan)
+    }
+    pub(crate) fn craft(&self, texts: &[String]) -> Result<u64, Failure> {
+        let drafts = texts
+            .iter()
+            .map(|text| {
+                drafted(ContentHash::of(text.as_bytes()), plain(text), &Vec::<FieldValue>::new(), Policy::STANDARD)
+            })
+            .collect();
+        let id = self.collection.fresh();
+        let rows = built(&self.collection, id, drafts)?;
+        let turn = self.collection.turn();
+        let mut manifest = turn.snapshot().manifest().clone();
+        manifest.segments.push(Segment { id, rows, rules: RULES, ..Segment::default() });
+        turn.publish(manifest)?;
+        Ok(id)
+    }
+
+    pub(crate) fn attach(&self, segment: u64, first: u32, rows: u32) -> Result<(), Failure> {
+        let id = self.collection.fresh();
+        let width = usize::try_from(WIDTH).unwrap_or(0);
+        let count = usize::try_from(rows).unwrap_or(0);
+        let file = coded(Extent { first, rows, width: WIDTH }, &vec![0; count], &vec![0; count.saturating_mul(width)]);
+        self.collection.files().place(&vector_name(segment, id), &file)?;
+        let turn = self.collection.turn();
+        let mut manifest = turn.snapshot().manifest().clone();
+        for held in manifest.segments.iter_mut().filter(|held| held.id == segment) {
+            held.parts.push(Attached { id, first, rows });
+        }
+        turn.publish(manifest).map(drop)
+    }
+}
+
+const WIDTH: u32 = 8;

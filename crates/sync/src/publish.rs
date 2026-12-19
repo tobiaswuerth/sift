@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
@@ -22,6 +22,22 @@ pub(crate) struct Changes {
     pub(crate) removed: u64,
 }
 
+impl Changes {
+    pub(crate) const fn plus(self, other: Self) -> Self {
+        Self {
+            added: self.added.saturating_add(other.added),
+            changed: self.changed.saturating_add(other.changed),
+            removed: self.removed.saturating_add(other.removed),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Round {
+    Midway,
+    Final,
+}
+
 struct Publishing<'a> {
     run: &'a Run,
     io: Io<'a>,
@@ -31,9 +47,9 @@ struct Publishing<'a> {
     rows: Vec<Entry>,
 }
 
-pub(crate) fn publish(run: &Run, last: bool) -> Result<Changes, Failure> {
+pub(crate) fn publish(run: &Run, round: Round) -> Result<Changes, Failure> {
     let turn = run.collection.turn();
-    let mut publishing = Publishing::gather(run, turn.snapshot(), last)?;
+    let mut publishing = Publishing::gather(run, turn.snapshot(), round)?;
     if publishing.rows.is_empty() && publishing.sealed.is_empty() {
         return Ok(Changes::default());
     }
@@ -50,12 +66,12 @@ pub(crate) fn publish(run: &Run, last: bool) -> Result<Changes, Failure> {
 }
 
 impl<'a> Publishing<'a> {
-    fn gather(run: &'a Run, before: Arc<Snapshot>, last: bool) -> Result<Self, Failure> {
+    fn gather(run: &'a Run, before: Arc<Snapshot>, round: Round) -> Result<Self, Failure> {
         let io = run.collection.patient();
         let mut done = locked(&run.done);
         let sealed = std::mem::take(&mut done.sealed);
         let mut entries = std::mem::take(&mut done.entries);
-        if last {
+        if round == Round::Final {
             entries.append(&mut done.finals);
             entries.extend(run.unseen()?);
         }
@@ -82,11 +98,12 @@ impl<'a> Publishing<'a> {
         for entry in &self.rows {
             let known = self.before.catalog().get(self.io, &entry.path)?;
             let was = known.as_ref().and_then(|known| known.state.content());
-            documents += i64::from(entry.state.content().is_some()) - i64::from(was.is_some());
+            let now = i64::from(entry.state.content().is_some());
+            documents = documents.saturating_add(now.saturating_sub(i64::from(was.is_some())));
             match (was, entry.state.content()) {
-                (None, Some(_)) => changes.added += 1,
-                (Some(was), Some(content)) if was != content => changes.changed += 1,
-                (Some(_), None) if entry.state == State::Gone => changes.removed += 1,
+                (None, Some(_)) => changes.added = changes.added.saturating_add(1),
+                (Some(was), Some(content)) if was != content => changes.changed = changes.changed.saturating_add(1),
+                (Some(_), None) if entry.state == State::Gone => changes.removed = changes.removed.saturating_add(1),
                 _ => {}
             }
         }
@@ -104,8 +121,8 @@ impl<'a> Publishing<'a> {
         Catalog::open(self.io, collection.folder(), &manifest.catalogs, self.before.catalog())
     }
 
-    fn touched(&self) -> Result<HashSet<ContentHash>, Failure> {
-        let mut touched: HashSet<ContentHash> =
+    fn touched(&self) -> Result<BTreeSet<ContentHash>, Failure> {
+        let mut touched: BTreeSet<ContentHash> =
             self.rows.iter().filter_map(|entry| entry.state.content().copied()).collect();
         for entry in &self.rows {
             let known = self.before.catalog().get(self.io, &entry.path)?;
@@ -114,31 +131,41 @@ impl<'a> Publishing<'a> {
         Ok(touched)
     }
 
-    fn live_copy(&self, copies: &[(u32, u32)], content: &ContentHash, after: &Catalog) -> Result<Option<u32>, Failure> {
+    fn live_copy(&self, numbers: &[u32], content: &ContentHash, after: &Catalog) -> Result<Option<u32>, Failure> {
         if self.fresh.contains(content) || after.holders(self.io, content, 1)?.is_empty() {
             return Ok(None);
         }
-        let current =
-            |(number, _): &&(u32, u32)| self.before.parts().get(at(*number)).is_some_and(|part| part.rules == RULES);
-        Ok(copies.iter().rev().find(current).or(copies.last()).map(|(number, _)| *number))
+        let current = |number: &&u32| self.before.parts().get(at(**number)).is_some_and(|part| part.rules == RULES);
+        let newest = numbers.last();
+        Ok(numbers.iter().rev().find(current).or(newest).copied())
+    }
+
+    fn bury_content(
+        &self,
+        dead: &mut BTreeMap<u32, RowSet>,
+        content: &ContentHash,
+        after: &Catalog,
+    ) -> Result<(), Failure> {
+        let copies = self.before.places(self.io, content)?;
+        let numbers: Vec<u32> = copies.iter().map(|(number, _)| *number).collect();
+        let live = self.live_copy(&numbers, content, after)?;
+        for (number, content_number) in &copies {
+            let Some(part) = self.before.parts().get(at(*number)) else { continue };
+            let rows = dead.entry(*number).or_insert_with(|| part.dead.as_ref().clone());
+            let held = part.opened.rows.rows_of(self.io, *content_number)?;
+            if live == Some(*number) {
+                held.for_each(|row| rows.remove(row));
+            } else {
+                held.for_each(|row| rows.insert(row));
+            }
+        }
+        Ok(())
     }
 
     fn bury(&self, after: &Catalog, manifest: &mut Manifest) -> Result<(), Failure> {
         let mut dead: BTreeMap<u32, RowSet> = BTreeMap::new();
         for content in self.touched()? {
-            let copies = self.before.places(self.io, &content)?;
-            let live = self.live_copy(&copies, &content, after)?;
-            for (number, content_number) in &copies {
-                let Some(part) = self.before.parts().get(at(*number)) else { continue };
-                let rows = dead.entry(*number).or_insert_with(|| part.dead.as_ref().clone());
-                for row in part.opened.rows.rows_of(self.io, *content_number)? {
-                    if live == Some(*number) {
-                        rows.remove(row);
-                    } else {
-                        rows.insert(row);
-                    }
-                }
-            }
+            self.bury_content(&mut dead, &content, after)?;
         }
         let collection = &self.run.collection;
         for (number, rows) in dead {

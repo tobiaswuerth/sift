@@ -6,7 +6,7 @@ use sift_index::words::List;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-pub(crate) fn bar_unfiltered(io: Io<'_>, opened: &Opened, filter: &Filter, barred: &mut RowSet) -> Result<(), Failure> {
+pub(crate) fn bar_failing(io: Io<'_>, opened: &Opened, filter: &Filter, barred: &mut RowSet) -> Result<(), Failure> {
     let passing = rows(io, opened, filter)?;
     for row in 0..opened.rows.count() {
         if !passing.contains(row) {
@@ -55,12 +55,13 @@ fn rows(io: Io<'_>, opened: &Opened, filter: &Filter) -> Result<RowSet, Failure>
 fn listed(io: Io<'_>, opened: &Opened, prefix: &str, keep: impl Fn(&str) -> bool) -> Result<RowSet, Failure> {
     let mut found = RowSet::empty(opened.rows.count());
     let mut terms = Vec::new();
-    opened.words.starting(io, prefix, &mut |term| {
+    let started = opened.words.starting(io, prefix, &mut |term| {
         if value(&term.text, prefix).is_some_and(&keep) {
             terms.push(term.clone());
         }
         true
-    })?;
+    });
+    started?;
     for term in terms {
         opened.words.listed(io, &term)?.rows().for_each(|row| found.insert(row));
     }

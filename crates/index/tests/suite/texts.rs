@@ -1,0 +1,219 @@
+use std::fmt::Write;
+use std::path::PathBuf;
+
+use sift_core::fields::FieldValue;
+use sift_core::hash::ContentHash;
+use sift_core::markup::{markdown, plain};
+use sift_core::passages::Policy;
+use sift_core::text::Kind;
+use sift_core::wire::Writer;
+use sift_index::rows::Place;
+use sift_index::segment::built;
+use sift_index::texts::Texts;
+use sift_store::failure::Failure;
+use sift_sync::convert::drafted;
+
+use crate::rig::{Rig, Tested, text_path};
+
+fn long() -> String {
+    let mut long = String::new();
+    for line in 1..=4000 {
+        writeln!(long, "line {line} of the long text").ok();
+    }
+    long
+}
+
+fn written(rig: &Rig) -> Result<(u64, Texts), Failure> {
+    let collection = rig.collection()?;
+    let id = collection.fresh();
+    let drafts = vec![
+        drafted(ContentHash::of(b"note"), markdown("# Top\nfirst\n\n## Inner\nsecond\n"), &[], Policy::STANDARD),
+        drafted(ContentHash::of(b"empty"), plain(""), &[], Policy::STANDARD),
+        drafted(ContentHash::of(b"long"), plain(&long()), &[], Policy::STANDARD),
+    ];
+    built(&collection, id, drafts)?;
+    Ok((id, rig.texts(id)?))
+}
+
+fn damaged(id: u64) -> Failure {
+    Failure::Damaged(text_path(id))
+}
+
+#[test]
+fn texts_are_found_by_their_hash_and_know_their_headings() -> Tested {
+    let rig = Rig::new();
+    let (id, texts) = written(&rig)?;
+    let io = rig.io();
+    assert_eq!(texts.hashes().count(), 3);
+    assert_eq!(texts.hashes().find(io, ContentHash::of(b"long").bytes())?, Some(2));
+    assert_eq!(texts.hashes().find(io, ContentHash::of(b"absent").bytes())?, None);
+    let hash = |number| texts.content(io, number).map(|content| content.map(|held| held.hash));
+    assert_eq!((hash(0)?, hash(3)?), (Some(ContentHash::of(b"note")), None));
+    let length = |number| texts.content(io, number).map(|content| content.map(|held| held.lines));
+    assert_eq!((length(0)?, length(1)?, length(2)?, length(3)?), (Some(5), Some(0), Some(4000), None));
+    let content = texts.content(io, 0)?.ok_or("content")?;
+    let kinds: Vec<Kind> = texts.marks(io, &content)?.iter().map(|mark| mark.block.kind).collect();
+    assert_eq!(kinds, [Kind::Heading(1), Kind::Paragraph, Kind::Heading(2), Kind::Paragraph]);
+    assert!(texts.marks(io, &texts.content(io, 1)?.ok_or("content")?)?.is_empty());
+    assert_eq!(texts.under(io, 0, 5)?, ["Top", "Inner"]);
+    assert_eq!(texts.under(io, 0, 2)?, ["Top"]);
+    assert_eq!(texts.under(io, 2, 5)?.len(), 0);
+    assert_eq!(texts.unders(io, 0, &[2, 5])?, [vec!["Top"], vec!["Top", "Inner"]]);
+    assert_eq!(texts.unders(io, 9, &[1]), Err(damaged(id)));
+    Ok(())
+}
+
+#[test]
+fn texts_are_read_back_by_lines() -> Tested {
+    let rig = Rig::new();
+    let (_, texts) = written(&rig)?;
+    let io = rig.io();
+    assert_eq!(texts.lines(io, 0, 1, 99)?, ["# Top", "first", "", "## Inner", "second"]);
+    assert_eq!(texts.lines(io, 0, 2, 2)?, ["first"]);
+    assert_eq!(
+        texts.lines(io, 2, 1499, 1501)?.join("|"),
+        (1499..=1501).map(|line| format!("line {line} of the long text")).collect::<Vec<_>>().join("|")
+    );
+    assert_eq!(texts.lines(io, 2, 4000, 4000)?, ["line 4000 of the long text"]);
+    assert_eq!(texts.lines(io, 2, 1, 4000)?.len(), 4000);
+    assert_eq!(texts.lines(io, 1, 1, 9)?.len(), 0);
+    assert_eq!(texts.lines(io, 7, 1, 9)?.len(), 0);
+    assert_eq!(texts.lines(io, 0, 6, 9)?.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_passage_is_read_back_from_where_it_starts_to_where_it_ends_inside_its_lines() -> Tested {
+    let rig = Rig::new();
+    let (id, texts) = written(&rig)?;
+    let io = rig.io();
+    let place = |first_line, last_line, from, to| Place { content: 0, first_line, last_line, from, to };
+    assert_eq!(texts.passage(io, place(2, 2, 1, 4))?, ["irs"]);
+    assert_eq!(texts.passage(io, place(1, 2, 2, 5))?, ["Top", "first"]);
+    assert_eq!(texts.passage(io, place(4, 5, 3, 0))?, ["Inner", ""]);
+    let refused = Err(damaged(id));
+    assert_eq!(texts.passage(io, place(2, 2, 0, 9)), refused);
+    assert_eq!(texts.passage(io, place(2, 2, 6, 5)), refused);
+    assert_eq!(texts.passage(io, Place { content: 1, ..place(1, 1, 0, 0) }), refused);
+    assert_eq!(texts.passage(io, place(5, 6, 0, 0)), refused);
+    assert_eq!(texts.passage(io, place(3, 2, 0, 0)), refused);
+    assert_eq!(texts.raw(io, 9).err(), Some(damaged(id)));
+    Ok(())
+}
+
+#[test]
+fn a_text_file_whose_lists_do_not_hold_is_damaged() -> Tested {
+    let rig = Rig::new();
+    let (id, _) = written(&rig)?;
+    let path = text_path(id).to_string_lossy().into_owned();
+    let sound = rig.sections(&path, &crate::rig::TEXT_TAGS)?;
+    let mut counted = Writer::default();
+    counted.number(1);
+    counted.number(0);
+    let replaced = |tag: &str, bytes: Vec<u8>| -> Vec<(String, Vec<u8>)> {
+        sound
+            .iter()
+            .map(|(name, held)| (name.clone(), if name == tag { bytes.clone() } else { held.clone() }))
+            .collect()
+    };
+    let cases = [
+        ("counts", replaced("counts", vec![1])),
+        ("more contents than counted", replaced("counts", counted.finish())),
+        ("stray content", replaced("contents", vec![0; 3])),
+        ("stray frame", replaced("frame-index", vec![0])),
+        ("missing contents", sound.iter().filter(|(tag, _)| tag != "contents").cloned().collect()),
+    ];
+    for (case, sections) in cases {
+        let broken = format!("broken-{}", case.replace(' ', "-"));
+        rig.written(&broken, &sections)?;
+        let opened = Texts::open(rig.io(), &PathBuf::from(&broken));
+        assert_eq!(opened.err(), Some(Failure::Damaged(PathBuf::from(&broken))), "{case}");
+    }
+    Ok(())
+}
+
+fn fitted(mut bytes: Vec<u8>, length: usize) -> Vec<u8> {
+    bytes.resize(length, 0);
+    bytes
+}
+
+#[test]
+fn a_text_file_whose_frames_or_marks_do_not_decode_is_damaged_when_read() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let id = collection.fresh();
+    let fields = [FieldValue { name: "kind".to_owned(), value: "note".to_owned() }];
+    built(
+        &collection,
+        id,
+        vec![drafted(ContentHash::of(b"a"), markdown("# Top\nfirst\n"), &fields, Policy::STANDARD)],
+    )?;
+    let path = text_path(id).to_string_lossy().into_owned();
+    let sound = rig.sections(&path, &crate::rig::TEXT_TAGS)?;
+    let length = |tag: &str| sound.iter().find(|(name, _)| name == tag).map_or(0, |(_, held)| held.len());
+    let mut titled = Writer::default();
+    titled.byte(Kind::Heading(1).tag());
+    titled.number(1);
+    titled.number(1);
+    titled.raw(&[2, 0xff, 0xfe]);
+    let mut shifted = Writer::default();
+    shifted.long(u64::MAX);
+    for _ in 0..4 {
+        shifted.raw(&1_u32.to_le_bytes());
+    }
+    let cases = [
+        ("frames", "frames", vec![0xff; length("frames")]),
+        ("mark kind", "marks", vec![9; length("marks")]),
+        ("mark title", "marks", fitted(titled.finish(), length("marks"))),
+        ("field", "fields", vec![0xff; length("fields")]),
+        ("frame end", "frame-index", shifted.finish()),
+    ];
+    for (case, tag, bytes) in cases {
+        let broken = format!("broken-{}", case.replace(' ', "-"));
+        let sections: Vec<(String, Vec<u8>)> = sound
+            .iter()
+            .map(|(name, held)| (name.clone(), if name == tag { bytes.clone() } else { held.clone() }))
+            .collect();
+        rig.written(&broken, &sections)?;
+        let texts = Texts::open(rig.io(), &PathBuf::from(&broken))?;
+        let content = texts.content(rig.io(), 0)?.ok_or("content")?;
+        let read = texts
+            .lines(rig.io(), 0, 1, 2)
+            .and_then(|_| texts.marks(rig.io(), &content))
+            .and_then(|_| texts.fields(rig.io(), &content));
+        assert_eq!(read.err(), Some(Failure::Damaged(PathBuf::from(&broken))), "{case}");
+    }
+    Ok(())
+}
+
+fn patched(sound: &[(String, Vec<u8>)], tag: &str, edit: impl Fn(&mut Vec<u8>)) -> Vec<(String, Vec<u8>)> {
+    let mut sections = sound.to_vec();
+    sections.iter_mut().filter(|(name, _)| name == tag).for_each(|(_, bytes)| edit(bytes));
+    sections
+}
+
+#[test]
+fn contents_out_of_order_or_frames_that_do_not_join_are_damaged() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let id = collection.fresh();
+    let drafts = vec![drafted(ContentHash::of(b"long"), plain(&long()), &[], Policy::STANDARD)];
+    built(&collection, id, drafts)?;
+    let path = text_path(id).to_string_lossy().into_owned();
+    let sound = rig.sections(&path, &crate::rig::TEXT_TAGS)?;
+    let backwards = patched(&sound, "contents", |bytes| {
+        bytes.splice(40..48, u64::MAX.to_le_bytes());
+    });
+    rig.written("backwards", &backwards)?;
+    let texts = Texts::open(rig.io(), &PathBuf::from("backwards"))?;
+    assert_eq!(texts.content(rig.io(), 0), Err(Failure::Damaged(PathBuf::from("backwards"))));
+    let apart = patched(&sound, "frame-index", |bytes| {
+        let second =
+            bytes.get(24..32).and_then(|held| held.first_chunk::<8>()).map_or(0, |held| u64::from_le_bytes(*held));
+        bytes.splice(24..32, second.saturating_add(1).to_le_bytes());
+    });
+    rig.written("apart", &apart)?;
+    let joined = Texts::open(rig.io(), &PathBuf::from("apart"))?;
+    assert_eq!(joined.raw(rig.io(), 0).err(), Some(Failure::Damaged(PathBuf::from("apart"))));
+    Ok(())
+}

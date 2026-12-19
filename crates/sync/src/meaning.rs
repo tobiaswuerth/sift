@@ -54,7 +54,7 @@ impl fmt::Display for Stopped {
     }
 }
 
-struct Batch {
+struct Chunk {
     segment: Arc<Opened>,
     first: u32,
     count: u32,
@@ -121,8 +121,8 @@ pub fn encoded(
         let rows = part.opened.rows.count();
         for first in (covered(&part.vectors)..rows).step_by(at(UNIT_ROWS)) {
             let segment = Arc::clone(&part.opened);
-            let count = UNIT_ROWS.min(rows - first);
-            chain.feed(0, Batch { segment, first, count, rows: Vec::new(), texts: Vec::new(), ids: Vec::new() }, 1);
+            let count = UNIT_ROWS.min(rows.saturating_sub(first));
+            chain.feed(0, Chunk { segment, first, count, rows: Vec::new(), texts: Vec::new(), ids: Vec::new() }, 1);
         }
     }
     let Alongside { main: published, .. } = alongside(vec![|| encode(&run, &chain)], || {
@@ -149,7 +149,7 @@ pub fn encoded(
     })
 }
 
-fn stages(run: &Arc<Pass>) -> Vec<Spec<Batch>> {
+fn stages(run: &Arc<Pass>) -> Vec<Spec<Chunk>> {
     let (reading, cutting) = (Arc::clone(run), Arc::clone(run));
     let [passages, tokens, batches] = ENCODE_ROOMS;
     let [reads, cuts, encodes] = MEANING_STAGES;
@@ -160,46 +160,53 @@ fn stages(run: &Arc<Pass>) -> Vec<Spec<Batch>> {
     ]
 }
 
-fn read(run: &Pass, mut work: Batch, emit: &mut Emit<Batch>) {
+fn read(run: &Pass, mut work: Chunk, emit: &mut Emit<Chunk>) {
     match unencoded(run, &work) {
-        Ok((rows, texts)) => (work.rows, work.texts) = (rows, texts),
+        Ok(Unencoded { rows, texts }) => (work.rows, work.texts) = (rows, texts),
         Err(failure) => return run.fail(Stopped::Store(failure)),
     }
     let weight = wide(work.texts.iter().map(String::len).sum());
     emit.on(work, weight);
 }
 
-fn unencoded(run: &Pass, work: &Batch) -> Result<(Vec<u32>, Vec<String>), Failure> {
+struct Unencoded {
+    rows: Vec<u32>,
+    texts: Vec<String>,
+}
+
+fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
     let io = run.collection.bulk();
-    let mut left = (Vec::new(), Vec::new());
-    for (row, (place, key)) in (work.first..).zip(work.segment.rows.keyed(io, work.first..work.first + work.count)?) {
+    let (mut rows, mut places) = (Vec::new(), Vec::new());
+    let end = work.first.saturating_add(work.count);
+    for (row, (place, key)) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
         if let Some(held) = kept(run, io, &key)? {
             locked(&run.done).entry(work.segment.id).or_default().insert(row, held);
         } else {
-            left.0.push(row);
-            left.1.push(place);
+            rows.push(row);
+            places.push(place);
         }
     }
-    Ok((left.0, work.segment.passages(io, &left.1)?))
+    Ok(Unencoded { rows, texts: work.segment.passages(io, &places)? })
 }
 
 fn kept(run: &Pass, io: Io<'_>, key: &[u8; 16]) -> Result<Option<Stored>, Failure> {
     let width = run.encoder.model().width;
     for part in run.donors.parts().iter().filter(|part| !part.vectors.is_empty()) {
-        let Some(row) = part.opened.rows.keys.find(io, key)? else { continue };
+        let Some(row) = part.opened.rows.keys().find(io, key)? else { continue };
         let holding = |vectors: &&Arc<Vectors>| {
-            vectors.width == width && vectors.first <= row && row - vectors.first < vectors.rows
+            vectors.width() == width && row.checked_sub(vectors.first()).is_some_and(|local| local < vectors.rows())
         };
         if let Some(vectors) = part.vectors.iter().find(holding) {
-            let local = row - vectors.first;
-            let (signs, codes) = (vectors.bits(io, local..local + 1)?, vectors.codes(io, local..local + 1)?);
+            let local = row.saturating_sub(vectors.first());
+            let one = local..local.saturating_add(1);
+            let (signs, codes) = (vectors.bits(io, one.clone())?, vectors.codes(io, one)?);
             return Ok(Some(Stored { signs, codes }));
         }
     }
     Ok(None)
 }
 
-fn cut(run: &Pass, work: &Batch, emit: &mut Emit<Batch>) {
+fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Chunk>) {
     let mut cut = Vec::with_capacity(work.texts.len());
     for (row, text) in work.rows.iter().zip(&work.texts) {
         match run.encoder.tokens(text, false) {
@@ -211,28 +218,24 @@ fn cut(run: &Pass, work: &Batch, emit: &mut Emit<Batch>) {
     for (first, ids) in cut {
         let weight = wide(ids.len());
         let segment = Arc::clone(&work.segment);
-        emit.on(Batch { segment, first, count: 1, rows: Vec::new(), texts: Vec::new(), ids }, weight);
+        emit.on(Chunk { segment, first, count: 1, rows: Vec::new(), texts: Vec::new(), ids }, weight);
     }
 }
 
-fn encode(run: &Pass, chain: &Arc<Chain<Batch>>) {
+fn encode(run: &Pass, chain: &Arc<Chain<Chunk>>) {
     let mut budget = FIRST;
     while !run.stop.load(Ordering::SeqCst) {
-        let fits = |taken: &[Unit<Batch>], next: &Unit<Batch>| {
+        let fits = |taken: &[Unit<Chunk>], next: &Unit<Chunk>| {
             let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
-            wide(taken.len() + 1) * longest <= budget
+            wide(taken.len()).saturating_add(1).saturating_mul(longest) <= budget
         };
         if let Some(lease) = chain.lease(ENCODE, LEASE_PATIENCE, &fits) {
             let rows: Vec<Vec<u32>> = lease.units().iter().map(|unit| unit.item.ids.clone()).collect();
-            let area = wide(rows.len()) * rows.iter().map(|row| wide(row.len())).max().unwrap_or(1);
+            let area = wide(rows.len()).saturating_mul(rows.iter().map(|row| wide(row.len())).max().unwrap_or(1));
             let started = run.collection.clock().now();
             match vectors(run.encoder.as_ref(), rows, Urgency::Bulk) {
                 Ok(vectors) => {
-                    let mut done = locked(&run.done);
-                    for (unit, vector) in lease.units().iter().zip(vectors) {
-                        done.entry(unit.item.segment.id).or_default().insert(unit.item.first, stored(&vector));
-                    }
-                    drop(done);
+                    deposit(run, lease.units(), &vectors);
                     lease.finish(Vec::new());
                     budget = tuned(area, run.collection.clock().now().since(started));
                 }
@@ -243,13 +246,18 @@ fn encode(run: &Pass, chain: &Arc<Chain<Batch>>) {
     chain.halt();
 }
 
+fn deposit(run: &Pass, units: &[Unit<Chunk>], vectors: &[Vec<f32>]) {
+    let mut done = locked(&run.done);
+    for (unit, vector) in units.iter().zip(vectors) {
+        done.entry(unit.item.segment.id).or_default().insert(unit.item.first, stored(vector));
+    }
+}
+
 fn tuned(area: u64, spent: Duration) -> u64 {
     let nanos = u64::try_from(spent.as_nanos()).unwrap_or(u64::MAX).max(1);
     let aim = u64::try_from(AIM.as_nanos()).unwrap_or(u64::MAX);
-    (u128::from(area) * u128::from(aim) / u128::from(nanos))
-        .try_into()
-        .unwrap_or(MOST_BUDGET)
-        .clamp(LEAST_BUDGET, MOST_BUDGET)
+    let budget = u128::from(area).saturating_mul(u128::from(aim)).checked_div(u128::from(nanos));
+    budget.map_or(MOST_BUDGET, |budget| u64::try_from(budget).unwrap_or(MOST_BUDGET)).clamp(LEAST_BUDGET, MOST_BUDGET)
 }
 
 fn attach(run: &Pass) -> Result<(), Failure> {
@@ -258,7 +266,7 @@ fn attach(run: &Pass) -> Result<(), Failure> {
     let mut manifest = before.manifest().clone();
     let mut done = locked(&run.done);
     let width = run.encoder.model().width;
-    let mut added = 0;
+    let mut added = 0_u64;
     for (part, segment) in before.parts().iter().zip(&mut manifest.segments) {
         let first = covered(&part.vectors);
         let rows = done.entry(segment.id).or_default();
@@ -270,7 +278,7 @@ fn attach(run: &Pass) -> Result<(), Failure> {
             let file = coded(Extent { first, rows: thin(ready.len()), width }, &signs, &codes);
             run.collection.files().place(&vector_name(segment.id, id), &file)?;
             segment.parts.push(Attached { id, first, rows: thin(ready.len()) });
-            added += wide(ready.len());
+            added = added.saturating_add(wide(ready.len()));
         }
     }
     drop(done);

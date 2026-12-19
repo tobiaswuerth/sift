@@ -36,18 +36,21 @@ crate::frames::MOST_FRAME const u64
 crate::frames::restored fn restored (bytes : & [u8] , raw : u64) -> Result < Vec < u8 > , Damaged >
 crate::frames::squeezed fn squeezed (bytes : & [u8]) -> Vec < u8 >
 crate::lex mod
+crate::lex use crate :: rows :: RANGE
 crate::lex::LexWriter struct < 'a >
 crate::lex::LexWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 2] , deadline : Deadline) -> Result < Self , Failure >
 crate::lex::LexWriter::keyed fn keyed (mut self) -> Result < Ordered , Failure >
 crate::lex::LexWriter::posting fn posting (& mut self , row : u32 , impact : u8) -> Result < () , Failure >
 crate::lex::LexWriter::row fn row (& mut self , place : & Place , key : & [u8 ; 16]) -> Result < () , Failure >
 crate::lex::LexWriter::term fn term (& mut self , term : & str) -> Result < () , Failure >
-crate::lex::RANGE const u32
 crate::lex::RULES const u64
 crate::lex::Row struct
 crate::lex::Row.key field [u8 ; 16]
 crate::lex::Row.place field Place
-crate::lex::Row.terms field Vec < (String , u8) >
+crate::lex::Row.terms field Vec < Weighted >
+crate::lex::Weighted struct
+crate::lex::Weighted.impact field u8
+crate::lex::Weighted.text field String
 crate::lex::write_lex fn write_lex (mut writer : LexWriter < '_ > , rows : Vec < Row >) -> Result < () , Failure >
 crate::merge mod
 crate::merge::Kept struct
@@ -69,10 +72,11 @@ crate::rows::Place.first_line field u32
 crate::rows::Place.from field u32
 crate::rows::Place.last_line field u32
 crate::rows::Place.to field u32
+crate::rows::RANGE const u32
 crate::rows::Rows struct
-crate::rows::Rows.keys field Sorted < 16 >
 crate::rows::Rows::count const fn count (& self) -> u32
 crate::rows::Rows::keyed fn keyed (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < (Place , [u8 ; 16]) > , Failure >
+crate::rows::Rows::keys const fn keys (& self) -> & Sorted < 16 >
 crate::rows::Rows::open fn open (io : Io < '_ > , container : Arc < Container >) -> Result < Self , Failure >
 crate::rows::Rows::place fn place (& self , io : Io < '_ > , row : u32) -> Result < Option < Place > , Failure >
 crate::rows::Rows::places fn places (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < Place > , Failure >
@@ -113,6 +117,7 @@ crate::snapshot::Part.dead field Arc < RowSet >
 crate::snapshot::Part.opened field Arc < Opened >
 crate::snapshot::Part.rules field u64
 crate::snapshot::Part.vectors field Vec < Arc < Vectors > >
+crate::snapshot::Part.version field Option < u64 >
 crate::snapshot::Part::holding fn holding (& self , vectors : Vec < Arc < Vectors > >) -> Self
 crate::snapshot::Snapshot struct
 crate::snapshot::Snapshot::catalog const fn catalog (& self) -> & Catalog
@@ -125,11 +130,15 @@ crate::snapshot::Snapshot::places fn places (& self , io : Io < '_ > , content :
 crate::sorted mod
 crate::sorted::HASHES const Tags
 crate::sorted::KEYS const Tags
+crate::sorted::Numbered struct < const N : usize >
+crate::sorted::Numbered.key field [u8 ; N]
+crate::sorted::Numbered.number field u32
 crate::sorted::Ordered struct
 crate::sorted::Ordered::entry fn entry < const N : usize > (& mut self , key : & [u8 ; N] , number : u32) -> Result < () , Failure >
 crate::sorted::Ordered::finish fn finish (mut self) -> Result < () , Failure >
 crate::sorted::Sorted struct < const N : usize >
-crate::sorted::Sorted::at fn at (& self , io : Io < '_ > , places : Range < u32 >) -> Result < Vec < ([u8 ; N] , u32) > , Failure >
+crate::sorted::Sorted::at fn at (& self , io : Io < '_ > , places : Range < u32 >) -> Result < Vec < Numbered < N > > , Failure >
+crate::sorted::Sorted::count const fn count (& self) -> u32
 crate::sorted::Sorted::find fn find (& self , io : Io < '_ > , key : & [u8 ; N]) -> Result < Option < u32 > , Failure >
 crate::sorted::Tags struct
 crate::terms mod
@@ -147,8 +156,11 @@ crate::text::TextWriter::count const fn count (& self) -> u32
 crate::text::TextWriter::indexed fn indexed (mut self) -> Result < Ordered , Failure >
 crate::texts mod
 crate::texts::Content struct
+crate::texts::Content.fields field Range < u64 >
+crate::texts::Content.frames field Range < u32 >
 crate::texts::Content.hash field ContentHash
 crate::texts::Content.lines field u32
+crate::texts::Content.marks field Range < u64 >
 crate::texts::Frame struct
 crate::texts::Frame.bytes field Range < u64 >
 crate::texts::Frame.first_line field u32
@@ -165,10 +177,9 @@ crate::texts::Raw.lines field u32
 crate::texts::Raw.marks field Vec < u8 >
 crate::texts::Raw.packed field Vec < u8 >
 crate::texts::Texts struct
-crate::texts::Texts.hashes field Sorted < 32 >
 crate::texts::Texts::content fn content (& self , io : Io < '_ > , number : u32) -> Result < Option < Content > , Failure >
-crate::texts::Texts::count const fn count (& self) -> u32
 crate::texts::Texts::fields fn fields (& self , io : Io < '_ > , content : & Content) -> Result < Vec < FieldValue > , Failure >
+crate::texts::Texts::hashes const fn hashes (& self) -> & Sorted < 32 >
 crate::texts::Texts::lines fn lines (& self , io : Io < '_ > , content : u32 , first : u32 , last : u32) -> Result < Vec < String > , Failure >
 crate::texts::Texts::marks fn marks (& self , io : Io < '_ > , content : & Content) -> Result < Vec < Mark > , Failure >
 crate::texts::Texts::open fn open (io : Io < '_ > , path : & Path) -> Result < Self , Failure >
@@ -182,15 +193,15 @@ crate::vectors::Extent.first field u32
 crate::vectors::Extent.rows field u32
 crate::vectors::Extent.width field u32
 crate::vectors::Vectors struct
-crate::vectors::Vectors.first field u32
-crate::vectors::Vectors.id field u64
-crate::vectors::Vectors.rows field u32
-crate::vectors::Vectors.width field u32
 crate::vectors::Vectors::bits fn bits (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < u8 > , Failure >
 crate::vectors::Vectors::code fn code (& self , io : Io < '_ > , row : u32) -> Result < Vec < i8 > , Failure >
 crate::vectors::Vectors::codes fn codes (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < u8 > , Failure >
+crate::vectors::Vectors::first const fn first (& self) -> u32
+crate::vectors::Vectors::id const fn id (& self) -> u64
 crate::vectors::Vectors::open fn open (io : Io < '_ > , path : & Path , id : u64) -> Result < Self , Failure >
+crate::vectors::Vectors::rows const fn rows (& self) -> u32
 crate::vectors::Vectors::stride fn stride (& self) -> usize
+crate::vectors::Vectors::width const fn width (& self) -> u32
 crate::vectors::alike fn alike (query : & [f32] , code : & [i8]) -> f32
 crate::vectors::bits fn bits (vector : & [f32]) -> Vec < u8 >
 crate::vectors::code fn code (vector : & [f32]) -> Vec < i8 >
@@ -198,14 +209,19 @@ crate::vectors::coded fn coded (span : Extent , signs : & [u8] , codes : & [u8])
 crate::vectors::head fn head (span : Extent) -> Vec < u8 >
 crate::words mod
 crate::words::List struct
+crate::words::List.bytes field Vec < u8 >
 crate::words::List.heads field Vec < RangeHead >
 crate::words::List.held field u32
 crate::words::List::hits fn hits (& self , head : & RangeHead) -> impl Iterator < Item = (u8 , u8) > + '_
-crate::words::List::pairs fn pairs (& self) -> impl Iterator < Item = (u32 , u8) > + '_
+crate::words::List::postings fn postings (& self) -> impl Iterator < Item = Posting > + '_
 crate::words::List::rows fn rows (& self) -> impl Iterator < Item = u32 > + '_
+crate::words::Posting struct
+crate::words::Posting.impact field u8
+crate::words::Posting.row field u32
 crate::words::RangeHead struct
 crate::words::RangeHead.most field u8
 crate::words::RangeHead.range field u32
+crate::words::RangeHead.span field Range < usize >
 crate::words::Terms struct < 'a >
 crate::words::Terms::peek fn peek (& mut self , io : Io < '_ >) -> Result < Option < & Term > , Failure >
 crate::words::Terms::take fn take (& mut self , text : & str) -> Option < Term >

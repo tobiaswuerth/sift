@@ -5,6 +5,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::thin;
 use sift_core::rows::RowSet;
 use sift_core::text::headed;
+use sift_core::wire::Damaged;
 use sift_store::catalog::Catalog;
 use sift_store::container::Container;
 use sift_store::failure::Failure;
@@ -43,7 +44,7 @@ pub struct Part {
     pub dead: Arc<RowSet>,
     pub vectors: Vec<Arc<Vectors>>,
     pub rules: u64,
-    version: Option<u64>,
+    pub version: Option<u64>,
 }
 
 impl Part {
@@ -74,8 +75,8 @@ impl Snapshot {
             let held = known.and_then(|known| known.parts.iter().find(|part| part.opened.id == segment.id));
             parts.push(part(io, folder, segment, held)?);
         }
-        let catalog =
-            Catalog::open(io, folder, &manifest.catalogs, known.map_or(&Catalog::default(), |known| &known.catalog))?;
+        let empty = Catalog::default();
+        let catalog = Catalog::open(io, folder, &manifest.catalogs, known.map_or(&empty, |known| &known.catalog))?;
         Ok(Self { manifest, parts, catalog })
     }
 
@@ -131,7 +132,7 @@ fn part(io: Io<'_>, folder: &Path, segment: &Segment, known: Option<&Part>) -> R
     };
     let mut vectors = Vec::new();
     for attached in &segment.parts {
-        let held = known.and_then(|part| part.vectors.iter().find(|vectors| vectors.id == attached.id));
+        let held = known.and_then(|part| part.vectors.iter().find(|candidate| candidate.id() == attached.id));
         vectors.push(match held {
             Some(held) => Arc::clone(held),
             None => Arc::new(Vectors::open(io, &folder.join(vector_name(segment.id, attached.id)), attached.id)?),
@@ -142,6 +143,6 @@ fn part(io: Io<'_>, folder: &Path, segment: &Segment, known: Option<&Part>) -> R
 
 fn dead(io: Io<'_>, path: &Path, rows: u32) -> Result<RowSet, Failure> {
     let container = Container::open(io, path)?;
-    let decoded = RowSet::decode(&container.whole(io, "rows")?).ok();
-    decoded.filter(|dead| dead.rows() == rows).ok_or_else(|| container.damaged())
+    let decoded = RowSet::decode(&container.whole(io, "rows")?).map_err(|Damaged| container.damaged())?;
+    if decoded.rows() == rows { Ok(decoded) } else { Err(container.damaged()) }
 }

@@ -1,0 +1,76 @@
+use sift_core::filter::filter;
+use sift_core::num::far;
+use sift_core::query::{Query, parsed};
+use sift_core::time::Deadline;
+use sift_sched::pool::Pool;
+
+use crate::absent::{Prepared, fitted, join, prepared, unquoted};
+use crate::answer::{Answer, LATE, Learned, Refusal, Request, Scope, check};
+use crate::assemble::filled;
+use crate::fuse::{Leg, MEANING, WORDS, fused};
+use crate::gather::{Asked, Candidate, GATHER, Gathered, gathered};
+use crate::late::timely;
+use crate::meaning::meant;
+use crate::rank::ranked;
+use crate::spans::{interleaved, spans};
+use crate::unheld::unheld;
+
+pub fn search(
+    pool: &Pool,
+    scopes: &[Scope],
+    request: &Request,
+    deadline: Deadline,
+    learned: &Learned,
+) -> Result<Answer, Refusal> {
+    check(request)?;
+    let first = scopes.first().ok_or_else(|| Refusal::Request("there is no collection to search".to_owned()))?;
+    let clock = first.collection.clock();
+    let started = clock.now();
+    let phrasings: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
+    let restriction = request.filter.as_deref().map(filter).transpose()?;
+    let mut notes = restriction.as_ref().map(|each| unheld(scopes, each, deadline)).transpose()?.unwrap_or_default();
+    let asked = Asked::new(pool, scopes, clock, deadline, restriction);
+    let Prepared { queries, absent: mut missing, looked } = prepared(&asked, phrasings, &mut notes);
+    let parsed_at = clock.now();
+    let words = gathered(&asked, &queries);
+    let quoted = unquoted(&asked, &queries, &words, &missing);
+    join(&mut missing, quoted);
+    let meaning = meant(&asked, &learned.meaning, &queries, &words.barred);
+    let gathered_at = clock.now();
+    let both = words.found.iter().zip(&meaning.found).map(|(by_words, by_meaning)| by_both(by_words, by_meaning));
+    let ranking = ranked(&asked, &learned.ranking, &queries, both.collect());
+    let ranked_at = clock.now();
+    let spanned = timely(ranking.lists.iter().map(|candidates| spans(&asked, candidates)).collect())?;
+    let order = interleaved(spanned.value);
+    notes.extend(words.faults.into_iter().chain(meaning.note).chain(ranking.note));
+    let absent = fitted(missing, request.size.div_euclid(2), &mut notes);
+    let signals = Answer {
+        absent: absent.into_iter().map(|each| (each.word, each.nearest)).collect(),
+        partial: Some(notes.join("; ")),
+        ..Answer::default()
+    };
+    let mut answer = filled(&asked, &order, request.size.saturating_sub(signals.noted()), request)?;
+    let whole = looked && spanned.whole && words.found.iter().chain(&meaning.found).all(|each| each.whole);
+    let late = (answer.partial.is_some() || !whole).then(|| LATE.to_owned());
+    notes.extend(late);
+    answer.partial = (!notes.is_empty()).then(|| notes.join("; "));
+    answer.absent = signals.absent;
+    answer.fit(request.size);
+    let steps = [
+        ("parse", parsed_at.since(started)),
+        ("gather", gathered_at.since(parsed_at)),
+        ("rank", ranked_at.since(gathered_at)),
+        ("assemble", clock.now().since(ranked_at)),
+    ];
+    answer.steps = steps.into_iter().collect();
+    Ok(answer)
+}
+
+fn by_both(by_words: &Gathered, by_meaning: &Gathered) -> Vec<Candidate> {
+    if by_meaning.candidates.is_empty() {
+        return by_words.candidates.clone();
+    }
+    let zeros = GATHER.min(far(by_words.open)).saturating_sub(by_words.candidates.len());
+    let words_leg = Leg { candidates: &by_words.candidates, weight: WORDS, zeros };
+    fused(&[words_leg, Leg { candidates: &by_meaning.candidates, weight: MEANING, zeros: 0 }])
+}

@@ -5,7 +5,7 @@ use sift_core::num::{at, thin};
 use sift_core::rows::RowSet;
 use sift_core::score::weighed;
 
-use crate::lex::RANGE;
+use crate::rows::RANGE;
 use crate::words::List;
 
 pub struct Wanted {
@@ -28,9 +28,7 @@ pub fn best(wanted: &[Wanted], barred: &RowSet, most: usize, late: &mut dyn FnMu
     let mut bounds = vec![0.0_f64; at(barred.rows().div_ceil(RANGE))];
     for term in wanted {
         for head in &term.list.heads {
-            if let Some(bound) = bounds.get_mut(at(head.range)) {
-                *bound += weighed(term.rarity, head.most);
-            }
+            bounds.get_mut(at(head.range)).into_iter().for_each(|bound| *bound += weighed(term.rarity, head.most));
         }
     }
     let reachable = bounds.iter().enumerate().filter(|(_, bound)| **bound > 0.0);
@@ -61,8 +59,8 @@ fn scored(wanted: &[Wanted], range: u32) -> Vec<Found> {
     let mut sums = [0.0_f64; 128];
     let mut seen = [false; 128];
     for term in wanted {
-        let place = term.list.heads.binary_search_by(|head| head.range.cmp(&range)).ok();
-        let head = place.and_then(|place| term.list.heads.get(place));
+        let place = term.list.heads.partition_point(|head| head.range < range);
+        let head = term.list.heads.get(place).filter(|head| head.range == range);
         for (offset, impact) in head.into_iter().flat_map(|head| term.list.hits(head)) {
             if let Some((sum, seen)) = sums.get_mut(usize::from(offset)).zip(seen.get_mut(usize::from(offset))) {
                 *sum += weighed(term.rarity, impact);
@@ -71,5 +69,9 @@ fn scored(wanted: &[Wanted], range: u32) -> Vec<Found> {
         }
     }
     let held = sums.iter().zip(seen).enumerate().filter(|(_, (_, seen))| *seen);
-    held.map(|(offset, (score, _))| Found { row: range.saturating_mul(RANGE) + thin(offset), score: *score }).collect()
+    held.map(|(offset, (score, _))| Found {
+        row: range.saturating_mul(RANGE).saturating_add(thin(offset)),
+        score: *score,
+    })
+    .collect()
 }

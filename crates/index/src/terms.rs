@@ -26,8 +26,8 @@ pub(crate) fn enter(block: &mut Writer, before: &str, term: &Term) {
     block.number(u64::try_from(shared).unwrap_or(0));
     block.text(term.text.get(shared..).unwrap_or_default());
     block.number(u64::from(term.held));
-    block.number(term.heads.end - term.heads.start);
-    block.number(term.hits.end - term.hits.start);
+    block.number(term.heads.end.saturating_sub(term.heads.start));
+    block.number(term.hits.end.saturating_sub(term.hits.start));
 }
 
 pub(crate) fn write_head(heads: &mut Writer, head: &BlockHead) {
@@ -52,7 +52,7 @@ pub(crate) fn heads(bytes: &[u8], length: u64) -> Result<Vec<BlockHead>, Damaged
     Ok(heads)
 }
 
-pub(crate) fn walked(bytes: &[u8], head: &BlockHead, visit: &mut dyn FnMut(&Term) -> bool) -> Result<(), Damaged> {
+pub(crate) fn walk(bytes: &[u8], head: &BlockHead, visit: &mut dyn FnMut(&Term) -> bool) -> Result<(), Damaged> {
     let mut reader = Reader::new(bytes);
     let mut term = Term { heads: head.heads..head.heads, hits: head.hits..head.hits, ..Term::default() };
     let mut first = true;

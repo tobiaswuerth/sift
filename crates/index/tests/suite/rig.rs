@@ -1,0 +1,105 @@
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::hash::ContentHash;
+use sift_core::markup::markdown;
+use sift_core::passages::Policy;
+use sift_core::time::{Clock, Deadline};
+use sift_index::collection::Collection;
+use sift_index::lex::{LexWriter, Row, write_lex};
+use sift_index::rows::Rows;
+use sift_index::segment::{Derived, built};
+use sift_index::texts::Texts;
+use sift_index::words::Words;
+use sift_store::cache::Cache;
+use sift_store::container::{Container, packed};
+use sift_store::failure::Failure;
+use sift_store::files::{Files, Io};
+use sift_store::manifest::{Segment, lex_name, text_name};
+use sift_store::spool::Spool;
+use sift_sync::convert::drafted;
+use sift_testkit::clock::Still;
+use sift_testkit::memory::Memory;
+
+pub(crate) type Tested = Result<(), Box<dyn Error>>;
+
+pub(crate) const FOLDER: &str = "store";
+pub(crate) const TEXT_TAGS: [&str; 9] =
+    ["counts", "contents", "frame-index", "frames", "marks", "fields", "by-hash", "hash-heads", "hash-sieve"];
+pub(crate) const LEX_TAGS: [&str; 10] =
+    ["rows", "hits", "heads", "terms", "term-heads", "row-heads", "counts", "by-key", "key-heads", "key-sieve"];
+
+pub(crate) struct Rig {
+    pub(crate) files: Arc<Memory>,
+    pub(crate) clock: Arc<Still>,
+    pub(crate) cache: Cache,
+}
+
+impl Rig {
+    pub(crate) fn new() -> Self {
+        let clock = Arc::new(Still::default());
+        let timing: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
+        Self::over(Arc::new(Memory::new(timing)))
+    }
+
+    pub(crate) fn over(files: Arc<Memory>) -> Self {
+        Self { files, clock: Arc::new(Still::default()), cache: Cache::new(0) }
+    }
+
+    pub(crate) fn io(&self) -> Io<'_> {
+        let deadline = Deadline::within(self.clock.as_ref(), Duration::from_secs(60));
+        Io { files: self.files.as_ref(), cache: &self.cache, deadline }
+    }
+
+    pub(crate) fn collection(&self) -> Result<Collection, Failure> {
+        let files: Arc<dyn Files> = Arc::<Memory>::clone(&self.files);
+        let clock: Arc<dyn Clock> = Arc::<Still>::clone(&self.clock);
+        Collection::open(files, clock, Path::new(FOLDER))
+    }
+
+    pub(crate) fn lexed(&self, path: &str, rows: Vec<Row>) -> Result<(), Failure> {
+        let spool = |tag: &str| Spool::new(self.files.as_ref(), PathBuf::from(format!("{path}.{tag}")));
+        let draft = self.files.create(Path::new(path))?;
+        write_lex(LexWriter::begin(draft, [spool("heads"), spool("terms")], self.io().deadline)?, rows)
+    }
+
+    pub(crate) fn opened(&self, path: &str) -> Result<(Rows, Words), Failure> {
+        let container = Arc::new(Container::open(self.io(), Path::new(path))?);
+        Ok((Rows::open(self.io(), Arc::clone(&container))?, Words::open(self.io(), container)?))
+    }
+
+    pub(crate) fn sections(&self, path: &str, tags: &[&str]) -> Result<Vec<(String, Vec<u8>)>, Failure> {
+        let container = Container::open(self.io(), Path::new(path))?;
+        tags.iter().map(|tag| Ok(((*tag).to_owned(), container.whole(self.io(), tag)?))).collect()
+    }
+
+    pub(crate) fn written(&self, path: &str, sections: &[(String, Vec<u8>)]) -> Result<(), Failure> {
+        let borrowed: Vec<(&str, &[u8])> =
+            sections.iter().map(|(tag, bytes)| (tag.as_str(), bytes.as_slice())).collect();
+        self.files.write(Path::new(path), &packed(&borrowed))
+    }
+
+    pub(crate) fn texts(&self, id: u64) -> Result<Texts, Failure> {
+        Texts::open(self.io(), &text_path(id))
+    }
+}
+
+pub(crate) fn text_path(id: u64) -> PathBuf {
+    Path::new(FOLDER).join(text_name(id))
+}
+
+pub(crate) fn lex_path(id: u64) -> PathBuf {
+    Path::new(FOLDER).join(lex_name(id))
+}
+
+pub(crate) fn derive(text: &str) -> Derived {
+    drafted(ContentHash::of(text.as_bytes()), markdown(text), &[], Policy::STANDARD)
+}
+
+pub(crate) fn segment(collection: &Collection, texts: &[&str]) -> Result<Segment, Failure> {
+    let id = collection.fresh();
+    let rows = built(collection, id, texts.iter().map(|text| derive(text)).collect())?;
+    Ok(Segment { id, rows, ..Segment::default() })
+}

@@ -155,7 +155,7 @@ impl Turn<'_> {
     pub fn publish(self, mut manifest: Manifest) -> Result<Arc<Snapshot>, Failure> {
         let collection = self.collection;
         let before = collection.snapshot();
-        manifest.number = before.manifest().number + 1;
+        manifest.number = before.manifest().number.saturating_add(1);
         manifest.format = FORMAT;
         manifest.next = collection.fresh.load(Ordering::SeqCst);
         let next = Arc::new(before.next(collection.patient(), &collection.folder, manifest)?);
@@ -174,7 +174,7 @@ fn current(files: &dyn Files, folder: &Path, newest: Manifest) -> Result<Manifes
         return Ok(newest);
     }
     let emptied = Manifest {
-        number: newest.number + 1,
+        number: newest.number.saturating_add(1),
         source: newest.source,
         next: newest.next,
         format: FORMAT,

@@ -9,6 +9,9 @@ use sift_store::files::Io;
 
 const MOST_DISTINCT: usize = 10_000;
 const COMMON: usize = 5;
+const NUMBER_MARKS: &str = "+-.e";
+
+type Counts = BTreeMap<String, HashMap<String, u64>>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Field {
@@ -19,26 +22,37 @@ pub struct Field {
 }
 
 pub fn fields(io: Io<'_>, snapshot: &Snapshot) -> Result<Vec<Field>, Failure> {
-    let mut found: BTreeMap<String, HashMap<String, u64>> = BTreeMap::new();
+    let mut found = Counts::new();
     let mark = MARK.to_string();
     for part in snapshot.parts() {
-        part.opened.words.starting(io, &mark, &mut |term| {
-            if let Some((key, value)) = term.text.strip_prefix(MARK).and_then(|pair| pair.split_once('=')) {
-                let values = found.entry(key.to_owned()).or_default();
-                if values.len() < MOST_DISTINCT || values.contains_key(value) {
-                    *values.entry(value.to_owned()).or_default() += u64::from(term.held);
-                }
-            }
+        let started = part.opened.words.starting(io, &mark, &mut |term| {
+            count(&mut found, &term.text, term.held);
             true
-        })?;
+        });
+        started?;
     }
     Ok(found.into_iter().map(|(name, values)| described(name, &values)).collect())
+}
+
+fn count(found: &mut Counts, text: &str, held: u32) {
+    let Some((key, value)) = text.strip_prefix(MARK).and_then(|pair| pair.split_once('=')) else { return };
+    let values = found.entry(key.to_owned()).or_default();
+    if values.len() >= MOST_DISTINCT && !values.contains_key(value) {
+        return;
+    }
+    let count = values.entry(value.to_owned()).or_default();
+    *count = count.saturating_add(u64::from(held));
+}
+
+fn number(value: &str) -> bool {
+    let written = value.chars().all(|letter| letter.is_ascii_digit() || NUMBER_MARKS.contains(letter));
+    written && value.parse::<f64>().is_ok()
 }
 
 fn described(name: String, values: &HashMap<String, u64>) -> Field {
     let mut ranked: Vec<(&String, &u64)> = values.iter().collect();
     ranked.sort_by(|one, other| other.1.cmp(one.1).then(one.0.cmp(other.0)));
-    let numeric = values.keys().all(|value| value.parse::<f64>().is_ok());
+    let numeric = values.keys().all(|value| number(value));
     let dated = values
         .keys()
         .all(|value| value.len() >= 7 && value.chars().all(|letter| letter.is_ascii_digit() || "-:t".contains(letter)));
@@ -57,10 +71,11 @@ pub fn holds(io: Io<'_>, snapshot: &Snapshot, key: &str) -> Result<bool, Failure
     let wanted = prefix(key);
     let mut held = false;
     for part in snapshot.parts() {
-        part.opened.words.starting(io, &wanted, &mut |_| {
+        let started = part.opened.words.starting(io, &wanted, &mut |_| {
             held = true;
             false
-        })?;
+        });
+        started?;
         if held {
             break;
         }
@@ -78,8 +93,8 @@ pub fn chosen(held: Vec<FieldValue>, names: &[String]) -> Vec<FieldValue> {
 pub fn named(filter: &Filter) -> Vec<String> {
     let mut keys = Vec::new();
     let mut waiting = vec![filter];
-    while let Some(filter) = waiting.pop() {
-        match filter {
+    while let Some(next) = waiting.pop() {
+        match next {
             Filter::Has(key) | Filter::Test { key, .. } => keys.push(sift_core::words::folded(key.trim())),
             Filter::All(all) | Filter::Any(all) => waiting.extend(all),
             Filter::Not(inner) => waiting.push(inner),

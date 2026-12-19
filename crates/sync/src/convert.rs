@@ -43,7 +43,8 @@ fn words(converted: &Converted, passage: &Passage, under: &[&str], fields: &[Fie
     let text = converted.text().get(at(passage.start)..at(passage.end)).unwrap_or_default();
     let mut counts: HashMap<String, u32> = HashMap::new();
     for term in terms(text).into_iter().chain(terms(&under.join(" "))) {
-        *counts.entry(term).or_default() += 1;
+        let held = counts.entry(term).or_default();
+        *held = held.saturating_add(1);
     }
     let length = counts.values().sum();
     let weighed = counts.into_iter().map(|(term, held)| (term, impact(held, length, policy.target())));

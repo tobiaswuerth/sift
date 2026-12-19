@@ -3,12 +3,11 @@ use std::sync::Arc;
 
 use sift_core::num::at;
 use sift_core::query::Query;
-use sift_encode::{Ranker, Urgency, WorkerFault, scores};
+use sift_encode::{Ranker, WorkerFault, scores};
 use sift_sched::pool::Job;
 use sift_store::failure::Failure;
 
-use crate::LATE;
-use crate::answer::Offer;
+use crate::answer::{LATE, Offer};
 use crate::gather::{Asked, Candidate, best_first};
 
 const DEPTH: usize = 20;
@@ -25,16 +24,14 @@ enum Unranked {
     Model(WorkerFault),
     Store(Failure),
     Late,
-    Gone,
 }
 
 impl fmt::Display for Unranked {
-    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Model(fault) => fault.fmt(shown),
-            Self::Store(failure) => failure.fmt(shown),
-            Self::Late => shown.write_str(LATE),
-            Self::Gone => shown.write_str("a passage to rank is no longer held"),
+            Self::Model(fault) => fault.fmt(f),
+            Self::Store(failure) => failure.fmt(f),
+            Self::Late => f.write_str(LATE),
         }
     }
 }
@@ -77,32 +74,36 @@ fn scored(
     queries: &[Arc<Query>],
     lists: &[Vec<Candidate>],
 ) -> Result<Vec<Vec<f32>>, Unranked> {
-    let depth = (PAIRS / lists.len().max(1)).clamp(LEAST_DEPTH, DEPTH);
+    let depth = PAIRS.checked_div(lists.len()).unwrap_or(PAIRS).clamp(LEAST_DEPTH, DEPTH);
     let mut pairing: Vec<Job<Result<Vec<u32>, WorkerFault>>> = Vec::new();
     for (query, list) in queries.iter().zip(lists) {
         for candidate in list.iter().take(depth) {
-            let (ranker, query, passage) = (Arc::clone(ranker), Arc::clone(query), passage(asked, candidate)?);
+            let Some(passage) = passage(asked, candidate)? else { return Ok(unscored(lists)) };
+            let (ranker, query) = (Arc::clone(ranker), Arc::clone(query));
             pairing.push(Box::new(move || ranker.pair(&query.plain, &passage)));
         }
     }
     if pairing.is_empty() {
-        return Ok(lists.iter().map(|_| Vec::new()).collect());
+        return Ok(unscored(lists));
     }
     let mut pairs: Vec<Vec<u32>> = Vec::new();
     for paired in asked.pool.urgent(asked.deadline, pairing) {
         pairs.push(paired.ok_or(Unranked::Late)??);
     }
-    let within = Urgency::Within(asked.deadline.left(asked.clock) / 2);
-    let mut scores = scores(ranker.as_ref(), pairs, within)?.into_iter();
+    let mut scores = scores(ranker.as_ref(), pairs, asked.urgency())?.into_iter();
     Ok(lists.iter().map(|list| scores.by_ref().take(list.len().min(depth)).collect()).collect())
 }
 
-fn passage(asked: &Asked<'_>, candidate: &Candidate) -> Result<String, Unranked> {
-    let part = asked.part(candidate.scope, candidate.part).ok_or(Unranked::Gone)?;
-    let held = asked.held.get(at(candidate.scope)).ok_or(Unranked::Gone)?;
+fn unscored(lists: &[Vec<Candidate>]) -> Vec<Vec<f32>> {
+    lists.iter().map(|_| Vec::new()).collect()
+}
+
+fn passage(asked: &Asked<'_>, candidate: &Candidate) -> Result<Option<String>, Failure> {
+    let located = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)));
+    let Some((part, held)) = located else { return Ok(None) };
     let io = held.collection.io(asked.deadline);
-    let place = part.opened.rows.place(io, candidate.row)?.ok_or(Unranked::Gone)?;
-    part.opened.passages(io, &[place])?.pop().ok_or(Unranked::Gone)
+    let Some(place) = part.opened.rows.place(io, candidate.row)? else { return Ok(None) };
+    Ok(part.opened.passages(io, &[place])?.pop())
 }
 
 fn blended(mut list: Vec<Candidate>, scores: &[f32]) -> Vec<Candidate> {
@@ -116,7 +117,7 @@ fn blended(mut list: Vec<Candidate>, scores: &[f32]) -> Vec<Candidate> {
     let least = model.iter().map(|score| by_model(*score)).fold(f64::INFINITY, f64::min);
     for (number, candidate) in list.iter_mut().enumerate() {
         let read_as = model.get(number).map_or(least, |score| by_model(*score));
-        candidate.score = by_fusion(candidate.score) + WEIGHT * read_as;
+        candidate.score = WEIGHT.mul_add(read_as, by_fusion(candidate.score));
     }
     best_first(&mut list);
     list

@@ -9,17 +9,21 @@ use sift_store::files::Draft;
 use sift_store::spool::Spool;
 
 use crate::rows::Place;
+pub use crate::rows::RANGE;
 use crate::sorted::{KEYS, Ordered};
 use crate::terms::{BlockHead, TERMS_BLOCK, Term, enter, write_head};
 
-pub const RANGE: u32 = 128;
-
 pub const RULES: u64 = 4;
+
+pub struct Weighted {
+    pub text: String,
+    pub impact: u8,
+}
 
 pub struct Row {
     pub place: Place,
     pub key: [u8; 16],
-    pub terms: Vec<(String, u8)>,
+    pub terms: Vec<Weighted>,
 }
 
 pub fn write_lex(mut writer: LexWriter<'_>, rows: Vec<Row>) -> Result<(), Failure> {
@@ -28,8 +32,8 @@ pub fn write_lex(mut writer: LexWriter<'_>, rows: Vec<Row>) -> Result<(), Failur
     for (number, row) in rows.into_iter().enumerate() {
         writer.row(&row.place, &row.key)?;
         keys.push((row.key, thin(number)));
-        for (term, impact) in row.terms {
-            lists.entry(term).or_default().push((thin(number), impact));
+        for term in row.terms {
+            lists.entry(term.text).or_default().push((thin(number), term.impact));
         }
     }
     let mut terms: Vec<(String, Vec<(u32, u8)>)> = lists.into_iter().collect();
@@ -104,7 +108,7 @@ impl<'a> LexWriter<'a> {
         if self.rows.is_multiple_of(RANGE) {
             self.firsts.raw(&place.content.to_le_bytes());
         }
-        self.rows += 1;
+        self.rows = self.rows.saturating_add(1);
         self.packer.write(&place.encoded())?;
         self.packer.write(key)
     }
@@ -132,7 +136,7 @@ impl<'a> LexWriter<'a> {
         let group = &mut self.listing.group;
         group.most = group.most.max(impact);
         group.hits.extend([u8::try_from(row % RANGE).unwrap_or(u8::MAX), impact]);
-        self.listing.term.held += 1;
+        self.listing.term.held = self.listing.term.held.saturating_add(1);
         Ok(())
     }
 
@@ -140,7 +144,7 @@ impl<'a> LexWriter<'a> {
         let group = std::mem::take(&mut self.listing.group);
         let Some(last) = (group.hits.len() / 2).checked_sub(1) else { return Ok(()) };
         let mut head = Writer::default();
-        head.number(u64::from(group.range - self.listing.before));
+        head.number(u64::from(group.range.saturating_sub(self.listing.before)));
         head.byte(u8::try_from(last).unwrap_or(u8::MAX));
         head.byte(group.most);
         self.listing.before = group.range;
@@ -168,7 +172,7 @@ impl<'a> LexWriter<'a> {
         }
         enter(&mut self.block, &self.last, &term);
         self.last = term.text;
-        self.count += 1;
+        self.count = self.count.saturating_add(1);
         if self.block.written() >= TERMS_BLOCK { self.close() } else { Ok(()) }
     }
 

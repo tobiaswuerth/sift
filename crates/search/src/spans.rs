@@ -17,9 +17,16 @@ pub(crate) struct Span<'a> {
     last_row: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct Document {
+    scope: u32,
+    part: u32,
+    content: u32,
+}
+
 impl Span<'_> {
-    pub(crate) const fn document(&self) -> (u32, u32, u32) {
-        (self.scope, self.number, self.content)
+    pub(crate) const fn document(&self) -> Document {
+        Document { scope: self.scope, part: self.number, content: self.content }
     }
 }
 
@@ -33,7 +40,8 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Resul
         let io = held.collection.io(asked.deadline);
         let Some(place) = part.opened.rows.place(io, candidate.row)? else { continue };
         let joins = |span: &&mut Span<'a>| {
-            span.document() == (candidate.scope, candidate.part, place.content) && span.last_row + 1 == candidate.row
+            span.document() == Document { scope: candidate.scope, part: candidate.part, content: place.content }
+                && span.last_row.saturating_add(1) == candidate.row
         };
         if let Some(span) = spans.last_mut().filter(joins) {
             span.last_line = span.last_line.max(place.last_line);
@@ -56,12 +64,12 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Resul
         let by_place = one.document().cmp(&other.document()).then(one.first_line.cmp(&other.first_line));
         other.score.total_cmp(&one.score).then(by_place)
     });
-    let mut met: HashMap<(u32, u32, u32), usize> = HashMap::new();
+    let mut met: HashMap<Document, usize> = HashMap::new();
     let mut ranked: Vec<(usize, Span<'a>)> = Vec::new();
     for span in spans {
         let rank = met.entry(span.document()).or_default();
         ranked.push((*rank, span));
-        *rank += 1;
+        *rank = rank.saturating_add(1);
     }
     ranked.sort_by_key(|(rank, _)| *rank);
     Ok(ranked.into_iter().map(|(_, span)| span).collect())
@@ -70,6 +78,16 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Resul
 pub(crate) struct Turned<'a> {
     pub(crate) span: Span<'a>,
     pub(crate) phrasings: Vec<u32>,
+}
+
+impl Turned<'_> {
+    fn absorb(&mut self, span: &Span<'_>, phrasing: u32) {
+        self.span.first_line = self.span.first_line.min(span.first_line);
+        self.span.last_line = self.span.last_line.max(span.last_line);
+        if !self.phrasings.contains(&phrasing) {
+            self.phrasings.push(phrasing);
+        }
+    }
 }
 
 pub(crate) fn interleaved<'a>(lists: Vec<Vec<Span<'a>>>) -> Vec<Turned<'a>> {
@@ -86,13 +104,7 @@ pub(crate) fn interleaved<'a>(lists: Vec<Vec<Span<'a>>>) -> Vec<Turned<'a>> {
                     && span.first_line <= held.span.last_line
             };
             match turned.iter_mut().find(overlaps) {
-                Some(held) => {
-                    held.span.first_line = held.span.first_line.min(span.first_line);
-                    held.span.last_line = held.span.last_line.max(span.last_line);
-                    if !held.phrasings.contains(&phrasing) {
-                        held.phrasings.push(phrasing);
-                    }
-                }
+                Some(held) => held.absorb(&span, phrasing),
                 None => turned.push(Turned { span, phrasings: vec![phrasing] }),
             }
         }

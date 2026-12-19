@@ -1,4 +1,5 @@
-crate::LATE const & str
+crate use crate :: answer :: LATE
+crate use crate :: lookup :: search
 crate::answer mod
 crate::answer::Answer struct
 crate::answer::Answer.absent field Vec < (String , Option < String >) >
@@ -10,7 +11,8 @@ crate::answer::Answer.steps field Vec < (& 'static str , Duration) >
 crate::answer::Answer::cost fn cost (& self) -> usize
 crate::answer::Answer::fit fn fit (& mut self , size : usize)
 crate::answer::Answer::noted fn noted (& self) -> usize
-crate::answer::Answer::place fn place (& mut self , budget : & mut usize , hit : Hit , bare : bool)
+crate::answer::Answer::place fn place (& mut self , budget : & mut usize , hit : Hit , form : Form)
+crate::answer::Form enum {Whole, Bare}
 crate::answer::Hit struct
 crate::answer::Hit.at field String
 crate::answer::Hit.copies field Vec < String >
@@ -19,6 +21,7 @@ crate::answer::Hit.phrasings field Vec < u32 >
 crate::answer::Hit.text field String
 crate::answer::Hit.under field String
 crate::answer::Hit::cost fn cost (& self) -> usize
+crate::answer::LATE const & str
 crate::answer::Learned struct
 crate::answer::Learned.meaning field Offer < dyn Encoder >
 crate::answer::Learned.ranking field Offer < dyn Ranker >
@@ -54,6 +57,7 @@ crate::fields::chosen fn chosen (held : Vec < FieldValue > , names : & [String])
 crate::fields::fields fn fields (io : Io < '_ > , snapshot : & Snapshot) -> Result < Vec < Field > , Failure >
 crate::fields::holds fn holds (io : Io < '_ > , snapshot : & Snapshot , key : & str) -> Result < bool , Failure >
 crate::fields::named fn named (filter : & Filter) -> Vec < String >
+crate::lookup::search fn search (pool : & Pool , scopes : & [Scope] , request : & Request , deadline : Deadline , learned : & Learned ,) -> Result < Answer , Refusal >
 crate::read mod
 crate::read::Excerpt struct < 'a >
 crate::read::Excerpt.fields field & 'a [String]
@@ -61,4 +65,3 @@ crate::read::Excerpt.shape field & 'a View
 crate::read::Excerpt.size field usize
 crate::read::View enum {# [default] Lines, Outline, Find (String)}
 crate::read::read fn read (scopes : & [Scope] , pointer : & str , wanted : Excerpt < '_ > , deadline : Deadline) -> Result < Lines , Refusal >
-crate::search fn search (pool : & Pool , scopes : & [Scope] , request : & Request , deadline : Deadline , learned : & Learned ,) -> Result < Answer , Refusal >

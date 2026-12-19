@@ -17,6 +17,7 @@ use crate::snapshot::Part;
 use crate::sorted::{self, Sorted};
 use crate::text::TextWriter;
 use crate::vectors::{Extent, Vectors, head};
+use crate::words::Terms;
 
 const MERGE_STEP: u32 = 1 << 13;
 
@@ -31,19 +32,20 @@ pub struct Kept {
 
 impl Kept {
     fn all(part: &Part) -> Self {
-        let (dead, dropped) = (RowSet::empty(part.dead.rows()), RowSet::empty(part.opened.texts.count()));
+        let (dead, dropped) = (RowSet::empty(part.dead.rows()), RowSet::empty(part.opened.texts.count));
         let (dead_before, dropped_before) = (Ranks::of(&dead), Ranks::of(&dropped));
         Self { dead: Arc::new(dead), dead_before, rows: 0, dropped, dropped_before, contents: 0 }
     }
 
     #[must_use]
     pub fn row(&self, row: u32) -> Option<u32> {
-        (!self.dead.contains(row)).then(|| self.rows + row - self.dead_before.before(&self.dead, row))
+        (!self.dead.contains(row))
+            .then(|| self.rows.saturating_add(row).saturating_sub(self.dead_before.before(&self.dead, row)))
     }
 
     fn content(&self, content: u32) -> Option<u32> {
         let before = self.dropped_before.before(&self.dropped, content);
-        (!self.dropped.contains(content)).then(|| self.contents + content - before)
+        (!self.dropped.contains(content)).then(|| self.contents.saturating_add(content).saturating_sub(before))
     }
 }
 
@@ -89,6 +91,11 @@ impl Column {
     }
 }
 
+struct Donor<'a> {
+    part: &'a Part,
+    kept: &'a Kept,
+}
+
 struct Merge<'a> {
     collection: &'a Collection,
     io: Io<'a>,
@@ -101,9 +108,10 @@ pub fn merged(collection: &Collection, parts: &[&Part], target: Target) -> Resul
     let merge = Merge { collection, io, parts, kept: kept(io, parts)? };
     let contents = merge.texts(target.segment)?;
     let rows = merge.words(target.segment)?;
-    let width = parts.iter().find_map(|part| part.vectors.first()).map(|vectors| vectors.width);
+    let width = parts.iter().find_map(|part| part.vectors.first()).map(|vectors| vectors.width());
     let whole = parts.iter().all(|part| {
-        covered(&part.vectors) == part.opened.rows.count() && part.vectors.iter().all(|held| Some(held.width) == width)
+        covered(&part.vectors) == part.opened.rows.count()
+            && part.vectors.iter().all(|held| Some(held.width()) == width)
     });
     let encoded = match width.filter(|_| whole && rows > 0) {
         Some(width) => {
@@ -119,46 +127,66 @@ pub fn join(collection: &Collection, part: &Part, name: &str, span: Extent) -> R
     Merge { collection, io: collection.bulk(), parts: &[part], kept: vec![Kept::all(part)] }.vectors(name, span)
 }
 
+fn dropped(io: Io<'_>, part: &Part) -> Result<RowSet, Failure> {
+    let table = &part.opened.rows;
+    let mut dropped = RowSet::empty(part.opened.texts.count);
+    let mut before = None;
+    for from in (0..table.count()).step_by(at(MERGE_STEP)) {
+        let places = table.places(io, from..from.saturating_add(MERGE_STEP))?;
+        let firsts = (from..)
+            .zip(places)
+            .filter(|(row, place)| before.replace(place.content) != Some(place.content) && part.dead.contains(*row));
+        firsts.for_each(|(_, place)| dropped.insert(place.content));
+    }
+    Ok(dropped)
+}
+
 fn kept(io: Io<'_>, parts: &[&Part]) -> Result<Vec<Kept>, Failure> {
     let mut all = Vec::new();
     let (mut rows, mut contents) = (0_u32, 0_u32);
     for part in parts {
-        let table = &part.opened.rows;
-        let mut dropped = RowSet::empty(part.opened.texts.count());
-        let mut before = None;
-        for from in (0..table.count()).step_by(at(MERGE_STEP)) {
-            for (row, place) in (from..).zip(table.places(io, from..from.saturating_add(MERGE_STEP))?) {
-                if before.replace(place.content) != Some(place.content) && part.dead.contains(row) {
-                    dropped.insert(place.content);
-                }
-            }
-        }
+        let dropped = dropped(io, part)?;
         let (dead_before, dropped_before) = (Ranks::of(&part.dead), Ranks::of(&dropped));
-        let (live, held) = (table.count() - part.dead.count(), part.opened.texts.count() - dropped.count());
+        let live = part.opened.rows.count().saturating_sub(part.dead.count());
+        let held = part.opened.texts.count.saturating_sub(dropped.count());
         all.push(Kept { dead: Arc::clone(&part.dead), dead_before, rows, dropped, dropped_before, contents });
-        (rows, contents) = (rows + live, contents + held);
+        (rows, contents) = (rows.saturating_add(live), contents.saturating_add(held));
     }
     Ok(all)
 }
 
+fn copy_rows(io: Io<'_>, writer: &mut LexWriter<'_>, source: &Donor<'_>) -> Result<u32, Failure> {
+    let table = &source.part.opened.rows;
+    let mut written = 0_u32;
+    for from in (0..table.count()).step_by(at(MERGE_STEP)) {
+        for (row, (place, key)) in (from..).zip(table.keyed(io, from..from.saturating_add(MERGE_STEP))?) {
+            if let (Some(_), Some(content)) = (source.kept.row(row), source.kept.content(place.content)) {
+                writer.row(&Place { content, ..place }, &key)?;
+                written = written.saturating_add(1);
+            }
+        }
+    }
+    Ok(written)
+}
+
 impl Merge<'_> {
-    fn sources(&self) -> impl Iterator<Item = (&Part, &Kept)> {
-        self.parts.iter().copied().zip(&self.kept)
+    fn sources(&self) -> impl Iterator<Item = Donor<'_>> {
+        self.parts.iter().copied().zip(&self.kept).map(|(part, kept)| Donor { part, kept })
     }
 
     fn texts(&self, id: u64) -> Result<u32, Failure> {
         let (name, files) = (text_name(id), self.collection.files());
         let mut writer = TextWriter::begin(files.draft(&name)?, files.spools(&name, TEXT_SPOOLS), self.io.deadline)?;
-        for (part, kept) in self.sources() {
-            let texts = &part.opened.texts;
-            for content in (0..texts.count()).filter(|content| !kept.dropped.contains(*content)) {
+        for source in self.sources() {
+            let texts = &source.part.opened.texts;
+            for content in (0..texts.count).filter(|content| !source.kept.dropped.contains(*content)) {
                 writer.copy(&texts.raw(self.io, content)?)?;
             }
         }
         let contents = writer.count();
         let mut ordered = writer.indexed()?;
         let tables: Vec<&Sorted<32>> = self.parts.iter().map(|part| &part.opened.texts.hashes).collect();
-        sorted::merged(self.io, &tables, &|part, content| self.kept.get(part)?.content(content), &mut ordered)?;
+        sorted::merge(self.io, &tables, &|part, content| self.kept.get(part)?.content(content), &mut ordered)?;
         ordered.finish()?;
         files.promote(&name)?;
         Ok(contents)
@@ -170,51 +198,58 @@ impl Merge<'_> {
         let rows = self.rows(&mut writer)?;
         self.lists(&mut writer)?;
         let mut ordered = writer.keyed()?;
-        let tables: Vec<&Sorted<16>> = self.parts.iter().map(|part| &part.opened.rows.keys).collect();
-        sorted::merged(self.io, &tables, &|part, row| self.kept.get(part)?.row(row), &mut ordered)?;
+        let tables: Vec<&Sorted<16>> = self.parts.iter().map(|part| part.opened.rows.keys()).collect();
+        sorted::merge(self.io, &tables, &|part, row| self.kept.get(part)?.row(row), &mut ordered)?;
         ordered.finish()?;
         files.promote(&name)?;
         Ok(rows)
     }
 
     fn rows(&self, writer: &mut LexWriter<'_>) -> Result<u32, Failure> {
-        let mut written = 0;
-        for (part, kept) in self.sources() {
-            let table = &part.opened.rows;
-            for from in (0..table.count()).step_by(at(MERGE_STEP)) {
-                for (row, (place, key)) in (from..).zip(table.keyed(self.io, from..from.saturating_add(MERGE_STEP))?) {
-                    if let (Some(_), Some(content)) = (kept.row(row), kept.content(place.content)) {
-                        writer.row(&Place { content, ..place }, &key)?;
-                        written += 1;
-                    }
-                }
-            }
+        let mut written = 0_u32;
+        for source in self.sources() {
+            written = written.saturating_add(copy_rows(self.io, writer, &source)?);
         }
         Ok(written)
     }
 
     fn lists(&self, writer: &mut LexWriter<'_>) -> Result<(), Failure> {
-        let mut cursors: Vec<_> = self.parts.iter().map(|part| part.opened.words.terms()).collect();
-        loop {
-            let mut least: Option<String> = None;
-            for cursor in &mut cursors {
-                if let Some(term) = cursor.peek(self.io)?
-                    && least.as_ref().is_none_or(|least| term.text < *least)
-                {
-                    least = Some(term.text.clone());
-                }
-            }
-            let Some(least) = least else { return Ok(()) };
+        let mut cursors: Vec<Terms<'_>> = self.parts.iter().map(|part| part.opened.words.terms()).collect();
+        while let Some(least) = self.least(&mut cursors)? {
             writer.term(&least)?;
-            for (cursor, (part, kept)) in cursors.iter_mut().zip(self.sources()) {
-                let Some(term) = cursor.take(&least) else { continue };
-                for (row, impact) in part.opened.words.listed(self.io, &term)?.pairs() {
-                    if let Some(row) = kept.row(row) {
-                        writer.posting(row, impact)?;
-                    }
-                }
+            for (cursor, source) in cursors.iter_mut().zip(self.sources()) {
+                self.post(writer, cursor, &source, &least)?;
             }
         }
+        Ok(())
+    }
+
+    fn least(&self, cursors: &mut [Terms<'_>]) -> Result<Option<String>, Failure> {
+        let mut least: Option<String> = None;
+        for cursor in cursors {
+            if let Some(term) = cursor.peek(self.io)?
+                && least.as_ref().is_none_or(|held| term.text < *held)
+            {
+                least = Some(term.text.clone());
+            }
+        }
+        Ok(least)
+    }
+
+    fn post(
+        &self,
+        writer: &mut LexWriter<'_>,
+        cursor: &mut Terms<'_>,
+        source: &Donor<'_>,
+        least: &str,
+    ) -> Result<(), Failure> {
+        let Some(term) = cursor.take(least) else { return Ok(()) };
+        for posting in source.part.opened.words.listed(self.io, &term)?.postings() {
+            if let Some(row) = source.kept.row(posting.row) {
+                writer.posting(row, posting.impact)?;
+            }
+        }
+        Ok(())
     }
 
     fn vectors(&self, name: &str, span: Extent) -> Result<(), Failure> {
@@ -222,31 +257,37 @@ impl Merge<'_> {
         let mut packer = Packer::begin(files.draft(name)?, "head")?;
         packer.write(&head(span))?;
         for column in [Column::Bits, Column::Codes] {
-            packer.section(column.tag())?;
-            for (part, kept) in self.sources() {
-                let mut held: Vec<&Arc<Vectors>> = part.vectors.iter().collect();
-                held.sort_by_key(|vectors| vectors.first);
-                for vectors in held {
-                    self.carry(&mut packer, vectors, kept, column)?;
-                }
-            }
-            if packer.written() != u64::from(span.rows) * wide(column.size(span.width)) {
-                let reason = "the vectors of the segments to merge do not cover their rows".to_owned();
-                return Err(Failure::Refused { path: self.collection.folder().join(name), reason });
-            }
+            self.fill(&mut packer, name, span, column)?;
         }
         packer.finish()?;
         files.promote(name)
     }
 
+    fn fill(&self, packer: &mut Packer, name: &str, span: Extent, column: Column) -> Result<(), Failure> {
+        packer.section(column.tag())?;
+        for source in self.sources() {
+            let mut held: Vec<&Arc<Vectors>> = source.part.vectors.iter().collect();
+            held.sort_by_key(|vectors| vectors.first());
+            for vectors in held {
+                self.carry(packer, vectors, source.kept, column)?;
+            }
+        }
+        if packer.written() == u64::from(span.rows).saturating_mul(wide(column.size(span.width))) {
+            return Ok(());
+        }
+        let reason = "the vectors of the segments to merge do not cover their rows".to_owned();
+        Err(Failure::Refused { path: self.collection.folder().join(name), reason })
+    }
+
     fn carry(&self, packer: &mut Packer, vectors: &Vectors, kept: &Kept, column: Column) -> Result<(), Failure> {
-        let size = column.size(vectors.width).max(1);
-        for from in (0..vectors.rows).step_by(at(MERGE_STEP)) {
-            let bytes = column.read(vectors, self.io, from..vectors.rows.min(from.saturating_add(MERGE_STEP)))?;
-            for (local, row) in (from..).zip(bytes.chunks(size)) {
-                if kept.row(vectors.first + local).is_some() {
-                    packer.write(row)?;
-                }
+        let size = column.size(vectors.width()).max(1);
+        for from in (0..vectors.rows()).step_by(at(MERGE_STEP)) {
+            let bytes = column.read(vectors, self.io, from..vectors.rows().min(from.saturating_add(MERGE_STEP)))?;
+            let live = (from..)
+                .zip(bytes.chunks(size))
+                .filter(|(local, _)| kept.row(vectors.first().saturating_add(*local)).is_some());
+            for (_, row) in live {
+                packer.write(row)?;
             }
         }
         Ok(())

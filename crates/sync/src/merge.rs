@@ -32,11 +32,11 @@ impl Fold {
 }
 
 pub fn merges(collection: &Arc<Collection>) -> Result<u64, Failure> {
-    let mut published = 0;
+    let mut published = 0_u64;
     let mut left: HashSet<u64> = HashSet::new();
     while let Some(fold) = due(&collection.snapshot(), &|id| left.contains(&id)) {
         if folded(collection, &fold, &|_| false)? {
-            published += 1;
+            published = published.saturating_add(1);
         } else {
             left.extend(fold.segments());
         }
@@ -66,8 +66,10 @@ struct Class {
 #[must_use]
 pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool) -> Option<Fold> {
     let free: Vec<&Part> = snapshot.parts().iter().filter(|part| !busy(part.opened.id)).collect();
-    let live = |part: &Part| part.opened.rows.count() - part.dead.count();
-    let wasteful = free.iter().find(|part| kind(part).is_some() && part.dead.count() * DEAD_SHARE > part.dead.rows());
+    let live = |part: &Part| part.opened.rows.count().saturating_sub(part.dead.count());
+    let wasteful = free
+        .iter()
+        .find(|part| kind(part).is_some() && part.dead.count().saturating_mul(DEAD_SHARE) > part.dead.rows());
     if let Some(part) = wasteful {
         return Some(Fold::Merge(vec![part.opened.id]));
     }
@@ -75,7 +77,7 @@ pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool) -> Option<Fold> {
     let open: Vec<(u64, Class)> =
         free.iter().filter(|part| live(part) < FINAL).filter_map(|part| Some((part.opened.id, class(part)?))).collect();
     let tier = open.iter().find_map(|(_, wanted)| {
-        let alike: Vec<u64> = open.iter().filter(|(_, class)| class == wanted).map(|(id, _)| *id).collect();
+        let alike: Vec<u64> = open.iter().filter(|(_, other)| other == wanted).map(|(id, _)| *id).collect();
         (alike.len() >= MERGE_FAN).then(|| alike.into_iter().take(MERGE_FAN).collect())
     });
     tier.map(Fold::Merge).or_else(|| free.into_iter().find_map(scattered))
@@ -83,15 +85,15 @@ pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool) -> Option<Fold> {
 
 fn scattered(part: &Part) -> Option<Fold> {
     let mut files: Vec<&Arc<Vectors>> = part.vectors.iter().collect();
-    files.sort_by_key(|vectors| vectors.first);
-    let join = |files: &[&Arc<Vectors>]| {
-        Some(Fold::Join { segment: part.opened.id, files: files.iter().map(|vectors| vectors.id).collect() })
+    files.sort_by_key(|vectors| vectors.first());
+    let join = |chosen: &[&Arc<Vectors>]| {
+        Some(Fold::Join { segment: part.opened.id, files: chosen.iter().map(|vectors| vectors.id()).collect() })
     };
     if kind(part) == Some(true) {
         return if files.len() > 1 { join(&files) } else { None };
     }
     let newest = files.get(files.len().checked_sub(MERGE_FAN)?..)?;
-    let tier = |vectors: &&Arc<Vectors>| vectors.rows.bit_width() / 3;
+    let tier = |vectors: &&Arc<Vectors>| vectors.rows().bit_width() / 3;
     let alike = newest.windows(2).all(|pair| matches!(pair, [one, next] if tier(one) == tier(next)));
     if alike { join(newest) } else { None }
 }
@@ -118,7 +120,7 @@ pub fn folded(collection: &Arc<Collection>, fold: &Fold, held: &dyn Fn(u64) -> b
             (replacing.names(), replacing.published(collection, held)?)
         }
         Fold::Join { segment, files } => {
-            let Some((name, joined)) =
+            let Some(Fusion { name, joined }) =
                 found(segment).map(|part| gathered(collection, part, files)).transpose()?.flatten()
             else {
                 return Ok(false);
@@ -171,7 +173,7 @@ impl Replacing<'_> {
         for (part, kept) in self.parts.iter().zip(&self.merged.kept) {
             let current = now.parts().iter().find(|current| current.opened.id == part.opened.id)?;
             let same_files =
-                current.vectors.iter().map(|vectors| vectors.id).eq(part.vectors.iter().map(|vectors| vectors.id));
+                current.vectors.iter().map(|vectors| vectors.id()).eq(part.vectors.iter().map(|vectors| vectors.id()));
             if !same_files || held(part.opened.id) || revived(&part.dead, &current.dead) {
                 return None;
             }
@@ -201,20 +203,27 @@ fn revived(before: &Arc<RowSet>, now: &Arc<RowSet>) -> bool {
     !Arc::ptr_eq(before, now) && (0..before.rows()).any(|row| before.contains(row) && !now.contains(row))
 }
 
-fn gathered(collection: &Collection, part: &Part, ids: &[u64]) -> Result<Option<(String, Attached)>, Failure> {
+struct Fusion {
+    name: String,
+    joined: Attached,
+}
+
+fn gathered(collection: &Collection, part: &Part, ids: &[u64]) -> Result<Option<Fusion>, Failure> {
     let mut files: Vec<Arc<Vectors>> =
-        part.vectors.iter().filter(|vectors| ids.contains(&vectors.id)).cloned().collect();
-    files.sort_by_key(|vectors| vectors.first);
-    let side_by_side = files.windows(2).all(|pair| matches!(pair, [one, next] if one.first + one.rows == next.first));
-    let Some((first, width)) = files.first().map(|vectors| (vectors.first, vectors.width)) else { return Ok(None) };
-    if files.len() != ids.len() || !side_by_side || files.iter().any(|vectors| vectors.width != width) {
+        part.vectors.iter().filter(|vectors| ids.contains(&vectors.id())).cloned().collect();
+    files.sort_by_key(|vectors| vectors.first());
+    let side_by_side = files
+        .windows(2)
+        .all(|pair| matches!(pair, [one, next] if one.first().checked_add(one.rows()) == Some(next.first())));
+    let Some((first, width)) = files.first().map(|vectors| (vectors.first(), vectors.width())) else { return Ok(None) };
+    if files.len() != ids.len() || !side_by_side || files.iter().any(|vectors| vectors.width() != width) {
         return Ok(None);
     }
-    let rows = files.iter().map(|vectors| vectors.rows).sum();
+    let rows = files.iter().map(|vectors| vectors.rows()).sum();
     let id = collection.fresh();
     let name = vector_name(part.opened.id, id);
     join(collection, &part.holding(files), &name, Extent { first, rows, width })?;
-    Ok(Some((name, Attached { id, first, rows })))
+    Ok(Some(Fusion { name, joined: Attached { id, first, rows } }))
 }
 
 fn attached(collection: &Collection, segment: u64, files: &[u64], joined: Attached) -> Result<bool, Failure> {

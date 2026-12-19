@@ -50,6 +50,18 @@ pub struct Learned {
     pub ranking: Offer<dyn Ranker>,
 }
 
+pub const LATE: &str = "the deadline passed before the answer was whole";
+
+pub(crate) fn total(parts: impl IntoIterator<Item = usize>) -> usize {
+    parts.into_iter().fold(0, usize::saturating_add)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    Whole,
+    Bare,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub at: String,
@@ -63,9 +75,9 @@ pub struct Hit {
 impl Hit {
     #[must_use]
     pub fn cost(&self) -> usize {
-        let copies: usize = self.copies.iter().map(String::len).sum();
-        let fields: usize = self.fields.iter().map(|field| field.name.len() + field.value.len()).sum();
-        self.at.len() + self.under.len() + self.text.len() + copies + fields
+        let copies = total(self.copies.iter().map(String::len));
+        let fields = total(self.fields.iter().map(|field| total([field.name.len(), field.value.len()])));
+        total([self.at.len(), self.under.len(), self.text.len(), copies, fields])
     }
 }
 
@@ -82,15 +94,14 @@ pub struct Answer {
 impl Answer {
     #[must_use]
     pub fn cost(&self) -> usize {
-        self.hits.iter().map(Hit::cost).sum::<usize>()
-            + self.left_out.iter().map(String::len).sum::<usize>()
-            + self.noted()
+        total([total(self.hits.iter().map(Hit::cost)), total(self.left_out.iter().map(String::len)), self.noted()])
     }
 
     #[must_use]
     pub fn noted(&self) -> usize {
-        let absent = self.absent.iter().map(|(word, nearest)| word.len() + nearest.as_ref().map_or(0, String::len));
-        self.partial.as_ref().map_or(0, String::len) + absent.sum::<usize>()
+        let absent =
+            self.absent.iter().map(|(word, nearest)| total([word.len(), nearest.as_ref().map_or(0, String::len)]));
+        total([self.partial.as_ref().map_or(0, String::len), total(absent)])
     }
 
     pub fn fit(&mut self, size: usize) {
@@ -99,16 +110,16 @@ impl Answer {
         }
     }
 
-    pub fn place(&mut self, budget: &mut usize, hit: Hit, bare: bool) {
+    pub fn place(&mut self, budget: &mut usize, hit: Hit, form: Form) {
         let cost = hit.cost();
-        if (bare || !hit.text.is_empty()) && cost <= *budget {
-            *budget -= cost;
+        if (form == Form::Bare || !hit.text.is_empty()) && cost <= *budget {
+            *budget = budget.saturating_sub(cost);
             self.hits.push(hit);
         } else if hit.at.len() <= *budget {
-            *budget -= hit.at.len();
+            *budget = budget.saturating_sub(hit.at.len());
             self.left_out.push(hit.at);
         } else {
-            self.more += 1;
+            self.more = self.more.saturating_add(1);
         }
     }
 }
@@ -133,19 +144,19 @@ pub enum Refusal {
 }
 
 impl fmt::Display for Refusal {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Query(refused) => refused.fmt(formatter),
-            Self::Store(failure) => failure.fmt(formatter),
+            Self::Query(refused) => refused.fmt(f),
+            Self::Store(failure) => failure.fmt(f),
             Self::Pointer(pointer) => {
-                write!(formatter, "`{pointer}` names no lines: write a pointer as collection/path:first-last")
+                write!(f, "`{pointer}` names no lines: write a pointer as collection/path:first-last")
             }
-            Self::Unread(path, reason) => write!(formatter, "`{path}` could not be read at the last sync: {reason}"),
+            Self::Unread(path, reason) => write!(f, "`{path}` could not be read at the last sync: {reason}"),
             Self::Unknown(path) => {
-                write!(formatter, "no document `{path}` is held: take the pointer from a search hit")
+                write!(f, "no document `{path}` is held: take the pointer from a search hit")
             }
-            Self::Request(what) => formatter.write_str(what),
-            Self::Filter(unfiltered) => unfiltered.fmt(formatter),
+            Self::Request(what) => f.write_str(what),
+            Self::Filter(unfiltered) => unfiltered.fmt(f),
         }
     }
 }

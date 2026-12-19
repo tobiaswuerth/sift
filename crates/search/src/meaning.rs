@@ -4,7 +4,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
-use sift_encode::{Encoder, Urgency, WorkerFault, vectors};
+use sift_encode::{Encoder, WorkerFault, vectors};
 use sift_index::best::Found;
 use sift_index::collection::Collection;
 use sift_index::scan::{Sought, covered, nearest};
@@ -14,7 +14,7 @@ use sift_sched::pool::Job;
 use sift_store::failure::Failure;
 
 use crate::answer::Offer;
-use crate::gather::{Asked, Barred, Candidate, GATHER, Gathered, best_first};
+use crate::gather::{Asked, Barred, Candidate, GATHER, Gathered, Pinned, Site, best_first};
 use crate::phrases::{Checked, checked};
 
 const OTHER: &str = "meaning was left out: the vectors come from another model than the one running";
@@ -22,12 +22,6 @@ const OTHER: &str = "meaning was left out: the vectors come from another model t
 pub(crate) struct Meant {
     pub(crate) found: Vec<Gathered>,
     pub(crate) note: Option<String>,
-}
-
-struct Scanned {
-    phrasing: usize,
-    scope: u32,
-    part: u32,
 }
 
 pub(crate) fn meant(
@@ -52,16 +46,15 @@ pub(crate) fn meant(
     }
     let tokens: Result<Vec<Vec<u32>>, WorkerFault> =
         asked_for.iter().map(|query| encoder.tokens(&query.plain, true)).collect();
-    let within = Urgency::Within(asked.deadline.left(asked.clock) / 2);
-    let queries = tokens.and_then(|ids| vectors(encoder.as_ref(), ids, within));
+    let queries = tokens.and_then(|ids| vectors(encoder.as_ref(), ids, asked.urgency()));
     let found = queries.map(|queries| {
         let queries: Vec<Arc<Vec<f32>>> = queries.into_iter().map(Arc::new).collect();
         scanned(asked, key, &queries, asked_for, barred)
     });
     match found {
-        Ok((found, faults)) => {
-            let notes: Vec<String> = faults.into_iter().chain(coverage(asked, key)).collect();
-            Meant { found, note: (!notes.is_empty()).then(|| notes.join("; ")) }
+        Ok(scanning) => {
+            let notes: Vec<String> = scanning.faults.into_iter().chain(coverage(asked, key)).collect();
+            Meant { found: scanning.found, note: (!notes.is_empty()).then(|| notes.join("; ")) }
         }
         Err(reason) => nothing(Some(format!("meaning was left out: {reason}"))),
     }
@@ -73,11 +66,12 @@ fn coverage(asked: &Asked<'_>, key: ContentHash) -> Option<String> {
     for scope in &asked.held {
         let fits = scope.snapshot.manifest().encoder == Some(key);
         for part in scope.snapshot.parts() {
-            rows += u64::from(part.opened.rows.count() - part.dead.count());
-            held += if fits { u64::from(covered(&part.vectors)) } else { 0 };
+            rows = rows.saturating_add(u64::from(part.opened.rows.count().saturating_sub(part.dead.count())));
+            held = held.saturating_add(if fits { u64::from(covered(&part.vectors)) } else { 0 });
         }
     }
-    (held < rows).then(|| format!("meaning covers {}% of passages", held.min(rows) * 100 / rows.max(1)))
+    let percent = held.min(rows).saturating_mul(100).checked_div(rows).unwrap_or(0);
+    (held < rows).then(|| format!("meaning covers {percent}% of passages"))
 }
 
 struct Search {
@@ -108,70 +102,119 @@ fn job(
     })
 }
 
+struct Scanning {
+    found: Vec<Gathered>,
+    faults: Vec<String>,
+}
+
+struct Phrasing<'a> {
+    index: usize,
+    query: &'a Arc<Vec<f32>>,
+    phrases: Arc<Vec<Vec<String>>>,
+    open: bool,
+}
+
+struct Shard<'a> {
+    site: Site,
+    held: &'a Pinned,
+    part: &'a Part,
+    excluded: Arc<RowSet>,
+}
+
+#[derive(Default)]
+struct Batch {
+    sites: Vec<Site>,
+    jobs: Vec<Job<Result<Checked, Failure>>>,
+}
+
+struct Sweep<'a, 'b> {
+    asked: &'a Asked<'b>,
+    key: ContentHash,
+    barred: &'a Barred,
+}
+
+impl Sweep<'_, '_> {
+    fn phrasing(&self, which: &Phrasing<'_>, gathered: &mut Gathered, batch: &mut Batch) {
+        let fitting = self.asked.held.iter().enumerate();
+        let fitting = fitting.filter(|(_, held)| held.snapshot.manifest().encoder == Some(self.key));
+        let parts = fitting.flat_map(|(scope, held)| {
+            let numbered = held.snapshot.parts().iter().enumerate();
+            numbered.map(move |(number, part)| {
+                (Site { phrasing: which.index, scope: thin(scope), part: thin(number) }, held, part)
+            })
+        });
+        for (site, held, part) in parts {
+            let Some(excluded) = self.excluded(which, site, part, gathered) else { continue };
+            self.queue(which, &Shard { site, held, part, excluded }, batch);
+        }
+    }
+
+    fn excluded(&self, which: &Phrasing<'_>, site: Site, part: &Part, gathered: &mut Gathered) -> Option<Arc<RowSet>> {
+        match self.barred.get(&site) {
+            Some(rows) => Some(Arc::clone(rows)),
+            None if which.open => Some(Arc::clone(&part.dead)),
+            None => {
+                gathered.whole &= part.vectors.is_empty();
+                None
+            }
+        }
+    }
+
+    fn queue(&self, which: &Phrasing<'_>, target: &Shard<'_>, batch: &mut Batch) {
+        for vectors in &target.part.vectors {
+            let search = Search {
+                query: Arc::clone(which.query),
+                excluded: Arc::clone(&target.excluded),
+                phrases: Arc::clone(&which.phrases),
+            };
+            batch.sites.push(target.site);
+            batch.jobs.push(job(self.asked, &target.held.collection, target.part, vectors, search));
+        }
+    }
+}
+
 fn scanned(
     asked: &Asked<'_>,
     key: ContentHash,
     queries: &[Arc<Vec<f32>>],
     asked_for: &[Arc<Query>],
     barred: &Barred,
-) -> (Vec<Gathered>, Vec<String>) {
-    let deadline = asked.deadline;
+) -> Scanning {
     let mut found: Vec<Gathered> = queries.iter().map(|_| Gathered::EMPTY).collect();
-    let mut places = Vec::new();
-    let mut jobs: Vec<Job<Result<Checked, Failure>>> = Vec::new();
-    for ((phrasing, query), (gathered, words)) in queries.iter().enumerate().zip(found.iter_mut().zip(asked_for)) {
+    let (mut batch, plan) = (Batch::default(), Sweep { asked, key, barred });
+    for (index, ((query, words), gathered)) in queries.iter().zip(asked_for).zip(found.iter_mut()).enumerate() {
         let open = asked.filter.is_none() && words.unwanted.is_empty() && words.phrases.is_empty();
-        let phrases = Arc::new(words.phrases.clone());
-        let fitting = asked.held.iter().enumerate().filter(|(_, held)| held.snapshot.manifest().encoder == Some(key));
-        for (scope, held) in fitting {
-            for (number, part) in held.snapshot.parts().iter().enumerate() {
-                let excluded = match barred.get(&(phrasing, thin(scope), thin(number))) {
-                    Some(rows) => Arc::clone(rows),
-                    None if open => Arc::clone(&part.dead),
-                    None => {
-                        gathered.whole &= part.vectors.is_empty();
-                        continue;
-                    }
-                };
-                for vectors in &part.vectors {
-                    let search = Search {
-                        query: Arc::clone(query),
-                        excluded: Arc::clone(&excluded),
-                        phrases: Arc::clone(&phrases),
-                    };
-                    places.push(Scanned { phrasing, scope: thin(scope), part: thin(number) });
-                    jobs.push(job(asked, &held.collection, part, vectors, search));
-                }
-            }
-        }
+        plan.phrasing(&Phrasing { index, query, phrases: Arc::new(words.phrases.clone()), open }, gathered, &mut batch);
     }
-    let faults = taken(asked, places.into_iter().zip(asked.pool.urgent(deadline, jobs)), &mut found);
+    let answers = asked.pool.urgent(asked.deadline, batch.jobs);
+    let faults = taken(asked, &batch.sites, answers, &mut found);
     for gathered in &mut found {
         let candidates = &mut gathered.candidates;
         best_first(candidates);
         candidates.truncate(GATHER);
     }
-    (found, faults)
+    Scanning { found, faults }
 }
 
 fn taken(
     asked: &Asked<'_>,
-    answers: impl Iterator<Item = (Scanned, Option<Result<Checked, Failure>>)>,
+    sites: &[Site],
+    answers: Vec<Option<Result<Checked, Failure>>>,
     found: &mut [Gathered],
 ) -> Vec<String> {
     let mut faults = Vec::new();
-    for (place, answered) in answers {
-        let Some(gathered) = found.get_mut(place.phrasing) else { continue };
+    for (site, answered) in sites.iter().zip(answers) {
+        let Some(gathered) = found.get_mut(site.phrasing) else { continue };
         match answered {
             Some(Ok(checked)) => {
                 gathered.whole &= checked.whole;
-                let (scope, part) = (place.scope, place.part);
                 let rows = checked.found.into_iter();
+                let (scope, part) = (site.scope, site.part);
                 gathered.candidates.extend(rows.map(|row| Candidate { score: row.score, scope, part, row: row.row }));
             }
             Some(Err(Failure::Late(_))) | None => gathered.whole = false,
             Some(Err(failure)) => {
-                let name = asked.held.get(at(place.scope)).map_or("a collection", |held| held.name.as_str());
+                let name = asked.held.get(at(site.scope)).map_or("a collection", |held| held.name.as_str());
                 faults.push(format!("the meaning of {name} is left out where it reads {failure}"));
             }
         }

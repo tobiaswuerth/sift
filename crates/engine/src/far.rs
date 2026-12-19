@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::query::MOST_TERMS;
 use sift_sched::pool::alongside;
-use sift_search::answer::{Answer, Hit, Lines};
+use sift_search::answer::{Answer, Form, Hit, Lines};
 use sift_search::read::Excerpt;
 
 use crate::call::{Call, Reading};
@@ -149,9 +149,10 @@ pub(crate) fn merged(answers: Vec<Answer>, size: usize, bare: bool) -> Answer {
         pointers.push(answer.left_out.into_iter());
         queues.push(answer.hits.into_iter());
     }
-    in_turns(&mut queues, |hit| merged.place(&mut budget, hit, bare));
+    let form = if bare { Form::Bare } else { Form::Whole };
+    in_turns(&mut queues, |hit| merged.place(&mut budget, hit, form));
     let mut pointed: Vec<_> = pointers.into_iter().map(|pointers| pointers.map(pointed)).collect();
-    in_turns(&mut pointed, |hit| merged.place(&mut budget, hit, false));
+    in_turns(&mut pointed, |hit| merged.place(&mut budget, hit, Form::Whole));
     merged
 }
 

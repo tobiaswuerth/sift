@@ -1,0 +1,178 @@
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::passages::Policy;
+use sift_core::time::Deadline;
+use sift_index::collection::Collection;
+use sift_sched::pool::Pool;
+use sift_search::answer::{Learned, Refusal, Request, Scope};
+use sift_search::search;
+use sift_store::failure::Failure;
+use sift_store::files::Files;
+use sift_sync::{Plan, sync};
+use sift_testkit::clock::Ticking;
+use sift_testkit::kit::{Kit, NAME};
+use sift_testkit::memory::Memory;
+use sift_testkit::tree::Tree;
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+fn scopes_of(collection: Arc<Collection>) -> Vec<Scope> {
+    vec![Scope { name: NAME.to_owned(), collection }]
+}
+
+fn big_segment(kit: &Kit, rows: usize) -> Result<(), Box<dyn std::error::Error>> {
+    let plan = Plan {
+        policy: Policy::STANDARD,
+        segment_rows: rows,
+        every: Duration::from_secs(600),
+        rooms: [2, 1, 1, 1, 1, 1],
+        source: "tree".to_owned(),
+    };
+    sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
+    Ok(())
+}
+
+fn many(count: usize) -> Result<Kit, Box<dyn std::error::Error>> {
+    let kit = Kit::new()?;
+    for number in 0..count {
+        kit.tree.put(&format!("f{number}.md"), &format!("alpha beta number{number}"));
+    }
+    big_segment(&kit, count.saturating_add(1))?;
+    Ok(kit)
+}
+
+#[test]
+fn a_phrase_answers_at_most_two_hundred_passages_of_a_segment_without_a_note() -> Tested {
+    let kit = many(260)?;
+    assert_eq!(kit.collection.snapshot().parts().len(), 1);
+    let answer = kit.search("\"alpha beta\"", 1_000_000)?;
+    assert_eq!((answer.hits.len(), answer.partial), (200, None));
+    assert_eq!(kit.search("\"beta alpha\"", 1_000_000)?.hits.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_phrase_held_by_more_than_twenty_thousand_passages_makes_the_answer_partial() -> Tested {
+    let kit = many(20_001)?;
+    let answer = kit.search("\"alpha beta\"", 1_000_000)?;
+    assert_eq!(answer.hits.len(), 200);
+    let said = answer.partial.unwrap_or_default();
+    assert!(said.contains("more than 20,000 passages") && !said.contains("deadline"), "{said}");
+    let few = many(20_000)?.search("\"alpha beta\"", 1_000_000)?;
+    assert_eq!((few.hits.len(), few.partial), (200, None));
+    Ok(())
+}
+
+#[test]
+fn a_tighter_deadline_gives_fewer_phrase_hits_but_never_a_wrong_one() -> Tested {
+    let ticking = Arc::new(Ticking::default());
+    let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
+    for number in 0..6 {
+        kit.tree.put(&format!("{number}.md"), &format!("# Zebra {number}\n\nstripes of herd {number}"));
+    }
+    kit.sync()?;
+    let request = Request::one("\"zebra stripes\" herd", 4000);
+    let whole = kit.search("\"zebra\" \"stripes\" herd", request.size)?;
+    assert_eq!((whole.hits.len(), whole.partial.clone()), (6, None));
+    let alone = Pool::start(0, Arc::clone(&kit.clock))?;
+    ticking.tick(Duration::from_micros(1));
+    let mut seen = BTreeSet::new();
+    for budget in 0..2500 {
+        let cold = Arc::new(Collection::open(
+            Arc::<Memory>::clone(&kit.files),
+            Arc::clone(&kit.clock),
+            &PathBuf::from("store"),
+        )?);
+        let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_micros(budget));
+        let answer = search(
+            &alone,
+            &scopes_of(cold),
+            &Request::one("\"zebra\" \"stripes\" herd", 4000),
+            deadline,
+            &Learned::default(),
+        )?;
+        assert!(answer.hits.iter().all(|hit| whole.hits.contains(hit)), "budget {budget}");
+        assert!(answer.partial.is_some() || answer.hits == whole.hits, "budget {budget}");
+        seen.insert((answer.hits.len(), answer.partial.is_some()));
+    }
+    assert!(seen.contains(&(0, true)) && seen.contains(&(6, false)));
+    assert!(seen.iter().any(|(hits, partial)| *partial && (1..6).contains(hits)), "{seen:?}");
+    Ok(())
+}
+
+#[test]
+fn a_store_file_damaged_anywhere_never_gives_a_phrase_answer_that_differs() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("a.md", "# Zebra\n\nstripes in the grass");
+    kit.tree.put("b.jsonl", "{\"id\": 1, \"text\": \"a zebra stripes record\"}");
+    kit.sync()?;
+    let request = Request::one("\"zebra stripes\"", 4000);
+    let expected = kit.search("\"zebra stripes\"", request.size)?.hits;
+    assert_eq!(expected.len(), 2);
+    let mut named = 0;
+    for path in kit.files.paths() {
+        for place in 0..usize::try_from(kit.files.length(&path)?)? {
+            let files = Arc::new(kit.files.restarted());
+            files.damage(&path, place);
+            let opened = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store")).map(Arc::new);
+            let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+            let answered = opened
+                .map_err(Refusal::Store)
+                .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, &Learned::default()));
+            let left_out =
+                |note: &Option<String>| note.as_deref().is_some_and(|note| note.contains("kit was left out: "));
+            let sound = match answered {
+                Ok(answer) if answer.hits == expected && answer.partial.is_none() => true,
+                Ok(answer) => {
+                    named += usize::from(left_out(&answer.partial));
+                    answer.hits.is_empty() && left_out(&answer.partial)
+                }
+                Err(refusal) => matches!(refusal, Refusal::Store(Failure::Damaged(_))),
+            };
+            assert!(sound, "{} byte {place}", path.display());
+        }
+    }
+    assert!(named > 0, "a damaged text is found while the phrase is checked");
+    assert!(noted_twice(&kit)?, "the same fault of two phrasings is named once");
+    Ok(())
+}
+
+#[test]
+fn a_prefix_that_is_also_a_word_of_the_query_is_searched_once() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("net.md", "# A\n\nnetwork traffic\n\n# B\n\nnetware legacy\n");
+    kit.sync()?;
+    let both = kit.search("network net*", 1_000_000)?;
+    assert_eq!(both.hits.len(), 1);
+    assert!(both.hits.iter().all(|hit| hit.text.contains("network") && hit.text.contains("netware")));
+    Ok(())
+}
+
+fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
+    let request = Request {
+        queries: vec!["zebra stripes".to_owned(), "stripes zebra".to_owned()],
+        size: 4000,
+        filter: None,
+        compact: false,
+        fields: Vec::new(),
+    };
+    let mut once = false;
+    for path in kit.files.paths() {
+        for place in 0..usize::try_from(kit.files.length(&path)?)? {
+            let files = Arc::new(kit.files.restarted());
+            files.damage(&path, place);
+            let Ok(store) = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store")) else { continue };
+            let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+            let Ok(answer) = search(&kit.pool, &scopes_of(Arc::new(store)), &request, deadline, &Learned::default())
+            else {
+                continue;
+            };
+            let note = answer.partial.unwrap_or_default();
+            once |= note.matches("kit was left out: ").count() == 1 && note.contains("was left out");
+        }
+    }
+    Ok(once)
+}

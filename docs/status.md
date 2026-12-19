@@ -139,6 +139,17 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
   counted (core `query`); a message may announce as many rows as it has bytes, each an allocation (proto);
   folders are not synced to disk on Windows, as the standard library offers no way (store `disk`); a spool that
   goes on after a failed spill would pour only its tail, which no caller does, as each stops at the error.
+- index, sync and search are cleaned like sift-core (2026-12-19): lints, one test program each, the hostile tests
+  of segments and records, every line covered but search's ranking, which needs a fake ranker (a test kit
+  addition or a dev-dependency on proto, for the owner). Still owed: their proof by mutation and an attack; the
+  public tuples whose callers span crates (`Rows::keyed`, `Cut.terms`, `Snapshot::place` and `places`,
+  `List::hits`, `Report.failed`, `Answer.absent` and `steps`, `Refusal::Unread`, and the engine's copies), to be
+  named together with the engine's and the doors' cleaning. Fixed on the way: short reads in the index are refused
+  (through the store); a path a source lists twice is read once; a file name that is not Unicode is named as failed;
+  a hit whose heading path or fields came late becomes a pointer instead of showing an empty heading path; field
+  values `nan` and `inf` are text. For the owner: a file removed and restored, whose content no document held
+  meanwhile, gets a new passage, where the test written with the code expected its old rows back; the test is left
+  failing until the owner says which is meant.
 - sched's mutation leaves eight survivors that differ only in timing, how long a thread naps or a dropped pool
   waits, or in the machine's count of cores; telling them apart needs a hook into the pool's waits.
 - For the owner: the places that drop an error or wait without a deadline by design, to be listed in

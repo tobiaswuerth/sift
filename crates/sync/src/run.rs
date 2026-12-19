@@ -13,8 +13,8 @@ use sift_store::catalog::{Entry, State};
 use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
 
-use crate::Plan;
 use crate::merge::Fold;
+use crate::plan::Plan;
 use crate::source::Source;
 
 pub(crate) struct Ready {
@@ -42,7 +42,7 @@ pub(crate) struct Pending {
 }
 
 #[derive(Default)]
-pub(crate) struct Counts {
+pub(crate) struct Tallies {
     pub(crate) unchanged: AtomicU64,
     pub(crate) skipped: AtomicU64,
     pub(crate) passages: AtomicU64,
@@ -52,10 +52,21 @@ pub(crate) struct Again;
 
 const MOST_FAILED: usize = 100;
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Skipped {
+    pub(crate) path: String,
+    pub(crate) reason: String,
+}
+
 #[derive(Default)]
 pub(crate) struct Failed {
-    pub(crate) kept: BTreeSet<(String, String)>,
+    pub(crate) kept: BTreeSet<Skipped>,
     pub(crate) count: u64,
+}
+
+pub(crate) struct Ended {
+    pub(crate) failed: Failed,
+    pub(crate) fault: Option<Failure>,
 }
 
 #[derive(Default)]
@@ -82,7 +93,7 @@ pub(crate) struct Run {
     pub(crate) plan: Plan,
     pub(crate) pending: Mutex<Pending>,
     pub(crate) done: Mutex<Done>,
-    pub(crate) counts: Counts,
+    pub(crate) counts: Tallies,
     pub(crate) folding: Mutex<Vec<Fold>>,
     pub(crate) fixed: Mutex<HashSet<u64>>,
     seen: Mutex<HashSet<u128>>,
@@ -104,7 +115,7 @@ impl Run {
             plan,
             pending: Mutex::default(),
             done: Mutex::default(),
-            counts: Counts::default(),
+            counts: Tallies::default(),
             folding: Mutex::default(),
             fixed: Mutex::default(),
             seen: Mutex::default(),
@@ -175,8 +186,8 @@ impl Run {
 
     pub(crate) fn fail(&self, path: String, reason: String) {
         let mut failed = locked(&self.failed);
-        failed.count += 1;
-        failed.kept.insert((path, reason));
+        failed.count = failed.count.saturating_add(1);
+        failed.kept.insert(Skipped { path, reason });
         if failed.kept.len() > MOST_FAILED {
             failed.kept.pop_last();
         }
@@ -190,7 +201,7 @@ impl Run {
         locked(&self.fault).is_some()
     }
 
-    pub(crate) fn ended(&self) -> (Failed, Option<Failure>) {
-        (std::mem::take(&mut *locked(&self.failed)), locked(&self.fault).take())
+    pub(crate) fn ended(&self) -> Ended {
+        Ended { failed: std::mem::take(&mut *locked(&self.failed)), fault: locked(&self.fault).take() }
     }
 }

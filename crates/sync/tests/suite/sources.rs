@@ -1,0 +1,152 @@
+use std::fs;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_store::failure::Failure;
+use sift_sync::convert::{Format, format};
+use sift_sync::folder::Folder;
+use sift_sync::records::record;
+use sift_sync::source::{Listed, Source};
+use sift_sync::sync;
+use sift_testkit::kit::Kit;
+
+use crate::support::plan;
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+#[test]
+fn a_file_is_read_by_what_its_name_ends_in() {
+    let formats = ["a.md", "b.MARKDOWN", "c.txt", "d.Text", "e.jsonl", "f.ndjson", "g.pdf", "none", "dir.md/x"];
+    let expected = [
+        Some(Format::Markdown),
+        Some(Format::Markdown),
+        Some(Format::Plain),
+        Some(Format::Plain),
+        Some(Format::Records),
+        Some(Format::Records),
+        None,
+        None,
+        None,
+    ];
+    assert_eq!(formats.map(format), expected);
+}
+
+#[test]
+fn a_record_gives_its_id_title_and_text_by_field_name() {
+    let read = |line: &str| {
+        let read = record(line.as_bytes(), 9).map_err(|unread| format!("line 9 {unread}"));
+        read.map(|record| (record.id, record.title, record.text))
+    };
+    let owned = |id: &str, title: &str, text: &str| Ok((id.to_owned(), title.to_owned(), text.to_owned()));
+    assert_eq!(read(r#"{"id": "a", "title": "T", "text": "body", "content": "other"}"#), owned("a", "T", "body"));
+    assert_eq!(read(r#"{"_id": 12, "subject": "S", "summary": "sum"}"#), owned("12", "S", "sum"));
+    assert_eq!(read(r#"{"id": " ", "name": "N", "description": ["one", 2, "two"]}"#), owned("9", "N", "one\n\ntwo"));
+    assert_eq!(
+        read(r#"{"id": true, "text": "", "note": "short", "long": "the longest"}"#),
+        owned("9", "", "the longest")
+    );
+    assert_eq!(read(r#"{"title": "only a title", "id": "x", "abstract": ""}"#), owned("x", "only a title", ""));
+    assert_eq!(read(r#"{"text": [], "body": [1], "abstract": " "}"#), Err("line 9 has no text".to_owned()));
+    assert_eq!(read("[]"), Err("line 9 is not a JSON object".to_owned()));
+    assert!(read("{").is_err_and(|reason| reason.starts_with("line 9 is not JSON: ")));
+}
+
+#[test]
+fn a_folder_lists_its_files_and_folders_and_reads_ranges() -> Tested {
+    let root = tempfile::tempdir()?;
+    fs::create_dir_all(root.path().join("sub/deeper"))?;
+    fs::write(root.path().join("a.md"), b"0123456789")?;
+    fs::write(root.path().join("sub/b.txt"), b"")?;
+    let folder = Folder::new(root.path().to_owned());
+    let top = folder.list("")?;
+    assert_eq!(top.folders, ["sub"]);
+    let listed: Vec<(&str, u64)> = top.files.iter().map(|file| (file.name.as_str(), file.size)).collect();
+    assert_eq!(listed, [("a.md", 10)]);
+    assert!(top.files.iter().all(|file| file.changed > 1_600_000_000_000_000_000));
+    let sub = folder.list("sub")?;
+    assert_eq!((sub.folders, sub.files.len()), (vec!["deeper".to_owned()], 1));
+    assert_eq!(folder.list("absent").err(), Some(Failure::Missing(root.path().join("absent"))));
+    assert_eq!(folder.read("a.md", 2, 5)?, b"23456");
+    assert_eq!(folder.read("a.md", 8, 50)?, b"89");
+    assert_eq!(folder.read("a.md", 50, 5)?, b"");
+    assert_eq!(folder.read("absent.md", 0, 5).err(), Some(Failure::Missing(root.path().join("absent.md"))));
+    assert!(matches!(folder.read("sub", 0, 5), Err(Failure::Refused { .. })));
+    let entry = Listed { name: "a".to_owned(), size: 1, changed: 2 };
+    assert_eq!(entry.clone(), entry);
+    Ok(())
+}
+
+#[cfg(unix)]
+fn linked(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<bool> {
+    std::os::unix::fs::symlink(target, link).map(|()| true)
+}
+
+#[cfg(windows)]
+fn linked(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<bool> {
+    let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output()?;
+    Ok(made.status.success())
+}
+
+#[test]
+fn a_link_is_not_followed() -> Tested {
+    let root = tempfile::tempdir()?;
+    let outside = tempfile::tempdir()?;
+    fs::write(outside.path().join("secret.md"), b"outside the root")?;
+    fs::write(root.path().join("inside.md"), b"inside")?;
+    assert!(linked(outside.path(), &root.path().join("link"))?);
+    let listing = Folder::new(root.path().to_owned()).list("")?;
+    assert_eq!(listing.folders, Vec::<String>::new());
+    assert_eq!(listing.files.iter().map(|file| file.name.as_str()).collect::<Vec<_>>(), ["inside.md"]);
+    Ok(())
+}
+
+#[cfg(unix)]
+fn unnamed() -> std::ffi::OsString {
+    std::os::unix::ffi::OsStringExt::from_vec(vec![b'f', 0xff, b'.', b'm', b'd'])
+}
+
+#[cfg(windows)]
+fn unnamed() -> std::ffi::OsString {
+    std::os::windows::ffi::OsStringExt::from_wide(&[0x66, 0xD800, 0x2E, 0x6D, 0x64])
+}
+
+#[test]
+fn a_file_whose_name_is_not_unicode_is_named_as_failed_and_not_listed_under_a_lossy_name() -> Tested {
+    let root = tempfile::tempdir()?;
+    fs::write(root.path().join("ok.md"), b"a readable note")?;
+    fs::write(root.path().join(unnamed()), b"unreachable")?;
+    let kit = Kit::new()?;
+    let source = Arc::new(Folder::new(root.path().to_owned()));
+    let report = sync(&kit.pool, &kit.collection, source, plan(3, Duration::from_secs(60)))?;
+    assert_eq!((report.added, report.failures), (1, 1));
+    let reason = "has a name that is not Unicode: rename it";
+    assert_eq!(report.failed, [("f\u{fffd}.md".to_owned(), reason.to_owned())]);
+    let listing = Folder::new(root.path().to_owned()).list("")?;
+    assert_eq!(listing.files.iter().map(|file| file.name.as_str()).collect::<Vec<_>>(), ["ok.md"]);
+    Ok(())
+}
+
+#[test]
+fn a_folder_is_present_when_it_is_a_folder_and_apart_when_it_does_not_overlap_the_stores() -> Tested {
+    let root = tempfile::tempdir()?;
+    let own = tempfile::tempdir()?;
+    fs::write(root.path().join("a.md"), b"text")?;
+    assert_eq!(Folder::present(root.path()), Ok(()));
+    let refused = Folder::present(&root.path().join("a.md"));
+    assert_eq!(
+        refused,
+        Err(Failure::Refused { path: root.path().join("a.md"), reason: "is a file, not a folder".to_owned() })
+    );
+    assert_eq!(Folder::present(&root.path().join("absent")), Err(Failure::Missing(root.path().join("absent"))));
+    assert_eq!(Folder::apart(root.path(), own.path()), Ok(()));
+    fs::create_dir(root.path().join("inside"))?;
+    let overlap = Folder::apart(&root.path().join("inside"), root.path()).err().map(|failure| failure.to_string());
+    assert!(overlap.is_some_and(|reason| reason.contains("overlaps sift's own folder")));
+    let over = Folder::apart(root.path(), &root.path().join("inside")).err().map(|failure| failure.to_string());
+    assert!(over.is_some_and(|reason| reason.contains("overlaps sift's own folder")));
+    assert_eq!(
+        Folder::apart(&root.path().join("absent"), own.path()),
+        Err(Failure::Missing(root.path().join("absent")))
+    );
+    Ok(())
+}

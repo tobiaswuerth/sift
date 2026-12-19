@@ -11,6 +11,7 @@ pub struct Listed {
 pub struct Listing {
     pub files: Vec<Listed>,
     pub folders: Vec<String>,
+    pub unnamed: Vec<String>,
 }
 
 pub trait Source: Send + Sync {
