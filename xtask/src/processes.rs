@@ -48,11 +48,12 @@ pub fn ran(command: &mut Command, root: &Path, say: &mut dyn FnMut(&str)) -> boo
 }
 
 const CLEARED: &[&str] = &["CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];
+pub const PROFILES: EnvPair = EnvPair { name: "LLVM_PROFILE_FILE_NAME", value: "sift-%9m.profraw" };
 
 #[must_use]
 pub fn command(run: &Run, root: &Path) -> Command {
     let mut command = Command::new(run.program);
-    command.envs(CLEARED.iter().map(|name| (name, ""))).env("CLIPPY_CONF_DIR", root);
+    command.envs(CLEARED.iter().map(|name| (name, ""))).env("CLIPPY_CONF_DIR", root).env(PROFILES.name, PROFILES.value);
     command.args(run.arguments).envs(run.environment.iter().map(|pair| (pair.name, pair.value)));
     command.args(run.packages.iter().flat_map(|package| ["--package".to_owned(), ratchet::name(package)]));
     command
