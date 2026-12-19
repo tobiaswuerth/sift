@@ -2,7 +2,7 @@ beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
 473a0829f594dda98dfecc2e963e76d4 .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
 ead845be281faf5a90a529bc17e05884 AGENTS.md
-a00b798b0de5fbba09c348dd8e34f2ae Cargo.toml
+f78850b1bc369fab2a724c64605c3cb6 Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 0ad8be6bc29c6a6a9339eac8b4a547a6 deny.toml
 951047896907ab2c27b48da4417205b9 hooks/commit-msg
@@ -10,13 +10,13 @@ a00b798b0de5fbba09c348dd8e34f2ae Cargo.toml
 b03f521fc93e8ab1dd348d1cea094a0b rust-toolchain.toml
 7a1f6599628b64e7295eb807e3b113a4 rustfmt.toml
 45bb59cb55bda6df09bee99c0ff6cc7a supply-chain/audits.toml
-e26229f318845d4813b585f3110b1e91 supply-chain/config.toml
+bf300863d9a69f2d5d5b80f911b462e0 supply-chain/config.toml
 5690ea03d14635f2118938edeb834480 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
 f04d5af6e9b7b346bc6bba8099aad31d xtask/src/allowed.rs
 ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
-54381105bb4b929591ef2f2bd5dc0d8c xtask/src/approved.rs
-bf852ebae42e62092f88f00aaa66544b xtask/src/bans.rs
+28ea34c838c29c727baa0d64c70b327b xtask/src/approved.rs
+d059768aaf912fa5038c5c293231983e xtask/src/bans.rs
 013491ec787a326ea486675ae60f2093 xtask/src/commands.rs
 bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
 8c100110f8a464c2134727ddcbd2a2e5 xtask/src/complexity.rs

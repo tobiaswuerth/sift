@@ -83,6 +83,7 @@ pub const BANS: &[Ban] = &[
     Ban { pattern: "candle_core", within: "crates/", owners: CANDLE, instead: CONTAINED },
     Ban { pattern: "candle_nn", within: "crates/", owners: CANDLE, instead: CONTAINED },
     Ban { pattern: "mimalloc", within: "crates/", owners: &["crates/cli/src/main.rs"], instead: CONTAINED },
+    Ban { pattern: "ort", within: "crates/", owners: &["crates/infer/src/session.rs"], instead: CONTAINED },
     Ban {
         pattern: "unicode_segmentation",
         within: "crates/",
