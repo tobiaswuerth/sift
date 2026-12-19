@@ -1,1 +1,4 @@
 crates/core: 147 functions, attacked by sonnet-adversary
+crates/proto: 12 functions, attacked by deepseek-v4.1-flash M1.16 attacker, reviewed
+crates/sched: 69 functions, attacked by deepseek-v4.1-flash M1.16 attacker, reviewed
+crates/store: 125 functions, attacked by deepseek-v4.1-flash M1.16 attacker, reviewed

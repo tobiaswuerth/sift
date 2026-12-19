@@ -154,7 +154,8 @@ fn path_blocks(blocks: &[u8], rows_end: u64) -> Result<Vec<PathBlock>, Damaged> 
         let end = start.checked_add(length).filter(|end| *end <= rows_end).ok_or(Damaged)?;
         let out_of_order =
             listed.last().map_or(ordinal != 0, |before| before.first >= first || before.start >= ordinal);
-        if out_of_order {
+        let misplaced = listed.last().map_or(start != 0, |before| start != before.range.end);
+        if out_of_order || misplaced {
             return Err(Damaged);
         }
         listed.push(PathBlock { first, range: start..end, start: ordinal });
@@ -164,9 +165,12 @@ fn path_blocks(blocks: &[u8], rows_end: u64) -> Result<Vec<PathBlock>, Damaged> 
 
 fn hash_blocks(heads: &[u8], contents_end: u64) -> Result<Vec<Hashed>, Damaged> {
     let mut reader = Reader::new(heads);
-    let mut hashed = Vec::new();
+    let mut hashed: Vec<Hashed> = Vec::new();
     for _ in 0..reader.number()? {
         let first = content(reader.raw(32)?)?;
+        if hashed.last().is_some_and(|before| before.first > first) {
+            return Err(Damaged);
+        }
         let (start, length) = (reader.number()?, reader.number()?);
         let end = start.checked_add(length).filter(|end| *end <= contents_end).ok_or(Damaged)?;
         hashed.push(Hashed { first, range: start..end });

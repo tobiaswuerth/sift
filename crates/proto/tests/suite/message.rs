@@ -1,9 +1,11 @@
 use sift_core::hash::ContentHash;
-use sift_core::wire::Damaged;
+use sift_core::wire::{Damaged, Writer};
 use sift_proto::message::{Message, Model, Ticket};
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const MOST_ROWS: u64 = 1 << 20;
 
 fn floats(seeded: &mut Seeded, count: u64) -> Result<Vec<f32>, std::num::TryFromIntError> {
     (0..count).map(|_| Ok(f32::from(u16::try_from(seeded.below(60_000))?) / 7.0 - 4000.0)).collect()
@@ -130,6 +132,21 @@ fn truncated_bytes_are_rejected_at_every_cut() -> Tested {
         }
     }
     Ok(())
+}
+
+#[test]
+fn a_row_count_beyond_the_bound_is_refused() {
+    let too_many = MOST_ROWS + 1;
+    let mut writer = Writer::default();
+    writer.byte(3);
+    writer.number(0);
+    writer.byte(0);
+    writer.number(0);
+    writer.number(too_many);
+    for _ in 0..too_many {
+        writer.byte(0);
+    }
+    assert_eq!(Message::decode(&writer.finish()), Err(Damaged));
 }
 
 #[test]

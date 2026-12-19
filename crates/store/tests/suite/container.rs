@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use sift_core::hash::checksum;
 use sift_core::time::{Clock, Deadline};
+use sift_core::wire::Writer;
 use sift_store::cache::{BlockKey, Cache};
 use sift_store::container::{BLOCK, Container, Imprint, Tagged, packed};
 use sift_store::failure::Failure;
@@ -42,7 +43,7 @@ fn sections_are_read_back_whole_and_by_range_across_blocks() -> Tested {
     )?;
     let before = files.faults.reads();
     let container = Container::open(io, path)?;
-    assert_eq!(files.faults.reads() - before, 2);
+    assert_eq!(files.faults.reads() - before, 3);
     assert_eq!(container.whole(io, "small")?, b"hello");
     assert_eq!(container.whole(io, "empty")?, b"");
     assert_eq!((container.length("big"), container.length("absent")), (BLOCK * 2 + BLOCK / 2, 0));
@@ -72,10 +73,10 @@ fn a_block_read_once_is_served_from_the_cache() -> Tested {
     let after_first = files.faults.reads();
     container.whole(io, "big")?;
     Container::open(io, path)?.read(io, "big", 5..BLOCK + 9)?;
-    assert_eq!(files.faults.reads() - after_first, 2);
+    assert_eq!(files.faults.reads() - after_first, 3);
     let none = Cache::new(0);
     container.whole(Io { files: &files, cache: &none, deadline }, "big")?;
-    assert_eq!(files.faults.reads() - after_first, 3);
+    assert_eq!(files.faults.reads() - after_first, 4);
     Ok(())
 }
 
@@ -109,7 +110,6 @@ fn a_file_with_any_byte_changed_or_cut_is_damaged_not_misread() -> Tested {
     let (files, deadline) = memory();
     let path = Path::new("one");
     let bytes = packed(&[Tagged { tag: "a", bytes: b"alpha" }, Tagged { tag: "b", bytes: b"beta" }]).bytes;
-    let damaged = Err(Failure::Damaged(path.to_owned()));
     for place in 0..bytes.len() {
         let files = files.faults.restarted();
         files.write(path, &bytes)?;
@@ -118,8 +118,7 @@ fn a_file_with_any_byte_changed_or_cut_is_damaged_not_misread() -> Tested {
         let io = Io { files: &files, cache: &cache, deadline };
         let read =
             Container::open(io, path).and_then(|container| Ok((container.whole(io, "a")?, container.whole(io, "b")?)));
-        let head = place < 8;
-        assert!(read == damaged.clone().map(|()| (Vec::new(), Vec::new())) || (head && read.is_ok()), "byte {place}");
+        assert_eq!(read, Err(Failure::Damaged(path.to_owned())), "byte {place}");
     }
     for length in [0, 5, 23, bytes.len() - 1] {
         let files = files.faults.restarted();
@@ -209,6 +208,31 @@ fn tail(file: &[u8]) -> Result<Tail, Box<dyn std::error::Error>> {
     let size = usize::try_from(u64::from_le_bytes(*size))?;
     let footer = rest.len().checked_sub(size).ok_or("a footer")?;
     Ok(Tail { size, footer })
+}
+
+#[test]
+fn a_footer_that_points_past_the_file_is_damaged() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let path = Path::new("store/forged");
+    let mut footer = Writer::default();
+    footer.number(1);
+    footer.text("a");
+    footer.number(5);
+    footer.long(7);
+    let footer = footer.finish();
+    let magic = b"SIFT4\0\0\x02";
+    let mut bytes = magic.to_vec();
+    bytes.push(9);
+    bytes.extend_from_slice(&footer);
+    let size = u64::try_from(footer.len())?;
+    bytes.extend_from_slice(&size.to_le_bytes());
+    bytes.extend_from_slice(&checksum(&footer).to_le_bytes());
+    bytes.extend_from_slice(magic);
+    files.write(path, &bytes)?;
+    assert_eq!(Container::open(io, path).err(), Some(Failure::Damaged(path.to_owned())));
+    Ok(())
 }
 
 #[test]

@@ -45,15 +45,6 @@ pub const EXCUSED: &[Excused] = &[
         reason: "the two differ only when both terms are equal, and then either assigns the same text",
     },
     Excused {
-        package: "crates/sched",
-        key: "src/pool.rs work",
-        hash: "45b3f3b8b89780c70972992926d87f67",
-        mutant: "replace && with || in work",
-        reason: "the guard keeps a thread from napping when work arrived between its last look and the lock it \
-                 naps under; without it that work waits for the nap to end, which only a test that controls \
-                 the moment between two statements could show, and no public interface offers one",
-    },
-    Excused {
         package: "crates/search",
         key: "src/expand.rs nearest",
         hash: "db190ce8e8d3ccf281cfccc2d9b753c9",
@@ -185,6 +176,30 @@ pub const EXCUSED: &[Excused] = &[
         reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
                  one immutable snapshot, and a placeholder score of minus one is never read: blending \
                  leaves a list with fewer than two scores in its order",
+    },
+    Excused {
+        package: "crates/store",
+        key: "src/catalog.rs Cursor::front",
+        hash: "19ce3a3f2209461d32cb9befa087e055",
+        mutant: "replace < with <= in Cursor<'_>::front",
+        reason: "the mutant takes one more empty step before stopping; no entry lies past the cursor, so the \
+                 returned entry is the same",
+    },
+    Excused {
+        package: "crates/store",
+        key: "src/catalog.rs merge",
+        hash: "ccaf56a8a8e33963d1033d35baf4276e",
+        mutant: "replace < with <= in merge",
+        reason: "when the two names are equal the mutant copies the second where the first stands; both hold the \
+                 same name and the order of equal entries is not read",
+    },
+    Excused {
+        package: "crates/store",
+        key: "src/disk.rs Written::seal",
+        hash: "886e7a405f822539359a86974facfaf5",
+        mutant: "replace <impl Draft for Written>::seal -> Result<(), Failure> with Ok(())",
+        reason: "making the written file durable is invisible on a healthy file system; no test can fail when \
+                 the flush is omitted without cutting power to the machine",
     },
 ];
 

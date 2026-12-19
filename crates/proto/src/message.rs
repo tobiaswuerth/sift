@@ -17,6 +17,7 @@ const FLAG_CLEAR: u8 = 0;
 const FLAG_SET: u8 = 1;
 const HASH_BYTES: usize = 32;
 const FLOAT_BYTES: usize = 4;
+const MOST_ROWS: u64 = 1 << 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Model {
@@ -152,8 +153,12 @@ fn call(reader: &mut Reader<'_>) -> Result<Ticket, Damaged> {
 }
 
 fn rows(reader: &mut Reader<'_>) -> Result<Vec<Vec<u32>>, Damaged> {
+    let count = reader.number()?;
+    if count > MOST_ROWS {
+        return Err(Damaged);
+    }
     let mut rows = Vec::new();
-    for _ in 0..reader.number()? {
+    for _ in 0..count {
         let length = reader.number()?;
         rows.push((0..length).map(|_| reader.small()).collect::<Result<Vec<u32>, Damaged>>()?);
     }

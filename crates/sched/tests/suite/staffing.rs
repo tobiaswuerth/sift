@@ -11,6 +11,12 @@ use sift_testkit::latch::Latch;
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
+fn a_thread_name_with_a_null_byte_is_refused() {
+    let refused = spawned("sift\0pool", || {}).err().map(|error| error.kind());
+    assert_eq!(refused, Some(ErrorKind::InvalidInput));
+}
+
+#[test]
 fn a_lost_job_says_what_happened() {
     assert_eq!(Lost::Late.to_string(), "the deadline passed before the work was done");
     assert_eq!(Lost::Broke("x".to_owned()).to_string(), "the work broke off: x");

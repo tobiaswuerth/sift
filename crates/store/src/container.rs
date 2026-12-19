@@ -156,12 +156,13 @@ impl Container {
         let damaged = || Failure::Damaged(path.to_owned());
         let length = io.files.length(path)?;
         let body = length.checked_sub(TAIL).ok_or_else(damaged)?;
+        let magic = io.exact(path, 0, wide(MAGIC.len()))?;
         let tail = tailed(&io.exact(path, body, TAIL)?).map_err(|Damaged| damaged())?;
         let start = body.checked_sub(tail.size).ok_or_else(damaged)?;
         let footer = io.exact(path, start, tail.size)?;
         let sections = sections(&footer).map_err(|Damaged| damaged())?;
         let end = sections.last().map_or_else(|| wide(MAGIC.len()), Section::end);
-        if checksum(&footer) == tail.identity && end == start {
+        if magic.as_slice() == MAGIC.as_slice() && checksum(&footer) == tail.identity && end == start {
             Ok(Self { path: path.to_owned(), imprint: Imprint { length, identity: tail.identity }, sections })
         } else {
             Err(damaged())

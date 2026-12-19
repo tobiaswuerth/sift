@@ -87,6 +87,26 @@ fn rows_of_an_unknown_kind_are_damaged_when_read() {
 }
 
 #[test]
+fn blocks_whose_ranges_overlap_are_damaged() {
+    let rows = written(|writer| {
+        writer.text("a");
+        writer.byte(0);
+        writer.text("b");
+        writer.byte(0);
+    });
+    for (first, second) in
+        [((0_u64, 3_u64), (0_u64, 3_u64)), ((0_u64, 4_u64), (2_u64, 2_u64)), ((0_u64, 4_u64), (5_u64, 1_u64))]
+    {
+        let blocks = written(|writer| {
+            writer.number(2);
+            block(writer, ("a", first.0, first.1, 0));
+            block(writer, ("b", second.0, second.1, 1));
+        });
+        assert_eq!(opened(&forged(&rows, &blocks), |_, _| Ok(())), Err(damaged()), "{first:?} {second:?}");
+    }
+}
+
+#[test]
 fn blocks_that_do_not_ascend_are_damaged() {
     for second in [("a", 1, 1, 1), ("b", 1, 1, 0)] {
         let blocks = written(|writer| {
@@ -183,6 +203,45 @@ fn a_first_block_that_does_not_start_at_row_zero_is_damaged() {
         block(writer, ("a", 0, 0, 128));
     });
     assert_eq!(opened(&forged(&[], &blocks), |_, _| Ok(())), Err(damaged()));
+}
+
+#[test]
+fn hash_blocks_that_do_not_ascend_are_damaged() {
+    let small = ContentHash::from_bytes([0; 32]);
+    let large = ContentHash::from_bytes([u8::MAX; 32]);
+    let rows = written(|writer| {
+        writer.text("a");
+        writer.byte(0);
+    });
+    let blocks = written(|writer| {
+        writer.number(1);
+        block(writer, ("a", 0, u64::try_from(rows.len()).unwrap_or(0), 0));
+    });
+    let counts = written(|writer| writer.number(1));
+    let contents = written(|writer| {
+        writer.raw(large.bytes());
+        writer.number(0);
+        writer.raw(small.bytes());
+        writer.number(1);
+    });
+    let heads = written(|writer| {
+        writer.number(2);
+        writer.raw(large.bytes());
+        writer.number(0);
+        writer.number(33);
+        writer.raw(small.bytes());
+        writer.number(33);
+        writer.number(33);
+    });
+    let sections = [
+        Tagged { tag: "counts", bytes: &counts },
+        Tagged { tag: "rows", bytes: &rows },
+        Tagged { tag: "blocks", bytes: &blocks },
+        Tagged { tag: "contents", bytes: &contents },
+        Tagged { tag: "content-blocks", bytes: &heads },
+        Tagged { tag: "paths", bytes: &[u8::MAX; 8] },
+    ];
+    assert_eq!(opened(&packed(&sections).bytes, |_, _| Ok(())), Err(damaged()));
 }
 
 #[test]

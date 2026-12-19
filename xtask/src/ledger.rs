@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::seal::hashed;
-use crate::syntax::{Parsed, keyed};
+use crate::syntax::{Parsed, Platform, keyed};
 
 const LEDGERS: &str = "proof/ledger";
 const UNPROVEN: &[&str] = &["crates/testkit/"];
@@ -16,6 +16,7 @@ pub struct Known {
     pub name: String,
     pub key: String,
     pub hash: String,
+    pub platform: Platform,
 }
 
 #[derive(Clone)]
@@ -63,6 +64,7 @@ pub fn known(parsed: &[Parsed<'_>]) -> Vec<Known> {
                 name: keyed.function.name(),
                 key: keyed.key,
                 hash,
+                platform: keyed.function.platform(),
             });
         }
     }
@@ -122,6 +124,14 @@ pub fn inherited<'a>(root: &Path, known: &'a [Known], package: &str, column: Col
     let rows = read(root, package)?;
     let debt = |one: &&Known| rows.get(&one.key).is_some_and(|row| row.mark(column) == format!("~{}", one.hash));
     Ok(known.iter().filter(|one| one.package == package).filter(debt).collect())
+}
+
+pub fn waiting<'a>(root: &Path, known: &'a [Known], column: Column) -> io::Result<Vec<&'a Known>> {
+    let mut found = owed(root, known, column)?;
+    for package in packages(known) {
+        found.extend(inherited(root, known, package, column)?);
+    }
+    Ok(found)
 }
 
 pub fn settle(root: &Path, known: &[Known], proven: &[&Known], column: Column) -> io::Result<()> {

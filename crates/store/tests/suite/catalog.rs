@@ -354,7 +354,7 @@ fn a_catalog_file_changed_at_any_byte_is_damaged_when_read() -> Tested {
     let path = Path::new(FOLDER).join(catalog_name(1));
     let length = usize::try_from(rig.files.length(&path)?)?;
     exercised(&rig)?;
-    for place in 8..length {
+    for place in 0..length {
         let damaged = Rig { files: rig.files.faults.restarted(), cache: Cache::new(0), deadline: rig.deadline };
         damaged.files.faults.damage(&path, place);
         assert_eq!(exercised(&damaged), Err(Failure::Damaged(path.clone())), "byte {place}");

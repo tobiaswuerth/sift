@@ -7,6 +7,7 @@ use std::process::Command;
 use crate::excused::{self, Excused, Expected};
 use crate::ledger::{self, Column, Known};
 use crate::seal::{self, hashed};
+use crate::syntax::Platform;
 use crate::{sources, syntax};
 
 const ATTACKS: &str = "proof/attacks.txt";
@@ -18,6 +19,7 @@ const LONGEST_RUN: &str = "60";
 const REPORT: &str = "target/mutants.out";
 const LISTS: [&str; 2] = ["missed.txt", "timeout.txt"];
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
+const WRONG_HOST: &str = "mutants for one platform run on a host of that platform: the Linux-only ones run in WSL";
 pub struct Selection {
     pub files: Vec<String>,
     pub pattern: String,
@@ -205,14 +207,35 @@ pub fn mutants(tool: &Tool<'_>, packages: &[&str], say: &mut dyn FnMut(&str)) ->
         return false;
     }
     let Some(owed) = readable(ledger::owed(root, &known, Column::Mutants), say) else { return false };
-    proven(tool, &known, &owed, say) && (!packages.is_empty() || burned(tool, &known, say))
+    let chosen: Vec<&Known> = owed.into_iter().filter(|one| host_built(one)).collect();
+    proven(tool, &known, &chosen, say) && (!packages.is_empty() || burned(tool, &known, say))
+}
+
+fn host_built(one: &Known) -> bool {
+    one.platform.built_on(Platform::host())
+}
+
+pub fn platform_mutants(tool: &Tool<'_>, target: Platform, say: &mut dyn FnMut(&str)) -> bool {
+    if target != Platform::host() {
+        say(WRONG_HOST);
+        return false;
+    }
+    let Some(known) = surveyed(tool.root, say) else { return false };
+    if unadopted(tool.root, &known, say) {
+        return false;
+    }
+    let Some(candidates) = readable(ledger::waiting(tool.root, &known, Column::Mutants), say) else { return false };
+    let chosen: Vec<&Known> = candidates.into_iter().filter(|one| one.platform == target).collect();
+    proven(tool, &known, &chosen, say)
 }
 
 fn debt_chosen<'a>(root: &Path, known: &'a [Known]) -> std::io::Result<Vec<&'a Known>> {
     let seed = seal::fingerprint(root).unwrap_or_default();
     let mut debt = Vec::new();
     for package in ledger::packages(known) {
-        debt.extend(ledger::inherited(root, known, package, Column::Mutants)?);
+        debt.extend(
+            ledger::inherited(root, known, package, Column::Mutants)?.into_iter().filter(|one| host_built(one)),
+        );
     }
     debt.sort_by_key(|one| hashed(format!("{seed} {} {}", one.package, one.key).as_bytes()));
     debt.truncate(BURNED);
@@ -260,7 +283,8 @@ pub fn prove(tool: &Tool<'_>, package: &str, say: &mut dyn FnMut(&str)) -> bool 
     let Some(debt) = readable(ledger::inherited(tool.root, &known, package, Column::Mutants), say) else {
         return false;
     };
-    proven(tool, &known, &debt, say)
+    let chosen: Vec<&Known> = debt.into_iter().filter(|one| host_built(one)).collect();
+    proven(tool, &known, &chosen, say)
 }
 
 pub fn attest(root: &Path, package: &str, by: &str, say: &mut dyn FnMut(&str)) -> bool {

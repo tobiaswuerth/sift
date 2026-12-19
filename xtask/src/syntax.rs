@@ -4,7 +4,9 @@ use std::ops::Range;
 use proc_macro2::Span;
 
 use syn::visit::{self, Visit};
-use syn::{Attribute, Block, File, ImplItemFn, ItemFn, ItemImpl, ItemMod, ItemTrait, Signature, TraitItemFn, Type};
+use syn::{
+    Attribute, Block, File, ImplItemFn, ItemFn, ItemImpl, ItemMod, ItemTrait, Meta, Signature, TraitItemFn, Type,
+};
 
 use crate::sources::Source;
 
@@ -64,6 +66,31 @@ pub struct Function<'a> {
     pub block: Option<&'a Block>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Platform {
+    Any,
+    Windows,
+    Unix,
+}
+
+impl Platform {
+    #[must_use]
+    pub fn from_os(os: &str) -> Self {
+        let names = [Self::Unix, Self::Windows];
+        names.get(usize::from(os == "windows")).copied().unwrap_or(Self::Unix)
+    }
+
+    #[must_use]
+    pub fn host() -> Self {
+        Self::from_os(std::env::consts::OS)
+    }
+
+    #[must_use]
+    pub const fn built_on(self, host: Self) -> bool {
+        matches!((self, host), (Self::Any, _) | (Self::Windows, Self::Windows) | (Self::Unix, Self::Unix))
+    }
+}
+
 impl Function<'_> {
     #[must_use]
     pub fn name(&self) -> String {
@@ -108,6 +135,19 @@ impl Function<'_> {
         let body = self.lines()?;
         let first = self.attributes.iter().map(|attribute| line(attribute.pound_token.span)).min();
         Some(first.map_or(body.start, |first| first.saturating_sub(1).min(body.start))..body.end)
+    }
+
+    #[must_use]
+    pub fn platform(&self) -> Platform {
+        for attribute in self.attributes.iter().filter(|attribute| attribute.path().is_ident("cfg")) {
+            let Meta::List(list) = &attribute.meta else { continue };
+            match dense(&tokens(&list.tokens)).as_str() {
+                "unix" | "not(windows)" => return Platform::Unix,
+                "windows" | "not(unix)" => return Platform::Windows,
+                _ => {}
+            }
+        }
+        Platform::Any
     }
 }
 

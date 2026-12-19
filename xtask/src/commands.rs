@@ -3,10 +3,10 @@ use std::path::Path;
 use std::io::{Read, Write};
 
 use crate::steps::{Gate, Step};
-use crate::syntax::Parsed;
+use crate::syntax::{Parsed, Platform};
 use crate::{api, excused, expectations, guard, private, proof, seal, sources, syntax};
 
-pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY";
+pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY | mutants PLATFORM";
 
 fn gate(named: &[String], root: &Path, steps: &[Step], say: &mut dyn FnMut(&str)) -> bool {
     let wanted = |step: &&Step| named.is_empty() || named.iter().any(|name| name == step.name);
@@ -112,10 +112,26 @@ fn proving(words: &[&str], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
             proof::prove(&tool, package, say)
         }
         ["attest", package, by] => proof::attest(root, package, by, say),
+        ["mutants", word] => {
+            let Some(target) = platform_target(word) else {
+                say(USAGE);
+                return false;
+            };
+            let tool = proof::Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
+            proof::platform_mutants(&tool, target, say)
+        }
         _ => {
             say(USAGE);
             false
         }
+    }
+}
+
+fn platform_target(word: &str) -> Option<Platform> {
+    match word {
+        "unix" => Some(Platform::Unix),
+        "windows" => Some(Platform::Windows),
+        _ => None,
     }
 }
 

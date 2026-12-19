@@ -4,7 +4,7 @@ use std::process::Command;
 use crate::processes::{PROFILES, guarded};
 use crate::tools::PINNED;
 
-const LINUX_TOOLS: &[&str] = &["cargo-nextest", "cargo-llvm-cov"];
+const LINUX_TOOLS: &[&str] = &["cargo-nextest", "cargo-llvm-cov", "cargo-mutants"];
 
 #[must_use]
 pub fn settled(folder: &str, runtime: Option<&str>) -> String {
@@ -52,7 +52,7 @@ pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
         return false;
     };
     let script = format!(
-        "{} && cd '{folder}' && {} && cargo clippy --workspace --all-targets --locked && cargo xtask gate tests",
+        "{} && cd '{folder}' && {} && cargo clippy --workspace --all-targets --locked && cargo xtask gate tests && cargo xtask mutants unix",
         settled(&folder, linux.runtime),
         pinned()
     );

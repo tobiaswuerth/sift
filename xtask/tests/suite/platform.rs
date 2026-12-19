@@ -1,0 +1,181 @@
+use std::cell::RefCell;
+use std::fs;
+use std::path::Path;
+
+use tempfile::tempdir;
+use xtask::commands::{self, USAGE};
+use xtask::proof::{self, Selection, Tool};
+use xtask::steps::Gate;
+use xtask::syntax::{self, Platform};
+use xtask::{ledger, sources};
+
+use crate::proof::project;
+use crate::{Heard, Tested, fail, heard, put};
+
+const WRONG_HOST: &str = "mutants for one platform run on a host of that platform: the Linux-only ones run in WSL";
+const CODE: &str = "#[cfg(unix)]\nfn on_unix() {}\n#[cfg(not(windows))]\nfn not_windows() {}\n#[cfg(windows)]\nfn on_windows() {}\n#[cfg(not(unix))]\nfn not_unix() {}\n#[cfg(feature = \"odd\")]\nfn odd() {}\n#[must_use]\nfn plain() {}\n#[must_use]\n#[cfg(unix)]\nfn later() {}\nfn bare() {}\n";
+const BOTH: &str = "#[cfg(unix)]\nfn only_unix() {}\n#[cfg(windows)]\nfn only_windows() {}\nfn both() {}\n";
+const BOTH_CHANGED: &str =
+    "#[cfg(unix)]\nfn only_unix() {}\n#[cfg(windows)]\nfn only_windows() {}\nfn both() { let _ = 1; }\n";
+
+fn adopted(root: &Path) -> Heard {
+    heard(|say| proof::adopt(root, "crates/one", say))
+}
+
+fn row(text: &str, name: &str) -> String {
+    let wanted = format!(" {name}");
+    text.lines().find(|line| line.ends_with(&wanted)).unwrap_or_default().to_owned()
+}
+
+fn ledger_text(root: &Path) -> Result<String, std::io::Error> {
+    fs::read_to_string(root.join("proof/ledger/one.txt"))
+}
+
+fn host_names() -> (&'static str, &'static str) {
+    if Platform::host() == Platform::Windows { ("only_windows", "only_unix") } else { ("only_unix", "only_windows") }
+}
+
+#[test]
+fn platforms_name_the_system_a_function_is_built_on() -> Tested {
+    assert_eq!(Platform::from_os("windows"), Platform::Windows);
+    assert_eq!(Platform::from_os("linux"), Platform::Unix);
+    assert_eq!(Platform::host(), Platform::from_os(std::env::consts::OS));
+    assert!(Platform::Any.built_on(Platform::Windows));
+    assert!(Platform::Any.built_on(Platform::Unix));
+    assert!(Platform::Windows.built_on(Platform::Windows));
+    assert!(!Platform::Windows.built_on(Platform::Unix));
+    assert!(Platform::Unix.built_on(Platform::Unix));
+    assert!(!Platform::Unix.built_on(Platform::Windows));
+    let folder = tempdir()?;
+    let root = folder.path();
+    project(root, CODE)?;
+    let sources = sources::read(root)?;
+    let trees = syntax::parse(&sources);
+    let known = ledger::known(&trees.parsed);
+    let mut found: Vec<_> = known.iter().map(|one| (one.name.as_str(), one.platform)).collect();
+    found.sort_by(|one, other| one.0.cmp(other.0));
+    let wanted = [
+        ("bare", Platform::Any),
+        ("later", Platform::Unix),
+        ("not_unix", Platform::Windows),
+        ("not_windows", Platform::Unix),
+        ("odd", Platform::Any),
+        ("on_unix", Platform::Unix),
+        ("on_windows", Platform::Windows),
+        ("plain", Platform::Any),
+    ];
+    assert_eq!(found, wanted);
+    Ok(())
+}
+
+#[test]
+fn proving_and_mutating_skip_functions_another_platform_builds() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    project(root, BOTH)?;
+    assert!(adopted(root).green);
+    let (host_name, other_name) = host_names();
+    let seen = RefCell::new(String::new());
+    let caught = |_: &Path, selection: &Selection| {
+        *seen.borrow_mut() = selection.pattern.clone();
+        Some(0)
+    };
+    let tool = Tool { root, mutate: &caught, excused: &[] };
+    assert!(heard(|say| proof::prove(&tool, "crates/one", say)).green);
+    let first = seen.borrow().clone();
+    assert!(first.contains(host_name), "{first}");
+    assert!(first.contains("both"), "{first}");
+    assert!(!first.contains(other_name), "{first}");
+    let after = ledger_text(root)?;
+    assert!(!row(&after, host_name).starts_with('~'));
+    assert!(!row(&after, "both").starts_with('~'));
+    assert!(row(&after, other_name).starts_with('~'));
+    project(root, BOTH_CHANGED)?;
+    assert!(heard(|say| proof::mutants(&tool, &[], say)).green);
+    let second = seen.borrow().clone();
+    assert!(second.contains("both"), "{second}");
+    assert!(!second.contains(other_name), "{second}");
+    let done = ledger_text(root)?;
+    assert!(!row(&done, "both").starts_with('~'));
+    assert!(row(&done, other_name).starts_with('~'));
+    Ok(())
+}
+
+#[test]
+fn one_platform_mutants_settle_only_inherited_functions_of_that_platform() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    project(root, BOTH)?;
+    assert!(adopted(root).green);
+    let host = Platform::host();
+    let other = Platform::from_os(if host == Platform::Windows { "linux" } else { "windows" });
+    let (host_name, other_name) = host_names();
+    let seen = RefCell::new(String::new());
+    let caught = |_: &Path, selection: &Selection| {
+        *seen.borrow_mut() = selection.pattern.clone();
+        Some(0)
+    };
+    let tool = Tool { root, mutate: &caught, excused: &[] };
+    assert_eq!(heard(|say| proof::platform_mutants(&tool, other, say)), fail(&[WRONG_HOST]));
+    assert!(heard(|say| proof::platform_mutants(&tool, host, say)).green);
+    let first = seen.borrow().clone();
+    assert!(first.contains(host_name), "{first}");
+    assert!(!first.contains("both"), "{first}");
+    assert!(!first.contains(other_name), "{first}");
+    let after = ledger_text(root)?;
+    assert!(!row(&after, host_name).starts_with('~'));
+    assert!(row(&after, "both").starts_with('~'));
+    assert!(row(&after, other_name).starts_with('~'));
+    Ok(())
+}
+
+#[test]
+fn changed_platform_functions_are_mutated_by_their_platform_command() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let (cfg, name) =
+        if Platform::host() == Platform::Windows { ("windows", "only_windows") } else { ("unix", "only_unix") };
+    let code = format!("#[cfg({cfg})]\nfn {name}() {{}}\n");
+    let changed = format!("#[cfg({cfg})]\nfn {name}() {{ let _ = 1; }}\n");
+    project(root, &code)?;
+    assert!(adopted(root).green);
+    project(root, &changed)?;
+    let seen = RefCell::new(String::new());
+    let caught = |_: &Path, selection: &Selection| {
+        *seen.borrow_mut() = selection.pattern.clone();
+        Some(0)
+    };
+    let tool = Tool { root, mutate: &caught, excused: &[] };
+    assert!(heard(|say| proof::platform_mutants(&tool, Platform::host(), say)).green);
+    let text = seen.borrow().clone();
+    assert!(text.contains(name), "{text}");
+    let done = ledger_text(root)?;
+    assert!(!row(&done, name).starts_with('~'));
+    Ok(())
+}
+
+#[test]
+fn the_mutants_command_takes_a_platform_word_and_refuses_another() -> Tested {
+    let gate = Gate { full: &[], bar: &[] };
+    let host = if std::env::consts::OS == "windows" { "windows" } else { "unix" };
+    let other = if host == "windows" { "unix" } else { "windows" };
+    let folder = tempdir()?;
+    let root = folder.path();
+    let call = |words: &[&str], base: &Path| -> Heard {
+        let owned: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        heard(|say| commands::run(&owned, base, &gate, say))
+    };
+    project(root, "fn alpha() {}\n")?;
+    assert!(!call(&["mutants", host], root).green);
+    assert!(call(&["adopt", "crates/one"], root).green);
+    assert!(call(&["mutants", host], root).green);
+    assert_eq!(call(&["mutants", other], root), fail(&[WRONG_HOST]));
+    assert_eq!(call(&["mutants", "macos"], root), fail(&[USAGE]));
+    let absent = tempdir()?;
+    assert!(!call(&["mutants", host], absent.path()).green);
+    put(root, "proof/ledger/one.txt", "broken\n")?;
+    let unread = call(&["mutants", host], root);
+    assert!(!unread.green);
+    assert!(unread.said.first().is_some_and(|said| said.starts_with("the ledger cannot be read:")));
+    Ok(())
+}

@@ -30,14 +30,17 @@ impl std::error::Error for Lost {}
 pub type Task = Box<dyn FnOnce() + Send>;
 pub type Spawn<'a> = &'a dyn Fn(String, Task) -> std::io::Result<()>;
 
-struct Slots<T> {
-    done: Vec<Result<T, Lost>>,
-    left: usize,
+struct Gate {
+    left: Mutex<usize>,
+    changed: Condvar,
+    deadline: Deadline,
+    clock: Arc<dyn Clock>,
 }
 
-struct Gate<T> {
-    slots: Mutex<Slots<T>>,
-    changed: Condvar,
+impl Gate {
+    fn new(left: usize, deadline: Deadline, clock: Arc<dyn Clock>) -> Self {
+        Self { left: Mutex::new(left), changed: Condvar::new(), deadline, clock }
+    }
 }
 
 pub struct Pool {
@@ -84,29 +87,36 @@ impl Pool {
 
     #[must_use]
     pub fn urgent<T: Send + 'static>(&self, deadline: Deadline, jobs: Vec<Job<T>>) -> Vec<Result<T, Lost>> {
-        let slots = Slots { done: jobs.iter().map(|_| Err(Lost::Late)).collect(), left: jobs.len() };
-        let gate = Arc::new(Gate { slots: Mutex::new(slots), changed: Condvar::new() });
+        if deadline.passed(self.clock.as_ref()) {
+            return jobs.iter().map(|_| Err(Lost::Late)).collect();
+        }
+        let slots: Vec<_> = jobs.iter().map(|_| Arc::new(Mutex::new(Err(Lost::Late)))).collect();
+        let gate = Arc::new(Gate::new(jobs.len(), deadline, Arc::clone(&self.clock)));
         let mut state = locked(&self.signal.state);
         state.living = state.living.saturating_add(1);
-        for (place, job) in jobs.into_iter().enumerate() {
+        let mut waiting = Vec::new();
+        for (job, slot) in jobs.into_iter().zip(&slots) {
             let priority = state.priority(deadline);
-            let run = runner(job, place, Arc::clone(&gate), deadline, Arc::clone(&self.clock));
+            let run = runner(job, Arc::clone(slot), Arc::clone(&gate));
             state.urgent.insert(priority, run);
+            waiting.push(priority);
         }
         drop(state);
         self.signal.stir();
-        while !deadline.passed(self.clock.as_ref())
-            && let Some(job) = self.next()
-        {
+        while !deadline.passed(self.clock.as_ref()) {
+            let Some(job) = self.next() else { break };
             job();
         }
-        let mut held = locked(&gate.slots);
-        while held.left > 0 && !deadline.passed(self.clock.as_ref()) {
+        let mut held = locked(&gate.left);
+        while *held > 0 && !deadline.passed(self.clock.as_ref()) {
             held = waited(&gate.changed, held, deadline.left(self.clock.as_ref()).min(self.signal.naps().idle));
         }
-        let done = std::mem::take(&mut held.done);
         drop(held);
+        let done = slots.iter().map(|slot| std::mem::replace(&mut *locked(slot), Err(Lost::Late))).collect();
         let mut ending = locked(&self.signal.state);
+        for priority in waiting {
+            ending.urgent.remove(&priority);
+        }
         ending.living = ending.living.saturating_sub(1);
         drop(ending);
         self.signal.stir();
@@ -148,34 +158,22 @@ pub fn alongside<T: Send, R>(jobs: Vec<impl FnOnce() -> T + Send>, main: impl Fn
 pub type Joined = JoinHandle<()>;
 
 pub fn spawned(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Result<Joined> {
+    if name.contains('\0') {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "a thread name cannot hold a null byte"));
+    }
     thread::Builder::new().name(name.to_owned()).spawn(run)
 }
 
-fn runner<T: Send + 'static>(
-    job: Job<T>,
-    place: usize,
-    gate: Arc<Gate<T>>,
-    deadline: Deadline,
-    clock: Arc<dyn Clock>,
-) -> Job<()> {
+fn runner<T: Send + 'static>(job: Job<T>, slot: Arc<Mutex<Result<T, Lost>>>, gate: Arc<Gate>) -> Job<()> {
     Box::new(move || {
-        if !deadline.passed(clock.as_ref()) {
-            finish(&gate, place, catch_unwind(AssertUnwindSafe(job)).map_err(|payload| broke(payload.as_ref())));
+        if !gate.deadline.passed(gate.clock.as_ref()) {
+            *locked(&slot) = catch_unwind(AssertUnwindSafe(job)).map_err(|payload| broke(payload.as_ref()));
+            let mut left = locked(&gate.left);
+            *left = left.saturating_sub(1);
+            drop(left);
+            gate.changed.notify_all();
         }
     })
-}
-
-fn settle<T>(slots: &mut Slots<T>, place: usize, ended: Result<T, Lost>) {
-    let Some(slot) = slots.done.get_mut(place) else { return };
-    *slot = ended;
-}
-
-fn finish<T>(gate: &Gate<T>, place: usize, ended: Result<T, Lost>) {
-    let mut held = locked(&gate.slots);
-    settle(&mut held, place, ended);
-    held.left = held.left.saturating_sub(1);
-    drop(held);
-    gate.changed.notify_all();
 }
 
 fn work(alive: &Alive, clock: &dyn Clock) {
@@ -202,8 +200,6 @@ fn work(alive: &Alive, clock: &dyn Clock) {
             continue;
         }
         let later = locked(&signal.state);
-        if later.epoch == epoch && !later.stopping {
-            signal.nap(later, clock);
-        }
+        signal.rest(later, clock, epoch);
     }
 }

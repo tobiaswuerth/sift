@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use sift_core::held::{locked, waited};
+use sift_core::held::{awaited, locked, waited};
 use sift_core::time::{Clock, Deadline};
 
 const THREAD_IDLE: Duration = Duration::from_millis(50);
@@ -96,6 +96,12 @@ impl Signal {
     pub(crate) fn nap(&self, state: MutexGuard<'_, PoolState>, clock: &dyn Clock) {
         let deadline = Deadline::within(clock, self.naps.idle);
         let held = waited(&self.wake, state, deadline.left(clock));
+        drop(held);
+    }
+
+    pub(crate) fn rest(&self, state: MutexGuard<'_, PoolState>, clock: &dyn Clock, epoch: u64) {
+        let deadline = Deadline::within(clock, self.naps.idle);
+        let held = awaited(&self.wake, state, deadline.left(clock), |state| state.epoch == epoch && !state.stopping);
         drop(held);
     }
 }
