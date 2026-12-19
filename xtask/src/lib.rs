@@ -18,6 +18,7 @@ pub mod complexity;
 pub mod duplicates;
 pub mod guard;
 pub mod ledger;
+pub mod excused;
 pub mod levels;
 pub mod manifests;
 pub mod configs;

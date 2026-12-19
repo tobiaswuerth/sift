@@ -4,6 +4,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 
+use crate::excused::{self, Excused, Expected};
 use crate::ledger::{self, Column, Known};
 use crate::seal::{self, hashed};
 use crate::{sources, syntax};
@@ -12,6 +13,10 @@ const ATTACKS: &str = "proof/attacks.txt";
 const LEDGER: &str = "the ledger";
 const SHOWN: usize = 30;
 const BURNED: usize = 5;
+const JOBS: &str = "4";
+const REPORT: &str = "target/mutants.out";
+const LISTS: [&str; 2] = ["missed.txt", "timeout.txt"];
+const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
 pub struct Selection {
     pub files: Vec<String>,
     pub pattern: String,
@@ -20,6 +25,7 @@ pub struct Selection {
 pub struct Tool<'a> {
     pub root: &'a Path,
     pub mutate: &'a dyn Fn(&Path, &Selection) -> Option<i32>,
+    pub excused: &'a [Excused],
 }
 
 const CAUGHT: i32 = 0;
@@ -31,6 +37,7 @@ const UNSOUND: i32 = 4;
 pub fn cargo_mutants(root: &Path, selection: &Selection) -> Option<i32> {
     let mut command = Command::new("cargo");
     command.current_dir(root).args(["mutants", "--no-shuffle", "--test-tool", "nextest", "--output", "target"]);
+    command.args(["--jobs", JOBS]);
     for file in &selection.files {
         command.args(["--file", file]);
     }
@@ -63,14 +70,23 @@ fn selection(chosen: &[&Known]) -> Selection {
     }
 }
 
-fn survivors(root: &Path, say: &mut dyn FnMut(&str)) {
-    for list in ["missed.txt", "timeout.txt"] {
-        let listed = fs::read_to_string(root.join("target/mutants.out").join(list)).unwrap_or_default();
-        for line in listed.lines().take(SHOWN) {
+struct Survivors {
+    seen: usize,
+    unexcused: usize,
+}
+
+fn survivors(tool: &Tool<'_>, expected: &mut Vec<Expected<'_>>, say: &mut dyn FnMut(&str)) -> Survivors {
+    let mut count = Survivors { seen: 0, unexcused: 0 };
+    for list in LISTS {
+        let listed = fs::read_to_string(tool.root.join(REPORT).join(list)).unwrap_or_default();
+        let left: Vec<&str> = listed.lines().filter(|line| !excused::taken(expected, line)).collect();
+        for line in left.iter().take(SHOWN) {
             say(line);
         }
+        count.seen = count.seen.saturating_add(listed.lines().count());
+        count.unexcused = count.unexcused.saturating_add(left.len());
     }
-    say("mutants survived: add the test that tells each from the original");
+    count
 }
 
 enum Verdict {
@@ -91,14 +107,21 @@ fn verdict(code: Option<i32>, say: &mut dyn FnMut(&str)) -> Verdict {
 }
 
 fn mutated(tool: &Tool<'_>, chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
-    match verdict((tool.mutate)(tool.root, &selection(chosen)), say) {
-        Verdict::Caught => true,
-        Verdict::Survived => {
-            survivors(tool.root, say);
-            false
-        }
-        Verdict::Broken => false,
+    let mut expected = excused::expected(chosen, tool.excused);
+    let count = match verdict((tool.mutate)(tool.root, &selection(chosen)), say) {
+        Verdict::Caught => None,
+        Verdict::Survived => Some(survivors(tool, &mut expected, say)),
+        Verdict::Broken => return false,
+    };
+    let unexplained = count.is_some_and(|count| count.seen == 0 || count.unexcused > 0);
+    if unexplained {
+        say(SURVIVED);
     }
+    for stale in &expected {
+        let (path, mutant, table) = (stale.path, stale.mutant, excused::TABLE);
+        say(&format!("{path}: `{mutant}` is excused and was caught: remove it from {table}"));
+    }
+    !unexplained && expected.is_empty()
 }
 
 fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
@@ -143,14 +166,18 @@ fn readable<T>(read: std::io::Result<T>, say: &mut dyn FnMut(&str)) -> Option<T>
     }
 }
 
-pub fn mutants(tool: &Tool<'_>, say: &mut dyn FnMut(&str)) -> bool {
+fn within(known: Vec<Known>, packages: &[&str]) -> Vec<Known> {
+    known.into_iter().filter(|one| packages.is_empty() || packages.contains(&one.package.as_str())).collect()
+}
+
+pub fn mutants(tool: &Tool<'_>, packages: &[&str], say: &mut dyn FnMut(&str)) -> bool {
     let root = tool.root;
-    let Some(known) = surveyed(root, say) else { return false };
+    let Some(known) = surveyed(root, say).map(|known| within(known, packages)) else { return false };
     if unadopted(root, &known, say) {
         return false;
     }
     let Some(owed) = readable(ledger::owed(root, &known, Column::Mutants), say) else { return false };
-    proven(tool, &known, &owed, say) && burned(tool, &known, say)
+    proven(tool, &known, &owed, say) && (!packages.is_empty() || burned(tool, &known, say))
 }
 
 fn debt_chosen<'a>(root: &Path, known: &'a [Known]) -> std::io::Result<Vec<&'a Known>> {
@@ -180,8 +207,8 @@ fn burned(tool: &Tool<'_>, known: &[Known], say: &mut dyn FnMut(&str)) -> bool {
     }
 }
 
-pub fn attack(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
-    let Some(known) = surveyed(root, say) else { return false };
+pub fn attack(root: &Path, packages: &[&str], say: &mut dyn FnMut(&str)) -> bool {
+    let Some(known) = surveyed(root, say).map(|known| within(known, packages)) else { return false };
     if unadopted(root, &known, say) {
         return false;
     }

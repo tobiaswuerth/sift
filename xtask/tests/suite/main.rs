@@ -8,6 +8,7 @@ mod debt;
 mod docnames;
 mod complexity;
 mod duplicates;
+mod excused;
 mod expectations;
 mod fixture;
 mod guard;

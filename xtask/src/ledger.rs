@@ -56,7 +56,7 @@ pub fn known(parsed: &[Parsed<'_>]) -> Vec<Known> {
     for tree in parsed.iter().filter(proven) {
         let package = tree.source.package();
         for keyed in keyed(tree, " ") {
-            let hash = format!("{:016x}", hashed(keyed.text.as_bytes()));
+            let hash = hashed(keyed.text.as_bytes());
             found.push(Known {
                 package: package.clone(),
                 path: keyed.function.path.to_owned(),

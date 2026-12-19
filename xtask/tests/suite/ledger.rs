@@ -10,7 +10,7 @@ use xtask::syntax;
 use crate::{Tested, put, source};
 
 fn hash_of(text: &str) -> String {
-    format!("{:016x}", hashed(text.as_bytes()))
+    hashed(text.as_bytes())
 }
 
 fn known_of(sources: &[Source]) -> Vec<Known> {

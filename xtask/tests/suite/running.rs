@@ -139,7 +139,7 @@ fn the_seal_command_writes_the_seal_and_names_a_failure() -> Tested {
     let program = std::env::current_exe()?;
     let placed = root.join(".git/sift-guard").join(program.file_name().unwrap_or_default());
     assert_eq!(fs::read(&placed)?, fs::read(&program)?);
-    assert_eq!(fs::read_to_string(root.join(seal::SEAL))?, format!("{:016x} AGENTS.md\n", seal::hashed(b"a")));
+    assert_eq!(fs::read_to_string(root.join(seal::SEAL))?, format!("{} AGENTS.md\n", seal::hashed(b"a")));
     fs::remove_dir_all(root.join("proof"))?;
     put(root, "proof", "a file")?;
     let why = failure(fs::create_dir_all(root.join("proof")));

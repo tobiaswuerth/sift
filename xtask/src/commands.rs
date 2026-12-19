@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 
 use crate::steps::{Gate, Step};
 use crate::syntax::Parsed;
-use crate::{api, expectations, guard, private, proof, seal, sources, syntax};
+use crate::{api, excused, expectations, guard, private, proof, seal, sources, syntax};
 
 pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY";
 
@@ -107,7 +107,10 @@ fn proving(words: &[&str], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     match words {
         ["debt"] => proof::debt(root, say),
         ["adopt", package] => proof::adopt(root, package, say),
-        ["prove", package] => proof::prove(&proof::Tool { root, mutate: &proof::cargo_mutants }, package, say),
+        ["prove", package] => {
+            let tool = proof::Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
+            proof::prove(&tool, package, say)
+        }
         ["attest", package, by] => proof::attest(root, package, by, say),
         _ => {
             say(USAGE);

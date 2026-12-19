@@ -17,10 +17,9 @@ fn gate_files(root: &Path) -> std::io::Result<()> {
 }
 
 #[test]
-fn the_hash_is_fnv_one_a_that_ignores_carriage_returns() {
-    assert_eq!(format!("{:016x}", seal::hashed(b"")), "cbf29ce484222325");
-    assert_eq!(format!("{:016x}", seal::hashed(b"a")), "af63dc4c8601ec8c");
-    assert_eq!(format!("{:016x}", seal::hashed(b"foobar")), "85944171f73967e8");
+fn the_hash_is_the_first_half_of_blake3_and_ignores_carriage_returns() {
+    assert_eq!(seal::hashed(b""), "af1349b9f5f9a1a6a0404dea36dcc949");
+    assert_eq!(seal::hashed(b"abc"), "6437b3ac38465133ffb63b75273a8db5");
     assert_eq!(seal::hashed(b"one\r\ntwo\r\n"), seal::hashed(b"one\ntwo\n"));
     assert_eq!(seal::hashed(b"\r"), seal::hashed(b""));
     assert_eq!(seal::SEAL, "proof/seal");
@@ -36,7 +35,7 @@ fn sealing_lists_every_sealed_file_with_its_hash_and_leaves_the_others_out() -> 
     assert_eq!(
         written,
         format!(
-            "{:016x} AGENTS.md\n{:016x} Cargo.toml\n{:016x} xtask/src/lib.rs\n",
+            "{} AGENTS.md\n{} Cargo.toml\n{} xtask/src/lib.rs\n",
             seal::hashed(b"a"),
             seal::hashed(b""),
             seal::hashed(b"fn a() {}\n")

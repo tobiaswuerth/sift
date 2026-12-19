@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::linux::{Linux, on_linux};
 use crate::processes::{EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
 use crate::proof::Tool;
-use crate::{private, proof, ratchet, seal, staged, structure, tools};
+use crate::{excused, private, proof, ratchet, seal, staged, structure, tools};
 
 #[derive(Clone, Copy)]
 pub enum Told {
@@ -34,8 +34,8 @@ pub enum Check {
     Tests(Run),
     Told(Told),
     Linux(&'static str),
-    Mutants,
-    Attack,
+    Mutants(&'static [&'static str]),
+    Attack(&'static [&'static str]),
 }
 
 pub struct Step {
@@ -55,8 +55,11 @@ impl Step {
             Check::Tests(run) => guarded(&mut command(run, root), root, say),
             Check::Told(check) => told(&check.faults(root), say),
             Check::Linux(program) => on_linux(&Linux { root, host: std::env::consts::OS, program }, say),
-            Check::Mutants => proof::mutants(&Tool { root, mutate: &proof::cargo_mutants }, say),
-            Check::Attack => proof::attack(root, say),
+            Check::Mutants(packages) => {
+                let tool = Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
+                proof::mutants(&tool, packages, say)
+            }
+            Check::Attack(packages) => proof::attack(root, packages, say),
         }
     }
 }
@@ -104,8 +107,8 @@ pub const STEPS: &[Step] = &[
     PRIVATE_STEP,
     Step { name: "tests", check: Check::Tests(Run::plain("cargo", WHOLE_TESTS)) },
     Step { name: "linux", check: Check::Linux("wsl") },
-    Step { name: "mutants", check: Check::Mutants },
-    Step { name: "attack", check: Check::Attack },
+    Step { name: "mutants", check: Check::Mutants(&[]) },
+    Step { name: "attack", check: Check::Attack(&[]) },
     Step { name: "package", check: Check::Command(Run::plain("cargo", PACKAGE)) },
     Step {
         name: "packaged",

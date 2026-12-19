@@ -2,8 +2,9 @@ use std::path::Path;
 
 use crate::bans::{self, Scope};
 use crate::{
-    allowed, api, approved, comments, complexity, configs, docnames, duplicates, expectations, hatches, hazards,
-    layers, levels, manifests, methods, names, paths, shapes, sizes, sources, surfaces, syntax, trials,
+    allowed, api, approved, comments, complexity, configs, docnames, duplicates, excused, expectations, hatches,
+    hazards, layers, ledger, levels, manifests, methods, names, paths, shapes, sizes, sources, surfaces, syntax,
+    trials,
 };
 
 #[must_use]
@@ -50,5 +51,6 @@ pub fn faults(root: &Path) -> Vec<String> {
         Err(error) => faults.push(format!("the golden files cannot be read: {error}")),
     }
     faults.extend(trials::faults(&sources, &trees.parsed));
+    faults.extend(excused::faults(&ledger::known(&trees.parsed), excused::EXCUSED));
     faults
 }

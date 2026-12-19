@@ -20,7 +20,7 @@ fn gather_expectations(parsed: &[Parsed<'_>], into: &mut BTreeMap<String, Signed
         |tree: &&Parsed<'_>| tree.source.path.starts_with("crates/") && (tree.source.test() || tree.source.support());
     for tree in parsed.iter().filter(held) {
         for function in keyed(tree, "::") {
-            let hash = format!("{:016x}", hashed(function.text.as_bytes()));
+            let hash = hashed(function.text.as_bytes());
             into.entry(tree.source.package()).or_default().insert(function.key, hash);
         }
     }
@@ -35,7 +35,7 @@ fn goldens(root: &Path, into: &mut BTreeMap<String, Signed>) -> io::Result<()> {
             continue;
         };
         let Some(name) = inner.strip_prefix(GOLDEN).filter(|name| !name.ends_with(FRESH)) else { continue };
-        let hash = format!("{:016x}", hashed(&fs::read(root.join(&path))?));
+        let hash = hashed(&fs::read(root.join(&path))?);
         into.entry(format!("crates/{package}")).or_default().insert(format!("golden/{name}"), hash);
     }
     Ok(())

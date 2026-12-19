@@ -46,9 +46,9 @@ fn a_ledger_that_is_no_text_or_holds_a_broken_line_fails_the_step_and_stays_as_i
         let said = format!("the ledger cannot be read: {why}");
         let caught = |_: &Path, _: &Selection| Some(0);
         assert_eq!(mutating(root, &caught), fail(&[said.as_str()]));
-        assert_eq!(heard(|say| proof::attack(root, say)), fail(&[said.as_str()]));
+        assert_eq!(heard(|say| proof::attack(root, &[], say)), fail(&[said.as_str()]));
         assert_eq!(heard(|say| proof::debt(root, say)), fail(&[said.as_str()]));
-        let proving = Tool { root, mutate: &caught };
+        let proving = Tool { root, mutate: &caught, excused: &[] };
         assert_eq!(heard(|say| proof::prove(&proving, "crates/one", say)), fail(&[said.as_str()]));
         assert_eq!(fs::read(&file)?, written);
     }

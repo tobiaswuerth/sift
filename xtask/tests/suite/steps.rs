@@ -129,8 +129,8 @@ fn the_mutants_and_attack_steps_need_a_ledger_and_a_debt_run_whose_tool_breaks_f
     let root = folder.path();
     put(root, "crates/one/src/lib.rs", "fn alpha() {}")?;
     put(root, "xtask/src/lib.rs", "")?;
-    let mutants = Step { name: "mutants", check: Check::Mutants };
-    let attack = Step { name: "attack", check: Check::Attack };
+    let mutants = Step { name: "mutants", check: Check::Mutants(&[]) };
+    let attack = Step { name: "attack", check: Check::Attack(&[]) };
     let unadopted = "crates/one has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
     assert_eq!(passed(&mutants, root), fail(&[unadopted]));
     assert_eq!(passed(&attack, root), fail(&[unadopted]));
@@ -279,7 +279,7 @@ fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
         .iter()
         .filter_map(|step| match &step.check {
             Check::Command(run) | Check::Tests(run) => Some(run.packages),
-            Check::Told(_) | Check::Linux(_) | Check::Mutants | Check::Attack => None,
+            Check::Told(_) | Check::Linux(_) | Check::Mutants(_) | Check::Attack(_) => None,
         })
         .filter(|packages| !packages.is_empty())
         .collect();
@@ -299,7 +299,7 @@ fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
 fn the_ratchet_lints_its_packages_alone_and_not_the_workspace_crates_they_build_on() {
     let linted = BAR.iter().find(|step| step.name == "ratchet-lint").map(|step| match &step.check {
         Check::Command(run) => run.arguments,
-        Check::Tests(_) | Check::Told(_) | Check::Linux(_) | Check::Mutants | Check::Attack => &[],
+        Check::Tests(_) | Check::Told(_) | Check::Linux(_) | Check::Mutants(_) | Check::Attack(_) => &[],
     });
     assert_eq!(linted, Some(["clippy", "--locked", "--all-targets", "--no-deps"].as_slice()));
 }

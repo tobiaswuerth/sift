@@ -22,20 +22,19 @@ pub const SEALED: &[&str] = &[
     "supply-chain",
 ];
 const STAMP: &str = "target/gate-stamp";
-const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
-const PRIME: u64 = 0x0000_0100_0000_01b3;
+pub const HASH_LETTERS: usize = 32;
 
 #[must_use]
-pub fn hashed(bytes: &[u8]) -> u64 {
-    let kept = bytes.iter().filter(|byte| **byte != b'\r');
-    kept.fold(BASIS, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(PRIME))
+pub fn hashed(bytes: &[u8]) -> String {
+    let kept: Vec<u8> = bytes.iter().copied().filter(|byte| *byte != b'\r').collect();
+    blake3::hash(&kept).to_hex().chars().take(HASH_LETTERS).collect()
 }
 
 fn within(path: &str, top: &str) -> bool {
     path == top || path.strip_prefix(top).is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn hashes(root: &Path, paths: &[String]) -> io::Result<BTreeMap<String, u64>> {
+fn hashes(root: &Path, paths: &[String]) -> io::Result<BTreeMap<String, String>> {
     let mut found = BTreeMap::new();
     for path in paths.iter().filter(|path| root.join(path).is_file()) {
         found.insert(path.clone(), hashed(&fs::read(root.join(path))?));
@@ -43,14 +42,14 @@ fn hashes(root: &Path, paths: &[String]) -> io::Result<BTreeMap<String, u64>> {
     Ok(found)
 }
 
-fn sealed_hashes(root: &Path) -> io::Result<BTreeMap<String, u64>> {
+fn sealed_hashes(root: &Path) -> io::Result<BTreeMap<String, String>> {
     let mut gate = present(root)?;
     gate.retain(|path| SEALED.iter().any(|top| within(path, top)));
     hashes(root, &gate)
 }
 
-fn listed(hashes: &BTreeMap<String, u64>) -> String {
-    let lines: Vec<String> = hashes.iter().map(|(path, hash)| format!("{hash:016x} {path}\n")).collect();
+fn listed(hashes: &BTreeMap<String, String>) -> String {
+    let lines: Vec<String> = hashes.iter().map(|(path, hash)| format!("{hash} {path}\n")).collect();
     lines.concat()
 }
 
@@ -75,13 +74,13 @@ pub fn faults(root: &Path) -> Vec<String> {
         Err(error) => return vec![format!("the gate's files cannot be read: {error}")],
     };
     let sealed = fs::read_to_string(root.join(SEAL)).unwrap_or_default().replace('\r', "");
-    let hashed = |hash: &str| hash.len() == 16 && hash.chars().all(|letter| letter.is_ascii_hexdigit());
+    let hashed = |hash: &str| hash.len() == HASH_LETTERS && hash.chars().all(|letter| letter.is_ascii_hexdigit());
     let pairs = sealed.lines().filter_map(|line| line.split_once(' ')).filter(|(hash, _)| hashed(hash));
     let before: BTreeMap<&str, &str> = pairs.map(|(hash, path)| (path, hash)).collect();
     let advice = "only the reviewer changes the gate, and seals it with `cargo xtask seal`";
     let mut found = Vec::new();
     for (path, hash) in &now {
-        if before.get(path.as_str()).copied() != Some(format!("{hash:016x}").as_str()) {
+        if before.get(path.as_str()).copied() != Some(hash.as_str()) {
             found.push(format!("{path} differs from what was sealed: {advice}"));
         }
     }
@@ -96,7 +95,7 @@ pub fn fingerprint(root: &Path) -> io::Result<String> {
     let mut whole = listed(&hashes(root, &files)?);
     whole.push_str(&git(root, &["ls-files", "--stage"])?);
     whole.push_str(&fs::read_to_string(private_list(root)?).unwrap_or_default());
-    Ok(format!("{:016x}", hashed(whole.as_bytes())))
+    Ok(hashed(whole.as_bytes()))
 }
 
 #[must_use]

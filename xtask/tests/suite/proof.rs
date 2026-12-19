@@ -13,7 +13,7 @@ use crate::{Heard, Tested, fail, failure, heard, pass, put};
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
 
 fn hash_of(text: &str) -> String {
-    format!("{:016x}", hashed(text.as_bytes()))
+    hashed(text.as_bytes())
 }
 
 pub(crate) fn project(root: &Path, code: &str) -> io::Result<()> {
@@ -34,7 +34,7 @@ pub(crate) fn adopted(root: &Path, code: &str) -> io::Result<()> {
 }
 
 pub(crate) fn mutating(root: &Path, mutate: &dyn Fn(&Path, &Selection) -> Option<i32>) -> Heard {
-    heard(|say| proof::mutants(&Tool { root, mutate }, say))
+    heard(|say| proof::mutants(&Tool { root, mutate, excused: &[] }, &[], say))
 }
 
 #[test]
@@ -54,10 +54,10 @@ fn every_command_that_reads_the_sources_names_a_folder_that_cannot_be_read() -> 
     let wrong = |_: &Path, _: &Selection| Some(2);
     assert_eq!(heard(|say| proof::debt(root, say)), refused);
     assert_eq!(heard(|say| proof::adopt(root, "crates/one", say)), refused);
-    assert_eq!(heard(|say| proof::attack(root, say)), refused);
+    assert_eq!(heard(|say| proof::attack(root, &[], say)), refused);
     assert_eq!(heard(|say| proof::attest(root, "crates/one", "a model", say)), refused);
     assert_eq!(mutating(root, &wrong), refused);
-    assert_eq!(heard(|say| proof::prove(&Tool { root, mutate: &wrong }, "crates/one", say)), refused);
+    assert_eq!(heard(|say| proof::prove(&Tool { root, mutate: &wrong, excused: &[] }, "crates/one", say)), refused);
     Ok(())
 }
 
@@ -67,7 +67,7 @@ fn a_source_that_is_no_rust_is_named_and_stops_the_command() -> Tested {
     project(folder.path(), "fn (broken) {}")?;
     let named = "crates/one/src/lib.rs:1: this is no Rust: expected identifier";
     assert_eq!(heard(|say| proof::debt(folder.path(), say)), fail(&[named]));
-    assert_eq!(heard(|say| proof::attack(folder.path(), say)), fail(&[named]));
+    assert_eq!(heard(|say| proof::attack(folder.path(), &[], say)), fail(&[named]));
     Ok(())
 }
 
@@ -124,7 +124,7 @@ fn a_package_without_a_ledger_cannot_be_mutated_or_attacked() -> Tested {
         Some(0)
     };
     assert_eq!(mutating(folder.path(), &counted), fail(&[said.as_str()]));
-    assert_eq!(heard(|say| proof::attack(folder.path(), say)), fail(&[said.as_str()]));
+    assert_eq!(heard(|say| proof::attack(folder.path(), &[], say)), fail(&[said.as_str()]));
     assert_eq!(*calls.borrow(), 0);
     Ok(())
 }
@@ -238,9 +238,9 @@ fn functions_changed_since_the_last_attack_are_listed_thirty_at_most_with_their_
     let folder = tempdir()?;
     let root = folder.path();
     adopted(root, &many(35))?;
-    assert_eq!(heard(|say| proof::attack(root, say)), pass(&[]));
+    assert_eq!(heard(|say| proof::attack(root, &[], say)), pass(&[]));
     put(root, "crates/one/src/lib.rs", &many(35).replace("{}", "{ let x = 1; }"))?;
-    let result = heard(|say| proof::attack(root, say));
+    let result = heard(|say| proof::attack(root, &[], say));
     let mut said: Vec<String> = (0..30).map(|number| format!("crates/one src/lib.rs item{number:02}")).collect();
     let advice = "an agent of another model attacks them through the real entry points, then the reviewer records it with `cargo xtask attest PACKAGE BY`";
     said.push(format!("35 functions changed since they were last attacked: {advice}"));
@@ -254,9 +254,9 @@ fn an_attestation_marks_every_function_of_the_package_and_logs_who_attacked() ->
     let root = folder.path();
     adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
     put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\nfn beta() {}\n")?;
-    assert!(!heard(|say| proof::attack(root, say)).green);
+    assert!(!heard(|say| proof::attack(root, &[], say)).green);
     assert_eq!(heard(|say| proof::attest(root, "crates/one", "another model", say)), pass(&[]));
-    assert_eq!(heard(|say| proof::attack(root, say)), pass(&[]));
+    assert_eq!(heard(|say| proof::attack(root, &[], say)), pass(&[]));
     let beta = hash_of("fnbeta(){}");
     let alpha = hash_of("fnalpha(){leta=1;}");
     let old = hash_of("fnalpha(){}");
@@ -280,16 +280,16 @@ fn proving_mutates_only_the_inherited_debt_of_the_package_and_clears_it() -> Tes
         seen.borrow_mut().push(selection.pattern.clone());
         Some(0)
     };
-    let result = heard(|say| proof::prove(&Tool { root, mutate: &caught }, "crates/one", say));
+    let result = heard(|say| proof::prove(&Tool { root, mutate: &caught, excused: &[] }, "crates/one", say));
     assert_eq!(result, pass(&["2 functions are mutated"]));
     assert_eq!(*seen.borrow(), ["\\b(?:alpha|beta)\\b"]);
     let alpha = hash_of("fnalpha(){}");
     let beta = hash_of("fnbeta(){}");
     assert_eq!(ledger(root)?, format!("{alpha} ~{alpha} src/lib.rs alpha\n{beta} ~{beta} src/lib.rs beta\n"));
-    let again = heard(|say| proof::prove(&Tool { root, mutate: &caught }, "crates/one", say));
+    let again = heard(|say| proof::prove(&Tool { root, mutate: &caught, excused: &[] }, "crates/one", say));
     assert_eq!(again, pass(&[]));
     assert_eq!(seen.borrow().len(), 1);
-    let other = heard(|say| proof::prove(&Tool { root, mutate: &caught }, "crates/other", say));
+    let other = heard(|say| proof::prove(&Tool { root, mutate: &caught, excused: &[] }, "crates/other", say));
     assert_eq!(
         other,
         fail(&["crates/other has no functions here: name a package by its folder, as crates/core or xtask"])
@@ -312,7 +312,8 @@ fn proving_with_surviving_mutants_fails() -> Tested {
     let folder = tempdir()?;
     adopted(folder.path(), "fn alpha() {}")?;
     let survived = |_: &Path, _: &Selection| Some(2);
-    let result = heard(|say| proof::prove(&Tool { root: folder.path(), mutate: &survived }, "crates/one", say));
+    let result =
+        heard(|say| proof::prove(&Tool { root: folder.path(), mutate: &survived, excused: &[] }, "crates/one", say));
     let said = fail(&["1 functions are mutated", "mutants survived: add the test that tells each from the original"]);
     assert_eq!(result, said);
     Ok(())
