@@ -2,5 +2,5 @@
 useDefault = true
 
 [[allowlists]]
-description = "build output and git's own files"
-paths = ['''^target/''', '''^\.git/''']
+description = "build output, git's own files, and sub-agents' worktrees, whose changes are scanned when staged"
+paths = ['''^target/''', '''^\.git/''', '''^\.claude/worktrees/''']

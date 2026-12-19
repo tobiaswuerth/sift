@@ -1,6 +1,6 @@
 beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
 473a0829f594dda98dfecc2e963e76d4 .config/nextest.toml
-1c9c4e062614c0b8184cd0e71a836e8f .gitleaks.toml
+564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
 966855abc81c834df0c40ce85c014acc AGENTS.md
 a00b798b0de5fbba09c348dd8e34f2ae Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
@@ -13,7 +13,7 @@ b03f521fc93e8ab1dd348d1cea094a0b rust-toolchain.toml
 e26229f318845d4813b585f3110b1e91 supply-chain/config.toml
 5690ea03d14635f2118938edeb834480 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
-fdee2e11f73bc527c43b131afe3252ba xtask/src/allowed.rs
+f04d5af6e9b7b346bc6bba8099aad31d xtask/src/allowed.rs
 ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
 54381105bb4b929591ef2f2bd5dc0d8c xtask/src/approved.rs
 bf852ebae42e62092f88f00aaa66544b xtask/src/bans.rs
