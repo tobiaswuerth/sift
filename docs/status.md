@@ -31,7 +31,7 @@ Tests one test program that passes, Covered every line run by a test, Mutated an
 | model | 310 | ❌ 8 | 🟡 3 | 🟡 37 pass, three programs | ❌ not measured | ❌ | ❌ | 17% |
 | encode | 420 | ❌ 16 | 🟡 6 | ❌ do not compile | ❌ | ❌ | ❌ | 8% |
 | infer | 838 | ❌ 22 | ❌ 38 | ❌ do not compile | ❌ | ❌ | ❌ | 0% |
-| test kit | 1,700 | 🟡 3 | 🟡 2 | ✅ 11 | | | | |
+| test kit | 1,700 | ✅ | ✅ | ✅ 12 | | | | |
 | gate tool | 5,118 | ✅ | ✅ | ✅ 226 | ✅ | 🟡 whole before this week's additions, which are owed | 🟡 reviewed twice, the guard attacked | 83% |
 
 The ratchet (`RATCHET` in `xtask/src/ratchet.rs`) holds core, proto, sched, store, index, sync, search and the
@@ -90,12 +90,12 @@ In the order of what it costs the requirements.
 
 ## 4. Decisions
 
-All eight were decided by the owner on 2026-12-19 as the reviewer proposed; the last column says how far each
-is.
+D1 to D8 were decided by the owner on 2026-12-19 as the reviewer proposed, D9 to D12 the same day; the last
+column says how far each is.
 
 | | Decision | Proposed or decided | State |
 |---|---|---|---|
-| D1 | How TensorRT is bound. Three tests ran [M 6]. ONNX Runtime 1.32 runs an engine that TensorRT's own builder made at 346,000-354,000 tokens/s with equal vectors, the speed of TensorRT alone and over the 344,000 wanted. It cannot build that engine itself on TensorRT 10 until a correction merged upstream is released. NVIDIA's TensorRT RTX provider builds its own and reaches 270,000-281,000 | Decided: the `ort` crate (2.0.0-rc.15 of 2026-10-19, a release candidate) with TensorRT's provider, which runs the engine kept beside the model's package. Where no such engine lies, the worker uses the RTX provider at four fifths of the speed. Until the release, an engine for full speed is built once per machine by a script of the package tool that calls TensorRT's builder; after it, ONNX Runtime builds the engine itself and the script goes. No own binding, no `unsafe`, no ONNX Runtime built from source | 🟡 The route is measured from Python and from Rust (360,000 tokens/s, no `unsafe`); the worker is next, then steps 3 and 4. With it go, on the owner's word of 2026-12-19, the forward passes in `infer` (840 lines), the tensor library with four of the nine crates `deny.toml` allows twice and both licence exceptions, and reading a model's published folder |
+| D1 | How TensorRT is bound. Three tests ran [M 6]. ONNX Runtime 1.32 runs an engine that TensorRT's own builder made at 346,000-354,000 tokens/s with equal vectors, the speed of TensorRT alone and over the 344,000 wanted. It cannot build that engine itself on TensorRT 10 until a correction merged upstream is released. NVIDIA's TensorRT RTX provider builds its own and reaches 270,000-281,000 | Decided: the `ort` crate (2.0.0-rc.15 of 2026-10-19, a release candidate) with TensorRT's provider, which runs the engine kept beside the model's package. Where no such engine lies, the worker uses the RTX provider at four fifths of the speed. Until the release, an engine for full speed is built once per machine by the packer through TensorRT's own command-line builder (D9); after it, ONNX Runtime builds the engine itself and that command goes. No own binding, no `unsafe`, no ONNX Runtime built from source | 🟡 The route is measured from Python and from Rust (360,000 tokens/s, no `unsafe`); the worker is next, then steps 3 and 4. With it go, on the owner's word of 2026-12-19, the forward passes in `infer` (840 lines), the tensor library with four of the nine crates `deny.toml` allows twice and both licence exceptions, and reading a model's published folder |
 | D2 | The places that drop an error or wait without a deadline | Listed with their reasons: last words to the error stream, a drop behind a close that passes its error on, a drain with a deadline of its own, the door going on after a broken connection or a failed accept. The rest fixed in the code | ✅ Ten places in `xtask/src/allowed.rs`; a lost job says why; a parse carries its cause. The places in encode, infer and model follow with those crates |
 | D3 | A mutant no test can tell from the original | Make it visible first (the pool's naps and its patience as values a test sets, a seam for starting threads, a crash mode in the fake files that loses what was not synced); list what remains with its reason and the function's hash | 🟡 The list exists (`xtask/src/excused.rs`, empty) and lapses when a function changes; the seam for starting threads is in. The pool's values and the crash mode are owed, and with them sched's eight and store's six survivors |
 | D4 | A store file swapped for another's was read as its own | The manifest names each file by its length and its footer's checksum, and opening compares them | ✅ Manifest format 3 |
@@ -103,27 +103,20 @@ is.
 | D6 | The query's edges | Quotes make a value literal, an ordered comparison stays within one kind, front matter through a maintained YAML parser | 🟡 The filter is done. The YAML parser is a dependency to choose and audit |
 | D7 | The third model family (BERT and XLM-RoBERTa) | Nothing now: it leaves with D1, since a package makes a family data | Waits for D1 |
 | D8 | The gate's own open points | Lines stay the measure; `blake3` for the seal and ledger; the guard grows no further, a worker gets a worktree of its own; the hook names the sealed copy of the guard; the three lints stay off; the audit exemptions are read after D1 | 🟡 Done but for the hook in `.claude/settings.local.json`, a setting only the owner changes, and the exemptions |
+| D9 | How a model becomes a package | A packer written in Rust, a command of the model worker's program, writes the graph from the published weights; no Python anywhere. The engine for full speed comes from TensorRT's own command-line builder | Decided 2026-12-19; not built (milestone 2) |
+| D10 | How the gate gets ONNX Runtime | Microsoft's release 1.32.0, the CPU build, pinned by checksum as a tool | Decided 2026-12-19; not built (milestone 2) |
+| D11 | Documents: the PDF library, the mail formats, who caps a worker's memory | The established C++ library as a pinned binary, loaded by the convert worker only; `.eml` and `.msg`; the module that starts processes moves with its one `unsafe` block into a crate of its own | Decided 2026-12-19; not built (milestone 6) |
+| D12 | Where the work is tracked and checked | The public branch v4 of the sift repository on GitHub and its issues; a finished issue lands by a pull request that the reviewer merges once the bar has passed. No CI for the time being | Decided 2026-12-19; in force |
 
 ## 5. Owed
 
-Each defect owes a failing test, then its fix.
+What is owed is the open issues of the project's repository on GitHub, one per change, in milestones named after
+the steps of section 6: each says where the code lies, what changes, which tests come first and when it is done.
+A defect found on the way becomes an issue there. This file keeps progress, proof and decisions.
 
-| Where | Owed |
-|---|---|
-| The gate | The proof steps are not in the bar yet, and index, sync, search, engine, serve and cli have no ledger. Every proof on record was made while a mutant that only tripped a lint counted as unviable, about half of them: each is owed again with the lints capped. The mutation tool copies the whole folder and fails beside a worker's worktree. Faults are text, and the ratchet picks a package's faults by how the text begins: a fault type with its package would be sturdier |
-| Every cleaned crate | 228 saturating operations, fine for counts, to be read once for offsets and lengths that should refuse instead; tag bytes without names in the store's entries |
-| core | A heading joins the passage after it past the most words, and a run of headings is bounded only by bytes (a ranking change, to measure before and after); I6 as a property test |
-| proto | A message may announce as many rows as it has bytes, each an allocation; an attack |
-| sched | A dropped pool waits five seconds for its threads and then leaves them; D3's values |
-| store | Folders are not synced to disk on Windows; a damaged newest manifest and later publishes, to check again after the sweep's change; D3's crash mode |
-| index, sync | Proof by mutation and an attack; one mutant of sync survives (which segments a failed merge leaves alone). No test tells a healing sync that a failed step stopped from one that ran through: it needs fake files that refuse one write and go on. A JSON Lines number past 64 bits is read as a float; values that are objects or nested lists are dropped without a word; a file in UTF-16 is indexed garbled |
-| search | Proof and attack; six mutants argued equal are to be listed or told apart. An answer cut short because a word list broke also says that the deadline passed. One test pins three budgets by how often a search reads the clock. A hit inside a line of a megabyte is omitted at every size; a word no document holds reports a passed deadline after a quarter second and returns unrelated passages; `read` tells a malformed pointer as no document held, lines past the end as a pointer naming no lines, and a record id holding `:` cannot be read back; `--fields` takes unknown names without a word |
-| engine | Six lines without a test: the three places a thread cannot be started (a seam, as the pool has), the two prints of a file of plain fields, the ranker's slot being filled. A home that lost its `sift.json` has every store erased when the engine opens; `status` lists no store as broken; a store without a manifest answers with no hits and no word that it is empty; a read-only store and a stop during a sync are told by bare system errors; tokens print through a derived Debug |
-| serve | One line without a test: the pause after an accept that fails (a seam for what accepts). To verify: that a peer's stage time beyond a duration's range is clamped. Seen once and not again in six runs: the test of 64 connections at once ran into its 10 s limit under load |
-| cli | One line without a test: starting the engine from inside a Windows job that forbids breaking away. `serve --idle` takes five seconds to notice |
-| encode, infer, model | A failed send leaves the worker's calls waiting their whole deadline, and a reader that does not start leaves the writer's join hanging; urgent calls wait behind a full bulk queue, a slow greeting holds the one listener and the worker's token is compared by `==`. Cleaned after D1, which replaces most of `infer` |
-| The test kit | The fake encoder, the fake ranker and the in-memory files have more methods than a type may (14, 11 and 21 against 10), and two methods of the fake tree take a flag: each changes a name that the tests of eight crates use, so they go in one sweep |
-| Beyond a crate | Every crash point of a merge (I2); anything at scale [M 12]; the agent test (O1). Seen and not reproduced: gate timeouts while other heavy jobs ran; the dependency check failing once at a commit and passing at the next; a fresh server not answering for about 20 s while the model loaded |
+No issues exist for the time being for step 8, for a release and for the optional parts, on the owner's word of
+2026-12-19. Seen and not reproduced, kept here until one of them returns: gate timeouts while other heavy jobs
+ran; the dependency check failing once at a commit and passing at the next.
 
 ## 6. Order of work
 
