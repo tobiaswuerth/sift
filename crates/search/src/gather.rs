@@ -282,8 +282,8 @@ fn lists(
     let mut held = Vec::new();
     for term in &query.wanted {
         let list = opened.words.list(io, term)?;
-        let live = list.iter().flat_map(List::rows).filter(|row| !clean && !part.dead.contains(*row)).count();
-        held.push(if clean { list.as_ref().map_or(0, |list| u64::from(list.held)) } else { wide(live) });
+        let live = || wide(list.iter().flat_map(List::rows).filter(|row| !part.dead.contains(*row)).count());
+        held.push(if clean { list.as_ref().map_or(0, |list| u64::from(list.held)) } else { live() });
         wanted.push(list);
     }
     if let Some(filter) = filter {

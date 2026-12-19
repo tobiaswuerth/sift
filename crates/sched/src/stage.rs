@@ -56,7 +56,7 @@ impl<T> Stages<T> {
     pub(crate) fn requeue(&mut self, place: usize, units: Vec<Unit<T>>) {
         let back = units.len();
         self.queue(place, units);
-        for stage in self.0.iter_mut().skip(place).take(1) {
+        if let Some(stage) = self.0.get_mut(place) {
             stage.queue.rotate_right(back);
         }
     }
@@ -70,17 +70,15 @@ impl<T> Stages<T> {
     }
 
     pub(crate) fn take(&mut self, place: usize, fits: Fits<'_, T>) -> Vec<Unit<T>> {
-        let mut taken = Vec::new();
-        for stage in self.0.iter_mut().skip(place).take(1) {
-            taken = if stage.leased { nearest(&mut stage.queue, fits) } else { leading(&mut stage.queue, fits) };
-            stage.weight = stage.weight.saturating_sub(weight(&taken));
-            stage.running = stage.running.saturating_add(u32::from(!taken.is_empty()));
-        }
+        let Some(stage) = self.0.get_mut(place) else { return Vec::new() };
+        let taken = if stage.leased { nearest(&mut stage.queue, fits) } else { leading(&mut stage.queue, fits) };
+        stage.weight = stage.weight.saturating_sub(weight(&taken));
+        stage.running = stage.running.saturating_add(u32::from(!taken.is_empty()));
         taken
     }
 
     pub(crate) fn end(&mut self, place: usize, units: u64, spent: Duration) {
-        for stage in self.0.iter_mut().skip(place).take(1) {
+        if let Some(stage) = self.0.get_mut(place) {
             stage.running = stage.running.saturating_sub(1);
             stage.tally.credit(units, spent);
         }

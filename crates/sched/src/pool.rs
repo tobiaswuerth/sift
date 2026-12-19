@@ -136,9 +136,11 @@ fn runner<T: Send + 'static>(
     })
 }
 
-fn finish<T>(gate: &Gate<T>, place: usize, mut value: Option<T>) {
+fn finish<T>(gate: &Gate<T>, place: usize, value: Option<T>) {
     let mut held = locked(&gate.slots);
-    held.done.iter_mut().skip(place).take(1).for_each(|slot| *slot = value.take());
+    if let Some(slot) = held.done.get_mut(place) {
+        *slot = value;
+    }
     held.left = held.left.saturating_sub(1);
     drop(held);
     gate.changed.notify_all();
