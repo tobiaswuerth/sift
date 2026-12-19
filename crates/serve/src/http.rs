@@ -208,7 +208,7 @@ fn head(reader: &mut impl BufRead, most: u64) -> Result<HttpHead, Fault> {
 }
 
 pub(crate) fn refused(status: HttpStatus, reason: &str) -> Answered {
-    Answered { status, body: crate::json::replies::refused(reason).to_string().into_bytes() }
+    Answered { status, body: crate::wire::replies::refused(reason) }
 }
 
 fn answer(stream: &TcpStream, answered: &Answered, linger: Duration, clock: &dyn Clock) -> io::Result<()> {

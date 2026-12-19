@@ -2,7 +2,7 @@ a246788a325b5421 .cargo/config.toml
 ca4a11b17de1e84a .config/nextest.toml
 0964d96c40f4faac .gitleaks.toml
 83dab18f654cd34a AGENTS.md
-68df201f5d98bde3 Cargo.toml
+12bfa1e47666dbb1 Cargo.toml
 e6834e73679f2d23 clippy.toml
 d9a1dd7b129cae2d deny.toml
 bf45b1dd41c83cd9 hooks/commit-msg
@@ -16,7 +16,7 @@ d96cb87956e11e41 supply-chain/imports.lock
 3f7e62c416e8e915 xtask/src/allowed.rs
 7d015877d0965de1 xtask/src/api.rs
 64d42f880176c81a xtask/src/approved.rs
-0bd12ed4a30dbcda xtask/src/bans.rs
+b9212f4cddca02b7 xtask/src/bans.rs
 4c72e43cfc028c54 xtask/src/commands.rs
 cd5a58b47bf3ee94 xtask/src/comments.rs
 b62a7e8afcb8f84f xtask/src/complexity.rs

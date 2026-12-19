@@ -26,7 +26,7 @@ const CANDLE: &[&str] = &[
     "crates/infer/src/serve.rs",
 ];
 const JSON: &[&str] =
-    &["crates/sync/src/records.rs", "crates/engine/src/json/", "crates/serve/src/json/", "crates/model/src/package.rs"];
+    &["crates/sync/src/records.rs", "crates/engine/src/json/", "crates/serve/src/wire/", "crates/model/src/package.rs"];
 
 pub const BANS: &[Ban] = &[
     Ban { pattern: "assert!", within: "crates/", owners: &[], instead: CHECKED },

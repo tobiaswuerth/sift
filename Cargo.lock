@@ -1574,6 +1574,7 @@ name = "sift-serve"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.4.4",
+ "serde",
  "serde_json",
  "sift-core",
  "sift-engine",

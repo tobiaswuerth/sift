@@ -10,8 +10,8 @@ use sift_engine::home::Home;
 use sift_sched::pool::rest;
 
 use crate::http::{Answered, Handler, HttpStatus, Inbound, accepting, refused, same};
-use crate::json::{calls, replies};
 use crate::token::token;
+use crate::wire::{replies, requests};
 
 const ACCEPT_WAKE: Duration = Duration::from_millis(200);
 const HOST_DRAIN: Duration = Duration::from_millis(10);
@@ -100,12 +100,12 @@ fn handler(engine: &Arc<Engine>, token: String) -> Handler {
                 "the calls live under /v1/: search, read, collections, sync, status, stop",
             );
         };
-        let call = match calls::decoded(name, &asked.body) {
+        let call = match requests::decoded(name, &asked.body) {
             Ok(call) => call,
             Err(fault) => return faulted(&fault),
         };
-        match engine.call(&call) {
-            Ok(reply) => Answered { status: HttpStatus::Ok, body: replies::encoded(&reply).to_string().into_bytes() },
+        match engine.call(&call).and_then(|reply| replies::encoded(&reply)) {
+            Ok(body) => Answered { status: HttpStatus::Ok, body },
             Err(fault) => faulted(&fault),
         }
     })

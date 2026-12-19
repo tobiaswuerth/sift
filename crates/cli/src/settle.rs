@@ -18,8 +18,8 @@ use sift_sched::pool::cores;
 use sift_serve::client::Caller;
 use sift_serve::far::HttpFar;
 use sift_serve::host::Host;
-use sift_serve::json::{object, shown};
 use sift_serve::token::token;
+use sift_serve::wire::printed::{Notice, shown};
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
@@ -104,7 +104,7 @@ pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Err
             home.change(|config| {
                 config.ranker = fitting.map(|fitting| fitting.folder);
                 let folder = config.ranker.as_ref().map(|folder| folder.to_string_lossy().into_owned());
-                Ok(object(&[("ranker", folder.as_deref())]))
+                Ok(Notice::new().with("ranker", folder.as_deref()).shown())
             })?
         }
         Change::Add(adding) => home.change(|config| add(home, config, adding))?,
@@ -145,7 +145,7 @@ fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault
     };
     let next = format!("sift sync {name}");
     config.collections.insert(name.clone(), origin);
-    Ok(object(&[("added", Some(&name)), ("source", Some(&from)), ("next", Some(&next))]))
+    Ok(Notice::new().with("added", Some(&name)).with("source", Some(&from)).with("next", Some(&next)).shown())
 }
 
 fn remove(home: &Home, name: &str) -> Result<String, Fault> {
@@ -161,7 +161,7 @@ fn remove(home: &Home, name: &str) -> Result<String, Fault> {
             "now"
         }
     };
-    Ok(object(&[("removed", Some(name)), ("store_erased", Some(erased))]))
+    Ok(Notice::new().with("removed", Some(name)).with("store_erased", Some(erased)).shown())
 }
 
 fn clear(home: &Home, name: &str) -> Result<(), Fault> {
@@ -196,13 +196,13 @@ fn modelled(config: &mut Config, fitting: Option<Fitting>, worker: Option<Worker
     let Some(Fitting { folder, width }) = fitting else {
         config.model = None;
         config.worker = None;
-        return object(&[("model", None)]);
+        return Notice::new().with("model", None).shown();
     };
     let (shown, width) = (folder.to_string_lossy().into_owned(), width.to_string());
     let address = worker.as_ref().map(|worker| worker.address.clone());
     config.model = Some(folder);
     config.worker = worker;
-    object(&[("model", Some(&shown)), ("width", Some(&width)), ("worker", address.as_deref())])
+    Notice::new().with("model", Some(&shown)).with("width", Some(&width)).with("worker", address.as_deref()).shown()
 }
 
 fn address(given: &str) -> Result<(), Fault> {
@@ -225,7 +225,11 @@ fn open(config: &mut Config, listen: Option<String>) -> Result<String, Fault> {
         }
     }
     let next = config.listen.is_some().then_some("restart `sift serve` to open it");
-    Ok(object(&[("listen", config.listen.as_deref()), ("token", config.token.as_deref()), ("next", next)]))
+    Ok(Notice::new()
+        .with("listen", config.listen.as_deref())
+        .with("token", config.token.as_deref())
+        .with("next", next)
+        .shown())
 }
 
 pub(crate) fn serve(home: &Home, idle: Option<Duration>) -> Result<Outcome, Box<dyn Error>> {
@@ -239,7 +243,7 @@ pub(crate) fn serve(home: &Home, idle: Option<Duration>) -> Result<Outcome, Box<
         engine.rest();
     }
     drop(host);
-    Ok(Outcome::whole(object(&[("stopped", Some(&folder.to_string()))])))
+    Ok(Outcome::whole(Notice::new().with("stopped", Some(&folder.to_string())).shown()))
 }
 
 pub(crate) fn stop(home: Home) -> Result<Outcome, Box<dyn Error>> {
@@ -247,6 +251,6 @@ pub(crate) fn stop(home: Home) -> Result<Outcome, Box<dyn Error>> {
     let caller = Caller::new(home, starter()?);
     Ok(Outcome::whole(match caller.reach(&Call::Stop)? {
         Some(reply) => shown(&reply),
-        None => object(&[("stopping", None), ("why", Some(&format!("no engine runs for {folder}")))]),
+        None => Notice::new().with("stopping", None).with("why", Some(&format!("no engine runs for {folder}"))).shown(),
     }))
 }

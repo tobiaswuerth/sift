@@ -7,7 +7,7 @@ use sift_engine::fault::Fault;
 use sift_sched::pool::spawned;
 
 use crate::client::Caller;
-use crate::json::rpc::{Incoming, answer, incoming, tool_answer};
+use crate::wire::rpc::{Incoming, answer, incoming, tool_answer};
 
 const MOST_LINE: u64 = 8 << 20;
 const MOST_FLIGHT: usize = 16;

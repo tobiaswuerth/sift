@@ -14,7 +14,7 @@ use sift_core::time::Clock;
 use sift_engine::call::{Call, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
 use sift_engine::home::Home;
 use sift_serve::client::Caller;
-use sift_serve::json::shown;
+use sift_serve::wire::printed::shown;
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::files::Files;
 

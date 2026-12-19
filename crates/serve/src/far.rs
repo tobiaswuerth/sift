@@ -9,7 +9,7 @@ use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 
 use crate::http::{Post, post};
-use crate::json::{calls, parsed};
+use crate::wire::{replies, requests};
 
 pub struct HttpFar {
     clock: Arc<dyn Clock>,
@@ -24,9 +24,9 @@ impl HttpFar {
 
 impl Far for HttpFar {
     fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault> {
-        let (path, body) = (format!("/v1/{}", call.name()), calls::encoded(call));
+        let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call)?);
         let request = Post { address: &remote.address, path: &path, token: &remote.token, body: &body };
         let received = post(&request, patience, self.clock.as_ref()).map_err(Fault::from)?;
-        parsed::settled(call, &received)
+        replies::settled(call, received.status, &received.body)
     }
 }

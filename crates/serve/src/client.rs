@@ -10,7 +10,7 @@ use sift_engine::reply::Reply;
 use sift_sched::pool::rest;
 
 use crate::http::{Post, Posted, post};
-use crate::json::{calls, parsed};
+use crate::wire::{replies, requests};
 
 const DOOR_REACH: Duration = Duration::from_secs(20);
 const DOOR_POLL: Duration = Duration::from_millis(50);
@@ -63,10 +63,10 @@ impl Caller {
 
     fn reached(&self, call: &Call, stale: &mut Option<Door>) -> Result<Option<Reply>, Fault> {
         while let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
-            let (path, body) = (format!("/v1/{}", call.name()), calls::encoded(call));
+            let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call)?);
             let request = Post { address: &door.address, path: &path, token: &door.token, body: &body };
             match post(&request, call.patience() + CALL_ANSWER, self.home.clock.as_ref()) {
-                Ok(received) => return parsed::settled(call, &received).map(Some),
+                Ok(received) => return replies::settled(call, received.status, &received.body).map(Some),
                 Err(Posted::Failed(reason)) => return Err(Fault::Failed(reason)),
                 Err(Posted::Unreachable(_) | Posted::Gone(_)) => *stale = Some(door),
             }

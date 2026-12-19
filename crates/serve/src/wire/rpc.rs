@@ -4,8 +4,8 @@ use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 
-use crate::json::calls::from;
-use crate::json::replies::encoded;
+use crate::wire::replies::text;
+use crate::wire::requests;
 
 const LATEST: &str = "2026-07-28";
 const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -70,13 +70,13 @@ pub(crate) fn incoming(line: &str) -> Incoming {
         }
         "server/discover" => Incoming::Discover(id),
         "tools/list" => Incoming::Tools(id),
-        "tools/call" => Incoming::Called(id, called(&params)),
+        "tools/call" => Incoming::Called(id, tool_call(&params)),
         "ping" => Incoming::Ping(id),
         other => Incoming::Unknown(id, other.to_owned()),
     }
 }
 
-fn called(params: &Value) -> Result<Call, Fault> {
+fn tool_call(params: &Value) -> Result<Call, Fault> {
     let nameless = || Fault::Refused("the call names no tool".to_owned());
     let name = params.get("name").and_then(Value::as_str).ok_or_else(nameless)?;
     let mut arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
@@ -86,7 +86,7 @@ fn called(params: &Value) -> Result<Call, Fault> {
         object.remove("deadline_ms");
     }
     match name {
-        "search" | "read" | "collections" | "sync" => from(name, &arguments),
+        "search" | "read" | "collections" | "sync" => requests::called(name, arguments),
         other => {
             Err(Fault::Refused(format!("there is no tool `{other}`: the tools are search, read, collections and sync")))
         }
@@ -152,11 +152,13 @@ pub(crate) fn answer(incoming: &Incoming) -> Option<String> {
 }
 
 pub(crate) fn tool_answer(id: &Id, answered: &Result<Reply, Fault>) -> String {
-    let (text, error) = match answered {
-        Ok(reply) => (encoded(reply).to_string(), false),
-        Err(fault) => (fault.to_string(), true),
+    let shown =
+        answered.as_ref().map_err(ToString::to_string).and_then(|reply| text(reply).map_err(|fault| fault.to_string()));
+    let (said, error) = match shown {
+        Ok(said) => (said, false),
+        Err(said) => (said, true),
     };
-    line(id, &json!({ "resultType": "complete", "content": [{ "type": "text", "text": text }], "isError": error }))
+    line(id, &json!({ "resultType": "complete", "content": [{ "type": "text", "text": said }], "isError": error }))
 }
 
 fn tools() -> Value {

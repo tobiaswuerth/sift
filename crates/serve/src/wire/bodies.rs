@@ -1,0 +1,184 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct HitBody {
+    pub(crate) at: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) under: String,
+    #[serde(rename = "for", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) phrasings: Vec<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) copies: Vec<String>,
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub(crate) fields: Map<String, Value>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) text: String,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct OmittedBody {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) size: Vec<String>,
+    #[serde(skip_serializing_if = "empty")]
+    pub(crate) more: u64,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct AnswerBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) partial: Option<String>,
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub(crate) absent: Map<String, Value>,
+    pub(crate) hits: Vec<HitBody>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) omitted: Option<OmittedBody>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct LinesBody {
+    pub(crate) at: String,
+    pub(crate) text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) rest: Option<String>,
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub(crate) fields: Map<String, Value>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct UnreadBody {
+    pub(crate) pointer: String,
+    pub(crate) reason: String,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct DocumentsBody {
+    pub(crate) documents: Vec<LinesBody>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) omitted: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) failed: Vec<UnreadBody>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct FieldBody {
+    pub(crate) name: String,
+    pub(crate) kind: String,
+    pub(crate) common: Vec<String>,
+    pub(crate) values: u64,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct CollectionBody {
+    pub(crate) name: String,
+    pub(crate) source: String,
+    pub(crate) documents: u64,
+    pub(crate) passages: u64,
+    pub(crate) encoded: u64,
+    pub(crate) fields: Vec<FieldBody>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) syncing: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fault: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct CollectionsBody {
+    pub(crate) collections: Vec<CollectionBody>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct SkippedBody {
+    pub(crate) path: String,
+    pub(crate) reason: String,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct SyncReportBody {
+    pub(crate) name: String,
+    pub(crate) state: String,
+    pub(crate) added: u64,
+    pub(crate) changed: u64,
+    pub(crate) removed: u64,
+    pub(crate) unchanged: u64,
+    pub(crate) skipped: u64,
+    pub(crate) passages: u64,
+    pub(crate) encoded: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) failed: Vec<SkippedBody>,
+    #[serde(skip_serializing_if = "empty")]
+    pub(crate) failures: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fault: Option<String>,
+    pub(crate) elapsed_ms: u64,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct SyncedBody {
+    pub(crate) synced: Vec<SyncReportBody>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct StageBody {
+    pub(crate) stage: String,
+    pub(crate) units: u64,
+    pub(crate) work_ms: f64,
+    pub(crate) busy_ms: f64,
+    pub(crate) ready_ms: f64,
+    pub(crate) starved_ms: f64,
+    pub(crate) blocked_ms: f64,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct DetailBody {
+    #[serde(flatten)]
+    pub(crate) described: CollectionBody,
+    pub(crate) manifest: u64,
+    pub(crate) segments: u64,
+    pub(crate) dead_passages: u64,
+    pub(crate) encoder: Option<String>,
+    pub(crate) stages: Vec<StageBody>,
+    pub(crate) last_sync: Option<SyncReportBody>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct StatusBody {
+    pub(crate) home: String,
+    pub(crate) model: String,
+    pub(crate) ranker: String,
+    pub(crate) door: Option<String>,
+    pub(crate) collections: Vec<DetailBody>,
+    pub(crate) remote: Vec<CollectionBody>,
+    pub(crate) broken: Vec<CollectionBody>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct StoppingBody {
+    pub(crate) stopping: bool,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct ErrorBody {
+    pub(crate) error: String,
+}
+
+fn empty<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}

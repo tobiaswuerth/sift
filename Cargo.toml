@@ -47,6 +47,7 @@ lz4_flex = "0.14.2"
 mimalloc = "0.1.52"
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 quote = { version = "1.0.47", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 syn = { version = "3.0.10", default-features = false, features = ["full", "parsing", "printing", "visit"] }
 tempfile = "3.27.0"
