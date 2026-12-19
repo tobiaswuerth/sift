@@ -1,6 +1,7 @@
 use std::io;
 use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
+use std::time::Duration;
 
 use sift_engine::config::Config;
 use sift_engine::door::{self, Door};
@@ -8,7 +9,8 @@ use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 
-use crate::http::door::Listening;
+use crate::arrivals::Opening;
+use crate::http::door::{ACCEPT_PAUSE, Listening, tcp_opening};
 use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, refused, same};
 use crate::token::token;
 use crate::wire::{replies, requests};
@@ -51,25 +53,41 @@ fn network_door(config: &Config) -> Result<Option<NetworkDoor>, Fault> {
     Ok(Some(NetworkDoor { address: address.clone(), token }))
 }
 
-fn hosted(engine: &Arc<Engine>, token: String, network: Option<&NetworkDoor>) -> io::Result<Host> {
-    let mut listening = Listening::begin()?;
-    let local = bound(LOOPBACK)?;
-    listening.serve(local.listener, handler(engine, token.clone()))?;
+pub struct Given {
+    pub opening: Opening,
+    pub place: SocketAddr,
+    pub pause: Duration,
+}
+
+impl Given {
+    pub fn loopback() -> io::Result<Self> {
+        let local = bound(LOOPBACK)?;
+        Ok(Self { opening: tcp_opening(local.listener), place: local.place, pause: ACCEPT_PAUSE })
+    }
+}
+
+fn hosted(engine: &Arc<Engine>, token: String, given: Given, network: Option<&NetworkDoor>) -> io::Result<Host> {
+    let mut listening = Listening::begin(given.pause)?;
+    listening.serve(given.opening, handler(engine, token.clone()))?;
     let mut opened = None;
     if let Some(network) = network {
         let door = bound(&network.address)?;
         opened = Some(door.place);
-        listening.serve(door.listener, handler(engine, network.token.clone()))?;
+        listening.serve(tcp_opening(door.listener), handler(engine, network.token.clone()))?;
     }
-    let door = Door { address: local.place.to_string(), token };
+    let door = Door { address: given.place.to_string(), token };
     Ok(Host { home: engine.home().clone(), door, network: opened, listening })
 }
 
 impl Host {
     pub fn open(engine: &Arc<Engine>) -> Result<Self, Fault> {
+        Self::open_given(engine, Given::loopback().map_err(Fault::failed)?)
+    }
+
+    pub fn open_given(engine: &Arc<Engine>, given: Given) -> Result<Self, Fault> {
         let token = token()?;
         let network = network_door(&engine.config()?)?;
-        let host = hosted(engine, token, network.as_ref()).map_err(|error| Fault::Failed(error.to_string()))?;
+        let host = hosted(engine, token, given, network.as_ref()).map_err(Fault::failed)?;
         door::announce(&host.home, &host.door)?;
         Ok(host)
     }

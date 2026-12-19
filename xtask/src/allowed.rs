@@ -29,7 +29,7 @@ pub const ALLOWED: &[Allowed] = &[
                  is left to tell",
     },
     Allowed {
-        place: "crates/serve/src/http/door.rs next_stream",
+        place: "crates/serve/src/http/door.rs Tcp::arrive",
         kind: "accept",
         reason: "the door waits for its next caller as long as it is open; close ends the wait",
     },

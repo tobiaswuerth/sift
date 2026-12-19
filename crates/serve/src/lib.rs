@@ -1,3 +1,4 @@
+pub mod arrivals;
 pub mod wire;
 mod http;
 pub mod client;

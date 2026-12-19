@@ -13,9 +13,10 @@ use hyper::{Method, Request, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use sift_core::num::wide;
 use tokio::runtime::Runtime;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use tokio::task::JoinHandle;
 
+use crate::arrivals::{Arrivals, Arriving, Opening};
 use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, JSON, refused};
 
 const MOST_HEAD: usize = 16 << 10;
@@ -23,7 +24,7 @@ const MOST_BODY: usize = 1 << 20;
 const MOST_OPEN: u32 = 64;
 const ASKING: Duration = Duration::from_secs(5);
 const DRAIN: Duration = Duration::from_secs(5);
-const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+pub(crate) const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 const LINGER: Duration = Duration::from_secs(1);
 const DOOR_THREADS: usize = 2;
 const BEARER: &str = "Bearer ";
@@ -36,6 +37,7 @@ pub(crate) struct Listening {
     runtime: Option<Runtime>,
     open: Arc<Semaphore>,
     accepting: Vec<JoinHandle<Infallible>>,
+    pause: Duration,
 }
 
 fn responded(answered: Answered) -> Response<Full<Bytes>> {
@@ -76,8 +78,9 @@ async fn answer(request: Request<Incoming>, handler: Handler) -> Answered {
     }
 }
 
-async fn serve(stream: tokio::net::TcpStream, handler: Handler, open: Arc<Semaphore>) {
-    let permit = open.try_acquire_owned();
+type Admission = Result<OwnedSemaphorePermit, TryAcquireError>;
+
+async fn serve(stream: tokio::net::TcpStream, handler: Handler, permit: Admission) {
     let service = service_fn(move |request: Request<Incoming>| {
         let handler = Arc::clone(&handler);
         let full = permit.is_err();
@@ -96,17 +99,39 @@ async fn serve(stream: tokio::net::TcpStream, handler: Handler, open: Arc<Semaph
     builder.serve_connection(TokioIo::new(stream), service).await.ok();
 }
 
-async fn next_stream(listener: &tokio::net::TcpListener) -> tokio::net::TcpStream {
+struct Tcp(tokio::net::TcpListener);
+
+pub(crate) fn tcp_opening(listener: TcpListener) -> Opening {
+    Box::new(move || {
+        listener.set_nonblocking(true)?;
+        let registered: Box<dyn Arrivals> = Box::new(Tcp(tokio::net::TcpListener::from_std(listener)?));
+        Ok(registered)
+    })
+}
+
+impl Arrivals for Tcp {
+    fn arrive(&self) -> Arriving<'_> {
+        Box::pin(async move { self.0.accept().await.and_then(|(stream, _)| stream.into_std()) })
+    }
+}
+
+async fn arrived(arrivals: &dyn Arrivals) -> io::Result<tokio::net::TcpStream> {
+    let stream = arrivals.arrive().await?;
+    stream.set_nonblocking(true)?;
+    tokio::net::TcpStream::from_std(stream)
+}
+
+async fn next_stream(arrivals: &dyn Arrivals, pause: Duration) -> tokio::net::TcpStream {
     loop {
-        match listener.accept().await {
-            Ok((stream, _)) => return stream,
-            Err(_) => tokio::time::sleep(ACCEPT_PAUSE).await,
+        match arrived(arrivals).await {
+            Ok(stream) => return stream,
+            Err(_) => tokio::time::sleep(pause).await,
         }
     }
 }
 
 impl Listening {
-    pub(crate) fn begin() -> io::Result<Self> {
+    pub(crate) fn begin(pause: Duration) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(DOOR_THREADS)
             .thread_name("sift-door")
@@ -114,21 +139,22 @@ impl Listening {
             .enable_time()
             .build()?;
         let permits = usize::try_from(MOST_OPEN).unwrap_or(usize::MAX);
-        Ok(Self { runtime: Some(runtime), open: Arc::new(Semaphore::new(permits)), accepting: Vec::new() })
+        Ok(Self { runtime: Some(runtime), open: Arc::new(Semaphore::new(permits)), accepting: Vec::new(), pause })
     }
 
-    pub(crate) fn serve(&mut self, listener: TcpListener, handler: Handler) -> io::Result<()> {
+    pub(crate) fn serve(&mut self, opening: Opening, handler: Handler) -> io::Result<()> {
         let Some(runtime) = &self.runtime else { return Err(io::Error::other("the door has closed")) };
-        listener.set_nonblocking(true)?;
-        let listener = {
+        let arrivals = {
             let _entered = runtime.enter();
-            tokio::net::TcpListener::from_std(listener)?
+            opening()?
         };
         let open = Arc::clone(&self.open);
+        let pause = self.pause;
         self.accepting.push(runtime.spawn(async move {
             loop {
-                let stream = next_stream(&listener).await;
-                tokio::spawn(serve(stream, Arc::clone(&handler), Arc::clone(&open)));
+                let stream = next_stream(arrivals.as_ref(), pause).await;
+                let admission = Arc::clone(&open).try_acquire_owned();
+                tokio::spawn(serve(stream, Arc::clone(&handler), admission));
             }
         }));
         Ok(())
