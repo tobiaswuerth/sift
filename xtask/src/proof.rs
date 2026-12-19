@@ -37,7 +37,7 @@ const UNSOUND: i32 = 4;
 pub fn cargo_mutants(root: &Path, selection: &Selection) -> Option<i32> {
     let mut command = Command::new("cargo");
     command.current_dir(root).args(["mutants", "--no-shuffle", "--test-tool", "nextest", "--output", "target"]);
-    command.args(["--jobs", JOBS]);
+    command.args(["--jobs", JOBS, "--cap-lints", "true"]);
     for file in &selection.files {
         command.args(["--file", file]);
     }

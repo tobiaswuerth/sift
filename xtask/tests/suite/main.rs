@@ -37,6 +37,7 @@ mod surfaces;
 mod syntax;
 mod tools;
 mod trials;
+mod unrun;
 
 use std::fs;
 use std::io;

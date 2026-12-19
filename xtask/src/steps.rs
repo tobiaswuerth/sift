@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::linux::{Linux, on_linux};
 use crate::processes::{EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
 use crate::proof::Tool;
+use crate::unrun::{MEASURED, explain};
 use crate::{excused, private, proof, ratchet, seal, staged, structure, tools};
 
 #[derive(Clone, Copy)]
@@ -43,6 +44,14 @@ pub struct Step {
     pub check: Check,
 }
 
+fn covered(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let passed = guarded(&mut command(run, root), root, say);
+    if !passed && run.arguments.first() == MEASURED.first() {
+        explain(&Run { arguments: MEASURED, ..*run }, root, say);
+    }
+    passed
+}
+
 pub struct Gate<'a> {
     pub full: &'a [Step],
     pub bar: &'a [Step],
@@ -52,7 +61,7 @@ impl Step {
     pub fn passed(&self, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         match &self.check {
             Check::Command(run) => ran(&mut command(run, root), root, say),
-            Check::Tests(run) => guarded(&mut command(run, root), root, say),
+            Check::Tests(run) => covered(run, root, say),
             Check::Told(check) => told(&check.faults(root), say),
             Check::Linux(program) => on_linux(&Linux { root, host: std::env::consts::OS, program }, say),
             Check::Mutants(packages) => {

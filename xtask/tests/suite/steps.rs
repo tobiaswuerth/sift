@@ -51,6 +51,21 @@ fn a_program_that_does_not_start_is_named_with_the_reason() -> Tested {
 }
 
 #[test]
+fn a_coverage_step_that_fails_goes_on_to_name_what_no_test_runs() -> Tested {
+    let folder = tempdir()?;
+    let measured = Run {
+        program: "cargo",
+        arguments: &["llvm-cov", "nextest", "--no-such-option-of-the-tool"],
+        environment: NO_ENVIRONMENT,
+        packages: &[],
+    };
+    let step = Step { name: "tests", check: Check::Tests(measured) };
+    let said = "the coverage report could not be read: EOF while parsing a value at line 1 column 0";
+    assert_eq!(passed(&step, folder.path()), fail(&[said]));
+    Ok(())
+}
+
+#[test]
 fn a_test_step_fails_when_a_test_used_the_home_of_the_environment() -> Tested {
     let folder = tempdir()?;
     let made = Run {
