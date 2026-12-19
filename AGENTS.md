@@ -18,8 +18,9 @@ environment with `cargo build --release -p sift-infer --features cuda`; the gate
 
 `cargo xtask gate [STEP ...]` runs every check, or the steps named, and fails if one fails: `format`, `sealed`,
 `tools`, `lint`, `structure`, `dependencies`, `vet`, `unused`, `secrets`, `history`, `private`, `tests`, `linux`,
-`mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml` and the tools pinned in
-`xtask/src/tools.rs`. `linux` repeats lint and tests on Linux (WSL from a Windows host). `private` refuses a file
+`mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml`, the tools pinned in
+`xtask/src/tools.rs`, and ONNX Runtime 1.32.0 named by `ORT_DYLIB_PATH` (on Windows also `ORT_DYLIB_PATH_LINUX`,
+the Linux library as WSL sees it); the `tools` step says where to get it. `linux` repeats lint and tests on Linux (WSL from a Windows host). `private` refuses a file
 that holds a word of `.git/info/private`, kept outside the repository. `vet` requires a recorded audit of every
 dependency version (`supply-chain/`). `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
 `RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean package joins and never

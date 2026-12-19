@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::linux::{Linux, on_linux};
 use crate::processes::{EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
@@ -22,7 +22,12 @@ impl Told {
         match self {
             Self::Structure => structure::faults(root),
             Self::Sealed => seal::faults(root),
-            Self::Tools => tools::faults(tools::PINNED),
+            Self::Tools => {
+                let here = std::env::var_os(tools::RUNTIME.variable).map(PathBuf::from);
+                let linux = std::env::var(tools::RUNTIME_LINUX.variable).ok();
+                let runtime = tools::runtime_faults(std::env::consts::OS, here.as_deref(), linux.as_deref());
+                [tools::faults(tools::PINNED), runtime].concat()
+            }
             Self::Private => private::faults(root),
             Self::Staged => staged::faults(root),
             Self::Ratchet => ratchet::faults(root, ratchet::RATCHET),
@@ -63,7 +68,10 @@ impl Step {
             Check::Command(run) => ran(&mut command(run, root), root, say),
             Check::Tests(run) => covered(run, root, say),
             Check::Told(check) => told(&check.faults(root), say),
-            Check::Linux(program) => on_linux(&Linux { root, host: std::env::consts::OS, program }, say),
+            Check::Linux(program) => {
+                let runtime = std::env::var(tools::RUNTIME_LINUX.variable).ok();
+                on_linux(&Linux { root, host: std::env::consts::OS, program, runtime: runtime.as_deref() }, say)
+            }
             Check::Mutants(packages) => {
                 let tool = Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
                 proof::mutants(&tool, packages, say)

@@ -6,9 +6,11 @@ use crate::tools::PINNED;
 
 const LINUX_TOOLS: &[&str] = &["cargo-nextest", "cargo-llvm-cov"];
 
-fn settled(folder: &str) -> String {
+#[must_use]
+pub fn settled(folder: &str, runtime: Option<&str>) -> String {
+    let library = runtime.map_or_else(String::new, |runtime| format!(" ORT_DYLIB_PATH='{runtime}'"));
     format!(
-        "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='{folder}' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER="
+        "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='{folder}' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER={library}"
     )
 }
 
@@ -25,6 +27,7 @@ pub struct Linux<'a> {
     pub root: &'a Path,
     pub host: &'a str,
     pub program: &'a str,
+    pub runtime: Option<&'a str>,
 }
 
 pub const NATIVE: &str = "pass: this host runs Linux, so the steps lint and tests cover it";
@@ -50,7 +53,7 @@ pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
     let tests = WHOLE_TESTS.join(" ");
     let script = format!(
         "{} && cd '{folder}' && {} && cargo clippy --workspace --all-targets --locked && cargo {tests}",
-        settled(&folder),
+        settled(&folder, linux.runtime),
         pinned()
     );
     let mut command = Command::new(linux.program);

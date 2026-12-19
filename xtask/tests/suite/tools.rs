@@ -2,6 +2,8 @@ use std::process::Command;
 
 use xtask::tools::{self, PINNED, Pinned};
 
+const HELD_HASH: &str = "bf1e847c34d7990e6da83e4d3f557a6fa05aa98fc2d96bb39937f369785557cc";
+
 use crate::Tested;
 
 #[test]
@@ -48,4 +50,55 @@ fn a_version_counts_only_as_whole_words_in_the_first_line() {
     assert!(!states("cargo-machete 0.10.12", "0.10.1"));
     assert!(!states("cargo-machete 10.10.1", "0.10.1"));
     assert!(!states("cargo-nextest 0.9.152", ""));
+}
+
+#[test]
+fn a_library_named_by_its_variable_passes_only_with_a_pinned_hash() -> Tested {
+    use xtask::tools::{Library, fingerprint, library_faults};
+    let folder = tempfile::tempdir()?;
+    let library = folder.path().join("runtime.bin");
+    std::fs::write(&library, b"an example runtime")?;
+    let held = fingerprint(b"an example runtime");
+    assert_eq!(held, "bf1e847c34d7990e6da83e4d3f557a6fa05aa98fc2d96bb39937f369785557cc");
+    let pinned = Library { variable: "EXAMPLE_RUNTIME", hashes: &["0000", HELD_HASH], install: "unpack it" };
+    assert_eq!(library_faults(&pinned, Some(&library)), Vec::<String>::new());
+    assert_eq!(library_faults(&pinned, None), ["EXAMPLE_RUNTIME is not set: unpack it"]);
+    let other = Library { hashes: &["0000"], ..pinned };
+    let shown = library.display();
+    let wrong = format!(
+        "EXAMPLE_RUNTIME names {shown}, which is not the library the gate is pinned to (its hash is {held}): unpack it"
+    );
+    assert_eq!(library_faults(&other, Some(&library)), [wrong]);
+    let absent = folder.path().join("absent.bin");
+    let unread = library_faults(&pinned, Some(&absent));
+    assert_eq!(unread.len(), 1);
+    assert_eq!(
+        unread
+            .first()
+            .map(|fault| fault
+                .starts_with(&format!("EXAMPLE_RUNTIME names {}, which cannot be read (", absent.display()))),
+        Some(true)
+    );
+    Ok(())
+}
+
+#[test]
+fn the_runtime_is_checked_for_this_host_and_on_windows_also_for_wsl_on_a_windows_drive() {
+    use xtask::tools::{RUNTIME, RUNTIME_LINUX, runtime_faults};
+    let unset = |library: &xtask::tools::Library| format!("{} is not set: {}", library.variable, library.install);
+    assert_eq!(runtime_faults("linux", None, None), [unset(&RUNTIME)]);
+    assert_eq!(runtime_faults("windows", None, None), [unset(&RUNTIME), unset(&RUNTIME_LINUX)]);
+    let elsewhere = format!(
+        "ORT_DYLIB_PATH_LINUX names /opt/runtime/libexample.so, which WSL does not see on a Windows drive (/mnt/d/...): {}",
+        RUNTIME_LINUX.install
+    );
+    assert_eq!(runtime_faults("windows", None, Some("/opt/runtime/libexample.so")).get(1), Some(&elsewhere));
+    let shared = format!(
+        "ORT_DYLIB_PATH_LINUX names /mnt/wsl/runtime/libexample.so, which WSL does not see on a Windows drive (/mnt/d/...): {}",
+        RUNTIME_LINUX.install
+    );
+    assert_eq!(runtime_faults("windows", None, Some("/mnt/wsl/runtime/libexample.so")).get(1), Some(&shared));
+    let mapped = runtime_faults("windows", None, Some("/mnt/q/example/libexample.so"));
+    let unread = "ORT_DYLIB_PATH_LINUX names Q:/example/libexample.so, which cannot be read (";
+    assert_eq!(mapped.get(1).map(|fault| fault.starts_with(unread)), Some(true));
 }
