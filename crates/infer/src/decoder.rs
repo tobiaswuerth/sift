@@ -1,5 +1,5 @@
 use candle_core::{Result, Tensor};
-use sift_model::package::Shape;
+use sift_model::published::Shape;
 
 use crate::ops::{Turns, attended, headed, joined, linear, looked, padded, scaled, veil};
 use crate::weights::Weights;

@@ -7,7 +7,7 @@ use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Wait;
 use sift_engine::config::WorkerAt;
 use sift_engine::reply::ModelStatus;
-use sift_model::package::Package;
+use sift_model::published::Published;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
 use sift_testkit::tiny::{Pooled, TinyModel, write};
@@ -28,7 +28,7 @@ fn ranker_folder(rig: &Rig) -> Result<(PathBuf, ContentHash), Box<dyn std::error
     write(&folder, TinyModel::Ranker, Pooled::Last)?;
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
     let deadline = Deadline::within(clock.as_ref(), PATIENCE);
-    Ok((folder.clone(), Package::open(&Disk::new(clock), &folder, deadline)?.front))
+    Ok((folder.clone(), Published::open(&Disk::new(clock), &folder, deadline)?.front))
 }
 
 fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std::error::Error>> {

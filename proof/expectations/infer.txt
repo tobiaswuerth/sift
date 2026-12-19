@@ -8,9 +8,9 @@ eeacf89f81fbeecd04212a9be43b75c1 tests/binary.rs::a_wrong_token_gets_failed_and_
 4ff49a5b171262507799b1c61cb17db9 tests/binary.rs::the_worker_of_a_wide_model_reports_and_sends_the_width_it_keeps
 9b1820322ab6160a212aeee5394f213a tests/binary.rs::the_worker_reports_its_version_and_refuses_unknown_options
 b967592f69dae055c745f58c63dbb563 tests/common/mod.rs::apart
-5bdfca8ed8101983197379d31ce405a3 tests/common/mod.rs::load
-9be7c1ce619e7947cf0ed78f9b3d1ee9 tests/common/mod.rs::model
-6d6a78f07dcc0b18c417d47f82df3d2b tests/common/mod.rs::opened
+b274e70b7c820dd198ac8fdc0f54dc85 tests/common/mod.rs::load
+b2c03e9b7e5af25e9f8ba88e6894e403 tests/common/mod.rs::model
+2ad2238f2a245509daaf1fd7cae99438 tests/common/mod.rs::opened
 ee3580c26e6818a1c5e80ef4e6ea47af tests/common/mod.rs::row
 08cf94af704c6d44de6e39d063bf76c5 tests/embed.rs::a_bert_rows_vector_is_the_same_alone_and_in_a_batch_with_longer_rows
 4eb45c07026b3e3f6ba4216539ede431 tests/embed.rs::a_both_ways_first_token_vector_changes_with_what_follows_it
@@ -40,7 +40,7 @@ eb368554bba22443388bce6710c72ad6 tests/network.rs::answered
 e6f6105c686604ad18221adfa2f50a80 tests/network.rs::callers_are_served_one_after_another_and_a_broken_caller_is_dropped_and_logged
 25b53d34f52f152e1e7bae1784a11969 tests/network.rs::connect
 29b4a2031420344dcf0c5cc66fa4bd14 tests/network.rs::converse
-ae27ed5539ee7c817171da1d9f619700 tests/network.rs::described
+7d716d679757b4f14bc4a456e9b7046b tests/network.rs::described
 9ad19f7b999057c17f2d46d9fec34e72 tests/network.rs::frame
 53bd3e5b108e2b26eebd1a9a2d91d594 tests/network.rs::garbage
 efc48ea0924d50ff357ed7b981f7d3b5 tests/network.rs::listening_is_refused_without_a_token
@@ -68,13 +68,13 @@ b87166c76510ac8c7d0730fdccd8e696 tests/serve.rs::a_session_cut_off_in_a_message_
 935953b2a9bba357c621b4cc89d65f88 tests/serve.rs::any_other_message_gets_failed_and_the_session_goes_on
 1061b2d47dc04f902e09b4c86a742546 tests/serve.rs::bye_ends_the_session_before_later_calls
 5b63a474746a2241c2244ea4e8ff68b8 tests/serve.rs::call
-ae27ed5539ee7c817171da1d9f619700 tests/serve.rs::described
+7d716d679757b4f14bc4a456e9b7046b tests/serve.rs::described
 fd34b867ce28b103cbb8b3e05ba7f740 tests/serve.rs::encode_gets_vectors_of_the_stated_width_with_the_calls_id
 c1eabebc00fa0570af7bcf0a2d7a4683 tests/serve.rs::encoded
 d22145a0f0e5b7200b4fbbf67e57fefd tests/serve.rs::failure
 0cf8c88cb6c9aa39f2afcae4fb82d7cc tests/serve.rs::hello
 3b95d0ad3da0e63666c28c7aa5bec604 tests/serve.rs::rank_gets_scores_from_a_ranker_and_failed_from_an_embedder
-be321a82be565880293b40484c63adc7 tests/serve.rs::replies
+ffb49d7d389f2d7e80cfb1796340f2a4 tests/serve.rs::replies
 2ef1b86126b6add3ee53680e15ede14d tests/serve.rs::the_right_greeting_gets_ready_and_a_clean_end_ends_the_session
 6e420333954b4bf4c898c9485ff39e98 tests/serve.rs::vectors
 5e7ac1ae5d5a4eed24da8457921c75ea tests/suite/graph.rs::expected

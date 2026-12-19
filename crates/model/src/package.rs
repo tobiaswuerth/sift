@@ -1,276 +1,175 @@
-use std::fmt;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
 use sift_core::hash::{ContentHash, Hashing};
-use sift_core::num::{far, thin, wide};
+use sift_core::num::at;
 use sift_core::time::Deadline;
-use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-const MOST_TOKENS: u64 = 8192;
-const MOST_WIDTH: u64 = 1024;
-const PIECE: u64 = 32 << 20;
+use crate::formula::{Formula, Pair, Purpose, RECIPE_FILE};
+use crate::reading::{hashed, whole};
+use crate::reference::{MOST_REFERENCE_BYTES, Reference};
+use crate::tokens::Tokens;
+use crate::unfit::Unfit;
+use crate::weights::Layout;
+
+const MOST_RECIPE: u64 = 64 << 10;
+const NAME_DIGITS: usize = 64;
+const DIGIT_BASE: u32 = 16;
+const DIGITS_PER_BYTE: usize = 2;
+const NIBBLE_BITS: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Family {
-    Qwen3,
-    ModernBert,
-    Bert,
+pub enum Device {
+    Gpu,
+    Cpu,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pooling {
-    Last,
-    Mean,
-    First,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Shape {
-    pub family: Family,
-    pub layers: usize,
-    pub hidden: usize,
-    pub heads: usize,
-    pub kv_heads: usize,
-    pub head_dim: usize,
-    pub eps: f32,
-    pub theta_full: f64,
-    pub theta_near: f64,
-    pub window: usize,
-    pub full: Vec<bool>,
-    pub pad: u32,
-    pub causal: bool,
+pub enum Trust {
+    Name,
+    Contents,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Recipe {
-    pub pooling: Pooling,
-    pub ranks: bool,
-    pub width: u32,
-    pub pooled: u32,
-    pub squashed: bool,
-    pub most_tokens: u32,
-    pub query: String,
-    pub passage: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Unfit {
-    Unreadable(Failure),
-    Config(String),
-    Family(String),
-    Tokens(String),
-    Extra(&'static str),
-    Module(String),
-}
-
-impl fmt::Display for Unfit {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unreadable(failure) => failure.fmt(formatter),
-            Self::Config(what) => {
-                write!(formatter, "the model's config.json {what}: name a folder holding a whole model")
-            }
-            Self::Family(named) => {
-                write!(
-                    formatter,
-                    "models of the kind `{named}` cannot be run: use a qwen3, modernbert, bert or xlm-roberta model"
-                )
-            }
-            Self::Tokens(reason) => write!(formatter, "the model's tokenizer.json cannot be used: {reason}"),
-            Self::Extra(name) => {
-                write!(formatter, "the model's {name} is not JSON: name a folder holding a whole model")
-            }
-            Self::Module(named) => {
-                write!(
-                    formatter,
-                    "the model's modules.json names the step `{named}`, which cannot be run: use a model of a \
-                     transformer, a pooling and at most a normalizing step"
-                )
-            }
-        }
-    }
-}
-
-impl std::error::Error for Unfit {}
-
-impl From<Failure> for Unfit {
-    fn from(failure: Failure) -> Self {
-        Self::Unreadable(failure)
-    }
+pub struct Pieces {
+    pub graph: PathBuf,
+    pub weights: PathBuf,
 }
 
 pub struct Package {
-    pub folder: PathBuf,
-    pub shape: Shape,
-    pub recipe: Recipe,
-    pub front: ContentHash,
-    pub tokenizer: Vec<u8>,
+    folder: PathBuf,
+    name: ContentHash,
+    formula: Formula,
+    reference: Reference,
+    tokenizer: Vec<u8>,
+    gpu: Layout,
+    cpu: Layout,
 }
 
 impl Package {
-    pub fn open(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Self, Unfit> {
-        let config = whole(files, &folder.join("config.json"), deadline)?;
-        let pooling = optional(files, &folder.join("1_Pooling").join("config.json"), deadline)?;
-        let prompts = optional(files, &folder.join("config_sentence_transformers.json"), deadline)?;
-        let modules = optional(files, &folder.join("modules.json"), deadline)?;
-        let tokenizer = whole(files, &folder.join("tokenizer.json"), deadline)?;
-        let parsed = json(&config).ok_or_else(|| Unfit::Config("is not JSON".to_owned()))?;
-        let shape = shape(&parsed)?;
-        let pooled = extra(&pooling, "1_Pooling/config.json")?;
-        let prompted = extra(&prompts, "config_sentence_transformers.json")?;
-        let squashed = squashed(&extra(&modules, "modules.json")?)?;
-        let recipe = Recipe { squashed, ..recipe(&parsed, &shape, &pooled, &prompted) };
-        let mut front = Hashing::default();
-        for part in [&config, &pooling, &prompts, &tokenizer, &modules] {
-            front.add(ContentHash::of(part).bytes());
+    pub fn open(files: &dyn Files, folder: &Path, trust: Trust, deadline: Deadline) -> Result<Self, Unfit> {
+        let name = named(folder)?;
+        let formula = formula(files, folder, deadline)?;
+        for file in listed(&formula) {
+            if files.length(&folder.join(file))? == 0 {
+                return Err(Unfit::part(file, "is empty"));
+            }
         }
-        Ok(Self { folder: folder.to_owned(), shape, recipe, front: front.done(), tokenizer })
+        let tokenizer = whole(files, &folder.join(&formula.files.tokenizer), deadline)?;
+        Tokens::load(&tokenizer, formula.most_tokens)?;
+        let reference = reference(files, folder, &formula, deadline)?;
+        let gpu = Layout::read(files, &folder.join(&formula.files.gpu.weights), deadline)?;
+        let cpu = Layout::read(files, &folder.join(&formula.files.cpu.weights), deadline)?;
+        if trust == Trust::Contents {
+            let found = Self::identity(files, folder, deadline)?;
+            if found != name {
+                return Err(Unfit::Altered { named: name.to_string(), found: found.to_string() });
+            }
+        }
+        Ok(Self { folder: folder.to_owned(), name, formula, reference, tokenizer, gpu, cpu })
     }
 
-    #[must_use]
-    pub fn weights(&self) -> PathBuf {
-        self.folder.join("model.safetensors")
-    }
-
-    pub fn weighed(&self, files: &dyn Files, deadline: Deadline) -> Result<ContentHash, Unfit> {
-        let path = self.weights();
-        let length = files.length(&path)?;
+    pub fn identity(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<ContentHash, Unfit> {
+        let formula = formula(files, folder, deadline)?;
         let mut hashing = Hashing::default();
-        let mut from = 0;
-        while from < length {
-            let piece = files.read(&path, from, PIECE.min(length - from), deadline)?;
-            hashing.add(&piece);
-            from += PIECE;
+        hashing.add(hashed(files, &folder.join(RECIPE_FILE), deadline)?.bytes());
+        for file in listed(&formula) {
+            hashing.add(hashed(files, &folder.join(file), deadline)?.bytes());
         }
         Ok(hashing.done())
     }
-}
 
-fn whole(files: &dyn Files, path: &Path, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-    let length = files.length(path)?;
-    files.read(path, 0, length, deadline)
-}
-
-fn optional(files: &dyn Files, path: &Path, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-    match whole(files, path, deadline) {
-        Err(Failure::Missing(_)) => Ok(Vec::new()),
-        other => other,
+    #[must_use]
+    pub const fn name(&self) -> ContentHash {
+        self.name
     }
-}
 
-fn extra(bytes: &[u8], name: &'static str) -> Result<Value, Unfit> {
-    if bytes.is_empty() { Ok(Value::Null) } else { json(bytes).ok_or(Unfit::Extra(name)) }
-}
-
-fn json(bytes: &[u8]) -> Option<Value> {
-    serde_json::from_slice(bytes).ok()
-}
-
-fn count(config: &Value, key: &str) -> Option<u64> {
-    config.get(key).and_then(Value::as_u64)
-}
-
-fn needed(config: &Value, key: &str) -> Result<usize, Unfit> {
-    count(config, key).map(far).ok_or_else(|| Unfit::Config(format!("lacks `{key}`")))
-}
-
-fn real(config: &Value, keys: &[&str], otherwise: f64) -> f64 {
-    keys.iter().find_map(|key| config.get(*key).and_then(Value::as_f64)).unwrap_or(otherwise)
-}
-
-fn small(config: &Value, keys: &[&str]) -> Option<f32> {
-    keys.iter().find_map(|key| config.get(*key)?.as_number()?.to_string().parse().ok())
-}
-
-fn shape(config: &Value) -> Result<Shape, Unfit> {
-    let named = config.get("model_type").and_then(Value::as_str).unwrap_or_default();
-    let family = match named {
-        "qwen3" | "bidirectional_pplx_qwen3" => Family::Qwen3,
-        "modernbert" => Family::ModernBert,
-        "bert" | "roberta" | "xlm-roberta" => Family::Bert,
-        other => return Err(Unfit::Family(other.to_owned())),
-    };
-    let (layers, hidden) = (needed(config, "num_hidden_layers")?, needed(config, "hidden_size")?);
-    let heads = needed(config, "num_attention_heads")?.max(1);
-    Ok(Shape {
-        family,
-        layers,
-        hidden,
-        heads,
-        kv_heads: count(config, "num_key_value_heads").map_or(heads, far).max(1),
-        head_dim: count(config, "head_dim").map_or(hidden / heads, far),
-        eps: small(config, &["rms_norm_eps", "norm_eps", "layer_norm_eps"]).unwrap_or(1e-5),
-        theta_full: real(config, &["global_rope_theta", "rope_theta"], 10_000.0),
-        theta_near: real(config, &["local_rope_theta", "rope_theta"], 10_000.0),
-        window: count(config, "local_attention").map_or(0, far),
-        full: (0..layers).map(|layer| full(config, layer)).collect(),
-        pad: count(config, "pad_token_id").map_or(0, |pad| thin(far(pad))),
-        causal: family == Family::Qwen3
-            && config.get("use_bidirectional_attention").and_then(Value::as_bool) != Some(true),
-    })
-}
-
-fn full(config: &Value, layer: usize) -> bool {
-    let kinds = config.get("layer_types").and_then(Value::as_array);
-    if let Some(kind) = kinds.and_then(|kinds| kinds.get(layer)) {
-        return kind.as_str() != Some("sliding_attention");
+    #[must_use]
+    pub const fn formula(&self) -> &Formula {
+        &self.formula
     }
-    count(config, "global_attn_every_n_layers").is_none_or(|every| layer.is_multiple_of(far(every.max(1))))
-}
 
-fn ranked(config: &Value) -> bool {
-    let named = config.get("architectures").and_then(Value::as_array).into_iter().flatten();
-    named.filter_map(Value::as_str).any(|name| name.ends_with("ForSequenceClassification"))
-}
-
-fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Recipe {
-    let set = |key: &str| stated.get(key).and_then(Value::as_bool).unwrap_or(false);
-    let classifier = config.get("classifier_pooling").and_then(Value::as_str);
-    let pooling = if set("pooling_mode_lasttoken") || (stated.is_null() && shape.family == Family::Qwen3) {
-        Pooling::Last
-    } else if set("pooling_mode_cls_token") || (stated.is_null() && classifier == Some("cls")) {
-        Pooling::First
-    } else {
-        Pooling::Mean
-    };
-    let prompt = |key: &str| prompts.pointer(&format!("/prompts/{key}")).and_then(Value::as_str).unwrap_or_default();
-    let ranks = ranked(config);
-    let width = stated.get("word_embedding_dimension").and_then(Value::as_u64).filter(|width| *width > 0);
-    let width = width.unwrap_or_else(|| wide(shape.hidden));
-    Recipe {
-        pooling,
-        ranks,
-        width: if ranks { 1 } else { thin(far(kept(config, width))) },
-        pooled: thin(far(width)),
-        squashed: false,
-        most_tokens: thin(far(reach(config, shape).min(MOST_TOKENS))),
-        query: prompt("query").to_owned(),
-        passage: prompt("document").to_owned(),
+    #[must_use]
+    pub const fn reference(&self) -> &Reference {
+        &self.reference
     }
-}
 
-fn kept(config: &Value, width: u64) -> u64 {
-    let declared = config.get("matryoshka_dimensions").and_then(Value::as_array).into_iter().flatten();
-    let fitting = declared.filter_map(Value::as_u64).filter(|kept| (1..=MOST_WIDTH.min(width)).contains(kept)).max();
-    if width > MOST_WIDTH { fitting.unwrap_or(width) } else { width }
-}
+    #[must_use]
+    pub fn tokenizer(&self) -> &[u8] {
+        &self.tokenizer
+    }
 
-fn squashed(modules: &Value) -> Result<bool, Unfit> {
-    let mut squashed = false;
-    for module in modules.as_array().into_iter().flatten() {
-        let named = module.get("type").and_then(Value::as_str).unwrap_or_default();
-        match named.rsplit('.').next().unwrap_or_default() {
-            "Transformer" | "Pooling" | "Normalize" => {}
-            "FlexibleQuantizer" => squashed = true,
-            _ => return Err(Unfit::Module(named.to_owned())),
+    #[must_use]
+    pub const fn header(&self, device: Device) -> &Layout {
+        match device {
+            Device::Gpu => &self.gpu,
+            Device::Cpu => &self.cpu,
         }
     }
-    Ok(squashed)
+
+    #[must_use]
+    pub fn files(&self, device: Device) -> Pieces {
+        let pair: &Pair = match device {
+            Device::Gpu => &self.formula.files.gpu,
+            Device::Cpu => &self.formula.files.cpu,
+        };
+        Pieces { graph: self.folder.join(&pair.graph), weights: self.folder.join(&pair.weights) }
+    }
 }
 
-fn reach(config: &Value, shape: &Shape) -> u64 {
-    let places = count(config, "max_position_embeddings").unwrap_or(512);
-    if shape.family == Family::Bert { places.saturating_sub(u64::from(shape.pad) + 1) } else { places }
+fn listed(formula: &Formula) -> [&str; 6] {
+    let files = &formula.files;
+    [&files.tokenizer, &files.reference, &files.gpu.graph, &files.gpu.weights, &files.cpu.graph, &files.cpu.weights]
+}
+
+fn named(folder: &Path) -> Result<ContentHash, Unfit> {
+    let text = folder.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
+    digest(&text).ok_or(Unfit::Name(text))
+}
+
+fn digest(text: &str) -> Option<ContentHash> {
+    let digits = text.chars().map(|digit| digit.to_digit(DIGIT_BASE)).collect::<Option<Vec<u32>>>()?;
+    if digits.len() != NAME_DIGITS {
+        return None;
+    }
+    let mut bytes = [0_u8; NAME_DIGITS / DIGITS_PER_BYTE];
+    let (pairs, _) = digits.as_chunks::<DIGITS_PER_BYTE>();
+    for (slot, [high, low]) in bytes.iter_mut().zip(pairs) {
+        let [byte, ..] = ((high << NIBBLE_BITS) | low).to_le_bytes();
+        *slot = byte;
+    }
+    Some(ContentHash::from_bytes(bytes))
+}
+
+fn formula(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Formula, Unfit> {
+    let path = folder.join(RECIPE_FILE);
+    if files.length(&path)? > MOST_RECIPE {
+        return Err(Unfit::part(RECIPE_FILE, format!("is larger than {} KiB", MOST_RECIPE >> 10)));
+    }
+    Formula::read(&whole(files, &path, deadline)?)
+}
+
+fn reference(files: &dyn Files, folder: &Path, formula: &Formula, deadline: Deadline) -> Result<Reference, Unfit> {
+    let file = formula.files.reference.as_str();
+    let path = folder.join(file);
+    if files.length(&path)? > MOST_REFERENCE_BYTES {
+        return Err(Unfit::part(file, format!("is larger than {} MiB", MOST_REFERENCE_BYTES >> 20)));
+    }
+    let reference = Reference::read(&whole(files, &path, deadline)?)?;
+    let graph = reference.width();
+    if formula.kind == Purpose::Ranking && graph != 1 {
+        let what = format!("is of the kind ranking, but the graph answers with {graph} values");
+        return Err(Unfit::part(RECIPE_FILE, what));
+    }
+    if formula.width > graph {
+        let what = format!("asks for a width of {}, but the graph gives only {graph}", formula.width);
+        return Err(Unfit::part(RECIPE_FILE, what));
+    }
+    let most = at(formula.most_tokens);
+    if let Some(case) = reference.cases().iter().find(|case| case.ids.len() > most) {
+        let what =
+            format!("holds a case of {} token ids, more than the recipe's most_tokens of {most}", case.ids.len());
+        return Err(Unfit::part(file, what));
+    }
+    Ok(reference)
 }

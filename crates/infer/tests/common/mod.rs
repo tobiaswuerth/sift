@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_infer::loaded::Loaded;
-use sift_model::package::Package;
+use sift_model::published::Published;
 use sift_store::disk::{Disk, SystemClock};
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Kind, Pooled, write};
@@ -13,20 +13,20 @@ use tempfile::TempDir;
 
 pub(crate) const WIDTH: usize = 16;
 
-fn opened(folder: &Path) -> Result<Package, Box<dyn Error>> {
+fn opened(folder: &Path) -> Result<Published, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
-    Ok(Package::open(&Disk::new(clock), folder, deadline)?)
+    Ok(Published::open(&Disk::new(clock), folder, deadline)?)
 }
 
-pub(crate) fn model(kind: Kind, pooled: Pooled) -> Result<(TempDir, Package, Loaded), Box<dyn Error>> {
+pub(crate) fn model(kind: Kind, pooled: Pooled) -> Result<(TempDir, Published, Loaded), Box<dyn Error>> {
     let folder = tempfile::tempdir()?;
     write(folder.path(), kind, pooled)?;
     let (package, loaded) = load(folder.path())?;
     Ok((folder, package, loaded))
 }
 
-pub(crate) fn load(folder: &Path) -> Result<(Package, Loaded), Box<dyn Error>> {
+pub(crate) fn load(folder: &Path) -> Result<(Published, Loaded), Box<dyn Error>> {
     let package = opened(folder)?;
     let loaded = Loaded::load(&package)?;
     Ok((package, loaded))

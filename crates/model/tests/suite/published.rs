@@ -3,10 +3,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_model::package::{Family, Package, Pooling, Unfit};
+use sift_model::published::{Family, Pooling, Published};
+use sift_model::unfit::Unfit;
 use sift_store::files::Files;
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
+use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -16,20 +18,20 @@ const QWEN: &str = "\"model_type\": \"qwen3\", \"num_hidden_layers\": 2, \"hidde
 const BASE: &str = "\"model_type\": \"modernbert\", \"num_hidden_layers\": 3, \"hidden_size\": 32, \
     \"num_attention_heads\": 4";
 
-fn opened(files: &[(&str, &str)]) -> Result<Package, Unfit> {
+fn opened(files: &[(&str, &str)]) -> Result<Published, Unfit> {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let memory = Memory::from(Arc::clone(&clock));
     for (name, text) in files.iter().chain(&[("tokenizer.json", "{}")]) {
         memory.write(&Path::new("model").join(name), text.as_bytes())?;
     }
-    Package::open(&memory, Path::new("model"), Deadline::within(clock.as_ref(), Duration::from_secs(60)))
+    Published::open(&memory, Path::new("model"), Deadline::within(clock.as_ref(), Duration::from_secs(60)))
 }
 
 fn config(body: &str) -> String {
     format!("{{{body}}}")
 }
 
-fn with(body: &str, extra: &[(&str, &str)]) -> Result<Package, Unfit> {
+fn with(body: &str, extra: &[(&str, &str)]) -> Result<Published, Unfit> {
     let text = config(body);
     let mut files = vec![("config.json", text.as_str())];
     files.extend_from_slice(extra);
@@ -168,7 +170,7 @@ fn prompts_come_from_the_sentence_transformers_config() -> Tested {
     Ok(())
 }
 
-fn wide(pooled: &str, declared: &str) -> Result<Package, Unfit> {
+fn wide(pooled: &str, declared: &str) -> Result<Published, Unfit> {
     let pooling = config(&format!("\"word_embedding_dimension\": {pooled}, \"pooling_mode_lasttoken\": true"));
     let body =
         if declared.is_empty() { QWEN.to_owned() } else { format!("{QWEN}, \"matryoshka_dimensions\": {declared}") };
@@ -274,5 +276,72 @@ fn a_modules_file_of_known_steps_squashes_only_with_a_flexible_quantizer() -> Te
     assert!(!with(QWEN, &[])?.recipe.squashed);
     assert!(!with(QWEN, &[("modules.json", "[]")])?.recipe.squashed);
     assert!(!with(QWEN, &[("modules.json", "{}")])?.recipe.squashed);
+    Ok(())
+}
+
+const HOSTILE_ROUNDS: u32 = 400;
+const HOSTILE_SEED: u64 = 0x4d04_0004;
+const HOSTILE_TOKENS: [&str; 8] = ["-1", "18446744073709551615", "1e400", "null", "[]", "\"\\u0000\"", "{}", "0"];
+
+fn hostile_config(seeded: &mut Seeded) -> String {
+    let mut parts: Vec<String> = QWEN.split(", ").map(str::to_owned).collect();
+    for _ in 0..=seeded.below(3) {
+        let at = usize::try_from(seeded.below(u64::try_from(parts.len()).unwrap_or(1))).unwrap_or(0);
+        let value = HOSTILE_TOKENS.get(usize::try_from(seeded.below(8)).unwrap_or(0)).copied().unwrap_or("0");
+        if let Some(part) = parts.get_mut(at) {
+            let key = part.split(':').next().unwrap_or_default().to_owned();
+            *part = if seeded.below(6) == 0 { String::new() } else { format!("{key}: {value}") };
+        }
+    }
+    parts.retain(|part| !part.is_empty());
+    config(&parts.join(", "))
+}
+
+#[test]
+fn hostile_model_folders_are_refused() {
+    let mut seeded = Seeded::new(HOSTILE_SEED);
+    let (mut read, mut refused) = (0_u32, 0_u32);
+    for _ in 0..HOSTILE_ROUNDS {
+        let text = hostile_config(&mut seeded);
+        let extra = String::from_utf8_lossy(&seeded.bytes(8)).into_owned();
+        let pooling = if seeded.below(2) == 0 { extra.as_str() } else { "{}" };
+        match opened(&[("config.json", text.as_str()), ("modules.json", pooling)]) {
+            Ok(package) => {
+                assert!(package.shape.heads >= 1 && package.shape.kv_heads >= 1, "{text}");
+                read += 1;
+            }
+            Err(unfit) => {
+                assert!(unfit.to_string().contains("model"), "{unfit}");
+                refused += 1;
+            }
+        }
+    }
+    assert!(read > 0 && refused > 0, "{read} read, {refused} refused");
+}
+
+#[test]
+fn a_config_beyond_the_sizes_that_can_be_run_is_refused_naming_its_key() -> Tested {
+    for (key, most) in [("num_hidden_layers", 1024_u64), ("hidden_size", 65_536), ("num_attention_heads", 1024)] {
+        let body = QWEN.replacen(&format!("\"{key}\": "), &format!("\"{key}\": {},  \"unused\": ", most + 1), 1);
+        let refusal = with(&body, &[]).err().ok_or("accepted")?;
+        let sentence = refusal.to_string();
+        assert!(sentence.contains(key) && sentence.contains(&most.to_string()), "{sentence}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_epsilon_that_is_present_but_not_a_usable_number_is_refused_naming_its_key() -> Tested {
+    for (key, value) in
+        [("rms_norm_eps", "\"tiny\""), ("layer_norm_eps", "1e300"), ("norm_eps", "null"), ("rms_norm_eps", "[]")]
+    {
+        let body = format!("{QWEN}, \"{key}\": {value}");
+        let body = body.replacen("\"rms_norm_eps\": 1e-6, ", "", 1);
+        let refusal = with(&body, &[]).err().ok_or("accepted")?;
+        let Unfit::Config(what) = &refusal else { return Err(format!("{refusal}").into()) };
+        assert!(what.contains(&format!("`{key}`")), "{what}");
+    }
+    assert_eq!(with(&format!("{BASE}, \"layer_norm_eps\": 1e-12"), &[])?.shape.eps, 1e-12);
+    assert_eq!(with(BASE, &[])?.shape.eps, 1e-5);
     Ok(())
 }

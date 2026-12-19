@@ -24,9 +24,9 @@ b12c5dd36ac3ab1810ddc2e07220fee8 tests/worker/main.rs::a_worker_program_that_doe
 e055de5c01c885759c38c629f29cf910 tests/worker/main.rs::an_encode_answered_with_a_failure_another_kind_or_a_wrong_count_is_an_error
 252666dfb780d071517f87235d2a940c tests/worker/main.rs::finished
 295972398690b3210694e172e1518c87 tests/worker/main.rs::greeting_then
-75439895eb8ad85ecabff5d6a16ea277 tests/worker/main.rs::joined
-54aa21586b2e3000fa00295a85f7ffb7 tests/worker/main.rs::opened
-d4bf436e4995ca022c9cf67a2df5a602 tests/worker/main.rs::ready
-5068fb8f0cc265f30c3bbb7a3c3178e9 tests/worker/main.rs::refusal
+43ffd868162e4edcb5059da43b54e4ef tests/worker/main.rs::joined
+9113988d8f9f50f436a5dce1b339ce58 tests/worker/main.rs::opened
+bc01d7cfd2395ef1376f48703d3d5b9c tests/worker/main.rs::ready
+398479ecd0c02a0510324a839eb82332 tests/worker/main.rs::refusal
 3a668e23d5324643b5ea5a40f0e77e2b tests/worker/main.rs::remote
 736758259efd5f76693afa1478edfb38 tests/worker/main.rs::tokens_start_with_the_query_or_the_passage_prompt

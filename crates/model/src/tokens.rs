@@ -1,7 +1,7 @@
 use sift_core::num::at;
 use tokenizers::{Tokenizer, TruncationParams};
 
-use crate::package::Unfit;
+use crate::unfit::Unfit;
 
 pub struct Tokens {
     inner: Tokenizer,
