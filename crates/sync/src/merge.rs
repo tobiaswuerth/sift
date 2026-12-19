@@ -9,7 +9,7 @@ use sift_index::snapshot::{Part, Snapshot};
 use sift_index::vectors::{Extent, Vectors};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
-use sift_store::manifest::{Attached, Segment, dead_name, lex_name, text_name, vector_name};
+use sift_store::manifest::{Attached, Buried, Segment, dead_name, lex_name, text_name, vector_name};
 
 const MERGE_FAN: usize = 8;
 const FINAL: u32 = 1 << 24;
@@ -116,7 +116,7 @@ pub fn folded(collection: &Arc<Collection>, fold: &Fold, held: &dyn Fn(u64) -> b
             }
             let target = Target { segment: collection.fresh(), vectors: collection.fresh() };
             let merged = merged(collection, &parts, target)?;
-            let replacing = Replacing { parts: &parts, merged: &merged, target };
+            let replacing = Replacing { parts: &parts, merged: &merged };
             (replacing.names(), replacing.published(collection, held)?)
         }
         Fold::Join { segment, files } => {
@@ -137,14 +137,13 @@ pub fn folded(collection: &Arc<Collection>, fold: &Fold, held: &dyn Fn(u64) -> b
 struct Replacing<'a> {
     parts: &'a [&'a Part],
     merged: &'a Merged,
-    target: Target,
 }
 
 impl Replacing<'_> {
     fn names(&self) -> Vec<String> {
-        let Target { segment, vectors } = self.target;
-        let encoded = self.merged.encoded.then(|| vector_name(segment, vectors));
-        [text_name(segment), lex_name(segment)].into_iter().chain(encoded).collect()
+        let segment = &self.merged.segment;
+        let encoded = segment.parts.iter().map(|part| vector_name(segment.id, part.id));
+        [text_name(segment.id), lex_name(segment.id)].into_iter().chain(encoded).collect()
     }
 
     fn published(&self, collection: &Collection, held: &dyn Fn(u64) -> bool) -> Result<bool, Failure> {
@@ -157,7 +156,7 @@ impl Replacing<'_> {
             return Ok(false);
         };
         manifest.segments.retain(|segment| !ids.contains(&segment.id));
-        let kept_any = self.merged.rows > 0 || self.merged.contents > 0;
+        let kept_any = self.merged.segment.rows > 0 || self.merged.contents > 0;
         if kept_any {
             manifest.segments.insert(place.min(manifest.segments.len()), self.segment(collection, &died)?);
         }
@@ -169,7 +168,7 @@ impl Replacing<'_> {
     }
 
     fn died(&self, now: &Snapshot, held: &dyn Fn(u64) -> bool) -> Option<RowSet> {
-        let mut died = RowSet::empty(self.merged.rows);
+        let mut died = RowSet::empty(self.merged.segment.rows);
         for (part, kept) in self.parts.iter().zip(&self.merged.kept) {
             let current = now.parts().iter().find(|current| current.opened.id == part.opened.id)?;
             let same_files =
@@ -184,18 +183,12 @@ impl Replacing<'_> {
     }
 
     fn segment(&self, collection: &Collection, died: &RowSet) -> Result<Segment, Failure> {
-        let Target { segment: id, vectors } = self.target;
-        let rules = self.parts.first().map_or(0, |part| part.rules);
-        let mut segment = Segment { id, rows: self.merged.rows, rules, ..Segment::default() };
-        if self.merged.encoded {
-            segment.parts.push(Attached { id: vectors, first: 0, rows: self.merged.rows });
-        }
+        let mut segment = self.merged.segment.clone();
         if died.count() > 0 {
             let version = collection.fresh();
-            collection
-                .files()
-                .place(&dead_name(id, version), &packed(&[Tagged { tag: "rows", bytes: &died.encode() }]))?;
-            segment.dead = Some(version);
+            let rows = packed(&[Tagged { tag: "rows", bytes: &died.encode() }]);
+            let imprint = collection.files().place(&dead_name(segment.id, version), &rows)?;
+            segment.dead = Some(Buried { version, imprint });
         }
         Ok(segment)
     }
@@ -224,8 +217,8 @@ fn gathered(collection: &Collection, part: &Part, ids: &[u64]) -> Result<Option<
     let rows = files.iter().map(|vectors| vectors.rows()).sum();
     let id = collection.fresh();
     let name = vector_name(part.opened.id, id);
-    join(collection, &part.holding(files), &name, Extent { first, rows, width })?;
-    Ok(Some(Fusion { name, joined: Attached { id, first, rows } }))
+    let imprint = join(collection, &part.holding(files), &name, Extent { first, rows, width })?;
+    Ok(Some(Fusion { name, joined: Attached { id, first, rows, imprint } }))
 }
 
 fn attached(collection: &Collection, segment: u64, files: &[u64], joined: Attached) -> Result<bool, Failure> {

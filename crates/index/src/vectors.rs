@@ -3,7 +3,7 @@ use std::path::Path;
 
 use sift_core::num::{at, rounded, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
-use sift_store::container::{Container, Tagged, packed};
+use sift_store::container::{Container, Packed, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -41,7 +41,7 @@ pub struct Extent {
 }
 
 #[must_use]
-pub fn coded(span: Extent, signs: &[u8], codes: &[u8]) -> Vec<u8> {
+pub fn coded(span: Extent, signs: &[u8], codes: &[u8]) -> Packed {
     packed(&[
         Tagged { tag: "head", bytes: &head(span) },
         Tagged { tag: "bits", bytes: signs },
@@ -59,7 +59,7 @@ pub fn head(span: Extent) -> Vec<u8> {
 }
 
 pub struct Vectors {
-    container: Container,
+    pub(crate) container: Container,
     id: u64,
     first: u32,
     rows: u32,

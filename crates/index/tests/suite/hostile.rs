@@ -82,7 +82,7 @@ fn bases(rig: &Rig) -> Result<Vec<Base>, Box<dyn std::error::Error>> {
     let mut seeded = Seeded::new(3);
     let rows: Vec<Vec<f32>> = (0..6).map(|_| unit(&mut seeded, 16)).collect();
     let vector_path = Path::new(crate::rig::FOLDER).join(vector_name(id, 1));
-    rig.files.write(&vector_path, &vectored(0, 16, &rows))?;
+    rig.files.write(&vector_path, &vectored(0, 16, &rows).bytes)?;
     let make = |kind: Kind, path: PathBuf| -> Result<Base, Failure> {
         let sections = rig.sections(&path.to_string_lossy(), kind.tags())?;
         Ok(Base { kind, path, sections })

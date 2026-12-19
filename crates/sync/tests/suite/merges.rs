@@ -158,9 +158,12 @@ fn a_segment_of_only_dead_rows_leaves_no_rows_behind() -> Tested {
     }
     kit.sync()?;
     merges(&kit.collection)?;
-    assert_eq!(rows(&kit), 0);
+    assert_eq!((rows(&kit), segments(&kit)), (0, 0));
     assert_eq!(kit.search("ferry", 100)?.hits.len(), 0);
     assert_eq!(kit.collection.snapshot().manifest().documents, 0);
+    kit.collection.files().sweep()?;
+    let left: Vec<String> = kit.files.paths().iter().map(|path| path.to_string_lossy().replace('\\', "/")).collect();
+    assert_eq!(left.iter().filter(|path| path.contains("/seg/")).count(), 0, "{left:?}");
     Ok(())
 }
 

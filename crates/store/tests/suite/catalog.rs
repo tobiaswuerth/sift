@@ -9,9 +9,10 @@ use sift_store::cache::Cache;
 use sift_store::catalog::{self, Catalog, Entry, Stamp, State};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
-use sift_store::manifest::catalog_name;
+use sift_store::manifest::{Layered, catalog_name};
 use sift_store::publish::place;
 use sift_testkit::clock::Still;
+use sift_testkit::imprints::layers;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
 
@@ -39,11 +40,12 @@ impl Rig {
     }
 
     fn put(&self, id: u64, entries: &[Entry]) -> Result<(), Failure> {
-        place(&self.files, Path::new(FOLDER), &catalog_name(id), &catalog::encode(entries))
+        place(&self.files, Path::new(FOLDER), &catalog_name(id), &catalog::encode(entries).bytes)
     }
 
     fn open(&self, ids: &[u64]) -> Result<Catalog, Failure> {
-        Catalog::open(self.io(), Path::new(FOLDER), ids, &Catalog::default())
+        let named = layers(self.io(), Path::new(FOLDER), ids)?;
+        Catalog::open(self.io(), Path::new(FOLDER), &named, &Catalog::default())
     }
 
     fn scanned(&self, catalog: &Catalog, from: &str, most: usize) -> Result<Vec<Entry>, Failure> {
@@ -143,7 +145,8 @@ fn the_newest_row_of_a_path_wins_and_hides_older_rows() -> Tested {
     assert_eq!(catalog.get(rig.io(), "e.md")?, Some(held("e.md", 6)));
     assert_eq!(catalog.holders(rig.io(), &content(5), usize::MAX)?, Vec::<String>::new());
     assert_eq!(catalog.holders(rig.io(), &content(6), usize::MAX)?, ["e.md"]);
-    let again = Catalog::open(rig.io(), Path::new(FOLDER), &[1, 2, 3], &catalog)?;
+    let named = layers(rig.io(), Path::new(FOLDER), &[1, 2, 3])?;
+    let again = Catalog::open(rig.io(), Path::new(FOLDER), &named, &catalog)?;
     assert!(catalog.layers().iter().zip(again.layers()).all(|(one, two)| Arc::ptr_eq(one, two)));
     Ok(())
 }
@@ -356,5 +359,25 @@ fn a_catalog_file_changed_at_any_byte_is_damaged_when_read() -> Tested {
         damaged.files.damage(&path, place);
         assert_eq!(exercised(&damaged), Err(Failure::Damaged(path.clone())), "byte {place}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_layer_that_is_not_the_one_the_manifest_names_is_refused_as_damaged() -> Tested {
+    let rig = Rig::new();
+    rig.put(1, &[held("a.md", 1)])?;
+    rig.put(2, &[held("b.md", 2)])?;
+    let folder = Path::new(FOLDER);
+    let named = layers(rig.io(), folder, &[1, 2])?;
+    let opened = Catalog::open(rig.io(), folder, &named, &Catalog::default())?;
+    let second = rig.io().whole(&folder.join(catalog_name(2)))?;
+    rig.files.remove(&folder.join(catalog_name(1)))?;
+    rig.files.write(&folder.join(catalog_name(1)), &second)?;
+    let damaged = Err(Failure::Damaged(folder.join(catalog_name(1))));
+    let count = |catalog: Catalog| catalog.layers().len();
+    assert_eq!(Catalog::open(rig.io(), folder, &named, &Catalog::default()).map(count), damaged);
+    let swapped: Vec<Layered> =
+        named.iter().rev().zip(&named).map(|(theirs, own)| Layered { id: own.id, ..*theirs }).collect();
+    assert_eq!(Catalog::open(rig.io(), folder, &swapped, &opened).map(count), damaged);
     Ok(())
 }

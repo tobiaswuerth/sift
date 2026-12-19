@@ -8,10 +8,12 @@ use sift_core::time::Deadline;
 use sift_core::wire::{Damaged, Writer};
 use sift_store::cache::Cache;
 use sift_store::catalog::{self, Catalog};
+use sift_store::container::Imprint;
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{
-    Attached, FORMAT, Manifest, Segment, catalog_name, dead_name, lex_name, name, text_name, vector_name,
+    Attached, Buried, FORMAT, Layered, Manifest, Segment, catalog_name, dead_name, lex_name, name, text_name,
+    vector_name,
 };
 use sift_store::publish::{newest, place, publish, sweep};
 use sift_testkit::clock::Still;
@@ -26,10 +28,19 @@ fn memory() -> (Memory, Deadline) {
     (Memory::new(clock), deadline)
 }
 
+const fn layer(id: u64) -> Layered {
+    Layered { id, imprint: Imprint { length: id.saturating_mul(100), identity: id.saturating_add(1) } }
+}
+
+fn drawn(seeded: &mut Seeded) -> Imprint {
+    Imprint { length: seeded.draw(), identity: seeded.draw() }
+}
+
 fn manifest(number: u64) -> Manifest {
+    let buried = Buried { version: 0, imprint: Imprint { length: 40, identity: 7 } };
     let segments = vec![
         Segment { id: 4, rows: 9, ..Segment::default() },
-        Segment { id: 6, rows: 2, dead: Some(0), ..Segment::default() },
+        Segment { id: 6, rows: 2, dead: Some(buried), ..Segment::default() },
     ];
     Manifest {
         number,
@@ -37,7 +48,7 @@ fn manifest(number: u64) -> Manifest {
         next: 12,
         encoder: None,
         segments,
-        catalogs: vec![5, 7],
+        catalogs: vec![layer(5), layer(7)],
         documents: 11,
         format: FORMAT,
     }
@@ -49,25 +60,29 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
     for _ in 0..50 {
         let mut segments = Vec::new();
         for _ in 0..seeded.below(4) {
-            let dead = (seeded.below(2) == 0).then_some(seeded.below(9));
+            let dead = (seeded.below(2) == 0).then(|| Buried { version: seeded.below(9), imprint: drawn(&mut seeded) });
             let rows = u32::try_from(seeded.below(1 << 30)).unwrap_or(0);
-            let parts = (0..seeded.below(3))
-                .map(|_| Attached {
+            let mut parts = Vec::new();
+            for _ in 0..seeded.below(3) {
+                parts.push(Attached {
                     id: seeded.draw(),
                     first: u32::try_from(seeded.below(1 << 30)).unwrap_or(0),
                     rows: u32::try_from(seeded.below(1 << 30)).unwrap_or(0),
-                })
-                .collect();
-            segments.push(Segment { id: seeded.draw(), rows, dead, parts, rules: seeded.draw() });
+                    imprint: drawn(&mut seeded),
+                });
+            }
+            let (text, lex) = (drawn(&mut seeded), drawn(&mut seeded));
+            segments.push(Segment { id: seeded.draw(), rows, text, lex, dead, parts, rules: seeded.draw() });
         }
         let mut catalogs = Vec::new();
         for _ in 0..seeded.below(3) {
-            catalogs.push(seeded.draw());
+            catalogs.push(Layered { id: seeded.draw(), imprint: drawn(&mut seeded) });
         }
         let (number, next) = (seeded.draw(), seeded.draw());
         let encoder = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.draw().to_le_bytes()));
-        let (documents, format) = (seeded.draw(), seeded.draw());
-        let made = Manifest { number, source: seeded.words(3), next, encoder, segments, catalogs, documents, format };
+        let documents = seeded.draw();
+        let source = seeded.words(3);
+        let made = Manifest { number, source, next, encoder, segments, catalogs, documents, format: FORMAT };
         assert_eq!(Manifest::decode(&made.encode())?, made);
     }
     let names =
@@ -82,11 +97,13 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
 
 #[test]
 fn the_vector_files_of_a_segment_are_named_with_its_other_files() -> Tested {
-    let parts = vec![Attached { id: 8, first: 0, rows: 3 }, Attached { id: 11, first: 3, rows: 2 }];
+    let imprint = Imprint { length: 64, identity: 5 };
+    let parts = vec![Attached { id: 8, first: 0, rows: 3, imprint }, Attached { id: 11, first: 3, rows: 2, imprint }];
     let held = Manifest {
         number: 2,
         encoder: Some(ContentHash::of(b"model")),
-        segments: vec![Segment { id: 4, rows: 5, dead: None, parts, rules: 1 }],
+        segments: vec![Segment { id: 4, rows: 5, parts, rules: 1, ..Segment::default() }],
+        format: FORMAT,
         ..Manifest::default()
     };
     assert_eq!(held.names(), ["MANIFEST-2", "seg/4.text", "seg/4.lex", "seg/4.vec-8", "seg/4.vec-11"]);
@@ -179,13 +196,15 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
         source: String::new(),
         next: id.saturating_add(1),
         segments: Vec::new(),
-        catalogs: (1..=number).map(|step| step.saturating_mul(10)).collect(),
+        catalogs: (1..=number)
+            .map(|step| Layered { id: step.saturating_mul(10), imprint: catalog::encode(&[]).imprint })
+            .collect(),
         documents: number,
         format: FORMAT,
     };
     let step = |store: &Memory, number: u64| -> Result<(), Failure> {
         let id = number.saturating_mul(10);
-        place(store, folder, &catalog_name(id), &catalog::encode(&[]))?;
+        place(store, folder, &catalog_name(id), &catalog::encode(&[]).bytes)?;
         publish(store, folder, &state(number, id))
     };
     step(&files, 1)?;
@@ -292,5 +311,16 @@ fn a_name_that_publish_could_not_have_written_is_no_manifest_and_is_swept() -> T
     assert_eq!(opened, manifest(1));
     sweep(&files, folder, &opened.names().into_iter().collect(), &[""])?;
     assert_eq!(files.list(folder)?, ["MANIFEST-1"]);
+    Ok(())
+}
+
+#[test]
+fn a_manifest_of_another_format_is_read_as_its_head_alone() -> Tested {
+    for format in [FORMAT - 1, FORMAT + 1, 0] {
+        let other = Manifest { format, ..manifest(8) };
+        let head = Manifest { number: 8, source: "notes".to_owned(), next: 12, format, ..Manifest::default() };
+        assert_eq!(Manifest::decode(&other.encode())?, head, "format {format}");
+    }
+    assert_eq!(Manifest::decode(&manifest(8).encode())?, manifest(8));
     Ok(())
 }

@@ -17,7 +17,7 @@ A store is one folder. It holds derived data only: deleting it loses time, never
 
 | File | Holds | Written by | Deleted |
 |---|---|---|---|
-| `MANIFEST-<n>` | One complete state: the format's number, the segments (each with the version of the rules its rows were derived by, its dead-row file and its vector files with their first row and count), the catalog files, the source, the count of documents, the model's key and the next file id; ends in a checksum | `sift_store::publish::publish`, linked into place so that an existing number is never replaced | By the sweep after a later manifest is published and no reader holds this one; all but the newest whole one when the store is opened |
+| `MANIFEST-<n>` | One complete state: the format's number, the segments (each with the version of the rules its rows were derived by, its dead-row file and its vector files with their first row and count), the catalog files, the source, the count of documents, the model's key and the next file id; every file it names stands with its length and its footer's checksum (`Imprint` in `sift_store::container`); ends in a checksum | `sift_store::publish::publish`, linked into place so that an existing number is never replaced | By the sweep after a later manifest is published and no reader holds this one; all but the newest whole one when the store is opened |
 | `seg/<id>.text` | The text of each content in compressed frames of whole lines (`frames`); a row of 56 bytes per content (`contents`); the frames' places (`frame-index`); blocks and heading titles (`marks`); the document's fields (`fields`); the content hashes sorted, with a sparse index and a filter (`by-hash`, `hash-heads`, `hash-sieve`) | `sift_sync` (index stage) through `sift_index::segment`; `sift_index::merge` when segments are merged | By the sweep once no manifest a reader holds names it |
 | `seg/<id>.lex` | A row of 36 bytes per passage: content, lines and the passage's key (`rows`), the content of every 128th row (`row-heads`); the word index: terms in front-coded blocks of about 4 KiB with a sparse index (`terms`, `term-heads`), and for each term its rows by range with their impacts (`hits`, `heads`); the passage keys sorted, with a sparse index and a filter (`by-key`, `key-heads`, `key-sieve`). A document's fields are terms that start with the byte 0x01, `key=value` | as above | as above |
 | `seg/<id>.vec-<part>` | The vectors of a run of the segment's rows: the first row, the count and the width (`head`), one sign bit per dimension (`bits`), one 8-bit code per dimension (`codes`) | `sift_sync::meaning` (attach); `sift_index::merge` when segments are merged or a segment's vector files are joined into one | as above |
@@ -29,7 +29,10 @@ A store is one folder. It holds derived data only: deleting it loses time, never
 
 Every file but the manifest and `LOCK` is one container: sections in blocks of 64 KiB, each with a checksum, and a
 footer that lists them, read with two range reads. A file is written front to back and never held whole in memory.
-A published file never changes.
+A published file never changes. The footer's checksum covers every block's checksum, so with the length it tells
+one file from any other: the writer hands both to the manifest, and a file is opened only if it is the one the
+manifest names. A file of another segment or another store under the right name, or an older copy of it, is
+refused as damaged.
 
 A segment's files are read by range: an open segment keeps the sparse indexes and reads rows, terms, lists and
 frames as a search needs them, through the collection's block cache (512 MiB; a merge reads through a cache of
@@ -50,5 +53,6 @@ over as dead.
 A change of the rules (`RULES` in `sift_index::lex`) keeps the store in service: while any segment holds rows of
 older rules, a sync reads every file again, derives its contents into new segments and marks the older copy dead
 in the same manifest; a passage whose key is found in an older segment takes that row's sign bits and code and is
-not encoded again. A manifest of an older format (`FORMAT` in `sift_store::manifest`) is opened as an empty state,
-published over it, and the next sync derives every document again.
+not encoded again. A manifest of another format (`FORMAT` in `sift_store::manifest`, now 3) is read as far as its
+number, source and next file id and opened as an empty state, published over it, and the next sync derives every
+document again.

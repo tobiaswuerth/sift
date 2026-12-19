@@ -37,7 +37,8 @@ fn sections_are_read_back_whole_and_by_range_across_blocks() -> Tested {
             Tagged { tag: "small", bytes: b"hello" },
             Tagged { tag: "empty", bytes: b"" },
             Tagged { tag: "big", bytes: &big },
-        ]),
+        ])
+        .bytes,
     )?;
     let before = files.reads();
     let container = Container::open(io, path)?;
@@ -65,7 +66,7 @@ fn a_block_read_once_is_served_from_the_cache() -> Tested {
     let cache = Cache::new(64 << 20);
     let io = Io { files: &files, cache: &cache, deadline };
     let path = Path::new("one");
-    files.write(path, &packed(&[Tagged { tag: "big", bytes: &big() }]))?;
+    files.write(path, &packed(&[Tagged { tag: "big", bytes: &big() }]).bytes)?;
     let container = Container::open(io, path)?;
     container.whole(io, "big")?;
     let after_first = files.reads();
@@ -107,7 +108,7 @@ fn a_cache_keeps_the_blocks_used_last_within_its_budget() {
 fn a_file_with_any_byte_changed_or_cut_is_damaged_not_misread() -> Tested {
     let (files, deadline) = memory();
     let path = Path::new("one");
-    let bytes = packed(&[Tagged { tag: "a", bytes: b"alpha" }, Tagged { tag: "b", bytes: b"beta" }]);
+    let bytes = packed(&[Tagged { tag: "a", bytes: b"alpha" }, Tagged { tag: "b", bytes: b"beta" }]).bytes;
     let damaged = Err(Failure::Damaged(path.to_owned()));
     for place in 0..bytes.len() {
         let files = files.restarted();
@@ -182,7 +183,7 @@ impl Files for Clipped<'_> {
 fn a_read_that_returns_fewer_bytes_than_asked_is_damaged_never_a_shorter_table() -> Tested {
     let (files, deadline) = memory();
     let (path, cache) = (Path::new("one"), Cache::new(0));
-    files.write(path, &packed(&[Tagged { tag: "big", bytes: &big() }]))?;
+    files.write(path, &packed(&[Tagged { tag: "big", bytes: &big() }]).bytes)?;
     let whole = Io { files: &files, cache: &cache, deadline };
     let container = Container::open(whole, path)?;
     let damaged = Failure::Damaged(path.to_owned());
@@ -199,17 +200,15 @@ fn a_read_that_returns_fewer_bytes_than_asked_is_damaged_never_a_shorter_table()
 
 struct Tail {
     size: usize,
-    identity: u64,
     footer: usize,
 }
 
 fn tail(file: &[u8]) -> Result<Tail, Box<dyn std::error::Error>> {
     let (rest, tail) = file.split_last_chunk::<24>().ok_or("a tail")?;
-    let (size, later) = tail.split_first_chunk::<8>().ok_or("a size")?;
-    let (identity, _) = later.split_first_chunk::<8>().ok_or("an identity")?;
+    let (size, _) = tail.split_first_chunk::<8>().ok_or("a size")?;
     let size = usize::try_from(u64::from_le_bytes(*size))?;
     let footer = rest.len().checked_sub(size).ok_or("a footer")?;
-    Ok(Tail { size, identity: u64::from_le_bytes(*identity), footer })
+    Ok(Tail { size, footer })
 }
 
 #[test]
@@ -217,7 +216,7 @@ fn a_footer_that_does_not_read_as_sections_is_damaged_though_its_checksum_holds(
     let (files, deadline) = memory();
     let cache = Cache::new(64 << 20);
     let io = Io { files: &files, cache: &cache, deadline };
-    let whole = packed(&[Tagged { tag: "small", bytes: b"hello" }]);
+    let whole = packed(&[Tagged { tag: "small", bytes: b"hello" }]).bytes;
     let held = tail(&whole)?;
     let footer = [0xff_u8; 3];
     assert!(held.size > footer.len());
@@ -238,11 +237,11 @@ fn a_block_in_the_cache_that_is_shorter_than_its_section_says_is_refused_not_mis
     let cache = Cache::new(64 << 20);
     let io = Io { files: &files, cache: &cache, deadline };
     let whole = packed(&[Tagged { tag: "small", bytes: b"hello" }]);
-    let identity = tail(&whole)?.identity;
     let path = Path::new("store/short");
-    files.write(path, &whole)?;
+    files.write(path, &whole.bytes)?;
     let container = Container::open(io, path)?;
-    cache.put(BlockKey { file: identity, block: 8 }, &Arc::from(&b"he"[..]));
+    assert_eq!(container.imprint(), whole.imprint);
+    cache.put(BlockKey { file: whole.imprint.identity, block: 8 }, &Arc::from(&b"he"[..]));
     assert_eq!(container.read(io, "small", 0..5), Err(Failure::Damaged(path.to_owned())));
     Ok(())
 }
@@ -253,7 +252,7 @@ fn a_container_without_sections_opens_and_holds_nothing() -> Tested {
     let cache = Cache::new(64 << 20);
     let io = Io { files: &files, cache: &cache, deadline };
     let path = Path::new("store/empty");
-    files.write(path, &packed(&[]))?;
+    files.write(path, &packed(&[]).bytes)?;
     let container = Container::open(io, path)?;
     assert_eq!((container.length("any"), container.whole(io, "any")), (0, Err(Failure::Damaged(path.to_owned()))));
     Ok(())

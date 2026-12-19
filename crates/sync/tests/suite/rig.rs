@@ -9,14 +9,13 @@ use sift_core::markup::plain;
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
-use sift_index::lex::RULES;
 use sift_index::segment::built;
 use sift_index::vectors::{Extent, coded};
 use sift_sched::pool::Pool;
 use sift_store::disk::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files};
-use sift_store::manifest::{Attached, Segment, vector_name};
+use sift_store::manifest::{Attached, vector_name};
 use sift_sync::convert::drafted;
 use sift_testkit::memory::Memory;
 use sift_testkit::tree::Tree;
@@ -124,11 +123,11 @@ impl Rig {
                 drafted(ContentHash::of(text.as_bytes()), plain(text), &Vec::<FieldValue>::new(), Policy::STANDARD)
             })
             .collect();
-        let id = self.collection.fresh();
-        let rows = built(&self.collection, id, drafts)?;
+        let segment = built(&self.collection, self.collection.fresh(), drafts)?;
+        let id = segment.id;
         let turn = self.collection.turn();
         let mut manifest = turn.snapshot().manifest().clone();
-        manifest.segments.push(Segment { id, rows, rules: RULES, ..Segment::default() });
+        manifest.segments.push(segment);
         turn.publish(manifest)?;
         Ok(id)
     }
@@ -138,11 +137,11 @@ impl Rig {
         let width = usize::try_from(WIDTH).unwrap_or(0);
         let count = usize::try_from(rows).unwrap_or(0);
         let file = coded(Extent { first, rows, width: WIDTH }, &vec![0; count], &vec![0; count.saturating_mul(width)]);
-        self.collection.files().place(&vector_name(segment, id), &file)?;
+        let imprint = self.collection.files().place(&vector_name(segment, id), &file)?;
         let turn = self.collection.turn();
         let mut manifest = turn.snapshot().manifest().clone();
         for held in manifest.segments.iter_mut().filter(|held| held.id == segment) {
-            held.parts.push(Attached { id, first, rows });
+            held.parts.push(Attached { id, first, rows, imprint });
         }
         turn.publish(manifest).map(drop)
     }

@@ -6,13 +6,12 @@ use sift_core::markup::markdown;
 use sift_core::passages::Policy;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
-use sift_index::lex::RULES;
 use sift_index::segment::built;
 use sift_search::answer::{Learned, Request, Scope};
 use sift_search::search;
 use sift_store::catalog::{self, Entry, State};
 use sift_store::failure::Failure;
-use sift_store::manifest::{Manifest, Segment, catalog_name};
+use sift_store::manifest::{Layered, Manifest, Segment, catalog_name};
 use sift_sync::convert::drafted;
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
@@ -27,9 +26,7 @@ fn held(path: &str, text: &str) -> Entry {
 fn segment(collection: &Collection, texts: &[&str]) -> Result<Segment, Failure> {
     let drafts =
         texts.iter().map(|text| drafted(ContentHash::of(text.as_bytes()), markdown(text), &[], Policy::STANDARD));
-    let id = collection.fresh();
-    let rows = built(collection, id, drafts.collect())?;
-    Ok(Segment { id, rows, rules: RULES, ..Segment::default() })
+    built(collection, collection.fresh(), drafts.collect())
 }
 
 #[test]
@@ -42,10 +39,10 @@ fn a_text_that_no_live_document_holds_is_not_answered() -> Tested {
     )?);
     let first = segment(&collection, &["alpha shared", "beta shared"])?;
     let layer = collection.fresh();
-    collection.files().place(&catalog_name(layer), &catalog::encode(&[held("a.md", "alpha shared")]))?;
+    let imprint = collection.files().place(&catalog_name(layer), &catalog::encode(&[held("a.md", "alpha shared")]))?;
     collection.turn().publish(Manifest {
         segments: vec![first],
-        catalogs: vec![layer],
+        catalogs: vec![Layered { id: layer, imprint }],
         documents: 1,
         ..Manifest::default()
     })?;

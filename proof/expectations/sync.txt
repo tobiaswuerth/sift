@@ -37,7 +37,7 @@ a0a5253f1cd39bab6422bfc38830b735 tests/suite/meaning.rs::passages_cut_inside_one
 bb5e3eac091f6617d12ffc65061ad74c tests/suite/meaning.rs::vectors_of_another_width_are_not_reused_and_the_rows_are_encoded_again
 c40f75a6b148538ff6d39b18aaca8f8c tests/suite/meaning.rs::why
 16f85e394bc1f7cf1e05d07d3fc57037 tests/suite/merges.rs::a_document_without_passages_is_still_read_after_its_segment_is_merged
-7abcd7909835653c85e259432cfbd336 tests/suite/merges.rs::a_segment_of_only_dead_rows_leaves_no_rows_behind
+10cd6fa1facbf0f44afc065c29fbc804 tests/suite/merges.rs::a_segment_of_only_dead_rows_leaves_no_rows_behind
 91fd2496e7645cbd4b373b6e2f7e6284 tests/suite/merges.rs::a_segment_with_more_than_a_fifth_of_its_rows_deleted_is_rewritten_alone_by_the_sync
 ce1ba7f1b2576c69194b0214ab41e8c9 tests/suite/merges.rs::a_store_encoded_only_in_part_merges_in_the_next_sync_without_losing_a_vector
 be8c1fded00a43276b83b40870d22435 tests/suite/merges.rs::eight_encoded_segments_merge_and_keep_their_vectors_and_meaning_hits
@@ -81,8 +81,8 @@ f1d66f13120c8b70b98de39ab4fb9f1f tests/suite/rig.rs::Hooked::link
 79733d529f67e86138345b7afa5812fa tests/suite/rig.rs::Hooked::remove
 ae7e6d1fe603ec3f399759bfb739b7ce tests/suite/rig.rs::Hooked::rename
 5ae4ab70d7b9e90c8c4dc683055ee3c5 tests/suite/rig.rs::Hooked::settle
-806fbdfaafbcc22868837137e000dcd9 tests/suite/rig.rs::Rig::attach
-d8e4151465d73684bb10291ff9b75303 tests/suite/rig.rs::Rig::craft
+5a144d4dd9688540efc6318c12b96f5b tests/suite/rig.rs::Rig::attach
+f2616ce744e9ec87a5a0aac4ab4f4fb6 tests/suite/rig.rs::Rig::craft
 d4028424ae37c8789bccb033592a5779 tests/suite/rig.rs::Rig::new
 36e5cdcccad7ba583698bc61f640c85d tests/suite/rig.rs::Rig::sync
 5589f76319f46d12bde2e161172ba8dc tests/suite/rig.rs::touched

@@ -2,12 +2,14 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sift_core::rows::RowSet;
+use sift_index::lex::RULES;
 use sift_index::merge::{Target, join, merged};
 use sift_index::snapshot::Part;
 use sift_index::texts::Texts;
 use sift_index::vectors::{Extent, Vectors};
 use sift_store::failure::Failure;
-use sift_store::manifest::{Attached, lex_name, text_name, vector_name};
+use sift_store::manifest::{Attached, Segment, lex_name, text_name, vector_name};
+use sift_testkit::imprints::imprint;
 use sift_testkit::kit::{Kit, filled};
 
 use crate::rig::{FOLDER, Rig, Tested};
@@ -31,8 +33,9 @@ fn attached(kit: &Kit) -> Result<Vec<Part>, Box<dyn std::error::Error>> {
         for (first, rows) in [(half, segment.rows.saturating_sub(half)), (0, half)] {
             let id = kit.collection.fresh();
             let held = vec![vec![1.0_f32; 8]; usize::try_from(rows)?];
-            kit.collection.files().place(&vector_name(segment.id, id), &vectored(first, WIDTH, &held))?;
-            segment.parts.push(Attached { id, first, rows });
+            let name = vector_name(segment.id, id);
+            let imprint = kit.collection.files().place(&name, &vectored(first, WIDTH, &held))?;
+            segment.parts.push(Attached { id, first, rows, imprint });
         }
     }
     Ok(kit.collection.turn().publish(manifest)?.parts().to_vec())
@@ -53,15 +56,21 @@ fn merged_segments_hold_the_rows_and_contents_of_their_parts() -> Tested {
     let parts: Vec<&Part> = snapshot.parts().iter().collect();
     let into = target(&kit);
     let done = merged(&kit.collection, &parts, into)?;
-    assert_eq!(done.rows, live(&parts));
+    assert_eq!(done.segment.rows, live(&parts));
     let contents: u32 = parts.iter().map(|part| part.opened.texts.hashes().count()).sum();
-    assert_eq!((done.contents, done.encoded, done.kept.len()), (contents, false, parts.len()));
+    assert_eq!((done.contents, done.segment.parts.len(), done.kept.len()), (contents, 0, parts.len()));
     let rig = Rig::over(Arc::clone(&kit.files));
     let folder = Path::new(FOLDER);
     let texts = Texts::open(rig.io(), &folder.join(text_name(into.segment)))?;
     assert_eq!(texts.hashes().count(), contents);
+    let text = imprint(rig.io(), &folder.join(text_name(into.segment)))?;
+    let lex = imprint(rig.io(), &folder.join(lex_name(into.segment)))?;
+    assert_eq!(
+        done.segment,
+        Segment { id: into.segment, rows: live(&parts), text, lex, rules: RULES, ..Segment::default() }
+    );
     let (rows, words) = rig.opened(&folder.join(lex_name(into.segment)).to_string_lossy())?;
-    assert_eq!(rows.count(), done.rows);
+    assert_eq!(rows.count(), done.segment.rows);
     let mut harbor = 0_u32;
     for part in &parts {
         harbor = harbor.saturating_add(part.opened.words.held(rig.io(), "harbor")?);
@@ -85,7 +94,7 @@ fn dead_rows_and_contents_left_without_live_rows_are_dropped_from_a_merge() -> T
     let thinned = Part { dead: Arc::new(dead), ..first.clone() };
     let rest: Vec<&Part> = snapshot.parts().iter().skip(1).collect();
     let done = merged(&kit.collection, &[&[&thinned], rest.as_slice()].concat(), target(&kit))?;
-    assert_eq!(done.rows, live(&rest));
+    assert_eq!(done.segment.rows, live(&rest));
     let contents: u32 = rest.iter().map(|part| part.opened.texts.hashes().count()).sum();
     assert_eq!(done.contents, contents);
     assert_eq!(done.kept.first().and_then(|part| part.row(0)), None);
@@ -99,11 +108,12 @@ fn vectors_are_carried_into_the_merge_when_every_part_is_covered() -> Tested {
     let borrowed: Vec<&Part> = parts.iter().collect();
     let into = target(&kit);
     let done = merged(&kit.collection, &borrowed, into)?;
-    assert!(done.encoded);
     let rig = Rig::over(Arc::clone(&kit.files));
     let path = Path::new(FOLDER).join(vector_name(into.segment, into.vectors));
+    let carried = Attached { id: into.vectors, first: 0, rows: done.segment.rows, imprint: imprint(rig.io(), &path)? };
+    assert_eq!(done.segment.parts, [carried]);
     let vectors = Vectors::open(rig.io(), &path, 1)?;
-    assert_eq!((vectors.first(), vectors.rows(), vectors.width()), (0, done.rows, WIDTH));
+    assert_eq!((vectors.first(), vectors.rows(), vectors.width()), (0, done.segment.rows, WIDTH));
     Ok(())
 }
 
@@ -115,7 +125,7 @@ fn a_part_whose_vectors_do_not_cover_it_is_merged_without_vectors_and_never_join
     let bare = first.holding(Vec::new());
     let rest: Vec<&Part> = parts.iter().skip(1).collect();
     let done = merged(&kit.collection, &[&[&bare], rest.as_slice()].concat(), target(&kit))?;
-    assert!(!done.encoded);
+    assert_eq!(done.segment.parts.len(), 0);
     let rows = first.opened.rows.count();
     let name = vector_name(first.opened.id, kit.collection.fresh());
     let refused = join(&kit.collection, first, &name, Extent { first: 0, rows: rows.saturating_add(1), width: WIDTH });
@@ -127,9 +137,10 @@ fn a_part_whose_vectors_do_not_cover_it_is_merged_without_vectors_and_never_join
         })
     );
     let joined = vector_name(first.opened.id, kit.collection.fresh());
-    join(&kit.collection, first, &joined, Extent { first: 0, rows, width: WIDTH })?;
+    let named = join(&kit.collection, first, &joined, Extent { first: 0, rows, width: WIDTH })?;
     let rig = Rig::over(Arc::clone(&kit.files));
     let opened = Vectors::open(rig.io(), &Path::new(FOLDER).join(&joined), 1)?;
     assert_eq!(opened.rows(), rows);
+    assert_eq!(named, imprint(rig.io(), &Path::new(FOLDER).join(&joined))?);
     Ok(())
 }

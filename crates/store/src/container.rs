@@ -37,7 +37,24 @@ struct Tail {
     identity: u64,
 }
 
-fn footed(sections: &[Section]) -> Vec<u8> {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Imprint {
+    pub length: u64,
+    pub identity: u64,
+}
+
+impl Imprint {
+    pub fn admit(self, held: Self, path: &Path) -> Result<(), Failure> {
+        if self == held { Ok(()) } else { Err(Failure::Damaged(path.to_owned())) }
+    }
+}
+
+pub struct Packed {
+    pub bytes: Vec<u8>,
+    pub imprint: Imprint,
+}
+
+fn footed(sections: &[Section]) -> Packed {
     let mut footer = Writer::default();
     footer.number(wide(sections.len()));
     for section in sections {
@@ -46,11 +63,12 @@ fn footed(sections: &[Section]) -> Vec<u8> {
         section.sums.iter().for_each(|sum| footer.long(*sum));
     }
     let mut end = footer.finish();
-    let (length, sum) = (wide(end.len()), checksum(&end));
-    end.extend_from_slice(&length.to_le_bytes());
-    end.extend_from_slice(&sum.to_le_bytes());
+    let (size, identity) = (wide(end.len()), checksum(&end));
+    end.extend_from_slice(&size.to_le_bytes());
+    end.extend_from_slice(&identity.to_le_bytes());
     end.extend_from_slice(MAGIC);
-    end
+    let held = sections.iter().fold(wide(MAGIC.len()), |held, section| held.saturating_add(section.length));
+    Packed { imprint: Imprint { length: held.saturating_add(wide(end.len())), identity }, bytes: end }
 }
 
 pub struct Tagged<'a> {
@@ -59,7 +77,7 @@ pub struct Tagged<'a> {
 }
 
 #[must_use]
-pub fn packed(sections: &[Tagged<'_>]) -> Vec<u8> {
+pub fn packed(sections: &[Tagged<'_>]) -> Packed {
     let mut file = MAGIC.to_vec();
     let mut listed = Vec::new();
     for section in sections {
@@ -67,8 +85,9 @@ pub fn packed(sections: &[Tagged<'_>]) -> Vec<u8> {
         listed.push(Section { length: wide(section.bytes.len()), sums, ..Section::empty(section.tag) });
         file.extend_from_slice(section.bytes);
     }
-    file.extend_from_slice(&footed(&listed));
-    file
+    let end = footed(&listed);
+    file.extend_from_slice(&end.bytes);
+    Packed { bytes: file, imprint: end.imprint }
 }
 
 pub struct Packer {
@@ -117,33 +136,41 @@ impl Packer {
         Ok(())
     }
 
-    pub fn finish(mut self) -> Result<(), Failure> {
+    pub fn finish(mut self) -> Result<Imprint, Failure> {
         self.flush()?;
-        self.draft.append(&footed(&self.sections))?;
-        self.draft.seal()
+        let end = footed(&self.sections);
+        self.draft.append(&end.bytes)?;
+        self.draft.seal()?;
+        Ok(end.imprint)
     }
 }
 
 pub struct Container {
     path: PathBuf,
-    identity: u64,
+    imprint: Imprint,
     sections: Vec<Section>,
 }
 
 impl Container {
     pub fn open(io: Io<'_>, path: &Path) -> Result<Self, Failure> {
         let damaged = || Failure::Damaged(path.to_owned());
-        let body = io.files.length(path)?.checked_sub(TAIL).ok_or_else(damaged)?;
+        let length = io.files.length(path)?;
+        let body = length.checked_sub(TAIL).ok_or_else(damaged)?;
         let tail = tailed(&io.exact(path, body, TAIL)?).map_err(|Damaged| damaged())?;
         let start = body.checked_sub(tail.size).ok_or_else(damaged)?;
         let footer = io.exact(path, start, tail.size)?;
         let sections = sections(&footer).map_err(|Damaged| damaged())?;
         let end = sections.last().map_or_else(|| wide(MAGIC.len()), Section::end);
         if checksum(&footer) == tail.identity && end == start {
-            Ok(Self { path: path.to_owned(), identity: tail.identity, sections })
+            Ok(Self { path: path.to_owned(), imprint: Imprint { length, identity: tail.identity }, sections })
         } else {
             Err(damaged())
         }
+    }
+
+    #[must_use]
+    pub const fn imprint(&self) -> Imprint {
+        self.imprint
     }
 
     #[must_use]
@@ -178,7 +205,7 @@ impl Container {
 
     fn blocks(&self, io: Io<'_>, section: &Section, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
         let key = |number: u64| BlockKey {
-            file: self.identity,
+            file: self.imprint.identity,
             block: section.offset.saturating_add(number.saturating_mul(BLOCK)),
         };
         let mut blocks = Vec::with_capacity(far(numbers.end.saturating_sub(numbers.start)));

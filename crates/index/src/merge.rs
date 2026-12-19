@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use sift_core::num::{at, wide};
 use sift_core::rows::{Ranks, RowSet};
-use sift_store::container::Packer;
+use sift_store::container::{Imprint, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::manifest::{lex_name, text_name, vector_name};
+use sift_store::manifest::{Attached, Segment, lex_name, text_name, vector_name};
 
 use crate::collection::Collection;
 use crate::lex::LexWriter;
@@ -56,10 +56,14 @@ pub struct Target {
 }
 
 pub struct Merged {
-    pub rows: u32,
+    pub segment: Segment,
     pub contents: u32,
-    pub encoded: bool,
     pub kept: Vec<Kept>,
+}
+
+struct Filed {
+    count: u32,
+    imprint: Imprint,
 }
 
 #[derive(Clone, Copy)]
@@ -106,24 +110,26 @@ struct Merge<'a> {
 pub fn merged(collection: &Collection, parts: &[&Part], target: Target) -> Result<Merged, Failure> {
     let io = collection.bulk();
     let merge = Merge { collection, io, parts, kept: kept(io, parts)? };
-    let contents = merge.texts(target.segment)?;
-    let rows = merge.words(target.segment)?;
+    let texts = merge.texts(target.segment)?;
+    let words = merge.words(target.segment)?;
+    let rows = words.count;
     let width = parts.iter().find_map(|part| part.vectors.first()).map(|vectors| vectors.width());
     let whole = parts.iter().all(|part| {
         covered(&part.vectors) == part.opened.rows.count()
             && part.vectors.iter().all(|held| Some(held.width()) == width)
     });
-    let encoded = match width.filter(|_| whole && rows > 0) {
-        Some(width) => {
-            let name = vector_name(target.segment, target.vectors);
-            merge.vectors(&name, Extent { first: 0, rows, width }).map(|()| true)?
-        }
-        None => false,
-    };
-    Ok(Merged { rows, contents, encoded, kept: merge.kept })
+    let rules = parts.first().map_or(0, |part| part.rules);
+    let (text, lex) = (texts.imprint, words.imprint);
+    let mut segment = Segment { id: target.segment, rows, text, lex, rules, ..Segment::default() };
+    if let Some(width) = width.filter(|_| whole && rows > 0) {
+        let name = vector_name(target.segment, target.vectors);
+        let imprint = merge.vectors(&name, Extent { first: 0, rows, width })?;
+        segment.parts.push(Attached { id: target.vectors, first: 0, rows, imprint });
+    }
+    Ok(Merged { segment, contents: texts.count, kept: merge.kept })
 }
 
-pub fn join(collection: &Collection, part: &Part, name: &str, span: Extent) -> Result<(), Failure> {
+pub fn join(collection: &Collection, part: &Part, name: &str, span: Extent) -> Result<Imprint, Failure> {
     Merge { collection, io: collection.bulk(), parts: &[part], kept: vec![Kept::all(part)] }.vectors(name, span)
 }
 
@@ -174,7 +180,7 @@ impl Merge<'_> {
         self.parts.iter().copied().zip(&self.kept).map(|(part, kept)| Donor { part, kept })
     }
 
-    fn texts(&self, id: u64) -> Result<u32, Failure> {
+    fn texts(&self, id: u64) -> Result<Filed, Failure> {
         let (name, files) = (text_name(id), self.collection.files());
         let mut writer = TextWriter::begin(files.draft(&name)?, files.spools(&name, TEXT_SPOOLS), self.io.deadline)?;
         for source in self.sources() {
@@ -183,26 +189,26 @@ impl Merge<'_> {
                 writer.copy(&texts.raw(self.io, content)?)?;
             }
         }
-        let contents = writer.count();
+        let count = writer.count();
         let mut ordered = writer.indexed()?;
         let tables: Vec<&Sorted<32>> = self.parts.iter().map(|part| &part.opened.texts.hashes).collect();
         sorted::merge(self.io, &tables, &|part, content| self.kept.get(part)?.content(content), &mut ordered)?;
-        ordered.finish()?;
+        let imprint = ordered.finish()?;
         files.promote(&name)?;
-        Ok(contents)
+        Ok(Filed { count, imprint })
     }
 
-    fn words(&self, id: u64) -> Result<u32, Failure> {
+    fn words(&self, id: u64) -> Result<Filed, Failure> {
         let (name, files) = (lex_name(id), self.collection.files());
         let mut writer = LexWriter::begin(files.draft(&name)?, files.spools(&name, LEX_SPOOLS), self.io.deadline)?;
-        let rows = self.rows(&mut writer)?;
+        let count = self.rows(&mut writer)?;
         self.lists(&mut writer)?;
         let mut ordered = writer.keyed()?;
         let tables: Vec<&Sorted<16>> = self.parts.iter().map(|part| part.opened.rows.keys()).collect();
         sorted::merge(self.io, &tables, &|part, row| self.kept.get(part)?.row(row), &mut ordered)?;
-        ordered.finish()?;
+        let imprint = ordered.finish()?;
         files.promote(&name)?;
-        Ok(rows)
+        Ok(Filed { count, imprint })
     }
 
     fn rows(&self, writer: &mut LexWriter<'_>) -> Result<u32, Failure> {
@@ -252,15 +258,16 @@ impl Merge<'_> {
         Ok(())
     }
 
-    fn vectors(&self, name: &str, span: Extent) -> Result<(), Failure> {
+    fn vectors(&self, name: &str, span: Extent) -> Result<Imprint, Failure> {
         let files = self.collection.files();
         let mut packer = Packer::begin(files.draft(name)?, "head")?;
         packer.write(&head(span))?;
         for column in [Column::Bits, Column::Codes] {
             self.fill(&mut packer, name, span, column)?;
         }
-        packer.finish()?;
-        files.promote(name)
+        let imprint = packer.finish()?;
+        files.promote(name)?;
+        Ok(imprint)
     }
 
     fn fill(&self, packer: &mut Packer, name: &str, span: Extent, column: Column) -> Result<(), Failure> {

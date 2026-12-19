@@ -6,11 +6,9 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::wide;
-use sift_index::lex::RULES;
 use sift_index::segment::built;
 use sift_sched::chain::{By, Emit, Spec};
 use sift_store::catalog::{Entry, Stamp, State};
-use sift_store::manifest::Segment;
 
 use crate::convert::{Format, drafted, format};
 use crate::merge::{Fold, folded};
@@ -253,10 +251,10 @@ fn index(run: &Run, batch: Vec<Ready>) {
     let contents = drafts.iter().map(|draft| draft.hash).collect();
     let id = run.collection.fresh();
     match built(&run.collection, id, drafts) {
-        Ok(rows) => {
-            run.counts.passages.fetch_add(u64::from(rows), Ordering::Relaxed);
+        Ok(segment) => {
+            run.counts.passages.fetch_add(u64::from(segment.rows), Ordering::Relaxed);
             let mut done = locked(&run.done);
-            done.sealed.push(Sealed { segment: Segment { id, rows, rules: RULES, ..Segment::default() }, contents });
+            done.sealed.push(Sealed { segment, contents });
             done.entries.extend(entries);
         }
         Err(failure) => run.stop(failure),

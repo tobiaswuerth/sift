@@ -12,6 +12,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::catalog_name;
 use sift_testkit::clock::Still;
+use sift_testkit::imprints::layers;
 use sift_testkit::memory::Memory;
 
 const FOLDER: &str = "store";
@@ -44,7 +45,7 @@ fn sieved(rows: &[u8], blocks: &[u8], paths: &[u8]) -> Vec<u8> {
         Tagged { tag: "content-blocks", bytes: &none },
         Tagged { tag: "paths", bytes: paths },
     ];
-    packed(&sections)
+    packed(&sections).bytes
 }
 
 #[test]
@@ -62,7 +63,7 @@ fn opened<T>(bytes: &[u8], then: impl FnOnce(&Catalog, Io<'_>) -> Result<T, Fail
     let (files, cache) = (Memory::new(clock), Cache::new(0));
     files.write(&Path::new(FOLDER).join(catalog_name(1)), bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
-    let catalog = Catalog::open(io, Path::new(FOLDER), &[1], &Catalog::default())?;
+    let catalog = Catalog::open(io, Path::new(FOLDER), &layers(io, Path::new(FOLDER), &[1])?, &Catalog::default())?;
     then(&catalog, io)
 }
 
@@ -125,7 +126,7 @@ fn blocks_past_the_rows_and_heads_past_the_contents_are_damaged() {
         Tagged { tag: "contents", bytes: &[] },
         Tagged { tag: "content-blocks", bytes: &heads },
     ];
-    assert_eq!(opened(&packed(&sections), |_, _| Ok(())), Err(damaged()));
+    assert_eq!(opened(&packed(&sections).bytes, |_, _| Ok(())), Err(damaged()));
 }
 
 fn held(rows: &[u8], contents: &[u8]) -> Vec<u8> {
@@ -148,6 +149,7 @@ fn held(rows: &[u8], contents: &[u8]) -> Vec<u8> {
         Tagged { tag: "content-blocks", bytes: &heads },
         Tagged { tag: "paths", bytes: &[u8::MAX; 8] },
     ])
+    .bytes
 }
 
 #[test]

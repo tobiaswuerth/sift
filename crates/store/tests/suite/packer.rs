@@ -45,15 +45,17 @@ fn a_packer_writes_the_file_that_packed_describes_across_block_boundaries() -> T
     packer.section("second")?;
     packer.write(&second)?;
     assert_eq!(packer.written(), 5);
-    packer.finish()?;
+    let imprint = packer.finish()?;
     let expected = packed(&[
         Tagged { tag: "first", bytes: &first },
         Tagged { tag: "empty", bytes: b"" },
         Tagged { tag: "second", bytes: &second },
     ]);
-    assert_eq!(stored(&files, path)?, expected);
+    assert_eq!(stored(&files, path)?, expected.bytes);
     let cache = Cache::new(0);
     let io = Io { files: &files, cache: &cache, deadline };
+    assert_eq!((imprint, imprint.length), (expected.imprint, files.length(path)?));
+    assert_eq!(Container::open(io, path)?.imprint(), imprint);
     let container = Container::open(io, path)?;
     assert_eq!(container.whole(io, "first")?, first);
     assert_eq!(container.whole(io, "second")?, second);
@@ -71,7 +73,7 @@ fn a_spool_that_stays_small_is_poured_from_memory_and_leaves_no_file() -> Tested
     spool.pour(&mut packer, deadline)?;
     packer.finish()?;
     assert_eq!(files.paths(), [Path::new("one").to_owned()]);
-    assert_eq!(stored(&files, Path::new("one"))?, packed(&[Tagged { tag: "text", bytes: b"hello world" }]));
+    assert_eq!(stored(&files, Path::new("one"))?, packed(&[Tagged { tag: "text", bytes: b"hello world" }]).bytes);
     Ok(())
 }
 

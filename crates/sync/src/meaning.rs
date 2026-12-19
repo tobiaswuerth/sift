@@ -300,8 +300,8 @@ fn attach(run: &Pass) -> Result<(), Failure> {
             let signs: Vec<u8> = ready.iter().flat_map(|stored| stored.signs.iter().copied()).collect();
             let codes: Vec<u8> = ready.iter().flat_map(|stored| stored.codes.iter().copied()).collect();
             let file = coded(Extent { first, rows: thin(ready.len()), width }, &signs, &codes);
-            run.collection.files().place(&vector_name(segment.id, id), &file)?;
-            segment.parts.push(Attached { id, first, rows: thin(ready.len()) });
+            let imprint = run.collection.files().place(&vector_name(segment.id, id), &file)?;
+            segment.parts.push(Attached { id, first, rows: thin(ready.len()), imprint });
             added = added.saturating_add(wide(ready.len()));
         }
     }

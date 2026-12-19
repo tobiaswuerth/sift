@@ -19,7 +19,7 @@ fn segment_written(crash_after: Option<u64>) -> Result<(u32, u64), Failure> {
     let collection = rig.collection()?;
     let from = rig.files.changes();
     rig.files.crash_at(crash_after.map_or(u64::MAX, |steps| from.saturating_add(steps)));
-    let rows = built(&collection, collection.fresh(), vec![derive("# One\nalpha\n")])?;
+    let rows = built(&collection, collection.fresh(), vec![derive("# One\nalpha\n")])?.rows;
     Ok((rows, rig.files.changes().saturating_sub(from)))
 }
 

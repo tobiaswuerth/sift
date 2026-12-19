@@ -13,7 +13,7 @@ use crate::entries::state;
 pub use crate::entries::{Entry, Stamp, State, encode};
 use crate::failure::Failure;
 use crate::files::Io;
-use crate::manifest::{catalog_name, content};
+use crate::manifest::{Layered, catalog_name, content};
 use crate::sieve::{Probe, Sieve};
 
 const LAYER_FAN: usize = 4;
@@ -180,14 +180,16 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    pub fn open(io: Io<'_>, folder: &Path, ids: &[u64], known: &Self) -> Result<Self, Failure> {
+    pub fn open(io: Io<'_>, folder: &Path, named: &[Layered], known: &Self) -> Result<Self, Failure> {
         let mut layers = Vec::new();
-        for id in ids {
-            let held = known.layers.iter().find(|layer| layer.id == *id).map(Arc::clone);
-            layers.push(match held {
+        for wanted in named {
+            let held = known.layers.iter().find(|layer| layer.id == wanted.id).map(Arc::clone);
+            let layer = match held {
                 Some(layer) => layer,
-                None => Arc::new(Layer::open(io, folder, *id)?),
-            });
+                None => Arc::new(Layer::open(io, folder, wanted.id)?),
+            };
+            wanted.imprint.admit(layer.container.imprint(), &folder.join(catalog_name(wanted.id)))?;
+            layers.push(layer);
         }
         Ok(Self { layers })
     }

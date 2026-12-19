@@ -7,6 +7,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
+use sift_store::container::{Imprint, Packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io};
 use sift_store::manifest::{FORMAT, Manifest};
@@ -98,10 +99,11 @@ pub struct Filing<'a> {
 }
 
 impl<'a> Filing<'a> {
-    pub fn place(&self, name: &str, bytes: &[u8]) -> Result<(), Failure> {
+    pub fn place(&self, name: &str, packed: &Packed) -> Result<Imprint, Failure> {
         let collection = self.collection;
         locked(&collection.pending).insert(name.to_owned());
-        place(collection.files.as_ref(), &collection.folder, name, bytes)
+        place(collection.files.as_ref(), &collection.folder, name, &packed.bytes)?;
+        Ok(packed.imprint)
     }
 
     pub fn draft(&self, name: &str) -> Result<Box<dyn Draft>, Failure> {

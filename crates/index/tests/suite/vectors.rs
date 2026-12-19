@@ -3,21 +3,21 @@ use std::path::{Path, PathBuf};
 use sift_core::num::thin;
 use sift_core::wire::Writer;
 use sift_index::vectors::{Extent, Vectors, alike, bits, code, coded};
-use sift_store::container::{Tagged, packed};
+use sift_store::container::{Packed, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_testkit::seeded::Seeded;
 
 use crate::rig::{Rig, Tested};
 
-pub(crate) fn vectored(first: u32, width: u32, rows: &[Vec<f32>]) -> Vec<u8> {
+pub(crate) fn vectored(first: u32, width: u32, rows: &[Vec<f32>]) -> Packed {
     let signs: Vec<u8> = rows.iter().flat_map(|row| bits(row)).collect();
     let codes: Vec<u8> = rows.iter().flat_map(|row| code(row)).map(i8::cast_unsigned).collect();
     coded(Extent { first, rows: thin(rows.len()), width }, &signs, &codes)
 }
 
-pub(crate) fn open(rig: &Rig, name: &str, bytes: &[u8]) -> Result<Vectors, Failure> {
-    rig.files.write(Path::new(name), bytes)?;
+pub(crate) fn open(rig: &Rig, name: &str, packed: &Packed) -> Result<Vectors, Failure> {
+    rig.files.write(Path::new(name), &packed.bytes)?;
     Vectors::open(rig.io(), Path::new(name), 1)
 }
 

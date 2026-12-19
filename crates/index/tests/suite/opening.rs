@@ -7,13 +7,16 @@ use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_index::snapshot::{Seat, Snapshot};
 use sift_store::catalog::{Entry, State, encode};
-use sift_store::container::{Tagged, packed};
+use sift_store::container::{Imprint, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
-use sift_store::manifest::{FORMAT, Manifest, Segment, catalog_name, dead_name, lex_name};
+use sift_store::manifest::{
+    Attached, Buried, FORMAT, Layered, Manifest, Segment, catalog_name, dead_name, lex_name, vector_name,
+};
 use sift_store::publish::publish;
 
-use crate::rig::{FOLDER, Rig, Tested, lex_path, segment};
+use crate::rig::{FOLDER, Rig, Tested, lex_path, raw, segment, text_path};
+use crate::vectors::vectored;
 
 fn held(path: &str, text: &str) -> Entry {
     let content = Some(ContentHash::of(text.as_bytes()));
@@ -27,8 +30,9 @@ fn catalog() -> Vec<Entry> {
 fn published(collection: &Collection) -> Result<(Segment, Arc<Snapshot>), Box<dyn std::error::Error>> {
     let first = segment(collection, &["# One\nalpha", "# Two\nbeta"])?;
     let id = collection.fresh();
-    collection.files().place(&catalog_name(id), &encode(&catalog()))?;
-    let manifest = Manifest { segments: vec![first.clone()], catalogs: vec![id], ..Manifest::default() };
+    let imprint = collection.files().place(&catalog_name(id), &encode(&catalog()))?;
+    let catalogs = vec![Layered { id, imprint }];
+    let manifest = Manifest { segments: vec![first.clone()], catalogs, ..Manifest::default() };
     Ok((first, collection.turn().publish(manifest)?))
 }
 
@@ -82,9 +86,10 @@ fn a_later_state_keeps_what_readers_hold_and_a_restart_sweeps_the_rest() -> Test
     let mut dead = RowSet::empty(first.rows);
     dead.insert(1);
     let orphan = collection.fresh();
-    collection.files().place(&lex_name(orphan), b"being written")?;
-    collection.files().place(&dead_name(first.id, 7), &packed(&[Tagged { tag: "rows", bytes: &dead.encode() }]))?;
-    let segments = vec![Segment { dead: Some(7), ..first }, second];
+    collection.files().place(&lex_name(orphan), &raw(b"being written"))?;
+    let rows = packed(&[Tagged { tag: "rows", bytes: &dead.encode() }]);
+    let imprint = collection.files().place(&dead_name(first.id, 7), &rows)?;
+    let segments = vec![Segment { dead: Some(Buried { version: 7, imprint }), ..first }, second];
     let next = collection.turn().publish(Manifest { segments, ..old.manifest().clone() })?;
     assert_eq!((next.manifest().number, next.parts().len()), (2, 2));
     let parts: Vec<u32> = next.parts().iter().map(|part| part.dead.count()).collect();
@@ -114,10 +119,14 @@ fn a_state_with_a_damaged_or_mismatched_file_is_refused() -> Tested {
     let first = segment(&collection, &["alpha"])?;
     let published = collection.turn().publish(Manifest { segments: vec![first.clone()], ..Manifest::default() })?;
     let mismatched = RowSet::empty(first.rows + 1).encode();
-    collection.files().place(&dead_name(first.id, 1), &packed(&[Tagged { tag: "rows", bytes: &mismatched }]))?;
-    collection.files().place(&dead_name(first.id, 2), &packed(&[Tagged { tag: "rows", bytes: &[9] }]))?;
-    for version in [1, 2, 3] {
-        let segments = vec![Segment { dead: Some(version), ..first.clone() }];
+    let files = collection.files();
+    let placed = [
+        files.place(&dead_name(first.id, 1), &packed(&[Tagged { tag: "rows", bytes: &mismatched }]))?,
+        files.place(&dead_name(first.id, 2), &packed(&[Tagged { tag: "rows", bytes: &[9] }]))?,
+        Imprint::default(),
+    ];
+    for (version, imprint) in (1..).zip(placed) {
+        let segments = vec![Segment { dead: Some(Buried { version, imprint }), ..first.clone() }];
         let refused = collection.turn().publish(Manifest { segments, ..published.manifest().clone() });
         let path = Path::new(FOLDER).join(dead_name(first.id, version));
         let expected = if version == 3 { Failure::Missing(path) } else { Failure::Damaged(path) };
@@ -162,8 +171,8 @@ fn files_placed_and_not_published_are_discarded_only_when_named() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;
     let (name, other) = (lex_name(40), lex_name(41));
-    collection.files().place(&name, b"one")?;
-    collection.files().place(&other, b"two")?;
+    collection.files().place(&name, &raw(b"one"))?;
+    collection.files().place(&other, &raw(b"two"))?;
     collection.files().discard(&[name.clone(), lex_name(99)])?;
     let left = listed(&rig, "seg")?;
     assert_eq!(left, [other.trim_start_matches("seg/")]);
@@ -172,5 +181,84 @@ fn files_placed_and_not_published_are_discarded_only_when_named() -> Tested {
     assert_eq!(collection.turn().snapshot().manifest(), collection.snapshot().manifest());
     collection.files().sweep()?;
     assert_eq!(listed(&rig, "seg")?, left);
+    Ok(())
+}
+
+#[test]
+fn a_file_swapped_for_another_segments_file_of_its_kind_is_refused_as_damaged() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let (one, other) = (segment(&collection, &["alpha"])?, segment(&collection, &["beta"])?);
+    collection.turn().publish(Manifest { segments: vec![one.clone(), other.clone()], ..Manifest::default() })?;
+    drop(collection);
+    for path in [text_path, lex_path] {
+        let (kept, taken) = (path(one.id), path(other.id));
+        let before = rig.io().whole(&kept)?;
+        rig.files.remove(&kept)?;
+        rig.files.write(&kept, &rig.io().whole(&taken)?)?;
+        assert_eq!(rig.collection().err(), Some(Failure::Damaged(kept.clone())));
+        rig.files.remove(&kept)?;
+        rig.files.write(&kept, &before)?;
+    }
+    assert_eq!(rig.collection()?.snapshot().parts().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_vector_or_dead_rows_file_swapped_for_another_segments_is_refused_as_damaged() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let files = collection.files();
+    let mut segments = vec![segment(&collection, &["alpha"])?, segment(&collection, &["beta"])?];
+    for (segment, value) in segments.iter_mut().zip([1.0_f32, -1.0]) {
+        let mut dead = RowSet::empty(segment.rows);
+        if value > 0.0 {
+            dead.insert(0);
+        }
+        let rows = packed(&[Tagged { tag: "rows", bytes: &dead.encode() }]);
+        let buried = files.place(&dead_name(segment.id, 5), &rows)?;
+        segment.dead = Some(Buried { version: 5, imprint: buried });
+        let attached = files.place(&vector_name(segment.id, 6), &vectored(0, 8, &[vec![value; 8]]))?;
+        segment.parts.push(Attached { id: 6, first: 0, rows: 1, imprint: attached });
+    }
+    let ids: Vec<u64> = segments.iter().map(|segment| segment.id).collect();
+    collection.turn().publish(Manifest { segments, ..Manifest::default() })?;
+    drop(collection);
+    let [one, other] = ids.as_slice() else { return Err("two segments".into()) };
+    let folder = Path::new(FOLDER);
+    for name in [|id: u64| dead_name(id, 5), |id: u64| vector_name(id, 6)] {
+        let (kept, taken) = (folder.join(name(*one)), folder.join(name(*other)));
+        let before = rig.io().whole(&kept)?;
+        rig.files.remove(&kept)?;
+        rig.files.write(&kept, &rig.io().whole(&taken)?)?;
+        assert_eq!(rig.collection().err(), Some(Failure::Damaged(kept.clone())));
+        rig.files.remove(&kept)?;
+        rig.files.write(&kept, &before)?;
+    }
+    assert_eq!(rig.collection()?.snapshot().parts().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_manifest_that_names_a_file_by_another_length_or_checksum_is_refused() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let first = segment(&collection, &["alpha"])?;
+    let published = collection.turn().publish(Manifest { segments: vec![first.clone()], ..Manifest::default() })?;
+    let longer = Imprint { length: first.text.length.saturating_add(1), ..first.text };
+    let other = Imprint { identity: first.lex.identity ^ 1, ..first.lex };
+    let cases = [
+        (Segment { text: longer, ..first.clone() }, text_path(first.id)),
+        (Segment { lex: other, ..first.clone() }, lex_path(first.id)),
+    ];
+    for (segment, path) in cases {
+        let refused = collection.turn().publish(Manifest { segments: vec![segment], ..published.manifest().clone() });
+        assert_eq!(refused.err(), Some(Failure::Damaged(path)));
+    }
+    assert_eq!(collection.snapshot().manifest().number, 1);
+    assert_eq!(
+        (first.text.length, first.lex.length),
+        (rig.files.length(&text_path(first.id))?, rig.files.length(&lex_path(first.id))?)
+    );
     Ok(())
 }

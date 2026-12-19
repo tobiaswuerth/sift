@@ -3,10 +3,10 @@ use sift_core::hash::ContentHash;
 use sift_core::num::thin;
 use sift_core::text::Converted;
 use sift_store::failure::Failure;
-use sift_store::manifest::{lex_name, text_name};
+use sift_store::manifest::{Segment, lex_name, text_name};
 
 use crate::collection::Collection;
-use crate::lex::{LexWriter, Row, Weighted, write_lex};
+use crate::lex::{LexWriter, RULES, Row, Weighted, write_lex};
 use crate::rows::Place;
 use crate::text::TextWriter;
 
@@ -26,11 +26,10 @@ pub struct Derived {
 pub(crate) const TEXT_SPOOLS: [&str; 4] = ["contents", "frame-index", "marks", "fields"];
 pub(crate) const LEX_SPOOLS: [&str; 2] = ["heads", "terms"];
 
-pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<u32, Failure> {
-    let deadline = collection.patient().deadline;
+pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<Segment, Failure> {
+    let (deadline, files) = (collection.patient().deadline, collection.files());
     let (text, lex) = (text_name(id), lex_name(id));
-    let mut texts =
-        TextWriter::begin(collection.files().draft(&text)?, collection.files().spools(&text, TEXT_SPOOLS), deadline)?;
+    let mut texts = TextWriter::begin(files.draft(&text)?, files.spools(&text, TEXT_SPOOLS), deadline)?;
     let mut rows = Vec::new();
     let mut hashes = Vec::with_capacity(drafts.len());
     for draft in drafts {
@@ -45,13 +44,10 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<u
     for (hash, content) in &hashes {
         ordered.entry(hash.bytes(), *content)?;
     }
-    ordered.finish()?;
-    collection.files().promote(&text)?;
-    let count = thin(rows.len());
-    write_lex(
-        LexWriter::begin(collection.files().draft(&lex)?, collection.files().spools(&lex, LEX_SPOOLS), deadline)?,
-        rows,
-    )?;
-    collection.files().promote(&lex)?;
-    Ok(count)
+    let mut segment = Segment { id, rows: thin(rows.len()), rules: RULES, ..Segment::default() };
+    segment.text = ordered.finish()?;
+    files.promote(&text)?;
+    segment.lex = write_lex(LexWriter::begin(files.draft(&lex)?, files.spools(&lex, LEX_SPOOLS), deadline)?, rows)?;
+    files.promote(&lex)?;
+    Ok(segment)
 }

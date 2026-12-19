@@ -2,20 +2,37 @@ use sift_core::hash::{ContentHash, checksum};
 use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 
+use crate::container::Imprint;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Attached {
     pub id: u64,
     pub first: u32,
     pub rows: u32,
+    pub imprint: Imprint,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Buried {
+    pub version: u64,
+    pub imprint: Imprint,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Segment {
     pub id: u64,
     pub rows: u32,
-    pub dead: Option<u64>,
+    pub text: Imprint,
+    pub lex: Imprint,
+    pub dead: Option<Buried>,
     pub parts: Vec<Attached>,
     pub rules: u64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Layered {
+    pub id: u64,
+    pub imprint: Imprint,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -25,12 +42,58 @@ pub struct Manifest {
     pub next: u64,
     pub encoder: Option<ContentHash>,
     pub segments: Vec<Segment>,
-    pub catalogs: Vec<u64>,
+    pub catalogs: Vec<Layered>,
     pub documents: u64,
     pub format: u64,
 }
 
-pub const FORMAT: u64 = 2;
+pub const FORMAT: u64 = 3;
+
+fn imprint(writer: &mut Writer, imprint: Imprint) {
+    writer.number(imprint.length);
+    writer.long(imprint.identity);
+}
+
+fn imprinted(reader: &mut Reader<'_>) -> Result<Imprint, Damaged> {
+    Ok(Imprint { length: reader.number()?, identity: reader.long()? })
+}
+
+fn segment(writer: &mut Writer, segment: &Segment) {
+    writer.number(segment.id);
+    writer.number(u64::from(segment.rows));
+    imprint(writer, segment.text);
+    imprint(writer, segment.lex);
+    match segment.dead {
+        Some(buried) => {
+            writer.number(buried.version.saturating_add(1));
+            imprint(writer, buried.imprint);
+        }
+        None => writer.number(0),
+    }
+    writer.number(wide(segment.parts.len()));
+    for part in &segment.parts {
+        writer.number(part.id);
+        writer.number(u64::from(part.first));
+        writer.number(u64::from(part.rows));
+        imprint(writer, part.imprint);
+    }
+    writer.number(segment.rules);
+}
+
+fn segmented(reader: &mut Reader<'_>) -> Result<Segment, Damaged> {
+    let (id, rows) = (reader.number()?, reader.small()?);
+    let (text, lex) = (imprinted(reader)?, imprinted(reader)?);
+    let dead = match reader.number()?.checked_sub(1) {
+        Some(version) => Some(Buried { version, imprint: imprinted(reader)? }),
+        None => None,
+    };
+    let mut parts = Vec::new();
+    for _ in 0..reader.number()? {
+        let (part, first, held) = (reader.number()?, reader.small()?, reader.small()?);
+        parts.push(Attached { id: part, first, rows: held, imprint: imprinted(reader)? });
+    }
+    Ok(Segment { id, rows, text, lex, dead, parts, rules: reader.number()? })
+}
 
 impl Manifest {
     #[must_use]
@@ -43,21 +106,11 @@ impl Manifest {
         writer.number(self.next);
         writer.bytes(self.encoder.as_ref().map_or(&[][..], |encoder| encoder.bytes().as_slice()));
         writer.number(wide(self.segments.len()));
-        for segment in &self.segments {
-            writer.number(segment.id);
-            writer.number(u64::from(segment.rows));
-            writer.number(segment.dead.map_or(0, |version| version.saturating_add(1)));
-            writer.number(wide(segment.parts.len()));
-            for part in &segment.parts {
-                writer.number(part.id);
-                writer.number(u64::from(part.first));
-                writer.number(u64::from(part.rows));
-            }
-            writer.number(segment.rules);
-        }
+        self.segments.iter().for_each(|held| segment(&mut writer, held));
         writer.number(wide(self.catalogs.len()));
-        for catalog in &self.catalogs {
-            writer.number(*catalog);
+        for layer in &self.catalogs {
+            writer.number(layer.id);
+            imprint(&mut writer, layer.imprint);
         }
         writer.number(self.documents);
         let mut bytes = writer.finish();
@@ -71,31 +124,27 @@ impl Manifest {
             return Err(Damaged);
         }
         let mut reader = Reader::new(body);
-        if body.first() != Some(&0) {
-            let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
-            return Ok(Self { number, source, next, ..Self::default() });
-        }
-        let format = reader.byte().and_then(|_| reader.number())?;
+        let format = if body.first() == Some(&0) { reader.byte().and_then(|_| reader.number())? } else { 0 };
         let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
+        let head = Self { number, source, next, format, ..Self::default() };
+        if format == FORMAT { head.filled(&mut reader) } else { Ok(head) }
+    }
+
+    fn filled(self, reader: &mut Reader<'_>) -> Result<Self, Damaged> {
         let encoder = match reader.bytes()? {
             [] => None,
             held => Some(content(held)?),
         };
         let mut segments = Vec::new();
         for _ in 0..reader.number()? {
-            let (id, rows, dead) = (reader.number()?, reader.small()?, reader.number()?);
-            let mut parts = Vec::new();
-            for _ in 0..reader.number()? {
-                parts.push(Attached { id: reader.number()?, first: reader.small()?, rows: reader.small()? });
-            }
-            segments.push(Segment { id, rows, dead: dead.checked_sub(1), parts, rules: reader.number()? });
+            segments.push(segmented(reader)?);
         }
         let mut catalogs = Vec::new();
         for _ in 0..reader.number()? {
-            catalogs.push(reader.number()?);
+            catalogs.push(Layered { id: reader.number()?, imprint: imprinted(reader)? });
         }
         let documents = reader.number()?;
-        let manifest = Self { number, source, next, encoder, segments, catalogs, documents, format };
+        let manifest = Self { encoder, segments, catalogs, documents, ..self };
         if reader.is_empty() { Ok(manifest) } else { Err(Damaged) }
     }
 
@@ -105,10 +154,10 @@ impl Manifest {
         for segment in &self.segments {
             names.push(text_name(segment.id));
             names.push(lex_name(segment.id));
-            names.extend(segment.dead.map(|version| dead_name(segment.id, version)));
+            names.extend(segment.dead.map(|buried| dead_name(segment.id, buried.version)));
             names.extend(segment.parts.iter().map(|part| vector_name(segment.id, part.id)));
         }
-        names.extend(self.catalogs.iter().map(|id| catalog_name(*id)));
+        names.extend(self.catalogs.iter().map(|layer| catalog_name(layer.id)));
         names
     }
 }

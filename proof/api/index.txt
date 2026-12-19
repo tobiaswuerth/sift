@@ -24,7 +24,7 @@ crate::collection::Collection::turn fn turn (& self) -> Turn < '_ >
 crate::collection::Filing struct < 'a >
 crate::collection::Filing::discard fn discard (& self , names : & [String]) -> Result < () , Failure >
 crate::collection::Filing::draft fn draft (& self , name : & str) -> Result < Box < dyn Draft > , Failure >
-crate::collection::Filing::place fn place (& self , name : & str , bytes : & [u8]) -> Result < () , Failure >
+crate::collection::Filing::place fn place (& self , name : & str , packed : & Packed) -> Result < Imprint , Failure >
 crate::collection::Filing::promote fn promote (& self , name : & str) -> Result < () , Failure >
 crate::collection::Filing::spools fn spools < const N : usize > (& self , name : & str , tags : [& str ; N]) -> [Spool < 'a > ; N]
 crate::collection::Filing::sweep fn sweep (& self) -> Result < () , Failure >
@@ -51,19 +51,18 @@ crate::lex::Row.terms field Vec < Weighted >
 crate::lex::Weighted struct
 crate::lex::Weighted.impact field u8
 crate::lex::Weighted.text field String
-crate::lex::write_lex fn write_lex (mut writer : LexWriter < '_ > , rows : Vec < Row >) -> Result < () , Failure >
+crate::lex::write_lex fn write_lex (mut writer : LexWriter < '_ > , rows : Vec < Row >) -> Result < Imprint , Failure >
 crate::merge mod
 crate::merge::Kept struct
 crate::merge::Kept::row fn row (& self , row : u32) -> Option < u32 >
 crate::merge::Merged struct
 crate::merge::Merged.contents field u32
-crate::merge::Merged.encoded field bool
 crate::merge::Merged.kept field Vec < Kept >
-crate::merge::Merged.rows field u32
+crate::merge::Merged.segment field Segment
 crate::merge::Target struct
 crate::merge::Target.segment field u64
 crate::merge::Target.vectors field u64
-crate::merge::join fn join (collection : & Collection , part : & Part , name : & str , span : Extent) -> Result < () , Failure >
+crate::merge::join fn join (collection : & Collection , part : & Part , name : & str , span : Extent) -> Result < Imprint , Failure >
 crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target) -> Result < Merged , Failure >
 crate::rows mod
 crate::rows::Keyed struct
@@ -107,7 +106,7 @@ crate::segment::Derived.converted field Converted
 crate::segment::Derived.cuts field Vec < Cut >
 crate::segment::Derived.fields field Vec < FieldValue >
 crate::segment::Derived.hash field ContentHash
-crate::segment::built fn built (collection : & Collection , id : u64 , drafts : Vec < Derived >) -> Result < u32 , Failure >
+crate::segment::built fn built (collection : & Collection , id : u64 , drafts : Vec < Derived >) -> Result < Segment , Failure >
 crate::snapshot mod
 crate::snapshot::Opened struct
 crate::snapshot::Opened.id field u64
@@ -116,11 +115,11 @@ crate::snapshot::Opened.texts field Texts
 crate::snapshot::Opened.words field Words
 crate::snapshot::Opened::passages fn passages (& self , io : Io < '_ > , places : & [Place]) -> Result < Vec < String > , Failure >
 crate::snapshot::Part struct
+crate::snapshot::Part.buried field Option < Buried >
 crate::snapshot::Part.dead field Arc < RowSet >
 crate::snapshot::Part.opened field Arc < Opened >
 crate::snapshot::Part.rules field u64
 crate::snapshot::Part.vectors field Vec < Arc < Vectors > >
-crate::snapshot::Part.version field Option < u64 >
 crate::snapshot::Part::holding fn holding (& self , vectors : Vec < Arc < Vectors > >) -> Self
 crate::snapshot::Seat struct
 crate::snapshot::Seat.content field u32
@@ -141,7 +140,7 @@ crate::sorted::Numbered.key field [u8 ; N]
 crate::sorted::Numbered.number field u32
 crate::sorted::Ordered struct
 crate::sorted::Ordered::entry fn entry < const N : usize > (& mut self , key : & [u8 ; N] , number : u32) -> Result < () , Failure >
-crate::sorted::Ordered::finish fn finish (mut self) -> Result < () , Failure >
+crate::sorted::Ordered::finish fn finish (mut self) -> Result < Imprint , Failure >
 crate::sorted::Sorted struct < const N : usize >
 crate::sorted::Sorted::at fn at (& self , io : Io < '_ > , places : Range < u32 >) -> Result < Vec < Numbered < N > > , Failure >
 crate::sorted::Sorted::count const fn count (& self) -> u32
@@ -211,7 +210,7 @@ crate::vectors::Vectors::width const fn width (& self) -> u32
 crate::vectors::alike fn alike (query : & [f32] , code : & [i8]) -> f32
 crate::vectors::bits fn bits (vector : & [f32]) -> Vec < u8 >
 crate::vectors::code fn code (vector : & [f32]) -> Vec < i8 >
-crate::vectors::coded fn coded (span : Extent , signs : & [u8] , codes : & [u8]) -> Vec < u8 >
+crate::vectors::coded fn coded (span : Extent , signs : & [u8] , codes : & [u8]) -> Packed
 crate::vectors::head fn head (span : Extent) -> Vec < u8 >
 crate::words mod
 crate::words::InRange struct

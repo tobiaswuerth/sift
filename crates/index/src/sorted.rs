@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use sift_core::held::locked;
 use sift_core::num::{at, thin, wide};
 use sift_core::wire::{Damaged, Writer};
-use sift_store::container::{Container, Packer};
+use sift_store::container::{Container, Imprint, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::sieve::{Probe, Sieve, Sifting};
@@ -62,7 +62,7 @@ impl Ordered {
         self.packer.write(&number.to_le_bytes())
     }
 
-    pub fn finish(mut self) -> Result<(), Failure> {
+    pub fn finish(mut self) -> Result<Imprint, Failure> {
         let last =
             [(self.tags.heads, self.heads.finish()), (self.tags.sieve, self.sifting.finish()), ("counts", self.counts)];
         for (tag, bytes) in last {

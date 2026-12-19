@@ -2,7 +2,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 
-use crate::container::{Tagged, packed};
+use crate::container::{Packed, Tagged, packed};
 use crate::manifest::content;
 use crate::sieve::Sieve;
 
@@ -49,7 +49,7 @@ pub struct Entry {
 }
 
 #[must_use]
-pub fn encode(entries: &[Entry]) -> Vec<u8> {
+pub fn encode(entries: &[Entry]) -> Packed {
     let (mut rows, mut blocks, mut pairs) = (Writer::default(), Writer::default(), Vec::new());
     blocks.number(wide(entries.len().div_ceil(PATHS_BLOCK)));
     for (number, group) in entries.chunks(PATHS_BLOCK).enumerate() {

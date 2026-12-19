@@ -8,12 +8,13 @@ use sift_core::time::Deadline;
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
 use sift_store::catalog::{self, Catalog, Entry, State};
-use sift_store::container::{Container, Tagged, packed};
+use sift_store::container::{Container, Imprint, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
-use sift_store::manifest::{Manifest, catalog_name};
+use sift_store::manifest::{FORMAT, Layered, Manifest, catalog_name};
 use sift_store::publish::{newest, publish};
 use sift_testkit::clock::Still;
+use sift_testkit::imprints::layers;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
 
@@ -108,7 +109,7 @@ fn contents() -> Vec<Vec<u8>> {
 fn container_bytes() -> Vec<u8> {
     let held = contents();
     let sections: Vec<Tagged<'_>> = TAGS.iter().zip(&held).map(|(tag, bytes)| Tagged { tag, bytes }).collect();
-    packed(&sections)
+    packed(&sections).bytes
 }
 
 fn sections_of(bytes: &[u8]) -> Result<Vec<Vec<u8>>, Failure> {
@@ -153,7 +154,7 @@ fn observed(bytes: &[u8]) -> Result<Observed, Failure> {
     let (files, cache, deadline) = rig();
     files.write(&Path::new(FOLDER).join(catalog_name(1)), bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
-    let catalog = Catalog::open(io, Path::new(FOLDER), &[1], &Catalog::default())?;
+    let catalog = Catalog::open(io, Path::new(FOLDER), &layers(io, Path::new(FOLDER), &[1])?, &Catalog::default())?;
     let found =
         (0..PATHS.saturating_add(2)).map(|number| catalog.get(io, &path_of(number))).collect::<Result<_, _>>()?;
     let mut scanned = Vec::new();
@@ -176,7 +177,7 @@ fn damaged<T: PartialEq>(outcome: &Result<T, Failure>, pristine: &T) -> bool {
 fn catalog_sections() -> Result<Vec<Vec<u8>>, Failure> {
     let (files, cache, deadline) = rig();
     let path = Path::new("catalog");
-    files.write(path, &catalog::encode(&entries()))?;
+    files.write(path, &catalog::encode(&entries()).bytes)?;
     let io = Io { files: &files, cache: &cache, deadline };
     let container = Container::open(io, path)?;
     CATALOG_TAGS.iter().map(|tag| container.whole(io, tag)).collect()
@@ -188,12 +189,14 @@ fn forged_catalog(random: &mut Seeded, sections: &[Vec<u8>]) -> Vec<u8> {
         .map(|section| if random.below(3) == 0 { mutated(random, section) } else { section.clone() })
         .collect();
     let listed: Vec<Tagged<'_>> = CATALOG_TAGS.iter().zip(&changed).map(|(tag, bytes)| Tagged { tag, bytes }).collect();
-    packed(&listed)
+    packed(&listed).bytes
 }
 
 fn manifest(number: u64, random: &mut Seeded) -> Manifest {
-    let catalogs = (0..random.below(3)).map(|_| random.below(1_000).saturating_add(10)).collect();
-    Manifest { number, source: random.words(2), next: random.draw(), catalogs, ..Manifest::default() }
+    let catalogs = (0..random.below(3))
+        .map(|_| Layered { id: random.below(1_000).saturating_add(10), imprint: Imprint::default() })
+        .collect();
+    Manifest { number, source: random.words(2), next: random.draw(), catalogs, format: FORMAT, ..Manifest::default() }
 }
 
 fn stored(files: &Memory, folder: &Path, manifest: &Manifest) -> Tested {
@@ -207,7 +210,7 @@ fn hostile_store_files_are_refused_as_damaged() -> Tested {
     let mut violations = Vec::new();
     let pristine = container_bytes();
     let held = contents();
-    let catalog = catalog::encode(&entries());
+    let catalog = catalog::encode(&entries()).bytes;
     let expected = observed(&catalog)?;
     let sections = catalog_sections()?;
     for round in 0..ROUNDS {
@@ -261,7 +264,7 @@ fn a_manifest_that_names_catalog_files_which_are_missing_is_refused() -> Tested 
         stored(&files, folder, &named)?;
         let opened =
             Catalog::open(io, folder, &named.catalogs, &Catalog::default()).map(|opened| opened.layers().len());
-        let first = named.catalogs.first().map(|id| Failure::Missing(folder.join(catalog_name(*id))));
+        let first = named.catalogs.first().map(|layer| Failure::Missing(folder.join(catalog_name(layer.id))));
         if opened.err() != first {
             violations.push(format!("manifest naming {:?}, round {round}", named.catalogs));
         }

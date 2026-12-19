@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use sift_core::num::thin;
 use sift_core::time::Deadline;
 use sift_core::wire::Writer;
-use sift_store::container::Packer;
+use sift_store::container::{Imprint, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Draft;
 use sift_store::spool::Spool;
@@ -27,7 +27,7 @@ pub struct Row {
     pub terms: Vec<Weighted>,
 }
 
-pub fn write_lex(mut writer: LexWriter<'_>, rows: Vec<Row>) -> Result<(), Failure> {
+pub fn write_lex(mut writer: LexWriter<'_>, rows: Vec<Row>) -> Result<Imprint, Failure> {
     let mut lists: HashMap<String, Vec<(u32, u8)>> = HashMap::new();
     let mut keys = Vec::with_capacity(rows.len());
     for (number, row) in rows.into_iter().enumerate() {

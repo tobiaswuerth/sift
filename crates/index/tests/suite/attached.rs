@@ -16,8 +16,8 @@ fn attach(kit: &Kit) -> Result<Arc<Collection>, Box<dyn std::error::Error>> {
     for segment in &mut manifest.segments {
         let id = kit.collection.fresh();
         let rows = vec![vec![1.0_f32; 8]; usize::try_from(segment.rows)?];
-        kit.collection.files().place(&vector_name(segment.id, id), &vectored(0, WIDTH, &rows))?;
-        segment.parts.push(Attached { id, first: 0, rows: segment.rows });
+        let imprint = kit.collection.files().place(&vector_name(segment.id, id), &vectored(0, WIDTH, &rows))?;
+        segment.parts.push(Attached { id, first: 0, rows: segment.rows, imprint });
     }
     kit.collection.turn().publish(manifest)?;
     Ok(Arc::clone(&kit.collection))

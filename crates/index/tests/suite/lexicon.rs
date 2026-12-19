@@ -153,6 +153,7 @@ fn lex_file(counts: [u64; 2], rows: &[u8], terms: &[u8]) -> Vec<u8> {
         Tagged { tag: "row-heads", bytes: &[] },
         Tagged { tag: "term-heads", bytes: &[] },
     ])
+    .bytes
 }
 
 #[test]

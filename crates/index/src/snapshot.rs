@@ -10,7 +10,7 @@ use sift_store::catalog::Catalog;
 use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::manifest::{Manifest, Segment, dead_name, lex_name, text_name, vector_name};
+use sift_store::manifest::{Buried, Manifest, Segment, dead_name, lex_name, text_name, vector_name};
 
 use crate::rows::{Place, Rows};
 use crate::texts::Texts;
@@ -50,7 +50,7 @@ pub struct Part {
     pub dead: Arc<RowSet>,
     pub vectors: Vec<Arc<Vectors>>,
     pub rules: u64,
-    pub version: Option<u64>,
+    pub buried: Option<Buried>,
 }
 
 impl Part {
@@ -126,35 +126,47 @@ impl Snapshot {
 }
 
 fn part(io: Io<'_>, folder: &Path, segment: &Segment, known: Option<&Part>) -> Result<Part, Failure> {
-    let opened = if let Some(part) = known {
-        Arc::clone(&part.opened)
-    } else {
-        let words = Arc::new(Container::open(io, &folder.join(lex_name(segment.id)))?);
-        Arc::new(Opened {
-            id: segment.id,
-            texts: Texts::open(io, &folder.join(text_name(segment.id)))?,
-            rows: Rows::open(io, Arc::clone(&words))?,
-            words: Words::open(io, words)?,
-        })
+    let (text, lex) = (folder.join(text_name(segment.id)), folder.join(lex_name(segment.id)));
+    let opened = match known {
+        Some(part) => Arc::clone(&part.opened),
+        None => Arc::new(opened(io, segment.id, &text, &lex)?),
     };
+    segment.text.admit(opened.texts.container.imprint(), &text)?;
+    segment.lex.admit(opened.rows.container.imprint(), &lex)?;
     let dead = match (known, segment.dead) {
-        (Some(part), version) if part.version == version => Arc::clone(&part.dead),
-        (_, Some(version)) => Arc::new(dead(io, &folder.join(dead_name(segment.id, version)), segment.rows)?),
+        (Some(part), buried) if part.buried == buried => Arc::clone(&part.dead),
+        (_, Some(buried)) => {
+            Arc::new(dead(io, &folder.join(dead_name(segment.id, buried.version)), buried, segment.rows)?)
+        }
         (_, None) => Arc::new(RowSet::empty(segment.rows)),
     };
     let mut vectors = Vec::new();
     for attached in &segment.parts {
+        let path = folder.join(vector_name(segment.id, attached.id));
         let held = known.and_then(|part| part.vectors.iter().find(|candidate| candidate.id() == attached.id));
-        vectors.push(match held {
+        let file = match held {
             Some(held) => Arc::clone(held),
-            None => Arc::new(Vectors::open(io, &folder.join(vector_name(segment.id, attached.id)), attached.id)?),
-        });
+            None => Arc::new(Vectors::open(io, &path, attached.id)?),
+        };
+        attached.imprint.admit(file.container.imprint(), &path)?;
+        vectors.push(file);
     }
-    Ok(Part { opened, dead, vectors, rules: segment.rules, version: segment.dead })
+    Ok(Part { opened, dead, vectors, rules: segment.rules, buried: segment.dead })
 }
 
-fn dead(io: Io<'_>, path: &Path, rows: u32) -> Result<RowSet, Failure> {
+fn opened(io: Io<'_>, id: u64, text: &Path, lex: &Path) -> Result<Opened, Failure> {
+    let words = Arc::new(Container::open(io, lex)?);
+    Ok(Opened {
+        id,
+        texts: Texts::open(io, text)?,
+        rows: Rows::open(io, Arc::clone(&words))?,
+        words: Words::open(io, words)?,
+    })
+}
+
+fn dead(io: Io<'_>, path: &Path, buried: Buried, rows: u32) -> Result<RowSet, Failure> {
     let container = Container::open(io, path)?;
+    buried.imprint.admit(container.imprint(), path)?;
     let decoded = RowSet::decode(&container.whole(io, "rows")?).map_err(|Damaged| container.damaged())?;
     if decoded.rows() == rows { Ok(decoded) } else { Err(container.damaged()) }
 }

@@ -11,7 +11,7 @@ use sift_store::catalog::{self, Catalog, Entry, State};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::manifest::{Manifest, Segment, catalog_name, dead_name};
+use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
 use crate::run::Run;
 
@@ -115,8 +115,8 @@ impl<'a> Publishing<'a> {
         let collection = &self.run.collection;
         if !self.rows.is_empty() {
             let id = collection.fresh();
-            collection.files().place(&catalog_name(id), &catalog::encode(&self.rows))?;
-            manifest.catalogs.push(id);
+            let imprint = collection.files().place(&catalog_name(id), &catalog::encode(&self.rows))?;
+            manifest.catalogs.push(Layered { id, imprint });
         }
         Catalog::open(self.io, collection.folder(), &manifest.catalogs, self.before.catalog())
     }
@@ -172,11 +172,9 @@ impl<'a> Publishing<'a> {
             let unchanged = self.before.parts().get(at(number)).is_some_and(|part| *part.dead == rows);
             if let Some(segment) = manifest.segments.get_mut(at(number)).filter(|_| !unchanged) {
                 let version = collection.fresh();
-                collection.files().place(
-                    &dead_name(segment.id, version),
-                    &packed(&[Tagged { tag: "rows", bytes: &rows.encode() }]),
-                )?;
-                segment.dead = Some(version);
+                let rows = packed(&[Tagged { tag: "rows", bytes: &rows.encode() }]);
+                let imprint = collection.files().place(&dead_name(segment.id, version), &rows)?;
+                segment.dead = Some(Buried { version, imprint });
             }
         }
         Ok(())
@@ -189,8 +187,8 @@ impl<'a> Publishing<'a> {
             manifest.catalogs.truncate(from);
             if !entries.is_empty() {
                 let id = collection.fresh();
-                collection.files().place(&catalog_name(id), &catalog::encode(&entries))?;
-                manifest.catalogs.push(id);
+                let imprint = collection.files().place(&catalog_name(id), &catalog::encode(&entries))?;
+                manifest.catalogs.push(Layered { id, imprint });
             }
             catalog = Catalog::open(self.io, collection.folder(), &manifest.catalogs, &catalog)?;
         }

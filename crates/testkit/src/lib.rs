@@ -3,6 +3,7 @@ pub mod latch;
 pub mod encoder;
 pub mod ranker;
 pub mod memory;
+pub mod imprints;
 pub mod tree;
 pub mod kit;
 pub mod meaning;

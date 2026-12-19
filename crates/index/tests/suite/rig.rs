@@ -14,7 +14,7 @@ use sift_index::segment::{Derived, built};
 use sift_index::texts::Texts;
 use sift_index::words::Words;
 use sift_store::cache::Cache;
-use sift_store::container::{Container, Tagged, packed};
+use sift_store::container::{Container, Imprint, Packed, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{Segment, lex_name, text_name};
@@ -62,7 +62,8 @@ impl Rig {
     pub(crate) fn lexed(&self, path: &str, rows: Vec<Row>) -> Result<(), Failure> {
         let spool = |tag: &str| Spool::new(self.files.as_ref(), PathBuf::from(format!("{path}.{tag}")));
         let draft = self.files.create(Path::new(path))?;
-        write_lex(LexWriter::begin(draft, [spool("heads"), spool("terms")], self.io().deadline)?, rows)
+        write_lex(LexWriter::begin(draft, [spool("heads"), spool("terms")], self.io().deadline)?, rows)?;
+        Ok(())
     }
 
     pub(crate) fn opened(&self, path: &str) -> Result<(Rows, Words), Failure> {
@@ -77,7 +78,7 @@ impl Rig {
 
     pub(crate) fn written(&self, path: &str, sections: &[(String, Vec<u8>)]) -> Result<(), Failure> {
         let borrowed: Vec<Tagged<'_>> = sections.iter().map(|(tag, bytes)| Tagged { tag, bytes }).collect();
-        self.files.write(Path::new(path), &packed(&borrowed))
+        self.files.write(Path::new(path), &packed(&borrowed).bytes)
     }
 
     pub(crate) fn texts(&self, id: u64) -> Result<Texts, Failure> {
@@ -98,7 +99,9 @@ pub(crate) fn derive(text: &str) -> Derived {
 }
 
 pub(crate) fn segment(collection: &Collection, texts: &[&str]) -> Result<Segment, Failure> {
-    let id = collection.fresh();
-    let rows = built(collection, id, texts.iter().map(|text| derive(text)).collect())?;
-    Ok(Segment { id, rows, ..Segment::default() })
+    built(collection, collection.fresh(), texts.iter().map(|text| derive(text)).collect())
+}
+
+pub(crate) fn raw(bytes: &[u8]) -> Packed {
+    Packed { bytes: bytes.to_vec(), imprint: Imprint::default() }
 }

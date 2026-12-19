@@ -24,6 +24,11 @@ bd63b0207607381299eb713ed8871b64 src/encoder.rs::component
 dd59d63d2712963a6ea22cc4851e1dca src/encoder.rs::spoken
 20c26813f9fc24e28260bd48d764465e src/encoder.rs::vector
 d0dbe00d8ea2a6f9ffd11a90444e12ac src/golden.rs::assert_golden
+4f83a253b1da2552b9ef9b7f797cef59 src/homes.rs::data
+b2c1d880e72f8b6f99e2445ec102e961 src/homes.rs::environment
+519e3da614a402fc18038651b6f89f6c src/homes.rs::sealed
+0efe6661e7b472d78d72c4e109072905 src/imprints.rs::imprint
+94f306fa0e7911167b561b5d64d8192d src/imprints.rs::layers
 d479c7360aeaecb14d1618f422a9b7d1 src/kit.rs::Kit::again
 27da846f5569a36beaf86098ba36dd9e src/kit.rs::Kit::found
 3096176aa1dfc1281608eeb478cab450 src/kit.rs::Kit::new
