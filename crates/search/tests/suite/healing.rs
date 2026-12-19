@@ -15,7 +15,7 @@ use sift_testkit::memory::Memory;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-fn two_segments() -> Result<Kit, Box<dyn std::error::Error>> {
+pub(crate) fn two_segments() -> Result<Kit, Box<dyn std::error::Error>> {
     let kit = Kit::new()?;
     kit.tree.put("old/zebra.md", "# Zebra\n\nstripes in the grass");
     kit.sync()?;
@@ -158,7 +158,7 @@ fn a_healing_sync_killed_at_any_write_is_finished_by_the_next() -> Tested {
     Ok(())
 }
 
-fn reopened(kit: &Kit) -> Result<Kit, Box<dyn std::error::Error>> {
+pub(crate) fn reopened(kit: &Kit) -> Result<Kit, Box<dyn std::error::Error>> {
     kit.again(&Arc::new(kit.files.faults.restarted()))
 }
 
@@ -207,38 +207,6 @@ fn a_read_that_meets_a_damaged_file_says_what_its_collection_lacks_and_reads_the
     assert_eq!(unknown.as_deref(), Some("no document `kit/old/absent.md` is held: take the pointer from a search hit"));
     open.sync()?;
     assert_eq!(open.read("kit/old/zebra.md:1-3", 100_000)?.at, "kit/old/zebra.md:1-3");
-    Ok(())
-}
-
-#[test]
-fn a_store_damaged_at_any_byte_is_whole_again_after_at_most_two_syncs() -> Tested {
-    let kit = two_segments()?;
-    kit.tree.put("old/zebra.md", "# Zebra\n\nstripes in the tall grass");
-    kit.tree.put("more/tern.md", "# Tern\n\nstripes of cloud over the pier");
-    let sound = reopened(&kit)?;
-    sound.sync()?;
-    let mut whole = sound.found("stripes")?;
-    whole.sort_unstable();
-    assert_eq!(whole.len(), 3);
-    let mut healed = 0_usize;
-    for path in kit.files.faults.paths() {
-        for place in 0..usize::try_from(kit.files.length(&path)?)? {
-            let files = Arc::new(kit.files.faults.restarted());
-            files.faults.damage(&path, place);
-            let Ok(hurt) = kit.again(&files) else { continue };
-            hurt.sync()?;
-            let first = hurt.search("stripes", 100_000)?;
-            healed += usize::from(first.partial.is_some());
-            if first.partial.is_some() {
-                hurt.sync()?;
-            }
-            let last = hurt.search("stripes", 100_000)?;
-            let mut found: Vec<String> = last.hits.into_iter().map(|hit| hit.at).collect();
-            found.sort_unstable();
-            assert_eq!((found, last.partial), (whole.clone(), None), "{} byte {place}", path.display());
-        }
-    }
-    assert!(healed > 0, "a search after the first sync met damage that the sync had not");
     Ok(())
 }
 

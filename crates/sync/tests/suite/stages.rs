@@ -178,10 +178,10 @@ fn a_record_line_over_64_mib_is_named_as_failed() -> Tested {
 #[test]
 fn a_record_line_longer_than_the_first_read_is_read_whole() -> Tested {
     let kit = Kit::new()?;
-    let long = "ab ".repeat(MIB + MIB / 2);
+    let padding = " ".repeat(4 * MIB + MIB / 2);
     kit.tree.put(
         "long.jsonl",
-        &format!("{{\"id\": \"x\", \"text\": \"{long}\"}}\n{{\"id\": \"y\", \"text\": \"short\"}}\n"),
+        &format!("{{\"id\": \"x\",{padding}\"text\": \"ab ab\"}}\n{{\"id\": \"y\", \"text\": \"short\"}}\n"),
     );
     let report = kit.sync()?;
     assert_eq!((report.added, report.failures), (2, 0));
