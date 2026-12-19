@@ -104,7 +104,7 @@ fn split(text: &str, base: usize, policy: Policy, atoms: &mut Vec<Atom>) {
         atoms.push(Atom { start: base, words, opens: false });
         return;
     }
-    for (offset, sentence) in words::sentences(text) {
+    for words::Sentence { offset, text: sentence } in words::sentences(text) {
         let counted = words::count(sentence);
         if counted <= policy.most {
             atoms.push(Atom { start: base + offset, words: counted, opens: false });

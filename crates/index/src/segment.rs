@@ -1,3 +1,4 @@
+use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::num::thin;
 use sift_core::text::Converted;
@@ -18,7 +19,7 @@ pub struct Cut {
 pub struct Derived {
     pub hash: ContentHash,
     pub converted: Converted,
-    pub fields: Vec<(String, String)>,
+    pub fields: Vec<FieldValue>,
     pub cuts: Vec<Cut>,
 }
 

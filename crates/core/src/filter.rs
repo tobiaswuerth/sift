@@ -98,6 +98,8 @@ fn shown(token: &Token) -> String {
     }
 }
 
+type Part = fn(&mut Lexed) -> Result<Filter, Unfiltered>;
+
 struct Lexed {
     list: Vec<Token>,
     at: usize,
@@ -118,20 +120,20 @@ impl Lexed {
         found
     }
 
-    fn any(&mut self) -> Result<Filter, Unfiltered> {
-        let mut any = vec![self.all()?];
-        while self.keyword("or") {
-            any.push(self.all()?);
+    fn joined(&mut self, word: &str, part: Part, whole: fn(Vec<Filter>) -> Filter) -> Result<Filter, Unfiltered> {
+        let mut parts = vec![part(self)?];
+        while self.keyword(word) {
+            parts.push(part(self)?);
         }
-        Ok(if any.len() == 1 { any.remove(0) } else { Filter::Any(any) })
+        Ok(if parts.len() == 1 { parts.remove(0) } else { whole(parts) })
+    }
+
+    fn any(&mut self) -> Result<Filter, Unfiltered> {
+        self.joined("or", Self::all, Filter::Any)
     }
 
     fn all(&mut self) -> Result<Filter, Unfiltered> {
-        let mut all = vec![self.not()?];
-        while self.keyword("and") {
-            all.push(self.not()?);
-        }
-        Ok(if all.len() == 1 { all.remove(0) } else { Filter::All(all) })
+        self.joined("and", Self::not, Filter::All)
     }
 
     fn deeper(&mut self) -> Result<(), Unfiltered> {

@@ -36,3 +36,19 @@ fn every_operator_together_leaves_only_the_words() -> Outcome {
     assert_eq!(plain("\"two words\" -skip pre* OR plain")?, "two words pre plain");
     Ok(())
 }
+
+#[test]
+fn only_a_single_whole_word_can_be_left_out() {
+    use sift_core::query::Refused;
+    let refused = |text: &str| parsed(text).map(|query| query.plain).err();
+    assert_eq!(refused("cats -dog*"), Some(Refused::Left("-dog*".to_owned())));
+    assert_eq!(refused("cats NOT dog*"), Some(Refused::Left("dog*".to_owned())));
+    assert_eq!(refused("cats -dog"), None);
+}
+
+#[test]
+fn a_prefix_needs_two_letters_before_its_star() {
+    use sift_core::query::Refused;
+    assert_eq!(parsed("ab*").map(|query| query.prefixes), Ok(vec!["ab".to_owned()]));
+    assert_eq!(parsed("a*").map(|query| query.prefixes), Err(Refused::Short("a*".to_owned())));
+}

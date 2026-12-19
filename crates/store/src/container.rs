@@ -28,7 +28,7 @@ fn footed(sections: &[Section]) -> Vec<u8> {
     for section in sections {
         footer.text(&section.tag);
         footer.number(section.length);
-        section.sums.iter().for_each(|sum| footer.fixed(*sum));
+        section.sums.iter().for_each(|sum| footer.long(*sum));
     }
     let mut end = footer.finish();
     let (length, sum) = (wide(end.len()), checksum(&end));
@@ -195,7 +195,7 @@ impl Container {
 
 fn tailed(tail: &[u8]) -> Result<(u64, u64), Damaged> {
     let mut reader = Reader::new(tail);
-    let (size, sum) = (reader.fixed()?, reader.fixed()?);
+    let (size, sum) = (reader.long()?, reader.long()?);
     if reader.raw(MAGIC.len())? == MAGIC { Ok((size, sum)) } else { Err(Damaged) }
 }
 
@@ -208,7 +208,7 @@ fn sections(footer: &[u8]) -> Result<Vec<Section>, Damaged> {
         let length = reader.number()?;
         let mut sums = Vec::new();
         for _ in 0..length.div_ceil(BLOCK) {
-            sums.push(reader.fixed()?);
+            sums.push(reader.long()?);
         }
         sections.push(Section { tag, offset, length, sums });
         offset = offset.checked_add(length).ok_or(Damaged)?;

@@ -1,5 +1,7 @@
 use crate::text::{Block, Converted, Kind};
 
+const MOST_LEVEL: usize = 6;
+
 #[must_use]
 pub fn plain(text: &str) -> Converted {
     let laid = Converted::laid(text);
@@ -112,7 +114,7 @@ impl Parser {
 fn heading(text: &str) -> Option<u8> {
     let marks = text.bytes().take_while(|byte| *byte == b'#').count();
     let rest = text.get(marks..).unwrap_or_default();
-    let level = u8::try_from(marks).ok().filter(|level| (1..=6).contains(level))?;
+    let level = (1..=MOST_LEVEL).zip(1_u8..).find_map(|(count, level)| (count == marks).then_some(level))?;
     (rest.is_empty() || rest.starts_with(' ')).then_some(level)
 }
 

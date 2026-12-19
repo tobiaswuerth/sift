@@ -75,7 +75,7 @@ impl RowSet {
         let mut writer = Writer::default();
         writer.number(u64::from(self.rows));
         for word in &self.words {
-            writer.fixed(*word);
+            writer.long(*word);
         }
         writer.finish()
     }
@@ -85,7 +85,7 @@ impl RowSet {
         let rows = reader.small()?;
         let mut words = Vec::new();
         for _ in 0..rows.div_ceil(64) {
-            words.push(reader.fixed()?);
+            words.push(reader.long()?);
         }
         let spare = words.last().map_or(0, |last| last.checked_shr(rows % 64).unwrap_or(0));
         let whole = rows % 64 == 0 || spare == 0;

@@ -1,3 +1,4 @@
+use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::text::{Converted, Kind};
@@ -37,12 +38,7 @@ impl<'a> TextWriter<'a> {
         self.count
     }
 
-    pub fn add(
-        &mut self,
-        hash: &ContentHash,
-        converted: &Converted,
-        fields: &[(String, String)],
-    ) -> Result<(), Failure> {
+    pub fn add(&mut self, hash: &ContentHash, converted: &Converted, fields: &[FieldValue]) -> Result<(), Failure> {
         self.enter(hash, converted.lines())?;
         self.count += 1;
         let mut line = 1;
@@ -74,9 +70,9 @@ impl<'a> TextWriter<'a> {
         }
         self.marks.append(&marks.finish())?;
         let mut held = Writer::default();
-        for (key, value) in fields {
-            held.text(key);
-            held.text(value);
+        for field in fields {
+            held.text(&field.name);
+            held.text(&field.value);
         }
         self.fields.append(&held.finish())
     }
@@ -100,8 +96,8 @@ impl<'a> TextWriter<'a> {
         row.raw(hash.bytes());
         row.raw(&lines.to_le_bytes());
         row.raw(&self.frames.to_le_bytes());
-        row.fixed(self.marks.written());
-        row.fixed(self.fields.written());
+        row.long(self.marks.written());
+        row.long(self.fields.written());
         self.contents.append(&row.finish())
     }
 

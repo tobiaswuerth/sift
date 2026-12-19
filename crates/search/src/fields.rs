@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
+use sift_core::fields::FieldValue;
 use sift_core::fields::{MARK, prefix};
 use sift_core::filter::Filter;
 use sift_index::snapshot::Snapshot;
@@ -68,9 +69,9 @@ pub fn holds(io: Io<'_>, snapshot: &Snapshot, key: &str) -> Result<bool, Failure
 }
 
 #[must_use]
-pub fn chosen(held: Vec<(String, String)>, names: &[String]) -> Vec<(String, String)> {
+pub fn chosen(held: Vec<FieldValue>, names: &[String]) -> Vec<FieldValue> {
     let wanted: Vec<String> = names.iter().map(|name| sift_core::words::folded(name.trim())).collect();
-    held.into_iter().filter(|(key, _)| wanted.contains(&sift_core::words::folded(key.trim()))).collect()
+    held.into_iter().filter(|field| wanted.contains(&sift_core::words::folded(field.name.trim()))).collect()
 }
 
 #[must_use]

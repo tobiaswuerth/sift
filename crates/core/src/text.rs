@@ -104,28 +104,35 @@ impl Converted {
     #[must_use]
     pub fn unders(&self, lines: &[u32]) -> Vec<Vec<&str>> {
         let headings = self.blocks.iter().filter_map(|block| match block.kind {
-            Kind::Heading(level) => Some((level, block.first_line, self.title(block))),
+            Kind::Heading(level) => Some(Heading { level, line: block.first_line, title: self.title(block) }),
             _ => None,
         });
         paths(headings, lines)
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Heading<'a> {
+    pub level: u8,
+    pub line: u32,
+    pub title: &'a str,
+}
+
 #[must_use]
-pub fn path<'a>(headings: impl Iterator<Item = (u8, u32, &'a str)>, line: u32) -> Vec<&'a str> {
+pub fn path<'a>(headings: impl Iterator<Item = Heading<'a>>, line: u32) -> Vec<&'a str> {
     paths(headings, &[line]).pop().unwrap_or_default()
 }
 
 #[must_use]
-pub fn paths<'a>(headings: impl Iterator<Item = (u8, u32, &'a str)>, lines: &[u32]) -> Vec<Vec<&'a str>> {
+pub fn paths<'a>(headings: impl Iterator<Item = Heading<'a>>, lines: &[u32]) -> Vec<Vec<&'a str>> {
     let mut order: Vec<(u32, usize)> = lines.iter().copied().zip(0..).collect();
     order.sort_unstable();
     let mut found = vec![Vec::new(); lines.len()];
     let (mut stack, mut headings): (Vec<(u8, &str)>, _) = (Vec::new(), headings.peekable());
     for (line, index) in order {
-        while let Some((level, _, title)) = headings.next_if(|(_, first, _)| *first <= line) {
-            stack.retain(|(above, _)| *above < level);
-            stack.push((level, title));
+        while let Some(heading) = headings.next_if(|heading| heading.line <= line) {
+            stack.retain(|(above, _)| *above < heading.level);
+            stack.push((heading.level, heading.title));
         }
         found.get_mut(index).into_iter().for_each(|path| *path = stack.iter().map(|(_, title)| *title).collect());
     }

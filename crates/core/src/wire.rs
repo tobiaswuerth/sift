@@ -31,7 +31,7 @@ impl Writer {
         self.bytes.push(low(value));
     }
 
-    pub fn fixed(&mut self, value: u64) {
+    pub fn long(&mut self, value: u64) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
@@ -104,7 +104,7 @@ impl<'a> Reader<'a> {
         u32::try_from(self.number()?).map_err(|_| Damaged)
     }
 
-    pub fn fixed(&mut self) -> Result<u64, Damaged> {
+    pub fn long(&mut self) -> Result<u64, Damaged> {
         let (first, rest) = self.rest.split_first_chunk::<8>().ok_or(Damaged)?;
         self.rest = rest;
         Ok(u64::from_le_bytes(*first))

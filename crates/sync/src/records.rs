@@ -1,13 +1,14 @@
 use std::fmt;
 
 use serde_json::{Map, Value};
+use sift_core::fields::FieldValue;
 use sift_core::fields::keep;
 
 pub struct Record {
     pub id: String,
     pub title: String,
     pub text: String,
-    pub fields: Vec<(String, String)>,
+    pub fields: Vec<FieldValue>,
 }
 
 const IDS: &[&str] = &["id", "_id"];
@@ -43,7 +44,7 @@ pub fn record(line: &[u8], number: u64) -> Result<Record, Unread> {
     Ok(Record { id, title, fields: scalars(fields, &text), text })
 }
 
-fn scalars(fields: &Map<String, Value>, text: &str) -> Vec<(String, String)> {
+fn scalars(fields: &Map<String, Value>, text: &str) -> Vec<FieldValue> {
     let mut found = Vec::new();
     for (key, value) in fields {
         let listed = match value {

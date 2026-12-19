@@ -12,6 +12,7 @@ mod spans;
 
 use std::sync::Arc;
 
+use sift_core::fields::FieldValue;
 use sift_core::filter::{Filter, filter};
 use sift_core::num::far;
 use sift_core::query::{MOST_TERMS, Query, parsed};
@@ -118,7 +119,7 @@ fn filled(asked: &Asked<'_>, turned: &[Turned<'_>], size: usize, request: &Reque
     Ok(answer)
 }
 
-fn shown_fields(span: &Span<'_>, io: Io<'_>, names: &[String]) -> Result<Vec<(String, String)>, Failure> {
+fn shown_fields(span: &Span<'_>, io: Io<'_>, names: &[String]) -> Result<Vec<FieldValue>, Failure> {
     let texts = &span.part.opened.texts;
     let content = if names.is_empty() { None } else { texts.content(io, span.content)? };
     Ok(content.map(|content| texts.fields(io, &content)).transpose()?.map_or_else(Vec::new, |held| chosen(held, names)))

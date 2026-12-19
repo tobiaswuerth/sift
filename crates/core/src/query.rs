@@ -97,29 +97,42 @@ fn words(query: &mut Query, text: &str) -> Result<(), Refused> {
     let mut negated = false;
     for token in text.split_whitespace().filter(|token| !matches!(*token, "OR" | "AND")) {
         let left = if std::mem::take(&mut negated) { Some(token) } else { token.strip_prefix('-') };
-        if token == "NOT" {
-            negated = true;
-        } else if let Some(word) = left.filter(|word| !word.is_empty()) {
-            query.unwanted.extend(terms(word).pop());
-        } else if let Some(stem) = token.strip_suffix('*') {
-            let prefix = folded(stem);
-            if prefix.chars().count() < LEAST_PREFIX || prefix.chars().any(|letter| !letter.is_alphanumeric()) {
-                return Err(Refused::Short(token.to_owned()));
-            }
-            if !query.prefixes.contains(&prefix) {
-                query.prefixes.push(prefix);
-            }
-            plain(query, stem);
-        } else {
-            let mut any = false;
-            for word in written(token) {
-                want(query, word);
-                any = true;
-            }
-            if any {
-                plain(query, token);
-            }
+        match left.filter(|word| !word.is_empty()) {
+            _ if token == "NOT" => negated = true,
+            Some(word) => leave_out(query, token, word)?,
+            None => look_for(query, token)?,
         }
+    }
+    Ok(())
+}
+
+fn leave_out(query: &mut Query, token: &str, word: &str) -> Result<(), Refused> {
+    if word.ends_with('*') {
+        return Err(Refused::Left(token.to_owned()));
+    }
+    query.unwanted.extend(terms(word).pop());
+    Ok(())
+}
+
+fn look_for(query: &mut Query, token: &str) -> Result<(), Refused> {
+    if let Some(stem) = token.strip_suffix('*') {
+        let prefix = folded(stem);
+        if prefix.chars().count() < LEAST_PREFIX || prefix.chars().any(|letter| !letter.is_alphanumeric()) {
+            return Err(Refused::Short(token.to_owned()));
+        }
+        if !query.prefixes.contains(&prefix) {
+            query.prefixes.push(prefix);
+        }
+        plain(query, stem);
+        return Ok(());
+    }
+    let mut any = false;
+    for word in written(token) {
+        want(query, word);
+        any = true;
+    }
+    if any {
+        plain(query, token);
     }
     Ok(())
 }

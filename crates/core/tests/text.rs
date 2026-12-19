@@ -63,7 +63,9 @@ fn markdown_is_split_into_headings_code_items_tables_and_paragraphs() {
     );
     assert_eq!(levels.unders(&[9]).concat(), ["one"]);
     assert_eq!(levels.unders(&[5]).concat(), ["", "two"]);
-    let nested = [(1, 1, "a"), (2, 2, "b"), (3, 3, "c"), (2, 4, "d"), (1, 9, "late")];
+    let heading = |level, line, title| sift_core::text::Heading { level, line, title };
+    let nested =
+        [heading(1, 1, "a"), heading(2, 2, "b"), heading(3, 3, "c"), heading(2, 4, "d"), heading(1, 9, "late")];
     assert_eq!(path(nested.into_iter(), 3), ["a", "b", "c"]);
     assert_eq!(path(nested.into_iter(), 4), ["a", "d"]);
 }
@@ -165,11 +167,11 @@ fn the_paths_of_many_lines_in_any_order_agree_with_each_line_alone() {
     };
     let titles: Vec<String> = (0..200).map(|number| format!("h{number}")).collect();
     let mut line = 0_u32;
-    let headings: Vec<(u8, u32, &str)> = titles
+    let headings: Vec<sift_core::text::Heading<'_>> = titles
         .iter()
         .map(|title| {
             line += u32::try_from(next(5)).unwrap_or(0) + 1;
-            (u8::try_from(next(4)).unwrap_or(0) + 1, line, title.as_str())
+            sift_core::text::Heading { level: u8::try_from(next(4)).unwrap_or(0) + 1, line, title: title.as_str() }
         })
         .collect();
     let lines: Vec<u32> = (0..300).map(|_| u32::try_from(next(u64::from(line) + 10)).unwrap_or(0)).collect();

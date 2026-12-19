@@ -2,9 +2,10 @@ use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
+use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::num::at;
-use sift_core::text::{Block, Kind, paths};
+use sift_core::text::{Block, Heading, Kind, paths};
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_store::container::Container;
 use sift_store::failure::Failure;
@@ -28,7 +29,7 @@ pub struct Frame {
 impl Frame {
     pub(crate) fn encoded(&self) -> Vec<u8> {
         let mut row = Writer::default();
-        row.fixed(self.bytes.start);
+        row.long(self.bytes.start);
         for value in [self.bytes.end - self.bytes.start, self.raw, u64::from(self.first_line), u64::from(self.lines)] {
             row.raw(&u32::try_from(value).unwrap_or(u32::MAX).to_le_bytes());
         }
@@ -120,13 +121,15 @@ impl Texts {
         Ok(marks)
     }
 
-    pub fn fields(&self, io: Io<'_>, content: &Content) -> Result<Vec<(String, String)>, Failure> {
+    pub fn fields(&self, io: Io<'_>, content: &Content) -> Result<Vec<FieldValue>, Failure> {
         let bytes = self.container.read(io, "fields", content.fields.clone())?;
         let mut reader = Reader::new(&bytes);
         let mut fields = Vec::new();
         while !reader.is_empty() {
-            let pair = reader.text().and_then(|key| Ok((key.to_owned(), reader.text()?.to_owned())));
-            fields.push(pair.map_err(|_| self.container.damaged())?);
+            let field = reader
+                .text()
+                .and_then(|name| Ok(FieldValue { name: name.to_owned(), value: reader.text()?.to_owned() }));
+            fields.push(field.map_err(|_| self.container.damaged())?);
         }
         Ok(fields)
     }
@@ -139,7 +142,7 @@ impl Texts {
         let content = self.content(io, content)?.ok_or_else(|| self.container.damaged())?;
         let marks = self.marks(io, &content)?;
         let headings = marks.iter().filter_map(|mark| match mark.block.kind {
-            Kind::Heading(level) => Some((level, mark.block.first_line, mark.title.as_str())),
+            Kind::Heading(level) => Some(Heading { level, line: mark.block.first_line, title: mark.title.as_str() }),
             _ => None,
         });
         let found = paths(headings, lines);

@@ -4,6 +4,12 @@ pub const MARK: char = '\u{1}';
 const MOST_FIELDS: usize = 64;
 const MOST_VALUE: usize = 200;
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FieldValue {
+    pub name: String,
+    pub value: String,
+}
+
 #[must_use]
 pub fn term(key: &str, value: &str) -> String {
     format!("{MARK}{}={}", folded(key.trim()), folded(value.trim()))
@@ -15,7 +21,7 @@ pub fn prefix(key: &str) -> String {
 }
 
 #[must_use]
-pub fn front(text: &str) -> Vec<(String, String)> {
+pub fn front(text: &str) -> Vec<FieldValue> {
     let mut lines = text.strip_prefix('\u{feff}').unwrap_or(text).lines();
     if lines.next().map(str::trim_end) != Some("---") {
         return Vec::new();
@@ -46,11 +52,11 @@ pub fn front(text: &str) -> Vec<(String, String)> {
     if closed { fields } else { Vec::new() }
 }
 
-pub fn keep(fields: &mut Vec<(String, String)>, key: &str, value: &str) {
+pub fn keep(fields: &mut Vec<FieldValue>, key: &str, value: &str) {
     let value = unquoted(value);
     let fits = !key.trim().is_empty() && !value.is_empty() && value.len() <= MOST_VALUE;
     if fits && fields.len() < MOST_FIELDS {
-        fields.push((key.trim().to_owned(), value));
+        fields.push(FieldValue { name: key.trim().to_owned(), value });
     }
 }
 

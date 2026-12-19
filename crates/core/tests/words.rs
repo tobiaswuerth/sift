@@ -24,7 +24,9 @@ fn a_word_with_inner_structure_is_kept_whole_and_by_its_parts() {
 fn words_sentences_and_word_starts_are_counted_as_the_text_holds_them() {
     assert_eq!(count("one two, three"), 3);
     assert_eq!(count(""), 0);
-    assert_eq!(sentences("One. Two three."), [(0, "One. "), (5, "Two three.")]);
+    let found: Vec<(usize, &str)> =
+        sentences("One. Two three.").iter().map(|sentence| (sentence.offset, sentence.text)).collect();
+    assert_eq!(found, [(0, "One. "), (5, "Two three.")]);
     assert_eq!(starts("ab  cd e"), [0, 4, 7]);
 }
 
@@ -68,7 +70,7 @@ fn a_query_ranks_its_words_and_leaves_out_what_a_minus_names() {
     assert_eq!(parsed("alpha OR beta -Gamma"), Ok(query(&["alpha", "beta"], &["gamma"], "alpha beta")));
     assert_eq!(parsed("word - -!"), Ok(query(&["word"], &[], "word")));
     assert_eq!(parsed("tunn* client").map(|found| found.plain), Ok("tunn client".to_owned()));
-    assert_eq!(parsed("-x* word").map(|found| found.unwanted), Ok(owned(&["x"])));
+    assert_eq!(parsed("-x* word").map(|found| found.unwanted), Err(sift_core::query::Refused::Left("-x*".to_owned())));
 }
 
 #[test]

@@ -24,7 +24,7 @@ fn what_a_writer_wrote_a_reader_reads_back() -> Tested {
         for number in numbers {
             writer.number(number);
         }
-        writer.fixed(numbers[0]);
+        writer.long(numbers[0]);
         writer.text(&text);
         writer.bytes(&[1, 2, 3]);
         writer.raw(&[4, 5]);
@@ -36,7 +36,7 @@ fn what_a_writer_wrote_a_reader_reads_back() -> Tested {
         for number in numbers {
             assert_eq!(reader.number()?, number);
         }
-        assert_eq!(reader.fixed()?, numbers[0]);
+        assert_eq!(reader.long()?, numbers[0]);
         assert_eq!(reader.text()?, text);
         assert_eq!(reader.bytes()?, [1, 2, 3]);
         assert!(!reader.is_empty());
@@ -56,7 +56,7 @@ fn bytes_that_end_early_or_overflow_are_damaged() {
     assert_eq!(Reader::new(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01]).number(), Ok(u64::MAX));
     assert_eq!(Reader::new(&[0xff, 0xff, 0xff, 0xff, 0x0f]).small(), Ok(u32::MAX));
     assert_eq!(Reader::new(&[0xff, 0xff, 0xff, 0xff, 0x1f]).small(), Err(Damaged));
-    assert_eq!(Reader::new(&[1, 2, 3]).fixed(), Err(Damaged));
+    assert_eq!(Reader::new(&[1, 2, 3]).long(), Err(Damaged));
     assert_eq!(Reader::new(&[1, 2, 3]).raw(4), Err(Damaged));
     assert_eq!(Reader::new(&[5, 1]).bytes(), Err(Damaged));
     assert_eq!(Reader::new(&[2, 0xff, 0xfe]).text(), Err(Damaged));

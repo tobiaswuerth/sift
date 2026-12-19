@@ -22,9 +22,15 @@ pub fn count(text: &str) -> u32 {
     thin(text.unicode_words().count())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sentence<'a> {
+    pub offset: usize,
+    pub text: &'a str,
+}
+
 #[must_use]
-pub fn sentences(text: &str) -> Vec<(usize, &str)> {
-    text.split_sentence_bound_indices().collect()
+pub fn sentences(text: &str) -> Vec<Sentence<'_>> {
+    text.split_sentence_bound_indices().map(|(offset, text)| Sentence { offset, text }).collect()
 }
 
 #[must_use]

@@ -2,6 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::fields::FieldValue;
 use sift_core::filter::Unfiltered;
 use sift_core::query::Refused;
 use sift_encode::{Encoder, Ranker};
@@ -56,14 +57,14 @@ pub struct Hit {
     pub text: String,
     pub copies: Vec<String>,
     pub phrasings: Vec<u32>,
-    pub fields: Vec<(String, String)>,
+    pub fields: Vec<FieldValue>,
 }
 
 impl Hit {
     #[must_use]
     pub fn cost(&self) -> usize {
         let copies: usize = self.copies.iter().map(String::len).sum();
-        let fields: usize = self.fields.iter().map(|(key, value)| key.len() + value.len()).sum();
+        let fields: usize = self.fields.iter().map(|field| field.name.len() + field.value.len()).sum();
         self.at.len() + self.under.len() + self.text.len() + copies + fields
     }
 }
@@ -117,7 +118,7 @@ pub struct Lines {
     pub at: String,
     pub text: String,
     pub rest: Option<String>,
-    pub fields: Vec<(String, String)>,
+    pub fields: Vec<FieldValue>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -15,6 +15,7 @@ use crate::wire::bodies::{
     AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody, HitBody, LinesBody,
     OmittedBody, SkippedBody, StageBody, StatusBody, StoppingBody, SyncReportBody, SyncedBody, UnreadBody,
 };
+use sift_core::fields::FieldValue;
 
 pub(crate) const SAID_FAILED: &str = "failed";
 pub(crate) const SAID_DONE: &str = "done";
@@ -43,11 +44,11 @@ fn phase(said: &str) -> Option<SyncPhase> {
     ACTIVITIES.iter().find(|known| known.said == said).map(|known| known.phase)
 }
 
-fn fielded(fields: &[(String, String)]) -> Map<String, Value> {
+fn fielded(fields: &[FieldValue]) -> Map<String, Value> {
     let mut shown = Map::new();
-    for (key, value) in fields {
-        let added = Value::String(value.clone());
-        match shown.entry(key.clone()) {
+    for field in fields {
+        let added = Value::String(field.value.clone());
+        match shown.entry(field.name.clone()) {
             Entry::Vacant(vacant) => {
                 vacant.insert(added);
             }
@@ -60,11 +61,12 @@ fn fielded(fields: &[(String, String)]) -> Map<String, Value> {
     shown
 }
 
-fn unfielded(shown: &Map<String, Value>) -> Vec<(String, String)> {
+fn unfielded(shown: &Map<String, Value>) -> Vec<FieldValue> {
     let mut fields = Vec::new();
     for (key, held) in shown {
         let values = held.as_array().map_or_else(|| vec![held], |values| values.iter().collect());
-        fields.extend(values.into_iter().filter_map(Value::as_str).map(|value| (key.clone(), value.to_owned())));
+        let named = |value: &str| FieldValue { name: key.clone(), value: value.to_owned() };
+        fields.extend(values.into_iter().filter_map(Value::as_str).map(named));
     }
     fields
 }
