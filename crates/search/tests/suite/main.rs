@@ -18,6 +18,7 @@ mod learned;
 mod ranking;
 mod breaking;
 mod healing;
+mod damage_anywhere;
 mod lateness;
 mod words_broken;
 mod fusing;
