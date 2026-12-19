@@ -88,6 +88,8 @@ A collection is encoded by one model: vectors of different models cannot be mixe
 ## 7. Failure
 
 - A derived file is named by what it holds; a failed or killed step is found missing by the next sync.
+- A sync that breaks off on an error of its own publishes no final state and starts no merge: what it did not
+  list stays held, and the next sync goes on.
 - A file that cannot be read is a catalog row with its reason, tried again when the file changes.
 - A worker silent for ten minutes or with a broken link is ended and started at the next call; one that could not
   start is tried again after thirty seconds.
