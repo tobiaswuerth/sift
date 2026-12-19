@@ -30,7 +30,7 @@ pub fn serve(caller: &Arc<Caller>, input: &mut dyn BufRead, output: Box<dyn Writ
             Line::TooLong => Incoming::Garbled("the line is longer than 8 MiB".to_owned()),
         };
         match taken {
-            Incoming::Called(id, call) => {
+            Incoming::Called { id, call } => {
                 let mut count = locked(&flight.count);
                 if *count >= MOST_FLIGHT {
                     drop(count);
