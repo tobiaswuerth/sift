@@ -14,6 +14,7 @@ b318786ce4ce255a14b0342429a74570 tests/suite/failure_count.rs::a_hundred_failure
 29893a9ed9f8f94769326c79bb0db891 tests/suite/healing.rs::Losing::list
 c5dd8d079f0b7e5af1594ed0a21a96e3 tests/suite/healing.rs::Losing::read
 d3897756c904c29d01db73f152fc5816 tests/suite/healing.rs::a_file_lost_while_a_healing_sync_runs_leaves_the_mark_for_the_next
+3b3944f6365eed267419239276dd9504 tests/suite/healing.rs::a_healing_sync_that_a_failed_step_stopped_keeps_the_mark_for_the_next
 4cc6db59a270415dbd4f9906ea55ffc7 tests/suite/healing.rs::a_sync_with_nothing_to_change_still_ends_the_lack_it_met
 d5bbc8dfb4b2eef7e27f0c1e5c0bac45 tests/suite/healing.rs::text_of
 5cc8d33043eec2fbddcc6e1baac2cc49 tests/suite/hostile.rs::Bytes::list

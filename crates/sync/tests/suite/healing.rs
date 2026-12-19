@@ -75,6 +75,35 @@ fn a_file_lost_while_a_healing_sync_runs_leaves_the_mark_for_the_next() -> Teste
 }
 
 #[test]
+fn a_healing_sync_that_a_failed_step_stopped_keeps_the_mark_for_the_next() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("old.txt", "an old granite note");
+    kit.sync()?;
+    let first = text_of(&kit, 0)?;
+    kit.files.faults.damage(&first, 30);
+    assert!(kit.collection.turn().forsake(&Failure::Damaged(first), kit.collection.patient().deadline));
+    let marked = kit.collection.snapshot().manifest().clone();
+    assert!(kit.collection.turn().publish(marked)?.manifest().lacking);
+    kit.tree.put("new.txt", "a new granite note");
+    let dry_files = Arc::new(kit.files.faults.restarted());
+    let dry = kit.again(&dry_files)?;
+    let begin = dry_files.faults.changes();
+    dry.sync()?;
+    assert!(begin < dry_files.faults.changes());
+    let refused_files = Arc::new(kit.files.faults.restarted());
+    refused_files.faults.refuse_at(begin);
+    let refused = kit.again(&refused_files)?;
+    let failure = refused.sync();
+    assert!(matches!(failure, Err(Failure::Refused { .. })));
+    assert!(refused.collection.snapshot().manifest().lacking);
+    let again = refused.sync()?;
+    let healed = refused.collection.snapshot();
+    assert_eq!((again.failures, healed.manifest().lacking, healed.damaged().len()), (0, false, 0));
+    assert_eq!(refused.found("granite")?.len(), 2);
+    Ok(())
+}
+
+#[test]
 fn a_sync_with_nothing_to_change_still_ends_the_lack_it_met() -> Tested {
     let kit = Kit::new()?;
     let marked = Manifest { lacking: true, ..kit.collection.snapshot().manifest().clone() };
