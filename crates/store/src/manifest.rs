@@ -46,7 +46,7 @@ impl Manifest {
         for segment in &self.segments {
             writer.number(segment.id);
             writer.number(u64::from(segment.rows));
-            writer.number(segment.dead.map_or(0, |version| version + 1));
+            writer.number(segment.dead.map_or(0, |version| version.saturating_add(1)));
             writer.number(wide(segment.parts.len()));
             for part in &segment.parts {
                 writer.number(part.id);
@@ -79,7 +79,7 @@ impl Manifest {
         let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
         let encoder = match reader.bytes()? {
             [] => None,
-            held => Some(ContentHash::from_bytes(<[u8; 32]>::try_from(held).map_err(|_| Damaged)?)),
+            held => Some(content(held)?),
         };
         let mut segments = Vec::new();
         for _ in 0..reader.number()? {
@@ -111,6 +111,10 @@ impl Manifest {
         names.extend(self.catalogs.iter().map(|id| catalog_name(*id)));
         names
     }
+}
+
+pub(crate) fn content(bytes: &[u8]) -> Result<ContentHash, Damaged> {
+    <[u8; 32]>::try_from(bytes).map_or(Err(Damaged), |array| Ok(ContentHash::from_bytes(array)))
 }
 
 #[must_use]

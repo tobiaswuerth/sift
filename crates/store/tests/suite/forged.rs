@@ -171,3 +171,18 @@ fn a_first_block_that_does_not_start_at_row_zero_is_damaged() {
     });
     assert_eq!(opened(&forged(&[], &blocks), |_, _| Ok(())), Err(damaged()));
 }
+
+#[test]
+fn a_content_row_that_names_a_row_the_layer_lacks_is_damaged_when_asked_for_holders() {
+    let content = ContentHash::of(b"content");
+    let rows = written(|writer| {
+        writer.text("a");
+        writer.byte(0);
+    });
+    let contents = written(|writer| {
+        writer.raw(content.bytes());
+        writer.number(5);
+    });
+    let found = opened(&held(&rows, &contents), |catalog, io| catalog.holders(io, &content, 4));
+    assert_eq!(found, Err(damaged()));
+}

@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use sift_core::num::wide;
 use sift_core::time::Deadline;
 
 use crate::cache::Cache;
@@ -14,13 +15,18 @@ pub trait Files: Send + Sync {
     fn length(&self, path: &Path) -> Result<u64, Failure>;
     fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure>;
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure>;
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure>;
     fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure>;
     fn link(&self, from: &Path, to: &Path) -> Result<(), Failure>;
     fn remove(&self, path: &Path) -> Result<(), Failure>;
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure>;
     fn settle(&self, folder: &Path) -> Result<(), Failure>;
     fn erase(&self, folder: &Path) -> Result<(), Failure>;
+
+    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+        let mut draft = self.create(path)?;
+        draft.append(bytes)?;
+        draft.seal()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -31,8 +37,12 @@ pub struct Io<'a> {
 }
 
 impl Io<'_> {
+    pub fn exact(&self, path: &Path, from: u64, length: u64) -> Result<Vec<u8>, Failure> {
+        let bytes = self.files.read(path, from, length, self.deadline)?;
+        if wide(bytes.len()) == length { Ok(bytes) } else { Err(Failure::Damaged(path.to_owned())) }
+    }
+
     pub fn whole(&self, path: &Path) -> Result<Vec<u8>, Failure> {
-        let length = self.files.length(path)?;
-        self.files.read(path, 0, length, self.deadline)
+        self.exact(path, 0, self.files.length(path)?)
     }
 }

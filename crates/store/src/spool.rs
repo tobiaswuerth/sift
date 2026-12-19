@@ -27,7 +27,7 @@ impl<'a> Spool<'a> {
 
     pub fn append(&mut self, bytes: &[u8]) -> Result<(), Failure> {
         self.held.extend_from_slice(bytes);
-        self.written += wide(bytes.len());
+        self.written = self.written.saturating_add(wide(bytes.len()));
         if self.held.len() >= HELD { self.spill() } else { Ok(()) }
     }
 
@@ -37,13 +37,13 @@ impl<'a> Spool<'a> {
     }
 
     fn spill(&mut self) -> Result<(), Failure> {
-        if self.spilled.is_none() {
-            self.spilled = Some(self.files.create(&self.path)?);
-            self.on_disk = true;
-        }
-        if let Some(draft) = self.spilled.as_mut() {
-            draft.append(&self.held)?;
-        }
+        let mut draft = match self.spilled.take() {
+            Some(draft) => draft,
+            None => self.files.create(&self.path)?,
+        };
+        self.on_disk = true;
+        draft.append(&self.held)?;
+        self.spilled = Some(draft);
         self.held.clear();
         Ok(())
     }
@@ -53,12 +53,12 @@ impl<'a> Spool<'a> {
             return packer.write(&self.held);
         }
         self.spill()?;
-        drop(self.spilled.take());
+        self.spilled = None;
         let mut from = 0;
         while from < self.written {
-            let length = (self.written - from).min(POUR_STEP);
+            let length = self.written.saturating_sub(from).min(POUR_STEP);
             packer.write(&self.files.read(&self.path, from, length, deadline)?)?;
-            from += length;
+            from = from.saturating_add(length);
         }
         self.on_disk = false;
         self.files.remove(&self.path)
@@ -67,7 +67,7 @@ impl<'a> Spool<'a> {
 
 impl Drop for Spool<'_> {
     fn drop(&mut self) {
-        drop(self.spilled.take());
+        self.spilled = None;
         if self.on_disk {
             self.files.remove(&self.path).ok();
         }

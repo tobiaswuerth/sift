@@ -6,11 +6,11 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
 use sift_store::cache::Cache;
-use sift_store::catalog::{self, Catalog, Entry, State};
+use sift_store::catalog::{self, Catalog, Entry, Stamp, State};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::catalog_name;
-use sift_store::publish::placed;
+use sift_store::publish::place;
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
@@ -39,7 +39,7 @@ impl Rig {
     }
 
     fn put(&self, id: u64, entries: &[Entry]) -> Result<(), Failure> {
-        placed(&self.files, Path::new(FOLDER), &catalog_name(id), &catalog::encode(entries))
+        place(&self.files, Path::new(FOLDER), &catalog_name(id), &catalog::encode(entries))
     }
 
     fn open(&self, ids: &[u64]) -> Result<Catalog, Failure> {
@@ -87,7 +87,7 @@ fn rows_survive_their_encoding_and_a_gone_row_is_not_a_document() -> Tested {
     let rig = Rig::new();
     rig.put(1, &entries())?;
     let catalog = rig.open(&[1])?;
-    assert_eq!(catalog.layers().iter().map(|layer| (layer.id, layer.rows)).collect::<Vec<_>>(), [(1, 4)]);
+    assert_eq!(catalog.layers().iter().map(|layer| (layer.id(), layer.rows())).collect::<Vec<_>>(), [(1, 4)]);
     for entry in entries().into_iter().filter(|entry| entry.state != State::Gone) {
         assert_eq!(catalog.get(rig.io(), &entry.path)?, Some(entry));
     }
@@ -98,7 +98,15 @@ fn rows_survive_their_encoding_and_a_gone_row_is_not_a_document() -> Tested {
     assert_eq!(catalog.holders(rig.io(), &content(1), usize::MAX)?, ["a.md"]);
     assert_eq!(catalog.holders(rig.io(), &content(2), usize::MAX)?, Vec::<String>::new());
     let stamps: Vec<_> = entries().iter().map(|entry| entry.state.stamp()).collect();
-    assert_eq!(stamps, [Some((3, 9)), Some((4, 8)), Some((5, 7)), None]);
+    assert_eq!(
+        stamps,
+        [
+            Some(Stamp { size: 3, changed: 9 }),
+            Some(Stamp { size: 4, changed: 8 }),
+            Some(Stamp { size: 5, changed: 7 }),
+            None
+        ]
+    );
     let contents: Vec<_> = entries().iter().map(|entry| entry.state.content().copied()).collect();
     assert_eq!(contents, [Some(content(1)), None, None, None]);
     Ok(())
@@ -159,7 +167,7 @@ fn rows_of(count: u64, prefix: &str) -> Vec<Entry> {
 fn due(rig: &Rig, sizes: &[u64]) -> Result<Option<usize>, Box<dyn std::error::Error>> {
     let mut ids = Vec::new();
     for (number, size) in sizes.iter().enumerate() {
-        let id = u64::try_from(number)? + 1;
+        let id = u64::try_from(number)?.saturating_add(1);
         rig.put(id, &rows_of(*size, &format!("l{id}/")))?;
         ids.push(id);
     }
@@ -175,6 +183,23 @@ fn four_layers_of_one_size_are_due_for_folding_and_unlike_ones_are_not() -> Test
     assert_eq!(due(&Rig::new(), &[2, 2, 2, 700])?, None);
     assert_eq!(due(&Rig::new(), &[700, 2, 2, 2])?, None);
     assert_eq!(due(&Rig::new(), &[0, 1, 1, 0])?, Some(0));
+    Ok(())
+}
+
+#[test]
+fn layers_whose_sizes_differ_but_share_a_tier_are_due_for_folding() -> Tested {
+    assert_eq!(due(&Rig::new(), &[2, 4, 2, 4])?, Some(0));
+    Ok(())
+}
+
+#[test]
+fn an_opened_catalog_lists_its_layers_by_their_ids() -> Tested {
+    let rig = Rig::new();
+    rig.put(7, &rows_of(2, "a/"))?;
+    rig.put(9, &rows_of(3, "b/"))?;
+    let catalog = rig.open(&[7, 9])?;
+    let layers: Vec<(u64, u64)> = catalog.layers().iter().map(|layer| (layer.id(), layer.rows())).collect();
+    assert_eq!(layers, [(7, 2), (9, 3)]);
     Ok(())
 }
 
@@ -211,12 +236,16 @@ fn random_layer(seeded: &mut Seeded, share: u64) -> Vec<Entry> {
     rows
 }
 
-fn model(layers: &[Vec<Entry>], from: usize, keep_gone: bool) -> Vec<Entry> {
+fn newest_rows(layers: &[Vec<Entry>], from: usize) -> Vec<Entry> {
     let mut merged = BTreeMap::new();
     for entry in layers.get(from..).unwrap_or_default().iter().flatten() {
         merged.insert(entry.path.clone(), entry.clone());
     }
-    merged.into_values().filter(|entry| keep_gone || entry.state != State::Gone).collect()
+    merged.into_values().collect()
+}
+
+fn live_rows(layers: &[Vec<Entry>]) -> Vec<Entry> {
+    newest_rows(layers, 0).into_iter().filter(|entry| entry.state != State::Gone).collect()
 }
 
 fn start(seeded: &mut Seeded) -> String {
@@ -227,8 +256,8 @@ fn start(seeded: &mut Seeded) -> String {
     }
 }
 
-fn agree_on_paths(rig: &Rig, catalog: &Catalog, layers: &[Vec<Entry>]) -> Tested {
-    let live = model(layers, 0, false);
+fn assert_agree_on_paths(rig: &Rig, catalog: &Catalog, layers: &[Vec<Entry>]) -> Tested {
+    let live = live_rows(layers);
     for number in 0..PATHS {
         let path = path_of(number);
         let expected = live.iter().find(|entry| entry.path == path).cloned();
@@ -245,18 +274,22 @@ fn agree_on_paths(rig: &Rig, catalog: &Catalog, layers: &[Vec<Entry>]) -> Tested
     Ok(())
 }
 
-fn agree_on_scans(rig: &Rig, catalog: &Catalog, layers: &[Vec<Entry>], seeded: &mut Seeded) -> Tested {
-    let live = model(layers, 0, false);
+fn assert_agree_on_scans(rig: &Rig, catalog: &Catalog, layers: &[Vec<Entry>], seeded: &mut Seeded) -> Tested {
+    let live = live_rows(layers);
     for _ in 0..12 {
         let from = start(seeded);
         let expected: Vec<Entry> = live.iter().filter(|entry| entry.path >= from).cloned().collect();
         assert_eq!(rig.scanned(catalog, &from, usize::MAX)?, expected, "scan from {from:?}");
-        let most = 1 + usize::try_from(seeded.below(9))?;
+        let most = usize::try_from(seeded.below(9))?.saturating_add(1);
         let first: Vec<Entry> = expected.into_iter().take(most).collect();
         assert_eq!(rig.scanned(catalog, &from, most)?, first, "{most} from {from:?}");
     }
     for from in 0..=layers.len() {
-        assert_eq!(catalog.folded(rig.io(), from)?, model(layers, from, from > 0), "folded {from}");
+        assert_eq!(
+            catalog.folded(rig.io(), from)?,
+            if from > 0 { newest_rows(layers, from) } else { live_rows(layers) },
+            "folded {from}"
+        );
     }
     Ok(())
 }
@@ -277,8 +310,8 @@ fn many_layers_agree_with_a_map_of_the_newest_rows() -> Tested {
             ids.push(id);
         }
         let catalog = rig.open(&ids)?;
-        agree_on_paths(&rig, &catalog, &layers)?;
-        agree_on_scans(&rig, &catalog, &layers, &mut seeded)?;
+        assert_agree_on_paths(&rig, &catalog, &layers)?;
+        assert_agree_on_scans(&rig, &catalog, &layers, &mut seeded)?;
     }
     Ok(())
 }
@@ -295,7 +328,7 @@ fn a_folded_layer_replaces_the_layers_it_folds() -> Tested {
         rig.put(9, &all.folded(rig.io(), from)?)?;
         let ids: Vec<u64> = (1..=u64::try_from(from)?).chain([9]).collect();
         let folded = rig.open(&ids)?;
-        assert_eq!(rig.scanned(&folded, "", usize::MAX)?, model(&layers, 0, false), "from {from}");
+        assert_eq!(rig.scanned(&folded, "", usize::MAX)?, live_rows(&layers), "from {from}");
         rig.files.remove(&Path::new(FOLDER).join(catalog_name(9)))?;
     }
     Ok(())

@@ -1,0 +1,113 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_core::time::Deadline;
+use sift_store::cache::Cache;
+use sift_store::container::{BLOCK, Container, Packer, packed};
+use sift_store::failure::Failure;
+use sift_store::files::{Files, Io};
+use sift_store::spool::Spool;
+use sift_testkit::clock::Still;
+use sift_testkit::memory::Memory;
+use sift_testkit::seeded::Seeded;
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const SPILL: usize = 17 << 20;
+
+fn memory() -> (Memory, Deadline) {
+    let clock = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
+    (Memory::new(clock), deadline)
+}
+
+fn stored(files: &Memory, path: &Path) -> Result<Vec<u8>, Failure> {
+    let (length, clock) = (files.length(path)?, Arc::new(Still::default()));
+    files.read(path, 0, length, Deadline::within(clock.as_ref(), Duration::from_secs(5)))
+}
+
+#[test]
+fn a_packer_writes_the_file_that_packed_describes_across_block_boundaries() -> Tested {
+    let (files, deadline) = memory();
+    let path = Path::new("one");
+    let mut random = Seeded::new(5);
+    let first = random.bytes(usize::try_from(BLOCK)? * 2 + 17);
+    let second = random.bytes(5);
+    let mut packer = Packer::begin(files.create(path)?, "first")?;
+    let (head, rest) = first.split_at(100);
+    packer.write(head)?;
+    assert_eq!(packer.written(), 100);
+    packer.write(rest)?;
+    assert_eq!(packer.written(), u64::try_from(first.len())?);
+    packer.section("empty")?;
+    assert_eq!(packer.written(), 0);
+    packer.section("second")?;
+    packer.write(&second)?;
+    assert_eq!(packer.written(), 5);
+    packer.finish()?;
+    let expected = packed(&[("first", &first), ("empty", b""), ("second", &second)]);
+    assert_eq!(stored(&files, path)?, expected);
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let container = Container::open(io, path)?;
+    assert_eq!(container.whole(io, "first")?, first);
+    assert_eq!(container.whole(io, "second")?, second);
+    Ok(())
+}
+
+#[test]
+fn a_spool_that_stays_small_is_poured_from_memory_and_leaves_no_file() -> Tested {
+    let (files, deadline) = memory();
+    let mut spool = Spool::new(&files, Path::new("tmp/section").to_owned());
+    spool.append(b"hello ")?;
+    spool.append(b"world")?;
+    assert_eq!(spool.written(), 11);
+    let mut packer = Packer::begin(files.create(Path::new("one"))?, "text")?;
+    spool.pour(&mut packer, deadline)?;
+    packer.finish()?;
+    assert_eq!(files.paths(), [Path::new("one").to_owned()]);
+    assert_eq!(stored(&files, Path::new("one"))?, packed(&[("text", b"hello world")]));
+    Ok(())
+}
+
+#[test]
+fn a_spool_past_sixteen_mebibytes_spills_to_its_file_and_is_removed_once_poured() -> Tested {
+    let (files, deadline) = memory();
+    let (spooled, one) = (Path::new("tmp/section").to_owned(), Path::new("one").to_owned());
+    let bytes = Seeded::new(9).bytes(SPILL);
+    let mut spool = Spool::new(&files, spooled.clone());
+    for chunk in bytes.chunks(1 << 20) {
+        spool.append(chunk)?;
+    }
+    assert_eq!(files.paths(), std::slice::from_ref(&spooled));
+    assert_eq!(spool.written(), u64::try_from(SPILL)?);
+    let mut packer = Packer::begin(files.create(&one)?, "big")?;
+    spool.pour(&mut packer, deadline)?;
+    packer.finish()?;
+    assert_eq!(files.paths(), std::slice::from_ref(&one));
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    assert_eq!(Container::open(io, &one)?.whole(io, "big")?, bytes);
+    Ok(())
+}
+
+#[test]
+fn a_spool_dropped_before_it_is_poured_removes_its_file() -> Tested {
+    let (files, _) = memory();
+    let mut spool = Spool::new(&files, Path::new("tmp/section").to_owned());
+    spool.append(&vec![1; SPILL])?;
+    assert_eq!(files.paths(), [Path::new("tmp/section").to_owned()]);
+    drop(spool);
+    assert_eq!(files.paths(), Vec::<std::path::PathBuf>::new());
+    Ok(())
+}
+
+#[test]
+fn a_spool_that_cannot_create_its_file_says_so() {
+    let (files, _) = memory();
+    files.crash_at(0);
+    let mut spool = Spool::new(&files, Path::new("tmp/section").to_owned());
+    let failed = spool.append(&vec![1; SPILL]).err().map(|failure| failure.to_string());
+    assert_eq!(failed, Some("tmp/section: the process crashed".to_owned()));
+}

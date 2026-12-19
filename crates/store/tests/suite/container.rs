@@ -4,10 +4,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
-use sift_store::cache::Cache;
+use sift_store::cache::{BlockKey, Cache};
 use sift_store::container::{BLOCK, Container, packed};
 use sift_store::failure::Failure;
-use sift_store::files::{Files, Io};
+use sift_store::files::{Draft, Files, Io};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 
@@ -66,26 +66,33 @@ fn a_block_read_once_is_served_from_the_cache() -> Tested {
     assert_eq!(files.reads() - after_first, 2);
     let none = Cache::new(0);
     container.whole(Io { files: &files, cache: &none, deadline }, "big")?;
-    assert_eq!(files.reads() - after_first, 5);
+    assert_eq!(files.reads() - after_first, 3);
     Ok(())
+}
+
+const fn key(file: u64) -> BlockKey {
+    BlockKey { file, block: 0 }
 }
 
 #[test]
 fn a_cache_keeps_the_blocks_used_last_within_its_budget() {
     let cache = Cache::new(10);
     let block = |fill: u8, length: usize| -> Arc<[u8]> { vec![fill; length].into() };
-    assert!(cache.get((1, 0)).is_none());
-    cache.put((1, 0), &block(1, 4));
-    cache.put((2, 0), &block(2, 4));
-    cache.put((1, 0), &block(9, 4));
-    assert_eq!(cache.get((1, 0)).as_deref(), Some(&[1_u8; 4][..]));
-    cache.put((3, 0), &block(3, 4));
-    assert!(cache.get((2, 0)).is_none());
-    assert!(cache.get((1, 0)).is_some() && cache.get((3, 0)).is_some());
-    cache.put((4, 0), &block(4, 11));
-    assert!(cache.get((4, 0)).is_none() && cache.get((1, 0)).is_none() && cache.get((3, 0)).is_none());
-    cache.put((5, 0), &block(5, 10));
-    assert!(cache.get((5, 0)).is_some());
+    assert_eq!(cache.get(key(1)), None);
+    cache.put(key(1), &block(1, 4));
+    cache.put(key(2), &block(2, 4));
+    cache.put(key(1), &block(9, 4));
+    assert_eq!(cache.get(key(1)).as_deref(), Some(&[1_u8; 4][..]));
+    cache.put(key(3), &block(3, 4));
+    assert_eq!(cache.get(key(2)), None);
+    assert_eq!(
+        (cache.get(key(1)).as_deref(), cache.get(key(3)).as_deref()),
+        (Some(&[1_u8; 4][..]), Some(&[3_u8; 4][..]))
+    );
+    cache.put(key(4), &block(4, 11));
+    assert_eq!((cache.get(key(4)), cache.get(key(1)), cache.get(key(3))), (None, None, None));
+    cache.put(key(5), &block(5, 10));
+    assert_eq!(cache.get(key(5)).as_deref(), Some(&[5_u8; 10][..]));
 }
 
 #[test]
@@ -109,10 +116,75 @@ fn a_file_with_any_byte_changed_or_cut_is_damaged_not_misread() -> Tested {
         let files = files.restarted();
         files.write(path, bytes.get(..length).unwrap_or_default())?;
         let cache = Cache::new(0);
-        assert!(Container::open(Io { files: &files, cache: &cache, deadline }, path).is_err(), "length {length}");
+        let opened = Container::open(Io { files: &files, cache: &cache, deadline }, path);
+        assert_eq!(opened.err(), Some(Failure::Damaged(path.to_owned())), "length {length}");
     }
     let cache = Cache::new(0);
     let io = Io { files: &files, cache: &cache, deadline };
     assert_eq!(Container::open(io, Path::new("absent")).err(), Some(Failure::Missing("absent".into())));
+    Ok(())
+}
+
+struct Clipped<'a> {
+    inner: &'a Memory,
+    clip: usize,
+}
+
+impl Files for Clipped<'_> {
+    fn length(&self, path: &Path) -> Result<u64, Failure> {
+        self.inner.length(path)
+    }
+
+    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
+        self.inner.create(path)
+    }
+
+    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        let mut bytes = self.inner.read(path, from, length, deadline)?;
+        bytes.truncate(bytes.len().saturating_sub(self.clip));
+        Ok(bytes)
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.rename(from, to)
+    }
+
+    fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.link(from, to)
+    }
+
+    fn remove(&self, path: &Path) -> Result<(), Failure> {
+        self.inner.remove(path)
+    }
+
+    fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
+        self.inner.list(folder)
+    }
+
+    fn settle(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.settle(folder)
+    }
+
+    fn erase(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.erase(folder)
+    }
+}
+
+#[test]
+fn a_read_that_returns_fewer_bytes_than_asked_is_damaged_never_a_shorter_table() -> Tested {
+    let (files, deadline) = memory();
+    let (path, cache) = (Path::new("one"), Cache::new(0));
+    files.write(path, &packed(&[("big", &big())]))?;
+    let whole = Io { files: &files, cache: &cache, deadline };
+    let container = Container::open(whole, path)?;
+    let damaged = Failure::Damaged(path.to_owned());
+    for clip in [1, 8, 23, 24, usize::try_from(BLOCK / 2)?, usize::try_from(BLOCK)?] {
+        let short = Clipped { inner: &files, clip };
+        let io = Io { files: &short, cache: &cache, deadline };
+        assert_eq!(Container::open(io, path).err(), Some(damaged.clone()), "open, clip {clip}");
+        assert_eq!(container.whole(io, "big"), Err(damaged.clone()), "whole, clip {clip}");
+        assert_eq!(container.read(io, "big", 3..BLOCK + 9), Err(damaged.clone()), "range, clip {clip}");
+        assert_eq!(io.whole(path), Err(damaged.clone()), "file, clip {clip}");
+    }
     Ok(())
 }

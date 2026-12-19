@@ -58,12 +58,6 @@ impl Files for Disk {
         Ok(Box::new(Written { file, path: path.to_owned() }))
     }
 
-    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
-        let mut file = created(path, OpenOptions::new().write(true).create_new(true))?;
-        checked(file.write_all(bytes), path)?;
-        checked(file.sync_all(), path)
-    }
-
     fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
         with_parent(to)?;
         checked(fs::rename(from, to), from)
@@ -75,7 +69,8 @@ impl Files for Disk {
     }
 
     fn remove(&self, path: &Path) -> Result<(), Failure> {
-        checked(fs::remove_file(path), path)
+        let removed = if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
+        checked(removed, path)
     }
 
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
@@ -117,11 +112,18 @@ impl Draft for Written {
 }
 
 pub fn checked<T>(result: io::Result<T>, path: &Path) -> Result<T, Failure> {
-    result.map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => Failure::Missing(path.to_owned()),
-        io::ErrorKind::AlreadyExists => Failure::Exists(path.to_owned()),
-        _ => Failure::Refused { path: path.to_owned(), reason: error.to_string() },
-    })
+    result.map_err(|error| refused(&error, path))
+}
+
+fn refused(error: &io::Error, path: &Path) -> Failure {
+    let kind = error.kind();
+    if kind == io::ErrorKind::NotFound {
+        Failure::Missing(path.to_owned())
+    } else if kind == io::ErrorKind::AlreadyExists {
+        Failure::Exists(path.to_owned())
+    } else {
+        Failure::Refused { path: path.to_owned(), reason: error.to_string() }
+    }
 }
 
 pub(crate) fn created(path: &Path, options: &mut OpenOptions) -> Result<File, Failure> {

@@ -10,9 +10,8 @@ pub struct Lock {
 
 impl Lock {
     pub fn hold(folder: &Path) -> Result<Self, Failure> {
-        Self::file(&folder.join("LOCK")).map_err(|failure| match failure {
-            Failure::Owned(_) => Failure::Owned(folder.to_owned()),
-            other => other,
+        Self::file(&folder.join("LOCK")).map_err(|failure| {
+            if matches!(failure, Failure::Owned(_)) { Failure::Owned(folder.to_owned()) } else { failure }
         })
     }
 

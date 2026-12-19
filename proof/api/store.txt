@@ -8,6 +8,7 @@ crate::cache::Cache::holds fn holds (& self , key : BlockKey) -> bool
 crate::cache::Cache::new fn new (budget : u64) -> Self
 crate::cache::Cache::put fn put (& self , key : BlockKey , block : & Arc < [u8] >)
 crate::catalog mod
+crate::catalog use crate :: entries :: { Entry , Stamp , State , encode }
 crate::catalog::Catalog struct
 crate::catalog::Catalog::due fn due (& self) -> Option < usize >
 crate::catalog::Catalog::folded fn folded (& self , io : Io < '_ > , from : usize) -> Result < Vec < Entry > , Failure >
@@ -16,20 +17,10 @@ crate::catalog::Catalog::holders fn holders (& self , io : Io < '_ > , content :
 crate::catalog::Catalog::layers fn layers (& self) -> & [Arc < Layer >]
 crate::catalog::Catalog::open fn open (io : Io < '_ > , folder : & Path , ids : & [u64] , known : & Self) -> Result < Self , Failure >
 crate::catalog::Catalog::scan fn scan (& self , io : Io < '_ > , from : & str , visit : & mut dyn FnMut (Entry) -> bool) -> Result < () , Failure >
-crate::catalog::Entry struct
-crate::catalog::Entry.path field String
-crate::catalog::Entry.state field State
 crate::catalog::Layer struct
-crate::catalog::Layer.id field u64
-crate::catalog::Layer.rows field u64
+crate::catalog::Layer::id const fn id (& self) -> u64
 crate::catalog::Layer::open fn open (io : Io < '_ > , folder : & Path , id : u64) -> Result < Self , Failure >
-crate::catalog::Stamp struct
-crate::catalog::Stamp.changed field u64
-crate::catalog::Stamp.size field u64
-crate::catalog::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Failed { size : u64 , changed : u64 , reason : String }, Gone}
-crate::catalog::State::content const fn content (& self) -> Option < & ContentHash >
-crate::catalog::State::stamp const fn stamp (& self) -> Option < Stamp >
-crate::catalog::encode fn encode (entries : & [Entry]) -> Vec < u8 >
+crate::catalog::Layer::rows const fn rows (& self) -> u64
 crate::container mod
 crate::container::BLOCK const u64
 crate::container::Container struct
@@ -50,6 +41,16 @@ crate::disk::Disk struct
 crate::disk::Disk::new fn new (clock : Arc < dyn Clock >) -> Self
 crate::disk::SystemClock struct
 crate::disk::checked fn checked < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
+crate::entries::Entry struct
+crate::entries::Entry.path field String
+crate::entries::Entry.state field State
+crate::entries::Stamp struct
+crate::entries::Stamp.changed field u64
+crate::entries::Stamp.size field u64
+crate::entries::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Failed { size : u64 , changed : u64 , reason : String }, Gone}
+crate::entries::State::content const fn content (& self) -> Option < & ContentHash >
+crate::entries::State::stamp const fn stamp (& self) -> Option < Stamp >
+crate::entries::encode fn encode (entries : & [Entry]) -> Vec < u8 >
 crate::failure mod
 crate::failure::Failure enum {Missing (PathBuf), Exists (PathBuf), Owned (PathBuf), Late (PathBuf), Damaged (PathBuf), Refused { path : PathBuf , reason : String }}
 crate::files mod
@@ -71,6 +72,7 @@ crate::files::Io struct < 'a >
 crate::files::Io.cache field & 'a Cache
 crate::files::Io.deadline field Deadline
 crate::files::Io.files field & 'a dyn Files
+crate::files::Io::exact fn exact (& self , path : & Path , from : u64 , length : u64) -> Result < Vec < u8 > , Failure >
 crate::files::Io::whole fn whole (& self , path : & Path) -> Result < Vec < u8 > , Failure >
 crate::lock mod
 crate::lock::Lock struct

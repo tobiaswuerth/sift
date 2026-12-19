@@ -89,11 +89,9 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
   a peer's stage time beyond a duration's range panics the client (serve `wire/replies`); a failed send leaves the
   worker's calls waiting their whole deadline, and a reader that does not start leaves the writer's join hanging
   (encode `link`, `worker`); urgent calls wait behind a full bulk queue, a slow greeting holds the one listener and
-  the worker's token is compared by `==` (infer `serve`); a pool whose later thread fails to start leaks the started
-  ones (sched `pool`); short reads are taken as shorter tables (store `container`, index `sorted`, `rows`) and a
-  catalog row without its path is skipped (store `catalog`); field values `nan` and `inf` count as numbers (search
+  the worker's token is compared by `==` (infer `serve`); short reads are taken as shorter tables (index `sorted`, `rows`); field values `nan` and `inf` count as numbers (search
   `fields`); file names that are not Unicode are listed under a name that cannot be opened (sync `folder`); tokens
-  print through a derived Debug; and numbers with meaning that lack a name (proto frames and tags, index widths, search and sync messages, the command line's default size, serve `token`).
+  print through a derived Debug; and numbers with meaning that lack a name (index widths, search and sync messages, the command line's default size, serve `token`).
 - Found by an adversarial agent against the command line on 2026-12-19, each owed a failing test, then its fix: a
   hit inside a line of a megabyte is omitted at every size, while `read` returns the line whole (passages or
   search); a word that no document holds reports a passed deadline after a quarter second and returns unrelated
@@ -117,11 +115,32 @@ was benchmarked before); nothing of it is removed earlier, since it is the only 
   sub-agent run only listed commands would close the rest.
 - For the owner: the seal and the ledger hash with FNV-1a, which a sub-agent could collide on purpose; a
   cryptographic digest would take a dependency edge for `xtask` (`blake3` is already in the workspace).
+- sched, proto and store are cleaned like sift-core (2026-12-19); proto joins the ratchet. What keeps the other two
+  out: the places below; one tuple left in store, `packed`, whose 23 callers in index and sync change with those
+  crates; and in store the branch for a lock that fails other than by contention, which no test reaches. A pool
+  whose later thread fails to start now stops the started ones, but no test shows it: that needs a seam for
+  spawning threads, a function the pool is given, for the owner to approve. The pool's tests and `rest` measure
+  with the real clock, which the test rules forbid and the gate does not see.
+- Found by an attack on stores and syncs through the command line (2026-12-19), each owed a test, then its fix: a
+  segment file swapped with another segment's, of this store or another, is read as its own and returns wrong hits,
+  as a file carries no mark of the segment and store it belongs to (a store format matter, for the owner); `sync`
+  reports done over a store it cannot read, since it reads no unchanged segment, and never rebuilds a damaged store,
+  while `status` lists none as broken; one damaged file leaves the whole collection out; damage gives exit 1 to one
+  search and exit 0 with a note to another; a read-only store and a stop during a sync are told by bare system
+  errors; a store without a manifest answers with no hits and no word that it is empty. Fixed at once: a folder in
+  `seg/` or `tmp/` jammed the store, and a stray `MANIFEST-` name that publish cannot have written (too long, empty,
+  led by zeros) broke it; both are now swept. A container's leading magic is not checked, which loses nothing, as
+  every block and the footer carry checksums. The attack's syncs of 2,000 files, of 50 MB files, of two collections
+  at once and of files changing meanwhile all came out whole.
+- sched's mutation leaves eight survivors that differ only in timing, how long a thread naps or a dropped pool
+  waits, or in the machine's count of cores; telling them apart needs a hook into the pool's waits.
 - For the owner: the places that drop an error or wait without a deadline by design, to be listed in
   `xtask/src/allowed.rs` with their reasons if approved: the door's connection errors (one caller's broken call),
   its failed accepts (it pauses and goes on), its drain on close (at most 5 s, then the runtime stops) and its accept
   that waits for the next caller until the door closes; the host withdrawing its door file when it ends; and a door
-  file that cannot be read, which counts as no engine running, so that a fresh engine replaces it.
+  file that cannot be read, which counts as no engine running, so that a fresh engine replaces it; in sched, a job
+  that unwinds leaves its slot empty (`alongside`, whose scoped threads are always joined, and the pool's urgent
+  jobs); in store, a spool removing its leftover file when dropped, which the store's opening sweeps anyway.
 - 92 dependency versions are recorded as exempt from audit (`supply-chain/`), most of them the tensor library, its
   CUDA bindings and generated Windows bindings.
 

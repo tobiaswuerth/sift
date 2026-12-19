@@ -1,25 +1,39 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use sift_core::wire::Damaged;
+
 use crate::failure::Failure;
 use crate::files::{Files, Io};
 use crate::manifest::{Manifest, name};
 
-pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
-    let names = io.files.list(folder)?;
-    let numbered = names.iter().filter_map(|name| name.strip_prefix("MANIFEST-")?.parse().ok());
-    let mut numbers: Vec<u64> = numbered.collect();
+const PREFIX: &str = "MANIFEST-";
+
+fn numbered(names: &[String]) -> Vec<u64> {
+    let mut numbers: Vec<u64> = names.iter().filter_map(|listed| number(listed)).collect();
     numbers.sort_unstable_by(|one, other| other.cmp(one));
-    for number in &numbers {
-        let bytes = io.whole(&folder.join(name(*number)))?;
-        if let Ok(manifest) = Manifest::decode(&bytes)
-            && manifest.number == *number
-        {
-            return Ok(manifest);
+    numbers
+}
+
+fn number(listed: &str) -> Option<u64> {
+    let digits = listed.strip_prefix(PREFIX)?;
+    let number = digits.bytes().try_fold(0_u64, |number, byte| {
+        let digit = byte.checked_sub(b'0').filter(|digit| *digit <= 9)?;
+        number.checked_mul(10)?.checked_add(u64::from(digit))
+    })?;
+    (name(number) == listed).then_some(number)
+}
+
+pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
+    let mut unusable: Vec<PathBuf> = Vec::new();
+    for number in numbered(&io.files.list(folder)?) {
+        let path = folder.join(name(number));
+        match Manifest::decode(&io.whole(&path)?) {
+            Ok(manifest) if manifest.number == number => return Ok(manifest),
+            Ok(_) | Err(Damaged) => unusable.push(path),
         }
     }
-    let damaged = numbers.first().map(|newest| Failure::Damaged(folder.join(name(*newest))));
-    damaged.map_or_else(|| Ok(Manifest::default()), Err)
+    unusable.into_iter().next().map_or_else(|| Ok(Manifest::default()), |path| Err(Failure::Damaged(path)))
 }
 
 #[must_use]
@@ -50,7 +64,7 @@ pub fn sweep(files: &dyn Files, folder: &Path, named: &BTreeSet<String>, subs: &
     for sub in subs {
         for name in files.list(&folder.join(sub))? {
             let known = if sub.is_empty() { name.clone() } else { format!("{sub}/{name}") };
-            let ours = !sub.is_empty() || name.starts_with("MANIFEST-");
+            let ours = !sub.is_empty() || name.starts_with(PREFIX);
             if ours && !named.contains(&known) {
                 files.remove(&folder.join(sub).join(&name))?;
             }

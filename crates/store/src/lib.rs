@@ -4,6 +4,7 @@ pub mod files;
 pub mod container;
 pub mod manifest;
 pub mod sieve;
+mod entries;
 pub mod catalog;
 pub mod disk;
 pub mod lock;

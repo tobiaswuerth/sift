@@ -11,12 +11,24 @@ pub struct BlockKey {
     pub block: u64,
 }
 
+struct Resident {
+    block: Arc<[u8]>,
+    used: u64,
+}
+
 #[derive(Default)]
 struct Lru {
-    blocks: HashMap<BlockKey, (Arc<[u8]>, u64)>,
+    blocks: HashMap<BlockKey, Resident>,
     order: BTreeMap<u64, BlockKey>,
     tick: u64,
     bytes: u64,
+}
+
+impl Lru {
+    const fn touch(&mut self) -> u64 {
+        self.tick = self.tick.saturating_add(1);
+        self.tick
+    }
 }
 
 pub struct Cache {
@@ -34,11 +46,11 @@ impl Cache {
     pub fn get(&self, key: BlockKey) -> Option<Arc<[u8]>> {
         let mut guard = locked(&self.held);
         let held = &mut *guard;
-        held.tick += 1;
-        let (block, used) = held.blocks.get_mut(&key)?;
-        held.order.remove(&std::mem::replace(used, held.tick));
-        held.order.insert(held.tick, key);
-        Some(Arc::clone(block))
+        let tick = held.touch();
+        let resident = held.blocks.get_mut(&key)?;
+        held.order.remove(&std::mem::replace(&mut resident.used, tick));
+        held.order.insert(tick, key);
+        Some(Arc::clone(&resident.block))
     }
 
     #[must_use]
@@ -49,15 +61,15 @@ impl Cache {
     pub fn put(&self, key: BlockKey, block: &Arc<[u8]>) {
         let mut guard = locked(&self.held);
         let held = &mut *guard;
-        held.tick += 1;
+        let tick = held.touch();
         if let Entry::Vacant(place) = held.blocks.entry(key) {
-            place.insert((Arc::clone(block), held.tick));
-            held.bytes += wide(block.len());
-            held.order.insert(held.tick, key);
+            place.insert(Resident { block: Arc::clone(block), used: tick });
+            held.bytes = held.bytes.saturating_add(wide(block.len()));
+            held.order.insert(tick, key);
         }
         while held.bytes > self.budget {
-            let oldest = held.order.pop_first().and_then(|(_, key)| held.blocks.remove(&key));
-            held.bytes -= oldest.map_or(held.bytes, |(block, _)| wide(block.len()));
+            let evicted = held.order.pop_first().and_then(|(_, oldest)| held.blocks.remove(&oldest));
+            held.bytes = held.bytes.saturating_sub(evicted.map_or(held.bytes, |resident| wide(resident.block.len())));
         }
     }
 }

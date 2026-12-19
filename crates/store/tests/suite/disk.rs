@@ -13,7 +13,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn disk() -> (Disk, Arc<SystemClock>) {
     let clock = Arc::new(SystemClock::default());
-    (Disk::new(clock.clone()), clock)
+    (Disk::new(Arc::<SystemClock>::clone(&clock)), clock)
 }
 
 #[test]
@@ -69,8 +69,15 @@ fn a_read_that_is_late_short_or_refused_says_which() -> Tested {
 fn the_system_clock_never_runs_backwards() {
     let clock = SystemClock::default();
     let first = clock.now();
-    std::thread::sleep(Duration::from_millis(2));
-    assert!(clock.now() > first);
+    let deadline = Deadline::within(&clock, Duration::from_secs(5));
+    let mut samples = vec![first];
+    while samples.last() == Some(&first) && !deadline.passed(&clock) {
+        samples.push(clock.now());
+    }
+    let mut sorted = samples.clone();
+    sorted.sort();
+    assert_eq!(sorted, samples);
+    assert_eq!(samples.last().map(|last| *last > first), Some(true));
 }
 
 #[test]
@@ -111,5 +118,19 @@ fn erasing_a_folder_removes_everything_under_it_and_a_missing_folder_is_fine() -
     assert!(!target.exists());
     assert!(folder.path().join("kept.bin").exists());
     disk.erase(&target)?;
+    Ok(())
+}
+
+#[test]
+fn a_stray_folder_in_a_store_is_swept_with_what_it_holds() -> Tested {
+    let store = tempfile::tempdir()?;
+    let (disk, _) = disk();
+    disk.write(&store.path().join("seg/stray/inside.bin"), b"left behind")?;
+    disk.write(&store.path().join("tmp/draft/part.bin"), b"left behind")?;
+    sift_store::publish::sweep(&disk, store.path(), &std::collections::BTreeSet::new(), &["seg", "tmp"])?;
+    assert_eq!(
+        [disk.list(&store.path().join("seg"))?, disk.list(&store.path().join("tmp"))?],
+        [Vec::<String>::new(), Vec::new()]
+    );
     Ok(())
 }

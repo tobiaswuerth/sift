@@ -11,9 +11,9 @@ use sift_store::catalog::{self, Catalog};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{
-    Attached, Manifest, Segment, catalog_name, dead_name, lex_name, name, text_name, vector_name,
+    Attached, FORMAT, Manifest, Segment, catalog_name, dead_name, lex_name, name, text_name, vector_name,
 };
-use sift_store::publish::{newest, placed, publish, swept};
+use sift_store::publish::{newest, place, publish, sweep};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
@@ -39,7 +39,7 @@ fn manifest(number: u64) -> Manifest {
         segments,
         catalogs: vec![5, 7],
         documents: 11,
-        rules: 1,
+        format: FORMAT,
     }
 }
 
@@ -58,7 +58,7 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
                     rows: u32::try_from(seeded.below(1 << 30)).unwrap_or(0),
                 })
                 .collect();
-            segments.push(Segment { id: seeded.draw(), rows, dead, parts });
+            segments.push(Segment { id: seeded.draw(), rows, dead, parts, rules: seeded.draw() });
         }
         let mut catalogs = Vec::new();
         for _ in 0..seeded.below(3) {
@@ -66,8 +66,8 @@ fn a_manifest_survives_its_encoding_and_names_its_files() -> Tested {
         }
         let (number, next) = (seeded.draw(), seeded.draw());
         let encoder = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.draw().to_le_bytes()));
-        let (documents, rules) = (seeded.draw(), seeded.draw());
-        let made = Manifest { number, source: seeded.words(3), next, encoder, segments, catalogs, documents, rules };
+        let (documents, format) = (seeded.draw(), seeded.draw());
+        let made = Manifest { number, source: seeded.words(3), next, encoder, segments, catalogs, documents, format };
         assert_eq!(Manifest::decode(&made.encode())?, made);
     }
     let names =
@@ -86,7 +86,7 @@ fn the_vector_files_of_a_segment_are_named_with_its_other_files() -> Tested {
     let held = Manifest {
         number: 2,
         encoder: Some(ContentHash::of(b"model")),
-        segments: vec![Segment { id: 4, rows: 5, dead: None, parts }],
+        segments: vec![Segment { id: 4, rows: 5, dead: None, parts, rules: 1 }],
         ..Manifest::default()
     };
     assert_eq!(held.names(), ["MANIFEST-2", "seg/4.text", "seg/4.lex", "seg/4.vec-8", "seg/4.vec-11"]);
@@ -145,22 +145,28 @@ fn the_newest_whole_manifest_is_the_state() -> Tested {
 fn a_placed_file_lands_under_its_name_and_a_sweep_removes_what_nothing_names() -> Tested {
     let (files, _) = memory();
     let folder = Path::new("store");
-    placed(&files, folder, "seg/4.text", b"text")?;
-    placed(&files, folder, "seg/9.text", b"orphan")?;
-    placed(&files, folder, "catalog/5", b"rows")?;
-    placed(&files, folder, "catalog/8", b"orphan")?;
+    place(&files, folder, "seg/4.text", b"text")?;
+    place(&files, folder, "seg/9.text", b"orphan")?;
+    place(&files, folder, "catalog/5", b"rows")?;
+    place(&files, folder, "catalog/8", b"orphan")?;
     files.write(&folder.join("tmp/half"), b"")?;
     files.write(&folder.join("LOCK"), b"")?;
     publish(&files, folder, &manifest(1))?;
     publish(&files, folder, &manifest(2))?;
     let named: BTreeSet<String> = manifest(2).names().into_iter().collect();
-    swept(&files, folder, &named, &["", "seg", "catalog"])?;
-    let left = |files: &Memory| -> Vec<PathBuf> { files.paths() };
+    sweep(&files, folder, &named, &["", "seg", "catalog"])?;
+    let left = |held: &Memory| -> Vec<PathBuf> { held.paths() };
     let kept = ["LOCK", "MANIFEST-2", "catalog/5", "seg/4.text", "tmp/half"];
     assert_eq!(left(&files), kept.map(|name| folder.join(name)));
-    swept(&files, folder, &named, &["tmp"])?;
+    sweep(&files, folder, &named, &["tmp"])?;
     assert_eq!(left(&files).len(), 4);
     Ok(())
+}
+
+const CRASHED: &str = "the process crashed";
+
+fn cause<T>(result: Result<T, Failure>) -> Option<String> {
+    result.err().and_then(|failure| failure.to_string().rsplit(": ").next().map(str::to_owned))
 }
 
 #[test]
@@ -171,15 +177,16 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
         number,
         encoder: None,
         source: String::new(),
-        next: id + 1,
+        next: id.saturating_add(1),
         segments: Vec::new(),
-        catalogs: (1..=number).map(|step| step * 10).collect(),
+        catalogs: (1..=number).map(|step| step.saturating_mul(10)).collect(),
         documents: number,
-        rules: 1,
+        format: FORMAT,
     };
-    let step = |files: &Memory, number: u64| -> Result<(), Failure> {
-        placed(files, folder, &catalog_name(number * 10), &catalog::encode(&[]))?;
-        publish(files, folder, &state(number, number * 10))
+    let step = |store: &Memory, number: u64| -> Result<(), Failure> {
+        let id = number.saturating_mul(10);
+        place(store, folder, &catalog_name(id), &catalog::encode(&[]))?;
+        publish(store, folder, &state(number, id))
     };
     step(&files, 1)?;
     let before = files.changes();
@@ -190,8 +197,8 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
     for crash in 0..changes {
         let files = files.restarted();
         files.crash_at(crash);
-        assert!(step(&files, 2).is_err(), "crash {crash}");
-        assert!(files.list(folder).is_err());
+        assert_eq!(cause(step(&files, 2)), Some(CRASHED.to_owned()), "crash {crash}");
+        assert_eq!(cause(files.list(folder)), Some(CRASHED.to_owned()));
         let after = files.restarted();
         let cache = Cache::new(0);
         let io = Io { files: &after, cache: &cache, deadline };
@@ -212,6 +219,8 @@ fn a_crash_at_any_write_leaves_a_whole_state() -> Tested {
 fn an_encoder_field_of_another_length_than_none_or_a_hash_is_damaged() {
     for length in [1, 5, 31, 33, 64] {
         let mut writer = Writer::default();
+        writer.byte(0);
+        writer.number(FORMAT);
         writer.number(1);
         writer.text("notes");
         writer.number(2);
@@ -226,10 +235,62 @@ fn an_encoder_field_of_another_length_than_none_or_a_hash_is_damaged() {
 }
 
 #[test]
-fn a_manifest_written_before_word_rules_were_recorded_reads_as_rules_zero() -> Tested {
-    let mut older = manifest(3).encode();
-    older.truncate(older.len() - 9);
+fn a_manifest_of_an_older_format_reads_as_an_empty_state_that_keeps_its_number_source_and_next() -> Tested {
+    let mut writer = Writer::default();
+    writer.number(3);
+    writer.text("notes");
+    writer.number(12);
+    writer.text("fields of the older format");
+    let mut older = writer.finish();
     older.extend_from_slice(&sift_core::hash::checksum(&older).to_le_bytes());
-    assert_eq!(Manifest::decode(&older)?, Manifest { rules: 0, ..manifest(3) });
+    let expected = Manifest { number: 3, source: "notes".to_owned(), next: 12, ..Manifest::default() };
+    assert_eq!(Manifest::decode(&older)?, expected);
+    Ok(())
+}
+
+#[test]
+fn a_damaged_newest_manifest_is_passed_over_and_swept_by_the_opener_so_the_next_publish_takes_its_number() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let folder = Path::new("store");
+    publish(&files, folder, &manifest(1))?;
+    publish(&files, folder, &manifest(2))?;
+    publish(&files, folder, &manifest(3))?;
+    files.damage(&folder.join("MANIFEST-3"), 3);
+    let opened = newest(io, folder)?;
+    assert_eq!(opened, manifest(2));
+    sweep(&files, folder, &opened.names().into_iter().collect(), &[""])?;
+    publish(&files, folder, &manifest(3))?;
+    assert_eq!(newest(io, folder)?, manifest(3));
+    Ok(())
+}
+
+#[test]
+fn names_that_are_not_a_manifest_number_are_not_manifests() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let folder = Path::new("store");
+    for name in ["MANIFEST-x", "MANIFEST-1x", "MANIFEST-", "MANIFEST-99999999999999999999", "other"] {
+        files.write(&folder.join(name), b"")?;
+    }
+    assert_eq!(newest(io, folder)?, Manifest::default());
+    Ok(())
+}
+
+#[test]
+fn a_name_that_publish_could_not_have_written_is_no_manifest_and_is_swept() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let folder = Path::new("store");
+    publish(&files, folder, &manifest(1))?;
+    files.write(&folder.join("MANIFEST-18446744073709551616"), b"stray")?;
+    files.write(&folder.join("MANIFEST-0002"), &manifest(2).encode())?;
+    let opened = newest(io, folder)?;
+    assert_eq!(opened, manifest(1));
+    sweep(&files, folder, &opened.names().into_iter().collect(), &[""])?;
+    assert_eq!(files.list(folder)?, ["MANIFEST-1"]);
     Ok(())
 }

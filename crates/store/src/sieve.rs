@@ -4,8 +4,12 @@ use sift_core::wire::Damaged;
 
 const BITS_PER_PATH: u64 = 10;
 const PROBES: u64 = 7;
+const WORD_BITS: u64 = 64;
 
-pub struct Probe(u64, u64);
+pub struct Probe {
+    low: u64,
+    step: u64,
+}
 
 impl Probe {
     #[must_use]
@@ -22,7 +26,7 @@ impl Probe {
 
     #[must_use]
     pub const fn halves(low: u64, high: u64) -> Self {
-        Self(low, high | 1)
+        Self { low, step: high | 1 }
     }
 }
 
@@ -33,13 +37,13 @@ pub struct Sifting {
 impl Sifting {
     #[must_use]
     pub fn new(entries: u64) -> Self {
-        Self { words: vec![0; far((entries * BITS_PER_PATH).div_ceil(64).max(1))] }
+        let bits = entries.saturating_mul(BITS_PER_PATH);
+        Self { words: vec![0; far(bits.div_ceil(WORD_BITS).max(1))] }
     }
 
     pub fn add(&mut self, probe: &Probe) {
-        let sieve_bits = wide(self.words.len()) * 64;
-        for bit in places(probe, sieve_bits) {
-            self.words.get_mut(far(bit / 64)).into_iter().for_each(|word| *word |= 1 << (bit % 64));
+        for bit in places(probe, bits_of(&self.words)) {
+            self.words.get_mut(far(bit / WORD_BITS)).into_iter().for_each(|word| *word |= 1 << (bit % WORD_BITS));
         }
     }
 
@@ -71,12 +75,17 @@ impl Sieve {
 
     #[must_use]
     pub fn maybe(&self, probe: &Probe) -> bool {
-        let sieve_bits = wide(self.words.len()) * 64;
-        places(probe, sieve_bits)
-            .all(|bit| self.words.get(far(bit / 64)).is_some_and(|word| word >> (bit % 64) & 1 == 1))
+        places(probe, bits_of(&self.words))
+            .all(|bit| self.words.get(far(bit / WORD_BITS)).is_some_and(|word| word >> (bit % WORD_BITS) & 1 == 1))
     }
 }
 
+fn bits_of(words: &[u64]) -> u64 {
+    wide(words.len()).saturating_mul(WORD_BITS)
+}
+
 fn places(probe: &Probe, bits: u64) -> impl Iterator<Item = u64> + '_ {
-    (0..PROBES).map(move |probe_number| probe.0.wrapping_add(probe_number.wrapping_mul(probe.1)) % bits)
+    (0..PROBES).map(move |number| {
+        probe.low.wrapping_add(number.wrapping_mul(probe.step)).checked_rem(bits).unwrap_or_default()
+    })
 }
