@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
-use sift_model::package::{Package, Unfit};
+use sift_model::published::Published;
+use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_testkit::clock::Still;
@@ -20,7 +21,7 @@ const MINUTE: Duration = Duration::from_secs(60);
 
 fn stored(files: &[(&str, &[u8])]) -> Result<(Memory, Arc<Still>), Failure> {
     let clock = Arc::new(Still::default());
-    let shared: Arc<dyn Clock> = clock.clone();
+    let shared: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
     let memory = Memory::from(shared);
     for (name, bytes) in files {
         memory.write(&Path::new("m").join(name), bytes)?;
@@ -28,9 +29,9 @@ fn stored(files: &[(&str, &[u8])]) -> Result<(Memory, Arc<Still>), Failure> {
     Ok((memory, clock))
 }
 
-fn open(files: &[(&str, &[u8])]) -> Result<Package, Unfit> {
+fn open(files: &[(&str, &[u8])]) -> Result<Published, Unfit> {
     let (memory, clock) = stored(files)?;
-    Package::open(&memory, Path::new("m"), Deadline::within(clock.as_ref(), MINUTE))
+    Published::open(&memory, Path::new("m"), Deadline::within(clock.as_ref(), MINUTE))
 }
 
 fn refusal(files: &[(&str, &[u8])]) -> Result<Unfit, Box<dyn std::error::Error>> {
@@ -58,10 +59,13 @@ fn a_missing_config_or_tokenizer_names_the_missing_file() -> Tested {
 fn a_config_that_is_not_json_says_so() -> Tested {
     for text in ["", "not json", "{\"model_type\": "] {
         let unfit = refusal(&complete(text))?;
-        assert_eq!(unfit, Unfit::Config("is not JSON".to_owned()), "{text:?}");
+        let Unfit::Config(what) = unfit else { return Err(format!("{text:?}: {unfit}").into()) };
+        assert!(what.starts_with("is not JSON: "), "{text:?}: {what}");
+        assert!(what.len() > "is not JSON: ".len(), "{text:?}: {what}");
     }
     let shown = refusal(&complete("x"))?.to_string();
-    assert_eq!(shown, "the model's config.json is not JSON: name a folder holding a whole model");
+    assert!(shown.starts_with("the model's config.json is not JSON: expected value at line 1 column 1"), "{shown}");
+    assert!(shown.ends_with(": name a folder holding a whole model"), "{shown}");
     Ok(())
 }
 
@@ -101,7 +105,7 @@ fn a_token_failure_shows_its_reason_and_a_late_read_is_unreadable() -> Tested {
     let (memory, clock) = stored(&complete(CONFIG))?;
     let deadline = Deadline::within(clock.as_ref(), MINUTE);
     clock.advance(MINUTE * 2);
-    let late = Package::open(&memory, Path::new("m"), deadline).err();
+    let late = Published::open(&memory, Path::new("m"), deadline).err();
     assert_eq!(late, Some(Unfit::Unreadable(Failure::Late(Path::new("m").join("config.json")))));
     Ok(())
 }
@@ -110,11 +114,11 @@ fn a_token_failure_shows_its_reason_and_a_late_read_is_unreadable() -> Tested {
 fn the_front_changes_when_any_of_its_files_changes() -> Tested {
     let prompts: &[u8] = b"{\"prompts\": {\"query\": \"Q\"}}";
     let pooling: &[u8] = b"{\"pooling_mode_lasttoken\": true}";
-    let build = |config: &str, pooling: &[u8], prompts: &[u8], tokens: &[u8]| {
+    let build = |config: &str, lasting: &[u8], prompted: &[u8], tokens: &[u8]| {
         open(&[
             ("config.json", config.as_bytes()),
-            ("1_Pooling/config.json", pooling),
-            ("config_sentence_transformers.json", prompts),
+            ("1_Pooling/config.json", lasting),
+            ("config_sentence_transformers.json", prompted),
             ("tokenizer.json", tokens),
         ])
         .map(|package| package.front)
@@ -136,7 +140,7 @@ fn the_front_changes_when_any_of_its_files_changes() -> Tested {
 
 const PIECE: usize = 32 << 20;
 
-fn weighed_whole(size: usize) -> Tested {
+fn assert_weighed_whole(size: usize) -> Tested {
     let mut seeded = Seeded::new(21);
     let block = seeded.bytes(1 << 20);
     let mut whole = block.repeat(size.div_ceil(block.len()));
@@ -150,39 +154,39 @@ fn weighed_whole(size: usize) -> Tested {
     files.push(("model.safetensors", &whole));
     let (memory, clock) = stored(&files)?;
     let deadline = Deadline::within(clock.as_ref(), MINUTE);
-    let package = Package::open(&memory, Path::new("m"), deadline)?;
+    let package = Published::open(&memory, Path::new("m"), deadline)?;
     assert_eq!(package.weighed(&memory, deadline)?, ContentHash::of(&whole), "size {size}");
-    assert_eq!(memory.faults.reads(), 2 + u64::try_from(size.div_ceil(PIECE))?, "size {size}");
+    assert_eq!(memory.faults.reads(), u64::try_from(size.div_ceil(PIECE))?.saturating_add(2), "size {size}");
     Ok(())
 }
 
 #[test]
 fn small_weights_are_hashed_like_the_whole_file() -> Tested {
     for size in [0, 1, 999, (1 << 20) + 3] {
-        weighed_whole(size)?;
+        assert_weighed_whole(size)?;
     }
     Ok(())
 }
 
 #[test]
 fn weights_of_exactly_one_piece_are_hashed_like_the_whole_file() -> Tested {
-    weighed_whole(PIECE)
+    assert_weighed_whole(PIECE)
 }
 
 #[test]
 fn weights_larger_than_one_piece_are_hashed_in_pieces_like_the_whole_file() -> Tested {
-    weighed_whole(PIECE + 1)
+    assert_weighed_whole(PIECE + 1)
 }
 
 #[test]
 fn weights_of_exactly_two_pieces_are_hashed_like_the_whole_file() -> Tested {
-    weighed_whole(2 * PIECE)
+    assert_weighed_whole(2 * PIECE)
 }
 #[test]
 fn missing_weights_are_unreadable() -> Tested {
     let (memory, clock) = stored(&complete(CONFIG))?;
     let deadline = Deadline::within(clock.as_ref(), MINUTE);
-    let package = Package::open(&memory, Path::new("m"), deadline)?;
+    let package = Published::open(&memory, Path::new("m"), deadline)?;
     let missing = package.weighed(&memory, deadline).err();
     assert_eq!(missing, Some(Unfit::Unreadable(Failure::Missing(Path::new("m").join("model.safetensors")))));
     Ok(())
@@ -194,8 +198,10 @@ fn a_pooling_or_prompt_file_that_is_not_json_is_refused_by_name() -> Tested {
         let mut files = complete(CONFIG);
         files.push((name, b"not json"));
         let unfit = refusal(&files)?;
-        assert_eq!(unfit, Unfit::Extra(name));
-        let shown = format!("the model's {name} is not JSON: name a folder holding a whole model");
+        let Unfit::Extra { name: found, reason } = &unfit else { return Err(format!("{unfit}").into()) };
+        assert_eq!(*found, name);
+        assert!(reason.starts_with("expected"), "{reason}");
+        let shown = format!("the model's {name} is not JSON ({reason}): name a folder holding a whole model");
         assert_eq!(unfit.to_string(), shown);
     }
     Ok(())
@@ -231,7 +237,7 @@ fn a_step_without_a_type_string_is_refused_as_an_empty_name() -> Tested {
 #[test]
 fn a_modules_file_that_is_not_json_is_refused_by_name() -> Tested {
     let unfit = refusal(&with_modules("not json"))?;
-    assert_eq!(unfit, Unfit::Extra("modules.json"));
+    assert!(matches!(&unfit, Unfit::Extra { name: "modules.json", .. }), "{unfit}");
     assert!(unfit.to_string().starts_with("the model's modules.json is not JSON"));
     Ok(())
 }

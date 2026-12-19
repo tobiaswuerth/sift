@@ -2,7 +2,7 @@ crate::loaded mod
 crate::loaded::Loaded struct
 crate::loaded::Loaded::device fn device (& self) -> & 'static str
 crate::loaded::Loaded::embed fn embed (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > >
-crate::loaded::Loaded::load fn load (package : & Package) -> Result < Self >
+crate::loaded::Loaded::load fn load (package : & Published) -> Result < Self >
 crate::loaded::Loaded::score fn score (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > >
 crate::serve mod
 crate::serve::answering fn answering (model : & Loaded , described : & Model , token : & str , callers : & mut dyn Iterator < Item = io :: Result < TcpStream > > , log : & mut dyn Write ,) -> io :: Result < () >

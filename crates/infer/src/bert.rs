@@ -1,5 +1,5 @@
 use candle_core::{Result, Tensor};
-use sift_model::package::Shape;
+use sift_model::published::Shape;
 
 use crate::ops::{Shut, affine, attended, carried, centred, folded, headed, joined, linear, looked};
 use crate::weights::Weights;

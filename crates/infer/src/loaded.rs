@@ -1,6 +1,6 @@
 use candle_core::{D, DType, Device, Error, IndexOp, Result, Tensor};
 use sift_core::num::at;
-use sift_model::package::{Family, Package, Pooling};
+use sift_model::published::{Family, Pooling, Published};
 
 use crate::bert::Bert;
 use crate::decoder::Decoder;
@@ -27,7 +27,7 @@ pub struct Loaded {
 }
 
 impl Loaded {
-    pub fn load(package: &Package) -> Result<Self> {
+    pub fn load(package: &Published) -> Result<Self> {
         let device = Device::cuda_if_available(0)?;
         let kind = if device.is_cuda() { DType::BF16 } else { DType::F32 };
         let stored = candle_core::safetensors::load(package.weights(), &Device::Cpu)?;

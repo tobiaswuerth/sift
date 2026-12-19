@@ -1,7 +1,7 @@
 use std::fmt;
 
 use sift_encode::WorkerFault;
-use sift_model::package::Unfit;
+use sift_model::unfit::Unfit;
 use sift_search::answer::Refusal;
 use sift_store::failure::Failure;
 

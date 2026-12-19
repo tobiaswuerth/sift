@@ -7,7 +7,7 @@ use sift_core::time::{Deadline, Moment};
 use sift_encode::worker::{Program, Worker};
 use sift_encode::{Encoder, Ranker, Running};
 use sift_index::collection::Collection;
-use sift_model::package::Package;
+use sift_model::published::Published;
 use sift_search::answer::{Learned, Offer, Scope};
 use sift_store::lock::Lock;
 
@@ -67,7 +67,7 @@ struct Starting {
 impl Starting {
     fn start(&self) -> Result<Worker, Fault> {
         let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
-        let package = Package::open(self.home.files.as_ref(), &self.folder, deadline)?;
+        let package = Published::open(self.home.files.as_ref(), &self.folder, deadline)?;
         Ok(match &self.worker {
             Some(at) => Worker::joined(&at.address, &at.token, &package, WORKER_ANSWER)?,
             None => Worker::start(&self.program, &package, WORKER_ANSWER)?,

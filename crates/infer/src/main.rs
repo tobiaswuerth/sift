@@ -9,7 +9,7 @@ use clap::Parser;
 use sift_core::time::{Clock, Deadline};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{listen, serve};
-use sift_model::package::Package;
+use sift_model::published::Published;
 use sift_proto::message::Model;
 use sift_store::disk::{Disk, SystemClock};
 
@@ -40,7 +40,7 @@ fn run(arguments: &WorkerArguments) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::new(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
-    let package = Package::open(&files, &arguments.package, deadline)?;
+    let package = Published::open(&files, &arguments.package, deadline)?;
     let weights = package.weighed(&files, deadline)?;
     let model = Loaded::load(&package)?;
     let described = Model {

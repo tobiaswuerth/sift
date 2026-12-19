@@ -41,7 +41,7 @@ f00ec6361a7909e92c147c3de98877b6 tests/suite/fakes.rs::Scripted::seen
 0e9c715f00fe469e3210c7a93751da6a tests/suite/faults.rs::a_search_refusal_is_refused_except_a_store_failure_which_keeps_its_kind
 7fcf56313924e085f1fc55c1625e1902 tests/suite/faults.rs::a_store_failure_that_refuses_is_refused_and_any_other_failed
 924302a712039d13d391e3b61523b808 tests/suite/faults.rs::a_worker_fault_is_a_failure_with_its_words
-ec0d383196ce5d3cfe9dac43606e035d tests/suite/faults.rs::an_unfit_model_folder_is_refused
+9c9091a361a5256f906fce53d01f6fdb tests/suite/faults.rs::an_unfit_model_folder_is_refused
 7c65c52de74c7436a37c8872a55359ea tests/suite/faults.rs::path
 7066d2a3ceae2f6caa9bd97234d30bbd tests/suite/homes.rs::a_change_reads_edits_and_writes_the_configuration_and_returns_what_the_edit_gives
 8a64a7b83878eb2fe0fe2fb613dcabc5 tests/suite/homes.rs::a_change_that_fails_leaves_the_configuration_as_it_was
@@ -85,7 +85,7 @@ e0dae9f8e7afabeecd45a6a9da5b718d tests/suite/meaning.rs::meant
 9ab7f4594175fdc1fb9dff349835f344 tests/suite/opening.rs::opening_erases_the_stores_of_collections_that_are_no_longer_configured
 1990b38a0b99fa5837684f46525e1324 tests/suite/ranking.rs::a_search_is_ordered_by_a_ranker_joined_over_a_worker_address_and_a_new_address_starts_it_anew
 2597c2320ff3359d285dbb001345f0ce tests/suite/ranking.rs::joined
-49e2352509e9ca31e49a7a561d4976a6 tests/suite/ranking.rs::ranker_folder
+c41d1e9d08a3b811ac9b663688b37bb7 tests/suite/ranking.rs::ranker_folder
 0eea3e5cd4ebdc5373612f0855bc2850 tests/suite/readings.rs::a_pointer_that_names_nothing_held_is_missed_with_the_reason_and_the_others_are_read
 cfb55a21365158707d647eba01808e98 tests/suite/readings.rs::a_read_of_no_pointer_or_of_too_many_says_how_many_to_give
 8f980c534b780145d0055e29a1f07d04 tests/suite/readings.rs::once_the_size_is_used_up_the_pointers_left_come_back_as_addresses
@@ -116,7 +116,7 @@ cd06a97849eb8db852bc11d82f78ac26 tests/suite/rig.rs::Rig::configure
 0711b02aaf5ff0837504b0ae88e80d60 tests/suite/rig.rs::Rig::engine
 49aef473f2b63d9024c9ad45538dd8bd tests/suite/rig.rs::Rig::engine_with
 e000491ca0f97513310a20d34100d42a tests/suite/rig.rs::Rig::folder
-aec9687c7a4e1a2c6ae9e2caf919a96e tests/suite/rig.rs::Rig::model
+edf1ff7718f786810754ee237f4a1f23 tests/suite/rig.rs::Rig::model
 9b1be5e11d6b98ebbe4dec7b44d00b49 tests/suite/rig.rs::Rig::new
 2ec804e8c6282bb9f5ead8bf33ba353c tests/suite/rig.rs::Rig::serve
 63bc64e94ea862bc1cd0cab2e96859d9 tests/suite/rig.rs::Unplugged::call

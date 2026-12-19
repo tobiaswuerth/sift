@@ -1,5 +1,5 @@
-use sift_model::package::Unfit;
 use sift_model::tokens::Tokens;
+use sift_model::unfit::Unfit;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{id, tokenizer};
 
@@ -66,4 +66,12 @@ fn a_tokenizer_file_that_is_no_tokenizer_is_unfit() {
 fn a_token_failure_reads_as_the_tokenizer_cannot_be_used() {
     let unfit = Tokens::load(b"not json", 512).err().map(|unfit| unfit.to_string());
     assert!(unfit.is_some_and(|text| text.starts_with("the model's tokenizer.json cannot be used: ")));
+}
+
+#[test]
+fn a_pair_of_texts_is_its_two_texts_between_start_and_end_tokens() -> Tested {
+    let tokens = loaded(512)?;
+    let expected = [vec![START], ids_of(&["amber"]), vec![END], ids_of(&["dune", "estuary"]), vec![END]].concat();
+    assert_eq!(tokens.pair("amber", "dune estuary")?, expected);
+    Ok(())
 }

@@ -9,7 +9,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{answering, listened};
-use sift_model::package::Package;
+use sift_model::published::Published;
 use sift_proto::message::{Call, Message, Model, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::clock::until;
@@ -42,7 +42,7 @@ impl Shared {
     }
 }
 
-fn described(package: &Package) -> Model {
+fn described(package: &Published) -> Model {
     Model {
         front: package.front,
         weights: ContentHash::of(b"weights"),

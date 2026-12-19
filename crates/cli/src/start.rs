@@ -10,19 +10,19 @@ use sift_serve::client::EngineStart;
 
 const ENGINE_IDLE: Duration = Duration::from_hours(1);
 
-struct Setting {
-    variable: &'static str,
+struct Variable {
+    name: &'static str,
     example: &'static str,
 }
 
-const IDLE: Setting = Setting { variable: "SIFT4_IDLE_S", example: "whole seconds, as 3600" };
-const ANSWER_DEADLINE: Setting = Setting { variable: "SIFT4_DEADLINE_MS", example: "whole milliseconds, as 100" };
+const IDLE: Variable = Variable { name: "SIFT4_IDLE_S", example: "whole seconds, as 3600" };
+const ANSWER_DEADLINE: Variable = Variable { name: "SIFT4_DEADLINE_MS", example: "whole milliseconds, as 100" };
 
-fn configured(setting: &Setting) -> Result<Option<u64>, Box<dyn Error>> {
-    let Some(set) = std::env::var_os(setting.variable).filter(|value| !value.is_empty()) else { return Ok(None) };
+fn configured(variable: &Variable) -> Result<Option<u64>, Box<dyn Error>> {
+    let Some(set) = std::env::var_os(variable.name).filter(|value| !value.is_empty()) else { return Ok(None) };
     let text = set.to_string_lossy();
-    let (variable, example) = (setting.variable, setting.example);
-    let count = text.parse().map_err(|error| format!("{variable} is `{text}`: give {example} ({error})"))?;
+    let (name, example) = (variable.name, variable.example);
+    let count = text.parse().map_err(|error| format!("{name} is `{text}`: give {example} ({error})"))?;
     Ok(Some(count))
 }
 

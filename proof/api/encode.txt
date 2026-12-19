@@ -17,5 +17,5 @@ crate::worker::Program struct
 crate::worker::Program.libraries field Option < OsString >
 crate::worker::Program.path field PathBuf
 crate::worker::Worker struct
-crate::worker::Worker::joined fn joined (address : & str , token : & str , package : & Package , patience : Duration) -> Result < Self , WorkerFault >
-crate::worker::Worker::start fn start (program : & Program , package : & Package , patience : Duration) -> Result < Self , WorkerFault >
+crate::worker::Worker::joined fn joined (address : & str , token : & str , package : & Published , patience : Duration) -> Result < Self , WorkerFault >
+crate::worker::Worker::start fn start (program : & Program , package : & Published , patience : Duration) -> Result < Self , WorkerFault >

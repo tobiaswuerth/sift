@@ -8,7 +8,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::served;
-use sift_model::package::Package;
+use sift_model::published::Published;
 use sift_proto::message::{Call, Message, Model, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::seeded::Seeded;
@@ -20,7 +20,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const TOKEN: &str = "s3cret";
 
-fn described(package: &Package) -> Model {
+fn described(package: &Published) -> Model {
     Model {
         front: package.front,
         weights: ContentHash::of(b"weights"),
@@ -45,7 +45,7 @@ fn encoded(messages: &[Message]) -> Result<Vec<u8>, io::Error> {
     Ok(wire)
 }
 
-fn replies(loaded: &Loaded, package: &Package, input: &[u8]) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
+fn replies(loaded: &Loaded, package: &Published, input: &[u8]) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
     let mut output = Vec::new();
     served(loaded, &described(package), TOKEN, &mut &*input, &mut output)?;
     let mut from = output.as_slice();

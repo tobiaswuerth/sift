@@ -13,7 +13,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::model::MODEL_LOADING;
 use sift_engine::starter::threaded;
-use sift_model::package::Package;
+use sift_model::published::Published;
 use sift_sched::pool::cores;
 use sift_serve::client::Caller;
 use sift_serve::far::HttpFar;
@@ -159,7 +159,7 @@ fn clear(home: &Home, name: &str) -> Result<(), Fault> {
 fn fitting(home: &Home, folder: PathBuf, role: Role) -> Result<Fitting, Fault> {
     let folder = absolute(folder).map_err(Fault::refused)?;
     let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
-    let package = Package::open(home.files.as_ref(), &folder, deadline)?;
+    let package = Published::open(home.files.as_ref(), &folder, deadline)?;
     match (package.recipe.ranks, role) {
         (true, Role::Encoder) => {
             Err(Fault::Refused("this model ranks and does not encode: set it with `sift ranker FOLDER`".to_owned()))

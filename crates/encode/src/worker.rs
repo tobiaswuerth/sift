@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::at;
-use sift_model::package::{Package, Recipe};
+use sift_model::published::{Published, Recipe};
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Message, Model, Ticket, VERSION};
 use sift_sched::pool::{Joined, spawned};
@@ -79,7 +79,7 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn start(program: &Program, package: &Package, patience: Duration) -> Result<Self, WorkerFault> {
+    pub fn start(program: &Program, package: &Published, patience: Duration) -> Result<Self, WorkerFault> {
         let mut command = Command::new(&program.path);
         command.arg("--package").arg(&package.folder).stdin(Stdio::piped()).stdout(Stdio::piped());
         if let Some(libraries) = &program.libraries {
@@ -92,7 +92,7 @@ impl Worker {
         Self::greeted(ends, package, "", patience)
     }
 
-    pub fn joined(address: &str, token: &str, package: &Package, patience: Duration) -> Result<Self, WorkerFault> {
+    pub fn joined(address: &str, token: &str, package: &Published, patience: Duration) -> Result<Self, WorkerFault> {
         let refused = |error: std::io::Error| unable(address, &error);
         let nowhere = format!("the worker address {address} names no machine: write host:port");
         let mut reached = Err(WorkerFault::Unreachable(nowhere));
@@ -110,7 +110,7 @@ impl Worker {
         Self::greeted(ends, package, token, patience)
     }
 
-    fn greeted(ends: Ends, package: &Package, token: &str, patience: Duration) -> Result<Self, WorkerFault> {
+    fn greeted(ends: Ends, package: &Published, token: &str, patience: Duration) -> Result<Self, WorkerFault> {
         let tokens = Tokens::load(&package.tokenizer, package.recipe.most_tokens).map_err(refused)?;
         let hello = Message::Hello { version: VERSION, token: token.to_owned() };
         let answer = ends.link.call(0, hello, Limit { most: patience, giving_up: false })?;

@@ -16,7 +16,7 @@ use sift_engine::far::Far;
 use sift_engine::home::Home;
 use sift_engine::reply::{Described, Documents, ModelStatus, Reply, Status, Synced};
 use sift_engine::starter::{Starter, threaded};
-use sift_model::package::Package;
+use sift_model::published::Published;
 use sift_search::answer::Answer;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
@@ -75,7 +75,7 @@ impl Rig {
         write(&folder, TinyModel::Qwen3, Pooled::Last)?;
         let clock: Arc<dyn Clock> = Arc::<Still>::clone(&self.clock);
         let deadline = Deadline::within(clock.as_ref(), PATIENCE);
-        Ok(Package::open(&Disk::new(clock), &folder, deadline)?.front)
+        Ok(Published::open(&Disk::new(clock), &folder, deadline)?.front)
     }
 
     pub(crate) fn serve(&self, written: &str) -> Result<(), Box<dyn Error>> {

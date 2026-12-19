@@ -1,0 +1,196 @@
+use std::collections::BTreeSet;
+
+use serde_json::{Map, Value};
+use sift_core::num::{far, thin};
+
+use crate::unfit::Unfit;
+
+pub(crate) const MOST_TOKENS: u64 = 8192;
+pub(crate) const MOST_WIDTH: u64 = 1024;
+pub(crate) const RECIPE_FILE: &str = "package.json";
+const MOST_PREFIX: usize = 1024;
+const MOST_LETTERS: usize = 128;
+const MOST_INPUTS: usize = 8;
+const FORMULA_KEYS: &[&str] =
+    &["kind", "width", "most_tokens", "query", "passage", "inputs", "output", "files", "cosine"];
+const FILE_KEYS: &[&str] = &["tokenizer", "reference", "gpu", "cpu"];
+const PAIR_KEYS: &[&str] = &["graph", "weights"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    Embedding,
+    Ranking,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pair {
+    pub graph: String,
+    pub weights: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Names {
+    pub tokenizer: String,
+    pub reference: String,
+    pub gpu: Pair,
+    pub cpu: Pair,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Formula {
+    pub kind: Purpose,
+    pub width: u32,
+    pub most_tokens: u32,
+    pub query: String,
+    pub passage: String,
+    pub inputs: Vec<String>,
+    pub output: String,
+    pub files: Names,
+    pub cosine: f64,
+}
+
+impl Formula {
+    pub fn read(bytes: &[u8]) -> Result<Self, Unfit> {
+        let parsed: Value = serde_json::from_slice(bytes).map_err(|error| fault(format!("is not JSON ({error})")))?;
+        let map = object(&parsed, "the recipe", FORMULA_KEYS)?;
+        let kind = kind(map)?;
+        let width = bounded(map, "width", MOST_WIDTH)?;
+        if kind == Purpose::Ranking && width != 1 {
+            return Err(fault("is of the kind ranking, which needs a width of 1"));
+        }
+        let formula = Self {
+            kind,
+            width,
+            most_tokens: bounded(map, "most_tokens", MOST_TOKENS)?,
+            query: prefix(map, "query")?,
+            passage: prefix(map, "passage")?,
+            inputs: inputs(map)?,
+            output: name(map, "output")?,
+            files: names(field(map, "files")?)?,
+            cosine: cosine(map)?,
+        };
+        formula.files.distinct()?;
+        Ok(formula)
+    }
+}
+
+impl Names {
+    fn all(&self) -> [&str; 6] {
+        [&self.tokenizer, &self.reference, &self.gpu.graph, &self.gpu.weights, &self.cpu.graph, &self.cpu.weights]
+    }
+
+    fn distinct(&self) -> Result<(), Unfit> {
+        let mut seen = BTreeSet::new();
+        let twice = self.all().into_iter().find(|name| !seen.insert(*name));
+        twice.map_or(Ok(()), |name| Err(fault(format!("names the file `{name}` twice"))))
+    }
+}
+
+fn fault(what: impl Into<String>) -> Unfit {
+    Unfit::part(RECIPE_FILE, what)
+}
+
+fn object<'a>(value: &'a Value, place: &str, keys: &[&str]) -> Result<&'a Map<String, Value>, Unfit> {
+    let map = value.as_object().ok_or_else(|| fault(format!("holds {place} as something other than a JSON object")))?;
+    let unknown = map.keys().find(|key| !keys.contains(&key.as_str()));
+    unknown.map_or(Ok(map), |key| Err(fault(format!("has the key `{key}` in {place}, which sift does not know"))))
+}
+
+fn field<'a>(map: &'a Map<String, Value>, key: &str) -> Result<&'a Value, Unfit> {
+    map.get(key).ok_or_else(|| fault(format!("lacks `{key}`")))
+}
+
+fn text(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
+    let found = field(map, key)?;
+    found.as_str().map(str::to_owned).ok_or_else(|| fault(format!("has a `{key}` that is not text")))
+}
+
+fn bounded(map: &Map<String, Value>, key: &str, most: u64) -> Result<u32, Unfit> {
+    let found = field(map, key)?.as_u64().ok_or_else(|| fault(format!("has a `{key}` that is not a whole number")))?;
+    if !(1..=most).contains(&found) {
+        return Err(fault(format!("has a `{key}` of {found}, which must lie between 1 and {most}")));
+    }
+    Ok(thin(far(found)))
+}
+
+fn kind(map: &Map<String, Value>) -> Result<Purpose, Unfit> {
+    match text(map, "kind")?.as_str() {
+        "embedding" => Ok(Purpose::Embedding),
+        "ranking" => Ok(Purpose::Ranking),
+        other => Err(fault(format!("has the kind `{other}`, which must be `embedding` or `ranking`"))),
+    }
+}
+
+fn prefix(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
+    let found = text(map, key)?;
+    if found.len() > MOST_PREFIX {
+        return Err(fault(format!("has a `{key}` of more than {MOST_PREFIX} bytes")));
+    }
+    Ok(found)
+}
+
+fn plain(name: &str) -> bool {
+    (1..=MOST_LETTERS).contains(&name.len()) && name.chars().all(|letter| letter.is_ascii_graphic())
+}
+
+fn name(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
+    let found = text(map, key)?;
+    if plain(&found) {
+        return Ok(found);
+    }
+    Err(fault(format!("has an `{key}` name that is not 1 to {MOST_LETTERS} printable characters without spaces")))
+}
+
+fn inputs(map: &Map<String, Value>) -> Result<Vec<String>, Unfit> {
+    let listed = field(map, "inputs")?.as_array().ok_or_else(|| fault("has `inputs` that are not a list"))?;
+    if !(1..=MOST_INPUTS).contains(&listed.len()) {
+        return Err(fault(format!("lists {} `inputs`, but between 1 and {MOST_INPUTS} are needed", listed.len())));
+    }
+    let mut seen = BTreeSet::new();
+    let mut names = Vec::new();
+    for item in listed {
+        let found = item.as_str().filter(|found| plain(found));
+        let Some(found) = found else {
+            return Err(fault(format!("has an `inputs` name that is not 1 to {MOST_LETTERS} printable characters")));
+        };
+        if !seen.insert(found) {
+            return Err(fault(format!("lists the `inputs` name `{found}` twice")));
+        }
+        names.push(found.to_owned());
+    }
+    Ok(names)
+}
+
+fn cosine(map: &Map<String, Value>) -> Result<f64, Unfit> {
+    let value = field(map, "cosine")?.as_f64().ok_or_else(|| fault("has a `cosine` that is not a number"))?;
+    if value > 0.0 && value <= 1.0 {
+        return Ok(value);
+    }
+    Err(fault("has a `cosine` that is not above 0 and at most 1"))
+}
+
+fn relative(name: &str) -> bool {
+    let letters = name.chars().all(|letter| letter.is_ascii_graphic() && letter != '\\' && letter != ':');
+    let steps = name.split('/').all(|step| !step.is_empty() && step != "." && step != "..");
+    (1..=MOST_LETTERS).contains(&name.len()) && letters && steps
+}
+
+fn file(map: &Map<String, Value>, key: &str) -> Result<String, Unfit> {
+    let found = text(map, key)?;
+    if relative(&found) { Ok(found) } else { Err(Unfit::Outside(found)) }
+}
+
+fn pair(map: &Map<String, Value>, key: &str) -> Result<Pair, Unfit> {
+    let inner = object(field(map, key)?, &format!("`{key}`"), PAIR_KEYS)?;
+    Ok(Pair { graph: file(inner, "graph")?, weights: file(inner, "weights")? })
+}
+
+fn names(value: &Value) -> Result<Names, Unfit> {
+    let map = object(value, "`files`", FILE_KEYS)?;
+    Ok(Names {
+        tokenizer: file(map, "tokenizer")?,
+        reference: file(map, "reference")?,
+        gpu: pair(map, "gpu")?,
+        cpu: pair(map, "cpu")?,
+    })
+}

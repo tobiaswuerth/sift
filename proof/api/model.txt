@@ -1,3 +1,24 @@
+crate::formula mod
+crate::formula::Formula struct
+crate::formula::Formula.cosine field f64
+crate::formula::Formula.files field Names
+crate::formula::Formula.inputs field Vec < String >
+crate::formula::Formula.kind field Purpose
+crate::formula::Formula.most_tokens field u32
+crate::formula::Formula.output field String
+crate::formula::Formula.passage field String
+crate::formula::Formula.query field String
+crate::formula::Formula.width field u32
+crate::formula::Formula::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::formula::Names struct
+crate::formula::Names.cpu field Pair
+crate::formula::Names.gpu field Pair
+crate::formula::Names.reference field String
+crate::formula::Names.tokenizer field String
+crate::formula::Pair struct
+crate::formula::Pair.graph field String
+crate::formula::Pair.weights field String
+crate::formula::Purpose enum {Embedding, Ranking}
 crate::onnx mod
 crate::onnx::Attribute struct
 crate::onnx::Attribute.name field String
@@ -41,41 +62,20 @@ crate::onnx::ValueInfo.element field Element
 crate::onnx::ValueInfo.name field String
 crate::onnx::ValueInfo.shape field Vec < Dimension >
 crate::package mod
-crate::package::Family enum {Qwen3, ModernBert, Bert}
+crate::package::Device enum {Gpu, Cpu}
 crate::package::Package struct
-crate::package::Package.folder field PathBuf
-crate::package::Package.front field ContentHash
-crate::package::Package.recipe field Recipe
-crate::package::Package.shape field Shape
-crate::package::Package.tokenizer field Vec < u8 >
-crate::package::Package::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
-crate::package::Package::weighed fn weighed (& self , files : & dyn Files , deadline : Deadline) -> Result < ContentHash , Unfit >
-crate::package::Package::weights fn weights (& self) -> PathBuf
-crate::package::Pooling enum {Last, Mean, First}
-crate::package::Recipe struct
-crate::package::Recipe.most_tokens field u32
-crate::package::Recipe.passage field String
-crate::package::Recipe.pooled field u32
-crate::package::Recipe.pooling field Pooling
-crate::package::Recipe.query field String
-crate::package::Recipe.ranks field bool
-crate::package::Recipe.squashed field bool
-crate::package::Recipe.width field u32
-crate::package::Shape struct
-crate::package::Shape.causal field bool
-crate::package::Shape.eps field f32
-crate::package::Shape.family field Family
-crate::package::Shape.full field Vec < bool >
-crate::package::Shape.head_dim field usize
-crate::package::Shape.heads field usize
-crate::package::Shape.hidden field usize
-crate::package::Shape.kv_heads field usize
-crate::package::Shape.layers field usize
-crate::package::Shape.pad field u32
-crate::package::Shape.theta_full field f64
-crate::package::Shape.theta_near field f64
-crate::package::Shape.window field usize
-crate::package::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra (& 'static str), Module (String)}
+crate::package::Package::files fn files (& self , device : Device) -> Pieces
+crate::package::Package::formula const fn formula (& self) -> & Formula
+crate::package::Package::header const fn header (& self , device : Device) -> & Layout
+crate::package::Package::identity fn identity (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < ContentHash , Unfit >
+crate::package::Package::name const fn name (& self) -> ContentHash
+crate::package::Package::open fn open (files : & dyn Files , folder : & Path , trust : Trust , deadline : Deadline) -> Result < Self , Unfit >
+crate::package::Package::reference const fn reference (& self) -> & Reference
+crate::package::Package::tokenizer fn tokenizer (& self) -> & [u8]
+crate::package::Pieces struct
+crate::package::Pieces.graph field PathBuf
+crate::package::Pieces.weights field PathBuf
+crate::package::Trust enum {Name, Contents}
 crate::protobuf mod
 crate::protobuf::Emitter struct
 crate::protobuf::Emitter::bytes fn bytes (& mut self , number : u32 , payload : & [u8])
@@ -86,8 +86,70 @@ crate::protobuf::Emitter::message fn message (& mut self , number : u32 , inner 
 crate::protobuf::Emitter::natural fn natural (& mut self , number : u32 , value : u64)
 crate::protobuf::Emitter::text fn text (& mut self , number : u32 , text : & str)
 crate::protobuf::Emitter::varint fn varint (& mut self , value : u64)
+crate::published mod
+crate::published::Family enum {Qwen3, ModernBert, Bert}
+crate::published::Pooling enum {Last, Mean, First}
+crate::published::Published struct
+crate::published::Published.folder field PathBuf
+crate::published::Published.front field ContentHash
+crate::published::Published.recipe field Recipe
+crate::published::Published.shape field Shape
+crate::published::Published.tokenizer field Vec < u8 >
+crate::published::Published::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
+crate::published::Published::weighed fn weighed (& self , files : & dyn Files , deadline : Deadline) -> Result < ContentHash , Unfit >
+crate::published::Published::weights fn weights (& self) -> PathBuf
+crate::published::Recipe struct
+crate::published::Recipe.most_tokens field u32
+crate::published::Recipe.passage field String
+crate::published::Recipe.pooled field u32
+crate::published::Recipe.pooling field Pooling
+crate::published::Recipe.query field String
+crate::published::Recipe.ranks field bool
+crate::published::Recipe.squashed field bool
+crate::published::Recipe.width field u32
+crate::published::Shape struct
+crate::published::Shape.causal field bool
+crate::published::Shape.eps field f32
+crate::published::Shape.family field Family
+crate::published::Shape.full field Vec < bool >
+crate::published::Shape.head_dim field usize
+crate::published::Shape.heads field usize
+crate::published::Shape.hidden field usize
+crate::published::Shape.kv_heads field usize
+crate::published::Shape.layers field usize
+crate::published::Shape.pad field u32
+crate::published::Shape.theta_full field f64
+crate::published::Shape.theta_near field f64
+crate::published::Shape.window field usize
+crate::reference mod
+crate::reference::Case struct
+crate::reference::Case.ids field Vec < u32 >
+crate::reference::Case.output field Vec < f32 >
+crate::reference::Reference struct
+crate::reference::Reference::bytes fn bytes (& self) -> Vec < u8 >
+crate::reference::Reference::cases fn cases (& self) -> & [Case]
+crate::reference::Reference::new fn new (width : u32 , cases : Vec < Case >) -> Result < Self , Unfit >
+crate::reference::Reference::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::reference::Reference::width const fn width (& self) -> u32
 crate::tokens mod
 crate::tokens::Tokens struct
 crate::tokens::Tokens::ids fn ids (& self , text : & str) -> Result < Vec < u32 > , Unfit >
 crate::tokens::Tokens::load fn load (bytes : & [u8] , most : u32) -> Result < Self , Unfit >
 crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) -> Result < Vec < u32 > , Unfit >
+crate::unfit mod
+crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Module (String), Part { file : String , what : String }, Outside (String), Name (String), Altered { named : String , found : String }}
+crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self
+crate::weights mod
+crate::weights::Layout struct
+crate::weights::Layout::read fn read (files : & dyn Files , path : & Path , deadline : Deadline) -> Result < Self , Unfit >
+crate::weights::Layout::tensor fn tensor (& self , name : & str) -> Option < & Recorded >
+crate::weights::Layout::tensors fn tensors (& self) -> & [Recorded]
+crate::weights::Layout::values fn values (& self , files : & dyn Files , path : & Path , tensor : & Recorded , deadline : Deadline ,) -> Result < Vec < u8 > , Unfit >
+crate::weights::Recorded struct
+crate::weights::Recorded.from field u64
+crate::weights::Recorded.name field String
+crate::weights::Recorded.scalar field Scalar
+crate::weights::Recorded.shape field Vec < u64 >
+crate::weights::Recorded.to field u64
+crate::weights::Scalar enum {Bool, U8, I8, U16, I16, F16, Bf16, U32, I32, F32, U64, I64, F64}
+crate::weights::Scalar::size const fn size (self) -> u64

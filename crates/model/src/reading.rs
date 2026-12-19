@@ -1,0 +1,37 @@
+use std::path::Path;
+
+use sift_core::hash::{ContentHash, Hashing};
+use sift_core::num::wide;
+use sift_core::time::Deadline;
+use sift_store::failure::Failure;
+use sift_store::files::Files;
+
+const PIECE: u64 = 32 << 20;
+
+pub(crate) fn whole(files: &dyn Files, path: &Path, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+    let length = files.length(path)?;
+    exact(files, path, 0, length, deadline)
+}
+
+pub(crate) fn exact(
+    files: &dyn Files,
+    path: &Path,
+    from: u64,
+    length: u64,
+    deadline: Deadline,
+) -> Result<Vec<u8>, Failure> {
+    let bytes = files.read(path, from, length, deadline)?;
+    if wide(bytes.len()) == length { Ok(bytes) } else { Err(Failure::Damaged(path.to_owned())) }
+}
+
+pub(crate) fn hashed(files: &dyn Files, path: &Path, deadline: Deadline) -> Result<ContentHash, Failure> {
+    let length = files.length(path)?;
+    let mut hashing = Hashing::default();
+    let mut from = 0_u64;
+    while from < length {
+        let piece = exact(files, path, from, PIECE.min(length.saturating_sub(from)), deadline)?;
+        hashing.add(&piece);
+        from = from.saturating_add(PIECE);
+    }
+    Ok(hashing.done())
+}

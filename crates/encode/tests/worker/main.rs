@@ -10,7 +10,7 @@ use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_encode::worker::Worker;
 use sift_encode::{Encoder, Urgency};
-use sift_model::package::Package;
+use sift_model::published::Published;
 use sift_proto::message::{Message, Model, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_store::disk::{Disk, SystemClock};
@@ -44,7 +44,7 @@ impl Talk {
     }
 }
 
-fn opened(prompts: Option<&str>) -> Result<(TempDir, Package), Box<dyn std::error::Error>> {
+fn opened(prompts: Option<&str>) -> Result<(TempDir, Published), Box<dyn std::error::Error>> {
     let folder = tempfile::tempdir()?;
     write(folder.path(), Kind::Qwen3, Pooled::Last)?;
     if let Some(prompts) = prompts {
@@ -52,11 +52,11 @@ fn opened(prompts: Option<&str>) -> Result<(TempDir, Package), Box<dyn std::erro
     }
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
-    let opened = Package::open(&Disk::new(clock), folder.path(), deadline)?;
+    let opened = Published::open(&Disk::new(clock), folder.path(), deadline)?;
     Ok((folder, opened))
 }
 
-fn ready(package: &Package) -> Model {
+fn ready(package: &Published) -> Model {
     Model {
         front: package.front,
         weights: ContentHash::of(b"weights"),
@@ -95,11 +95,11 @@ fn finished(server: JoinHandle<Seen>) -> Result<Vec<Message>, Box<dyn std::error
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
-fn joined(address: &str, package: &Package) -> Result<Worker, String> {
+fn joined(address: &str, package: &Published) -> Result<Worker, String> {
     Worker::joined(address, TOKEN, package, PATIENCE)
 }
 
-fn refusal(address: &str, package: &Package) -> Result<String, Box<dyn std::error::Error>> {
+fn refusal(address: &str, package: &Published) -> Result<String, Box<dyn std::error::Error>> {
     Ok(joined(address, package).err().ok_or("the worker was accepted")?)
 }
 

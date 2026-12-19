@@ -1,0 +1,219 @@
+use std::path::{Path, PathBuf};
+
+use sift_model::formula::Purpose;
+use sift_model::package::{Device, Package, Trust};
+use sift_model::unfit::Unfit;
+use sift_store::failure::Failure;
+use sift_store::files::Files;
+
+use crate::parts::{
+    ALL, CPU_GRAPH, CPU_WEIGHTS, FORMULA, GPU_GRAPH, GPU_WEIGHTS, HEADER, REFERENCE, Rig, TOKENIZER, Tested, WIDTH,
+    formula, installed, named, opened_by, parts, placed, reference, refused_by, safetensors, with,
+};
+
+fn opened(rig: &Rig, folder: &Path) -> Result<Package, Unfit> {
+    Package::open(&rig.memory, folder, Trust::Name, rig.deadline())
+}
+
+fn refusal(text: &str, name: &str, bytes: &[u8]) -> Result<Unfit, Box<dyn std::error::Error>> {
+    let rig = Rig::new();
+    let folder = placed(&rig, &with(parts(text)?, name, bytes))?;
+    opened(&rig, &folder).err().ok_or_else(|| "the package was accepted".into())
+}
+
+fn text_of(unfit: &Unfit) -> String {
+    unfit.to_string()
+}
+
+#[test]
+fn a_whole_package_opens_and_its_files_hash_to_its_name() -> Tested {
+    let rig = Rig::new();
+    let folder = installed(&rig, &parts(&formula())?)?;
+    let package = opened(&rig, &folder)?;
+    assert_eq!(package.name().to_string(), folder.to_string_lossy());
+    assert_eq!(package.formula().kind, Purpose::Embedding);
+    assert_eq!(package.reference().width(), WIDTH);
+    assert_eq!(package.tokenizer(), sift_testkit::tiny::tokenizer().as_bytes());
+    assert_eq!(package.header(Device::Gpu).tensors().len(), 1);
+    assert_eq!(package.header(Device::Cpu).tensors().len(), 1);
+    assert_eq!(checked(&rig, &folder)?.name(), package.name());
+    Ok(())
+}
+
+#[test]
+fn each_route_runs_its_own_graph_and_weights() -> Tested {
+    let rig = Rig::new();
+    let folder = installed(&rig, &parts(&formula())?)?;
+    let package = opened(&rig, &folder)?;
+    let gpu = package.files(Device::Gpu);
+    let cpu = package.files(Device::Cpu);
+    assert_eq!((gpu.graph, gpu.weights), (folder.join(GPU_GRAPH), folder.join(GPU_WEIGHTS)));
+    assert_eq!((cpu.graph, cpu.weights), (folder.join(CPU_GRAPH), folder.join(CPU_WEIGHTS)));
+    Ok(())
+}
+
+#[test]
+fn each_missing_file_is_refused_naming_its_path() -> Tested {
+    for missing in ALL {
+        let rig = Rig::new();
+        let folder = installed(&rig, &parts(&formula())?)?;
+        rig.memory.remove(&folder.join(missing))?;
+        let failure = Failure::Missing(folder.join(missing));
+        assert_eq!(opened(&rig, &folder).err(), Some(Unfit::Unreadable(failure)), "{missing}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_empty_graph_weights_tokenizer_or_reference_is_refused_by_its_name() -> Tested {
+    for empty in [TOKENIZER, REFERENCE, GPU_GRAPH, GPU_WEIGHTS, CPU_GRAPH, CPU_WEIGHTS] {
+        let unfit = refusal(&formula(), empty, &[])?;
+        assert_eq!(unfit, Unfit::part(empty, "is empty"), "{empty}");
+        assert!(text_of(&unfit).contains(empty));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_folder_that_is_not_named_by_a_hash_is_refused() -> Tested {
+    let rig = Rig::new();
+    let folder = installed(&rig, &parts(&formula())?)?;
+    for name in ["model", "", &"g".repeat(64), &"a".repeat(63), &"a".repeat(65), &format!("+{}", "a".repeat(63))] {
+        let renamed = PathBuf::from(name);
+        for part in ALL {
+            let bytes =
+                rig.memory.read(&folder.join(part), 0, rig.memory.length(&folder.join(part))?, rig.deadline())?;
+            rig.put(&renamed.join(part), &bytes)?;
+        }
+        let refused = opened(&rig, &renamed).err();
+        assert_eq!(refused, Some(Unfit::Name(name.to_owned())), "{name}");
+    }
+    assert!(text_of(&Unfit::Name("model".to_owned())).contains("64 hex digits"));
+    Ok(())
+}
+
+#[test]
+fn a_package_changed_after_it_was_built_opens_on_trust_but_not_when_its_contents_are_checked() -> Tested {
+    let rig = Rig::new();
+    let folder = installed(&rig, &parts(&formula())?)?;
+    let name = folder.to_string_lossy().into_owned();
+    rig.put(&folder.join(CPU_GRAPH), b"another graph")?;
+    assert_eq!(opened(&rig, &folder)?.name().to_string(), folder.to_string_lossy());
+    let found = named(&rig, &with(parts(&formula())?, CPU_GRAPH, b"another graph"))?.to_string();
+    assert_eq!(checked(&rig, &folder).err(), Some(Unfit::Altered { named: name, found }));
+    Ok(())
+}
+
+#[test]
+fn the_identity_changes_with_any_file_and_ignores_the_engines() -> Tested {
+    let rig = Rig::new();
+    let base = named(&rig, &parts(&formula())?)?;
+    assert_eq!(named(&rig, &parts(&formula())?)?, base);
+    for part in ALL.iter().filter(|part| **part != FORMULA) {
+        let changed = with(parts(&formula())?, part, b"x");
+        assert_ne!(named(&Rig::new(), &changed)?, base, "{part}");
+    }
+    let changed_formula = formula().replace("\"cosine\":0.5", "\"cosine\":0.75");
+    assert_ne!(named(&Rig::new(), &parts(&changed_formula)?)?, base);
+    let folder = installed(&rig, &parts(&formula())?)?;
+    rig.put(&folder.join("engines").join("tensorrt.plan"), b"built on this machine")?;
+    assert_eq!(checked(&rig, &folder)?.name().to_string(), folder.to_string_lossy());
+    Ok(())
+}
+
+#[test]
+fn the_identity_does_not_confuse_where_one_file_ends_and_the_next_begins() -> Tested {
+    let first = with(with(parts(&formula())?, GPU_GRAPH, b"ab"), CPU_GRAPH, b"c");
+    let second = with(with(parts(&formula())?, GPU_GRAPH, b"a"), CPU_GRAPH, b"bc");
+    assert_ne!(named(&Rig::new(), &first)?, named(&Rig::new(), &second)?);
+    Ok(())
+}
+
+#[test]
+fn a_recipe_that_is_too_large_or_malformed_is_refused() -> Tested {
+    let long = format!("{}{}", formula(), " ".repeat(64 << 10));
+    assert!(text_of(&refusal(&long, FORMULA, long.as_bytes())?).contains("64 KiB"));
+    let bad = refusal("{}", FORMULA, b"{}")?;
+    assert!(matches!(bad, Unfit::Part { .. }), "{bad}");
+    let limit = format!("{}{}", formula(), " ".repeat((64 << 10) - formula().len()));
+    assert_eq!(opened_by(&parts(&limit)?)?.formula().width, WIDTH);
+    Ok(())
+}
+
+#[test]
+fn a_recipe_that_names_a_file_outside_the_folder_is_refused() -> Tested {
+    let outside = formula().replace("\"tokenizer.json\"", "\"../tokenizer.json\"");
+    assert_eq!(refused_by(&parts(&outside)?)?, Unfit::Outside("../tokenizer.json".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn a_width_of_zero_or_above_the_graphs_is_refused() -> Tested {
+    for width in ["0", "5"] {
+        let text = formula().replace("\"width\":4", &format!("\"width\":{width}"));
+        let unfit = refused_by(&parts(&text)?)?;
+        assert!(matches!(&unfit, Unfit::Part { .. }), "{width}: {unfit}");
+        assert!(text_of(&unfit).contains("width"), "{width}: {unfit}");
+    }
+    let narrower = formula().replace("\"width\":4", "\"width\":3");
+    assert_eq!(opened_by(&parts(&narrower)?)?.formula().width, 3);
+    Ok(())
+}
+
+#[test]
+fn a_ranking_package_needs_a_graph_that_answers_with_one_value() -> Tested {
+    let ranking = formula().replace("\"embedding\",\"width\":4", "\"ranking\",\"width\":1");
+    let unfit = refused_by(&parts(&ranking)?)?;
+    assert!(text_of(&unfit).contains("ranking"), "{unfit}");
+    let one = with(parts(&ranking)?, REFERENCE, &reference(1)?);
+    assert_eq!(opened_by(&one)?.formula().kind, Purpose::Ranking);
+    Ok(())
+}
+
+#[test]
+fn a_reference_longer_than_the_recipes_most_tokens_is_refused() -> Tested {
+    let short = formula().replace("\"most_tokens\":512", "\"most_tokens\":2");
+    let unfit = refused_by(&parts(&short)?)?;
+    assert!(matches!(&unfit, Unfit::Part { what, .. } if what.contains("most_tokens")), "{unfit}");
+    let exact = formula().replace("\"most_tokens\":512", "\"most_tokens\":3");
+    assert_eq!(opened_by(&parts(&exact)?)?.formula().most_tokens, 3);
+    Ok(())
+}
+
+#[test]
+fn a_tokenizer_that_cannot_be_used_is_refused() -> Tested {
+    let unfit = refusal(&formula(), TOKENIZER, b"{}")?;
+    assert!(matches!(unfit, Unfit::Tokens(_)), "{unfit}");
+    Ok(())
+}
+
+#[test]
+fn a_damaged_reference_is_refused_by_its_file() -> Tested {
+    let damaged = refusal(&formula(), REFERENCE, b"not a reference")?;
+    assert!(matches!(damaged, Unfit::Part { .. }), "{damaged}");
+    let large = refusal(&formula(), REFERENCE, &vec![0_u8; (16 << 20) + 1])?;
+    assert!(matches!(&large, Unfit::Part { what, .. } if what.contains("16 MiB")), "{large}");
+    Ok(())
+}
+
+#[test]
+fn a_damaged_weights_header_is_refused_by_its_file() -> Tested {
+    for file in [GPU_WEIGHTS, CPU_WEIGHTS] {
+        let unfit = refusal(&formula(), file, &safetensors(&HEADER.replace("[0,8]", "[0,16]"), &[0; 8]))?;
+        assert!(matches!(&unfit, Unfit::Part { file: named, .. } if named.ends_with(file)), "{file}: {unfit}");
+    }
+    Ok(())
+}
+
+fn checked(rig: &Rig, folder: &Path) -> Result<Package, Unfit> {
+    Package::open(&rig.memory, folder, Trust::Contents, rig.deadline())
+}
+
+#[test]
+fn each_refusal_says_what_to_do() {
+    let altered = Unfit::Altered { named: "aa".to_owned(), found: "bb".to_owned() };
+    let sentence = altered.to_string();
+    assert!(sentence.contains("aa") && sentence.contains("bb") && sentence.contains("build it again"), "{sentence}");
+    let name = Unfit::Name("model".to_owned()).to_string();
+    assert!(name.contains("`model`") && name.contains("64 hex digits"), "{name}");
+}
