@@ -20,9 +20,8 @@ pub fn thin(value: usize) -> u32 {
 
 const MANTISSA_BITS: u32 = 23;
 const EXPONENT_MASK: u32 = 0xff;
-const MANTISSA_MASK: u32 = (1 << MANTISSA_BITS) - 1;
 const IMPLICIT_BIT: u32 = 1 << MANTISSA_BITS;
-const SIGNIFICAND_MASK: u32 = IMPLICIT_BIT | MANTISSA_MASK;
+const SIGNIFICAND_MASK: u32 = (IMPLICIT_BIT << 1) - 1;
 const EXPONENT_BIAS: u32 = 127;
 const POINT_SHIFT: u32 = EXPONENT_BIAS + MANTISSA_BITS;
 const MOST_SHIFT: u32 = 31;
