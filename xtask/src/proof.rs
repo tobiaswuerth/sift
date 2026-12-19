@@ -33,15 +33,32 @@ const MISSED: i32 = 2;
 const TIMED_OUT: i32 = 3;
 const UNSOUND: i32 = 4;
 
+const SETTINGS: &[&str] = &[
+    "mutants",
+    "--no-shuffle",
+    "--test-tool",
+    "nextest",
+    "--output",
+    "target",
+    "--jobs",
+    JOBS,
+    "--cap-lints",
+    "true",
+    "--gitignore",
+    "true",
+];
+
+#[must_use]
+pub fn arguments(selection: &Selection) -> Vec<String> {
+    let files = selection.files.iter().flat_map(|file| ["--file", file.as_str()]);
+    let chosen = SETTINGS.iter().copied().chain(files).chain(["--re", selection.pattern.as_str()]);
+    chosen.map(str::to_owned).collect()
+}
+
 #[must_use]
 pub fn cargo_mutants(root: &Path, selection: &Selection) -> Option<i32> {
     let mut command = Command::new("cargo");
-    command.current_dir(root).args(["mutants", "--no-shuffle", "--test-tool", "nextest", "--output", "target"]);
-    command.args(["--jobs", JOBS, "--cap-lints", "true"]);
-    for file in &selection.files {
-        command.args(["--file", file]);
-    }
-    command.args(["--re", &selection.pattern]).status().ok().and_then(|status| status.code())
+    command.current_dir(root).args(arguments(selection)).status().ok().and_then(|status| status.code())
 }
 
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
