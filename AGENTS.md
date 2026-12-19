@@ -141,6 +141,10 @@ By the owner unless marked otherwise.
   `reorder_modules = false`).
 - 2026-12-18: commits are made along the way; work goes to the least model that does it well (Haiku or Sonnet,
   Opus rarely), the reviewer checks and rewrites what falls short, and sub-agents never commit.
+- 2026-12-19: TensorRT is bound through ONNX Runtime and the `ort` crate: its TensorRT provider runs an engine
+  kept beside the model's package, and NVIDIA's TensorRT RTX provider serves where no engine lies. No binding of
+  sift's own and no `unsafe` for it. The forward passes in `infer` and the tensor library go once the worker runs
+  on it. The proposals D2 to D8 of `docs/status.md` are decided as proposed.
 - The reviewer, pending the owner: the lints `redundant_pub_crate` (contradicts `unreachable_pub`),
   `significant_drop_tightening` (proposes changes that do not compile or release a lock too early) and
   `unused_result_ok` (`.ok();` is allowed only where `xtask/src/allowed.rs` lists the place) are off.

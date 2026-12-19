@@ -44,7 +44,7 @@ is the ratchet. encode, infer and model wait for D1, which replaces most of them
 |---|---|---|
 | 1. Server and interface | 🟡 85% | Eight lines without a test; the defects of section 5; proofs |
 | 2. Tests and gate | 🟡 65% | encode, infer, model and the test kit to clean; proofs and attacks from sched upward; the proof steps in the bar |
-| 3. Runtime | ⛔ 20% | The binding is measured (section 4, D1); then the worker, the package tool, the feed |
+| 3. Runtime | 🟡 20% | The binding is decided (section 4, D1): the same from Rust, then the worker, the package tool, the feed |
 | 4. Ranking | 🟡 45% | The model through the runtime; the stage is tested on a fake ranker |
 | 5. A build that finishes | 🟡 60% | Its numbers at size |
 | 6. A search that scales | ❌ 5% | Everything but the block size |
@@ -89,12 +89,12 @@ In the order of what it costs the requirements.
 
 ## 4. Decisions
 
-D1 waits for the owner. D2 to D8 were decided on 2026-12-19 as the reviewer proposed; the last column says how
-far each is.
+All eight were decided by the owner on 2026-12-19 as the reviewer proposed; the last column says how far each
+is.
 
 | | Decision | Proposed or decided | State |
 |---|---|---|---|
-| D1 | How TensorRT is bound. Three tests ran [M 6]. ONNX Runtime 1.32 runs an engine that TensorRT's own builder made at 346,000-354,000 tokens/s with equal vectors, the speed of TensorRT alone and over the 344,000 wanted. It cannot build that engine itself on TensorRT 10 until a correction merged upstream is released. NVIDIA's TensorRT RTX provider builds its own and reaches 270,000-281,000 | Proposed: the `ort` crate (2.0.0-rc.13, a release candidate) with TensorRT's provider, which runs the engine kept beside the model's package. Where no such engine lies, the worker uses the RTX provider at four fifths of the speed. Until the release, an engine for full speed is built once per machine by a script of the package tool that calls TensorRT's builder; after it, ONNX Runtime builds the engine itself and the script goes. No own binding, no `unsafe`, no ONNX Runtime built from source | ⛔ Steps 3 and 4. With it go, on the owner's word of 2026-12-19, the forward passes in `infer` (840 lines), the tensor library with four of the nine crates `deny.toml` allows twice and both licence exceptions, and reading a model's published folder |
+| D1 | How TensorRT is bound. Three tests ran [M 6]. ONNX Runtime 1.32 runs an engine that TensorRT's own builder made at 346,000-354,000 tokens/s with equal vectors, the speed of TensorRT alone and over the 344,000 wanted. It cannot build that engine itself on TensorRT 10 until a correction merged upstream is released. NVIDIA's TensorRT RTX provider builds its own and reaches 270,000-281,000 | Decided: the `ort` crate (2.0.0-rc.15 of 2026-10-19, a release candidate) with TensorRT's provider, which runs the engine kept beside the model's package. Where no such engine lies, the worker uses the RTX provider at four fifths of the speed. Until the release, an engine for full speed is built once per machine by a script of the package tool that calls TensorRT's builder; after it, ONNX Runtime builds the engine itself and the script goes. No own binding, no `unsafe`, no ONNX Runtime built from source | 🟡 The route is measured from Python; from Rust it is next, then steps 3 and 4. With it go, on the owner's word of 2026-12-19, the forward passes in `infer` (840 lines), the tensor library with four of the nine crates `deny.toml` allows twice and both licence exceptions, and reading a model's published folder |
 | D2 | The places that drop an error or wait without a deadline | Listed with their reasons: last words to the error stream, a drop behind a close that passes its error on, a drain with a deadline of its own, the door going on after a broken connection or a failed accept. The rest fixed in the code | ✅ Ten places in `xtask/src/allowed.rs`; a lost job says why; a parse carries its cause. The places in encode, infer and model follow with those crates |
 | D3 | A mutant no test can tell from the original | Make it visible first (the pool's naps and its patience as values a test sets, a seam for starting threads, a crash mode in the fake files that loses what was not synced); list what remains with its reason and the function's hash | 🟡 The list exists (`xtask/src/excused.rs`, empty) and lapses when a function changes; the seam for starting threads is in. The pool's values and the crash mode are owed, and with them sched's eight and store's six survivors |
 | D4 | A store file swapped for another's was read as its own | The manifest names each file by its length and its footer's checksum, and opening compares them | ✅ Manifest format 3 |

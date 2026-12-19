@@ -57,12 +57,12 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | Ranking model | A second model in the same worker and runtime; a search's passages go ahead of bulk work | The worker's message exists; no search uses it |
 | Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. A tool that runs at development time applies the recipe of [M 6] and admits a package only if its vectors match the original's. Python lives only in that tool | Partly: the engine reads the model's published folder today |
 
-**How TensorRT is bound** was tested three times on 2026-12-19 [M 6] and waits for the owner
-([status.md](status.md) 4, D1):
+**How TensorRT is bound** was tested three times on 2026-12-19 [M 6], and the owner chose the first route with
+the second as its fallback ([status.md](status.md) 4, D1):
 
 | Route | Measured | Against |
 |---|---|---|
-| ONNX Runtime through the `ort` crate, running an engine that TensorRT built | 346,000-354,000 tokens/s on real text with equal vectors: the speed of TensorRT alone. No `unsafe` in sift; the same runtime also runs CPUs and other vendors' GPUs, so the forward passes written in the engine and the tensor library can go | The crate is a release candidate (2.0.0-rc.13). No released ONNX Runtime builds that engine itself on TensorRT 10; the correction is merged upstream. Until its release the engine comes from TensorRT's own builder |
+| ONNX Runtime through the `ort` crate, running an engine that TensorRT built | 346,000-354,000 tokens/s on real text with equal vectors: the speed of TensorRT alone. No `unsafe` in sift; the same runtime also runs CPUs and other vendors' GPUs, so the forward passes written in the engine and the tensor library can go | The crate is a release candidate (2.0.0-rc.15 of 2026-10-19), kept by one maintainer. No released ONNX Runtime builds that engine itself on TensorRT 10; the correction is merged upstream. Until its release the engine comes from TensorRT's own builder |
 | The same with NVIDIA's TensorRT RTX provider, which builds its own engine | 270,000-281,000 tokens/s with equal vectors, 2.8 times the runtime of today | Four fifths of the speed |
 | An own thin binding to TensorRT | The speed of the first route, no more | `unsafe` in one crate, a shim in C++ and NVIDIA's SDK at build time; NVIDIA only, so the tensor library stays for everything else |
 
