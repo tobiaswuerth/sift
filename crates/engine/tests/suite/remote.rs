@@ -38,6 +38,7 @@ fn hit(at: &str, text: &str, copies: &[&str]) -> Hit {
         phrasings: vec![0],
         fields: Vec::new(),
         marked: false,
+        cut: false,
     }
 }
 
@@ -157,8 +158,10 @@ fn a_size_too_small_for_every_hit_lists_the_rest_as_addresses_and_counts_what_is
     });
     let (_rig, engine) = teamed(far)?;
     let found = answered(&engine, &searching(&["wireguard"], &[], 150))?;
-    assert_eq!(places(&found), ["notes/vpn.md:1-7"]);
-    assert_eq!(found.left_out, ["team/a.md:1-2"]);
+    assert_eq!(places(&found), ["notes/vpn.md:1-7", "team/a.md:1-2"]);
+    let cut = found.hits.get(1).ok_or("the cut hit")?;
+    assert!(cut.cut && "wireguard ".starts_with(cut.text.as_str()), "{cut:?}");
+    assert_eq!(found.left_out, Vec::<String>::new());
     assert_eq!(found.more, 1);
     Ok(())
 }

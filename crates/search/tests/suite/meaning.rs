@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
-use sift_search::answer::{Answer, Request};
+use sift_search::answer::{Answer, Missing, Request};
 use sift_search::search;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::{Kit, NO_MODEL};
@@ -182,6 +182,21 @@ fn a_damaged_vector_file_leaves_meaning_out_and_is_named() -> Tested {
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
     assert!(places(&words).iter().all(|place| places(&answer).contains(place)), "{:?}", places(&answer));
     assert!(answer.partial.as_deref().is_some_and(|note| note.contains(".vec-")), "{:?}", answer.partial);
+    Ok(())
+}
+
+#[test]
+fn a_query_whose_words_are_all_absent_returns_only_what_meaning_finds() -> Tested {
+    let kit = store(&[("ferry.txt", "ferry note")])?;
+    let encoder = pair(Fake::with("model", Manner::aliased(&[["openvp", "ferry"]])));
+    encode(&kit, &encoder, EVERY)?;
+    kit.tree.put("vpn.txt", "open vpn client");
+    kit.sync()?;
+    let answer = meant(&kit, "openVp", 100_000, Some(&encoder))?;
+    let found = places(&answer);
+    assert!(found.contains(&"kit/ferry.txt:1-1"), "{found:?}");
+    assert!(!found.contains(&"kit/vpn.txt:1-1"), "{found:?}");
+    assert_eq!(answer.absent, [Missing { word: "openvp".to_owned(), nearest: Some("open".to_owned()) }]);
     Ok(())
 }
 

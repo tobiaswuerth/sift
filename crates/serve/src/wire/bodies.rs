@@ -16,6 +16,8 @@ pub(crate) struct HitBody {
     pub(crate) fields: Map<String, Value>,
     #[serde(rename = "mark", skip_serializing_if = "empty")]
     pub(crate) marked: bool,
+    #[serde(rename = "cut", skip_serializing_if = "empty")]
+    pub(crate) cut: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) text: String,
 }

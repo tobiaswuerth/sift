@@ -34,9 +34,7 @@ fn meaning_does_not_stand_in_for_words_that_broke_when_a_word_is_excluded() -> T
     assert_eq!(answer.hits, []);
     assert_eq!(
         answer.partial.as_deref(),
-        Some(
-            "kit was left out: the work broke off: the fake files broke on reading `0.lex`; the deadline passed before the answer was whole"
-        )
+        Some("kit was left out: the work broke off: the fake files broke on reading `0.lex`")
     );
     Ok(())
 }

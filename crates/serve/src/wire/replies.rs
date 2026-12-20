@@ -36,6 +36,7 @@ fn answered(answer: &Answer) -> AnswerBody {
         copies: hit.copies.clone(),
         fields: fielded(&hit.fields),
         marked: hit.marked,
+        cut: hit.cut,
         text: hit.text.clone(),
     };
     let absent =
@@ -59,6 +60,7 @@ fn answer(body: AnswerBody) -> Answer {
         text: hit.text,
         copies: hit.copies,
         marked: hit.marked,
+        cut: hit.cut,
     };
     let missing = |(word, near): (String, Value)| Missing { word, nearest: near.as_str().map(str::to_owned) };
     let omitted = body.omitted.unwrap_or_default();

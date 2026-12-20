@@ -2,10 +2,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use sift_core::fields::{FieldValue, MARK, date_like, number_like, prefix};
 use sift_core::filter::Filter;
+use sift_core::time::Deadline;
 use sift_core::words::folded;
 use sift_index::snapshot::Snapshot;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
+
+use crate::answer::{Refusal, Scope};
 
 const MOST_DISTINCT: usize = 10_000;
 const COMMON: usize = 5;
@@ -111,6 +114,50 @@ pub fn holds(io: Io<'_>, snapshot: &Snapshot, key: &str) -> Result<bool, Failure
 pub fn chosen(held: Vec<FieldValue>, names: &[String]) -> Vec<FieldValue> {
     let wanted: Vec<String> = names.iter().map(|name| folded(name.trim())).collect();
     held.into_iter().filter(|field| wanted.contains(&folded(field.name.trim()))).collect()
+}
+
+pub(crate) fn unknown(scopes: &[Scope], names: &[String], deadline: Deadline) -> Result<Option<String>, Refusal> {
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let known = known_names(scopes, deadline)?;
+    let held: Vec<String> = known.iter().map(|name| folded(name.trim())).collect();
+    let mut missing: Vec<String> =
+        names.iter().map(|name| folded(name.trim())).filter(|name| !held.contains(name)).collect();
+    missing.sort_unstable();
+    missing.dedup();
+    if missing.is_empty() {
+        return Ok(None);
+    }
+    let what = match missing.as_slice() {
+        [one] => format!("the field `{one}`"),
+        many => format!("the fields {}", quoted(many)),
+    };
+    Ok(Some(format!("no searched collection holds {what} the fields name; they hold: {}", shown(&known))))
+}
+
+pub(crate) fn known(scopes: &[Scope], deadline: Deadline) -> Result<String, Refusal> {
+    let known = known_names(scopes, deadline)?;
+    Ok(shown(&known))
+}
+
+fn shown(known: &[String]) -> String {
+    if known.is_empty() { "none".to_owned() } else { known.join(", ") }
+}
+
+fn known_names(scopes: &[Scope], deadline: Deadline) -> Result<Vec<String>, Refusal> {
+    let mut known = Vec::new();
+    for scope in scopes {
+        let held = fields(scope.collection.io(deadline), &scope.collection.snapshot())?;
+        known.extend(held.into_iter().map(|field| field.name));
+    }
+    known.sort_unstable();
+    known.dedup();
+    Ok(known)
+}
+
+fn quoted(names: &[String]) -> String {
+    names.iter().map(|name| format!("`{name}`")).collect::<Vec<_>>().join(", ")
 }
 
 #[must_use]

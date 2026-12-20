@@ -135,7 +135,7 @@ struct Sweep<'a, 'b> {
 }
 
 impl Sweep<'_, '_> {
-    fn phrasing(&self, which: &Phrasing<'_>, gathered: &mut Gathered, batch: &mut Batch) {
+    fn phrasing(&self, which: &Phrasing<'_>, batch: &mut Batch) {
         let fitting = self.asked.held.iter().enumerate();
         let fitting = fitting.filter(|(_, held)| held.snapshot.manifest().encoder == Some(self.key));
         let parts = fitting.flat_map(|(scope, held)| {
@@ -145,19 +145,16 @@ impl Sweep<'_, '_> {
             })
         });
         for (site, held, part) in parts {
-            let Some(excluded) = self.excluded(which, site, part, gathered) else { continue };
+            let Some(excluded) = self.excluded(which, site, part) else { continue };
             self.queue(which, &Shard { site, held, part, excluded }, batch);
         }
     }
 
-    fn excluded(&self, which: &Phrasing<'_>, site: Site, part: &Part, gathered: &mut Gathered) -> Option<Arc<RowSet>> {
+    fn excluded(&self, which: &Phrasing<'_>, site: Site, part: &Part) -> Option<Arc<RowSet>> {
         match self.barred.get(&site) {
             Some(rows) => Some(Arc::clone(rows)),
             None if which.open => Some(Arc::clone(&part.dead)),
-            None => {
-                gathered.whole &= part.vectors.is_empty();
-                None
-            }
+            None => None,
         }
     }
 
@@ -183,9 +180,9 @@ fn scanned(
 ) -> Scanning {
     let mut found: Vec<Gathered> = queries.iter().map(|_| Gathered::EMPTY).collect();
     let (mut batch, plan) = (Batch::default(), Sweep { asked, key, barred });
-    for (index, ((query, words), gathered)) in queries.iter().zip(asked_for).zip(found.iter_mut()).enumerate() {
+    for (index, (query, words)) in queries.iter().zip(asked_for).enumerate() {
         let open = asked.filter.is_none() && words.unwanted.is_empty() && words.phrases.is_empty();
-        plan.phrasing(&Phrasing { index, query, phrases: Arc::new(words.phrases.clone()), open }, gathered, &mut batch);
+        plan.phrasing(&Phrasing { index, query, phrases: Arc::new(words.phrases.clone()), open }, &mut batch);
     }
     let answers = asked.pool.urgent(asked.deadline, batch.jobs);
     let faults = taken(asked, &batch.sites, answers, &mut found);

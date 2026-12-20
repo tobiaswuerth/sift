@@ -217,6 +217,7 @@ fn an_answer_past_its_size_leaves_out_pointers_then_hits_from_the_last_and_count
         phrasings: vec![0],
         fields: Vec::new(),
         marked: false,
+        cut: false,
     };
     let mut answer = Answer {
         hits: vec![hit("a.md:1-1"), hit("b.md:1-1")],
@@ -237,4 +238,22 @@ fn an_answer_past_its_size_leaves_out_pointers_then_hits_from_the_last_and_count
     );
     answer.fit(0);
     assert_eq!((answer.hits.len(), answer.more, answer.cost()), (0, 5, 4));
+}
+
+#[test]
+fn a_hit_in_a_line_longer_than_the_answer_is_kept_and_cut_at_a_character_boundary() -> Tested {
+    let kit = Kit::new()?;
+    let line = format!("needle {}", "\u{e9}".repeat(500_000));
+    kit.tree.put("long.txt", &line);
+    kit.sync()?;
+    for size in [64_usize, 1_000, 1_000_000] {
+        let answer = kit.search("needle", size)?;
+        let hit = answer.hits.first().ok_or("a hit")?;
+        assert_eq!(hit.at, "kit/long.txt:1-1", "size {size}");
+        assert!(hit.cut, "size {size}");
+        assert!(hit.text.starts_with("needle "), "size {size}: {}", hit.text.len());
+        assert!(hit.text.len() < line.len(), "size {size}");
+        assert!(answer.cost() <= size, "size {size}: {} > {size}", answer.cost());
+    }
+    Ok(())
 }

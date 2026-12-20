@@ -89,11 +89,12 @@ fn a_prefix_matching_exactly_sixty_four_words_searches_them_all_without_a_note()
 #[test]
 fn the_note_of_a_wide_prefix_is_paid_from_the_size_before_hits_are_placed() -> Tested {
     let answer = zetas(65)?.search("zeta*", 150)?;
-    assert_eq!(answer.hits, []);
-    let mut pointers = answer.left_out;
-    pointers.sort_unstable();
-    assert_eq!(pointers, ["kit/z0.txt:1-1", "kit/z1.txt:1-1", "kit/z2.txt:1-1", "kit/z3.txt:1-1"]);
-    assert_eq!(answer.more, 0);
+    assert!(answer.cost() <= 150, "{}", answer.cost());
+    let hit = answer.hits.first().ok_or("a hit")?;
+    assert!(hit.cut && !hit.text.is_empty());
+    assert!(hit.text.split_whitespace().all(|word| word.starts_with("zeta")), "{}", hit.text);
+    assert_eq!(answer.left_out, Vec::<String>::new());
+    assert_eq!(answer.more, 3);
     assert_eq!(answer.partial.as_deref(), Some("`zeta*` matched 65 words: the 64 most common were searched"));
     Ok(())
 }

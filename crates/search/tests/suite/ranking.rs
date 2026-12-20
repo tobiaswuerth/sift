@@ -193,6 +193,28 @@ fn pairs_that_are_still_to_start_when_the_deadline_passes_leave_the_fused_order_
 }
 
 #[test]
+fn a_ranker_with_no_candidates_answers_nothing_without_asking() -> Tested {
+    let kit = stocked(
+        Kit::new()?,
+        &[(
+            "note.md".to_owned(),
+            "---
+type: note
+---
+ferry ferry"
+                .to_owned(),
+        )],
+    )?;
+    let (fake, ranker) = pair(FakeRanker::new("rank"));
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
+    let request = Request { filter: Some("type = nothing".to_owned()), ..Request::one("ferry", 100_000) };
+    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &learned)?;
+    assert_eq!((answer.hits.len(), fake.asked().len()), (0, 0));
+    Ok(())
+}
+
+#[test]
 fn a_passage_the_store_cannot_read_costs_its_segment_and_the_rest_is_ranked() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("a.txt", "ferry ferry ferry ferry alpha");

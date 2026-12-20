@@ -26,6 +26,9 @@ pub(crate) fn prepared(asked: &Asked<'_>, phrasings: Vec<Query>, notes: &mut Vec
             Ok(found) => {
                 notes.extend(found.notes);
                 join(&mut prepared.absent, found.absent);
+                if !found.found {
+                    query.wanted.clear();
+                }
             }
             Err(Failure::Late(_)) => prepared.looked = false,
             Err(failure) => {

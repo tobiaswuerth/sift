@@ -9,6 +9,7 @@ fn hit(at: &str, under: &str, text: &str) -> Hit {
         phrasings: vec![0],
         fields: Vec::new(),
         marked: false,
+        cut: false,
     }
 }
 
@@ -48,4 +49,31 @@ fn a_pointer_that_fits_exactly_is_kept_and_one_that_does_not_is_counted() {
     answer.place(&mut budget, hit("b.md:1-1", "", "text"), Form::Whole);
     answer.place(&mut budget, hit("c.md:1-1", "", "text"), Form::Whole);
     assert_eq!((budget, answer.left_out.len(), answer.more, answer.hits.len()), (0, 1, 2, 0));
+}
+
+#[test]
+fn a_hit_whose_room_holds_only_the_cut_mark_and_no_character_stays_a_pointer() {
+    let mut answer = Answer::default();
+    let mut budget = 19;
+    answer.place(&mut budget, hit("a.md:1-1", "", "twelve chars"), Form::Whole);
+    assert_eq!((answer.hits.len(), answer.left_out.clone()), (0, vec!["a.md:1-1".to_owned()]));
+}
+
+#[test]
+fn a_hit_whose_first_character_does_not_fit_the_room_stays_a_pointer() {
+    let mut answer = Answer::default();
+    let mut budget = 20;
+    answer.place(&mut budget, hit("a.md:1-1", "", &"\u{e9}".repeat(10)), Form::Whole);
+    assert_eq!((answer.hits.len(), answer.left_out.clone()), (0, vec!["a.md:1-1".to_owned()]));
+}
+
+#[test]
+fn fitting_cuts_a_hits_text_instead_of_dropping_the_hit() {
+    let mut answer = Answer::default();
+    let mut budget = 1_000;
+    answer.place(&mut budget, hit("a.md:1-1", "", &"x".repeat(100)), Form::Whole);
+    answer.fit(60);
+    assert_eq!(answer.cost(), 60);
+    let hit = answer.hits.first().ok_or("a hit");
+    assert!(hit.is_ok_and(|hit| hit.cut && hit.text.len() == 41), "{:?}", answer.hits);
 }

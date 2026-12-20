@@ -19,6 +19,7 @@ const NEAR: usize = 2;
 pub(crate) struct Expanded {
     pub(crate) notes: Vec<String>,
     pub(crate) absent: Vec<Missing>,
+    pub(crate) found: bool,
 }
 
 struct Lexicon<'a> {
@@ -39,6 +40,8 @@ pub(crate) fn expanded(asked: &Asked<'_>, query: &mut Query) -> Result<Expanded,
         let ranked = common_first(asked, &prefix)?;
         if ranked.is_empty() {
             expanded.absent.push(Missing { word: format!("{prefix}*"), nearest: None });
+        } else {
+            expanded.found = true;
         }
         if ranked.len() > MOST_EXPANDED {
             let note =
@@ -52,7 +55,9 @@ pub(crate) fn expanded(asked: &Asked<'_>, query: &mut Query) -> Result<Expanded,
         }
     }
     for word in &query.said {
-        if !held(asked, word)? {
+        if held(asked, word)? {
+            expanded.found = true;
+        } else {
             expanded.absent.push(Missing { word: word.clone(), nearest: nearest(asked, word)? });
         }
     }
