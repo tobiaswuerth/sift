@@ -1,4 +1,4 @@
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 
 use sift_core::hash::ContentHash;
 use sift_proto::message::{Message, Ticket};
@@ -71,6 +71,19 @@ fn a_worker_given_a_failing_fake_answers_an_encode_with_the_failure() -> Tested 
         matches!(failed, Some(Message::Failed { id: 3, ref reason }) if reason.contains("told to fail")),
         "{failed:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_worker_can_answer_on_a_listener_the_caller_already_bound() -> Tested {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = listener.local_addr()?.to_string();
+    let served = Serving::on(listener, ContentHash::of(b"front"), "right", Fake::new("m"))?;
+    assert_eq!(served.address, address);
+    let mut stream = TcpStream::connect(&served.address)?;
+    let greeted = asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    let Some(Message::Ready(model)) = greeted else { return Err(format!("{greeted:?}").into()) };
+    assert_eq!(model.device, "cpu");
     Ok(())
 }
 
