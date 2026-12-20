@@ -260,6 +260,12 @@ Field-rich records:
 - Decision (owner, 2026-12-20): text is stored as Zstandard frames of 64 KiB that span documents, level 3 by
   default (1-9 allowed), with the pure-Rust mzstd crate; per-document dictionaries are not built and the C binding
   is not added. Text stays on LZ4 until #210 implements it.
+- Hedged 2026-12-20: mzstd 0.2.17 (published 2026-11-26), the newest release at least seven days old, replaced
+  0.2.18 (published 2026-12-17). On the million-abstract corpus both gave identical stored bytes (405,463,392;
+  ratio .37961); five full runs each gave median (range): segment write 113.6 (113.1-114.3) vs 112.9
+  (112.5-113.6) ms for 0.2.17 vs 0.2.18, warm median 36.7 vs 36.5 us, warm p95 40.3 vs 40.7 us, cold median 43.1
+  vs 43.1 us, cold p95 57.3 vs 58.9 us, peak 95.8 vs 95.9 MB. Every frame the store writes is decoded by
+  ruzstd 0.9.1 in the test suite, and an audit entry must name its crate's publish date, at least seven days old.
 - Vectors add 1,152 bytes per passage at 1,024 dims (3).
 - The four tool definitions hold 4,194 characters, about 1,050 tokens; the server's instructions 274 characters.
 

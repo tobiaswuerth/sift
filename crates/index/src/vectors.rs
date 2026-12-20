@@ -118,16 +118,16 @@ impl Vectors {
 
     pub fn codes(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<u8>, Failure> {
         let width = u64::from(self.width);
-        let start = u64::from(rows.start).checked_mul(width).ok_or_else(|| self.container.damaged())?;
-        let end = u64::from(rows.end).checked_mul(width).ok_or_else(|| self.container.damaged())?;
+        let start = u64::from(rows.start).saturating_mul(width);
+        let end = u64::from(rows.end).saturating_mul(width);
         self.container.read(io, "codes", start..end)
     }
 
     pub fn code(&self, io: Io<'_>, row: u32) -> Result<Vec<i8>, Failure> {
         let width = u64::from(self.width);
         let next = row.checked_add(1).ok_or_else(|| self.container.damaged())?;
-        let start = u64::from(row).checked_mul(width).ok_or_else(|| self.container.damaged())?;
-        let end = u64::from(next).checked_mul(width).ok_or_else(|| self.container.damaged())?;
+        let start = u64::from(row).saturating_mul(width);
+        let end = u64::from(next).saturating_mul(width);
         let bytes = self.container.read(io, "codes", start..end)?;
         Ok(bytes.into_iter().map(u8::cast_signed).collect())
     }

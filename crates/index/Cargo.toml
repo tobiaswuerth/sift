@@ -12,6 +12,7 @@ sift-core = { workspace = true }
 sift-store = { workspace = true }
 
 [dev-dependencies]
+ruzstd = { workspace = true }
 sift-testkit = { workspace = true }
 
 [lints]
