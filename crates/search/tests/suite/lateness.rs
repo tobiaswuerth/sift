@@ -41,12 +41,13 @@ fn sweep(
         let deadline = Deadline::within(ticking.as_ref(), Duration::from_micros(budget));
         all.push((budget, search(&idle, &scopes_of(cold), request, deadline, learned)?));
     }
+    idle.close()?;
     Ok(all)
 }
 
-fn quiet(kit: Kit) -> Arc<Memory> {
-    drop(kit.pool);
-    kit.files
+fn quiet(kit: &Kit) -> Result<Arc<Memory>, Box<dyn std::error::Error>> {
+    kit.pool.close()?;
+    Ok(Arc::clone(&kit.files))
 }
 
 fn zebras() -> Result<(Arc<Ticking>, Kit), Box<dyn std::error::Error>> {
@@ -71,7 +72,7 @@ fn a_word_search_out_of_time_while_scoring_says_so_even_with_no_hit_to_read() ->
     let (ticking, kit) = zebras()?;
     let whole = kit.search("zebra", 4000)?;
     assert_eq!(whole.hits.len(), 6);
-    let all = sweep(&quiet(kit), &ticking, &Request::one("zebra", 4000), &Learned::default(), 0..300)?;
+    let all = sweep(&quiet(&kit)?, &ticking, &Request::one("zebra", 4000), &Learned::default(), 0..300)?;
     never_silent(&all, &whole);
     Ok(())
 }
@@ -81,7 +82,7 @@ fn a_phrase_search_out_of_time_while_scoring_says_so_even_with_no_hit_to_read() 
     let (ticking, kit) = zebras()?;
     let whole = kit.search("\"zebra\" stripes", 4000)?;
     assert_eq!(whole.hits.len(), 6);
-    let all = sweep(&quiet(kit), &ticking, &Request::one("\"zebra\" stripes", 4000), &Learned::default(), 0..300)?;
+    let all = sweep(&quiet(&kit)?, &ticking, &Request::one("\"zebra\" stripes", 4000), &Learned::default(), 0..300)?;
     never_silent(&all, &whole);
     Ok(())
 }
@@ -110,7 +111,7 @@ fn a_meaning_search_out_of_time_says_so_even_with_no_hit_to_read() -> Tested {
     let whole = meant(&kit, "boat", 4000, Some(&encoder))?;
     assert_eq!(whole.hits.len(), 6);
     let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
-    let all = sweep(&quiet(kit), &ticking, &Request::one("boat", 4000), &learned, 0..400)?;
+    let all = sweep(&quiet(&kit)?, &ticking, &Request::one("boat", 4000), &learned, 0..400)?;
     never_silent(&all, &whole);
     Ok(())
 }
@@ -132,7 +133,7 @@ fn a_meaning_search_for_a_phrase_nobody_holds_out_of_time_says_so() -> Tested {
     let whole = meant(&kit, query, 4000, Some(&encoder))?;
     assert_eq!((whole.hits.len(), whole.partial), (0, None));
     let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
-    let all = sweep(&quiet(kit), &ticking, &Request::one(query, 4000), &learned, 0..400)?;
+    let all = sweep(&quiet(&kit)?, &ticking, &Request::one(query, 4000), &learned, 0..400)?;
     once_whole_stays_whole(&all);
     Ok(())
 }
@@ -142,7 +143,7 @@ const LATE: &str = "the deadline passed before the answer was whole";
 #[test]
 fn a_deadline_passing_while_hits_are_assembled_leaves_the_rest_as_pointers_without_text() -> Tested {
     let (ticking, kit) = zebras()?;
-    let all = sweep(&quiet(kit), &ticking, &Request::one("zebra", 4000), &Learned::default(), 0..40)?;
+    let all = sweep(&quiet(&kit)?, &ticking, &Request::one("zebra", 4000), &Learned::default(), 0..40)?;
     let shapes: Vec<(u64, usize, usize, u64, Option<&str>)> = all
         .iter()
         .filter(|(budget, _)| [22, 25, 33].contains(budget))
@@ -168,7 +169,7 @@ fn a_hit_with_room_for_its_pointer_alone_is_read_as_cheaply_as_in_the_compact_fo
     let pointer = kit.search("zebra", 4000)?.hits.first().map_or_default(|hit| hit.at.len());
     let request = Request::one("zebra", pointer);
     let compact = Request { compact: true, ..request.clone() };
-    let files = quiet(kit);
+    let files = quiet(&kit)?;
     let whole = sweep(&files, &ticking, &request, &Learned::default(), 0..400)?;
     let bare = sweep(&files, &ticking, &compact, &Learned::default(), 0..400)?;
     let left_out = |all: &[(u64, Answer)]| all.last().map(|(_, answer)| answer.left_out.len());

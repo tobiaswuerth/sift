@@ -15,7 +15,7 @@ d58ab9f09e87d3f2cee7e7bf91c27ee5 tests/suite/attacks.rs::Cycle::read
 98a666a8d931d9b24476df0f453b9465 tests/suite/attacks.rs::Overlap::read
 9731c00cb289adfefe7e847bcdc83b5e tests/suite/attacks.rs::Twice::list
 c5dd8d079f0b7e5af1594ed0a21a96e3 tests/suite/attacks.rs::Twice::read
-4f5b29611dbbb0d2cea3d65b219fe459 tests/suite/attacks.rs::a_file_in_a_later_folder_that_lands_on_a_record_address_is_named
+0a50687a41515559548f381d780a66d0 tests/suite/attacks.rs::a_file_in_a_later_folder_that_lands_on_a_record_address_is_named
 4ded211d2770bbe3d40e3dec217129c2 tests/suite/attacks.rs::a_file_that_changes_while_it_is_read_is_read_again_after_its_stamp_changes
 602b6cebf82cd4649abfd21a91e1f099 tests/suite/attacks.rs::a_file_that_later_lands_on_a_record_address_does_not_hide_the_record
 97cbd6501271d522680fe50bd3823a1b tests/suite/attacks.rs::a_folder_listed_twice_is_listed_once
@@ -26,7 +26,7 @@ a018937317f0574704c1c381553c4e6c tests/suite/attacks.rs::a_record_that_replaces_
 e0e044688484db204360dde7d4abfeb0 tests/suite/attacks.rs::a_record_with_a_megabyte_id_is_indexed_once
 bbdf3ddaf8298b3dd4e810b619d5d35b tests/suite/attacks.rs::a_sync_killed_and_resumed_in_a_loop_still_completes
 9ce76e5c8c9023f6647867e504760698 tests/suite/attacks.rs::a_three_hundred_character_name_is_indexed
-78cbb439da0d38fe062c8753fca7778f tests/suite/attacks.rs::two_syncs_of_one_collection_at_once_keep_one_copy
+26fbb0d8f816d2dec1d2739374001ac4 tests/suite/attacks.rs::two_syncs_of_one_collection_at_once_keep_one_copy
 3e97a301d254f2b424b4eb544fa97642 tests/suite/breaking.rs::Unlistable::list
 c5dd8d079f0b7e5af1594ed0a21a96e3 tests/suite/breaking.rs::Unlistable::read
 afb26d4ff1bd0106e31f9214ff8e7998 tests/suite/breaking.rs::a_healing_sync_that_breaks_off_leaves_the_mark
@@ -163,6 +163,7 @@ ae7e6d1fe603ec3f399759bfb739b7ce tests/suite/rig.rs::Hooked::rename
 e43c2a759e4dc7b64460442b684dfd95 tests/suite/rig.rs::Rig::attach
 44238bfe5c87736f4b21aeeedb5fa1ec tests/suite/rig.rs::Rig::attach_span
 f2616ce744e9ec87a5a0aac4ab4f4fb6 tests/suite/rig.rs::Rig::craft
+a8fcd77093122d2b35d4b7a1744932af tests/suite/rig.rs::Rig::drop
 6be989a39592f0aeba3fdc9d93090681 tests/suite/rig.rs::Rig::new
 36e5cdcccad7ba583698bc61f640c85d tests/suite/rig.rs::Rig::sync
 5589f76319f46d12bde2e161172ba8dc tests/suite/rig.rs::touched

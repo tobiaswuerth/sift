@@ -53,5 +53,6 @@ fn a_text_that_no_live_document_holds_is_not_answered() -> Tested {
     let both = ask("shared")?;
     assert_eq!(both.hits.iter().map(|hit| hit.at.as_str()).collect::<Vec<_>>(), ["held/a.md:1-1"]);
     assert_eq!(ask("beta")?.hits.len(), 0);
+    pool.close()?;
     Ok(())
 }

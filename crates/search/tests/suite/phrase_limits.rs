@@ -78,7 +78,7 @@ fn a_tighter_deadline_gives_fewer_phrase_hits_but_never_a_wrong_one() -> Tested 
     let request = Request::one("\"zebra stripes\" herd", 4000);
     let whole = kit.search("\"zebra\" \"stripes\" herd", request.size)?;
     assert_eq!((whole.hits.len(), whole.partial.clone()), (6, None));
-    drop(kit.pool);
+    kit.pool.close()?;
     let alone = Pool::start(0, Arc::clone(&kit.clock))?;
     ticking.tick(Duration::from_micros(1));
     let mut seen = BTreeSet::new();
@@ -102,6 +102,7 @@ fn a_tighter_deadline_gives_fewer_phrase_hits_but_never_a_wrong_one() -> Tested 
     }
     assert!(seen.contains(&(0, true)) && seen.contains(&(6, false)));
     assert!(seen.iter().any(|(hits, partial)| *partial && (1..6).contains(hits)), "{seen:?}");
+    alone.close()?;
     Ok(())
 }
 

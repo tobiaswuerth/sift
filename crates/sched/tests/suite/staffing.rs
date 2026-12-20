@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline, Moment};
-use sift_sched::pool::{Job, Lost, Naps, Pool, spawned};
+use sift_sched::pool::{Alongside, Job, Lost, Naps, Pool, Stuck, alongside, spawned};
 use sift_testkit::clock::{Still, Ticking, until};
 use sift_testkit::latch::Latch;
 
@@ -14,6 +14,13 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 fn a_thread_name_with_a_null_byte_is_refused() {
     let refused = spawned("sift\0pool", || {}).err().map(|error| error.kind());
     assert_eq!(refused, Some(ErrorKind::InvalidInput));
+}
+
+#[test]
+fn work_alongside_with_no_jobs_runs_only_the_caller() {
+    let jobs: Vec<Box<dyn FnOnce() -> u8 + Send>> = Vec::new();
+    let Alongside { jobs: done, main: kept } = alongside(jobs, || 7);
+    assert_eq!((done, kept), (Vec::new(), 7));
 }
 
 #[test]
@@ -62,6 +69,7 @@ fn a_pool_staffed_by_hand_answers_urgent_jobs() -> Tested {
     let mut seen = started.lock().map_err(|_poisoned| Error::other("poisoned"))?.clone();
     seen.sort();
     assert_eq!(seen, ["sift-pool-0", "sift-pool-1"]);
+    pool.close()?;
     Ok(())
 }
 
@@ -88,8 +96,9 @@ fn a_pool_gives_up_on_a_thread_that_never_ends_after_its_patience_on_the_clock()
         .map(|_running| ())
     };
     let pool = Pool::paced(1, Arc::<Ticking>::clone(&clock), naps, &stuck)?;
-    drop(pool);
+    let left = pool.close();
     blocked.release();
+    assert_eq!(left, Err(Stuck { names: vec!["sift-pool-0".to_owned()] }));
     assert_eq!(clock.now(), Moment::at(6_000_000));
     Ok(())
 }

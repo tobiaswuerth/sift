@@ -1,5 +1,6 @@
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 
@@ -27,6 +28,19 @@ impl fmt::Display for Lost {
 
 impl std::error::Error for Lost {}
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stuck {
+    pub names: Vec<String>,
+}
+
+impl fmt::Display for Stuck {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "the worker threads did not end in time: {}", self.names.join(", "))
+    }
+}
+
+impl std::error::Error for Stuck {}
+
 pub type Task = Box<dyn FnOnce() + Send>;
 pub type Spawn<'a> = &'a dyn Fn(String, Task) -> std::io::Result<()>;
 
@@ -46,6 +60,7 @@ impl Gate {
 pub struct Pool {
     signal: Arc<Signal>,
     clock: Arc<dyn Clock>,
+    closed: AtomicBool,
 }
 
 #[must_use]
@@ -63,13 +78,30 @@ impl Pool {
     }
 
     pub fn paced(threads: usize, clock: Arc<dyn Clock>, naps: Naps, spawn: Spawn<'_>) -> std::io::Result<Self> {
-        let pool = Self { signal: Arc::new(Signal::new(naps)), clock };
+        let pool = Self { signal: Arc::new(Signal::new(naps)), clock, closed: AtomicBool::new(false) };
         for number in 0..threads {
-            let alive = Alive::enter(&pool.signal);
+            let name = format!("sift-pool-{number}");
+            let alive = Alive::enter(&pool.signal, name.clone());
             let tick = Arc::clone(&pool.clock);
-            spawn(format!("sift-pool-{number}"), Box::new(move || work(&alive, tick.as_ref())))?;
+            spawn(name, Box::new(move || work(&alive, tick.as_ref())))?;
         }
         Ok(pool)
+    }
+
+    pub fn close(&self) -> Result<(), Stuck> {
+        if self.closed.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
+        self.signal.stop();
+        let names = self.signal.left(self.clock.as_ref());
+        self.tidy();
+        if names.is_empty() { Ok(()) } else { Err(Stuck { names }) }
+    }
+
+    fn tidy(&self) {
+        let mut state = locked(&self.signal.state);
+        state.bulk.clear();
+        state.urgent.clear();
     }
 
     #[must_use]
@@ -130,10 +162,11 @@ impl Pool {
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        self.signal.stop(self.clock.as_ref());
-        let mut state = locked(&self.signal.state);
-        state.bulk.clear();
-        state.urgent.clear();
+        if self.closed.load(Ordering::SeqCst) {
+            return;
+        }
+        self.signal.stop();
+        self.tidy();
     }
 }
 

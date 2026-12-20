@@ -6,6 +6,12 @@ pub struct Allowed {
 
 pub const ALLOWED: &[Allowed] = &[
     Allowed {
+        place: "crates/engine/src/engine.rs Engine::drop",
+        kind: "ok",
+        reason: "a drop cannot pass an error on: Engine::close ends the pool and passes its error on, and a drop \
+                 without close still asks the threads to end",
+    },
+    Allowed {
         place: "crates/sched/src/pool.rs alongside",
         kind: "join",
         reason: "a scope joins its threads in any case, and each job carries a deadline of its own",

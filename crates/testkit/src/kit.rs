@@ -105,3 +105,10 @@ impl Kit {
         )
     }
 }
+
+impl Drop for Kit {
+    fn drop(&mut self) {
+        let closed = self.pool.close();
+        assert!(closed.is_ok(), "{closed:?}");
+    }
+}

@@ -153,4 +153,11 @@ impl Rig {
     }
 }
 
+impl Drop for Rig {
+    fn drop(&mut self) {
+        let closed = self.pool.close();
+        assert!(closed.is_ok(), "{closed:?}");
+    }
+}
+
 const WIDTH: u32 = 8;

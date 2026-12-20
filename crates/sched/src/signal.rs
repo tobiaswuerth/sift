@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -45,7 +45,7 @@ pub(crate) struct PoolState {
     pub(crate) bulk: Vec<Arc<dyn Bulk>>,
     pub(crate) epoch: u64,
     pub(crate) stopping: bool,
-    alive: usize,
+    alive: BTreeSet<String>,
     order: u64,
 }
 
@@ -83,14 +83,18 @@ impl Signal {
         locked(&self.state).living > 0
     }
 
-    pub(crate) fn stop(&self, clock: &dyn Clock) {
+    pub(crate) fn stop(&self) {
         locked(&self.state).stopping = true;
         self.stir();
-        let deadline = Deadline::within(clock, self.naps.patience);
+    }
+
+    pub(crate) fn left(&self, clock: &dyn Clock) -> Vec<String> {
         let mut state = locked(&self.state);
-        while state.alive > 0 && !deadline.passed(clock) {
+        let deadline = Deadline::within(clock, self.naps.patience);
+        while !state.alive.is_empty() && !deadline.passed(clock) {
             state = waited(&self.exited, state, self.naps.idle);
         }
+        state.alive.iter().cloned().collect()
     }
 
     pub(crate) fn nap(&self, state: MutexGuard<'_, PoolState>, clock: &dyn Clock) {
@@ -106,26 +110,27 @@ impl Signal {
     }
 }
 
-pub(crate) struct Alive(Arc<Signal>);
+pub(crate) struct Alive {
+    signal: Arc<Signal>,
+    name: String,
+}
 
 impl Alive {
-    pub(crate) fn enter(signal: &Arc<Signal>) -> Self {
-        let mut state = locked(&signal.state);
-        state.alive = state.alive.saturating_add(1);
-        drop(state);
-        Self(Arc::clone(signal))
+    pub(crate) fn enter(signal: &Arc<Signal>, name: String) -> Self {
+        locked(&signal.state).alive.insert(name.clone());
+        Self { signal: Arc::clone(signal), name }
     }
 
     pub(crate) fn signal(&self) -> &Signal {
-        &self.0
+        &self.signal
     }
 }
 
 impl Drop for Alive {
     fn drop(&mut self) {
-        let mut state = locked(&self.0.state);
-        state.alive = state.alive.saturating_sub(1);
+        let mut state = locked(&self.signal.state);
+        state.alive.remove(&self.name);
         drop(state);
-        self.0.exited.notify_all();
+        self.signal.exited.notify_all();
     }
 }

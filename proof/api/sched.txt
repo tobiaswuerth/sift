@@ -33,12 +33,15 @@ crate::pool::Joined type = JoinHandle < () >
 crate::pool::Lost enum {Late, Broke (String)}
 crate::pool::Pool struct
 crate::pool::Pool::chain fn chain < T : Send + 'static > (& self , specs : Vec < Spec < T > >) -> Arc < Chain < T > >
+crate::pool::Pool::close fn close (& self) -> Result < () , Stuck >
 crate::pool::Pool::paced fn paced (threads : usize , clock : Arc < dyn Clock > , naps : Naps , spawn : Spawn < '_ >) -> std :: io :: Result < Self >
 crate::pool::Pool::release fn release < T : Send + 'static > (& self , chain : & Arc < Chain < T > >)
 crate::pool::Pool::staffed fn staffed (threads : usize , clock : Arc < dyn Clock > , spawn : Spawn < '_ >) -> std :: io :: Result < Self >
 crate::pool::Pool::start fn start (threads : usize , clock : Arc < dyn Clock >) -> std :: io :: Result < Self >
 crate::pool::Pool::urgent fn urgent < T : Send + 'static > (& self , deadline : Deadline , jobs : Vec < Job < T > >) -> Vec < Result < T , Lost > >
 crate::pool::Spawn type < 'a > = & 'a dyn Fn (String , Task) -> std :: io :: Result < () >
+crate::pool::Stuck struct
+crate::pool::Stuck.names field Vec < String >
 crate::pool::Task type = Box < dyn FnOnce () + Send >
 crate::pool::alongside fn alongside < T : Send , R > (jobs : Vec < impl FnOnce () -> T + Send > , main : impl FnOnce () -> R) -> Alongside < T , R >
 crate::pool::cores fn cores () -> usize

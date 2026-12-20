@@ -98,6 +98,10 @@ impl Engine {
         }
     }
 
+    pub fn close(&self) -> Result<(), Fault> {
+        self.pool.close().map_err(Fault::failed)
+    }
+
     #[must_use]
     pub fn idle(&self) -> Duration {
         if self.jobs.running() {
@@ -131,5 +135,11 @@ impl Engine {
             ));
         }
         Ok(Arc::clone(&current))
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.pool.close().ok();
     }
 }

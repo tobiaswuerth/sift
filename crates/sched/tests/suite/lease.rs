@@ -64,6 +64,7 @@ fn a_leased_stage_hands_its_units_in_order_to_whoever_takes_them() -> Tested {
     let outside = Tally { units: 5, work: milli(4), busy: milli(4), ready: zero, starved: zero, blocked: zero };
     let collect = Tally { units: 2, work: zero, busy: zero, ready: zero, starved: milli(4), blocked: zero };
     assert_eq!(chain.report().iter().map(|stage| stage.tally).collect::<Vec<_>>(), [outside, collect]);
+    pool.close()?;
     Ok(())
 }
 
@@ -82,6 +83,7 @@ fn nothing_is_leased_from_an_empty_stage_a_pool_stage_or_before_a_full_one() -> 
     assert_eq!(leased(&chain, 0), None);
     assert_eq!(leased(&chain, 1), None);
     assert_eq!(locked(&collected).len(), 0);
+    pool.close()?;
     Ok(())
 }
 
@@ -107,6 +109,7 @@ fn nothing_is_leased_while_a_request_lives() -> Tested {
     release.store(true, Ordering::SeqCst);
     assert_eq!(request.join().ok(), Some(vec![Ok(1)]));
     assert_eq!(chain.lease(0, MILLI, &within(100)).map(|lease| items(lease.units())), Some(vec![1]));
+    pool.close()?;
     Ok(())
 }
 
@@ -122,6 +125,7 @@ fn a_waiting_taker_is_woken_by_new_work() -> Tested {
     });
     chain.feed(0, 8, 1);
     assert_eq!(taker.join().ok(), Some(Some(vec![8])));
+    pool.close()?;
     Ok(())
 }
 
@@ -141,6 +145,7 @@ fn a_halted_chain_drops_what_is_queued_and_takes_nothing_more() -> Tested {
     assert!(chain.wait_dry(MILLI), "a halted chain takes no new unit");
     assert_eq!(leased(&chain, 0), None);
     assert_eq!(locked(&collected).len(), 0);
+    pool.close()?;
     Ok(())
 }
 
@@ -156,6 +161,7 @@ fn a_lease_given_back_after_a_halt_is_not_queued_again() -> Tested {
     drop(out);
     assert!(chain.wait_dry(MILLI));
     assert_eq!(leased(&chain, 0), None);
+    pool.close()?;
     Ok(())
 }
 
@@ -184,6 +190,7 @@ fn leases_of_mixed_weights_hold_units_of_like_weight_and_always_the_oldest() -> 
     assert_eq!(left, Vec::<u64>::new());
     assert_eq!(real, 30 * 10 + 30 * 300);
     assert!(slots * 100 <= real * 105, "{slots} slots computed for {real} real ones");
+    pool.close()?;
     Ok(())
 }
 
@@ -193,6 +200,7 @@ fn a_stage_that_is_not_leased_refuses_a_lease_at_once_rather_than_after_its_pati
     let chain = chain(&pool, &Arc::new(Mutex::new(Vec::new())), 100);
     chain.feed(1, 5, 1);
     assert_eq!(chain.lease(1, Duration::from_secs(30), &within(100)).map(|lease| items(lease.units())), None);
+    pool.close()?;
     Ok(())
 }
 
@@ -218,6 +226,7 @@ fn a_taker_that_finds_nothing_waits_for_work_that_arrives_later() -> Tested {
     until(|| asking.load(Ordering::SeqCst));
     chain.feed(0, 8, 1);
     assert_eq!(taker.join().ok(), Some(Some(vec![8])));
+    pool.close()?;
     Ok(())
 }
 
@@ -242,7 +251,7 @@ fn a_napping_pool_thread_is_woken_by_new_work_and_by_the_end_of_the_pool() -> Te
     chain.feed(1, 5, 1);
     until(|| locked(&sink).len() == 1);
     assert_eq!(locked(&sink).clone(), [5]);
-    drop(pool);
+    pool.close()?;
     until(|| ended.load(Ordering::SeqCst) == 1);
     assert_eq!(ended.load(Ordering::SeqCst), 1);
     Ok(())
@@ -275,5 +284,6 @@ fn a_napping_pool_thread_holds_no_chain_that_was_released() -> Tested {
     drop(chain);
     until(|| watch.upgrade().is_none());
     assert_eq!(watch.strong_count(), 0);
+    pool.close()?;
     Ok(())
 }

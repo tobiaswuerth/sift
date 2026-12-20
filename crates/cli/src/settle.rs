@@ -235,6 +235,7 @@ pub(crate) fn serve(home: &Home, idle: Option<Duration>, deadline: Duration) -> 
     say(&format!("serving {folder}; network door {network}; stop with `sift stop`"));
     while continuing(&engine, idle) {}
     host.close()?;
+    engine.close()?;
     Ok(Outcome::whole(Notice::new().with("stopped", Some(&folder.to_string())).shown()))
 }
 

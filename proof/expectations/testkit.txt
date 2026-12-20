@@ -28,6 +28,7 @@ b2c1d880e72f8b6f99e2445ec102e961 src/homes.rs::environment
 0efe6661e7b472d78d72c4e109072905 src/imprints.rs::imprint
 94f306fa0e7911167b561b5d64d8192d src/imprints.rs::layers
 d479c7360aeaecb14d1618f422a9b7d1 src/kit.rs::Kit::again
+a8fcd77093122d2b35d4b7a1744932af src/kit.rs::Kit::drop
 27da846f5569a36beaf86098ba36dd9e src/kit.rs::Kit::found
 3096176aa1dfc1281608eeb478cab450 src/kit.rs::Kit::new
 def0031fd2362a72949de0c58ed7d55a src/kit.rs::Kit::over

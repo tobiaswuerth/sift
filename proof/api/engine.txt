@@ -58,6 +58,7 @@ crate::door::withdraw fn withdraw (home : & Home , door : & Door) -> Result < ()
 crate::engine mod
 crate::engine::Engine struct
 crate::engine::Engine::call fn call (& self , call : & Call) -> Result < Reply , Fault >
+crate::engine::Engine::close fn close (& self) -> Result < () , Fault >
 crate::engine::Engine::config fn config (& self) -> Result < Config , Fault >
 crate::engine::Engine::halt const fn halt (& self) -> & Halt
 crate::engine::Engine::home const fn home (& self) -> & Home

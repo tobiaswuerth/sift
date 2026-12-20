@@ -233,6 +233,7 @@ fn a_file_in_a_later_folder_that_lands_on_a_record_address_is_named() -> Tested 
     let check = sift_testkit::kit::Kit::over(memory, tree, clock)?;
     assert_eq!(check.found("alpha")?.len(), 1);
     assert_eq!(check.found("beta")?.len(), 0);
+    pool.close()?;
     Ok(())
 }
 
@@ -345,5 +346,6 @@ fn two_syncs_of_one_collection_at_once_keep_one_copy() -> Tested {
     let found =
         sift_testkit::kit::Kit::over(Arc::clone(&memory), Arc::clone(&tree), Arc::clone(&clock))?.found("granite")?;
     assert_eq!(found.len(), 1);
+    pool.close()?;
     Ok(())
 }

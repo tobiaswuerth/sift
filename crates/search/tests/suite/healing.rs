@@ -129,7 +129,7 @@ fn a_healing_sync_killed_at_any_write_is_finished_by_the_next() -> Tested {
     assert_eq!(whole.len(), 8);
     let first = kit.collection.snapshot().manifest().segments.first().map(|segment| segment.id).ok_or("a segment")?;
     let path = PathBuf::from("store").join(text_name(first));
-    let damaged = hurt(&kit, &path)?.files;
+    let damaged = Arc::clone(&hurt(&kit, &path)?.files);
     let mut crash = 0_u64;
     loop {
         let files = Arc::new(damaged.faults.restarted());

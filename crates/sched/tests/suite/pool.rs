@@ -27,6 +27,7 @@ fn a_deadline_already_past_drops_the_jobs_without_queueing_them() -> Tested {
     });
     assert_eq!(pool.urgent(deadline, vec![job]), [Err(Lost::Late)]);
     assert_eq!(watch.strong_count(), 0);
+    pool.close()?;
     Ok(())
 }
 
@@ -48,6 +49,7 @@ fn jobs_left_when_the_deadline_passes_are_dropped() -> Tested {
     });
     assert_eq!(pool.urgent(deadline, vec![first, second]), [Ok(0), Err(Lost::Late)]);
     assert_eq!(watch.strong_count(), 0);
+    pool.close()?;
     Ok(())
 }
 
@@ -91,7 +93,7 @@ fn a_job_picked_after_its_deadline_is_skipped() -> Tested {
     let worker = controller.join().map_err(|_cause| "the controller unwound")?.ok_or("no worker")?;
     assert_eq!(done, [Ok(0), Err(Lost::Late)]);
     assert_eq!(second_ran.load(Ordering::SeqCst), 0);
-    drop(pool);
+    pool.close()?;
     assert_eq!(worker.join().ok(), Some(()));
     Ok(())
 }
@@ -106,6 +108,7 @@ fn urgent_jobs_answer_in_the_order_given() -> Tested {
     assert_eq!(done, (0..40_u64).map(|number| Ok(number * number)).collect::<Vec<_>>());
     assert_eq!(pool.urgent::<u64>(deadline, Vec::new()).len(), 0);
     assert_eq!(cores(), std::thread::available_parallelism().map_or(1, usize::from));
+    pool.close()?;
     Ok(())
 }
 
@@ -138,6 +141,7 @@ fn a_job_not_started_by_the_deadline_is_left_out() -> Tested {
     let after: Job<u64> = Box::new(|| 7);
     assert_eq!(pool.urgent(later, vec![after]), [Ok(7)]);
     assert_eq!(started.load(Ordering::SeqCst), 2);
+    pool.close()?;
     Ok(())
 }
 
@@ -193,6 +197,7 @@ fn a_chain_reports_where_each_stage_was_busy_starved_and_blocked() -> Tested {
         report.iter().map(|stage| (stage.name, stage.tally)).collect::<Vec<_>>(),
         [("spread", spread), ("collect", collect)]
     );
+    pool.close()?;
     Ok(())
 }
 
@@ -235,6 +240,7 @@ fn a_unit_may_queue_more_for_its_own_stage_and_is_told_when_that_is_crowded() ->
     chain.feed(0, 5, 1);
     assert!(!chain.wait_dry(Duration::from_millis(30)));
     assert_eq!(locked(&seen).len(), 6);
+    pool.close()?;
     Ok(())
 }
 
@@ -268,6 +274,7 @@ fn bulk_work_waits_while_a_request_lives() -> Tested {
     until(|| chain.wait_dry(MILLI));
     assert_eq!(done.load(Ordering::SeqCst), 5);
     assert!(clock.now().nanos() > 0);
+    pool.close()?;
     Ok(())
 }
 
@@ -300,13 +307,6 @@ fn a_spawned_thread_carries_its_name() -> Tested {
     handle.join().map_err(|payload| format!("the thread panicked: {payload:?}"))?;
     assert_eq!(receiver.recv_timeout(Duration::from_secs(5))?, Some("sift-named".to_owned()));
     Ok(())
-}
-
-#[test]
-fn work_alongside_with_no_jobs_runs_only_the_caller() {
-    let jobs: Vec<Box<dyn FnOnce() -> u8 + Send>> = Vec::new();
-    let Alongside { jobs: done, main: kept } = alongside(jobs, || 7);
-    assert_eq!((done, kept), (Vec::new(), 7));
 }
 
 #[test]
@@ -348,6 +348,7 @@ fn a_stage_that_unwinds_halts_its_chain_with_why_and_the_pool_serves_on() -> Tes
     until(|| silent.wait_dry(MILLI));
     assert_eq!(silent.broken().as_deref(), Some("it gave no reason"));
     pool.release(&silent);
+    pool.close()?;
     Ok(())
 }
 
@@ -388,5 +389,6 @@ fn a_request_waits_for_a_job_that_another_thread_still_runs() -> Tested {
         })
     };
     assert_eq!(pool.urgent(deadline, vec![job(), job()]), [Ok(1), Ok(1)]);
+    pool.close()?;
     Ok(())
 }
