@@ -386,3 +386,17 @@ The heavy tests open real ONNX Runtime sessions and real worker programs, and ea
 threads; nextest's default 32 test processes therefore oversubscribed threads and real processes. Grouping those
 three packages caps their concurrency without a global runner limit; the gate refuses test-threads in the nextest
 configuration.
+
+## 15. Model licences
+
+Read at the publisher's page and snapshot on 2026-12-20, one entry per chosen model; the reading model follows #221.
+
+| Model | Revision | Licence | Converted weights passed on | Notices and attribution | Limits |
+|---|---|---|---|---|---|
+| MongoDB/voyage-4-nano (embedding) | 587d8d6dcaec029a9779c2098d6af020e4a07c01 | Apache-2.0 | Yes | LICENSE.txt and NOTICE.txt; Copyright (c) 2026 MongoDB, Inc.; builds upon Qwen 3, Copyright (c) 2024-2025 Alibaba Cloud, Apache-2.0 | None beyond Apache-2.0 |
+| Horizon-Labs/multilingual-reranker-base (ranking) | c042e782046f935509a3caf6d70867c3d758427c | Apache-2.0 | Yes | LICENSE and NOTICE; Copyright 2026 Horizon Labs; fine-tuned from jhu-clsp/mmBERT-base, MIT, Copyright (c) the mmBERT authors (Johns Hopkins University CLSP), with the MIT notice | None beyond Apache-2.0 and the MIT notice for mmBERT-derived files |
+| Reading model | not yet chosen (#221) | | | | |
+
+Both allow the project to publish the converted package with the licence and notices beside it. A model added later is
+read the same way before it is published; one that does not allow it is reported to the owner with the alternative of
+the user's machine fetching the publisher's files and packing them there.
