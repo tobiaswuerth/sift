@@ -16,6 +16,7 @@ fn a_name_in_backticks_must_exist_in_the_code_or_the_repository() -> Tested {
         "`crates/one/src/lib.rs` and `crates/one/src/lib.rs:12` and `crates/<name>/` and `crates/*/tests`",
         "`crates/gone.rs` and `Cargo.toml` and `Missing` and `docs/` and `sift_x::{a, b}`",
         "`crates/One/src/lib.rs` and `crates/one/./src/lib.rs` and `docs/Page.md`",
+        "`Kind` and `sift_core::Low` and `sift_core::name` and `sift_core::LIMIT` and `sift_core::MOST` and `sift_core::SHARED` and `sift_core::new` and `sift_core::act`",
     ];
     put(root, "docs/page.md", &doc.join("\n"))?;
     put(root, "docs/notes.txt", "`Missing` is not read here")?;

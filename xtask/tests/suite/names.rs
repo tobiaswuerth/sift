@@ -12,6 +12,12 @@ fn unused(path: &str, line: usize, name: &str) -> String {
 }
 
 #[test]
+fn a_public_struct_nothing_uses_is_dead() {
+    let sources = [source("crates/one/src/lib.rs", "pub struct Idle;")];
+    assert_eq!(dead(&sources), [unused("crates/one/src/lib.rs", 1, "Idle")]);
+}
+
+#[test]
 fn a_public_name_nothing_uses_is_dead() {
     let lib = "crates/one/src/lib.rs";
     let kit = "crates/testkit/src/lib.rs";

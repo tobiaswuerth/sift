@@ -257,6 +257,15 @@ fn the_linux_step_runs_in_wsl_from_a_windows_drive_and_passes_on_a_linux_host() 
 }
 
 #[test]
+fn the_linux_step_checks_each_linux_tool_at_its_pinned_version() {
+    let checks = xtask::linux::pinned();
+    for version in ["cargo-nextest 0.9.152", "cargo-llvm-cov 0.9.2", "cargo-mutants 27.1.0"] {
+        assert!(checks.contains(&format!("grep -qwF '{version}'")), "{checks}");
+    }
+    assert!(!checks.contains("cargo-deny"));
+}
+
+#[test]
 fn the_linux_step_hands_the_runtime_of_wsl_to_its_tests_and_names_none_without_one() {
     use xtask::linux::settled;
     let plain = "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='/mnt/q/work' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= LLVM_PROFILE_FILE_NAME='sift-%9m.profraw'";

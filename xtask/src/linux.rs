@@ -15,7 +15,8 @@ pub fn settled(folder: &str, runtime: Option<&str>) -> String {
     )
 }
 
-fn pinned() -> String {
+#[must_use]
+pub fn pinned() -> String {
     let used = PINNED.iter().filter(|tool| LINUX_TOOLS.iter().any(|name| tool.version.starts_with(name)));
     let checks = used.map(|tool| {
         let (program, arguments, version) = (tool.program, tool.arguments.join(" "), tool.version);

@@ -245,6 +245,56 @@ pub const EXCUSED: &[Excused] = &[
         reason: "Host is the only owner of Listening and Host::drop calls self.listening.close() before \
                  the field is dropped, so emptying the field's Drop leaves the one real close in place",
     },
+    Excused {
+        package: "xtask",
+        key: "src/comments.rs Scanner::holds_comment",
+        hash: "f1e0b4b65f0e5bf97412258f9b2bbc55",
+        mutant: "replace < with <= in Scanner::holds_comment",
+        reason: "at the end of a line the extra pass reads beyond the line and every state advances past \
+                 the end, returning the same commented flag, so no source changes its verdict",
+    },
+    Excused {
+        package: "xtask",
+        key: "src/guard.rs written",
+        hash: "925dfba71e2cf73bc15a14d73870c7d1",
+        mutant: "replace > with >= in written",
+        reason: "the case added at index zero only skips the command word cargo itself, which never \
+                 names a path of the gate",
+    },
+    Excused {
+        package: "xtask",
+        key: "src/levels.rs Gatherer::visit_path",
+        hash: "369c0494b31a54a00fa6961b3de552a0",
+        mutant: "replace > with >= in <impl Visit<'a> for Gatherer<'_>>::visit_path",
+        reason: "a single-segment path is crate, self, super or a local name; under its own module it \
+                 never resolves to a sibling declared later, so no order fault changes",
+    },
+    Excused {
+        package: "xtask",
+        key: "src/levels.rs absolute",
+        hash: "53d22c03696b17529a553aab6818e433",
+        mutant: "replace match guard children.iter().any(|child| child == named) with true in absolute",
+        reason: "a first segment that is not a child resolves to a path inside the same module; every \
+                 caller then requires a child there or a divergence between two different modules, \
+                 which that path cannot produce",
+    },
+    Excused {
+        package: "xtask",
+        key: "src/levels.rs absolute",
+        hash: "53d22c03696b17529a553aab6818e433",
+        mutant: "replace == with != in absolute",
+        reason: "only a module holding exactly one child differs, and there a relative or aliased name \
+                 changes no module order or undeclared fault: the divergence or declaration place it \
+                 would change does not exist in that module",
+    },
+    Excused {
+        package: "xtask",
+        key: "src/levels.rs ordered",
+        hash: "b7db206b36531342e108f872608268d1",
+        mutant: "replace > with >= in ordered",
+        reason: "the two segments at the shared prefix differ by construction, so their declaration \
+                 places can never be equal and the comparison is the same",
+    },
 ];
 
 pub const TABLE: &str = "xtask/src/excused.rs";

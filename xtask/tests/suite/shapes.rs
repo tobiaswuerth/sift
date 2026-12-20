@@ -97,6 +97,14 @@ fn a_type_or_a_constant_defined_twice_is_named_within_one_top_folder() {
 }
 
 #[test]
+fn a_type_alias_defined_twice_in_top_folders_is_named() {
+    let sources =
+        [source("crates/one/src/a.rs", "type Alias = u8;"), source("crates/one/src/b.rs", "type Alias = u16;")];
+    let expected = [format!("crates/one/src/b.rs:1: Alias is defined in crates/one/src/a.rs too: {}", shapes::TWICE)];
+    assert_eq!(parsed_faults(&sources, shapes::faults), expected);
+}
+
+#[test]
 fn a_name_repeated_inside_one_file_or_inside_a_function_is_named() {
     let code = [
         "struct Held;",

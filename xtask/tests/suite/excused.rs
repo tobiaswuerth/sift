@@ -41,6 +41,19 @@ fn known(root: &Path) -> io::Result<Vec<Known>> {
 }
 
 #[test]
+fn a_report_line_takes_only_the_entry_with_its_path_and_mutant() {
+    let mut expected = vec![
+        excused::Expected { path: "crates/one/src/a.rs", mutant: "one" },
+        excused::Expected { path: "crates/one/src/a.rs", mutant: "two" },
+    ];
+    assert!(!excused::taken(&mut expected, "crates/one/src/a.rs:9:4: other"));
+    assert_eq!(expected.len(), 2);
+    assert!(excused::taken(&mut expected, "crates/one/src/a.rs:9:4: two"));
+    assert_eq!(expected.len(), 1);
+    assert_eq!(expected.first().map(|one| one.mutant), Some("one"));
+}
+
+#[test]
 fn a_survivor_excused_for_the_function_as_it_stands_passes_and_is_recorded() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
