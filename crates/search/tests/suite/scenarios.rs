@@ -98,7 +98,7 @@ fn a_second_sync_of_an_unchanged_folder_reads_nothing() -> Tested {
     kit.sync()?;
     let (reads, number) = (kit.tree.reads(), kit.collection.snapshot().manifest().number);
     let report = kit.sync()?;
-    assert_eq!((report.added, report.changed, report.removed, report.unchanged, report.passages), (0, 0, 0, 5, 0));
+    assert_eq!((report.added, report.changed, report.removed, report.unchanged, report.passages), (0, 0, 0, 7, 0));
     assert_eq!((kit.tree.reads(), kit.collection.snapshot().manifest().number), (reads, number));
     assert_eq!(kit.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"]);
     Ok(())
@@ -220,7 +220,7 @@ fn files_and_lines_past_the_largest_size_are_reported_not_read() -> Tested {
     assert_eq!(kit.found("zebra")?.len(), 70);
     assert_eq!(kit.found("69")?, ["kit/many.jsonl#69:1-1"]);
     let again = kit.sync()?;
-    assert_eq!((again.unchanged, again.failed.len(), again.added), (2, 1, 0));
+    assert_eq!((again.unchanged, again.failed.len(), again.added), (70, 1, 0));
     Ok(())
 }
 

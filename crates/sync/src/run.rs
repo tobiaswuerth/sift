@@ -277,6 +277,25 @@ fn stored(run: &Run, held: Result<bool, Failure>) -> bool {
     })
 }
 
+pub(crate) fn unchanged_documents(run: &Run, path: &str, sort: Sort, entry: &Entry) -> u64 {
+    match &entry.state {
+        State::Held { content: Some(_), .. } => 1,
+        State::Held { content: None, .. } if matches!(sort, Sort::Record) => records_under(run, path),
+        State::Held { content: None, .. } | State::Failed { .. } | State::Gone => 0,
+    }
+}
+
+fn records_under(run: &Run, path: &str) -> u64 {
+    let prefix = format!("{path}#");
+    let mut count = 0_u64;
+    let scan = run.before.catalog().scan(run.collection.patient(), &prefix, &mut |entry| {
+        let under = entry.path.starts_with(&prefix);
+        count = count.saturating_add(u64::from(under));
+        under
+    });
+    if stored(run, scan.map(|()| true)) { count } else { 0 }
+}
+
 fn observe(run: &Run, path: &str, role: Sort) -> Sighting {
     let hash = ContentHash::of(path.as_bytes()).short();
     if path.contains('#') && taken(run, hash) {

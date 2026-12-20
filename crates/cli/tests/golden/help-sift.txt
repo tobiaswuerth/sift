@@ -10,7 +10,7 @@ Commands:
   ranker       Set the model that ranks what a search found, or none
   door         Open a network door to this home for other machines, with a token
   collections  List the collections
-  sync         Bring collections in line with their sources
+  sync         Bring collections in line with their sources and report changes counted in documents
   search       Find the spans that match a query
   read         Read lines of documents
   status       Show the home's collections, model and doors in detail

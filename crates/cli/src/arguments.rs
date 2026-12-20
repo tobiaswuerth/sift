@@ -101,7 +101,7 @@ pub(crate) enum Change {
 pub(crate) enum Question {
     #[command(about = "List the collections")]
     Collections,
-    #[command(about = "Bring collections in line with their sources")]
+    #[command(about = "Bring collections in line with their sources and report changes counted in documents")]
     Sync {
         #[arg(help = "The collections to sync (default: all)")]
         names: Vec<String>,

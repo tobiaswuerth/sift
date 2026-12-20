@@ -12,6 +12,7 @@ use crate::support::{plan, run};
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const ONCE: &str = "one note";
+const ONE_RECORD: &str = "{\"id\": \"a\", \"text\": \"first granite\"}\n";
 
 struct Twice {
     bytes: Vec<u8>,
@@ -53,6 +54,19 @@ fn ten_million_rows_take_one_bit_each() {
     let marks = Marks::new(&[10_000_000]);
     assert_eq!(marks.bytes(), 1_250_000);
     assert_eq!(marks.bytes() * 8, rows);
+}
+
+#[test]
+fn a_second_sync_of_an_unchanged_record_file_counts_its_documents() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("rows.jsonl", &format!("{ONE_RECORD}{{\"id\": \"b\", \"text\": \"second basalt\"}}\n"));
+    let first = kit.sync()?;
+    assert_eq!((first.added, first.unchanged), (2, 0));
+    let reads = kit.tree.reads();
+    let second = kit.sync()?;
+    assert_eq!((second.added, second.changed, second.removed, second.unchanged), (0, 0, 0, 2));
+    assert_eq!(kit.tree.reads(), reads);
+    Ok(())
 }
 
 #[test]

@@ -45,6 +45,8 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 - Text is read as UTF-8 or UTF-16 by its byte-order mark; bytes that are no text fail the file, never indexed.
 - A record's nested objects become dotted fields and nested lists one value each; a value that still cannot be a
   field is counted, and the report names the first such field of each file.
+- A sync's report counts added, changed, removed and unchanged in documents, not files; a record file's records
+  count one each.
 - Today a sync runs in three phases, each over the whole collection: words, then meaning, then merges. Within
   meaning the smallest segment is encoded first, so a file that just changed is found before a backlog goes on.
   Required: merges run during the sync ([storage.md](storage.md) 2).

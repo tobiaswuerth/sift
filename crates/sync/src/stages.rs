@@ -17,7 +17,7 @@ use sift_store::manifest::Conversion;
 use crate::convert::{Format, drafted, drafted_as, format};
 use crate::merge::{Fold, folded};
 use crate::records::record;
-use crate::run::{Ready, Run, Sealed, Sighting, Sort, note_fields, skip};
+use crate::run::{Ready, Run, Sealed, Sighting, Sort, note_fields, skip, unchanged_documents};
 use crate::source::Listed;
 
 const MOST_FILE: u64 = 64 << 20;
@@ -218,7 +218,9 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
         let held = known.as_ref().filter(|entry| entry.state.stamp() == Some(stamp));
         let fresh = held.is_some_and(|entry| fresh(run, &target, entry));
         if !run.rederiving && fresh {
-            run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
+            let role = if is_records(&target) { Sort::Record } else { Sort::File };
+            let documents = held.map_or(0, |entry| unchanged_documents(run, &path, role, entry));
+            run.counts.unchanged.fetch_add(documents, Ordering::Relaxed);
             run.keep_under(&format!("{path}#"));
         } else {
             emit.on(Work::Read(Fetch { path, stamp, target, from: 0, line: 1 }), 1);

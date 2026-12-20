@@ -1,3 +1,4 @@
+c998b03ccdff8de91f2751fc219ff0d1 golden/tools.txt
 2d27076773a6c6297fb064bf67e109ae tests/suite/accept.rs::FailsOnce::arrive
 45d4316daecbc001038560eb8bf04261 tests/suite/accept.rs::a_close_whose_door_cannot_be_withdrawn_returns_that_fault
 dcfd5b380809b81076a5379664caf3aa tests/suite/accept.rs::a_closed_host_withdraws_its_door_file
@@ -116,7 +117,7 @@ fa30e74ceddc59d14976cca7261ac28c tests/suite/mcp.rs::protocol_errors_carry_their
 d12bef617e06c02e3f34d8505f0af7fd tests/suite/mcp.rs::session
 2591bb1292bd05bb53a0a6aca7e711c6 tests/suite/mcp.rs::string_ids_are_echoed_and_every_message_is_one_line
 8d6c8456bd083caa4e2a1ea8eb67f6e6 tests/suite/mcp.rs::the_deadline_of_a_search_cannot_be_set_through_mcp
-8232a8c0b06976a1a416a3e46b3ecc51 tests/suite/mcp.rs::the_tool_schemas_give_the_shape_of_queries_pointers_and_size
+2f16f184faa6508cfde08566bbaea969 tests/suite/mcp.rs::the_tool_schemas_give_the_shape_of_queries_pointers_and_size
 225d3eff60d99e74106d0a07a454970d tests/suite/mcp.rs::the_tool_schemas_offer_where_outline_and_find
 b15a73ac4ff6f61a7544ef1a9fc14dcf tests/suite/mcp.rs::tool_text
 4f1c86d236e4de11b6c0e7195efb76b1 tests/suite/mcp.rs::tools_list_holds_the_four_tools_each_with_an_input_schema
@@ -187,3 +188,4 @@ d8045ada9dff2370e0f54c3f185a8eb7 tests/suite/shapes.rs::fields_asked_for_come_ba
 c9819580ee09597f0fa2a3d82d17490f tests/suite/shapes.rs::paths
 0c6d5d187a0d71007cb5aa4e6f02c07d tests/suite/shapes.rs::texts
 dfe6291ce2642ee33855c2b780bdde8e tests/suite/shapes.rs::where_in_a_search_returns_only_documents_whose_fields_pass
+048b403fa0d186767292629ccb37e414 tests/suite/tools.rs::the_tool_definitions_are_pinned_and_fit_the_character_limit

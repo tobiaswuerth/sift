@@ -1,0 +1,172 @@
+{
+  "instructions": "Search and read the owner's indexed documents. search locates spans by exact words and meaning together and cites collection/path:first-last; read returns exactly those lines. Search before answering from memory; give several phrasings; cite pointers.",
+  "tools": [
+    {
+      "name": "search",
+      "title": "Search documents",
+      "description": "Find spans answering a query by exact words and meaning together. Query: words/question; more/rarer rank higher; \"quoted\" in order; prefix*; -word excludes; OR/AND unread. Paragraph: first 64 words for words, all for meaning. List: phrasings share; several name a hit in for. Best first, one/document before second; excess size in omitted. compact: pointers+headings only. fields: hit document fields. absent: unheld words+nearest; partial: gaps. Model-read: \"mark\":true, read starts those lines with ~, where marked/not marked; cut: \"cut\":true. Answer: {\"hits\":[{\"at\":\"notes/a.md:1-7\",\"under\":\"VPN\",\"text\":\"...\"}],\"omitted\":{\"size\":[\"notes/b.md:1-2\"],\"more\":3}}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 20
+              }
+            ],
+            "description": "words/question; list=phrasings"
+          },
+          "where": {
+            "type": "string",
+            "description": "fields, e.g. year >= 2024, tags = ml; = != < <= > >= and/or/not (), *; marked"
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "default: all"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "max chars (default 4000)"
+          },
+          "compact": {
+            "type": "boolean",
+            "description": "pointer+headings only"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "fields as collections"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "read",
+      "title": "Read lines",
+      "description": "Read documents by pointer: exactly lines asked, up to 20/call. collection/path:first-last as hits give, or whole collection/path; places #p12 page, #s3 slide, #sheet/Name sheet. outline: headings+line ranges+places; find: lines holding a text, numbered. Past size stops at a line, rest in rest. fields: named document fields. Answer: {\"documents\":[{\"at\":\"notes/a.md:1-7\",\"text\":\"...\"}]}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pointers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 20
+              }
+            ],
+            "description": "collection/path:first-last"
+          },
+          "outline": {
+            "type": "boolean",
+            "description": "headings+line ranges+places"
+          },
+          "find": {
+            "type": "string",
+            "description": "lines holding text, case/accents ignored"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "max chars (default 4000)"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "fields as collections"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "pointers"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "collections",
+      "title": "List collections",
+      "description": "List collections: source, documents, passages, encoded for meaning, fields with kind+commonest values for where. Answer: {\"collections\":[{\"name\":\"notes\",\"source\":\"D:/notes\",\"documents\":812,\"passages\":5210,\"encoded\":5210,\"fields\":[{\"name\":\"year\",\"kind\":\"number\",\"common\":[\"2024\"],\"values\":12}]}]}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "sync",
+      "title": "Sync collections",
+      "description": "Bring collections in line with sources after changes: new/changed found by words at once, by meaning once encoded. Waits for words by default (wait: words/meaning/nothing); reports changes in documents. Answer: {\"synced\":[{\"name\":\"notes\",\"state\":\"encoding\",\"added\":2,\"changed\":1,\"removed\":0}]}",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "default: all"
+          },
+          "wait": {
+            "enum": [
+              "words",
+              "meaning",
+              "nothing"
+            ]
+          },
+          "patience_s": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "longest seconds (default 50)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}
