@@ -23,6 +23,7 @@ use sift_serve::wire::printed::{Notice, shown};
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
+use sift_sync::source::Source;
 
 use crate::arguments::{Adding, Change};
 use crate::outcome::Outcome;
@@ -74,6 +75,7 @@ fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
 pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Error>> {
     let text = match change {
         Change::Remove { name } => remove(home, &name)?,
+        Change::Move { name, folder } => relocate(home, &name, folder)?,
         Change::Model { folder, worker, none } => {
             let fitting = folder.filter(|_| !none).map(|folder| fitting(home, folder, Role::Encoder)).transpose()?;
             let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
@@ -145,6 +147,49 @@ fn remove(home: &Home, name: &str) -> Result<String, Fault> {
         }
     };
     Ok(Notice::new().with("removed", Some(name)).with("store_erased", Some(erased)).shown())
+}
+
+fn relocate(home: &Home, name: &str, folder: PathBuf) -> Result<String, Fault> {
+    check_name(name)?;
+    ensure_local(home, name)?;
+    let folder = checked_folder(home, folder)?;
+    let source = folder.to_string_lossy().into_owned();
+    let _held = vacant_home(home, name)?;
+    let next = format!("sift sync {name}");
+    let notice = home.change(|config| {
+        config.retarget(name, &folder)?;
+        Ok(Notice::new().with("moved", Some(name)).with("source", Some(&source)).with("next", Some(&next)).shown())
+    })?;
+    Ok(notice)
+}
+
+fn ensure_local(home: &Home, name: &str) -> Result<(), Fault> {
+    let config = home.read()?;
+    match config.collections.get(name) {
+        Some(Origin::Folder(_)) => Ok(()),
+        Some(Origin::Remote(_)) => Err(Fault::Refused(format!(
+            "the collection `{name}` has a remote source: move changes a folder source only"
+        ))),
+        None => Err(Fault::Refused(format!("there is no collection `{name}`"))),
+    }
+}
+
+fn checked_folder(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
+    let folder = absolute(folder).map_err(Fault::refused)?;
+    Folder::present(&folder)?;
+    Folder::apart(&folder, &home.folder)?;
+    Folder::new(folder.clone()).list("")?;
+    Ok(folder)
+}
+
+fn vacant_home(home: &Home, name: &str) -> Result<Lock, Fault> {
+    match Lock::hold(&home.folder) {
+        Err(Failure::Owned(_)) => Err(Fault::Refused(format!(
+            "a sync of the collection `{name}` may be running: the engine holds the home; run `sift stop`, then \
+             move it"
+        ))),
+        held => Ok(held?),
+    }
 }
 
 fn clear(home: &Home, name: &str) -> Result<(), Fault> {

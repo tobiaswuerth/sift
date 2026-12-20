@@ -71,6 +71,23 @@ fn device(name: &str) -> bool {
     matches!(name, "con" | "prn" | "aux" | "nul") || numbered("com") || numbered("lpt")
 }
 
+impl Config {
+    pub fn retarget(&mut self, name: &str, folder: &Path) -> Result<(), Fault> {
+        check_name(name)?;
+        let origin =
+            self.collections.get_mut(name).ok_or_else(|| Fault::Refused(format!("there is no collection `{name}`")))?;
+        match origin {
+            Origin::Folder(held) => {
+                *held = folder.to_path_buf();
+                Ok(())
+            }
+            Origin::Remote(_) => Err(Fault::Refused(format!(
+                "the collection `{name}` has a remote source: move changes a folder source only"
+            ))),
+        }
+    }
+}
+
 pub fn check_name(name: &str) -> Result<(), Fault> {
     let letters = name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte));
     let leading = name.bytes().next().is_some_and(|byte| byte.is_ascii_alphanumeric());

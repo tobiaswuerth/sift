@@ -64,6 +64,14 @@ pub(crate) enum Change {
     Add(Adding),
     #[command(about = "Remove a collection and its derived data")]
     Remove { name: String },
+    #[command(
+        about = "Point a collection at another folder, keeping its store; a copy of the store made while no engine runs is a backup"
+    )]
+    Move {
+        name: String,
+        #[arg(help = "The folder whose documents the collection holds now")]
+        folder: PathBuf,
+    },
     #[command(about = "Set the embedding model that encodes passages for search by meaning")]
     Model {
         #[arg(help = "The model folder: config.json, tokenizer.json, model.safetensors")]

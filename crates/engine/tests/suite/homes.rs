@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Moment};
@@ -219,6 +219,33 @@ fn a_change_while_another_process_changes_waits_five_seconds_of_the_clock_then_s
     assert_eq!(fault, Fault::Failed(wanted));
     assert_eq!(rig.clock.now().since(before), Duration::from_secs(5));
     assert!(rig.clock.now() > Moment::at(0));
+    Ok(())
+}
+
+#[test]
+fn retargeting_a_folder_collection_changes_only_its_source() -> Tested {
+    let mut config = full()?;
+    config.retarget("notes", Path::new("data/moved"))?;
+    let moved = Origin::Folder(PathBuf::from("data/moved"));
+    assert_eq!(config.collections.get("notes"), Some(&moved));
+    assert_eq!(config.collections.get("team"), full()?.collections.get("team"));
+    Ok(())
+}
+
+#[test]
+fn retargeting_a_missing_remote_or_badly_named_collection_is_refused() -> Tested {
+    let mut config = full()?;
+    assert_eq!(
+        config.retarget("ghost", Path::new("x")),
+        Err(Fault::Refused("there is no collection `ghost`".to_owned()))
+    );
+    assert_eq!(
+        config.retarget("team", Path::new("x")),
+        Err(Fault::Refused("the collection `team` has a remote source: move changes a folder source only".to_owned()))
+    );
+    let refused = config.retarget("Bad Name", Path::new("x"));
+    assert!(refused.as_ref().is_err_and(|fault| fault.to_string().contains("cannot name a collection")));
+    assert_eq!(config, full()?);
     Ok(())
 }
 

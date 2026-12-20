@@ -35,6 +35,7 @@ crate::config::Config.ranker_worker field Option < WorkerAt >
 crate::config::Config.runtime field Option < PathBuf >
 crate::config::Config.token field Option < String >
 crate::config::Config.worker field Option < WorkerAt >
+crate::config::Config::retarget fn retarget (& mut self , name : & str , folder : & Path) -> Result < () , Fault >
 crate::config::Origin enum {Folder (PathBuf), Remote (Remote)}
 crate::config::Origin::folder fn folder (& self) -> Option < & Path >
 crate::config::Remote struct
