@@ -1,4 +1,10 @@
+mod matter;
+
+use std::fmt;
+
 use crate::words::folded;
+
+use self::matter::read;
 
 pub const MARK: char = '\u{1}';
 const SPLIT: char = '=';
@@ -13,6 +19,23 @@ pub struct FieldValue {
     pub name: String,
     pub value: String,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unreadable {
+    Syntax(String),
+    Anchors,
+}
+
+impl fmt::Display for Unreadable {
+    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Syntax(cause) => write!(shown, "its front matter is not YAML: {cause}"),
+            Self::Anchors => shown.write_str("its front matter expands anchors beyond the limit"),
+        }
+    }
+}
+
+impl std::error::Error for Unreadable {}
 
 #[must_use]
 pub fn normalised(value: &str) -> String {
@@ -31,42 +54,41 @@ pub fn prefix(key: &str) -> String {
 
 #[must_use]
 pub fn front(text: &str) -> Vec<FieldValue> {
+    front_matter(text).unwrap_or_default()
+}
+
+pub fn front_matter(text: &str) -> Result<Vec<FieldValue>, Unreadable> {
+    let Some(body) = fenced(text) else {
+        return Ok(Vec::new());
+    };
+    read(&body)
+}
+
+fn fenced(text: &str) -> Option<String> {
     let mut lines = text.strip_prefix('\u{feff}').unwrap_or(text).lines();
     if lines.next().map(str::trim_end) != Some("---") {
-        return Vec::new();
+        return None;
     }
-    let mut fields = Vec::new();
-    let mut listing: Option<String> = None;
-    let mut closed = false;
+    let mut body = String::new();
     for line in lines {
         if matches!(line.trim_end(), "---" | "...") {
-            closed = true;
-            break;
+            return Some(body);
         }
-        if let (Some(key), Some(item)) = (&listing, line.trim_start().strip_prefix("- ")) {
-            keep(&mut fields, key, item);
-            continue;
-        }
-        listing = None;
-        let Some((key, value)) = line.split_once(':').filter(|(key, _)| !key.starts_with([' ', '\t', '#'])) else {
-            continue;
-        };
-        let (key, value) = (key.trim(), value.trim());
-        match value.strip_prefix('[').and_then(|listed| listed.strip_suffix(']')) {
-            Some(listed) => listed.split(',').take(MOST_FIELDS).for_each(|item| keep(&mut fields, key, item)),
-            None if value.is_empty() => listing = Some(key.to_owned()),
-            None => keep(&mut fields, key, value),
-        }
+        body.push_str(line);
+        body.push('\n');
     }
-    if closed { fields } else { Vec::new() }
+    None
 }
 
 pub fn keep(fields: &mut Vec<FieldValue>, key: &str, value: &str) {
-    let value = unquoted(value);
+    hold_field(fields, key, &unquoted(value));
+}
+
+pub(super) fn hold_field(fields: &mut Vec<FieldValue>, key: &str, value: &str) {
     let named = !key.trim().is_empty() && !key.contains(SPLIT);
     let fits = named && !value.is_empty() && value.len() <= MOST_VALUE;
     if fits && fields.len() < MOST_FIELDS {
-        fields.push(FieldValue { name: key.trim().to_owned(), value });
+        fields.push(FieldValue { name: key.trim().to_owned(), value: value.to_owned() });
     }
 }
 

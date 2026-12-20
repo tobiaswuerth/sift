@@ -1,4 +1,4 @@
-use sift_core::fields::{MARK, date_like, front, keep, number_like, prefix, term, value};
+use sift_core::fields::{MARK, Unreadable, date_like, front, front_matter, keep, number_like, prefix, term, value};
 
 fn pairs(list: &[(&str, &str)]) -> Vec<sift_core::fields::FieldValue> {
     let named = |(key, held): &(&str, &str)| sift_core::fields::FieldValue {
@@ -53,16 +53,32 @@ fn a_key_followed_by_dash_lines_gives_one_pair_per_item() {
 }
 
 #[test]
-fn a_dash_line_after_a_plain_line_is_not_an_item() {
-    assert_eq!(front("---\ntitle: x\n- stray\n---\n"), pairs(&[("title", "x")]));
-    assert_eq!(front("---\ntags:\n- a\nother: y\n- b\n---\n"), pairs(&[("tags", "a"), ("other", "y")]));
+fn quotes_are_removed_only_when_they_match_and_wrap_the_value() {
+    let text = "---\na: \"x y\"\nb: 'z'\nd: it's\ne: 'it''s'\n---\n";
+    let expected = pairs(&[("a", "x y"), ("b", "z"), ("d", "it's"), ("e", "it's")]);
+    assert_eq!(front(text), expected);
 }
 
 #[test]
-fn quotes_are_removed_only_when_they_match_and_wrap_the_value() {
-    let text = "---\na: \"x y\"\nb: 'z'\nc: \"open\nd: it's\ne: \"mixed'\n---\n";
-    let expected = pairs(&[("a", "x y"), ("b", "z"), ("c", "\"open"), ("d", "it's"), ("e", "\"mixed'")]);
-    assert_eq!(front(text), expected);
+fn quotes_that_are_part_of_a_yaml_value_stay_in_it() {
+    let text = "---\na: \"\\\"x\\\"\"\nb: \"'y:'\"\n---\n";
+    assert_eq!(front(text), pairs(&[("a", "\"x\""), ("b", "'y:'")]));
+}
+
+#[test]
+fn an_unclosed_quote_makes_the_front_matter_unreadable() {
+    for text in ["---\nc: \"open\n---\n", "---\ne: \"mixed'\n---\n"] {
+        assert_eq!(front(text), Vec::new(), "{text:?}");
+        assert!(matches!(front_matter(text), Err(Unreadable::Syntax(_))), "{text:?}");
+    }
+}
+
+#[test]
+fn a_stray_dash_or_plain_words_after_a_mapping_make_the_front_matter_unreadable() {
+    for text in ["---\ntitle: x\n- stray\n---\n", "---\ntitle: x\njust words\n---\n"] {
+        assert_eq!(front(text), Vec::new(), "{text:?}");
+        assert!(matches!(front_matter(text), Err(Unreadable::Syntax(_))), "{text:?}");
+    }
 }
 
 #[test]
@@ -72,15 +88,113 @@ fn only_the_first_colon_splits_a_line() {
 }
 
 #[test]
-fn indented_keys_comments_and_lines_without_a_colon_are_skipped() {
-    let text = "---\n  nested: 1\n\tother: 2\n# note: 3\njust words\nkept: 4\n---\n";
-    assert_eq!(front(text), pairs(&[("kept", "4")]));
+fn comments_and_nested_keys_become_dotted_names() {
+    let text = "---\n# note: 3\nparent:\n  child: 1\nkept: 4\n---\n";
+    assert_eq!(front(text), pairs(&[("parent.child", "1"), ("kept", "4")]));
 }
 
 #[test]
 fn empty_keys_values_and_items_give_no_pair() {
-    let text = "---\n: nothing\nempty:\nblank: \"\"\nlist: [a, , b]\n---\n";
+    let text = "---\n: nothing\nempty:\nblank: \"\"\nlist: [a, b]\n---\n";
     assert_eq!(front(text), pairs(&[("list", "a"), ("list", "b")]));
+}
+
+#[test]
+fn nested_mappings_and_lists_become_dotted_fields_and_repeated_values() {
+    let text = concat!(
+        "---\n",
+        "author:\n  name: Ada\n  address:\n    city: Oslo\n",
+        "tags: [a, b]\n",
+        "nested: [[c, d], e]\n",
+        "items:\n  - sku: x\n    qty: 2\n  - sku: y\n    qty: 3\n",
+        "---\n"
+    );
+    let expected = pairs(&[
+        ("author.name", "Ada"),
+        ("author.address.city", "Oslo"),
+        ("tags", "a"),
+        ("tags", "b"),
+        ("nested", "c"),
+        ("nested", "d"),
+        ("nested", "e"),
+        ("items.sku", "x"),
+        ("items.qty", "2"),
+        ("items.sku", "y"),
+        ("items.qty", "3"),
+    ]);
+    assert_eq!(front(text), expected);
+}
+
+#[test]
+fn duplicate_keys_keep_every_value_in_order() {
+    let text = "---\na: 1\na: 2\ntags: [x]\ntags:\n  - y\n---\n";
+    assert_eq!(front(text), pairs(&[("a", "1"), ("a", "2"), ("tags", "x"), ("tags", "y")]));
+}
+
+#[test]
+fn anchors_and_aliases_expand_within_their_budget() {
+    let text = concat!(
+        "---\n",
+        "one: &one hello\n",
+        "again: *one\n",
+        "list: &list [a, \"b c\"]\n",
+        "copy: *list\n",
+        "base: &base {name: Ada, address: {city: Oslo}}\n",
+        "use: *base\n",
+        "---\n"
+    );
+    let expected = pairs(&[
+        ("one", "hello"),
+        ("again", "hello"),
+        ("list", "a"),
+        ("list", "b c"),
+        ("copy", "a"),
+        ("copy", "b c"),
+        ("base.name", "Ada"),
+        ("base.address.city", "Oslo"),
+        ("use.name", "Ada"),
+        ("use.address.city", "Oslo"),
+    ]);
+    assert_eq!(front(text), expected);
+}
+
+#[test]
+fn an_alias_bomb_is_refused_within_the_budget() {
+    let text = concat!(
+        "---\n",
+        "a: &a [\"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\", \"\"]\n",
+        "b: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]\n",
+        "c: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]\n",
+        "d: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]\n",
+        "e: *d\n",
+        "---\n"
+    );
+    assert_eq!(front(text), Vec::new());
+    assert_eq!(front_matter(text), Err(Unreadable::Anchors));
+}
+
+#[test]
+fn a_self_referencing_anchor_is_refused() {
+    let text = "---\na: &x {b: *x}\n---\n";
+    assert_eq!(front(text), Vec::new());
+    assert_eq!(front_matter(text), Err(Unreadable::Anchors));
+}
+
+#[test]
+fn tabs_inside_scalars_are_kept_but_a_tab_that_indents_a_key_is_unreadable() {
+    assert_eq!(front("---\ntitle: a\tb\n---\n"), pairs(&[("title", "a\tb")]));
+    let bad = "---\na: 1\n\tb: 2\n---\n";
+    assert_eq!(front(bad), Vec::new());
+    assert!(matches!(front_matter(bad), Err(Unreadable::Syntax(_))));
+}
+
+#[test]
+fn megabytes_of_front_matter_keep_the_limits() {
+    let long = "x".repeat(2 << 20);
+    let text = format!("---\nlong: {long}\nkept: yes\n---\n");
+    assert_eq!(front(&text), pairs(&[("kept", "yes")]));
+    let items = format!("---\nlist: [{}]\n---\n", "a,".repeat(1 << 18));
+    assert_eq!(front(&items), pairs(&[("list", "a"); 64]));
 }
 
 #[test]
@@ -166,4 +280,47 @@ fn numbers_and_dates_are_recognised_by_their_marks_and_length() {
     assert!(date_like("2024-05-17t10:30"));
     assert!(!date_like("2024-1"));
     assert!(!date_like("2024-05-17z"));
+}
+
+#[test]
+fn an_unreadable_front_matter_tells_its_cause() {
+    assert_eq!(Unreadable::Syntax("bad".to_owned()).to_string(), "its front matter is not YAML: bad");
+    assert_eq!(Unreadable::Anchors.to_string(), "its front matter expands anchors beyond the limit");
+}
+
+#[test]
+fn complex_and_anchored_keys_follow_yaml_structure() {
+    let text = "---
+&anchor key: 1
+? [a, b]
+: 2
+? *anchor
+: 3
+copy: &base {x: 1}
+again: *base
+---
+";
+    assert_eq!(front(text), pairs(&[("key", "1"), ("key", "3"), ("copy.x", "1"), ("again.x", "1")]));
+}
+
+#[test]
+fn a_root_anchored_mapping_and_an_aliased_field_list_expand_within_limits() {
+    assert_eq!(
+        front(
+            "---
+&root {a: 1}
+---
+"
+        ),
+        pairs(&[("a", "1")])
+    );
+    let many = (0..70).map(|number| number.to_string()).collect::<Vec<_>>().join(", ");
+    let text = format!("---\nbad=key: &list [{many}]\ncopy: *list\n---\n");
+    assert_eq!(front(&text).len(), 64);
+}
+
+#[test]
+fn empty_keys_with_collections_and_aliases_add_no_fields() {
+    let text = "---\nbase: &b [a, b]\n? *b\n: c\n\"\": [d, e]\nother: &o x\n\"\": *o\n---\n";
+    assert_eq!(front(text), pairs(&[("base", "a"), ("base", "b"), ("other", "x")]));
 }

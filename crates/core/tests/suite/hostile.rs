@@ -1,4 +1,4 @@
-use sift_core::fields::front;
+use sift_core::fields::front_matter;
 use sift_core::filter::{Filter, filter, passes};
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::passages::{Policy, cut};
@@ -192,6 +192,13 @@ const DOCUMENT_PARTS: &[&str] = &[
     ":",
     "key: value\n",
     "title: x\n",
+    "a: &x [a, a]\n",
+    "b: *x\n",
+    "{",
+    "}",
+    ",",
+    "&x ",
+    "*x",
     "\u{feff}",
     "\u{0}",
     "\u{1}",
@@ -242,7 +249,10 @@ fn hostile_documents_are_cut_into_passages() {
         let converted = [markdown(&text), plain(&text), titled(&text, &big), markdown(&big)];
         let policies = [tight, loose, Some(Policy::STANDARD)];
         let sound = converted.iter().all(|one| policies.iter().flatten().all(|policy| cut_is_whole(one, *policy)));
-        if !sound || front(&text).len() > text.lines().count() {
+        let fields = front_matter(&text);
+        let bounded =
+            fields.as_ref().map_or_else(|unreadable| !unreadable.to_string().is_empty(), |found| found.len() <= 64);
+        if !sound || !bounded {
             violations.push(text);
         }
     }
