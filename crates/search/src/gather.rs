@@ -55,10 +55,11 @@ pub(crate) struct Gathered {
     pub(crate) candidates: Vec<Candidate>,
     pub(crate) whole: bool,
     pub(crate) open: u64,
+    pub(crate) faulted: bool,
 }
 
 impl Gathered {
-    pub(crate) const EMPTY: Self = Self { candidates: Vec::new(), whole: true, open: 0 };
+    pub(crate) const EMPTY: Self = Self { candidates: Vec::new(), whole: true, open: 0, faulted: false };
 }
 
 pub(crate) struct Pinned {
@@ -185,8 +186,8 @@ pub(crate) fn gathered(asked: &Asked<'_>, queries: &[Arc<Query>]) -> ByWords {
                 loaded.push(Fetched { portion, lists });
             }
             Ok(Err(Failure::Late(_))) | Err(Lost::Late) => late(&mut words, site.phrasing),
-            Ok(Err(failure)) => note_failure(asked, &mut words, site.scope, &failure),
-            Err(broke) => note_fault(asked, &mut words, site.scope, &broke),
+            Ok(Err(failure)) => note_failure(asked, &mut words, site, &failure),
+            Err(broke) => note_fault(asked, &mut words, site, &broke),
         }
     }
     let rarities = rarities(queries, &loaded);
@@ -208,19 +209,30 @@ fn late(words: &mut ByWords, phrasing: usize) {
     gathered.whole = false;
 }
 
-fn note_failure(asked: &Asked<'_>, words: &mut ByWords, scope: u32, failure: &Failure) {
+fn note_failure(asked: &Asked<'_>, words: &mut ByWords, site: Site, failure: &Failure) {
     asked.wound(Some(failure));
-    note_fault(asked, words, scope, failure);
+    note_fault(asked, words, site, failure);
 }
 
-fn note_fault(asked: &Asked<'_>, words: &mut ByWords, scope: u32, why: &dyn fmt::Display) {
-    let name = asked.held.get(at(scope)).map_or("a collection", |held| held.name.as_str());
+fn note_fault(asked: &Asked<'_>, words: &mut ByWords, site: Site, why: &dyn fmt::Display) {
+    mark_fault(words, site.phrasing);
+    let name = asked.held.get(at(site.scope)).map_or("a collection", |held| held.name.as_str());
     let note = format!("{name} was left out: {why}");
     if !words.faults.contains(&note) {
         words.faults.push(note);
     }
 }
 
+fn mark_fault(words: &mut ByWords, phrasing: usize) {
+    let Some(gathered) = words.found.get_mut(phrasing) else { return };
+    gathered.faulted = true;
+}
+fn note_cap(words: &mut ByWords, phrasing: usize) {
+    if !words.faults.contains(&CAPPED.to_owned()) {
+        words.faults.push(CAPPED.to_owned());
+    }
+    mark_fault(words, phrasing);
+}
 fn rarities(queries: &[Arc<Query>], loaded: &[Fetched]) -> Vec<Arc<Vec<f64>>> {
     let mut rarities = Vec::new();
     for (phrasing, query) in queries.iter().enumerate() {
@@ -239,8 +251,8 @@ fn score(asked: &Asked<'_>, loaded: Vec<Fetched>, rarities: &[Arc<Vec<f64>>], wo
     let mut places = Vec::new();
     let mut scoring: Vec<Job<Result<Checked, Failure>>> = Vec::new();
     for Fetched { portion, lists } in loaded {
-        if lists.allowed.is_some_and(|allowed| allowed > MOST_CHECKED) && !words.faults.contains(&CAPPED.to_owned()) {
-            words.faults.push(CAPPED.to_owned());
+        if lists.allowed.is_some_and(|allowed| allowed > MOST_CHECKED) {
+            note_cap(words, portion.site.phrasing);
         }
         let rarities = rarities.get(portion.site.phrasing).cloned().unwrap_or_default();
         scoring.push(scoring_job(&portion, lists, rarities, deadline));
@@ -287,8 +299,8 @@ fn absorb(asked: &Asked<'_>, words: &mut ByWords, site: Site, scored: Result<Res
             }));
         }
         Ok(Err(Failure::Late(_))) | Err(Lost::Late) => gathered.whole = false,
-        Ok(Err(failure)) => note_failure(asked, words, site.scope, &failure),
-        Err(broke) => note_fault(asked, words, site.scope, &broke),
+        Ok(Err(failure)) => note_failure(asked, words, site, &failure),
+        Err(broke) => note_fault(asked, words, site, &broke),
     }
 }
 

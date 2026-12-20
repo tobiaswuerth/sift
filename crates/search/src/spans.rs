@@ -82,8 +82,23 @@ pub(crate) struct Turned<'a> {
 
 impl Turned<'_> {
     fn absorb(&mut self, span: &Span<'_>, phrasing: u32) {
-        self.span.first_line = self.span.first_line.min(span.first_line);
-        self.span.last_line = self.span.last_line.max(span.last_line);
+        self.widen(span.first_line, span.last_line);
+        self.include(phrasing);
+    }
+
+    fn join(&mut self, other: Self) {
+        self.widen(other.span.first_line, other.span.last_line);
+        for phrasing in other.phrasings {
+            self.include(phrasing);
+        }
+    }
+
+    fn widen(&mut self, first_line: u32, last_line: u32) {
+        self.span.first_line = self.span.first_line.min(first_line);
+        self.span.last_line = self.span.last_line.max(last_line);
+    }
+
+    fn include(&mut self, phrasing: u32) {
         if !self.phrasings.contains(&phrasing) {
             self.phrasings.push(phrasing);
         }
@@ -98,16 +113,30 @@ pub(crate) fn interleaved<'a>(lists: Vec<Vec<Span<'a>>>) -> Vec<Turned<'a>> {
         for (phrasing, queue) in queues.iter_mut().enumerate() {
             let Some(span) = queue.next() else { continue };
             let phrasing = u32::try_from(phrasing).unwrap_or(u32::MAX);
-            let overlaps = |held: &&mut Turned<'a>| {
-                held.span.document() == span.document()
-                    && held.span.first_line <= span.last_line
-                    && span.first_line <= held.span.last_line
-            };
-            match turned.iter_mut().find(overlaps) {
-                Some(held) => held.absorb(&span, phrasing),
-                None => turned.push(Turned { span, phrasings: vec![phrasing] }),
-            }
+            turned = placed(turned, span, phrasing);
         }
     }
     turned
+}
+
+fn placed<'a>(turned: Vec<Turned<'a>>, span: Span<'a>, phrasing: u32) -> Vec<Turned<'a>> {
+    let joins = |turn: &Turned<'a>| {
+        turn.span.document() == span.document()
+            && turn.span.first_line <= span.last_line
+            && span.first_line <= turn.span.last_line
+    };
+    let Some(first_at) = turned.iter().position(joins) else {
+        let mut fresh = turned;
+        fresh.push(Turned { span, phrasings: vec![phrasing] });
+        return fresh;
+    };
+    let mut rest = turned;
+    let mut first = rest.remove(first_at);
+    first.absorb(&span, phrasing);
+    let (joined, mut kept): (Vec<_>, Vec<_>) = rest.into_iter().partition(joins);
+    for other in joined {
+        first.join(other);
+    }
+    kept.insert(first_at, first);
+    kept
 }

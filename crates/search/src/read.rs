@@ -63,6 +63,13 @@ fn excerpted(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Dea
     let scope = scopes.iter().find(|scope| scope.name == wished.name).ok_or_else(unknown)?;
     let snapshot = scope.collection.snapshot();
     let entry = held(&snapshot, scope.collection.io(deadline), wished.path)?;
+    if entry.is_none()
+        && snapshot.manifest().catalogs.is_empty()
+        && let Some(reason) = lack(&snapshot)
+    {
+        let said = format!("{}/{}", wished.name, wished.path);
+        return Err(Refusal::Lacking { pointer: said, reason });
+    }
     let path = entry.as_ref().map_or(wished.path, |entry| entry.path.as_str());
     if let Some(State::Failed { reason, .. }) = entry.as_ref().map(|entry| &entry.state) {
         return Err(Refusal::Unread { pointer: format!("{}/{path}", wished.name), reason: reason.clone() });

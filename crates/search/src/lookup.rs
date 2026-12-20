@@ -1,4 +1,4 @@
-use sift_core::filter::filter;
+use sift_core::filter::{Filter, filter};
 use sift_core::num::far;
 use sift_core::query::{Query, parsed};
 use sift_core::time::Deadline;
@@ -51,7 +51,7 @@ fn attempted(
     let started = clock.now();
     let phrasings: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
     let restriction = request.filter.as_deref().map(filter).transpose()?;
-    let mut notes = restriction.as_ref().map(|each| unheld(scopes, each, deadline)).transpose()?.unwrap_or_default();
+    let mut notes = restricted(scopes, restriction.as_ref(), deadline)?;
     let asked = Asked::new(pool, scopes, clock, deadline, restriction);
     notes.extend(asked.damage());
     let Prepared { queries, absent: mut missing, looked } = prepared(&asked, phrasings, &mut notes);
@@ -84,6 +84,15 @@ fn attempted(
     ];
     answer.steps = steps.into_iter().collect();
     Ok(Attempt { answer, wounds: asked.wounded() })
+}
+
+fn restricted(scopes: &[Scope], restriction: Option<&Filter>, deadline: Deadline) -> Result<Vec<String>, Refusal> {
+    let Some(each) = restriction else { return Ok(Vec::new()) };
+    match unheld(scopes, each, deadline) {
+        Ok(notes) => Ok(notes),
+        Err(Refusal::Store(Failure::Late(_))) => Ok(Vec::new()),
+        Err(refusal) => Err(refusal),
+    }
 }
 
 fn by_both(by_words: &Gathered, by_meaning: &Gathered) -> Vec<Candidate> {

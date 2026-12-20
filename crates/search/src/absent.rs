@@ -40,7 +40,10 @@ pub(crate) fn prepared(asked: &Asked<'_>, phrasings: Vec<Query>, notes: &mut Vec
 
 pub(crate) fn unquoted(asked: &Asked<'_>, queries: &[Arc<Query>], words: &ByWords, named: &[Missing]) -> Vec<Missing> {
     let is_named = |word: &String| named.iter().any(|held| held.word == *word);
-    let empty = queries.iter().zip(&words.found).filter(|(_, found)| found.whole && found.candidates.is_empty());
+    let empty = queries
+        .iter()
+        .zip(&words.found)
+        .filter(|(_, found)| found.whole && !found.faulted && found.candidates.is_empty());
     let mut absent = Vec::new();
     for (query, _) in empty {
         let phrases = query.phrases.iter().filter(|phrase| !phrase.iter().any(is_named));
@@ -55,7 +58,10 @@ pub(crate) fn unquoted(asked: &Asked<'_>, queries: &[Arc<Query>], words: &ByWord
 
 fn nowhere(asked: &Asked<'_>, quoted: &str) -> bool {
     let held = parsed(quoted).map(|probe| gathered(asked, &[Arc::new(probe)]));
-    held.is_ok_and(|held| held.found.iter().all(|found| found.whole && found.candidates.is_empty()))
+    held.is_ok_and(|held| {
+        held.faults.is_empty()
+            && held.found.iter().all(|found| found.whole && !found.faulted && found.candidates.is_empty())
+    })
 }
 
 pub(crate) fn join(absent: &mut Vec<Missing>, more: Vec<Missing>) {
