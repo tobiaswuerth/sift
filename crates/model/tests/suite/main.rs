@@ -1,4 +1,5 @@
 mod graph;
+mod context;
 mod protobuf;
 mod reader;
 mod parts;

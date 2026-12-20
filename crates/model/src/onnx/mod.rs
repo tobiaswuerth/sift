@@ -3,6 +3,10 @@ use std::fmt;
 
 use crate::protobuf::Emitter;
 
+mod context;
+
+pub use context::ContextModel;
+
 const MODEL_IR_VERSION: u32 = 1;
 const MODEL_GRAPH: u32 = 7;
 const MODEL_OPSET_IMPORT: u32 = 8;

@@ -1212,6 +1212,7 @@ dependencies = [
  "sift-model",
  "sift-proto",
  "sift-sched",
+ "sift-start",
  "sift-store",
  "sift-testkit",
  "tempfile",

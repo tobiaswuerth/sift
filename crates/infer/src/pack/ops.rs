@@ -1,6 +1,11 @@
 use sift_model::onnx::{Attribute, Element, Setting};
 
+use crate::pack::PackFault;
 use crate::pack::graph::Builder;
+
+const CAST_FLOAT: i64 = 1;
+const CAST_HALF: i64 = 10;
+const NORM_SCALE: f32 = 64.0 * 64.0;
 
 pub(crate) fn integer(name: &str, value: i64) -> Attribute {
     Attribute { name: name.to_owned(), setting: Setting::Int(value) }
@@ -19,13 +24,17 @@ pub(crate) fn vector_i64(builder: &mut Builder, purpose: &str, values: &[i64]) -
     vector_bytes(builder, purpose, Element::Int64, values.len(), bytes)
 }
 
-pub(crate) fn scalar_f32(builder: &mut Builder, purpose: &str, value: f32) -> String {
-    builder.constant(purpose, Element::Float, Vec::new(), value.to_le_bytes().to_vec())
+pub(crate) fn scalar_f32(builder: &mut Builder, purpose: &str, value: f32) -> Result<String, PackFault> {
+    builder.constant_float(purpose, Vec::new(), &[value])
 }
 
-pub(crate) fn vector_f32(builder: &mut Builder, purpose: &str, values: &[f32]) -> String {
-    let bytes: Vec<u8> = values.iter().flat_map(|value| value.to_le_bytes()).collect();
-    vector_bytes(builder, purpose, Element::Float, values.len(), bytes)
+pub(crate) fn vector_f32(builder: &mut Builder, purpose: &str, values: &[f32]) -> Result<String, PackFault> {
+    let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
+    builder.constant_float(purpose, vec![length], values)
+}
+
+fn scalar_wide(builder: &mut Builder, purpose: &str, value: f32) -> String {
+    builder.constant(purpose, Element::Float, Vec::new(), value.to_le_bytes().to_vec())
 }
 
 fn vector_bytes(builder: &mut Builder, purpose: &str, element: Element, count: usize, bytes: Vec<u8>) -> String {
@@ -33,9 +42,13 @@ fn vector_bytes(builder: &mut Builder, purpose: &str, element: Element, count: u
     builder.constant(purpose, element, vec![length], bytes)
 }
 
-pub(crate) fn tensor_f32(builder: &mut Builder, purpose: &str, dims: Vec<u64>, values: &[f32]) -> String {
-    let bytes: Vec<u8> = values.iter().flat_map(|value| value.to_le_bytes()).collect();
-    builder.constant(purpose, Element::Float, dims, bytes)
+pub(crate) fn tensor_f32(
+    builder: &mut Builder,
+    purpose: &str,
+    dims: Vec<u64>,
+    values: &[f32],
+) -> Result<String, PackFault> {
+    builder.constant_float(purpose, dims, values)
 }
 
 pub(crate) fn unary(builder: &mut Builder, operator: &str, input: &str) -> String {
@@ -99,8 +112,20 @@ pub(crate) fn chosen(builder: &mut Builder, condition: &str, when_true: &str, wh
     builder.operator("Where", &[condition, when_true, when_false], Vec::new())
 }
 
+pub(crate) fn cast_to(builder: &mut Builder, input: &str, to: i64) -> String {
+    builder.operator("Cast", &[input], vec![integer("to", to)])
+}
+
 pub(crate) fn cast_float(builder: &mut Builder, input: &str) -> String {
-    builder.operator("Cast", &[input], vec![integer("to", 1)])
+    cast_to(builder, input, CAST_FLOAT)
+}
+
+pub(crate) fn cast_half(builder: &mut Builder, input: &str) -> String {
+    cast_to(builder, input, CAST_HALF)
+}
+
+pub(crate) fn cast_number(builder: &mut Builder, input: &str) -> String {
+    if builder.precision().is_half() { cast_half(builder, input) } else { cast_float(builder, input) }
 }
 
 pub(crate) fn reduce_mean(builder: &mut Builder, input: &str, axes: &[i64], keepdims: i64) -> String {
@@ -123,12 +148,28 @@ pub(crate) fn affine(builder: &mut Builder, input: &str, weight: &str, bias: &st
 }
 
 pub(crate) fn rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> String {
+    if builder.precision().is_half() {
+        return lean_rms_norm(builder, input, weight, eps);
+    }
     let squared = binary(builder, "Mul", input, input);
     let mean = reduce_mean(builder, &squared, &[-1], 1);
-    let eps_name = scalar_f32(builder, "eps", eps);
+    let eps_name = scalar_wide(builder, "eps", eps);
     let shifted = binary(builder, "Add", &mean, &eps_name);
     let root = unary(builder, "Sqrt", &shifted);
     let divided = binary(builder, "Div", input, &root);
+    binary(builder, "Mul", &divided, weight)
+}
+
+fn lean_rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> String {
+    let wide = cast_float(builder, input);
+    let squared = binary(builder, "Mul", &wide, &wide);
+    let mean = reduce_mean(builder, &squared, &[-1], 1);
+    let eps_name = scalar_wide(builder, "eps", eps / NORM_SCALE);
+    let shifted = binary(builder, "Add", &mean, &eps_name);
+    let root = unary(builder, "Sqrt", &shifted);
+    let reciprocal = unary(builder, "Reciprocal", &root);
+    let factor = cast_half(builder, &reciprocal);
+    let divided = binary(builder, "Mul", input, &factor);
     binary(builder, "Mul", &divided, weight)
 }
 
@@ -137,7 +178,7 @@ pub(crate) fn layer_norm(builder: &mut Builder, input: &str, weight: &str, bias:
     let centred = binary(builder, "Sub", input, &mean);
     let squared = binary(builder, "Mul", &centred, &centred);
     let variance = reduce_mean(builder, &squared, &[-1], 1);
-    let eps_name = scalar_f32(builder, "eps", eps);
+    let eps_name = scalar_wide(builder, "eps", eps);
     let shifted = binary(builder, "Add", &variance, &eps_name);
     let root = unary(builder, "Sqrt", &shifted);
     let divided = binary(builder, "Div", &centred, &root);
@@ -145,15 +186,15 @@ pub(crate) fn layer_norm(builder: &mut Builder, input: &str, weight: &str, bias:
     binary(builder, "Add", &scaled, bias)
 }
 
-pub(crate) fn gelu_erf(builder: &mut Builder, input: &str) -> String {
-    let inv = scalar_f32(builder, "gelu_inv", std::f32::consts::FRAC_1_SQRT_2);
+pub(crate) fn gelu_erf(builder: &mut Builder, input: &str) -> Result<String, PackFault> {
+    let inv = scalar_f32(builder, "gelu_inv", std::f32::consts::FRAC_1_SQRT_2)?;
     let scaled = binary(builder, "Mul", input, &inv);
     let erf = unary(builder, "Erf", &scaled);
-    let one = scalar_f32(builder, "gelu_one", 1.0);
+    let one = scalar_f32(builder, "gelu_one", 1.0)?;
     let plus = binary(builder, "Add", &one, &erf);
-    let half = scalar_f32(builder, "gelu_half", 0.5);
+    let half = scalar_f32(builder, "gelu_half", 0.5)?;
     let halved = binary(builder, "Mul", input, &half);
-    binary(builder, "Mul", &halved, &plus)
+    Ok(binary(builder, "Mul", &halved, &plus))
 }
 
 pub(crate) fn silu(builder: &mut Builder, input: &str) -> String {
@@ -168,15 +209,15 @@ pub(crate) struct Attention<'a> {
     pub(crate) mask: &'a str,
 }
 
-pub(crate) fn attended(builder: &mut Builder, attention: &Attention<'_>, width: usize) -> String {
+pub(crate) fn attended(builder: &mut Builder, attention: &Attention<'_>, width: usize) -> Result<String, PackFault> {
     let size = f32::from(u16::try_from(width).unwrap_or(u16::MAX));
-    let scale = scalar_f32(builder, "attention_scale", 1.0 / size.sqrt());
+    let scale = scalar_f32(builder, "attention_scale", 1.0 / size.sqrt())?;
     let scaled = binary(builder, "Mul", attention.query, &scale);
     let key_turned = transposed(builder, attention.key, &[0, 1, 3, 2]);
     let scores = binary(builder, "MatMul", &scaled, &key_turned);
     let scores = binary(builder, "Add", &scores, attention.mask);
     let weights = builder.operator("Softmax", &[&scores], vec![integer("axis", -1)]);
-    binary(builder, "MatMul", &weights, attention.value)
+    Ok(binary(builder, "MatMul", &weights, attention.value))
 }
 
 pub(crate) fn sliced_last(builder: &mut Builder, input: &str, start: i64, end: i64) -> String {

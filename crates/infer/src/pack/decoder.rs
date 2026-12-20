@@ -5,6 +5,7 @@ use sift_model::weights::Layout;
 use crate::pack::PackFault;
 use crate::pack::graph::{self, Builder, Built, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
 use crate::pack::ops;
+use crate::pack::precision::Precision;
 use crate::pack::{masks, output, pooling, rotary, shapes};
 
 struct DecoderWriter {
@@ -58,27 +59,32 @@ impl DecoderWriter {
             builder,
             &ops::Attention { query: &grouped.value, key: &key, value: &value, mask: &self.mask },
             dim,
-        );
+        )?;
         let restored = shapes::ungrouped(builder, &heard, &grouped.shape);
         let joined = shapes::joined(builder, &restored, heads.saturating_mul(dim));
         Ok(ops::linear(builder, &joined, &o_weight))
     }
 }
 
-pub(crate) fn written(published: &Published, layout: Layout, width: u32) -> Result<Built, PackFault> {
+pub(crate) fn written(
+    published: &Published,
+    layout: Layout,
+    width: u32,
+    precision: Precision,
+) -> Result<Built, PackFault> {
     let shape = &published.shape;
-    let mut builder = Builder::new(layout);
+    let mut builder = Builder::new(layout, precision);
     let table = builder.weight_body("embed_tokens.weight")?;
     let states = ops::gathered(&mut builder, &table, PACK_TOKENS_INPUT, 0);
     let mask = if shape.causal {
-        let veil = masks::causal_mask(&mut builder, PACK_TOKENS_INPUT);
+        let veil = masks::causal_mask(&mut builder, PACK_TOKENS_INPUT)?;
         let groups = i64::try_from(shape.heads.checked_div(shape.kv_heads).unwrap_or(1)).unwrap_or(1);
         masks::tiled(&mut builder, &veil, &[1, 1, groups, 1])
     } else {
-        masks::padding_mask(&mut builder, PACK_MASK_INPUT)
+        masks::padding_mask(&mut builder, PACK_MASK_INPUT)?
     };
     let turns =
-        rotary::turning_tables(&mut builder, at(published.recipe.most_tokens), shape.head_dim, shape.theta_full);
+        rotary::turning_tables(&mut builder, at(published.recipe.most_tokens), shape.head_dim, shape.theta_full)?;
     let writer = DecoderWriter { mask, turns, shape: shape.clone() };
     let mut states = states;
     for number in 0..shape.layers {

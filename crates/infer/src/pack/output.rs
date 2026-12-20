@@ -3,8 +3,9 @@ use sift_model::onnx::ValueInfo;
 use sift_model::published::{Published, Recipe};
 
 use crate::pack::PackFault;
-use crate::pack::graph::{Builder, vectors_output};
-use crate::pack::ops::{binary, gelu_erf, layer_norm, linear, reduce_sum, sliced_last, unary, vector_f32};
+use crate::pack::graph::{Builder, output_at, vectors_output};
+use crate::pack::ops::{binary, cast_float, gelu_erf, layer_norm, linear, reduce_sum, sliced_last, unary, vector_f32};
+use crate::pack::precision::Precision;
 
 pub(crate) fn embedding_output(
     builder: &mut Builder,
@@ -20,7 +21,8 @@ pub(crate) fn embedding_output(
     let total = reduce_sum(builder, &squared, &[-1], 1);
     let root = unary(builder, "Sqrt", &total);
     let divided = binary(builder, "Div", &cut, &root);
-    builder.output_at(&divided, "vectors")
+    let output = if builder.precision() == Precision::Half { cast_float(builder, &divided) } else { divided };
+    output_at(builder, &output, "vectors")
 }
 
 pub(crate) fn ranking_output(
@@ -34,15 +36,15 @@ pub(crate) fn ranking_output(
     let weight = builder.weight_plain("classifier.weight")?;
     let bias = builder.weight_optional("classifier.bias");
     let projected = linear(builder, pooled, &dense);
-    let activated = gelu_erf(builder, &projected);
-    let zero_bias = vector_f32(builder, "zero_bias", &vec![0.0; hidden]);
+    let activated = gelu_erf(builder, &projected)?;
+    let zero_bias = vector_f32(builder, "zero_bias", &vec![0.0; hidden])?;
     let normed = layer_norm(builder, &activated, &scale, &zero_bias, eps);
     let scores = linear(builder, &normed, &weight);
     let scores = match bias {
         Some(bias) => binary(builder, "Add", &scores, &bias),
         None => scores,
     };
-    Ok(builder.output_at(&scores, "scores"))
+    Ok(output_at(builder, &scores, "scores"))
 }
 
 pub(crate) fn output_value(

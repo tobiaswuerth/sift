@@ -1,3 +1,4 @@
+use crate::pack::PackFault;
 use crate::pack::graph::Builder;
 use crate::pack::ops::{
     binary, chosen, range_values, reduce_sum, scalar_f32, scalar_i64, shape_of, shape_scalar, unary, unsqueeze,
@@ -5,6 +6,7 @@ use crate::pack::ops::{
 };
 
 const SHUT_VALUE: f32 = -1.0e30;
+const SHUT_HALF: f32 = -1.0e4;
 
 pub(crate) fn positions(builder: &mut Builder, ids: &str) -> String {
     let shape = shape_of(builder, ids);
@@ -14,13 +16,14 @@ pub(crate) fn positions(builder: &mut Builder, ids: &str) -> String {
     range_values(builder, &zero, &limit, &one)
 }
 
-fn masked_by(builder: &mut Builder, condition: &str) -> String {
-    let open = scalar_f32(builder, "open_value", 0.0);
-    let shut = scalar_f32(builder, "shut_value", SHUT_VALUE);
-    chosen(builder, condition, &open, &shut)
+fn masked_by(builder: &mut Builder, condition: &str) -> Result<String, PackFault> {
+    let open = scalar_f32(builder, "open_value", 0.0)?;
+    let floor = if builder.precision().is_half() { SHUT_HALF } else { SHUT_VALUE };
+    let shut = scalar_f32(builder, "shut_value", floor)?;
+    Ok(chosen(builder, condition, &open, &shut))
 }
 
-pub(crate) fn padding_mask(builder: &mut Builder, attention_mask: &str) -> String {
+pub(crate) fn padding_mask(builder: &mut Builder, attention_mask: &str) -> Result<String, PackFault> {
     let places = positions(builder, attention_mask);
     let columns = unsqueeze(builder, &places, &[0]);
     let lengths = reduce_sum(builder, attention_mask, &[1], 1);
@@ -29,7 +32,7 @@ pub(crate) fn padding_mask(builder: &mut Builder, attention_mask: &str) -> Strin
     masked_by(builder, &shaped)
 }
 
-pub(crate) fn causal_mask(builder: &mut Builder, ids: &str) -> String {
+pub(crate) fn causal_mask(builder: &mut Builder, ids: &str) -> Result<String, PackFault> {
     let places = positions(builder, ids);
     let rows = unsqueeze(builder, &places, &[1]);
     let columns = unsqueeze(builder, &places, &[0]);
@@ -38,7 +41,7 @@ pub(crate) fn causal_mask(builder: &mut Builder, ids: &str) -> String {
     masked_by(builder, &shaped)
 }
 
-pub(crate) fn window_mask(builder: &mut Builder, ids: &str, reach: usize) -> String {
+pub(crate) fn window_mask(builder: &mut Builder, ids: &str, reach: usize) -> Result<String, PackFault> {
     let places = positions(builder, ids);
     let rows = unsqueeze(builder, &places, &[1]);
     let columns = unsqueeze(builder, &places, &[0]);

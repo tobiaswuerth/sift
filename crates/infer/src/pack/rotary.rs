@@ -1,3 +1,4 @@
+use crate::pack::PackFault;
 use crate::pack::graph::Builder;
 use crate::pack::ops::{binary, concat_values, shape_of, shape_part, sliced_last, sliced_until, tensor_f32, unsqueeze};
 
@@ -11,13 +12,18 @@ struct Values {
     sin: Vec<f32>,
 }
 
-pub(crate) fn turning_tables(builder: &mut Builder, most: usize, width: usize, theta: f64) -> Turning {
+pub(crate) fn turning_tables(
+    builder: &mut Builder,
+    most: usize,
+    width: usize,
+    theta: f64,
+) -> Result<Turning, PackFault> {
     let values = turning_values(most, width, theta);
     let turned = width.checked_div(2).unwrap_or(0).max(1).saturating_mul(2);
     let dims = vec![u64::try_from(most).unwrap_or(u64::MAX), u64::try_from(turned).unwrap_or(u64::MAX)];
-    let cos = tensor_f32(builder, "cos", dims.clone(), &values.cos);
-    let sin = tensor_f32(builder, "sin", dims, &values.sin);
-    Turning { cos, sin }
+    let cos = tensor_f32(builder, "cos", dims.clone(), &values.cos)?;
+    let sin = tensor_f32(builder, "sin", dims, &values.sin)?;
+    Ok(Turning { cos, sin })
 }
 
 fn turning_values(most: usize, width: usize, theta: f64) -> Values {

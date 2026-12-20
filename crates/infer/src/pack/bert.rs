@@ -4,6 +4,7 @@ use sift_model::weights::Layout;
 use crate::pack::PackFault;
 use crate::pack::graph::{self, Builder, Built, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
 use crate::pack::ops;
+use crate::pack::precision::Precision;
 use crate::pack::{masks, output, pooling, shapes};
 
 struct BertDense {
@@ -94,7 +95,7 @@ impl BertWriter {
             builder,
             &ops::Attention { query: &query, key: &key, value: &value, mask: &self.mask },
             inner_dim,
-        );
+        )?;
         let joined = shapes::joined(builder, &heard, heads.saturating_mul(inner_dim));
         let passed = ops::unsqueeze(builder, &loaded.value_bias, &[0]);
         let turned = ops::turned(builder, &loaded.out);
@@ -105,7 +106,7 @@ impl BertWriter {
         let residual = ops::binary(builder, "Add", states, &out);
         let middle = ops::layer_norm(builder, &residual, &loaded.heard_weight, &loaded.heard_bias, eps);
         let wide = ops::affine(builder, &middle, &loaded.wide_weight, &loaded.wide_bias);
-        let inner = ops::gelu_erf(builder, &wide);
+        let inner = ops::gelu_erf(builder, &wide)?;
         let narrowed = ops::affine(builder, &inner, &loaded.narrow_weight, &loaded.narrow_bias);
         let summed = ops::binary(builder, "Add", &middle, &narrowed);
         Ok(ops::layer_norm(builder, &summed, &loaded.last_weight, &loaded.last_bias, eps))
@@ -114,7 +115,7 @@ impl BertWriter {
 
 pub(crate) fn written(published: &Published, layout: Layout, kept: u32) -> Result<Built, PackFault> {
     let shape = &published.shape;
-    let mut builder = Builder::new(layout);
+    let mut builder = Builder::new(layout, Precision::Single);
     let words = builder.weight_body("embeddings.word_embeddings.weight")?;
     let places_weight = builder.weight_body("embeddings.position_embeddings.weight")?;
     let kinds = builder.weight_body("embeddings.token_type_embeddings.weight")?;
@@ -138,7 +139,7 @@ pub(crate) fn written(published: &Published, layout: Layout, kept: u32) -> Resul
     let summed = ops::binary(&mut builder, "Add", &word_vectors, &place_vectors);
     let summed = ops::binary(&mut builder, "Add", &summed, &kind_vectors);
     let states = ops::layer_norm(&mut builder, &summed, &first_weight, &first_bias, shape.eps);
-    let mask = masks::padding_mask(&mut builder, PACK_MASK_INPUT);
+    let mask = masks::padding_mask(&mut builder, PACK_MASK_INPUT)?;
     let writer = BertWriter { mask };
     let mut states = states;
     for number in 0..shape.layers {
