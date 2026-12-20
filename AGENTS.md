@@ -168,8 +168,9 @@ By the owner unless marked otherwise.
 - 2026-12-19: the gate gets ONNX Runtime 1.32.0, the CPU build, from Microsoft's own release: the archives for
   Windows x64 and Linux x64, pinned by checksum as a tool, unpacked outside the repository and named to the
   tests by the environment variable the binding crate reads.
-- 2026-12-17: the licences ISC and Zlib are allowed, and nine crates may appear in two versions (`deny.toml`), as
-  the tensor library's and the tokenizer's trees need.
+- 2026-12-17: the licences ISC and Zlib are allowed, and five crates may appear in two versions (`deny.toml`):
+  getrandom and r-efi of the tokenizer's and rand's trees, syn of the tokenizer's derive macros, and windows-link
+  and windows-sys of tempfile and walkdir.
 - 2026-12-18: Rust stays; sift 4 serves the five musts of `docs/README.md`, and what sift 3 held beyond them stays
   out unless a test named in `docs/scope.md` admits it. The model, passages, ranking model and runtime are fixed in
   `docs/evidence.md`; `sift` and `sift-model` stay two programs, shipped together.
@@ -186,8 +187,8 @@ By the owner unless marked otherwise.
   Opus rarely), the reviewer checks and rewrites what falls short, and sub-agents never commit.
 - 2026-12-19: TensorRT is bound through ONNX Runtime and the `ort` crate: its TensorRT provider runs an engine
   kept beside the model's package, and NVIDIA's TensorRT RTX provider serves where no engine lies. No binding of
-  sift's own and no `unsafe` for it. The forward passes in `infer` and the tensor library go once the worker runs
-  on it. The proposals D2 to D8 of `docs/status.md` are decided as proposed.
+  sift's own and no `unsafe` for it. The forward passes in `infer` and the tensor library left with #189. The
+  proposals D2 to D8 of `docs/status.md` are decided as proposed.
 - The reviewer, pending the owner: the lints `redundant_pub_crate` (contradicts `unreachable_pub`),
   `significant_drop_tightening` (proposes changes that do not compile or release a lock too early) and
   `unused_result_ok` (`.ok();` is allowed only where `xtask/src/allowed.rs` lists the place) are off.
