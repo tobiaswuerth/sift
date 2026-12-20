@@ -2,14 +2,14 @@
 
 What exists on 2026-12-20 on the branch v4: how far each crate is against the gate, what is proven, and what is
 still open. A crate stands ✅ only when its gate checks pass and no open issue touches it; **the project is not
-done**: 55 open issues remain in 7 milestone groups (section 5).
+done**: 54 open issues remain in 7 milestone groups (section 5).
 
 Marks: ✅ met · 🟡 partly, debt or open issue · ❌ missing · ⛔ waits for the owner · 🎯 needs GPU · 🧪 mutation or
 attack proof · 📦 model package distribution or fetching.
 
 ## 1. Progress
 
-21,671 lines of product code in fourteen crates, 1,833 in the test kit, 6,059 in the gate tool. What each area
+21,742 lines of product code in fourteen crates, 1,887 in the test kit, 6,059 in the gate tool. What each area
 does is described in the concept's own files; this section says how far each crate is from the gate of
 [AGENTS.md](../AGENTS.md).
 
@@ -24,9 +24,9 @@ Tests one test program that passes, Covered every line run by a test, Mutated an
 | proto | 247 | ✅ | ✅ | ✅ 29 | ✅ | 🟡 proof older than code (#176) | ✅ #176 | 1 | 92% | 🟡 |
 | start | 336 | ✅ | ✅ | ✅ 8 | ✅ | ❌ | ❌ | 1 | 67% | 🟡 |
 | sched | 818 | ✅ | ✅ | ✅ 35 | ✅ | 🟡 proof older than code (#176) | ✅ #176 | 1 | 92% | 🟡 |
-| store | 1,618 | ✅ | ✅ | ✅ 79 | ✅ | 🟡 proof older than code (#204; 1 equal listed) | ✅ #176 | 1 | 92% | 🟡 |
+| store | 1,636 | ✅ | ✅ | ✅ 80 | ✅ | 🟡 proof older than code (#204; 1 equal listed) | ✅ #176 | 1 | 92% | 🟡 |
 | index | 3,445 | ✅ | ✅ | ✅ 108 | ✅ | 🟡 proof older than code (#177; 5 equal listed) | ✅ #177 | 6 | 92% | 🟡 |
-| sync | 1,782 | ✅ | ✅ | ✅ 118 | ✅ | 🟡 proof older than code (#204; 7 equal listed) | ✅ #177 | 5 | 92% | 🟡 |
+| sync | 1,835 | ✅ | ✅ | ✅ 121 | ✅ | 🟡 proof older than code (#204; 7 equal listed) | ✅ #177 | 4 | 92% | 🟡 |
 | search | 2,248 | ✅ | ✅ | ✅ 188 | ✅ | 🟡 proof older than code (#178; 8 equal listed) | ✅ #178 | 8 | 92% | 🟡 |
 | engine | 1,825 | ✅ | ✅ | ✅ 104 | ✅ | 🟡 proof older than code (#179) | ✅ #179 | 6 | 92% | 🟡 |
 | serve | 2,009 | ✅ | ✅ | ✅ 106 | ✅ | 🟡 proof older than code (#179; 3 equal listed) | ✅ #179 | 4 | 92% | 🟡 |
@@ -34,7 +34,7 @@ Tests one test program that passes, Covered every line run by a test, Mutated an
 | model | 1,849 | ✅ | ✅ | ✅ 134 | ✅ | ❌ | ❌ | 3 | 67% | 🟡 |
 | encode | 608 | ✅ | ✅ | ✅ 30 | ✅ | ❌ | ❌ | 3 | 67% | 🟡 |
 | infer | 2,567 | ✅ | ✅ | ✅ 83 | ✅ | ❌ | ❌ | 17 | 67% | 🟡 |
-| test kit | 1,833 | ✅ | ✅ | ✅ 15 | | | | 0 | | ✅ |
+| test kit | 1,887 | ✅ | ✅ | ✅ 15 | | | | 0 | | ✅ |
 | gate tool | 6,059 | ✅ | ✅ | ✅ 259 | ✅ | ✅ proven (6 equal listed) | 🟡 reviewed twice, the guard attacked | 3 | 92% | 🟡 |
 
 `Gate` is the share of the six gate columns met (a half credit for 🟡). `Open` counts the open issues touching the
@@ -58,7 +58,7 @@ proof and attack too; cli owes two Unix-only functions; and the bar's proof step
 | 2. Tests and gate | 🟡 | #180 bar proof steps; #195 proof/attack of model, infer, encode; #197 whole gate |
 | 3. Runtime | 🟡 | #188 16-bit graph and engine; #193 feed; #194 parallel meaning (#186, #187, #189 done) |
 | 4. Ranking | 🟡 | #198 ranking package; #199 ranked search with the model; #200 measurement; #281 publication |
-| 5. A build that finishes | 🟡 | #202 free space; #203 ten-million measurement (#204 bounded sync memory done) |
+| 5. A build that finishes | 🟡 | #203 ten-million measurement (#202 free space, #204 bounded sync memory done) |
 | 6. A search that scales | ❌ | #205–#213 |
 | 7. Documents | ❌ | #214–#224, #282, #283 |
 | 8. The reference knowledge base | ❌ | The run; no issue yet |
@@ -69,7 +69,7 @@ proof and attack too; cli owes two Unix-only functions; and the bar's proof step
 
 | What | How it was checked |
 |---|---|
-| Gate checks of every product crate and the gate tool | Shape and lint clean, one test program each, 1,492 tests pass in the bar, every line run, all in the ratchet |
+| Gate checks of every product crate and the gate tool | Shape and lint clean, one test program each, 1,496 tests pass in the bar, every line run, all in the ratchet |
 | Shape, lint, tests and lines of infer | 83 tests pass; every line runs; in the ratchet; mutation proof and attack owed (#195) |
 | Mutation proof | Last full runs, before later code changes in most crates: core and the gate tool stand proven; before #176–#179/#204, proto, sched, store (1 equal listed), index (5), sync (7), search (8), engine, serve (3), cli Windows (2 equal, 2 Unix-only owed); model, encode and infer are not adopted yet. Changed functions owe fresh proof when mutation resumes |
 | Attack | Attested for proto, sched, store (#176), index and sync (#177), search (#178), engine, serve and cli (#179); core twice; the gate tool was reviewed twice and its guard attacked; model, encode and infer not attacked |
@@ -125,7 +125,7 @@ column says how far each is.
 
 ## 5. Open work
 
-55 open issues on 2026-12-20, grouped by milestone; the crate table counts the issues tagged to each area, plus
+54 open issues on 2026-12-20, grouped by milestone; the crate table counts the issues tagged to each area, plus
 the cross-cutting ones noted below. A crate stands ✅ only when its gate checks pass and no open issue touches it.
 
 Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack proof · 📦 model package distribution.
@@ -158,9 +158,8 @@ Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack 
 - #200 M3.03 Measured: what ranking gains and costs through the engine 🎯
 - #281 M3.04 The ranking package is published and fetched by its name ⛔ 🎯 📦
 
-### Milestone 4 A build that finishes — 2 open
+### Milestone 4 A build that finishes — 1 open
 
-- #202 M4.02 A merge checks free space before it writes ⛔
 - #203 M4.03 Measured: a first build of ten million public abstracts ⛔ 🎯
 
 ### Milestone 5 A search that scales — 7 open
