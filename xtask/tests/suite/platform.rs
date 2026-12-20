@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 use tempfile::tempdir;
 use xtask::commands::{self, USAGE};
@@ -202,6 +203,32 @@ fn survivors_outside_the_chosen_functions_are_ignored() -> Tested {
         "mutants survived: add the test that tells each from the original".to_owned(),
     ];
     assert_eq!(failed.said, wanted);
+    Ok(())
+}
+
+#[test]
+fn the_mutation_tool_is_told_where_a_built_model_worker_lies_or_builds_none() -> Tested {
+    let selection = Selection { files: vec!["crates/one/src/lib.rs".to_owned()], pattern: "one".to_owned() };
+    let folder = tempdir()?;
+    let suffix = std::env::consts::EXE_SUFFIX;
+    put(folder.path(), &format!("target/debug/sift-model{suffix}"), "a built worker")?;
+    let built = folder.path().join("target/debug").join(format!("sift-model{suffix}"));
+    assert_eq!(proof::worker_binary(folder.path(), None), Some(built));
+    assert_eq!(proof::cargo_mutants(folder.path(), &selection), Some(1));
+    let empty = tempdir()?;
+    assert_eq!(proof::worker_binary(empty.path(), None), None);
+    assert_eq!(proof::cargo_mutants(empty.path(), &selection), Some(1));
+    let crate_root = tempdir()?;
+    put(
+        crate_root.path(),
+        "Cargo.toml",
+        "[package]\nname = \"sift-infer\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[[bin]]\nname = \"sift-model\"\npath = \"src/main.rs\"\n",
+    )?;
+    put(crate_root.path(), "src/main.rs", "fn main() {}\n")?;
+    let locked = Command::new("cargo").current_dir(crate_root.path()).arg("generate-lockfile").status()?;
+    assert!(locked.success());
+    let made = crate_root.path().join("target/debug").join(format!("sift-model{suffix}"));
+    assert_eq!(proof::worker_binary(crate_root.path(), None), Some(made));
     Ok(())
 }
 

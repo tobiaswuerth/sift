@@ -25,7 +25,7 @@ fe4ca963d05acc82d6794f5b54fbdc3b xtask/src/configs.rs
 c5a0ec94120a9c2d33cbea43d8e35818 xtask/src/docnames.rs
 c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
 4433a52d6260d8575d354ac79a7034dd xtask/src/encoding.rs
-fafc75d9b409b51dce71830d252e7695 xtask/src/excused.rs
+85a977e380885108d08c675733500306 xtask/src/excused.rs
 96e8dbc6e132970823888c81d52e005a xtask/src/expectations.rs
 923d6f2bedae677c6babdced96d4c3d3 xtask/src/files.rs
 94e8e63b218a75d370292d473d30f995 xtask/src/guard.rs
@@ -44,7 +44,7 @@ e3d2ac3fe728a3e6e43019ddf068ccf8 xtask/src/methods.rs
 39225d30c8802607f2fea65102b0ed0f xtask/src/paths.rs
 5034a559e31bd58f44a583b369fe4909 xtask/src/private.rs
 c30b67a72e02230a0592753931159362 xtask/src/processes.rs
-d0eb018797e81e57c9c7039c1360d9ac xtask/src/proof.rs
+bfdcb16a7f355a506583c5a11605daf8 xtask/src/proof.rs
 fc15b89e97a193abe2de1acd5dd90833 xtask/src/ratchet.rs
 92ad391388694dd904b50648761448f8 xtask/src/seal.rs
 bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
@@ -85,7 +85,7 @@ e0161212acc0d3c9c81a073d1cefcaec xtask/tests/suite/manifests.rs
 871667a4c1f77a638dcb5cca5a9f4902 xtask/tests/suite/methods.rs
 59942401eaed4657839025e404ac91d7 xtask/tests/suite/names.rs
 bcf0b85663a0b8c1be4f03dde1db38c5 xtask/tests/suite/paths.rs
-efeb7fb4d77783639f564adb29e9e266 xtask/tests/suite/platform.rs
+2788b7b47711e1c6b302b9ca4e6beec3 xtask/tests/suite/platform.rs
 7d2b9c5a3deac6c3a711fb7334c828fd xtask/tests/suite/private.rs
 6c1c8fb734ec2bd72d899f6720024d91 xtask/tests/suite/proof.rs
 a8e70b4837ef4db6c1d04a422e8aa90a xtask/tests/suite/ratchet.rs

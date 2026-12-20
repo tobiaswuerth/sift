@@ -25,7 +25,7 @@ f94710c659ef00f0125a3e396a5d6be6 tests/suite/common.rs::sandbox
 7ec02021251252ac638e1123bddc4ed1 tests/suite/common.rs::sift
 6a2c42e47bc903cd5b88e2d176cf5efe tests/suite/common.rs::text
 dd81c11670fc14aa077114406d5787fc tests/suite/common.rs::waited
-a7b4c62c0ab2bc9c5defa020058e8940 tests/suite/common.rs::worker
+add5c2183d330d29029828debe1f242b tests/suite/common.rs::worker
 5679c250772264b40a1e9e0d4f8584c6 tests/suite/fields.rs::a_sync_counts_every_failure_and_lists_the_first_hundred_by_path
 7f6be59706377c06d756c3650e4eb5f5 tests/suite/fields.rs::a_where_naming_no_held_field_exits_one_naming_the_field_and_the_held_ones
 2f80d152dfb1cab612041b59647521d0 tests/suite/fields.rs::a_where_that_cannot_be_read_exits_one_with_advice
@@ -37,6 +37,7 @@ cf1107cc7a8e2fa56fc9f2087a6a42fb tests/suite/fields.rs::paths
 a8233e829367c9f5cd9530f92d9d340f tests/suite/help.rs::every_command_describes_itself_with_the_text_on_record
 b76e6427849d53e541e0213582afe1dd tests/suite/help.rs::printed
 1f30a6df425eccf5dd101761347189c1 tests/suite/help.rs::the_version_is_the_packages
+2e0a779fc9d9cd277fd22e9795e6463a tests/suite/homes.rs::a_folder_added_with_a_remote_collection_name_is_refused
 5e689ab7064423aff907169e35c63ada tests/suite/homes.rs::a_ranker_set_on_a_home_whose_configuration_is_not_sifts_says_why_and_exits_with_one
 d19c1eae40650a1b1e5ef8022210d6a0 tests/suite/homes.rs::a_read_whose_pointers_all_fail_exits_with_one
 9e08376a59f78c715ea2f82ab9b07c27 tests/suite/homes.rs::a_refused_add_leaves_the_store_of_the_same_name_as_it_was

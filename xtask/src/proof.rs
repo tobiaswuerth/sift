@@ -1,7 +1,8 @@
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::excused::{self, Excused, Expected};
@@ -63,13 +64,28 @@ pub fn arguments(selection: &Selection) -> Vec<String> {
 #[must_use]
 pub fn cargo_mutants(root: &Path, selection: &Selection) -> Option<i32> {
     let mut command = Command::new("cargo");
-    command
-        .current_dir(root)
-        .env_remove("CARGO_TARGET_DIR")
-        .args(arguments(selection))
-        .status()
-        .ok()
-        .and_then(|status| status.code())
+    command.current_dir(root).env_remove("CARGO_TARGET_DIR");
+    if let Some(worker) = worker_binary(root, std::env::var_os("CARGO_TARGET_DIR").as_deref()) {
+        command.env("SIFT_TEST_MODEL", worker);
+    }
+    command.args(arguments(selection)).status().ok().and_then(|status| status.code())
+}
+
+pub fn worker_binary(root: &Path, target: Option<&OsStr>) -> Option<PathBuf> {
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let base = target.map_or_else(|| root.join("target"), PathBuf::from);
+    let path = base.join("debug").join(format!("sift-model{suffix}"));
+    if !path.is_file() {
+        let status = Command::new("cargo")
+            .current_dir(root)
+            .args(["build", "--locked", "--package", "sift-infer", "--bin", "sift-model"])
+            .status()
+            .ok()?;
+        if !status.success() {
+            return None;
+        }
+    }
+    path.is_file().then_some(path)
 }
 
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";

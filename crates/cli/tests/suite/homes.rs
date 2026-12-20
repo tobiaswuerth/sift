@@ -46,6 +46,16 @@ fn the_given_home_wins_over_the_environment_and_the_data_folder() -> Tested {
 }
 
 #[test]
+fn a_folder_added_with_a_remote_collection_name_is_refused() -> Tested {
+    let kit = sandbox()?;
+    let added = sift(&kit.home, &["add", "notes", &text(&kit.notes), "--as", "other"])?;
+    let (code, said) = refused(&added);
+    assert_eq!(code, Some(1));
+    assert!(said.starts_with("sift: give a FOLDER, or --remote HOST:PORT with --token "), "{said}");
+    Ok(())
+}
+
+#[test]
 fn a_remote_added_without_a_collection_names_the_collection_after_itself() -> Tested {
     let kit = sandbox()?;
     let added = sift(&kit.home, &["add", "papers", "--remote", "127.0.0.1:1", "--token", "t"])?;

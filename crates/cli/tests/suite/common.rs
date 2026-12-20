@@ -60,6 +60,17 @@ pub(crate) fn worker() -> Result<PathBuf, Box<dyn Error>> {
     if path.is_file() {
         return Ok(path);
     }
+    if let Some(source) = std::env::var_os("SIFT_TEST_MODEL").map(PathBuf::from).filter(|at| at.is_file()) {
+        let holding = path.with_file_name(format!("sift-model-{}{}", std::process::id(), std::env::consts::EXE_SUFFIX));
+        fs::copy(&source, &holding)?;
+        if fs::rename(&holding, &path).is_err() && !path.is_file() {
+            return Err("the model worker could not be put beside the command for the tests".into());
+        }
+        drop(fs::remove_file(&holding));
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let status = Command::new("cargo")
         .args(["build", "--locked", "--package", "sift-infer", "--bin", "sift-model"])
