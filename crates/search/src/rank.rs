@@ -122,8 +122,8 @@ fn passage(asked: &Asked<'_>, candidate: &Candidate) -> Result<Option<String>, F
     let located = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)));
     let Some((part, held)) = located else { return Ok(None) };
     let io = held.collection.io(asked.deadline);
-    let Some(place) = part.opened.rows.place(io, candidate.row)? else { return Ok(None) };
-    Ok(part.opened.passages(io, &[place])?.pop())
+    let Some(span) = part.opened.rows.span(io, candidate.row)? else { return Ok(None) };
+    Ok(part.opened.passages(io, &[span])?.pop())
 }
 
 fn blended(mut list: Vec<Candidate>, scores: &[f32]) -> Vec<Candidate> {

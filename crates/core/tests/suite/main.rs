@@ -6,6 +6,7 @@ mod held;
 mod hostile;
 mod num;
 mod passages;
+mod place;
 mod query_plain;
 mod text;
 mod wire;

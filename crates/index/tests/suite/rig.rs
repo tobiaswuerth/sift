@@ -63,7 +63,10 @@ impl Rig {
     pub(crate) fn lexed(&self, path: &str, rows: Vec<Row>) -> Result<(), Failure> {
         let spool = |tag: &str| Spool::new(self.files.as_ref(), PathBuf::from(format!("{path}.{tag}")));
         let draft = self.files.create(Path::new(path))?;
-        write_lex(LexWriter::begin(draft, [spool("heads"), spool("terms")], self.io().deadline)?, rows)?;
+        write_lex(
+            LexWriter::begin(draft, [spool("heads"), spool("terms"), spool("place-rows")], self.io().deadline)?,
+            rows,
+        )?;
         Ok(())
     }
 

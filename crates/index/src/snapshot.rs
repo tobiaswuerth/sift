@@ -14,7 +14,7 @@ use sift_store::manifest::{
     Buried, Conversion, Manifest, Segment, catalog_name, dead_name, lex_name, text_name, vector_name,
 };
 
-use crate::rows::{Place, Rows};
+use crate::rows::{Rows, Span};
 use crate::texts::Texts;
 use crate::vectors::Vectors;
 use crate::words::Words;
@@ -33,13 +33,13 @@ pub struct Opened {
 }
 
 impl Opened {
-    pub fn passages(&self, io: Io<'_>, places: &[Place]) -> Result<Vec<String>, Failure> {
-        let mut texts = Vec::with_capacity(places.len());
-        for run in places.chunk_by(|one, other| one.content == other.content) {
-            let content = run.first().map_or(0, |place| place.content);
-            let lines: Vec<u32> = run.iter().map(|place| place.first_line).collect();
-            for (place, under) in run.iter().zip(self.texts.unders(io, content, &lines)?) {
-                texts.push(headed(&under, &self.texts.passage(io, *place)?.join("\n")));
+    pub fn passages(&self, io: Io<'_>, spans: &[Span]) -> Result<Vec<String>, Failure> {
+        let mut texts = Vec::with_capacity(spans.len());
+        for run in spans.chunk_by(|one, other| one.content == other.content) {
+            let content = run.first().map_or(0, |span| span.content);
+            let lines: Vec<u32> = run.iter().map(|span| span.first_line).collect();
+            for (span, under) in run.iter().zip(self.texts.unders(io, content, &lines)?) {
+                texts.push(headed(&under, &self.texts.passage(io, *span)?.join("\n")));
             }
         }
         Ok(texts)

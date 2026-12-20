@@ -12,7 +12,7 @@ use sift_store::manifest::{Attached, Conversion, Segment, lex_name, text_name, v
 use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
 use crate::lex::LexWriter;
-use crate::rows::Place;
+use crate::rows::Span;
 use crate::scan::covered;
 use crate::segment::{COLUMN_SPOOLS, LEX_SPOOLS, TEXT_SPOOLS};
 use crate::snapshot::Part;
@@ -141,11 +141,11 @@ fn dropped(io: Io<'_>, part: &Part) -> Result<RowSet, Failure> {
     let mut dropped = RowSet::empty(part.opened.texts.count);
     let mut before = None;
     for from in (0..table.count()).step_by(at(MERGE_STEP)) {
-        let places = table.places(io, from..from.saturating_add(MERGE_STEP))?;
+        let spans = table.spans(io, from..from.saturating_add(MERGE_STEP))?;
         let firsts = (from..)
-            .zip(places)
-            .filter(|(row, place)| before.replace(place.content) != Some(place.content) && part.dead.contains(*row));
-        firsts.for_each(|(_, place)| dropped.insert(place.content));
+            .zip(spans)
+            .filter(|(row, span)| before.replace(span.content) != Some(span.content) && part.dead.contains(*row));
+        firsts.for_each(|(_, span)| dropped.insert(span.content));
     }
     Ok(dropped)
 }
@@ -169,8 +169,8 @@ fn copy_rows(io: Io<'_>, writer: &mut LexWriter<'_>, source: &Donor<'_>) -> Resu
     let mut written = 0_u32;
     for from in (0..table.count()).step_by(at(MERGE_STEP)) {
         for (row, held) in (from..).zip(table.keyed(io, from..from.saturating_add(MERGE_STEP))?) {
-            if let (Some(_), Some(content)) = (source.kept.row(row), source.kept.content(held.place.content)) {
-                writer.row(&Place { content, ..held.place }, &held.key)?;
+            if let (Some(_), Some(content)) = (source.kept.row(row), source.kept.content(held.span.content)) {
+                writer.row(&Span { content, ..held.span }, &held.touched, &held.key)?;
                 written = written.saturating_add(1);
             }
         }

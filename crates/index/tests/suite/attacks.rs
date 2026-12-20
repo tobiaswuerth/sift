@@ -106,9 +106,9 @@ fn a_segment_of_one_word_in_sixty_five_thousand_passages_is_built_and_read() -> 
     assert_eq!(words.held(io, "word")?, WORD);
     let list = words.list(io, "word")?.ok_or("list")?;
     assert_eq!(list.rows().count(), usize::try_from(WORD)?);
-    let places = part.opened.rows.places(io, 0..part.opened.rows.count())?;
-    assert_eq!(places.len(), usize::try_from(WORD)?);
-    let first = part.opened.passages(io, places.get(..1).ok_or("one place")?)?;
+    let spans = part.opened.rows.spans(io, 0..part.opened.rows.count())?;
+    assert_eq!(spans.len(), usize::try_from(WORD)?);
+    let first = part.opened.passages(io, spans.get(..1).ok_or("one place")?)?;
     assert_eq!(first, ["word "]);
     let wanted = sift_index::best::Wanted { list, rarity: sift_core::score::rarity(u64::from(WORD), u64::from(WORD)) };
     let best = sift_index::best::best(&[wanted], &RowSet::empty(WORD), 5, &mut || false);

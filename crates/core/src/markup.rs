@@ -24,7 +24,7 @@ pub fn titled(title: &str, body: &str) -> Converted {
         return plain(body);
     }
     let laid = Converted::laid(&if body.is_empty() { title } else { format!("{title}\n\n{body}") });
-    let heading = Block { kind: Kind::Heading(1), first_line: 1, last_line: 1 };
+    let heading = Block { kind: Kind::Heading(1), first_line: 1, last_line: 1, place: None };
     let blocks = paragraphs(&laid, 2, vec![heading]);
     laid.blocked(blocks)
 }
@@ -66,7 +66,7 @@ impl Parser {
             return;
         }
         self.close();
-        self.open = Some(Block { kind, first_line: number, last_line: number });
+        self.open = Some(Block { kind, first_line: number, last_line: number, place: None });
     }
 
     fn plain(&mut self, number: u32, line: &str) {
@@ -106,7 +106,7 @@ impl Parser {
     fn continued(&self, text: &str) -> Kind {
         if text.starts_with('|') {
             Kind::Table
-        } else if self.open.is_some_and(|open| open.kind == Kind::Item) {
+        } else if self.open.as_ref().is_some_and(|open| open.kind == Kind::Item) {
             Kind::Item
         } else {
             Kind::Paragraph

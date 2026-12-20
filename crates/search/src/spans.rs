@@ -1,18 +1,21 @@
 use std::collections::HashMap;
 
 use sift_core::num::at;
+use sift_core::place::Place;
 use sift_index::snapshot::Part;
 use sift_store::failure::Failure;
 
 use crate::gather::{Asked, Candidate};
 
-pub(crate) struct Span<'a> {
+pub(crate) struct Matched<'a> {
     pub(crate) part: &'a Part,
     pub(crate) scope: u32,
     pub(crate) number: u32,
     pub(crate) content: u32,
     pub(crate) first_line: u32,
     pub(crate) last_line: u32,
+    pub(crate) first_place: Option<Place>,
+    pub(crate) last_place: Option<Place>,
     pub(crate) score: f64,
     last_row: u32,
 }
@@ -24,37 +27,40 @@ pub(crate) struct Document {
     content: u32,
 }
 
-impl Span<'_> {
+impl Matched<'_> {
     pub(crate) const fn document(&self) -> Document {
         Document { scope: self.scope, part: self.number, content: self.content }
     }
 }
 
-pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Result<Vec<Span<'a>>, Failure> {
+pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Result<Vec<Matched<'a>>, Failure> {
     let mut ordered = candidates.to_vec();
     ordered.sort_by_key(Candidate::at);
-    let mut spans: Vec<Span<'a>> = Vec::new();
+    let mut spans: Vec<Matched<'a>> = Vec::new();
     for candidate in &ordered {
-        let located = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)));
-        let Some((part, held)) = located else { continue };
-        let io = held.collection.io(asked.deadline);
-        let Some(place) = part.opened.rows.place(io, candidate.row)? else { continue };
-        let joins = |span: &&mut Span<'a>| {
-            span.document() == Document { scope: candidate.scope, part: candidate.part, content: place.content }
-                && span.last_row.saturating_add(1) == candidate.row
+        let spot = asked.part(candidate.scope, candidate.part).zip(asked.held.get(at(candidate.scope)));
+        let Some((part, owner)) = spot else { continue };
+        let io = owner.collection.io(asked.deadline);
+        let Some(keyed) = part.opened.rows.entry(io, candidate.row)? else { continue };
+        let row_span = keyed.span;
+        let joins = |existing: &&mut Matched<'a>| {
+            existing.document() == Document { scope: candidate.scope, part: candidate.part, content: row_span.content }
+                && existing.last_row.saturating_add(1) == candidate.row
         };
-        if let Some(span) = spans.last_mut().filter(joins) {
-            span.last_line = span.last_line.max(place.last_line);
-            span.score = span.score.max(candidate.score);
-            span.last_row = candidate.row;
+        if let Some(existing) = spans.last_mut().filter(joins) {
+            widen(existing, &keyed.touched, row_span.last_line);
+            existing.score = existing.score.max(candidate.score);
+            existing.last_row = candidate.row;
         } else {
-            spans.push(Span {
+            spans.push(Matched {
                 part,
                 scope: candidate.scope,
                 number: candidate.part,
-                content: place.content,
-                first_line: place.first_line,
-                last_line: place.last_line,
+                content: row_span.content,
+                first_line: row_span.first_line,
+                last_line: row_span.last_line,
+                first_place: keyed.touched.first,
+                last_place: keyed.touched.last,
                 score: candidate.score,
                 last_row: candidate.row,
             });
@@ -65,7 +71,7 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Resul
         other.score.total_cmp(&one.score).then(by_place)
     });
     let mut met: HashMap<Document, usize> = HashMap::new();
-    let mut ranked: Vec<(usize, Span<'a>)> = Vec::new();
+    let mut ranked: Vec<(usize, Matched<'a>)> = Vec::new();
     for span in spans {
         let rank = met.entry(span.document()).or_default();
         ranked.push((*rank, span));
@@ -75,27 +81,39 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Resul
     Ok(ranked.into_iter().map(|(_, span)| span).collect())
 }
 
+fn widen(held: &mut Matched<'_>, touched: &sift_index::rows::Touched, last_line: u32) {
+    held.last_line = held.last_line.max(last_line);
+    held.last_place.clone_from(&touched.last);
+}
+
 pub(crate) struct Turned<'a> {
-    pub(crate) span: Span<'a>,
+    pub(crate) span: Matched<'a>,
     pub(crate) phrasings: Vec<u32>,
 }
 
 impl Turned<'_> {
-    fn absorb(&mut self, span: &Span<'_>, phrasing: u32) {
-        self.widen(span.first_line, span.last_line);
+    fn absorb(&mut self, span: &Matched<'_>, phrasing: u32) {
+        self.widen(span);
         self.include(phrasing);
     }
 
     fn join(&mut self, other: Self) {
-        self.widen(other.span.first_line, other.span.last_line);
-        for phrasing in other.phrasings {
+        let Turned { span, phrasings } = other;
+        self.widen(&span);
+        for phrasing in phrasings {
             self.include(phrasing);
         }
     }
 
-    fn widen(&mut self, first_line: u32, last_line: u32) {
-        self.span.first_line = self.span.first_line.min(first_line);
-        self.span.last_line = self.span.last_line.max(last_line);
+    fn widen(&mut self, span: &Matched<'_>) {
+        if span.first_line < self.span.first_line {
+            self.span.first_line = span.first_line;
+            self.span.first_place.clone_from(&span.first_place);
+        }
+        if span.last_line > self.span.last_line {
+            self.span.last_line = span.last_line;
+            self.span.last_place.clone_from(&span.last_place);
+        }
     }
 
     fn include(&mut self, phrasing: u32) {
@@ -105,9 +123,9 @@ impl Turned<'_> {
     }
 }
 
-pub(crate) fn interleaved<'a>(lists: Vec<Vec<Span<'a>>>) -> Vec<Turned<'a>> {
+pub(crate) fn interleaved<'a>(lists: Vec<Vec<Matched<'a>>>) -> Vec<Turned<'a>> {
     let longest = lists.iter().map(Vec::len).max().unwrap_or(0);
-    let mut queues: Vec<std::vec::IntoIter<Span<'a>>> = lists.into_iter().map(Vec::into_iter).collect();
+    let mut queues: Vec<std::vec::IntoIter<Matched<'a>>> = lists.into_iter().map(Vec::into_iter).collect();
     let mut turned: Vec<Turned<'a>> = Vec::new();
     for _ in 0..longest {
         for (phrasing, queue) in queues.iter_mut().enumerate() {
@@ -119,7 +137,7 @@ pub(crate) fn interleaved<'a>(lists: Vec<Vec<Span<'a>>>) -> Vec<Turned<'a>> {
     turned
 }
 
-fn placed<'a>(turned: Vec<Turned<'a>>, span: Span<'a>, phrasing: u32) -> Vec<Turned<'a>> {
+fn placed<'a>(turned: Vec<Turned<'a>>, span: Matched<'a>, phrasing: u32) -> Vec<Turned<'a>> {
     let joins = |turn: &Turned<'a>| {
         turn.span.document() == span.document()
             && turn.span.first_line <= span.last_line

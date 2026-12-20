@@ -73,9 +73,9 @@ fn the_passages_of_a_published_segment_are_read_back_under_their_headings() -> T
     let io = collection.patient();
     let part = old.parts().first().ok_or("part")?;
     assert_eq!(part.opened.texts.lines(io, 0, 1, 2)?, ["# One", "alpha"]);
-    let places = part.opened.rows.places(io, 0..part.opened.rows.count())?;
-    let passages = part.opened.passages(io, &places)?;
-    assert_eq!(passages.len(), places.len());
+    let spans = part.opened.rows.spans(io, 0..part.opened.rows.count())?;
+    let passages = part.opened.passages(io, &spans)?;
+    assert_eq!(passages.len(), spans.len());
     assert_eq!(passages.iter().filter(|text| text.contains("alpha")).count(), 1);
     Ok(())
 }
@@ -157,7 +157,7 @@ fn a_manifest_of_an_older_format_is_opened_as_an_empty_state_that_keeps_the_sour
         number: 3,
         source: "notes".to_owned(),
         next: 9,
-        format: FORMAT - 3,
+        format: FORMAT - 4,
         segments: vec![Segment { id: 1, rows: 4, ..Segment::default() }],
         ..Manifest::default()
     };
@@ -198,7 +198,7 @@ fn a_damaged_newest_manifest_is_passed_over_and_its_number_is_not_reused_after_a
 fn an_older_format_manifest_skips_a_damaged_next_manifest_when_it_publishes_its_empty_state() -> Tested {
     let rig = Rig::new();
     let folder = Path::new(FOLDER);
-    let older = Manifest { number: 1, source: "notes".to_owned(), next: 9, format: FORMAT - 3, ..Manifest::default() };
+    let older = Manifest { number: 1, source: "notes".to_owned(), next: 9, format: FORMAT - 4, ..Manifest::default() };
     publish(rig.files.as_ref(), folder, &older)?;
     publish(rig.files.as_ref(), folder, &Manifest { number: 2, format: FORMAT, ..Manifest::default() })?;
     rig.files.faults.damage(&folder.join(name(2)), 3);

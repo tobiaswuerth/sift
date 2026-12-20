@@ -7,6 +7,8 @@ crate::clock::Ticking struct
 crate::clock::Ticking::tick fn tick (& self , step : Duration)
 crate::clock::until fn until (holds : impl Fn () -> bool)
 crate::converter mod
+crate::converter use sift_convert :: Converter
+crate::converter use sift_proto :: block :: Piece
 crate::converter::ConverterFake struct
 crate::converter::ConverterFake::behaving fn behaving (& self , trouble : Trouble)
 crate::converter::ConverterFake::calls fn calls (& self) -> Vec < String >
@@ -17,6 +19,7 @@ crate::converter::ConverterFake::new fn new () -> Self
 crate::converter::ConverterFake::release fn release (& self)
 crate::converter::ConverterFake::supporting fn supporting (& self , extension : & str , name : & str , version : u64)
 crate::converter::Trouble enum {None, Fails (String), Hangs, Dies, Garbage, Gigabyte, EndsOnce}
+crate::converter::script fn script (fake : & ConverterFake , name : & str , blocks : Vec < Piece >)
 crate::encoder mod
 crate::encoder::Fake struct
 crate::encoder::Fake::encoded fn encoded (& self) -> Fed

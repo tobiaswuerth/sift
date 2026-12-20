@@ -152,6 +152,7 @@ pub enum Refusal {
     Query(Refused),
     Store(Failure),
     Pointer(String),
+    Place { pointer: String, available: String },
     Unknown(String),
     Unread { pointer: String, reason: String },
     Lacking { pointer: String, reason: String },
@@ -166,6 +167,9 @@ impl fmt::Display for Refusal {
             Self::Store(failure) => failure.fmt(f),
             Self::Pointer(pointer) => {
                 write!(f, "`{pointer}` names no lines: write a pointer as collection/path:first-last")
+            }
+            Self::Place { pointer, available } => {
+                write!(f, "`{pointer}` names no place: the document holds {available}")
             }
             Self::Unread { pointer, reason } => write!(f, "`{pointer}` could not be read at the last sync: {reason}"),
             Self::Lacking { pointer, reason } => write!(f, "`{pointer}` cannot be read now: its collection {reason}"),

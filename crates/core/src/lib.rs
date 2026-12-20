@@ -1,4 +1,6 @@
 pub mod num;
+pub mod wire;
+pub mod place;
 pub mod words;
 pub mod fields;
 pub mod filter;
@@ -8,7 +10,6 @@ pub mod text;
 pub mod markup;
 pub mod passages;
 pub mod query;
-pub mod wire;
 pub mod rows;
 pub mod score;
 pub mod time;

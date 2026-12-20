@@ -7,7 +7,7 @@ use sift_core::words::terms;
 use sift_testkit::seeded::Seeded;
 
 const fn block(kind: Kind, first_line: u32, last_line: u32) -> Block {
-    Block { kind, first_line, last_line }
+    Block { kind, first_line, last_line, place: None }
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn a_kind_survives_its_tag() {
 }
 
 const fn passage(start: u32, end: u32, first_line: u32, last_line: u32) -> Passage {
-    Passage { start, end, first_line, last_line }
+    Passage { start, end, first_line, last_line, first_place: None, last_place: None }
 }
 
 #[test]

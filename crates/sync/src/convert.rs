@@ -8,7 +8,7 @@ use sift_core::score::impact;
 use sift_core::text::{Converted, headed, key};
 use sift_core::words::terms;
 use sift_index::lex::Weighted;
-use sift_index::rows::Place;
+use sift_index::rows::{Span, Touched};
 use sift_index::segment::{Cut, Derived};
 use sift_store::manifest::Conversion;
 
@@ -65,13 +65,14 @@ fn words(converted: &Converted, passage: &Passage, under: &[&str], policy: Polic
     terms.sort_unstable();
     terms.dedup_by(|later, earlier| later.text == earlier.text);
     let key = key(&headed(under, text.strip_suffix('\n').unwrap_or(text)));
-    Cut { place: placed(converted, passage), key, terms }
+    let touched = Touched { first: passage.first_place.clone(), last: passage.last_place.clone() };
+    Cut { span: placed(converted, passage), touched, key, terms }
 }
 
-fn placed(converted: &Converted, passage: &Passage) -> Place {
+fn placed(converted: &Converted, passage: &Passage) -> Span {
     let (first, last) = (converted.start(passage.first_line), converted.start(passage.last_line));
     let tail = converted.text().get(last..at(passage.end)).unwrap_or_default();
-    Place {
+    Span {
         content: 0,
         first_line: passage.first_line,
         last_line: passage.last_line,

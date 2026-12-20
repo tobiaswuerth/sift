@@ -82,7 +82,7 @@ fn a_read_that_returns_fewer_bytes_than_asked_is_damaged_never_a_shorter_table()
     clipped.clipping.store(true, Ordering::SeqCst);
     let damaged = |path: &str| Err(Failure::Damaged(PathBuf::from(path)));
     assert_eq!(table.keyed(io, 0..5).map(|held| held.len()), damaged("rows.lex"));
-    assert_eq!(table.places(io, 0..5).map(|held| held.len()), damaged("rows.lex"));
+    assert_eq!(table.spans(io, 0..5).map(|held| held.len()), damaged("rows.lex"));
     assert_eq!(table.keys().at(io, 0..5).map(|held| held.len()), damaged("rows.lex"));
     assert_eq!(table.keys().find(io, &key(3)), Err(Failure::Damaged(PathBuf::from("rows.lex"))));
     let path = text_path(made.id).to_string_lossy().into_owned();

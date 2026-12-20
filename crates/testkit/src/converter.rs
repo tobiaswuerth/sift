@@ -3,10 +3,12 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use sift_convert::{ConvertFault, Converter, ConverterKind};
+pub use sift_convert::Converter;
+pub use sift_proto::block::Piece;
+
+use sift_convert::{ConvertFault, ConverterKind};
 use sift_core::held::locked;
 use sift_core::text::Kind;
-use sift_proto::block::Piece;
 
 use crate::latch::Latch;
 
@@ -28,6 +30,7 @@ struct FakeState {
     trouble: Trouble,
     calls: Vec<String>,
     gate: Option<std::sync::Arc<Latch>>,
+    scripted: BTreeMap<String, Vec<Piece>>,
 }
 
 pub struct ConverterFake {
@@ -42,10 +45,20 @@ impl Default for ConverterFake {
     }
 }
 
+pub fn script(fake: &ConverterFake, name: &str, blocks: Vec<Piece>) {
+    locked(&fake.kept).scripted.insert(name.to_owned(), blocks);
+}
+
 impl ConverterFake {
     #[must_use]
     pub fn new() -> Self {
-        let kept = FakeState { kinds: BTreeMap::new(), trouble: Trouble::None, calls: Vec::new(), gate: None };
+        let kept = FakeState {
+            kinds: BTreeMap::new(),
+            trouble: Trouble::None,
+            calls: Vec::new(),
+            gate: None,
+            scripted: BTreeMap::new(),
+        };
         Self { kept: Mutex::new(kept), once: AtomicBool::new(false), entered: Latch::default() }
     }
 
@@ -105,7 +118,14 @@ impl Converter for ConverterFake {
         }
         match trouble {
             Trouble::None => {
-                Ok(vec![Piece { kind: Kind::Paragraph, text: String::from_utf8_lossy(&bytes).into_owned() }])
+                let scripted = locked(&self.kept).scripted.get(name).cloned();
+                Ok(scripted.unwrap_or_else(|| {
+                    vec![Piece {
+                        kind: Kind::Paragraph,
+                        text: String::from_utf8_lossy(&bytes).into_owned(),
+                        place: None,
+                    }]
+                }))
             }
             Trouble::Fails(reason) => Err(ConvertFault::Refused(reason)),
             Trouble::Hangs => {
@@ -120,7 +140,11 @@ impl Converter for ConverterFake {
             Trouble::Gigabyte => Err(ConvertFault::Ended("a message larger than 256 MiB was announced".to_owned())),
             Trouble::EndsOnce => {
                 if self.once.swap(true, Ordering::SeqCst) {
-                    Ok(vec![Piece { kind: Kind::Paragraph, text: String::from_utf8_lossy(&bytes).into_owned() }])
+                    Ok(vec![Piece {
+                        kind: Kind::Paragraph,
+                        text: String::from_utf8_lossy(&bytes).into_owned(),
+                        place: None,
+                    }])
                 } else {
                     Err(ConvertFault::Ended(
                         "the convert worker ended without an answer: run it by hand to see why".to_owned(),

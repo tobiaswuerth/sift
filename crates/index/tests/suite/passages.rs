@@ -14,15 +14,15 @@ fn passages_of_several_contents_are_each_read_under_the_headings_of_their_own_co
     let (rows, words) = rig.opened(&lex_path(made.id).to_string_lossy())?;
     let opened = Opened { id: made.id, texts: rig.texts(made.id)?, rows, words };
     let io = rig.io();
-    let places = opened.rows.places(io, 0..opened.rows.count())?;
-    assert_eq!(places.iter().map(|place| place.content).collect::<Vec<_>>(), [0, 0, 1, 1, 2]);
+    let spans = opened.rows.spans(io, 0..opened.rows.count())?;
+    assert_eq!(spans.iter().map(|span| span.content).collect::<Vec<_>>(), [0, 0, 1, 1, 2]);
     let mut expected = Vec::new();
-    for place in &places {
-        let under = opened.texts.under(io, place.content, place.first_line)?;
-        expected.push(headed(&under, &opened.texts.passage(io, *place)?.join("\n")));
+    for span in &spans {
+        let under = opened.texts.under(io, span.content, span.first_line)?;
+        expected.push(headed(&under, &opened.texts.passage(io, *span)?.join("\n")));
     }
-    assert_eq!(opened.passages(io, &places)?, expected);
-    let again = opened.passages(io, &places.iter().rev().copied().collect::<Vec<_>>())?;
+    assert_eq!(opened.passages(io, &spans)?, expected);
+    let again = opened.passages(io, &spans.iter().rev().copied().collect::<Vec<_>>())?;
     assert_eq!(again, expected.iter().rev().cloned().collect::<Vec<_>>());
     Ok(())
 }

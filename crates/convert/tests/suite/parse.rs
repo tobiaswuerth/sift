@@ -50,8 +50,8 @@ fn a_converted_plain_file_becomes_paragraphs_with_their_lines() -> Tested {
     let Some(Message::Blocks { id, blocks }) = receive(&mut answers)? else { return Err("blocks".into()) };
     assert_eq!(id, 4);
     let expected = vec![
-        Piece { kind: Kind::Paragraph, text: "first line\nsecond line".to_owned() },
-        Piece { kind: Kind::Paragraph, text: "another paragraph".to_owned() },
+        Piece { kind: Kind::Paragraph, text: "first line\nsecond line".to_owned(), place: None },
+        Piece { kind: Kind::Paragraph, text: "another paragraph".to_owned(), place: None },
     ];
     assert_eq!(blocks, expected);
     Ok(())
@@ -119,10 +119,10 @@ fn another_message_is_refused_and_bye_ends_the_answers_before_what_follows() -> 
 #[test]
 fn converted_blocks_join_into_lines_skipping_empty_pieces() {
     let blocks = [
-        Piece { kind: Kind::Heading(1), text: "Title\n\n".to_owned() },
-        Piece { kind: Kind::Paragraph, text: String::new() },
-        Piece { kind: Kind::Paragraph, text: "one\ntwo".to_owned() },
-        Piece { kind: Kind::Code, text: "code".to_owned() },
+        Piece { kind: Kind::Heading(1), text: "Title\n\n".to_owned(), place: None },
+        Piece { kind: Kind::Paragraph, text: String::new(), place: None },
+        Piece { kind: Kind::Paragraph, text: "one\ntwo".to_owned(), place: None },
+        Piece { kind: Kind::Code, text: "code".to_owned(), place: None },
     ];
     let converted = sift_convert::converted(&blocks);
     assert_eq!(converted.text(), "Title\n\none\ntwo\n\ncode");

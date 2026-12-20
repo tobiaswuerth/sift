@@ -11,7 +11,7 @@ use sift_index::segment::built;
 use sift_index::texts::{Content, Texts};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
-use sift_store::files::Files;
+use sift_store::files::{Files, Io};
 use sift_store::manifest::{FORMAT, Manifest, PRIOR, Segment, text_name};
 use sift_store::publish::publish;
 use sift_testkit::imprints::imprint;
@@ -66,14 +66,26 @@ fn push_frames(
     Ok(rows)
 }
 
-fn push_content(content: &Content, start_row: u32, contents: &mut Vec<u8>) {
+fn push_content(content: &Content, start_row: u32, marks: u64, contents: &mut Vec<u8>) {
     let mut row = Writer::default();
     row.raw(content.hash.bytes());
     row.raw(&content.lines.to_le_bytes());
     row.raw(&start_row.to_le_bytes());
-    row.long(content.marks.start);
+    row.long(marks);
     row.long(content.fields.start);
     contents.extend_from_slice(&row.finish());
+}
+
+fn encoded_legacy(content: &Content, texts: &Texts, io: Io<'_>) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let marks = texts.marks(io, content)?;
+    let mut to = Writer::default();
+    for mark in &marks {
+        to.byte(mark.block.kind.tag());
+        to.number(u64::from(mark.block.first_line));
+        to.number(u64::from(mark.block.last_line));
+        to.text(&mark.title);
+    }
+    Ok(to.finish())
 }
 
 fn legacy_sections(rig: &Rig, id: u64) -> Result<SectionList, Box<dyn std::error::Error>> {
@@ -82,16 +94,17 @@ fn legacy_sections(rig: &Rig, id: u64) -> Result<SectionList, Box<dyn std::error
     let texts = Texts::open(rig.io(), Path::new(&path))?;
     let io = rig.io();
     let count = texts.hashes().count();
-    let marks = section(&sound, "marks");
     let fields = section(&sound, "fields");
-    let (mut frames, mut index, mut contents) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut frames, mut index, mut contents, mut marks) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut rows = 0_u32;
     for number in 0..count {
         let content = texts.content(io, number)?.ok_or("content")?;
         let lines = texts.lines(io, number, 1, content.lines)?;
         let start_row = rows;
         rows = push_frames(&lines, start_row, &mut frames, &mut index)?;
-        push_content(&content, start_row, &mut contents);
+        let mark_start = u64::try_from(marks.len())?;
+        marks.extend(encoded_legacy(&content, &texts, io)?);
+        push_content(&content, start_row, mark_start, &mut contents);
     }
     let mut sentinel = Writer::default();
     sentinel.raw(&[0_u8; 32]);
@@ -111,6 +124,7 @@ fn legacy_sections(rig: &Rig, id: u64) -> Result<SectionList, Box<dyn std::error
             "contents" => bytes.clone_from(&contents),
             "frame-index" => bytes.clone_from(&index),
             "frames" => bytes.clone_from(&frames),
+            "marks" => bytes.clone_from(&marks),
             _ => {}
         }
     }
@@ -247,7 +261,7 @@ fn an_older_store_is_read_as_it_is_and_merged_into_the_new_text_format() -> Test
     assert_eq!(rewritten.lines(rig.io(), 0, 1, first.lines)?, expected);
     let counts =
         section(&rig.sections(&folder.join(text_name(target.segment)).to_string_lossy(), &["counts"])?, "counts");
-    assert_eq!(counts.last(), Some(&2));
+    assert_eq!(counts.last(), Some(&3), "the rewritten text file is in the current layout");
     let published = reopened.turn().publish(Manifest { segments: vec![done.segment], ..Manifest::default() })?;
     assert_eq!(published.manifest().format, FORMAT);
     Ok(())

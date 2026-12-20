@@ -30,13 +30,13 @@ pub(super) fn read_rows(
 ) -> Result<ContentRows, Failure> {
     let width = match layout {
         TextLayout::Legacy => LEGACY_CONTENT,
-        TextLayout::Spanning => CONTENT,
+        TextLayout::Spanning | TextLayout::Placed => CONTENT,
     };
     let start = u64::from(number).saturating_mul(width);
     let bytes = container.read(io, "contents", start..start.saturating_add(width.saturating_mul(2)))?;
     let rows: Vec<ContentRow> = match layout {
         TextLayout::Legacy => bytes.as_chunks::<56>().0.iter().map(legacy_row).collect(),
-        TextLayout::Spanning => bytes.as_chunks::<60>().0.iter().map(spanning_row).collect(),
+        TextLayout::Spanning | TextLayout::Placed => bytes.as_chunks::<60>().0.iter().map(spanning_row).collect(),
     };
     let (Some(own), Some(next)) = (rows.first(), rows.get(1)) else { return Err(container.damaged()) };
     Ok(ContentRows { own: own.clone(), next: next.clone() })
@@ -47,7 +47,7 @@ pub(super) const fn content_of(layout: TextLayout, rows: &ContentRows) -> Result
     let ordered = own.marks <= next.marks && own.fields <= next.fields;
     let ordered = match layout {
         TextLayout::Legacy => ordered && own.frames <= next.frames,
-        TextLayout::Spanning => {
+        TextLayout::Spanning | TextLayout::Placed => {
             ordered && (own.frame < next.frame || (own.frame == next.frame && own.offset <= next.offset))
         }
     };
@@ -56,7 +56,7 @@ pub(super) const fn content_of(layout: TextLayout, rows: &ContentRows) -> Result
     }
     let (frames, frame, offset) = match layout {
         TextLayout::Legacy => (own.frames..next.frames, 0, 0),
-        TextLayout::Spanning => (0..0, own.frame, own.offset),
+        TextLayout::Spanning | TextLayout::Placed => (0..0, own.frame, own.offset),
     };
     let (marks, fields) = (own.marks..next.marks, own.fields..next.fields);
     Ok(Content { hash: own.hash, lines: own.lines, frames, frame, offset, marks, fields })
