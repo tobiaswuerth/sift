@@ -2,10 +2,16 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use sift_engine::call::Call;
+use sift_engine::call::{Call, Wait};
+use sift_engine::engine::Engine;
+use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
+use sift_sched::pool::Task;
+use sift_testkit::kit::VPN;
 
-use crate::rig::{Rig, Tested};
+use crate::rig::{Rig, Tested, Unplugged, options, sync};
+
+const STOPPED: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 
 #[test]
 fn a_stop_call_is_answered_and_asks_the_engine_to_halt() -> Tested {
@@ -35,5 +41,23 @@ fn a_wait_to_see_whether_a_halt_was_asked_answers_once_the_stop_comes() -> Teste
     engine.call(&Call::Stop)?;
     assert!(done_rx.recv()?);
     waiter.join().map_err(|_error| "the helper thread panicked")??;
+    Ok(())
+}
+
+#[test]
+fn a_stop_during_a_sync_says_what_happened_and_what_to_do() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &folder)?;
+    let mut chosen = options();
+    chosen.starter = Arc::new(|name: String, work: Task| {
+        drop(name);
+        drop(work);
+        Ok(())
+    });
+    let engine = Engine::open(rig.home, chosen, Arc::new(Unplugged))?;
+    sync(&engine, &[], Wait::Nothing)?;
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    assert_eq!(engine.close(), Err(Fault::Failed(STOPPED.to_owned())));
     Ok(())
 }

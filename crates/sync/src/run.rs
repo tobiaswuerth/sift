@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sift_convert::ConverterKind;
@@ -17,7 +17,7 @@ use sift_store::manifest::Segment;
 use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::plan::Plan;
-use crate::report::{Dropped, Shortfall, Skipped};
+use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
 use crate::source::Source;
 
 pub(crate) struct Ready {
@@ -51,8 +51,6 @@ pub(crate) struct Tallies {
     pub(crate) passages: AtomicU64,
 }
 
-const MOST_FAILED: usize = 100;
-
 pub(crate) enum Sighting {
     Again,
     Missing,
@@ -84,6 +82,7 @@ struct FirstDropped {
 
 pub(crate) struct Ended {
     pub(crate) failed: Failed,
+    pub(crate) skipped: Vec<Skipped>,
     pub(crate) fault: Option<Failure>,
     pub(crate) dropped: u64,
     pub(crate) dropped_fields: Vec<Dropped>,
@@ -124,6 +123,7 @@ pub(crate) struct Run {
     kept: Mutex<HashSet<String>>,
     pub(crate) claims: Claims,
     failed: Mutex<Failed>,
+    skipped: Mutex<BTreeSet<Skipped>>,
     dropped_fields: Mutex<DroppedFields>,
     fault: Mutex<Option<Failure>>,
     pub(crate) waited: Mutex<Option<Shortfall>>,
@@ -155,6 +155,7 @@ impl Run {
             kept: Mutex::default(),
             claims: Claims::default(),
             failed: Mutex::default(),
+            skipped: Mutex::default(),
             dropped_fields: Mutex::default(),
             fault: Mutex::default(),
             waited: Mutex::default(),
@@ -205,10 +206,7 @@ impl Run {
     pub(crate) fn fail(&self, path: String, reason: String) {
         let mut failed = locked(&self.failed);
         failed.count = failed.count.saturating_add(1);
-        failed.kept.insert(Skipped { path, reason });
-        if failed.kept.len() > MOST_FAILED {
-            failed.kept.pop_last();
-        }
+        remember(&mut failed.kept, Skipped { path, reason });
     }
 
     pub(crate) fn stop(&self, failure: Failure) {
@@ -222,13 +220,27 @@ impl Run {
     pub(crate) fn ended(&self) -> Ended {
         let DroppedFields { count, firsts } = std::mem::take(&mut *locked(&self.dropped_fields));
         let dropped_fields = firsts.into_iter().map(|(path, held)| Dropped { path, field: held.field }).collect();
+        let skipped = std::mem::take(&mut *locked(&self.skipped)).into_iter().collect();
         Ended {
             failed: std::mem::take(&mut *locked(&self.failed)),
+            skipped,
             fault: locked(&self.fault).take(),
             dropped: count,
             dropped_fields,
         }
     }
+}
+
+fn remember(kept: &mut BTreeSet<Skipped>, skipped: Skipped) {
+    kept.insert(skipped);
+    if kept.len() > MOST_NAMED {
+        kept.pop_last();
+    }
+}
+
+pub(crate) fn skip(run: &Run, path: String, reason: String) {
+    run.counts.skipped.fetch_add(1, Ordering::Relaxed);
+    remember(&mut locked(&run.skipped), Skipped { path, reason });
 }
 
 pub(crate) fn note_fields(run: &Run, path: &str, line: u64, count: u64, field: Option<&str>) {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_engine::call::{Call, Reading, Syncing, View, Wait};
-use sift_engine::config::{Origin, Remote};
+use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Described, Documents, Missed, Reply, SyncPhase, Synced};
@@ -15,7 +15,7 @@ use crate::rig::{Rig, Tested, answered, listed, places, read, searching, settled
 const ADDRESS: &str = "127.0.0.1:9";
 
 fn remote() -> Remote {
-    Remote { address: ADDRESS.to_owned(), token: "peer".to_owned(), collection: "shared".to_owned() }
+    Remote { address: ADDRESS.to_owned(), token: Secret::new("peer"), collection: "shared".to_owned() }
 }
 
 fn teamed(far: Arc<Scripted>) -> Result<(Rig, Engine), Box<dyn std::error::Error>> {

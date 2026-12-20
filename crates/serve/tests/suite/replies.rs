@@ -7,7 +7,7 @@ use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatu
 use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_serve::wire::printed::shown;
-use sift_sync::report::{Dropped, Skipped};
+use sift_sync::report::{Dropped, Loss, Skipped};
 
 use crate::far::{path_of, read_call, searching, sync_call, through};
 use crate::rig::{Hosted, Tested};
@@ -55,10 +55,13 @@ fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
         removed: 3,
         unchanged: 4,
         skipped: 5,
+        skipped_files: vec![skipped("c.bin")],
         passages: 6,
         encoded: 7,
         failed: vec![skipped("a.bin"), skipped("b.bin")],
         failures: 2,
+        lost: vec![Loss { path: "seg/1.text".to_owned(), reason: "is damaged".to_owned() }],
+        losses: 1,
         dropped: 7,
         dropped_fields: vec![Dropped { path: "a.jsonl".to_owned(), field: "gone".to_owned() }],
         fault: fault.map(str::to_owned),
@@ -197,6 +200,9 @@ fn a_sync_report_with_no_failures_omits_the_count_and_the_skipped_list() -> Test
     let printed = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![quiet])))?;
     assert_eq!(printed.pointer("/synced/0/failures"), None);
     assert_eq!(printed.pointer("/synced/0/failed"), None);
+    assert_eq!(printed.pointer("/synced/0/skipped_files/0/path"), Some(&json!("c.bin")));
+    assert_eq!(printed.pointer("/synced/0/lost/0/path"), Some(&json!("seg/1.text")));
+    assert_eq!(printed.pointer("/synced/0/losses"), Some(&json!(1)));
     let hosted = Hosted::new()?;
     let (status, body) = hosted.value("/v1/sync", "{\"collections\": [\"alpha\"]}")?;
     assert_eq!(status, 200);

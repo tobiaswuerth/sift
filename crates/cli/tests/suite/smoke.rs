@@ -44,6 +44,20 @@ fn a_folder_is_added_synced_searched_read_counted_and_removed() -> Tested {
 }
 
 #[test]
+fn a_search_of_a_collection_not_yet_synced_says_it_holds_nothing_yet() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    let before = json(&sift(&kit.home, &["search", "amber"])?)?;
+    assert_eq!(hits(&before), Vec::<String>::new());
+    assert_eq!(at(&before, "/partial"), json!("notes holds nothing yet: sync fills it"));
+    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let after = json(&sift(&kit.home, &["search", "amber"])?)?;
+    assert_eq!(at(&after, "/partial"), json!(null));
+    assert!(hits(&after).iter().any(|at| at.contains("harbor.md")), "{after}");
+    Ok(())
+}
+
+#[test]
 fn a_command_that_cannot_run_says_why_and_exits_with_one() -> Tested {
     let kit = sandbox()?;
     let (home, notes) = (&kit.home, text(&kit.notes));

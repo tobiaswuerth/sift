@@ -1,4 +1,4 @@
-use sift_engine::config::{Origin, Remote};
+use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::reply::{Documents, Missed, Reply};
 use sift_search::answer::Lines;
 
@@ -13,7 +13,7 @@ fn remote_read(answered: Lines, size: usize) -> Result<Documents, Box<dyn std::e
     let rig = Rig::new()?;
     rig.configure(|config| {
         let remote =
-            Remote { address: "127.0.0.1:9".to_owned(), token: "peer".to_owned(), collection: "shared".to_owned() };
+            Remote { address: "127.0.0.1:9".to_owned(), token: Secret::new("peer"), collection: "shared".to_owned() };
         config.collections.insert("team".to_owned(), Origin::Remote(remote));
     })?;
     let far = Scripted::new(move |_, _| {

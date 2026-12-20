@@ -128,6 +128,13 @@ fn files_of_unknown_formats_are_counted_as_skipped() -> Tested {
     kit.tree.put("skip.bin", "not read");
     let report = kit.sync()?;
     assert_eq!((report.added, report.skipped), (1, 1));
+    assert_eq!(
+        report.skipped_files,
+        [Skipped {
+            path: "skip.bin".to_owned(),
+            reason: "is not a format sift reads: convert it to Markdown, text or JSON Lines".to_owned()
+        }]
+    );
     Ok(())
 }
 

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Moment};
 use sift_engine::call::Wait;
-use sift_engine::config::{Config, Origin, Remote, WorkerAt};
+use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, stored_source};
 use sift_store::lock::Lock;
@@ -18,7 +18,7 @@ fn full() -> Result<Config, Fault> {
         ranker: Some(PathBuf::from("models/ranker")),
         ranker_worker: Some(WorkerAt::parse("rank-tok@127.0.0.1:4001")?),
         listen: Some("0.0.0.0:7000".to_owned()),
-        token: Some("door-token".to_owned()),
+        token: Some(Secret::new("door-token")),
         runtime: Some(PathBuf::from("runtime")),
         device: Some(sift_encode::worker::WorkerDevice::Cpu),
         ..Config::default()
@@ -28,7 +28,7 @@ fn full() -> Result<Config, Fault> {
         "team".to_owned(),
         Origin::Remote(Remote {
             address: "127.0.0.1:9".to_owned(),
-            token: "peer".to_owned(),
+            token: Secret::new("peer"),
             collection: "shared".to_owned(),
         }),
     );
@@ -122,7 +122,7 @@ fn a_remote_without_a_collection_names_the_collection_after_itself() -> Tested {
     let rig = Rig::new()?;
     rig.home.put(CONFIG, br#"{"collections": {"team": {"remote": "h:1", "token": "t"}}}"#)?;
     let origin = rig.home.read()?.collections.remove("team").ok_or("an origin")?;
-    let wanted = Remote { address: "h:1".to_owned(), token: "t".to_owned(), collection: "team".to_owned() };
+    let wanted = Remote { address: "h:1".to_owned(), token: Secret::new("t"), collection: "team".to_owned() };
     assert_eq!(origin, Origin::Remote(wanted));
     Ok(())
 }
@@ -187,11 +187,11 @@ fn a_store_cannot_be_erased_by_a_name_that_names_no_collection() -> Tested {
 fn a_change_reads_edits_and_writes_the_configuration_and_returns_what_the_edit_gives() -> Tested {
     let rig = Rig::new()?;
     let count = rig.home.change(|config| {
-        config.token = Some("t".to_owned());
+        config.token = Some(Secret::new("t"));
         Ok(config.collections.len())
     })?;
     assert_eq!(count, 0);
-    assert_eq!(rig.home.read()?.token, Some("t".to_owned()));
+    assert_eq!(rig.home.read()?.token, Some(Secret::new("t")));
     Ok(())
 }
 

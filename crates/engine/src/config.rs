@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use sift_encode::worker::WorkerDevice;
@@ -6,11 +7,39 @@ use sift_encode::worker::WorkerDevice;
 use crate::fault::Fault;
 
 const MOST_NAME: usize = 64;
+const MASKED: &str = "redacted";
+
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Secret(String);
+
+impl Secret {
+    #[must_use]
+    pub fn new(text: impl Into<String>) -> Self {
+        Self(text.into())
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for Secret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(MASKED)
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(MASKED)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Remote {
     pub address: String,
-    pub token: String,
+    pub token: Secret,
     pub collection: String,
 }
 
@@ -32,7 +61,7 @@ impl Origin {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkerAt {
-    pub token: String,
+    pub token: Secret,
     pub address: String,
 }
 
@@ -40,7 +69,7 @@ impl WorkerAt {
     pub fn parse(written: &str) -> Result<Self, Fault> {
         match written.split_once('@') {
             Some((token, address)) if !token.is_empty() && !address.is_empty() => {
-                Ok(Self { token: token.to_owned(), address: address.to_owned() })
+                Ok(Self { token: Secret::new(token), address: address.to_owned() })
             }
             _ => Err(Fault::Refused(format!("`{written}` names no worker: write it as token@host:port"))),
         }
@@ -48,7 +77,7 @@ impl WorkerAt {
 
     #[must_use]
     pub fn written(&self) -> String {
-        format!("{}@{}", self.token, self.address)
+        format!("{}@{}", self.token.as_str(), self.address)
     }
 }
 
@@ -59,7 +88,7 @@ pub struct Config {
     pub ranker: Option<PathBuf>,
     pub ranker_worker: Option<WorkerAt>,
     pub listen: Option<String>,
-    pub token: Option<String>,
+    pub token: Option<Secret>,
     pub runtime: Option<PathBuf>,
     pub device: Option<WorkerDevice>,
     pub collections: BTreeMap<String, Origin>,

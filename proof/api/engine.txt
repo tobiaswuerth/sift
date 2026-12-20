@@ -33,7 +33,7 @@ crate::config::Config.model field Option < PathBuf >
 crate::config::Config.ranker field Option < PathBuf >
 crate::config::Config.ranker_worker field Option < WorkerAt >
 crate::config::Config.runtime field Option < PathBuf >
-crate::config::Config.token field Option < String >
+crate::config::Config.token field Option < Secret >
 crate::config::Config.worker field Option < WorkerAt >
 crate::config::Config::retarget fn retarget (& mut self , name : & str , folder : & Path) -> Result < () , Fault >
 crate::config::Origin enum {Folder (PathBuf), Remote (Remote)}
@@ -41,10 +41,13 @@ crate::config::Origin::folder fn folder (& self) -> Option < & Path >
 crate::config::Remote struct
 crate::config::Remote.address field String
 crate::config::Remote.collection field String
-crate::config::Remote.token field String
+crate::config::Remote.token field Secret
+crate::config::Secret struct
+crate::config::Secret::as_str fn as_str (& self) -> & str
+crate::config::Secret::new fn new (text : impl Into < String >) -> Self
 crate::config::WorkerAt struct
 crate::config::WorkerAt.address field String
-crate::config::WorkerAt.token field String
+crate::config::WorkerAt.token field Secret
 crate::config::WorkerAt::parse fn parse (written : & str) -> Result < Self , Fault >
 crate::config::WorkerAt::written fn written (& self) -> String
 crate::config::check_name fn check_name (name : & str) -> Result < () , Fault >
@@ -52,7 +55,7 @@ crate::door mod
 crate::door::DOOR const & str
 crate::door::Door struct
 crate::door::Door.address field String
-crate::door::Door.token field String
+crate::door::Door.token field Secret
 crate::door::announce fn announce (home : & Home , door : & Door) -> Result < () , Fault >
 crate::door::found fn found (home : & Home) -> Option < Door >
 crate::door::withdraw fn withdraw (home : & Home , door : & Door) -> Result < () , Fault >
@@ -157,11 +160,14 @@ crate::reply::Synced.encoded field u64
 crate::reply::Synced.failed field Vec < Skipped >
 crate::reply::Synced.failures field u64
 crate::reply::Synced.fault field Option < String >
+crate::reply::Synced.losses field u64
+crate::reply::Synced.lost field Vec < Loss >
 crate::reply::Synced.name field String
 crate::reply::Synced.passages field u64
 crate::reply::Synced.phase field SyncPhase
 crate::reply::Synced.removed field u64
 crate::reply::Synced.skipped field u64
+crate::reply::Synced.skipped_files field Vec < Skipped >
 crate::reply::Synced.unchanged field u64
 crate::reply::Synced::failed fn failed (name : & str , reason : impl std :: fmt :: Display) -> Self
 crate::reply::Synced::faulted const fn faulted (& self) -> bool

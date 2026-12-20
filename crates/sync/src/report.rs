@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use sift_sched::chain::StageReport;
 
+pub const MOST_NAMED: usize = 100;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shortfall {
     pub free: u64,
@@ -21,6 +23,12 @@ pub struct Skipped {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Loss {
+    pub path: String,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Dropped {
     pub path: String,
     pub field: String,
@@ -33,9 +41,12 @@ pub struct Report {
     pub removed: u64,
     pub unchanged: u64,
     pub skipped: u64,
+    pub skipped_files: Vec<Skipped>,
     pub passages: u64,
     pub failed: Vec<Skipped>,
     pub failures: u64,
+    pub lost: Vec<Loss>,
+    pub losses: u64,
     pub dropped: u64,
     pub dropped_fields: Vec<Dropped>,
     pub stages: Vec<StageReport>,

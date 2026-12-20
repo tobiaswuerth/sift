@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::time::Deadline;
 use sift_encode::worker::{Program, WorkerDevice};
 use sift_engine::call::Call;
-use sift_engine::config::{Config, Origin, Remote, WorkerAt, check_name};
+use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, standing, stored_source};
@@ -111,7 +111,7 @@ fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault
             address(&remote)?;
             let collection = adding.collection.unwrap_or_else(|| name.clone());
             check_name(&collection)?;
-            Origin::Remote(Remote { address: remote, token, collection })
+            Origin::Remote(Remote { address: remote, token: Secret::new(token), collection })
         }
         _ => return Err(Fault::Refused("give a FOLDER, or --remote HOST:PORT with --token TOKEN".to_owned())),
     };
@@ -259,13 +259,17 @@ fn open(config: &mut Config, listen: Option<String>) -> Result<String, Fault> {
         Some(listen) => {
             address(&listen)?;
             config.listen = Some(listen);
-            config.token = Some(config.token.take().map_or_else(token, Ok)?);
+            let kept = match config.token.take() {
+                Some(held) => held,
+                None => Secret::new(token()?),
+            };
+            config.token = Some(kept);
         }
     }
     let next = config.listen.is_some().then_some("restart `sift serve` to open it");
     Ok(Notice::new()
         .with("listen", config.listen.as_deref())
-        .with("token", config.token.as_deref())
+        .with("token", config.token.as_ref().map(Secret::as_str))
         .with("next", next)
         .shown())
 }

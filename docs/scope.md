@@ -28,7 +28,7 @@ left out. Marks as in [README.md](README.md).
 | No change takes the store out of service or repeats valid work | A store derived under older rules, or by another model, serves until its successor is whole; a passage that did not change keeps its encoding, found again by its key | Required, partly | A change of rules is derived beside the serving state and encodings are kept by key; another model beside the serving one is not built. Encoding takes 33 hours [M 9]. Across models nothing is saved: reuse only defers re-encoding [2611.20702] |
 | Moving and copying | A collection's source can be pointed elsewhere; a store copied while no engine runs is a backup | Required, not built | Today only removing and adding again changes a source, and that erases the store |
 | A shared machine keeps its GPU | After five idle minutes the model leaves the GPU and is loaded again on the next call | Required, built; not yet exercised with a model | Decided by the owner on 2026-12-18 |
-| Knowing the state | `status`: fresh, backlog and its time, every failed or skipped file with its reason; a damaged file costs its segment, says so in `partial`, and is derived again | Required, partly | Failures are named up to 100, skipped files only counted; repair is not built |
+| Knowing the state | `status`: fresh, backlog and its time, every failed or skipped file with its reason; a damaged file costs its segment, says so in `partial`, and is derived again | Required, partly | Failures and skipped files are named up to 100 with their reasons; repair is not built |
 
 **The knowledge worker:** the person whose question the agent works on.
 

@@ -1,7 +1,7 @@
 use sift_sched::chain::StageReport;
 use sift_search::answer::{Answer, Lines};
 
-use sift_sync::report::{Dropped, Skipped};
+use sift_sync::report::{Dropped, Loss, Skipped};
 
 pub use sift_search::fields::Field;
 
@@ -48,10 +48,13 @@ pub struct Synced {
     pub removed: u64,
     pub unchanged: u64,
     pub skipped: u64,
+    pub skipped_files: Vec<Skipped>,
     pub passages: u64,
     pub encoded: u64,
     pub failed: Vec<Skipped>,
     pub failures: u64,
+    pub lost: Vec<Loss>,
+    pub losses: u64,
     pub dropped: u64,
     pub dropped_fields: Vec<Dropped>,
     pub fault: Option<String>,

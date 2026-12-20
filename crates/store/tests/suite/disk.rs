@@ -1,10 +1,11 @@
+use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
-use sift_store::disk::{Disk, SystemClock};
+use sift_store::disk::{Disk, SystemClock, checked};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io, Space};
 use sift_store::lock::Lock;
@@ -145,6 +146,16 @@ fn every_failure_says_what_happened_and_what_to_do() {
     assert_eq!(Failure::Missing(path.clone()).unusable(), Some(path.as_path()));
     assert_eq!(Failure::Late(path.clone()).unusable(), None);
     assert_eq!(Failure::Refused { path, reason: "no".to_owned() }.to_string(), "x: no");
+}
+
+#[test]
+fn a_permission_denied_write_is_told_plainly_what_happened_and_what_to_do() {
+    let path = Path::new("store/LOCK").to_owned();
+    let error = io::Error::new(io::ErrorKind::PermissionDenied, "Access is denied. (os error 5)");
+    let refused = checked::<()>(Err(error), &path);
+    assert_eq!(refused, Err(Failure::Denied(path)));
+    let said = refused.err().map_or_else(String::new, |failure| failure.to_string());
+    assert_eq!(said, "store/LOCK cannot be written: make its folder writable or give permission, then try again");
 }
 
 #[test]

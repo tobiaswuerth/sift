@@ -9,12 +9,12 @@ use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_sync::WORD_STAGES;
 use sift_sync::meaning::MEANING_STAGES;
-use sift_sync::report::{Dropped, Skipped};
+use sift_sync::report::{Dropped, Loss, Skipped};
 
 use crate::wire::bodies::{
     AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, DroppedBody, ErrorBody, FieldBody, HitBody,
-    LinesBody, OmittedBody, SkippedBody, StageBody, StatusBody, StoppingBody, SyncReportBody, SyncedBody, UnreadBody,
-    fielded, unfielded,
+    LinesBody, LostBody, OmittedBody, SkippedBody, StageBody, StatusBody, StoppingBody, SyncReportBody, SyncedBody,
+    UnreadBody, fielded, unfielded,
 };
 use crate::wire::phases::{phase, said};
 
@@ -142,8 +142,16 @@ fn state_of(synced: &Synced) -> &'static str {
     said(synced.phase).unwrap_or(SAID_DONE)
 }
 
+fn skipped_bodies(list: &[Skipped]) -> Vec<SkippedBody> {
+    list.iter().map(|each| SkippedBody { path: each.path.clone(), reason: each.reason.clone() }).collect()
+}
+
+fn skipped_entries(list: Vec<SkippedBody>) -> Vec<Skipped> {
+    list.into_iter().map(|each| Skipped { path: each.path, reason: each.reason }).collect()
+}
+
 fn reported(synced: &Synced) -> SyncReportBody {
-    let skipped = synced.failed.iter().map(|each| SkippedBody { path: each.path.clone(), reason: each.reason.clone() });
+    let lost = synced.lost.iter().map(|each| LostBody { path: each.path.clone(), reason: each.reason.clone() });
     let dropped =
         synced.dropped_fields.iter().map(|each| DroppedBody { path: each.path.clone(), field: each.field.clone() });
     SyncReportBody {
@@ -154,10 +162,13 @@ fn reported(synced: &Synced) -> SyncReportBody {
         removed: synced.removed,
         unchanged: synced.unchanged,
         skipped: synced.skipped,
+        skipped_files: if synced.skipped > 0 { skipped_bodies(&synced.skipped_files) } else { Vec::new() },
         passages: synced.passages,
         encoded: synced.encoded,
-        failed: if synced.failures > 0 { skipped.collect() } else { Vec::new() },
+        failed: if synced.failures > 0 { skipped_bodies(&synced.failed) } else { Vec::new() },
         failures: synced.failures,
+        lost: if synced.losses > 0 { lost.collect() } else { Vec::new() },
+        losses: synced.losses,
         dropped: synced.dropped,
         dropped_fields: dropped.collect(),
         fault: synced.fault.clone(),
@@ -175,10 +186,13 @@ fn synced(body: SyncReportBody) -> Synced {
         removed: body.removed,
         unchanged: body.unchanged,
         skipped: body.skipped,
+        skipped_files: skipped_entries(body.skipped_files),
         passages: body.passages,
         encoded: body.encoded,
-        failed: body.failed.into_iter().map(|each| Skipped { path: each.path, reason: each.reason }).collect(),
+        failed: skipped_entries(body.failed),
         failures: body.failures,
+        lost: body.lost.into_iter().map(|each| Loss { path: each.path, reason: each.reason }).collect(),
+        losses: body.losses,
         dropped: body.dropped,
         dropped_fields: body
             .dropped_fields

@@ -88,3 +88,25 @@ fn a_sync_counts_every_failure_and_lists_the_first_hundred_by_path() -> Tested {
     assert_eq!(at(&synced, "/synced/0/added"), json!(2));
     Ok(())
 }
+
+#[test]
+fn a_sync_counts_every_skipped_file_and_lists_the_first_hundred_with_reasons() -> Tested {
+    let kit = sandbox()?;
+    fs::create_dir_all(kit.notes.join("skip"))?;
+    for number in 0..120 {
+        fs::write(kit.notes.join(format!("skip/s{number:03}.bin")), "not read")?;
+    }
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    assert_eq!(at(&synced, "/synced/0/skipped"), json!(120));
+    let skipped = at(&synced, "/synced/0/skipped_files");
+    let listed = skipped.as_array().ok_or("a list of skipped files")?;
+    assert_eq!(listed.len(), 100);
+    assert_eq!(at(&skipped, "/0/path"), json!("skip/s000.bin"));
+    assert_eq!(at(&skipped, "/99/path"), json!("skip/s099.bin"));
+    let reason = at(&skipped, "/0/reason").as_str().ok_or("a reason")?.to_owned();
+    assert!(reason.contains("is not a format sift reads"), "{reason}");
+    let shown = json(&sift(&kit.home, &["status"])?)?;
+    assert_eq!(at(&shown, "/collections/0/last_sync/skipped_files/0/path"), json!("skip/s000.bin"));
+    Ok(())
+}

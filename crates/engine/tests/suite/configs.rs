@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use sift_engine::config::{Origin, Remote, WorkerAt, check_name};
+use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
+use sift_engine::door::Door;
 use sift_engine::fault::Fault;
 
 use crate::rig::Tested;
@@ -66,9 +67,38 @@ fn a_folder_origin_names_its_folder_and_a_remote_origin_none() {
     let folder = Origin::Folder(PathBuf::from("notes-folder"));
     let remote = Origin::Remote(Remote {
         address: "127.0.0.1:1".to_owned(),
-        token: "t".to_owned(),
+        token: Secret::new("t"),
         collection: "shared".to_owned(),
     });
     assert_eq!(folder.folder(), Some(Path::new("notes-folder")));
     assert_eq!(remote.folder(), None);
+}
+
+#[test]
+fn no_printed_form_of_a_configuration_holds_a_token() -> Tested {
+    let secret = "a-secret-token-text";
+    let remote =
+        Remote { address: "127.0.0.1:9".to_owned(), token: Secret::new(secret), collection: "shared".to_owned() };
+    let worker = WorkerAt::parse(&format!("{secret}@127.0.0.1:4000"))?;
+    let door = Door { address: "127.0.0.1:7000".to_owned(), token: Secret::new(secret) };
+    let mut config = Config {
+        worker: Some(worker.clone()),
+        ranker_worker: Some(worker.clone()),
+        token: Some(Secret::new(secret)),
+        ..Config::default()
+    };
+    config.collections.insert("team".to_owned(), Origin::Remote(remote.clone()));
+    let printed = [
+        format!("{remote:?}"),
+        format!("{worker:?}"),
+        format!("{door:?}"),
+        format!("{config:?}"),
+        Secret::new(secret).to_string(),
+        format!("{:?}", Secret::new(secret)),
+    ];
+    for shown in printed {
+        assert!(!shown.contains(secret), "{shown}");
+        assert!(shown.contains("redacted"), "{shown}");
+    }
+    Ok(())
 }

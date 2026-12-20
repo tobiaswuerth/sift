@@ -2,7 +2,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use sift_engine::config::{Origin, Remote};
+use sift_engine::config::{Origin, Remote, Secret};
 use sift_serve::client::Caller;
 use sift_serve::mcp::serve;
 use sift_testkit::wire::{Fixed, Route, Shared};
@@ -366,7 +366,7 @@ fn a_seventeenth_call_in_flight_is_refused_at_once_while_the_sixteen_before_it_a
     let slow = Fixed::slow(routes, SLOW)?;
     let rig = Rig::new()?;
     let mut config = rig.notes()?;
-    let remote = Remote { address: slow.address, token: "t".to_owned(), collection: "docs".to_owned() };
+    let remote = Remote { address: slow.address, token: Secret::new("t"), collection: "docs".to_owned() };
     config.collections.insert("far".to_owned(), Origin::Remote(remote));
     rig.home.write(&config)?;
     let engines = Engines::new();

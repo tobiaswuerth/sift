@@ -1,9 +1,10 @@
+use sift_engine::config::Secret;
 use sift_engine::door::{DOOR, Door, announce, found, withdraw};
 
 use crate::rig::{Rig, Tested};
 
 fn door(token: &str) -> Door {
-    Door { address: "127.0.0.1:7000".to_owned(), token: token.to_owned() }
+    Door { address: "127.0.0.1:7000".to_owned(), token: Secret::new(token) }
 }
 
 #[test]

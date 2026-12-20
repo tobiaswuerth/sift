@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sift_encode::worker::WorkerDevice;
 
-use crate::config::{Config, Origin, Remote, WorkerAt, check_name};
+use crate::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
 use crate::fault::Fault;
 
 #[derive(Default, Deserialize, Serialize)]
@@ -65,7 +65,7 @@ fn origin(name: &str, file: OriginFile) -> Result<Origin, Fault> {
             .ok_or_else(|| Fault::Refused(format!("{at} lacks `{key}`: give folder, or remote and token")))
     };
     let address = wanted(file.remote, "remote")?;
-    let token = wanted(file.token, "token")?;
+    let token = Secret::new(wanted(file.token, "token")?);
     let collection = filled(file.collection, "collection")?.unwrap_or_else(|| name.to_owned());
     check_name(&collection)?;
     Ok(Origin::Remote(Remote { address, token, collection }))
@@ -95,7 +95,7 @@ pub(crate) fn parsed(bytes: &[u8]) -> Result<Config, Fault> {
         ranker: filled(file.ranker, "ranker")?.map(PathBuf::from),
         ranker_worker: filled(file.ranker_worker, "ranker_worker")?.as_deref().map(WorkerAt::parse).transpose()?,
         listen: filled(file.listen, "listen")?,
-        token: filled(file.token, "token")?,
+        token: filled(file.token, "token")?.map(Secret::new),
         runtime: filled(file.runtime, "runtime")?.map(PathBuf::from),
         device: device(filled(file.device, "device")?)?,
         collections,
@@ -109,7 +109,7 @@ fn written(origin: &Origin) -> OriginFile {
         }
         Origin::Remote(remote) => OriginFile {
             remote: Some(remote.address.clone()),
-            token: Some(remote.token.clone()),
+            token: Some(remote.token.as_str().to_owned()),
             collection: Some(remote.collection.clone()),
             ..OriginFile::default()
         },
@@ -123,7 +123,7 @@ pub(crate) fn printed(config: &Config) -> Vec<u8> {
         ranker: config.ranker.as_ref().map(|ranker| ranker.to_string_lossy().into_owned()),
         ranker_worker: config.ranker_worker.as_ref().map(WorkerAt::written),
         listen: config.listen.clone(),
-        token: config.token.clone(),
+        token: config.token.as_ref().map(|token| token.as_str().to_owned()),
         runtime: config.runtime.as_ref().map(|runtime| runtime.to_string_lossy().into_owned()),
         device: config.device.map(|device| device.written().to_owned()),
         collections: config.collections.iter().map(|(name, origin)| (name.clone(), written(origin))).collect(),

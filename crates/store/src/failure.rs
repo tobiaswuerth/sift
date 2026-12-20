@@ -8,6 +8,7 @@ pub enum Failure {
     Owned(PathBuf),
     Late(PathBuf),
     Damaged(PathBuf),
+    Denied(PathBuf),
     Refused { path: PathBuf, reason: String },
 }
 
@@ -23,6 +24,13 @@ impl fmt::Display for Failure {
             Self::Damaged(path) => {
                 let advice = "the next sync derives what it held anew, as a store holds derived data only";
                 write!(formatter, "{} is damaged: {advice}", path.display())
+            }
+            Self::Denied(path) => {
+                write!(
+                    formatter,
+                    "{} cannot be written: make its folder writable or give permission, then try again",
+                    path.display()
+                )
             }
             Self::Refused { path, reason } => write!(formatter, "{}: {reason}", path.display()),
         }
