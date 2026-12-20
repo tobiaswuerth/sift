@@ -55,9 +55,10 @@ pub struct Manifest {
     pub lacking: bool,
 }
 
-pub const FORMAT: u64 = 5;
+pub const FORMAT: u64 = 6;
 pub const PRIOR: u64 = FORMAT - 1;
 pub const OLDER: u64 = PRIOR - 1;
+pub const OLDEST: u64 = OLDER - 1;
 
 fn imprint(writer: &mut Writer, imprint: Imprint) {
     writer.number(imprint.length);
@@ -88,7 +89,7 @@ fn segment(writer: &mut Writer, segment: &Segment, format: u64) {
         imprint(writer, part.imprint);
     }
     writer.number(segment.rules);
-    if format >= FORMAT {
+    if format >= PRIOR {
         writer.number(wide(segment.converts.len()));
         for conversion in &segment.converts {
             writer.text(&conversion.name);
@@ -111,7 +112,7 @@ fn segmented(reader: &mut Reader<'_>, format: u64) -> Result<Segment, Damaged> {
     }
     let rules = reader.number()?;
     let mut converts = Vec::new();
-    if format >= FORMAT {
+    if format >= PRIOR {
         for _ in 0..reader.number()? {
             converts.push(Conversion { name: reader.text()?.to_owned(), version: reader.number()? });
         }
@@ -152,7 +153,8 @@ impl Manifest {
         let format = if body.first() == Some(&0) { reader.byte().and_then(|_| reader.number())? } else { 0 };
         let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
         let head = Self { number, source, next, format, ..Self::default() };
-        if format == FORMAT || format == PRIOR || format == OLDER { head.filled(&mut reader) } else { Ok(head) }
+        let known = (OLDEST..=FORMAT).contains(&format);
+        if known { head.filled(&mut reader) } else { Ok(head) }
     }
 
     fn filled(self, reader: &mut Reader<'_>) -> Result<Self, Damaged> {

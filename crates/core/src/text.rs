@@ -1,4 +1,5 @@
 use crate::num::{at, thin};
+use crate::place::Place;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -44,11 +45,12 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Block {
     pub kind: Kind,
     pub first_line: u32,
     pub last_line: u32,
+    pub place: Option<Place>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

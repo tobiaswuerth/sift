@@ -66,11 +66,11 @@ pub(crate) fn checked(
 
 fn held(io: Io<'_>, part: &Part, phrases: &[Vec<String>], row: u32) -> Result<bool, Failure> {
     let texts = &part.opened.texts;
-    let Some(place) = part.opened.rows.place(io, row)? else { return Ok(false) };
-    let words = sequence(&texts.passage(io, place)?.join("\n"));
+    let Some(span) = part.opened.rows.span(io, row)? else { return Ok(false) };
+    let words = sequence(&texts.passage(io, span)?.join("\n"));
     if phrases.iter().all(|phrase| holds(&words, phrase)) {
         return Ok(true);
     }
-    let headed = sequence(&texts.under(io, place.content, place.first_line)?.join(" "));
+    let headed = sequence(&texts.under(io, span.content, span.first_line)?.join(" "));
     Ok(phrases.iter().all(|phrase| holds(&words, phrase) || holds(&headed, phrase)))
 }

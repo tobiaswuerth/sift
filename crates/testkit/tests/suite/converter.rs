@@ -19,7 +19,7 @@ fn the_fake_converter_knows_its_kinds_and_answers_blocks_or_refusals() -> Tested
     fake.changing("aa", 3);
     assert_eq!(fake.kind("x.aa").map(|kind| kind.version), Some(3));
     let blocks = fake.convert("x.aa", b"hello".to_vec()).map_err(|fault| fault.to_string())?;
-    assert_eq!(blocks, [Piece { kind: Kind::Paragraph, text: "hello".to_owned() }]);
+    assert_eq!(blocks, [Piece { kind: Kind::Paragraph, text: "hello".to_owned(), place: None }]);
     assert_eq!(fake.calls(), ["x.aa"]);
     fake.behaving(Trouble::Fails("no".to_owned()));
     assert_eq!(fake.convert("x.aa", Vec::new()).err(), Some(ConvertFault::Refused("no".to_owned())));

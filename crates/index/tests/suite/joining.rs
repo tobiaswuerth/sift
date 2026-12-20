@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use sift_core::rows::RowSet;
 use sift_index::merge::{Merged, merged};
-use sift_index::rows::{Place, Rows};
+use sift_index::rows::{Rows, Span};
 use sift_index::snapshot::Part;
 use sift_index::texts::Texts;
 use sift_store::manifest::{lex_name, text_name};
@@ -51,8 +51,8 @@ fn every_row_text_and_key_of_a_part_is_found_again_in_the_merge_where_it_was_mov
     for ((part, offset), kept) in parts.iter().zip(offsets(&parts)).zip(&held.done.kept) {
         for (row, keyed) in (0..).zip(part.opened.rows.keyed(io, 0..part.opened.rows.count())?) {
             let row_now = kept.row(row).ok_or("row")?;
-            let place = Place { content: keyed.place.content.saturating_add(offset), ..keyed.place };
-            assert_eq!(held.rows.place(io, row_now)?, Some(place), "row {row}");
+            let span = Span { content: keyed.span.content.saturating_add(offset), ..keyed.span };
+            assert_eq!(held.rows.span(io, row_now)?, Some(span), "row {row}");
             assert_eq!(held.rows.keys().find(io, &keyed.key)?, Some(row_now), "key of row {row}");
             moved = moved.saturating_add(1);
         }

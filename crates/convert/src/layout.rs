@@ -4,8 +4,11 @@ use sift_proto::block::Piece;
 
 #[must_use]
 pub(crate) fn pieces(converted: &Converted) -> Vec<Piece> {
-    let block =
-        |block: &Block| Piece { kind: block.kind, text: converted.span(block.first_line, block.last_line).to_owned() };
+    let block = |block: &Block| Piece {
+        kind: block.kind,
+        text: converted.span(block.first_line, block.last_line).to_owned(),
+        place: block.place.clone(),
+    };
     converted.blocks().iter().map(block).collect()
 }
 
@@ -24,7 +27,7 @@ pub fn converted(blocks: &[Piece]) -> Converted {
             line = line.saturating_add(1);
         }
         let last = line.saturating_add(thin(body.matches('\n').count()));
-        spans.push(Block { kind: piece.kind, first_line: line, last_line: last });
+        spans.push(Block { kind: piece.kind, first_line: line, last_line: last, place: piece.place.clone() });
         text.push_str(body);
         line = last.saturating_add(1);
     }

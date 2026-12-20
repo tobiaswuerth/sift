@@ -51,13 +51,23 @@ crate::passages mod
 crate::passages::Passage struct
 crate::passages::Passage.end field u32
 crate::passages::Passage.first_line field u32
+crate::passages::Passage.first_place field Option < Place >
 crate::passages::Passage.last_line field u32
+crate::passages::Passage.last_place field Option < Place >
 crate::passages::Passage.start field u32
 crate::passages::Policy struct
 crate::passages::Policy::STANDARD const Self
 crate::passages::Policy::new fn new (target : u32 , most : u32) -> Option < Self >
 crate::passages::Policy::target const fn target (self) -> u32
 crate::passages::cut fn cut (converted : & Converted , policy : Policy) -> Vec < Passage >
+crate::place mod
+crate::place::Place enum {Page (u32), Slide (u32), Sheet (String)}
+crate::place::Place::kind const fn kind (& self) -> PlaceKind
+crate::place::Place::label fn label (& self) -> String
+crate::place::Place::number const fn number (& self) -> Option < u32 >
+crate::place::PlaceKind enum {Page, Slide, Sheet}
+crate::place::read fn read (reader : & mut Reader < '_ >) -> Result < Option < Place > , Damaged >
+crate::place::write fn write (writer : & mut Writer , place : Option < & Place >)
 crate::query mod
 crate::query::MOST_TERMS const usize
 crate::query::Query struct
@@ -94,6 +104,7 @@ crate::text::Block struct
 crate::text::Block.first_line field u32
 crate::text::Block.kind field Kind
 crate::text::Block.last_line field u32
+crate::text::Block.place field Option < Place >
 crate::text::Converted struct
 crate::text::Converted::blocked fn blocked (mut self , blocks : Vec < Block >) -> Self
 crate::text::Converted::blocks fn blocks (& self) -> & [Block]

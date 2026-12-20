@@ -7,7 +7,7 @@ use crate::answer::{Answer, Form, Hit, LATE, Request};
 use crate::fields::chosen;
 use crate::gather::{Asked, Pinned};
 use crate::late::timely;
-use crate::spans::{Span, Turned};
+use crate::spans::{Matched, Turned};
 
 const MOST_COPIES: usize = 10;
 
@@ -67,7 +67,7 @@ fn glimpse(
     let (read, headed) = (timely(lines)?, timely(texts.under(io, span.content, span.first_line))?);
     let listed = timely(shown_fields(span, io, names))?;
     let whole = !asked.late() && read.whole && headed.whole && listed.whole;
-    let (text, under) = (read.value.join("\n"), headed.value.join(" > "));
+    let (text, under) = (read.value.join("\n"), headed_under(span.first_place.as_ref(), &headed.value));
     let hit = Hit {
         at: place.at,
         under,
@@ -79,7 +79,17 @@ fn glimpse(
     Ok(Glimpse { hit, whole })
 }
 
-fn shown_fields(span: &Span<'_>, io: Io<'_>, names: &[String]) -> Result<Vec<FieldValue>, Failure> {
+fn headed_under(place: Option<&sift_core::place::Place>, headings: &[String]) -> String {
+    let label = place.map(sift_core::place::Place::label);
+    let headings = headings.join(" > ");
+    match (label, headings.is_empty()) {
+        (Some(label), true) => label,
+        (Some(label), false) => format!("{label} > {headings}"),
+        (None, _) => headings,
+    }
+}
+
+fn shown_fields(span: &Matched<'_>, io: Io<'_>, names: &[String]) -> Result<Vec<FieldValue>, Failure> {
     let texts = &span.part.opened.texts;
     let content = if names.is_empty() { None } else { texts.content(io, span.content)? };
     Ok(content.map(|content| texts.fields(io, &content)).transpose()?.map_or_else(Vec::new, |held| chosen(held, names)))

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use sift_core::wire::Writer;
 use sift_index::lex::{Row, Weighted};
-use sift_index::rows::Place;
+use sift_index::rows::{Span, Touched};
 use sift_index::words::InRange;
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
@@ -18,13 +18,14 @@ pub(crate) fn key(number: u32) -> [u8; 16] {
 
 pub(crate) fn row(content: u32, line: u32, number: u32, terms: &[(&str, u8)]) -> Row {
     Row {
-        place: Place {
+        span: Span {
             content,
             first_line: line,
             last_line: line.saturating_add(1),
             from: line % 7,
             to: line.saturating_mul(2),
         },
+        touched: Touched::default(),
         key: key(number),
         terms: terms.iter().map(|(text, impact)| Weighted { text: (*text).to_owned(), impact: *impact }).collect(),
     }
@@ -51,8 +52,8 @@ fn a_word_index_lists_its_rows_and_terms() -> Tested {
     rig.lexed("one.lex", rows())?;
     let (table, words) = rig.opened("one.lex")?;
     assert_eq!(table.count(), 303);
-    assert_eq!(table.place(io, 1)?, Some(Place { content: 0, first_line: 3, last_line: 4, from: 3, to: 6 }));
-    assert_eq!(table.place(io, 303)?, None);
+    assert_eq!(table.span(io, 1)?, Some(Span { content: 0, first_line: 3, last_line: 4, from: 3, to: 6 }));
+    assert_eq!(table.span(io, 303)?, None);
     let spans: Vec<_> = [0, 1, 3, 9].into_iter().map(|content| table.rows_of(io, content)).collect::<Result<_, _>>()?;
     assert_eq!(spans, [0..2, 2..3, 103..203, 303..303]);
     let held = |word| words.held(io, word);

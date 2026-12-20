@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use sift_core::num::thin;
+use sift_core::place::Place;
 use sift_core::time::Deadline;
 use sift_core::wire::Writer;
 use sift_store::container::{Imprint, Packer};
@@ -9,8 +10,8 @@ use sift_store::files::Draft;
 use sift_store::spool::Spool;
 
 use crate::column_write::ColumnSections;
-use crate::rows::Place;
 pub use crate::rows::RANGE;
+use crate::rows::{PLACE_LIST, PLACE_ROWS, Span, Touched, encode_places};
 use crate::sorted::{KEYS, Ordered};
 use crate::terms::{BlockHead, TERMS_BLOCK, Term, enter, write_head};
 
@@ -23,7 +24,8 @@ pub struct Weighted {
 }
 
 pub struct Row {
-    pub place: Place,
+    pub span: Span,
+    pub touched: Touched,
     pub key: [u8; 16],
     pub terms: Vec<Weighted>,
 }
@@ -32,7 +34,7 @@ pub fn write_lex(mut writer: LexWriter<'_>, rows: Vec<Row>) -> Result<Imprint, F
     let mut lists: HashMap<String, Vec<(u32, u8)>> = HashMap::new();
     let mut keys = Vec::with_capacity(rows.len());
     for (number, row) in rows.into_iter().enumerate() {
-        writer.row(&row.place, &row.key)?;
+        writer.row(&row.span, &row.touched, &row.key)?;
         keys.push((row.key, thin(number)));
         for term in row.terms {
             lists.entry(term.text).or_default().push((thin(number), term.impact));
@@ -73,6 +75,9 @@ pub struct LexWriter<'a> {
     packer: Packer,
     heads: Spool<'a>,
     terms: Spool<'a>,
+    place_rows: Spool<'a>,
+    places: HashMap<Place, u32>,
+    listed: Vec<Place>,
     columns: Option<ColumnSections<'a>>,
     deadline: Deadline,
     rows: u32,
@@ -87,13 +92,13 @@ pub struct LexWriter<'a> {
 }
 
 impl<'a> LexWriter<'a> {
-    pub fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 2], deadline: Deadline) -> Result<Self, Failure> {
+    pub fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 3], deadline: Deadline) -> Result<Self, Failure> {
         Self::opened(draft, spools, None, deadline)
     }
 
     pub(crate) fn begin_columns(
         draft: Box<dyn Draft>,
-        spools: [Spool<'a>; 2],
+        spools: [Spool<'a>; 3],
         columns: ColumnSections<'a>,
         deadline: Deadline,
     ) -> Result<Self, Failure> {
@@ -102,16 +107,19 @@ impl<'a> LexWriter<'a> {
 
     fn opened(
         draft: Box<dyn Draft>,
-        spools: [Spool<'a>; 2],
+        spools: [Spool<'a>; 3],
         columns: Option<ColumnSections<'a>>,
         deadline: Deadline,
     ) -> Result<Self, Failure> {
         let packer = Packer::begin(draft, "rows")?;
-        let [heads, terms] = spools;
+        let [heads, terms, place_rows] = spools;
         Ok(Self {
             packer,
             heads,
             terms,
+            place_rows,
+            places: HashMap::new(),
+            listed: Vec::new(),
             columns,
             deadline,
             rows: 0,
@@ -126,12 +134,20 @@ impl<'a> LexWriter<'a> {
         })
     }
 
-    pub fn row(&mut self, place: &Place, key: &[u8; 16]) -> Result<(), Failure> {
+    pub fn row(&mut self, span: &Span, touched: &Touched, key: &[u8; 16]) -> Result<(), Failure> {
         if self.rows.is_multiple_of(RANGE) {
-            self.firsts.raw(&place.content.to_le_bytes());
+            self.firsts.raw(&span.content.to_le_bytes());
         }
         self.rows = self.rows.saturating_add(1);
-        self.packer.write(&place.encoded())?;
+        self.packer.write(&span.encoded())?;
+        let first = place_id(&mut self.listed, &mut self.places, touched.first.as_ref());
+        let last = place_id(&mut self.listed, &mut self.places, touched.last.as_ref());
+        let mut bytes = [0_u8; 8];
+        let pair = [first, last];
+        for (slot, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(pair) {
+            *slot = number.to_le_bytes();
+        }
+        self.place_rows.append(&bytes)?;
         self.packer.write(key)
     }
 
@@ -226,9 +242,26 @@ impl<'a> LexWriter<'a> {
             self.packer.section(tag)?;
             self.packer.write(&bytes)?;
         }
+        if !self.listed.is_empty() {
+            self.packer.section(PLACE_LIST)?;
+            self.packer.write(&encode_places(&self.listed))?;
+            self.packer.section(PLACE_ROWS)?;
+            self.place_rows.pour(&mut self.packer, self.deadline)?;
+        }
         let mut counts = Writer::default();
         counts.number(u64::from(self.rows));
         counts.number(self.count);
         Ordered::begin(self.packer, KEYS, self.rows, counts.finish())
     }
+}
+
+fn place_id(listed: &mut Vec<Place>, index: &mut HashMap<Place, u32>, place: Option<&Place>) -> u32 {
+    let Some(place) = place else { return 0 };
+    if let Some(number) = index.get(place) {
+        return *number;
+    }
+    let number = thin(listed.len().saturating_add(1));
+    listed.push(place.clone());
+    index.insert(place.clone(), number);
+    number
 }

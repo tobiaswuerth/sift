@@ -11,14 +11,15 @@ c5428efcf7b661bd4ede10709fcccc37 src/clock.rs::until
 bd55514e44d47b29da2ea45cf14bfa63 src/converter.rs::ConverterFake::behaving
 f501387d07e0743d316325a5ba39b662 src/converter.rs::ConverterFake::calls
 632151a4cf1ee3e4d44407e3e68415c1 src/converter.rs::ConverterFake::changing
-dd4d8a02b65f874509e3f47a177d4b5c src/converter.rs::ConverterFake::convert
+bdc2503d633a79524a538fe589568630 src/converter.rs::ConverterFake::convert
 84c0c80bda1380ee4f9e5e4f378c04d4 src/converter.rs::ConverterFake::default
 f921ab443ad8f8e1b9d592c68bfa8034 src/converter.rs::ConverterFake::entered
 51a0f678f267f65100ec03b91444c8cd src/converter.rs::ConverterFake::hold
 b356ece45e8e7fea7f826444487d1ff8 src/converter.rs::ConverterFake::kind
-e184e7ff9f8885c471acae1a863444e1 src/converter.rs::ConverterFake::new
+88a40a555b0d67ac8e78971bd85a999f src/converter.rs::ConverterFake::new
 92ab83289207381e3b0fe2b3a9d39d9a src/converter.rs::ConverterFake::release
 1aa48f5a000a92afb433eea2ab356c38 src/converter.rs::ConverterFake::supporting
+c168fa4d42e69fc3cefeb1c5e8391ca2 src/converter.rs::script
 f59b54e92d121d39bd913e1739765ebc src/encoder.rs::Fake::encode
 afc007a7ea443fb850a296a10645e356 src/encoder.rs::Fake::encoded
 0ffc6f0f552b1d8e5c10bb14ecb5ce83 src/encoder.rs::Fake::key
@@ -185,7 +186,7 @@ ff7d00b35c3b1a3c2060758a80e37d31 src/worker.rs::Serving::with
 c90cdf4eb12996d6e8e3a30340cb6005 src/worker.rs::refusal
 dc1676a2f40e29788e47add0a2530ac2 src/worker.rs::talk
 7cd3144032de7dd93ed47e1ffad53d1e tests/suite/clock.rs::a_counting_clock_counts_reads_and_does_not_count_a_rest
-f6dbaa0996f8b080f0e55a4db182b0b6 tests/suite/converter.rs::the_fake_converter_knows_its_kinds_and_answers_blocks_or_refusals
+26eb4b0633763d3c10a98f45c340bb7b tests/suite/converter.rs::the_fake_converter_knows_its_kinds_and_answers_blocks_or_refusals
 7a89f457b07ac1eb6daa3a36408f7fe6 tests/suite/encoder.rs::a_fake_fails_mute_or_waits_on_demand
 2bb44a410a8d03c03dafee65dd4f236c tests/suite/encoder.rs::a_model_key_names_the_model_and_the_rows_encoded_are_counted
 12ecab6888c29ce21c07bfa8ba058ed4 tests/suite/encoder.rs::a_vector_is_a_unit_vector_of_the_model_width_and_texts_sharing_words_are_near

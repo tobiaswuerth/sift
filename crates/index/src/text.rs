@@ -1,6 +1,7 @@
 use sift_core::fields::FieldValue;
 use sift_core::hash::{ContentHash, checksum};
 use sift_core::num::{at, thin, wide};
+use sift_core::place;
 use sift_core::text::{Converted, Kind};
 use sift_core::time::Deadline;
 use sift_core::wire::Writer;
@@ -11,14 +12,14 @@ use sift_store::spool::Spool;
 
 use crate::frames::{FRAME_TARGET, squeezed};
 use crate::sorted::{HASHES, Ordered};
-use crate::texts::{Frame, Raw, TEXT_VERSION};
+use crate::texts::{Frame, Mark, Raw, TEXT_VERSION};
 
 #[derive(Clone, Copy)]
 struct TextPart<'a> {
     hash: &'a ContentHash,
     lines: u32,
     text: &'a str,
-    marks: &'a [u8],
+    marks: &'a [Mark],
     fields: &'a [u8],
 }
 
@@ -61,7 +62,7 @@ impl<'a> TextWriter<'a> {
     pub fn add(&mut self, hash: &ContentHash, converted: &Converted, fields: &[FieldValue]) -> Result<(), Failure> {
         let lines = converted.lines();
         let text = converted.span(1, lines);
-        let marks = encoded_marks(converted);
+        let marks = marks_of(converted);
         let fields = encoded_fields(fields);
         self.write(TextPart { hash, lines, text, marks: &marks, fields: &fields })
     }
@@ -90,7 +91,7 @@ impl<'a> TextWriter<'a> {
         }
         self.enter(hash, lines, start_frame, start_offset)?;
         self.count = self.count.saturating_add(1);
-        self.marks.append(marks)?;
+        self.marks.append(&encoded_marks(marks))?;
         self.fields.append(fields)
     }
 
@@ -158,15 +159,31 @@ impl<'a> TextWriter<'a> {
     }
 }
 
-fn encoded_marks(converted: &Converted) -> Vec<u8> {
-    let mut marks = Writer::default();
-    for block in converted.blocks() {
-        marks.byte(block.kind.tag());
-        marks.number(u64::from(block.first_line));
-        marks.number(u64::from(block.last_line));
-        marks.text(if matches!(block.kind, Kind::Heading(_)) { converted.title(block) } else { "" });
+fn marks_of(converted: &Converted) -> Vec<Mark> {
+    converted
+        .blocks()
+        .iter()
+        .map(|block| Mark {
+            block: block.clone(),
+            title: if matches!(block.kind, Kind::Heading(_)) {
+                converted.title(block).to_owned()
+            } else {
+                String::new()
+            },
+        })
+        .collect()
+}
+
+fn encoded_marks(marks: &[Mark]) -> Vec<u8> {
+    let mut encoded = Writer::default();
+    for mark in marks {
+        encoded.byte(mark.block.kind.tag());
+        encoded.number(u64::from(mark.block.first_line));
+        encoded.number(u64::from(mark.block.last_line));
+        encoded.text(&mark.title);
+        place::write(&mut encoded, mark.block.place.as_ref());
     }
-    marks.finish()
+    encoded.finish()
 }
 
 fn encoded_fields(fields: &[FieldValue]) -> Vec<u8> {

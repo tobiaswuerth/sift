@@ -207,7 +207,7 @@ fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
             locked(&run.done).entry(work.segment.id).or_default().insert(row, held);
         } else {
             rows.push(row);
-            places.push(keyed.place);
+            places.push(keyed.span);
         }
     }
     Ok(Unencoded { rows, texts: work.segment.passages(io, &places)? })

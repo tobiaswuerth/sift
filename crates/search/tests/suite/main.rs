@@ -9,6 +9,7 @@ mod merge_sequence;
 mod phrase_limits;
 mod phrasings;
 mod placing;
+mod places;
 mod read_shapes;
 mod request_edges;
 mod scenarios;

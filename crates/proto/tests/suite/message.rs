@@ -1,4 +1,5 @@
 use sift_core::hash::ContentHash;
+use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Writer};
 use sift_proto::block::Piece;
@@ -44,13 +45,22 @@ fn model(seeded: &mut Seeded) -> Result<Model, std::num::TryFromIntError> {
     })
 }
 
+fn place(seeded: &mut Seeded) -> Option<Place> {
+    match seeded.below(4) {
+        0 => None,
+        1 => Some(Place::Page(u32::try_from(seeded.below(10_000)).unwrap_or(1))),
+        2 => Some(Place::Slide(u32::try_from(seeded.below(1_000)).unwrap_or(1))),
+        _ => Some(Place::Sheet(format!("{}{}", seeded.word(), seeded.below(100)))),
+    }
+}
+
 fn blocks(seeded: &mut Seeded) -> Vec<Piece> {
     let kinds = [Kind::Paragraph, Kind::Code, Kind::Item, Kind::Table, Kind::Heading(1), Kind::Heading(6)];
     let count = seeded.below(4);
     (0..count)
         .map(|_| {
             let kind = kinds.get(usize::try_from(seeded.below(6)).unwrap_or(0)).copied().unwrap_or(Kind::Paragraph);
-            Piece { kind, text: text(seeded) }
+            Piece { kind, text: text(seeded), place: place(seeded) }
         })
         .collect()
 }
@@ -118,8 +128,13 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
         Message::Blocks {
             id: u64::MAX,
             blocks: vec![
-                Piece { kind: Kind::Heading(2), text: "A heading".to_owned() },
-                Piece { kind: Kind::Paragraph, text: String::new() },
+                Piece { kind: Kind::Heading(2), text: "A heading".to_owned(), place: Some(Place::Page(12)) },
+                Piece { kind: Kind::Paragraph, text: String::new(), place: None },
+                Piece {
+                    kind: Kind::Paragraph,
+                    text: "sheet".to_owned(),
+                    place: Some(Place::Sheet("Sales".to_owned())),
+                },
             ],
         },
     ];
@@ -220,6 +235,12 @@ fn a_block_count_or_block_length_beyond_the_bound_is_refused() {
     long.byte(0);
     long.number(MOST_BLOCK_BYTES + 1);
     assert_eq!(Message::decode(&long.finish()), Err(Damaged));
+    let huge = Place::Sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1));
+    let blocks = Message::Blocks {
+        id: 1,
+        blocks: vec![Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: Some(huge) }],
+    };
+    assert_eq!(Message::decode(&blocks.encode()), Err(Damaged));
     let mut odd = Writer::default();
     odd.byte(10);
     odd.number(0);
@@ -228,14 +249,20 @@ fn a_block_count_or_block_length_beyond_the_bound_is_refused() {
     odd.text("text");
     assert_eq!(Message::decode(&odd.finish()), Err(Damaged));
     assert!(!fits(&vec![
-        Piece { kind: Kind::Paragraph, text: "ok".to_owned() };
+        Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: None };
         usize::try_from(MOST_BLOCKS).unwrap_or(0) + 1
     ]));
     assert!(!fits(&[Piece {
         kind: Kind::Paragraph,
-        text: "x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1)
+        text: "x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1),
+        place: None,
     }]));
-    assert!(fits(&[Piece { kind: Kind::Paragraph, text: "ok".to_owned() }]));
+    assert!(!fits(&[Piece {
+        kind: Kind::Paragraph,
+        text: "ok".to_owned(),
+        place: Some(Place::Sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1))),
+    }]));
+    assert!(fits(&[Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: Some(Place::Slide(3)) }]));
 }
 
 #[test]

@@ -11,11 +11,12 @@ use sift_store::manifest::{Conversion, Segment, lex_name, text_name};
 use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
 use crate::lex::{LexWriter, RULES, Row, Weighted, write_lex};
-use crate::rows::Place;
+use crate::rows::{Span, Touched};
 use crate::text::TextWriter;
 
 pub struct Cut {
-    pub place: Place,
+    pub span: Span,
+    pub touched: Touched,
     pub key: [u8; 16],
     pub terms: Vec<Weighted>,
 }
@@ -31,7 +32,7 @@ pub struct Derived {
 }
 
 pub(crate) const TEXT_SPOOLS: [&str; 4] = ["contents", "frame-index", "marks", "fields"];
-pub(crate) const LEX_SPOOLS: [&str; 2] = ["heads", "terms"];
+pub(crate) const LEX_SPOOLS: [&str; 3] = ["heads", "terms", "place-rows"];
 
 pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<Segment, Failure> {
     let (deadline, files) = (collection.patient().deadline, collection.files());
@@ -46,7 +47,8 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<S
         hashes.push((draft.hash, content));
         contents.push(draft.fields);
         converts.extend(draft.convert);
-        let placed = |cut: Cut| Row { place: Place { content, ..cut.place }, key: cut.key, terms: cut.terms };
+        let placed =
+            |cut: Cut| Row { span: Span { content, ..cut.span }, touched: cut.touched, key: cut.key, terms: cut.terms };
         rows.extend(draft.cuts.into_iter().map(placed));
     }
     hashes.sort_unstable();
@@ -116,7 +118,7 @@ impl Sharing {
 
 fn add_shared_terms(rows: &mut [Row], contents: &[Vec<FieldValue>], name: &str, shared: &HashSet<String>) {
     for row in rows {
-        let Some(contents) = contents.get(at(row.place.content)) else { continue };
+        let Some(contents) = contents.get(at(row.span.content)) else { continue };
         for value in values_for(contents, name) {
             if shared.contains(&value) {
                 row.terms.push(Weighted { text: term(name, &value), impact: 0 });
@@ -139,8 +141,8 @@ fn column_sections<'a>(
         builder.start(&name);
         let mut sharing = Sharing::default();
         for row in rows.iter() {
-            let held = folded.get(at(row.place.content)).map_or_else(Vec::new, |fields| values_for(fields, &name));
-            sharing.see(row.place.content, &held);
+            let held = folded.get(at(row.span.content)).map_or_else(Vec::new, |fields| values_for(fields, &name));
+            sharing.see(row.span.content, &held);
             builder.push(&held)?;
         }
         builder.finish_field()?;

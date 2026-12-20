@@ -1,4 +1,5 @@
 use crate::num::{at, thin};
+use crate::place::Place;
 use crate::text::{Converted, Kind};
 use crate::words;
 
@@ -22,12 +23,14 @@ impl Policy {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Passage {
     pub start: u32,
     pub end: u32,
     pub first_line: u32,
     pub last_line: u32,
+    pub first_place: Option<Place>,
+    pub last_place: Option<Place>,
 }
 
 struct Atom {
@@ -79,12 +82,15 @@ fn bounded(text: &str, starts: &[usize]) -> Vec<usize> {
 }
 
 fn passage(converted: &Converted, start: usize, end: usize) -> Passage {
-    Passage {
-        start: thin(start),
-        end: thin(end),
-        first_line: converted.line_at(start),
-        last_line: converted.line_at(end.saturating_sub(1)),
-    }
+    let (first_line, last_line) = (converted.line_at(start), converted.line_at(end.saturating_sub(1)));
+    let touching = || {
+        converted.blocks().iter().filter(move |block| {
+            block.place.is_some() && block.first_line <= last_line && block.last_line >= first_line
+        })
+    };
+    let first_place = touching().next().and_then(|block| block.place.clone());
+    let last_place = touching().next_back().and_then(|block| block.place.clone());
+    Passage { start: thin(start), end: thin(end), first_line, last_line, first_place, last_place }
 }
 
 fn atoms(converted: &Converted, policy: Policy) -> Vec<Atom> {

@@ -128,6 +128,7 @@ crate::manifest::Manifest::decode fn decode (bytes : & [u8]) -> Result < Self , 
 crate::manifest::Manifest::encode fn encode (& self) -> Vec < u8 >
 crate::manifest::Manifest::names fn names (& self) -> Vec < String >
 crate::manifest::OLDER const u64
+crate::manifest::OLDEST const u64
 crate::manifest::PRIOR const u64
 crate::manifest::Segment struct
 crate::manifest::Segment.converts field Vec < Conversion >

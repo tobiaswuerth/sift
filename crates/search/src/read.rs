@@ -1,4 +1,5 @@
 use sift_core::num::{at, thin};
+use sift_core::place::{Place, PlaceKind};
 use sift_core::text::Kind;
 use sift_core::time::Deadline;
 use sift_core::words::{folded, forms};
@@ -28,6 +29,20 @@ struct Located<'a> {
     last: u32,
 }
 
+struct Wished<'a> {
+    name: &'a str,
+    path: &'a str,
+    base: &'a str,
+    first: u32,
+    last: u32,
+    place: Option<Place>,
+}
+
+struct Looked {
+    entry: Option<Entry>,
+    place: Option<Place>,
+}
+
 impl Located<'_> {
     fn at(&self, first: u32, last: u32) -> String {
         format!("{}/{}:{first}-{last}", self.name, self.path)
@@ -51,6 +66,12 @@ struct Range {
     last: u32,
 }
 
+struct PlaceSpan<'a> {
+    place: &'a Place,
+    first: u32,
+    last: u32,
+}
+
 pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
     let blamed = Blamed { scopes, deadline };
     retried(|| excerpted(scopes, pointer, wanted, deadline), |lines| blamed.forsaken(&refused(lines)))
@@ -59,51 +80,78 @@ pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Dead
 fn excerpted(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
     let size = wanted.size;
     let wished = pointed(pointer).ok_or_else(|| Refusal::Pointer(pointer.to_owned()))?;
-    let unknown = || Refusal::Unknown(format!("{}/{}", wished.name, wished.path));
+    let target = if wished.place.is_some() { wished.base } else { wished.path };
+    let unknown = || Refusal::Unknown(format!("{}/{}", wished.name, target));
     let scope = scopes.iter().find(|scope| scope.name == wished.name).ok_or_else(unknown)?;
     let snapshot = scope.collection.snapshot();
-    let entry = held(&snapshot, scope.collection.io(deadline), wished.path)?;
-    if entry.is_none()
-        && snapshot.manifest().catalogs.is_empty()
-        && let Some(reason) = lack(&snapshot)
-    {
-        let said = format!("{}/{}", wished.name, wished.path);
-        return Err(Refusal::Lacking { pointer: said, reason });
-    }
-    let path = entry.as_ref().map_or(wished.path, |entry| entry.path.as_str());
-    if let Some(State::Failed { reason, .. }) = entry.as_ref().map(|entry| &entry.state) {
-        return Err(Refusal::Unread { pointer: format!("{}/{path}", wished.name), reason: reason.clone() });
-    }
-    let hash = entry.as_ref().and_then(|entry| entry.state.content());
     let io = scope.collection.io(deadline);
+    let Looked { entry, place } = looked(&snapshot, io, &wished)?;
+    let lacking_whole = entry.is_none() && snapshot.manifest().catalogs.is_empty();
+    if lacking_whole && let Some(reason) = lack(&snapshot) {
+        return Err(Refusal::Lacking { pointer: format!("{}/{}", wished.name, target), reason });
+    }
+    let path = entry.as_ref().map_or(target, |entry| entry.path.as_str());
+    unread(&wished, path, entry.as_ref())?;
+    let hash = entry.as_ref().and_then(|entry| entry.state.content());
     let placed = match hash {
         Some(hash) => snapshot.place(io, hash)?,
         None => None,
     };
     let located = placed.and_then(|seat| Some((snapshot.parts().get(at(seat.part))?, seat.content)));
     let lacking = || {
-        let told = |reason: String| Refusal::Lacking { pointer: format!("{}/{path}", wished.name), reason };
+        let told = |reason: String| Refusal::Lacking { pointer: format!("{}/{}", wished.name, path), reason };
         hash.and_then(|_| lack(&snapshot)).map_or_else(unknown, told)
     };
     let (part, number) = located.ok_or_else(lacking)?;
     let texts = &part.opened.texts;
     let content = texts.content(io, number)?.ok_or_else(unknown)?;
-    let end = wished.last.min(content.lines);
-    if wished.first > end {
-        return Err(Refusal::Pointer(pointer.to_owned()));
-    }
-    let here = Located { name: wished.name, path, first: wished.first, last: end };
+    let marks = texts.marks(io, &content)?;
+    let range = match &place {
+        Some(place) => place_range(&marks, place)
+            .ok_or_else(|| Refusal::Place { pointer: pointer.to_owned(), available: available(&marks) })?,
+        None => line_range(&wished, content.lines, pointer)?,
+    };
+    let here = Located { name: wished.name, path, first: range.first, last: range.last };
     let numbered = |from: u32, to: u32| texts.lines(io, number, from, to).map(|lines| numbering(from, lines));
     let entries: Vec<Quote> = match wanted.shape {
-        View::Lines => numbered(here.first, end.min(here.first.saturating_add(thin(size).saturating_add(1))))?,
-        View::Outline => outline(&texts.marks(io, &content)?, content.lines, here.first, end),
+        View::Lines => numbered(here.first, range.last.min(here.first.saturating_add(thin(size).saturating_add(1))))?,
+        View::Outline => outline(&marks, content.lines, here.first, range.last),
         View::Find(text) => {
             let sought = sought(text)?;
-            found(&numbered(here.first, end)?, &sought)
+            found(&numbered(here.first, range.last)?, &sought)
         }
     };
     let fields = if wanted.fields.is_empty() { Vec::new() } else { chosen(texts.fields(io, &content)?, wanted.fields) };
     Ok(Lines { fields, ..filled(&here, entries, size) })
+}
+
+fn looked(snapshot: &Snapshot, io: Io<'_>, wished: &Wished<'_>) -> Result<Looked, Failure> {
+    let exact = held(snapshot, io, wished.path)?;
+    let had_exact = exact.is_some();
+    let entry = if had_exact {
+        exact
+    } else if wished.place.is_some() {
+        held(snapshot, io, wished.base)?
+    } else {
+        None
+    };
+    let place = if had_exact { None } else { wished.place.clone() };
+    Ok(Looked { entry, place })
+}
+
+fn unread(wished: &Wished<'_>, path: &str, entry: Option<&Entry>) -> Result<(), Refusal> {
+    if let Some(State::Failed { reason, .. }) = entry.map(|entry| &entry.state) {
+        return Err(Refusal::Unread { pointer: format!("{}/{}", wished.name, path), reason: reason.clone() });
+    }
+    Ok(())
+}
+
+fn line_range(wished: &Wished<'_>, lines: u32, pointer: &str) -> Result<Range, Refusal> {
+    let end = wished.last.min(lines);
+    if wished.first > end {
+        return Err(Refusal::Pointer(pointer.to_owned()));
+    }
+    Ok(Range { first: wished.first, last: end })
 }
 
 fn numbering(first: u32, lines: Vec<String>) -> Vec<Quote> {
@@ -124,6 +172,32 @@ fn found(lines: &[Quote], sought: &str) -> Vec<Quote> {
 }
 
 fn outline(marks: &[Mark], end: u32, first: u32, last: u32) -> Vec<Quote> {
+    let mut entries = place_quotes(marks, first, last);
+    entries.extend(heading_quotes(marks, end, first, last));
+    entries.sort_by_key(|quote| quote.number);
+    entries
+}
+
+fn place_quotes(marks: &[Mark], first: u32, last: u32) -> Vec<Quote> {
+    let mut spans: Vec<PlaceSpan<'_>> = Vec::new();
+    for mark in marks {
+        let Some(place) = mark.block.place.as_ref() else { continue };
+        let same = spans.last_mut().filter(|span| span.place == place);
+        if let Some(span) = same {
+            span.last = span.last.max(mark.block.last_line);
+        } else {
+            spans.push(PlaceSpan { place, first: mark.block.first_line, last: mark.block.last_line });
+        }
+    }
+    let within = |span: &&PlaceSpan<'_>| span.first >= first && span.first <= last;
+    spans
+        .iter()
+        .filter(within)
+        .map(|span| Quote { number: span.first, text: format!("{}-{} {}", span.first, span.last, span.place.label()) })
+        .collect()
+}
+
+fn heading_quotes(marks: &[Mark], end: u32, first: u32, last: u32) -> Vec<Quote> {
     let headings: Vec<(u8, u32, &str)> = marks
         .iter()
         .filter_map(|mark| {
@@ -170,11 +244,21 @@ fn held(snapshot: &Snapshot, io: Io<'_>, path: &str) -> Result<Option<Entry>, Fa
     Ok(None)
 }
 
-fn pointed(pointer: &str) -> Option<Located<'_>> {
+fn pointed(pointer: &str) -> Option<Wished<'_>> {
     let (name, rest) = pointer.split_once('/')?;
     let ranged = rest.rsplit_once(':').and_then(|(path, lines)| Some((path, range(lines)?)));
-    let (path, Range { first, last }) = ranged.unwrap_or((rest, Range { first: 1, last: u32::MAX }));
-    (!name.is_empty() && first >= 1 && first <= last).then_some(Located { name, path, first, last })
+    let (path, range) = ranged.unwrap_or((rest, Range { first: 1, last: u32::MAX }));
+    let split = path.rsplit_once('#').and_then(|(base, suffix)| Some((base, place_token(suffix)?)));
+    let (base, place) = split.map_or((path, None), |(base, place)| (base, Some(place)));
+    let sound = !name.is_empty() && !path.is_empty() && !base.is_empty() && range.first >= 1;
+    (sound && range.first <= range.last).then_some(Wished {
+        name,
+        path,
+        base,
+        first: range.first,
+        last: range.last,
+        place,
+    })
 }
 
 fn range(lines: &str) -> Option<Range> {
@@ -183,4 +267,84 @@ fn range(lines: &str) -> Option<Range> {
         (Ok(first), Ok(last)) => Some(Range { first, last }),
         _ => None,
     }
+}
+
+fn place_token(token: &str) -> Option<Place> {
+    if let Some(number) = after_number(token, "p") {
+        return Some(Place::Page(number));
+    }
+    if let Some(number) = after_number(token, "s") {
+        return Some(Place::Slide(number));
+    }
+    let name = token.strip_prefix("sheet/")?;
+    (!name.is_empty()).then(|| Place::Sheet(name.to_owned()))
+}
+
+fn after_number(token: &str, prefix: &str) -> Option<u32> {
+    let rest = token.strip_prefix(prefix)?;
+    if rest.is_empty() || !rest.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let mut number = 0_u32;
+    for byte in rest.bytes() {
+        let digit = u32::from(byte.wrapping_sub(b'0'));
+        number = number.checked_mul(10)?.checked_add(digit)?;
+    }
+    Some(number)
+}
+
+fn place_range(marks: &[Mark], wanted: &Place) -> Option<Range> {
+    let mut found: Option<Range> = None;
+    for mark in marks.iter().filter(|mark| mark.block.place.as_ref() == Some(wanted)) {
+        let range = Range { first: mark.block.first_line, last: mark.block.last_line };
+        found = Some(match found {
+            Some(held) => Range { first: held.first.min(range.first), last: held.last.max(range.last) },
+            None => range,
+        });
+    }
+    found
+}
+
+fn available(marks: &[Mark]) -> String {
+    let mut places: Vec<&Place> = Vec::new();
+    for mark in marks {
+        if let Some(place) = mark.block.place.as_ref()
+            && !places.contains(&place)
+        {
+            places.push(place);
+        }
+    }
+    if places.is_empty() {
+        return "no places".to_owned();
+    }
+    let mut parts = Vec::new();
+    let mut at = 0_usize;
+    while let Some(place) = places.get(at) {
+        at = match place.kind() {
+            PlaceKind::Page | PlaceKind::Slide => numbered(&places, at, place.kind(), &mut parts),
+            PlaceKind::Sheet => {
+                parts.push(place.label());
+                at.saturating_add(1)
+            }
+        };
+    }
+    parts.join(", ")
+}
+
+fn numbered(places: &[&Place], start: usize, kind: PlaceKind, parts: &mut Vec<String>) -> usize {
+    let first = places.get(start).and_then(|place| place.number()).unwrap_or(0);
+    let mut end = start;
+    while let Some(place) = places.get(end) {
+        let offset = thin(end.saturating_sub(start));
+        let expected = first.saturating_add(offset);
+        if place.kind() != kind || place.number() != Some(expected) {
+            break;
+        }
+        end = end.saturating_add(1);
+    }
+    let last = places.get(end.saturating_sub(1)).and_then(|place| place.number()).unwrap_or(first);
+    let mark = if kind == PlaceKind::Page { "p" } else { "s" };
+    let shown = if first == last { format!("{mark}{first}") } else { format!("{mark}{first}-{mark}{last}") };
+    parts.push(shown);
+    end
 }

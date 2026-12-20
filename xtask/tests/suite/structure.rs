@@ -47,6 +47,11 @@ fn a_clean_workspace_has_no_fault() -> Tested {
     workspace(folder.path(), &members)?;
     put(folder.path(), "crates/sched/src/lib.rs", "mod work;\n")?;
     put(folder.path(), "crates/sched/src/work.rs", "fn work() {}\n")?;
+    put(
+        folder.path(),
+        "crates/search/tests/suite/main.rs",
+        "#[test]\nfn hostile_addresses_are_read_or_refused() { let mut drawn = Seeded::new(7); assert_eq!(drawn.bytes(1), drawn.bytes(1)); }\n",
+    )?;
     assert_eq!(structure(folder.path()), Vec::<String>::new());
     Ok(())
 }
@@ -63,6 +68,13 @@ fn layers_and_the_approved_list_speak_for_the_packages_of_the_workspace() -> Tes
         Member { name: "spare", needs: &[], borrows: &[] },
     ];
     workspace(folder.path(), &members)?;
+    put(
+        folder.path(),
+        "crates/search/tests/suite/main.rs",
+        "#[test]
+fn hostile_addresses_are_read_or_refused() { let mut drawn = Seeded::new(7); assert_eq!(drawn.bytes(1), drawn.bytes(1)); }
+",
+    )?;
     let advice = "the owner approves a dependency, and the reviewer lists it in xtask/src/approved.rs";
     let mut faults = structure(folder.path());
     faults.sort();

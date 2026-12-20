@@ -343,15 +343,15 @@ fn a_name_that_publish_could_not_have_written_is_no_manifest_and_is_swept() -> T
 
 #[test]
 fn a_manifest_of_an_older_format_is_read_as_its_head_alone() -> Tested {
-    for format in [FORMAT - 3, FORMAT + 1, 0] {
+    for format in [FORMAT - 4, FORMAT + 1, 0] {
         let other = Manifest { format, ..manifest(8) };
         let head = Manifest { number: 8, source: "notes".to_owned(), next: 12, format, ..Manifest::default() };
         assert_eq!(Manifest::decode(&other.encode())?, head, "format {format}");
     }
-    let prior = Manifest { format: FORMAT - 1, ..manifest(8) };
-    assert_eq!(Manifest::decode(&prior.encode())?, prior);
-    let older = Manifest { format: FORMAT - 2, ..manifest(8) };
-    assert_eq!(Manifest::decode(&older.encode())?, older);
+    for format in [FORMAT - 1, FORMAT - 2, FORMAT - 3] {
+        let older = Manifest { format, ..manifest(8) };
+        assert_eq!(Manifest::decode(&older.encode())?, older, "format {format}");
+    }
     assert_eq!(Manifest::decode(&manifest(8).encode())?, manifest(8));
     Ok(())
 }

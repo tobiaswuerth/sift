@@ -4,7 +4,7 @@ use sift_core::rows::RowSet;
 use sift_core::score::rarity;
 use sift_index::best::{Found, Seeking, Wanted, best, best_read};
 use sift_index::lex::Row;
-use sift_index::rows::Place;
+use sift_index::rows::{Span, Touched};
 use sift_index::words::{Survey, Words};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
@@ -23,7 +23,8 @@ fn corpus(seeded: &mut Seeded, rows: u32) -> Vec<Row> {
             }
             let listed: Vec<(&str, u8)> = terms.iter().map(|(term, impact)| (term.as_str(), *impact)).collect();
             Row {
-                place: Place { content: number / 3, first_line: 1, last_line: 1, ..Place::default() },
+                span: Span { content: number / 3, first_line: 1, last_line: 1, ..Span::default() },
+                touched: Touched::default(),
                 ..row(0, 1, number, &listed)
             }
         })

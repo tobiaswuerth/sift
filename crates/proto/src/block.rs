@@ -1,4 +1,5 @@
 use sift_core::num::wide;
+use sift_core::place::{Place, read as read_place, write as write_place};
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Reader, Writer};
 
@@ -9,11 +10,19 @@ pub const MOST_BLOCK_BYTES: u64 = 1 << 20;
 pub struct Piece {
     pub kind: Kind,
     pub text: String,
+    pub place: Option<Place>,
 }
 
 #[must_use]
 pub fn fits(blocks: &[Piece]) -> bool {
-    wide(blocks.len()) <= MOST_BLOCKS && blocks.iter().all(|piece| wide(piece.text.len()) <= MOST_BLOCK_BYTES)
+    let within = |piece: &Piece| {
+        wide(piece.text.len()) <= MOST_BLOCK_BYTES
+            && piece.place.as_ref().is_none_or(|place| match place {
+                Place::Sheet(name) => wide(name.len()) <= MOST_BLOCK_BYTES,
+                Place::Page(_) | Place::Slide(_) => true,
+            })
+    };
+    wide(blocks.len()) <= MOST_BLOCKS && blocks.iter().all(within)
 }
 
 pub fn write_blocks(writer: &mut Writer, blocks: &[Piece]) {
@@ -21,6 +30,7 @@ pub fn write_blocks(writer: &mut Writer, blocks: &[Piece]) {
     for piece in blocks {
         writer.byte(piece.kind.tag());
         writer.text(&piece.text);
+        write_place(writer, piece.place.as_ref());
     }
 }
 
@@ -43,5 +53,11 @@ fn read_piece(reader: &mut Reader<'_>) -> Result<Piece, Damaged> {
         return Err(Damaged);
     }
     let text = reader.raw(usize::try_from(length)?)?;
-    Ok(Piece { kind, text: std::str::from_utf8(text)?.to_owned() })
+    let place = read_place(reader)?;
+    if let Some(Place::Sheet(name)) = &place
+        && wide(name.len()) > MOST_BLOCK_BYTES
+    {
+        return Err(Damaged);
+    }
+    Ok(Piece { kind, text: std::str::from_utf8(text)?.to_owned(), place })
 }

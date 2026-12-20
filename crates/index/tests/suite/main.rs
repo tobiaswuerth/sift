@@ -16,6 +16,7 @@ mod listing;
 mod merging;
 mod opening;
 mod passages;
+mod places;
 mod probing;
 mod rig;
 mod scanning;
