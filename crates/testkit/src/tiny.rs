@@ -86,7 +86,7 @@ pub fn packaged_with(
     query: &str,
     passage: &str,
 ) -> Result<PathBuf, Box<dyn Error>> {
-    let library = crate::runtime::library().ok_or("ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`")?;
+    let runtime = crate::runtime::shared()?;
     let published = to.join("tiny-published");
     if published.exists() {
         fs::remove_dir_all(&published)?;
@@ -98,7 +98,7 @@ pub fn packaged_with(
         fs::write(published.join("config_sentence_transformers.json"), prompts)?;
     }
     let width = if kind == TinyModel::Ranker { 1 } else { HIDDEN };
-    let packed = sift_infer::pack::pack(&published, to, wide(width).try_into()?, &library)?;
+    let packed = sift_infer::pack::pack(&published, to, wide(width).try_into()?, runtime)?;
     Ok(packed.path)
 }
 

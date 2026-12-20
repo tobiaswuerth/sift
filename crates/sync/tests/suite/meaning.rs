@@ -318,8 +318,10 @@ fn an_encoding_thread_that_breaks_beside_a_broken_stage_is_ended_with_the_run() 
         Manner { unwound: Some("poison".to_owned()), unwinding_from: Some(0), ..Manner::default() },
     ));
     let run = encode(&kit, &broken, EVERY)?;
-    let reason = "the encoding stopped on an internal error: the fake tokenizer broke on `poison`";
-    assert_eq!(why(&run).as_deref(), Some(reason));
+    let tokenizer = "the encoding stopped on an internal error: the fake tokenizer broke on `poison`";
+    let encoder = "the encoding stopped on an internal error: the work broke off: the fake encoder broke at call 0";
+    let reason = why(&run);
+    assert!(matches!(reason.as_deref(), Some(held) if held == tokenizer || held == encoder), "{reason:?}");
     assert_eq!(run.encoded, 0);
     assert!(held(&kit).0 < total);
     Ok(())

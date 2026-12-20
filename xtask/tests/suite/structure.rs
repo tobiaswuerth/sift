@@ -57,6 +57,25 @@ fn a_clean_workspace_has_no_fault() -> Tested {
 }
 
 #[test]
+fn globals_and_stdio_below_the_edge_are_structure_faults() -> Tested {
+    let folder = tempdir()?;
+    let members = [Member { name: "sift-sched", needs: &[], borrows: &[] }];
+    workspace(folder.path(), &members)?;
+    put(folder.path(), "crates/sched/src/lib.rs", "mod held;\n")?;
+    put(
+        folder.path(),
+        "crates/sched/src/held.rs",
+        "use std::sync::Mutex;\nstatic HELD: Mutex<u8> = Mutex::new(0);\nfn tell() { let mut err = std::io::stderr().lock(); }\n",
+    )?;
+    let expected = [
+        format!("crates/sched/src/held.rs:2: HELD: Mutex: {}", xtask::globals::PROCESS_STATIC),
+        format!("crates/sched/src/held.rs:3: tell: stderr: {}", xtask::globals::STDIO_BELOW_EDGE),
+    ];
+    assert_eq!(structure(folder.path()), expected);
+    Ok(())
+}
+
+#[test]
 fn layers_and_the_approved_list_speak_for_the_packages_of_the_workspace() -> Tested {
     let folder = tempdir()?;
     crate::repository(folder.path())?;

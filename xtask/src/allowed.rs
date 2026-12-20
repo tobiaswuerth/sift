@@ -74,6 +74,13 @@ pub const ALLOWED: &[Allowed] = &[
     },
 ];
 
+pub const GLOBALS: &[Allowed] = &[Allowed {
+    place: "crates/testkit/src/runtime.rs SHARED",
+    kind: "OnceLock",
+    reason: "ONNX Runtime allows one environment per process, so the tests of one process share one Runtime, \
+                 opened on first use and held until the test program ends",
+}];
+
 pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/core/src/rows.rs RowSet",

@@ -42,6 +42,9 @@ The sweep runs when a store is opened, after each publish and after a sync's mer
 `tmp/` (the latter only when the store is opened) and files named `MANIFEST-*`; it spares what a manifest still
 held by a reader names and what was placed but not yet published.
 
+A publish settles each folder it writes into through `Files::settle`: a folder the file system cannot settle fails
+the publish with the reason, which the sync report names once, and nothing is written to standard error.
+
 Segments are merged while a sync runs and after it, at most two merges at once: eight of one size tier (by live
 rows, tiers a factor of eight apart) become one; a segment whose dead rows pass a fifth of it is written again
 without them; a segment of 2^24 live rows or more is final. A merge reads and writes in steps, so its memory does

@@ -7,6 +7,7 @@ mod hostile;
 mod network;
 mod pack;
 mod rank;
+mod runtime;
 mod serve;
 mod session;
 mod weights;

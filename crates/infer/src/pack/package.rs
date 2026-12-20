@@ -28,7 +28,7 @@ pub(crate) struct PackRequest<'a> {
     pub(crate) from: &'a Path,
     pub(crate) to: &'a Path,
     pub(crate) width: u32,
-    pub(crate) library: &'a Path,
+    pub(crate) runtime: &'a Runtime,
 }
 
 struct PackagePlacement<'a> {
@@ -54,8 +54,7 @@ pub(crate) fn assemble(
         PackagePlacement { files, deadline, published: &published, built: &built, stage: &stage, width: request.width };
     place(&placement)?;
     let package = Package::open(files, &stage, Trust::Name, deadline)?;
-    let runtime = Runtime::open(request.library)?;
-    let mut session = bare(&runtime, &package)?;
+    let mut session = bare(request.runtime, &package)?;
     let width = if published.recipe.ranks { 1 } else { request.width };
     let reference = reference::reference_for(&mut session, &published, width)?;
     let reference_path = stage.join(PACK_REFERENCE);
@@ -66,7 +65,7 @@ pub(crate) fn assemble(
     files.erase(&target)?;
     files.rename(&stage, &target)?;
     let stored = Package::open(files, &target, Trust::Contents, deadline)?;
-    runtime.session(&stored, Choice::Cpu)?;
+    request.runtime.session(&stored, Choice::Cpu)?;
     Ok(PackedPackage { path: target, verdict: String::from("passed") })
 }
 

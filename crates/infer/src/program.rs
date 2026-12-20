@@ -99,9 +99,15 @@ pub(crate) fn runtime_library(arguments: &WorkerArguments, exe: io::Result<PathB
 
 pub(crate) fn run(arguments: &WorkerArguments, library: &Path) -> Result<(), Box<dyn Error>> {
     match &arguments.command {
-        Some(PackCommand::Pack(pack)) => pack_model(pack, library),
         Some(PackCommand::Entry(entry)) => print_entry(entry),
-        None => worker(arguments, library),
+        Some(PackCommand::Pack(pack)) => pack_model(pack, &Runtime::open(library)?),
+        None => {
+            let Some(folder) = &arguments.package else {
+                let missing = "give --package FOLDER to run a model or the pack subcommand";
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
+            };
+            worker(arguments, folder, &Runtime::open(library)?)
+        }
     }
 }
 
@@ -115,25 +121,20 @@ fn print_entry(entry: &EntryArguments) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn pack_model(pack: &PackArguments, library: &Path) -> Result<(), Box<dyn Error>> {
-    let packed = sift_infer::pack::pack(&pack.from, &pack.to, pack.width, library)?;
+fn pack_model(pack: &PackArguments, runtime: &Runtime) -> Result<(), Box<dyn Error>> {
+    let packed = sift_infer::pack::pack(&pack.from, &pack.to, pack.width, runtime)?;
     let mut shown = io::stdout().lock();
     writeln!(shown, "{}", packed.path.display())?;
     writeln!(shown, "reference check: {}", packed.verdict)?;
     Ok(())
 }
 
-fn worker(arguments: &WorkerArguments, library: &Path) -> Result<(), Box<dyn Error>> {
-    let Some(folder) = &arguments.package else {
-        let missing = "give --package FOLDER to run a model or the pack subcommand";
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
-    };
+fn worker(arguments: &WorkerArguments, folder: &Path, runtime: &Runtime) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
     let package = Package::open(&files, folder, Trust::Contents, deadline)?;
-    let runtime = Runtime::open(library)?;
-    let model = Loaded::load(&package, &runtime, arguments.device.into())?;
+    let model = Loaded::load(&package, runtime, arguments.device.into())?;
     let formula = package.formula();
     let described = Model {
         front: package.name(),

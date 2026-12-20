@@ -111,7 +111,11 @@ d91c7ccaa7e4411d1906aa0f44fe2cf9 src/ranker.rs::FakeRanker::rank
 ec2b89fb11e071b777035646daeac6a6 src/ranker.rs::ids
 8168723173b3e43bdca1f15291e3a4a3 src/ranker.rs::scored
 84fb8764c93d0d922945ca7095ee2196 src/reference.rs::exhaustive
+971e38fba83c6d65d3ac17d129490ca3 src/runtime.rs::Unopened::fmt
 dd1722ac248f0e10088e967ee52fc0ab src/runtime.rs::library
+4804979102d857c55158d515ba8086ef src/runtime.rs::open_from
+199bbe2f2277be245f2d8926aa5ba704 src/runtime.rs::opened
+63bc91221c0c3a21a39e92a3c5f0a76f src/runtime.rs::shared
 c7a64980f88ea7005c840fdbf715090f src/seeded.rs::Seeded::below
 cf1389c4714c3ffc148dcc3b1cb9907e src/seeded.rs::Seeded::bytes
 f5862bdc64ae635b09782403d3001d11 src/seeded.rs::Seeded::draw
@@ -132,7 +136,7 @@ f996500d1b61183e68d126ac65555918 src/tiny.rs::Maker::put
 6ea5096395a24b0be615a2d852662f47 src/tiny.rs::modernbert
 35a2089770997c8e82e28d434a556386 src/tiny.rs::norm
 e3c5dd0461ce3f188279fd6c7645f6b2 src/tiny.rs::packaged
-c675979d5d2a95b8e26679cfa1bd28f5 src/tiny.rs::packaged_with
+ce39df4e15ca7590c928c97515cc6fe3 src/tiny.rs::packaged_with
 6eb6263592d8e140fd63f88e0e2cf851 src/tiny.rs::quoted_text
 50c62a2ca324d02d1670220683838b81 src/tiny.rs::qwen3
 8cfba986f83716b06d324077c8ce53d1 src/tiny.rs::ranker
@@ -205,6 +209,8 @@ d00c4b3315bb6549b1d47aa75c3fcd80 tests/suite/fakes.rs::the_files_in_memory_behav
 dd910acf4eb23ce02cbd8531fb5e112b tests/suite/golden.rs::a_golden_that_differs_leaves_the_new_text_beside_it_and_a_match_passes
 77d3c616040d6efb42f8af593aaa6105 tests/suite/golden.rs::a_new_golden_file_that_cannot_be_written_fails
 cb63c2211425c5fd756d416179e2e331 tests/suite/ranker.rs::a_fake_ranker_names_the_model_it_ranks_with
+ca1fe1d0eafb6997c8f593a3a10f580e tests/suite/runtime.rs::a_missing_runtime_library_names_the_environment_variable
+b33ebb5b7e8e68d0e43bc9f6a5afdfcb tests/suite/runtime.rs::a_runtime_library_that_cannot_load_names_the_path_and_cause
 458d5e75ad927b3192cd09b40df595ae tests/suite/tiny.rs::a_tiny_package_escapes_quotes_and_backslashes_in_its_prompts
 1a9ff3dfc92c00576c7a733f035de5e5 tests/suite/wire.rs::a_canned_answer_comes_back_as_it_was_given
 fbe373d55ef1f2e7fc85e7838d8408ee tests/suite/wire.rs::an_answer_with_no_head_or_no_status_is_an_error_saying_so
