@@ -13,10 +13,11 @@ b03f521fc93e8ab1dd348d1cea094a0b rust-toolchain.toml
 bec817cd5dd0e24719f45ae608aaa61b supply-chain/config.toml
 78e330928b1d3586b1b545860007dfe7 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
-49d2f28be7e6720d57e1b2e57e57dda1 xtask/src/allowed.rs
+4d5fd18b79b8a81d0465c7ec3303d140 xtask/src/allowed.rs
 ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
 717260723663b4db2d36f860b5437e91 xtask/src/approved.rs
 652cf2d0e5e3b3c53707dbd67449a4a4 xtask/src/bans.rs
+c30363b5d6163920a38f2e0fab757e3d xtask/src/bounds.rs
 2b101cdd162d4f0b6fb2ce46de9c899a xtask/src/commands.rs
 bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
 8c100110f8a464c2134727ddcbd2a2e5 xtask/src/complexity.rs
@@ -34,7 +35,7 @@ bf151981de15f4180bceaac803a60090 xtask/src/excused.rs
 21688c536acc5bad43d68177834cb9f4 xtask/src/layers.rs
 84f35e96bdeea451b6d841b6a9fa7116 xtask/src/ledger.rs
 75800d92bfdf344ca1a12dea66e36e74 xtask/src/levels.rs
-2e15e47af02e2982d4f3a83f8f972c53 xtask/src/lib.rs
+649a6bbaa6427376e88dcd938e444516 xtask/src/lib.rs
 6f8fdb7e26df7ab7f199b6a72f5870a3 xtask/src/linux.rs
 944c1e0e550e2a1ea8b0362c96eadb58 xtask/src/lookups.rs
 ca6580c591cfa1b8753e3922dbf5c6b4 xtask/src/main.rs
@@ -52,7 +53,7 @@ bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
 15ca68b0ba7413fe5654ff48b062da7e xtask/src/sources.rs
 706bb58458590ae57dbcd35845155993 xtask/src/staged.rs
 d57266a9982841393a5392b5e86b864d xtask/src/steps.rs
-3e838e1f2d3e746147b078a32f282f5b xtask/src/structure.rs
+cc15c8ad93219819746ae20ed76f56c0 xtask/src/structure.rs
 8cd889503c4d404701b4458506a44cad xtask/src/surfaces.rs
 e019646f60955cb662fb84022ac1738f xtask/src/syntax.rs
 d8542ea9749ecee8f6794a5379f4e54b xtask/src/tools.rs
@@ -62,6 +63,7 @@ b725ffb857b3ed3bf85a6345eedb4929 xtask/src/trials.rs
 b66de1dd2a3cd5702c479792aa0c5bbf xtask/tests/suite/approved.rs
 14e026b228f3e01504832c5a76c5fd77 xtask/tests/suite/bans.rs
 71a1f3d3fdfc9a1d4bb37f789e00e159 xtask/tests/suite/binary.rs
+d62d72014bb23665e6b3cb91c7375bd8 xtask/tests/suite/bounds.rs
 8870476aa30a8193c9e58cceea9dfdea xtask/tests/suite/comments.rs
 bfac82de00c003b54a2c7478bca01229 xtask/tests/suite/complexity.rs
 63dcd0f434546f8f8be387d461eb639d xtask/tests/suite/configs.rs
@@ -80,7 +82,7 @@ d485d7ad9443cac21b3eb771cb02ee28 xtask/tests/suite/layers.rs
 61ebfa9a54c11ba3f3934541fc70648b xtask/tests/suite/ledger.rs
 e816216f379064e617b5d6256dfca50d xtask/tests/suite/levels.rs
 f4dc305dcbbfe61aaf75a2ff14ab88b0 xtask/tests/suite/lookups.rs
-a58fc3f1be208f9e4825981a34670665 xtask/tests/suite/main.rs
+55356545d73dbb1ccea5a07530532b3b xtask/tests/suite/main.rs
 e0161212acc0d3c9c81a073d1cefcaec xtask/tests/suite/manifests.rs
 871667a4c1f77a638dcb5cca5a9f4902 xtask/tests/suite/methods.rs
 5260eb42ddc59b47076ac98afa2ef1b8 xtask/tests/suite/names.rs

@@ -209,6 +209,7 @@ crate::texts::Frame struct
 crate::texts::Frame.bytes field Range < u64 >
 crate::texts::Frame.checksum field u64
 crate::texts::Frame.raw field u64
+crate::texts::MOST_CACHED_FRAMES const usize
 crate::texts::Mark struct
 crate::texts::Mark.block field Block
 crate::texts::Mark.title field String

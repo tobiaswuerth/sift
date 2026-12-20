@@ -128,6 +128,7 @@ c1eabebc00fa0570af7bcf0a2d7a4683 tests/suite/serve.rs::encoded
 0cf8c88cb6c9aa39f2afcae4fb82d7cc tests/suite/serve.rs::hello
 486629d99dede9be819206f3ce42bd20 tests/suite/serve.rs::rank_gets_scores_from_a_ranker_and_failed_from_an_embedder
 da5c57621e465fb8424734e3ac13b4b8 tests/suite/serve.rs::replies
+47d217ae3dfa77507afb46a5d6579579 tests/suite/serve.rs::the_inbox_and_report_queue_hold_at_most_the_stated_number_of_calls
 99a9608a922fd0bbedfea8f199e4c829 tests/suite/serve.rs::the_right_greeting_gets_ready_and_a_clean_end_ends_the_session
 c1e5e6787221a031e9fc0f362e205150 tests/suite/serve.rs::vectors
 38d73a3381fca5d36303bc48d6cc8da6 tests/suite/session.rs::a_graph_missing_the_recipes_output_is_refused_with_its_name

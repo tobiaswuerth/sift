@@ -115,9 +115,8 @@ pub struct Filing<'a> {
 impl<'a> Filing<'a> {
     pub fn place(&self, name: &str, packed: &Packed) -> Result<Imprint, Failure> {
         let collection = self.collection;
-        locked(&collection.pending).insert(name.to_owned());
-        place(collection.files.as_ref(), &collection.folder, name, &packed.bytes)?;
-        Ok(packed.imprint)
+        tracked(collection, name, || place(collection.files.as_ref(), &collection.folder, name, &packed.bytes))
+            .map(|()| packed.imprint)
     }
 
     pub fn draft(&self, name: &str) -> Result<Box<dyn Draft>, Failure> {
@@ -132,8 +131,7 @@ impl<'a> Filing<'a> {
 
     pub fn promote(&self, name: &str) -> Result<(), Failure> {
         let collection = self.collection;
-        locked(&collection.pending).insert(name.to_owned());
-        promote(collection.files.as_ref(), &collection.folder, name)
+        tracked(collection, name, || promote(collection.files.as_ref(), &collection.folder, name))
     }
 
     pub fn discard(&self, names: &[String]) -> Result<(), Failure> {
@@ -183,7 +181,10 @@ impl Turn<'_> {
         }
         let Some(without) = self.proven(&before, path, deadline) else { return false };
         let next = Arc::new(without);
-        locked(&collection.issued).push(Arc::downgrade(&next));
+        let mut issued = locked(&collection.issued);
+        issued.retain(|snapshot| snapshot.strong_count() > 0);
+        issued.push(Arc::downgrade(&next));
+        drop(issued);
         *locked(&collection.current) = next;
         collection.losses.fetch_add(1, Ordering::SeqCst);
         true
@@ -212,6 +213,17 @@ impl Turn<'_> {
         locked(&collection.pending).retain(|name| !next.manifest().names().contains(name));
         collection.files().sweep()?;
         Ok(next)
+    }
+}
+
+fn tracked<T>(collection: &Collection, name: &str, act: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+    locked(&collection.pending).insert(name.to_owned());
+    match act() {
+        Ok(value) => Ok(value),
+        Err(failure) => {
+            locked(&collection.pending).remove(name);
+            Err(failure)
+        }
     }
 }
 

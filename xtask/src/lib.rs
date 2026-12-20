@@ -8,6 +8,7 @@ pub mod syntax;
 pub mod paths;
 pub mod hatches;
 pub mod allowed;
+pub mod bounds;
 pub mod hazards;
 pub mod lookups;
 pub mod api;

@@ -16,9 +16,9 @@ use crate::session::Breakdown;
 const CALLER_IDLE: Duration = Duration::from_mins(15);
 const GREETING_WAIT: Duration = Duration::from_secs(5);
 const REPORT_WAIT: Duration = Duration::from_secs(5);
-const REPORT_QUEUE: usize = 16;
+pub const REPORT_QUEUE: usize = 16;
 const REFUSED: &str = "the greeting names another protocol version or a wrong token: use the same sift on both ends";
-const QUEUED: usize = 8;
+pub const QUEUED: usize = 8;
 
 #[derive(Default)]
 struct Calls {

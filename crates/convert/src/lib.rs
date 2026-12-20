@@ -11,5 +11,5 @@ pub use crate::converters::{CONVERT_DEADLINE, CONVERT_IDLE, Converters, MEMORY_C
 pub use crate::fault::ConvertFault;
 pub use crate::layout::converted;
 pub use crate::role::{Converter, ConverterKind};
-pub use crate::worker::Process;
+pub use crate::worker::{ANSWER_QUEUE, Process};
 pub use crate::{kind::kind, serve::serve};

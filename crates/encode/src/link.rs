@@ -13,6 +13,8 @@ use crate::WorkerFault;
 pub(crate) const SILENT: &str = "the model worker ended without an answer: run it by hand to see why";
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
 const LINK_IDLE: Duration = Duration::from_secs(60);
+pub const MOST_PENDING: usize = 64;
+pub const CROWDED: &str = "the model worker has too many calls waiting: try again when it has answered some";
 
 #[derive(Default)]
 pub(crate) struct Link {
@@ -46,6 +48,12 @@ impl Waiting {
     fn idle(&self) -> bool {
         self.urgent.is_empty() && self.bulk.is_empty()
     }
+
+    fn full(&self) -> bool {
+        let queued = self.urgent.len().saturating_add(self.bulk.len());
+        let held = [queued, self.asked.len(), self.abandoned.len(), self.answered.len()];
+        held.into_iter().max().unwrap_or(0) >= MOST_PENDING
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -60,6 +68,9 @@ impl Link {
         let mut waiting = locked(&self.held);
         if let Some(reason) = &waiting.broken {
             return Err(WorkerFault::Ended(reason.clone()));
+        }
+        if waiting.full() {
+            return Err(WorkerFault::Refused(CROWDED.to_owned()));
         }
         waiting.asked.insert(id);
         waiting.enqueue(message);

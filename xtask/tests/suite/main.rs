@@ -3,6 +3,7 @@ mod approved;
 mod bans;
 mod binary;
 mod comments;
+mod bounds;
 mod configs;
 mod coverage;
 mod debt;

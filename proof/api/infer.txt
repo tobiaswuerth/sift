@@ -11,6 +11,8 @@ crate::pack::PackedPackage.path field PathBuf
 crate::pack::PackedPackage.verdict field String
 crate::pack::pack fn pack (from : & Path , to : & Path , width : u32 , library : & Path) -> Result < PackedPackage , PackFault >
 crate::serve mod
+crate::serve::QUEUED const usize
+crate::serve::REPORT_QUEUE const usize
 crate::serve::answering fn answering (model : & Loaded , described : & Model , token : & str , callers : & mut dyn Iterator < Item = io :: Result < TcpStream > > , log : & mut dyn Write ,) -> io :: Result < () >
 crate::serve::listen fn listen (model : & Loaded , described : & Model , token : & str , address : & str , log : & mut dyn Write) -> io :: Result < () >
 crate::serve::serve fn serve (model : & Loaded , described : & Model , token : & str , from : & mut (dyn Read + Send) , to : & mut dyn Write ,) -> io :: Result < () >
