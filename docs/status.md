@@ -2,7 +2,7 @@
 
 What exists on 2026-12-20 on the branch v4: how far each crate is against the gate, what is proven, and what is
 still open. A crate stands ✅ only when its gate checks pass and no open issue touches it; **the project is not
-done**: 65 open issues remain in 7 milestone groups (section 5).
+done**: 64 open issues remain in 7 milestone groups (section 5).
 
 Marks: ✅ met · 🟡 partly, debt or open issue · ❌ missing · ⛔ waits for the owner · 🎯 needs GPU · 🧪 mutation or
 attack proof · 📦 model package distribution or fetching.
@@ -32,7 +32,7 @@ Tests one test program that passes, Covered every line run by a test, Mutated an
 | cli | 715 | ✅ | ✅ | ✅ 60 | ✅ | 🟡 Windows proven (2 equal listed); 2 Unix-only owe | ✅ #179 | 3 | 92% | 🟡 |
 | model | 1,535 | ✅ | ✅ | ✅ 123 | ✅ | ❌ | ❌ | 4 | 67% | 🟡 |
 | encode | 576 | ✅ | ✅ | ✅ 30 | ✅ | ❌ | ❌ | 3 | 67% | 🟡 |
-| infer | 1,061 | ✅ | ✅ | ✅ 48 | 🟡 97.5% of lines (16 missed) | ❌ | ❌ | 20 | 58% | 🟡 |
+| infer | 1,495 | ✅ | ✅ | ✅ 63 | 🟡 97.57% of lines | ❌ | ❌ | 19 | 58% | 🟡 |
 | test kit | 1,745 | ✅ | ✅ | ✅ 15 | | | | 0 | | ✅ |
 | gate tool | 6,097 | ✅ | ✅ | ✅ 259 | ✅ | ✅ proven (6 equal listed) | 🟡 reviewed twice, the guard attacked | 4 | 92% | 🟡 |
 
@@ -54,7 +54,7 @@ the audit exemptions (#196) and the bar's proof steps (#180/#197) are open.
 |---|---|---|
 | 1. Server and interface | 🟡 | Model on the runtime (#186–#194); real-model measurements; defects #225–#229 |
 | 2. Tests and gate | 🟡 | #180 bar proof steps; #195 proof/attack of model, infer, encode; #196 audit exemptions; #197 whole gate; infer in ratchet at 100% |
-| 3. Runtime | 🟡 | #186 session routes; #187 packer; #188 16-bit graph and engine; #189 worker on sessions; #193 feed; #194 parallel meaning |
+| 3. Runtime | 🟡 | #187 packer; #188 16-bit graph and engine; #189 worker on sessions; #193 feed; #194 parallel meaning (#186 session done) |
 | 4. Ranking | 🟡 | #198 ranking package; #199 ranked search with the model; #200 measurement; #281 publication |
 | 5. A build that finishes | 🟡 | #202 free space; #203 ten-million measurement; #204 bounded sync memory (in progress) |
 | 6. A search that scales | ❌ | #205–#213 |
@@ -68,7 +68,7 @@ the audit exemptions (#196) and the bar's proof steps (#180/#197) are open.
 | What | How it was checked |
 |---|---|
 | Gate checks of core, proto, sched, store, index, sync, search, engine, serve, cli, model, encode and the gate tool | Shape and lint clean, one test program each, 1,350 tests pass in the bar, every line run, all in the ratchet |
-| Shape, lint and tests of infer | 48 tests pass; 97.5% of lines (16 missed); not in the ratchet until #189 |
+| Shape, lint and tests of infer | 63 tests pass; 97.57% of lines (GPU-only paths untested); not in the ratchet until #189 |
 | Mutation proof | Proven with every surviving mutant listed as equal where no test can tell it: core, proto, sched, store (3 listed), index (5), sync (7), search (8), engine, serve (3), the gate tool (6); cli proven on Windows with 2 listed and 2 Unix-only functions still owed; model, encode and infer are not adopted yet |
 | Attack | Attested for proto, sched, store (#176), index and sync (#177), search (#178), engine, serve and cli (#179); core twice; the gate tool was reviewed twice and its guard attacked; model, encode and infer not attacked |
 | Word search | Equal to a reference scorer that scores every passage |
@@ -87,7 +87,7 @@ In the order of what it costs the requirements.
 
 | | What | Measured or read in the code | Needs |
 |---|---|---|---|
-| 1 | The model worker is under no test on the runtime, and infer is 97.5% covered and not yet in the ratchet | Section 1 | Step 3, #186–#189 |
+| 1 | The model worker is under no test on the runtime, and infer is 97.57% covered and not yet in the ratchet | Section 1 | Step 3, #187–#189 |
 | 2 | A first build at size is unproven: merges during a sync, streaming and reads by range ran on 320,000 records only | 4,100 segments at 135 million passages was the state before [M 8] | Step 5 |
 | 3 | The model runs at a quarter of what the GPU allows | 95,000 against 346,000-354,000 tokens/s on real text [M 6] | [engine.md](engine.md) 4 |
 | 4 | A search does work per row: every sign bit is scanned, 1,600 candidates per vector file are ranked by codes read one at a time, the filter is rebuilt per phrasing, whole word lists are read | 17 GB of sign bits [M 9]; fast only on small collections [M 7] | [storage.md](storage.md) 2, second table |
@@ -123,7 +123,7 @@ column says how far each is.
 
 ## 5. Open work
 
-65 open issues on 2026-12-20, grouped by milestone; the crate table counts the issues tagged to each area, plus
+64 open issues on 2026-12-20, grouped by milestone; the crate table counts the issues tagged to each area, plus
 the cross-cutting ones noted below. A crate stands ✅ only when its gate checks pass and no open issue touches it.
 
 Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack proof · 📦 model package distribution.
@@ -132,9 +132,8 @@ Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack 
 
 - #180 M1.20 gate: proof is owed at the bar, and faults carry their package 🧪
 
-### Milestone 2 Runtime — 19 open
+### Milestone 2 Runtime — 18 open
 
-- #186 M2.05 infer: one module owns the runtime and runs a package's graph
 - #187 M2.06 infer: the packer writes a 32-bit package from a published model 📦
 - #188 M2.07 infer: the packer's 16-bit graph and the engine for full speed ⛔ 🎯
 - #189 M2.08 infer: the worker runs on sessions, and the forward passes and the tensor library leave
