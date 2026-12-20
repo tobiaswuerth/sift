@@ -15,8 +15,13 @@ pub struct FieldValue {
 }
 
 #[must_use]
+pub fn normalised(value: &str) -> String {
+    folded(value).trim().to_owned()
+}
+
+#[must_use]
 pub fn term(key: &str, value: &str) -> String {
-    format!("{MARK}{}{SPLIT}{}", folded(key.trim()), folded(value.trim()))
+    format!("{MARK}{}{SPLIT}{}", folded(key.trim()), normalised(value))
 }
 
 #[must_use]

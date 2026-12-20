@@ -11,6 +11,7 @@ use sift_search::search;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::encode;
+use sift_testkit::seeded::Seeded;
 
 use crate::learned;
 
@@ -311,5 +312,34 @@ fn only_values_of_digits_and_date_marks_that_are_long_enough_make_a_date_field()
 fn an_ignorable_mark_before_a_space_does_not_keep_a_value_from_its_field() -> Tested {
     let kit = gulls()?;
     assert_eq!(passing(&kit, "type = \"\u{200b} note\"")?, ["a.md"]);
+    assert_eq!(passing(&kit, "type = \u{200b}note*")?, ["a.md"]);
+    assert_eq!(passing(&kit, "type >= \"\u{200b} note\"")?, ["a.md"]);
+    Ok(())
+}
+
+#[test]
+fn decorated_values_agree_on_both_filter_paths() -> Tested {
+    let kit = gulls()?;
+    let marks = ["\u{200b}", "\u{200d}", "\u{feff}", "\u{00ad}"];
+    let mut random = Seeded::new(248);
+    for _ in 0..120 {
+        let decoration = |draw: &mut Seeded| -> String {
+            let spaces = " ".repeat(usize::try_from(draw.below(3)).unwrap_or(0));
+            let first = marks.get(usize::try_from(draw.below(4)).unwrap_or(0)).copied().unwrap_or("");
+            let second = marks.get(usize::try_from(draw.below(4)).unwrap_or(0)).copied().unwrap_or("");
+            format!("{spaces}{first}{second}{spaces}")
+        };
+        let (before, after) = (decoration(&mut random), decoration(&mut random));
+        let exact = format!("type = \"{before}note{after}\"");
+        let bounds = format!("type >= \"{before}note{after}\"");
+        let wanted = passing(&kit, &exact)?;
+        assert_eq!(wanted, ["a.md"], "{exact}");
+        assert_eq!(passing(&kit, &bounds)?, wanted, "{bounds}");
+        let mark = |draw: &mut Seeded| -> &str {
+            marks.get(usize::try_from(draw.below(4)).unwrap_or(0)).copied().unwrap_or("")
+        };
+        let pattern = format!("type = {}note{}*", mark(&mut random), mark(&mut random));
+        assert_eq!(passing(&kit, &pattern)?, wanted, "{pattern}");
+    }
     Ok(())
 }

@@ -6,6 +6,7 @@ crate::fields::MARK const char
 crate::fields::date_like fn date_like (value : & str) -> bool
 crate::fields::front fn front (text : & str) -> Vec < FieldValue >
 crate::fields::keep fn keep (fields : & mut Vec < FieldValue > , key : & str , value : & str)
+crate::fields::normalised fn normalised (value : & str) -> String
 crate::fields::number_like fn number_like (value : & str) -> bool
 crate::fields::prefix fn prefix (key : & str) -> String
 crate::fields::term fn term (key : & str , value : & str) -> String
