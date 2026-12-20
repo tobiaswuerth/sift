@@ -78,7 +78,7 @@ impl Published {
         let pooled = extra(&pooling, "1_Pooling/config.json")?;
         let prompted = extra(&prompts, "config_sentence_transformers.json")?;
         let squashed = squashed(&extra(&modules, "modules.json")?)?;
-        let recipe = Recipe { squashed, ..recipe(&parsed, &shape, &pooled, &prompted) };
+        let recipe = Recipe { squashed, ..recipe(&parsed, &shape, &pooled, &prompted)? };
         let mut front = Hashing::default();
         for part in [&config, &pooling, &prompts, &tokenizer, &modules] {
             front.add(ContentHash::of(part).bytes());
@@ -173,7 +173,7 @@ fn ranked(config: &Value) -> bool {
     named.filter_map(Value::as_str).any(|name| name.ends_with("ForSequenceClassification"))
 }
 
-fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Recipe {
+fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Result<Recipe, Unfit> {
     let set = |key: &str| stated.get(key).and_then(Value::as_bool).unwrap_or(false);
     let classifier = config.get("classifier_pooling").and_then(Value::as_str);
     let pooling = if set("pooling_mode_lasttoken") || (stated.is_null() && shape.family == Family::Qwen3) {
@@ -187,16 +187,16 @@ fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Rec
     let ranks = ranked(config);
     let width = stated.get("word_embedding_dimension").and_then(Value::as_u64).filter(|width| *width > 0);
     let width = width.unwrap_or_else(|| wide(shape.hidden));
-    Recipe {
+    Ok(Recipe {
         pooling,
         ranks,
         width: if ranks { 1 } else { thin(far(kept(config, width))) },
         pooled: thin(far(width)),
         squashed: false,
-        most_tokens: thin(far(reach(config, shape).min(MOST_TOKENS))),
+        most_tokens: thin(far(reach(config, shape)?.min(MOST_TOKENS))),
         query: prompt("query").to_owned(),
         passage: prompt("document").to_owned(),
-    }
+    })
 }
 
 fn kept(config: &Value, width: u64) -> u64 {
@@ -218,9 +218,17 @@ fn squashed(modules: &Value) -> Result<bool, Unfit> {
     Ok(squashed)
 }
 
-fn reach(config: &Value, shape: &Shape) -> u64 {
+fn reach(config: &Value, shape: &Shape) -> Result<u64, Unfit> {
     let places = count(config, "max_position_embeddings").unwrap_or(512);
-    if shape.family == Family::Bert { places.saturating_sub(u64::from(shape.pad) + 1) } else { places }
+    if shape.family != Family::Bert {
+        return Ok(places);
+    }
+    places.checked_sub(u64::from(shape.pad)).and_then(|rest| rest.checked_sub(1)).ok_or_else(|| {
+        Unfit::Config(format!(
+            "has a `max_position_embeddings` of {places}, which does not hold its pad index {}",
+            shape.pad
+        ))
+    })
 }
 
 fn small(config: &Value, keys: &[&str]) -> Result<Option<f32>, Unfit> {

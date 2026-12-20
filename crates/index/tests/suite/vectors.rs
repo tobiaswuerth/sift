@@ -91,7 +91,21 @@ fn written_vectors_open_with_their_place_and_return_what_was_written() -> Tested
         assert_eq!(opened.code(io, place)?, code(row));
     }
     assert_eq!(opened.code(io, 5), Err(Failure::Damaged(PathBuf::from("held"))));
+    assert_eq!(opened.code(io, u32::MAX), Err(Failure::Damaged(PathBuf::from("held"))));
     Ok(())
+}
+
+#[test]
+fn an_extent_whose_rows_run_past_the_last_row_is_refused() {
+    let rig = Rig::new();
+    let head = headed([u64::from(u32::MAX), 1, 8]);
+    let payload = packed(&[
+        Tagged { tag: "head", bytes: &head },
+        Tagged { tag: "bits", bytes: &[0] },
+        Tagged { tag: "codes", bytes: &[0; 8] },
+    ]);
+    let opened = open(&rig, "over", &payload);
+    assert_eq!(opened.err(), Some(Failure::Damaged(PathBuf::from("over"))));
 }
 
 #[test]

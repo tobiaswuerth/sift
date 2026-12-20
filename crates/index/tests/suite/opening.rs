@@ -216,7 +216,13 @@ fn a_manifest_at_the_largest_number_leaves_no_later_one() -> Tested {
     publish(rig.files.as_ref(), folder, &Manifest { number: u64::MAX, format: FORMAT, ..Manifest::default() })?;
     let collection = rig.collection()?;
     let refused = collection.turn().publish(Manifest::default());
-    assert_eq!(refused.err(), Some(Failure::Exists(folder.join(name(u64::MAX)))));
+    assert_eq!(
+        refused.err().map(|failure| failure.to_string()),
+        Some(format!(
+            "{}: the manifest numbers have reached their end: start a new store",
+            folder.join(name(u64::MAX)).display()
+        ))
+    );
     Ok(())
 }
 

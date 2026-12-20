@@ -64,6 +64,7 @@ pub struct Vectors {
     first: u32,
     rows: u32,
     width: u32,
+    end: u32,
 }
 
 impl Vectors {
@@ -91,9 +92,16 @@ impl Vectors {
         let container = Container::open(io, path)?;
         let head = container.whole(io, "head")?;
         let Extent { first, rows, width } = headed(&head).map_err(|Damaged| container.damaged())?;
-        let whole = container.length("bits") == u64::from(rows).saturating_mul(wide(at(width).div_ceil(8)))
-            && container.length("codes") == u64::from(rows).saturating_mul(u64::from(width));
-        if whole { Ok(Self { container, id, first, rows, width }) } else { Err(container.damaged()) }
+        let end = first.checked_add(rows).ok_or_else(|| container.damaged())?;
+        let stride = wide(at(width).div_ceil(8));
+        let bits = u64::from(rows).checked_mul(stride);
+        let codes = u64::from(rows).checked_mul(u64::from(width));
+        let whole = bits == Some(container.length("bits")) && codes == Some(container.length("codes"));
+        if whole { Ok(Self { container, id, first, rows, width, end }) } else { Err(container.damaged()) }
+    }
+
+    pub(crate) const fn end(&self) -> u32 {
+        self.end
     }
 
     #[must_use]
@@ -103,29 +111,24 @@ impl Vectors {
 
     pub fn bits(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<u8>, Failure> {
         let stride = wide(self.stride());
-        self.container.read(
-            io,
-            "bits",
-            u64::from(rows.start).saturating_mul(stride)..u64::from(rows.end).saturating_mul(stride),
-        )
+        let start = u64::from(rows.start).checked_mul(stride).ok_or_else(|| self.container.damaged())?;
+        let end = u64::from(rows.end).checked_mul(stride).ok_or_else(|| self.container.damaged())?;
+        self.container.read(io, "bits", start..end)
     }
 
     pub fn codes(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<u8>, Failure> {
         let width = u64::from(self.width);
-        self.container.read(
-            io,
-            "codes",
-            u64::from(rows.start).saturating_mul(width)..u64::from(rows.end).saturating_mul(width),
-        )
+        let start = u64::from(rows.start).checked_mul(width).ok_or_else(|| self.container.damaged())?;
+        let end = u64::from(rows.end).checked_mul(width).ok_or_else(|| self.container.damaged())?;
+        self.container.read(io, "codes", start..end)
     }
 
     pub fn code(&self, io: Io<'_>, row: u32) -> Result<Vec<i8>, Failure> {
         let width = u64::from(self.width);
-        let bytes = self.container.read(
-            io,
-            "codes",
-            u64::from(row).saturating_mul(width)..u64::from(row).saturating_add(1).saturating_mul(width),
-        )?;
+        let next = row.checked_add(1).ok_or_else(|| self.container.damaged())?;
+        let start = u64::from(row).checked_mul(width).ok_or_else(|| self.container.damaged())?;
+        let end = u64::from(next).checked_mul(width).ok_or_else(|| self.container.damaged())?;
+        let bytes = self.container.read(io, "codes", start..end)?;
         Ok(bytes.into_iter().map(u8::cast_signed).collect())
     }
 }

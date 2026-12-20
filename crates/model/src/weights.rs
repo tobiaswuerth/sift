@@ -82,6 +82,7 @@ struct Placement {
 pub struct Layout {
     tensors: Vec<Recorded>,
     start: u64,
+    file: String,
 }
 
 struct Inspector<'a> {
@@ -156,7 +157,11 @@ impl Layout {
         }
         let header = exact(files, path, LENGTH_BYTES, size, deadline)?;
         let tensors = reading.tensors(&header, length.saturating_sub(start))?;
-        Ok(Self { tensors, start })
+        Ok(Self { tensors, start, file: file.clone() })
+    }
+
+    fn refuse(&self, what: impl Into<String>) -> Unfit {
+        Unfit::part(&self.file, what)
     }
 
     #[must_use]
@@ -176,8 +181,13 @@ impl Layout {
         tensor: &Recorded,
         deadline: Deadline,
     ) -> Result<Vec<u8>, Unfit> {
-        let from = self.start.saturating_add(tensor.from);
-        Ok(exact(files, path, from, tensor.to.saturating_sub(tensor.from), deadline)?)
+        let from = self
+            .start
+            .checked_add(tensor.from)
+            .ok_or_else(|| self.refuse("has a byte range past the end of the file"))?;
+        let length =
+            tensor.to.checked_sub(tensor.from).ok_or_else(|| self.refuse("has a byte range that runs backwards"))?;
+        Ok(exact(files, path, from, length, deadline)?)
     }
 }
 

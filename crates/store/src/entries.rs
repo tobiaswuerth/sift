@@ -8,6 +8,12 @@ use crate::sieve::Sieve;
 
 const PATHS_BLOCK: usize = 128;
 const HASHED: usize = 256;
+pub(crate) const COUNTS: &str = "counts";
+pub(crate) const ROWS: &str = "rows";
+pub(crate) const BLOCKS: &str = "blocks";
+pub(crate) const CONTENTS: &str = "contents";
+pub(crate) const CONTENT_BLOCKS: &str = "content-blocks";
+pub(crate) const PATHS: &str = "paths";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {
@@ -81,12 +87,12 @@ pub fn encode(entries: &[Entry]) -> Packed {
     let mut counts = Writer::default();
     counts.number(wide(entries.len()));
     packed(&[
-        Tagged { tag: "counts", bytes: &counts.finish() },
-        Tagged { tag: "rows", bytes: &rows.finish() },
-        Tagged { tag: "blocks", bytes: &blocks.finish() },
-        Tagged { tag: "contents", bytes: &contents.finish() },
-        Tagged { tag: "content-blocks", bytes: &heads.finish() },
-        Tagged { tag: "paths", bytes: &Sieve::built(entries.iter().map(|entry| entry.path.as_str())) },
+        Tagged { tag: COUNTS, bytes: &counts.finish() },
+        Tagged { tag: ROWS, bytes: &rows.finish() },
+        Tagged { tag: BLOCKS, bytes: &blocks.finish() },
+        Tagged { tag: CONTENTS, bytes: &contents.finish() },
+        Tagged { tag: CONTENT_BLOCKS, bytes: &heads.finish() },
+        Tagged { tag: PATHS, bytes: &Sieve::built(entries.iter().map(|entry| entry.path.as_str())) },
     ])
 }
 

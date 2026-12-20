@@ -89,5 +89,5 @@ fn apart(one: &[u8], other: &[u8]) -> u32 {
 
 #[must_use]
 pub fn covered(parts: &[std::sync::Arc<Vectors>]) -> u32 {
-    parts.iter().map(|part| part.first().saturating_add(part.rows())).max().unwrap_or(0)
+    parts.iter().map(|part| part.end()).max().unwrap_or(0)
 }
