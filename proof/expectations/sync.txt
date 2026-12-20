@@ -193,6 +193,7 @@ dc52bf3ff152f67ae7963acd6fd9fce1 tests/suite/sources.rs::a_folder_lists_its_file
 166047405776157a32aa13221cfae579 tests/suite/sources.rs::a_utf16_file_is_decoded_by_its_mark_and_other_bytes_fail_as_not_text
 54f474a01e0bd2e0acb24b67c4f90079 tests/suite/sources.rs::linked
 c749dad5d214ac69ce4c9b66cb2e7aed tests/suite/sources.rs::linked#2
+da2391736ca6beacd580eaec19b37066 tests/suite/sources.rs::markdown_with_unparseable_front_matter_is_indexed_and_reported_as_skipped_once
 016a468f70c88a51e5ba29380d21be8f tests/suite/sources.rs::unnamed
 11aad7ccccc9ed6db879a1551ac04618 tests/suite/sources.rs::unnamed#2
 27add6e5e4b317bbc610caf322687a23 tests/suite/sources.rs::utf16_be

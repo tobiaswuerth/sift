@@ -136,6 +136,22 @@ fn a_folder_lists_its_files_and_folders_and_reads_ranges() -> Tested {
     Ok(())
 }
 
+#[test]
+fn markdown_with_unparseable_front_matter_is_indexed_and_reported_as_skipped_once() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("bad.md", "---\ntitle: [open\n---\nthe gull glides\n");
+    let report = kit.sync()?;
+    assert_eq!((report.added, report.failures, report.skipped), (1, 0, 1));
+    let skipped = report.skipped_files.first().ok_or("one skipped part")?;
+    assert_eq!(skipped.path, "bad.md");
+    assert!(skipped.reason.starts_with("its front matter is not YAML: "), "{}", skipped.reason);
+    let found = kit.found("gull")?;
+    assert_eq!(found, ["kit/bad.md:1-4"]);
+    let again = kit.sync()?;
+    assert_eq!((again.added, again.failures, again.skipped), (0, 0, 0));
+    Ok(())
+}
+
 #[cfg(unix)]
 fn linked(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<bool> {
     std::os::unix::fs::symlink(target, link).map(|()| true)

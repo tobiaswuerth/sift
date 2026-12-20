@@ -7,6 +7,12 @@ criteria = "safe-to-deploy"
 delta = "0.2.21 -> 0.2.22"
 notes = "Published 2026-11-26. One expression inside an existing unsafe block takes an explicit reference; manifest reordered."
 
+[[audits.arraydeque]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.5.1"
+notes = "Published 2023-02-05. Transitive dependency of saphyr-parser for its ring buffer: no build script, no I/O, no network; index arithmetic is bounds-checked and unsafe is absent."
+
 [[audits.arrayvec]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -186,6 +192,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.9.1"
 notes = "Published 2026-10-11. Read for the independent decoder test of sift-index frames: pure Rust Zstandard decoder, no C, no build script, no I/O, no network; unsafe confined to internal bounds-checked initialization."
+
+[[audits.saphyr-parser]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.4.1"
+notes = "Published 2026-11-25. Read for the core front matter parser: pure Rust YAML event parser, no I/O, no network, no build script; scanning is bounded by the caller and parsing untrusted text returns ScanError rather than panicking."
 
 [[audits.socket2]]
 who = "sift reviewer"

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use sift_convert::{ConvertFault, Converter, ConverterKind};
-use sift_core::fields::front;
+use sift_core::fields::front_matter;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::markup::{markdown, plain, titled};
@@ -107,7 +107,14 @@ fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: &[u8], emi
             let Some(text) = decoded(bytes) else {
                 return fail_conversion(run, &fetch, NOT_TEXT.to_owned());
             };
-            let fields = if matches!(format, Format::Markdown) { front(&text) } else { Vec::new() };
+            let fields = if matches!(format, Format::Markdown) { front_matter(&text) } else { Ok(Vec::new()) };
+            let fields = match fields {
+                Ok(fields) => fields,
+                Err(fault) => {
+                    skip(run, fetch.path.clone(), fault.to_string());
+                    Vec::new()
+                }
+            };
             (native_text(*format, &text), fields, None)
         }
         FetchKind::Converted { name, kind, converter } => match convert_blocks(converter.as_ref(), name, bytes) {
@@ -121,19 +128,15 @@ fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: &[u8], emi
 }
 
 fn native_text(format: Format, text: &str) -> Converted {
-    match format {
-        Format::Markdown => markdown(text),
-        Format::Plain | Format::Records => plain(text),
-    }
+    if matches!(format, Format::Markdown) { markdown(text) } else { plain(text) }
 }
 
 fn convert_blocks(converter: &dyn Converter, name: &str, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
     let mut last = ConvertFault::Ended(String::new());
-    for attempt in 1..=MOST_TRIES {
+    for _ in 1..=MOST_TRIES {
         match converter.convert(name, bytes.to_vec()) {
             Ok(blocks) => return Ok(blocks),
             Err(fault @ ConvertFault::Refused(_)) => return Err(fault),
-            Err(fault) if attempt < MOST_TRIES => last = fault,
             Err(fault) => last = fault,
         }
     }
