@@ -60,7 +60,14 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | Runtime elsewhere | The forward passes written in the engine on candle, on CUDA or a CPU | Built; not measured on a CPU |
 | Idle | After five idle minutes the worker ends and the GPU is free. The model's files stay in the system's file cache, and the next call starts the worker again while words answer | Built; not yet exercised with a model, and the time to load again is not measured |
 | Ranking model | A second model in the same worker and runtime; a search's passages go ahead of bulk work | The worker's message exists; no search uses it |
-| Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. The packer, a command of the model worker's program written in Rust, writes the graph from the published weights by the recipe of [M 6] and admits a package only if its vectors match the reference. No Python anywhere (decided by the owner on 2026-12-19) | Partly: the engine reads the model's published folder today |
+| Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. The packer, a command of the model worker's program written in Rust, writes the graph from the published weights by the recipe of [M 6] and admits a package only if its vectors match the reference. No Python anywhere (decided by the owner on 2026-12-19). Every model that may need a GPU is provided by the project as a finished package on Hugging Face (decided by the owner on 2026-12-20): a user downloads it by name, never packs a model or runs a build tool, and the machine does the one step bound to its GPU; the project publishes no engine bound to a GPU (#277) | Partly: the engine reads the model's published folder today |
+
+A model package on Hugging Face lies under one organisation, one model repository per package name, at a pinned
+revision and never a branch. The repository holds the package's files as the packer wrote them, and beside them the
+file the RTX route prepares ahead of time, which serves every machine (#277). Its model card says what the package is,
+names the original model with its licence and notices, says how it was made (sift's version and the source revision),
+and lists the package's hash and every file with its size. The chosen models' licences and notices are in
+[evidence.md](evidence.md) 15.
 
 **How TensorRT is bound** was tested three times on 2026-12-19 [M 6], and the owner chose the first route with
 the second as its fallback ([status.md](status.md) 4, D1):
