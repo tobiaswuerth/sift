@@ -78,3 +78,40 @@ fn a_folder_that_cannot_be_walked_or_listed_by_git_is_named() -> Tested {
     assert!(found.get(1).is_some_and(|fault| fault.starts_with("git cannot list the repository's files: ")));
     Ok(())
 }
+
+#[test]
+fn a_global_test_threads_is_refused_and_a_test_group_limit_is_allowed() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(
+        root,
+        ".config/nextest.toml",
+        "[profile.default]
+test-threads = 8
+",
+    )?;
+    assert_eq!(
+        configs::runner(root),
+        [format!(".config/nextest.toml: profile.default.test-threads: {}", configs::GLOBAL_THREADS)]
+    );
+    put(
+        root,
+        ".config/nextest.toml",
+        "[test-groups.heavy]
+max-threads = 4
+[[profile.default.overrides]]
+filter = 'package(sift-infer)'
+test-group = 'heavy'
+",
+    )?;
+    assert_eq!(configs::runner(root), Vec::<String>::new());
+    put(
+        root,
+        ".config/nextest.toml",
+        "not = [
+",
+    )?;
+    assert_eq!(configs::runner(root).len(), 1);
+    assert_eq!(configs::runner(&root.join("absent")), Vec::<String>::new());
+    Ok(())
+}

@@ -1,4 +1,10 @@
 [profile.default]
 fail-fast = false
 slow-timeout = { period = "10s", terminate-after = 1 }
-test-threads = 8
+
+[test-groups.heavy]
+max-threads = 4
+
+[[profile.default.overrides]]
+filter = 'package(sift-infer) | package(sift-engine) | package(sift-search)'
+test-group = 'heavy'
