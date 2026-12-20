@@ -1,13 +1,13 @@
 # Status
 
-What exists on 2026-12-19 on the branch `home-serve`: how far each crate is, what is proven, where sift falls short
+What exists on 2026-12-20 on the branch v4: how far each crate is, what is proven, where sift falls short
 of [scope.md](scope.md), what waits for the owner, what is owed, and the order of work.
 
 Marks: ✅ met · 🟡 partly · ❌ not yet · ⛔ waits for the owner.
 
 ## 1. Progress
 
-17,622 lines of product code in thirteen crates, 1,729 in the test kit, 5,410 in the gate tool. What each area
+18,136 lines of product code in thirteen crates, 1,745 in the test kit, 6,097 in the gate tool. What each area
 does is described in the concept's own files; this section says how far each crate is from the gate of
 [AGENTS.md](../AGENTS.md).
 
@@ -19,25 +19,25 @@ Tests one test program that passes, Covered every line run by a test, Mutated an
 | Crate | Lines | Shape | Lint | Tests | Covered | Mutated | Attacked | Done |
 |---|---|---|---|---|---|---|---|---|
 | core | 1,676 | ✅ | ✅ | ✅ 151 | ✅ | ✅ proven again with capped lints | ✅ twice | 100% |
-| proto | 242 | ✅ | ✅ | ✅ 28 | ✅ | ✅ proven again with capped lints | ❌ | 83% |
-| sched | 778 | ✅ | ✅ | ✅ 28 | ✅ | ✅ proven; one mutant listed (a lost wake-up's window) | 🟡 with the store, not attested | 92% |
-| store | 1,537 | ✅ | ✅ | ✅ 73 | ✅ | 🟡 94 functions owed: Linux-only code is not mutated on Windows (#254) | 🟡 not attested | 83% |
-| index | 2,374 | ✅ | ✅ | ✅ 70 | ✅ | ✅ proven; five mutants listed as equal | ❌ | 83% |
-| sync | 1,647 | ✅ | ✅ | ✅ 83 | ✅ | 🟡 what D4 and D5 changed; no ledger yet | ❌ | 75% |
-| search | 2,026 | ✅ | ✅ | ✅ 169 | ✅ | 🟡 the survivors of a full run are caught or listed; no ledger yet | ❌ | 75% |
-| engine | 1,776 | ✅ | ✅ | ✅ 89 | ✅ | ❌ | ❌ | 67% |
-| serve | 1,985 | ✅ | ✅ | ✅ 91 | 🟡 whole alone; not yet in the ratchet (#265) | ❌ | ❌ | 58% |
-| cli | 678 | ✅ | ✅ | ✅ 55 | ✅ | ❌ | ❌ | 67% |
+| proto | 247 | ✅ | ✅ | ✅ 29 | ✅ | ✅ proven again with capped lints | ✅ #176 | 100% |
+| sched | 780 | ✅ | ✅ | ✅ 32 | ✅ | ✅ proven; one mutant listed (a lost wake-up's window) | ✅ #176 | 100% |
+| store | 1,542 | ✅ | ✅ | ✅ 76 | ✅ | ✅ proven, Linux-only functions in WSL (#254) | ✅ #176 | 100% |
+| index | 2,433 | ✅ | ✅ | ✅ 87 | ✅ | ✅ proven; five mutants listed as equal | ✅ #177 | 100% |
+| sync | 1,692 | ✅ | ✅ | ✅ 112 | ✅ | ✅ proven; seven mutants listed (#169) | ✅ #177 | 100% |
+| search | 2,089 | ✅ | ✅ | ✅ 182 | ✅ | ✅ proven; eight survivors listed (#170) | ✅ #178 | 100% |
+| engine | 1,781 | ✅ | ✅ | ✅ 103 | ✅ | ✅ proven, every mutant caught (#171) | ✅ #179 | 100% |
+| serve | 2,009 | ✅ | ✅ | ✅ 106 | ✅ | ✅ proven; three equal survivors listed (#172) | ✅ #179 | 100% |
+| cli | 715 | ✅ | ✅ | ✅ 60 | ✅ | 🟡 2 Linux-only functions owe, the rest proven (#173) | ✅ #179 | 92% |
 | model | 1,535 | ✅ | ✅ | ✅ 123 | ✅ | ❌ | ❌ | 67% |
-| encode | 420 | ❌ 16 | 🟡 6 | ❌ do not compile | ❌ | ❌ | ❌ | 8% |
-| infer | 948 | ❌ 22 | ❌ 38 | 🟡 the runtime's tests pass; the older programs do not compile | ❌ | ❌ | ❌ | 8% |
-| test kit | 1,729 | ✅ | ✅ | ✅ 15 | | | | |
-| gate tool | 5,410 | ✅ | ✅ | ✅ 239 | ✅ | 🟡 whole before this month's additions, which are owed | 🟡 reviewed twice, the guard attacked | 83% |
+| encode | 576 | ✅ | ✅ | ✅ 30 | ✅ | ❌ | ❌ | 67% |
+| infer | 1,061 | ✅ | ✅ | ✅ 48 | 🟡 97.5% of lines (16 missed) | ❌ | ❌ | 58% |
+| test kit | 1,745 | ✅ | ✅ | ✅ 15 | | | | |
+| gate tool | 6,097 | ✅ | ✅ | ✅ 259 | ✅ | ✅ proven; six equal survivors listed (#175) | 🟡 reviewed twice, the guard attacked | 92% |
 
 The ratchet (`RATCHET` in `xtask/src/ratchet.rs`) holds core, proto, sched, store, index, sync, search, engine,
-cli, model and the gate tool, every line run; serve joins it once #265 is fixed. The full gate is red until every
-crate is clean; the bar a commit must pass is the ratchet. encode and infer wait for the worker on the runtime
-(milestone 2), which replaces most of them.
+serve, cli, model, encode and the gate tool, every line run. The full gate is red until every crate is clean and
+proven; infer is clean in shape, lint and tests but 97.5% covered and waits for the worker on the runtime
+(#186–#189) and its proof (#195); model and encode still owe mutation proof and attack (#190, #195).
 
 **By step of section 6.** Estimates, not measurements.
 
@@ -75,7 +75,7 @@ In the order of what it costs the requirements.
 
 | | What | Measured or read in the code | Needs |
 |---|---|---|---|
-| 1 | The model worker is under no test, and serve is not yet measured in the ratchet | Section 1 | Step 2, #265 |
+| 1 | The model worker is under no test on the runtime, and infer is 97.5% covered and not yet in the ratchet | Section 1 | Step 3, #186–#189 |
 | 2 | A first build at size is unproven: merges during a sync, streaming and reads by range ran on 320,000 records only | 4,100 segments at 135 million passages was the state before [M 8] | Step 5 |
 | 3 | The model runs at a quarter of what the GPU allows | 95,000 against 346,000-354,000 tokens/s on real text [M 6] | [engine.md](engine.md) 4 |
 | 4 | A search does work per row: every sign bit is scanned, 1,600 candidates per vector file are ranked by codes read one at a time, the filter is rebuilt per phrasing, whole word lists are read | 17 GB of sign bits [M 9]; fast only on small collections [M 7] | [storage.md](storage.md) 2, second table |
