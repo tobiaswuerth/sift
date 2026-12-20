@@ -75,7 +75,30 @@ struct Ends {
     link: Arc<Link>,
     writer: Arc<WriterDone>,
     child: Mutex<Option<Child>>,
-    socket: Option<TcpStream>,
+    socket: Option<Arc<TcpStream>>,
+}
+
+struct LinkStream {
+    stream: Arc<TcpStream>,
+}
+
+impl Read for LinkStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let mut stream = self.stream.as_ref();
+        stream.read(buf)
+    }
+}
+
+impl Write for LinkStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let mut stream = self.stream.as_ref();
+        stream.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let mut stream = self.stream.as_ref();
+        stream.flush()
+    }
 }
 
 impl Ends {
@@ -83,7 +106,7 @@ impl Ends {
         mut to: Box<dyn Write + Send>,
         mut from: Box<dyn Read + Send>,
         child: Option<Child>,
-        socket: Option<TcpStream>,
+        socket: Option<Arc<TcpStream>>,
         spawn: Spawn<'_>,
     ) -> Result<Self, WorkerFault> {
         let link = Arc::new(Link::default());
@@ -208,8 +231,10 @@ fn joined_from(
     let stream = reached?;
     stream.set_write_timeout(Some(patience)).map_err(refused)?;
     stream.set_nodelay(true).map_err(refused)?;
-    let (reading, socket) = (stream.try_clone().map_err(refused)?, stream.try_clone().map_err(refused)?);
-    let ends = Ends::open(Box::new(stream), Box::new(reading), None, Some(socket), spawn)?;
+    let shared = Arc::new(stream);
+    let to = Box::new(LinkStream { stream: Arc::clone(&shared) });
+    let from = Box::new(LinkStream { stream: Arc::clone(&shared) });
+    let ends = Ends::open(to, from, None, Some(shared), spawn)?;
     greeted(ends, package, token, patience)
 }
 

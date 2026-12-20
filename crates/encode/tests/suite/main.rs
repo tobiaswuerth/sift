@@ -1,3 +1,4 @@
+mod hangup;
 mod link;
 mod roles;
 
@@ -17,6 +18,7 @@ use sift_proto::message::{Message, Model, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
+use sift_testkit::latch::Latch;
 use sift_testkit::tiny::{Pooled, TinyModel, id, packaged_with};
 use tempfile::TempDir;
 
@@ -25,6 +27,7 @@ type Seen = Result<Vec<Message>, String>;
 
 pub(crate) const TOKEN: &str = "s3cret";
 pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
+pub(crate) const RIG_DEADLINE: Duration = Duration::from_secs(1);
 pub(crate) const SILENT: &str = "the model worker ended without an answer: run it by hand to see why";
 
 pub(crate) struct Talk {
@@ -32,9 +35,32 @@ pub(crate) struct Talk {
     seen: Vec<Message>,
 }
 
+pub(crate) struct Remote {
+    handle: JoinHandle<Seen>,
+    done: Arc<Latch>,
+}
+
+struct Releasing {
+    done: Arc<Latch>,
+}
+
+impl Drop for Releasing {
+    fn drop(&mut self) {
+        self.done.release();
+    }
+}
+
+fn explained(error: &io::Error) -> String {
+    if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
+        format!("the fake worker waited {} ms for the next message or the link to hang up", RIG_DEADLINE.as_millis())
+    } else {
+        error.to_string()
+    }
+}
+
 impl Talk {
     pub(crate) fn hear(&mut self) -> Result<Option<Message>, String> {
-        let heard = receive(&mut self.stream).map_err(|error| error.to_string())?;
+        let heard = receive(&mut self.stream).map_err(|error| explained(&error))?;
         self.seen.extend(heard.clone());
         Ok(heard)
     }
@@ -70,23 +96,24 @@ pub(crate) fn ready(package: &Package) -> Model {
     }
 }
 
-pub(crate) fn remote(
-    script: impl FnOnce(Talk) -> Seen + Send + 'static,
-) -> Result<(String, JoinHandle<Seen>), io::Error> {
+pub(crate) fn remote(script: impl FnOnce(Talk) -> Seen + Send + 'static) -> Result<(String, Remote), io::Error> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
-    let server = std::thread::spawn(move || {
+    let done = Arc::new(Latch::default());
+    let finishing = Arc::clone(&done);
+    let handle = std::thread::spawn(move || {
+        let _releasing = Releasing { done: finishing };
         let (stream, _) = listener.accept().map_err(|error| error.to_string())?;
-        stream.set_read_timeout(Some(PATIENCE)).map_err(|error| error.to_string())?;
+        stream.set_read_timeout(Some(RIG_DEADLINE)).map_err(|error| error.to_string())?;
         script(Talk { stream, seen: Vec::new() })
     });
-    Ok((address, server))
+    Ok((address, Remote { handle, done }))
 }
 
 pub(crate) fn greeting_then(
     model: Model,
     rest: impl FnOnce(Talk) -> Seen + Send + 'static,
-) -> Result<(String, JoinHandle<Seen>), io::Error> {
+) -> Result<(String, Remote), io::Error> {
     remote(move |mut talk| {
         talk.hear()?;
         talk.say(&Message::Ready(model))?;
@@ -94,8 +121,15 @@ pub(crate) fn greeting_then(
     })
 }
 
-pub(crate) fn finished(server: JoinHandle<Seen>) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
-    Ok(server.join().map_err(|_panicked| "the fake worker panicked")??)
+pub(crate) fn finished(server: Remote) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
+    if server.done.closed_after(RIG_DEADLINE) {
+        return Err(format!(
+            "the fake worker did not finish within {} ms: the worker did not hang the link up or stopped answering",
+            RIG_DEADLINE.as_millis()
+        )
+        .into());
+    }
+    Ok(server.handle.join().map_err(|_panicked| "the fake worker panicked")??)
 }
 
 pub(crate) fn joined(address: &str, package: &Package) -> Result<Worker, String> {
