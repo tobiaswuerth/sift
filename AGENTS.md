@@ -135,7 +135,8 @@ the change, the tests to write first and when it is done, and names the issues i
   model), checks what comes back and rewrites what falls short. Sub-agents never commit.
 - **Landing:** one branch per issue, named by its id and cut from v4; one pull request into v4 that closes the
   issue and says the scenarios, what changed, the commands run with their last lines and what is unverified.
-  The reviewer merges it once the bar has passed on its last commit and it has read the whole diff.
+  The reviewer merges it once the bar has passed on its last commit and it has read the whole diff. Pushing
+  directly to v4 is refused; a change to `docs/status.md` rides in the pull request of the issue it reports.
 - **Waiting for the owner:** an issue labelled as needing the owner says what it needs (a dependency, a
   download, a copy of data) and waits for the owner's answer in that issue; nothing in it is assumed. A new
   dependency is proposed there with its licence, its last release and who maintains it, unless the issue says
