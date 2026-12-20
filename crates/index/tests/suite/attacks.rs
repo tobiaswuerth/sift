@@ -306,33 +306,27 @@ fn long() -> String {
 }
 
 #[test]
-fn frames_with_a_line_gap_are_damaged() -> Tested {
+fn contents_whose_offset_is_not_a_line_start_are_damaged() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;
     let id = collection.fresh();
     let text = long();
     built(&collection, id, vec![drafted(ContentHash::of(text.as_bytes()), plain(&text), &[], Policy::STANDARD)])?;
     let path = text_path(id).to_string_lossy().into_owned();
-    let frames = rig.texts(id)?.raw(rig.io(), 0)?.frames;
-    let second = frames.get(1).ok_or("second frame")?;
-    let line = second.first_line;
     with_sections(&rig, "gap.text", &path, &TEXT_TAGS, |tag, bytes| {
-        if tag == "frame-index"
+        if tag == "contents"
             && let Some(place) = bytes.get_mut(40..44)
         {
-            place.copy_from_slice(&line.saturating_add(1).to_le_bytes());
+            place.copy_from_slice(&1_u32.to_le_bytes());
         }
     })?;
     let texts = Texts::open(rig.io(), Path::new("gap.text"))?;
-    assert_eq!(
-        texts.lines(rig.io(), 0, line, line),
-        Err(sift_store::failure::Failure::Damaged(PathBuf::from("gap.text")))
-    );
+    assert_eq!(texts.lines(rig.io(), 0, 1, 1), Err(sift_store::failure::Failure::Damaged(PathBuf::from("gap.text"))));
     Ok(())
 }
 
 #[test]
-fn frames_whose_lines_overflow_are_damaged() -> Tested {
+fn frames_whose_raw_size_passes_their_bound_are_damaged() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;
     let id = collection.fresh();
@@ -341,9 +335,9 @@ fn frames_whose_lines_overflow_are_damaged() -> Tested {
     let path = text_path(id).to_string_lossy().into_owned();
     with_sections(&rig, "wide.text", &path, &TEXT_TAGS, |tag, bytes| {
         if tag == "frame-index"
-            && let Some(lines) = bytes.get_mut(20..24)
+            && let Some(raw) = bytes.get_mut(12..16)
         {
-            lines.copy_from_slice(&u32::MAX.to_le_bytes());
+            raw.copy_from_slice(&u32::MAX.to_le_bytes());
         }
     })?;
     let texts = Texts::open(rig.io(), Path::new("wide.text"))?;

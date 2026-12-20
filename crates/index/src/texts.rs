@@ -1,9 +1,14 @@
+mod rows;
+mod legacy;
+
+use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use sift_core::fields::FieldValue;
-use sift_core::hash::ContentHash;
+use sift_core::hash::{ContentHash, checksum};
+use sift_core::held::locked;
 use sift_core::num::at;
 use sift_core::text::{Block, Heading, Kind, paths};
 use sift_core::wire::{Damaged, Reader, Writer};
@@ -11,19 +16,30 @@ use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::frames::restored;
+use crate::frames::{MOST_FRAME, restored};
 use crate::rows::Place;
 use crate::sorted::{HASHES, Sorted};
 
-const CONTENT: u64 = 56;
-const FRAMED: u64 = 24;
+use self::rows::{content_of, read_rows};
+
+pub(crate) const CONTENT: u64 = 60;
+pub(crate) const FRAMED: u64 = 24;
+pub(crate) const TEXT_VERSION: u8 = 2;
+const LEGACY_CONTENT: u64 = 56;
+const LEGACY_FRAMED: u64 = 24;
+const MOST_CACHED_FRAMES: usize = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TextLayout {
+    Legacy,
+    Spanning,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     pub bytes: Range<u64>,
     pub raw: u64,
-    pub first_line: u32,
-    pub lines: u32,
+    pub checksum: u64,
 }
 
 impl Frame {
@@ -31,22 +47,22 @@ impl Frame {
         let mut row = Writer::default();
         row.long(self.bytes.start);
         let packed = self.bytes.end.saturating_sub(self.bytes.start);
-        for value in [packed, self.raw, u64::from(self.first_line), u64::from(self.lines)] {
+        for value in [packed, self.raw] {
             row.raw(&u32::try_from(value).unwrap_or(u32::MAX).to_le_bytes());
         }
+        row.long(self.checksum);
         row.finish()
     }
 
     fn decoded(row: &[u8; 24]) -> Result<Self, Damaged> {
-        let [low, high, packed, raw, first_line, lines] = *row.as_chunks::<4>().0 else { return Err(Damaged) };
+        let [low, high, packed, raw, low_sum, high_sum] = *row.as_chunks::<4>().0 else { return Err(Damaged) };
         let start = quad(low, high);
         let end = start.checked_add(u64::from(u32::from_le_bytes(packed))).ok_or(Damaged)?;
-        Ok(Self {
-            bytes: start..end,
-            raw: u64::from(u32::from_le_bytes(raw)),
-            first_line: u32::from_le_bytes(first_line),
-            lines: u32::from_le_bytes(lines),
-        })
+        let raw = u64::from(u32::from_le_bytes(raw));
+        if u32::from_le_bytes(packed) == 0 || raw > MOST_FRAME {
+            return Err(Damaged);
+        }
+        Ok(Self { bytes: start..end, raw, checksum: quad(low_sum, high_sum) })
     }
 }
 
@@ -55,6 +71,8 @@ pub struct Content {
     pub hash: ContentHash,
     pub lines: u32,
     pub frames: Range<u32>,
+    pub frame: u32,
+    pub offset: u32,
     pub marks: Range<u64>,
     pub fields: Range<u64>,
 }
@@ -62,8 +80,7 @@ pub struct Content {
 pub struct Raw {
     pub hash: ContentHash,
     pub lines: u32,
-    pub frames: Vec<Frame>,
-    pub packed: Vec<u8>,
+    pub text: String,
     pub marks: Vec<u8>,
     pub fields: Vec<u8>,
 }
@@ -77,6 +94,26 @@ pub struct Texts {
     pub(crate) container: Arc<Container>,
     pub(crate) count: u32,
     pub(crate) hashes: Sorted<32>,
+    layout: TextLayout,
+    frames: u32,
+    cached: Mutex<VecDeque<CachedFrame>>,
+}
+
+struct CachedFrame {
+    frame: Frame,
+    text: String,
+}
+
+struct TextTally {
+    layout: TextLayout,
+    count: u32,
+    frames: u32,
+}
+
+struct FrameCursor {
+    frame: u32,
+    offset: usize,
+    previous: Option<u64>,
 }
 
 impl Texts {
@@ -87,32 +124,22 @@ impl Texts {
 
     pub fn open(io: Io<'_>, path: &Path) -> Result<Self, Failure> {
         let container = Arc::new(Container::open(io, path)?);
-        let damaged = |Damaged| container.damaged();
         let counts = container.whole(io, "counts")?;
-        let mut reader = Reader::new(&counts);
-        let (count, frames) = (reader.small().map_err(damaged)?, reader.small().map_err(damaged)?);
-        let whole = container.length("contents") == u64::from(count).saturating_add(1).saturating_mul(CONTENT)
-            && container.length("frame-index") == u64::from(frames).saturating_mul(FRAMED);
-        if !whole {
-            return Err(container.damaged());
-        }
-        let hashes = Sorted::open(io, Arc::clone(&container), HASHES, count)?;
-        Ok(Self { container, count, hashes })
+        let tally = tallied(&container, &counts)?;
+        let hashes = Sorted::open(io, Arc::clone(&container), HASHES, tally.count)?;
+        let cached = Mutex::default();
+        Ok(Self { container, count: tally.count, hashes, layout: tally.layout, frames: tally.frames, cached })
     }
 
     pub fn content(&self, io: Io<'_>, number: u32) -> Result<Option<Content>, Failure> {
         if number >= self.count {
             return Ok(None);
         }
-        let start = u64::from(number) * CONTENT;
-        let bytes = self.container.read(io, "contents", start..start.saturating_add(2 * CONTENT))?;
-        let rows: Vec<ContentRow> = bytes.as_chunks::<56>().0.iter().map(row).collect();
-        let (Some(own), Some(next)) = (rows.first(), rows.get(1)) else { return Err(self.container.damaged()) };
-        if own.frames > next.frames || own.marks > next.marks || own.fields > next.fields {
-            return Err(self.container.damaged());
+        let rows = read_rows(&self.container, self.layout, io, number)?;
+        match content_of(self.layout, &rows) {
+            Ok(content) => Ok(Some(content)),
+            Err(Damaged) => Err(self.container.damaged()),
         }
-        let (frames, marks, fields) = (own.frames..next.frames, own.marks..next.marks, own.fields..next.fields);
-        Ok(Some(Content { hash: own.hash, lines: own.lines, frames, marks, fields }))
     }
 
     pub fn marks(&self, io: Io<'_>, content: &Content) -> Result<Vec<Mark>, Failure> {
@@ -179,81 +206,132 @@ impl Texts {
 
     pub fn lines(&self, io: Io<'_>, content: u32, first: u32, last: u32) -> Result<Vec<String>, Failure> {
         let Some(content) = self.content(io, content)? else { return Ok(Vec::new()) };
-        let mut lines = Vec::new();
-        let frames = frames(&self.container, io, &content)?;
-        for frame in frames
-            .iter()
-            .filter(|frame| frame.first_line <= last && first < frame.first_line.saturating_add(frame.lines))
-        {
-            let packed = self.container.read(io, "frames", frame.bytes.clone())?;
-            let text = unpacked(&packed, frame.raw).map_err(|Damaged| self.container.damaged())?;
-            let wanted =
-                (frame.first_line..).zip(text.split('\n')).filter(|(number, _)| (first..=last).contains(number));
-            lines.extend(wanted.map(|(_, line)| line.to_owned()));
+        match self.layout {
+            TextLayout::Legacy => legacy::lines(&self.container, io, &content, first, last),
+            TextLayout::Spanning => spanning_lines(self, io, &content, first, last),
         }
-        Ok(lines)
     }
 
     pub fn raw(&self, io: Io<'_>, number: u32) -> Result<Raw, Failure> {
         let content = self.content(io, number)?.ok_or_else(|| self.container.damaged())?;
-        let frames = frames(&self.container, io, &content)?;
-        let span = frames.first().map_or(0, |first| first.bytes.start)..frames.last().map_or(0, |last| last.bytes.end);
-        let joined = frames.windows(2).all(|pair| matches!(pair, [one, next] if one.bytes.end == next.bytes.start));
-        if !joined {
-            return Err(self.container.damaged());
-        }
-        let packed = self.container.read(io, "frames", span)?;
+        let text = match self.layout {
+            TextLayout::Legacy => legacy::text(&self.container, io, &content)?,
+            TextLayout::Spanning => spanning_text(self, io, &content)?,
+        };
         let marks = self.container.read(io, "marks", content.marks.clone())?;
         let fields = self.container.read(io, "fields", content.fields.clone())?;
-        Ok(Raw { hash: content.hash, lines: content.lines, frames, packed, marks, fields })
+        Ok(Raw { hash: content.hash, lines: content.lines, text, marks, fields })
     }
 }
 
-fn frames(container: &Container, io: Io<'_>, content: &Content) -> Result<Vec<Frame>, Failure> {
-    let rows =
-        u64::from(content.frames.start).saturating_mul(FRAMED)..u64::from(content.frames.end).saturating_mul(FRAMED);
-    let bytes = container.read(io, "frame-index", rows)?;
-    let decoded = bytes.as_chunks::<24>().0.iter().map(Frame::decoded).collect::<Result<Vec<Frame>, Damaged>>();
-    let decoded = decoded.map_err(|Damaged| container.damaged())?;
-    let mut next = 1_u32;
-    for frame in &decoded {
-        if frame.lines == 0 || frame.first_line != next {
+fn tallied(container: &Container, bytes: &[u8]) -> Result<TextTally, Failure> {
+    let mut reader = Reader::new(bytes);
+    let count = reader.small().map_err(|Damaged| container.damaged())?;
+    let frames = reader.small().map_err(|Damaged| container.damaged())?;
+    let layout = if reader.is_empty() {
+        Some(TextLayout::Legacy)
+    } else {
+        let version = reader.byte().map_err(|Damaged| container.damaged())?;
+        (version == TEXT_VERSION && reader.is_empty()).then_some(TextLayout::Spanning)
+    };
+    let Some(layout) = layout else { return Err(container.damaged()) };
+    let (row, item) = match layout {
+        TextLayout::Legacy => (LEGACY_CONTENT, LEGACY_FRAMED),
+        TextLayout::Spanning => (CONTENT, FRAMED),
+    };
+    let whole = container.length("contents") == u64::from(count).saturating_add(1).saturating_mul(row)
+        && container.length("frame-index") == u64::from(frames).saturating_mul(item);
+    if whole { Ok(TextTally { layout, count, frames }) } else { Err(container.damaged()) }
+}
+
+fn spanning_lines(texts: &Texts, io: Io<'_>, content: &Content, first: u32, last: u32) -> Result<Vec<String>, Failure> {
+    if content.lines == 0 || first > content.lines || first > last {
+        return Ok(Vec::new());
+    }
+    let last = last.min(content.lines);
+    let mut cursor = FrameCursor { frame: content.frame, offset: at(content.offset), previous: None };
+    let mut number = 1_u32;
+    let mut lines = Vec::new();
+    while number <= last {
+        let frame = frame_at(&texts.container, io, texts.frames, cursor.frame)?;
+        if cursor.previous.is_some_and(|end| end != frame.bytes.start) {
+            return Err(texts.container.damaged());
+        }
+        cursor.previous = Some(frame.bytes.end);
+        let start = (cursor.frame == content.frame).then_some(cursor.offset);
+        let slice = frame_piece(texts, io, &frame, start)?;
+        for line in slice.split('\n') {
+            if number >= first {
+                lines.push(line.to_owned());
+            }
+            number = number.checked_add(1).ok_or_else(|| texts.container.damaged())?;
+            if number > last {
+                break;
+            }
+        }
+        cursor.frame = cursor.frame.checked_add(1).ok_or_else(|| texts.container.damaged())?;
+        cursor.offset = 0;
+    }
+    Ok(lines)
+}
+
+fn frame_piece(texts: &Texts, io: Io<'_>, frame: &Frame, start: Option<usize>) -> Result<String, Failure> {
+    if let Some(found) = locked(&texts.cached).iter().find(|cached| cached.frame == *frame) {
+        return piece(&found.text, start, &texts.container);
+    }
+    let packed = texts.container.read(io, "frames", frame.bytes.clone())?;
+    if checksum(&packed) != frame.checksum {
+        return Err(texts.container.damaged());
+    }
+    let decoded = restored(&packed, frame.raw).map_err(|Damaged| texts.container.damaged())?;
+    let text = String::from_utf8(decoded).map_err(|_error| texts.container.damaged())?;
+    let mut cached = locked(&texts.cached);
+    if cached.len() >= MOST_CACHED_FRAMES {
+        cached.pop_front();
+    }
+    cached.push_back(CachedFrame { frame: frame.clone(), text: text.clone() });
+    drop(cached);
+    piece(&text, start, &texts.container)
+}
+
+fn piece(raw: &str, start: Option<usize>, container: &Container) -> Result<String, Failure> {
+    if let Some(offset) = start {
+        if offset > raw.len() || (offset == raw.len() && offset > 0) {
             return Err(container.damaged());
         }
-        next = next.checked_add(frame.lines).ok_or_else(|| container.damaged())?;
+        if offset > 0 && raw.as_bytes().get(offset.saturating_sub(1)) != Some(&b'\n') {
+            return Err(container.damaged());
+        }
     }
-    if next.saturating_sub(1) == content.lines { Ok(decoded) } else { Err(container.damaged()) }
+    let offset = start.unwrap_or(0);
+    let slice = raw.get(offset..).ok_or_else(|| container.damaged())?;
+    Ok(slice.to_owned())
 }
 
-struct ContentRow {
-    hash: ContentHash,
-    lines: u32,
-    frames: u32,
-    marks: u64,
-    fields: u64,
+fn spanning_text(texts: &Texts, io: Io<'_>, content: &Content) -> Result<String, Failure> {
+    Ok(spanning_lines(texts, io, content, 1, content.lines)?.join("\n"))
 }
 
-fn unpacked(packed: &[u8], raw: u64) -> Result<String, Damaged> {
-    Ok(std::str::from_utf8(&restored(packed, raw)?)?.to_owned())
+fn frame_at(container: &Container, io: Io<'_>, total: u32, number: u32) -> Result<Frame, Failure> {
+    if number >= total {
+        return Err(container.damaged());
+    }
+    let start = u64::from(number).saturating_mul(FRAMED);
+    let bytes = container.read(io, "frame-index", start..start.saturating_add(FRAMED))?;
+    let row = bytes.first_chunk::<24>().ok_or_else(|| container.damaged())?;
+    let frame = Frame::decoded(row).map_err(|Damaged| container.damaged())?;
+    let whole = container.length("frames");
+    if (number == 0 && frame.bytes.start != 0) || frame.bytes.end > whole {
+        return Err(container.damaged());
+    }
+    if number.checked_add(1) == Some(total) && frame.bytes.end != whole {
+        return Err(container.damaged());
+    }
+    Ok(frame)
 }
 
 fn quad(low: [u8; 4], high: [u8; 4]) -> u64 {
     u64::from(u32::from_le_bytes(low)) | (u64::from(u32::from_le_bytes(high)) << 32)
-}
-
-fn word(row: &[u8; 56], place: usize) -> [u8; 4] {
-    std::array::from_fn(|byte| row.get(place.saturating_mul(4).saturating_add(byte)).copied().unwrap_or_default())
-}
-
-fn row(row: &[u8; 56]) -> ContentRow {
-    let hash = std::array::from_fn(|place| row.get(place).copied().unwrap_or_default());
-    ContentRow {
-        hash: ContentHash::from_bytes(hash),
-        lines: u32::from_le_bytes(word(row, 8)),
-        frames: u32::from_le_bytes(word(row, 9)),
-        marks: quad(word(row, 10), word(row, 11)),
-        fields: quad(word(row, 12), word(row, 13)),
-    }
 }
 
 fn mark(reader: &mut Reader<'_>) -> Result<Mark, Damaged> {

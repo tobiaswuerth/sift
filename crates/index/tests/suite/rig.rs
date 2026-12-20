@@ -24,6 +24,7 @@ use sift_testkit::kit::drafted;
 use sift_testkit::memory::Memory;
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
+pub(crate) type SectionList = Vec<(String, Vec<u8>)>;
 
 pub(crate) const FOLDER: &str = "store";
 pub(crate) const TEXT_TAGS: [&str; 9] =

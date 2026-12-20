@@ -7,9 +7,10 @@ use sift_core::passages::Policy;
 use sift_index::segment::built;
 use sift_index::texts::{Frame, Texts};
 use sift_store::failure::Failure;
+use sift_store::files::Io;
 use sift_testkit::kit::drafted;
 
-use crate::rig::{Rig, TEXT_TAGS, Tested, text_path};
+use crate::rig::{Rig, SectionList, TEXT_TAGS, Tested, text_path};
 
 fn long() -> String {
     let mut long = String::new();
@@ -19,6 +20,29 @@ fn long() -> String {
     long
 }
 
+fn even(count: usize) -> String {
+    let line = "x".repeat(80);
+    let mut text = String::new();
+    for number in 1..=count {
+        writeln!(text, "{number:06} {line}").ok();
+    }
+    text.strip_suffix('\n').unwrap_or(&text).to_owned()
+}
+
+fn made_sources(rig: &Rig, sources: &[&str]) -> Result<(u64, Texts), Box<dyn std::error::Error>> {
+    let collection = rig.collection()?;
+    let id = collection.fresh();
+    let drafts = sources
+        .iter()
+        .enumerate()
+        .map(|(number, text)| {
+            drafted(ContentHash::of(format!("{number}:{text}").as_bytes()), plain(text), &[], Policy::STANDARD)
+        })
+        .collect();
+    built(&collection, id, drafts)?;
+    Ok((id, rig.texts(id)?))
+}
+
 fn made(rig: &Rig, text: &str) -> Result<(u64, Texts), Failure> {
     let collection = rig.collection()?;
     let id = collection.fresh();
@@ -26,9 +50,33 @@ fn made(rig: &Rig, text: &str) -> Result<(u64, Texts), Failure> {
     Ok((id, rig.texts(id)?))
 }
 
-fn frames_of(rig: &Rig, text: &str) -> Result<Vec<(u32, u32)>, Failure> {
-    let (_, texts) = made(rig, text)?;
-    Ok(texts.raw(rig.io(), 0)?.frames.iter().map(|frame| (frame.first_line, frame.lines)).collect())
+fn sections(rig: &Rig, id: u64) -> Result<SectionList, Box<dyn std::error::Error>> {
+    let path = text_path(id).to_string_lossy().into_owned();
+    Ok(rig.sections(&path, &TEXT_TAGS)?)
+}
+
+fn frame_count(rig: &Rig, id: u64) -> Result<usize, Box<dyn std::error::Error>> {
+    let index = sections(rig, id)?.into_iter().find(|(tag, _)| tag == "frame-index").map(|(_, bytes)| bytes);
+    Ok(index.map_or(0, |bytes| bytes.len() / 24))
+}
+
+fn frame_at(rig: &Rig, id: u64, number: usize) -> Result<Frame, Box<dyn std::error::Error>> {
+    let index = sections(rig, id)?
+        .into_iter()
+        .find(|(tag, _)| tag == "frame-index")
+        .map(|(_, bytes)| bytes)
+        .ok_or("frame index")?;
+    let row = index.get(number.saturating_mul(24)..number.saturating_mul(24).saturating_add(24)).ok_or("row")?;
+    let start = row.get(..8).and_then(|bytes| bytes.first_chunk::<8>()).map_or(0, |bytes| u64::from_le_bytes(*bytes));
+    let packed =
+        row.get(8..12).and_then(|bytes| bytes.first_chunk::<4>()).map_or(0, |bytes| u32::from_le_bytes(*bytes));
+    let raw = row
+        .get(12..16)
+        .and_then(|bytes| bytes.first_chunk::<4>())
+        .map_or(0, |bytes| u64::from(u32::from_le_bytes(*bytes)));
+    let checksum =
+        row.get(16..24).and_then(|bytes| bytes.first_chunk::<8>()).map_or(0, |bytes| u64::from_le_bytes(*bytes));
+    Ok(Frame { bytes: start..start.saturating_add(u64::from(packed)), raw, checksum })
 }
 
 fn patched(
@@ -38,10 +86,9 @@ fn patched(
     tag: &str,
     edit: impl Fn(&mut Vec<u8>),
 ) -> Result<Texts, Box<dyn std::error::Error>> {
-    let path = text_path(id).to_string_lossy().into_owned();
-    let mut sections = rig.sections(&path, &TEXT_TAGS)?;
-    sections.iter_mut().filter(|(held, _)| held == tag).for_each(|(_, bytes)| edit(bytes));
-    rig.written(name, &sections)?;
+    let mut held = sections(rig, id)?;
+    held.iter_mut().filter(|(held, _)| held == tag).for_each(|(_, bytes)| edit(bytes));
+    rig.written(name, &held)?;
     Ok(Texts::open(rig.io(), &PathBuf::from(name))?)
 }
 
@@ -52,19 +99,83 @@ fn spoiled(frame: &Frame) -> impl Fn(&mut Vec<u8>) + '_ {
     }
 }
 
+fn text_of(texts: &Texts, io: Io<'_>, number: u32) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let content = texts.content(io, number)?.ok_or("content")?;
+    Ok(texts.lines(io, number, 1, content.lines)?)
+}
+
 #[test]
-fn only_the_frames_that_overlap_the_lines_asked_for_are_read() -> Tested {
+fn a_document_read_back_matches_its_source_line_for_line() -> Tested {
     let rig = Rig::new();
-    let (id, texts) = made(&rig, &long())?;
-    let frames = texts.raw(rig.io(), 0)?.frames;
-    let (first, second) = (frames.first().ok_or("frame")?, frames.get(1).ok_or("frame")?);
-    let later = patched(&rig, id, "later", "frames", spoiled(second))?;
-    assert_eq!(later.lines(rig.io(), 0, 1, 1)?, ["line 1 of the long text"]);
-    assert_eq!(later.lines(rig.io(), 0, 1, first.lines)?.len(), usize::try_from(first.lines)?);
-    let earlier = patched(&rig, id, "earlier", "frames", spoiled(first))?;
-    let line = second.first_line;
-    assert_eq!(earlier.lines(rig.io(), 0, line, line)?, [format!("line {line} of the long text")]);
-    assert_eq!(earlier.lines(rig.io(), 0, 1, 1), Err(Failure::Damaged(PathBuf::from("earlier"))));
+    let source = "first line\n\nthird line with unicode: \u{e9}\u{4e16}\nfourth line\nlast line without newline";
+    let (_, texts) = made(&rig, source)?;
+    let io = rig.io();
+    let content = texts.content(io, 0)?.ok_or("content")?;
+    assert_eq!(content.lines, 5);
+    assert_eq!(texts.lines(io, 0, 1, content.lines)?, source.split('\n').collect::<Vec<_>>());
+    assert_eq!(texts.raw(io, 0)?.text, source);
+    assert_eq!(texts.lines(io, 0, 2, 4)?, ["", "third line with unicode: \u{e9}\u{4e16}", "fourth line"]);
+    Ok(())
+}
+
+#[test]
+fn frames_span_documents_and_a_document_may_be_longer_than_one_frame() -> Tested {
+    let rig = Rig::new();
+    let long = even(2000);
+    let sources = ["short one\nshort two", "", long.as_str(), "tail document"];
+    let (id, texts) = made_sources(&rig, &sources)?;
+    let io = rig.io();
+    let frames = frame_count(&rig, id)?;
+    assert!(frames >= 2, "one long document spans several frames");
+    assert!(frames < sources.len(), "frames span documents");
+    let first = texts.content(io, 0)?.ok_or("content")?;
+    let last_long = texts.content(io, 2)?.ok_or("content")?;
+    assert_eq!(last_long.lines, 2000);
+    assert!(last_long.frame > first.frame || last_long.offset > first.offset);
+    for (number, source) in sources.iter().enumerate() {
+        let content = texts.content(io, u32::try_from(number)?)?.ok_or("content")?;
+        let expected: Vec<&str> = if source.is_empty() { Vec::new() } else { source.split('\n').collect() };
+        assert_eq!(content.lines, u32::try_from(expected.len())?, "document {number}");
+        assert_eq!(text_of(&texts, io, u32::try_from(number)?)?, expected, "document {number}");
+        assert_eq!(texts.raw(io, u32::try_from(number)?)?.text, *source, "document {number}");
+    }
+    let empty = texts.content(io, 1)?.ok_or("content")?;
+    assert_eq!((empty.lines, texts.lines(io, 1, 1, 9)?.len()), (0, 0));
+    Ok(())
+}
+
+#[test]
+fn a_span_that_crosses_two_frames_is_read_whole() -> Tested {
+    let rig = Rig::new();
+    let source = even(2000);
+    let (id, texts) = made(&rig, &source)?;
+    let io = rig.io();
+    assert!(frame_count(&rig, id)? >= 2);
+    let expected: Vec<&str> = source.split('\n').collect();
+    let content = texts.content(io, 0)?.ok_or("content")?;
+    assert_eq!(content.frame, 0);
+    assert_eq!(texts.lines(io, 0, 1, content.lines)?, expected);
+    assert_eq!(texts.lines(io, 0, 700, 1200)?, expected.get(699..1200).ok_or("span")?);
+    Ok(())
+}
+
+#[test]
+fn only_the_documents_in_the_frames_asked_for_are_read() -> Tested {
+    let rig = Rig::new();
+    let early = even(1200);
+    let late = even(1200);
+    let sources = [early.as_str(), late.as_str()];
+    let (id, texts) = made_sources(&rig, &sources)?;
+    let frames = frame_count(&rig, id)?;
+    assert!(frames >= 3);
+    let early_content = texts.content(rig.io(), 0)?.ok_or("content")?;
+    let late_content = texts.content(rig.io(), 1)?.ok_or("content")?;
+    assert!(late_content.frame > early_content.frame);
+    let last_frame = frame_at(&rig, id, frames.saturating_sub(1))?;
+    let later = patched(&rig, id, "later", "frames", spoiled(&last_frame))?;
+    assert_eq!(later.lines(rig.io(), 0, 1, 1)?, ["000001 ".to_owned() + &"x".repeat(80)]);
+    let last_late = late_content.lines;
+    assert_eq!(later.lines(rig.io(), 1, last_late, last_late), Err(Failure::Damaged(PathBuf::from("later"))));
     Ok(())
 }
 
@@ -78,18 +189,98 @@ fn offsets_beyond_four_gigabytes_are_not_cut_down_to_their_low_half() -> Tested 
     })?;
     assert_eq!(far_frame.lines(rig.io(), 0, 1, 1), Err(Failure::Damaged(PathBuf::from("far-frame"))));
     let far_marks = patched(&rig, id, "far-marks", "contents", |bytes| {
-        bytes.splice(40..48, beyond);
+        bytes.splice(44..52, beyond);
     })?;
     assert_eq!(far_marks.content(rig.io(), 0), Err(Failure::Damaged(PathBuf::from("far-marks"))));
     Ok(())
 }
 
 #[test]
-fn a_text_is_cut_into_frames_that_end_with_its_last_line_and_stay_under_their_size() -> Tested {
+fn a_content_point_or_frame_table_that_does_not_fit_is_damaged() -> Tested {
     let rig = Rig::new();
-    assert_eq!(frames_of(&rig, "one\ntwo\nthree\nfour\nfive")?, [(1, 5)]);
-    let lines = "x".repeat(63);
-    let even = vec![lines.as_str(); 1000].join("\n");
-    assert_eq!(frames_of(&rig, &even)?, [(1, 512), (513, 488)]);
+    let (id, _) = made(&rig, "alpha\nbeta")?;
+    let far_offset = patched(&rig, id, "far-offset", "contents", |bytes| {
+        bytes.splice(40..44, u32::MAX.to_le_bytes());
+    })?;
+    assert_eq!(far_offset.lines(rig.io(), 0, 1, 1), Err(Failure::Damaged(PathBuf::from("far-offset"))));
+    let past_frame = patched(&rig, id, "past-frame", "contents", |bytes| {
+        bytes.splice(36..40, 1_u32.to_le_bytes());
+    })?;
+    assert_eq!(past_frame.lines(rig.io(), 0, 1, 1), Err(Failure::Damaged(PathBuf::from("past-frame"))));
+    let (long_id, _) = made(&rig, &even(2000))?;
+    let count = frame_count(&rig, long_id)?;
+    let mut sections = sections(&rig, long_id)?;
+    let start = count.saturating_sub(1).saturating_mul(24).saturating_add(8);
+    if let Some(held) = sections
+        .iter_mut()
+        .find(|(tag, _)| tag == "frame-index")
+        .and_then(|(_, bytes)| bytes.get_mut(start..start.saturating_add(4)))
+        .and_then(|bytes| bytes.first_chunk_mut::<4>())
+    {
+        let packed = u32::from_le_bytes(*held).saturating_sub(1);
+        *held = packed.to_le_bytes();
+    }
+    rig.written("short-frames", &sections)?;
+    let short = Texts::open(rig.io(), &PathBuf::from("short-frames"))?;
+    assert_eq!(short.lines(rig.io(), 0, 1, 2000), Err(Failure::Damaged(PathBuf::from("short-frames"))));
+    Ok(())
+}
+
+#[test]
+fn damage_at_any_byte_of_the_frames_section_is_refused() -> Tested {
+    let rig = Rig::new();
+    let source = even(600);
+    let (id, texts) = made(&rig, &source)?;
+    let sound = sections(&rig, id)?;
+    let frames = sound.iter().find(|(tag, _)| tag == "frames").map(|(_, bytes)| bytes.clone()).ok_or("frames")?;
+    let io = rig.io();
+    let content = texts.content(io, 0)?.ok_or("content")?;
+    assert_eq!(texts.lines(io, 0, 1, content.lines)?.len(), usize::try_from(content.lines)?);
+    for place in 0..frames.len() {
+        let mut damaged = sound.clone();
+        if let Some(byte) =
+            damaged.iter_mut().find(|(tag, _)| tag == "frames").and_then(|(_, bytes)| bytes.get_mut(place))
+        {
+            *byte ^= 0x80;
+        }
+        let broken = format!("broken-frames-{place}");
+        rig.written(&broken, &damaged)?;
+        let opened = Texts::open(rig.io(), &PathBuf::from(&broken))?;
+        assert_eq!(
+            opened.lines(rig.io(), 0, 1, content.lines),
+            Err(Failure::Damaged(PathBuf::from(&broken))),
+            "byte {place}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_document_of_more_frames_than_the_cache_holds_still_reads_whole() -> Tested {
+    let rig = Rig::new();
+    let source = even(9000);
+    let (id, texts) = made(&rig, &source)?;
+    assert!(frame_count(&rig, id)? > 8);
+    let io = rig.io();
+    let content = texts.content(io, 0)?.ok_or("content")?;
+    let expected: Vec<&str> = source.split('\n').collect();
+    assert_eq!(texts.lines(io, 0, 1, content.lines)?, expected);
+    assert_eq!(texts.lines(io, 0, 1, 50)?, expected.get(..50).ok_or("head")?);
+    Ok(())
+}
+
+#[test]
+fn a_text_is_cut_into_frames_that_stay_under_their_size_and_span_documents() -> Tested {
+    let rig = Rig::new();
+    let source = even(2000);
+    let (id, texts) = made(&rig, &source)?;
+    let frames = frame_count(&rig, id)?;
+    assert_eq!(frames, 3);
+    let io = rig.io();
+    let content = texts.content(io, 0)?.ok_or("content")?;
+    assert_eq!(texts.lines(io, 0, 1, content.lines)?.len(), 2000);
+    let first = frame_at(&rig, id, 0)?;
+    assert!(first.raw <= 64 << 10);
+    assert!(first.bytes.end.saturating_sub(first.bytes.start) <= first.raw);
     Ok(())
 }
