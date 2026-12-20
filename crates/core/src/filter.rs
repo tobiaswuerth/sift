@@ -35,6 +35,7 @@ impl Operand {
 pub enum Filter {
     Has(String),
     Test { key: String, op: Op, value: Operand },
+    Marked,
     All(Vec<Self>),
     Any(Vec<Self>),
     Not(Box<Self>),
@@ -218,6 +219,13 @@ impl Lexed {
         if self.tests > MOST_TESTS {
             return Err(Unfiltered(format!("it holds more than {MOST_TESTS} tests")));
         }
+        if key.eq_ignore_ascii_case("marked") {
+            return Ok(Filter::Marked);
+        }
+        self.tested(key)
+    }
+
+    fn tested(&mut self, key: String) -> Result<Filter, Unfiltered> {
         let Some(Token::Op(op)) = self.list.get(self.at).cloned() else { return Ok(Filter::Has(key)) };
         self.at = self.at.saturating_add(1);
         let wanted = match self.next() {

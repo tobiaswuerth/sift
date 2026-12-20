@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use sift_core::rows::RowSet;
 use sift_core::wire::Writer;
 use sift_index::lex::{Row, Weighted};
 use sift_index::rows::{Span, Touched};
@@ -28,6 +29,7 @@ pub(crate) fn row(content: u32, line: u32, number: u32, terms: &[(&str, u8)]) ->
         touched: Touched::default(),
         key: key(number),
         terms: terms.iter().map(|(text, impact)| Weighted { text: (*text).to_owned(), impact: *impact }).collect(),
+        marked: false,
     }
 }
 
@@ -43,6 +45,45 @@ fn rows() -> Vec<Row> {
         )
     }));
     rows
+}
+
+#[test]
+fn marked_rows_are_stored_and_kept_beside_the_rows() -> Tested {
+    let rig = Rig::new();
+    let io = rig.io();
+    let mut held = rows();
+    held.get_mut(1).ok_or("row")?.marked = true;
+    held.get_mut(300).ok_or("row")?.marked = true;
+    rig.lexed("marked.lex", held)?;
+    let (table, _) = rig.opened("marked.lex")?;
+    assert_eq!(table.marked().count(), 2);
+    assert!(!table.marked().contains(0));
+    let keyed = table.keyed(io, 0..303)?;
+    assert_eq!(keyed.first().map(|row| row.marked), Some(false));
+    assert_eq!(keyed.get(1).map(|row| row.marked), Some(true));
+    assert_eq!(table.entry(io, 300)?.map(|row| row.marked), Some(true));
+    assert_eq!(table.entry(io, 2)?.map(|row| row.marked), Some(false));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_marked_rows_section_is_refused_as_damaged() -> Tested {
+    let rig = Rig::new();
+    let mut held = rows();
+    held.get_mut(0).ok_or("row")?.marked = true;
+    rig.lexed("marked.lex", held)?;
+    let sound = rig.sections("marked.lex", &LEX_TAGS)?;
+    let mut stray = RowSet::empty(303).encode();
+    stray.push(0);
+    let cases = [("short", vec![0]), ("wrong rows", RowSet::empty(2).encode()), ("stray", stray)];
+    for (case, bytes) in cases {
+        let mut sections = sound.clone();
+        sections.push(("marked-rows".to_owned(), bytes));
+        let path = format!("broken-marked-{}.lex", case.replace(' ', "-"));
+        rig.written(&path, &sections)?;
+        assert_eq!(rig.opened(&path).err(), Some(Failure::Damaged(PathBuf::from(&path))), "{case}");
+    }
+    Ok(())
 }
 
 #[test]

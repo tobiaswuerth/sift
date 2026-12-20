@@ -24,6 +24,7 @@ fn hit(at: &str, phrasings: &[u32]) -> Hit {
         copies: vec!["archive/vpn.md".to_owned()],
         phrasings: phrasings.to_vec(),
         fields: vec![field("tags", "net"), field("tags", "vpn"), field("tags", "wg"), field("year", "2024")],
+        marked: false,
     }
 }
 
@@ -173,6 +174,18 @@ fn an_answer_omits_the_default_halves_of_its_omitted_block() -> Tested {
     assert_eq!(more_only.pointer("/omitted"), Some(&json!({ "more": 3 })));
     let neither = serde_json::from_str::<Value>(&shown(&Reply::Answer(Answer::default())))?;
     assert_eq!(neither.pointer("/omitted"), None);
+    Ok(())
+}
+
+#[test]
+fn a_marked_hit_carries_mark_and_an_unmarked_one_omits_the_field() -> Tested {
+    let mut marked = hit("docs/a.md:1-1", &[0]);
+    marked.marked = true;
+    let answer = Answer { hits: vec![marked, hit("docs/b.md:1-1", &[0])], ..Answer::default() };
+    assert_round(&searching(), &Reply::Answer(answer.clone()))?;
+    let shown = serde_json::from_str::<Value>(&shown(&Reply::Answer(answer)))?;
+    assert_eq!(shown.pointer("/hits/0/mark"), Some(&json!(true)));
+    assert_eq!(shown.pointer("/hits/1/mark"), None);
     Ok(())
 }
 

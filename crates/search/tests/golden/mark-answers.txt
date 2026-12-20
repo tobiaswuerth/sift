@@ -1,0 +1,22 @@
+hit kit/scan.pdf:1-4
+mark true
+under p1 > Scanned
+# Scanned
+
+alpha model words
+
+
+read kit/scan.pdf:1-7
+~ # Scanned
+
+~ alpha model words
+
+## Native
+
+beta written words
+
+outline
+~ 1-3 p1
+~ 1-7 # Scanned
+5-7 p2
+5-7 ## Native

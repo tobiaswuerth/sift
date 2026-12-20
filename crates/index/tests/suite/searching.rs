@@ -25,6 +25,7 @@ fn corpus(seeded: &mut Seeded, rows: u32) -> Vec<Row> {
             Row {
                 span: Span { content: number / 3, first_line: 1, last_line: 1, ..Span::default() },
                 touched: Touched::default(),
+                marked: false,
                 ..row(0, 1, number, &listed)
             }
         })

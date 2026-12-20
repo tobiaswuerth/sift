@@ -26,7 +26,7 @@ const TEXT_TAGS: [&str; 9] =
 const MOST_ADDRESS: u64 = 14;
 
 fn text_piece(kind: Kind, text: &str, place: Option<Place>) -> Piece {
-    Piece { kind, text: text.to_owned(), place }
+    Piece { kind, text: text.to_owned(), place, marked: false }
 }
 
 fn paged() -> Vec<Piece> {
@@ -252,6 +252,7 @@ fn unplaced_marks(bytes: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
             }
             _ => return Err("a mark holds an unknown place".into()),
         }
+        from.byte()?;
         to.byte(kind);
         to.number(first);
         to.number(last);

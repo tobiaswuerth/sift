@@ -37,6 +37,7 @@ fn hit(at: &str, text: &str, copies: &[&str]) -> Hit {
         copies: copies.iter().map(|copy| (*copy).to_owned()).collect(),
         phrasings: vec![0],
         fields: Vec::new(),
+        marked: false,
     }
 }
 
@@ -81,6 +82,17 @@ fn a_search_merges_the_hits_of_the_home_and_the_remote_by_turns_under_the_local_
         (pointers(&["shared"]), pointers(&["wireguard"]), Some(Duration::from_secs(24)))
     );
     assert_eq!(patience, Duration::from_millis(30_050));
+    Ok(())
+}
+
+#[test]
+fn a_marked_remote_hit_stays_marked_under_the_local_name() -> Tested {
+    let mut marked = hit("shared/x.md:1-2", "wireguard", &[]);
+    marked.marked = true;
+    let far = answering(Answer { hits: vec![marked], ..Answer::default() });
+    let (_rig, engine) = teamed(far)?;
+    let found = answered(&engine, &searching(&["wireguard"], &["team"], 4_000))?;
+    assert_eq!(found.hits.first().map(|each| each.marked), Some(true));
     Ok(())
 }
 

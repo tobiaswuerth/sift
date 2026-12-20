@@ -19,6 +19,7 @@ pub struct Cut {
     pub touched: Touched,
     pub key: [u8; 16],
     pub terms: Vec<Weighted>,
+    pub marked: bool,
 }
 
 pub(crate) const COLUMN_SPOOLS: [&str; 2] = ["column-values", "column-heads"];
@@ -47,8 +48,13 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<S
         hashes.push((draft.hash, content));
         contents.push(draft.fields);
         converts.extend(draft.convert);
-        let placed =
-            |cut: Cut| Row { span: Span { content, ..cut.span }, touched: cut.touched, key: cut.key, terms: cut.terms };
+        let placed = |cut: Cut| Row {
+            span: Span { content, ..cut.span },
+            touched: cut.touched,
+            key: cut.key,
+            terms: cut.terms,
+            marked: cut.marked,
+        };
         rows.extend(draft.cuts.into_iter().map(placed));
     }
     hashes.sort_unstable();

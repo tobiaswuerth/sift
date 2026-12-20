@@ -61,11 +61,13 @@ crate::lex::LexWriter struct < 'a >
 crate::lex::LexWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 3] , deadline : Deadline) -> Result < Self , Failure >
 crate::lex::LexWriter::keyed fn keyed (mut self) -> Result < Ordered , Failure >
 crate::lex::LexWriter::posting fn posting (& mut self , row : u32 , impact : u8) -> Result < () , Failure >
-crate::lex::LexWriter::row fn row (& mut self , span : & Span , touched : & Touched , key : & [u8 ; 16]) -> Result < () , Failure >
+crate::lex::LexWriter::row fn row (& mut self , span : & Span , touched : & Touched , key : & [u8 ; 16] , marking : Marking) -> Result < () , Failure >
 crate::lex::LexWriter::term fn term (& mut self , term : & str) -> Result < () , Failure >
+crate::lex::Marking enum {Plain, Marked}
 crate::lex::RULES const u64
 crate::lex::Row struct
 crate::lex::Row.key field [u8 ; 16]
+crate::lex::Row.marked field bool
 crate::lex::Row.span field Span
 crate::lex::Row.terms field Vec < Weighted >
 crate::lex::Row.touched field Touched
@@ -88,6 +90,7 @@ crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] ,
 crate::rows mod
 crate::rows::Keyed struct
 crate::rows::Keyed.key field [u8 ; 16]
+crate::rows::Keyed.marked field bool
 crate::rows::Keyed.span field Span
 crate::rows::Keyed.touched field Touched
 crate::rows::RANGE const u32
@@ -97,6 +100,7 @@ crate::rows::Rows::count const fn count (& self) -> u32
 crate::rows::Rows::entry fn entry (& self , io : Io < '_ > , row : u32) -> Result < Option < Keyed > , Failure >
 crate::rows::Rows::keyed fn keyed (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < Keyed > , Failure >
 crate::rows::Rows::keys const fn keys (& self) -> & Sorted < 16 >
+crate::rows::Rows::marked const fn marked (& self) -> & RowSet
 crate::rows::Rows::open fn open (io : Io < '_ > , container : Arc < Container >) -> Result < Self , Failure >
 crate::rows::Rows::rows_of fn rows_of (& self , io : Io < '_ > , content : u32) -> Result < Range < u32 > , Failure >
 crate::rows::Rows::span fn span (& self , io : Io < '_ > , row : u32) -> Result < Option < Span > , Failure >
@@ -126,6 +130,7 @@ crate::scan::nearest fn nearest (io : Io < '_ > , vectors : & Vectors , sought :
 crate::segment mod
 crate::segment::Cut struct
 crate::segment::Cut.key field [u8 ; 16]
+crate::segment::Cut.marked field bool
 crate::segment::Cut.span field Span
 crate::segment::Cut.terms field Vec < Weighted >
 crate::segment::Cut.touched field Touched

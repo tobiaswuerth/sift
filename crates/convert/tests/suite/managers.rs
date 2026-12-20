@@ -218,7 +218,10 @@ fn the_real_program_runs_behind_the_converters_and_a_missing_one_is_unreachable(
     let program = Path::new(env!("CARGO_BIN_EXE_sift-convert"));
     let converters = Converters::spawned(program, clock, PATIENCE);
     let blocks = converters.convert("a.log", b"one two".to_vec()).map_err(|fault| fault.to_string())?;
-    assert_eq!(blocks, [Piece { kind: sift_core::text::Kind::Paragraph, text: "one two".to_owned(), place: None }]);
+    assert_eq!(
+        blocks,
+        [Piece { kind: sift_core::text::Kind::Paragraph, text: "one two".to_owned(), place: None, marked: false }]
+    );
     assert_eq!(converters.kind("a.log").map(|kind| kind.name), Some("plain".to_owned()));
     Ok(())
 }

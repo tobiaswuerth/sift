@@ -7,7 +7,7 @@ use sift_core::words::terms;
 use sift_testkit::seeded::Seeded;
 
 const fn block(kind: Kind, first_line: u32, last_line: u32) -> Block {
-    Block { kind, first_line, last_line, place: None }
+    Block { kind, first_line, last_line, place: None, marked: false }
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn a_kind_survives_its_tag() {
 }
 
 const fn passage(start: u32, end: u32, first_line: u32, last_line: u32) -> Passage {
-    Passage { start, end, first_line, last_line, first_place: None, last_place: None }
+    Passage { start, end, first_line, last_line, first_place: None, last_place: None, marked: false }
 }
 
 #[test]
@@ -114,6 +114,23 @@ fn passages_follow_headings_and_the_word_target() -> Result<(), String> {
     assert_eq!(cut(&plain("\n\n"), policy).len(), 0);
     let whole = cut(&plain("a b c d"), policy);
     assert_eq!(whole, [passage(0, 7, 1, 1)]);
+    Ok(())
+}
+
+#[test]
+fn a_passage_is_marked_when_any_of_its_blocks_is() -> Result<(), String> {
+    let converted = plain("first\n\nsecond").blocked(vec![
+        Block { kind: Kind::Paragraph, first_line: 1, last_line: 1, place: None, marked: false },
+        Block { kind: Kind::Paragraph, first_line: 3, last_line: 3, place: None, marked: true },
+    ]);
+    let policy = Policy::new(1, 1).ok_or("policy")?;
+    let passages = cut(&converted, policy);
+    assert_eq!(passages.iter().map(|passage| passage.marked).collect::<Vec<_>>(), [false, true]);
+    let all = plain("first\n\nsecond").blocked(vec![
+        Block { kind: Kind::Paragraph, first_line: 1, last_line: 1, place: None, marked: true },
+        Block { kind: Kind::Paragraph, first_line: 3, last_line: 3, place: None, marked: false },
+    ]);
+    assert_eq!(cut(&all, Policy::STANDARD).iter().map(|passage| passage.marked).collect::<Vec<_>>(), [true]);
     Ok(())
 }
 

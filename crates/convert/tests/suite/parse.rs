@@ -50,8 +50,8 @@ fn a_converted_plain_file_becomes_paragraphs_with_their_lines() -> Tested {
     let Some(Message::Blocks { id, blocks }) = receive(&mut answers)? else { return Err("blocks".into()) };
     assert_eq!(id, 4);
     let expected = vec![
-        Piece { kind: Kind::Paragraph, text: "first line\nsecond line".to_owned(), place: None },
-        Piece { kind: Kind::Paragraph, text: "another paragraph".to_owned(), place: None },
+        Piece { kind: Kind::Paragraph, text: "first line\nsecond line".to_owned(), place: None, marked: false },
+        Piece { kind: Kind::Paragraph, text: "another paragraph".to_owned(), place: None, marked: false },
     ];
     assert_eq!(blocks, expected);
     Ok(())
@@ -119,10 +119,10 @@ fn another_message_is_refused_and_bye_ends_the_answers_before_what_follows() -> 
 #[test]
 fn converted_blocks_join_into_lines_skipping_empty_pieces() {
     let blocks = [
-        Piece { kind: Kind::Heading(1), text: "Title\n\n".to_owned(), place: None },
-        Piece { kind: Kind::Paragraph, text: String::new(), place: None },
-        Piece { kind: Kind::Paragraph, text: "one\ntwo".to_owned(), place: None },
-        Piece { kind: Kind::Code, text: "code".to_owned(), place: None },
+        Piece { kind: Kind::Heading(1), text: "Title\n\n".to_owned(), place: None, marked: false },
+        Piece { kind: Kind::Paragraph, text: String::new(), place: None, marked: false },
+        Piece { kind: Kind::Paragraph, text: "one\ntwo".to_owned(), place: None, marked: false },
+        Piece { kind: Kind::Code, text: "code".to_owned(), place: None, marked: false },
     ];
     let converted = sift_convert::converted(&blocks);
     assert_eq!(converted.text(), "Title\n\none\ntwo\n\ncode");
@@ -130,4 +130,15 @@ fn converted_blocks_join_into_lines_skipping_empty_pieces() {
     let spans: Vec<(Kind, u32, u32)> =
         converted.blocks().iter().map(|block| (block.kind, block.first_line, block.last_line)).collect();
     assert_eq!(spans, [(Kind::Heading(1), 1, 1), (Kind::Paragraph, 3, 4), (Kind::Code, 6, 6)]);
+}
+
+#[test]
+fn converted_blocks_keep_the_mark_of_a_model_read() {
+    let blocks = [
+        Piece { kind: Kind::Paragraph, text: "model text".to_owned(), place: None, marked: true },
+        Piece { kind: Kind::Paragraph, text: "own text".to_owned(), place: None, marked: false },
+    ];
+    let converted = sift_convert::converted(&blocks);
+    let marks: Vec<bool> = converted.blocks().iter().map(|block| block.marked).collect();
+    assert_eq!(marks, [true, false]);
 }

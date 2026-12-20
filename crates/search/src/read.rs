@@ -56,9 +56,12 @@ pub struct Excerpt<'a> {
     pub fields: &'a [String],
 }
 
+const MARKED_PREFIX: &str = "~ ";
+
 struct Quote {
     number: u32,
     text: String,
+    marked: bool,
 }
 
 struct Range {
@@ -70,6 +73,7 @@ struct PlaceSpan<'a> {
     place: &'a Place,
     first: u32,
     last: u32,
+    marked: bool,
 }
 
 pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
@@ -112,7 +116,7 @@ fn excerpted(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Dea
         None => line_range(&wished, content.lines, pointer)?,
     };
     let here = Located { name: wished.name, path, first: range.first, last: range.last };
-    let numbered = |from: u32, to: u32| texts.lines(io, number, from, to).map(|lines| numbering(from, lines));
+    let numbered = |from: u32, to: u32| texts.lines(io, number, from, to).map(|lines| numbering(from, lines, &marks));
     let entries: Vec<Quote> = match wanted.shape {
         View::Lines => numbered(here.first, range.last.min(here.first.saturating_add(thin(size).saturating_add(1))))?,
         View::Outline => outline(&marks, content.lines, here.first, range.last),
@@ -154,8 +158,22 @@ fn line_range(wished: &Wished<'_>, lines: u32, pointer: &str) -> Result<Range, R
     Ok(Range { first: wished.first, last: end })
 }
 
-fn numbering(first: u32, lines: Vec<String>) -> Vec<Quote> {
-    (first..).zip(lines).map(|(number, text)| Quote { number, text }).collect()
+fn numbering(first: u32, lines: Vec<String>, marks: &[Mark]) -> Vec<Quote> {
+    let marked = line_marks(marks, first, lines.len());
+    (first..).zip(lines).zip(marked).map(|((number, text), marked)| Quote { number, text, marked }).collect()
+}
+
+fn line_marks(marks: &[Mark], first: u32, count: usize) -> Vec<bool> {
+    let mut found = Vec::with_capacity(count);
+    let mut at = 0_usize;
+    for number in (first..).take(count) {
+        while marks.get(at).is_some_and(|mark| mark.block.last_line < number) {
+            at = at.saturating_add(1);
+        }
+        let marked = marks.get(at).is_some_and(|mark| mark.block.marked && mark.block.first_line <= number);
+        found.push(marked);
+    }
+    found
 }
 
 fn sought(text: &str) -> Result<String, Refusal> {
@@ -168,7 +186,9 @@ fn sought(text: &str) -> Result<String, Refusal> {
 
 fn found(lines: &[Quote], sought: &str) -> Vec<Quote> {
     let matching = lines.iter().filter(|line| folded(&line.text).contains(sought));
-    matching.map(|line| Quote { number: line.number, text: format!("{}: {}", line.number, line.text) }).collect()
+    matching
+        .map(|line| Quote { number: line.number, text: format!("{}: {}", line.number, line.text), marked: line.marked })
+        .collect()
 }
 
 fn outline(marks: &[Mark], end: u32, first: u32, last: u32) -> Vec<Quote> {
@@ -185,15 +205,25 @@ fn place_quotes(marks: &[Mark], first: u32, last: u32) -> Vec<Quote> {
         let same = spans.last_mut().filter(|span| span.place == place);
         if let Some(span) = same {
             span.last = span.last.max(mark.block.last_line);
+            span.marked |= mark.block.marked;
         } else {
-            spans.push(PlaceSpan { place, first: mark.block.first_line, last: mark.block.last_line });
+            spans.push(PlaceSpan {
+                place,
+                first: mark.block.first_line,
+                last: mark.block.last_line,
+                marked: mark.block.marked,
+            });
         }
     }
     let within = |span: &&PlaceSpan<'_>| span.first >= first && span.first <= last;
     spans
         .iter()
         .filter(within)
-        .map(|span| Quote { number: span.first, text: format!("{}-{} {}", span.first, span.last, span.place.label()) })
+        .map(|span| Quote {
+            number: span.first,
+            text: format!("{}-{} {}", span.first, span.last, span.place.label()),
+            marked: span.marked,
+        })
         .collect()
 }
 
@@ -213,26 +243,37 @@ fn heading_quotes(marks: &[Mark], end: u32, first: u32, last: u32) -> Vec<Quote>
         let next = headings.iter().skip(place.saturating_add(1)).find(|(other, _, _)| other <= level);
         let until = next.map_or(end, |(_, line, _)| line.saturating_sub(1));
         let text = format!("{start}-{until} {} {title}", "#".repeat(usize::from(*level)));
-        entries.push(Quote { number: *start, text });
+        let marked = marks
+            .iter()
+            .any(|mark| mark.block.marked && mark.block.first_line <= until && mark.block.last_line >= *start);
+        entries.push(Quote { number: *start, text, marked });
     }
     entries
+}
+
+fn displayed(line: Quote) -> String {
+    let Quote { text, marked, .. } = line;
+    if marked { format!("{MARKED_PREFIX}{text}") } else { text }
 }
 
 fn filled(here: &Located<'_>, entries: Vec<Quote>, size: usize) -> Lines {
     let mut taken = 0_usize;
     let mut kept = Vec::new();
     let mut rest = None;
+    let mut last_number = here.first;
     for line in entries {
-        if !kept.is_empty() && taken.saturating_add(line.text.len()) >= size {
-            rest = Some(here.at(line.number, here.last));
+        let number = line.number;
+        let shown = displayed(line);
+        if !kept.is_empty() && taken.saturating_add(shown.len()) >= size {
+            rest = Some(here.at(number, here.last));
             break;
         }
-        taken = taken.saturating_add(line.text.len()).saturating_add(1);
-        kept.push(line);
+        taken = taken.saturating_add(shown.len()).saturating_add(1);
+        last_number = number;
+        kept.push(shown);
     }
-    let end = rest.as_ref().map_or(here.last, |_| kept.last().map_or(here.first, |line| line.number));
-    let text: Vec<String> = kept.into_iter().map(|line| line.text).collect();
-    Lines { at: here.at(here.first, end), text: text.join("\n"), rest, fields: Vec::new() }
+    let end = if rest.is_some() { last_number } else { here.last };
+    Lines { at: here.at(here.first, end), text: kept.join("\n"), rest, fields: Vec::new() }
 }
 
 fn held(snapshot: &Snapshot, io: Io<'_>, path: &str) -> Result<Option<Entry>, Failure> {

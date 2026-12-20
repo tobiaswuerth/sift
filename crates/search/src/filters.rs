@@ -31,6 +31,7 @@ fn rows(io: Io<'_>, opened: &Opened, filter: &Filter, survey: &Survey) -> Result
     match filter {
         Filter::Has(key) => has(io, opened, key, survey),
         Filter::Test { key, op, value } => compared(io, opened, FieldTest { key, op: *op, value }, survey),
+        Filter::Marked => Ok(opened.rows.marked().clone()),
         Filter::All(all) => {
             let mut found = RowSet::empty(count);
             (0..count).for_each(|row| found.insert(row));

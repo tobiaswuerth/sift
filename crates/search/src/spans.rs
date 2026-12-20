@@ -16,6 +16,7 @@ pub(crate) struct Matched<'a> {
     pub(crate) last_line: u32,
     pub(crate) first_place: Option<Place>,
     pub(crate) last_place: Option<Place>,
+    pub(crate) marked: bool,
     pub(crate) score: f64,
     last_row: u32,
 }
@@ -48,7 +49,7 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Resul
                 && existing.last_row.saturating_add(1) == candidate.row
         };
         if let Some(existing) = spans.last_mut().filter(joins) {
-            widen(existing, &keyed.touched, row_span.last_line);
+            widen(existing, &keyed, row_span.last_line);
             existing.score = existing.score.max(candidate.score);
             existing.last_row = candidate.row;
         } else {
@@ -61,6 +62,7 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Resul
                 last_line: row_span.last_line,
                 first_place: keyed.touched.first,
                 last_place: keyed.touched.last,
+                marked: keyed.marked,
                 score: candidate.score,
                 last_row: candidate.row,
             });
@@ -81,9 +83,10 @@ pub(crate) fn spans<'a>(asked: &'a Asked<'_>, candidates: &[Candidate]) -> Resul
     Ok(ranked.into_iter().map(|(_, span)| span).collect())
 }
 
-fn widen(held: &mut Matched<'_>, touched: &sift_index::rows::Touched, last_line: u32) {
+fn widen(held: &mut Matched<'_>, keyed: &sift_index::rows::Keyed, last_line: u32) {
     held.last_line = held.last_line.max(last_line);
-    held.last_place.clone_from(&touched.last);
+    held.last_place.clone_from(&keyed.touched.last);
+    held.marked |= keyed.marked;
 }
 
 pub(crate) struct Turned<'a> {
@@ -114,6 +117,7 @@ impl Turned<'_> {
             self.span.last_line = span.last_line;
             self.span.last_place.clone_from(&span.last_place);
         }
+        self.span.marked |= span.marked;
     }
 
     fn include(&mut self, phrasing: u32) {

@@ -12,7 +12,7 @@ use sift_store::spool::Spool;
 
 use crate::frames::{FRAME_TARGET, squeezed};
 use crate::sorted::{HASHES, Ordered};
-use crate::texts::{Frame, Mark, Raw, TEXT_VERSION};
+use crate::texts::{Frame, MARKED_CLEAR, MARKED_SET, Mark, Raw, TEXT_VERSION};
 
 #[derive(Clone, Copy)]
 struct TextPart<'a> {
@@ -182,6 +182,7 @@ fn encoded_marks(marks: &[Mark]) -> Vec<u8> {
         encoded.number(u64::from(mark.block.last_line));
         encoded.text(&mark.title);
         place::write(&mut encoded, mark.block.place.as_ref());
+        encoded.byte(if mark.block.marked { MARKED_SET } else { MARKED_CLEAR });
     }
     encoded.finish()
 }

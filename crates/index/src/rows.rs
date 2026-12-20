@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use sift_core::num::{at, thin, wide};
 use sift_core::place::{self, Place};
+use sift_core::rows::RowSet;
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_store::container::Container;
 use sift_store::failure::Failure;
@@ -13,6 +14,7 @@ use crate::sorted::{KEYS, Sorted};
 
 pub(crate) const PLACE_ROWS: &str = "place-rows";
 pub(crate) const PLACE_LIST: &str = "place-list";
+pub(crate) const MARKED_ROWS: &str = "marked-rows";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Span {
@@ -34,6 +36,7 @@ pub struct Keyed {
     pub span: Span,
     pub touched: Touched,
     pub key: [u8; 16],
+    pub marked: bool,
 }
 
 impl Span {
@@ -93,6 +96,7 @@ pub struct Rows {
     columns: Columns,
     keys: Sorted<16>,
     places: Option<Vec<Place>>,
+    marked: RowSet,
 }
 
 impl Rows {
@@ -117,9 +121,15 @@ impl Rows {
             return Err(container.damaged());
         }
         let places = if bare { None } else { Some(decode_places(io, &container)?) };
+        let marked = marked_of(&container, io, count)?;
         let keys = Sorted::open(io, Arc::clone(&container), KEYS, count)?;
         let columns = Columns::open(io, Arc::clone(&container), count)?;
-        Ok(Self { container, count, firsts, columns, keys, places })
+        Ok(Self { container, count, firsts, columns, keys, places, marked })
+    }
+
+    #[must_use]
+    pub const fn marked(&self) -> &RowSet {
+        &self.marked
     }
 
     #[must_use]
@@ -174,7 +184,12 @@ impl Rows {
                 }
                 None => Touched::default(),
             };
-            found.push(Keyed { span: Span::decoded(span), touched, key });
+            found.push(Keyed {
+                span: Span::decoded(span),
+                touched,
+                key,
+                marked: self.marked.contains(rows.start.saturating_add(thin(number))),
+            });
         }
         Ok(found)
     }
@@ -196,6 +211,18 @@ impl Rows {
         let end = spans.partition_point(|span| span.content <= content);
         Ok(from.saturating_add(thin(start))..from.saturating_add(thin(end)))
     }
+}
+
+fn marked_of(container: &Container, io: Io<'_>, count: u32) -> Result<RowSet, Failure> {
+    if container.length(MARKED_ROWS) == 0 {
+        return Ok(RowSet::empty(count));
+    }
+    let bytes = container.whole(io, MARKED_ROWS)?;
+    let marked = RowSet::decode(&bytes).map_err(|Damaged| container.damaged())?;
+    if marked.rows() != count {
+        return Err(container.damaged());
+    }
+    Ok(marked)
 }
 
 fn touched_of(places: &[Place], pair: [u8; 8]) -> Result<Touched, Damaged> {

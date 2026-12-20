@@ -124,6 +124,7 @@ impl Converter for ConverterFake {
                         kind: Kind::Paragraph,
                         text: String::from_utf8_lossy(&bytes).into_owned(),
                         place: None,
+                        marked: false,
                     }]
                 }))
             }
@@ -144,6 +145,7 @@ impl Converter for ConverterFake {
                         kind: Kind::Paragraph,
                         text: String::from_utf8_lossy(&bytes).into_owned(),
                         place: None,
+                        marked: false,
                     }])
                 } else {
                     Err(ConvertFault::Ended(

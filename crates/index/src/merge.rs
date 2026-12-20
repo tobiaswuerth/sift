@@ -11,7 +11,7 @@ use sift_store::manifest::{Attached, Conversion, Segment, lex_name, text_name, v
 
 use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
-use crate::lex::LexWriter;
+use crate::lex::{LexWriter, Marking};
 use crate::rows::Span;
 use crate::scan::covered;
 use crate::segment::{COLUMN_SPOOLS, LEX_SPOOLS, TEXT_SPOOLS};
@@ -170,7 +170,7 @@ fn copy_rows(io: Io<'_>, writer: &mut LexWriter<'_>, source: &Donor<'_>) -> Resu
     for from in (0..table.count()).step_by(at(MERGE_STEP)) {
         for (row, held) in (from..).zip(table.keyed(io, from..from.saturating_add(MERGE_STEP))?) {
             if let (Some(_), Some(content)) = (source.kept.row(row), source.kept.content(held.span.content)) {
-                writer.row(&Span { content, ..held.span }, &held.touched, &held.key)?;
+                writer.row(&Span { content, ..held.span }, &held.touched, &held.key, Marking::from(held.marked))?;
                 written = written.saturating_add(1);
             }
         }

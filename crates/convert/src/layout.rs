@@ -8,6 +8,7 @@ pub(crate) fn pieces(converted: &Converted) -> Vec<Piece> {
         kind: block.kind,
         text: converted.span(block.first_line, block.last_line).to_owned(),
         place: block.place.clone(),
+        marked: block.marked,
     };
     converted.blocks().iter().map(block).collect()
 }
@@ -27,7 +28,13 @@ pub fn converted(blocks: &[Piece]) -> Converted {
             line = line.saturating_add(1);
         }
         let last = line.saturating_add(thin(body.matches('\n').count()));
-        spans.push(Block { kind: piece.kind, first_line: line, last_line: last, place: piece.place.clone() });
+        spans.push(Block {
+            kind: piece.kind,
+            first_line: line,
+            last_line: last,
+            place: piece.place.clone(),
+            marked: piece.marked,
+        });
         text.push_str(body);
         line = last.saturating_add(1);
     }

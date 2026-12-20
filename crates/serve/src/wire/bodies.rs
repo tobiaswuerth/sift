@@ -13,6 +13,8 @@ pub(crate) struct HitBody {
     pub(crate) copies: Vec<String>,
     #[serde(skip_serializing_if = "Map::is_empty")]
     pub(crate) fields: Map<String, Value>,
+    #[serde(rename = "mark", skip_serializing_if = "empty")]
+    pub(crate) marked: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) text: String,
 }
