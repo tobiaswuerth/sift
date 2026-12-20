@@ -1,4 +1,5 @@
 use std::fmt::Write;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use sift_core::fields::FieldValue;
@@ -99,6 +100,36 @@ fn a_passage_is_read_back_from_where_it_starts_to_where_it_ends_inside_its_lines
     assert_eq!(texts.passage(io, place(5, 6, 0, 0)), refused);
     assert_eq!(texts.passage(io, place(3, 2, 0, 0)), refused);
     assert_eq!(texts.raw(io, 9).err(), Some(damaged(id)));
+    Ok(())
+}
+
+#[test]
+fn an_independent_decoder_reads_every_frame_the_store_writes() -> Tested {
+    let rig = Rig::new();
+    let (id, _) = written(&rig)?;
+    let path = text_path(id);
+    let sections = rig.sections(&path.to_string_lossy(), &["frame-index", "frames"])?;
+    let held =
+        |tag: &str| sections.iter().find(|(name, _)| name == tag).map(|(_, bytes)| bytes.as_slice()).ok_or("section");
+    let index = held("frame-index")?;
+    let frames = held("frames")?;
+    assert_eq!(index.len() % 24, 0);
+    assert!(index.len() / 24 >= 2);
+    for row in index.as_chunks::<24>().0 {
+        let start = u64::from_le_bytes(row.get(0..8).ok_or("start")?.try_into()?);
+        let packed = u32::from_le_bytes(row.get(8..12).ok_or("packed")?.try_into()?);
+        let raw = u32::from_le_bytes(row.get(12..16).ok_or("raw")?.try_into()?);
+        let sum = u64::from_le_bytes(row.get(16..24).ok_or("sum")?.try_into()?);
+        let begin = usize::try_from(start)?;
+        let end = begin.checked_add(usize::try_from(packed)?).ok_or("end")?;
+        let frame = frames.get(begin..end).ok_or("frame")?;
+        assert_eq!(checksum(frame), sum);
+        let mut stream = ruzstd::decoding::StreamingDecoder::new(frame)?;
+        let mut plain = Vec::new();
+        stream.read_to_end(&mut plain)?;
+        assert_eq!(plain.len(), usize::try_from(raw)?);
+        std::str::from_utf8(&plain)?;
+    }
     Ok(())
 }
 
