@@ -47,7 +47,9 @@ pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
     let mut bare = false;
     for atom in atoms(converted, policy) {
         let over = held > 0 && held.saturating_add(atom.words) > policy.target;
-        if starts.is_empty() || (!bare && (atom.opens || over)) {
+        let past = held > 0 && held.saturating_add(atom.words) > policy.most;
+        let split = if bare { past } else { atom.opens || over };
+        if starts.is_empty() || split {
             starts.push(if starts.is_empty() { 0 } else { atom.start });
             held = 0;
             bare = atom.opens;

@@ -23,7 +23,7 @@ Today the whole takes 13-26 ms at the median and 31-44 ms at the 95th percentile
 
 | Rule | Standing, state | Evidence |
 |---|---|---|
-| A passage is a run of blocks of about 200 words, 400 at most; a heading stays with the block after it | Measured, built | 100 to 400 words rank alike (.802-.806), and smaller passages put more usable text into an answer [M 4]; no single size suits all sets [2505.21700] |
+| A passage is a run of blocks of about 200 words, 400 at most; a heading stays with the block after it, and a run of headings stays with it, within the 400 | Measured, built | 100 to 400 words rank alike (.802-.806), and smaller passages put more usable text into an answer [M 4]; no single size suits all sets [2505.21700] |
 | Passages partition the text: no overlap, no repeated titles | Measured, built | Neither helped [M 4] |
 | Cuts follow the document's structure, never a count from its start | Cited, built | Structure-based cuts beat model-guided ones for search across a corpus [2602.16974]; a pre-registered study advises cutting at headings [2603.23533] |
 | The model reads the heading path with the passage | Cited, built | A free heading path matched a generated context line under a strong retriever [2603.23533] |
