@@ -10,7 +10,7 @@ One typed request model with three encodings, the doors: command line, HTTP and 
 | `search` | Locates the spans that answer a query, by words and meaning together | `query`: one phrasing or up to 20; `where`; `collections`; `size` | Built |
 | `read` | Returns exactly the lines asked for, a document's outline, or the lines that hold a text | `pointers`: up to 20; `outline`; `find`; `size` | Built |
 | `collections` | Orients: each collection's source, size, fields with their kinds and common values, and how far meaning is encoded | | Built |
-| `sync` | Brings collections in line with their sources and reports what changed | `collections`; `wait` for words, meaning or nothing, at most 24 hours | Built |
+| `sync` | Brings collections in line with their sources and reports what changed, counted in documents | `collections`; `wait` for words, meaning or nothing, at most 24 hours | Built |
 
 An agent sees these four and nothing else: sift 3 offered five tools with 40 inputs, sift 4 offers four with 10.
 Shorter tool lists are chosen from more reliably (93.1% against 87.1% [2605.24660]), and the gain of a
@@ -82,8 +82,8 @@ coming back as addresses; plain lines instead of JSON.
 
 | Part | Costs | Rule |
 |---|---|---|
-| Tool definitions | About 1,050 tokens for all four [M 8]; target under 1,000 | Purpose first, then limits, then one example answer: compact descriptions keep reliability [2602.14878], and a stated return shape moved success by up to 39.5 points for tools offered as code stubs [2611.19123] |
-| Server instructions | 274 characters | When to search, how to cite |
+| Tool definitions | 958 tokens for all four with cl100k_base (981 with o200k_base) [M 8]; under 1,000 | Purpose first, then limits, then one example answer: compact descriptions keep reliability [2602.14878], and a stated return shape moved success by up to 39.5 points for tools offered as code stubs [2611.19123] |
+| Server instructions | 251 characters | When to search, how to cite |
 | An answer | At most `size`; 4,000 characters are about 1,000 tokens | The caller sets the budget; nothing is cut silently |
 | Notation | JSON with short keys | Token-saving notations lose 9-14 points of accuracy [2605.29676]; a schema is tested with real calls before it changes, since success moved from 0 to 97% by schema alone [2609.34971] |
 

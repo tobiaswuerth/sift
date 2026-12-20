@@ -9,10 +9,10 @@ ef7708336abd5c8d265e05c2314ea5e3 golden/help-read.txt
 20689bcc76d142c745746a541ec02a65 golden/help-remove.txt
 cd03fd80cf1b44fc431ea025d8642271 golden/help-search.txt
 1c3044af3c76cddc1b248dfc1e0bc929 golden/help-serve.txt
-c2ad90dfaa9a55d86d22cb7c72498d97 golden/help-sift.txt
+5dfd21c39450bf6c5d7975f23eb733da golden/help-sift.txt
 ae4c01a2e0ff9fa10d32eb7f69e29b4a golden/help-status.txt
 7ad84021b7b15448510b697b89cb76af golden/help-stop.txt
-6e55dee3e93eb5d2d3ae24374e6c7082 golden/help-sync.txt
+cb1e97f4da72fb7e3fb10a9d79276334 golden/help-sync.txt
 5d018aa73174b9f0c8a059b4933abbe1 tests/suite/attack.rs::Killing::drop
 9633c6e6c8761627596096233dc681b9 tests/suite/attack.rs::a_home_that_is_a_file_is_refused_with_the_plain_reason
 883433738dedc7b546cfb38a3e7cce44 tests/suite/attack.rs::a_home_under_a_file_is_refused_at_once_with_the_plain_reason

@@ -1,4 +1,4 @@
-Bring collections in line with their sources
+Bring collections in line with their sources and report changes counted in documents
 
 Usage: sift sync [OPTIONS] [NAMES]...
 

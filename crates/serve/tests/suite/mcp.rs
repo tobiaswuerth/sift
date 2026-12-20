@@ -166,15 +166,15 @@ fn the_tool_schemas_give_the_shape_of_queries_pointers_and_size() -> Tested {
     let several = json!({ "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 20 });
     let query = json!({
         "anyOf": [{ "type": "string" }, several],
-        "description": "words or a question; a list for several phrasings"
+        "description": "words/question; list=phrasings"
     });
     let pointers = json!({
         "anyOf": [{ "type": "string" }, several],
-        "description": "pointers from hits, as collection/path:first-last"
+        "description": "collection/path:first-last"
     });
     let size = json!({
         "type": "integer", "minimum": 0, "maximum": 1_000_000,
-        "description": "the most characters the answer holds (default 4000)"
+        "description": "max chars (default 4000)"
     });
     assert_eq!(property(tools, "search", "query")?, query);
     assert_eq!(property(tools, "read", "pointers")?, pointers);
