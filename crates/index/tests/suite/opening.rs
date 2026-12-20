@@ -157,7 +157,7 @@ fn a_manifest_of_an_older_format_is_opened_as_an_empty_state_that_keeps_the_sour
         number: 3,
         source: "notes".to_owned(),
         next: 9,
-        format: FORMAT - 1,
+        format: FORMAT - 2,
         segments: vec![Segment { id: 1, rows: 4, ..Segment::default() }],
         ..Manifest::default()
     };
@@ -198,7 +198,7 @@ fn a_damaged_newest_manifest_is_passed_over_and_its_number_is_not_reused_after_a
 fn an_older_format_manifest_skips_a_damaged_next_manifest_when_it_publishes_its_empty_state() -> Tested {
     let rig = Rig::new();
     let folder = Path::new(FOLDER);
-    let older = Manifest { number: 1, source: "notes".to_owned(), next: 9, format: FORMAT - 1, ..Manifest::default() };
+    let older = Manifest { number: 1, source: "notes".to_owned(), next: 9, format: FORMAT - 2, ..Manifest::default() };
     publish(rig.files.as_ref(), folder, &older)?;
     publish(rig.files.as_ref(), folder, &Manifest { number: 2, format: FORMAT, ..Manifest::default() })?;
     rig.files.faults.damage(&folder.join(name(2)), 3);

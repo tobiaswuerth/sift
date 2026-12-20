@@ -124,6 +124,7 @@ crate::manifest::Manifest.source field String
 crate::manifest::Manifest::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
 crate::manifest::Manifest::encode fn encode (& self) -> Vec < u8 >
 crate::manifest::Manifest::names fn names (& self) -> Vec < String >
+crate::manifest::PRIOR const u64
 crate::manifest::Segment struct
 crate::manifest::Segment.dead field Option < Buried >
 crate::manifest::Segment.id field u64

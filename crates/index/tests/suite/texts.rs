@@ -110,6 +110,10 @@ fn a_text_file_whose_lists_do_not_hold_is_damaged() -> Tested {
     let mut counted = Writer::default();
     counted.number(1);
     counted.number(0);
+    let mut old_version = Writer::default();
+    old_version.number(3);
+    old_version.number(2);
+    old_version.byte(1);
     let replaced = |tag: &str, bytes: Vec<u8>| -> Vec<(String, Vec<u8>)> {
         sound
             .iter()
@@ -119,6 +123,7 @@ fn a_text_file_whose_lists_do_not_hold_is_damaged() -> Tested {
     let cases = [
         ("counts", replaced("counts", vec![1])),
         ("more contents than counted", replaced("counts", counted.finish())),
+        ("old version counts", replaced("counts", old_version.finish())),
         ("stray content", replaced("contents", vec![0; 3])),
         ("stray frame", replaced("frame-index", vec![0])),
         ("missing contents", sound.iter().filter(|(tag, _)| tag != "contents").cloned().collect()),
@@ -158,9 +163,9 @@ fn a_text_file_whose_frames_or_marks_do_not_decode_is_damaged_when_read() -> Tes
     titled.raw(&[2, 0xff, 0xfe]);
     let mut shifted = Writer::default();
     shifted.long(u64::MAX);
-    for _ in 0..4 {
-        shifted.raw(&1_u32.to_le_bytes());
-    }
+    shifted.raw(&1_u32.to_le_bytes());
+    shifted.raw(&1_u32.to_le_bytes());
+    shifted.long(0);
     let cases = [
         ("frames", "frames", vec![0xff; length("frames")]),
         ("mark kind", "marks", vec![9; length("marks")]),
@@ -202,7 +207,7 @@ fn contents_out_of_order_or_frames_that_do_not_join_are_damaged() -> Tested {
     let path = text_path(id).to_string_lossy().into_owned();
     let sound = rig.sections(&path, &crate::rig::TEXT_TAGS)?;
     let backwards = patched(&sound, "contents", |bytes| {
-        bytes.splice(40..48, u64::MAX.to_le_bytes());
+        bytes.splice(44..52, u64::MAX.to_le_bytes());
     });
     rig.written("backwards", &backwards)?;
     let texts = Texts::open(rig.io(), &PathBuf::from("backwards"))?;
@@ -211,6 +216,9 @@ fn contents_out_of_order_or_frames_that_do_not_join_are_damaged() -> Tested {
         let second =
             bytes.get(24..32).and_then(|held| held.first_chunk::<8>()).map_or(0, |held| u64::from_le_bytes(*held));
         bytes.splice(24..32, second.saturating_add(1).to_le_bytes());
+        let packed =
+            bytes.get(32..36).and_then(|held| held.first_chunk::<4>()).map_or(1, |held| u32::from_le_bytes(*held));
+        bytes.splice(32..36, packed.saturating_sub(1).to_le_bytes());
     });
     rig.written("apart", &apart)?;
     let joined = Texts::open(rig.io(), &PathBuf::from("apart"))?;

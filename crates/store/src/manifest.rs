@@ -48,7 +48,8 @@ pub struct Manifest {
     pub lacking: bool,
 }
 
-pub const FORMAT: u64 = 3;
+pub const FORMAT: u64 = 4;
+pub const PRIOR: u64 = FORMAT - 1;
 
 fn imprint(writer: &mut Writer, imprint: Imprint) {
     writer.number(imprint.length);
@@ -129,7 +130,7 @@ impl Manifest {
         let format = if body.first() == Some(&0) { reader.byte().and_then(|_| reader.number())? } else { 0 };
         let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
         let head = Self { number, source, next, format, ..Self::default() };
-        if format == FORMAT { head.filled(&mut reader) } else { Ok(head) }
+        if format == FORMAT || format == PRIOR { head.filled(&mut reader) } else { Ok(head) }
     }
 
     fn filled(self, reader: &mut Reader<'_>) -> Result<Self, Damaged> {

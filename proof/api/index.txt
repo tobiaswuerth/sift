@@ -49,9 +49,12 @@ crate::columns::Columns::matching fn matching (& self , io : Io < '_ > , name : 
 crate::columns::Columns::names fn names (& self) -> Vec < String >
 crate::columns::Columns::present fn present (& self , io : Io < '_ > , name : & str) -> Result < Option < RowSet > , Failure >
 crate::frames mod
+crate::frames::FRAME_TARGET const usize
 crate::frames::MOST_FRAME const u64
+crate::frames::legacy_restored fn legacy_restored (bytes : & [u8] , raw : u64) -> Result < Vec < u8 > , Damaged >
 crate::frames::restored fn restored (bytes : & [u8] , raw : u64) -> Result < Vec < u8 > , Damaged >
-crate::frames::squeezed fn squeezed (bytes : & [u8]) -> Vec < u8 >
+crate::frames::squeezed fn squeezed (bytes : & [u8]) -> Result < Vec < u8 > , Failure >
+crate::frames::squeezing fn squeezing (config : EncoderConfig , bytes : & [u8]) -> Result < Vec < u8 > , Failure >
 crate::lex mod
 crate::lex use crate :: rows :: RANGE
 crate::lex::LexWriter struct < 'a >
@@ -182,25 +185,25 @@ crate::text::TextWriter::indexed fn indexed (mut self) -> Result < Ordered , Fai
 crate::texts mod
 crate::texts::Content struct
 crate::texts::Content.fields field Range < u64 >
+crate::texts::Content.frame field u32
 crate::texts::Content.frames field Range < u32 >
 crate::texts::Content.hash field ContentHash
 crate::texts::Content.lines field u32
 crate::texts::Content.marks field Range < u64 >
+crate::texts::Content.offset field u32
 crate::texts::Frame struct
 crate::texts::Frame.bytes field Range < u64 >
-crate::texts::Frame.first_line field u32
-crate::texts::Frame.lines field u32
+crate::texts::Frame.checksum field u64
 crate::texts::Frame.raw field u64
 crate::texts::Mark struct
 crate::texts::Mark.block field Block
 crate::texts::Mark.title field String
 crate::texts::Raw struct
 crate::texts::Raw.fields field Vec < u8 >
-crate::texts::Raw.frames field Vec < Frame >
 crate::texts::Raw.hash field ContentHash
 crate::texts::Raw.lines field u32
 crate::texts::Raw.marks field Vec < u8 >
-crate::texts::Raw.packed field Vec < u8 >
+crate::texts::Raw.text field String
 crate::texts::Texts struct
 crate::texts::Texts::content fn content (& self , io : Io < '_ > , number : u32) -> Result < Option < Content > , Failure >
 crate::texts::Texts::fields fn fields (& self , io : Io < '_ > , content : & Content) -> Result < Vec < FieldValue > , Failure >
