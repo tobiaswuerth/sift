@@ -1,7 +1,7 @@
 beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
 416e3936b3b747a555b74c44d256ad81 .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
-7e6e6113298fdfc832cf8ba7468fee36 AGENTS.md
+4fa3f5d7609c32d79cd1990aa9b8b8d0 AGENTS.md
 708e2fc67ed0fa2b1cf556494bd5d597 Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 674ca6a1d5d8fd7813d4f97671f0a85c deny.toml

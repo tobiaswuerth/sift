@@ -7,7 +7,7 @@ search by exact words and by meaning, and a command line, an HTTP and an MCP doo
 ## Layout
 
 Crates are layers, each using only those before it: `core` (no I/O), `store`, `index`, `sched`, `proto` (worker
-messages), `model` (model folder, tokenizer), `infer` (the session runtime, the packer, the `sift-model` program,
+messages), `start` (process start, memory cap), `model` (model folder, tokenizer), `infer` (the session runtime, the packer, the `sift-model` program,
 the only user of `ort`), `encode` (the engine's side of a worker), `sync`, `search`, `engine` (home, collections,
 background syncs, model slots, remote engines), `serve` (the doors: HTTP, MCP, their JSON, the client), `cli`.
 `testkit` holds the fakes and the reference scorer that tests share. A model runs through ONNX Runtime 1.32.0
@@ -64,7 +64,7 @@ Each fault names its fix. In short:
   like); a secret silenced by its marker.
 - **Robustness:** any attribute but `derive`, `must_use`, `inline`, `repr`, `non_exhaustive`, `default`,
   `global_allocator` and the helpers of clap and serde: a `cfg` names `windows` or `unix`, `#[test]` stands only
-  under `tests/`, `#[expect]` and `unsafe` only in `crates/cli/src/start.rs`; a macro defined in the code,
+  under `tests/`, `#[expect]` and `unsafe` only in `crates/start/src/launch.rs`; a macro defined in the code,
   `include!` or a glob import; an assertion in product code; unchecked integer arithmetic; and in product code a
   wait without a deadline or an error turned into nothing, unless `xtask/src/allowed.rs` lists the place and why.
   A listed place that no longer needs its leave is a fault. A lookup turned into a loop
@@ -177,7 +177,7 @@ By the owner unless marked otherwise.
 - 2026-12-18: no comments in the sources; the lints `missing_errors_doc` and `missing_panics_doc` are off since
   they demand doc comments.
 - 2026-12-18: the engine starts on Windows through `windows-sys` and one `unsafe` block in
-  `crates/cli/src/start.rs`, as the pinned standard library cannot start a process that inherits no handle;
+  `crates/start/src/launch.rs`, as the pinned standard library cannot start a process that inherits no handle;
   `unsafe_code` is denied, and that block alone expects it.
 - 2026-12-18: the HTTP door and client run on `hyper` and `tokio`; every JSON shape is a `serde` wire type of
   `sift-serve`, converted to and from the engine's types. The MCP door stays sift's own over typed messages.
