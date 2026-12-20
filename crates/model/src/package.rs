@@ -117,7 +117,7 @@ impl Package {
     }
 }
 
-fn listed(formula: &Formula) -> [&str; 6] {
+pub(crate) fn listed(formula: &Formula) -> [&str; 6] {
     let files = &formula.files;
     [&files.tokenizer, &files.reference, &files.gpu.graph, &files.gpu.weights, &files.cpu.graph, &files.cpu.weights]
 }
@@ -127,7 +127,7 @@ fn named(folder: &Path) -> Result<ContentHash, Unfit> {
     digest(&text).ok_or(Unfit::Name(text))
 }
 
-fn digest(text: &str) -> Option<ContentHash> {
+pub(crate) fn digest(text: &str) -> Option<ContentHash> {
     let digits = text.chars().map(|digit| digit.to_digit(DIGIT_BASE)).collect::<Option<Vec<u32>>>()?;
     if digits.len() != NAME_DIGITS {
         return None;

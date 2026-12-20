@@ -8,6 +8,7 @@ use clap::{Args, Parser, Subcommand};
 use sift_core::time::{Clock, Deadline};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{listen, serve};
+use sift_model::offered;
 use sift_model::published::Published;
 use sift_proto::message::Model;
 use sift_store::disk::{Disk, SystemClock};
@@ -31,6 +32,16 @@ pub(crate) struct WorkerArguments {
 pub(crate) enum PackCommand {
     #[command(about = "Pack a published model folder into a package")]
     Pack(PackArguments),
+    #[command(about = "Print the provided-package table entry of a package on disk")]
+    Entry(EntryArguments),
+}
+
+#[derive(Args)]
+pub(crate) struct EntryArguments {
+    #[arg(long, help = "The package folder, named by the hash of its contents")]
+    pub(crate) package: PathBuf,
+    #[arg(long, help = "The public name the package has in the table")]
+    pub(crate) name: String,
 }
 
 #[derive(Args)]
@@ -46,8 +57,19 @@ pub(crate) struct PackArguments {
 pub(crate) fn run(arguments: &WorkerArguments, library: Option<&Path>) -> Result<(), Box<dyn Error>> {
     match &arguments.command {
         Some(PackCommand::Pack(pack)) => pack_model(pack, library),
+        Some(PackCommand::Entry(entry)) => print_entry(entry),
         None => worker(arguments),
     }
+}
+
+fn print_entry(entry: &EntryArguments) -> Result<(), Box<dyn Error>> {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let files = Disk::new(Arc::clone(&clock));
+    let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
+    let shown = offered::entry(offered::PROVIDED, &files, &entry.package, &entry.name, deadline)?;
+    let mut written = io::stdout().lock();
+    written.write_all(shown.as_bytes())?;
+    Ok(())
 }
 
 fn pack_model(pack: &PackArguments, library: Option<&Path>) -> Result<(), Box<dyn Error>> {

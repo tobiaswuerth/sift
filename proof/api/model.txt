@@ -19,6 +19,30 @@ crate::formula::Pair struct
 crate::formula::Pair.graph field String
 crate::formula::Pair.weights field String
 crate::formula::Purpose enum {Embedding, Ranking}
+crate::offered mod
+crate::offered::EnginePin struct
+crate::offered::EnginePin.file field & 'static str
+crate::offered::EnginePin.hash field & 'static str
+crate::offered::EnginePin.length field u64
+crate::offered::EnginePin.tied field & 'static str
+crate::offered::FilePin struct
+crate::offered::FilePin.hash field & 'static str
+crate::offered::FilePin.length field u64
+crate::offered::FilePin.name field & 'static str
+crate::offered::PROVIDED const & [Provided]
+crate::offered::Provided struct
+crate::offered::Provided.engines field & 'static [EnginePin]
+crate::offered::Provided.files field & 'static [FilePin]
+crate::offered::Provided.hash field & 'static str
+crate::offered::Provided.kind field Purpose
+crate::offered::Provided.licence field & 'static str
+crate::offered::Provided.name field & 'static str
+crate::offered::Provided.repository field & 'static str
+crate::offered::Provided.revision field & 'static str
+crate::offered::Provided::address fn address (& self) -> String
+crate::offered::check fn check (entries : & [Provided]) -> Result < () , Unfit >
+crate::offered::entry fn entry (entries : & [Provided] , files : & dyn Files , folder : & Path , name : & str , deadline : Deadline ,) -> Result < String , Unfit >
+crate::offered::lookup fn lookup < 'a > (entries : & 'a [Provided] , name : & str , kind : Purpose) -> Result < & 'a Provided , Unfit >
 crate::onnx mod
 crate::onnx::Attribute struct
 crate::onnx::Attribute.name field String
@@ -137,7 +161,7 @@ crate::tokens::Tokens::ids fn ids (& self , text : & str) -> Result < Vec < u32 
 crate::tokens::Tokens::load fn load (bytes : & [u8] , most : u32) -> Result < Self , Unfit >
 crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) -> Result < Vec < u32 > , Unfit >
 crate::unfit mod
-crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Module (String), Part { file : String , what : String }, Outside (String), Name (String), Altered { named : String , found : String }}
+crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Module (String), Part { file : String , what : String }, Outside (String), Name (String), Altered { named : String , found : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }}
 crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self
 crate::weights mod
 crate::weights::Layout struct

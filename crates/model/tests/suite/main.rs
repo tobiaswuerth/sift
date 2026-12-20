@@ -6,6 +6,7 @@ mod formula;
 mod weights;
 mod reference;
 mod package;
+mod offered;
 mod published;
 mod refused;
 mod tokens;

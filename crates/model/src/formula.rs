@@ -169,7 +169,7 @@ fn cosine(map: &Map<String, Value>) -> Result<f64, Unfit> {
     Err(fault("has a `cosine` that is not above 0 and at most 1"))
 }
 
-fn relative(name: &str) -> bool {
+pub(crate) fn relative(name: &str) -> bool {
     let letters = name.chars().all(|letter| letter.is_ascii_graphic() && letter != '\\' && letter != ':');
     let steps = name.split('/').all(|step| !step.is_empty() && step != "." && step != "..");
     (1..=MOST_LETTERS).contains(&name.len()) && letters && steps
