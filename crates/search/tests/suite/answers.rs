@@ -216,6 +216,7 @@ fn an_answer_past_its_size_leaves_out_pointers_then_hits_from_the_last_and_count
         copies: vec!["c".to_owned()],
         phrasings: vec![0],
         fields: Vec::new(),
+        marked: false,
     };
     let mut answer = Answer {
         hits: vec![hit("a.md:1-1"), hit("b.md:1-1")],

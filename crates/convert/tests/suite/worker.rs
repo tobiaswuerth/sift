@@ -25,14 +25,15 @@ fn a_convert_call_answers_with_blocks_and_dropping_closes_the_program() -> Teste
     let (worker, running) = server(
         |from, to| {
             let call = asked(from)?;
-            let blocks = vec![Piece { kind: Kind::Paragraph, text: "first\nsecond".to_owned(), place: None }];
+            let blocks =
+                vec![Piece { kind: Kind::Paragraph, text: "first\nsecond".to_owned(), place: None, marked: false }];
             answer(to, &Message::Blocks { id: call.id, blocks })?;
             drain(from)
         },
         PATIENCE,
     )?;
     let blocks = worker.convert("note.log", b"first\nsecond".to_vec()).map_err(|fault| fault.to_string())?;
-    assert_eq!(blocks, [Piece { kind: Kind::Paragraph, text: "first\nsecond".to_owned(), place: None }]);
+    assert_eq!(blocks, [Piece { kind: Kind::Paragraph, text: "first\nsecond".to_owned(), place: None, marked: false }]);
     assert_eq!(worker.kind("note.log"), Some(ConverterKind { name: "plain".to_owned(), version: 1 }));
     assert_eq!(worker.broken(), None);
     drop(worker);
@@ -243,7 +244,10 @@ fn the_real_program_converts_a_log_file_through_the_standard_streams() -> Tested
     let worker = Process::start(program, PATIENCE, Some(64 << 20)).map_err(|fault| fault.to_string())?;
     let blocks =
         worker.convert("real.log", b"alpha beta\nsecond line\n".to_vec()).map_err(|fault| fault.to_string())?;
-    assert_eq!(blocks, [Piece { kind: Kind::Paragraph, text: "alpha beta\nsecond line".to_owned(), place: None }]);
+    assert_eq!(
+        blocks,
+        [Piece { kind: Kind::Paragraph, text: "alpha beta\nsecond line".to_owned(), place: None, marked: false }]
+    );
     drop(worker);
     Ok(())
 }

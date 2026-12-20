@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use sift_core::num::thin;
 use sift_core::place::Place;
+use sift_core::rows::RowSet;
 use sift_core::time::Deadline;
 use sift_core::wire::Writer;
 use sift_store::container::{Imprint, Packer};
@@ -11,11 +12,23 @@ use sift_store::spool::Spool;
 
 use crate::column_write::ColumnSections;
 pub use crate::rows::RANGE;
-use crate::rows::{PLACE_LIST, PLACE_ROWS, Span, Touched, encode_places};
+use crate::rows::{MARKED_ROWS, PLACE_LIST, PLACE_ROWS, Span, Touched, encode_places};
 use crate::sorted::{KEYS, Ordered};
 use crate::terms::{BlockHead, TERMS_BLOCK, Term, enter, write_head};
 
 pub const RULES: u64 = 5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Marking {
+    Plain,
+    Marked,
+}
+
+impl From<bool> for Marking {
+    fn from(marked: bool) -> Self {
+        if marked { Self::Marked } else { Self::Plain }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Weighted {
@@ -28,13 +41,14 @@ pub struct Row {
     pub touched: Touched,
     pub key: [u8; 16],
     pub terms: Vec<Weighted>,
+    pub marked: bool,
 }
 
 pub fn write_lex(mut writer: LexWriter<'_>, rows: Vec<Row>) -> Result<Imprint, Failure> {
     let mut lists: HashMap<String, Vec<(u32, u8)>> = HashMap::new();
     let mut keys = Vec::with_capacity(rows.len());
     for (number, row) in rows.into_iter().enumerate() {
-        writer.row(&row.span, &row.touched, &row.key)?;
+        writer.row(&row.span, &row.touched, &row.key, Marking::from(row.marked))?;
         keys.push((row.key, thin(number)));
         for term in row.terms {
             lists.entry(term.text).or_default().push((thin(number), term.impact));
@@ -76,6 +90,7 @@ pub struct LexWriter<'a> {
     heads: Spool<'a>,
     terms: Spool<'a>,
     place_rows: Spool<'a>,
+    marked: Vec<u32>,
     places: HashMap<Place, u32>,
     listed: Vec<Place>,
     columns: Option<ColumnSections<'a>>,
@@ -118,6 +133,7 @@ impl<'a> LexWriter<'a> {
             heads,
             terms,
             place_rows,
+            marked: Vec::new(),
             places: HashMap::new(),
             listed: Vec::new(),
             columns,
@@ -134,18 +150,22 @@ impl<'a> LexWriter<'a> {
         })
     }
 
-    pub fn row(&mut self, span: &Span, touched: &Touched, key: &[u8; 16]) -> Result<(), Failure> {
-        if self.rows.is_multiple_of(RANGE) {
+    pub fn row(&mut self, span: &Span, touched: &Touched, key: &[u8; 16], marking: Marking) -> Result<(), Failure> {
+        let number = self.rows;
+        if number.is_multiple_of(RANGE) {
             self.firsts.raw(&span.content.to_le_bytes());
         }
-        self.rows = self.rows.saturating_add(1);
+        self.rows = number.saturating_add(1);
+        if marking == Marking::Marked {
+            self.marked.push(number);
+        }
         self.packer.write(&span.encoded())?;
         let first = place_id(&mut self.listed, &mut self.places, touched.first.as_ref());
         let last = place_id(&mut self.listed, &mut self.places, touched.last.as_ref());
         let mut bytes = [0_u8; 8];
         let pair = [first, last];
-        for (slot, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(pair) {
-            *slot = number.to_le_bytes();
+        for (slot, part) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(pair) {
+            *slot = part.to_le_bytes();
         }
         self.place_rows.append(&bytes)?;
         self.packer.write(key)
@@ -247,6 +267,12 @@ impl<'a> LexWriter<'a> {
             self.packer.write(&encode_places(&self.listed))?;
             self.packer.section(PLACE_ROWS)?;
             self.place_rows.pour(&mut self.packer, self.deadline)?;
+        }
+        if !self.marked.is_empty() {
+            let mut rows = RowSet::empty(self.rows);
+            self.marked.iter().for_each(|row| rows.insert(*row));
+            self.packer.section(MARKED_ROWS)?;
+            self.packer.write(&rows.encode())?;
         }
         let mut counts = Writer::default();
         counts.number(u64::from(self.rows));

@@ -66,7 +66,7 @@ fn words(converted: &Converted, passage: &Passage, under: &[&str], policy: Polic
     terms.dedup_by(|later, earlier| later.text == earlier.text);
     let key = key(&headed(under, text.strip_suffix('\n').unwrap_or(text)));
     let touched = Touched { first: passage.first_place.clone(), last: passage.last_place.clone() };
-    Cut { span: placed(converted, passage), touched, key, terms }
+    Cut { span: placed(converted, passage), touched, key, terms, marked: passage.marked }
 }
 
 fn placed(converted: &Converted, passage: &Passage) -> Span {

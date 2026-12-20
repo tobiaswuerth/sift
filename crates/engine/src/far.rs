@@ -162,7 +162,15 @@ pub(crate) fn merged(answers: Vec<Answer>, size: usize, form: Form) -> Answer {
 }
 
 fn pointed(at: String) -> Hit {
-    Hit { at, under: String::new(), text: String::new(), copies: Vec::new(), phrasings: vec![0], fields: Vec::new() }
+    Hit {
+        at,
+        under: String::new(),
+        text: String::new(),
+        copies: Vec::new(),
+        phrasings: vec![0],
+        fields: Vec::new(),
+        marked: false,
+    }
 }
 
 fn in_turns<T>(queues: &mut [impl Iterator<Item = T>], mut take: impl FnMut(T)) {

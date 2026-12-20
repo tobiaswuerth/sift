@@ -120,6 +120,7 @@ pub fn named(filter: &Filter) -> Vec<String> {
     while let Some(next) = waiting.pop() {
         match next {
             Filter::Has(key) | Filter::Test { key, .. } => keys.push(folded(key.trim())),
+            Filter::Marked => {}
             Filter::All(all) | Filter::Any(all) => waiting.extend(all),
             Filter::Not(inner) => waiting.push(inner),
         }

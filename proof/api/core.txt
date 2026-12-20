@@ -12,7 +12,7 @@ crate::fields::prefix fn prefix (key : & str) -> String
 crate::fields::term fn term (key : & str , value : & str) -> String
 crate::fields::value fn value < 'a > (term : & 'a str , prefix : & str) -> Option < & 'a str >
 crate::filter mod
-crate::filter::Filter enum {Has (String), Test { key : String , op : Op , value : Operand }, All (Vec < Self >), Any (Vec < Self >), Not (Box < Self >)}
+crate::filter::Filter enum {Has (String), Test { key : String , op : Op , value : Operand }, Marked, All (Vec < Self >), Any (Vec < Self >), Not (Box < Self >)}
 crate::filter::Op enum {Is, Below, AtMost, Above, AtLeast}
 crate::filter::Operand enum {Written (String), Quoted (String)}
 crate::filter::Operand::exact fn exact (& self) -> Option < & str >
@@ -54,6 +54,7 @@ crate::passages::Passage.first_line field u32
 crate::passages::Passage.first_place field Option < Place >
 crate::passages::Passage.last_line field u32
 crate::passages::Passage.last_place field Option < Place >
+crate::passages::Passage.marked field bool
 crate::passages::Passage.start field u32
 crate::passages::Policy struct
 crate::passages::Policy::STANDARD const Self
@@ -104,6 +105,7 @@ crate::text::Block struct
 crate::text::Block.first_line field u32
 crate::text::Block.kind field Kind
 crate::text::Block.last_line field u32
+crate::text::Block.marked field bool
 crate::text::Block.place field Option < Place >
 crate::text::Converted struct
 crate::text::Converted::blocked fn blocked (mut self , blocks : Vec < Block >) -> Self

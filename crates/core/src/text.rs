@@ -51,6 +51,7 @@ pub struct Block {
     pub first_line: u32,
     pub last_line: u32,
     pub place: Option<Place>,
+    pub marked: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

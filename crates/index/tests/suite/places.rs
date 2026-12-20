@@ -6,6 +6,7 @@ use sift_core::markup::plain;
 use sift_core::passages::Policy;
 use sift_core::place::Place;
 use sift_core::text::{Block, Kind};
+use sift_index::lex::Marking;
 use sift_index::lex::Row;
 use sift_index::merge::{Target, merged};
 use sift_index::rows::{Span, Touched};
@@ -35,6 +36,7 @@ fn sized(number: u32, first: Option<Place>, last: Option<Place>) -> Row {
             to: 5,
         },
         touched: touched(first, last),
+        marked: false,
         ..row(0, 1, number, &[("alpha", 1)])
     }
 }
@@ -125,9 +127,58 @@ fn a_damaged_place_table_is_refused_as_damaged() -> Tested {
 }
 
 fn placed(text: &str, place: Place) -> Derived {
-    let converted =
-        plain(text).blocked(vec![Block { kind: Kind::Paragraph, first_line: 1, last_line: 1, place: Some(place) }]);
+    let converted = plain(text).blocked(vec![Block {
+        kind: Kind::Paragraph,
+        first_line: 1,
+        last_line: 1,
+        place: Some(place),
+        marked: false,
+    }]);
     drafted(ContentHash::of(text.as_bytes()), converted, &[], Policy::STANDARD)
+}
+
+fn marked_placed(text: &str, place: Place, marking: Marking) -> Derived {
+    let converted = plain(text).blocked(vec![Block {
+        kind: Kind::Paragraph,
+        first_line: 1,
+        last_line: 1,
+        place: Some(place),
+        marked: marking == Marking::Marked,
+    }]);
+    drafted(ContentHash::of(text.as_bytes()), converted, &[], Policy::STANDARD)
+}
+
+#[test]
+fn a_merge_keeps_the_marks_of_the_rows_it_moves() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let one = sift_index::segment::built(
+        &collection,
+        collection.fresh(),
+        vec![
+            marked_placed("alpha", Place::Page(1), Marking::Marked),
+            marked_placed("beta", Place::Slide(2), Marking::Plain),
+        ],
+    )?;
+    let two = sift_index::segment::built(
+        &collection,
+        collection.fresh(),
+        vec![marked_placed("gamma", Place::Slide(3), Marking::Plain)],
+    )?;
+    let published = collection.turn().publish(Manifest { segments: vec![one, two], ..Manifest::default() })?;
+    let parts: Vec<&sift_index::snapshot::Part> = published.parts().iter().collect();
+    let into = Target { segment: collection.fresh(), vectors: collection.fresh() };
+    let done = merged(&collection, &parts, into)?;
+    let reopened = Rig::over(Arc::<sift_testkit::memory::Memory>::clone(&rig.files));
+    let path = Path::new(FOLDER).join(lex_name(done.segment.id)).to_string_lossy().into_owned();
+    let (table, _) = reopened.opened(&path)?;
+    let keyed = table.keyed(reopened.io(), 0..done.segment.rows)?;
+    let marks: Vec<bool> = keyed.iter().map(|row| row.marked).collect();
+    assert_eq!(marks, [true, false, false]);
+    assert_eq!(table.marked().count(), 1);
+    assert!(table.marked().contains(0));
+    assert!(!table.marked().contains(1));
+    Ok(())
 }
 
 #[test]

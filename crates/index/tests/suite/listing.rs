@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use sift_core::time::Deadline;
 use sift_core::wire::Writer;
-use sift_index::lex::{LexWriter, Row};
+use sift_index::lex::{LexWriter, Marking, Row};
 use sift_index::rows::{Span, Touched};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -28,7 +28,7 @@ fn a_term_that_was_given_no_postings_is_left_out() -> Tested {
     let draft = rig.files.create(Path::new("one.lex"))?;
     let deadline = Deadline::within(rig.clock.as_ref(), std::time::Duration::from_secs(60));
     let mut writer = LexWriter::begin(draft, [spool("heads"), spool("terms"), spool("place-rows")], deadline)?;
-    writer.row(&Span::default(), &Touched::default(), &key(0))?;
+    writer.row(&Span::default(), &Touched::default(), &key(0), Marking::Plain)?;
     writer.term("empty")?;
     writer.term("full")?;
     writer.posting(0, 5)?;

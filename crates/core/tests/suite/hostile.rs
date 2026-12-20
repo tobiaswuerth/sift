@@ -135,11 +135,13 @@ const FILTER_PARTS: &[&str] = &[
     "not not ",
     "()",
     "\"\"",
+    "marked",
+    "not marked ",
 ];
 
 fn leaves(filter: &Filter, held: &str) -> usize {
     match filter {
-        Filter::Has(_) => 1,
+        Filter::Has(_) | Filter::Marked => 1,
         Filter::Test { op, value, .. } => usize::from(passes(*op, held, value) || !passes(*op, held, value)),
         Filter::All(parts) | Filter::Any(parts) => parts.iter().map(|part| leaves(part, held)).sum(),
         Filter::Not(inner) => leaves(inner, held),

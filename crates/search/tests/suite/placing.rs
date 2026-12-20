@@ -8,6 +8,7 @@ fn hit(at: &str, under: &str, text: &str) -> Hit {
         copies: Vec::new(),
         phrasings: vec![0],
         fields: Vec::new(),
+        marked: false,
     }
 }
 

@@ -35,12 +35,13 @@ One string, as agents already write searches [2602.05975]:
   whole.
 - `"quoted words"` must occur in that order, `-word` must not occur, `prefix*` finds words that start so; a prefix
   holds two letters or digits at least, and a `*` anywhere else is refused.
-- `where` is an expression over a document's fields: `year >= 2024 and (tags = ml or tags = nlp) and not draft`.
+- `where` is an expression over a document's fields and marks: `year >= 2024 and (tags = ml or tags = nlp) and not draft`.
   A comparison stays within one kind. A number written in digits compares exactly, at any length, and with an
   exponent as floating point, and meets only values that are numbers. A date compares part by part as numbers,
   and a shorter one stands for all that begin so: `day = 2024-05` meets every day of that month. Other words
   compare as text with text, and under `=` a `*` stands for any letters. A value in quotes, single or double, is
   taken as written, `*` included, and compares as text with every value; inside, the quote mark is written twice.
+  `marked` keeps spans whose text a model read or described, and `not marked` excludes them.
 - Several phrasings may restate one need or ask different things; they are encoded as one batch and answered
   together.
 - Limits today: the first 64 words of a phrasing count as words; `OR` and `AND` are read as nothing (a real OR is
@@ -69,7 +70,7 @@ two files is two documents.
 | One answer for several phrasings | A span found for several appears once and names them in `for` | Built |
 | Copies | Documents with equal contents are one hit that lists the other paths; diverse sources help, copies do not [2608.13956] | Cited, built |
 | No scores | The order is the ranking; a score compares nothing across calls | Built |
-| Pages and readings | A hit from a paged source names its page, and `read` takes pages; text a model read or described is marked ([documents.md](documents.md)) | Required, not built |
+| Pages and readings | A hit from a paged source names its page, and `read` takes pages; a hit whose text a model read or described carries `"mark": true` (absent otherwise), `read` starts such lines with `~ `, and `where: marked` keeps only marked spans (use `not marked` to exclude them) ([documents.md](documents.md)) | Built |
 | `read` | Exactly the lines asked for; `outline`: headings with their line ranges; `find`: the lines that hold a text. Past `size` it stops at a line and names the rest | Cited, built |
 
 Optional, each decided by the agent test (O1 in [scope.md](scope.md)): a sentence, or a mark on hits that hold none

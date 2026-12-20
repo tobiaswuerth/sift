@@ -31,6 +31,7 @@ pub struct Passage {
     pub last_line: u32,
     pub first_place: Option<Place>,
     pub last_place: Option<Place>,
+    pub marked: bool,
 }
 
 struct Atom {
@@ -83,14 +84,14 @@ fn bounded(text: &str, starts: &[usize]) -> Vec<usize> {
 
 fn passage(converted: &Converted, start: usize, end: usize) -> Passage {
     let (first_line, last_line) = (converted.line_at(start), converted.line_at(end.saturating_sub(1)));
-    let touching = || {
-        converted.blocks().iter().filter(move |block| {
-            block.place.is_some() && block.first_line <= last_line && block.last_line >= first_line
-        })
+    let crossing = || {
+        converted.blocks().iter().filter(move |block| block.first_line <= last_line && block.last_line >= first_line)
     };
+    let touching = || crossing().filter(|block| block.place.is_some());
     let first_place = touching().next().and_then(|block| block.place.clone());
     let last_place = touching().next_back().and_then(|block| block.place.clone());
-    Passage { start: thin(start), end: thin(end), first_line, last_line, first_place, last_place }
+    let marked = crossing().any(|block| block.marked);
+    Passage { start: thin(start), end: thin(end), first_line, last_line, first_place, last_place, marked }
 }
 
 fn atoms(converted: &Converted, policy: Policy) -> Vec<Atom> {

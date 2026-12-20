@@ -60,7 +60,7 @@ fn blocks(seeded: &mut Seeded) -> Vec<Piece> {
     (0..count)
         .map(|_| {
             let kind = kinds.get(usize::try_from(seeded.below(6)).unwrap_or(0)).copied().unwrap_or(Kind::Paragraph);
-            Piece { kind, text: text(seeded), place: place(seeded) }
+            Piece { kind, text: text(seeded), place: place(seeded), marked: seeded.below(2) == 1 }
         })
         .collect()
 }
@@ -128,12 +128,18 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
         Message::Blocks {
             id: u64::MAX,
             blocks: vec![
-                Piece { kind: Kind::Heading(2), text: "A heading".to_owned(), place: Some(Place::Page(12)) },
-                Piece { kind: Kind::Paragraph, text: String::new(), place: None },
+                Piece {
+                    kind: Kind::Heading(2),
+                    text: "A heading".to_owned(),
+                    place: Some(Place::Page(12)),
+                    marked: true,
+                },
+                Piece { kind: Kind::Paragraph, text: String::new(), place: None, marked: false },
                 Piece {
                     kind: Kind::Paragraph,
                     text: "sheet".to_owned(),
                     place: Some(Place::Sheet("Sales".to_owned())),
+                    marked: false,
                 },
             ],
         },
@@ -238,7 +244,7 @@ fn a_block_count_or_block_length_beyond_the_bound_is_refused() {
     let huge = Place::Sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1));
     let blocks = Message::Blocks {
         id: 1,
-        blocks: vec![Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: Some(huge) }],
+        blocks: vec![Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: Some(huge), marked: false }],
     };
     assert_eq!(Message::decode(&blocks.encode()), Err(Damaged));
     let mut odd = Writer::default();
@@ -249,24 +255,31 @@ fn a_block_count_or_block_length_beyond_the_bound_is_refused() {
     odd.text("text");
     assert_eq!(Message::decode(&odd.finish()), Err(Damaged));
     assert!(!fits(&vec![
-        Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: None };
+        Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: None, marked: false };
         usize::try_from(MOST_BLOCKS).unwrap_or(0) + 1
     ]));
     assert!(!fits(&[Piece {
         kind: Kind::Paragraph,
         text: "x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1),
         place: None,
+        marked: false,
     }]));
     assert!(!fits(&[Piece {
         kind: Kind::Paragraph,
         text: "ok".to_owned(),
         place: Some(Place::Sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1))),
+        marked: false,
     }]));
-    assert!(fits(&[Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: Some(Place::Slide(3)) }]));
+    assert!(fits(&[Piece {
+        kind: Kind::Paragraph,
+        text: "ok".to_owned(),
+        place: Some(Place::Slide(3)),
+        marked: false
+    }]));
 }
 
 #[test]
-fn a_flag_that_is_neither_set_nor_clear_is_refused() -> Tested {
+fn a_block_flag_that_is_neither_set_nor_clear_is_refused() -> Tested {
     let described = model(&mut Seeded::new(9))?;
     let asked = |urgent| Message::Encode { call: Ticket { id: 7, urgent, budget_ms: 0 }, rows: vec![vec![1, 2]] };
     let ready = |ranks| Message::Ready(Model { ranks, ..described.clone() });
@@ -283,5 +296,14 @@ fn a_flag_that_is_neither_set_nor_clear_is_refused() -> Tested {
         assert_eq!(Message::decode(&set_bytes), Ok(set));
         assert_eq!(Message::decode(&odd), Err(Damaged), "a flag byte of 2 at {place}");
     }
+    let mut writer = Writer::default();
+    writer.byte(10);
+    writer.number(0);
+    writer.number(1);
+    writer.byte(Kind::Paragraph.tag());
+    writer.text("ok");
+    writer.byte(0);
+    writer.byte(2);
+    assert_eq!(Message::decode(&writer.finish()), Err(Damaged), "a block mark byte of 2");
     Ok(())
 }

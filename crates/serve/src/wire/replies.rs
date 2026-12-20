@@ -15,35 +15,17 @@ use crate::wire::bodies::{
     AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody, HitBody, LinesBody,
     OmittedBody, SkippedBody, StageBody, StatusBody, StoppingBody, SyncReportBody, SyncedBody, UnreadBody,
 };
+use crate::wire::phases::{phase, said};
 use sift_core::fields::FieldValue;
 
 pub(crate) const SAID_FAILED: &str = "failed";
 pub(crate) const SAID_DONE: &str = "done";
-const ACTIVITIES: [Activity; 3] = [
-    Activity { phase: SyncPhase::Words, said: "syncing words" },
-    Activity { phase: SyncPhase::Meaning, said: "encoding" },
-    Activity { phase: SyncPhase::Merging, said: "merging segments" },
-];
 const SAID_UNSET: &str = "none";
 const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
 const MILLIS_PER_SECOND: f64 = 1_000.0;
 const TENTHS_OF_MILLIS_PER_SECOND: f64 = 10_000.0;
-
-#[derive(Clone, Copy)]
-struct Activity {
-    phase: SyncPhase,
-    said: &'static str,
-}
-
-fn said(phase: SyncPhase) -> Option<&'static str> {
-    ACTIVITIES.iter().find(|known| known.phase == phase).map(|known| known.said)
-}
-
-fn phase(said: &str) -> Option<SyncPhase> {
-    ACTIVITIES.iter().find(|known| known.said == said).map(|known| known.phase)
-}
 
 fn single(value: Value) -> Value {
     let Value::Array(mut values) = value else { return value };
@@ -80,6 +62,7 @@ fn answered(answer: &Answer) -> AnswerBody {
         phrasings: if several { hit.phrasings.clone() } else { Vec::new() },
         copies: hit.copies.clone(),
         fields: fielded(&hit.fields),
+        marked: hit.marked,
         text: hit.text.clone(),
     };
     let absent =
@@ -102,6 +85,7 @@ fn answer(body: AnswerBody) -> Answer {
         under: hit.under,
         text: hit.text,
         copies: hit.copies,
+        marked: hit.marked,
     };
     let missing = |(word, near): (String, Value)| Missing { word, nearest: near.as_str().map(str::to_owned) };
     let omitted = body.omitted.unwrap_or_default();

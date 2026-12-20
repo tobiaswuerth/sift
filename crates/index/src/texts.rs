@@ -25,8 +25,11 @@ use self::rows::{content_of, read_rows};
 
 pub(crate) const CONTENT: u64 = 60;
 pub(crate) const FRAMED: u64 = 24;
-pub(crate) const TEXT_VERSION: u8 = 3;
+pub(crate) const TEXT_VERSION: u8 = 4;
+const PLACED_VERSION: u8 = 3;
 const SPANNING_VERSION: u8 = 2;
+pub(crate) const MARKED_CLEAR: u8 = 0;
+pub(crate) const MARKED_SET: u8 = 1;
 const LEGACY_CONTENT: u64 = 56;
 const LEGACY_FRAMED: u64 = 24;
 const MOST_CACHED_FRAMES: usize = 8;
@@ -36,6 +39,7 @@ pub(crate) enum TextLayout {
     Legacy,
     Spanning,
     Placed,
+    Marked,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -212,7 +216,9 @@ impl Texts {
         let Some(content) = self.content(io, content)? else { return Ok(Vec::new()) };
         match self.layout {
             TextLayout::Legacy => legacy::lines(&self.container, io, &content, first, last),
-            TextLayout::Spanning | TextLayout::Placed => spanning_lines(self, io, &content, first, last),
+            TextLayout::Spanning | TextLayout::Placed | TextLayout::Marked => {
+                spanning_lines(self, io, &content, first, last)
+            }
         }
     }
 
@@ -220,7 +226,7 @@ impl Texts {
         let content = self.content(io, number)?.ok_or_else(|| self.container.damaged())?;
         let text = match self.layout {
             TextLayout::Legacy => legacy::text(&self.container, io, &content)?,
-            TextLayout::Spanning | TextLayout::Placed => spanning_text(self, io, &content)?,
+            TextLayout::Spanning | TextLayout::Placed | TextLayout::Marked => spanning_text(self, io, &content)?,
         };
         let marks = self.marks(io, &content)?;
         let fields = self.container.read(io, "fields", content.fields.clone())?;
@@ -237,7 +243,8 @@ fn tallied(container: &Container, bytes: &[u8]) -> Result<TextTally, Failure> {
     } else {
         let version = reader.byte().map_err(|Damaged| container.damaged())?;
         let known = match version {
-            TEXT_VERSION => Some(TextLayout::Placed),
+            TEXT_VERSION => Some(TextLayout::Marked),
+            PLACED_VERSION => Some(TextLayout::Placed),
             SPANNING_VERSION => Some(TextLayout::Spanning),
             _ => None,
         };
@@ -246,7 +253,7 @@ fn tallied(container: &Container, bytes: &[u8]) -> Result<TextTally, Failure> {
     let Some(layout) = layout else { return Err(container.damaged()) };
     let (row, item) = match layout {
         TextLayout::Legacy => (LEGACY_CONTENT, LEGACY_FRAMED),
-        TextLayout::Spanning | TextLayout::Placed => (CONTENT, FRAMED),
+        TextLayout::Spanning | TextLayout::Placed | TextLayout::Marked => (CONTENT, FRAMED),
     };
     let whole = container.length("contents") == u64::from(count).saturating_add(1).saturating_mul(row)
         && container.length("frame-index") == u64::from(frames).saturating_mul(item);
@@ -348,6 +355,15 @@ fn mark(reader: &mut Reader<'_>, layout: TextLayout) -> Result<Mark, Damaged> {
     let first_line = reader.small()?;
     let last_line = reader.small()?;
     let title = reader.text()?.to_owned();
-    let place = if matches!(layout, TextLayout::Placed) { place::read(reader)? } else { None };
-    Ok(Mark { block: Block { kind, first_line, last_line, place }, title })
+    let place = if matches!(layout, TextLayout::Placed | TextLayout::Marked) { place::read(reader)? } else { None };
+    let marked = if matches!(layout, TextLayout::Marked) { marked_of(reader)? } else { false };
+    Ok(Mark { block: Block { kind, first_line, last_line, place, marked }, title })
+}
+
+fn marked_of(reader: &mut Reader<'_>) -> Result<bool, Damaged> {
+    match reader.byte()? {
+        MARKED_CLEAR => Ok(false),
+        MARKED_SET => Ok(true),
+        _ => Err(Damaged),
+    }
 }

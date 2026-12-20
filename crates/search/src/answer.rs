@@ -13,6 +13,7 @@ pub const MOST_PHRASINGS: usize = 20;
 pub const MOST_QUERY: usize = 16_000;
 pub const MOST_FILTER: usize = 2_000;
 pub const MOST_SIZE: usize = 1_000_000;
+const MARK_COST: usize = ",\"mark\":true".len();
 
 #[derive(Clone)]
 pub struct Scope {
@@ -71,6 +72,7 @@ pub struct Hit {
     pub copies: Vec<String>,
     pub phrasings: Vec<u32>,
     pub fields: Vec<FieldValue>,
+    pub marked: bool,
 }
 
 impl Hit {
@@ -78,7 +80,8 @@ impl Hit {
     pub fn cost(&self) -> usize {
         let copies = total(self.copies.iter().map(String::len));
         let fields = total(self.fields.iter().map(|field| total([field.name.len(), field.value.len()])));
-        total([self.at.len(), self.under.len(), self.text.len(), copies, fields])
+        let marked = if self.marked { MARK_COST } else { 0 };
+        total([self.at.len(), self.under.len(), self.text.len(), copies, fields, marked])
     }
 }
 

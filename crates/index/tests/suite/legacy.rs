@@ -261,7 +261,7 @@ fn an_older_store_is_read_as_it_is_and_merged_into_the_new_text_format() -> Test
     assert_eq!(rewritten.lines(rig.io(), 0, 1, first.lines)?, expected);
     let counts =
         section(&rig.sections(&folder.join(text_name(target.segment)).to_string_lossy(), &["counts"])?, "counts");
-    assert_eq!(counts.last(), Some(&3), "the rewritten text file is in the current layout");
+    assert_eq!(counts.last(), Some(&4), "the rewritten text file is in the current layout");
     let published = reopened.turn().publish(Manifest { segments: vec![done.segment], ..Manifest::default() })?;
     assert_eq!(published.manifest().format, FORMAT);
     Ok(())

@@ -116,6 +116,20 @@ fn a_quoted_keyword_is_a_value_not_an_operator() -> Outcome {
 }
 
 #[test]
+fn marked_asks_for_text_a_model_read_and_not_marked_excludes_it() -> Outcome {
+    assert_eq!(filter("marked")?, Filter::Marked);
+    assert_eq!(filter("MARKED")?, Filter::Marked);
+    assert_eq!(filter("not marked")?, Filter::Not(Box::new(Filter::Marked)));
+    assert_eq!(
+        filter("year >= 2024 and marked")?,
+        Filter::All(vec![test("year", Op::AtLeast, "2024"), Filter::Marked])
+    );
+    assert_eq!(filter("marked or type = note")?, Filter::Any(vec![Filter::Marked, test("type", Op::Is, "note")]));
+    assert_eq!(refused("marked = 1")?, "`=` was not expected");
+    Ok(())
+}
+
+#[test]
 fn an_unclosed_quote_is_refused() -> Outcome {
     assert_eq!(refused("title = \"abc")?, "a quote is not closed");
     Ok(())

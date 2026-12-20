@@ -1,11 +1,12 @@
 use std::fmt::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::markup::{markdown, plain};
 use sift_core::passages::Policy;
-use sift_core::text::Kind;
+use sift_core::place::{self, Place};
+use sift_core::text::{Block, Kind};
 use sift_core::wire::Writer;
 use sift_index::rows::Span;
 use sift_index::segment::built;
@@ -143,6 +144,60 @@ fn fitted(mut bytes: Vec<u8>, length: usize) -> Vec<u8> {
 }
 
 #[test]
+fn marks_keep_whether_a_model_read_them_and_an_older_marks_version_is_unmarked() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let id = collection.fresh();
+    let converted = plain("# Top\n\nfirst\n\nsecond").blocked(vec![
+        Block { kind: Kind::Heading(1), first_line: 1, last_line: 1, place: Some(Place::Page(1)), marked: true },
+        Block { kind: Kind::Paragraph, first_line: 3, last_line: 3, place: Some(Place::Page(2)), marked: false },
+        Block { kind: Kind::Paragraph, first_line: 5, last_line: 5, place: None, marked: true },
+    ]);
+    built(&collection, id, vec![drafted(ContentHash::of(b"marked"), converted, &[], Policy::STANDARD)])?;
+    let path = text_path(id).to_string_lossy().into_owned();
+    let texts = rig.texts(id)?;
+    let io = rig.io();
+    let content = texts.content(io, 0)?.ok_or("content")?;
+    let marks = texts.marks(io, &content)?;
+    let kept: Vec<(bool, Option<Place>)> =
+        marks.iter().map(|mark| (mark.block.marked, mark.block.place.clone())).collect();
+    assert_eq!(kept, [(true, Some(Place::Page(1))), (false, Some(Place::Page(2))), (true, None)]);
+    let sound = rig.sections(&path, &crate::rig::TEXT_TAGS)?;
+    let mut old_marks = Writer::default();
+    for mark in &marks {
+        old_marks.byte(mark.block.kind.tag());
+        old_marks.number(u64::from(mark.block.first_line));
+        old_marks.number(u64::from(mark.block.last_line));
+        old_marks.text(&mark.title);
+        place::write(&mut old_marks, mark.block.place.as_ref());
+    }
+    let old_marks = old_marks.finish();
+    let old_len = u64::try_from(old_marks.len())?;
+    let mut contents = sound.iter().find(|(tag, _)| tag == "contents").map_or_else(Vec::new, |(_, held)| held.clone());
+    contents.get_mut(60 + 44..60 + 52).ok_or("sentinel marks offset")?.copy_from_slice(&old_len.to_le_bytes());
+    let replaced: Vec<(String, Vec<u8>)> = sound
+        .into_iter()
+        .map(|(tag, mut held)| {
+            match tag.as_str() {
+                "counts" => held.last_mut().into_iter().for_each(|last| *last = 3),
+                "marks" => held = old_marks.clone(),
+                "contents" => held = contents.clone(),
+                _ => {}
+            }
+            (tag, held)
+        })
+        .collect();
+    rig.written("old-marks.text", &replaced)?;
+    let opened = Texts::open(io, Path::new("old-marks.text"))?;
+    let old_content = opened.content(io, 0)?.ok_or("old content")?;
+    let old = opened.marks(io, &old_content)?;
+    let old_kept: Vec<(bool, Option<Place>)> =
+        old.iter().map(|mark| (mark.block.marked, mark.block.place.clone())).collect();
+    assert_eq!(old_kept, [(false, Some(Place::Page(1))), (false, Some(Place::Page(2))), (false, None)]);
+    Ok(())
+}
+
+#[test]
 fn a_text_file_whose_frames_or_marks_do_not_decode_is_damaged_when_read() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;
@@ -188,6 +243,32 @@ fn a_text_file_whose_frames_or_marks_do_not_decode_is_damaged_when_read() -> Tes
             .and_then(|_| texts.fields(rig.io(), &content));
         assert_eq!(read.err(), Some(Failure::Damaged(PathBuf::from(&broken))), "{case}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_mark_flag_other_than_clear_or_set_is_damaged_when_read() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let id = collection.fresh();
+    built(&collection, id, vec![drafted(ContentHash::of(b"a"), markdown("# Top\nfirst\n"), &[], Policy::STANDARD)])?;
+    let path = text_path(id).to_string_lossy().into_owned();
+    let sound = rig.sections(&path, &crate::rig::TEXT_TAGS)?;
+    let length = sound.iter().find(|(tag, _)| tag == "marks").map_or(0, |(_, held)| held.len());
+    let mut flagged = Writer::default();
+    flagged.byte(Kind::Paragraph.tag());
+    flagged.number(1);
+    flagged.number(1);
+    flagged.text("");
+    flagged.byte(0);
+    flagged.byte(2);
+    let bytes = fitted(flagged.finish(), length);
+    let sections: Vec<(String, Vec<u8>)> =
+        sound.into_iter().map(|(tag, held)| (tag.clone(), if tag == "marks" { bytes.clone() } else { held })).collect();
+    rig.written("flagged", &sections)?;
+    let texts = Texts::open(rig.io(), &PathBuf::from("flagged"))?;
+    let content = texts.content(rig.io(), 0)?.ok_or("content")?;
+    assert_eq!(texts.marks(rig.io(), &content).err(), Some(Failure::Damaged(PathBuf::from("flagged"))));
     Ok(())
 }
 
