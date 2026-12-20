@@ -47,10 +47,14 @@ pub struct Memory {
     pub faults: Faults,
 }
 
+pub fn set_free(faults: &Faults, bytes: u64) {
+    faults.free.store(bytes, Ordering::Relaxed);
+}
+
 pub struct Faults {
     state: Arc<Mutex<MemoryState>>,
     clock: Arc<dyn Clock>,
-    pub free: AtomicU64,
+    free: AtomicU64,
 }
 
 impl From<Arc<dyn Clock>> for Memory {

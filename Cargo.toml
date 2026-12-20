@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/cli",
+    "crates/convert",
     "crates/core",
     "crates/encode",
     "crates/engine",
@@ -28,6 +29,7 @@ publish = false
 
 [workspace.dependencies]
 sift-core = { path = "crates/core" }
+sift-convert = { path = "crates/convert" }
 sift-encode = { path = "crates/encode" }
 sift-engine = { path = "crates/engine" }
 sift-index = { path = "crates/index" }

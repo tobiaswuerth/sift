@@ -10,7 +10,9 @@ use sift_store::catalog::Catalog;
 use sift_store::container::{Container, Imprint};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::manifest::{Buried, Manifest, Segment, catalog_name, dead_name, lex_name, text_name, vector_name};
+use sift_store::manifest::{
+    Buried, Conversion, Manifest, Segment, catalog_name, dead_name, lex_name, text_name, vector_name,
+};
 
 use crate::rows::{Place, Rows};
 use crate::texts::Texts;
@@ -50,6 +52,7 @@ pub struct Part {
     pub dead: Arc<RowSet>,
     pub vectors: Vec<Arc<Vectors>>,
     pub rules: u64,
+    pub converts: Vec<Conversion>,
     pub buried: Option<Buried>,
 }
 
@@ -257,7 +260,7 @@ fn part(io: Io<'_>, folder: &Path, segment: &Segment, known: Option<&Part>) -> R
         attached.imprint.admit(file.container.imprint(), &path)?;
         vectors.push(file);
     }
-    Ok(Part { opened, dead, vectors, rules: segment.rules, buried: segment.dead })
+    Ok(Part { opened, dead, vectors, rules: segment.rules, converts: segment.converts.clone(), buried: segment.dead })
 }
 
 fn opened(io: Io<'_>, id: u64, text: &Path, lex: &Path) -> Result<Opened, Failure> {

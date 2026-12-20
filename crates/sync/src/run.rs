@@ -2,13 +2,14 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
+use sift_convert::ConverterKind;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::at;
 use sift_index::collection::Collection;
 use sift_index::lex::RULES;
 use sift_index::segment::Derived;
-use sift_index::snapshot::Snapshot;
+use sift_index::snapshot::{Part, Snapshot};
 use sift_store::catalog::{Entry, Position, State};
 use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
@@ -166,12 +167,12 @@ impl Run {
         Ok(gone)
     }
 
-    pub(crate) fn claim(&self, content: &ContentHash) -> bool {
+    pub(crate) fn claim(&self, content: &ContentHash, kind: Option<&ConverterKind>) -> bool {
         let claimed = self.claims.take(content, || {
             let (snapshot, io) = (self.collection.snapshot(), self.collection.patient());
             let places = snapshot.places(io, content)?.into_iter().rev();
             let held = places.filter_map(|seat| Some((snapshot.parts().get(at(seat.part))?, seat.content)));
-            let Some((part, number)) = held.into_iter().find(|(part, _)| part.rules == RULES) else {
+            let Some((part, number)) = held.into_iter().find(|(part, _)| current(part, kind)) else {
                 return Ok(false);
             };
             if part.opened.rows.rows_of(io, number)?.any(|row| part.dead.contains(row)) {
@@ -179,10 +180,7 @@ impl Run {
             }
             Ok(true)
         });
-        claimed.unwrap_or_else(|failure| {
-            self.stop(failure);
-            false
-        })
+        stored(self, claimed)
     }
 
     pub(crate) fn note(&self, entry: Entry) {
@@ -209,6 +207,30 @@ impl Run {
     pub(crate) fn ended(&self) -> Ended {
         Ended { failed: std::mem::take(&mut *locked(&self.failed)), fault: locked(&self.fault).take() }
     }
+}
+
+fn current(part: &Part, wanted: Option<&ConverterKind>) -> bool {
+    let converted = wanted.is_none_or(|wanted| {
+        part.converts.iter().any(|conversion| conversion.name == wanted.name && conversion.version == wanted.version)
+    });
+    part.rules == RULES && converted
+}
+
+pub(crate) fn holds(run: &Run, content: &ContentHash, kind: Option<&ConverterKind>) -> bool {
+    let held = (|| {
+        let (snapshot, io) = (run.collection.snapshot(), run.collection.patient());
+        let places = snapshot.places(io, content)?.into_iter().rev();
+        let parts = places.filter_map(|seat| snapshot.parts().get(at(seat.part)));
+        Ok(parts.into_iter().any(|part| current(part, kind)))
+    })();
+    stored(run, held)
+}
+
+fn stored(run: &Run, held: Result<bool, Failure>) -> bool {
+    held.unwrap_or_else(|failure| {
+        run.stop(failure);
+        false
+    })
 }
 
 fn observe(run: &Run, path: &str, role: Sort) -> Sighting {

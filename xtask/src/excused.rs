@@ -71,15 +71,6 @@ pub const EXCUSED: &[Excused] = &[
     },
     Excused {
         package: "crates/sync",
-        key: "src/merge.rs due",
-        hash: "6fe48fe7786d1edcca3a4ab38baf7fc4",
-        mutant: "replace < with <= in due",
-        reason: "the cap admits a part of exactly 16777216 live rows; a test would have to build a segment of that \
-                 many rows with its text and coded files written, which no test can afford, and every part below \
-                 the cap takes the same path in both readings",
-    },
-    Excused {
-        package: "crates/sync",
         key: "src/merge.rs Replacing::published",
         hash: "31236696fe3b99497cbcb026b0092c32",
         mutant: "replace > with < in Replacing<'_>::published",

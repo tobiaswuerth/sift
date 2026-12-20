@@ -6,6 +6,17 @@ crate::clock::Still::advance fn advance (& self , span : Duration)
 crate::clock::Ticking struct
 crate::clock::Ticking::tick fn tick (& self , step : Duration)
 crate::clock::until fn until (holds : impl Fn () -> bool)
+crate::converter mod
+crate::converter::ConverterFake struct
+crate::converter::ConverterFake::behaving fn behaving (& self , trouble : Trouble)
+crate::converter::ConverterFake::calls fn calls (& self) -> Vec < String >
+crate::converter::ConverterFake::changing fn changing (& self , extension : & str , version : u64)
+crate::converter::ConverterFake::entered fn entered (& self) -> bool
+crate::converter::ConverterFake::hold fn hold (& self)
+crate::converter::ConverterFake::new fn new () -> Self
+crate::converter::ConverterFake::release fn release (& self)
+crate::converter::ConverterFake::supporting fn supporting (& self , extension : & str , name : & str , version : u64)
+crate::converter::Trouble enum {None, Fails (String), Hangs, Dies, Garbage, Gigabyte, EndsOnce}
 crate::encoder mod
 crate::encoder::Fake struct
 crate::encoder::Fake::encoded fn encoded (& self) -> Fed
@@ -40,6 +51,7 @@ crate::kit use sift_sync :: convert :: drafted
 crate::kit::Kit struct
 crate::kit::Kit.clock field Arc < dyn Clock >
 crate::kit::Kit.collection field Arc < Collection >
+crate::kit::Kit.converter field Option < Arc < dyn Converter > >
 crate::kit::Kit.files field Arc < Memory >
 crate::kit::Kit.pool field Pool
 crate::kit::Kit.tree field Arc < Tree >
@@ -76,7 +88,6 @@ crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , enc
 crate::meaning::ranked fn ranked (kit : & Kit , query : & str , size : usize , ranker : & Arc < dyn Ranker >) -> Result < Answer , Refusal >
 crate::memory mod
 crate::memory::Faults struct
-crate::memory::Faults.free field AtomicU64
 crate::memory::Faults::changes fn changes (& self) -> u64
 crate::memory::Faults::crash_at fn crash_at (& self , change : u64)
 crate::memory::Faults::crashed fn crashed (& self) -> bool
@@ -91,6 +102,7 @@ crate::memory::Memory struct
 crate::memory::Memory.faults field Faults
 crate::memory::Spaced struct
 crate::memory::Spaced.inner field Arc < Memory >
+crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::ranker mod
 crate::ranker::Expiry struct
 crate::ranker::Expiry.clock field Arc < Still >

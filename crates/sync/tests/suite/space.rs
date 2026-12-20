@@ -1,7 +1,6 @@
 use std::error::Error;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
@@ -24,11 +23,11 @@ fn spaced() -> Result<Kit, Box<dyn Error>> {
     let storage: Arc<dyn Files> = Arc::new(Spaced { inner: Arc::clone(&files) });
     let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), Path::new("store"))?);
     let pool = Pool::start(4, Arc::clone(&clock))?;
-    Ok(Kit { files, tree, clock, pool, collection })
+    Ok(Kit { files, tree, clock, pool, collection, converter: None })
 }
 
 fn space(kit: &Kit, bytes: u64) {
-    kit.files.faults.free.store(bytes, Ordering::Relaxed);
+    sift_testkit::memory::set_free(&kit.files.faults, bytes);
 }
 
 #[test]

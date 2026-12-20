@@ -5,6 +5,7 @@ crate use crate :: sync :: sync
 crate::convert mod
 crate::convert::Format enum {Plain, Markdown, Records}
 crate::convert::drafted fn drafted (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy) -> Derived
+crate::convert::drafted_as fn drafted_as (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy , convert : Option < Conversion > ,) -> Derived
 crate::convert::format fn format (name : & str) -> Option < Format >
 crate::folder mod
 crate::folder::Folder struct
@@ -36,6 +37,7 @@ crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () 
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >
 crate::plan mod
 crate::plan::Plan struct
+crate::plan::Plan.converter field Option < Arc < dyn Converter > >
 crate::plan::Plan.every field Duration
 crate::plan::Plan.policy field Policy
 crate::plan::Plan.rooms field [u64 ; 6]

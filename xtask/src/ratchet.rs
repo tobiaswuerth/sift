@@ -14,6 +14,7 @@ pub const RATCHET: &[&str] = &[
     "crates/engine",
     "crates/serve",
     "crates/start",
+    "crates/convert",
     "crates/cli",
     "xtask",
 ];

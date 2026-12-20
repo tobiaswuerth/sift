@@ -1,0 +1,133 @@
+use std::io::Cursor;
+use std::time::Duration;
+
+use sift_convert::{ConvertFault, kind, serve};
+use sift_core::text::Kind;
+use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
+use sift_proto::message::{Message, Ticket};
+use sift_proto::stream::{receive, send};
+
+use crate::Tested;
+
+fn told(message: &Message) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut wire = Vec::new();
+    send(&mut wire, message)?;
+    Ok(wire)
+}
+
+#[test]
+fn a_plain_kind_reads_under_its_extension_and_other_kinds_are_not_its() {
+    assert_eq!(kind("note.log").map(|kind| (kind.name, kind.version)), Some(("plain".to_owned(), 1)));
+    assert_eq!(kind("NOTE.LOG").map(|kind| kind.name), Some("plain".to_owned()));
+    assert_eq!(kind("note.txt"), None);
+    assert_eq!(kind("note"), None);
+}
+
+#[test]
+fn faults_describe_themselves_and_a_refusal_keeps_the_worker() {
+    let faults = [
+        (ConvertFault::Unreachable("u".to_owned()), false, "u"),
+        (ConvertFault::Ended("e".to_owned()), true, "e"),
+        (ConvertFault::Refused("r".to_owned()), false, "r"),
+        (ConvertFault::Late(Duration::from_millis(7)), true, "the convert worker did not answer within 7 ms"),
+    ];
+    for (fault, ends, shown) in faults {
+        assert_eq!((fault.ends_worker(), fault.to_string()), (ends, shown.to_owned()));
+    }
+}
+
+#[test]
+fn a_converted_plain_file_becomes_paragraphs_with_their_lines() -> Tested {
+    let request = Message::Convert {
+        call: Ticket { id: 4, urgent: false, budget_ms: 100 },
+        name: "notes.LOG".to_owned(),
+        bytes: b"first line\nsecond line\n\nanother paragraph\n".to_vec(),
+    };
+    let mut from = Cursor::new(told(&request)?);
+    let mut to = Vec::new();
+    serve(&mut from, &mut to)?;
+    let mut answers = Cursor::new(to);
+    let Some(Message::Blocks { id, blocks }) = receive(&mut answers)? else { return Err("blocks".into()) };
+    assert_eq!(id, 4);
+    let expected = vec![
+        Piece { kind: Kind::Paragraph, text: "first line\nsecond line".to_owned() },
+        Piece { kind: Kind::Paragraph, text: "another paragraph".to_owned() },
+    ];
+    assert_eq!(blocks, expected);
+    Ok(())
+}
+
+#[test]
+fn a_kind_the_converter_does_not_read_answers_with_its_reason() -> Tested {
+    let request = Message::Convert {
+        call: Ticket { id: 2, urgent: false, budget_ms: 0 },
+        name: "note.txt".to_owned(),
+        bytes: b"not for the converter".to_vec(),
+    };
+    let mut from = Cursor::new(told(&request)?);
+    let mut to = Vec::new();
+    serve(&mut from, &mut to)?;
+    let mut answers = Cursor::new(to);
+    let Some(Message::Failed { id, reason }) = receive(&mut answers)? else { return Err("a failure".into()) };
+    assert_eq!(id, 2);
+    assert_eq!(reason, "`note.txt` is not a kind the converter reads");
+    Ok(())
+}
+
+#[test]
+fn blocks_beyond_the_size_limit_are_refused_by_the_parser() -> Tested {
+    let too_long = "x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(usize::MAX) + 1);
+    let request = Message::Convert {
+        call: Ticket { id: 3, urgent: false, budget_ms: 0 },
+        name: "long.log".to_owned(),
+        bytes: too_long.into_bytes(),
+    };
+    let mut from = Cursor::new(told(&request)?);
+    let mut to = Vec::new();
+    serve(&mut from, &mut to)?;
+    let mut answers = Cursor::new(to);
+    let Some(Message::Failed { id, reason }) = receive(&mut answers)? else { return Err("a failure".into()) };
+    assert_eq!(id, 3);
+    assert!(reason.contains("beyond the size limit"), "{reason}");
+    Ok(())
+}
+
+#[test]
+fn another_message_is_refused_and_bye_ends_the_answers_before_what_follows() -> Tested {
+    let mut wire = told(&Message::Bye)?;
+    wire.extend(told(&Message::Convert {
+        call: Ticket { id: 9, urgent: false, budget_ms: 0 },
+        name: "never.log".to_owned(),
+        bytes: b"ignored".to_vec(),
+    })?);
+    let mut from = Cursor::new(wire);
+    let mut to = Vec::new();
+    serve(&mut from, &mut to)?;
+    assert_eq!(to.len(), 0);
+    let mut second_from = Cursor::new(told(&Message::Hello { version: 1, token: "x".to_owned() })?);
+    let mut second_to = Vec::new();
+    serve(&mut second_from, &mut second_to)?;
+    let mut answers = Cursor::new(second_to);
+    let Some(Message::Failed { id, reason }) = receive(&mut answers)? else { return Err("a failure".into()) };
+    assert_eq!((id, reason.as_str()), (0, "only convert is answered"));
+    let mut empty = Cursor::new(Vec::new());
+    let mut sink = Vec::new();
+    serve(&mut empty, &mut sink)?;
+    Ok(())
+}
+
+#[test]
+fn converted_blocks_join_into_lines_skipping_empty_pieces() {
+    let blocks = [
+        Piece { kind: Kind::Heading(1), text: "Title\n\n".to_owned() },
+        Piece { kind: Kind::Paragraph, text: String::new() },
+        Piece { kind: Kind::Paragraph, text: "one\ntwo".to_owned() },
+        Piece { kind: Kind::Code, text: "code".to_owned() },
+    ];
+    let converted = sift_convert::converted(&blocks);
+    assert_eq!(converted.text(), "Title\n\none\ntwo\n\ncode");
+    assert_eq!(converted.lines(), 6);
+    let spans: Vec<(Kind, u32, u32)> =
+        converted.blocks().iter().map(|block| (block.kind, block.first_line, block.last_line)).collect();
+    assert_eq!(spans, [(Kind::Heading(1), 1, 1), (Kind::Paragraph, 3, 4), (Kind::Code, 6, 6)]);
+}

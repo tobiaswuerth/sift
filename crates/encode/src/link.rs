@@ -156,12 +156,23 @@ impl Link {
 const fn called(answer: &Message) -> Option<u64> {
     match answer {
         Message::Ready(_) => Some(0),
-        Message::Vectors { id, .. } | Message::Scores { id, .. } | Message::Failed { id, .. } => Some(*id),
-        Message::Hello { .. } | Message::Encode { .. } | Message::Rank { .. } | Message::Bye => None,
+        Message::Vectors { id, .. }
+        | Message::Scores { id, .. }
+        | Message::Failed { id, .. }
+        | Message::Blocks { id, .. } => Some(*id),
+        Message::Hello { .. }
+        | Message::Encode { .. }
+        | Message::Rank { .. }
+        | Message::Convert { .. }
+        | Message::Bye => None,
     }
 }
 
 const fn urgent(message: &Message) -> bool {
     matches!(message, Message::Bye)
-        || matches!(message, Message::Encode { call, .. } | Message::Rank { call, .. } if call.urgent)
+        || matches!(
+            message,
+            Message::Encode { call, .. } | Message::Rank { call, .. } | Message::Convert { call, .. }
+                if call.urgent
+        )
 }

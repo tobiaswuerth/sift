@@ -62,9 +62,11 @@ fn data_folder() -> Option<PathBuf> {
 }
 
 fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
-    let path = std::env::current_exe()?.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
-    let program = Program { path, runtime: None, device: WorkerDevice::Auto };
-    Ok(Options { program, deadline, threads: cores(), starter: threaded() })
+    let exe = std::env::current_exe()?;
+    let program = exe.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
+    let converter = exe.with_file_name(format!("sift-convert{}", std::env::consts::EXE_SUFFIX));
+    let program = Program { path: program, runtime: None, device: WorkerDevice::Auto };
+    Ok(Options { program, converter, deadline, threads: cores(), starter: threaded() })
 }
 
 pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Error>> {

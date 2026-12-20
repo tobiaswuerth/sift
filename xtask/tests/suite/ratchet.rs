@@ -21,6 +21,7 @@ fn a_package_is_named_by_its_folder_and_its_cargo_name() {
         "crates/engine",
         "crates/serve",
         "crates/start",
+        "crates/convert",
         "crates/cli",
         "xtask",
     ];

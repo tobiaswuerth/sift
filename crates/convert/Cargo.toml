@@ -1,0 +1,23 @@
+[package]
+name = "sift-convert"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sift-convert"
+path = "src/main.rs"
+
+[dependencies]
+sift-core = { workspace = true }
+sift-proto = { workspace = true }
+sift-sched = { workspace = true }
+sift-start = { workspace = true }
+
+[dev-dependencies]
+sift-testkit = { workspace = true }
+
+[lints]
+workspace = true

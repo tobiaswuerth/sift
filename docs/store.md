@@ -53,10 +53,10 @@ over as dead.
 A change of the rules (`RULES` in `sift_index::lex`) keeps the store in service: while any segment holds rows of
 older rules, a sync reads every file again, derives its contents into new segments and marks the older copy dead
 in the same manifest; a passage whose key is found in an older segment takes that row's sign bits and code and is
-not encoded again. A manifest of the format before (`PRIOR` in `sift_store::manifest`; `FORMAT` is now 4) is read
-as it is, with its segments and their older text files; its text is rewritten in the current frames when a merge
-writes the segment, and a manifest of any other format is read as far as its number, source and next file id and
-opened as an empty state, published over it, and the next sync derives every document again.
+not encoded again. A manifest of the two formats before (`PRIOR` and `OLDER` in `sift_store::manifest`; `FORMAT` is now 5) is
+read as it is, with its segments; a format before 4 has its older text files rewritten in the current frames when
+a merge writes the segment, and a manifest of any other format is read as far as its number, source and next file
+id and opened as an empty state, published over it, and the next sync derives every document again.
 
 A damaged file costs only what it held. A segment whose text, word or dead-row file is damaged, gone or not the
 one the manifest names is left out, a vector file alone is left out without its segment, and a damaged catalog

@@ -1,5 +1,8 @@
 use sift_core::hash::ContentHash;
+use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Writer};
+use sift_proto::block::Piece;
+use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS, fits};
 use sift_proto::message::{Message, Model, Ticket};
 use sift_testkit::seeded::Seeded;
 
@@ -41,8 +44,19 @@ fn model(seeded: &mut Seeded) -> Result<Model, std::num::TryFromIntError> {
     })
 }
 
+fn blocks(seeded: &mut Seeded) -> Vec<Piece> {
+    let kinds = [Kind::Paragraph, Kind::Code, Kind::Item, Kind::Table, Kind::Heading(1), Kind::Heading(6)];
+    let count = seeded.below(4);
+    (0..count)
+        .map(|_| {
+            let kind = kinds.get(usize::try_from(seeded.below(6)).unwrap_or(0)).copied().unwrap_or(Kind::Paragraph);
+            Piece { kind, text: text(seeded) }
+        })
+        .collect()
+}
+
 fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
-    Ok(match seeded.below(8) {
+    Ok(match seeded.below(10) {
         0 => Message::Hello { version: u32::try_from(seeded.below(1 << 32))?, token: text(seeded) },
         1 => Message::Ready(model(seeded)?),
         2 => Message::Encode { call: call(seeded)?, rows: rows(seeded, 6, 20)? },
@@ -50,6 +64,8 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
         4 => Message::Rank { call: call(seeded)?, pairs: rows(seeded, 4, 20)? },
         5 => Message::Scores { id: seeded.draw(), values: floats(seeded, 5)? },
         6 => Message::Failed { id: seeded.draw(), reason: text(seeded) },
+        7 => Message::Convert { call: call(seeded)?, name: text(seeded), bytes: seeded.bytes(8) },
+        8 => Message::Blocks { id: seeded.draw(), blocks: blocks(seeded) },
         _ => Message::Bye,
     })
 }
@@ -57,7 +73,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
 fn every_kind() -> Result<Vec<Message>, std::num::TryFromIntError> {
     let mut seeded = Seeded::new(5);
     let mut found = Vec::new();
-    while found.len() < 8 {
+    while found.len() < 10 {
         let next = drawn(&mut seeded)?;
         if !found.iter().any(|held| std::mem::discriminant(held) == std::mem::discriminant(&next)) {
             found.push(next);
@@ -98,6 +114,14 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
         Message::Scores { id: u64::MAX, values: vec![f32::MIN, f32::MAX, 0.0, -0.0, f32::INFINITY] },
         Message::Failed { id: 0, reason: String::new() },
         Message::Hello { version: 0, token: String::new() },
+        Message::Convert { call, name: "note.log".to_owned(), bytes: vec![0, 1, 2, 255] },
+        Message::Blocks {
+            id: u64::MAX,
+            blocks: vec![
+                Piece { kind: Kind::Heading(2), text: "A heading".to_owned() },
+                Piece { kind: Kind::Paragraph, text: String::new() },
+            ],
+        },
     ];
     for message in cases {
         assert_eq!(Message::decode(&message.encode())?, message);
@@ -179,6 +203,39 @@ fn a_number_too_long_or_a_value_out_of_range_is_rejected() {
 fn text_that_is_not_utf8_is_rejected() {
     assert_eq!(Message::decode(&[7, 0, 2, 0xc3, 0x28]), Err(Damaged));
     assert_eq!(Message::decode(&[7, 5, 0]).ok(), Some(Message::Failed { id: 5, reason: String::new() }));
+}
+
+#[test]
+fn a_block_count_or_block_length_beyond_the_bound_is_refused() {
+    let too_many = MOST_BLOCKS + 1;
+    let mut writer = Writer::default();
+    writer.byte(10);
+    writer.number(0);
+    writer.number(too_many);
+    assert_eq!(Message::decode(&writer.finish()), Err(Damaged));
+    let mut long = Writer::default();
+    long.byte(10);
+    long.number(0);
+    long.number(1);
+    long.byte(0);
+    long.number(MOST_BLOCK_BYTES + 1);
+    assert_eq!(Message::decode(&long.finish()), Err(Damaged));
+    let mut odd = Writer::default();
+    odd.byte(10);
+    odd.number(0);
+    odd.number(1);
+    odd.byte(250);
+    odd.text("text");
+    assert_eq!(Message::decode(&odd.finish()), Err(Damaged));
+    assert!(!fits(&vec![
+        Piece { kind: Kind::Paragraph, text: "ok".to_owned() };
+        usize::try_from(MOST_BLOCKS).unwrap_or(0) + 1
+    ]));
+    assert!(!fits(&[Piece {
+        kind: Kind::Paragraph,
+        text: "x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1)
+    }]));
+    assert!(fits(&[Piece { kind: Kind::Paragraph, text: "ok".to_owned() }]));
 }
 
 #[test]

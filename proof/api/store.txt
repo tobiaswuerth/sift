@@ -107,6 +107,9 @@ crate::manifest::Attached.rows field u32
 crate::manifest::Buried struct
 crate::manifest::Buried.imprint field Imprint
 crate::manifest::Buried.version field u64
+crate::manifest::Conversion struct
+crate::manifest::Conversion.name field String
+crate::manifest::Conversion.version field u64
 crate::manifest::FORMAT const u64
 crate::manifest::Layered struct
 crate::manifest::Layered.id field u64
@@ -124,8 +127,10 @@ crate::manifest::Manifest.source field String
 crate::manifest::Manifest::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
 crate::manifest::Manifest::encode fn encode (& self) -> Vec < u8 >
 crate::manifest::Manifest::names fn names (& self) -> Vec < String >
+crate::manifest::OLDER const u64
 crate::manifest::PRIOR const u64
 crate::manifest::Segment struct
+crate::manifest::Segment.converts field Vec < Conversion >
 crate::manifest::Segment.dead field Option < Buried >
 crate::manifest::Segment.id field u64
 crate::manifest::Segment.lex field Imprint

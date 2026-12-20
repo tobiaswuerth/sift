@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_convert::Converter;
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
@@ -45,6 +46,7 @@ pub struct Kit {
     pub clock: Arc<dyn Clock>,
     pub pool: Pool,
     pub collection: Arc<Collection>,
+    pub converter: Option<Arc<dyn Converter>>,
 }
 
 impl Kit {
@@ -62,7 +64,7 @@ impl Kit {
         let held = Arc::clone(&files);
         let storage: Arc<dyn Files> = held;
         let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), &PathBuf::from("store"))?);
-        Ok(Self { files, tree, clock, pool, collection })
+        Ok(Self { files, tree, clock, pool, collection, converter: None })
     }
 
     pub fn again(&self, files: &Arc<Memory>) -> Result<Self, Box<dyn Error>> {
@@ -75,7 +77,14 @@ impl Kit {
 
     pub fn synced(&self, every: Duration) -> Result<Report, Failure> {
         let rooms = [2, 1, 1, 1, 1, 1];
-        let plan = Plan { policy: Policy::STANDARD, segment_rows: 3, every, rooms, source: "tree".to_owned() };
+        let plan = Plan {
+            policy: Policy::STANDARD,
+            segment_rows: 3,
+            every,
+            rooms,
+            source: "tree".to_owned(),
+            converter: self.converter.clone(),
+        };
         let held = Arc::clone(&self.tree);
         let source: Arc<dyn Source> = held;
         sync(&self.pool, &self.collection, source, plan)

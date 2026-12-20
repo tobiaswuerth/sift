@@ -1,0 +1,132 @@
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use sift_convert::{ConvertFault, Converter, ConverterKind};
+use sift_core::held::locked;
+use sift_core::text::Kind;
+use sift_proto::block::Piece;
+
+use crate::latch::Latch;
+
+const HANG: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    None,
+    Fails(String),
+    Hangs,
+    Dies,
+    Garbage,
+    Gigabyte,
+    EndsOnce,
+}
+
+struct FakeState {
+    kinds: BTreeMap<String, ConverterKind>,
+    trouble: Trouble,
+    calls: Vec<String>,
+    gate: Option<std::sync::Arc<Latch>>,
+}
+
+pub struct ConverterFake {
+    kept: Mutex<FakeState>,
+    once: AtomicBool,
+    entered: Latch,
+}
+
+impl Default for ConverterFake {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ConverterFake {
+    #[must_use]
+    pub fn new() -> Self {
+        let kept = FakeState { kinds: BTreeMap::new(), trouble: Trouble::None, calls: Vec::new(), gate: None };
+        Self { kept: Mutex::new(kept), once: AtomicBool::new(false), entered: Latch::default() }
+    }
+
+    pub fn supporting(&self, extension: &str, name: &str, version: u64) {
+        let mut kept = locked(&self.kept);
+        kept.kinds.insert(extension.to_owned(), ConverterKind { name: name.to_owned(), version });
+    }
+
+    pub fn changing(&self, extension: &str, version: u64) {
+        let mut kept = locked(&self.kept);
+        if let Some(kind) = kept.kinds.get_mut(extension) {
+            kind.version = version;
+        }
+    }
+
+    pub fn behaving(&self, trouble: Trouble) {
+        locked(&self.kept).trouble = trouble;
+    }
+
+    pub fn hold(&self) {
+        locked(&self.kept).gate = Some(std::sync::Arc::new(Latch::default()));
+    }
+
+    pub fn release(&self) {
+        let gate = locked(&self.kept).gate.take();
+        if let Some(gate) = gate {
+            gate.release();
+        }
+    }
+
+    #[must_use]
+    pub fn calls(&self) -> Vec<String> {
+        locked(&self.kept).calls.clone()
+    }
+
+    #[must_use]
+    pub fn entered(&self) -> bool {
+        !self.entered.closed_after(Duration::ZERO)
+    }
+}
+
+impl Converter for ConverterFake {
+    fn kind(&self, name: &str) -> Option<ConverterKind> {
+        let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase())?;
+        locked(&self.kept).kinds.get(&extension).cloned()
+    }
+
+    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
+        let (trouble, gate) = {
+            let mut kept = locked(&self.kept);
+            kept.calls.push(name.to_owned());
+            (kept.trouble.clone(), kept.gate.clone())
+        };
+        if let Some(gate) = gate {
+            self.entered.release();
+            gate.closed_after(HANG);
+        }
+        match trouble {
+            Trouble::None => {
+                Ok(vec![Piece { kind: Kind::Paragraph, text: String::from_utf8_lossy(&bytes).into_owned() }])
+            }
+            Trouble::Fails(reason) => Err(ConvertFault::Refused(reason)),
+            Trouble::Hangs => {
+                Err(ConvertFault::Ended("the convert worker did not answer within 30 s: it is ended".to_owned()))
+            }
+            Trouble::Dies => Err(ConvertFault::Ended(
+                "the convert worker ended without an answer: run it by hand to see why".to_owned(),
+            )),
+            Trouble::Garbage => Err(ConvertFault::Ended(
+                "a message arrived damaged: the bytes end early or hold a value out of range".to_owned(),
+            )),
+            Trouble::Gigabyte => Err(ConvertFault::Ended("a message larger than 256 MiB was announced".to_owned())),
+            Trouble::EndsOnce => {
+                if self.once.swap(true, Ordering::SeqCst) {
+                    Ok(vec![Piece { kind: Kind::Paragraph, text: String::from_utf8_lossy(&bytes).into_owned() }])
+                } else {
+                    Err(ConvertFault::Ended(
+                        "the convert worker ended without an answer: run it by hand to see why".to_owned(),
+                    ))
+                }
+            }
+        }
+    }
+}

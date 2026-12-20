@@ -1,4 +1,5 @@
 use std::fs;
+use std::time::Duration;
 
 use std::sync::Arc;
 
@@ -10,8 +11,8 @@ use sift_engine::reply::{ModelStatus, SyncPhase, Synced};
 use sift_testkit::kit::{MFA, VPN};
 
 use crate::rig::{
-    Gate, Rig, Tested, Unplugged, answered, gated_options, listed, places, read, searching, settled, status, sync,
-    syncing,
+    Gate, Rig, Tested, Unplugged, answered, converter_program, gated_options, listed, options, places, read, searching,
+    settled, status, sync, syncing,
 };
 
 fn notes(rig: &Rig) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
@@ -163,4 +164,29 @@ fn without_any_collection_a_search_a_sync_and_a_read_say_how_to_add_one() -> Tes
 
 fn syncing_of(name: &str) -> Call {
     syncing(&[name], Wait::Words)
+}
+
+#[test]
+fn a_converted_file_is_found_and_read_with_the_real_converter_and_rests_when_idle() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("logs", &[("app.log", "granite ferry\nsecond line\n")])?;
+    rig.add("logs", &folder)?;
+    let mut chosen = options();
+    chosen.converter = converter_program()?;
+    let engine = Engine::open(rig.home.clone(), chosen, Arc::new(Unplugged))?;
+    let synced = sync(&engine, &[], Wait::Words)?;
+    assert_eq!(synced.first().map(|one| one.added), Some(1));
+    let found = answered(&engine, &searching(&["granite"], &["logs"], 4_000))?;
+    assert_eq!(places(&found), ["logs/app.log:1-2"]);
+    let documents = read(&engine, &["logs/app.log:1-2"], 4_000)?;
+    let texts: Vec<&str> = documents.read.iter().map(|lines| lines.text.as_str()).collect();
+    assert_eq!(texts, ["granite ferry\nsecond line"]);
+    rig.clock.advance(Duration::from_mins(5));
+    engine.rest();
+    fs::write(folder.join("app.log"), "basalt ferry\nsecond line\n")?;
+    let changed = sync(&engine, &[], Wait::Words)?;
+    assert_eq!(changed.first().map(|one| one.changed), Some(1));
+    let basalt = answered(&engine, &searching(&["basalt"], &["logs"], 4_000))?;
+    assert_eq!(places(&basalt), ["logs/app.log:1-2"]);
+    Ok(())
 }

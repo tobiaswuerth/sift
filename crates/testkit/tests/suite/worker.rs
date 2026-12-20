@@ -41,6 +41,25 @@ fn a_fake_worker_greets_with_its_model_encodes_and_refuses_what_it_does_not_do()
 }
 
 #[test]
+fn a_fake_worker_refuses_convert_and_blocks_messages() -> Tested {
+    let served = Serving::start(ContentHash::of(b"front"), "right", "m")?;
+    let mut stream = TcpStream::connect(&served.address)?;
+    asked(&mut stream, &Message::Hello { version: 1, token: "right".to_owned() })?;
+    let call = Ticket { id: 5, urgent: false, budget_ms: 1000 };
+    let converted = asked(&mut stream, &Message::Convert { call, name: "a.log".to_owned(), bytes: Vec::new() })?;
+    assert!(
+        matches!(converted, Some(Message::Failed { id: 0, ref reason }) if reason == "this worker only encodes"),
+        "{converted:?}"
+    );
+    let blocks = asked(&mut stream, &Message::Blocks { id: 5, blocks: Vec::new() })?;
+    assert!(
+        matches!(blocks, Some(Message::Failed { id: 0, ref reason }) if reason == "this worker only encodes"),
+        "{blocks:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_worker_given_a_failing_fake_answers_an_encode_with_the_failure() -> Tested {
     let front = ContentHash::of(b"front");
     let served = Serving::with(front, "right", Fake::with("m", Manner { failing_from: Some(0), ..Manner::default() }))?;

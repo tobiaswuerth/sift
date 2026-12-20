@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_convert::{Converter, Converters};
 use sift_core::time::Deadline;
 use sift_index::scan::covered;
 use sift_sched::pool::{Alongside, Pool, alongside};
@@ -28,6 +29,7 @@ pub(crate) struct Handling<'a> {
     pub(crate) deadline: Duration,
     pub(crate) pool: &'a Arc<Pool>,
     pub(crate) jobs: &'a Arc<Jobs>,
+    pub(crate) converters: &'a Arc<Converters>,
     pub(crate) far: &'a dyn Far,
     pub(crate) setup: Arc<Setup>,
 }
@@ -122,12 +124,15 @@ impl Handling<'_> {
 
     pub(crate) fn sync(&self, syncing: &Syncing) -> Result<Vec<Synced>, Fault> {
         let Scoped { scopes, distant, broken } = self.setup.scoped(&syncing.collections)?;
+        let held = Arc::clone(self.converters);
+        let converter: Arc<dyn Converter> = held;
         let order = |scope: &Scope| Order {
             name: scope.name.clone(),
             collection: Arc::clone(&scope.collection),
             folder: self.setup.folder(&scope.name),
             pool: Arc::clone(self.pool),
             encoders: self.setup.encoders.clone(),
+            converter: Arc::clone(&converter),
         };
         let started = scopes.iter().map(|scope| self.jobs.start(order(scope))).collect::<Result<Vec<_>, Fault>>()?;
         let far = self.far;

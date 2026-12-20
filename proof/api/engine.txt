@@ -66,6 +66,7 @@ crate::engine::Engine::idle fn idle (& self) -> Duration
 crate::engine::Engine::open fn open (home : Home , options : Options , far : Arc < dyn Far >) -> Result < Self , Fault >
 crate::engine::Engine::rest fn rest (& self)
 crate::engine::Options struct
+crate::engine::Options.converter field PathBuf
 crate::engine::Options.deadline field Duration
 crate::engine::Options.program field Program
 crate::engine::Options.starter field Starter

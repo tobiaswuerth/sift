@@ -126,9 +126,12 @@ impl Responder<'_> {
                 Some(self.ranked(call, &pairs))
             }
             Message::Bye => None,
-            Message::Ready(_) | Message::Vectors { .. } | Message::Scores { .. } | Message::Failed { .. } => {
-                Some(refusal("this worker only encodes"))
-            }
+            Message::Ready(_)
+            | Message::Vectors { .. }
+            | Message::Scores { .. }
+            | Message::Failed { .. }
+            | Message::Convert { .. }
+            | Message::Blocks { .. } => Some(refusal("this worker only encodes")),
         }
     }
 

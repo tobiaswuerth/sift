@@ -43,7 +43,7 @@ fn a_forsaken_vector_file_leaves_its_segment_and_a_forsaken_catalog_layer_an_emp
     let (first, published) = published(&collection)?;
     let attached =
         collection.files().place(&vector_name(first.id, 6), &vectored(0, 8, &[vec![1.0; 8], vec![1.0; 8]]))?;
-    let encoded = Segment { parts: vec![Attached { id: 6, first: 0, rows: 2, imprint: attached }], ..first };
+    let encoded = Segment { parts: vec![Attached { id: 6, first: 0, rows: 2, imprint: attached }], ..first.clone() };
     let manifest = Manifest { segments: vec![encoded], documents: 3, ..published.manifest().clone() };
     let layer = manifest.catalogs.first().map(|layer| layer.id).ok_or("a layer")?;
     collection.turn().publish(manifest)?;

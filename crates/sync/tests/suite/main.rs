@@ -1,6 +1,7 @@
 mod attacks;
 mod breaking;
 mod claims;
+mod converting;
 mod empty_segments;
 mod failure_count;
 mod healing;

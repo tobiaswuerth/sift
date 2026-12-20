@@ -157,7 +157,7 @@ fn a_manifest_of_an_older_format_is_opened_as_an_empty_state_that_keeps_the_sour
         number: 3,
         source: "notes".to_owned(),
         next: 9,
-        format: FORMAT - 2,
+        format: FORMAT - 3,
         segments: vec![Segment { id: 1, rows: 4, ..Segment::default() }],
         ..Manifest::default()
     };
@@ -198,7 +198,7 @@ fn a_damaged_newest_manifest_is_passed_over_and_its_number_is_not_reused_after_a
 fn an_older_format_manifest_skips_a_damaged_next_manifest_when_it_publishes_its_empty_state() -> Tested {
     let rig = Rig::new();
     let folder = Path::new(FOLDER);
-    let older = Manifest { number: 1, source: "notes".to_owned(), next: 9, format: FORMAT - 2, ..Manifest::default() };
+    let older = Manifest { number: 1, source: "notes".to_owned(), next: 9, format: FORMAT - 3, ..Manifest::default() };
     publish(rig.files.as_ref(), folder, &older)?;
     publish(rig.files.as_ref(), folder, &Manifest { number: 2, format: FORMAT, ..Manifest::default() })?;
     rig.files.faults.damage(&folder.join(name(2)), 3);
@@ -307,7 +307,7 @@ fn a_damaged_dead_rows_file_costs_its_segment_and_a_damaged_vector_file_only_its
     let earlier = swap(&rig, &own, &lent)?;
     let bare = rig.collection()?.snapshot();
     assert_eq!(bare.damaged(), [Failure::Damaged(own.clone())]);
-    let stripped = Segment { parts: Vec::new(), ..one };
+    let stripped = Segment { parts: Vec::new(), ..one.clone() };
     assert_eq!(bare.manifest().segments, [stripped, other.clone()]);
     assert!(!bare.manifest().lacking);
     let held: Vec<usize> = bare.parts().iter().map(|part| part.vectors.len()).collect();
