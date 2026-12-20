@@ -11,7 +11,7 @@ notes = "Published 2026-11-26. One expression inside an existing unsafe block ta
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "0.5.1"
-notes = "Published 2023-02-05. Transitive dependency of saphyr-parser for its ring buffer: no build script, no I/O, no network; index arithmetic is bounds-checked and unsafe is absent."
+notes = "Published 2023-02-05. Transitive dependency of saphyr-parser for its ring buffer. It uses unsafe for slot writes and unchecked queue operations; read for the ring buffer invariants and bounds checks, no build script, no I/O, no network."
 
 [[audits.arrayvec]]
 who = "sift reviewer"
