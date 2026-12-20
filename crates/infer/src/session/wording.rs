@@ -43,6 +43,7 @@ impl fmt::Display for Breakdown {
             }
             Self::Engines { folder, refused } => write!(shown, "{}", engines_said(folder, refused)),
             Self::Unavailable(rejected) => write!(shown, "no route could run the package: {}", joined(rejected)),
+            Self::Unranked => shown.write_str("this model embeds and does not rank"),
         }
     }
 }

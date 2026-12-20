@@ -10,12 +10,7 @@ publish.workspace = true
 name = "sift-model"
 path = "src/main.rs"
 
-[features]
-cuda = ["candle-core/cuda", "candle-nn/cuda"]
-
 [dependencies]
-candle-core = { workspace = true }
-candle-nn = { workspace = true }
 clap = { workspace = true }
 ort = { workspace = true }
 sift-core = { workspace = true }

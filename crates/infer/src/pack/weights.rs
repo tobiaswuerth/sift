@@ -10,7 +10,6 @@ use crate::pack::PackFault;
 use crate::pack::text::quoted;
 
 pub(crate) const WEIGHT_FILE: &str = "weights.safetensors";
-const PACK_FLOAT_BYTES: u64 = 4;
 const HALF_PAIR: usize = 2;
 const HALF_SIGN: u16 = 0x8000;
 const HALF_EXPONENT: u16 = 0x7c00;
@@ -40,9 +39,9 @@ pub(crate) fn planned(layout: &Layout, needed: &BTreeSet<String>) -> Result<Plan
     let mut header = String::from("{");
     for (place, name) in needed.iter().enumerate() {
         let Some(recorded) = layout.tensor(name) else { return Err(PackFault::MissingWeight(name.clone())) };
-        check_scalar(name, recorded.scalar)?;
-        let length = float_length(name, &recorded.shape)?;
-        let end = offset.checked_add(length).ok_or_else(|| PackFault::WeightExtent(name.clone()))?;
+        let length = float_length(recorded);
+        let too_big = PackFault::WeightExtent(name.clone());
+        let end = offset.checked_add(length).ok_or(too_big)?;
         if place > 0 {
             header.push(',');
         }
@@ -53,7 +52,8 @@ pub(crate) fn planned(layout: &Layout, needed: &BTreeSet<String>) -> Result<Plan
     header.push('}');
     let bytes = header.into_bytes();
     let header_len = wide(bytes.len());
-    let start = 8_u64.checked_add(header_len).ok_or_else(|| PackFault::WeightExtent(String::from("the header")))?;
+    let too_big = PackFault::WeightExtent(String::from("the header"));
+    let start = 8_u64.checked_add(header_len).ok_or(too_big)?;
     let mut front = Vec::with_capacity(bytes.len().saturating_add(8));
     front.extend(header_len.to_le_bytes());
     front.extend(bytes);
@@ -98,19 +98,12 @@ fn unsupported(name: &str, scalar: Scalar) -> PackFault {
     PackFault::WeightKind { name: name.to_owned(), kind: kind.to_owned() }
 }
 
-fn check_scalar(name: &str, scalar: Scalar) -> Result<(), PackFault> {
-    if matches!(scalar, Scalar::F32 | Scalar::F16 | Scalar::Bf16) {
-        return Ok(());
+fn float_length(recorded: &Recorded) -> u64 {
+    let source = recorded.to.saturating_sub(recorded.from);
+    if matches!(recorded.scalar, Scalar::F16 | Scalar::Bf16) {
+        return source.saturating_mul(wide(HALF_PAIR));
     }
-    Err(unsupported(name, scalar))
-}
-
-fn float_length(name: &str, shape: &[u64]) -> Result<u64, PackFault> {
-    let elements = shape
-        .iter()
-        .try_fold(1_u64, |total, side| total.checked_mul(*side))
-        .ok_or_else(|| PackFault::WeightExtent(name.to_owned()))?;
-    elements.checked_mul(PACK_FLOAT_BYTES).ok_or_else(|| PackFault::WeightExtent(name.to_owned()))
+    source
 }
 
 pub(crate) struct WeightWriter<'a> {
@@ -134,10 +127,6 @@ impl<'a> WeightWriter<'a> {
         for entry in &planned.entries {
             let source = layout.values(self.files, self.source, &entry.recorded, self.deadline)?;
             let bytes = converted(&entry.name, entry.recorded.scalar, &source)?;
-            if wide(bytes.len()) != entry.length {
-                let (expected, found) = (entry.length, wide(bytes.len()));
-                return Err(PackFault::WeightSize { name: entry.name.clone(), expected, found });
-            }
             for draft in &mut drafts {
                 draft.append(&bytes).map_err(PackFault::Unreadable)?;
             }
@@ -152,8 +141,8 @@ impl<'a> WeightWriter<'a> {
 fn converted(name: &str, scalar: Scalar, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {
     match scalar {
         Scalar::F32 => Ok(bytes.to_vec()),
-        Scalar::Bf16 => bfloat(name, bytes),
-        Scalar::F16 => half(name, bytes),
+        Scalar::Bf16 => Ok(bfloat(bytes)),
+        Scalar::F16 => Ok(half(bytes)),
         Scalar::Bool
         | Scalar::U8
         | Scalar::I8
@@ -167,29 +156,23 @@ fn converted(name: &str, scalar: Scalar, bytes: &[u8]) -> Result<Vec<u8>, PackFa
     }
 }
 
-fn bfloat(name: &str, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {
+fn bfloat(bytes: &[u8]) -> Vec<u8> {
     let (pairs, _) = bytes.as_chunks::<HALF_PAIR>();
     let mut out = Vec::with_capacity(bytes.len().saturating_mul(HALF_PAIR));
     for [low, high] in pairs {
         out.extend([0, 0, *low, *high]);
     }
-    if pairs.len().saturating_mul(HALF_PAIR) != bytes.len() {
-        return Err(PackFault::WeightExtent(name.to_owned()));
-    }
-    Ok(out)
+    out
 }
 
-fn half(name: &str, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {
+fn half(bytes: &[u8]) -> Vec<u8> {
     let (pairs, _) = bytes.as_chunks::<HALF_PAIR>();
     let mut out = Vec::with_capacity(bytes.len().saturating_mul(HALF_PAIR));
     for [low, high] in pairs {
         let bits = half_bits(u16::from_le_bytes([*low, *high]));
         out.extend(f32::from_bits(bits).to_le_bytes());
     }
-    if pairs.len().saturating_mul(HALF_PAIR) != bytes.len() {
-        return Err(PackFault::WeightExtent(name.to_owned()));
-    }
-    Ok(out)
+    out
 }
 
 fn half_bits(bits: u16) -> u32 {

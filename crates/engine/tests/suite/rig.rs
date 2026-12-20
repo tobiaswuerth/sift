@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -9,7 +10,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_core::time::Clock;
 use sift_core::time::Deadline;
-use sift_encode::worker::Program;
+use sift_encode::worker::{Program, WorkerDevice};
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::config::WorkerAt;
 use sift_engine::config::{Config, Origin};
@@ -18,12 +19,12 @@ use sift_engine::far::Far;
 use sift_engine::home::Home;
 use sift_engine::reply::{Described, Documents, ModelStatus, Reply, Status, Synced};
 use sift_engine::starter::{Starter, threaded};
-use sift_model::published::Published;
+use sift_model::package::{Package, Trust};
 use sift_sched::pool::Task;
 use sift_search::answer::Answer;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
-use sift_testkit::tiny::{Pooled, TinyModel, write};
+use sift_testkit::tiny::{Pooled, TinyModel, packaged};
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
@@ -33,6 +34,7 @@ pub(crate) struct Rig {
     pub(crate) dir: tempfile::TempDir,
     pub(crate) clock: Arc<Still>,
     pub(crate) home: Home,
+    built: Mutex<Option<PathBuf>>,
 }
 
 impl Rig {
@@ -41,7 +43,7 @@ impl Rig {
         let clock = Arc::new(Still::default());
         let shared: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
         let home = Home::new(&dir.path().join("home"), Arc::new(Disk::new(Arc::clone(&shared))), shared);
-        Ok(Self { dir, clock, home })
+        Ok(Self { dir, clock, home, built: Mutex::new(None) })
     }
 
     pub(crate) fn folder(&self, name: &str, files: &[(&str, &str)]) -> Result<PathBuf, Box<dyn Error>> {
@@ -74,15 +76,21 @@ impl Rig {
     }
 
     pub(crate) fn model(&self) -> Result<ContentHash, Box<dyn Error>> {
-        let folder = self.dir.path().join("model");
-        write(&folder, TinyModel::Qwen3, Pooled::Last)?;
+        let folder = packaged(self.dir.path(), TinyModel::Qwen3, Pooled::Last)?;
+        *locked(&self.built) = Some(folder.clone());
+        self.configure(|config| {
+            config.model = Some(folder.clone());
+        })?;
         let clock: Arc<dyn Clock> = Arc::<Still>::clone(&self.clock);
         let deadline = Deadline::within(clock.as_ref(), PATIENCE);
-        Ok(Published::open(&Disk::new(clock), &folder, deadline)?.front)
+        Ok(Package::open(&Disk::new(clock), &folder, Trust::Contents, deadline)?.name())
     }
 
     pub(crate) fn serve(&self, written: &str) -> Result<(), Box<dyn Error>> {
-        let folder = self.dir.path().join("model");
+        if locked(&self.built).is_none() {
+            let _hash = self.model()?;
+        }
+        let folder = locked(&self.built).clone().ok_or("a model package was built first")?;
         let worker = WorkerAt::parse(written)?;
         self.configure(|config| {
             config.model = Some(folder);
@@ -100,8 +108,44 @@ impl Rig {
 }
 
 pub(crate) fn options() -> Options {
-    let program = Program { path: PathBuf::from("a-worker-program-that-does-not-exist"), libraries: None };
+    let program = Program {
+        path: PathBuf::from("a-worker-program-that-does-not-exist"),
+        runtime: None,
+        device: WorkerDevice::Auto,
+    };
     Options { program, deadline: PATIENCE, threads: 2, starter: threaded() }
+}
+
+fn find_worker() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    exe.ancestors()
+        .skip(1)
+        .take(6)
+        .map(|folder| folder.join(format!("sift-model{}", std::env::consts::EXE_SUFFIX)))
+        .find(|path| path.is_file())
+}
+
+pub(crate) fn worker_program() -> Result<Program, Box<dyn Error>> {
+    if let Some(path) = find_worker() {
+        return Ok(Program { path, runtime: None, device: WorkerDevice::Auto });
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let built = Command::new("cargo")
+        .args(["build", "--locked", "--package", "sift-infer", "--bin", "sift-model"])
+        .current_dir(root)
+        .status()?;
+    if !built.success() {
+        return Err("sift-model could not be built for the model tests".into());
+    }
+    let path = find_worker().ok_or("sift-model lies beside the tests after its build")?;
+    Ok(Program { path, runtime: None, device: WorkerDevice::Auto })
+}
+
+pub(crate) fn runtime_folder() -> Result<PathBuf, Box<dyn Error>> {
+    let Some(library) = sift_testkit::runtime::library() else {
+        return Err("ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`".into());
+    };
+    Ok(library.parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf))
 }
 
 pub(crate) fn timing_options(rig: &Rig, span: Duration) -> Options {

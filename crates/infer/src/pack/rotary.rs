@@ -58,21 +58,17 @@ pub(crate) fn turns(builder: &mut Builder, input: &str, tables: &Turning, width:
 }
 
 fn narrowed(value: f64) -> f32 {
+    if value.is_nan() {
+        return f32::NAN;
+    }
     let bits = value.to_bits();
     let sign = u32::try_from((bits >> 32) & 0x8000_0000).unwrap_or(0);
     let exponent = i32::try_from((bits >> 52) & 0x7ff).unwrap_or(0);
     let mantissa = bits & 0x000f_ffff_ffff_ffff;
-    if exponent == 0x7ff {
-        let quiet = if mantissa == 0 { 0_u32 } else { 0x0040_0000 };
-        return f32::from_bits(sign | 0x7f80_0000 | quiet);
-    }
     if exponent == 0 && mantissa == 0 {
         return f32::from_bits(sign);
     }
     let combined = exponent.saturating_sub(1023).saturating_add(127);
-    if combined >= 255 {
-        return infinite(sign);
-    }
     if combined <= 0 {
         return f32::from_bits(sign);
     }
@@ -80,9 +76,6 @@ fn narrowed(value: f64) -> f32 {
     let rounded = high.saturating_add(u32::from(rounds_up(mantissa)));
     let carried = rounded >= (1_u32 << 23);
     let field = if carried { combined.saturating_add(1) } else { combined };
-    if field >= 255 {
-        return infinite(sign);
-    }
     let bits_out = if carried { 0 } else { rounded };
     f32::from_bits(sign | (u32::try_from(field).unwrap_or(0) << 23) | bits_out)
 }
@@ -92,8 +85,4 @@ const fn rounds_up(mantissa: u64) -> bool {
     let halfway = 1_u64 << 28;
     let high = mantissa >> 29;
     low > halfway || (low == halfway && (high & 1) == 1)
-}
-
-const fn infinite(sign: u32) -> f32 {
-    f32::from_bits(sign | 0x7f80_0000)
 }

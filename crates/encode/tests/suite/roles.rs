@@ -97,7 +97,7 @@ fn checked_scores_pass_a_whole_answer_and_refuse_a_short_one() -> Tested {
 #[test]
 fn a_worker_pairs_and_ranks_through_a_ranking_worker() -> Tested {
     let (_folder, package) = opened(None)?;
-    let served = Serving::ranking(package.front, TOKEN, "r")?;
+    let served = Serving::ranking(package.name(), TOKEN, "r")?;
     let worker = Worker::joined(&served.address, TOKEN, &package, PATIENCE)?;
     let pair = worker.pair("amber", "cedar")?;
     let (amber, cedar) = (id("amber").ok_or("a word")?, id("cedar").ok_or("a word")?);

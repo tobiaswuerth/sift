@@ -24,7 +24,7 @@ fn hostile_token_batches_are_refused() -> Tested {
             Ok(vectors) => assert_eq!(vectors.len(), rows.len().saturating_mul(WIDTH)),
             Err(error) => {
                 let said = error.to_string();
-                assert!(said.contains("invalid index") || said.contains("stack expects at least one tensor"), "{said}");
+                assert!(said.contains("the runtime failed: ") || said.contains("a row holds no token"), "{said}");
             }
         }
     }

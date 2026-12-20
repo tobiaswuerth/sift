@@ -2,16 +2,20 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
 
-use sift_core::hash::ContentHash;
+use sift_core::time::{Clock, Deadline};
+use sift_model::formula::Purpose;
 use sift_proto::message::{Message, Ticket, VERSION};
 use sift_proto::stream::{receive, send};
+use sift_store::disk::Disk;
+use sift_testkit::clock::Still;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel, WIDE};
 
-use crate::common::{WIDTH, apart, model, row};
-
 use crate::Tested;
+use crate::common::{WIDTH, apart, model, model_folder, row, runtime_folder};
 
 struct Ran {
     code: Option<i32>,
@@ -20,8 +24,9 @@ struct Ran {
 }
 
 fn run(folder: &Path, extra: &[&str], input: &[Message]) -> Result<Ran, Box<dyn std::error::Error>> {
+    let runtime = runtime_folder()?;
     let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
-    command.arg("--package").arg(folder).args(extra);
+    command.arg("--runtime").arg(&runtime).arg("--package").arg(folder).args(extra);
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let mut wire = Vec::new();
     for message in input {
@@ -41,31 +46,37 @@ fn hello(token: &str) -> Message {
     Message::Hello { version: VERSION, token: token.to_owned() }
 }
 
+const fn call(id: u64) -> Ticket {
+    Ticket { id, urgent: false, budget_ms: 0 }
+}
+
 #[test]
 fn the_worker_greets_encodes_and_ends_on_bye_over_stdin_and_stdout() -> Tested {
     let (folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
     let rows = vec![row(&mut Seeded::new(12), 5)?, row(&mut Seeded::new(13), 2)?];
-    let call = Ticket { id: 8, urgent: false, budget_ms: 0 };
-    let session = [hello(""), Message::Encode { call, rows: rows.clone() }, Message::Bye];
-    let ran = run(folder.path(), &[], &session)?;
+    let session = [hello(""), Message::Encode { call: call(8), rows: rows.clone() }, Message::Bye];
+    let ran = run(&model_folder(&folder, &package), &[], &session)?;
     assert_eq!((ran.code, ran.errors.as_str()), (Some(0), ""));
     assert_eq!(ran.messages.len(), 2);
     let Some(Message::Ready(ready)) = ran.messages.first() else { return Err("ready".into()) };
-    let stored = fs::read(package.weights())?;
-    assert_eq!((ready.front, ready.weights), (package.front, ContentHash::of(&stored)));
-    assert_eq!((usize::try_from(ready.width)?, ready.ranks, ready.device.as_str()), (WIDTH, false, "cpu"));
+    let formula = package.formula();
+    assert_eq!(
+        (ready.front, ready.weights, ready.width, ready.most_tokens, ready.ranks, ready.device.as_str()),
+        (package.name(), package.name(), formula.width, formula.most_tokens, false, "cpu")
+    );
     let Some(Message::Vectors { id, width, values }) = ran.messages.get(1) else { return Err("vectors".into()) };
     assert_eq!((*id, usize::try_from(*width)?), (8, WIDTH));
+    assert_eq!(values.len(), rows.len().saturating_mul(WIDTH));
     assert!(apart(values, &loaded.embed(&rows)?) < 1e-5);
     Ok(())
 }
 
 #[test]
 fn the_worker_of_a_wide_model_reports_and_sends_the_width_it_keeps() -> Tested {
-    let (folder, _package, loaded) = model(TinyModel::Qwen3Wide, Pooled::Last)?;
+    let (folder, package, loaded) = model(TinyModel::Qwen3Wide, Pooled::Last)?;
     let rows = vec![row(&mut Seeded::new(14), 4)?];
-    let call = Ticket { id: 3, urgent: false, budget_ms: 0 };
-    let ran = run(folder.path(), &[], &[hello(""), Message::Encode { call, rows: rows.clone() }, Message::Bye])?;
+    let session = [hello(""), Message::Encode { call: call(3), rows: rows.clone() }, Message::Bye];
+    let ran = run(&model_folder(&folder, &package), &[], &session)?;
     let Some(Message::Ready(ready)) = ran.messages.first() else { return Err("ready".into()) };
     assert_eq!(usize::try_from(ready.width)?, WIDE / 2);
     let Some(Message::Vectors { width, values, .. }) = ran.messages.get(1) else { return Err("vectors".into()) };
@@ -75,39 +86,154 @@ fn the_worker_of_a_wide_model_reports_and_sends_the_width_it_keeps() -> Tested {
 }
 
 #[test]
+fn the_worker_ranks_rows_and_answers_an_empty_batch_with_none() -> Tested {
+    let (folder, package, loaded) = model(TinyModel::Ranker, Pooled::Mean)?;
+    let pairs = vec![row(&mut Seeded::new(21), 4)?, row(&mut Seeded::new(22), 6)?];
+    let ask = Message::Rank { call: call(2), pairs: pairs.clone() };
+    let empty = Message::Encode { call: call(3), rows: Vec::new() };
+    let empty_rank = Message::Rank { call: call(4), pairs: Vec::new() };
+    let ran = run(&model_folder(&folder, &package), &[], &[hello(""), ask, empty, empty_rank, Message::Bye])?;
+    assert_eq!(ran.code, Some(0));
+    let Some(Message::Ready(ready)) = ran.messages.first() else { return Err("ready".into()) };
+    assert_eq!((ready.ranks, ready.width, package.formula().kind), (true, 1, Purpose::Ranking));
+    let Some(Message::Scores { id, values }) = ran.messages.get(1) else { return Err("scores".into()) };
+    assert_eq!(*id, 2);
+    assert!(apart(values, &loaded.score(&pairs)?) < 1e-5);
+    assert_eq!(
+        ran.messages.get(2),
+        Some(&Message::Vectors { id: 3, width: package.formula().width, values: Vec::new() })
+    );
+    assert_eq!(ran.messages.get(3), Some(&Message::Scores { id: 4, values: Vec::new() }));
+    Ok(())
+}
+
+#[test]
+fn a_row_longer_than_the_model_allows_is_refused_and_the_worker_goes_on() -> Tested {
+    let (folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let most = usize::try_from(package.formula().most_tokens)?;
+    let too_long = most.saturating_add(1);
+    let long = Message::Encode { call: call(5), rows: vec![vec![1_u32; too_long]] };
+    let fine = Message::Encode { call: call(6), rows: vec![vec![1, 5, 2]] };
+    let ran = run(&model_folder(&folder, &package), &[], &[hello(""), long, fine, Message::Bye])?;
+    assert_eq!(ran.code, Some(0));
+    let reason = format!("a row holds {too_long} tokens, more than the recipe's {most}: cut it to most_tokens");
+    assert_eq!(ran.messages.get(1), Some(&Message::Failed { id: 5, reason }));
+    let Some(Message::Vectors { id, values, .. }) = ran.messages.get(2) else { return Err("vectors".into()) };
+    assert_eq!(*id, 6);
+    assert!(apart(values, &loaded.embed(&[vec![1, 5, 2]])?) < 1e-5);
+    Ok(())
+}
+
+#[test]
 fn a_wrong_token_gets_failed_and_a_clean_exit() -> Tested {
-    let (folder, _package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
-    let ran = run(folder.path(), &["--token", "right"], &[hello("wrong")])?;
+    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let ran = run(&model_folder(&folder, &package), &["--token", "right"], &[hello("wrong")])?;
     assert_eq!(ran.code, Some(0));
     assert!(matches!(ran.messages.as_slice(), [Message::Failed { id: 0, .. }]));
-    let accepted = run(folder.path(), &["--token", "right"], &[hello("right"), Message::Bye])?;
+    let accepted = run(&model_folder(&folder, &package), &["--token", "right"], &[hello("right"), Message::Bye])?;
     assert!(matches!(accepted.messages.as_slice(), [Message::Ready(_)]));
     Ok(())
 }
 
 #[test]
-fn a_folder_without_a_model_exits_with_one_and_says_what_is_missing() -> Tested {
+fn a_package_that_does_not_open_exits_with_one_and_says_what_to_do() -> Tested {
     let empty = tempfile::tempdir()?;
     let ran = run(empty.path(), &[], &[])?;
     assert_eq!(ran.code, Some(1));
-    assert!(ran.errors.starts_with("sift-model: ") && ran.errors.contains("config.json is missing"), "{}", ran.errors);
+    assert!(
+        ran.errors.starts_with("sift-model: ")
+            && ran.errors.contains("name it by the 64 hex digits that the packer reports"),
+        "{}",
+        ran.errors
+    );
+    let broken = tempfile::tempdir()?;
+    let named = broken.path().join("a".repeat(64));
+    fs::create_dir_all(&named)?;
+    fs::write(named.join("package.json"), b"not a recipe")?;
+    let again = run(&named, &[], &[])?;
+    assert_eq!(again.code, Some(1));
+    assert!(again.errors.starts_with("sift-model: "), "{}", again.errors);
+    assert!(again.errors.contains("build the package again with the packer"), "{}", again.errors);
+    assert_eq!(again.errors.lines().count(), 1, "{}", again.errors);
+    Ok(())
+}
+
+#[test]
+fn a_caller_that_hangs_up_mid_message_ends_the_worker_with_an_error() -> Tested {
     let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
-    fs::remove_file(package.weights())?;
-    let second = run(folder.path(), &[], &[])?;
-    assert_eq!(second.code, Some(1));
-    assert!(second.errors.contains("model.safetensors is missing"), "{}", second.errors);
+    let runtime = runtime_folder()?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_sift-model"))
+        .arg("--runtime")
+        .arg(&runtime)
+        .arg("--package")
+        .arg(model_folder(&folder, &package))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut wire = Vec::new();
+    send(&mut wire, &hello(""))?;
+    let unfinished = Message::Encode { call: call(1), rows: vec![vec![1, 2, 3]] }.encode();
+    wire.extend(unfinished.get(..2).ok_or("a prefix")?);
+    child.stdin.take().ok_or("stdin")?.write_all(&wire)?;
+    let output = child.wait_with_output()?;
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{errors}");
+    assert!(errors.starts_with("sift-model: "), "{errors}");
+    let mut from = output.stdout.as_slice();
+    assert!(matches!(receive(&mut from)?, Some(Message::Ready(_))));
     Ok(())
 }
 
 #[test]
 fn listening_on_an_unusable_address_or_without_a_token_exits_with_one() -> Tested {
-    let (folder, _package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
-    let bad = run(folder.path(), &["--listen", "not an address", "--token", "t"], &[])?;
+    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let path = model_folder(&folder, &package);
+    let bad = run(&path, &["--listen", "not an address", "--token", "t"], &[])?;
     assert_eq!(bad.code, Some(1));
     assert!(bad.errors.starts_with("sift-model: "), "{}", bad.errors);
-    let tokenless = run(folder.path(), &["--listen", "127.0.0.1:0"], &[])?;
+    let tokenless = run(&path, &["--listen", "127.0.0.1:0"], &[])?;
     assert_eq!(tokenless.code, Some(1));
     assert!(tokenless.errors.contains("give --token"), "{}", tokenless.errors);
+    Ok(())
+}
+
+#[test]
+fn a_reading_error_becomes_a_runtime_breakdown() {
+    let failure =
+        sift_infer::session::Breakdown::from(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied"));
+    assert_eq!(failure.to_string(), "the runtime failed: denied");
+}
+
+#[test]
+fn the_entry_command_prints_the_pinned_entry_of_a_tiny_package() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let package = sift_testkit::tiny::packaged(folder.path(), TinyModel::Qwen3, Pooled::Last)?;
+    let name = "tiny-package-4";
+    let output = Command::new(env!("CARGO_BIN_EXE_sift-model"))
+        .args(["entry", "--package"])
+        .arg(&package)
+        .args(["--name", name])
+        .output()?;
+    assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stderr));
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
+    let files = Disk::new(clock);
+    let expected = sift_model::offered::entry(sift_model::offered::PROVIDED, &files, &package, name, deadline)?;
+    assert_eq!(String::from_utf8(output.stdout)?, expected);
+    Ok(())
+}
+
+#[test]
+fn the_worker_runs_on_the_device_it_is_given() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let path = model_folder(&folder, &package);
+    let cpu = run(&path, &["--device", "cpu"], &[hello(""), Message::Bye])?;
+    assert_eq!(cpu.code, Some(0), "{}", cpu.errors);
+    assert!(matches!(cpu.messages.as_slice(), [Message::Ready(_)]));
+    let gpu = run(&path, &["--device", "gpu"], &[])?;
+    assert_eq!(gpu.code, Some(1));
+    assert!(gpu.errors.starts_with("sift-model: no route could run the package: "), "{}", gpu.errors);
     Ok(())
 }
 

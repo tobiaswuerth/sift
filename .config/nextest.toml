@@ -1,3 +1,4 @@
 [profile.default]
 fail-fast = false
 slow-timeout = { period = "10s", terminate-after = 1 }
+test-threads = 16

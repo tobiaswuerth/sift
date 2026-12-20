@@ -94,12 +94,12 @@ impl Builder {
         name.to_owned()
     }
 
-    pub(crate) fn finish(self, name: &str, inputs: Vec<ValueInfo>, output: ValueInfo) -> Result<Built, PackFault> {
+    pub(crate) fn finish(self, inputs: Vec<ValueInfo>, output: ValueInfo) -> Result<Built, PackFault> {
         let planned = planned(&self.layout, &self.needed)?;
         let mut tensors = self.tensors;
         for entry in &planned.entries {
-            let offset =
-                planned.start.checked_add(entry.offset).ok_or_else(|| PackFault::WeightExtent(entry.name.clone()))?;
+            let too_big = PackFault::WeightExtent(entry.name.clone());
+            let offset = planned.start.checked_add(entry.offset).ok_or(too_big)?;
             let place = External { location: WEIGHT_FILE.to_owned(), offset, length: entry.length };
             tensors.push(Tensor {
                 name: entry.name.clone(),
@@ -116,7 +116,7 @@ impl Builder {
             opsets: vec![Opset { domain: String::new(), version: PACK_OPSET }],
             graph,
         };
-        let bytes = model.encoded().map_err(|flaw| PackFault::Graph { graph: name.to_owned(), flaw })?;
+        let bytes = model.encoded()?;
         Ok(Built { graph: bytes, layout: self.layout, weights: planned })
     }
 }

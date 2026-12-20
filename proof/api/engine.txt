@@ -27,10 +27,12 @@ crate::call::Wait enum {Nothing, # [default] Words, Meaning}
 crate::config mod
 crate::config::Config struct
 crate::config::Config.collections field BTreeMap < String , Origin >
+crate::config::Config.device field Option < WorkerDevice >
 crate::config::Config.listen field Option < String >
 crate::config::Config.model field Option < PathBuf >
 crate::config::Config.ranker field Option < PathBuf >
 crate::config::Config.ranker_worker field Option < WorkerAt >
+crate::config::Config.runtime field Option < PathBuf >
 crate::config::Config.token field Option < String >
 crate::config::Config.worker field Option < WorkerAt >
 crate::config::Origin enum {Folder (PathBuf), Remote (Remote)}

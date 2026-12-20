@@ -1,41 +1,44 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use candle_core::DType;
 use sift_infer::session::{Choice, Runtime};
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel, write};
 
 use crate::Tested;
 use crate::common::{
-    EMBEDDERS, MISSING, NEAR, POOLINGS, RANK_POOLINGS, apart, assert_compared_embedding, assert_matches_loaded,
-    embedding_rows, library_path, model, packed, packed_open, reencoded, retyped, stripped, width_refusal,
-    with_edge_halves,
+    EMBEDDERS, GOLDEN_NEAR, MISSING, POOLINGS, RANK_POOLINGS, apart, embedding_rows, library_path, model, packed,
+    packed_open, reencoded, retyped, runtime_folder, stripped, width_refusal, with_edge_halves,
 };
+use crate::golden;
+use crate::weights::Half;
+
+const COMPRESSED_NEAR: f32 = 0.05;
 
 #[test]
-fn the_packed_graph_equals_the_forward_pass_for_every_embedding_model() -> Tested {
+fn the_packed_graph_equals_the_recorded_golden_vectors_for_every_embedding_model() -> Tested {
     for kind in EMBEDDERS {
         for pooled in POOLINGS {
             let cache = packed(kind, pooled)?;
-            assert_compared_embedding(&cache).map_err(|error| format!("{kind:?} {pooled:?}: {error}"))?;
+            let found = cache.loaded.embed(&[golden::ROW.to_vec()])?;
+            let wanted = golden::expected(kind, pooled)?;
+            let inside = found.get(..wanted.len()).ok_or("the golden length")?;
+            let gap = apart(inside, &wanted);
+            assert!(gap < GOLDEN_NEAR, "{kind:?} {pooled:?}: differing by {gap}");
         }
     }
     Ok(())
 }
 
 #[test]
-fn the_packed_graph_equals_the_forward_pass_for_the_ranking_model() -> Tested {
+fn the_packed_graph_equals_the_recorded_golden_score_for_the_ranking_model() -> Tested {
     for pooled in RANK_POOLINGS {
         let cache = packed(TinyModel::Ranker, pooled)?;
-        let mut session = cache.runtime.session(&cache.package, Choice::Cpu)?;
-        let mut seeded = Seeded::new(22);
-        let rows = embedding_rows(&mut seeded)?;
-        let found = session.score(&rows)?;
-        let wanted = cache.loaded.score(&rows)?;
+        let found = cache.loaded.score(&[golden::ROW.to_vec()])?;
+        let wanted = golden::expected(TinyModel::Ranker, pooled)?;
         assert_eq!(found.len(), wanted.len());
         let gap = apart(&found, &wanted);
-        assert!(gap < NEAR, "{pooled:?}: differing by {gap}");
+        assert!(gap < GOLDEN_NEAR, "{pooled:?}: differing by {gap}");
     }
     Ok(())
 }
@@ -55,13 +58,15 @@ fn a_published_folder_with_a_missing_weight_is_refused_with_its_name() -> Tested
 }
 
 #[test]
-fn the_packed_graph_equals_the_forward_pass_for_compressed_weight_files() -> Tested {
-    for dtype in [DType::BF16, DType::F16] {
-        let source = reencoded(TinyModel::ModernBert, Pooled::Mean, dtype)?;
+fn the_packed_graph_equals_the_golden_vectors_for_compressed_weight_files() -> Tested {
+    for half in [Half::Bf16, Half::F16] {
+        let source = reencoded(TinyModel::ModernBert, Pooled::Mean, half)?;
         let (published, loaded) = crate::common::load(source.path())?;
-        let mut seeded = Seeded::new(31);
-        let rows = embedding_rows(&mut seeded)?;
-        assert_matches_loaded(source.path(), published.recipe.width, &rows, &loaded)?;
+        let found = loaded.embed(&[golden::ROW.to_vec()])?;
+        let wanted = golden::expected(TinyModel::ModernBert, Pooled::Mean)?;
+        let inside = found.get(..wanted.len()).ok_or("the golden length")?;
+        let gap = apart(inside, &wanted);
+        assert!(gap < COMPRESSED_NEAR, "{half:?}: differing by {gap}, width {}", published.formula().width);
     }
     Ok(())
 }
@@ -70,30 +75,21 @@ fn the_packed_graph_equals_the_forward_pass_for_compressed_weight_files() -> Tes
 fn a_ranker_without_a_classifier_bias_packs_and_matches() -> Tested {
     let folder = stripped(TinyModel::Ranker, Pooled::Mean, "classifier.bias")?;
     let (_published, loaded) = crate::common::load(folder.path())?;
-    let library = library_path()?;
-    let to = tempfile::tempdir()?;
-    let result = sift_infer::pack::pack(folder.path(), to.path(), 1, &library)?;
-    let package = packed_open(&result.path)?;
-    let runtime = Runtime::open(&library)?;
-    let mut session = runtime.session(&package, Choice::Cpu)?;
-    let mut seeded = Seeded::new(32);
-    let rows = embedding_rows(&mut seeded)?;
-    let found = session.score(&rows)?;
-    let wanted = loaded.score(&rows)?;
-    assert_eq!(found.len(), wanted.len());
-    let gap = apart(&found, &wanted);
-    assert!(gap < NEAR, "differing by {gap}");
+    let found = loaded.score(&[golden::ROW.to_vec()])?;
+    let gap = (found.first().copied().unwrap_or_default() - golden::BIASLESS_RANKER).abs();
+    assert!(gap < GOLDEN_NEAR, "differing by {gap}");
     Ok(())
 }
 
 #[test]
 fn the_same_published_folder_always_gives_the_same_package_hash() -> Tested {
-    let (source, published, _loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
+    let (source, package, _loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
     let library = library_path()?;
+    let width = package.formula().width;
     let first_output = tempfile::tempdir()?;
     let second_output = tempfile::tempdir()?;
-    let first = sift_infer::pack::pack(source.path(), first_output.path(), published.recipe.width, &library)?;
-    let second = sift_infer::pack::pack(source.path(), second_output.path(), published.recipe.width, &library)?;
+    let first = sift_infer::pack::pack(source.path(), first_output.path(), width, &library)?;
+    let second = sift_infer::pack::pack(source.path(), second_output.path(), width, &library)?;
     let first_name = first.path.file_name().and_then(|name| name.to_str()).ok_or("a name")?.to_owned();
     let second_name = second.path.file_name().and_then(|name| name.to_str()).ok_or("a name")?.to_owned();
     assert_eq!(first_name.len(), 64);
@@ -107,7 +103,7 @@ fn the_same_published_folder_always_gives_the_same_package_hash() -> Tested {
         library.display()
     );
     assert_eq!(other.as_deref(), Some(expected.as_str()));
-    let again = sift_infer::pack::pack(source.path(), first_output.path(), published.recipe.width, &library)?;
+    let again = sift_infer::pack::pack(source.path(), first_output.path(), width, &library)?;
     assert_eq!(again.path, first.path);
     Ok(())
 }
@@ -184,14 +180,14 @@ fn folders_and_runtimes_that_cannot_be_used_are_refused() -> Tested {
     let (source, published, _loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
     let weights = source.path().join("model.safetensors");
     std::fs::remove_file(&weights)?;
-    let missing = sift_infer::pack::pack(source.path(), to.path(), published.recipe.width, &library)
+    let missing = sift_infer::pack::pack(source.path(), to.path(), published.formula().width, &library)
         .err()
         .map(|fault| fault.to_string());
     let Some(missing) = missing else { return Err("the weights-free folder was packed".into()) };
     assert!(missing.ends_with("model.safetensors is missing"), "{missing}");
     let (source_bad, published_bad, _loaded_bad) = model(TinyModel::ModernBert, Pooled::Mean)?;
     let bad = library_path()?.with_file_name("no-such-runtime.dll");
-    let refused = sift_infer::pack::pack(source_bad.path(), to.path(), published_bad.recipe.width, &bad)
+    let refused = sift_infer::pack::pack(source_bad.path(), to.path(), published_bad.formula().width, &bad)
         .err()
         .map(|fault| fault.to_string());
     let Some(refused) = refused else { return Err("the bad runtime was used".into()) };
@@ -214,10 +210,13 @@ fn no_arguments_names_the_package_option_and_the_pack_command() -> Tested {
 #[test]
 fn the_pack_command_writes_the_package_and_prints_its_path_and_verdict() -> Tested {
     let _library = library_path()?;
+    let runtime = runtime_folder()?;
     let source = tempfile::tempdir()?;
     write(source.path(), TinyModel::Bert, Pooled::Mean)?;
     let output = tempfile::tempdir()?;
     let ran = Command::new(env!("CARGO_BIN_EXE_sift-model"))
+        .arg("--runtime")
+        .arg(&runtime)
         .arg("pack")
         .arg("--from")
         .arg(source.path())
@@ -226,7 +225,7 @@ fn the_pack_command_writes_the_package_and_prints_its_path_and_verdict() -> Test
         .arg("--width")
         .arg("16")
         .output()?;
-    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(ran.status.code(), Some(0), "{}", String::from_utf8_lossy(&ran.stderr));
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
     let printed = String::from_utf8_lossy(&ran.stdout);
     let lines: Vec<&str> = printed.lines().collect();
@@ -238,5 +237,63 @@ fn the_pack_command_writes_the_package_and_prints_its_path_and_verdict() -> Test
     let package = packed_open(&path)?;
     assert_eq!(package.reference().cases().len(), 24);
     assert_eq!(package.reference().width(), 16);
+    Ok(())
+}
+
+#[test]
+fn pack_faults_show_their_reason_and_cause() {
+    use sift_infer::pack::PackFault;
+    use sift_model::onnx::Flaw;
+    use sift_store::failure::Failure;
+
+    let missing = Failure::Missing(PathBuf::from("model.safetensors"));
+    assert_eq!(PackFault::from(missing).to_string(), "model.safetensors is missing");
+    assert_eq!(PackFault::WeightExtent("w".to_owned()).to_string(), "the weight `w` is too large to hold in a package");
+    let graph = PackFault::Graph { graph: "g".to_owned(), flaw: Flaw::Unmade("out".to_owned()) };
+    assert_eq!(
+        graph.to_string(),
+        "the graph `g` is malformed: the graph's output `out` is provided by no input, tensor or node: name one that is"
+    );
+    let coded = PackFault::from(Flaw::Unmade("out".to_owned()));
+    assert_eq!(
+        coded.to_string(),
+        "the graph `sift` is malformed: the graph's output `out` is provided by no input, tensor or node: name one that is"
+    );
+}
+
+#[test]
+fn extreme_rope_theta_values_convert_without_infinite_or_nan_tables() -> Tested {
+    let library = library_path()?;
+    let folder = tempfile::tempdir()?;
+    write(folder.path(), TinyModel::Qwen3, Pooled::Last)?;
+    let path = folder.path().join("config.json");
+    let text = std::fs::read_to_string(&path)?;
+    std::fs::write(&path, text.replace("\"rope_theta\": 10000.0", "\"rope_theta\": 1e308"))?;
+    let to = tempfile::tempdir()?;
+    let packed = sift_infer::pack::pack(folder.path(), to.path(), 16, &library).map_err(|fault| fault.to_string())?;
+    assert_eq!(packed.verdict, "passed");
+    std::fs::write(&path, text.replace("\"rope_theta\": 10000.0", "\"rope_theta\": -10000.0"))?;
+    let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, &library).err().ok_or("a negative theta")?;
+    assert_eq!(
+        refused.to_string(),
+        "the package file `reference.bin` cannot be used, as it holds a value that is not finite: build the package \
+         again with the packer"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_session_answers_the_golden_vectors_of_the_packed_models() -> Tested {
+    let cache = packed(TinyModel::Qwen3, Pooled::Last)?;
+    let mut session = cache.runtime.session(&cache.package, Choice::Cpu)?;
+    let found = session.embed(&[golden::ROW.to_vec()])?;
+    let flattened: Vec<f32> = found.into_iter().flatten().collect();
+    let wanted = golden::expected(TinyModel::Qwen3, Pooled::Last)?;
+    assert_eq!(flattened.len(), wanted.len());
+    let gap = apart(&flattened, &wanted);
+    assert!(gap < GOLDEN_NEAR, "differing by {gap}");
+    let mut seeded = Seeded::new(41);
+    let rows = embedding_rows(&mut seeded)?;
+    assert_eq!(session.embed(&rows)?.len(), rows.len());
     Ok(())
 }

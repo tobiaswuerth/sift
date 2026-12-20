@@ -1,11 +1,10 @@
 use std::error::Error;
-use std::ffi::OsString;
 use std::path::{PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
-use sift_encode::worker::Program;
+use sift_encode::worker::{Program, WorkerDevice};
 use sift_engine::call::Call;
 use sift_engine::config::{Config, Origin, Remote, WorkerAt, check_name};
 use sift_engine::engine::{Engine, Options};
@@ -13,7 +12,8 @@ use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::model::MODEL_LOADING;
 use sift_engine::starter::threaded;
-use sift_model::published::Published;
+use sift_model::formula::Purpose;
+use sift_model::package::{Package, Trust};
 use sift_sched::pool::cores;
 use sift_serve::client::Caller;
 use sift_serve::far::HttpFar;
@@ -61,16 +61,10 @@ fn data_folder() -> Option<PathBuf> {
     std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or(shared)
 }
 
-fn libraries() -> Result<Option<OsString>, std::env::JoinPathsError> {
-    let Some(toolkit) = std::env::var_os("CUDA_PATH").map(PathBuf::from) else { return Ok(None) };
-    let held = std::env::var_os("PATH");
-    let folders = [toolkit.join("bin").join("x64"), toolkit.join("bin")].into_iter();
-    std::env::join_paths(folders.chain(held.iter().flat_map(std::env::split_paths))).map(Some)
-}
-
 fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
     let path = std::env::current_exe()?.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
-    Ok(Options { program: Program { path, libraries: libraries()? }, deadline, threads: cores(), starter: threaded() })
+    let program = Program { path, runtime: None, device: WorkerDevice::Auto };
+    Ok(Options { program, deadline, threads: cores(), starter: threaded() })
 }
 
 pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Error>> {
@@ -159,15 +153,16 @@ fn clear(home: &Home, name: &str) -> Result<(), Fault> {
 fn fitting(home: &Home, folder: PathBuf, role: Role) -> Result<Fitting, Fault> {
     let folder = absolute(folder).map_err(Fault::refused)?;
     let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
-    let package = Published::open(home.files.as_ref(), &folder, deadline)?;
-    match (package.recipe.ranks, role) {
+    let package = Package::open(home.files.as_ref(), &folder, Trust::Contents, deadline)?;
+    let ranks = package.formula().kind == Purpose::Ranking;
+    match (ranks, role) {
         (true, Role::Encoder) => {
             Err(Fault::Refused("this model ranks and does not encode: set it with `sift ranker FOLDER`".to_owned()))
         }
         (false, Role::Ranker) => {
             Err(Fault::Refused("this model encodes and does not rank: set it with `sift model FOLDER`".to_owned()))
         }
-        _ => Ok(Fitting { folder, width: package.recipe.width }),
+        _ => Ok(Fitting { folder, width: package.formula().width }),
     }
 }
 
@@ -227,7 +222,8 @@ pub fn until_idle(span: Option<Duration>, idle: Duration) -> Duration {
 
 fn continuing(engine: &Engine, idle: Option<Duration>) -> bool {
     engine.rest();
-    !engine.halt().asked(until_idle(idle, engine.idle())) && idle.is_none_or(|idle| engine.idle() < idle)
+    let limit = idle.unwrap_or(Duration::MAX);
+    !engine.halt().asked(until_idle(idle, engine.idle())) && engine.idle() < limit
 }
 
 pub(crate) fn serve(home: &Home, idle: Option<Duration>, deadline: Duration) -> Result<Outcome, Box<dyn Error>> {

@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use sift_encode::worker::WorkerDevice;
+
 use crate::fault::Fault;
 
 const MOST_NAME: usize = 64;
@@ -58,6 +60,8 @@ pub struct Config {
     pub ranker_worker: Option<WorkerAt>,
     pub listen: Option<String>,
     pub token: Option<String>,
+    pub runtime: Option<PathBuf>,
+    pub device: Option<WorkerDevice>,
     pub collections: BTreeMap<String, Origin>,
 }
 

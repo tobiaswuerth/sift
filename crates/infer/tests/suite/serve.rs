@@ -2,11 +2,11 @@ use std::io::{self, Read, Write};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::serve;
-use sift_model::published::Published;
+use sift_model::formula::Purpose;
+use sift_model::package::Package;
 use sift_proto::message::{Message, Model, Ticket, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::seeded::Seeded;
@@ -18,13 +18,14 @@ use crate::Tested;
 
 const TOKEN: &str = "s3cret";
 
-fn described(package: &Published) -> Model {
+fn described(package: &Package) -> Model {
+    let formula = package.formula();
     Model {
-        front: package.front,
-        weights: ContentHash::of(b"weights"),
-        width: package.recipe.width,
-        most_tokens: package.recipe.most_tokens,
-        ranks: package.recipe.ranks,
+        front: package.name(),
+        weights: package.name(),
+        width: formula.width,
+        most_tokens: formula.most_tokens,
+        ranks: formula.kind == Purpose::Ranking,
         device: "cpu".to_owned(),
     }
 }
@@ -43,7 +44,7 @@ fn encoded(messages: &[Message]) -> Result<Vec<u8>, io::Error> {
     Ok(wire)
 }
 
-fn replies(loaded: &Loaded, package: &Published, input: &[u8]) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
+fn replies(loaded: &Loaded, package: &Package, input: &[u8]) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
     let mut output = Vec::new();
     serve(loaded, &described(package), TOKEN, &mut &*input, &mut output)?;
     let mut from = output.as_slice();

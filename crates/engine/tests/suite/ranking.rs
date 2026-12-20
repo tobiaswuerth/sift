@@ -2,15 +2,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Wait;
 use sift_engine::config::WorkerAt;
 use sift_engine::reply::ModelStatus;
-use sift_model::published::Published;
+use sift_model::package::{Package, Trust};
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
-use sift_testkit::tiny::{Pooled, TinyModel, write};
+use sift_testkit::tiny::{Pooled, TinyModel, packaged};
 use sift_testkit::worker::Serving;
 
 use crate::rig::{
@@ -23,12 +22,12 @@ const NOTES: [(&str, &str); 3] = [
     ("long.md", "amber cedar delta ember fjord garnet harbor island juniper kelp lantern"),
 ];
 
-fn ranker_folder(rig: &Rig) -> Result<(PathBuf, ContentHash), Box<dyn std::error::Error>> {
-    let folder = rig.dir.path().join("ranker");
-    write(&folder, TinyModel::Ranker, Pooled::Last)?;
+fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::ContentHash), Box<dyn std::error::Error>> {
+    let folder = packaged(rig.dir.path(), TinyModel::Ranker, Pooled::Last)?;
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
     let deadline = Deadline::within(clock.as_ref(), PATIENCE);
-    Ok((folder.clone(), Published::open(&Disk::new(clock), &folder, deadline)?.front))
+    let name = Package::open(&Disk::new(clock), &folder, Trust::Contents, deadline)?.name();
+    Ok((folder, name))
 }
 
 fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std::error::Error>> {

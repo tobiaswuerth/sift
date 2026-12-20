@@ -147,5 +147,5 @@ pub(crate) fn written(published: &Published, layout: Layout, kept: u32) -> Resul
     let pooled = pooling::pooled_states(&mut builder, &states, PACK_MASK_INPUT, published.recipe.pooling);
     let output = output::output_value(&mut builder, &pooled, kept, published)?;
     let inputs = vec![graph::tokens_input(PACK_TOKENS_INPUT), graph::tokens_input(PACK_MASK_INPUT)];
-    builder.finish("bert", inputs, output)
+    builder.finish(inputs, output)
 }

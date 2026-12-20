@@ -17,8 +17,8 @@ use sift_testkit::kit::VPN;
 use sift_testkit::worker::Serving;
 
 use crate::rig::{
-    Rig, Tested, Unplugged, abandoned, answered, listed, modelled, places, resting, searching, settled, status, sync,
-    timing_options,
+    Rig, Tested, Unplugged, abandoned, answered, listed, modelled, places, resting, runtime_folder, searching, settled,
+    status, sync, timing_options, worker_program,
 };
 
 const NOTES: [(&str, &str); 3] = [
@@ -114,6 +114,30 @@ fn with_a_worker_a_sync_encodes_every_passage_and_a_search_answers_by_words_and_
     assert_eq!(detail.encoder.as_deref().map(str::len), Some(64));
     let stages: Vec<&str> = detail.stages.iter().map(|stage| stage.name).collect();
     assert_eq!(stages, ["list", "diff", "read", "convert", "index", "merge", "passages", "tokenize", "encode"]);
+    abandoned(engine);
+    Ok(())
+}
+
+#[test]
+fn a_sync_with_the_real_worker_program_encodes_every_passage() -> Tested {
+    let kit = meant()?;
+    let runtime = runtime_folder()?;
+    kit.rig.configure(|config| {
+        config.runtime = Some(runtime);
+        config.device = Some(sift_encode::worker::WorkerDevice::Cpu);
+    })?;
+    let mut chosen = crate::rig::options();
+    chosen.program = worker_program()?;
+    let engine = Arc::new(Engine::open(kit.rig.home, chosen, Arc::new(Unplugged))?);
+    let synced = sync(&engine, &[], Wait::Meaning)?;
+    let one = synced.first().ok_or("one sync")?;
+    assert_eq!(
+        (one.phase, one.fault.as_deref(), one.added, one.passages, one.encoded),
+        (SyncPhase::Done, None, 3, 3, 3)
+    );
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    let found = answered(&engine, &searching(&["amber cedar"], &[], 4_000))?;
+    assert_eq!(places(&found).first().copied(), Some("notes/a.md:1-1"));
     abandoned(engine);
     Ok(())
 }

@@ -1,15 +1,15 @@
 use std::fs;
 
 use serde_json::json;
-use sift_testkit::tiny::{Pooled, TinyModel, write};
+use sift_testkit::tiny::{Pooled, TinyModel, packaged};
 
-use crate::common::{Sandbox, Tested, at, hits, json, refused, sandbox, sift, text, worker};
+use crate::common::{Sandbox, Tested, at, configure_runtime, hits, json, refused, sandbox, sift, text, worker};
 
 fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>> {
     worker()?;
     let kit = sandbox()?;
-    let model = kit.root.join("model");
-    write(&model, TinyModel::Qwen3, Pooled::Last)?;
+    let model = packaged(&kit.root, TinyModel::Qwen3, Pooled::Last)?;
+    configure_runtime(&kit.home)?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     Ok((kit, text(&model)))
 }
@@ -39,7 +39,10 @@ fn a_folder_that_is_no_model_is_refused_with_the_packages_reason_and_changes_not
     fs::create_dir_all(&empty)?;
     let (code, said) = refused(&sift(&kit.home, &["model", &text(&empty)])?);
     assert_eq!(code, Some(1));
-    assert!(said.starts_with("sift: ") && said.ends_with("config.json is missing"), "{said}");
+    assert!(
+        said.starts_with("sift: ") && said.ends_with("name it by the 64 hex digits that the packer reports"),
+        "{said}"
+    );
     assert_eq!(at(&json(&sift(&kit.home, &["status"])?)?, "/model"), json!("none"));
     let (_, absent) = refused(&sift(&kit.home, &["model", &text(&kit.root.join("absent"))])?);
     assert!(absent.starts_with("sift: "), "{absent}");
@@ -81,8 +84,7 @@ fn a_sync_that_waits_for_words_only_still_finds_by_words() -> Tested {
 
 fn ranking(kit: &Sandbox) -> Result<String, Box<dyn std::error::Error>> {
     worker()?;
-    let folder = kit.root.join("ranker");
-    write(&folder, TinyModel::Ranker, Pooled::Last)?;
+    let folder = packaged(&kit.root, TinyModel::Ranker, Pooled::Last)?;
     Ok(text(&folder))
 }
 

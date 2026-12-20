@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::Path;
 
 use sift_testkit::homes::HOME_VARIABLE;
@@ -38,22 +37,6 @@ fn a_whole_number_of_seconds_is_the_idle_time_and_anything_else_is_refused() -> 
     let mut empty = command(Some(&kit.home), &["collections"]);
     let listed = json(&empty.env("SIFT4_IDLE_S", "").output()?)?;
     assert_eq!(at(&listed, "/collections"), serde_json::json!([]));
-    Ok(())
-}
-
-#[test]
-fn the_cuda_toolkit_folders_join_the_search_path_of_the_engine_or_are_refused() -> Tested {
-    let kit = sandbox()?;
-    let toolkit = kit.root.join("toolkit");
-    fs::create_dir_all(toolkit.join("bin"))?;
-    let mut set = command(Some(&kit.home), &["serve", "--idle", "1"]);
-    let stopped = json(&set.env("CUDA_PATH", &toolkit).output()?)?;
-    assert_eq!(at(&stopped, "/stopped"), serde_json::json!(text(&kit.home)));
-    let mut broken = command(Some(&kit.home), &["serve", "--idle", "0"]);
-    let bad_path = if std::env::consts::OS == "windows" { "a\"b" } else { "a:b" };
-    let (code, said) = refused(&broken.env("CUDA_PATH", bad_path).output()?);
-    assert_eq!(code, Some(1));
-    assert!(said.starts_with("sift: path segment contains"), "{said}");
     Ok(())
 }
 

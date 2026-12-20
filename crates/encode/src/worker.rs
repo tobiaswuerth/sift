@@ -1,7 +1,6 @@
-use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -9,7 +8,8 @@ use std::time::Duration;
 
 use sift_core::held::{awaited, locked, waited};
 use sift_core::num::at;
-use sift_model::published::{Published, Recipe};
+use sift_model::formula::Formula;
+use sift_model::package::Package;
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Message, Model, Ticket, VERSION};
 use sift_sched::pool::{Spawn, Task, spawned};
@@ -22,6 +22,35 @@ const WORKER_REACH: Duration = Duration::from_secs(5);
 const LEAVING: Duration = Duration::from_secs(5);
 const CHILD_NAP: Duration = Duration::from_millis(10);
 const CHILD_TRIES: usize = 500;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WorkerDevice {
+    #[default]
+    Auto,
+    Gpu,
+    Cpu,
+}
+
+impl WorkerDevice {
+    #[must_use]
+    pub fn parse(written: &str) -> Option<Self> {
+        match written {
+            "auto" => Some(Self::Auto),
+            "gpu" => Some(Self::Gpu),
+            "cpu" => Some(Self::Cpu),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn written(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Gpu => "gpu",
+            Self::Cpu => "cpu",
+        }
+    }
+}
 
 #[derive(Default)]
 struct WriterDone {
@@ -104,24 +133,31 @@ impl Drop for Ends {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
     pub path: PathBuf,
-    pub libraries: Option<OsString>,
+    pub runtime: Option<PathBuf>,
+    pub device: WorkerDevice,
 }
 
 pub struct Worker {
     ends: Ends,
     patience: Duration,
     tokens: Tokens,
-    recipe: Recipe,
+    formula: Formula,
     model: Model,
     calls: AtomicU64,
 }
 
 impl Worker {
-    pub fn start(program: &Program, package: &Published, patience: Duration) -> Result<Self, WorkerFault> {
+    pub fn start(program: &Program, package: &Package, folder: &Path, patience: Duration) -> Result<Self, WorkerFault> {
         let mut command = Command::new(&program.path);
-        command.arg("--package").arg(&package.folder).stdin(Stdio::piped()).stdout(Stdio::piped());
-        if let Some(libraries) = &program.libraries {
-            command.env("PATH", libraries);
+        command
+            .arg("--package")
+            .arg(folder)
+            .arg("--device")
+            .arg(program.device.written())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        if let Some(runtime) = &program.runtime {
+            command.arg("--runtime").arg(runtime);
         }
         let mut child = command.spawn().map_err(|error| unable(&program.path.display().to_string(), &error))?;
         let pipes = child.stdin.take().zip(child.stdout.take());
@@ -131,14 +167,14 @@ impl Worker {
         greeted(ends, package, "", patience)
     }
 
-    pub fn joined(address: &str, token: &str, package: &Published, patience: Duration) -> Result<Self, WorkerFault> {
+    pub fn joined(address: &str, token: &str, package: &Package, patience: Duration) -> Result<Self, WorkerFault> {
         Self::joined_with(address, token, package, patience, &spawn_default)
     }
 
     pub fn joined_with(
         address: &str,
         token: &str,
-        package: &Published,
+        package: &Package,
         patience: Duration,
         spawn: Spawn<'_>,
     ) -> Result<Self, WorkerFault> {
@@ -148,7 +184,7 @@ impl Worker {
     pub fn paired(
         to: Box<dyn Write + Send>,
         from: Box<dyn Read + Send>,
-        package: &Published,
+        package: &Package,
         token: &str,
         patience: Duration,
     ) -> Result<Self, WorkerFault> {
@@ -160,7 +196,7 @@ impl Worker {
 fn joined_from(
     address: &str,
     token: &str,
-    package: &Published,
+    package: &Package,
     patience: Duration,
     spawn: Spawn<'_>,
 ) -> Result<Worker, WorkerFault> {
@@ -181,19 +217,19 @@ fn joined_from(
     greeted(ends, package, token, patience)
 }
 
-fn greeted(ends: Ends, package: &Published, token: &str, patience: Duration) -> Result<Worker, WorkerFault> {
-    let tokens = Tokens::load(&package.tokenizer, package.recipe.most_tokens).map_err(refused)?;
+fn greeted(ends: Ends, package: &Package, token: &str, patience: Duration) -> Result<Worker, WorkerFault> {
+    let formula = package.formula().clone();
+    let tokens = Tokens::load(package.tokenizer(), formula.most_tokens).map_err(refused)?;
     let hello = Message::Hello { version: VERSION, token: token.to_owned() };
     let answer = ends.link.call(0, hello, Limit { most: patience, giving_up: false })?;
     let Message::Ready(model) = answer else {
         let reason = if let Message::Failed { reason, .. } = answer { reason } else { SILENT.to_owned() };
         return Err(WorkerFault::Ended(reason));
     };
-    if model.front != package.front {
+    if model.front != package.name() {
         return Err(refused("the worker runs another model than this one: give both the same model folder"));
     }
-    let recipe = package.recipe.clone();
-    Ok(Worker { ends, patience, tokens, recipe, model, calls: AtomicU64::new(1) })
+    Ok(Worker { ends, patience, tokens, formula, model, calls: AtomicU64::new(1) })
 }
 
 impl Running for Worker {
@@ -208,7 +244,7 @@ impl Running for Worker {
 
 impl Encoder for Worker {
     fn tokens(&self, text: &str, query: bool) -> Result<Vec<u32>, WorkerFault> {
-        let prompt = if query { &self.recipe.query } else { &self.recipe.passage };
+        let prompt = if query { &self.formula.query } else { &self.formula.passage };
         self.tokens.ids(&format!("{prompt}{text}")).map_err(refused)
     }
 

@@ -11,6 +11,7 @@ use sift_proto::stream::{receive, send};
 use sift_sched::pool::{alongside, spawned};
 
 use crate::loaded::Loaded;
+use crate::session::Breakdown;
 
 const CALLER_IDLE: Duration = Duration::from_mins(15);
 const GREETING_WAIT: Duration = Duration::from_secs(5);
@@ -156,7 +157,7 @@ fn answer(model: &Loaded, described: &Model, calls: &Calls, to: &mut dyn Write) 
     Ok(())
 }
 
-fn failed(id: u64, result: candle_core::Result<Message>) -> Message {
+fn failed(id: u64, result: Result<Message, Breakdown>) -> Message {
     result.unwrap_or_else(|error| Message::Failed { id, reason: error.to_string() })
 }
 

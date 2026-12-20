@@ -41,25 +41,12 @@ enum Answering {
 pub(crate) fn reference_for(session: &mut Session, published: &Published, width: u32) -> Result<Reference, PackFault> {
     let tokens = Tokens::load(&published.tokenizer, published.recipe.most_tokens)?;
     let answering = if published.recipe.ranks { Answering::Scores } else { Answering::Vectors };
-    let mut cases = Vec::new();
-    for sentence in REFERENCE_SENTENCES {
-        let ids = tokens.ids(sentence)?;
-        let output = answered(session, &ids, answering)?;
-        cases.push(Case { ids, output });
-    }
+    let rows: Vec<Vec<u32>> =
+        REFERENCE_SENTENCES.iter().map(|sentence| tokens.ids(sentence)).collect::<Result<_, _>>()?;
+    let outputs = match answering {
+        Answering::Scores => session.score(&rows)?.into_iter().map(|score| vec![score]).collect(),
+        Answering::Vectors => session.embed(&rows)?,
+    };
+    let cases = rows.into_iter().zip(outputs).map(|(ids, output)| Case { ids, output }).collect();
     Ok(Reference::new(width, cases)?)
-}
-
-fn answered(session: &mut Session, ids: &[u32], answering: Answering) -> Result<Vec<f32>, PackFault> {
-    let rows = vec![ids.to_vec()];
-    match answering {
-        Answering::Scores => {
-            let score = session.score(&rows)?.first().copied().unwrap_or_default();
-            Ok(vec![score])
-        }
-        Answering::Vectors => {
-            let vector = session.embed(&rows)?.into_iter().next().unwrap_or_default();
-            Ok(vector)
-        }
-    }
 }

@@ -39,9 +39,9 @@ fn gather(folder: &Path, depth: usize, found: &mut Vec<Context>) -> Result<(), B
         Err(error) => return Err(unreadable(folder, &error)),
     };
     for entry in entries {
-        let entry = entry.map_err(|error| unreadable(folder, &error))?;
+        let entry = entry?;
         let path = entry.path();
-        let kind = entry.file_type().map_err(|error| unreadable(&path, &error))?;
+        let kind = entry.file_type()?;
         if kind.is_dir() {
             if depth < MOST_ENGINE_DEPTH {
                 gather(&path, depth.saturating_add(1), found)?;
@@ -49,8 +49,7 @@ fn gather(folder: &Path, depth: usize, found: &mut Vec<Context>) -> Result<(), B
             continue;
         }
         if path.extension().is_some_and(|extension| extension.to_str() == Some(CONTEXT_SUFFIX)) {
-            let modified =
-                entry.metadata().and_then(|metadata| metadata.modified()).map_err(|error| unreadable(&path, &error))?;
+            let modified = entry.metadata()?.modified()?;
             found.push(Context { path, modified });
         }
     }

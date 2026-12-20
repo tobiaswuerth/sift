@@ -1,7 +1,6 @@
 mod link;
 mod roles;
 
-use std::fs;
 use std::io;
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -11,13 +10,14 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
-use sift_encode::worker::{Program, Worker};
+use sift_encode::worker::{Program, Worker, WorkerDevice};
 use sift_encode::{Encoder, Running, Urgency, WorkerFault};
-use sift_model::published::Published;
+use sift_model::package::{Package, Trust};
 use sift_proto::message::{Message, Model, VERSION};
 use sift_proto::stream::{receive, send};
-use sift_store::disk::{Disk, SystemClock};
-use sift_testkit::tiny::{Pooled, TinyModel, id, write};
+use sift_store::disk::Disk;
+use sift_testkit::clock::Still;
+use sift_testkit::tiny::{Pooled, TinyModel, id, packaged_with};
 use tempfile::TempDir;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -49,24 +49,22 @@ impl Talk {
     }
 }
 
-pub(crate) fn opened(prompts: Option<&str>) -> Result<(TempDir, Published), Box<dyn std::error::Error>> {
+pub(crate) fn opened(prompts: Option<(&str, &str)>) -> Result<(TempDir, Package), Box<dyn std::error::Error>> {
     let folder = tempfile::tempdir()?;
-    write(folder.path(), TinyModel::Qwen3, Pooled::Last)?;
-    if let Some(prompts) = prompts {
-        fs::write(folder.path().join("config_sentence_transformers.json"), prompts)?;
-    }
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let (query, passage) = prompts.unwrap_or(("", ""));
+    let path = packaged_with(folder.path(), TinyModel::Qwen3, Pooled::Last, query, passage)?;
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
-    let opened = Published::open(&Disk::new(clock), folder.path(), deadline)?;
+    let opened = Package::open(&Disk::new(clock), &path, Trust::Contents, deadline)?;
     Ok((folder, opened))
 }
 
-pub(crate) fn ready(package: &Published) -> Model {
+pub(crate) fn ready(package: &Package) -> Model {
     Model {
-        front: package.front,
-        weights: ContentHash::of(b"weights"),
+        front: package.name(),
+        weights: package.name(),
         width: 3,
-        most_tokens: package.recipe.most_tokens,
+        most_tokens: package.formula().most_tokens,
         ranks: false,
         device: "cpu".to_owned(),
     }
@@ -100,11 +98,11 @@ pub(crate) fn finished(server: JoinHandle<Seen>) -> Result<Vec<Message>, Box<dyn
     Ok(server.join().map_err(|_panicked| "the fake worker panicked")??)
 }
 
-pub(crate) fn joined(address: &str, package: &Published) -> Result<Worker, String> {
+pub(crate) fn joined(address: &str, package: &Package) -> Result<Worker, String> {
     Worker::joined(address, TOKEN, package, PATIENCE).map_err(|fault| fault.to_string())
 }
 
-pub(crate) fn refusal(address: &str, package: &Published) -> Result<String, Box<dyn std::error::Error>> {
+pub(crate) fn refusal(address: &str, package: &Package) -> Result<String, Box<dyn std::error::Error>> {
     Ok(joined(address, package).err().ok_or("the worker was accepted")?)
 }
 
@@ -113,7 +111,11 @@ pub(crate) fn said<T>(result: Result<T, WorkerFault>) -> Option<String> {
 }
 
 pub(crate) fn program(path: &std::path::Path) -> Program {
-    Program { path: path.to_path_buf(), libraries: None }
+    Program { path: path.to_path_buf(), runtime: None, device: WorkerDevice::Auto }
+}
+
+pub(crate) fn package_folder(folder: &TempDir, package: &Package) -> PathBuf {
+    folder.path().join(package.name().to_string())
 }
 
 #[test]
@@ -268,8 +270,8 @@ fn an_encode_after_the_worker_hung_up_says_it_ended_without_an_answer() -> Teste
 
 #[test]
 fn tokens_start_with_the_query_or_the_passage_prompt() -> Tested {
-    let prompts = "{\"prompts\": {\"query\": \"amber \", \"document\": \"basalt \"}}";
-    let (_folder, package) = opened(Some(prompts))?;
+    let prompts = Some(("amber ", "basalt "));
+    let (_folder, package) = opened(prompts)?;
     let (address, server) = greeting_then(ready(&package), Talk::drain)?;
     let worker = joined(&address, &package)?;
     let word = id("cedar").ok_or("a word")?;
@@ -289,14 +291,25 @@ fn tokens_start_with_the_query_or_the_passage_prompt() -> Tested {
 
 #[test]
 fn a_worker_program_that_does_not_exist_is_an_error_naming_it() -> Tested {
-    let (_folder, package) = opened(None)?;
+    let (root, package) = opened(None)?;
+    let folder = package_folder(&root, &package);
     let path = PathBuf::from("definitely-not-a-program-sift");
-    let message = Worker::start(&program(&path), &package, PATIENCE).err().ok_or("an error")?.to_string();
+    let message = Worker::start(&program(&path), &package, &folder, PATIENCE).err().ok_or("an error")?.to_string();
     assert!(message.contains("definitely-not-a-program-sift") && message.contains("could not be reached"), "{message}");
-    let libraries = Program { path, libraries: Some(std::ffi::OsString::from("a-library-folder")) };
-    let again = Worker::start(&libraries, &package, PATIENCE).err().ok_or("an error")?.to_string();
+    let runtime = Program { path, runtime: Some(PathBuf::from("a-runtime-folder")), device: WorkerDevice::Gpu };
+    let again = Worker::start(&runtime, &package, &folder, PATIENCE).err().ok_or("an error")?.to_string();
     assert!(again.contains("definitely-not-a-program-sift"), "{again}");
     Ok(())
+}
+
+#[test]
+fn devices_are_read_and_written_by_their_names() {
+    for (text, device) in [("auto", WorkerDevice::Auto), ("gpu", WorkerDevice::Gpu), ("cpu", WorkerDevice::Cpu)] {
+        assert_eq!(
+            (WorkerDevice::parse(text), device.written(), WorkerDevice::parse("other")),
+            (Some(device), text, None)
+        );
+    }
 }
 
 #[test]
@@ -313,21 +326,11 @@ fn an_answer_that_is_no_message_is_refused_with_what_was_wrong() -> Tested {
 }
 
 #[test]
-fn a_damaged_tokenizer_is_refused_when_the_worker_is_greeted() -> Tested {
-    let (_folder, mut package) = opened(None)?;
-    package.tokenizer = b"not a tokenizer".to_vec();
-    let (address, server) = remote(|talk| Ok(talk.seen))?;
-    let message = Worker::joined(&address, TOKEN, &package, PATIENCE).err().ok_or("an error")?.to_string();
-    assert!(message.starts_with("the model's tokenizer.json cannot be used: "), "{message}");
-    finished(server)?;
-    Ok(())
-}
-
-#[test]
 fn a_program_that_is_no_worker_is_ended_and_the_start_says_so() -> Tested {
-    let (_folder, package) = opened(None)?;
+    let (root, package) = opened(None)?;
+    let folder = package_folder(&root, &package);
     let path = std::env::current_exe()?;
-    let message = Worker::start(&program(&path), &package, PATIENCE).err().ok_or("an error")?.to_string();
+    let message = Worker::start(&program(&path), &package, &folder, PATIENCE).err().ok_or("an error")?.to_string();
     assert_eq!(message, SILENT);
     Ok(())
 }

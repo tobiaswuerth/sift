@@ -223,7 +223,7 @@ impl Write for Breaking {
 #[test]
 fn a_failed_send_fails_a_waiting_call_at_once_with_its_cause() -> Tested {
     let (_folder, package) = opened(None)?;
-    let served = Serving::start(package.front, TOKEN, "m")?;
+    let served = Serving::start(package.name(), TOKEN, "m")?;
     let stream = TcpStream::connect(&served.address)?;
     let control = stream.try_clone()?;
     let reading = stream.try_clone()?;
@@ -240,7 +240,7 @@ fn a_failed_send_fails_a_waiting_call_at_once_with_its_cause() -> Tested {
 #[test]
 fn a_thread_that_cannot_start_ends_the_link_and_the_writer_leaves() -> Tested {
     let (_folder, package) = opened(None)?;
-    let served = Serving::start(package.front, TOKEN, "m")?;
+    let served = Serving::start(package.name(), TOKEN, "m")?;
     let calls = AtomicUsize::new(0);
     let finished_writer = Arc::new(Latch::default());
     let spawn = |name: String, work: Task| -> io::Result<()> {
@@ -330,11 +330,11 @@ impl Write for Blocking {
 #[test]
 fn a_clean_pair_drop_tells_the_worker_bye() -> Tested {
     let (_folder, package) = opened(None)?;
-    let served = Serving::start(package.front, TOKEN, "m")?;
+    let served = Serving::start(package.name(), TOKEN, "m")?;
     let stream = TcpStream::connect(&served.address)?;
     let reading = stream.try_clone()?;
     let worker = Worker::paired(Box::new(stream), Box::new(reading), &package, TOKEN, crate::PATIENCE)?;
-    assert_eq!(worker.model().front, package.front);
+    assert_eq!(worker.model().front, package.name());
     drop(worker);
     Ok(())
 }
@@ -342,7 +342,7 @@ fn a_clean_pair_drop_tells_the_worker_bye() -> Tested {
 #[test]
 fn an_urgent_call_is_sent_before_a_bulk_call_queued_ahead_of_it() -> Tested {
     let (_folder, package) = opened(None)?;
-    let served = Serving::start(package.front, TOKEN, "m")?;
+    let served = Serving::start(package.name(), TOKEN, "m")?;
     let stream = TcpStream::connect(&served.address)?;
     let control = stream.try_clone()?;
     let reading = stream.try_clone()?;

@@ -16,10 +16,14 @@ crate::role::Running::model fn model (& self) -> & Model
 crate::role::Urgency enum {Bulk, Within (Duration)}
 crate::worker mod
 crate::worker::Program struct
-crate::worker::Program.libraries field Option < OsString >
+crate::worker::Program.device field WorkerDevice
 crate::worker::Program.path field PathBuf
+crate::worker::Program.runtime field Option < PathBuf >
 crate::worker::Worker struct
-crate::worker::Worker::joined fn joined (address : & str , token : & str , package : & Published , patience : Duration) -> Result < Self , WorkerFault >
-crate::worker::Worker::joined_with fn joined_with (address : & str , token : & str , package : & Published , patience : Duration , spawn : Spawn < '_ > ,) -> Result < Self , WorkerFault >
-crate::worker::Worker::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , package : & Published , token : & str , patience : Duration ,) -> Result < Self , WorkerFault >
-crate::worker::Worker::start fn start (program : & Program , package : & Published , patience : Duration) -> Result < Self , WorkerFault >
+crate::worker::Worker::joined fn joined (address : & str , token : & str , package : & Package , patience : Duration) -> Result < Self , WorkerFault >
+crate::worker::Worker::joined_with fn joined_with (address : & str , token : & str , package : & Package , patience : Duration , spawn : Spawn < '_ > ,) -> Result < Self , WorkerFault >
+crate::worker::Worker::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , package : & Package , token : & str , patience : Duration ,) -> Result < Self , WorkerFault >
+crate::worker::Worker::start fn start (program : & Program , package : & Package , folder : & Path , patience : Duration) -> Result < Self , WorkerFault >
+crate::worker::WorkerDevice enum {# [default] Auto, Gpu, Cpu}
+crate::worker::WorkerDevice::parse fn parse (written : & str) -> Option < Self >
+crate::worker::WorkerDevice::written const fn written (self) -> & 'static str

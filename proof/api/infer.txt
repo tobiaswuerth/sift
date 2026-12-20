@@ -1,11 +1,11 @@
 crate::loaded mod
 crate::loaded::Loaded struct
-crate::loaded::Loaded::device fn device (& self) -> & 'static str
-crate::loaded::Loaded::embed fn embed (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > >
-crate::loaded::Loaded::load fn load (package : & Published) -> Result < Self >
-crate::loaded::Loaded::score fn score (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > >
+crate::loaded::Loaded::device const fn device (& self) -> & 'static str
+crate::loaded::Loaded::embed fn embed (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
+crate::loaded::Loaded::load fn load (package : & Package , runtime : & Runtime , choice : Choice) -> Result < Self , Breakdown >
+crate::loaded::Loaded::score fn score (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
 crate::pack mod
-crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), WeightSize { name : String , expected : u64 , found : u64 }, Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }}
+crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }}
 crate::pack::PackedPackage struct
 crate::pack::PackedPackage.path field PathBuf
 crate::pack::PackedPackage.verdict field String
@@ -15,7 +15,7 @@ crate::serve::answering fn answering (model : & Loaded , described : & Model , t
 crate::serve::listen fn listen (model : & Loaded , described : & Model , token : & str , address : & str , log : & mut dyn Write) -> io :: Result < () >
 crate::serve::serve fn serve (model : & Loaded , described : & Model , token : & str , from : & mut (dyn Read + Send) , to : & mut dyn Write ,) -> io :: Result < () >
 crate::session mod
-crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Number, Long { tokens : usize , most : usize }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unavailable (Vec < Rejection >)}
+crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Number, Long { tokens : usize , most : usize }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unavailable (Vec < Rejection >), Unranked}
 crate::session::Choice enum {Auto, Gpu, Cpu}
 crate::session::Course enum {Context, Rtx, Cpu}
 crate::session::EngineRefusal struct

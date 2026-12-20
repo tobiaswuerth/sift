@@ -30,6 +30,7 @@ sift-core = { path = "crates/core" }
 sift-encode = { path = "crates/encode" }
 sift-engine = { path = "crates/engine" }
 sift-index = { path = "crates/index" }
+sift-infer = { path = "crates/infer" }
 sift-model = { path = "crates/model" }
 sift-proto = { path = "crates/proto" }
 sift-sched = { path = "crates/sched" }
@@ -39,8 +40,6 @@ sift-store = { path = "crates/store" }
 sift-sync = { path = "crates/sync" }
 sift-testkit = { path = "crates/testkit" }
 blake3 = "1.8.9"
-candle-core = "=0.11.1"
-candle-nn = "=0.11.1"
 clap = { version = "4.6.10", features = ["derive"] }
 getrandom = "0.4.4"
 http-body-util = "0.1.5"

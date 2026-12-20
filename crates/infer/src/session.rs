@@ -3,22 +3,22 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use ort::environment::Environment;
-use ort::ep::{CPU, CUDA, ExecutionProviderDispatch, TensorRT};
+use ort::ep::{CPU, CUDA, TensorRT};
 use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
 use ort::value::TensorRef;
 
 use sift_core::held::locked;
 use sift_core::num::at;
-use sift_model::package::{Device as PackageDevice, Package};
+use sift_model::package::Package;
 
 use crate::session::padding::padded;
-use crate::session::scanning::{contexts, engines_folder};
-use crate::session::vectors::cosine;
 
 mod bare;
 mod padding;
 mod scanning;
+mod routing;
 mod vectors;
+mod verify;
 mod wording;
 
 pub(crate) use bare::bare;
@@ -94,11 +94,18 @@ pub enum Breakdown {
     Long { tokens: usize, most: usize },
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unavailable(Vec<Rejection>),
+    Unranked,
 }
 
 impl std::error::Error for Breakdown {}
 
-fn failed(error: &impl fmt::Display) -> Breakdown {
+impl From<std::io::Error> for Breakdown {
+    fn from(error: std::io::Error) -> Self {
+        Self::Runtime(error.to_string())
+    }
+}
+
+fn fault<E: fmt::Display>(error: E) -> Breakdown {
     Breakdown::Runtime(error.to_string())
 }
 
@@ -131,13 +138,15 @@ const ROUTE_PLANS: [RoutePlan; 3] = [
         optimisation: GraphOptimizationLevel::Level3,
         threads: false,
     },
-    RoutePlan {
-        course: Course::Cpu,
-        providers: &[Provider::Cpu],
-        optimisation: GraphOptimizationLevel::Level3,
-        threads: true,
-    },
+    CPU_PLAN,
 ];
+
+const CPU_PLAN: RoutePlan = RoutePlan {
+    course: Course::Cpu,
+    providers: &[Provider::Cpu],
+    optimisation: GraphOptimizationLevel::Level3,
+    threads: true,
+};
 
 pub struct Runtime {
     environment: Environment,
@@ -165,7 +174,7 @@ impl Runtime {
         }
         let refused = |cause: String| Breakdown::Library { path: library.to_owned(), cause };
         let builder = ort::init_from(library).map_err(|error| refused(error.to_string()))?;
-        let environment = builder.with_name(ENVIRONMENT).build().map_err(|error| failed(&error))?;
+        let environment = builder.with_name(ENVIRONMENT).build().map_err(fault)?;
         let kept = environment.clone();
         *held = Some(HeldRuntime { library: library.to_owned(), environment });
         Ok(Self { environment: kept, library: library.to_owned(), threads: DEFAULT_THREADS })
@@ -180,62 +189,12 @@ impl Runtime {
     pub fn session(&self, package: &Package, device: Choice) -> Result<Session, Breakdown> {
         let mut rejected = Vec::new();
         for plan in ROUTE_PLANS.iter().copied().filter(|plan| plan.course.allowed(device)) {
-            match self.attempt(package, plan) {
+            match routing::attempt(self, package, plan) {
                 Ok(session) => return Ok(session),
                 Err(failure) => rejected.push(Rejection { course: plan.course, failure }),
             }
         }
         Err(Breakdown::Unavailable(rejected))
-    }
-
-    fn attempt(&self, package: &Package, plan: RoutePlan) -> Result<Session, Breakdown> {
-        match plan.course {
-            Course::Context => self.context(package, plan),
-            Course::Rtx => self.rtx(package, plan),
-            Course::Cpu => self.cpu(package, plan),
-        }
-    }
-
-    fn context(&self, package: &Package, plan: RoutePlan) -> Result<Session, Breakdown> {
-        let folder = engines_folder(package);
-        let found = contexts(&folder)?;
-        if found.is_empty() {
-            return Err(Breakdown::Engines { folder, refused: Vec::new() });
-        }
-        let mut refused = Vec::new();
-        for graph in found {
-            match self.open_on(package, plan, &graph, None) {
-                Ok(session) => return Ok(session),
-                Err(failure) => refused.push(EngineRefusal { path: graph, failure }),
-            }
-        }
-        Err(Breakdown::Engines { folder, refused })
-    }
-
-    fn rtx(&self, package: &Package, plan: RoutePlan) -> Result<Session, Breakdown> {
-        let folder = engines_folder(package).join(RTX_FOLDER);
-        let context = folder.join(CONTEXT_FILE);
-        if context.is_file() {
-            return self.open_on(package, plan, &context, None);
-        }
-        let graph = package.files(PackageDevice::Gpu).graph;
-        self.open_on(package, plan, &graph, Some(&folder))
-    }
-
-    fn cpu(&self, package: &Package, plan: RoutePlan) -> Result<Session, Breakdown> {
-        let graph = package.files(PackageDevice::Cpu).graph;
-        self.open_on(package, plan, &graph, None)
-    }
-
-    fn open_on(
-        &self,
-        package: &Package,
-        plan: RoutePlan,
-        graph: &Path,
-        cache: Option<&Path>,
-    ) -> Result<Session, Breakdown> {
-        let builder = session_builder(&self.environment, &self.library, plan, self.threads, cache)?;
-        commit(package, plan, builder, graph)
     }
 }
 
@@ -246,10 +205,9 @@ fn session_builder(
     workers: usize,
     cache: Option<&Path>,
 ) -> Result<SessionBuilder, Breakdown> {
-    let builder = ort::session::Session::builder(environment).map_err(|error| failed(&error))?;
-    let builder = builder.with_optimization_level(plan.optimisation).map_err(|error| failed(&error))?;
-    let builder =
-        if plan.threads { builder.with_intra_threads(workers).map_err(|error| failed(&error))? } else { builder };
+    let builder = ort::session::Session::builder(environment).map_err(fault)?;
+    let builder = builder.with_optimization_level(plan.optimisation).map_err(fault)?;
+    let builder = if plan.threads { builder.with_intra_threads(workers).map_err(fault)? } else { builder };
     let builder = match cache {
         Some(folder) => recording(builder, &folder.join(CONTEXT_FILE))?,
         None => builder,
@@ -264,19 +222,16 @@ fn install(
     library: &Path,
     cache: Option<&Path>,
 ) -> Result<SessionBuilder, Breakdown> {
+    let mut dispatched = Vec::new();
     for provider in plan.providers {
-        builder = match provider {
-            Provider::TensorRt => add_provider(builder, TensorRT::default().build())?,
-            Provider::Cuda => add_provider(builder, CUDA::default().build())?,
-            Provider::Cpu => add_provider(builder, CPU::default().build())?,
-            Provider::Rtx => attach_rtx(environment, builder, library, cache)?,
-        };
+        match provider {
+            Provider::TensorRt => dispatched.push(TensorRT::default().build().error_on_failure()),
+            Provider::Cuda => dispatched.push(CUDA::default().build().error_on_failure()),
+            Provider::Cpu => dispatched.push(CPU::default().build().error_on_failure()),
+            Provider::Rtx => builder = attach_rtx(environment, builder, library, cache)?,
+        }
     }
-    Ok(builder)
-}
-
-fn add_provider(builder: SessionBuilder, provider: ExecutionProviderDispatch) -> Result<SessionBuilder, Breakdown> {
-    builder.with_execution_providers([provider.error_on_failure()]).map_err(|error| failed(&error))
+    builder.with_execution_providers(dispatched).map_err(fault)
 }
 
 fn attach_rtx(
@@ -290,29 +245,30 @@ fn attach_rtx(
     if let Some(folder) = cache {
         options.push((format!("{RTX_PROVIDER}.{CACHE_OPTION}"), folder.display().to_string()));
     }
-    environment.register_ep_library(RTX_PROVIDER, &plugin).map_err(|error| failed(&error))?;
+    let registered = environment.register_ep_library(RTX_PROVIDER, &plugin).map_err(fault);
     let devices: Vec<_> =
         environment.devices().filter(|device| matches!(device.ep(), Ok(name) if name == RTX_PROVIDER)).collect();
-    if devices.is_empty() {
-        return Err(Breakdown::Runtime(format!("the provider {RTX_PROVIDER} offers no device")));
-    }
-    builder.with_devices(devices, Some(options.as_slice())).map_err(|error| failed(&error))
+    let absent =
+        devices.is_empty().then_some(Breakdown::Runtime(format!("the provider {RTX_PROVIDER} offers no device")));
+    let attached = builder.with_devices(devices, Some(options.as_slice())).map_err(fault);
+    let ready = absent.map_or(attached, Err::<SessionBuilder, Breakdown>);
+    registered.and(ready)
 }
 
 fn recording(builder: SessionBuilder, context: &Path) -> Result<SessionBuilder, Breakdown> {
-    let builder = builder.with_config_entry(CONTEXT_ENABLE, CONTEXT_ON).map_err(|error| failed(&error))?;
-    let builder = builder.with_config_entry(CONTEXT_PATH, context.to_string_lossy()).map_err(|error| failed(&error))?;
-    builder.with_config_entry(CONTEXT_EMBED, CONTEXT_EXTERNAL).map_err(|error| failed(&error))
+    let builder = builder.with_config_entry(CONTEXT_ENABLE, CONTEXT_ON).map_err(fault)?;
+    let builder = builder.with_config_entry(CONTEXT_PATH, context.to_string_lossy()).map_err(fault)?;
+    builder.with_config_entry(CONTEXT_EMBED, CONTEXT_EXTERNAL).map_err(fault)
 }
 
 fn commit(package: &Package, plan: RoutePlan, builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
     let mut session = built(package, plan, builder, graph)?;
-    session.verify(package)?;
+    verify::verify(&mut session, package)?;
     Ok(session)
 }
 
 fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
-    let inner = builder.commit_from_file(graph).map_err(|error| failed(&error))?;
+    let inner = builder.commit_from_file(graph).map_err(fault)?;
     Ok(Session {
         inner,
         course: plan.course,
@@ -361,16 +317,13 @@ impl Session {
 
     fn run(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {
         let padding = padded(rows, self.most)?;
-        let ids =
-            TensorRef::from_array_view((padding.shape, padding.ids.as_slice())).map_err(|error| failed(&error))?;
-        let mask =
-            TensorRef::from_array_view((padding.shape, padding.mask.as_slice())).map_err(|error| failed(&error))?;
-        let outputs =
-            self.inner.run(ort::inputs![TOKEN_INPUT => ids, MASK_INPUT => mask]).map_err(|error| failed(&error))?;
+        let ids = TensorRef::from_array_view((padding.shape, padding.ids.as_slice())).map_err(fault)?;
+        let mask = TensorRef::from_array_view((padding.shape, padding.mask.as_slice())).map_err(fault)?;
+        let outputs = self.inner.run(ort::inputs![TOKEN_INPUT => ids, MASK_INPUT => mask]).map_err(fault)?;
         let Some(vectors) = outputs.get(self.output.as_str()) else {
             return Err(Breakdown::Shape(format!("no output {}", self.output)));
         };
-        let (shape, values) = vectors.try_extract_tensor::<f32>().map_err(|error| failed(&error))?;
+        let (shape, values) = vectors.try_extract_tensor::<f32>().map_err(fault)?;
         let width = match shape.get(1).copied().map(usize::try_from) {
             Some(Ok(width)) if width > 0 => width,
             _ => return Err(Breakdown::Shape(format!("{shape:?}"))),
@@ -379,19 +332,5 @@ impl Session {
             return Err(Breakdown::Shape(format!("{shape:?}")));
         }
         Ok(Produced { width, values: values.to_vec() })
-    }
-
-    fn verify(&mut self, package: &Package) -> Result<(), Breakdown> {
-        let bound = package.formula().cosine;
-        for case in package.reference().cases() {
-            let rows = [case.ids.clone()];
-            let answered = self.embed(&rows)?;
-            let vector = answered.into_iter().next().unwrap_or_default();
-            let found = cosine(&vector, &case.output)?;
-            if !found.is_finite() || found < bound {
-                return Err(Breakdown::Reference { cosine: found, bound });
-            }
-        }
-        Ok(())
     }
 }

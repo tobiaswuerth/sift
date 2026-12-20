@@ -84,7 +84,7 @@ fn a_both_ways_model_gives_the_width_its_package_states() -> Tested {
     for (kind, width) in [(TinyModel::Qwen3Both, WIDTH), (TinyModel::Qwen3Wide, WIDE / 2)] {
         for pooled in POOLINGS {
             let (_folder, package, loaded) = model(kind, pooled)?;
-            assert_eq!(usize::try_from(package.recipe.width)?, width, "{kind:?} {pooled:?}");
+            assert_eq!(usize::try_from(package.formula().width)?, width, "{kind:?} {pooled:?}");
             let vectors = loaded.embed(&[row(&mut Seeded::new(9), 5)?])?;
             assert_eq!(vectors.len(), width, "{kind:?} {pooled:?}");
         }
@@ -107,11 +107,10 @@ fn a_both_ways_first_token_vector_changes_with_what_follows_it() -> Tested {
 #[test]
 fn a_squashing_models_vector_differs_from_that_of_its_folder_without_a_modules_file() -> Tested {
     for pooled in POOLINGS {
-        let (folder, package, squashed) = model(TinyModel::Qwen3Both, pooled)?;
-        assert!(package.recipe.squashed);
+        let (folder, _package, squashed) = model(TinyModel::Qwen3Both, pooled)?;
         std::fs::remove_file(folder.path().join("modules.json"))?;
         let (plain_package, plain) = load(folder.path())?;
-        assert!(!plain_package.recipe.squashed);
+        assert_eq!(plain_package.formula().width, 16);
         let rows = [row(&mut Seeded::new(5), 7)?];
         let (with, without) = (squashed.embed(&rows)?, plain.embed(&rows)?);
         finite_unit_rows(&with, WIDTH);
@@ -165,14 +164,13 @@ fn a_qwen3_first_token_vector_ignores_what_follows_it() -> Tested {
 }
 
 #[test]
-fn an_empty_row_is_embedded_as_one_padding_token() -> Tested {
-    each(&EMBEDDERS, |loaded, kind, _| {
-        let pad = u32::from(kind == TinyModel::Bert);
-        let empty = loaded.embed(&[Vec::new()])?;
-        assert_eq!(empty.len(), width_of(kind));
-        assert!(apart(&empty, &loaded.embed(&[vec![pad]])?) < 1e-6);
-        Ok(())
-    })
+fn an_empty_row_is_refused() -> Tested {
+    for kind in EMBEDDERS {
+        let (_folder, _package, loaded) = model(kind, Pooled::Mean)?;
+        let refused = loaded.embed(&[Vec::new()]).err().map(|error| error.to_string());
+        assert_eq!(refused.as_deref(), Some("a row holds no token: every row needs at least one"), "{kind:?}");
+    }
+    Ok(())
 }
 
 #[test]

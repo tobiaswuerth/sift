@@ -17,6 +17,8 @@ fn full() -> Result<Config, Fault> {
         ranker_worker: Some(WorkerAt::parse("rank-tok@127.0.0.1:4001")?),
         listen: Some("0.0.0.0:7000".to_owned()),
         token: Some("door-token".to_owned()),
+        runtime: Some(PathBuf::from("runtime")),
+        device: Some(sift_encode::worker::WorkerDevice::Cpu),
         ..Config::default()
     };
     config.collections.insert("notes".to_owned(), Origin::Folder(PathBuf::from("data/notes")));
@@ -97,6 +99,7 @@ fn a_configuration_with_an_unknown_key_an_empty_value_or_a_mixed_collection_says
         (r#"{"colour": "red"}"#, "is not a sift configuration"),
         (r#"{"model": ""}"#, "`model` must not be empty"),
         (r#"{"worker": "nowhere"}"#, "`nowhere` names no worker"),
+        (r#"{"device": "quantum"}"#, "`quantum` is not a device: give auto, gpu or cpu"),
         (r#"{"collections": {"Bad Name": {"folder": "x"}}}"#, "cannot name a collection"),
         (r#"{"collections": {"a": {"folder": "x", "token": "t"}}}"#, "collection `a` holds `folder` and `token`"),
         (r#"{"collections": {"a": {"remote": "h:1"}}}"#, "collection `a` lacks `token`"),

@@ -102,7 +102,7 @@ fn the_core_does_no_io_and_each_contained_library_has_its_one_owner() {
     let sources = [
         source("crates/core/src/a.rs", "use std::fs;\nconst AT: u8 = core::time::SystemTime;"),
         source("crates/core/src/hash.rs", "use blake3::Hasher;"),
-        source("crates/store/src/b.rs", "use blake3::Hasher;\nuse std::thread;\nfn f() { candle_nn::ops(); }"),
+        source("crates/store/src/b.rs", "use blake3::Hasher;\nuse std::thread;\nfn f() {}"),
         source("crates/infer/src/ops.rs", "use candle_core::Tensor;"),
     ];
     let found = banned(&sources, bans::BANS, Scope::Product);
@@ -117,7 +117,6 @@ fn the_core_does_no_io_and_each_contained_library_has_its_one_owner() {
             format!("crates/store/src/b.rs:1: blake3::Hasher: {contained}"),
             "crates/store/src/b.rs:2: std::thread: work runs as units on the pool, and a wait rests on the clock"
                 .to_owned(),
-            format!("crates/store/src/b.rs:3: candle_nn::ops: {contained}"),
         ]
     );
 }

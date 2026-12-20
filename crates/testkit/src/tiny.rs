@@ -1,9 +1,10 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::error::Error;
+use std::fmt::Write as _;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use candle_core::{Device, Tensor};
+use sift_core::num::wide;
 
 use crate::seeded::{Seeded, VOCABULARY};
 
@@ -14,6 +15,7 @@ const INNER: usize = 24;
 const PLACES: usize = 40;
 const SPECIALS: usize = 3;
 const HEAD: usize = 4;
+const HEADER_LENGTH_BYTES: usize = 8;
 pub const WIDE: usize = 2048;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +76,47 @@ pub fn tokenizer() -> String {
     )
 }
 
+pub fn packaged(to: &Path, kind: TinyModel, pooled: Pooled) -> Result<PathBuf, Box<dyn Error>> {
+    packaged_with(to, kind, pooled, "", "")
+}
+
+pub fn packaged_with(
+    to: &Path,
+    kind: TinyModel,
+    pooled: Pooled,
+    query: &str,
+    passage: &str,
+) -> Result<PathBuf, Box<dyn Error>> {
+    let Some(library) = crate::runtime::library() else {
+        return Err("ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`".into());
+    };
+    let published = to.join("tiny-published");
+    if published.exists() {
+        fs::remove_dir_all(&published)?;
+    }
+    write(&published, kind, pooled)?;
+    if !query.is_empty() || !passage.is_empty() {
+        let prompts =
+            format!("{{\"prompts\":{{\"query\":{},\"document\":{}}}}}", quoted_text(query), quoted_text(passage));
+        fs::write(published.join("config_sentence_transformers.json"), prompts)?;
+    }
+    let width = if kind == TinyModel::Ranker { 1 } else { HIDDEN };
+    let packed = sift_infer::pack::pack(&published, to, wide(width).try_into()?, &library)?;
+    Ok(packed.path)
+}
+
+fn quoted_text(text: &str) -> String {
+    let mut shown = String::from("\"");
+    for letter in text.chars() {
+        if letter == char::from(34) || letter == char::from(92) {
+            shown.push(char::from(92));
+        }
+        shown.push(letter);
+    }
+    shown.push('"');
+    shown
+}
+
 pub fn write(folder: &Path, kind: TinyModel, pooled: Pooled) -> Made {
     fs::create_dir_all(folder.join("1_Pooling"))?;
     fs::write(folder.join("tokenizer.json"), tokenizer())?;
@@ -95,7 +138,7 @@ pub fn write(folder: &Path, kind: TinyModel, pooled: Pooled) -> Made {
         let steps = ["sentence_transformers.models.Transformer", "sentence_transformers.models.Pooling", last];
         fs::write(folder.join("modules.json"), format!("[{}]", steps.map(step).join(", ")))?;
     }
-    let mut maker = Maker { seeded: Seeded::new(seed(kind)), held: HashMap::new() };
+    let mut maker = Maker { seeded: Seeded::new(seed(kind)), held: BTreeMap::new() };
     match kind {
         TinyModel::Qwen3 | TinyModel::Qwen3Both => qwen3(&mut maker, 2, "")?,
         TinyModel::Qwen3Mha => qwen3(&mut maker, 4, "")?,
@@ -107,7 +150,36 @@ pub fn write(folder: &Path, kind: TinyModel, pooled: Pooled) -> Made {
         TinyModel::Ranker => ranker(&mut maker)?,
         TinyModel::Bert => bert(&mut maker)?,
     }
-    candle_core::safetensors::save(&maker.held, folder.join("model.safetensors"))?;
+    save(&folder.join("model.safetensors"), &maker.held)
+}
+
+fn save(path: &Path, held: &BTreeMap<String, Weight>) -> Made {
+    let mut header = String::from("{");
+    let mut offset = 0_u64;
+    let mut data = Vec::new();
+    for (place, (name, weight)) in held.iter().enumerate() {
+        let bytes: Vec<u8> = weight.values.iter().flat_map(|value| value.to_le_bytes()).collect();
+        let end = offset.checked_add(wide(bytes.len())).ok_or("a weights file beyond 64 bits")?;
+        if place > 0 {
+            header.push(',');
+        }
+        let sides: Vec<String> = weight.sides.iter().map(ToString::to_string).collect();
+        write!(
+            &mut header,
+            "\"{name}\":{{\"dtype\":\"F32\",\"shape\":[{}],\"data_offsets\":[{offset},{end}]}}",
+            sides.join(",")
+        )?;
+        data.extend(bytes);
+        offset = end;
+    }
+    header.push('}');
+    let header = header.into_bytes();
+    let length = wide(header.len()).to_le_bytes();
+    let mut bytes = Vec::with_capacity(HEADER_LENGTH_BYTES.saturating_add(header.len()).saturating_add(data.len()));
+    bytes.extend(length);
+    bytes.extend(&header);
+    bytes.extend(&data);
+    fs::write(path, bytes)?;
     Ok(())
 }
 
@@ -173,20 +245,29 @@ fn config(kind: TinyModel, pooled: Pooled) -> String {
     }
 }
 
+struct Weight {
+    sides: Vec<u64>,
+    values: Vec<f32>,
+}
+
 struct Maker {
     seeded: Seeded,
-    held: HashMap<String, Tensor>,
+    held: BTreeMap<String, Weight>,
 }
 
 impl Maker {
     fn put(&mut self, name: &str, shape: &[usize], around: f32, spread: f32) -> Made {
-        let count = shape.iter().product::<usize>();
+        let count = shape
+            .iter()
+            .try_fold(1_usize, |total, side| total.checked_mul(*side))
+            .ok_or("a weight shape beyond what a machine holds")?;
         let mut values = Vec::with_capacity(count);
         for _ in 0..count {
             let drawn = i16::try_from(self.seeded.below(2001))?.saturating_sub(1000);
             values.push(around + spread * f32::from(drawn) / 1000.0);
         }
-        self.held.insert(name.to_owned(), Tensor::from_vec(values, shape, &Device::Cpu)?);
+        let sides = shape.iter().map(|side| wide(*side)).collect();
+        self.held.insert(name.to_owned(), Weight { sides, values });
         Ok(())
     }
 

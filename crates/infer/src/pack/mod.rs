@@ -42,7 +42,6 @@ pub enum PackFault {
     MissingWeight(String),
     WeightKind { name: String, kind: String },
     WeightExtent(String),
-    WeightSize { name: String, expected: u64, found: u64 },
     Width { asked: u32, available: u32 },
     Graph { graph: String, flaw: Flaw },
 }
@@ -58,9 +57,6 @@ impl fmt::Display for PackFault {
                 write!(shown, "the weight `{name}` is stored as {kind}, which a 32-bit package cannot hold")
             }
             Self::WeightExtent(name) => write!(shown, "the weight `{name}` is too large to hold in a package"),
-            Self::WeightSize { name, expected, found } => {
-                write!(shown, "the weight `{name}` holds {found} bytes where the package expects {expected}")
-            }
             Self::Width { asked, available } => {
                 write!(shown, "a package of this model keeps between 1 and {available} dimensions, not {asked}")
             }
@@ -70,6 +66,12 @@ impl fmt::Display for PackFault {
 }
 
 impl std::error::Error for PackFault {}
+
+impl From<Flaw> for PackFault {
+    fn from(flaw: Flaw) -> Self {
+        Self::Graph { graph: String::from("sift"), flaw }
+    }
+}
 
 impl From<Failure> for PackFault {
     fn from(failure: Failure) -> Self {

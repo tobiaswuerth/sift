@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sift_testkit::clock::until;
 use sift_testkit::homes;
 use tempfile::TempDir;
@@ -80,6 +80,20 @@ pub(crate) fn worker() -> Result<PathBuf, Box<dyn Error>> {
         return Err("sift-model could not be built for the model tests: build the infer package".into());
     }
     Ok(path)
+}
+
+pub(crate) fn configure_runtime(home: &Path) -> Result<(), Box<dyn Error>> {
+    if home.join("sift.json").exists() {
+        return Ok(());
+    }
+    let Some(library) = sift_testkit::runtime::library() else {
+        return Err("ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`".into());
+    };
+    let folder = library.parent().ok_or("the runtime library has a folder")?;
+    fs::create_dir_all(home)?;
+    let written = json!({ "runtime": folder.to_string_lossy() });
+    fs::write(home.join("sift.json"), format!("{written}\n"))?;
+    Ok(())
 }
 
 pub(crate) fn sandbox() -> Result<Sandbox, std::io::Error> {

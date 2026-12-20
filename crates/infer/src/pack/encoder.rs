@@ -27,10 +27,7 @@ impl ModernWriter {
         let wide_weight = builder.weight_body(&named("mlp.Wi"))?;
         let narrow_weight = builder.weight_body(&named("mlp.Wo"))?;
         let split = linear(builder, &after, &wide_weight);
-        let Some(dims) = builder.weight_shape(&wide_weight) else {
-            return Err(PackFault::WeightExtent(wide_weight));
-        };
-        let doubled = dims.first().copied().unwrap_or(0);
+        let doubled = builder.weight_shape(&wide_weight).and_then(|dims| dims.first().copied()).unwrap_or(0);
         let half = i64::try_from(doubled.checked_div(2).unwrap_or(0)).unwrap_or(i64::MAX);
         let full_width = i64::try_from(doubled).unwrap_or(i64::MAX);
         let left = sliced_last(builder, &split, 0, half);
@@ -98,5 +95,5 @@ pub(crate) fn written(published: &Published, layout: Layout, kept: u32) -> Resul
     let pooled = pooling::pooled_states(&mut builder, &states, PACK_MASK_INPUT, published.recipe.pooling);
     let output = output::output_value(&mut builder, &pooled, kept, published)?;
     let inputs = vec![graph::tokens_input(PACK_TOKENS_INPUT), graph::tokens_input(PACK_MASK_INPUT)];
-    builder.finish("modernbert", inputs, output)
+    builder.finish(inputs, output)
 }

@@ -97,7 +97,7 @@ b76a7e61e84b6bbff8fbf746a9ade7bf src/seeded.rs::Seeded::words
 c00c12014999237dc843db721b8a6b37 src/seeded.rs::wide_len
 a9d390c8ac53e623a5817a1d5379ac63 src/tiny.rs::Maker::bias
 ce6b3dc897b26525b2eb56aaf0fce8c6 src/tiny.rs::Maker::matrix
-b065559ecd7dc3ffaf178b59d28ca34f src/tiny.rs::Maker::put
+f996500d1b61183e68d126ac65555918 src/tiny.rs::Maker::put
 55eac30ea4858f353c100b1624288d8f src/tiny.rs::Maker::scale
 1121a59bb27b899474b199b7e15b1667 src/tiny.rs::bert
 34f518d5d9075d8da2667afacb1c38d2 src/tiny.rs::config
@@ -106,12 +106,16 @@ b065559ecd7dc3ffaf178b59d28ca34f src/tiny.rs::Maker::put
 75d82920752363ff93b1da357a7e769c src/tiny.rs::last_step
 6ea5096395a24b0be615a2d852662f47 src/tiny.rs::modernbert
 35a2089770997c8e82e28d434a556386 src/tiny.rs::norm
+e3c5dd0461ce3f188279fd6c7645f6b2 src/tiny.rs::packaged
+b2a2eb278a60aab5d6a7157ecd8d2f2b src/tiny.rs::packaged_with
+6eb6263592d8e140fd63f88e0e2cf851 src/tiny.rs::quoted_text
 50c62a2ca324d02d1670220683838b81 src/tiny.rs::qwen3
 8cfba986f83716b06d324077c8ce53d1 src/tiny.rs::ranker
+ef814d18bd607fe334d90bb6d9bc9f7e src/tiny.rs::save
 7d5ecfa978843799f1850d4f927caf77 src/tiny.rs::seed
 1cdf027874de32d82ce18af43629a49a src/tiny.rs::tokenizer
 0535a1ec74560ea1f1def3474afd1bb0 src/tiny.rs::vocabulary
-6fbdc10fcc62385b83088da72d5d2f9b src/tiny.rs::write
+5f92ee3251ec202b244f71a5dbfc9a97 src/tiny.rs::write
 f01cae7ac009c101f73ed468ed711647 src/tree.rs::Tree::breaks
 28f4f1a50393ca85d9d5c20f5a9ec037 src/tree.rs::Tree::list
 609f2becb481ffcacf7e3486f397f147 src/tree.rs::Tree::put

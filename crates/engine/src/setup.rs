@@ -7,7 +7,7 @@ use sift_core::time::{Deadline, Moment};
 use sift_encode::worker::{Program, Worker};
 use sift_encode::{Encoder, Ranker, Running};
 use sift_index::collection::Collection;
-use sift_model::published::Published;
+use sift_model::package::{Package, Trust};
 use sift_search::answer::{Learned, Offer, Scope};
 use sift_store::lock::Lock;
 
@@ -67,10 +67,10 @@ struct Starting {
 impl Starting {
     fn start(&self) -> Result<Worker, Fault> {
         let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
-        let package = Published::open(self.home.files.as_ref(), &self.folder, deadline)?;
+        let package = Package::open(self.home.files.as_ref(), &self.folder, Trust::Contents, deadline)?;
         Ok(match &self.worker {
             Some(at) => Worker::joined(&at.address, &at.token, &package, WORKER_ANSWER)?,
-            None => Worker::start(&self.program, &package, WORKER_ANSWER)?,
+            None => Worker::start(&self.program, &package, &self.folder, WORKER_ANSWER)?,
         })
     }
 }
@@ -89,12 +89,21 @@ impl Setup {
             let held = kept.map_or_else(|| open(home, &home.store(name)).map(Arc::new), Clone::clone);
             local.insert(name.clone(), held);
         }
-        let starting = |folder: Option<&PathBuf>, worker: Option<&WorkerAt>| {
-            let (home, program, worker) = (home.clone(), program.clone(), worker.cloned());
-            folder.cloned().map(|folder| Starting { home, program, folder, worker })
+        let configured = Program {
+            path: program.path.clone(),
+            runtime: config.runtime.clone(),
+            device: config.device.unwrap_or_default(),
         };
-        let same =
-            before.filter(|earlier| earlier.config.model == config.model && earlier.config.worker == config.worker);
+        let starting = |folder: Option<&PathBuf>, worker: Option<&WorkerAt>| {
+            let (home, worker_program, worker) = (home.clone(), configured.clone(), worker.cloned());
+            folder.cloned().map(|folder| Starting { home, program: worker_program, folder, worker })
+        };
+        let same = before.filter(|earlier| {
+            earlier.config.model == config.model
+                && earlier.config.worker == config.worker
+                && earlier.config.runtime == config.runtime
+                && earlier.config.device == config.device
+        });
         let encoders = match same {
             Some(earlier) => earlier.encoders.clone(),
             None => {
@@ -104,7 +113,10 @@ impl Setup {
             }
         };
         let unchanged = |earlier: &&Self| {
-            earlier.config.ranker == config.ranker && earlier.config.ranker_worker == config.ranker_worker
+            earlier.config.ranker == config.ranker
+                && earlier.config.ranker_worker == config.ranker_worker
+                && earlier.config.runtime == config.runtime
+                && earlier.config.device == config.device
         };
         let rankers = match before.filter(unchanged) {
             Some(earlier) => earlier.rankers.clone(),

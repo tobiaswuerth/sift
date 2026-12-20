@@ -4,7 +4,7 @@ use std::time::Duration;
 use sift_core::time::Deadline;
 use sift_encode::WorkerFault;
 use sift_engine::fault::Fault;
-use sift_model::published::Published;
+use sift_model::package::{Package, Trust};
 use sift_search::answer::Refusal;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
@@ -53,7 +53,9 @@ fn an_unfit_model_folder_is_refused() -> Tested {
     let clock: std::sync::Arc<dyn sift_core::time::Clock> =
         std::sync::Arc::<sift_testkit::clock::Still>::clone(&rig.clock);
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-    let unfit = Published::open(&Disk::new(clock), &rig.dir.path().join("no-model"), deadline).err().ok_or("unfit")?;
+    let unfit = Package::open(&Disk::new(clock), &rig.dir.path().join("no-model"), Trust::Contents, deadline)
+        .err()
+        .ok_or("unfit")?;
     let fault = Fault::from(unfit);
     assert!(matches!(&fault, Fault::Refused(reason) if reason.contains("no-model")), "{fault:?}");
     Ok(())

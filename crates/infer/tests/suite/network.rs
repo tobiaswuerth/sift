@@ -3,11 +3,11 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{answering, listen};
-use sift_model::published::Published;
+use sift_model::formula::Purpose;
+use sift_model::package::Package;
 use sift_proto::message::{Message, Model, Ticket, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::clock::until;
@@ -40,13 +40,14 @@ impl Shared {
     }
 }
 
-fn described(package: &Published) -> Model {
+fn described(package: &Package) -> Model {
+    let formula = package.formula();
     Model {
-        front: package.front,
-        weights: ContentHash::of(b"weights"),
-        width: package.recipe.width,
-        most_tokens: package.recipe.most_tokens,
-        ranks: package.recipe.ranks,
+        front: package.name(),
+        weights: package.name(),
+        width: formula.width,
+        most_tokens: formula.most_tokens,
+        ranks: formula.kind == Purpose::Ranking,
         device: "cpu".to_owned(),
     }
 }
