@@ -1,5 +1,6 @@
 use std::net::TcpListener;
 
+use sift_engine::config::Secret;
 use sift_engine::door::DOOR;
 use sift_engine::fault::Fault;
 use sift_serve::host::Host;
@@ -15,7 +16,7 @@ fn a_network_door_answers_with_its_own_token_and_the_local_door_with_its_own() -
     let wanted = listen.clone();
     let hosted = Hosted::over(|config| {
         config.listen = Some(wanted);
-        config.token = Some("net-secret".to_owned());
+        config.token = Some(Secret::new("net-secret"));
     })?;
     assert_eq!(hosted.host.network().map(|place| place.to_string()), Some(listen.clone()));
     assert_eq!(request(&listen, "/v1/status", Some("net-secret"), "{}")?.status, 200);
@@ -60,7 +61,7 @@ fn a_network_door_on_an_address_in_use_or_no_address_refuses_to_open() -> Tested
         let alpha = rig.folder("alpha", &[("a.md", "amber cedar")])?;
         let mut config = folders(&[("alpha", &alpha)]);
         config.listen = Some(listen.clone());
-        config.token = Some("t".to_owned());
+        config.token = Some(Secret::new("t"));
         rig.home.write(&config)?;
         let engine = rig.engine()?;
         let Some(Fault::Failed(said)) = Host::open(&engine).err() else {

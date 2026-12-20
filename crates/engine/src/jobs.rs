@@ -269,9 +269,12 @@ fn count(synced: &mut Synced, report: &Report) {
     synced.removed = report.removed;
     synced.unchanged = report.unchanged;
     synced.skipped = report.skipped;
+    synced.skipped_files.clone_from(&report.skipped_files);
     synced.passages = report.passages;
     synced.failed.clone_from(&report.failed);
     synced.failures = report.failures;
+    synced.lost.clone_from(&report.lost);
+    synced.losses = report.losses;
     synced.dropped = report.dropped;
     synced.dropped_fields.clone_from(&report.dropped_fields);
 }

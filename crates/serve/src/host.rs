@@ -3,7 +3,7 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_engine::config::Config;
+use sift_engine::config::{Config, Secret};
 use sift_engine::door::{self, Door};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
@@ -49,7 +49,11 @@ struct NetworkDoor {
 
 fn network_door(config: &Config) -> Result<Option<NetworkDoor>, Fault> {
     let Some(address) = &config.listen else { return Ok(None) };
-    let token = config.token.clone().ok_or_else(|| Fault::Refused(TOKENLESS.to_owned()))?;
+    let token = config
+        .token
+        .as_ref()
+        .map(|token| token.as_str().to_owned())
+        .ok_or_else(|| Fault::Refused(TOKENLESS.to_owned()))?;
     Ok(Some(NetworkDoor { address: address.clone(), token }))
 }
 
@@ -77,7 +81,7 @@ fn hosted(engine: &Arc<Engine>, token: String, given: Given, network: Option<&Ne
         opened = Some(door.place);
         listening.serve(tcp_opening(door.listener), handler, network.token.clone())?;
     }
-    let door = Door { address: given.place.to_string(), token };
+    let door = Door { address: given.place.to_string(), token: Secret::new(token) };
     Ok(Host { home: engine.home().clone(), door, network: opened, listening })
 }
 

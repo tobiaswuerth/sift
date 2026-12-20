@@ -58,6 +58,10 @@ crate::report mod
 crate::report::Dropped struct
 crate::report::Dropped.field field String
 crate::report::Dropped.path field String
+crate::report::Loss struct
+crate::report::Loss.path field String
+crate::report::Loss.reason field String
+crate::report::MOST_NAMED const usize
 crate::report::Report struct
 crate::report::Report.added field u64
 crate::report::Report.changed field u64
@@ -66,9 +70,12 @@ crate::report::Report.dropped_fields field Vec < Dropped >
 crate::report::Report.elapsed field Duration
 crate::report::Report.failed field Vec < Skipped >
 crate::report::Report.failures field u64
+crate::report::Report.losses field u64
+crate::report::Report.lost field Vec < Loss >
 crate::report::Report.passages field u64
 crate::report::Report.removed field u64
 crate::report::Report.skipped field u64
+crate::report::Report.skipped_files field Vec < Skipped >
 crate::report::Report.stages field Vec < StageReport >
 crate::report::Report.unchanged field u64
 crate::report::Report.waiting field Option < Shortfall >

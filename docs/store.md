@@ -74,6 +74,7 @@ The state in memory no longer names the lost files and carries a mark (`lacking`
 every source again (contents a whole segment still holds are taken from it, the others derived anew), publishes
 without the lost files, which the sweep then deletes, and clears the mark once it has seen every source and no
 further file was lost meanwhile. A sync cut short leaves the mark, so the next one goes on. The report of a sync
-that started over is that of the run that completed; it does not yet name the files it left out. A state that
+that started over is that of the run that completed, and it and `status` name up to 100 store files left out as
+unusable and derived again, with the count beyond. A state that
 names a damaged file is still refused when it is published, and a read that fails for another reason (a deadline,
 a refusal of the system) costs nothing.

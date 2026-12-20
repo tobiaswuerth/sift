@@ -22,6 +22,7 @@ use crate::setup::Setup;
 use crate::starter::Starter;
 
 const REOPEN_AFTER: Duration = Duration::from_secs(30);
+const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 
 #[derive(Clone)]
 pub struct Options {
@@ -111,7 +112,12 @@ impl Engine {
     }
 
     pub fn close(&self) -> Result<(), Fault> {
-        self.pool.close().map_err(Fault::failed)
+        let syncing = self.jobs.running();
+        let closed = self.pool.close();
+        if syncing {
+            return Err(Fault::Failed(STOPPED_SYNC.to_owned()));
+        }
+        closed.map_err(Fault::failed)
     }
 
     #[must_use]

@@ -1,9 +1,25 @@
+use std::ffi::OsStr;
 use std::fs;
+use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use sift_testkit::homes;
 
 use crate::common::{Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
+
+fn first_in(folder: &Path, wanted: impl Fn(&OsStr) -> bool) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let mut paths: Vec<PathBuf> = fs::read_dir(folder)?.filter_map(Result::ok).map(|entry| entry.path()).collect();
+    paths.sort();
+    paths.into_iter().find(|path| path.file_name().is_some_and(&wanted)).ok_or_else(|| "a file".into())
+}
+
+fn manifest_of(home: &Path, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    first_in(&home.join("stores").join(name), |name| name.to_string_lossy().starts_with("MANIFEST-"))
+}
+
+fn text_of(home: &Path, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    first_in(&home.join("stores").join(name).join("seg"), |name| name.to_string_lossy().ends_with(".text"))
+}
 
 #[test]
 fn without_a_given_home_the_data_folders_sift4_holds_the_configuration() -> Tested {
@@ -207,5 +223,81 @@ fn a_ranker_set_on_a_home_whose_configuration_is_not_sifts_says_why_and_exits_wi
     let file = kit.home.join("sift.json");
     let expected = format!("sift: {}: is not a sift configuration: expected ident at line 1 column 2", file.display());
     assert_eq!((code, said), (Some(1), expected));
+    Ok(())
+}
+
+#[test]
+fn a_store_that_does_not_open_is_listed_by_status_with_its_reason() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    sift(&kit.home, &["sync", "--wait", "words"])?;
+    quiet(&kit.home)?;
+    fs::write(manifest_of(&kit.home, "notes")?, b"not a manifest")?;
+    let shown = json(&sift(&kit.home, &["status"])?)?;
+    assert_eq!(at(&shown, "/broken/0/name"), json!("notes"));
+    let fault = at(&shown, "/broken/0/fault").as_str().ok_or("a fault")?.to_owned();
+    assert!(
+        fault.ends_with("is damaged: the next sync derives what it held anew, as a store holds derived data only"),
+        "{fault}"
+    );
+    quiet(&kit.home)?;
+    Ok(())
+}
+
+#[test]
+fn a_sync_report_and_status_name_a_store_file_left_out_and_derived_again() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    sift(&kit.home, &["sync", "--wait", "words"])?;
+    quiet(&kit.home)?;
+    let file = text_of(&kit.home, "notes")?;
+    let name = file.file_name().ok_or("a file name")?.to_string_lossy().into_owned();
+    let stored = kit.home.join("stores").join("notes").join(format!("seg/{name}"));
+    let mut bytes = fs::read(&file)?;
+    let last = bytes.len().saturating_sub(1);
+    let Some(byte) = bytes.get_mut(last) else { return Err("a byte".into()) };
+    *byte ^= 0xff;
+    fs::write(&file, bytes)?;
+    let before = json(&sift(&kit.home, &["status"])?)?;
+    let fault = at(&before, "/collections/0/fault").as_str().ok_or("a fault")?.to_owned();
+    assert!(fault.contains(&text(&stored)), "{fault}");
+    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    assert_eq!(at(&synced, "/synced/0/losses"), json!(1));
+    assert_eq!(at(&synced, "/synced/0/lost/0/path"), json!(text(&stored)));
+    assert_eq!(at(&synced, "/synced/0/lost/0/reason"), json!("is damaged"));
+    let after = json(&sift(&kit.home, &["status"])?)?;
+    assert_eq!(at(&after, "/collections/0/last_sync/lost/0/path"), json!(text(&stored)));
+    assert_eq!(at(&after, "/collections/0/fault"), json!(null));
+    quiet(&kit.home)?;
+    Ok(())
+}
+
+#[test]
+fn a_store_in_a_read_only_folder_is_told_plainly_by_status_and_sync() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    sift(&kit.home, &["sync", "--wait", "words"])?;
+    quiet(&kit.home)?;
+    let lock = kit.home.join("stores").join("notes").join("LOCK");
+    let origin = fs::metadata(&lock)?.permissions();
+    let mut readonly = origin.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&lock, readonly)?;
+    let shown = json(&sift(&kit.home, &["status"])?)?;
+    let fault = at(&shown, "/broken/0/fault").as_str().ok_or("a fault")?.to_owned();
+    let output = sift(&kit.home, &["sync", "--wait", "words"])?;
+    let report: Value = serde_json::from_slice(&output.stdout)?;
+    let sync_fault = at(&report, "/synced/0/fault").as_str().unwrap_or_default().to_owned();
+    fs::set_permissions(&lock, origin)?;
+    assert!(
+        fault.contains("cannot be written: make its folder writable or give permission, then try again"),
+        "{fault}"
+    );
+    assert!(!fault.contains("os error") && !fault.contains("Access is denied"), "{fault}");
+    assert_eq!(sync_fault, fault);
+    assert_eq!(output.status.code(), Some(1));
+    quiet(&kit.home)?;
+    let after = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    assert_eq!(at(&after, "/synced/0/state"), json!("done"));
     Ok(())
 }

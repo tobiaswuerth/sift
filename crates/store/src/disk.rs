@@ -49,23 +49,23 @@ impl<T: Clock + 'static> From<Arc<T>> for Disk {
 
 impl Space for Disk {
     fn free(&self, folder: &Path) -> Result<u64, Failure> {
-        checked(fs4::available_space(folder), folder)
+        checked_read(fs4::available_space(folder), folder)
     }
 }
 
 impl Files for Disk {
     fn length(&self, path: &Path) -> Result<u64, Failure> {
-        checked(fs::metadata(path), path).map(|found| found.len())
+        checked_read(fs::metadata(path), path).map(|found| found.len())
     }
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
         if deadline.passed(self.clock.as_ref()) {
             return Err(Failure::Late(path.to_owned()));
         }
-        let mut file = checked(File::open(path), path)?;
-        checked(file.seek(SeekFrom::Start(from)), path)?;
+        let mut file = checked_read(File::open(path), path)?;
+        checked_read(file.seek(SeekFrom::Start(from)), path)?;
         let mut bytes = Vec::new();
-        checked(file.take(length).read_to_end(&mut bytes), path)?;
+        checked_read(file.take(length).read_to_end(&mut bytes), path)?;
         if wide(bytes.len()) == length { Ok(bytes) } else { Err(Failure::Damaged(path.to_owned())) }
     }
 
@@ -92,10 +92,10 @@ impl Files for Disk {
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
         let entries = match fs::read_dir(folder) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            entries => checked(entries, folder)?,
+            entries => checked_read(entries, folder)?,
         };
         let names = entries.map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()));
-        let mut names = checked(names.collect::<io::Result<Vec<String>>>(), folder)?;
+        let mut names = checked_read(names.collect::<io::Result<Vec<String>>>(), folder)?;
         names.sort_unstable();
         Ok(names)
     }
@@ -128,6 +128,16 @@ impl Draft for Written {
 }
 
 pub fn checked<T>(result: io::Result<T>, path: &Path) -> Result<T, Failure> {
+    result.map_err(|error| {
+        if error.kind() == io::ErrorKind::PermissionDenied {
+            Failure::Denied(path.to_owned())
+        } else {
+            refused(&error, path)
+        }
+    })
+}
+
+pub fn checked_read<T>(result: io::Result<T>, path: &Path) -> Result<T, Failure> {
     result.map_err(|error| refused(&error, path))
 }
 

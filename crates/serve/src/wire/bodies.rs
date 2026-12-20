@@ -105,6 +105,13 @@ pub(crate) struct SkippedBody {
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
+pub(crate) struct LostBody {
+    pub(crate) path: String,
+    pub(crate) reason: String,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
 pub(crate) struct DroppedBody {
     pub(crate) path: String,
     pub(crate) field: String,
@@ -120,12 +127,18 @@ pub(crate) struct SyncReportBody {
     pub(crate) removed: u64,
     pub(crate) unchanged: u64,
     pub(crate) skipped: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) skipped_files: Vec<SkippedBody>,
     pub(crate) passages: u64,
     pub(crate) encoded: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) failed: Vec<SkippedBody>,
     #[serde(skip_serializing_if = "empty")]
     pub(crate) failures: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) lost: Vec<LostBody>,
+    #[serde(skip_serializing_if = "empty")]
+    pub(crate) losses: u64,
     #[serde(skip_serializing_if = "empty")]
     pub(crate) dropped: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]

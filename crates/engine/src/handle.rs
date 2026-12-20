@@ -1,15 +1,18 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_convert::{Converter, Converters};
 use sift_core::time::Deadline;
 use sift_index::scan::covered;
+use sift_index::snapshot::Snapshot;
 use sift_sched::pool::{Alongside, Pool, alongside};
-use sift_search::answer::{Answer, Form, Lines, Request, Scope};
+use sift_search::answer::{Answer, Form, LACKING, Lines, Request, Scope};
 use sift_search::fields::fields;
-use sift_search::lack::lack;
 use sift_search::read::{Excerpt, read};
 use sift_search::search;
+use sift_store::failure::Failure;
+use sift_sync::report::MOST_NAMED;
 
 use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::door;
@@ -68,8 +71,12 @@ impl Handling<'_> {
         }
         answers.extend(distant.iter().zip(called).map(|(distant, called)| distant.answered(called)));
         let mut merged = merged(answers, searched.size, if searched.compact { Form::Bare } else { Form::Whole });
-        let notes = broken.iter().map(|broken| format!("{} was left out: {}", broken.name, broken.fault));
-        let notes: Vec<String> = notes.chain(merged.partial.take()).collect();
+        let broken_notes = broken.iter().map(|broken| format!("{} was left out: {}", broken.name, broken.fault));
+        let empty_notes = scopes
+            .iter()
+            .filter(|scope| scope.collection.snapshot().manifest().number == 0)
+            .map(|scope| format!("{} holds nothing yet: sync fills it", scope.name));
+        let notes: Vec<String> = broken_notes.chain(empty_notes).chain(merged.partial.take()).collect();
         merged.partial = (!notes.is_empty()).then(|| notes.join("; "));
         Ok(merged)
     }
@@ -193,7 +200,7 @@ impl Handling<'_> {
         let snapshot = scope.collection.snapshot();
         let parts = snapshot.parts();
         let (fields, fault) = match fields(scope.collection.patient(), &snapshot) {
-            Ok(fields) => (fields, lack(&snapshot)),
+            Ok(fields) => (fields, lacking(&snapshot)),
             Err(failure) => (Vec::new(), Some(failure.to_string())),
         };
         Described {
@@ -207,4 +214,15 @@ impl Handling<'_> {
             fault,
         }
     }
+}
+
+fn lacking(snapshot: &Snapshot) -> Option<String> {
+    let lost: Vec<&Path> = snapshot.damaged().iter().filter_map(Failure::unusable).collect();
+    if lost.is_empty() {
+        return snapshot.manifest().lacking.then(|| LACKING.to_owned());
+    }
+    let named: Vec<String> = lost.iter().take(MOST_NAMED).map(|path| path.display().to_string()).collect();
+    let rest = lost.len().saturating_sub(named.len());
+    let more = if rest > 0 { format!(" and {rest} more") } else { String::new() };
+    Some(format!("{LACKING}: {}{more}", named.join(", ")))
 }

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Wait;
-use sift_engine::config::WorkerAt;
+use sift_engine::config::{Secret, WorkerAt};
 use sift_engine::reply::ModelStatus;
 use sift_model::package::{Package, Trust};
 use sift_store::disk::Disk;
@@ -31,7 +31,7 @@ fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::ContentHash), B
 }
 
 fn joined(rig: &Rig, folder: &Path, served: &Serving) -> Result<(), Box<dyn std::error::Error>> {
-    let worker = WorkerAt { token: "tok".to_owned(), address: served.address.clone() };
+    let worker = WorkerAt { token: Secret::new("tok"), address: served.address.clone() };
     rig.configure(|config| {
         config.ranker = Some(folder.to_path_buf());
         config.ranker_worker = Some(worker);

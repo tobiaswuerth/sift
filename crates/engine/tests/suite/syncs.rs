@@ -4,6 +4,7 @@ use std::time::Duration;
 use std::sync::Arc;
 
 use sift_engine::call::{Call, Wait};
+use sift_engine::config::Secret;
 use sift_engine::door::{Door, announce};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
@@ -99,6 +100,25 @@ fn a_second_sync_finds_nothing_new_and_a_changed_and_a_removed_file_are_counted(
 }
 
 #[test]
+fn a_collection_whose_store_holds_nothing_yet_says_so_in_partial_until_synced() -> Tested {
+    let rig = Rig::new()?;
+    let empty = rig.folder("empty", &[("vpn.md", VPN)])?;
+    let folder = rig.folder("notes", &[("mfa.txt", MFA)])?;
+    rig.add("empty", &empty)?;
+    rig.add("notes", &folder)?;
+    let engine = rig.engine()?;
+    sync(&engine, &["notes"], Wait::Words)?;
+    let found = answered(&engine, &searching(&["authenticator"], &[], 4_000))?;
+    assert_eq!(found.hits.len(), 1);
+    assert_eq!(found.partial.as_deref(), Some("empty holds nothing yet: sync fills it"));
+    let alone = answered(&engine, &searching(&["wireguard"], &["empty"], 4_000))?;
+    assert_eq!((alone.hits.len(), alone.partial.as_deref()), (0, Some("empty holds nothing yet: sync fills it")));
+    sync(&engine, &["empty"], Wait::Words)?;
+    assert_eq!(answered(&engine, &searching(&["wireguard"], &["empty"], 4_000))?.partial, None);
+    Ok(())
+}
+
+#[test]
 fn a_status_names_the_home_the_models_and_the_door_once_one_is_announced() -> Tested {
     let rig = Rig::new()?;
     notes(&rig)?;
@@ -108,7 +128,7 @@ fn a_status_names_the_home_the_models_and_the_door_once_one_is_announced() -> Te
     assert_eq!((before.model, before.ranker, before.door), (ModelStatus::Unset, ModelStatus::Unset, None));
     assert!(before.remote.is_empty() && before.broken.is_empty());
     assert!(before.config.is_none() && before.held.is_empty());
-    announce(&rig.home, &Door { address: "127.0.0.1:7000".to_owned(), token: "t".to_owned() })?;
+    announce(&rig.home, &Door { address: "127.0.0.1:7000".to_owned(), token: Secret::new("t") })?;
     assert_eq!(status(&engine)?.door.as_deref(), Some("127.0.0.1:7000"));
     Ok(())
 }

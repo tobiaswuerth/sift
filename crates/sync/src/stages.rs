@@ -17,7 +17,7 @@ use sift_store::manifest::Conversion;
 use crate::convert::{Format, drafted, drafted_as, format};
 use crate::merge::{Fold, folded};
 use crate::records::record;
-use crate::run::{Ready, Run, Sealed, Sighting, Sort, note_fields};
+use crate::run::{Ready, Run, Sealed, Sighting, Sort, note_fields, skip};
 use crate::source::Listed;
 
 const MOST_FILE: u64 = 64 << 20;
@@ -27,6 +27,7 @@ const MOST_TRIES: usize = 2;
 const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
 const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
 const NOT_TEXT: &str = "is not text in UTF-8 or UTF-16: convert it to UTF-8";
+const NOT_READ: &str = "is not a format sift reads: convert it to Markdown, text or JSON Lines";
 pub(crate) const INDEX: usize = 4;
 pub(crate) const MERGE: usize = 5;
 
@@ -197,7 +198,7 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
         let path = below(folder, &file.name);
         let stamp = Stamp { size: file.size, changed: file.changed };
         let Some(target) = target_of(run, &file.name) else {
-            run.counts.skipped.fetch_add(1, Ordering::Relaxed);
+            skip(run, path, NOT_READ.to_owned());
             continue;
         };
         let known = match run.see(&path, Sort::File) {

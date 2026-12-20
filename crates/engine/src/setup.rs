@@ -70,7 +70,7 @@ impl Starting {
         let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
         let package = Package::open(self.home.files.as_ref(), &self.folder, Trust::Contents, deadline)?;
         Ok(match &self.worker {
-            Some(at) => Worker::joined(&at.address, &at.token, &package, WORKER_ANSWER)?,
+            Some(at) => Worker::joined(&at.address, at.token.as_str(), &package, WORKER_ANSWER)?,
             None => Worker::start(&self.program, &package, &self.folder, WORKER_ANSWER)?,
         })
     }

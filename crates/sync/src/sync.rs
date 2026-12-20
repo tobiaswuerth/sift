@@ -12,7 +12,7 @@ use sift_store::failure::Failure;
 use crate::merge::{Fold, due, room};
 use crate::plan::{MOST_FOLDS, Plan};
 use crate::publish::{Changes, Round, publish};
-use crate::report::Report;
+use crate::report::{Loss, MOST_NAMED, Report};
 use crate::run::{Ended, Run};
 use crate::source::Source;
 use crate::stages::{INDEX, MERGE, Work, stages};
@@ -38,27 +38,48 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     chain.feed(0, Work::Folder(String::new()), 1);
     let tally = drained(&chain, &run);
     pool.release(&chain);
-    let Ended { failed, fault, dropped, dropped_fields } = run.ended();
+    let Ended { failed, skipped: skipped_files, fault, dropped, dropped_fields } = run.ended();
     let tally = fault.map_or(tally, Err)?;
     if let Some(unlisted) = failed.kept.iter().find(|skipped| skipped.path.is_empty()) {
         let reason = format!("its folder could not be listed, so nothing was changed: {}", unlisted.reason);
         return Err(Failure::Refused { path: run.plan.source.clone().into(), reason });
     }
+    let (lost, losses) = {
+        let damaged = run.before.damaged();
+        let count = u64::try_from(damaged.len()).unwrap_or(u64::MAX);
+        (named_losses(damaged), count)
+    };
     Ok(Report {
         added: tally.added,
         changed: tally.changed,
         removed: tally.removed,
         unchanged: run.counts.unchanged.load(Ordering::Relaxed),
         skipped: run.counts.skipped.load(Ordering::Relaxed),
+        skipped_files,
         passages: run.counts.passages.load(Ordering::Relaxed),
         failures: failed.count,
         failed: failed.kept.into_iter().collect(),
+        lost,
+        losses,
         dropped,
         dropped_fields,
         stages: chain.report(),
         waiting: locked(&run.waited).clone(),
         elapsed: collection.clock().now().since(started),
     })
+}
+
+fn named_losses(damaged: &[Failure]) -> Vec<Loss> {
+    let mut named: Vec<Loss> = damaged.iter().filter_map(lost_of).collect();
+    named.sort();
+    named.truncate(MOST_NAMED);
+    named
+}
+
+fn lost_of(failure: &Failure) -> Option<Loss> {
+    let path = failure.unusable()?.to_string_lossy().into_owned();
+    let reason = if matches!(failure, Failure::Missing(_)) { "is missing" } else { "is damaged" };
+    Some(Loss { path, reason: reason.to_owned() })
 }
 
 fn drained(chain: &Chain<Work>, run: &Run) -> Result<Changes, Failure> {
