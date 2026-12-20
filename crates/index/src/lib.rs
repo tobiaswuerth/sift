@@ -1,5 +1,7 @@
 pub mod sorted;
 pub mod terms;
+pub mod columns;
+pub(crate) mod column_write;
 pub mod rows;
 pub mod lex;
 pub mod words;

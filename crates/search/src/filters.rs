@@ -1,6 +1,7 @@
 use sift_core::fields::{prefix, term, value};
-use sift_core::filter::{Filter, Op, passes};
+use sift_core::filter::{Filter, Op, Operand, passes};
 use sift_core::rows::RowSet;
+use sift_core::words::folded;
 use sift_index::snapshot::Opened;
 use sift_index::words::{List, Survey};
 use sift_store::failure::Failure;
@@ -18,14 +19,18 @@ pub(crate) fn failing(io: Io<'_>, opened: &Opened, filter: &Filter, survey: &Sur
     Ok(failing)
 }
 
+#[derive(Clone, Copy)]
+struct FieldTest<'a> {
+    key: &'a str,
+    op: Op,
+    value: &'a Operand,
+}
+
 fn rows(io: Io<'_>, opened: &Opened, filter: &Filter, survey: &Survey) -> Result<RowSet, Failure> {
     let count = opened.rows.count();
     match filter {
-        Filter::Has(key) => listed(io, opened, &prefix(key), |_| true, survey),
-        Filter::Test { key, op: Op::Is, value } if value.exact().is_some() => {
-            termed(io, opened, &term(key, value.exact().unwrap_or_default()), survey)
-        }
-        Filter::Test { key, op, value } => listed(io, opened, &prefix(key), |held| passes(*op, held, value), survey),
+        Filter::Has(key) => has(io, opened, key, survey),
+        Filter::Test { key, op, value } => compared(io, opened, FieldTest { key, op: *op, value }, survey),
         Filter::All(all) => {
             let mut found = RowSet::empty(count);
             (0..count).for_each(|row| found.insert(row));
@@ -49,6 +54,38 @@ fn rows(io: Io<'_>, opened: &Opened, filter: &Filter, survey: &Survey) -> Result
             Ok(found)
         }
     }
+}
+
+fn has(io: Io<'_>, opened: &Opened, key: &str, survey: &Survey) -> Result<RowSet, Failure> {
+    let name = folded(key.trim());
+    if let Some(found) = opened.rows.columns().present(io, &name)? {
+        return Ok(found);
+    }
+    listed(io, opened, &prefix(key), |_| true, survey)
+}
+
+fn compared(io: Io<'_>, opened: &Opened, test: FieldTest<'_>, survey: &Survey) -> Result<RowSet, Failure> {
+    let name = folded(test.key.trim());
+    let wanted = effective(test.op, test.value);
+    if let Some(found) = opened.rows.columns().matching(io, &name, test.op, &wanted)? {
+        return Ok(found);
+    }
+    uncolumned(io, opened, test, survey)
+}
+
+fn effective(op: Op, value: &Operand) -> Operand {
+    if op != Op::Is {
+        return value.clone();
+    }
+    let Some(exact) = value.exact() else { return value.clone() };
+    Operand::Quoted(folded(exact.trim()))
+}
+
+fn uncolumned(io: Io<'_>, opened: &Opened, test: FieldTest<'_>, survey: &Survey) -> Result<RowSet, Failure> {
+    if let Some(exact) = test.value.exact() {
+        return termed(io, opened, &term(test.key, exact), survey);
+    }
+    listed(io, opened, &prefix(test.key), |held| passes(test.op, held, test.value), survey)
 }
 
 fn termed(io: Io<'_>, opened: &Opened, term: &str, survey: &Survey) -> Result<RowSet, Failure> {

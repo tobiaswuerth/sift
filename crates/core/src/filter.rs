@@ -237,6 +237,32 @@ impl Lexed {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ValueKind {
+    Decimal,
+    Float,
+    Date,
+    Text,
+}
+
+#[must_use]
+pub fn value_kind(value: &str) -> ValueKind {
+    if decimal(value).is_some() {
+        ValueKind::Decimal
+    } else if matches!(float(value), Some(Ok(_))) {
+        ValueKind::Float
+    } else if dated(value) {
+        ValueKind::Date
+    } else {
+        ValueKind::Text
+    }
+}
+
+#[must_use]
+pub fn value_order(held: &str, wanted: &str) -> Option<Ordering> {
+    ordered(held, wanted)
+}
+
 #[must_use]
 pub fn passes(op: Op, held: &str, wanted: &Operand) -> bool {
     let order = match wanted {

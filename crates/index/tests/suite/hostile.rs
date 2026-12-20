@@ -115,6 +115,13 @@ fn exercised(rig: &Rig, kind: Kind, path: &Path) -> Result<(), Failure> {
                 words.list(io, &text)?;
                 terms.take(&text);
             }
+            let columns = table.columns();
+            for name in columns.names() {
+                assert_eq!(columns.holds(&name), Some(true), "{name}");
+                assert_eq!(columns.kind_name(&name), Some("text"), "{name}");
+                columns.present(io, &name)?;
+                columns.each_value(io, &name, &mut |_| {})?;
+            }
             Ok(())
         }
         Kind::Vectors => {

@@ -8,12 +8,13 @@ use sift_store::failure::Failure;
 use sift_store::files::Draft;
 use sift_store::spool::Spool;
 
+use crate::column_write::ColumnSections;
 use crate::rows::Place;
 pub use crate::rows::RANGE;
 use crate::sorted::{KEYS, Ordered};
 use crate::terms::{BlockHead, TERMS_BLOCK, Term, enter, write_head};
 
-pub const RULES: u64 = 4;
+pub const RULES: u64 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Weighted {
@@ -72,6 +73,7 @@ pub struct LexWriter<'a> {
     packer: Packer,
     heads: Spool<'a>,
     terms: Spool<'a>,
+    columns: Option<ColumnSections<'a>>,
     deadline: Deadline,
     rows: u32,
     firsts: Writer,
@@ -86,12 +88,31 @@ pub struct LexWriter<'a> {
 
 impl<'a> LexWriter<'a> {
     pub fn begin(draft: Box<dyn Draft>, spools: [Spool<'a>; 2], deadline: Deadline) -> Result<Self, Failure> {
+        Self::opened(draft, spools, None, deadline)
+    }
+
+    pub(crate) fn begin_columns(
+        draft: Box<dyn Draft>,
+        spools: [Spool<'a>; 2],
+        columns: ColumnSections<'a>,
+        deadline: Deadline,
+    ) -> Result<Self, Failure> {
+        Self::opened(draft, spools, Some(columns), deadline)
+    }
+
+    fn opened(
+        draft: Box<dyn Draft>,
+        spools: [Spool<'a>; 2],
+        columns: Option<ColumnSections<'a>>,
+        deadline: Deadline,
+    ) -> Result<Self, Failure> {
         let packer = Packer::begin(draft, "rows")?;
         let [heads, terms] = spools;
         Ok(Self {
             packer,
             heads,
             terms,
+            columns,
             deadline,
             rows: 0,
             firsts: Writer::default(),
@@ -193,6 +214,14 @@ impl<'a> LexWriter<'a> {
         self.heads.pour(&mut self.packer, self.deadline)?;
         self.packer.section("terms")?;
         self.terms.pour(&mut self.packer, self.deadline)?;
+        if let Some(columns) = self.columns.take() {
+            self.packer.section("column-values")?;
+            columns.values.pour(&mut self.packer, self.deadline)?;
+            self.packer.section("column-heads")?;
+            columns.heads.pour(&mut self.packer, self.deadline)?;
+            self.packer.section("columns")?;
+            self.packer.write(&columns.directory)?;
+        }
         for (tag, bytes) in [("term-heads", self.heading.finish()), ("row-heads", self.firsts.finish())] {
             self.packer.section(tag)?;
             self.packer.write(&bytes)?;

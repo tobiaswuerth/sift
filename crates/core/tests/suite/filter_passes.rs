@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use sift_core::filter::{Op, Operand};
+use sift_core::filter::{Op, Operand, ValueKind, value_kind, value_order};
 use sift_testkit::seeded::Seeded;
 
 const OPS: [Op; 5] = [Op::Is, Op::Below, Op::AtMost, Op::Above, Op::AtLeast];
@@ -242,4 +242,13 @@ fn words_that_a_float_parser_takes_for_numbers_are_text() {
     let found = ["nan", "inf", "infinity", "NaN"].map(|held| passes(Op::Is, held, held));
     assert_eq!(found, [true; 4]);
     assert_eq!([passes(Op::Below, "inf", "nap"), passes(Op::Above, "1e3", "999.5")], [true, true]);
+}
+
+#[test]
+fn values_are_classified_and_ordered_as_the_filter_compares_them() {
+    let kinds = ["1", "1e3", "2024-05", "note"].map(value_kind);
+    assert_eq!(kinds, [ValueKind::Decimal, ValueKind::Float, ValueKind::Date, ValueKind::Text]);
+    assert_eq!(value_order("2", "10"), Some(Ordering::Less));
+    assert_eq!(value_order("2", "note"), None);
+    assert_eq!(value_order("note", "other"), Some(Ordering::Less));
 }

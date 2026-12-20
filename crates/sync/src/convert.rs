@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use sift_core::fields::FieldValue;
-use sift_core::fields::term as field;
 use sift_core::hash::ContentHash;
 use sift_core::num::{at, thin};
 use sift_core::passages::{Passage, Policy, cut};
@@ -35,12 +34,12 @@ pub fn drafted(hash: ContentHash, converted: Converted, fields: &[FieldValue], p
     let passages = cut(&converted, policy);
     let lines: Vec<u32> = passages.iter().map(|passage| passage.first_line).collect();
     let unders = converted.unders(&lines);
-    let cuts = passages.iter().zip(unders).map(|(passage, under)| words(&converted, passage, &under, fields, policy));
+    let cuts = passages.iter().zip(unders).map(|(passage, under)| words(&converted, passage, &under, policy));
     let cuts = cuts.collect();
     Derived { hash, converted, fields: fields.to_vec(), cuts }
 }
 
-fn words(converted: &Converted, passage: &Passage, under: &[&str], fields: &[FieldValue], policy: Policy) -> Cut {
+fn words(converted: &Converted, passage: &Passage, under: &[&str], policy: Policy) -> Cut {
     let text = converted.text().get(at(passage.start)..at(passage.end)).unwrap_or_default();
     let mut counts: HashMap<String, u32> = HashMap::new();
     for term in terms(text).into_iter().chain(terms(&under.join(" "))) {
@@ -51,7 +50,6 @@ fn words(converted: &Converted, passage: &Passage, under: &[&str], fields: &[Fie
     let weighed =
         counts.into_iter().map(|(word, held)| Weighted { text: word, impact: impact(held, length, policy.target()) });
     let mut terms: Vec<Weighted> = weighed.collect();
-    terms.extend(fields.iter().map(|held| Weighted { text: field(&held.name, &held.value), impact: 0 }));
     terms.sort_unstable();
     terms.dedup_by(|later, earlier| later.text == earlier.text);
     let key = key(&headed(under, text.strip_suffix('\n').unwrap_or(text)));

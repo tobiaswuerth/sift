@@ -7,6 +7,7 @@ use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::columns::Columns;
 use crate::sorted::{KEYS, Sorted};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,6 +56,7 @@ pub struct Rows {
     pub(crate) container: Arc<Container>,
     pub(crate) count: u32,
     pub(crate) firsts: Vec<u32>,
+    columns: Columns,
     keys: Sorted<16>,
 }
 
@@ -78,7 +80,13 @@ impl Rows {
             return Err(container.damaged());
         }
         let keys = Sorted::open(io, Arc::clone(&container), KEYS, count)?;
-        Ok(Self { container, count, firsts, keys })
+        let columns = Columns::open(io, Arc::clone(&container))?;
+        Ok(Self { container, count, firsts, columns, keys })
+    }
+
+    #[must_use]
+    pub const fn columns(&self) -> &Columns {
+        &self.columns
     }
 
     #[must_use]

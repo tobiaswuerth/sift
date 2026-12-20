@@ -1,4 +1,4 @@
-use sift_core::fields::{MARK, front, keep, prefix, term, value};
+use sift_core::fields::{MARK, date_like, front, keep, number_like, prefix, term, value};
 
 fn pairs(list: &[(&str, &str)]) -> Vec<sift_core::fields::FieldValue> {
     let named = |(key, held): &(&str, &str)| sift_core::fields::FieldValue {
@@ -152,4 +152,18 @@ fn a_key_that_holds_the_mark_between_key_and_value_is_left_out() {
     keep(&mut fields, "a", "b=c");
     assert_eq!(fields, pairs(&[("a", "b=c")]));
     assert_ne!(term("a", "b=c"), term("ab", "c"));
+}
+
+#[test]
+fn numbers_and_dates_are_recognised_by_their_marks_and_length() {
+    assert!(number_like("1e3"));
+    assert!(number_like("-2.5"));
+    assert!(number_like("+4"));
+    assert!(!number_like("nan"));
+    assert!(!number_like("1E3"));
+    assert!(!number_like(""));
+    assert!(date_like("2024-05"));
+    assert!(date_like("2024-05-17t10:30"));
+    assert!(!date_like("2024-1"));
+    assert!(!date_like("2024-05-17z"));
 }

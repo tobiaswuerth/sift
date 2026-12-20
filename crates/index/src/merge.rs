@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -9,10 +10,11 @@ use sift_store::files::Io;
 use sift_store::manifest::{Attached, Segment, lex_name, text_name, vector_name};
 
 use crate::collection::Collection;
+use crate::column_write::{ColumnSections, ColumnsBuilder};
 use crate::lex::LexWriter;
 use crate::rows::Place;
 use crate::scan::covered;
-use crate::segment::{LEX_SPOOLS, TEXT_SPOOLS};
+use crate::segment::{COLUMN_SPOOLS, LEX_SPOOLS, TEXT_SPOOLS};
 use crate::snapshot::Part;
 use crate::sorted::{self, Sorted};
 use crate::text::TextWriter;
@@ -200,7 +202,10 @@ impl Merge<'_> {
 
     fn words(&self, id: u64) -> Result<Filed, Failure> {
         let (name, files) = (lex_name(id), self.collection.files());
-        let mut writer = LexWriter::begin(files.draft(&name)?, files.spools(&name, LEX_SPOOLS), self.io.deadline)?;
+        let columns = column_sections(self, id)?;
+        let writer =
+            LexWriter::begin_columns(files.draft(&name)?, files.spools(&name, LEX_SPOOLS), columns, self.io.deadline)?;
+        let mut writer = writer;
         let count = self.rows(&mut writer)?;
         self.lists(&mut writer)?;
         let mut ordered = writer.keyed()?;
@@ -299,4 +304,53 @@ impl Merge<'_> {
         }
         Ok(())
     }
+}
+
+fn column_sections<'a>(merge: &Merge<'a>, id: u64) -> Result<ColumnSections<'a>, Failure> {
+    let files = merge.collection.files();
+    let name = lex_name(id);
+    let [values, heads] = files.spools(&name, COLUMN_SPOOLS);
+    let mut builder = ColumnsBuilder::begin(values, heads);
+    for field in field_names(merge.parts) {
+        builder.start(&field);
+        for (part, kept) in merge.parts.iter().zip(&merge.kept) {
+            append_source(merge.io, &mut builder, part, kept, &field)?;
+        }
+        builder.finish_field()?;
+    }
+    Ok(builder.finish())
+}
+
+fn field_names(parts: &[&Part]) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for part in parts {
+        names.extend(part.opened.rows.columns().names());
+    }
+    names
+}
+
+fn append_source(
+    io: Io<'_>,
+    builder: &mut ColumnsBuilder<'_>,
+    part: &Part,
+    kept: &Kept,
+    field: &str,
+) -> Result<(), Failure> {
+    let rows = &part.opened.rows;
+    let columns = rows.columns();
+    if columns.holds(field).is_none() {
+        let live = rows.count().saturating_sub(part.dead.count());
+        for _ in 0..live {
+            builder.push(&[])?;
+        }
+        return Ok(());
+    }
+    let mut row = 0_u32;
+    columns.for_each_row(io, field, &mut |values| {
+        if kept.row(row).is_some() {
+            builder.push(values)?;
+        }
+        row = row.saturating_add(1);
+        Ok(())
+    })
 }

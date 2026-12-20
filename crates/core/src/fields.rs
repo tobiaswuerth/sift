@@ -4,6 +4,9 @@ pub const MARK: char = '\u{1}';
 const SPLIT: char = '=';
 const MOST_FIELDS: usize = 64;
 const MOST_VALUE: usize = 200;
+const FIELD_NUMBER_MARKS: &str = "+-.e";
+const FIELD_DATE_MARKS: &str = "-:t";
+const FIELD_LEAST_DATE: usize = 7;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FieldValue {
@@ -71,4 +74,16 @@ fn unquoted(value: &str) -> String {
 #[must_use]
 pub fn value<'a>(term: &'a str, prefix: &str) -> Option<&'a str> {
     term.strip_prefix(prefix)
+}
+
+#[must_use]
+pub fn number_like(value: &str) -> bool {
+    let written = value.chars().all(|letter| letter.is_ascii_digit() || FIELD_NUMBER_MARKS.contains(letter));
+    written && value.parse::<f64>().is_ok()
+}
+
+#[must_use]
+pub fn date_like(value: &str) -> bool {
+    value.len() >= FIELD_LEAST_DATE
+        && value.chars().all(|letter| letter.is_ascii_digit() || FIELD_DATE_MARKS.contains(letter))
 }

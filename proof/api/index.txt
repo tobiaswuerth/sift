@@ -39,6 +39,15 @@ crate::collection::Turn::losses fn losses (& self) -> u64
 crate::collection::Turn::publish fn publish (self , mut manifest : Manifest) -> Result < Arc < Snapshot > , Failure >
 crate::collection::Turn::snapshot fn snapshot (& self) -> Arc < Snapshot >
 crate::collection::retried fn retried < T > (attempt : impl Fn () -> T , lost : impl Fn (& T) -> bool) -> T
+crate::columns mod
+crate::columns::COLUMN_ROWS const u32
+crate::columns::Columns struct
+crate::columns::Columns::each_value fn each_value (& self , io : Io < '_ > , name : & str , visit : & mut dyn FnMut (& str)) -> Result < () , Failure >
+crate::columns::Columns::holds fn holds (& self , name : & str) -> Option < bool >
+crate::columns::Columns::kind_name fn kind_name (& self , name : & str) -> Option < & 'static str >
+crate::columns::Columns::matching fn matching (& self , io : Io < '_ > , name : & str , op : Op , wanted : & Operand) -> Result < Option < RowSet > , Failure >
+crate::columns::Columns::names fn names (& self) -> Vec < String >
+crate::columns::Columns::present fn present (& self , io : Io < '_ > , name : & str) -> Result < Option < RowSet > , Failure >
 crate::frames mod
 crate::frames::MOST_FRAME const u64
 crate::frames::restored fn restored (bytes : & [u8] , raw : u64) -> Result < Vec < u8 > , Damaged >
@@ -84,6 +93,7 @@ crate::rows::Place.last_line field u32
 crate::rows::Place.to field u32
 crate::rows::RANGE const u32
 crate::rows::Rows struct
+crate::rows::Rows::columns const fn columns (& self) -> & Columns
 crate::rows::Rows::count const fn count (& self) -> u32
 crate::rows::Rows::keyed fn keyed (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < Keyed > , Failure >
 crate::rows::Rows::keys const fn keys (& self) -> & Sorted < 16 >

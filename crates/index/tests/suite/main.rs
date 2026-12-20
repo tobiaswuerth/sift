@@ -2,6 +2,8 @@ mod attacks;
 mod attached;
 mod bounds;
 mod caching;
+mod columns;
+mod columns_extra;
 mod crashing;
 mod forsaking;
 mod framing;
