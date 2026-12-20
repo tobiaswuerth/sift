@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
-use sift_core::num::far;
+use sift_core::num::{far, wide};
 use sift_core::wire::{Damaged, Reader};
 
 use crate::container::Container;
@@ -51,7 +51,7 @@ impl Layer {
         let (counts, blocks, heads) = (read("counts")?, read("blocks")?, read("content-blocks")?);
         let damaged = |Damaged| container.damaged();
         let rows = Reader::new(&counts).number().map_err(damaged)?;
-        let blocks = path_blocks(&blocks, container.length("rows")).map_err(damaged)?;
+        let blocks = path_blocks(&blocks, container.length("rows"), rows).map_err(damaged)?;
         let hashed = hash_blocks(&heads, container.length("contents")).map_err(damaged)?;
         let sieve = Sieve::read(&read("paths")?).map_err(damaged)?;
         Ok(Self { id, rows, container, blocks, hashed, sieve })
@@ -79,23 +79,35 @@ impl Layer {
         Ok(entries)
     }
 
-    fn found(&self, io: Io<'_>, path: &str, probe: &Probe) -> Result<Option<Entry>, Failure> {
+    fn found(&self, io: Io<'_>, path: &str, probe: &Probe, layer: usize) -> Result<Option<Position>, Failure> {
         let number = self.blocks.partition_point(|block| &*block.first <= path).checked_sub(1);
         let Some(block) = number.and_then(|number| self.blocks.get(number)).filter(|_| self.sieve.maybe(probe)) else {
             return Ok(None);
         };
         let bytes = self.container.read(io, "rows", block.range.clone())?;
         let mut reader = Reader::new(&bytes);
+        let mut offset = 0_usize;
         while !reader.is_empty() {
             let held = reader.text().map_err(|Damaged| self.container.damaged())?;
             let state = state(&mut reader).map_err(|Damaged| self.container.damaged())?;
             match held.cmp(path) {
-                Ordering::Less => {}
-                Ordering::Equal => return Ok(Some(Entry { path: held.to_owned(), state })),
+                Ordering::Less => offset = offset.saturating_add(1),
+                Ordering::Equal => {
+                    let entry = Entry { path: held.to_owned(), state };
+                    let row = block.start.saturating_add(wide(offset));
+                    return Ok(Some(Position { entry, layer, row }));
+                }
                 Ordering::Greater => return Ok(None),
             }
         }
         Ok(None)
+    }
+
+    fn placed_block(&self, io: Io<'_>, layer: usize, number: usize) -> Result<Vec<Position>, Failure> {
+        let start = self.blocks.get(number).map_or(0, |block| block.start);
+        let placed =
+            |(offset, entry): (usize, Entry)| Position { entry, layer, row: start.saturating_add(wide(offset)) };
+        Ok(self.block(io, number)?.into_iter().enumerate().map(placed).collect())
     }
 
     fn ordinals(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<u64>, Failure> {
@@ -145,16 +157,18 @@ impl Layer {
     }
 }
 
-fn path_blocks(blocks: &[u8], rows_end: u64) -> Result<Vec<PathBlock>, Damaged> {
+fn path_blocks(blocks: &[u8], rows_end: u64, rows: u64) -> Result<Vec<PathBlock>, Damaged> {
     let mut reader = Reader::new(blocks);
     let mut listed: Vec<PathBlock> = Vec::new();
     for _ in 0..reader.number()? {
         let first: Box<str> = reader.text()?.into();
         let (start, length, ordinal) = (reader.number()?, reader.number()?, reader.number()?);
         let end = start.checked_add(length).filter(|end| *end <= rows_end).ok_or(Damaged)?;
+        let past = ordinal >= rows;
+        let previous = listed.last();
         let out_of_order =
-            listed.last().map_or(ordinal != 0, |before| before.first >= first || before.start >= ordinal);
-        let misplaced = listed.last().map_or(start != 0, |before| start != before.range.end);
+            previous.map_or(ordinal != 0 || past, |before| before.first >= first || before.start >= ordinal || past);
+        let misplaced = listed.last().map_or(start != 0, |earlier| start != earlier.range.end);
         if out_of_order || misplaced {
             return Err(Damaged);
         }
@@ -176,6 +190,12 @@ fn hash_blocks(heads: &[u8], contents_end: u64) -> Result<Vec<Hashed>, Damaged> 
         hashed.push(Hashed { first, range: start..end });
     }
     Ok(hashed)
+}
+
+pub struct Position {
+    pub entry: Entry,
+    pub layer: usize,
+    pub row: u64,
 }
 
 #[derive(Clone, Default)]
@@ -203,14 +223,18 @@ impl Catalog {
         &self.layers
     }
 
-    pub fn get(&self, io: Io<'_>, path: &str) -> Result<Option<Entry>, Failure> {
+    pub fn locate(&self, io: Io<'_>, path: &str) -> Result<Option<Position>, Failure> {
         let probe = Probe::of(path);
-        for layer in self.layers.iter().rev() {
-            if let Some(entry) = layer.found(io, path, &probe)? {
-                return Ok(Some(entry).filter(|entry| entry.state != State::Gone));
+        for (layer, held) in self.layers.iter().enumerate().rev() {
+            if let Some(placed) = held.found(io, path, &probe, layer)? {
+                return Ok(Some(placed).filter(|placed| placed.entry.state != State::Gone));
             }
         }
         Ok(None)
+    }
+
+    pub fn get(&self, io: Io<'_>, path: &str) -> Result<Option<Entry>, Failure> {
+        Ok(self.locate(io, path)?.map(|placed| placed.entry))
     }
 
     fn holds(&self, io: Io<'_>, path: &str, content: &ContentHash) -> Result<bool, Failure> {
@@ -234,6 +258,10 @@ impl Catalog {
     }
 
     pub fn scan(&self, io: Io<'_>, from: &str, visit: &mut dyn FnMut(Entry) -> bool) -> Result<(), Failure> {
+        self.walk(io, from, &mut |placed| visit(placed.entry))
+    }
+
+    pub fn walk(&self, io: Io<'_>, from: &str, visit: &mut dyn FnMut(Position) -> bool) -> Result<(), Failure> {
         merge(io, &self.layers, from, Visible::Live, visit)
     }
 
@@ -246,11 +274,17 @@ impl Catalog {
     }
 
     pub fn folded(&self, io: Io<'_>, from: usize) -> Result<Vec<Entry>, Failure> {
-        let layers = self.layers.get(from..).unwrap_or_default();
-        let rows = if from == 0 { Visible::Live } else { Visible::All };
         let mut entries = Vec::new();
-        merge(io, layers, "", rows, &mut |entry| {
-            entries.push(entry);
+        if from == 0 {
+            self.scan(io, "", &mut |entry| {
+                entries.push(entry);
+                true
+            })?;
+            return Ok(entries);
+        }
+        let layers = self.layers.get(from..).unwrap_or_default();
+        merge(io, layers, "", Visible::All, &mut |placed| {
+            entries.push(placed.entry);
             true
         })?;
         Ok(entries)
@@ -264,52 +298,50 @@ enum Visible {
 }
 
 struct Cursor<'a> {
+    index: usize,
     layer: &'a Layer,
     next: usize,
-    queue: VecDeque<Entry>,
+    queue: VecDeque<Position>,
 }
 
+type Walker<'a> = &'a mut dyn FnMut(Position) -> bool;
+
 impl Cursor<'_> {
-    fn front(&mut self, io: Io<'_>, from: &str) -> Result<Option<&Entry>, Failure> {
+    fn front(&mut self, io: Io<'_>, from: &str) -> Result<Option<&Position>, Failure> {
         while self.queue.is_empty() && self.next < self.layer.blocks.len() {
-            let entries = self.layer.block(io, self.next)?;
-            self.queue.extend(entries.into_iter().filter(|entry| entry.path.as_str() >= from));
+            let placed = self.layer.placed_block(io, self.index, self.next)?;
+            self.queue.extend(placed.into_iter().filter(|placed| placed.entry.path.as_str() >= from));
             self.next = self.next.saturating_add(1);
         }
         Ok(self.queue.front())
     }
 }
 
-fn merge(
-    io: Io<'_>,
-    layers: &[Arc<Layer>],
-    from: &str,
-    rows: Visible,
-    visit: &mut dyn FnMut(Entry) -> bool,
-) -> Result<(), Failure> {
+fn merge(io: Io<'_>, layers: &[Arc<Layer>], from: &str, rows: Visible, visit: Walker<'_>) -> Result<(), Failure> {
     let start = |layer: &Arc<Layer>| layer.blocks.partition_point(|block| &*block.first <= from).saturating_sub(1);
-    let mut cursors: Vec<Cursor<'_>> =
-        layers.iter().rev().map(|layer| Cursor { layer, next: start(layer), queue: VecDeque::new() }).collect();
+    let mut cursors: Vec<Cursor<'_>> = Vec::new();
+    for (index, layer) in layers.iter().enumerate().rev() {
+        cursors.push(Cursor { index, layer, next: start(layer), queue: VecDeque::new() });
+    }
     loop {
         let mut least: Option<String> = None;
         for cursor in &mut cursors {
-            if let Some(entry) = cursor.front(io, from)?
-                && least.as_ref().is_none_or(|least| entry.path < *least)
+            if let Some(placed) = cursor.front(io, from)?
+                && least.as_ref().is_none_or(|least| placed.entry.path < *least)
             {
-                least = Some(entry.path.clone());
+                least = Some(placed.entry.path.clone());
             }
         }
         let Some(least) = least else { return Ok(()) };
         let mut newest = None;
         for cursor in &mut cursors {
-            if cursor.queue.front().is_some_and(|entry| entry.path == least) {
-                let entry = cursor.queue.pop_front();
-                newest = newest.or(entry);
+            if cursor.queue.front().is_some_and(|placed| placed.entry.path == least) {
+                let placed = cursor.queue.pop_front();
+                newest = newest.or(placed);
             }
         }
-        if let Some(entry) = newest.filter(|entry| rows == Visible::All || entry.state != State::Gone)
-            && !visit(entry)
-        {
+        let visible = newest.filter(|placed| rows == Visible::All || placed.entry.state != State::Gone);
+        if visible.is_some_and(|placed| !visit(placed)) {
             return Ok(());
         }
     }

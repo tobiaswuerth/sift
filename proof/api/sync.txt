@@ -11,6 +11,13 @@ crate::folder::Folder struct
 crate::folder::Folder::apart fn apart (root : & Path , own : & Path) -> Result < () , Failure >
 crate::folder::Folder::new const fn new (root : PathBuf) -> Self
 crate::folder::Folder::present fn present (root : & std :: path :: Path) -> Result < () , Failure >
+crate::marks mod
+crate::marks::Marks struct
+crate::marks::Marks::bytes fn bytes (& self) -> usize
+crate::marks::Marks::contains fn contains (& self , layer : usize , row : u64) -> bool
+crate::marks::Marks::insert fn insert (& mut self , layer : usize , row : u64) -> bool
+crate::marks::Marks::marked fn marked (& self) -> u64
+crate::marks::Marks::new fn new (rows : & [u64]) -> Self
 crate::meaning mod
 crate::meaning::MEANING_STAGES const [& str ; 3]
 crate::meaning::Meaning struct

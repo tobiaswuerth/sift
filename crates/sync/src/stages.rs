@@ -13,7 +13,7 @@ use sift_store::catalog::{Entry, Stamp, State};
 use crate::convert::{Format, drafted, format};
 use crate::merge::{Fold, folded};
 use crate::records::record;
-use crate::run::{Ready, Run, Sealed, Sighting};
+use crate::run::{Ready, Run, Sealed, Sighting, Sort};
 use crate::source::Listed;
 
 const MOST_FILE: u64 = 64 << 20;
@@ -131,7 +131,7 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
             run.counts.skipped.fetch_add(1, Ordering::Relaxed);
             continue;
         };
-        let known = match run.see(&path) {
+        let known = match run.see(&path, Sort::File) {
             Sighting::Found(entry) => Some(entry),
             Sighting::Missing => None,
             Sighting::Again => {
@@ -228,7 +228,7 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
     let content = ContentHash::of(line);
     let entry = held(format!("{path}#{}", record.id), RECORD, content);
     let hash = ContentHash::of(entry.path.as_bytes()).short();
-    let known = match run.see(&entry.path) {
+    let known = match run.see(&entry.path, Sort::Record) {
         Sighting::Found(entry) => Some(entry),
         Sighting::Missing => None,
         Sighting::Again => {

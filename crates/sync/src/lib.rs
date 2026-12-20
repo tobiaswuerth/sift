@@ -6,6 +6,7 @@ pub mod merge;
 pub mod meaning;
 pub mod plan;
 pub mod report;
+pub mod marks;
 mod run;
 mod publish;
 mod stages;

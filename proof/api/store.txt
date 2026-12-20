@@ -15,12 +15,18 @@ crate::catalog::Catalog::folded fn folded (& self , io : Io < '_ > , from : usiz
 crate::catalog::Catalog::get fn get (& self , io : Io < '_ > , path : & str) -> Result < Option < Entry > , Failure >
 crate::catalog::Catalog::holders fn holders (& self , io : Io < '_ > , content : & ContentHash , most : usize) -> Result < Vec < String > , Failure >
 crate::catalog::Catalog::layers fn layers (& self) -> & [Arc < Layer >]
+crate::catalog::Catalog::locate fn locate (& self , io : Io < '_ > , path : & str) -> Result < Option < Position > , Failure >
 crate::catalog::Catalog::open fn open (io : Io < '_ > , folder : & Path , named : & [Layered] , known : & Self) -> Result < Self , Failure >
 crate::catalog::Catalog::scan fn scan (& self , io : Io < '_ > , from : & str , visit : & mut dyn FnMut (Entry) -> bool) -> Result < () , Failure >
+crate::catalog::Catalog::walk fn walk (& self , io : Io < '_ > , from : & str , visit : & mut dyn FnMut (Position) -> bool) -> Result < () , Failure >
 crate::catalog::Layer struct
 crate::catalog::Layer::id const fn id (& self) -> u64
 crate::catalog::Layer::open fn open (io : Io < '_ > , folder : & Path , id : u64) -> Result < Self , Failure >
 crate::catalog::Layer::rows const fn rows (& self) -> u64
+crate::catalog::Position struct
+crate::catalog::Position.entry field Entry
+crate::catalog::Position.layer field usize
+crate::catalog::Position.row field u64
 crate::container mod
 crate::container::BLOCK const u64
 crate::container::Container struct

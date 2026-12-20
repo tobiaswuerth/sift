@@ -9,10 +9,11 @@ use sift_index::collection::Collection;
 use sift_index::lex::RULES;
 use sift_index::segment::Derived;
 use sift_index::snapshot::Snapshot;
-use sift_store::catalog::{Entry, State};
+use sift_store::catalog::{Entry, Position, State};
 use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
 
+use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::plan::Plan;
 use crate::report::Skipped;
@@ -57,6 +58,12 @@ pub(crate) enum Sighting {
     Found(Entry),
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Sort {
+    File,
+    Record,
+}
+
 #[derive(Default)]
 pub(crate) struct Failed {
     pub(crate) kept: BTreeSet<Skipped>,
@@ -98,7 +105,8 @@ pub(crate) struct Run {
     pub(crate) fixed: Mutex<HashSet<u64>>,
     pub(crate) folders: Mutex<HashSet<u128>>,
     pub(crate) records: Mutex<HashMap<u128, String>>,
-    seen: Mutex<HashSet<u128>>,
+    addresses: Mutex<HashSet<u128>>,
+    marks: Mutex<Marks>,
     kept: Mutex<HashSet<String>>,
     pub(crate) claims: Claims,
     failed: Mutex<Failed>,
@@ -111,6 +119,7 @@ impl Run {
         let (before, losses) = (turn.snapshot(), turn.losses());
         drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
+        let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();
         Self {
             source,
             collection,
@@ -125,7 +134,8 @@ impl Run {
             fixed: Mutex::default(),
             folders: Mutex::default(),
             records: Mutex::default(),
-            seen: Mutex::default(),
+            addresses: Mutex::default(),
+            marks: Mutex::new(Marks::new(&rows)),
             kept: Mutex::default(),
             claims: Claims::default(),
             failed: Mutex::default(),
@@ -133,18 +143,8 @@ impl Run {
         }
     }
 
-    pub(crate) fn see(&self, path: &str) -> Sighting {
-        if !locked(&self.seen).insert(ContentHash::of(path.as_bytes()).short()) {
-            return Sighting::Again;
-        }
-        match self.before.catalog().get(self.collection.patient(), path) {
-            Ok(Some(entry)) => Sighting::Found(entry),
-            Ok(None) => Sighting::Missing,
-            Err(failure) => {
-                self.stop(failure);
-                Sighting::Missing
-            }
-        }
+    pub(crate) fn see(&self, path: &str, role: Sort) -> Sighting {
+        observe(self, path, role)
     }
 
     pub(crate) fn keep_under(&self, prefix: &str) {
@@ -152,17 +152,12 @@ impl Run {
     }
 
     pub(crate) fn unseen(&self) -> Result<Vec<Entry>, Failure> {
-        let (seen, kept) = (locked(&self.seen), locked(&self.kept));
-        let held = |path: &str| {
-            let bounds = path.char_indices().filter(|(_, letter)| *letter == '/' || *letter == '#');
-            let prefixes = bounds.filter_map(|(place, _)| path.get(..=place));
-            let kept_whole = std::iter::once("").chain(prefixes).any(|prefix| kept.contains(prefix));
-            kept_whole || seen.contains(&ContentHash::of(path.as_bytes()).short())
-        };
+        let (marks, kept) = (locked(&self.marks), locked(&self.kept));
         let mut gone = Vec::new();
-        self.before.catalog().scan(self.collection.patient(), "", &mut |entry| {
-            if !held(&entry.path) {
-                gone.push(Entry { path: entry.path, state: State::Gone });
+        self.before.catalog().walk(self.collection.patient(), "", &mut |placed| {
+            let path = placed.entry.path.as_str();
+            if !kept_whole(&kept, path) && !marks.contains(placed.layer, placed.row) {
+                gone.push(Entry { path: placed.entry.path, state: State::Gone });
             }
             true
         })?;
@@ -212,4 +207,41 @@ impl Run {
     pub(crate) fn ended(&self) -> Ended {
         Ended { failed: std::mem::take(&mut *locked(&self.failed)), fault: locked(&self.fault).take() }
     }
+}
+
+fn observe(run: &Run, path: &str, role: Sort) -> Sighting {
+    let hash = ContentHash::of(path.as_bytes()).short();
+    if path.contains('#') && taken(run, hash) {
+        return Sighting::Again;
+    }
+    match run.before.catalog().locate(run.collection.patient(), path) {
+        Ok(Some(placed)) => found(run, placed),
+        Ok(None) => {
+            if matches!(role, Sort::File) && path.contains('#') {
+                locked(&run.addresses).insert(hash);
+            }
+            Sighting::Missing
+        }
+        Err(failure) => {
+            run.stop(failure);
+            Sighting::Missing
+        }
+    }
+}
+
+fn taken(run: &Run, hash: u128) -> bool {
+    locked(&run.records).contains_key(&hash) || locked(&run.addresses).contains(&hash)
+}
+
+fn found(run: &Run, placed: Position) -> Sighting {
+    if !locked(&run.marks).insert(placed.layer, placed.row) {
+        return Sighting::Again;
+    }
+    Sighting::Found(placed.entry)
+}
+
+fn kept_whole(kept: &HashSet<String>, path: &str) -> bool {
+    let bounds = path.char_indices().filter(|(_, letter)| *letter == '/' || *letter == '#');
+    let prefixes = bounds.filter_map(|(place, _)| path.get(..=place));
+    std::iter::once("").chain(prefixes).any(|prefix| kept.contains(prefix))
 }
