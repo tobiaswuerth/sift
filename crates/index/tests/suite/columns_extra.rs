@@ -95,6 +95,15 @@ fn crafted(entries: &[(u8, u64, u64)], heads: u64, values: u64) -> Vec<u8> {
 }
 
 #[test]
+fn a_segment_without_columns_is_refused() -> Tested {
+    let rig = Rig::new();
+    let (_, _, path) = built_file(&rig, vec![draft(0, &[])])?;
+    let missing = damaged_file(&rig, &path, "columns", "missing", &[])?;
+    assert_eq!(rig.opened(&missing).err(), Some(Failure::Damaged(missing.as_str().into())));
+    Ok(())
+}
+
+#[test]
 fn a_damaged_column_directory_is_refused() -> Tested {
     let rig = Rig::new();
     let (_, _, path) = built_file(&rig, vec![draft(0, &[field("a", "note")])])?;

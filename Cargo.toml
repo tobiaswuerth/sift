@@ -50,7 +50,6 @@ getrandom = "0.4.4"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
-lz4_flex = "0.14.2"
 mimalloc = "0.1.52"
 mzstd = "0.2.18"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22", "cuda", "tensorrt"] }

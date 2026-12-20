@@ -56,9 +56,6 @@ pub struct Manifest {
 }
 
 pub const FORMAT: u64 = 6;
-pub const PRIOR: u64 = FORMAT - 1;
-pub const OLDER: u64 = PRIOR - 1;
-pub const OLDEST: u64 = OLDER - 1;
 
 fn imprint(writer: &mut Writer, imprint: Imprint) {
     writer.number(imprint.length);
@@ -69,7 +66,7 @@ fn imprinted(reader: &mut Reader<'_>) -> Result<Imprint, Damaged> {
     Ok(Imprint { length: reader.number()?, identity: reader.long()? })
 }
 
-fn segment(writer: &mut Writer, segment: &Segment, format: u64) {
+fn segment(writer: &mut Writer, segment: &Segment) {
     writer.number(segment.id);
     writer.number(u64::from(segment.rows));
     imprint(writer, segment.text);
@@ -89,16 +86,14 @@ fn segment(writer: &mut Writer, segment: &Segment, format: u64) {
         imprint(writer, part.imprint);
     }
     writer.number(segment.rules);
-    if format >= PRIOR {
-        writer.number(wide(segment.converts.len()));
-        for conversion in &segment.converts {
-            writer.text(&conversion.name);
-            writer.number(conversion.version);
-        }
+    writer.number(wide(segment.converts.len()));
+    for conversion in &segment.converts {
+        writer.text(&conversion.name);
+        writer.number(conversion.version);
     }
 }
 
-fn segmented(reader: &mut Reader<'_>, format: u64) -> Result<Segment, Damaged> {
+fn segmented(reader: &mut Reader<'_>) -> Result<Segment, Damaged> {
     let (id, rows) = (reader.number()?, reader.small()?);
     let (text, lex) = (imprinted(reader)?, imprinted(reader)?);
     let dead = match reader.number()?.checked_sub(1) {
@@ -112,10 +107,8 @@ fn segmented(reader: &mut Reader<'_>, format: u64) -> Result<Segment, Damaged> {
     }
     let rules = reader.number()?;
     let mut converts = Vec::new();
-    if format >= PRIOR {
-        for _ in 0..reader.number()? {
-            converts.push(Conversion { name: reader.text()?.to_owned(), version: reader.number()? });
-        }
+    for _ in 0..reader.number()? {
+        converts.push(Conversion { name: reader.text()?.to_owned(), version: reader.number()? });
     }
     Ok(Segment { id, rows, text, lex, dead, parts, rules, converts })
 }
@@ -131,7 +124,7 @@ impl Manifest {
         writer.number(self.next);
         writer.bytes(self.encoder.as_ref().map_or(&[][..], |encoder| encoder.bytes().as_slice()));
         writer.number(wide(self.segments.len()));
-        self.segments.iter().for_each(|held| segment(&mut writer, held, self.format));
+        self.segments.iter().for_each(|held| segment(&mut writer, held));
         writer.number(wide(self.catalogs.len()));
         for layer in &self.catalogs {
             writer.number(layer.id);
@@ -145,6 +138,11 @@ impl Manifest {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, Damaged> {
+        let manifest = Self::parsed(bytes)?;
+        if manifest.format == FORMAT { Ok(manifest) } else { Err(Damaged) }
+    }
+
+    pub(crate) fn parsed(bytes: &[u8]) -> Result<Self, Damaged> {
         let (body, sum) = bytes.split_last_chunk::<8>().ok_or(Damaged)?;
         if checksum(body) != u64::from_le_bytes(*sum) {
             return Err(Damaged);
@@ -153,7 +151,7 @@ impl Manifest {
         let format = if body.first() == Some(&0) { reader.byte().and_then(|_| reader.number())? } else { 0 };
         let (number, source, next) = (reader.number()?, reader.text()?.to_owned(), reader.number()?);
         let head = Self { number, source, next, format, ..Self::default() };
-        let known = (OLDEST..=FORMAT).contains(&format);
+        let known = format == FORMAT;
         if known { head.filled(&mut reader) } else { Ok(head) }
     }
 
@@ -164,7 +162,7 @@ impl Manifest {
         };
         let mut segments = Vec::new();
         for _ in 0..reader.number()? {
-            segments.push(segmented(reader, self.format)?);
+            segments.push(segmented(reader)?);
         }
         let mut catalogs = Vec::new();
         for _ in 0..reader.number()? {

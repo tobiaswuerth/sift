@@ -51,7 +51,6 @@ crate::columns::Columns::present fn present (& self , io : Io < '_ > , name : & 
 crate::frames mod
 crate::frames::FRAME_TARGET const usize
 crate::frames::MOST_FRAME const u64
-crate::frames::legacy_restored fn legacy_restored (bytes : & [u8] , raw : u64) -> Result < Vec < u8 > , Damaged >
 crate::frames::restored fn restored (bytes : & [u8] , raw : u64) -> Result < Vec < u8 > , Damaged >
 crate::frames::squeezed fn squeezed (bytes : & [u8]) -> Result < Vec < u8 > , Failure >
 crate::frames::squeezing fn squeezing (config : EncoderConfig , bytes : & [u8]) -> Result < Vec < u8 > , Failure >
@@ -200,7 +199,6 @@ crate::texts mod
 crate::texts::Content struct
 crate::texts::Content.fields field Range < u64 >
 crate::texts::Content.frame field u32
-crate::texts::Content.frames field Range < u32 >
 crate::texts::Content.hash field ContentHash
 crate::texts::Content.lines field u32
 crate::texts::Content.marks field Range < u64 >
@@ -292,7 +290,6 @@ crate::words::Words::held fn held (& self , io : Io < '_ > , term : & str) -> Re
 crate::words::Words::list fn list (& self , io : Io < '_ > , term : & str) -> Result < Option < List > , Failure >
 crate::words::Words::list_counted fn list_counted (& self , io : Io < '_ > , term : & str , survey : & Survey) -> Result < Option < List > , Failure >
 crate::words::Words::listed fn listed (& self , io : Io < '_ > , term : & Term) -> Result < List , Failure >
-crate::words::Words::listed_counted fn listed_counted (& self , io : Io < '_ > , term : & Term , survey : & Survey) -> Result < List , Failure >
 crate::words::Words::near fn near (& self , io : Io < '_ > , word : & str , reach : usize) -> Result < Vec < Term > , Failure >
 crate::words::Words::open fn open (io : Io < '_ > , container : Arc < Container >) -> Result < Self , Failure >
 crate::words::Words::starting fn starting (& self , io : Io < '_ > , prefix : & str , visit : & mut dyn FnMut (& Term) -> bool) -> Result < () , Failure >

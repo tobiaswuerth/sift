@@ -1,5 +1,4 @@
 mod rows;
-mod legacy;
 
 use std::collections::VecDeque;
 use std::ops::Range;
@@ -26,21 +25,9 @@ use self::rows::{content_of, read_rows};
 pub(crate) const CONTENT: u64 = 60;
 pub(crate) const FRAMED: u64 = 24;
 pub(crate) const TEXT_VERSION: u8 = 4;
-const PLACED_VERSION: u8 = 3;
-const SPANNING_VERSION: u8 = 2;
 pub(crate) const MARKED_CLEAR: u8 = 0;
 pub(crate) const MARKED_SET: u8 = 1;
-const LEGACY_CONTENT: u64 = 56;
-const LEGACY_FRAMED: u64 = 24;
 pub const MOST_CACHED_FRAMES: usize = 8;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TextLayout {
-    Legacy,
-    Spanning,
-    Placed,
-    Marked,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
@@ -77,7 +64,6 @@ impl Frame {
 pub struct Content {
     pub hash: ContentHash,
     pub lines: u32,
-    pub frames: Range<u32>,
     pub frame: u32,
     pub offset: u32,
     pub marks: Range<u64>,
@@ -102,7 +88,6 @@ pub struct Texts {
     pub(crate) container: Arc<Container>,
     pub(crate) count: u32,
     pub(crate) hashes: Sorted<32>,
-    layout: TextLayout,
     frames: u32,
     cached: Mutex<VecDeque<CachedFrame>>,
 }
@@ -113,7 +98,6 @@ struct CachedFrame {
 }
 
 struct TextTally {
-    layout: TextLayout,
     count: u32,
     frames: u32,
 }
@@ -136,15 +120,15 @@ impl Texts {
         let tally = tallied(&container, &counts)?;
         let hashes = Sorted::open(io, Arc::clone(&container), HASHES, tally.count)?;
         let cached = Mutex::default();
-        Ok(Self { container, count: tally.count, hashes, layout: tally.layout, frames: tally.frames, cached })
+        Ok(Self { container, count: tally.count, hashes, frames: tally.frames, cached })
     }
 
     pub fn content(&self, io: Io<'_>, number: u32) -> Result<Option<Content>, Failure> {
         if number >= self.count {
             return Ok(None);
         }
-        let rows = read_rows(&self.container, self.layout, io, number)?;
-        match content_of(self.layout, &rows) {
+        let rows = read_rows(&self.container, io, number)?;
+        match content_of(&rows) {
             Ok(content) => Ok(Some(content)),
             Err(Damaged) => Err(self.container.damaged()),
         }
@@ -156,7 +140,7 @@ impl Texts {
         let mut marks = Vec::new();
         let mut end = 0_u32;
         while !reader.is_empty() {
-            let held = mark(&mut reader, self.layout).map_err(|Damaged| self.container.damaged())?;
+            let held = mark(&mut reader).map_err(|Damaged| self.container.damaged())?;
             let (first_line, last_line) = (held.block.first_line, held.block.last_line);
             let ordered = first_line > end && first_line <= last_line;
             let inside = last_line <= content.lines;
@@ -214,20 +198,12 @@ impl Texts {
 
     pub fn lines(&self, io: Io<'_>, content: u32, first: u32, last: u32) -> Result<Vec<String>, Failure> {
         let Some(content) = self.content(io, content)? else { return Ok(Vec::new()) };
-        match self.layout {
-            TextLayout::Legacy => legacy::lines(&self.container, io, &content, first, last),
-            TextLayout::Spanning | TextLayout::Placed | TextLayout::Marked => {
-                spanning_lines(self, io, &content, first, last)
-            }
-        }
+        spanning_lines(self, io, &content, first, last)
     }
 
     pub fn raw(&self, io: Io<'_>, number: u32) -> Result<Raw, Failure> {
         let content = self.content(io, number)?.ok_or_else(|| self.container.damaged())?;
-        let text = match self.layout {
-            TextLayout::Legacy => legacy::text(&self.container, io, &content)?,
-            TextLayout::Spanning | TextLayout::Placed | TextLayout::Marked => spanning_text(self, io, &content)?,
-        };
+        let text = spanning_text(self, io, &content)?;
         let marks = self.marks(io, &content)?;
         let fields = self.container.read(io, "fields", content.fields.clone())?;
         Ok(Raw { hash: content.hash, lines: content.lines, text, marks, fields })
@@ -238,26 +214,12 @@ fn tallied(container: &Container, bytes: &[u8]) -> Result<TextTally, Failure> {
     let mut reader = Reader::new(bytes);
     let count = reader.small().map_err(|Damaged| container.damaged())?;
     let frames = reader.small().map_err(|Damaged| container.damaged())?;
-    let layout = if reader.is_empty() {
-        Some(TextLayout::Legacy)
-    } else {
-        let version = reader.byte().map_err(|Damaged| container.damaged())?;
-        let known = match version {
-            TEXT_VERSION => Some(TextLayout::Marked),
-            PLACED_VERSION => Some(TextLayout::Placed),
-            SPANNING_VERSION => Some(TextLayout::Spanning),
-            _ => None,
-        };
-        known.filter(|_| reader.is_empty())
-    };
-    let Some(layout) = layout else { return Err(container.damaged()) };
-    let (row, item) = match layout {
-        TextLayout::Legacy => (LEGACY_CONTENT, LEGACY_FRAMED),
-        TextLayout::Spanning | TextLayout::Placed | TextLayout::Marked => (CONTENT, FRAMED),
-    };
-    let whole = container.length("contents") == u64::from(count).saturating_add(1).saturating_mul(row)
-        && container.length("frame-index") == u64::from(frames).saturating_mul(item);
-    if whole { Ok(TextTally { layout, count, frames }) } else { Err(container.damaged()) }
+    let version = reader.byte().map_err(|Damaged| container.damaged())?;
+    let layout = version == TEXT_VERSION && reader.is_empty();
+    let whole = layout
+        && container.length("contents") == u64::from(count).saturating_add(1).saturating_mul(CONTENT)
+        && container.length("frame-index") == u64::from(frames).saturating_mul(FRAMED);
+    if whole { Ok(TextTally { count, frames }) } else { Err(container.damaged()) }
 }
 
 fn spanning_lines(texts: &Texts, io: Io<'_>, content: &Content, first: u32, last: u32) -> Result<Vec<String>, Failure> {
@@ -280,12 +242,12 @@ fn spanning_lines(texts: &Texts, io: Io<'_>, content: &Content, first: u32, last
             if number >= first {
                 lines.push(line.to_owned());
             }
-            number = number.checked_add(1).ok_or_else(|| texts.container.damaged())?;
+            number = number.saturating_add(1);
             if number > last {
                 break;
             }
         }
-        cursor.frame = cursor.frame.checked_add(1).ok_or_else(|| texts.container.damaged())?;
+        cursor.frame = cursor.frame.saturating_add(1);
         cursor.offset = 0;
     }
     Ok(lines)
@@ -320,7 +282,7 @@ fn piece(raw: &str, start: Option<usize>, container: &Container) -> Result<Strin
         }
     }
     let offset = start.unwrap_or(0);
-    let slice = raw.get(offset..).ok_or_else(|| container.damaged())?;
+    let slice = raw.get(offset..).unwrap_or_default();
     Ok(slice.to_owned())
 }
 
@@ -334,7 +296,7 @@ fn frame_at(container: &Container, io: Io<'_>, total: u32, number: u32) -> Resul
     }
     let start = u64::from(number).saturating_mul(FRAMED);
     let bytes = container.read(io, "frame-index", start..start.saturating_add(FRAMED))?;
-    let row = bytes.first_chunk::<24>().ok_or_else(|| container.damaged())?;
+    let row = bytes.first_chunk::<24>().unwrap_or(&[0_u8; 24]);
     let frame = Frame::decoded(row).map_err(|Damaged| container.damaged())?;
     let whole = container.length("frames");
     if (number == 0 && frame.bytes.start != 0) || frame.bytes.end > whole {
@@ -350,13 +312,13 @@ fn quad(low: [u8; 4], high: [u8; 4]) -> u64 {
     u64::from(u32::from_le_bytes(low)) | (u64::from(u32::from_le_bytes(high)) << 32)
 }
 
-fn mark(reader: &mut Reader<'_>, layout: TextLayout) -> Result<Mark, Damaged> {
+fn mark(reader: &mut Reader<'_>) -> Result<Mark, Damaged> {
     let kind = Kind::of(reader.byte()?).ok_or(Damaged)?;
     let first_line = reader.small()?;
     let last_line = reader.small()?;
     let title = reader.text()?.to_owned();
-    let place = if matches!(layout, TextLayout::Placed | TextLayout::Marked) { place::read(reader)? } else { None };
-    let marked = if matches!(layout, TextLayout::Marked) { marked_of(reader)? } else { false };
+    let place = place::read(reader)?;
+    let marked = marked_of(reader)?;
     Ok(Mark { block: Block { kind, first_line, last_line, place, marked }, title })
 }
 

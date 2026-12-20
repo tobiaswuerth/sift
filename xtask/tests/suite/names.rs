@@ -1,4 +1,4 @@
-use xtask::names::{self, UNUSED};
+use xtask::names::{self, REFUSED, UNUSED};
 use xtask::sources::Source;
 
 use crate::{parsed_faults, source};
@@ -9,6 +9,10 @@ fn dead(sources: &[Source]) -> Vec<String> {
 
 fn unused(path: &str, line: usize, name: &str) -> String {
     format!("{path}:{line}: {name} {UNUSED}")
+}
+
+fn refused(path: &str, line: usize, name: &str) -> String {
+    format!("{path}:{line}: {name} {REFUSED}")
 }
 
 #[test]
@@ -86,4 +90,37 @@ fn a_reexport_is_no_use_but_a_method_call_a_trait_impl_method_and_a_name_capture
     let sources =
         [source(lib, &text), source("crates/one/src/user.rs", "fn caller(file: File) { file.read(); said(); }")];
     assert_eq!(dead(&sources), [unused(lib, 2, "exported")]);
+}
+
+#[test]
+fn names_holding_legacy_or_oldest_are_refused_in_product_code() {
+    let lib = "crates/one/src/lib.rs";
+    let text = [
+        "fn legacy_read() {}",
+        "struct OldestThing;",
+        "fn work() { let oldest = 1; let legacy_row = oldest; }",
+        "fn older() {}",
+    ]
+    .join("\n");
+    let sources = [
+        source(lib, &text),
+        source("crates/one/tests/suite/main.rs", "fn legacy_test() {}\n"),
+        source("crates/testkit/src/lib.rs", "fn legacy_helper() {}\n"),
+        source("xtask/src/lib.rs", "fn legacy_gate() {}\n"),
+    ];
+    assert_eq!(
+        dead(&sources),
+        [
+            refused(lib, 1, "legacy_read"),
+            refused(lib, 2, "OldestThing"),
+            refused(lib, 3, "legacy_row"),
+            refused(lib, 3, "oldest"),
+        ]
+    );
+}
+
+#[test]
+fn a_name_that_only_holds_old_is_not_refused() {
+    let sources = [source("crates/one/src/lib.rs", "fn older() { let golden = 1; let _ = golden; }")];
+    assert_eq!(dead(&sources), Vec::<String>::new());
 }

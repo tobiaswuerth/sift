@@ -16,7 +16,6 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "http-body-util", users: &["sift-serve"] },
     Approved { name: "hyper", users: &["sift-serve"] },
     Approved { name: "hyper-util", users: &["sift-serve"] },
-    Approved { name: "lz4_flex", users: &["sift-index"] },
     Approved { name: "mimalloc", users: &["sift-cli"] },
     Approved { name: "mzstd", users: &["sift-index"] },
     Approved { name: "proc-macro2", users: &["xtask"] },

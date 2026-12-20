@@ -210,7 +210,7 @@ fn prepare(asked: &Asked<'_>, queries: &[Arc<Query>], placements: &mut Vec<PartP
             let (filter, survey, deadline) = (asked.filter.clone(), Arc::clone(&asked.survey), asked.deadline);
             loading.push(Box::new(move || {
                 let io = collection.io(deadline);
-                let failed = filter.as_deref().map(|filter| failing(io, &opened.opened, filter, survey.as_ref()));
+                let failed = filter.as_deref().map(|filter| failing(io, &opened.opened, filter));
                 shared
                     .iter()
                     .map(|query| lists(io, &opened, query.as_ref(), failed.as_ref(), survey.as_ref()))

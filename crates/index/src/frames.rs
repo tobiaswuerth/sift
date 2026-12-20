@@ -1,6 +1,6 @@
 use mzstd::decompressor::{FrameHeaderInfo, FrameKind};
 use mzstd::{Compressor, DecodeLimits, DecoderConfig, Decompressor, EncoderConfig, FrameFormat, FrameMode, Level};
-use sift_core::num::{far, wide};
+use sift_core::num::wide;
 use sift_core::wire::Damaged;
 use sift_store::failure::Failure;
 
@@ -42,14 +42,6 @@ pub fn restored(bytes: &[u8], raw: u64) -> Result<Vec<u8>, Damaged> {
     let config = DecoderConfig::default().with_frame_mode(FrameMode::Single).with_limits(limits);
     let decoded = Decompressor::new(config).decompress(bytes).map_err(broken)?;
     if wide(decoded.len()) == raw { Ok(decoded) } else { Err(Damaged) }
-}
-
-pub fn legacy_restored(bytes: &[u8], raw: u64) -> Result<Vec<u8>, Damaged> {
-    if raw > MOST_FRAME {
-        return Err(Damaged);
-    }
-    let restored = lz4_flex::block::decompress(bytes, far(raw)).map_err(broken)?;
-    if restored.len() == far(raw) { Ok(restored) } else { Err(Damaged) }
 }
 
 fn broken<T>(_fault: T) -> Damaged {

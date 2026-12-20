@@ -111,8 +111,8 @@ impl Vectors {
 
     pub fn bits(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<u8>, Failure> {
         let stride = wide(self.stride());
-        let start = u64::from(rows.start).checked_mul(stride).ok_or_else(|| self.container.damaged())?;
-        let end = u64::from(rows.end).checked_mul(stride).ok_or_else(|| self.container.damaged())?;
+        let start = u64::from(rows.start).saturating_mul(stride);
+        let end = u64::from(rows.end).saturating_mul(stride);
         self.container.read(io, "bits", start..end)
     }
 

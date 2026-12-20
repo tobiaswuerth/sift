@@ -173,10 +173,6 @@ impl Words {
         read_list(self, io, term, None)
     }
 
-    pub fn listed_counted(&self, io: Io<'_>, term: &Term, survey: &Survey) -> Result<List, Failure> {
-        read_list(self, io, term, Some(survey))
-    }
-
     pub fn bounds(&self, io: Io<'_>, term: &str, survey: &Survey) -> Result<Option<List>, Failure> {
         let Some(found) = found(self, io, term)? else { return Ok(None) };
         let heads = self.container.read(io, "heads", found.heads.clone())?;

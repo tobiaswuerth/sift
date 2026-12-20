@@ -5,15 +5,9 @@ use std::time::Duration;
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::time::Deadline;
-use sift_core::wire::{Reader, Writer};
 use sift_search::answer::{Learned, Lines, Refusal, Request};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
-use sift_store::container::{Container, Packed, Tagged, packed};
-use sift_store::failure::Failure;
-use sift_store::files::Files;
-use sift_store::manifest::{FORMAT, PRIOR, text_name};
-use sift_store::publish::publish;
 use sift_testkit::converter::{Converter, ConverterFake, Piece, script};
 use sift_testkit::golden::assert_golden;
 use sift_testkit::kit::Kit;
@@ -21,8 +15,6 @@ use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const TEXT_TAGS: [&str; 9] =
-    ["counts", "contents", "frame-index", "frames", "marks", "fields", "by-hash", "hash-heads", "hash-sieve"];
 const MOST_ADDRESS: u64 = 14;
 
 fn text_piece(kind: Kind, text: &str, place: Option<Place>) -> Piece {
@@ -231,123 +223,6 @@ fn hostile_addresses_are_read_or_refused() -> Tested {
             Err(refusal) => assert_ne!(refusal.to_string().as_str(), "", "case {case}: {pointer:?}"),
         }
     }
-    Ok(())
-}
-
-fn unplaced_marks(bytes: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let mut from = Reader::new(bytes);
-    let mut to = Writer::default();
-    while !from.is_empty() {
-        let kind = from.byte()?;
-        let first = from.number()?;
-        let last = from.number()?;
-        let title = from.text()?.to_owned();
-        match from.byte()? {
-            0 => {}
-            1 | 2 => {
-                from.number()?;
-            }
-            3 => {
-                from.text()?;
-            }
-            _ => return Err("a mark holds an unknown place".into()),
-        }
-        from.byte()?;
-        to.byte(kind);
-        to.number(first);
-        to.number(last);
-        to.text(&title);
-    }
-    Ok(to.finish())
-}
-
-fn set_marks(contents: &mut [u8], row: u32, offset: u64) -> Result<(), Box<dyn std::error::Error>> {
-    let index = usize::try_from(row)?;
-    let from = index.saturating_mul(60);
-    let to = index.saturating_add(1).saturating_mul(60);
-    let bytes = contents.get_mut(from..to).ok_or("content row")?;
-    bytes.get_mut(44..52).ok_or("marks offset")?.copy_from_slice(&offset.to_le_bytes());
-    Ok(())
-}
-
-fn old_text(kit: &Kit, id: u64) -> Result<(Packed, std::path::PathBuf), Box<dyn std::error::Error>> {
-    let io = kit.collection.patient();
-    let path = kit.collection.folder().join(text_name(id));
-    let container = Container::open(io, &path)?;
-    let texts = sift_index::texts::Texts::open(io, &path)?;
-    let count = texts.hashes().count();
-    let sections: Vec<(String, Vec<u8>)> = TEXT_TAGS
-        .iter()
-        .map(|tag| Ok(((*tag).to_owned(), container.whole(io, tag)?)))
-        .collect::<Result<_, Failure>>()?;
-    let find = |tag: &str| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-        Ok(sections.iter().find(|(name, _)| name == tag).map_or_else(Vec::new, |(_, bytes)| bytes.clone()))
-    };
-    let before = find("marks")?;
-    let mut contents = find("contents")?;
-    let mut marks = Vec::new();
-    for number in 0..count {
-        let content = texts.content(io, number)?.ok_or("content")?;
-        let from = usize::try_from(content.marks.start)?;
-        let to = usize::try_from(content.marks.end)?;
-        let slice = before.get(from..to).ok_or("marks range")?;
-        let offset = u64::try_from(marks.len())?;
-        marks.extend(unplaced_marks(slice)?);
-        set_marks(&mut contents, number, offset)?;
-    }
-    let end = u64::try_from(marks.len())?;
-    set_marks(&mut contents, count, end)?;
-    let sections: Vec<(String, Vec<u8>)> = sections
-        .into_iter()
-        .map(|(tag, mut bytes)| {
-            if tag == "counts" {
-                bytes.last_mut().into_iter().for_each(|last| *last = 2);
-            }
-            if tag == "marks" {
-                bytes.clone_from(&marks);
-            }
-            if tag == "contents" {
-                bytes.clone_from(&contents);
-            }
-            (tag, bytes)
-        })
-        .collect();
-    let borrowed: Vec<Tagged<'_>> =
-        sections.iter().map(|(tag, bytes)| Tagged { tag: tag.as_str(), bytes: bytes.as_slice() }).collect();
-    Ok((packed(&borrowed), path))
-}
-
-#[test]
-fn a_store_of_the_format_before_opens_and_answers_without_places() -> Tested {
-    let kit = Kit::new()?;
-    kit.tree.put("old.md", "# Old\n\nzebra old");
-    kit.sync()?;
-    let segment = kit.collection.snapshot().manifest().segments.first().ok_or("segment")?.clone();
-    let (old, path) = old_text(&kit, segment.id)?;
-    Files::remove(kit.files.as_ref(), &path)?;
-    kit.files.write(&path, &old.bytes)?;
-    let mut manifest = kit.collection.snapshot().manifest().clone();
-    manifest.number = manifest.number.saturating_add(1);
-    manifest.format = PRIOR;
-    if let Some(held) = manifest.segments.iter_mut().find(|held| held.id == segment.id) {
-        held.text = old.imprint;
-    }
-    publish(kit.files.as_ref(), kit.collection.folder(), &manifest)?;
-    let files = Arc::clone(&kit.files);
-    let reopened = kit.again(&files)?;
-    assert_eq!(reopened.collection.snapshot().manifest().format, PRIOR);
-    assert_eq!(reopened.found("zebra")?, ["kit/old.md:1-3"]);
-    let hit = reopened.search("zebra", 4_000)?.hits.first().cloned().ok_or("hit")?;
-    assert_eq!(hit.under, "Old");
-    assert_eq!(shown_lines(&reopened, "kit/old.md", &View::Outline)?, ["1-3 # Old"]);
-    let missing = reopened.read("kit/old.md#p1", 4_000).err();
-    assert_eq!(
-        missing,
-        Some(Refusal::Place { pointer: "kit/old.md#p1".to_owned(), available: "no places".to_owned() })
-    );
-    reopened.tree.put("new.md", "# New\n\nzebra new");
-    reopened.sync()?;
-    assert_eq!(reopened.collection.snapshot().manifest().format, FORMAT);
     Ok(())
 }
 

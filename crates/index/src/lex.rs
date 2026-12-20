@@ -257,6 +257,11 @@ impl<'a> LexWriter<'a> {
             columns.heads.pour(&mut self.packer, self.deadline)?;
             self.packer.section("columns")?;
             self.packer.write(&columns.directory)?;
+        } else {
+            let mut directory = Writer::default();
+            directory.number(0);
+            self.packer.section("columns")?;
+            self.packer.write(&directory.finish())?;
         }
         for (tag, bytes) in [("term-heads", self.heading.finish()), ("row-heads", self.firsts.finish())] {
             self.packer.section(tag)?;

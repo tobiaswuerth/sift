@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use sift_core::fields::{FieldValue, MARK, date_like, number_like, prefix};
+use sift_core::fields::FieldValue;
 use sift_core::filter::Filter;
 use sift_core::time::Deadline;
 use sift_core::words::folded;
@@ -26,19 +26,9 @@ pub struct Field {
 pub fn fields(io: Io<'_>, snapshot: &Snapshot) -> Result<Vec<Field>, Failure> {
     let mut found = Counts::new();
     let mut kinds: BTreeMap<String, String> = BTreeMap::new();
-    let mark = MARK.to_string();
     for part in snapshot.parts() {
         let columns = part.opened.rows.columns();
-        let names = columns.names();
-        if names.is_empty() {
-            let started = part.opened.words.starting(io, &mark, &mut |term| {
-                count_term(&mut found, &mut kinds, &term.text, term.held);
-                true
-            });
-            started?;
-            continue;
-        }
-        for name in names {
+        for name in columns.names() {
             let kind = columns.kind_name(&name).unwrap_or("text").to_owned();
             merge_kind(&mut kinds, &name, &kind);
             columns.each_value(io, &name, &mut |value| {
@@ -54,19 +44,6 @@ fn merge_kind(kinds: &mut BTreeMap<String, String>, name: &str, kind: &str) {
     if held.as_str() != kind {
         "text".clone_into(held);
     }
-}
-
-fn count_term(found: &mut Counts, kinds: &mut BTreeMap<String, String>, text: &str, held: u32) {
-    let Some((key, value)) = text.strip_prefix(MARK).and_then(|pair| pair.split_once('=')) else { return };
-    count_value(found, key, value, held);
-    let kind = if number_like(value) {
-        "number"
-    } else if date_like(value) {
-        "date"
-    } else {
-        "text"
-    };
-    merge_kind(kinds, key, kind);
 }
 
 fn count_value(found: &mut Counts, key: &str, value: &str, held: u32) {
@@ -87,23 +64,10 @@ fn described(name: String, values: &HashMap<String, u64>, kinds: &BTreeMap<Strin
 }
 
 pub fn holds(io: Io<'_>, snapshot: &Snapshot, key: &str) -> Result<bool, Failure> {
-    let wanted = prefix(key);
+    let _ = io;
     let name = folded(key.trim());
     for part in snapshot.parts() {
-        let columns = part.opened.rows.columns();
-        if let Some(held) = columns.holds(&name) {
-            if held {
-                return Ok(true);
-            }
-            continue;
-        }
-        let mut held = false;
-        let started = part.opened.words.starting(io, &wanted, &mut |_| {
-            held = true;
-            false
-        });
-        started?;
-        if held {
+        if part.opened.rows.columns().holds(&name) == Some(true) {
             return Ok(true);
         }
     }

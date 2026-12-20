@@ -2,10 +2,10 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 use sift_core::fields::FieldValue;
-use sift_core::hash::ContentHash;
+use sift_core::hash::{ContentHash, checksum};
 use sift_core::markup::{markdown, plain};
 use sift_core::passages::Policy;
-use sift_core::place::{self, Place};
+use sift_core::place::Place;
 use sift_core::text::{Block, Kind};
 use sift_core::wire::Writer;
 use sift_index::rows::Span;
@@ -114,7 +114,7 @@ fn a_text_file_whose_lists_do_not_hold_is_damaged() -> Tested {
     let mut old_version = Writer::default();
     old_version.number(3);
     old_version.number(2);
-    old_version.byte(1);
+    old_version.byte(3);
     let replaced = |tag: &str, bytes: Vec<u8>| -> Vec<(String, Vec<u8>)> {
         sound
             .iter()
@@ -124,7 +124,7 @@ fn a_text_file_whose_lists_do_not_hold_is_damaged() -> Tested {
     let cases = [
         ("counts", replaced("counts", vec![1])),
         ("more contents than counted", replaced("counts", counted.finish())),
-        ("old version counts", replaced("counts", old_version.finish())),
+        ("older layout counts", replaced("counts", old_version.finish())),
         ("stray content", replaced("contents", vec![0; 3])),
         ("stray frame", replaced("frame-index", vec![0])),
         ("missing contents", sound.iter().filter(|(tag, _)| tag != "contents").cloned().collect()),
@@ -144,7 +144,7 @@ fn fitted(mut bytes: Vec<u8>, length: usize) -> Vec<u8> {
 }
 
 #[test]
-fn marks_keep_whether_a_model_read_them_and_an_older_marks_version_is_unmarked() -> Tested {
+fn marks_keep_whether_a_model_read_them_and_their_place() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;
     let id = collection.fresh();
@@ -154,7 +154,6 @@ fn marks_keep_whether_a_model_read_them_and_an_older_marks_version_is_unmarked()
         Block { kind: Kind::Paragraph, first_line: 5, last_line: 5, place: None, marked: true },
     ]);
     built(&collection, id, vec![drafted(ContentHash::of(b"marked"), converted, &[], Policy::STANDARD)])?;
-    let path = text_path(id).to_string_lossy().into_owned();
     let texts = rig.texts(id)?;
     let io = rig.io();
     let content = texts.content(io, 0)?.ok_or("content")?;
@@ -162,38 +161,38 @@ fn marks_keep_whether_a_model_read_them_and_an_older_marks_version_is_unmarked()
     let kept: Vec<(bool, Option<Place>)> =
         marks.iter().map(|mark| (mark.block.marked, mark.block.place.clone())).collect();
     assert_eq!(kept, [(true, Some(Place::Page(1))), (false, Some(Place::Page(2))), (true, None)]);
+    Ok(())
+}
+
+#[test]
+fn an_older_marks_version_is_refused_as_damaged() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let id = collection.fresh();
+    let converted = plain("# Top\n\nfirst").blocked(vec![
+        Block { kind: Kind::Heading(1), first_line: 1, last_line: 1, place: Some(Place::Page(1)), marked: true },
+        Block { kind: Kind::Paragraph, first_line: 3, last_line: 3, place: None, marked: false },
+    ]);
+    built(&collection, id, vec![drafted(ContentHash::of(b"marked"), converted, &[], Policy::STANDARD)])?;
+    let path = text_path(id).to_string_lossy().into_owned();
     let sound = rig.sections(&path, &crate::rig::TEXT_TAGS)?;
-    let mut old_marks = Writer::default();
-    for mark in &marks {
-        old_marks.byte(mark.block.kind.tag());
-        old_marks.number(u64::from(mark.block.first_line));
-        old_marks.number(u64::from(mark.block.last_line));
-        old_marks.text(&mark.title);
-        place::write(&mut old_marks, mark.block.place.as_ref());
+    for version in [1_u8, 2, 3] {
+        let replaced: Vec<(String, Vec<u8>)> = sound
+            .iter()
+            .map(|(tag, held)| {
+                let mut bytes = held.clone();
+                if tag == "counts"
+                    && let Some(last) = bytes.last_mut()
+                {
+                    *last = version;
+                }
+                (tag.clone(), bytes)
+            })
+            .collect();
+        let broken = format!("version-{version}.text");
+        rig.written(&broken, &replaced)?;
+        assert_eq!(Texts::open(rig.io(), Path::new(&broken)).err(), Some(Failure::Damaged(broken.into())));
     }
-    let old_marks = old_marks.finish();
-    let old_len = u64::try_from(old_marks.len())?;
-    let mut contents = sound.iter().find(|(tag, _)| tag == "contents").map_or_else(Vec::new, |(_, held)| held.clone());
-    contents.get_mut(60 + 44..60 + 52).ok_or("sentinel marks offset")?.copy_from_slice(&old_len.to_le_bytes());
-    let replaced: Vec<(String, Vec<u8>)> = sound
-        .into_iter()
-        .map(|(tag, mut held)| {
-            match tag.as_str() {
-                "counts" => held.last_mut().into_iter().for_each(|last| *last = 3),
-                "marks" => held = old_marks.clone(),
-                "contents" => held = contents.clone(),
-                _ => {}
-            }
-            (tag, held)
-        })
-        .collect();
-    rig.written("old-marks.text", &replaced)?;
-    let opened = Texts::open(io, Path::new("old-marks.text"))?;
-    let old_content = opened.content(io, 0)?.ok_or("old content")?;
-    let old = opened.marks(io, &old_content)?;
-    let old_kept: Vec<(bool, Option<Place>)> =
-        old.iter().map(|mark| (mark.block.marked, mark.block.place.clone())).collect();
-    assert_eq!(old_kept, [(false, Some(Place::Page(1))), (false, Some(Place::Page(2))), (false, None)]);
     Ok(())
 }
 
@@ -242,6 +241,46 @@ fn a_text_file_whose_frames_or_marks_do_not_decode_is_damaged_when_read() -> Tes
             .and_then(|_| texts.marks(rig.io(), &content))
             .and_then(|_| texts.fields(rig.io(), &content));
         assert_eq!(read.err(), Some(Failure::Damaged(PathBuf::from(&broken))), "{case}");
+    }
+    Ok(())
+}
+
+#[test]
+fn frames_whose_checksum_holds_but_zstd_or_utf8_does_not_are_damaged() -> Tested {
+    let rig = Rig::new();
+    let collection = rig.collection()?;
+    let id = collection.fresh();
+    built(&collection, id, vec![drafted(ContentHash::of(b"a"), plain("first second"), &[], Policy::STANDARD)])?;
+    let path = text_path(id).to_string_lossy().into_owned();
+    let sound = rig.sections(&path, &crate::rig::TEXT_TAGS)?;
+    let raw = 2_u32;
+    let cases = [vec![0xff, 0xff], sift_index::frames::squeezed(&[0xff, 0xfe])?];
+    for (index, frame) in cases.into_iter().enumerate() {
+        let mut row = Writer::default();
+        row.long(0);
+        row.raw(&u32::try_from(frame.len())?.to_le_bytes());
+        row.raw(&raw.to_le_bytes());
+        row.long(checksum(&frame));
+        let index_bytes = row.finish();
+        let sections: Vec<(String, Vec<u8>)> = sound
+            .iter()
+            .map(|(name, held)| {
+                let bytes = match name.as_str() {
+                    "frames" => frame.clone(),
+                    "frame-index" => index_bytes.clone(),
+                    _ => held.clone(),
+                };
+                (name.clone(), bytes)
+            })
+            .collect();
+        let broken = format!("frame-damage-{index}.text");
+        rig.written(&broken, &sections)?;
+        let texts = Texts::open(rig.io(), &PathBuf::from(&broken))?;
+        assert_eq!(
+            texts.lines(rig.io(), 0, 1, 1).err(),
+            Some(Failure::Damaged(PathBuf::from(&broken))),
+            "case {index}"
+        );
     }
     Ok(())
 }

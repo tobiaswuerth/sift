@@ -73,9 +73,27 @@ impl Files for Denying {
 }
 
 #[test]
-fn a_failing_word_read_turns_a_fields_request_into_a_store_refusal() -> Tested {
+fn a_filter_past_its_deadline_answers_late_without_the_filter() -> Tested {
     let kit = Kit::new()?;
-    kit.tree.put("a.md", "the gull cries");
+    kit.tree.put("a.md", "---\nyear: 2024\n---\nthe gull cries");
+    kit.sync()?;
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
+    let request = Request {
+        queries: vec!["gull".to_owned()],
+        size: 100_000,
+        filter: Some("author = ann".to_owned()),
+        compact: false,
+        fields: Vec::new(),
+    };
+    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
+    assert_eq!(answer.partial.as_deref(), Some("the deadline passed before the answer was whole"));
+    Ok(())
+}
+
+#[test]
+fn a_failing_column_read_turns_a_fields_request_into_a_store_refusal() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("a.md", "---\nyear: 2024\n---\nthe gull cries");
     kit.sync()?;
     let files = Arc::new(Denying { inner: Arc::clone(&kit.files), lex_reads: Mutex::new(0) });
     let storage: Arc<dyn Files> = Arc::<Denying>::clone(&files);

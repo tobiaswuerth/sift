@@ -11,7 +11,6 @@ mod frames;
 mod hostile;
 mod joining;
 mod lexicon;
-mod legacy;
 mod listing;
 mod merging;
 mod opening;
