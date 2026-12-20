@@ -25,6 +25,9 @@ const JSON: &[&str] = &[
     "crates/model/src/weights.rs",
 ];
 
+pub const STDIO_OWNERS: &[&str] =
+    &["crates/cli/src/", "crates/convert/src/main.rs", "crates/infer/src/main.rs", "crates/infer/src/program.rs"];
+
 pub const BANS: &[Ban] = &[
     Ban { pattern: "assert!", within: "crates/", owners: &[], instead: CHECKED },
     Ban { pattern: "assert_eq!", within: "crates/", owners: &[], instead: CHECKED },
@@ -150,9 +153,13 @@ pub fn scoped(source: &Source, scope: Scope) -> bool {
 }
 
 #[must_use]
+pub fn owned(owners: &[&str], path: &str) -> bool {
+    owners.iter().any(|owner| *owner == path || (owner.ends_with('/') && path.starts_with(owner)))
+}
+
+#[must_use]
 pub fn applies(ban: &Ban, path: &str) -> bool {
-    let owned = ban.owners.iter().any(|owner| *owner == path || (owner.ends_with('/') && path.starts_with(owner)));
-    path.starts_with(ban.within) && !owned
+    path.starts_with(ban.within) && !owned(ban.owners, path)
 }
 
 fn drive(line: &str) -> bool {

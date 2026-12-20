@@ -51,7 +51,7 @@ pub(crate) struct Packed {
     pub(crate) _output: TempDir,
     pub(crate) loaded: Loaded,
     pub(crate) package: Package,
-    pub(crate) runtime: Runtime,
+    pub(crate) runtime: &'static Runtime,
 }
 
 fn opened(folder: &Path) -> Result<Published, Box<dyn Error>> {
@@ -69,12 +69,11 @@ pub(crate) fn model(kind: TinyModel, pooled: Pooled) -> Result<(TempDir, Package
 
 pub(crate) fn load(folder: &Path) -> Result<(Package, Loaded), Box<dyn Error>> {
     let published = opened(folder)?;
-    let library = library_path()?;
+    let runtime = sift_testkit::runtime::shared()?;
     let output = folder.join("packed");
-    let result = sift_infer::pack::pack(folder, &output, published.recipe.width, &library)?;
+    let result = sift_infer::pack::pack(folder, &output, published.recipe.width, runtime)?;
     let package = packed_open(&result.path)?;
-    let runtime = Runtime::open(&library)?;
-    let loaded = Loaded::load(&package, &runtime, Choice::Cpu)?;
+    let loaded = Loaded::load(&package, runtime, Choice::Cpu)?;
     Ok((package, loaded))
 }
 
@@ -116,12 +115,11 @@ pub(crate) fn packed(kind: TinyModel, pooled: Pooled) -> Result<Packed, Box<dyn 
     let source = tempfile::tempdir()?;
     write(source.path(), kind, pooled)?;
     let published = opened(source.path())?;
-    let library = library_path()?;
+    let runtime = sift_testkit::runtime::shared()?;
     let output = tempfile::tempdir()?;
-    let result = sift_infer::pack::pack(source.path(), output.path(), published.recipe.width, &library)?;
+    let result = sift_infer::pack::pack(source.path(), output.path(), published.recipe.width, runtime)?;
     let package = packed_open(&result.path)?;
-    let runtime = Runtime::open(&library)?;
-    let loaded = Loaded::load(&package, &runtime, Choice::Cpu)?;
+    let loaded = Loaded::load(&package, runtime, Choice::Cpu)?;
     Ok(Packed { _source: source, _output: output, loaded, package, runtime })
 }
 
@@ -184,11 +182,11 @@ pub(crate) fn with_edge_halves(folder: &Path) -> Result<(), Box<dyn Error>> {
 }
 
 pub(crate) fn width_refusal(kind: TinyModel, pooled: Pooled, width: u32) -> Result<String, Box<dyn Error>> {
-    let library = library_path()?;
+    let runtime = sift_testkit::runtime::shared()?;
     let folder = tempfile::tempdir()?;
     write(folder.path(), kind, pooled)?;
     let to = tempfile::tempdir()?;
-    match sift_infer::pack::pack(folder.path(), to.path(), width, &library) {
+    match sift_infer::pack::pack(folder.path(), to.path(), width, runtime) {
         Ok(_) => Err("the width was accepted".into()),
         Err(fault) => Ok(fault.to_string()),
     }

@@ -127,7 +127,10 @@ crate::ranker::Taste.unwound field Option < String >
 crate::reference mod
 crate::reference::exhaustive fn exhaustive (wanted : & [Wanted] , barred : & RowSet , most : usize) -> Vec < Found >
 crate::runtime mod
+crate::runtime::Unopened struct
 crate::runtime::library fn library () -> Option < PathBuf >
+crate::runtime::open_from fn open_from (library : Option < PathBuf >) -> Result < Runtime , Unopened >
+crate::runtime::shared fn shared () -> Result < & 'static Runtime , Unopened >
 crate::seeded mod
 crate::seeded::Seeded struct
 crate::seeded::Seeded::below fn below (& mut self , bound : u64) -> u64

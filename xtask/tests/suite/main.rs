@@ -15,6 +15,7 @@ mod excused;
 mod expectations;
 mod fixture;
 mod guard;
+mod globals;
 mod hatches;
 mod hazards;
 mod layers;

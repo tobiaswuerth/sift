@@ -8,7 +8,6 @@ use sift_model::package::{Package, Trust};
 use sift_model::reference::{Case, Reference};
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
-use sift_testkit::runtime::library;
 use tempfile::TempDir;
 
 use crate::Tested;
@@ -28,11 +27,8 @@ struct Sample {
     output: Vec<f32>,
 }
 
-fn runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
-    let Some(path) = library() else {
-        return Err("ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`".into());
-    };
-    Ok(Runtime::open(&path)?)
+fn runtime() -> Result<&'static Runtime, Box<dyn std::error::Error>> {
+    Ok(sift_testkit::runtime::shared()?)
 }
 
 fn apart(found: &[f32], wanted: &[f32]) -> f32 {
@@ -154,11 +150,9 @@ fn refusal(result: Result<Session, Breakdown>) -> Result<String, Box<dyn std::er
 
 #[test]
 fn the_pinned_runtime_opens_from_the_path_the_gate_names() -> Tested {
-    let Some(path) = library() else {
-        return Err("ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`".into());
-    };
-    let opened = Runtime::open(&path).map(|_| "opened").map_err(|breakdown| breakdown.to_string());
-    assert_eq!(opened, Ok("opened"));
+    let fixture = embedding()?;
+    let opened = runtime()?.session(&fixture.package, Choice::Cpu).map(|_| "opened");
+    assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), Ok("opened"));
     Ok(())
 }
 

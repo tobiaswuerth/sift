@@ -1,14 +1,14 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
-use sift_infer::session::{Choice, Runtime};
+use sift_infer::session::Choice;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel, write};
 
 use crate::Tested;
 use crate::common::{
-    EMBEDDERS, GOLDEN_NEAR, MISSING, POOLINGS, RANK_POOLINGS, apart, embedding_rows, library_path, model, packed,
-    packed_open, reencoded, retyped, runtime_folder, stripped, width_refusal, with_edge_halves,
+    EMBEDDERS, GOLDEN_NEAR, MISSING, POOLINGS, RANK_POOLINGS, apart, embedding_rows, model, packed, packed_open,
+    reencoded, retyped, runtime_folder, stripped, width_refusal, with_edge_halves,
 };
 use crate::golden;
 use crate::weights::Half;
@@ -45,12 +45,12 @@ fn the_packed_graph_equals_the_recorded_golden_score_for_the_ranking_model() -> 
 
 #[test]
 fn a_published_folder_with_a_missing_weight_is_refused_with_its_name() -> Tested {
-    let library = library_path()?;
+    let runtime = sift_testkit::runtime::shared()?;
     for case in MISSING {
         let folder = stripped(case.kind, case.pooled, case.tensor)?;
         let to = tempfile::tempdir()?;
         let said =
-            sift_infer::pack::pack(folder.path(), to.path(), case.width, &library).err().map(|fault| fault.to_string());
+            sift_infer::pack::pack(folder.path(), to.path(), case.width, runtime).err().map(|fault| fault.to_string());
         let expected = format!("the weights lack the tensor `{}`", case.tensor);
         assert_eq!(said.as_deref(), Some(expected.as_str()), "{:?}", case.kind);
     }
@@ -84,12 +84,12 @@ fn a_ranker_without_a_classifier_bias_packs_and_matches() -> Tested {
 #[test]
 fn the_same_published_folder_always_gives_the_same_package_hash() -> Tested {
     let (source, package, _loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
-    let library = library_path()?;
+    let runtime = sift_testkit::runtime::shared()?;
     let width = package.formula().width;
     let first_output = tempfile::tempdir()?;
     let second_output = tempfile::tempdir()?;
-    let first = sift_infer::pack::pack(source.path(), first_output.path(), width, &library)?;
-    let second = sift_infer::pack::pack(source.path(), second_output.path(), width, &library)?;
+    let first = sift_infer::pack::pack(source.path(), first_output.path(), width, runtime)?;
+    let second = sift_infer::pack::pack(source.path(), second_output.path(), width, runtime)?;
     let first_name = first.path.file_name().and_then(|name| name.to_str()).ok_or("a name")?.to_owned();
     let second_name = second.path.file_name().and_then(|name| name.to_str()).ok_or("a name")?.to_owned();
     assert_eq!(first_name.len(), 64);
@@ -97,13 +97,7 @@ fn the_same_published_folder_always_gives_the_same_package_hash() -> Tested {
     assert!(first_name.chars().all(|letter| letter.is_ascii_hexdigit()));
     let stored = packed_open(&first.path)?;
     assert_eq!(stored.name().to_string(), first_name);
-    let other = Runtime::open(Path::new("other/onnxruntime.dll")).err().map(|breakdown| breakdown.to_string());
-    let expected = format!(
-        "the runtime library other/onnxruntime.dll cannot be loaded: a runtime library was already loaded from {}",
-        library.display()
-    );
-    assert_eq!(other.as_deref(), Some(expected.as_str()));
-    let again = sift_infer::pack::pack(source.path(), first_output.path(), width, &library)?;
+    let again = sift_infer::pack::pack(source.path(), first_output.path(), width, runtime)?;
     assert_eq!(again.path, first.path);
     Ok(())
 }
@@ -134,9 +128,9 @@ fn a_weight_of_another_kind_is_refused_with_its_name() -> Tested {
     let folder = tempfile::tempdir()?;
     write(folder.path(), TinyModel::ModernBert, Pooled::Mean)?;
     retyped(folder.path(), br#""dtype":"F32""#, br#""dtype":"I32""#)?;
-    let library = library_path()?;
+    let runtime = sift_testkit::runtime::shared()?;
     let to = tempfile::tempdir()?;
-    let said = sift_infer::pack::pack(folder.path(), to.path(), 16, &library).err().map(|fault| fault.to_string());
+    let said = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err().map(|fault| fault.to_string());
     let expected = "the weight `embeddings.norm.weight` is stored as I32, which a 32-bit package cannot hold";
     assert_eq!(said.as_deref(), Some(expected));
     Ok(())
@@ -148,9 +142,9 @@ fn prompts_with_escapes_are_written_into_the_recipe() -> Tested {
     write(folder.path(), TinyModel::ModernBert, Pooled::Mean)?;
     let written = r#"{"prompts":{"query":"say \"hi\" \\ path\r\nline\ttab\u0001","document":""}}"#;
     std::fs::write(folder.path().join("config_sentence_transformers.json"), written)?;
-    let library = library_path()?;
+    let runtime = sift_testkit::runtime::shared()?;
     let to = tempfile::tempdir()?;
-    let result = sift_infer::pack::pack(folder.path(), to.path(), 16, &library)?;
+    let result = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime)?;
     let package = packed_open(&result.path)?;
     assert_eq!(package.formula().query, "say \"hi\" \\ path\r\nline\ttab\u{1}");
     Ok(())
@@ -161,38 +155,30 @@ fn half_edge_values_in_an_unused_row_convert() -> Tested {
     let folder = tempfile::tempdir()?;
     write(folder.path(), TinyModel::Bert, Pooled::Mean)?;
     with_edge_halves(folder.path())?;
-    let library = library_path()?;
+    let runtime = sift_testkit::runtime::shared()?;
     let to = tempfile::tempdir()?;
-    let result = sift_infer::pack::pack(folder.path(), to.path(), 16, &library)?;
+    let result = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime)?;
     let package = packed_open(&result.path)?;
     assert_eq!(package.reference().width(), 16);
     Ok(())
 }
 
 #[test]
-fn folders_and_runtimes_that_cannot_be_used_are_refused() -> Tested {
-    let library = library_path()?;
+fn folders_that_cannot_be_used_are_refused() -> Tested {
+    let runtime = sift_testkit::runtime::shared()?;
     let empty = tempfile::tempdir()?;
     let to = tempfile::tempdir()?;
-    let said = sift_infer::pack::pack(empty.path(), to.path(), 16, &library).err().map(|fault| fault.to_string());
+    let said = sift_infer::pack::pack(empty.path(), to.path(), 16, runtime).err().map(|fault| fault.to_string());
     let Some(said) = said else { return Err("the empty folder was packed".into()) };
     assert!(said.ends_with("config.json is missing"), "{said}");
     let (source, published, _loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
     let weights = source.path().join("model.safetensors");
     std::fs::remove_file(&weights)?;
-    let missing = sift_infer::pack::pack(source.path(), to.path(), published.formula().width, &library)
+    let missing = sift_infer::pack::pack(source.path(), to.path(), published.formula().width, runtime)
         .err()
         .map(|fault| fault.to_string());
     let Some(missing) = missing else { return Err("the weights-free folder was packed".into()) };
     assert!(missing.ends_with("model.safetensors is missing"), "{missing}");
-    let (source_bad, published_bad, _loaded_bad) = model(TinyModel::ModernBert, Pooled::Mean)?;
-    let bad = library_path()?.with_file_name("no-such-runtime.dll");
-    let refused = sift_infer::pack::pack(source_bad.path(), to.path(), published_bad.formula().width, &bad)
-        .err()
-        .map(|fault| fault.to_string());
-    let Some(refused) = refused else { return Err("the bad runtime was used".into()) };
-    let prefix = format!("the runtime library {} cannot be loaded:", bad.display());
-    assert!(refused.starts_with(&prefix), "{refused}");
     Ok(())
 }
 
@@ -209,7 +195,6 @@ fn no_arguments_names_the_package_option_and_the_pack_command() -> Tested {
 
 #[test]
 fn the_pack_command_writes_the_package_and_prints_its_path_and_verdict() -> Tested {
-    let _library = library_path()?;
     let runtime = runtime_folder()?;
     let source = tempfile::tempdir()?;
     write(source.path(), TinyModel::Bert, Pooled::Mean)?;
@@ -263,17 +248,17 @@ fn pack_faults_show_their_reason_and_cause() {
 
 #[test]
 fn extreme_rope_theta_values_convert_without_infinite_or_nan_tables() -> Tested {
-    let library = library_path()?;
+    let runtime = sift_testkit::runtime::shared()?;
     let folder = tempfile::tempdir()?;
     write(folder.path(), TinyModel::Qwen3, Pooled::Last)?;
     let path = folder.path().join("config.json");
     let text = std::fs::read_to_string(&path)?;
     std::fs::write(&path, text.replace("\"rope_theta\": 10000.0", "\"rope_theta\": 1e308"))?;
     let to = tempfile::tempdir()?;
-    let packed = sift_infer::pack::pack(folder.path(), to.path(), 16, &library).map_err(|fault| fault.to_string())?;
+    let packed = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).map_err(|fault| fault.to_string())?;
     assert_eq!(packed.verdict, "passed");
     std::fs::write(&path, text.replace("\"rope_theta\": 10000.0", "\"rope_theta\": -10000.0"))?;
-    let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, &library).err().ok_or("a negative theta")?;
+    let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err().ok_or("a negative theta")?;
     assert_eq!(
         refused.to_string(),
         "the package file `reference.bin` cannot be used, as it holds a value that is not finite: build the package \
@@ -296,4 +281,13 @@ fn a_session_answers_the_golden_vectors_of_the_packed_models() -> Tested {
     let rows = embedding_rows(&mut seeded)?;
     assert_eq!(session.embed(&rows)?.len(), rows.len());
     Ok(())
+}
+
+#[test]
+fn a_session_breakdown_is_shown_as_a_pack_fault() {
+    let fault = sift_infer::pack::PackFault::from(sift_infer::session::Breakdown::Library {
+        path: PathBuf::from("absent-library.so"),
+        cause: "unreadable".to_owned(),
+    });
+    assert_eq!(fault.to_string(), "the runtime library absent-library.so cannot be loaded: unreadable");
 }

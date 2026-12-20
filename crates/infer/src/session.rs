@@ -1,13 +1,11 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use ort::environment::Environment;
 use ort::ep::{CPU, CUDA, TensorRT};
 use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
 use ort::value::TensorRef;
 
-use sift_core::held::locked;
 use sift_core::num::at;
 use sift_model::package::Package;
 
@@ -154,36 +152,17 @@ pub struct Runtime {
     threads: usize,
 }
 
-struct HeldRuntime {
-    library: PathBuf,
-    environment: Environment,
-}
-
-static HELD_RUNTIME: Mutex<Option<HeldRuntime>> = Mutex::new(None);
-
 impl Runtime {
     pub fn open(library: &Path) -> Result<Self, Breakdown> {
-        let mut held = locked(&HELD_RUNTIME);
-        if let Some(open) = held.as_ref() {
-            if open.library != library {
-                let placed = format!("a runtime library was already loaded from {}", open.library.display());
-                return Err(Breakdown::Library { path: library.to_owned(), cause: placed });
-            }
-            let environment = open.environment.clone();
-            return Ok(Self { environment, library: open.library.clone(), threads: DEFAULT_THREADS });
-        }
         let refused = |cause: String| Breakdown::Library { path: library.to_owned(), cause };
         let builder = ort::init_from(library).map_err(|error| refused(error.to_string()))?;
         let environment = builder.with_name(ENVIRONMENT).build().map_err(fault)?;
-        let kept = environment.clone();
-        *held = Some(HeldRuntime { library: library.to_owned(), environment });
-        Ok(Self { environment: kept, library: library.to_owned(), threads: DEFAULT_THREADS })
+        Ok(Self { environment, library: library.to_owned(), threads: DEFAULT_THREADS })
     }
 
     #[must_use]
-    pub const fn staffed(mut self, threads: usize) -> Self {
-        self.threads = threads;
-        self
+    pub fn staffed(&self, threads: usize) -> Self {
+        Self { environment: self.environment.clone(), library: self.library.clone(), threads }
     }
 
     pub fn session(&self, package: &Package, device: Choice) -> Result<Session, Breakdown> {

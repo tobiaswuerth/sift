@@ -11,6 +11,7 @@ pub mod allowed;
 pub mod audits;
 pub mod bounds;
 pub mod hazards;
+pub mod globals;
 pub mod lookups;
 pub mod api;
 pub mod seal;

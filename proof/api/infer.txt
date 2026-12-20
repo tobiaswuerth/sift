@@ -9,7 +9,7 @@ crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Break
 crate::pack::PackedPackage struct
 crate::pack::PackedPackage.path field PathBuf
 crate::pack::PackedPackage.verdict field String
-crate::pack::pack fn pack (from : & Path , to : & Path , width : u32 , library : & Path) -> Result < PackedPackage , PackFault >
+crate::pack::pack fn pack (from : & Path , to : & Path , width : u32 , runtime : & Runtime) -> Result < PackedPackage , PackFault >
 crate::serve mod
 crate::serve::QUEUED const usize
 crate::serve::REPORT_QUEUE const usize
@@ -29,7 +29,7 @@ crate::session::Rejection.failure field Breakdown
 crate::session::Runtime struct
 crate::session::Runtime::open fn open (library : & Path) -> Result < Self , Breakdown >
 crate::session::Runtime::session fn session (& self , package : & Package , device : Choice) -> Result < Session , Breakdown >
-crate::session::Runtime::staffed const fn staffed (mut self , threads : usize) -> Self
+crate::session::Runtime::staffed fn staffed (& self , threads : usize) -> Self
 crate::session::Session struct
 crate::session::Session::course const fn course (& self) -> Course
 crate::session::Session::embed fn embed (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < Vec < f32 > > , Breakdown >
