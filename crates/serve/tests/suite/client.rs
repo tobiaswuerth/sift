@@ -134,7 +134,9 @@ fn an_engine_that_never_opens_its_door_is_given_up_on_after_the_reach() -> Teste
     let idle = Caller::new(rig.home.clone(), Arc::new(|_: &Home| Ok(())));
     let folder = rig.home.folder.display();
     let said = format!("the engine of {folder} did not open its door: run `sift serve` to see why");
+    let started = rig.home.clock.now();
     assert_eq!(idle.call(&Call::Status), Err(Fault::Unreachable(said)));
+    assert_eq!(rig.home.clock.now().since(started), Duration::from_secs(20));
     Ok(())
 }
 

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use serde_json::{Value, json};
 use sift_core::fields::FieldValue;
 use sift_engine::call::Call;
 use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, SyncPhase, Synced};
@@ -9,7 +10,7 @@ use sift_serve::wire::printed::shown;
 use sift_sync::report::Skipped;
 
 use crate::far::{path_of, read_call, searching, sync_call, through};
-use crate::rig::Tested;
+use crate::rig::{Hosted, Tested};
 
 fn field(name: &str, value: &str) -> FieldValue {
     FieldValue { name: name.to_owned(), value: value.to_owned() }
@@ -158,6 +159,45 @@ fn every_kind_of_reply_survives_the_trip_through_its_json() -> Tested {
     let loading = Status { model: ModelStatus::Loading, ranker: ModelStatus::Unset, door: None, ..status() };
     assert_round(&Call::Status, &Reply::Status(Box::new(loading)))?;
     assert_round(&Call::Stop, &Reply::Stopping)
+}
+
+#[test]
+fn an_answer_omits_the_default_halves_of_its_omitted_block() -> Tested {
+    let listed = Answer { left_out: vec!["docs/b.md".to_owned()], more: 0, ..Answer::default() };
+    let size_only = serde_json::from_str::<Value>(&shown(&Reply::Answer(listed)))?;
+    assert_eq!(size_only.pointer("/omitted"), Some(&json!({ "size": ["docs/b.md"] })));
+    let more = Answer { left_out: Vec::new(), more: 3, ..Answer::default() };
+    let more_only = serde_json::from_str::<Value>(&shown(&Reply::Answer(more)))?;
+    assert_eq!(more_only.pointer("/omitted"), Some(&json!({ "more": 3 })));
+    let neither = serde_json::from_str::<Value>(&shown(&Reply::Answer(Answer::default())))?;
+    assert_eq!(neither.pointer("/omitted"), None);
+    Ok(())
+}
+
+#[test]
+fn a_sync_report_with_no_failures_omits_the_count_and_the_skipped_list() -> Tested {
+    let quiet = Synced { failures: 0, failed: vec![skipped("a.bin")], ..synced(SyncPhase::Done, None) };
+    let printed = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![quiet])))?;
+    assert_eq!(printed.pointer("/synced/0/failures"), None);
+    assert_eq!(printed.pointer("/synced/0/failed"), None);
+    let hosted = Hosted::new()?;
+    let (status, body) = hosted.value("/v1/sync", "{\"collections\": [\"alpha\"]}")?;
+    assert_eq!(status, 200);
+    assert_eq!(body.pointer("/synced/0/failures"), None);
+    assert_eq!(body.pointer("/synced/0/failed"), None);
+    Ok(())
+}
+
+#[test]
+fn a_sync_report_with_failures_keeps_the_count_and_the_skipped_list() -> Tested {
+    let failed = Synced { failures: 2, failed: vec![skipped("a.bin")], ..synced(SyncPhase::Done, None) };
+    let printed = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![failed])))?;
+    assert_eq!(printed.pointer("/synced/0/failures"), Some(&json!(2)));
+    assert_eq!(
+        printed.pointer("/synced/0/failed"),
+        Some(&json!([{ "path": "a.bin", "reason": "the file is not text" }]))
+    );
+    Ok(())
 }
 
 #[test]

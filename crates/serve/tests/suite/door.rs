@@ -45,6 +45,27 @@ fn a_missing_or_wrong_token_is_answered_401_before_the_path_is_looked_at() -> Te
 }
 
 #[test]
+fn a_same_length_token_that_differs_in_one_or_two_places_is_refused() -> Tested {
+    let hosted = Hosted::new()?;
+    let token = hosted.token.as_bytes();
+    let first = *token.first().ok_or("the token is empty")?;
+    let mut replaced = token.to_vec();
+    let Some(held) = replaced.first_mut() else { return Err("the token is empty".into()) };
+    *held = if first == b'0' { b'1' } else { b'0' };
+    let mut swapped = token.to_vec();
+    let other = token.iter().position(|value| *value != first).ok_or("the token has one byte")?;
+    swapped.swap(0, other);
+    for wrong in [replaced, swapped] {
+        let wrong = String::from_utf8(wrong)?;
+        assert_ne!(wrong, hosted.token);
+        let answered = request(&hosted.address, "/v1/status", Some(&wrong), "{}")?;
+        assert_eq!(answered.status, 401, "{wrong}");
+        assert_eq!(at(&json(&answered.body)?, "/error"), MISSING_TOKEN);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_path_outside_v1_is_404_naming_the_calls() -> Tested {
     let hosted = Hosted::new()?;
     for path in ["/", "/v1", "/status", "/v2/status", "/V1/status"] {

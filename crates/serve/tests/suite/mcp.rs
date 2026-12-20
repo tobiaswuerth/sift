@@ -150,6 +150,46 @@ fn the_tool_schemas_offer_where_outline_and_find() -> Tested {
     Ok(())
 }
 
+fn property(tools: &[Value], tool: &str, key: &str) -> Result<Value, String> {
+    let found = tools.iter().find(|one| at(one, "/name") == tool);
+    found
+        .and_then(|one| one.pointer("/inputSchema/properties"))
+        .and_then(|properties| properties.get(key))
+        .cloned()
+        .ok_or_else(|| format!("no property {key} of {tool}"))
+}
+
+#[test]
+fn the_tool_schemas_give_the_shape_of_queries_pointers_and_size() -> Tested {
+    let messages = session(&[message(1, "tools/list", &Value::Null)])?;
+    let tools = reply(&messages, 1)?.pointer("/result/tools").and_then(Value::as_array).ok_or("a tools list")?;
+    let several = json!({ "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 20 });
+    let query = json!({
+        "anyOf": [{ "type": "string" }, several],
+        "description": "words or a question; a list for several phrasings"
+    });
+    let pointers = json!({
+        "anyOf": [{ "type": "string" }, several],
+        "description": "pointers from hits, as collection/path:first-last"
+    });
+    let size = json!({
+        "type": "integer", "minimum": 0, "maximum": 1_000_000,
+        "description": "the most characters the answer holds (default 4000)"
+    });
+    assert_eq!(property(tools, "search", "query")?, query);
+    assert_eq!(property(tools, "read", "pointers")?, pointers);
+    assert_eq!(property(tools, "search", "size")?, size);
+    assert_eq!(property(tools, "read", "size")?, size);
+    let required = |tool: &str| -> Option<Value> {
+        tools.iter().find(|one| at(one, "/name") == tool).and_then(|one| one.pointer("/inputSchema/required")).cloned()
+    };
+    assert_eq!(required("search"), Some(json!(["query"])));
+    assert_eq!(required("read"), Some(json!(["pointers"])));
+    assert_eq!(required("collections"), None);
+    assert_eq!(required("sync"), None);
+    Ok(())
+}
+
 #[test]
 fn every_tool_can_be_called_and_answers_with_json_text() -> Tested {
     let held = held()?;

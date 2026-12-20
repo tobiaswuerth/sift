@@ -219,6 +219,32 @@ pub const EXCUSED: &[Excused] = &[
                  leaves them open until the short-lived command exits, and no test through the public \
                  interface reads the process's handle table",
     },
+    Excused {
+        package: "crates/serve",
+        key: "src/http/door.rs Listening::close",
+        hash: "9668e0040323175c97c4ed4633a76fc8",
+        mutant: "replace Listening::close with ()",
+        reason: "Host is the only owner of Listening; with close emptied both Host::drop and the field's \
+                 Drop call the emptied close and then the runtime field drops, aborting its tasks and \
+                 closing the listener, which is all a test can observe; only draining in-flight requests \
+                 before shutdown differs, which no deterministic test through the public interface reads",
+    },
+    Excused {
+        package: "crates/serve",
+        key: "src/wire/texts.rs TextList::visit_unit",
+        hash: "16babc3651da8f35f147af9102411c95",
+        mutant: "replace <impl Visitor<'de> for TextList>::visit_unit -> Result<Self::Value, E> with Ok(Default::default())",
+        reason: "the value type is Vec<String> whose Default::default() is Vec::new(), so the mutant \
+                 returns the same empty list when a null is read as a text list",
+    },
+    Excused {
+        package: "crates/serve",
+        key: "src/http/door.rs Listening::drop",
+        hash: "69742cb6eaf9dfb81eb23e1b1b7d43bd",
+        mutant: "replace <impl Drop for Listening>::drop with ()",
+        reason: "Host is the only owner of Listening and Host::drop calls self.listening.close() before \
+                 the field is dropped, so emptying the field's Drop leaves the one real close in place",
+    },
 ];
 
 pub const TABLE: &str = "xtask/src/excused.rs";

@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use sift_engine::door::DOOR;
+use sift_engine::fault::Fault;
 use sift_serve::arrivals::{Arrivals, Arriving, Opening};
 use sift_serve::host::{Given, Host};
 use sift_testkit::wire::request;
@@ -72,6 +73,19 @@ fn a_closed_host_withdraws_its_door_file() -> Tested {
     let (address, _) = door_of(&rig.home)?;
     assert_eq!(address.parse::<SocketAddr>().map(|place| place.ip()), Ok(IpAddr::V4(Ipv4Addr::LOCALHOST)));
     host.close()?;
+    assert_eq!(rig.home.get(DOOR)?, None);
+    Ok(())
+}
+
+#[test]
+fn a_close_whose_door_cannot_be_withdrawn_returns_that_fault() -> Tested {
+    let rig = Rig::seeded()?;
+    let engine = rig.engine()?;
+    let host = Host::open(&engine)?;
+    rig.files.faults.refuse_at(rig.files.faults.changes());
+    let place = rig.home.folder.join("door.json");
+    let wanted = Err(Fault::Refused(format!("{}: the fake files refused this write", place.display())));
+    assert_eq!(host.close(), wanted);
     assert_eq!(rig.home.get(DOOR)?, None);
     Ok(())
 }

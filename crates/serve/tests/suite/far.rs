@@ -204,6 +204,16 @@ fn an_answer_that_promises_more_than_64_mib_is_refused_before_it_is_read() -> Te
 }
 
 #[test]
+fn an_answer_that_promises_exactly_64_mib_is_read_rather_than_refused() -> Tested {
+    let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", 64_u64 << 20);
+    let silent = Canned::start(head.into_bytes(), Duration::from_secs(30))?;
+    let waited = blamed(&silent.address, &Call::Status, Duration::from_millis(200))?;
+    assert_eq!(kind(&waited), "failed");
+    assert!(waited.to_string().starts_with(&format!("{} did not answer within 200 ms", silent.address)), "{waited}");
+    Ok(())
+}
+
+#[test]
 fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
     let listen = free_address()?;
     let wanted = listen.clone();
