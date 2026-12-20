@@ -1,3 +1,4 @@
+fc9a5058e81d9c2bc7b65a4f2164c5e8 tests/suite/bounds.rs::calls_past_the_queue_bound_are_refused_while_the_worker_stays_open
 db348693d3336fecec4ea2c483cc55ab tests/suite/hangup.rs::cycle
 840e543f40c4b523bef8e86f88235147 tests/suite/hangup.rs::dropping_a_joined_worker_hangs_the_link_up_at_once_for_every_connection
 6fb8b9fe7b1f912adb1c775120e05b2c tests/suite/hangup.rs::rounds

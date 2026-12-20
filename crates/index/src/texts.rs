@@ -32,7 +32,7 @@ pub(crate) const MARKED_CLEAR: u8 = 0;
 pub(crate) const MARKED_SET: u8 = 1;
 const LEGACY_CONTENT: u64 = 56;
 const LEGACY_FRAMED: u64 = 24;
-const MOST_CACHED_FRAMES: usize = 8;
+pub const MOST_CACHED_FRAMES: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TextLayout {

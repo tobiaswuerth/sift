@@ -2,7 +2,7 @@ use std::io::{self, Read, Write};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_convert::{ConvertFault, Converter, ConverterKind, Process};
+use sift_convert::{ANSWER_QUEUE, ConvertFault, Converter, ConverterKind, Process};
 use sift_core::text::Kind;
 use sift_core::wire::Writer;
 use sift_proto::block::{MOST_BLOCKS, Piece};
@@ -18,6 +18,11 @@ fn asked(from: &mut dyn Read) -> Result<Ticket, String> {
         Some(Message::Convert { call, .. }) => Ok(call),
         other => Err(format!("an unexpected call: {other:?}")),
     }
+}
+
+#[test]
+fn the_answer_queue_holds_at_most_the_stated_number_of_answers() {
+    assert_eq!(ANSWER_QUEUE, 16);
 }
 
 #[test]

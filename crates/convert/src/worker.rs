@@ -22,7 +22,7 @@ const CONVERT_UNASKED: &str = "the convert worker answered a call it was not ask
 const CONVERT_ODD: &str = "the convert worker answered something else than blocks";
 const STOP_NAP: Duration = Duration::from_millis(10);
 const STOP_TRIES: usize = 500;
-const ANSWER_QUEUE: usize = 16;
+pub const ANSWER_QUEUE: usize = 16;
 
 enum Intake {
     Message(Message),

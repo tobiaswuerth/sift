@@ -2,7 +2,7 @@ crate use crate :: converters :: { CONVERT_DEADLINE , CONVERT_IDLE , Converters 
 crate use crate :: fault :: ConvertFault
 crate use crate :: layout :: converted
 crate use crate :: role :: { Converter , ConverterKind }
-crate use crate :: worker :: Process
+crate use crate :: worker :: { ANSWER_QUEUE , Process }
 crate use crate :: { kind :: kind , serve :: serve }
 crate::converters::CONVERT_DEADLINE const Duration
 crate::converters::CONVERT_IDLE const Duration
@@ -24,6 +24,7 @@ crate::role::ConverterKind struct
 crate::role::ConverterKind.name field String
 crate::role::ConverterKind.version field u64
 crate::serve::serve fn serve (from : & mut dyn Read , to : & mut dyn Write) -> io :: Result < () >
+crate::worker::ANSWER_QUEUE const usize
 crate::worker::Process struct
 crate::worker::Process::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration ,) -> Result < Self , ConvertFault >
 crate::worker::Process::paired_with fn paired_with (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration , spawn : Spawn < '_ > ,) -> Result < Self , ConvertFault >

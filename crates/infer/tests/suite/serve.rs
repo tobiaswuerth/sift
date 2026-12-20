@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
 use sift_infer::loaded::Loaded;
-use sift_infer::serve::serve;
+use sift_infer::serve::{QUEUED, REPORT_QUEUE, serve};
 use sift_model::formula::Purpose;
 use sift_model::package::Package;
 use sift_proto::message::{Message, Model, Ticket, VERSION};
@@ -17,6 +17,11 @@ use crate::common::{WIDTH, apart, model, row};
 use crate::Tested;
 
 const TOKEN: &str = "s3cret";
+
+#[test]
+fn the_inbox_and_report_queue_hold_at_most_the_stated_number_of_calls() {
+    assert_eq!((QUEUED, REPORT_QUEUE), (8, 16));
+}
 
 fn described(package: &Package) -> Model {
     let formula = package.formula();

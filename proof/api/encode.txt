@@ -1,9 +1,12 @@
 crate use crate :: checked :: { scores , vectors }
 crate use crate :: fault :: WorkerFault
+crate use crate :: link :: { CROWDED , MOST_PENDING }
 crate use crate :: role :: { Encoder , Ranker , Running , Urgency }
 crate::checked::scores fn scores (ranker : & dyn Ranker , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
 crate::checked::vectors fn vectors (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Late (Duration), Refused (String)}
+crate::link::CROWDED const & str
+crate::link::MOST_PENDING const usize
 crate::role::Encoder trait : Running
 crate::role::Encoder::encode fn encode (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::role::Encoder::tokens fn tokens (& self , text : & str , query : Queried) -> Result < Vec < u32 > , WorkerFault >
