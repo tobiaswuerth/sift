@@ -125,6 +125,7 @@ crate::text::Heading.title field & 'a str
 crate::text::Kind enum {Heading (u8), Paragraph, Code, Item, Table}
 crate::text::Kind::of const fn of (tag : u8) -> Option < Self >
 crate::text::Kind::tag const fn tag (self) -> u8
+crate::text::decoded fn decoded (bytes : & [u8]) -> Option < String >
 crate::text::headed fn headed (under : & [impl AsRef < str >] , text : & str) -> String
 crate::text::key fn key (read : & str) -> [u8 ; 16]
 crate::text::path fn path < 'a > (headings : impl Iterator < Item = Heading < 'a > > , line : u32) -> Vec < & 'a str >

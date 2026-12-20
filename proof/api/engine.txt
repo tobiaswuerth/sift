@@ -150,6 +150,8 @@ crate::reply::SyncPhase enum {# [default] Words, Meaning, Merging, Done}
 crate::reply::Synced struct
 crate::reply::Synced.added field u64
 crate::reply::Synced.changed field u64
+crate::reply::Synced.dropped field u64
+crate::reply::Synced.dropped_fields field Vec < Dropped >
 crate::reply::Synced.elapsed_ms field u64
 crate::reply::Synced.encoded field u64
 crate::reply::Synced.failed field Vec < Skipped >

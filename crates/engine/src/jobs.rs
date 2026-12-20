@@ -272,4 +272,6 @@ fn count(synced: &mut Synced, report: &Report) {
     synced.passages = report.passages;
     synced.failed.clone_from(&report.failed);
     synced.failures = report.failures;
+    synced.dropped = report.dropped;
+    synced.dropped_fields.clone_from(&report.dropped_fields);
 }

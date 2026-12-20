@@ -46,16 +46,23 @@ crate::plan::Plan.source field String
 crate::plan::ROOMS const [u64 ; 6]
 crate::records mod
 crate::records::Record struct
+crate::records::Record.dropped field u64
 crate::records::Record.fields field Vec < FieldValue >
+crate::records::Record.first_dropped field Option < String >
 crate::records::Record.id field String
 crate::records::Record.text field String
 crate::records::Record.title field String
 crate::records::Unread enum {NotJson (String), NotObject, NoText}
 crate::records::record fn record (line : & [u8] , number : u64) -> Result < Record , Unread >
 crate::report mod
+crate::report::Dropped struct
+crate::report::Dropped.field field String
+crate::report::Dropped.path field String
 crate::report::Report struct
 crate::report::Report.added field u64
 crate::report::Report.changed field u64
+crate::report::Report.dropped field u64
+crate::report::Report.dropped_fields field Vec < Dropped >
 crate::report::Report.elapsed field Duration
 crate::report::Report.failed field Vec < Skipped >
 crate::report::Report.failures field u64

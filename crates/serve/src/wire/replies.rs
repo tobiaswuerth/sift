@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, SyncPhase, Synced};
@@ -9,14 +9,14 @@ use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_sync::WORD_STAGES;
 use sift_sync::meaning::MEANING_STAGES;
-use sift_sync::report::Skipped;
+use sift_sync::report::{Dropped, Skipped};
 
 use crate::wire::bodies::{
-    AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody, HitBody, LinesBody,
-    OmittedBody, SkippedBody, StageBody, StatusBody, StoppingBody, SyncReportBody, SyncedBody, UnreadBody,
+    AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, DroppedBody, ErrorBody, FieldBody, HitBody,
+    LinesBody, OmittedBody, SkippedBody, StageBody, StatusBody, StoppingBody, SyncReportBody, SyncedBody, UnreadBody,
+    fielded, unfielded,
 };
 use crate::wire::phases::{phase, said};
-use sift_core::fields::FieldValue;
 
 pub(crate) const SAID_FAILED: &str = "failed";
 pub(crate) const SAID_DONE: &str = "done";
@@ -26,33 +26,6 @@ const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
 const MILLIS_PER_SECOND: f64 = 1_000.0;
 const TENTHS_OF_MILLIS_PER_SECOND: f64 = 10_000.0;
-
-fn single(value: Value) -> Value {
-    let Value::Array(mut values) = value else { return value };
-    match values.as_mut_slice() {
-        [only] => only.take(),
-        _ => Value::Array(values),
-    }
-}
-
-fn fielded(fields: &[FieldValue]) -> Map<String, Value> {
-    let mut grouped: Map<String, Value> = Map::new();
-    for field in fields {
-        let held = grouped.entry(field.name.clone()).or_insert_with(|| Value::Array(Vec::new()));
-        held.as_array_mut().into_iter().for_each(|values| values.push(Value::String(field.value.clone())));
-    }
-    grouped.into_iter().map(|(name, value)| (name, single(value))).collect()
-}
-
-fn unfielded(shown: &Map<String, Value>) -> Vec<FieldValue> {
-    let mut fields = Vec::new();
-    for (key, held) in shown {
-        let values = held.as_array().map_or_else(|| vec![held], |values| values.iter().collect());
-        let named = |value: &str| FieldValue { name: key.clone(), value: value.to_owned() };
-        fields.extend(values.into_iter().filter_map(Value::as_str).map(named));
-    }
-    fields
-}
 
 fn answered(answer: &Answer) -> AnswerBody {
     let several = answer.hits.iter().any(|hit| hit.phrasings != [0]);
@@ -171,6 +144,8 @@ fn state_of(synced: &Synced) -> &'static str {
 
 fn reported(synced: &Synced) -> SyncReportBody {
     let skipped = synced.failed.iter().map(|each| SkippedBody { path: each.path.clone(), reason: each.reason.clone() });
+    let dropped =
+        synced.dropped_fields.iter().map(|each| DroppedBody { path: each.path.clone(), field: each.field.clone() });
     SyncReportBody {
         name: synced.name.clone(),
         state: state_of(synced).to_owned(),
@@ -183,6 +158,8 @@ fn reported(synced: &Synced) -> SyncReportBody {
         encoded: synced.encoded,
         failed: if synced.failures > 0 { skipped.collect() } else { Vec::new() },
         failures: synced.failures,
+        dropped: synced.dropped,
+        dropped_fields: dropped.collect(),
         fault: synced.fault.clone(),
         elapsed_ms: synced.elapsed_ms,
     }
@@ -202,6 +179,12 @@ fn synced(body: SyncReportBody) -> Synced {
         encoded: body.encoded,
         failed: body.failed.into_iter().map(|each| Skipped { path: each.path, reason: each.reason }).collect(),
         failures: body.failures,
+        dropped: body.dropped,
+        dropped_fields: body
+            .dropped_fields
+            .into_iter()
+            .map(|each| Dropped { path: each.path, field: each.field })
+            .collect(),
         fault: body.fault,
         elapsed_ms: body.elapsed_ms,
     }

@@ -42,6 +42,9 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 - Sync keeps no memory of jobs: stopping, killing or doubling it changes nothing about what is missing. A kill
   costs time only: record files whose sync did not finish are read again, though not derived again.
 - Markdown, text and JSON Lines are read inside the engine; anything else is converted before (O7).
+- Text is read as UTF-8 or UTF-16 by its byte-order mark; bytes that are no text fail the file, never indexed.
+- A record's nested objects become dotted fields and nested lists one value each; a value that still cannot be a
+  field is counted, and the report names the first such field of each file.
 - Today a sync runs in three phases, each over the whole collection: words, then meaning, then merges. Within
   meaning the smallest segment is encoded first, so a file that just changed is found before a backlog goes on.
   Required: merges run during the sync ([storage.md](storage.md) 2).

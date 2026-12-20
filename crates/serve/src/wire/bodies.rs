@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use sift_core::fields::FieldValue;
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -104,6 +105,13 @@ pub(crate) struct SkippedBody {
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
+pub(crate) struct DroppedBody {
+    pub(crate) path: String,
+    pub(crate) field: String,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
 pub(crate) struct SyncReportBody {
     pub(crate) name: String,
     pub(crate) state: String,
@@ -118,6 +126,10 @@ pub(crate) struct SyncReportBody {
     pub(crate) failed: Vec<SkippedBody>,
     #[serde(skip_serializing_if = "empty")]
     pub(crate) failures: u64,
+    #[serde(skip_serializing_if = "empty")]
+    pub(crate) dropped: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) dropped_fields: Vec<DroppedBody>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fault: Option<String>,
     pub(crate) elapsed_ms: u64,
@@ -188,4 +200,31 @@ pub(crate) struct ErrorBody {
 
 fn empty<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
+}
+
+fn single(value: Value) -> Value {
+    let Value::Array(mut values) = value else { return value };
+    match values.as_mut_slice() {
+        [only] => only.take(),
+        _ => Value::Array(values),
+    }
+}
+
+pub(crate) fn fielded(fields: &[FieldValue]) -> Map<String, Value> {
+    let mut grouped: Map<String, Value> = Map::new();
+    for field in fields {
+        let held = grouped.entry(field.name.clone()).or_insert_with(|| Value::Array(Vec::new()));
+        held.as_array_mut().into_iter().for_each(|values| values.push(Value::String(field.value.clone())));
+    }
+    grouped.into_iter().map(|(name, value)| (name, single(value))).collect()
+}
+
+pub(crate) fn unfielded(shown: &Map<String, Value>) -> Vec<FieldValue> {
+    let mut fields = Vec::new();
+    for (key, held) in shown {
+        let values = held.as_array().map_or_else(|| vec![held], |values| values.iter().collect());
+        let named = |value: &str| FieldValue { name: key.clone(), value: value.to_owned() };
+        fields.extend(values.into_iter().filter_map(Value::as_str).map(named));
+    }
+    fields
 }

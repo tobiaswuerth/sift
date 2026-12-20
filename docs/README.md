@@ -37,7 +37,7 @@ Nothing else is built unless these need it or a test named in [scope.md](scope.m
 | home | One folder with the configuration and one store per collection; one engine owns it |
 | collection, source | One store, and the folder or remote engine it is derived from |
 | document | A file, or one record of a JSON Lines file; its address is `collection/path` or `collection/path#key` |
-| field | A named value of a document: front matter, a record's short values |
+| field | A named value of a document: front matter, a record's short values; an object's keys are dotted and a list gives one value per item |
 | passage | A run of blocks of about 200 words: the indexed unit, one row of a segment |
 | span | Adjacent passages of one document: the answered unit, addressed by lines |
 | segment, manifest | A batch of documents with the immutable files derived from it; the file that names every live file of one state |

@@ -7,7 +7,7 @@ use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatu
 use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_serve::wire::printed::shown;
-use sift_sync::report::Skipped;
+use sift_sync::report::{Dropped, Skipped};
 
 use crate::far::{path_of, read_call, searching, sync_call, through};
 use crate::rig::{Hosted, Tested};
@@ -59,6 +59,8 @@ fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
         encoded: 7,
         failed: vec![skipped("a.bin"), skipped("b.bin")],
         failures: 2,
+        dropped: 7,
+        dropped_fields: vec![Dropped { path: "a.jsonl".to_owned(), field: "gone".to_owned() }],
         fault: fault.map(str::to_owned),
         elapsed_ms: 8,
     }

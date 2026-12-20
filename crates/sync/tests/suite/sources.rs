@@ -6,7 +6,7 @@ use sift_store::failure::Failure;
 use sift_sync::convert::{Format, format};
 use sift_sync::folder::Folder;
 use sift_sync::records::record;
-use sift_sync::report::Skipped;
+use sift_sync::report::{Dropped, Skipped};
 use sift_sync::source::{Listed, Source};
 use sift_sync::sync;
 use sift_testkit::kit::Kit;
@@ -47,9 +47,68 @@ fn a_record_gives_its_id_title_and_text_by_field_name() {
         owned("9", "", "the longest")
     );
     assert_eq!(read(r#"{"title": "only a title", "id": "x", "abstract": ""}"#), owned("x", "only a title", ""));
+    assert_eq!(read(r#"{"description": [["one"], "two"]}"#), owned("9", "", "one\n\ntwo"));
+    assert_eq!(read(r#"{"note": {"inner": ["the longest nested"]}}"#), owned("9", "", "the longest nested"));
+    assert_eq!(read(r#"{"note": [true, null, 3, "longest"]}"#), owned("9", "", "longest"));
     assert_eq!(read(r#"{"text": [], "body": [1], "abstract": " "}"#), Err("line 9 has no text".to_owned()));
     assert_eq!(read("[]"), Err("line 9 is not a JSON object".to_owned()));
     assert!(read("{").is_err_and(|reason| reason.starts_with("line 9 is not JSON: ")));
+}
+
+#[test]
+fn a_utf16_file_is_decoded_by_its_mark_and_other_bytes_fail_as_not_text() -> Tested {
+    let root = tempfile::tempdir()?;
+    let text = "granite \u{e4} utf16";
+    fs::write(root.path().join("le.txt"), utf16_le(text))?;
+    fs::write(root.path().join("be.md"), utf16_be("# granite be\n"))?;
+    fs::write(root.path().join("bad.txt"), b"granite \xff broken")?;
+    let kit = Kit::new()?;
+    let source = Arc::new(Folder::new(root.path().to_owned()));
+    let report = sync(&kit.pool, &kit.collection, source, plan(3, Duration::from_secs(60)))?;
+    let reason = "is not text in UTF-8 or UTF-16: convert it to UTF-8";
+    assert_eq!((report.added, report.failures), (2, 1));
+    assert_eq!(report.failed, [Skipped { path: "bad.txt".to_owned(), reason: reason.to_owned() }]);
+    let mut found = kit.found("granite")?;
+    found.sort();
+    assert_eq!(found, ["kit/be.md:1-1", "kit/le.txt:1-1"]);
+    let read = kit.read("kit/le.txt:1-1", 4_000)?;
+    assert_eq!(read.text, text);
+    Ok(())
+}
+
+fn utf16_le(text: &str) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xFE];
+    bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+    bytes
+}
+
+fn utf16_be(text: &str) -> Vec<u8> {
+    let mut bytes = vec![0xFE, 0xFF];
+    bytes.extend(text.encode_utf16().flat_map(u16::to_be_bytes));
+    bytes
+}
+
+#[test]
+fn a_sync_of_a_fixture_reports_what_it_could_not_keep() -> Tested {
+    let root = tempfile::tempdir()?;
+    let rows = concat!(
+        r#"{"id":"r1","text":"big body","count":123456789012345678901234567890,"author":{"name":"Ada"},"tags":[["a","b"],"c"],"gone":null}"#,
+        "\n",
+        r#"{"id":"r2","text":"nested other","items":[{"sku":"x"},null],"blank":""}"#,
+        "\n"
+    );
+    fs::write(root.path().join("rows.jsonl"), rows)?;
+    fs::write(root.path().join("u16.txt"), utf16_le("granite utf16"))?;
+    fs::write(root.path().join("bad.txt"), b"granite \xff broken")?;
+    let kit = Kit::new()?;
+    let source = Arc::new(Folder::new(root.path().to_owned()));
+    let report = sync(&kit.pool, &kit.collection, source, plan(3, Duration::from_secs(60)))?;
+    let reason = "is not text in UTF-8 or UTF-16: convert it to UTF-8";
+    assert_eq!((report.added, report.failures, report.dropped), (3, 1, 3));
+    assert_eq!(report.failed, [Skipped { path: "bad.txt".to_owned(), reason: reason.to_owned() }]);
+    assert_eq!(report.dropped_fields, [Dropped { path: "rows.jsonl".to_owned(), field: "gone".to_owned() }]);
+    assert_eq!(kit.found("granite")?, ["kit/u16.txt:1-1"]);
+    Ok(())
 }
 
 #[test]

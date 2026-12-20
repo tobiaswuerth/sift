@@ -9,6 +9,8 @@ pub struct Record {
     pub title: String,
     pub text: String,
     pub fields: Vec<FieldValue>,
+    pub dropped: u64,
+    pub first_dropped: Option<String>,
 }
 
 const IDS: &[&str] = &["id", "_id"];
@@ -41,26 +43,76 @@ pub fn record(line: &[u8], number: u64) -> Result<Record, Unread> {
     let text = TEXTS.iter().find_map(|key| prose(fields.get(*key)?)).or_else(|| longest(fields));
     let text = text.or_else(|| (!title.trim().is_empty()).then(String::new));
     let text = text.ok_or(Unread::NoText)?;
-    Ok(Record { id, title, fields: scalars(fields, &text), text })
+    let gathered = scalars(fields, &text);
+    Ok(Record { id, title, fields: gathered.fields, text, dropped: gathered.dropped, first_dropped: gathered.first })
 }
 
-fn scalars(fields: &Map<String, Value>, text: &str) -> Vec<FieldValue> {
-    let mut found = Vec::new();
-    for (key, value) in fields {
-        let listed = match value {
-            Value::Array(items) => items.iter().collect(),
-            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Object(_) => vec![value],
-        };
-        for item in listed {
-            match item {
-                Value::String(held) if held != text => keep(&mut found, key, held),
-                Value::Number(number) => keep(&mut found, key, &number.to_string()),
-                Value::Bool(flag) => keep(&mut found, key, &flag.to_string()),
-                Value::String(_) | Value::Null | Value::Array(_) | Value::Object(_) => {}
-            }
+#[derive(Default)]
+struct GatheredFields {
+    fields: Vec<FieldValue>,
+    dropped: u64,
+    first: Option<String>,
+}
+
+impl GatheredFields {
+    fn attach(&mut self, name: &str, value: &Value) {
+        match value {
+            Value::String(held) => self.hold(name, held),
+            Value::Number(number) => self.hold(name, &number.to_string()),
+            Value::Bool(flag) => self.hold(name, &flag.to_string()),
+            Value::Null => self.drop_field(name),
+            Value::Array(items) => self.attach_all(name, items),
+            Value::Object(map) => self.attach_object(name, map),
         }
     }
-    found
+
+    fn attach_all(&mut self, name: &str, items: &[Value]) {
+        if items.is_empty() {
+            self.drop_field(name);
+            return;
+        }
+        for item in items {
+            self.attach(name, item);
+        }
+    }
+
+    fn attach_object(&mut self, name: &str, map: &Map<String, Value>) {
+        if map.is_empty() {
+            self.drop_field(name);
+            return;
+        }
+        for (key, value) in map {
+            self.attach(&dotted(name, key), value);
+        }
+    }
+
+    fn hold(&mut self, name: &str, value: &str) {
+        let before = self.fields.len();
+        keep(&mut self.fields, name, value);
+        if self.fields.len() == before {
+            self.drop_field(name);
+        }
+    }
+
+    fn drop_field(&mut self, name: &str) {
+        self.dropped = self.dropped.saturating_add(1);
+        self.first.get_or_insert_with(|| name.to_owned());
+    }
+}
+
+fn dotted(name: &str, key: &str) -> String {
+    format!("{name}.{key}")
+}
+
+fn scalars(fields: &Map<String, Value>, text: &str) -> GatheredFields {
+    let mut gathered = GatheredFields::default();
+    for (key, value) in fields {
+        if matches!(value, Value::String(held) if held == text) {
+            continue;
+        }
+        gathered.attach(key, value);
+    }
+    gathered
 }
 
 fn named(value: &Value) -> Option<String> {
@@ -75,15 +127,24 @@ fn prose(value: &Value) -> Option<String> {
     match value {
         Value::String(text) if !text.trim().is_empty() => Some(text.clone()),
         Value::Array(parts) => {
-            let parts: Vec<&str> = parts.iter().filter_map(Value::as_str).collect();
+            let parts: Vec<&str> = parts.iter().flat_map(strings).filter(|text| !text.trim().is_empty()).collect();
             (!parts.is_empty()).then(|| parts.join("\n\n"))
         }
         Value::String(_) | Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => None,
     }
 }
 
+fn strings(value: &Value) -> Vec<&str> {
+    match value {
+        Value::String(text) => vec![text.as_str()],
+        Value::Array(parts) => parts.iter().flat_map(strings).collect(),
+        Value::Object(map) => map.values().flat_map(strings).collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => Vec::new(),
+    }
+}
+
 fn longest(fields: &Map<String, Value>) -> Option<String> {
     let named = |key: &String| IDS.contains(&key.as_str()) || TITLES.contains(&key.as_str());
-    let texts = fields.iter().filter(|(key, _)| !named(key)).filter_map(|(_, value)| value.as_str());
+    let texts = fields.iter().filter(|(key, _)| !named(key)).flat_map(|(_, value)| strings(value));
     texts.filter(|text| !text.trim().is_empty()).max_by_key(|text| text.len()).map(str::to_owned)
 }
