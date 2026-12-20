@@ -2,7 +2,7 @@
 
 What exists on 2026-12-20 on the branch v4: how far each crate is against the gate, what is proven, and what is
 still open. A crate stands ✅ only when its gate checks pass and no open issue touches it; **the project is not
-done**: 54 open issues remain in 7 milestone groups (section 5).
+done**: 53 open issues remain in 7 milestone groups (section 5).
 
 Marks: ✅ met · 🟡 partly, debt or open issue · ❌ missing · ⛔ waits for the owner · 🎯 needs GPU · 🧪 mutation or
 attack proof · 📦 model package distribution or fetching.
@@ -125,7 +125,7 @@ column says how far each is.
 
 ## 5. Open work
 
-54 open issues on 2026-12-20, grouped by milestone; the crate table counts the issues tagged to each area, plus
+53 open issues on 2026-12-20, grouped by milestone; the crate table counts the issues tagged to each area, plus
 the cross-cutting ones noted below. A crate stands ✅ only when its gate checks pass and no open issue touches it.
 
 Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack proof · 📦 model package distribution.
@@ -162,12 +162,11 @@ Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack 
 
 - #203 M4.03 Measured: a first build of ten million public abstracts ⛔ 🎯
 
-### Milestone 5 A search that scales — 7 open
+### Milestone 5 A search that scales — 6 open
 
 - #205 M5.01 Experiment: clusters per segment on ten million real vectors 🎯
 - #206 M5.02 index: a vector file with clusters, written at build and at merge
 - #207 M5.03 search: vectors found through clusters within one budget
-- #209 M5.05 Experiment and decision: text compressed across documents ⛔
 - #210 M5.06 index: text in compressed frames
 - #212 M5.08 Measured: bytes read per search, by section
 - #213 M5.09 A collection chooses its dimensions, and a second model is derived beside the serving one
