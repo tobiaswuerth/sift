@@ -2,12 +2,14 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Moment};
+use sift_engine::call::Wait;
 use sift_engine::config::{Config, Origin, Remote, WorkerAt};
 use sift_engine::fault::Fault;
-use sift_engine::home::CONFIG;
+use sift_engine::home::{CONFIG, stored_source};
 use sift_store::lock::Lock;
+use sift_testkit::kit::VPN;
 
-use crate::rig::{Rig, Tested};
+use crate::rig::{Rig, Tested, sync};
 
 fn full() -> Result<Config, Fault> {
     let mut config = Config {
@@ -150,6 +152,26 @@ fn stores_are_listed_and_a_store_is_erased_by_name() -> Tested {
     assert_eq!(stores, ["mail", "notes"]);
     rig.home.erase("notes")?;
     assert_eq!(rig.home.stores()?, ["mail"]);
+    Ok(())
+}
+
+#[test]
+fn a_store_records_its_source_or_none_when_it_has_no_readable_manifest() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &folder)?;
+    let engine = rig.engine()?;
+    sync(&engine, &[], Wait::Words)?;
+    drop(engine);
+    assert_eq!(stored_source(&rig.home, "notes")?, Some(folder.to_string_lossy().into_owned()));
+    rig.home.files.write(&rig.home.store("damaged").join("MANIFEST-1"), b"not a manifest")?;
+    assert_eq!(stored_source(&rig.home, "damaged")?, None);
+    rig.home.files.write(&rig.home.store("mail").join("junk"), b"x")?;
+    assert_eq!(stored_source(&rig.home, "mail")?, None);
+    rig.home.files.write(&rig.home.folder.join("stores").join("flat"), b"x")?;
+    let refused = stored_source(&rig.home, "flat").err().ok_or("a fault")?;
+    let Fault::Refused(reason) = &refused else { return Err(format!("{refused:?}").into()) };
+    assert!(reason.contains("stores"), "{reason}");
     Ok(())
 }
 

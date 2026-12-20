@@ -118,7 +118,12 @@ fn a_plain_search_in_a_home_that_is_served_answers_through_its_door() -> Tested 
     let listed = json(&sift(&kit.home, &["collections"])?)?;
     assert_eq!(at(&listed, "/collections/0/name"), json!("notes"));
     let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
-    assert_eq!(at(&removed, "/store_erased"), json!("when the running engine starts next"));
+    assert_eq!(
+        at(&removed, "/store_erased"),
+        json!(
+            "not yet: the running engine holds the home; run `sift stop`, then delete the folder or add the name again"
+        )
+    );
     Ok(())
 }
 
@@ -159,7 +164,12 @@ fn a_name_removed_while_serve_runs_is_taken_again_only_with_a_fresh_store() -> T
     quiet(&kit.home)?;
     let serving = serve(&kit.home)?;
     let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
-    assert_eq!(at(&removed, "/store_erased"), json!("when the running engine starts next"));
+    assert_eq!(
+        at(&removed, "/store_erased"),
+        json!(
+            "not yet: the running engine holds the home; run `sift stop`, then delete the folder or add the name again"
+        )
+    );
     let (code, said) = refused(&sift(&kit.home, &["add", "notes", &text(&other)])?);
     assert_eq!(code, Some(1));
     assert!(said.contains("still held by the running engine"), "{said}");

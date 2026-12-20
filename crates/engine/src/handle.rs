@@ -36,6 +36,7 @@ pub(crate) struct Handling<'a> {
 
 impl Handling<'_> {
     pub(crate) fn search(&self, searched: &Searched) -> Result<Answer, Fault> {
+        self.setup.sound()?;
         let Scoped { scopes, distant, broken } = self.setup.scoped(&searched.collections)?.filled()?;
         let span = searched.deadline.unwrap_or(self.deadline);
         let learned = self.setup.learned(&scopes);
@@ -74,6 +75,7 @@ impl Handling<'_> {
     }
 
     pub(crate) fn read(&self, reading: &Reading) -> Result<Documents, Fault> {
+        self.setup.sound()?;
         if reading.pointers.is_empty() || reading.pointers.len() > MOST_POINTERS {
             let given = reading.pointers.len();
             return Err(Fault::Refused(format!("give between 1 and {MOST_POINTERS} pointers, not {given}")));
@@ -114,6 +116,7 @@ impl Handling<'_> {
     }
 
     pub(crate) fn collections(&self) -> Result<Vec<Described>, Fault> {
+        self.setup.sound()?;
         let Scoped { scopes, distant, broken } = self.setup.scoped(&[])?;
         let mut listed: Vec<Described> = scopes.iter().map(|scope| self.described(scope)).collect();
         listed.extend(self.far_described(&distant));
@@ -123,6 +126,7 @@ impl Handling<'_> {
     }
 
     pub(crate) fn sync(&self, syncing: &Syncing) -> Result<Vec<Synced>, Fault> {
+        self.setup.sound()?;
         let Scoped { scopes, distant, broken } = self.setup.scoped(&syncing.collections)?;
         let held = Arc::clone(self.converters);
         let converter: Arc<dyn Converter> = held;
@@ -173,9 +177,11 @@ impl Handling<'_> {
             model: self.setup.encoders.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
             ranker: self.setup.rankers.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
             door: door::found(self.home).map(|door| door.address),
+            config: self.setup.fault.clone(),
             collections,
             remote: self.far_described(&distant),
             broken: broken.iter().map(|broken| self.setup.faulty(broken)).collect(),
+            held: self.setup.held(self.home)?,
         })
     }
 

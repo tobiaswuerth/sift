@@ -97,9 +97,11 @@ pub struct Status {
     pub model: ModelStatus,
     pub ranker: ModelStatus,
     pub door: Option<String>,
+    pub config: Option<String>,
     pub collections: Vec<Detail>,
     pub remote: Vec<Described>,
     pub broken: Vec<Described>,
+    pub held: Vec<Described>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

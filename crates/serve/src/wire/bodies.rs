@@ -160,12 +160,16 @@ pub(crate) struct StatusBody {
     pub(crate) ranker: String,
     #[serde(default)]
     pub(crate) door: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) config: Option<String>,
     #[serde(default)]
     pub(crate) collections: Vec<DetailBody>,
     #[serde(default)]
     pub(crate) remote: Vec<CollectionBody>,
     #[serde(default)]
     pub(crate) broken: Vec<CollectionBody>,
+    #[serde(default)]
+    pub(crate) held: Vec<CollectionBody>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

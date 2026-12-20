@@ -107,6 +107,7 @@ fn a_status_names_the_home_the_models_and_the_door_once_one_is_announced() -> Te
     assert_eq!(before.home, rig.home.folder.to_string_lossy());
     assert_eq!((before.model, before.ranker, before.door), (ModelStatus::Unset, ModelStatus::Unset, None));
     assert!(before.remote.is_empty() && before.broken.is_empty());
+    assert!(before.config.is_none() && before.held.is_empty());
     announce(&rig.home, &Door { address: "127.0.0.1:7000".to_owned(), token: "t".to_owned() })?;
     assert_eq!(status(&engine)?.door.as_deref(), Some("127.0.0.1:7000"));
     Ok(())

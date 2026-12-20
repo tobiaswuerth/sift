@@ -3,7 +3,7 @@ use std::fs;
 use serde_json::json;
 use sift_testkit::homes;
 
-use crate::common::{Tested, at, command, json, quiet, refused, sandbox, sift, text};
+use crate::common::{Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
 
 #[test]
 fn without_a_given_home_the_data_folders_sift4_holds_the_configuration() -> Tested {
@@ -157,6 +157,44 @@ fn a_refused_add_leaves_the_store_of_the_same_name_as_it_was() -> Tested {
     let (code, _) = refused(&sift(&kit.home, &["add", "notes", &text(&kit.root.join("absent"))])?);
     assert_eq!(code, Some(1));
     assert_eq!(fs::read_to_string(orphan.join("old.seg"))?, "kept");
+    Ok(())
+}
+
+#[test]
+fn a_home_that_lost_its_configuration_keeps_its_store_and_add_takes_it_again() -> Tested {
+    let kit = sandbox()?;
+    let notes = text(&kit.notes);
+    sift(&kit.home, &["add", "notes", &notes])?;
+    sift(&kit.home, &["sync", "--wait", "words"])?;
+    quiet(&kit.home)?;
+    let original = fs::read(kit.home.join("sift.json"))?;
+    let cut = original.get(..original.len() / 2).map(<[u8]>::to_vec);
+    let losses = [None, Some(Vec::new()), cut];
+    for bytes in losses {
+        match &bytes {
+            Some(bytes) => fs::write(kit.home.join("sift.json"), bytes)?,
+            None => fs::remove_file(kit.home.join("sift.json"))?,
+        }
+        let shown = json(&sift(&kit.home, &["status"])?)?;
+        let fault = at(&shown, "/config").as_str().map(str::to_owned).ok_or("a fault")?;
+        assert!(fault.starts_with(&format!("{}: ", kit.home.join("sift.json").display())), "{fault}");
+        assert!(fault.contains("no store has been erased"), "{fault}");
+        assert_eq!(at(&shown, "/held/0/name"), json!("notes"));
+        assert_eq!(at(&shown, "/held/0/source"), json!(notes));
+        let said = at(&shown, "/held/0/fault").as_str().ok_or("a fault")?.to_owned();
+        assert!(said.starts_with("held, named by no collection: "), "{said}");
+        assert!(said.contains(&format!("`sift add notes {notes}`")), "{said}");
+        quiet(&kit.home)?;
+        fs::write(kit.home.join("sift.json"), &original)?;
+    }
+    fs::remove_file(kit.home.join("sift.json"))?;
+    let reopened = json(&sift(&kit.home, &["status"])?)?;
+    assert_eq!(at(&reopened, "/held/0/name"), json!("notes"));
+    json(&sift(&kit.home, &["add", "notes", &notes])?)?;
+    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    assert_eq!((at(&synced, "/synced/0/unchanged"), at(&synced, "/synced/0/added")), (json!(2), json!(0)));
+    let found = json(&sift(&kit.home, &["search", "amber"])?)?;
+    assert!(hits(&found).iter().any(|at| at.contains("harbor.md")), "{found}");
     Ok(())
 }
 

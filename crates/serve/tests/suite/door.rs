@@ -136,7 +136,7 @@ fn a_call_the_engine_refuses_is_answered_400_with_its_message() -> Tested {
 fn a_call_the_home_cannot_serve_is_answered_500_with_the_reason() -> Tested {
     let hosted = Hosted::new()?;
     hosted.rig.home.put("sift.json", b"{")?;
-    let (status, said) = hosted.value("/v1/status", "{}")?;
+    let (status, said) = hosted.value("/v1/collections", "")?;
     assert_eq!(status, 500);
     assert!(at(&said, "/error").contains("sift.json"), "{said}");
     Ok(())

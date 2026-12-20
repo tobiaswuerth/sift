@@ -90,6 +90,7 @@ coming back as addresses; plain lines instead of JSON.
 | Part | Rule | State |
 |---|---|---|
 | One engine per home | One process owns the home and its stores under a lock and opens a door on loopback; its address and token lie in a file only the owner reads. Every `sift` command, every `sift mcp` and every HTTP client is a client of that engine | Built |
+| A home that lost its configuration | Opening a home never erases a store: a home whose `sift.json` is missing, empty or unreadable opens, and `status` names the file at fault and what to do; a store folder no collection names is listed by `status` as held, named by no collection, with what to do: `sift add` it again under its name and source, or delete the folder | Built |
 | Started by the first call | The first call starts `sift serve` as a process of its own; it serves every later call and ends after an idle hour [P], never during a sync, or by `sift stop`; the model leaves the GPU after five idle minutes ([engine.md](engine.md) 4). Build servers work so: the client starts the server when none runs, and it stops when idle ([Bazel](https://bazel.build/run/client-server)) | Built; the release of a loaded model is not yet exercised |
 | Cold start | Words answer at once; meaning joins when the model is loaded, and until then `partial` says so | Built |
 | Unattended | Nothing runs between calls: the system's scheduler calls `sift sync`, and a sync that was killed is picked up by the next one | Built |

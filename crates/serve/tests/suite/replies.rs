@@ -104,9 +104,11 @@ fn status() -> Status {
         model: ModelStatus::Ready { device: "cpu".to_owned() },
         ranker: ModelStatus::Failed("the model did not start: no such folder".to_owned()),
         door: Some("127.0.0.1:7461".to_owned()),
+        config: Some("home/sift.json: is missing: restore it".to_owned()),
         collections: vec![detail],
         remote: vec![described(None, None)],
         broken: vec![described(None, Some("the store is damaged"))],
+        held: vec![described(None, Some("held, named by no collection: add it again"))],
     }
 }
 
