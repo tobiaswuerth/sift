@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use sift_model::onnx::{
     Attribute, Contents, Dimension, Element, Graph, NetworkModel, Node, Opset, Setting, Tensor, ValueInfo,
 };
@@ -9,6 +7,23 @@ pub(crate) const WIDTH: usize = 4;
 const IR_VERSION: u64 = 8;
 const OPSET: u64 = 17;
 const STEP: f32 = 0.25;
+
+#[derive(Clone, Copy)]
+enum Flavour {
+    Embedding,
+    Ranking,
+    Poisoned,
+    Flat,
+    Bent,
+    Whole,
+}
+
+struct Baked {
+    nodes: Vec<Node>,
+    name: &'static str,
+    element: Element,
+    shape: Vec<Dimension>,
+}
 
 pub(crate) fn table() -> Vec<Vec<f32>> {
     let mut value = STEP;
@@ -48,18 +63,18 @@ fn int(name: &str, value: i64) -> Attribute {
     Attribute { name: name.to_owned(), setting: Setting::Int(value) }
 }
 
-pub(crate) fn mean_pooled() -> Result<NetworkModel, Box<dyn std::error::Error>> {
-    let floats: Vec<u8> = table().iter().flatten().flat_map(|value| value.to_le_bytes()).collect();
-    let tensors = vec![
-        tensor("table", Element::Float, vec![u64::try_from(WORDS)?, u64::try_from(WIDTH)?], floats),
-        tensor("last", Element::Int64, vec![1], 2_i64.to_le_bytes().to_vec()),
-        tensor("tokens_axis", Element::Int64, vec![1], 1_i64.to_le_bytes().to_vec()),
-    ];
-    let nodes = vec![
+fn masked_nodes() -> Vec<Node> {
+    vec![
         node("Gather", &["table", "input_ids"], "gathered", Vec::new()),
         node("Cast", &["attention_mask"], "present", vec![int("to", 1)]),
         node("Unsqueeze", &["present", "last"], "present3", Vec::new()),
         node("Mul", &["gathered", "present3"], "masked", Vec::new()),
+    ]
+}
+
+fn embedding_nodes() -> Vec<Node> {
+    let mut nodes = masked_nodes();
+    nodes.extend([
         node("ReduceSum", &["masked", "tokens_axis"], "summed", vec![int("keepdims", 0)]),
         node("ReduceSum", &["present", "tokens_axis"], "counted", vec![int("keepdims", 1)]),
         node("Div", &["summed", "counted"], "mean", Vec::new()),
@@ -70,22 +85,97 @@ pub(crate) fn mean_pooled() -> Result<NetworkModel, Box<dyn std::error::Error>> 
             vec![Attribute { name: "axes".to_owned(), setting: Setting::Ints(vec![1]) }, int("keepdims", 1)],
         ),
         node("Div", &["mean", "norm"], "vectors", Vec::new()),
+    ]);
+    nodes
+}
+
+fn baked(flavour: Flavour) -> Result<Baked, Box<dyn std::error::Error>> {
+    let rows = || Dimension::Named("rows".to_owned());
+    let real = Element::Float;
+    match flavour {
+        Flavour::Embedding => Ok(Baked {
+            nodes: embedding_nodes(),
+            name: "vectors",
+            element: real,
+            shape: vec![rows(), Dimension::Fixed(u64::try_from(WIDTH)?)],
+        }),
+        Flavour::Ranking => {
+            let mut nodes = masked_nodes();
+            nodes.extend([
+                node("ReduceSum", &["masked", "tokens_axis"], "summed", vec![int("keepdims", 0)]),
+                node("ReduceSum", &["summed", "tokens_axis"], "scores", vec![int("keepdims", 1)]),
+            ]);
+            Ok(Baked { nodes, name: "scores", element: real, shape: vec![rows(), Dimension::Fixed(1)] })
+        }
+        Flavour::Poisoned => {
+            let mut nodes = embedding_nodes();
+            nodes.push(node("Div", &["vectors", "zero"], "poisoned", Vec::new()));
+            let shape = vec![rows(), Dimension::Fixed(u64::try_from(WIDTH)?)];
+            Ok(Baked { nodes, name: "poisoned", element: real, shape })
+        }
+        Flavour::Flat => {
+            let mut nodes = masked_nodes();
+            nodes.extend([
+                node("ReduceSum", &["masked", "tokens_axis"], "summed", vec![int("keepdims", 0)]),
+                node("ReduceSum", &["summed", "tokens_axis"], "flat", vec![int("keepdims", 0)]),
+            ]);
+            Ok(Baked { nodes, name: "flat", element: real, shape: vec![rows()] })
+        }
+        Flavour::Bent => {
+            let mut nodes = embedding_nodes();
+            nodes.push(node("Unsqueeze", &["vectors", "tokens_axis"], "bent", Vec::new()));
+            let shape = vec![rows(), Dimension::Fixed(1), Dimension::Fixed(u64::try_from(WIDTH)?)];
+            Ok(Baked { nodes, name: "bent", element: real, shape })
+        }
+        Flavour::Whole => {
+            let nodes = vec![node("Identity", &["input_ids"], "whole", Vec::new())];
+            let shape = vec![rows(), Dimension::Named("tokens".to_owned())];
+            Ok(Baked { nodes, name: "whole", element: Element::Int64, shape })
+        }
+    }
+}
+
+fn model(flavour: Flavour) -> Result<NetworkModel, Box<dyn std::error::Error>> {
+    let floats: Vec<u8> = table().iter().flatten().flat_map(|value| value.to_le_bytes()).collect();
+    let tensors = vec![
+        tensor("table", Element::Float, vec![u64::try_from(WORDS)?, u64::try_from(WIDTH)?], floats),
+        tensor("last", Element::Int64, vec![1], 2_i64.to_le_bytes().to_vec()),
+        tensor("tokens_axis", Element::Int64, vec![1], 1_i64.to_le_bytes().to_vec()),
+        tensor("zero", Element::Float, vec![1], 0.0_f32.to_le_bytes().to_vec()),
     ];
-    let shape = vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(u64::try_from(WIDTH)?)];
+    let Baked { nodes, name, element, shape } = baked(flavour)?;
     let graph = Graph {
         name: "mean_pooled".to_owned(),
         nodes,
         tensors,
         inputs: vec![tokens("input_ids"), tokens("attention_mask")],
-        outputs: vec![ValueInfo { name: "vectors".to_owned(), element: Element::Float, shape }],
+        outputs: vec![ValueInfo { name: name.to_owned(), element, shape }],
     };
     Ok(NetworkModel { ir_version: IR_VERSION, opsets: vec![Opset { domain: String::new(), version: OPSET }], graph })
 }
 
-pub(crate) fn written(folder: &Path) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
-    let path = folder.join("mean_pooled.onnx");
-    std::fs::write(&path, mean_pooled()?.encoded()?)?;
-    Ok(path)
+pub(crate) fn pooled() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Embedding)?.encoded()?)
+}
+
+pub(crate) fn scored() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Ranking)?.encoded()?)
+}
+
+pub(crate) fn poisoned() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Poisoned)?.encoded()?)
+}
+
+pub(crate) fn flat() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Flat)?.encoded()?)
+}
+
+pub(crate) fn bent() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Bent)?.encoded()?)
+}
+
+pub(crate) fn whole() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Whole)?.encoded()?)
 }
 
 pub(crate) fn expected(row: &[u32]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
@@ -99,4 +189,14 @@ pub(crate) fn expected(row: &[u32]) -> Result<Vec<f32>, Box<dyn std::error::Erro
     let mean: Vec<f32> = sum.iter().map(|total| total / count).collect();
     let norm = mean.iter().map(|value| value * value).sum::<f32>().sqrt();
     Ok(mean.iter().map(|value| value / norm).collect())
+}
+
+pub(crate) fn expected_score(row: &[u32]) -> Result<f32, Box<dyn std::error::Error>> {
+    let table = table();
+    let mut total = 0.0_f32;
+    for id in row {
+        let Some(found) = table.get(usize::try_from(*id)?) else { return Err("an id beyond the table".into()) };
+        total += found.iter().sum::<f32>();
+    }
+    Ok(total)
 }

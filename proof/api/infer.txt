@@ -9,9 +9,20 @@ crate::serve::answering fn answering (model : & Loaded , described : & Model , t
 crate::serve::listen fn listen (model : & Loaded , described : & Model , token : & str , address : & str , log : & mut dyn Write) -> io :: Result < () >
 crate::serve::serve fn serve (model : & Loaded , described : & Model , token : & str , from : & mut (dyn Read + Send) , to : & mut dyn Write ,) -> io :: Result < () >
 crate::session mod
-crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String)}
+crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Number, Long { tokens : usize , most : usize }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unavailable (Vec < Rejection >)}
+crate::session::Choice enum {Auto, Gpu, Cpu}
+crate::session::Course enum {Context, Rtx, Cpu}
+crate::session::EngineRefusal struct
+crate::session::EngineRefusal.failure field Breakdown
+crate::session::EngineRefusal.path field PathBuf
+crate::session::Rejection struct
+crate::session::Rejection.course field Course
+crate::session::Rejection.failure field Breakdown
 crate::session::Runtime struct
-crate::session::Runtime::cpu fn cpu (& self , graph : & Path , threads : usize) -> Result < Session , Breakdown >
 crate::session::Runtime::open fn open (library : & Path) -> Result < Self , Breakdown >
+crate::session::Runtime::session fn session (& self , package : & Package , device : Choice) -> Result < Session , Breakdown >
+crate::session::Runtime::staffed const fn staffed (mut self , threads : usize) -> Self
 crate::session::Session struct
+crate::session::Session::course const fn course (& self) -> Course
 crate::session::Session::embed fn embed (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < Vec < f32 > > , Breakdown >
+crate::session::Session::score fn score (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
