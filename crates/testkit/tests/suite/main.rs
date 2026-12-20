@@ -1,5 +1,9 @@
+mod clock;
 mod converter;
 mod encoder;
 mod fakes;
+mod golden;
+mod ranker;
+mod tiny;
 mod wire;
 mod worker;

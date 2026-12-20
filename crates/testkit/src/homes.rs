@@ -18,11 +18,14 @@ pub fn environment<'a>(command: &'a mut Command, home: &Path) -> &'a mut Command
     command.env(HOME_VARIABLE, home)
 }
 
+#[cfg(windows)]
 pub fn data(command: &mut Command, folder: &Path) -> PathBuf {
-    if cfg!(windows) {
-        command.env("LOCALAPPDATA", folder);
-    } else {
-        command.env("XDG_DATA_HOME", folder).env("HOME", folder.join("user"));
-    }
+    command.env("LOCALAPPDATA", folder);
+    folder.join("sift4")
+}
+
+#[cfg(not(windows))]
+pub fn data(command: &mut Command, folder: &Path) -> PathBuf {
+    command.env("XDG_DATA_HOME", folder).env("HOME", folder.join("user"));
     folder.join("sift4")
 }

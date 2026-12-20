@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::error::Error;
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -87,9 +86,7 @@ pub fn packaged_with(
     query: &str,
     passage: &str,
 ) -> Result<PathBuf, Box<dyn Error>> {
-    let Some(library) = crate::runtime::library() else {
-        return Err("ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`".into());
-    };
+    let library = crate::runtime::library().ok_or("ORT_DYLIB_PATH names no runtime: run `cargo xtask gate tools`")?;
     let published = to.join("tiny-published");
     if published.exists() {
         fs::remove_dir_all(&published)?;
@@ -164,11 +161,11 @@ fn save(path: &Path, held: &BTreeMap<String, Weight>) -> Made {
             header.push(',');
         }
         let sides: Vec<String> = weight.sides.iter().map(ToString::to_string).collect();
-        write!(
-            &mut header,
+        let entry = format!(
             "\"{name}\":{{\"dtype\":\"F32\",\"shape\":[{}],\"data_offsets\":[{offset},{end}]}}",
             sides.join(",")
-        )?;
+        );
+        header.push_str(&entry);
         data.extend(bytes);
         offset = end;
     }
