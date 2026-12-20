@@ -7,6 +7,7 @@ mod healing;
 mod hostile;
 mod limits;
 mod meaning;
+mod merge_crash;
 mod merges;
 mod publishing;
 mod race;
