@@ -9,7 +9,7 @@ use sift_core::num::{far, wide};
 use sift_core::wire::{Damaged, Reader};
 
 use crate::container::Container;
-use crate::entries::state;
+use crate::entries::{BLOCKS, CONTENT_BLOCKS, CONTENTS, COUNTS, PATHS, ROWS, state};
 pub use crate::entries::{Entry, Stamp, State, encode};
 use crate::failure::Failure;
 use crate::files::Io;
@@ -48,12 +48,12 @@ impl Layer {
     pub fn open(io: Io<'_>, folder: &Path, id: u64) -> Result<Self, Failure> {
         let container = Container::open(io, &folder.join(catalog_name(id)))?;
         let read = |tag: &str| container.whole(io, tag);
-        let (counts, blocks, heads) = (read("counts")?, read("blocks")?, read("content-blocks")?);
+        let (counts, blocks, heads) = (read(COUNTS)?, read(BLOCKS)?, read(CONTENT_BLOCKS)?);
         let damaged = |Damaged| container.damaged();
         let rows = Reader::new(&counts).number().map_err(damaged)?;
-        let blocks = path_blocks(&blocks, container.length("rows"), rows).map_err(damaged)?;
-        let hashed = hash_blocks(&heads, container.length("contents")).map_err(damaged)?;
-        let sieve = Sieve::read(&read("paths")?).map_err(damaged)?;
+        let blocks = path_blocks(&blocks, container.length(ROWS), rows).map_err(damaged)?;
+        let hashed = hash_blocks(&heads, container.length(CONTENTS)).map_err(damaged)?;
+        let sieve = Sieve::read(&read(PATHS)?).map_err(damaged)?;
         Ok(Self { id, rows, container, blocks, hashed, sieve })
     }
 
@@ -69,7 +69,7 @@ impl Layer {
 
     fn block(&self, io: Io<'_>, number: usize) -> Result<Vec<Entry>, Failure> {
         let Some(block) = self.blocks.get(number) else { return Ok(Vec::new()) };
-        let bytes = self.container.read(io, "rows", block.range.clone())?;
+        let bytes = self.container.read(io, ROWS, block.range.clone())?;
         let mut reader = Reader::new(&bytes);
         let mut entries = Vec::new();
         while !reader.is_empty() {
@@ -84,7 +84,7 @@ impl Layer {
         let Some(block) = number.and_then(|number| self.blocks.get(number)).filter(|_| self.sieve.maybe(probe)) else {
             return Ok(None);
         };
-        let bytes = self.container.read(io, "rows", block.range.clone())?;
+        let bytes = self.container.read(io, ROWS, block.range.clone())?;
         let mut reader = Reader::new(&bytes);
         let mut offset = 0_usize;
         while !reader.is_empty() {
@@ -94,7 +94,7 @@ impl Layer {
                 Ordering::Less => offset = offset.saturating_add(1),
                 Ordering::Equal => {
                     let entry = Entry { path: held.to_owned(), state };
-                    let row = block.start.saturating_add(wide(offset));
+                    let row = block.start.checked_add(wide(offset)).ok_or_else(|| self.container.damaged())?;
                     return Ok(Some(Position { entry, layer, row }));
                 }
                 Ordering::Greater => return Ok(None),
@@ -105,9 +105,11 @@ impl Layer {
 
     fn placed_block(&self, io: Io<'_>, layer: usize, number: usize) -> Result<Vec<Position>, Failure> {
         let start = self.blocks.get(number).map_or(0, |block| block.start);
-        let placed =
-            |(offset, entry): (usize, Entry)| Position { entry, layer, row: start.saturating_add(wide(offset)) };
-        Ok(self.block(io, number)?.into_iter().enumerate().map(placed).collect())
+        let placed = |(offset, entry): (usize, Entry)| -> Result<Position, Failure> {
+            let row = start.checked_add(wide(offset)).ok_or_else(|| self.container.damaged())?;
+            Ok(Position { entry, layer, row })
+        };
+        self.block(io, number)?.into_iter().enumerate().map(placed).collect()
     }
 
     fn ordinals(&self, io: Io<'_>, content: &ContentHash) -> Result<Vec<u64>, Failure> {
@@ -121,7 +123,7 @@ impl Layer {
     }
 
     fn matching(&self, io: Io<'_>, head: &Hashed, content: &ContentHash) -> Result<Vec<u64>, Failure> {
-        let bytes = self.container.read(io, "contents", head.range.clone())?;
+        let bytes = self.container.read(io, CONTENTS, head.range.clone())?;
         let mut reader = Reader::new(&bytes);
         let mut matched = Vec::new();
         while !reader.is_empty() {
@@ -147,7 +149,8 @@ impl Layer {
                 loaded = Parsed { number: Some(number), entries: self.block(io, number)? };
             }
             let start = self.blocks.get(number).map_or(0, |block| block.start);
-            let row = loaded.entries.get(far(ordinal.saturating_sub(start)));
+            let within = ordinal.checked_sub(start).ok_or_else(|| self.container.damaged())?;
+            let row = loaded.entries.get(far(within));
             let path = row.map(|entry| entry.path.clone()).ok_or_else(|| self.container.damaged())?;
             if !visit(path)? {
                 return Ok(());

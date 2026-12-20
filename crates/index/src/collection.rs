@@ -246,10 +246,13 @@ fn next_number(files: &dyn Files, folder: &Path, after: u64) -> Result<u64, Fail
     let listed = files.list(folder)?;
     let mut number = after;
     for _ in 0..=listed.len() {
-        number = number.saturating_add(1);
+        number = number.checked_add(1).ok_or_else(|| Failure::Refused {
+            path: folder.join(name(number)),
+            reason: "the manifest numbers have reached their end: start a new store".to_owned(),
+        })?;
         if !listed.iter().any(|entry| *entry == name(number)) {
-            return Ok(number);
+            break;
         }
     }
-    Err(Failure::Exists(folder.join(name(number))))
+    Ok(number)
 }

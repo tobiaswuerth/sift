@@ -226,6 +226,29 @@ fn a_list_whose_heads_repeat_a_range_is_damaged() -> Tested {
 }
 
 #[test]
+fn a_list_whose_range_would_run_past_the_last_row_is_damaged() -> Tested {
+    let rig = Rig::new();
+    let rows: Vec<Row> = (0..129_u32).map(|number| row(0, number, number, &[("alpha", 9)])).collect();
+    rig.lexed("sound.lex", rows)?;
+    let mut head = sift_core::wire::Writer::default();
+    head.number(u64::from(33_554_432_u32));
+    head.byte(0);
+    head.byte(9);
+    let forged = head.finish();
+    with_sections(&rig, "over.lex", "sound.lex", &LEX_TAGS, |tag, bytes| {
+        if tag == "heads" {
+            *bytes = forged.clone();
+        }
+    })?;
+    let (_, words) = rig.opened("over.lex")?;
+    assert_eq!(
+        words.list(rig.io(), "alpha").map(|list| list.map(|list| list.held)),
+        Err(sift_store::failure::Failure::Damaged("over.lex".into()))
+    );
+    Ok(())
+}
+
+#[test]
 fn sorted_heads_that_do_not_ascend_are_damaged() -> Tested {
     let rig = Rig::new();
     let rows: Vec<Row> = (0..1025_u32).map(|number| row(0, 1, number, &[])).collect();

@@ -116,6 +116,25 @@ fn values_of_a_file_that_shrank_are_refused_as_damaged() -> Tested {
 }
 
 #[test]
+fn values_of_a_tensor_range_that_runs_backwards_or_past_the_file_are_refused() -> Tested {
+    let rig = Rig::new();
+    let weights = read(&rig, &safetensors(HEADER, &[0; 8]))?;
+    let Some(tensor) = weights.tensor("w") else { return Err("no w".into()) };
+    let mut backwards = tensor.clone();
+    (backwards.from, backwards.to) = (2, 1);
+    let refused = weights.values(&rig.memory, Path::new(PATH), &backwards, rig.deadline()).err().ok_or("accepted")?;
+    let backwards_reason = refused.to_string();
+    assert!(matches!(refused, Unfit::Part { .. }) && backwards_reason.contains("runs backwards"), "{backwards_reason}");
+    let past = tensor.clone();
+    let mut past = past;
+    (past.from, past.to) = (u64::MAX, u64::MAX);
+    let past_refused = weights.values(&rig.memory, Path::new(PATH), &past, rig.deadline()).err().ok_or("accepted")?;
+    let past_reason = past_refused.to_string();
+    assert!(matches!(past_refused, Unfit::Part { .. }) && past_reason.contains("past the end"), "{past_reason}");
+    Ok(())
+}
+
+#[test]
 fn a_file_too_short_for_its_length_or_header_is_refused() -> Tested {
     assert_too_short(&[], "8-byte length")?;
     assert_too_short(&[1; 7], "8-byte length")?;

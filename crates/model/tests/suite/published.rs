@@ -132,8 +132,14 @@ fn a_bert_family_config_counts_positions_minus_the_pad_offset() -> Tested {
     let tiny = with(
         &format!("{} , \"max_position_embeddings\": 1, \"pad_token_id\": 5", BASE.replace("modernbert", "bert")),
         &[],
-    )?;
-    assert_eq!(tiny.recipe.most_tokens, 0);
+    );
+    let refused = tiny.err().map(|unfit| unfit.to_string());
+    assert!(
+        refused
+            .as_ref()
+            .is_some_and(|reason| reason.contains("max_position_embeddings") && reason.contains("pad index 5")),
+        "{refused:?}"
+    );
     Ok(())
 }
 

@@ -307,6 +307,8 @@ struct ParsedHeads {
     length: usize,
 }
 
+const MOST_RANGE: u32 = u32::MAX / RANGE;
+
 fn decoded_heads(heads: &[u8]) -> Result<ParsedHeads, Damaged> {
     let mut reader = Reader::new(heads);
     let mut found: Vec<RangeHead> = Vec::new();
@@ -317,6 +319,9 @@ fn decoded_heads(heads: &[u8]) -> Result<ParsedHeads, Damaged> {
             return Err(Damaged);
         }
         range = range.checked_add(step).ok_or(Damaged)?;
+        if range > MOST_RANGE {
+            return Err(Damaged);
+        }
         let length =
             usize::from(reader.byte()?).checked_add(1).and_then(|count| count.checked_mul(2)).ok_or(Damaged)?;
         let end = start.checked_add(length).ok_or(Damaged)?;
