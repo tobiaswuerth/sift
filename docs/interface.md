@@ -14,8 +14,9 @@ One typed request model with three encodings, the doors: command line, HTTP and 
 
 An agent sees these four and nothing else: sift 3 offered five tools with 40 inputs, sift 4 offers four with 10.
 Shorter tool lists are chosen from more reliably (93.1% against 87.1% [2605.24660]), and the gain of a
-locate-and-read interface lies in the interface itself [2608.06305]. Adding, removing, the model, the doors,
-`status`, `serve` and `stop` are the operator's and exist on the command line only.
+locate-and-read interface lies in the interface itself [2608.06305]. Adding, removing, moving a collection to
+another folder, the model, the doors, `status`, `serve` and `stop` are the operator's and exist on the command
+line only.
 
 Required, and built since 2026-12-18 (each reason describes the state before):
 

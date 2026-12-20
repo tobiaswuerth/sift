@@ -1,0 +1,11 @@
+Point a collection at another folder, keeping its store; a copy of the store made while no engine runs is a backup
+
+Usage: sift move [OPTIONS] <NAME> <FOLDER>
+
+Arguments:
+  <NAME>    
+  <FOLDER>  The folder whose documents the collection holds now
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+  -h, --help         Print help

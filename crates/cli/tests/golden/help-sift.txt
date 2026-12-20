@@ -5,6 +5,7 @@ Usage: sift [OPTIONS] <COMMAND>
 Commands:
   add          Add a collection: a folder of documents, or a collection another sift serves
   remove       Remove a collection and its derived data
+  move         Point a collection at another folder, keeping its store; a copy of the store made while no engine runs is a backup
   model        Set the embedding model that encodes passages for search by meaning
   ranker       Set the model that ranks what a search found, or none
   door         Open a network door to this home for other machines, with a token

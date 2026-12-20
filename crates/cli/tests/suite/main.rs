@@ -5,6 +5,7 @@ mod help;
 mod homes;
 mod mcp;
 mod meaning;
+mod moving;
 mod output;
 mod reads;
 mod serving;
