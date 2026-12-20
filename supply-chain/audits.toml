@@ -447,7 +447,7 @@ end = "2027-12-18"
 
 [[trusted.scopeguard]]
 criteria = "safe-to-deploy"
-user-id = 2915 # Amanieu d'Antras (Amanieu)
+user-id = 2915
 start = "2020-02-16"
 end = "2027-12-18"
 
