@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use sift_core::filter::{Filter, filter};
 use sift_core::num::far;
 use sift_core::query::{Query, parsed};
@@ -10,8 +13,9 @@ use sift_store::failure::Failure;
 use crate::absent::{Prepared, fitted, join, prepared, unquoted};
 use crate::answer::{Answer, LATE, Learned, Refusal, Request, Scope, Timed, check};
 use crate::assemble::filled;
+use crate::fields::unknown;
 use crate::fuse::{Leg, MEANING, WORDS, fused};
-use crate::gather::{Asked, Candidate, GATHER, Gathered, gathered};
+use crate::gather::{Asked, ByWords, Candidate, GATHER, Gathered, gathered};
 use crate::lack::{Blamed, refused};
 use crate::late::timely;
 use crate::meaning::meant;
@@ -79,11 +83,12 @@ fn attempted(
     let phrasings: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
     let restriction = request.filter.as_deref().map(filter).transpose()?;
     let mut notes = restricted(scopes, restriction.as_ref(), deadline)?;
+    notes.extend(field_notes(scopes, &request.fields, deadline)?);
     let asked = Asked::new(pool, scopes, clock, deadline, restriction);
     notes.extend(asked.damage());
     let Prepared { queries, absent: mut missing, looked } = prepared(&asked, phrasings, &mut notes);
     let parsed_at = clock.now();
-    let words = gathered(&asked, &queries);
+    let words = worded(&asked, &queries);
     let quoted = unquoted(&asked, &queries, &words, &missing);
     join(&mut missing, quoted);
     let meaning = meant(&asked, &learned.meaning, &queries, &words.barred);
@@ -123,6 +128,14 @@ fn restricted(scopes: &[Scope], restriction: Option<&Filter>, deadline: Deadline
     }
 }
 
+fn field_notes(scopes: &[Scope], names: &[String], deadline: Deadline) -> Result<Vec<String>, Refusal> {
+    match unknown(scopes, names, deadline) {
+        Ok(Some(missing)) => Ok(vec![missing]),
+        Ok(None) | Err(Refusal::Store(Failure::Late(_))) => Ok(Vec::new()),
+        Err(refusal) => Err(refusal),
+    }
+}
+
 fn by_both(by_words: &Gathered, by_meaning: &Gathered) -> Vec<Candidate> {
     if by_meaning.candidates.is_empty() {
         return by_words.candidates.clone();
@@ -130,4 +143,13 @@ fn by_both(by_words: &Gathered, by_meaning: &Gathered) -> Vec<Candidate> {
     let zeros = GATHER.min(far(by_words.open)).saturating_sub(by_words.candidates.len());
     let words_leg = Leg { candidates: &by_words.candidates, weight: WORDS, zeros };
     fused(&[words_leg, Leg { candidates: &by_meaning.candidates, weight: MEANING, zeros: 0 }])
+}
+
+fn worded(asked: &Asked<'_>, queries: &[Arc<Query>]) -> ByWords {
+    let bare = |query: &Arc<Query>| query.wanted.is_empty() && query.unwanted.is_empty() && query.phrases.is_empty();
+    if asked.filter.is_none() && queries.iter().all(bare) {
+        let found = queries.iter().map(|_| Gathered::EMPTY).collect();
+        return ByWords { found, faults: Vec::new(), barred: HashMap::default() };
+    }
+    gathered(asked, queries)
 }

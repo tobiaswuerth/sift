@@ -16,6 +16,7 @@ crate::answer::Form enum {Whole, Bare}
 crate::answer::Hit struct
 crate::answer::Hit.at field String
 crate::answer::Hit.copies field Vec < String >
+crate::answer::Hit.cut field bool
 crate::answer::Hit.fields field Vec < FieldValue >
 crate::answer::Hit.marked field bool
 crate::answer::Hit.phrasings field Vec < u32 >

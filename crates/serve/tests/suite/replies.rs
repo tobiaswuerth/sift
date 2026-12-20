@@ -25,6 +25,7 @@ fn hit(at: &str, phrasings: &[u32]) -> Hit {
         phrasings: phrasings.to_vec(),
         fields: vec![field("tags", "net"), field("tags", "vpn"), field("tags", "wg"), field("year", "2024")],
         marked: false,
+        cut: false,
     }
 }
 

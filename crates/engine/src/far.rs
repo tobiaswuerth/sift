@@ -170,6 +170,7 @@ fn pointed(at: String) -> Hit {
         phrasings: vec![0],
         fields: Vec::new(),
         marked: false,
+        cut: false,
     }
 }
 

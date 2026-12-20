@@ -76,6 +76,7 @@ fn glimpse(
         phrasings: turned.phrasings.clone(),
         fields: listed.value,
         marked: span.marked,
+        cut: false,
     };
     Ok(Glimpse { hit, whole })
 }

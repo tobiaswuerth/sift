@@ -181,12 +181,65 @@ fn a_hit_carries_the_named_fields_of_its_document_and_no_others() -> Tested {
     let hits: Vec<(&str, &[FieldValue])> =
         named.hits.iter().map(|hit| (hit.at.as_str(), hit.fields.as_slice())).collect();
     assert_eq!(hits, [("kit/b.md:1-5", &[field("year", "2024")][..])]);
+    assert_eq!(
+        named.partial.as_deref(),
+        Some("no searched collection holds the field `absent` the fields name; they hold: day, tags, type, year")
+    );
     let bare = with_fields(&kit, &["type", "year"], Form::Bare)?;
     let held: Vec<(&str, &str, &[FieldValue])> =
         bare.hits.iter().map(|hit| (hit.at.as_str(), hit.text.as_str(), hit.fields.as_slice())).collect();
     assert_eq!(held, [("kit/b.md:1-5", "", &[field("year", "2024"), field("type", "memo")][..])]);
+    assert_eq!(bare.partial, None);
     let none = with_fields(&kit, &[], Form::Whole)?;
     assert_eq!(none.hits.iter().map(|hit| hit.fields.len()).collect::<Vec<_>>(), [0]);
+    Ok(())
+}
+
+#[test]
+fn unknown_fields_are_named_once_with_the_fields_the_collections_hold() -> Tested {
+    let kit = gulls()?;
+    let answer = with_fields(&kit, &["missing", "gone", "year"], Form::Whole)?;
+    assert_eq!(
+        answer.partial.as_deref(),
+        Some(
+            "no searched collection holds the fields `gone`, `missing` the fields name; they hold: day, tags, type, year"
+        )
+    );
+    assert_eq!(answer.hits.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_search_with_fields_past_its_deadline_still_answers_late() -> Tested {
+    let kit = gulls()?;
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::ZERO);
+    let request = Request {
+        queries: vec!["flight".to_owned()],
+        size: 100_000,
+        filter: None,
+        compact: false,
+        fields: vec!["year".to_owned()],
+    };
+    let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &Learned::default())?;
+    assert_eq!(answer.hits, []);
+    assert_eq!(answer.partial.as_deref(), Some("the deadline passed before the answer was whole"));
+    Ok(())
+}
+
+#[test]
+fn a_read_refuses_fields_no_collection_holds_naming_them_and_the_held_ones() -> Tested {
+    let kit = gulls()?;
+    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
+    let names = ["year".to_owned(), "absent".to_owned()];
+    let excerpt = Excerpt { shape: &View::Lines, size: 1_000, fields: &names };
+    let refused = read(&kit.scopes(), "kit/b.md", excerpt, deadline).err();
+    assert_eq!(
+        refused,
+        Some(Refusal::Request(
+            "no searched collection holds the field `absent` the fields name; they hold: day, tags, type, year"
+                .to_owned()
+        ))
+    );
     Ok(())
 }
 

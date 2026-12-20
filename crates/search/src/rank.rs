@@ -71,6 +71,9 @@ pub(crate) fn ranked(
     queries: &[Arc<Query>],
     lists: Vec<Vec<Candidate>>,
 ) -> Ranked {
+    if queries.iter().all(|query| query.wanted.is_empty()) {
+        return Ranked { lists, note: None };
+    }
     let ranker = match ranking {
         Offer::Off => return Ranked { lists, note: None },
         Offer::Unready(why) => return Ranked { lists, note: Some(format!("ranking was left out: {why}")) },

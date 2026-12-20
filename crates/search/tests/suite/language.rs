@@ -287,3 +287,15 @@ fn a_word_held_by_any_searched_segment_is_not_absent() -> Tested {
     assert_eq!(kit.search("tokaa tokah", 100)?.absent, []);
     Ok(())
 }
+
+#[test]
+fn a_query_whose_words_are_all_absent_skips_the_words_leg_and_names_the_nearest() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("vpn.txt", "open vpn client");
+    kit.sync()?;
+    let answer = kit.search("openVp", 100_000)?;
+    assert_eq!(answer.hits, []);
+    assert_eq!(answer.absent, [Missing { word: "openvp".to_owned(), nearest: Some("open".to_owned()) }]);
+    assert_eq!(answer.partial, None);
+    Ok(())
+}

@@ -1,6 +1,7 @@
 mod answers;
 mod columns;
 mod copies_bound;
+mod damaged_fields;
 mod field_filters;
 mod language;
 mod marks;

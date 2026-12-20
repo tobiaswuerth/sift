@@ -11,7 +11,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::answer::{Lines, Refusal, Scope};
-use crate::fields::chosen;
+use crate::fields::{chosen, unknown};
 use crate::lack::{Blamed, lack, refused};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -77,6 +77,9 @@ struct PlaceSpan<'a> {
 }
 
 pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
+    if let Some(missing) = unknown(scopes, wanted.fields, deadline)? {
+        return Err(Refusal::Request(missing));
+    }
     let blamed = Blamed { scopes, deadline };
     retried(|| excerpted(scopes, pointer, wanted, deadline), |lines| blamed.forsaken(&refused(lines)))
 }

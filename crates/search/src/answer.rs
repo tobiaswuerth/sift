@@ -14,6 +14,7 @@ pub const MOST_QUERY: usize = 16_000;
 pub const MOST_FILTER: usize = 2_000;
 pub const MOST_SIZE: usize = 1_000_000;
 const MARK_COST: usize = ",\"mark\":true".len();
+const CUT_COST: usize = ",\"cut\":true".len();
 
 #[derive(Clone)]
 pub struct Scope {
@@ -73,6 +74,7 @@ pub struct Hit {
     pub phrasings: Vec<u32>,
     pub fields: Vec<FieldValue>,
     pub marked: bool,
+    pub cut: bool,
 }
 
 impl Hit {
@@ -81,7 +83,24 @@ impl Hit {
         let copies = total(self.copies.iter().map(String::len));
         let fields = total(self.fields.iter().map(|field| total([field.name.len(), field.value.len()])));
         let marked = if self.marked { MARK_COST } else { 0 };
-        total([self.at.len(), self.under.len(), self.text.len(), copies, fields, marked])
+        let cut = if self.cut { CUT_COST } else { 0 };
+        total([self.at.len(), self.under.len(), self.text.len(), copies, fields, marked, cut])
+    }
+
+    fn cut_to(&mut self, budget: usize) -> bool {
+        let marker = if self.cut { 0 } else { CUT_COST };
+        let held = self.cost().saturating_sub(self.text.len()).saturating_add(marker);
+        let Some(room) = budget.checked_sub(held) else { return false };
+        if room == 0 {
+            return false;
+        }
+        let end = self.text.floor_char_boundary(room);
+        if end == 0 {
+            return false;
+        }
+        self.text.truncate(end);
+        self.cut = true;
+        true
     }
 }
 
@@ -123,15 +142,32 @@ impl Answer {
     }
 
     pub fn fit(&mut self, size: usize) {
-        while self.cost() > size && self.left_out.pop().or_else(|| self.hits.pop().map(|hit| hit.at)).is_some() {
+        while self.cost() > size {
+            if self.trimmed(size) {
+                continue;
+            }
+            let Some(_) = self.left_out.pop().or_else(|| self.hits.pop().map(|hit| hit.at)) else {
+                break;
+            };
             self.more = self.more.saturating_add(1);
         }
     }
 
+    fn trimmed(&mut self, size: usize) -> bool {
+        let over = self.cost().saturating_sub(size);
+        let Some(hit) = self.hits.iter_mut().rev().find(|hit| !hit.text.is_empty()) else { return false };
+        let left = hit.cost().saturating_sub(over);
+        hit.cut_to(left)
+    }
+
     pub fn place(&mut self, budget: &mut usize, hit: Hit, form: Form) {
-        let cost = hit.cost();
-        if (form == Form::Bare || !hit.text.is_empty()) && cost <= *budget {
-            *budget = budget.saturating_sub(cost);
+        let mut hit = hit;
+        if form == Form::Whole && !hit.text.is_empty() && hit.cost() > *budget {
+            hit.cut_to(*budget);
+        }
+        let fits = (form == Form::Bare || !hit.text.is_empty()) && hit.cost() <= *budget;
+        if fits {
+            *budget = budget.saturating_sub(hit.cost());
             self.hits.push(hit);
         } else if hit.at.len() <= *budget {
             *budget = budget.saturating_sub(hit.at.len());
