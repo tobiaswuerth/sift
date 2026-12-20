@@ -43,7 +43,7 @@ fn opened(folder: &Path) -> Result<Package, Box<dyn std::error::Error>> {
     let clock: Arc<Still> = Arc::new(Still::default());
     let shared: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
     let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
-    Ok(Package::open(&Disk::new(shared), folder, Trust::Name, deadline)?)
+    Ok(Package::open(&Disk::from(shared), folder, Trust::Name, deadline)?)
 }
 
 fn weights() -> Result<Vec<u8>, Box<dyn std::error::Error>> {

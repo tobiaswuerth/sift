@@ -56,7 +56,6 @@ crate::container::Tagged.tag field & 'a str
 crate::container::packed fn packed (sections : & [Tagged < '_ >]) -> Packed
 crate::disk mod
 crate::disk::Disk struct
-crate::disk::Disk::new fn new (clock : Arc < dyn Clock >) -> Self
 crate::disk::SystemClock struct
 crate::disk::checked fn checked < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
 crate::entries::Entry struct
@@ -76,7 +75,7 @@ crate::files mod
 crate::files::Draft trait : Send
 crate::files::Draft::append fn append (& mut self , bytes : & [u8]) -> Result < () , Failure >
 crate::files::Draft::seal fn seal (self : Box < Self >) -> Result < () , Failure >
-crate::files::Files trait : Send + Sync
+crate::files::Files trait : Space + Send + Sync
 crate::files::Files::create fn create (& self , path : & Path) -> Result < Box < dyn Draft > , Failure >
 crate::files::Files::erase fn erase (& self , folder : & Path) -> Result < () , Failure >
 crate::files::Files::length fn length (& self , path : & Path) -> Result < u64 , Failure >
@@ -93,6 +92,8 @@ crate::files::Io.deadline field Deadline
 crate::files::Io.files field & 'a dyn Files
 crate::files::Io::exact fn exact (& self , path : & Path , from : u64 , length : u64) -> Result < Vec < u8 > , Failure >
 crate::files::Io::whole fn whole (& self , path : & Path) -> Result < Vec < u8 > , Failure >
+crate::files::Space trait
+crate::files::Space::free fn free (& self , _folder : & Path) -> Result < u64 , Failure >
 crate::lock mod
 crate::lock::Lock struct
 crate::lock::Lock::file fn file (path : & Path) -> Result < Self , Failure >

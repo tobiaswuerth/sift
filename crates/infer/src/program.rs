@@ -107,7 +107,7 @@ pub(crate) fn run(arguments: &WorkerArguments, library: &Path) -> Result<(), Box
 
 fn print_entry(entry: &EntryArguments) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let files = Disk::new(Arc::clone(&clock));
+    let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
     let shown = offered::entry(offered::PROVIDED, &files, &entry.package, &entry.name, deadline)?;
     let mut written = io::stdout().lock();
@@ -129,7 +129,7 @@ fn worker(arguments: &WorkerArguments, library: &Path) -> Result<(), Box<dyn Err
         return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
     };
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let files = Disk::new(Arc::clone(&clock));
+    let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
     let package = Package::open(&files, folder, Trust::Contents, deadline)?;
     let runtime = Runtime::open(library)?;

@@ -9,7 +9,7 @@ use sift_core::wire::Writer;
 use sift_store::cache::{BlockKey, Cache};
 use sift_store::container::{BLOCK, Container, Imprint, Tagged, packed};
 use sift_store::failure::Failure;
-use sift_store::files::{Draft, Files, Io};
+use sift_store::files::{Draft, Files, Io, Space};
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 
@@ -137,6 +137,8 @@ struct Clipped<'a> {
     inner: &'a Memory,
     clip: usize,
 }
+
+impl Space for Clipped<'_> {}
 
 impl Files for Clipped<'_> {
     fn length(&self, path: &Path) -> Result<u64, Failure> {

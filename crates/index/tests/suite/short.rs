@@ -10,7 +10,7 @@ use sift_index::texts::Texts;
 use sift_store::cache::Cache;
 use sift_store::container::Container;
 use sift_store::failure::Failure;
-use sift_store::files::{Draft, Files, Io};
+use sift_store::files::{Draft, Files, Io, Space};
 use sift_testkit::memory::Memory;
 
 use crate::lexicon::{key, row};
@@ -20,6 +20,8 @@ struct Clipped {
     inner: Arc<Memory>,
     clipping: AtomicBool,
 }
+
+impl Space for Clipped {}
 
 impl Files for Clipped {
     fn length(&self, path: &Path) -> Result<u64, Failure> {

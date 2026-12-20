@@ -21,7 +21,7 @@ use crate::start::starter;
 
 pub fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let files: Arc<dyn Files> = Arc::new(Disk::new(Arc::clone(&clock)));
+    let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
     let folder = home_folder(arguments.home)?;
     home_ready(&folder)?;
     let home = Home::new(&folder, files, clock);

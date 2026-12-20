@@ -2,6 +2,18 @@ use std::time::Duration;
 
 use sift_sched::chain::StageReport;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shortfall {
+    pub free: u64,
+    pub needed: u64,
+}
+
+impl std::fmt::Display for Shortfall {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "a merge waits for space: it needs {} bytes and {} are free", self.needed, self.free)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Skipped {
     pub path: String,
@@ -19,5 +31,6 @@ pub struct Report {
     pub failed: Vec<Skipped>,
     pub failures: u64,
     pub stages: Vec<StageReport>,
+    pub waiting: Option<Shortfall>,
     pub elapsed: Duration,
 }

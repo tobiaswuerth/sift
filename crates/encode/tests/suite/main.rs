@@ -55,7 +55,7 @@ pub(crate) fn opened(prompts: Option<(&str, &str)>) -> Result<(TempDir, Package)
     let path = packaged_with(folder.path(), TinyModel::Qwen3, Pooled::Last, query, passage)?;
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
-    let opened = Package::open(&Disk::new(clock), &path, Trust::Contents, deadline)?;
+    let opened = Package::open(&Disk::from(clock), &path, Trust::Contents, deadline)?;
     Ok((folder, opened))
 }
 

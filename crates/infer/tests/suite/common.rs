@@ -57,7 +57,7 @@ pub(crate) struct Packed {
 fn opened(folder: &Path) -> Result<Published, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(30));
-    Ok(Published::open(&Disk::new(clock), folder, deadline)?)
+    Ok(Published::open(&Disk::from(clock), folder, deadline)?)
 }
 
 pub(crate) fn model(kind: TinyModel, pooled: Pooled) -> Result<(TempDir, Package, Loaded), Box<dyn Error>> {
@@ -109,7 +109,7 @@ pub(crate) fn packed_open(folder: &Path) -> Result<Package, Box<dyn Error>> {
     let clock: Arc<Still> = Arc::new(Still::default());
     let shared: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
     let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
-    Ok(Package::open(&Disk::new(shared), folder, Trust::Contents, deadline)?)
+    Ok(Package::open(&Disk::from(shared), folder, Trust::Contents, deadline)?)
 }
 
 pub(crate) fn packed(kind: TinyModel, pooled: Pooled) -> Result<Packed, Box<dyn Error>> {

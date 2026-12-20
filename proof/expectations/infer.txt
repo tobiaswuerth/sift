@@ -7,7 +7,7 @@ ae3841d196b9425960df49f178f2e513 tests/suite/binary.rs::call
 844fa81b938ec67bc554574d465647a9 tests/suite/binary.rs::hello
 a61c0f3b050f264540257edefc392f9b tests/suite/binary.rs::listening_on_an_unusable_address_or_without_a_token_exits_with_one
 cca9aa74d45e8547fba7f6dd889bdcf9 tests/suite/binary.rs::run
-d0a6a77466b78cba112cf5b719d93743 tests/suite/binary.rs::the_entry_command_prints_the_pinned_entry_of_a_tiny_package
+566fc50fdba61d3804faed59fe0398c2 tests/suite/binary.rs::the_entry_command_prints_the_pinned_entry_of_a_tiny_package
 1ee41f1160b791d41bf8f45df596fb96 tests/suite/binary.rs::the_worker_greets_encodes_and_ends_on_bye_over_stdin_and_stdout
 6daf9758b794ed06ae57b8f02a755e5f tests/suite/binary.rs::the_worker_of_a_wide_model_reports_and_sends_the_width_it_keeps
 44e8950e30be3fba99c5ac9dbfe611b7 tests/suite/binary.rs::the_worker_ranks_rows_and_answers_an_empty_batch_with_none
@@ -19,9 +19,9 @@ b29f84bff44bb954816f83971d13f83c tests/suite/common.rs::embedding_rows
 f7c7b4ad7330dde6650ac305268bbffc tests/suite/common.rs::load
 517953608da310b0c7192783eb518319 tests/suite/common.rs::model
 02b7d26ad9b5f9526bc268dafbf76e97 tests/suite/common.rs::model_folder
-2ad2238f2a245509daaf1fd7cae99438 tests/suite/common.rs::opened
+23bb509a4ad98fa5602397cb1d9840a6 tests/suite/common.rs::opened
 fc4f4e616160bd69397116aaa30e36c7 tests/suite/common.rs::packed
-2c14ac2eefd77473d13dc95c929c7dd3 tests/suite/common.rs::packed_open
+fe791694950dbb896431be6ec6d50042 tests/suite/common.rs::packed_open
 677715bf9775127b3ab37e17842d3238 tests/suite/common.rs::reencoded
 8af8bea18749fb77a2678486acf3fdee tests/suite/common.rs::retyped
 e07fee81edaa3f1e1e0ce1b18a7d4623 tests/suite/common.rs::row
@@ -152,7 +152,7 @@ c636134c038b58953ce2f8afcb77dcea tests/suite/session.rs::apart
 d5b7414b8f74f6865cfb4eb5adbd973a tests/suite/session.rs::embedding_reference
 5e825a81cdcea18b026ff13c5a725625 tests/suite/session.rs::engine_contexts_beyond_the_walk_depth_are_not_used
 49c08175f63ec075868e1bd434968b7c tests/suite/session.rs::mismatched
-4104a0d1a2f421ac798fdec58a9e8f82 tests/suite/session.rs::opened
+d116aadabdaecf1ed8ac35bc0ff720d2 tests/suite/session.rs::opened
 419a8868519993fb9474a1445bd87f20 tests/suite/session.rs::padding_a_row_to_the_longest_of_its_batch_changes_nothing
 1278b6c66d67755a2c21f717c0586f82 tests/suite/session.rs::placed
 15c1d23631804eae4a9d06f763a194d6 tests/suite/session.rs::poisoned
@@ -168,6 +168,6 @@ b352a47bf1bbb93d710965b52a7a13e1 tests/suite/session.rs::reference
 2a37793f170b96b76ba2ba6d043f0d7a tests/suite/weights.rs::bf16_bytes
 e176df38b151058db530c5c6db28d963 tests/suite/weights.rs::encoded
 9d7b6a9765833e81ea158257c94de235 tests/suite/weights.rs::f16_bytes
-e3569b5bb2c0e2e6b5f5d28783a03b2c tests/suite/weights.rs::opened
+d410087e71db9f184a9157ebea0baee3 tests/suite/weights.rs::opened
 f128833053d69f22b76b810e6fcdccd6 tests/suite/weights.rs::read
 b822f98b3745cb91e4d21cdda7e74593 tests/suite/weights.rs::save

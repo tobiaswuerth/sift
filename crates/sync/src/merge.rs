@@ -11,9 +11,12 @@ use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Buried, Segment, dead_name, lex_name, text_name, vector_name};
 
+use crate::report::Shortfall;
+
 const MERGE_FAN: usize = 8;
 const FINAL: u32 = 1 << 24;
 const DEAD_SHARE: u32 = 5;
+const MARGIN_DIVISOR: u64 = 10;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fold {
@@ -105,8 +108,38 @@ fn kind(part: &Part) -> Option<bool> {
     (covered(&part.vectors) == part.opened.rows.count()).then_some(true)
 }
 
+pub(crate) fn room(collection: &Collection, snapshot: &Snapshot, fold: &Fold) -> Result<Option<Shortfall>, Failure> {
+    let rewritten = rewritten(snapshot, fold);
+    let needed = rewritten.saturating_add(rewritten / MARGIN_DIVISOR);
+    let free = collection.patient().files.free(collection.folder())?;
+    Ok((free <= needed).then_some(Shortfall { free, needed }))
+}
+
+fn rewritten(snapshot: &Snapshot, fold: &Fold) -> u64 {
+    let segments = &snapshot.manifest().segments;
+    let lengths = |segment: &Segment| {
+        let vectors = segment.parts.iter().map(|part| part.imprint.length).fold(0_u64, u64::saturating_add);
+        segment.text.length.saturating_add(segment.lex.length).saturating_add(vectors)
+    };
+    match fold {
+        Fold::Merge(ids) => {
+            segments.iter().filter(|segment| ids.contains(&segment.id)).map(lengths).fold(0_u64, u64::saturating_add)
+        }
+        Fold::Join { segment, files } => segments
+            .iter()
+            .filter(|held| held.id == *segment)
+            .flat_map(|held| held.parts.iter())
+            .filter(|part| files.contains(&part.id))
+            .map(|part| part.imprint.length)
+            .fold(0_u64, u64::saturating_add),
+    }
+}
+
 pub fn folded(collection: &Arc<Collection>, fold: &Fold, held: &dyn Fn(u64) -> bool) -> Result<bool, Failure> {
     let snapshot = collection.snapshot();
+    if room(collection, &snapshot, fold)?.is_some() {
+        return Ok(false);
+    }
     let found = |id: &u64| snapshot.parts().iter().find(|part| part.opened.id == *id);
     let (names, published) = match fold {
         Fold::Merge(ids) => {

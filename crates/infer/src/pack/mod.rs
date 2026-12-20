@@ -93,7 +93,7 @@ impl From<Breakdown> for PackFault {
 
 pub fn pack(from: &Path, to: &Path, width: u32, library: &Path) -> Result<PackedPackage, PackFault> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let files = Disk::new(Arc::clone(&clock));
+    let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), PACK_PATIENCE);
     let request = package::PackRequest { from, to, width, library };
     package::assemble(&files, deadline, &request)

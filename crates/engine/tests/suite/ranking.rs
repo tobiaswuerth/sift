@@ -26,7 +26,7 @@ fn ranker_folder(rig: &Rig) -> Result<(PathBuf, sift_core::hash::ContentHash), B
     let folder = packaged(rig.dir.path(), TinyModel::Ranker, Pooled::Last)?;
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
     let deadline = Deadline::within(clock.as_ref(), PATIENCE);
-    let name = Package::open(&Disk::new(clock), &folder, Trust::Contents, deadline)?.name();
+    let name = Package::open(&Disk::from(clock), &folder, Trust::Contents, deadline)?.name();
     Ok((folder, name))
 }
 

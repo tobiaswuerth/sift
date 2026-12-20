@@ -80,7 +80,7 @@ impl Rows {
             return Err(container.damaged());
         }
         let keys = Sorted::open(io, Arc::clone(&container), KEYS, count)?;
-        let columns = Columns::open(io, Arc::clone(&container))?;
+        let columns = Columns::open(io, Arc::clone(&container), count)?;
         Ok(Self { container, count, firsts, columns, keys })
     }
 

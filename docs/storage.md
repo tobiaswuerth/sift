@@ -56,8 +56,9 @@ rotation with correction terms [2405.12497], rows near a border filed in two clu
 only the first 256 dimensions' bits, which the model is trained to allow [2205.13147]. The test decides.
 
 A damaged file costs its segment only, the answer says so in `partial`, and the next sync derives the segment
-again ([store.md](store.md)). A failure the store must survive, not built: a merge checks free space first, since
-it writes before it deletes.
+again ([store.md](store.md)). A merge checks free space before it writes, since it writes before it deletes: it
+starts only when the free bytes exceed the segment files it rewrites plus a tenth, and otherwise waits with both
+numbers in the report.
 
 ## 3. Sizes
 

@@ -8,7 +8,7 @@ use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
 use sift_store::disk::SystemClock;
 use sift_store::failure::Failure;
-use sift_store::files::{Draft, Files};
+use sift_store::files::{Draft, Files, Space};
 use sift_sync::source::{Listing, Source};
 use sift_sync::sync;
 use sift_testkit::memory::Memory;
@@ -257,6 +257,8 @@ struct Both {
     gate: Arc<Barrier>,
     open: AtomicUsize,
 }
+
+impl Space for Both {}
 
 impl Files for Both {
     fn length(&self, path: &Path) -> Result<u64, Failure> {

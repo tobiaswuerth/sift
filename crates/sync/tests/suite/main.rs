@@ -18,5 +18,6 @@ mod reuse;
 mod rig;
 mod rooms;
 mod sources;
+mod space;
 mod stages;
 mod support;

@@ -6,14 +6,22 @@ use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::failure::Failure;
-use sift_store::files::{Files, Io};
+use sift_store::files::{Files, Io, Space};
 use sift_store::lock::Lock;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn disk() -> (Disk, Arc<SystemClock>) {
     let clock = Arc::new(SystemClock::default());
-    (Disk::new(Arc::<SystemClock>::clone(&clock)), clock)
+    (Disk::from(Arc::<SystemClock>::clone(&clock)), clock)
+}
+
+#[test]
+fn a_volume_reports_room() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, _) = disk();
+    assert!(disk.free(folder.path())? > 0);
+    Ok(())
 }
 
 #[test]

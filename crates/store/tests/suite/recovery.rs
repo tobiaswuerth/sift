@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::failure::Failure;
-use sift_store::files::{Draft, Files, Io};
+use sift_store::files::{Draft, Files, Io, Space};
 use sift_store::manifest::{FORMAT, Manifest};
 use sift_store::publish::{newest, publish};
 use sift_testkit::clock::{Still, Ticking};
@@ -17,6 +17,8 @@ struct Short<'a> {
     inner: &'a Memory,
     short: &'a Path,
 }
+
+impl Space for Short<'_> {}
 
 impl Files for Short<'_> {
     fn length(&self, path: &Path) -> Result<u64, Failure> {

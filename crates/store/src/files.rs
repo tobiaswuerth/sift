@@ -11,7 +11,13 @@ pub trait Draft: Send {
     fn seal(self: Box<Self>) -> Result<(), Failure>;
 }
 
-pub trait Files: Send + Sync {
+pub trait Space {
+    fn free(&self, _folder: &Path) -> Result<u64, Failure> {
+        Ok(u64::MAX)
+    }
+}
+
+pub trait Files: Space + Send + Sync {
     fn length(&self, path: &Path) -> Result<u64, Failure>;
     fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure>;
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure>;

@@ -16,7 +16,7 @@ use sift_store::manifest::Segment;
 use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::plan::Plan;
-use crate::report::Skipped;
+use crate::report::{Shortfall, Skipped};
 use crate::source::Source;
 
 pub(crate) struct Ready {
@@ -111,6 +111,7 @@ pub(crate) struct Run {
     pub(crate) claims: Claims,
     failed: Mutex<Failed>,
     fault: Mutex<Option<Failure>>,
+    pub(crate) waited: Mutex<Option<Shortfall>>,
 }
 
 impl Run {
@@ -140,6 +141,7 @@ impl Run {
             claims: Claims::default(),
             failed: Mutex::default(),
             fault: Mutex::default(),
+            waited: Mutex::default(),
         }
     }
 

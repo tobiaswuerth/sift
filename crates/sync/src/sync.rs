@@ -9,7 +9,7 @@ use sift_sched::chain::Chain;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
-use crate::merge::{Fold, due};
+use crate::merge::{Fold, due, room};
 use crate::plan::{MOST_FOLDS, Plan};
 use crate::publish::{Changes, Round, publish};
 use crate::report::Report;
@@ -54,6 +54,7 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
         failures: failed.count,
         failed: failed.kept.into_iter().collect(),
         stages: chain.report(),
+        waiting: locked(&run.waited).clone(),
         elapsed: collection.clock().now().since(started),
     })
 }
@@ -62,7 +63,7 @@ fn drained(chain: &Chain<Work>, run: &Run) -> Result<Changes, Failure> {
     let mut tally = Changes::default();
     while !chain.wait_dry(run.plan.every) {
         tally = tally.plus(publish(run, Round::Midway)?);
-        folds(chain, run);
+        folds(chain, run)?;
     }
     let rest = std::mem::take(&mut *locked(&run.pending));
     if !rest.ready.is_empty() {
@@ -73,7 +74,7 @@ fn drained(chain: &Chain<Work>, run: &Run) -> Result<Changes, Failure> {
         return Ok(tally);
     }
     let tally = tally.plus(publish(run, Round::Final)?);
-    while !broke(chain, run) && folds(chain, run) {
+    while !broke(chain, run) && folds(chain, run)? {
         while !chain.wait_dry(run.plan.every) {}
     }
     Ok(tally)
@@ -86,15 +87,19 @@ fn broke(chain: &Chain<Work>, run: &Run) -> bool {
     true
 }
 
-fn folds(chain: &Chain<Work>, run: &Run) -> bool {
+fn folds(chain: &Chain<Work>, run: &Run) -> Result<bool, Failure> {
     let snapshot = run.collection.snapshot();
     let mut folding = locked(&run.folding);
     while wide(folding.len()) < MOST_FOLDS && !run.stopped() {
         let mut busy = locked(&run.fixed).clone();
         busy.extend(folding.iter().flat_map(Fold::segments));
         let Some(fold) = due(&snapshot, &|id| busy.contains(&id)) else { break };
+        if let Some(waiting) = room(&run.collection, &snapshot, &fold)? {
+            locked(&run.waited).get_or_insert(waiting);
+            break;
+        }
         folding.push(fold.clone());
         chain.feed(MERGE, Work::Fold(fold), 1);
     }
-    !folding.is_empty()
+    Ok(!folding.is_empty())
 }

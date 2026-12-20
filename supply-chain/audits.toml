@@ -85,6 +85,12 @@ criteria = "safe-to-deploy"
 delta = "2.3.0 -> 2.5.0"
 notes = "Inclusive float ranges, a const seed constructor, getrandom 0.4 API; no unsafe."
 
+[[audits.fs4]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.1.1"
+notes = "Read for available_space: Windows calls GetVolumePathNameW and GetDiskFreeSpaceExW with a NUL-terminated path, Unix calls rustix statvfs; the unsafe is only the BorrowedFd and raw-handle conversions around file locks; no build script, network or write in the used path."
+
 [[audits.glob]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"

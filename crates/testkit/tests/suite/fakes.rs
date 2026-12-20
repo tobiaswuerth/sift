@@ -7,13 +7,14 @@ use sift_store::disk::{Disk, SystemClock};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::source::Source;
-use sift_testkit::memory::Memory;
+use sift_testkit::memory::{Memory, Spaced};
 use sift_testkit::tree::Tree;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn behaves(files: &dyn Files, root: &Path, soon: Deadline) -> Result<(), Failure> {
     let (one, two, absent) = (root.join("a/one"), root.join("b/two"), root.join("a/absent"));
+    assert!(files.free(root)? > 0);
     files.write(&one, b"0123456789")?;
     assert_eq!(files.write(&one, b"again"), Err(Failure::Exists(one.clone())));
     assert_eq!(files.length(&one)?, 10);
@@ -51,11 +52,14 @@ fn the_files_in_memory_behave_like_the_files_on_disk() -> Tested {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
     let folder = tempfile::tempdir()?;
-    behaves(&Disk::new(Arc::clone(&clock)), folder.path(), soon)?;
-    erases(&Disk::new(Arc::clone(&clock)), folder.path())?;
+    behaves(&Disk::from(Arc::clone(&clock)), folder.path(), soon)?;
+    erases(&Disk::from(Arc::clone(&clock)), folder.path())?;
     let memory = Memory::from(Arc::clone(&clock));
     behaves(&memory, Path::new("root"), soon)?;
     erases(&memory, Path::new("root"))?;
+    let spaced = Spaced { inner: Arc::new(Memory::from(Arc::clone(&clock))) };
+    behaves(&spaced, Path::new("root"), soon)?;
+    erases(&spaced, Path::new("root"))?;
     let late = Deadline::within(clock.as_ref(), Duration::ZERO);
     assert_eq!(memory.read(Path::new("root/a/two"), 0, 1, late), Err(Failure::Late("root/a/two".into())));
     assert_eq!(

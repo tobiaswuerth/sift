@@ -116,15 +116,6 @@ pub const EXCUSED: &[Excused] = &[
     },
     Excused {
         package: "crates/sync",
-        key: "src/sync.rs folds",
-        hash: "9454cf5f31c85fa33484d8d24ccd162c",
-        mutant: "replace < with <= in folds",
-        reason: "the cap only limits how many folds one look starts before the run publishes and looks again; \
-                 the loop repeats until no fold is due, so at most one more fold starts in the first look and \
-                 the same folds with the same targets run",
-    },
-    Excused {
-        package: "crates/sync",
         key: "src/run.rs Claims::settle",
         hash: "787124869c25f41816c4534f9e95029b",
         mutant: "replace Claims::settle with ()",

@@ -160,7 +160,7 @@ fn parsed_directory(bytes: &[u8], heads: u64, values: u64, rows: u32) -> Result<
 }
 
 impl Columns {
-    pub(crate) fn open(io: Io<'_>, container: Arc<Container>) -> Result<Self, Failure> {
+    pub(crate) fn open(io: Io<'_>, container: Arc<Container>, rows: u32) -> Result<Self, Failure> {
         if container.length("columns") == 0 {
             if container.length("column-heads") > 0 || container.length("column-values") > 0 {
                 return Err(container.damaged());
@@ -168,8 +168,6 @@ impl Columns {
             return Ok(Self { container, rows: 0, fields: Vec::new() });
         }
         let bytes = container.whole(io, "columns")?;
-        let counts = container.whole(io, "counts")?;
-        let rows = Reader::new(&counts).small().map_err(|Damaged| container.damaged())?;
         let heads = container.length("column-heads");
         let values = container.length("column-values");
         let fields = parsed_directory(&bytes, heads, values, rows).map_err(|Damaged| container.damaged())?;

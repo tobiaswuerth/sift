@@ -53,7 +53,7 @@ fn an_unfit_model_folder_is_refused() -> Tested {
     let clock: std::sync::Arc<dyn sift_core::time::Clock> =
         std::sync::Arc::<sift_testkit::clock::Still>::clone(&rig.clock);
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));
-    let unfit = Package::open(&Disk::new(clock), &rig.dir.path().join("no-model"), Trust::Contents, deadline)
+    let unfit = Package::open(&Disk::from(clock), &rig.dir.path().join("no-model"), Trust::Contents, deadline)
         .err()
         .ok_or("unfit")?;
     let fault = Fault::from(unfit);

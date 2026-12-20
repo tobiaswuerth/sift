@@ -42,7 +42,7 @@ impl Rig {
         let dir = tempfile::tempdir()?;
         let clock = Arc::new(Still::default());
         let shared: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
-        let home = Home::new(&dir.path().join("home"), Arc::new(Disk::new(Arc::clone(&shared))), shared);
+        let home = Home::new(&dir.path().join("home"), Arc::new(Disk::from(Arc::clone(&shared))), shared);
         Ok(Self { dir, clock, home, built: Mutex::new(None) })
     }
 
@@ -83,7 +83,7 @@ impl Rig {
         })?;
         let clock: Arc<dyn Clock> = Arc::<Still>::clone(&self.clock);
         let deadline = Deadline::within(clock.as_ref(), PATIENCE);
-        Ok(Package::open(&Disk::new(clock), &folder, Trust::Contents, deadline)?.name())
+        Ok(Package::open(&Disk::from(clock), &folder, Trust::Contents, deadline)?.name())
     }
 
     pub(crate) fn serve(&self, written: &str) -> Result<(), Box<dyn Error>> {

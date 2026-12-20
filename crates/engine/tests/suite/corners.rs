@@ -14,7 +14,7 @@ use sift_engine::reply::{Described, Documents, Missed, Reply, SyncPhase, Synced}
 use sift_search::answer::{Answer, LACKING};
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
-use sift_store::files::{Draft, Files};
+use sift_store::files::{Draft, Files, Space};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::kit::{MFA, VPN};
 
@@ -31,6 +31,8 @@ struct Failing {
     inner: Disk,
     armed: Arc<Armed>,
 }
+
+impl Space for Failing {}
 
 impl Files for Failing {
     fn length(&self, path: &Path) -> Result<u64, Failure> {
@@ -82,7 +84,7 @@ impl Files for Failing {
 fn failing_engine(rig: &Rig) -> Result<(Engine, Arc<Armed>), Box<dyn std::error::Error>> {
     let armed = Arc::new(Armed::default());
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
-    let files = Failing { inner: Disk::new(Arc::clone(&clock)), armed: Arc::clone(&armed) };
+    let files = Failing { inner: Disk::from(Arc::clone(&clock)), armed: Arc::clone(&armed) };
     let home = Home::new(&rig.home.folder, Arc::new(files), clock);
     Ok((Engine::open(home, options(), Scripted::new(|_, _| Err(Fault::refused("never"))))?, armed))
 }
@@ -127,7 +129,7 @@ fn a_file_of_the_home_that_cannot_be_removed_says_why() -> Tested {
     let armed = Arc::new(Armed::default());
     armed.removals.store(true, Ordering::SeqCst);
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&rig.clock);
-    let files = Failing { inner: Disk::new(Arc::clone(&clock)), armed };
+    let files = Failing { inner: Disk::from(Arc::clone(&clock)), armed };
     let home = Home::new(&rig.home.folder, Arc::new(files), clock);
     let path = rig.home.store("notes").join("segment");
     home.files.write(&path, b"x")?;

@@ -1,5 +1,5 @@
 crate use crate :: plan :: { Plan , ROOMS }
-crate use crate :: report :: Report
+crate use crate :: report :: { Report , Shortfall }
 crate use crate :: stages :: WORD_STAGES
 crate use crate :: sync :: sync
 crate::convert mod
@@ -62,6 +62,10 @@ crate::report::Report.removed field u64
 crate::report::Report.skipped field u64
 crate::report::Report.stages field Vec < StageReport >
 crate::report::Report.unchanged field u64
+crate::report::Report.waiting field Option < Shortfall >
+crate::report::Shortfall struct
+crate::report::Shortfall.free field u64
+crate::report::Shortfall.needed field u64
 crate::report::Skipped struct
 crate::report::Skipped.path field String
 crate::report::Skipped.reason field String

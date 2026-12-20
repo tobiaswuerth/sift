@@ -9,7 +9,7 @@ use sift_index::collection::Collection;
 use sift_search::answer::{Learned, Offer, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
-use sift_store::files::{Draft, Files};
+use sift_store::files::{Draft, Files, Space};
 use sift_testkit::encoder::Fake;
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
@@ -24,6 +24,8 @@ struct Faulting {
     inner: Arc<Memory>,
     lex_reads: Mutex<u32>,
 }
+
+impl Space for Faulting {}
 
 impl Files for Faulting {
     fn length(&self, path: &Path) -> Result<u64, Failure> {

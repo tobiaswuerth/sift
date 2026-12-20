@@ -97,4 +97,5 @@ A collection is encoded by one model: vectors of different models cannot be mixe
   not interrupted.
 - A damaged file costs only its segment: the search, the read or the sync that meets it leaves it out and goes
   on, the answer says so, and the next sync derives what it held anew ([store.md](store.md)).
-- Not built: a check of free space before a merge ([storage.md](storage.md) 2).
+- A merge checks free space before it writes, and waits when the volume lacks the rewrite plus a tenth
+  ([storage.md](storage.md) 2).

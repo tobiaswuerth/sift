@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use sift_core::held::locked;
 use sift_core::num::{far, wide};
 use sift_core::time::{Clock, Deadline};
 use sift_store::failure::Failure;
-use sift_store::files::{Draft, Files};
+use sift_store::files::{Draft, Files, Space};
 
 struct Trip {
     name: String,
@@ -49,11 +50,13 @@ pub struct Memory {
 pub struct Faults {
     state: Arc<Mutex<MemoryState>>,
     clock: Arc<dyn Clock>,
+    pub free: AtomicU64,
 }
 
 impl From<Arc<dyn Clock>> for Memory {
     fn from(clock: Arc<dyn Clock>) -> Self {
-        Self { faults: Faults { state: Arc::default(), clock } }
+        let faults = Faults { state: Arc::default(), clock, free: AtomicU64::new(u64::MAX) };
+        Self { faults }
     }
 }
 
@@ -96,7 +99,8 @@ impl Faults {
         let fresh = MemoryState { settled: files.clone(), files, lossy: old.lossy, ..MemoryState::default() };
         drop(old);
         let state = Arc::new(Mutex::new(fresh));
-        Memory { faults: Self { state, clock: Arc::clone(&self.clock) } }
+        let free = AtomicU64::new(self.free.load(Ordering::Relaxed));
+        Memory { faults: Self { state, clock: Arc::clone(&self.clock), free } }
     }
 
     pub fn damage(&self, path: &Path, at: usize) {
@@ -150,6 +154,56 @@ impl Draft for Appended {
 
 fn crashed(path: &Path) -> Failure {
     Failure::Refused { path: path.to_owned(), reason: "the process crashed".to_owned() }
+}
+
+pub struct Spaced {
+    pub inner: Arc<Memory>,
+}
+
+impl Space for Memory {}
+
+impl Space for Spaced {
+    fn free(&self, _folder: &Path) -> Result<u64, Failure> {
+        Ok(self.inner.faults.free.load(Ordering::Relaxed))
+    }
+}
+
+impl Files for Spaced {
+    fn length(&self, path: &Path) -> Result<u64, Failure> {
+        self.inner.length(path)
+    }
+
+    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
+        self.inner.create(path)
+    }
+
+    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        self.inner.read(path, from, length, deadline)
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.rename(from, to)
+    }
+
+    fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.link(from, to)
+    }
+
+    fn remove(&self, path: &Path) -> Result<(), Failure> {
+        self.inner.remove(path)
+    }
+
+    fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
+        self.inner.list(folder)
+    }
+
+    fn settle(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.settle(folder)
+    }
+
+    fn erase(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.erase(folder)
+    }
 }
 
 impl Files for Memory {

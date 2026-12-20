@@ -76,6 +76,7 @@ crate::meaning::meant fn meant (kit : & Kit , query : & str , size : usize , enc
 crate::meaning::ranked fn ranked (kit : & Kit , query : & str , size : usize , ranker : & Arc < dyn Ranker >) -> Result < Answer , Refusal >
 crate::memory mod
 crate::memory::Faults struct
+crate::memory::Faults.free field AtomicU64
 crate::memory::Faults::changes fn changes (& self) -> u64
 crate::memory::Faults::crash_at fn crash_at (& self , change : u64)
 crate::memory::Faults::crashed fn crashed (& self) -> bool
@@ -88,6 +89,8 @@ crate::memory::Faults::restarted fn restarted (& self) -> Memory
 crate::memory::Faults::unwind_on_read fn unwind_on_read (& self , name : & str , after : u64)
 crate::memory::Memory struct
 crate::memory::Memory.faults field Faults
+crate::memory::Spaced struct
+crate::memory::Spaced.inner field Arc < Memory >
 crate::ranker mod
 crate::ranker::Expiry struct
 crate::ranker::Expiry.clock field Arc < Still >

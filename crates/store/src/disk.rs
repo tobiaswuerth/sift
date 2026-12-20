@@ -8,7 +8,7 @@ use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline, Moment};
 
 use crate::failure::Failure;
-use crate::files::{Draft, Files};
+use crate::files::{Draft, Files, Space};
 
 pub struct SystemClock {
     origin: Instant,
@@ -34,10 +34,22 @@ pub struct Disk {
     clock: Arc<dyn Clock>,
 }
 
-impl Disk {
-    #[must_use]
-    pub fn new(clock: Arc<dyn Clock>) -> Self {
+impl From<Arc<dyn Clock>> for Disk {
+    fn from(clock: Arc<dyn Clock>) -> Self {
         Self { clock }
+    }
+}
+
+impl<T: Clock + 'static> From<Arc<T>> for Disk {
+    fn from(clock: Arc<T>) -> Self {
+        let clock: Arc<dyn Clock> = clock;
+        Self { clock }
+    }
+}
+
+impl Space for Disk {
+    fn free(&self, folder: &Path) -> Result<u64, Failure> {
+        checked(fs4::available_space(folder), folder)
     }
 }
 

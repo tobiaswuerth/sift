@@ -36,7 +36,7 @@ a5e753b28168d6aa0f76f85ec74ac3bb tests/suite/main.rs::an_encode_answered_with_a_
 a74b16044e088d3b029f64f8d311e817 tests/suite/main.rs::finished
 5257ea4b34f8dffbb5057d2cd5ef6789 tests/suite/main.rs::greeting_then
 5fcafc40e955093ee2aa580f8e288e5a tests/suite/main.rs::joined
-8f612d2e0e54eddaf569017fecf92c60 tests/suite/main.rs::opened
+653e32b0ee145de4122d8f8dd742dafa tests/suite/main.rs::opened
 2bc03f36d3ff287b49f5d61d4b227501 tests/suite/main.rs::package_folder
 defd421679eb23d8de4dacb57db567ce tests/suite/main.rs::program
 9b3f90bd538b642c7a5cf8d569f352e2 tests/suite/main.rs::ready

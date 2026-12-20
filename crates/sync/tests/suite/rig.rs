@@ -14,7 +14,7 @@ use sift_index::vectors::{Extent, coded};
 use sift_sched::pool::Pool;
 use sift_store::disk::SystemClock;
 use sift_store::failure::Failure;
-use sift_store::files::{Draft, Files};
+use sift_store::files::{Draft, Files, Space};
 use sift_store::manifest::{Attached, vector_name};
 use sift_sync::convert::drafted;
 use sift_testkit::memory::Memory;
@@ -54,6 +54,8 @@ fn touched(hooked: &Hooked, path: &Path) -> Result<(), Failure> {
     drop(armed);
     fired.map_or(Ok(()), |fired| (fired.hook)())
 }
+
+impl Space for Hooked {}
 
 impl Files for Hooked {
     fn length(&self, path: &Path) -> Result<u64, Failure> {

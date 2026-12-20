@@ -1,0 +1,90 @@
+use std::error::Error;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use sift_core::time::Clock;
+use sift_index::collection::Collection;
+use sift_sched::pool::Pool;
+use sift_store::disk::SystemClock;
+use sift_store::files::Files;
+use sift_sync::merge::merges;
+use sift_testkit::kit::Kit;
+use sift_testkit::memory::{Memory, Spaced};
+use sift_testkit::tree::Tree;
+
+use crate::support::{put, rows, segments};
+
+type Tested = Result<(), Box<dyn Error>>;
+
+fn spaced() -> Result<Kit, Box<dyn Error>> {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let files = Arc::new(Memory::from(Arc::clone(&clock)));
+    let tree = Arc::new(Tree::default());
+    let storage: Arc<dyn Files> = Arc::new(Spaced { inner: Arc::clone(&files) });
+    let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), Path::new("store"))?);
+    let pool = Pool::start(4, Arc::clone(&clock))?;
+    Ok(Kit { files, tree, clock, pool, collection })
+}
+
+fn space(kit: &Kit, bytes: u64) {
+    kit.files.faults.free.store(bytes, Ordering::Relaxed);
+}
+
+#[test]
+fn a_merge_with_room_runs_and_reports_no_waiting() -> Tested {
+    let kit = spaced()?;
+    space(&kit, 1 << 40);
+    put(&kit, 0, 24);
+    let report = kit.sync()?;
+    assert_eq!((segments(&kit), rows(&kit)), (1, 24));
+    assert_eq!(report.waiting, None);
+    Ok(())
+}
+
+#[test]
+fn a_merge_without_room_waits_and_the_next_sync_merges_once_space_returns() -> Tested {
+    let kit = spaced()?;
+    space(&kit, 0);
+    put(&kit, 0, 24);
+    let report = kit.sync()?;
+    assert_eq!(segments(&kit), 8);
+    let waiting = report.waiting.ok_or("the report says a merge waits")?;
+    assert_eq!(waiting.free, 0);
+    assert!(waiting.needed > 0);
+    let said = waiting.to_string();
+    assert!(said.contains("merge waits for space"), "{said}");
+    assert!(said.contains(&waiting.needed.to_string()), "{said}");
+    assert_eq!(kit.search("ferry", 100_000)?.hits.len(), 24);
+    let paths = kit.files.faults.paths();
+    let again = kit.sync()?;
+    assert_eq!(segments(&kit), 8);
+    assert_eq!(kit.files.faults.paths(), paths);
+    assert_eq!(again.waiting, Some(waiting.clone()));
+    space(&kit, waiting.needed);
+    let short = kit.sync()?;
+    assert_eq!(segments(&kit), 8);
+    assert_eq!(short.waiting, Some(sift_sync::Shortfall { free: waiting.needed, needed: waiting.needed }));
+    space(&kit, waiting.needed.saturating_add(1));
+    let merged = kit.sync()?;
+    assert_eq!((segments(&kit), rows(&kit)), (1, 24));
+    assert_eq!(merged.waiting, None);
+    assert_eq!(kit.search("ferry", 100_000)?.hits.len(), 24);
+    Ok(())
+}
+
+#[test]
+fn a_standalone_merge_waits_for_space_too() -> Tested {
+    let kit = spaced()?;
+    space(&kit, 0);
+    put(&kit, 0, 24);
+    let report = kit.sync()?;
+    let waiting = report.waiting.ok_or("the merge waits")?;
+    let paths = kit.files.faults.paths();
+    assert_eq!(merges(&kit.collection)?, 0);
+    assert_eq!(kit.files.faults.paths(), paths);
+    space(&kit, waiting.needed.saturating_add(1));
+    assert_eq!(merges(&kit.collection)?, 1);
+    assert_eq!((segments(&kit), rows(&kit)), (1, 24));
+    Ok(())
+}

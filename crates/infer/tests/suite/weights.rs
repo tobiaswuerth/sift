@@ -28,7 +28,7 @@ pub(crate) struct Tensor {
 fn opened(path: &Path) -> Result<(Disk, Deadline, Layout), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
-    let files = Disk::new(Arc::clone(&clock));
+    let files = Disk::from(Arc::clone(&clock));
     let layout = Layout::read(&files, path, deadline)?;
     Ok((files, deadline, layout))
 }
