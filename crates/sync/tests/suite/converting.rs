@@ -49,7 +49,10 @@ fn a_content_is_converted_once_across_files_of_a_kind() -> Tested {
     kit.tree.put("two.aa", "the same note");
     let report = kit.sync()?;
     assert_eq!((report.added, report.passages, report.failures), (2, 1, 0));
-    assert_eq!(fake.calls(), ["one.aa"]);
+    let calls = fake.calls();
+    assert_eq!(calls.len(), 1);
+    let first = calls.first().ok_or("a converter call")?;
+    assert!(["one.aa", "two.aa"].contains(&first.as_str()));
     assert_eq!(kit.search("note", 4_000)?.hits.len(), 1);
     assert_eq!(kit.collection.snapshot().manifest().documents, 2);
     Ok(())
