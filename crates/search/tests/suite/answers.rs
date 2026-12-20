@@ -63,7 +63,10 @@ fn a_query_that_cannot_be_answered_and_a_passed_deadline_say_so() -> Tested {
     let unknown = Refusal::Unknown("x".to_owned()).to_string();
     assert_eq!(unknown, "no document `x` is held: take the pointer from a search hit");
     let pointer = Refusal::Pointer("x:0".to_owned()).to_string();
-    assert_eq!(pointer, "`x:0` names no lines: write a pointer as collection/path:first-last");
+    assert_eq!(
+        pointer,
+        "`x:0` is not an address: write it as collection/path or collection/path#key, adding :first-last for lines"
+    );
     assert_eq!(Refusal::from(Failure::Missing("f".into())).to_string(), "f is missing");
     assert!(kit.clock.now().nanos() > 0);
     Ok(())
@@ -97,9 +100,11 @@ fn a_pointer_reads_exactly_its_lines() -> Tested {
         kit.read("kit/notes/vpn.md:3-7", 5)?,
         lines("kit/notes/vpn.md:3-3", "Connect with the wireguard client.", Some("kit/notes/vpn.md:4-7"))
     );
-    for pointer in ["kit/notes/vpn.md:8-9", "kit/notes/vpn.md:0-2", "kit/notes/vpn.md:5-3"] {
+    for pointer in ["kit/notes/vpn.md:0-2", "kit/notes/vpn.md:5-3"] {
         assert_eq!(kit.read(pointer, 4000).err(), Some(Refusal::Pointer(pointer.to_owned())), "{pointer}");
     }
+    let past = "kit/notes/vpn.md:8-9";
+    assert_eq!(kit.read(past, 4000).err(), Some(Refusal::Past { pointer: past.to_owned(), last: 7 }));
     assert_eq!(kit.read("kit/notes/none.md:1-2", 4000).err(), Some(Refusal::Unknown("kit/notes/none.md".to_owned())));
     assert_eq!(kit.read("kit/data/items.jsonl", 4000).err(), Some(Refusal::Unknown("kit/data/items.jsonl".to_owned())));
     assert_eq!(kit.read("odd:name", 4000).err(), Some(Refusal::Pointer("odd:name".to_owned())));

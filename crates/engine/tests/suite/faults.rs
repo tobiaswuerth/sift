@@ -40,7 +40,13 @@ fn a_worker_fault_is_a_failure_with_its_words() {
 #[test]
 fn a_search_refusal_is_refused_except_a_store_failure_which_keeps_its_kind() {
     let pointer = Fault::from(Refusal::Pointer("x".to_owned()));
-    assert_eq!(pointer, Fault::Refused("`x` names no lines: write a pointer as collection/path:first-last".to_owned()));
+    assert_eq!(
+        pointer,
+        Fault::Refused(
+            "`x` is not an address: write it as collection/path or collection/path#key, adding :first-last for lines"
+                .to_owned()
+        )
+    );
     let owned = Fault::from(Refusal::Store(Failure::Owned(path())));
     assert!(matches!(owned, Fault::Failed(_)), "{owned:?}");
     let refusing = Fault::from(Refusal::Store(Failure::Refused { path: path(), reason: "no".to_owned() }));

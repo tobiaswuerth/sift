@@ -1,3 +1,4 @@
+c21363acc08aa262266a1267813fd26a tests/suite/addresses.rs::a_record_address_escapes_colon_hash_and_percent_in_its_id
 d3b99d8e5f83918a75559c61e98b01dc tests/suite/attacks.rs::Both::create
 7f7ac335ca769499266f7d33951b09ba tests/suite/attacks.rs::Both::erase
 80eb7bad6d58bff954e1dfdb6116fd5b tests/suite/attacks.rs::Both::length

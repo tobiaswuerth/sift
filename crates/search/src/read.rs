@@ -156,7 +156,7 @@ fn unread(wished: &Wished<'_>, path: &str, entry: Option<&Entry>) -> Result<(), 
 fn line_range(wished: &Wished<'_>, lines: u32, pointer: &str) -> Result<Range, Refusal> {
     let end = wished.last.min(lines);
     if wished.first > end {
-        return Err(Refusal::Pointer(pointer.to_owned()));
+        return Err(Refusal::Past { pointer: pointer.to_owned(), last: lines });
     }
     Ok(Range { first: wished.first, last: end })
 }
@@ -290,8 +290,10 @@ fn held(snapshot: &Snapshot, io: Io<'_>, path: &str) -> Result<Option<Entry>, Fa
 
 fn pointed(pointer: &str) -> Option<Wished<'_>> {
     let (name, rest) = pointer.split_once('/')?;
-    let ranged = rest.rsplit_once(':').and_then(|(path, lines)| Some((path, range(lines)?)));
-    let (path, range) = ranged.unwrap_or((rest, Range { first: 1, last: u32::MAX }));
+    let (path, range) = match rest.rsplit_once(':') {
+        Some((path, lines)) => (path, range(lines)?),
+        None => (rest, Range { first: 1, last: u32::MAX }),
+    };
     let split = path.rsplit_once('#').and_then(|(base, suffix)| Some((base, place_token(suffix)?)));
     let (base, place) = split.map_or((path, None), |(base, place)| (base, Some(place)));
     let sound = !name.is_empty() && !path.is_empty() && !base.is_empty() && range.first >= 1;
