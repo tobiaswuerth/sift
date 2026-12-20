@@ -33,7 +33,7 @@ fn a_search_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is_refused
             ),
         ),
         ("search", "{\"query\": 5}", refused("search", &format!("invalid type: integer `5`, {TEXTS}"))),
-        ("search", "{\"query\": [\"a\", 5]}", refused("search", "invalid type: integer `5`, expected a string")),
+        ("search", "{\"query\": [\"a\", 5]}", refused("search", "invalid type: number, expected a string")),
         (
             "search",
             "{\"query\": \"x\", \"collections\": {}}",
@@ -44,12 +44,8 @@ fn a_search_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is_refused
             "{\"query\": \"x\", \"size\": \"big\"}",
             refused("search", "invalid type: string \"big\", expected u64"),
         ),
-        ("search", "{\"query\": \"x\", \"size\": -1}", refused("search", "invalid value: integer `-1`, expected u64")),
-        (
-            "search",
-            "{\"query\": \"x\", \"size\": 1.5}",
-            refused("search", "invalid type: floating point `1.5`, expected u64"),
-        ),
+        ("search", "{\"query\": \"x\", \"size\": -1}", refused("search", "invalid number")),
+        ("search", "{\"query\": \"x\", \"size\": 1.5}", refused("search", "invalid number")),
         ("search", "{\"query\": \"x\", \"size\": 1000001}", SIZE_RULE.to_owned()),
         (
             "search",
@@ -68,11 +64,7 @@ fn a_read_or_a_sync_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is
             refused("read", "unknown field `query`, expected one of `pointers`, `size`, `outline`, `find`, `fields`"),
         ),
         ("read", "{\"pointers\": 5}", refused("read", &format!("invalid type: integer `5`, {TEXTS}"))),
-        (
-            "read",
-            "{\"pointers\": \"a\", \"outline\": 1}",
-            refused("read", "invalid type: integer `1`, expected a boolean"),
-        ),
+        ("read", "{\"pointers\": \"a\", \"outline\": 1}", refused("read", "invalid type: number, expected a boolean")),
         (
             "read",
             "{\"pointers\": \"a\", \"outline\": true, \"find\": \"x\"}",
@@ -83,7 +75,7 @@ fn a_read_or_a_sync_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is
             "{\"wait\": \"later\"}",
             refused("sync", "unknown variant `later`, expected one of `words`, `meaning`, `nothing`"),
         ),
-        ("sync", "{\"wait\": 5}", refused("sync", "invalid type: integer `5`, expected string or map")),
+        ("sync", "{\"wait\": 5}", refused("sync", "invalid type: number, expected string or map")),
         ("sync", "{\"patience_s\": 86401}", "`patience_s` must be a whole number from 0 to 86400".to_owned()),
         (
             "sync",

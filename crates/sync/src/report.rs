@@ -20,6 +20,12 @@ pub struct Skipped {
     pub reason: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Dropped {
+    pub path: String,
+    pub field: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Report {
     pub added: u64,
@@ -30,6 +36,8 @@ pub struct Report {
     pub passages: u64,
     pub failed: Vec<Skipped>,
     pub failures: u64,
+    pub dropped: u64,
+    pub dropped_fields: Vec<Dropped>,
     pub stages: Vec<StageReport>,
     pub waiting: Option<Shortfall>,
     pub elapsed: Duration,

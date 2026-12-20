@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
@@ -17,7 +17,7 @@ use sift_store::manifest::Segment;
 use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::plan::Plan;
-use crate::report::{Shortfall, Skipped};
+use crate::report::{Dropped, Shortfall, Skipped};
 use crate::source::Source;
 
 pub(crate) struct Ready {
@@ -71,9 +71,22 @@ pub(crate) struct Failed {
     pub(crate) count: u64,
 }
 
+#[derive(Default)]
+struct DroppedFields {
+    count: u64,
+    firsts: BTreeMap<String, FirstDropped>,
+}
+
+struct FirstDropped {
+    line: u64,
+    field: String,
+}
+
 pub(crate) struct Ended {
     pub(crate) failed: Failed,
     pub(crate) fault: Option<Failure>,
+    pub(crate) dropped: u64,
+    pub(crate) dropped_fields: Vec<Dropped>,
 }
 
 #[derive(Default)]
@@ -111,6 +124,7 @@ pub(crate) struct Run {
     kept: Mutex<HashSet<String>>,
     pub(crate) claims: Claims,
     failed: Mutex<Failed>,
+    dropped_fields: Mutex<DroppedFields>,
     fault: Mutex<Option<Failure>>,
     pub(crate) waited: Mutex<Option<Shortfall>>,
 }
@@ -141,6 +155,7 @@ impl Run {
             kept: Mutex::default(),
             claims: Claims::default(),
             failed: Mutex::default(),
+            dropped_fields: Mutex::default(),
             fault: Mutex::default(),
             waited: Mutex::default(),
         }
@@ -205,7 +220,24 @@ impl Run {
     }
 
     pub(crate) fn ended(&self) -> Ended {
-        Ended { failed: std::mem::take(&mut *locked(&self.failed)), fault: locked(&self.fault).take() }
+        let DroppedFields { count, firsts } = std::mem::take(&mut *locked(&self.dropped_fields));
+        let dropped_fields = firsts.into_iter().map(|(path, held)| Dropped { path, field: held.field }).collect();
+        Ended {
+            failed: std::mem::take(&mut *locked(&self.failed)),
+            fault: locked(&self.fault).take(),
+            dropped: count,
+            dropped_fields,
+        }
+    }
+}
+
+pub(crate) fn note_fields(run: &Run, path: &str, line: u64, count: u64, field: Option<&str>) {
+    let mut dropped = locked(&run.dropped_fields);
+    dropped.count = dropped.count.saturating_add(count);
+    let Some(field) = field else { return };
+    let earlier = dropped.firsts.get(path).is_some_and(|held| held.line <= line);
+    if !earlier {
+        dropped.firsts.insert(path.to_owned(), FirstDropped { line, field: field.to_owned() });
     }
 }
 

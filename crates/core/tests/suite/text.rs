@@ -2,7 +2,7 @@ use sift_core::hash::ContentHash;
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::{at, far};
 use sift_core::passages::{Passage, Policy, cut};
-use sift_core::text::{Block, Converted, Kind, headed, key, path, paths, told};
+use sift_core::text::{Block, Converted, Kind, decoded, headed, key, path, paths, told};
 use sift_core::words::terms;
 use sift_testkit::seeded::Seeded;
 
@@ -174,6 +174,18 @@ fn every_word_of_a_text_lies_in_exactly_one_passage() -> Result<(), String> {
 fn an_error_is_told_as_the_text_it_displays() {
     assert_eq!(told(std::io::Error::other("it broke")), "it broke");
     assert_eq!(told("plain"), "plain");
+}
+
+#[test]
+fn a_text_is_decoded_by_its_byte_order_mark_or_refused() {
+    assert_eq!(decoded(b"plain \xc3\xa4").as_deref(), Some("plain \u{e4}"));
+    assert_eq!(decoded(b"\xEF\xBB\xBFmarked").as_deref(), Some("marked"));
+    assert_eq!(decoded(&[0xFF, 0xFE, 0x67, 0x00, 0xE4, 0x00]).as_deref(), Some("g\u{e4}"));
+    assert_eq!(decoded(&[0xFE, 0xFF, 0x00, 0x67, 0x00, 0xE4]).as_deref(), Some("g\u{e4}"));
+    assert_eq!(decoded(b"plain \xff"), None);
+    assert_eq!(decoded(&[0xFF, 0xFE, 0x67]), None);
+    assert_eq!(decoded(&[0xFF, 0xFE, 0x00, 0xD8]), None);
+    assert_eq!(decoded(&[0xFF, 0xFE, 0x00, 0x00, 0x67, 0x00, 0x00, 0x00]), None);
 }
 
 #[test]

@@ -171,3 +171,33 @@ pub fn key(read: &str) -> [u8; 16] {
 pub fn told(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
+
+#[must_use]
+pub fn decoded(bytes: &[u8]) -> Option<String> {
+    match bytes {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => present(std::str::from_utf8(rest)).map(str::to_owned),
+        [0xFF, 0xFE, 0x00, 0x00, ..] | [0x00, 0x00, 0xFE, 0xFF, ..] => None,
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, u16::from_be_bytes),
+        _ => present(std::str::from_utf8(bytes)).map(str::to_owned),
+    }
+}
+
+fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> Option<String> {
+    let (pairs, remainder) = bytes.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return None;
+    }
+    let units = pairs.iter().map(|pair| unit(*pair));
+    present(char::decode_utf16(units).collect::<Result<String, _>>())
+}
+
+fn present<T, E>(result: Result<T, E>) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(error) => {
+            let _held = error;
+            None
+        }
+    }
+}

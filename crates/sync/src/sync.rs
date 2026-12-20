@@ -38,7 +38,7 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     chain.feed(0, Work::Folder(String::new()), 1);
     let tally = drained(&chain, &run);
     pool.release(&chain);
-    let Ended { failed, fault } = run.ended();
+    let Ended { failed, fault, dropped, dropped_fields } = run.ended();
     let tally = fault.map_or(tally, Err)?;
     if let Some(unlisted) = failed.kept.iter().find(|skipped| skipped.path.is_empty()) {
         let reason = format!("its folder could not be listed, so nothing was changed: {}", unlisted.reason);
@@ -53,6 +53,8 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
         passages: run.counts.passages.load(Ordering::Relaxed),
         failures: failed.count,
         failed: failed.kept.into_iter().collect(),
+        dropped,
+        dropped_fields,
         stages: chain.report(),
         waiting: locked(&run.waited).clone(),
         elapsed: collection.clock().now().since(started),

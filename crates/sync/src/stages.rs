@@ -7,6 +7,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::wide;
+use sift_core::text::{Converted, decoded};
 use sift_index::segment::built;
 use sift_proto::block::Piece;
 use sift_sched::chain::{By, Emit, Spec};
@@ -16,7 +17,7 @@ use sift_store::manifest::Conversion;
 use crate::convert::{Format, drafted, drafted_as, format};
 use crate::merge::{Fold, folded};
 use crate::records::record;
-use crate::run::{Ready, Run, Sealed, Sighting, Sort};
+use crate::run::{Ready, Run, Sealed, Sighting, Sort, note_fields};
 use crate::source::Listed;
 
 const MOST_FILE: u64 = 64 << 20;
@@ -25,6 +26,7 @@ const MOST_NESTED: usize = 256;
 const MOST_TRIES: usize = 2;
 const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
 const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
+const NOT_TEXT: &str = "is not text in UTF-8 or UTF-16: convert it to UTF-8";
 pub(crate) const INDEX: usize = 4;
 pub(crate) const MERGE: usize = 5;
 
@@ -100,13 +102,12 @@ fn target_of(run: &Run, name: &str) -> Option<FetchKind> {
 
 fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: &[u8], emit: &mut Emit<Work>) {
     let (converted, fields, convert) = match &fetch.target {
-        FetchKind::Native(Format::Markdown) => {
-            let text = String::from_utf8_lossy(bytes);
-            (markdown(&text), front(&text), None)
-        }
-        FetchKind::Native(Format::Plain | Format::Records) => {
-            let text = String::from_utf8_lossy(bytes);
-            (plain(&text), Vec::new(), None)
+        FetchKind::Native(format) => {
+            let Some(text) = decoded(bytes) else {
+                return fail_conversion(run, &fetch, NOT_TEXT.to_owned());
+            };
+            let fields = if matches!(format, Format::Markdown) { front(&text) } else { Vec::new() };
+            (native_text(*format, &text), fields, None)
         }
         FetchKind::Converted { name, kind, converter } => match convert_blocks(converter.as_ref(), name, bytes) {
             Ok(blocks) => (sift_convert::converted(&blocks), Vec::new(), Some(kind.clone())),
@@ -116,6 +117,13 @@ fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: &[u8], emi
     let conversion = convert.map(|kind| Conversion { name: kind.name, version: kind.version });
     let draft = Some(drafted_as(content, converted, &fields, run.plan.policy, conversion));
     gather(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
+}
+
+fn native_text(format: Format, text: &str) -> Converted {
+    match format {
+        Format::Markdown => markdown(text),
+        Format::Plain | Format::Records => plain(text),
+    }
 }
 
 fn convert_blocks(converter: &dyn Converter, name: &str, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
@@ -322,6 +330,7 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
         return None;
     }
     locked(&run.records).insert(hash, path.to_owned());
+    note_fields(run, path, number, record.dropped, record.first_dropped.as_deref());
     if !run.rederiving && known.is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;
