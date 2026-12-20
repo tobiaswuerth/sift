@@ -12,6 +12,13 @@ cd03fd80cf1b44fc431ea025d8642271 golden/help-search.txt
 ae4c01a2e0ff9fa10d32eb7f69e29b4a golden/help-status.txt
 7ad84021b7b15448510b697b89cb76af golden/help-stop.txt
 6e55dee3e93eb5d2d3ae24374e6c7082 golden/help-sync.txt
+5d018aa73174b9f0c8a059b4933abbe1 tests/suite/attack.rs::Killing::drop
+9633c6e6c8761627596096233dc681b9 tests/suite/attack.rs::a_home_that_is_a_file_is_refused_with_the_plain_reason
+883433738dedc7b546cfb38a3e7cce44 tests/suite/attack.rs::a_home_under_a_file_is_refused_at_once_with_the_plain_reason
+efe6f24868876434d783bb4aacb69a07 tests/suite/attack.rs::a_home_whose_path_cannot_be_read_says_so
+7d6c03d45fdb40a1e1253dfb869810bc tests/suite/attack.rs::opened
+ce569e6c98a81f68cc34298e7b8f516e tests/suite/attack.rs::refused_home
+4ba8859c0e311466af9014124a21e39d tests/suite/attack.rs::two_engines_started_in_the_same_instant_leave_one_serving
 6f17f2ad35695c7e091909ca37105431 tests/suite/common.rs::Sandbox::drop
 0dc4e0d95b0ae516a320d3f7b21923ae tests/suite/common.rs::at
 90f6146fe0a5555221f386467f319718 tests/suite/common.rs::binary

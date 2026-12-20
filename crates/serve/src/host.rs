@@ -11,7 +11,7 @@ use sift_engine::home::Home;
 
 use crate::arrivals::Opening;
 use crate::http::door::{ACCEPT_PAUSE, Listening, tcp_opening};
-use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, refused, same};
+use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, refused};
 use crate::token::token;
 use crate::wire::{replies, requests};
 
@@ -69,12 +69,13 @@ impl Given {
 fn hosted(engine: &Arc<Engine>, token: String, given: Given, network: Option<&NetworkDoor>) -> io::Result<Host> {
     let clock = Arc::clone(&engine.home().clock);
     let mut listening = Listening::begin(clock, given.pause)?;
-    listening.serve(given.opening, handler(engine, token.clone()))?;
+    let handler = handler(engine);
+    listening.serve(given.opening, Arc::clone(&handler), token.clone())?;
     let mut opened = None;
     if let Some(network) = network {
         let door = bound(&network.address)?;
         opened = Some(door.place);
-        listening.serve(tcp_opening(door.listener), handler(engine, network.token.clone()))?;
+        listening.serve(tcp_opening(door.listener), handler, network.token.clone())?;
     }
     let door = Door { address: given.place.to_string(), token };
     Ok(Host { home: engine.home().clone(), door, network: opened, listening })
@@ -110,15 +111,9 @@ impl Drop for Host {
     }
 }
 
-fn handler(engine: &Arc<Engine>, token: String) -> Handler {
+fn handler(engine: &Arc<Engine>) -> Handler {
     let engine = Arc::clone(engine);
     Arc::new(move |asked: &Inbound| -> Answered {
-        if !same(&asked.bearer, &token) {
-            return refused(
-                HttpStatus::Unauthorized,
-                "the token is missing or wrong: send Authorization: Bearer TOKEN",
-            );
-        }
         let Some(name) = asked.path.strip_prefix("/v1/") else {
             return refused(
                 HttpStatus::NotFound,

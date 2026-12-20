@@ -117,7 +117,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         route("/v1/read", 200, r#"{"documents": []}"#),
         route("/v1/sync", 200, r#"{"synced": []}"#),
         route("/v1/collections", 200, r#"{"collections": []}"#),
-        route("/v1/search", 200, "{}"),
+        route("/v1/search", 200, r#"{"hits": []}"#),
     ])?;
     let door = remote(&server.address, "tok");
     let timed = Call::Search(Searched { deadline: Some(Duration::from_millis(1_500)), ..searched() });

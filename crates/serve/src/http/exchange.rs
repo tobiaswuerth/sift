@@ -7,7 +7,6 @@ pub(crate) const JSON: &str = "application/json";
 
 pub(crate) struct Inbound {
     pub(crate) path: String,
-    pub(crate) bearer: String,
     pub(crate) body: Vec<u8>,
 }
 

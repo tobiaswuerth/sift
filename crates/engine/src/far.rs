@@ -30,6 +30,8 @@ fn other() -> Fault {
     Fault::Unreachable("the remote engine answered another call than the one asked".to_owned())
 }
 
+const TOO_LONG: &str = "the remote engine answered more than it was asked";
+
 impl Distant {
     fn local(&self, at: &str) -> Option<String> {
         at.strip_prefix(&self.remote.collection)?.strip_prefix('/').map(|rest| format!("{}/{rest}", self.name))
@@ -74,7 +76,10 @@ impl Distant {
         let nothing = || Fault::Unreachable("the remote engine read nothing".to_owned());
         let lines = documents.read.into_iter().next().ok_or_else(nothing)?;
         let at = self.local(&lines.at).ok_or_else(other)?;
-        let rest = lines.rest.and_then(|rest| self.local(&rest));
+        let rest = lines.rest.as_deref().map(|rest| self.local(rest).ok_or_else(other)).transpose()?;
+        if lines.text.contains('\n') && lines.text.len() >= wanted.size {
+            return Err(Fault::Unreachable(TOO_LONG.to_owned()));
+        }
         Ok(Lines { at, text: lines.text, rest, fields: lines.fields })
     }
 

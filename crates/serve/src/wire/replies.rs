@@ -358,13 +358,25 @@ fn parsed<T: DeserializeOwned>(body: &[u8]) -> Result<T, Fault> {
 }
 
 fn fault(code: u16, body: &[u8]) -> Fault {
-    let reason =
-        parsed::<ErrorBody>(body).map_or_else(|_| String::from_utf8_lossy(body).into_owned(), |said| said.error);
+    let reason = if let Ok(said) = parsed::<ErrorBody>(body) {
+        if said.error.is_empty() { wordless(code) } else { said.error }
+    } else {
+        worded(code, body)
+    };
     match code {
         400..=499 => Fault::Refused(reason),
         502..=504 => Fault::Unreachable(reason),
         _ => Fault::Failed(reason),
     }
+}
+
+fn worded(code: u16, body: &[u8]) -> String {
+    let raw = String::from_utf8_lossy(body);
+    if raw.trim().is_empty() { wordless(code) } else { raw.into_owned() }
+}
+
+fn wordless(code: u16) -> String {
+    format!("the remote engine answered status {code} with no reason")
 }
 
 pub(crate) fn settled(call: &Call, code: u16, body: &[u8]) -> Result<Reply, Fault> {

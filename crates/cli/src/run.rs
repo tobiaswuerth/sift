@@ -1,14 +1,18 @@
 use std::error::Error;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Clock;
 use sift_engine::call::Call;
+use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_serve::client::Caller;
 use sift_serve::wire::printed::shown;
 use sift_store::disk::{Disk, SystemClock};
+use sift_store::failure::Failure;
 use sift_store::files::Files;
+use sift_sync::folder::Folder;
 
 use crate::arguments::{Arguments, Command, Question, Service};
 use crate::outcome::Outcome;
@@ -18,12 +22,43 @@ use crate::start::starter;
 pub fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files: Arc<dyn Files> = Arc::new(Disk::new(Arc::clone(&clock)));
-    let home = Home::new(&home_folder(arguments.home)?, files, clock);
+    let folder = home_folder(arguments.home)?;
+    home_ready(&folder)?;
+    let home = Home::new(&folder, files, clock);
     match arguments.command {
         Command::Change(changing) => change(&home, changing),
         Command::Question(question) => ask(home, question),
         Command::Service(service) => provide(home, &service),
     }
+}
+
+fn home_ready(folder: &Path) -> Result<(), Fault> {
+    let mut chain: Vec<&Path> = folder.ancestors().collect();
+    chain.reverse();
+    for at in chain {
+        match Folder::present(at) {
+            Ok(()) => {}
+            Err(Failure::Missing(_)) => return Ok(()),
+            Err(Failure::Refused { reason, .. }) if reason == "is a file, not a folder" => {
+                return Err(blocked_file(folder, at));
+            }
+            Err(other) => {
+                return Err(Fault::failed(format!("the home folder `{}` cannot be read: {other}", folder.display())));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn blocked_file(folder: &Path, blocker: &Path) -> Fault {
+    if folder == blocker {
+        return Fault::refused(format!("`{}` is a file, not a folder: give a folder for the home", folder.display()));
+    }
+    Fault::refused(format!(
+        "`{}` cannot be a folder: `{}` is a file, not a folder: give a folder for the home",
+        folder.display(),
+        blocker.display()
+    ))
 }
 
 fn ask(home: Home, question: Question) -> Result<Outcome, Box<dyn Error>> {

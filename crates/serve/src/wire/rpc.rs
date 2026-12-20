@@ -110,7 +110,8 @@ fn routed(request: RpcRequest) -> Incoming {
     match method.as_str() {
         "initialize" => {
             let asked = params.protocol_version.unwrap_or_default();
-            let agreed = LEGACY.iter().find(|known| **known == asked).unwrap_or(&LEGACY[0]);
+            let agreed =
+                std::iter::once(&LATEST).chain(LEGACY.iter()).find(|known| **known == asked).unwrap_or(&LEGACY[0]);
             Incoming::Initialize { id, version: (*agreed).to_owned() }
         }
         "server/discover" => Incoming::Discover(id),

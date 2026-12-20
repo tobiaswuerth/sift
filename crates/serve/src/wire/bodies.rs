@@ -27,14 +27,13 @@ pub(crate) struct OmittedBody {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(default)]
 pub(crate) struct AnswerBody {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) partial: Option<String>,
-    #[serde(skip_serializing_if = "Map::is_empty")]
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
     pub(crate) absent: Map<String, Value>,
     pub(crate) hits: Vec<HitBody>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) omitted: Option<OmittedBody>,
 }
 
@@ -57,12 +56,11 @@ pub(crate) struct UnreadBody {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(default)]
 pub(crate) struct DocumentsBody {
     pub(crate) documents: Vec<LinesBody>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) omitted: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) failed: Vec<UnreadBody>,
 }
 
@@ -91,7 +89,6 @@ pub(crate) struct CollectionBody {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(default)]
 pub(crate) struct CollectionsBody {
     pub(crate) collections: Vec<CollectionBody>,
 }
@@ -125,7 +122,6 @@ pub(crate) struct SyncReportBody {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(default)]
 pub(crate) struct SyncedBody {
     pub(crate) synced: Vec<SyncReportBody>,
 }
@@ -156,14 +152,19 @@ pub(crate) struct DetailBody {
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(default)]
 pub(crate) struct StatusBody {
     pub(crate) home: String,
+    #[serde(default)]
     pub(crate) model: String,
+    #[serde(default)]
     pub(crate) ranker: String,
+    #[serde(default)]
     pub(crate) door: Option<String>,
+    #[serde(default)]
     pub(crate) collections: Vec<DetailBody>,
+    #[serde(default)]
     pub(crate) remote: Vec<CollectionBody>,
+    #[serde(default)]
     pub(crate) broken: Vec<CollectionBody>,
 }
 
