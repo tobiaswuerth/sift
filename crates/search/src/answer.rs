@@ -191,6 +191,7 @@ pub enum Refusal {
     Query(Refused),
     Store(Failure),
     Pointer(String),
+    Past { pointer: String, last: u32 },
     Place { pointer: String, available: String },
     Unknown(String),
     Unread { pointer: String, reason: String },
@@ -205,7 +206,16 @@ impl fmt::Display for Refusal {
             Self::Query(refused) => refused.fmt(f),
             Self::Store(failure) => failure.fmt(f),
             Self::Pointer(pointer) => {
-                write!(f, "`{pointer}` names no lines: write a pointer as collection/path:first-last")
+                write!(
+                    f,
+                    "`{pointer}` is not an address: write it as collection/path or collection/path#key, adding :first-last for lines"
+                )
+            }
+            Self::Past { pointer, last } => {
+                write!(
+                    f,
+                    "`{pointer}` asks for lines past the document's last line, {last}: ask for lines up to {last}"
+                )
             }
             Self::Place { pointer, available } => {
                 write!(f, "`{pointer}` names no place: the document holds {available}")

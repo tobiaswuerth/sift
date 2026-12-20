@@ -140,7 +140,10 @@ fn a_pointer_with_reversed_or_past_end_lines_is_refused_or_clamped() -> Tested {
     let reversed = read(&kit.scopes(), "kit/a.txt:3-2", excerpt, deadline(&kit)).err();
     assert_eq!(reversed, Some(Refusal::Pointer("kit/a.txt:3-2".to_owned())));
     let past = read(&kit.scopes(), "kit/a.txt:99-100", excerpt, deadline(&kit)).err();
-    assert_eq!(past, Some(Refusal::Pointer("kit/a.txt:99-100".to_owned())));
+    assert_eq!(
+        past.map(|refusal| refusal.to_string()).as_deref(),
+        Some("`kit/a.txt:99-100` asks for lines past the document's last line, 3: ask for lines up to 3")
+    );
     let clamped = read(&kit.scopes(), "kit/a.txt:1-999", excerpt, deadline(&kit))?;
     assert_eq!((clamped.at.as_str(), clamped.text.as_str(), clamped.rest), ("kit/a.txt:1-3", "one\ntwo\nthree", None));
     Ok(())

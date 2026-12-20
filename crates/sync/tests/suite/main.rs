@@ -1,3 +1,4 @@
+mod addresses;
 mod attacks;
 mod breaking;
 mod claims;

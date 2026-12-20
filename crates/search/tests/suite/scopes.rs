@@ -117,14 +117,16 @@ fn a_collection_whose_files_fail_is_left_out_with_a_note_while_the_other_answers
 }
 
 #[test]
-fn a_pointer_whose_lines_are_not_numbers_names_a_path_that_is_not_held() -> Tested {
+fn a_pointer_whose_lines_are_not_numbers_is_refused_as_malformed() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("same.txt", "from kit");
     kit.sync()?;
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
     let excerpt = Excerpt { shape: &View::Lines, size: 100, fields: &[] };
     let refused = read(&kit.scopes(), "kit/same.txt:one-two", excerpt, deadline).err();
-    assert_eq!(refused, Some(Refusal::Unknown("kit/same.txt:one-two".to_owned())));
+    assert_eq!(refused, Some(Refusal::Pointer("kit/same.txt:one-two".to_owned())));
+    let empty = read(&kit.scopes(), "kit/same.txt:", excerpt, deadline).err();
+    assert_eq!(empty, Some(Refusal::Pointer("kit/same.txt:".to_owned())));
     Ok(())
 }
 

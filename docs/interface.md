@@ -50,8 +50,9 @@ One string, as agents already write searches [2602.05975]:
 - Every error names the input at fault and what would be valid.
 
 A document's address is `collection/path`, a record's `collection/path#key`, where the key is the record's id or,
-without one, its line; `:first-last` adds lines. A record is replaced by writing its file again: the same id in
-two files is two documents.
+without one, its line; `:first-last` adds lines. Within a record's key, `%`, `#` and `:` are written `%25`, `%23`
+and `%3A`, so a hit's `at` is always a valid pointer and reads back the same record. A record is replaced by writing
+its file again: the same id in two files is two documents.
 
 ## 3. The answer
 

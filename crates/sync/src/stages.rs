@@ -297,6 +297,10 @@ fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     emit.on(Work::Records { path: fetch.path, line: fetch.line, bytes }, weight);
 }
 
+fn escaped(id: &str) -> String {
+    id.replace('%', "%25").replace(':', "%3A").replace('#', "%23")
+}
+
 fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
     if line.iter().all(u8::is_ascii_whitespace) {
         return None;
@@ -309,7 +313,7 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
         }
     };
     let content = ContentHash::of(line);
-    let entry = held(format!("{path}#{}", record.id), RECORD, content);
+    let entry = held(format!("{path}#{}", escaped(&record.id)), RECORD, content);
     let hash = ContentHash::of(entry.path.as_bytes()).short();
     let known = match run.see(&entry.path, Sort::Record) {
         Sighting::Found(entry) => Some(entry),
