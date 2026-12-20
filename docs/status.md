@@ -2,14 +2,14 @@
 
 What exists on 2026-12-20 on the branch v4: how far each crate is against the gate, what is proven, and what is
 still open. A crate stands ✅ only when its gate checks pass and no open issue touches it; **the project is not
-done**: 53 open issues remain in 7 milestone groups (section 5).
+done**: 50 open issues remain in 7 milestone groups (section 5).
 
 Marks: ✅ met · 🟡 partly, debt or open issue · ❌ missing · ⛔ waits for the owner · 🎯 needs GPU · 🧪 mutation or
 attack proof · 📦 model package distribution or fetching.
 
 ## 1. Progress
 
-21,742 lines of product code in fourteen crates, 1,887 in the test kit, 6,059 in the gate tool. What each area
+23,333 lines of product code in fifteen crates, 2,060 in the test kit, 6,050 in the gate tool. What each area
 does is described in the concept's own files; this section says how far each crate is from the gate of
 [AGENTS.md](../AGENTS.md).
 
@@ -20,33 +20,34 @@ Tests one test program that passes, Covered every line run by a test, Mutated an
 
 | Crate | Lines | Shape | Lint | Tests | Covered | Mutated | Attacked | Open | Gate | Standing |
 |---|---|---|---|---|---|---|---|---|---|---|
-| core | 1,717 | ✅ | ✅ | ✅ 153 | ✅ | ✅ proven | ✅ twice | 6 | 100% | 🟡 |
-| proto | 247 | ✅ | ✅ | ✅ 29 | ✅ | 🟡 proof older than code (#176) | ✅ #176 | 1 | 92% | 🟡 |
-| start | 336 | ✅ | ✅ | ✅ 8 | ✅ | ❌ | ❌ | 1 | 67% | 🟡 |
-| sched | 818 | ✅ | ✅ | ✅ 35 | ✅ | 🟡 proof older than code (#176) | ✅ #176 | 1 | 92% | 🟡 |
-| store | 1,636 | ✅ | ✅ | ✅ 80 | ✅ | 🟡 proof older than code (#204; 1 equal listed) | ✅ #176 | 1 | 92% | 🟡 |
-| index | 3,445 | ✅ | ✅ | ✅ 108 | ✅ | 🟡 proof older than code (#177; 5 equal listed) | ✅ #177 | 6 | 92% | 🟡 |
-| sync | 1,835 | ✅ | ✅ | ✅ 121 | ✅ | 🟡 proof older than code (#204; 7 equal listed) | ✅ #177 | 4 | 92% | 🟡 |
-| search | 2,248 | ✅ | ✅ | ✅ 188 | ✅ | 🟡 proof older than code (#178; 8 equal listed) | ✅ #178 | 8 | 92% | 🟡 |
-| engine | 1,825 | ✅ | ✅ | ✅ 104 | ✅ | 🟡 proof older than code (#179) | ✅ #179 | 6 | 92% | 🟡 |
+| core | 1,807 | ✅ | ✅ | ✅ 155 | ✅ | ✅ proven | ✅ twice | 3 | 100% | 🟡 |
+| proto | 361 | ✅ | ✅ | ✅ 30 | ✅ | 🟡 proof older than code (#176) | ✅ #176 | 0 | 92% | 🟡 |
+| start | 336 | ✅ | ✅ | ✅ 8 | ✅ | ❌ | ❌ | 0 | 67% | 🟡 |
+| sched | 818 | ✅ | ✅ | ✅ 35 | ✅ | 🟡 proof older than code (#176) | ✅ #176 | 0 | 92% | 🟡 |
+| store | 1,661 | ✅ | ✅ | ✅ 80 | ✅ | 🟡 proof older than code (#204; 1 equal listed) | ✅ #176 | 0 | 92% | 🟡 |
+| index | 3,912 | ✅ | ✅ | ✅ 124 | ✅ | 🟡 proof older than code (#177; 5 equal listed) | ✅ #177 | 2 | 92% | 🟡 |
+| sync | 1,953 | ✅ | ✅ | ✅ 128 | ✅ | 🟡 proof older than code (#204; 7 equal listed) | ✅ #177 | 3 | 92% | 🟡 |
+| search | 2,444 | ✅ | ✅ | ✅ 197 | ✅ | 🟡 proof older than code (#178; 8 equal listed) | ✅ #178 | 5 | 92% | 🟡 |
+| engine | 1,856 | ✅ | ✅ | ✅ 105 | ✅ | 🟡 proof older than code (#179) | ✅ #179 | 5 | 92% | 🟡 |
 | serve | 2,009 | ✅ | ✅ | ✅ 106 | ✅ | 🟡 proof older than code (#179; 3 equal listed) | ✅ #179 | 4 | 92% | 🟡 |
-| cli | 602 | ✅ | ✅ | ✅ 58 | ✅ | 🟡 Windows proof older than code (#179; 2 equal listed); 2 Unix-only owe | ✅ #179 | 3 | 92% | 🟡 |
-| model | 1,849 | ✅ | ✅ | ✅ 134 | ✅ | ❌ | ❌ | 3 | 67% | 🟡 |
-| encode | 608 | ✅ | ✅ | ✅ 30 | ✅ | ❌ | ❌ | 3 | 67% | 🟡 |
-| infer | 2,567 | ✅ | ✅ | ✅ 83 | ✅ | ❌ | ❌ | 17 | 67% | 🟡 |
-| test kit | 1,887 | ✅ | ✅ | ✅ 15 | | | | 0 | | ✅ |
-| gate tool | 6,059 | ✅ | ✅ | ✅ 259 | ✅ | ✅ proven (6 equal listed) | 🟡 reviewed twice, the guard attacked | 3 | 92% | 🟡 |
+| cli | 604 | ✅ | ✅ | ✅ 58 | ✅ | 🟡 Windows proof older than code (#179; 2 equal listed); 2 Unix-only owe | ✅ #179 | 2 | 92% | 🟡 |
+| model | 1,849 | ✅ | ✅ | ✅ 134 | ✅ | ❌ | ❌ | 2 | 67% | 🟡 |
+| encode | 644 | ✅ | ✅ | ✅ 32 | ✅ | ❌ | ❌ | 2 | 67% | 🟡 |
+| infer | 2,560 | ✅ | ✅ | ✅ 83 | ✅ | ❌ | ❌ | 13 | 67% | 🟡 |
+| test kit | 2,060 | ✅ | ✅ | ✅ 23 | ✅ | ❌ | ❌ | 0 | 67% | 🟡 |
+| convert | 519 | ✅ | ✅ | ✅ 26 | ✅ | ❌ | ❌ | 5 | 67% | 🟡 |
+| gate tool | 6,050 | ✅ | ✅ | ✅ 259 | ✅ | ✅ proven (6 equal listed) | 🟡 reviewed twice, the guard attacked | 4 | 92% | 🟡 |
 
 `Gate` is the share of the six gate columns met (a half credit for 🟡). `Open` counts the open issues touching the
 area, including the cross-cutting ones listed at the end of section 5 and #235 (a project-wide read of every
-saturating operation), so counts overlap and add up to more than 55. `Mutated ✅ proven` means every mutant was
+saturating operation), so counts overlap and add up to more than 50. `Mutated ✅ proven` means every mutant was
 either caught by a test or recorded in `xtask/src/excused.rs` as equal to the original with its reason and the
 function's hash; an excuse lapses when the function changes. `🟡 proof older than code` means the last completed
 mutation run predates functions changed by later fixes (attacks #176–#179, cleanup #190, #204): those changed
 functions owe fresh proof when mutation testing resumes.
 
 The ratchet (`RATCHET` in `xtask/src/ratchet.rs`) holds core, proto, start, sched, store, index, sync, search, model,
-encode, infer, engine, serve, cli and the gate tool, every line run. The full gate is red until every crate is
+encode, infer, engine, serve, convert, cli, the test kit and the gate tool, every line run. The full gate is red until every crate is
 clean and proven: model, encode and infer still owe mutation proof and attack (#195); the newer start crate owes
 proof and attack too; cli owes two Unix-only functions; and the bar's proof steps (#180/#197) are open.
 
@@ -59,17 +60,17 @@ proof and attack too; cli owes two Unix-only functions; and the bar's proof step
 | 3. Runtime | 🟡 | #188 16-bit graph and engine; #193 feed; #194 parallel meaning (#186, #187, #189 done) |
 | 4. Ranking | 🟡 | #198 ranking package; #199 ranked search with the model; #200 measurement; #281 publication |
 | 5. A build that finishes | 🟡 | #203 ten-million measurement (#202 free space, #204 bounded sync memory done) |
-| 6. A search that scales | ❌ | #205–#213 |
-| 7. Documents | ❌ | #214–#224, #282, #283 |
+| 6. A search that scales | 🟡 | #205–#213 (#208, #209, #210 done) |
+| 7. Documents | 🟡 | #214–#224, #282, #283 (#214–#216 done) |
 | 8. The reference knowledge base | ❌ | The run; no issue yet |
-| 9. Hardening | 🟡 | #225–#239, #248 |
+| 9. Hardening | 🟡 | #225–#239 (#248 done) |
 | 10. Optional parts | ❌ | O1 first |
 
 ## 2. Proven, and not
 
 | What | How it was checked |
 |---|---|
-| Gate checks of every product crate and the gate tool | Shape and lint clean, one test program each, 1,496 tests pass in the bar, every line run, all in the ratchet |
+| Gate checks of every product crate and the gate tool | Shape and lint clean, one test program each, 1,583 tests pass in the bar, every line run, all in the ratchet |
 | Shape, lint, tests and lines of infer | 83 tests pass; every line runs; in the ratchet; mutation proof and attack owed (#195) |
 | Mutation proof | Last full runs, before later code changes in most crates: core and the gate tool stand proven; before #176–#179/#204, proto, sched, store (1 equal listed), index (5), sync (7), search (8), engine, serve (3), cli Windows (2 equal, 2 Unix-only owed); model, encode and infer are not adopted yet. Changed functions owe fresh proof when mutation resumes |
 | Attack | Attested for proto, sched, store (#176), index and sync (#177), search (#178), engine, serve and cli (#179); core twice; the gate tool was reviewed twice and its guard attacked; model, encode and infer not attacked |
@@ -125,14 +126,16 @@ column says how far each is.
 
 ## 5. Open work
 
-53 open issues on 2026-12-20, grouped by milestone; the crate table counts the issues tagged to each area, plus
+50 open issues on 2026-12-20, grouped by milestone; the crate table counts the issues tagged to each area, plus
 the cross-cutting ones noted below. A crate stands ✅ only when its gate checks pass and no open issue touches it.
 
 Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack proof · 📦 model package distribution.
 
-### Milestone 1 Tests and gate — 1 open
+### Milestone 1 Tests and gate — 3 open
 
-- #180 M1.20 gate: proof is owed at the bar, and faults carry their package 🧪
+- #180 M1.20 gate: proof is owed at the bar, and faults carry their package
+- #284 M1.31 v4 takes changes only through a pull request
+- #285 M1.32 Eleven excused mutants are not equal: make them visible or take the code away 🧪
 
 ### Milestone 2 Runtime — 14 open
 
@@ -143,39 +146,35 @@ Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack 
 - #194 M2.13 A sync encodes while it still indexes words 🎯
 - #195 M2.14 Proof and attack: model, infer and encode 🧪
 - #197 M2.16 The whole gate passes
-- #273 M2.17 Decided: sift provides its models as packages on Hugging Face; each model's licence is read before it is published ⛔ 📦
-- #275 M2.19 A package is fetched by name: downloaded, checked against its hash, placed whole ⛔ 📦
-- #276 M2.20 The embedding package is published and fetched by its name ⛔ 🎯 📦
-- #277 M2.21 Experiment: what a prebuilt engine is tied to, and what a portable one costs ⛔ 🎯
-- #278 M2.22 The first load on a GPU says what it does, and a matching engine comes with its package 🎯
+- #273 M2.17 Decided: sift provides its models as packages on Hugging Face; each model's licence is read before it is published ⛔
+- #275 M2.19 A package is fetched by name: downloaded, checked against its hash, placed whole ⛔
+- #276 M2.20 The embedding package is published and fetched by its name ⛔ 🎯
+- #277 M2.21 Experiment: the last step runs on the user's machine: what the project prepares for it, and how full speed is built there 🎯
+- #278 M2.22 The first load on a GPU says what it does, and what was prepared for it comes with the package 🎯
 - #279 M2.23 Experiment and decision: the GPU libraries reach a user's machine without a build ⛔ 🎯
-- #280 M2.24 A remote worker runs every model: it fetches its own package and serves each route ⛔ 🎯 📦
+- #280 M2.24 A remote worker runs every model: it fetches its own package and serves each route ⛔ 🎯
 
 ### Milestone 3 Ranking — 4 open
 
 - #198 M3.01 The ranking package: Horizon multilingual-reranker-base 🎯
 - #199 M3.02 A search is ranked by the model, inside its deadline 🎯
 - #200 M3.03 Measured: what ranking gains and costs through the engine 🎯
-- #281 M3.04 The ranking package is published and fetched by its name ⛔ 🎯 📦
+- #281 M3.04 The ranking package is published and fetched by its name ⛔ 🎯
 
 ### Milestone 4 A build that finishes — 1 open
 
 - #203 M4.03 Measured: a first build of ten million public abstracts ⛔ 🎯
 
-### Milestone 5 A search that scales — 6 open
+### Milestone 5 A search that scales — 5 open
 
 - #205 M5.01 Experiment: clusters per segment on ten million real vectors 🎯
 - #206 M5.02 index: a vector file with clusters, written at build and at merge
 - #207 M5.03 search: vectors found through clusters within one budget
-- #210 M5.06 index: text in compressed frames
 - #212 M5.08 Measured: bytes read per search, by section
 - #213 M5.09 A collection chooses its dimensions, and a second model is derived beside the serving one
 
-### Milestone 6 Documents — 13 open
+### Milestone 6 Documents — 10 open
 
-- #214 M6.01 A crate of its own starts processes, with a memory cap
-- #215 M6.02 The convert worker: a process that turns bytes into blocks
-- #216 M6.03 A block keeps its page, and an address can name one
 - #217 M6.04 Read Word and PowerPoint files ⛔
 - #218 M6.05 Read Excel files
 - #219 M6.06 Read the text of PDF files ⛔
@@ -185,9 +184,9 @@ Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack 
 - #223 M6.10 What a model read is marked as such
 - #224 M6.11 Scans end to end 🎯
 - #282 M6.12 Pictures, charts and tables on pages that hold text are read by the model 🎯
-- #283 M6.13 The reading model is set by name, published as a package, and runs on a remote worker ⛔ 🎯 📦
+- #283 M6.13 The reading model is set by name, published as a package, and runs on a remote worker ⛔ 🎯
 
-### Milestone 8 Hardening — 14 open
+### Milestone 8 Hardening — 13 open
 
 - #225 M8.01 engine: a home that lost its configuration never has its stores erased
 - #226 M8.02 engine: stores that cannot serve are told plainly
@@ -202,14 +201,13 @@ Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack 
 - #237 M8.13 Tokens name what they reach and can be withdrawn
 - #238 M8.14 The tool definitions fit 1,000 tokens, and a sync counts one kind of thing
 - #239 M8.15 Every cache and queue has a bound, by check
-- #248 M8.17 A filter value whose invisible mark stands before a space misses on the slow path
 
 Cross-cutting issues without an area label are counted where they land: #200 search+infer, #203 sync, #205
-index+search, #209 index, #212 search, #221 infer, #224 infer, #235 every crate.
+index+search, #212 search, #221 infer, #224 infer, #235 every crate.
 
 No issues exist yet for step 8 (the reference knowledge base), for a release and for the optional parts, on the
-owner's word of 2026-12-19. Seen and not reproduced, kept here until one of them returns: gate timeouts while
-other heavy jobs ran; the dependency check failing once at a commit and passing at the next.
+owner's word of 2026-12-19. Seen and not reproduced, kept here until one of them returns: the dependency check
+failing once at a commit and passing at the next.
 
 ## 6. Order of work
 
