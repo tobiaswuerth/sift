@@ -189,8 +189,77 @@ files each):
 
 - The word index splits into dictionary 113-427, postings 235-289 and range heads 100-166 bytes per passage: on the
   field-rich abstracts the dictionary is 48% of it.
-- The text is compressed one document at a time (LZ4) to .58-.74 of its size. Zstandard at level 3 in frames of
-  64 KiB across documents reaches .35, with a trained dictionary per document .31-.37.
+- On the earlier mixed samples text was compressed one document at a time (LZ4) to .58-.74 of its size.
+- Measured 2026-12-20 (M5.05) on two corpora: one million public abstracts (1,068,108,139 text bytes, 1,000,125
+  passages) and 90,654 field-rich records (102,939,066 text bytes, 90,853 passages). Each run was sequential and
+  single-threaded over 32,768-record segments; stored size includes frame payloads, the 24-byte frame index per
+  frame and any trained dictionary; write is per segment including compression and payload write, with dictionary
+  training shown separately; span read is median / p95 over sampled passages (warm decodes a resident frame, cold
+  reads the frame from the file and decodes); peak memory is the process peak working set. Level 3 is the zstd
+  default.
+
+One million public abstracts:
+
+| Layout | Codec | Level | Ratio | Bytes/passage | Write ms | Train ms | Warm µs (median / p95) | Cold µs (median / p95) | Peak MB |
+|---|---|---|---|---|---|---|---|---|---|
+| LZ4 per document | lz4_flex | — | 0.7799 | 832.9 | 124.2 | -0 | 0.3 / 1.2 | 3.3 / 13.3 | 88 |
+| LZ4 per document | lz4 C | — | 0.7763 | 829.1 | 115.9 | -0 | 0.3 / 1.1 | 3.4 / 10.9 | 98 |
+| Zstd 64 KiB frames | zstd C | 1 | 0.4009 | 428.1 | 92.9 | -0 | 44.5 / 70.2 | 52.3 / 99.4 | 74 |
+| Zstd 64 KiB frames | mzstd | 1 | 0.4009 | 428.1 | 93.3 | -0 | 35.6 / 63.6 | 42.6 / 67.9 | 95 |
+| Zstd 64 KiB frames | structured-zstd | 1 | 0.4008 | 428.1 | 97.4 | -0 | 36.7 / 56.4 | 43.8 / 62.9 | 104 |
+| Zstd 64 KiB frames | zstd C | 3 | 0.3796 | 405.4 | 111.5 | -0 | 47.2 / 52.3 | 54.0 / 72.5 | 74 |
+| Zstd 64 KiB frames | mzstd | 3 | 0.3796 | 405.4 | 115.0 | -0 | 37.2 / 40.3 | 44.0 / 60.2 | 96 |
+| Zstd 64 KiB frames | structured-zstd | 3 | 0.3795 | 405.3 | 122.0 | -0 | 37.1 / 58.6 | 44.1 / 68.9 | 104 |
+| Zstd 64 KiB frames | zstd C | 9 | 0.3606 | 385.1 | 499.0 | -0 | 51.2 / 55.7 | 58.2 / 73.0 | 74 |
+| Zstd 64 KiB frames | mzstd | 9 | 0.3606 | 385.1 | 476.4 | -0 | 38.2 / 42.5 | 44.6 / 59.2 | 96 |
+| Zstd 64 KiB frames | structured-zstd | 9 | 0.3606 | 385.1 | 505.6 | -0 | 37.5 / 47.2 | 44.3 / 71.6 | 104 |
+| Zstd document + dictionary | zstd C | 1 | 0.4431 | 473.2 | 173.4 | 200 | 6.3 / 8.8 | 9.4 / 18.7 | 100 |
+| Zstd document + dictionary | mzstd | 1 | 0.4431 | 473.2 | 191.1 | 195 | 1.9 / 4.0 | 5.4 / 14.0 | 100 |
+| Zstd document + dictionary | structured-zstd | 1 | 0.4431 | 473.2 | 211.6 | 198 | 8.0 / 10.7 | 11.0 / 19.2 | 149 |
+| Zstd document + dictionary | zstd C | 3 | 0.3890 | 415.5 | 190.3 | 197 | 6.2 / 8.6 | 9.4 / 17.7 | 100 |
+| Zstd document + dictionary | mzstd | 3 | 0.3890 | 415.5 | 201.2 | 195 | 1.9 / 4.2 | 5.4 / 13.8 | 101 |
+| Zstd document + dictionary | structured-zstd | 3 | 0.3795 | 405.3 | 244.6 | 192 | 7.8 / 12.4 | 10.8 / 20.4 | 148 |
+| Zstd document + dictionary | zstd C | 9 | 0.3664 | 391.3 | 946.6 | 196 | 6.1 / 8.7 | 9.4 / 17.6 | 100 |
+| Zstd document + dictionary | mzstd | 9 | 0.3664 | 391.3 | 922.8 | 196 | 1.8 / 4.6 | 5.5 / 15.0 | 101 |
+| Zstd document + dictionary | structured-zstd | 9 | 0.3664 | 391.3 | 968.9 | 201 | 7.7 / 11.1 | 11.0 / 21.6 | 150 |
+
+Field-rich records:
+
+| Layout | Codec | Level | Ratio | Bytes/passage | Write ms | Train ms | Warm µs (median / p95) | Cold µs (median / p95) | Peak MB |
+|---|---|---|---|---|---|---|---|---|---|
+| LZ4 per document | lz4_flex | — | 0.8013 | 907.9 | 116.2 | -0 | 0.3 / 1.1 | 3.1 / 11.1 | 80 |
+| LZ4 per document | lz4 C | — | 0.7971 | 903.1 | 109.7 | -0 | 0.3 / 1.1 | 3.6 / 19.1 | 89 |
+| Zstd 64 KiB frames | zstd C | 1 | 0.3839 | 435.0 | 87.2 | -0 | 41.7 / 45.7 | 49.7 / 65.9 | 66 |
+| Zstd 64 KiB frames | mzstd | 1 | 0.3839 | 435.0 | 89.6 | -0 | 33.7 / 39.2 | 40.1 / 52.1 | 85 |
+| Zstd 64 KiB frames | structured-zstd | 1 | 0.3839 | 434.9 | 96.9 | -0 | 35.1 / 42.7 | 43.1 / 49.7 | 90 |
+| Zstd 64 KiB frames | zstd C | 3 | 0.3612 | 409.3 | 105.2 | -0 | 48.8 / 52.5 | 55.2 / 77.0 | 66 |
+| Zstd 64 KiB frames | mzstd | 3 | 0.3612 | 409.3 | 110.8 | -0 | 35.2 / 39.5 | 42.0 / 58.2 | 86 |
+| Zstd 64 KiB frames | structured-zstd | 3 | 0.3611 | 409.1 | 114.2 | -0 | 36.3 / 43.1 | 42.5 / 51.9 | 91 |
+| Zstd 64 KiB frames | zstd C | 9 | 0.3399 | 385.2 | 498.3 | -0 | 49.5 / 52.4 | 55.6 / 68.3 | 65 |
+| Zstd 64 KiB frames | mzstd | 9 | 0.3399 | 385.2 | 457.6 | -0 | 36.0 / 54.8 | 43.7 / 56.1 | 86 |
+| Zstd 64 KiB frames | structured-zstd | 9 | 0.3400 | 385.2 | 493.4 | -0 | 36.0 / 43.0 | 43.1 / 60.4 | 91 |
+| Zstd document + dictionary | zstd C | 1 | 0.4353 | 493.3 | 163.3 | 210 | 6.4 / 8.4 | 9.3 / 17.0 | 90 |
+| Zstd document + dictionary | mzstd | 1 | 0.4353 | 493.3 | 181.1 | 209 | 2.0 / 4.2 | 5.4 / 11.6 | 90 |
+| Zstd document + dictionary | structured-zstd | 1 | 0.4353 | 493.2 | 197.4 | 200 | 7.7 / 9.9 | 10.2 / 19.1 | 130 |
+| Zstd document + dictionary | zstd C | 3 | 0.3774 | 427.6 | 193.7 | 201 | 6.2 / 8.6 | 9.8 / 20.8 | 91 |
+| Zstd document + dictionary | mzstd | 3 | 0.3774 | 427.6 | 189.5 | 202 | 1.9 / 3.9 | 5.5 / 14.3 | 91 |
+| Zstd document + dictionary | structured-zstd | 3 | 0.3679 | 416.9 | 221.2 | 198 | 7.4 / 11.1 | 10.7 / 16.5 | 130 |
+| Zstd document + dictionary | zstd C | 9 | 0.3527 | 399.7 | 927.6 | 202 | 6.0 / 9.6 | 9.3 / 21.5 | 91 |
+| Zstd document + dictionary | mzstd | 9 | 0.3527 | 399.7 | 921.3 | 208 | 1.9 / 4.4 | 5.4 / 13.0 | 91 |
+| Zstd document + dictionary | structured-zstd | 9 | 0.3527 | 399.6 | 955.4 | 202 | 7.7 / 10.9 | 10.7 / 18.2 | 131 |
+
+- Spans across 64 KiB frames stay under 0.1 ms even at p95 (37-58 us median), while cutting stored text ~52% against
+  LZ4: .36-.40 against .78-.80. Level 3 writes a segment in about the time LZ4 does (111-122 ms vs 116-124 ms);
+  level 9 saves about 5% more but writes 4.4x slower (458-506 ms). Per-document dictionaries were not smaller at
+  the same level, cost 192-220 ms training per segment and needed 60x more frame-index entries (1,000,000 vs
+  16,468); their 2-11 us span reads are far below the bar and do not pay for that.
+- The zstd C binding, mzstd and structured-zstd produced the same stored sizes for the same level (mzstd
+  byte-identical to zstd 1.6.0); mzstd decoded fastest and used 20-30 MB more memory than C, structured-zstd used
+  30-45 MB more. The C binding brings BSD-3-Clause and BSD-2-Clause licences not in deny.toml and a C build;
+  mzstd is MIT OR Apache-2.0 and safe Rust.
+- Decision (owner, 2026-12-20): text is stored as Zstandard frames of 64 KiB that span documents, level 3 by
+  default (1-9 allowed), with the pure-Rust mzstd crate; per-document dictionaries are not built and the C binding
+  is not added. Text stays on LZ4 until #210 implements it.
 - Vectors add 1,152 bytes per passage at 1,024 dims (3).
 - The four tool definitions hold 4,194 characters, about 1,050 tokens; the server's instructions 274 characters.
 
