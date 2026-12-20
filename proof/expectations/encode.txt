@@ -1,3 +1,6 @@
+db348693d3336fecec4ea2c483cc55ab tests/suite/hangup.rs::cycle
+840e543f40c4b523bef8e86f88235147 tests/suite/hangup.rs::dropping_a_joined_worker_hangs_the_link_up_at_once_for_every_connection
+6fb8b9fe7b1f912adb1c775120e05b2c tests/suite/hangup.rs::rounds
 64889c1a637055e5a8fb3bfeb438eecd tests/suite/link.rs::Blocking::flush
 5863e33743525be0210334374f4e7686 tests/suite/link.rs::Blocking::write
 58f3376222b0a6f1c1ba2913f5fb54ab tests/suite/link.rs::Breaking::flush
@@ -20,8 +23,9 @@ b25b406383ff09bc1672430d78ecd7c1 tests/suite/link.rs::an_urgent_call_past_its_li
 01372c562b3f871737579bc097f97a6a tests/suite/link.rs::marked
 926c6f80672701fa5e17b13d93a636b2 tests/suite/link.rs::marks_of
 a00863a7612890d09b7e16467db94b4b tests/suite/link.rs::two_calls_in_flight_are_answered_out_of_order_and_each_caller_gets_its_own_vectors
+82f2195d283a85d8695e1c7379266d3f tests/suite/main.rs::Releasing::drop
 993310b8bdfe277866addfc9bd830ee0 tests/suite/main.rs::Talk::drain
-b40ad873b6df292521389fb155a454a8 tests/suite/main.rs::Talk::hear
+663155e7314768efd8e4cbc3bc6ed093 tests/suite/main.rs::Talk::hear
 155dbdc9800fe3b1a8546c8f66c4a83a tests/suite/main.rs::Talk::say
 6f7a88010d2220d7871a27f7261e699f tests/suite/main.rs::a_connection_closed_after_the_greeting_or_an_answer_of_another_kind_is_an_error
 3924d38d45ce4b1a12a47d4d2b0153e4 tests/suite/main.rs::a_failed_greeting_returns_its_reason
@@ -34,15 +38,16 @@ cc5805ac35cf290ed9ab69bf0991fbdd tests/suite/main.rs::a_worker_program_that_does
 1f2be0732891f098ed3c44c245908c0e tests/suite/main.rs::an_encode_after_the_worker_hung_up_says_it_ended_without_an_answer
 a5e753b28168d6aa0f76f85ec74ac3bb tests/suite/main.rs::an_encode_answered_with_a_failure_another_kind_or_a_wrong_count_is_an_error
 03f4bafb6c123612d6a60924685f2370 tests/suite/main.rs::devices_are_read_and_written_by_their_names
-a74b16044e088d3b029f64f8d311e817 tests/suite/main.rs::finished
-5257ea4b34f8dffbb5057d2cd5ef6789 tests/suite/main.rs::greeting_then
+010d56f340ea0dc1a1b38abcbc23eedb tests/suite/main.rs::explained
+2b7f930259ef4b76813d64706bbfe934 tests/suite/main.rs::finished
+861619bdfd8edaa48814c33faa062661 tests/suite/main.rs::greeting_then
 5fcafc40e955093ee2aa580f8e288e5a tests/suite/main.rs::joined
 653e32b0ee145de4122d8f8dd742dafa tests/suite/main.rs::opened
 2bc03f36d3ff287b49f5d61d4b227501 tests/suite/main.rs::package_folder
 defd421679eb23d8de4dacb57db567ce tests/suite/main.rs::program
 9b3f90bd538b642c7a5cf8d569f352e2 tests/suite/main.rs::ready
 bb814eaba44c99f96f0533b862c58740 tests/suite/main.rs::refusal
-248de8a8c1dc8eb22d0492d955cb162b tests/suite/main.rs::remote
+27c51958f13148892658e48bf881b969 tests/suite/main.rs::remote
 8c1da65d1a4fd6d6427f50cf751d256b tests/suite/main.rs::said
 a83e537586318f9b755598203274f9a8 tests/suite/main.rs::tokens_start_with_the_query_or_the_passage_prompt
 1a2762a0c53effedf80bda2f6a444882 tests/suite/roles.rs::Thin::encode
