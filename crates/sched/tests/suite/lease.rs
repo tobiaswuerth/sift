@@ -209,6 +209,7 @@ fn a_dropped_pool_lets_go_of_the_chains_it_was_never_asked_to_release() -> Teste
     let pool = Pool::start(2, Arc::new(Still::default()))?;
     let chain = chain(&pool, &Arc::new(Mutex::new(Vec::new())), 100);
     drop(pool);
+    until(|| Arc::strong_count(&chain) == 1);
     assert_eq!(Arc::strong_count(&chain), 1);
     Ok(())
 }
