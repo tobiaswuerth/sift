@@ -1,17 +1,21 @@
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::mpsc;
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
 use sift_proto::message::{Message, Model, VERSION};
 use sift_proto::stream::{receive, send};
-use sift_sched::pool::alongside;
+use sift_sched::pool::{alongside, spawned};
 
 use crate::loaded::Loaded;
 
 const CALLER_IDLE: Duration = Duration::from_mins(15);
+const GREETING_WAIT: Duration = Duration::from_secs(5);
+const REPORT_WAIT: Duration = Duration::from_secs(5);
+const REPORT_QUEUE: usize = 16;
 const REFUSED: &str = "the greeting names another protocol version or a wrong token: use the same sift on both ends";
 const QUEUED: usize = 8;
 
@@ -32,7 +36,16 @@ struct Inbox {
 
 impl Inbox {
     fn full(&self) -> bool {
-        self.urgent.len() + self.bulk.len() >= QUEUED
+        self.urgent.len().saturating_add(self.bulk.len()) >= QUEUED
+    }
+
+    fn enqueue(&mut self, message: Message) {
+        let urgent = matches!(&message, Message::Encode { call, .. } | Message::Rank { call, .. } if call.urgent);
+        if urgent {
+            self.urgent.push_back(message);
+        } else {
+            self.bulk.push_back(message);
+        }
     }
 }
 
@@ -44,17 +57,13 @@ impl Calls {
         held
     }
 
-    fn heard(&self, from: &mut (dyn Read + Send)) {
+    fn hear(&self, from: &mut (dyn Read + Send)) {
         loop {
             let heard = receive(from);
             let mut held = self.until(locked(&self.held), |held| held.full() && !held.gone);
             match heard {
                 Ok(Some(Message::Bye) | None) => held.read = true,
-                Ok(Some(message)) => {
-                    let urgent =
-                        matches!(&message, Message::Encode { call, .. } | Message::Rank { call, .. } if call.urgent);
-                    if urgent { held.urgent.push_back(message) } else { held.bulk.push_back(message) }
-                }
+                Ok(Some(message)) => held.enqueue(message),
                 Err(error) => (held.read, held.error) = (true, Some(error)),
             }
             let stop = held.read || held.gone;
@@ -89,20 +98,40 @@ pub fn serve(
     from: &mut (dyn Read + Send),
     to: &mut dyn Write,
 ) -> io::Result<()> {
+    if !welcome(described, token, from, to)? {
+        return Ok(());
+    }
+    answer_all(model, described, from, to)
+}
+
+fn welcome(described: &Model, token: &str, from: &mut (dyn Read + Send), to: &mut dyn Write) -> io::Result<bool> {
     let greeted = receive(from)?;
     let welcome =
-        matches!(&greeted, Some(Message::Hello { version, token: given }) if *version == VERSION && given == token);
-    if !welcome {
-        return send(to, &Message::Failed { id: 0, reason: REFUSED.to_owned() });
+        matches!(&greeted, Some(Message::Hello { version, token: given }) if *version == VERSION && same(given, token));
+    if welcome {
+        send(to, &Message::Ready(described.clone()))?;
+        return Ok(true);
     }
-    send(to, &Message::Ready(described.clone()))?;
+    send(to, &Message::Failed { id: 0, reason: REFUSED.to_owned() })?;
+    Ok(false)
+}
+
+fn answer_all(model: &Loaded, described: &Model, from: &mut (dyn Read + Send), to: &mut dyn Write) -> io::Result<()> {
     let calls = Calls::default();
-    let answered = alongside(vec![|| calls.heard(from)], || {
+    let answered = alongside(vec![|| calls.hear(from)], || {
         let done = answer(model, described, &calls, to);
         calls.leave();
         done
     });
     answered.main
+}
+
+fn attend(model: &Loaded, described: &Model, token: &str, from: &mut TcpStream, to: &mut TcpStream) -> io::Result<()> {
+    if !welcome(described, token, from, to)? {
+        return Ok(());
+    }
+    from.set_read_timeout(Some(CALLER_IDLE))?;
+    answer_all(model, described, from, to)
 }
 
 fn answer(model: &Loaded, described: &Model, calls: &Calls, to: &mut dyn Write) -> io::Result<()> {
@@ -115,7 +144,12 @@ fn answer(model: &Loaded, described: &Model, calls: &Calls, to: &mut dyn Write) 
             Message::Rank { call, pairs } => {
                 failed(call.id, model.score(&pairs).map(|values| Message::Scores { id: call.id, values }))
             }
-            _ => Message::Failed { id: 0, reason: "only encode and rank are answered".to_owned() },
+            Message::Hello { .. }
+            | Message::Ready(_)
+            | Message::Vectors { .. }
+            | Message::Scores { .. }
+            | Message::Failed { .. }
+            | Message::Bye => Message::Failed { id: 0, reason: "only encode and rank are answered".to_owned() },
         };
         send(to, &answer)?;
     }
@@ -126,6 +160,13 @@ fn failed(id: u64, result: candle_core::Result<Message>) -> Message {
     result.unwrap_or_else(|error| Message::Failed { id, reason: error.to_string() })
 }
 
+fn drain(log: &mut dyn Write, heard: &mpsc::Receiver<String>) -> io::Result<()> {
+    while let Ok(line) = heard.try_recv() {
+        writeln!(log, "{line}")?;
+    }
+    Ok(())
+}
+
 pub fn answering(
     model: &Loaded,
     described: &Model,
@@ -133,20 +174,37 @@ pub fn answering(
     callers: &mut dyn Iterator<Item = io::Result<TcpStream>>,
     log: &mut dyn Write,
 ) -> io::Result<()> {
+    let (announced, heard) = mpsc::sync_channel::<String>(REPORT_QUEUE);
     for caller in callers {
+        drain(log, &heard)?;
         let mut writing = match caller {
             Ok(writing) => writing,
             Err(error) => {
-                writeln!(log, "sift-model: a caller could not be taken: {error}").ok();
+                writeln!(log, "sift-model: a caller could not be taken: {error}")?;
                 continue;
             }
         };
-        writing.set_read_timeout(Some(CALLER_IDLE))?;
+        writing.set_read_timeout(Some(GREETING_WAIT))?;
         writing.set_nodelay(true)?;
         let mut reading = writing.try_clone()?;
-        if let Err(error) = serve(model, described, token, &mut reading, &mut writing) {
-            writeln!(log, "sift-model: a caller was dropped: {error}").ok();
-        }
+        let serving = model.clone();
+        let described = described.clone();
+        let token = token.to_owned();
+        let report = announced.clone();
+        let running = spawned("sift-model-caller", move || {
+            let line = attend(&serving, &described, &token, &mut reading, &mut writing)
+                .err()
+                .map(|error| format!("sift-model: a caller was dropped: {error}"));
+            if let Some(line) = line {
+                let sent = report.send(line);
+                drop(sent);
+            }
+        })?;
+        drop(running);
+    }
+    drop(announced);
+    while let Ok(line) = heard.recv_timeout(REPORT_WAIT) {
+        writeln!(log, "{line}")?;
     }
     Ok(())
 }
@@ -157,6 +215,15 @@ pub fn listen(model: &Loaded, described: &Model, token: &str, address: &str, log
         return Err(io::Error::new(io::ErrorKind::InvalidInput, reason));
     }
     let listener = TcpListener::bind(address)?;
-    writeln!(log, "sift-model: answering on {} with {}", listener.local_addr()?, described.device).ok();
+    writeln!(log, "sift-model: answering on {} with {}", listener.local_addr()?, described.device)?;
     answering(model, described, token, &mut listener.incoming(), log)
+}
+
+fn same(given: &str, token: &str) -> bool {
+    let (given, token) = (given.as_bytes(), token.as_bytes());
+    let longest = given.len().max(token.len());
+    let differ = (0..longest).fold(0_u8, |differ, place| {
+        differ | (given.get(place).copied().unwrap_or(0) ^ token.get(place).copied().unwrap_or(0))
+    });
+    differ == 0 && given.len() == token.len()
 }

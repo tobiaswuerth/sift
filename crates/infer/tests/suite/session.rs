@@ -60,7 +60,7 @@ fn padding_a_row_to_the_longest_of_its_batch_changes_nothing() -> Tested {
     let mut session = runtime()?.cpu(&written(folder.path())?, 1)?;
     let alone = session.embed(&[vec![1, 2]])?;
     let beside = session.embed(&[vec![1, 2], vec![3, 4, 5, 6, 7]])?;
-    let first = beside.first().map(Vec::as_slice).unwrap_or_default();
+    let first = beside.first().map_or(&[][..], Vec::as_slice);
     assert_eq!(alone.first().map(|vector| apart(vector, first) < NEAR), Some(true));
     Ok(())
 }

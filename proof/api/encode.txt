@@ -1,21 +1,25 @@
+crate use crate :: checked :: { scores , vectors }
 crate use crate :: fault :: WorkerFault
-crate::Encoder trait : Running
-crate::Encoder::encode fn encode (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
-crate::Encoder::tokens fn tokens (& self , text : & str , query : bool) -> Result < Vec < u32 > , WorkerFault >
-crate::Ranker trait : Running
-crate::Ranker::pair fn pair (& self , query : & str , passage : & str) -> Result < Vec < u32 > , WorkerFault >
-crate::Ranker::rank fn rank (& self , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
-crate::Running trait : Send + Sync
-crate::Running::broken fn broken (& self) -> Option < WorkerFault >
-crate::Running::model fn model (& self) -> & Model
-crate::Urgency enum {Bulk, Within (Duration)}
+crate use crate :: role :: { Encoder , Ranker , Running , Urgency }
+crate::checked::scores fn scores (ranker : & dyn Ranker , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
+crate::checked::vectors fn vectors (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Late (Duration), Refused (String)}
-crate::scores fn scores (ranker : & dyn Ranker , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
-crate::vectors fn vectors (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
+crate::role::Encoder trait : Running
+crate::role::Encoder::encode fn encode (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
+crate::role::Encoder::tokens fn tokens (& self , text : & str , query : Queried) -> Result < Vec < u32 > , WorkerFault >
+crate::role::Ranker trait : Running
+crate::role::Ranker::pair fn pair (& self , query : & str , passage : & str) -> Result < Vec < u32 > , WorkerFault >
+crate::role::Ranker::rank fn rank (& self , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
+crate::role::Running trait : Send + Sync
+crate::role::Running::broken fn broken (& self) -> Option < WorkerFault >
+crate::role::Running::model fn model (& self) -> & Model
+crate::role::Urgency enum {Bulk, Within (Duration)}
 crate::worker mod
 crate::worker::Program struct
 crate::worker::Program.libraries field Option < OsString >
 crate::worker::Program.path field PathBuf
 crate::worker::Worker struct
 crate::worker::Worker::joined fn joined (address : & str , token : & str , package : & Published , patience : Duration) -> Result < Self , WorkerFault >
+crate::worker::Worker::joined_with fn joined_with (address : & str , token : & str , package : & Published , patience : Duration , spawn : Spawn < '_ > ,) -> Result < Self , WorkerFault >
+crate::worker::Worker::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , package : & Published , token : & str , patience : Duration ,) -> Result < Self , WorkerFault >
 crate::worker::Worker::start fn start (program : & Program , package : & Published , patience : Duration) -> Result < Self , WorkerFault >

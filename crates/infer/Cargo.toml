@@ -25,7 +25,6 @@ sift-sched = { workspace = true }
 sift-store = { workspace = true }
 
 [dev-dependencies]
-sift-encode = { workspace = true }
 sift-testkit = { workspace = true }
 tempfile = { workspace = true }
 

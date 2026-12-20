@@ -1708,7 +1708,6 @@ dependencies = [
  "clap",
  "ort",
  "sift-core",
- "sift-encode",
  "sift-model",
  "sift-proto",
  "sift-sched",

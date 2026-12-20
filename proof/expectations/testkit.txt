@@ -142,9 +142,10 @@ cb0f0d3e3a889acc718ef845bd8360c8 src/wire.rs::parsed
 291cc82e6ea153ebfcdf4c0b52ec0b09 src/wire.rs::request
 677446d456357db2ed345e1b4d1682c7 src/worker.rs::Responder::encoded
 754c2a1bd6e5accc445a63697bd35d39 src/worker.rs::Responder::ranked
-2db8ba01f1498ab6328b90962e2667b7 src/worker.rs::Responder::reply
+86fef6737da54786768a484e9bef2f53 src/worker.rs::Responder::reply
 e4af18b5cabf369d4d4b4ba1717f2bc3 src/worker.rs::Serving::answering
-8d55469af949be4cb18be75cf300694a src/worker.rs::Serving::bound
+914b95070da340f97c6676f5ce28220b src/worker.rs::Serving::asked
+82d82c4ade484eb06aa543a1778a08f5 src/worker.rs::Serving::bound
 5b37065d27626e4e8f5d0d26d92d4418 src/worker.rs::Serving::cutting
 226980a4a022e28508d0c2459ba7ce77 src/worker.rs::Serving::deref
 b02d0aabcd322a5f063689099a49d1f8 src/worker.rs::Serving::listening

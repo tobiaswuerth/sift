@@ -4,25 +4,46 @@ use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use sift_core::held::locked;
+use sift_core::held::{awaited, locked, waited};
 use sift_core::num::at;
 use sift_model::published::{Published, Recipe};
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Message, Model, Ticket, VERSION};
-use sift_sched::pool::{Joined, spawned};
+use sift_sched::pool::{Spawn, Task, spawned};
 
+use crate::fault::WorkerFault;
 use crate::link::{Limit, Link, SILENT};
-use crate::{Encoder, Ranker, Running, Urgency, WorkerFault};
+use crate::role::{Encoder, Ranker, Running, Urgency};
 
 const WORKER_REACH: Duration = Duration::from_secs(5);
 const LEAVING: Duration = Duration::from_secs(5);
+const CHILD_NAP: Duration = Duration::from_millis(10);
+const CHILD_TRIES: usize = 500;
+
+#[derive(Default)]
+struct WriterDone {
+    done: Mutex<bool>,
+    changed: Condvar,
+}
+
+impl WriterDone {
+    fn finish(&self) {
+        *locked(&self.done) = true;
+        self.changed.notify_all();
+    }
+
+    fn await_end(&self, most: Duration) {
+        let waiting = awaited(&self.changed, locked(&self.done), most, |done| !*done);
+        drop(waiting);
+    }
+}
 
 struct Ends {
     link: Arc<Link>,
-    writer: Option<Joined>,
+    writer: Arc<WriterDone>,
     child: Mutex<Option<Child>>,
     socket: Option<TcpStream>,
 }
@@ -33,21 +54,37 @@ impl Ends {
         mut from: Box<dyn Read + Send>,
         child: Option<Child>,
         socket: Option<TcpStream>,
+        spawn: Spawn<'_>,
     ) -> Result<Self, WorkerFault> {
         let link = Arc::new(Link::default());
-        let mut ends = Self { link: Arc::clone(&link), writer: None, child: Mutex::new(child), socket };
+        let ended = Arc::new(WriterDone::default());
+        let ends = Self { link: Arc::clone(&link), writer: Arc::clone(&ended), child: Mutex::new(child), socket };
         let writing = Arc::clone(&link);
-        let unstarted =
-            |error: std::io::Error| WorkerFault::Unreachable(format!("no thread could be started: {error}"));
-        ends.writer = Some(spawned("sift-model-calls", move || writing.write(&mut to)).map_err(unstarted)?);
-        spawned("sift-model-answers", move || link.read(&mut from)).map_err(unstarted)?;
+        let finished = Arc::clone(&ended);
+        let runs = move || {
+            writing.write(&mut to);
+            finished.finish();
+        };
+        if let Err(error) = spawn("sift-model-calls".to_owned(), Box::new(runs)) {
+            let fault = unstarted(&error);
+            ended.finish();
+            ends.link.end(fault.to_string());
+            return Err(fault);
+        }
+        let answering = Arc::clone(&link);
+        let answers = move || answering.read(&mut from);
+        if let Err(error) = spawn("sift-model-answers".to_owned(), Box::new(answers)) {
+            let fault = unstarted(&error);
+            ends.link.end(fault.to_string());
+            return Err(fault);
+        }
         Ok(ends)
     }
 
     fn end(&self, grace: Duration) {
         if let Some(child) = locked(&self.child).as_mut() {
             self.link.await_end(grace);
-            kill(child);
+            stop(child);
         }
         self.socket.iter().for_each(|socket| socket.shutdown(Shutdown::Both).unwrap_or_default());
     }
@@ -55,11 +92,12 @@ impl Ends {
 
 impl Drop for Ends {
     fn drop(&mut self) {
-        if locked(&self.child).is_some() {
+        if locked(&self.child).is_some() || self.socket.is_none() {
             self.link.close();
         }
         self.end(LEAVING);
-        self.writer.take().into_iter().for_each(|writer| drop(writer.join()));
+        self.link.end(SILENT.to_owned());
+        self.writer.await_end(LEAVING);
     }
 }
 
@@ -87,63 +125,75 @@ impl Worker {
         }
         let mut child = command.spawn().map_err(|error| unable(&program.path.display().to_string(), &error))?;
         let pipes = child.stdin.take().zip(child.stdout.take());
-        let (to, from) = pipes.ok_or_else(|| WorkerFault::Ended(SILENT.to_owned()))?;
-        let ends = Ends::open(Box::new(to), Box::new(from), Some(child), None)?;
-        Self::greeted(ends, package, "", patience)
+        let ended = WorkerFault::Ended(SILENT.to_owned());
+        let (to, from) = pipes.ok_or(ended)?;
+        let ends = Ends::open(Box::new(to), Box::new(from), Some(child), None, &spawn_default)?;
+        greeted(ends, package, "", patience)
     }
 
     pub fn joined(address: &str, token: &str, package: &Published, patience: Duration) -> Result<Self, WorkerFault> {
-        let refused = |error: std::io::Error| unable(address, &error);
-        let nowhere = format!("the worker address {address} names no machine: write host:port");
-        let mut reached = Err(WorkerFault::Unreachable(nowhere));
-        for found in address.to_socket_addrs().map_err(refused)? {
-            reached = TcpStream::connect_timeout(&found, WORKER_REACH).map_err(refused);
-            if reached.is_ok() {
-                break;
-            }
-        }
-        let stream = reached?;
-        stream.set_write_timeout(Some(patience)).map_err(refused)?;
-        stream.set_nodelay(true).map_err(refused)?;
-        let (reading, socket) = (stream.try_clone().map_err(refused)?, stream.try_clone().map_err(refused)?);
-        let ends = Ends::open(Box::new(stream), Box::new(reading), None, Some(socket))?;
-        Self::greeted(ends, package, token, patience)
+        Self::joined_with(address, token, package, patience, &spawn_default)
     }
 
-    fn greeted(ends: Ends, package: &Published, token: &str, patience: Duration) -> Result<Self, WorkerFault> {
-        let tokens = Tokens::load(&package.tokenizer, package.recipe.most_tokens).map_err(refused)?;
-        let hello = Message::Hello { version: VERSION, token: token.to_owned() };
-        let answer = ends.link.call(0, hello, Limit { most: patience, giving_up: false })?;
-        let Message::Ready(model) = answer else {
-            let reason = if let Message::Failed { reason, .. } = answer { reason } else { SILENT.to_owned() };
-            return Err(WorkerFault::Ended(reason));
-        };
-        if model.front != package.front {
-            return Err(refused("the worker runs another model than this one: give both the same model folder"));
-        }
-        let recipe = package.recipe.clone();
-        Ok(Self { ends, patience, tokens, recipe, model, calls: AtomicU64::new(1) })
+    pub fn joined_with(
+        address: &str,
+        token: &str,
+        package: &Published,
+        patience: Duration,
+        spawn: Spawn<'_>,
+    ) -> Result<Self, WorkerFault> {
+        joined_from(address, token, package, patience, spawn)
     }
 
-    fn numbered(&self, urgency: Urgency) -> Ticket {
-        let budget_ms = match urgency {
-            Urgency::Bulk => 0,
-            Urgency::Within(limit) => u32::try_from(limit.as_millis()).unwrap_or(u32::MAX),
-        };
-        Ticket { id: self.calls.fetch_add(1, Ordering::Relaxed), urgent: budget_ms > 0, budget_ms }
+    pub fn paired(
+        to: Box<dyn Write + Send>,
+        from: Box<dyn Read + Send>,
+        package: &Published,
+        token: &str,
+        patience: Duration,
+    ) -> Result<Self, WorkerFault> {
+        let ends = Ends::open(to, from, None, None, &spawn_default)?;
+        greeted(ends, package, token, patience)
     }
+}
 
-    fn asked(&self, id: u64, message: Message, urgency: Urgency) -> Result<Message, WorkerFault> {
-        let waiting = match urgency {
-            Urgency::Bulk => Limit { most: self.patience, giving_up: false },
-            Urgency::Within(limit) => Limit { most: limit.min(self.patience), giving_up: true },
-        };
-        let answer = self.ends.link.call(id, message, waiting);
-        if self.ends.link.broken().is_some() {
-            self.ends.end(Duration::ZERO);
+fn joined_from(
+    address: &str,
+    token: &str,
+    package: &Published,
+    patience: Duration,
+    spawn: Spawn<'_>,
+) -> Result<Worker, WorkerFault> {
+    let refused = |error: std::io::Error| unable(address, &error);
+    let nowhere = format!("the worker address {address} names no machine: write host:port");
+    let mut reached = Err(WorkerFault::Unreachable(nowhere));
+    for found in address.to_socket_addrs().map_err(refused)? {
+        reached = TcpStream::connect_timeout(&found, WORKER_REACH).map_err(refused);
+        if reached.is_ok() {
+            break;
         }
-        answer
     }
+    let stream = reached?;
+    stream.set_write_timeout(Some(patience)).map_err(refused)?;
+    stream.set_nodelay(true).map_err(refused)?;
+    let (reading, socket) = (stream.try_clone().map_err(refused)?, stream.try_clone().map_err(refused)?);
+    let ends = Ends::open(Box::new(stream), Box::new(reading), None, Some(socket), spawn)?;
+    greeted(ends, package, token, patience)
+}
+
+fn greeted(ends: Ends, package: &Published, token: &str, patience: Duration) -> Result<Worker, WorkerFault> {
+    let tokens = Tokens::load(&package.tokenizer, package.recipe.most_tokens).map_err(refused)?;
+    let hello = Message::Hello { version: VERSION, token: token.to_owned() };
+    let answer = ends.link.call(0, hello, Limit { most: patience, giving_up: false })?;
+    let Message::Ready(model) = answer else {
+        let reason = if let Message::Failed { reason, .. } = answer { reason } else { SILENT.to_owned() };
+        return Err(WorkerFault::Ended(reason));
+    };
+    if model.front != package.front {
+        return Err(refused("the worker runs another model than this one: give both the same model folder"));
+    }
+    let recipe = package.recipe.clone();
+    Ok(Worker { ends, patience, tokens, recipe, model, calls: AtomicU64::new(1) })
 }
 
 impl Running for Worker {
@@ -163,15 +213,19 @@ impl Encoder for Worker {
     }
 
     fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
-        let call = self.numbered(urgency);
+        let call = numbered(&self.calls, urgency);
         let count = rows.len();
-        match self.asked(call.id, Message::Encode { call, rows }, urgency)? {
-            Message::Vectors { width, values, .. } if values.len() == count * at(width) && width > 0 => {
-                Ok(values.chunks(at(width)).map(<[f32]>::to_vec).collect())
-            }
-            Message::Failed { reason, .. } => Err(WorkerFault::Refused(reason)),
-            _ => Err(refused("the model worker answered something else than vectors")),
+        let answer = asked(self, call.id, Message::Encode { call, rows }, urgency)?;
+        if let Message::Failed { reason, .. } = &answer {
+            return Err(WorkerFault::Refused(reason.clone()));
         }
+        let Message::Vectors { width, values, .. } = &answer else {
+            return Err(refused("the model worker answered something else than vectors"));
+        };
+        if *width > 0 && count.checked_mul(at(*width)) == Some(values.len()) {
+            return Ok(values.chunks(at(*width)).map(<[f32]>::to_vec).collect());
+        }
+        Err(refused("the model worker answered something else than vectors"))
     }
 }
 
@@ -181,19 +235,77 @@ impl Ranker for Worker {
     }
 
     fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault> {
-        let call = self.numbered(urgency);
+        let call = numbered(&self.calls, urgency);
         let count = pairs.len();
-        match self.asked(call.id, Message::Rank { call, pairs }, urgency)? {
-            Message::Scores { values, .. } if values.len() == count => Ok(values),
-            Message::Failed { reason, .. } => Err(WorkerFault::Refused(reason)),
-            _ => Err(refused("the model worker answered something else than scores")),
+        let answer = asked(self, call.id, Message::Rank { call, pairs }, urgency)?;
+        if let Message::Failed { reason, .. } = &answer {
+            return Err(WorkerFault::Refused(reason.clone()));
         }
+        let Message::Scores { values, .. } = answer else {
+            return Err(refused("the model worker answered something else than scores"));
+        };
+        if values.len() == count {
+            return Ok(values);
+        }
+        Err(refused("the model worker answered something else than scores"))
     }
 }
 
-fn kill(child: &mut Child) {
-    child.kill().ok();
-    child.wait().ok();
+fn numbered(calls: &AtomicU64, urgency: Urgency) -> Ticket {
+    let budget_ms = match urgency {
+        Urgency::Bulk => 0,
+        Urgency::Within(limit) => u32::try_from(limit.as_millis()).unwrap_or(u32::MAX),
+    };
+    Ticket { id: calls.fetch_add(1, Ordering::Relaxed), urgent: budget_ms > 0, budget_ms }
+}
+
+fn asked(worker: &Worker, id: u64, message: Message, urgency: Urgency) -> Result<Message, WorkerFault> {
+    let waiting = match urgency {
+        Urgency::Bulk => Limit { most: worker.patience, giving_up: false },
+        Urgency::Within(limit) => Limit { most: limit.min(worker.patience), giving_up: true },
+    };
+    let answer = worker.ends.link.call(id, message, waiting);
+    if worker.ends.link.broken().is_some() {
+        worker.ends.end(Duration::ZERO);
+    }
+    answer
+}
+
+fn spawn_default(name: String, work: Task) -> std::io::Result<()> {
+    let running = spawn_thread(&name, work);
+    drop(name);
+    running
+}
+
+fn spawn_thread(name: &str, work: Task) -> std::io::Result<()> {
+    let running = spawned(name, work)?;
+    drop(running);
+    Ok(())
+}
+
+fn stop(child: &mut Child) {
+    child.kill().unwrap_or_default();
+    for _ in 0..CHILD_TRIES {
+        if stopped(child) {
+            return;
+        }
+        nap(CHILD_NAP);
+    }
+}
+
+fn stopped(child: &mut Child) -> bool {
+    child.try_wait().is_ok_and(|done| done.is_some())
+}
+
+fn nap(most: Duration) {
+    let held = Mutex::new(());
+    let changed = Condvar::new();
+    let waiting = waited(&changed, locked(&held), most);
+    drop(waiting);
+}
+
+fn unstarted(error: &std::io::Error) -> WorkerFault {
+    WorkerFault::Unreachable(format!("no thread could be started: {error}"))
 }
 
 fn unable(named: &str, error: &std::io::Error) -> WorkerFault {

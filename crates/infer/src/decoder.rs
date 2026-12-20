@@ -4,6 +4,7 @@ use sift_model::published::Shape;
 use crate::ops::{Turns, attended, headed, joined, linear, looked, padded, scaled, veil};
 use crate::weights::Weights;
 
+#[derive(Clone)]
 struct DecoderLayer {
     before: Tensor,
     query: Tensor,
@@ -18,6 +19,7 @@ struct DecoderLayer {
     down: Tensor,
 }
 
+#[derive(Clone)]
 pub(crate) struct Decoder {
     table: Tensor,
     layers: Vec<DecoderLayer>,
@@ -55,10 +57,10 @@ impl Decoder {
         let mut states = looked(&self.table, ids)?;
         let seen = self.seen(length, lengths, &states)?;
         for layer in &self.layers {
-            states = (&states + self.heard(layer, &states, seen.as_ref())?)?;
+            states = states.broadcast_add(&self.heard(layer, &states, seen.as_ref())?)?;
             let inner = scaled(&states, &layer.after, self.shape.eps)?;
-            let gated = (linear(&inner, &layer.gate)?.silu()? * linear(&inner, &layer.up)?)?;
-            states = (&states + linear(&gated, &layer.down)?)?;
+            let gated = linear(&inner, &layer.gate)?.silu()?.broadcast_mul(&linear(&inner, &layer.up)?)?;
+            states = states.broadcast_add(&linear(&gated, &layer.down)?)?;
         }
         scaled(&states, &self.last, self.shape.eps)
     }
@@ -66,7 +68,8 @@ impl Decoder {
     fn seen(&self, length: usize, lengths: &[usize], like: &Tensor) -> Result<Option<Tensor>> {
         if self.shape.causal {
             let single = veil(length, |from, to| to <= from, like)?;
-            return Tensor::cat(&vec![&single; self.shape.heads / self.shape.kv_heads], 0).map(Some);
+            let shared = self.shape.heads.checked_div(self.shape.kv_heads).unwrap_or(1);
+            return Tensor::cat(&vec![&single; shared], 0).map(Some);
         }
         if lengths.iter().all(|held| *held == length) {
             return Ok(None);
@@ -83,7 +86,8 @@ impl Decoder {
         let key = self.turns.turned(&key)?;
         let query = self.turns.turned(&query)?;
         let (rows, _, length, width) = query.dims4()?;
-        let query = query.reshape((rows, shared, (heads / shared) * length, width))?;
+        let group = heads.checked_div(shared).unwrap_or(1).saturating_mul(length);
+        let query = query.reshape((rows, shared, group, width))?;
         let heard = attended(&query, &key, &value, seen)?.reshape((rows, heads, length, width))?;
         linear(&joined(&heard)?, &layer.out)
     }

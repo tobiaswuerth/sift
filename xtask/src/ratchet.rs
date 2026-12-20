@@ -9,6 +9,7 @@ pub const RATCHET: &[&str] = &[
     "crates/sync",
     "crates/search",
     "crates/model",
+    "crates/encode",
     "crates/engine",
     "crates/serve",
     "crates/cli",

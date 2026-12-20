@@ -18,6 +18,7 @@ const FAKE_IDLE: Duration = Duration::from_secs(20);
 pub struct Serving {
     acceptor: Acceptor,
     fake: Option<Arc<Fake>>,
+    asked: Arc<Mutex<Vec<u64>>>,
 }
 
 impl Deref for Serving {
@@ -31,6 +32,11 @@ impl Deref for Serving {
 impl Serving {
     pub fn resume(&self) {
         self.fake.iter().for_each(|fake| fake.resume());
+    }
+
+    #[must_use]
+    pub fn asked(&self) -> Vec<u64> {
+        locked(&self.asked).clone()
     }
 
     pub fn start(front: ContentHash, token: &str, key: &str) -> io::Result<Self> {
@@ -84,13 +90,16 @@ impl Serving {
         cut: Option<usize>,
     ) -> io::Result<Self> {
         let (fake, token, cut) = (fake.map(Arc::new), token.to_owned(), Mutex::new(cut));
+        let asked: Arc<Mutex<Vec<u64>>> = Arc::new(Mutex::new(Vec::new()));
         let kept = fake.clone();
+        let recorded = Arc::clone(&asked);
         let listening = Acceptor::on(listener, move |stream| {
             let limit = locked(&cut).take();
-            let worker = Responder { fake: fake.as_deref(), model: &model, token: &token, limit, answered: 0 };
+            let worker =
+                Responder { fake: fake.as_deref(), model: &model, token: &token, limit, answered: 0, asked: &recorded };
             talk(stream, worker).ok();
         })?;
-        Ok(Self { acceptor: listening, fake: kept })
+        Ok(Self { acceptor: listening, fake: kept, asked })
     }
 }
 
@@ -100,6 +109,7 @@ struct Responder<'a> {
     token: &'a str,
     limit: Option<usize>,
     answered: usize,
+    asked: &'a Mutex<Vec<u64>>,
 }
 
 impl Responder<'_> {
@@ -107,8 +117,14 @@ impl Responder<'_> {
         match message {
             Message::Hello { token, .. } if token == self.token => Some(Message::Ready(self.model.clone())),
             Message::Hello { .. } => Some(refusal("the worker token is wrong")),
-            Message::Encode { call, rows } => self.encoded(call, rows),
-            Message::Rank { call, pairs } => Some(self.ranked(call, &pairs)),
+            Message::Encode { call, rows } => {
+                locked(self.asked).push(call.id);
+                self.encoded(call, rows)
+            }
+            Message::Rank { call, pairs } => {
+                locked(self.asked).push(call.id);
+                Some(self.ranked(call, &pairs))
+            }
             Message::Bye => None,
             Message::Ready(_) | Message::Vectors { .. } | Message::Scores { .. } | Message::Failed { .. } => {
                 Some(refusal("this worker only encodes"))

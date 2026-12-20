@@ -8,7 +8,7 @@ use sift_infer::loaded::Loaded;
 use sift_model::published::Published;
 use sift_store::disk::{Disk, SystemClock};
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::{Kind, Pooled, write};
+use sift_testkit::tiny::{Pooled, TinyModel, write};
 use tempfile::TempDir;
 
 pub(crate) const WIDTH: usize = 16;
@@ -19,7 +19,7 @@ fn opened(folder: &Path) -> Result<Published, Box<dyn Error>> {
     Ok(Published::open(&Disk::new(clock), folder, deadline)?)
 }
 
-pub(crate) fn model(kind: Kind, pooled: Pooled) -> Result<(TempDir, Published, Loaded), Box<dyn Error>> {
+pub(crate) fn model(kind: TinyModel, pooled: Pooled) -> Result<(TempDir, Published, Loaded), Box<dyn Error>> {
     let folder = tempfile::tempdir()?;
     write(folder.path(), kind, pooled)?;
     let (package, loaded) = load(folder.path())?;
@@ -33,7 +33,7 @@ pub(crate) fn load(folder: &Path) -> Result<(Published, Loaded), Box<dyn Error>>
 }
 
 pub(crate) fn row(seeded: &mut Seeded, words: u64) -> Result<Vec<u32>, std::num::TryFromIntError> {
-    let inner = (0..words).map(|_| u32::try_from(3 + seeded.below(30)));
+    let inner = (0..words).map(|_| u32::try_from(seeded.below(30).saturating_add(3)));
     let inner = inner.collect::<Result<Vec<u32>, _>>()?;
     Ok([vec![1], inner, vec![2]].concat())
 }

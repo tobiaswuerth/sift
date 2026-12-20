@@ -167,6 +167,7 @@ crate::wire::free_address fn free_address () -> io :: Result < String >
 crate::wire::request fn request (address : & str , path : & str , token : Option < & str > , body : & str) -> io :: Result < Response >
 crate::worker mod
 crate::worker::Serving struct
+crate::worker::Serving::asked fn asked (& self) -> Vec < u64 >
 crate::worker::Serving::cutting fn cutting (front : ContentHash , token : & str , fake : Fake , calls : usize) -> io :: Result < Self >
 crate::worker::Serving::on fn on (listener : TcpListener , front : ContentHash , token : & str , fake : Fake) -> io :: Result < Self >
 crate::worker::Serving::ranking fn ranking (front : ContentHash , token : & str , key : & str) -> io :: Result < Self >

@@ -61,4 +61,9 @@ pub const ALLOWED: &[Allowed] = &[
         reason: "a drop cannot pass an error on: pour removes the file and passes its error on, and what a failed \
                  write leaves is swept when the store is opened",
     },
+    Allowed {
+        place: "crates/infer/src/serve.rs listen",
+        kind: "incoming",
+        reason: "the worker accepts callers for as long as it runs; the program ends it, as the HTTP door does",
+    },
 ];

@@ -22,11 +22,30 @@ pub(crate) struct Link {
 
 #[derive(Default)]
 struct Waiting {
-    outgoing: VecDeque<Message>,
+    urgent: VecDeque<Message>,
+    bulk: VecDeque<Message>,
     asked: HashSet<u64>,
     abandoned: HashSet<u64>,
     answered: HashMap<u64, Message>,
     broken: Option<String>,
+}
+
+impl Waiting {
+    fn enqueue(&mut self, message: Message) {
+        if urgent(&message) {
+            self.urgent.push_back(message);
+        } else {
+            self.bulk.push_back(message);
+        }
+    }
+
+    fn pop(&mut self) -> Option<Message> {
+        self.urgent.pop_front().or_else(|| self.bulk.pop_front())
+    }
+
+    fn idle(&self) -> bool {
+        self.urgent.is_empty() && self.bulk.is_empty()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -43,9 +62,9 @@ impl Link {
             return Err(WorkerFault::Ended(reason.clone()));
         }
         waiting.asked.insert(id);
-        waiting.outgoing.push_back(message);
+        waiting.enqueue(message);
         self.changed.notify_all();
-        let pending = |waiting: &mut Waiting| !waiting.answered.contains_key(&id) && waiting.broken.is_none();
+        let pending = |held: &mut Waiting| !held.answered.contains_key(&id) && held.broken.is_none();
         let mut waiting = awaited(&self.changed, waiting, most, pending);
         waiting.asked.remove(&id);
         if let Some(answer) = waiting.answered.remove(&id) {
@@ -65,14 +84,24 @@ impl Link {
     pub(crate) fn close(&self) {
         let mut waiting = locked(&self.held);
         if waiting.broken.is_none() {
-            waiting.outgoing.push_back(Message::Bye);
+            waiting.enqueue(Message::Bye);
+        }
+        drop(waiting);
+        self.changed.notify_all();
+    }
+
+    pub(crate) fn end(&self, reason: String) {
+        let mut waiting = locked(&self.held);
+        if waiting.broken.is_none() {
+            waiting.broken = Some(reason);
         }
         drop(waiting);
         self.changed.notify_all();
     }
 
     pub(crate) fn await_end(&self, most: Duration) {
-        drop(awaited(&self.changed, locked(&self.held), most, |waiting| waiting.broken.is_none()));
+        let waiting = awaited(&self.changed, locked(&self.held), most, |waiting| waiting.broken.is_none());
+        drop(waiting);
     }
 
     pub(crate) fn broken(&self) -> Option<WorkerFault> {
@@ -81,14 +110,15 @@ impl Link {
 
     pub(crate) fn write(&self, to: &mut dyn Write) {
         loop {
-            let pending = |waiting: &mut Waiting| waiting.outgoing.is_empty() && waiting.broken.is_none();
+            let pending = |held: &mut Waiting| held.idle() && held.broken.is_none();
             let mut waiting = awaited(&self.changed, locked(&self.held), LINK_IDLE, pending);
             if waiting.broken.is_some() {
                 return;
             }
-            let Some(next) = waiting.outgoing.pop_front() else { continue };
+            let Some(next) = waiting.pop() else { continue };
             drop(waiting);
-            if send(to, &next).is_err() {
+            if let Err(error) = send(to, &next) {
+                self.end(format!("the model worker could not be told: {}", told(error)));
                 return;
             }
         }
@@ -127,6 +157,11 @@ const fn called(answer: &Message) -> Option<u64> {
     match answer {
         Message::Ready(_) => Some(0),
         Message::Vectors { id, .. } | Message::Scores { id, .. } | Message::Failed { id, .. } => Some(*id),
-        _ => None,
+        Message::Hello { .. } | Message::Encode { .. } | Message::Rank { .. } | Message::Bye => None,
     }
+}
+
+const fn urgent(message: &Message) -> bool {
+    matches!(message, Message::Bye)
+        || matches!(message, Message::Encode { call, .. } | Message::Rank { call, .. } if call.urgent)
 }

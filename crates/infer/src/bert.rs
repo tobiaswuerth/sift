@@ -4,16 +4,19 @@ use sift_model::published::Shape;
 use crate::ops::{Shut, affine, attended, carried, centred, folded, headed, joined, linear, looked};
 use crate::weights::Weights;
 
+#[derive(Clone)]
 struct Dense {
     weight: Tensor,
     bias: Tensor,
 }
 
+#[derive(Clone)]
 struct Norm {
     weight: Tensor,
     bias: Tensor,
 }
 
+#[derive(Clone)]
 struct BertLayer {
     query: Dense,
     key: Tensor,
@@ -25,6 +28,7 @@ struct BertLayer {
     last: Norm,
 }
 
+#[derive(Clone)]
 pub(crate) struct Bert {
     words: Tensor,
     places: Tensor,
@@ -65,7 +69,7 @@ impl Bert {
             let named = |name: &str| format!("encoder.layer.{number}.{name}");
             let passed = weights.body(&named("attention.self.value.bias"))?.unsqueeze(0)?;
             let out = Dense::load(weights, &named("attention.output.dense"))?;
-            let bias = (passed.matmul(&out.weight)?.squeeze(0)? + &out.bias)?;
+            let bias = passed.matmul(&out.weight)?.squeeze(0)?.broadcast_add(&out.bias)?;
             let wide = Dense::load(weights, &named("intermediate.dense"))?;
             layers.push(BertLayer {
                 query: Dense::load(weights, &named("attention.self.query"))?,
@@ -83,13 +87,14 @@ impl Bert {
 
     pub(crate) fn states(&self, ids: &Tensor, lengths: &[usize]) -> Result<Tensor> {
         let (rows, longest) = ids.dims2()?;
-        let mut placed = Vec::with_capacity(rows * longest);
+        let mut placed = Vec::with_capacity(rows.saturating_mul(longest));
         for length in lengths {
-            let held = (0..longest).map(|place| if place < *length { place + 1 } else { 0 });
-            placed.extend(held.map(|place| self.shape.pad + u32::try_from(place).unwrap_or(u32::MAX)));
+            let held = (0..longest).map(|place| if place < *length { place.saturating_add(1) } else { 0 });
+            placed.extend(held.map(|place| self.shape.pad.saturating_add(u32::try_from(place).unwrap_or(u32::MAX))));
         }
         let placed = Tensor::from_vec(placed, (rows, longest), ids.device())?;
-        let summed = (looked(&self.words, ids)? + looked(&self.places, &placed)?)?.broadcast_add(&self.kind)?;
+        let summed =
+            looked(&self.words, ids)?.broadcast_add(&looked(&self.places, &placed)?)?.broadcast_add(&self.kind)?;
         let eps = self.shape.eps;
         let mut states = self.first.of(&summed, eps)?;
         let heads = self.shape.heads;
@@ -98,14 +103,17 @@ impl Bert {
             let query = headed(&layer.query.of(&states)?, heads)?;
             let key = headed(&linear(&states, &layer.key)?, heads)?;
             let (query, key) = match &shut {
-                Some(shut) => shut.on(&query, &key)?,
+                Some(shut) => {
+                    let held = shut.on(&query, &key)?;
+                    (held.query, held.key)
+                }
                 None => (query, key),
             };
             let value = headed(&linear(&states, &layer.value)?, heads)?;
             let heard = joined(&attended(&query, &key, &value, None)?)?;
-            let middle = layer.heard.of(&(&states + layer.out.of(&heard)?)?, eps)?;
+            let middle = layer.heard.of(&states.broadcast_add(&layer.out.of(&heard)?)?, eps)?;
             let inner = carried(&middle, &layer.wide)?.gelu_erf()?;
-            states = layer.last.of(&(&middle + layer.narrow.of(&inner)?)?, eps)?;
+            states = layer.last.of(&middle.broadcast_add(&layer.narrow.of(&inner)?)?, eps)?;
         }
         Ok(states)
     }

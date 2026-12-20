@@ -8,12 +8,14 @@ use crate::encoder::{Classifier, ModernBert};
 use crate::ops::tokens;
 use crate::weights::Weights;
 
+#[derive(Clone)]
 enum Body {
     Decoder(Decoder),
     ModernBert(ModernBert),
     Bert(Bert),
 }
 
+#[derive(Clone)]
 pub struct Loaded {
     body: Body,
     head: Option<Classifier>,
@@ -72,27 +74,28 @@ impl Loaded {
     }
 
     fn pooled(&self, rows: &[Vec<u32>]) -> Result<Tensor> {
-        let (ids, lengths) = tokens(rows, self.pad, &self.device)?;
+        let batch = tokens(rows, self.pad, &self.device)?;
+        let (ids, lengths) = (&batch.ids, batch.lengths.as_slice());
         let states = match &self.body {
-            Body::Decoder(decoder) => decoder.states(&ids, &lengths)?,
-            Body::ModernBert(encoder) => encoder.states(&ids, &lengths)?,
-            Body::Bert(bert) => bert.states(&ids, &lengths)?,
+            Body::Decoder(decoder) => decoder.states(ids, lengths)?,
+            Body::ModernBert(encoder) => encoder.states(ids, lengths)?,
+            Body::Bert(bert) => bert.states(ids, lengths)?,
         };
         let states = states.to_dtype(DType::F32)?;
         match self.pooling {
             Pooling::First => states.i((.., 0)),
             Pooling::Last => {
-                let ends = lengths.iter().enumerate().map(|(row, length)| states.i((row, length - 1)));
+                let ends = lengths.iter().enumerate().map(|(row, length)| states.i((row, length.saturating_sub(1))));
                 Tensor::stack(&ends.collect::<Result<Vec<Tensor>>>()?, 0)
             }
-            Pooling::Mean => mean(&states, &lengths),
+            Pooling::Mean => mean(&states, lengths),
         }
     }
 }
 
 fn mean(states: &Tensor, lengths: &[usize]) -> Result<Tensor> {
     let (rows, longest, _) = states.dims3()?;
-    let mut kept = Vec::with_capacity(rows * longest);
+    let mut kept = Vec::with_capacity(rows.saturating_mul(longest));
     for length in lengths {
         kept.extend((0..longest).map(|place| if place < *length { 1.0_f32 } else { 0.0 }));
     }

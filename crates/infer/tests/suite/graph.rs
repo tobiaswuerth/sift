@@ -16,7 +16,7 @@ pub(crate) fn table() -> Vec<Vec<f32>> {
     for word in 0..WORDS {
         let mut row = Vec::new();
         for place in 0..WIDTH {
-            let sign = if (word + place) % 3 == 0 { -1.0 } else { 1.0 };
+            let sign = if word.saturating_add(place).checked_rem(3) == Some(0) { -1.0 } else { 1.0 };
             row.push(sign * value);
             value += STEP;
         }
@@ -90,7 +90,7 @@ pub(crate) fn written(folder: &Path) -> Result<std::path::PathBuf, Box<dyn std::
 
 pub(crate) fn expected(row: &[u32]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
     let table = table();
-    let mut sum = vec![0.0_f32; WIDTH];
+    let mut sum = [0.0_f32; WIDTH];
     for id in row {
         let Some(found) = table.get(usize::try_from(*id)?) else { return Err("an id beyond the table".into()) };
         sum.iter_mut().zip(found).for_each(|(total, value)| *total += value);

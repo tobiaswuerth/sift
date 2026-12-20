@@ -1,5 +1,3 @@
-mod common;
-
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -7,16 +5,16 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_infer::loaded::Loaded;
-use sift_infer::serve::served;
+use sift_infer::serve::serve;
 use sift_model::published::Published;
-use sift_proto::message::{Call, Message, Model, VERSION};
+use sift_proto::message::{Message, Model, Ticket, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::{Kind, Pooled};
+use sift_testkit::tiny::{Pooled, TinyModel};
 
 use crate::common::{WIDTH, apart, model, row};
 
-type Tested = Result<(), Box<dyn std::error::Error>>;
+use crate::Tested;
 
 const TOKEN: &str = "s3cret";
 
@@ -35,8 +33,8 @@ fn hello() -> Message {
     Message::Hello { version: VERSION, token: TOKEN.to_owned() }
 }
 
-fn call(id: u64) -> Call {
-    Call { id, urgent: false, budget_ms: 0 }
+const fn call(id: u64) -> Ticket {
+    Ticket { id, urgent: false, budget_ms: 0 }
 }
 
 fn encoded(messages: &[Message]) -> Result<Vec<u8>, io::Error> {
@@ -47,7 +45,7 @@ fn encoded(messages: &[Message]) -> Result<Vec<u8>, io::Error> {
 
 fn replies(loaded: &Loaded, package: &Published, input: &[u8]) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
     let mut output = Vec::new();
-    served(loaded, &described(package), TOKEN, &mut &*input, &mut output)?;
+    serve(loaded, &described(package), TOKEN, &mut &*input, &mut output)?;
     let mut from = output.as_slice();
     let mut found = Vec::new();
     while let Some(message) = receive(&mut from)? {
@@ -56,14 +54,14 @@ fn replies(loaded: &Loaded, package: &Published, input: &[u8]) -> Result<Vec<Mes
     Ok(found)
 }
 
-fn failure(message: Option<&Message>) -> Option<(u64, &str)> {
+const fn failure(message: Option<&Message>) -> Option<(u64, &str)> {
     match message {
         Some(Message::Failed { id, reason }) => Some((*id, reason.as_str())),
         _ => None,
     }
 }
 
-fn vectors(message: Option<&Message>) -> Option<(u64, u32, &[f32])> {
+const fn vectors(message: Option<&Message>) -> Option<(u64, u32, &[f32])> {
     match message {
         Some(Message::Vectors { id, width, values }) => Some((*id, *width, values.as_slice())),
         _ => None,
@@ -84,7 +82,7 @@ impl Write for Closed {
 
 #[test]
 fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
-    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
     let later = Message::Encode { call: call(1), rows: vec![vec![1, 2]] };
     let wrong = [
         Message::Hello { version: VERSION + 1, token: TOKEN.to_owned() },
@@ -99,15 +97,45 @@ fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
         assert_eq!(id, 0);
         assert!(reason.contains("wrong token"), "{reason}");
     }
+    for token in ["s3cre", "s3crett", "s3cret!", "S3cret"] {
+        let greeting = Message::Hello { version: VERSION, token: token.to_owned() };
+        let answered = replies(&loaded, &package, &encoded(&[greeting.clone(), later.clone()])?)?;
+        assert_eq!(answered.len(), 1, "{greeting:?}");
+        let (id, reason) = failure(answered.first()).ok_or("a failure")?;
+        assert_eq!(id, 0);
+        assert!(reason.contains("wrong token"), "{reason}");
+    }
     let silent = replies(&loaded, &package, &[])?;
     assert_eq!(silent.len(), 1);
-    assert!(failure(silent.first()).is_some());
+    assert_eq!(
+        failure(silent.first()),
+        Some((0, "the greeting names another protocol version or a wrong token: use the same sift on both ends"))
+    );
     Ok(())
 }
 
 #[test]
+fn a_greeting_that_arrives_too_slowly_is_an_error() -> Tested {
+    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let mut from = Late;
+    let mut output = Vec::new();
+    let error = serve(&loaded, &described(&package), TOKEN, &mut from, &mut output).err().ok_or("a timeout")?;
+    assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    assert_eq!(output, Vec::<u8>::new());
+    Ok(())
+}
+
+struct Late;
+
+impl Read for Late {
+    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+        Err(io::ErrorKind::TimedOut.into())
+    }
+}
+
+#[test]
 fn the_right_greeting_gets_ready_and_a_clean_end_ends_the_session() -> Tested {
-    let (_folder, package, loaded) = model(Kind::ModernBert, Pooled::Mean)?;
+    let (_folder, package, loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
     let answered = replies(&loaded, &package, &encoded(&[hello()])?)?;
     assert_eq!(answered, [Message::Ready(described(&package))]);
     Ok(())
@@ -115,10 +143,10 @@ fn the_right_greeting_gets_ready_and_a_clean_end_ends_the_session() -> Tested {
 
 #[test]
 fn encode_gets_vectors_of_the_stated_width_with_the_calls_id() -> Tested {
-    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
     let mut seeded = Seeded::new(9);
     let rows = vec![row(&mut seeded, 5)?, row(&mut seeded, 2)?];
-    let ask = Message::Encode { call: Call { id: 41, urgent: true, budget_ms: 5 }, rows: rows.clone() };
+    let ask = Message::Encode { call: Ticket { id: 41, urgent: true, budget_ms: 5 }, rows: rows.clone() };
     let answered = replies(&loaded, &package, &encoded(&[hello(), ask, Message::Bye])?)?;
     assert_eq!(answered.len(), 2);
     let (id, width, values) = vectors(answered.get(1)).ok_or("vectors")?;
@@ -132,22 +160,22 @@ fn rank_gets_scores_from_a_ranker_and_failed_from_an_embedder() -> Tested {
     let mut seeded = Seeded::new(10);
     let pairs = vec![row(&mut seeded, 4)?, row(&mut seeded, 4)?, row(&mut seeded, 4)?];
     let ask = Message::Rank { call: call(7), pairs: pairs.clone() };
-    let (_folder, package, ranker) = model(Kind::Ranker, Pooled::Mean)?;
+    let (_folder, package, ranker) = model(TinyModel::Ranker, Pooled::Mean)?;
     let answered = replies(&ranker, &package, &encoded(&[hello(), ask.clone()])?)?;
     let Some(Message::Scores { id, values }) = answered.get(1) else { return Err("scores".into()) };
     assert_eq!((*id, values.len()), (7, 3));
     assert!(apart(values, &ranker.score(&pairs)?) < 1e-6);
-    let (_other, package, embedder) = model(Kind::Qwen3, Pooled::Last)?;
-    let answered = replies(&embedder, &package, &encoded(&[hello(), ask])?)?;
-    let (id, reason) = failure(answered.get(1)).ok_or("a failure")?;
-    assert_eq!(id, 7);
+    let (_other, other_package, embedder) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let refused = replies(&embedder, &other_package, &encoded(&[hello(), ask])?)?;
+    let (refused_id, reason) = failure(refused.get(1)).ok_or("a failure")?;
+    assert_eq!(refused_id, 7);
     assert!(reason.contains("does not rank"), "{reason}");
     Ok(())
 }
 
 #[test]
 fn any_other_message_gets_failed_and_the_session_goes_on() -> Tested {
-    let (_folder, package, loaded) = model(Kind::Bert, Pooled::Mean)?;
+    let (_folder, package, loaded) = model(TinyModel::Bert, Pooled::Mean)?;
     let stray = [
         hello(),
         Message::Ready(described(&package)),
@@ -168,7 +196,7 @@ fn any_other_message_gets_failed_and_the_session_goes_on() -> Tested {
 
 #[test]
 fn bye_ends_the_session_before_later_calls() -> Tested {
-    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Mean)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Mean)?;
     let ask = Message::Encode { call: call(1), rows: vec![vec![1, 2]] };
     let answered = replies(&loaded, &package, &encoded(&[hello(), Message::Bye, ask])?)?;
     assert_eq!(answered, [Message::Ready(described(&package))]);
@@ -177,7 +205,7 @@ fn bye_ends_the_session_before_later_calls() -> Tested {
 
 #[test]
 fn a_call_the_model_cannot_run_gets_failed_and_the_next_call_is_answered() -> Tested {
-    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
     let outside = Message::Encode { call: call(5), rows: vec![vec![1, 100_000, 2]] };
     let fine = Message::Encode { call: call(6), rows: vec![vec![1, 5, 2]] };
     let answered = replies(&loaded, &package, &encoded(&[hello(), outside, fine])?)?;
@@ -189,17 +217,17 @@ fn a_call_the_model_cannot_run_gets_failed_and_the_next_call_is_answered() -> Te
 
 #[test]
 fn a_session_cut_off_in_a_message_or_unable_to_write_is_an_error() -> Tested {
-    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
     let mut wire = encoded(&[hello(), Message::Encode { call: call(1), rows: vec![vec![1, 2]] }])?;
     wire.truncate(wire.len() - 3);
     let mut output = Vec::new();
-    let cut = served(&loaded, &described(&package), TOKEN, &mut wire.as_slice(), &mut output);
+    let cut = serve(&loaded, &described(&package), TOKEN, &mut wire.as_slice(), &mut output);
     assert_eq!(cut.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::UnexpectedEof));
     let greeting = encoded(&[hello()])?;
-    let refused = served(&loaded, &described(&package), TOKEN, &mut greeting.as_slice(), &mut Closed);
+    let refused = serve(&loaded, &described(&package), TOKEN, &mut greeting.as_slice(), &mut Closed);
     assert_eq!(refused.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::BrokenPipe));
     let wrong = encoded(&[Message::Bye])?;
-    let failed = served(&loaded, &described(&package), TOKEN, &mut wrong.as_slice(), &mut Closed);
+    let failed = serve(&loaded, &described(&package), TOKEN, &mut wrong.as_slice(), &mut Closed);
     assert_eq!(failed.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::BrokenPipe));
     Ok(())
 }
@@ -244,13 +272,13 @@ struct Holding {
 }
 
 impl Write for Holding {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.written.extend_from_slice(bytes);
-        Ok(bytes.len())
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.written.extend_from_slice(buf);
+        Ok(buf.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.flushes += 1;
+        self.flushes = self.flushes.saturating_add(1);
         if self.flushes == 2 {
             locked(&self.gate.state).0 = true;
             self.gate.changed.notify_all();
@@ -265,7 +293,7 @@ impl Write for Holding {
 
 #[test]
 fn an_urgent_call_is_answered_before_the_bulk_calls_queued_ahead_of_it() -> Tested {
-    let (_folder, package, loaded) = model(Kind::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
     let mut seeded = Seeded::new(11);
     let mut bulk =
         |id| Ok::<_, Box<dyn std::error::Error>>(Message::Encode { call: call(id), rows: vec![row(&mut seeded, 3)?] });
@@ -273,13 +301,13 @@ fn an_urgent_call_is_answered_before_the_bulk_calls_queued_ahead_of_it() -> Test
     for id in 1..=4 {
         messages.push(bulk(id)?);
     }
-    let urgent = Call { id: 5, urgent: true, budget_ms: 0 };
+    let urgent = Ticket { id: 5, urgent: true, budget_ms: 0 };
     messages.push(Message::Encode { call: urgent, rows: vec![vec![1, 5, 2]] });
     let (first, rest) = (encoded(messages.get(..2).ok_or("two")?)?, encoded(messages.get(2..).ok_or("rest")?)?);
     let gate = Arc::new(Gate::default());
     let mut from = Parted { first: &first, rest: &rest, gate: Arc::clone(&gate) };
     let mut to = Holding { written: Vec::new(), flushes: 0, gate };
-    served(&loaded, &described(&package), TOKEN, &mut from, &mut to)?;
+    serve(&loaded, &described(&package), TOKEN, &mut from, &mut to)?;
     let mut heard = to.written.as_slice();
     let mut ids = Vec::new();
     while let Some(message) = receive(&mut heard)? {

@@ -41,6 +41,7 @@ pub(crate) fn centred(input: &Tensor, weight: &Tensor, bias: &Tensor, eps: f32) 
     layer_norm(&input.contiguous()?, weight, bias, eps)
 }
 
+#[derive(Clone)]
 pub(crate) struct Turns {
     cos: Tensor,
     sin: Tensor,
@@ -48,36 +49,41 @@ pub(crate) struct Turns {
 
 impl Turns {
     pub(crate) fn new(length: usize, width: usize, theta: f64, like: &Tensor) -> Result<Self> {
-        let half = (width / 2).max(1);
-        let mut cos = Vec::with_capacity(length * width);
-        let mut sin = Vec::with_capacity(length * width);
+        let half = width.checked_div(2).unwrap_or(0).max(1);
+        let (turned, doubled) = (half.saturating_mul(2), half.saturating_mul(2));
+        let mut cos = Vec::with_capacity(length.saturating_mul(width));
+        let mut sin = Vec::with_capacity(length.saturating_mul(width));
         for place in 0..length {
             for turn in (0..half).chain(0..half) {
                 let angle = f64::from(u32::try_from(place).unwrap_or(u32::MAX))
                     / theta.powf(
-                        f64::from(u32::try_from(2 * turn).unwrap_or(u32::MAX))
-                            / f64::from(u32::try_from(2 * half).unwrap_or(1)),
+                        f64::from(u32::try_from(turn.saturating_mul(2)).unwrap_or(u32::MAX))
+                            / f64::from(u32::try_from(doubled).unwrap_or(1)),
                     );
                 cos.push(angle.cos());
-                sin.push(if sin.len() % (2 * half) < half { -angle.sin() } else { angle.sin() });
+                sin.push(signed(angle.sin(), turn, half));
             }
         }
         let shaped =
-            |values: Vec<f64>| Tensor::from_vec(values, (length, 2 * half), like.device())?.to_dtype(like.dtype());
+            |values: Vec<f64>| Tensor::from_vec(values, (length, turned), like.device())?.to_dtype(like.dtype());
         Ok(Self { cos: shaped(cos)?, sin: shaped(sin)? })
     }
 
     pub(crate) fn turned(&self, input: &Tensor) -> Result<Tensor> {
-        let (length, half) = (input.dim(D::Minus2)?, input.dim(D::Minus1)? / 2);
+        let (length, half) = (input.dim(D::Minus2)?, input.dim(D::Minus1)?.checked_div(2).unwrap_or(0));
         let (cos, sin) = (self.cos.narrow(0, 0, length)?, self.sin.narrow(0, 0, length)?);
         let (first, second) = (input.narrow(D::Minus1, 0, half)?, input.narrow(D::Minus1, half, half)?);
         let swapped = Tensor::cat(&[&second, &first], D::Minus1)?;
-        input.broadcast_mul(&cos)? + swapped.broadcast_mul(&sin)?
+        input.broadcast_mul(&cos)?.broadcast_add(&swapped.broadcast_mul(&sin)?)
     }
 }
 
+fn signed(sine: f64, turn: usize, half: usize) -> f64 {
+    if turn < half { -sine } else { sine }
+}
+
 pub(crate) fn veil(length: usize, open: impl Fn(usize, usize) -> bool, like: &Tensor) -> Result<Tensor> {
-    let mut values = Vec::with_capacity(length * length);
+    let mut values = Vec::with_capacity(length.saturating_mul(length));
     for from in 0..length {
         for to in 0..length {
             values.push(if open(from, to) { 0.0 } else { SHUT });
@@ -87,11 +93,21 @@ pub(crate) fn veil(length: usize, open: impl Fn(usize, usize) -> bool, like: &Te
 }
 
 pub(crate) fn padded(lengths: &[usize], longest: usize, like: &Tensor) -> Result<Tensor> {
-    let mut values = Vec::with_capacity(lengths.len() * longest);
+    let mut values = Vec::with_capacity(lengths.len().saturating_mul(longest));
     for length in lengths {
         values.extend((0..longest).map(|place| if place < *length { 0.0 } else { SHUT }));
     }
     Tensor::from_vec(values, (lengths.len(), 1, 1, longest), like.device())?.to_dtype(like.dtype())
+}
+
+pub(crate) struct Quiet {
+    pub(crate) query: Tensor,
+    pub(crate) key: Tensor,
+}
+
+pub(crate) struct TokenBatch {
+    pub(crate) ids: Tensor,
+    pub(crate) lengths: Vec<usize>,
 }
 
 pub(crate) struct Shut {
@@ -109,15 +125,15 @@ impl Shut {
         Ok(Some(Self { ones: Tensor::ones(shape, like.dtype(), like.device())?, keys }))
     }
 
-    pub(crate) fn on(&self, query: &Tensor, key: &Tensor) -> Result<(Tensor, Tensor)> {
-        Ok((Tensor::cat(&[query, &self.ones], 3)?, Tensor::cat(&[key, &self.keys], 3)?))
+    pub(crate) fn on(&self, query: &Tensor, key: &Tensor) -> Result<Quiet> {
+        Ok(Quiet { query: Tensor::cat(&[query, &self.ones], 3)?, key: Tensor::cat(&[key, &self.keys], 3)? })
     }
 }
 
 pub(crate) fn attended(query: &Tensor, key: &Tensor, value: &Tensor, veil: Option<&Tensor>) -> Result<Tensor> {
     let width = value.dim(D::Minus1)?;
     let scale = 1.0 / f64::from(u32::try_from(width).unwrap_or(1)).sqrt();
-    let mut weights = (query * scale)?.matmul(&key.transpose(D::Minus2, D::Minus1)?)?;
+    let mut weights = query.affine(scale, 0.0)?.matmul(&key.transpose(D::Minus2, D::Minus1)?)?;
     if let Some(veil) = veil {
         weights = weights.broadcast_add(veil)?;
     }
@@ -126,22 +142,23 @@ pub(crate) fn attended(query: &Tensor, key: &Tensor, value: &Tensor, veil: Optio
 
 pub(crate) fn headed(input: &Tensor, heads: usize) -> Result<Tensor> {
     let (rows, length, width) = input.dims3()?;
-    input.reshape((rows, length, heads, width / heads))?.transpose(1, 2)?.contiguous()
+    let inner = width.checked_div(heads).unwrap_or(width);
+    input.reshape((rows, length, heads, inner))?.transpose(1, 2)?.contiguous()
 }
 
 pub(crate) fn joined(input: &Tensor) -> Result<Tensor> {
     let (rows, heads, length, width) = input.dims4()?;
-    input.transpose(1, 2)?.contiguous()?.reshape((rows, length, heads * width))
+    input.transpose(1, 2)?.contiguous()?.reshape((rows, length, heads.saturating_mul(width)))
 }
 
-pub(crate) fn tokens(rows: &[Vec<u32>], pad: u32, device: &Device) -> Result<(Tensor, Vec<usize>)> {
+pub(crate) fn tokens(rows: &[Vec<u32>], pad: u32, device: &Device) -> Result<TokenBatch> {
     let lengths: Vec<usize> = rows.iter().map(|row| row.len().max(1)).collect();
     let longest = lengths.iter().copied().max().unwrap_or(1);
-    let mut ids = Vec::with_capacity(rows.len() * longest);
+    let mut ids = Vec::with_capacity(rows.len().saturating_mul(longest));
     for row in rows {
         ids.extend(row.iter().copied().chain(std::iter::repeat(pad)).take(longest));
     }
-    Ok((Tensor::from_vec(ids, (rows.len(), longest), device)?, lengths))
+    Ok(TokenBatch { ids: Tensor::from_vec(ids, (rows.len(), longest), device)?, lengths })
 }
 
 pub(crate) fn looked(table: &Tensor, ids: &Tensor) -> Result<Tensor> {

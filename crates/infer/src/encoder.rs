@@ -4,6 +4,7 @@ use sift_model::published::Shape;
 use crate::ops::{Turns, attended, centred, headed, joined, linear, looked, padded, veil};
 use crate::weights::Weights;
 
+#[derive(Clone)]
 struct ModernLayer {
     before: Option<Tensor>,
     mixed: Tensor,
@@ -13,6 +14,7 @@ struct ModernLayer {
     narrow: Tensor,
 }
 
+#[derive(Clone)]
 pub(crate) struct Classifier {
     dense: Tensor,
     scale: Tensor,
@@ -21,6 +23,7 @@ pub(crate) struct Classifier {
     bias: Option<Tensor>,
 }
 
+#[derive(Clone)]
 pub(crate) struct ModernBert {
     table: Tensor,
     first: Tensor,
@@ -48,7 +51,7 @@ impl ModernBert {
                 narrow: weights.turned(&named("mlp.Wo"))?,
             });
         }
-        let width = shape.hidden / shape.heads;
+        let width = shape.hidden.checked_div(shape.heads).unwrap_or(1);
         let far = Turns::new(most, width, shape.theta_full, &table)?;
         let near = Turns::new(most, width, shape.theta_near, &table)?;
         let (last, none) = (weights.body("final_norm.weight")?, first.zeros_like()?);
@@ -69,11 +72,12 @@ impl ModernBert {
         };
         for (layer, full) in self.layers.iter().zip(&self.shape.full) {
             let (turns, seen) = if *full { (&self.far, whole.as_ref()) } else { (&self.near, Some(&close)) };
-            states = (&states + self.heard(layer, &states, turns, seen)?)?;
+            states = states.broadcast_add(&self.heard(layer, &states, turns, seen)?)?;
             let split = linear(&centred(&states, &layer.after, &self.none, eps)?, &layer.wide)?;
-            let half = split.dim(D::Minus1)? / 2;
-            let gated = (split.narrow(D::Minus1, 0, half)?.gelu_erf()? * split.narrow(D::Minus1, half, half)?)?;
-            states = (&states + linear(&gated, &layer.narrow)?)?;
+            let half = split.dim(D::Minus1)?.checked_div(2).unwrap_or(0);
+            let gated =
+                split.narrow(D::Minus1, 0, half)?.gelu_erf()?.broadcast_mul(&split.narrow(D::Minus1, half, half)?)?;
+            states = states.broadcast_add(&linear(&gated, &layer.narrow)?)?;
         }
         centred(&states, &self.last, &self.none, eps)
     }
@@ -85,7 +89,10 @@ impl ModernBert {
         };
         let mixed = linear(&inner, &layer.mixed)?;
         let hidden = self.shape.hidden;
-        let part = |number: usize| headed(&mixed.narrow(D::Minus1, number * hidden, hidden)?, self.shape.heads);
+        let part = |number: usize| {
+            let offset = number.saturating_mul(hidden);
+            headed(&mixed.narrow(D::Minus1, offset, hidden)?, self.shape.heads)
+        };
         let heard = attended(&turns.turned(&part(0)?)?, &turns.turned(&part(1)?)?, &part(2)?, seen)?;
         linear(&joined(&heard)?, &layer.out)
     }
