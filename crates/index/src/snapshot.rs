@@ -234,6 +234,9 @@ fn part(io: Io<'_>, folder: &Path, segment: &Segment, known: Option<&Part>) -> R
         Some(part) => Arc::clone(&part.opened),
         None => Arc::new(opened(io, segment.id, &text, &lex)?),
     };
+    if opened.rows.count() != segment.rows {
+        return Err(Failure::Damaged(lex));
+    }
     segment.text.admit(opened.texts.container.imprint(), &text)?;
     segment.lex.admit(opened.rows.container.imprint(), &lex)?;
     let dead = match (known, segment.dead) {

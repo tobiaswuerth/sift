@@ -44,7 +44,8 @@ pub(crate) fn heads(bytes: &[u8], length: u64) -> Result<Vec<BlockHead>, Damaged
         let first: Box<str> = reader.text()?.into();
         let head = BlockHead { first, start: reader.number()?, heads: reader.number()?, hits: reader.number()? };
         let ordered = heads.last().is_none_or(|before| before.first < head.first && before.start < head.start);
-        if !ordered || head.start >= length {
+        let misplaced = heads.is_empty() && head.start != 0;
+        if !ordered || misplaced || head.start >= length {
             return Err(Damaged);
         }
         heads.push(head);

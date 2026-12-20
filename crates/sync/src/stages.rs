@@ -13,11 +13,14 @@ use sift_store::catalog::{Entry, Stamp, State};
 use crate::convert::{Format, drafted, format};
 use crate::merge::{Fold, folded};
 use crate::records::record;
-use crate::run::{Again, Ready, Run, Sealed};
+use crate::run::{Ready, Run, Sealed, Sighting};
 use crate::source::Listed;
 
 const MOST_FILE: u64 = 64 << 20;
 const RECORDS_READ: u64 = 4 << 20;
+const MOST_NESTED: usize = 256;
+const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
+const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
 pub(crate) const INDEX: usize = 4;
 pub(crate) const MERGE: usize = 5;
 
@@ -82,9 +85,20 @@ const fn held(path: String, stamp: Stamp, content: ContentHash) -> Entry {
     Entry { path, state: State::Held { size, changed, content: Some(content) } }
 }
 
+fn depth(folder: &str) -> usize {
+    folder.bytes().filter(|byte| *byte == b'/').count().saturating_add(usize::from(!folder.is_empty()))
+}
+
 fn list(run: &Run, start: String, emit: &mut Emit<Work>) {
     let mut waiting = vec![start];
     while let Some(folder) = waiting.pop() {
+        if depth(&folder) > MOST_NESTED {
+            run.fail(folder, format!("is nested deeper than {MOST_NESTED} folders: flatten it"));
+            continue;
+        }
+        if !locked(&run.folders).insert(ContentHash::of(folder.as_bytes()).short()) {
+            continue;
+        }
         let listing = match run.source.list(&folder) {
             Ok(listing) => listing,
             Err(failure) => {
@@ -118,9 +132,19 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
             continue;
         };
         let known = match run.see(&path) {
-            Ok(known) => known,
-            Err(Again) => continue,
+            Sighting::Found(entry) => Some(entry),
+            Sighting::Missing => None,
+            Sighting::Again => {
+                if locked(&run.records).contains_key(&ContentHash::of(path.as_bytes()).short()) {
+                    run.fail(path, TAKEN.to_owned());
+                }
+                continue;
+            }
         };
+        if known.as_ref().is_some_and(|entry| entry.state.stamp() == Some(RECORD)) {
+            run.fail(path, TAKEN.to_owned());
+            continue;
+        }
         if !run.rederiving && known.is_some_and(|entry| entry.state.stamp() == Some(stamp)) {
             run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
             run.keep_under(&format!("{path}#"));
@@ -202,18 +226,30 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
         }
     };
     let content = ContentHash::of(line);
-    let entry = held(format!("{path}#{}", record.id), Stamp { size: 0, changed: 0 }, content);
-    let duplicate = |Again: Again| {
-        let id = &record.id;
-        format!("line {number}: another record of this file has the id `{id}` too: give each record its own id")
-    };
-    let known = match run.see(&entry.path).map_err(duplicate) {
-        Ok(known) => known,
-        Err(reason) => {
+    let entry = held(format!("{path}#{}", record.id), RECORD, content);
+    let hash = ContentHash::of(entry.path.as_bytes()).short();
+    let known = match run.see(&entry.path) {
+        Sighting::Found(entry) => Some(entry),
+        Sighting::Missing => None,
+        Sighting::Again => {
+            let held = locked(&run.records);
+            let reason = match held.get(&hash) {
+                Some(source) if source == path => format!(
+                    "line {number}: another record of this file has the id `{}` too: give each record its own id",
+                    record.id
+                ),
+                Some(_) | None => format!("line {number}: {TAKEN}"),
+            };
+            drop(held);
             run.fail(path.to_owned(), reason);
             return None;
         }
     };
+    if known.as_ref().is_some_and(|known| known.state.stamp() != Some(RECORD)) {
+        run.fail(path.to_owned(), format!("line {number}: {TAKEN}"));
+        return None;
+    }
+    locked(&run.records).insert(hash, path.to_owned());
     if !run.rederiving && known.is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;

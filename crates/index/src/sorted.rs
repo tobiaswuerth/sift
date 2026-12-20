@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use sift_core::held::locked;
-use sift_core::num::{at, thin, wide};
+use sift_core::num::{at, far, thin, wide};
 use sift_core::wire::{Damaged, Writer};
 use sift_store::container::{Container, Imprint, Packer};
 use sift_store::failure::Failure;
@@ -89,10 +89,11 @@ impl<const N: usize> Sorted<N> {
     pub(crate) fn open(io: Io<'_>, container: Arc<Container>, tags: Tags, count: u32) -> Result<Self, Failure> {
         let firsts = container.whole(io, tags.heads)?;
         let (heads, rest) = firsts.as_chunks::<N>();
+        let ordered = heads.windows(2).all(|pair| matches!(pair, [one, next] if one <= next));
         let whole = rest.is_empty()
             && heads.len() == at(count.div_ceil(GROUP))
             && container.length(tags.entries) == u64::from(count).saturating_mul(Self::width());
-        if !whole {
+        if !whole || !ordered {
             return Err(container.damaged());
         }
         Ok(Self { heads: heads.to_vec(), container, tags, count, sieve: Mutex::default() })
@@ -122,7 +123,24 @@ impl<const N: usize> Sorted<N> {
             self.tags.entries,
             places.start.saturating_mul(width)..places.end.saturating_mul(width),
         )?;
-        Ok(bytes.chunks_exact(N.saturating_add(NUMBER)).map(Self::entry).collect())
+        let entries: Vec<Numbered<N>> = bytes.chunks_exact(N.saturating_add(NUMBER)).map(Self::entry).collect();
+        let ordered = entries.windows(2).all(|pair| matches!(pair, [one, next] if one.key <= next.key));
+        let sound = entries
+            .iter()
+            .enumerate()
+            .all(|(offset, entry)| self.sound(thin(far(places.start).saturating_add(offset)), entry));
+        if ordered && sound { Ok(entries) } else { Err(self.container.damaged()) }
+    }
+
+    fn sound(&self, place: u32, entry: &Numbered<N>) -> bool {
+        if entry.number >= self.count {
+            return false;
+        }
+        let group = at(place / GROUP);
+        let above = self.heads.get(group).is_none_or(|head| entry.key >= *head);
+        let below = self.heads.get(group.saturating_add(1)).is_none_or(|head| entry.key <= *head);
+        let first = !place.is_multiple_of(GROUP) || self.heads.get(group).is_none_or(|head| entry.key == *head);
+        above && below && first
     }
 
     fn entry(bytes: &[u8]) -> Numbered<N> {

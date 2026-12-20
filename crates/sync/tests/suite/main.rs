@@ -1,3 +1,4 @@
+mod attacks;
 mod breaking;
 mod claims;
 mod empty_segments;

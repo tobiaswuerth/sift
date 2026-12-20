@@ -70,10 +70,11 @@ impl Rows {
         let heads = container.whole(io, "row-heads")?;
         let (firsts, rest) = heads.as_chunks::<4>();
         let firsts: Vec<u32> = firsts.iter().map(|four| u32::from_le_bytes(*four)).collect();
+        let ordered = firsts.windows(2).all(|pair| matches!(pair, [one, next] if one <= next));
         let whole = rest.is_empty()
             && firsts.len() == at(count.div_ceil(RANGE))
             && container.length("rows") == u64::from(count).saturating_mul(ROW);
-        if !whole {
+        if !whole || !ordered {
             return Err(container.damaged());
         }
         let keys = Sorted::open(io, Arc::clone(&container), KEYS, count)?;
@@ -115,6 +116,14 @@ impl Rows {
         let last = self.firsts.partition_point(|held| *held <= content);
         let from = thin(first).saturating_mul(RANGE);
         let places = self.places(io, from..thin(last).saturating_mul(RANGE))?;
+        let sound = (first..last).all(|block| {
+            let offset = block.saturating_sub(first).saturating_mul(at(RANGE));
+            let expected = self.firsts.get(block).copied();
+            expected.is_some_and(|expected| places.get(offset).is_some_and(|place| place.content == expected))
+        });
+        if !sound {
+            return Err(self.container.damaged());
+        }
         let start = places.partition_point(|place| place.content < content);
         let end = places.partition_point(|place| place.content <= content);
         Ok(from.saturating_add(thin(start))..from.saturating_add(thin(end)))

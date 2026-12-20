@@ -67,6 +67,9 @@ impl Words {
     pub fn open(io: Io<'_>, container: Arc<Container>) -> Result<Self, Failure> {
         let blocks = heads(&container.whole(io, "term-heads")?, container.length("terms"));
         let blocks = blocks.map_err(|Damaged| container.damaged())?;
+        if container.length("terms") > 0 && blocks.is_empty() {
+            return Err(container.damaged());
+        }
         Ok(Self { container, blocks })
     }
 
@@ -172,8 +175,16 @@ fn decoded(heads: &[u8], hits: Vec<u8>, held: u32) -> Result<List, Damaged> {
             return Err(Damaged);
         }
         range = range.checked_add(step).ok_or(Damaged)?;
-        let end = start.saturating_add(usize::from(reader.byte()?).saturating_add(1).saturating_mul(2));
-        list.heads.push(RangeHead { range, most: reader.byte()?, span: start..end });
+        let length =
+            usize::from(reader.byte()?).checked_add(1).and_then(|count| count.checked_mul(2)).ok_or(Damaged)?;
+        let end = start.checked_add(length).ok_or(Damaged)?;
+        let most = reader.byte()?;
+        let pair = list.bytes.get(start..end).ok_or(Damaged)?;
+        let shown = pair.as_chunks::<2>().0.iter().map(|&[_, impact]| impact).max();
+        if shown != Some(most) {
+            return Err(Damaged);
+        }
+        list.heads.push(RangeHead { range, most, span: start..end });
         start = end;
     }
     let whole = start == list.bytes.len() && wide(start / 2) == u64::from(held);

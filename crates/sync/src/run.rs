@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
@@ -49,9 +49,13 @@ pub(crate) struct Tallies {
     pub(crate) passages: AtomicU64,
 }
 
-pub(crate) struct Again;
-
 const MOST_FAILED: usize = 100;
+
+pub(crate) enum Sighting {
+    Again,
+    Missing,
+    Found(Entry),
+}
 
 #[derive(Default)]
 pub(crate) struct Failed {
@@ -92,6 +96,8 @@ pub(crate) struct Run {
     pub(crate) counts: Tallies,
     pub(crate) folding: Mutex<Vec<Fold>>,
     pub(crate) fixed: Mutex<HashSet<u64>>,
+    pub(crate) folders: Mutex<HashSet<u128>>,
+    pub(crate) records: Mutex<HashMap<u128, String>>,
     seen: Mutex<HashSet<u128>>,
     kept: Mutex<HashSet<String>>,
     pub(crate) claims: Claims,
@@ -117,6 +123,8 @@ impl Run {
             counts: Tallies::default(),
             folding: Mutex::default(),
             fixed: Mutex::default(),
+            folders: Mutex::default(),
+            records: Mutex::default(),
             seen: Mutex::default(),
             kept: Mutex::default(),
             claims: Claims::default(),
@@ -125,15 +133,16 @@ impl Run {
         }
     }
 
-    pub(crate) fn see(&self, path: &str) -> Result<Option<Entry>, Again> {
+    pub(crate) fn see(&self, path: &str) -> Sighting {
         if !locked(&self.seen).insert(ContentHash::of(path.as_bytes()).short()) {
-            return Err(Again);
+            return Sighting::Again;
         }
         match self.before.catalog().get(self.collection.patient(), path) {
-            Ok(entry) => Ok(entry),
+            Ok(Some(entry)) => Sighting::Found(entry),
+            Ok(None) => Sighting::Missing,
             Err(failure) => {
                 self.stop(failure);
-                Ok(None)
+                Sighting::Missing
             }
         }
     }

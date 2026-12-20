@@ -119,8 +119,17 @@ impl Texts {
         let bytes = self.container.read(io, "marks", content.marks.clone())?;
         let mut reader = Reader::new(&bytes);
         let mut marks = Vec::new();
+        let mut end = 0_u32;
         while !reader.is_empty() {
-            marks.push(mark(&mut reader).map_err(|Damaged| self.container.damaged())?);
+            let held = mark(&mut reader).map_err(|Damaged| self.container.damaged())?;
+            let block = held.block;
+            let ordered = block.first_line > end && block.first_line <= block.last_line;
+            let inside = block.last_line <= content.lines;
+            if !ordered || !inside {
+                return Err(self.container.damaged());
+            }
+            end = block.last_line;
+            marks.push(held);
         }
         Ok(marks)
     }
@@ -204,8 +213,16 @@ fn frames(container: &Container, io: Io<'_>, content: &Content) -> Result<Vec<Fr
     let rows =
         u64::from(content.frames.start).saturating_mul(FRAMED)..u64::from(content.frames.end).saturating_mul(FRAMED);
     let bytes = container.read(io, "frame-index", rows)?;
-    let decoded = bytes.as_chunks::<24>().0.iter().map(Frame::decoded).collect::<Result<_, Damaged>>();
-    decoded.map_err(|Damaged| container.damaged())
+    let decoded = bytes.as_chunks::<24>().0.iter().map(Frame::decoded).collect::<Result<Vec<Frame>, Damaged>>();
+    let decoded = decoded.map_err(|Damaged| container.damaged())?;
+    let mut next = 1_u32;
+    for frame in &decoded {
+        if frame.lines == 0 || frame.first_line != next {
+            return Err(container.damaged());
+        }
+        next = next.checked_add(frame.lines).ok_or_else(|| container.damaged())?;
+    }
+    if next.saturating_sub(1) == content.lines { Ok(decoded) } else { Err(container.damaged()) }
 }
 
 struct ContentRow {
