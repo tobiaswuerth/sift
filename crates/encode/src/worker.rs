@@ -1,7 +1,8 @@
+use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -148,18 +149,13 @@ pub struct Worker {
 
 impl Worker {
     pub fn start(program: &Program, package: &Package, folder: &Path, patience: Duration) -> Result<Self, WorkerFault> {
-        let mut command = Command::new(&program.path);
-        command
-            .arg("--package")
-            .arg(folder)
-            .arg("--device")
-            .arg(program.device.written())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped());
+        let mut arguments: Vec<OsString> =
+            vec!["--package".into(), folder.as_os_str().to_owned(), "--device".into(), program.device.written().into()];
         if let Some(runtime) = &program.runtime {
-            command.arg("--runtime").arg(runtime);
+            arguments.extend([OsString::from("--runtime"), runtime.as_os_str().to_owned()]);
         }
-        let mut child = command.spawn().map_err(|error| unable(&program.path.display().to_string(), &error))?;
+        let mut child = sift_start::spawn(&program.path, &arguments, None)
+            .map_err(|error| unable(&program.path.display().to_string(), &error))?;
         let pipes = child.stdin.take().zip(child.stdout.take());
         let ended = WorkerFault::Ended(SILENT.to_owned());
         let (to, from) = pipes.ok_or(ended)?;
@@ -344,7 +340,7 @@ fn unstarted(error: &std::io::Error) -> WorkerFault {
     WorkerFault::Unreachable(format!("no thread could be started: {error}"))
 }
 
-fn unable(named: &str, error: &std::io::Error) -> WorkerFault {
+fn unable(named: &str, error: impl std::fmt::Display) -> WorkerFault {
     WorkerFault::Unreachable(format!("the model worker {named} could not be reached: {error}"))
 }
 

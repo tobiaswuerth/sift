@@ -19,11 +19,9 @@ sift-engine = { workspace = true }
 sift-model = { workspace = true }
 sift-sched = { workspace = true }
 sift-serve = { workspace = true }
+sift-start = { workspace = true }
 sift-store = { workspace = true }
 sift-sync = { workspace = true }
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }

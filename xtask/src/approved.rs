@@ -31,7 +31,7 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "toml", users: &["xtask"] },
     Approved { name: "unicode-normalization", users: &["sift-core"] },
     Approved { name: "unicode-segmentation", users: &["sift-core"] },
-    Approved { name: "windows-sys", users: &["sift-cli"] },
+    Approved { name: "windows-sys", users: &["sift-start"] },
 ];
 
 #[must_use]

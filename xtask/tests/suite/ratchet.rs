@@ -20,6 +20,7 @@ fn a_package_is_named_by_its_folder_and_its_cargo_name() {
         "crates/infer",
         "crates/engine",
         "crates/serve",
+        "crates/start",
         "crates/cli",
         "xtask",
     ];

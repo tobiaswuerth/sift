@@ -9,6 +9,7 @@ pub const ORDER: &[&str] = &[
     "sift-index",
     "sift-sched",
     "sift-proto",
+    "sift-start",
     "sift-model",
     "sift-infer",
     "sift-encode",

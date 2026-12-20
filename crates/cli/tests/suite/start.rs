@@ -49,15 +49,6 @@ fn a_sealed_environment_names_no_home_so_the_program_asks_for_one() -> Tested {
 }
 
 #[test]
-fn only_a_refused_breakaway_is_tried_again_without_it() {
-    let refused = Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
-    let broken = Err(std::io::Error::from(std::io::ErrorKind::NotFound));
-    assert!(sift_cli::start::retried(&refused));
-    assert!(!sift_cli::start::retried(&broken));
-    assert!(!sift_cli::start::retried(&Ok(())));
-}
-
-#[test]
 fn a_whole_number_of_milliseconds_is_the_deadline_of_a_search_that_names_none() -> Tested {
     let kit = sandbox()?;
     let mut soon = command(Some(&kit.home), &["collections"]);

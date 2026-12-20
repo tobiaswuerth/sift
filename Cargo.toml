@@ -12,6 +12,7 @@ members = [
     "crates/sched",
     "crates/search",
     "crates/serve",
+    "crates/start",
     "crates/store",
     "crates/sync",
     "crates/testkit",
@@ -36,6 +37,7 @@ sift-proto = { path = "crates/proto" }
 sift-sched = { path = "crates/sched" }
 sift-search = { path = "crates/search" }
 sift-serve = { path = "crates/serve" }
+sift-start = { path = "crates/start" }
 sift-store = { path = "crates/store" }
 sift-sync = { path = "crates/sync" }
 sift-testkit = { path = "crates/testkit" }
@@ -59,10 +61,10 @@ toml = { version = "1.2.3", default-features = false, features = ["std", "parse"
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.14.0"
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [workspace.lints.rust]
-# Denied, not forbidden: one block in crates/cli/src/start.rs starts the engine on Windows without inherited
+# Denied, not forbidden: one block in crates/start/src/launch.rs starts processes on Windows without inherited
 # handles (the owner, 2026-12-18). The gate's structure step refuses `unsafe` and `#[expect]` anywhere else.
 unsafe_code = "deny"
 unreachable_pub = "deny"

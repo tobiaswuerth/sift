@@ -11,6 +11,7 @@ sift-core = { workspace = true }
 sift-model = { workspace = true }
 sift-proto = { workspace = true }
 sift-sched = { workspace = true }
+sift-start = { workspace = true }
 
 [dev-dependencies]
 sift-store = { workspace = true }

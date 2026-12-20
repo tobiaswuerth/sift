@@ -186,24 +186,6 @@ pub const EXCUSED: &[Excused] = &[
                  the flush is omitted without cutting power to the machine",
     },
     Excused {
-        package: "crates/cli",
-        key: "src/start.rs Launch::create",
-        hash: "b44da525096feaa83593005318fe7d70",
-        mutant: "delete field cb from struct STARTUPINFOW expression in Launch::create",
-        reason: "the Windows call created the process with the startup structure's size field left zero \
-                 exactly as before, so nothing a test can start or refuse through the command line tells \
-                 the omission",
-    },
-    Excused {
-        package: "crates/cli",
-        key: "src/start.rs Launch::create",
-        hash: "b44da525096feaa83593005318fe7d70",
-        mutant: "replace != with == in Launch::create",
-        reason: "the handles of a created process are closed only when the call succeeded; the mutant \
-                 leaves them open until the short-lived command exits, and no test through the public \
-                 interface reads the process's handle table",
-    },
-    Excused {
         package: "crates/serve",
         key: "src/http/door.rs Listening::close",
         hash: "9668e0040323175c97c4ed4633a76fc8",

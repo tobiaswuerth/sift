@@ -6,11 +6,11 @@ use crate::syntax::{Parsed, dense, functions, line};
 
 pub const HATCH: &str = "a check is met, not switched off: ask the owner where one is truly wrong";
 pub const CONDITION: &str = "code is compiled on every platform, or on one named: windows, unix";
-pub const UNSAFE: &str = "the one unsafe block starts the engine on Windows: nothing else needs one";
+pub const UNSAFE: &str = "the one unsafe block starts processes on Windows: nothing else needs one";
 pub const TESTS_ONLY: &str = "a test lives under tests/";
 pub const DOCUMENTED: &str = "the sources hold no comments, doc attributes included: let the code speak";
 pub const STACKED: &str = "two conditions on one function compile it nowhere or under one of them: keep one cfg";
-const START: &str = "crates/cli/src/start.rs";
+const START: &str = "crates/start/src/launch.rs";
 const PERMITTED: &[&str] = &[
     "derive",
     "must_use",

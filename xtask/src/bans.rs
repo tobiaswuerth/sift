@@ -68,8 +68,8 @@ pub const BANS: &[Ban] = &[
         within: "crates/",
         owners: &[
             "crates/cli/src/main.rs",
-            "crates/cli/src/start.rs",
             "crates/encode/src/worker.rs",
+            "crates/start/src/launch.rs",
             "crates/infer/src/main.rs",
         ],
         instead: PROGRAMS,

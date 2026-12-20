@@ -1,5 +1,5 @@
 mod words;
-pub mod start;
+mod start;
 pub mod outcome;
 pub mod arguments;
 pub mod settle;

@@ -59,7 +59,7 @@ fn a_test_lives_under_tests_and_one_unsafe_block_has_its_place() {
     let sources = [
         source("crates/one/src/a.rs", text),
         source("crates/one/tests/suite/a.rs", "#[test] fn t() {}"),
-        source("crates/cli/src/start.rs", "#[expect(unsafe_code)]\nfn g() { unsafe { go() } }"),
+        source("crates/start/src/launch.rs", "#[expect(unsafe_code)]\nfn g() { unsafe { go() } }"),
     ];
     let expected = named(
         "crates/one/src/a.rs",

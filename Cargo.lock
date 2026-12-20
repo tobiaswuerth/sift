@@ -1061,11 +1061,11 @@ dependencies = [
  "sift-model",
  "sift-sched",
  "sift-serve",
+ "sift-start",
  "sift-store",
  "sift-sync",
  "sift-testkit",
  "tempfile",
- "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1086,6 +1086,7 @@ dependencies = [
  "sift-model",
  "sift-proto",
  "sift-sched",
+ "sift-start",
  "sift-store",
  "sift-testkit",
  "tempfile",
@@ -1194,6 +1195,13 @@ dependencies = [
  "sift-testkit",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "sift-start"
+version = "0.0.0"
+dependencies = [
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
