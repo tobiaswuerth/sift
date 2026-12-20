@@ -52,6 +52,8 @@ fn quoted_values_may_hold_spaces_and_operators() -> Outcome {
 fn values_are_folded_and_trimmed() -> Outcome {
     assert_eq!(filter("city = Zürich")?, test("city", Op::Is, "zurich"));
     assert_eq!(filter("city = \"  CAFÉ \"")?, quoted("city", Op::Is, "cafe"));
+    assert_eq!(filter("type = \"\u{200b} note \u{200b}\"")?, quoted("type", Op::Is, "note"));
+    assert_eq!(filter("type = \u{200b}note")?, test("type", Op::Is, "note"));
     Ok(())
 }
 

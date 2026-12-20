@@ -1,4 +1,4 @@
-use sift_core::fields::{prefix, term, value};
+use sift_core::fields::{normalised, prefix, term, value};
 use sift_core::filter::{Filter, Op, Operand, passes};
 use sift_core::rows::RowSet;
 use sift_core::words::folded;
@@ -78,7 +78,7 @@ fn effective(op: Op, value: &Operand) -> Operand {
         return value.clone();
     }
     let Some(exact) = value.exact() else { return value.clone() };
-    Operand::Quoted(folded(exact.trim()))
+    Operand::Quoted(normalised(exact))
 }
 
 fn uncolumned(io: Io<'_>, opened: &Opened, test: FieldTest<'_>, survey: &Survey) -> Result<RowSet, Failure> {

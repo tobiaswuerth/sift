@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 
-use crate::words::folded;
+use crate::fields::normalised;
 
 const MOST_TESTS: usize = 32;
 const MOST_DEPTH: usize = 16;
@@ -221,8 +221,8 @@ impl Lexed {
         let Some(Token::Op(op)) = self.list.get(self.at).cloned() else { return Ok(Filter::Has(key)) };
         self.at = self.at.saturating_add(1);
         let wanted = match self.next() {
-            Some(Token::Word(value)) => Operand::Written(folded(value.trim())),
-            Some(Token::Quoted(value)) => Operand::Quoted(folded(value.trim())),
+            Some(Token::Word(value)) => Operand::Written(normalised(&value)),
+            Some(Token::Quoted(value)) => Operand::Quoted(normalised(&value)),
             _ => return Err(Unfiltered(format!("`{key} {op}` lacks a value"))),
         };
         let test = |kind| Filter::Test { key: key.clone(), op: kind, value: wanted.clone() };
