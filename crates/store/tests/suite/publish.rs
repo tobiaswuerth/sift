@@ -279,7 +279,7 @@ fn a_manifest_of_an_older_format_reads_as_an_empty_state_that_keeps_its_number_s
 }
 
 #[test]
-fn a_damaged_newest_manifest_is_passed_over_and_swept_by_the_opener_so_the_next_publish_takes_its_number() -> Tested {
+fn a_damaged_newest_manifest_is_passed_over_and_keeps_its_number_until_a_later_publish_sweeps_it() -> Tested {
     let (files, deadline) = memory();
     let cache = Cache::new(0);
     let io = Io { files: &files, cache: &cache, deadline };
@@ -291,8 +291,15 @@ fn a_damaged_newest_manifest_is_passed_over_and_swept_by_the_opener_so_the_next_
     let opened = newest(io, folder)?;
     assert_eq!(opened, manifest(2));
     sweep(&files, folder, &opened.names().into_iter().collect(), &[""])?;
-    publish(&files, folder, &manifest(3))?;
-    assert_eq!(newest(io, folder)?, manifest(3));
+    assert_eq!(files.list(folder)?, ["MANIFEST-2", "MANIFEST-3"]);
+    assert_eq!(publish(&files, folder, &manifest(3)), Err(Failure::Exists(folder.join("MANIFEST-3"))));
+    files.remove(&folder.join("tmp/MANIFEST-3"))?;
+    publish(&files, folder, &manifest(4))?;
+    sweep(&files, folder, &manifest(4).names().into_iter().collect(), &[""])?;
+    assert_eq!(files.list(folder)?, ["MANIFEST-4"]);
+    let restarted = files.faults.restarted();
+    let quiet = Cache::new(0);
+    assert_eq!(newest(Io { files: &restarted, cache: &quiet, deadline }, folder)?, manifest(4));
     Ok(())
 }
 

@@ -61,6 +61,21 @@ fn created_files_and_folders_are_private_to_their_owner() -> Tested {
     Ok(())
 }
 
+#[cfg(windows)]
+#[test]
+fn a_folder_the_file_system_refuses_is_told_once_and_settling_goes_on() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, _) = disk();
+    let file = folder.path().join("one.bin");
+    std::fs::write(&file, b"x")?;
+    let refused = std::path::PathBuf::from(format!("{}/", file.display()));
+    assert_eq!(disk.settle(&refused), Ok(()));
+    assert_eq!(disk.settle(&refused), Ok(()));
+    let absent = folder.path().join("absent");
+    assert_eq!(disk.settle(&absent), Err(Failure::Missing(absent)));
+    Ok(())
+}
+
 #[test]
 fn a_read_that_is_late_short_or_refused_says_which() -> Tested {
     let folder = tempfile::tempdir()?;

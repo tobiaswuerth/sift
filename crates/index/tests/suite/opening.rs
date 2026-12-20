@@ -12,7 +12,7 @@ use sift_store::container::{Imprint, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::{
-    Attached, Buried, FORMAT, Layered, Manifest, Segment, catalog_name, dead_name, lex_name, vector_name,
+    Attached, Buried, FORMAT, Layered, Manifest, Segment, catalog_name, dead_name, lex_name, name, vector_name,
 };
 use sift_store::publish::publish;
 use sift_testkit::clock::Ticking;
@@ -168,6 +168,55 @@ fn a_manifest_of_an_older_format_is_opened_as_an_empty_state_that_keeps_the_sour
     assert_eq!(now.manifest().source, "notes");
     assert!(now.parts().is_empty());
     assert_eq!(collection.fresh(), 9);
+    Ok(())
+}
+
+#[test]
+fn a_damaged_newest_manifest_is_passed_over_and_its_number_is_not_reused_after_a_publish_and_restart() -> Tested {
+    let rig = Rig::new();
+    let folder = Path::new(FOLDER);
+    for number in 1..=3 {
+        let manifest = Manifest { number, format: FORMAT, ..Manifest::default() };
+        publish(rig.files.as_ref(), folder, &manifest)?;
+    }
+    rig.files.faults.damage(&folder.join(name(3)), 3);
+    let reopened = rig.collection()?;
+    assert_eq!(reopened.snapshot().manifest().number, 2);
+    assert_eq!(rig.files.list(folder)?, ["MANIFEST-2", "MANIFEST-3"]);
+    let next = reopened.turn().publish(Manifest::default())?;
+    assert_eq!(next.manifest().number, 4);
+    assert_eq!(rig.files.list(folder)?, ["MANIFEST-4"]);
+    drop((next, reopened));
+    let restarted = Rig::over(Arc::new(rig.files.faults.restarted()));
+    let again = restarted.collection()?;
+    assert_eq!(again.snapshot().manifest().number, 4);
+    assert_eq!(restarted.files.list(folder)?, ["MANIFEST-4"]);
+    Ok(())
+}
+
+#[test]
+fn an_older_format_manifest_skips_a_damaged_next_manifest_when_it_publishes_its_empty_state() -> Tested {
+    let rig = Rig::new();
+    let folder = Path::new(FOLDER);
+    let older = Manifest { number: 1, source: "notes".to_owned(), next: 9, format: FORMAT - 1, ..Manifest::default() };
+    publish(rig.files.as_ref(), folder, &older)?;
+    publish(rig.files.as_ref(), folder, &Manifest { number: 2, format: FORMAT, ..Manifest::default() })?;
+    rig.files.faults.damage(&folder.join(name(2)), 3);
+    let collection = rig.collection()?;
+    let now = collection.snapshot();
+    assert_eq!((now.manifest().number, now.manifest().format), (3, FORMAT));
+    assert_eq!(rig.files.list(folder)?, ["MANIFEST-3"]);
+    Ok(())
+}
+
+#[test]
+fn a_manifest_at_the_largest_number_leaves_no_later_one() -> Tested {
+    let rig = Rig::new();
+    let folder = Path::new(FOLDER);
+    publish(rig.files.as_ref(), folder, &Manifest { number: u64::MAX, format: FORMAT, ..Manifest::default() })?;
+    let collection = rig.collection()?;
+    let refused = collection.turn().publish(Manifest::default());
+    assert_eq!(refused.err(), Some(Failure::Exists(folder.join(name(u64::MAX)))));
     Ok(())
 }
 

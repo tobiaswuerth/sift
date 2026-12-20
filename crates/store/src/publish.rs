@@ -28,12 +28,23 @@ pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
     let mut unusable: Vec<PathBuf> = Vec::new();
     for number in numbered(&io.files.list(folder)?) {
         let path = folder.join(name(number));
-        match Manifest::decode(&io.whole(&path)?) {
-            Ok(manifest) if manifest.number == number => return Ok(manifest),
-            Ok(_) | Err(Damaged) => unusable.push(path),
+        match manifest_at(io, &path)? {
+            Some(manifest) if manifest.number == number => return Ok(manifest),
+            Some(_) | None => unusable.push(path),
         }
     }
     unusable.into_iter().next().map_or_else(|| Ok(Manifest::default()), |path| Err(Failure::Damaged(path)))
+}
+
+fn manifest_at(io: Io<'_>, path: &Path) -> Result<Option<Manifest>, Failure> {
+    match io.whole(path) {
+        Ok(bytes) => match Manifest::decode(&bytes) {
+            Ok(manifest) => Ok(Some(manifest)),
+            Err(Damaged) => Ok(None),
+        },
+        Err(Failure::Damaged(_)) => Ok(None),
+        Err(failure) => Err(failure),
+    }
 }
 
 #[must_use]
@@ -61,14 +72,20 @@ pub fn publish(files: &dyn Files, folder: &Path, manifest: &Manifest) -> Result<
 }
 
 pub fn sweep(files: &dyn Files, folder: &Path, named: &BTreeSet<String>, subs: &[&str]) -> Result<(), Failure> {
+    let newest_named = named.iter().filter_map(|listed| number(listed)).max();
     for sub in subs {
         for name in files.list(&folder.join(sub))? {
             let known = if sub.is_empty() { name.clone() } else { format!("{sub}/{name}") };
             let ours = !sub.is_empty() || name.starts_with(PREFIX);
-            if ours && !named.contains(&known) {
+            let kept = named.contains(&known) || (sub.is_empty() && newer(&name, newest_named));
+            if ours && !kept {
                 files.remove(&folder.join(sub).join(&name))?;
             }
         }
     }
     Ok(())
+}
+
+fn newer(listed: &str, than: Option<u64>) -> bool {
+    number(listed).is_some_and(|number| than.is_none_or(|than| number > than))
 }

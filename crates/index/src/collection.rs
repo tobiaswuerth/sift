@@ -10,7 +10,7 @@ use sift_store::cache::Cache;
 use sift_store::container::{Container, Imprint, Packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io};
-use sift_store::manifest::{FORMAT, Manifest};
+use sift_store::manifest::{FORMAT, Manifest, name};
 use sift_store::publish::{drafted, newest, place, promote, publish, sweep};
 use sift_store::spool::Spool;
 
@@ -201,7 +201,7 @@ impl Turn<'_> {
     pub fn publish(self, mut manifest: Manifest) -> Result<Arc<Snapshot>, Failure> {
         let collection = self.collection;
         let before = collection.snapshot();
-        manifest.number = before.manifest().number.saturating_add(1);
+        manifest.number = next_number(collection.files.as_ref(), &collection.folder, before.manifest().number)?;
         manifest.format = FORMAT;
         manifest.next = collection.fresh.load(Ordering::SeqCst);
         let next = Arc::new(before.next(collection.patient(), &collection.folder, manifest)?);
@@ -220,7 +220,7 @@ fn current(files: &dyn Files, folder: &Path, newest: Manifest) -> Result<Manifes
         return Ok(newest);
     }
     let emptied = Manifest {
-        number: newest.number.saturating_add(1),
+        number: next_number(files, folder, newest.number)?,
         source: newest.source,
         next: newest.next,
         format: FORMAT,
@@ -228,4 +228,16 @@ fn current(files: &dyn Files, folder: &Path, newest: Manifest) -> Result<Manifes
     };
     publish(files, folder, &emptied)?;
     Ok(emptied)
+}
+
+fn next_number(files: &dyn Files, folder: &Path, after: u64) -> Result<u64, Failure> {
+    let listed = files.list(folder)?;
+    let mut number = after;
+    for _ in 0..=listed.len() {
+        number = number.saturating_add(1);
+        if !listed.iter().any(|entry| *entry == name(number)) {
+            return Ok(number);
+        }
+    }
+    Err(Failure::Exists(folder.join(name(number))))
 }

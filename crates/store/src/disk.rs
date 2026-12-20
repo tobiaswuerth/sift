@@ -166,6 +166,33 @@ fn settle(folder: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(unix))]
+const DIRECTORY_HANDLE: u32 = 0x0200_0000;
+
+#[cfg(not(unix))]
+static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(not(unix))]
 fn settle(folder: &Path) -> io::Result<()> {
-    fs::metadata(folder).map(|_| ())
+    match flush(folder) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Err(error),
+        Err(error) => {
+            if !TOLD.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                let _unwritten = writeln!(
+                    std::io::stderr(),
+                    "sift: the file system did not settle {}: {error}; the publish goes on",
+                    folder.display()
+                );
+            }
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
+}
+
+#[cfg(not(unix))]
+fn flush(folder: &Path) -> io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true);
+    let opened = std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, DIRECTORY_HANDLE);
+    opened.open(folder)?.sync_all()
 }

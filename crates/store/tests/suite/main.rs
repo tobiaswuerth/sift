@@ -6,3 +6,4 @@ mod forged;
 mod hostile;
 mod packer;
 mod publish;
+mod recovery;
