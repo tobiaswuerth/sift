@@ -143,13 +143,15 @@ b454d3c1b788a4960cb73884eb59a98b tests/suite/rig.rs::Rig::serve
 63bc64e94ea862bc1cd0cab2e96859d9 tests/suite/rig.rs::Unplugged::call
 d190e8f8f034cb6469a75705e24d31ff tests/suite/rig.rs::abandoned
 f82c534fbd2e89288cd7bc5b984d338b tests/suite/rig.rs::answered
+f125d2fe46e19ce027c1d2fb3ad7296d tests/suite/rig.rs::converter_program
+2403a918d48307af1563d48708fad99d tests/suite/rig.rs::find_converter
 ba04775070bfa9ff9d2cd5018202804c tests/suite/rig.rs::find_worker
 2793bc8ca58a8b5abe16837586c7f6d5 tests/suite/rig.rs::gated_options
 9746e6d207678a3a6c39ccf7cd7c3763 tests/suite/rig.rs::held_work
 c00863d040d90410dc474181b2df07eb tests/suite/rig.rs::listed
 92a14f0899f0a15a0092e4c814d24ae9 tests/suite/rig.rs::modelled
 25b32225c72ebe8d49c1e0e39b2f3152 tests/suite/rig.rs::modelled_ranker
-3bf91b6285b9c79e2906f8384b2c660e tests/suite/rig.rs::options
+88489ee2a36b16309b286d63bef9409a tests/suite/rig.rs::options
 a63df04d8c472f4468dcdcc96a71f70f tests/suite/rig.rs::owned
 d25e55ce9cf73f09add8dbe52fcad4b0 tests/suite/rig.rs::places
 d1f230eb77cf4da6ad45f5a4366a4bc1 tests/suite/rig.rs::read
@@ -173,6 +175,7 @@ bbc777df6760b9d7320e91dfe9010cf3 tests/suite/stopping.rs::a_stop_call_is_answere
 4b8c2c91a5b55e37933006d962a54f88 tests/suite/stopping.rs::a_wait_to_see_whether_a_halt_was_asked_answers_once_the_stop_comes
 1b6e908c88da5db0b0092d52f17ebb1a tests/suite/syncs.rs::a_background_sync_after_a_finished_one_shows_the_new_round_not_the_old_answer
 cc37e0fbccf6023b8dc192858a9d2d42 tests/suite/syncs.rs::a_background_sync_shows_its_phase_until_it_is_done
+1eae87cd1fe36b96e55ac54ae7abfbfb tests/suite/syncs.rs::a_converted_file_is_found_and_read_with_the_real_converter_and_rests_when_idle
 6a425f766a3bfe5b1a209b798f367c67 tests/suite/syncs.rs::a_search_finds_the_synced_words_and_a_read_returns_the_lines_of_the_hit
 3f315c5604e36eb1f70ffa2f4decd4f0 tests/suite/syncs.rs::a_second_sync_finds_nothing_new_and_a_changed_and_a_removed_file_are_counted
 42258da440011c29304c93ffb99adc66 tests/suite/syncs.rs::a_status_names_the_home_the_models_and_the_door_once_one_is_announced

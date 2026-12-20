@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
+use sift_convert::Converter;
 use sift_core::held::{awaited, locked};
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Moment};
@@ -21,7 +22,6 @@ use crate::fault::Fault;
 use crate::model::{MODEL_LOADING, ModelSlot};
 use crate::reply::{SyncPhase, Synced};
 use crate::starter::Starter;
-
 const SEGMENT_ROWS: usize = 1 << 15;
 const EVERY: Duration = Duration::from_secs(2);
 const ATTACH: Duration = Duration::from_secs(30);
@@ -78,6 +78,7 @@ pub(crate) struct Order {
     pub(crate) folder: PathBuf,
     pub(crate) pool: Arc<Pool>,
     pub(crate) encoders: Option<Arc<ModelSlot<dyn Encoder>>>,
+    pub(crate) converter: Arc<dyn Converter>,
 }
 
 pub(crate) struct Started {
@@ -211,7 +212,14 @@ impl Rounds<'_> {
     fn words(&self) -> Result<usize, Failure> {
         let order = self.order;
         let source = order.folder.to_string_lossy().into_owned();
-        let plan = Plan { policy: Policy::STANDARD, segment_rows: SEGMENT_ROWS, every: EVERY, rooms: ROOMS, source };
+        let plan = Plan {
+            policy: Policy::STANDARD,
+            segment_rows: SEGMENT_ROWS,
+            every: EVERY,
+            rooms: ROOMS,
+            source,
+            converter: Some(Arc::clone(&order.converter)),
+        };
         let report = sync(&order.pool, &order.collection, Arc::new(Folder::new(order.folder.clone())), plan)?;
         let meant = order.encoders.is_some();
         self.update(|job| {

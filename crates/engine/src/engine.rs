@@ -1,6 +1,8 @@
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sift_convert::{CONVERT_DEADLINE, Converters};
 use sift_core::held::locked;
 use sift_core::time::Moment;
 use sift_encode::worker::Program;
@@ -24,6 +26,7 @@ const REOPEN_AFTER: Duration = Duration::from_secs(30);
 #[derive(Clone)]
 pub struct Options {
     pub program: Program,
+    pub converter: PathBuf,
     pub deadline: Duration,
     pub threads: usize,
     pub starter: Starter,
@@ -35,6 +38,7 @@ pub struct Engine {
     options: Options,
     pool: Arc<Pool>,
     jobs: Arc<Jobs>,
+    converters: Arc<Converters>,
     far: Arc<dyn Far>,
     setup: Mutex<Arc<Setup>>,
     used: Mutex<Moment>,
@@ -55,8 +59,20 @@ impl Engine {
             .map_err(|error| Fault::Failed(format!("the engine's threads could not be started: {error}")))?;
         let setup = Mutex::new(Arc::new(Setup::build(&home, &options.program, &options.starter, config, None)));
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
+        let converters = Converters::spawned(&options.converter, Arc::clone(&home.clock), CONVERT_DEADLINE);
         let used = Mutex::new(home.clock.now());
-        Ok(Self { home, halt: Halt::default(), options, pool: Arc::new(pool), jobs, far, setup, used, _lock: lock })
+        Ok(Self {
+            home,
+            halt: Halt::default(),
+            options,
+            pool: Arc::new(pool),
+            jobs,
+            converters,
+            far,
+            setup,
+            used,
+            _lock: lock,
+        })
     }
 
     #[must_use]
@@ -96,6 +112,7 @@ impl Engine {
         if let Some(slot) = &setup.rankers {
             slot.rest();
         }
+        self.converters.rest();
     }
 
     pub fn close(&self) -> Result<(), Fault> {
@@ -116,6 +133,7 @@ impl Engine {
             deadline: self.options.deadline,
             pool: &self.pool,
             jobs: &self.jobs,
+            converters: &self.converters,
             far: self.far.as_ref(),
             setup: self.setup()?,
         })

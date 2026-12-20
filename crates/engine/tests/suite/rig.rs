@@ -113,7 +113,13 @@ pub(crate) fn options() -> Options {
         runtime: None,
         device: WorkerDevice::Auto,
     };
-    Options { program, deadline: PATIENCE, threads: 2, starter: threaded() }
+    Options {
+        program,
+        converter: PathBuf::from("a-converter-that-does-not-exist"),
+        deadline: PATIENCE,
+        threads: 2,
+        starter: threaded(),
+    }
 }
 
 fn find_worker() -> Option<PathBuf> {
@@ -123,6 +129,30 @@ fn find_worker() -> Option<PathBuf> {
         .take(6)
         .map(|folder| folder.join(format!("sift-model{}", std::env::consts::EXE_SUFFIX)))
         .find(|path| path.is_file())
+}
+
+fn find_converter() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    exe.ancestors()
+        .skip(1)
+        .take(6)
+        .map(|folder| folder.join(format!("sift-convert{}", std::env::consts::EXE_SUFFIX)))
+        .find(|path| path.is_file())
+}
+
+pub(crate) fn converter_program() -> Result<PathBuf, Box<dyn Error>> {
+    if let Some(path) = find_converter() {
+        return Ok(path);
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let built = Command::new("cargo")
+        .args(["build", "--locked", "--package", "sift-convert", "--bin", "sift-convert"])
+        .current_dir(root)
+        .status()?;
+    if !built.success() {
+        return Err("sift-convert could not be built for the engine tests".into());
+    }
+    find_converter().ok_or_else(|| "sift-convert lies beside the tests after its build".into())
 }
 
 pub(crate) fn worker_program() -> Result<Program, Box<dyn Error>> {

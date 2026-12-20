@@ -123,6 +123,7 @@ crate::segment::Cut.key field [u8 ; 16]
 crate::segment::Cut.place field Place
 crate::segment::Cut.terms field Vec < Weighted >
 crate::segment::Derived struct
+crate::segment::Derived.convert field Option < Conversion >
 crate::segment::Derived.converted field Converted
 crate::segment::Derived.cuts field Vec < Cut >
 crate::segment::Derived.fields field Vec < FieldValue >
@@ -137,6 +138,7 @@ crate::snapshot::Opened.words field Words
 crate::snapshot::Opened::passages fn passages (& self , io : Io < '_ > , places : & [Place]) -> Result < Vec < String > , Failure >
 crate::snapshot::Part struct
 crate::snapshot::Part.buried field Option < Buried >
+crate::snapshot::Part.converts field Vec < Conversion >
 crate::snapshot::Part.dead field Arc < RowSet >
 crate::snapshot::Part.opened field Arc < Opened >
 crate::snapshot::Part.rules field u64

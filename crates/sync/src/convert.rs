@@ -10,6 +10,7 @@ use sift_core::words::terms;
 use sift_index::lex::Weighted;
 use sift_index::rows::Place;
 use sift_index::segment::{Cut, Derived};
+use sift_store::manifest::Conversion;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -31,12 +32,23 @@ pub fn format(name: &str) -> Option<Format> {
 
 #[must_use]
 pub fn drafted(hash: ContentHash, converted: Converted, fields: &[FieldValue], policy: Policy) -> Derived {
+    drafted_as(hash, converted, fields, policy, None)
+}
+
+#[must_use]
+pub fn drafted_as(
+    hash: ContentHash,
+    converted: Converted,
+    fields: &[FieldValue],
+    policy: Policy,
+    convert: Option<Conversion>,
+) -> Derived {
     let passages = cut(&converted, policy);
     let lines: Vec<u32> = passages.iter().map(|passage| passage.first_line).collect();
     let unders = converted.unders(&lines);
     let cuts = passages.iter().zip(unders).map(|(passage, under)| words(&converted, passage, &under, policy));
     let cuts = cuts.collect();
-    Derived { hash, converted, fields: fields.to_vec(), cuts }
+    Derived { hash, converted, fields: fields.to_vec(), cuts, convert }
 }
 
 fn words(converted: &Converted, passage: &Passage, under: &[&str], policy: Policy) -> Cut {

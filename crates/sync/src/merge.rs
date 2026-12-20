@@ -9,7 +9,7 @@ use sift_index::snapshot::{Part, Snapshot};
 use sift_index::vectors::{Extent, Vectors};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
-use sift_store::manifest::{Attached, Buried, Segment, dead_name, lex_name, text_name, vector_name};
+use sift_store::manifest::{Attached, Buried, Conversion, Segment, dead_name, lex_name, text_name, vector_name};
 
 use crate::report::Shortfall;
 
@@ -64,6 +64,7 @@ struct Class {
     tier: u32,
     encoded: bool,
     rules: u64,
+    converts: Vec<Conversion>,
 }
 
 #[must_use]
@@ -76,7 +77,14 @@ pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool) -> Option<Fold> {
     if let Some(part) = wasteful {
         return Some(Fold::Merge(vec![part.opened.id]));
     }
-    let class = |part: &Part| Some(Class { tier: live(part).bit_width() / 3, encoded: kind(part)?, rules: part.rules });
+    let class = |part: &Part| {
+        Some(Class {
+            tier: live(part).bit_width() / 3,
+            encoded: kind(part)?,
+            rules: part.rules,
+            converts: part.converts.clone(),
+        })
+    };
     let open: Vec<(u64, Class)> =
         free.iter().filter(|part| live(part) < FINAL).filter_map(|part| Some((part.opened.id, class(part)?))).collect();
     let tier = open.iter().find_map(|(_, wanted)| {

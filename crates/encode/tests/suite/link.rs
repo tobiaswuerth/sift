@@ -7,7 +7,7 @@ use std::time::Duration;
 use sift_core::held::{awaited, locked};
 use sift_encode::worker::Worker;
 use sift_encode::{Encoder, Running, Urgency};
-use sift_proto::message::Message;
+use sift_proto::message::{Message, Ticket};
 use sift_sched::pool::{Task, spawned};
 use sift_testkit::clock::until;
 use sift_testkit::latch::Latch;
@@ -336,6 +336,34 @@ fn a_clean_pair_drop_tells_the_worker_bye() -> Tested {
     let worker = Worker::paired(Box::new(stream), Box::new(reading), &package, TOKEN, crate::PATIENCE)?;
     assert_eq!(worker.model().front, package.name());
     drop(worker);
+    Ok(())
+}
+
+#[test]
+fn a_blocks_answer_or_a_convert_request_breaks_the_link_for_the_model_worker() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = greeting_then(ready(&package), |mut talk| {
+        let Some(Message::Encode { call, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        talk.say(&Message::Blocks { id: call.id, blocks: Vec::new() })?;
+        talk.drain()
+    })?;
+    let worker = joined(&address, &package)?;
+    assert_eq!(
+        said(worker.encode(vec![vec![1, 2]], Urgency::Bulk)).as_deref(),
+        Some("the model worker answered something else than vectors")
+    );
+    drop(worker);
+    finished(server)?;
+    let (second_address, second_server) = greeting_then(ready(&package), |mut talk| {
+        let Some(Message::Encode { call, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        let call = Ticket { id: call.id, urgent: false, budget_ms: 0 };
+        talk.say(&Message::Convert { call, name: "note.log".to_owned(), bytes: Vec::new() })?;
+        talk.drain()
+    })?;
+    let second_worker = joined(&second_address, &package)?;
+    assert_eq!(said(second_worker.encode(vec![vec![1, 2]], Urgency::Bulk)).as_deref(), Some(UNASKED));
+    drop(second_worker);
+    finished(second_server)?;
     Ok(())
 }
 

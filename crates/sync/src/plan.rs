@@ -1,14 +1,17 @@
+use std::sync::Arc;
 use std::time::Duration;
 
+use sift_convert::Converter;
 use sift_core::passages::Policy;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Plan {
     pub policy: Policy,
     pub segment_rows: usize,
     pub every: Duration,
     pub rooms: [u64; 6],
     pub source: String,
+    pub converter: Option<Arc<dyn Converter>>,
 }
 
 pub(crate) const MOST_FOLDS: u64 = 2;

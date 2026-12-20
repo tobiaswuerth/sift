@@ -172,7 +172,7 @@ ab20c77c80e939efbfbc8521a2464bff tests/suite/rig.rs::caller
 706b7141c23961dbf00763f1ab42da81 tests/suite/rig.rs::door_of
 9083077a3949e016313377d0363e8de2 tests/suite/rig.rs::folders
 ccdd18707aa77cc5f460bdf0ba5100ff tests/suite/rig.rs::json
-b08aa506f0ddbd50c9a4429f405116b6 tests/suite/rig.rs::options
+f5485128a2e271760136ae51723a8592 tests/suite/rig.rs::options
 bfa3ecbdf948639c22d89a3495bc90b2 tests/suite/rig.rs::synced_words
 f151150f389b30539499638a07f12f65 tests/suite/shapes.rs::a_read_with_find_answers_the_numbered_lines
 70a9c3b2d8956cca0aef842ce068a8cc tests/suite/shapes.rs::a_read_with_outline_answers_the_headings

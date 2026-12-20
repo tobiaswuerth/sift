@@ -1,16 +1,19 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use sift_convert::{ConvertFault, Converter, ConverterKind};
 use sift_core::fields::front;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::wide;
 use sift_index::segment::built;
+use sift_proto::block::Piece;
 use sift_sched::chain::{By, Emit, Spec};
 use sift_store::catalog::{Entry, Stamp, State};
+use sift_store::manifest::Conversion;
 
-use crate::convert::{Format, drafted, format};
+use crate::convert::{Format, drafted, drafted_as, format};
 use crate::merge::{Fold, folded};
 use crate::records::record;
 use crate::run::{Ready, Run, Sealed, Sighting, Sort};
@@ -19,15 +22,22 @@ use crate::source::Listed;
 const MOST_FILE: u64 = 64 << 20;
 const RECORDS_READ: u64 = 4 << 20;
 const MOST_NESTED: usize = 256;
+const MOST_TRIES: usize = 2;
 const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
 const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
 pub(crate) const INDEX: usize = 4;
 pub(crate) const MERGE: usize = 5;
 
+#[derive(Clone)]
+enum FetchKind {
+    Native(Format),
+    Converted { name: String, kind: ConverterKind, converter: Arc<dyn Converter> },
+}
+
 pub(crate) struct Fetch {
     path: String,
     stamp: Stamp,
-    format: Format,
+    target: FetchKind,
     from: u64,
     line: u64,
 }
@@ -56,7 +66,7 @@ fn step(run: &Run, work: Work, emit: &mut Emit<Work>) {
     match work {
         Work::Folder(folder) => list(run, folder, emit),
         Work::Listed { folder, files } => compare(run, &folder, files, emit),
-        Work::Read(fetch) if fetch.format == Format::Records => chunk(run, fetch, emit),
+        Work::Read(fetch) if is_records(&fetch.target) => chunk(run, fetch, emit),
         Work::Read(fetch) => read_whole(run, fetch, emit),
         Work::Text { fetch, content, bytes } => convert_text(run, fetch, content, &bytes, emit),
         Work::Records { path, line, bytes } => {
@@ -68,12 +78,63 @@ fn step(run: &Run, work: Work, emit: &mut Emit<Work>) {
     }
 }
 
+const fn is_records(target: &FetchKind) -> bool {
+    matches!(target, FetchKind::Native(Format::Records))
+}
+
+const fn kind_of(target: &FetchKind) -> Option<&ConverterKind> {
+    match target {
+        FetchKind::Native(_) => None,
+        FetchKind::Converted { kind, .. } => Some(kind),
+    }
+}
+
+fn target_of(run: &Run, name: &str) -> Option<FetchKind> {
+    if let Some(format) = format(name) {
+        return Some(FetchKind::Native(format));
+    }
+    let converter = run.plan.converter.as_ref()?;
+    let kind = converter.kind(name)?;
+    Some(FetchKind::Converted { name: name.to_owned(), kind, converter: Arc::clone(converter) })
+}
+
 fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: &[u8], emit: &mut Emit<Work>) {
-    let text = String::from_utf8_lossy(bytes);
-    let marked = fetch.format == Format::Markdown;
-    let (converted, fields) = if marked { (markdown(&text), front(&text)) } else { (plain(&text), Vec::new()) };
-    let draft = Some(drafted(content, converted, &fields, run.plan.policy));
+    let (converted, fields, convert) = match &fetch.target {
+        FetchKind::Native(Format::Markdown) => {
+            let text = String::from_utf8_lossy(bytes);
+            (markdown(&text), front(&text), None)
+        }
+        FetchKind::Native(Format::Plain | Format::Records) => {
+            let text = String::from_utf8_lossy(bytes);
+            (plain(&text), Vec::new(), None)
+        }
+        FetchKind::Converted { name, kind, converter } => match convert_blocks(converter.as_ref(), name, bytes) {
+            Ok(blocks) => (sift_convert::converted(&blocks), Vec::new(), Some(kind.clone())),
+            Err(fault) => return fail_conversion(run, &fetch, fault.to_string()),
+        },
+    };
+    let conversion = convert.map(|kind| Conversion { name: kind.name, version: kind.version });
+    let draft = Some(drafted_as(content, converted, &fields, run.plan.policy, conversion));
     gather(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
+}
+
+fn convert_blocks(converter: &dyn Converter, name: &str, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
+    let mut last = ConvertFault::Ended(String::new());
+    for attempt in 1..=MOST_TRIES {
+        match converter.convert(name, bytes.to_vec()) {
+            Ok(blocks) => return Ok(blocks),
+            Err(fault @ ConvertFault::Refused(_)) => return Err(fault),
+            Err(fault) if attempt < MOST_TRIES => last = fault,
+            Err(fault) => last = fault,
+        }
+    }
+    Err(last)
+}
+
+fn fail_conversion(run: &Run, fetch: &Fetch, reason: String) {
+    let Stamp { size, changed } = fetch.stamp;
+    run.fail(fetch.path.clone(), reason.clone());
+    run.note(Entry { path: fetch.path.clone(), state: State::Failed { size, changed, reason } });
 }
 
 fn below(folder: &str, name: &str) -> String {
@@ -127,7 +188,7 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
     for file in files {
         let path = below(folder, &file.name);
         let stamp = Stamp { size: file.size, changed: file.changed };
-        let Some(format) = format(&file.name) else {
+        let Some(target) = target_of(run, &file.name) else {
             run.counts.skipped.fetch_add(1, Ordering::Relaxed);
             continue;
         };
@@ -145,13 +206,22 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
             run.fail(path, TAKEN.to_owned());
             continue;
         }
-        if !run.rederiving && known.is_some_and(|entry| entry.state.stamp() == Some(stamp)) {
+        let held = known.as_ref().filter(|entry| entry.state.stamp() == Some(stamp));
+        let fresh = held.is_some_and(|entry| fresh(run, &target, entry));
+        if !run.rederiving && fresh {
             run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
             run.keep_under(&format!("{path}#"));
         } else {
-            emit.on(Work::Read(Fetch { path, stamp, format, from: 0, line: 1 }), 1);
+            emit.on(Work::Read(Fetch { path, stamp, target, from: 0, line: 1 }), 1);
         }
     }
+}
+
+fn fresh(run: &Run, target: &FetchKind, entry: &Entry) -> bool {
+    let (Some(content), Some(kind)) = (entry.state.content(), kind_of(target)) else {
+        return entry.state.content().is_none() || kind_of(target).is_none();
+    };
+    crate::run::holds(run, content, Some(kind))
 }
 
 fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
@@ -166,7 +236,8 @@ fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
         return run.note(Entry { path: fetch.path, state: State::Failed { size, changed, reason } });
     }
     let content = ContentHash::of(&bytes);
-    if run.claim(&content) {
+    let kind = kind_of(&fetch.target).cloned();
+    if run.claim(&content, kind.as_ref()) {
         let weight = wide(bytes.len());
         emit.on(Work::Text { fetch, content, bytes }, weight);
     } else {
@@ -206,7 +277,8 @@ fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
             path: fetch.path.clone(),
             from: fetch.from.saturating_add(wide(end)),
             line: fetch.line.saturating_add(lines),
-            ..fetch
+            target: fetch.target.clone(),
+            stamp: fetch.stamp,
         };
         emit.again(Work::Read(next), 1);
     }
@@ -254,7 +326,7 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;
     }
-    let fresh = run.claim(&content);
+    let fresh = run.claim(&content, None);
     let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), &record.fields, run.plan.policy));
     Some(Ready { entry, draft })
 }

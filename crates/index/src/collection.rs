@@ -10,7 +10,7 @@ use sift_store::cache::Cache;
 use sift_store::container::{Container, Imprint, Packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io};
-use sift_store::manifest::{FORMAT, Manifest, PRIOR, name};
+use sift_store::manifest::{FORMAT, Manifest, OLDER, PRIOR, name};
 use sift_store::publish::{drafted, newest, place, promote, publish, sweep};
 use sift_store::spool::Spool;
 
@@ -216,7 +216,7 @@ impl Turn<'_> {
 }
 
 fn current(files: &dyn Files, folder: &Path, newest: Manifest) -> Result<Manifest, Failure> {
-    if newest.number == 0 || newest.format == FORMAT || newest.format == PRIOR {
+    if newest.number == 0 || newest.format == FORMAT || newest.format == PRIOR || newest.format == OLDER {
         return Ok(newest);
     }
     let emptied = Manifest {

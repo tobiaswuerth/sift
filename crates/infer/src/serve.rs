@@ -137,20 +137,13 @@ fn attend(model: &Loaded, described: &Model, token: &str, from: &mut TcpStream, 
 
 fn answer(model: &Loaded, described: &Model, calls: &Calls, to: &mut dyn Write) -> io::Result<()> {
     while let Some(message) = calls.next()? {
-        let answer = match message {
-            Message::Encode { call, rows } => {
-                let width = described.width;
-                failed(call.id, model.embed(&rows).map(|values| Message::Vectors { id: call.id, width, values }))
-            }
-            Message::Rank { call, pairs } => {
-                failed(call.id, model.score(&pairs).map(|values| Message::Scores { id: call.id, values }))
-            }
-            Message::Hello { .. }
-            | Message::Ready(_)
-            | Message::Vectors { .. }
-            | Message::Scores { .. }
-            | Message::Failed { .. }
-            | Message::Bye => Message::Failed { id: 0, reason: "only encode and rank are answered".to_owned() },
+        let answer = if let Message::Encode { call, rows } = &message {
+            let width = described.width;
+            failed(call.id, model.embed(rows).map(|values| Message::Vectors { id: call.id, width, values }))
+        } else if let Message::Rank { call, pairs } = &message {
+            failed(call.id, model.score(pairs).map(|values| Message::Scores { id: call.id, values }))
+        } else {
+            Message::Failed { id: 0, reason: "only encode and rank are answered".to_owned() }
         };
         send(to, &answer)?;
     }

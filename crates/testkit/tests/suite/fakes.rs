@@ -27,12 +27,17 @@ fn behaves(files: &dyn Files, root: &Path, soon: Deadline) -> Result<(), Failure
     files.link(&one, &two)?;
     assert_eq!(files.link(&one, &two), Err(Failure::Exists(two.clone())));
     assert_eq!(files.read(&two, 0, 10, soon)?, b"0123456789");
-    files.rename(&two, &root.join("a/two"))?;
+    moved(files, root, &one, &two)?;
+    Ok(())
+}
+
+fn moved(files: &dyn Files, root: &Path, one: &Path, two: &Path) -> Result<(), Failure> {
+    files.rename(two, &root.join("a/two"))?;
     assert_eq!(files.list(&root.join("a"))?, ["one", "two"]);
     assert!(files.list(root)?.contains(&"a".to_owned()));
     assert_eq!(files.list(&root.join("nowhere"))?, Vec::<String>::new());
     files.settle(&root.join("a"))?;
-    files.remove(&one)?;
+    files.remove(one)?;
     assert_eq!(files.list(&root.join("a"))?, ["two"]);
     Ok(())
 }

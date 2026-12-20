@@ -6,7 +6,7 @@ use sift_core::num::{at, thin};
 use sift_core::text::Converted;
 use sift_core::words::folded;
 use sift_store::failure::Failure;
-use sift_store::manifest::{Segment, lex_name, text_name};
+use sift_store::manifest::{Conversion, Segment, lex_name, text_name};
 
 use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
@@ -27,6 +27,7 @@ pub struct Derived {
     pub converted: Converted,
     pub fields: Vec<FieldValue>,
     pub cuts: Vec<Cut>,
+    pub convert: Option<Conversion>,
 }
 
 pub(crate) const TEXT_SPOOLS: [&str; 4] = ["contents", "frame-index", "marks", "fields"];
@@ -38,11 +39,13 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<S
     let mut texts = TextWriter::begin(files.draft(&text)?, files.spools(&text, TEXT_SPOOLS), deadline)?;
     let (mut rows, mut contents) = (Vec::new(), Vec::with_capacity(drafts.len()));
     let mut hashes = Vec::with_capacity(drafts.len());
+    let mut converts = BTreeSet::new();
     for draft in drafts {
         let content = texts.count();
         texts.add(&draft.hash, &draft.converted, &draft.fields)?;
         hashes.push((draft.hash, content));
         contents.push(draft.fields);
+        converts.extend(draft.convert);
         let placed = |cut: Cut| Row { place: Place { content, ..cut.place }, key: cut.key, terms: cut.terms };
         rows.extend(draft.cuts.into_iter().map(placed));
     }
@@ -52,6 +55,7 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<S
         ordered.entry(hash.bytes(), *content)?;
     }
     let mut segment = Segment { id, rows: thin(rows.len()), rules: RULES, ..Segment::default() };
+    segment.converts = converts.into_iter().collect();
     segment.text = ordered.finish()?;
     files.promote(&text)?;
     let columns = column_sections(collection, &lex, &mut rows, &contents)?;

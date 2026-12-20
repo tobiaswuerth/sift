@@ -172,6 +172,7 @@ fn capped_store() -> Result<Kit, Box<dyn std::error::Error>> {
         every: Duration::from_secs(600),
         rooms: [2, 1, 1, 1, 1, 1],
         source: "tree".to_owned(),
+        converter: None,
     };
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(kit)

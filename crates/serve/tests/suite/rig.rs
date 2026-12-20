@@ -38,7 +38,13 @@ pub(crate) fn options() -> Options {
         runtime: None,
         device: WorkerDevice::Auto,
     };
-    Options { program, deadline: WORKER_DEADLINE, threads: WORKER_THREADS, starter: threaded() }
+    Options {
+        program,
+        converter: PathBuf::from("a-converter-that-does-not-exist"),
+        deadline: WORKER_DEADLINE,
+        threads: WORKER_THREADS,
+        starter: threaded(),
+    }
 }
 
 pub(crate) struct Rig {

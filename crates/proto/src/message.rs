@@ -2,6 +2,8 @@ use sift_core::hash::ContentHash;
 use sift_core::num::{far, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
 
+use crate::block::{Piece, read_blocks, write_blocks};
+
 pub const VERSION: u32 = 1;
 
 const KIND_HELLO: u8 = 1;
@@ -12,6 +14,8 @@ const KIND_RANK: u8 = 5;
 const KIND_SCORES: u8 = 6;
 const KIND_FAILED: u8 = 7;
 const KIND_BYE: u8 = 8;
+const KIND_CONVERT: u8 = 9;
+const KIND_BLOCKS: u8 = 10;
 
 const FLAG_CLEAR: u8 = 0;
 const FLAG_SET: u8 = 1;
@@ -45,6 +49,8 @@ pub enum Message {
     Rank { call: Ticket, pairs: Vec<Vec<u32>> },
     Scores { id: u64, values: Vec<f32> },
     Failed { id: u64, reason: String },
+    Convert { call: Ticket, name: String, bytes: Vec<u8> },
+    Blocks { id: u64, blocks: Vec<Piece> },
     Bye,
 }
 
@@ -58,15 +64,7 @@ impl Message {
                 writer.number(u64::from(*version));
                 writer.text(token);
             }
-            Self::Ready(model) => {
-                writer.byte(KIND_READY);
-                writer.raw(model.front.bytes());
-                writer.raw(model.weights.bytes());
-                writer.number(u64::from(model.width));
-                writer.number(u64::from(model.most_tokens));
-                writer.byte(if model.ranks { FLAG_SET } else { FLAG_CLEAR });
-                writer.text(&model.device);
-            }
+            Self::Ready(model) => write_ready(&mut writer, model),
             Self::Encode { call, rows } => write_call(&mut writer, KIND_ENCODE, *call, rows),
             Self::Vectors { id, width, values } => {
                 writer.byte(KIND_VECTORS);
@@ -85,6 +83,12 @@ impl Message {
                 writer.number(*id);
                 writer.text(reason);
             }
+            Self::Convert { call, name, bytes } => write_convert(&mut writer, *call, name, bytes),
+            Self::Blocks { id, blocks } => {
+                writer.byte(KIND_BLOCKS);
+                writer.number(*id);
+                write_blocks(&mut writer, blocks);
+            }
             Self::Bye => writer.byte(KIND_BYE),
         }
         writer.finish()
@@ -92,35 +96,81 @@ impl Message {
 
     pub fn decode(bytes: &[u8]) -> Result<Self, Damaged> {
         let mut reader = Reader::new(bytes);
-        let message = match reader.byte()? {
-            KIND_HELLO => Self::Hello { version: reader.small()?, token: reader.text()?.to_owned() },
-            KIND_READY => Self::Ready(Model {
-                front: hash(&mut reader)?,
-                weights: hash(&mut reader)?,
-                width: reader.small()?,
-                most_tokens: reader.small()?,
-                ranks: flag(&mut reader)?,
-                device: reader.text()?.to_owned(),
-            }),
-            KIND_ENCODE => Self::Encode { call: call(&mut reader)?, rows: rows(&mut reader)? },
-            KIND_VECTORS => {
-                Self::Vectors { id: reader.number()?, width: reader.small()?, values: values(&mut reader)? }
-            }
-            KIND_RANK => Self::Rank { call: call(&mut reader)?, pairs: rows(&mut reader)? },
-            KIND_SCORES => Self::Scores { id: reader.number()?, values: values(&mut reader)? },
-            KIND_FAILED => Self::Failed { id: reader.number()?, reason: reader.text()?.to_owned() },
-            KIND_BYE => Self::Bye,
-            _ => return Err(Damaged),
-        };
+        let message = read_message(&mut reader)?;
         if reader.is_empty() { Ok(message) } else { Err(Damaged) }
     }
 }
 
-fn write_call(writer: &mut Writer, kind: u8, call: Ticket, rows: &[Vec<u32>]) {
-    writer.byte(kind);
+fn write_ready(writer: &mut Writer, model: &Model) {
+    writer.byte(KIND_READY);
+    writer.raw(model.front.bytes());
+    writer.raw(model.weights.bytes());
+    writer.number(u64::from(model.width));
+    writer.number(u64::from(model.most_tokens));
+    writer.byte(if model.ranks { FLAG_SET } else { FLAG_CLEAR });
+    writer.text(&model.device);
+}
+
+fn write_convert(writer: &mut Writer, call: Ticket, name: &str, bytes: &[u8]) {
+    writer.byte(KIND_CONVERT);
+    write_ticket(writer, call);
+    writer.text(name);
+    writer.bytes(bytes);
+}
+
+fn read_message(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
+    match reader.byte()? {
+        kind @ KIND_HELLO..=KIND_FAILED => read_model(reader, kind),
+        kind @ KIND_CONVERT..=KIND_BLOCKS => read_converted(reader, kind),
+        KIND_BYE => Ok(Message::Bye),
+        _ => Err(Damaged),
+    }
+}
+
+fn read_model(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
+    match kind {
+        KIND_HELLO => Ok(Message::Hello { version: reader.small()?, token: reader.text()?.to_owned() }),
+        KIND_READY => read_ready(reader),
+        KIND_ENCODE => Ok(Message::Encode { call: call(reader)?, rows: rows(reader)? }),
+        KIND_VECTORS => Ok(Message::Vectors { id: reader.number()?, width: reader.small()?, values: values(reader)? }),
+        KIND_RANK => Ok(Message::Rank { call: call(reader)?, pairs: rows(reader)? }),
+        KIND_SCORES => Ok(Message::Scores { id: reader.number()?, values: values(reader)? }),
+        _ => Ok(Message::Failed { id: reader.number()?, reason: reader.text()?.to_owned() }),
+    }
+}
+
+fn read_converted(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
+    match kind {
+        KIND_CONVERT => Ok(Message::Convert {
+            call: call(reader)?,
+            name: reader.text()?.to_owned(),
+            bytes: reader.bytes()?.to_vec(),
+        }),
+        _ => Ok(Message::Blocks { id: reader.number()?, blocks: read_blocks(reader)? }),
+    }
+}
+
+fn read_ready(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
+    let model = Model {
+        front: hash(reader)?,
+        weights: hash(reader)?,
+        width: reader.small()?,
+        most_tokens: reader.small()?,
+        ranks: flag(reader)?,
+        device: reader.text()?.to_owned(),
+    };
+    Ok(Message::Ready(model))
+}
+
+fn write_ticket(writer: &mut Writer, call: Ticket) {
     writer.number(call.id);
     writer.byte(if call.urgent { FLAG_SET } else { FLAG_CLEAR });
     writer.number(u64::from(call.budget_ms));
+}
+
+fn write_call(writer: &mut Writer, kind: u8, call: Ticket, rows: &[Vec<u32>]) {
+    writer.byte(kind);
+    write_ticket(writer, call);
     writer.number(wide(rows.len()));
     for row in rows {
         writer.number(wide(row.len()));

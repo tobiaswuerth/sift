@@ -7,7 +7,7 @@ use sift_core::rows::{Ranks, RowSet};
 use sift_store::container::{Imprint, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::manifest::{Attached, Segment, lex_name, text_name, vector_name};
+use sift_store::manifest::{Attached, Conversion, Segment, lex_name, text_name, vector_name};
 
 use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
@@ -121,8 +121,9 @@ pub fn merged(collection: &Collection, parts: &[&Part], target: Target) -> Resul
             && part.vectors.iter().all(|held| Some(held.width()) == width)
     });
     let rules = parts.first().map_or(0, |part| part.rules);
+    let converts: Vec<Conversion> = parts.first().map_or_else(Vec::new, |part| part.converts.clone());
     let (text, lex) = (texts.imprint, words.imprint);
-    let mut segment = Segment { id: target.segment, rows, text, lex, rules, ..Segment::default() };
+    let mut segment = Segment { id: target.segment, rows, text, lex, rules, converts, ..Segment::default() };
     if let Some(width) = width.filter(|_| whole && rows > 0) {
         let name = vector_name(target.segment, target.vectors);
         let imprint = merge.vectors(&name, Extent { first: 0, rows, width })?;

@@ -1,0 +1,31 @@
+crate use crate :: converters :: { CONVERT_DEADLINE , CONVERT_IDLE , Converters , MEMORY_CAP , Opener }
+crate use crate :: fault :: ConvertFault
+crate use crate :: layout :: converted
+crate use crate :: role :: { Converter , ConverterKind }
+crate use crate :: worker :: Process
+crate use crate :: { kind :: kind , serve :: serve }
+crate::converters::CONVERT_DEADLINE const Duration
+crate::converters::CONVERT_IDLE const Duration
+crate::converters::Converters struct
+crate::converters::Converters::new fn new (open : Opener , clock : Arc < dyn Clock > , idle : Duration) -> Arc < Self >
+crate::converters::Converters::rest fn rest (& self)
+crate::converters::Converters::spawned fn spawned (program : & Path , clock : Arc < dyn Clock > , patience : Duration) -> Arc < Self >
+crate::converters::MEMORY_CAP const u64
+crate::converters::Opener type = Arc < dyn Fn () -> Result < Arc < dyn Converter > , ConvertFault > + Send + Sync >
+crate::fault::ConvertFault enum {Unreachable (String), Ended (String), Refused (String), Late (Duration)}
+crate::fault::ConvertFault::ends_worker const fn ends_worker (& self) -> bool
+crate::kind::kind fn kind (name : & str) -> Option < ConverterKind >
+crate::layout::converted fn converted (blocks : & [Piece]) -> Converted
+crate::role::Converter trait : Send + Sync
+crate::role::Converter::broken fn broken (& self) -> Option < ConvertFault >
+crate::role::Converter::convert fn convert (& self , name : & str , bytes : Vec < u8 >) -> Result < Vec < Piece > , ConvertFault >
+crate::role::Converter::kind fn kind (& self , name : & str) -> Option < ConverterKind >
+crate::role::ConverterKind struct
+crate::role::ConverterKind.name field String
+crate::role::ConverterKind.version field u64
+crate::serve::serve fn serve (from : & mut dyn Read , to : & mut dyn Write) -> io :: Result < () >
+crate::worker::Process struct
+crate::worker::Process::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration ,) -> Result < Self , ConvertFault >
+crate::worker::Process::paired_with fn paired_with (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration , spawn : Spawn < '_ > ,) -> Result < Self , ConvertFault >
+crate::worker::Process::start fn start (program : & Path , patience : Duration , cap : Option < u64 >) -> Result < Self , ConvertFault >
+crate::worker::Process::started_with fn started_with (program : & Path , patience : Duration , cap : Option < u64 > , spawn : Spawn < '_ > ,) -> Result < Self , ConvertFault >
