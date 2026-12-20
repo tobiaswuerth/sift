@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 
 use sift_core::rows::RowSet;
 use sift_core::score::rarity;
-use sift_index::best::{Found, Wanted, best};
+use sift_index::best::{Found, Seeking, Wanted, best, best_read};
 use sift_index::lex::Row;
 use sift_index::rows::Place;
-use sift_index::words::Words;
+use sift_index::words::{Survey, Words};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_testkit::reference::exhaustive;
@@ -114,5 +114,42 @@ fn hits_past_the_end_of_a_damaged_index_are_passed_over() -> Tested {
     let found = best(&wanted, &RowSet::empty(2), 10, &mut || false);
     assert_eq!(found.found.iter().map(|held| held.row).collect::<Vec<_>>(), [0]);
     assert!(found.whole);
+    Ok(())
+}
+
+fn ranged(words: &Words, rows: u32, io: Io<'_>, terms: &[&str], survey: &Survey) -> Result<Vec<Wanted>, Failure> {
+    let mut wanted = Vec::new();
+    for term in terms {
+        if let Some(list) = words.bounds(io, term, survey)? {
+            wanted.push(Wanted { list, rarity: rarity(u64::from(rows), u64::from(words.held(io, term)?)) });
+        }
+    }
+    Ok(wanted)
+}
+
+#[test]
+fn the_best_rows_read_by_range_equal_scoring_every_row() -> Tested {
+    let rig = Rig::new();
+    let io = rig.io();
+    let mut seeded = Seeded::new(9);
+    for round in 0..12 {
+        let rows = u32::try_from(1 + seeded.below(700))?;
+        let path = format!("ranged-{round}.lex");
+        rig.lexed(&path, corpus(&mut seeded, rows))?;
+        let (_, words) = rig.opened(&path)?;
+        let mut barred = RowSet::empty(rows);
+        for _ in 0..seeded.below(40) {
+            barred.insert(u32::try_from(seeded.below(u64::from(rows)))?);
+        }
+        for most in [0, 1, 3, 10, 1000] {
+            let terms: Vec<&str> = (0..=seeded.below(3)).map(|_| seeded.word()).collect();
+            let full = wanted(&words, rows, io, &terms)?;
+            let survey = Survey::default();
+            let ranged = ranged(&words, rows, io, &terms, &survey)?;
+            let found = best_read(&Seeking { io, survey: &survey }, &ranged, &barred, most, &mut || false)?;
+            assert!(found.whole);
+            assert_eq!(pairs(&found.found), pairs(&exhaustive(&full, &barred, most)), "round {round}, most {most}");
+        }
+    }
     Ok(())
 }

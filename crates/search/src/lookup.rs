@@ -3,6 +3,7 @@ use sift_core::num::far;
 use sift_core::query::{Query, parsed};
 use sift_core::time::Deadline;
 use sift_index::collection::retried;
+use sift_index::words::Surveyed;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
@@ -21,6 +22,12 @@ use crate::unheld::unheld;
 struct Attempt {
     answer: Answer,
     wounds: Vec<Failure>,
+    survey: Surveyed,
+}
+
+pub struct Counted {
+    pub answer: Answer,
+    pub counts: Surveyed,
 }
 
 pub fn search(
@@ -30,12 +37,32 @@ pub fn search(
     deadline: Deadline,
     learned: &Learned,
 ) -> Result<Answer, Refusal> {
+    search_counted(pool, scopes, request, deadline, learned).map(|counted| counted.answer)
+}
+
+pub fn search_counted(
+    pool: &Pool,
+    scopes: &[Scope],
+    request: &Request,
+    deadline: Deadline,
+    learned: &Learned,
+) -> Result<Counted, Refusal> {
+    tried(pool, scopes, request, deadline, learned)
+        .map(|attempt| Counted { answer: attempt.answer, counts: attempt.survey })
+}
+fn tried(
+    pool: &Pool,
+    scopes: &[Scope],
+    request: &Request,
+    deadline: Deadline,
+    learned: &Learned,
+) -> Result<Attempt, Refusal> {
     let blamed = Blamed { scopes, deadline };
     let wounds = |attempt: &Result<Attempt, Refusal>| {
         attempt.as_ref().map_or_else(|_| refused(attempt), |attempt| attempt.wounds.clone())
     };
     let attempt = || attempted(pool, scopes, request, deadline, learned);
-    retried(attempt, |made| blamed.forsaken(&wounds(made))).map(|attempt| attempt.answer)
+    retried(attempt, |made| blamed.forsaken(&wounds(made)))
 }
 
 fn attempted(
@@ -82,8 +109,9 @@ fn attempted(
         Timed { step: "rank", took: ranked_at.since(gathered_at) },
         Timed { step: "assemble", took: clock.now().since(ranked_at) },
     ];
+    let survey = asked.survey.surveyed();
     answer.steps = steps.into_iter().collect();
-    Ok(Attempt { answer, wounds: asked.wounded() })
+    Ok(Attempt { answer, wounds: asked.wounded(), survey })
 }
 
 fn restricted(scopes: &[Scope], restriction: Option<&Filter>, deadline: Deadline) -> Result<Vec<String>, Refusal> {

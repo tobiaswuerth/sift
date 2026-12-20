@@ -17,4 +17,4 @@ mod assemble;
 mod lookup;
 
 pub use crate::answer::LATE;
-pub use crate::lookup::search;
+pub use crate::lookup::{Counted, search, search_counted};

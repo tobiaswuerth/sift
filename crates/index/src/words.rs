@@ -1,15 +1,61 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use sift_core::num::wide;
+use sift_core::num::{thin, wide};
+use sift_core::rows::RowSet;
 use sift_core::wire::{Damaged, Reader};
 use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::rows::RANGE;
-use crate::terms::{BlockHead, Term, heads, walk};
+use crate::terms::{BlockHead, Term, heads, walk as term_walk};
+
+#[derive(Default)]
+pub struct Survey {
+    postings: AtomicU64,
+    scored: AtomicU64,
+    bytes: AtomicU64,
+    ranges: AtomicU64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Surveyed {
+    pub postings: u64,
+    pub scored: u64,
+    pub bytes: u64,
+    pub ranges: u64,
+}
+
+impl Survey {
+    pub fn add_postings(&self, count: u64) {
+        self.postings.fetch_add(count, Ordering::SeqCst);
+    }
+
+    pub fn note_score(&self, count: u64) {
+        self.scored.fetch_add(count, Ordering::SeqCst);
+    }
+
+    pub fn add_bytes(&self, count: u64) {
+        self.bytes.fetch_add(count, Ordering::SeqCst);
+    }
+
+    pub fn add_ranges(&self, count: u64) {
+        self.ranges.fetch_add(count, Ordering::SeqCst);
+    }
+
+    #[must_use]
+    pub fn surveyed(&self) -> Surveyed {
+        Surveyed {
+            postings: self.postings.load(Ordering::SeqCst),
+            scored: self.scored.load(Ordering::SeqCst),
+            bytes: self.bytes.load(Ordering::SeqCst),
+            ranges: self.ranges.load(Ordering::SeqCst),
+        }
+    }
+}
 
 pub struct RangeHead {
     pub range: u32,
@@ -17,10 +63,33 @@ pub struct RangeHead {
     pub span: Range<usize>,
 }
 
+pub struct HitsAt {
+    container: Arc<Container>,
+    hits: Range<u64>,
+}
+
+impl HitsAt {
+    fn range(&self, io: Io<'_>, head: &RangeHead, survey: &Survey) -> Result<Vec<InRange>, Failure> {
+        let base = self.hits.start;
+        let start = base.saturating_add(wide(head.span.start));
+        let end = base.saturating_add(wide(head.span.end));
+        let bytes = self.container.read(io, "hits", start..end)?;
+        survey.add_bytes(wide(bytes.len()));
+        survey.add_postings(wide(bytes.len() / 2));
+        let pairs = bytes.as_chunks::<2>().0;
+        let shown = pairs.iter().map(|&[_, impact]| impact).max();
+        if shown != Some(head.most) {
+            return Err(self.container.damaged());
+        }
+        Ok(pairs.iter().map(|&[offset, impact]| InRange { offset, impact }).collect())
+    }
+}
+
 pub struct List {
     pub held: u32,
     pub heads: Vec<RangeHead>,
     pub bytes: Vec<u8>,
+    pub origin: Option<HitsAt>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +108,21 @@ impl List {
     pub fn hits(&self, head: &RangeHead) -> impl Iterator<Item = InRange> + '_ {
         let bytes = self.bytes.get(head.span.clone()).unwrap_or_default();
         bytes.as_chunks::<2>().0.iter().map(|&[offset, impact]| InRange { offset, impact })
+    }
+
+    pub fn range(&self, io: Io<'_>, head: &RangeHead, survey: &Survey) -> Result<Vec<InRange>, Failure> {
+        self.origin.as_ref().map_or_else(|| Ok(self.hits(head).collect()), |origin| origin.range(io, head, survey))
+    }
+
+    pub fn live(&self, io: Io<'_>, dead: &RowSet, survey: &Survey) -> Result<u32, Failure> {
+        let mut live = 0_u32;
+        for head in &self.heads {
+            let start = head.range.saturating_mul(RANGE);
+            let alive = |hit: &InRange| !dead.contains(start.saturating_add(u32::from(hit.offset)));
+            let hits = self.range(io, head, survey)?;
+            live = live.saturating_add(thin(hits.iter().filter(|hit| alive(hit)).count()));
+        }
+        Ok(live)
     }
 
     pub fn rows(&self) -> impl Iterator<Item = u32> + '_ {
@@ -74,23 +158,37 @@ impl Words {
     }
 
     pub fn held(&self, io: Io<'_>, term: &str) -> Result<u32, Failure> {
-        Ok(self.found(io, term)?.map_or(0, |term| term.held))
+        Ok(found(self, io, term)?.map_or(0, |term| term.held))
     }
 
     pub fn list(&self, io: Io<'_>, term: &str) -> Result<Option<List>, Failure> {
-        self.found(io, term)?.map(|found| self.listed(io, &found)).transpose()
+        found(self, io, term)?.map(|found| read_list(self, io, &found, None)).transpose()
+    }
+
+    pub fn list_counted(&self, io: Io<'_>, term: &str, survey: &Survey) -> Result<Option<List>, Failure> {
+        found(self, io, term)?.map(|found| read_list(self, io, &found, Some(survey))).transpose()
     }
 
     pub fn listed(&self, io: Io<'_>, term: &Term) -> Result<List, Failure> {
-        let heads = self.container.read(io, "heads", term.heads.clone())?;
-        let hits = self.container.read(io, "hits", term.hits.clone())?;
-        decoded(&heads, hits, term.held).map_err(|Damaged| self.container.damaged())
+        read_list(self, io, term, None)
+    }
+
+    pub fn listed_counted(&self, io: Io<'_>, term: &Term, survey: &Survey) -> Result<List, Failure> {
+        read_list(self, io, term, Some(survey))
+    }
+
+    pub fn bounds(&self, io: Io<'_>, term: &str, survey: &Survey) -> Result<Option<List>, Failure> {
+        let Some(found) = found(self, io, term)? else { return Ok(None) };
+        let heads = self.container.read(io, "heads", found.heads.clone())?;
+        survey.add_bytes(wide(heads.len()));
+        let list = bounded(&heads, &found, Arc::clone(&self.container)).map_err(|Damaged| self.container.damaged())?;
+        Ok(Some(list))
     }
 
     pub fn starting(&self, io: Io<'_>, prefix: &str, visit: &mut dyn FnMut(&Term) -> bool) -> Result<(), Failure> {
         let mut going = true;
         for number in enclosing(&self.blocks, prefix).unwrap_or(0)..self.blocks.len() {
-            self.walk(io, number, &mut |term| {
+            walk(self, io, number, &mut |term| {
                 going = term.text.as_str() < prefix || (term.text.starts_with(prefix) && visit(term));
                 going
             })?;
@@ -105,7 +203,7 @@ impl Words {
         let middle = enclosing(&self.blocks, word).unwrap_or(0);
         let mut terms = Vec::new();
         for number in middle.saturating_sub(1)..middle.saturating_add(2).min(self.blocks.len()) {
-            terms.extend(self.block(io, number)?);
+            terms.extend(block(self, io, number)?);
         }
         let place = terms.partition_point(|term| term.text.as_str() < word);
         let around = place.saturating_sub(reach)..place.saturating_add(reach).min(terms.len());
@@ -116,33 +214,33 @@ impl Words {
     pub const fn terms(&self) -> Terms<'_> {
         Terms { words: self, next: 0, queue: VecDeque::new() }
     }
+}
 
-    fn found(&self, io: Io<'_>, text: &str) -> Result<Option<Term>, Failure> {
-        let Some(number) = enclosing(&self.blocks, text) else { return Ok(None) };
-        let mut found = None;
-        self.walk(io, number, &mut |term| {
-            found = (term.text == text).then(|| term.clone());
-            term.text.as_str() < text
-        })?;
-        Ok(found)
-    }
+fn found(words: &Words, io: Io<'_>, text: &str) -> Result<Option<Term>, Failure> {
+    let Some(number) = enclosing(&words.blocks, text) else { return Ok(None) };
+    let mut found = None;
+    walk(words, io, number, &mut |term| {
+        found = (term.text == text).then(|| term.clone());
+        term.text.as_str() < text
+    })?;
+    Ok(found)
+}
 
-    fn walk(&self, io: Io<'_>, number: usize, visit: &mut dyn FnMut(&Term) -> bool) -> Result<(), Failure> {
-        let Some(block) = self.blocks.get(number) else { return Ok(()) };
-        let end =
-            self.blocks.get(number.saturating_add(1)).map_or_else(|| self.container.length("terms"), |next| next.start);
-        let bytes = self.container.read(io, "terms", block.start..end)?;
-        walk(&bytes, block, visit).map_err(|Damaged| self.container.damaged())
-    }
+fn walk(words: &Words, io: Io<'_>, number: usize, visit: &mut dyn FnMut(&Term) -> bool) -> Result<(), Failure> {
+    let Some(block) = words.blocks.get(number) else { return Ok(()) };
+    let end =
+        words.blocks.get(number.saturating_add(1)).map_or_else(|| words.container.length("terms"), |next| next.start);
+    let bytes = words.container.read(io, "terms", block.start..end)?;
+    term_walk(&bytes, block, visit).map_err(|Damaged| words.container.damaged())
+}
 
-    fn block(&self, io: Io<'_>, number: usize) -> Result<VecDeque<Term>, Failure> {
-        let mut terms = VecDeque::new();
-        self.walk(io, number, &mut |term| {
-            terms.push_back(term.clone());
-            true
-        })?;
-        Ok(terms)
-    }
+fn block(words: &Words, io: Io<'_>, number: usize) -> Result<VecDeque<Term>, Failure> {
+    let mut terms = VecDeque::new();
+    walk(words, io, number, &mut |term| {
+        terms.push_back(term.clone());
+        true
+    })?;
+    Ok(terms)
 }
 
 pub struct Terms<'a> {
@@ -154,7 +252,7 @@ pub struct Terms<'a> {
 impl Terms<'_> {
     pub fn peek(&mut self, io: Io<'_>) -> Result<Option<&Term>, Failure> {
         while self.queue.is_empty() && self.next < self.words.blocks.len() {
-            self.queue = self.words.block(io, self.next)?;
+            self.queue = block(self.words, io, self.next)?;
             self.next = self.next.saturating_add(1);
         }
         Ok(self.queue.front())
@@ -165,13 +263,57 @@ impl Terms<'_> {
     }
 }
 
+fn read_list(words: &Words, io: Io<'_>, term: &Term, survey: Option<&Survey>) -> Result<List, Failure> {
+    let heads = words.container.read(io, "heads", term.heads.clone())?;
+    let hits = words.container.read(io, "hits", term.hits.clone())?;
+    if let Some(survey) = survey {
+        survey.add_bytes(wide(heads.len().saturating_add(hits.len())));
+        survey.add_postings(wide(hits.len() / 2));
+    }
+    decoded(&heads, hits, term.held).map_err(|Damaged| words.container.damaged())
+}
+
+fn bounded(heads: &[u8], term: &Term, container: Arc<Container>) -> Result<List, Damaged> {
+    let ParsedHeads { heads: range_heads, length: total } = decoded_heads(heads)?;
+    let length = wide(total);
+    let held = wide(total / 2);
+    let whole = length == term.hits.end.saturating_sub(term.hits.start) && held == u64::from(term.held);
+    if !whole {
+        return Err(Damaged);
+    }
+    let origin = HitsAt { container, hits: term.hits.clone() };
+    Ok(List { held: term.held, heads: range_heads, bytes: Vec::new(), origin: Some(origin) })
+}
+
 fn decoded(heads: &[u8], hits: Vec<u8>, held: u32) -> Result<List, Damaged> {
+    let ParsedHeads { heads: range_heads, length: total } = decoded_heads(heads)?;
+    let whole = total == hits.len() && wide(total / 2) == u64::from(held);
+    if !whole {
+        return Err(Damaged);
+    }
+    let sound = range_heads.iter().all(|head| {
+        let shown =
+            hits.get(head.span.clone()).unwrap_or_default().as_chunks::<2>().0.iter().map(|&[_, impact]| impact).max();
+        shown == Some(head.most)
+    });
+    if !sound {
+        return Err(Damaged);
+    }
+    Ok(List { held, heads: range_heads, bytes: hits, origin: None })
+}
+
+struct ParsedHeads {
+    heads: Vec<RangeHead>,
+    length: usize,
+}
+
+fn decoded_heads(heads: &[u8]) -> Result<ParsedHeads, Damaged> {
     let mut reader = Reader::new(heads);
-    let mut list = List { held, heads: Vec::new(), bytes: hits };
+    let mut found: Vec<RangeHead> = Vec::new();
     let (mut range, mut start) = (0_u32, 0_usize);
     while !reader.is_empty() {
         let step = reader.small()?;
-        if step == 0 && !list.heads.is_empty() {
+        if step == 0 && !found.is_empty() {
             return Err(Damaged);
         }
         range = range.checked_add(step).ok_or(Damaged)?;
@@ -179,14 +321,8 @@ fn decoded(heads: &[u8], hits: Vec<u8>, held: u32) -> Result<List, Damaged> {
             usize::from(reader.byte()?).checked_add(1).and_then(|count| count.checked_mul(2)).ok_or(Damaged)?;
         let end = start.checked_add(length).ok_or(Damaged)?;
         let most = reader.byte()?;
-        let pair = list.bytes.get(start..end).ok_or(Damaged)?;
-        let shown = pair.as_chunks::<2>().0.iter().map(|&[_, impact]| impact).max();
-        if shown != Some(most) {
-            return Err(Damaged);
-        }
-        list.heads.push(RangeHead { range, most, span: start..end });
+        found.push(RangeHead { range, most, span: start..end });
         start = end;
     }
-    let whole = start == list.bytes.len() && wide(start / 2) == u64::from(held);
-    if whole { Ok(list) } else { Err(Damaged) }
+    Ok(ParsedHeads { heads: found, length: start })
 }

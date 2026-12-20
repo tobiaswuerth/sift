@@ -12,7 +12,7 @@ pub const EXCUSED: &[Excused] = &[
     Excused {
         package: "crates/index",
         key: "src/words.rs Terms::peek",
-        hash: "f311eb60ce21670e1582c30989f4ed4f",
+        hash: "2d88fa3b4fcd5af93c1c3345ebab86d8",
         mutant: "replace < with <= in Terms<'_>::peek",
         reason: "at the last block the mutant asks for one block more, which holds no term, and the walk ends at the same place",
     },
