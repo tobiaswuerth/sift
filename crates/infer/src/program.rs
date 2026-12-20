@@ -1,9 +1,10 @@
 use std::error::Error;
-use std::path::PathBuf;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use clap::Parser;
+use clap::{Args, Parser, Subcommand};
 use sift_core::time::{Clock, Deadline};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{listen, serve};
@@ -16,19 +17,60 @@ const CALL_PATIENCE: Duration = Duration::from_mins(10);
 #[derive(Parser)]
 #[command(name = "sift-model", version, about = "Runs one model for sift: token ids in, vectors or scores out")]
 pub(crate) struct WorkerArguments {
+    #[command(subcommand)]
+    pub(crate) command: Option<PackCommand>,
     #[arg(long, help = "The folder holding the model: config.json, tokenizer.json, model.safetensors")]
-    pub(crate) package: PathBuf,
+    pub(crate) package: Option<PathBuf>,
     #[arg(long, default_value = "", help = "The token a caller must present")]
     pub(crate) token: String,
     #[arg(long, help = "Answer other machines on this address (host:port) instead of the caller that started it")]
     pub(crate) listen: Option<String>,
 }
 
-pub(crate) fn run(arguments: &WorkerArguments) -> Result<(), Box<dyn Error>> {
+#[derive(Subcommand)]
+pub(crate) enum PackCommand {
+    #[command(about = "Pack a published model folder into a package")]
+    Pack(PackArguments),
+}
+
+#[derive(Args)]
+pub(crate) struct PackArguments {
+    #[arg(long, help = "The published model folder: config.json, tokenizer.json, model.safetensors")]
+    pub(crate) from: PathBuf,
+    #[arg(long, help = "The folder to write the package under its hash into")]
+    pub(crate) to: PathBuf,
+    #[arg(long, help = "The number of dimensions the package keeps")]
+    pub(crate) width: u32,
+}
+
+pub(crate) fn run(arguments: &WorkerArguments, library: Option<&Path>) -> Result<(), Box<dyn Error>> {
+    match &arguments.command {
+        Some(PackCommand::Pack(pack)) => pack_model(pack, library),
+        None => worker(arguments),
+    }
+}
+
+fn pack_model(pack: &PackArguments, library: Option<&Path>) -> Result<(), Box<dyn Error>> {
+    let Some(library) = library else {
+        let missing = "set ORT_DYLIB_PATH to the ONNX Runtime library to pack a model";
+        return Err(io::Error::new(io::ErrorKind::NotFound, missing).into());
+    };
+    let packed = sift_infer::pack::pack(&pack.from, &pack.to, pack.width, library)?;
+    let mut shown = io::stdout().lock();
+    writeln!(shown, "{}", packed.path.display())?;
+    writeln!(shown, "reference check: {}", packed.verdict)?;
+    Ok(())
+}
+
+fn worker(arguments: &WorkerArguments) -> Result<(), Box<dyn Error>> {
+    let Some(package) = &arguments.package else {
+        let missing = "give --package FOLDER to run a model or the pack subcommand";
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
+    };
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Disk::new(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
-    let package = Published::open(&files, &arguments.package, deadline)?;
+    let package = Published::open(&files, package, deadline)?;
     let weights = package.weighed(&files, deadline)?;
     let model = Loaded::load(&package)?;
     let described = Model {

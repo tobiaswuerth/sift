@@ -1,27 +1,31 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use ort::environment::Environment;
 use ort::ep::{CPU, CUDA, ExecutionProviderDispatch, TensorRT};
 use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
 use ort::value::TensorRef;
 
+use sift_core::held::locked;
 use sift_core::num::at;
 use sift_model::package::{Device as PackageDevice, Package};
 
+use crate::session::padding::padded;
 use crate::session::scanning::{contexts, engines_folder};
 use crate::session::vectors::cosine;
 
+mod bare;
+mod padding;
 mod scanning;
 mod vectors;
 mod wording;
 
+pub(crate) use bare::bare;
+
 const ENVIRONMENT: &str = "sift";
 const TOKEN_INPUT: &str = "input_ids";
 const MASK_INPUT: &str = "attention_mask";
-const PRESENT: i64 = 1;
-const ABSENT: i64 = 0;
-const PADDING: i64 = 0;
 const DEFAULT_THREADS: usize = 1;
 const RTX_FOLDER: &str = "rtx";
 const CONTEXT_FILE: &str = "context.onnx";
@@ -141,12 +145,30 @@ pub struct Runtime {
     threads: usize,
 }
 
+struct HeldRuntime {
+    library: PathBuf,
+    environment: Environment,
+}
+
+static HELD_RUNTIME: Mutex<Option<HeldRuntime>> = Mutex::new(None);
+
 impl Runtime {
     pub fn open(library: &Path) -> Result<Self, Breakdown> {
+        let mut held = locked(&HELD_RUNTIME);
+        if let Some(open) = held.as_ref() {
+            if open.library != library {
+                let placed = format!("a runtime library was already loaded from {}", open.library.display());
+                return Err(Breakdown::Library { path: library.to_owned(), cause: placed });
+            }
+            let environment = open.environment.clone();
+            return Ok(Self { environment, library: open.library.clone(), threads: DEFAULT_THREADS });
+        }
         let refused = |cause: String| Breakdown::Library { path: library.to_owned(), cause };
         let builder = ort::init_from(library).map_err(|error| refused(error.to_string()))?;
         let environment = builder.with_name(ENVIRONMENT).build().map_err(|error| failed(&error))?;
-        Ok(Self { environment, library: library.to_owned(), threads: DEFAULT_THREADS })
+        let kept = environment.clone();
+        *held = Some(HeldRuntime { library: library.to_owned(), environment });
+        Ok(Self { environment: kept, library: library.to_owned(), threads: DEFAULT_THREADS })
     }
 
     #[must_use]
@@ -283,16 +305,20 @@ fn recording(builder: SessionBuilder, context: &Path) -> Result<SessionBuilder, 
     builder.with_config_entry(CONTEXT_EMBED, CONTEXT_EXTERNAL).map_err(|error| failed(&error))
 }
 
-fn commit(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
+fn commit(package: &Package, plan: RoutePlan, builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
+    let mut session = built(package, plan, builder, graph)?;
+    session.verify(package)?;
+    Ok(session)
+}
+
+fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
     let inner = builder.commit_from_file(graph).map_err(|error| failed(&error))?;
-    let mut session = Session {
+    Ok(Session {
         inner,
         course: plan.course,
         output: package.formula().output.clone(),
         most: at(package.formula().most_tokens),
-    };
-    session.verify(package)?;
-    Ok(session)
+    })
 }
 
 pub struct Session {
@@ -302,34 +328,9 @@ pub struct Session {
     most: usize,
 }
 
-struct Padded {
-    ids: Vec<i64>,
-    mask: Vec<i64>,
-    shape: [usize; 2],
-}
-
 struct Produced {
     width: usize,
     values: Vec<f32>,
-}
-
-fn padded(rows: &[Vec<u32>], most: usize) -> Result<Padded, Breakdown> {
-    if rows.iter().any(Vec::is_empty) {
-        return Err(Breakdown::Empty);
-    }
-    if let Some(row) = rows.iter().find(|row| row.len() > most) {
-        return Err(Breakdown::Long { tokens: row.len(), most });
-    }
-    let longest = rows.iter().map(Vec::len).max().unwrap_or_default();
-    let mut padding = Padded { ids: Vec::new(), mask: Vec::new(), shape: [rows.len(), longest] };
-    for row in rows {
-        for column in 0..longest {
-            let id = row.get(column).map(|id| i64::from(*id));
-            padding.ids.push(id.unwrap_or(PADDING));
-            padding.mask.push(id.map_or(ABSENT, |_| PRESENT));
-        }
-    }
-    Ok(padding)
 }
 
 impl Session {
