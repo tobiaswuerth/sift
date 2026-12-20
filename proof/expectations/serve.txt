@@ -39,7 +39,7 @@ d576ab6f757b1bdf7448da725a336009 tests/suite/client.rs::with_no_engine_running_a
 babfb8b81ebcd645dc4a993a3b723539 tests/suite/door.rs::a_body_of_one_mib_is_read_and_one_byte_more_is_refused
 bce0dd41d8b849ec9f0a698a5d5be190 tests/suite/door.rs::a_call_that_panics_is_answered_500_and_the_door_goes_on
 f5682317397afe14aeab6f75485b3b57 tests/suite/door.rs::a_call_the_engine_refuses_is_answered_400_with_its_message
-0af59772f411b441873952790b25b635 tests/suite/door.rs::a_call_the_home_cannot_serve_is_answered_500_with_the_reason
+5bd478b63ba66ad70d15f1e86a38a21b tests/suite/door.rs::a_call_the_home_cannot_serve_is_answered_500_with_the_reason
 bf121562ba195abcc8d13b12122a0490 tests/suite/door.rs::a_caller_that_stalls_its_head_or_its_body_is_cut_off
 bba8684d26fbcf20549e1b6c83aa03fa tests/suite/door.rs::a_closed_host_stops_answering_and_the_home_can_be_opened_again
 fa34d560adc13dd40beabf3f8788aa47 tests/suite/door.rs::a_door_file_that_names_another_door_survives_the_host
@@ -149,7 +149,7 @@ b3b8a2f07b748201380fd9c8109f1177 tests/suite/replies.rs::assert_round
 b599940ebb0e9854df82e7710d5c0648 tests/suite/replies.rs::lines
 d69cd4bf9371c576773070ddcf0a9639 tests/suite/replies.rs::skipped
 92bb2b5b12d6ad4c7fc915ebdd63b0f4 tests/suite/replies.rs::stages
-fffc50848d0279118b3d83b3dacbb77f tests/suite/replies.rs::status
+f5f978f8302f479bcbaf04ea55eac1b2 tests/suite/replies.rs::status
 f66749bd976afc8fd6704d4272b917d2 tests/suite/replies.rs::synced
 84c8468db205e323a4f41fa2409a4de0 tests/suite/rig.rs::Engines::new
 8e9dbc8b911af7581520dc8e0bc14a22 tests/suite/rig.rs::Engines::started

@@ -14,7 +14,7 @@ use sift_store::lock::Lock;
 use crate::config::{Config, Origin, WorkerAt};
 use crate::far::Distant;
 use crate::fault::Fault;
-use crate::home::Home;
+use crate::home::{Home, Standing, stored_source};
 use crate::model::{MODEL_LOADING, ModelSlot, Start};
 use crate::reply::Described;
 use crate::starter::Starter;
@@ -51,6 +51,7 @@ impl Scoped {
 
 pub(crate) struct Setup {
     pub(crate) config: Config,
+    pub(crate) fault: Option<String>,
     pub(crate) local: BTreeMap<String, Result<Arc<Local>, Fault>>,
     pub(crate) encoders: Option<Arc<ModelSlot<dyn Encoder>>>,
     pub(crate) rankers: Option<Arc<ModelSlot<dyn Ranker>>>,
@@ -80,9 +81,10 @@ impl Setup {
         home: &Home,
         program: &Program,
         starter: &Starter,
-        config: Config,
+        opened: Standing,
         before: Option<&Self>,
     ) -> Self {
+        let Standing { config, fault } = opened;
         let mut local = BTreeMap::new();
         for (name, _) in config.collections.iter().filter(|(_, origin)| origin.folder().is_some()) {
             let kept = before.and_then(|before| before.local.get(name)).filter(|held| held.is_ok());
@@ -127,7 +129,21 @@ impl Setup {
                 |worker| Arc::new(worker),
             ),
         };
-        Self { config, local, encoders, rankers, tried: home.clock.now() }
+        Self { config, fault, local, encoders, rankers, tried: home.clock.now() }
+    }
+
+    pub(crate) fn sound(&self) -> Result<(), Fault> {
+        self.fault.as_ref().map_or(Ok(()), |fault| Err(Fault::Failed(fault.clone())))
+    }
+
+    pub(crate) fn held(&self, home: &Home) -> Result<Vec<Described>, Fault> {
+        let mut held = Vec::new();
+        for name in home.stores()? {
+            if !self.config.collections.contains_key(&name) {
+                held.push(held_store(home, &name)?);
+            }
+        }
+        Ok(held)
     }
 
     pub(crate) fn learned(&self, scopes: &[Scope]) -> Learned {
@@ -202,4 +218,16 @@ fn open(home: &Home, store: &Path) -> Result<Local, Fault> {
     let lock = Lock::hold(store)?;
     let collection = Collection::open(Arc::clone(&home.files), Arc::clone(&home.clock), store)?;
     Ok(Local { collection: Arc::new(collection), _lock: lock })
+}
+
+fn held_store(home: &Home, name: &str) -> Result<Described, Fault> {
+    let source = stored_source(home, name)?.unwrap_or_default();
+    let again = if source.is_empty() {
+        format!("add it again under its name and source with `sift add {name} FOLDER`")
+    } else {
+        format!("add it again under its name and source with `sift add {name} {source}`")
+    };
+    let folder = home.store(name);
+    let fault = format!("held, named by no collection: {again}, or delete the folder {}", folder.display());
+    Ok(Described { name: name.to_owned(), source, fault: Some(fault), ..Described::default() })
 }

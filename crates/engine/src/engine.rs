@@ -10,12 +10,12 @@ use sift_sched::pool::Pool;
 use sift_store::lock::Lock;
 
 use crate::call::Call;
-use crate::config::{Config, Origin, check_name};
+use crate::config::Config;
 use crate::far::Far;
 use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handle::Handling;
-use crate::home::Home;
+use crate::home::{Home, standing};
 use crate::jobs::Jobs;
 use crate::reply::Reply;
 use crate::setup::Setup;
@@ -47,17 +47,12 @@ pub struct Engine {
 
 impl Engine {
     pub fn open(home: Home, options: Options, far: Arc<dyn Far>) -> Result<Self, Fault> {
-        home.read()?;
+        standing(&home)?;
         let lock = Lock::hold(&home.folder)?;
-        let config = home.read()?;
-        for stored in home.stores()? {
-            if check_name(&stored).is_ok() && !matches!(config.collections.get(&stored), Some(Origin::Folder(_))) {
-                home.erase(&stored)?;
-            }
-        }
+        let loaded = standing(&home)?;
         let pool = Pool::staffed(options.threads, Arc::clone(&home.clock), options.starter.as_ref())
             .map_err(|error| Fault::Failed(format!("the engine's threads could not be started: {error}")))?;
-        let setup = Mutex::new(Arc::new(Setup::build(&home, &options.program, &options.starter, config, None)));
+        let setup = Mutex::new(Arc::new(Setup::build(&home, &options.program, &options.starter, loaded, None)));
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
         let converters = Converters::spawned(&options.converter, Arc::clone(&home.clock), CONVERT_DEADLINE);
         let used = Mutex::new(home.clock.now());
@@ -140,15 +135,16 @@ impl Engine {
     }
 
     fn setup(&self) -> Result<Arc<Setup>, Fault> {
-        let config = self.home.read()?;
+        let loaded = standing(&self.home)?;
         let mut current = locked(&self.setup);
         let broken = current.local.values().any(Result::is_err);
-        if current.config != config || broken && self.home.clock.now().since(current.tried) >= REOPEN_AFTER {
+        let changed = current.config != loaded.config || current.fault != loaded.fault;
+        if changed || broken && self.home.clock.now().since(current.tried) >= REOPEN_AFTER {
             *current = Arc::new(Setup::build(
                 &self.home,
                 &self.options.program,
                 &self.options.starter,
-                config,
+                loaded,
                 Some(&current),
             ));
         }

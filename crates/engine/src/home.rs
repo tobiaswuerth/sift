@@ -3,9 +3,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_store::cache::Cache;
 use sift_store::failure::Failure;
-use sift_store::files::Files;
+use sift_store::files::{Files, Io};
 use sift_store::lock::Lock;
+use sift_store::publish::newest;
 
 use crate::config::{Config, check_name};
 use crate::fault::Fault;
@@ -19,12 +21,55 @@ const HOME_LOCK: &str = "LOCK";
 const CHANGING: &str = "sift.json.lock";
 const LOCK_PATIENCE: Duration = Duration::from_secs(5);
 const LOCK_POLL: Duration = Duration::from_millis(20);
+const SOURCE_PATIENCE: Duration = Duration::from_secs(5);
+const SOURCE_CACHE: u64 = 64 << 10;
+const LOST: &str = "restore it from a copy or fix the file, or add each collection again under its old name and \
+                    source with `sift add NAME FOLDER`; no store has been erased";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Standing {
+    pub config: Config,
+    pub fault: Option<String>,
+}
 
 #[derive(Clone)]
 pub struct Home {
     pub folder: PathBuf,
     pub files: Arc<dyn Files>,
     pub clock: Arc<dyn Clock>,
+}
+
+pub fn standing(home: &Home) -> Result<Standing, Fault> {
+    let Some(bytes) = home.get(CONFIG)? else {
+        refuse_foreign(&home.folder, &home.files.list(&home.folder)?)?;
+        let fault = (!home.stores()?.is_empty()).then(|| missing(&home.folder));
+        return Ok(Standing { config: Config::default(), fault });
+    };
+    Ok(match parsed(&bytes) {
+        Ok(config) => Standing { config, fault: None },
+        Err(fault) => Standing { config: Config::default(), fault: Some(unreadable(&home.folder, fault)) },
+    })
+}
+
+pub fn stored_source(home: &Home, name: &str) -> Result<Option<String>, Fault> {
+    check_name(name)?;
+    let cache = Cache::new(SOURCE_CACHE);
+    let deadline = Deadline::within(home.clock.as_ref(), SOURCE_PATIENCE);
+    let io = Io { files: home.files.as_ref(), cache: &cache, deadline };
+    match newest(io, &home.store(name)) {
+        Ok(manifest) if manifest.number == 0 => Ok(None),
+        Ok(manifest) => Ok(Some(manifest.source)),
+        Err(Failure::Damaged(_)) => Ok(None),
+        Err(failure) => Err(failure.into()),
+    }
+}
+
+fn missing(folder: &Path) -> String {
+    format!("{}: is missing: {LOST}", folder.join(CONFIG).display())
+}
+
+fn unreadable(folder: &Path, fault: Fault) -> String {
+    format!("{}: {LOST}", fault.at(folder.join(CONFIG).display()))
 }
 
 impl Home {

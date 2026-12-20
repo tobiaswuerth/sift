@@ -9,7 +9,7 @@ use sift_engine::call::Call;
 use sift_engine::config::{Config, Origin, Remote, WorkerAt, check_name};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
-use sift_engine::home::Home;
+use sift_engine::home::{Home, standing, stored_source};
 use sift_engine::model::MODEL_LOADING;
 use sift_engine::starter::threaded;
 use sift_model::formula::Purpose;
@@ -31,6 +31,8 @@ use crate::words::say;
 
 pub(crate) const DEADLINE: Duration = Duration::from_millis(100);
 const UPKEEP: Duration = Duration::from_secs(5);
+const KEPT: &str = "not yet: the running engine holds the home; run `sift stop`, then delete the folder or add the \
+                    name again";
 
 #[derive(Clone, Copy)]
 enum Role {
@@ -111,7 +113,7 @@ fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault
         }
         _ => return Err(Fault::Refused("give a FOLDER, or --remote HOST:PORT with --token TOKEN".to_owned())),
     };
-    if home.stores()?.contains(&name) {
+    if home.stores()?.contains(&name) && !reused(home, &name, &origin)? {
         clear(home, &name)?;
     }
     let from = match &origin {
@@ -123,13 +125,19 @@ fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault
     Ok(Notice::new().with("added", Some(&name)).with("source", Some(&from)).with("next", Some(&next)).shown())
 }
 
+fn reused(home: &Home, name: &str, origin: &Origin) -> Result<bool, Fault> {
+    let Origin::Folder(folder) = origin else { return Ok(false) };
+    let source = folder.to_string_lossy().into_owned();
+    Ok(stored_source(home, name)? == Some(source))
+}
+
 fn remove(home: &Home, name: &str) -> Result<String, Fault> {
     home.change(|config| {
         let known = config.collections.remove(name);
         known.map(drop).ok_or_else(|| Fault::Refused(format!("there is no collection `{name}`")))
     })?;
     let erased = match Lock::hold(&home.folder) {
-        Err(Failure::Owned(_)) => "when the running engine starts next",
+        Err(Failure::Owned(_)) => KEPT,
         held => {
             let _lock = held?;
             home.erase(name)?;
@@ -230,6 +238,9 @@ fn continuing(engine: &Engine, idle: Option<Duration>) -> bool {
 
 pub(crate) fn serve(home: &Home, idle: Option<Duration>, deadline: Duration) -> Result<Outcome, Box<dyn Error>> {
     let far = Arc::new(HttpFar);
+    if let Some(fault) = &standing(home)?.fault {
+        say(fault);
+    }
     let engine = Arc::new(Engine::open(home.clone(), options(deadline)?, far)?);
     let host = Host::open(&engine)?;
     let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());

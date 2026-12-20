@@ -98,6 +98,11 @@ crate::home::Home::remove fn remove (& self , name : & str) -> Result < () , Fau
 crate::home::Home::store fn store (& self , name : & str) -> PathBuf
 crate::home::Home::stores fn stores (& self) -> Result < Vec < String > , Fault >
 crate::home::Home::write fn write (& self , config : & Config) -> Result < () , Fault >
+crate::home::Standing struct
+crate::home::Standing.config field Config
+crate::home::Standing.fault field Option < String >
+crate::home::standing fn standing (home : & Home) -> Result < Standing , Fault >
+crate::home::stored_source fn stored_source (home : & Home , name : & str) -> Result < Option < String > , Fault >
 crate::json mod
 crate::model mod
 crate::model::MODEL_LOADING const Duration
@@ -133,7 +138,9 @@ crate::reply::Reply::faulted fn faulted (& self) -> bool
 crate::reply::Status struct
 crate::reply::Status.broken field Vec < Described >
 crate::reply::Status.collections field Vec < Detail >
+crate::reply::Status.config field Option < String >
 crate::reply::Status.door field Option < String >
+crate::reply::Status.held field Vec < Described >
 crate::reply::Status.home field String
 crate::reply::Status.model field ModelStatus
 crate::reply::Status.ranker field ModelStatus

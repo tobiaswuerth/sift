@@ -308,9 +308,11 @@ fn stated(status: &Status) -> StatusBody {
         model: loaded(&status.model),
         ranker: loaded(&status.ranker),
         door: status.door.clone(),
+        config: status.config.clone(),
         collections: status.collections.iter().map(detailed).collect(),
         remote: status.remote.iter().map(described).collect(),
         broken: status.broken.iter().map(described).collect(),
+        held: status.held.iter().map(described).collect(),
     }
 }
 
@@ -320,9 +322,11 @@ fn status(body: StatusBody) -> Status {
         ranker: model(&body.ranker),
         home: body.home,
         door: body.door,
+        config: body.config,
         collections: body.collections.into_iter().map(detail).collect(),
         remote: body.remote.into_iter().map(collection).collect(),
         broken: body.broken.into_iter().map(collection).collect(),
+        held: body.held.into_iter().map(collection).collect(),
     }
 }
 

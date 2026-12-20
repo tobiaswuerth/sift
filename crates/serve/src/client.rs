@@ -5,7 +5,7 @@ use sift_core::held::locked;
 use sift_engine::call::Call;
 use sift_engine::door::{self, Door};
 use sift_engine::fault::Fault;
-use sift_engine::home::Home;
+use sift_engine::home::{Home, standing};
 use sift_engine::reply::Reply;
 
 use crate::http::exchange::{Post, Posted};
@@ -35,7 +35,7 @@ impl Caller {
         if let Some(reply) = self.reached(call, &mut stale)? {
             return Ok(reply);
         }
-        self.home.read()?;
+        standing(&self.home)?;
         let starting = locked(&self.starting);
         if let Some(reply) = self.reached(call, &mut stale)? {
             return Ok(reply);
