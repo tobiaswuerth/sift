@@ -6,5 +6,5 @@ slow-timeout = { period = "10s", terminate-after = 1 }
 max-threads = 4
 
 [[profile.default.overrides]]
-filter = 'package(sift-infer) | package(sift-engine) | package(sift-search)'
+filter = 'package(sift-infer) | package(sift-engine) | package(sift-search) | package(sift-sync)'
 test-group = 'heavy'
