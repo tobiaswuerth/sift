@@ -77,7 +77,6 @@ pub const BANS: &[Ban] = &[
         instead: PROGRAMS,
     },
     Ban { pattern: "blake3", within: "crates/", owners: &["crates/core/src/hash.rs"], instead: CONTAINED },
-    Ban { pattern: "lz4_flex", within: "crates/", owners: &["crates/index/src/frames.rs"], instead: CONTAINED },
     Ban { pattern: "mzstd", within: "crates/", owners: &["crates/index/src/frames.rs"], instead: CONTAINED },
     Ban { pattern: "tokenizers", within: "crates/", owners: &["crates/model/src/tokens.rs"], instead: CONTAINED },
     Ban { pattern: "mimalloc", within: "crates/", owners: &["crates/cli/src/main.rs"], instead: CONTAINED },

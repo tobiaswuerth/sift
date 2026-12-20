@@ -2,7 +2,7 @@ beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
 8b14d6d173d197a1ea7b47b589d9d9e6 .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
 822f685067e83e40efcc29ea2bcc920d AGENTS.md
-fdaaa54069c8aa4fe4ede7d8bfba4fd3 Cargo.toml
+29bd5f4e2e9a8288d38e1b2ae15565e0 Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 674ca6a1d5d8fd7813d4f97671f0a85c deny.toml
 951047896907ab2c27b48da4417205b9 hooks/commit-msg
@@ -10,13 +10,13 @@ fdaaa54069c8aa4fe4ede7d8bfba4fd3 Cargo.toml
 b03f521fc93e8ab1dd348d1cea094a0b rust-toolchain.toml
 7a1f6599628b64e7295eb807e3b113a4 rustfmt.toml
 5e80fe09b77c5fb7b8fadeeeb77a9fbf supply-chain/audits.toml
-bec817cd5dd0e24719f45ae608aaa61b supply-chain/config.toml
+5d1c92d2a85faec26a123d4235648781 supply-chain/config.toml
 78e330928b1d3586b1b545860007dfe7 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
 4d5fd18b79b8a81d0465c7ec3303d140 xtask/src/allowed.rs
 ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
-717260723663b4db2d36f860b5437e91 xtask/src/approved.rs
-652cf2d0e5e3b3c53707dbd67449a4a4 xtask/src/bans.rs
+b1e4dc872c49591ab8970fe752363dec xtask/src/approved.rs
+a9ba67d37f3a6755e1b923cfded37f47 xtask/src/bans.rs
 c30363b5d6163920a38f2e0fab757e3d xtask/src/bounds.rs
 2b101cdd162d4f0b6fb2ce46de9c899a xtask/src/commands.rs
 bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
@@ -41,7 +41,7 @@ bf151981de15f4180bceaac803a60090 xtask/src/excused.rs
 ca6580c591cfa1b8753e3922dbf5c6b4 xtask/src/main.rs
 e00c35648cd96268e3a28fa73a72ab2a xtask/src/manifests.rs
 e3d2ac3fe728a3e6e43019ddf068ccf8 xtask/src/methods.rs
-3c23c83a4574ff153d209743add50a90 xtask/src/names.rs
+c1fa27abebe428d018811c2b7099eac2 xtask/src/names.rs
 39225d30c8802607f2fea65102b0ed0f xtask/src/paths.rs
 5034a559e31bd58f44a583b369fe4909 xtask/src/private.rs
 c30b67a72e02230a0592753931159362 xtask/src/processes.rs
@@ -85,7 +85,7 @@ f4dc305dcbbfe61aaf75a2ff14ab88b0 xtask/tests/suite/lookups.rs
 55356545d73dbb1ccea5a07530532b3b xtask/tests/suite/main.rs
 e0161212acc0d3c9c81a073d1cefcaec xtask/tests/suite/manifests.rs
 871667a4c1f77a638dcb5cca5a9f4902 xtask/tests/suite/methods.rs
-5260eb42ddc59b47076ac98afa2ef1b8 xtask/tests/suite/names.rs
+4a900b3080f89bb0a0ca53ca3326a562 xtask/tests/suite/names.rs
 bcf0b85663a0b8c1be4f03dde1db38c5 xtask/tests/suite/paths.rs
 2788b7b47711e1c6b302b9ca4e6beec3 xtask/tests/suite/platform.rs
 7d2b9c5a3deac6c3a711fb7334c828fd xtask/tests/suite/private.rs

@@ -151,8 +151,9 @@ fn a_state_with_a_damaged_or_mismatched_file_is_refused() -> Tested {
 }
 
 #[test]
-fn a_manifest_of_an_older_format_is_opened_as_an_empty_state_that_keeps_the_source() -> Tested {
+fn a_store_of_another_format_is_refused_and_told_to_sync_anew() -> Tested {
     let rig = Rig::new();
+    let folder = Path::new(FOLDER);
     let older = Manifest {
         number: 3,
         source: "notes".to_owned(),
@@ -161,13 +162,16 @@ fn a_manifest_of_an_older_format_is_opened_as_an_empty_state_that_keeps_the_sour
         segments: vec![Segment { id: 1, rows: 4, ..Segment::default() }],
         ..Manifest::default()
     };
-    publish(rig.files.as_ref(), Path::new(FOLDER), &older)?;
-    let collection = rig.collection()?;
-    let now = collection.snapshot();
-    assert_eq!((now.manifest().number, now.manifest().format, now.manifest().next), (4, FORMAT, 9));
-    assert_eq!(now.manifest().source, "notes");
-    assert!(now.parts().is_empty());
-    assert_eq!(collection.fresh(), 9);
+    publish(rig.files.as_ref(), folder, &older)?;
+    let refused = rig.collection().err();
+    assert_eq!(
+        refused,
+        Some(Failure::Refused {
+            path: folder.join(name(3)),
+            reason: "the store is of another format: delete it and sync anew".to_owned(),
+        })
+    );
+    assert_eq!(rig.files.list(folder)?, ["MANIFEST-3"]);
     Ok(())
 }
 
@@ -195,17 +199,22 @@ fn a_damaged_newest_manifest_is_passed_over_and_its_number_is_not_reused_after_a
 }
 
 #[test]
-fn an_older_format_manifest_skips_a_damaged_next_manifest_when_it_publishes_its_empty_state() -> Tested {
+fn a_store_of_another_format_is_refused_even_when_a_later_manifest_is_damaged() -> Tested {
     let rig = Rig::new();
     let folder = Path::new(FOLDER);
     let older = Manifest { number: 1, source: "notes".to_owned(), next: 9, format: FORMAT - 4, ..Manifest::default() };
     publish(rig.files.as_ref(), folder, &older)?;
     publish(rig.files.as_ref(), folder, &Manifest { number: 2, format: FORMAT, ..Manifest::default() })?;
     rig.files.faults.damage(&folder.join(name(2)), 3);
-    let collection = rig.collection()?;
-    let now = collection.snapshot();
-    assert_eq!((now.manifest().number, now.manifest().format), (3, FORMAT));
-    assert_eq!(rig.files.list(folder)?, ["MANIFEST-3"]);
+    let refused = rig.collection().err();
+    assert_eq!(
+        refused,
+        Some(Failure::Refused {
+            path: folder.join(name(1)),
+            reason: "the store is of another format: delete it and sync anew".to_owned(),
+        })
+    );
+    assert_eq!(rig.files.list(folder)?, ["MANIFEST-1", "MANIFEST-2"]);
     Ok(())
 }
 

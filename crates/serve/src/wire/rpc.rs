@@ -9,7 +9,7 @@ use crate::wire::requests;
 use crate::wire::tools::{INSTRUCTIONS, tools};
 
 const LATEST: &str = "2026-07-28";
-const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const EARLIER: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const RPC_VERSION: &str = "2.0";
 const PARSE_ERROR: i64 = -32_700;
 const INVALID_REQUEST: i64 = -32_600;
@@ -103,7 +103,7 @@ fn requested(envelope: Envelope) -> Result<RpcRequest, Box<Incoming>> {
 
 fn routed(request: RpcRequest) -> Incoming {
     let RpcRequest { id, method, params } = request;
-    let unknown = |asked: &&String| *asked != LATEST && !LEGACY.contains(&asked.as_str());
+    let unknown = |asked: &&String| *asked != LATEST && !EARLIER.contains(&asked.as_str());
     if let Some(asked) = params.meta.version.as_ref().filter(unknown) {
         return Incoming::Unsupported { id, asked: asked.clone() };
     }
@@ -111,7 +111,7 @@ fn routed(request: RpcRequest) -> Incoming {
         "initialize" => {
             let asked = params.protocol_version.unwrap_or_default();
             let agreed =
-                std::iter::once(&LATEST).chain(LEGACY.iter()).find(|known| **known == asked).unwrap_or(&LEGACY[0]);
+                std::iter::once(&LATEST).chain(EARLIER.iter()).find(|known| **known == asked).unwrap_or(&EARLIER[0]);
             Incoming::Initialize { id, version: (*agreed).to_owned() }
         }
         "server/discover" => Incoming::Discover(id),
@@ -204,7 +204,7 @@ fn server() -> Value {
 }
 
 fn supported() -> Value {
-    json!([LATEST, LEGACY[0], LEGACY[1], LEGACY[2], LEGACY[3]])
+    json!([LATEST, EARLIER[0], EARLIER[1], EARLIER[2], EARLIER[3]])
 }
 
 fn initialized(version: &str) -> Value {

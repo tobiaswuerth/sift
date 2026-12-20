@@ -10,7 +10,7 @@ use sift_store::cache::Cache;
 use sift_store::container::{Container, Imprint, Packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Io};
-use sift_store::manifest::{FORMAT, Manifest, OLDEST, name};
+use sift_store::manifest::{FORMAT, Manifest, name};
 use sift_store::publish::{drafted, newest, place, promote, publish, sweep};
 use sift_store::spool::Spool;
 
@@ -51,7 +51,7 @@ impl Collection {
     pub fn open(files: Arc<dyn Files>, clock: Arc<dyn Clock>, folder: &Path) -> Result<Self, Failure> {
         let cache = Cache::new(CACHE);
         let io = Io { files: files.as_ref(), cache: &cache, deadline: Deadline::within(clock.as_ref(), READ_PATIENCE) };
-        let manifest = current(files.as_ref(), folder, newest(io, folder)?)?;
+        let manifest = current(folder, newest(io, folder)?)?;
         let named = manifest.names().into_iter().collect();
         sweep(files.as_ref(), folder, &named, &["", "seg", "catalog", "tmp"])?;
         let fresh = AtomicU64::new(manifest.next);
@@ -227,19 +227,14 @@ fn tracked<T>(collection: &Collection, name: &str, act: impl FnOnce() -> Result<
     }
 }
 
-fn current(files: &dyn Files, folder: &Path, newest: Manifest) -> Result<Manifest, Failure> {
-    if newest.number == 0 || (OLDEST..=FORMAT).contains(&newest.format) {
+fn current(folder: &Path, newest: Manifest) -> Result<Manifest, Failure> {
+    if newest.number == 0 || newest.format == FORMAT {
         return Ok(newest);
     }
-    let emptied = Manifest {
-        number: next_number(files, folder, newest.number)?,
-        source: newest.source,
-        next: newest.next,
-        format: FORMAT,
-        ..Manifest::default()
-    };
-    publish(files, folder, &emptied)?;
-    Ok(emptied)
+    Err(Failure::Refused {
+        path: folder.join(name(newest.number)),
+        reason: "the store is of another format: delete it and sync anew".to_owned(),
+    })
 }
 
 fn next_number(files: &dyn Files, folder: &Path, after: u64) -> Result<u64, Failure> {

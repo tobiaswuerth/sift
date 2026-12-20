@@ -38,7 +38,7 @@ pub fn newest(io: Io<'_>, folder: &Path) -> Result<Manifest, Failure> {
 
 fn manifest_at(io: Io<'_>, path: &Path) -> Result<Option<Manifest>, Failure> {
     match io.whole(path) {
-        Ok(bytes) => match Manifest::decode(&bytes) {
+        Ok(bytes) => match Manifest::parsed(&bytes) {
             Ok(manifest) => Ok(Some(manifest)),
             Err(Damaged) => Ok(None),
         },

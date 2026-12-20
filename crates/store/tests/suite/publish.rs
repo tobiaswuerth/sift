@@ -274,17 +274,15 @@ fn an_encoder_field_of_another_length_than_none_or_a_hash_is_damaged() {
 }
 
 #[test]
-fn a_manifest_of_an_older_format_reads_as_an_empty_state_that_keeps_its_number_source_and_next() -> Tested {
+fn a_manifest_without_a_format_is_damaged() {
     let mut writer = Writer::default();
     writer.number(3);
     writer.text("notes");
     writer.number(12);
-    writer.text("fields of the older format");
+    writer.text("fields without a format");
     let mut older = writer.finish();
     older.extend_from_slice(&sift_core::hash::checksum(&older).to_le_bytes());
-    let expected = Manifest { number: 3, source: "notes".to_owned(), next: 12, ..Manifest::default() };
-    assert_eq!(Manifest::decode(&older)?, expected);
-    Ok(())
+    assert_eq!(Manifest::decode(&older), Err(Damaged));
 }
 
 #[test]
@@ -342,15 +340,10 @@ fn a_name_that_publish_could_not_have_written_is_no_manifest_and_is_swept() -> T
 }
 
 #[test]
-fn a_manifest_of_an_older_format_is_read_as_its_head_alone() -> Tested {
-    for format in [FORMAT - 4, FORMAT + 1, 0] {
+fn a_manifest_of_another_format_is_damaged() -> Tested {
+    for format in [FORMAT - 4, FORMAT - 1, FORMAT - 2, FORMAT - 3, FORMAT + 1, 0] {
         let other = Manifest { format, ..manifest(8) };
-        let head = Manifest { number: 8, source: "notes".to_owned(), next: 12, format, ..Manifest::default() };
-        assert_eq!(Manifest::decode(&other.encode())?, head, "format {format}");
-    }
-    for format in [FORMAT - 1, FORMAT - 2, FORMAT - 3] {
-        let older = Manifest { format, ..manifest(8) };
-        assert_eq!(Manifest::decode(&older.encode())?, older, "format {format}");
+        assert_eq!(Manifest::decode(&other.encode()), Err(Damaged), "format {format}");
     }
     assert_eq!(Manifest::decode(&manifest(8).encode())?, manifest(8));
     Ok(())

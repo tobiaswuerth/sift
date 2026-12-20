@@ -162,10 +162,7 @@ fn parsed_directory(bytes: &[u8], heads: u64, values: u64, rows: u32) -> Result<
 impl Columns {
     pub(crate) fn open(io: Io<'_>, container: Arc<Container>, rows: u32) -> Result<Self, Failure> {
         if container.length("columns") == 0 {
-            if container.length("column-heads") > 0 || container.length("column-values") > 0 {
-                return Err(container.damaged());
-            }
-            return Ok(Self { container, rows: 0, fields: Vec::new() });
+            return Err(container.damaged());
         }
         let bytes = container.whole(io, "columns")?;
         let heads = container.length("column-heads");

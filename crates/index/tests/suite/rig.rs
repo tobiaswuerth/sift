@@ -29,8 +29,19 @@ pub(crate) type SectionList = Vec<(String, Vec<u8>)>;
 pub(crate) const FOLDER: &str = "store";
 pub(crate) const TEXT_TAGS: [&str; 9] =
     ["counts", "contents", "frame-index", "frames", "marks", "fields", "by-hash", "hash-heads", "hash-sieve"];
-pub(crate) const LEX_TAGS: [&str; 10] =
-    ["rows", "hits", "heads", "terms", "term-heads", "row-heads", "counts", "by-key", "key-heads", "key-sieve"];
+pub(crate) const LEX_TAGS: [&str; 11] = [
+    "rows",
+    "hits",
+    "heads",
+    "terms",
+    "term-heads",
+    "row-heads",
+    "counts",
+    "by-key",
+    "key-heads",
+    "key-sieve",
+    "columns",
+];
 
 pub(crate) struct Rig {
     pub(crate) files: Arc<Memory>,

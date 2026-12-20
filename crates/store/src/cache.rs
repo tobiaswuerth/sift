@@ -68,7 +68,7 @@ impl Cache {
             held.order.insert(tick, key);
         }
         while held.bytes > self.budget {
-            let evicted = held.order.pop_first().and_then(|(_, oldest)| held.blocks.remove(&oldest));
+            let evicted = held.order.pop_first().and_then(|(_, first)| held.blocks.remove(&first));
             held.bytes = held.bytes.saturating_sub(evicted.map_or(held.bytes, |resident| wide(resident.block.len())));
         }
     }

@@ -1,15 +1,19 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use syn::visit::{self, Visit};
 use syn::{
-    Expr, ExprMethodCall, ImplItemConst, ImplItemFn, ItemConst, ItemEnum, ItemFn, ItemStatic, ItemStruct, ItemTrait,
-    ItemType, ItemUse, Lit, Macro, Path, Visibility,
+    Expr, ExprMethodCall, Ident, ImplItemConst, ImplItemFn, ItemConst, ItemEnum, ItemFn, ItemStatic, ItemStruct,
+    ItemTrait, ItemType, ItemUse, Lit, Macro, Path, Visibility,
 };
 
 use crate::paths::{arguments, captured};
+use crate::sources::Source;
 use crate::syntax::{Parsed, line};
 
 pub const UNUSED: &str = "is public and unused: remove it or use it";
+pub const REFUSED: &str =
+    "names an older layout: one format stands until the first release, so name the current thing it holds";
+const REFUSED_WORDS: &[&str] = &["legacy", "oldest"];
 
 #[derive(Default)]
 struct Mentions {
@@ -119,6 +123,39 @@ fn mentions<'a>(trees: impl Iterator<Item = &'a Parsed<'a>>) -> BTreeMap<String,
     mentions.counted
 }
 
+#[derive(Default)]
+struct Refusals {
+    found: BTreeMap<usize, BTreeSet<String>>,
+}
+
+impl<'a> Visit<'a> for Refusals {
+    fn visit_ident(&mut self, ident: &'a Ident) {
+        let name = ident.to_string();
+        let lowered = name.to_ascii_lowercase();
+        if REFUSED_WORDS.iter().any(|word| lowered.contains(word)) {
+            self.found.entry(line(ident.span())).or_default().insert(name);
+        }
+    }
+}
+
+fn product(source: &Source) -> bool {
+    source.path.starts_with("crates/") && source.within().starts_with("src/") && !source.test() && !source.support()
+}
+
+fn refusals(parsed: &[Parsed<'_>]) -> Vec<String> {
+    let mut found = Vec::new();
+    for tree in parsed.iter().filter(|tree| product(tree.source)) {
+        let mut refusals = Refusals::default();
+        refusals.visit_file(&tree.file);
+        for (at, names) in refusals.found {
+            for name in names {
+                found.push(format!("{}:{at}: {name} {REFUSED}", tree.source.path));
+            }
+        }
+    }
+    found
+}
+
 #[must_use]
 pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
     let product = mentions(parsed.iter().filter(|tree| !tree.source.test() && !tree.source.support()));
@@ -132,5 +169,6 @@ pub fn faults(parsed: &[Parsed<'_>]) -> Vec<String> {
             found.push(format!("{}:{}: {} {UNUSED}", tree.source.path, unused.line, unused.name));
         }
     }
+    found.extend(refusals(parsed));
     found
 }

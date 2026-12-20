@@ -183,7 +183,8 @@ fn a_model_that_has_encoded_nothing_yet_says_to_sync_when_a_search_wants_meaning
 #[test]
 fn a_store_whose_index_cannot_be_read_is_listed_with_the_damage() -> Tested {
     let rig = Rig::new()?;
-    let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+    let text = format!("---\nkind: note\n---\n{VPN}");
+    let folder = rig.folder("notes", &[("vpn.md", &text), ("mfa.txt", MFA)])?;
     rig.add("notes", &folder)?;
     let (engine, armed) = failing_engine(&rig)?;
     sync(&engine, &[], Wait::Words)?;
