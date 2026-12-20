@@ -375,3 +375,14 @@ Blended at 50, by kind of text:
   1.5 billion +.031 in 483 ms. The 20 best passages give five sixths of the gain of 50 in two fifths of the time.
   German gains most with every multilingual model; on finance only the two gte models and the yes-or-no models
   gain.
+## 14. Test runner
+
+The workspace suite on an idle machine, five runs each (median, range):
+- global test-threads = 8: 22.0 s (21.5-24.9) across 1,668 tests.
+- no global test-threads, with a heavy test group (sift-infer, sift-engine, sift-search at max-threads = 4):
+  20.3 s (19.2-24.7) across 1,668 tests, all passed each run.
+
+The heavy tests open real ONNX Runtime sessions and real worker programs, and each test kit starts a pool of four
+threads; nextest's default 32 test processes therefore oversubscribed threads and real processes. Grouping those
+three packages caps their concurrency without a global runner limit; the gate refuses test-threads in the nextest
+configuration.
