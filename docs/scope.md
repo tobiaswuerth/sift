@@ -79,7 +79,7 @@ What always holds, each with its test:
 | I3 | A file changed at any byte is refused as damaged, never misread | In the gate |
 | I4 | Word search equals scoring every passage unless `partial` says otherwise | In the gate |
 | I5 | An answer never exceeds its size and names what it left out | In the gate |
-| I6 | Every line of a text lies in exactly one passage | Owed as a property test |
+| I6 | Every line of a text lies in exactly one passage | In the gate |
 | I7 | Every wait has a deadline; every queue and cache has a bound | By review only |
 
 R1 and R3 to R8 spell out the owner's five musts; R11, R12 and the idle GPU of R8 were decided by the owner on

@@ -1,6 +1,8 @@
 use sift_core::markup::{markdown, plain, titled};
+use sift_core::num::at;
 use sift_core::passages::{Policy, cut};
 use sift_core::text::Converted;
+use sift_testkit::seeded::Seeded;
 
 fn pieces(converted: &Converted, target: u32, most: u32) -> Result<Vec<&str>, String> {
     let policy = Policy::new(target, most).ok_or("a policy")?;
@@ -12,11 +14,20 @@ fn pieces(converted: &Converted, target: u32, most: u32) -> Result<Vec<&str>, St
 }
 
 #[test]
-fn a_title_stays_with_the_text_under_it_though_together_they_pass_the_target() -> Result<(), String> {
-    let record = titled("A title of five words", "one two three four five six");
-    assert_eq!(pieces(&record, 4, 8)?, ["A title of five words\n\none two three four five six"]);
+fn a_title_and_the_text_under_it_stay_together_up_to_the_most_words() -> Result<(), String> {
+    let fits = titled("A title of five words", "one two three");
+    assert_eq!(pieces(&fits, 4, 8)?, ["A title of five words\n\none two three"]);
+    let over = titled("A title of five words", "one two three four five six");
+    assert_eq!(pieces(&over, 4, 8)?, ["A title of five words\n\n", "one two three four five six"]);
     let longer = titled("Title", "one two three four\n\nfive six seven eight");
     assert_eq!(pieces(&longer, 4, 8)?, ["Title\n\none two three four\n\n", "five six seven eight"]);
+    Ok(())
+}
+
+#[test]
+fn a_run_of_headings_is_bounded_by_the_most_words() -> Result<(), String> {
+    let converted = markdown("# one two\n## three four\n### five six\nbody");
+    assert_eq!(pieces(&converted, 2, 3)?, ["# one two\n", "## three four\n", "### five six\nbody"]);
     Ok(())
 }
 
@@ -105,5 +116,142 @@ fn a_block_without_words_does_not_cut_off_the_block_after_it_though_that_passes_
         pieces(&markdown("-----\n\none two three four five six"), 4, 8)?,
         ["-----\n\none two three four five six"]
     );
+    Ok(())
+}
+
+fn generated_words(seeded: &mut Seeded, most: u64) -> String {
+    let count = seeded.below(most.saturating_add(1));
+    seeded.words(count)
+}
+
+fn generated_block(seeded: &mut Seeded, out: &mut String) {
+    match seeded.below(7) {
+        0 => {
+            let marks = "#".repeat(at(u32::try_from(seeded.below(6).saturating_add(1)).unwrap_or(1)));
+            out.push_str(&marks);
+            out.push(' ');
+            out.push_str(&generated_words(seeded, 10));
+            out.push('\n');
+        }
+        1 => {
+            for _ in 0..=seeded.below(4) {
+                out.push_str("- ");
+                out.push_str(&generated_words(seeded, 8));
+                out.push('\n');
+            }
+        }
+        2 => {
+            let (one, two) = (seeded.word(), seeded.word());
+            let (three, four) = (generated_words(seeded, 6), generated_words(seeded, 6));
+            out.push_str("| ");
+            out.push_str(one);
+            out.push_str(" | ");
+            out.push_str(two);
+            out.push_str(" |\n|---|---|\n| ");
+            out.push_str(&three);
+            out.push_str(" | ");
+            out.push_str(&four);
+            out.push_str(" |\n");
+        }
+        3 => {
+            let code = generated_words(seeded, 8);
+            out.push_str("```\n# not a heading\n\n");
+            out.push_str(&code);
+            out.push_str("\n```\n");
+        }
+        4 => out.push_str(&"\n".repeat(usize::try_from(seeded.below(4).saturating_add(1)).unwrap_or(1))),
+        _ => {
+            out.push_str(&generated_words(seeded, 20));
+            out.push_str(".\n\n");
+        }
+    }
+}
+
+fn generated_document(seeded: &mut Seeded, round: u64) -> String {
+    let mut text = String::new();
+    for _ in 0..=seeded.below(10) {
+        generated_block(seeded, &mut text);
+    }
+    if round.is_multiple_of(6) {
+        text.push_str(&"a".repeat(100_000));
+        text.push('\n');
+    }
+    if seeded.below(2) == 0 {
+        text = text.trim_end_matches('\n').to_owned();
+    }
+    text
+}
+
+fn line_faults(converted: &Converted, policy: Policy) -> Vec<String> {
+    let passages = cut(converted, policy);
+    let lines = at(converted.lines());
+    let mut cover = vec![0_usize; lines.saturating_add(1)];
+    let mut faults = Vec::new();
+    let (mut previous, mut reached) = (0_u32, 0_usize);
+    for passage in &passages {
+        let (start, end) = (at(passage.start), at(passage.end));
+        if start != reached || start >= end {
+            faults.push(format!("bytes {start}..{end} do not follow {reached}"));
+        }
+        if passage.first_line < previous.max(1)
+            || passage.first_line > passage.last_line
+            || at(passage.last_line) > lines
+            || passage.first_line != converted.line_at(start)
+            || passage.last_line != converted.line_at(end.saturating_sub(1))
+        {
+            faults.push(format!("lines {}..={} out of order after {previous}", passage.first_line, passage.last_line));
+        }
+        if passage.first_line == previous && previous > 0 {
+            let line_end = converted.start(previous.saturating_add(1));
+            let inside = start > converted.start(previous) && start < line_end;
+            if !inside {
+                faults.push(format!("line {previous} overlaps outside a cut inside it"));
+            }
+        }
+        for line in passage.first_line..=passage.last_line.min(converted.lines()) {
+            if let Some(slot) = cover.get_mut(at(line)) {
+                *slot = slot.saturating_add(1);
+            }
+        }
+        previous = previous.max(passage.last_line);
+        reached = end;
+    }
+    if reached != if passages.is_empty() { 0 } else { converted.text().len() } {
+        faults.push(format!("passages end at {reached} of {}", converted.text().len()));
+    }
+    faults.extend(line_coverage_faults(converted, &cover));
+    faults
+}
+
+fn line_coverage_faults(converted: &Converted, cover: &[usize]) -> Vec<String> {
+    let mut faults = Vec::new();
+    for line in 1..=at(converted.lines()) {
+        let number = u32::try_from(line).unwrap_or(0);
+        let holds_text = !converted.span(number, number).trim().is_empty();
+        if holds_text && cover.get(line).copied().unwrap_or(0) == 0 {
+            faults.push(format!("line {line} holding text lies in no passage"));
+        }
+    }
+    faults
+}
+
+#[test]
+fn every_line_of_generated_markdown_and_text_lies_in_one_passage() -> Result<(), String> {
+    let mut seeded = Seeded::new(8_08);
+    let mut faults = Vec::new();
+    for round in 0..60_u64 {
+        let text = generated_document(&mut seeded, round);
+        let converted = if round % 2 == 0 { markdown(&text) } else { plain(&text) };
+        let policy = if round % 4 == 3 {
+            Policy::STANDARD
+        } else {
+            let target = u32::try_from(1 + round % 9).unwrap_or(1);
+            let most = u32::try_from(9 + round % 30).unwrap_or(9);
+            Policy::new(target, most).ok_or("a policy")?
+        };
+        let found = line_faults(&converted, policy);
+        faults.extend(found.into_iter().map(|fault| format!("round {round}: {fault}")));
+    }
+    assert_eq!(faults, Vec::<String>::new());
     Ok(())
 }
