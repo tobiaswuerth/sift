@@ -67,6 +67,16 @@ pub(crate) enum PackCommand {
     Pack(PackArguments),
     #[command(about = "Print the provided-package table entry of a package on disk")]
     Entry(EntryArguments),
+    #[command(about = "Build the TensorRT engine of a package under engines/")]
+    Engine(EngineArguments),
+}
+
+#[derive(Args)]
+pub(crate) struct EngineArguments {
+    #[arg(long, help = "The package folder, named by the hash of its contents")]
+    pub(crate) package: PathBuf,
+    #[arg(long, help = "The TensorRT command-line builder, such as trtexec")]
+    pub(crate) builder: PathBuf,
 }
 
 #[derive(Args)]
@@ -101,6 +111,7 @@ pub(crate) fn run(arguments: &WorkerArguments, library: &Path) -> Result<(), Box
     match &arguments.command {
         Some(PackCommand::Entry(entry)) => print_entry(entry),
         Some(PackCommand::Pack(pack)) => pack_model(pack, &Runtime::open(library)?),
+        Some(PackCommand::Engine(engine)) => run_engine(engine),
         None => {
             let Some(folder) = &arguments.package else {
                 let missing = "give --package FOLDER to run a model or the pack subcommand";
@@ -126,6 +137,13 @@ fn pack_model(pack: &PackArguments, runtime: &Runtime) -> Result<(), Box<dyn Err
     let mut shown = io::stdout().lock();
     writeln!(shown, "{}", packed.path.display())?;
     writeln!(shown, "reference check: {}", packed.verdict)?;
+    Ok(())
+}
+
+fn run_engine(engine: &EngineArguments) -> Result<(), Box<dyn Error>> {
+    let built = sift_infer::pack::engine(&engine.package, &engine.builder)?;
+    let mut shown = io::stdout().lock();
+    writeln!(shown, "{}", built.folder.display())?;
     Ok(())
 }
 

@@ -244,6 +244,8 @@ fn pack_faults_show_their_reason_and_cause() {
         coded.to_string(),
         "the graph `sift` is malformed: the graph's output `out` is provided by no input, tensor or node: name one that is"
     );
+    let ended = PackFault::BuilderFailed { program: "trtexec".to_owned(), code: None };
+    assert_eq!(ended.to_string(), "the builder `trtexec` ended without an exit code");
 }
 
 #[test]

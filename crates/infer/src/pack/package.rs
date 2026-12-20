@@ -9,6 +9,7 @@ use sift_model::weights::Layout;
 use sift_store::files::Files;
 
 use crate::pack::graph::Built;
+use crate::pack::precision::Precision;
 use crate::pack::weights::WeightWriter;
 use crate::pack::{PackFault, PackedPackage, bert, decoder, encoder, reference, text};
 use crate::session::{Choice, Runtime, bare};
@@ -35,7 +36,8 @@ struct PackagePlacement<'a> {
     files: &'a dyn Files,
     deadline: Deadline,
     published: &'a Published,
-    built: &'a Built,
+    cpu: &'a Built,
+    gpu: &'a Built,
     stage: &'a Path,
     width: u32,
 }
@@ -47,11 +49,19 @@ pub(crate) fn assemble(
 ) -> Result<PackedPackage, PackFault> {
     let published = Published::open(files, request.from, deadline)?;
     checked_width(&published, request.width)?;
-    let built = drawn(&published, files, deadline, request.width)?;
+    let cpu = drawn(&published, files, deadline, request.width, Precision::Single)?;
+    let gpu = drawn(&published, files, deadline, request.width, gpu_precision(&published))?;
     let stage = request.to.join(PACK_STAGE);
     files.erase(&stage)?;
-    let placement =
-        PackagePlacement { files, deadline, published: &published, built: &built, stage: &stage, width: request.width };
+    let placement = PackagePlacement {
+        files,
+        deadline,
+        published: &published,
+        cpu: &cpu,
+        gpu: &gpu,
+        stage: &stage,
+        width: request.width,
+    };
     place(&placement)?;
     let package = Package::open(files, &stage, Trust::Name, deadline)?;
     let mut session = bare(request.runtime, &package)?;
@@ -69,10 +79,23 @@ pub(crate) fn assemble(
     Ok(PackedPackage { path: target, verdict: String::from("passed") })
 }
 
-fn drawn(published: &Published, files: &dyn Files, deadline: Deadline, width: u32) -> Result<Built, PackFault> {
+const fn gpu_precision(published: &Published) -> Precision {
+    match published.shape.family {
+        Family::Qwen3 => Precision::Half,
+        Family::ModernBert | Family::Bert => Precision::Single,
+    }
+}
+
+fn drawn(
+    published: &Published,
+    files: &dyn Files,
+    deadline: Deadline,
+    width: u32,
+    precision: Precision,
+) -> Result<Built, PackFault> {
     let layout = Layout::read(files, &published.weights(), deadline)?;
     match published.shape.family {
-        Family::Qwen3 => decoder::written(published, layout, width),
+        Family::Qwen3 => decoder::written(published, layout, width, precision),
         Family::ModernBert => encoder::written(published, layout, width),
         Family::Bert => bert::written(published, layout, width),
     }
@@ -92,13 +115,12 @@ fn place(context: &PackagePlacement<'_>) -> Result<(), PackFault> {
     let files = context.files;
     let stage = context.stage;
     files.write(&stage.join(PACK_TOKENIZER), &context.published.tokenizer)?;
-    files.write(&stage.join(PACK_CPU_GRAPH), &context.built.graph)?;
-    files.write(&stage.join(PACK_GPU_GRAPH), &context.built.graph)?;
+    files.write(&stage.join(PACK_CPU_GRAPH), &context.cpu.graph)?;
+    files.write(&stage.join(PACK_GPU_GRAPH), &context.gpu.graph)?;
     let source = context.published.weights();
     let writer = WeightWriter::new(files, context.deadline, &source);
-    let cpu = stage.join(PACK_CPU_WEIGHTS);
-    let gpu = stage.join(PACK_GPU_WEIGHTS);
-    writer.store(&context.built.layout, &context.built.weights, &[&cpu, &gpu])?;
+    writer.store(&context.cpu.layout, &context.cpu.weights, &stage.join(PACK_CPU_WEIGHTS))?;
+    writer.store(&context.gpu.layout, &context.gpu.weights, &stage.join(PACK_GPU_WEIGHTS))?;
     let width = if context.published.recipe.ranks { 1 } else { context.width };
     let cases = vec![Case { ids: vec![1], output: vec![0.0; at(width)] }];
     let placeholder = Reference::new(width, cases)?;

@@ -48,7 +48,7 @@ pub(crate) const MISSING: [Case; 4] = [
 
 pub(crate) struct Packed {
     pub(crate) _source: TempDir,
-    pub(crate) _output: TempDir,
+    pub(crate) output: TempDir,
     pub(crate) loaded: Loaded,
     pub(crate) package: Package,
     pub(crate) runtime: &'static Runtime,
@@ -120,7 +120,7 @@ pub(crate) fn packed(kind: TinyModel, pooled: Pooled) -> Result<Packed, Box<dyn 
     let result = sift_infer::pack::pack(source.path(), output.path(), published.recipe.width, runtime)?;
     let package = packed_open(&result.path)?;
     let loaded = Loaded::load(&package, runtime, Choice::Cpu)?;
-    Ok(Packed { _source: source, _output: output, loaded, package, runtime })
+    Ok(Packed { _source: source, output, loaded, package, runtime })
 }
 
 pub(crate) fn embedding_rows(seeded: &mut Seeded) -> Result<Vec<Vec<u32>>, Box<dyn Error>> {

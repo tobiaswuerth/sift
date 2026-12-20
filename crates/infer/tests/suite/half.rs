@@ -1,0 +1,260 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use sift_model::package::Device as PackageDevice;
+use sift_testkit::tiny::{Pooled, TinyModel, write};
+
+use crate::Tested;
+use crate::common::packed;
+use crate::reader::{Content, inner, messages, numbered, text, unsigned};
+use crate::weights::{self, read_half};
+
+const QWEN: TinyModel = TinyModel::Qwen3;
+const LAST: Pooled = Pooled::Last;
+const FLOAT: u64 = 1;
+const HALF: u64 = 10;
+const EXTERNAL: u64 = 1;
+const CAST_WIDE: u64 = 1;
+const CAST_HALF: u64 = 10;
+
+struct Node {
+    operator: String,
+    inputs: Vec<String>,
+    outputs: Vec<String>,
+    attributes: Vec<Vec<u8>>,
+}
+
+struct Graph {
+    nodes: Vec<Node>,
+    by_output: BTreeMap<String, usize>,
+}
+
+impl Graph {
+    fn read(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        let bytes = std::fs::read(path)?;
+        let graph = inner(&bytes, 7)?;
+        let mut nodes = Vec::new();
+        for held in messages(&graph, 1)? {
+            let inputs = strings(&held, 1)?;
+            let outputs = strings(&held, 2)?;
+            let operator = text(&held, 4)?;
+            let attributes = messages(&held, 5)?;
+            nodes.push(Node { operator, inputs, outputs, attributes });
+        }
+        let by_output = nodes
+            .iter()
+            .enumerate()
+            .flat_map(|(place, node)| node.outputs.iter().map(move |output| (output.clone(), place)))
+            .collect();
+        Ok(Self { nodes, by_output })
+    }
+
+    fn made(&self, output: &str) -> Result<&Node, Box<dyn std::error::Error>> {
+        let at = *self.by_output.get(output).ok_or_else(|| format!("no node makes `{output}`"))?;
+        self.nodes.get(at).ok_or_else(|| format!("node {at} is missing").into())
+    }
+
+    fn used(&self, value: &str) -> Result<&Node, Box<dyn std::error::Error>> {
+        let mut found = self.nodes.iter().filter(|node| node.inputs.iter().any(|input| input == value));
+        let only = found.next().ok_or_else(|| format!("no node reads `{value}`"))?;
+        if found.next().is_some() {
+            return Err(format!("more than one node reads `{value}`").into());
+        }
+        Ok(only)
+    }
+
+    fn output_of(node: &Node) -> Result<&str, Box<dyn std::error::Error>> {
+        node.outputs.first().map(String::as_str).ok_or_else(|| "a node without an output".into())
+    }
+}
+
+fn strings(bytes: &[u8], number: u64) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    messages(bytes, number)?.into_iter().map(|raw| Ok(String::from_utf8(raw)?)).collect()
+}
+
+fn attribute<'a>(node: &'a Node, named: &str) -> Result<Option<&'a [u8]>, Box<dyn std::error::Error>> {
+    for held in &node.attributes {
+        if text(held, 1)? == named {
+            return Ok(Some(held.as_slice()));
+        }
+    }
+    Ok(None)
+}
+
+fn cast_target(node: &Node) -> Result<u64, Box<dyn std::error::Error>> {
+    let held = attribute(node, "to")?.ok_or("a cast without a target")?;
+    unsigned(held, 3)
+}
+
+fn first_input(node: &Node) -> Result<&str, Box<dyn std::error::Error>> {
+    match node.inputs.as_slice() {
+        [one, ..] => Ok(one.as_str()),
+        _ => Err("a node lacks its inputs".into()),
+    }
+}
+
+fn check_norm(graph: &Graph, reduction: &Node, norms: &BTreeSet<String>, found: &mut BTreeSet<String>) -> Tested {
+    let squared = graph.made(first_input(reduction)?)?;
+    assert_eq!(squared.operator, "Mul");
+    let wide_node = graph.made(first_input(squared)?)?;
+    assert_eq!((wide_node.operator.as_str(), cast_target(wide_node)?), ("Cast", CAST_WIDE));
+    let original = first_input(wide_node)?;
+    let mut held = Graph::output_of(reduction)?.to_owned();
+    for operator in ["Add", "Sqrt", "Reciprocal", "Cast"] {
+        let next = graph.used(&held)?;
+        assert_eq!(next.operator, operator);
+        if operator == "Cast" {
+            assert_eq!(cast_target(next)?, CAST_HALF);
+        }
+        held = Graph::output_of(next)?.to_owned();
+    }
+    let divided = graph.used(&held)?;
+    assert_eq!(divided.operator, "Mul");
+    let inputs: BTreeSet<&str> = divided.inputs.iter().map(String::as_str).collect();
+    assert_eq!(inputs, BTreeSet::from([held.as_str(), original]));
+    let scaled = graph.used(Graph::output_of(divided)?)?;
+    assert_eq!(scaled.operator, "Mul");
+    let weight = scaled.inputs.iter().find(|input| norms.contains(*input)).ok_or("a norm without its weight")?;
+    assert!(found.insert(weight.clone()), "the norm weight {weight} appears twice");
+    Ok(())
+}
+
+fn norm_names(weights: &BTreeMap<String, weights::Tensor>) -> BTreeSet<String> {
+    weights.keys().filter(|name| name.contains("norm") && name.ends_with(".weight")).cloned().collect()
+}
+
+fn scaled_name(name: &str) -> bool {
+    let base = name.strip_prefix("model.").unwrap_or(name);
+    base == "embed_tokens.weight"
+        || base.ends_with(".self_attn.o_proj.weight")
+        || base.ends_with(".mlp.down_proj.weight")
+}
+
+fn check_weights(singles: &BTreeMap<String, weights::Tensor>, halves: &BTreeMap<String, weights::Halved>) -> Tested {
+    assert_eq!(singles.len(), halves.len());
+    let mut scaled = 0_usize;
+    for (name, single) in singles {
+        let half = halves.get(name).ok_or_else(|| format!("the half weights lack {name}"))?;
+        assert_eq!(single.sides, half.sides, "{name}");
+        let factor = if scaled_name(name) {
+            scaled = scaled.saturating_add(1);
+            64.0
+        } else {
+            1.0
+        };
+        let expected: Vec<u16> = single
+            .values
+            .iter()
+            .map(|value| sift_infer::pack::halved(*value / factor).ok_or_else(|| format!("overflow in {name}")))
+            .collect::<Result<_, _>>()?;
+        assert_eq!(half.values, expected, "{name}");
+    }
+    assert_eq!(scaled, 5);
+    Ok(())
+}
+
+fn check_graph_weights(path: &Path, wanted: usize, element: u64) -> Tested {
+    let bytes = std::fs::read(path)?;
+    let graph = inner(&bytes, 7)?;
+    let mut external = 0_usize;
+    for tensor in messages(&graph, 5)? {
+        let located = numbered(&tensor, 14)?;
+        let external_here =
+            located.first().is_some_and(|content| matches!(content, Content::Varint(value) if *value == EXTERNAL));
+        if external_here {
+            external = external.saturating_add(1);
+            assert_eq!(unsigned(&tensor, 2)?, element);
+        }
+    }
+    assert_eq!(external, wanted);
+    Ok(())
+}
+
+fn check_reductions(graph: &Graph, norms: &BTreeSet<String>) -> Tested {
+    let reductions: Vec<&Node> = graph.nodes.iter().filter(|node| node.operator == "ReduceMean").collect();
+    assert_eq!(reductions.len(), norms.len());
+    let mut found = BTreeSet::new();
+    for reduction in reductions {
+        check_norm(graph, reduction, norms, &mut found)?;
+    }
+    assert_eq!(found, *norms);
+    let casts: Vec<u64> =
+        graph.nodes.iter().filter(|node| node.operator == "Cast").map(cast_target).collect::<Result<_, _>>()?;
+    let wide = casts.iter().filter(|to| **to == CAST_WIDE).count();
+    let narrow = casts.iter().filter(|to| **to == CAST_HALF).count();
+    assert_eq!((wide, narrow), (norms.len().saturating_add(1), norms.len()));
+    Ok(())
+}
+
+fn assert_packed(kind: TinyModel) -> Tested {
+    let cache = packed(kind, LAST)?;
+    let singles = weights::read(&cache.package.files(PackageDevice::Cpu).weights)?;
+    let halves = read_half(&cache.package.files(PackageDevice::Gpu).weights)?;
+    check_weights(&singles, &halves)?;
+    let norms = norm_names(&singles);
+    assert_eq!(norms.len(), 9);
+    let graph = Graph::read(&cache.package.files(PackageDevice::Gpu).graph)?;
+    check_graph_weights(&cache.package.files(PackageDevice::Gpu).graph, halves.len(), HALF)?;
+    check_graph_weights(&cache.package.files(PackageDevice::Cpu).graph, singles.len(), FLOAT)?;
+    check_reductions(&graph, &norms)?;
+    Ok(())
+}
+
+#[test]
+fn the_gpu_graph_keeps_norms_wide_scales_weights_and_uses_sixteen_bits() -> Tested {
+    for kind in [TinyModel::Qwen3, TinyModel::Qwen3Mha, TinyModel::Qwen3Both, TinyModel::Qwen3Wide] {
+        assert_packed(kind)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn the_sixteen_bit_conversion_rounds_to_even_and_refuses_overflow() {
+    let known = [
+        (0.0_f32, Some(0x0000)),
+        (-0.0_f32, Some(0x8000)),
+        (1.0, Some(0x3c00)),
+        (-1.0, Some(0xbc00)),
+        (1.5, Some(0x3e00)),
+        (65504.0, Some(0x7bff)),
+        (65520.0, None),
+        (-65520.0, None),
+        (65536.0, None),
+        (f32::from_bits(0x3f80_1000), Some(0x3c00)),
+        (f32::from_bits(0x3f80_3000), Some(0x3c02)),
+        (f32::from_bits(0x3380_0000), Some(0x0001)),
+        (f32::from_bits(0x3300_0000), Some(0x0000)),
+        (f32::from_bits(0x33c0_0000), Some(0x0002)),
+        (f32::from_bits(0x3880_0000), Some(0x0400)),
+        (f32::from_bits(0x387f_e000), Some(0x0400)),
+        (f32::from_bits(0x3800_0000), Some(0x0200)),
+        (f32::from_bits(0x0d80_0000), Some(0x0000)),
+        (f32::INFINITY, Some(0x7c00)),
+        (f32::NEG_INFINITY, Some(0xfc00)),
+    ];
+    for (value, wanted) in known {
+        assert_eq!(sift_infer::pack::halved(value), wanted, "{value}");
+    }
+    let nan = sift_infer::pack::halved(f32::NAN);
+    assert!(nan.is_some_and(|bits| bits & 0x7c00 == 0x7c00 && bits & 0x03ff != 0), "{nan:?}");
+}
+
+#[test]
+fn a_weight_value_that_overflows_sixteen_bits_is_refused_with_its_name() -> Tested {
+    let folder = tempfile::tempdir()?;
+    write(folder.path(), QWEN, LAST)?;
+    let path = folder.path().join("model.safetensors");
+    let mut held = weights::read(&path)?;
+    let weight = held.get_mut("layers.0.input_layernorm.weight").ok_or("the norm weight")?;
+    let Some(first) = weight.values.first_mut() else { return Err("an empty norm weight".into()) };
+    *first = 65520.0;
+    weights::save(&path, &held, None)?;
+    let runtime = sift_testkit::runtime::shared()?;
+    let to = tempfile::tempdir()?;
+    let said = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err().map(|fault| fault.to_string());
+    assert_eq!(
+        said.as_deref(),
+        Some("the tensor `layers.0.input_layernorm.weight` holds a value too large for a 16-bit float")
+    );
+    Ok(())
+}

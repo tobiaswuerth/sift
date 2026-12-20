@@ -25,6 +25,11 @@ pub(crate) struct Tensor {
     pub(crate) values: Vec<f32>,
 }
 
+pub(crate) struct Halved {
+    pub(crate) sides: Vec<u64>,
+    pub(crate) values: Vec<u16>,
+}
+
 fn opened(path: &Path) -> Result<(Disk, Deadline, Layout), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
@@ -43,6 +48,20 @@ pub(crate) fn read(path: &Path) -> Result<BTreeMap<String, Tensor>, Box<dyn Erro
         let bytes = layout.values(&files, path, recorded, deadline)?;
         let values = bytes.as_chunks::<4>().0.iter().map(|chunk| f32::from_le_bytes(*chunk)).collect();
         held.insert(recorded.name.clone(), Tensor { sides: recorded.shape.clone(), values });
+    }
+    Ok(held)
+}
+
+pub(crate) fn read_half(path: &Path) -> Result<BTreeMap<String, Halved>, Box<dyn Error>> {
+    let (files, deadline, layout) = opened(path)?;
+    let mut held = BTreeMap::new();
+    for recorded in layout.tensors() {
+        if recorded.scalar != Scalar::F16 {
+            return Err(format!("the weight `{}` is not F16", recorded.name).into());
+        }
+        let bytes = layout.values(&files, path, recorded, deadline)?;
+        let values = bytes.as_chunks::<2>().0.iter().map(|chunk| u16::from_le_bytes(*chunk)).collect();
+        held.insert(recorded.name.clone(), Halved { sides: recorded.shape.clone(), values });
     }
     Ok(held)
 }

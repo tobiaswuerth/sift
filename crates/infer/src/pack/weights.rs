@@ -7,14 +7,20 @@ use sift_model::weights::{Layout, Recorded, Scalar};
 use sift_store::files::Files;
 
 use crate::pack::PackFault;
+use crate::pack::precision::{Precision, halved};
 use crate::pack::text::quoted;
 
 pub(crate) const WEIGHT_FILE: &str = "weights.safetensors";
 const HALF_PAIR: usize = 2;
+const FLOAT_PAIR: usize = 4;
 const HALF_SIGN: u16 = 0x8000;
 const HALF_EXPONENT: u16 = 0x7c00;
 const HALF_MANTISSA: u16 = 0x03ff;
 const HALF_INFINITY: u32 = 0x7f80_0000;
+const SCALE_DIVISOR: f32 = 64.0;
+const EMBEDDING_WEIGHT: &str = "embed_tokens.weight";
+const ATTENTION_OUTPUT: &str = ".self_attn.o_proj.weight";
+const MLP_OUTPUT: &str = ".mlp.down_proj.weight";
 
 pub(crate) fn prefix_of(layout: &Layout) -> &'static str {
     if layout.tensors().iter().any(|tensor| tensor.name.starts_with("model.")) { "model." } else { "" }
@@ -31,22 +37,28 @@ pub(crate) struct PlannedWeights {
     pub(crate) start: u64,
     pub(crate) front: Vec<u8>,
     pub(crate) entries: Vec<WeightEntry>,
+    pub(crate) precision: Precision,
 }
 
-pub(crate) fn planned(layout: &Layout, needed: &BTreeSet<String>) -> Result<PlannedWeights, PackFault> {
+pub(crate) fn planned(
+    layout: &Layout,
+    needed: &BTreeSet<String>,
+    precision: Precision,
+) -> Result<PlannedWeights, PackFault> {
     let mut entries = Vec::new();
     let mut offset = 0_u64;
     let mut header = String::from("{");
     for (place, name) in needed.iter().enumerate() {
         let Some(recorded) = layout.tensor(name) else { return Err(PackFault::MissingWeight(name.clone())) };
-        let length = float_length(recorded);
+        let length = target_length(name, recorded, precision)?;
         let too_big = PackFault::WeightExtent(name.clone());
         let end = offset.checked_add(length).ok_or(too_big)?;
         if place > 0 {
             header.push(',');
         }
-        push_entry(&mut header, name, &recorded.shape, offset, end);
-        entries.push(WeightEntry { name: name.clone(), recorded: recorded.clone(), offset, length });
+        let entry = WeightEntry { name: name.clone(), recorded: recorded.clone(), offset, length };
+        push_entry(&mut header, &entry, precision.spelling());
+        entries.push(entry);
         offset = end;
     }
     header.push('}');
@@ -57,18 +69,27 @@ pub(crate) fn planned(layout: &Layout, needed: &BTreeSet<String>) -> Result<Plan
     let mut front = Vec::with_capacity(bytes.len().saturating_add(8));
     front.extend(header_len.to_le_bytes());
     front.extend(bytes);
-    Ok(PlannedWeights { start, front, entries })
+    Ok(PlannedWeights { start, front, entries, precision })
 }
 
-fn push_entry(header: &mut String, name: &str, shape: &[u64], from: u64, to: u64) {
-    header.push_str(&quoted(name));
-    header.push_str(":{\"dtype\":\"F32\",\"shape\":[");
-    let sides: Vec<String> = shape.iter().map(ToString::to_string).collect();
+fn target_length(name: &str, recorded: &Recorded, precision: Precision) -> Result<u64, PackFault> {
+    let count_too_big = PackFault::WeightExtent(name.to_owned());
+    let count = recorded.shape.iter().try_fold(1_u64, |total, side| total.checked_mul(*side)).ok_or(count_too_big)?;
+    let length_too_big = PackFault::WeightExtent(name.to_owned());
+    count.checked_mul(precision.bytes()).ok_or(length_too_big)
+}
+
+fn push_entry(header: &mut String, entry: &WeightEntry, spelling: &str) {
+    header.push_str(&quoted(&entry.name));
+    header.push_str(":{\"dtype\":\"");
+    header.push_str(spelling);
+    header.push_str("\",\"shape\":[");
+    let sides: Vec<String> = entry.recorded.shape.iter().map(ToString::to_string).collect();
     header.push_str(&sides.join(","));
     header.push_str("],\"data_offsets\":[");
-    header.push_str(&from.to_string());
+    header.push_str(&entry.offset.to_string());
     header.push(',');
-    header.push_str(&to.to_string());
+    header.push_str(&(entry.offset.saturating_add(entry.length)).to_string());
     header.push_str("]}");
 }
 
@@ -98,14 +119,6 @@ fn unsupported(name: &str, scalar: Scalar) -> PackFault {
     PackFault::WeightKind { name: name.to_owned(), kind: kind.to_owned() }
 }
 
-fn float_length(recorded: &Recorded) -> u64 {
-    let source = recorded.to.saturating_sub(recorded.from);
-    if matches!(recorded.scalar, Scalar::F16 | Scalar::Bf16) {
-        return source.saturating_mul(wide(HALF_PAIR));
-    }
-    source
-}
-
 pub(crate) struct WeightWriter<'a> {
     files: &'a dyn Files,
     deadline: Deadline,
@@ -117,25 +130,44 @@ impl<'a> WeightWriter<'a> {
         Self { files, deadline, source }
     }
 
-    pub(crate) fn store(&self, layout: &Layout, planned: &PlannedWeights, targets: &[&Path]) -> Result<(), PackFault> {
-        let mut drafts = Vec::new();
-        for target in targets {
-            let mut draft = self.files.create(target).map_err(PackFault::Unreadable)?;
-            draft.append(&planned.front).map_err(PackFault::Unreadable)?;
-            drafts.push(draft);
-        }
+    pub(crate) fn store(&self, layout: &Layout, planned: &PlannedWeights, target: &Path) -> Result<(), PackFault> {
+        let mut draft = self.files.create(target).map_err(PackFault::Unreadable)?;
+        draft.append(&planned.front).map_err(PackFault::Unreadable)?;
         for entry in &planned.entries {
             let source = layout.values(self.files, self.source, &entry.recorded, self.deadline)?;
-            let bytes = converted(&entry.name, entry.recorded.scalar, &source)?;
-            for draft in &mut drafts {
-                draft.append(&bytes).map_err(PackFault::Unreadable)?;
-            }
+            let bytes = stored(&entry.name, &entry.recorded, planned.precision, &source)?;
+            draft.append(&bytes).map_err(PackFault::Unreadable)?;
         }
-        for draft in drafts {
-            draft.seal().map_err(PackFault::Unreadable)?;
-        }
+        draft.seal().map_err(PackFault::Unreadable)?;
         Ok(())
     }
+}
+
+fn stored(name: &str, recorded: &Recorded, precision: Precision, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {
+    let wide_bytes = converted(name, recorded.scalar, bytes)?;
+    if !precision.is_half() {
+        return Ok(wide_bytes);
+    }
+    halves(name, &wide_bytes)
+}
+
+fn halves(name: &str, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {
+    let (chunks, _) = bytes.as_chunks::<FLOAT_PAIR>();
+    let capacity = bytes.len().checked_div(HALF_PAIR).unwrap_or(0);
+    let mut out = Vec::with_capacity(capacity);
+    let scaled = scaled_weight(name);
+    for chunk in chunks {
+        let value = f32::from_le_bytes(*chunk);
+        let held = if scaled { value / SCALE_DIVISOR } else { value };
+        let bits = halved(held).ok_or_else(|| PackFault::HalfOverflow(name.to_owned()))?;
+        out.extend(bits.to_le_bytes());
+    }
+    Ok(out)
+}
+
+fn scaled_weight(name: &str) -> bool {
+    let base = name.strip_prefix("model.").unwrap_or(name);
+    base == EMBEDDING_WEIGHT || base.ends_with(ATTENTION_OUTPUT) || base.ends_with(MLP_OUTPUT)
 }
 
 fn converted(name: &str, scalar: Scalar, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {

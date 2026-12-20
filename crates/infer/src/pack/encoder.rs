@@ -6,6 +6,7 @@ use crate::pack::PackFault;
 use crate::pack::graph::{self, Builder, Built, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
 use crate::pack::ops;
 use crate::pack::ops::{binary, gelu_erf, layer_norm, linear, sliced_last, vector_f32};
+use crate::pack::precision::Precision;
 use crate::pack::{masks, output, pooling, rotary, shapes};
 
 struct ModernWriter {
@@ -32,7 +33,7 @@ impl ModernWriter {
         let full_width = i64::try_from(doubled).unwrap_or(i64::MAX);
         let left = sliced_last(builder, &split, 0, half);
         let right = sliced_last(builder, &split, half, full_width);
-        let gated = gelu_erf(builder, &left);
+        let gated = gelu_erf(builder, &left)?;
         let multiplied = binary(builder, "Mul", &gated, &right);
         let down = linear(builder, &multiplied, &narrow_weight);
         Ok(binary(builder, "Add", &summed, &down))
@@ -63,7 +64,7 @@ impl ModernWriter {
         let key = rotary::turns(builder, &key, turns, inner_dim);
         let seen = if full { &self.whole } else { &self.close };
         let heard =
-            ops::attended(builder, &ops::Attention { query: &query, key: &key, value: &value, mask: seen }, inner_dim);
+            ops::attended(builder, &ops::Attention { query: &query, key: &key, value: &value, mask: seen }, inner_dim)?;
         let joined = shapes::joined(builder, &heard, hidden);
         Ok(linear(builder, &joined, &out_weight))
     }
@@ -71,21 +72,21 @@ impl ModernWriter {
 
 pub(crate) fn written(published: &Published, layout: Layout, kept: u32) -> Result<Built, PackFault> {
     let shape = &published.shape;
-    let mut builder = Builder::new(layout);
+    let mut builder = Builder::new(layout, Precision::Single);
     let table = builder.weight_body("embeddings.tok_embeddings.weight")?;
     let first = builder.weight_body("embeddings.norm.weight")?;
     let last = builder.weight_body("final_norm.weight")?;
-    let zero = vector_f32(&mut builder, "zero_bias", &vec![0.0; shape.hidden]);
+    let zero = vector_f32(&mut builder, "zero_bias", &vec![0.0; shape.hidden])?;
     let looked = ops::gathered(&mut builder, &table, PACK_TOKENS_INPUT, 0);
     let states = layer_norm(&mut builder, &looked, &first, &zero, shape.eps);
-    let whole = masks::padding_mask(&mut builder, PACK_MASK_INPUT);
+    let whole = masks::padding_mask(&mut builder, PACK_MASK_INPUT)?;
     let reach = shape.window.checked_div(2).unwrap_or(0);
-    let window = masks::window_mask(&mut builder, PACK_TOKENS_INPUT, reach);
+    let window = masks::window_mask(&mut builder, PACK_TOKENS_INPUT, reach)?;
     let close = masks::combined_mask(&mut builder, &whole, &window);
     let head_width = shape.hidden.checked_div(shape.heads).unwrap_or(1);
     let most = at(published.recipe.most_tokens);
-    let far = rotary::turning_tables(&mut builder, most, head_width, shape.theta_full);
-    let near = rotary::turning_tables(&mut builder, most, head_width, shape.theta_near);
+    let far = rotary::turning_tables(&mut builder, most, head_width, shape.theta_full)?;
+    let near = rotary::turning_tables(&mut builder, most, head_width, shape.theta_near)?;
     let writer = ModernWriter { far, near, whole, close, zero, shape: shape.clone() };
     let mut states = states;
     for number in 0..shape.layers {
