@@ -1,5 +1,6 @@
 use sift_proto::block::Piece;
 
+use crate::excel;
 use crate::fault::ConvertFault;
 use crate::plain;
 use crate::powerpoint;
@@ -9,11 +10,13 @@ use crate::word;
 const PLAIN_VERSION: u64 = 1;
 const WORD_VERSION: u64 = 1;
 const POWERPOINT_VERSION: u64 = 1;
+const EXCEL_VERSION: u64 = 1;
 
 enum ReaderKind {
     Plain,
     Word,
     Powerpoint,
+    Excel,
 }
 
 struct KindSpec {
@@ -27,6 +30,7 @@ const SPECS: &[KindSpec] = &[
     KindSpec { name: "plain", extensions: &["log"], version: PLAIN_VERSION, reader: ReaderKind::Plain },
     KindSpec { name: "word", extensions: &["docx"], version: WORD_VERSION, reader: ReaderKind::Word },
     KindSpec { name: "powerpoint", extensions: &["pptx"], version: POWERPOINT_VERSION, reader: ReaderKind::Powerpoint },
+    KindSpec { name: "excel", extensions: &["xlsx"], version: EXCEL_VERSION, reader: ReaderKind::Excel },
 ];
 
 fn spec(name: &str) -> Option<&'static KindSpec> {
@@ -46,5 +50,6 @@ pub(crate) fn parse(name: &str, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault
         ReaderKind::Plain => Ok(plain::parse(bytes)),
         ReaderKind::Word => word::parse(bytes),
         ReaderKind::Powerpoint => powerpoint::parse(bytes),
+        ReaderKind::Excel => excel::parse(bytes),
     }
 }
