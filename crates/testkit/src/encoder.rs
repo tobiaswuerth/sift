@@ -26,6 +26,7 @@ pub struct Manner {
     pub failing_from: Option<u64>,
     pub unwinding_from: Option<u64>,
     pub pausing_at: Option<u64>,
+    pub pausing_bulk_at: Option<u64>,
     pub mute: bool,
 }
 
@@ -144,7 +145,9 @@ impl Encoder for Fake {
 
     fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
         let call = self.calls.fetch_add(1, Ordering::SeqCst);
-        if self.manner.pausing_at.is_some_and(|from| call >= from) {
+        let paused = self.manner.pausing_at.is_some_and(|from| call >= from)
+            || self.manner.pausing_bulk_at.is_some_and(|from| call >= from && matches!(urgency, Urgency::Bulk));
+        if paused {
             let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
             let late = self.released.closed_after(most) && most < HOLD;
             if late {

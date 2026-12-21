@@ -5,8 +5,9 @@ use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_search::answer::{Answer, Missing, Request};
 use sift_search::search;
+use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
-use sift_testkit::kit::{Kit, NO_MODEL};
+use sift_testkit::kit::{Kit, NO_MODEL, encoded_sync};
 use sift_testkit::meaning::{encode, meant};
 use sift_testkit::seeded::Seeded;
 
@@ -120,6 +121,30 @@ fn vectors_of_a_model_that_is_not_running_leave_meaning_out() -> Tested {
         assert_eq!(places(&answer), places(&words));
         assert_eq!(answer.partial, Some(format!("meaning was left out: {reason}")));
     }
+    Ok(())
+}
+
+#[test]
+fn a_search_during_a_sync_finds_by_meaning_what_is_encoded_and_says_how_much_it_covers() -> Tested {
+    let kit = Kit::new()?;
+    for number in 0..400 {
+        kit.tree.put(&format!("docs/d{number:03}.txt"), &format!("ferry number{number}"));
+    }
+    let fake = Arc::new(Fake::with("model", Manner { pausing_bulk_at: Some(1), ..sailors() }));
+    let held: Arc<Fake> = Arc::clone(&fake);
+    let encoder: Arc<dyn Encoder> = held;
+    let step = Duration::from_millis(20);
+    let report = std::thread::scope(|scope| -> Result<sift_sync::Report, Box<dyn std::error::Error>> {
+        let running = scope.spawn(|| encoded_sync(&kit, &encoder, step));
+        until(|| kit.collection.snapshot().parts().iter().any(|part| !part.vectors.is_empty()));
+        let answer = meant(&kit, "boat", 100_000, Some(&encoder))?;
+        assert!(answer.hits.iter().any(|hit| hit.at.starts_with("kit/docs/")), "{:?}", answer.hits);
+        let note = answer.partial.ok_or("a note of the share encoded")?;
+        assert!(note.starts_with("meaning covers ") && note.ends_with("% of passages"), "{note}");
+        fake.resume();
+        Ok(running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))?)
+    })?;
+    assert_eq!((report.passages, report.encoded), (400, 400));
     Ok(())
 }
 

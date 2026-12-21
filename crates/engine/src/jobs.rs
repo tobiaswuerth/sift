@@ -13,9 +13,8 @@ use sift_sched::chain::StageReport;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
-use sift_sync::meaning::encoded;
 use sift_sync::merge::merges;
-use sift_sync::{Plan, ROOMS, Report, sync};
+use sift_sync::{Heard, Plan, ROOMS, Report, watched};
 
 use crate::call::Wait;
 use crate::fault::Fault;
@@ -24,12 +23,16 @@ use crate::reply::{SyncPhase, Synced};
 use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
 const EVERY: Duration = Duration::from_secs(2);
-const ATTACH: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 struct Finished {
     round: u64,
     synced: Synced,
+}
+
+struct Chosen {
+    encoder: Option<Arc<dyn Encoder>>,
+    fault: Option<String>,
 }
 
 #[derive(Clone)]
@@ -38,6 +41,7 @@ struct SyncJob {
     again: bool,
     started: Moment,
     synced: Synced,
+    words: bool,
     stages: Vec<StageReport>,
     last: Option<Finished>,
 }
@@ -45,7 +49,7 @@ struct SyncJob {
 impl SyncJob {
     fn fresh(name: &str, round: u64, started: Moment, last: Option<Finished>) -> Self {
         let synced = Synced { name: name.to_owned(), ..Synced::default() };
-        Self { round, again: false, started, synced, stages: Vec::new(), last }
+        Self { round, again: false, started, synced, words: false, stages: Vec::new(), last }
     }
 
     fn shown(&self, round: u64, now: Moment) -> Synced {
@@ -63,8 +67,16 @@ impl SyncJob {
         }
     }
 
-    fn behind(&self, round: u64, wanted: SyncPhase) -> bool {
-        self.round < round || (self.round == round && self.synced.phase < wanted)
+    fn behind(&self, round: u64, wait: Wait) -> bool {
+        self.round < round
+            || (self.round == round
+                && match wait {
+                    Wait::Nothing => false,
+                    Wait::Words => {
+                        self.synced.phase != SyncPhase::Done && (!self.words || self.synced.phase < SyncPhase::Meaning)
+                    }
+                    Wait::Meaning => self.synced.phase < SyncPhase::Merging,
+                })
     }
 }
 
@@ -121,13 +133,8 @@ impl Jobs {
     }
 
     pub(crate) fn synced(&self, started: &[Started], wait: Wait, patience: Duration) -> Vec<Synced> {
-        let wanted = match wait {
-            Wait::Nothing => SyncPhase::Words,
-            Wait::Words => SyncPhase::Meaning,
-            Wait::Meaning => SyncPhase::Merging,
-        };
         let pending = |held: &mut BTreeMap<String, SyncJob>| {
-            started.iter().any(|started| held.get(&started.name).is_some_and(|job| job.behind(started.round, wanted)))
+            started.iter().any(|started| held.get(&started.name).is_some_and(|job| job.behind(started.round, wait)))
         };
         let held = awaited(&self.changed, locked(&self.held), patience, pending);
         let now = self.clock.now();
@@ -192,12 +199,21 @@ impl Rounds<'_> {
 
     fn round(&self) {
         let order = self.order;
-        match self.words() {
-            Ok(stages) => {
-                if let Some(encoders) = &order.encoders {
-                    self.meaning(stages, encoders);
-                }
-            }
+        let loaded = self.load();
+        let source = order.folder.to_string_lossy().into_owned();
+        let plan = Plan {
+            policy: Policy::STANDARD,
+            segment_rows: SEGMENT_ROWS,
+            every: EVERY,
+            rooms: ROOMS,
+            source,
+            converter: Some(Arc::clone(&order.converter)),
+            encoder: loaded.encoder,
+        };
+        let hear = |heard: Heard| self.hear(heard);
+        let folder = Folder::new(order.folder.clone());
+        match watched(&order.pool, &order.collection, Arc::new(folder), plan, &hear) {
+            Ok(report) => self.update(|job| apply(job, &report, loaded.fault)),
             Err(failure) => {
                 self.update(|job| job.synced.fault = Some(failure.to_string()));
                 return self.answer();
@@ -209,47 +225,26 @@ impl Rounds<'_> {
         }
     }
 
-    fn words(&self) -> Result<usize, Failure> {
-        let order = self.order;
-        let source = order.folder.to_string_lossy().into_owned();
-        let plan = Plan {
-            policy: Policy::STANDARD,
-            segment_rows: SEGMENT_ROWS,
-            every: EVERY,
-            rooms: ROOMS,
-            source,
-            converter: Some(Arc::clone(&order.converter)),
+    fn load(&self) -> Chosen {
+        let Some(encoders) = &self.order.encoders else {
+            return Chosen { encoder: None, fault: None };
         };
-        let report = sync(&order.pool, &order.collection, Arc::new(Folder::new(order.folder.clone())), plan)?;
-        let meant = order.encoders.is_some();
-        self.update(|job| {
-            count(&mut job.synced, &report);
-            job.stages.clone_from(&report.stages);
-            if meant {
-                job.synced.phase = SyncPhase::Meaning;
-            }
-        });
-        Ok(report.stages.len())
+        self.update(|job| job.synced.phase = SyncPhase::Meaning);
+        match encoders.loaded(MODEL_LOADING) {
+            Ok(encoder) => Chosen { encoder: Some(encoder), fault: None },
+            Err(fault) => Chosen { encoder: None, fault: Some(format!("meaning: {fault}")) },
+        }
     }
 
-    fn meaning(&self, words: usize, encoders: &Arc<ModelSlot<dyn Encoder>>) {
-        let order = self.order;
-        let staged = |job: &mut SyncJob, stages: Vec<StageReport>| {
-            job.stages.truncate(words);
-            job.stages.extend(stages);
-        };
-        let seen = |stages: Vec<StageReport>| self.update(|job| staged(job, stages));
-        let meaning = encoders
-            .loaded(MODEL_LOADING)
-            .and_then(|encoder| encoded(&order.pool, &order.collection, &encoder, ATTACH, &seen).map_err(Fault::from));
-        self.update(|job| match meaning {
-            Ok(meaning) => {
-                job.synced.encoded = meaning.encoded;
-                job.synced.fault = meaning.failed.map(|why| format!("meaning: {why}"));
-                staged(job, meaning.stages);
-            }
-            Err(fault) => job.synced.fault = Some(format!("meaning: {fault}")),
-        });
+    fn hear(&self, heard: Heard) {
+        match heard {
+            Heard::Words(report) => self.update(|job| {
+                count(&mut job.synced, &report);
+                job.stages.clone_from(&report.stages);
+                job.words = true;
+            }),
+            Heard::Stages(stages) => self.update(|job| job.stages.clone_from(&stages)),
+        }
     }
 
     fn answer(&self) {
@@ -260,6 +255,18 @@ impl Rounds<'_> {
             let synced = Synced { elapsed_ms, phase: SyncPhase::Done, ..job.synced.clone() };
             job.last = Some(Finished { round: job.round, synced });
         });
+    }
+}
+
+fn apply(job: &mut SyncJob, report: &Report, fault: Option<String>) {
+    count(&mut job.synced, report);
+    job.synced.encoded = report.encoded;
+    job.stages.clone_from(&report.stages);
+    if let Some(why) = &report.meaning {
+        job.synced.fault = Some(format!("meaning: {why}"));
+    }
+    if let Some(fault) = fault {
+        job.synced.fault.get_or_insert(fault);
     }
 }
 

@@ -250,6 +250,11 @@ through the HTTP door with size 4,000):
 
 The worker's timing measure uses token shapes of 8 and 64 tokens, inside the TensorRT engine's profile minimum.
 
+First build of 1 million public abstracts (2026-12-21, #194; 1,048,889 passages from the public OpenAlex copy,
+voyage-4-nano package on the engine route): before #194 516.9 s with GPU busy 93.9% over the run; after #194
+501.6 s with GPU busy 95.7%. Meaning began with the first published segment, saving the word phase of about 15 s;
+all passages encoded and the sync ended whole in both.
+
 ## 8. Sizes
 
 Bytes per passage after a sync without a model, on samples of eight kinds of collection (20,000 records or 500

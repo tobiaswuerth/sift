@@ -47,9 +47,10 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
   field is counted, and the report names the first such field of each file.
 - A sync's report counts added, changed, removed and unchanged in documents, not files; a record file's records
   count one each.
-- Today a sync runs in three phases, each over the whole collection: words, then meaning, then merges. Within
-  meaning the smallest segment is encoded first, so a file that just changed is found before a backlog goes on.
-  Required: merges run during the sync ([storage.md](storage.md) 2).
+- A sync runs one chain of stages over the collection: list, diff, read, convert, index, merge, passages, tokenize and
+  encode. Each segment is fed to the meaning stages as it is published, smallest first, so encoding begins with the
+  first published segment while the words are still indexed. Merges run during the sync and never take a segment whose
+  vectors are being attached ([storage.md](storage.md) 2).
 
 ## 4. The model
 

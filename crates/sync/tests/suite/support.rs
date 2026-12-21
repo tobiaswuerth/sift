@@ -15,7 +15,15 @@ use sift_testkit::tree::Tree;
 pub(crate) const ROOMS: [u64; 6] = [2, 1, 1, 1, 1, 1];
 
 pub(crate) fn plan(segment_rows: usize, every: Duration) -> Plan {
-    Plan { policy: Policy::STANDARD, segment_rows, every, rooms: ROOMS, source: "tree".to_owned(), converter: None }
+    Plan {
+        policy: Policy::STANDARD,
+        segment_rows,
+        every,
+        rooms: ROOMS,
+        source: "tree".to_owned(),
+        converter: None,
+        encoder: None,
+    }
 }
 
 pub(crate) fn put(kit: &Kit, from: usize, count: usize) {

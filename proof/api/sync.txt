@@ -1,7 +1,7 @@
 crate use crate :: plan :: { Plan , ROOMS }
-crate use crate :: report :: { Report , Shortfall }
+crate use crate :: report :: { Heard , Report , Shortfall }
 crate use crate :: stages :: WORD_STAGES
-crate use crate :: sync :: sync
+crate use crate :: sync :: { sync , watched }
 crate::convert mod
 crate::convert::Format enum {Plain, Markdown, Records}
 crate::convert::drafted fn drafted (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy) -> Derived
@@ -47,12 +47,13 @@ crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u
 crate::plan mod
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >
+crate::plan::Plan.encoder field Option < Arc < dyn Encoder > >
 crate::plan::Plan.every field Duration
 crate::plan::Plan.policy field Policy
-crate::plan::Plan.rooms field [u64 ; 6]
+crate::plan::Plan.rooms field [u64 ; WORD_COUNT]
 crate::plan::Plan.segment_rows field usize
 crate::plan::Plan.source field String
-crate::plan::ROOMS const [u64 ; 6]
+crate::plan::ROOMS const [u64 ; WORD_COUNT]
 crate::records mod
 crate::records::Record struct
 crate::records::Record.dropped field u64
@@ -67,6 +68,7 @@ crate::report mod
 crate::report::Dropped struct
 crate::report::Dropped.field field String
 crate::report::Dropped.path field String
+crate::report::Heard enum {Words (Box < Report >), Stages (Vec < StageReport >)}
 crate::report::Loss struct
 crate::report::Loss.path field String
 crate::report::Loss.reason field String
@@ -77,10 +79,12 @@ crate::report::Report.changed field u64
 crate::report::Report.dropped field u64
 crate::report::Report.dropped_fields field Vec < Dropped >
 crate::report::Report.elapsed field Duration
+crate::report::Report.encoded field u64
 crate::report::Report.failed field Vec < Skipped >
 crate::report::Report.failures field u64
 crate::report::Report.losses field u64
 crate::report::Report.lost field Vec < Loss >
+crate::report::Report.meaning field Option < String >
 crate::report::Report.passages field u64
 crate::report::Report.removed field u64
 crate::report::Report.skipped field u64
@@ -108,3 +112,4 @@ crate::source::Source::list fn list (& self , folder : & str) -> Result < Listin
 crate::source::Source::read fn read (& self , path : & str , from : u64 , most : u64) -> Result < Vec < u8 > , Failure >
 crate::stages::WORD_STAGES const [& str ; 6]
 crate::sync::sync fn sync (pool : & Pool , collection : & Arc < Collection > , source : Arc < dyn Source > , plan : Plan) -> Result < Report , Failure >
+crate::sync::watched fn watched (pool : & Pool , collection : & Arc < Collection > , source : Arc < dyn Source > , plan : Plan , hear : & (dyn Fn (Heard) + Sync) ,) -> Result < Report , Failure >

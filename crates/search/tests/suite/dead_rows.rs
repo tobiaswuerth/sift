@@ -16,6 +16,7 @@ fn one_segment(kit: &Kit) -> Result<(), Box<dyn std::error::Error>> {
         rooms: [2, 1, 1, 1, 1, 1],
         source: "tree".to_owned(),
         converter: None,
+        encoder: None,
     };
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(())

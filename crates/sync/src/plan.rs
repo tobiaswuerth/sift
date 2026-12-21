@@ -3,17 +3,20 @@ use std::time::Duration;
 
 use sift_convert::Converter;
 use sift_core::passages::Policy;
+use sift_encode::Encoder;
 
 #[derive(Clone)]
 pub struct Plan {
     pub policy: Policy,
     pub segment_rows: usize,
     pub every: Duration,
-    pub rooms: [u64; 6],
+    pub rooms: [u64; WORD_COUNT],
     pub source: String,
     pub converter: Option<Arc<dyn Converter>>,
+    pub encoder: Option<Arc<dyn Encoder>>,
 }
 
 pub(crate) const MOST_FOLDS: u64 = 2;
+pub(crate) const WORD_COUNT: usize = 6;
 
-pub const ROOMS: [u64; 6] = [1 << 12, 1 << 8, 1 << 16, 256 << 20, 512 << 20, MOST_FOLDS];
+pub const ROOMS: [u64; WORD_COUNT] = [1 << 12, 1 << 8, 1 << 16, 256 << 20, 512 << 20, MOST_FOLDS];

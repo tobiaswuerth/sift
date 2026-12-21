@@ -1,29 +1,29 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use sift_convert::{ConvertFault, Converter, ConverterKind};
+use sift_convert::ConverterKind;
 use sift_core::fields::front_matter;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
-use sift_core::markup::{markdown, plain, titled};
+use sift_core::markup::titled;
 use sift_core::num::wide;
-use sift_core::text::{Converted, decoded};
+use sift_core::text::decoded;
 use sift_index::segment::built;
-use sift_proto::block::Piece;
 use sift_sched::chain::{By, Emit, Spec};
 use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::manifest::Conversion;
 
-use crate::convert::{Format, drafted, drafted_as, format};
+use crate::convert::{Format, convert_blocks, drafted, drafted_as, format, native_text};
+use crate::meaning;
 use crate::merge::{Fold, folded};
 use crate::records::record;
-use crate::run::{Ready, Run, Sealed, Sighting, Sort, note_fields, skip, unchanged_documents};
+use crate::run::{Run, Sealed, Sighting, Sort, ask_work, done_work, note_fields, skip, unchanged_documents};
 use crate::source::Listed;
+use crate::work::{Fetch, FetchKind, Ready, Word, Work};
 
 const MOST_FILE: u64 = 64 << 20;
 const RECORDS_READ: u64 = 4 << 20;
 const MOST_NESTED: usize = 256;
-const MOST_TRIES: usize = 2;
 const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
 const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
 const NOT_TEXT: &str = "is not text in UTF-8 or UTF-16: convert it to UTF-8";
@@ -31,54 +31,52 @@ const NOT_READ: &str = "is not a format sift reads: convert it to Markdown, text
 pub(crate) const INDEX: usize = 4;
 pub(crate) const MERGE: usize = 5;
 
-#[derive(Clone)]
-enum FetchKind {
-    Native(Format),
-    Converted { name: String, kind: ConverterKind, converter: Arc<dyn Converter> },
-}
-
-pub(crate) struct Fetch {
-    path: String,
-    stamp: Stamp,
-    target: FetchKind,
-    from: u64,
-    line: u64,
-}
-
-pub(crate) enum Work {
-    Folder(String),
-    Listed { folder: String, files: Vec<Listed> },
-    Read(Fetch),
-    Text { fetch: Fetch, content: ContentHash, bytes: Vec<u8> },
-    Records { path: String, line: u64, bytes: Vec<u8> },
-    Build(Vec<Ready>),
-    Fold(Fold),
-}
-
 pub const WORD_STAGES: [&str; 6] = ["list", "diff", "read", "convert", "index", "merge"];
 
 pub(crate) fn stages(run: &Arc<Run>) -> Vec<Spec<Work>> {
     let stage = |(name, room): (&'static str, u64)| {
         let run = Arc::clone(run);
-        Spec { name, room, by: By::Pool(Box::new(move |work: Work, emit: &mut Emit<Work>| step(&run, work, emit))) }
+        Spec {
+            name,
+            room,
+            by: By::Pool(Box::new(move |work: Work, emit: &mut Emit<Work>| {
+                let Work::Word(word) = work else { return };
+                step(&run, word, emit);
+                done_work(&run);
+            })),
+        }
     };
-    WORD_STAGES.into_iter().zip(run.plan.rooms).map(stage).collect()
+    let mut specs: Vec<Spec<Work>> = WORD_STAGES.into_iter().zip(run.plan.rooms).map(stage).collect();
+    if let Some(pass) = &run.encoding {
+        specs.extend(meaning::specs(pass));
+    }
+    specs
 }
 
-fn step(run: &Run, work: Work, emit: &mut Emit<Work>) {
+fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
     match work {
-        Work::Folder(folder) => list(run, folder, emit),
-        Work::Listed { folder, files } => compare(run, &folder, files, emit),
-        Work::Read(fetch) if is_records(&fetch.target) => chunk(run, fetch, emit),
-        Work::Read(fetch) => read_whole(run, fetch, emit),
-        Work::Text { fetch, content, bytes } => convert_text(run, fetch, content, &bytes, emit),
-        Work::Records { path, line, bytes } => {
+        Word::Folder(folder) => list(run, folder, emit),
+        Word::Listed { folder, files } => compare(run, &folder, files, emit),
+        Word::Read(fetch) if is_records(&fetch.target) => chunk(run, fetch, emit),
+        Word::Read(fetch) => read_whole(run, fetch, emit),
+        Word::Text { fetch, content, bytes } => convert_text(run, fetch, content, &bytes, emit),
+        Word::Records { path, line, bytes } => {
             let lines = (line..).zip(bytes.split(|byte| *byte == b'\n'));
             gather(run, lines.filter_map(|(number, text)| recorded(run, &path, number, text)).collect(), emit);
         }
-        Work::Build(batch) => index(run, batch),
-        Work::Fold(fold) => finish_fold(run, &fold),
+        Word::Build(batch) => index(run, batch),
+        Word::Fold(fold) => finish_fold(run, &fold),
     }
+}
+
+fn send(run: &Run, emit: &mut Emit<Work>, work: Word, weight: u64) {
+    ask_work(run);
+    emit.on(Work::Word(work), weight);
+}
+
+fn resend(run: &Run, emit: &mut Emit<Work>, work: Word, weight: u64) {
+    ask_work(run);
+    emit.again(Work::Word(work), weight);
 }
 
 const fn is_records(target: &FetchKind) -> bool {
@@ -127,22 +125,6 @@ fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: &[u8], emi
     gather(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
 }
 
-fn native_text(format: Format, text: &str) -> Converted {
-    if matches!(format, Format::Markdown) { markdown(text) } else { plain(text) }
-}
-
-fn convert_blocks(converter: &dyn Converter, name: &str, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
-    let mut last = ConvertFault::Ended(String::new());
-    for _ in 1..=MOST_TRIES {
-        match converter.convert(name, bytes.to_vec()) {
-            Ok(blocks) => return Ok(blocks),
-            Err(fault @ ConvertFault::Refused(_)) => return Err(fault),
-            Err(fault) => last = fault,
-        }
-    }
-    Err(last)
-}
-
 fn fail_conversion(run: &Run, fetch: &Fetch, reason: String) {
     let Stamp { size, changed } = fetch.stamp;
     run.fail(fetch.path.clone(), reason.clone());
@@ -187,11 +169,11 @@ fn list(run: &Run, start: String, emit: &mut Emit<Work>) {
             if emit.crowded() {
                 waiting.push(sub);
             } else {
-                emit.again(Work::Folder(sub), 1);
+                resend(run, emit, Word::Folder(sub), 1);
             }
         }
         if !listing.files.is_empty() {
-            emit.on(Work::Listed { folder, files: listing.files }, 1);
+            send(run, emit, Word::Listed { folder, files: listing.files }, 1);
         }
     }
 }
@@ -226,7 +208,7 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
             run.counts.unchanged.fetch_add(documents, Ordering::Relaxed);
             run.keep_under(&format!("{path}#"));
         } else {
-            emit.on(Work::Read(Fetch { path, stamp, target, from: 0, line: 1 }), 1);
+            send(run, emit, Word::Read(Fetch { path, stamp, target, from: 0, line: 1 }), 1);
         }
     }
 }
@@ -253,7 +235,7 @@ fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     let kind = kind_of(&fetch.target).cloned();
     if run.claim(&content, kind.as_ref()) {
         let weight = wide(bytes.len());
-        emit.on(Work::Text { fetch, content, bytes }, weight);
+        send(run, emit, Word::Text { fetch, content, bytes }, weight);
     } else {
         run.note(held(fetch.path, fetch.stamp, content));
     }
@@ -294,10 +276,10 @@ fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
             target: fetch.target.clone(),
             stamp: fetch.stamp,
         };
-        emit.again(Work::Read(next), 1);
+        resend(run, emit, Word::Read(next), 1);
     }
     let weight = wide(bytes.len());
-    emit.on(Work::Records { path: fetch.path, line: fetch.line, bytes }, weight);
+    send(run, emit, Word::Records { path: fetch.path, line: fetch.line, bytes }, weight);
 }
 
 fn escaped(id: &str) -> String {
@@ -364,7 +346,7 @@ fn gather(run: &Run, ready: Vec<Ready>, emit: &mut Emit<Work>) {
     }
     if pending.rows >= run.plan.segment_rows {
         let batch = std::mem::take(&mut *pending);
-        emit.on(Work::Build(batch.ready), batch.bytes);
+        send(run, emit, Word::Build(batch.ready), batch.bytes);
     }
 }
 
@@ -380,6 +362,9 @@ fn index(run: &Run, batch: Vec<Ready>) {
     match built(&run.collection, id, drafts) {
         Ok(segment) => {
             run.counts.passages.fetch_add(u64::from(segment.rows), Ordering::Relaxed);
+            if let Some(pass) = run.encoding.as_ref().filter(|_| segment.rows > 0) {
+                meaning::hold(pass, segment.id);
+            }
             let mut done = locked(&run.done);
             done.sealed.push(Sealed { segment, contents });
             done.entries.extend(entries);
@@ -389,8 +374,10 @@ fn index(run: &Run, batch: Vec<Ready>) {
 }
 
 fn finish_fold(run: &Run, fold: &Fold) {
-    let fixed = |id: u64| locked(&run.fixed).contains(&id);
-    match folded(&run.collection, fold, &fixed) {
+    let busy = |id: u64| {
+        locked(&run.fixed).contains(&id) || run.encoding.as_ref().is_some_and(|pass| meaning::holding(pass, id))
+    };
+    match folded(&run.collection, fold, &busy) {
         Ok(true) => {}
         Ok(false) => locked(&run.fixed).extend(fold.segments()),
         Err(failure) => run.stop(failure),

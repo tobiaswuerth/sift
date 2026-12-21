@@ -22,6 +22,11 @@ pub(crate) struct Changes {
     pub(crate) removed: u64,
 }
 
+pub(crate) struct Issued {
+    pub(crate) changes: Changes,
+    pub(crate) segments: Vec<u64>,
+}
+
 impl Changes {
     pub(crate) const fn plus(self, other: Self) -> Self {
         Self {
@@ -47,24 +52,25 @@ struct Publishing<'a> {
     rows: Vec<Entry>,
 }
 
-pub(crate) fn publish(run: &Run, round: Round) -> Result<Changes, Failure> {
+pub(crate) fn publish(run: &Run, round: Round) -> Result<Issued, Failure> {
     let turn = run.collection.turn();
     let mut publishing = Publishing::gather(run, turn.snapshot(), round)?;
     let unbroken = run.losses == turn.losses() && !run.stopped();
     let healed = round == Round::Final && publishing.before.manifest().lacking && unbroken;
     if publishing.rows.is_empty() && publishing.sealed.is_empty() && !healed {
-        return Ok(Changes::default());
+        return Ok(Issued { changes: Changes::default(), segments: Vec::new() });
     }
     let mut manifest = publishing.before.manifest().clone();
     manifest.lacking = manifest.lacking && !healed;
     manifest.source.clone_from(&run.plan.source);
+    let segments: Vec<u64> = publishing.sealed.iter().map(|sealed| sealed.id).collect();
     manifest.segments.append(&mut publishing.sealed);
     let changes = publishing.count(&mut manifest)?;
     let after = publishing.catalogue(&mut manifest)?;
     publishing.bury(&after, &mut manifest)?;
     publishing.fold(after, &mut manifest)?;
     turn.publish(manifest)?;
-    Ok(changes)
+    Ok(Issued { changes, segments })
 }
 
 impl<'a> Publishing<'a> {

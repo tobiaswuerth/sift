@@ -88,5 +88,16 @@ fn a_fake_fails_mute_or_waits_on_demand() -> Tested {
         Ok(())
     })?;
     until(|| paused.encoded().rows == 1);
+    let held = Fake::with("a", Manner { pausing_bulk_at: Some(0), ..Manner::default() });
+    std::thread::scope(|scope| -> Tested {
+        let waiting = scope.spawn(|| held.encode(vec![vec![1]], Urgency::Bulk));
+        assert_eq!(held.encode(vec![vec![2]], Urgency::Within(Duration::from_secs(1)))?.len(), 1);
+        held.resume();
+        assert_eq!(
+            waiting.join().map_err(|payload| format!("the thread panicked: {payload:?}"))?.map(|rows| rows.len()),
+            Ok(1)
+        );
+        Ok(())
+    })?;
     Ok(())
 }

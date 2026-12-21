@@ -77,6 +77,16 @@ d5bbc8dfb4b2eef7e27f0c1e5c0bac45 tests/suite/healing.rs::text_of
 aa5e26e0b293e5ca688494dfc32eb41e tests/suite/hostile.rs::line
 7e1bb354ed155dfc8c9040da19f15fdf tests/suite/hostile.rs::name
 415f52df22ec96d2c52200ce82f04640 tests/suite/hostile.rs::pick
+a69e686c1c31fb7691af3f3bcb9c25d6 tests/suite/joint.rs::Unnamed::encode
+b8edb78ef43626c9c529bd6ee4cd324f tests/suite/joint.rs::Unnamed::model
+2eca01652c33a3470df5d6c13dbbfd6e tests/suite/joint.rs::Unnamed::tokens
+08fbf5b723bcc34287cb4da7226ecc38 tests/suite/joint.rs::a_panicking_encoder_marks_the_round_failed_and_keeps_the_words
+57af17dea76753b283e09ee2dd854b29 tests/suite/joint.rs::an_encoder_of_another_model_after_a_sync_is_refused_in_the_round
+3e4a71bd0f8f325149b34eb06589e289 tests/suite/joint.rs::an_encoder_that_fails_during_a_sync_leaves_the_words_indexed_and_the_rest_to_the_next_sync
+15645d42969745b0f1f5d455adc2bb57 tests/suite/joint.rs::an_encoder_that_unwinds_without_a_message_still_ends_the_round
+b4ae765ef0e2c83eb7b8a80ae87678f5 tests/suite/joint.rs::merges_during_a_sync_keep_every_vector
+9e12a25f1e0dbdb6d6ee173d7599d60b tests/suite/joint.rs::rows_of
+f33e3a1bd990aa8b16d22cbbf3273540 tests/suite/joint.rs::vectors_of_the_first_segment_are_published_before_the_last_words_are_indexed
 d836f927e5fefdd9f59b00d1e25520d2 tests/suite/limits.rs::Exact::list
 9df80a747227d6dffc19b450a0cf5e07 tests/suite/limits.rs::Exact::read
 4a62d8384f1e5cc1e49fd4b6f58357d3 tests/suite/limits.rs::a_file_of_exactly_64_mib_is_read_and_indexed
@@ -246,7 +256,7 @@ b4e99bf08f9e0ea0b46c9209bc12732e tests/suite/stages.rs::a_touched_records_file_w
 9db246a85409e6a8655fc85ded12800f tests/suite/stages.rs::folders_wait_their_turn_when_the_listing_stage_is_full
 e393dbdd5d48b5ec8451c40db8765930 tests/suite/stages.rs::many_small_syncs_fold_the_catalog_layers_and_lose_no_document
 b8e8f4786c46145d0cbeb214970b242e tests/suite/stages.rs::reason
-6b6b1049dccfba540a1a5734511b2773 tests/suite/support.rs::plan
+066eaf07a62ad8017145efa3f2a76d6e tests/suite/support.rs::plan
 5853b4fc7d66f0b029d5571a013b49cc tests/suite/support.rs::put
 c3e4221474b02043e79c1e102305aeea tests/suite/support.rs::reopened
 25d9f76a40f092ee24c9ee1bfdfac2c8 tests/suite/support.rs::rows

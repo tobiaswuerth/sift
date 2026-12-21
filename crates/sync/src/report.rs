@@ -43,13 +43,21 @@ pub struct Report {
     pub skipped: u64,
     pub skipped_files: Vec<Skipped>,
     pub passages: u64,
+    pub encoded: u64,
     pub failed: Vec<Skipped>,
     pub failures: u64,
     pub lost: Vec<Loss>,
     pub losses: u64,
     pub dropped: u64,
     pub dropped_fields: Vec<Dropped>,
+    pub meaning: Option<String>,
     pub stages: Vec<StageReport>,
     pub waiting: Option<Shortfall>,
     pub elapsed: Duration,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Heard {
+    Words(Box<Report>),
+    Stages(Vec<StageReport>),
 }
