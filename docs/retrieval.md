@@ -64,8 +64,8 @@ counts a zero for every passage of its 200 that holds none of the words [M 5].
 
 ## 6. Ranking
 
-Required (R12 in [scope.md](scope.md)). The stage is built; the model has not yet run through the engine, which
-waits for the runtime of [engine.md](engine.md) 4. Decided by the owner on 2026-12-18 from the screen [M 13]:
+Required (R12 in [scope.md](scope.md)). The stage is built and the model runs through the engine (#199); its gain
+through the engine is measured in #200. Decided by the owner on 2026-12-18 from the screen [M 13]:
 Horizon multilingual-reranker-base (308 million parameters, Apache-2.0, 46 languages) reads the best 20 passages
 of each phrasing, at most 100 pairs a search.
 
