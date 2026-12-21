@@ -16,6 +16,7 @@ mod places;
 mod read_shapes;
 mod request_edges;
 mod scenarios;
+mod speed;
 mod scopes;
 mod sequence;
 mod unheld;

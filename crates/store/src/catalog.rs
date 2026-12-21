@@ -2,10 +2,11 @@ use std::cmp::Ordering;
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use sift_core::hash::ContentHash;
-use sift_core::num::{far, wide};
+use sift_core::held::locked;
+use sift_core::num::{at, far, wide};
 use sift_core::wire::{Damaged, Reader};
 
 use crate::container::Container;
@@ -20,9 +21,14 @@ const LAYER_FAN: usize = 4;
 const MOST_LAYERS: usize = 32;
 
 struct PathBlock {
-    first: Box<str>,
+    first: Range<u32>,
     range: Range<u64>,
     start: u64,
+}
+
+fn path_first<'a>(bytes: &'a [u8], block: &PathBlock) -> Result<&'a str, Damaged> {
+    let held = bytes.get(at(block.first.start)..at(block.first.end)).ok_or(Damaged)?;
+    std::str::from_utf8(held).map_err(|_refused| Damaged)
 }
 
 struct Hashed {
@@ -34,9 +40,10 @@ pub struct Layer {
     id: u64,
     rows: u64,
     container: Container,
+    block_bytes: Box<[u8]>,
     blocks: Vec<PathBlock>,
     hashed: Vec<Hashed>,
-    sieve: Sieve,
+    sieve: Mutex<Option<Arc<Sieve>>>,
 }
 
 struct Parsed {
@@ -51,10 +58,21 @@ impl Layer {
         let (counts, blocks, heads) = (read(COUNTS)?, read(BLOCKS)?, read(CONTENT_BLOCKS)?);
         let damaged = |Damaged| container.damaged();
         let rows = Reader::new(&counts).number().map_err(damaged)?;
-        let blocks = path_blocks(&blocks, container.length(ROWS), rows).map_err(damaged)?;
+        let paths = container.length(PATHS);
+        if paths == 0 || !paths.is_multiple_of(8) {
+            return Err(damaged(Damaged));
+        }
+        let listed = path_blocks(&blocks, container.length(ROWS), rows).map_err(damaged)?;
         let hashed = hash_blocks(&heads, container.length(CONTENTS)).map_err(damaged)?;
-        let sieve = Sieve::read(&read(PATHS)?).map_err(damaged)?;
-        Ok(Self { id, rows, container, blocks, hashed, sieve })
+        Ok(Self {
+            id,
+            rows,
+            container,
+            block_bytes: blocks.into_boxed_slice(),
+            blocks: listed,
+            hashed,
+            sieve: Mutex::default(),
+        })
     }
 
     #[must_use]
@@ -79,11 +97,22 @@ impl Layer {
         Ok(entries)
     }
 
+    fn sieve(&self, io: Io<'_>) -> Result<Arc<Sieve>, Failure> {
+        let mut held = locked(&self.sieve);
+        if let Some(sieve) = held.as_ref() {
+            return Ok(Arc::clone(sieve));
+        }
+        let bytes = self.container.whole(io, PATHS)?;
+        let sieve = Sieve::held(bytes).map_err(|Damaged| self.container.damaged())?;
+        Ok(Arc::clone(held.insert(Arc::new(sieve))))
+    }
+
     fn found(&self, io: Io<'_>, path: &str, probe: &Probe, layer: usize) -> Result<Option<Position>, Failure> {
-        let number = self.blocks.partition_point(|block| &*block.first <= path).checked_sub(1);
-        let Some(block) = number.and_then(|number| self.blocks.get(number)).filter(|_| self.sieve.maybe(probe)) else {
+        let number = first_index(self, path)?;
+        let Some(block) = number.and_then(|number| self.blocks.get(number)) else { return Ok(None) };
+        if !self.sieve(io)?.maybe(probe) {
             return Ok(None);
-        };
+        }
         let bytes = self.container.read(io, ROWS, block.range.clone())?;
         let mut reader = Reader::new(&bytes);
         let mut offset = 0_usize;
@@ -164,18 +193,25 @@ fn path_blocks(blocks: &[u8], rows_end: u64, rows: u64) -> Result<Vec<PathBlock>
     let mut reader = Reader::new(blocks);
     let mut listed: Vec<PathBlock> = Vec::new();
     for _ in 0..reader.number()? {
-        let first: Box<str> = reader.text()?.into();
+        let first = reader.text()?;
+        let after = blocks.len().saturating_sub(reader.rest().len());
+        let range = Range { start: u32::try_from(after.saturating_sub(first.len()))?, end: u32::try_from(after)? };
         let (start, length, ordinal) = (reader.number()?, reader.number()?, reader.number()?);
         let end = start.checked_add(length).filter(|end| *end <= rows_end).ok_or(Damaged)?;
         let past = ordinal >= rows;
         let previous = listed.last();
-        let out_of_order =
-            previous.map_or(ordinal != 0 || past, |before| before.first >= first || before.start >= ordinal || past);
+        let out_of_order = match previous {
+            None => ordinal != 0 || past,
+            Some(before) => {
+                let earlier = path_first(blocks, before)?;
+                earlier >= first || before.start >= ordinal || past
+            }
+        };
         let misplaced = listed.last().map_or(start != 0, |earlier| start != earlier.range.end);
         if out_of_order || misplaced {
             return Err(Damaged);
         }
-        listed.push(PathBlock { first, range: start..end, start: ordinal });
+        listed.push(PathBlock { first: range, range: start..end, start: ordinal });
     }
     Ok(listed)
 }
@@ -320,11 +356,22 @@ impl Cursor<'_> {
     }
 }
 
+fn first_index(layer: &Layer, path: &str) -> Result<Option<usize>, Failure> {
+    let (mut low, mut high) = (0_usize, layer.blocks.len());
+    while low < high {
+        let middle = low.saturating_add(high.saturating_sub(low) / 2);
+        let Some(block) = layer.blocks.get(middle) else { break };
+        let first = path_first(&layer.block_bytes, block).map_err(|_refused| layer.container.damaged())?;
+        if first <= path { low = middle.saturating_add(1) } else { high = middle }
+    }
+    Ok(low.checked_sub(1))
+}
+
 fn merge(io: Io<'_>, layers: &[Arc<Layer>], from: &str, rows: Visible, visit: Walker<'_>) -> Result<(), Failure> {
-    let start = |layer: &Arc<Layer>| layer.blocks.partition_point(|block| &*block.first <= from).saturating_sub(1);
     let mut cursors: Vec<Cursor<'_>> = Vec::new();
     for (index, layer) in layers.iter().enumerate().rev() {
-        cursors.push(Cursor { index, layer, next: start(layer), queue: VecDeque::new() });
+        let start = first_index(layer, from)?.unwrap_or(0);
+        cursors.push(Cursor { index, layer, next: start, queue: VecDeque::new() });
     }
     loop {
         let mut least: Option<String> = None;

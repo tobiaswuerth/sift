@@ -156,6 +156,7 @@ crate::wire::Reader::long fn long (& mut self) -> Result < u64 , Damaged >
 crate::wire::Reader::new const fn new (bytes : & 'a [u8]) -> Self
 crate::wire::Reader::number fn number (& mut self) -> Result < u64 , Damaged >
 crate::wire::Reader::raw fn raw (& mut self , length : usize) -> Result < & 'a [u8] , Damaged >
+crate::wire::Reader::rest const fn rest (& self) -> & 'a [u8]
 crate::wire::Reader::small fn small (& mut self) -> Result < u32 , Damaged >
 crate::wire::Reader::text fn text (& mut self) -> Result < & 'a str , Damaged >
 crate::wire::Writer struct

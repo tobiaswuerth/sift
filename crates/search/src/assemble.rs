@@ -1,5 +1,5 @@
 use sift_core::fields::FieldValue;
-use sift_core::num::at;
+use sift_core::num::{at, wide};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -30,7 +30,12 @@ pub(crate) fn filled(
 ) -> Result<Answer, Failure> {
     let mut answer = Answer::default();
     let (mut budget, form) = (size, if request.compact { Form::Bare } else { Form::Whole });
-    for turned in order {
+    let least = asked.held.iter().map(|held| held.name.len().saturating_add(6)).min().unwrap_or(usize::MAX);
+    for (number, turned) in order.iter().enumerate() {
+        if budget < least {
+            answer.more = answer.more.saturating_add(wide(order.len().saturating_sub(number)));
+            break;
+        }
         let pointed = timely(pointer(asked, turned))?;
         let Some(place) = pointed.value else {
             answer.partial = answer.partial.or_else(|| (!pointed.whole).then(|| LATE.to_owned()));
@@ -98,6 +103,7 @@ fn shown_fields(span: &Matched<'_>, io: Io<'_>, names: &[String]) -> Result<Vec<
 }
 
 fn pointer<'a>(asked: &'a Asked<'_>, turned: &Turned<'_>) -> Result<Option<Pointed<'a>>, Failure> {
+    asked.survey.note_pointer();
     let span = &turned.span;
     let Some(held) = asked.held.get(at(span.scope)) else { return Ok(None) };
     let io = held.collection.io(asked.deadline);
