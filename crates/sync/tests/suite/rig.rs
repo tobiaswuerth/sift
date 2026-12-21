@@ -109,7 +109,7 @@ impl Rig {
     pub(crate) fn new() -> Result<Arc<Self>, Box<dyn std::error::Error>> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let files = Arc::new(Hooked { inner: Arc::new(Memory::from(Arc::clone(&clock))), armed: Mutex::new(None) });
-        let pool = Pool::start(4, Arc::clone(&clock))?;
+        let pool = Pool::start(2, Arc::clone(&clock))?;
         let collection = Arc::new(Collection::open(Arc::<Hooked>::clone(&files), clock, Path::new("store"))?);
         Ok(Arc::new(Self { pool, collection, tree: Arc::new(Tree::default()), files }))
     }

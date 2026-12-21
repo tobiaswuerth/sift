@@ -180,7 +180,7 @@ e43c2a759e4dc7b64460442b684dfd95 tests/suite/rig.rs::Rig::attach
 44238bfe5c87736f4b21aeeedb5fa1ec tests/suite/rig.rs::Rig::attach_span
 f2616ce744e9ec87a5a0aac4ab4f4fb6 tests/suite/rig.rs::Rig::craft
 a8fcd77093122d2b35d4b7a1744932af tests/suite/rig.rs::Rig::drop
-6be989a39592f0aeba3fdc9d93090681 tests/suite/rig.rs::Rig::new
+5ee0756b5440ab35ac7b3d05dc271ec5 tests/suite/rig.rs::Rig::new
 36e5cdcccad7ba583698bc61f640c85d tests/suite/rig.rs::Rig::sync
 5589f76319f46d12bde2e161172ba8dc tests/suite/rig.rs::touched
 d08bb323015adfdae074c4cbe79db815 tests/suite/rooms.rs::the_shipped_rooms_match_the_bounds_for_each_stage
