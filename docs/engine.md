@@ -56,7 +56,7 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | Part | Rule | State |
 |---|---|---|
 | Worker | A process of its own that receives token ids and returns vectors, over any byte stream; it never sees text. A worker that does not answer is ended and started anew | Built |
-| Runtime on an NVIDIA GPU | A TensorRT engine in 16-bit floats, built from the model package on the user's machine and cached: 2.35 times the runtime before it, with vectors equal to the original's [M 6]. Without an engine NVIDIA's RTX provider serves at four fifths of the speed | The routes, the 16-bit graph and the engine command are built (#186, #188); not measured through the worker (#191) |
+| Runtime on an NVIDIA GPU | A TensorRT engine in 16-bit floats, built from the model package on the user's machine and cached: 2.35 times the runtime before it, with vectors equal to the original's [M 6]. Without an engine NVIDIA's RTX provider serves at four fifths of the speed | Built (#186, #188) and measured through the worker (#191): 377,695 tokens/s on the engine route, 284,454 on the RTX provider, vectors at cosine .99999 mean [M 6] |
 | Runtime elsewhere | ONNX Runtime's CPU provider on the package's 32-bit graph | Built; not measured (#192) |
 | Idle | After five idle minutes the worker ends and the GPU is free. The model's files stay in the system's file cache, and the next call starts the worker again while words answer | Built; not yet exercised with a model, and the time to load again is not measured |
 | Ranking model | A second model in the same worker and runtime; a search's passages go ahead of bulk work | The worker's message exists; no search uses it |
@@ -82,7 +82,7 @@ the second as its fallback (decided on 2026-12-19, [AGENTS.md](../AGENTS.md)):
 
 | Machine | Words | Meaning | State |
 |---|---|---|---|
-| One NVIDIA GPU | All cores | TensorRT: 1,140 passages/s [M 6] | Runtime pending |
+| One NVIDIA GPU | All cores | TensorRT: 1,140 passages/s [M 6] | Measured through the worker: 377,695 tokens/s on the engine route, 284,454 on the RTX provider [M 6] |
 | Several GPUs or machines | All cores | One worker per GPU on one queue | O4 |
 | No GPU | All cores | A remote worker; or a small model on the CPU, such as bekko a25m: 27 million multiply-adds a token against 201 [M 6] and .736 fused [M 2]; its family's smallest model was the fastest on a CPU in its authors' comparison [2607.25180] | Remote worker built; CPU speed not measured |
 | Apple GPU | All cores | Through the runtime's provider | Not built |

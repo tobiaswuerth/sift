@@ -21,6 +21,13 @@ mod wording;
 
 pub(crate) use bare::bare;
 
+#[derive(Clone, Copy)]
+pub(crate) struct Shaping<'a> {
+    pub(crate) threads: usize,
+    pub(crate) cache: Option<&'a Path>,
+    pub(crate) most_tokens: u32,
+}
+
 const ENVIRONMENT: &str = "sift";
 const TOKEN_INPUT: &str = "input_ids";
 const MASK_INPUT: &str = "attention_mask";
@@ -29,6 +36,12 @@ const RTX_FOLDER: &str = "rtx";
 const CONTEXT_FILE: &str = "context.onnx";
 const RTX_PROVIDER: &str = "NvTensorRTRTXExecutionProvider";
 const CACHE_OPTION: &str = "nv_runtime_cache_path";
+const PROFILE_MIN: &str = "nv_profile_min_shapes";
+const PROFILE_OPT: &str = "nv_profile_opt_shapes";
+const PROFILE_MAX: &str = "nv_profile_max_shapes";
+const RTX_SMALLEST_TOKENS: u32 = 8;
+const RTX_OPTIMAL_TOKENS: u32 = 256;
+const RTX_MOST_ROWS: u32 = 64;
 const CONTEXT_ENABLE: &str = "ep.context_enable";
 const CONTEXT_PATH: &str = "ep.context_file_path";
 const CONTEXT_EMBED: &str = "ep.context_embed_mode";
@@ -181,17 +194,16 @@ fn session_builder(
     environment: &Environment,
     library: &Path,
     plan: RoutePlan,
-    workers: usize,
-    cache: Option<&Path>,
+    shaping: Shaping<'_>,
 ) -> Result<SessionBuilder, Breakdown> {
     let builder = ort::session::Session::builder(environment).map_err(fault)?;
     let builder = builder.with_optimization_level(plan.optimisation).map_err(fault)?;
-    let builder = if plan.threads { builder.with_intra_threads(workers).map_err(fault)? } else { builder };
-    let builder = match cache {
+    let builder = if plan.threads { builder.with_intra_threads(shaping.threads).map_err(fault)? } else { builder };
+    let builder = match shaping.cache {
         Some(folder) => recording(builder, &folder.join(CONTEXT_FILE))?,
         None => builder,
     };
-    install(environment, builder, plan, library, cache)
+    install(environment, builder, plan, library, shaping)
 }
 
 fn install(
@@ -199,7 +211,7 @@ fn install(
     mut builder: SessionBuilder,
     plan: RoutePlan,
     library: &Path,
-    cache: Option<&Path>,
+    shaping: Shaping<'_>,
 ) -> Result<SessionBuilder, Breakdown> {
     let mut dispatched = Vec::new();
     for provider in plan.providers {
@@ -207,23 +219,32 @@ fn install(
             Provider::TensorRt => dispatched.push(TensorRT::default().build().error_on_failure()),
             Provider::Cuda => dispatched.push(CUDA::default().build().error_on_failure()),
             Provider::Cpu => dispatched.push(CPU::default().build().error_on_failure()),
-            Provider::Rtx => builder = attach_rtx(environment, builder, library, cache)?,
+            Provider::Rtx => builder = attach_rtx(environment, builder, library, shaping)?,
         }
     }
     builder.with_execution_providers(dispatched).map_err(fault)
+}
+
+fn rtx_shapes(rows: u32, tokens: u32) -> String {
+    format!("{TOKEN_INPUT}:{rows}x{tokens},{MASK_INPUT}:{rows}x{tokens}")
 }
 
 fn attach_rtx(
     environment: &Environment,
     builder: SessionBuilder,
     library: &Path,
-    cache: Option<&Path>,
+    shaping: Shaping<'_>,
 ) -> Result<SessionBuilder, Breakdown> {
     let plugin = library.with_file_name(rtx_plugin());
     let mut options = Vec::new();
-    if let Some(folder) = cache {
+    if let Some(folder) = shaping.cache {
         options.push((format!("{RTX_PROVIDER}.{CACHE_OPTION}"), folder.display().to_string()));
     }
+    let smallest = shaping.most_tokens.min(RTX_SMALLEST_TOKENS);
+    let optimal = shaping.most_tokens.min(RTX_OPTIMAL_TOKENS).max(smallest);
+    options.push((format!("{RTX_PROVIDER}.{PROFILE_MIN}"), rtx_shapes(1, smallest)));
+    options.push((format!("{RTX_PROVIDER}.{PROFILE_OPT}"), rtx_shapes(RTX_MOST_ROWS, optimal)));
+    options.push((format!("{RTX_PROVIDER}.{PROFILE_MAX}"), rtx_shapes(RTX_MOST_ROWS, shaping.most_tokens)));
     let registered = environment.register_ep_library(RTX_PROVIDER, &plugin).map_err(fault);
     let devices: Vec<_> =
         environment.devices().filter(|device| matches!(device.ep(), Ok(name) if name == RTX_PROVIDER)).collect();

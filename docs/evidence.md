@@ -114,7 +114,7 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
   ceiling.
 - An engine file is built in about 40 s and holds 696 MB; it was tested for 8 to 512 tokens a text.
 - **Decided (owner, 2026-12-18): TensorRT.** The worker runs on sessions and the packer writes the 16-bit graph
-  (#186–#189); not measured through the worker yet (#191).
+  (#186–#189); measured through the worker in #191.
 - **Binding TensorRT through ONNX Runtime 1.32** ([engine.md](engine.md) 4; three tests on 2026-12-19). One
   method throughout: 4,000 real passages of up to 512 tokens, sorted by length, in batches of 64, compared with
   the same model in 32 bits. The bar: 344,000 tokens/s, no NaN, every vector at cosine .9997 or more.
@@ -162,6 +162,21 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     1.32 without complaint. The RTX provider comes as a plugin library that the environment registers, not as
     the crate's built-in type. TensorRT's provider needs cuDNN and cuBLAS beside it although nothing is built.
   - **Not tested:** a typed engine built by ONNX Runtime once the correction is released.
+  - **Through the worker** (#191, 2026-12-21): the voyage-4-nano package at 1,024 dimensions, the 4,000 binding
+    passages sent as token ids through the worker's protocol in batches of up to 64 rows, five runs each on the
+    reference GPU with a quiet machine. Time to load is from starting the worker to its greeting; memory is what
+    the worker holds above the idle GPU.
+
+    | Route | Tokens/s, mean (range) | Cosine, mean and lowest | Time to load | GPU memory held |
+    |---|---|---|---|---|
+    | context: the engine built by TensorRT's builder | 377,695 (372,985-380,145) | .999990, .999919 | 3.05-3.09 s | 15.1 GiB |
+    | rtx: the RTX provider after its first load | 284,454 (277,414-289,814) | .999990, .999758 | 5.11-5.61 s | 1.9 GiB |
+    | rtx: first load, writing its context and kernels | 263,426 | .999990, .999758 | 8.17 s | 1.9 GiB |
+
+    The RTX route runs at 75% of the engine route. The package's own reference check (24 sentences on the CPU
+    graph at load) passed also on the first package, whose binding passages sat at cosine .784 mean and .409
+    lowest: the packer's rotary table gave its second half the wrong sign (#326). The CPU route is measured
+    in #192.
 
 ## 7. The engine end to end
 

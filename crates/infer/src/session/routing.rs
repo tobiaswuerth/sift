@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use sift_model::package::{Device as PackageDevice, Package};
 
 use super::scanning::{contexts, engines_folder};
-use super::{Breakdown, CONTEXT_FILE, EngineRefusal, RTX_FOLDER, RoutePlan, Runtime, Session, commit, session_builder};
+use super::{
+    Breakdown, CONTEXT_FILE, EngineRefusal, RTX_FOLDER, RoutePlan, Runtime, Session, Shaping, commit, session_builder,
+};
 
 struct GraphPlace {
     graph: PathBuf,
@@ -71,7 +73,8 @@ fn open_on(
     graph: &Path,
     cache: Option<&Path>,
 ) -> Result<Session, Breakdown> {
-    let builder = session_builder(&runtime.environment, &runtime.library, plan, runtime.threads, cache)?;
+    let shaping = Shaping { threads: runtime.threads, cache, most_tokens: package.formula().most_tokens };
+    let builder = session_builder(&runtime.environment, &runtime.library, plan, shaping)?;
     commit(package, plan, builder, graph)
 }
 
