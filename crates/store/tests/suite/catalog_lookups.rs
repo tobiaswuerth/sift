@@ -130,7 +130,7 @@ fn collecting_the_first_holder_of_a_layer_stops_the_layer_there() -> Tested {
     let catalog = Catalog::open(io, folder, &layers(io, folder, &[1])?, &Catalog::default())?;
     let before = files.faults.reads();
     let first = catalog.holders(io, &ContentHash::of(&7_u64.to_le_bytes()), 1)?;
-    assert_eq!((first, files.faults.reads() - before), (vec!["copy/0".to_owned()], 3));
+    assert_eq!((first, files.faults.reads() - before), (vec!["copy/0".to_owned()], 4));
     Ok(())
 }
 

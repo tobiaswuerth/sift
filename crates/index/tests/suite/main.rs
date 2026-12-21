@@ -22,5 +22,6 @@ mod rig;
 mod scanning;
 mod searching;
 mod short;
+mod speed;
 mod texts;
 mod vectors;

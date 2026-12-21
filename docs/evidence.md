@@ -271,6 +271,9 @@ its field summaries scan the documents (#350). Then 1,000 public queries through
 errors, 0 empty, 0 partial, 0.99 s mean, p50 0.90 s, p95 1.70 s, 2.60 s largest; segments before and after 14;
 RSS 1.77 GB with worker. A 100,394-passage fresh build took 63.6 s, ended with 3 segments and 32 manifests. Peak
 host memory above 4 GB besides the cache is #347; the merge memory and a kill and restart were not isolated at 10M.
+After #346 the same five-run cold check gave door ready 43.1 ms (42.0-43.7) at 10M against 22.4 ms (22.0-34.8) at
+100k, and first search 42.2 ms (29.8-63.8) against 24.6 ms (17.5-26.6), both within factor two; the speed locks
+count open bytes and first-search pointers deterministically.
 
 ## 8. Sizes
 

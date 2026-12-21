@@ -151,7 +151,7 @@ fn a_deadline_passing_while_hits_are_assembled_leaves_the_rest_as_pointers_witho
             (*budget, answer.hits.len(), answer.left_out.len(), answer.more, answer.partial.as_deref())
         })
         .collect();
-    let pinned = [(22, 0, 3, 0, Some(LATE)), (25, 2, 1, 0, Some(LATE)), (33, 4, 2, 0, Some(LATE))];
+    let pinned = [(22, 0, 3, 0, Some(LATE)), (25, 1, 2, 0, Some(LATE)), (33, 3, 3, 0, Some(LATE))];
     assert_eq!(shapes, pinned, "a search that reads the clock more or less often moves these budgets: {all:?}");
     Ok(())
 }

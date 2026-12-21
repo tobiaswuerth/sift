@@ -274,10 +274,12 @@ crate::words::Survey struct
 crate::words::Survey::add_bytes fn add_bytes (& self , count : u64)
 crate::words::Survey::add_postings fn add_postings (& self , count : u64)
 crate::words::Survey::add_ranges fn add_ranges (& self , count : u64)
+crate::words::Survey::note_pointer fn note_pointer (& self)
 crate::words::Survey::note_score fn note_score (& self , count : u64)
 crate::words::Survey::surveyed fn surveyed (& self) -> Surveyed
 crate::words::Surveyed struct
 crate::words::Surveyed.bytes field u64
+crate::words::Surveyed.pointers field u64
 crate::words::Surveyed.postings field u64
 crate::words::Surveyed.ranges field u64
 crate::words::Surveyed.scored field u64

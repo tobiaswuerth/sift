@@ -17,20 +17,26 @@ const RUN: u64 = 8 << 20;
 
 struct Section {
     tag: String,
-    offset: u64,
     length: u64,
     sums: Vec<u64>,
 }
 
 impl Section {
     fn empty(tag: &str) -> Self {
-        Self { tag: tag.to_owned(), offset: 0, length: 0, sums: Vec::new() }
+        Self { tag: tag.to_owned(), length: 0, sums: Vec::new() }
     }
 }
 
 struct Tail {
     size: u64,
     identity: u64,
+}
+
+struct Held {
+    tag: String,
+    offset: u64,
+    length: u64,
+    sums: Range<usize>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -144,7 +150,8 @@ impl Packer {
 pub struct Container {
     path: PathBuf,
     imprint: Imprint,
-    sections: Vec<Section>,
+    sections: Vec<Held>,
+    footer: Vec<u8>,
 }
 
 impl Container {
@@ -156,9 +163,16 @@ impl Container {
         let tail = tailed(&io.exact(path, body, TAIL)?).map_err(|Damaged| damaged())?;
         let start = body.checked_sub(tail.size).ok_or_else(damaged)?;
         let footer = io.exact(path, start, tail.size)?;
-        let ContainerFooter { sections, end } = sections(&footer).map_err(|Damaged| damaged())?;
-        if magic.as_slice() == MAGIC.as_slice() && checksum(&footer) == tail.identity && end == start {
-            Ok(Self { path: path.to_owned(), imprint: Imprint { length, identity: tail.identity }, sections })
+        let parsed = sections(&footer).map_err(|Damaged| damaged())?;
+        let sound = magic.as_slice() == MAGIC.as_slice() && checksum(&footer) == tail.identity && parsed.end == start;
+        if sound {
+            let held = Self {
+                path: path.to_owned(),
+                imprint: Imprint { length, identity: tail.identity },
+                sections: parsed.sections,
+                footer,
+            };
+            Ok(held)
         } else {
             Err(damaged())
         }
@@ -219,7 +233,7 @@ impl Container {
         Ok(bytes)
     }
 
-    fn blocks(&self, io: Io<'_>, section: &Section, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
+    fn blocks(&self, io: Io<'_>, section: &Held, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
         let span = numbers.end.checked_sub(numbers.start).ok_or_else(|| self.damaged())?;
         let mut blocks = Vec::with_capacity(far(span));
         let mut number = numbers.start;
@@ -242,22 +256,29 @@ impl Container {
         Ok(blocks)
     }
 
-    fn fetched(&self, io: Io<'_>, section: &Section, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
+    fn fetched(&self, io: Io<'_>, section: &Held, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
         let from = numbers.start.checked_mul(BLOCK).ok_or_else(|| self.damaged())?;
         let until = numbers.end.checked_mul(BLOCK).and_then(|end| end.min(section.length).checked_sub(from));
         let length = until.ok_or_else(|| self.damaged())?;
         let offset = section.offset.checked_add(from).ok_or_else(|| self.damaged())?;
         let bytes = io.exact(&self.path, offset, length)?;
-        let sums = section.sums.iter().skip(far(numbers.start));
+        let start_block = usize::try_from(numbers.start).map_err(|_refused| self.damaged())?;
+        let span = start_block.checked_mul(8).ok_or_else(|| self.damaged())?;
+        let at = section.sums.start.checked_add(span).ok_or_else(|| self.damaged())?;
+        let sums = self.footer.get(at..section.sums.end).ok_or_else(|| self.damaged())?.as_chunks::<8>().0;
         bytes
             .chunks(far(BLOCK))
             .zip(sums)
-            .map(|(block, sum)| if checksum(block) == *sum { Ok(Arc::from(block)) } else { Err(self.damaged()) })
+            .map(
+                |(block, sum)| {
+                    if checksum(block) == u64::from_le_bytes(*sum) { Ok(Arc::from(block)) } else { Err(self.damaged()) }
+                },
+            )
             .collect()
     }
 }
 
-fn tail_end(io: Io<'_>, file: u64, section: &Section, number: u64, limit: u64) -> Option<u64> {
+fn tail_end(io: Io<'_>, file: u64, section: &Held, number: u64, limit: u64) -> Option<u64> {
     let most = number.checked_add(RUN / BLOCK)?.min(limit);
     let mut at = number.checked_add(1)?;
     while at < most {
@@ -269,7 +290,7 @@ fn tail_end(io: Io<'_>, file: u64, section: &Section, number: u64, limit: u64) -
     Some(most)
 }
 
-fn block_key(file: u64, section: &Section, number: u64) -> Option<BlockKey> {
+fn block_key(file: u64, section: &Held, number: u64) -> Option<BlockKey> {
     let block = number.checked_mul(BLOCK).and_then(|within| section.offset.checked_add(within))?;
     Some(BlockKey { file, block })
 }
@@ -281,7 +302,7 @@ fn tailed(tail: &[u8]) -> Result<Tail, Damaged> {
 }
 
 struct ContainerFooter {
-    sections: Vec<Section>,
+    sections: Vec<Held>,
     end: u64,
 }
 
@@ -292,11 +313,11 @@ fn sections(footer: &[u8]) -> Result<ContainerFooter, Damaged> {
     for _ in 0..reader.number()? {
         let tag = reader.text()?.to_owned();
         let length = reader.number()?;
-        let mut sums = Vec::new();
-        for _ in 0..length.div_ceil(BLOCK) {
-            sums.push(reader.long()?);
-        }
-        sections.push(Section { tag, offset, length, sums });
+        let start = footer.len().saturating_sub(reader.rest().len());
+        let count = length.div_ceil(BLOCK).checked_mul(8).ok_or(Damaged)?;
+        reader.raw(far(count))?;
+        let end = footer.len().saturating_sub(reader.rest().len());
+        sections.push(Held { tag, offset, length, sums: start..end });
         offset = offset.checked_add(length).ok_or(Damaged)?;
     }
     if reader.is_empty() { Ok(ContainerFooter { sections, end: offset }) } else { Err(Damaged) }

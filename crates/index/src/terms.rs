@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use sift_core::num::far;
+use sift_core::num::{at, far};
 use sift_core::wire::{Damaged, Reader, Writer};
 
 pub(crate) const TERMS_BLOCK: u64 = 4 << 10;
@@ -20,6 +20,18 @@ pub(crate) struct BlockHead {
     pub(crate) hits: u64,
 }
 
+pub(crate) struct HeadRef {
+    pub(crate) first: Range<u32>,
+    pub(crate) start: u64,
+    pub(crate) heads: u64,
+    pub(crate) hits: u64,
+}
+
+pub(crate) fn first_text<'a>(bytes: &'a [u8], head: &HeadRef) -> Result<&'a str, Damaged> {
+    let slice = bytes.get(at(head.first.start)..at(head.first.end)).ok_or(Damaged)?;
+    std::str::from_utf8(slice).map_err(|_refused| Damaged)
+}
+
 pub(crate) fn enter(block: &mut Writer, before: &str, term: &Term) {
     let shared = before.bytes().zip(term.text.bytes()).take_while(|(one, other)| one == other).count();
     let shared = (0..=shared).rev().find(|place| term.text.is_char_boundary(*place)).unwrap_or(0);
@@ -37,13 +49,21 @@ pub(crate) fn write_head(heads: &mut Writer, head: &BlockHead) {
     }
 }
 
-pub(crate) fn heads(bytes: &[u8], length: u64) -> Result<Vec<BlockHead>, Damaged> {
+pub(crate) fn heads(bytes: &[u8], length: u64) -> Result<Vec<HeadRef>, Damaged> {
     let mut reader = Reader::new(bytes);
-    let mut heads: Vec<BlockHead> = Vec::new();
+    let mut heads: Vec<HeadRef> = Vec::new();
     while !reader.is_empty() {
-        let first: Box<str> = reader.text()?.into();
-        let head = BlockHead { first, start: reader.number()?, heads: reader.number()?, hits: reader.number()? };
-        let ordered = heads.last().is_none_or(|before| before.first < head.first && before.start < head.start);
+        let first = reader.text()?;
+        let after = bytes.len().saturating_sub(reader.rest().len());
+        let range = Range { start: u32::try_from(after.saturating_sub(first.len()))?, end: u32::try_from(after)? };
+        let head = HeadRef { first: range, start: reader.number()?, heads: reader.number()?, hits: reader.number()? };
+        let ordered = match heads.last() {
+            None => true,
+            Some(before) => {
+                let earlier = first_text(bytes, before)?;
+                earlier < first && before.start < head.start
+            }
+        };
         let misplaced = heads.is_empty() && head.start != 0;
         if !ordered || misplaced || head.start >= length {
             return Err(Damaged);

@@ -11,7 +11,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::rows::RANGE;
-use crate::terms::{BlockHead, Term, heads, walk as term_walk};
+use crate::terms::{BlockHead, HeadRef, Term, first_text, heads, walk as term_walk};
 
 #[derive(Default)]
 pub struct Survey {
@@ -19,6 +19,7 @@ pub struct Survey {
     scored: AtomicU64,
     bytes: AtomicU64,
     ranges: AtomicU64,
+    pointers: AtomicU64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,6 +28,7 @@ pub struct Surveyed {
     pub scored: u64,
     pub bytes: u64,
     pub ranges: u64,
+    pub pointers: u64,
 }
 
 impl Survey {
@@ -46,6 +48,10 @@ impl Survey {
         self.ranges.fetch_add(count, Ordering::SeqCst);
     }
 
+    pub fn note_pointer(&self) {
+        self.pointers.fetch_add(1, Ordering::SeqCst);
+    }
+
     #[must_use]
     pub fn surveyed(&self) -> Surveyed {
         Surveyed {
@@ -53,6 +59,7 @@ impl Survey {
             scored: self.scored.load(Ordering::SeqCst),
             bytes: self.bytes.load(Ordering::SeqCst),
             ranges: self.ranges.load(Ordering::SeqCst),
+            pointers: self.pointers.load(Ordering::SeqCst),
         }
     }
 }
@@ -140,21 +147,34 @@ impl List {
 
 pub struct Words {
     container: Arc<Container>,
-    blocks: Vec<BlockHead>,
+    head_bytes: Box<[u8]>,
+    blocks: Vec<HeadRef>,
 }
 
-fn enclosing(blocks: &[BlockHead], text: &str) -> Option<usize> {
-    blocks.partition_point(|block| &*block.first <= text).checked_sub(1)
+fn enclosing(words: &Words, text: &str) -> Result<Option<usize>, Failure> {
+    let (mut low, mut high) = (0_usize, words.blocks.len());
+    while low < high {
+        let middle = low.saturating_add(high.saturating_sub(low) / 2);
+        let Some(block) = words.blocks.get(middle) else { break };
+        let first = first_text(&words.head_bytes, block).map_err(|_refused| words.container.damaged())?;
+        if first <= text {
+            low = middle.saturating_add(1);
+        } else {
+            high = middle;
+        }
+    }
+    Ok(low.checked_sub(1))
 }
 
 impl Words {
     pub fn open(io: Io<'_>, container: Arc<Container>) -> Result<Self, Failure> {
-        let blocks = heads(&container.whole(io, "term-heads")?, container.length("terms"));
+        let head_bytes = container.whole(io, "term-heads")?;
+        let blocks = heads(&head_bytes, container.length("terms"));
         let blocks = blocks.map_err(|Damaged| container.damaged())?;
         if container.length("terms") > 0 && blocks.is_empty() {
             return Err(container.damaged());
         }
-        Ok(Self { container, blocks })
+        Ok(Self { container, head_bytes: head_bytes.into_boxed_slice(), blocks })
     }
 
     pub fn held(&self, io: Io<'_>, term: &str) -> Result<u32, Failure> {
@@ -183,7 +203,7 @@ impl Words {
 
     pub fn starting(&self, io: Io<'_>, prefix: &str, visit: &mut dyn FnMut(&Term) -> bool) -> Result<(), Failure> {
         let mut going = true;
-        for number in enclosing(&self.blocks, prefix).unwrap_or(0)..self.blocks.len() {
+        for number in enclosing(self, prefix)?.unwrap_or(0)..self.blocks.len() {
             walk(self, io, number, &mut |term| {
                 going = term.text.as_str() < prefix || (term.text.starts_with(prefix) && visit(term));
                 going
@@ -196,7 +216,7 @@ impl Words {
     }
 
     pub fn near(&self, io: Io<'_>, word: &str, reach: usize) -> Result<Vec<Term>, Failure> {
-        let middle = enclosing(&self.blocks, word).unwrap_or(0);
+        let middle = enclosing(self, word)?.unwrap_or(0);
         let mut terms = Vec::new();
         for number in middle.saturating_sub(1)..middle.saturating_add(2).min(self.blocks.len()) {
             terms.extend(block(self, io, number)?);
@@ -213,7 +233,7 @@ impl Words {
 }
 
 fn found(words: &Words, io: Io<'_>, text: &str) -> Result<Option<Term>, Failure> {
-    let Some(number) = enclosing(&words.blocks, text) else { return Ok(None) };
+    let Some(number) = enclosing(words, text)? else { return Ok(None) };
     let mut found = None;
     walk(words, io, number, &mut |term| {
         found = (term.text == text).then(|| term.clone());
@@ -227,7 +247,13 @@ fn walk(words: &Words, io: Io<'_>, number: usize, visit: &mut dyn FnMut(&Term) -
     let end =
         words.blocks.get(number.saturating_add(1)).map_or_else(|| words.container.length("terms"), |next| next.start);
     let bytes = words.container.read(io, "terms", block.start..end)?;
-    term_walk(&bytes, block, visit).map_err(|Damaged| words.container.damaged())
+    let head = BlockHead {
+        first: first_text(&words.head_bytes, block).map_err(|_refused| words.container.damaged())?.into(),
+        start: block.start,
+        heads: block.heads,
+        hits: block.hits,
+    };
+    term_walk(&bytes, &head, visit).map_err(|Damaged| words.container.damaged())
 }
 
 fn block(words: &Words, io: Io<'_>, number: usize) -> Result<VecDeque<Term>, Failure> {

@@ -42,7 +42,7 @@ impl Sifting {
     }
 
     pub fn add(&mut self, probe: &Probe) {
-        for bit in places(probe, bits_of(&self.words)) {
+        for bit in places(probe, bits_of(self.words.len())) {
             let Some(word) = self.words.get_mut(far(bit / WORD_BITS)) else { continue };
             *word |= 1 << (bit % WORD_BITS);
         }
@@ -55,7 +55,7 @@ impl Sifting {
 }
 
 pub struct Sieve {
-    words: Vec<u64>,
+    words: Vec<u8>,
 }
 
 impl Sieve {
@@ -67,22 +67,30 @@ impl Sieve {
     }
 
     pub fn read(bytes: &[u8]) -> Result<Self, Damaged> {
-        let (words, rest) = bytes.as_chunks::<8>();
-        if words.is_empty() || !rest.is_empty() {
+        Self::held(bytes.to_vec())
+    }
+
+    pub(crate) fn held(words: Vec<u8>) -> Result<Self, Damaged> {
+        if words.is_empty() || !words.len().is_multiple_of(8) {
             return Err(Damaged);
         }
-        Ok(Self { words: words.iter().map(|word| u64::from_le_bytes(*word)).collect() })
+        Ok(Self { words })
     }
 
     #[must_use]
     pub fn maybe(&self, probe: &Probe) -> bool {
-        places(probe, bits_of(&self.words))
-            .all(|bit| self.words.get(far(bit / WORD_BITS)).is_some_and(|word| word >> (bit % WORD_BITS) & 1 == 1))
+        let words = self.words.len().div_ceil(8);
+        places(probe, bits_of(words)).all(|bit| self.word(bit).is_some_and(|word| word >> (bit % WORD_BITS) & 1 == 1))
+    }
+
+    fn word(&self, bit: u64) -> Option<u64> {
+        let chunk = self.words.as_chunks::<8>().0.get(far(bit / WORD_BITS))?;
+        Some(u64::from_le_bytes(*chunk))
     }
 }
 
-fn bits_of(words: &[u64]) -> u64 {
-    wide(words.len()).saturating_mul(WORD_BITS)
+fn bits_of(words: usize) -> u64 {
+    wide(words).saturating_mul(WORD_BITS)
 }
 
 fn places(probe: &Probe, bits: u64) -> impl Iterator<Item = u64> + '_ {
