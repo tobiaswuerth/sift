@@ -10,6 +10,7 @@ mod network;
 mod pack;
 mod rank;
 mod reader;
+mod rotary;
 mod runtime;
 mod serve;
 mod session;

@@ -32,14 +32,17 @@ fn turning_values(most: usize, width: usize, theta: f64) -> Values {
     let mut values = Values { cos: Vec::new(), sin: Vec::new() };
     for place in 0..most {
         let position = number(place);
-        for turn in (0..half).chain(0..half) {
-            let angle = position / theta.powf(number(turn.saturating_mul(2)) / number(doubled));
-            values.cos.push(narrowed(angle.cos()));
-            let sine = angle.sin();
-            values.sin.push(narrowed(if turn < half { -sine } else { sine }));
-        }
+        let angles: Vec<f64> = (0..half).map(|turn| turning_angle(position, turn, doubled, theta)).collect();
+        values.cos.extend(angles.iter().map(|angle| narrowed(angle.cos())));
+        values.cos.extend(angles.iter().map(|angle| narrowed(angle.cos())));
+        values.sin.extend(angles.iter().map(|angle| narrowed(-angle.sin())));
+        values.sin.extend(angles.iter().map(|angle| narrowed(angle.sin())));
     }
     values
+}
+
+fn turning_angle(position: f64, turn: usize, doubled: usize, theta: f64) -> f64 {
+    position / theta.powf(number(turn.saturating_mul(2)) / number(doubled))
 }
 
 fn number(value: usize) -> f64 {

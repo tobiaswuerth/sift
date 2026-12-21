@@ -4,7 +4,7 @@ use sift_testkit::tiny::{Pooled, TinyModel};
 
 pub(crate) const ROW: [u32; 5] = [1, 3, 4, 5, 2];
 
-pub(crate) const BIASLESS_RANKER: f32 = -0.355_299_77;
+pub(crate) const BIASLESS_RANKER: f32 = -0.411_391_32;
 
 const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden.txt");
 
