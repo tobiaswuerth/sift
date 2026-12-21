@@ -172,11 +172,23 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     | context: the engine built by TensorRT's builder | 377,695 (372,985-380,145) | .999990, .999919 | 3.05-3.09 s | 15.1 GiB |
     | rtx: the RTX provider after its first load | 284,454 (277,414-289,814) | .999990, .999758 | 5.11-5.61 s | 1.9 GiB |
     | rtx: first load, writing its context and kernels | 263,426 | .999990, .999758 | 8.17 s | 1.9 GiB |
+    | cpu: ONNX Runtime's CPU provider, one thread (before #330) | 174 | 1.000000, 1.000000 | 5.12 s | none |
+    | cpu: ONNX Runtime's CPU provider, 32 threads (all cores) | 1,119 (1,092-1,128) | 1.000000, 1.000000 | 4.07-4.62 s | none |
 
     The RTX route runs at 75% of the engine route. The package's own reference check (24 sentences on the CPU
     graph at load) passed also on the first package, whose binding passages sat at cosine .784 mean and .409
-    lowest: the packer's rotary table gave its second half the wrong sign (#326). The CPU route is measured
-    in #192.
+    lowest: the packer's rotary table gave its second half the wrong sign (#326). The CPU route was measured on
+    the first 4 batches (256 passages, 49,992 tokens) in five runs each, because all 4,000 passages take about
+    23 min at this speed; the one-thread figure is one run on the first batch. The worker now staffs the CPU
+    session with the machine's cores (#330).
+
+  - **Idle and loading again** (#192, 2026-12-21, one engine over a 40-passage home on the engine route): a
+    search by words answered in 9-63 ms while the model loaded, its `partial` saying meaning was still loading.
+    The model was ready 4.18 s after the call, both on a fresh server's first call and after an idle release,
+    with the files in the system's file cache; a cold file cache was not separable on this machine. Five minutes
+    after the last call the worker process was gone and the GPU's memory sat at its idle baseline (681 MiB from
+    16,099 MiB), while the engine kept serving words. The 20 s lead did not reproduce: words answered at once
+    in every case.
 
 ## 7. The engine end to end
 
