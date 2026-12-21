@@ -12,6 +12,10 @@ One typed request model with three encodings, the doors: command line, HTTP and 
 | `collections` | Orients: each collection's source, size, fields with their kinds and common values, and how far meaning is encoded | | Built |
 | `sync` | Brings collections in line with their sources and reports what changed, counted in documents | `collections`; `wait` for words, meaning or nothing, at most 24 hours | Built |
 
+The common values of a field are summed from the 64 most frequent values each segment keeps (a value over 256 bytes
+is counted and never kept). The count of values is exact while every segment keeps all of its values; otherwise it
+is the most that any one segment counted, up to 10,000. `collections` reads no document for it.
+
 An agent sees these four and nothing else: sift 3 offered five tools with 40 inputs, sift 4 offers four with 10.
 Shorter tool lists are chosen from more reliably (93.1% against 87.1% [2605.24660]), and the gain of a
 locate-and-read interface lies in the interface itself [2608.06305]. Adding, removing, moving a collection to

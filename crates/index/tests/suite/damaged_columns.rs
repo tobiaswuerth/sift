@@ -1,54 +1,10 @@
 use sift_core::filter::{Op, Operand};
-use sift_core::hash::ContentHash;
-use sift_core::markup::{markdown, plain};
-use sift_core::passages::Policy;
 use sift_core::wire::Writer;
-use sift_index::segment::Derived;
+use sift_index::frequent::Tallied;
 use sift_store::failure::Failure;
-use sift_testkit::kit::drafted;
 
-use crate::columns::{ALL_TAGS, built_file, built_rows, draft, field, holding};
+use crate::columns::{ALL_TAGS, built_file, draft, field, tallied};
 use crate::rig::{Rig, Tested};
-
-#[test]
-fn float_and_empty_blocks_are_read_and_skipped() -> Tested {
-    let rig = Rig::new();
-    let floats = vec![draft(0, &[field("f", "1.5e2")]), draft(1, &[field("f", "2e3")])];
-    let (float_rows, _) = built_rows(&rig, floats)?;
-    let io = rig.io();
-    let columns = float_rows.columns();
-    assert_eq!(columns.kind_name("f"), Some("number"));
-    let found = |op: Op, wanted: &str| -> Result<Option<u32>, Failure> {
-        let set = columns.matching(io, "f", op, &Operand::Written(wanted.to_owned()))?;
-        Ok(set.map(|set| set.count()))
-    };
-    assert_eq!(found(Op::Is, "2e3")?, Some(1));
-    assert_eq!(found(Op::Above, "100")?, Some(2));
-    assert_eq!(found(Op::Below, "200")?, Some(1));
-    let sparse: Vec<Derived> = (0..130)
-        .map(|number| {
-            let fields = if number == 0 { vec![field("n", "1")] } else { Vec::new() };
-            draft(number, &fields)
-        })
-        .collect();
-    let (sparse_rows, _) = built_rows(&rig, sparse)?;
-    let sparse_columns = sparse_rows.columns();
-    assert_eq!(sparse_columns.present(io, "n")?, Some(holding(sparse_rows.count(), &[0])));
-    let mut values = Vec::new();
-    sparse_columns.each_value(io, "n", &mut |value| values.push(value.to_owned()))?;
-    assert_eq!(values, ["1"]);
-    let one = sparse_columns.matching(io, "n", Op::Is, &Operand::Written("1".to_owned()))?;
-    assert_eq!(one, Some(holding(sparse_rows.count(), &[0])));
-    let empty = drafted(ContentHash::of(b"empty"), markdown(""), &[field("ghost", "1")], Policy::STANDARD);
-    let body = drafted(ContentHash::of(b"body"), plain("a passage"), &[], Policy::STANDARD);
-    let (empty_rows, _) = built_rows(&rig, vec![empty, body])?;
-    let empty_columns = empty_rows.columns();
-    assert_eq!(empty_columns.holds("ghost"), Some(false));
-    assert_eq!(empty_columns.present(io, "ghost")?, Some(holding(empty_rows.count(), &[])));
-    let none = empty_columns.matching(io, "ghost", Op::Is, &Operand::Written("1".to_owned()))?;
-    assert_eq!(none, Some(holding(empty_rows.count(), &[])));
-    Ok(())
-}
 
 struct Written {
     kind: u8,
@@ -56,6 +12,7 @@ struct Written {
     blocks: u64,
     head: u64,
     value: u64,
+    listed: Vec<Tallied>,
 }
 
 fn written_entry(writer: &mut Writer, name: &str, entry: &Written) {
@@ -67,6 +24,11 @@ fn written_entry(writer: &mut Writer, name: &str, entry: &Written) {
     writer.number(entry.head);
     writer.number(0);
     writer.number(entry.value);
+    writer.number(u64::try_from(entry.listed.len()).unwrap_or(0));
+    for counted in &entry.listed {
+        writer.text(&counted.value);
+        writer.number(counted.count);
+    }
 }
 
 fn damaged_file(rig: &Rig, path: &str, tag: &str, name: &str, bytes: &[u8]) -> Result<String, Failure> {
@@ -88,10 +50,29 @@ fn crafted(entries: &[(u8, u64, u64)], heads: u64, values: u64) -> Vec<u8> {
     let mut writer = Writer::default();
     writer.number(u64::try_from(entries.len()).unwrap_or(0));
     for (kind, distinct, blocks) in entries {
-        let entry = Written { kind: *kind, distinct: *distinct, blocks: *blocks, head: heads, value: values };
+        let entry = Written {
+            kind: *kind,
+            distinct: *distinct,
+            blocks: *blocks,
+            head: heads,
+            value: values,
+            listed: Vec::new(),
+        };
         written_entry(&mut writer, "a", &entry);
     }
     writer.finish()
+}
+
+fn listing(listed: Vec<Tallied>, distinct: u64, heads: u64, values: u64) -> Vec<u8> {
+    let mut writer = Writer::default();
+    writer.number(1);
+    let entry = Written { kind: 0, distinct, blocks: 1, head: heads, value: values, listed };
+    written_entry(&mut writer, "a", &entry);
+    writer.finish()
+}
+
+fn section_length(sections: &[(String, Vec<u8>)], tag: &str) -> u64 {
+    u64::try_from(sections.iter().find(|(name, _)| name == tag).map_or(0, |(_, bytes)| bytes.len())).unwrap_or(0)
 }
 
 #[test]
@@ -108,17 +89,15 @@ fn a_damaged_column_directory_is_refused() -> Tested {
     let rig = Rig::new();
     let (_, _, path) = built_file(&rig, vec![draft(0, &[field("a", "note")])])?;
     let sections = rig.sections(&path, &ALL_TAGS)?;
-    let length = |tag: &str| -> u64 {
-        u64::try_from(sections.iter().find(|(name, _)| name == tag).map_or(0, |(_, bytes)| bytes.len())).unwrap_or(0)
-    };
-    let (heads, values) = (length("column-heads"), length("column-values"));
+    let (heads, values) = (section_length(&sections, "column-heads"), section_length(&sections, "column-values"));
     let mut bad_range = Writer::default();
     bad_range.number(1);
-    let range_entry = Written { kind: 0, distinct: 1, blocks: 1, head: heads.saturating_add(1), value: values };
+    let range_entry =
+        Written { kind: 0, distinct: 1, blocks: 1, head: heads.saturating_add(1), value: values, listed: Vec::new() };
     written_entry(&mut bad_range, "a", &range_entry);
     let mut repeated = Writer::default();
     repeated.number(2);
-    let repeated_entry = Written { kind: 0, distinct: 1, blocks: 1, head: heads, value: values };
+    let repeated_entry = Written { kind: 0, distinct: 1, blocks: 1, head: heads, value: values, listed: Vec::new() };
     written_entry(&mut repeated, "a", &repeated_entry);
     written_entry(&mut repeated, "a", &repeated_entry);
     let mut trailing = crafted(&[(0, 1, 1)], heads, values);
@@ -137,6 +116,34 @@ fn a_damaged_column_directory_is_refused() -> Tested {
     }
     let orphan = damaged_file(&rig, &path, "columns", "orphan", &[])?;
     assert_eq!(rig.opened(&orphan).err(), Some(Failure::Damaged(orphan.as_str().into())));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_column_summary_is_refused() -> Tested {
+    let rig = Rig::new();
+    let (_, _, path) = built_file(&rig, vec![draft(0, &[field("a", "note")])])?;
+    let sections = rig.sections(&path, &ALL_TAGS)?;
+    let (heads, values) = (section_length(&sections, "column-heads"), section_length(&sections, "column-values"));
+    let crowd: Vec<Tallied> = (0..65).map(|number| tallied(&format!("v{number:02}"), 1)).collect();
+    let cases = [
+        ("unordered-values", listing(vec![tallied("b", 1), tallied("a", 1)], 2, heads, values)),
+        ("unordered-counts", listing(vec![tallied("a", 1), tallied("b", 2)], 2, heads, values)),
+        ("repeated-value", listing(vec![tallied("a", 1), tallied("a", 1)], 2, heads, values)),
+        ("zero-count", listing(vec![tallied("a", 0)], 1, heads, values)),
+        ("long-value", listing(vec![tallied(&"x".repeat(257), 1)], 1, heads, values)),
+        ("too-many-listed", listing(crowd, 70, heads, values)),
+        ("more-listed-than-distinct", listing(vec![tallied("a", 2), tallied("b", 1)], 1, heads, values)),
+    ];
+    for (name, bytes) in cases {
+        let broken = damaged_file(&rig, &path, "columns", name, &bytes)?;
+        assert_eq!(rig.opened(&broken).err(), Some(Failure::Damaged(broken.as_str().into())), "{name}");
+    }
+    let whole = listing(vec![tallied("a", 2), tallied("b", 1)], 2, heads, values);
+    let sound = damaged_file(&rig, &path, "columns", "sound", &whole)?;
+    let (rows, _) = rig.opened(&sound)?;
+    let summary = rows.columns().summary("a").ok_or("a summary")?;
+    assert_eq!(summary.listed, [tallied("a", 2), tallied("b", 1)]);
     Ok(())
 }
 

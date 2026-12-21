@@ -82,8 +82,8 @@ fn attempted(
     let started = clock.now();
     let phrasings: Vec<Query> = request.queries.iter().map(|query| parsed(query)).collect::<Result<_, _>>()?;
     let restriction = request.filter.as_deref().map(filter).transpose()?;
-    let mut notes = restricted(scopes, restriction.as_ref(), deadline)?;
-    notes.extend(field_notes(scopes, &request.fields, deadline)?);
+    let mut notes = restricted(scopes, restriction.as_ref())?;
+    notes.extend(unknown(scopes, &request.fields));
     let asked = Asked::new(pool, scopes, clock, deadline, restriction);
     notes.extend(asked.damage());
     let Prepared { queries, absent: mut missing, looked } = prepared(&asked, phrasings, &mut notes);
@@ -119,21 +119,8 @@ fn attempted(
     Ok(Attempt { answer, wounds: asked.wounded(), survey })
 }
 
-fn restricted(scopes: &[Scope], restriction: Option<&Filter>, deadline: Deadline) -> Result<Vec<String>, Refusal> {
-    let Some(each) = restriction else { return Ok(Vec::new()) };
-    match unheld(scopes, each, deadline) {
-        Ok(notes) => Ok(notes),
-        Err(Refusal::Store(Failure::Late(_))) => Ok(Vec::new()),
-        Err(refusal) => Err(refusal),
-    }
-}
-
-fn field_notes(scopes: &[Scope], names: &[String], deadline: Deadline) -> Result<Vec<String>, Refusal> {
-    match unknown(scopes, names, deadline) {
-        Ok(Some(missing)) => Ok(vec![missing]),
-        Ok(None) | Err(Refusal::Store(Failure::Late(_))) => Ok(Vec::new()),
-        Err(refusal) => Err(refusal),
-    }
+fn restricted(scopes: &[Scope], restriction: Option<&Filter>) -> Result<Vec<String>, Refusal> {
+    restriction.map_or_else(|| Ok(Vec::new()), |each| unheld(scopes, each))
 }
 
 fn by_both(by_words: &Gathered, by_meaning: &Gathered) -> Vec<Candidate> {

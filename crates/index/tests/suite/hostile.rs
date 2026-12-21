@@ -120,7 +120,8 @@ fn exercised(rig: &Rig, kind: Kind, path: &Path) -> Result<(), Failure> {
                 assert_eq!(columns.holds(&name), Some(true), "{name}");
                 assert_eq!(columns.kind_name(&name), Some("text"), "{name}");
                 columns.present(io, &name)?;
-                columns.each_value(io, &name, &mut |_| {})?;
+                let summary = columns.summary(&name).ok_or_else(|| Failure::Missing(path.to_owned()))?;
+                assert!(summary.listed.len() <= far(summary.distinct), "{name}");
             }
             Ok(())
         }

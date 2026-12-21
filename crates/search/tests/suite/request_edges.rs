@@ -55,8 +55,7 @@ fn a_field_lists_at_most_ten_thousand_distinct_values() -> Tested {
     }
     kit.tree.put("data/codes.jsonl", &records);
     kit.sync()?;
-    let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
-    let held = fields(kit.collection.io(deadline), &kit.collection.snapshot())?;
+    let held = fields(&kit.collection.snapshot());
     let code = held.iter().find(|field| field.name == "code").ok_or("the code field")?;
     assert_eq!(code.values, 10_000);
     Ok(())
