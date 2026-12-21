@@ -60,7 +60,7 @@ impl Kit {
     }
 
     pub fn over(files: Arc<Memory>, tree: Arc<Tree>, clock: Arc<dyn Clock>) -> Result<Self, Box<dyn Error>> {
-        let pool = Pool::start(4, Arc::clone(&clock))?;
+        let pool = Pool::start(2, Arc::clone(&clock))?;
         let held = Arc::clone(&files);
         let storage: Arc<dyn Files> = held;
         let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), &PathBuf::from("store"))?);

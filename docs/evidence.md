@@ -478,12 +478,18 @@ The workspace suite on an idle machine, five runs each (median, range):
 - global test-threads = 8: 22.0 s (21.5-24.9) across 1,668 tests.
 - no global test-threads, with a heavy test group (sift-infer, sift-engine, sift-search and sift-sync at
   max-threads = 4): 23.3 s (23.0-28.8) across 1,669 tests, all passed each run.
+- after the follow-up (2026-12-21): test kit and sync rig pools cut from 4 to 2 threads, and the heavy group cut
+  from the four packages to sift-infer, the engine tests named meaning or syncs, and the sync tests named
+  merge_crash or killed (sift-search and the rest of engine and sync run at the default): five runs of
+  `cargo nextest run --workspace --locked` at 17.1 s (16.9-17.4) across 1,721 tests, all passed each run; one
+  `cargo xtask bar` run green under coverage (18.8 s of tests).
 
-The heavy tests open real ONNX Runtime sessions and real worker programs, and each test kit starts a pool of four
-threads; nextest's default 32 test processes therefore oversubscribed threads and real processes. Grouping those
-four packages caps their concurrency without a global runner limit; the gate refuses test-threads in the nextest
-configuration. sift-sync joined the group because its crash and crash-merge loops time out under coverage at 32
-concurrent test processes.
+The heavy tests open real ONNX Runtime sessions and real worker programs, and each test kit starts a pool of two
+threads; nextest's default 32 test processes therefore oversubscribed threads and real processes when those tests
+ran beside each other. Grouping only them caps their concurrency without a global runner limit; the gate refuses
+test-threads in the nextest configuration. Running every infer test at default showed one embed test failing on a
+denied temp package file under the load, so the whole infer package stays in the group; the engine tests with the
+real worker and converter programs and the sync crash and crash-merge loops also stay.
 
 ## 15. Model licences
 
