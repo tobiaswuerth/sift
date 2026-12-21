@@ -1,10 +1,12 @@
 use std::time::Duration;
 
+use sift_engine::access::{Credential, Rights};
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::config::{Remote, Secret};
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
+use sift_engine::tokens;
 use sift_search::answer::Answer;
 use sift_serve::far::HttpFar;
 use sift_testkit::wire::{Canned, Fixed, Route, free_address};
@@ -219,16 +221,14 @@ fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
     let wanted = listen.clone();
     let hosted = Hosted::over(|config| {
         config.listen = Some(wanted);
-        config.token = Some(Secret::new("net-secret"));
     })?;
+    let token = Credential::sealed(vec!["alpha".to_owned()], Rights::default(), "salt".to_owned(), "net-secret");
+    tokens::add(&hosted.rig.home, "remote", token)?;
     let door = Remote { address: listen, token: Secret::new("net-secret"), collection: "alpha".to_owned() };
     let Reply::Collections(found) = HttpFar.call(&door, &Call::Collections, PATIENCE)? else {
         return Err("no collections".into());
     };
-    assert_eq!(
-        found.iter().map(|one| (one.name.as_str(), one.documents)).collect::<Vec<_>>(),
-        [("alpha", 2), ("beta", 1)]
-    );
+    assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["alpha"]);
     let wrong = Remote { token: Secret::new("wrong"), ..door };
     let refused = HttpFar.call(&wrong, &Call::Collections, PATIENCE);
     assert_eq!(

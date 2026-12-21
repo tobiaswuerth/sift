@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_encode::worker::{Program, WorkerDevice};
+use sift_engine::access::{Credential, Rights};
 use sift_engine::call::Call;
 use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
 use sift_engine::engine::{Engine, Options};
@@ -25,7 +26,7 @@ use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
 use sift_sync::source::Source;
 
-use crate::arguments::{Adding, Change};
+use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
 use crate::outcome::Outcome;
 use crate::start::starter;
 use crate::words::say;
@@ -90,6 +91,27 @@ pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Err
         Change::Door { listen, off } => home.change(|config| open(config, listen.filter(|_| !off)))?,
     };
     Ok(Outcome::whole(text))
+}
+
+pub(crate) fn tokens(home: &Home, command: TokenCommand) -> Result<Outcome, Box<dyn Error>> {
+    let text = match command {
+        TokenCommand::Add(adding) => added_token(home, adding)?,
+        TokenCommand::List => sift_serve::wire::printed::token_list(&sift_engine::tokens::listed(home)?),
+        TokenCommand::Withdraw { name } => {
+            sift_engine::tokens::withdraw(home, &name)?;
+            sift_serve::wire::printed::token_withdrawn(&name)
+        }
+    };
+    Ok(Outcome::whole(text))
+}
+
+fn added_token(home: &Home, adding: TokenAdding) -> Result<String, Fault> {
+    let secret = token()?;
+    let salt = token()?;
+    let collections: Vec<String> = adding.given.into_iter().chain(adding.flagged).collect();
+    let made = Credential::sealed(collections, Rights { sync: adding.sync }, salt, &secret);
+    let recorded = sift_engine::tokens::add(home, &adding.name, made)?;
+    Ok(sift_serve::wire::printed::token_added(&adding.name, &secret, &recorded))
 }
 
 fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault> {
@@ -252,26 +274,14 @@ fn address(given: &str) -> Result<(), Fault> {
 
 fn open(config: &mut Config, listen: Option<String>) -> Result<String, Fault> {
     match listen {
-        None => {
-            config.listen = None;
-            config.token = None;
-        }
+        None => config.listen = None,
         Some(listen) => {
             address(&listen)?;
             config.listen = Some(listen);
-            let kept = match config.token.take() {
-                Some(held) => held,
-                None => Secret::new(token()?),
-            };
-            config.token = Some(kept);
         }
     }
     let next = config.listen.is_some().then_some("restart `sift serve` to open it");
-    Ok(Notice::new()
-        .with("listen", config.listen.as_deref())
-        .with("token", config.token.as_ref().map(Secret::as_str))
-        .with("next", next)
-        .shown())
+    Ok(Notice::new().with("listen", config.listen.as_deref()).with("next", next).shown())
 }
 
 #[must_use]

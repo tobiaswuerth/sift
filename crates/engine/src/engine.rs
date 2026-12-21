@@ -9,6 +9,7 @@ use sift_encode::worker::Program;
 use sift_sched::pool::Pool;
 use sift_store::lock::Lock;
 
+use crate::access::Granted;
 use crate::call::Call;
 use crate::config::Config;
 use crate::far::Far;
@@ -23,6 +24,7 @@ use crate::starter::Starter;
 
 const REOPEN_AFTER: Duration = Duration::from_secs(30);
 const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
+const ONLY_AGENT: &str = "this token reaches search, read, collections and sync only, not ";
 
 #[derive(Clone)]
 pub struct Options {
@@ -86,18 +88,7 @@ impl Engine {
     }
 
     pub fn call(&self, call: &Call) -> Result<Reply, Fault> {
-        *locked(&self.used) = self.home.clock.now();
-        match call {
-            Call::Search(searched) => self.handling()?.search(searched).map(Reply::Answer),
-            Call::Read(reading) => self.handling()?.read(reading).map(Reply::Documents),
-            Call::Collections => self.handling()?.collections().map(Reply::Collections),
-            Call::Sync(syncing) => self.handling()?.sync(syncing).map(Reply::Synced),
-            Call::Status => self.handling()?.status().map(|status| Reply::Status(Box::new(status))),
-            Call::Stop => {
-                self.halt.ask();
-                Ok(Reply::Stopping)
-            }
-        }
+        call_with(self, call, &Granted::Everything)
     }
 
     pub fn rest(&self) {
@@ -161,5 +152,23 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         self.pool.close().ok();
+    }
+}
+
+pub fn call_with(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Fault> {
+    *locked(&engine.used) = engine.home.clock.now();
+    if !matches!(reach, Granted::Everything) && matches!(call, Call::Status | Call::Stop) {
+        return Err(Fault::Refused(format!("{ONLY_AGENT}{}", call.name())));
+    }
+    match call {
+        Call::Search(searched) => engine.handling()?.search(searched, reach).map(Reply::Answer),
+        Call::Read(reading) => engine.handling()?.read(reading, reach).map(Reply::Documents),
+        Call::Collections => engine.handling()?.collections(reach).map(Reply::Collections),
+        Call::Sync(syncing) => engine.handling()?.sync(syncing, reach).map(Reply::Synced),
+        Call::Status => engine.handling()?.status().map(|status| Reply::Status(Box::new(status))),
+        Call::Stop => {
+            engine.halt.ask();
+            Ok(Reply::Stopping)
+        }
     }
 }

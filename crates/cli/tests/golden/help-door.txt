@@ -1,4 +1,4 @@
-Open a network door to this home for other machines, with a token
+Open a network door to this home for other machines, answered with its named tokens
 
 Usage: sift door [OPTIONS] [LISTEN]
 

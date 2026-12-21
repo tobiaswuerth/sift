@@ -1,5 +1,8 @@
+use std::collections::BTreeMap;
+
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::json;
+use sift_engine::access::{Credential, Rights};
 use sift_engine::reply::Reply;
 
 use crate::wire::replies::pretty;
@@ -45,4 +48,41 @@ impl Serialize for Notice {
 #[must_use]
 pub fn shown(reply: &Reply) -> String {
     pretty(reply)
+}
+
+fn rights(granted: Rights) -> Vec<&'static str> {
+    if granted.sync { vec!["search", "read", "sync"] } else { vec!["search", "read"] }
+}
+
+#[must_use]
+pub fn token_added(name: &str, secret: &str, token: &Credential) -> String {
+    format!(
+        "{:#}",
+        json!({
+            "name": name,
+            "token": secret,
+            "collections": token.collections,
+            "rights": rights(token.rights),
+        })
+    )
+}
+
+#[must_use]
+pub fn token_list(tokens: &BTreeMap<String, Credential>) -> String {
+    let listed: Vec<_> = tokens
+        .iter()
+        .map(|(name, token)| {
+            json!({
+                "name": name,
+                "collections": token.collections,
+                "rights": rights(token.rights),
+            })
+        })
+        .collect();
+    format!("{:#}", json!({ "tokens": listed }))
+}
+
+#[must_use]
+pub fn token_withdrawn(name: &str) -> String {
+    format!("{:#}", json!({ "withdrawn": name }))
 }

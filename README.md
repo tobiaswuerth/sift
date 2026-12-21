@@ -49,8 +49,10 @@ A search's query is answered by the worker before any queued bulk batch. A worke
 whose link breaks, is ended and started anew at the next call; one that could not be started is tried again after
 thirty seconds. A listening worker serves one engine at a time.
 
-**Remote collections.** `sift door HOST:PORT` opens a network door (printing its token) for the next `sift serve`;
-another home adds a collection of it with `sift add papers --remote HOST:PORT --token TOKEN --as notes`, and searches
+**Remote collections.** `sift door HOST:PORT` opens a network door for the next `sift serve`, answered with the
+named tokens that `sift token add NAME --collection COLLECTION` gives out (each listing tokens without their text;
+`sift token withdraw NAME` refuses one at its next call); another home adds a collection of it with `sift add papers
+--remote HOST:PORT --token TOKEN --as notes`, and searches
 and reads it with its own collections; answers from several engines are merged by turns. Doors and workers speak plain
 HTTP and TCP with a token: use them on a network you trust.
 
