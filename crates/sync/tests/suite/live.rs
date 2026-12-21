@@ -1,0 +1,192 @@
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use sift_core::held::locked;
+use sift_core::time::{Clock, Deadline};
+use sift_index::collection::Collection;
+use sift_sched::pool::Pool;
+use sift_store::disk::SystemClock;
+use sift_store::failure::Failure;
+use sift_store::files::{Draft, Files, Space};
+use sift_store::manifest::Manifest;
+use sift_sync::Report;
+use sift_sync::source::{Listing, Source};
+use sift_sync::sync;
+use sift_testkit::clock::until;
+use sift_testkit::kit::Kit;
+use sift_testkit::memory::Memory;
+use sift_testkit::tree::Tree;
+
+use crate::support::{plan, tag};
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const MOST_LIVE: usize = 64;
+const LIMIT: Duration = Duration::from_secs(20);
+
+struct Watching {
+    inner: Arc<Memory>,
+    seen: Mutex<Vec<usize>>,
+}
+
+fn counts(watching: &Watching) -> Vec<usize> {
+    locked(&watching.seen).clone()
+}
+
+fn record(watching: &Watching, path: &Path, bytes: &[u8]) {
+    let listed = path.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    let Some(number) = listed.strip_prefix("MANIFEST-") else { return };
+    if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return;
+    }
+    let Ok(manifest) = Manifest::decode(bytes) else { return };
+    locked(&watching.seen).push(manifest.segments.len());
+}
+
+impl Space for Watching {}
+
+impl Files for Watching {
+    fn length(&self, path: &Path) -> Result<u64, Failure> {
+        self.inner.length(path)
+    }
+
+    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
+        self.inner.create(path)
+    }
+
+    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        self.inner.read(path, from, length, deadline)
+    }
+
+    fn write(&self, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+        record(self, path, bytes);
+        self.inner.write(path, bytes)
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.rename(from, to)
+    }
+
+    fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
+        self.inner.link(from, to)
+    }
+
+    fn remove(&self, path: &Path) -> Result<(), Failure> {
+        self.inner.remove(path)
+    }
+
+    fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
+        self.inner.list(folder)
+    }
+
+    fn settle(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.settle(folder)
+    }
+
+    fn erase(&self, folder: &Path) -> Result<(), Failure> {
+        self.inner.erase(folder)
+    }
+}
+
+struct Store {
+    pool: Pool,
+    collection: Arc<Collection>,
+    tree: Arc<Tree>,
+    watching: Arc<Watching>,
+}
+
+impl Store {
+    fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+        let inner = Arc::new(Memory::from(Arc::clone(&clock)));
+        let watching = Arc::new(Watching { inner, seen: Mutex::new(Vec::new()) });
+        let files: Arc<dyn Files> = Arc::<Watching>::clone(&watching);
+        let pool = Pool::start(2, Arc::clone(&clock))?;
+        let collection = Arc::new(Collection::open(files, clock, Path::new("store"))?);
+        Ok(Self { pool, collection, tree: Arc::new(Tree::default()), watching })
+    }
+}
+
+impl Drop for Store {
+    fn drop(&mut self) {
+        let closed = self.pool.close();
+        assert!(closed.is_ok(), "{closed:?}");
+    }
+}
+
+fn fill(tree: &Tree, from: usize, count: usize) {
+    for number in (from..).take(count) {
+        tree.put(&format!("docs/d{number:03}.txt"), &format!("ferry {} cargo", tag(number)));
+    }
+}
+
+struct Gated {
+    tree: Arc<Tree>,
+    open: Arc<AtomicBool>,
+    clock: Arc<dyn Clock>,
+    held: &'static str,
+}
+
+impl Source for Gated {
+    fn list(&self, folder: &str) -> Result<Listing, Failure> {
+        self.tree.list(folder)
+    }
+
+    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
+        let deadline = Deadline::within(self.clock.as_ref(), LIMIT);
+        until(|| path != self.held || self.open.load(Ordering::SeqCst) || deadline.passed(self.clock.as_ref()));
+        self.tree.read(path, from, most)
+    }
+}
+
+#[test]
+fn a_sync_never_publishes_a_manifest_over_64_segments() -> Tested {
+    let store = Store::new()?;
+    fill(&store.tree, 0, 400);
+    let tree: Arc<Tree> = Arc::clone(&store.tree);
+    let source: Arc<dyn Source> = tree;
+    let report = sync(&store.pool, &store.collection, source, plan(3, Duration::from_secs(60)))?;
+    let seen = counts(&store.watching);
+    assert_ne!(seen.len(), 0, "no manifest was published");
+    let most = seen.iter().copied().max().unwrap_or(0);
+    assert!(most <= MOST_LIVE, "a live manifest held {most} segments: {seen:?}");
+    assert_eq!((report.added, report.passages), (400, 400));
+    let snapshot = store.collection.snapshot();
+    assert_eq!(snapshot.manifest().documents, 400);
+    assert!(snapshot.manifest().segments.len() < MOST_LIVE, "the sync ended with too many segments");
+    Ok(())
+}
+
+#[test]
+fn a_search_during_a_sync_never_meets_more_than_64_segments() -> Tested {
+    let kit = Kit::new()?;
+    fill(&kit.tree, 0, 150);
+    let open = Arc::new(AtomicBool::new(false));
+    let source = Arc::new(Gated {
+        tree: Arc::clone(&kit.tree),
+        open: Arc::clone(&open),
+        clock: Arc::clone(&kit.clock),
+        held: "docs/d070.txt",
+    });
+    let report = std::thread::scope(|scope| -> Result<Report, Failure> {
+        let running = scope.spawn(|| sync(&kit.pool, &kit.collection, source, plan(1, Duration::from_millis(100))));
+        let deadline = Deadline::within(kit.clock.as_ref(), LIMIT);
+        until(|| !kit.collection.snapshot().parts().is_empty() || deadline.passed(kit.clock.as_ref()));
+        let snapshot = kit.collection.snapshot();
+        let live = snapshot.manifest().segments.len();
+        let answer = kit
+            .search("ferry", 100_000)
+            .map_err(|refusal| Failure::Refused { path: PathBuf::from("store"), reason: refusal.to_string() });
+        open.store(true, Ordering::SeqCst);
+        let report = running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+        assert!(live <= MOST_LIVE, "a search during the sync met {live} segments");
+        let found = answer?.hits.len();
+        assert!(found > 0 && found < 150, "the search found {found} documents during the sync");
+        Ok(report)
+    })?;
+    assert_eq!((report.added, report.passages), (150, 150));
+    assert_eq!(kit.collection.snapshot().manifest().documents, 150);
+    Ok(())
+}
