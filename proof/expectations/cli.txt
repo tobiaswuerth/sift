@@ -2,9 +2,9 @@
 519cfe604253ecda0d5fe9989f8b0404 golden/help-collections.txt
 14bae90c5be05a7e93e97f6a3c757375 golden/help-door.txt
 c747f32a7bb7775063c1f64e96da4c97 golden/help-mcp.txt
-86f7ee405f265683e66d7c22d95ed623 golden/help-model.txt
+0126e460e50bf87622765d50e495a663 golden/help-model.txt
 596e3ef770dce1a93239c762a9290362 golden/help-move.txt
-8137a8449d53eebc69e6e6d0ee9a693f golden/help-ranker.txt
+d3c6d2f8df39e5f99ba90b5ca73d39c7 golden/help-ranker.txt
 ef7708336abd5c8d265e05c2314ea5e3 golden/help-read.txt
 20689bcc76d142c745746a541ec02a65 golden/help-remove.txt
 cd03fd80cf1b44fc431ea025d8642271 golden/help-search.txt

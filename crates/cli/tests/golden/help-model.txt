@@ -3,7 +3,7 @@ Set the embedding model that encodes passages for search by meaning
 Usage: sift model [OPTIONS] [FOLDER]
 
 Arguments:
-  [FOLDER]  The model folder: config.json, tokenizer.json, model.safetensors
+  [FOLDER]  The model package folder, holding package.json and its files
 
 Options:
       --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
