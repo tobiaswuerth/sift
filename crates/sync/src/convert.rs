@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
+use sift_convert::{ConvertFault, Converter};
 use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
+use sift_core::markup::{markdown, plain};
 use sift_core::num::{at, thin};
 use sift_core::passages::{Passage, Policy, cut};
 use sift_core::score::impact;
@@ -10,7 +12,10 @@ use sift_core::words::terms;
 use sift_index::lex::Weighted;
 use sift_index::rows::{Span, Touched};
 use sift_index::segment::{Cut, Derived};
+use sift_proto::block::Piece;
 use sift_store::manifest::Conversion;
+
+const MOST_TRIES: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -49,6 +54,22 @@ pub fn drafted_as(
     let cuts = passages.iter().zip(unders).map(|(passage, under)| words(&converted, passage, &under, policy));
     let cuts = cuts.collect();
     Derived { hash, converted, fields: fields.to_vec(), cuts, convert }
+}
+
+pub(crate) fn native_text(format: Format, text: &str) -> Converted {
+    if matches!(format, Format::Markdown) { markdown(text) } else { plain(text) }
+}
+
+pub(crate) fn convert_blocks(converter: &dyn Converter, name: &str, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
+    let mut last = ConvertFault::Ended(String::new());
+    for _ in 1..=MOST_TRIES {
+        match converter.convert(name, bytes.to_vec()) {
+            Ok(blocks) => return Ok(blocks),
+            Err(fault @ ConvertFault::Refused(_)) => return Err(fault),
+            Err(fault) => last = fault,
+        }
+    }
+    Err(last)
 }
 
 fn words(converted: &Converted, passage: &Passage, under: &[&str], policy: Policy) -> Cut {

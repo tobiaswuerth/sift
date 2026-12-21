@@ -6,6 +6,7 @@ use std::time::Duration;
 use sift_convert::Converter;
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
+use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
 use sift_search::answer::{Answer, Learned, Lines, Refusal, Request, Scope};
@@ -76,15 +77,7 @@ impl Kit {
     }
 
     pub fn synced(&self, every: Duration) -> Result<Report, Failure> {
-        let rooms = [2, 1, 1, 1, 1, 1];
-        let plan = Plan {
-            policy: Policy::STANDARD,
-            segment_rows: 3,
-            every,
-            rooms,
-            source: "tree".to_owned(),
-            converter: self.converter.clone(),
-        };
+        let plan = plan_of(self, every, None);
         let held = Arc::clone(&self.tree);
         let source: Arc<dyn Source> = held;
         sync(&self.pool, &self.collection, source, plan)
@@ -119,5 +112,25 @@ impl Drop for Kit {
     fn drop(&mut self) {
         let closed = self.pool.close();
         assert!(closed.is_ok(), "{closed:?}");
+    }
+}
+
+pub fn encoded_sync(kit: &Kit, encoder: &Arc<dyn Encoder>, every: Duration) -> Result<Report, Failure> {
+    let plan = plan_of(kit, every, Some(Arc::clone(encoder)));
+    let held = Arc::clone(&kit.tree);
+    let source: Arc<dyn Source> = held;
+    sync(&kit.pool, &kit.collection, source, plan)
+}
+
+fn plan_of(kit: &Kit, every: Duration, encoder: Option<Arc<dyn Encoder>>) -> Plan {
+    let rooms = [2, 1, 1, 1, 1, 1];
+    Plan {
+        policy: Policy::STANDARD,
+        segment_rows: 3,
+        every,
+        rooms,
+        source: "tree".to_owned(),
+        converter: kit.converter.clone(),
+        encoder,
     }
 }

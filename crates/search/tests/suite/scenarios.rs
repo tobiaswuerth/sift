@@ -1,13 +1,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_encode::Encoder;
 use sift_index::lex::RULES;
 use sift_search::answer::{Missing, Refusal};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Manifest, Segment};
 use sift_sync::Report;
 use sift_sync::report::Skipped;
-use sift_testkit::kit::{Kit, MFA, RECORDS, VPN, filled};
+use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::kit::{Kit, MFA, RECORDS, VPN, encoded_sync, filled};
+use sift_testkit::meaning::meant;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -252,7 +255,7 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
     loop {
         let files = Arc::new(kit.files.faults.restarted());
         let dying = kit.again(&files)?;
-        files.faults.crash_at(files.faults.changes() + crash);
+        files.faults.crash_at(files.faults.changes().saturating_add(crash));
         let ended = dying.sync();
         if !files.faults.crashed() {
             assert_eq!(ended.map(|report| report.added), Ok(1), "the sync that met no crash is whole");
@@ -273,6 +276,59 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
         crash += 1;
     }
     assert!(crash > 15, "only {crash} writes were killed");
+    Ok(())
+}
+
+#[test]
+fn a_sync_with_an_encoder_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested {
+    assert_killed_writes(0, 2)
+}
+
+#[test]
+fn a_sync_with_an_encoder_killed_at_the_other_writes_leaves_a_state_the_next_sync_completes() -> Tested {
+    assert_killed_writes(1, 2)
+}
+
+fn assert_killed_writes(offset: u64, stride: u64) -> Tested {
+    let kit = filled()?;
+    kit.sync()?;
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["boat", "wireguard"]])));
+    let every = Duration::from_millis(1);
+    encoded_sync(&kit, &encoder, every)?;
+    kit.tree.put("notes/vpn.md", "# VPN access\n\nConnect with the openvpn client.\n");
+    kit.tree.remove("notes/mfa.txt");
+    kit.tree.put("new.txt", "a brand new note");
+    let mut crash = offset;
+    let mut killed = 0_u64;
+    loop {
+        let files = Arc::new(kit.files.faults.restarted());
+        let dying = kit.again(&files)?;
+        files.faults.crash_at(files.faults.changes().saturating_add(crash));
+        let ended = encoded_sync(&dying, &encoder, every);
+        if !files.faults.crashed() {
+            let report = ended?;
+            assert_eq!((report.added, report.meaning.is_none()), (1, true), "the sync that met no crash is whole");
+            break;
+        }
+        assert_eq!(crash_reason(ended).as_deref(), Some("the process crashed"), "crash {crash}");
+        drop(dying);
+        let after = kit.again(&Arc::new(files.faults.restarted()))?;
+        let old = after.found("wireguard")? == ["kit/notes/vpn.md:1-7"]
+            && after.found("helpdesk")? == ["kit/notes/mfa.txt:1-3"];
+        let new = after.found("openvpn")? == ["kit/notes/vpn.md:1-3"] && after.found("helpdesk")?.is_empty();
+        assert!(old || new, "crash {crash}");
+        let report = encoded_sync(&after, &encoder, every)?;
+        assert_eq!(report.meaning, None, "crash {crash}");
+        assert_eq!(after.found("openvpn")?, ["kit/notes/vpn.md:1-3"], "crash {crash}");
+        assert_eq!(after.found("brand")?, ["kit/new.txt:1-1"], "crash {crash}");
+        assert!(after.found("wireguard helpdesk")?.is_empty(), "crash {crash}");
+        assert_eq!(after.found("quartz")?, ["kit/data/items.jsonl#R-1:1-3"], "crash {crash}");
+        let answer = meant(&after, "boat", 100_000, Some(&encoder))?;
+        assert_eq!(answer.partial, None, "crash {crash}");
+        crash = crash.saturating_add(stride);
+        killed = killed.saturating_add(1);
+    }
+    assert!(killed > 10, "only {killed} writes were killed");
     Ok(())
 }
 

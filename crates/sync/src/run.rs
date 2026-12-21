@@ -1,29 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use sift_convert::ConverterKind;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::at;
+use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_index::lex::RULES;
-use sift_index::segment::Derived;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_store::catalog::{Entry, Position, State};
 use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
 
 use crate::marks::Marks;
+use crate::meaning::Pass;
 use crate::merge::Fold;
-use crate::plan::Plan;
+use crate::plan::{Plan, WORD_COUNT};
 use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
 use crate::source::Source;
-
-pub(crate) struct Ready {
-    pub(crate) entry: Entry,
-    pub(crate) draft: Option<Derived>,
-}
+use crate::work::Ready;
 
 pub(crate) struct Sealed {
     pub(crate) segment: Segment,
@@ -63,7 +60,7 @@ pub(crate) enum Sort {
     Record,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Failed {
     pub(crate) kept: BTreeSet<Skipped>,
     pub(crate) count: u64,
@@ -75,6 +72,7 @@ struct DroppedFields {
     firsts: BTreeMap<String, FirstDropped>,
 }
 
+#[derive(Clone)]
 struct FirstDropped {
     line: u64,
     field: String,
@@ -107,6 +105,9 @@ pub(crate) struct Run {
     pub(crate) rederiving: bool,
     pub(crate) losses: u64,
     pub(crate) plan: Plan,
+    pub(crate) encoding: Option<Arc<Pass>>,
+    pub(crate) meaning_refusal: Option<String>,
+    pub(crate) worded: AtomicUsize,
     pub(crate) pending: Mutex<Pending>,
     pub(crate) done: Mutex<Done>,
     pub(crate) counts: Tallies,
@@ -125,6 +126,21 @@ pub(crate) struct Run {
     pub(crate) waited: Mutex<Option<Shortfall>>,
 }
 
+struct Fitted {
+    pass: Option<Arc<Pass>>,
+    refusal: Option<String>,
+}
+
+fn prepared(collection: &Arc<Collection>, before: &Arc<Snapshot>, encoder: Option<&Arc<dyn Encoder>>) -> Fitted {
+    let Some(encoder) = encoder else {
+        return Fitted { pass: None, refusal: None };
+    };
+    match Pass::admit(collection, encoder, before, WORD_COUNT) {
+        Ok(pass) => Fitted { pass: Some(Arc::new(pass)), refusal: None },
+        Err(failure) => Fitted { pass: None, refusal: Some(failure.to_string()) },
+    }
+}
+
 impl Run {
     pub(crate) fn new(source: Arc<dyn Source>, collection: Arc<Collection>, plan: Plan) -> Self {
         let turn = collection.turn();
@@ -132,6 +148,7 @@ impl Run {
         drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
         let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();
+        let Fitted { pass, refusal } = prepared(&collection, &before, plan.encoder.as_ref());
         Self {
             source,
             collection,
@@ -139,6 +156,9 @@ impl Run {
             rederiving,
             losses,
             plan,
+            encoding: pass,
+            meaning_refusal: refusal,
+            worded: AtomicUsize::new(0),
             pending: Mutex::default(),
             done: Mutex::default(),
             counts: Tallies::default(),
@@ -214,17 +234,46 @@ impl Run {
     }
 
     pub(crate) fn ended(&self) -> Ended {
-        let DroppedFields { count, firsts } = std::mem::take(&mut *locked(&self.dropped_fields));
-        let dropped_fields = firsts.into_iter().map(|(path, held)| Dropped { path, field: held.field }).collect();
+        let count = locked(&self.dropped_fields).count;
+        let firsts = locked(&self.dropped_fields).firsts.clone();
         let skipped = std::mem::take(&mut *locked(&self.skipped)).into_iter().collect();
         Ended {
             failed: std::mem::take(&mut *locked(&self.failed)),
             skipped,
             fault: locked(&self.fault).take(),
             dropped: count,
-            dropped_fields,
+            dropped_fields: listed(&firsts),
         }
     }
+}
+
+pub(crate) fn viewed(run: &Run) -> Ended {
+    let count = locked(&run.dropped_fields).count;
+    let firsts = locked(&run.dropped_fields).firsts.clone();
+    let skipped = locked(&run.skipped).iter().cloned().collect();
+    Ended {
+        failed: locked(&run.failed).clone(),
+        skipped,
+        fault: locked(&run.fault).clone(),
+        dropped: count,
+        dropped_fields: listed(&firsts),
+    }
+}
+
+fn listed(firsts: &BTreeMap<String, FirstDropped>) -> Vec<Dropped> {
+    firsts.iter().map(|(path, held)| Dropped { path: path.clone(), field: held.field.clone() }).collect()
+}
+
+pub(crate) fn ask_work(run: &Run) {
+    run.worded.fetch_add(1, Ordering::SeqCst);
+}
+
+pub(crate) fn done_work(run: &Run) {
+    run.worded.fetch_sub(1, Ordering::SeqCst);
+}
+
+pub(crate) fn quiet(run: &Run) -> bool {
+    run.worded.load(Ordering::SeqCst) == 0
 }
 
 fn remember(kept: &mut BTreeSet<Skipped>, skipped: Skipped) {

@@ -1,31 +1,46 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::wide;
+use sift_core::time::Moment;
 use sift_index::collection::{Collection, retried};
 use sift_sched::chain::Chain;
-use sift_sched::pool::Pool;
+use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 
-use crate::merge::{Fold, Limits, due, room};
+use crate::meaning::{encode, held, release};
+use crate::merge::{Fold, Limits, due, joins, room};
 use crate::plan::{MOST_FOLDS, Plan};
 use crate::publish::{Changes, Round, publish};
-use crate::report::{Loss, MOST_NAMED, Report};
-use crate::run::{Ended, Run};
+use crate::report::{Heard, Loss, MOST_NAMED, Report};
+use crate::run::{Ended, Run, ask_work, quiet, viewed};
 use crate::source::Source;
-use crate::stages::{INDEX, MERGE, Work, stages};
+use crate::stages::{INDEX, MERGE, stages};
+use crate::work::{Word, Work};
 
 struct Errand<'a> {
     pool: &'a Pool,
     collection: &'a Arc<Collection>,
     source: Arc<dyn Source>,
     plan: Plan,
+    hear: &'a (dyn Fn(Heard) + Sync),
 }
 
 pub fn sync(pool: &Pool, collection: &Arc<Collection>, source: Arc<dyn Source>, plan: Plan) -> Result<Report, Failure> {
-    let errand = Errand { pool, collection, source, plan };
+    watched(pool, collection, source, plan, &|_| {})
+}
+
+pub fn watched(
+    pool: &Pool,
+    collection: &Arc<Collection>,
+    source: Arc<dyn Source>,
+    plan: Plan,
+    hear: &(dyn Fn(Heard) + Sync),
+) -> Result<Report, Failure> {
+    let errand = Errand { pool, collection, source, plan, hear };
     let forsaken = |failure: &Failure| collection.turn().forsake(failure, collection.patient().deadline);
     retried(|| attempted(&errand), |ended| ended.as_ref().err().is_some_and(forsaken))
 }
@@ -35,38 +50,209 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     let started = collection.clock().now();
     let run = Arc::new(Run::new(Arc::clone(&errand.source), Arc::clone(collection), errand.plan.clone()));
     let chain = pool.chain(stages(&run));
-    chain.feed(0, Work::Folder(String::new()), 1);
-    let tally = drained(&chain, &run);
+    if let Some(pass) = &run.encoding {
+        pass.feed(&chain, &run.before);
+    }
+    ask_work(&run);
+    chain.feed(0, Work::Word(Word::Folder(String::new())), 1);
+    let Alongside { main, .. } = drive(&chain, &run, started, errand.hear);
     pool.release(&chain);
-    let Ended { failed, skipped: skipped_files, fault, dropped, dropped_fields } = run.ended();
-    let tally = fault.map_or(tally, Err)?;
-    if let Some(unlisted) = failed.kept.iter().find(|skipped| skipped.path.is_empty()) {
+    let Carried { word_report } = main?;
+    let ended = run.ended();
+    if let Some(fault) = ended.fault {
+        return Err(fault);
+    }
+    if let Some(unlisted) = ended.failed.kept.iter().find(|skipped| skipped.path.is_empty()) {
         let reason = format!("its folder could not be listed, so nothing was changed: {}", unlisted.reason);
         return Err(Failure::Refused { path: run.plan.source.clone().into(), reason });
     }
-    let (lost, losses) = {
-        let damaged = run.before.damaged();
-        let count = u64::try_from(damaged.len()).unwrap_or(u64::MAX);
-        (named_losses(damaged), count)
-    };
+    let encoded = run.encoding.as_ref().map_or(0, |pass| pass.count());
+    let failed = run.encoding.as_ref().and_then(|pass| pass.failed().map(|failed| failed.to_string()));
     Ok(Report {
-        added: tally.added,
-        changed: tally.changed,
-        removed: tally.removed,
-        unchanged: run.counts.unchanged.load(Ordering::Relaxed),
-        skipped: run.counts.skipped.load(Ordering::Relaxed),
-        skipped_files,
-        passages: run.counts.passages.load(Ordering::Relaxed),
-        failures: failed.count,
-        failed: failed.kept.into_iter().collect(),
-        lost,
-        losses,
-        dropped,
-        dropped_fields,
         stages: chain.report(),
         waiting: locked(&run.waited).clone(),
         elapsed: collection.clock().now().since(started),
+        encoded,
+        meaning: run.meaning_refusal.clone().or(failed),
+        ..word_report.unwrap_or_default()
     })
+}
+
+fn drive(
+    chain: &Arc<Chain<Work>>,
+    run: &Arc<Run>,
+    started: Moment,
+    hear: &(dyn Fn(Heard) + Sync),
+) -> Alongside<(), Result<Carried, Failure>> {
+    let Some(pass) = &run.encoding else {
+        return Alongside { jobs: Vec::new(), main: drained(chain, run, started, hear) };
+    };
+    let (driving, lined, finishing) = (Arc::clone(pass), Arc::clone(chain), Arc::clone(pass));
+    let job = move || encode(&driving, &lined);
+    let main = || {
+        let carried = drained(chain, run, started, hear);
+        finishing.finish();
+        carried
+    };
+    alongside(vec![job], main)
+}
+
+struct Carried {
+    word_report: Option<Report>,
+}
+
+struct Draining<'a> {
+    chain: &'a Arc<Chain<Work>>,
+    run: &'a Arc<Run>,
+    started: Moment,
+    hear: &'a (dyn Fn(Heard) + Sync),
+    tally: Changes,
+    step: Phased,
+    folding: bool,
+    word_report: Option<Report>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phased {
+    Waiting,
+    Settled,
+    Reported,
+}
+
+fn drained(
+    chain: &Arc<Chain<Work>>,
+    run: &Arc<Run>,
+    started: Moment,
+    hear: &(dyn Fn(Heard) + Sync),
+) -> Result<Carried, Failure> {
+    let mut draining = Draining {
+        chain,
+        run,
+        started,
+        hear,
+        tally: Changes::default(),
+        step: Phased::Waiting,
+        folding: false,
+        word_report: None,
+    };
+    draining.carry()?;
+    Ok(Carried { word_report: draining.word_report })
+}
+
+impl Draining<'_> {
+    fn carry(&mut self) -> Result<(), Failure> {
+        loop {
+            self.chain.wait_dry(self.run.plan.every);
+            if broke(self.chain, self.run) {
+                return Ok(());
+            }
+            self.tend()?;
+            if self.step == Phased::Waiting && self.words()? {
+                continue;
+            }
+            let folding = folds(self.chain, self.run)?;
+            self.folding = folding;
+            if self.finish() {
+                break;
+            }
+        }
+        self.close()
+    }
+
+    fn tend(&self) -> Result<(), Failure> {
+        let Some(pass) = &self.run.encoding else { return Ok(()) };
+        if self.run.stopped() {
+            pass.abandon();
+        }
+        let complete = pass.attach()?;
+        release(pass, &complete);
+        (self.hear)(Heard::Stages(self.chain.report()));
+        Ok(())
+    }
+
+    fn words(&mut self) -> Result<bool, Failure> {
+        if !quiet(self.run) {
+            self.publish(Round::Midway)?;
+            folds(self.chain, self.run)?;
+            return Ok(true);
+        }
+        if feed_rest(self.chain, self.run) {
+            return Ok(true);
+        }
+        self.publish(Round::Final)?;
+        self.step = Phased::Settled;
+        Ok(false)
+    }
+
+    fn publish(&mut self, round: Round) -> Result<(), Failure> {
+        let published = publish(self.run, round)?;
+        self.tally = self.tally.plus(published.changes);
+        if let Some(pass) = &self.run.encoding {
+            pass.feed_new(self.chain, &self.run.collection.snapshot(), &published.segments);
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self) -> bool {
+        if self.step == Phased::Settled && quiet(self.run) && !self.folding {
+            self.report_words();
+        }
+        let dry = self.chain.wait_dry(Duration::ZERO);
+        dry && self.step == Phased::Reported && !self.folding
+    }
+
+    fn report_words(&mut self) {
+        let ended = viewed(self.run);
+        let report = self.word_report_of(&ended);
+        if ended.fault.is_none() {
+            (self.hear)(Heard::Words(Box::new(report.clone())));
+        }
+        self.word_report = Some(report);
+        self.step = Phased::Reported;
+    }
+
+    fn word_report_of(&self, ended: &Ended) -> Report {
+        let damaged = self.run.before.damaged();
+        Report {
+            added: self.tally.added,
+            changed: self.tally.changed,
+            removed: self.tally.removed,
+            unchanged: self.run.counts.unchanged.load(Ordering::Relaxed),
+            skipped: self.run.counts.skipped.load(Ordering::Relaxed),
+            skipped_files: ended.skipped.clone(),
+            passages: self.run.counts.passages.load(Ordering::Relaxed),
+            failed: ended.failed.kept.iter().cloned().collect(),
+            failures: ended.failed.count,
+            lost: named_losses(damaged),
+            losses: u64::try_from(damaged.len()).unwrap_or(u64::MAX),
+            dropped: ended.dropped,
+            dropped_fields: ended.dropped_fields.clone(),
+            stages: self.chain.report(),
+            waiting: locked(&self.run.waited).clone(),
+            elapsed: self.run.collection.clock().now().since(self.started),
+            ..Report::default()
+        }
+    }
+
+    fn close(&self) -> Result<(), Failure> {
+        let Some(pass) = &self.run.encoding else { return Ok(()) };
+        if self.run.stopped() {
+            return Ok(());
+        }
+        let complete = pass.attach()?;
+        release(pass, &complete);
+        joins(&self.run.collection)
+    }
+}
+
+fn feed_rest(chain: &Arc<Chain<Work>>, run: &Run) -> bool {
+    let rest = std::mem::take(&mut *locked(&run.pending));
+    if rest.ready.is_empty() {
+        return false;
+    }
+    ask_work(run);
+    chain.feed(INDEX, Work::Word(Word::Build(rest.ready)), rest.bytes);
+    true
 }
 
 fn named_losses(damaged: &[Failure]) -> Vec<Loss> {
@@ -82,27 +268,6 @@ fn lost_of(failure: &Failure) -> Option<Loss> {
     Some(Loss { path, reason: reason.to_owned() })
 }
 
-fn drained(chain: &Chain<Work>, run: &Run) -> Result<Changes, Failure> {
-    let mut tally = Changes::default();
-    while !chain.wait_dry(run.plan.every) {
-        tally = tally.plus(publish(run, Round::Midway)?);
-        folds(chain, run)?;
-    }
-    let rest = std::mem::take(&mut *locked(&run.pending));
-    if !rest.ready.is_empty() {
-        chain.feed(INDEX, Work::Build(rest.ready), rest.bytes);
-    }
-    while !chain.wait_dry(run.plan.every) {}
-    if broke(chain, run) {
-        return Ok(tally);
-    }
-    let tally = tally.plus(publish(run, Round::Final)?);
-    while !broke(chain, run) && folds(chain, run)? {
-        while !chain.wait_dry(run.plan.every) {}
-    }
-    Ok(tally)
-}
-
 fn broke(chain: &Chain<Work>, run: &Run) -> bool {
     let Some(reason) = chain.broken() else { return false };
     let path = PathBuf::from(&run.plan.source);
@@ -110,11 +275,14 @@ fn broke(chain: &Chain<Work>, run: &Run) -> bool {
     true
 }
 
-fn folds(chain: &Chain<Work>, run: &Run) -> Result<bool, Failure> {
+fn folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<bool, Failure> {
     let snapshot = run.collection.snapshot();
     let mut folding = locked(&run.folding);
     while wide(folding.len()) < MOST_FOLDS && !run.stopped() {
         let mut busy = locked(&run.fixed).clone();
+        if let Some(pass) = &run.encoding {
+            busy.extend(held(pass));
+        }
         busy.extend(folding.iter().flat_map(Fold::segments));
         let Some(fold) = due(&snapshot, &|id| busy.contains(&id), Limits::default()) else { break };
         if let Some(waiting) = room(&run.collection, &snapshot, &fold)? {
@@ -122,7 +290,8 @@ fn folds(chain: &Chain<Work>, run: &Run) -> Result<bool, Failure> {
             break;
         }
         folding.push(fold.clone());
-        chain.feed(MERGE, Work::Fold(fold), 1);
+        ask_work(run);
+        chain.feed(MERGE, Work::Word(Word::Fold(fold)), 1);
     }
     Ok(!folding.is_empty())
 }

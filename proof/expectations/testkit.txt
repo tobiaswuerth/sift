@@ -20,7 +20,7 @@ b356ece45e8e7fea7f826444487d1ff8 src/converter.rs::ConverterFake::kind
 92ab83289207381e3b0fe2b3a9d39d9a src/converter.rs::ConverterFake::release
 1aa48f5a000a92afb433eea2ab356c38 src/converter.rs::ConverterFake::supporting
 c168fa4d42e69fc3cefeb1c5e8391ca2 src/converter.rs::script
-dcf26212a78705eb76948c49e0069048 src/encoder.rs::Fake::encode
+25969fc90e61a9dfbd6d4f09d8523f0e src/encoder.rs::Fake::encode
 afc007a7ea443fb850a296a10645e356 src/encoder.rs::Fake::encoded
 0ffc6f0f552b1d8e5c10bb14ecb5ce83 src/encoder.rs::Fake::key
 4f2c0a0c41877c788622d9abeb759974 src/encoder.rs::Fake::model
@@ -50,9 +50,11 @@ b2eb33a33055c13b6a38a366caa57b48 src/kit.rs::Kit::read
 bf6d232c61432cc74f771842b03b6ec8 src/kit.rs::Kit::scopes
 c82095fedfc3169a43e68f62287bcd3b src/kit.rs::Kit::search
 74a31b04a0d55dbc656557620ec27630 src/kit.rs::Kit::sync
-c8942aa1aecb9bf8b6a22c2d08dd952f src/kit.rs::Kit::synced
+35d872136899ebbb49d5d3d56d7b6d64 src/kit.rs::Kit::synced
 421d07e818719121ef69166fc924204e src/kit.rs::Kit::timed
+e742f86e6060653efda9754c66502512 src/kit.rs::encoded_sync
 7017b30e1ed89ed9beb58d30d53f5c3e src/kit.rs::filled
+2a732837909e42d74b041c835660f8ee src/kit.rs::plan_of
 92a253c8d58199bea9972e70f2a10412 src/latch.rs::Latch::closed_after
 58933e36eb17d981faa1fbbbbc92accf src/latch.rs::Latch::release
 5131861ef3b9be01d0e4f0fa5aaf9382 src/listen.rs::Acceptor::on
@@ -192,7 +194,7 @@ c90cdf4eb12996d6e8e3a30340cb6005 src/worker.rs::refusal
 dc1676a2f40e29788e47add0a2530ac2 src/worker.rs::talk
 7cd3144032de7dd93ed47e1ffad53d1e tests/suite/clock.rs::a_counting_clock_counts_reads_and_does_not_count_a_rest
 cfe1f78390f2d59e5f7cf06c75ff0db9 tests/suite/converter.rs::the_fake_converter_knows_its_kinds_and_answers_blocks_or_refusals
-7a89f457b07ac1eb6daa3a36408f7fe6 tests/suite/encoder.rs::a_fake_fails_mute_or_waits_on_demand
+6641b82b90885f20f9013f850b28daca tests/suite/encoder.rs::a_fake_fails_mute_or_waits_on_demand
 2bb44a410a8d03c03dafee65dd4f236c tests/suite/encoder.rs::a_model_key_names_the_model_and_the_rows_encoded_are_counted
 12ecab6888c29ce21c07bfa8ba058ed4 tests/suite/encoder.rs::a_vector_is_a_unit_vector_of_the_model_width_and_texts_sharing_words_are_near
 ded4ff18cb52219960fefd8af10b7909 tests/suite/encoder.rs::cosine
