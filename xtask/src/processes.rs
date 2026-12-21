@@ -28,8 +28,17 @@ pub struct EnvPair {
 }
 
 pub const COVERAGE_REPORT: &str = "target/llvm-cov-report.txt";
-pub const WHOLE_TESTS: &[&str] =
-    &["llvm-cov", "nextest", "--workspace", "--locked", "--summary-only", "--output-path", COVERAGE_REPORT];
+pub const WHOLE_TESTS: &[&str] = &[
+    "llvm-cov",
+    "nextest",
+    "--workspace",
+    "--locked",
+    "--failure-mode",
+    "all",
+    "--summary-only",
+    "--output-path",
+    COVERAGE_REPORT,
+];
 
 pub fn told(faults: &[String], say: &mut dyn FnMut(&str)) -> bool {
     for fault in faults {
@@ -49,7 +58,7 @@ pub fn ran(command: &mut Command, root: &Path, say: &mut dyn FnMut(&str)) -> boo
 }
 
 const CLEARED: &[&str] = &["CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];
-pub const PROFILES: EnvPair = EnvPair { name: "LLVM_PROFILE_FILE_NAME", value: "sift-%9m.profraw" };
+pub const PROFILES: EnvPair = EnvPair { name: "LLVM_PROFILE_FILE_NAME", value: "sift-%m-%p.profraw" };
 
 #[must_use]
 pub fn command(run: &Run, root: &Path) -> Command {

@@ -87,7 +87,8 @@ impl Step {
 const PLAIN: &[EnvPair] = &[];
 const RATCHET_PROGRAMS: &[&str] =
     &["build", "--locked", "--package", "sift-infer", "--bin", "sift-model", "--target-dir", "target/llvm-cov-target"];
-const TESTS: &[&str] = &["llvm-cov", "nextest", "--locked", "--summary-only", "--output-path", COVERAGE_REPORT];
+const TESTS: &[&str] =
+    &["llvm-cov", "nextest", "--locked", "--failure-mode", "all", "--summary-only", "--output-path", COVERAGE_REPORT];
 const PACKAGE: &[&str] =
     &["install", "--path", "crates/cli", "--locked", "--root", "target/package", "--force", "--quiet"];
 const PACKAGED: &[&str] = &["nextest", "run", "--package", "sift-cli", "--locked", "smoke"];
