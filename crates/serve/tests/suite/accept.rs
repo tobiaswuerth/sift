@@ -1,18 +1,28 @@
 use std::future;
-use std::io;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
+use std::io::{self, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use sift_engine::call::Call;
+use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::door::DOOR;
+use sift_engine::far::Far;
 use sift_engine::fault::Fault;
+use sift_engine::reply::Reply;
 use sift_serve::arrivals::{Arrivals, Arriving, Opening};
 use sift_serve::host::{Given, Host};
+use sift_testkit::clock::until;
+use sift_testkit::latch::Latch;
 use sift_testkit::wire::request;
 
-use crate::rig::{Rig, Tested, door_of};
+use crate::raw::{answer, head};
+use crate::rig::{Rig, Tested, at, door_of, json};
 
 const PAUSE: Duration = Duration::from_millis(25);
+const PATIENCE: Duration = Duration::from_secs(5);
+const HOLD: Duration = Duration::from_secs(30);
 
 struct FailsOnce {
     failed: AtomicBool,
@@ -87,5 +97,54 @@ fn a_close_whose_door_cannot_be_withdrawn_returns_that_fault() -> Tested {
     let wanted = Err(Fault::Refused(format!("{}: the fake files refused this write", place.display())));
     assert_eq!(host.close(), wanted);
     assert_eq!(rig.home.get(DOOR)?, None);
+    Ok(())
+}
+
+struct Held {
+    entered: Arc<Latch>,
+    released: Arc<Latch>,
+}
+
+impl Far for Held {
+    fn call(&self, _: &Remote, _: &Call, _: Duration) -> Result<Reply, Fault> {
+        self.entered.release();
+        if self.released.closed_after(HOLD) {
+            return Err(Fault::Failed("the handler was never released".to_owned()));
+        }
+        Err(Fault::Failed("the handler was released".to_owned()))
+    }
+}
+
+#[test]
+fn a_request_in_flight_when_the_door_closes_is_answered_in_full() -> Tested {
+    let rig = Rig::new()?;
+    let mut config = rig.notes()?;
+    let remote = Remote { address: "127.0.0.1:1".to_owned(), token: Secret::new("t"), collection: "docs".to_owned() };
+    config.collections.insert("far".to_owned(), Origin::Remote(remote));
+    rig.home.write(&config)?;
+    let entered = Arc::new(Latch::default());
+    let released = Arc::new(Latch::default());
+    let far: Arc<dyn Far> = Arc::new(Held { entered: Arc::clone(&entered), released: Arc::clone(&released) });
+    let engine = rig.engine_with(far)?;
+    let host = Host::open(&engine)?;
+    let (address, token) = door_of(&rig.home)?;
+    let body = "{\"pointers\":\"far/a.md\"}";
+    let fields = format!("Content-Length: {}\r\n", body.len());
+    let sent = format!("{}{body}", head("POST /v1/read HTTP/1.1", &token, &fields));
+    let mut stream = TcpStream::connect(&address)?;
+    stream.write_all(sent.as_bytes())?;
+    assert!(!entered.closed_after(PATIENCE), "the handler was not reached");
+    let closing = std::thread::spawn(move || host.close());
+    until(|| matches!(TcpStream::connect(&address), Err(error) if error.kind() == io::ErrorKind::ConnectionRefused));
+    released.release();
+    let closed = closing.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+    closed?;
+    stream.set_read_timeout(Some(PATIENCE))?;
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw)?;
+    let answered = answer(&raw);
+    assert_eq!(answered.status, 200);
+    let parsed = json(&answered.body)?;
+    assert_eq!(at(&parsed, "/failed/0/reason"), "the handler was released");
     Ok(())
 }

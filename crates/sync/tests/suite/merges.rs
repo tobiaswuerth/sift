@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_encode::Encoder;
-use sift_sync::merge::merges;
+use sift_sync::merge::{Limits, due, merges};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
@@ -196,5 +196,22 @@ fn eight_segments_of_blank_documents_merge_and_keep_their_text() -> Tested {
     }
     assert_eq!(merges(&rig.collection)?, 1);
     assert_eq!(rig.collection.snapshot().parts().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_merge_does_not_open_segments_at_the_row_limit() -> Tested {
+    let rig = Rig::new()?;
+    let texts: Vec<String> = (0..4).map(|number| format!("ferry {number}")).collect();
+    for _ in 0..8 {
+        rig.craft(&texts)?;
+    }
+    assert_eq!(Limits::default().rows, 1 << 24);
+    let snapshot = rig.collection.snapshot();
+    let exact = Limits { rows: 4, ..Limits::default() };
+    assert_eq!(due(&snapshot, &|_| false, exact), None);
+    let over = Limits { rows: 5, ..Limits::default() };
+    let fold = due(&snapshot, &|_| false, over);
+    assert_eq!(fold.map(|fold| fold.segments().len()), Some(8));
     Ok(())
 }

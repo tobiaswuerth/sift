@@ -64,7 +64,6 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<Changes, Failure> {
     publishing.bury(&after, &mut manifest)?;
     publishing.fold(after, &mut manifest)?;
     turn.publish(manifest)?;
-    run.claims.settle(&publishing.fresh);
     Ok(changes)
 }
 

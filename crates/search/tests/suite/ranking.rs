@@ -210,7 +210,7 @@ ferry ferry"
     let learned = Learned { meaning: Offer::Off, ranking: Offer::Ready(ranker) };
     let request = Request { filter: Some("type = nothing".to_owned()), ..Request::one("ferry", 100_000) };
     let answer = search(&kit.pool, &kit.scopes(), &request, deadline, &learned)?;
-    assert_eq!((answer.hits.len(), fake.asked().len()), (0, 0));
+    assert_eq!((answer.hits.len(), answer.partial, fake.asked().len()), (0, None, 0));
     Ok(())
 }
 

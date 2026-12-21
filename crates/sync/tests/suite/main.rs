@@ -1,6 +1,7 @@
 mod addresses;
 mod attacks;
 mod breaking;
+mod budget;
 mod claims;
 mod converting;
 mod empty_segments;

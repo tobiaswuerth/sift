@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use sift_encode::Encoder;
 use sift_index::scan::covered;
+use sift_sync::merge::{Limits, due};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
@@ -90,7 +91,7 @@ fn cold(kit: &Kit, files: &Arc<Memory>) -> Result<Kit, Box<dyn std::error::Error
 }
 
 fn finished_merge(kit: &Kit, encoder: &Arc<dyn Encoder>, after: &[Seen]) -> Tested {
-    let due = sift_sync::merge::due(&kit.collection.snapshot(), &|_| false);
+    let due = due(&kit.collection.snapshot(), &|_| false, Limits::default());
     assert_eq!(due.map(|fold| fold.segments().len()), None);
     assert_eq!(kit.collection.snapshot().parts().len(), 1);
     assert_eq!(kit.collection.snapshot().manifest().documents, u64::try_from(LIVE)?);
@@ -131,7 +132,7 @@ fn a_merge_killed_at_any_write_leaves_the_last_or_next_state_and_a_sync_complete
     let kit = Kit::new()?;
     let encoder = encoder();
     prepared(&kit, &encoder)?;
-    let due = sift_sync::merge::due(&kit.collection.snapshot(), &|_| false);
+    let due = due(&kit.collection.snapshot(), &|_| false, Limits::default());
     assert_eq!(due.map(|fold| fold.segments().len()), Some(8));
     let before = cold(&kit, &kit.files)?;
     assert_eq!(before.collection.snapshot().parts().len(), 8);

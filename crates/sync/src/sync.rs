@@ -9,7 +9,7 @@ use sift_sched::chain::Chain;
 use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 
-use crate::merge::{Fold, due, room};
+use crate::merge::{Fold, Limits, due, room};
 use crate::plan::{MOST_FOLDS, Plan};
 use crate::publish::{Changes, Round, publish};
 use crate::report::{Loss, MOST_NAMED, Report};
@@ -116,7 +116,7 @@ fn folds(chain: &Chain<Work>, run: &Run) -> Result<bool, Failure> {
     while wide(folding.len()) < MOST_FOLDS && !run.stopped() {
         let mut busy = locked(&run.fixed).clone();
         busy.extend(folding.iter().flat_map(Fold::segments));
-        let Some(fold) = due(&snapshot, &|id| busy.contains(&id)) else { break };
+        let Some(fold) = due(&snapshot, &|id| busy.contains(&id), Limits::default()) else { break };
         if let Some(waiting) = room(&run.collection, &snapshot, &fold)? {
             locked(&run.waited).get_or_insert(waiting);
             break;
