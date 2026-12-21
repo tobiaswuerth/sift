@@ -264,12 +264,13 @@ most during the run). `sift.exe` plus `sift-model.exe` RSS mean after the first 
 peak 5.97 GB at 9.7 s and 5.73 GB at 96 s; besides the 512 MiB block cache that is about 3.66 GB steady and 5.5 GB
 at peak. During the sync the live manifest reported 203 segments at 3 min 38 s and `seg/` held up to 706 files
 (about 235 segment sets), so a search then met more than 64 segments (#345); final segment count 14. Cold open
-(serve start to first status answer; door at 0.10 s; model not yet loaded) was 15.09 s against 0.090 s for a fresh
-100,394-passage store (#346); the model is ready 5.16 s after the first search. Then 1,000 public queries through
-the HTTP door, ranker unset: 0 errors, 0 empty, 0 partial, 0.99 s mean, p50 0.90 s, p95 1.70 s, 2.60 s largest;
-segments before and after 14; RSS 1.77 GB with worker. A 100,394-passage fresh build took 63.6 s, ended with 3
-segments and 32 manifests. Peak host memory above 4 GB besides the cache is #347; the merge memory and a kill
-and restart were not isolated at 10M.
+(serve start to door) was 65 ms median (five runs 64-68 ms) against 24 ms (22-47) for the fresh 100,394-passage
+store (#346); first words search 196 ms (182-203) against 41 ms (33-57); first answer 263 ms against 64 ms;
+model ready 5.16 s after the first search. A `/v1/status` call took 14.8 s at 10M against 28 ms at 100k because
+its field summaries scan the documents (#350). Then 1,000 public queries through the HTTP door, ranker unset: 0
+errors, 0 empty, 0 partial, 0.99 s mean, p50 0.90 s, p95 1.70 s, 2.60 s largest; segments before and after 14;
+RSS 1.77 GB with worker. A 100,394-passage fresh build took 63.6 s, ended with 3 segments and 32 manifests. Peak
+host memory above 4 GB besides the cache is #347; the merge memory and a kill and restart were not isolated at 10M.
 
 ## 8. Sizes
 
