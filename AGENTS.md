@@ -188,8 +188,9 @@ By the owner unless marked otherwise.
   Opus rarely), the reviewer checks and rewrites what falls short, and sub-agents never commit.
 - 2026-12-19: TensorRT is bound through ONNX Runtime and the `ort` crate: its TensorRT provider runs an engine
   kept beside the model's package, and NVIDIA's TensorRT RTX provider serves where no engine lies. No binding of
-  sift's own and no `unsafe` for it. The forward passes in `infer` and the tensor library left with #189. The
-  proposals D2 to D8 of `docs/status.md` are decided as proposed.
+  sift's own and no `unsafe` for it. The forward passes in `infer` and the tensor library left with #189. A
+  mutant that no test can tell from the original is first made visible (a value a test sets, a seam, a crash mode
+  of the fakes); only what then remains is listed in `xtask/src/excused.rs`.
 - 2026-12-20: every model that may need a GPU (embedding, ranking, reading) is provided by the project as a
   package on Hugging Face, runs through ONNX Runtime and TensorRT and can run on a remote worker. A user packs
   nothing: the one build that is bound to a GPU runs on the user's machine, and the project publishes no engine

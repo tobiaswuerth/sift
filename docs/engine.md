@@ -70,7 +70,7 @@ and lists the package's hash and every file with its size. The chosen models' li
 [evidence.md](evidence.md) 15.
 
 **How TensorRT is bound** was tested three times on 2026-12-19 [M 6], and the owner chose the first route with
-the second as its fallback ([status.md](status.md) 4, D1):
+the second as its fallback (decided on 2026-12-19, [AGENTS.md](../AGENTS.md)):
 
 | Route | Measured | Against |
 |---|---|---|
