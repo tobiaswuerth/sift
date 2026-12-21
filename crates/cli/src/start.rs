@@ -8,7 +8,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_serve::client::EngineStart;
 
-const ENGINE_IDLE: Duration = Duration::from_hours(1);
+pub const BACKGROUND_IDLE: Duration = Duration::from_mins(5);
 
 struct Variable {
     name: &'static str,
@@ -28,7 +28,7 @@ fn configured(variable: &Variable) -> Result<Option<u64>, Box<dyn Error>> {
 
 pub(crate) fn starter() -> Result<EngineStart, Box<dyn Error>> {
     let program = std::env::current_exe()?;
-    let idle = configured(&IDLE)?.unwrap_or(ENGINE_IDLE.as_secs()).to_string();
+    let idle = configured(&IDLE)?.unwrap_or(BACKGROUND_IDLE.as_secs()).to_string();
     let deadline = configured(&ANSWER_DEADLINE)?.map(|millis| ["--deadline".to_owned(), millis.to_string()]);
     Ok(Arc::new(move |home: &Home| {
         let arguments = ["--home".into(), home.folder.clone().into_os_string(), "serve".into(), "--idle".into()];

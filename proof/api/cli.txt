@@ -7,3 +7,5 @@ crate::run mod
 crate::run::run fn run (arguments : Arguments) -> Result < Outcome , Box < dyn Error > >
 crate::settle mod
 crate::settle::until_idle fn until_idle (span : Option < Duration > , idle : Duration) -> Duration
+crate::start mod
+crate::start::BACKGROUND_IDLE const Duration

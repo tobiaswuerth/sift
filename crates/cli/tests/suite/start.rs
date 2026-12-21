@@ -1,5 +1,7 @@
 use std::path::Path;
+use std::time::Duration;
 
+use sift_cli::start::BACKGROUND_IDLE;
 use sift_testkit::homes::HOME_VARIABLE;
 
 use crate::common::{Tested, at, binary, command, json, quiet, refused, sandbox, sift, text};
@@ -25,6 +27,11 @@ fn an_engine_that_cannot_be_started_says_so_and_exits_with_one() -> Tested {
     assert_eq!(code, Some(1));
     assert!(said.starts_with("sift: the engine could not be started: "), "{said}");
     Ok(())
+}
+
+#[test]
+fn a_command_starts_the_engine_for_five_idle_minutes() {
+    assert_eq!(BACKGROUND_IDLE, Duration::from_mins(5));
 }
 
 #[test]
