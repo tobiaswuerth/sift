@@ -255,6 +255,22 @@ voyage-4-nano package on the engine route): before #194 516.9 s with GPU busy 93
 501.6 s with GPU busy 95.7%. Meaning began with the first published segment, saving the word phase of about 15 s;
 all passages encoded and the sync ended whole in both.
 
+First build of ten million public abstracts (2026-12-21, #203; the approved public copy, 11,638,420 documents,
+12,418,123 passages, voyage-4-nano package on the engine route, fresh home, watched once a second from outside):
+7,582 s (2 h 6 m); all 12,418,123 passages encoded, 214,447 dropped without text; GPU busy mean 96.8% (64.0% in
+the first minute, 96.9% over the first ten minutes, 98.0% after an hour), GPU memory mean 17.2 GB (max 22.0 GB).
+The sync published 3,930 manifests; the store ended with 14 segments and 26 catalog files (44 catalog files at
+most during the run). `sift.exe` plus `sift-model.exe` RSS mean after the first minute was 4.17 GB (p50 4.13 GB),
+peak 5.97 GB at 9.7 s and 5.73 GB at 96 s; besides the 512 MiB block cache that is about 3.66 GB steady and 5.5 GB
+at peak. During the sync the live manifest reported 203 segments at 3 min 38 s and `seg/` held up to 706 files
+(about 235 segment sets), so a search then met more than 64 segments (#345); final segment count 14. Cold open
+(serve start to first status answer; door at 0.10 s; model not yet loaded) was 15.09 s against 0.090 s for a fresh
+100,394-passage store (#346); the model is ready 5.16 s after the first search. Then 1,000 public queries through
+the HTTP door, ranker unset: 0 errors, 0 empty, 0 partial, 0.99 s mean, p50 0.90 s, p95 1.70 s, 2.60 s largest;
+segments before and after 14; RSS 1.77 GB with worker. A 100,394-passage fresh build took 63.6 s, ended with 3
+segments and 32 manifests. Peak host memory above 4 GB besides the cache is #347; the merge memory and a kill
+and restart were not isolated at 10M.
+
 ## 8. Sizes
 
 Bytes per passage after a sync without a model, on samples of eight kinds of collection (20,000 records or 500
@@ -349,6 +365,11 @@ Field-rich records:
   ruzstd 0.9.1 in the test suite, and an audit entry must name its crate's publish date, at least seven days old.
 - Vectors add 1,152 bytes per passage at 1,024 dims (3).
 - The four tool definitions hold 4,194 characters, about 1,050 tokens; the server's instructions 274 characters.
+
+Ten million public abstracts with the voyage-4-nano package (2026-12-21, #203): 12,418,123 passages from
+11,638,420 documents, store 38.11 GB (35.5 GiB), 3,069 bytes a passage: vectors 14.31 GB (1,152 bytes a passage),
+text 12.70 GB (1,023), word index 9.70 GB (781) and catalog 1.41 GB (121 bytes a document); 14 segments, 3930
+manifests, 26 catalog files.
 
 ## 9. A reference knowledge base
 
