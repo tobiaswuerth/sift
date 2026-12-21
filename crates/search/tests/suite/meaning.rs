@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
+use sift_index::scan::covered;
 use sift_search::answer::{Answer, Missing, Request};
 use sift_search::search;
 use sift_testkit::clock::until;
@@ -124,6 +125,13 @@ fn vectors_of_a_model_that_is_not_running_leave_meaning_out() -> Tested {
     Ok(())
 }
 
+fn partly_encoded(kit: &Kit) -> bool {
+    let snapshot = kit.collection.snapshot();
+    let parts = snapshot.parts();
+    parts.iter().any(|part| !part.vectors.is_empty())
+        && parts.iter().any(|part| covered(&part.vectors) < part.opened.rows.count())
+}
+
 #[test]
 fn a_search_during_a_sync_finds_by_meaning_what_is_encoded_and_says_how_much_it_covers() -> Tested {
     let kit = Kit::new()?;
@@ -134,16 +142,18 @@ fn a_search_during_a_sync_finds_by_meaning_what_is_encoded_and_says_how_much_it_
     let held: Arc<Fake> = Arc::clone(&fake);
     let encoder: Arc<dyn Encoder> = held;
     let step = Duration::from_millis(20);
-    let report = std::thread::scope(|scope| -> Result<sift_sync::Report, Box<dyn std::error::Error>> {
+    let (answer, report) = std::thread::scope(|scope| {
         let running = scope.spawn(|| encoded_sync(&kit, &encoder, step));
-        until(|| kit.collection.snapshot().parts().iter().any(|part| !part.vectors.is_empty()));
-        let answer = meant(&kit, "boat", 100_000, Some(&encoder))?;
-        assert!(answer.hits.iter().any(|hit| hit.at.starts_with("kit/docs/")), "{:?}", answer.hits);
-        let note = answer.partial.ok_or("a note of the share encoded")?;
-        assert!(note.starts_with("meaning covers ") && note.ends_with("% of passages"), "{note}");
+        until(|| partly_encoded(&kit));
+        let answer = meant(&kit, "boat", 100_000, Some(&encoder));
         fake.resume();
-        Ok(running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))?)
-    })?;
+        (answer, running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+    });
+    let answer = answer?;
+    assert!(answer.hits.iter().any(|hit| hit.at.starts_with("kit/docs/")), "{:?}", answer.hits);
+    let note = answer.partial.ok_or("a note of the share encoded")?;
+    assert!(note.starts_with("meaning covers ") && note.ends_with("% of passages"), "{note}");
+    let report = report?;
     assert_eq!((report.passages, report.encoded), (400, 400));
     Ok(())
 }
