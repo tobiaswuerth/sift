@@ -106,7 +106,7 @@ impl BertWriter {
         let residual = ops::binary(builder, "Add", states, &out);
         let middle = ops::layer_norm(builder, &residual, &loaded.heard_weight, &loaded.heard_bias, eps);
         let wide = ops::affine(builder, &middle, &loaded.wide_weight, &loaded.wide_bias);
-        let inner = ops::gelu_erf(builder, &wide)?;
+        let inner = ops::gelu_erf(builder, &wide);
         let narrowed = ops::affine(builder, &inner, &loaded.narrow_weight, &loaded.narrow_bias);
         let summed = ops::binary(builder, "Add", &middle, &narrowed);
         Ok(ops::layer_norm(builder, &summed, &loaded.last_weight, &loaded.last_bias, eps))

@@ -431,6 +431,17 @@ Blended at 50, by kind of text:
 - **Chosen** by the owner on 2026-12-18: Horizon multilingual-reranker-base at 20 passages (+.025 in 42 ms; by
   kind: science +.015, finance +.006, German +.055, law +.016, long +.018), the only model that improved every
   set.
+- **Through the engine** (#198, 2026-12-21): Horizon multilingual-reranker-base packed as a ranking package: the
+  GPU graph in 16 bits with layer norms, GELU, mean pooling and the prediction head held in 32 bits (kept
+  reductions, as the embedding family does; the recipe keeps at most 512 tokens and the engine spans 1 to 100
+  pairs of up to 512 tokens, profile 1x8, 20x384, 100x512). On 44 fixed pairs from the public sets against
+  PyTorch in 32 bits: the same order on all 44 pairs on the RTX route, and one swap on the engine route of a
+  near tie whose reference gap is .0019 of the span 7.6; the largest logit difference is .0277 (mean .0058) and
+  the largest difference of the 0-1 relevance score (the logit's sigmoid) is 4e-6; the CPU route is at 1e-5.
+  The engine is 619 MB, built in 22 s; the engine route loads in 3.1 s and ranks the 44 pairs in 34.4 ms
+  (1,279 pairs/s); the RTX route loads in 6.1 s with its context (10.2 s a first compile from the graph) and
+  ranks them in 34.5 ms (1,277 pairs/s) after the first call's JIT of 0.61 s; the CPU route loads in 4.1 s and
+  scores 2.5 pairs/s on 32 threads.
 - **What it shows:** alone, no model gains more than .009 and four lose, so the score is blended, never put in
   place of the fused one. Blended, the gain is nearly flat in size: 114 million parameters give +.024 in 25 ms,
   1.5 billion +.031 in 483 ms. The 20 best passages give five sixths of the gain of 50 in two fifths of the time.

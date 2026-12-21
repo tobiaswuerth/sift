@@ -62,9 +62,10 @@ bffd63c277186f0fecadfd1da072e32e tests/suite/engine.rs::a_denied_length_of_the_b
 bd305737b551638b1311f71c61522847 tests/suite/engine.rs::a_slow_builder_is_ended_at_the_deadline_and_leaves_no_building_folder
 55a6f47de7494309529c34565ec91161 tests/suite/engine.rs::change_mode
 e556b4672f7bb754681d74d5c281636e tests/suite/engine.rs::compile
-82e58a29c30fc0148f7487ffdcfa96bd tests/suite/engine.rs::expected_arguments
+0ae43e1e3e2a83753910a1eb324e30c6 tests/suite/engine.rs::expected_arguments
 4bba19204283f1d83d84aa6a70b3ca91 tests/suite/engine.rs::expected_context
 4f50d67afaede246b84bc0261379bd00 tests/suite/engine.rs::folder_of
+5805d5488ab1a93d88e2dd0d7855bbb1 tests/suite/engine.rs::the_engine_command_builds_a_ranking_package_for_up_to_100_pairs
 2e3f7329cd7072d57e1a1f5bf3f83c2e tests/suite/engine.rs::the_engine_command_builds_under_the_gpu_and_version_folder_and_writes_the_context
 908e71589e69b25d8fe47d6336ca8035 tests/suite/golden.rs::expected
 6df09c17e2ff0b124e446003a9f84d12 tests/suite/golden.rs::family
@@ -90,6 +91,7 @@ a6e0f351d817764feca2e4717efff5a1 tests/suite/half.rs::Graph::made
 c81f875b955df135249ddd614c080af8 tests/suite/half.rs::Graph::output_of
 ee9d5a7d3f4552df97817f4537b3c1c3 tests/suite/half.rs::Graph::read
 cb9603a5488ffc29c05ca99089b3b88b tests/suite/half.rs::Graph::used
+48f211999c61df0d7bebc27df35cb222 tests/suite/half.rs::a_modernbert_ranker_is_packed_in_sixteen_bits_with_wide_casts
 6d3c46fab0ea02e4d670bac18fdf36d2 tests/suite/half.rs::a_weight_value_that_overflows_sixteen_bits_is_refused_with_its_name
 7618705f57d2cd3b93140d3918fc1de6 tests/suite/half.rs::assert_packed
 67618b155b1a73a47ca8273c35c810af tests/suite/half.rs::attribute

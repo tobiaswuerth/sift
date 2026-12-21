@@ -81,8 +81,8 @@ pub(crate) fn assemble(
 
 const fn gpu_precision(published: &Published) -> Precision {
     match published.shape.family {
-        Family::Qwen3 => Precision::Half,
-        Family::ModernBert | Family::Bert => Precision::Single,
+        Family::Qwen3 | Family::ModernBert => Precision::Half,
+        Family::Bert => Precision::Single,
     }
 }
 
@@ -96,7 +96,7 @@ fn drawn(
     let layout = Layout::read(files, &published.weights(), deadline)?;
     match published.shape.family {
         Family::Qwen3 => decoder::written(published, layout, width, precision),
-        Family::ModernBert => encoder::written(published, layout, width),
+        Family::ModernBert => encoder::written(published, layout, width, precision),
         Family::Bert => bert::written(published, layout, width),
     }
 }
