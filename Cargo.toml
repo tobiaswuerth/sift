@@ -55,6 +55,7 @@ mzstd = "0.2.17"
 ruzstd = "0.9.1"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22", "cuda", "tensorrt"] }
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
+quick-xml = { version = "=0.42.0", default-features = false }
 quote = { version = "1.0.47", default-features = false }
 saphyr-parser = "0.4.1"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -63,6 +64,7 @@ syn = { version = "3.0.10", default-features = false, features = ["full", "parsi
 tempfile = "3.27.0"
 tokio = { version = "1.54.2", features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.14.0"

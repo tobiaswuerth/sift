@@ -58,6 +58,11 @@ pub const SURFACES: &[Surface] = &[
     Surface { package: "crates/model", test: "hostile_references_are_refused", reads: "reference files of packages" },
     Surface { package: "crates/infer", test: "hostile_token_batches_are_refused", reads: "batches of token ids" },
     Surface { package: "crates/sync", test: "hostile_records_are_read_or_named", reads: "records and file names" },
+    Surface {
+        package: "crates/convert",
+        test: "hostile_office_archives_are_read_or_refused",
+        reads: "Word and PowerPoint archives",
+    },
     Surface { package: "crates/search", test: "hostile_addresses_are_read_or_refused", reads: "document addresses" },
     Surface { package: "crates/engine", test: "hostile_configuration_is_refused", reads: "sift.json and door.json" },
     Surface { package: "crates/serve", test: "hostile_requests_are_refused", reads: "HTTP requests" },
