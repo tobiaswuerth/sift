@@ -154,6 +154,11 @@ cce9805d5e2e7d065ddacbda1132cbbb tests/suite/reader.rs::sole
 36d604626f1b3f44e807281dde5a0e21 tests/suite/reader.rs::text
 fb13e37553b9dfe11d1dcfceda5b01a5 tests/suite/reader.rs::unsigned
 5c668b224022bbdf69bbb4808907f2dc tests/suite/reader.rs::varint
+455026775cfa08419eec24d2faae83f4 tests/suite/rotary.rs::close
+0a59b1772343216bb08f8d37596d31d2 tests/suite/rotary.rs::row
+e9624000a2bc5915b6159df5c06dea60 tests/suite/rotary.rs::table
+d80b83c0e00a31129dbb9e6038b0e4ee tests/suite/rotary.rs::the_cos_table_repeats_the_same_turns_in_its_two_halves
+fdffd65263d3c68a78de71364ce07527 tests/suite/rotary.rs::the_sin_table_turns_opposite_ways_in_its_two_halves
 11d731197a8b4e5d51c14eabc614b687 tests/suite/runtime.rs::a_second_runtime_in_one_process_is_refused_by_the_library
 8c0b7587d879d8d5bdf3df754489ecda tests/suite/serve.rs::Closed::flush
 3caa1794a00c0eaeaa87dbd7434a7bdd tests/suite/serve.rs::Closed::write
