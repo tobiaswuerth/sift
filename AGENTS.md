@@ -190,6 +190,22 @@ By the owner unless marked otherwise.
   kept beside the model's package, and NVIDIA's TensorRT RTX provider serves where no engine lies. No binding of
   sift's own and no `unsafe` for it. The forward passes in `infer` and the tensor library left with #189. The
   proposals D2 to D8 of `docs/status.md` are decided as proposed.
+- 2026-12-20: every model that may need a GPU (embedding, ranking, reading) is provided by the project as a
+  package on Hugging Face, runs through ONNX Runtime and TensorRT and can run on a remote worker. A user packs
+  nothing: the one build that is bound to a GPU runs on the user's machine, and the project publishes no engine
+  bound to a GPU.
+- 2026-12-20: reading a PDF makes the most of the file: its pictures, plots and tables are read by the reading
+  model too, while text that a file holds is kept exactly.
+- 2026-12-20: one store format until the first release: no reader for an older layout; a store of another
+  format is refused with the advice to sync anew.
+- 2026-12-20: v4 takes changes only through pull requests: a rule on GitHub requires one, administrators
+  included, and refuses force pushes and deletion.
+- 2026-12-20: a new crate version enters only when its release is at least seven days old. Approved crates:
+  saphyr-parser for front matter; rustls and tokio-rustls on ring for TLS, with trusted roots from the platform's
+  store through rustls-native-certs and rcgen in tests; zip and quick-xml for office files; mail-parser and cfb
+  for mail; pdfium-render with a pinned PDFium binary of the pdfium-binaries project for PDF; mzstd for text
+  frames, with ruzstd as the independent decoder in tests. The licence BSD-3-Clause is allowed for the crate
+  subtle alone.
 - The reviewer, pending the owner: the lints `redundant_pub_crate` (contradicts `unreachable_pub`),
   `significant_drop_tightening` (proposes changes that do not compile or release a lock too early) and
   `unused_result_ok` (`.ok();` is allowed only where `xtask/src/allowed.rs` lists the place) are off.
