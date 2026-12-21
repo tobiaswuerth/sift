@@ -1,3 +1,13 @@
+mod office;
+mod office_word;
+mod office_powerpoint;
+mod office_hostile;
+mod office_word_more;
+mod office_powerpoint_more;
+mod office_xml;
+mod office_archive;
+mod office_links;
+mod office_limits;
 mod parse;
 mod worker;
 mod managers;

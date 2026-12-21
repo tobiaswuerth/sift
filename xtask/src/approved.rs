@@ -19,6 +19,7 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "mimalloc", users: &["sift-cli"] },
     Approved { name: "mzstd", users: &["sift-index"] },
     Approved { name: "proc-macro2", users: &["xtask"] },
+    Approved { name: "quick-xml", users: &["sift-convert"] },
     Approved { name: "quote", users: &["xtask"] },
     Approved { name: "ruzstd", users: &["sift-index"] },
     Approved { name: "saphyr-parser", users: &["sift-core"] },
@@ -35,6 +36,7 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "unicode-normalization", users: &["sift-core"] },
     Approved { name: "unicode-segmentation", users: &["sift-core"] },
     Approved { name: "windows-sys", users: &["sift-start"] },
+    Approved { name: "zip", users: &["sift-convert"] },
 ];
 
 #[must_use]

@@ -175,6 +175,12 @@ criteria = "safe-to-deploy"
 delta = "0.2.16 -> 0.2.19"
 notes = "Published 2026-12-02. Macro changes that detect a handwritten Drop beside PinnedDrop at compile time (marker traits, DetectDrop); the runtime Pin::new_unchecked in drop is unchanged. No I/O."
 
+[[audits.quick-xml]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.42.0"
+notes = "Published 2026-08-22. Read for sift-convert's Word and PowerPoint XML: streaming pull parser with entity and DTD limits, borrowed events, no I/O or network, forbids unsafe; hostile XML is tested through seeded inputs."
+
 [[audits.rand]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -252,6 +258,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "1.4.2 -> 1.5.0"
 notes = "Published 2026-06-12. Edition 2024, formatting clean-ups, an allow on generated code."
+
+[[audits.zip]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "9.9.0"
+notes = "Published 2026-11-28. Read for sift-convert's office archives: bounded entry reads, duplicate and traversal names refused by callers, deflate via flate2/miniz; no network; internal unsafe confined to format parsing."
 
 [[trusted.aho-corasick]]
 criteria = "safe-to-deploy"

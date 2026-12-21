@@ -11,10 +11,12 @@ name = "sift-convert"
 path = "src/main.rs"
 
 [dependencies]
+quick-xml = { workspace = true }
 sift-core = { workspace = true }
 sift-proto = { workspace = true }
 sift-sched = { workspace = true }
 sift-start = { workspace = true }
+zip = { workspace = true }
 
 [dev-dependencies]
 sift-testkit = { workspace = true }

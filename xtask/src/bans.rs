@@ -97,6 +97,8 @@ pub const BANS: &[Ban] = &[
         instead: CONTAINED,
     },
     Ban { pattern: "serde_json", within: "crates/", owners: JSON, instead: CONTAINED },
+    Ban { pattern: "quick_xml", within: "crates/", owners: &["crates/convert/src/xml.rs"], instead: CONTAINED },
+    Ban { pattern: "zip::", within: "crates/", owners: &["crates/convert/src/archive.rs"], instead: CONTAINED },
 ];
 
 pub const EVERYWHERE: &[Ban] = &[
