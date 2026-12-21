@@ -63,8 +63,10 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. The packer, a command of the model worker's program written in Rust, writes the graph from the published weights by the recipe of [M 6] and admits a package only if its vectors match the reference. No Python anywhere (decided by the owner on 2026-12-19). Every model that may need a GPU is provided by the project as a finished package on Hugging Face (decided by the owner on 2026-12-20): a user downloads it by name, never packs a model or runs a build tool, and the machine does the one step bound to its GPU; the project publishes no engine bound to a GPU (#277) | Built: the engine and worker read a package folder (#191); fetching a package by name is #275 |
 
 A model package on Hugging Face lies under one organisation, one model repository per package name, at a pinned
-revision and never a branch. The repository holds the package's files as the packer wrote them, and beside them the
-file the RTX route prepares ahead of time, which serves every machine (#277). Its model card says what the package is,
+revision and never a branch. The repository holds the package's files as the packer wrote them; the file the RTX
+route prepares ahead of time is 1.3 KB beside a 702 MB engine that repeats the weights and serves Windows and Linux
+on compute capability 8.6 and later (not the RTX 20 series by default); what is published beside a package is the
+owner's decision in #277 [M 6]. Its model card says what the package is,
 names the original model with its licence and notices, says how it was made (sift's version and the source revision),
 and lists the package's hash and every file with its size. The chosen models' licences and notices are in
 [evidence.md](evidence.md) 15.

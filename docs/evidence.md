@@ -182,6 +182,39 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
     23 min at this speed; the one-thread figure is one run on the first batch. The worker now staffs the CPU
     session with the machine's cores (#330).
 
+  - **The RTX file prepared ahead of time** (#277, 2026-12-21, ONNX Runtime 1.32's compile API with the
+    TensorRT RTX provider 0.5.1): ModelCompiler with the provider's optimisation profile set to the route's
+    shapes (min 1x8, opt 64x256, max 64x8192) compiled the package's 16-bit graph in 3.4 s into model_ctx.onnx
+    (1.3 KB) and a binary NvTensorRTRTXExecutionProvider engine file of 701.8 MB, which holds the weights inside
+    (the package's `weights.safetensors` are 692.9 MB and stay for the CPU route and recompiling). With the file
+    under engines/rtx the worker loads it in 5.6 s on a first load and 5.1 s after (today's RTX route compiles
+    and writes it at the first load in 8.2 s, then loads in 5.1-5.6 s), and answers 286,542 and 287,516
+    tokens/s on the 4,000 passages: equal to the route's 284,454 of today, cosine .999990 mean, .999758 lowest.
+    Without explicit profile shapes at compile time the blob ran 5% slower (308,060 against 292,710 tokens/s in
+    the spike; 209,065 against 287,516 through the worker), so the profile belongs in the compile step.
+    - **Windows and Linux:** opens on Windows (spike: 307,900-308,060 tokens/s, cosine .999999 mean, .999314
+      lowest). On Linux it could not be opened here: the Linux provider registers but exposes no device under
+      WSL2 (known issue NVIDIA/TensorRT-RTX-EP-ABI #13); NVIDIA's documentation says a CPU-only AOT engine is
+      portable to Windows and Linux on compute capability 8.6 and later. Not verified on bare-metal Linux.
+    - **Built without a GPU:** NVIDIA's documentation says CPU-only AOT needs no GPU, but through ONNX Runtime
+      1.32 the plugin offered no device with `CUDA_VISIBLE_DEVICES=-1` and `add_provider` rejects its name, so a
+      compile step through ONNX Runtime needs a visible CUDA device; the file here was produced with the GPU
+      visible and targets the default portable compute capabilities, not the device.
+    - **Version refusal:** the 0.5.0 provider refused the 0.5.1 engine with `EP_FAIL: TensorRT EP could not
+      deserialize engine from cache`, its log naming TensorRT library 1.7.1.116 where the file wanted 1.8; the
+      ONNX Runtime error is the same for any unreadable context, so the route must fall back to compiling from
+      the graph when the prepared context fails, not by reading the message.
+    - **Kernel cache:** NVIDIA's documentation binds it to GPU device properties and SKU, the exact TensorRT-RTX
+      version, the operating system family, the driver's major version and version-or-newer, and the
+      CUDA-in-Graphics state. Confirmed in one case: copied to another folder it is reused (session creation
+      0.7 s against 3.0 s); one flipped byte makes the provider reject it (its Myelin cache deserialize
+      error) and recompile the kernels (3.0 s) without failing. The cache is 1.5 MB; sift's route does not pass
+      it when a context exists yet, so its load stays 5.1-5.6 s.
+    - **GPUs the provider does not serve:** the portable engine covers compute capabilities 8.6, 8.9, 12.0 and
+      12.1; Turing (RTX 20 series, 7.5) is not included by default (NVIDIA support matrix). Without an engine
+      built for the card, the routes fall to the CPU: 1,119 tokens/s on 32 threads (#192), and with the GPU
+      hidden the engine answered words in 26 ms and `status` said `ready on cpu`. A classic TensorRT engine
+      built on that card would be served by the context route.
   - **Idle and loading again** (#192, 2026-12-21, one engine over a 40-passage home on the engine route): a
     search by words answered in 9-63 ms while the model loaded, its `partial` saying meaning was still loading.
     The model was ready 4.18 s after the call, both on a fresh server's first call and after an idle release,
