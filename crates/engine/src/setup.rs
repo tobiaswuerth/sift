@@ -11,6 +11,7 @@ use sift_model::package::{Package, Trust};
 use sift_search::answer::{Learned, Offer, Scope};
 use sift_store::lock::Lock;
 
+use crate::access::Granted;
 use crate::config::{Config, Origin, WorkerAt};
 use crate::far::Distant;
 use crate::fault::Fault;
@@ -156,9 +157,10 @@ impl Setup {
         Learned { meaning, ranking: self.rankers.as_ref().map_or(Offer::Off, ModelSlot::offer) }
     }
 
-    pub(crate) fn scoped(&self, names: &[String]) -> Result<Scoped, Fault> {
-        if let Some(unknown) = names.iter().find(|name| !self.config.collections.contains_key(*name)) {
-            let known: Vec<&str> = self.config.collections.keys().map(String::as_str).collect();
+    pub(crate) fn scoped(&self, names: &[String], reach: &Granted) -> Result<Scoped, Fault> {
+        let known: Vec<&str> =
+            self.config.collections.keys().filter(|name| reach.admits(name)).map(String::as_str).collect();
+        if let Some(unknown) = names.iter().find(|name| !known.contains(&name.as_str())) {
             return Err(Fault::Refused(if known.is_empty() {
                 NO_COLLECTION.to_owned()
             } else {
@@ -166,7 +168,7 @@ impl Setup {
             }));
         }
         let mut scoped = Scoped::default();
-        let chosen = |name: &&String| names.is_empty() || names.contains(name);
+        let chosen = |name: &&String| (names.is_empty() || names.contains(name)) && reach.admits(name);
         for (name, local) in self.local.iter().filter(|(name, _)| chosen(name)) {
             match local {
                 Ok(local) => {

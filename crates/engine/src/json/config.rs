@@ -22,8 +22,6 @@ struct ConfigFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     listen: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    token: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     runtime: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     device: Option<String>,
@@ -95,7 +93,6 @@ pub(crate) fn parsed(bytes: &[u8]) -> Result<Config, Fault> {
         ranker: filled(file.ranker, "ranker")?.map(PathBuf::from),
         ranker_worker: filled(file.ranker_worker, "ranker_worker")?.as_deref().map(WorkerAt::parse).transpose()?,
         listen: filled(file.listen, "listen")?,
-        token: filled(file.token, "token")?.map(Secret::new),
         runtime: filled(file.runtime, "runtime")?.map(PathBuf::from),
         device: device(filled(file.device, "device")?)?,
         collections,
@@ -123,7 +120,6 @@ pub(crate) fn printed(config: &Config) -> Vec<u8> {
         ranker: config.ranker.as_ref().map(|ranker| ranker.to_string_lossy().into_owned()),
         ranker_worker: config.ranker_worker.as_ref().map(WorkerAt::written),
         listen: config.listen.clone(),
-        token: config.token.as_ref().map(|token| token.as_str().to_owned()),
         runtime: config.runtime.as_ref().map(|runtime| runtime.to_string_lossy().into_owned()),
         device: config.device.map(|device| device.written().to_owned()),
         collections: config.collections.iter().map(|(name, origin)| (name.clone(), written(origin))).collect(),

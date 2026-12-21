@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde_json::json;
 use sift_cli::settle::until_idle;
+use sift_testkit::wire::request;
 
 use crate::common::{Sandbox, Tested, at, command, hits, json, quiet, refused, sandbox, sift, text, waited};
 
@@ -54,22 +55,22 @@ fn served() -> Result<(Sandbox, String, String), Box<dyn std::error::Error>> {
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     sift(&kit.home, &["sync", "--wait", "words"])?;
     quiet(&kit.home)?;
-    let opened = json(&sift(&kit.home, &["door", &address])?)?;
-    let token = at(&opened, "/token").as_str().ok_or("token")?.to_owned();
+    json(&sift(&kit.home, &["door", &address])?)?;
+    let granted = json(&sift(&kit.home, &["token", "add", "reader", "--collection", "notes"])?)?;
+    let token = at(&granted, "/token").as_str().ok_or("token")?.to_owned();
     Ok((kit, address, token))
 }
 
 #[test]
-fn a_door_prints_a_token_keeps_it_on_a_second_call_and_closes_with_off() -> Tested {
+fn a_door_keeps_its_listen_address_on_a_second_call_and_closes_with_off() -> Tested {
     let kit = sandbox()?;
     let first = json(&sift(&kit.home, &["door", "127.0.0.1:0"])?)?;
-    let token = at(&first, "/token");
-    assert!(token.as_str().is_some_and(|token| token.len() >= 32), "{first}");
     assert_eq!(at(&first, "/listen"), json!("127.0.0.1:0"));
+    assert_eq!(at(&first, "/token"), json!(null));
     let second = json(&sift(&kit.home, &["door", "127.0.0.1:1"])?)?;
-    assert_eq!((at(&second, "/token"), at(&second, "/listen")), (token, json!("127.0.0.1:1")));
+    assert_eq!(at(&second, "/listen"), json!("127.0.0.1:1"));
     let off = json(&sift(&kit.home, &["door", "--off"])?)?;
-    assert_eq!((at(&off, "/listen"), at(&off, "/token")), (json!(null), json!(null)));
+    assert_eq!(at(&off, "/listen"), json!(null));
     Ok(())
 }
 
@@ -88,6 +89,19 @@ fn a_second_home_searches_and_reads_through_the_served_homes_network_door() -> T
     let read = json(&sift(&home, &["read", first])?)?;
     assert!(at(&read, "/documents/0/text").as_str().is_some_and(|text| text.contains("amber basalt")), "{read}");
     quiet(&home)?;
+    Ok(())
+}
+
+#[test]
+fn a_token_withdrawn_while_serve_runs_is_refused_at_its_next_call() -> Tested {
+    let (kit, address, secret) = served()?;
+    let _serving = serve(&kit.home)?;
+    assert_eq!(request(&address, "/v1/collections", Some(&secret), "{}")?.status, 200);
+    let withdrawn = json(&sift(&kit.home, &["token", "withdraw", "reader"])?)?;
+    assert_eq!(at(&withdrawn, "/withdrawn"), json!("reader"));
+    let refused_call = request(&address, "/v1/collections", Some(&secret), "{}")?;
+    assert_eq!(refused_call.status, 401);
+    assert!(refused_call.text().contains("token is missing or wrong"), "{}", refused_call.text());
     Ok(())
 }
 

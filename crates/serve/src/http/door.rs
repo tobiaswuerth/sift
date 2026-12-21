@@ -18,7 +18,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use tokio::task::JoinHandle;
 
 use crate::arrivals::{Arrivals, Arriving, Opening};
-use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, JSON, refused, same};
+use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, JSON, Verifier, refused};
 
 const MOST_HEAD: usize = 16 << 10;
 const MOST_BODY: usize = 1 << 20;
@@ -31,7 +31,6 @@ const DOOR_THREADS: usize = 2;
 const BEARER: &str = "Bearer ";
 const BUSY: &str = "too many calls at once: try again";
 const POST_ONLY: &str = "every call is a POST of JSON";
-const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: Bearer TOKEN";
 const SLOW_BODY: &str = "the body did not arrive in time";
 const UNREAD_BODY: &str = "the body could not be read (give at most 1 MiB)";
 
@@ -50,16 +49,14 @@ fn responded(answered: Answered) -> Response<Full<Bytes>> {
     response
 }
 
-async fn inbound(request: Request<Incoming>, token: &str) -> Result<Inbound, Answered> {
+async fn inbound(request: Request<Incoming>, guard: &Verifier) -> Result<Inbound, Answered> {
     if request.method() != Method::POST {
         return Err(refused(HttpStatus::MethodNotAllowed, POST_ONLY));
     }
     let path = request.uri().path().to_owned();
     let given = request.headers().get(AUTHORIZATION).map(HeaderValue::as_bytes);
     let bearer = given.and_then(|bytes| bytes.strip_prefix(BEARER.as_bytes())).unwrap_or_default();
-    if !same(&String::from_utf8_lossy(bearer), token) {
-        return Err(refused(HttpStatus::Unauthorized, MISSING_TOKEN));
-    }
+    let reach = guard(&String::from_utf8_lossy(bearer))?;
     if request.body().size_hint().lower() > wide(MOST_BODY) {
         return Err(refused(HttpStatus::BadRequest, UNREAD_BODY));
     }
@@ -69,11 +66,11 @@ async fn inbound(request: Request<Incoming>, token: &str) -> Result<Inbound, Ans
         Ok(Err(error)) => return Err(refused(HttpStatus::BadRequest, &format!("{UNREAD_BODY}: {error}"))),
         Err(elapsed) => return Err(refused(HttpStatus::BadRequest, &format!("{SLOW_BODY}: {elapsed}"))),
     };
-    Ok(Inbound { path, body })
+    Ok(Inbound { path, body, reach })
 }
 
-async fn answer(request: Request<Incoming>, handler: Handler, token: &str) -> Answered {
-    let asked = match inbound(request, token).await {
+async fn answer(request: Request<Incoming>, handler: Handler, guard: &Verifier) -> Answered {
+    let asked = match inbound(request, guard).await {
         Ok(asked) => asked,
         Err(answered) => return answered,
     };
@@ -85,14 +82,13 @@ async fn answer(request: Request<Incoming>, handler: Handler, token: &str) -> An
 
 type Admission = Result<OwnedSemaphorePermit, TryAcquireError>;
 
-async fn serve(stream: tokio::net::TcpStream, handler: Handler, permit: Admission, token: Arc<str>) {
+async fn serve(stream: tokio::net::TcpStream, handler: Handler, permit: Admission, guard: Verifier) {
     let service = service_fn(move |request: Request<Incoming>| {
         let handler = Arc::clone(&handler);
         let full = permit.is_err();
-        let token = Arc::clone(&token);
+        let guard = Arc::clone(&guard);
         async move {
-            let answered =
-                if full { refused(HttpStatus::Busy, BUSY) } else { answer(request, handler, token.as_ref()).await };
+            let answered = if full { refused(HttpStatus::Busy, BUSY) } else { answer(request, handler, &guard).await };
             Ok::<_, Infallible>(responded(answered))
         }
     });
@@ -155,7 +151,7 @@ impl Listening {
         })
     }
 
-    pub(crate) fn serve(&mut self, opening: Opening, handler: Handler, token: String) -> io::Result<()> {
+    pub(crate) fn serve(&mut self, opening: Opening, handler: Handler, guard: Verifier) -> io::Result<()> {
         let Some(runtime) = &self.runtime else { return Err(io::Error::other("the door has closed")) };
         let arrivals = {
             let _entered = runtime.enter();
@@ -164,12 +160,11 @@ impl Listening {
         let open = Arc::clone(&self.open);
         let clock = Arc::clone(&self.clock);
         let pause = self.pause;
-        let token: Arc<str> = token.into();
         self.accepting.push(runtime.spawn(async move {
             loop {
                 let stream = next_stream(arrivals.as_ref(), clock.as_ref(), pause).await;
                 let admission = Arc::clone(&open).try_acquire_owned();
-                tokio::spawn(serve(stream, Arc::clone(&handler), admission, Arc::clone(&token)));
+                tokio::spawn(serve(stream, Arc::clone(&handler), admission, Arc::clone(&guard)));
             }
         }));
         Ok(())

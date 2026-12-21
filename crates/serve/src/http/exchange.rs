@@ -1,13 +1,16 @@
 use std::sync::Arc;
 
 use hyper::StatusCode;
+use sift_engine::access::Granted;
 use sift_engine::fault::Fault;
 
 pub(crate) const JSON: &str = "application/json";
+pub(crate) const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: Bearer TOKEN";
 
 pub(crate) struct Inbound {
     pub(crate) path: String,
     pub(crate) body: Vec<u8>,
+    pub(crate) reach: Granted,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +49,7 @@ pub(crate) struct Received {
 }
 
 pub(crate) type Handler = Arc<dyn Fn(&Inbound) -> Answered + Send + Sync>;
+pub(crate) type Verifier = Arc<dyn Fn(&str) -> Result<Granted, Answered> + Send + Sync>;
 
 #[derive(Debug)]
 pub(crate) enum Posted {
@@ -72,10 +76,4 @@ pub(crate) struct Post<'a> {
 
 pub(crate) fn refused(status: HttpStatus, reason: &str) -> Answered {
     Answered { status, body: crate::wire::replies::refused(reason) }
-}
-
-#[must_use]
-pub(crate) fn same(one: &str, other: &str) -> bool {
-    let differ = one.bytes().zip(other.bytes()).fold(0_u8, |differ, (one, other)| differ | (one ^ other));
-    !one.is_empty() && one.len() == other.len() && differ == 0
 }

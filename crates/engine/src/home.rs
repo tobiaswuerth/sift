@@ -15,6 +15,7 @@ use crate::json::config::{parsed, printed};
 use crate::json::door::FILE as DOOR;
 
 pub const CONFIG: &str = "sift.json";
+pub const TOKENS: &str = "tokens.json";
 const DRAFT: &str = ".new";
 const STORES: &str = "stores";
 const HOME_LOCK: &str = "LOCK";
@@ -138,7 +139,7 @@ impl Home {
     }
 }
 
-fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, Fault> {
+pub(crate) fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, Fault> {
     let started = clock.now();
     loop {
         match Lock::file(&folder.join(CHANGING)) {
@@ -155,7 +156,7 @@ fn changeable(folder: &Path, clock: &dyn Clock) -> Result<Lock, Fault> {
 }
 
 fn refuse_foreign(folder: &Path, held: &[String]) -> Result<(), Fault> {
-    let own = |name: &str| name == HOME_LOCK || name == STORES || name.starts_with(DOOR);
+    let own = |name: &str| name == HOME_LOCK || name == STORES || name.starts_with(DOOR) || name.starts_with(TOKENS);
     let Some(foreign) = held.iter().find(|name| !own(name) && !name.starts_with(CONFIG)) else { return Ok(()) };
     Err(Fault::Refused(format!(
         "{} holds `{foreign}` but no {CONFIG}, so it is no sift 4 home: give an empty or new folder",

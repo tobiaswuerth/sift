@@ -3,20 +3,21 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_engine::access::{Granted, same};
 use sift_engine::config::{Config, Secret};
 use sift_engine::door::{self, Door};
-use sift_engine::engine::Engine;
+use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
+use sift_engine::tokens;
 
 use crate::arrivals::Opening;
 use crate::http::door::{ACCEPT_PAUSE, Listening, tcp_opening};
-use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, refused};
+use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, MISSING_TOKEN, Verifier, refused};
 use crate::token::token;
 use crate::wire::{replies, requests};
 
 const LOOPBACK: &str = "127.0.0.1:0";
-const TOKENLESS: &str = "the network door needs a token: open it with `sift door HOST:PORT`";
 
 pub struct Host {
     home: Home,
@@ -44,17 +45,29 @@ fn bound(address: &str) -> io::Result<Bound> {
 
 struct NetworkDoor {
     address: String,
-    token: String,
 }
 
-fn network_door(config: &Config) -> Result<Option<NetworkDoor>, Fault> {
-    let Some(address) = &config.listen else { return Ok(None) };
-    let token = config
-        .token
-        .as_ref()
-        .map(|token| token.as_str().to_owned())
-        .ok_or_else(|| Fault::Refused(TOKENLESS.to_owned()))?;
-    Ok(Some(NetworkDoor { address: address.clone(), token }))
+fn network_door(config: &Config) -> Option<NetworkDoor> {
+    config.listen.as_ref().map(|address| NetworkDoor { address: address.clone() })
+}
+
+fn loopback_guard(token: String) -> Verifier {
+    Arc::new(move |given: &str| {
+        if same(given, &token) {
+            Ok(Granted::Everything)
+        } else {
+            Err(refused(HttpStatus::Unauthorized, MISSING_TOKEN))
+        }
+    })
+}
+
+fn named_guard(engine: &Arc<Engine>) -> Verifier {
+    let engine = Arc::clone(engine);
+    Arc::new(move |given: &str| match tokens::verified(engine.home(), given) {
+        Ok(Some(reach)) => Ok(reach),
+        Ok(None) => Err(refused(HttpStatus::Unauthorized, MISSING_TOKEN)),
+        Err(fault) => Err(faulted(&fault)),
+    })
 }
 
 pub struct Given {
@@ -74,12 +87,12 @@ fn hosted(engine: &Arc<Engine>, token: String, given: Given, network: Option<&Ne
     let clock = Arc::clone(&engine.home().clock);
     let mut listening = Listening::begin(clock, given.pause)?;
     let handler = handler(engine);
-    listening.serve(given.opening, Arc::clone(&handler), token.clone())?;
+    listening.serve(given.opening, Arc::clone(&handler), loopback_guard(token.clone()))?;
     let mut opened = None;
     if let Some(network) = network {
         let door = bound(&network.address)?;
         opened = Some(door.place);
-        listening.serve(tcp_opening(door.listener), handler, network.token.clone())?;
+        listening.serve(tcp_opening(door.listener), handler, named_guard(engine))?;
     }
     let door = Door { address: given.place.to_string(), token: Secret::new(token) };
     Ok(Host { home: engine.home().clone(), door, network: opened, listening })
@@ -92,7 +105,7 @@ impl Host {
 
     pub fn open_given(engine: &Arc<Engine>, given: Given) -> Result<Self, Fault> {
         let token = token()?;
-        let network = network_door(&engine.config()?)?;
+        let network = network_door(&engine.config()?);
         let host = hosted(engine, token, given, network.as_ref()).map_err(Fault::failed)?;
         door::announce(&host.home, &host.door)?;
         Ok(host)
@@ -124,7 +137,8 @@ fn handler(engine: &Arc<Engine>) -> Handler {
                 "the calls live under /v1/: search, read, collections, sync, status, stop",
             );
         };
-        let answered = requests::decoded(name, &asked.body).and_then(|call| engine.call(&call));
+        let answered =
+            requests::decoded(name, &asked.body).and_then(|call| call_with(engine.as_ref(), &call, &asked.reach));
         match answered {
             Ok(reply) => Answered { status: HttpStatus::Ok, body: replies::encoded(&reply) },
             Err(fault) => faulted(&fault),

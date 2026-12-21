@@ -6,7 +6,7 @@ use sift_testkit::golden::assert_golden;
 use crate::common::{Tested, command, refused};
 
 const CRATE: &str = env!("CARGO_MANIFEST_DIR");
-const COMMANDS: [&str; 14] = [
+const COMMANDS: [&str; 15] = [
     "add",
     "remove",
     "move",
@@ -21,6 +21,7 @@ const COMMANDS: [&str; 14] = [
     "serve",
     "stop",
     "mcp",
+    "token",
 ];
 
 fn printed(output: &Output) -> String {

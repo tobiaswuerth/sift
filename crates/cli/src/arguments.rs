@@ -43,6 +43,34 @@ pub(crate) enum Command {
     Question(Question),
     #[command(flatten)]
     Service(Service),
+    #[command(subcommand, about = "Name tokens, show their collections and rights, and withdraw them")]
+    Token(TokenCommand),
+}
+
+#[derive(Subcommand)]
+pub(crate) enum TokenCommand {
+    #[command(about = "Give a new token a name, collections and rights; its text is shown once and never stored")]
+    Add(TokenAdding),
+    #[command(about = "List the tokens: their names, collections and rights only")]
+    List,
+    #[command(about = "Withdraw a token so that its next call is refused", alias = "remove")]
+    Withdraw { name: String },
+}
+
+#[derive(Args)]
+pub(crate) struct TokenAdding {
+    pub(crate) name: String,
+    #[arg(value_name = "COLLECTION", help = "A collection the token may search and read")]
+    pub(crate) given: Vec<String>,
+    #[arg(
+        long = "collection",
+        visible_aliases = ["in", "collections"],
+        value_delimiter = ',',
+        help = "A collection the token may search and read; repeat or separate with commas"
+    )]
+    pub(crate) flagged: Vec<String>,
+    #[arg(long, help = "Also let the token sync its collections")]
+    pub(crate) sync: bool,
 }
 
 #[derive(Args)]
@@ -88,7 +116,7 @@ pub(crate) enum Change {
         #[arg(long, help = "Run it on another machine's sift-model, as token@host:port")]
         worker: Option<String>,
     },
-    #[command(about = "Open a network door to this home for other machines, with a token")]
+    #[command(about = "Open a network door to this home for other machines, answered with its named tokens")]
     Door {
         #[arg(help = "The address to listen on, as host:port")]
         listen: Option<String>,

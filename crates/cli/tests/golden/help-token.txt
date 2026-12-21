@@ -1,0 +1,13 @@
+Name tokens, show their collections and rights, and withdraw them
+
+Usage: sift token [OPTIONS] <COMMAND>
+
+Commands:
+  add       Give a new token a name, collections and rights; its text is shown once and never stored
+  list      List the tokens: their names, collections and rights only
+  withdraw  Withdraw a token so that its next call is refused
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+  -h, --help         Print help

@@ -14,6 +14,7 @@ use sift_search::search;
 use sift_store::failure::Failure;
 use sift_sync::report::MOST_NAMED;
 
+use crate::access::Granted;
 use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
 use crate::door;
 use crate::far::{self, Distant, Far, merged};
@@ -26,6 +27,7 @@ use crate::setup::{Scoped, Setup};
 const FAR_SLACK: Duration = Duration::from_secs(2);
 const TRANSIT: Duration = Duration::from_millis(50);
 const REMOTE_SHARE: f64 = 0.8;
+const NO_SYNC: &str = "this token may search and read its collections but may not sync";
 
 pub(crate) struct Handling<'a> {
     pub(crate) home: &'a Home,
@@ -38,9 +40,9 @@ pub(crate) struct Handling<'a> {
 }
 
 impl Handling<'_> {
-    pub(crate) fn search(&self, searched: &Searched) -> Result<Answer, Fault> {
+    pub(crate) fn search(&self, searched: &Searched, reach: &Granted) -> Result<Answer, Fault> {
         self.setup.sound()?;
-        let Scoped { scopes, distant, broken } = self.setup.scoped(&searched.collections)?.filled()?;
+        let Scoped { scopes, distant, broken } = self.setup.scoped(&searched.collections, reach)?.filled()?;
         let span = searched.deadline.unwrap_or(self.deadline);
         let learned = self.setup.learned(&scopes);
         let deadline = Deadline::within(self.home.clock.as_ref(), span);
@@ -81,13 +83,13 @@ impl Handling<'_> {
         Ok(merged)
     }
 
-    pub(crate) fn read(&self, reading: &Reading) -> Result<Documents, Fault> {
+    pub(crate) fn read(&self, reading: &Reading, reach: &Granted) -> Result<Documents, Fault> {
         self.setup.sound()?;
         if reading.pointers.is_empty() || reading.pointers.len() > MOST_POINTERS {
             let given = reading.pointers.len();
             return Err(Fault::Refused(format!("give between 1 and {MOST_POINTERS} pointers, not {given}")));
         }
-        let scoped = self.setup.scoped(&[])?;
+        let scoped = self.setup.scoped(&[], reach)?;
         let mut documents = Documents::default();
         let mut budget = reading.size;
         for pointer in &reading.pointers {
@@ -122,9 +124,9 @@ impl Handling<'_> {
         Ok(read(&scoped.scopes, pointer, wanted, deadline)?)
     }
 
-    pub(crate) fn collections(&self) -> Result<Vec<Described>, Fault> {
+    pub(crate) fn collections(&self, reach: &Granted) -> Result<Vec<Described>, Fault> {
         self.setup.sound()?;
-        let Scoped { scopes, distant, broken } = self.setup.scoped(&[])?;
+        let Scoped { scopes, distant, broken } = self.setup.scoped(&[], reach)?;
         let mut listed: Vec<Described> = scopes.iter().map(|scope| self.described(scope)).collect();
         listed.extend(self.far_described(&distant));
         listed.extend(broken.iter().map(|broken| self.setup.faulty(broken)));
@@ -132,9 +134,12 @@ impl Handling<'_> {
         Ok(listed)
     }
 
-    pub(crate) fn sync(&self, syncing: &Syncing) -> Result<Vec<Synced>, Fault> {
+    pub(crate) fn sync(&self, syncing: &Syncing, reach: &Granted) -> Result<Vec<Synced>, Fault> {
         self.setup.sound()?;
-        let Scoped { scopes, distant, broken } = self.setup.scoped(&syncing.collections)?;
+        if !reach.may_sync() {
+            return Err(Fault::Refused(NO_SYNC.to_owned()));
+        }
+        let Scoped { scopes, distant, broken } = self.setup.scoped(&syncing.collections, reach)?;
         let held = Arc::clone(self.converters);
         let converter: Arc<dyn Converter> = held;
         let order = |scope: &Scope| Order {
@@ -163,7 +168,7 @@ impl Handling<'_> {
     }
 
     pub(crate) fn status(&self) -> Result<Status, Fault> {
-        let Scoped { scopes, distant, broken } = self.setup.scoped(&[])?;
+        let Scoped { scopes, distant, broken } = self.setup.scoped(&[], &Granted::Everything)?;
         let mut collections = Vec::new();
         for scope in &scopes {
             let snapshot = scope.collection.snapshot();

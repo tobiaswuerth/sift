@@ -88,7 +88,6 @@ pub struct Config {
     pub ranker: Option<PathBuf>,
     pub ranker_worker: Option<WorkerAt>,
     pub listen: Option<String>,
-    pub token: Option<Secret>,
     pub runtime: Option<PathBuf>,
     pub device: Option<WorkerDevice>,
     pub collections: BTreeMap<String, Origin>,
@@ -117,7 +116,7 @@ impl Config {
     }
 }
 
-pub fn check_name(name: &str) -> Result<(), Fault> {
+fn check_label(name: &str, kind: &str) -> Result<(), Fault> {
     let letters = name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_".contains(&byte));
     let leading = name.bytes().next().is_some_and(|byte| byte.is_ascii_alphanumeric());
     if device(name) {
@@ -129,8 +128,16 @@ pub fn check_name(name: &str) -> Result<(), Fault> {
         Ok(())
     } else {
         Err(Fault::Refused(format!(
-            "`{name}` cannot name a collection: use up to {MOST_NAME} lower-case letters, digits, - and _, starting \
+            "`{name}` cannot name a {kind}: use up to {MOST_NAME} lower-case letters, digits, - and _, starting \
              with a letter or digit"
         )))
     }
+}
+
+pub fn check_name(name: &str) -> Result<(), Fault> {
+    check_label(name, "collection")
+}
+
+pub fn check_token_name(name: &str) -> Result<(), Fault> {
+    check_label(name, "token")
 }

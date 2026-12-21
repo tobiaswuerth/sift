@@ -18,7 +18,6 @@ fn full() -> Result<Config, Fault> {
         ranker: Some(PathBuf::from("models/ranker")),
         ranker_worker: Some(WorkerAt::parse("rank-tok@127.0.0.1:4001")?),
         listen: Some("0.0.0.0:7000".to_owned()),
-        token: Some(Secret::new("door-token")),
         runtime: Some(PathBuf::from("runtime")),
         device: Some(sift_encode::worker::WorkerDevice::Cpu),
         ..Config::default()
@@ -187,11 +186,11 @@ fn a_store_cannot_be_erased_by_a_name_that_names_no_collection() -> Tested {
 fn a_change_reads_edits_and_writes_the_configuration_and_returns_what_the_edit_gives() -> Tested {
     let rig = Rig::new()?;
     let count = rig.home.change(|config| {
-        config.token = Some(Secret::new("t"));
+        config.listen = Some("127.0.0.1:7000".to_owned());
         Ok(config.collections.len())
     })?;
     assert_eq!(count, 0);
-    assert_eq!(rig.home.read()?.token, Some(Secret::new("t")));
+    assert_eq!(rig.home.read()?.listen.as_deref(), Some("127.0.0.1:7000"));
     Ok(())
 }
 
@@ -200,7 +199,7 @@ fn a_change_that_fails_leaves_the_configuration_as_it_was() -> Tested {
     let rig = Rig::new()?;
     rig.home.write(&full()?)?;
     let fault = rig.home.change::<()>(|config| {
-        config.token = None;
+        config.listen = None;
         Err(Fault::refused("not this"))
     });
     assert_eq!(fault, Err(Fault::Refused("not this".to_owned())));
