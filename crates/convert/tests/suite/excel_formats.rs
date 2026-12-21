@@ -2,8 +2,8 @@ use std::fmt::Write as _;
 
 use sift_core::text::Kind;
 
+use crate::excel::{attr, book_1904, book_with, column, formats_xml, shown, styles_xml};
 use crate::office::{Tested, convert};
-use crate::office_excel::{attr, book_1904, book_with, column, formats_xml, shown, styles_xml};
 
 fn styled_bytes(formats: &[&str], values: &[&str]) -> Tested<Vec<u8>> {
     let mut header = String::new();
@@ -73,7 +73,7 @@ fn excel_numbers_follow_exponents_sections_and_text_marks() -> Tested<()> {
     assert_eq!(line(&["0.00E+00"], &["12345"])?, "| 1.23E+04 |");
     assert_eq!(line(&["0.00E-00"], &["12345"])?, "| 1.23E04 |");
     assert_eq!(line(&["0.00E-00"], &["0.000012345"])?, "| 1.23E-05 |");
-    assert_eq!(line(&["##0.0E+0"], &["12345"])?, "| 1.2E+4 |");
+    assert_eq!(line(&["##0.0E+0"], &["12345"])?, "| 12.3E+3 |");
     assert_eq!(line(&["0.00E+00E+"], &["12345"])?, "| 1.23E+04 |");
     assert_eq!(line(&["0.00;(0.00)"], &["-12.5"])?, "| (12.50) |");
     assert_eq!(line(&["0.00;[Red](0.00)"], &["-12.5"])?, "| (12.50) |");
@@ -147,7 +147,7 @@ fn excel_dates_follow_weekdays_and_the_1900_leap_day() -> Tested<()> {
     assert_eq!(line(&["yyyy-mm-dd"], &["60"])?, "| 1900-02-29 |");
     assert_eq!(line(&["yyyy-mm-dd"], &["1"])?, "| 1900-01-01 |");
     assert_eq!(line(&["yyyy-mm-dd"], &["61"])?, "| 1900-03-01 |");
-    assert_eq!(line(&["dddd dd"], &["2"])?, "| Tuesday 02 |");
+    assert_eq!(line(&["dddd dd"], &["2"])?, "| Monday 02 |");
     Ok(())
 }
 
@@ -221,7 +221,93 @@ fn excel_builtin_number_formats_are_rendered() -> Tested<()> {
         "12.6", "12.6", "1234.6", "1234.6", "0.123", "0.1234", "12345", "45000", "45000.5", "45000.5", "-1234",
         "-12.5", "1.5", "12345", "12.5",
     ];
-    let expected = "| 13 | 12.60 | 1,235 | 1,234.60 | 12% | 12.34% | 1.23E+04 | 03-15-23 | 12:00 | 3/15/23 12:00 | (1,234) | (12.50) | 36:00:00 | 1.2E+4 | 12.5 |";
+    let expected = "| 13 | 12.60 | 1,235 | 1,234.60 | 12% | 12.34% | 1.23E+04 | 2023-03-15 | 12:00 | 2023-03-15 12:00 | (1,234) | (12.50) | 36:00:00 | 12.3E+3 | 12.5 |";
     assert_eq!(builtin_line(&ids, &values)?, expected);
+    Ok(())
+}
+
+#[test]
+fn excel_negative_numbers_carry_their_sign_where_excel_shows_it() -> Tested<()> {
+    let cases = [
+        ["0", "-0.004", "0"],
+        ["0.0,", "-1", "0.0"],
+        ["\"x\"0", "-0.004", "x0"],
+        ["# ?/?", "-0.004", "-0"],
+        ["?/?", "-0.004", "0/1"],
+        ["[>=1000]0.0,\"k\";0", "-1", "-1"],
+        ["[>=1000]0.0,\"k\";0", "-1234.5678", "-1235"],
+        ["[<0]0.0;0.00", "-10", "10.0"],
+        ["[<=0]0.0;0.00", "-10", "-10.0"],
+        ["[<=0]0.0;0.00", "-0.004", "0.00"],
+        ["[>0]0.0;0.00", "-10", "10.00"],
+        ["[>=0]0.0;0.00", "-10", "10.00"],
+        ["[>5]0.0;0.00", "-10", "-10.00"],
+        ["[<5]0.0;0.00", "-10", "-10.0"],
+        ["[<-5]0.0;0.00", "-10", "10.0"],
+        ["[<-5]0.0;0.00", "-1", "1.00"],
+        ["[>-5]0.0;0.00", "-1", "-1.0"],
+        ["[>-5]0.0;0.00", "-10", "10.00"],
+        ["[>5]0.0;[<-5]0.00;0.000", "-5", "-5.000"],
+        ["[>5]0.0;[<-5]0.00;0.000", "-10", "10.00"],
+        ["[>5]0.0;[<-5]0.00;0.000", "-0.004", "-0.004"],
+        ["[>=1000]0.0,\"k\";[<=-1000]0.0,\"k\";0", "-1234.5", "1.2k"],
+        ["[>=1000]0.0,\"k\";[<=-1000]0.0,\"k\";0", "-10", "-10"],
+        ["[=0]\"z\";0.0", "-10", "-10.0"],
+        ["[<>0]0.0;\"z\"", "-10", "-10.0"],
+        ["[>0]0.0", "-10", "10"],
+        ["[=1]0.0", "-10", "-10"],
+        ["[<0]0.0", "1", "1"],
+        ["[<0]0.0", "-10", "10.0"],
+        ["0;-0;", "-0.004", "-0"],
+        ["0.0;(0.0)", "-0.004", "(0.0)"],
+        ["0.0;0.00;0.000", "-0.004", "0.00"],
+        ["[<0]\"n\"General;General", "-0.004", "n0.004"],
+    ];
+    for [format, value, shown] in cases {
+        assert_eq!(line(&[format], &[value])?, format!("| {shown} |"), "{format} of {value}");
+    }
+    Ok(())
+}
+
+#[test]
+fn excel_zero_fills_what_excel_fills() -> Tested<()> {
+    let cases =
+        [["0%", "0%"], ["0.00%", "0.00%"], ["##0.0E+0", "000.0E+0"], ["#.##E-0", "0.E0"], ["0.00E+00", "0.00E+00"]];
+    for [format, shown] in cases {
+        assert_eq!(line(&[format], &["0"])?, format!("| {shown} |"), "{format}");
+    }
+    Ok(())
+}
+
+#[test]
+fn excel_codes_that_excel_rejects_still_show_the_value() -> Tested<()> {
+    let cases = [
+        ["@;0;0", "5", "5"],
+        ["0/", "5", "5/"],
+        ["yyyy 0#?%E+", "44927", "2023"],
+        ["General#", "5", "5"],
+        ["0;0;0;0;0", "-1.5", "-1.5"],
+        ["[>x]0", "1.5", "1.5"],
+    ];
+    for [format, value, shown] in cases {
+        assert_eq!(line(&[format], &[value])?, format!("| {shown} |"), "{format} of {value}");
+    }
+    Ok(())
+}
+
+#[test]
+fn excel_text_follows_the_text_section_of_its_format() -> Tested<()> {
+    let body = concat!(
+        "<sheetData><row r=\"1\">",
+        "<c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t>Maps</t></is></c>",
+        "<c r=\"B1\" s=\"2\" t=\"str\"><v>Ledgers</v></c>",
+        "<c r=\"C1\" s=\"3\" t=\"inlineStr\"><is><t>Letters</t></is></c>",
+        "<c r=\"D1\" s=\"1\"><v>-2.5</v></c>",
+        "</row></sheetData>",
+    );
+    let styles = formats_xml(&["0.0;\"<\"@\">\"", "0;0;0;@\" kept\"", "@."])?;
+    let blocks = convert("texts.xlsx", book_with(&[shown("Texts", body)], None, Some(&styles))?)?;
+    let Some(block) = blocks.first() else { return Err("a table".into()) };
+    assert_eq!(block.text, "| <Maps> | Ledgers kept | Letters | -2.5 |\n| --- | --- | --- | --- |");
     Ok(())
 }

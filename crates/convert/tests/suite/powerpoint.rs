@@ -150,3 +150,33 @@ fn powerpoint_pictures_are_named_by_their_alternative_text() -> Tested<()> {
     assert_eq!(blocks, expected);
     Ok(())
 }
+
+#[test]
+fn powerpoint_text_is_read_past_the_properties_powerpoint_writes() -> Tested<()> {
+    let body = concat!(
+        "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Body\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/>",
+        "<p:txBody><a:bodyPr/><a:lstStyle/>",
+        "<a:p><a:pPr lvl=\"1\"><a:lnSpc/><a:buNone/></a:pPr>",
+        "<a:r><a:rPr lang=\"en\"/><a:t>Opening</a:t></a:r><a:endParaRPr lang=\"en\"/></a:p>",
+        "<a:p><a:endParaRPr lang=\"en\"/></a:p>",
+        "<a:p><a:r><a:rPr lang=\"en\"/><a:t>Closing</a:t></a:r></a:p></p:txBody></p:sp>",
+    );
+    let rows = concat!(
+        "<a:tr h=\"1\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Shelf</a:t></a:r></a:p></a:txBody><a:tcPr/></a:tc>",
+        "<a:extLst/></a:tr>",
+    );
+    let notes = concat!(
+        "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Notes\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"body\"/></p:nvPr></p:nvSpPr>",
+        "<p:txBody><a:bodyPr/><a:p><a:endParaRPr lang=\"en\"/></a:p><a:p><a:r><a:t>Said aloud</a:t></a:r></a:p></p:txBody></p:sp>",
+    );
+    let slide = format!("{body}{}", table(rows));
+    let blocks = convert("talk.pptx", deck(&[noted(&slide, notes)])?)?;
+    let expected = vec![
+        at(1, Kind::Paragraph, "Opening"),
+        at(1, Kind::Paragraph, "Closing"),
+        at(1, Kind::Table, "| Shelf |\n| --- |"),
+        at(1, Kind::Paragraph, "Notes: Said aloud"),
+    ];
+    assert_eq!(blocks, expected);
+    Ok(())
+}

@@ -1,18 +1,18 @@
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::io::{self, Cursor, Read};
 use std::rc::Rc;
 
 use zip::read::{ZipArchive, ZipFile, ZipReadOptions};
-use zip::result::ZipError;
 
 use crate::fault::ConvertFault;
 
 const MOST_ENTRIES: usize = 1 << 12;
-const MOST_UNPACKED: u64 = 32 << 20;
-const MOST_PATH_BYTES: usize = 512;
+const MOST_UNPACKED: u64 = 512 << 20;
 
 pub(crate) struct Archive<'a> {
     inner: ZipArchive<Cursor<&'a [u8]>>,
+    names: BTreeMap<String, String>,
     spent: Rc<Cell<u64>>,
 }
 
@@ -30,25 +30,30 @@ impl<'a> Archive<'a> {
                 archive.len()
             )));
         }
+        let twice = || ConvertFault::Refused("the archive names one entry twice".to_owned());
         if archive.has_duplicate_names() {
-            return Err(ConvertFault::Refused("the archive names one entry twice".to_owned()));
+            return Err(twice());
         }
         if let Some(name) = archive.file_names_raw().find(|name| !enclosed(name)) {
             let shown = String::from_utf8_lossy(name);
             return Err(ConvertFault::Refused(format!("the archive holds an entry outside its folder: `{shown}`")));
         }
-        Ok(Self { inner: archive, spent: Rc::new(Cell::new(0)) })
+        let mut names = BTreeMap::new();
+        for name in archive.file_names_raw().filter_map(|raw| str::from_utf8(raw).ok()) {
+            if names.insert(name.to_ascii_lowercase(), name.to_owned()).is_some() {
+                return Err(twice());
+            }
+        }
+        Ok(Self { inner: archive, names, spent: Rc::new(Cell::new(0)) })
     }
 
     pub(crate) fn entry(&mut self, name: &str) -> Result<Option<ArchiveEntry<'_, 'a>>, ConvertFault> {
+        let Some(held) = self.names.get(&name.to_ascii_lowercase()) else { return Ok(None) };
         let options = ZipReadOptions::new().enforce_header_consistency(true);
-        let file = match self.inner.by_name_with_options(name, options) {
-            Ok(file) => file,
-            Err(ZipError::FileNotFound) => return Ok(None),
-            Err(error) => {
-                return Err(ConvertFault::Refused(format!("the archive entry `{name}` cannot be read: {error}")));
-            }
-        };
+        let file = self
+            .inner
+            .by_name_with_options(held, options)
+            .map_err(|error| ConvertFault::Refused(format!("the archive entry `{name}` cannot be read: {error}")))?;
         if file.size() > MOST_UNPACKED {
             return Err(ConvertFault::Refused(format!(
                 "the archive entry `{name}` unpacks to a size larger than the converter reads"
@@ -92,28 +97,4 @@ fn enclosed(name: &[u8]) -> bool {
         return false;
     }
     name.split(|byte| matches!(byte, b'/' | b'\\')).all(|part| part != b".." && !part.contains(&b':'))
-}
-
-pub(crate) fn resolve(base: &str, target: &str) -> Result<String, ConvertFault> {
-    let outside = || ConvertFault::Refused(format!("the file references `{target}` outside its archive"));
-    if target.is_empty() || target.starts_with('/') || target.contains(['\\', ':', '\0']) {
-        return Err(outside());
-    }
-    let mut parts: Vec<&str> = base.split('/').filter(|part| !part.is_empty()).collect();
-    for part in target.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                if parts.pop().is_none() {
-                    return Err(outside());
-                }
-            }
-            other => parts.push(other),
-        }
-    }
-    let joined = parts.join("/");
-    if joined.is_empty() || joined.len() > MOST_PATH_BYTES {
-        return Err(outside());
-    }
-    Ok(joined)
 }

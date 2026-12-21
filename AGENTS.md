@@ -211,4 +211,7 @@ By the owner unless marked otherwise.
 - The reviewer, pending the owner: the lints `redundant_pub_crate` (contradicts `unreachable_pub`),
   `significant_drop_tightening` (proposes changes that do not compile or release a lock too early) and
   `unused_result_ok` (`.ok();` is allowed only where `xtask/src/allowed.rs` lists the place) are off.
+- The reviewer, pending the owner (2026-12-22): a cell in Excel's machine-dependent date formats (the built-in
+  formats 14 and 22) is written year-month-day, since what Excel shows there depends on the machine; a number
+  format the reader cannot follow shows the plain value instead of refusing the workbook.
 - Not checked: macOS.

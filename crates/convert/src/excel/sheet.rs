@@ -1,355 +1,192 @@
-mod refs;
-
 use std::io::Read;
 
-use self::refs::{parse_spot, positive};
-use super::MOST_CELL_BYTES;
-use super::date::Epoch;
-use super::format;
-use super::grid::{MergedRange, SheetData, Spot};
-use super::styles::Styles;
+use sift_core::num::wide;
+use sift_core::place::Place;
+use sift_core::text::Kind;
+use sift_proto::block::MOST_BLOCK_BYTES;
+
+use super::bundle::{Bundle, Datum, Shown};
+use super::cell::{Address, Book, shown};
+use super::columns::Hidden;
+use super::merges::{Cover, Merges};
+use super::reference::{LAST_COLUMN, LAST_ROW, Spot, row, spot};
+use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
-use crate::office::{Skip, flagged};
-use crate::xml::{Event, Events, XmlElement};
+use crate::office::package::{OfficeFile, PartEvents};
+use crate::office::xml::{Events, Namespace, Tag};
 
-const MOST_CELLS: usize = 1 << 16;
-const MOST_MERGES: usize = 1 << 12;
-const MOST_MERGED_ROWS: usize = 1 << 12;
-const MOST_MERGED_COLUMNS: usize = 1 << 10;
-
-#[derive(Clone, Copy)]
-enum CellShape {
-    Number,
-    Shared,
-    Inline,
-    Text,
-    Boolean,
-    Error,
-    Date,
+#[derive(Default)]
+struct Covering {
+    hidden: Hidden,
+    merges: Merges,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SpotKind {
-    None,
-    Value,
-    Text,
+struct Stream<'s> {
+    name: &'s str,
+    book: &'s Book<'s>,
+    hidden: &'s Hidden,
+    merges: &'s Merges,
+    cover: Cover<'s>,
+    bundle: Bundle,
+    blocks: &'s mut Blocks,
+    last: u32,
 }
 
-struct CellDraft {
-    spot: Spot,
-    shape: CellShape,
-    style: usize,
-    value: String,
-    inline: String,
-}
-
-struct SheetScan<'a> {
-    data: SheetData,
-    shared: &'a [String],
-    styles: &'a Styles,
-    epoch: Epoch,
-    cells: usize,
-    merges: usize,
-    row: usize,
-    column: usize,
-    draft: Option<CellDraft>,
-    spot: SpotKind,
-    skip: Skip,
-}
-
-impl<'a> SheetScan<'a> {
-    const fn new(shared: &'a [String], styles: &'a Styles, epoch: Epoch) -> Self {
-        Self {
-            data: SheetData::new(),
-            shared,
-            styles,
-            epoch,
-            cells: 0,
-            merges: 0,
-            row: 0,
-            column: 0,
-            draft: None,
-            spot: SpotKind::None,
-            skip: Skip::new(),
+pub(super) fn read(
+    package: &mut OfficeFile<'_>,
+    part: &str,
+    name: &str,
+    book: &Book<'_>,
+    blocks: &mut Blocks,
+) -> Result<(), ConvertFault> {
+    let outline = outline(package, part, name)?;
+    let mut events = worksheet(package, part, name)?;
+    let mut stream = Stream {
+        name,
+        book,
+        hidden: &outline.hidden,
+        merges: &outline.merges,
+        cover: outline.merges.cover(),
+        bundle: Bundle::default(),
+        blocks,
+        last: 0,
+    };
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::Sheet, "sheetData") {
+            stream.read_rows(&mut events)?;
+        } else {
+            events.skip()?;
         }
     }
+    stream.finish()
 }
 
-pub(crate) fn read<R: Read>(
-    input: R,
-    shared: &[String],
-    styles: &Styles,
-    epoch: Epoch,
-) -> Result<SheetData, ConvertFault> {
-    let mut events = Events::new(input);
-    let mut scan = SheetScan::new(shared, styles, epoch);
-    while let Some(event) = events.next()? {
-        step(&mut scan, event)?;
+fn worksheet<'p, 'a>(
+    package: &'p mut OfficeFile<'a>,
+    part: &str,
+    name: &str,
+) -> Result<PartEvents<'p, 'a>, ConvertFault> {
+    let mut events = package.part(part)?;
+    if events.root()?.is(Namespace::Sheet, "worksheet") {
+        return Ok(events);
     }
-    Ok(scan.data)
+    Err(ConvertFault::Refused(format!("the workbook's sheet `{name}` is not a worksheet")))
 }
 
-fn step(scan: &mut SheetScan<'_>, event: Event) -> Result<(), ConvertFault> {
-    match event {
-        Event::Start(element) => open(scan, &element)?,
-        Event::Empty(element) => empty(scan, &element)?,
-        Event::End(name) => close(scan, &name)?,
-        Event::Text(content) => keep_text(scan, &content),
-    }
-    Ok(())
-}
-
-fn keep_text(scan: &mut SheetScan<'_>, content: &str) {
-    if scan.skip.active() {
-        return;
-    }
-    if scan.spot == SpotKind::Value
-        && let Some(draft) = scan.draft.as_mut()
-    {
-        draft.value.push_str(content);
-    }
-    if scan.spot == SpotKind::Text
-        && let Some(draft) = scan.draft.as_mut()
-    {
-        draft.inline.push_str(content);
-    }
-}
-
-fn open(scan: &mut SheetScan<'_>, element: &XmlElement) -> Result<(), ConvertFault> {
-    if scan.skip.open()? {
-        return Ok(());
-    }
-    match element.name() {
-        "row" => begin_row(scan, element)?,
-        "c" => begin_cell(scan, element)?,
-        "v" => scan.spot = SpotKind::Value,
-        "t" => scan.spot = SpotKind::Text,
-        "rPh" => scan.skip.begin(),
-        _ => leaf(scan, element)?,
-    }
-    Ok(())
-}
-
-fn empty(scan: &mut SheetScan<'_>, element: &XmlElement) -> Result<(), ConvertFault> {
-    if scan.skip.active() {
-        return Ok(());
-    }
-    match element.name() {
-        "c" => {
-            begin_cell(scan, element)?;
-            finish_cell(scan)?;
+fn outline(package: &mut OfficeFile<'_>, part: &str, name: &str) -> Result<Covering, ConvertFault> {
+    let mut events = worksheet(package, part, name)?;
+    let mut outline = Covering::default();
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::Sheet, "cols") {
+            outline.hidden.read(&mut events)?;
+        } else if child.is(Namespace::Sheet, "mergeCells") {
+            outline.merges.read(&mut events, name)?;
+        } else {
+            events.skip()?;
         }
-        "row" => begin_row(scan, element)?,
-        _ => leaf(scan, element)?,
     }
-    Ok(())
+    outline.hidden.settle();
+    outline.merges.settle(name)?;
+    Ok(outline)
 }
 
-fn leaf(scan: &mut SheetScan<'_>, element: &XmlElement) -> Result<(), ConvertFault> {
-    match element.name() {
-        "col" => column(scan, element),
-        "mergeCell" => merge(scan, element),
-        _ => Ok(()),
-    }
-}
-
-fn close(scan: &mut SheetScan<'_>, name: &str) -> Result<(), ConvertFault> {
-    if scan.skip.close() {
-        return Ok(());
-    }
-    match name {
-        "c" => finish_cell(scan)?,
-        "v" if scan.spot == SpotKind::Value => scan.spot = SpotKind::None,
-        "t" if scan.spot == SpotKind::Text => scan.spot = SpotKind::None,
-        _ => {}
-    }
-    Ok(())
-}
-
-fn begin_row(scan: &mut SheetScan<'_>, element: &XmlElement) -> Result<(), ConvertFault> {
-    let number = match element.attribute("r") {
-        Some(text) => positive(text, "a row")?,
-        None => scan.row.saturating_add(1).max(1),
-    };
-    scan.row = number;
-    scan.column = 0;
-    if flagged(element.attribute("hidden")) {
-        scan.data.hide_row(number);
-    }
-    Ok(())
-}
-
-fn begin_cell(scan: &mut SheetScan<'_>, element: &XmlElement) -> Result<(), ConvertFault> {
-    let shape = shape(element.attribute("t"));
-    let style = element.attribute("s").map_or(0, |text| text.trim().parse::<usize>().unwrap_or(0));
-    let spot = if let Some(text) = element.attribute("r") {
-        parse_spot(text)?
-    } else {
-        scan.column = scan.column.saturating_add(1);
-        let row = if scan.row == 0 { 1 } else { scan.row };
-        Spot { row, column: scan.column }
-    };
-    scan.column = spot.column;
-    scan.cells = scan.cells.checked_add(1).ok_or_else(too_many_cells)?;
-    if scan.cells > MOST_CELLS {
-        return Err(too_many_cells());
-    }
-    scan.draft = Some(CellDraft { spot, shape, style, value: String::new(), inline: String::new() });
-    scan.spot = SpotKind::None;
-    Ok(())
-}
-
-fn finish_cell(scan: &mut SheetScan<'_>) -> Result<(), ConvertFault> {
-    let Some(draft) = scan.draft.take() else { return Ok(()) };
-    let text = cell_text(&draft, scan.shared, scan.styles, scan.epoch)?;
-    if let Some(text) = text {
-        scan.data.add_cell(draft.spot, text);
-    }
-    scan.spot = SpotKind::None;
-    Ok(())
-}
-
-fn shape(value: Option<&str>) -> CellShape {
-    match value.unwrap_or("n") {
-        "s" => CellShape::Shared,
-        "inlineStr" => CellShape::Inline,
-        "str" => CellShape::Text,
-        "b" => CellShape::Boolean,
-        "e" => CellShape::Error,
-        "d" => CellShape::Date,
-        _ => CellShape::Number,
-    }
-}
-
-fn cell_text(
-    draft: &CellDraft,
-    shared: &[String],
-    styles: &Styles,
-    epoch: Epoch,
-) -> Result<Option<String>, ConvertFault> {
-    let text = match draft.shape {
-        CellShape::Number => number_text(draft, styles, epoch)?,
-        CellShape::Shared => shared_text(draft, shared)?,
-        CellShape::Inline => draft.inline.clone(),
-        CellShape::Text | CellShape::Error | CellShape::Date => draft.value.clone(),
-        CellShape::Boolean => boolean_text(draft)?,
-    };
-    if text.len() > MOST_CELL_BYTES {
-        return Err(cell_size());
-    }
-    if text.trim().is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(text))
-}
-
-fn number_text(draft: &CellDraft, styles: &Styles, epoch: Epoch) -> Result<String, ConvertFault> {
-    let text = draft.value.trim();
-    if text.is_empty() {
-        return Ok(String::new());
-    }
-    let number = match text.parse::<f64>() {
-        Ok(number) => number,
-        Err(error) => {
-            return Err(ConvertFault::Refused(format!(
-                "a number cell holds `{text}`, which the converter cannot read: {error}"
-            )));
+impl Stream<'_> {
+    fn read_rows<R: Read>(&mut self, events: &mut Events<R>) -> Result<(), ConvertFault> {
+        while let Some(child) = events.child()? {
+            if child.is(Namespace::Sheet, "row") {
+                self.read_row(events, &child)?;
+            } else {
+                events.skip()?;
+            }
         }
-    };
-    if !number.is_finite() {
-        return Err(ConvertFault::Refused(format!("a number cell holds `{text}`, which the converter cannot read")));
+        Ok(())
     }
-    Ok(format::shown(styles.code(draft.style), number, epoch))
-}
 
-fn shared_text(draft: &CellDraft, shared: &[String]) -> Result<String, ConvertFault> {
-    let text = draft.value.trim();
-    if text.is_empty() {
-        return Ok(String::new());
-    }
-    let index = match text.parse::<usize>() {
-        Ok(index) => index,
-        Err(error) => {
-            return Err(ConvertFault::Refused(format!(
-                "a cell names shared text `{text}`, which the converter cannot read: {error}"
-            )));
+    fn read_row<R: Read>(&mut self, events: &mut Events<R>, element: &Tag) -> Result<(), ConvertFault> {
+        let number = self.number(element)?;
+        if element.flagged(Namespace::Unbound, "hidden") {
+            self.cover.pass(number, self.hidden);
+            return events.skip();
         }
-    };
-    let Some(held) = shared.get(index) else {
-        return Err(ConvertFault::Refused(format!(
-            "a cell names shared text `{text}`, which the workbook does not hold"
-        )));
-    };
-    Ok(held.clone())
-}
+        self.cover.enter(number, self.hidden);
+        let values = self.read_cells(events, number)?;
+        if values.is_empty() {
+            return Ok(());
+        }
+        let tables = self.bundle.add(Shown { row: number, values }, self.merges)?;
+        self.publish(&tables)
+    }
 
-fn boolean_text(draft: &CellDraft) -> Result<String, ConvertFault> {
-    let lowered = draft.value.trim().to_ascii_lowercase();
-    match lowered.as_str() {
-        "1" | "true" => Ok("TRUE".to_owned()),
-        "0" | "false" => Ok("FALSE".to_owned()),
-        _ => Err(ConvertFault::Refused(format!(
-            "a boolean cell holds `{}`, which the converter cannot read",
-            draft.value.trim()
-        ))),
+    fn number(&mut self, element: &Tag) -> Result<u32, ConvertFault> {
+        let refused = |reason: String| ConvertFault::Refused(format!("the sheet `{}` {reason}", self.name));
+        let number = match element.attribute(Namespace::Unbound, "r") {
+            Some(written) => row(written)
+                .ok_or_else(|| refused(format!("names the row `{written}`, which the converter cannot read")))?,
+            None => self
+                .last
+                .checked_add(1)
+                .filter(|next| *next <= LAST_ROW)
+                .ok_or_else(|| refused(format!("holds more than {LAST_ROW} rows")))?,
+        };
+        if number <= self.last {
+            return Err(refused(format!("lists row {number} after row {}", self.last)));
+        }
+        self.last = number;
+        Ok(number)
+    }
+
+    fn read_cells<R: Read>(&self, events: &mut Events<R>, number: u32) -> Result<Vec<Datum>, ConvertFault> {
+        let mut values = Vec::new();
+        let mut column = 0_u32;
+        let mut bytes = 0_usize;
+        while let Some(child) = events.child()? {
+            if !child.is(Namespace::Sheet, "c") {
+                events.skip()?;
+                continue;
+            }
+            let found = position(&child, self.name, number, column)?;
+            column = found.column;
+            if self.hidden.holds(found.column) || self.cover.covered(found) {
+                events.skip()?;
+                continue;
+            }
+            let Some(text) = shown(events, &child, self.book, &Address { sheet: self.name, spot: found })? else {
+                continue;
+            };
+            bytes = bytes.saturating_add(text.len());
+            if wide(bytes) > MOST_BLOCK_BYTES {
+                return Err(ConvertFault::Refused(format!(
+                    "row {number} of sheet `{}` holds more text than one block of the converter carries",
+                    self.name
+                )));
+            }
+            values.push(Datum { column: found.column, text });
+        }
+        Ok(values)
+    }
+
+    fn publish(&mut self, tables: &[String]) -> Result<(), ConvertFault> {
+        let place = || Place::Sheet(self.name.to_owned());
+        tables.iter().try_for_each(|table| self.blocks.push(Kind::Table, table, place()).map(drop))
+    }
+
+    fn finish(mut self) -> Result<(), ConvertFault> {
+        let tables = std::mem::take(&mut self.bundle).finish(self.merges)?;
+        self.publish(&tables)
     }
 }
 
-fn cell_size() -> ConvertFault {
-    ConvertFault::Refused(format!("a cell holds more than {MOST_CELL_BYTES} bytes"))
-}
-
-fn too_many_cells() -> ConvertFault {
-    ConvertFault::Refused(format!("a sheet holds more than {MOST_CELLS} cells"))
-}
-
-fn column(scan: &mut SheetScan<'_>, element: &XmlElement) -> Result<(), ConvertFault> {
-    if !flagged(element.attribute("hidden")) {
-        return Ok(());
-    }
-    let first = column_bound(element, "min")?;
-    let last = column_bound(element, "max")?;
-    if first > last {
-        return Err(bad_column());
-    }
-    scan.data.hide_column(first, last);
-    Ok(())
-}
-
-fn column_bound(element: &XmlElement, name: &str) -> Result<usize, ConvertFault> {
-    let Some(text) = element.attribute(name) else {
-        return Err(bad_column());
+fn position(element: &Tag, sheet: &str, number: u32, column: u32) -> Result<Spot, ConvertFault> {
+    let refused = |reason: String| ConvertFault::Refused(format!("the sheet `{sheet}` {reason}"));
+    let Some(written) = element.attribute(Namespace::Unbound, "r") else {
+        let next = column.checked_add(1).filter(|next| *next <= LAST_COLUMN);
+        let next = next.ok_or_else(|| refused(format!("holds more than {LAST_COLUMN} cells in row {number}")))?;
+        return Ok(Spot { row: number, column: next });
     };
-    positive(text, "a column")
-        .map_err(|error| ConvertFault::Refused(format!("a hidden column range cannot be read: {error}")))
-}
-
-fn bad_column() -> ConvertFault {
-    ConvertFault::Refused("a hidden column range cannot be read".to_owned())
-}
-
-fn merge(scan: &mut SheetScan<'_>, element: &XmlElement) -> Result<(), ConvertFault> {
-    let Some(reference) = element.attribute("ref").filter(|text| !text.trim().is_empty()) else {
-        return Err(ConvertFault::Refused("a merged range has no reference".to_owned()));
-    };
-    let Some((first, last)) = reference.split_once(':') else {
-        return Err(ConvertFault::Refused(format!("a merged range `{reference}` is not a range")));
-    };
-    let start = parse_spot(first)?;
-    let end = parse_spot(last)?;
-    let normalized = MergedRange {
-        first: Spot { row: start.row.min(end.row), column: start.column.min(end.column) },
-        last: Spot { row: start.row.max(end.row), column: start.column.max(end.column) },
-    };
-    let rows = normalized.last.row.saturating_sub(normalized.first.row).saturating_add(1);
-    let columns = normalized.last.column.saturating_sub(normalized.first.column).saturating_add(1);
-    if rows > MOST_MERGED_ROWS || columns > MOST_MERGED_COLUMNS {
-        return Err(ConvertFault::Refused("a merged range is larger than the converter reads".to_owned()));
+    let unreadable = || refused(format!("names the cell `{written}` in row {number}, which the converter cannot read"));
+    let found = spot(written).filter(|found| found.row == number).ok_or_else(unreadable)?;
+    if found.column <= column {
+        return Err(refused(format!("lists the cell {found} after another cell of its row to its right")));
     }
-    if scan.merges >= MOST_MERGES {
-        return Err(ConvertFault::Refused(format!("a sheet holds more than {MOST_MERGES} merged ranges")));
-    }
-    scan.merges = scan.merges.saturating_add(1);
-    scan.data.add_merge(normalized.first, normalized.last);
-    Ok(())
+    Ok(found)
 }

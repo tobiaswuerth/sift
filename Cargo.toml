@@ -151,3 +151,24 @@ significant_drop_tightening = "allow"
 codegen-units = 1
 lto = "fat"
 strip = "symbols"
+
+[profile.dev.package.quick-xml]
+opt-level = 3
+
+[profile.dev.package.zip]
+opt-level = 3
+
+[profile.dev.package.flate2]
+opt-level = 3
+
+[profile.dev.package.zlib-rs]
+opt-level = 3
+
+[profile.dev.package.simd-adler32]
+opt-level = 3
+
+[profile.dev.package.memchr]
+opt-level = 3
+
+[profile.dev.package.crc32fast]
+opt-level = 3

@@ -1,12 +1,6 @@
-use sift_core::place::Place;
 use sift_core::text::Kind;
-use sift_proto::block::Piece;
 
-use crate::office::{Files, Tested, convert, document, word};
-
-fn at(page: u32, kind: Kind, text: &str) -> Piece {
-    Piece { kind, text: text.to_owned(), place: Some(Place::Page(page)), marked: false }
-}
+use crate::office::{Docx, Files, Tested, convert, placed, rooted, styled, word};
 
 #[test]
 fn office_kinds_read_under_their_extensions() {
@@ -26,12 +20,12 @@ fn word_headings_paragraphs_and_lists_become_placed_blocks() -> Tested<()> {
         "<w:r><w:t>Collect lanterns</w:t></w:r></w:p>",
         "<w:p><w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr><w:r><w:t>Second heading</w:t></w:r></w:p>",
     );
-    let blocks = convert("plan.docx", word(body)?)?;
+    let blocks = convert("plan.docx", styled(body)?)?;
     let expected = vec![
-        at(1, Kind::Heading(1), "Harbor plan"),
-        at(1, Kind::Paragraph, "First paragraph."),
-        at(1, Kind::Item, "Collect lanterns"),
-        at(1, Kind::Heading(2), "Second heading"),
+        placed(1, Kind::Heading(1), "Harbor plan"),
+        placed(1, Kind::Paragraph, "First paragraph."),
+        placed(1, Kind::Item, "Collect lanterns"),
+        placed(1, Kind::Heading(2), "Second heading"),
     ];
     assert_eq!(blocks, expected);
     Ok(())
@@ -41,18 +35,19 @@ fn word_headings_paragraphs_and_lists_become_placed_blocks() -> Tested<()> {
 fn word_page_breaks_place_blocks_on_their_page() -> Tested<()> {
     let body = concat!(
         "<w:p><w:r><w:t>Page one</w:t></w:r></w:p>",
-        "<w:p><w:r><w:t>Split</w:t><w:br w:type=\"page\"/><w:t>continued</w:t></w:r></w:p>",
+        "<w:p><w:r><w:t>Split</w:t><w:br w:type=\"page\"/></w:r>",
+        "<w:r><w:lastRenderedPageBreak/><w:t>continued</w:t></w:r></w:p>",
         "<w:p><w:r><w:t>Rendered</w:t><w:lastRenderedPageBreak/><w:t>later</w:t></w:r></w:p>",
         "<w:p><w:r><w:t>Closing</w:t></w:r></w:p>",
     );
     let blocks = convert("plan.docx", word(body)?)?;
     let expected = vec![
-        at(1, Kind::Paragraph, "Page one"),
-        at(1, Kind::Paragraph, "Split"),
-        at(2, Kind::Paragraph, "continued"),
-        at(2, Kind::Paragraph, "Rendered"),
-        at(3, Kind::Paragraph, "later"),
-        at(3, Kind::Paragraph, "Closing"),
+        placed(1, Kind::Paragraph, "Page one"),
+        placed(1, Kind::Paragraph, "Split"),
+        placed(2, Kind::Paragraph, "continued"),
+        placed(2, Kind::Paragraph, "Rendered"),
+        placed(3, Kind::Paragraph, "later"),
+        placed(3, Kind::Paragraph, "Closing"),
     ];
     assert_eq!(blocks, expected);
     Ok(())
@@ -70,7 +65,7 @@ fn word_tables_become_markdown() -> Tested<()> {
     );
     let blocks = convert("plan.docx", word(body)?)?;
     let table = "| Name | Count |\n| --- | --- |\n| Lanterns | 4 |";
-    assert_eq!(blocks, vec![at(1, Kind::Table, table)]);
+    assert_eq!(blocks, vec![placed(1, Kind::Table, table)]);
     Ok(())
 }
 
@@ -94,7 +89,7 @@ fn word_merged_table_cells_become_html() -> Tested<()> {
         "<tr><td>West</td><td>East</td></tr>\n",
         "</table>"
     );
-    assert_eq!(blocks, vec![at(1, Kind::Table, html)]);
+    assert_eq!(blocks, vec![placed(1, Kind::Table, html)]);
     Ok(())
 }
 
@@ -106,7 +101,7 @@ fn word_tracked_deletions_hidden_text_and_comments_are_left_out() -> Tested<()> 
         "<w:r><w:t>words</w:t></w:r></w:p>",
         "<w:p><w:r><w:t xml:space=\"preserve\">Kept </w:t></w:r>",
         "<w:del w:id=\"1\" w:author=\"A\"><w:r><w:delText>old</w:delText></w:r></w:del>",
-        "<w:r><w:t>text</w:t></w:r></w:p>",
+        "<w:ins w:id=\"3\" w:author=\"A\"><w:r><w:t>text</w:t></w:r></w:ins></w:p>",
         "<w:p><w:commentRangeStart w:id=\"2\"/><w:r><w:t>Reviewed</w:t></w:r>",
         "<w:commentRangeEnd w:id=\"2\"/><w:r><w:commentReference w:id=\"2\"/></w:r></w:p>",
     );
@@ -114,12 +109,12 @@ fn word_tracked_deletions_hidden_text_and_comments_are_left_out() -> Tested<()> 
         "<w:comments xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
         "<w:comment w:id=\"2\"><w:p><w:r><w:t>Secret comment</w:t></w:r></w:p></w:comment></w:comments>",
     );
-    let bytes = Files::new().with("word/document.xml", &document(body)).with("word/comments.xml", comments).zipped()?;
+    let bytes = Docx::new(body).linked("comments", "comments.xml", comments).zipped()?;
     let blocks = convert("plan.docx", bytes)?;
     let expected = vec![
-        at(1, Kind::Paragraph, "Visible words"),
-        at(1, Kind::Paragraph, "Kept text"),
-        at(1, Kind::Paragraph, "Reviewed"),
+        placed(1, Kind::Paragraph, "Visible words"),
+        placed(1, Kind::Paragraph, "Kept text"),
+        placed(1, Kind::Paragraph, "Reviewed"),
     ];
     assert_eq!(blocks, expected);
     Ok(())
@@ -128,11 +123,11 @@ fn word_tracked_deletions_hidden_text_and_comments_are_left_out() -> Tested<()> 
 #[test]
 fn word_pictures_are_named_by_their_alternative_text() -> Tested<()> {
     let body = concat!(
-        "<w:p><w:r><w:drawing><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"A harbor chart\"/>",
-        "</w:drawing></w:r></w:p>",
+        "<w:p><w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"A harbor chart\"/>",
+        "</wp:inline></w:drawing></w:r></w:p>",
     );
     let blocks = convert("plan.docx", word(body)?)?;
-    assert_eq!(blocks, vec![at(1, Kind::Paragraph, "A harbor chart")]);
+    assert_eq!(blocks, vec![placed(1, Kind::Paragraph, "A harbor chart")]);
     Ok(())
 }
 
@@ -140,14 +135,26 @@ fn word_pictures_are_named_by_their_alternative_text() -> Tested<()> {
 fn word_predefined_entities_are_resolved() -> Tested<()> {
     let body = "<w:p><w:r><w:t>Harbor &amp; lanterns &lt;4&gt;</w:t></w:r></w:p>";
     let blocks = convert("plan.docx", word(body)?)?;
-    assert_eq!(blocks, vec![at(1, Kind::Paragraph, "Harbor & lanterns <4>")]);
+    assert_eq!(blocks, vec![placed(1, Kind::Paragraph, "Harbor & lanterns <4>")]);
     Ok(())
 }
 
 #[test]
 fn word_file_without_a_document_part_is_refused() -> Tested<()> {
-    let bytes = Files::new().with("word/other.xml", "<w:document/>").zipped()?;
+    let bytes = Files::new()
+        .with("_rels/.rels", &rooted("word/document.xml"))
+        .with("word/other.xml", "<w:document/>")
+        .zipped()?;
     let refusal = convert("plan.docx", bytes).err().ok_or("a refusal")?;
     assert!(refusal.to_string().contains("word/document.xml"), "{refusal}");
+    Ok(())
+}
+
+#[test]
+fn word_document_without_a_body_gives_no_blocks() -> Tested<()> {
+    let main = "<?xml version=\"1.0\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\
+                <w:background w:color=\"FFFFFF\"/></w:document>";
+    let bytes = Docx::at("word/document.xml", main).zipped()?;
+    assert_eq!(convert("plan.docx", bytes)?, Vec::new());
     Ok(())
 }

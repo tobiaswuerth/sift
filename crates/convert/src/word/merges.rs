@@ -1,0 +1,125 @@
+use std::collections::BTreeMap;
+use std::iter;
+
+use sift_core::num::thin;
+
+use crate::table::Cell;
+
+use super::items::{Attachment, Item, WordRow, WordTable};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Vertical {
+    Alone,
+    Restart,
+    Continue,
+}
+
+pub(super) struct Square {
+    pub(super) cell: Cell,
+    pub(super) vertical: Vertical,
+}
+
+impl Square {
+    pub(super) const fn new() -> Self {
+        Self { cell: Cell { text: String::new(), wide: 1, tall: 1 }, vertical: Vertical::Alone }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct RowDraft {
+    squares: Vec<Square>,
+    turns: u32,
+    attachments: Vec<Attachment>,
+    deleted: bool,
+}
+
+impl RowDraft {
+    pub(super) fn add(&mut self, mut square: Square, items: Vec<Item>) {
+        let mut texts = Vec::new();
+        for item in items {
+            self.absorb(item, &mut texts);
+        }
+        square.cell.text = texts.join(" ");
+        self.squares.push(square);
+    }
+
+    pub(super) const fn delete(&mut self) {
+        self.deleted = true;
+    }
+
+    fn absorb(&mut self, item: Item, texts: &mut Vec<String>) {
+        match item {
+            Item::Paragraph(paragraph) => {
+                self.turns = self.turns.saturating_add(thin(paragraph.parts.len()));
+                texts.extend(paragraph.parts.into_iter().chain(iter::once(paragraph.text)));
+                self.attachments.extend(paragraph.attachments);
+            }
+            Item::Table(table) => {
+                for row in table.rows {
+                    self.turns = self.turns.saturating_add(row.turns);
+                    texts.extend(row.cells.into_iter().map(|cell| cell.text));
+                    self.attachments.extend(row.attachments);
+                }
+            }
+        }
+    }
+}
+
+struct Anchor {
+    row: usize,
+    cell: usize,
+}
+
+#[derive(Default)]
+pub(super) struct TableDraft {
+    anchors: BTreeMap<usize, Anchor>,
+    rows: Vec<WordRow>,
+}
+
+impl TableDraft {
+    pub(super) fn push(&mut self, draft: RowDraft) {
+        if draft.deleted {
+            return;
+        }
+        let mut column = 0_usize;
+        let mut cells = Vec::new();
+        for square in draft.squares {
+            let end = column.saturating_add(square.cell.wide);
+            self.settle(square, column, &mut cells);
+            column = end;
+        }
+        self.rows.push(WordRow { cells, turns: draft.turns, attachments: draft.attachments });
+    }
+
+    pub(super) fn finish(mut self) -> WordTable {
+        if self.rows.iter().flat_map(|row| &row.cells).all(|cell| cell.text.trim().is_empty()) {
+            self.rows.iter_mut().for_each(|row| row.cells.clear());
+        }
+        WordTable { rows: self.rows }
+    }
+
+    fn settle(&mut self, square: Square, column: usize, cells: &mut Vec<Cell>) {
+        if square.vertical == Vertical::Continue {
+            self.lengthen(column);
+            return;
+        }
+        self.release(column, column.saturating_add(square.cell.wide));
+        if square.vertical == Vertical::Restart {
+            self.anchors.insert(column, Anchor { row: self.rows.len(), cell: cells.len() });
+        }
+        cells.push(square.cell);
+    }
+
+    fn lengthen(&mut self, column: usize) {
+        let Some(anchor) = self.anchors.get(&column) else { return };
+        let Some(cell) = self.rows.get_mut(anchor.row).and_then(|row| row.cells.get_mut(anchor.cell)) else { return };
+        cell.tall = cell.tall.saturating_add(1);
+    }
+
+    fn release(&mut self, from: usize, to: usize) {
+        let covered: Vec<usize> = self.anchors.range(from..to).map(|(column, _)| *column).collect();
+        for column in covered {
+            self.anchors.remove(&column);
+        }
+    }
+}

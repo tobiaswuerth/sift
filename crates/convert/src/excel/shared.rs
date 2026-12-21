@@ -1,101 +1,58 @@
-use super::MOST_CELL_BYTES;
-use crate::archive::Archive;
+use std::mem::size_of;
+
+use super::rich::{MOST_CELL_BYTES, rich};
 use crate::fault::ConvertFault;
-use crate::office::Skip;
-use crate::xml::{Event, Events, XmlElement};
+use crate::office::package::OfficeFile;
+use crate::office::xml::Namespace;
 
-const SHARED_STRINGS: &str = "xl/sharedStrings.xml";
-const MOST_SHARED_STRINGS: usize = 1 << 16;
+const MOST_SHARED_BYTES: usize = 64 << 20;
 
-struct SharedScan {
-    strings: Vec<String>,
-    current: Option<String>,
-    spot: bool,
-    skip: Skip,
+#[derive(Default)]
+pub(super) struct Strings {
+    text: String,
+    ends: Vec<usize>,
 }
 
-impl SharedScan {
-    const fn new() -> Self {
-        Self { strings: Vec::new(), current: None, spot: false, skip: Skip::new() }
+impl Strings {
+    pub(super) fn get(&self, index: usize) -> Option<&str> {
+        let end = *self.ends.get(index)?;
+        let start = match index.checked_sub(1) {
+            Some(before) => *self.ends.get(before)?,
+            None => 0,
+        };
+        self.text.get(start..end)
+    }
+
+    fn add(&mut self, text: &str) -> Result<(), ConvertFault> {
+        let spent = self
+            .text
+            .len()
+            .saturating_add(text.len())
+            .saturating_add(self.ends.len().saturating_mul(size_of::<usize>()));
+        if spent > MOST_SHARED_BYTES {
+            return Err(ConvertFault::Refused(format!(
+                "the workbook's shared strings hold more than {} MiB, more than the converter reads",
+                MOST_SHARED_BYTES >> 20
+            )));
+        }
+        self.text.push_str(text);
+        self.ends.push(self.text.len());
+        Ok(())
     }
 }
 
-pub(crate) fn read(archive: &mut Archive<'_>) -> Result<Vec<String>, ConvertFault> {
-    let Some(entry) = archive.entry(SHARED_STRINGS)? else {
-        return Ok(Vec::new());
-    };
-    let mut events = Events::new(entry);
-    let mut scan = SharedScan::new();
-    while let Some(event) = events.next()? {
-        step(&mut scan, event)?;
-    }
-    Ok(scan.strings)
-}
-
-fn step(scan: &mut SharedScan, event: Event) -> Result<(), ConvertFault> {
-    match event {
-        Event::Start(element) => open(scan, &element)?,
-        Event::Empty(element) => empty(scan, &element)?,
-        Event::End(name) => close(scan, &name)?,
-        Event::Text(text) => {
-            if let Some(current) = scan.current.as_mut()
-                && scan.spot
-                && !scan.skip.active()
-            {
-                current.push_str(&text);
-            }
+pub(super) fn read(package: &mut OfficeFile<'_>, part: Option<&str>) -> Result<Strings, ConvertFault> {
+    let mut strings = Strings::default();
+    let Some(part) = part else { return Ok(strings) };
+    let mut events = package.part(part)?;
+    events.root()?;
+    let long = || ConvertFault::Refused(format!("a shared string holds more than {MOST_CELL_BYTES} bytes"));
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::Sheet, "si") {
+            strings.add(&rich(&mut events, &long)?)?;
+        } else {
+            events.skip()?;
         }
     }
-    Ok(())
-}
-
-fn open(scan: &mut SharedScan, element: &XmlElement) -> Result<(), ConvertFault> {
-    if scan.skip.open()? {
-        return Ok(());
-    }
-    match element.name() {
-        "si" => scan.current = Some(String::new()),
-        "rPh" => scan.skip.begin(),
-        "t" => scan.spot = true,
-        _ => {}
-    }
-    Ok(())
-}
-
-fn empty(scan: &mut SharedScan, element: &XmlElement) -> Result<(), ConvertFault> {
-    if scan.skip.active() {
-        return Ok(());
-    }
-    if element.name() == "si" {
-        push(scan, String::new())?;
-    }
-    Ok(())
-}
-
-fn close(scan: &mut SharedScan, name: &str) -> Result<(), ConvertFault> {
-    if scan.skip.close() {
-        return Ok(());
-    }
-    match name {
-        "si" => {
-            let text = scan.current.take().unwrap_or_default();
-            push(scan, text)?;
-        }
-        "t" => scan.spot = false,
-        _ => {}
-    }
-    Ok(())
-}
-
-fn push(scan: &mut SharedScan, text: String) -> Result<(), ConvertFault> {
-    if scan.strings.len() >= MOST_SHARED_STRINGS {
-        return Err(ConvertFault::Refused(format!(
-            "the workbook holds more than {MOST_SHARED_STRINGS} shared strings"
-        )));
-    }
-    if text.len() > MOST_CELL_BYTES {
-        return Err(ConvertFault::Refused(format!("a shared string holds more than {MOST_CELL_BYTES} bytes")));
-    }
-    scan.strings.push(text);
-    Ok(())
+    Ok(strings)
 }

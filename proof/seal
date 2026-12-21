@@ -1,8 +1,8 @@
 beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
 61b60356c55908d7f9d08d44481b7351 .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
-84fffa71d31d9f6a10c44b58f8738de3 AGENTS.md
-f1e931ec321717f7f128a4c604778aa8 Cargo.toml
+374b6d2d6ffe447577bbfbe716e378e3 AGENTS.md
+d0e2db063be586cb68b3c7abddb671c4 Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 674ca6a1d5d8fd7813d4f97671f0a85c deny.toml
 951047896907ab2c27b48da4417205b9 hooks/commit-msg
@@ -13,11 +13,11 @@ d0eb16892f9671d5bde3726597bd4187 supply-chain/audits.toml
 9e9ce95e675f59f3175ff66e6456d485 supply-chain/config.toml
 78e330928b1d3586b1b545860007dfe7 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
-b51cb5b769f140cde0984f58fe16b7a5 xtask/src/allowed.rs
+5948a80abe1f09582864178db3e1b4a2 xtask/src/allowed.rs
 ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
 d715d25a19a2864a6b3cd0778cb66314 xtask/src/approved.rs
 8cc8263ee476b5a3320faba30179090e xtask/src/audits.rs
-57bdce43d8e56c931870efc8956fd7cd xtask/src/bans.rs
+2caf26fbd865102a912c683d35fa6a5e xtask/src/bans.rs
 c30363b5d6163920a38f2e0fab757e3d xtask/src/bounds.rs
 2b101cdd162d4f0b6fb2ce46de9c899a xtask/src/commands.rs
 bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
