@@ -91,6 +91,29 @@ fn a_modernbert_config_with_layer_types_marks_the_sliding_layers() -> Tested {
 }
 
 #[test]
+fn rope_parameters_give_the_theta_of_each_attention_kind() -> Tested {
+    let body = format!(
+        "{BASE}, \"layer_types\": [\"full_attention\", \"sliding_attention\", \"full_attention\"], \
+         \"local_attention\": 128, \"rope_parameters\": {{\"full_attention\": {{\"rope_theta\": 160000, \
+         \"rope_type\": \"default\"}}, \"sliding_attention\": {{\"rope_theta\": 20000, \"rope_type\": \"default\"}}}}"
+    );
+    let shape = with(&body, &[])?.shape;
+    assert_eq!((shape.theta_full, shape.theta_near), (160_000.0, 20_000.0));
+    Ok(())
+}
+
+#[test]
+fn a_ranking_modernbert_keeps_at_most_512_tokens() -> Tested {
+    let ranker = format!(
+        "{BASE}, \"max_position_embeddings\": 8192, \"architectures\": [\"ModernBertForSequenceClassification\"]"
+    );
+    assert_eq!(with(&ranker, &[])?.recipe.most_tokens, 512);
+    let embedder = format!("{BASE}, \"max_position_embeddings\": 8192, \"architectures\": [\"ModernBertModel\"]");
+    assert_eq!(with(&embedder, &[])?.recipe.most_tokens, 8192);
+    Ok(())
+}
+
+#[test]
 fn global_attention_every_n_layers_marks_every_nth_layer_full() -> Tested {
     let seven = BASE.replace("\"num_hidden_layers\": 3", "\"num_hidden_layers\": 7");
     let every_third = with(&format!("{seven}, \"global_attn_every_n_layers\": 3"), &[])?;

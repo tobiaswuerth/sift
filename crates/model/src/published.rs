@@ -7,7 +7,7 @@ use sift_core::time::Deadline;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::formula::{MOST_TOKENS, MOST_WIDTH};
+use crate::formula::{MOST_TOKENS, MOST_WIDTH, RANKING_TOKENS};
 use crate::reading::{hashed, whole};
 use crate::unfit::Unfit;
 
@@ -131,6 +131,11 @@ fn real(config: &Value, keys: &[&str], otherwise: f64) -> f64 {
     keys.iter().find_map(|key| config.get(*key).and_then(Value::as_f64)).unwrap_or(otherwise)
 }
 
+fn theta(config: &Value, layer: &str, keys: &[&str], otherwise: f64) -> f64 {
+    let pointer = format!("/rope_parameters/{layer}/rope_theta");
+    config.pointer(&pointer).and_then(Value::as_f64).unwrap_or_else(|| real(config, keys, otherwise))
+}
+
 fn shape(config: &Value) -> Result<Shape, Unfit> {
     let named = config.get("model_type").and_then(Value::as_str).unwrap_or_default();
     let family = match named {
@@ -150,8 +155,8 @@ fn shape(config: &Value) -> Result<Shape, Unfit> {
         kv_heads: count(config, "num_key_value_heads").map_or(heads, far).max(1),
         head_dim: count(config, "head_dim").map_or_else(|| hidden.div_euclid(heads), far),
         eps: small(config, &["rms_norm_eps", "norm_eps", "layer_norm_eps"])?.unwrap_or(1e-5),
-        theta_full: real(config, &["global_rope_theta", "rope_theta"], 10_000.0),
-        theta_near: real(config, &["local_rope_theta", "rope_theta"], 10_000.0),
+        theta_full: theta(config, "full_attention", &["global_rope_theta", "rope_theta"], 10_000.0),
+        theta_near: theta(config, "sliding_attention", &["local_rope_theta", "rope_theta"], 10_000.0),
         window: count(config, "local_attention").map_or(0, far),
         full: (0..layers).map(|layer| full(config, layer)).collect(),
         pad: count(config, "pad_token_id").map_or(0, |pad| thin(far(pad))),
@@ -185,6 +190,7 @@ fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Res
     };
     let prompt = |key: &str| prompts.pointer(&format!("/prompts/{key}")).and_then(Value::as_str).unwrap_or_default();
     let ranks = ranked(config);
+    let ceiling = if ranks { u64::from(RANKING_TOKENS) } else { MOST_TOKENS };
     let width = stated.get("word_embedding_dimension").and_then(Value::as_u64).filter(|width| *width > 0);
     let width = width.unwrap_or_else(|| wide(shape.hidden));
     Ok(Recipe {
@@ -193,7 +199,7 @@ fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Res
         width: if ranks { 1 } else { thin(far(kept(config, width))) },
         pooled: thin(far(width)),
         squashed: false,
-        most_tokens: thin(far(reach(config, shape)?.min(MOST_TOKENS))),
+        most_tokens: thin(far(reach(config, shape)?.min(ceiling))),
         query: prompt("query").to_owned(),
         passage: prompt("document").to_owned(),
     })

@@ -49,6 +49,15 @@ fn a_ranking_recipe_has_a_width_of_one() -> Tested {
 }
 
 #[test]
+fn a_recipe_names_the_rows_one_call_holds() -> Tested {
+    let embedding = Formula::read(formula().as_bytes())?;
+    assert_eq!(embedding.most_rows(), 64);
+    let ranking = changed("\"embedding\",\"width\":4", "\"ranking\",\"width\":1");
+    assert_eq!(Formula::read(ranking.as_bytes())?.most_rows(), 100);
+    Ok(())
+}
+
+#[test]
 fn text_that_is_not_a_recipe_is_refused_naming_the_file() -> Tested {
     for text in ["", "[]", "{", "null", "{\"kind\":\"embedding\"}", "\u{feff}{}"] {
         assert!(says(&refusal(text)?, &["package.json", "build the package again"]), "{text}");

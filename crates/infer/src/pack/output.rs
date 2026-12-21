@@ -4,7 +4,9 @@ use sift_model::published::{Published, Recipe};
 
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, output_at, vectors_output};
-use crate::pack::ops::{binary, cast_float, gelu_erf, layer_norm, linear, reduce_sum, sliced_last, unary, vector_f32};
+use crate::pack::ops::{
+    binary, cast_float, gelu_erf_wide, layer_norm_wide, linear, reduce_sum, sliced_last, unary, zeros_wide,
+};
 use crate::pack::precision::Precision;
 
 pub(crate) fn embedding_output(
@@ -31,20 +33,29 @@ pub(crate) fn ranking_output(
     eps: f32,
     hidden: usize,
 ) -> Result<String, PackFault> {
-    let dense = builder.weight_plain("head.dense.weight")?;
-    let scale = builder.weight_plain("head.norm.weight")?;
-    let weight = builder.weight_plain("classifier.weight")?;
-    let bias = builder.weight_optional("classifier.bias");
-    let projected = linear(builder, pooled, &dense);
-    let activated = gelu_erf(builder, &projected)?;
-    let zero_bias = vector_f32(builder, "zero_bias", &vec![0.0; hidden])?;
-    let normed = layer_norm(builder, &activated, &scale, &zero_bias, eps);
+    let dense_name = builder.weight_plain("head.dense.weight")?;
+    let dense = widened(builder, &dense_name);
+    let scale_name = builder.weight_plain("head.norm.weight")?;
+    let scale = widened(builder, &scale_name);
+    let weight_name = builder.weight_plain("classifier.weight")?;
+    let weight = widened(builder, &weight_name);
+    let bias_name = builder.weight_optional("classifier.bias");
+    let bias = bias_name.map(|bias| widened(builder, &bias));
+    let wide = widened(builder, pooled);
+    let projected = linear(builder, &wide, &dense);
+    let activated = gelu_erf_wide(builder, &projected);
+    let zero_bias = zeros_wide(builder, "zero_bias", hidden);
+    let normed = layer_norm_wide(builder, &activated, &scale, &zero_bias, eps);
     let scores = linear(builder, &normed, &weight);
     let scores = match bias {
         Some(bias) => binary(builder, "Add", &scores, &bias),
         None => scores,
     };
     Ok(output_at(builder, &scores, "scores"))
+}
+
+fn widened(builder: &mut Builder, input: &str) -> String {
+    if builder.precision().is_half() { cast_float(builder, input) } else { input.to_owned() }
 }
 
 pub(crate) fn output_value(

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_model::formula::{Formula, Purpose};
 use sift_model::onnx::{ContextModel, Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package, Trust};
 use sift_sched::pool::{Alongside, Lost, alongside};
@@ -24,6 +25,8 @@ const BUILDER_STOP_NAP: Duration = Duration::from_millis(10);
 const BUILDER_STOP_TRIES: usize = 500;
 const SMALLEST_ROWS: u32 = 1;
 const ENGINE_MOST_ROWS: u32 = 64;
+const RANKING_OPT_ROWS: u32 = 20;
+const RANKING_OPTIMAL_TOKENS: u32 = 384;
 const SMALLEST_TOKENS: u32 = 8;
 const OPTIMAL_TOKENS: u32 = 256;
 const BUILDER_LEVEL: &str = "3";
@@ -89,7 +92,7 @@ fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
     let package = building.package;
     let graph = package.files(PackageDevice::Gpu).graph;
     let temporary_engine = building.temporary.join(ENGINE_FILE);
-    let arguments = arguments(&graph, &temporary_engine, package.formula().most_tokens);
+    let arguments = arguments(&graph, &temporary_engine, package.formula());
     let program = building.builder.display().to_string();
     let output = run_builder(building.builder, &arguments, building.clock, building.deadline)?;
     let report = reported(&output, &program)?;
@@ -112,18 +115,22 @@ fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), PackFault> {
     }
 }
 
-fn arguments(graph: &Path, engine: &Path, most: u32) -> Vec<OsString> {
+fn arguments(graph: &Path, engine: &Path, formula: &Formula) -> Vec<OsString> {
+    let most = formula.most_tokens;
     let smallest = most.min(SMALLEST_TOKENS);
-    let optimal = most.min(OPTIMAL_TOKENS).max(smallest);
+    let (rows, optimal_rows, optimal) = match formula.kind {
+        Purpose::Ranking => (formula.most_rows(), RANKING_OPT_ROWS, most.min(RANKING_OPTIMAL_TOKENS).max(smallest)),
+        Purpose::Embedding => (formula.most_rows(), ENGINE_MOST_ROWS, most.min(OPTIMAL_TOKENS).max(smallest)),
+    };
     let shapes =
-        |rows: u32, tokens: u32| format!("{PACK_TOKENS_INPUT}:{rows}x{tokens},{PACK_MASK_INPUT}:{rows}x{tokens}");
+        |count: u32, tokens: u32| format!("{PACK_TOKENS_INPUT}:{count}x{tokens},{PACK_MASK_INPUT}:{count}x{tokens}");
     let listed = [
         format!("--onnx={}", graph.display()),
         String::from("--stronglyTyped"),
         format!("--builderOptimizationLevel={BUILDER_LEVEL}"),
         format!("--minShapes={}", shapes(SMALLEST_ROWS, smallest)),
-        format!("--optShapes={}", shapes(ENGINE_MOST_ROWS, optimal)),
-        format!("--maxShapes={}", shapes(ENGINE_MOST_ROWS, most)),
+        format!("--optShapes={}", shapes(optimal_rows, optimal)),
+        format!("--maxShapes={}", shapes(rows, most)),
         format!("--saveEngine={}", engine.display()),
         String::from("--skipInference"),
     ];

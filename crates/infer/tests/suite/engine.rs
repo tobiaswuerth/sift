@@ -133,9 +133,13 @@ fn expected_context(package: &Package) -> Vec<u8> {
 }
 
 fn expected_arguments(folder: &Path, package: &Package) -> Vec<String> {
-    let most = package.formula().most_tokens;
+    let formula = package.formula();
+    let most = formula.most_tokens;
     let smallest = most.min(8);
-    let optimal = most.min(256).max(smallest);
+    let (rows, optimal_rows, optimal) = match formula.kind {
+        sift_model::formula::Purpose::Ranking => (100, 20, most.min(384).max(smallest)),
+        sift_model::formula::Purpose::Embedding => (64, 64, most.min(256).max(smallest)),
+    };
     let graph = package.files(PackageDevice::Gpu).graph;
     let engine = folder.join("engines").join(".building").join(ENGINE_FILE);
     vec![
@@ -143,8 +147,8 @@ fn expected_arguments(folder: &Path, package: &Package) -> Vec<String> {
         String::from("--stronglyTyped"),
         String::from("--builderOptimizationLevel=3"),
         format!("--minShapes=input_ids:1x{smallest},attention_mask:1x{smallest}"),
-        format!("--optShapes=input_ids:64x{optimal},attention_mask:64x{optimal}"),
-        format!("--maxShapes=input_ids:64x{most},attention_mask:64x{most}"),
+        format!("--optShapes=input_ids:{optimal_rows}x{optimal},attention_mask:{optimal_rows}x{optimal}"),
+        format!("--maxShapes=input_ids:{rows}x{most},attention_mask:{rows}x{most}"),
         format!("--saveEngine={}", engine.display()),
         String::from("--skipInference"),
     ]
@@ -169,6 +173,26 @@ fn the_engine_command_builds_under_the_gpu_and_version_folder_and_writes_the_con
     assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{}\n", expected.display()));
     assert_eq!(std::fs::read(expected.join(ENGINE_FILE))?, b"engine bytes");
     assert_eq!(std::fs::read(expected.join(CONTEXT_FILE))?, expected_context(&cache.package));
+    let args = std::fs::read_to_string(tools.path().join("args.txt"))?;
+    let lines: Vec<String> = args.split('\n').map(str::to_owned).collect();
+    assert_eq!(lines, expected_arguments(&folder, &cache.package));
+    Ok(())
+}
+
+#[test]
+fn the_engine_command_builds_a_ranking_package_for_up_to_100_pairs() -> Tested {
+    let cache = packed(TinyModel::Ranker, Pooled::Mean)?;
+    let folder = folder_of(&cache.package, &cache);
+    let tools = tempfile::tempdir()?;
+    let builder = compile(tools.path(), "ok")?;
+    let ran = Command::new(env!("CARGO_BIN_EXE_sift-model"))
+        .arg("engine")
+        .arg("--package")
+        .arg(&folder)
+        .arg("--builder")
+        .arg(&builder)
+        .output()?;
+    assert_eq!(ran.status.code(), Some(0), "{}", String::from_utf8_lossy(&ran.stderr));
     let args = std::fs::read_to_string(tools.path().join("args.txt"))?;
     let lines: Vec<String> = args.split('\n').map(str::to_owned).collect();
     assert_eq!(lines, expected_arguments(&folder, &cache.package));

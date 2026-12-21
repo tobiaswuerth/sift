@@ -209,6 +209,23 @@ fn the_gpu_graph_keeps_norms_wide_scales_weights_and_uses_sixteen_bits() -> Test
 }
 
 #[test]
+fn a_modernbert_ranker_is_packed_in_sixteen_bits_with_wide_casts() -> Tested {
+    let cache = packed(TinyModel::Ranker, Pooled::Mean)?;
+    let singles = weights::read(&cache.package.files(PackageDevice::Cpu).weights)?;
+    let halves = read_half(&cache.package.files(PackageDevice::Gpu).weights)?;
+    assert_eq!(singles.len(), halves.len());
+    let graph = Graph::read(&cache.package.files(PackageDevice::Gpu).graph)?;
+    let mut targets = BTreeSet::new();
+    for node in &graph.nodes {
+        if node.operator == "Cast" {
+            targets.insert(cast_target(node)?);
+        }
+    }
+    assert!(targets.contains(&FLOAT) && targets.contains(&HALF), "{targets:?}");
+    Ok(())
+}
+
+#[test]
 fn the_sixteen_bit_conversion_rounds_to_even_and_refuses_overflow() {
     let known = [
         (0.0_f32, Some(0x0000)),

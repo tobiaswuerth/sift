@@ -6,6 +6,9 @@ use sift_core::num::{far, thin};
 use crate::unfit::Unfit;
 
 pub(crate) const MOST_TOKENS: u64 = 8192;
+pub const RANKING_TOKENS: u32 = 512;
+pub const EMBEDDING_ROWS: u32 = 64;
+pub const RANKING_ROWS: u32 = 100;
 pub(crate) const MOST_WIDTH: u64 = 1024;
 pub(crate) const RECIPE_FILE: &str = "package.json";
 const MOST_PREFIX: usize = 1024;
@@ -50,6 +53,14 @@ pub struct Formula {
 }
 
 impl Formula {
+    #[must_use]
+    pub const fn most_rows(&self) -> u32 {
+        match self.kind {
+            Purpose::Embedding => EMBEDDING_ROWS,
+            Purpose::Ranking => RANKING_ROWS,
+        }
+    }
+
     pub fn read(bytes: &[u8]) -> Result<Self, Unfit> {
         let parsed: Value = serde_json::from_slice(bytes).map_err(|error| fault(format!("is not JSON ({error})")))?;
         let map = object(&parsed, "the recipe", FORMULA_KEYS)?;

@@ -41,6 +41,16 @@ fn last(builder: &mut Builder, states: &str, attention_mask: &str) -> String {
 }
 
 fn mean(builder: &mut Builder, states: &str, attention_mask: &str) -> String {
+    if builder.precision().is_half() {
+        let wide = crate::pack::ops::cast_float(builder, states);
+        let weights = crate::pack::ops::cast_float(builder, attention_mask);
+        let counts = reduce_sum(builder, &weights, &[1], 1);
+        let expanded = unsqueeze(builder, &weights, &[2]);
+        let masked = binary(builder, "Mul", &wide, &expanded);
+        let total = reduce_sum(builder, &masked, &[1], 0);
+        let divided = binary(builder, "Div", &total, &counts);
+        return crate::pack::ops::cast_half(builder, &divided);
+    }
     let weights = cast_number(builder, attention_mask);
     let counts = reduce_sum(builder, &weights, &[1], 1);
     let expanded = unsqueeze(builder, &weights, &[2]);

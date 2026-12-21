@@ -1,4 +1,5 @@
 crate::formula mod
+crate::formula::EMBEDDING_ROWS const u32
 crate::formula::Formula struct
 crate::formula::Formula.cosine field f64
 crate::formula::Formula.files field Names
@@ -9,6 +10,7 @@ crate::formula::Formula.output field String
 crate::formula::Formula.passage field String
 crate::formula::Formula.query field String
 crate::formula::Formula.width field u32
+crate::formula::Formula::most_rows const fn most_rows (& self) -> u32
 crate::formula::Formula::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
 crate::formula::Names struct
 crate::formula::Names.cpu field Pair
@@ -19,6 +21,8 @@ crate::formula::Pair struct
 crate::formula::Pair.graph field String
 crate::formula::Pair.weights field String
 crate::formula::Purpose enum {Embedding, Ranking}
+crate::formula::RANKING_ROWS const u32
+crate::formula::RANKING_TOKENS const u32
 crate::offered mod
 crate::offered::EnginePin struct
 crate::offered::EnginePin.file field & 'static str

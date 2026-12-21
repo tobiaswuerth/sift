@@ -33,7 +33,7 @@ impl ModernWriter {
         let full_width = i64::try_from(doubled).unwrap_or(i64::MAX);
         let left = sliced_last(builder, &split, 0, half);
         let right = sliced_last(builder, &split, half, full_width);
-        let gated = gelu_erf(builder, &left)?;
+        let gated = gelu_erf(builder, &left);
         let multiplied = binary(builder, "Mul", &gated, &right);
         let down = linear(builder, &multiplied, &narrow_weight);
         Ok(binary(builder, "Add", &summed, &down))
@@ -70,9 +70,14 @@ impl ModernWriter {
     }
 }
 
-pub(crate) fn written(published: &Published, layout: Layout, kept: u32) -> Result<Built, PackFault> {
+pub(crate) fn written(
+    published: &Published,
+    layout: Layout,
+    kept: u32,
+    precision: Precision,
+) -> Result<Built, PackFault> {
+    let mut builder = Builder::new(layout, precision);
     let shape = &published.shape;
-    let mut builder = Builder::new(layout, Precision::Single);
     let table = builder.weight_body("embeddings.tok_embeddings.weight")?;
     let first = builder.weight_body("embeddings.norm.weight")?;
     let last = builder.weight_body("final_norm.weight")?;

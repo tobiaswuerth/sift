@@ -42,6 +42,11 @@ fn vector_bytes(builder: &mut Builder, purpose: &str, element: Element, count: u
     builder.constant(purpose, element, vec![length], bytes)
 }
 
+pub(crate) fn zeros_wide(builder: &mut Builder, purpose: &str, count: usize) -> String {
+    let bytes = vec![0u8; count.saturating_mul(4)];
+    vector_bytes(builder, purpose, Element::Float, count, bytes)
+}
+
 pub(crate) fn tensor_f32(
     builder: &mut Builder,
     purpose: &str,
@@ -174,6 +179,17 @@ fn lean_rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> 
 }
 
 pub(crate) fn layer_norm(builder: &mut Builder, input: &str, weight: &str, bias: &str, eps: f32) -> String {
+    if !builder.precision().is_half() {
+        return layer_norm_wide(builder, input, weight, bias, eps);
+    }
+    let wide = cast_float(builder, input);
+    let wide_weight = cast_float(builder, weight);
+    let wide_bias = cast_float(builder, bias);
+    let normed = layer_norm_wide(builder, &wide, &wide_weight, &wide_bias, eps);
+    cast_half(builder, &normed)
+}
+
+pub(crate) fn layer_norm_wide(builder: &mut Builder, input: &str, weight: &str, bias: &str, eps: f32) -> String {
     let mean = reduce_mean(builder, input, &[-1], 1);
     let centred = binary(builder, "Sub", input, &mean);
     let squared = binary(builder, "Mul", &centred, &centred);
@@ -186,15 +202,24 @@ pub(crate) fn layer_norm(builder: &mut Builder, input: &str, weight: &str, bias:
     binary(builder, "Add", &scaled, bias)
 }
 
-pub(crate) fn gelu_erf(builder: &mut Builder, input: &str) -> Result<String, PackFault> {
-    let inv = scalar_f32(builder, "gelu_inv", std::f32::consts::FRAC_1_SQRT_2)?;
+pub(crate) fn gelu_erf(builder: &mut Builder, input: &str) -> String {
+    if !builder.precision().is_half() {
+        return gelu_erf_wide(builder, input);
+    }
+    let wide = cast_float(builder, input);
+    let product = gelu_erf_wide(builder, &wide);
+    cast_half(builder, &product)
+}
+
+pub(crate) fn gelu_erf_wide(builder: &mut Builder, input: &str) -> String {
+    let inv = scalar_wide(builder, "gelu_inv", std::f32::consts::FRAC_1_SQRT_2);
     let scaled = binary(builder, "Mul", input, &inv);
     let erf = unary(builder, "Erf", &scaled);
-    let one = scalar_f32(builder, "gelu_one", 1.0)?;
+    let one = scalar_wide(builder, "gelu_one", 1.0);
     let plus = binary(builder, "Add", &one, &erf);
-    let half = scalar_f32(builder, "gelu_half", 0.5)?;
+    let half = scalar_wide(builder, "gelu_half", 0.5);
     let halved = binary(builder, "Mul", input, &half);
-    Ok(binary(builder, "Mul", &halved, &plus))
+    binary(builder, "Mul", &halved, &plus)
 }
 
 pub(crate) fn silu(builder: &mut Builder, input: &str) -> String {

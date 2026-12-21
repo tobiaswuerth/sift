@@ -73,7 +73,12 @@ fn open_on(
     graph: &Path,
     cache: Option<&Path>,
 ) -> Result<Session, Breakdown> {
-    let shaping = Shaping { threads: runtime.threads, cache, most_tokens: package.formula().most_tokens };
+    let shaping = Shaping {
+        threads: runtime.threads,
+        cache,
+        most_tokens: package.formula().most_tokens,
+        most_rows: package.formula().most_rows(),
+    };
     let builder = session_builder(&runtime.environment, &runtime.library, plan, shaping)?;
     commit(package, plan, builder, graph)
 }
