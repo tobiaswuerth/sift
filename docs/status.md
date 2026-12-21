@@ -1,6 +1,6 @@
 # Status
 
-Where sift 4 stands on the branch v4 on 2026-12-21, by milestone. What is owed is the 32 open issues on GitHub; the
+Where sift 4 stands on the branch v4 on 2026-12-21, by milestone. What is owed is the 31 open issues on GitHub; the
 owner's decisions are in [AGENTS.md](../AGENTS.md); a measurement marked [M n] is in [evidence.md](evidence.md). The
 code: 25,018 lines in fifteen crates, 2,096 in the test kit, 7,058 in the gate tool, and 1,695 tests.
 
@@ -17,7 +17,7 @@ the GPU).
 | 🟡 5 A search that scales | The numbers of the second table of [storage.md](storage.md) 2 | Words are gathered by range without work per row. Text lies in Zstandard frames of 64 KiB. Fields lie in typed columns (#208–#211) | Vectors: every sign bit is scanned and 1,600 candidates per vector file are ranked by codes read one at a time, 17 GB of sign bits at 135 million passages [M 9]; no clusters yet. The store's size is not measured since text is compressed (360 GB for 190 GB of sources before [M 9]) | 5 (0 / 1) |
 | 🟡 6 Documents | A folder of mixed office files is found and cited by page; scans at a measured number of pages a second | The convert worker under a deadline and a memory cap, pages in addresses, and the mark for what a model read (#214–#216, #223) | Only Markdown, text and JSON Lines are read: no parser for office files, PDF or mail, and no reading model | 9 (1 / 5) |
 | ❌ The reference knowledge base | R3 and R4 hold as measured numbers at 135 million passages; `status` names every file left out and why |  | Not run: it reads 190 GB and writes about 270 GB, and starts on the owner's word | No issue yet |
-| 🟡 8 Hardening | Mutation and attack on record for every function | A swapped store file is refused and a damaged one heals within two syncs. A home without its configuration erases nothing. A source can be moved. Front matter is read by a YAML parser. Every cache and queue has a checked bound (#225–#231, #234, #235, #238, #239). Named tokens reach only their collections and sync only with their right, are kept as a salted hash and are withdrawn without a restart (#237). | Doors and workers speak plain HTTP and TCP (#236). #232 waits for its nDCG check | 2 |
+| 🟡 8 Hardening | Mutation and attack on record for every function | A swapped store file is refused and a damaged one heals within two syncs. A home without its configuration erases nothing. A source can be moved. Front matter is read by a YAML parser. Every cache and queue has a checked bound (#225–#231, #234, #235, #238, #239). Named tokens reach only their collections and sync only with their right, are kept as a salted hash and are withdrawn without a restart (#237). A run of headings is bounded by words and every line of text lies in exactly one passage (#232). | Doors and workers speak plain HTTP and TCP (#236) | 1 |
 | ❌ Optional parts | Each by its test, O1 first |  |  | No issue yet |
 
 Seen once and not reproduced: the dependency check failing at one commit and passing at the next; worker processes
