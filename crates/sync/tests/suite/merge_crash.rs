@@ -1,13 +1,17 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_encode::Encoder;
+use sift_index::collection::Collection;
 use sift_index::scan::covered;
+use sift_sched::pool::Pool;
+use sift_store::files::Files;
 use sift_sync::merge::{Limits, due};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
-use sift_testkit::memory::Memory;
+use sift_testkit::memory::{Memory, Spaced, set_free};
 
 use crate::support::{plan, put, rows, run, sized, tag, vectors};
 
@@ -88,6 +92,15 @@ fn answers(kit: &Kit, encoder: &Arc<dyn Encoder>) -> Result<Vec<Seen>, Box<dyn s
 
 fn cold(kit: &Kit, files: &Arc<Memory>) -> Result<Kit, Box<dyn std::error::Error>> {
     kit.again(&Arc::new(files.faults.restarted()))
+}
+
+fn without_room(kit: &Kit) -> Result<Kit, Box<dyn std::error::Error>> {
+    let files = Arc::new(kit.files.faults.restarted());
+    set_free(&files.faults, 0);
+    let storage: Arc<dyn Files> = Arc::new(Spaced { inner: Arc::clone(&files) });
+    let collection = Arc::new(Collection::open(storage, Arc::clone(&kit.clock), Path::new("store"))?);
+    let pool = Pool::start(2, Arc::clone(&kit.clock))?;
+    Ok(Kit { files, tree: Arc::clone(&kit.tree), clock: Arc::clone(&kit.clock), pool, collection, converter: None })
 }
 
 fn finished_merge(kit: &Kit, encoder: &Arc<dyn Encoder>, after: &[Seen]) -> Tested {
@@ -172,22 +185,37 @@ fn finished_during(kit: &Kit, encoder: &Arc<dyn Encoder>, after: &[Seen]) -> Tes
     Ok(())
 }
 
-fn extended_round(kit: &Kit, encoder: &Arc<dyn Encoder>, crash: u64, before: &[Seen], after: &[Seen]) -> Tested {
+struct Published {
+    before: Vec<Seen>,
+    merged: Vec<Seen>,
+    arrived: Vec<Seen>,
+    after: Vec<Seen>,
+}
+
+fn extended_round(kit: &Kit, encoder: &Arc<dyn Encoder>, crash: u64, published: &Published) -> Tested {
     let opened = crashed_sync(kit, crash, Duration::ZERO)?;
     let seen = answers(&opened, encoder)?;
-    assert!(seen == before || seen == after, "crash {crash}: {seen:?}");
+    let states = [&published.before, &published.merged, &published.arrived, &published.after];
+    assert!(states.contains(&&seen), "crash {crash}: {seen:?}");
     run(&opened, plan(ROWS, Duration::ZERO))?;
-    finished_during(&opened, encoder, after)
+    finished_during(&opened, encoder, &published.after)
 }
 
 #[test]
-fn a_merge_during_a_sync_with_new_documents_killed_at_any_write_leaves_the_last_or_next_state() -> Tested {
+fn a_merge_during_a_sync_with_new_documents_killed_at_any_write_leaves_a_state_the_sync_publishes() -> Tested {
     let kit = Kit::new()?;
     let encoder = encoder();
     prepared(&kit, &encoder)?;
+    let merging = cold(&kit, &kit.files)?;
+    run(&merging, plan(ROWS, Duration::ZERO))?;
+    assert_eq!(merging.collection.snapshot().parts().len(), 1);
+    let merged = answers(&merging, &encoder)?;
     arrived(&kit);
-    let before = cold(&kit, &kit.files)?;
-    let before_seen = answers(&before, &encoder)?;
+    let before = answers(&cold(&kit, &kit.files)?, &encoder)?;
+    let arriving = without_room(&kit)?;
+    run(&arriving, plan(ROWS, Duration::ZERO))?;
+    assert_eq!(arriving.collection.snapshot().parts().len(), 9);
+    let arrived = answers(&arriving, &encoder)?;
     let clean = Arc::new(kit.files.faults.restarted());
     let probe = kit.again(&clean)?;
     let begin = clean.faults.changes();
@@ -195,11 +223,11 @@ fn a_merge_during_a_sync_with_new_documents_killed_at_any_write_leaves_the_last_
     assert_eq!((report.added, report.changed, report.failures), (u64::try_from(NEW)?, 0, 0));
     let changes = clean.faults.changes().saturating_sub(begin);
     assert!(changes > 30, "only {changes} writes were killed");
-    let after = cold(&kit, &clean)?;
-    let after_seen = answers(&after, &encoder)?;
-    assert_ne!(before_seen, after_seen);
+    let after = answers(&cold(&kit, &clean)?, &encoder)?;
+    assert_ne!(before, after);
+    let published = Published { before, merged, arrived, after };
     for crash in 0..changes {
-        extended_round(&kit, &encoder, crash, &before_seen, &after_seen)?;
+        extended_round(&kit, &encoder, crash, &published)?;
     }
     Ok(())
 }
