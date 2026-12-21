@@ -27,7 +27,7 @@ Nothing else is built unless these need it or a test named in [scope.md](scope.m
 | [engine.md](engine.md) | Processes, the pool, sync, the model runtime, hardware, remote workers and collections |
 | [documents.md](documents.md) | Office files, PDF, mail and scans: what is read, by which rules, with which model |
 | [evidence.md](evidence.md) | Everything measured: models, passage size, runtime, sizes |
-| [status.md](status.md) | How far each crate is, what is proven, what falls short, what waits for the owner, what is owed, and the order of work |
+| [status.md](status.md) | One table by milestone: done when, what stands, what falls short, what is open |
 | [store.md](store.md) | Every file of a home and a store as built: its owner and when it is deleted |
 
 ## Terms

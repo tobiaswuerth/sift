@@ -123,8 +123,8 @@ one, and leave a file more consistent than you found it.
 
 ## Working from the issues
 
-What is left to do is the open issues of the project's repository on GitHub, in milestones named after the steps
-of `docs/status.md`. An issue's title begins with its id (M2.05); its body gives the goal, where the code lies,
+What is left to do is the open issues of the project's repository on GitHub, in the milestones that
+`docs/status.md` reports on. An issue's title begins with its id (M2.05); its body gives the goal, where the code lies,
 the change, the tests to write first and when it is done, and names the issues it comes after.
 
 - **Order:** take an issue of the earliest milestone whose predecessors are closed. Issues without open
@@ -142,8 +142,8 @@ the change, the tests to write first and when it is done, and names the issues i
   dependency is proposed there with its licence, its last release and who maintains it, unless the issue says
   the owner has decided.
 - **What is found on the way** (a defect, a gap, a number that misses its bar) becomes an issue of its own in
-  the milestone where it belongs. `docs/status.md` keeps progress, proof and decisions; the issues keep what is
-  owed.
+  the milestone where it belongs. `docs/status.md` keeps progress and proof, this file the decisions; the issues keep
+  what is owed.
 - **The machine:** at most four heavy jobs at once (a benchmark, a full gate, a mutation run); look at the load
   before a measurement. Nothing of the owner's machine or data goes into an issue, a pull request or a commit:
   where harnesses and data sets lie is in the reviewer's notes outside the repository.
