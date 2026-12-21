@@ -151,6 +151,7 @@ fn a_deadline_passes_when_the_clock_reaches_it() {
     assert_eq!(Moment::at(3).since(Moment::at(9)), Duration::ZERO);
     assert_eq!(Moment::at(9).since(Moment::at(3)), Duration::from_nanos(6));
     assert!(Deadline::within(&clock, Duration::ZERO) < Deadline::within(&clock, Duration::from_nanos(1)));
+    assert_eq!(Deadline::never(), Deadline::within(&clock, Duration::MAX));
 }
 
 #[test]

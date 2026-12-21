@@ -2,6 +2,15 @@ crate use crate :: plan :: { Plan , ROOMS }
 crate use crate :: report :: { Heard , Report , Shortfall }
 crate use crate :: stages :: WORD_STAGES
 crate use crate :: sync :: { sync , watched }
+crate::claims mod
+crate::claims::Claimed enum {Never, Pending, Failed (String)}
+crate::claims::Claims struct
+crate::claims::Claims::fail fn fail (& self , content : & ContentHash , reason : & str)
+crate::claims::Claims::held fn held (& self) -> usize
+crate::claims::Claims::of fn of (& self , content : & ContentHash) -> Claimed
+crate::claims::Claims::release fn release (& self , segments : & [u64]) -> HashSet < ContentHash >
+crate::claims::Claims::seal fn seal (& self , segment : u64 , contents : & [ContentHash])
+crate::claims::Claims::take fn take (& self , content : & ContentHash , stored : impl FnOnce () -> Result < bool , Failure >) -> Result < bool , Failure >
 crate::convert mod
 crate::convert::Format enum {Plain, Markdown, Records}
 crate::convert::drafted fn drafted (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy) -> Derived
@@ -51,6 +60,7 @@ crate::plan::Plan.encoder field Option < Arc < dyn Encoder > >
 crate::plan::Plan.every field Duration
 crate::plan::Plan.policy field Policy
 crate::plan::Plan.rooms field [u64 ; WORD_COUNT]
+crate::plan::Plan.segment_bytes field u64
 crate::plan::Plan.segment_rows field usize
 crate::plan::Plan.source field String
 crate::plan::ROOMS const [u64 ; WORD_COUNT]

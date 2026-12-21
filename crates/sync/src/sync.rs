@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::wide;
-use sift_core::time::Moment;
+use sift_core::time::{Deadline, Moment};
 use sift_index::collection::{Collection, retried};
 use sift_sched::chain::Chain;
 use sift_sched::pool::{Alongside, Pool, alongside};
@@ -17,9 +17,12 @@ use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
 use crate::publish::{Changes, Issued, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report};
 use crate::run::{Ended, Run, ask_work, quiet, viewed};
+use crate::seal::crowd;
 use crate::source::Source;
 use crate::stages::{INDEX, MERGE, stages};
 use crate::work::{Word, Work};
+
+const PROOF: Duration = Duration::from_secs(60);
 
 struct Errand<'a> {
     pool: &'a Pool,
@@ -41,7 +44,8 @@ pub fn watched(
     hear: &(dyn Fn(Heard) + Sync),
 ) -> Result<Report, Failure> {
     let errand = Errand { pool, collection, source, plan, hear };
-    let forsaken = |failure: &Failure| collection.turn().forsake(failure, collection.patient().deadline);
+    let proving = || Deadline::within(collection.clock(), PROOF);
+    let forsaken = |failure: &Failure| collection.turn().forsake(failure, proving());
     retried(|| attempted(&errand), |ended| ended.as_ref().err().is_some_and(forsaken))
 }
 
@@ -160,6 +164,7 @@ impl Draining<'_> {
     }
 
     fn tend(&self) -> Result<(), Failure> {
+        (self.hear)(Heard::Stages(self.chain.report()));
         let Some(pass) = &self.run.encoding else { return Ok(()) };
         if self.run.stopped() {
             pass.abandon();
@@ -169,7 +174,6 @@ impl Draining<'_> {
         if pass.stopped() {
             self.settle(pass);
         }
-        (self.hear)(Heard::Stages(self.chain.report()));
         Ok(())
     }
 
@@ -193,10 +197,8 @@ impl Draining<'_> {
         if feed_rest(self.chain, self.run) {
             return Ok(true);
         }
-        let issued = self.publish(Round::Final)?;
-        if issued.more {
-            folds(self.chain, self.run)?;
-            return Ok(true);
+        if !self.run.stopped() {
+            self.publish(Round::Final)?;
         }
         self.step = Phased::Settled;
         Ok(false)
@@ -269,6 +271,7 @@ fn feed_rest(chain: &Arc<Chain<Work>>, run: &Run) -> bool {
         return false;
     }
     ask_work(run);
+    run.unpublished.fetch_add(1, Ordering::SeqCst);
     chain.feed(INDEX, Work::Word(Word::Build(rest.ready)), rest.bytes);
     true
 }
@@ -295,7 +298,7 @@ fn broke(chain: &Chain<Work>, run: &Run) -> bool {
 
 fn folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<bool, Failure> {
     let snapshot = run.collection.snapshot();
-    let tight = snapshot.manifest().segments.len().saturating_add(locked(&run.done).sealed.len()) > MOST_LIVE;
+    let tight = crowd(run) > MOST_LIVE;
     let mut folding = locked(&run.folding);
     while wide(folding.len()) < MOST_FOLDS && !run.stopped() {
         let mut busy = locked(&run.fixed).clone();
@@ -303,11 +306,10 @@ fn folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<bool, Failure> {
             busy.extend(held(pass));
         }
         busy.extend(folding.iter().flat_map(Fold::segments));
-        let free = |id: u64| busy.contains(&id);
-        let fold = due(&snapshot, &free, Limits::default());
-        let fold = match fold {
-            None if tight => due(&snapshot, &free, Limits { fan: PRESSURE_FAN, ..Limits::default() }),
-            held => held,
+        let taken = |id: u64| busy.contains(&id);
+        let fold = match due(&snapshot, &taken, Limits::default()) {
+            None if tight => due(&snapshot, &taken, Limits { fan: PRESSURE_FAN, ..Limits::default() }),
+            found => found,
         };
         let Some(fold) = fold else { break };
         if let Some(waiting) = room(&run.collection, &snapshot, &fold)? {

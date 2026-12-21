@@ -10,26 +10,23 @@ use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_index::lex::RULES;
 use sift_index::snapshot::{Part, Snapshot};
+use sift_sched::chain::Emit;
 use sift_store::catalog::{Entry, Position, State};
 use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
 
+use crate::claims::Claims;
 use crate::marks::Marks;
 use crate::meaning::Pass;
 use crate::merge::Fold;
 use crate::plan::{Plan, WORD_COUNT};
 use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
 use crate::source::Source;
-use crate::work::Ready;
-
-pub(crate) struct Sealed {
-    pub(crate) segment: Segment,
-    pub(crate) contents: Vec<ContentHash>,
-}
+use crate::work::{Ready, Word, Work};
 
 #[derive(Default)]
 pub(crate) struct Done {
-    pub(crate) sealed: Vec<Sealed>,
+    pub(crate) sealed: Vec<Segment>,
     pub(crate) entries: Vec<Entry>,
     pub(crate) finals: Vec<Entry>,
 }
@@ -86,18 +83,6 @@ pub(crate) struct Ended {
     pub(crate) dropped_fields: Vec<Dropped>,
 }
 
-#[derive(Default)]
-pub(crate) struct Claims {
-    held: Mutex<HashSet<ContentHash>>,
-}
-
-impl Claims {
-    fn take(&self, content: &ContentHash, stored: impl FnOnce() -> Result<bool, Failure>) -> Result<bool, Failure> {
-        let mut held = locked(&self.held);
-        Ok(!held.contains(content) && !stored()? && held.insert(*content))
-    }
-}
-
 pub(crate) struct Run {
     pub(crate) source: Arc<dyn Source>,
     pub(crate) collection: Arc<Collection>,
@@ -108,6 +93,7 @@ pub(crate) struct Run {
     pub(crate) encoding: Option<Arc<Pass>>,
     pub(crate) meaning_refusal: Option<String>,
     pub(crate) worded: AtomicUsize,
+    pub(crate) unpublished: AtomicUsize,
     pub(crate) pending: Mutex<Pending>,
     pub(crate) done: Mutex<Done>,
     pub(crate) counts: Tallies,
@@ -159,6 +145,7 @@ impl Run {
             encoding: pass,
             meaning_refusal: refusal,
             worded: AtomicUsize::new(0),
+            unpublished: AtomicUsize::new(0),
             pending: Mutex::default(),
             done: Mutex::default(),
             counts: Tallies::default(),
@@ -189,7 +176,7 @@ impl Run {
     pub(crate) fn unseen(&self) -> Result<Vec<Entry>, Failure> {
         let (marks, kept) = (locked(&self.marks), locked(&self.kept));
         let mut gone = Vec::new();
-        self.before.catalog().walk(self.collection.patient(), "", &mut |placed| {
+        self.before.catalog().walk(self.collection.working(), "", &mut |placed| {
             let path = placed.entry.path.as_str();
             if !kept_whole(&kept, path) && !marks.contains(placed.layer, placed.row) {
                 gone.push(Entry { path: placed.entry.path, state: State::Gone });
@@ -201,7 +188,7 @@ impl Run {
 
     pub(crate) fn claim(&self, content: &ContentHash, kind: Option<&ConverterKind>) -> bool {
         let claimed = self.claims.take(content, || {
-            let (snapshot, io) = (self.collection.snapshot(), self.collection.patient());
+            let (snapshot, io) = (self.collection.snapshot(), self.collection.working());
             let places = snapshot.places(io, content)?.into_iter().rev();
             let held = places.filter_map(|seat| Some((snapshot.parts().get(at(seat.part))?, seat.content)));
             let Some((part, number)) = held.into_iter().find(|(part, _)| current(part, kind)) else {
@@ -268,6 +255,16 @@ pub(crate) fn ask_work(run: &Run) {
     run.worded.fetch_add(1, Ordering::SeqCst);
 }
 
+pub(crate) fn send(run: &Run, emit: &mut Emit<Work>, work: Word, weight: u64) {
+    ask_work(run);
+    emit.on(Work::Word(work), weight);
+}
+
+pub(crate) fn resend(run: &Run, emit: &mut Emit<Work>, work: Word, weight: u64) {
+    ask_work(run);
+    emit.again(Work::Word(work), weight);
+}
+
 pub(crate) fn done_work(run: &Run) {
     run.worded.fetch_sub(1, Ordering::SeqCst);
 }
@@ -307,7 +304,7 @@ fn current(part: &Part, wanted: Option<&ConverterKind>) -> bool {
 
 pub(crate) fn holds(run: &Run, content: &ContentHash, kind: Option<&ConverterKind>) -> bool {
     let held = (|| {
-        let (snapshot, io) = (run.collection.snapshot(), run.collection.patient());
+        let (snapshot, io) = (run.collection.snapshot(), run.collection.working());
         let places = snapshot.places(io, content)?.into_iter().rev();
         let parts = places.filter_map(|seat| snapshot.parts().get(at(seat.part)));
         Ok(parts.into_iter().any(|part| current(part, kind)))
@@ -333,7 +330,7 @@ pub(crate) fn unchanged_documents(run: &Run, path: &str, sort: Sort, entry: &Ent
 fn records_under(run: &Run, path: &str) -> u64 {
     let prefix = format!("{path}#");
     let mut count = 0_u64;
-    let scan = run.before.catalog().scan(run.collection.patient(), &prefix, &mut |entry| {
+    let scan = run.before.catalog().scan(run.collection.working(), &prefix, &mut |entry| {
         let under = entry.path.starts_with(&prefix);
         count = count.saturating_add(u64::from(under));
         under
@@ -346,7 +343,7 @@ fn observe(run: &Run, path: &str, role: Sort) -> Sighting {
     if path.contains('#') && taken(run, hash) {
         return Sighting::Again;
     }
-    match run.before.catalog().locate(run.collection.patient(), path) {
+    match run.before.catalog().locate(run.collection.working(), path) {
         Ok(Some(placed)) => found(run, placed),
         Ok(None) => {
             if matches!(role, Sort::File) && path.contains('#') {

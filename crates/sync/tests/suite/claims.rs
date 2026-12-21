@@ -1,8 +1,13 @@
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
+use sift_store::failure::Failure;
+use sift_sync::claims::{Claimed, Claims};
 use sift_sync::sync;
 use sift_testkit::clock::until;
 use sift_testkit::kit::Kit;
@@ -41,5 +46,34 @@ fn a_duplicate_of_a_pending_document_is_not_claimed_again_after_a_midway_publish
     assert_eq!((report.added, report.passages, report.failures), (3, 1, 0));
     let hashes: u32 = kit.collection.snapshot().parts().iter().map(|part| part.opened.texts.hashes().count()).sum();
     assert_eq!(hashes, 2);
+    Ok(())
+}
+
+#[test]
+fn a_content_is_claimed_once_and_awaited_until_its_segment_is_released() -> Tested {
+    let claims = Claims::default();
+    let [one, two, three] = [b"one", b"two", b"six"].map(|bytes| ContentHash::of(bytes));
+    let taken = [claims.take(&one, || Ok(false))?, claims.take(&one, || Ok(false))?, claims.take(&two, || Ok(true))?];
+    assert_eq!(taken, [true, false, false]);
+    assert_eq!((claims.of(&one), claims.of(&two), claims.held()), (Claimed::Pending, Claimed::Never, 1));
+    let lost = Failure::Missing(PathBuf::from("store/seg/7"));
+    assert_eq!(claims.take(&three, || Err(lost.clone())), Err(lost));
+    assert_eq!((claims.of(&three), claims.held()), (Claimed::Never, 1));
+    claims.seal(7, &[one]);
+    assert_eq!((claims.of(&one), claims.release(&[8]).len(), claims.held()), (Claimed::Pending, 0, 1));
+    assert_eq!(claims.release(&[8, 7]), HashSet::from([one]));
+    assert_eq!((claims.of(&one), claims.held()), (Claimed::Never, 0));
+    Ok(())
+}
+
+#[test]
+fn a_content_whose_conversion_failed_is_not_claimed_again_and_keeps_its_reason() -> Tested {
+    let claims = Claims::default();
+    let content = ContentHash::of(b"broken");
+    assert!(claims.take(&content, || Ok(false))?);
+    claims.fail(&content, "this file was refused");
+    assert_eq!(claims.of(&content), Claimed::Failed("this file was refused".to_owned()));
+    assert!(!claims.take(&content, || Ok(false))?);
+    assert_eq!((claims.release(&[0]).len(), claims.held()), (0, 1));
     Ok(())
 }

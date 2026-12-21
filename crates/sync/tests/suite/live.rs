@@ -4,9 +4,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
+use sift_store::catalog::{Entry, State};
 use sift_store::disk::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
@@ -14,7 +16,7 @@ use sift_store::manifest::Manifest;
 use sift_sync::Report;
 use sift_sync::source::{Listing, Source};
 use sift_sync::sync;
-use sift_testkit::clock::until;
+use sift_testkit::clock::{Ticking, until};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 use sift_testkit::tree::Tree;
@@ -29,6 +31,7 @@ const LIMIT: Duration = Duration::from_secs(20);
 struct Watching {
     inner: Arc<Memory>,
     seen: Mutex<Vec<usize>>,
+    denied: Mutex<Option<&'static str>>,
 }
 
 fn counts(watching: &Watching) -> Vec<usize> {
@@ -57,6 +60,10 @@ impl Files for Watching {
     }
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        let named = |name: &&str| path.components().any(|part| part.as_os_str() == *name);
+        if locked(&self.denied).take_if(|name| named(name)).is_some() {
+            return Err(Failure::Denied(path.to_owned()));
+        }
         self.inner.read(path, from, length, deadline)
     }
 
@@ -99,11 +106,15 @@ struct Store {
 
 impl Store {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        Self::staffed(2)
+    }
+
+    fn staffed(threads: usize) -> Result<Self, Box<dyn std::error::Error>> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let inner = Arc::new(Memory::from(Arc::clone(&clock)));
-        let watching = Arc::new(Watching { inner, seen: Mutex::new(Vec::new()) });
+        let watching = Arc::new(Watching { inner, seen: Mutex::new(Vec::new()), denied: Mutex::new(None) });
         let files: Arc<dyn Files> = Arc::<Watching>::clone(&watching);
-        let pool = Pool::start(2, Arc::clone(&clock))?;
+        let pool = Pool::start(threads, Arc::clone(&clock))?;
         let collection = Arc::new(Collection::open(files, clock, Path::new("store"))?);
         Ok(Self { pool, collection, tree: Arc::new(Tree::default()), watching })
     }
@@ -188,5 +199,54 @@ fn a_search_during_a_sync_never_meets_more_than_64_segments() -> Tested {
     })?;
     assert_eq!((report.added, report.passages), (150, 150));
     assert_eq!(kit.collection.snapshot().manifest().documents, 150);
+    Ok(())
+}
+
+#[test]
+fn a_crowded_store_seals_segments_a_tier_larger_from_32_and_two_tiers_from_48() -> Tested {
+    for (documents, sealed) in [(96, 32), (120, 33), (480, 48), (528, 49), (672, 49), (675, 50)] {
+        let store = Store::staffed(1)?;
+        fill(&store.tree, 0, documents);
+        let source: Arc<dyn Source> = Arc::<Tree>::clone(&store.tree);
+        let report = sync(&store.pool, &store.collection, source, plan(3, Duration::from_secs(60)))?;
+        assert_eq!((counts(&store.watching).first().copied(), report.added), (Some(sealed), wide(documents)));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_sync_stopped_by_a_read_it_cannot_make_removes_nothing() -> Tested {
+    let store = Store::new()?;
+    fill(&store.tree, 0, 2);
+    let source = || -> Arc<dyn Source> { Arc::<Tree>::clone(&store.tree) };
+    let every = Duration::from_secs(60);
+    assert_eq!(sync(&store.pool, &store.collection, source(), plan(3, every))?.added, 2);
+    fill(&store.tree, 2, 1);
+    let files: Arc<dyn Files> = Arc::<Watching>::clone(&store.watching);
+    let uncached = Arc::new(Collection::open(files, Arc::new(SystemClock::default()), Path::new("store"))?);
+    *locked(&store.watching.denied) = Some("catalog");
+    let stopped = sync(&store.pool, &uncached, source(), plan(3, every));
+    assert!(matches!(stopped, Err(Failure::Denied(_))), "{stopped:?}");
+    assert_eq!((*locked(&store.watching.denied), uncached.snapshot().manifest().documents), (None, 2));
+    let kept = uncached.snapshot().catalog().get(uncached.working(), "docs/d000.txt")?;
+    assert!(matches!(kept, Some(Entry { state: State::Held { .. }, .. })), "{kept:?}");
+    let after = sync(&store.pool, &uncached, source(), plan(3, every))?;
+    assert_eq!((after.added, after.removed, after.unchanged), (1, 0, 2));
+    Ok(())
+}
+
+#[test]
+fn a_sync_is_not_cut_by_a_clock_that_runs_past_any_moment_between_two_reads() -> Tested {
+    let ticking = Arc::new(Ticking::default());
+    let kit = Kit::timed(Arc::<Ticking>::clone(&ticking))?;
+    fill(&kit.tree, 0, 9);
+    assert_eq!(kit.sync()?.added, 9);
+    ticking.tick(Duration::from_secs(61));
+    fill(&kit.tree, 9, 9);
+    kit.tree.put("docs/d000.txt", "ferry changed cargo");
+    let report = kit.sync();
+    ticking.tick(Duration::ZERO);
+    let report = report?;
+    assert_eq!((report.added, report.changed, report.unchanged), (9, 1, 8));
     Ok(())
 }

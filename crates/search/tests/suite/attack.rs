@@ -172,6 +172,7 @@ fn capped_store() -> Result<Kit, Box<dyn std::error::Error>> {
     let plan = Plan {
         policy: Policy::STANDARD,
         segment_rows: 20_002,
+        segment_bytes: u64::MAX,
         every: Duration::from_secs(600),
         rooms: [2, 1, 1, 1, 1, 1],
         source: "tree".to_owned(),

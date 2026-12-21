@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::rows::RowSet;
-use sift_core::time::Clock;
+use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
 use sift_index::snapshot::{Seat, Snapshot};
 use sift_store::catalog::{Entry, State, encode};
@@ -51,7 +51,7 @@ fn a_published_state_is_what_a_reader_sees() -> Tested {
     assert!(collection.snapshot().parts().is_empty() && collection.snapshot().catalog().layers().is_empty());
     let (_, old) = published(&collection)?;
     assert_eq!((old.manifest().number, old.manifest().next, old.parts().len()), (1, 2, 1));
-    let io = collection.patient();
+    let io = collection.working();
     assert_eq!(old.place(io, &ContentHash::of(b"# Two\nbeta"))?, Some(Seat { part: 0, content: 1 }));
     assert_eq!(old.place(io, &ContentHash::of(b"absent"))?, None);
     assert_eq!(old.places(io, &ContentHash::of(b"# Two\nbeta"))?, [Seat { part: 0, content: 1 }]);
@@ -61,7 +61,7 @@ fn a_published_state_is_what_a_reader_sees() -> Tested {
     assert_eq!((found, absent), (Some(held("b.md", "# Two\nbeta")), None));
     assert_eq!(collection.clock().now(), rig.clock.now());
     assert_eq!(collection.folder(), Path::new(FOLDER));
-    assert_eq!(collection.bulk().deadline.left(rig.clock.as_ref()).as_secs(), 24 * 3600);
+    assert_eq!([collection.bulk().deadline, collection.working().deadline], [Deadline::never(); 2]);
     Ok(())
 }
 
@@ -70,7 +70,7 @@ fn the_passages_of_a_published_segment_are_read_back_under_their_headings() -> T
     let rig = Rig::new();
     let collection = rig.collection()?;
     let (_, old) = published(&collection)?;
-    let io = collection.patient();
+    let io = collection.working();
     let part = old.parts().first().ok_or("part")?;
     assert_eq!(part.opened.texts.lines(io, 0, 1, 2)?, ["# One", "alpha"]);
     let spans = part.opened.rows.spans(io, 0..part.opened.rows.count())?;

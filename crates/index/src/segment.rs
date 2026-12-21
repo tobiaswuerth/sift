@@ -36,7 +36,7 @@ pub(crate) const TEXT_SPOOLS: [&str; 4] = ["contents", "frame-index", "marks", "
 pub(crate) const LEX_SPOOLS: [&str; 3] = ["heads", "terms", "place-rows"];
 
 pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<Segment, Failure> {
-    let (deadline, files) = (collection.patient().deadline, collection.files());
+    let (deadline, files) = (collection.working().deadline, collection.files());
     let (text, lex) = (text_name(id), lex_name(id));
     let mut texts = TextWriter::begin(files.draft(&text)?, files.spools(&text, TEXT_SPOOLS), deadline)?;
     let (mut rows, mut contents) = (Vec::new(), Vec::with_capacity(drafts.len()));

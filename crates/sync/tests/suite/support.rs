@@ -18,6 +18,7 @@ pub(crate) fn plan(segment_rows: usize, every: Duration) -> Plan {
     Plan {
         policy: Policy::STANDARD,
         segment_rows,
+        segment_bytes: u64::MAX,
         every,
         rooms: ROOMS,
         source: "tree".to_owned(),

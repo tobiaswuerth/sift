@@ -19,7 +19,6 @@ use crate::snapshot::{Snapshot, recorded};
 const CACHE: u64 = 512 << 20;
 const READ_PATIENCE: Duration = Duration::from_secs(60);
 const BULK: u64 = 64 << 20;
-const LONG: Duration = Duration::from_hours(24);
 pub const MOST_LOSSES: u32 = 16;
 
 pub fn retried<T>(attempt: impl Fn() -> T, lost: impl Fn(&T) -> bool) -> T {
@@ -79,13 +78,13 @@ impl Collection {
     }
 
     #[must_use]
-    pub fn patient(&self) -> Io<'_> {
-        self.io(Deadline::within(self.clock.as_ref(), READ_PATIENCE))
+    pub fn working(&self) -> Io<'_> {
+        self.io(Deadline::never())
     }
 
     #[must_use]
     pub fn bulk(&self) -> Io<'_> {
-        Io { files: self.files.as_ref(), cache: &self.bulk, deadline: Deadline::within(self.clock.as_ref(), LONG) }
+        Io { files: self.files.as_ref(), cache: &self.bulk, deadline: Deadline::never() }
     }
 
     #[must_use]
@@ -205,7 +204,7 @@ impl Turn<'_> {
         manifest.number = next_number(collection.files.as_ref(), &collection.folder, before.manifest().number)?;
         manifest.format = FORMAT;
         manifest.next = collection.fresh.load(Ordering::SeqCst);
-        let next = Arc::new(before.next(collection.patient(), &collection.folder, manifest)?);
+        let next = Arc::new(before.next(collection.working(), &collection.folder, manifest)?);
         publish(collection.files.as_ref(), &collection.folder, next.manifest())?;
         *locked(&collection.current) = Arc::clone(&next);
         drop(before);

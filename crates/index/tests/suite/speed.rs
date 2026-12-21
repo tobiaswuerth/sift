@@ -94,7 +94,7 @@ fn opening_a_collection_reads_no_catalog_path_sieve() -> Tested {
     let read = counted.bytes.load(Ordering::SeqCst);
     assert!(read < wide(sieve.len()), "{read} bytes read of {} path sieve bytes", sieve.len());
     assert_eq!(opened.snapshot().catalog().layers().len(), 1);
-    let io = opened.patient();
+    let io = opened.working();
     let example = entries.first().ok_or("an entry")?;
     assert_eq!(opened.snapshot().catalog().get(io, &example.path)?, Some(example.clone()));
     Ok(())

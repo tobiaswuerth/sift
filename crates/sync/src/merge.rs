@@ -18,6 +18,7 @@ pub(crate) const PRESSURE_FAN: usize = 2;
 const FINAL: u32 = 1 << 24;
 const DEAD_SHARE: u32 = 5;
 const MARGIN_DIVISOR: u64 = 10;
+pub(crate) const TIER_BITS: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
@@ -81,6 +82,12 @@ struct Class {
     converts: Vec<Conversion>,
 }
 
+struct Open {
+    id: u64,
+    rows: u32,
+    class: Class,
+}
+
 #[must_use]
 pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits: Limits) -> Option<Fold> {
     let free: Vec<&Part> = snapshot.parts().iter().filter(|part| !busy(part.opened.id)).collect();
@@ -93,22 +100,26 @@ pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits: Limits) -> O
     }
     let class = |part: &Part| {
         Some(Class {
-            tier: live(part).bit_width() / 3,
+            tier: live(part).bit_width() / TIER_BITS,
             encoded: kind(part)?,
             rules: part.rules,
             converts: part.converts.clone(),
         })
     };
-    let open: Vec<(u64, Class)> = free
+    let open: Vec<Open> = free
         .iter()
         .filter(|part| live(part) < limits.rows)
-        .filter_map(|part| Some((part.opened.id, class(part)?)))
+        .filter_map(|part| Some(Open { id: part.opened.id, rows: live(part), class: class(part)? }))
         .collect();
-    let tier = open.iter().find_map(|(_, wanted)| {
-        let alike: Vec<u64> = open.iter().filter(|(_, other)| other == wanted).map(|(id, _)| *id).collect();
-        (alike.len() >= limits.fan).then(|| alike.into_iter().take(limits.fan).collect())
-    });
-    tier.map(Fold::Merge).or_else(|| free.into_iter().find_map(|part| scattered(part, limits)))
+    let smallest = |wanted: &Open| {
+        let mut alike: Vec<&Open> = open.iter().filter(|other| other.class == wanted.class).collect();
+        alike.sort_by_key(|part| part.rows);
+        (alike.len() >= limits.fan).then(|| alike.into_iter().take(limits.fan).collect::<Vec<&Open>>())
+    };
+    let weight = |group: &Vec<&Open>| group.iter().fold(0_u64, |rows, part| rows.saturating_add(u64::from(part.rows)));
+    let cheapest = open.iter().filter_map(smallest).min_by_key(weight);
+    let merge = cheapest.map(|group| Fold::Merge(group.into_iter().map(|part| part.id).collect()));
+    merge.or_else(|| free.into_iter().find_map(|part| scattered(part, limits)))
 }
 
 fn scattered(part: &Part, limits: Limits) -> Option<Fold> {
@@ -121,7 +132,7 @@ fn scattered(part: &Part, limits: Limits) -> Option<Fold> {
         return if files.len() > 1 { join(&files) } else { None };
     }
     let newest = files.get(files.len().checked_sub(limits.fan)?..)?;
-    let tier = |vectors: &&Arc<Vectors>| vectors.rows().bit_width() / 3;
+    let tier = |vectors: &&Arc<Vectors>| vectors.rows().bit_width() / TIER_BITS;
     let alike = newest.windows(2).all(|pair| matches!(pair, [one, next] if tier(one) == tier(next)));
     if alike { join(newest) } else { None }
 }
@@ -136,7 +147,7 @@ fn kind(part: &Part) -> Option<bool> {
 pub(crate) fn room(collection: &Collection, snapshot: &Snapshot, fold: &Fold) -> Result<Option<Shortfall>, Failure> {
     let rewritten = rewritten(snapshot, fold);
     let needed = rewritten.saturating_add(rewritten / MARGIN_DIVISOR);
-    let free = collection.patient().files.free(collection.folder())?;
+    let free = collection.working().files.free(collection.folder())?;
     Ok((free <= needed).then_some(Shortfall { free, needed }))
 }
 

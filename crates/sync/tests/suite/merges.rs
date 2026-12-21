@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_encode::Encoder;
-use sift_sync::merge::{Limits, due, merges};
+use sift_sync::merge::{Fold, Limits, due, merges};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
@@ -213,5 +213,23 @@ fn a_merge_does_not_open_segments_at_the_row_limit() -> Tested {
     let over = Limits { rows: 5, ..Limits::default() };
     let fold = due(&snapshot, &|_| false, over);
     assert_eq!(fold.map(|fold| fold.segments().len()), Some(8));
+    Ok(())
+}
+
+#[test]
+fn a_merge_takes_the_smallest_segments_of_the_class_that_costs_least() -> Tested {
+    let rig = Rig::new()?;
+    for rows in [60, 59, 7, 5, 4, 3, 2] {
+        let texts: Vec<String> = (0..rows).map(|number| format!("ferry {number}")).collect();
+        rig.craft(&texts)?;
+    }
+    let snapshot = rig.collection.snapshot();
+    let ids: Vec<u64> = snapshot.manifest().segments.iter().map(|segment| segment.id).collect();
+    let [_, _, _, five, four, three, two] = ids.as_slice() else { return Err("seven segments".into()) };
+    let pairs = Limits { fan: 2, ..Limits::default() };
+    assert_eq!(due(&snapshot, &|_| false, pairs), Some(Fold::Merge(vec![*two, *three])));
+    let smallest_taken = |id: u64| id == *two || id == *three;
+    assert_eq!(due(&snapshot, &smallest_taken, pairs), Some(Fold::Merge(vec![*four, *five])));
+    assert_eq!(due(&snapshot, &|_| false, Limits::default()), None);
     Ok(())
 }

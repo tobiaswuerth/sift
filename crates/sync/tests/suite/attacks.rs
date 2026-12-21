@@ -165,7 +165,7 @@ fn a_record_with_a_megabyte_id_is_indexed_once() -> Tested {
     let files = Arc::new(kit.files.faults.restarted());
     let again = kit.again(&files)?;
     let path = format!("big.jsonl#{id}");
-    let entry = again.collection.snapshot().catalog().get(again.collection.patient(), &path)?;
+    let entry = again.collection.snapshot().catalog().get(again.collection.working(), &path)?;
     assert_eq!(entry.map(|entry| entry.path), Some(path));
     Ok(())
 }
