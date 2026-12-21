@@ -20,5 +20,4 @@ the GPU).
 | 🟡 8 Hardening | Mutation and attack on record for every function | A swapped store file is refused and a damaged one heals within two syncs. A home without its configuration erases nothing. A source can be moved. Front matter is read by a YAML parser. Every cache and queue has a checked bound (#225–#231, #234, #235, #238, #239). Named tokens reach only their collections and sync only with their right, are kept as a salted hash and are withdrawn without a restart (#237). A run of headings is bounded by words and every line of text lies in exactly one passage (#232). | Doors and workers speak plain HTTP and TCP (#236) | 1 |
 | ❌ Optional parts | Each by its test, O1 first |  |  | No issue yet |
 
-Seen once and not reproduced: the dependency check failing at one commit and passing at the next; worker processes
-started by tests holding the coverage binary until killed.
+Seen once and not reproduced: the dependency check failing at one commit and passing at the next.

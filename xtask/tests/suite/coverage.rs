@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use tempfile::tempdir;
-use xtask::coverage::{Lines, UNCOVERED, covered, executables, fold, folder, gaps, grouped, located, spoken};
+use xtask::coverage::{
+    CUT_SHORT, Lines, UNCOVERED, covered, executables, fold, folder, gaps, grouped, located, spoken,
+};
 
 use crate::{Tested, fail, heard, pass, put};
 
@@ -50,6 +52,45 @@ fn a_line_that_ran_in_any_program_counts_as_run_and_one_in_none_is_named() -> Te
     assert!(!broken.green);
     assert_eq!(broken.said.len(), 1);
     assert!(broken.said.first().is_some_and(|line| line.contains("failed:")));
+    Ok(())
+}
+
+#[test]
+fn a_profile_cut_short_is_named_and_left_out_while_the_whole_ones_count() -> Tested {
+    let holder = tempdir()?;
+    let root = holder.path();
+    let exe = branch_program(root)?;
+    let profiles = folder(root, None);
+    let whole = profiles.join("sift-tiny_0-11.profraw");
+    let cut = profiles.join("sift-tiny_0-12.profraw");
+    injected(&exe, "first", &whole)?;
+    injected(&exe, "second", &cut)?;
+    assert_eq!(heard(|say| covered(root, &profiles, &["crates/one"], say)), pass(&[]));
+    let written = fs::read(&cut)?;
+    fs::write(&cut, written.get(..written.len().saturating_sub(64)).ok_or("a profile")?)?;
+    let named = format!("{} {CUT_SHORT}", cut.display());
+    let missing = format!("crates/one/src/tiny.rs: 6: {UNCOVERED}");
+    assert_eq!(heard(|say| covered(root, &profiles, &["crates/one"], say)), fail(&[named.as_str(), missing.as_str()]));
+    injected(&exe, "second", &profiles.join("sift-tiny_0-13.profraw"))?;
+    assert_eq!(heard(|say| covered(root, &profiles, &["crates/one"], say)), pass(&[named.as_str()]));
+    Ok(())
+}
+
+#[test]
+fn more_profiles_than_a_command_line_holds_are_merged() -> Tested {
+    let holder = tempdir()?;
+    let root = holder.path();
+    let exe = branch_program(root)?;
+    let profiles = folder(root, None);
+    let first = profiles.join("sift-tiny_0-1.profraw");
+    injected(&exe, "first", &first)?;
+    injected(&exe, "second", &profiles.join("sift-tiny_0-2.profraw"))?;
+    let longest = 32_767_usize;
+    let each = first.display().to_string().len();
+    for number in 3..longest.div_ceil(each).saturating_add(4) {
+        fs::copy(&first, profiles.join(format!("sift-tiny_0-{number}.profraw")))?;
+    }
+    assert_eq!(heard(|say| covered(root, &profiles, &["crates/one"], say)), pass(&[]));
     Ok(())
 }
 

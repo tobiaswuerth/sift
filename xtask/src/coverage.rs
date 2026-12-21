@@ -3,14 +3,17 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 const FOLDER: &str = "llvm-cov-target";
 const EXTENSION: &str = "profraw";
 const STEM: &str = "sift-";
 const SPLIT: &str = "splits";
+const WHOLE_ONES: &str = "--failure-mode=all";
+const LIST: &str = "list";
 const RUSTC_SILENT: &str = "rustc did not say where its sysroot and host are: the coverage tools are found there";
 const TOOLS_ABSENT: &str = "llvm-cov and llvm-profdata are not in the toolchain: rustup component add llvm-tools";
+pub const CUT_SHORT: &str = "is no whole profile and is left out: the process that wrote it was ended meanwhile";
 pub const UNCOVERED: &str = "no test runs these lines: write a test, or remove them if nothing can reach them";
 
 pub type Lines = BTreeMap<String, BTreeMap<u64, bool>>;
@@ -106,9 +109,13 @@ pub fn located(sysroot: Option<&str>, host: Option<&str>, say: &mut dyn FnMut(&s
 }
 
 pub fn spoken(program: &str, command: &mut Command) -> io::Result<String> {
+    Ok(String::from_utf8_lossy(&succeeded(program, command)?.stdout).into_owned())
+}
+
+fn succeeded(program: &str, command: &mut Command) -> io::Result<Output> {
     let output = command.output().map_err(|error| io::Error::other(format!("{program} did not start: {error}")))?;
     if output.status.success() {
-        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+        return Ok(output);
     }
     let said = String::from_utf8_lossy(&output.stderr);
     Err(io::Error::other(format!("{program} failed: {}", said.trim())))
@@ -126,9 +133,12 @@ pub fn folder(root: &Path, target: Option<&OsStr>) -> PathBuf {
 
 fn collected(survey: &Survey<'_>, key: &str, files: &[PathBuf], lines: &mut Lines, say: &mut dyn FnMut(&str)) -> bool {
     let profdata = survey.work.join(format!("{key}.profdata"));
-    if let Err(error) = merge(survey.tools, files, &profdata) {
-        say(&error.to_string());
-        return false;
+    match merge(survey.tools, files, &profdata) {
+        Ok(cut) => cut.iter().for_each(|path| say(&format!("{path} {CUT_SHORT}"))),
+        Err(error) => {
+            say(&error.to_string());
+            return false;
+        }
     }
     match exported(survey.tools, &profdata, survey.objects) {
         Ok(text) => {
@@ -142,15 +152,22 @@ fn collected(survey: &Survey<'_>, key: &str, files: &[PathBuf], lines: &mut Line
     }
 }
 
-fn merge(tools: &Tools, files: &[PathBuf], out: &Path) -> io::Result<()> {
+fn merge(tools: &Tools, files: &[PathBuf], out: &Path) -> io::Result<Vec<String>> {
+    let listed: Vec<String> = files.iter().map(|file| file.display().to_string()).collect();
+    let list = out.with_extension(LIST);
+    fs::write(&list, listed.join("\n"))?;
     let mut command = Command::new(&tools.profdata);
-    command.arg("merge").arg("-sparse");
-    for file in files {
-        command.arg(file);
-    }
-    command.arg("-o").arg(out);
+    command.arg("merge").arg("-sparse").arg(WHOLE_ONES).arg("-f").arg(&list).arg("-o").arg(out);
     let program = tools.profdata.display().to_string();
-    spoken(&program, &mut command).map(|_| ())
+    let warned = String::from_utf8_lossy(&succeeded(&program, &mut command)?.stderr).into_owned();
+    Ok(warned.lines().filter_map(cut).map(str::to_owned).collect())
+}
+
+fn cut(warning: &str) -> Option<&str> {
+    let rest = warning.strip_prefix("warning: ")?;
+    let named = format!(".{EXTENSION}");
+    let end = rest.find(&format!("{named}: "))?.checked_add(named.len())?;
+    rest.get(..end)
 }
 
 fn exported(tools: &Tools, profdata: &Path, objects: &[PathBuf]) -> io::Result<String> {
