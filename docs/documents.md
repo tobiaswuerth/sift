@@ -1,8 +1,8 @@
 # Documents
 
 How office files, PDF, mail and scans become text an agent can read and cite. Decided by the owner on 2026-12-18:
-sift reads them itself, because it serves synchronized team folders as well as curated collections. Nothing of
-this file is built: the engine reads Markdown, text and JSON Lines. Marks as in [README.md](README.md).
+sift reads them itself, because it serves synchronized team folders as well as curated collections. Built so far:
+the convert worker, pages in addresses and the mark for what a model read; no parser and no reading model yet. Marks as in [README.md](README.md).
 
 ## 1. What is read, and into what
 
@@ -17,7 +17,8 @@ this file is built: the engine reads Markdown, text and JSON Lines. Marks as in 
 | Formulas | LaTeX | |
 | Pictures and charts | A description in words; a chart also as the table of its data | |
 
-Every block keeps where it stood (page, slide, sheet), so a hit names it and `read` can return a page.
+Every block keeps where it stood (page, slide, sheet), so a hit names it and `read` can return a page. Decided by
+the owner on 2026-12-20: pictures, plots and tables are read by the model also on pages that hold text.
 
 ## 2. Rules
 

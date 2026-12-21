@@ -113,7 +113,8 @@ Forward pass on the GPU, tokens per second at 64 texts of 256 tokens:
   160 TFLOPS in 16 bits; by the same count TensorRT runs the three larger models at 141-166, so that figure is no
   ceiling.
 - An engine file is built in about 40 s and holds 696 MB; it was tested for 8 to 512 tokens a text.
-- **Decided (owner, 2026-12-18): TensorRT.** Not built into the engine yet.
+- **Decided (owner, 2026-12-18): TensorRT.** The worker runs on sessions and the packer writes the 16-bit graph
+  (#186–#189); not measured through the worker yet (#191).
 - **Binding TensorRT through ONNX Runtime 1.32** ([engine.md](engine.md) 4; three tests on 2026-12-19). One
   method throughout: 4,000 real passages of up to 512 tokens, sorted by length, in batches of 64, compared with
   the same model in 32 bits. The bar: 344,000 tokens/s, no NaN, every vector at cosine .9997 or more.
@@ -259,7 +260,7 @@ Field-rich records:
   mzstd is MIT OR Apache-2.0 and safe Rust.
 - Decision (owner, 2026-12-20): text is stored as Zstandard frames of 64 KiB that span documents, level 3 by
   default (1-9 allowed), with the pure-Rust mzstd crate; per-document dictionaries are not built and the C binding
-  is not added. Text stays on LZ4 until #210 implements it.
+  is not added. Built with #210; LZ4 left with #309.
 - Hedged 2026-12-20: mzstd 0.2.17 (published 2026-11-26), the newest release at least seven days old, replaced
   0.2.18 (published 2026-12-17). On the million-abstract corpus both gave identical stored bytes (405,463,392;
   ratio .37961); five full runs each gave median (range): segment write 113.6 (113.1-114.3) vs 112.9

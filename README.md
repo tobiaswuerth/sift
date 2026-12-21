@@ -5,7 +5,7 @@ answers searches by exact words and by meaning together, citing lines, for agent
 
 ```sh
 sift add notes ~/notes                    # a collection: a folder of Markdown, text or JSON Lines
-sift model ~/models/arctic-embed-l-v2     # optional: an embedding model for search by meaning
+sift model ~/models/PACKAGE               # optional: a model package for search by meaning
 sift sync                                 # words at once, meaning as it is encoded; reports what changed
 sift search "tunnel client" vpn* -legacy  # spans that match, within --size characters; --also adds a phrasing
 sift search tunnel --where 'year >= 2024' # only documents whose fields pass
@@ -43,11 +43,9 @@ double quotes; joined by `and`, `or`, `not` and parentheses (at most 32 tests, 1
 
 **Meaning.** With a model set, a sync also encodes every passage and a search fuses both legs. The model runs in
 `sift-model`, a second binary beside `sift`; `sift model FOLDER --worker TOKEN@HOST:PORT` uses one that another
-machine started with `sift-model --package FOLDER --listen HOST:PORT --token TOKEN`. Models of the kinds `qwen3`
-(reading one way or, as its config states, both), `modernbert` and `bert`/`xlm-roberta` run, on CUDA when built with
-`--features cuda`, else on the CPU. A model wider than 1,024 dimensions that declares shorter ones
-(`matryoshka_dimensions`) is cut to the widest of them up to 1,024; a folder whose `modules.json` names a step that
-cannot be run is refused. A search's query is answered by the worker before any queued bulk batch. A worker that does not answer within ten minutes, or
+machine started with `sift-model --package FOLDER --listen HOST:PORT --token TOKEN`. A model is a package that
+`sift-model pack` makes from a published model; it runs through ONNX Runtime, on the GPU with TensorRT or on the CPU.
+A search's query is answered by the worker before any queued bulk batch. A worker that does not answer within ten minutes, or
 whose link breaks, is ended and started anew at the next call; one that could not be started is tried again after
 thirty seconds. A listening worker serves one engine at a time.
 
