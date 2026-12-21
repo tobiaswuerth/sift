@@ -221,7 +221,7 @@ fn excel_builtin_number_formats_are_rendered() -> Tested<()> {
         "12.6", "12.6", "1234.6", "1234.6", "0.123", "0.1234", "12345", "45000", "45000.5", "45000.5", "-1234",
         "-12.5", "1.5", "12345", "12.5",
     ];
-    let expected = "| 13 | 12.60 | 1,235 | 1,234.60 | 12% | 12.34% | 1.23E+04 | 03-15-23 | 12:00 | 3/15/23 12:00 | (1,234) | (12.50) | 36:00:00 | 12.3E+3 | 12.5 |";
+    let expected = "| 13 | 12.60 | 1,235 | 1,234.60 | 12% | 12.34% | 1.23E+04 | 2023-03-15 | 12:00 | 2023-03-15 12:00 | (1,234) | (12.50) | 36:00:00 | 12.3E+3 | 12.5 |";
     assert_eq!(builtin_line(&ids, &values)?, expected);
     Ok(())
 }
@@ -280,17 +280,15 @@ fn excel_zero_fills_what_excel_fills() -> Tested<()> {
 }
 
 #[test]
-fn excel_formats_the_reader_cannot_follow_are_refused() -> Tested<()> {
-    let sections = line(&["0;0;0;0;0"], &["1"]).err().ok_or("a refusal")?;
-    assert!(sections.to_string().contains("holds more than 4 sections"), "{sections}");
-    let condition = line(&["[>x]0"], &["1"]).err().ok_or("a refusal")?;
-    assert!(condition.to_string().contains("names the condition `[>x]`"), "{condition}");
-    Ok(())
-}
-
-#[test]
 fn excel_codes_that_excel_rejects_still_show_the_value() -> Tested<()> {
-    let cases = [["@;0;0", "5", "5"], ["0/", "5", "5/"], ["yyyy 0#?%E+", "44927", "2023"], ["General#", "5", "5"]];
+    let cases = [
+        ["@;0;0", "5", "5"],
+        ["0/", "5", "5/"],
+        ["yyyy 0#?%E+", "44927", "2023"],
+        ["General#", "5", "5"],
+        ["0;0;0;0;0", "-1.5", "-1.5"],
+        ["[>x]0", "1.5", "1.5"],
+    ];
     for [format, value, shown] in cases {
         assert_eq!(line(&[format], &[value])?, format!("| {shown} |"), "{format} of {value}");
     }

@@ -32,7 +32,7 @@ const BUILTINS: &[Builtin] = &[
     Builtin { id: 11, code: "0.00E+00" },
     Builtin { id: 12, code: "# ?/?" },
     Builtin { id: 13, code: "# ??/??" },
-    Builtin { id: 14, code: "mm-dd-yy" },
+    Builtin { id: 14, code: "yyyy-mm-dd" },
     Builtin { id: 15, code: "d-mmm-yy" },
     Builtin { id: 16, code: "d-mmm" },
     Builtin { id: 17, code: "mmm-yy" },
@@ -40,7 +40,7 @@ const BUILTINS: &[Builtin] = &[
     Builtin { id: 19, code: "h:mm:ss AM/PM" },
     Builtin { id: 20, code: "h:mm" },
     Builtin { id: 21, code: "h:mm:ss" },
-    Builtin { id: 22, code: "m/d/yy h:mm" },
+    Builtin { id: 22, code: "yyyy-mm-dd h:mm" },
     Builtin { id: 37, code: "#,##0 ;(#,##0)" },
     Builtin { id: 38, code: "#,##0 ;[Red](#,##0)" },
     Builtin { id: 39, code: "#,##0.00;(#,##0.00)" },
@@ -83,10 +83,10 @@ pub(super) fn read(package: &mut OfficeFile<'_>, part: Option<&str>) -> Result<S
             }
         }
     }
-    styles(&customs, &ids)
+    Ok(styles(&customs, &ids))
 }
 
-fn styles(customs: &BTreeMap<u32, String>, ids: &[u32]) -> Result<Styles, ConvertFault> {
+fn styles(customs: &BTreeMap<u32, String>, ids: &[u32]) -> Styles {
     let mut codes = Vec::new();
     let mut parsed: BTreeMap<u32, usize> = BTreeMap::new();
     let mut chosen = Vec::with_capacity(ids.len());
@@ -96,7 +96,7 @@ fn styles(customs: &BTreeMap<u32, String>, ids: &[u32]) -> Result<Styles, Conver
             continue;
         }
         let written = customs.get(id).map_or_else(|| builtin(*id), String::as_str);
-        codes.push(Code::parse(written)?);
+        codes.push(Code::parse(written).unwrap_or_default());
         let position = codes.len().saturating_sub(1);
         parsed.insert(*id, position);
         chosen.push(position);
@@ -105,7 +105,7 @@ fn styles(customs: &BTreeMap<u32, String>, ids: &[u32]) -> Result<Styles, Conver
         codes.push(Code::default());
         chosen.push(0);
     }
-    Ok(Styles { codes, chosen })
+    Styles { codes, chosen }
 }
 
 fn builtin(id: u32) -> &'static str {
