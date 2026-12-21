@@ -16,6 +16,7 @@ use crate::{Heard, Tested, fail, heard, pass, put};
 const CODE: &str = "fn alpha() {}\nfn beta() {}\n";
 const MUTANT: &str = "replace alpha with () in alpha";
 const SURVIVED: &str = "mutants survived: add the test that tells each from the original";
+const RECORDED: &str = "recorded as proven: 1 of 2 functions; the others stay owed";
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
 
 const fn alpha(hash: &'static str) -> Excused {
@@ -95,8 +96,11 @@ fn the_same_mutant_surviving_twice_needs_two_entries() -> Tested {
     adopted(root, CODE)?;
     let line = format!("crates/one/src/lib.rs:1:14: {MUTANT}");
     missed(root, &format!("{line}\n{line}\n"))?;
-    assert_eq!(proving(root, &[alpha(current())], 2), fail(&["2 functions are mutated", line.as_str(), SURVIVED]));
-    assert_eq!(proving(root, &[alpha(current()), alpha(current())], 2), pass(&["2 functions are mutated"]));
+    assert_eq!(
+        proving(root, &[alpha(current())], 2),
+        fail(&["2 functions are mutated", line.as_str(), SURVIVED, RECORDED])
+    );
+    assert_eq!(proving(root, &[alpha(current()), alpha(current())], 2), pass(&["1 functions are mutated"]));
     Ok(())
 }
 
@@ -109,7 +113,7 @@ fn an_entry_for_the_function_as_it_was_excuses_nothing() -> Tested {
     missed(root, &format!("{line}\n"))?;
     assert_eq!(
         proving(root, &[alpha("an older hash")], 2),
-        fail(&["2 functions are mutated", line.as_str(), SURVIVED])
+        fail(&["2 functions are mutated", line.as_str(), SURVIVED, RECORDED])
     );
     Ok(())
 }

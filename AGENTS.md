@@ -29,10 +29,11 @@ leaves) and the checks of what is staged; the commit hook runs it, and `hooks/co
 private words (`git config core.hooksPath hooks`).
 
 Proof is owed per function: `proof/ledger/<crate>.txt` holds each function's hash when its mutants were last all
-caught and when it was last attacked. A new or changed function is owed: `mutants` mutates the owed ones and
-records them, `attack` fails until the reviewer attests (`cargo xtask attest PACKAGE BY`). A hash marked `~` is debt
-from when the crate was adopted (`cargo xtask adopt PACKAGE`); every `mutants` run burns down five of them, and
-`cargo xtask prove PACKAGE` the rest. `cargo xtask debt` shows what is left. A package is named by its folder. A
+caught and when it was last attacked. A new or changed function is owed: `mutants` mutates the owed ones, records
+each whose mutants are all caught and fails while one survives; `attack` fails until the reviewer attests
+(`cargo xtask attest PACKAGE BY`). A hash marked `~` is debt from when the crate was adopted
+(`cargo xtask adopt PACKAGE`); every `mutants` run burns down five of them, and `cargo xtask prove PACKAGE` the
+rest. `cargo xtask debt` shows what is left. A package is named by its folder. A
 mutant no test can tell from the original is listed in `xtask/src/excused.rs` with its reason and the function's
 hash: a run passes only if exactly the listed ones survive, and an entry lapses when its function changes. A reason
 says why no input can tell the two apart; that a test would be large, slow or dependent on scheduling is no reason.

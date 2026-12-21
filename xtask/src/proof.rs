@@ -122,39 +122,45 @@ fn selection(chosen: &[&Known]) -> Selection {
     }
 }
 
-struct Survivors {
+struct Survivors<'a> {
     seen: usize,
-    unexcused: usize,
+    held: Vec<&'a Known>,
 }
 
-fn survivors(
+fn survivors<'a>(
     tool: &Tool<'_>,
-    chosen: &[&Known],
+    chosen: &[&'a Known],
     expected: &mut Vec<Expected<'_>>,
     say: &mut dyn FnMut(&str),
-) -> Survivors {
-    let mut count = Survivors { seen: 0, unexcused: 0 };
+) -> Survivors<'a> {
+    let mut found = Survivors { seen: 0, held: Vec::new() };
     for list in LISTS {
         let listed = fs::read_to_string(tool.root.join(REPORT).join(list)).unwrap_or_default();
-        let ours = listed.lines().filter(|line| in_chosen(chosen, line));
-        let left: Vec<&str> = ours.filter(|line| !excused::taken(expected, line)).collect();
-        for line in left.iter().take(SHOWN) {
-            say(line);
-        }
-        count.seen = count.seen.saturating_add(listed.lines().count());
-        count.unexcused = count.unexcused.saturating_add(left.len());
+        let ours = listed.lines().map(|line| Survivor { line, held: holders(chosen, line) });
+        let left: Vec<Survivor<'_, 'a>> =
+            ours.filter(|one| !one.held.is_empty() && !excused::taken(expected, one.line)).collect();
+        left.iter().take(SHOWN).for_each(|one| say(one.line));
+        found.seen = found.seen.saturating_add(listed.lines().count());
+        found.held.extend(left.into_iter().flat_map(|one| one.held));
     }
-    count
+    found
 }
 
-fn in_chosen(chosen: &[&Known], line: &str) -> bool {
-    let Some((place, _)) = line.split_once(": ") else { return true };
+struct Survivor<'l, 'a> {
+    line: &'l str,
+    held: Vec<&'a Known>,
+}
+
+fn holders<'a>(chosen: &[&'a Known], line: &str) -> Vec<&'a Known> {
+    let Some((place, _)) = line.split_once(": ") else { return chosen.to_vec() };
     let mut parts = place.rsplitn(3, ':');
-    let (Some(_), Some(number), Some(path)) = (parts.next(), parts.next(), parts.next()) else { return true };
-    let Ok(number) = number.parse::<usize>() else { return true };
+    let (Some(_), Some(number), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+        return chosen.to_vec();
+    };
+    let Ok(number) = number.parse::<usize>() else { return chosen.to_vec() };
     let path = path.replace('\\', "/");
     let index = number.saturating_sub(1);
-    chosen.iter().any(|one| one.path == path && one.lines.contains(&index))
+    chosen.iter().copied().filter(|one| one.path == path && one.lines.contains(&index)).collect()
 }
 
 enum Verdict {
@@ -174,22 +180,32 @@ fn verdict(code: Option<i32>, say: &mut dyn FnMut(&str)) -> Verdict {
     Verdict::Broken
 }
 
-fn mutated(tool: &Tool<'_>, chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
+struct Proved<'a> {
+    proven: Vec<&'a Known>,
+    whole: bool,
+}
+
+fn mutated<'a>(tool: &Tool<'_>, chosen: &[&'a Known], say: &mut dyn FnMut(&str)) -> Option<Proved<'a>> {
     let mut expected = excused::expected(chosen, tool.excused);
-    let count = match verdict((tool.mutate)(tool.root, &selection(chosen)), say) {
-        Verdict::Caught => None,
-        Verdict::Survived => Some(survivors(tool, chosen, &mut expected, say)),
-        Verdict::Broken => return false,
+    let found = match verdict((tool.mutate)(tool.root, &selection(chosen)), say) {
+        Verdict::Caught => Survivors { seen: 1, held: Vec::new() },
+        Verdict::Survived => survivors(tool, chosen, &mut expected, say),
+        Verdict::Broken => return None,
     };
-    let unexplained = count.is_some_and(|count| count.seen == 0 || count.unexcused > 0);
-    if unexplained {
+    let unseen = found.seen == 0;
+    if unseen || !found.held.is_empty() {
         say(SURVIVED);
     }
     for stale in &expected {
         let (path, mutant, table) = (stale.path, stale.mutant, excused::TABLE);
         say(&format!("{path}: `{mutant}` is excused and was caught: remove it from {table}"));
     }
-    !unexplained && expected.is_empty()
+    let held = |one: &&&Known| {
+        let excused = expected.iter().any(|stale| stale.path == one.path);
+        unseen || excused || found.held.iter().any(|other| std::ptr::eq(*other, **one))
+    };
+    let proven: Vec<&Known> = chosen.iter().filter(|one| !held(one)).copied().collect();
+    Some(Proved { whole: proven.len() == chosen.len() && expected.is_empty(), proven })
 }
 
 fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnMut(&str)) -> bool {
@@ -197,7 +213,14 @@ fn proven(tool: &Tool<'_>, known: &[Known], chosen: &[&Known], say: &mut dyn FnM
         return true;
     }
     say(&format!("{} functions are mutated", chosen.len()));
-    mutated(tool, chosen, say) && recorded(&ledger::settle(tool.root, known, chosen, Column::Mutants), LEDGER, say)
+    let Some(run) = mutated(tool, chosen, say) else { return false };
+    if run.proven.is_empty() {
+        return false;
+    }
+    if run.proven.len() < chosen.len() {
+        say(&format!("recorded as proven: {} of {} functions; the others stay owed", run.proven.len(), chosen.len()));
+    }
+    recorded(&ledger::settle(tool.root, known, &run.proven, Column::Mutants), LEDGER, say) && run.whole
 }
 
 fn recorded(written: &std::io::Result<()>, what: &str, say: &mut dyn FnMut(&str)) -> bool {

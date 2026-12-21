@@ -26,6 +26,7 @@ mod names;
 mod paths;
 mod private;
 mod proof;
+mod survivors;
 mod platform;
 mod selection;
 mod ratchet;
