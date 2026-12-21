@@ -442,6 +442,31 @@ Blended at 50, by kind of text:
   (1,279 pairs/s); the RTX route loads in 6.1 s with its context (10.2 s a first compile from the graph) and
   ranks them in 34.5 ms (1,277 pairs/s) after the first call's JIT of 0.61 s; the CPU route loads in 4.1 s and
   scores 2.5 pairs/s on 32 threads.
+- **Through the engine on the 12 sets** (#200, 2026-12-21): each set's corpus synced into a collection of a fresh
+  home, every query asked through the HTTP door with deadline 20 s and size 200,000, once with the ranker unset and
+  once with the Horizon package set. 3,633 queries, one thread, the engine route for both models (17.8 GiB GPU).
+  The ranker was never left out (`partial` said so 0 times); 16 queries were re-quoted after the HTTP door refused a
+  quote, and 4 of 3,633 (0.1%) were refused in both modes and count as 0.
+
+  | Set | Queries | Fused | Ranked | Gain | Fused ms p50 | Fused ms p95 | Ranked ms p50 | Ranked ms p95 |
+  |---|---|---|---|---|---|---|---|---|
+  | scifact | 300 | .7590 | .7741 | +.0150 | 31.6 | 49.0 | 68.6 | 85.8 |
+  | nfcorpus | 323 | .3968 | .4027 | +.0059 | 29.1 | 43.8 | 63.1 | 84.0 |
+  | litsearch | 400 | .6651 | .6958 | +.0307 | 43.2 | 59.9 | 73.0 | 91.3 |
+  | arxivsub | 49 | .9006 | .9187 | +.0181 | 32.0 | 49.2 | 55.9 | 91.7 |
+  | fiqa | 400 | .5662 | .5725 | +.0064 | 40.9 | 59.9 | 74.6 | 96.1 |
+  | germanquad | 500 | .9812 | .9891 | +.0079 | 30.3 | 48.4 | 62.4 | 80.9 |
+  | miracl-de | 305 | .6133 | .7254 | +.1121 | 42.0 | 64.0 | 70.3 | 96.1 |
+  | germangov | 356 | .8745 | .9131 | +.0386 | 14.5 | 32.0 | 43.1 | 62.4 |
+  | legalquad | 200 | .8857 | .9131 | +.0274 | 19.7 | 37.8 | 61.7 | 80.1 |
+  | gerdalir | 400 | .7234 | .7294 | +.0059 | 51.0 | 82.7 | 76.6 | 98.5 |
+  | mldr-de | 200 | .7855 | .8169 | +.0314 | 31.3 | 189.6 | 68.5 | 93.3 |
+  | mldr-en | 200 | .9756 | .9832 | +.0076 | 31.0 | 50.3 | 69.4 | 92.3 |
+  | **Mean** | **3,633** | **.7433** | **.7679** | **+.0247** | **32.6** | **60.0** | **66.3** | **90.9** |
+
+  The ranked search's 95th percentile is under 100 ms on every set (overall 90.9 ms; the largest per set is 98.5 ms);
+  the fused mldr-de p95 of 189.6 ms comes from its long phrase queries and the large answer without ranking. The gain
+  matches the screen's .025.
 - **What it shows:** alone, no model gains more than .009 and four lose, so the score is blended, never put in
   place of the fused one. Blended, the gain is nearly flat in size: 114 million parameters give +.024 in 25 ms,
   1.5 billion +.031 in 483 ms. The 20 best passages give five sixths of the gain of 50 in two fifths of the time.
