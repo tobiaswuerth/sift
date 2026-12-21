@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -6,12 +6,14 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::{at, thin, wide};
-use sift_encode::{Encoder, Urgency, WorkerFault, vectors};
+use sift_core::time::Moment;
+use sift_encode::{Encoder, MOST_BATCHES, Submitted, Urgency, WorkerFault};
 use sift_index::collection::Collection;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Opened, Snapshot};
 use sift_index::vectors::{Extent, Vectors, bits, code, coded};
-use sift_sched::chain::{By, Chain, Emit, Spec, StageReport, Unit};
+use sift_proto::message::Timing;
+use sift_sched::chain::{By, Chain, Emit, Lease, Spec, StageReport, Unit};
 use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
@@ -22,6 +24,7 @@ use crate::merge::joins;
 const UNIT_ROWS: u32 = 256;
 const ENCODE: usize = 2;
 const LEASE_PATIENCE: Duration = Duration::from_millis(20);
+const BATCH_CAP: Duration = Duration::from_millis(25);
 const AIM: Duration = Duration::from_millis(200);
 const FIRST: u64 = 1 << 14;
 const LEAST_BUDGET: u64 = 1 << 11;
@@ -272,33 +275,75 @@ fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Chunk>) {
     }
 }
 
+struct InFlight {
+    lease: Lease<Chunk>,
+    pending: Submitted,
+    area: u64,
+    started: Moment,
+}
+
 fn encode(run: &Pass, chain: &Arc<Chain<Chunk>>) {
     let mut budget = Budget::fresh();
     let most_rows = run.encoder.most_rows();
+    let mut flight = VecDeque::new();
     while !run.stop.load(Ordering::SeqCst) {
-        let fits = |taken: &[Unit<Chunk>], next: &Unit<Chunk>| {
-            let rows = taken.len().saturating_add(1);
-            if rows > most_rows {
-                return false;
-            }
-            let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
-            budget.admits(rows, longest)
-        };
-        if let Some(lease) = chain.lease(ENCODE, LEASE_PATIENCE, &fits) {
-            let rows: Vec<Vec<u32>> = lease.units().iter().map(|unit| unit.item.ids.clone()).collect();
-            let area = wide(rows.len()).saturating_mul(rows.iter().map(|row| wide(row.len())).max().unwrap_or(1));
-            let started = run.collection.clock().now();
-            match vectors(run.encoder.as_ref(), rows, Urgency::Bulk) {
-                Ok(vectors) => {
-                    deposit(run, lease.units(), &vectors);
-                    lease.finish(Vec::new());
-                    budget = Budget::tuned(area, run.collection.clock().now().since(started));
-                }
-                Err(fault) => run.fail(Stopped::Model(fault)),
-            }
+        stock(run, chain, &mut flight, most_rows, budget);
+        let Some(one) = flight.pop_front() else { continue };
+        if let Err(fault) = finish(run, &mut budget, one) {
+            run.fail(Stopped::Model(fault));
         }
     }
     chain.halt();
+}
+
+fn stock(run: &Pass, chain: &Arc<Chain<Chunk>>, flight: &mut VecDeque<InFlight>, most_rows: usize, budget: Budget) {
+    while flight.len() < MOST_BATCHES && !run.stop.load(Ordering::SeqCst) {
+        let Some(given) = leased(run, chain, most_rows, budget) else { return };
+        match begin(run, given) {
+            Ok(one) => flight.push_back(one),
+            Err(fault) => {
+                run.fail(Stopped::Model(fault));
+                return;
+            }
+        }
+    }
+}
+
+fn leased(run: &Pass, chain: &Arc<Chain<Chunk>>, most_rows: usize, budget: Budget) -> Option<Lease<Chunk>> {
+    let timing = &run.encoder.model().timing;
+    let fits = |taken: &[Unit<Chunk>], next: &Unit<Chunk>| {
+        let rows = taken.len().saturating_add(1);
+        if rows > most_rows {
+            return false;
+        }
+        let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
+        if timing.shapes.is_empty() { budget.admits(rows, longest) } else { within_cap(timing, rows, longest) }
+    };
+    chain.lease(ENCODE, LEASE_PATIENCE, &fits)
+}
+
+fn within_cap(timing: &Timing, rows: usize, tokens: u64) -> bool {
+    let rows = u32::try_from(rows).unwrap_or(u32::MAX);
+    let tokens = u32::try_from(tokens).unwrap_or(u32::MAX);
+    timing.estimate(rows, tokens).is_some_and(|spent| spent <= BATCH_CAP)
+}
+
+fn begin(run: &Pass, lease: Lease<Chunk>) -> Result<InFlight, WorkerFault> {
+    let started = run.collection.clock().now();
+    let area =
+        wide(lease.units().len()).saturating_mul(lease.units().iter().map(|unit| unit.weight).max().unwrap_or(1));
+    let rows: Vec<Vec<u32>> = lease.units().iter().map(|unit| unit.item.ids.clone()).collect();
+    let pending = run.encoder.submit(rows, Urgency::Bulk)?;
+    Ok(InFlight { lease, pending, area, started })
+}
+
+fn finish(run: &Pass, budget: &mut Budget, one: InFlight) -> Result<(), WorkerFault> {
+    let InFlight { lease, pending, area, started } = one;
+    let vectors = pending.finish(run.encoder.as_ref())?;
+    deposit(run, lease.units(), &vectors);
+    lease.finish(Vec::new());
+    *budget = Budget::tuned(area, run.collection.clock().now().since(started));
+    Ok(())
 }
 
 fn deposit(run: &Pass, units: &[Unit<Chunk>], vectors: &[Vec<f32>]) {

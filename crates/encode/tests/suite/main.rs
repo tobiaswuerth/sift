@@ -1,4 +1,5 @@
 mod bounds;
+mod depth;
 mod hangup;
 mod link;
 mod roles;
@@ -15,7 +16,7 @@ use sift_core::time::{Clock, Deadline};
 use sift_encode::worker::{Program, Worker, WorkerDevice};
 use sift_encode::{Encoder, Running, Urgency, WorkerFault};
 use sift_model::package::{Package, Trust};
-use sift_proto::message::{Message, Model, VERSION};
+use sift_proto::message::{Message, Model, Timing, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
@@ -94,6 +95,7 @@ pub(crate) fn ready(package: &Package) -> Model {
         most_tokens: package.formula().most_tokens,
         ranks: false,
         device: "cpu".to_owned(),
+        timing: Timing::default(),
     }
 }
 
@@ -139,6 +141,16 @@ pub(crate) fn joined(address: &str, package: &Package) -> Result<Worker, String>
 
 pub(crate) fn refusal(address: &str, package: &Package) -> Result<String, Box<dyn std::error::Error>> {
     Ok(joined(address, package).err().ok_or("the worker was accepted")?)
+}
+
+pub(crate) fn marked(id: u64, rows: &[Vec<u32>]) -> Result<Vec<f32>, String> {
+    let mut values = Vec::new();
+    for row in rows {
+        let first = row.first().ok_or("an empty row")?;
+        let small = |number: u64| u16::try_from(number).map(f32::from).map_err(|error| error.to_string());
+        values.extend([small(id)?, small(u64::from(*first))?, 0.0]);
+    }
+    Ok(values)
 }
 
 pub(crate) fn said<T>(result: Result<T, WorkerFault>) -> Option<String> {

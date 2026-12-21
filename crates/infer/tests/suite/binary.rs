@@ -64,6 +64,7 @@ fn the_worker_greets_encodes_and_ends_on_bye_over_stdin_and_stdout() -> Tested {
         (ready.front, ready.weights, ready.width, ready.most_tokens, ready.ranks, ready.device.as_str()),
         (package.name(), package.name(), formula.width, formula.most_tokens, false, "cpu")
     );
+    assert_eq!(ready.timing.shapes.len(), 6);
     let Some(Message::Vectors { id, width, values }) = ran.messages.get(1) else { return Err("vectors".into()) };
     assert_eq!((*id, usize::try_from(*width)?), (8, WIDTH));
     assert_eq!(values.len(), rows.len().saturating_mul(WIDTH));

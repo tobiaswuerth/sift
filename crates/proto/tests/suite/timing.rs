@@ -1,0 +1,98 @@
+use std::time::Duration;
+
+use sift_core::hash::ContentHash;
+use sift_core::wire::{Damaged, Writer};
+use sift_proto::message::{MOST_TIMING_SHAPES, Message, Model, Timing, TimingShape};
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const MOST_TIMING_SHAPES_BY_TEST: u64 = 64;
+
+fn describe() -> Model {
+    Model {
+        front: ContentHash::of(b"front"),
+        weights: ContentHash::of(b"weights"),
+        width: 3,
+        most_tokens: 512,
+        ranks: false,
+        device: "cpu".to_owned(),
+        timing: Timing::default(),
+    }
+}
+
+fn write_old_ready(writer: &mut Writer, model: &Model) {
+    writer.byte(2);
+    writer.raw(model.front.bytes());
+    writer.raw(model.weights.bytes());
+    writer.number(u64::from(model.width));
+    writer.number(u64::from(model.most_tokens));
+    writer.byte(u8::from(model.ranks));
+    writer.text(&model.device);
+}
+
+#[test]
+fn a_ready_with_or_without_a_timing_table_decodes() -> Tested {
+    let base = describe();
+    let mut writer = Writer::default();
+    write_old_ready(&mut writer, &base);
+    let old = writer.finish();
+    assert_eq!(Message::decode(&old)?, Message::Ready(base.clone()));
+    let shapes =
+        vec![TimingShape { rows: 1, tokens: 4, micros: 1_000 }, TimingShape { rows: 4, tokens: 4, micros: 5_000 }];
+    let timed = Message::Ready(Model { timing: Timing { shapes }, ..base });
+    let wire = timed.encode();
+    assert!(wire.len() > old.len());
+    assert_eq!(Message::decode(&wire)?, timed);
+    Ok(())
+}
+
+#[test]
+fn a_timing_table_estimates_between_and_beyond_its_shapes() {
+    let timing = Timing {
+        shapes: vec![
+            TimingShape { rows: 1, tokens: 4, micros: 1_000 },
+            TimingShape { rows: 4, tokens: 4, micros: 5_000 },
+        ],
+    };
+    assert_eq!(timing.estimate(0, 4), None);
+    assert_eq!(timing.estimate(1, 0), None);
+    assert_eq!(timing.estimate(1, 1), Some(Duration::from_micros(1_000)));
+    assert_eq!(timing.estimate(1, 4), Some(Duration::from_micros(1_000)));
+    assert_eq!(timing.estimate(2, 4), Some(Duration::from_micros(2_333)));
+    assert_eq!(timing.estimate(4, 4), Some(Duration::from_micros(5_000)));
+    assert_eq!(timing.estimate(8, 4), Some(Duration::from_micros(10_000)));
+    assert_eq!(Timing::default().estimate(1, 4), None);
+    let backwards = Timing {
+        shapes: vec![
+            TimingShape { rows: 1, tokens: 4, micros: 5_000 },
+            TimingShape { rows: 4, tokens: 4, micros: 1_000 },
+        ],
+    };
+    assert_eq!(backwards.estimate(2, 4), Some(Duration::from_micros(5_000)));
+    let ignored = Timing {
+        shapes: vec![
+            TimingShape { rows: 0, tokens: 4, micros: 1_000 },
+            TimingShape { rows: 2, tokens: 2, micros: 200 },
+        ],
+    };
+    assert_eq!(ignored.estimate(1, 1), Some(Duration::from_micros(200)));
+}
+
+#[test]
+fn a_timing_table_beyond_its_bound_or_with_a_zero_shape_is_refused() {
+    let model = describe();
+    assert_eq!(MOST_TIMING_SHAPES, 64);
+    let mut too_many = Writer::default();
+    write_old_ready(&mut too_many, &model);
+    too_many.number(MOST_TIMING_SHAPES_BY_TEST + 1);
+    assert_eq!(Message::decode(&too_many.finish()), Err(Damaged));
+    for shape in [(0_u32, 1_u32, 1_u32), (1, 0, 1), (1, 1, 0)] {
+        let mut writer = Writer::default();
+        write_old_ready(&mut writer, &model);
+        writer.number(1);
+        writer.number(u64::from(shape.0));
+        writer.number(u64::from(shape.1));
+        writer.number(u64::from(shape.2));
+        assert_eq!(Message::decode(&writer.finish()), Err(Damaged), "shape {shape:?}");
+    }
+}

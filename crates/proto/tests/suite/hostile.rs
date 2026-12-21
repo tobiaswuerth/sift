@@ -1,6 +1,7 @@
 use std::io::ErrorKind;
 
 use sift_core::hash::checksum;
+use sift_core::wire::Writer;
 use sift_proto::message::Message;
 use sift_proto::stream::{MOST_MESSAGE, receive, send};
 use sift_testkit::seeded::Seeded;
@@ -140,6 +141,56 @@ fn hostile_bodies_are_read_or_refused_and_what_is_read_encodes_stably() {
         let first = Message::decode(&body);
         let again = first.clone().and_then(|message| Message::decode(&message.encode()));
         assert_eq!(again.map(|message| message.encode()), first.map(|message| message.encode()), "round {round}");
+    }
+}
+
+fn ready_body(seeded: &mut Seeded, shapes: Option<u64>) -> Vec<u8> {
+    let mut writer = Writer::default();
+    writer.byte(2);
+    writer.raw(&seeded.bytes(32));
+    writer.raw(&seeded.bytes(32));
+    writer.number(seeded.below(u64::from(u32::MAX)));
+    writer.number(seeded.below(u64::from(u32::MAX)));
+    writer.byte(u8::from(seeded.below(2) == 1));
+    let device_count = seeded.below(4);
+    let device = seeded.words(device_count);
+    writer.text(&device);
+    if let Some(count) = shapes {
+        writer.number(count);
+        for _ in 0..count {
+            writer.number(seeded.below(100).saturating_add(1));
+            writer.number(seeded.below(100).saturating_add(1));
+            writer.number(seeded.below(1_000_000).saturating_add(1));
+        }
+    }
+    writer.finish()
+}
+
+#[test]
+fn ready_greetings_with_and_without_a_timing_table_are_read_or_refused() {
+    let mut seeded = Seeded::new(19);
+    for round in 0..ROUNDS {
+        let count = seeded.below(5);
+        let timed = seeded.below(2) == 1;
+        let mut body = ready_body(&mut seeded, timed.then_some(count));
+        match seeded.below(4) {
+            0 => body.truncate(usize::try_from(seeded.below(u64::try_from(body.len()).unwrap_or(0))).unwrap_or(0)),
+            1 => {
+                let extra = usize::try_from(seeded.below(8)).unwrap_or(0);
+                body.extend(seeded.bytes(extra));
+            }
+            2 => {
+                let place = usize::try_from(seeded.below(u64::try_from(body.len().saturating_add(1)).unwrap_or(1)))
+                    .unwrap_or(0);
+                if let Some(byte) = body.get_mut(place) {
+                    *byte ^= 1_u8.checked_shl(u32::try_from(seeded.below(8)).unwrap_or(0)).unwrap_or(0);
+                }
+            }
+            _ => {}
+        }
+        let first = Message::decode(&body);
+        let again = first.clone().ok().and_then(|message| Message::decode(&message.encode()).ok());
+        assert_eq!(again, first.as_ref().ok().cloned(), "round {round}");
     }
 }
 

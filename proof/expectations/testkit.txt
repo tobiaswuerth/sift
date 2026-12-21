@@ -28,7 +28,7 @@ afc007a7ea443fb850a296a10645e356 src/encoder.rs::Fake::encoded
 58eb8e020bb7280ec647e08d1c3a1df3 src/encoder.rs::Fake::resume
 9ed59411720f4d46196af517bd79b2de src/encoder.rs::Fake::tokens
 d6a5db489fa49ee5d6679d29c0acd5c4 src/encoder.rs::Fake::widest
-d716eb18bb91dccfbd479e48572e60fb src/encoder.rs::Fake::with
+b286fa93b7d6cb7be3d7e0bc5a431407 src/encoder.rs::Fake::with
 0f7e09d3e7fd14b78b4ba41665c5f0ec src/encoder.rs::Manner::aliased
 bd63b0207607381299eb713ed8871b64 src/encoder.rs::component
 8f2a2d1199074b2a37344ae03960fe66 src/encoder.rs::id
@@ -108,7 +108,7 @@ c6a0668f8c6798667c05ec85aa4989c9 src/ranker.rs::FakeRanker::late
 22ad04f8620b3a61c5f663224b50141f src/ranker.rs::FakeRanker::pair
 d91c7ccaa7e4411d1906aa0f44fe2cf9 src/ranker.rs::FakeRanker::rank
 8fe2530fd90dec459c34a58c858c1c08 src/ranker.rs::FakeRanker::ranked
-03d0285c709716f52b9d7958278a72f5 src/ranker.rs::FakeRanker::with
+fa25aa13450ac3995fd40b74f6d752c3 src/ranker.rs::FakeRanker::with
 ec2b89fb11e071b777035646daeac6a6 src/ranker.rs::ids
 8168723173b3e43bdca1f15291e3a4a3 src/ranker.rs::scored
 84fb8764c93d0d922945ca7095ee2196 src/reference.rs::exhaustive
@@ -184,7 +184,7 @@ e4af18b5cabf369d4d4b4ba1717f2bc3 src/worker.rs::Serving::answering
 226980a4a022e28508d0c2459ba7ce77 src/worker.rs::Serving::deref
 b02d0aabcd322a5f063689099a49d1f8 src/worker.rs::Serving::listening
 c3a99061e0a85caf6cc3f3b629a11e88 src/worker.rs::Serving::on
-35fb31aca2a86affbfb48fe76ef67d46 src/worker.rs::Serving::ranking
+72d1ceb4e2558f4b082cbab477857949 src/worker.rs::Serving::ranking
 e846c8e47f46cd3ed70916fe1ad4171f src/worker.rs::Serving::resume
 19aebdd98a586ecfcf339ac488fc6541 src/worker.rs::Serving::start
 ff7d00b35c3b1a3c2060758a80e37d31 src/worker.rs::Serving::with

@@ -3,21 +3,22 @@ use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::Child;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked, waited};
-use sift_core::num::at;
 use sift_model::formula::Formula;
 use sift_model::package::Package;
 use sift_model::tokens::Tokens;
-use sift_proto::message::{Message, Model, Ticket, VERSION};
+use sift_proto::message::{Message, Model, VERSION};
 use sift_sched::pool::{Spawn, Task, spawned};
 
 use crate::fault::WorkerFault;
 use crate::link::{Limit, Link, SILENT};
-use crate::role::{Encoder, Ranker, Running, Urgency};
+use crate::role::{Encoder, Ranker, Running, Submitted, Urgency};
+
+mod roles;
 
 const WORKER_REACH: Duration = Duration::from_secs(5);
 const LEAVING: Duration = Duration::from_secs(5);
@@ -162,7 +163,7 @@ pub struct Program {
 }
 
 pub struct Worker {
-    ends: Ends,
+    ends: Arc<Ends>,
     patience: Duration,
     tokens: Tokens,
     formula: Formula,
@@ -250,7 +251,7 @@ fn greeted(ends: Ends, package: &Package, token: &str, patience: Duration) -> Re
     if model.front != package.name() {
         return Err(refused("the worker runs another model than this one: give both the same model folder"));
     }
-    Ok(Worker { ends, patience, tokens, formula, model, calls: AtomicU64::new(1) })
+    Ok(Worker { ends: Arc::new(ends), patience, tokens, formula, model, calls: AtomicU64::new(1) })
 }
 
 impl Running for Worker {
@@ -269,20 +270,16 @@ impl Encoder for Worker {
         self.tokens.ids(&format!("{prompt}{text}")).map_err(refused)
     }
 
-    fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
-        let call = numbered(&self.calls, urgency);
+    fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
+        let call = roles::numbered(&self.calls, urgency);
         let count = rows.len();
-        let answer = asked(self, call.id, Message::Encode { call, rows }, urgency)?;
-        if let Message::Failed { reason, .. } = &answer {
-            return Err(WorkerFault::Refused(reason.clone()));
-        }
-        let Message::Vectors { width, values, .. } = &answer else {
-            return Err(refused("the model worker answered something else than vectors"));
-        };
-        if *width > 0 && count.checked_mul(at(*width)) == Some(values.len()) {
-            return Ok(values.chunks(at(*width)).map(<[f32]>::to_vec).collect());
-        }
-        Err(refused("the model worker answered something else than vectors"))
+        roles::send_request(&self.ends, call.id, Message::Encode { call, rows })?;
+        let ends = Arc::clone(&self.ends);
+        let (patience, width) = (self.patience, self.model.width);
+        Ok(Submitted::asked(move || {
+            let answer = roles::receive_answer(&ends, patience, call.id, urgency)?;
+            roles::decoded(&answer, count, width)
+        }))
     }
 }
 
@@ -292,9 +289,9 @@ impl Ranker for Worker {
     }
 
     fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault> {
-        let call = numbered(&self.calls, urgency);
+        let call = roles::numbered(&self.calls, urgency);
         let count = pairs.len();
-        let answer = asked(self, call.id, Message::Rank { call, pairs }, urgency)?;
+        let answer = roles::asked(&self.ends, self.patience, call.id, Message::Rank { call, pairs }, urgency)?;
         if let Message::Failed { reason, .. } = &answer {
             return Err(WorkerFault::Refused(reason.clone()));
         }
@@ -306,26 +303,6 @@ impl Ranker for Worker {
         }
         Err(refused("the model worker answered something else than scores"))
     }
-}
-
-fn numbered(calls: &AtomicU64, urgency: Urgency) -> Ticket {
-    let budget_ms = match urgency {
-        Urgency::Bulk => 0,
-        Urgency::Within(limit) => u32::try_from(limit.as_millis()).unwrap_or(u32::MAX),
-    };
-    Ticket { id: calls.fetch_add(1, Ordering::Relaxed), urgent: budget_ms > 0, budget_ms }
-}
-
-fn asked(worker: &Worker, id: u64, message: Message, urgency: Urgency) -> Result<Message, WorkerFault> {
-    let waiting = match urgency {
-        Urgency::Bulk => Limit { most: worker.patience, giving_up: false },
-        Urgency::Within(limit) => Limit { most: limit.min(worker.patience), giving_up: true },
-    };
-    let answer = worker.ends.link.call(id, message, waiting);
-    if worker.ends.link.broken().is_some() {
-        worker.ends.end(Duration::ZERO);
-    }
-    answer
 }
 
 fn spawn_default(name: String, work: Task) -> std::io::Result<()> {
