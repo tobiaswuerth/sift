@@ -318,11 +318,6 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one entry per encoded passage of the current meaning call, bounded by the snapshot's unencoded rows: call life",
     },
     Allowed {
-        place: "crates/sync/src/run.rs Sealed",
-        kind: "contents",
-        reason: "the content hashes of one sealed segment, bounded by the segment's rows and the sync's input: call life",
-    },
-    Allowed {
         place: "crates/sync/src/run.rs Done",
         kind: "sealed",
         reason: "the segments sealed during one sync, bounded by the input source: call life",
@@ -353,9 +348,9 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one entry per source path that dropped a field in one sync, bounded by the source tree: input size",
     },
     Allowed {
-        place: "crates/sync/src/run.rs Claims",
+        place: "crates/sync/src/claims.rs Claims",
         kind: "held",
-        reason: "contents claimed during one sync, settled with each publish and bounded by the input's contents: call life",
+        reason: "the contents being read, converted or built and those of segments not yet published, which the rooms of the stages bound, released with each publish; a failed conversion keeps its reason for the run: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",

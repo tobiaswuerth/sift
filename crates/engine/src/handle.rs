@@ -204,7 +204,8 @@ impl Handling<'_> {
     fn described(&self, scope: &Scope) -> Described {
         let snapshot = scope.collection.snapshot();
         let parts = snapshot.parts();
-        let (fields, fault) = match fields(scope.collection.patient(), &snapshot) {
+        let within = Deadline::within(scope.collection.clock(), self.deadline);
+        let (fields, fault) = match fields(scope.collection.io(within), &snapshot) {
             Ok(fields) => (fields, lacking(&snapshot)),
             Err(failure) => (Vec::new(), Some(failure.to_string())),
         };

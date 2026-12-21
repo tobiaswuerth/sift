@@ -54,7 +54,7 @@ c82095fedfc3169a43e68f62287bcd3b src/kit.rs::Kit::search
 421d07e818719121ef69166fc924204e src/kit.rs::Kit::timed
 e742f86e6060653efda9754c66502512 src/kit.rs::encoded_sync
 7017b30e1ed89ed9beb58d30d53f5c3e src/kit.rs::filled
-2a732837909e42d74b041c835660f8ee src/kit.rs::plan_of
+21cc41c9621f1e6b0d07f69a6fd644dd src/kit.rs::plan_of
 92a253c8d58199bea9972e70f2a10412 src/latch.rs::Latch::closed_after
 58933e36eb17d981faa1fbbbbc92accf src/latch.rs::Latch::release
 5131861ef3b9be01d0e4f0fa5aaf9382 src/listen.rs::Acceptor::on

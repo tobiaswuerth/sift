@@ -15,7 +15,7 @@ fn what_a_read_fetched_is_kept_for_the_next_read_in_the_normal_and_in_the_bulk_c
     let collection = rig.collection()?;
     let made = segment(&collection, &["# One\nalpha\n"])?;
     let path = collection.folder().join(text_name(made.id));
-    for (name, io) in [("patient", collection.patient()), ("bulk", collection.bulk())] {
+    for (name, io) in [("patient", collection.working()), ("bulk", collection.bulk())] {
         let container = Container::open(io, &path)?;
         let before = rig.files.faults.reads();
         container.whole(io, "frames")?;

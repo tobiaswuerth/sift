@@ -127,6 +127,7 @@ fn plan_of(kit: &Kit, every: Duration, encoder: Option<Arc<dyn Encoder>>) -> Pla
     Plan {
         policy: Policy::STANDARD,
         segment_rows: 3,
+        segment_bytes: u64::MAX,
         every,
         rooms,
         source: "tree".to_owned(),

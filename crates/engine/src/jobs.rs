@@ -22,6 +22,7 @@ use crate::model::{MODEL_LOADING, ModelSlot};
 use crate::reply::{SyncPhase, Synced};
 use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
+const SEGMENT_BYTES: u64 = 128 << 20;
 const EVERY: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
@@ -204,6 +205,7 @@ impl Rounds<'_> {
         let plan = Plan {
             policy: Policy::STANDARD,
             segment_rows: SEGMENT_ROWS,
+            segment_bytes: SEGMENT_BYTES,
             every: EVERY,
             rooms: ROOMS,
             source,

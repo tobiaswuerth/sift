@@ -1,18 +1,20 @@
 use std::error::Error;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
 use sift_store::disk::SystemClock;
 use sift_store::files::Files;
+use sift_sync::Plan;
 use sift_sync::merge::merges;
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::{Memory, Spaced};
 use sift_testkit::tree::Tree;
 
-use crate::support::{put, rows, segments};
+use crate::support::{plan, put, rows, run, segments};
 
 type Tested = Result<(), Box<dyn Error>>;
 
@@ -85,5 +87,17 @@ fn a_standalone_merge_waits_for_space_too() -> Tested {
     space(&kit, waiting.needed.saturating_add(1));
     assert_eq!(merges(&kit.collection)?, 1);
     assert_eq!((segments(&kit), rows(&kit)), (1, 24));
+    Ok(())
+}
+
+#[test]
+fn a_sync_that_cannot_merge_publishes_over_64_segments_and_says_what_waits() -> Tested {
+    let kit = spaced()?;
+    space(&kit, 0);
+    put(&kit, 0, 400);
+    let report = run(&kit, Plan { segment_bytes: 1, ..plan(3, Duration::from_secs(60)) })?;
+    assert_eq!((report.added, report.passages, segments(&kit)), (400, 400, 134));
+    assert_eq!(report.waiting.map(|waiting| waiting.free), Some(0));
+    assert_eq!(kit.collection.snapshot().manifest().documents, 400);
     Ok(())
 }

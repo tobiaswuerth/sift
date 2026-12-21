@@ -29,7 +29,7 @@ impl Source for Losing {
         if !self.done.swap(true, Ordering::SeqCst) {
             self.files.faults.damage(&self.lost, 30);
             let failure = Failure::Damaged(self.lost.clone());
-            if !self.collection.turn().forsake(&failure, self.collection.patient().deadline) {
+            if !self.collection.turn().forsake(&failure, self.collection.working().deadline) {
                 return Err(failure);
             }
         }
@@ -56,7 +56,7 @@ fn a_file_lost_while_a_healing_sync_runs_leaves_the_mark_for_the_next() -> Teste
     kit.sync()?;
     let (first, second) = (text_of(&kit, 0)?, text_of(&kit, 1)?);
     kit.files.faults.damage(&first, 30);
-    assert!(kit.collection.turn().forsake(&Failure::Damaged(first), kit.collection.patient().deadline));
+    assert!(kit.collection.turn().forsake(&Failure::Damaged(first), kit.collection.working().deadline));
     let losing = Losing {
         tree: Arc::clone(&kit.tree),
         files: Arc::clone(&kit.files),
@@ -81,7 +81,7 @@ fn a_healing_sync_that_a_failed_step_stopped_keeps_the_mark_for_the_next() -> Te
     kit.sync()?;
     let first = text_of(&kit, 0)?;
     kit.files.faults.damage(&first, 30);
-    assert!(kit.collection.turn().forsake(&Failure::Damaged(first), kit.collection.patient().deadline));
+    assert!(kit.collection.turn().forsake(&Failure::Damaged(first), kit.collection.working().deadline));
     let marked = kit.collection.snapshot().manifest().clone();
     assert!(kit.collection.turn().publish(marked)?.manifest().lacking);
     kit.tree.put("new.txt", "a new granite note");

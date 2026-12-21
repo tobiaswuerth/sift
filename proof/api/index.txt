@@ -22,9 +22,9 @@ crate::collection::Collection::folder fn folder (& self) -> & Path
 crate::collection::Collection::fresh fn fresh (& self) -> u64
 crate::collection::Collection::io fn io (& self , deadline : Deadline) -> Io < '_ >
 crate::collection::Collection::open fn open (files : Arc < dyn Files > , clock : Arc < dyn Clock > , folder : & Path) -> Result < Self , Failure >
-crate::collection::Collection::patient fn patient (& self) -> Io < '_ >
 crate::collection::Collection::snapshot fn snapshot (& self) -> Arc < Snapshot >
 crate::collection::Collection::turn fn turn (& self) -> Turn < '_ >
+crate::collection::Collection::working fn working (& self) -> Io < '_ >
 crate::collection::Filing struct < 'a >
 crate::collection::Filing::discard fn discard (& self , names : & [String]) -> Result < () , Failure >
 crate::collection::Filing::draft fn draft (& self , name : & str) -> Result < Box < dyn Draft > , Failure >

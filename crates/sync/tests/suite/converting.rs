@@ -1,10 +1,17 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use sift_convert::Converter;
 use sift_sync::report::Skipped;
+use sift_sync::source::Source;
+use sift_sync::{Heard, Plan, watched};
 use sift_testkit::clock::until;
 use sift_testkit::converter::{ConverterFake, Trouble};
 use sift_testkit::kit::Kit;
+use sift_testkit::tree::Tree;
+
+use crate::support::plan;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -169,5 +176,67 @@ fn a_converter_version_of_one_kind_does_not_reconvert_an_unchanged_file() -> Tes
     assert_eq!(calls.remove(2), "a.aa");
     calls.sort();
     assert_eq!(calls, ["a.aa", "b.bb"]);
+    Ok(())
+}
+
+#[test]
+fn every_file_of_a_content_that_cannot_be_converted_is_named_as_failed() -> Tested {
+    let fake = converted();
+    let kit = kit(&fake)?;
+    kit.tree.put("one.aa", "the same broken note");
+    kit.tree.put("two.aa", "the same broken note");
+    fake.behaving(Trouble::Fails("this file was refused".to_owned()));
+    let report = kit.sync()?;
+    let named = |path: &str| Skipped { path: path.to_owned(), reason: "this file was refused".to_owned() };
+    assert_eq!((report.failed, report.failures, report.added), (vec![named("one.aa"), named("two.aa")], 2, 0));
+    assert_eq!(fake.calls().len(), 1);
+    let again = kit.sync()?;
+    assert_eq!((again.failures, again.added, fake.calls().len()), (0, 0, 1));
+    Ok(())
+}
+
+#[test]
+fn a_content_shared_by_two_files_has_one_live_copy_after_its_converter_changed() -> Tested {
+    let fake = converted();
+    let kit = kit(&fake)?;
+    kit.tree.put("one.aa", "the same note");
+    kit.tree.put("two.aa", "the same note");
+    assert_eq!(kit.sync()?.added, 2);
+    fake.changing("aa", 2);
+    kit.sync()?;
+    let snapshot = kit.collection.snapshot();
+    let live: u32 = snapshot.parts().iter().map(|part| part.opened.rows.count() - part.dead.count()).sum();
+    assert_eq!((live, snapshot.manifest().documents, fake.calls().len()), (1, 2, 2));
+    assert_eq!(kit.search("note", 4_000)?.hits.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_file_sharing_a_content_that_is_still_being_converted_waits_and_is_added_with_it() -> Tested {
+    let fake = converted();
+    let kit = kit(&fake)?;
+    kit.tree.put("one.aa", "the same note");
+    kit.tree.put("two.aa", "the same note");
+    fake.hold();
+    let rounds = AtomicU64::new(0);
+    let hear = |heard: Heard| {
+        let Heard::Stages(stages) = heard else { return };
+        if stages.iter().any(|stage| stage.name == "read" && stage.tally.units == 2) {
+            rounds.fetch_add(1, Ordering::SeqCst);
+        }
+    };
+    let plan = Plan { converter: kit.converter.clone(), ..plan(3, Duration::from_millis(1)) };
+    let source: Arc<dyn Source> = Arc::<Tree>::clone(&kit.tree);
+    let ended = std::thread::scope(|scope| {
+        let running = scope.spawn(|| watched(&kit.pool, &kit.collection, source, plan, &hear));
+        until(|| rounds.load(Ordering::SeqCst) >= 3);
+        let midway = kit.collection.snapshot().manifest().documents;
+        fake.release();
+        running.join().map(|report| (midway, report))
+    });
+    let (midway, report) = ended.map_err(|_panicked| "the sync panicked")?;
+    let report = report?;
+    assert_eq!((midway, report.added, report.passages), (0, 2, 1));
+    assert_eq!(kit.collection.snapshot().manifest().documents, 2);
     Ok(())
 }

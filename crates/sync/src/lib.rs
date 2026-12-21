@@ -6,10 +6,12 @@ pub mod folder;
 pub mod merge;
 pub mod plan;
 pub mod marks;
+pub mod claims;
 mod work;
 pub mod meaning;
 mod run;
 mod publish;
+mod seal;
 mod stages;
 mod sync;
 

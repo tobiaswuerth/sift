@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
@@ -7,14 +8,14 @@ use sift_core::num::at;
 use sift_core::rows::RowSet;
 use sift_index::lex::RULES;
 use sift_index::snapshot::Snapshot;
-use sift_store::catalog::{self, Catalog, Entry, State};
+use sift_store::catalog::{self, Catalog, Entry, Stamp, State};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
-use crate::plan::MOST_LIVE;
-use crate::run::{Run, Sealed};
+use crate::claims::Claimed;
+use crate::run::Run;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changes {
@@ -26,7 +27,6 @@ pub(crate) struct Changes {
 pub(crate) struct Issued {
     pub(crate) changes: Changes,
     pub(crate) segments: Vec<u64>,
-    pub(crate) more: bool,
 }
 
 impl Changes {
@@ -56,16 +56,11 @@ struct Publishing<'a> {
 
 pub(crate) fn publish(run: &Run, round: Round) -> Result<Issued, Failure> {
     let turn = run.collection.turn();
-    let before = turn.snapshot();
-    let room = MOST_LIVE.saturating_sub(before.manifest().segments.len());
-    let final_round = round == Round::Final && locked(&run.done).sealed.len() <= room;
-    let gathered = if final_round { Round::Final } else { Round::Midway };
-    let mut publishing = Publishing::gather(run, before, gathered, room)?;
+    let mut publishing = Publishing::gather(run, turn.snapshot(), round)?;
     let unbroken = run.losses == turn.losses() && !run.stopped();
-    let healed = final_round && publishing.before.manifest().lacking && unbroken;
-    let more = !locked(&run.done).sealed.is_empty();
+    let healed = round == Round::Final && publishing.before.manifest().lacking && unbroken;
     if publishing.rows.is_empty() && publishing.sealed.is_empty() && !healed {
-        return Ok(Issued { changes: Changes::default(), segments: Vec::new(), more });
+        return Ok(Issued { changes: Changes::default(), segments: Vec::new() });
     }
     let mut manifest = publishing.before.manifest().clone();
     manifest.lacking = manifest.lacking && !healed;
@@ -77,16 +72,35 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<Issued, Failure> {
     publishing.bury(&after, &mut manifest)?;
     publishing.fold(after, &mut manifest)?;
     turn.publish(manifest)?;
-    Ok(Issued { changes, segments, more })
+    run.unpublished.fetch_sub(segments.len(), Ordering::SeqCst);
+    Ok(Issued { changes, segments })
+}
+
+enum Entered {
+    Now(Entry),
+    Later(Entry),
+}
+
+fn entered(run: &Run, entry: Entry, fresh: &HashSet<ContentHash>) -> Entered {
+    let Some(content) = entry.state.content().filter(|content| !fresh.contains(*content)) else {
+        return Entered::Now(entry);
+    };
+    match (run.claims.of(content), entry.state.stamp()) {
+        (Claimed::Pending, _) => Entered::Later(entry),
+        (Claimed::Failed(reason), Some(Stamp { size, changed })) => {
+            run.fail(entry.path.clone(), reason.clone());
+            Entered::Now(Entry { path: entry.path, state: State::Failed { size, changed, reason } })
+        }
+        (Claimed::Never | Claimed::Failed(_), _) => Entered::Now(entry),
+    }
 }
 
 impl<'a> Publishing<'a> {
-    fn gather(run: &'a Run, before: Arc<Snapshot>, round: Round, room: usize) -> Result<Self, Failure> {
-        let io = run.collection.patient();
+    fn gather(run: &'a Run, before: Arc<Snapshot>, round: Round) -> Result<Self, Failure> {
         let mut done = locked(&run.done);
-        let take = room.min(done.sealed.len());
-        let chosen: Vec<Sealed> = done.sealed.drain(..take).collect();
-        let fresh: HashSet<ContentHash> = chosen.iter().flat_map(|sealed| sealed.contents.iter().copied()).collect();
+        let sealed = std::mem::take(&mut done.sealed);
+        let ids: Vec<u64> = sealed.iter().map(|segment| segment.id).collect();
+        let fresh = run.claims.release(&ids);
         let mut entries = std::mem::take(&mut done.entries);
         if round == Round::Final {
             entries.append(&mut done.finals);
@@ -94,18 +108,16 @@ impl<'a> Publishing<'a> {
         }
         let mut rows = Vec::new();
         for entry in entries {
-            let stored = match entry.state.content() {
-                Some(content) => fresh.contains(content) || before.place(io, content)?.is_some(),
-                None => true,
-            };
-            if stored { rows.push(entry) } else { done.entries.push(entry) }
+            match entered(run, entry, &fresh) {
+                Entered::Now(entry) => rows.push(entry),
+                Entered::Later(entry) => done.entries.push(entry),
+            }
         }
         drop(done);
         rows.reverse();
         rows.sort_by(|one, other| one.path.cmp(&other.path));
         rows.dedup_by(|later, earlier| later.path == earlier.path);
-        let sealed = chosen.into_iter().map(|sealed| sealed.segment).collect();
-        Ok(Self { run, io, before, sealed, fresh, rows })
+        Ok(Self { run, io: run.collection.working(), before, sealed, fresh, rows })
     }
 
     fn count(&self, manifest: &mut Manifest) -> Result<Changes, Failure> {

@@ -41,6 +41,11 @@ impl Deadline {
     }
 
     #[must_use]
+    pub const fn never() -> Self {
+        Self(Moment::at(u64::MAX))
+    }
+
+    #[must_use]
     pub fn passed(self, clock: &dyn Clock) -> bool {
         clock.now() >= self.0
     }
