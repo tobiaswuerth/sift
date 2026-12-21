@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_encode::worker::Worker;
-use sift_encode::{Encoder, Ranker, Running, Urgency, WorkerFault, scores, vectors};
-use sift_proto::message::{Message, Model};
+use sift_encode::{Encoder, MOST_BATCHES, Ranker, Running, Urgency, WorkerFault, scores, vectors};
+use sift_proto::message::{Message, Model, Timing};
 use sift_testkit::encoder::Fake;
 use sift_testkit::ranker::FakeRanker;
 use sift_testkit::tiny::id;
@@ -19,6 +19,7 @@ fn model(width: u32) -> Model {
         most_tokens: 4096,
         ranks: false,
         device: "none".to_owned(),
+        timing: Timing::default(),
     }
 }
 
@@ -58,6 +59,15 @@ fn a_worker_fault_shows_its_cause_and_its_bounded_wait() {
     assert_eq!(WorkerFault::Ended("b".to_owned()).to_string(), "b");
     assert_eq!(WorkerFault::Refused("c".to_owned()).to_string(), "c");
     assert_eq!(WorkerFault::Late(Duration::from_millis(5)).to_string(), "the model worker did not answer within 5 ms");
+}
+
+#[test]
+fn a_default_submission_is_finished_by_the_encoders_own_encode() -> Tested {
+    let thin = Thin { model: model(1) };
+    let vectors = thin.submit(vec![vec![1, 2]], Urgency::Bulk)?.finish(&thin)?;
+    assert_eq!(vectors, [vec![1.0]]);
+    assert_eq!(MOST_BATCHES, 2);
+    Ok(())
 }
 
 #[test]

@@ -13,19 +13,9 @@ use sift_testkit::clock::until;
 use sift_testkit::latch::Latch;
 use sift_testkit::worker::Serving;
 
-use crate::{TOKEN, Talk, Tested, finished, greeting_then, joined, opened, ready, remote, said};
+use crate::{TOKEN, Talk, Tested, finished, greeting_then, joined, marked, opened, ready, remote, said};
 
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
-
-fn marked(id: u64, rows: &[Vec<u32>]) -> Result<Vec<f32>, String> {
-    let mut values = Vec::new();
-    for row in rows {
-        let first = row.first().ok_or("an empty row")?;
-        let small = |number: u64| u16::try_from(number).map(f32::from).map_err(|error| error.to_string());
-        values.extend([small(id)?, small(u64::from(*first))?, 0.0]);
-    }
-    Ok(values)
-}
 
 fn marks_of(vectors: &[Vec<f32>], rows: &[Vec<u32>]) -> Option<f32> {
     let id = vectors.first()?.first().copied()?;

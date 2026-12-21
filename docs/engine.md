@@ -26,9 +26,9 @@ Crates are layers, each depending only on earlier ones, enforced by the gate: `c
 | All CPU work runs on one pool with as many threads as cores | Required, built | A sync without a model: 33,000-58,000 passages/s [M 7] |
 | A sync is a chain of stages with bounded queues between them; a free thread takes the stage furthest downstream that has input and room. So the slowest stage draws the threads, and nobody sets a parallelism | Built | One loop for all stages left the GPU 80% busy in sift 3 [M 10] |
 | Batches are cut by tokens from a window sorted by length, not by count | Cited, built | Batching from measured timings raised throughput by 26-47% [W7147250517] |
-| A search runs ahead of bulk work: on the pool by deadline, on the worker ahead of any queued batch | Required, partly | Searches took 1.8-3.3 s when bulk yielded only inside a model call [M 10]; under full load it is not measured |
-| A bulk batch on the GPU is capped at 25 ms [P] from a timing table | Required, not built | Feeding the GPU only while no request waits holds latency within a few percent of running alone [2611.25091] |
-| The feed keeps the GPU 95% busy | Required, not built | A sync reaches 75-80% of the model alone [M 7] |
+| A search runs ahead of bulk work: on the pool by deadline, on the worker ahead of any queued batch | Required, built | Searches took 1.8-3.3 s when bulk yielded only inside a model call [M 10]; during a full feed the largest waited 58.9 ms and p95 46.4 ms, down from 158.9 and 69.3 ms [M 7] |
+| A bulk batch on the GPU is capped at 25 ms from a timing table | Required, built | Feeding the GPU only while no request waits holds latency within a few percent of running alone [2611.25091]; the sync reached 96.0% of the worker alone with leases cut by the table [M 7] |
+| The feed keeps the GPU 95% busy | Required, built | Steady 97.1% (96.1-97.8) during a full feed of 100,000 passages, up from 94.7% [M 7] |
 
 ## 3. Sync
 

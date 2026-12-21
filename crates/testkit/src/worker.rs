@@ -7,7 +7,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_encode::{Encoder, Running, Urgency};
-use sift_proto::message::{Message, Model, Ticket};
+use sift_proto::message::{Message, Model, Ticket, Timing};
 use sift_proto::stream::{receive, send};
 
 use crate::encoder::Fake;
@@ -67,6 +67,7 @@ impl Serving {
             most_tokens: 4096,
             ranks: true,
             device: "cpu".to_owned(),
+            timing: Timing::default(),
         };
         Self::bound(TcpListener::bind("127.0.0.1:0")?, model, None, token, None)
     }

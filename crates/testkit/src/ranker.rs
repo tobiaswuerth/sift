@@ -7,7 +7,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_encode::{Ranker, Running, Urgency, WorkerFault};
-use sift_proto::message::Model;
+use sift_proto::message::{Model, Timing};
 
 use crate::clock::Still;
 use crate::encoder::{id, spoken};
@@ -58,6 +58,7 @@ impl FakeRanker {
             most_tokens: 4096,
             ranks: true,
             device: "none".to_owned(),
+            timing: Timing::default(),
         };
         let liked = taste.liked.as_deref().map(|word| id(&BTreeMap::new(), word));
         Self { model, taste, liked, late: false, asked: Mutex::new(Vec::new()), ranked: AtomicU64::new(0) }

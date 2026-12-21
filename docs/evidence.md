@@ -235,6 +235,21 @@ Commit c29e26e with voyage-4-nano on candle, the 12 sets through the HTTP door:
   33,000-58,000 passages/s, so the model is nearly the whole cost.
 - Gate: 698 tests, every line covered; word search equals the exhaustive reference scorer.
 
+Feed on 100,000 public passages (2026-12-21, #193; 100,394 passages from the 12 public sets, 21,156,009
+tokens, voyage-4-nano package on the engine route, five runs each before and after; meaning seconds are the sync's
+elapsed time minus the model startup of 4.32/4.34 s measured on a tiny sync and the words-only sync of 1.43/1.39 s;
+GPU utilisation sampled once a second, steady mean after the startup samples; a search asked once a second
+through the HTTP door with size 4,000):
+
+| Measure | Before #193 | After #193 |
+|---|---|---|
+| Sync meaning tokens/s (share of the worker alone 377,695) | 320,361 (84.8%; 81.1-85.0) | 362,571 (96.0%; 95.2-96.6) |
+| GPU busy, steady mean | 94.7% (93.6-95.4) | 97.1% (96.1-97.8) |
+| Search during sync, largest wait | 158.9 ms (115.6-248.3) | 58.9 ms (55.2-71.5) |
+| Search during sync, 95th percentile | 69.3 ms (66.9-95.2) | 46.4 ms (41.5-53.9) |
+
+The worker's timing measure uses token shapes of 8 and 64 tokens, inside the TensorRT engine's profile minimum.
+
 ## 8. Sizes
 
 Bytes per passage after a sync without a model, on samples of eight kinds of collection (20,000 records or 500

@@ -4,7 +4,7 @@ use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Writer};
 use sift_proto::block::Piece;
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS, fits};
-use sift_proto::message::{Message, Model, Ticket};
+use sift_proto::message::{Message, Model, Ticket, Timing, TimingShape};
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -34,6 +34,19 @@ fn text(seeded: &mut Seeded) -> String {
     if seeded.below(2) == 0 { words } else { format!("{words} \u{fc}ber \u{4e2d}\u{6587} \u{1f600}") }
 }
 
+fn timing(seeded: &mut Seeded) -> Result<Timing, std::num::TryFromIntError> {
+    let count = seeded.below(4);
+    let mut shapes = Vec::new();
+    for _ in 0..count {
+        shapes.push(TimingShape {
+            rows: u32::try_from(seeded.below(64))?.saturating_add(1),
+            tokens: u32::try_from(seeded.below(256))?.saturating_add(1),
+            micros: u32::try_from(seeded.below(100_000))?.saturating_add(1),
+        });
+    }
+    Ok(Timing { shapes })
+}
+
 fn model(seeded: &mut Seeded) -> Result<Model, std::num::TryFromIntError> {
     Ok(Model {
         front: ContentHash::of(&seeded.bytes(8)),
@@ -42,6 +55,7 @@ fn model(seeded: &mut Seeded) -> Result<Model, std::num::TryFromIntError> {
         most_tokens: u32::try_from(seeded.below(9000))?,
         ranks: seeded.below(2) == 1,
         device: text(seeded),
+        timing: timing(seeded)?,
     })
 }
 
@@ -124,6 +138,10 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
         Message::Scores { id: u64::MAX, values: vec![f32::MIN, f32::MAX, 0.0, -0.0, f32::INFINITY] },
         Message::Failed { id: 0, reason: String::new() },
         Message::Hello { version: 0, token: String::new() },
+        Message::Ready(Model {
+            timing: Timing { shapes: vec![TimingShape { rows: 4, tokens: 8, micros: 2_000 }; 64] },
+            ..model(&mut seeded)?
+        }),
         Message::Convert { call, name: "note.log".to_owned(), bytes: vec![0, 1, 2, 255] },
         Message::Blocks {
             id: u64::MAX,
@@ -173,7 +191,18 @@ fn truncated_bytes_are_rejected_at_every_cut() -> Tested {
     for message in every_kind()? {
         let bytes = message.encode();
         for cut in 0..bytes.len() {
-            assert_eq!(Message::decode(bytes.get(..cut).unwrap_or_default()), Err(Damaged), "{message:?} cut at {cut}");
+            let decoded = Message::decode(bytes.get(..cut).unwrap_or_default());
+            let old = match (&message, &decoded) {
+                (Message::Ready(full), Ok(Message::Ready(_))) if !full.timing.shapes.is_empty() => {
+                    Some(Model { timing: Timing::default(), ..full.clone() })
+                }
+                _ => None,
+            };
+            if let Some(old) = old {
+                assert_eq!(decoded, Ok(Message::Ready(old)), "{message:?} cut at {cut}");
+            } else {
+                assert_eq!(decoded, Err(Damaged), "{message:?} cut at {cut}");
+            }
         }
     }
     Ok(())

@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_encode::{Encoder, Running, Urgency, WorkerFault};
-use sift_proto::message::Model;
+use sift_proto::message::{Model, Timing};
 
 use crate::latch::Latch;
 
@@ -62,6 +62,7 @@ impl Fake {
             most_tokens: 4096,
             ranks: false,
             device: "none".to_owned(),
+            timing: Timing::default(),
         };
         Self {
             model,

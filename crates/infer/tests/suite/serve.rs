@@ -7,8 +7,9 @@ use sift_infer::loaded::Loaded;
 use sift_infer::serve::{QUEUED, REPORT_QUEUE, serve};
 use sift_model::formula::Purpose;
 use sift_model::package::Package;
-use sift_proto::message::{Message, Model, Ticket, VERSION};
+use sift_proto::message::{Message, Model, Ticket, Timing, VERSION};
 use sift_proto::stream::{receive, send};
+use sift_testkit::clock::Still;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel};
 
@@ -32,6 +33,7 @@ fn described(package: &Package) -> Model {
         most_tokens: formula.most_tokens,
         ranks: formula.kind == Purpose::Ranking,
         device: "cpu".to_owned(),
+        timing: Timing::default(),
     }
 }
 
@@ -144,6 +146,38 @@ fn the_right_greeting_gets_ready_and_a_clean_end_ends_the_session() -> Tested {
     let (_folder, package, loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
     let answered = replies(&loaded, &package, &encoded(&[hello()])?)?;
     assert_eq!(answered, [Message::Ready(described(&package))]);
+    Ok(())
+}
+
+#[test]
+fn a_loaded_model_measures_the_shapes_of_a_timing_table_and_sends_it_ready() -> Tested {
+    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let timing = loaded.measure(&Still::default())?;
+    let formula = package.formula();
+    assert_eq!(timing.shapes.len(), 6);
+    for shape in &timing.shapes {
+        assert!(shape.rows > 0 && shape.tokens > 0 && shape.micros > 0, "{shape:?}");
+        assert!(shape.rows <= formula.most_rows() && shape.tokens <= formula.most_tokens, "{shape:?}");
+    }
+    let described = Model { timing, ..described(&package) };
+    let mut output = Vec::new();
+    serve(&loaded, &described, TOKEN, &mut encoded(&[hello()])?.as_slice(), &mut output)?;
+    let mut from = output.as_slice();
+    assert_eq!(receive(&mut from)?, Some(Message::Ready(described)));
+    Ok(())
+}
+
+#[test]
+fn a_loaded_ranking_model_measures_a_timing_table_too() -> Tested {
+    let (_folder, package, loaded) = model(TinyModel::Ranker, Pooled::Mean)?;
+    let timing = loaded.measure(&Still::default())?;
+    let formula = package.formula();
+    assert_eq!(timing.shapes.len(), 6);
+    assert!(timing.shapes.iter().all(|shape| shape.rows > 0
+        && shape.tokens > 0
+        && shape.micros > 0
+        && shape.rows <= formula.most_rows()
+        && shape.tokens <= formula.most_tokens));
     Ok(())
 }
 

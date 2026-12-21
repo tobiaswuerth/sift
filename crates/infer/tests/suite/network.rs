@@ -8,7 +8,7 @@ use sift_infer::loaded::Loaded;
 use sift_infer::serve::{answering, listen};
 use sift_model::formula::Purpose;
 use sift_model::package::Package;
-use sift_proto::message::{Message, Model, Ticket, VERSION};
+use sift_proto::message::{Message, Model, Ticket, Timing, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::clock::until;
 use sift_testkit::seeded::Seeded;
@@ -49,6 +49,7 @@ fn described(package: &Package) -> Model {
         most_tokens: formula.most_tokens,
         ranks: formula.kind == Purpose::Ranking,
         device: "cpu".to_owned(),
+        timing: Timing::default(),
     }
 }
 

@@ -154,6 +154,7 @@ fn worker(arguments: &WorkerArguments, folder: &Path, runtime: &Runtime) -> Resu
     let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
     let package = Package::open(&files, folder, Trust::Contents, deadline)?;
     let model = Loaded::load(&package, runtime, arguments.device.into())?;
+    let timing = model.measure(clock.as_ref())?;
     let formula = package.formula();
     let described = Model {
         front: package.name(),
@@ -162,6 +163,7 @@ fn worker(arguments: &WorkerArguments, folder: &Path, runtime: &Runtime) -> Resu
         most_tokens: formula.most_tokens,
         ranks: formula.kind == Purpose::Ranking,
         device: model.device().to_owned(),
+        timing,
     };
     match &arguments.listen {
         Some(address) => listen(&model, &described, &arguments.token, address, &mut io::stderr())?,
