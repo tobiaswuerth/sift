@@ -1,0 +1,171 @@
+use std::io::Read;
+
+use sift_core::place::Place;
+use sift_core::text::Kind;
+
+use super::text::{lines, tables};
+use crate::blocks::Blocks;
+use crate::fault::ConvertFault;
+use crate::office::xml::{Events, Namespace, Tag};
+
+const NOTES_PREFIX: &str = "Notes: ";
+const SHAPES: [&str; 5] = ["sp", "pic", "graphicFrame", "grpSp", "cxnSp"];
+const LABELS: [&str; 5] = ["nvSpPr", "nvPicPr", "nvGraphicFramePr", "nvGrpSpPr", "nvCxnSpPr"];
+const UNSHOWN: [&str; 5] = ["sldImg", "sldNum", "hdr", "ftr", "dt"];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Voice {
+    Slide,
+    Notes,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ShapeRole {
+    Body,
+    Heading(u8),
+    Unshown,
+}
+
+struct Label {
+    hidden: bool,
+    described: Option<String>,
+    role: ShapeRole,
+}
+
+pub(super) struct Page<'b> {
+    pub(super) blocks: &'b mut Blocks,
+    pub(super) number: u32,
+    pub(super) voice: Voice,
+}
+
+impl Page<'_> {
+    fn add(&mut self, kind: Kind, text: &str) -> Result<(), ConvertFault> {
+        let body = text.trim();
+        if body.is_empty() {
+            return Ok(());
+        }
+        let voiced = match self.voice {
+            Voice::Slide => body.to_owned(),
+            Voice::Notes => format!("{NOTES_PREFIX}{body}"),
+        };
+        self.blocks.push(kind, &voiced, Place::Slide(self.number)).map(drop)
+    }
+}
+
+pub(super) fn read_shapes<R: Read>(events: &mut Events<R>, page: &mut Page<'_>) -> Result<(), ConvertFault> {
+    while let Some(child) = events.child()? {
+        if child.space() == Namespace::Deck && SHAPES.contains(&child.name()) {
+            read_shape(events, page)?;
+        } else if child.is(Namespace::Compatibility, "Fallback") {
+            events.skip()?;
+        } else {
+            read_shapes(events, page)?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Inside {
+    Label,
+    Shape,
+    Text,
+    Graphic,
+    Other,
+}
+
+struct Member {
+    space: Namespace,
+    names: &'static [&'static str],
+    inside: Inside,
+}
+
+const MEMBERS: [Member; 4] = [
+    Member { space: Namespace::Deck, names: &LABELS, inside: Inside::Label },
+    Member { space: Namespace::Deck, names: &SHAPES, inside: Inside::Shape },
+    Member { space: Namespace::Deck, names: &["txBody"], inside: Inside::Text },
+    Member { space: Namespace::Drawing, names: &["graphic"], inside: Inside::Graphic },
+];
+
+fn inside(child: &Tag) -> Inside {
+    let member = MEMBERS.iter().find(|member| member.space == child.space() && member.names.contains(&child.name()));
+    member.map_or(Inside::Other, |member| member.inside)
+}
+
+fn read_shape<R: Read>(events: &mut Events<R>, page: &mut Page<'_>) -> Result<(), ConvertFault> {
+    let mut label = Label { hidden: false, described: None, role: ShapeRole::Body };
+    while let Some(child) = events.child()? {
+        let seen = !label.hidden && label.role != ShapeRole::Unshown;
+        match inside(&child) {
+            Inside::Label => {
+                read_label(events, &mut label)?;
+                describe(page, &label)?;
+            }
+            Inside::Shape if seen => read_shape(events, page)?,
+            Inside::Text if seen => read_text(events, page, label.role)?,
+            Inside::Graphic if seen => read_tables(events, page)?,
+            Inside::Shape | Inside::Text | Inside::Graphic | Inside::Other => events.skip()?,
+        }
+    }
+    Ok(())
+}
+
+fn read_label<R: Read>(events: &mut Events<R>, label: &mut Label) -> Result<(), ConvertFault> {
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::Deck, "cNvPr") {
+            let named =
+                |name: &str| child.attribute(Namespace::Unbound, name).map(str::trim).filter(|text| !text.is_empty());
+            label.hidden = child.flagged(Namespace::Unbound, "hidden");
+            label.described = named("descr").or_else(|| named("title")).map(str::to_owned);
+            events.skip()?;
+        } else if child.is(Namespace::Deck, "ph") {
+            label.role = role(child.attribute(Namespace::Unbound, "type").unwrap_or_default());
+            events.skip()?;
+        } else {
+            read_label(events, label)?;
+        }
+    }
+    Ok(())
+}
+
+fn role(placeholder: &str) -> ShapeRole {
+    match placeholder {
+        "title" | "ctrTitle" => ShapeRole::Heading(1),
+        "subTitle" => ShapeRole::Heading(2),
+        other if UNSHOWN.contains(&other) => ShapeRole::Unshown,
+        _ => ShapeRole::Body,
+    }
+}
+
+fn describe(page: &mut Page<'_>, label: &Label) -> Result<(), ConvertFault> {
+    let seen = !label.hidden && label.role != ShapeRole::Unshown && page.voice == Voice::Slide;
+    match &label.described {
+        Some(described) if seen => page.add(Kind::Paragraph, described),
+        _ => Ok(()),
+    }
+}
+
+fn read_text<R: Read>(events: &mut Events<R>, page: &mut Page<'_>, role: ShapeRole) -> Result<(), ConvertFault> {
+    for line in lines(events)? {
+        let kind = match role {
+            ShapeRole::Heading(level) => Kind::Heading(level),
+            ShapeRole::Body | ShapeRole::Unshown if line.bullet => Kind::Item,
+            ShapeRole::Body | ShapeRole::Unshown => Kind::Paragraph,
+        };
+        page.add(kind, &line.text)?;
+    }
+    Ok(())
+}
+
+fn read_tables<R: Read>(events: &mut Events<R>, page: &mut Page<'_>) -> Result<(), ConvertFault> {
+    while let Some(child) = events.child()? {
+        if !child.is(Namespace::Drawing, "tbl") {
+            read_tables(events, page)?;
+            continue;
+        }
+        for table in tables(events)? {
+            page.add(Kind::Table, &table)?;
+        }
+    }
+    Ok(())
+}

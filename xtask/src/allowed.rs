@@ -17,6 +17,11 @@ pub const ALLOWED: &[Allowed] = &[
         reason: "a scope joins its threads in any case, and each job carries a deadline of its own",
     },
     Allowed {
+        place: "crates/convert/src/office/archive.rs Archive::open",
+        kind: "ok",
+        reason: "an entry whose name is no UTF-8 text is no part of an office file: no relationship can name it",
+    },
+    Allowed {
         place: "crates/engine/src/door.rs found",
         kind: "ok",
         reason: "a door file that cannot be read or understood is no door: the caller starts an engine, whose own \

@@ -1,7 +1,7 @@
-use crate::office::{Files, SLIDE_OPEN, Tested, convert, document, presentation_rels, presentation_xml};
+use crate::office::{Files, RELATION_KINDS, Tested, convert, document, relationships, rooted};
 
 const MOST_ENTRIES: usize = 4097;
-const MOST_UNPACKED: usize = 32 << 20;
+const PART_BYTES: usize = 105 << 20;
 
 #[test]
 fn an_archive_with_too_many_entries_is_refused() -> Tested<()> {
@@ -64,17 +64,34 @@ fn an_archive_with_a_null_in_an_entry_name_is_refused() -> Tested<()> {
 
 #[test]
 fn an_archive_read_beyond_the_shared_limit_is_refused() -> Tested<()> {
-    let prefix = format!("{SLIDE_OPEN}><p:cSld><p:spTree>");
-    let suffix = "</p:spTree></p:cSld></p:sld>";
-    let padding =
-        MOST_UNPACKED.checked_sub(prefix.len().saturating_add(suffix.len())).ok_or("the slide wrapper is too large")?;
-    let slide = format!("{prefix}{}{suffix}", " ".repeat(padding));
+    let link =
+        |kind: &str| format!("<Relationship Id=\"{kind}\" Type=\"{RELATION_KINDS}{kind}\" Target=\"document.xml\"/>");
+    let links: String = ["styles", "footnotes", "endnotes"].iter().map(|kind| link(kind)).collect();
     let bytes = Files::new()
-        .with("ppt/presentation.xml", &presentation_xml(1))
-        .with("ppt/_rels/presentation.xml.rels", &presentation_rels(1))
-        .with("ppt/slides/slide1.xml", &slide)
+        .with("_rels/.rels", &rooted("word/document.xml"))
+        .with("word/_rels/document.xml.rels", &relationships(&links))
+        .stored("word/document.xml", &document(&" ".repeat(PART_BYTES)))
         .zipped()?;
-    let refusal = convert("huge.pptx", bytes).err().ok_or("a refusal")?;
+    let refusal = convert("huge.docx", bytes).err().ok_or("a refusal")?;
     assert!(refusal.to_string().contains("beyond the size limit"), "{refusal}");
+    Ok(())
+}
+
+#[test]
+fn an_archive_entry_whose_name_is_no_text_is_no_part_of_the_file() -> Tested<()> {
+    let mut bytes = Files::new()
+        .with("_rels/.rels", &rooted("word/document.xml"))
+        .with("word/document.xml", &document("<w:p><w:r><w:t>Kept</w:t></w:r></w:p>"))
+        .with("\u{e9}.xml", "<x/>")
+        .zipped()?;
+    let written = "\u{e9}".as_bytes();
+    let places: Vec<usize> =
+        bytes.windows(written.len()).enumerate().filter(|(_, window)| *window == written).map(|(at, _)| at).collect();
+    assert_eq!(places.len(), 2);
+    for place in places {
+        bytes.get_mut(place..place.saturating_add(written.len())).ok_or("the name")?.fill(0xFF);
+    }
+    let blocks = convert("plan.docx", bytes)?;
+    assert_eq!(blocks.iter().map(|block| block.text.as_str()).collect::<Vec<_>>(), ["Kept"]);
     Ok(())
 }

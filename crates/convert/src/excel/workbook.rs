@@ -1,80 +1,63 @@
-use super::date::Epoch;
-use crate::archive::Archive;
+use std::io::Read;
+
+use super::calendar::Epoch;
 use crate::fault::ConvertFault;
-use crate::office::flagged;
-use crate::xml::{Event, Events, XmlElement};
+use crate::office::package::OfficeFile;
+use crate::office::xml::{Events, Namespace, Tag};
 
-const WORKBOOK: &str = "xl/workbook.xml";
 const MOST_SHEETS: usize = 1 << 12;
+const HIDDEN_STATES: [&str; 2] = ["hidden", "veryHidden"];
 
-pub(crate) struct SheetEntry {
-    pub(crate) name: String,
-    pub(crate) reference: String,
-    pub(crate) hidden: bool,
+pub(super) struct Tab {
+    pub(super) name: String,
+    pub(super) link: String,
+    pub(super) hidden: bool,
 }
 
-pub(crate) struct Workbook {
-    pub(crate) sheets: Vec<SheetEntry>,
-    pub(crate) epoch: Epoch,
+pub(super) struct Workbook {
+    pub(super) tabs: Vec<Tab>,
+    pub(super) epoch: Epoch,
 }
 
-struct BookScan {
-    sheets: Vec<SheetEntry>,
-    epoch: Epoch,
-}
-
-impl BookScan {
-    const fn new() -> Self {
-        Self { sheets: Vec::new(), epoch: Epoch::From1900 }
+pub(super) fn read(package: &mut OfficeFile<'_>, main: &str) -> Result<Workbook, ConvertFault> {
+    let mut events = package.part(main)?;
+    if !events.root()?.is(Namespace::Sheet, "workbook") {
+        return Err(ConvertFault::Refused(format!("the file's main part `{main}` is not an Excel workbook")));
     }
-}
-
-pub(crate) fn read(archive: &mut Archive<'_>) -> Result<Workbook, ConvertFault> {
-    let Some(entry) = archive.entry(WORKBOOK)? else {
-        return Err(ConvertFault::Refused("the Excel file does not hold xl/workbook.xml".to_owned()));
-    };
-    let mut events = Events::new(entry);
-    let mut scan = BookScan::new();
-    while let Some(event) = events.next()? {
-        step(&mut scan, event)?;
-    }
-    Ok(Workbook { sheets: scan.sheets, epoch: scan.epoch })
-}
-
-fn step(scan: &mut BookScan, event: Event) -> Result<(), ConvertFault> {
-    match event {
-        Event::Start(element) | Event::Empty(element) => item(scan, &element),
-        Event::End(_) | Event::Text(_) => Ok(()),
-    }
-}
-
-fn item(scan: &mut BookScan, element: &XmlElement) -> Result<(), ConvertFault> {
-    match element.name() {
-        "sheet" => sheet(scan, element),
-        "workbookPr" => {
-            if flagged(element.attribute("date1904")) {
-                scan.epoch = Epoch::From1904;
-            }
-            Ok(())
+    let mut book = Workbook { tabs: Vec::new(), epoch: Epoch::From1900 };
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::Sheet, "workbookPr") && child.flagged(Namespace::Unbound, "date1904") {
+            book.epoch = Epoch::From1904;
         }
-        _ => Ok(()),
+        if child.is(Namespace::Sheet, "sheets") {
+            read_tabs(&mut events, &mut book.tabs)?;
+        } else {
+            events.skip()?;
+        }
     }
+    Ok(book)
 }
 
-fn sheet(scan: &mut BookScan, element: &XmlElement) -> Result<(), ConvertFault> {
-    let Some(name) = element.attribute("name") else {
-        return Err(ConvertFault::Refused("the workbook names a sheet without a name".to_owned()));
-    };
-    if name.trim().is_empty() {
-        return Err(ConvertFault::Refused("the workbook names a sheet without a name".to_owned()));
+fn read_tabs<R: Read>(events: &mut Events<R>, tabs: &mut Vec<Tab>) -> Result<(), ConvertFault> {
+    while let Some(child) = events.child()? {
+        if child.is(Namespace::Sheet, "sheet") {
+            if tabs.len() >= MOST_SHEETS {
+                return Err(ConvertFault::Refused(format!("the workbook holds more than {MOST_SHEETS} sheets")));
+            }
+            tabs.push(tab(&child)?);
+        }
+        events.skip()?;
     }
-    let Some(reference) = element.attribute("r:id").filter(|id| !id.is_empty()) else {
-        return Err(ConvertFault::Refused("the workbook names a sheet without a reference".to_owned()));
-    };
-    if scan.sheets.len() >= MOST_SHEETS {
-        return Err(ConvertFault::Refused(format!("the workbook holds more than {MOST_SHEETS} sheets")));
-    }
-    let hidden = element.attribute("state").is_some_and(|state| !state.trim().eq_ignore_ascii_case("visible"));
-    scan.sheets.push(SheetEntry { name: name.to_owned(), reference: reference.to_owned(), hidden });
     Ok(())
+}
+
+fn tab(element: &Tag) -> Result<Tab, ConvertFault> {
+    let name = element.attribute(Namespace::Unbound, "name").filter(|name| !name.trim().is_empty());
+    let name = name.ok_or_else(|| ConvertFault::Refused("the workbook names a sheet without a name".to_owned()))?;
+    let link = element.attribute(Namespace::Link, "id").filter(|link| !link.is_empty()).ok_or_else(|| {
+        ConvertFault::Refused(format!("the workbook names the sheet `{name}` without a reference to its part"))
+    })?;
+    let hidden =
+        element.attribute(Namespace::Unbound, "state").is_some_and(|state| HIDDEN_STATES.contains(&state.trim()));
+    Ok(Tab { name: name.to_owned(), link: link.to_owned(), hidden })
 }

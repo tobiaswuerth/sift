@@ -1,8 +1,8 @@
 use sift_proto::block::fits;
 use sift_testkit::seeded::Seeded;
 
-use crate::office::{Files, Tested, convert};
-use crate::office_excel::{book, shown};
+use crate::excel::{book, packaged, shown};
+use crate::office::{Tested, convert};
 
 const ROUNDS: usize = 300;
 
@@ -55,14 +55,11 @@ fn hostile_excel_archives_are_read_or_refused() -> Tested<()> {
 
 #[test]
 fn excel_sheet_entities_are_refused() -> Tested<()> {
-    let workbook = "<workbook xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Sheet\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
+    let workbook = "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Sheet\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
     let rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>";
     let sheet = "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>&secret;</t></is></c></row></sheetData></worksheet>";
-    let bytes = Files::new()
-        .with("xl/workbook.xml", workbook)
-        .with("xl/_rels/workbook.xml.rels", rels)
-        .with("xl/worksheets/sheet1.xml", sheet)
-        .zipped()?;
+    let bytes =
+        packaged(workbook).with("xl/_rels/workbook.xml.rels", rels).with("xl/worksheets/sheet1.xml", sheet).zipped()?;
     let refusal = convert("entity.xlsx", bytes).err().ok_or("a refusal")?;
     assert!(refusal.to_string().contains("entity"), "{refusal}");
     Ok(())

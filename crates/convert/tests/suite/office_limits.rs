@@ -1,19 +1,33 @@
 use crate::office::{Tested, convert, deck, shown, word};
-use crate::office_powerpoint::table;
+use crate::powerpoint::table;
 
 #[test]
 fn word_pieces_beyond_the_limit_are_refused() -> Tested<()> {
-    let body = "<w:p><w:t>a</w:t></w:p>".repeat(262_145);
+    let body = "<w:p><w:r><w:t>a</w:t></w:r></w:p>".repeat(262_145);
     let refusal = convert("plan.docx", word(&body)?).err().ok_or("a refusal")?;
     assert!(refusal.to_string().contains("more blocks"), "{refusal}");
     Ok(())
 }
 
 #[test]
+fn word_text_beyond_the_limit_is_refused() -> Tested<()> {
+    let long = format!("<w:p><w:r><w:t>{}</w:t></w:r></w:p>", "a".repeat(1 << 20));
+    let kept = convert("plan.docx", word(&long.repeat(64))?)?;
+    assert_eq!(kept.len(), 64);
+    let refusal = convert("plan.docx", word(&long.repeat(65))?).err().ok_or("a refusal")?;
+    assert_eq!(refusal.to_string(), "the file holds more text than the converter returns");
+    Ok(())
+}
+
+#[test]
 fn powerpoint_appended_pieces_beyond_the_limit_are_refused() -> Tested<()> {
-    let first = "<a:p><a:t>a</a:t></a:p>".repeat(262_144);
-    let second = "<a:p><a:t>b</a:t></a:p>";
-    let bytes = deck(&[shown(&first), shown(second)])?;
+    let lines = |text: &str, count: usize| {
+        format!(
+            "<p:sp><p:txBody>{}</p:txBody></p:sp>",
+            format!("<a:p><a:r><a:t>{text}</a:t></a:r></a:p>").repeat(count)
+        )
+    };
+    let bytes = deck(&[shown(&lines("a", 262_144)), shown(&lines("b", 1))])?;
     let refusal = convert("talk.pptx", bytes).err().ok_or("a refusal")?;
     assert!(refusal.to_string().contains("more blocks"), "{refusal}");
     Ok(())
@@ -21,10 +35,10 @@ fn powerpoint_appended_pieces_beyond_the_limit_are_refused() -> Tested<()> {
 
 #[test]
 fn a_table_with_too_many_columns_is_refused() -> Tested<()> {
-    let cells = "<a:tc></a:tc>".repeat(1025);
+    let cells = "<a:tc></a:tc>".repeat(16_385);
     let body = table(&format!("<a:tr>{cells}</a:tr>"));
     let refusal = convert("talk.pptx", deck(&[shown(&body)])?).err().ok_or("a refusal")?;
-    assert!(refusal.to_string().contains("more rows or columns"), "{refusal}");
+    assert_eq!(refusal.to_string(), "a table holds more columns than the converter reads");
     Ok(())
 }
 

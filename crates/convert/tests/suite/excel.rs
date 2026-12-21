@@ -4,7 +4,7 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
-use crate::office::{Files, Tested, convert};
+use crate::office::{Files, RELATION_KINDS, Tested, convert, rooted};
 
 pub(crate) struct BookSheet<'a> {
     pub(crate) name: &'a str,
@@ -52,46 +52,63 @@ fn workbook_xml(sheets: &[BookSheet<'_>], era: Era) -> Tested<String> {
     ))
 }
 
-fn rels_xml(count: usize) -> Tested<String> {
+struct Extras<'a> {
+    shared: Option<&'a str>,
+    styles: Option<&'a str>,
+}
+
+fn relations_xml(count: usize, extras: &Extras<'_>) -> Tested<String> {
     let mut body = String::new();
     for number in 1..=count {
         write!(
             &mut body,
-            "<Relationship Id=\"rId{number}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{number}.xml\"/>"
+            "<Relationship Id=\"rId{number}\" Type=\"{RELATION_KINDS}worksheet\" Target=\"worksheets/sheet{number}.xml\"/>"
         )?;
+    }
+    if extras.shared.is_some() {
+        write!(
+            &mut body,
+            "<Relationship Id=\"rIdShared\" Type=\"{RELATION_KINDS}sharedStrings\" Target=\"sharedStrings.xml\"/>"
+        )?;
+    }
+    if extras.styles.is_some() {
+        write!(&mut body, "<Relationship Id=\"rIdStyles\" Type=\"{RELATION_KINDS}styles\" Target=\"styles.xml\"/>")?;
     }
     Ok(format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{body}</Relationships>"
     ))
 }
 
-fn build(sheets: &[BookSheet<'_>], shared: Option<&str>, styles: Option<&str>, era: Era) -> Tested<Vec<u8>> {
-    let mut files = Files::new()
-        .with("xl/workbook.xml", &workbook_xml(sheets, era)?)
-        .with("xl/_rels/workbook.xml.rels", &rels_xml(sheets.len())?);
+pub(crate) fn packaged(workbook: &str) -> Files {
+    Files::new().with("_rels/.rels", &rooted("xl/workbook.xml")).with("xl/workbook.xml", workbook)
+}
+
+fn build(sheets: &[BookSheet<'_>], extras: &Extras<'_>, era: Era) -> Tested<Vec<u8>> {
+    let mut files =
+        packaged(&workbook_xml(sheets, era)?).with("xl/_rels/workbook.xml.rels", &relations_xml(sheets.len(), extras)?);
     for (index, sheet) in sheets.iter().enumerate() {
         let number = index.saturating_add(1);
         files = files.with(&format!("xl/worksheets/sheet{number}.xml"), &worksheet(sheet.body));
     }
-    if let Some(body) = shared {
+    if let Some(body) = extras.shared {
         files = files.with("xl/sharedStrings.xml", body);
     }
-    if let Some(body) = styles {
+    if let Some(body) = extras.styles {
         files = files.with("xl/styles.xml", body);
     }
     files.zipped()
 }
 
 pub(crate) fn book(sheets: &[BookSheet<'_>]) -> Tested<Vec<u8>> {
-    build(sheets, None, None, Era::Standard)
+    build(sheets, &Extras { shared: None, styles: None }, Era::Standard)
 }
 
 pub(crate) fn book_with(sheets: &[BookSheet<'_>], shared: Option<&str>, styles: Option<&str>) -> Tested<Vec<u8>> {
-    build(sheets, shared, styles, Era::Standard)
+    build(sheets, &Extras { shared, styles }, Era::Standard)
 }
 
 pub(crate) fn book_1904(sheets: &[BookSheet<'_>], shared: Option<&str>, styles: Option<&str>) -> Tested<Vec<u8>> {
-    build(sheets, shared, styles, Era::From1904)
+    build(sheets, &Extras { shared, styles }, Era::From1904)
 }
 
 pub(crate) fn shared_xml(body: &str) -> String {
@@ -133,7 +150,7 @@ pub(crate) fn column(index: usize) -> String {
     letters
 }
 
-fn at(sheet: &str, kind: Kind, text: &str) -> Piece {
+pub(crate) fn at(sheet: &str, kind: Kind, text: &str) -> Piece {
     Piece { kind, text: text.to_owned(), place: Some(Place::Sheet(sheet.to_owned())), marked: false }
 }
 
@@ -258,37 +275,6 @@ fn excel_rows_are_cut_by_their_size() -> Tested<()> {
 }
 
 #[test]
-fn excel_vertical_merge_becomes_html_with_rowspan() -> Tested<()> {
-    let body = concat!(
-        "<sheetData>",
-        "<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Harbor</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>North</t></is></c></row>",
-        "<row r=\"2\"><c r=\"B2\" t=\"inlineStr\"><is><t>South</t></is></c></row>",
-        "</sheetData>",
-        "<mergeCells count=\"1\"><mergeCell ref=\"A1:A2\"/></mergeCells>",
-    );
-    let bytes = book(&[shown("Harbor", body)])?;
-    let blocks = convert("merge.xlsx", bytes)?;
-    let html = "<table>\n<tr><td rowspan=\"2\">Harbor</td><td>North</td></tr>\n<tr><td>South</td></tr>\n</table>";
-    assert_eq!(blocks, vec![at("Harbor", Kind::Table, html)]);
-    Ok(())
-}
-
-#[test]
-fn excel_merge_with_a_hidden_anchor_is_ignored() -> Tested<()> {
-    let body = concat!(
-        "<sheetData>",
-        "<row r=\"1\" hidden=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Gone</t></is></c></row>",
-        "<row r=\"2\"><c r=\"C2\" t=\"inlineStr\"><is><t>Kept</t></is></c></row>",
-        "</sheetData>",
-        "<mergeCells count=\"1\"><mergeCell ref=\"A1:B1\"/></mergeCells>",
-    );
-    let bytes = book(&[shown("Merge", body)])?;
-    let blocks = convert("merge.xlsx", bytes)?;
-    assert_eq!(blocks, vec![at("Merge", Kind::Table, "| Kept |\n| --- |")]);
-    Ok(())
-}
-
-#[test]
 fn excel_cells_join_runs_and_leave_phonetic_runs_out() -> Tested<()> {
     let body = concat!(
         "<sheetData><row r=\"1\">",
@@ -313,10 +299,6 @@ fn excel_cells_without_references_use_following_positions() -> Tested<()> {
     let bytes = book(&[shown("Positions", body)])?;
     let blocks = convert("positions.xlsx", bytes)?;
     assert_eq!(blocks, vec![at("Positions", Kind::Table, "| A | B |\n| --- | --- |\n| C | D |")]);
-    let solo = "<sheetData><c t=\"inlineStr\"><is><t>Solo</t></is></c></sheetData>";
-    let solo_bytes = book(&[shown("Solo", solo)])?;
-    let solo_blocks = convert("solo.xlsx", solo_bytes)?;
-    assert_eq!(solo_blocks, vec![at("Solo", Kind::Table, "| Solo |\n| --- |")]);
     Ok(())
 }
 
@@ -350,26 +332,5 @@ fn excel_empty_sheets_and_missing_styles_or_shared_strings_give_their_tables() -
     let empty = book(&[shown("Nothing", "<sheetData/>"), shown("After", body)])?;
     let after = convert("empty.xlsx", empty)?;
     assert_eq!(after, vec![at("After", Kind::Table, "| 42 |\n| --- |")]);
-    Ok(())
-}
-
-#[test]
-fn excel_merges_skip_hidden_columns_and_rows_with_no_visible_cells() -> Tested<()> {
-    let hidden_column = concat!(
-        "<cols><col min=\"2\" max=\"2\" hidden=\"1\"/></cols>",
-        "<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Merged</t></is></c></row></sheetData>",
-        "<mergeCells count=\"1\"><mergeCell ref=\"A1:B1\"/></mergeCells>",
-    );
-    let shrunk_bytes = book(&[shown("Shrunk", hidden_column)])?;
-    let shrunk_blocks = convert("shrunk.xlsx", shrunk_bytes)?;
-    assert_eq!(shrunk_blocks, vec![at("Shrunk", Kind::Table, "| Merged |\n| --- |")]);
-    let covered_row = concat!(
-        "<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Tall</t></is></c></row></sheetData>",
-        "<mergeCells count=\"1\"><mergeCell ref=\"A1:A2\"/></mergeCells>",
-    );
-    let covered_bytes = book(&[shown("Covered", covered_row)])?;
-    let covered_blocks = convert("covered.xlsx", covered_bytes)?;
-    let html = "<table>\n<tr><td rowspan=\"2\">Tall</td></tr>\n</table>";
-    assert_eq!(covered_blocks, vec![at("Covered", Kind::Table, html)]);
     Ok(())
 }

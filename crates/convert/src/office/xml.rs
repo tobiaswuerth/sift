@@ -1,0 +1,249 @@
+use std::io::{BufReader, Read};
+
+use quick_xml::XmlVersion;
+use quick_xml::events::{BytesRef, BytesStart, Event as Raw};
+use quick_xml::name::{NamespaceResolver, ResolveResult};
+use quick_xml::reader::NsReader;
+
+use crate::fault::ConvertFault;
+
+const MOST_XML_DEPTH: usize = 256;
+const MOST_ATTRIBUTES: usize = 256;
+const OFF: [&str; 3] = ["0", "false", "off"];
+const ON: [&str; 3] = ["1", "true", "on"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Namespace {
+    Word,
+    WordDrawing,
+    Drawing,
+    Deck,
+    Sheet,
+    Link,
+    Relationships,
+    Compatibility,
+    Other,
+    Unbound,
+}
+
+struct Schema {
+    uri: &'static str,
+    space: Namespace,
+}
+
+const SCHEMAS: &[Schema] = &[
+    Schema { uri: "http://schemas.openxmlformats.org/wordprocessingml/2006/main", space: Namespace::Word },
+    Schema { uri: "http://purl.oclc.org/ooxml/wordprocessingml/main", space: Namespace::Word },
+    Schema {
+        uri: "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+        space: Namespace::WordDrawing,
+    },
+    Schema { uri: "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing", space: Namespace::WordDrawing },
+    Schema { uri: "http://schemas.openxmlformats.org/drawingml/2006/main", space: Namespace::Drawing },
+    Schema { uri: "http://purl.oclc.org/ooxml/drawingml/main", space: Namespace::Drawing },
+    Schema { uri: "http://schemas.openxmlformats.org/presentationml/2006/main", space: Namespace::Deck },
+    Schema { uri: "http://purl.oclc.org/ooxml/presentationml/main", space: Namespace::Deck },
+    Schema { uri: "http://schemas.openxmlformats.org/spreadsheetml/2006/main", space: Namespace::Sheet },
+    Schema { uri: "http://purl.oclc.org/ooxml/spreadsheetml/main", space: Namespace::Sheet },
+    Schema { uri: "http://schemas.openxmlformats.org/officeDocument/2006/relationships", space: Namespace::Link },
+    Schema { uri: "http://purl.oclc.org/ooxml/officeDocument/relationships", space: Namespace::Link },
+    Schema { uri: "http://schemas.openxmlformats.org/package/2006/relationships", space: Namespace::Relationships },
+    Schema { uri: "http://schemas.openxmlformats.org/markup-compatibility/2006", space: Namespace::Compatibility },
+];
+
+fn space_of(resolved: &ResolveResult<'_>) -> Namespace {
+    match resolved {
+        ResolveResult::Unbound => Namespace::Unbound,
+        ResolveResult::Unknown(_) => Namespace::Other,
+        ResolveResult::Bound(namespace) => {
+            SCHEMAS.iter().find(|schema| schema.uri == namespace.0).map_or(Namespace::Other, |schema| schema.space)
+        }
+    }
+}
+
+struct Property {
+    space: Namespace,
+    name: String,
+    value: String,
+}
+
+pub(crate) struct Tag {
+    space: Namespace,
+    name: String,
+    attributes: Vec<Property>,
+}
+
+impl Tag {
+    pub(crate) fn is(&self, space: Namespace, name: &str) -> bool {
+        self.space == space && self.name == name
+    }
+
+    pub(crate) const fn space(&self) -> Namespace {
+        self.space
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn attribute(&self, space: Namespace, name: &str) -> Option<&str> {
+        let named = |attribute: &&Property| attribute.space == space && attribute.name == name;
+        self.attributes.iter().find(named).map(|attribute| attribute.value.as_str())
+    }
+
+    pub(crate) fn on(&self, space: Namespace, name: &str) -> bool {
+        self.attribute(space, name).is_none_or(|value| !OFF.contains(&value.trim().to_ascii_lowercase().as_str()))
+    }
+
+    pub(crate) fn flagged(&self, space: Namespace, name: &str) -> bool {
+        self.attribute(space, name).is_some_and(|value| ON.contains(&value.trim().to_ascii_lowercase().as_str()))
+    }
+}
+
+pub(crate) enum Event {
+    Start(Tag),
+    End,
+    Text(String),
+}
+
+pub(crate) struct Events<R> {
+    reader: NsReader<BufReader<R>>,
+    buffer: Vec<u8>,
+    depth: usize,
+    closing: bool,
+}
+
+impl<R: Read> Events<R> {
+    pub(crate) fn new(input: R) -> Self {
+        let mut reader = NsReader::from_reader(BufReader::new(input));
+        reader.config_mut().check_end_names = true;
+        Self { reader, buffer: Vec::new(), depth: 0, closing: false }
+    }
+
+    pub(crate) fn root(&mut self) -> Result<Tag, ConvertFault> {
+        loop {
+            match self.read()? {
+                Some(Event::Start(element)) => return Ok(element),
+                Some(Event::End | Event::Text(_)) => {}
+                None => return Err(ConvertFault::Refused("the XML holds no element".to_owned())),
+            }
+        }
+    }
+
+    pub(crate) fn next(&mut self) -> Result<Event, ConvertFault> {
+        self.read()?.ok_or_else(|| ConvertFault::Refused("the XML ends inside an element".to_owned()))
+    }
+
+    pub(crate) fn child(&mut self) -> Result<Option<Tag>, ConvertFault> {
+        loop {
+            match self.next()? {
+                Event::Start(element) => return Ok(Some(element)),
+                Event::End => return Ok(None),
+                Event::Text(_) => {}
+            }
+        }
+    }
+
+    pub(crate) fn skip(&mut self) -> Result<(), ConvertFault> {
+        let mut open = 1_usize;
+        while open > 0 {
+            match self.next()? {
+                Event::Start(_) => open = open.saturating_add(1),
+                Event::End => open = open.saturating_sub(1),
+                Event::Text(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn text(&mut self) -> Result<String, ConvertFault> {
+        let mut text = String::new();
+        loop {
+            match self.next()? {
+                Event::Start(_) => self.skip()?,
+                Event::End => return Ok(text),
+                Event::Text(part) => text.push_str(&part),
+            }
+        }
+    }
+
+    fn read(&mut self) -> Result<Option<Event>, ConvertFault> {
+        if self.closing {
+            self.closing = false;
+            return Ok(Some(Event::End));
+        }
+        loop {
+            self.buffer.clear();
+            let (resolved, raw) = self.reader.read_resolved_event_into(&mut self.buffer).map_err(unreadable)?;
+            let space = space_of(&resolved);
+            match raw {
+                Raw::Start(start) => {
+                    self.depth = deeper(self.depth)?;
+                    return element(space, &start, self.reader.resolver()).map(|found| Some(Event::Start(found)));
+                }
+                Raw::Empty(start) => {
+                    deeper(self.depth)?;
+                    self.closing = true;
+                    return element(space, &start, self.reader.resolver()).map(|found| Some(Event::Start(found)));
+                }
+                Raw::End(_) => {
+                    self.depth = self.depth.saturating_sub(1);
+                    return Ok(Some(Event::End));
+                }
+                Raw::Text(text) => return Ok(Some(Event::Text(text.xml10_content().into_owned()))),
+                Raw::CData(data) => return Ok(Some(Event::Text(data.into_inner().into_owned()))),
+                Raw::GeneralRef(reference) => return reference_value(&reference).map(|text| Some(Event::Text(text))),
+                Raw::DocType(_) => return Err(typed()),
+                Raw::Comment(_) | Raw::Decl(_) | Raw::PI(_) => {}
+                Raw::Eof => return Ok(None),
+            }
+        }
+    }
+}
+
+fn deeper(depth: usize) -> Result<usize, ConvertFault> {
+    let too_deep = || ConvertFault::Refused(format!("the XML nests deeper than {MOST_XML_DEPTH} elements"));
+    depth.checked_add(1).filter(|depth| *depth <= MOST_XML_DEPTH).ok_or_else(too_deep)
+}
+
+fn element(space: Namespace, start: &BytesStart<'_>, resolver: &NamespaceResolver) -> Result<Tag, ConvertFault> {
+    let name = start.local_name().into_inner().to_owned();
+    let mut attributes = Vec::new();
+    for listed in start.attributes() {
+        let listed = listed.map_err(unreadable)?;
+        if attributes.len() >= MOST_ATTRIBUTES {
+            return Err(ConvertFault::Refused(
+                "the XML holds more attributes on an element than the reader allows".to_owned(),
+            ));
+        }
+        let (bound, local) = resolver.resolve_attribute(listed.key);
+        let value = listed.normalized_value(XmlVersion::Implicit1_0).map_err(unreadable)?.into_owned();
+        attributes.push(Property { space: space_of(&bound), name: local.into_inner().to_owned(), value });
+    }
+    Ok(Tag { space, name, attributes })
+}
+
+fn reference_value(reference: &BytesRef<'_>) -> Result<String, ConvertFault> {
+    let resolved = reference.resolve_char_ref().map_err(unreadable)?;
+    if let Some(letter) = resolved {
+        return Ok(letter.to_string());
+    }
+    match reference.as_ref() {
+        "amp" => Ok("&".to_owned()),
+        "lt" => Ok("<".to_owned()),
+        "gt" => Ok(">".to_owned()),
+        "quot" => Ok("\"".to_owned()),
+        "apos" => Ok("'".to_owned()),
+        other => {
+            Err(ConvertFault::Refused(format!("the XML names an entity `{other}` that office files do not define")))
+        }
+    }
+}
+
+fn typed() -> ConvertFault {
+    ConvertFault::Refused("the XML declares a document type with entities, which office files do not hold".to_owned())
+}
+
+fn unreadable(error: impl std::fmt::Display) -> ConvertFault {
+    ConvertFault::Refused(format!("the XML cannot be read: {error}"))
+}
