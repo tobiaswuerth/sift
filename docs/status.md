@@ -1,216 +1,24 @@
 # Status
 
-What exists on 2026-12-20 on the branch v4: how far each crate is against the gate, what is proven, and what is
-still open. A crate stands ✅ only when its gate checks pass and no open issue touches it; **the project is not
-done**: 40 open issues remain in 7 milestone groups (section 5).
+Where sift 4 stands on the branch v4 on 2026-12-21, by milestone. What is owed is the 37 open issues on GitHub; the
+owner's decisions are in [AGENTS.md](../AGENTS.md); a measurement marked [M n] is in [evidence.md](evidence.md). The
+code: 25,018 lines in fifteen crates, 2,096 in the test kit, 7,058 in the gate tool, and 1,695 tests.
 
-Marks: ✅ met · 🟡 partly, debt or open issue · ❌ missing · ⛔ waits for the owner · 🎯 needs GPU · 🧪 mutation or
-attack proof · 📦 model package distribution or fetching.
+Marks: ✅ done · 🟡 partly · ❌ not begun. Open: the milestone's open issues (of them waiting for the owner / needing
+the GPU).
 
-## 1. Progress
+| Milestone | Done when | Stands | Falls short | Open |
+|---|---|---|---|---|
+| 🟡 Server and interface | A second caller finds the model loaded; a survey of 40 hits fits 4,000 characters; the GPU's memory is free five minutes after the last call | The engine started by the first call, the command line, the HTTP and MCP doors and remote collections: built, tested on fakes, run by hand on 2026-12-19. The tool definitions fit 1,000 tokens | Not exercised with a real model (#192). `OR` is read as nothing, quoted text is checked in at most 20,000 passages a segment, and words count for a phrasing's first 64 (O3) | Under 2 Runtime |
+| 🟡 1 Tests and gate | The gate is green | Every crate and the gate tool are in the ratchet: shape, lint, one test program, every line. Proven by mutation and attacked: core, proto, sched, store, index, sync, search, engine, serve, cli; the gate tool is proven. 28 mutants are listed as equal | Functions changed since those runs owe proof again. start, convert, model, encode, infer and the test kit have none (#195). The bar does not yet hold proof (#180). Ten of the listed mutants are not equal (#285) | 2 |
+| 🟡 2 Runtime | A sync on real text reaches 344,000 tokens/s; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record | The worker runs on ONNX Runtime sessions with routes for a TensorRT engine, NVIDIA's RTX provider and the CPU. The packer writes the 32-bit and the 16-bit graph, and the engine command runs TensorRT's builder. The list of provided packages exists (#186–#189, #274) | No real model has been measured through the worker (#191); before this runtime the model ran at 95,000 of the 346,000-354,000 tokens/s the GPU allows [M 6]. A sync feeds the model at 75-80% of its speed and runs words before meaning [M 7]. No package is published or fetched yet | 13 (4 / 9) |
+| 🟡 3 Ranking | Fused nDCG@10 on the 12 sets rises as the screen measured, inside the time it measured | The ranking stage after fusion, tested on a fake ranker. Horizon multilingual-reranker-base is chosen [M 13] | No ranking model has run through the engine | 4 (1 / 4) |
+| 🟡 4 A build that finishes | The numbers of the first table of [storage.md](storage.md) 2; a sync of 10 million public abstracts ends with under 64 segments and under 4 GB of memory besides the cache | Merges during a sync, streaming and reads by range. A publish or a merge killed at any write leaves the last state whole. A merge checks free space first. A sync's memory does not grow with the paths it lists | Unproven at size: run on 320,000 records only; 4,100 segments at 135 million passages was the state before [M 8] | 1 (0 / 1) |
+| 🟡 5 A search that scales | The numbers of the second table of [storage.md](storage.md) 2 | Words are gathered by range without work per row. Text lies in Zstandard frames of 64 KiB. Fields lie in typed columns (#208–#211) | Vectors: every sign bit is scanned and 1,600 candidates per vector file are ranked by codes read one at a time, 17 GB of sign bits at 135 million passages [M 9]; no clusters yet. The store's size is not measured since text is compressed (360 GB for 190 GB of sources before [M 9]) | 5 (0 / 1) |
+| 🟡 6 Documents | A folder of mixed office files is found and cited by page; scans at a measured number of pages a second | The convert worker under a deadline and a memory cap, pages in addresses, and the mark for what a model read (#214–#216, #223) | Only Markdown, text and JSON Lines are read: no parser for office files, PDF or mail, and no reading model | 9 (1 / 5) |
+| ❌ The reference knowledge base | R3 and R4 hold as measured numbers at 135 million passages; `status` names every file left out and why |  | Not run: it reads 190 GB and writes about 270 GB, and starts on the owner's word | No issue yet |
+| 🟡 8 Hardening | Mutation and attack on record for every function | A swapped store file is refused and a damaged one heals within two syncs. A home without its configuration erases nothing. A source can be moved. Front matter is read by a YAML parser. Every cache and queue has a checked bound (#225–#231, #234, #235, #238, #239) | Doors and workers speak plain HTTP and TCP with one token for everything (#236, #237). #232 waits for its nDCG check | 3 |
+| ❌ Optional parts | Each by its test, O1 first |  |  | No issue yet |
 
-24,231 lines of product code in fifteen crates, 2,062 in the test kit, 6,718 in the gate tool. What each area
-does is described in the concept's own files; this section says how far each crate is from the gate of
-[AGENTS.md](../AGENTS.md).
-
-**By crate.** Six checks, each counted whole, half or not at all; Done is their share. Shape is the gate's
-`structure` step (faults left), Lint the linter over product code and tests (findings left in product code),
-Tests one test program that passes, Covered every line run by a test, Mutated and Attacked the ledger under
-`proof/ledger`.
-
-| Crate | Lines | Shape | Lint | Tests | Covered | Mutated | Attacked | Open | Gate | Standing |
-|---|---|---|---|---|---|---|---|---|---|---|
-| core | 1,847 | ✅ | ✅ | ✅ 158 | ✅ | 🟡 proof older than code (#227; 1 equal listed) | ✅ twice | 2 | 92% | 🟡 |
-| proto | 375 | ✅ | ✅ | ✅ 30 | ✅ | 🟡 proof older than code (#176) | ✅ #176 | 0 | 92% | 🟡 |
-| start | 336 | ✅ | ✅ | ✅ 8 | ✅ | ❌ | ❌ | 0 | 67% | 🟡 |
-| sched | 818 | ✅ | ✅ | ✅ 35 | ✅ | 🟡 proof older than code (#176) | ✅ #176 | 0 | 92% | 🟡 |
-| store | 1,707 | ✅ | ✅ | ✅ 81 | ✅ | 🟡 proof older than code (#204; 1 equal listed) | ✅ #176 | 0 | 92% | 🟡 |
-| index | 4,013 | ✅ | ✅ | ✅ 133 | ✅ | 🟡 proof older than code (#177; 5 equal listed) | ✅ #177 | 1 | 92% | 🟡 |
-| sync | 2,135 | ✅ | ✅ | ✅ 136 | ✅ | 🟡 proof older than code (#204; 7 equal listed) | ✅ #177 | 3 | 92% | 🟡 |
-| search | 2,613 | ✅ | ✅ | ✅ 213 | ✅ | 🟡 proof older than code (#178; 8 equal listed) | ✅ #178 | 3 | 92% | 🟡 |
-| engine | 2,023 | ✅ | ✅ | ✅ 120 | ✅ | 🟡 proof older than code (#179) | ✅ #179 | 2 | 92% | 🟡 |
-| serve | 2,083 | ✅ | ✅ | ✅ 108 | ✅ | 🟡 proof older than code (#179; 3 equal listed) | ✅ #179 | 3 | 92% | 🟡 |
-| cli | 672 | ✅ | ✅ | ✅ 70 | ✅ | 🟡 Windows proof older than code (#179; 2 equal listed); 2 Unix-only owe | ✅ #179 | 2 | 92% | 🟡 |
-| model | 1,867 | ✅ | ✅ | ✅ 135 | ✅ | ❌ | ❌ | 2 | 67% | 🟡 |
-| encode | 656 | ✅ | ✅ | ✅ 33 | ✅ | ❌ | ❌ | 2 | 67% | 🟡 |
-| infer | 2,560 | ✅ | ✅ | ✅ 84 | ✅ | ❌ | ❌ | 13 | 67% | 🟡 |
-| test kit | 2,060 | ✅ | ✅ | ✅ 23 | ✅ | ❌ | ❌ | 0 | 67% | 🟡 |
-| convert | 526 | ✅ | ✅ | ✅ 28 | ✅ | ❌ | ❌ | 5 | 67% | 🟡 |
-| gate tool | 6,718 | ✅ | ✅ | ✅ 263 | ✅ | 🟡 proof older than code (#239; 6 equal listed) | 🟡 reviewed twice, the guard attacked | 3 | 92% | 🟡 |
-
-`Gate` is the share of the six gate columns met (a half credit for 🟡). `Open` counts the open issues touching the
-area, including the cross-cutting ones listed at the end of section 5 and #235 (a project-wide read of every
-saturating operation), so counts overlap and add up to more than 40. `Mutated ✅ proven` means every mutant was
-either caught by a test or recorded in `xtask/src/excused.rs` as equal to the original with its reason and the
-function's hash; an excuse lapses when the function changes. `🟡 proof older than code` means the last completed
-mutation run predates functions changed by later fixes (attacks #176–#179, cleanup #190, #204): those changed
-functions owe fresh proof when mutation testing resumes.
-
-The ratchet (`RATCHET` in `xtask/src/ratchet.rs`) holds core, proto, start, sched, store, index, sync, search, model,
-encode, infer, engine, serve, convert, cli, the test kit and the gate tool, every line run. The full gate is red until every crate is
-clean and proven: model, encode and infer still owe mutation proof and attack (#195); the newer start crate owes
-proof and attack too; cli owes two Unix-only functions; and the bar's proof steps (#180/#197) are open.
-
-**By step of section 6.** Estimates, not measurements.
-
-| Step | State | Left |
-|---|---|---|
-| 1. Server and interface | 🟡 | Model on the runtime (#186–#194); real-model measurements; defects #225–#229 |
-| 2. Tests and gate | 🟡 | #180 bar proof steps; #195 proof/attack of model, infer, encode; #197 whole gate |
-| 3. Runtime | 🟡 | #188 16-bit graph and engine; #193 feed; #194 parallel meaning (#186, #187, #189 done) |
-| 4. Ranking | 🟡 | #198 ranking package; #199 ranked search with the model; #200 measurement; #281 publication |
-| 5. A build that finishes | 🟡 | #203 ten-million measurement (#202 free space, #204 bounded sync memory done) |
-| 6. A search that scales | 🟡 | #205–#213 (#208, #209, #210 done) |
-| 7. Documents | 🟡 | #217–#224, #282, #283 (#214–#216 done) |
-| 8. The reference knowledge base | ❌ | The run; no issue yet |
-| 9. Hardening | 🟡 | #230, #232, #236, #237 remain |
-| 10. Optional parts | ❌ | O1 first |
-
-## 2. Proven, and not
-
-| What | How it was checked |
-|---|---|
-| Gate checks of every product crate and the gate tool | Shape and lint clean, one test program each, 1,658 tests pass in the bar, every line run, all in the ratchet |
-| Shape, lint, tests and lines of infer | 83 tests pass; every line runs; in the ratchet; mutation proof and attack owed (#195) |
-| Mutation proof | Last full runs, before later code changes in most crates: core and the gate tool stand proven; before #176–#179/#204, proto, sched, store (1 equal listed), index (5), sync (7), search (8), engine, serve (3), cli Windows (2 equal, 2 Unix-only owed); model, encode and infer are not adopted yet. Changed functions owe fresh proof when mutation resumes |
-| Attack | Attested for proto, sched, store (#176), index and sync (#177), search (#178), engine, serve and cli (#179); core twice; the gate tool was reviewed twice and its guard attacked; model, encode and infer not attacked |
-| Word search | Equal to a reference scorer that scores every passage |
-| Vectors with a fake model | Attached in parts, kept by passage key, carried through merges, refused for another model or width |
-| A publish and a merge killed at any write | The last state stays whole and the next sync completes it (merge property #201) |
-| A store file swapped for another of its kind (D4) | Refused as damaged for text, words, vectors, dead rows and catalog layers; each of the five checks removed in turn and seen to fail a test |
-| A store file damaged at any byte, or gone (D5) | The store opens or the search goes on without what the file held, the answer says so, and after at most two syncs every document is found again and the mark is gone; a healing sync killed at any write is finished by the next; a file lost while a healing sync runs leaves the mark for the next |
-| The gate tool | 263 tests; proven by mutation with 6 equal survivors listed (#175), newer bounds rule awaiting proof; reviewed twice and its guard attacked |
-| Engine start, the doors, the calls, a remote collection, MCP, the HTTP limits | By hand on small fictional folders, last on 2026-12-19 |
-| Merges during a sync | By hand: 320,000 fictional records in 2.3 s with one merge of eight segments |
-| Not exercised | A real model (embedding, ranking, the idle release); anything at size [M 12] |
-
-## 3. Falls short
-
-In the order of what it costs the requirements.
-
-| | What | Measured or read in the code | Needs |
-|---|---|---|---|
-| 1 | The model worker runs on sessions, but no real model has run through it, and model, encode and infer still owe mutation proof and attack | Section 1 | Step 3, #188–#195 |
-| 2 | A first build at size is unproven: merges during a sync, streaming and reads by range ran on 320,000 records only | 4,100 segments at 135 million passages was the state before [M 8] | Step 5 |
-| 3 | The model runs at a quarter of what the GPU allows | 95,000 against 346,000-354,000 tokens/s on real text [M 6] | [engine.md](engine.md) 4 |
-| 4 | A search does work per row: every sign bit is scanned, 1,600 candidates per vector file are ranked by codes read one at a time, the filter is rebuilt per phrasing, whole word lists are read | 17 GB of sign bits [M 9]; fast only on small collections [M 7] | [storage.md](storage.md) 2, second table |
-| 5 | Only Markdown, text and JSON Lines are read | | [documents.md](documents.md) |
-| 6 | The ranking stage has not run with its model: Horizon multilingual-reranker-base is chosen [M 13], but no ranking model has run through the engine | [M 13] | The runtime of [engine.md](engine.md) 4 |
-| 7 | The store is as large as its sources | 360 GB for 190 GB [M 9] | [storage.md](storage.md) 2 |
-| 8 | A sync feeds the model at 75-80% of its speed and runs words before meaning | [M 7] | [engine.md](engine.md) 2, 3 |
-| 9 | The tool definitions fit the target | 3,919 characters; 958 cl100k_base / 981 o200k_base tokens measured outside the repo; pinned by golden (#238) | Done |
-| 10 | Doors and workers speak plain HTTP and TCP with one token for everything | Token schema lands after TLS #236 | R10, #237 |
-| 11 | Sources can now be moved and skipped files are named per sync; loss still lacks a CLI rollback story beyond backup copies | `sift move`, bounded skipped/lost lists (#226, #229) | [scope.md](scope.md) 1 |
-| 12 | `OR` is read as nothing; quoted text is checked in at most 20,000 passages a segment; words count for a phrasing's first 64 | | O3 |
-| 13 | A sync holds 16 bytes in memory per path listed; report counts are now documents throughout | #238 | Open memory bound |
-
-## 4. Decisions
-
-D1 to D8 were decided by the owner on 2026-12-19 as the reviewer proposed, D9 to D12 the same day; the last
-column says how far each is.
-
-| | Decision | Proposed or decided | State |
-|---|---|---|---|
-| D1 | How TensorRT is bound. Three tests ran [M 6]. ONNX Runtime 1.32 runs an engine that TensorRT's own builder made at 346,000-354,000 tokens/s with equal vectors, the speed of TensorRT alone and over the 344,000 wanted. It cannot build that engine itself on TensorRT 10 until a correction merged upstream is released. NVIDIA's TensorRT RTX provider builds its own and reaches 270,000-281,000 | Decided: the `ort` crate (2.0.0-rc.15 of 2026-10-19, a release candidate) with TensorRT's provider, which runs the engine kept beside the model's package. Where no such engine lies, the worker uses the RTX provider at four fifths of the speed. Until the release, an engine for full speed is built once per machine by the packer through TensorRT's own command-line builder (D9); after it, ONNX Runtime builds the engine itself and that command goes. No own binding, no `unsafe`, no ONNX Runtime built from source | 🟡 The route is measured from Python and from Rust (360,000 tokens/s, no `unsafe`); the worker is next, then steps 3 and 4. With it go, on the owner's word of 2026-12-19, the forward passes in `infer` (840 lines), the tensor library with four of the nine crates `deny.toml` allows twice and both licence exceptions, and reading a model's published folder |
-| D2 | The places that drop an error or wait without a deadline | Listed with their reasons: last words to the error stream, a drop behind a close that passes its error on, a drain with a deadline of its own, the door going on after a broken connection or a failed accept. The rest fixed in the code | ✅ Ten places in `xtask/src/allowed.rs`; a lost job says why; a parse carries its cause. The places in encode, infer and model follow with those crates |
-| D3 | A mutant no test can tell from the original | Make it visible first (the pool's naps and its patience as values a test sets, a seam for starting threads, a crash mode in the fake files that loses what was not synced); list what remains with its reason and the function's hash | ✅ The list in `xtask/src/excused.rs` holds 34 equal mutants: search 8, sync 7, the gate tool 6, index 5, store 3, serve 3, cli 2; each carries the function's hash and lapses when the function changes; a run passes only if exactly the listed ones survive |
-| D4 | A store file swapped for another's was read as its own | The manifest names each file by its length and its footer's checksum, and opening compares them | ✅ Manifest format 6 with formats 3 to 5 readable |
-| D5 | A store that cannot be read | It heals: a search leaves out a damaged segment and says so in `partial`; the next sync derives its documents again; `status` names what was damaged and rebuilt; exit 0 whenever an answer was given | ✅ A segment, a vector file or the catalog is left out when the store is opened and whenever a search, a read or a sync meets the damage; the collection proves the file unusable first; the answer and the listing say so; the next sync heals. For every byte of a store: whole again after at most two syncs; the sync report and status name unusable store files and skipped source files up to a bound (#226) |
-| D6 | The query's edges | Quotes make a value literal, an ordered comparison stays within one kind, front matter through a maintained YAML parser | 🟡 The filter is done. The YAML parser is a dependency to choose and audit |
-| D7 | The third model family (BERT and XLM-RoBERTa) | Nothing now: it leaves with D1, since a package makes a family data | Waits for D1 |
-| D8 | The gate's own open points | Lines stay the measure; `blake3` for the seal and ledger; the guard grows no further, a worker gets a worktree of its own; the hook names the sealed copy of the guard; the three lints stay off; the audit exemptions are read after D1 | 🟡 Done but for the hook in `.claude/settings.local.json`, a setting only the owner changes, and the exemptions |
-| D9 | How a model becomes a package | A packer written in Rust, a command of the model worker's program, writes the graph from the published weights; no Python anywhere. The engine for full speed comes from TensorRT's own command-line builder | Decided 2026-12-19; not built (milestone 2) |
-| D10 | How the gate gets ONNX Runtime | Microsoft's release 1.32.0, the CPU build, pinned by checksum as a tool | Decided 2026-12-19; not built (milestone 2) |
-| D11 | Documents: the PDF library, the mail formats, who caps a worker's memory | The established C++ library as a pinned binary, loaded by the convert worker only; `.eml` and `.msg`; the module that starts processes moves with its one `unsafe` block into a crate of its own | Decided 2026-12-19; not built (milestone 6) |
-| D12 | Where the work is tracked and checked | The public branch v4 of the sift repository on GitHub and its issues; a finished issue lands by a pull request that the reviewer merges once the bar has passed. No CI for the time being | Decided 2026-12-19; in force |
-
-## 5. Open work
-
-40 open issues on 2026-12-20, grouped by milestone; the crate table counts the issues tagged to each area, plus
-the cross-cutting ones noted below. A crate stands ✅ only when its gate checks pass and no open issue touches it.
-
-Markers: ⛔ waits for the owner · 🎯 needs a GPU · 🧪 mutation or attack proof · 📦 model package distribution.
-
-### Milestone 1 Tests and gate — 3 open
-
-- #180 M1.20 gate: proof is owed at the bar, and faults carry their package
-- #284 M1.31 v4 takes changes only through a pull request
-- #285 M1.32 Eleven excused mutants are not equal: make them visible or take the code away 🧪
-
-### Milestone 2 Runtime — 14 open
-
-- #188 M2.07 infer: the packer's 16-bit graph and the engine for full speed ⛔ 🎯
-- #191 M2.10 The embedding package for voyage-4-nano is built, admitted and measured 🎯
-- #192 M2.11 The worker with a real model: idle release, loading again, speed on a CPU 🎯
-- #193 M2.12 The feed: bulk batches of 25 ms from a timing table, and a GPU that stays busy 🎯
-- #194 M2.13 A sync encodes while it still indexes words 🎯
-- #195 M2.14 Proof and attack: model, infer and encode 🧪
-- #197 M2.16 The whole gate passes
-- #273 M2.17 Decided: sift provides its models as packages on Hugging Face; each model's licence is read before it is published ⛔
-- #275 M2.19 A package is fetched by name: downloaded, checked against its hash, placed whole ⛔
-- #276 M2.20 The embedding package is published and fetched by its name ⛔ 🎯
-- #277 M2.21 Experiment: the last step runs on the user's machine: what the project prepares for it, and how full speed is built there 🎯
-- #278 M2.22 The first load on a GPU says what it does, and what was prepared for it comes with the package 🎯
-- #279 M2.23 Experiment and decision: the GPU libraries reach a user's machine without a build ⛔ 🎯
-- #280 M2.24 A remote worker runs every model: it fetches its own package and serves each route ⛔ 🎯
-
-### Milestone 3 Ranking — 4 open
-
-- #198 M3.01 The ranking package: Horizon multilingual-reranker-base 🎯
-- #199 M3.02 A search is ranked by the model, inside its deadline 🎯
-- #200 M3.03 Measured: what ranking gains and costs through the engine 🎯
-- #281 M3.04 The ranking package is published and fetched by its name ⛔ 🎯
-
-### Milestone 4 A build that finishes — 1 open
-
-- #203 M4.03 Measured: a first build of ten million public abstracts ⛔ 🎯
-
-### Milestone 5 A search that scales — 5 open
-
-- #205 M5.01 Experiment: clusters per segment on ten million real vectors 🎯
-- #206 M5.02 index: a vector file with clusters, written at build and at merge
-- #207 M5.03 search: vectors found through clusters within one budget
-- #212 M5.08 Measured: bytes read per search, by section
-- #213 M5.09 A collection chooses its dimensions, and a second model is derived beside the serving one
-
-### Milestone 6 Documents — 9 open
-
-- #217 M6.04 Read Word and PowerPoint files ⛔
-- #218 M6.05 Read Excel files
-- #219 M6.06 Read the text of PDF files ⛔
-- #220 M6.07 Read mail ⛔
-- #221 M6.08 Experiment: the screen for the reading model 🎯
-- #222 M6.09 The reading model in the model worker 🎯
-- #224 M6.11 Scans end to end 🎯
-- #282 M6.12 Pictures, charts and tables on pages that hold text are read by the model 🎯
-- #283 M6.13 The reading model is set by name, published as a package, and runs on a remote worker ⛔ 🎯
-
-### Milestone 8 Hardening — 4 open
-
-- #230 M8.06 Front matter is read by a maintained YAML parser ⛔
-- #232 M8.08 core: a run of headings is bounded, and every line lies in exactly one passage
-- #236 M8.12 A door on a network speaks TLS ⛔
-- #237 M8.13 Tokens name what they reach and can be withdrawn
-
-Cross-cutting issues without an area label are counted where they land: #200 search+infer, #203 sync, #205
-index+search, #212 search, #221 infer, #224 infer.
-
-No issues exist yet for step 8 (the reference knowledge base), for a release and for the optional parts, on the
-owner's word of 2026-12-19. Seen and not reproduced, kept here until one of them returns: the dependency check
-failing once at a commit and passing at the next; stray sift-model worker processes from tests holding the coverage
-binary until killed.
-
-## 6. Order of work
-
-| Step | Delivers | State | Done when |
-|---|---|---|---|
-| 1. Server and interface | The engine started by the first call; the model off the GPU when idle; the additions of [interface.md](interface.md) 1 | Built; tests owed | A second caller finds the model loaded; a survey of 40 hits fits 4,000 characters; the GPU's memory is free five minutes after the last call |
-| 2. Tests and gate | Every crate through the gate: shape, lint, one test program, every line, hostile input, mutation, attack | The gate is fortified, reviewed and mutated. Every product crate and the gate tool are in the ratchet at 100% lines; proofs and attacks are owed from sched upward and for model, encode and infer | The gate is green |
-| 3. Runtime | TensorRT in the worker for the embedding and the ranking model; the package tool; the feed | The binding is measured [M 6]; D1 | A sync on real text reaches 344,000 tokens/s; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record |
-| 4. Ranking | The ranking stage after fusion, with Horizon multilingual-reranker-base at 20 passages a phrasing [M 13] | Stage built; the model waits for the runtime | Fused nDCG@10 on the 12 sets rises as the screen measured, inside the time it measured |
-| 5. A build that finishes | [storage.md](storage.md) 2, first table | Built; unproven at size | The numbers of that table; a sync of 10 million public abstracts ends with under 64 segments and under 4 GB of memory besides the cache |
-| 6. A search that scales | [storage.md](storage.md) 2, second table: vectors, words, text, fields. The cluster test may start at once on vectors made in the harness | Not built, but for blocks of 64 KiB | The numbers of that table |
-| 7. Documents | [documents.md](documents.md) 4: office files, mail and PDF text first, then pages in addresses, then the model screen and the reading model on TensorRT | Not built | A folder of mixed office files is found and cited by page; scans at a measured number of pages a second |
-| 8. The reference knowledge base | A full sync and search at 135 million passages, on the owner's word: it reads 190 GB and writes about 270 GB | Not run | R3 and R4 hold as measured numbers; `status` names every file left out and why |
-| 9. Hardening | Section 5; rows 11 and 13 of section 3 | Begun with the cleaned crates | Mutation and attack on record for every function |
-| 10. Optional parts | O1 first, each by its test | | |
+Seen once and not reproduced: the dependency check failing at one commit and passing at the next; worker processes
+started by tests holding the coverage binary until killed.

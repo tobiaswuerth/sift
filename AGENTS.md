@@ -7,12 +7,12 @@ search by exact words and by meaning, and a command line, an HTTP and an MCP doo
 ## Layout
 
 Crates are layers, each using only those before it: `core` (no I/O), `store`, `index`, `sched`, `proto` (worker
-messages), `start` (process start, memory cap), `model` (model folder, tokenizer), `infer` (the session runtime, the packer, the `sift-model` program,
+messages), `start` (process start, memory cap), `convert` (the convert worker: file bytes in, blocks out), `model` (model folder, tokenizer), `infer` (the session runtime, the packer, the `sift-model` program,
 the only user of `ort`), `encode` (the engine's side of a worker), `sync`, `search`, `engine` (home, collections,
 background syncs, model slots, remote engines), `serve` (the doors: HTTP, MCP, their JSON, the client), `cli`.
 `testkit` holds the fakes and the reference scorer that tests share. A model runs through ONNX Runtime 1.32.0
 (`session.rs` holds that seam) on the CPU, CUDA, TensorRT or the RTX provider; the gate builds and tests the CPU
-form. The `sift-model pack` subcommand builds a 32-bit package from a published model by the formula alone.
+form. `sift-model pack` builds a package from a published model, and `sift-model engine` its TensorRT engine.
 [docs/store.md](docs/store.md) names every file a store holds, its owner and when it is deleted.
 
 ## Gate
@@ -123,8 +123,8 @@ one, and leave a file more consistent than you found it.
 
 ## Working from the issues
 
-What is left to do is the open issues of the project's repository on GitHub, in milestones named after the steps
-of `docs/status.md`. An issue's title begins with its id (M2.05); its body gives the goal, where the code lies,
+What is left to do is the open issues of the project's repository on GitHub, in the milestones that
+`docs/status.md` reports on. An issue's title begins with its id (M2.05); its body gives the goal, where the code lies,
 the change, the tests to write first and when it is done, and names the issues it comes after.
 
 - **Order:** take an issue of the earliest milestone whose predecessors are closed. Issues without open
@@ -142,8 +142,8 @@ the change, the tests to write first and when it is done, and names the issues i
   dependency is proposed there with its licence, its last release and who maintains it, unless the issue says
   the owner has decided.
 - **What is found on the way** (a defect, a gap, a number that misses its bar) becomes an issue of its own in
-  the milestone where it belongs. `docs/status.md` keeps progress, proof and decisions; the issues keep what is
-  owed.
+  the milestone where it belongs. `docs/status.md` keeps progress and proof, this file the decisions; the issues keep
+  what is owed.
 - **The machine:** at most four heavy jobs at once (a benchmark, a full gate, a mutation run); look at the load
   before a measurement. Nothing of the owner's machine or data goes into an issue, a pull request or a commit:
   where harnesses and data sets lie is in the reviewer's notes outside the repository.
@@ -188,8 +188,9 @@ By the owner unless marked otherwise.
   Opus rarely), the reviewer checks and rewrites what falls short, and sub-agents never commit.
 - 2026-12-19: TensorRT is bound through ONNX Runtime and the `ort` crate: its TensorRT provider runs an engine
   kept beside the model's package, and NVIDIA's TensorRT RTX provider serves where no engine lies. No binding of
-  sift's own and no `unsafe` for it. The forward passes in `infer` and the tensor library left with #189. The
-  proposals D2 to D8 of `docs/status.md` are decided as proposed.
+  sift's own and no `unsafe` for it. The forward passes in `infer` and the tensor library left with #189. A
+  mutant that no test can tell from the original is first made visible (a value a test sets, a seam, a crash mode
+  of the fakes); only what then remains is listed in `xtask/src/excused.rs`.
 - 2026-12-20: every model that may need a GPU (embedding, ranking, reading) is provided by the project as a
   package on Hugging Face, runs through ONNX Runtime and TensorRT and can run on a remote worker. A user packs
   nothing: the one build that is bound to a GPU runs on the user's machine, and the project publishes no engine

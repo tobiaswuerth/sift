@@ -26,7 +26,7 @@ left out. Marks as in [README.md](README.md).
 | A first build of 10^8 passages that finishes | Merges run during a sync; the catalog is read by pages | Required, built; unproven at size | Run by hand on 320,000 records only; before, segments were born with 32,768 rows and merged only after the sync ([storage.md](storage.md) 2) |
 | Bulk speed bounded only by the model | TensorRT; the feed keeps the GPU busy | Required, partly | 1,140 passages/s possible, 270-735 today; without a model 33,000-58,000 [M 6, 7] |
 | No change takes the store out of service or repeats valid work | A store derived under older rules, or by another model, serves until its successor is whole; a passage that did not change keeps its encoding, found again by its key | Required, partly | A change of rules is derived beside the serving state and encodings are kept by key; another model beside the serving one is not built. Encoding takes 33 hours [M 9]. Across models nothing is saved: reuse only defers re-encoding [2611.20702] |
-| Moving and copying | A collection's source can be pointed elsewhere; a store copied while no engine runs is a backup | Required, not built | Today only removing and adding again changes a source, and that erases the store |
+| Moving and copying | A collection's source can be pointed elsewhere; a store copied while no engine runs is a backup | Built (`sift move`) | A moved source keeps its store (#229) |
 | A shared machine keeps its GPU | After five idle minutes the model leaves the GPU and is loaded again on the next call | Required, built; not yet exercised with a model | Decided by the owner on 2026-12-18 |
 | Knowing the state | `status`: fresh, backlog and its time, every failed or skipped file with its reason; a damaged file costs its segment, says so in `partial`, and is derived again | Required, partly | Failures and skipped files are named up to 100 with their reasons; repair is not built |
 
@@ -41,7 +41,7 @@ left out. Marks as in [README.md](README.md).
 | Different sources, no copies | One span per document first; equal contents are one hit | Cited, built | Diverse documents raised answer accuracy by 17-47%, copies added nothing [2608.13956] |
 | Every match, counted, newest first | `all` with an exact total, `order`, a real OR (O3) | Optional, not built | Professional search rests on Boolean strategies and recall [W3048639121]; Boolean and ranked search combined kept the recall and raised precision [W1846229917]. Until then an agent pages by a larger `size` and cannot state that a list is complete |
 | Following from one document to its like | `like` (O2) | Optional, not built | Searchers trace along contextual and historical relations [W4200117230] |
-| Office files, PDF, mail and scans, with their tables, formulas and figures | Read by sift itself; what a model read or described is marked as such ([documents.md](documents.md)) | Required, not built | Decided by the owner on 2026-12-18; OCR noise carries through to answers [2412.02592] |
+| Office files, PDF, mail and scans, with their tables, formulas and figures | Read by sift itself; what a model read or described is marked as such ([documents.md](documents.md)) | Required; the convert worker is built, parsers and the reading model are not | Decided by the owner on 2026-12-18; OCR noise carries through to answers [2412.02592] |
 
 **Teams:** several people and machines with knowledge of their own.
 
