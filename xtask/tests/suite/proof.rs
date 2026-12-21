@@ -13,7 +13,7 @@ use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
 const UNADOPTED: &str = "has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";
 
-fn hash_of(text: &str) -> String {
+pub(crate) fn hash_of(text: &str) -> String {
     hashed(text.as_bytes())
 }
 
@@ -22,7 +22,7 @@ pub(crate) fn project(root: &Path, code: &str) -> io::Result<()> {
     put(root, "xtask/src/lib.rs", "")
 }
 
-fn ledger(root: &Path) -> io::Result<String> {
+pub(crate) fn ledger(root: &Path) -> io::Result<String> {
     fs::read_to_string(root.join("proof/ledger/one.txt"))
 }
 
@@ -209,37 +209,6 @@ fn changed_and_new_functions_are_mutated_and_recorded_when_every_mutant_is_caugh
     );
     assert_eq!(mutating(root, &caught), pass(&[]));
     assert_eq!(seen.borrow().len(), 2);
-    Ok(())
-}
-
-#[test]
-fn surviving_mutants_are_listed_thirty_a_file_and_leave_the_ledger_alone() -> Tested {
-    let folder = tempdir()?;
-    let root = folder.path();
-    adopted(root, "fn alpha() {}")?;
-    put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }")?;
-    let before = ledger(root)?;
-    let missed: Vec<String> = (1..=31).map(|number| format!("missed {number}\n")).collect();
-    put(root, "target/mutants.out/missed.txt", &missed.concat())?;
-    put(root, "target/mutants.out/timeout.txt", "slow one\nslow two\n")?;
-    let survived = |_: &Path, _: &Selection| Some(2);
-    let mut said: Vec<String> = vec!["1 functions are mutated".to_owned()];
-    said.extend((1..=30).map(|number| format!("missed {number}")));
-    said.extend(["slow one".to_owned(), "slow two".to_owned()]);
-    said.push("mutants survived: add the test that tells each from the original".to_owned());
-    assert_eq!(mutating(root, &survived), Heard { green: false, said });
-    assert_eq!(ledger(root)?, before);
-    Ok(())
-}
-
-#[test]
-fn survivors_without_a_report_are_still_a_failure() -> Tested {
-    let folder = tempdir()?;
-    adopted(folder.path(), "fn alpha() {}")?;
-    put(folder.path(), "crates/one/src/lib.rs", "fn alpha() { let a = 1; }")?;
-    let survived = |_: &Path, _: &Selection| Some(2);
-    let said = fail(&["1 functions are mutated", "mutants survived: add the test that tells each from the original"]);
-    assert_eq!(mutating(folder.path(), &survived), said);
     Ok(())
 }
 
