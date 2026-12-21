@@ -29,6 +29,32 @@ const MOST_BUDGET: u64 = 1 << 18;
 pub const MEANING_STAGES: [&str; 3] = ["passages", "tokenize", "encode"];
 const ENCODE_ROOMS: [u64; 3] = [1 << 20, 64 << 20, 1 << 22];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Budget {
+    pub area: u64,
+}
+
+impl Budget {
+    #[must_use]
+    pub const fn fresh() -> Self {
+        Self { area: FIRST }
+    }
+
+    #[must_use]
+    pub fn admits(&self, rows: usize, longest: u64) -> bool {
+        wide(rows).saturating_mul(longest) <= self.area
+    }
+
+    #[must_use]
+    pub fn tuned(area: u64, spent: Duration) -> Self {
+        let nanos = u64::try_from(spent.as_nanos()).unwrap_or(u64::MAX).max(1);
+        let aim = u64::try_from(AIM.as_nanos()).unwrap_or(u64::MAX);
+        let budget = u128::from(area).saturating_mul(u128::from(aim)).checked_div(u128::from(nanos));
+        let limit = budget.map_or(MOST_BUDGET, |budget| u64::try_from(budget).unwrap_or(MOST_BUDGET));
+        Self { area: limit.clamp(LEAST_BUDGET, MOST_BUDGET) }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Meaning {
     pub encoded: u64,
@@ -247,15 +273,16 @@ fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Chunk>) {
 }
 
 fn encode(run: &Pass, chain: &Arc<Chain<Chunk>>) {
-    let mut budget = FIRST;
+    let mut budget = Budget::fresh();
     let most_rows = run.encoder.most_rows();
     while !run.stop.load(Ordering::SeqCst) {
         let fits = |taken: &[Unit<Chunk>], next: &Unit<Chunk>| {
-            if taken.len().saturating_add(1) > most_rows {
+            let rows = taken.len().saturating_add(1);
+            if rows > most_rows {
                 return false;
             }
             let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
-            wide(taken.len()).saturating_add(1).saturating_mul(longest) <= budget
+            budget.admits(rows, longest)
         };
         if let Some(lease) = chain.lease(ENCODE, LEASE_PATIENCE, &fits) {
             let rows: Vec<Vec<u32>> = lease.units().iter().map(|unit| unit.item.ids.clone()).collect();
@@ -265,7 +292,7 @@ fn encode(run: &Pass, chain: &Arc<Chain<Chunk>>) {
                 Ok(vectors) => {
                     deposit(run, lease.units(), &vectors);
                     lease.finish(Vec::new());
-                    budget = tuned(area, run.collection.clock().now().since(started));
+                    budget = Budget::tuned(area, run.collection.clock().now().since(started));
                 }
                 Err(fault) => run.fail(Stopped::Model(fault)),
             }
@@ -279,13 +306,6 @@ fn deposit(run: &Pass, units: &[Unit<Chunk>], vectors: &[Vec<f32>]) {
     for (unit, vector) in units.iter().zip(vectors) {
         done.entry(unit.item.segment.id).or_default().insert(unit.item.first, stored(vector));
     }
-}
-
-fn tuned(area: u64, spent: Duration) -> u64 {
-    let nanos = u64::try_from(spent.as_nanos()).unwrap_or(u64::MAX).max(1);
-    let aim = u64::try_from(AIM.as_nanos()).unwrap_or(u64::MAX);
-    let budget = u128::from(area).saturating_mul(u128::from(aim)).checked_div(u128::from(nanos));
-    budget.map_or(MOST_BUDGET, |budget| u64::try_from(budget).unwrap_or(MOST_BUDGET)).clamp(LEAST_BUDGET, MOST_BUDGET)
 }
 
 fn attach(run: &Pass) -> Result<(), Failure> {

@@ -20,6 +20,11 @@ crate::marks::Marks::insert fn insert (& mut self , layer : usize , row : u64) -
 crate::marks::Marks::marked fn marked (& self) -> u64
 crate::marks::Marks::new fn new (rows : & [u64]) -> Self
 crate::meaning mod
+crate::meaning::Budget struct
+crate::meaning::Budget.area field u64
+crate::meaning::Budget::admits fn admits (& self , rows : usize , longest : u64) -> bool
+crate::meaning::Budget::fresh const fn fresh () -> Self
+crate::meaning::Budget::tuned fn tuned (area : u64 , spent : Duration) -> Self
 crate::meaning::MEANING_STAGES const [& str ; 3]
 crate::meaning::Meaning struct
 crate::meaning::Meaning.elapsed field Duration
@@ -31,7 +36,11 @@ crate::meaning::encoded fn encoded (pool : & Pool , collection : & Arc < Collect
 crate::merge mod
 crate::merge::Fold enum {Merge (Vec < u64 >), Join { segment : u64 , files : Vec < u64 > }}
 crate::merge::Fold::segments fn segments (& self) -> & [u64]
-crate::merge::due fn due (snapshot : & Snapshot , busy : & dyn Fn (u64) -> bool) -> Option < Fold >
+crate::merge::Limits struct
+crate::merge::Limits.dead_share field u32
+crate::merge::Limits.fan field usize
+crate::merge::Limits.rows field u32
+crate::merge::due fn due (snapshot : & Snapshot , busy : & dyn Fn (u64) -> bool , limits : Limits) -> Option < Fold >
 crate::merge::folded fn folded (collection : & Arc < Collection > , fold : & Fold , held : & dyn Fn (u64) -> bool) -> Result < bool , Failure >
 crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () , Failure >
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >

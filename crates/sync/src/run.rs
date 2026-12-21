@@ -98,10 +98,6 @@ impl Claims {
         let mut held = locked(&self.held);
         Ok(!held.contains(content) && !stored()? && held.insert(*content))
     }
-
-    pub(crate) fn settle(&self, contents: &HashSet<ContentHash>) {
-        locked(&self.held).retain(|content| !contents.contains(content));
-    }
 }
 
 pub(crate) struct Run {

@@ -80,10 +80,11 @@ pub(crate) fn ranked(
         Offer::Ready(ranker) => ranker,
     };
     match scored(asked, ranker, queries, &lists) {
-        Ok(scores) => {
+        Ok(Some(scores)) => {
             let lists = lists.into_iter().zip(&scores).map(|(list, scores)| blended(list, scores)).collect();
             Ranked { lists, note: None }
         }
+        Ok(None) => Ranked { lists, note: None },
         Err(reason) => {
             asked.wound(reason.store());
             Ranked { lists, note: Some(format!("ranking was left out: {reason}")) }
@@ -96,29 +97,25 @@ fn scored(
     ranker: &Arc<dyn Ranker>,
     queries: &[Arc<Query>],
     lists: &[Vec<Candidate>],
-) -> Result<Vec<Vec<f32>>, Unranked> {
+) -> Result<Option<Vec<Vec<f32>>>, Unranked> {
     let depth = PAIRS.checked_div(lists.len()).unwrap_or(PAIRS).clamp(LEAST_DEPTH, DEPTH);
     let mut pairing: Vec<Job<Result<Vec<u32>, WorkerFault>>> = Vec::new();
     for (query, list) in queries.iter().zip(lists) {
         for candidate in list.iter().take(depth) {
-            let Some(passage) = passage(asked, candidate)? else { return Ok(unscored(lists)) };
+            let Some(passage) = passage(asked, candidate)? else { return Ok(None) };
             let (ranker, query) = (Arc::clone(ranker), Arc::clone(query));
             pairing.push(Box::new(move || ranker.pair(&query.plain, &passage)));
         }
     }
     if pairing.is_empty() {
-        return Ok(unscored(lists));
+        return Ok(None);
     }
     let mut pairs: Vec<Vec<u32>> = Vec::new();
     for paired in asked.pool.urgent(asked.deadline, pairing) {
         pairs.push(paired.map_err(Unranked::from)??);
     }
     let mut scores = scores(ranker.as_ref(), pairs, asked.urgency())?.into_iter();
-    Ok(lists.iter().map(|list| scores.by_ref().take(list.len().min(depth)).collect()).collect())
-}
-
-fn unscored(lists: &[Vec<Candidate>]) -> Vec<Vec<f32>> {
-    lists.iter().map(|_| Vec::new()).collect()
+    Ok(Some(lists.iter().map(|list| scores.by_ref().take(list.len().min(depth)).collect()).collect()))
 }
 
 fn passage(asked: &Asked<'_>, candidate: &Candidate) -> Result<Option<String>, Failure> {

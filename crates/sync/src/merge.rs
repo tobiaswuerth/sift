@@ -18,6 +18,19 @@ const FINAL: u32 = 1 << 24;
 const DEAD_SHARE: u32 = 5;
 const MARGIN_DIVISOR: u64 = 10;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub rows: u32,
+    pub fan: usize,
+    pub dead_share: u32,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self { rows: FINAL, fan: MERGE_FAN, dead_share: DEAD_SHARE }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fold {
     Merge(Vec<u64>),
@@ -37,7 +50,7 @@ impl Fold {
 pub fn merges(collection: &Arc<Collection>) -> Result<u64, Failure> {
     let mut published = 0_u64;
     let mut left: HashSet<u64> = HashSet::new();
-    while let Some(fold) = due(&collection.snapshot(), &|id| left.contains(&id)) {
+    while let Some(fold) = due(&collection.snapshot(), &|id| left.contains(&id), Limits::default()) {
         if folded(collection, &fold, &|_| false)? {
             published = published.saturating_add(1);
         } else {
@@ -52,7 +65,7 @@ pub fn joins(collection: &Arc<Collection>) -> Result<(), Failure> {
     loop {
         let snapshot = collection.snapshot();
         let mut free = snapshot.parts().iter().filter(|part| !left.contains(&part.opened.id));
-        let Some(fold) = free.find_map(scattered) else { return Ok(()) };
+        let Some(fold) = free.find_map(|part| scattered(part, Limits::default())) else { return Ok(()) };
         if !folded(collection, &fold, &|_| false)? {
             left.extend(fold.segments());
         }
@@ -68,12 +81,12 @@ struct Class {
 }
 
 #[must_use]
-pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool) -> Option<Fold> {
+pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool, limits: Limits) -> Option<Fold> {
     let free: Vec<&Part> = snapshot.parts().iter().filter(|part| !busy(part.opened.id)).collect();
     let live = |part: &Part| part.opened.rows.count().saturating_sub(part.dead.count());
     let wasteful = free
         .iter()
-        .find(|part| kind(part).is_some() && part.dead.count().saturating_mul(DEAD_SHARE) > part.dead.rows());
+        .find(|part| kind(part).is_some() && part.dead.count().saturating_mul(limits.dead_share) > part.dead.rows());
     if let Some(part) = wasteful {
         return Some(Fold::Merge(vec![part.opened.id]));
     }
@@ -85,16 +98,19 @@ pub fn due(snapshot: &Snapshot, busy: &dyn Fn(u64) -> bool) -> Option<Fold> {
             converts: part.converts.clone(),
         })
     };
-    let open: Vec<(u64, Class)> =
-        free.iter().filter(|part| live(part) < FINAL).filter_map(|part| Some((part.opened.id, class(part)?))).collect();
+    let open: Vec<(u64, Class)> = free
+        .iter()
+        .filter(|part| live(part) < limits.rows)
+        .filter_map(|part| Some((part.opened.id, class(part)?)))
+        .collect();
     let tier = open.iter().find_map(|(_, wanted)| {
         let alike: Vec<u64> = open.iter().filter(|(_, other)| other == wanted).map(|(id, _)| *id).collect();
-        (alike.len() >= MERGE_FAN).then(|| alike.into_iter().take(MERGE_FAN).collect())
+        (alike.len() >= limits.fan).then(|| alike.into_iter().take(limits.fan).collect())
     });
-    tier.map(Fold::Merge).or_else(|| free.into_iter().find_map(scattered))
+    tier.map(Fold::Merge).or_else(|| free.into_iter().find_map(|part| scattered(part, limits)))
 }
 
-fn scattered(part: &Part) -> Option<Fold> {
+fn scattered(part: &Part, limits: Limits) -> Option<Fold> {
     let mut files: Vec<&Arc<Vectors>> = part.vectors.iter().collect();
     files.sort_by_key(|vectors| vectors.first());
     let join = |chosen: &[&Arc<Vectors>]| {
@@ -103,7 +119,7 @@ fn scattered(part: &Part) -> Option<Fold> {
     if kind(part) == Some(true) {
         return if files.len() > 1 { join(&files) } else { None };
     }
-    let newest = files.get(files.len().checked_sub(MERGE_FAN)?..)?;
+    let newest = files.get(files.len().checked_sub(limits.fan)?..)?;
     let tier = |vectors: &&Arc<Vectors>| vectors.rows().bit_width() / 3;
     let alike = newest.windows(2).all(|pair| matches!(pair, [one, next] if tier(one) == tier(next)));
     if alike { join(newest) } else { None }

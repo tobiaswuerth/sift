@@ -1,7 +1,7 @@
 beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
 61b60356c55908d7f9d08d44481b7351 .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
-923379b8825603d51110fe405050b9db AGENTS.md
+84fffa71d31d9f6a10c44b58f8738de3 AGENTS.md
 ae4f16aa0c5d23e68335e213a7bf6a8c Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 674ca6a1d5d8fd7813d4f97671f0a85c deny.toml
@@ -27,7 +27,7 @@ bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
 c5a0ec94120a9c2d33cbea43d8e35818 xtask/src/docnames.rs
 c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
 4433a52d6260d8575d354ac79a7034dd xtask/src/encoding.rs
-0245ddbe8d209797ef1222c0160a8509 xtask/src/excused.rs
+0c97fe1463ebef736ac6a8f91cf72284 xtask/src/excused.rs
 96e8dbc6e132970823888c81d52e005a xtask/src/expectations.rs
 923d6f2bedae677c6babdced96d4c3d3 xtask/src/files.rs
 8f88f190649a234d29b9888e21d5aa59 xtask/src/globals.rs

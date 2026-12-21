@@ -79,103 +79,12 @@ pub const EXCUSED: &[Excused] = &[
                  drops the same segment",
     },
     Excused {
-        package: "crates/sync",
-        key: "src/meaning.rs encode",
-        hash: "70b658de96d9540c3422d549ac3691e2",
-        mutant: "replace <= with > in encode",
-        reason: "the predicate only decides how many ready units join one encoding lease and a lease always takes \
-                 at least one; every row is encoded once whatever the batch size, and which units are ready at \
-                 the moment of the lease follows the pool's schedule, so no deterministic test can pin it",
-    },
-    Excused {
-        package: "crates/sync",
-        key: "src/meaning.rs tuned",
-        hash: "54a535cdcee38850b69e1180c54e85c4",
-        mutant: "replace tuned -> u64 with 0",
-        reason: "the tuned budget only bounds how many ready units join a later encoding lease and the clamp \
-                 turns a constant into the least budget; the same rows are encoded and stored, and the batch \
-                 boundary follows the pool's schedule so no deterministic test can pin it",
-    },
-    Excused {
-        package: "crates/sync",
-        key: "src/meaning.rs tuned",
-        hash: "54a535cdcee38850b69e1180c54e85c4",
-        mutant: "replace tuned -> u64 with 1",
-        reason: "the tuned budget only bounds how many ready units join a later encoding lease and the clamp \
-                 turns a constant into the least budget; the same rows are encoded and stored, and the batch \
-                 boundary follows the pool's schedule so no deterministic test can pin it",
-    },
-    Excused {
-        package: "crates/sync",
-        key: "src/run.rs Claims::settle",
-        hash: "787124869c25f41816c4534f9e95029b",
-        mutant: "replace Claims::settle with ()",
-        reason: "a claim kept after its content was published only lets a later duplicate take the held path \
-                 instead of the stored lookup, which answers the same (the content is already stored) inside \
-                 the same run, and the claim dies with the run",
-    },
-    Excused {
-        package: "crates/search",
-        key: "src/rank.rs unscored",
-        hash: "86253eb972d53fb22200680ff44a9e4a",
-        mutant: "replace unscored -> Vec<Vec<f32>> with vec![]",
-        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
-                 one immutable snapshot, and with no pair every list is empty so the answer has no hits \
-                 whatever placeholder list is returned",
-    },
-    Excused {
-        package: "crates/search",
-        key: "src/rank.rs unscored",
-        hash: "86253eb972d53fb22200680ff44a9e4a",
-        mutant: "replace unscored -> Vec<Vec<f32>> with vec![vec![]]",
-        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
-                 one immutable snapshot, and with no pair every list is empty so the answer has no hits \
-                 whatever placeholder list is returned",
-    },
-    Excused {
-        package: "crates/search",
-        key: "src/rank.rs unscored",
-        hash: "86253eb972d53fb22200680ff44a9e4a",
-        mutant: "replace unscored -> Vec<Vec<f32>> with vec![vec![0.0]]",
-        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
-                 one immutable snapshot, and a placeholder score of zero is never read: blending leaves a \
-                 list with fewer than two scores in its order",
-    },
-    Excused {
-        package: "crates/search",
-        key: "src/rank.rs unscored",
-        hash: "86253eb972d53fb22200680ff44a9e4a",
-        mutant: "replace unscored -> Vec<Vec<f32>> with vec![vec![1.0]]",
-        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
-                 one immutable snapshot, and a placeholder score of one is never read: blending leaves a \
-                 list with fewer than two scores in its order",
-    },
-    Excused {
-        package: "crates/search",
-        key: "src/rank.rs unscored",
-        hash: "86253eb972d53fb22200680ff44a9e4a",
-        mutant: "replace unscored -> Vec<Vec<f32>> with vec![vec![-1.0]]",
-        reason: "the fallback runs only when no candidate pair could be read, which cannot happen inside \
-                 one immutable snapshot, and a placeholder score of minus one is never read: blending \
-                 leaves a list with fewer than two scores in its order",
-    },
-    Excused {
         package: "crates/store",
         key: "src/disk.rs Written::seal",
         hash: "886e7a405f822539359a86974facfaf5",
         mutant: "replace <impl Draft for Written>::seal -> Result<(), Failure> with Ok(())",
         reason: "making the written file durable is invisible on a healthy file system; no test can fail when \
                  the flush is omitted without cutting power to the machine",
-    },
-    Excused {
-        package: "crates/serve",
-        key: "src/http/door.rs Listening::close",
-        hash: "9668e0040323175c97c4ed4633a76fc8",
-        mutant: "replace Listening::close with ()",
-        reason: "Host is the only owner of Listening; with close emptied both Host::drop and the field's \
-                 Drop call the emptied close and then the runtime field drops, aborting its tasks and \
-                 closing the listener, which is all a test can observe; only draining in-flight requests \
-                 before shutdown differs, which no deterministic test through the public interface reads",
     },
     Excused {
         package: "crates/serve",
