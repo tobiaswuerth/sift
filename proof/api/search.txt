@@ -64,8 +64,8 @@ crate::fields::Field.kind field String
 crate::fields::Field.name field String
 crate::fields::Field.values field u64
 crate::fields::chosen fn chosen (held : Vec < FieldValue > , names : & [String]) -> Vec < FieldValue >
-crate::fields::fields fn fields (io : Io < '_ > , snapshot : & Snapshot) -> Result < Vec < Field > , Failure >
-crate::fields::holds fn holds (io : Io < '_ > , snapshot : & Snapshot , key : & str) -> Result < bool , Failure >
+crate::fields::fields fn fields (snapshot : & Snapshot) -> Vec < Field >
+crate::fields::holds fn holds (snapshot : & Snapshot , key : & str) -> bool
 crate::fields::named fn named (filter : & Filter) -> Vec < String >
 crate::lack mod
 crate::lack::lack fn lack (snapshot : & Snapshot) -> Option < String >

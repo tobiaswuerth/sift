@@ -41,19 +41,33 @@ crate::collection::Turn::snapshot fn snapshot (& self) -> Arc < Snapshot >
 crate::collection::retried fn retried < T > (attempt : impl Fn () -> T , lost : impl Fn (& T) -> bool) -> T
 crate::columns mod
 crate::columns::COLUMN_ROWS const u32
+crate::columns::ColumnKind enum {Number, Date, Text}
+crate::columns::ColumnKind::joined fn joined (self , other : Self) -> Self
+crate::columns::ColumnKind::name const fn name (self) -> & 'static str
 crate::columns::Columns struct
-crate::columns::Columns::each_value fn each_value (& self , io : Io < '_ > , name : & str , visit : & mut dyn FnMut (& str)) -> Result < () , Failure >
 crate::columns::Columns::holds fn holds (& self , name : & str) -> Option < bool >
 crate::columns::Columns::kind_name fn kind_name (& self , name : & str) -> Option < & 'static str >
 crate::columns::Columns::matching fn matching (& self , io : Io < '_ > , name : & str , op : Op , wanted : & Operand) -> Result < Option < RowSet > , Failure >
 crate::columns::Columns::names fn names (& self) -> Vec < String >
 crate::columns::Columns::present fn present (& self , io : Io < '_ > , name : & str) -> Result < Option < RowSet > , Failure >
+crate::columns::Columns::summary fn summary (& self , name : & str) -> Option < Summary < '_ > >
+crate::columns::Summary struct < 'a >
+crate::columns::Summary.distinct field u64
+crate::columns::Summary.kind field ColumnKind
+crate::columns::Summary.listed field & 'a [Tallied]
 crate::frames mod
 crate::frames::FRAME_TARGET const usize
 crate::frames::MOST_FRAME const u64
 crate::frames::restored fn restored (bytes : & [u8] , raw : u64) -> Result < Vec < u8 > , Damaged >
 crate::frames::squeezed fn squeezed (bytes : & [u8]) -> Result < Vec < u8 > , Failure >
 crate::frames::squeezing fn squeezing (config : EncoderConfig , bytes : & [u8]) -> Result < Vec < u8 > , Failure >
+crate::frequent mod
+crate::frequent::Commonest struct
+crate::frequent::Commonest::values fn values (& self) -> & [Tallied]
+crate::frequent::LISTED const usize
+crate::frequent::Tallied struct
+crate::frequent::Tallied.count field u64
+crate::frequent::Tallied.value field String
 crate::lex mod
 crate::lex use crate :: rows :: RANGE
 crate::lex::LexWriter struct < 'a >

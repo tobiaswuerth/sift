@@ -1,5 +1,6 @@
 pub mod sorted;
 pub mod terms;
+pub mod frequent;
 pub mod columns;
 pub(crate) mod column_write;
 pub mod rows;

@@ -1,5 +1,4 @@
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 use std::ops::Range;
 
 use sift_core::fields::{date_like, number_like};
@@ -9,7 +8,8 @@ use sift_core::wire::Writer;
 use sift_store::failure::Failure;
 use sift_store::spool::Spool;
 
-use crate::columns::{COLUMN_DISTINCT_LIMIT, COLUMN_ROWS, ColumnClass, ColumnKind};
+use crate::columns::{COLUMN_ROWS, ColumnClass, ColumnKind};
+use crate::frequent::{Commonest, Frequent};
 
 pub(crate) struct ColumnSections<'a> {
     pub(crate) values: Spool<'a>,
@@ -24,6 +24,7 @@ struct ColumnEntry {
     blocks: u32,
     heads: Range<u64>,
     values: Range<u64>,
+    listed: Commonest,
 }
 
 struct FieldBuild {
@@ -32,7 +33,9 @@ struct FieldBuild {
     values_start: u64,
     lines: Vec<Vec<String>>,
     blocks: u32,
-    counts: BTreeMap<String, u64>,
+    frequent: Frequent,
+    numbers: bool,
+    dates: bool,
 }
 
 struct BlockSummary {
@@ -66,7 +69,9 @@ impl<'a> ColumnsBuilder<'a> {
             values_start: self.values.written(),
             lines: Vec::new(),
             blocks: 0,
-            counts: BTreeMap::new(),
+            frequent: Frequent::default(),
+            numbers: true,
+            dates: true,
         };
         self.current = Some(field);
     }
@@ -87,15 +92,16 @@ impl<'a> ColumnsBuilder<'a> {
         if field.blocks == 0 {
             return Ok(());
         }
-        let kind = kind_of(&field.counts);
+        let kind = kind_of(&field);
         let entries = &mut self.entries;
         entries.push(ColumnEntry {
             name: field.name,
             kind,
-            distinct: wide(field.counts.len()),
+            distinct: field.frequent.distinct(),
             blocks: field.blocks,
             heads: field.heads_start..self.heads.written(),
             values: field.values_start..self.values.written(),
+            listed: field.frequent.listed(),
         });
         Ok(())
     }
@@ -112,36 +118,24 @@ impl<'a> ColumnsBuilder<'a> {
             writer.number(entry.heads.end.saturating_sub(entry.heads.start));
             writer.number(entry.values.start);
             writer.number(entry.values.end.saturating_sub(entry.values.start));
+            entry.listed.write(&mut writer);
         }
         ColumnSections { values: self.values, heads: self.heads, directory: writer.finish() }
     }
 }
 
-fn count_value(counts: &mut BTreeMap<String, u64>, value: &str) {
-    if let Some(count) = counts.get_mut(value) {
-        *count = count.saturating_add(1);
-        return;
-    }
-    if counts.len() >= COLUMN_DISTINCT_LIMIT {
-        let Some((largest, _)) = counts.last_key_value() else { return };
-        if value >= largest.as_str() {
-            return;
-        }
-        counts.pop_last();
-    }
-    counts.insert(value.to_owned(), 1);
-}
-
 fn note_row(field: &mut FieldBuild, values: &[String]) {
     for value in values {
-        count_value(&mut field.counts, value);
+        field.frequent.add(value);
+        field.numbers = field.numbers && number_like(value);
+        field.dates = field.dates && date_like(value);
     }
 }
 
-fn kind_of(counts: &BTreeMap<String, u64>) -> ColumnKind {
-    if counts.keys().all(|value| number_like(value)) {
+const fn kind_of(field: &FieldBuild) -> ColumnKind {
+    if field.numbers {
         ColumnKind::Number
-    } else if counts.keys().all(|value| date_like(value)) {
+    } else if field.dates {
         ColumnKind::Date
     } else {
         ColumnKind::Text

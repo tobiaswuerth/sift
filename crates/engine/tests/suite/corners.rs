@@ -181,7 +181,7 @@ fn a_model_that_has_encoded_nothing_yet_says_to_sync_when_a_search_wants_meaning
 }
 
 #[test]
-fn a_store_whose_index_cannot_be_read_is_listed_with_the_damage() -> Tested {
+fn a_store_whose_index_cannot_be_read_is_still_listed_from_its_summaries() -> Tested {
     let rig = Rig::new()?;
     let text = format!("---\nkind: note\n---\n{VPN}");
     let folder = rig.folder("notes", &[("vpn.md", &text), ("mfa.txt", MFA)])?;
@@ -192,12 +192,10 @@ fn a_store_whose_index_cannot_be_read_is_listed_with_the_damage() -> Tested {
     until(|| engine.idle() > Duration::ZERO);
     armed.reads.store(true, Ordering::SeqCst);
     let all = listed(&engine)?;
-    let fault = all.first().and_then(|each| each.fault.clone()).ok_or("a fault")?;
-    assert!(
-        fault
-            .ends_with("0.lex is damaged: the next sync derives what it held anew, as a store holds derived data only"),
-        "{fault}"
-    );
+    let one = all.first().ok_or("a collection")?;
+    let names: Vec<&str> = one.fields.iter().map(|field| field.name.as_str()).collect();
+    assert_eq!(one.fault, None);
+    assert_eq!(names, ["kind"]);
     Ok(())
 }
 

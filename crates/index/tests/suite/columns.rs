@@ -1,13 +1,13 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use sift_core::fields::{FieldValue, prefix, value};
 use sift_core::filter::{Op, Operand, passes};
 use sift_core::hash::ContentHash;
-use sift_core::markup::markdown;
+use sift_core::markup::{markdown, plain};
 use sift_core::passages::Policy;
 use sift_core::rows::RowSet;
 use sift_core::words::folded;
+use sift_index::frequent::Tallied;
 use sift_index::lex::RULES;
 use sift_index::merge::{Target, merged};
 use sift_index::rows::Rows;
@@ -41,6 +41,10 @@ pub(crate) const ALL_TAGS: [&str; 13] = [
 
 pub(crate) fn field(name: &str, value: &str) -> FieldValue {
     FieldValue { name: name.to_owned(), value: value.to_owned() }
+}
+
+pub(crate) fn tallied(value: &str, count: u64) -> Tallied {
+    Tallied { value: value.to_owned(), count }
 }
 
 pub(crate) fn holding(rows: u32, listed: &[u32]) -> RowSet {
@@ -305,15 +309,48 @@ fn merged_columns_follow_live_rows_and_missing_fields() -> Tested {
     let years = columns.present(io, "year")?;
     assert_eq!(years, Some(holding(rows.count(), &[0, 1, 2, 3])));
     assert_eq!(columns.present(io, "kind")?, Some(holding(rows.count(), &[0, 1])));
-    let year_values = |name: &str| -> Result<BTreeSet<String>, Failure> {
-        let mut found = BTreeSet::new();
-        columns.each_value(io, name, &mut |held| {
-            found.insert(held.to_owned());
-        })?;
-        Ok(found)
+    let year = columns.summary("year").ok_or("year")?;
+    assert_eq!(year.listed, ["1", "2", "3", "4"].map(|value| tallied(value, 1)));
+    let kind = columns.summary("kind").ok_or("kind")?;
+    assert_eq!(kind.listed, ["memo", "note"].map(|value| tallied(value, 1)));
+    Ok(())
+}
+
+#[test]
+fn float_and_empty_blocks_are_read_and_skipped() -> Tested {
+    let rig = Rig::new();
+    let floats = vec![draft(0, &[field("f", "1.5e2")]), draft(1, &[field("f", "2e3")])];
+    let (float_rows, _) = built_rows(&rig, floats)?;
+    let io = rig.io();
+    let columns = float_rows.columns();
+    assert_eq!(columns.kind_name("f"), Some("number"));
+    let found = |op: Op, wanted: &str| -> Result<Option<u32>, Failure> {
+        let set = columns.matching(io, "f", op, &Operand::Written(wanted.to_owned()))?;
+        Ok(set.map(|set| set.count()))
     };
-    assert_eq!(year_values("year")?, ["1", "2", "3", "4"].map(str::to_owned).into());
-    assert_eq!(year_values("kind")?, ["memo", "note"].map(str::to_owned).into());
+    assert_eq!(found(Op::Is, "2e3")?, Some(1));
+    assert_eq!(found(Op::Above, "100")?, Some(2));
+    assert_eq!(found(Op::Below, "200")?, Some(1));
+    let sparse: Vec<Derived> = (0..130)
+        .map(|number| {
+            let fields = if number == 0 { vec![field("n", "1")] } else { Vec::new() };
+            draft(number, &fields)
+        })
+        .collect();
+    let (sparse_rows, _) = built_rows(&rig, sparse)?;
+    let sparse_columns = sparse_rows.columns();
+    assert_eq!(sparse_columns.present(io, "n")?, Some(holding(sparse_rows.count(), &[0])));
+    assert_eq!(sparse_columns.summary("n").map(|summary| summary.listed.to_vec()), Some(vec![tallied("1", 1)]));
+    let one = sparse_columns.matching(io, "n", Op::Is, &Operand::Written("1".to_owned()))?;
+    assert_eq!(one, Some(holding(sparse_rows.count(), &[0])));
+    let empty = drafted(ContentHash::of(b"empty"), markdown(""), &[field("ghost", "1")], Policy::STANDARD);
+    let body = drafted(ContentHash::of(b"body"), plain("a passage"), &[], Policy::STANDARD);
+    let (empty_rows, _) = built_rows(&rig, vec![empty, body])?;
+    let empty_columns = empty_rows.columns();
+    assert_eq!(empty_columns.holds("ghost"), Some(false));
+    assert_eq!(empty_columns.present(io, "ghost")?, Some(holding(empty_rows.count(), &[])));
+    let none = empty_columns.matching(io, "ghost", Op::Is, &Operand::Written("1".to_owned()))?;
+    assert_eq!(none, Some(holding(empty_rows.count(), &[])));
     Ok(())
 }
 

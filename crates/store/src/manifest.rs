@@ -55,7 +55,7 @@ pub struct Manifest {
     pub lacking: bool,
 }
 
-pub const FORMAT: u64 = 6;
+pub const FORMAT: u64 = 7;
 
 fn imprint(writer: &mut Writer, imprint: Imprint) {
     writer.number(imprint.length);

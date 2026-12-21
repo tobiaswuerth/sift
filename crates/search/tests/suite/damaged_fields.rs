@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
-use sift_search::answer::{Learned, Refusal, Request, Scope};
+use sift_search::answer::{Learned, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
@@ -81,7 +81,7 @@ fn a_filter_past_its_deadline_answers_late_without_the_filter() -> Tested {
     let request = Request {
         queries: vec!["gull".to_owned()],
         size: 100_000,
-        filter: Some("author = ann".to_owned()),
+        filter: Some("year = 2024".to_owned()),
         compact: false,
         fields: Vec::new(),
     };
@@ -91,7 +91,7 @@ fn a_filter_past_its_deadline_answers_late_without_the_filter() -> Tested {
 }
 
 #[test]
-fn a_failing_column_read_turns_a_fields_request_into_a_store_refusal() -> Tested {
+fn a_fields_request_checks_its_names_without_reading_a_column() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("a.md", "---\nyear: 2024\n---\nthe gull cries");
     kit.sync()?;
@@ -108,7 +108,10 @@ fn a_failing_column_read_turns_a_fields_request_into_a_store_refusal() -> Tested
         compact: false,
         fields: vec!["year".to_owned()],
     };
-    let refused = search(&kit.pool, &scopes, &request, deadline, &Learned::default());
-    assert!(matches!(refused, Err(Refusal::Store(Failure::Refused { .. }))), "{refused:?}");
+    let answer = search(&kit.pool, &scopes, &request, deadline, &Learned::default())?;
+    let shown: Vec<&str> =
+        answer.hits.iter().flat_map(|hit| hit.fields.iter()).map(|held| held.value.as_str()).collect();
+    assert_eq!(shown, ["2024"]);
+    assert!(answer.partial.as_deref().is_some_and(|note| !note.contains("no searched collection holds")));
     Ok(())
 }

@@ -10,8 +10,9 @@ use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::frequent::{COUNTED, Commonest, Tallied};
+
 pub const COLUMN_ROWS: u32 = 128;
-pub(crate) const COLUMN_DISTINCT_LIMIT: usize = 10_000;
 const COLUMN_KIND_NUMBER: u8 = 0;
 const COLUMN_KIND_DATE: u8 = 1;
 const COLUMN_KIND_TEXT: u8 = 2;
@@ -23,7 +24,7 @@ const COLUMN_CLASS_DATE: u8 = 4;
 const COLUMN_CLASS_TEXT: u8 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ColumnKind {
+pub enum ColumnKind {
     Number,
     Date,
     Text,
@@ -47,12 +48,18 @@ impl ColumnKind {
         }
     }
 
-    pub(crate) const fn name(self) -> &'static str {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
         match self {
             Self::Number => "number",
             Self::Date => "date",
             Self::Text => "text",
         }
+    }
+
+    #[must_use]
+    pub fn joined(self, other: Self) -> Self {
+        if self == other { self } else { Self::Text }
     }
 }
 
@@ -106,6 +113,13 @@ struct ColumnField {
     blocks: u32,
     heads: Range<u64>,
     values: Range<u64>,
+    listed: Commonest,
+}
+
+pub struct Summary<'a> {
+    pub kind: ColumnKind,
+    pub distinct: u64,
+    pub listed: &'a [Tallied],
 }
 
 pub struct Columns {
@@ -127,7 +141,7 @@ fn read_field(reader: &mut Reader<'_>, blocks: u32, heads: u64, values: u64) -> 
     let kind = ColumnKind::of(reader.byte()?)?;
     let distinct = reader.number()?;
     let stored = reader.small()?;
-    if stored != blocks || distinct > wide(COLUMN_DISTINCT_LIMIT) {
+    if stored != blocks || distinct > wide(COUNTED) {
         return Err(Damaged);
     }
     let head_start = reader.number()?;
@@ -141,6 +155,7 @@ fn read_field(reader: &mut Reader<'_>, blocks: u32, heads: u64, values: u64) -> 
         blocks,
         heads: checked_range(head_start, head_length, heads)?,
         values: checked_range(value_start, value_length, values)?,
+        listed: Commonest::read(reader, distinct)?,
     })
 }
 
@@ -215,15 +230,13 @@ impl Columns {
         Ok(Some(found))
     }
 
-    pub fn each_value(&self, io: Io<'_>, name: &str, visit: &mut dyn FnMut(&str)) -> Result<(), Failure> {
-        let Some(field) = find_field(&self.fields, name) else { return Ok(()) };
-        for block in field_blocks(self, io, field)? {
-            if block.class == ColumnClass::Empty {
-                continue;
-            }
-            visit_block(&block_values(self, io, &block)?, visit);
-        }
-        Ok(())
+    #[must_use]
+    pub fn summary(&self, name: &str) -> Option<Summary<'_>> {
+        find_field(&self.fields, name).map(|field| Summary {
+            kind: field.kind,
+            distinct: field.distinct,
+            listed: field.listed.values(),
+        })
     }
 
     pub(crate) fn for_each_row(
@@ -289,14 +302,6 @@ fn mark_passing(found: &mut RowSet, values: &[Vec<String>], start: u32, op: Op, 
     for (local, row) in values.iter().enumerate() {
         if row.iter().any(|held| passes(op, held, wanted)) {
             found.insert(start.saturating_add(thin(local)));
-        }
-    }
-}
-
-fn visit_block(values: &[Vec<String>], visit: &mut dyn FnMut(&str)) {
-    for row in values {
-        for value in row {
-            visit(value);
         }
     }
 }

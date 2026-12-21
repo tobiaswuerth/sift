@@ -77,7 +77,7 @@ struct PlaceSpan<'a> {
 }
 
 pub fn read(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Deadline) -> Result<Lines, Refusal> {
-    if let Some(missing) = unknown(scopes, wanted.fields, deadline)? {
+    if let Some(missing) = unknown(scopes, wanted.fields) {
         return Err(Refusal::Request(missing));
     }
     let blamed = Blamed { scopes, deadline };

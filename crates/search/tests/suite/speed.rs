@@ -3,10 +3,27 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_search::answer::{Learned, Request};
+use sift_search::fields::fields;
 use sift_search::search_counted;
 use sift_testkit::kit::Kit;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
+
+#[test]
+fn the_fields_of_a_store_read_no_file_whatever_its_size() -> Tested {
+    for passages in [256, 2_048] {
+        let kit = Kit::new()?;
+        for number in 0..passages {
+            kit.tree.put(&format!("doc{number:04}.md"), &format!("---\nyear: {number}\n---\nzebra herd {number}"));
+        }
+        kit.sync()?;
+        let snapshot = kit.collection.snapshot();
+        let before = kit.files.faults.reads();
+        let held = fields(&snapshot);
+        assert_eq!((kit.files.faults.reads(), held.len()), (before, 1), "{passages} passages");
+    }
+    Ok(())
+}
 
 #[test]
 fn a_first_search_does_not_load_paths_for_results_it_does_not_place() -> Tested {

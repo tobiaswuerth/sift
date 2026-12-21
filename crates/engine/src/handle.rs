@@ -204,20 +204,15 @@ impl Handling<'_> {
     fn described(&self, scope: &Scope) -> Described {
         let snapshot = scope.collection.snapshot();
         let parts = snapshot.parts();
-        let within = Deadline::within(scope.collection.clock(), self.deadline);
-        let (fields, fault) = match fields(scope.collection.io(within), &snapshot) {
-            Ok(fields) => (fields, lacking(&snapshot)),
-            Err(failure) => (Vec::new(), Some(failure.to_string())),
-        };
         Described {
             name: scope.name.clone(),
             source: self.setup.source(&scope.name),
             documents: snapshot.manifest().documents,
             passages: parts.iter().map(|part| u64::from(part.dead.rows().saturating_sub(part.dead.count()))).sum(),
             encoded: parts.iter().map(|part| u64::from(covered(&part.vectors))).sum(),
-            fields,
+            fields: fields(&snapshot),
             syncing: self.jobs.phase(&scope.name),
-            fault,
+            fault: lacking(&snapshot),
         }
     }
 }
