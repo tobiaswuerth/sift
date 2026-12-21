@@ -11,10 +11,10 @@ use sift_sched::chain::Chain;
 use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 
-use crate::meaning::{encode, held, release};
-use crate::merge::{Fold, Limits, due, joins, room};
-use crate::plan::{MOST_FOLDS, Plan};
-use crate::publish::{Changes, Round, publish};
+use crate::meaning::{Pass, encode, held, release};
+use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
+use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
+use crate::publish::{Changes, Issued, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report};
 use crate::run::{Ended, Run, ask_work, quiet, viewed};
 use crate::source::Source;
@@ -166,8 +166,22 @@ impl Draining<'_> {
         }
         let complete = pass.attach()?;
         release(pass, &complete);
+        if pass.stopped() {
+            self.settle(pass);
+        }
         (self.hear)(Heard::Stages(self.chain.report()));
         Ok(())
+    }
+
+    fn settle(&self, pass: &Arc<Pass>) {
+        let snapshot = self.run.collection.snapshot();
+        let waiting = held(pass);
+        let with_vectors =
+            |id: u64| snapshot.parts().iter().any(|part| part.opened.id == id && !part.vectors.is_empty());
+        let kept: Vec<u64> = waiting.iter().copied().filter(|id| with_vectors(*id)).collect();
+        let dropped: Vec<u64> = waiting.iter().copied().filter(|id| !kept.contains(id)).collect();
+        locked(&self.run.fixed).extend(kept);
+        release(pass, &dropped);
     }
 
     fn words(&mut self) -> Result<bool, Failure> {
@@ -179,18 +193,22 @@ impl Draining<'_> {
         if feed_rest(self.chain, self.run) {
             return Ok(true);
         }
-        self.publish(Round::Final)?;
+        let issued = self.publish(Round::Final)?;
+        if issued.more {
+            folds(self.chain, self.run)?;
+            return Ok(true);
+        }
         self.step = Phased::Settled;
         Ok(false)
     }
 
-    fn publish(&mut self, round: Round) -> Result<(), Failure> {
+    fn publish(&mut self, round: Round) -> Result<Issued, Failure> {
         let published = publish(self.run, round)?;
         self.tally = self.tally.plus(published.changes);
         if let Some(pass) = &self.run.encoding {
             pass.feed_new(self.chain, &self.run.collection.snapshot(), &published.segments);
         }
-        Ok(())
+        Ok(published)
     }
 
     fn finish(&mut self) -> bool {
@@ -277,6 +295,7 @@ fn broke(chain: &Chain<Work>, run: &Run) -> bool {
 
 fn folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<bool, Failure> {
     let snapshot = run.collection.snapshot();
+    let tight = snapshot.manifest().segments.len().saturating_add(locked(&run.done).sealed.len()) > MOST_LIVE;
     let mut folding = locked(&run.folding);
     while wide(folding.len()) < MOST_FOLDS && !run.stopped() {
         let mut busy = locked(&run.fixed).clone();
@@ -284,7 +303,13 @@ fn folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<bool, Failure> {
             busy.extend(held(pass));
         }
         busy.extend(folding.iter().flat_map(Fold::segments));
-        let Some(fold) = due(&snapshot, &|id| busy.contains(&id), Limits::default()) else { break };
+        let free = |id: u64| busy.contains(&id);
+        let fold = due(&snapshot, &free, Limits::default());
+        let fold = match fold {
+            None if tight => due(&snapshot, &free, Limits { fan: PRESSURE_FAN, ..Limits::default() }),
+            held => held,
+        };
+        let Some(fold) = fold else { break };
         if let Some(waiting) = room(&run.collection, &snapshot, &fold)? {
             locked(&run.waited).get_or_insert(waiting);
             break;

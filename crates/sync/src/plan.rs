@@ -17,6 +17,7 @@ pub struct Plan {
 }
 
 pub(crate) const MOST_FOLDS: u64 = 2;
+pub(crate) const MOST_LIVE: usize = 64;
 pub(crate) const WORD_COUNT: usize = 6;
 
 pub const ROOMS: [u64; WORD_COUNT] = [1 << 12, 1 << 8, 1 << 16, 256 << 20, 512 << 20, MOST_FOLDS];

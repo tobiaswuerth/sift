@@ -14,6 +14,7 @@ use sift_store::manifest::{Attached, Buried, Conversion, Segment, dead_name, lex
 use crate::report::Shortfall;
 
 const MERGE_FAN: usize = 8;
+pub(crate) const PRESSURE_FAN: usize = 2;
 const FINAL: u32 = 1 << 24;
 const DEAD_SHARE: u32 = 5;
 const MARGIN_DIVISOR: u64 = 10;

@@ -13,7 +13,8 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
-use crate::run::Run;
+use crate::plan::MOST_LIVE;
+use crate::run::{Run, Sealed};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Changes {
@@ -25,6 +26,7 @@ pub(crate) struct Changes {
 pub(crate) struct Issued {
     pub(crate) changes: Changes,
     pub(crate) segments: Vec<u64>,
+    pub(crate) more: bool,
 }
 
 impl Changes {
@@ -54,11 +56,16 @@ struct Publishing<'a> {
 
 pub(crate) fn publish(run: &Run, round: Round) -> Result<Issued, Failure> {
     let turn = run.collection.turn();
-    let mut publishing = Publishing::gather(run, turn.snapshot(), round)?;
+    let before = turn.snapshot();
+    let room = MOST_LIVE.saturating_sub(before.manifest().segments.len());
+    let final_round = round == Round::Final && locked(&run.done).sealed.len() <= room;
+    let gathered = if final_round { Round::Final } else { Round::Midway };
+    let mut publishing = Publishing::gather(run, before, gathered, room)?;
     let unbroken = run.losses == turn.losses() && !run.stopped();
-    let healed = round == Round::Final && publishing.before.manifest().lacking && unbroken;
+    let healed = final_round && publishing.before.manifest().lacking && unbroken;
+    let more = !locked(&run.done).sealed.is_empty();
     if publishing.rows.is_empty() && publishing.sealed.is_empty() && !healed {
-        return Ok(Issued { changes: Changes::default(), segments: Vec::new() });
+        return Ok(Issued { changes: Changes::default(), segments: Vec::new(), more });
     }
     let mut manifest = publishing.before.manifest().clone();
     manifest.lacking = manifest.lacking && !healed;
@@ -70,20 +77,21 @@ pub(crate) fn publish(run: &Run, round: Round) -> Result<Issued, Failure> {
     publishing.bury(&after, &mut manifest)?;
     publishing.fold(after, &mut manifest)?;
     turn.publish(manifest)?;
-    Ok(Issued { changes, segments })
+    Ok(Issued { changes, segments, more })
 }
 
 impl<'a> Publishing<'a> {
-    fn gather(run: &'a Run, before: Arc<Snapshot>, round: Round) -> Result<Self, Failure> {
+    fn gather(run: &'a Run, before: Arc<Snapshot>, round: Round, room: usize) -> Result<Self, Failure> {
         let io = run.collection.patient();
         let mut done = locked(&run.done);
-        let sealed = std::mem::take(&mut done.sealed);
+        let take = room.min(done.sealed.len());
+        let chosen: Vec<Sealed> = done.sealed.drain(..take).collect();
+        let fresh: HashSet<ContentHash> = chosen.iter().flat_map(|sealed| sealed.contents.iter().copied()).collect();
         let mut entries = std::mem::take(&mut done.entries);
         if round == Round::Final {
             entries.append(&mut done.finals);
             entries.extend(run.unseen()?);
         }
-        let fresh: HashSet<ContentHash> = sealed.iter().flat_map(|sealed| sealed.contents.iter().copied()).collect();
         let mut rows = Vec::new();
         for entry in entries {
             let stored = match entry.state.content() {
@@ -96,7 +104,7 @@ impl<'a> Publishing<'a> {
         rows.reverse();
         rows.sort_by(|one, other| one.path.cmp(&other.path));
         rows.dedup_by(|later, earlier| later.path == earlier.path);
-        let sealed = sealed.into_iter().map(|sealed| sealed.segment).collect();
+        let sealed = chosen.into_iter().map(|sealed| sealed.segment).collect();
         Ok(Self { run, io, before, sealed, fresh, rows })
     }
 
