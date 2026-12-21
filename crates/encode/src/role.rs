@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use sift_model::formula::{EMBEDDING_ROWS, RANKING_ROWS};
 use sift_proto::message::Model;
 
 use crate::fault::WorkerFault;
@@ -14,6 +15,11 @@ pub(crate) type Queried = bool;
 
 pub trait Running: Send + Sync {
     fn model(&self) -> &Model;
+
+    fn most_rows(&self) -> usize {
+        let rows = if self.model().ranks { RANKING_ROWS } else { EMBEDDING_ROWS };
+        usize::try_from(rows).unwrap_or(usize::MAX)
+    }
 
     fn broken(&self) -> Option<WorkerFault> {
         None

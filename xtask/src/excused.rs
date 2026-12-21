@@ -81,7 +81,7 @@ pub const EXCUSED: &[Excused] = &[
     Excused {
         package: "crates/sync",
         key: "src/meaning.rs encode",
-        hash: "f2018ecb58f464587a6c7d9ad1dcd322",
+        hash: "70b658de96d9540c3422d549ac3691e2",
         mutant: "replace <= with > in encode",
         reason: "the predicate only decides how many ready units join one encoding lease and a lease always takes \
                  at least one; every row is encoded once whatever the batch size, and which units are ready at \

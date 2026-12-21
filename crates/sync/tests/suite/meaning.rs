@@ -78,6 +78,17 @@ fn every_passage_gets_a_vector_and_the_stages_report_what_they_handled() -> Test
 }
 
 #[test]
+fn a_batch_never_holds_more_rows_than_one_model_call_takes() -> Tested {
+    let (kit, passages) = synced(100)?;
+    let (fake, encoder) = pair(Fake::new("one"));
+    encode(&kit, &encoder, EVERY)?;
+    assert_eq!(fake.encoded().rows, passages);
+    let widest = fake.widest();
+    assert!(widest > 0 && widest <= 64, "a call held {widest} rows");
+    Ok(())
+}
+
+#[test]
 fn a_second_run_encodes_nothing_and_a_later_sync_adds_only_its_new_rows() -> Tested {
     let (kit, passages) = synced(6)?;
     let (fake, encoder) = pair(Fake::new("one"));

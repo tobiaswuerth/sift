@@ -20,14 +20,15 @@ b356ece45e8e7fea7f826444487d1ff8 src/converter.rs::ConverterFake::kind
 92ab83289207381e3b0fe2b3a9d39d9a src/converter.rs::ConverterFake::release
 1aa48f5a000a92afb433eea2ab356c38 src/converter.rs::ConverterFake::supporting
 c168fa4d42e69fc3cefeb1c5e8391ca2 src/converter.rs::script
-f59b54e92d121d39bd913e1739765ebc src/encoder.rs::Fake::encode
+dcf26212a78705eb76948c49e0069048 src/encoder.rs::Fake::encode
 afc007a7ea443fb850a296a10645e356 src/encoder.rs::Fake::encoded
 0ffc6f0f552b1d8e5c10bb14ecb5ce83 src/encoder.rs::Fake::key
 4f2c0a0c41877c788622d9abeb759974 src/encoder.rs::Fake::model
 738e10e6319be62f5514c424f06ddc93 src/encoder.rs::Fake::new
 58eb8e020bb7280ec647e08d1c3a1df3 src/encoder.rs::Fake::resume
 9ed59411720f4d46196af517bd79b2de src/encoder.rs::Fake::tokens
-fe24c34d688f7096e1e631cd2c9b341c src/encoder.rs::Fake::with
+d6a5db489fa49ee5d6679d29c0acd5c4 src/encoder.rs::Fake::widest
+d716eb18bb91dccfbd479e48572e60fb src/encoder.rs::Fake::with
 0f7e09d3e7fd14b78b4ba41665c5f0ec src/encoder.rs::Manner::aliased
 bd63b0207607381299eb713ed8871b64 src/encoder.rs::component
 8f2a2d1199074b2a37344ae03960fe66 src/encoder.rs::id
