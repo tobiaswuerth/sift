@@ -248,8 +248,12 @@ fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Chunk>) {
 
 fn encode(run: &Pass, chain: &Arc<Chain<Chunk>>) {
     let mut budget = FIRST;
+    let most_rows = run.encoder.most_rows();
     while !run.stop.load(Ordering::SeqCst) {
         let fits = |taken: &[Unit<Chunk>], next: &Unit<Chunk>| {
+            if taken.len().saturating_add(1) > most_rows {
+                return false;
+            }
             let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
             wide(taken.len()).saturating_add(1).saturating_mul(longest) <= budget
         };

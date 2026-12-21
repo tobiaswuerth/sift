@@ -26,6 +26,7 @@ crate::encoder::Fake::encoded fn encoded (& self) -> Fed
 crate::encoder::Fake::key fn key (key : & str) -> ContentHash
 crate::encoder::Fake::new fn new (key : & str) -> Self
 crate::encoder::Fake::resume fn resume (& self)
+crate::encoder::Fake::widest fn widest (& self) -> u64
 crate::encoder::Fake::with fn with (key : & str , manner : Manner) -> Self
 crate::encoder::Fed struct
 crate::encoder::Fed.rows field u64

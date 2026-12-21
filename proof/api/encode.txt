@@ -16,6 +16,7 @@ crate::role::Ranker::rank fn rank (& self , pairs : Vec < Vec < u32 > > , urgenc
 crate::role::Running trait : Send + Sync
 crate::role::Running::broken fn broken (& self) -> Option < WorkerFault >
 crate::role::Running::model fn model (& self) -> & Model
+crate::role::Running::most_rows fn most_rows (& self) -> usize
 crate::role::Urgency enum {Bulk, Within (Duration)}
 crate::worker mod
 crate::worker::Program struct

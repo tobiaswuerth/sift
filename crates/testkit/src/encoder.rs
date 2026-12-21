@@ -44,6 +44,7 @@ pub struct Fake {
     calls: AtomicU64,
     rows: AtomicU64,
     tokens: AtomicU64,
+    widest: AtomicU64,
 }
 
 impl Fake {
@@ -69,6 +70,7 @@ impl Fake {
             calls: AtomicU64::new(0),
             rows: AtomicU64::new(0),
             tokens: AtomicU64::new(0),
+            widest: AtomicU64::new(0),
         }
     }
 
@@ -84,6 +86,11 @@ impl Fake {
     #[must_use]
     pub fn encoded(&self) -> Fed {
         Fed { rows: self.rows.load(Ordering::SeqCst), tokens: self.tokens.load(Ordering::SeqCst) }
+    }
+
+    #[must_use]
+    pub fn widest(&self) -> u64 {
+        self.widest.load(Ordering::SeqCst)
     }
 }
 
@@ -153,6 +160,7 @@ impl Encoder for Fake {
             return Ok(Vec::new());
         }
         self.rows.fetch_add(wide(rows.len()), Ordering::SeqCst);
+        self.widest.fetch_max(wide(rows.len()), Ordering::SeqCst);
         self.tokens.fetch_add(rows.iter().map(|ids| wide(ids.len())).sum(), Ordering::SeqCst);
         Ok(rows.iter().map(|ids| vector(ids)).collect())
     }
