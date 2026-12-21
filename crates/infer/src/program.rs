@@ -13,6 +13,7 @@ use sift_model::formula::Purpose;
 use sift_model::offered;
 use sift_model::package::{Package, Trust};
 use sift_proto::message::Model;
+use sift_sched::pool::cores;
 use sift_store::disk::{Disk, SystemClock};
 
 const CALL_PATIENCE: Duration = Duration::from_mins(10);
@@ -117,7 +118,7 @@ pub(crate) fn run(arguments: &WorkerArguments, library: &Path) -> Result<(), Box
                 let missing = "give --package FOLDER to run a model or the pack subcommand";
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
             };
-            worker(arguments, folder, &Runtime::open(library)?)
+            worker(arguments, folder, &Runtime::open(library)?.staffed(cores()))
         }
     }
 }
