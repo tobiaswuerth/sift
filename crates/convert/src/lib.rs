@@ -9,6 +9,7 @@ mod table;
 mod links;
 mod word;
 mod powerpoint;
+mod excel;
 mod kind;
 mod serve;
 mod worker;

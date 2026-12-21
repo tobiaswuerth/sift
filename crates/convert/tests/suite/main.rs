@@ -1,4 +1,8 @@
 mod office;
+mod office_excel;
+mod office_excel_format;
+mod office_excel_more;
+mod office_excel_hostile;
 mod office_word;
 mod office_powerpoint;
 mod office_hostile;
