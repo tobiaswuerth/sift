@@ -1,5 +1,5 @@
 993e5e66be59fca6e87e2bdae73b9f01 tests/suite/allocating.rs::allocation
-4309870204ab11a62a3da30e5555e33d tests/suite/allocating.rs::allocation_child
+7ea3e693930439faec717b10d108acb3 tests/suite/allocating.rs::allocation_child
 d94e6141d65777bab661a0d32dd665e9 tests/suite/allocating.rs::reserved
 802e206a30816600669b91b919610c67 tests/suite/caps.rs::a_cap_does_not_hide_a_missing_program
 e70d8c71eba2fc58db77250f822ab4eb tests/suite/caps.rs::a_cap_of_zero_is_refused_by_the_system
@@ -9,3 +9,7 @@ e70d8c71eba2fc58db77250f822ab4eb tests/suite/caps.rs::a_cap_of_zero_is_refused_b
 245be25e0dba9bd88f02735c49fbdd6d tests/suite/caps.rs::a_program_that_cannot_be_started_names_its_refusal
 7520973e547fddcc5bde780c5e962263 tests/suite/caps.rs::allocating_arguments
 e97539fcf9c39fb8addaec39f577d011 tests/suite/fallback.rs::only_a_refused_breakaway_is_tried_again_without_it
+ad59e937cac9084f8f9e719601c5f826 tests/suite/orphans.rs::child_arguments
+6d87b0f405276d5ad60f7a860b2e6922 tests/suite/orphans.rs::every_child_of_a_starter_that_ends_while_it_starts_them_ends_too
+1677ae8a3916513d1c288e9bbd222ce2 tests/suite/orphans.rs::starting_child
+8d9ad2fc53872b1f68695ed45fae752e tests/suite/orphans.rs::told

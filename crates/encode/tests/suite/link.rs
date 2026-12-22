@@ -1,10 +1,9 @@
-use std::io::{self, Write};
+use std::io;
 use std::net::{Shutdown, TcpStream};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use sift_core::held::{awaited, locked};
 use sift_encode::worker::Worker;
 use sift_encode::{Encoder, Running, Urgency};
 use sift_proto::message::{Message, Sent, Ticket};
@@ -13,7 +12,8 @@ use sift_sched::pool::{Task, spawned};
 use sift_testkit::latch::Latch;
 use sift_testkit::worker::Serving;
 
-use crate::{TOKEN, Talk, Tested, finished, greeting_then, joined, marked, opened, ready, remote, said};
+use crate::written::{Cut, Recorder, Written};
+use crate::{RIG_DEADLINE, TOKEN, Talk, Tested, finished, greeting_then, joined, marked, opened, ready, remote, said};
 
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
 
@@ -170,8 +170,10 @@ fn a_request_from_the_worker_breaks_the_link_as_unasked() -> Tested {
 fn an_urgent_call_past_its_limit_is_given_up_and_the_worker_answers_on() -> Tested {
     let (_folder, package) = opened(None)?;
     let (late, answer_late) = std::sync::mpsc::channel::<()>();
+    let (heard, listen) = std::sync::mpsc::channel::<()>();
     let (address, server) = greeting_then(ready(&package), move |mut talk| {
         let Some(Message::Encode { call: first, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        heard.send(()).map_err(|error| error.to_string())?;
         answer_late.recv_timeout(Duration::from_secs(20)).map_err(|error| error.to_string())?;
         talk.say(&Message::Vectors { id: first.id, width: 3, values: vec![9.0; 3] })?;
         let Some(Message::Encode { call: second, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
@@ -179,7 +181,9 @@ fn an_urgent_call_past_its_limit_is_given_up_and_the_worker_answers_on() -> Test
         talk.drain()
     })?;
     let worker = joined(&address, &package)?;
-    let given_up = said(worker.encode(vec![vec![1, 2]], Urgency::Within(Duration::from_millis(100))));
+    let pending = worker.submit(vec![vec![1, 2]], Urgency::Within(Duration::from_millis(100)))?;
+    listen.recv_timeout(crate::PATIENCE)?;
+    let given_up = said(pending.finish());
     assert_eq!(given_up.as_deref(), Some("the model worker did not answer within 100 ms"));
     assert_eq!(worker.broken(), None);
     late.send(())?;
@@ -190,26 +194,6 @@ fn an_urgent_call_past_its_limit_is_given_up_and_the_worker_answers_on() -> Test
     Ok(())
 }
 
-struct Breaking {
-    inner: TcpStream,
-    broken: bool,
-}
-
-impl Write for Breaking {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if self.broken {
-            return Err(io::Error::other("the line broke"));
-        }
-        self.inner.write(buf)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()?;
-        self.broken = true;
-        Ok(())
-    }
-}
-
 #[test]
 fn a_failed_send_fails_a_waiting_call_at_once_with_its_cause() -> Tested {
     let (_folder, package) = opened(None)?;
@@ -217,8 +201,8 @@ fn a_failed_send_fails_a_waiting_call_at_once_with_its_cause() -> Tested {
     let stream = TcpStream::connect(&served.address)?;
     let control = stream.try_clone()?;
     let reading = stream.try_clone()?;
-    let to = Box::new(Breaking { inner: stream, broken: false });
-    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, Duration::from_millis(300))?;
+    let to = Box::new(Cut::after_greeting(stream, io::ErrorKind::Other, "the line broke")?);
+    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, crate::PATIENCE)?;
     let message = said(worker.encode(vec![vec![1, 2]], Urgency::Bulk)).ok_or("an error")?;
     assert_eq!(message, "the model worker could not be told: the line broke");
     assert_eq!(worker.broken().map(|fault| fault.to_string()).as_deref(), Some(message.as_str()));
@@ -253,7 +237,7 @@ fn a_thread_that_cannot_start_ends_the_link_and_the_writer_leaves() -> Tested {
         .ok_or("an error")?
         .to_string();
     assert_eq!(failed, "no thread could be started: the test refused the reader thread");
-    assert!(!finished_writer.closed_after(Duration::from_secs(1)));
+    assert!(!finished_writer.closed_after(RIG_DEADLINE));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     let refused =
         |_name: String, _work: Task| -> io::Result<()> { Err(io::Error::other("the test refused the writer thread")) };
@@ -263,58 +247,6 @@ fn a_thread_that_cannot_start_ends_the_link_and_the_writer_leaves() -> Tested {
         .to_string();
     assert_eq!(first, "no thread could be started: the test refused the writer thread");
     Ok(())
-}
-
-#[derive(Default)]
-struct Stopping {
-    flushes: usize,
-    blocked: bool,
-    open: bool,
-}
-
-#[derive(Default)]
-struct StopGate {
-    state: Mutex<Stopping>,
-    changed: Condvar,
-}
-
-impl StopGate {
-    fn hold(&self) -> io::Result<()> {
-        let mut state = locked(&self.state);
-        state.flushes = state.flushes.saturating_add(1);
-        if state.flushes != 2 {
-            return Ok(());
-        }
-        state.blocked = true;
-        self.changed.notify_all();
-        let state = awaited(&self.changed, state, crate::PATIENCE, |state| !state.open);
-        if state.open { Ok(()) } else { Err(io::ErrorKind::TimedOut.into()) }
-    }
-
-    fn blocked(&self) -> bool {
-        awaited(&self.changed, locked(&self.state), crate::PATIENCE, |state| !state.blocked).blocked
-    }
-
-    fn release(&self) {
-        locked(&self.state).open = true;
-        self.changed.notify_all();
-    }
-}
-
-struct Blocking {
-    inner: TcpStream,
-    gate: Arc<StopGate>,
-}
-
-impl Write for Blocking {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.inner.write(buf)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.inner.flush()?;
-        self.gate.hold()
-    }
 }
 
 #[test]
@@ -364,15 +296,15 @@ fn an_urgent_call_is_sent_before_a_bulk_call_queued_ahead_of_it() -> Tested {
     let stream = TcpStream::connect(&served.address)?;
     let control = stream.try_clone()?;
     let reading = stream.try_clone()?;
-    let gate = Arc::new(StopGate::default());
-    let to = Box::new(Blocking { inner: stream, gate: Arc::clone(&gate) });
+    let written = Written::holding(2);
+    let to = Box::new(Recorder::new(stream, &written));
     let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, crate::PATIENCE)?;
     let outcome: Tested = std::thread::scope(|scope| {
         let first = scope.spawn(|| worker.encode(vec![vec![1, 2]], Urgency::Bulk));
-        assert!(gate.blocked());
+        assert!(written.held());
         let bulk = worker.submit(vec![vec![3]], Urgency::Bulk)?;
         let urgent = worker.submit(vec![vec![4]], Urgency::Within(crate::PATIENCE))?;
-        gate.release();
+        written.release();
         let vectors = first.join().map_err(|_panicked| "a caller panicked")??;
         assert_eq!(vectors.len(), 1);
         assert_eq!(vectors.first().map(Vec::len), Some(128));

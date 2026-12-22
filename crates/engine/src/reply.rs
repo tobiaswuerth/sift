@@ -68,6 +68,11 @@ impl Synced {
     }
 
     #[must_use]
+    pub(crate) fn cut(self, reason: &str) -> Self {
+        Self { fault: self.fault.or_else(|| Some(reason.to_owned())), ..self }
+    }
+
+    #[must_use]
     pub const fn faulted(&self) -> bool {
         self.fault.is_some() || !self.failed.is_empty()
     }

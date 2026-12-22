@@ -94,8 +94,6 @@ const END: u16 = 0;
 #[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
 #[cfg(windows)]
-use std::os::windows::process::{ChildExt, CommandExt};
-#[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 #[cfg(windows)]
 use windows_sys::Win32::System::JobObjects::{
@@ -104,8 +102,8 @@ use windows_sys::Win32::System::JobObjects::{
 };
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::{
-    CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessW,
-    PROCESS_INFORMATION, ResumeThread, STARTUPINFOW, TerminateProcess,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CreateProcessW, PROCESS_INFORMATION,
+    STARTUPINFOW, TerminateProcess,
 };
 
 #[cfg(windows)]
@@ -159,10 +157,9 @@ fn check(result: i32) -> std::io::Result<()> {
 }
 
 #[cfg(windows)]
-fn ensure_running(assigned: i32, resumed: u32, child: &mut Child) -> std::io::Result<()> {
-    let alive = assigned != 0 && resumed != u32::MAX;
-    let _killed = (!alive).then_some(child).map(Child::kill);
-    check(i32::from(alive))
+fn confine(assigned: i32, child: &mut Child) -> std::io::Result<()> {
+    let _killed = (assigned == 0).then_some(child).map(Child::kill);
+    check(assigned)
 }
 
 #[cfg(windows)]
@@ -176,11 +173,7 @@ fn planned(request: &Invocation<'_>) -> Planned {
         Mode::Detached => Planned::Detached(Launch::new(request)),
         Mode::Piped => {
             let mut command = Command::new(request.program);
-            command
-                .args(request.arguments)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .creation_flags(CREATE_SUSPENDED);
+            command.args(request.arguments).stdin(Stdio::piped()).stdout(Stdio::piped());
             Planned::Piped(command)
         }
     }
@@ -195,23 +188,21 @@ fn platform(request: &Invocation<'_>) -> Result<Option<Child>, StartFault> {
 
 #[cfg(windows)]
 fn attempts(create: impl Fn(u32) -> std::io::Result<()>) -> std::io::Result<()> {
-    let first = create(APART | CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB);
-    if retried(&first) { create(APART | CREATE_SUSPENDED) } else { first }
+    let first = create(APART | CREATE_BREAKAWAY_FROM_JOB);
+    if retried(&first) { create(APART) } else { first }
 }
 
 #[cfg(windows)]
 fn finish_process(
     assigned: i32,
-    resumed: u32,
     made: PROCESS_INFORMATION,
     terminate: impl Fn(HANDLE) -> i32,
     close: impl Fn(HANDLE) -> i32,
 ) -> std::io::Result<()> {
-    let alive = assigned != 0 && resumed != u32::MAX;
     let _stopped = terminate(made.hProcess);
     close(made.hThread);
     close(made.hProcess);
-    check(i32::from(alive))
+    check(assigned)
 }
 
 #[cfg(windows)]
@@ -219,12 +210,10 @@ fn started(
     mut command: Command,
     job: Option<HANDLE>,
     assign: impl Fn(HANDLE, HANDLE) -> i32,
-    resume: impl Fn(HANDLE) -> u32,
 ) -> std::io::Result<Child> {
     let mut child = command.spawn()?;
     let assigned = job.map_or(1, |job| assign(job, child.as_raw_handle()));
-    let resumed = resume(child.main_thread_handle().as_raw_handle());
-    ensure_running(assigned, resumed, &mut child)?;
+    confine(assigned, &mut child)?;
     Ok(child)
 }
 
@@ -238,7 +227,6 @@ fn native(prepared: Planned, cap: Option<usize>, startup: u32) -> std::io::Resul
     let shown = STARTUPINFOW { cb: startup, ..STARTUPINFOW::default() };
     unsafe {
         let assign = |job: HANDLE, process: HANDLE| AssignProcessToJobObject(job, process);
-        let resume = |thread: HANDLE| ResumeThread(thread);
         let close = |handle: HANDLE| CloseHandle(handle);
         let job = cap
             .map(|limit| -> std::io::Result<_> {
@@ -272,14 +260,12 @@ fn native(prepared: Planned, cap: Option<usize>, startup: u32) -> std::io::Resul
                     );
                     check(created)?;
                     let assigned = job.map_or(1, |job| assign(job, made.hProcess));
-                    let resumed = resume(made.hThread);
-                    let alive = assigned != 0 && resumed != u32::MAX;
-                    let stop = |process| if alive { 1 } else { TerminateProcess(process, 1) };
-                    finish_process(assigned, resumed, made, stop, close)
+                    let stop = |process| if assigned == 0 { TerminateProcess(process, 1) } else { 1 };
+                    finish_process(assigned, made, stop, close)
                 };
                 attempts(create).map(|()| None)
             }
-            Planned::Piped(command) => started(command, job, assign, resume).map(Some),
+            Planned::Piped(command) => started(command, job, assign).map(Some),
         };
         let _closed = job.map(close);
         result

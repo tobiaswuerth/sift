@@ -16,14 +16,13 @@ use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handle::Handling;
 use crate::home::{Home, standing};
-use crate::jobs::Jobs;
+use crate::jobs::{Jobs, STOPPED_SYNC};
 use crate::reply::Reply;
 use crate::setup::{Outfit, Setup};
 use crate::starter::Starter;
 use crate::veil::told;
 
 const REOPEN_AFTER: Duration = Duration::from_secs(30);
-const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 const ONLY_AGENT: &str = "this token reaches search, read, collections and sync only, not ";
 
 #[derive(Clone)]
@@ -157,6 +156,7 @@ fn answered(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Faul
         Call::Sync(syncing) => engine.handling()?.sync(syncing, reach).map(Reply::Synced),
         Call::Status => engine.handling()?.status().map(|status| Reply::Status(Box::new(status))),
         Call::Stop => {
+            engine.jobs.stop();
             engine.halt.ask();
             Ok(Reply::Stopping)
         }

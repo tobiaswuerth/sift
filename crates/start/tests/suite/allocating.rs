@@ -1,4 +1,5 @@
 use std::env;
+use std::io::Read;
 
 const ALLOCATION_FLAG: &str = "--allocate";
 const REFUSED: &str = "the allocation was refused";
@@ -21,5 +22,7 @@ fn allocation_child() {
         assert_eq!(allocation(), None);
         return;
     };
+    let mut told = Vec::new();
+    assert_eq!(std::io::stdin().read_to_end(&mut told).map_err(|error| error.to_string()), Ok(0));
     assert_eq!(reserved(bytes), Ok(bytes));
 }

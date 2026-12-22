@@ -1,6 +1,7 @@
 [profile.default]
 fail-fast = false
 slow-timeout = { period = "10s", terminate-after = 1 }
+leak-timeout = { period = "2s", result = "fail" }
 
 [test-groups.heavy]
 max-threads = 4
