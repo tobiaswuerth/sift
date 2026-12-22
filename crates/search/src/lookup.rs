@@ -91,7 +91,7 @@ fn attempted(
     let words = worded(&asked, &queries);
     let quoted = unquoted(&asked, &queries, &words, &missing);
     join(&mut missing, quoted);
-    let meaning = meant(&asked, &learned.meaning, &queries, &words.barred);
+    let meaning = meant(&asked, &learned.meaning, &queries, &words);
     let gathered_at = clock.now();
     let both = words.found.iter().zip(&meaning.found).map(|(by_words, by_meaning)| by_both(by_words, by_meaning));
     let ranking = ranked(&asked, &learned.ranking, &queries, both.collect());

@@ -7,6 +7,7 @@ mod gather;
 mod expand;
 pub mod fields;
 mod fuse;
+mod probing;
 mod meaning;
 mod rank;
 mod placed;

@@ -34,3 +34,4 @@ mod clustered;
 mod probed;
 mod refiled;
 mod streamed;
+mod budgeted;

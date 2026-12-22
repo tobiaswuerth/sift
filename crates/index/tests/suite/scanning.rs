@@ -1,13 +1,12 @@
 use std::sync::Arc;
 
 use sift_core::rows::RowSet;
-use sift_index::probe::nearest;
 use sift_index::scan::{Near, Sought, covered};
 use sift_index::vectors::{Vectors, alike, code};
 use sift_store::failure::Failure;
 use sift_testkit::seeded::Seeded;
 
-use crate::rig::{Rig, Tested};
+use crate::rig::{Rig, Tested, nearest};
 use crate::vectors::{open, unit, vectored};
 
 const FIRST: u32 = 10;

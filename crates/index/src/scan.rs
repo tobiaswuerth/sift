@@ -1,7 +1,7 @@
 use std::collections::BinaryHeap;
 
 use sift_core::num::thin;
-use sift_core::rows::RowSet;
+use sift_core::rows::{RowSet, absent};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
@@ -60,23 +60,29 @@ pub fn scanned(
         }
         from = until;
     }
-    Ok(Nearest { found: rescored(io, vectors, sought, closest)?, whole })
+    let locals: Vec<u32> = closest.into_iter().map(|near| near.local).collect();
+    let mut found = rescored(io, vectors, query, &locals)?;
+    found.truncate(sought.keep);
+    Ok(Nearest { found, whole })
 }
 
-pub(crate) fn rescored(
-    io: Io<'_>,
-    vectors: &Vectors,
-    sought: &Sought<'_>,
-    closest: BinaryHeap<Neighbour>,
-) -> Result<Vec<Near>, Failure> {
-    let mut found = Vec::with_capacity(closest.len());
-    for Neighbour { local, .. } in closest {
-        let score = alike(sought.query, &vectors.code(io, local)?);
+pub fn rescored(io: Io<'_>, vectors: &Vectors, query: &[f32], locals: &[u32]) -> Result<Vec<Near>, Failure> {
+    let mut order = locals.to_vec();
+    order.sort_unstable();
+    let mut found = Vec::with_capacity(order.len());
+    for local in order {
+        let score = alike(query, &vectors.code(io, local)?);
         found.push(Near { row: vectors.first().saturating_add(local), score });
     }
     found.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.row.cmp(&other.row)));
-    found.truncate(sought.keep);
     Ok(found)
+}
+
+#[must_use]
+pub fn admitted(vectors: &Vectors, barred: &RowSet) -> Vec<u32> {
+    let (first, end) = (vectors.first(), vectors.end());
+    let open = absent(barred).skip_while(|row| *row < first).take_while(|row| *row < end);
+    open.map(|row| row.saturating_sub(first)).collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

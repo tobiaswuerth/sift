@@ -104,3 +104,14 @@ impl RowSet {
         if reader.is_empty() && whole { Ok(Self { words, rows }) } else { Err(Damaged) }
     }
 }
+
+fn raised(base: u32, bits: u64) -> impl Iterator<Item = u32> {
+    let rest = |held: &u64| Some(held & held.wrapping_sub(1)).filter(|left| *left != 0);
+    let each = std::iter::successors(Some(bits).filter(|held| *held != 0), rest);
+    each.map(move |held| base.saturating_add(held.trailing_zeros()))
+}
+
+pub fn absent(set: &RowSet) -> impl Iterator<Item = u32> + '_ {
+    let words = (0_u32..).step_by(64).zip(&set.words);
+    words.flat_map(|(base, word)| raised(base, !word)).take_while(|row| *row < set.rows)
+}

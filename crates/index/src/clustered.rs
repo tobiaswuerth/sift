@@ -43,16 +43,15 @@ pub(crate) fn centred(io: Io<'_>, vectors: &Vectors) -> Result<Arc<Centred>, Fai
     Ok(Arc::clone(vectors.centred.get_or_init(|| Arc::new(Centred { centres, starts }))))
 }
 
-pub(crate) struct Cluster {
-    pub(crate) members: Vec<u8>,
-    pub(crate) signs: Vec<u8>,
+fn stretch(span: &Range<u32>, each: usize) -> Range<u64> {
+    let each = wide(each);
+    u64::from(span.start).saturating_mul(each)..u64::from(span.end).saturating_mul(each)
 }
 
-pub(crate) fn cluster(io: Io<'_>, vectors: &Vectors, span: &Range<u32>) -> Result<Cluster, Failure> {
-    let each = wide(stride(vectors.clustering().short));
-    let (from, until) = (u64::from(span.start), u64::from(span.end));
-    let record = wide(MEMBER_BYTES);
-    let members = vectors.container.read(io, "members", from.saturating_mul(record)..until.saturating_mul(record))?;
-    let signs = vectors.container.read(io, "signs", from.saturating_mul(each)..until.saturating_mul(each))?;
-    Ok(Cluster { members, signs })
+pub(crate) fn members(io: Io<'_>, vectors: &Vectors, span: &Range<u32>) -> Result<Vec<u8>, Failure> {
+    vectors.container.read(io, "members", stretch(span, MEMBER_BYTES))
+}
+
+pub(crate) fn signs(io: Io<'_>, vectors: &Vectors, span: &Range<u32>) -> Result<Vec<u8>, Failure> {
+    vectors.container.read(io, "signs", stretch(span, stride(vectors.clustering().short)))
 }
