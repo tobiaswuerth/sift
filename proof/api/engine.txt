@@ -130,6 +130,7 @@ crate::json mod
 crate::model mod
 crate::model::MODEL_LOADING const Duration
 crate::model::ModelSlot struct < M : ? Sized >
+crate::model::ModelSlot::awaited fn awaited (self : & Arc < Self > , patience : Duration) -> Option < Result < Arc < M > , Fault > >
 crate::model::ModelSlot::loaded fn loaded (self : & Arc < Self > , patience : Duration) -> Result < Arc < M > , Fault >
 crate::model::ModelSlot::new fn new (start : Start < M > , clock : Arc < dyn Clock > , starter : Starter) -> Arc < Self >
 crate::model::ModelSlot::offer fn offer (self : & Arc < Self >) -> Offer < M >

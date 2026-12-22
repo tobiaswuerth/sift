@@ -54,11 +54,11 @@ crate::merge::folded fn folded (collection : & Arc < Collection > , fold : & Fol
 crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () , Failure >
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >
 crate::pass mod
-crate::pass::Stopped enum {Model (WorkerFault), Store (Failure), Broken (String)}
+crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String)}
 crate::plan mod
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >
-crate::plan::Plan.encoder field Option < Arc < dyn Encoder > >
+crate::plan::Plan.encoder field Option < Arc < dyn Promised > >
 crate::plan::Plan.every field Duration
 crate::plan::Plan.policy field Policy
 crate::plan::Plan.rooms field [u64 ; WORD_COUNT]
@@ -66,6 +66,11 @@ crate::plan::Plan.segment_bytes field u64
 crate::plan::Plan.segment_rows field usize
 crate::plan::Plan.source field String
 crate::plan::ROOMS const [u64 ; WORD_COUNT]
+crate::promise mod
+crate::promise::Lent enum {Ready (Arc < dyn Encoder >), Loading, Failed (String)}
+crate::promise::Promised trait : Send + Sync
+crate::promise::Promised::lent fn lent (& self , patience : Duration) -> Lent
+crate::promise::at_hand fn at_hand (encoder : Arc < dyn Encoder >) -> Arc < dyn Promised >
 crate::records mod
 crate::records::Record struct
 crate::records::Record.dropped field u64

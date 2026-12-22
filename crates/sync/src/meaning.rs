@@ -8,8 +8,10 @@ use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 
 use crate::encode::{encode, specs};
+use crate::feed::feed;
 use crate::merge::joins;
-use crate::pass::{Pass, Stopped};
+use crate::pass::{Pass, Stopped, attach};
+use crate::promise::at_hand;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Meaning {
@@ -28,17 +30,19 @@ pub fn encoded(
 ) -> Result<Meaning, Failure> {
     let started = collection.clock().now();
     let snapshot = collection.snapshot();
-    let mut alone = Pass::admit(collection, encoder, &snapshot, 0)?;
+    let mut alone = Pass::admit(collection, &at_hand(Arc::clone(encoder)), &snapshot, 0);
+    alone.fits(encoder)?;
+    alone.loan.keep(encoder);
     alone.whole = true;
     let run = Arc::new(alone);
     let chain = pool.chain(specs(&run));
     seen(chain.report());
-    run.feed(&chain, &snapshot);
+    feed(&run, &chain, &snapshot, encoder);
     let encoding = || encode(&run, &chain);
     let Alongside { main: published, .. } = alongside(vec![encoding], || {
         let mut published = Ok(());
         while published.is_ok() && !chain.wait_dry(every) {
-            published = run.attach().map(drop).and_then(|()| joins(collection));
+            published = attach(&run).map(drop).and_then(|()| joins(collection));
             seen(chain.report());
         }
         run.abandon();
@@ -49,7 +53,7 @@ pub fn encoded(
         run.fail(Stopped::Broken(reason));
     }
     published?;
-    run.attach()?;
+    attach(&run)?;
     joins(collection)?;
     Ok(Meaning {
         encoded: run.count(),

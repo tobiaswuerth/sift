@@ -18,7 +18,7 @@ use crate::support::{plan, put, rows, run, segments};
 
 type Tested = Result<(), Box<dyn Error>>;
 
-fn spaced() -> Result<Kit, Box<dyn Error>> {
+pub(crate) fn spaced() -> Result<Kit, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files = Arc::new(Memory::from(Arc::clone(&clock)));
     let tree = Arc::new(Tree::default());
@@ -28,7 +28,7 @@ fn spaced() -> Result<Kit, Box<dyn Error>> {
     Ok(Kit { files, tree, clock, pool, collection, converter: None })
 }
 
-fn space(kit: &Kit, bytes: u64) {
+pub(crate) fn space(kit: &Kit, bytes: u64) {
     sift_testkit::memory::set_free(&kit.files.faults, bytes);
 }
 

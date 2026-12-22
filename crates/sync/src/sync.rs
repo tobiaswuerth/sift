@@ -12,8 +12,9 @@ use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 
 use crate::encode::encode;
+use crate::feed::{feed, feed_new};
 use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
-use crate::pass::{Pass, held, release};
+use crate::pass::{Pass, attach, held, release};
 use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
 use crate::publish::{Changes, Issued, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report};
@@ -55,8 +56,10 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     let started = collection.clock().now();
     let run = Arc::new(Run::new(Arc::clone(&errand.source), Arc::clone(collection), errand.plan.clone()));
     let chain = pool.chain(stages(&run));
-    if let Some(pass) = &run.encoding {
-        pass.feed(&chain, &run.before);
+    if let Some(pass) = &run.encoding
+        && let Some(encoder) = pass.arm(Duration::ZERO)
+    {
+        feed(pass, &chain, &run.before, &encoder);
     }
     ask_work(&run);
     chain.feed(0, Work::Word(Word::Folder(String::new())), 1);
@@ -78,7 +81,7 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
         waiting: locked(&run.waited).clone(),
         elapsed: collection.clock().now().since(started),
         encoded,
-        meaning: run.meaning_refusal.clone().or(failed),
+        meaning: failed,
         ..word_report.unwrap_or_default()
     })
 }
@@ -151,6 +154,7 @@ impl Draining<'_> {
             if broke(self.chain, self.run) {
                 return Ok(());
             }
+            self.arm(Duration::ZERO);
             self.tend()?;
             if self.step == Phased::Waiting && self.words()? {
                 continue;
@@ -164,13 +168,20 @@ impl Draining<'_> {
         self.close()
     }
 
+    fn arm(&self, patience: Duration) -> bool {
+        let Some(pass) = &self.run.encoding else { return false };
+        let Some(encoder) = pass.arm(patience) else { return false };
+        feed(pass, self.chain, &self.run.collection.snapshot(), &encoder);
+        true
+    }
+
     fn tend(&self) -> Result<(), Failure> {
         (self.hear)(Heard::Stages(self.chain.report()));
         let Some(pass) = &self.run.encoding else { return Ok(()) };
         if self.run.stopped() {
             pass.abandon();
         }
-        let complete = pass.attach()?;
+        let complete = attach(pass)?;
         release(pass, &complete);
         if pass.stopped() {
             self.settle(pass);
@@ -209,7 +220,7 @@ impl Draining<'_> {
         let published = publish(self.run, round)?;
         self.tally = self.tally.plus(published.changes);
         if let Some(pass) = &self.run.encoding {
-            pass.feed_new(self.chain, &self.run.collection.snapshot(), &published.segments);
+            feed_new(pass, self.chain, &self.run.collection.snapshot(), &published.segments);
         }
         Ok(published)
     }
@@ -219,7 +230,11 @@ impl Draining<'_> {
             self.report_words();
         }
         let dry = self.chain.wait_dry(Duration::ZERO);
-        dry && self.step == Phased::Reported && !self.folding
+        if !dry || self.step != Phased::Reported || self.folding {
+            return false;
+        }
+        let armed = self.arm(self.run.plan.every);
+        !armed && !self.run.encoding.as_ref().is_some_and(|pass| pass.waiting())
     }
 
     fn report_words(&mut self) {
@@ -260,7 +275,7 @@ impl Draining<'_> {
         if self.run.stopped() {
             return Ok(());
         }
-        let complete = pass.attach()?;
+        let complete = attach(pass)?;
         release(pass, &complete);
         joins(&self.run.collection)
     }

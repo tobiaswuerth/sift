@@ -8,6 +8,7 @@ mod fakes;
 mod faults;
 mod homes;
 mod hostile;
+mod loading;
 mod meaning;
 mod opening;
 mod ranking;

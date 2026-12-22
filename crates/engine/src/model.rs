@@ -12,6 +12,7 @@ use crate::starter::Starter;
 
 pub const MODEL_LOADING: Duration = Duration::from_secs(600);
 
+const STILL_LOADING: &str = "the model is still loading";
 const RESTART_AFTER: Duration = Duration::from_secs(30);
 const MODEL_IDLE: Duration = Duration::from_mins(5);
 
@@ -46,6 +47,10 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
     }
 
     pub fn loaded(self: &Arc<Self>, patience: Duration) -> Result<Arc<M>, Fault> {
+        self.awaited(patience).unwrap_or_else(|| Err(Fault::Failed(STILL_LOADING.to_owned())))
+    }
+
+    pub fn awaited(self: &Arc<Self>, patience: Duration) -> Option<Result<Arc<M>, Fault>> {
         let mut kept = locked(&self.kept);
         if matches!(&kept.stage, ModelStage::Ready(model) if model.broken().is_some()) {
             self.release(kept);
@@ -54,8 +59,10 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         if matches!(&kept.stage, ModelStage::Failed { at, .. } if self.clock.now().since(*at) >= RESTART_AFTER) {
             kept.stage = ModelStage::Idle;
         }
-        if matches!(kept.stage, ModelStage::Idle) {
-            self.begin(&mut kept)?;
+        if matches!(kept.stage, ModelStage::Idle)
+            && let Err(fault) = self.begin(&mut kept)
+        {
+            return Some(Err(fault));
         }
         if matches!(kept.stage, ModelStage::Releasing) {
             kept.wanted = true;
@@ -64,11 +71,9 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         kept = awaited(&self.changed, kept, patience, pending);
         kept.used = self.clock.now();
         match &kept.stage {
-            ModelStage::Ready(model) => Ok(Arc::clone(model)),
-            ModelStage::Failed { fault, .. } => Err(fault.clone()),
-            ModelStage::Idle | ModelStage::Loading | ModelStage::Releasing => {
-                Err(Fault::Failed("the model is still loading".to_owned()))
-            }
+            ModelStage::Ready(model) => Some(Ok(Arc::clone(model))),
+            ModelStage::Failed { fault, .. } => Some(Err(fault.clone())),
+            ModelStage::Idle | ModelStage::Loading | ModelStage::Releasing => None,
         }
     }
 

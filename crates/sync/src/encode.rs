@@ -6,7 +6,8 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::num::{at, wide};
 use sift_core::time::Moment;
-use sift_encode::{Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding};
+use sift_encode::{Encoder, Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding};
+use sift_index::snapshot::Snapshot;
 use sift_index::vectors::{Vectors, bits, code};
 use sift_proto::message::Timing;
 use sift_sched::chain::{By, Chain, Emit, Lease, Spec, Unit};
@@ -99,8 +100,9 @@ fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
     let io = run.collection.bulk();
     let (mut rows, mut places) = (Vec::new(), Vec::new());
     let end = work.first.saturating_add(work.count);
+    let width = work.encoder.model().width;
     for (row, keyed) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
-        if let Some(held) = kept(run, io, &keyed.key)? {
+        if let Some(held) = kept(&Donated { donors: &run.donors, io, width }, &keyed.key)? {
             locked(&run.done).entry(work.segment.id).or_default().insert(row, held);
         } else {
             rows.push(row);
@@ -110,9 +112,15 @@ fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
     Ok(Unencoded { rows, texts: work.segment.passages(io, &places)? })
 }
 
-fn kept(run: &Pass, io: Io<'_>, key: &[u8; 16]) -> Result<Option<Stored>, Failure> {
-    let width = run.encoder.model().width;
-    for part in run.donors.parts().iter().filter(|part| !part.vectors.is_empty()) {
+struct Donated<'a> {
+    donors: &'a Snapshot,
+    io: Io<'a>,
+    width: u32,
+}
+
+fn kept(donated: &Donated<'_>, key: &[u8; 16]) -> Result<Option<Stored>, Failure> {
+    let (io, width) = (donated.io, donated.width);
+    for part in donated.donors.parts().iter().filter(|part| !part.vectors.is_empty()) {
         let Some(row) = part.opened.rows.keys().find(io, key)? else { continue };
         let holding = |vectors: &&Arc<Vectors>| {
             vectors.width() == width && row.checked_sub(vectors.first()).is_some_and(|local| local < vectors.rows())
@@ -130,7 +138,7 @@ fn kept(run: &Pass, io: Io<'_>, key: &[u8; 16]) -> Result<Option<Stored>, Failur
 fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Work>) {
     let mut cut = Vec::with_capacity(work.texts.len());
     for (row, text) in work.rows.iter().zip(&work.texts) {
-        match run.encoder.tokens(text, false) {
+        match work.encoder.tokens(text, false) {
             Ok(ids) => cut.push((*row, ids)),
             Err(fault) => return run.fail(Stopped::Model(fault)),
         }
@@ -138,8 +146,8 @@ fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Work>) {
     cut.sort_by_key(|(_, ids)| ids.len());
     for (first, ids) in cut {
         let weight = wide(ids.len());
-        let segment = Arc::clone(&work.segment);
-        let chunk = Chunk { segment, first, count: 1, rows: Vec::new(), texts: Vec::new(), ids };
+        let (segment, encoder) = (Arc::clone(&work.segment), Arc::clone(&work.encoder));
+        let chunk = Chunk { segment, first, count: 1, rows: Vec::new(), texts: Vec::new(), ids, encoder };
         emit.on(Work::Chunk(chunk), weight);
     }
 }
@@ -153,11 +161,11 @@ struct InFlight {
 
 pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
     let wrapped = std::panic::AssertUnwindSafe(|| {
+        let Some(encoder) = awaited(run) else { return };
         let mut budget = Budget::fresh();
-        let most_rows = at(run.encoder.model().most_rows);
         let mut flight = VecDeque::new();
         while !run.stopped() {
-            stock(run, chain, &mut flight, most_rows, budget);
+            stock(&Driven { run, chain, encoder: &encoder }, &mut flight, budget);
             let Some(one) = flight.pop_front() else { continue };
             if let Err(fault) = finish(run, &mut budget, one) {
                 run.fail(Stopped::Model(fault));
@@ -172,6 +180,14 @@ pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
     } else {
         drain(run, chain);
     }
+}
+
+fn awaited(run: &Pass) -> Option<Arc<dyn Encoder>> {
+    let mut held = run.loan.encoder();
+    while held.is_none() && !run.stopped() {
+        held = run.loan.napped();
+    }
+    held
 }
 
 fn unwound(payload: &Box<dyn std::any::Any + Send>) -> String {
@@ -189,10 +205,17 @@ fn drain(run: &Pass, chain: &Arc<Chain<Work>>) {
     }
 }
 
-fn stock(run: &Pass, chain: &Arc<Chain<Work>>, flight: &mut VecDeque<InFlight>, most_rows: usize, budget: Budget) {
+struct Driven<'a> {
+    run: &'a Pass,
+    chain: &'a Arc<Chain<Work>>,
+    encoder: &'a Arc<dyn Encoder>,
+}
+
+fn stock(driven: &Driven<'_>, flight: &mut VecDeque<InFlight>, budget: Budget) {
+    let run = driven.run;
     while flight.len() < MOST_BATCHES && !run.stopped() {
-        let Some(given) = leased(run, chain, most_rows, budget) else { return };
-        match begin(run, given) {
+        let Some(given) = leased(driven, budget) else { return };
+        match begin(driven, given) {
             Ok(one) => flight.push_back(one),
             Err(fault) => {
                 run.fail(Stopped::Model(fault));
@@ -202,8 +225,9 @@ fn stock(run: &Pass, chain: &Arc<Chain<Work>>, flight: &mut VecDeque<InFlight>, 
     }
 }
 
-fn leased(run: &Pass, chain: &Arc<Chain<Work>>, most_rows: usize, budget: Budget) -> Option<Lease<Work>> {
-    let timing = &run.encoder.model().timing;
+fn leased(driven: &Driven<'_>, budget: Budget) -> Option<Lease<Work>> {
+    let (run, chain, model) = (driven.run, driven.chain, driven.encoder.model());
+    let (timing, most_rows) = (&model.timing, at(model.most_rows));
     let fits = |taken: &[Unit<Work>], next: &Unit<Work>| {
         let rows = taken.len().saturating_add(1);
         if rows > most_rows {
@@ -221,8 +245,8 @@ fn within_cap(timing: &Timing, rows: usize, tokens: u64) -> bool {
     timing.estimate(rows, tokens).is_some_and(|spent| spent <= BATCH_CAP)
 }
 
-fn begin(run: &Pass, lease: Lease<Work>) -> Result<InFlight, WorkerFault> {
-    let started = run.collection.clock().now();
+fn begin(driven: &Driven<'_>, lease: Lease<Work>) -> Result<InFlight, WorkerFault> {
+    let started = driven.run.collection.clock().now();
     let area =
         wide(lease.units().len()).saturating_mul(lease.units().iter().map(|unit| unit.weight).max().unwrap_or(1));
     let mut rows = Vec::new();
@@ -230,7 +254,7 @@ fn begin(run: &Pass, lease: Lease<Work>) -> Result<InFlight, WorkerFault> {
         let Work::Chunk(chunk) = &unit.item else { continue };
         rows.push(chunk.ids.clone());
     }
-    let pending = encoding(run.encoder.as_ref(), rows, Urgency::Bulk)?;
+    let pending = encoding(driven.encoder.as_ref(), rows, Urgency::Bulk)?;
     Ok(InFlight { lease, pending, area, started })
 }
 

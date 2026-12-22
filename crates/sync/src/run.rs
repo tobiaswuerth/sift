@@ -6,7 +6,6 @@ use sift_convert::ConverterKind;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::num::at;
-use sift_encode::Encoder;
 use sift_index::collection::Collection;
 use sift_index::lex::RULES;
 use sift_index::snapshot::{Part, Snapshot};
@@ -20,6 +19,7 @@ use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::pass::Pass;
 use crate::plan::{Plan, WORD_COUNT};
+use crate::promise::Promised;
 use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
 use crate::source::Source;
 use crate::work::{Ready, Word, Work};
@@ -91,7 +91,6 @@ pub(crate) struct Run {
     pub(crate) losses: u64,
     pub(crate) plan: Plan,
     pub(crate) encoding: Option<Arc<Pass>>,
-    pub(crate) meaning_refusal: Option<String>,
     pub(crate) worded: AtomicUsize,
     pub(crate) unpublished: AtomicUsize,
     pub(crate) pending: Mutex<Pending>,
@@ -112,21 +111,6 @@ pub(crate) struct Run {
     pub(crate) waited: Mutex<Option<Shortfall>>,
 }
 
-struct Fitted {
-    pass: Option<Arc<Pass>>,
-    refusal: Option<String>,
-}
-
-fn prepared(collection: &Arc<Collection>, before: &Arc<Snapshot>, encoder: Option<&Arc<dyn Encoder>>) -> Fitted {
-    let Some(encoder) = encoder else {
-        return Fitted { pass: None, refusal: None };
-    };
-    match Pass::admit(collection, encoder, before, WORD_COUNT) {
-        Ok(pass) => Fitted { pass: Some(Arc::new(pass)), refusal: None },
-        Err(failure) => Fitted { pass: None, refusal: Some(failure.to_string()) },
-    }
-}
-
 impl Run {
     pub(crate) fn new(source: Arc<dyn Source>, collection: Arc<Collection>, plan: Plan) -> Self {
         let turn = collection.turn();
@@ -134,7 +118,8 @@ impl Run {
         drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
         let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();
-        let Fitted { pass, refusal } = prepared(&collection, &before, plan.encoder.as_ref());
+        let admitted = |promised: &Arc<dyn Promised>| Arc::new(Pass::admit(&collection, promised, &before, WORD_COUNT));
+        let encoding = plan.encoder.as_ref().map(admitted);
         Self {
             source,
             collection,
@@ -142,8 +127,7 @@ impl Run {
             rederiving,
             losses,
             plan,
-            encoding: pass,
-            meaning_refusal: refusal,
+            encoding,
             worded: AtomicUsize::new(0),
             unpublished: AtomicUsize::new(0),
             pending: Mutex::default(),
