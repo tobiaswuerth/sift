@@ -76,19 +76,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        hash: "f7620cbeec95de88ddffd27fd60434a1",
+        hash: "e4bfc137ca7f65b2a92bdbca446005ff",
         reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "issued",
-        hash: "a37effc384c20ac196920446fd191f97",
+        hash: "effbbafd2aa05e29623e6dec248fd931",
         reason: "the snapshots issued since the last sweep, which every publish runs and which keeps only those a reader still holds",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "pending",
-        hash: "a37effc384c20ac196920446fd191f97",
+        hash: "effbbafd2aa05e29623e6dec248fd931",
         reason: "names of files placed or promoted for the live manifest, released on discard, publish or a failed place and bounded by input and work in flight",
     },
     Allowed {
@@ -190,19 +190,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "urgent",
-        hash: "8769d265f9e129d621de661d4052d111",
+        hash: "bf0de4afb75d3fdab0a5a2494450fe2f",
         reason: "one entry per job of an urgent pool call in flight, bounded by the call's jobs and its deadline: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "bulk",
-        hash: "8769d265f9e129d621de661d4052d111",
+        hash: "bf0de4afb75d3fdab0a5a2494450fe2f",
         reason: "one entry per chain running on the pool, bounded by active sync, meaning and search chains: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "alive",
-        hash: "8769d265f9e129d621de661d4052d111",
+        hash: "bf0de4afb75d3fdab0a5a2494450fe2f",
         reason: "one entry per thread of the pool, fixed by the engine's threads option at start: input size",
     },
     Allowed {

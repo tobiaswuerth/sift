@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
+use sift_core::help::Alone;
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
@@ -220,7 +221,7 @@ fn a_file_in_a_later_folder_that_lands_on_a_record_address_is_named() -> Tested 
     let memory = Arc::new(Memory::from(Arc::clone(&clock)));
     let pool = Pool::start(1, Arc::clone(&clock))?;
     let held: Arc<dyn Files> = Arc::<Memory>::clone(&memory);
-    let collection = Arc::new(Collection::open(held, Arc::clone(&clock), Path::new("store"))?);
+    let collection = Arc::new(Collection::open(held, Arc::clone(&clock), Path::new("store"), Arc::new(Alone))?);
     let tree = Arc::new(Tree::default());
     tree.put("root.jsonl", "{\"id\": \"sub/file.txt\", \"text\": \"alpha record\"}\n");
     tree.put("root.jsonl#sub/file.txt", "beta file");
@@ -332,7 +333,7 @@ fn two_syncs_of_one_collection_at_once_keep_one_copy() -> Tested {
     let files = Arc::new(Both { inner: Arc::clone(&memory), gate: Arc::clone(&gate), open: AtomicUsize::new(0) });
     let pool = Pool::start(4, Arc::clone(&clock))?;
     let held: Arc<dyn Files> = Arc::<Both>::clone(&files);
-    let collection = Arc::new(Collection::open(held, Arc::clone(&clock), Path::new("store"))?);
+    let collection = Arc::new(Collection::open(held, Arc::clone(&clock), Path::new("store"), Arc::new(Alone))?);
     let tree = Arc::new(Tree::default());
     tree.put("docs/one.txt", "granite note");
     let make = || Arc::new(Overlap { tree: Arc::clone(&tree), gate: Arc::clone(&gate) });

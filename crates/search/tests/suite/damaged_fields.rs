@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::help::Alone;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
 use sift_search::answer::{Learned, Request, Scope};
@@ -97,7 +98,7 @@ fn a_fields_request_checks_its_names_without_reading_a_column() -> Tested {
     kit.sync()?;
     let files = Arc::new(Denying { inner: Arc::clone(&kit.files), lex_reads: Mutex::new(0) });
     let storage: Arc<dyn Files> = Arc::<Denying>::clone(&files);
-    let collection = Arc::new(Collection::open(storage, Arc::clone(&kit.clock), Path::new("store"))?);
+    let collection = Arc::new(Collection::open(storage, Arc::clone(&kit.clock), Path::new("store"), Arc::new(Alone))?);
     let scopes = vec![Scope { name: "kit".to_owned(), collection }];
     *locked(&files.lex_reads) = 1;
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));

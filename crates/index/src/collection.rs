@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::help::Helpers;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
 use sift_store::container::{Container, Imprint, Packed};
@@ -35,6 +36,7 @@ pub fn retried<T>(attempt: impl Fn() -> T, lost: impl Fn(&T) -> bool) -> T {
 pub struct Collection {
     files: Arc<dyn Files>,
     clock: Arc<dyn Clock>,
+    pub(crate) helpers: Arc<dyn Helpers>,
     cache: Cache,
     bulk: Cache,
     folder: PathBuf,
@@ -47,7 +49,12 @@ pub struct Collection {
 }
 
 impl Collection {
-    pub fn open(files: Arc<dyn Files>, clock: Arc<dyn Clock>, folder: &Path) -> Result<Self, Failure> {
+    pub fn open(
+        files: Arc<dyn Files>,
+        clock: Arc<dyn Clock>,
+        folder: &Path,
+        helpers: Arc<dyn Helpers>,
+    ) -> Result<Self, Failure> {
         let cache = Cache::new(CACHE);
         let io = Io { files: files.as_ref(), cache: &cache, deadline: Deadline::within(clock.as_ref(), READ_PATIENCE) };
         let manifest = current(folder, newest(io, folder)?)?;
@@ -59,7 +66,7 @@ impl Collection {
         let current = Mutex::new(snapshot);
         let (bulk, folder, turn) = (Cache::new(BULK), folder.to_owned(), Mutex::default());
         let (pending, losses) = (Mutex::default(), AtomicU64::new(0));
-        Ok(Self { files, clock, cache, bulk, folder, turn, current, issued, pending, fresh, losses })
+        Ok(Self { files, clock, helpers, cache, bulk, folder, turn, current, issued, pending, fresh, losses })
     }
 
     #[must_use]

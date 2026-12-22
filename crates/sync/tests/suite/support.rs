@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::help::Alone;
 use sift_core::passages::Policy;
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
@@ -67,14 +68,14 @@ pub(crate) fn run(kit: &Kit, plan: Plan) -> Result<Report, Failure> {
 
 pub(crate) fn reopened(files: &Arc<Memory>, clock: &Arc<dyn Clock>) -> Result<Arc<Collection>, Failure> {
     let held: Arc<dyn Files> = Arc::<Memory>::clone(files);
-    Ok(Arc::new(Collection::open(held, Arc::clone(clock), Path::new("store"))?))
+    Ok(Arc::new(Collection::open(held, Arc::clone(clock), Path::new("store"), Arc::new(Alone))?))
 }
 
 pub(crate) fn without_room(kit: &Kit) -> Result<Kit, Box<dyn std::error::Error>> {
     let files = Arc::new(kit.files.faults.restarted());
     set_free(&files.faults, 0);
     let storage: Arc<dyn Files> = Arc::new(Spaced { inner: Arc::clone(&files) });
-    let collection = Arc::new(Collection::open(storage, Arc::clone(&kit.clock), Path::new("store"))?);
+    let collection = Arc::new(Collection::open(storage, Arc::clone(&kit.clock), Path::new("store"), Arc::new(Alone))?);
     let pool = Pool::start(2, Arc::clone(&kit.clock))?;
     Ok(Kit { files, tree: Arc::clone(&kit.tree), clock: Arc::clone(&kit.clock), pool, collection, converter: None })
 }

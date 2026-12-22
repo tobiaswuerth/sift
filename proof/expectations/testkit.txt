@@ -69,7 +69,7 @@ d479c7360aeaecb14d1618f422a9b7d1 src/kit.rs::Kit::again
 a8fcd77093122d2b35d4b7a1744932af src/kit.rs::Kit::drop
 27da846f5569a36beaf86098ba36dd9e src/kit.rs::Kit::found
 3096176aa1dfc1281608eeb478cab450 src/kit.rs::Kit::new
-eba1b10d12528ba804d82b3fa85e42a7 src/kit.rs::Kit::over
+8e91cb2951b2205c2ab3fa900c41880f src/kit.rs::Kit::over
 b2eb33a33055c13b6a38a366caa57b48 src/kit.rs::Kit::read
 bf6d232c61432cc74f771842b03b6ec8 src/kit.rs::Kit::scopes
 c82095fedfc3169a43e68f62287bcd3b src/kit.rs::Kit::search

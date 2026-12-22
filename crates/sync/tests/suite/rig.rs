@@ -5,6 +5,7 @@ use std::time::Duration;
 use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
+use sift_core::help::Alone;
 use sift_core::markup::plain;
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
@@ -110,7 +111,8 @@ impl Rig {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let files = Arc::new(Hooked { inner: Arc::new(Memory::from(Arc::clone(&clock))), armed: Mutex::new(None) });
         let pool = Pool::start(2, Arc::clone(&clock))?;
-        let collection = Arc::new(Collection::open(Arc::<Hooked>::clone(&files), clock, Path::new("store"))?);
+        let collection =
+            Arc::new(Collection::open(Arc::<Hooked>::clone(&files), clock, Path::new("store"), Arc::new(Alone))?);
         Ok(Arc::new(Self { pool, collection, tree: Arc::new(Tree::default()), files }))
     }
 

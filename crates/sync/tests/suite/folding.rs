@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use sift_core::help::Alone;
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
@@ -106,7 +107,8 @@ fn four_layers_of_one_size_fold_into_one_on_a_disk_and_leave_no_draft() -> Teste
     let folder = tempfile::tempdir()?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
-    let collection = Arc::new(Collection::open(Arc::clone(&files), Arc::clone(&clock), folder.path())?);
+    let collection =
+        Arc::new(Collection::open(Arc::clone(&files), Arc::clone(&clock), folder.path(), Arc::new(Alone))?);
     let (pool, tree) = (Pool::start(2, clock)?, Arc::new(Tree::default()));
     let mut layers = Vec::new();
     for number in 0..4 {

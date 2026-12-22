@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use sift_core::hash::ContentHash;
+use sift_core::help::Alone;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
@@ -90,7 +91,7 @@ fn opening_a_collection_reads_no_catalog_path_sieve() -> Tested {
     let counted = Arc::new(Counted { inner: Arc::clone(&rig.files), bytes: AtomicU64::new(0) });
     let files = Arc::clone(&counted);
     let clock: Arc<dyn Clock> = Arc::<sift_testkit::clock::Still>::clone(&rig.clock);
-    let opened = Collection::open(files, clock, Path::new(FOLDER))?;
+    let opened = Collection::open(files, clock, Path::new(FOLDER), Arc::new(Alone))?;
     let read = counted.bytes.load(Ordering::SeqCst);
     assert!(read < wide(sieve.len()), "{read} bytes read of {} path sieve bytes", sieve.len());
     assert_eq!(opened.snapshot().catalog().layers().len(), 1);

@@ -1,5 +1,5 @@
 use std::any::Any;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -8,6 +8,7 @@ use sift_core::time::{Clock, Deadline};
 
 const THREAD_IDLE: Duration = Duration::from_millis(50);
 const EXIT_PATIENCE: Duration = Duration::from_secs(5);
+pub const MOST_SPARE: usize = 1 << 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Naps {
@@ -47,6 +48,7 @@ pub(crate) struct PoolState {
     pub(crate) urgent: BTreeMap<Priority, Job<()>>,
     pub(crate) living: usize,
     pub(crate) bulk: Vec<Arc<Enrolled>>,
+    pub(crate) spare: VecDeque<Job<()>>,
     pub(crate) epoch: u64,
     pub(crate) stopping: bool,
     alive: BTreeSet<String>,
@@ -57,6 +59,14 @@ impl PoolState {
     pub(crate) const fn priority(&mut self, deadline: Deadline) -> Priority {
         self.order = self.order.wrapping_add(1);
         Priority { deadline, order: self.order }
+    }
+
+    pub(crate) fn spared(&mut self, stint: Job<()>) -> Option<Job<()>> {
+        if self.spare.len() >= MOST_SPARE {
+            return Some(stint);
+        }
+        self.spare.push_back(stint);
+        None
     }
 }
 
@@ -85,6 +95,10 @@ impl Signal {
 
     pub(crate) fn paused(&self) -> bool {
         locked(&self.state).living > 0
+    }
+
+    pub(crate) fn staff(&self) -> usize {
+        locked(&self.state).alive.len()
     }
 
     pub(crate) fn stop(&self) {

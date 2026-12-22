@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::help::Alone;
 use sift_core::passages::Policy;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
@@ -96,6 +97,7 @@ fn a_tighter_deadline_gives_fewer_phrase_hits_but_never_a_wrong_one() -> Tested 
             Arc::<Memory>::clone(&kit.files),
             Arc::clone(&kit.clock),
             &PathBuf::from("store"),
+            Arc::new(Alone),
         )?);
         let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_micros(budget));
         let answer = search(
@@ -129,7 +131,8 @@ fn a_store_file_damaged_anywhere_never_gives_a_phrase_answer_that_differs() -> T
         for place in 0..usize::try_from(kit.files.length(&path)?)? {
             let files = Arc::new(kit.files.faults.restarted());
             files.faults.damage(&path, place);
-            let opened = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store")).map(Arc::new);
+            let opened =
+                Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store"), Arc::new(Alone)).map(Arc::new);
             let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let answered = opened
                 .map_err(Refusal::Store)
@@ -218,7 +221,10 @@ fn noted_twice(kit: &Kit) -> Result<bool, Box<dyn std::error::Error>> {
         for place in 0..usize::try_from(kit.files.length(&path)?)? {
             let files = Arc::new(kit.files.faults.restarted());
             files.faults.damage(&path, place);
-            let Ok(store) = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store")) else { continue };
+            let Ok(store) = Collection::open(files, Arc::clone(&kit.clock), &PathBuf::from("store"), Arc::new(Alone))
+            else {
+                continue;
+            };
             let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));
             let Ok(answer) = search(&kit.pool, &scopes_of(Arc::new(store)), &request, deadline, &Learned::default())
             else {
