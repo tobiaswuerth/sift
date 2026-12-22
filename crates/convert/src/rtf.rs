@@ -48,7 +48,7 @@ struct RtfPending {
 }
 
 impl RtfPending {
-    fn passed<'a>(&mut self, token: RtfToken<'a>) -> Option<RtfToken<'a>> {
+    fn passed<'a>(&mut self, token: RtfToken<'a>, tokens: &mut RtfTokens<'a>) -> Option<RtfToken<'a>> {
         if self.skip == 0 {
             return Some(token);
         }
@@ -57,7 +57,14 @@ impl RtfPending {
                 self.skip = 0;
                 Some(token)
             }
-            RtfToken::Word(_) | RtfToken::Symbol(_) | RtfToken::Byte(_) => {
+            RtfToken::Word(control) => {
+                if act(control.name) == Some(RtfAct::Change(RtfChange::Declare(RtfDeclared::Binary))) {
+                    tokens.pass(control.number.map_or(0, |count| usize::try_from(count).unwrap_or(0)));
+                }
+                self.skip = self.skip.saturating_sub(1);
+                None
+            }
+            RtfToken::Symbol(_) | RtfToken::Byte(_) => {
                 self.skip = self.skip.saturating_sub(1);
                 None
             }
@@ -69,15 +76,24 @@ impl RtfPending {
         }
     }
 
-    fn drained(&mut self, page: u32) -> Result<String, ConvertFault> {
+    fn drained(&mut self, page: u32) -> RtfRun {
         let mut text = String::from_utf16_lossy(&mem::take(&mut self.units));
         let bytes = mem::take(&mut self.bytes);
-        if bytes.is_empty() {
-            return Ok(text);
-        }
-        let unread = || ConvertFault::Refused(format!("holds text in the code page {page}, which is not read"));
-        text.push_str(&codepage::decoded(page, &bytes).ok_or_else(unread)?);
-        Ok(text)
+        let Some(read) = codepage::decoded(page, &bytes) else { return RtfRun { text, unread: bytes } };
+        text.push_str(&read);
+        RtfRun { text, unread: Vec::new() }
+    }
+}
+
+struct RtfRun {
+    text: String,
+    unread: Vec<u8>,
+}
+
+impl RtfRun {
+    fn plain(mut self) -> String {
+        self.text.extend(self.unread.iter().filter(|byte| byte.is_ascii()).map(|byte| char::from(*byte)));
+        self.text
     }
 }
 
@@ -88,6 +104,7 @@ struct RtfVoice {
     note: String,
     named: String,
     styles: BTreeMap<i32, u8>,
+    begun: bool,
 }
 
 impl RtfVoice {
@@ -98,11 +115,27 @@ impl RtfVoice {
             RtfDestination::Note => self.note.push_str(text),
             RtfDestination::Markup => self.web.iter_mut().for_each(|web| web.push_str(text)),
             RtfDestination::Shown if group.hidden => {}
-            RtfDestination::Shown => match &mut self.web {
-                Some(web) if !group.quiet => web.push_str(text),
-                Some(_) => {}
-                None => self.draft.write(text),
-            },
+            RtfDestination::Shown => self.show(group, text),
+        }
+    }
+
+    fn show(&mut self, group: &RtfGroup, text: &str) {
+        match &mut self.web {
+            Some(web) if !group.quiet => web.push_str(text),
+            Some(_) => {}
+            None => {
+                self.begun = self.begun || !text.trim().is_empty();
+                self.draft.write(text);
+            }
+        }
+    }
+
+    const fn heeds(&self, group: &RtfGroup) -> bool {
+        match group.destination {
+            RtfDestination::Note => true,
+            RtfDestination::Markup => self.web.is_some(),
+            RtfDestination::Shown => self.web.is_none() || !group.quiet,
+            RtfDestination::Skipped | RtfDestination::Fonts | RtfDestination::Styles => false,
         }
     }
 
@@ -150,6 +183,7 @@ struct RtfReader<'a> {
     pending: RtfPending,
     voice: RtfVoice,
     starred: bool,
+    ended: bool,
 }
 
 pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
@@ -166,9 +200,10 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
         pending: RtfPending::default(),
         voice: RtfVoice::default(),
         starred: false,
+        ended: false,
     };
-    while let Some(token) = reader.tokens.next() {
-        if let Some(token) = reader.pending.passed(token) {
+    while let Some(token) = reader.tokens.next().filter(|_| !reader.ended) {
+        if let Some(token) = reader.pending.passed(token, &mut reader.tokens) {
             reader.step(token)?;
         }
     }
@@ -200,6 +235,7 @@ impl RtfReader<'_> {
                 let outer = self.stack.pop().unwrap_or(self.group);
                 self.voice.shut(&self.group, &outer);
                 self.group = outer;
+                self.ended = self.stack.is_empty();
             }
             RtfToken::Symbol(symbol) => self.sign(symbol)?,
             RtfToken::Word(control) => self.word(control)?,
@@ -208,8 +244,12 @@ impl RtfReader<'_> {
     }
 
     fn settle(&mut self) -> Result<(), ConvertFault> {
-        let text = self.pending.drained(self.fonts.page(self.group.font))?;
-        self.voice.say(&self.group, &text);
+        let page = self.fonts.page(self.group.font);
+        let run = self.pending.drained(page);
+        if !run.unread.is_empty() && self.voice.heeds(&self.group) {
+            return Err(ConvertFault::Refused(format!("holds text in the code page {page}, which is not read")));
+        }
+        self.voice.say(&self.group, &run.plain());
         self.starred = false;
         Ok(())
     }
@@ -283,7 +323,10 @@ impl RtfReader<'_> {
             RtfMark::Reset => (self.group.hidden, self.group.font) = (false, None),
             RtfMark::Skips => self.group.skips = number.map_or(1, |skips| usize::try_from(skips).unwrap_or(0)),
             RtfMark::Page(page) => self.fonts.settle(page),
-            RtfMark::Web => self.voice.web = Some(String::new()),
+            RtfMark::Web if number.is_none_or(|from| from == 1) && !self.voice.begun => {
+                self.voice.web = Some(String::new());
+            }
+            RtfMark::Web => {}
         }
     }
 

@@ -1,16 +1,17 @@
 mod text;
-pub(crate) mod shapes;
+mod shapes;
 
 use std::collections::BTreeSet;
 
 use sift_proto::block::Piece;
 
-use self::shapes::{Page, Voice, read_shapes};
+use self::shapes::{Page, read_shapes};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 use crate::input::Input;
 use crate::office::package::OfficeFile;
 use crate::office::xml::Namespace;
+use crate::slide::Voice;
 
 const SLIDE_NOTES: &str = "notesSlide";
 const MOST_SLIDES: usize = 1 << 12;

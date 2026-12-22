@@ -102,3 +102,74 @@ fn closing_a_pool_whose_work_never_ends_names_the_threads_that_stayed() -> Teste
     assert_eq!(at.since(before), Duration::from_millis(7));
     Ok(())
 }
+
+#[test]
+fn a_chain_released_while_its_work_runs_is_let_go_only_when_that_work_has_ended() -> Tested {
+    let clock = Arc::new(Counting::default());
+    let pool = Arc::new(Pool::start(1, Arc::<Counting>::clone(&clock))?);
+    let blocked = Arc::new(Latch::default());
+    let told: Arc<Mutex<Vec<&str>>> = Arc::default();
+    let (latch, telling) = (Arc::clone(&blocked), Arc::clone(&told));
+    let step: Step<u64> = Box::new(move |_, _| {
+        locked(&telling).push("began");
+        latch.closed_after(Duration::from_secs(30));
+        locked(&telling).push("ended");
+    });
+    let chain = pool.chain(vec![Spec { name: "running", room: 1, by: By::Pool(step) }]);
+    chain.feed(0, 1, 1);
+    until(|| locked(&told).len() == 1);
+    let before = clock.reads();
+    let returned = Arc::new(AtomicBool::new(false));
+    let (asking, lined, noting, back) =
+        (Arc::clone(&pool), Arc::clone(&chain), Arc::clone(&told), Arc::clone(&returned));
+    let releasing = std::thread::spawn(move || {
+        asking.release(&lined);
+        locked(&noting).push("released");
+        back.store(true, Ordering::SeqCst);
+    });
+    until(|| clock.reads() > before || returned.load(Ordering::SeqCst));
+    blocked.release();
+    releasing.join().map_err(|_error| "the releaser unwound")?;
+    until(|| locked(&told).len() == 3);
+    assert_eq!(*locked(&told), ["began", "ended", "released"]);
+    pool.close()?;
+    Ok(())
+}
+
+#[test]
+fn a_release_gives_up_when_the_work_does_not_end_within_the_pools_patience() -> Tested {
+    let clock = Arc::new(Ticking::default());
+    clock.tick(Duration::from_millis(1));
+    let naps = Naps { idle: Duration::from_millis(1), patience: Duration::from_millis(5) };
+    let stored: Arc<Mutex<Option<Task>>> = Arc::new(Mutex::new(None));
+    let keeping = Arc::clone(&stored);
+    let staffing = move |_: String, work: Task| {
+        *locked(&keeping) = Some(work);
+        Ok(())
+    };
+    let pool = Pool::paced(1, Arc::<Ticking>::clone(&clock), naps, &staffing)?;
+    let blocked = Arc::new(Latch::default());
+    let told: Arc<Mutex<Vec<&str>>> = Arc::default();
+    let (latch, telling) = (Arc::clone(&blocked), Arc::clone(&told));
+    let step: Step<u64> = Box::new(move |_, _| {
+        locked(&telling).push("began");
+        latch.closed_after(Duration::from_secs(30));
+        locked(&telling).push("ended");
+    });
+    let chain = pool.chain(vec![Spec { name: "stuck", room: 1, by: By::Pool(step) }]);
+    chain.feed(0, 1, 1);
+    let task = locked(&stored).take().ok_or("a stored task")?;
+    let worker = spawned("sift-test-worker", task)?;
+    until(|| locked(&told).len() == 1);
+    let before = clock.now();
+    pool.release(&chain);
+    let at = clock.now();
+    let seen = locked(&told).clone();
+    blocked.release();
+    until(|| locked(&told).len() == 2);
+    pool.close()?;
+    worker.join().map_err(|_error| "the worker unwound")?;
+    assert_eq!(seen, ["began"]);
+    assert_eq!(at.since(before), Duration::from_millis(7));
+    Ok(())
+}

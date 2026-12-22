@@ -12,6 +12,16 @@ pub(crate) const SENDER_ADDRESS: u16 = 0x0C1F;
 pub(crate) const DELIVERED: u16 = 0x0E06;
 pub(crate) const BODY_TEXT: u16 = 0x1000;
 pub(crate) const BODY_HTML: u16 = 0x1013;
+pub(crate) const BODY_RICH: u16 = 0x1009;
+pub(crate) const PACKED: &[u8] = b"LZFu";
+pub(crate) const STORED: &[u8] = b"MELA";
+const COUNTED_HEADER: usize = 12;
+const CHECKSUM_POLYNOMIAL: u32 = 0xEDB8_8320;
+const BYTE_BITS: u32 = 8;
+const GROUP: usize = 8;
+const PRIMED_LENGTH: usize = 207;
+const WINDOW: usize = 4096;
+const LENGTH_BITS: u32 = 4;
 pub(crate) const SHOWN_NAME: u16 = 0x3001;
 pub(crate) const ADDRESS: u16 = 0x3003;
 pub(crate) const ATTACHED_DATA: u16 = 0x3701;
@@ -53,6 +63,59 @@ pub(crate) struct Attachment<'a> {
     pub(crate) short: Option<&'a str>,
     pub(crate) shown: Option<&'a str>,
     pub(crate) data: Option<&'a [u8]>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Token {
+    Literal(u8),
+    Reference(u16),
+}
+
+pub(crate) fn spoken(text: &[u8]) -> Vec<Token> {
+    text.iter().copied().map(Token::Literal).collect()
+}
+
+pub(crate) fn closing(unpacked: usize) -> Tested<Token> {
+    let place = u16::try_from(PRIMED_LENGTH.saturating_add(unpacked) % WINDOW)?;
+    Ok(Token::Reference(place << LENGTH_BITS))
+}
+
+pub(crate) fn flagged(tokens: &[Token]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for group in tokens.chunks(GROUP) {
+        let marks = group.iter().zip(0_u32..).filter(|(token, _)| matches!(token, Token::Reference(_)));
+        bytes.push(marks.fold(0_u8, |flags, (_, bit)| flags | (1_u8 << bit)));
+        for token in group {
+            match token {
+                Token::Literal(byte) => bytes.push(*byte),
+                Token::Reference(pair) => bytes.extend(pair.to_be_bytes()),
+            }
+        }
+    }
+    bytes
+}
+
+pub(crate) fn rich_checksum(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0_u32, |sum, byte| {
+        (0..BYTE_BITS).fold(sum ^ u32::from(*byte), |held, _| {
+            if held & 1 == 1 { (held >> 1) ^ CHECKSUM_POLYNOMIAL } else { held >> 1 }
+        })
+    })
+}
+
+pub(crate) fn framed(kind: &[u8], raw: u32, body: &[u8]) -> Tested<Vec<u8>> {
+    let size = u32::try_from(body.len().saturating_add(COUNTED_HEADER))?;
+    let sum = if kind == STORED { 0 } else { rich_checksum(body) };
+    Ok([&size.to_le_bytes()[..], &raw.to_le_bytes(), kind, &sum.to_le_bytes(), body].concat())
+}
+
+pub(crate) fn stored(text: &[u8]) -> Tested<Vec<u8>> {
+    framed(STORED, u32::try_from(text.len())?, text)
+}
+
+pub(crate) fn packed(text: &[u8]) -> Tested<Vec<u8>> {
+    let tokens = [spoken(text), vec![closing(text.len())?]].concat();
+    framed(PACKED, u32::try_from(text.len())?, &flagged(&tokens))
 }
 
 pub(crate) struct Msg {

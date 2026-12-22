@@ -32,6 +32,10 @@ pub(crate) trait Bulk: Send + Sync {
     fn step(&self) -> bool;
 }
 
+pub(crate) struct Enrolled {
+    pub(crate) chain: Arc<dyn Bulk>,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Priority {
     deadline: Deadline,
@@ -42,7 +46,7 @@ pub(crate) struct Priority {
 pub(crate) struct PoolState {
     pub(crate) urgent: BTreeMap<Priority, Job<()>>,
     pub(crate) living: usize,
-    pub(crate) bulk: Vec<Arc<dyn Bulk>>,
+    pub(crate) bulk: Vec<Arc<Enrolled>>,
     pub(crate) epoch: u64,
     pub(crate) stopping: bool,
     alive: BTreeSet<String>,

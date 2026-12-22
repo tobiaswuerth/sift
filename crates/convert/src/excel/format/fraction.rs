@@ -1,5 +1,5 @@
 use super::digits::Ratio;
-use crate::excel::reference::RADIX;
+use crate::grid::reference::RADIX;
 
 const MOST_BOTTOM_FIGURES: u32 = 7;
 

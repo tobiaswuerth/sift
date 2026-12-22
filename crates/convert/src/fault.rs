@@ -30,3 +30,5 @@ impl fmt::Display for ConvertFault {
 }
 
 impl std::error::Error for ConvertFault {}
+
+pub(crate) const LOCKED: &str = "is protected by a password: save it without one";

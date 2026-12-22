@@ -18,7 +18,7 @@ model, so scans, pictures and formulas are not read yet. Marks as in [README.md]
 | Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own | The message; an attachment by its name after the message's address |
 | Archives (`.zip`, `.tar`, `.gz`, `.tgz`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three; a `.tar.gz` counts as one archive, and a `.gz` of one file gives that file | The file's path inside the archive, after the archive's address |
 | Web pages, also saved with their pictures (`.mhtml`) | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
-| Notebooks (`.ipynb`) | Each cell in order: Markdown as written, code and what it printed as code | Lines |
+| Notebooks (`.ipynb`) | Each cell in order: Markdown as written, code and what it printed as code; of what one cell printed the first 256 KiB, then a line that says the output goes on | Lines |
 | Notes, data and source code | Their text, line for line | Lines |
 | Tables | Markdown; HTML where cells are merged | |
 | Formulas | LaTeX | |
@@ -62,6 +62,12 @@ documents: the file itself first, then each one inside with its name, its fields
 could not be read; one that cannot be read does not fail the others. The sync gives each the address
 `collection/path#name`, as it does for the records of a JSON Lines file, converts a changed file once and removes
 the documents that left it.
+
+A reader refuses with the reason what it cannot read whole, rather than returning a part of it: a file protected
+by a password (PDF, OpenDocument), with the advice to save it without one; a mail body in a character set sift has
+no table for (the double-byte sets of Chinese, Japanese and Korean), with the set named; a packed rich text body
+whose size or checksum does not hold, unless the message also carries its web page, which is then read instead; a
+sheet with a value under a merged cell. Bytes a code page leaves undefined are shown as the replacement character.
 
 Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst`; on 2026-12-22: an archive
 becomes one document for each file inside. The PDF library
