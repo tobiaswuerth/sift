@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -31,11 +31,37 @@ pub(crate) struct Pass {
     pub(crate) donors: Arc<Snapshot>,
     pub(crate) done: Mutex<Encoded>,
     pub(crate) failed: Mutex<Option<Stopped>>,
-    pub(crate) stop: AtomicBool,
-    pub(crate) finished: AtomicBool,
+    life: AtomicU8,
     pub(crate) encoded: AtomicU64,
     pub(crate) first: usize,
     pub(crate) whole: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Life {
+    Running,
+    Stopped,
+    Finished,
+}
+
+impl Life {
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Running => 0,
+            Self::Stopped => 1,
+            Self::Finished => 2,
+        }
+    }
+}
+
+pub(crate) struct Ending<'a> {
+    pass: &'a Pass,
+}
+
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        self.pass.life.fetch_max(Life::Finished.rank(), Ordering::SeqCst);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,8 +96,7 @@ impl Pass {
             donors: Arc::clone(donors),
             done: Mutex::default(),
             failed: Mutex::default(),
-            stop: AtomicBool::new(false),
-            finished: AtomicBool::new(false),
+            life: AtomicU8::new(Life::Running.rank()),
             encoded: AtomicU64::new(0),
             first,
             whole: false,
@@ -113,20 +138,15 @@ impl Pass {
 
     pub(crate) fn fail(&self, why: Stopped) {
         locked(&self.failed).get_or_insert(why);
-        self.stop.store(true, Ordering::SeqCst);
+        self.abandon();
     }
 
     pub(crate) fn abandon(&self) {
-        self.stop.store(true, Ordering::SeqCst);
+        self.life.fetch_max(Life::Stopped.rank(), Ordering::SeqCst);
     }
 
     pub(crate) fn stopped(&self) -> bool {
-        self.stop.load(Ordering::SeqCst)
-    }
-
-    pub(crate) fn finish(&self) {
-        self.stop.store(true, Ordering::SeqCst);
-        self.finished.store(true, Ordering::SeqCst);
+        self.life.load(Ordering::SeqCst) >= Life::Stopped.rank()
     }
 
     pub(crate) fn count(&self) -> u64 {
@@ -136,6 +156,14 @@ impl Pass {
     pub(crate) fn failed(&self) -> Option<Stopped> {
         locked(&self.failed).take()
     }
+}
+
+pub(crate) fn finished(pass: &Pass) -> bool {
+    pass.life.load(Ordering::SeqCst) >= Life::Finished.rank()
+}
+
+pub(crate) const fn ending(pass: &Pass) -> Ending<'_> {
+    Ending { pass }
 }
 
 pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {

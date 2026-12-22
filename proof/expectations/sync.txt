@@ -377,3 +377,11 @@ c3e4221474b02043e79c1e102305aeea tests/suite/support.rs::reopened
 49739a37ddfa21162b599aec02fef384 tests/suite/switched.rs::an_archive_attached_to_a_mail_and_what_it_holds_are_left_out_with_archives_off
 c157c35397838ca849b565cb1540cc11 tests/suite/switched.rs::kinds
 b6daed383a010d0f29c3e056437a18b7 tests/suite/switched.rs::switched
+8a7aa55a469f7b1c29ba54ab263e2070 tests/suite/unwinding.rs::Paced::model
+c0cc552bc3b47afa27721f9c4e6d472c tests/suite/unwinding.rs::Paced::submit
+800ea62f7057a079d70cc104f417d9c4 tests/suite/unwinding.rs::Paced::tokens
+f073b790a22359f676c23cab2a60b2dd tests/suite/unwinding.rs::a_sync_whose_listener_unwinds_ends_and_does_not_wait_for_its_encode_job
+f3cbb9429d2348d35aa918e2b76d086f tests/suite/unwinding.rs::an_encoding_whose_listener_unwinds_ends_and_does_not_wait_for_its_encode_job
+f504e55931a3c0157c7884118228abaf tests/suite/unwinding.rs::assert_let_go
+1e00d4c4155e16dec004a92cb14ba0e4 tests/suite/unwinding.rs::batches_that_each_take_the_aimed_time_keep_their_size_though_two_are_in_flight
+88ae081a052b428a2f7a4ff48f59f89e tests/suite/unwinding.rs::said
