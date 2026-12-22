@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use sift_core::held::locked;
+use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_fetch::fetch::fetched;
 use sift_fetch::progress::Silent;
@@ -100,50 +101,79 @@ fn villain(stock: &Stocked, seed: u64, spite: u64) -> Tried<Villain> {
     Ok(Villain { random: Mutex::new(Seeded::new(seed)), contents, bytes, names, spite })
 }
 
-struct Foldered(Memory);
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Blow {
+    Crash(u64),
+    Refuse(u64),
+}
+
+pub(crate) struct Foldered {
+    pub(crate) memory: Memory,
+    blow: Option<Blow>,
+}
+
+pub(crate) const fn unharmed(memory: Memory) -> Foldered {
+    Foldered { memory, blow: None }
+}
+
+pub(crate) fn harmed(memory: Memory, blow: Blow) -> Foldered {
+    match blow {
+        Blow::Crash(at) => memory.faults.crash_at(at),
+        Blow::Refuse(at) => memory.faults.refuse_at(at),
+    }
+    Foldered { memory, blow: Some(blow) }
+}
 
 impl Space for Foldered {}
 
 impl Files for Foldered {
     fn length(&self, path: &Path) -> Result<u64, Failure> {
-        self.0.length(path)
+        self.memory.length(path)
     }
 
     fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
-        self.0.create(path)
+        self.memory.create(path)
     }
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-        self.0.read(path, from, length, deadline)
+        self.memory.read(path, from, length, deadline)
     }
 
     fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
-        let inside: Vec<PathBuf> = self.0.faults.paths().into_iter().filter(|path| path.starts_with(from)).collect();
+        let inside: Vec<PathBuf> =
+            self.memory.faults.paths().into_iter().filter(|path| path.starts_with(from)).collect();
+        let next = self.memory.faults.changes();
+        let within = |at: u64| at > next && at < next.saturating_add(wide(inside.len()));
+        match self.blow {
+            Some(Blow::Crash(at)) if within(at) => self.memory.faults.crash_at(next),
+            Some(Blow::Refuse(at)) if within(at) => self.memory.faults.refuse_at(next),
+            Some(_) | None => {}
+        }
         inside.iter().try_for_each(|path| {
             let rest = path.strip_prefix(from).unwrap_or(path);
             let target = if rest.as_os_str().is_empty() { to.to_owned() } else { to.join(rest) };
-            self.0.rename(path, &target)
+            self.memory.rename(path, &target)
         })
     }
 
     fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
-        self.0.link(from, to)
+        self.memory.link(from, to)
     }
 
     fn remove(&self, path: &Path) -> Result<(), Failure> {
-        self.0.remove(path)
+        self.memory.remove(path)
     }
 
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
-        self.0.list(folder)
+        self.memory.list(folder)
     }
 
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
-        self.0.settle(folder)
+        self.memory.settle(folder)
     }
 
     fn erase(&self, folder: &Path) -> Result<(), Failure> {
-        self.0.erase(folder)
+        self.memory.erase(folder)
     }
 }
 
@@ -154,7 +184,7 @@ struct Judged {
 
 fn judged(stock: &Stocked, server: &dyn Transport) -> Judged {
     let clock: Arc<dyn Clock> = Arc::<Still>::clone(&stock.clock);
-    let memory = Foldered(Memory::from(clock));
+    let memory = unharmed(Memory::from(clock));
     let mut faults = Vec::new();
     let mut succeeded = false;
     for round in 0..2 {
@@ -169,7 +199,7 @@ fn judged(stock: &Stocked, server: &dyn Transport) -> Judged {
 }
 
 fn left_behind(stock: &Stocked, memory: &Foldered) -> Vec<String> {
-    let paths: Vec<PathBuf> = memory.0.faults.paths();
+    let paths: Vec<PathBuf> = memory.memory.faults.paths();
     let placed = paths.iter().any(|path| path.starts_with(stock.place()));
     let mut faults = Vec::new();
     if placed && !opens_at(stock, memory, &stock.place()) {

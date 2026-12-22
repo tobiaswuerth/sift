@@ -67,5 +67,5 @@ crate::transport::Unreached struct
 crate::transport::Unreached.cause field String
 crate::transport::Unreached.host field String
 crate::unfetched mod
-crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }}
+crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }, Slow { patience : Duration , least : u64 }}
 crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached { host : String , cause : String }, Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { package : String }, Rootless (String)}

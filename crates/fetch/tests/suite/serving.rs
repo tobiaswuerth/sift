@@ -1,13 +1,22 @@
-use std::io;
+use std::io::{self, Read};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
-use sift_fetch::transport::{Served, Unreached};
+use sift_core::num::wide;
+use sift_fetch::fetch::{Fetching, fetched};
+use sift_fetch::progress::Silent;
+use sift_fetch::transport::{Arrival, Served, Unreached};
 use sift_fetch::unfetched::{Marred, Unfetched};
 use sift_model::offered::FilePin;
 use sift_store::files::Files;
+use sift_testkit::clock::Still;
 
 use crate::support::{
     Meddled, PATIENCE, Stocked, Tried, address_of, asks_from, broken_after, listed_in, opens_at, replied, stocked,
 };
+
+const ENDED_EARLY: &str = "the server ended its answer early";
 
 struct Held {
     stock: Stocked,
@@ -210,5 +219,91 @@ fn an_unreachable_host_is_told_in_one_sentence_that_names_the_way_by_hand() -> T
              package folder from another machine and give that folder instead of the name"
             .to_owned())
     );
+    Ok(())
+}
+
+#[test]
+fn a_whole_answer_to_a_resume_keeps_the_bytes_held_and_passes_over_them() -> Tried<()> {
+    let stock = stocked()?;
+    let target = stock.largest()?;
+    let address = address_of(&stock, &target);
+    let bytes = stock.depot.bytes(target.name)?;
+    let half = bytes.len() / 2;
+    let part = stock.stage().join(format!("{}.part0", target.name));
+    stock.files.write(&part, bytes.get(..half).ok_or("half a file")?)?;
+    let page = Meddled::over(&stock.depot, {
+        let address = address.clone();
+        move |asked| (asked.address == address).then(|| Ok(replied(Served::Whole, b"an error page".to_vec())))
+    });
+    let early = Marred::Cut { held: wide(half), length: target.length, cause: ENDED_EARLY.to_owned() };
+    assert_eq!(stock.fetch(&page), Err(Unfetched::Marred { file: target.name.to_owned(), how: early }));
+    assert_eq!((stock.files.length(&part)?, stock.leftovers(&target)?.len()), (wide(half), 1));
+    let whole = Meddled::over(&stock.depot, move |asked| {
+        (asked.address == address).then(|| Ok(replied(Served::Whole, bytes.clone())))
+    });
+    assert_eq!(stock.fetch(&whole), Ok(stock.place()));
+    assert!(opens_at(&stock, &stock.files, &stock.place()));
+    assert_eq!(whole.heard().first(), Some(&format!("{}@{half}", address_of(&stock, &target))));
+    Ok(())
+}
+
+const LEAST_IN_PATIENCE: u64 = 30 * (2 << 10);
+const BRIEF: Duration = Duration::from_secs(2);
+const LEAST_IN_BRIEF: usize = 2 * (2 << 10);
+
+struct Dripping {
+    clock: Arc<Still>,
+    every: Duration,
+    drop: usize,
+    left: Vec<u8>,
+}
+
+impl Read for Dripping {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.clock.advance(self.every);
+        let count = self.drop.min(self.left.len()).min(buf.len());
+        let rest = self.left.split_off(count);
+        buf.iter_mut().zip(&self.left).for_each(|(slot, byte)| *slot = *byte);
+        self.left = rest;
+        Ok(count)
+    }
+}
+
+fn dripped(stock: &Stocked, patience: Duration, every: Duration, drop: usize) -> Tried<Result<PathBuf, Unfetched>> {
+    let target = stock.largest()?;
+    let address = address_of(stock, &target);
+    let bytes = stock.depot.bytes(target.name)?;
+    let clock = Arc::clone(&stock.clock);
+    let server = Meddled::over(&stock.depot, move |asked| {
+        let body = Dripping { clock: Arc::clone(&clock), every, drop, left: bytes.clone() };
+        (asked.address == address).then(|| Ok(Arrival { answered: Served::Whole, body: Box::new(body) }))
+    });
+    let fetching = Fetching { patience, ..stock.fetching_over(&server, &stock.files) };
+    Ok(fetched(&fetching, &stock.entry(), &mut Silent))
+}
+
+#[test]
+fn a_server_that_drips_a_byte_now_and_then_is_cut_off_and_its_bytes_are_kept() -> Tried<()> {
+    let stock = stocked()?;
+    let target = stock.largest()?;
+    let slow = Marred::Slow { patience: PATIENCE, least: LEAST_IN_PATIENCE };
+    let refused = Unfetched::Marred { file: target.name.to_owned(), how: slow };
+    let said = format!(
+        "the server sent less than 61440 bytes of `{}` in 30 s: run the command again to go on from where it stopped",
+        target.name
+    );
+    assert_eq!(dripped(&stock, PATIENCE, Duration::from_secs(29), 1)?, Err(refused.clone()));
+    assert_eq!(refused.to_string(), said);
+    assert_eq!(stock.files.length(&stock.stage().join(format!("{}.part0", target.name)))?, 2);
+    Ok(())
+}
+
+#[test]
+fn a_slow_server_that_brings_enough_in_every_span_is_waited_for() -> Tried<()> {
+    let stock = stocked()?;
+    let drop = LEAST_IN_BRIEF * 3 / 4;
+    assert!(stock.largest()?.length > wide(drop * 4));
+    assert_eq!(dripped(&stock, BRIEF, Duration::from_millis(1500), drop)?, Ok(stock.place()));
+    assert!(opens_at(&stock, &stock.files, &stock.place()));
     Ok(())
 }
