@@ -18,7 +18,7 @@ form. `sift-model pack` builds a package from a published model, and `sift-model
 ## Gate
 
 `cargo xtask gate [STEP ...]` runs every check, or the steps named, and fails if one fails: `format`, `sealed`,
-`tools`, `lint`, `structure`, `advisories`, `dependencies`, `vet`, `unused`, `secrets`, `history`, `private`, `tests`,
+`tools`, `lint`, `structure`, `layout`, `advisories`, `dependencies`, `vet`, `unused`, `secrets`, `history`, `private`, `tests`,
 `linux`, `mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml`, the tools pinned in
 `xtask/src/tools.rs`, and two libraries: ONNX Runtime 1.32.0 named by `ORT_DYLIB_PATH` and PDFium 8179 named by
 `PDFIUM_DYLIB_PATH` (on Windows also `ORT_DYLIB_PATH_LINUX` and `PDFIUM_DYLIB_PATH_LINUX`, the Linux libraries as WSL
@@ -26,18 +26,24 @@ sees them); the `tools` step says where to get them. `linux` repeats lint and te
 that holds a word of `.git/info/private`, kept outside the repository. `vet` requires a recorded audit of every
 dependency version (`supply-chain/`). `advisories` fetches the advisory database; `dependencies` checks against the
 local copy without the network, says how old that copy is and fails once it is older than seven days, the bound
-`deny.toml` gives the tool itself. `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
+`deny.toml` gives the tool itself. `layout` refuses an entry of the top folder that `xtask/src/layout.rs` does not
+list and a file under `docs/` that no document links, on the tree; the bar does the same on what is staged. `package`
+writes the notices of what the programs are built from: every licence file a crate holds, also beside code it
+brings along in a folder of its own, and the Rust project's own notice of the standard library; a crate of the parcel
+that is no member, a survey without a graph and a licence file without text fail it. `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
 `RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean package joins and never
 leaves) and the checks of what is staged; the commit hook runs it, and `hooks/commit-msg` reads the message for
 private words (`git config core.hooksPath hooks`). A test that starts `sift-model` or `sift-convert` finds it beside
 the test program, where a build of the workspace puts it, or by `SIFT_TEST_MODEL` and `SIFT_TEST_CONVERT`, which
 the mutation step sets: no test starts a build.
 
-Runs take turns. A run with a step that builds or runs tests (`ALONE` in `xtask/src/steps.rs`), the bar and the
-commands `prove` and `mutants` first take the turn of the repository: a lock in the git folder, beside the guard's
-copy, which every worktree shares and which the system frees when its holder ends, however it ends. A run that finds
-the turn held says who holds it and for how long, and waits for up to forty minutes. The gate owns the two files
-there: `sift-turn/lock` stays, and `sift-turn/holder` is written when a run takes the turn and removed when it ends.
+Runs take turns. A run with a step that builds or runs tests (`ALONE` in `xtask/src/steps.rs`; so the bar, unless
+this tree passed it already) and the commands `prove` and `mutants` first take the turn of the repository: a lock in
+the git folder, beside the guard's copy, which every worktree shares and which the system frees when its holder ends,
+however it ends. A run that finds the turn held says who holds it and for how long, and waits for up to forty
+minutes. The gate owns the files there: `sift-turn/lock` stays; `sift-turn/holder` is written when a run takes the
+turn (through `sift-turn/holder.writing`, which a run killed in that moment leaves) and removed when the run ends in
+order. A run that was killed leaves its `holder`: the lock is free all the same, and the next run writes its own.
 Every program the gate starts is made in `xtask/src/children.rs`, which keeps from it the variables by which git
 tells a commit's hook which repository it is in: git and gitleaks alone keep them.
 
@@ -83,7 +89,11 @@ Each fault names its fix. In short:
   under `tests/`, `#[expect]` and `unsafe` only in `crates/start/src/launch.rs`; a macro defined in the code,
   `include!` or a glob import; an assertion in product code; unchecked integer arithmetic; and in product code a
   wait without a deadline or an error turned into nothing, unless `xtask/src/allowed.rs` lists the place and why.
-  A listed place that no longer needs its leave is a fault. A lookup turned into a loop
+  A listed place that no longer needs its leave is a fault, and so is one whose code changed since its hash was
+  recorded: an entry of `xtask/src/allowed.rs` or `xtask/src/unbounded.rs` carries the hash of the function it
+  names, or of the type with its methods, as the ledger hashes a function. To renew an entry, read its reason
+  against the code as it is now, put the hash the fault prints into the entry and run `cargo xtask seal`; where the
+  reason no longer holds, mend the code or the reason first. A lookup turned into a loop
   (`get_mut(..).into_iter().for_each(..)`, `skip(n).take(1)`): write `let Some(..) = .. else { return };`.
   A banned path is found under any name an import gives it.
 - **Tests:** more than one test program in a crate (it is `tests/suite/main.rs`); a test without an assertion, or

@@ -5,14 +5,24 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::files::{relative, walked};
+
 pub const NOTICES_FILE: &str = "NOTICES.txt";
 pub const OWN_LICENCE: &str = "LICENSE";
 const LICENCE_NAMES: &[&str] = &["LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE", "COPYRIGHT"];
+const LICENCE_FOLDERS: &[&str] = &["LICENSES", "LICENCES"];
 const OPENING: &str = "sift is built from the crates and libraries named below. Each stands with its version, the \
                        licence it declares, and the licence texts and notices its package holds.";
-const UNTEXTED: &str = "holds no file named LICENSE, LICENCE, COPYING, NOTICE, UNLICENSE or COPYRIGHT and names none in \
-                        its manifest, so the package cannot carry its notice: find the text its licence asks for, or \
-                        replace the crate";
+const UNTEXTED: &str = "holds no file named LICENSE, LICENCE, COPYING, NOTICE, UNLICENSE or COPYRIGHT, none in a \
+                        folder LICENSES, and names none in its manifest, so the package cannot carry its notice: find \
+                        the text its licence asks for, or replace the crate";
+pub const NO_GRAPH: &str = "the survey of the crates holds no graph of what needs what: it must resolve the workspace";
+pub const NO_MEMBER: &str = "is named as a crate of the package and is no member of the workspace: correct the parcel";
+pub const UNSURVEYED: &str = "is reached in the graph of the survey and not described there, so its notice cannot be \
+                              found";
+pub const NOTHING_SHIPPED: &str = "the programs of the package are built from no crate of another, which cannot be: \
+                                   the survey or the parcel is wrong";
+pub const EMPTY: &str = "is empty: a licence file without its text carries no notice";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Shipped {
@@ -59,21 +69,49 @@ fn listed(metadata: &Value) -> Listed<'_> {
     Listed { packages, needs, own }
 }
 
-#[must_use]
-pub fn shipped(metadata: &Value, programs: &[&str]) -> Vec<Shipped> {
-    let listed = listed(metadata);
-    let named = |id: &&str| listed.packages.get(*id).is_some_and(|package| programs.contains(&word(package, "name")));
-    let mut waiting: Vec<&str> = listed.own.iter().copied().filter(named).collect();
-    let mut reached = BTreeSet::new();
+fn members<'a>(listed: &Listed<'a>, programs: &[&str], faults: &mut Vec<String>) -> Vec<&'a str> {
+    let mut found = Vec::new();
+    for program in programs {
+        let named = |id: &&&str| listed.packages.get(**id).is_some_and(|package| word(package, "name") == *program);
+        match listed.own.iter().find(named) {
+            Some(id) => found.push(*id),
+            None => faults.push(format!("{program} {NO_MEMBER}")),
+        }
+    }
+    found
+}
+
+fn reached<'a>(listed: &Listed<'a>, from: Vec<&'a str>) -> BTreeSet<&'a str> {
+    let mut waiting = from;
+    let mut found = BTreeSet::new();
     while let Some(id) = waiting.pop() {
-        if reached.insert(id) {
+        if found.insert(id) {
             waiting.extend(listed.needs.get(id).into_iter().flatten().copied());
         }
     }
-    let foreign = reached.iter().filter(|id| !listed.own.contains(*id)).filter_map(|id| listed.packages.get(id));
-    let mut found: Vec<Shipped> = foreign.map(|package| described(package)).collect();
-    found.sort();
     found
+}
+
+pub fn shipped(metadata: &Value, programs: &[&str]) -> Result<Vec<Shipped>, Vec<String>> {
+    let listed = listed(metadata);
+    let mut faults = Vec::new();
+    if listed.needs.is_empty() {
+        faults.push(NO_GRAPH.to_owned());
+    }
+    let own = members(&listed, programs, &mut faults);
+    let mut found = Vec::new();
+    for id in reached(&listed, own) {
+        match listed.packages.get(id).filter(|_| listed.needs.contains_key(id)) {
+            Some(package) if !listed.own.contains(id) => found.push(described(package)),
+            Some(_) => {}
+            None => faults.push(format!("{id} {UNSURVEYED}")),
+        }
+    }
+    if found.is_empty() && faults.is_empty() {
+        faults.push(NOTHING_SHIPPED.to_owned());
+    }
+    found.sort();
+    if faults.is_empty() { Ok(found) } else { Err(faults) }
 }
 
 fn described(package: &Value) -> Shipped {
@@ -89,15 +127,16 @@ fn described(package: &Value) -> Shipped {
     }
 }
 
+fn licence(path: &str) -> bool {
+    let mut parts = path.rsplit('/').map(str::to_uppercase);
+    let name = parts.next().unwrap_or_default();
+    let named = LICENCE_NAMES.iter().any(|known| name.starts_with(known));
+    named || parts.any(|folder| LICENCE_FOLDERS.contains(&folder.as_str()))
+}
+
 fn texts(one: &Shipped) -> io::Result<Vec<PathBuf>> {
-    let mut found: Vec<PathBuf> = one.stated.iter().cloned().collect();
-    for entry in fs::read_dir(&one.folder)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().to_uppercase();
-        if entry.file_type()?.is_file() && LICENCE_NAMES.iter().any(|known| name.starts_with(known)) {
-            found.push(entry.path());
-        }
-    }
+    let held = walked(&one.folder, "")?.into_iter().filter(|path| licence(path));
+    let mut found: Vec<PathBuf> = one.stated.iter().cloned().chain(held.map(|path| one.folder.join(path))).collect();
     found.sort();
     found.dedup();
     Ok(found)
@@ -108,11 +147,26 @@ fn titled(one: &Shipped) -> String {
     format!("{} {}{declared}", one.name, one.version)
 }
 
-fn quoted(title: &str, files: &[PathBuf]) -> io::Result<String> {
-    let mut written = format!("\n======== {title} ========\n");
-    for file in files {
-        let name = file.file_name().unwrap_or_default().to_string_lossy();
+struct Quoted<'a> {
+    title: &'a str,
+    files: &'a [PathBuf],
+    within: Option<&'a Path>,
+}
+
+fn label(file: &Path, within: Option<&Path>) -> String {
+    let inside = within.filter(|folder| file.starts_with(folder));
+    let alone = || file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    inside.map_or_else(alone, |folder| relative(folder, file))
+}
+
+fn quoted(asked: &Quoted<'_>) -> io::Result<String> {
+    let mut written = format!("\n======== {} ========\n", asked.title);
+    for file in asked.files {
+        let name = label(file, asked.within);
         let text = String::from_utf8_lossy(&fs::read(file)?).replace("\r\n", "\n");
+        if text.trim().is_empty() {
+            return Err(io::Error::other(format!("{name} {EMPTY}")));
+        }
         let part = format!("\n-------- {name} --------\n\n{}\n", text.trim_end());
         written.push_str(&part);
     }
@@ -122,21 +176,26 @@ fn quoted(title: &str, files: &[PathBuf]) -> io::Result<String> {
 pub fn notices(own: &Path, shipped: &[Shipped], beside: &[Beside<'_>]) -> Result<String, Vec<String>> {
     let mut written = format!("{OPENING}\n");
     let mut faults = Vec::new();
-    let mut quote = |title: &str, files: io::Result<Vec<PathBuf>>, place: &Path| {
-        let quoted = files
-            .and_then(|files| if files.is_empty() { Err(io::Error::other(UNTEXTED)) } else { quoted(title, &files) });
+    let mut quote = |title: &str, files: io::Result<Vec<PathBuf>>, place: &Path, within: Option<&Path>| {
+        let quoted = files.and_then(|files| {
+            if files.is_empty() {
+                Err(io::Error::other(UNTEXTED))
+            } else {
+                quoted(&Quoted { title, files: &files, within })
+            }
+        });
         match quoted {
             Ok(part) => written.push_str(&part),
             Err(error) => faults.push(format!("{title} in {}: {error}", place.display())),
         }
     };
-    quote("sift", Ok(vec![own.to_path_buf()]), own);
+    quote("sift", Ok(vec![own.to_path_buf()]), own, None);
     for library in beside {
         let place = library.texts.first().map_or(own, PathBuf::as_path);
-        quote(&format!("{} {}", library.name, library.version), Ok(library.texts.to_vec()), place);
+        quote(&format!("{} {}", library.name, library.version), Ok(library.texts.to_vec()), place, None);
     }
     for one in shipped {
-        quote(&titled(one), texts(one), &one.folder);
+        quote(&titled(one), texts(one), &one.folder, Some(&one.folder));
     }
     if faults.is_empty() { Ok(written) } else { Err(faults) }
 }

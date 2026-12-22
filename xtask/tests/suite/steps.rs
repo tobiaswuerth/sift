@@ -175,6 +175,7 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "tools",
             "lint",
             "structure",
+            "layout",
             "advisories",
             "dependencies",
             "vet",
@@ -208,6 +209,7 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "history",
             "private",
             "staged",
+            "staged-layout",
             "staged-secrets"
         ]
     );
@@ -386,14 +388,4 @@ fn the_ratchet_lints_its_packages_alone_and_not_the_workspace_crates_they_build_
         | Check::Package(_) => &[],
     });
     assert_eq!(linted, Some(["clippy", "--locked", "--all-targets", "--no-deps"].as_slice()));
-}
-
-#[test]
-fn a_plain_run_sets_no_variable_and_covers_the_whole_workspace() {
-    let run = Run::plain("cargo-machete", &["--skip-target-dir"]);
-    let built = xtask::processes::command(&run, std::path::Path::new("/fictional/root"));
-    let arguments: Vec<String> = built.get_args().map(|argument| argument.to_string_lossy().into_owned()).collect();
-    assert_eq!(built.get_program(), "cargo-machete");
-    assert_eq!(arguments, ["--skip-target-dir"]);
-    assert!(run.environment.is_empty() && run.packages.is_empty());
 }

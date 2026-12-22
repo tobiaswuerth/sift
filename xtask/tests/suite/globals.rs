@@ -52,10 +52,10 @@ fn a_listed_place_is_not_named_and_one_no_longer_needed_is_reported() {
     let path = "crates/one/src/a.rs";
     let sources = [source(path, CODE)];
     let allowed = [
-        Allowed { place: "crates/one/src/a.rs SHARED", kind: "OnceLock", reason: "a fictional shared value" },
-        Allowed { place: "crates/one/src/a.rs say", kind: "stdout", reason: "a fictional edge" },
-        Allowed { place: "crates/one/src/a.rs GONE", kind: "Mutex", reason: "a fictional stale entry" },
-        Allowed { place: "crates/two/src/b.rs Missing", kind: "Mutex", reason: "a fictional absent file" },
+        Allowed { place: "crates/one/src/a.rs SHARED", kind: "OnceLock", hash: "", reason: "a fictional shared value" },
+        Allowed { place: "crates/one/src/a.rs say", kind: "stdout", hash: "", reason: "a fictional edge" },
+        Allowed { place: "crates/one/src/a.rs GONE", kind: "Mutex", hash: "", reason: "a fictional stale entry" },
+        Allowed { place: "crates/two/src/b.rs Missing", kind: "Mutex", hash: "", reason: "a fictional absent file" },
     ];
     let trees = xtask::syntax::parse(&sources);
     let at = |line: usize, subject: &str, said: &str| format!("{path}:{line}: {subject}: {said}");

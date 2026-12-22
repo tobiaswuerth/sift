@@ -30,7 +30,14 @@ const NO_PDF_LICENCE: &str = "the PDF library's LICENSE and its folder licenses 
 const OTHER_LIBRARY: &str = "is not the PDF library the gate is pinned to: the package step copies the pinned one";
 
 pub(crate) const fn parcel(installs: &'static [Run]) -> Parcel {
-    Parcel { installs, survey: METADATA, folder: "target/package", programs: PROGRAMS, crates: &["harbor"] }
+    Parcel {
+        installs,
+        survey: METADATA,
+        folder: "target/package",
+        programs: PROGRAMS,
+        crates: &["harbor"],
+        compiler: "rustc",
+    }
 }
 
 const fn surveying(survey: Run) -> Parcel {
@@ -83,6 +90,19 @@ impl Workshop {
     }
 }
 
+fn noticed() -> Result<String, Box<dyn std::error::Error>> {
+    let rustc = || xtask::children::program("rustc");
+    let standard = xtask::package::standard(&mut rustc(), &mut rustc())?;
+    let text = fs::read_to_string(&standard.notice)?.replace("\r\n", "\n");
+    let section = format!(
+        "\n======== the Rust standard library {} ========\n\n-------- COPYRIGHT-library.html --------\n\n{}\n",
+        standard.release,
+        text.trim_end()
+    );
+    let (before, crates) = NOTICES.split_once("\n======== lantern").ok_or("the notices name the crate")?;
+    Ok(format!("{before}{section}\n======== lantern{crates}"))
+}
+
 fn library_name() -> String {
     format!("{DLL_PREFIX}pdfium{DLL_SUFFIX}")
 }
@@ -109,7 +129,12 @@ fn the_notices_of_the_package_hold_the_library_licence_and_the_crates_built_for_
     let shop = Workshop::new()?;
     let (root, library) = (shop.root(), shop.library());
     let site = Site { root: &root, library: Some(&library) };
-    assert_eq!(written(&parcel(VERSION), &site, &library), Ok(NOTICES.to_owned()));
+    assert_eq!(written(&parcel(VERSION), &site, &library), Ok(noticed()?));
+    assert!(noticed()?.contains("Copyright notices for The Rust Standard Library"));
+    let absent = Parcel { compiler: "no-such-program-for-the-gate", ..parcel(VERSION) };
+    let why = failure(std::process::Command::new(absent.compiler).status());
+    let unnoticed = "the notice of the Rust standard library, which every program holds, could not be found";
+    assert_eq!(written(&absent, &site, &library), Err(vec![format!("{unnoticed}: rustc did not start: {why}")]));
     Ok(())
 }
 
@@ -123,7 +148,7 @@ fn the_pdf_licences_are_taken_beside_the_library_before_one_folder_above_and_now
     let unlisted = failure(fs::read_dir(library.with_file_name("licenses")));
     assert_eq!(written(&parcel(VERSION), &site, &library), Err(vec![format!("{NO_PDF_LICENCE} ({unlisted})")]));
     put(&library.with_file_name("licenses"), "only.txt", "only terms\n")?;
-    let nearer = NOTICES
+    let nearer = noticed()?
         .replace("pdf terms", "nearer terms")
         .replace("\n-------- freetype.txt --------\n\nfreetype terms\n", "\n-------- only.txt --------\n\nonly terms\n")
         .replace("\n-------- zlib.txt --------\n\nzlib terms\n", "");
@@ -205,7 +230,7 @@ fn the_step_puts_library_and_notices_beside_the_programs_and_fails_only_for_prog
     let lacks: Vec<&str> = lacks.iter().map(String::as_str).collect();
     assert_eq!(heard(|say| packed(&parcel(VERSION), &site, say)), fail(&lacks));
     assert_eq!(fs::read(folder(&root).join("bin").join(library_name()))?, fs::read(&library)?);
-    assert_eq!(fs::read_to_string(folder(&root).join("NOTICES.txt"))?, NOTICES);
+    assert_eq!(fs::read_to_string(folder(&root).join("NOTICES.txt"))?, noticed()?);
     installed(&root)?;
     assert_eq!(heard(|say| packed(&parcel(VERSION), &site, say)), pass(&[]));
     Ok(())

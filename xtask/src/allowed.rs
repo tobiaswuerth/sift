@@ -1,6 +1,7 @@
 pub struct Allowed {
     pub place: &'static str,
     pub kind: &'static str,
+    pub hash: &'static str,
     pub reason: &'static str,
 }
 
@@ -8,74 +9,87 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/engine.rs Engine::drop",
         kind: "ok",
+        hash: "eded30f76a46edac7c708f8c7562cdf6",
         reason: "a drop cannot pass an error on: Engine::close ends the pool and passes its error on, and a drop \
                  without close still asks the threads to end",
     },
     Allowed {
         place: "crates/sched/src/pool.rs alongside",
         kind: "join",
+        hash: "996d49b2e060456d5dbbdcb339a286e4",
         reason: "a scope joins its threads in any case, and each job carries a deadline of its own",
     },
     Allowed {
         place: "crates/engine/src/door.rs found",
         kind: "ok",
+        hash: "89d75633460e1fef6c28aa48baedac0a",
         reason: "a door file that cannot be read or understood is no door: the caller starts an engine, whose own \
                  door replaces it",
     },
     Allowed {
         place: "crates/serve/src/host.rs Host::drop",
         kind: "ok",
+        hash: "cf3e43c10e09078b038ffca5931a5597",
         reason: "a drop cannot pass an error on: close withdraws the door, ends the listener and passes their errors \
                  on, and a door left behind is found stale by the next caller",
     },
     Allowed {
         place: "crates/serve/src/host.rs named_guard",
         kind: "Err(_)",
+        hash: "7c6f8dd5f9e08323f85a3ed69c30ced0",
         reason: "why the tokens cannot be read names the home's path, which a network caller must not learn: the \
                  caller hears only that tokens cannot be checked, and status tells the operator the cause",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs serve",
         kind: "ok",
+        hash: "f7878b523fca6fb81c8953718f8e4994",
         reason: "a connection that breaks is its caller's loss alone: the door goes on for the others, and nobody \
                  is left to tell",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs Tcp::arrive",
         kind: "accept",
+        hash: "86ba4fda38f9f3d26acca38c4ba42cc3",
         reason: "the door waits for its next caller as long as it is open; close ends the wait",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs next_stream",
         kind: "Err(_)",
+        hash: "77b9e5fc92744cadaa37890e662a3747",
         reason: "an accept that fails, as when the machine is out of handles, is tried again after a pause: the \
                  door must outlast it",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs Listening::drain",
         kind: "ok",
+        hash: "581700ea54b3061c34ff20df247decfe",
         reason: "the drain has a deadline of its own, and connections still open when it passes are closed with \
                  the runtime",
     },
     Allowed {
         place: "crates/serve/src/mcp.rs serve",
         kind: "drop",
+        hash: "54c6be3040d05f9acca79f1848aa14cd",
         reason: "the wait for calls in flight has a deadline of its own and hands back the lock, not an error",
     },
     Allowed {
         place: "crates/cli/src/words.rs say",
         kind: "ok",
+        hash: "968d44f761a09c9436a85387ce4dc6fe",
         reason: "the last words go to standard error, and a write to it that fails has nowhere left to be told",
     },
     Allowed {
         place: "crates/store/src/spool.rs Spool::drop",
         kind: "ok",
+        hash: "badaa95a5b634c9120552a093e93e2e5",
         reason: "a drop cannot pass an error on: pour removes the file and passes its error on, and what a failed \
                  write leaves is swept when the store is opened",
     },
     Allowed {
         place: "crates/infer/src/serve.rs listen",
         kind: "incoming",
+        hash: "20a715588e4594faede1a172fdd17ab6",
         reason: "the worker accepts callers for as long as it runs; the program ends it, as the HTTP door does",
     },
 ];
@@ -83,6 +97,7 @@ pub const ALLOWED: &[Allowed] = &[
 pub const GLOBALS: &[Allowed] = &[Allowed {
     place: "crates/testkit/src/runtime.rs SHARED",
     kind: "OnceLock",
+    hash: "3c43744297c36dcfb920c6f4df18d304",
     reason: "ONNX Runtime allows one environment per process, so the tests of one process share one Runtime, \
                  opened on first use and held until the test program ends",
 }];

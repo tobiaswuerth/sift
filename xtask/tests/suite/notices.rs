@@ -3,15 +3,18 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use tempfile::tempdir;
-use xtask::notices::{Beside, NOTICES_FILE, OWN_LICENCE, Shipped, notices, shipped};
+use xtask::notices::{
+    Beside, EMPTY, NO_GRAPH, NO_MEMBER, NOTHING_SHIPPED, NOTICES_FILE, OWN_LICENCE, Shipped, UNSURVEYED, notices,
+    shipped,
+};
 
 use crate::{Tested, failure, put};
 
 const OPENING: &str = "sift is built from the crates and libraries named below. Each stands with its version, the \
                        licence it declares, and the licence texts and notices its package holds.";
-const UNTEXTED: &str = "holds no file named LICENSE, LICENCE, COPYING, NOTICE, UNLICENSE or COPYRIGHT and names none in \
-                        its manifest, so the package cannot carry its notice: find the text its licence asks for, or \
-                        replace the crate";
+const UNTEXTED: &str = "holds no file named LICENSE, LICENCE, COPYING, NOTICE, UNLICENSE or COPYRIGHT, none in a \
+                        folder LICENSES, and names none in its manifest, so the package cannot carry its notice: find \
+                        the text its licence asks for, or replace the crate";
 
 fn package(name: &str, version: &str) -> Value {
     json!({
@@ -56,12 +59,15 @@ fn graph() -> Value {
                 need("dredge 1.0.0", &[json!("dev")]),
                 need("estuary 1.0.0", &[json!("build")]),
                 need("fathom 1.0.0", &[json!("dev"), Value::Null]),
-                normal("unknown 1.0.0"),
             ]),
             node("jetty 1.0.0", &[normal("beacon 1.0.0")]),
             node("chart 1.0.0", &[normal("anchor 1.0.0"), normal("older anchor")]),
             node("anchor 1.0.0", &[normal("chart 1.0.0"), normal("harbor 1.0.0")]),
             node("tool 1.0.0", &[normal("gangway 1.0.0")]),
+            node("beacon 1.0.0", &[]),
+            node("fathom 1.0.0", &[]),
+            node("gangway 1.0.0", &[]),
+            node("older anchor", &[]),
         ]},
     })
 }
@@ -80,22 +86,54 @@ fn expected(name: &str, version: &str) -> Shipped {
 fn the_shipped_crates_are_those_built_into_the_named_programs_sorted_by_name_and_version() {
     assert_eq!(
         shipped(&graph(), &["harbor"]),
-        [
+        Ok(vec![
             expected("anchor", "0.9.0"),
             expected("anchor", "1.0.0"),
             expected("beacon", "1.0.0"),
             expected("chart", "1.0.0"),
             expected("fathom", "1.0.0"),
-        ]
+        ])
     );
+    let both = vec![expected("beacon", "1.0.0"), expected("gangway", "1.0.0")];
+    assert_eq!(shipped(&graph(), &["tool", "jetty"]), Ok(both));
 }
 
 #[test]
-fn each_named_program_adds_what_it_needs_and_an_unnamed_or_foreign_name_adds_nothing() {
-    assert_eq!(shipped(&graph(), &["tool", "jetty"]), [expected("beacon", "1.0.0"), expected("gangway", "1.0.0")]);
-    assert_eq!(shipped(&graph(), &["chart"]), Vec::<Shipped>::new());
-    assert_eq!(shipped(&graph(), &[]), Vec::<Shipped>::new());
-    assert_eq!(shipped(&json!({}), &["harbor"]), Vec::<Shipped>::new());
+fn a_name_that_is_no_member_a_parcel_that_ships_nothing_and_a_survey_without_a_graph_are_faults() {
+    let foreign = vec![format!("chart {NO_MEMBER}")];
+    assert_eq!(shipped(&graph(), &["chart"]), Err(foreign));
+    let misspelt = vec![format!("harbour {NO_MEMBER}"), format!("sift-gone {NO_MEMBER}")];
+    assert_eq!(shipped(&graph(), &["harbour", "tool", "sift-gone"]), Err(misspelt));
+    assert_eq!(shipped(&graph(), &[]), Err(vec![NOTHING_SHIPPED.to_owned()]));
+    let graphless = vec![NO_GRAPH.to_owned(), format!("harbor {NO_MEMBER}")];
+    assert_eq!(shipped(&json!({}), &["harbor"]), Err(graphless));
+    let mut unresolved = graph();
+    if let Some(resolve) = unresolved.get_mut("resolve") {
+        *resolve = Value::Null;
+    }
+    let lost = vec![NO_GRAPH.to_owned(), format!("harbor 1.0.0 {UNSURVEYED}")];
+    assert_eq!(shipped(&unresolved, &["harbor"]), Err(lost));
+    let alone = json!({
+        "packages": [package("harbor", "1.0.0")],
+        "workspace_members": ["harbor 1.0.0"],
+        "resolve": { "nodes": [node("harbor 1.0.0", &[])] },
+    });
+    assert_eq!(shipped(&alone, &["harbor"]), Err(vec![NOTHING_SHIPPED.to_owned()]));
+}
+
+#[test]
+fn a_crate_the_survey_reaches_and_does_not_describe_is_a_fault_named_once() {
+    let holed = json!({
+        "packages": [package("harbor", "1.0.0"), package("beacon", "1.0.0"), package("chart", "1.0.0")],
+        "workspace_members": ["harbor 1.0.0"],
+        "resolve": { "nodes": [
+            node("harbor 1.0.0", &[normal("beacon 1.0.0"), normal("chart 1.0.0"), normal("unknown 1.0.0")]),
+            node("unknown 1.0.0", &[]),
+            node("chart 1.0.0", &[]),
+        ]},
+    });
+    let lost = vec![format!("beacon 1.0.0 {UNSURVEYED}"), format!("unknown 1.0.0 {UNSURVEYED}")];
+    assert_eq!(shipped(&holed, &["harbor"]), Err(lost));
 }
 
 fn section(title: &str, files: &[&str]) -> String {
@@ -128,16 +166,26 @@ fn the_notices_hold_sift_then_the_libraries_beside_it_then_each_crate_with_its_l
     }
     put(root, "lantern/README.md", "not a licence")?;
     put(root, "lantern/about-LICENSE", "not a licence")?;
-    put(root, "lantern/LICENSES/inner", "not a file at the top")?;
+    put(root, "lantern/vendored/engine/LICENSE", "terms of the code built in\n")?;
+    put(root, "lantern/vendored/engine/third/notice.txt", "a notice two folders down\n")?;
+    put(root, "lantern/vendored/engine/README", "not a licence")?;
+    put(root, "lantern/licenses/MIT.txt", "a text kept by its name\n")?;
+    put(root, "lantern/src/licensed/mod.rs", "not a licence")?;
     put(root, "pdf/licenses/zlib.txt", "zlib terms\n")?;
     let texts = [root.join("pdf/LICENSE"), root.join("pdf/licenses/zlib.txt")];
     let beside = [Beside { name: "PDFium", version: "chromium/1", texts: &texts }];
     let written = notices(&root.join("own/LICENSE"), &[unfiled(&root.join("lantern"), "MIT OR Zlib")], &beside);
-    let crated: Vec<String> = ["COPYING", "Copyright", "Licence.txt", "NOTICE", "license-mit", "unlicense"]
+    let top: Vec<String> = ["COPYING", "Copyright", "Licence.txt", "NOTICE", "license-mit"]
         .iter()
         .map(|name| file(name, &format!("text of {name}")))
         .collect();
-    let crated: Vec<&str> = crated.iter().map(String::as_str).collect();
+    let nested = [
+        file("licenses/MIT.txt", "a text kept by its name"),
+        file("unlicense", "text of unlicense"),
+        file("vendored/engine/LICENSE", "terms of the code built in"),
+        file("vendored/engine/third/notice.txt", "a notice two folders down"),
+    ];
+    let crated: Vec<&str> = top.iter().chain(&nested).map(String::as_str).collect();
     let whole = [
         format!("{OPENING}\n"),
         section("sift", &[&file("LICENSE", "sift terms\nsecond line")]),
@@ -192,9 +240,9 @@ fn a_licence_file_that_the_manifest_names_is_quoted_and_a_crate_that_declares_no
             },
         ],
         "workspace_members": ["harbor"],
-        "resolve": { "nodes": [node("harbor", &[normal("lantern")])] },
+        "resolve": { "nodes": [node("harbor", &[normal("lantern")]), node("lantern", &[])] },
     });
-    let found = shipped(&metadata, &["harbor"]);
+    let found = shipped(&metadata, &["harbor"]).map_err(|faults| faults.join("; "))?;
     let stated = Some(root.join("lantern").join("TERMS.md"));
     assert_eq!(found.iter().map(|one| one.stated.clone()).collect::<Vec<_>>(), [stated]);
     let whole = [
@@ -216,5 +264,31 @@ fn a_library_without_any_text_is_a_fault_at_the_place_of_sifts_own_licence() -> 
     let beside = [Beside { name: "PDFium", version: "chromium/1", texts: &[] }];
     let fault = format!("PDFium chromium/1 in {}: {UNTEXTED}", own.display());
     assert_eq!(notices(&own, &[], &beside), Err(vec![fault]));
+    Ok(())
+}
+
+#[test]
+fn a_licence_file_without_text_is_a_fault_and_one_the_manifest_names_outside_the_crate_is_quoted_by_its_name() -> Tested
+{
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, "own/LICENSE", "sift terms\n")?;
+    put(root, "shared/TERMS", "terms kept above the crate\n")?;
+    put(root, "lantern/src/lib.rs", "")?;
+    let outside = Shipped { stated: Some(root.join("shared/TERMS")), ..unfiled(&root.join("lantern"), "MIT") };
+    let whole = [
+        format!("{OPENING}\n"),
+        section("sift", &[&file("LICENSE", "sift terms")]),
+        section("lantern 2.1.0 (MIT)", &[&file("TERMS", "terms kept above the crate")]),
+    ]
+    .concat();
+    assert_eq!(notices(&root.join("own/LICENSE"), std::slice::from_ref(&outside), &[]), Ok(whole));
+    put(root, "lantern/vendored/LICENSE", " \r\n\t\n")?;
+    let blank = format!("lantern 2.1.0 (MIT) in {}: vendored/LICENSE {EMPTY}", root.join("lantern").display());
+    assert_eq!(notices(&root.join("own/LICENSE"), std::slice::from_ref(&outside), &[]), Err(vec![blank]));
+    put(root, "own/LICENSE", "")?;
+    put(root, "lantern/vendored/LICENSE", "terms\n")?;
+    let own = format!("sift in {}: LICENSE {EMPTY}", root.join("own/LICENSE").display());
+    assert_eq!(notices(&root.join("own/LICENSE"), &[outside], &[]), Err(vec![own]));
     Ok(())
 }

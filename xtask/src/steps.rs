@@ -7,7 +7,7 @@ use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, command, guar
 use crate::proof::Tool;
 use crate::turns::{self, Clock, Wall};
 use crate::unrun::{MEASURED, explain};
-use crate::{coverage, excused, private, proof, ratchet, seal, staged, structure, tools};
+use crate::{coverage, excused, layout, private, proof, ratchet, seal, staged, structure, tools};
 
 #[derive(Clone, Copy)]
 pub enum Told {
@@ -17,6 +17,8 @@ pub enum Told {
     Private,
     Staged,
     Ratchet,
+    Layout,
+    StagedLayout,
 }
 
 impl Told {
@@ -38,6 +40,8 @@ impl Told {
             Self::Private => private::faults(root),
             Self::Staged => staged::faults(root),
             Self::Ratchet => ratchet::faults(root, ratchet::RATCHET),
+            Self::Layout => layout::faults(root),
+            Self::StagedLayout => layout::staged_faults(root),
         }
     }
 }
@@ -140,6 +144,7 @@ pub const PARCEL: Parcel = Parcel {
     folder: PACKAGE_FOLDER,
     programs: &["sift", "sift-model", "sift-convert"],
     crates: &["sift-cli", "sift-infer", "sift-convert"],
+    compiler: "rustc",
 };
 const PACKAGED: &[&str] = &["nextest", "run", "--package", "sift-cli", "--locked", "smoke"];
 
@@ -174,6 +179,7 @@ pub const STEPS: &[Step] = &[
         check: Check::Command(Run::plain("cargo", &["clippy", "--workspace", "--all-targets", "--locked"])),
     },
     Step { name: "structure", check: Check::Told(Told::Structure) },
+    Step { name: "layout", check: Check::Told(Told::Layout) },
     ADVISORIES_STEP,
     DEPENDENCIES_STEP,
     VET_STEP,
@@ -223,6 +229,7 @@ pub const BAR: &[Step] = &[
     HISTORY_STEP,
     PRIVATE_STEP,
     STAGED_STEP,
+    Step { name: "staged-layout", check: Check::Told(Told::StagedLayout) },
     STAGED_SECRETS_STEP,
 ];
 

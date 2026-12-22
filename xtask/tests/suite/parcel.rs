@@ -1,7 +1,7 @@
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::process::Command;
 
-use xtask::package::{host, library_file};
+use xtask::package::{Standard, host, library_file, standard};
 use xtask::processes::Run;
 use xtask::steps::{Check, PARCEL, STEPS, Step};
 
@@ -70,6 +70,23 @@ fn scripted(script: &str) -> Command {
 fn the_host_is_read_from_the_line_of_the_compiler_that_names_it() {
     let mut said = scripted("echo 'rustc 1.0.0'; echo 'host: x86_64-test'; echo 'release: 1.0.0'");
     assert_eq!(host(&mut said).map_err(|error| error.to_string()), Ok("x86_64-test".to_owned()));
+}
+
+#[test]
+fn the_standard_library_is_named_by_the_compilers_release_and_its_notice_lies_in_the_toolchain() -> Tested {
+    let mut version = scripted("echo 'rustc 1.2.3'; echo 'host: x86_64-test'; echo 'release: 1.2.3'");
+    let mut sysroot = scripted("echo '/fictional/toolchain'");
+    let found = standard(&mut version, &mut sysroot).map_err(|error| error.to_string());
+    let notice = std::path::Path::new("/fictional/toolchain").join("share/doc/rust/COPYRIGHT-library.html");
+    assert_eq!(found, Ok(Standard { release: "1.2.3".to_owned(), notice }));
+    let silent = standard(&mut scripted("echo 'host: x86_64-test'"), &mut scripted("echo '/fictional/toolchain'"));
+    assert_eq!(silent.map_err(|error| error.to_string()), Err("rustc -vV names no release".to_owned()));
+    let lost = standard(&mut scripted("echo 'release: 1.2.3'"), &mut scripted("echo 'no sysroot' >&2; return 1"));
+    assert_eq!(lost.map_err(|error| error.to_string()), Err("rustc failed: no sysroot".to_owned()));
+    let rustc = || xtask::children::program("rustc");
+    let real = standard(&mut rustc(), &mut rustc())?;
+    assert!(std::fs::read_to_string(&real.notice)?.contains("Copyright notices for The Rust Standard Library"));
+    Ok(())
 }
 
 #[test]

@@ -71,9 +71,9 @@ fn a_wait_without_a_deadline_and_an_error_turned_into_nothing_are_named_unless_l
     ];
     assert_eq!(hazards::faults(&trees.parsed, &[]), all);
     let allowed = [
-        Allowed { place: "crates/one/src/a.rs waits", kind: "join", reason: "a fictional teardown" },
-        Allowed { place: "crates/one/src/a.rs swallows", kind: "ok", reason: "a fictional optional value" },
-        Allowed { place: "crates/one/src/a.rs elsewhere", kind: "recv", reason: "another function" },
+        Allowed { place: "crates/one/src/a.rs waits", kind: "join", hash: "", reason: "a fictional teardown" },
+        Allowed { place: "crates/one/src/a.rs swallows", kind: "ok", hash: "", reason: "a fictional optional value" },
+        Allowed { place: "crates/one/src/a.rs elsewhere", kind: "recv", hash: "", reason: "another function" },
     ];
     let mut kept: Vec<String> =
         all.iter().filter(|fault| !fault.contains(": join:") && !fault.contains(": ok:")).cloned().collect();
@@ -88,7 +88,8 @@ fn an_error_dropped_in_a_drop_is_told_to_pass_through_a_close() {
     let sources = [source("crates/one/src/a.rs", code)];
     let trees = xtask::syntax::parse(&sources);
     assert_eq!(hazards::faults(&trees.parsed, &[]), [format!("crates/one/src/a.rs:4: Held::drop: ok: {TEARDOWN}")]);
-    let listed = [Allowed { place: "crates/one/src/a.rs Held::drop", kind: "ok", reason: "a fictional teardown" }];
+    let listed =
+        [Allowed { place: "crates/one/src/a.rs Held::drop", kind: "ok", hash: "", reason: "a fictional teardown" }];
     assert_eq!(hazards::faults(&trees.parsed, &listed), Vec::<String>::new());
 }
 

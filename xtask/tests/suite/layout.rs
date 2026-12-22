@@ -1,0 +1,110 @@
+use std::collections::BTreeMap;
+
+use tempfile::tempdir;
+use xtask::files::git;
+use xtask::layout::{STRAY, TOP, UNLINKED, faults, staged_faults, strays, unlinked};
+use xtask::steps::{BAR, Check, STEPS, Step, Told};
+
+use crate::{Tested, fail, failure, heard, put, real_root, repository};
+
+fn paths(listed: &[&str]) -> Vec<String> {
+    listed.iter().map(|path| (*path).to_owned()).collect()
+}
+
+fn stage(root: &std::path::Path, paths: &[&str]) -> std::io::Result<()> {
+    let status = crate::git(root).arg("add").args(paths).status()?;
+    if status.success() { Ok(()) } else { Err(std::io::Error::other("git add failed")) }
+}
+
+fn texts(held: &[(&str, &str)]) -> BTreeMap<String, String> {
+    held.iter().map(|(path, text)| ((*path).to_owned(), (*text).to_owned())).collect()
+}
+
+#[test]
+fn a_new_top_folder_or_file_is_named_once_and_the_listed_ones_pass() {
+    let tree = paths(&["Cargo.toml", "crates/one/src/lib.rs", "notes/first.txt", "notes/second.txt", "scratch.md"]);
+    let wanted = [format!("notes {STRAY}"), format!("scratch.md {STRAY}")];
+    assert_eq!(strays(&tree, TOP), wanted);
+    assert_eq!(strays(&paths(&["Cargo.toml", "docs/README.md", "xtask/src/lib.rs"]), TOP), Vec::<String>::new());
+}
+
+#[test]
+fn a_file_in_docs_must_be_linked_from_an_entrance_or_from_a_linked_document() {
+    let tree = paths(&[
+        "README.md",
+        "docs/README.md",
+        "docs/first.md",
+        "docs/deep/second.md",
+        "docs/picture.png",
+        "docs/note.md",
+        "docs/deep/lost.txt",
+        "crates/one/README.md",
+    ]);
+    let held = texts(&[
+        ("README.md", "See [the concept](docs/README.md) and [the web](https://example.org/docs/note.md)."),
+        ("docs/README.md", "Read [first](first.md#part \"a title\") and [mail](mailto:someone@example.org)."),
+        ("docs/first.md", "Then [second](./deep/second.md) and [back](README.md) and [nothing]()."),
+        ("docs/deep/second.md", "A ![picture](../picture.png) and [up](../../README.md)."),
+        ("docs/note.md", "Links [first](first.md), yet nothing links here."),
+    ]);
+    let wanted = [format!("docs/note.md {UNLINKED}"), format!("docs/deep/lost.txt {UNLINKED}")];
+    assert_eq!(unlinked(&tree, &held), wanted);
+}
+
+#[test]
+fn the_agents_file_is_an_entrance_too_and_a_tree_without_docs_has_nothing_unlinked() {
+    let tree = paths(&["AGENTS.md", "docs/store.md"]);
+    assert_eq!(unlinked(&tree, &texts(&[("AGENTS.md", "[the store](docs/store.md)")])), Vec::<String>::new());
+    assert_eq!(unlinked(&paths(&["Cargo.toml"]), &BTreeMap::new()), Vec::<String>::new());
+}
+
+#[test]
+fn the_bar_reads_what_is_staged_and_the_gate_the_tree_and_the_repository_as_it_is_passes() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let unlisted = failure(git(root, &["ls-files", "-z", "--cached"]));
+    let outside = format!("git cannot list the files of the repository: {unlisted}");
+    assert_eq!(staged_faults(root), std::slice::from_ref(&outside));
+    let step = Step { name: "layout", check: Check::Told(Told::StagedLayout) };
+    assert_eq!(heard(|say| step.passed(root, say)), fail(&[outside.as_str()]));
+    repository(root)?;
+    put(root, "README.md", "[the concept](docs/README.md)\n")?;
+    put(root, "docs/README.md", "The concept.\n")?;
+    put(root, "docs/unstaged.md", "Not staged.\n")?;
+    put(root, "scratch/unstaged.txt", "Not staged.\n")?;
+    put(root, ".gitignore", "ignored/\n")?;
+    put(root, "ignored/built.txt", "Ignored, so no part of the tree.\n")?;
+    stage(root, &["README.md", "docs/README.md", ".gitignore"])?;
+    assert_eq!(staged_faults(root), Vec::<String>::new());
+    let whole = [format!("scratch {STRAY}"), format!("docs/unstaged.md {UNLINKED}")];
+    assert_eq!(faults(root), whole);
+    let tree = Step { name: "layout", check: Check::Told(Told::Layout) };
+    assert_eq!(heard(|say| tree.passed(root, say)).said, whole);
+    stage(root, &["docs/unstaged.md", "scratch/unstaged.txt"])?;
+    assert_eq!(staged_faults(root), whole);
+    assert_eq!(faults(real_root()), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn the_gate_checks_the_layout_of_the_tree_and_the_bar_that_of_what_is_staged() {
+    let told = |steps: &[Step], name: &str| {
+        steps.iter().find(|step| step.name == name).map(|step| match &step.check {
+            Check::Told(Told::Layout) => "tree",
+            Check::Told(Told::StagedLayout) => "staged",
+            Check::Told(_)
+            | Check::Command(_)
+            | Check::Dependencies(_)
+            | Check::Advisories(_)
+            | Check::Tests(_)
+            | Check::Linux(_)
+            | Check::Mutants(_)
+            | Check::Attack(_)
+            | Check::Package(_) => "other",
+        })
+    };
+    assert_eq!(told(STEPS, "layout"), Some("tree"));
+    assert_eq!(told(BAR, "staged-layout"), Some("staged"));
+    assert_eq!(told(BAR, "layout"), None);
+    assert_eq!(told(STEPS, "staged-layout"), None);
+}
