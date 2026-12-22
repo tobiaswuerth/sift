@@ -175,6 +175,36 @@ fn an_alias_bomb_is_refused_within_the_budget() {
 }
 
 #[test]
+fn what_stands_under_an_empty_key_or_inside_a_key_gives_no_fields() {
+    let text = concat!(
+        "---\n",
+        "\"\":\n  inner: lost\n  deeper:\n    - also lost\n",
+        "? {complex: key}\n: under a key that is no text\n",
+        "? [a, b]\n: {nested: lost too}\n",
+        "kept: yes\n",
+        "---\n"
+    );
+    assert_eq!(read(text), Ok(pairs(&[("kept", "yes")])));
+}
+
+#[test]
+fn text_without_anchors_spends_none_of_the_budget_for_them() {
+    let empties = vec!["\"\""; 5_000].join(", ");
+    let text = format!("---\nmany: [{empties}]\nnested:\n  more: [{empties}]\nkept: yes\n---\n");
+    assert_eq!(read(&text), Ok(pairs(&[("kept", "yes")])));
+}
+
+#[test]
+fn anchored_nodes_are_read_up_to_exactly_the_budget() {
+    let anchored = |count: usize| {
+        let empties = vec!["\"\""; count].join(", ");
+        format!("---\nheld: &held [{empties}]\nkept: yes\n---\n")
+    };
+    assert_eq!(read(&anchored(4_095)), Ok(pairs(&[("kept", "yes")])));
+    assert_eq!(read(&anchored(4_096)), Err(Unreadable::Anchors));
+}
+
+#[test]
 fn a_self_referencing_anchor_is_refused() {
     let text = "---\na: &x {b: *x}\n---\n";
     assert_eq!(front(text), Vec::new());
