@@ -3,6 +3,7 @@ mod attacks;
 mod breaking;
 mod budget;
 mod claims;
+mod clustering;
 mod converting;
 mod empty_segments;
 mod failure_count;

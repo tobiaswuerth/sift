@@ -213,7 +213,7 @@ fn a_damaged_vector_file_leaves_meaning_out_and_the_answer_says_it_is_in_part() 
     let words = kit.search("ferry", 100_000)?;
     let names = kit.collection.snapshot().manifest().names();
     let vectors = names.iter().find(|name| name.contains(".vec-")).ok_or("a vector file")?;
-    kit.files.faults.damage(&std::path::Path::new("store").join(vectors), 12);
+    kit.files.faults.damage(&std::path::Path::new("store").join(vectors), 16);
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
     assert!(places(&words).iter().all(|place| places(&answer).contains(place)), "{:?}", places(&answer));
     assert_eq!(answer.partial, Some(format!("kit {LACKING}; meaning covers 80% of passages")));

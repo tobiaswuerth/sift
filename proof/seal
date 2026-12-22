@@ -1,7 +1,7 @@
 beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
 61b60356c55908d7f9d08d44481b7351 .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
-5ba519eded5a6e47f349471936d5c5fe AGENTS.md
+9b3c6ea471966b6e4488bc0debbfcd95 AGENTS.md
 c4ca704487cfec07d9f727e1c16b3b17 Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 674ca6a1d5d8fd7813d4f97671f0a85c deny.toml
@@ -62,7 +62,7 @@ c533b887850d915e7a7ea1300708fa25 xtask/src/structure.rs
 e019646f60955cb662fb84022ac1738f xtask/src/syntax.rs
 d1cc36e7ffdb3746bdd17dc7b1a1538b xtask/src/tools.rs
 b725ffb857b3ed3bf85a6345eedb4929 xtask/src/trials.rs
-954cd1977850d126b5764a1c7d9e24f5 xtask/src/unbounded.rs
+14b05ae83ee34eefa1fcbd9359b1edb5 xtask/src/unbounded.rs
 9a9d8b9c23fd05b90591e56392421a45 xtask/src/unrun.rs
 22e2a7d472ca70b3546cf12eb1d6c0c8 xtask/tests/suite/api.rs
 b66de1dd2a3cd5702c479792aa0c5bbf xtask/tests/suite/approved.rs

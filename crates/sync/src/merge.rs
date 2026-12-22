@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use sift_core::rows::RowSet;
+use sift_index::clustered::clusterable;
 use sift_index::collection::Collection;
 use sift_index::merge::{Merged, Target, join, merged};
 use sift_index::scan::covered;
@@ -129,7 +130,8 @@ fn scattered(part: &Part, limits: Limits) -> Option<Fold> {
         Some(Fold::Join { segment: part.opened.id, files: chosen.iter().map(|vectors| vectors.id()).collect() })
     };
     if kind(part) == Some(true) {
-        return if files.len() > 1 { join(&files) } else { None };
+        let plain = files.iter().any(|vectors| vectors.clustering().clusters == 0 && clusterable(vectors.rows()));
+        return if files.len() > 1 || plain { join(&files) } else { None };
     }
     let newest = files.get(files.len().checked_sub(limits.fan)?..)?;
     let tier = |vectors: &&Arc<Vectors>| vectors.rows().bit_width() / TIER_BITS;
@@ -145,29 +147,38 @@ fn kind(part: &Part) -> Option<bool> {
 }
 
 pub(crate) fn room(collection: &Collection, snapshot: &Snapshot, fold: &Fold) -> Result<Option<Shortfall>, Failure> {
-    let rewritten = rewritten(snapshot, fold);
-    let needed = rewritten.saturating_add(rewritten / MARGIN_DIVISOR);
+    let Rewritten { files, vectors } = rewritten(snapshot, fold);
+    let needed = files.saturating_add(vectors).saturating_add(files / MARGIN_DIVISOR);
     let free = collection.working().files.free(collection.folder())?;
     Ok((free <= needed).then_some(Shortfall { free, needed }))
 }
 
-fn rewritten(snapshot: &Snapshot, fold: &Fold) -> u64 {
+#[derive(Default)]
+struct Rewritten {
+    files: u64,
+    vectors: u64,
+}
+
+fn vectors(segment: &Segment, chosen: Option<&[u64]>) -> u64 {
+    let parts = segment.parts.iter().filter(|part| chosen.is_none_or(|files| files.contains(&part.id)));
+    parts.map(|part| part.imprint.length).fold(0_u64, u64::saturating_add)
+}
+
+fn rewritten(snapshot: &Snapshot, fold: &Fold) -> Rewritten {
     let segments = &snapshot.manifest().segments;
-    let lengths = |segment: &Segment| {
-        let vectors = segment.parts.iter().map(|part| part.imprint.length).fold(0_u64, u64::saturating_add);
-        segment.text.length.saturating_add(segment.lex.length).saturating_add(vectors)
-    };
     match fold {
         Fold::Merge(ids) => {
-            segments.iter().filter(|segment| ids.contains(&segment.id)).map(lengths).fold(0_u64, u64::saturating_add)
+            segments.iter().filter(|segment| ids.contains(&segment.id)).fold(Rewritten::default(), |sum, segment| {
+                let carried = vectors(segment, None);
+                let whole = segment.text.length.saturating_add(segment.lex.length).saturating_add(carried);
+                Rewritten { files: sum.files.saturating_add(whole), vectors: sum.vectors.saturating_add(carried) }
+            })
         }
-        Fold::Join { segment, files } => segments
-            .iter()
-            .filter(|held| held.id == *segment)
-            .flat_map(|held| held.parts.iter())
-            .filter(|part| files.contains(&part.id))
-            .map(|part| part.imprint.length)
-            .fold(0_u64, u64::saturating_add),
+        Fold::Join { segment, files } => {
+            let joined = segments.iter().filter(|held| held.id == *segment).map(|held| vectors(held, Some(files)));
+            let carried = joined.fold(0_u64, u64::saturating_add);
+            Rewritten { files: carried, vectors: carried }
+        }
     }
 }
 

@@ -576,6 +576,8 @@ what a search needs when each cluster is read exactly and every cluster's centre
 | | **600,000** | **47** | **.7157** | **.988** | **.953** |
 | The same, and the word search's 50 best scored by their vectors | 150,000 | 14 | .7185 | .974 | .919 |
 | | 600,000 | 47 | .7182 | .992 | .955 |
+| Rows filed by descending the tree, not in the nearest of all clusters | 600,000 | 47 | .7123 | .976 | .934 |
+| The same, and the word search's 50 best scored by their vectors | 600,000 | 47 | .7181 | .985 | .937 |
 | Filter of 1%, clusters of 35 rows, 64-byte entries, until 8,000 passing rows were seen | 153,000 | 14 | .7523 | .975 | .935 |
 | until 16,000 | **352,000** | **29** | **.7563** | **.989** | **.969** |
 | until 16,000, and the word search's 50 best scored by their vectors | 352,000 | 29 | .7582 | .994 | .972 |
@@ -591,6 +593,11 @@ what a search needs when each cluster is read exactly and every cluster's centre
   from .953 to .925 and nDCG from .7157 to .7111 at 600,000 entries; with the word search's best scored by
   vector, nDCG stays .7182. A coarse level that reaches twice or four times the budget gives the same: the
   estimate of a centre is the limit, not the reach.
+- **Filing.** In every other row a vector lies in the nearest of all its segment's clusters, which costs rows
+  times clusters comparisons to build. Filed by descending the tree, which a CPU affords and the engine builds
+  first, two points of recall@200 are lost. The engine's own build and probe, on 150,000 of these vectors in one
+  file with 200 queries of one set: recall@10 .995 and recall@200 .968 against the codes ranked whole, reading a
+  twentieth of the entries.
 - Sign bits compared with the query's own bits rank too poorly inside a cluster. The difference from the centre
   with its correction terms ranks nearly as the codes do [2405.12497]; a random rotation added nothing.
 - Half the bits give the same nDCG and cost recall@200 unless twice as many are rescored; a quarter loses .003

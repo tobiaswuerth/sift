@@ -13,6 +13,31 @@ crate::best::Wanted.list field List
 crate::best::Wanted.rarity field f64
 crate::best::best fn best (wanted : & [Wanted] , barred : & RowSet , most : usize , late : & mut dyn FnMut () -> bool) -> Best
 crate::best::best_read fn best_read (seeking : & Seeking < '_ > , wanted : & [Wanted] , barred : & RowSet , most : usize , late : & mut dyn FnMut () -> bool ,) -> Result < Best , Failure >
+crate::cluster mod
+crate::cluster::Clusters struct
+crate::cluster::Clusters.centres field Vec < u8 >
+crate::cluster::Clusters.members field Vec < u8 >
+crate::cluster::Clusters.signs field Vec < u8 >
+crate::cluster::Clusters.sizes field Vec < u32 >
+crate::cluster::Coarse struct
+crate::cluster::Coarse::cell fn cell (& self , code : & [u8]) -> u32
+crate::cluster::Coarse::cells const fn cells (& self) -> u32
+crate::cluster::Coarse::grown fn grown (sample : & [Coded < '_ >] , width : usize , most : usize) -> Self
+crate::cluster::Coded struct < 'a >
+crate::cluster::Coded.code field & 'a [u8]
+crate::cluster::Coded.row field u32
+crate::cluster::LEAF_ROWS const usize
+crate::cluster::Widths struct
+crate::cluster::Widths.short field usize
+crate::cluster::Widths.width field usize
+crate::cluster::dot fn dot (one : & [u8] , other : & [u8]) -> i32
+crate::cluster::grouped fn grouped (all : Vec < Coded < '_ > > , widths : Widths) -> Clusters
+crate::cluster::nearest fn nearest (code : & [u8] , centres : & [u8] , width : usize) -> usize
+crate::cluster::rowed fn rowed (codes : & [u8] , width : usize) -> Vec < Coded < '_ > >
+crate::clustered mod
+crate::clustered::CLUSTERED_FROM const u32
+crate::clustered::clusterable const fn clusterable (rows : u32) -> bool
+crate::clustered::short fn short (span : Extent) -> u32
 crate::collection mod
 crate::collection::Collection struct
 crate::collection::Collection::bulk fn bulk (& self) -> Io < '_ >
@@ -30,6 +55,7 @@ crate::collection::Filing::discard fn discard (& self , names : & [String]) -> R
 crate::collection::Filing::draft fn draft (& self , name : & str) -> Result < Box < dyn Draft > , Failure >
 crate::collection::Filing::place fn place (& self , name : & str , packed : & Packed) -> Result < Imprint , Failure >
 crate::collection::Filing::promote fn promote (& self , name : & str) -> Result < () , Failure >
+crate::collection::Filing::scrap fn scrap (& self , name : & str) -> Result < () , Failure >
 crate::collection::Filing::spools fn spools < const N : usize > (& self , name : & str , tags : [& str ; N]) -> [Spool < 'a > ; N]
 crate::collection::Filing::sweep fn sweep (& self) -> Result < () , Failure >
 crate::collection::MOST_LOSSES const u32
@@ -108,6 +134,18 @@ crate::merge::Target.segment field u64
 crate::merge::Target.vectors field u64
 crate::merge::join fn join (collection : & Collection , part : & Part , name : & str , span : Extent) -> Result < Imprint , Failure >
 crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target) -> Result < Merged , Failure >
+crate::probe mod
+crate::probe::nearest fn nearest (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , late : & mut dyn FnMut () -> bool ,) -> Result < Nearest , Failure >
+crate::residue mod
+crate::residue::Aim struct
+crate::residue::Aim::along fn along (& self , signs : & [u8]) -> f32
+crate::residue::Aim::centre fn centre (& self , centre : & [u8]) -> f32
+crate::residue::Aim::new fn new (query : & [f32] , short : usize) -> Self
+crate::residue::Residue struct
+crate::residue::Residue.own field f32
+crate::residue::Residue.scale field f32
+crate::residue::Residue.signs field Vec < u8 >
+crate::residue::residue fn residue (code : & [u8] , centre : & [u8] , short : usize) -> Residue
 crate::rows mod
 crate::rows::Keyed struct
 crate::rows::Keyed.key field [u8 ; 16]
@@ -147,7 +185,8 @@ crate::scan::Sought.barred field & 'a RowSet
 crate::scan::Sought.keep field usize
 crate::scan::Sought.query field & 'a [f32]
 crate::scan::covered fn covered (parts : & [std :: sync :: Arc < Vectors >]) -> u32
-crate::scan::nearest fn nearest (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , late : & mut dyn FnMut () -> bool ,) -> Result < Nearest , Failure >
+crate::scan::probes fn probes (keep : usize) -> usize
+crate::scan::scanned fn scanned (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , late : & mut dyn FnMut () -> bool ,) -> Result < Nearest , Failure >
 crate::segment mod
 crate::segment::Cut struct
 crate::segment::Cut.key field [u8 ; 16]
@@ -204,6 +243,20 @@ crate::sorted::Sorted::at fn at (& self , io : Io < '_ > , places : Range < u32 
 crate::sorted::Sorted::count const fn count (& self) -> u32
 crate::sorted::Sorted::find fn find (& self , io : Io < '_ > , key : & [u8 ; N]) -> Result < Option < u32 > , Failure >
 crate::sorted::Tags struct
+crate::stream mod
+crate::stream::Allowance struct
+crate::stream::Allowance.cell_rows field u32
+crate::stream::Allowance.run_rows field usize
+crate::stream::Allowance.sample_rows field u32
+crate::stream::Pour type < 'a > = dyn Fn (& mut Sink < '_ >) -> Result < () , Failure > + 'a
+crate::stream::Pouring struct < 'a >
+crate::stream::Pouring.allowance field Allowance
+crate::stream::Pouring.collection field & 'a Collection
+crate::stream::Pouring.io field Io < 'a >
+crate::stream::Pouring.name field & 'a str
+crate::stream::Pouring.span field Extent
+crate::stream::Sink type < 'a > = dyn FnMut (& [u8]) -> Result < () , Failure > + 'a
+crate::stream::write fn write (pouring : & Pouring < '_ > , pour : & Pour < '_ > , packer : & mut Packer) -> Result < u64 , Failure >
 crate::terms mod
 crate::terms::Term struct
 crate::terms::Term.heads field Range < u64 >
@@ -244,25 +297,33 @@ crate::texts::Texts::raw fn raw (& self , io : Io < '_ > , number : u32) -> Resu
 crate::texts::Texts::under fn under (& self , io : Io < '_ > , content : u32 , line : u32) -> Result < Vec < String > , Failure >
 crate::texts::Texts::unders fn unders (& self , io : Io < '_ > , content : u32 , lines : & [u32]) -> Result < Vec < Vec < String > > , Failure >
 crate::vectors mod
+crate::vectors::Centred struct
+crate::vectors::Centred.centres field Vec < u8 >
+crate::vectors::Centred.starts field Vec < u32 >
+crate::vectors::Clustering struct
+crate::vectors::Clustering.clusters field u32
+crate::vectors::Clustering.short field u32
 crate::vectors::Extent struct
 crate::vectors::Extent.first field u32
 crate::vectors::Extent.rows field u32
 crate::vectors::Extent.width field u32
+crate::vectors::MEMBER_BYTES const usize
 crate::vectors::Vectors struct
 crate::vectors::Vectors::bits fn bits (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < u8 > , Failure >
+crate::vectors::Vectors::clustering const fn clustering (& self) -> Clustering
 crate::vectors::Vectors::code fn code (& self , io : Io < '_ > , row : u32) -> Result < Vec < i8 > , Failure >
 crate::vectors::Vectors::codes fn codes (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < u8 > , Failure >
 crate::vectors::Vectors::first const fn first (& self) -> u32
 crate::vectors::Vectors::id const fn id (& self) -> u64
 crate::vectors::Vectors::open fn open (io : Io < '_ > , path : & Path , id : u64) -> Result < Self , Failure >
 crate::vectors::Vectors::rows const fn rows (& self) -> u32
-crate::vectors::Vectors::stride fn stride (& self) -> usize
 crate::vectors::Vectors::width const fn width (& self) -> u32
 crate::vectors::alike fn alike (query : & [f32] , code : & [i8]) -> f32
 crate::vectors::bits fn bits (vector : & [f32]) -> Vec < u8 >
 crate::vectors::code fn code (vector : & [f32]) -> Vec < i8 >
 crate::vectors::coded fn coded (span : Extent , signs : & [u8] , codes : & [u8]) -> Packed
-crate::vectors::head fn head (span : Extent) -> Vec < u8 >
+crate::vectors::head fn head (span : Extent , clustering : Clustering) -> Vec < u8 >
+crate::vectors::stride fn stride (width : u32) -> usize
 crate::words mod
 crate::words::HitsAt struct
 crate::words::InRange struct
