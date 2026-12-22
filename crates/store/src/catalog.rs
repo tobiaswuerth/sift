@@ -346,13 +346,13 @@ struct Cursor<'a> {
 type Walker<'a> = &'a mut dyn FnMut(Position) -> bool;
 
 impl Cursor<'_> {
-    fn front(&mut self, io: Io<'_>, from: &str) -> Result<Option<&Position>, Failure> {
-        while self.queue.is_empty() && self.next < self.layer.blocks.len() {
+    fn fill(&mut self, io: Io<'_>, from: &str) -> Result<(), Failure> {
+        while self.queue.is_empty() && self.layer.blocks.get(self.next).is_some() {
             let placed = self.layer.placed_block(io, self.index, self.next)?;
             self.queue.extend(placed.into_iter().filter(|placed| placed.entry.path.as_str() >= from));
             self.next = self.next.saturating_add(1);
         }
-        Ok(self.queue.front())
+        Ok(())
     }
 }
 
@@ -374,15 +374,9 @@ fn merge(io: Io<'_>, layers: &[Arc<Layer>], from: &str, rows: Visible, visit: Wa
         cursors.push(Cursor { index, layer, next: start, queue: VecDeque::new() });
     }
     loop {
-        let mut least: Option<String> = None;
-        for cursor in &mut cursors {
-            if let Some(placed) = cursor.front(io, from)?
-                && least.as_ref().is_none_or(|least| placed.entry.path < *least)
-            {
-                least = Some(placed.entry.path.clone());
-            }
-        }
-        let Some(least) = least else { return Ok(()) };
+        cursors.iter_mut().try_for_each(|cursor| cursor.fill(io, from))?;
+        let fronts = cursors.iter().filter_map(|cursor| cursor.queue.front());
+        let Some(least) = fronts.map(|placed| &placed.entry.path).min().cloned() else { return Ok(()) };
         let mut newest = None;
         for cursor in &mut cursors {
             if cursor.queue.front().is_some_and(|placed| placed.entry.path == least) {

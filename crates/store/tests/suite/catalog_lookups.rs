@@ -85,6 +85,15 @@ fn a_sieve_says_maybe_for_every_path_it_holds_and_no_for_most_others() -> Tested
 }
 
 #[test]
+fn sieve_bytes_that_are_none_or_no_whole_words_are_damaged() {
+    use sift_core::wire::Damaged;
+    use sift_store::sieve::Sieve;
+    for bytes in [&[][..], &[0; 7], &[0; 9]] {
+        assert_eq!(Sieve::read(bytes).err(), Some(Damaged), "{} bytes", bytes.len());
+    }
+}
+
+#[test]
 fn the_first_holders_of_a_content_held_by_thousands_cost_a_few_reads() -> Tested {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(5));

@@ -280,14 +280,8 @@ impl Container {
 
 fn tail_end(io: Io<'_>, file: u64, section: &Held, number: u64, limit: u64) -> Option<u64> {
     let most = number.checked_add(RUN / BLOCK)?.min(limit);
-    let mut at = number.checked_add(1)?;
-    while at < most {
-        if io.cache.holds(block_key(file, section, at)?) {
-            return Some(at);
-        }
-        at = at.checked_add(1)?;
-    }
-    Some(most)
+    let held = |at: &u64| block_key(file, section, *at).is_some_and(|key| io.cache.holds(key));
+    Some((number.checked_add(1)?..most).find(held).unwrap_or(most))
 }
 
 fn block_key(file: u64, section: &Held, number: u64) -> Option<BlockKey> {
