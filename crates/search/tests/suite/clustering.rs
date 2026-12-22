@@ -117,8 +117,10 @@ fn a_passage_of_a_segment_stored_by_cluster_is_found_first_by_its_meaning() -> T
     let kit = Kit::new()?;
     let sections: Vec<String> = (0..400).map(|number| format!("# s{number}\n\nword{number}\n\n")).collect();
     kit.tree.put("big.md", &sections.concat());
+    kit.sync()?;
     kit.tree.put("car.md", "# car\n\ncar\n");
     kit.sync()?;
+    merge_but(&kit, &[])?;
     let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["automobile", "car"]])));
     encode(&kit, &encoder, Duration::from_secs(60))?;
     file_by_cluster(&kit)?;
