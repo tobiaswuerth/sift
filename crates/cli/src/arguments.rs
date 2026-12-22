@@ -86,6 +86,13 @@ pub(crate) struct Adding {
     pub(crate) token: Option<String>,
     #[arg(long = "as", help = "The collection's name over there (default: the same name)")]
     pub(crate) collection: Option<String>,
+    #[arg(
+        long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u32).range(1..=65_535),
+        help = "How many dimensions of each vector the collection keeps (default: all the model gives)"
+    )]
+    pub(crate) dimensions: Option<u32>,
 }
 
 #[derive(Subcommand)]

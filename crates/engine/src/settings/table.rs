@@ -273,5 +273,11 @@ pub fn listed(config: &Config) -> Vec<InForce> {
             about: tunable.about,
         }
     });
-    tuned.chain(config.collections.iter().map(|(name, origin)| collection(name, origin))).collect()
+    let kept = config.dimensions.iter().map(|(name, kept)| InForce {
+        key: format!("collections.{name}.dimensions"),
+        value: kept.to_string(),
+        default: false,
+        about: "How many dimensions of each vector the collection keeps",
+    });
+    tuned.chain(config.collections.iter().map(|(name, origin)| collection(name, origin))).chain(kept).collect()
 }

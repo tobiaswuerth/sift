@@ -10,6 +10,8 @@ use crate::settings::table::{NumberSlot, Put, TUNABLES, TextSlot, Tunable};
 
 pub(crate) const COLLECTIONS: &str = "collections";
 pub(crate) const ORIGIN_KEYS: [&str; 4] = ["folder", "remote", "token", "collection"];
+pub(crate) const DIMENSIONS: &str = "dimensions";
+const MOST_KEPT: u32 = 65_535;
 const ADVICE: &str = "`sift config` lists the settings";
 
 fn line(text: &str, error: &toml::de::Error) -> usize {
@@ -112,7 +114,8 @@ fn texts(name: &str, table: Table) -> Result<BTreeMap<String, String>, Fault> {
     for (key, value) in table {
         let place = format!("{COLLECTIONS}.{name}.{key}");
         if !ORIGIN_KEYS.contains(&key.as_str()) {
-            return Err(refused(&place, "is no setting: a collection holds folder, or remote, token and collection"));
+            let known = "a collection holds folder and dimensions, or remote, token and collection";
+            return Err(refused(&place, &format!("is no setting: {known}")));
         }
         let Value::String(text) = value else {
             return Err(refused(&place, "must be text in quotes"));
@@ -146,13 +149,36 @@ fn origin(name: &str, mut held: BTreeMap<String, String>) -> Result<Origin, Faul
 fn collections(config: &mut Config, table: Table) -> Result<(), Fault> {
     for (name, value) in table {
         check_name(&name)?;
-        let Value::Table(entry) = value else {
+        let Value::Table(mut entry) = value else {
             return Err(refused(&format!("{COLLECTIONS}.{name}"), "must be a section of its own"));
         };
+        let kept = entry.remove(DIMENSIONS).map(|written| dimensions(&name, &written)).transpose()?;
         let origin = origin(&name, texts(&name, entry)?)?;
+        if let Some(kept) = kept {
+            local(&name, &origin)?;
+            config.dimensions.insert(name.clone(), kept);
+        }
         config.collections.insert(name, origin);
     }
     Ok(())
+}
+
+fn dimensions(name: &str, written: &Value) -> Result<u32, Fault> {
+    let whole = written.as_integer().filter(|number| (1..=i64::from(MOST_KEPT)).contains(number));
+    whole.map(|number| u32::try_from(number).unwrap_or(MOST_KEPT)).ok_or_else(|| {
+        let place = format!("{COLLECTIONS}.{name}.{DIMENSIONS}");
+        refused(&place, &format!("must be a whole number from 1 to {MOST_KEPT}"))
+    })
+}
+
+fn local(name: &str, origin: &Origin) -> Result<(), Fault> {
+    match origin {
+        Origin::Folder(_) => Ok(()),
+        Origin::Remote(_) => Err(refused(
+            &format!("{COLLECTIONS}.{name}"),
+            "holds `remote` and `dimensions`: a collection another sift serves keeps what that sift keeps",
+        )),
+    }
 }
 
 pub(crate) fn parsed(text: &str) -> Result<Config, Fault> {

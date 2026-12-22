@@ -98,6 +98,7 @@ pub struct Config {
     pub device: Option<WorkerDevice>,
     pub tuning: Tuning,
     pub collections: BTreeMap<String, Origin>,
+    pub dimensions: BTreeMap<String, u32>,
 }
 
 fn device(name: &str) -> bool {

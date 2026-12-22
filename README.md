@@ -45,6 +45,8 @@ double quotes; joined by `and`, `or`, `not` and parentheses (at most 32 tests, 1
 `sift-model`, a second binary beside `sift`; `sift model FOLDER --worker TOKEN@HOST:PORT` uses one that another
 machine started with `sift-model --package FOLDER --listen HOST:PORT --token TOKEN`. A model is a package that
 `sift-model pack` makes from a published model; it runs through ONNX Runtime, on the GPU with TensorRT or on the CPU.
+`sift add NAME FOLDER --dimensions 512` makes a collection keep the first 512 dimensions of each vector, for half the
+vector storage; a collection keeps what it was added with.
 A search's query is answered by the worker before any queued bulk batch. A worker that does not answer within ten minutes, or
 whose link breaks, is ended and started anew at the next call; one that could not be started is tried again after
 thirty seconds. A listening worker serves one engine at a time.

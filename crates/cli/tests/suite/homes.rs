@@ -72,6 +72,37 @@ fn a_folder_added_with_a_remote_collection_name_is_refused() -> Tested {
 }
 
 #[test]
+fn a_collection_added_with_dimensions_says_so_and_holds_them_in_its_section_until_it_is_removed() -> Tested {
+    let kit = sandbox()?;
+    let added = sift(&kit.home, &["add", "notes", &text(&kit.notes), "--dimensions", "512"])?;
+    assert_eq!(at(&json(&added)?, "/dimensions"), json!("512"));
+    let settings = kit.home.join("sift.toml");
+    let written = fs::read_to_string(&settings)?;
+    assert_eq!(written.lines().last(), Some("dimensions = 512"));
+    let plain = sift(&kit.home, &["add", "other", &text(&kit.notes)])?;
+    assert_eq!(at(&json(&plain)?, "/dimensions"), Value::Null);
+    json(&sift(&kit.home, &["remove", "notes"])?)?;
+    let left = fs::read_to_string(&settings)?;
+    assert_eq!(left.lines().filter(|line| line.contains("dimensions")).count(), 0);
+    Ok(())
+}
+
+#[test]
+fn dimensions_for_a_collection_another_sift_serves_are_refused_and_so_is_none_at_all() -> Tested {
+    let kit = sandbox()?;
+    let far = sift(&kit.home, &["add", "papers", "--remote", "127.0.0.1:1", "--token", "t", "--dimensions", "512"])?;
+    let elsewhere =
+        "sift: a collection another sift serves keeps the dimensions that sift keeps: leave --dimensions out";
+    assert_eq!(refused(&far), (Some(1), elsewhere.to_owned()));
+    let none = sift(&kit.home, &["add", "notes", &text(&kit.notes), "--dimensions", "0"])?;
+    let (code, said) = refused(&none);
+    let first = said.lines().next().map(str::to_owned);
+    let told = "error: invalid value '0' for '--dimensions <N>': 0 is not in 1..=65535";
+    assert_eq!((code, first.as_deref()), (Some(2), Some(told)));
+    Ok(())
+}
+
+#[test]
 fn a_remote_added_without_a_collection_names_the_collection_after_itself() -> Tested {
     let kit = sandbox()?;
     let added = sift(&kit.home, &["add", "papers", "--remote", "127.0.0.1:1", "--token", "t"])?;

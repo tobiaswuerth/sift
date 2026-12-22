@@ -380,3 +380,18 @@ fn encoded_counts_the_passages_that_are_alive_once_a_file_was_changed() -> Teste
     assert_eq!(counted, [[1, 43, 43]]);
     Ok(())
 }
+
+#[test]
+fn a_collection_set_to_keep_more_dimensions_than_the_model_gives_is_told_so_by_its_sync() -> Tested {
+    let kit = meant()?;
+    kit.rig.configure(|config| {
+        config.dimensions.insert("notes".to_owned(), 4_096);
+    })?;
+    let (engine, _served) = working(&kit)?;
+    let store = kit.rig.home.store("notes");
+    let told = "the collection is set to keep 4096 dimensions of each vector, and the model gives 128: set between 1 \
+                and 128";
+    assert_eq!(fault_of(&engine)?, format!("meaning: {}: {told}", store.display()));
+    abandoned(engine);
+    Ok(())
+}

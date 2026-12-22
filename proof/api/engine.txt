@@ -44,6 +44,7 @@ crate::config mod
 crate::config::Config struct
 crate::config::Config.collections field BTreeMap < String , Origin >
 crate::config::Config.device field Option < WorkerDevice >
+crate::config::Config.dimensions field BTreeMap < String , u32 >
 crate::config::Config.listen field Option < String >
 crate::config::Config.model field Option < PathBuf >
 crate::config::Config.ranker field Option < PathBuf >
