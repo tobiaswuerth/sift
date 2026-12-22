@@ -36,4 +36,5 @@ mod stages;
 mod support;
 mod switched;
 mod unwinding;
+mod weight;
 mod dimensions;

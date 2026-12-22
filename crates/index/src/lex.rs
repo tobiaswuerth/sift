@@ -15,6 +15,7 @@ pub use crate::rows::RANGE;
 use crate::rows::{MARKED_ROWS, PLACE_LIST, PLACE_ROWS, Span, Touched, encode_places};
 use crate::sorted::{KEYS, Ordered};
 use crate::terms::{BlockHead, TERMS_BLOCK, Term, enter, write_head};
+use crate::wording::Wording;
 
 pub const RULES: u64 = 7;
 
@@ -30,17 +31,11 @@ impl From<bool> for Marking {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Weighted {
-    pub text: String,
-    pub impact: u8,
-}
-
 pub struct Row {
     pub span: Span,
     pub touched: Touched,
     pub key: [u8; 16],
-    pub terms: Vec<Weighted>,
+    pub terms: Wording,
     pub marked: bool,
 }
 
@@ -50,8 +45,13 @@ pub fn write_lex(mut writer: LexWriter<'_>, rows: Vec<Row>) -> Result<Imprint, F
     for (number, row) in rows.into_iter().enumerate() {
         writer.row(&row.span, &row.touched, &row.key, Marking::from(row.marked))?;
         keys.push((row.key, thin(number)));
-        for term in row.terms {
-            lists.entry(term.text).or_default().push((thin(number), term.impact));
+        for term in row.terms.rated() {
+            let posting = (thin(number), term.impact);
+            if let Some(list) = lists.get_mut(term.text) {
+                list.push(posting);
+            } else {
+                lists.entry(term.text.to_owned()).or_default().push(posting);
+            }
         }
     }
     let mut terms: Vec<(String, Vec<(u32, u8)>)> = lists.into_iter().collect();

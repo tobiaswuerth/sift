@@ -2,7 +2,6 @@ use std::sync::atomic::Ordering;
 
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
-use sift_core::num::wide;
 use sift_index::segment::built;
 use sift_sched::chain::Emit;
 
@@ -23,7 +22,7 @@ pub(crate) fn gather(run: &Run, ready: Vec<Ready>, emit: &mut Emit<Work>) {
         match &item.draft {
             Some(draft) => {
                 pending.rows = pending.rows.saturating_add(draft.cuts.len());
-                pending.bytes = pending.bytes.saturating_add(wide(draft.converted.text().len()));
+                pending.bytes = pending.bytes.saturating_add(draft.held());
                 pending.ready.push(item);
             }
             None => run.note(item.entry),

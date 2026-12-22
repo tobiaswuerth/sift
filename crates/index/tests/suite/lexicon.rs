@@ -2,8 +2,9 @@ use std::path::PathBuf;
 
 use sift_core::rows::RowSet;
 use sift_core::wire::Writer;
-use sift_index::lex::{Row, Weighted};
+use sift_index::lex::Row;
 use sift_index::rows::{Span, Touched};
+use sift_index::wording::{Weighted, Wording};
 use sift_index::words::InRange;
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
@@ -28,7 +29,9 @@ pub(crate) fn row(content: u32, line: u32, number: u32, terms: &[(&str, u8)]) ->
         },
         touched: Touched::default(),
         key: key(number),
-        terms: terms.iter().map(|(text, impact)| Weighted { text: (*text).to_owned(), impact: *impact }).collect(),
+        terms: Wording::of(
+            terms.iter().map(|(text, impact)| Weighted { text: (*text).to_owned(), impact: *impact }).collect(),
+        ),
         marked: false,
     }
 }

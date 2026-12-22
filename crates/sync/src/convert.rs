@@ -9,9 +9,9 @@ use sift_core::passages::{Passage, Policy, cut};
 use sift_core::score::impact;
 use sift_core::text::{Converted, headed, key};
 use sift_core::words::terms;
-use sift_index::lex::Weighted;
 use sift_index::rows::{Span, Touched};
 use sift_index::segment::{Cut, Derived};
+use sift_index::wording::{Weighted, Wording};
 use sift_store::manifest::Conversion;
 
 pub use sift_core::formats::{Format, format};
@@ -65,9 +65,7 @@ fn words(converted: &Converted, passage: &Passage, under: &[&str], policy: Polic
     let length = counts.values().sum();
     let weighed =
         counts.into_iter().map(|(word, held)| Weighted { text: word, impact: impact(held, length, policy.target()) });
-    let mut terms: Vec<Weighted> = weighed.collect();
-    terms.sort_unstable();
-    terms.dedup_by(|later, earlier| later.text == earlier.text);
+    let terms = Wording::of(weighed.collect());
     let key = key(&headed(under, text.strip_suffix('\n').unwrap_or(text)));
     let touched = Touched { first: passage.first_place.clone(), last: passage.last_place.clone() };
     Cut { span: placed(converted, passage), touched, key, terms, marked: passage.marked }
