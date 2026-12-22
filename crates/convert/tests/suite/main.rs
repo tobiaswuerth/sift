@@ -13,6 +13,7 @@ mod word_notes;
 mod word_pages;
 mod word_tables;
 mod powerpoint;
+mod extensions;
 mod office_hostile;
 mod powerpoint_shapes;
 mod office_xml;

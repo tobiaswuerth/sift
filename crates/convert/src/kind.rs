@@ -11,6 +11,9 @@ const PLAIN_VERSION: u64 = 1;
 const WORD_VERSION: u64 = 1;
 const POWERPOINT_VERSION: u64 = 1;
 const EXCEL_VERSION: u64 = 1;
+const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
+const POWERPOINT_EXTENSIONS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
+const EXCEL_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm"];
 
 enum ReaderKind {
     Plain,
@@ -28,9 +31,14 @@ struct KindSpec {
 
 const SPECS: &[KindSpec] = &[
     KindSpec { name: "plain", extensions: &["log"], version: PLAIN_VERSION, reader: ReaderKind::Plain },
-    KindSpec { name: "word", extensions: &["docx"], version: WORD_VERSION, reader: ReaderKind::Word },
-    KindSpec { name: "powerpoint", extensions: &["pptx"], version: POWERPOINT_VERSION, reader: ReaderKind::Powerpoint },
-    KindSpec { name: "excel", extensions: &["xlsx"], version: EXCEL_VERSION, reader: ReaderKind::Excel },
+    KindSpec { name: "word", extensions: WORD_EXTENSIONS, version: WORD_VERSION, reader: ReaderKind::Word },
+    KindSpec {
+        name: "powerpoint",
+        extensions: POWERPOINT_EXTENSIONS,
+        version: POWERPOINT_VERSION,
+        reader: ReaderKind::Powerpoint,
+    },
+    KindSpec { name: "excel", extensions: EXCEL_EXTENSIONS, version: EXCEL_VERSION, reader: ReaderKind::Excel },
 ];
 
 fn spec(name: &str) -> Option<&'static KindSpec> {
