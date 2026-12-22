@@ -146,8 +146,6 @@ fe6795825506e12cfd8fc75be8aa422b tests/suite/large.rs::a_text_file_over_64_mib_i
 d836f927e5fefdd9f59b00d1e25520d2 tests/suite/limits.rs::Exact::list
 9df80a747227d6dffc19b450a0cf5e07 tests/suite/limits.rs::Exact::read
 4a62d8384f1e5cc1e49fd4b6f58357d3 tests/suite/limits.rs::a_file_of_exactly_64_mib_is_read_and_indexed
-8ba827714f76106e5c4848bb7fd913e4 tests/suite/live.rs::Gated::list
-8193eb56c23921de7d9676d42ab164c0 tests/suite/live.rs::Gated::read
 a8fcd77093122d2b35d4b7a1744932af tests/suite/live.rs::Store::drop
 30a4cc396b8d0e0633ffd56a82ade22b tests/suite/live.rs::Store::new
 6e92bab5e15b2d49931d0ebb3fe20016 tests/suite/live.rs::Store::staffed
@@ -166,7 +164,7 @@ aed6d78fbff0f3311338b39b14363063 tests/suite/live.rs::a_crowded_store_seals_segm
 e79f28c3e8d96500652fb81dd81b6588 tests/suite/live.rs::a_crowded_store_seals_sixteen_segments_a_tier_larger_until_it_holds_48
 e7be41c19f522507909cdc65076e0deb tests/suite/live.rs::a_crowded_store_seals_what_is_left_past_a_segment_two_tiers_larger_at_the_end
 22b876ea8d7b42258ed9489a1baeb82f tests/suite/live.rs::a_crowded_store_seals_what_is_short_of_two_tiers_from_48_only_at_the_end
-e620ceb5f7b1051a0d9aa01b956a746f tests/suite/live.rs::a_search_during_a_sync_never_meets_more_than_64_segments
+0925277aacc67a54b98c0730d6043ddc tests/suite/live.rs::a_search_during_a_sync_never_meets_more_than_64_segments
 caaba9da72d2e6fcdc54149197121aee tests/suite/live.rs::a_store_seals_its_first_32_segments_at_the_planned_size
 8ed7a5d2d5c2ffcb4b162b6692550a02 tests/suite/live.rs::a_sync_is_not_cut_by_a_clock_that_runs_past_any_moment_between_two_reads
 45aebaa733358305bca82c5a6d0d3421 tests/suite/live.rs::a_sync_never_publishes_a_manifest_over_64_segments

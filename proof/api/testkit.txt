@@ -50,6 +50,10 @@ crate::encoder::Manner.refused field Option < String >
 crate::encoder::Manner.unwinding_from field Option < u64 >
 crate::encoder::Manner.unwound field Option < String >
 crate::encoder::Manner::aliased fn aliased (pairs : & [[& str ; 2]]) -> Self
+crate::gated mod
+crate::gated::Gated struct
+crate::gated::Gated::holding fn holding (tree : Arc < Tree > , held : & str) -> Self
+crate::gated::Gated::open fn open (& self)
 crate::golden mod
 crate::golden::assert_golden fn assert_golden (crate_folder : & Path , name : & str , actual : & str)
 crate::homes mod
@@ -86,6 +90,7 @@ crate::kit::RECORDS const & str
 crate::kit::VPN const & str
 crate::kit::encoded_sync fn encoded_sync (kit : & Kit , encoder : & Arc < dyn Encoder > , every : Duration) -> Result < Report , Failure >
 crate::kit::filled fn filled () -> Result < Kit , Box < dyn Error > >
+crate::kit::synced_from fn synced_from (kit : & Kit , source : Arc < dyn Source > , every : Duration) -> Result < Report , Failure >
 crate::latch mod
 crate::latch::Latch struct
 crate::latch::Latch::closed_after fn closed_after (& self , most : Duration) -> bool

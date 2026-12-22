@@ -123,6 +123,10 @@ pub fn encoded_sync(kit: &Kit, encoder: &Arc<dyn Encoder>, every: Duration) -> R
     sync(&kit.pool, &kit.collection, source, plan)
 }
 
+pub fn synced_from(kit: &Kit, source: Arc<dyn Source>, every: Duration) -> Result<Report, Failure> {
+    sync(&kit.pool, &kit.collection, source, plan_of(kit, every, None))
+}
+
 fn plan_of(kit: &Kit, every: Duration, encoder: Option<Arc<dyn Encoder>>) -> Plan {
     let rooms = [2, 1, 1, 1, 1, 1];
     Plan {
