@@ -1,0 +1,34 @@
+use std::io::Read;
+use std::time::Duration;
+
+pub const SECURE: &str = "https://";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Download<'a> {
+    pub address: &'a str,
+    pub from: u64,
+    pub patience: Duration,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Served {
+    Whole,
+    Part { from: u64 },
+    Moved(String),
+    Refused(u16),
+}
+
+pub struct Arrival {
+    pub answered: Served,
+    pub body: Box<dyn Read + Send>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unreached {
+    pub host: String,
+    pub cause: String,
+}
+
+pub trait Transport: Send + Sync {
+    fn ask(&self, asked: &Download<'_>) -> Result<Arrival, Unreached>;
+}

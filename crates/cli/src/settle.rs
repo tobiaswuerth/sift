@@ -1,4 +1,5 @@
 use std::error::Error;
+use std::io::IsTerminal;
 use std::path::{PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +15,10 @@ use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, standing, stored_source};
 use sift_engine::model::MODEL_LOADING;
 use sift_engine::starter::threaded;
+use sift_fetch::https::secure;
+use sift_fetch::progress::{ProgressLines, Screen};
 use sift_model::formula::Purpose;
+use sift_model::offered::PROVIDED;
 use sift_model::package::{Package, Trust};
 use sift_sched::pool::cores;
 use sift_serve::client::Caller;
@@ -27,6 +31,7 @@ use sift_sync::folder::Folder;
 use sift_sync::source::Source;
 
 use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
+use crate::named::{Offering, package};
 use crate::outcome::Outcome;
 use crate::start::starter;
 use crate::words::say;
@@ -75,16 +80,25 @@ fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
 }
 
 pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Error>> {
+    let stderr = std::io::stderr();
+    let screen = if stderr.is_terminal() { Screen::Terminal } else { Screen::Pipe };
+    let mut lines = ProgressLines::new(stderr.lock(), screen);
+    change_with(home, change, &mut Offering { entries: PROVIDED, dial: &secure, onlooker: &mut lines })
+}
+
+fn change_with(home: &Home, change: Change, offering: &mut Offering<'_>) -> Result<Outcome, Box<dyn Error>> {
     let text = match change {
         Change::Remove { name } => remove(home, &name)?,
         Change::Move { name, folder } => relocate(home, &name, folder)?,
         Change::Model { folder, worker, none } => {
-            let fitting = folder.filter(|_| !none).map(|folder| fitting(home, folder, Role::Encoder)).transpose()?;
+            let asked = folder.filter(|_| !none).map(|folder| package(home, folder, Purpose::Embedding, offering));
+            let fitting = asked.transpose()?.map(|found| fitting(home, found, Role::Encoder)).transpose()?;
             let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
             changes::change(home, |config| Ok(modelled(config, fitting, worker)))?
         }
         Change::Ranker { folder, worker } => {
-            let fitting = folder.map(|folder| fitting(home, folder, Role::Ranker)).transpose()?;
+            let asked = folder.map(|folder| package(home, folder, Purpose::Ranking, offering));
+            let fitting = asked.transpose()?.map(|found| fitting(home, found, Role::Ranker)).transpose()?;
             let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
             changes::change(home, |config| Ok(ranked(config, fitting, worker)))?
         }
@@ -246,7 +260,6 @@ fn clear(home: &Home, name: &str) -> Result<(), Fault> {
 }
 
 fn fitting(home: &Home, folder: PathBuf, role: Role) -> Result<Fitting, Fault> {
-    let folder = absolute(folder).map_err(Fault::refused)?;
     let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
     let package = Package::open(home.files.as_ref(), &folder, Trust::Contents, deadline)?;
     let ranks = package.formula().kind == Purpose::Ranking;

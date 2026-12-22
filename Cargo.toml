@@ -6,6 +6,7 @@ members = [
     "crates/core",
     "crates/encode",
     "crates/engine",
+    "crates/fetch",
     "crates/index",
     "crates/infer",
     "crates/model",
@@ -17,6 +18,7 @@ members = [
     "crates/store",
     "crates/sync",
     "crates/testkit",
+    "crates/tls",
     "xtask",
 ]
 
@@ -32,6 +34,7 @@ sift-core = { path = "crates/core" }
 sift-convert = { path = "crates/convert" }
 sift-encode = { path = "crates/encode" }
 sift-engine = { path = "crates/engine" }
+sift-fetch = { path = "crates/fetch" }
 sift-index = { path = "crates/index" }
 sift-infer = { path = "crates/infer" }
 sift-model = { path = "crates/model" }
@@ -43,6 +46,8 @@ sift-start = { path = "crates/start" }
 sift-store = { path = "crates/store" }
 sift-sync = { path = "crates/sync" }
 sift-testkit = { path = "crates/testkit" }
+sift-tls = { path = "crates/tls" }
+aws-lc-rs = "1.20.0"
 blake3 = "1.8.9"
 cfb = "=0.17.0"
 clap = { version = "4.6.10", features = ["derive"] }
@@ -55,6 +60,9 @@ mail-parser = { version = "=1.0.6", default-features = false }
 mimalloc = "0.1.52"
 mzstd = "0.2.17"
 ruzstd = "0.9.1"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
+rustls-native-certs = "0.8.5"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22", "cuda", "tensorrt"] }
 pdfium-render = { version = "=0.9.7", default-features = false, features = ["pdfium_8179", "thread_safe"] }
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }

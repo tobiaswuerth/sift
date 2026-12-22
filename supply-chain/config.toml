@@ -26,6 +26,16 @@ url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/
 version = "0.8.17"
 criteria = "safe-to-deploy"
 
+[[exemptions.aws-lc-rs]]
+version = "1.20.0"
+criteria = "safe-to-deploy"
+notes = "Unaudited. The cryptography provider of rustls by the owner's decision of 2026-12-22 (published 2026-12-12 by AWS): the Rust interface over AWS-LC. Too large for the reviewer to read; relied on for who makes it and how widely it is used."
+
+[[exemptions.aws-lc-sys]]
+version = "0.48.0"
+criteria = "safe-to-deploy"
+notes = "Unaudited. AWS-LC itself (published 2026-12-12 by AWS): C and assembly built by its build script with cc or cmake, far beyond what the reviewer can read. Relied on by the owner's decision of 2026-12-22 for who makes it; its licences are in deny.toml."
+
 [[exemptions.blake3]]
 version = "1.8.9"
 criteria = "safe-to-deploy"
@@ -53,6 +63,11 @@ criteria = "safe-to-deploy"
 [[exemptions.constant_time_eq]]
 version = "0.6.2"
 criteria = "safe-to-deploy"
+
+[[exemptions.core-foundation]]
+version = "0.10.1"
+criteria = "safe-to-deploy"
+notes = "Unaudited and not built on the platforms sift supports now: a dependency of security-framework on macOS."
 
 [[exemptions.cpufeatures]]
 version = "0.3.2"
@@ -113,6 +128,11 @@ criteria = "safe-to-deploy"
 [[exemptions.flate2]]
 version = "1.1.11"
 criteria = "safe-to-deploy"
+
+[[exemptions.getrandom]]
+version = "0.2.17"
+criteria = "safe-to-deploy"
+notes = "Unaudited and not built: a dependency of ring alone, which is not built (see ring); the versions sift builds are 0.3 and 0.4."
 
 [[exemptions.getrandom]]
 version = "0.3.4"
@@ -202,6 +222,26 @@ version = "0.2.1"
 criteria = "safe-to-deploy"
 notes = "An optional dependency of ort that sift never builds: the features of ort that pull it in (ndarray, tracing) are off."
 
+[[exemptions.ring]]
+version = "0.17.14"
+criteria = "safe-to-deploy"
+notes = "Unaudited and not built: in the lockfile through the optional ring feature of rustls-webpki, which is off; cargo tree lists it for neither Windows nor Linux."
+
+[[exemptions.schannel]]
+version = "0.1.31"
+criteria = "safe-to-deploy"
+notes = "Unaudited. The Windows side of rustls-native-certs (published 2026-12-08): reads the certificates of the system's stores through the Windows API, in unsafe code the reviewer has not read. Built on Windows only."
+
+[[exemptions.security-framework]]
+version = "3.7.0"
+criteria = "safe-to-deploy"
+notes = "Unaudited and not built on the platforms sift supports now: the macOS side of rustls-native-certs."
+
+[[exemptions.security-framework-sys]]
+version = "2.17.0"
+criteria = "safe-to-deploy"
+notes = "Unaudited and not built on the platforms sift supports now: the bindings half of security-framework, the macOS side of rustls-native-certs."
+
 [[exemptions.simd-adler32]]
 version = "0.3.10"
 criteria = "safe-to-deploy"
@@ -262,14 +302,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.wasm-bindgen-shared]]
 version = "0.2.130"
-criteria = "safe-to-deploy"
-
-[[exemptions.windows-sys]]
-version = "0.61.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.windows-sys]]
-version = "0.101.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.zerocopy]]

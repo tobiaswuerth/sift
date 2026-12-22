@@ -1,16 +1,19 @@
 use std::error::Error;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use sift_core::time::{Clock, Deadline};
+use sift_fetch::https::secure;
+use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce};
+use sift_fetch::progress::{ProgressLines, Screen};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{listen, serve};
 use sift_infer::session::{Choice, Runtime};
 use sift_model::formula::Purpose;
-use sift_model::offered;
+use sift_model::offered::{self, PROVIDED};
 use sift_model::package::{Package, Trust};
 use sift_proto::message::Model;
 use sift_sched::pool::cores;
@@ -70,6 +73,16 @@ pub(crate) enum PackCommand {
     Entry(EntryArguments),
     #[command(about = "Build the TensorRT engine of a package under engines/")]
     Engine(EngineArguments),
+    #[command(about = "Fetch a package that sift provides, by its name, and print the folder it lies in")]
+    Fetch(FetchArguments),
+}
+
+#[derive(Args)]
+pub(crate) struct FetchArguments {
+    #[arg(help = "The name of the package")]
+    pub(crate) name: String,
+    #[arg(long, help = "The folder to put the package into, under its hash")]
+    pub(crate) to: PathBuf,
 }
 
 #[derive(Args)]
@@ -113,6 +126,7 @@ pub(crate) fn run(arguments: &WorkerArguments, library: &Path) -> Result<(), Box
         Some(PackCommand::Entry(entry)) => print_entry(entry),
         Some(PackCommand::Pack(pack)) => pack_model(pack, &Runtime::open(library)?),
         Some(PackCommand::Engine(engine)) => run_engine(engine),
+        Some(PackCommand::Fetch(fetch)) => fetch_package(fetch),
         None => {
             let Some(folder) = &arguments.package else {
                 let missing = "give --package FOLDER to run a model or the pack subcommand";
@@ -146,6 +160,24 @@ fn run_engine(engine: &EngineArguments) -> Result<(), Box<dyn Error>> {
     let mut shown = io::stdout().lock();
     writeln!(shown, "{}", built.folder.display())?;
     Ok(())
+}
+
+fn fetch_package(fetch: &FetchArguments) -> Result<(), Box<dyn Error>> {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let files = Disk::from(Arc::clone(&clock));
+    let stderr = io::stderr();
+    let screen = if stderr.is_terminal() { Screen::Terminal } else { Screen::Pipe };
+    let mut lines = ProgressLines::new(stderr.lock(), screen);
+    let bringing = Bringing {
+        files: &files,
+        clock: clock.as_ref(),
+        packages: &fetch.to,
+        dial: &secure,
+        patience: STALL_PATIENCE,
+        checking: CHECK_PATIENCE,
+    };
+    let wish = Wish { entries: PROVIDED, name: &fetch.name, kind: None };
+    Ok(announce(&bringing, &wish, &mut lines, &mut io::stdout().lock())?)
 }
 
 fn worker(arguments: &WorkerArguments, folder: &Path, runtime: &Runtime) -> Result<(), Box<dyn Error>> {

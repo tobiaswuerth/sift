@@ -1,5 +1,11 @@
 crate::arguments mod
 crate::arguments::Arguments struct
+crate::named mod
+crate::named::Offering struct < 'a >
+crate::named::Offering.dial field Dial < 'a >
+crate::named::Offering.entries field & 'a [Provided]
+crate::named::Offering.onlooker field & 'a mut dyn Onlooker
+crate::named::package fn package (home : & Home , written : PathBuf , kind : Purpose , offering : & mut Offering < '_ >) -> Result < PathBuf , Fault >
 crate::outcome mod
 crate::outcome::Outcome struct
 crate::outcome::finish fn finish (result : Result < Outcome , Box < dyn Error > >) -> bool

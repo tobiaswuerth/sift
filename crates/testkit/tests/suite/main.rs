@@ -7,5 +7,8 @@ mod programs;
 mod ranker;
 mod runtime;
 mod tiny;
+mod papers;
+mod secure;
+mod depot;
 mod wire;
 mod worker;

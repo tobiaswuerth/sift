@@ -8,6 +8,7 @@ pub struct Approved {
 const ANY: &[&str] = &["*"];
 
 pub const APPROVED: &[Approved] = &[
+    Approved { name: "aws-lc-rs", users: &["sift-testkit"] },
     Approved { name: "blake3", users: &["sift-core", "xtask"] },
     Approved { name: "cfb", users: &["sift-convert"] },
     Approved { name: "flate2", users: &["sift-convert"] },
@@ -17,15 +18,17 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "clap", users: &["sift-cli", "sift-infer"] },
     Approved { name: "fs4", users: &["sift-store"] },
     Approved { name: "getrandom", users: &["sift-engine"] },
-    Approved { name: "http-body-util", users: &["sift-serve"] },
-    Approved { name: "hyper", users: &["sift-serve"] },
-    Approved { name: "hyper-util", users: &["sift-serve"] },
+    Approved { name: "http-body-util", users: &["sift-fetch", "sift-serve"] },
+    Approved { name: "hyper", users: &["sift-fetch", "sift-serve"] },
+    Approved { name: "hyper-util", users: &["sift-fetch", "sift-serve"] },
     Approved { name: "mimalloc", users: &["sift-cli"] },
     Approved { name: "mzstd", users: &["sift-index"] },
     Approved { name: "proc-macro2", users: &["xtask"] },
     Approved { name: "quick-xml", users: &["sift-convert"] },
     Approved { name: "quote", users: &["xtask"] },
     Approved { name: "ruzstd", users: &["sift-index"] },
+    Approved { name: "rustls", users: &["sift-testkit", "sift-tls"] },
+    Approved { name: "rustls-native-certs", users: &["sift-tls"] },
     Approved { name: "saphyr-parser", users: &["sift-core"] },
     Approved { name: "serde", users: &["sift-convert", "sift-engine", "sift-model", "sift-serve", "sift-sync"] },
     Approved {
@@ -35,7 +38,8 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "syn", users: &["xtask"] },
     Approved { name: "tempfile", users: ANY },
     Approved { name: "tokenizers", users: &["sift-model"] },
-    Approved { name: "tokio", users: &["sift-serve"] },
+    Approved { name: "tokio", users: &["sift-fetch", "sift-serve"] },
+    Approved { name: "tokio-rustls", users: &["sift-fetch"] },
     Approved { name: "toml", users: &["sift-engine", "xtask"] },
     Approved { name: "toml_edit", users: &["sift-engine"] },
     Approved { name: "unicode-normalization", users: &["sift-core"] },

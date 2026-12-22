@@ -254,4 +254,9 @@ By the owner unless marked otherwise.
   crate the workspace already uses is listed for another crate by the reviewer, who names it in the report; a
   crate new to the workspace still needs the owner's word. A second session may work beside the first on other
   crates: the first briefs it and reads what it lands.
+- 2026-12-22, late evening: the audits of the TLS crates are recorded as they can honestly be made (#236, #275): trust
+  by publisher for the rustls family and for windows-sys, whose publishers the imported audit sets trust; exemptions,
+  named as unaudited, for aws-lc-rs, aws-lc-sys, ring and getrandom 0.2 (ring's tree is not built), schannel,
+  security-framework and core-foundation; audits by the reviewer of the small crates. The owner's word was "a" to the
+  reviewer's recommendation.
 - Not checked at the moment: macOS; will be added later to GitHub CI.

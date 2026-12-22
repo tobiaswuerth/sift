@@ -1,9 +1,9 @@
 Set the model that ranks what a search found, or none
 
-Usage: sift ranker [OPTIONS] [FOLDER]
+Usage: sift ranker [OPTIONS] [PACKAGE]
 
 Arguments:
-  [FOLDER]  The ranking package folder, holding package.json and its files (none: leave ranking out)
+  [PACKAGE]  The ranking package: the name of one sift provides, or a folder holding package.json and its files (none: leave ranking out)
 
 Options:
       --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)

@@ -14,6 +14,7 @@ path = "src/main.rs"
 clap = { workspace = true }
 ort = { workspace = true }
 sift-core = { workspace = true }
+sift-fetch = { workspace = true }
 sift-model = { workspace = true }
 sift-proto = { workspace = true }
 sift-sched = { workspace = true }
