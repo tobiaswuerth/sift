@@ -7,17 +7,11 @@ use super::text::{lines, tables};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
+use crate::slide::{NOTES_PREFIX, Voice};
 
-pub(crate) const NOTES_PREFIX: &str = "Notes: ";
 const SHAPES: [&str; 5] = ["sp", "pic", "graphicFrame", "grpSp", "cxnSp"];
 const LABELS: [&str; 5] = ["nvSpPr", "nvPicPr", "nvGraphicFramePr", "nvGrpSpPr", "nvCxnSpPr"];
 const UNSHOWN: [&str; 5] = ["sldImg", "sldNum", "hdr", "ftr", "dt"];
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Voice {
-    Slide,
-    Notes,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ShapeRole {

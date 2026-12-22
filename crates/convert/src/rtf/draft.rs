@@ -5,7 +5,7 @@ use sift_proto::block::Piece;
 
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
-use crate::table::{Cell, Table};
+use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table};
 
 const RTF_DEEPEST: u8 = 6;
 const RTF_BODY_LEVEL: i32 = 9;
@@ -64,11 +64,7 @@ impl RtfDraft {
                 Ok(())
             }
             RtfEnding::Paragraph => self.end_paragraph(),
-            RtfEnding::Cell => {
-                let text = mem::take(&mut self.text).trim().to_owned();
-                self.row.push(Cell { text, wide: 1, tall: 1 });
-                Ok(())
-            }
+            RtfEnding::Cell => self.end_cell(),
             RtfEnding::Row => self.end_row(),
         }
     }
@@ -79,6 +75,15 @@ impl RtfDraft {
         }
         self.end_paragraph()?;
         Ok(self.blocks.finish())
+    }
+
+    fn end_cell(&mut self) -> Result<(), ConvertFault> {
+        if self.row.len() >= MOST_COLUMNS {
+            return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
+        }
+        let text = mem::take(&mut self.text).trim().to_owned();
+        self.row.push(Cell { text, wide: 1, tall: 1 });
+        Ok(())
     }
 
     fn end_paragraph(&mut self) -> Result<(), ConvertFault> {

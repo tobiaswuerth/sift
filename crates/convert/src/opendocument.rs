@@ -12,15 +12,24 @@ use self::flow::OpenFlow;
 use self::styles::OpenStyles;
 use crate::archive::Archive;
 use crate::blocks::Blocks;
-use crate::fault::ConvertFault;
+use crate::fault::{ConvertFault, LOCKED};
 use crate::input::Input;
 use crate::office::xml::{Events, Namespace};
 
 const OPEN_CONTENT: &str = "content.xml";
+const OPEN_MANIFEST: &str = "META-INF/manifest.xml";
+const OPEN_SEALED: &str = "encryption-data";
 const NO_OPEN_DOCUMENT: &str = "is not an OpenDocument file: it holds no content.xml";
 
 pub(crate) fn parse(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
     let mut archive = Archive::open(input)?;
+    if let Some(manifest) = archive.entry(OPEN_MANIFEST)? {
+        let mut listed = Events::new(manifest);
+        listed.root()?;
+        if sealed(&mut listed)? {
+            return Err(ConvertFault::Refused(LOCKED.to_owned()));
+        }
+    }
     let content = archive.entry(OPEN_CONTENT)?.ok_or_else(|| ConvertFault::Refused(NO_OPEN_DOCUMENT.to_owned()))?;
     let mut events = Events::new(content);
     events.root()?;
@@ -36,6 +45,15 @@ pub(crate) fn parse(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
         }
     }
     Ok(blocks.finish())
+}
+
+fn sealed<R: Read>(events: &mut Events<R>) -> Result<bool, ConvertFault> {
+    while let Some(child) = events.child()? {
+        if child.name() == OPEN_SEALED || sealed(events)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn read_body<R: Read>(events: &mut Events<R>, styles: &OpenStyles, blocks: &mut Blocks) -> Result<(), ConvertFault> {

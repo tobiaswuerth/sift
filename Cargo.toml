@@ -185,3 +185,6 @@ opt-level = 3
 
 [profile.dev.package.crc32fast]
 opt-level = 3
+
+[profile.dev.package.pdfium-render]
+opt-level = 3

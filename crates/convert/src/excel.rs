@@ -1,13 +1,11 @@
-pub(crate) mod reference;
 mod rich;
 mod calendar;
 mod format;
 mod shared;
 mod styles;
 mod workbook;
-pub(crate) mod columns;
-pub(crate) mod merges;
-pub(crate) mod bundle;
+mod columns;
+mod merged;
 mod cell;
 mod sheet;
 

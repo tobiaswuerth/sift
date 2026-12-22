@@ -8,6 +8,9 @@ const RICH_HEADER: usize = 16;
 const RICH_PACKED_SIZE: Range<usize> = 0..4;
 const RICH_RAW_SIZE: Range<usize> = 4..8;
 const RICH_KIND: Range<usize> = 8..12;
+const RICH_SUM: Range<usize> = 12..16;
+const RICH_SUM_BITS: u32 = 0xEDB8_8320;
+const BITS_IN_BYTE: usize = 8;
 const RICH_COUNTED_HEADER: usize = 12;
 const RICH_PACKED: &[u8] = b"LZFu";
 const RICH_STORED: &[u8] = b"MELA";
@@ -42,26 +45,59 @@ impl RichStream {
         }
     }
 
-    fn run<'a>(&mut self, flags: u8, packed: &'a [u8]) -> Option<&'a [u8]> {
+    fn take<'a>(&mut self, referring: u8, rest: &'a [u8]) -> RichRun<'a> {
+        if referring == 0 {
+            let Some((byte, after)) = rest.split_first() else { return RichRun::Short };
+            self.written.push(*byte);
+            return RichRun::More(after);
+        }
+        let Some((pair, after)) = rest.split_first_chunk::<2>() else { return RichRun::Short };
+        let reference = u16::from_be_bytes(*pair);
+        let from = usize::from(reference >> RICH_LENGTH_BITS);
+        if from == self.place() {
+            return RichRun::Ended;
+        }
+        self.repeat(from, usize::from(reference & RICH_LENGTH_MASK).saturating_add(RICH_SHORTEST));
+        RichRun::More(after)
+    }
+
+    fn run<'a>(&mut self, flags: u8, packed: &'a [u8]) -> RichRun<'a> {
         let mut rest = packed;
         for flag in RICH_FLAGS {
-            if flags & flag == 0 {
-                let (byte, after) = rest.split_first()?;
-                self.written.push(*byte);
-                rest = after;
-                continue;
+            match self.take(flags & flag, rest) {
+                RichRun::More(after) => rest = after,
+                RichRun::Ended => return RichRun::Ended,
+                RichRun::Short => return RichRun::Short,
             }
-            let (pair, after) = rest.split_first_chunk::<2>()?;
-            let reference = u16::from_be_bytes(*pair);
-            let from = usize::from(reference >> RICH_LENGTH_BITS);
-            if from == self.place() {
+        }
+        RichRun::More(rest)
+    }
+
+    fn fill(&mut self, packed: &[u8], room: usize) -> Option<()> {
+        let mut left = packed;
+        while let Some((flags, after)) = left.split_first() {
+            match self.run(*flags, after) {
+                RichRun::More(next) => left = next,
+                RichRun::Ended => break,
+                RichRun::Short => return None,
+            }
+            if self.written.len() > room {
                 return None;
             }
-            self.repeat(from, usize::from(reference & RICH_LENGTH_MASK).saturating_add(RICH_SHORTEST));
-            rest = after;
         }
-        Some(rest)
+        (self.written.len() == room).then_some(())
     }
+}
+
+enum RichRun<'a> {
+    More(&'a [u8]),
+    Ended,
+    Short,
+}
+
+fn summed(bytes: &[u8]) -> u32 {
+    let turned = |sum: u32| if sum & 1 == 1 { (sum >> 1) ^ RICH_SUM_BITS } else { sum >> 1 };
+    bytes.iter().fold(0_u32, |sum, byte| (0..BITS_IN_BYTE).fold(sum ^ u32::from(*byte), |sum, _| turned(sum)))
 }
 
 const fn wrapped(place: usize) -> usize {
@@ -76,19 +112,14 @@ pub(crate) fn unpacked(bytes: &[u8]) -> Result<Vec<u8>, ConvertFault> {
     let refused = || ConvertFault::Refused(NO_RICH_BODY.to_owned());
     let (head, rest) = bytes.split_at_checked(RICH_HEADER).ok_or_else(refused)?;
     let most = stated(head, RICH_RAW_SIZE).filter(|size| *size <= MOST_RICH).ok_or_else(refused)?;
-    let packed = stated(head, RICH_PACKED_SIZE).map_or(0, |size| size.saturating_sub(RICH_COUNTED_HEADER));
-    let body = rest.get(..packed).unwrap_or(rest);
+    let packed = stated(head, RICH_PACKED_SIZE).and_then(|size| size.checked_sub(RICH_COUNTED_HEADER));
+    let body = packed.and_then(|packed| rest.get(..packed)).ok_or_else(refused)?;
+    let sum = stated(head, RICH_SUM).ok_or_else(refused)?;
     match head.get(RICH_KIND) {
-        Some(kind) if kind == RICH_STORED => Ok(body.get(..most).unwrap_or(body).to_vec()),
-        Some(kind) if kind == RICH_PACKED => {
+        Some(kind) if kind == RICH_STORED && sum == 0 && body.len() == most => Ok(body.to_vec()),
+        Some(kind) if kind == RICH_PACKED && sum == at(summed(body)) => {
             let mut stream = RichStream { written: RICH_PRIMED.to_vec() };
-            let mut left = body;
-            let room = most.saturating_add(RICH_PRIMED.len());
-            while let Some((flags, after)) = left.split_first().filter(|_| stream.written.len() < room) {
-                let Some(next) = stream.run(*flags, after) else { break };
-                left = next;
-            }
-            stream.written.truncate(room);
+            stream.fill(body, most.saturating_add(RICH_PRIMED.len())).ok_or_else(refused)?;
             Ok(stream.written.split_off(RICH_PRIMED.len()))
         }
         _ => Err(refused()),

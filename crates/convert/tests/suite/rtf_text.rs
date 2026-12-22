@@ -25,7 +25,7 @@ fn nested(groups: usize) -> Vec<u8> {
 #[test]
 fn a_name_ending_in_rtf_in_any_case_is_read_as_rich_text() {
     let kinds = ["note.rtf", "NOTE.RTF", "note.rtf.bak"].map(sift_convert::kind);
-    let rich = Some(ConverterKind { name: "rich-text".to_owned(), version: 1, nests: false });
+    let rich = Some(ConverterKind { name: "rich-text".to_owned(), version: 2, nests: false });
     assert_eq!(kinds, [rich.clone(), rich, None]);
 }
 

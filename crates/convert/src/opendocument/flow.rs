@@ -1,13 +1,15 @@
 use std::io::Read;
 use std::mem;
 
+use sift_core::num::far;
 use sift_core::text::Kind;
 
 use super::inline::{Inline, paragraph, passed_over, repeated};
 use super::styles::OpenStyles;
+use crate::blocks::{MOST_TEXT, TOO_MUCH_TEXT};
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
-use crate::table::{Cell, Table, span};
+use crate::table::{Cell, MOST_COLUMNS, TOO_WIDE, Table, span};
 
 const DEEPEST_OUTLINE: u8 = 6;
 const MOST_REPEATS: u32 = 1 << 14;
@@ -87,6 +89,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
 
     fn read_cells<R: Read>(&self, events: &mut Events<R>) -> Result<Vec<Cell>, ConvertFault> {
         let mut cells = Vec::new();
+        let mut bytes = 0_usize;
         while let Some(child) = events.child()? {
             if !child.is(Namespace::OpenTable, "table-cell") {
                 events.skip()?;
@@ -94,8 +97,15 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             }
             let spanned = |name: &str| span(child.attribute(Namespace::OpenTable, name));
             let (wide, tall) = (spanned("number-columns-spanned")?, spanned("number-rows-spanned")?);
-            let times = times(&child, "number-columns-repeated")?;
+            let times = far(u64::from(times(&child, "number-columns-repeated")?));
             let cell = Cell { text: shown(events, self.styles)?, wide, tall };
+            bytes = bytes.saturating_add(cell.text.len().saturating_mul(times));
+            if cells.len().saturating_add(times) > MOST_COLUMNS {
+                return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
+            }
+            if bytes > MOST_TEXT {
+                return Err(ConvertFault::Refused(TOO_MUCH_TEXT.to_owned()));
+            }
             cells.extend((0..times).map(|_| copied(&cell)));
         }
         Ok(cells)
@@ -104,8 +114,16 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
 
 pub(super) fn shown<R: Read>(events: &mut Events<R>, styles: &OpenStyles) -> Result<String, ConvertFault> {
     let mut lines: Vec<String> = Vec::new();
+    let mut held = 0_usize;
     let mut found = |_: Kind, text: &str| {
-        lines.extend((!text.trim().is_empty()).then(|| text.to_owned()));
+        if text.trim().is_empty() {
+            return Ok(());
+        }
+        held = held.saturating_add(text.len());
+        if held > MOST_TEXT {
+            return Err(ConvertFault::Refused(TOO_MUCH_TEXT.to_owned()));
+        }
+        lines.push(text.to_owned());
         Ok(())
     };
     OpenFlow::new(styles, &mut found).read(events)?;
