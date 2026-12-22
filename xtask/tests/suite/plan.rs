@@ -109,3 +109,13 @@ fn the_linux_step_hands_the_turn_it_runs_under_to_the_gate_inside() {
     let exported: Vec<_> = handed(std::path::Path::new("D:/work/.git/sift-turn/holder")).into_iter().collect();
     assert!(settled("/mnt/d/work", &exported).ends_with(" SIFT_GATE_TURN='/mnt/d/work/.git/sift-turn/holder'"));
 }
+
+#[test]
+fn a_plain_run_sets_no_variable_and_covers_the_whole_workspace() {
+    let run = xtask::processes::Run::plain("cargo-machete", &["--skip-target-dir"]);
+    let built = xtask::processes::command(&run, std::path::Path::new("/fictional/root"));
+    let arguments: Vec<String> = built.get_args().map(|argument| argument.to_string_lossy().into_owned()).collect();
+    assert_eq!(built.get_program(), "cargo-machete");
+    assert_eq!(arguments, ["--skip-target-dir"]);
+    assert!(run.environment.is_empty() && run.packages.is_empty());
+}

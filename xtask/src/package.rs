@@ -22,6 +22,10 @@ const NO_PDF_LICENCE: &str = "the PDF library's LICENSE and its folder licenses 
                               above: unpack the archive of pdfium-binaries as it is, with both";
 const OTHER_LIBRARY: &str = "is not the PDF library the gate is pinned to: the package step copies the pinned one";
 const NO_HOST: &str = "rustc -vV names no host";
+const NO_RELEASE: &str = "rustc -vV names no release";
+const NO_STANDARD: &str = "the notice of the Rust standard library, which every program holds, could not be found";
+const STANDARD_NAME: &str = "the Rust standard library";
+const STANDARD_NOTICE: &str = "share/doc/rust/COPYRIGHT-library.html";
 const NO_SURVEY: &str = "the crates of the package could not be listed";
 
 struct Unplaced {
@@ -35,6 +39,7 @@ pub struct Parcel {
     pub folder: &'static str,
     pub programs: &'static [&'static str],
     pub crates: &'static [&'static str],
+    pub compiler: &'static str,
 }
 
 pub struct Site<'a> {
@@ -65,14 +70,29 @@ fn licences(library: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(iter::once(held.join(PDF_LICENCE)).chain(others).collect())
 }
 
+fn stated(said: &str, key: &str, lacking: &'static str) -> io::Result<String> {
+    let found = said.lines().find_map(|line| line.strip_prefix(key)).map(str::to_owned);
+    found.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, lacking))
+}
+
 pub fn host(rustc: &mut Command) -> io::Result<String> {
-    let said = spoken("rustc", rustc.arg("-vV"))?;
-    let host = said.lines().find_map(|line| line.strip_prefix("host: ")).map(str::to_owned);
-    host.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, NO_HOST))
+    stated(&spoken("rustc", rustc.arg("-vV"))?, "host: ", NO_HOST)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Standard {
+    pub release: String,
+    pub notice: PathBuf,
+}
+
+pub fn standard(version: &mut Command, sysroot: &mut Command) -> io::Result<Standard> {
+    let release = stated(&spoken("rustc", version.arg("-vV"))?, "release: ", NO_RELEASE)?;
+    let held = spoken("rustc", sysroot.args(["--print", "sysroot"]))?;
+    Ok(Standard { release, notice: Path::new(held.trim()).join(STANDARD_NOTICE) })
 }
 
 fn surveyed(parcel: &Parcel, site: &Site<'_>) -> io::Result<Value> {
-    let host = host(&mut children::program("rustc"))?;
+    let host = host(&mut children::program(parcel.compiler))?;
     let mut survey = command(&parcel.survey, site.root);
     survey.current_dir(site.root).args(["--filter-platform", &host]);
     let said = spoken(parcel.survey.program, &mut survey)?;
@@ -81,9 +101,16 @@ fn surveyed(parcel: &Parcel, site: &Site<'_>) -> io::Result<Value> {
 
 pub fn written(parcel: &Parcel, site: &Site<'_>, library: &Path) -> Result<String, Vec<String>> {
     let texts = licences(library).map_err(|error| vec![format!("{NO_PDF_LICENCE} ({error})")])?;
+    let compiler = || children::program(parcel.compiler);
+    let standard =
+        standard(&mut compiler(), &mut compiler()).map_err(|error| vec![format!("{NO_STANDARD}: {error}")])?;
     let survey = surveyed(parcel, site).map_err(|error| vec![format!("{NO_SURVEY}: {error}")])?;
-    let beside = [Beside { name: PDF_NAME, version: PDF_VERSION, texts: &texts }];
-    notices(&site.root.join(OWN_LICENCE), &shipped(&survey, parcel.crates), &beside)
+    let noticed = [standard.notice];
+    let beside = [
+        Beside { name: PDF_NAME, version: PDF_VERSION, texts: &texts },
+        Beside { name: STANDARD_NAME, version: &standard.release, texts: &noticed },
+    ];
+    notices(&site.root.join(OWN_LICENCE), &shipped(&survey, parcel.crates)?, &beside)
 }
 
 fn place(parcel: &Parcel, site: &Site<'_>, library: &Path, text: &str) -> Result<(), Unplaced> {

@@ -126,10 +126,10 @@ fn an_allowed_place_is_not_named_and_one_no_longer_needed_is_reported() {
         [at(path, 3, &format!("start: channel: {UNBOUNDED_CHANNEL}")), field(path, 2, "Worker", "sent"),]
     );
     let allowed = [
-        Allowed { place: "crates/one/src/a.rs Worker", kind: "sent", reason: "a fictional bound" },
-        Allowed { place: "crates/one/src/a.rs start", kind: "channel", reason: "a fictional capacity" },
-        Allowed { place: "crates/one/src/a.rs", kind: "bound", reason: "a fictional whole file" },
-        Allowed { place: "crates/two/src/b.rs Other", kind: "rows", reason: "a fictional absent file" },
+        Allowed { place: "crates/one/src/a.rs Worker", kind: "sent", hash: "", reason: "a fictional bound" },
+        Allowed { place: "crates/one/src/a.rs start", kind: "channel", hash: "", reason: "a fictional capacity" },
+        Allowed { place: "crates/one/src/a.rs", kind: "bound", hash: "", reason: "a fictional whole file" },
+        Allowed { place: "crates/two/src/b.rs Other", kind: "rows", hash: "", reason: "a fictional absent file" },
     ];
     let trees = xtask::syntax::parse(&sources);
     let kept = bounds::faults(&trees.parsed, &allowed);
