@@ -50,6 +50,15 @@ crate::held mod
 crate::held::awaited fn awaited < 'a , T > (signal : & Condvar , guard : MutexGuard < 'a , T > , most : Duration , pending : impl FnMut (& mut T) -> bool ,) -> MutexGuard < 'a , T >
 crate::held::locked fn locked < T > (mutex : & Mutex < T >) -> MutexGuard < '_ , T >
 crate::held::waited fn waited < 'a , T > (signal : & Condvar , guard : MutexGuard < 'a , T > , most : Duration) -> MutexGuard < 'a , T >
+crate::help mod
+crate::help::Alone struct
+crate::help::Helpers trait : Send + Sync
+crate::help::Helpers::hands fn hands (& self) -> usize
+crate::help::Helpers::share fn share (& self , stints : Vec < Stint >) -> Result < () , Unfinished >
+crate::help::Stint type = Box < dyn FnOnce () + Send >
+crate::help::Unfinished struct
+crate::help::Unfinished.why field String
+crate::help::shared fn shared < T : Send + 'static > (helpers : & dyn Helpers , jobs : Vec < Box < dyn FnOnce () -> T + Send > > ,) -> Result < Vec < T > , Unfinished >
 crate::markup mod
 crate::markup::markdown fn markdown (text : & str) -> Converted
 crate::markup::plain fn plain (text : & str) -> Converted

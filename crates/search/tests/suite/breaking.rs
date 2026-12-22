@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::help::Alone;
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::collection::Collection;
@@ -114,7 +115,8 @@ fn a_meaning_search_keeps_its_hits_when_the_words_job_breaks() -> Tested {
         .ok_or("a lexicon file")?;
     let files = Arc::new(Faulting { inner: Arc::clone(&kit.files), lex_reads: Mutex::new(0) });
     let storage: Arc<dyn Files> = Arc::<Faulting>::clone(&files);
-    let collection = Arc::new(Collection::open(storage, Arc::clone(&kit.clock), &PathBuf::from("store"))?);
+    let collection =
+        Arc::new(Collection::open(storage, Arc::clone(&kit.clock), &PathBuf::from("store"), Arc::new(Alone))?);
     *locked(&files.lex_reads) = 2;
     let scopes = vec![Scope { name: "kit".to_owned(), collection }];
     let deadline = Deadline::within(kit.clock.as_ref(), Duration::from_secs(30));

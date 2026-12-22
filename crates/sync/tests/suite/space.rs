@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::help::Alone;
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
@@ -23,7 +24,7 @@ pub(crate) fn spaced() -> Result<Kit, Box<dyn Error>> {
     let files = Arc::new(Memory::from(Arc::clone(&clock)));
     let tree = Arc::new(Tree::default());
     let storage: Arc<dyn Files> = Arc::new(Spaced { inner: Arc::clone(&files) });
-    let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), Path::new("store"))?);
+    let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), Path::new("store"), Arc::new(Alone))?);
     let pool = Pool::start(4, Arc::clone(&clock))?;
     Ok(Kit { files, tree, clock, pool, collection, converter: None })
 }

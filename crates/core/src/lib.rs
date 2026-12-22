@@ -8,6 +8,7 @@ pub mod filter;
 pub mod hash;
 pub mod secret;
 pub mod held;
+pub mod help;
 pub mod text;
 pub mod markup;
 pub mod formats;

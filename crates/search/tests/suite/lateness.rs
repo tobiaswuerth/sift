@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::help::Alone;
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::collection::Collection;
@@ -37,6 +38,7 @@ fn sweep(
             Arc::<Memory>::clone(files),
             Arc::<Ticking>::clone(ticking),
             &PathBuf::from("store"),
+            Arc::new(Alone),
         )?);
         let deadline = Deadline::within(ticking.as_ref(), Duration::from_micros(budget));
         all.push((budget, search(&idle, &scopes_of(cold), request, deadline, learned)?));

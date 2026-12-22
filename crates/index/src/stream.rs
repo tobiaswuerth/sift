@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 
+use sift_core::help::{Unfinished, shared};
 use sift_core::num::{at, thin, wide};
 use sift_store::container::{Container, Grain, Imprint, Packer};
 use sift_store::failure::Failure;
@@ -17,6 +18,8 @@ const CELL_ROWS: u32 = 1 << 12;
 const LEAST_CELL_SAMPLE: usize = 8;
 const RUN_ROWS: usize = 1 << 16;
 const KEY_BYTES: usize = 8;
+const SHARED_BYTES: usize = 64 << 20;
+const UNGROUPED: &str = "its clusters could not be made";
 const SPOOLED: [&str; 3] = ["centres", "members", "signs"];
 
 pub type Sink<'a> = dyn FnMut(&[u8]) -> Result<(), Failure> + 'a;
@@ -27,11 +30,12 @@ pub struct Allowance {
     pub sample_rows: u32,
     pub cell_rows: u32,
     pub run_rows: usize,
+    pub shared_bytes: usize,
 }
 
 impl Default for Allowance {
     fn default() -> Self {
-        Self { sample_rows: SAMPLE_ROWS, cell_rows: CELL_ROWS, run_rows: RUN_ROWS }
+        Self { sample_rows: SAMPLE_ROWS, cell_rows: CELL_ROWS, run_rows: RUN_ROWS, shared_bytes: SHARED_BYTES }
     }
 }
 
@@ -122,34 +126,65 @@ fn taken(io: Io<'_>, run: &mut Spilled, cell: u32, record: usize) -> Result<Vec<
 }
 
 struct Sections<'a> {
+    pouring: &'a Pouring<'a>,
     spools: [Spool<'a>; 3],
     sizes: Vec<u32>,
-    widths: Widths,
     record: usize,
-    most: usize,
+    waiting: Vec<Vec<u8>>,
+    held: usize,
 }
 
 impl Sections<'_> {
-    fn file(&mut self, held: &[u8]) -> Result<(), Failure> {
-        let members: Vec<Coded<'_>> = held.chunks_exact(self.record.max(1)).map(coded).collect();
-        let Clusters { centres, sizes, members: lodged, signs } = grouped(members, self.widths);
-        for (spool, bytes) in self.spools.iter_mut().zip([centres, lodged, signs]) {
-            spool.append(&bytes)?;
+    fn queue(&mut self, portion: Vec<u8>) -> Result<(), Failure> {
+        if portion.is_empty() {
+            return Ok(());
         }
-        self.sizes.extend(sizes);
+        self.held = self.held.saturating_add(portion.len());
+        self.waiting.push(portion);
+        let hands = self.pouring.collection.helpers.hands();
+        if self.waiting.len() >= hands || self.held >= self.pouring.allowance.shared_bytes {
+            self.group()
+        } else {
+            Ok(())
+        }
+    }
+
+    fn group(&mut self) -> Result<(), Failure> {
+        if self.waiting.is_empty() {
+            return Ok(());
+        }
+        let pouring = self.pouring;
+        let widths = Widths { width: at(pouring.span.width), short: at(short(pouring.span)) };
+        let record = self.record.max(1);
+        let jobs = std::mem::take(&mut self.waiting).into_iter().map(|held| -> Box<dyn FnOnce() -> Clusters + Send> {
+            Box::new(move || grouped(held.chunks_exact(record).map(coded).collect(), widths))
+        });
+        self.held = 0;
+        let cut = |unfinished: Unfinished| Failure::Refused {
+            path: pouring.collection.folder().join(pouring.name),
+            reason: format!("{UNGROUPED}: {}", unfinished.why),
+        };
+        for Clusters { centres, sizes, members, signs } in
+            shared(pouring.collection.helpers.as_ref(), jobs.collect()).map_err(cut)?
+        {
+            for (spool, bytes) in self.spools.iter_mut().zip([centres, members, signs]) {
+                spool.append(&bytes)?;
+            }
+            self.sizes.extend(sizes);
+        }
         Ok(())
     }
 
     fn gather(&mut self, io: Io<'_>, runs: &mut [Spilled], cell: u32) -> Result<(), Failure> {
+        let most = self.pouring.allowance.run_rows.saturating_mul(self.record);
         let mut held = Vec::new();
         for run in runs.iter_mut() {
             held.extend(taken(io, run, cell, self.record)?);
-            if held.len() >= self.most {
-                self.file(&held)?;
-                held.clear();
+            if held.len() >= most {
+                self.queue(std::mem::take(&mut held))?;
             }
         }
-        self.file(&held)
+        self.queue(held)
     }
 
     fn pour(self, packer: &mut Packer, pouring: &Pouring<'_>) -> Result<(), Failure> {
@@ -199,13 +234,13 @@ fn poured(runs: &mut Runs<'_>, pour: &Pour<'_>, packer: &mut Packer) -> Result<u
     })?;
     let written = packer.written();
     runs.spill()?;
-    let widths = Widths { width: at(pouring.span.width), short: at(short(pouring.span)) };
     let spools = pouring.collection.files().spools(pouring.name, SPOOLED);
-    let most = pouring.allowance.run_rows.saturating_mul(runs.record);
-    let mut sections = Sections { spools, sizes: Vec::new(), widths, record: runs.record, most };
+    let mut sections =
+        Sections { pouring, spools, sizes: Vec::new(), record: runs.record, waiting: Vec::new(), held: 0 };
     for cell in 0..coarse.cells() {
         sections.gather(pouring.io, &mut runs.spilled, cell)?;
     }
+    sections.group()?;
     sections.pour(packer, pouring)?;
     Ok(written)
 }

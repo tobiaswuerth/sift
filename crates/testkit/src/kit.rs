@@ -65,7 +65,8 @@ impl Kit {
         let pool = Pool::start(2, Arc::clone(&clock))?;
         let held = Arc::clone(&files);
         let storage: Arc<dyn Files> = held;
-        let collection = Arc::new(Collection::open(storage, Arc::clone(&clock), &PathBuf::from("store"))?);
+        let collection =
+            Arc::new(Collection::open(storage, Arc::clone(&clock), &PathBuf::from("store"), pool.spare())?);
         Ok(Self { files, tree, clock, pool, collection, converter: None })
     }
 
