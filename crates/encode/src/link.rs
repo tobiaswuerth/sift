@@ -115,6 +115,15 @@ impl Receipt {
     pub(crate) fn answer(self, wait: Limit) -> Result<Message, WorkerFault> {
         self.link.answer_to(self.id, wait)
     }
+
+    pub(crate) fn arrived(&self, patience: Duration) -> bool {
+        let waiting = awaited(&self.link.changed, locked(&self.link.held), patience, unanswered(self.id));
+        waiting.answered.contains_key(&self.id) || waiting.broken.is_some()
+    }
+}
+
+fn unanswered(id: u64) -> impl Fn(&mut Waiting) -> bool {
+    move |held| !held.answered.contains_key(&id) && held.broken.is_none()
 }
 
 impl Drop for Receipt {
@@ -141,8 +150,7 @@ impl Link {
 
     fn answer_to(&self, id: u64, wait: Limit) -> Result<Message, WorkerFault> {
         let Limit { most, giving_up } = wait;
-        let pending = |held: &mut Waiting| !held.answered.contains_key(&id) && held.broken.is_none();
-        let mut waiting = awaited(&self.changed, locked(&self.held), most, pending);
+        let mut waiting = awaited(&self.changed, locked(&self.held), most, unanswered(id));
         if let Some(answer) = waiting.answered.remove(&id) {
             waiting.asked.remove(&id);
             return Ok(answer);

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use sift_core::num::at;
 use sift_proto::message::Model;
 
@@ -17,6 +19,11 @@ pub struct Encoding {
 }
 
 impl Encoding {
+    #[must_use]
+    pub fn arrived(&self, patience: Duration) -> bool {
+        self.parts.iter().all(|part| part.arrived(patience))
+    }
+
     pub fn finish(self) -> Result<Vec<Vec<f32>>, WorkerFault> {
         let mut vectors = Vec::new();
         for part in self.parts {

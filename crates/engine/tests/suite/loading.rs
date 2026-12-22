@@ -18,7 +18,7 @@ const NOTES: [(&str, &str); 3] = [
     ("c.md", "juniper kelp lantern meadow"),
 ];
 
-const UNSET: &str = "meaning: no model is set any more: this sync stopped waiting for one";
+pub(crate) const UNSET: &str = "meaning: no model is set any more: this sync encodes no further";
 
 struct Waiting {
     _rig: Rig,

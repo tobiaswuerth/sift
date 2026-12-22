@@ -174,6 +174,10 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
     Ok(complete)
 }
 
+pub(crate) fn recalled(pass: &Pass) -> Option<String> {
+    pass.loan.encoder().filter(|_| !pass.stopped()).and_then(|_| pass.loan.recalled())
+}
+
 pub(crate) fn held(pass: &Pass) -> Vec<u64> {
     locked(&pass.done).keys().copied().collect()
 }

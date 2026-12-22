@@ -23,7 +23,27 @@ impl Urgency {
 
 pub(crate) type Queried = bool;
 
-type Finishing = Box<dyn FnOnce() -> Result<Vec<Vec<f32>>, WorkerFault> + Send>;
+pub(crate) type Vectored = Result<Vec<Vec<f32>>, WorkerFault>;
+
+pub(crate) trait Forthcoming: Send {
+    fn arrived(&self, patience: Duration) -> bool;
+
+    fn finish(self: Box<Self>) -> Vectored;
+}
+
+struct Immediate<F> {
+    answer: F,
+}
+
+impl<F: FnOnce() -> Vectored + Send> Forthcoming for Immediate<F> {
+    fn arrived(&self, _patience: Duration) -> bool {
+        true
+    }
+
+    fn finish(self: Box<Self>) -> Vectored {
+        (self.answer)()
+    }
+}
 
 pub trait Running: Send + Sync {
     fn model(&self) -> &Model;
@@ -44,16 +64,25 @@ pub trait Encoder: Running {
 }
 
 pub struct Submitted {
-    answer: Finishing,
+    answer: Box<dyn Forthcoming>,
 }
 
 impl Submitted {
-    pub fn new(answer: impl FnOnce() -> Result<Vec<Vec<f32>>, WorkerFault> + Send + 'static) -> Self {
+    pub fn new(answer: impl FnOnce() -> Vectored + Send + 'static) -> Self {
+        Self { answer: Box::new(Immediate { answer }) }
+    }
+
+    pub(crate) fn forthcoming(answer: impl Forthcoming + 'static) -> Self {
         Self { answer: Box::new(answer) }
     }
 
-    pub fn finish(self) -> Result<Vec<Vec<f32>>, WorkerFault> {
-        (self.answer)()
+    #[must_use]
+    pub fn arrived(&self, patience: Duration) -> bool {
+        self.answer.arrived(patience)
+    }
+
+    pub fn finish(self) -> Vectored {
+        self.answer.finish()
     }
 }
 

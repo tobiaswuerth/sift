@@ -26,6 +26,7 @@ const ENCODE_ROOMS: [u64; 3] = [1 << 20, 64 << 20, 1 << 22];
 const ENCODE: usize = 2;
 const LEASE_PATIENCE: Duration = Duration::from_millis(20);
 const BATCH_CAP: Duration = Duration::from_millis(25);
+const FLIGHT_LOOK: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
@@ -166,7 +167,7 @@ pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
         let mut flight = VecDeque::new();
         while !run.stopped() {
             stock(&Driven { run, chain, encoder: &encoder }, &mut flight, budget);
-            let Some(one) = flight.pop_front() else { continue };
+            let Some(one) = flight.pop_front_if(|one| one.pending.arrived(FLIGHT_LOOK)) else { continue };
             if let Err(fault) = finish(run, &mut budget, one) {
                 run.fail(Stopped::Model(fault));
             }
