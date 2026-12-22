@@ -47,6 +47,7 @@ fn described(package: &Package) -> Model {
         weights: package.name(),
         width: formula.width,
         most_tokens: formula.most_tokens,
+        most_rows: formula.most_rows(),
         ranks: formula.kind == Purpose::Ranking,
         device: "cpu".to_owned(),
         timing: Timing::default(),

@@ -133,7 +133,11 @@ impl Encoder for Unnamed {
         self.inner.tokens(text, query)
     }
 
-    fn encode(&self, _: Vec<Vec<u32>>, _: sift_encode::Urgency) -> Result<Vec<Vec<f32>>, sift_encode::WorkerFault> {
+    fn submit(
+        &self,
+        _: Vec<Vec<u32>>,
+        _: sift_encode::Urgency,
+    ) -> Result<sift_encode::Submitted, sift_encode::WorkerFault> {
         std::panic::resume_unwind(Box::new(7_u8));
     }
 }

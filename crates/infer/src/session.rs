@@ -9,6 +9,7 @@ use ort::value::TensorRef;
 use sift_core::num::at;
 use sift_model::package::Package;
 
+use crate::profile::Profile;
 use crate::session::padding::padded;
 
 mod bare;
@@ -25,8 +26,7 @@ pub(crate) use bare::bare;
 pub(crate) struct Shaping<'a> {
     pub(crate) threads: usize,
     pub(crate) cache: Option<&'a Path>,
-    pub(crate) most_tokens: u32,
-    pub(crate) most_rows: u32,
+    pub(crate) profile: Profile,
 }
 
 const ENVIRONMENT: &str = "sift";
@@ -40,8 +40,6 @@ const CACHE_OPTION: &str = "nv_runtime_cache_path";
 const PROFILE_MIN: &str = "nv_profile_min_shapes";
 const PROFILE_OPT: &str = "nv_profile_opt_shapes";
 const PROFILE_MAX: &str = "nv_profile_max_shapes";
-const RTX_SMALLEST_TOKENS: u32 = 8;
-const RTX_OPTIMAL_TOKENS: u32 = 256;
 const CONTEXT_ENABLE: &str = "ep.context_enable";
 const CONTEXT_PATH: &str = "ep.context_file_path";
 const CONTEXT_EMBED: &str = "ep.context_embed_mode";
@@ -225,10 +223,6 @@ fn install(
     builder.with_execution_providers(dispatched).map_err(fault)
 }
 
-fn rtx_shapes(rows: u32, tokens: u32) -> String {
-    format!("{TOKEN_INPUT}:{rows}x{tokens},{MASK_INPUT}:{rows}x{tokens}")
-}
-
 fn attach_rtx(
     environment: &Environment,
     builder: SessionBuilder,
@@ -240,11 +234,10 @@ fn attach_rtx(
     if let Some(folder) = shaping.cache {
         options.push((format!("{RTX_PROVIDER}.{CACHE_OPTION}"), folder.display().to_string()));
     }
-    let smallest = shaping.most_tokens.min(RTX_SMALLEST_TOKENS);
-    let optimal = shaping.most_tokens.min(RTX_OPTIMAL_TOKENS).max(smallest);
-    options.push((format!("{RTX_PROVIDER}.{PROFILE_MIN}"), rtx_shapes(1, smallest)));
-    options.push((format!("{RTX_PROVIDER}.{PROFILE_OPT}"), rtx_shapes(shaping.most_rows, optimal)));
-    options.push((format!("{RTX_PROVIDER}.{PROFILE_MAX}"), rtx_shapes(shaping.most_rows, shaping.most_tokens)));
+    let Profile { smallest, optimal, largest } = shaping.profile;
+    options.push((format!("{RTX_PROVIDER}.{PROFILE_MIN}"), smallest.written(TOKEN_INPUT, MASK_INPUT)));
+    options.push((format!("{RTX_PROVIDER}.{PROFILE_OPT}"), optimal.written(TOKEN_INPUT, MASK_INPUT)));
+    options.push((format!("{RTX_PROVIDER}.{PROFILE_MAX}"), largest.written(TOKEN_INPUT, MASK_INPUT)));
     let registered = environment.register_ep_library(RTX_PROVIDER, &plugin).map_err(fault);
     let devices: Vec<_> =
         environment.devices().filter(|device| matches!(device.ep(), Ok(name) if name == RTX_PROVIDER)).collect();

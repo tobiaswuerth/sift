@@ -3,7 +3,8 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_engine::access::{Granted, same};
+use sift_core::secret::same;
+use sift_engine::access::Granted;
 use sift_engine::config::{Config, Secret};
 use sift_engine::door::{self, Door};
 use sift_engine::engine::{Engine, call_with};
@@ -116,15 +117,34 @@ impl Host {
         self.network
     }
 
-    pub fn close(self) -> Result<(), Fault> {
-        door::withdraw(&self.home, &self.door)
+    pub fn serve_until(&mut self, ended: &mut dyn FnMut(Doors) -> bool) -> Result<(), Fault> {
+        loop {
+            while !ended(Doors::Open) {}
+            self.listening.pause().map_err(Fault::failed)?;
+            if ended(Doors::Paused) {
+                return Ok(());
+            }
+            self.listening.resume();
+        }
     }
+
+    pub fn close(mut self) -> Result<(), Fault> {
+        let withdrawn = door::withdraw(&self.home, &self.door);
+        let closed = self.listening.close().map_err(Fault::failed);
+        withdrawn.and(closed)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Doors {
+    Open,
+    Paused,
 }
 
 impl Drop for Host {
     fn drop(&mut self) {
         door::withdraw(&self.home, &self.door).ok();
-        self.listening.close();
+        self.listening.close().ok();
     }
 }
 

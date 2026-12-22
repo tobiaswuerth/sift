@@ -11,6 +11,11 @@ const DAMAGED: &str = "a message arrived damaged";
 const CUT_OFF: &str = "a message was cut off";
 
 pub fn send(to: &mut dyn Write, message: &Message) -> io::Result<()> {
+    frame(to, message)?;
+    to.flush()
+}
+
+pub fn frame(to: &mut dyn Write, message: &Message) -> io::Result<()> {
     let body = message.encode();
     if wide(body.len()) > MOST_MESSAGE {
         let said = format!("a message larger than {} MiB cannot be sent: send it in parts", MOST_MESSAGE >> 20);
@@ -18,8 +23,7 @@ pub fn send(to: &mut dyn Write, message: &Message) -> io::Result<()> {
     }
     to.write_all(&wide(body.len()).to_le_bytes())?;
     to.write_all(&checksum(&body).to_le_bytes())?;
-    to.write_all(&body)?;
-    to.flush()
+    to.write_all(&body)
 }
 
 pub fn receive(from: &mut dyn Read) -> io::Result<Option<Message>> {

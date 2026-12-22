@@ -40,6 +40,11 @@ impl Loaded {
         self.device
     }
 
+    #[must_use]
+    pub const fn most_rows(&self) -> u32 {
+        self.most_rows
+    }
+
     pub fn embed(&self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
         let vectors = locked(&self.session).embed(rows)?;
         Ok(vectors.into_iter().flatten().collect())

@@ -81,6 +81,13 @@ crate::latch mod
 crate::latch::Latch struct
 crate::latch::Latch::closed_after fn closed_after (& self , most : Duration) -> bool
 crate::latch::Latch::release fn release (& self)
+crate::lingering mod
+crate::lingering::Leaving struct
+crate::lingering::Leaving::allow fn allow (& self)
+crate::lingering::Leaving::begun_within fn begun_within (& self , most : Duration) -> bool
+crate::lingering::Leaving::ended fn ended (& self) -> bool
+crate::lingering::Lingering struct
+crate::lingering::Lingering::new fn new (leaving : & Arc < Leaving >) -> Self
 crate::listen mod
 crate::listen::Acceptor struct
 crate::listen::Acceptor.address field String

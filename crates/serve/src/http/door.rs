@@ -37,9 +37,16 @@ const UNREAD_BODY: &str = "the body could not be read (give at most 1 MiB)";
 pub(crate) struct Listening {
     runtime: Option<Runtime>,
     open: Arc<Semaphore>,
+    entrances: Vec<Entrance>,
     accepting: Vec<JoinHandle<Infallible>>,
     clock: Arc<dyn Clock>,
     pause: Duration,
+}
+
+struct Entrance {
+    arrivals: Arc<dyn Arrivals>,
+    handler: Handler,
+    guard: Verifier,
 }
 
 fn responded(answered: Answered) -> Response<Full<Bytes>> {
@@ -145,6 +152,7 @@ impl Listening {
         Ok(Self {
             runtime: Some(runtime),
             open: Arc::new(Semaphore::new(permits)),
+            entrances: Vec::new(),
             accepting: Vec::new(),
             clock,
             pause,
@@ -153,34 +161,66 @@ impl Listening {
 
     pub(crate) fn serve(&mut self, opening: Opening, handler: Handler, guard: Verifier) -> io::Result<()> {
         let Some(runtime) = &self.runtime else { return Err(io::Error::other("the door has closed")) };
-        let arrivals = {
+        let arrivals: Arc<dyn Arrivals> = {
             let _entered = runtime.enter();
-            opening()?
+            Arc::from(opening()?)
         };
-        let open = Arc::clone(&self.open);
-        let clock = Arc::clone(&self.clock);
-        let pause = self.pause;
-        self.accepting.push(runtime.spawn(async move {
+        let entrance = Entrance { arrivals, handler, guard };
+        self.accepting.push(self.accept(runtime, &entrance));
+        self.entrances.push(entrance);
+        Ok(())
+    }
+
+    fn accept(&self, runtime: &Runtime, entrance: &Entrance) -> JoinHandle<Infallible> {
+        let (arrivals, handler, guard) =
+            (Arc::clone(&entrance.arrivals), Arc::clone(&entrance.handler), Arc::clone(&entrance.guard));
+        let (open, clock, pause) = (Arc::clone(&self.open), Arc::clone(&self.clock), self.pause);
+        runtime.spawn(async move {
             loop {
                 let stream = next_stream(arrivals.as_ref(), clock.as_ref(), pause).await;
                 let admission = Arc::clone(&open).try_acquire_owned();
                 tokio::spawn(serve(stream, Arc::clone(&handler), admission, Arc::clone(&guard)));
             }
-        }));
+        })
+    }
+
+    fn stop(&mut self) -> io::Result<()> {
+        let accepting = std::mem::take(&mut self.accepting);
+        accepting.iter().for_each(JoinHandle::abort);
+        let Some(runtime) = &self.runtime else { return Ok(()) };
+        runtime.block_on(async move {
+            for running in accepting {
+                let broken = running.await.err().filter(|ended| !ended.is_cancelled());
+                broken.map_or(Ok(()), |ended| Err(io::Error::other(ended)))?;
+            }
+            Ok(())
+        })
+    }
+
+    fn drain(&self) {
+        let Some(runtime) = &self.runtime else { return };
+        let open = Arc::clone(&self.open);
+        runtime.block_on(async move { tokio::time::timeout(DRAIN, open.acquire_many_owned(MOST_OPEN)).await.ok() });
+    }
+
+    pub(crate) fn pause(&mut self) -> io::Result<()> {
+        self.stop()?;
+        self.drain();
         Ok(())
     }
 
-    pub(crate) fn close(&mut self) {
-        self.accepting.iter().for_each(JoinHandle::abort);
-        let Some(runtime) = self.runtime.take() else { return };
-        let open = Arc::clone(&self.open);
-        runtime.block_on(async move { tokio::time::timeout(DRAIN, open.acquire_many_owned(MOST_OPEN)).await.ok() });
-        runtime.shutdown_timeout(LINGER);
+    pub(crate) fn resume(&mut self) {
+        let Some(runtime) = &self.runtime else { return };
+        self.accepting = self.entrances.iter().map(|entrance| self.accept(runtime, entrance)).collect();
     }
-}
 
-impl Drop for Listening {
-    fn drop(&mut self) {
-        self.close();
+    pub(crate) fn close(&mut self) -> io::Result<()> {
+        let stopped = self.stop();
+        self.entrances.clear();
+        self.drain();
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_timeout(LINGER);
+        }
+        stopped
     }
 }

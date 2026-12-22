@@ -95,14 +95,6 @@ pub const EXCUSED: &[Excused] = &[
                  returns the same empty list when a null is read as a text list",
     },
     Excused {
-        package: "crates/serve",
-        key: "src/http/door.rs Listening::drop",
-        hash: "69742cb6eaf9dfb81eb23e1b1b7d43bd",
-        mutant: "replace <impl Drop for Listening>::drop with ()",
-        reason: "Host is the only owner of Listening and Host::drop calls self.listening.close() before \
-                 the field is dropped, so emptying the field's Drop leaves the one real close in place",
-    },
-    Excused {
         package: "xtask",
         key: "src/comments.rs Scanner::holds_comment",
         hash: "f1e0b4b65f0e5bf97412258f9b2bbc55",

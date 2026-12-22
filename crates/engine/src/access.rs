@@ -1,4 +1,5 @@
 use sift_core::hash::{ContentHash, Hashing};
+use sift_core::secret::same;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rights {
@@ -60,16 +61,4 @@ fn digest(salt: &str, secret: &str) -> ContentHash {
     hashing.add(salt.as_bytes());
     hashing.add(secret.as_bytes());
     hashing.done()
-}
-
-#[must_use]
-pub fn same(one: &str, other: &str) -> bool {
-    let (one, other) = (one.as_bytes(), other.as_bytes());
-    let length = one.len().max(other.len());
-    let differ = (0..length).fold(one.len() ^ other.len(), |differ, at| {
-        let left = one.get(at).copied().unwrap_or_default();
-        let right = other.get(at).copied().unwrap_or_default();
-        differ | usize::from(left ^ right)
-    });
-    !one.is_empty() && differ == 0
 }

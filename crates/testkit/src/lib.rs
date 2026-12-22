@@ -3,6 +3,7 @@ pub mod listen;
 pub mod latch;
 pub mod converter;
 pub mod encoder;
+pub mod lingering;
 pub mod ranker;
 pub mod memory;
 pub mod imprints;

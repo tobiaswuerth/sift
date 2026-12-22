@@ -1,4 +1,4 @@
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
@@ -15,21 +15,23 @@ pub const MODEL_LOADING: Duration = Duration::from_secs(600);
 const RESTART_AFTER: Duration = Duration::from_secs(30);
 const MODEL_IDLE: Duration = Duration::from_mins(5);
 
-pub(crate) type Start<M> = Arc<dyn Fn() -> Result<Arc<M>, Fault> + Send + Sync>;
+pub type Start<M> = Arc<dyn Fn() -> Result<Arc<M>, Fault> + Send + Sync>;
 
 enum ModelStage<M: ?Sized> {
     Idle,
     Loading,
     Ready(Arc<M>),
+    Releasing,
     Failed { fault: Fault, at: Moment },
 }
 
 struct Slotted<M: ?Sized> {
     stage: ModelStage<M>,
     used: Moment,
+    wanted: bool,
 }
 
-pub(crate) struct ModelSlot<M: ?Sized> {
+pub struct ModelSlot<M: ?Sized> {
     kept: Mutex<Slotted<M>>,
     changed: Condvar,
     start: Start<M>,
@@ -38,43 +40,51 @@ pub(crate) struct ModelSlot<M: ?Sized> {
 }
 
 impl<M: Running + ?Sized + 'static> ModelSlot<M> {
-    pub(crate) fn new(start: Start<M>, clock: Arc<dyn Clock>, starter: Starter) -> Arc<Self> {
-        let kept = Slotted { stage: ModelStage::Idle, used: clock.now() };
+    pub fn new(start: Start<M>, clock: Arc<dyn Clock>, starter: Starter) -> Arc<Self> {
+        let kept = Slotted { stage: ModelStage::Idle, used: clock.now(), wanted: false };
         Arc::new(Self { kept: Mutex::new(kept), changed: Condvar::new(), start, clock, starter })
     }
 
-    pub(crate) fn loaded(self: &Arc<Self>, patience: Duration) -> Result<Arc<M>, Fault> {
-        let start = Arc::clone(&self.start);
+    pub fn loaded(self: &Arc<Self>, patience: Duration) -> Result<Arc<M>, Fault> {
         let mut kept = locked(&self.kept);
         if matches!(&kept.stage, ModelStage::Ready(model) if model.broken().is_some()) {
-            let broken = std::mem::replace(&mut kept.stage, ModelStage::Idle);
-            drop(kept);
-            drop(broken);
+            self.release(kept);
             kept = locked(&self.kept);
         }
         if matches!(&kept.stage, ModelStage::Failed { at, .. } if self.clock.now().since(*at) >= RESTART_AFTER) {
             kept.stage = ModelStage::Idle;
         }
         if matches!(kept.stage, ModelStage::Idle) {
-            let slot = Arc::clone(self);
-            (self.starter)("sift-model-start".to_owned(), Box::new(move || slot.load(start.as_ref())))
-                .map_err(|error| Fault::Failed(format!("no thread could be started for the model: {error}")))?;
-            kept.stage = ModelStage::Loading;
+            self.begin(&mut kept)?;
         }
-        kept = awaited(&self.changed, kept, patience, |kept| matches!(kept.stage, ModelStage::Loading));
+        if matches!(kept.stage, ModelStage::Releasing) {
+            kept.wanted = true;
+        }
+        let pending = |held: &mut Slotted<M>| matches!(held.stage, ModelStage::Loading | ModelStage::Releasing);
+        kept = awaited(&self.changed, kept, patience, pending);
         kept.used = self.clock.now();
         match &kept.stage {
             ModelStage::Ready(model) => Ok(Arc::clone(model)),
             ModelStage::Failed { fault, .. } => Err(fault.clone()),
-            ModelStage::Idle | ModelStage::Loading => Err(Fault::Failed("the model is still loading".to_owned())),
+            ModelStage::Idle | ModelStage::Loading | ModelStage::Releasing => {
+                Err(Fault::Failed("the model is still loading".to_owned()))
+            }
         }
     }
 
-    pub(crate) fn offer(self: &Arc<Self>) -> Offer<M> {
+    pub fn offer(self: &Arc<Self>) -> Offer<M> {
         match self.loaded(Duration::ZERO) {
             Ok(model) => Offer::Ready(model),
             Err(fault) => Offer::Unready(fault.to_string()),
         }
+    }
+
+    fn begin(self: &Arc<Self>, kept: &mut Slotted<M>) -> Result<(), Fault> {
+        let (slot, start) = (Arc::clone(self), Arc::clone(&self.start));
+        (self.starter)("sift-model-start".to_owned(), Box::new(move || slot.load(start.as_ref())))
+            .map_err(|error| Fault::Failed(format!("no thread could be started for the model: {error}")))?;
+        kept.stage = ModelStage::Loading;
+        Ok(())
     }
 
     fn load(&self, start: &(dyn Fn() -> Result<Arc<M>, Fault> + Send + Sync)) {
@@ -91,7 +101,22 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         self.changed.notify_all();
     }
 
-    pub(crate) fn rest(&self) {
+    fn release(self: &Arc<Self>, mut releasing: MutexGuard<'_, Slotted<M>>) {
+        let released = std::mem::replace(&mut releasing.stage, ModelStage::Releasing);
+        drop(releasing);
+        drop(released);
+        let mut kept = locked(&self.kept);
+        kept.stage = ModelStage::Idle;
+        if std::mem::take(&mut kept.wanted)
+            && let Err(fault) = self.begin(&mut kept)
+        {
+            kept.stage = ModelStage::Failed { fault, at: self.clock.now() };
+        }
+        drop(kept);
+        self.changed.notify_all();
+    }
+
+    pub fn rest(self: &Arc<Self>) {
         let mut kept = locked(&self.kept);
         let now = self.clock.now();
         let ModelStage::Ready(model) = &kept.stage else { return };
@@ -100,15 +125,13 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
             return;
         }
         if now.since(kept.used) >= MODEL_IDLE {
-            let rested = std::mem::replace(&mut kept.stage, ModelStage::Idle);
-            drop(kept);
-            drop(rested);
+            self.release(kept);
         }
     }
 
-    pub(crate) fn status(&self) -> ModelStatus {
+    pub fn status(&self) -> ModelStatus {
         match &locked(&self.kept).stage {
-            ModelStage::Idle => ModelStatus::Unloaded,
+            ModelStage::Idle | ModelStage::Releasing => ModelStatus::Unloaded,
             ModelStage::Loading => ModelStatus::Loading,
             ModelStage::Ready(model) => ModelStatus::Ready { device: model.model().device.clone() },
             ModelStage::Failed { fault, .. } => ModelStatus::Failed(fault.to_string()),

@@ -118,7 +118,7 @@ bbd8ac4915d6611d4e4e49f9bece02cc tests/suite/network.rs::a_caller_that_could_not
 275726a42dbb1a92cc56fe98bca3d86e tests/suite/network.rs::callers_are_served_one_after_another_and_a_broken_caller_is_dropped_and_logged
 25b53d34f52f152e1e7bae1784a11969 tests/suite/network.rs::connect
 c138a86e5409c690d73d329e0eb30205 tests/suite/network.rs::converse
-31d6f5398d975b6117a6a53de429706e tests/suite/network.rs::described
+b7813edc05b04119614eaefd508b5765 tests/suite/network.rs::described
 9ad19f7b999057c17f2d46d9fec34e72 tests/suite/network.rs::frame
 53bd3e5b108e2b26eebd1a9a2d91d594 tests/suite/network.rs::garbage
 45cb86a4b14312c72897361a5030c1d3 tests/suite/network.rs::listening_is_refused_without_a_token
@@ -168,6 +168,7 @@ fdffd65263d3c68a78de71364ce07527 tests/suite/rotary.rs::the_sin_table_turns_oppo
 5825a1d01c0a2b80d9cc3f6e6a02c89c tests/suite/serve.rs::Holding::write
 e2bef9cfb03f5f6785899c31fbd652d1 tests/suite/serve.rs::Late::read
 14761486ed4864acc7557a984647c9ee tests/suite/serve.rs::Parted::read
+74ed74b2a7b9551f585f626c2779ddab tests/suite/serve.rs::a_call_over_the_rows_the_greeting_states_is_refused_and_one_at_the_limit_is_answered
 b3cb88f62613781164b7679efc0b20ba tests/suite/serve.rs::a_call_the_model_cannot_run_gets_failed_and_the_next_call_is_answered
 f979c4be44a7a76df0b633c12230def0 tests/suite/serve.rs::a_greeting_that_arrives_too_slowly_is_an_error
 4d1162f47e7197e59b3dc7f3a3a6896c tests/suite/serve.rs::a_loaded_model_measures_the_shapes_of_a_timing_table_and_sends_it_ready
@@ -178,13 +179,14 @@ d9a4c75c5dfa886efee166f0b8f7995e tests/suite/serve.rs::a_session_cut_off_in_a_me
 5b8f14541d1105f21aa52bb7629c7998 tests/suite/serve.rs::any_other_message_gets_failed_and_the_session_goes_on
 3ff8baa7d49b5a2a09b1379850bdbbd8 tests/suite/serve.rs::bye_ends_the_session_before_later_calls
 ae3841d196b9425960df49f178f2e513 tests/suite/serve.rs::call
-31d6f5398d975b6117a6a53de429706e tests/suite/serve.rs::described
+b7813edc05b04119614eaefd508b5765 tests/suite/serve.rs::described
 f26736a4ee18f85485714c453dfccb29 tests/suite/serve.rs::encode_gets_vectors_of_the_stated_width_with_the_calls_id
 c1eabebc00fa0570af7bcf0a2d7a4683 tests/suite/serve.rs::encoded
 3daf710686237f35186dd06ccedd315c tests/suite/serve.rs::failure
 0cf8c88cb6c9aa39f2afcae4fb82d7cc tests/suite/serve.rs::hello
 486629d99dede9be819206f3ce42bd20 tests/suite/serve.rs::rank_gets_scores_from_a_ranker_and_failed_from_an_embedder
 da5c57621e465fb8424734e3ac13b4b8 tests/suite/serve.rs::replies
+de280e0afcbee882386333ac84f090ea tests/suite/serve.rs::rows
 47d217ae3dfa77507afb46a5d6579579 tests/suite/serve.rs::the_inbox_and_report_queue_hold_at_most_the_stated_number_of_calls
 99a9608a922fd0bbedfea8f199e4c829 tests/suite/serve.rs::the_right_greeting_gets_ready_and_a_clean_end_ends_the_session
 c1e5e6787221a031e9fc0f362e205150 tests/suite/serve.rs::vectors

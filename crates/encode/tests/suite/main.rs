@@ -1,8 +1,11 @@
+mod abandon;
 mod bounds;
 mod depth;
 mod hangup;
 mod link;
 mod roles;
+mod scripted;
+mod written;
 
 use std::io;
 use std::net::{TcpListener, TcpStream};
@@ -93,6 +96,7 @@ pub(crate) fn ready(package: &Package) -> Model {
         weights: package.name(),
         width: 3,
         most_tokens: package.formula().most_tokens,
+        most_rows: package.formula().most_rows(),
         ranks: false,
         device: "cpu".to_owned(),
         timing: Timing::default(),

@@ -8,4 +8,5 @@ crate::run::run fn run (arguments : Arguments) -> Result < Outcome , Box < dyn E
 crate::settle mod
 crate::settle::until_idle fn until_idle (span : Option < Duration > , idle : Duration) -> Duration
 crate::start mod
-crate::start::BACKGROUND_IDLE const Duration
+crate::start::Launcher type = Arc < dyn Fn (& Path , & [OsString]) -> Result < () , Fault > + Send + Sync >
+crate::start::engine_start fn engine_start (program : PathBuf , idle : Option < u64 > , deadline : Option < u64 > , launch : Launcher) -> EngineStart

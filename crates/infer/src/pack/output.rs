@@ -5,9 +5,8 @@ use sift_model::published::{Published, Recipe};
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, output_at, vectors_output};
 use crate::pack::ops::{
-    binary, cast_float, gelu_erf_wide, layer_norm_wide, linear, reduce_sum, sliced_last, unary, zeros_wide,
+    binary, gelu_erf_wide, layer_norm_wide, linear, reduce_sum, sliced_last, unary, widened, zeros_wide,
 };
-use crate::pack::precision::Precision;
 
 pub(crate) fn embedding_output(
     builder: &mut Builder,
@@ -16,14 +15,14 @@ pub(crate) fn embedding_output(
     recipe: &Recipe,
     projected: Option<&str>,
 ) -> String {
-    let widened = projected.map_or_else(|| pooled.to_owned(), |weight| linear(builder, pooled, weight));
-    let squashed = if recipe.squashed { unary(builder, "Tanh", &widened) } else { widened };
+    let spread = projected.map_or_else(|| pooled.to_owned(), |weight| linear(builder, pooled, weight));
+    let squashed = if recipe.squashed { unary(builder, "Tanh", &spread) } else { spread };
     let cut = sliced_last(builder, &squashed, 0, i64::from(width));
     let squared = binary(builder, "Mul", &cut, &cut);
     let total = reduce_sum(builder, &squared, &[-1], 1);
     let root = unary(builder, "Sqrt", &total);
     let divided = binary(builder, "Div", &cut, &root);
-    let output = if builder.precision() == Precision::Half { cast_float(builder, &divided) } else { divided };
+    let output = widened(builder, &divided);
     output_at(builder, &output, "vectors")
 }
 
@@ -52,10 +51,6 @@ pub(crate) fn ranking_output(
         None => scores,
     };
     Ok(output_at(builder, &scores, "scores"))
-}
-
-fn widened(builder: &mut Builder, input: &str) -> String {
-    if builder.precision().is_half() { cast_float(builder, input) } else { input.to_owned() }
 }
 
 pub(crate) fn output_value(

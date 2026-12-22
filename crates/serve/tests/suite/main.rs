@@ -3,6 +3,7 @@ mod attack;
 mod calls;
 mod client;
 mod door;
+mod ending;
 mod far;
 mod hostile;
 mod lines;

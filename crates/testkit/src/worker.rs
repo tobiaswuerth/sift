@@ -12,6 +12,7 @@ use sift_proto::stream::{receive, send};
 
 use crate::encoder::Fake;
 use crate::listen::Acceptor;
+use crate::ranker::RANKED_ROWS;
 
 const FAKE_IDLE: Duration = Duration::from_secs(20);
 
@@ -65,6 +66,7 @@ impl Serving {
             weights: ContentHash::of(key.as_bytes()),
             width: 0,
             most_tokens: 4096,
+            most_rows: RANKED_ROWS,
             ranks: true,
             device: "cpu".to_owned(),
             timing: Timing::default(),

@@ -8,6 +8,7 @@ mod num;
 mod passages;
 mod place;
 mod query_plain;
+mod secret;
 mod text;
 mod wire;
 mod words;

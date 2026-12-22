@@ -7,7 +7,7 @@ use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::block::{Piece, read_blocks, write_blocks};
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 const KIND_HELLO: u8 = 1;
 const KIND_READY: u8 = 2;
@@ -99,6 +99,7 @@ pub struct Model {
     pub weights: ContentHash,
     pub width: u32,
     pub most_tokens: u32,
+    pub most_rows: u32,
     pub ranks: bool,
     pub device: String,
     pub timing: Timing,
@@ -178,6 +179,7 @@ fn write_ready(writer: &mut Writer, model: &Model) {
     writer.raw(model.weights.bytes());
     writer.number(u64::from(model.width));
     writer.number(u64::from(model.most_tokens));
+    writer.number(u64::from(model.most_rows));
     writer.byte(if model.ranks { FLAG_SET } else { FLAG_CLEAR });
     writer.text(&model.device);
     if !model.timing.shapes.is_empty() {
@@ -235,6 +237,7 @@ fn read_ready(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
         weights: hash(reader)?,
         width: reader.small()?,
         most_tokens: reader.small()?,
+        most_rows: reader.small()?,
         ranks: flag(reader)?,
         device: reader.text()?.to_owned(),
         timing: timing(reader)?,

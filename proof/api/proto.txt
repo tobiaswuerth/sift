@@ -17,6 +17,7 @@ crate::message::Message::encode fn encode (& self) -> Vec < u8 >
 crate::message::Model struct
 crate::message::Model.device field String
 crate::message::Model.front field ContentHash
+crate::message::Model.most_rows field u32
 crate::message::Model.most_tokens field u32
 crate::message::Model.ranks field bool
 crate::message::Model.timing field Timing
@@ -36,5 +37,6 @@ crate::message::TimingShape.tokens field u32
 crate::message::VERSION const u32
 crate::stream mod
 crate::stream::MOST_MESSAGE const u64
+crate::stream::frame fn frame (to : & mut dyn Write , message : & Message) -> io :: Result < () >
 crate::stream::receive fn receive (from : & mut dyn Read) -> io :: Result < Option < Message > >
 crate::stream::send fn send (to : & mut dyn Write , message : & Message) -> io :: Result < () >

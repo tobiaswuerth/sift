@@ -1,16 +1,18 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::num::wide;
-use sift_encode::{Encoder, Running, Urgency, WorkerFault};
+use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
 use sift_proto::message::{Model, Timing};
 
 use crate::latch::Latch;
 
 const WIDTH: u32 = 128;
 const HOLD: Duration = Duration::from_secs(30);
+const ENCODED_ROWS: u32 = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fed {
@@ -40,6 +42,10 @@ impl Manner {
 
 pub struct Fake {
     model: Model,
+    state: Arc<Faking>,
+}
+
+struct Faking {
     manner: Manner,
     released: Latch,
     calls: AtomicU64,
@@ -61,19 +67,20 @@ impl Fake {
             weights: Self::key(key),
             width: WIDTH,
             most_tokens: 4096,
+            most_rows: ENCODED_ROWS,
             ranks: false,
             device: "none".to_owned(),
             timing: Timing::default(),
         };
-        Self {
-            model,
+        let state = Faking {
             manner,
             released: Latch::default(),
             calls: AtomicU64::new(0),
             rows: AtomicU64::new(0),
             tokens: AtomicU64::new(0),
             widest: AtomicU64::new(0),
-        }
+        };
+        Self { model, state: Arc::new(state) }
     }
 
     #[must_use]
@@ -82,17 +89,45 @@ impl Fake {
     }
 
     pub fn resume(&self) {
-        self.released.release();
+        self.state.released.release();
     }
 
     #[must_use]
     pub fn encoded(&self) -> Fed {
-        Fed { rows: self.rows.load(Ordering::SeqCst), tokens: self.tokens.load(Ordering::SeqCst) }
+        Fed { rows: self.state.rows.load(Ordering::SeqCst), tokens: self.state.tokens.load(Ordering::SeqCst) }
     }
 
     #[must_use]
     pub fn widest(&self) -> u64 {
-        self.widest.load(Ordering::SeqCst)
+        self.state.widest.load(Ordering::SeqCst)
+    }
+}
+
+impl Faking {
+    fn answered(&self, rows: &[Vec<u32>], urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+        let paused = self.manner.pausing_at.is_some_and(|from| call >= from)
+            || self.manner.pausing_bulk_at.is_some_and(|from| call >= from && matches!(urgency, Urgency::Bulk));
+        if paused {
+            let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
+            let late = self.released.closed_after(most) && most < HOLD;
+            if late {
+                return Err(WorkerFault::Late(most));
+            }
+        }
+        if self.manner.unwinding_from.is_some_and(|from| call >= from) {
+            std::panic::resume_unwind(Box::new(format!("the fake encoder broke at call {call}")));
+        }
+        if self.manner.failing_from.is_some_and(|from| call >= from) {
+            return Err(WorkerFault::Refused(format!("the fake encoder was told to fail, at call {call}")));
+        }
+        if self.manner.mute {
+            return Ok(Vec::new());
+        }
+        self.rows.fetch_add(wide(rows.len()), Ordering::SeqCst);
+        self.widest.fetch_max(wide(rows.len()), Ordering::SeqCst);
+        self.tokens.fetch_add(rows.iter().map(|ids| wide(ids.len())).sum(), Ordering::SeqCst);
+        Ok(rows.iter().map(|ids| vector(ids)).collect())
     }
 }
 
@@ -134,38 +169,18 @@ impl Encoder for Fake {
     fn tokens(&self, text: &str, _query: bool) -> Result<Vec<u32>, WorkerFault> {
         let lowered = text.to_lowercase();
         let words = spoken(&lowered);
-        if let Some(refused) = self.manner.refused.as_deref().filter(|refused| words.contains(refused)) {
+        let manner = &self.state.manner;
+        if let Some(refused) = manner.refused.as_deref().filter(|refused| words.contains(refused)) {
             return Err(WorkerFault::Refused(format!("the fake tokenizer was told to refuse `{refused}`")));
         }
-        if let Some(unwound) = self.manner.unwound.as_deref().filter(|unwound| words.contains(unwound)) {
+        if let Some(unwound) = manner.unwound.as_deref().filter(|unwound| words.contains(unwound)) {
             std::panic::resume_unwind(Box::new(format!("the fake tokenizer broke on `{unwound}`")));
         }
-        Ok(words.into_iter().map(|word| id(&self.manner.aliases, word)).collect())
+        Ok(words.into_iter().map(|word| id(&manner.aliases, word)).collect())
     }
 
-    fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
-        let call = self.calls.fetch_add(1, Ordering::SeqCst);
-        let paused = self.manner.pausing_at.is_some_and(|from| call >= from)
-            || self.manner.pausing_bulk_at.is_some_and(|from| call >= from && matches!(urgency, Urgency::Bulk));
-        if paused {
-            let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
-            let late = self.released.closed_after(most) && most < HOLD;
-            if late {
-                return Err(WorkerFault::Late(most));
-            }
-        }
-        if self.manner.unwinding_from.is_some_and(|from| call >= from) {
-            std::panic::resume_unwind(Box::new(format!("the fake encoder broke at call {call}")));
-        }
-        if self.manner.failing_from.is_some_and(|from| call >= from) {
-            return Err(WorkerFault::Refused(format!("the fake encoder was told to fail, at call {call}")));
-        }
-        if self.manner.mute {
-            return Ok(Vec::new());
-        }
-        self.rows.fetch_add(wide(rows.len()), Ordering::SeqCst);
-        self.widest.fetch_max(wide(rows.len()), Ordering::SeqCst);
-        self.tokens.fetch_add(rows.iter().map(|ids| wide(ids.len())).sum(), Ordering::SeqCst);
-        Ok(rows.iter().map(|ids| vector(ids)).collect())
+    fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
+        let state = Arc::clone(&self.state);
+        Ok(Submitted::new(move || state.answered(&rows, urgency)))
     }
 }

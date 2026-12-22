@@ -53,6 +53,7 @@ fn model(seeded: &mut Seeded) -> Result<Model, std::num::TryFromIntError> {
         weights: ContentHash::of(&seeded.bytes(8)),
         width: u32::try_from(seeded.below(5000))?,
         most_tokens: u32::try_from(seeded.below(9000))?,
+        most_rows: u32::try_from(seeded.below(1 << 32))?,
         ranks: seeded.below(2) == 1,
         device: text(seeded),
         timing: timing(seeded)?,
