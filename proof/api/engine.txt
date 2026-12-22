@@ -12,7 +12,6 @@ crate::access::Granted::admits fn admits (& self , name : & str) -> bool
 crate::access::Granted::may_sync const fn may_sync (& self) -> bool
 crate::access::Rights struct
 crate::access::Rights.sync field bool
-crate::access::same fn same (one : & str , other : & str) -> bool
 crate::call mod
 crate::call use sift_search :: read :: View
 crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Syncing), Status, Stop}
@@ -127,6 +126,13 @@ crate::home::stored_source fn stored_source (home : & Home , name : & str) -> Re
 crate::json mod
 crate::model mod
 crate::model::MODEL_LOADING const Duration
+crate::model::ModelSlot struct < M : ? Sized >
+crate::model::ModelSlot::loaded fn loaded (self : & Arc < Self > , patience : Duration) -> Result < Arc < M > , Fault >
+crate::model::ModelSlot::new fn new (start : Start < M > , clock : Arc < dyn Clock > , starter : Starter) -> Arc < Self >
+crate::model::ModelSlot::offer fn offer (self : & Arc < Self >) -> Offer < M >
+crate::model::ModelSlot::rest fn rest (self : & Arc < Self >)
+crate::model::ModelSlot::status fn status (& self) -> ModelStatus
+crate::model::Start type < M > = Arc < dyn Fn () -> Result < Arc < M > , Fault > + Send + Sync >
 crate::reply mod
 crate::reply use sift_search :: fields :: Field
 crate::reply::Described struct

@@ -31,6 +31,7 @@ fn described(package: &Package) -> Model {
         weights: package.name(),
         width: formula.width,
         most_tokens: formula.most_tokens,
+        most_rows: formula.most_rows(),
         ranks: formula.kind == Purpose::Ranking,
         device: "cpu".to_owned(),
         timing: Timing::default(),
@@ -210,6 +211,30 @@ fn rank_gets_scores_from_a_ranker_and_failed_from_an_embedder() -> Tested {
     let (refused_id, reason) = failure(refused.get(1)).ok_or("a failure")?;
     assert_eq!(refused_id, 7);
     assert!(reason.contains("does not rank"), "{reason}");
+    Ok(())
+}
+
+fn rows(seeded: &mut Seeded, count: usize) -> Result<Vec<Vec<u32>>, std::num::TryFromIntError> {
+    (0..count).map(|_| row(seeded, 3)).collect()
+}
+
+#[test]
+fn a_call_over_the_rows_the_greeting_states_is_refused_and_one_at_the_limit_is_answered() -> Tested {
+    let mut seeded = Seeded::new(12);
+    let (_folder, package, ranker) = model(TinyModel::Ranker, Pooled::Mean)?;
+    assert_eq!(described(&package).most_rows, 100);
+    let over = Message::Rank { call: call(3), pairs: rows(&mut seeded, 101)? };
+    let limit = Message::Rank { call: call(4), pairs: rows(&mut seeded, 100)? };
+    let answered = replies(&ranker, &package, &encoded(&[hello(), over, limit])?)?;
+    let refusal = "a call of 101 rows is more than the 100 this worker takes at once: split it into smaller calls";
+    assert_eq!(failure(answered.get(1)), Some((3, refusal)));
+    let Some(Message::Scores { id, values }) = answered.get(2) else { return Err("scores".into()) };
+    assert_eq!((*id, values.len()), (4, 100));
+    let (_other, embedding, embedder) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let many = Message::Encode { call: call(5), rows: rows(&mut seeded, 65)? };
+    let refused = replies(&embedder, &embedding, &encoded(&[hello(), many])?)?;
+    let more = "a call of 65 rows is more than the 64 this worker takes at once: split it into smaller calls";
+    assert_eq!(failure(refused.get(1)), Some((5, more)));
     Ok(())
 }
 

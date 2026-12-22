@@ -4,6 +4,7 @@ crate::loaded::Loaded::device const fn device (& self) -> & 'static str
 crate::loaded::Loaded::embed fn embed (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
 crate::loaded::Loaded::load fn load (package : & Package , runtime : & Runtime , choice : Choice) -> Result < Self , Breakdown >
 crate::loaded::Loaded::measure fn measure (& self , clock : & dyn Clock) -> Result < Timing , Breakdown >
+crate::loaded::Loaded::most_rows const fn most_rows (& self) -> u32
 crate::loaded::Loaded::score fn score (& self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
 crate::pack mod
 crate::pack use engine :: BuiltEngine

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_encode::worker::Worker;
-use sift_encode::{Encoder, MOST_BATCHES, Ranker, Running, Urgency, WorkerFault, scores, vectors};
+use sift_encode::{Encoder, Ranker, Running, Submitted, Urgency, WorkerFault, scores, vectors};
 use sift_proto::message::{Message, Model, Timing};
 use sift_testkit::encoder::Fake;
 use sift_testkit::ranker::FakeRanker;
@@ -17,6 +17,7 @@ fn model(width: u32) -> Model {
         weights: ContentHash::of(b"weights"),
         width,
         most_tokens: 4096,
+        most_rows: 64,
         ranks: false,
         device: "none".to_owned(),
         timing: Timing::default(),
@@ -38,8 +39,8 @@ impl Encoder for Thin {
         Ok(Vec::new())
     }
 
-    fn encode(&self, _rows: Vec<Vec<u32>>, _urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
-        Ok(vec![vec![1.0]])
+    fn submit(&self, _rows: Vec<Vec<u32>>, _urgency: Urgency) -> Result<Submitted, WorkerFault> {
+        Ok(Submitted::new(|| Ok(vec![vec![1.0]])))
     }
 }
 
@@ -62,11 +63,10 @@ fn a_worker_fault_shows_its_cause_and_its_bounded_wait() {
 }
 
 #[test]
-fn a_default_submission_is_finished_by_the_encoders_own_encode() -> Tested {
+fn an_encoder_that_only_submits_encodes_through_its_submission() -> Tested {
     let thin = Thin { model: model(1) };
-    let vectors = thin.submit(vec![vec![1, 2]], Urgency::Bulk)?.finish(&thin)?;
-    assert_eq!(vectors, [vec![1.0]]);
-    assert_eq!(MOST_BATCHES, 2);
+    assert_eq!(thin.encode(vec![vec![1, 2]], Urgency::Bulk)?, [vec![1.0]]);
+    assert_eq!(thin.submit(vec![vec![1, 2]], Urgency::Bulk)?.finish()?, [vec![1.0]]);
     Ok(())
 }
 
@@ -102,6 +102,86 @@ fn checked_scores_pass_a_whole_answer_and_refuse_a_short_one() -> Tested {
         Some("the ranking model answered with scores that are missing or not numbers: check the model folder")
     );
     Ok(())
+}
+
+fn first_of(pair: &[u32]) -> f32 {
+    pair.first().and_then(|first| u16::try_from(*first).ok()).map_or(f32::NAN, f32::from)
+}
+
+#[test]
+fn a_rank_call_over_the_stated_limit_reaches_the_worker_in_parts_and_comes_back_in_order() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let ranking = Model { width: 0, ranks: true, most_rows: 100, ..ready(&package) };
+    let (address, server) = greeting_then(ranking, |mut talk| {
+        while let Some(message) = talk.hear()? {
+            let Message::Rank { call, pairs } = message else { return Err("a rank".to_owned()) };
+            talk.say(&Message::Scores { id: call.id, values: pairs.iter().map(|pair| first_of(pair)).collect() })?;
+        }
+        Ok(talk.seen)
+    })?;
+    let worker = Worker::joined(&address, TOKEN, &package, PATIENCE)?;
+    for count in [250, 100] {
+        let asked: Vec<Vec<u32>> = (0..count).map(|number| vec![number]).collect();
+        let expected: Vec<f32> = (0..u16::try_from(count)?).map(f32::from).collect();
+        assert_eq!(scores(&worker, asked, Urgency::Bulk)?, expected);
+    }
+    drop(worker);
+    let sizes: Vec<usize> = finished(server)?
+        .iter()
+        .filter_map(|message| {
+            let Message::Rank { pairs, .. } = message else { return None };
+            Some(pairs.len())
+        })
+        .collect();
+    assert_eq!(sizes, [100, 100, 50, 100]);
+    Ok(())
+}
+
+#[test]
+fn an_urgent_rank_call_over_the_limit_shares_its_time_among_its_parts() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let ranking = Model { width: 0, ranks: true, most_rows: 100, ..ready(&package) };
+    let (address, server) = greeting_then(ranking, |mut talk| {
+        while let Some(message) = talk.hear()? {
+            let Message::Rank { call, pairs } = message else { return Err("a rank".to_owned()) };
+            talk.say(&Message::Scores { id: call.id, values: vec![0.5; pairs.len()] })?;
+        }
+        Ok(talk.seen)
+    })?;
+    let worker = Worker::joined(&address, TOKEN, &package, PATIENCE)?;
+    let within = Urgency::Within(Duration::from_millis(900));
+    assert_eq!(scores(&worker, vec![vec![1]; 250], within)?.len(), 250);
+    assert_eq!(scores(&worker, vec![vec![1]; 100], within)?.len(), 100);
+    assert_eq!(scores(&worker, Vec::new(), within)?, Vec::<f32>::new());
+    drop(worker);
+    let budgets: Vec<u32> = finished(server)?
+        .iter()
+        .filter_map(|message| {
+            let Message::Rank { call, .. } = message else { return None };
+            Some(call.budget_ms)
+        })
+        .collect();
+    assert_eq!(budgets, [300, 300, 300, 900]);
+    Ok(())
+}
+
+#[test]
+fn checked_vectors_over_the_stated_limit_are_encoded_in_parts_and_joined_in_order() -> Tested {
+    let fake = Fake::new("m");
+    let rows: Vec<Vec<u32>> = (0..130).map(|number| vec![number]).collect();
+    let whole = vectors(&fake, rows.clone(), Urgency::Bulk)?;
+    let single = rows.into_iter().map(|row| vectors(&fake, vec![row], Urgency::Bulk).map(|mut one| one.remove(0)));
+    assert_eq!(whole, single.collect::<Result<Vec<_>, _>>()?);
+    assert_eq!((fake.widest(), fake.encoded().rows), (64, 260));
+    Ok(())
+}
+
+#[test]
+fn a_model_that_takes_no_rows_in_a_call_is_refused_before_any_call() {
+    let thin = Thin { model: Model { most_rows: 0, ..model(1) } };
+    let rowless = "the model worker takes no rows in a call: use the same sift on both ends";
+    assert_eq!(said(vectors(&thin, vec![vec![1]], Urgency::Bulk)).as_deref(), Some(rowless));
+    assert_eq!(said(scores(&thin, vec![vec![1]], Urgency::Bulk)).as_deref(), Some(rowless));
 }
 
 #[test]

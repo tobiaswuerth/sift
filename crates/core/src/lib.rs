@@ -5,6 +5,7 @@ pub mod words;
 pub mod fields;
 pub mod filter;
 pub mod hash;
+pub mod secret;
 pub mod held;
 pub mod text;
 pub mod markup;

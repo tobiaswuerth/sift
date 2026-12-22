@@ -161,6 +161,7 @@ fn worker(arguments: &WorkerArguments, folder: &Path, runtime: &Runtime) -> Resu
         weights: package.name(),
         width: formula.width,
         most_tokens: formula.most_tokens,
+        most_rows: model.most_rows(),
         ranks: formula.kind == Purpose::Ranking,
         device: model.device().to_owned(),
         timing,

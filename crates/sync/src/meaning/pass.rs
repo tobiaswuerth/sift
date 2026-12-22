@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::num::{at, thin, wide};
 use sift_core::time::Moment;
-use sift_encode::{Encoder, MOST_BATCHES, Submitted, Urgency, WorkerFault};
+use sift_encode::{Encoder, Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding};
 use sift_index::collection::Collection;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot};
@@ -263,7 +263,7 @@ fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Work>) {
 
 struct InFlight {
     lease: Lease<Work>,
-    pending: Submitted,
+    pending: Encoding,
     area: u64,
     started: Moment,
 }
@@ -271,7 +271,7 @@ struct InFlight {
 pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
     let wrapped = std::panic::AssertUnwindSafe(|| {
         let mut budget = Budget::fresh();
-        let most_rows = run.encoder.most_rows();
+        let most_rows = at(run.encoder.model().most_rows);
         let mut flight = VecDeque::new();
         while !run.stopped() {
             stock(run, chain, &mut flight, most_rows, budget);
@@ -347,13 +347,13 @@ fn begin(run: &Pass, lease: Lease<Work>) -> Result<InFlight, WorkerFault> {
         let Work::Chunk(chunk) = &unit.item else { continue };
         rows.push(chunk.ids.clone());
     }
-    let pending = run.encoder.submit(rows, Urgency::Bulk)?;
+    let pending = encoding(run.encoder.as_ref(), rows, Urgency::Bulk)?;
     Ok(InFlight { lease, pending, area, started })
 }
 
 fn finish(run: &Pass, budget: &mut Budget, one: InFlight) -> Result<(), WorkerFault> {
     let InFlight { lease, pending, area, started } = one;
-    let vectors = pending.finish(run.encoder.as_ref())?;
+    let vectors = pending.finish()?;
     deposit(run, lease.units(), &vectors);
     lease.finish(Vec::new());
     *budget = Budget::tuned(area, run.collection.clock().now().since(started));

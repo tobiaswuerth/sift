@@ -148,6 +148,7 @@ impl Drop for Ends {
     fn drop(&mut self) {
         if locked(&self.child).is_some() || self.socket.is_none() {
             self.link.close();
+            self.writer.await_end(LEAVING);
         }
         self.end(LEAVING);
         self.link.end(SILENT.to_owned());
@@ -243,7 +244,7 @@ fn greeted(ends: Ends, package: &Package, token: &str, patience: Duration) -> Re
     let formula = package.formula().clone();
     let tokens = Tokens::load(package.tokenizer(), formula.most_tokens).map_err(refused)?;
     let hello = Message::Hello { version: VERSION, token: token.to_owned() };
-    let answer = ends.link.call(0, hello, Limit { most: patience, giving_up: false })?;
+    let answer = ends.link.ask(0, hello)?.answer(Limit { most: patience, giving_up: false })?;
     let Message::Ready(model) = answer else {
         let reason = if let Message::Failed { reason, .. } = answer { reason } else { SILENT.to_owned() };
         return Err(WorkerFault::Ended(reason));
@@ -273,12 +274,11 @@ impl Encoder for Worker {
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
         let call = roles::numbered(&self.calls, urgency);
         let count = rows.len();
-        roles::send_request(&self.ends, call.id, Message::Encode { call, rows })?;
-        let ends = Arc::clone(&self.ends);
-        let (patience, width) = (self.patience, self.model.width);
-        Ok(Submitted::asked(move || {
-            let answer = roles::receive_answer(&ends, patience, call.id, urgency)?;
-            roles::decoded(&answer, count, width)
+        let receipt = roles::send_request(&self.ends, call.id, Message::Encode { call, rows })?;
+        let (ends, patience) = (Arc::clone(&self.ends), self.patience);
+        Ok(Submitted::new(move || {
+            let answer = roles::receive_answer(&ends, receipt, patience, urgency)?;
+            roles::decoded(&answer, count)
         }))
     }
 }
@@ -291,7 +291,8 @@ impl Ranker for Worker {
     fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault> {
         let call = roles::numbered(&self.calls, urgency);
         let count = pairs.len();
-        let answer = roles::asked(&self.ends, self.patience, call.id, Message::Rank { call, pairs }, urgency)?;
+        let receipt = roles::send_request(&self.ends, call.id, Message::Rank { call, pairs })?;
+        let answer = roles::receive_answer(&self.ends, receipt, self.patience, urgency)?;
         if let Message::Failed { reason, .. } = &answer {
             return Err(WorkerFault::Refused(reason.clone()));
         }

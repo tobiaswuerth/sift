@@ -1,7 +1,13 @@
-use std::path::Path;
-use std::time::Duration;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-use sift_cli::start::BACKGROUND_IDLE;
+use sift_cli::start::{Launcher, engine_start};
+use sift_core::held::locked;
+use sift_core::time::Clock;
+use sift_engine::home::Home;
+use sift_store::disk::Disk;
+use sift_testkit::clock::Still;
 use sift_testkit::homes::HOME_VARIABLE;
 
 use crate::common::{Tested, at, binary, command, json, quiet, refused, sandbox, sift, text};
@@ -29,9 +35,30 @@ fn an_engine_that_cannot_be_started_says_so_and_exits_with_one() -> Tested {
     Ok(())
 }
 
+fn launched(idle: Option<u64>, deadline: Option<u64>) -> Result<Vec<Vec<String>>, Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let home = Home::new(&folder.path().join("home"), Arc::new(Disk::from(Arc::clone(&clock))), clock);
+    let seen: Arc<Mutex<Vec<Vec<String>>>> = Arc::new(Mutex::new(Vec::new()));
+    let recording = Arc::clone(&seen);
+    let named = text(&home.folder);
+    let launch: Launcher = Arc::new(move |program: &Path, arguments: &[OsString]| {
+        let given = arguments.iter().map(|argument| argument.to_string_lossy().into_owned());
+        let shown = given.map(|argument| if argument == named { "the-home".to_owned() } else { argument });
+        locked(&recording).push(std::iter::once(text(program)).chain(shown).collect());
+        Ok(())
+    });
+    engine_start(PathBuf::from("sift-for-the-test"), idle, deadline, launch)(&home)?;
+    Ok(locked(&seen).clone())
+}
+
 #[test]
-fn a_command_starts_the_engine_for_five_idle_minutes() {
-    assert_eq!(BACKGROUND_IDLE, Duration::from_mins(5));
+fn a_command_starts_its_engine_to_end_after_five_idle_minutes_unless_told_otherwise() -> Tested {
+    let plain = ["sift-for-the-test", "--home", "the-home", "serve", "--idle", "300"];
+    assert_eq!(launched(None, None)?, [plain.map(str::to_owned).to_vec()]);
+    let told = ["sift-for-the-test", "--home", "the-home", "serve", "--idle", "20", "--deadline", "100"];
+    assert_eq!(launched(Some(20), Some(100))?, [told.map(str::to_owned).to_vec()]);
+    Ok(())
 }
 
 #[test]

@@ -14,6 +14,7 @@ use crate::encoder::{id, spoken};
 
 const BETWEEN: u32 = u32::MAX;
 const PATIENCE: Duration = Duration::from_secs(30);
+pub(crate) const RANKED_ROWS: u32 = 100;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pairing {
@@ -56,6 +57,7 @@ impl FakeRanker {
             weights: ContentHash::of(key.as_bytes()),
             width: 0,
             most_tokens: 4096,
+            most_rows: RANKED_ROWS,
             ranks: true,
             device: "none".to_owned(),
             timing: Timing::default(),

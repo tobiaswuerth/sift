@@ -7,7 +7,7 @@ use sift_proto::message::Message;
 use crate::{Tested, finished, greeting_then, joined, opened, ready, said};
 
 #[test]
-fn calls_past_the_queue_bound_are_refused_while_the_worker_stays_open() -> Tested {
+fn calls_past_the_queue_bound_are_refused_and_a_call_given_up_before_it_was_sent_is_never_sent() -> Tested {
     let (_folder, package) = opened(None)?;
     let (tell, heard) = mpsc::channel::<()>();
     let (address, server) = greeting_then(ready(&package), move |mut talk| {
@@ -22,20 +22,24 @@ fn calls_past_the_queue_bound_are_refused_while_the_worker_stays_open() -> Teste
         Ok(talk.seen)
     })?;
     let worker = joined(&address, &package)?;
-    let mut late = 0_usize;
-    loop {
-        let answer = worker.encode(vec![vec![1, 2]], Urgency::Within(Duration::ZERO));
-        let Some(reason) = said(answer) else { return Err("a call past the bound was answered".into()) };
-        if reason == CROWDED {
-            break;
+    let mut pending = Vec::new();
+    let refused = loop {
+        match worker.submit(vec![vec![1, 2]], Urgency::Bulk) {
+            Ok(submitted) => pending.push(submitted),
+            Err(fault) => break fault.to_string(),
         }
-        assert_eq!(reason, "the model worker did not answer within 0 ms");
-        late = late.saturating_add(1);
-    }
-    assert_eq!(late, MOST_PENDING);
+    };
+    assert_eq!(refused, CROWDED);
+    assert_eq!(pending.len(), MOST_PENDING);
+    assert_eq!(worker.broken(), None);
+    heard.recv()?;
+    heard.recv()?;
+    drop(pending);
+    let late = said(worker.encode(vec![vec![1, 2]], Urgency::Within(Duration::ZERO)));
+    assert_eq!(late.as_deref(), Some("the model worker did not answer within 0 ms"));
     assert_eq!(worker.broken(), None);
     drop(worker);
     finished(server)?;
-    assert_eq!(heard.try_iter().count(), 2);
+    assert_eq!(heard.try_iter().count(), 0);
     Ok(())
 }

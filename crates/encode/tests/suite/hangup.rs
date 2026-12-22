@@ -1,8 +1,29 @@
+use std::net::TcpStream;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use sift_encode::worker::Worker;
 use sift_model::package::Package;
+use sift_proto::message::Message;
 
-use crate::{Talk, Tested, finished, greeting_then, joined, opened, ready};
+use crate::{PATIENCE, TOKEN, Talk, Tested, finished, greeting_then, joined, opened, ready};
+
+#[test]
+fn dropping_a_paired_worker_says_bye_before_the_link_ends() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = greeting_then(ready(&package), |mut talk| {
+        while let Some(message) = talk.hear()? {
+            if message == Message::Bye {
+                break;
+            }
+        }
+        Ok(talk.seen)
+    })?;
+    let stream = TcpStream::connect(&address)?;
+    let reading = stream.try_clone()?;
+    drop(Worker::paired(Box::new(stream), Box::new(reading), &package, TOKEN, PATIENCE)?);
+    assert_eq!(finished(server)?.last(), Some(&Message::Bye));
+    Ok(())
+}
 
 fn cycle(package: &Package) -> Result<(), String> {
     let (address, server) = greeting_then(ready(package), Talk::drain).map_err(|error| error.to_string())?;

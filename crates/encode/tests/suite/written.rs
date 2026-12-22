@@ -1,0 +1,96 @@
+use std::io::{self, Write};
+use std::net::TcpStream;
+use std::sync::{Arc, Condvar, Mutex};
+
+use sift_core::held::{awaited, locked};
+use sift_proto::message::Message;
+use sift_proto::stream::receive;
+
+use crate::PATIENCE;
+
+#[derive(Default)]
+struct Record {
+    batches: Vec<Vec<Message>>,
+    held: bool,
+    open: bool,
+}
+
+pub(crate) struct Written {
+    record: Mutex<Record>,
+    changed: Condvar,
+    holding: usize,
+}
+
+impl Written {
+    pub(crate) fn holding(batch: usize) -> Arc<Self> {
+        Arc::new(Self { record: Mutex::default(), changed: Condvar::new(), holding: batch })
+    }
+
+    fn flushed(&self, batch: Vec<Message>) -> io::Result<()> {
+        let mut record = locked(&self.record);
+        record.batches.push(batch);
+        if record.batches.len() != self.holding {
+            return Ok(());
+        }
+        record.held = true;
+        self.changed.notify_all();
+        let record = awaited(&self.changed, record, PATIENCE, |record| !record.open);
+        if record.open { Ok(()) } else { Err(io::ErrorKind::TimedOut.into()) }
+    }
+
+    pub(crate) fn held(&self) -> bool {
+        awaited(&self.changed, locked(&self.record), PATIENCE, |record| !record.held).held
+    }
+
+    pub(crate) fn release(&self) {
+        locked(&self.record).open = true;
+        self.changed.notify_all();
+    }
+
+    pub(crate) fn calls(&self) -> Vec<Vec<u64>> {
+        locked(&self.record).batches.iter().map(|batch| batch.iter().filter_map(called).collect()).collect()
+    }
+}
+
+const fn called(message: &Message) -> Option<u64> {
+    match message {
+        Message::Hello { .. } => Some(0),
+        Message::Encode { call, .. } | Message::Rank { call, .. } | Message::Convert { call, .. } => Some(call.id),
+        Message::Ready(_)
+        | Message::Vectors { .. }
+        | Message::Scores { .. }
+        | Message::Failed { .. }
+        | Message::Blocks { .. }
+        | Message::Bye => None,
+    }
+}
+
+pub(crate) struct Recorder {
+    inner: TcpStream,
+    unflushed: Vec<u8>,
+    written: Arc<Written>,
+}
+
+impl Recorder {
+    pub(crate) fn new(inner: TcpStream, written: &Arc<Written>) -> Self {
+        Self { inner, unflushed: Vec::new(), written: Arc::clone(written) }
+    }
+}
+
+impl Write for Recorder {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.unflushed.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.write_all(&self.unflushed)?;
+        let mut rest = self.unflushed.as_slice();
+        let mut batch = Vec::new();
+        while let Some(message) = receive(&mut rest)? {
+            batch.push(message);
+        }
+        self.unflushed.clear();
+        self.written.flushed(batch)
+    }
+}

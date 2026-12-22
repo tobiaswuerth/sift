@@ -1,12 +1,12 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
-use std::sync::{Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
 use sift_core::text::told;
 use sift_proto::message::Message;
-use sift_proto::stream::{receive, send};
+use sift_proto::stream::{frame, receive};
 
 use crate::WorkerFault;
 
@@ -25,56 +25,68 @@ pub(crate) struct Link {
 
 struct Queued {
     message: Message,
-    id: u64,
+    id: Option<u64>,
 }
 
 #[derive(Default)]
 struct Waiting {
-    urgent: VecDeque<Message>,
+    urgent: VecDeque<Queued>,
     bulk: VecDeque<Queued>,
     asked: HashSet<u64>,
     in_flight: HashSet<u64>,
     abandoned: HashSet<u64>,
     answered: HashMap<u64, Message>,
     broken: Option<String>,
+    leaving: bool,
+}
+
+enum Next {
+    Send(Message),
+    Flush,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Flushing {
+    Clean,
+    Owed,
 }
 
 impl Waiting {
-    fn enqueue(&mut self, message: Message) {
-        let call = match &message {
-            Message::Encode { call, .. } | Message::Rank { call, .. } | Message::Convert { call, .. } => {
-                Some((call.id, call.urgent))
-            }
-            Message::Hello { .. }
-            | Message::Ready(_)
-            | Message::Vectors { .. }
-            | Message::Scores { .. }
-            | Message::Failed { .. }
-            | Message::Blocks { .. }
-            | Message::Bye => None,
-        };
-        let Some((id, urgent)) = call else {
-            self.urgent.push_back(message);
-            return;
-        };
-        if urgent {
-            self.urgent.push_back(message);
-            return;
+    fn enqueue(&mut self, message: Message, id: Option<u64>) {
+        let bulk = matches!(
+            &message,
+            Message::Encode { call, .. } | Message::Rank { call, .. } | Message::Convert { call, .. } if !call.urgent
+        );
+        let queued = Queued { message, id };
+        if bulk {
+            self.bulk.push_back(queued);
+        } else {
+            self.urgent.push_back(queued);
         }
-        self.bulk.push_back(Queued { message, id });
+    }
+
+    fn roomy(&self) -> bool {
+        self.in_flight.len() < MOST_BATCHES
     }
 
     fn due(&self) -> bool {
-        !self.urgent.is_empty() || (!self.bulk.is_empty() && self.in_flight.len() < MOST_BATCHES)
+        !self.urgent.is_empty() || (!self.bulk.is_empty() && self.roomy())
     }
 
     fn pop(&mut self) -> Option<Message> {
-        if let Some(message) = self.urgent.pop_front() {
-            return Some(message);
+        if let Some(queued) = self.urgent.pop_front() {
+            return Some(queued.message);
+        }
+        if !self.roomy() {
+            return None;
         }
         let queued = self.bulk.pop_front()?;
-        self.in_flight.insert(queued.id);
+        self.in_flight.extend(queued.id);
         Some(queued.message)
+    }
+
+    fn withdraw(&mut self, id: u64) -> bool {
+        withdrawn(&mut self.urgent, id) || withdrawn(&mut self.bulk, id)
     }
 
     fn full(&self) -> bool {
@@ -84,14 +96,35 @@ impl Waiting {
     }
 }
 
+fn withdrawn(queue: &mut VecDeque<Queued>, id: u64) -> bool {
+    queue.iter().position(|queued| queued.id == Some(id)).and_then(|place| queue.remove(place)).is_some()
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Limit {
     pub(crate) most: Duration,
     pub(crate) giving_up: bool,
 }
 
+pub(crate) struct Receipt {
+    link: Arc<Link>,
+    id: u64,
+}
+
+impl Receipt {
+    pub(crate) fn answer(self, wait: Limit) -> Result<Message, WorkerFault> {
+        self.link.answer_to(self.id, wait)
+    }
+}
+
+impl Drop for Receipt {
+    fn drop(&mut self) {
+        self.link.forget(self.id);
+    }
+}
+
 impl Link {
-    pub(crate) fn send(&self, id: u64, message: Message) -> Result<(), WorkerFault> {
+    pub(crate) fn ask(self: &Arc<Self>, id: u64, message: Message) -> Result<Receipt, WorkerFault> {
         let mut waiting = locked(&self.held);
         if let Some(reason) = &waiting.broken {
             return Err(WorkerFault::Ended(reason.clone()));
@@ -100,23 +133,21 @@ impl Link {
             return Err(WorkerFault::Refused(CROWDED.to_owned()));
         }
         waiting.asked.insert(id);
-        waiting.enqueue(message);
+        waiting.enqueue(message, Some(id));
         drop(waiting);
         self.changed.notify_all();
-        Ok(())
+        Ok(Receipt { link: Arc::clone(self), id })
     }
 
-    pub(crate) fn await_answer(&self, id: u64, wait: Limit) -> Result<Message, WorkerFault> {
+    fn answer_to(&self, id: u64, wait: Limit) -> Result<Message, WorkerFault> {
         let Limit { most, giving_up } = wait;
-        let waiting = locked(&self.held);
         let pending = |held: &mut Waiting| !held.answered.contains_key(&id) && held.broken.is_none();
-        let mut waiting = awaited(&self.changed, waiting, most, pending);
-        waiting.asked.remove(&id);
+        let mut waiting = awaited(&self.changed, locked(&self.held), most, pending);
         if let Some(answer) = waiting.answered.remove(&id) {
+            waiting.asked.remove(&id);
             return Ok(answer);
         }
         if giving_up && waiting.broken.is_none() {
-            waiting.abandoned.insert(id);
             return Err(WorkerFault::Late(most));
         }
         let late = || format!("{}: it is ended", WorkerFault::Late(most));
@@ -126,15 +157,22 @@ impl Link {
         Err(WorkerFault::Ended(reason))
     }
 
-    pub(crate) fn call(&self, id: u64, message: Message, wait: Limit) -> Result<Message, WorkerFault> {
-        self.send(id, message)?;
-        self.await_answer(id, wait)
+    fn forget(&self, id: u64) {
+        let mut waiting = locked(&self.held);
+        if !waiting.asked.remove(&id) {
+            return;
+        }
+        let settled = waiting.answered.remove(&id).is_some() || waiting.withdraw(id);
+        if !settled {
+            waiting.abandoned.insert(id);
+        }
     }
 
     pub(crate) fn close(&self) {
         let mut waiting = locked(&self.held);
+        waiting.leaving = true;
         if waiting.broken.is_none() {
-            waiting.enqueue(Message::Bye);
+            waiting.enqueue(Message::Bye, None);
         }
         drop(waiting);
         self.changed.notify_all();
@@ -159,18 +197,37 @@ impl Link {
     }
 
     pub(crate) fn write(&self, to: &mut dyn Write) {
+        let mut flushing = Flushing::Clean;
+        while let Some(next) = self.next(flushing) {
+            let outcome = match next {
+                Next::Send(message) => frame(to, &message).map(|()| Flushing::Owed),
+                Next::Flush => to.flush().map(|()| Flushing::Clean),
+            };
+            match outcome {
+                Ok(now) => flushing = now,
+                Err(error) => {
+                    self.end(format!("the model worker could not be told: {}", told(error)));
+                    return;
+                }
+            }
+        }
+    }
+
+    fn next(&self, flushing: Flushing) -> Option<Next> {
+        let mut waiting = locked(&self.held);
         loop {
-            let pending = |held: &mut Waiting| !held.due() && held.broken.is_none();
-            let mut waiting = awaited(&self.changed, locked(&self.held), LINK_IDLE, pending);
-            if waiting.broken.is_some() {
-                return;
+            if flushing == Flushing::Owed && (waiting.broken.is_some() || !waiting.due()) {
+                return Some(Next::Flush);
             }
-            let Some(next) = waiting.pop() else { continue };
-            drop(waiting);
-            if let Err(error) = send(to, &next) {
-                self.end(format!("the model worker could not be told: {}", told(error)));
-                return;
+            if waiting.broken.is_some() || (waiting.leaving && !waiting.due()) {
+                return None;
             }
+            if let Some(message) = waiting.pop() {
+                drop(waiting);
+                self.changed.notify_all();
+                return Some(Next::Send(message));
+            }
+            waiting = awaited(&self.changed, waiting, LINK_IDLE, |held| !held.due() && held.broken.is_none());
         }
     }
 

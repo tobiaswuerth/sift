@@ -129,8 +129,18 @@ pub(crate) fn cast_half(builder: &mut Builder, input: &str) -> String {
     cast_to(builder, input, CAST_HALF)
 }
 
-pub(crate) fn cast_number(builder: &mut Builder, input: &str) -> String {
-    if builder.precision().is_half() { cast_half(builder, input) } else { cast_float(builder, input) }
+pub(crate) fn widened(builder: &mut Builder, input: &str) -> String {
+    if builder.precision().is_half() { cast_float(builder, input) } else { input.to_owned() }
+}
+
+pub(crate) fn precise<const INPUTS: usize>(
+    builder: &mut Builder,
+    inputs: [&str; INPUTS],
+    operation: impl FnOnce(&mut Builder, [String; INPUTS]) -> String,
+) -> String {
+    let wide = inputs.map(|input| widened(builder, input));
+    let result = operation(builder, wide);
+    if builder.precision().is_half() { cast_half(builder, &result) } else { result }
 }
 
 pub(crate) fn reduce_mean(builder: &mut Builder, input: &str, axes: &[i64], keepdims: i64) -> String {
@@ -179,14 +189,9 @@ fn lean_rms_norm(builder: &mut Builder, input: &str, weight: &str, eps: f32) -> 
 }
 
 pub(crate) fn layer_norm(builder: &mut Builder, input: &str, weight: &str, bias: &str, eps: f32) -> String {
-    if !builder.precision().is_half() {
-        return layer_norm_wide(builder, input, weight, bias, eps);
-    }
-    let wide = cast_float(builder, input);
-    let wide_weight = cast_float(builder, weight);
-    let wide_bias = cast_float(builder, bias);
-    let normed = layer_norm_wide(builder, &wide, &wide_weight, &wide_bias, eps);
-    cast_half(builder, &normed)
+    precise(builder, [input, weight, bias], |builder, [input, weight, bias]| {
+        layer_norm_wide(builder, &input, &weight, &bias, eps)
+    })
 }
 
 pub(crate) fn layer_norm_wide(builder: &mut Builder, input: &str, weight: &str, bias: &str, eps: f32) -> String {
@@ -203,12 +208,7 @@ pub(crate) fn layer_norm_wide(builder: &mut Builder, input: &str, weight: &str, 
 }
 
 pub(crate) fn gelu_erf(builder: &mut Builder, input: &str) -> String {
-    if !builder.precision().is_half() {
-        return gelu_erf_wide(builder, input);
-    }
-    let wide = cast_float(builder, input);
-    let product = gelu_erf_wide(builder, &wide);
-    cast_half(builder, &product)
+    precise(builder, [input], |builder, [input]| gelu_erf_wide(builder, &input))
 }
 
 pub(crate) fn gelu_erf_wide(builder: &mut Builder, input: &str) -> String {

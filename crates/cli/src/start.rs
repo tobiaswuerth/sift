@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,7 +8,9 @@ use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_serve::client::EngineStart;
 
-pub const BACKGROUND_IDLE: Duration = Duration::from_mins(5);
+const BACKGROUND_IDLE: Duration = Duration::from_mins(5);
+
+pub type Launcher = Arc<dyn Fn(&Path, &[OsString]) -> Result<(), Fault> + Send + Sync>;
 
 struct Variable {
     name: &'static str,
@@ -28,13 +30,18 @@ fn configured(variable: &Variable) -> Result<Option<u64>, Box<dyn Error>> {
 
 pub(crate) fn starter() -> Result<EngineStart, Box<dyn Error>> {
     let program = std::env::current_exe()?;
-    let idle = configured(&IDLE)?.unwrap_or(BACKGROUND_IDLE.as_secs()).to_string();
-    let deadline = configured(&ANSWER_DEADLINE)?.map(|millis| ["--deadline".to_owned(), millis.to_string()]);
-    Ok(Arc::new(move |home: &Home| {
+    Ok(engine_start(program, configured(&IDLE)?, configured(&ANSWER_DEADLINE)?, Arc::new(start)))
+}
+
+#[must_use]
+pub fn engine_start(program: PathBuf, idle: Option<u64>, deadline: Option<u64>, launch: Launcher) -> EngineStart {
+    let idle = idle.unwrap_or(BACKGROUND_IDLE.as_secs()).to_string();
+    let deadline = deadline.map(|millis| ["--deadline".to_owned(), millis.to_string()]);
+    Arc::new(move |home: &Home| {
         let arguments = ["--home".into(), home.folder.clone().into_os_string(), "serve".into(), "--idle".into()];
         let told = std::iter::once(OsString::from(&idle)).chain(deadline.iter().flatten().map(OsString::from));
-        start(&program, &arguments.into_iter().chain(told).collect::<Vec<_>>())
-    }))
+        launch(&program, &arguments.into_iter().chain(told).collect::<Vec<_>>())
+    })
 }
 
 fn unstarted(error: impl std::fmt::Display) -> Fault {

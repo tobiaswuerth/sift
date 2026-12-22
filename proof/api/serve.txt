@@ -12,16 +12,18 @@ crate::client::EngineStart type = Arc < dyn Fn (& Home) -> Result < () , Fault >
 crate::far mod
 crate::far::HttpFar struct
 crate::host mod
+crate::host::Doors enum {Open, Paused}
 crate::host::Given struct
 crate::host::Given.opening field Opening
 crate::host::Given.pause field Duration
 crate::host::Given.place field SocketAddr
 crate::host::Given::loopback fn loopback () -> io :: Result < Self >
 crate::host::Host struct
-crate::host::Host::close fn close (self) -> Result < () , Fault >
+crate::host::Host::close fn close (mut self) -> Result < () , Fault >
 crate::host::Host::network const fn network (& self) -> Option < SocketAddr >
 crate::host::Host::open fn open (engine : & Arc < Engine >) -> Result < Self , Fault >
 crate::host::Host::open_given fn open_given (engine : & Arc < Engine > , given : Given) -> Result < Self , Fault >
+crate::host::Host::serve_until fn serve_until (& mut self , ended : & mut dyn FnMut (Doors) -> bool) -> Result < () , Fault >
 crate::mcp mod
 crate::mcp::serve fn serve (caller : & Arc < Caller > , input : & mut dyn BufRead , output : Box < dyn Write + Send >) -> io :: Result < () >
 crate::token mod

@@ -6,6 +6,8 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
+use sift_core::num::at;
+use sift_core::secret::same;
 use sift_proto::message::{Message, Model, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_sched::pool::{alongside, spawned};
@@ -139,15 +141,31 @@ fn answer(model: &Loaded, described: &Model, calls: &Calls, to: &mut dyn Write) 
     while let Some(message) = calls.next()? {
         let answer = if let Message::Encode { call, rows } = &message {
             let width = described.width;
-            failed(call.id, model.embed(rows).map(|values| Message::Vectors { id: call.id, width, values }))
+            fitting(described, call.id, rows, || {
+                failed(call.id, model.embed(rows).map(|values| Message::Vectors { id: call.id, width, values }))
+            })
         } else if let Message::Rank { call, pairs } = &message {
-            failed(call.id, model.score(pairs).map(|values| Message::Scores { id: call.id, values }))
+            fitting(described, call.id, pairs, || {
+                failed(call.id, model.score(pairs).map(|values| Message::Scores { id: call.id, values }))
+            })
         } else {
             Message::Failed { id: 0, reason: "only encode and rank are answered".to_owned() }
         };
         send(to, &answer)?;
     }
     Ok(())
+}
+
+fn fitting(described: &Model, id: u64, rows: &[Vec<u32>], run: impl FnOnce() -> Message) -> Message {
+    let most = at(described.most_rows);
+    if rows.len() <= most {
+        return run();
+    }
+    let reason = format!(
+        "a call of {} rows is more than the {most} this worker takes at once: split it into smaller calls",
+        rows.len()
+    );
+    Message::Failed { id, reason }
 }
 
 fn failed(id: u64, result: Result<Message, Breakdown>) -> Message {
@@ -211,13 +229,4 @@ pub fn listen(model: &Loaded, described: &Model, token: &str, address: &str, log
     let listener = TcpListener::bind(address)?;
     writeln!(log, "sift-model: answering on {} with {}", listener.local_addr()?, described.device)?;
     answering(model, described, token, &mut listener.incoming(), log)
-}
-
-fn same(given: &str, token: &str) -> bool {
-    let (given, token) = (given.as_bytes(), token.as_bytes());
-    let longest = given.len().max(token.len());
-    let differ = (0..longest).fold(0_u8, |differ, place| {
-        differ | (given.get(place).copied().unwrap_or(0) ^ token.get(place).copied().unwrap_or(0))
-    });
-    differ == 0 && given.len() == token.len()
 }

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_model::formula::{Formula, Purpose};
+use sift_model::formula::Formula;
 use sift_model::onnx::{ContextModel, Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package, Trust};
 use sift_sched::pool::{Alongside, Lost, alongside};
@@ -14,6 +14,7 @@ use sift_store::files::Files;
 
 use crate::pack::PackFault;
 use crate::pack::graph::{PACK_GRAPH_NAME, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
+use crate::profile::{Compiler, Dimensions, Profile, profile};
 
 pub(crate) const ENGINES_FOLDER: &str = "engines";
 const BUILDING_FOLDER: &str = ".building";
@@ -23,12 +24,6 @@ const ENGINE_CONTEXT_FILE: &str = "context.onnx";
 const POLL_NAP: Duration = Duration::from_millis(20);
 const BUILDER_STOP_NAP: Duration = Duration::from_millis(10);
 const BUILDER_STOP_TRIES: usize = 500;
-const SMALLEST_ROWS: u32 = 1;
-const ENGINE_MOST_ROWS: u32 = 64;
-const RANKING_OPT_ROWS: u32 = 20;
-const RANKING_OPTIMAL_TOKENS: u32 = 384;
-const SMALLEST_TOKENS: u32 = 8;
-const OPTIMAL_TOKENS: u32 = 256;
 const BUILDER_LEVEL: &str = "3";
 const BANNER: &str = "[TensorRT v";
 const DEVICE_PREFIX: &str = "Selected Device: ";
@@ -116,21 +111,15 @@ fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), PackFault> {
 }
 
 fn arguments(graph: &Path, engine: &Path, formula: &Formula) -> Vec<OsString> {
-    let most = formula.most_tokens;
-    let smallest = most.min(SMALLEST_TOKENS);
-    let (rows, optimal_rows, optimal) = match formula.kind {
-        Purpose::Ranking => (formula.most_rows(), RANKING_OPT_ROWS, most.min(RANKING_OPTIMAL_TOKENS).max(smallest)),
-        Purpose::Embedding => (formula.most_rows(), ENGINE_MOST_ROWS, most.min(OPTIMAL_TOKENS).max(smallest)),
-    };
-    let shapes =
-        |count: u32, tokens: u32| format!("{PACK_TOKENS_INPUT}:{count}x{tokens},{PACK_MASK_INPUT}:{count}x{tokens}");
+    let Profile { smallest, optimal, largest } = profile(formula, Compiler::TensorRt);
+    let shapes = |dimensions: Dimensions| dimensions.written(PACK_TOKENS_INPUT, PACK_MASK_INPUT);
     let listed = [
         format!("--onnx={}", graph.display()),
         String::from("--stronglyTyped"),
         format!("--builderOptimizationLevel={BUILDER_LEVEL}"),
-        format!("--minShapes={}", shapes(SMALLEST_ROWS, smallest)),
-        format!("--optShapes={}", shapes(optimal_rows, optimal)),
-        format!("--maxShapes={}", shapes(rows, most)),
+        format!("--minShapes={}", shapes(smallest)),
+        format!("--optShapes={}", shapes(optimal)),
+        format!("--maxShapes={}", shapes(largest)),
         format!("--saveEngine={}", engine.display()),
         String::from("--skipInference"),
     ];

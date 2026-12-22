@@ -30,8 +30,8 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/host.rs Host::drop",
         kind: "ok",
-        reason: "a drop cannot pass an error on: close withdraws the door and passes its error on, and a door left \
-                 behind is found stale by the next caller",
+        reason: "a drop cannot pass an error on: close withdraws the door, ends the listener and passes their errors \
+                 on, and a door left behind is found stale by the next caller",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs serve",
@@ -51,7 +51,7 @@ pub const ALLOWED: &[Allowed] = &[
                  door must outlast it",
     },
     Allowed {
-        place: "crates/serve/src/http/door.rs Listening::close",
+        place: "crates/serve/src/http/door.rs Listening::drain",
         kind: "ok",
         reason: "the drain has a deadline of its own, and connections still open when it passes are closed with \
                  the runtime",

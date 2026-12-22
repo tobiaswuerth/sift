@@ -12,6 +12,7 @@ mod meaning;
 mod opening;
 mod ranking;
 mod readings;
+mod releasing;
 mod remote;
 mod rig;
 mod starting;

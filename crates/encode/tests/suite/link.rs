@@ -9,7 +9,6 @@ use sift_encode::worker::Worker;
 use sift_encode::{Encoder, Running, Urgency};
 use sift_proto::message::{Message, Ticket};
 use sift_sched::pool::{Task, spawned};
-use sift_testkit::clock::until;
 use sift_testkit::latch::Latch;
 use sift_testkit::worker::Serving;
 
@@ -370,15 +369,13 @@ fn an_urgent_call_is_sent_before_a_bulk_call_queued_ahead_of_it() -> Tested {
     let outcome: Tested = std::thread::scope(|scope| {
         let first = scope.spawn(|| worker.encode(vec![vec![1, 2]], Urgency::Bulk));
         assert!(gate.blocked());
-        let accepted_bulk = said(worker.encode(vec![vec![3]], Urgency::Within(Duration::ZERO)));
-        assert_eq!(accepted_bulk.as_deref(), Some("the model worker did not answer within 0 ms"));
-        let accepted_urgent = said(worker.encode(vec![vec![4]], Urgency::Within(Duration::from_millis(1))));
-        assert_eq!(accepted_urgent.as_deref(), Some("the model worker did not answer within 1 ms"));
+        let bulk = worker.submit(vec![vec![3]], Urgency::Bulk)?;
+        let urgent = worker.submit(vec![vec![4]], Urgency::Within(crate::PATIENCE))?;
         gate.release();
         let vectors = first.join().map_err(|_panicked| "a caller panicked")??;
         assert_eq!(vectors.len(), 1);
         assert_eq!(vectors.first().map(Vec::len), Some(128));
-        until(|| served.asked().len() == 3);
+        assert_eq!((urgent.finish()?.len(), bulk.finish()?.len()), (1, 1));
         assert_eq!(served.asked(), [1, 3, 2]);
         Ok(())
     });

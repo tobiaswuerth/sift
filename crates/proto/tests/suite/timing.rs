@@ -14,6 +14,7 @@ fn describe() -> Model {
         weights: ContentHash::of(b"weights"),
         width: 3,
         most_tokens: 512,
+        most_rows: 64,
         ranks: false,
         device: "cpu".to_owned(),
         timing: Timing::default(),
@@ -26,6 +27,7 @@ fn write_old_ready(writer: &mut Writer, model: &Model) {
     writer.raw(model.weights.bytes());
     writer.number(u64::from(model.width));
     writer.number(u64::from(model.most_tokens));
+    writer.number(u64::from(model.most_rows));
     writer.byte(u8::from(model.ranks));
     writer.text(&model.device);
 }

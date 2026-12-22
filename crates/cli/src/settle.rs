@@ -18,7 +18,7 @@ use sift_model::package::{Package, Trust};
 use sift_sched::pool::cores;
 use sift_serve::client::Caller;
 use sift_serve::far::HttpFar;
-use sift_serve::host::Host;
+use sift_serve::host::{Doors, Host};
 use sift_serve::token::token;
 use sift_serve::wire::printed::{Notice, shown};
 use sift_store::failure::Failure;
@@ -289,10 +289,15 @@ pub fn until_idle(span: Option<Duration>, idle: Duration) -> Duration {
     span.map_or(UPKEEP, |span| span.saturating_sub(idle).min(UPKEEP))
 }
 
-fn continuing(engine: &Engine, idle: Option<Duration>) -> bool {
-    engine.rest();
-    let limit = idle.unwrap_or(Duration::MAX);
-    !engine.halt().asked(until_idle(idle, engine.idle())) && engine.idle() < limit
+fn ended(engine: &Engine, idle: Option<Duration>, doors: Doors) -> bool {
+    let wait = match doors {
+        Doors::Open => {
+            engine.rest();
+            until_idle(idle, engine.idle())
+        }
+        Doors::Paused => Duration::ZERO,
+    };
+    engine.halt().asked(wait) || engine.idle() >= idle.unwrap_or(Duration::MAX)
 }
 
 pub(crate) fn serve(home: &Home, idle: Option<Duration>, deadline: Duration) -> Result<Outcome, Box<dyn Error>> {
@@ -301,11 +306,11 @@ pub(crate) fn serve(home: &Home, idle: Option<Duration>, deadline: Duration) -> 
         say(fault);
     }
     let engine = Arc::new(Engine::open(home.clone(), options(deadline)?, far)?);
-    let host = Host::open(&engine)?;
+    let mut host = Host::open(&engine)?;
     let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());
     let folder = home.folder.display();
     say(&format!("serving {folder}; network door {network}; stop with `sift stop`"));
-    while continuing(&engine, idle) {}
+    host.serve_until(&mut |doors| ended(&engine, idle, doors))?;
     host.close()?;
     engine.close()?;
     Ok(Outcome::whole(Notice::new().with("stopped", Some(&folder.to_string())).shown()))

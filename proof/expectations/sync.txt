@@ -34,8 +34,8 @@ afb26d4ff1bd0106e31f9214ff8e7998 tests/suite/breaking.rs::a_healing_sync_that_br
 8a0f4adf23675d92b05f2b6b08bb8bb8 tests/suite/breaking.rs::a_merge_that_breaks_off_ends_the_sync_with_why_and_the_store_stays_whole
 45274f87bee01147850e29850d483342 tests/suite/breaking.rs::a_sync_that_breaks_off_removes_no_document_it_did_not_see_and_the_next_goes_on
 222290ec9aa1ac17b648839e844de311 tests/suite/breaking.rs::broken
-b6f7de02aa9a9be08aa7d3622b05fd9f tests/suite/budget.rs::Recorded::encode
 4f2c0a0c41877c788622d9abeb759974 tests/suite/budget.rs::Recorded::model
+b8ee3f04693592c414e3bd53b77745bc tests/suite/budget.rs::Recorded::submit
 800ea62f7057a079d70cc104f417d9c4 tests/suite/budget.rs::Recorded::tokens
 4f2c0a0c41877c788622d9abeb759974 tests/suite/budget.rs::Refusing::model
 c2f5ddc17ff161fc56d5e38c42fd0f89 tests/suite/budget.rs::Refusing::submit
@@ -82,8 +82,8 @@ d5bbc8dfb4b2eef7e27f0c1e5c0bac45 tests/suite/healing.rs::text_of
 aa5e26e0b293e5ca688494dfc32eb41e tests/suite/hostile.rs::line
 7e1bb354ed155dfc8c9040da19f15fdf tests/suite/hostile.rs::name
 415f52df22ec96d2c52200ce82f04640 tests/suite/hostile.rs::pick
-a69e686c1c31fb7691af3f3bcb9c25d6 tests/suite/joint.rs::Unnamed::encode
 b8edb78ef43626c9c529bd6ee4cd324f tests/suite/joint.rs::Unnamed::model
+78b06bc648becef9a796580104e150db tests/suite/joint.rs::Unnamed::submit
 2eca01652c33a3470df5d6c13dbbfd6e tests/suite/joint.rs::Unnamed::tokens
 08fbf5b723bcc34287cb4da7226ecc38 tests/suite/joint.rs::a_panicking_encoder_marks_the_round_failed_and_keeps_the_words
 57af17dea76753b283e09ee2dd854b29 tests/suite/joint.rs::an_encoder_of_another_model_after_a_sync_is_refused_in_the_round

@@ -33,9 +33,9 @@ impl Encoder for Recorded {
         self.inner.tokens(text, query)
     }
 
-    fn encode(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
+    fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
         locked(&self.calls).push(rows.len());
-        self.inner.encode(rows, urgency)
+        self.inner.submit(rows, urgency)
     }
 }
 

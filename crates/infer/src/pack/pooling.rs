@@ -2,8 +2,8 @@ use sift_model::published::Pooling;
 
 use crate::pack::graph::Builder;
 use crate::pack::ops::{
-    binary, cast_number, concat_values, gathered, range_values, reduce_sum, reshaped, scalar_i64, shape_of, shape_part,
-    shape_scalar, squeeze, unsqueeze, vector_i64,
+    binary, cast_float, concat_values, gathered, precise, range_values, reduce_sum, reshaped, scalar_i64, shape_of,
+    shape_part, shape_scalar, squeeze, unsqueeze, vector_i64,
 };
 
 pub(crate) fn pooled_states(builder: &mut Builder, states: &str, attention_mask: &str, pooling: Pooling) -> String {
@@ -41,20 +41,12 @@ fn last(builder: &mut Builder, states: &str, attention_mask: &str) -> String {
 }
 
 fn mean(builder: &mut Builder, states: &str, attention_mask: &str) -> String {
-    if builder.precision().is_half() {
-        let wide = crate::pack::ops::cast_float(builder, states);
-        let weights = crate::pack::ops::cast_float(builder, attention_mask);
+    precise(builder, [states], |builder, [states]| {
+        let weights = cast_float(builder, attention_mask);
         let counts = reduce_sum(builder, &weights, &[1], 1);
         let expanded = unsqueeze(builder, &weights, &[2]);
-        let masked = binary(builder, "Mul", &wide, &expanded);
+        let masked = binary(builder, "Mul", &states, &expanded);
         let total = reduce_sum(builder, &masked, &[1], 0);
-        let divided = binary(builder, "Div", &total, &counts);
-        return crate::pack::ops::cast_half(builder, &divided);
-    }
-    let weights = cast_number(builder, attention_mask);
-    let counts = reduce_sum(builder, &weights, &[1], 1);
-    let expanded = unsqueeze(builder, &weights, &[2]);
-    let masked = binary(builder, "Mul", states, &expanded);
-    let total = reduce_sum(builder, &masked, &[1], 0);
-    binary(builder, "Div", &total, &counts)
+        binary(builder, "Div", &total, &counts)
+    })
 }
