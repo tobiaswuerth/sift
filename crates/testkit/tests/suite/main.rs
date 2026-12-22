@@ -3,6 +3,7 @@ mod converter;
 mod encoder;
 mod fakes;
 mod golden;
+mod programs;
 mod ranker;
 mod runtime;
 mod tiny;

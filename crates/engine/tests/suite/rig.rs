@@ -1,7 +1,6 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -24,6 +23,7 @@ use sift_sched::pool::Task;
 use sift_search::answer::Answer;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
+use sift_testkit::programs::{CONVERT_WORKER, MODEL_WORKER};
 use sift_testkit::tiny::{Pooled, TinyModel, packaged};
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
@@ -122,53 +122,12 @@ pub(crate) fn options() -> Options {
     }
 }
 
-fn find_worker() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    exe.ancestors()
-        .skip(1)
-        .take(6)
-        .map(|folder| folder.join(format!("sift-model{}", std::env::consts::EXE_SUFFIX)))
-        .find(|path| path.is_file())
-}
-
-fn find_converter() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    exe.ancestors()
-        .skip(1)
-        .take(6)
-        .map(|folder| folder.join(format!("sift-convert{}", std::env::consts::EXE_SUFFIX)))
-        .find(|path| path.is_file())
-}
-
 pub(crate) fn converter_program() -> Result<PathBuf, Box<dyn Error>> {
-    if let Some(path) = find_converter() {
-        return Ok(path);
-    }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let built = Command::new("cargo")
-        .args(["build", "--locked", "--package", "sift-convert", "--bin", "sift-convert"])
-        .current_dir(root)
-        .status()?;
-    if !built.success() {
-        return Err("sift-convert could not be built for the engine tests".into());
-    }
-    find_converter().ok_or_else(|| "sift-convert lies beside the tests after its build".into())
+    Ok(CONVERT_WORKER.found()?)
 }
 
 pub(crate) fn worker_program() -> Result<Program, Box<dyn Error>> {
-    if let Some(path) = find_worker() {
-        return Ok(Program { path, runtime: None, device: WorkerDevice::Auto });
-    }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let built = Command::new("cargo")
-        .args(["build", "--locked", "--package", "sift-infer", "--bin", "sift-model"])
-        .current_dir(root)
-        .status()?;
-    if !built.success() {
-        return Err("sift-model could not be built for the model tests".into());
-    }
-    let path = find_worker().ok_or("sift-model lies beside the tests after its build")?;
-    Ok(Program { path, runtime: None, device: WorkerDevice::Auto })
+    Ok(Program { path: MODEL_WORKER.found()?, runtime: None, device: WorkerDevice::Auto })
 }
 
 pub(crate) fn runtime_folder() -> Result<PathBuf, Box<dyn Error>> {

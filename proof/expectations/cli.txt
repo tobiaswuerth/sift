@@ -35,7 +35,7 @@ f94710c659ef00f0125a3e396a5d6be6 tests/suite/common.rs::sandbox
 7ec02021251252ac638e1123bddc4ed1 tests/suite/common.rs::sift
 6a2c42e47bc903cd5b88e2d176cf5efe tests/suite/common.rs::text
 dd81c11670fc14aa077114406d5787fc tests/suite/common.rs::waited
-add5c2183d330d29029828debe1f242b tests/suite/common.rs::worker
+ae8981b55f0e17129a95622c5ff9aafc tests/suite/common.rs::worker
 5679c250772264b40a1e9e0d4f8584c6 tests/suite/fields.rs::a_sync_counts_every_failure_and_lists_the_first_hundred_by_path
 7d158fa721e5a5e5ab9722221a3ffa86 tests/suite/fields.rs::a_sync_counts_every_skipped_file_and_lists_the_first_hundred_with_reasons
 7f6be59706377c06d756c3650e4eb5f5 tests/suite/fields.rs::a_where_naming_no_held_field_exits_one_naming_the_field_and_the_held_ones

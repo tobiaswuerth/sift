@@ -26,7 +26,9 @@ that holds a word of `.git/info/private`, kept outside the repository. `vet` req
 dependency version (`supply-chain/`). `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
 `RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean package joins and never
 leaves) and the checks of what is staged; the commit hook runs it, and `hooks/commit-msg` reads the message for
-private words (`git config core.hooksPath hooks`).
+private words (`git config core.hooksPath hooks`). A test that starts `sift-model` or `sift-convert` finds it beside
+the test program, where a build of the workspace puts it, or by `SIFT_TEST_MODEL` and `SIFT_TEST_CONVERT`, which
+the mutation step sets: no test starts a build.
 
 Proof is owed per function: `proof/ledger/<crate>.txt` holds each function's hash when its mutants were last all
 caught and when it was last attacked. A new or changed function is owed: `mutants` mutates the owed ones, records

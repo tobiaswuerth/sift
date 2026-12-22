@@ -1,7 +1,7 @@
 beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
 61b60356c55908d7f9d08d44481b7351 .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
-e479800050eac186be636b8c1aebec6a AGENTS.md
+86ca9799f278b9218f97ba3d9cbf791a AGENTS.md
 d0e2db063be586cb68b3c7abddb671c4 Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 674ca6a1d5d8fd7813d4f97671f0a85c deny.toml
@@ -37,7 +37,7 @@ a6231127dcdcfa713c2f7e78eae01af3 xtask/src/excused.rs
 21688c536acc5bad43d68177834cb9f4 xtask/src/layers.rs
 84f35e96bdeea451b6d841b6a9fa7116 xtask/src/ledger.rs
 75800d92bfdf344ca1a12dea66e36e74 xtask/src/levels.rs
-f8cc7a4df7c55e70f601adcea7b84ad5 xtask/src/lib.rs
+cc6656c9dda4ac30c2f21ffc51227457 xtask/src/lib.rs
 6f8fdb7e26df7ab7f199b6a72f5870a3 xtask/src/linux.rs
 944c1e0e550e2a1ea8b0362c96eadb58 xtask/src/lookups.rs
 ca6580c591cfa1b8753e3922dbf5c6b4 xtask/src/main.rs
@@ -47,7 +47,8 @@ c1fa27abebe428d018811c2b7099eac2 xtask/src/names.rs
 39225d30c8802607f2fea65102b0ed0f xtask/src/paths.rs
 5034a559e31bd58f44a583b369fe4909 xtask/src/private.rs
 fbacc1fb182fc14153bb05db4bc83524 xtask/src/processes.rs
-d17100cda6fcb6bd2b18dcfe8ce8d501 xtask/src/proof.rs
+3506781fb3e1112f6896363c16cc64ed xtask/src/programs.rs
+0186546421fcf51260d84115024a41ec xtask/src/proof.rs
 ca9a679388456f516b5e56cf6e064c0f xtask/src/ratchet.rs
 92ad391388694dd904b50648761448f8 xtask/src/seal.rs
 bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
@@ -91,7 +92,7 @@ e0161212acc0d3c9c81a073d1cefcaec xtask/tests/suite/manifests.rs
 871667a4c1f77a638dcb5cca5a9f4902 xtask/tests/suite/methods.rs
 4a900b3080f89bb0a0ca53ca3326a562 xtask/tests/suite/names.rs
 bcf0b85663a0b8c1be4f03dde1db38c5 xtask/tests/suite/paths.rs
-2788b7b47711e1c6b302b9ca4e6beec3 xtask/tests/suite/platform.rs
+80d15be89f742fe02ffb844a12039e8e xtask/tests/suite/platform.rs
 7d2b9c5a3deac6c3a711fb7334c828fd xtask/tests/suite/private.rs
 419436a3b3f0a7500ca9da5f2e10b2f8 xtask/tests/suite/proof.rs
 0feb0ae1de0d02f7d4f636f77be1f635 xtask/tests/suite/ratchet.rs
