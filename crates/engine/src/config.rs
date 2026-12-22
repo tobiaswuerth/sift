@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use sift_encode::worker::WorkerDevice;
 
 use crate::fault::Fault;
+use crate::tuning::Tuning;
 
 pub const NO_COLLECTION: &str = "there is no collection yet: add one with `sift add NAME FOLDER`";
 const MOST_NAME: usize = 64;
@@ -72,7 +73,11 @@ impl WorkerAt {
             Some((token, address)) if !token.is_empty() && !address.is_empty() => {
                 Ok(Self { token: Secret::new(token), address: address.to_owned() })
             }
-            _ => Err(Fault::Refused(format!("`{written}` names no worker: write it as token@host:port"))),
+            _ => {
+                let masked = |(_, address): (&str, &str)| format!("{MASKED}@{address}");
+                let shown = written.split_once('@').map_or_else(|| written.to_owned(), masked);
+                Err(Fault::Refused(format!("`{shown}` names no worker: write it as token@host:port")))
+            }
         }
     }
 
@@ -91,6 +96,7 @@ pub struct Config {
     pub listen: Option<String>,
     pub runtime: Option<PathBuf>,
     pub device: Option<WorkerDevice>,
+    pub tuning: Tuning,
     pub collections: BTreeMap<String, Origin>,
 }
 

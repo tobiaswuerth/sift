@@ -23,9 +23,10 @@ fn a_worker_written_as_token_at_address_is_read_and_written_back() -> Tested {
 
 #[test]
 fn a_worker_without_a_token_or_an_address_is_refused_with_the_form_to_write() -> Tested {
-    for written in ["host:1", "@host:1", "token@", "@"] {
+    let cases = [("host:1", "host:1"), ("@host:1", "redacted@host:1"), ("token@", "redacted@"), ("@", "redacted@")];
+    for (written, shown) in cases {
         let fault = WorkerAt::parse(written).err().ok_or("a fault")?;
-        let wanted = format!("`{written}` names no worker: write it as token@host:port");
+        let wanted = format!("`{shown}` names no worker: write it as token@host:port");
         assert_eq!(fault, Fault::Refused(wanted));
     }
     Ok(())

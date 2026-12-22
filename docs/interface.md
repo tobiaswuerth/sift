@@ -97,7 +97,7 @@ coming back as addresses; plain lines instead of JSON.
 | Part | Rule | State |
 |---|---|---|
 | One engine per home | One process owns the home and its stores under a lock and opens a door on loopback; its address and token lie in a file only the owner reads. Every `sift` command, every `sift mcp` and every HTTP client is a client of that engine | Built |
-| A home that lost its configuration | Opening a home never erases a store: a home whose `sift.json` is missing, empty or unreadable opens, and `status` names the file at fault and what to do; a store folder no collection names is listed by `status` as held, named by no collection, with what to do: `sift add` it again under its name and source, or delete the folder | Built |
+| A home that lost its configuration | Opening a home never erases a store: a home whose `sift.toml` is missing, empty or unreadable opens, and `status` names the file at fault and what to do; a store folder no collection names is listed by `status` as held, named by no collection, with what to do: `sift add` it again under its name and source, or delete the folder | Built |
 | A store that cannot serve | `status` lists a collection whose store cannot be opened with the reason and what to do while the others serve; a store whose folder is read-only and a `stop` during a sync each say in one sentence what happened and what to do; a sync report and `status` name up to 100 store files left out as unusable and derived again, with the count beyond, and skipped source files are named with their reasons up to the same bound | Built |
 | Started by the first call | The first call starts `sift serve` as a process of its own; it serves every later call and ends after five idle minutes, never during a sync, or by `sift stop`; the model leaves the GPU after five idle minutes and the worker ends with the engine ([engine.md](engine.md) 4). Build servers work so: the client starts the server when none runs, and it stops when idle ([Bazel](https://bazel.build/run/client-server)) | Built; measured with a real model (#192, #331) |
 | Cold start | Words answer at once: a sync indexes its words while the model loads and encodes in the same round once it is ready, its phase saying which of the two runs; a model that does not come leaves the words and the reason. Until passages are encoded, `partial` says that meaning was left out | Built |
@@ -105,3 +105,39 @@ coming back as addresses; plain lines instead of JSON.
 | MCP | `sift mcp` speaks MCP over standard input and output and forwards each call, up to 16 at once | Built |
 | HTTP | The same calls under `/v1/` with a bearer token; a second door on a network address on request | Built |
 | On a network | Plain HTTP today: a trusted network only. Tokens name the collections they may reach and their right to sync and can be withdrawn; a collection that is removed leaves every token's reach, so a later one of its name is not reached; while `tokens.json` cannot be read a network caller gets 503 without a word about the machine, and `status` tells the operator the cause under `tokens`. A named token's caller is told a collection's name, counts, fields and state, never its source; of a collection or a call that fails where it is served only that it did, in one fixed sentence; and of a sync its counts without the files it names. No answer names a file of a store: `partial` says that a collection is searched in part until its next sync, and `status` names the files. The operator's `status` and the local commands keep every reason: built. TLS and the rest of R10 of [scope.md](scope.md) come before any other use | Built (tokens); TLS not built |
+
+## 6. Settings
+
+One file in the home, `sift.toml`, holds every setting, for a person to read and edit. A key that is absent has
+its default, so the file holds only what differs. It is read strictly: an unknown section or key, a value of the
+wrong kind and a number outside its range are refused with a sentence that names the key and what is allowed;
+nothing is ignored. The commands (`sift add`, `remove`, `move`, `model`, `ranker`, `door`) change the same file
+and leave everything else in it as written, comments included. `sift config` lists every setting with its value
+in force and whether that is the default; it shows no token. A changed setting holds from the next call on; the
+idle span of an engine that a command started is read when that engine starts. A collection is a section of its
+own, `collections` followed by its name, with `folder`, or with `remote`, `token` and `collection`. A home that
+still holds the configuration of an earlier sift 4 as JSON is refused with what to do.
+
+| Section | Key | Default | Meaning |
+|---|---|---|---|
+| `model` | `package` | none | The embedding model's package folder; without it sift searches by words only |
+| `model` | `worker` | none | Another machine's sift-model that runs the embedding model, as token@host:port |
+| `model` | `idle_minutes` | 5 | Minutes without a call after which a loaded model leaves memory |
+| `ranker` | `package` | none | The ranking model's package folder; without it no model ranks what was found |
+| `ranker` | `worker` | none | Another machine's sift-model that runs the ranking model, as token@host:port |
+| `runtime` | `library` | none | ONNX Runtime's library file, where it does not lie beside sift-model |
+| `runtime` | `device` | auto | Where the models run: auto, gpu or cpu |
+| `door` | `listen` | none | The network door's address, as host:port; without it only this machine calls |
+| `engine` | `idle_minutes` | 5 | Minutes without a call after which an engine that a command started ends |
+| `reading` | `pdf` | true | Whether PDF files are read |
+| `reading` | `word` | true | Whether Word files are read |
+| `reading` | `powerpoint` | true | Whether PowerPoint files are read |
+| `reading` | `excel` | true | Whether Excel files are read |
+| `reading` | `web` | true | Whether web pages saved as files are read |
+| `reading` | `mail` | true | Whether mail files are read, each attachment a document of its own |
+| `reading` | `archives` | true | Whether archives are read, each file inside a document of its own |
+| `reading` | `seconds_a_file` | 30 | Seconds the convert worker may take to read one file |
+| `reading` | `memory_mib` | 512 | Mebibytes of memory the convert worker may use |
+
+A family of files that is switched off under `reading` is not read: its files give no documents, also inside an
+archive or a message, and documents read earlier leave the collection at the next sync.

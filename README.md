@@ -17,9 +17,9 @@ sift serve                                # keep the engine and its model loaded
 sift stop                                 # end the engine that sift serve runs for this home
 ```
 
-**Home.** Configuration (`sift.json`) and one store per collection live in a home folder: `--home`, else
+**Home.** The settings (`sift.toml`, listed by `sift config`) and one store per collection live in a home folder: `--home`, else
 `SIFT4_HOME`, else `sift4` in the user's data folder (`%LOCALAPPDATA%` on Windows, `$XDG_DATA_HOME` or
-`~/.local/share` elsewhere). A folder that holds other files and no `sift.json` is refused as a home. One engine owns a
+`~/.local/share` elsewhere). A folder that holds other files and no `sift.toml` is refused as a home. One engine owns a
 home; every other `sift` process (a second agent's `sift mcp`, a CLI call) reaches it through the door it opens on
 loopback, or becomes the engine itself when none runs. An engine started this way ends after an hour without a call
 (`SIFT4_IDLE_S` sets other whole seconds) and gives a search that names no deadline 100 ms (`SIFT4_DEADLINE_MS`

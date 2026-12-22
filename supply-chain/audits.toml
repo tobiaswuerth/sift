@@ -301,6 +301,12 @@ criteria = "safe-to-deploy"
 delta = "0.13.2 -> 0.14.0"
 notes = "Published 2026-07-30. Procedural-macro helper moved to syn 3; no file, environment, process or network use."
 
+[[audits.toml_edit]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.25.21+spec-1.1.0"
+notes = "Published 2026-11-25. Read for sift-engine's settings file: 37 source files, about 10,000 lines, searched in full for unsafe code, a build script, a procedural macro and any use of files, the network, processes or the environment, and none is there (one include_str of its own README for the docs). The table and document functions sift calls (entry, get_mut, insert, remove, as_table_like_mut, decor) were read; its parser is the audited toml_parser. Not read line by line: the encoder and the visitors."
+
 [[audits.utf16string]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"

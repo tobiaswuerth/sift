@@ -19,7 +19,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
-        reason: "one entry per collection in sift.json, the size of the configuration read at start, each name at most MOST_NAME",
+        reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
         place: "crates/engine/src/jobs.rs SyncJob",
@@ -29,7 +29,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/jobs.rs Jobs",
         kind: "held",
-        reason: "one job per configured collection, at most the names in sift.json, reused across syncs",
+        reason: "one job per configured collection, at most the names in sift.toml, reused across syncs",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
@@ -54,7 +54,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
-        reason: "one opened collection per configured folder collection in sift.json, the size of the configuration, rebuilt when it changes",
+        reason: "one opened collection per configured folder collection in sift.toml, the size of the configuration, rebuilt when it changes",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",

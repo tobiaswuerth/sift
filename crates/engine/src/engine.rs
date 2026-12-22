@@ -2,7 +2,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_convert::{CONVERT_DEADLINE, Converters};
 use sift_core::held::locked;
 use sift_core::time::Moment;
 use sift_encode::worker::Program;
@@ -19,7 +18,7 @@ use crate::handle::Handling;
 use crate::home::{Home, standing};
 use crate::jobs::Jobs;
 use crate::reply::Reply;
-use crate::setup::Setup;
+use crate::setup::{Outfit, Setup};
 use crate::starter::Starter;
 use crate::veil::told;
 
@@ -42,7 +41,6 @@ pub struct Engine {
     options: Options,
     pool: Arc<Pool>,
     jobs: Arc<Jobs>,
-    converters: Arc<Converters>,
     far: Arc<dyn Far>,
     setup: Mutex<Arc<Setup>>,
     used: Mutex<Moment>,
@@ -56,22 +54,10 @@ impl Engine {
         let loaded = standing(&home)?;
         let pool = Pool::staffed(options.threads, Arc::clone(&home.clock), options.starter.as_ref())
             .map_err(|error| Fault::Failed(format!("the engine's threads could not be started: {error}")))?;
-        let setup = Mutex::new(Arc::new(Setup::build(&home, &options.program, &options.starter, loaded, None)));
+        let setup = Mutex::new(Arc::new(Setup::build(&home, &outfit(&options), loaded, None)));
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
-        let converters = Converters::spawned(&options.converter, Arc::clone(&home.clock), CONVERT_DEADLINE);
         let used = Mutex::new(home.clock.now());
-        Ok(Self {
-            home,
-            halt: Halt::default(),
-            options,
-            pool: Arc::new(pool),
-            jobs,
-            converters,
-            far,
-            setup,
-            used,
-            _lock: lock,
-        })
+        Ok(Self { home, halt: Halt::default(), options, pool: Arc::new(pool), jobs, far, setup, used, _lock: lock })
     }
 
     #[must_use]
@@ -94,13 +80,14 @@ impl Engine {
 
     pub fn rest(&self) {
         let setup = Arc::clone(&locked(&self.setup));
+        let idle = setup.config.tuning.model_idle;
         if let Some(slot) = &setup.encoders {
-            slot.rest();
+            slot.rest(idle);
         }
         if let Some(slot) = &setup.rankers {
-            slot.rest();
+            slot.rest(idle);
         }
-        self.converters.rest();
+        setup.converters.rest();
     }
 
     pub fn close(&self) -> Result<(), Fault> {
@@ -126,7 +113,6 @@ impl Engine {
             deadline: self.options.deadline,
             pool: &self.pool,
             jobs: &self.jobs,
-            converters: &self.converters,
             far: self.far.as_ref(),
             setup: self.setup()?,
         })
@@ -138,16 +124,14 @@ impl Engine {
         let broken = current.local.values().any(Result::is_err);
         let changed = current.config != loaded.config || current.fault != loaded.fault;
         if changed || broken && self.home.clock.now().since(current.tried) >= REOPEN_AFTER {
-            *current = Arc::new(Setup::build(
-                &self.home,
-                &self.options.program,
-                &self.options.starter,
-                loaded,
-                Some(&current),
-            ));
+            *current = Arc::new(Setup::build(&self.home, &outfit(&self.options), loaded, Some(&current)));
         }
         Ok(Arc::clone(&current))
     }
+}
+
+fn outfit(options: &Options) -> Outfit<'_> {
+    Outfit { program: &options.program, converter: &options.converter, starter: &options.starter }
 }
 
 impl Drop for Engine {

@@ -8,6 +8,8 @@ mod table;
 mod calendar;
 mod html;
 mod archive;
+mod tar;
+mod gzip;
 mod office;
 mod word;
 mod powerpoint;
@@ -19,7 +21,9 @@ mod nested;
 mod serve;
 mod worker;
 mod converters;
+mod chooser;
 
+pub use crate::chooser::Chooser;
 pub use crate::converters::{CONVERT_DEADLINE, CONVERT_IDLE, Converters, MEMORY_CAP, Opener};
 pub use crate::fault::{ConvertFault, FILE_CHANGED};
 pub use crate::layout::converted;

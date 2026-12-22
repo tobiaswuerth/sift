@@ -1,0 +1,276 @@
+use std::fmt;
+use std::ops::RangeInclusive;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::config::{Config, Origin, WorkerAt};
+use crate::tuning::Readable;
+
+const MIB: u64 = 1 << 20;
+const SECONDS_IN_MINUTE: u64 = 60;
+const MOST_IDLE_MINUTES: u64 = 24 * 60;
+const MOST_FILE_SECONDS: u64 = 60 * 60;
+const LEAST_MEMORY_MIB: u64 = 64;
+const MOST_MEMORY_MIB: u64 = 64 << 10;
+const NONE: &str = "none";
+const AUTO: &str = "auto";
+const MASK: &str = "redacted";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stated {
+    Text(String),
+    Number(u64),
+    Switch(bool),
+}
+
+impl fmt::Display for Stated {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Text(text) => formatter.write_str(text),
+            Self::Number(number) => write!(formatter, "{number}"),
+            Self::Switch(on) => write!(formatter, "{on}"),
+        }
+    }
+}
+
+pub enum TextSlot {
+    Folder(fn(&mut Config) -> &mut Option<PathBuf>),
+    Worker(fn(&mut Config) -> &mut Option<WorkerAt>),
+    Device,
+    Address,
+}
+
+pub enum NumberSlot {
+    Minutes(fn(&mut Config) -> &mut Duration),
+    Seconds(fn(&mut Config) -> &mut Duration),
+    Mebibytes(fn(&mut Config) -> &mut u64),
+}
+
+impl NumberSlot {
+    #[must_use]
+    pub const fn range(&self) -> RangeInclusive<u64> {
+        match self {
+            Self::Minutes(_) => 1..=MOST_IDLE_MINUTES,
+            Self::Seconds(_) => 1..=MOST_FILE_SECONDS,
+            Self::Mebibytes(_) => LEAST_MEMORY_MIB..=MOST_MEMORY_MIB,
+        }
+    }
+
+    pub fn set(&self, config: &mut Config, count: u64) {
+        match self {
+            Self::Minutes(slot) => *slot(config) = Duration::from_mins(count),
+            Self::Seconds(slot) => *slot(config) = Duration::from_secs(count),
+            Self::Mebibytes(slot) => *slot(config) = count.saturating_mul(MIB),
+        }
+    }
+}
+
+pub enum Put {
+    Text(TextSlot),
+    Number(NumberSlot),
+    Reads(Readable),
+}
+
+impl Put {
+    const fn secret(&self) -> bool {
+        matches!(self, Self::Text(TextSlot::Worker(_)))
+    }
+
+    const fn absent(&self) -> &'static str {
+        if matches!(self, Self::Text(TextSlot::Device)) { AUTO } else { NONE }
+    }
+}
+
+pub type Read = fn(&Config) -> Option<Stated>;
+
+pub struct Tunable {
+    pub table: &'static str,
+    pub key: &'static str,
+    pub about: &'static str,
+    pub stated: Read,
+    pub put: Put,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InForce {
+    pub key: String,
+    pub value: String,
+    pub default: bool,
+    pub about: &'static str,
+}
+
+fn folder(path: &Path) -> Stated {
+    Stated::Text(path.to_string_lossy().into_owned())
+}
+
+fn worker(held: &WorkerAt) -> Stated {
+    Stated::Text(held.written())
+}
+
+const fn minutes(span: Duration) -> Stated {
+    Stated::Number(span.as_secs().div_euclid(SECONDS_IN_MINUTE))
+}
+
+const fn read(config: &Config, readable: Readable) -> Stated {
+    Stated::Switch(!config.tuning.unread.holds(readable))
+}
+
+pub const TUNABLES: &[Tunable] = &[
+    Tunable {
+        table: "model",
+        key: "package",
+        about: "The embedding model's package folder; without it sift searches by words only",
+        stated: |config| config.model.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.model)),
+    },
+    Tunable {
+        table: "model",
+        key: "worker",
+        about: "Another machine's sift-model that runs the embedding model, as token@host:port",
+        stated: |config| config.worker.as_ref().map(worker),
+        put: Put::Text(TextSlot::Worker(|config| &mut config.worker)),
+    },
+    Tunable {
+        table: "model",
+        key: "idle_minutes",
+        about: "Minutes without a call after which a loaded model leaves memory",
+        stated: |config| Some(minutes(config.tuning.model_idle)),
+        put: Put::Number(NumberSlot::Minutes(|config| &mut config.tuning.model_idle)),
+    },
+    Tunable {
+        table: "ranker",
+        key: "package",
+        about: "The ranking model's package folder; without it no model ranks what was found",
+        stated: |config| config.ranker.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.ranker)),
+    },
+    Tunable {
+        table: "ranker",
+        key: "worker",
+        about: "Another machine's sift-model that runs the ranking model, as token@host:port",
+        stated: |config| config.ranker_worker.as_ref().map(worker),
+        put: Put::Text(TextSlot::Worker(|config| &mut config.ranker_worker)),
+    },
+    Tunable {
+        table: "runtime",
+        key: "library",
+        about: "ONNX Runtime's library file, where it does not lie beside sift-model",
+        stated: |config| config.runtime.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.runtime)),
+    },
+    Tunable {
+        table: "runtime",
+        key: "device",
+        about: "Where the models run: auto, gpu or cpu",
+        stated: |config| config.device.map(|device| Stated::Text(device.written().to_owned())),
+        put: Put::Text(TextSlot::Device),
+    },
+    Tunable {
+        table: "door",
+        key: "listen",
+        about: "The network door's address, as host:port; without it only this machine calls",
+        stated: |config| config.listen.clone().map(Stated::Text),
+        put: Put::Text(TextSlot::Address),
+    },
+    Tunable {
+        table: "engine",
+        key: "idle_minutes",
+        about: "Minutes without a call after which an engine that a command started ends",
+        stated: |config| Some(minutes(config.tuning.engine_idle)),
+        put: Put::Number(NumberSlot::Minutes(|config| &mut config.tuning.engine_idle)),
+    },
+    Tunable {
+        table: "reading",
+        key: "pdf",
+        about: "Whether PDF files are read",
+        stated: |config| Some(read(config, Readable::Pdf)),
+        put: Put::Reads(Readable::Pdf),
+    },
+    Tunable {
+        table: "reading",
+        key: "word",
+        about: "Whether Word files are read",
+        stated: |config| Some(read(config, Readable::Word)),
+        put: Put::Reads(Readable::Word),
+    },
+    Tunable {
+        table: "reading",
+        key: "powerpoint",
+        about: "Whether PowerPoint files are read",
+        stated: |config| Some(read(config, Readable::Powerpoint)),
+        put: Put::Reads(Readable::Powerpoint),
+    },
+    Tunable {
+        table: "reading",
+        key: "excel",
+        about: "Whether Excel files are read",
+        stated: |config| Some(read(config, Readable::Excel)),
+        put: Put::Reads(Readable::Excel),
+    },
+    Tunable {
+        table: "reading",
+        key: "web",
+        about: "Whether web pages saved as files are read",
+        stated: |config| Some(read(config, Readable::Web)),
+        put: Put::Reads(Readable::Web),
+    },
+    Tunable {
+        table: "reading",
+        key: "mail",
+        about: "Whether mail files are read, each attachment a document of its own",
+        stated: |config| Some(read(config, Readable::Mail)),
+        put: Put::Reads(Readable::Mail),
+    },
+    Tunable {
+        table: "reading",
+        key: "archives",
+        about: "Whether archives are read, each file inside a document of its own",
+        stated: |config| Some(read(config, Readable::Archives)),
+        put: Put::Reads(Readable::Archives),
+    },
+    Tunable {
+        table: "reading",
+        key: "seconds_a_file",
+        about: "Seconds the convert worker may take to read one file",
+        stated: |config| Some(Stated::Number(config.tuning.file_patience.as_secs())),
+        put: Put::Number(NumberSlot::Seconds(|config| &mut config.tuning.file_patience)),
+    },
+    Tunable {
+        table: "reading",
+        key: "memory_mib",
+        about: "Mebibytes of memory the convert worker may use",
+        stated: |config| Some(Stated::Number(config.tuning.convert_memory.div_euclid(MIB))),
+        put: Put::Number(NumberSlot::Mebibytes(|config| &mut config.tuning.convert_memory)),
+    },
+];
+
+fn masked(tunable: &Tunable, stated: &Stated) -> String {
+    let written = stated.to_string();
+    match written.split_once('@') {
+        Some((_, address)) if tunable.put.secret() => format!("{MASK}@{address}"),
+        _ => written,
+    }
+}
+
+fn collection(name: &str, origin: &Origin) -> InForce {
+    let value = match origin {
+        Origin::Folder(folder) => folder.to_string_lossy().into_owned(),
+        Origin::Remote(remote) => format!("{}/{}", remote.address, remote.collection),
+    };
+    InForce { key: format!("collections.{name}"), value, default: false, about: "A collection and its source" }
+}
+
+#[must_use]
+pub fn listed(config: &Config) -> Vec<InForce> {
+    let plain = Config::default();
+    let tuned = TUNABLES.iter().map(|tunable| {
+        let stated = (tunable.stated)(config);
+        InForce {
+            key: format!("{}.{}", tunable.table, tunable.key),
+            value: stated.as_ref().map_or_else(|| tunable.put.absent().to_owned(), |stated| masked(tunable, stated)),
+            default: stated == (tunable.stated)(&plain),
+            about: tunable.about,
+        }
+    });
+    tuned.chain(config.collections.iter().map(|(name, origin)| collection(name, origin))).collect()
+}

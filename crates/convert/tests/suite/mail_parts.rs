@@ -135,7 +135,7 @@ fn a_nested_message_is_read_as_a_message_under_its_name() -> Tested<()> {
     assert_eq!(readouts.get(1), under("forward.eml", alone).first());
     let fields: Vec<&str> =
         readouts.get(1).map_or_default(|found| found.fields.iter().map(|field| field.value.as_str()).collect());
-    assert_eq!(fields, ["Inner note", "2026-03-10", "mara@example.org", "tomas@example.com"]);
+    assert_eq!(fields, ["Inner note", "2026-03-10T09:30:00", "mara@example.org", "tomas@example.com"]);
     Ok(())
 }
 

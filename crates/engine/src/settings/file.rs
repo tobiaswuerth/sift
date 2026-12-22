@@ -1,0 +1,174 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use sift_encode::worker::WorkerDevice;
+use toml::{Table, Value};
+
+use crate::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
+use crate::fault::Fault;
+use crate::settings::table::{NumberSlot, Put, TUNABLES, TextSlot, Tunable};
+
+pub(crate) const COLLECTIONS: &str = "collections";
+pub(crate) const ORIGIN_KEYS: [&str; 4] = ["folder", "remote", "token", "collection"];
+const ADVICE: &str = "`sift config` lists the settings";
+
+fn line(text: &str, error: &toml::de::Error) -> usize {
+    let start = error.span().map_or(0, |span| span.start);
+    let before = text.get(..start).unwrap_or(text);
+    before.bytes().filter(|byte| *byte == b'\n').count().saturating_add(1)
+}
+
+fn refused(place: &str, reason: &str) -> Fault {
+    Fault::Refused(format!("`{place}` {reason}"))
+}
+
+struct Mistake {
+    said: String,
+}
+
+fn mistaken(said: impl Into<String>) -> Mistake {
+    Mistake { said: said.into() }
+}
+
+fn mistyped(put: &Put) -> Mistake {
+    match put {
+        Put::Text(_) => mistaken("must be text in quotes"),
+        Put::Number(counted) => {
+            let range = counted.range();
+            mistaken(format!("must be a whole number from {} to {}", range.start(), range.end()))
+        }
+        Put::Reads(_) => mistaken("must be true or false"),
+    }
+}
+
+fn spell(config: &mut Config, worded: &TextSlot, text: String) -> Result<(), Mistake> {
+    match worded {
+        TextSlot::Folder(slot) => *slot(config) = Some(PathBuf::from(text)),
+        TextSlot::Worker(slot) => {
+            *slot(config) = Some(WorkerAt::parse(&text).map_err(|fault| mistaken(fault.to_string()))?);
+        }
+        TextSlot::Address => config.listen = Some(text),
+        TextSlot::Device => {
+            let device = WorkerDevice::parse(&text);
+            config.device = Some(device.ok_or_else(|| mistaken(format!("is `{text}`: give auto, gpu or cpu")))?);
+        }
+    }
+    Ok(())
+}
+
+fn count(config: &mut Config, counted: &NumberSlot, written: i64) -> Result<(), Mistake> {
+    let range = counted.range();
+    let fits = (written >= 0).then(|| written.unsigned_abs()).filter(|count| range.contains(count));
+    let count =
+        fits.ok_or_else(|| mistaken(format!("is {written}: give a number from {} to {}", range.start(), range.end())))?;
+    counted.set(config, count);
+    Ok(())
+}
+
+fn tune(config: &mut Config, tunable: &Tunable, value: Value) -> Result<(), Fault> {
+    let set = match (value, &tunable.put) {
+        (Value::String(text), _) if text.is_empty() => Err(mistaken("must not be empty")),
+        (Value::String(text), Put::Text(worded)) => spell(config, worded, text),
+        (Value::Integer(written), Put::Number(counted)) => count(config, counted, written),
+        (Value::Boolean(true), Put::Reads(readable)) => {
+            config.tuning.unread.take(*readable);
+            Ok(())
+        }
+        (Value::Boolean(false), Put::Reads(readable)) => {
+            config.tuning.unread.leave(*readable);
+            Ok(())
+        }
+        (
+            Value::String(_)
+            | Value::Integer(_)
+            | Value::Boolean(_)
+            | Value::Float(_)
+            | Value::Datetime(_)
+            | Value::Array(_)
+            | Value::Table(_),
+            put,
+        ) => Err(mistyped(put)),
+    };
+    set.map_err(|mistake| refused(&format!("{}.{}", tunable.table, tunable.key), &mistake.said))
+}
+
+fn section(config: &mut Config, name: &str, table: Table) -> Result<(), Fault> {
+    let known: Vec<&str> = TUNABLES.iter().filter(|tunable| tunable.table == name).map(|tunable| tunable.key).collect();
+    if known.is_empty() {
+        return Err(refused(name, &format!("is no section of the settings: {ADVICE}")));
+    }
+    for (key, value) in table {
+        let found = TUNABLES.iter().find(|tunable| tunable.table == name && tunable.key == key);
+        let tunable = found.ok_or_else(|| {
+            refused(&format!("{name}.{key}"), &format!("is no setting: `{name}` holds {}", known.join(", ")))
+        })?;
+        tune(config, tunable, value)?;
+    }
+    Ok(())
+}
+
+fn texts(name: &str, table: Table) -> Result<BTreeMap<String, String>, Fault> {
+    let mut held = BTreeMap::new();
+    for (key, value) in table {
+        let place = format!("{COLLECTIONS}.{name}.{key}");
+        if !ORIGIN_KEYS.contains(&key.as_str()) {
+            return Err(refused(&place, "is no setting: a collection holds folder, or remote, token and collection"));
+        }
+        let Value::String(text) = value else {
+            return Err(refused(&place, "must be text in quotes"));
+        };
+        if text.is_empty() {
+            return Err(refused(&place, "must not be empty"));
+        }
+        held.insert(key, text);
+    }
+    Ok(held)
+}
+
+fn origin(name: &str, mut held: BTreeMap<String, String>) -> Result<Origin, Fault> {
+    let at = format!("{COLLECTIONS}.{name}");
+    if let Some(folder) = held.remove("folder") {
+        return held.keys().next().map_or_else(
+            || Ok(Origin::Folder(PathBuf::from(folder))),
+            |key| Err(refused(&at, &format!("holds `folder` and `{key}`: give folder, or remote and token"))),
+        );
+    }
+    let mut wanted = |key: &str| {
+        held.remove(key).ok_or_else(|| refused(&at, &format!("lacks `{key}`: give folder, or remote and token")))
+    };
+    let address = wanted("remote")?;
+    let token = Secret::new(wanted("token")?);
+    let collection = held.remove("collection").unwrap_or_else(|| name.to_owned());
+    check_name(&collection)?;
+    Ok(Origin::Remote(Remote { address, token, collection }))
+}
+
+fn collections(config: &mut Config, table: Table) -> Result<(), Fault> {
+    for (name, value) in table {
+        check_name(&name)?;
+        let Value::Table(entry) = value else {
+            return Err(refused(&format!("{COLLECTIONS}.{name}"), "must be a section of its own"));
+        };
+        let origin = origin(&name, texts(&name, entry)?)?;
+        config.collections.insert(name, origin);
+    }
+    Ok(())
+}
+
+pub(crate) fn parsed(text: &str) -> Result<Config, Fault> {
+    let root: Table = toml::from_str(text).map_err(|error| {
+        Fault::Refused(format!("is not a sift configuration: line {}: {}", line(text, &error), error.message()))
+    })?;
+    let mut config = Config::default();
+    for (name, value) in root {
+        let Value::Table(table) = value else {
+            return Err(refused(&name, &format!("stands outside a section: {ADVICE}")));
+        };
+        if name == COLLECTIONS {
+            collections(&mut config, table)?;
+        } else {
+            section(&mut config, &name, table)?;
+        }
+    }
+    Ok(config)
+}

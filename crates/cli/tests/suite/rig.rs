@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use sift_testkit::clock::until;
 use sift_testkit::homes;
 use sift_testkit::programs::MODEL_WORKER;
@@ -72,7 +72,7 @@ pub(crate) fn worker() -> Result<PathBuf, Box<dyn Error>> {
 }
 
 pub(crate) fn configure_runtime(home: &Path) -> Result<(), Box<dyn Error>> {
-    if home.join("sift.json").exists() {
+    if home.join("sift.toml").exists() {
         return Ok(());
     }
     let Some(library) = sift_testkit::runtime::library() else {
@@ -80,8 +80,8 @@ pub(crate) fn configure_runtime(home: &Path) -> Result<(), Box<dyn Error>> {
     };
     let folder = library.parent().ok_or("the runtime library has a folder")?;
     fs::create_dir_all(home)?;
-    let written = json!({ "runtime": folder.to_string_lossy() });
-    fs::write(home.join("sift.json"), format!("{written}\n"))?;
+    let written = format!("[runtime]\nlibrary = '{}'\n", folder.to_string_lossy());
+    fs::write(home.join("sift.toml"), written)?;
     Ok(())
 }
 

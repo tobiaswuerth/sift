@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -206,7 +206,7 @@ impl Link {
             match outcome {
                 Ok(now) => flushing = now,
                 Err(error) => {
-                    self.end(format!("the model worker could not be told: {}", told(error)));
+                    self.end(untold(error));
                     return;
                 }
             }
@@ -276,5 +276,13 @@ const fn called(answer: &Message) -> Option<u64> {
         | Message::Rank { .. }
         | Message::Convert { .. }
         | Message::Bye => None,
+    }
+}
+
+fn untold(error: io::Error) -> String {
+    if error.kind() == io::ErrorKind::BrokenPipe {
+        SILENT.to_owned()
+    } else {
+        format!("the model worker could not be told: {}", told(error))
     }
 }

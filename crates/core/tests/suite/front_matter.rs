@@ -314,6 +314,14 @@ fn numbers_and_dates_are_recognised_by_their_marks_and_length() {
 }
 
 #[test]
+fn a_time_alone_a_time_with_an_offset_and_a_day_without_its_time_are_no_dates() {
+    for text in ["08:30:00", "2024-05-17t10:30-05:00", "2024-05-17t", "t10:30:00", "-2024-05"] {
+        assert!(!date_like(text), "{text}");
+    }
+    assert!(date_like("2024-05-17t10"));
+}
+
+#[test]
 fn an_unreadable_front_matter_tells_its_cause() {
     assert_eq!(Unreadable::Syntax("bad".to_owned()).to_string(), "its front matter is not YAML: bad");
     assert_eq!(Unreadable::Anchors.to_string(), "its front matter expands anchors beyond the limit");

@@ -47,8 +47,7 @@ impl Letter {
             parties.iter().take(MOST_PARTIES).filter_map(move |party| field(name, party.reached()))
         });
         let date = self.sent.and_then(dated);
-        let day = date.as_deref().and_then(|date| date.split('T').next());
-        let single = [field("subject", &self.subject), day.and_then(|day| field("date", day))];
+        let single = [field("subject", &self.subject), date.as_deref().and_then(|date| field("date", date))];
         single.into_iter().flatten().chain(parties).collect()
     }
 

@@ -101,7 +101,7 @@ fn overrun() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "the archive entry unpacks beyond the size limit")
 }
 
-fn enclosed(name: &[u8]) -> bool {
+pub(crate) fn enclosed(name: &[u8]) -> bool {
     if name.is_empty() || name.first().is_some_and(|byte| matches!(byte, b'/' | b'\\')) {
         return false;
     }

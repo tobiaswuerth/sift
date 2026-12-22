@@ -4,6 +4,7 @@ use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::json;
 use sift_engine::access::Credential;
 use sift_engine::reply::Reply;
+use sift_engine::settings::table::InForce;
 use sift_engine::tokens::Minted;
 
 use crate::wire::replies::pretty;
@@ -83,4 +84,13 @@ pub fn token_list(tokens: &BTreeMap<String, Credential>) -> String {
 #[must_use]
 pub fn token_withdrawn(name: &str) -> String {
     format!("{:#}", json!({ "withdrawn": name }))
+}
+
+#[must_use]
+pub fn settings(file: &str, held: &[InForce]) -> String {
+    let listed: Vec<_> = held
+        .iter()
+        .map(|one| json!({ "key": one.key, "value": one.value, "default": one.default, "about": one.about }))
+        .collect();
+    format!("{:#}", json!({ "file": file, "settings": listed }))
 }

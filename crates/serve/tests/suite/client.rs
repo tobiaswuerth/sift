@@ -114,7 +114,7 @@ fn a_folder_that_is_no_home_is_refused_with_what_to_do_and_starts_nothing() -> T
     let refused = caller(&rig.home, &engines).call(&Call::Status);
     let folder = rig.home.folder.display();
     let reason =
-        format!("{folder} holds `holiday.jpg` but no sift.json, so it is no sift 4 home: give an empty or new folder");
+        format!("{folder} holds `holiday.jpg` but no sift.toml, so it is no sift 4 home: give an empty or new folder");
     assert_eq!(refused, Err(Fault::Refused(reason)));
     assert_eq!((rig.home.get(DOOR)?, engines.started()), (None, 0));
     Ok(())

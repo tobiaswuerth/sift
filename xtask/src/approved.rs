@@ -10,6 +10,7 @@ const ANY: &[&str] = &["*"];
 pub const APPROVED: &[Approved] = &[
     Approved { name: "blake3", users: &["sift-core", "xtask"] },
     Approved { name: "cfb", users: &["sift-convert"] },
+    Approved { name: "flate2", users: &["sift-convert"] },
     Approved { name: "mail-parser", users: &["sift-convert"] },
     Approved { name: "pdfium-render", users: &["sift-convert"] },
     Approved { name: "ort", users: &["sift-infer"] },
@@ -35,7 +36,8 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "tempfile", users: ANY },
     Approved { name: "tokenizers", users: &["sift-model"] },
     Approved { name: "tokio", users: &["sift-serve"] },
-    Approved { name: "toml", users: &["xtask"] },
+    Approved { name: "toml", users: &["sift-engine", "xtask"] },
+    Approved { name: "toml_edit", users: &["sift-engine"] },
     Approved { name: "unicode-normalization", users: &["sift-core"] },
     Approved { name: "unicode-segmentation", users: &["sift-core"] },
     Approved { name: "windows-sys", users: &["sift-start"] },

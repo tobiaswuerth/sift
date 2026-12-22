@@ -36,9 +36,20 @@ fn an_engine_that_cannot_be_started_says_so_and_exits_with_one() -> Tested {
 }
 
 fn launched(idle: Option<u64>, deadline: Option<u64>) -> Result<Vec<Vec<String>>, Box<dyn std::error::Error>> {
+    launched_over(None, idle, deadline)
+}
+
+fn launched_over(
+    written: Option<(&str, &str)>,
+    idle: Option<u64>,
+    deadline: Option<u64>,
+) -> Result<Vec<Vec<String>>, Box<dyn std::error::Error>> {
     let folder = tempfile::tempdir()?;
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
     let home = Home::new(&folder.path().join("home"), Arc::new(Disk::from(Arc::clone(&clock))), clock);
+    if let Some((name, held)) = written {
+        home.put(name, held.as_bytes())?;
+    }
     let seen: Arc<Mutex<Vec<Vec<String>>>> = Arc::new(Mutex::new(Vec::new()));
     let recording = Arc::clone(&seen);
     let named = text(&home.folder);
@@ -50,6 +61,28 @@ fn launched(idle: Option<u64>, deadline: Option<u64>) -> Result<Vec<Vec<String>>
     });
     engine_start(PathBuf::from("sift-for-the-test"), idle, deadline, launch)(&home)?;
     Ok(locked(&seen).clone())
+}
+
+fn idling(seconds: &str) -> Vec<Vec<String>> {
+    vec![["sift-for-the-test", "--home", "the-home", "serve", "--idle", seconds].map(str::to_owned).to_vec()]
+}
+
+#[test]
+fn the_idle_time_of_the_settings_is_given_to_a_started_engine_unless_the_environment_names_one() -> Tested {
+    let written = Some(("sift.toml", "[engine]\nidle_minutes = 7\n"));
+    assert_eq!(launched_over(written, None, None)?, idling("420"));
+    assert_eq!(launched_over(written, Some(20), None)?, idling("20"));
+    assert_eq!(launched_over(Some(("sift.toml", "not toml")), None, None)?, idling("300"));
+    Ok(())
+}
+
+#[test]
+fn a_home_with_an_earlier_configuration_starts_no_engine() -> Tested {
+    let refused = launched_over(Some(("sift.json", "{}")), None, None).err().ok_or("a fault")?.to_string();
+    let advice = "`sift.json`, the configuration of an earlier sift 4: delete that file, then add each collection again \
+                  under its old name and source with `sift add NAME FOLDER`; no store has been erased";
+    assert_eq!(refused.split_once(" holds ").map(|(_, said)| said), Some(advice));
+    Ok(())
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 How office files, PDF, mail and scans become text an agent can read and cite. Decided by the owner on 2026-12-18:
 sift reads them itself, because it serves synchronized team folders as well as curated collections. Built so far:
-the convert worker with readers of sift's own for Word, PowerPoint, Excel, web pages, zip archives, mail and the
+the convert worker with readers of sift's own for Word, PowerPoint, Excel, web pages, zip, tar and gzip archives, mail and the
 text of PDF files; pages, slides and sheet rows in addresses; the mark for what a model read. Not built: the reading
 model, so scans, pictures and formulas are not read yet. Marks as in [README.md](README.md).
 
@@ -15,7 +15,7 @@ model, so scans, pictures and formulas are not read yet. Marks as in [README.md]
 | Word, PowerPoint | Headings, paragraphs, lists, tables, notes | Page where known, slide |
 | Excel | A table per sheet, cut by rows with its header | Sheet and rows |
 | Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own | The message; an attachment by its name after the message's address |
-| Archives (`.zip`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three | The file's path inside the archive, after the archive's address |
+| Archives (`.zip`, `.tar`, `.gz`, `.tgz`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three; a `.tar.gz` counts as one archive, and a `.gz` of one file gives that file | The file's path inside the archive, after the archive's address |
 | Web pages | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
 | Notes, data and source code | Their text, line for line | Lines |
 | Tables | Markdown; HTML where cells are merged | |

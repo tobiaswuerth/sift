@@ -11,19 +11,22 @@ use sift_store::publish::newest;
 
 use crate::config::{Config, check_name};
 use crate::fault::Fault;
-use crate::json::config::{parsed, printed};
 use crate::json::door::FILE as DOOR;
+use crate::settings::edit::printed;
+use crate::settings::file::parsed;
 
-pub const CONFIG: &str = "sift.json";
+pub const CONFIG: &str = "sift.toml";
+const JSON_CONFIG: &str = "sift.json";
 pub const TOKENS: &str = "tokens.json";
 const DRAFT: &str = ".new";
 const STORES: &str = "stores";
 const HOME_LOCK: &str = "LOCK";
-const CHANGING: &str = "sift.json.lock";
+const CHANGING: &str = "sift.toml.lock";
 const LOCK_PATIENCE: Duration = Duration::from_secs(5);
 const LOCK_POLL: Duration = Duration::from_millis(20);
 const SOURCE_PATIENCE: Duration = Duration::from_secs(5);
 const SOURCE_CACHE: u64 = 64 << 10;
+const NOT_UTF8: &str = "is not text in UTF-8";
 const LOST: &str = "restore it from a copy or fix the file, or add each collection again under its old name and \
                     source with `sift add NAME FOLDER`; no store has been erased";
 
@@ -41,12 +44,12 @@ pub struct Home {
 }
 
 pub fn standing(home: &Home) -> Result<Standing, Fault> {
-    let Some(bytes) = home.get(CONFIG)? else {
+    let Some(text) = home.settings()? else {
         refuse_foreign(&home.folder, &home.files.list(&home.folder)?)?;
         let fault = (!home.stores()?.is_empty()).then(|| missing(&home.folder));
         return Ok(Standing { config: Config::default(), fault });
     };
-    Ok(match parsed(&bytes) {
+    Ok(match text.and_then(|text| parsed(&text)) {
         Ok(config) => Standing { config, fault: None },
         Err(fault) => Standing { config: Config::default(), fault: Some(unreadable(&home.folder, fault)) },
     })
@@ -69,6 +72,14 @@ fn missing(folder: &Path) -> String {
     format!("{}: is missing: {LOST}", folder.join(CONFIG).display())
 }
 
+fn outdated(folder: &Path) -> Fault {
+    Fault::Refused(format!(
+        "{} holds `{JSON_CONFIG}`, the configuration of an earlier sift 4: delete that file, then add each collection \
+         again under its old name and source with `sift add NAME FOLDER`; no store has been erased",
+        folder.display()
+    ))
+}
+
 fn unreadable(folder: &Path, fault: Fault) -> String {
     format!("{}: {LOST}", fault.at(folder.join(CONFIG).display()))
 }
@@ -80,15 +91,25 @@ impl Home {
     }
 
     pub fn read(&self) -> Result<Config, Fault> {
-        let Some(bytes) = self.get(CONFIG)? else {
+        let Some(text) = self.settings()? else {
             refuse_foreign(&self.folder, &self.files.list(&self.folder)?)?;
             return Ok(Config::default());
         };
-        parsed(&bytes).map_err(|fault| Fault::failed(fault).at(self.folder.join(CONFIG).display()))
+        let read = text.and_then(|text| parsed(&text));
+        read.map_err(|fault| Fault::failed(fault).at(self.folder.join(CONFIG).display()))
     }
 
     pub fn write(&self, config: &Config) -> Result<(), Fault> {
-        self.put(CONFIG, &printed(config))
+        let before = self.settings()?.transpose()?;
+        self.put(CONFIG, printed(before.as_deref(), config)?.as_bytes())
+    }
+
+    fn settings(&self) -> Result<Option<Result<String, Fault>>, Fault> {
+        let Some(bytes) = self.get(CONFIG)? else {
+            let earlier = self.files.list(&self.folder)?.iter().any(|name| name == JSON_CONFIG);
+            return if earlier { Err(outdated(&self.folder)) } else { Ok(None) };
+        };
+        Ok(Some(String::from_utf8(bytes).map_err(|error| Fault::Refused(format!("{NOT_UTF8}: {error}")))))
     }
 
     pub fn get(&self, name: &str) -> Result<Option<Vec<u8>>, Fault> {

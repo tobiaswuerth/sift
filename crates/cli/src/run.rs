@@ -16,7 +16,7 @@ use sift_sync::folder::Folder;
 
 use crate::arguments::{Arguments, Command, Question, Service};
 use crate::outcome::Outcome;
-use crate::settle::{DEADLINE, change, home_folder, serve, stop, tokens};
+use crate::settle::{DEADLINE, change, home_folder, serve, settings, stop, tokens};
 use crate::start::starter;
 
 pub fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
@@ -30,6 +30,7 @@ pub fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
         Command::Question(question) => ask(home, question),
         Command::Service(service) => provide(home, &service),
         Command::Token(command) => tokens(&home, command),
+        Command::Config => settings(&home),
     }
 }
 

@@ -231,12 +231,12 @@ By the owner unless marked otherwise.
   read by the crate toml and changed by the commands through toml_edit, which keeps a person's comments. A home
   with the older JSON configuration is refused with the advice to add its collections anew.
 - 2026-12-22: TLS runs on rustls with the provider aws-lc-rs, since rustls has deprecated ring (#236). Besides zip,
-  tar and gzip archives are read; Outlook data files, 7z and rar are not, for now (#398). Model packages are
-  uploaded to Hugging Face by the owner from what the reviewer prepares (#273). Until ONNX Runtime's release holds
-  the correction for TensorRT, the RTX route is the default on a GPU (#277). The reference knowledge base is built
-  after the vector clusters of milestone 5. The remote worker is run by hand between two processes of one machine,
-  and a run between two machines stays owed (#280). The Outlook reader is checked against public sample files,
-  each download named to the owner first (#409).
+  tar (a reader of sift's own) and gzip (the crate flate2, which zip brings) archives are read; Outlook data files, 7z
+  and rar are not, for now (#398). Model packages are uploaded to Hugging Face by the owner from what the reviewer
+  prepares (#273). Until ONNX Runtime's release holds the correction for TensorRT, the RTX route is the default on a
+  GPU (#277). The reference knowledge base is built after the vector clusters of milestone 5. The remote worker is run
+  by hand between two processes of one machine, and a run between two machines stays owed (#280). The Outlook reader
+  is checked against public sample files, each download named to the owner first (#409).
 - 2026-12-22: an entry of the gate's allowlists carries the hash of its code and lapses when the code changes
   (#386); a timed run does not start beside another run of the repository (#387). A release-time check of
   throughput is not built for now (#388).

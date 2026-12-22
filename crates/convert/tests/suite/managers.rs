@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_convert::{CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, Opener};
+use sift_convert::{CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, MEMORY_CAP, Opener};
 use sift_core::time::Clock;
 use sift_proto::block::Piece;
 use sift_proto::readout::Readout;
@@ -209,7 +209,7 @@ fn a_converter_without_a_broken_answer_is_not_broken() {
 #[test]
 fn the_real_program_runs_behind_the_converters_and_a_missing_one_is_unreachable() -> Tested {
     let clock: Arc<dyn Clock> = Arc::new(Still::default());
-    let missing = Converters::spawned(Path::new("no-such-sift-convert"), Arc::clone(&clock), PATIENCE);
+    let missing = Converters::spawned(Path::new("no-such-sift-convert"), Arc::clone(&clock), PATIENCE, MEMORY_CAP);
     assert!(
         missing
             .convert("a.log", Vec::new())
@@ -217,7 +217,7 @@ fn the_real_program_runs_behind_the_converters_and_a_missing_one_is_unreachable(
             .is_some_and(|fault| fault.to_string().contains("no-such-sift-convert"))
     );
     let program = Path::new(env!("CARGO_BIN_EXE_sift-convert"));
-    let converters = Converters::spawned(program, clock, PATIENCE);
+    let converters = Converters::spawned(program, clock, PATIENCE, MEMORY_CAP);
     let blocks = converters.convert("a.log", b"one two".to_vec()).map_err(|fault| fault.to_string())?;
     assert_eq!(
         blocks,

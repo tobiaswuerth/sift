@@ -23,3 +23,8 @@ mod syncs;
 mod tokens;
 mod reach;
 mod told;
+mod settings;
+mod mistakes;
+mod tuned;
+mod earlier;
+mod listed_docs;
