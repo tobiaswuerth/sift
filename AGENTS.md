@@ -208,11 +208,11 @@ By the owner unless marked otherwise.
 - 2026-12-20: v4 takes changes only through pull requests: a rule on GitHub requires one, administrators
   included, and refuses force pushes and deletion.
 - 2026-12-20: a new crate version enters only when its release is at least seven days old. Approved crates:
-  saphyr-parser for front matter; rustls and tokio-rustls on ring for TLS, with trusted roots from the platform's
+  saphyr-parser for front matter; rustls and tokio-rustls for TLS (its provider: 2026-12-22), with trusted roots from the platform's
   store through rustls-native-certs and rcgen in tests; zip and quick-xml for office files; mail-parser and cfb
   for mail; pdfium-render with a pinned PDFium binary of the pdfium-binaries project for PDF; mzstd for text
-  frames, with ruzstd as the independent decoder in tests. The licence BSD-3-Clause is allowed for the crate
-  subtle alone.
+  frames, with ruzstd as the independent decoder in tests. The licence BSD-3-Clause is allowed for the crates
+  subtle and aws-lc-sys alone.
 - The reviewer, pending the owner: the lints `redundant_pub_crate` (contradicts `unreachable_pub`),
   `significant_drop_tightening` (proposes changes that do not compile or release a lock too early) and
   `unused_result_ok` (`.ok();` is allowed only where `xtask/src/allowed.rs` lists the place) are off.
@@ -227,7 +227,16 @@ By the owner unless marked otherwise.
   it. The families it serves are PDF, Word, PowerPoint, pictures, Excel, text and notes, archives and mail (#398).
   Pictures are read by default, an archive becomes one document for each file inside, and the reading model is
   sift's own, on ONNX Runtime and TensorRT: no Tesseract.
-- 2026-12-22: one configuration file holds sift's settings, for a person to read and edit (#395).
+- 2026-12-22: one configuration file holds sift's settings, for a person to read and edit (#395): a TOML file,
+  read by the crate toml and changed by the commands through toml_edit, which keeps a person's comments. A home
+  with the older JSON configuration is refused with the advice to add its collections anew.
+- 2026-12-22: TLS runs on rustls with the provider aws-lc-rs, since rustls has deprecated ring (#236). Besides zip,
+  tar and gzip archives are read; Outlook data files, 7z and rar are not, for now (#398). Model packages are
+  uploaded to Hugging Face by the owner from what the reviewer prepares (#273). Until ONNX Runtime's release holds
+  the correction for TensorRT, the RTX route is the default on a GPU (#277). The reference knowledge base is built
+  after the vector clusters of milestone 5. The remote worker is run by hand between two processes of one machine,
+  and a run between two machines stays owed (#280). The Outlook reader is checked against public sample files,
+  each download named to the owner first (#409).
 - 2026-12-22: an entry of the gate's allowlists carries the hash of its code and lapses when the code changes
   (#386); a timed run does not start beside another run of the repository (#387). A release-time check of
   throughput is not built for now (#388).
