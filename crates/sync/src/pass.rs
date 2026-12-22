@@ -90,7 +90,7 @@ impl fmt::Display for Stopped {
             Self::Broken(reason) => write!(shown, "the encoding stopped on an internal error: {reason}"),
             Self::Tried { fault, tries } => write!(
                 shown,
-                "the model failed on the same batch {tries} times and was started anew after each: what is encoded is \
+                "the model failed on the same batch {tries} times, though it was started anew in between: what is encoded is \
                  kept and the next sync goes on from there ({fault})"
             ),
         }

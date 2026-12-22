@@ -118,7 +118,7 @@ fn a_batch_that_fails_three_times_ends_the_round_with_what_it_has_and_the_next_s
     let kit = many()?;
     let line = Line::of(vec![Ok(ending_at(1)), Ok(ending_at(0)), Ok(ending_at(0)), Ok(whole())]);
     let report = synced(&kit, &line)?;
-    let said = "the model failed on the same batch 3 times and was started anew after each: what is encoded is kept \
+    let said = "the model failed on the same batch 3 times, though it was started anew in between: what is encoded is kept \
                 and the next sync goes on from there (the fake encoder ended at call 0)";
     assert_eq!((report.meaning.as_deref(), report.restarts, line.started()), (Some(said), 2, 3));
     let (held, all) = (vectors(&kit), rows(&kit));

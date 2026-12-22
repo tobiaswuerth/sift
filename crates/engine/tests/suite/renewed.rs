@@ -15,7 +15,7 @@ const NOTES: [(&str, &str); 3] = [
     ("b.md", "fjord garnet harbor island"),
     ("c.md", "juniper kelp lantern meadow"),
 ];
-const TRIED: &str = "meaning: the model failed on the same batch 3 times and was started anew after each: what is \
+const TRIED: &str = "meaning: the model failed on the same batch 3 times, though it was started anew in between: what is \
                      encoded is kept and the next sync goes on from there (";
 const ANEW: &str = "; the model has ended and is started anew by the next call that needs it";
 const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
