@@ -57,6 +57,9 @@ fn stated(origin: &Origin, key: &str) -> Option<Value> {
         (Origin::Remote(remote), "remote") => Some(remote.address.clone()),
         (Origin::Remote(remote), "token") => Some(remote.token.as_str().to_owned()),
         (Origin::Remote(remote), "collection") => Some(remote.collection.clone()),
+        (Origin::Remote(remote), "certificate") => {
+            remote.certificate.as_ref().map(|file| file.to_string_lossy().into_owned())
+        }
         _ => None,
     };
     text.map(Value::from)

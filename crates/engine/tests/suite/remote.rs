@@ -15,7 +15,12 @@ use crate::rig::{Rig, Tested, answered, listed, places, read, searching, settled
 const ADDRESS: &str = "127.0.0.1:9";
 
 fn remote() -> Remote {
-    Remote { address: ADDRESS.to_owned(), token: Secret::new("peer"), collection: "shared".to_owned() }
+    Remote {
+        address: ADDRESS.to_owned(),
+        token: Secret::new("peer"),
+        collection: "shared".to_owned(),
+        certificate: None,
+    }
 }
 
 fn teamed(far: Arc<Scripted>) -> Result<(Rig, Engine), Box<dyn std::error::Error>> {

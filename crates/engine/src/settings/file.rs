@@ -9,7 +9,7 @@ use crate::fault::Fault;
 use crate::settings::table::{NumberSlot, Put, TUNABLES, TextSlot, Tunable};
 
 pub(crate) const COLLECTIONS: &str = "collections";
-pub(crate) const ORIGIN_KEYS: [&str; 4] = ["folder", "remote", "token", "collection"];
+pub(crate) const ORIGIN_KEYS: [&str; 5] = ["folder", "remote", "token", "collection", "certificate"];
 pub(crate) const DIMENSIONS: &str = "dimensions";
 const MOST_KEPT: u32 = 65_535;
 const ADVICE: &str = "`sift config` lists the settings";
@@ -114,7 +114,7 @@ fn texts(name: &str, table: Table) -> Result<BTreeMap<String, String>, Fault> {
     for (key, value) in table {
         let place = format!("{COLLECTIONS}.{name}.{key}");
         if !ORIGIN_KEYS.contains(&key.as_str()) {
-            let known = "a collection holds folder and dimensions, or remote, token and collection";
+            let known = "a collection holds folder and dimensions, or remote, token, collection and certificate";
             return Err(refused(&place, &format!("is no setting: {known}")));
         }
         let Value::String(text) = value else {
@@ -142,8 +142,9 @@ fn origin(name: &str, mut held: BTreeMap<String, String>) -> Result<Origin, Faul
     let address = wanted("remote")?;
     let token = Secret::new(wanted("token")?);
     let collection = held.remove("collection").unwrap_or_else(|| name.to_owned());
+    let certificate = held.remove("certificate").map(PathBuf::from);
     check_name(&collection)?;
-    Ok(Origin::Remote(Remote { address, token, collection }))
+    Ok(Origin::Remote(Remote { address, token, collection, certificate }))
 }
 
 fn collections(config: &mut Config, table: Table) -> Result<(), Fault> {
@@ -181,6 +182,19 @@ fn local(name: &str, origin: &Origin) -> Result<(), Fault> {
     }
 }
 
+fn check_door(config: &Config) -> Result<(), Fault> {
+    let alone = |held: &str, lacking: &str| {
+        let reason =
+            format!("stands without `door.{lacking}`: a door shows its certificate and proves it with the key");
+        Err(refused(&format!("door.{held}"), &reason))
+    };
+    match (&config.certificate, &config.key) {
+        (Some(_), None) => alone("certificate", "key"),
+        (None, Some(_)) => alone("key", "certificate"),
+        (Some(_), Some(_)) | (None, None) => Ok(()),
+    }
+}
+
 pub(crate) fn parsed(text: &str) -> Result<Config, Fault> {
     let root: Table = toml::from_str(text).map_err(|error| {
         Fault::Refused(format!("is not a sift configuration: line {}: {}", line(text, &error), error.message()))
@@ -196,5 +210,6 @@ pub(crate) fn parsed(text: &str) -> Result<Config, Fault> {
             section(&mut config, &name, table)?;
         }
     }
+    check_door(&config)?;
     Ok(config)
 }

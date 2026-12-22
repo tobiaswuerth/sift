@@ -137,7 +137,12 @@ fn origin(seeded: &mut Seeded) -> Origin {
         return Origin::Folder(PathBuf::from(picked(seeded, TEXTS)));
     }
     let token = Secret::new(picked(seeded, TEXTS));
-    Origin::Remote(Remote { address: picked(seeded, TEXTS), token, collection: picked(seeded, NAMES) })
+    Origin::Remote(Remote {
+        address: picked(seeded, TEXTS),
+        token,
+        collection: picked(seeded, NAMES),
+        certificate: None,
+    })
 }
 
 fn device(seeded: &mut Seeded) -> WorkerDevice {

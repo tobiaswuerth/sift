@@ -32,6 +32,7 @@ fn full() -> Result<Config, Fault> {
             address: "127.0.0.1:9".to_owned(),
             token: Secret::new("peer"),
             collection: "shared".to_owned(),
+            certificate: None,
         }),
     );
     Ok(config)
@@ -107,7 +108,8 @@ fn a_remote_without_a_collection_names_the_collection_after_itself() -> Tested {
     let rig = Rig::new()?;
     placed(&rig, "[collections.team]\nremote = \"h:1\"\ntoken = \"t\"\n")?;
     let origin = rig.home.read()?.collections.remove("team").ok_or("an origin")?;
-    let wanted = Remote { address: "h:1".to_owned(), token: Secret::new("t"), collection: "team".to_owned() };
+    let wanted =
+        Remote { address: "h:1".to_owned(), token: Secret::new("t"), collection: "team".to_owned(), certificate: None };
     assert_eq!(origin, Origin::Remote(wanted));
     Ok(())
 }

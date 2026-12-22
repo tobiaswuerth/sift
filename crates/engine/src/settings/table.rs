@@ -174,6 +174,20 @@ pub const TUNABLES: &[Tunable] = &[
         put: Put::Text(TextSlot::Address),
     },
     Tunable {
+        table: "door",
+        key: "certificate",
+        about: "The certificate the network door shows, a PEM file with its chain; a door other machines reach needs one",
+        stated: |config| config.certificate.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.certificate)),
+    },
+    Tunable {
+        table: "door",
+        key: "key",
+        about: "The private key of the door's certificate, a PEM file",
+        stated: |config| config.key.as_deref().map(folder),
+        put: Put::Text(TextSlot::Folder(|config| &mut config.key)),
+    },
+    Tunable {
         table: "engine",
         key: "idle_minutes",
         about: "Minutes without a call after which an engine that a command started ends",

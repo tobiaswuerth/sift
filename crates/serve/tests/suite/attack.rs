@@ -96,7 +96,7 @@ fn an_error_status_without_a_reason_is_refused_with_a_word() -> Tested {
 fn a_remote_that_points_at_the_engine_itself_is_bounded() -> Tested {
     let hosted = Hosted::new()?;
     let (address, token) = door_of(&hosted.rig.home)?;
-    let remote = Remote { address, token: Secret::new(token), collection: "loop".to_owned() };
+    let remote = Remote { address, token: Secret::new(token), collection: "loop".to_owned(), certificate: None };
     let mut config = hosted.rig.home.read()?;
     config.collections.insert("loop".to_owned(), Origin::Remote(remote));
     hosted.rig.home.write(&config)?;

@@ -119,7 +119,12 @@ impl Far for Held {
 fn a_request_in_flight_when_the_door_closes_is_answered_in_full() -> Tested {
     let rig = Rig::new()?;
     let mut config = rig.notes()?;
-    let remote = Remote { address: "127.0.0.1:1".to_owned(), token: Secret::new("t"), collection: "docs".to_owned() };
+    let remote = Remote {
+        address: "127.0.0.1:1".to_owned(),
+        token: Secret::new("t"),
+        collection: "docs".to_owned(),
+        certificate: None,
+    };
     config.collections.insert("far".to_owned(), Origin::Remote(remote));
     rig.home.write(&config)?;
     let entered = Arc::new(Latch::default());

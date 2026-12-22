@@ -10,7 +10,7 @@ use sift_testkit::wire::request;
 
 use crate::rig::{Sandbox, Tested, at, command, hits, json, quiet, refused, sandbox, sift, text, waited};
 
-struct Serving(RefCell<Child>, PathBuf);
+pub(crate) struct Serving(RefCell<Child>, PathBuf);
 
 impl Serving {
     fn ended(&self) -> bool {
@@ -33,11 +33,11 @@ impl Drop for Serving {
     }
 }
 
-fn free_address() -> Result<String, std::io::Error> {
+pub(crate) fn free_address() -> Result<String, std::io::Error> {
     Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string())
 }
 
-fn serve(home: &Path) -> Result<Serving, Box<dyn std::error::Error>> {
+pub(crate) fn serve(home: &Path) -> Result<Serving, Box<dyn std::error::Error>> {
     let child =
         command(Some(home), &["serve"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     let serving = Serving(RefCell::new(child), home.to_path_buf());
