@@ -50,6 +50,18 @@ fn a_frame_must_record_its_content_size_and_stay_within_the_bounds() -> Tested {
 }
 
 #[test]
+fn a_whole_frame_without_a_checksum_or_without_its_content_size_is_damaged() -> Tested {
+    let raw = b"a frame that another writer made".repeat(8);
+    let plain = mzstd::EncoderConfig::new().with_content_size(true).with_checksum(true);
+    assert_eq!(restored(&squeezing(plain, &raw)?, wide(raw.len()))?, raw);
+    let unsummed = mzstd::EncoderConfig::new().with_content_size(true).with_checksum(false);
+    assert_eq!(restored(&squeezing(unsummed, &raw)?, wide(raw.len())), Err(Damaged));
+    let unsized_frame = mzstd::EncoderConfig::new().with_content_size(false).with_checksum(true);
+    assert_eq!(restored(&squeezing(unsized_frame, &raw)?, wide(raw.len())), Err(Damaged));
+    Ok(())
+}
+
+#[test]
 fn an_impossible_compressor_configuration_is_refused() {
     let config = mzstd::EncoderConfig::new().with_block_splitter_level(255);
     let expected =

@@ -180,10 +180,7 @@ impl Turn<'_> {
         }
         let Some(without) = self.proven(&before, path, deadline) else { return false };
         let next = Arc::new(without);
-        let mut issued = locked(&collection.issued);
-        issued.retain(|snapshot| snapshot.strong_count() > 0);
-        issued.push(Arc::downgrade(&next));
-        drop(issued);
+        locked(&collection.issued).push(Arc::downgrade(&next));
         *locked(&collection.current) = next;
         collection.losses.fetch_add(1, Ordering::SeqCst);
         true

@@ -8,7 +8,7 @@ use sift_index::snapshot::Part;
 use sift_index::texts::Texts;
 use sift_index::vectors::{Extent, Vectors};
 use sift_store::failure::Failure;
-use sift_store::manifest::{Attached, Segment, lex_name, text_name, vector_name};
+use sift_store::manifest::{Attached, Conversion, Segment, lex_name, text_name, vector_name};
 use sift_testkit::imprints::imprint;
 use sift_testkit::kit::{Kit, filled};
 
@@ -142,5 +142,18 @@ fn a_part_whose_vectors_do_not_cover_it_is_merged_without_vectors_and_never_join
     let opened = Vectors::open(rig.io(), &Path::new(FOLDER).join(&joined), 1)?;
     assert_eq!(opened.rows(), rows);
     assert_eq!(named, imprint(rig.io(), &Path::new(FOLDER).join(&joined))?);
+    Ok(())
+}
+
+#[test]
+fn a_merge_keeps_the_conversions_its_parts_were_made_with() -> Tested {
+    let kit = two_syncs()?;
+    let snapshot = kit.collection.snapshot();
+    let made_with = vec![Conversion { name: "reader".to_owned(), version: 3 }];
+    let parts: Vec<Part> =
+        snapshot.parts().iter().map(|part| Part { converts: made_with.clone(), ..part.clone() }).collect();
+    let borrowed: Vec<&Part> = parts.iter().collect();
+    let done = merged(&kit.collection, &borrowed, target(&kit))?;
+    assert_eq!(done.segment.converts, made_with);
     Ok(())
 }

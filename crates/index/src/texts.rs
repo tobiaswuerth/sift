@@ -15,7 +15,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Io;
 
 use crate::contents::{CONTENT, Content, content_of, quad, read_rows};
-use crate::frames::{MOST_FRAME, restored};
+use crate::frames::restored;
 use crate::rows::Span;
 use crate::sorted::{HASHES, Sorted};
 
@@ -49,9 +49,6 @@ impl Frame {
         let start = quad(low, high);
         let end = start.checked_add(u64::from(u32::from_le_bytes(packed))).ok_or(Damaged)?;
         let raw = u64::from(u32::from_le_bytes(raw));
-        if u32::from_le_bytes(packed) == 0 || raw > MOST_FRAME {
-            return Err(Damaged);
-        }
         Ok(Self { bytes: start..end, raw, checksum: quad(low_sum, high_sum) })
     }
 }
@@ -209,7 +206,7 @@ fn tallied(container: &Container, bytes: &[u8]) -> Result<TextTally, Failure> {
 }
 
 fn spanning_lines(texts: &Texts, io: Io<'_>, content: &Content, first: u32, last: u32) -> Result<Vec<String>, Failure> {
-    if content.lines == 0 || first > content.lines || first > last {
+    if first > content.lines || first > last {
         return Ok(Vec::new());
     }
     let last = last.min(content.lines);
@@ -259,17 +256,12 @@ fn frame_piece(texts: &Texts, io: Io<'_>, frame: &Frame, start: Option<usize>) -
 }
 
 fn piece(raw: &str, start: Option<usize>, container: &Container) -> Result<String, Failure> {
-    if let Some(offset) = start {
-        if offset > raw.len() || (offset == raw.len() && offset > 0) {
-            return Err(container.damaged());
-        }
-        if offset > 0 && raw.as_bytes().get(offset.saturating_sub(1)) != Some(&b'\n') {
-            return Err(container.damaged());
-        }
-    }
     let offset = start.unwrap_or(0);
-    let slice = raw.get(offset..).unwrap_or_default();
-    Ok(slice.to_owned())
+    let begins_a_line = offset.checked_sub(1).is_none_or(|before| raw.as_bytes().get(before) == Some(&b'\n'));
+    if !begins_a_line {
+        return Err(container.damaged());
+    }
+    Ok(raw.get(offset..).unwrap_or_default().to_owned())
 }
 
 fn spanning_text(texts: &Texts, io: Io<'_>, content: &Content) -> Result<String, Failure> {

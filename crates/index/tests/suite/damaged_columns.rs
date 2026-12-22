@@ -31,7 +31,7 @@ fn written_entry(writer: &mut Writer, name: &str, entry: &Written) {
     }
 }
 
-fn damaged_file(rig: &Rig, path: &str, tag: &str, name: &str, bytes: &[u8]) -> Result<String, Failure> {
+pub(crate) fn damaged_file(rig: &Rig, path: &str, tag: &str, name: &str, bytes: &[u8]) -> Result<String, Failure> {
     let sections = rig.sections(path, &ALL_TAGS)?;
     let changed: Vec<(String, Vec<u8>)> = sections
         .into_iter()
@@ -46,7 +46,7 @@ fn altered(bytes: &[u8], place: usize, value: u8) -> Vec<u8> {
     bytes.iter().enumerate().map(|(at, held)| if at == place { value } else { *held }).collect()
 }
 
-fn crafted(entries: &[(u8, u64, u64)], heads: u64, values: u64) -> Vec<u8> {
+pub(crate) fn crafted(entries: &[(u8, u64, u64)], heads: u64, values: u64) -> Vec<u8> {
     let mut writer = Writer::default();
     writer.number(u64::try_from(entries.len()).unwrap_or(0));
     for (kind, distinct, blocks) in entries {
