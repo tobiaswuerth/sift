@@ -595,9 +595,12 @@ what a search needs when each cluster is read exactly and every cluster's centre
   estimate of a centre is the limit, not the reach.
 - **Filing.** In every other row a vector lies in the nearest of all its segment's clusters, which costs rows
   times clusters comparisons to build. Filed by descending the tree, which a CPU affords and the engine builds
-  first, two points of recall@200 are lost. The engine's own build and probe, on 150,000 of these vectors in one
-  file with 200 queries of one set: recall@10 .995 and recall@200 .968 against the codes ranked whole, reading a
-  twentieth of the entries.
+  first, two points of recall@200 are lost.
+- **The engine's own build and probe**, on 3,000,000 of these vectors in three files with 600 queries of three
+  sets, against the codes ranked whole: recall@10 .980 and recall@200 .952 at 143,000 entries (the share that
+  600,000 is of 12.6 million), .996 and .978 at the budget of 600,000. No lower than the experiment's own
+  figure for rows filed by descending the tree. Fused nDCG and the 12.6 million vectors themselves are not
+  measured through the engine yet.
 - Sign bits compared with the query's own bits rank too poorly inside a cluster. The difference from the centre
   with its correction terms ranks nearly as the codes do [2405.12497]; a random rotation added nothing.
 - Half the bits give the same nDCG and cost recall@200 unless twice as many are rescored; a quarter loses .003
