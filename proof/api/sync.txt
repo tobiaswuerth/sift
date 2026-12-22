@@ -69,6 +69,7 @@ crate::promise mod
 crate::promise::Lent enum {Ready (Arc < dyn Encoder >), Loading, Failed (String)}
 crate::promise::Promised trait : Send + Sync
 crate::promise::Promised::lent fn lent (& self , patience : Duration) -> Lent
+crate::promise::Promised::recalled fn recalled (& self) -> Option < String >
 crate::promise::at_hand fn at_hand (encoder : Arc < dyn Encoder >) -> Arc < dyn Promised >
 crate::records mod
 crate::records::Record struct

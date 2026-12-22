@@ -33,8 +33,10 @@ struct Finished {
 }
 
 const OVERTAKEN: &str = "another sync was asked for before the model was ready: that sync encodes";
-pub(crate) const UNSET: &str = "no model is set any more: this sync stopped waiting for one";
-pub(crate) const REMOVED: &str = "its collection was removed: this sync stopped waiting for the model";
+const YIELDED: &str = "another sync was asked for: it encodes what is left";
+const REPLACED: &str = "another model was set: sync again to encode with it";
+pub(crate) const UNSET: &str = "no model is set any more: this sync encodes no further";
+pub(crate) const REMOVED: &str = "its collection was removed: this sync encodes no further";
 const YIELD_LOOK: Duration = Duration::from_millis(50);
 
 pub(crate) enum Lending {
@@ -48,6 +50,7 @@ struct Awaited {
     lender: Lender,
     jobs: Arc<Jobs>,
     name: String,
+    lent: Mutex<Option<Arc<ModelSlot<dyn Encoder>>>>,
 }
 
 impl Promised for Awaited {
@@ -58,11 +61,25 @@ impl Promised for Awaited {
         };
         let overtaken = self.jobs.asked_again(&self.name);
         match slot.awaited(if overtaken { Duration::ZERO } else { patience.min(YIELD_LOOK) }) {
-            Some(Ok(encoder)) => Lent::Ready(encoder),
+            Some(Ok(encoder)) => {
+                *locked(&self.lent) = Some(slot);
+                Lent::Ready(encoder)
+            }
             Some(Err(fault)) => Lent::Failed(fault.to_string()),
             None if overtaken => Lent::Failed(OVERTAKEN.to_owned()),
             None => Lent::Loading,
         }
+    }
+
+    fn recalled(&self) -> Option<String> {
+        let why = match (self.lender)() {
+            Lending::Gone(why) => Some(why),
+            Lending::Slot(slot) if locked(&self.lent).as_ref().is_some_and(|lent| !Arc::ptr_eq(lent, &slot)) => {
+                Some(REPLACED)
+            }
+            Lending::Slot(_) => self.jobs.asked_again(&self.name).then_some(YIELDED),
+        };
+        why.map(str::to_owned)
     }
 }
 
@@ -236,7 +253,7 @@ impl Rounds<'_> {
         let order = &self.order;
         let promised = order.encoders.clone().map(|lender| {
             let (jobs, name) = (Arc::clone(self.jobs), order.name.clone());
-            let awaited: Arc<dyn Promised> = Arc::new(Awaited { lender, jobs, name });
+            let awaited: Arc<dyn Promised> = Arc::new(Awaited { lender, jobs, name, lent: Mutex::default() });
             awaited
         });
         let source = order.folder.to_string_lossy().into_owned();

@@ -15,8 +15,8 @@ use sift_sched::pool::{Spawn, Task, spawned};
 use crate::calls::{self, refused};
 use crate::ends::{Ends, LinkStream};
 use crate::fault::WorkerFault;
-use crate::link::{Limit, SILENT};
-use crate::role::{Encoder, Ranker, Running, Submitted, Urgency};
+use crate::link::{Limit, Receipt, SILENT};
+use crate::role::{Encoder, Forthcoming, Ranker, Running, Submitted, Urgency, Vectored};
 
 const WORKER_REACH: Duration = Duration::from_secs(5);
 
@@ -169,10 +169,26 @@ impl Encoder for Worker {
         let count = rows.len();
         let receipt = calls::send_request(&self.ends, call.id, Message::Encode { call, rows })?;
         let (ends, patience) = (Arc::clone(&self.ends), self.patience);
-        Ok(Submitted::new(move || {
-            let answer = calls::receive_answer(&ends, receipt, patience, urgency)?;
-            calls::decoded(&answer, count)
-        }))
+        Ok(Submitted::forthcoming(Outstanding { ends, receipt, patience, urgency, count }))
+    }
+}
+
+struct Outstanding {
+    ends: Arc<Ends>,
+    receipt: Receipt,
+    patience: Duration,
+    urgency: Urgency,
+    count: usize,
+}
+
+impl Forthcoming for Outstanding {
+    fn arrived(&self, patience: Duration) -> bool {
+        self.receipt.arrived(patience)
+    }
+
+    fn finish(self: Box<Self>) -> Vectored {
+        let answer = calls::receive_answer(&self.ends, self.receipt, self.patience, self.urgency)?;
+        calls::decoded(&answer, self.count)
     }
 }
 

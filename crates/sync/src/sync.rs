@@ -14,7 +14,7 @@ use sift_store::failure::Failure;
 use crate::encode::encode;
 use crate::feed::{feed, feed_new};
 use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
-use crate::pass::{Pass, attach, held, release};
+use crate::pass::{Pass, Stopped, attach, held, recalled, release};
 use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
 use crate::publish::{Changes, Issued, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report};
@@ -180,6 +180,9 @@ impl Draining<'_> {
         let Some(pass) = &self.run.encoding else { return Ok(()) };
         if self.run.stopped() {
             pass.abandon();
+        }
+        if let Some(why) = recalled(pass) {
+            pass.fail(Stopped::Unready(why));
         }
         let complete = attach(pass)?;
         release(pass, &complete);

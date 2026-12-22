@@ -14,6 +14,10 @@ pub enum Lent {
 
 pub trait Promised: Send + Sync {
     fn lent(&self, patience: Duration) -> Lent;
+
+    fn recalled(&self) -> Option<String> {
+        None
+    }
 }
 
 struct AtHand {
@@ -44,6 +48,10 @@ impl Loan {
 
     pub(crate) fn asked(&self, patience: Duration) -> Lent {
         self.promised.lent(patience)
+    }
+
+    pub(crate) fn recalled(&self) -> Option<String> {
+        self.promised.recalled()
     }
 
     pub(crate) fn keep(&self, encoder: &Arc<dyn Encoder>) {
