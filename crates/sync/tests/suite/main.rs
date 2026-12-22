@@ -10,6 +10,7 @@ mod failure_count;
 mod formats;
 mod healing;
 mod holding;
+mod reach;
 mod hostile;
 mod joint;
 mod limits;

@@ -12,11 +12,11 @@ use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 
 use crate::encode::encode;
-use crate::feed::{feed, feed_new};
+use crate::feed::{AHEAD, Due, feed_due, owing};
 use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
 use crate::pass::{Pass, Stopped, attach, ending, held, recalled, release};
 use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
-use crate::publish::{Changes, Issued, Round, publish};
+use crate::publish::{Changes, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report};
 use crate::run::{Ended, Run, ask_work, quiet, viewed};
 use crate::seal::crowd;
@@ -57,10 +57,8 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     let run = Arc::new(Run::new(Arc::clone(&errand.source), Arc::clone(collection), errand.plan.clone()));
     let enlisted = Enlisted::with(pool, stages(&run));
     let chain = Arc::clone(&enlisted.chain);
-    if let Some(pass) = &run.encoding
-        && let Some(encoder) = pass.arm(Duration::ZERO)
-    {
-        feed(pass, &chain, &run.before, &encoder);
+    if run.encoding.as_ref().is_some_and(|pass| pass.arm(Duration::ZERO).is_some()) {
+        feed_more(&run, &chain);
     }
     ask_work(&run);
     chain.feed(0, Work::Word(Word::Folder(String::new())), 1);
@@ -171,10 +169,11 @@ impl Draining<'_> {
     }
 
     fn arm(&self, patience: Duration) -> bool {
-        let Some(pass) = &self.run.encoding else { return false };
-        let Some(encoder) = pass.arm(patience) else { return false };
-        feed(pass, self.chain, &self.run.collection.snapshot(), &encoder);
-        true
+        let armed = self.run.encoding.as_ref().is_some_and(|pass| pass.arm(patience).is_some());
+        if armed {
+            feed_more(self.run, self.chain);
+        }
+        armed
     }
 
     fn tend(&self) -> Result<(), Failure> {
@@ -191,6 +190,7 @@ impl Draining<'_> {
         if pass.stopped() {
             self.settle(pass);
         }
+        feed_more(self.run, self.chain);
         Ok(())
     }
 
@@ -221,13 +221,10 @@ impl Draining<'_> {
         Ok(false)
     }
 
-    fn publish(&mut self, round: Round) -> Result<Issued, Failure> {
-        let published = publish(self.run, round)?;
-        self.tally = self.tally.plus(published.changes);
-        if let Some(pass) = &self.run.encoding {
-            feed_new(pass, self.chain, &self.run.collection.snapshot(), &published.segments);
-        }
-        Ok(published)
+    fn publish(&mut self, round: Round) -> Result<(), Failure> {
+        self.tally = self.tally.plus(publish(self.run, round)?);
+        feed_more(self.run, self.chain);
+        Ok(())
     }
 
     fn finish(&mut self) -> bool {
@@ -239,7 +236,8 @@ impl Draining<'_> {
             return false;
         }
         let armed = self.arm(self.run.plan.every);
-        !armed && !self.run.encoding.as_ref().is_some_and(|pass| pass.waiting())
+        let snapshot = self.run.collection.snapshot();
+        !armed && !self.run.encoding.as_ref().is_some_and(|pass| pass.waiting() || owing(pass, &snapshot))
     }
 
     fn report_words(&mut self) {
@@ -284,6 +282,15 @@ impl Draining<'_> {
         release(pass, &complete);
         joins(&self.run.collection)
     }
+}
+
+fn feed_more(run: &Run, chain: &Arc<Chain<Work>>) {
+    let Some(pass) = &run.encoding else { return };
+    let Some(encoder) = pass.loan.encoder().filter(|_| !pass.stopped()) else { return };
+    let folding = locked(&run.folding);
+    let taken = |id: u64| folding.iter().any(|fold| fold.segments().contains(&id));
+    let reach = wide(run.plan.segment_rows).saturating_mul(AHEAD);
+    feed_due(pass, chain, &Due { snapshot: &run.collection.snapshot(), encoder: &encoder, taken: &taken, reach });
 }
 
 fn feed_rest(chain: &Arc<Chain<Work>>, run: &Run) -> bool {

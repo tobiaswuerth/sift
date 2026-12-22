@@ -243,10 +243,6 @@ pub(crate) fn holding(pass: &Pass, id: u64) -> bool {
     locked(&pass.done).contains_key(&id)
 }
 
-pub(crate) fn hold(pass: &Pass, id: u64) {
-    locked(&pass.done).entry(id).or_default();
-}
-
 pub(crate) fn release(pass: &Pass, ids: &[u64]) {
     locked(&pass.done).retain(|held, _| !ids.contains(held));
 }

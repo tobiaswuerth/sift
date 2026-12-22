@@ -149,6 +149,32 @@ fn vectors_that_arrive_after_the_last_look_at_the_stages_are_attached_before_the
     Ok(())
 }
 
+#[test]
+fn a_sync_whose_encoding_ran_dry_goes_on_while_segments_beyond_its_reach_want_vectors() -> Tested {
+    let kit = Kit::new()?;
+    for round in 0..63 {
+        put(&kit, round * 3, 3);
+        assert_eq!(sized(&kit, 3)?.added, 3, "round {round}");
+    }
+    assert_eq!((segments(&kit), rows(&kit), vectors(&kit)), (14, 189, 0));
+    let fake = paused();
+    let counts = Arc::new(Counts::default());
+    let encoder: Arc<dyn Encoder> = Arc::new(Settling { inner: Arc::clone(&fake), counts: Arc::clone(&counts) });
+    let settled = || counts.submitted.load(Ordering::SeqCst) == counts.finished.load(Ordering::SeqCst);
+    let hear = |heard: Heard| {
+        if matches!(heard, Heard::Words(_)) {
+            fake.resume();
+            until(|| fake.encoded().rows == 48 && settled());
+            let looked = counts.looks_when_all_is_answered.load(Ordering::SeqCst);
+            until(|| counts.looks_when_all_is_answered.load(Ordering::SeqCst) > looked.saturating_add(8));
+        }
+    };
+    let planned = Plan { encoder: Some(at_hand(encoder)), ..plan(3, EVERY) };
+    let report = watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &hear)?;
+    assert_eq!((report.encoded, fake.encoded().rows, vectors(&kit)), (189, 189, 189));
+    Ok(())
+}
+
 struct Flying {
     inner: Arc<Fake>,
     now: Arc<AtomicUsize>,
