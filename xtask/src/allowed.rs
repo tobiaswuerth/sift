@@ -23,12 +23,6 @@ pub const ALLOWED: &[Allowed] = &[
                  a zip's reader leaves it out until names in older code pages are read",
     },
     Allowed {
-        place: "crates/convert/src/pdf.rs PdfLibrary::read",
-        kind: "Err(_)",
-        reason: "a page that cannot be loaded or read is counted among the pages without text, which the document's \
-                 field reports: one bad page does not fail the file",
-    },
-    Allowed {
         place: "crates/engine/src/door.rs found",
         kind: "ok",
         reason: "a door file that cannot be read or understood is no door: the caller starts an engine, whose own \
