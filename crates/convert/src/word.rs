@@ -9,6 +9,7 @@ mod flow;
 use sift_proto::block::Piece;
 
 use crate::fault::ConvertFault;
+use crate::input::Input;
 use crate::office::package::OfficeFile;
 use crate::office::xml::Namespace;
 use crate::word::body::read_items;
@@ -17,8 +18,8 @@ use crate::word::notes::Notes;
 use crate::word::story::{Rules, Story, paging};
 use crate::word::styles::ParagraphStyles;
 
-pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
-    let mut package = OfficeFile::open(bytes)?;
+pub(crate) fn parse(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
+    let mut package = OfficeFile::open(input)?;
     let main = package.main()?;
     let relations = package.relations(&main)?;
     let styles = ParagraphStyles::read(&mut package, &relations)?;

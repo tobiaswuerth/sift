@@ -13,7 +13,7 @@ use crate::role::{Converter, ConverterKind};
 use sift_core::held::locked;
 use sift_core::text::told;
 use sift_proto::block::Piece;
-use sift_proto::message::{Message, Ticket};
+use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::stream::{receive, send};
 use sift_sched::pool::{Spawn, Task, spawned};
 
@@ -97,6 +97,23 @@ impl Process {
         let session = Conversation { to, answers, broken: None };
         Ok(Self { session: Mutex::new(session), child: Mutex::new(child), patience, calls: AtomicU64::new(1) })
     }
+
+    fn asked(&self, name: &str, sent: Sent) -> Result<Vec<Piece>, ConvertFault> {
+        let mut session = locked(&self.session);
+        if let Some(reason) = &session.broken {
+            return Err(ConvertFault::Ended(reason.clone()));
+        }
+        let id = self.calls.fetch_add(1, Ordering::Relaxed);
+        let budget_ms = u32::try_from(self.patience.as_millis()).unwrap_or(u32::MAX);
+        let call = Ticket { id, urgent: false, budget_ms };
+        let message = Message::Convert { call, name: name.to_owned(), sent };
+        if let Err(error) = send(&mut *session.to, &message) {
+            let reason = format!("the convert worker could not be told: {}", told(error));
+            return Err(failed(&mut session, reason));
+        }
+        let reply = session.answers.recv_timeout(self.patience);
+        settled(self, &mut session, id, reply)
+    }
 }
 
 impl Converter for Process {
@@ -109,20 +126,11 @@ impl Converter for Process {
     }
 
     fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
-        let mut session = locked(&self.session);
-        if let Some(reason) = &session.broken {
-            return Err(ConvertFault::Ended(reason.clone()));
-        }
-        let id = self.calls.fetch_add(1, Ordering::Relaxed);
-        let budget_ms = u32::try_from(self.patience.as_millis()).unwrap_or(u32::MAX);
-        let call = Ticket { id, urgent: false, budget_ms };
-        let message = Message::Convert { call, name: name.to_owned(), bytes };
-        if let Err(error) = send(&mut *session.to, &message) {
-            let reason = format!("the convert worker could not be told: {}", told(error));
-            return Err(failed(&mut session, reason));
-        }
-        let reply = session.answers.recv_timeout(self.patience);
-        settled(self, &mut session, id, reply)
+        self.asked(name, Sent::Bytes(bytes))
+    }
+
+    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Piece>, ConvertFault> {
+        self.asked(name, Sent::Path { path: file.to_string_lossy().into_owned(), size })
     }
 }
 

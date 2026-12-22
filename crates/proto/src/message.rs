@@ -19,6 +19,8 @@ const KIND_FAILED: u8 = 7;
 const KIND_BYE: u8 = 8;
 const KIND_CONVERT: u8 = 9;
 const KIND_BLOCKS: u8 = 10;
+const SENT_BYTES: u8 = 0;
+const SENT_PATH: u8 = 1;
 
 const FLAG_CLEAR: u8 = 0;
 const FLAG_SET: u8 = 1;
@@ -112,6 +114,12 @@ pub struct Ticket {
     pub budget_ms: u32,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Sent {
+    Bytes(Vec<u8>),
+    Path { path: String, size: u64 },
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
     Hello { version: u32, token: String },
@@ -121,7 +129,7 @@ pub enum Message {
     Rank { call: Ticket, pairs: Vec<Vec<u32>> },
     Scores { id: u64, values: Vec<f32> },
     Failed { id: u64, reason: String },
-    Convert { call: Ticket, name: String, bytes: Vec<u8> },
+    Convert { call: Ticket, name: String, sent: Sent },
     Blocks { id: u64, blocks: Vec<Piece> },
     Bye,
 }
@@ -155,7 +163,7 @@ impl Message {
                 writer.number(*id);
                 writer.text(reason);
             }
-            Self::Convert { call, name, bytes } => write_convert(&mut writer, *call, name, bytes),
+            Self::Convert { call, name, sent } => write_convert(&mut writer, *call, name, sent),
             Self::Blocks { id, blocks } => {
                 writer.byte(KIND_BLOCKS);
                 writer.number(*id);
@@ -192,11 +200,29 @@ fn write_ready(writer: &mut Writer, model: &Model) {
     }
 }
 
-fn write_convert(writer: &mut Writer, call: Ticket, name: &str, bytes: &[u8]) {
+fn write_convert(writer: &mut Writer, call: Ticket, name: &str, sent: &Sent) {
     writer.byte(KIND_CONVERT);
     write_ticket(writer, call);
     writer.text(name);
-    writer.bytes(bytes);
+    match sent {
+        Sent::Bytes(bytes) => {
+            writer.byte(SENT_BYTES);
+            writer.bytes(bytes);
+        }
+        Sent::Path { path, size } => {
+            writer.byte(SENT_PATH);
+            writer.text(path);
+            writer.number(*size);
+        }
+    }
+}
+
+fn read_sent(reader: &mut Reader<'_>) -> Result<Sent, Damaged> {
+    match reader.byte()? {
+        SENT_BYTES => Ok(Sent::Bytes(reader.bytes()?.to_vec())),
+        SENT_PATH => Ok(Sent::Path { path: reader.text()?.to_owned(), size: reader.number()? }),
+        _ => Err(Damaged),
+    }
 }
 
 fn read_message(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
@@ -222,11 +248,9 @@ fn read_model(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
 
 fn read_converted(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
     match kind {
-        KIND_CONVERT => Ok(Message::Convert {
-            call: call(reader)?,
-            name: reader.text()?.to_owned(),
-            bytes: reader.bytes()?.to_vec(),
-        }),
+        KIND_CONVERT => {
+            Ok(Message::Convert { call: call(reader)?, name: reader.text()?.to_owned(), sent: read_sent(reader)? })
+        }
         _ => Ok(Message::Blocks { id: reader.number()?, blocks: read_blocks(reader)? }),
     }
 }

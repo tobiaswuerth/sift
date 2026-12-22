@@ -1,6 +1,8 @@
 use std::fmt;
 use std::time::Duration;
 
+pub const FILE_CHANGED: &str = "changed while it was read: sync again";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConvertFault {
     Unreachable(String),

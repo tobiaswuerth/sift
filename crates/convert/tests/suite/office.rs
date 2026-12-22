@@ -5,7 +5,7 @@ use sift_convert::serve;
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::{Message, Ticket};
+use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::stream::{receive, send};
 
 pub(crate) type Tested<T> = Result<T, Box<dyn Error + Send + Sync>>;
@@ -257,6 +257,10 @@ pub(crate) fn slide_rels(number: usize) -> String {
 }
 
 pub(crate) fn deck(slides: &[Slide<'_>]) -> Tested<Vec<u8>> {
+    deck_files(slides).zipped()
+}
+
+pub(crate) fn deck_files(slides: &[Slide<'_>]) -> Files {
     let mut files = Files::new()
         .with("_rels/.rels", &rooted("ppt/presentation.xml"))
         .with("ppt/presentation.xml", &presentation_xml(slides.len()))
@@ -269,12 +273,15 @@ pub(crate) fn deck(slides: &[Slide<'_>]) -> Tested<Vec<u8>> {
                 .with(&format!("ppt/notesSlides/notesSlide{number}.xml"), &notes_xml(notes));
         }
     }
-    files.zipped()
+    files
 }
 
 pub(crate) fn convert(name: &str, bytes: Vec<u8>) -> Tested<Vec<Piece>> {
-    let request =
-        Message::Convert { call: Ticket { id: 1, urgent: false, budget_ms: 0 }, name: name.to_owned(), bytes };
+    convert_sent(name, Sent::Bytes(bytes))
+}
+
+pub(crate) fn convert_sent(name: &str, sent: Sent) -> Tested<Vec<Piece>> {
+    let request = Message::Convert { call: Ticket { id: 1, urgent: false, budget_ms: 0 }, name: name.to_owned(), sent };
     let mut wire = Vec::new();
     send(&mut wire, &request)?;
     let mut from = Cursor::new(wire);

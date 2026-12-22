@@ -1,3 +1,4 @@
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,13 +40,23 @@ fn slides() -> Vec<Piece> {
     ]
 }
 
+fn tabled(name: &str, rows: RangeInclusive<u32>, heading: &str, text: &str) -> [Piece; 2] {
+    let place = Place::Sheet { name: name.to_owned(), first: *rows.start(), last: *rows.end() };
+    [text_piece(Kind::Heading(1), heading, Some(place.clone())), text_piece(Kind::Paragraph, text, Some(place))]
+}
+
 fn sheets() -> Vec<Piece> {
-    vec![
-        text_piece(Kind::Heading(1), "# Sales", Some(Place::Sheet("Sales".to_owned()))),
-        text_piece(Kind::Paragraph, "units sold alpha", Some(Place::Sheet("Sales".to_owned()))),
-        text_piece(Kind::Heading(1), "# Costs", Some(Place::Sheet("Costs".to_owned()))),
-        text_piece(Kind::Paragraph, "rent costs beta", Some(Place::Sheet("Costs".to_owned()))),
+    [tabled("Sales", 1..=3, "# Sales", "units sold alpha"), tabled("Costs", 1..=2, "# Costs", "rent costs beta")]
+        .concat()
+}
+
+fn ledger() -> Vec<Piece> {
+    [
+        tabled("Ledger", 1..=65, "# Early", "early entries gamma"),
+        tabled("Ledger", 66..=129, "# Middle", "middle entries delta"),
+        tabled("Ledger", 130..=193, "# Late", "late entries sigma"),
     ]
+    .concat()
 }
 
 fn scanned() -> Vec<Piece> {
@@ -67,6 +78,7 @@ fn kit() -> Result<(Kit, Arc<ConverterFake>), Box<dyn std::error::Error>> {
     script(&fake, "report.pdf", paged());
     script(&fake, "deck.pptx", slides());
     script(&fake, "book.xlsx", sheets());
+    script(&fake, "ledger.xlsx", ledger());
     script(&fake, "scan.pdf", scanned());
     script(&fake, "one.pdf", single());
     let mut kit = Kit::new()?;
@@ -75,12 +87,13 @@ fn kit() -> Result<(Kit, Arc<ConverterFake>), Box<dyn std::error::Error>> {
     kit.tree.put("report.pdf", "paged report");
     kit.tree.put("deck.pptx", "slides");
     kit.tree.put("book.xlsx", "workbook");
+    kit.tree.put("ledger.xlsx", "ledger");
     kit.tree.put("scan.pdf", "scanned");
     kit.tree.put("one.pdf", "single");
     kit.tree.put("plain.md", "# Plain\n\nalpha plain");
     kit.tree.put("record.jsonl", "{\"id\": \"p1\", \"text\": \"alpha record\"}\n");
     let report = kit.sync()?;
-    assert_eq!((report.failures, report.added), (0, 7), "{:?}", report.failed);
+    assert_eq!((report.failures, report.added), (0, 8), "{:?}", report.failed);
     Ok((kit, fake))
 }
 
@@ -108,7 +121,7 @@ fn a_block_place_is_stored_in_the_index_and_a_hit_names_it_under() -> Tested {
     assert_eq!((slide_hit.at.as_str(), slide_hit.under.as_str()), ("kit/deck.pptx:5-7", "s3 > End"));
     let sheet = kit.search("rent", 4_000)?;
     let sheet_hit = sheet.hits.first().ok_or("sheet hit")?;
-    assert_eq!((sheet_hit.at.as_str(), sheet_hit.under.as_str()), ("kit/book.xlsx:5-7", "sheet/Costs > Costs"));
+    assert_eq!((sheet_hit.at.as_str(), sheet_hit.under.as_str()), ("kit/book.xlsx:5-7", "sheet/Costs/1-2 > Costs"));
     let scan = kit.search("scanned", 4_000)?;
     let scan_hit = scan.hits.first().ok_or("scan hit")?;
     assert_eq!((scan_hit.at.as_str(), scan_hit.under.as_str()), ("kit/scan.pdf:1-3", "p1"));
@@ -173,13 +186,82 @@ fn a_missing_place_is_refused_with_the_range_that_exists() -> Tested {
         sheet,
         Some(Refusal::Place {
             pointer: "kit/book.xlsx#sheet/Missing".to_owned(),
-            available: "sheet/Sales, sheet/Costs".to_owned(),
+            available: "sheet/Sales/1-3, sheet/Costs/1-2".to_owned(),
         })
     );
     let slide = kit.read("kit/deck.pptx#s2", 4_000).err();
     assert_eq!(slide, Some(Refusal::Place { pointer: "kit/deck.pptx#s2".to_owned(), available: "s1, s3".to_owned() }));
     let one = kit.read("kit/one.pdf#p2", 4_000).err();
     assert_eq!(one, Some(Refusal::Place { pointer: "kit/one.pdf#p2".to_owned(), available: "p1".to_owned() }));
+    Ok(())
+}
+
+#[test]
+fn a_sheet_address_reads_all_its_tables_or_those_whose_rows_overlap() -> Tested {
+    let (kit, _) = kit()?;
+    let whole = kit.read("kit/ledger.xlsx#sheet/Ledger", 4_000)?;
+    let all = "# Early\n\nearly entries gamma\n\n# Middle\n\nmiddle entries delta\n\n# Late\n\nlate entries sigma";
+    assert_eq!((whole.at.as_str(), whole.text.as_str()), ("kit/ledger.xlsx:1-11", all));
+    let middle = kit.read("kit/ledger.xlsx#sheet/Ledger/66-100", 4_000)?;
+    assert_eq!((middle.at.as_str(), middle.text.as_str()), ("kit/ledger.xlsx:5-7", "# Middle\n\nmiddle entries delta"));
+    let two = kit.read("kit/ledger.xlsx#sheet/Ledger/65-66", 4_000)?;
+    assert_eq!(
+        (two.at.as_str(), two.text.as_str()),
+        ("kit/ledger.xlsx:1-7", "# Early\n\nearly entries gamma\n\n# Middle\n\nmiddle entries delta")
+    );
+    let one = kit.read("kit/ledger.xlsx#sheet/Ledger/193-900", 4_000)?;
+    assert_eq!((one.at.as_str(), one.text.as_str()), ("kit/ledger.xlsx:9-11", "# Late\n\nlate entries sigma"));
+    Ok(())
+}
+
+#[test]
+fn a_sheet_address_with_rows_outside_every_table_lists_the_rows_available() -> Tested {
+    let (kit, _) = kit()?;
+    let past = kit.read("kit/ledger.xlsx#sheet/Ledger/194-900", 4_000).err();
+    assert_eq!(
+        past,
+        Some(Refusal::Place {
+            pointer: "kit/ledger.xlsx#sheet/Ledger/194-900".to_owned(),
+            available: "sheet/Ledger/1-193".to_owned(),
+        })
+    );
+    let missing = kit.read("kit/ledger.xlsx#sheet/Sales", 4_000).err();
+    assert_eq!(
+        missing,
+        Some(Refusal::Place {
+            pointer: "kit/ledger.xlsx#sheet/Sales".to_owned(),
+            available: "sheet/Ledger/1-193".to_owned(),
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn rows_that_run_backwards_or_start_at_zero_are_no_address_of_a_place() -> Tested {
+    let (kit, _) = kit()?;
+    for rows in ["9-3", "0-5"] {
+        let pointer = format!("kit/ledger.xlsx#sheet/Ledger/{rows}");
+        assert_eq!(kit.read(&pointer, 4_000).err(), Some(Refusal::Unknown(pointer)));
+    }
+    Ok(())
+}
+
+#[test]
+fn an_outline_and_a_hit_show_the_rows_of_a_sheet() -> Tested {
+    let (kit, _) = kit()?;
+    let outline = shown_lines(&kit, "kit/ledger.xlsx", &View::Outline)?;
+    let expected = [
+        "1-3 sheet/Ledger/1-65",
+        "1-4 # Early",
+        "5-7 sheet/Ledger/66-129",
+        "5-8 # Middle",
+        "9-11 sheet/Ledger/130-193",
+        "9-11 # Late",
+    ];
+    assert_eq!(outline, expected);
+    let found = kit.search("delta", 4_000)?;
+    let hit = found.hits.first().ok_or("ledger hit")?;
+    assert_eq!((hit.at.as_str(), hit.under.as_str()), ("kit/ledger.xlsx:5-8", "sheet/Ledger/66-129 > Middle"));
     Ok(())
 }
 

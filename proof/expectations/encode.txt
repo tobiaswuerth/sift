@@ -16,7 +16,7 @@ a6dbd0abb68f396706a10b3523ac0714 tests/suite/link.rs::Breaking::write
 4b453ca0c711e22959bd52bb73bb3e98 tests/suite/link.rs::StopGate::blocked
 351a42ab6a5a2604115a4ba88bca96f4 tests/suite/link.rs::StopGate::hold
 712b2bb2c9451eed52fc3929ca142e49 tests/suite/link.rs::StopGate::release
-f8aa18d0a3e53e59553c8e0b320d134e tests/suite/link.rs::a_blocks_answer_or_a_convert_request_breaks_the_link_for_the_model_worker
+4b77a369828d49744d86d128c35a3407 tests/suite/link.rs::a_blocks_answer_or_a_convert_request_breaks_the_link_for_the_model_worker
 fd59771c20435b3de6a8898ff40b4b3a tests/suite/link.rs::a_call_not_answered_within_the_patience_ends_the_worker_and_says_so
 2e1857003a57d527ff36edbd75fb16d6 tests/suite/link.rs::a_clean_pair_drop_tells_the_worker_bye
 f1a2a9a199053fa537c65baf7c494fac tests/suite/link.rs::a_damaged_answer_breaks_the_link_and_says_what_was_wrong

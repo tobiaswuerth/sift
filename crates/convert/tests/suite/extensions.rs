@@ -50,6 +50,6 @@ fn a_deck_reads_alike_under_every_extension_of_its_package() -> Tested<()> {
 #[test]
 fn a_workbook_reads_alike_under_every_extension_of_its_package() -> Tested<()> {
     let read = read_under(EXCEL, &book(&[sheet("Words", CELL)])?)?;
-    assert_eq!(read, vec![vec![at("Words", Kind::Table, "| Harbor |\n| --- |")]; 4]);
+    assert_eq!(read, vec![vec![at("Words", 1..=1, Kind::Table, "| Harbor |\n| --- |")]; 4]);
     Ok(())
 }

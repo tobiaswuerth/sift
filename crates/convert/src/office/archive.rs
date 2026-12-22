@@ -1,29 +1,30 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::io::{self, Cursor, Read};
+use std::io::{self, Read};
 use std::rc::Rc;
 
 use zip::read::{ZipArchive, ZipFile, ZipReadOptions};
 
 use crate::fault::ConvertFault;
+use crate::input::Input;
 
 const MOST_ENTRIES: usize = 1 << 12;
 const MOST_UNPACKED: u64 = 512 << 20;
 
 pub(crate) struct Archive<'a> {
-    inner: ZipArchive<Cursor<&'a [u8]>>,
+    inner: ZipArchive<Input<'a>>,
     names: BTreeMap<String, String>,
     spent: Rc<Cell<u64>>,
 }
 
 pub(crate) struct ArchiveEntry<'b, 'a> {
-    file: ZipFile<'b, Cursor<&'a [u8]>>,
+    file: ZipFile<'b, Input<'a>>,
     spent: Rc<Cell<u64>>,
 }
 
 impl<'a> Archive<'a> {
-    pub(crate) fn open(bytes: &'a [u8]) -> Result<Self, ConvertFault> {
-        let archive = ZipArchive::new(Cursor::new(bytes)).map_err(|error| refused("readable", &error))?;
+    pub(crate) fn open(input: Input<'a>) -> Result<Self, ConvertFault> {
+        let archive = ZipArchive::new(input).map_err(|error| refused("readable", &error))?;
         if archive.len() > MOST_ENTRIES {
             return Err(ConvertFault::Refused(format!(
                 "the archive holds {} entries, more than the converter reads",

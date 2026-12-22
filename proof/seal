@@ -17,7 +17,7 @@ c49809003e377a2c3a5eab82c2e88c4c xtask/src/allowed.rs
 ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
 9c9c078805f1ec5a0e00e19cfedc8c9f xtask/src/approved.rs
 8cc8263ee476b5a3320faba30179090e xtask/src/audits.rs
-6a5a0860062531968d98a0a5df89733b xtask/src/bans.rs
+e017adfa8378083d5ded8ecc96629569 xtask/src/bans.rs
 7fc32bb0e055ae406ebcb2b898c3dbd4 xtask/src/bounds.rs
 2b101cdd162d4f0b6fb2ce46de9c899a xtask/src/commands.rs
 bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs

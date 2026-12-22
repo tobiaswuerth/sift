@@ -58,6 +58,10 @@ impl Source for Folder {
         checked_read(file.take(most).read_to_end(&mut bytes), &path)?;
         Ok(bytes)
     }
+
+    fn local(&self, path: &str) -> Option<PathBuf> {
+        Some(self.root.join(path))
+    }
 }
 
 fn sort(listing: &mut Listing, entry: &DirEntry, kind: FileType, path: &Path) -> Result<(), Failure> {

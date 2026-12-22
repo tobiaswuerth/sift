@@ -4,7 +4,7 @@ use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Writer};
 use sift_proto::block::Piece;
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS, fits};
-use sift_proto::message::{Message, Model, Ticket, Timing, TimingShape};
+use sift_proto::message::{Message, Model, Sent, Ticket, Timing, TimingShape};
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -65,8 +65,17 @@ fn place(seeded: &mut Seeded) -> Option<Place> {
         0 => None,
         1 => Some(Place::Page(u32::try_from(seeded.below(10_000)).unwrap_or(1))),
         2 => Some(Place::Slide(u32::try_from(seeded.below(1_000)).unwrap_or(1))),
-        _ => Some(Place::Sheet(format!("{}{}", seeded.word(), seeded.below(100)))),
+        _ => {
+            let word = seeded.word();
+            let number = seeded.below(100);
+            let first = u32::try_from(number).unwrap_or(0).saturating_add(1);
+            Some(Place::Sheet { name: format!("{word}{number}"), first, last: first.saturating_mul(2) })
+        }
     }
+}
+
+const fn sheet(name: String) -> Place {
+    Place::Sheet { name, first: 1, last: 1 }
 }
 
 fn blocks(seeded: &mut Seeded) -> Vec<Piece> {
@@ -89,7 +98,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
         4 => Message::Rank { call: call(seeded)?, pairs: rows(seeded, 4, 20)? },
         5 => Message::Scores { id: seeded.draw(), values: floats(seeded, 5)? },
         6 => Message::Failed { id: seeded.draw(), reason: text(seeded) },
-        7 => Message::Convert { call: call(seeded)?, name: text(seeded), bytes: seeded.bytes(8) },
+        7 => Message::Convert { call: call(seeded)?, name: text(seeded), sent: Sent::Bytes(seeded.bytes(8)) },
         8 => Message::Blocks { id: seeded.draw(), blocks: blocks(seeded) },
         _ => Message::Bye,
     })
@@ -143,7 +152,13 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
             timing: Timing { shapes: vec![TimingShape { rows: 4, tokens: 8, micros: 2_000 }; 64] },
             ..model(&mut seeded)?
         }),
-        Message::Convert { call, name: "note.log".to_owned(), bytes: vec![0, 1, 2, 255] },
+        Message::Convert { call, name: "note.log".to_owned(), sent: Sent::Bytes(vec![0, 1, 2, 255]) },
+        Message::Convert {
+            call,
+            name: "deck.pptx".to_owned(),
+            sent: Sent::Path { path: "files/deck.pptx".to_owned(), size: u64::MAX },
+        },
+        Message::Convert { call, name: String::new(), sent: Sent::Path { path: String::new(), size: 0 } },
         Message::Blocks {
             id: u64::MAX,
             blocks: vec![
@@ -157,7 +172,7 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
                 Piece {
                     kind: Kind::Paragraph,
                     text: "sheet".to_owned(),
-                    place: Some(Place::Sheet("Sales".to_owned())),
+                    place: Some(Place::Sheet { name: "Sales".to_owned(), first: 4, last: 9 }),
                     marked: false,
                 },
             ],
@@ -271,7 +286,7 @@ fn a_block_count_or_block_length_beyond_the_bound_is_refused() {
     long.byte(0);
     long.number(MOST_BLOCK_BYTES + 1);
     assert_eq!(Message::decode(&long.finish()), Err(Damaged));
-    let huge = Place::Sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1));
+    let huge = sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1));
     let blocks = Message::Blocks {
         id: 1,
         blocks: vec![Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: Some(huge), marked: false }],
@@ -297,7 +312,7 @@ fn a_block_count_or_block_length_beyond_the_bound_is_refused() {
     assert!(!fits(&[Piece {
         kind: Kind::Paragraph,
         text: "ok".to_owned(),
-        place: Some(Place::Sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1))),
+        place: Some(sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1))),
         marked: false,
     }]));
     assert!(fits(&[Piece {
@@ -321,7 +336,7 @@ fn rows_blocks_and_their_bytes_of_exactly_the_bound_are_read_and_one_more_is_ref
         Message::Encode { call, rows: vec![Vec::new(); rows] },
         Message::Blocks { id: 1, blocks: vec![piece(String::new(), None); blocks] },
         Message::Blocks { id: 1, blocks: vec![piece("x".repeat(bytes), None)] },
-        Message::Blocks { id: 1, blocks: vec![piece(String::new(), Some(Place::Sheet("x".repeat(bytes))))] },
+        Message::Blocks { id: 1, blocks: vec![piece(String::new(), Some(sheet("x".repeat(bytes))))] },
     ];
     for message in whole {
         assert_eq!(Message::decode(&message.encode()).as_ref(), Ok(&message));
@@ -330,7 +345,7 @@ fn rows_blocks_and_their_bytes_of_exactly_the_bound_are_read_and_one_more_is_ref
         Message::Encode { call, rows: vec![Vec::new(); rows + 1] },
         Message::Blocks { id: 1, blocks: vec![piece(String::new(), None); blocks + 1] },
         Message::Blocks { id: 1, blocks: vec![piece("x".repeat(bytes + 1), None)] },
-        Message::Blocks { id: 1, blocks: vec![piece(String::new(), Some(Place::Sheet("x".repeat(bytes + 1))))] },
+        Message::Blocks { id: 1, blocks: vec![piece(String::new(), Some(sheet("x".repeat(bytes + 1))))] },
     ];
     for message in beyond {
         assert_eq!(Message::decode(&message.encode()), Err(Damaged));

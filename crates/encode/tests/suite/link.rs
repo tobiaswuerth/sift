@@ -7,7 +7,7 @@ use std::time::Duration;
 use sift_core::held::{awaited, locked};
 use sift_encode::worker::Worker;
 use sift_encode::{Encoder, Running, Urgency};
-use sift_proto::message::{Message, Ticket};
+use sift_proto::message::{Message, Sent, Ticket};
 use sift_sched::pool::{Task, spawned};
 use sift_testkit::latch::Latch;
 use sift_testkit::worker::Serving;
@@ -346,7 +346,7 @@ fn a_blocks_answer_or_a_convert_request_breaks_the_link_for_the_model_worker() -
     let (second_address, second_server) = greeting_then(ready(&package), |mut talk| {
         let Some(Message::Encode { call, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
         let call = Ticket { id: call.id, urgent: false, budget_ms: 0 };
-        talk.say(&Message::Convert { call, name: "note.log".to_owned(), bytes: Vec::new() })?;
+        talk.say(&Message::Convert { call, name: "note.log".to_owned(), sent: Sent::Bytes(Vec::new()) })?;
         talk.drain()
     })?;
     let second_worker = joined(&second_address, &package)?;

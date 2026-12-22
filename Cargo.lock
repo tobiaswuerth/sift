@@ -1191,6 +1191,7 @@ dependencies = [
  "sift-sched",
  "sift-start",
  "sift-testkit",
+ "tempfile",
  "zip",
 ]
 

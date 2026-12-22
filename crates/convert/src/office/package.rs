@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::fault::ConvertFault;
+use crate::input::Input;
 use crate::office::archive::{Archive, ArchiveEntry};
 use crate::office::xml::{Events, Namespace, Tag};
 
@@ -63,8 +64,8 @@ pub(crate) struct OfficeFile<'a> {
 }
 
 impl<'a> OfficeFile<'a> {
-    pub(crate) fn open(bytes: &'a [u8]) -> Result<Self, ConvertFault> {
-        Archive::open(bytes).map(|archive| Self { archive })
+    pub(crate) fn open(input: Input<'a>) -> Result<Self, ConvertFault> {
+        Archive::open(input).map(|archive| Self { archive })
     }
 
     pub(crate) fn main(&mut self) -> Result<String, ConvertFault> {

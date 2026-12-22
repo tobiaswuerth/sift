@@ -8,14 +8,15 @@ use sift_proto::block::Piece;
 use self::shapes::{Page, Voice, read_shapes};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
+use crate::input::Input;
 use crate::office::package::OfficeFile;
 use crate::office::xml::Namespace;
 
 const SLIDE_NOTES: &str = "notesSlide";
 const MOST_SLIDES: usize = 1 << 12;
 
-pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
-    let mut package = OfficeFile::open(bytes)?;
+pub(crate) fn parse(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
+    let mut package = OfficeFile::open(input)?;
     let main = package.main()?;
     let listed = slide_ids(&mut package, &main)?;
     let slides = package.relations(&main)?;

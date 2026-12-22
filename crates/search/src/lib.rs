@@ -9,6 +9,7 @@ pub mod fields;
 mod fuse;
 mod meaning;
 mod rank;
+mod placed;
 pub mod read;
 mod spans;
 mod absent;

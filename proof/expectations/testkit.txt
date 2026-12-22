@@ -19,6 +19,11 @@ b356ece45e8e7fea7f826444487d1ff8 src/converter.rs::ConverterFake::kind
 88a40a555b0d67ac8e78971bd85a999f src/converter.rs::ConverterFake::new
 92ab83289207381e3b0fe2b3a9d39d9a src/converter.rs::ConverterFake::release
 1aa48f5a000a92afb433eea2ab356c38 src/converter.rs::ConverterFake::supporting
+916d46951e11f3c16ffcd42d90b8cabe src/converter.rs::FilingConverter::convert
+fb5f7f100435be4eed0f21e70736cbf1 src/converter.rs::FilingConverter::convert_file
+b58c8991602c66e7f83cfdd9d10f12ec src/converter.rs::FilingConverter::kind
+fb38485697b6d0e50730149d73ced9c3 src/converter.rs::FilingConverter::located
+c744a74fb151c891279253e70089b8d1 src/converter.rs::FilingConverter::new
 c168fa4d42e69fc3cefeb1c5e8391ca2 src/converter.rs::script
 a59027a3ed31a7fb31dd2fea5973e1a7 src/encoder.rs::Fake::encoded
 0ffc6f0f552b1d8e5c10bb14ecb5ce83 src/encoder.rs::Fake::key
@@ -204,6 +209,7 @@ c90cdf4eb12996d6e8e3a30340cb6005 src/worker.rs::refusal
 dc1676a2f40e29788e47add0a2530ac2 src/worker.rs::talk
 7cd3144032de7dd93ed47e1ffad53d1e tests/suite/clock.rs::a_counting_clock_counts_reads_and_does_not_count_a_rest
 cfe1f78390f2d59e5f7cf06c75ff0db9 tests/suite/converter.rs::the_fake_converter_knows_its_kinds_and_answers_blocks_or_refusals
+73611cb59dc7a4df58364ee6c0283fdf tests/suite/converter.rs::the_filing_converter_notes_the_files_it_is_named_and_converts_bytes_through_its_fake
 6641b82b90885f20f9013f850b28daca tests/suite/encoder.rs::a_fake_fails_mute_or_waits_on_demand
 2bb44a410a8d03c03dafee65dd4f236c tests/suite/encoder.rs::a_model_key_names_the_model_and_the_rows_encoded_are_counted
 12ecab6888c29ce21c07bfa8ba058ed4 tests/suite/encoder.rs::a_vector_is_a_unit_vector_of_the_model_width_and_texts_sharing_words_are_near
@@ -234,7 +240,7 @@ fbe373d55ef1f2e7fc85e7838d8408ee tests/suite/wire.rs::an_answer_with_no_head_or_
 c7bc384a341bf78df2bee9d0d5ec3a58 tests/suite/wire.rs::failure_of
 d46ecbab555951c967566a1abed44532 tests/suite/worker.rs::a_cutting_worker_ends_its_first_connection_after_the_given_calls_and_answers_later_ones
 030aea87118beeb3c2cbd68ebe28e0cb tests/suite/worker.rs::a_fake_worker_greets_with_its_model_encodes_and_refuses_what_it_does_not_do
-96c5033878a6bb436dc1fab002a47493 tests/suite/worker.rs::a_fake_worker_refuses_convert_and_blocks_messages
+34bd3a14ddf114c5c3ad8ac1ff89c395 tests/suite/worker.rs::a_fake_worker_refuses_convert_and_blocks_messages
 6d10804d566367ccb00effe5854ea426 tests/suite/worker.rs::a_worker_can_answer_on_a_listener_the_caller_already_bound
 2363401aec8e2c8a0c92a4e812cffe01 tests/suite/worker.rs::a_worker_given_a_failing_fake_answers_an_encode_with_the_failure
 532051519f4bbe31b62560367bfe1983 tests/suite/worker.rs::asked

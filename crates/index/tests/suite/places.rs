@@ -41,13 +41,13 @@ fn sized(number: u32, first: Option<Place>, last: Option<Place>) -> Row {
     }
 }
 
+fn sales() -> Place {
+    Place::Sheet { name: "Sales".to_owned(), first: 2, last: 7 }
+}
+
 fn rows() -> Vec<Row> {
     let page = Place::Page(1);
-    vec![
-        sized(0, Some(page.clone()), Some(page)),
-        sized(1, Some(Place::Sheet("Sales".to_owned())), Some(Place::Slide(3))),
-        sized(2, None, None),
-    ]
+    vec![sized(0, Some(page.clone()), Some(page)), sized(1, Some(sales()), Some(Place::Slide(3))), sized(2, None, None)]
 }
 
 #[test]
@@ -62,10 +62,7 @@ fn a_lexicon_holds_the_places_touched_beside_the_line_numbers() -> Tested {
         keyed.first().map(|held| held.touched.clone()),
         Some(touched(Some(Place::Page(1)), Some(Place::Page(1))))
     );
-    assert_eq!(
-        keyed.get(1).map(|held| held.touched.clone()),
-        Some(touched(Some(Place::Sheet("Sales".to_owned())), Some(Place::Slide(3))))
-    );
+    assert_eq!(keyed.get(1).map(|held| held.touched.clone()), Some(touched(Some(sales()), Some(Place::Slide(3)))));
     assert_eq!(keyed.get(2).map(|held| held.touched.clone()), Some(Touched::default()));
     assert_eq!(table.entry(io, 0)?.map(|held| held.touched), Some(touched(Some(Place::Page(1)), Some(Place::Page(1)))));
     assert_eq!(table.entry(io, 2)?.map(|held| held.touched), Some(Touched::default()));

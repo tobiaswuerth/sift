@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub use sift_convert::Converter;
@@ -23,6 +24,45 @@ pub enum Trouble {
     Garbage,
     Gigabyte,
     EndsOnce,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileCall {
+    pub name: String,
+    pub path: PathBuf,
+    pub size: u64,
+}
+
+pub struct FilingConverter {
+    fake: Arc<ConverterFake>,
+    located: Mutex<Vec<FileCall>>,
+}
+
+impl FilingConverter {
+    #[must_use]
+    pub const fn new(fake: Arc<ConverterFake>) -> Self {
+        Self { fake, located: Mutex::new(Vec::new()) }
+    }
+
+    #[must_use]
+    pub fn located(&self) -> Vec<FileCall> {
+        locked(&self.located).clone()
+    }
+}
+
+impl Converter for FilingConverter {
+    fn kind(&self, name: &str) -> Option<ConverterKind> {
+        self.fake.kind(name)
+    }
+
+    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
+        self.fake.convert(name, bytes)
+    }
+
+    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Piece>, ConvertFault> {
+        locked(&self.located).push(FileCall { name: name.to_owned(), path: file.to_path_buf(), size });
+        self.fake.convert(name, Vec::new())
+    }
 }
 
 struct FakeState {
