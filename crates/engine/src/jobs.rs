@@ -33,18 +33,31 @@ struct Finished {
 }
 
 const OVERTAKEN: &str = "another sync was asked for before the model was ready: that sync encodes";
+pub(crate) const UNSET: &str = "no model is set any more: this sync stopped waiting for one";
+pub(crate) const REMOVED: &str = "its collection was removed: this sync stopped waiting for the model";
 const YIELD_LOOK: Duration = Duration::from_millis(50);
 
+pub(crate) enum Lending {
+    Slot(Arc<ModelSlot<dyn Encoder>>),
+    Gone(&'static str),
+}
+
+pub(crate) type Lender = Arc<dyn Fn() -> Lending + Send + Sync>;
+
 struct Awaited {
-    slot: Arc<ModelSlot<dyn Encoder>>,
+    lender: Lender,
     jobs: Arc<Jobs>,
     name: String,
 }
 
 impl Promised for Awaited {
     fn lent(&self, patience: Duration) -> Lent {
+        let slot = match (self.lender)() {
+            Lending::Slot(slot) => slot,
+            Lending::Gone(why) => return Lent::Failed(why.to_owned()),
+        };
         let overtaken = self.jobs.asked_again(&self.name);
-        match self.slot.awaited(if overtaken { Duration::ZERO } else { patience.min(YIELD_LOOK) }) {
+        match slot.awaited(if overtaken { Duration::ZERO } else { patience.min(YIELD_LOOK) }) {
             Some(Ok(encoder)) => Lent::Ready(encoder),
             Some(Err(fault)) => Lent::Failed(fault.to_string()),
             None if overtaken => Lent::Failed(OVERTAKEN.to_owned()),
@@ -108,7 +121,7 @@ pub(crate) struct Order {
     pub(crate) collection: Arc<Collection>,
     pub(crate) folder: PathBuf,
     pub(crate) pool: Arc<Pool>,
-    pub(crate) encoders: Option<Arc<ModelSlot<dyn Encoder>>>,
+    pub(crate) encoders: Option<Lender>,
     pub(crate) converter: Arc<dyn Converter>,
 }
 
@@ -221,9 +234,9 @@ impl Rounds<'_> {
 
     fn round(&self) {
         let order = &self.order;
-        let promised = order.encoders.clone().map(|slot| {
+        let promised = order.encoders.clone().map(|lender| {
             let (jobs, name) = (Arc::clone(self.jobs), order.name.clone());
-            let awaited: Arc<dyn Promised> = Arc::new(Awaited { slot, jobs, name });
+            let awaited: Arc<dyn Promised> = Arc::new(Awaited { lender, jobs, name });
             awaited
         });
         let source = order.folder.to_string_lossy().into_owned();

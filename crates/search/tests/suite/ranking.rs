@@ -131,10 +131,7 @@ fn a_ranker_that_answers_late_leaves_the_fused_order_and_says_so() -> Tested {
     let (_, answer) =
         with(&kit, FakeRanker::with("rank", Taste { liked: Some("gamma".to_owned()), ..Taste::default() }).late())?;
     assert_eq!(places(&answer), ["a", "b", "c"]);
-    assert_eq!(
-        answer.partial.as_deref(),
-        Some("ranking was left out: the model worker did not answer within 15000 ms")
-    );
+    assert_eq!(answer.partial.as_deref(), Some("ranking was left out: the model worker did not answer within 15 s"));
     Ok(())
 }
 

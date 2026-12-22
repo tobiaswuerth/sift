@@ -17,6 +17,7 @@ use crate::config::{Config, NO_COLLECTION, Origin, WorkerAt, unknown};
 use crate::far::Distant;
 use crate::fault::Fault;
 use crate::home::{Home, Standing, stored_source};
+use crate::jobs::{Lending, REMOVED, UNSET};
 use crate::model::{MODEL_LOADING, ModelSlot, Start};
 use crate::reply::Described;
 use crate::starter::Starter;
@@ -152,6 +153,13 @@ impl Setup {
         let unread: BTreeSet<String> = self.config.tuning.unread_kinds().into_iter().map(str::to_owned).collect();
         let held = Arc::clone(&self.converters);
         Arc::new(Chooser::new(held, unread))
+    }
+
+    pub(crate) fn lending(&self, name: &str) -> Lending {
+        if !self.config.collections.contains_key(name) {
+            return Lending::Gone(REMOVED);
+        }
+        self.encoders.clone().map_or(Lending::Gone(UNSET), Lending::Slot)
     }
 
     pub(crate) fn sound(&self) -> Result<(), Fault> {

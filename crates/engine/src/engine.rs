@@ -42,7 +42,7 @@ pub struct Engine {
     pool: Arc<Pool>,
     jobs: Arc<Jobs>,
     far: Arc<dyn Far>,
-    setup: Mutex<Arc<Setup>>,
+    setup: Arc<Mutex<Arc<Setup>>>,
     used: Mutex<Moment>,
     _lock: Lock,
 }
@@ -54,7 +54,7 @@ impl Engine {
         let loaded = standing(&home)?;
         let pool = Pool::staffed(options.threads, Arc::clone(&home.clock), options.starter.as_ref())
             .map_err(|error| Fault::Failed(format!("the engine's threads could not be started: {error}")))?;
-        let setup = Mutex::new(Arc::new(Setup::build(&home, &outfit(&options), loaded, None)));
+        let setup = Arc::new(Mutex::new(Arc::new(Setup::build(&home, &outfit(&options), loaded, None))));
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
         let used = Mutex::new(home.clock.now());
         Ok(Self { home, halt: Halt::default(), options, pool: Arc::new(pool), jobs, far, setup, used, _lock: lock })
@@ -115,6 +115,7 @@ impl Engine {
             jobs: &self.jobs,
             far: self.far.as_ref(),
             setup: self.setup()?,
+            live: &self.setup,
         })
     }
 

@@ -10,6 +10,7 @@ mod passages;
 mod place;
 mod query_plain;
 mod secret;
+mod spans;
 mod text;
 mod wire;
 mod words;

@@ -209,8 +209,9 @@ fn a_worker_that_hangs_up_is_replaced_and_one_that_cannot_be_reached_is_tried_ag
     let found = answered(&engine, &searching(&["amber"], &[], 4_000))?;
     assert_eq!(found.partial, Some(format!("meaning was left out: {failed}")));
     assert_eq!(fault_of(&engine)?, format!("meaning: {failed}"));
+    assert!(failed.ends_with("; sift tries again in 30 s, or at once with `sift sync`"), "{failed}");
     kit.rig.clock.advance(Duration::from_secs(29));
-    assert_eq!(status(&engine)?.model, ModelStatus::Failed(failed));
+    assert_eq!(status(&engine)?.model, ModelStatus::Failed(failed.replace("in 30 s", "in 1 s")));
     let hanging = TcpListener::bind(&address)?;
     kit.rig.clock.advance(Duration::from_secs(1));
     let retried = answered(&engine, &searching(&["amber"], &[], 4_000))?;
@@ -357,5 +358,25 @@ fn a_model_in_use_stays_loaded_past_the_idle_span_and_leaves_at_the_rest_after_i
         status(&engine).is_ok_and(|seen| seen.model == ModelStatus::Unloaded)
     });
     abandoned(engine);
+    Ok(())
+}
+
+#[test]
+fn encoded_counts_the_passages_that_are_alive_once_a_file_was_changed() -> Tested {
+    let kit = meant()?;
+    let names: Vec<String> = (0..40).map(|number| format!("note-{number}.md")).collect();
+    let texts: Vec<String> = (0..40).map(|number| format!("pebble quartz ridge number{number}")).collect();
+    let files: Vec<(&str, &str)> = names.iter().map(String::as_str).zip(texts.iter().map(String::as_str)).collect();
+    kit.rig.folder("notes", &files)?;
+    let (engine, _served) = working(&kit)?;
+    sync(&engine, &[], Wait::Meaning)?;
+    kit.rig.folder("notes", &[("a.md", "amber cedar delta ember, rewritten")])?;
+    let again = sync(&engine, &[], Wait::Meaning)?;
+    assert_eq!(again.first().map(|one| (one.changed, one.fault.clone())), Some((1, None)));
+    settled(&engine);
+    let seen = status(&engine)?;
+    let counted: Vec<[u64; 3]> =
+        seen.collections.iter().map(|each| [each.dead, each.described.passages, each.described.encoded]).collect();
+    assert_eq!(counted, [[1, 43, 43]]);
     Ok(())
 }

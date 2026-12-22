@@ -3,11 +3,12 @@ use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use sift_core::time::SECONDS_IN_MINUTE;
+
 use crate::config::{Config, Origin, WorkerAt};
 use crate::tuning::Readable;
 
 const MIB: u64 = 1 << 20;
-const SECONDS_IN_MINUTE: u64 = 60;
 const MOST_IDLE_MINUTES: u64 = 24 * 60;
 const MOST_FILE_SECONDS: u64 = 60 * 60;
 const LEAST_MEMORY_MIB: u64 = 64;

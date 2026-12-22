@@ -8,6 +8,7 @@ use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
 use hyper::{Method, Request, Response};
 use hyper_util::rt::TokioIo;
 use sift_core::num::wide;
+use sift_core::time::spanned;
 use tokio::runtime::Runtime;
 
 use crate::http::exchange::{JSON, Post, Posted, Received};
@@ -93,7 +94,7 @@ pub(crate) fn post(request: &Post<'_>, wait: Duration) -> Result<Received, Poste
         match tokio::time::timeout(waited, exchanged(request, stream)).await {
             Ok(received) => received,
             Err(elapsed) => {
-                Err(Posted::Failed(format!("{address} did not answer within {} ms ({elapsed})", waited.as_millis())))
+                Err(Posted::Failed(format!("{address} did not answer within {} ({elapsed})", spanned(waited))))
             }
         }
     })

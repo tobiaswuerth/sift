@@ -1,5 +1,19 @@
 use std::time::Duration;
 
+pub const SECONDS_IN_MINUTE: u64 = 60;
+
+#[must_use]
+pub fn spanned(span: Duration) -> String {
+    let seconds = span.as_secs();
+    if seconds == 0 || span.subsec_millis() > 0 {
+        format!("{} ms", span.as_millis())
+    } else if seconds.is_multiple_of(SECONDS_IN_MINUTE) {
+        format!("{} min", seconds.div_euclid(SECONDS_IN_MINUTE))
+    } else {
+        format!("{seconds} s")
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Moment(u64);
 

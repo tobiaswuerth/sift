@@ -1,6 +1,8 @@
 use std::fmt;
 use std::time::Duration;
 
+use sift_core::time::spanned;
+
 pub const FILE_CHANGED: &str = "changed while it was read: sync again";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,7 +24,7 @@ impl fmt::Display for ConvertFault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unreachable(reason) | Self::Ended(reason) | Self::Refused(reason) => shown.write_str(reason),
-            Self::Late(waited) => write!(shown, "the convert worker did not answer within {} ms", waited.as_millis()),
+            Self::Late(waited) => write!(shown, "the convert worker did not answer within {}", spanned(*waited)),
         }
     }
 }

@@ -101,6 +101,7 @@ crate::rows::Ranks struct
 crate::rows::Ranks::before fn before (& self , set : & RowSet , row : u32) -> u32
 crate::rows::Ranks::of fn of (set : & RowSet) -> Self
 crate::rows::RowSet struct
+crate::rows::RowSet::below fn below (& self , row : u32) -> u32
 crate::rows::RowSet::contains fn contains (& self , row : u32) -> bool
 crate::rows::RowSet::count fn count (& self) -> u32
 crate::rows::RowSet::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
@@ -161,6 +162,8 @@ crate::time::Moment::after fn after (self , span : Duration) -> Self
 crate::time::Moment::at const fn at (nanos : u64) -> Self
 crate::time::Moment::nanos const fn nanos (self) -> u64
 crate::time::Moment::since const fn since (self , earlier : Self) -> Duration
+crate::time::SECONDS_IN_MINUTE const u64
+crate::time::spanned fn spanned (span : Duration) -> String
 crate::wire mod
 crate::wire::Damaged struct
 crate::wire::Reader struct < 'a >

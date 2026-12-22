@@ -68,6 +68,14 @@ impl RowSet {
         self.words.iter().map(|word| word.count_ones()).sum()
     }
 
+    #[must_use]
+    pub fn below(&self, row: u32) -> u32 {
+        let whole = at(row / 64).min(self.words.len());
+        let full: u32 = self.words.iter().take(whole).map(|word| word.count_ones()).sum();
+        let last = self.words.get(whole).map_or(0, |word| (word & !(u64::MAX << (row % 64))).count_ones());
+        full.saturating_add(last)
+    }
+
     pub fn join(&mut self, other: &Self) {
         for (word, more) in self.words.iter_mut().zip(&other.words) {
             *word |= more;
