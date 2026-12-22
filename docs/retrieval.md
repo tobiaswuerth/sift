@@ -32,7 +32,7 @@ Today the whole takes 13-26 ms at the median and 31-44 ms at the 95th percentile
 
 | Rule | Standing, state | Evidence |
 |---|---|---|
-| The index holds what the text says: Unicode words, case-folded, without accents; quoted text, names and identifiers match exactly | Cited, built | Lexical search is the strongest scalable default, and agents write keyword queries [2607.26497, 2602.05975] |
+| The index holds what the text says: Unicode words, case-folded, without accents, a word that a line's end hyphenated whole and by its parts; quoted text, names and identifiers match exactly | Cited, built | Lexical search is the strongest scalable default, and agents write keyword queries [2607.26497, 2602.05975] |
 | A posting holds an 8-bit impact that depends on the passage alone; a word's rarity is counted at query time over the passages searched | Cited, built | Impacts free of collection statistics allow an index written in one pass [W164060832] |
 | Lists carry a maximum per range of 128 rows; ranges are visited best bound first until none can enter the result, which equals scoring every passage | Cited, built; equality tested | Block-max pruning [W1980344365]; the gate compares it with the exhaustive reference [M 7]. It saves scoring, not reading: whole lists are read today ([storage.md](storage.md) 2) |
 | A document's fields are terms; `where` is a filter over them | Built; costly | Dictionary 48% of the index on field-rich records, and a range enumerates terms [M 8]; [storage.md](storage.md) 2 |

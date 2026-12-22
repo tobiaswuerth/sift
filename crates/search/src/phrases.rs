@@ -1,6 +1,6 @@
 use sift_core::query::holds;
 use sift_core::rows::RowSet;
-use sift_core::words::sequence;
+use sift_core::words::{sequence, unbroken};
 use sift_index::best::Found;
 use sift_index::snapshot::Part;
 use sift_index::words::List;
@@ -67,10 +67,13 @@ pub(crate) fn checked(
 fn held(io: Io<'_>, part: &Part, phrases: &[Vec<String>], row: u32) -> Result<bool, Failure> {
     let texts = &part.opened.texts;
     let Some(span) = part.opened.rows.span(io, row)? else { return Ok(false) };
-    let words = sequence(&texts.passage(io, span)?.join("\n"));
-    if phrases.iter().all(|phrase| holds(&words, phrase)) {
+    let text = texts.passage(io, span)?.join("\n");
+    let mut spellings = vec![sequence(&text)];
+    spellings.extend(unbroken(&text));
+    let within = |phrase: &Vec<String>| spellings.iter().any(|words| holds(words, phrase));
+    if phrases.iter().all(within) {
         return Ok(true);
     }
     let headed = sequence(&texts.under(io, span.content, span.first_line)?.join(" "));
-    Ok(phrases.iter().all(|phrase| holds(&words, phrase) || holds(&headed, phrase)))
+    Ok(phrases.iter().all(|phrase| within(phrase) || holds(&headed, phrase)))
 }

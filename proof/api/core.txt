@@ -202,4 +202,5 @@ crate::words::sentences fn sentences (text : & str) -> Vec < Sentence < '_ > >
 crate::words::sequence fn sequence (text : & str) -> Vec < String >
 crate::words::starts fn starts (text : & str) -> Vec < usize >
 crate::words::terms fn terms (text : & str) -> Vec < String >
+crate::words::unbroken fn unbroken (text : & str) -> Option < Vec < String > >
 crate::words::written fn written (text : & str) -> impl Iterator < Item = & str >

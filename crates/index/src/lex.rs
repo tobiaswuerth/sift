@@ -16,7 +16,7 @@ use crate::rows::{MARKED_ROWS, PLACE_LIST, PLACE_ROWS, Span, Touched, encode_pla
 use crate::sorted::{KEYS, Ordered};
 use crate::terms::{BlockHead, TERMS_BLOCK, Term, enter, write_head};
 
-pub const RULES: u64 = 6;
+pub const RULES: u64 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Marking {

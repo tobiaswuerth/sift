@@ -15,6 +15,7 @@ const MOST_PAGES: u32 = 20_000;
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 const LOCKED: &str = "is protected by a password: save it without one";
 const TOO_MANY_PAGES: &str = "holds more than 20,000 pages: split it";
+const LINE_END_HYPHEN: char = '\u{2}';
 
 #[cfg(windows)]
 const fn pdf_library_name() -> &'static str {
@@ -64,7 +65,7 @@ impl PdfLibrary {
         for (number, index) in (1..=count).zip(0_i32..) {
             let text = pages.get(index).and_then(|page| page.text().map(|text| written(&text)));
             let told = match text {
-                Ok(text) => blocks.push(Kind::Paragraph, &text.replace("\r\n", "\n"), Place::Page(number))?,
+                Ok(text) => blocks.push(Kind::Paragraph, &shown(&text), Place::Page(number))?,
                 Err(_) => false,
             };
             bare = bare.saturating_add(u32::from(!told));
@@ -78,6 +79,10 @@ impl PdfLibrary {
         });
         Ok(Readout { name: String::new(), fields: held.collect(), body: Body::Blocks(blocks.finish()) })
     }
+}
+
+fn shown(text: &str) -> String {
+    text.replace("\r\n", "\n").replace(LINE_END_HYPHEN, "-\n")
 }
 
 fn written(text: &PdfPageText<'_>) -> String {
