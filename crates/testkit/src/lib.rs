@@ -13,6 +13,7 @@ pub mod meaning;
 pub mod reference;
 pub mod seeded;
 pub mod runtime;
+pub mod pdfium;
 pub mod programs;
 pub mod tiny;
 pub mod wire;

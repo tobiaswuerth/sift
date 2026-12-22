@@ -24,7 +24,8 @@ pub(crate) struct ArchiveEntry<'b, 'a> {
 
 impl<'a> Archive<'a> {
     pub(crate) fn open(input: Input<'a>) -> Result<Self, ConvertFault> {
-        let archive = ZipArchive::new(input).map_err(|error| refused("readable", &error))?;
+        let unread = |error| ConvertFault::Refused(format!("the file is not a readable archive: {error}"));
+        let archive = ZipArchive::new(input).map_err(unread)?;
         if archive.len() > MOST_ENTRIES {
             return Err(ConvertFault::Refused(format!(
                 "the archive holds {} entries, more than the converter reads",
@@ -48,19 +49,33 @@ impl<'a> Archive<'a> {
         Ok(Self { inner: archive, names, spent: Rc::new(Cell::new(0)) })
     }
 
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.names.values().filter(|name| !name.ends_with(['/', '\\'])).cloned().collect()
+    }
+
     pub(crate) fn entry(&mut self, name: &str) -> Result<Option<ArchiveEntry<'_, 'a>>, ConvertFault> {
-        let Some(held) = self.names.get(&name.to_ascii_lowercase()) else { return Ok(None) };
+        let Some(held) = self.names.get(&name.to_ascii_lowercase()).cloned() else { return Ok(None) };
+        self.held(&held).map(Some)
+    }
+
+    pub(crate) fn held(&mut self, name: &str) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {
         let options = ZipReadOptions::new().enforce_header_consistency(true);
         let file = self
             .inner
-            .by_name_with_options(held, options)
+            .by_name_with_options(name, options)
             .map_err(|error| ConvertFault::Refused(format!("the archive entry `{name}` cannot be read: {error}")))?;
         if file.size() > MOST_UNPACKED {
             return Err(ConvertFault::Refused(format!(
                 "the archive entry `{name}` unpacks to a size larger than the converter reads"
             )));
         }
-        Ok(Some(ArchiveEntry { file, spent: Rc::clone(&self.spent) }))
+        Ok(ArchiveEntry { file, spent: Rc::clone(&self.spent) })
+    }
+}
+
+impl ArchiveEntry<'_, '_> {
+    pub(crate) fn size(&self) -> u64 {
+        self.file.size()
     }
 }
 
@@ -80,10 +95,6 @@ impl Read for ArchiveEntry<'_, '_> {
         self.spent.set(spent.checked_add(added).ok_or_else(overrun)?);
         Ok(read)
     }
-}
-
-fn refused(what: &str, error: &impl std::fmt::Display) -> ConvertFault {
-    ConvertFault::Refused(format!("the office file is not a {what} archive: {error}"))
 }
 
 fn overrun() -> io::Error {

@@ -6,6 +6,7 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::readout::{Body, Readout};
 use sift_proto::stream::{receive, send};
 
 pub(crate) type Tested<T> = Result<T, Box<dyn Error + Send + Sync>>;
@@ -281,6 +282,13 @@ pub(crate) fn convert(name: &str, bytes: Vec<u8>) -> Tested<Vec<Piece>> {
 }
 
 pub(crate) fn convert_sent(name: &str, sent: Sent) -> Tested<Vec<Piece>> {
+    match read_sent(name, sent)?.into_iter().next().map(|readout| readout.body) {
+        Some(Body::Blocks(blocks)) => Ok(blocks),
+        other => Err(format!("the file itself gave no blocks: {other:?}").into()),
+    }
+}
+
+pub(crate) fn read_sent(name: &str, sent: Sent) -> Tested<Vec<Readout>> {
     let request = Message::Convert { call: Ticket { id: 1, urgent: false, budget_ms: 0 }, name: name.to_owned(), sent };
     let mut wire = Vec::new();
     send(&mut wire, &request)?;
@@ -289,7 +297,7 @@ pub(crate) fn convert_sent(name: &str, sent: Sent) -> Tested<Vec<Piece>> {
     serve(&mut from, &mut to)?;
     let mut answers = Cursor::new(to);
     match receive(&mut answers)? {
-        Some(Message::Blocks { blocks, .. }) => Ok(blocks),
+        Some(Message::Readouts { readouts, .. }) => Ok(readouts),
         Some(Message::Failed { reason, .. }) => Err(reason.into()),
         other => Err(format!("an unexpected answer: {other:?}").into()),
     }

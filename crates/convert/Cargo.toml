@@ -11,6 +11,9 @@ name = "sift-convert"
 path = "src/main.rs"
 
 [dependencies]
+cfb = { workspace = true }
+mail-parser = { workspace = true }
+pdfium-render = { workspace = true }
 quick-xml = { workspace = true }
 sift-core = { workspace = true }
 sift-proto = { workspace = true }

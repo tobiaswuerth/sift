@@ -5,7 +5,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::{far, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
 
-use crate::block::{Piece, read_blocks, write_blocks};
+use crate::readout::{Readout, read_readouts, write_readouts};
 
 pub const VERSION: u32 = 2;
 
@@ -18,7 +18,7 @@ const KIND_SCORES: u8 = 6;
 const KIND_FAILED: u8 = 7;
 const KIND_BYE: u8 = 8;
 const KIND_CONVERT: u8 = 9;
-const KIND_BLOCKS: u8 = 10;
+const KIND_READOUTS: u8 = 10;
 const SENT_BYTES: u8 = 0;
 const SENT_PATH: u8 = 1;
 
@@ -130,7 +130,7 @@ pub enum Message {
     Scores { id: u64, values: Vec<f32> },
     Failed { id: u64, reason: String },
     Convert { call: Ticket, name: String, sent: Sent },
-    Blocks { id: u64, blocks: Vec<Piece> },
+    Readouts { id: u64, readouts: Vec<Readout> },
     Bye,
 }
 
@@ -164,10 +164,10 @@ impl Message {
                 writer.text(reason);
             }
             Self::Convert { call, name, sent } => write_convert(&mut writer, *call, name, sent),
-            Self::Blocks { id, blocks } => {
-                writer.byte(KIND_BLOCKS);
+            Self::Readouts { id, readouts } => {
+                writer.byte(KIND_READOUTS);
                 writer.number(*id);
-                write_blocks(&mut writer, blocks);
+                write_readouts(&mut writer, readouts);
             }
             Self::Bye => writer.byte(KIND_BYE),
         }
@@ -228,7 +228,7 @@ fn read_sent(reader: &mut Reader<'_>) -> Result<Sent, Damaged> {
 fn read_message(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
     match reader.byte()? {
         kind @ KIND_HELLO..=KIND_FAILED => read_model(reader, kind),
-        kind @ KIND_CONVERT..=KIND_BLOCKS => read_converted(reader, kind),
+        kind @ KIND_CONVERT..=KIND_READOUTS => read_converted(reader, kind),
         KIND_BYE => Ok(Message::Bye),
         _ => Err(Damaged),
     }
@@ -251,7 +251,7 @@ fn read_converted(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged>
         KIND_CONVERT => {
             Ok(Message::Convert { call: call(reader)?, name: reader.text()?.to_owned(), sent: read_sent(reader)? })
         }
-        _ => Ok(Message::Blocks { id: reader.number()?, blocks: read_blocks(reader)? }),
+        _ => Ok(Message::Readouts { id: reader.number()?, readouts: read_readouts(reader)? }),
     }
 }
 

@@ -49,17 +49,41 @@ criteria = "safe-to-deploy"
 delta = "1.9.3 -> 1.12.1"
 notes = "Published 2026-09-11. Derive macro moved to syn 3, more NoUninit and Pod derives; token manipulation only."
 
+[[audits.byteorder]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.5.1"
+notes = "Published 2026-12-01. Pulled by utf16string under pdfium-render: 40 unsafe sites that copy fixed-size integers to and from slices of checked length; no build script; no file, process or network use."
+
 [[audits.castaway]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "0.2.2 -> 0.2.4"
 notes = "Published 2025-07-12. The unsafe changes were read twice. no_std support, tuple LifetimeFree impls, and a type comparison through TypeId with a lifetime-erasing transmute of a PhantomData trait object (the technique of the typeid crate), plus a size assertion against an LLVM miscompile."
 
+[[audits.cfb]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.17.0"
+notes = "Published 2026-12-05. Read for sift-convert's Outlook reader by a sub-agent, counts checked by the reviewer: no unsafe, no build script; file access only in the open(path) helpers, which sift does not call (it opens a cursor over bytes it holds); sector chains, the directory tree and names are bounded and checked for loops; in the permissive mode sift uses a damaged chain is cut short, not followed. Not read: every unwrap outside the tests."
+
 [[audits.cfg-if]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "1.0.4 -> 1.0.5"
 notes = "Published 2026-09-16. A deprecation note and CI versions; no code change."
+
+[[audits.console_error_panic_hook]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.7"
+notes = "Published 2021-10-11. Not built: a dependency of pdfium-render for target_arch = wasm32 only (its Cargo.toml), and cargo tree lists it for none of the targets sift supports; no build script. Not read."
+
+[[audits.console_log]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.1.0"
+notes = "Published 2026-07-15. Not built: a dependency of pdfium-render for target_arch = wasm32 only (its Cargo.toml), and cargo tree lists it for none of the targets sift supports; no build script. Not read."
 
 [[audits.cpufeatures]]
 who = "sift reviewer"
@@ -91,6 +115,12 @@ criteria = "safe-to-deploy"
 delta = "1.16.0 -> 1.19.0"
 notes = "Published 2026-10-06. Predicates, Extend and FromIterator for pairs, formatting impls; no unsafe."
 
+[[audits.encodify]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.0.3"
+notes = "Published 2026-11-23. Read by a sub-agent for the decoders mail-parser uses: the build script reads CARGO_CFG_* and prints cfgs; the base64 and quoted-printable decoders (scalar, SSSE3, AVX2) were worked through for full blocks, the tail, short and invalid input: writes stay inside the reserved region; every target_feature function is called behind runtime detection. Open: the bound is kept by arithmetic with debug assertions only (buffer.rs:138). Not read: the NEON and base32 kernels and the encoders."
+
 [[audits.env_home]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -121,6 +151,18 @@ criteria = "safe-to-deploy"
 version = "1.1.1"
 notes = "Published 2026-12-02. Read for available_space: Windows calls GetVolumePathNameW and GetDiskFreeSpaceExW with a NUL-terminated path, Unix calls rustix statvfs; the unsafe is only the BorrowedFd and raw-handle conversions around file locks; no build script, network or write in the used path."
 
+[[audits.futures-task]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.3.34"
+notes = "Published 2026-08-11. Not built: reached only through js-sys, which pdfium-render, web-time and uuid name for wasm targets alone; cargo tree lists it for none of the targets sift supports; no build script. Not read."
+
+[[audits.futures-util]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.3.34"
+notes = "Published 2026-08-11. Not built: reached only through js-sys, which pdfium-render, web-time and uuid name for wasm targets alone; cargo tree lists it for none of the targets sift supports; no build script. Not read."
+
 [[audits.glob]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -132,6 +174,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "2.5.0 -> 2.7.1"
 notes = "Published 2025-10-14. Transmutes replaced by zerocopy's checked macros, NaN handling of min and max fixed."
+
+[[audits.hashify]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.3.2"
+notes = "Published 2026-11-01. A proc macro used by mail-parser: builds perfect-hash lookups from the literals it is given, on proc-macro2, quote and syn; no unsafe, no build script, and no file, environment, process or network use (grep by the reviewer). Not read line by line."
 
 [[audits.httpdate]]
 who = "sift reviewer"
@@ -157,6 +205,18 @@ criteria = "safe-to-deploy"
 delta = "0.4.29 -> 0.4.35"
 notes = "Published 2026-10-30. An alloc feature, static keys, ToValue for network types; no unsafe."
 
+[[audits.mail-parser]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.0.6"
+notes = "Published 2026-12-15. Read for sift-convert's mail reader by sub-agents in two passes, counts checked by the reviewer: no build script; no file, process or network use outside tests; unsafe only in scan/{x86,neon,simd}.rs (SIMD scanning: loop bounds and the overlapping last block read) and store/str.rs (from_utf8_unchecked on spans validated when they are made); limits by default: depth 64, 10,000 parts, 3 encoded nestings, 65,536 header fields, 1 MiB a header block. Open: the unchecked UTF-8 holds only while each span is resolved against the buffer it was validated on, which the crate keeps by convention (builder.rs:289-353 not proven); the cfg mail_parser_checked_str switches to checked reads. Not read: parser/header_block.rs and fields/."
+
+[[audits.maybe-owned]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.3.4"
+notes = "Published 2020-05-23. Pulled by pdfium-render: an owned-or-borrowed enum in 1,069 lines; no unsafe, no build script. Passively maintained."
+
 [[audits.mimalloc]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -169,11 +229,23 @@ criteria = "safe-to-deploy"
 version = "0.2.17"
 notes = "Published 2026-11-26. Read for sift-index text frames: pure Rust Zstandard encoder/decoder (no C, no build script), bounds-checked decode limits, internal unsafe confined to output initialization; deterministic single-threaded output byte-identical to zstd 1.6.0; no network or file system use."
 
+[[audits.pdfium-render]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.9.7"
+notes = "Published 2026-12-06. Read by a sub-agent along the calls sift makes (bind_to_library, Pdfium::new, load_pdf_from_byte_slice, pages get, page text all and chars, metadata get) down to the FFI calls, with the features pdfium_8179 and thread_safe: the build script does nothing without the features bindings and static; no bundled binary, no network; the library is loaded from exactly the path given; every Rust buffer is sized from a count PDFium returned and handed back with that length; one global lock per call. Known and handled in sift: the page iterator ends at the first page that fails to load, and a page with invalid UTF-16 reads as empty. Known: assertions panic if PDFium answers two calls differently; the document length is passed as 32 bits on Windows (sift sends at most 64 MiB). Not read: the rest of src/pdf, the generated bindings, the wasm and static bindings."
+
 [[audits.pin-project-lite]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "0.2.16 -> 0.2.19"
 notes = "Published 2026-12-02. Macro changes that detect a handwritten Drop beside PinnedDrop at compile time (marker traits, DetectDrop); the runtime Pin::new_unchecked in drop is unchanged. No I/O."
+
+[[audits.piston-float]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.0.1"
+notes = "Published 2021-10-20. Pulled by vecmath: float traits in 435 lines; no unsafe, no build script, no I/O."
 
 [[audits.quick-xml]]
 who = "sift reviewer"
@@ -205,6 +277,12 @@ criteria = "safe-to-deploy"
 version = "0.4.1"
 notes = "Published 2026-11-25. Read for the core front matter parser: pure Rust YAML event parser, no I/O, no network, no build script; scanning is bounded by the caller and parsing untrusted text returns ScanError rather than panicking."
 
+[[audits.slab]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.4.12"
+notes = "Published 2026-01-31. Not built: reached only through js-sys, which pdfium-render, web-time and uuid name for wasm targets alone; cargo tree lists it for none of the targets sift supports; no build script. Not read."
+
 [[audits.socket2]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -223,11 +301,47 @@ criteria = "safe-to-deploy"
 delta = "0.13.2 -> 0.14.0"
 notes = "Published 2026-07-30. Procedural-macro helper moved to syn 3; no file, environment, process or network use."
 
+[[audits.utf16string]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.2.0"
+notes = "Published 2020-10-10. Read by a sub-agent where pdfium-render calls it on sift's path (WString::from_utf16, validate_raw_utf16, to_utf8, chars): surrogates and length are validated before the unchecked casts; no build script, no I/O. Not read: the WString mutators. Rarely maintained."
+
+[[audits.uuid]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.29.3"
+notes = "Published 2026-11-17. Pulled by cfb for class ids, with the std feature only: no build script; 25 unsafe sites for fixed-size formatting buffers; random and time sources are behind features sift does not enable. Not read: the timestamp code of versions 1, 6 and 7."
+
+[[audits.vecmath]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.0.0"
+notes = "Published 2019-05-23. Pulled by pdfium-render for matrices, which sift does not use: plain arithmetic, no unsafe, no build script, no I/O."
+
 [[audits.version_check]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "0.9.4 -> 0.9.5"
 notes = "Published 2024-07-25. Documentation only; it still runs `rustc --version`, its purpose."
+
+[[audits.wasm-bindgen-futures]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.4.80"
+notes = "Published 2026-10-30. Not built: a dependency of pdfium-render for target_arch = wasm32 only (its Cargo.toml), and cargo tree lists it for none of the targets sift supports; no build script. Not read."
+
+[[audits.web-sys]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.3.107"
+notes = "Published 2026-10-30. Not built: a dependency of pdfium-render for target_arch = wasm32 only (its Cargo.toml), and cargo tree lists it for none of the targets sift supports; no build script. Not read."
+
+[[audits.web-time]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "1.1.0"
+notes = "Published 2024-03-01. Pulled by cfb: on native targets it only re-exports std::time; no unsafe, no build script; its JavaScript dependencies are for wasm targets."
 
 [[audits.yoke]]
 who = "sift reviewer"

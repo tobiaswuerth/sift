@@ -8,6 +8,7 @@ use sift_core::held::{awaited, locked};
 use sift_encode::worker::Worker;
 use sift_encode::{Encoder, Running, Urgency};
 use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::readout::Readout;
 use sift_sched::pool::{Task, spawned};
 use sift_testkit::latch::Latch;
 use sift_testkit::worker::Serving;
@@ -333,7 +334,7 @@ fn a_blocks_answer_or_a_convert_request_breaks_the_link_for_the_model_worker() -
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), |mut talk| {
         let Some(Message::Encode { call, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
-        talk.say(&Message::Blocks { id: call.id, blocks: Vec::new() })?;
+        talk.say(&Message::Readouts { id: call.id, readouts: Readout::whole(Vec::new()) })?;
         talk.drain()
     })?;
     let worker = joined(&address, &package)?;

@@ -7,8 +7,9 @@ use crate::tools::PINNED;
 const LINUX_TOOLS: &[&str] = &["cargo-nextest", "cargo-llvm-cov", "cargo-mutants"];
 
 #[must_use]
-pub fn settled(folder: &str, runtime: Option<&str>) -> String {
-    let library = runtime.map_or_else(String::new, |runtime| format!(" ORT_DYLIB_PATH='{runtime}'"));
+pub fn settled(folder: &str, libraries: &[Exported]) -> String {
+    let named = libraries.iter().map(|library| format!(" {}='{}'", library.variable, library.path));
+    let library: String = named.collect();
     let (profiles, pattern) = (PROFILES.name, PROFILES.value);
     format!(
         "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='{folder}' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= {profiles}='{pattern}'{library}"
@@ -25,11 +26,16 @@ pub fn pinned() -> String {
     checks.collect::<Vec<_>>().join(" && ")
 }
 
+pub struct Exported {
+    pub variable: &'static str,
+    pub path: String,
+}
+
 pub struct Linux<'a> {
     pub root: &'a Path,
     pub host: &'a str,
     pub program: &'a str,
-    pub runtime: Option<&'a str>,
+    pub libraries: &'a [Exported],
 }
 
 pub const NATIVE: &str = "pass: this host runs Linux, so the steps lint and tests cover it";
@@ -54,7 +60,7 @@ pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
     };
     let script = format!(
         "{} && cd '{folder}' && {} && cargo clippy --workspace --all-targets --locked && cargo xtask gate tests && cargo build --locked --package sift-infer --bin sift-model && cargo xtask mutants unix",
-        settled(&folder, linux.runtime),
+        settled(&folder, linux.libraries),
         pinned()
     );
     let mut command = Command::new(linux.program);

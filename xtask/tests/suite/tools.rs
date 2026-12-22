@@ -84,21 +84,40 @@ fn a_library_named_by_its_variable_passes_only_with_a_pinned_hash() -> Tested {
 
 #[test]
 fn the_runtime_is_checked_for_this_host_and_on_windows_also_for_wsl_on_a_windows_drive() {
-    use xtask::tools::{RUNTIME, RUNTIME_LINUX, runtime_faults};
+    use xtask::tools::{RUNTIME, RUNTIME_LINUX, RUNTIME_PAIR, paired_faults};
     let unset = |library: &xtask::tools::Library| format!("{} is not set: {}", library.variable, library.install);
-    assert_eq!(runtime_faults("linux", None, None), [unset(&RUNTIME)]);
-    assert_eq!(runtime_faults("windows", None, None), [unset(&RUNTIME), unset(&RUNTIME_LINUX)]);
+    assert_eq!(paired_faults(&RUNTIME_PAIR, "linux", None, None), [unset(&RUNTIME)]);
+    assert_eq!(paired_faults(&RUNTIME_PAIR, "windows", None, None), [unset(&RUNTIME), unset(&RUNTIME_LINUX)]);
     let elsewhere = format!(
         "ORT_DYLIB_PATH_LINUX names /opt/runtime/libexample.so, which WSL does not see on a Windows drive (/mnt/d/...): {}",
         RUNTIME_LINUX.install
     );
-    assert_eq!(runtime_faults("windows", None, Some("/opt/runtime/libexample.so")).get(1), Some(&elsewhere));
+    assert_eq!(
+        paired_faults(&RUNTIME_PAIR, "windows", None, Some("/opt/runtime/libexample.so")).get(1),
+        Some(&elsewhere)
+    );
     let shared = format!(
         "ORT_DYLIB_PATH_LINUX names /mnt/wsl/runtime/libexample.so, which WSL does not see on a Windows drive (/mnt/d/...): {}",
         RUNTIME_LINUX.install
     );
-    assert_eq!(runtime_faults("windows", None, Some("/mnt/wsl/runtime/libexample.so")).get(1), Some(&shared));
-    let mapped = runtime_faults("windows", None, Some("/mnt/q/example/libexample.so"));
+    assert_eq!(
+        paired_faults(&RUNTIME_PAIR, "windows", None, Some("/mnt/wsl/runtime/libexample.so")).get(1),
+        Some(&shared)
+    );
+    let mapped = paired_faults(&RUNTIME_PAIR, "windows", None, Some("/mnt/q/example/libexample.so"));
     let unread = "ORT_DYLIB_PATH_LINUX names Q:/example/libexample.so, which cannot be read (";
     assert_eq!(mapped.get(1).map(|fault| fault.starts_with(unread)), Some(true));
+}
+
+#[test]
+fn the_pdf_library_is_pinned_like_the_runtime_and_checked_under_its_own_variables() {
+    use xtask::tools::{LIBRARIES, PDF, PDF_LINUX, PDF_PAIR, paired_faults};
+    let unset = |library: &xtask::tools::Library| format!("{} is not set: {}", library.variable, library.install);
+    assert_eq!(paired_faults(&PDF_PAIR, "linux", None, None), [unset(&PDF)]);
+    assert_eq!(paired_faults(&PDF_PAIR, "windows", None, None), [unset(&PDF), unset(&PDF_LINUX)]);
+    let variables: Vec<&str> =
+        LIBRARIES.iter().flat_map(|paired| [paired.here.variable, paired.linux.variable]).collect();
+    assert_eq!(variables, ["ORT_DYLIB_PATH", "ORT_DYLIB_PATH_LINUX", "PDFIUM_DYLIB_PATH", "PDFIUM_DYLIB_PATH_LINUX"]);
+    assert_eq!((PDF.hashes.len(), PDF_LINUX.hashes.len()), (2, 1));
+    assert_eq!(PDF.hashes.get(1), PDF_LINUX.hashes.first());
 }

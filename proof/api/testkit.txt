@@ -9,6 +9,7 @@ crate::clock::until fn until (holds : impl Fn () -> bool)
 crate::converter mod
 crate::converter use sift_convert :: Converter
 crate::converter use sift_proto :: block :: Piece
+crate::converter use sift_proto :: readout :: { Body , Readout }
 crate::converter::ConverterFake struct
 crate::converter::ConverterFake::behaving fn behaving (& self , trouble : Trouble)
 crate::converter::ConverterFake::calls fn calls (& self) -> Vec < String >
@@ -26,6 +27,7 @@ crate::converter::FilingConverter struct
 crate::converter::FilingConverter::located fn located (& self) -> Vec < FileCall >
 crate::converter::FilingConverter::new const fn new (fake : Arc < ConverterFake >) -> Self
 crate::converter::Trouble enum {None, Fails (String), Hangs, Dies, Garbage, Gigabyte, EndsOnce}
+crate::converter::nest fn nest (fake : & ConverterFake , name : & str , readouts : Vec < Readout >)
 crate::converter::script fn script (fake : & ConverterFake , name : & str , blocks : Vec < Piece >)
 crate::encoder mod
 crate::encoder::Fake struct
@@ -123,6 +125,8 @@ crate::memory::Memory.faults field Faults
 crate::memory::Spaced struct
 crate::memory::Spaced.inner field Arc < Memory >
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
+crate::pdfium mod
+crate::pdfium::library fn library () -> Option < PathBuf >
 crate::programs mod
 crate::programs::CONVERT_WORKER const Companion
 crate::programs::Companion struct

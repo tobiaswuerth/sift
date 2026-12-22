@@ -22,6 +22,9 @@ crate::filter::filter fn filter (text : & str) -> Result < Filter , Unfiltered >
 crate::filter::passes fn passes (op : Op , held : & str , wanted : & Operand) -> bool
 crate::filter::value_kind fn value_kind (value : & str) -> ValueKind
 crate::filter::value_order fn value_order (held : & str , wanted : & str) -> Option < Ordering >
+crate::formats mod
+crate::formats::Format enum {Plain, Markdown, Records}
+crate::formats::format fn format (name : & str) -> Option < Format >
 crate::front_matter mod
 crate::front_matter::Unreadable enum {Syntax (String), Anchors}
 crate::front_matter::front fn front (text : & str) -> Vec < FieldValue >

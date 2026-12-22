@@ -12,42 +12,11 @@ use sift_core::words::terms;
 use sift_index::lex::Weighted;
 use sift_index::rows::{Span, Touched};
 use sift_index::segment::{Cut, Derived};
-use sift_proto::block::Piece;
 use sift_store::manifest::Conversion;
 
+pub use sift_core::formats::{Format, format};
+
 const MOST_TRIES: usize = 2;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    Plain,
-    Markdown,
-    Records,
-}
-
-struct Suffixes {
-    format: Format,
-    extensions: &'static [&'static str],
-}
-
-const NOTES: &[&str] = &["txt", "text", "rst", "tex", "url"];
-const DATA: &[&str] = &["csv", "tsv", "json", "xml", "yml", "yaml", "toml", "ini", "cfg", "conf", "properties", "sql"];
-const SOURCES: &[&str] = &[
-    "py", "js", "jsx", "ts", "tsx", "java", "kt", "groovy", "scala", "c", "h", "cpp", "hpp", "cs", "go", "rs", "rb",
-    "php", "swift", "r", "lua", "pl", "sh", "ps1", "bat", "cmd", "css", "scss", "tf",
-];
-const SUFFIXES: &[Suffixes] = &[
-    Suffixes { format: Format::Markdown, extensions: &["md", "markdown"] },
-    Suffixes { format: Format::Records, extensions: &["jsonl", "ndjson"] },
-    Suffixes { format: Format::Plain, extensions: NOTES },
-    Suffixes { format: Format::Plain, extensions: DATA },
-    Suffixes { format: Format::Plain, extensions: SOURCES },
-];
-
-#[must_use]
-pub fn format(name: &str) -> Option<Format> {
-    let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase())?;
-    SUFFIXES.iter().find(|family| family.extensions.contains(&extension.as_str())).map(|family| family.format)
-}
 
 #[must_use]
 pub fn drafted(hash: ContentHash, converted: Converted, fields: &[FieldValue], policy: Policy) -> Derived {
@@ -74,11 +43,11 @@ pub(crate) fn native_text(format: Format, text: &str) -> Converted {
     if matches!(format, Format::Markdown) { markdown(text) } else { plain(text) }
 }
 
-pub(crate) fn convert_blocks(ask: impl Fn() -> Result<Vec<Piece>, ConvertFault>) -> Result<Vec<Piece>, ConvertFault> {
+pub(crate) fn retried<T>(ask: impl Fn() -> Result<T, ConvertFault>) -> Result<T, ConvertFault> {
     let mut last = ConvertFault::Ended(String::new());
     for _ in 1..=MOST_TRIES {
         match ask() {
-            Ok(blocks) => return Ok(blocks),
+            Ok(read) => return Ok(read),
             Err(fault @ ConvertFault::Refused(_)) => return Err(fault),
             Err(fault) => last = fault,
         }

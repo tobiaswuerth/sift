@@ -44,16 +44,19 @@ sift-store = { path = "crates/store" }
 sift-sync = { path = "crates/sync" }
 sift-testkit = { path = "crates/testkit" }
 blake3 = "1.8.9"
+cfb = "=0.17.0"
 clap = { version = "4.6.10", features = ["derive"] }
 fs4 = "1.1.1"
 getrandom = "0.4.4"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
+mail-parser = { version = "=1.0.6", default-features = false }
 mimalloc = "0.1.52"
 mzstd = "0.2.17"
 ruzstd = "0.9.1"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22", "cuda", "tensorrt"] }
+pdfium-render = { version = "=0.9.7", default-features = false, features = ["pdfium_8179", "thread_safe"] }
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 quick-xml = { version = "=0.42.0", default-features = false }
 quote = { version = "1.0.47", default-features = false }

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
-use sift_proto::block::Piece;
+use sift_proto::readout::Readout;
 
 use crate::fault::ConvertFault;
 use crate::kind;
@@ -90,8 +90,8 @@ impl Converters {
 
     fn passed(
         &self,
-        ask: impl FnOnce(&dyn Converter) -> Result<Vec<Piece>, ConvertFault>,
-    ) -> Result<Vec<Piece>, ConvertFault> {
+        ask: impl FnOnce(&dyn Converter) -> Result<Vec<Readout>, ConvertFault>,
+    ) -> Result<Vec<Readout>, ConvertFault> {
         let worker = self.active()?;
         let outcome = ask(worker.as_ref());
         if outcome.as_ref().is_err_and(ConvertFault::ends_worker) {
@@ -106,11 +106,11 @@ impl Converter for Converters {
         kind::kind(name)
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
+    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
         self.passed(|worker| worker.convert(name, bytes))
     }
 
-    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Piece>, ConvertFault> {
+    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Readout>, ConvertFault> {
         self.passed(|worker| worker.convert_file(name, file, size))
     }
 }

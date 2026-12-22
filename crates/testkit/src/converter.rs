@@ -6,6 +6,7 @@ use std::time::Duration;
 
 pub use sift_convert::Converter;
 pub use sift_proto::block::Piece;
+pub use sift_proto::readout::{Body, Readout};
 
 use sift_convert::{ConvertFault, ConverterKind};
 use sift_core::held::locked;
@@ -55,11 +56,11 @@ impl Converter for FilingConverter {
         self.fake.kind(name)
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
+    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
         self.fake.convert(name, bytes)
     }
 
-    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Piece>, ConvertFault> {
+    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Readout>, ConvertFault> {
         locked(&self.located).push(FileCall { name: name.to_owned(), path: file.to_path_buf(), size });
         self.fake.convert(name, Vec::new())
     }
@@ -70,7 +71,7 @@ struct FakeState {
     trouble: Trouble,
     calls: Vec<String>,
     gate: Option<std::sync::Arc<Latch>>,
-    scripted: BTreeMap<String, Vec<Piece>>,
+    scripted: BTreeMap<String, Vec<Readout>>,
 }
 
 pub struct ConverterFake {
@@ -86,7 +87,21 @@ impl Default for ConverterFake {
 }
 
 pub fn script(fake: &ConverterFake, name: &str, blocks: Vec<Piece>) {
-    locked(&fake.kept).scripted.insert(name.to_owned(), blocks);
+    locked(&fake.kept).scripted.insert(name.to_owned(), Readout::whole(blocks));
+}
+
+pub fn nest(fake: &ConverterFake, name: &str, readouts: Vec<Readout>) {
+    let mut kept = locked(&fake.kept);
+    let extension = name.rsplit_once('.').map_or(name, |(_, extension)| extension).to_ascii_lowercase();
+    if let Some(kind) = kept.kinds.get_mut(&extension) {
+        kind.nests = true;
+    }
+    kept.scripted.insert(name.to_owned(), readouts);
+}
+
+fn spoken(bytes: &[u8]) -> Vec<Readout> {
+    let text = String::from_utf8_lossy(bytes).into_owned();
+    Readout::whole(vec![Piece { kind: Kind::Paragraph, text, place: None, marked: false }])
 }
 
 impl ConverterFake {
@@ -104,7 +119,7 @@ impl ConverterFake {
 
     pub fn supporting(&self, extension: &str, name: &str, version: u64) {
         let mut kept = locked(&self.kept);
-        kept.kinds.insert(extension.to_owned(), ConverterKind { name: name.to_owned(), version });
+        kept.kinds.insert(extension.to_owned(), ConverterKind { name: name.to_owned(), version, nests: false });
     }
 
     pub fn changing(&self, extension: &str, version: u64) {
@@ -146,7 +161,7 @@ impl Converter for ConverterFake {
         locked(&self.kept).kinds.get(&extension).cloned()
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
+    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
         let (trouble, gate) = {
             let mut kept = locked(&self.kept);
             kept.calls.push(name.to_owned());
@@ -159,14 +174,7 @@ impl Converter for ConverterFake {
         match trouble {
             Trouble::None => {
                 let scripted = locked(&self.kept).scripted.get(name).cloned();
-                Ok(scripted.unwrap_or_else(|| {
-                    vec![Piece {
-                        kind: Kind::Paragraph,
-                        text: String::from_utf8_lossy(&bytes).into_owned(),
-                        place: None,
-                        marked: false,
-                    }]
-                }))
+                Ok(scripted.unwrap_or_else(|| spoken(&bytes)))
             }
             Trouble::Fails(reason) => Err(ConvertFault::Refused(reason)),
             Trouble::Hangs => {
@@ -181,12 +189,7 @@ impl Converter for ConverterFake {
             Trouble::Gigabyte => Err(ConvertFault::Ended("a message larger than 256 MiB was announced".to_owned())),
             Trouble::EndsOnce => {
                 if self.once.swap(true, Ordering::SeqCst) {
-                    Ok(vec![Piece {
-                        kind: Kind::Paragraph,
-                        text: String::from_utf8_lossy(&bytes).into_owned(),
-                        place: None,
-                        marked: false,
-                    }])
+                    Ok(spoken(&bytes))
                 } else {
                     Err(ConvertFault::Ended(
                         "the convert worker ended without an answer: run it by hand to see why".to_owned(),

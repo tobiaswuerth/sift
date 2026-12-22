@@ -39,7 +39,7 @@ pub(crate) fn read(text: &str) -> Result<Vec<Piece>, ConvertFault> {
     page.finish()
 }
 
-fn western(bytes: &[u8]) -> String {
+pub(crate) fn western(bytes: &[u8]) -> String {
     let high = |byte: u8| usize::from(byte).checked_sub(0x80).and_then(|place| HIGH.get(place)).copied();
     let letter = |byte: &u8| high(*byte).unwrap_or_else(|| char::from(*byte));
     bytes.iter().map(letter).collect()

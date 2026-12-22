@@ -40,15 +40,19 @@ pub fn write_blocks(writer: &mut Writer, blocks: &[Piece]) {
 }
 
 pub fn read_blocks(reader: &mut Reader<'_>) -> Result<Vec<Piece>, Damaged> {
+    read_listed(reader, MOST_BLOCKS, read_piece)
+}
+
+pub(crate) fn read_listed<'a, T>(
+    reader: &mut Reader<'a>,
+    most: u64,
+    read: impl Fn(&mut Reader<'a>) -> Result<T, Damaged>,
+) -> Result<Vec<T>, Damaged> {
     let count = reader.number()?;
-    if count > MOST_BLOCKS {
+    if count > most {
         return Err(Damaged);
     }
-    let mut pieces = Vec::new();
-    for _ in 0..count {
-        pieces.push(read_piece(reader)?);
-    }
-    Ok(pieces)
+    (0..count).map(|_| read(reader)).collect()
 }
 
 fn read_piece(reader: &mut Reader<'_>) -> Result<Piece, Damaged> {

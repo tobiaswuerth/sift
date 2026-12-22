@@ -3,8 +3,9 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Writer};
 use sift_proto::block::Piece;
-use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS, fits};
+use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS};
 use sift_proto::message::{Message, Model, Sent, Ticket, Timing, TimingShape};
+use sift_proto::readout::Readout;
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -99,7 +100,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
         5 => Message::Scores { id: seeded.draw(), values: floats(seeded, 5)? },
         6 => Message::Failed { id: seeded.draw(), reason: text(seeded) },
         7 => Message::Convert { call: call(seeded)?, name: text(seeded), sent: Sent::Bytes(seeded.bytes(8)) },
-        8 => Message::Blocks { id: seeded.draw(), blocks: blocks(seeded) },
+        8 => Message::Readouts { id: seeded.draw(), readouts: Readout::whole(blocks(seeded)) },
         _ => Message::Bye,
     })
 }
@@ -159,9 +160,9 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
             sent: Sent::Path { path: "files/deck.pptx".to_owned(), size: u64::MAX },
         },
         Message::Convert { call, name: String::new(), sent: Sent::Path { path: String::new(), size: 0 } },
-        Message::Blocks {
+        Message::Readouts {
             id: u64::MAX,
-            blocks: vec![
+            readouts: Readout::whole(vec![
                 Piece {
                     kind: Kind::Heading(2),
                     text: "A heading".to_owned(),
@@ -175,7 +176,7 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
                     place: Some(Place::Sheet { name: "Sales".to_owned(), first: 4, last: 9 }),
                     marked: false,
                 },
-            ],
+            ]),
         },
     ];
     for message in cases {
@@ -271,58 +272,6 @@ fn text_that_is_not_utf8_is_rejected() {
     assert_eq!(Message::decode(&[7, 5, 0]).ok(), Some(Message::Failed { id: 5, reason: String::new() }));
 }
 
-#[test]
-fn a_block_count_or_block_length_beyond_the_bound_is_refused() {
-    let too_many = MOST_BLOCKS + 1;
-    let mut writer = Writer::default();
-    writer.byte(10);
-    writer.number(0);
-    writer.number(too_many);
-    assert_eq!(Message::decode(&writer.finish()), Err(Damaged));
-    let mut long = Writer::default();
-    long.byte(10);
-    long.number(0);
-    long.number(1);
-    long.byte(0);
-    long.number(MOST_BLOCK_BYTES + 1);
-    assert_eq!(Message::decode(&long.finish()), Err(Damaged));
-    let huge = sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1));
-    let blocks = Message::Blocks {
-        id: 1,
-        blocks: vec![Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: Some(huge), marked: false }],
-    };
-    assert_eq!(Message::decode(&blocks.encode()), Err(Damaged));
-    let mut odd = Writer::default();
-    odd.byte(10);
-    odd.number(0);
-    odd.number(1);
-    odd.byte(250);
-    odd.text("text");
-    assert_eq!(Message::decode(&odd.finish()), Err(Damaged));
-    assert!(!fits(&vec![
-        Piece { kind: Kind::Paragraph, text: "ok".to_owned(), place: None, marked: false };
-        usize::try_from(MOST_BLOCKS).unwrap_or(0) + 1
-    ]));
-    assert!(!fits(&[Piece {
-        kind: Kind::Paragraph,
-        text: "x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1),
-        place: None,
-        marked: false,
-    }]));
-    assert!(!fits(&[Piece {
-        kind: Kind::Paragraph,
-        text: "ok".to_owned(),
-        place: Some(sheet("x".repeat(usize::try_from(MOST_BLOCK_BYTES).unwrap_or(0) + 1))),
-        marked: false,
-    }]));
-    assert!(fits(&[Piece {
-        kind: Kind::Paragraph,
-        text: "ok".to_owned(),
-        place: Some(Place::Slide(3)),
-        marked: false
-    }]));
-}
-
 const fn piece(text: String, place: Option<Place>) -> Piece {
     Piece { kind: Kind::Paragraph, text, place, marked: false }
 }
@@ -334,18 +283,24 @@ fn rows_blocks_and_their_bytes_of_exactly_the_bound_are_read_and_one_more_is_ref
         (usize::try_from(MOST_ROWS)?, usize::try_from(MOST_BLOCKS)?, usize::try_from(MOST_BLOCK_BYTES)?);
     let whole = [
         Message::Encode { call, rows: vec![Vec::new(); rows] },
-        Message::Blocks { id: 1, blocks: vec![piece(String::new(), None); blocks] },
-        Message::Blocks { id: 1, blocks: vec![piece("x".repeat(bytes), None)] },
-        Message::Blocks { id: 1, blocks: vec![piece(String::new(), Some(sheet("x".repeat(bytes))))] },
+        Message::Readouts { id: 1, readouts: Readout::whole(vec![piece(String::new(), None); blocks]) },
+        Message::Readouts { id: 1, readouts: Readout::whole(vec![piece("x".repeat(bytes), None)]) },
+        Message::Readouts {
+            id: 1,
+            readouts: Readout::whole(vec![piece(String::new(), Some(sheet("x".repeat(bytes))))]),
+        },
     ];
     for message in whole {
         assert_eq!(Message::decode(&message.encode()).as_ref(), Ok(&message));
     }
     let beyond = [
         Message::Encode { call, rows: vec![Vec::new(); rows + 1] },
-        Message::Blocks { id: 1, blocks: vec![piece(String::new(), None); blocks + 1] },
-        Message::Blocks { id: 1, blocks: vec![piece("x".repeat(bytes + 1), None)] },
-        Message::Blocks { id: 1, blocks: vec![piece(String::new(), Some(sheet("x".repeat(bytes + 1))))] },
+        Message::Readouts { id: 1, readouts: Readout::whole(vec![piece(String::new(), None); blocks + 1]) },
+        Message::Readouts { id: 1, readouts: Readout::whole(vec![piece("x".repeat(bytes + 1), None)]) },
+        Message::Readouts {
+            id: 1,
+            readouts: Readout::whole(vec![piece(String::new(), Some(sheet("x".repeat(bytes + 1))))]),
+        },
     ];
     for message in beyond {
         assert_eq!(Message::decode(&message.encode()), Err(Damaged));
@@ -371,9 +326,7 @@ fn a_block_flag_that_is_neither_set_nor_clear_is_refused() -> Tested {
         assert_eq!(Message::decode(&set_bytes), Ok(set));
         assert_eq!(Message::decode(&odd), Err(Damaged), "a flag byte of 2 at {place}");
     }
-    let mut writer = Writer::default();
-    writer.byte(10);
-    writer.number(0);
+    let mut writer = crate::blocks::readouts_up_to_blocks();
     writer.number(1);
     writer.byte(Kind::Paragraph.tag());
     writer.text("ok");

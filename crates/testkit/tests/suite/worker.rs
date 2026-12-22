@@ -2,6 +2,7 @@ use std::net::{TcpListener, TcpStream};
 
 use sift_core::hash::ContentHash;
 use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::worker::Serving;
@@ -52,7 +53,7 @@ fn a_fake_worker_refuses_convert_and_blocks_messages() -> Tested {
         matches!(converted, Some(Message::Failed { id: 0, ref reason }) if reason == "this worker only encodes"),
         "{converted:?}"
     );
-    let blocks = asked(&mut stream, &Message::Blocks { id: 5, blocks: Vec::new() })?;
+    let blocks = asked(&mut stream, &Message::Readouts { id: 5, readouts: Readout::whole(Vec::new()) })?;
     assert!(
         matches!(blocks, Some(Message::Failed { id: 0, ref reason }) if reason == "this worker only encodes"),
         "{blocks:?}"

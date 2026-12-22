@@ -270,7 +270,7 @@ const fn called(answer: &Message) -> Option<u64> {
         Message::Vectors { id, .. }
         | Message::Scores { id, .. }
         | Message::Failed { id, .. }
-        | Message::Blocks { id, .. } => Some(*id),
+        | Message::Readouts { id, .. } => Some(*id),
         Message::Hello { .. }
         | Message::Encode { .. }
         | Message::Rank { .. }

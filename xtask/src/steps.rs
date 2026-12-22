@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::linux::{Linux, on_linux};
+use crate::linux::{Exported, Linux, on_linux};
 use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
 use crate::proof::Tool;
 use crate::unrun::{MEASURED, explain};
@@ -23,10 +23,14 @@ impl Told {
             Self::Structure => structure::faults(root),
             Self::Sealed => seal::faults(root),
             Self::Tools => {
-                let here = std::env::var_os(tools::RUNTIME.variable).map(PathBuf::from);
-                let linux = std::env::var(tools::RUNTIME_LINUX.variable).ok();
-                let runtime = tools::runtime_faults(std::env::consts::OS, here.as_deref(), linux.as_deref());
-                [tools::faults(tools::PINNED), runtime].concat()
+                let mut found = tools::faults(tools::PINNED);
+                for paired in tools::LIBRARIES {
+                    let here = std::env::var_os(paired.here.variable).map(PathBuf::from);
+                    let linux = std::env::var(paired.linux.variable).ok();
+                    let host = std::env::consts::OS;
+                    found.extend(tools::paired_faults(paired, host, here.as_deref(), linux.as_deref()));
+                }
+                found
             }
             Self::Private => private::faults(root),
             Self::Staged => staged::faults(root),
@@ -72,8 +76,12 @@ impl Step {
             Check::Tests(run) => covered(run, root, say),
             Check::Told(check) => told(&check.faults(root), say),
             Check::Linux(program) => {
-                let runtime = std::env::var(tools::RUNTIME_LINUX.variable).ok();
-                on_linux(&Linux { root, host: std::env::consts::OS, program, runtime: runtime.as_deref() }, say)
+                let seen = tools::LIBRARIES.iter().filter_map(|paired| {
+                    let path = std::env::var(paired.linux.variable).ok()?;
+                    Some(Exported { variable: paired.here.variable, path })
+                });
+                let libraries: Vec<Exported> = seen.collect();
+                on_linux(&Linux { root, host: std::env::consts::OS, program, libraries: &libraries }, say)
             }
             Check::Mutants(packages) => {
                 let tool = Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
