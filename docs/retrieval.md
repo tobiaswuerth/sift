@@ -46,8 +46,8 @@ Today the whole takes 13-26 ms at the median and 31-44 ms at the 95th percentile
 |---|---|---|
 | voyage-4-nano, 1,024 of its 2,048 dimensions; 512 where storage decides, once a collection can be set so | Measured, built on the engine's runtime of today | [M 2, 3]; no setting exists yet |
 | A row stores one sign bit and one 8-bit code per dimension; candidates are found by the sign bits and ranked by the codes | Measured on small sets, built | Equal to exact vectors [M 3]; 8-bit costs at most 1.5 points, one bit alone is significantly worse [2611.06859] |
-| Today every search scans every sign bit and ranks 1,600 candidates per vector file by codes read one at a time | Falls short at scale | 17 GB of sign bits for the reference knowledge base [M 9]; 46 million codes took 96 ms in memory [M 10] |
-| Rows grouped into clusters per segment; a search reads the nearest clusters only, within one budget | Required, not built | [storage.md](storage.md) 2 |
+| A segment below 8,192 rows, or one still receiving vectors, is scanned whole: every sign bit, 1,600 candidates per file ranked by codes | Built; falls short where a store holds only such segments | 17 GB of sign bits for the reference knowledge base stored that way [M 9] |
+| Rows grouped into clusters per segment; a search reads the nearest clusters of all segments within one budget: 600,000 entries a phrasing, more where a filter lets few pass, and the 3,200 best estimates ranked by codes. Rows of scanned segments and the word search's 50 best join the same list | Built (#206, #207); measured for accuracy outside the engine, not yet through it, and not for time | [storage.md](storage.md) 2, [evidence.md](evidence.md) 16 |
 | The engine tokenizes; the worker receives token ids and returns vectors | Built | Nothing a passage spells becomes a control token |
 
 ## 5. Fusion

@@ -6,7 +6,6 @@ use sift_core::rows::RowSet;
 use sift_core::wire::Writer;
 use sift_index::clustered::clusterable;
 use sift_index::collection::Collection;
-use sift_index::probe::nearest;
 use sift_index::scan::{Near, Sought};
 use sift_index::stream::{Allowance, Pouring, Sink, write};
 use sift_index::vectors::{Clustering, Extent, Vectors, alike, code};
@@ -15,7 +14,7 @@ use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_testkit::seeded::Seeded;
 
-use crate::rig::{FOLDER, Rig, Tested};
+use crate::rig::{FOLDER, Rig, Tested, nearest};
 use crate::vectors::unit;
 
 const SCRATCH: &str = "scratch.vec";

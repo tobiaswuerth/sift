@@ -2,51 +2,119 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::num::at;
+use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::stream::{Allowance, Pouring, Sink, write};
 use sift_index::vectors::{Clustering, Extent};
+use sift_search::answer::{Learned, Offer, Request};
+use sift_search::search;
 use sift_store::container::Packer;
 use sift_store::manifest::{Attached, vector_name};
+use sift_sync::merge::{Fold, folded};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
-const FILLERS: u32 = 400;
+const SHEETS: u32 = 13;
+const SHEET_ROWS: u32 = 128;
+const PLANTED: [&str; 4] = ["kit/car.md:4-6", "kit/fresh.md:4-6", "kit/other.md:4-6", "kit/wheels.md:4-6"];
+const HIDDEN: &str = "kit/other.md:4-6";
 
-fn section(number: u32) -> String {
-    format!("# s{number}\n\nword{number}\n\n")
+fn sheet(kind: &str, sections: u32) -> String {
+    let headed: Vec<String> = (0..sections).map(|number| format!("# {kind}{number}\n\n{kind}{number}\n\n")).collect();
+    format!("---\ntype: {kind}\n---\n{}", headed.concat())
+}
+
+fn planted(kind: &str, cars: usize) -> String {
+    format!("---\ntype: {kind}\n---\n# car\n\n{}\n", vec!["car"; cars].join(" "))
 }
 
 fn file_by_cluster(kit: &Kit) -> Tested {
     let collection = &kit.collection;
     let turn = collection.turn();
     let snapshot = turn.snapshot();
-    let part = snapshot.parts().first().ok_or("a segment")?;
-    let plain = part.vectors.first().ok_or("its vectors")?;
-    let span = Extent { first: 0, rows: plain.rows(), width: plain.width() };
-    let codes = plain.codes(collection.bulk(), 0..span.rows)?;
-    let id = collection.fresh();
-    let name = vector_name(part.opened.id, id);
-    let mut packer = Packer::begin(collection.files().draft(&name)?, "codes")?;
-    let pour = |mut sink: &mut Sink<'_>| codes.chunks_exact(at(span.width)).try_for_each(&mut sink);
-    let pouring = Pouring { collection, io: collection.bulk(), name: &name, span, allowance: Allowance::default() };
-    write(&pouring, &pour, &mut packer)?;
-    let imprint = packer.finish()?;
-    collection.files().promote(&name)?;
     let mut manifest = snapshot.manifest().clone();
-    for segment in &mut manifest.segments {
+    for (part, segment) in snapshot.parts().iter().zip(&mut manifest.segments) {
+        let plain = part.vectors.first().ok_or("its vectors")?;
+        let span = Extent { first: 0, rows: plain.rows(), width: plain.width() };
+        let codes = plain.codes(collection.bulk(), 0..span.rows)?;
+        let id = collection.fresh();
+        let name = vector_name(part.opened.id, id);
+        let mut packer = Packer::begin(collection.files().draft(&name)?, "codes")?;
+        let pour = |mut sink: &mut Sink<'_>| codes.chunks_exact(at(span.width)).try_for_each(&mut sink);
+        let pouring = Pouring { collection, io: collection.bulk(), name: &name, span, allowance: Allowance::default() };
+        write(&pouring, &pour, &mut packer)?;
+        let imprint = packer.finish()?;
+        collection.files().promote(&name)?;
         segment.parts = vec![Attached { id, first: 0, rows: span.rows, imprint }];
     }
     turn.publish(manifest)?;
     Ok(())
 }
 
+fn merge_but(kit: &Kit, kept: &[u64]) -> Result<u64, Box<dyn std::error::Error>> {
+    let snapshot = kit.collection.snapshot();
+    let ids = snapshot.parts().iter().map(|part| part.opened.id).filter(|id| !kept.contains(id));
+    let fresh: Vec<u64> = ids.collect();
+    if fresh.len() > 1 && !folded(&kit.collection, &Fold::Merge(fresh), &|_| false)? {
+        return Err("the segments did not merge".into());
+    }
+    let merged = kit.collection.snapshot();
+    let one = merged.parts().iter().map(|part| part.opened.id).find(|id| !kept.contains(id));
+    Ok(one.ok_or("a merged segment")?)
+}
+
+struct Yard {
+    kit: Kit,
+    encoder: Arc<dyn Encoder>,
+}
+
+fn yard() -> Result<Yard, Box<dyn std::error::Error>> {
+    let kit = Kit::new()?;
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["automobile", "car"]])));
+    for number in 0..SHEETS {
+        kit.tree.put(&format!("a{number}.md"), &sheet(&format!("a{number}x"), SHEET_ROWS));
+    }
+    kit.tree.put("car.md", &planted("first", 1));
+    kit.sync()?;
+    let first = merge_but(&kit, &[])?;
+    for number in 0..SHEETS {
+        kit.tree.put(&format!("b{number}.md"), &sheet(&format!("b{number}x"), SHEET_ROWS));
+    }
+    kit.tree.put("wheels.md", &planted("second", 2));
+    kit.tree.put("other.md", &planted("hidden", 3));
+    kit.sync()?;
+    merge_but(&kit, &[first])?;
+    encode(&kit, &encoder, Duration::from_secs(60))?;
+    file_by_cluster(&kit)?;
+    kit.tree.put("fresh.md", &planted("third", 4));
+    kit.sync()?;
+    encode(&kit, &encoder, Duration::from_secs(60))?;
+    Ok(Yard { kit, encoder })
+}
+
+struct Cars {
+    best: Vec<String>,
+    hidden: usize,
+}
+
+fn cars(yard: &Yard, filter: Option<&str>, most: usize) -> Result<Cars, Box<dyn std::error::Error>> {
+    let deadline = Deadline::within(yard.kit.clock.as_ref(), Duration::from_secs(30));
+    let request = Request { filter: filter.map(str::to_owned), ..Request::one("automobile", 100_000) };
+    let learned = Learned { meaning: Offer::Ready(Arc::clone(&yard.encoder)), ranking: Offer::Off };
+    let answer = search(&yard.kit.pool, &yard.kit.scopes(), &request, deadline, &learned)?;
+    let hidden = answer.hits.iter().filter(|hit| hit.at == HIDDEN).count();
+    let mut best: Vec<String> = answer.hits.into_iter().take(most).map(|hit| hit.at).collect();
+    best.sort_unstable();
+    Ok(Cars { best, hidden })
+}
+
 #[test]
 fn a_passage_of_a_segment_stored_by_cluster_is_found_first_by_its_meaning() -> Tested {
     let kit = Kit::new()?;
-    let sections: Vec<String> = (0..FILLERS).map(section).collect();
+    let sections: Vec<String> = (0..400).map(|number| format!("# s{number}\n\nword{number}\n\n")).collect();
     kit.tree.put("big.md", &sections.concat());
     kit.tree.put("car.md", "# car\n\ncar\n");
     kit.sync()?;
@@ -57,9 +125,39 @@ fn a_passage_of_a_segment_stored_by_cluster_is_found_first_by_its_meaning() -> T
     let files = snapshot.parts().iter().flat_map(|part| part.vectors.iter());
     let shapes: Vec<(u32, bool)> =
         files.map(|file| (file.rows(), file.clustering() != Clustering::default())).collect();
-    assert_eq!(shapes, [(FILLERS.saturating_add(1), true)]);
+    assert_eq!(shapes, [(401, true)]);
     let answer = meant(&kit, "automobile", 2_000, Some(&encoder))?;
     let first = answer.hits.first().map(|hit| hit.at.as_str());
     assert_eq!((first, answer.partial.as_deref()), (Some("kit/car.md:1-3"), None));
+    Ok(())
+}
+
+#[test]
+fn clustered_segments_and_a_plain_one_answer_one_search_together() -> Tested {
+    let yard = yard()?;
+    let snapshot = yard.kit.collection.snapshot();
+    let files = snapshot.parts().iter().flat_map(|part| part.vectors.iter());
+    let shapes: Vec<(u32, bool)> =
+        files.map(|file| (file.rows(), file.clustering() != Clustering::default())).collect();
+    assert_eq!(shapes, [(1_679, true), (1_681, true), (2, false)]);
+    let found = cars(&yard, None, 4)?;
+    assert_eq!((found.best, found.hidden), (PLANTED.map(str::to_owned).to_vec(), 1));
+    Ok(())
+}
+
+#[test]
+fn a_filter_that_bars_rows_of_a_clustered_segment_keeps_them_out_of_the_probe() -> Tested {
+    let yard = yard()?;
+    let found = cars(&yard, Some("type != hidden"), 3)?;
+    let expected = ["kit/car.md:4-6", "kit/fresh.md:4-6", "kit/wheels.md:4-6"];
+    assert_eq!((found.best, found.hidden), (expected.map(str::to_owned).to_vec(), 0));
+    Ok(())
+}
+
+#[test]
+fn a_filter_that_few_rows_pass_scores_each_of_them_exactly() -> Tested {
+    let yard = yard()?;
+    let found = cars(&yard, Some("type = first"), 100)?;
+    assert_eq!((found.best, found.hidden), (vec!["kit/car.md:1-6".to_owned()], 0));
     Ok(())
 }

@@ -1,11 +1,10 @@
 use sift_core::num::thin;
 use sift_core::rows::RowSet;
-use sift_index::probe::nearest;
 use sift_index::scan::{Near, Sought};
 use sift_index::vectors::{alike, bits, code};
 use sift_testkit::seeded::Seeded;
 
-use crate::rig::{Rig, Tested};
+use crate::rig::{Rig, Tested, nearest};
 use crate::vectors::{open, unit, vectored};
 
 const PROBES: usize = 256;

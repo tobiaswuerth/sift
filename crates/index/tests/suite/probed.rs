@@ -1,6 +1,5 @@
 use sift_core::num::thin;
 use sift_core::rows::RowSet;
-use sift_index::probe::nearest;
 use sift_index::scan::{Near, Sought};
 use sift_index::vectors::{alike, code};
 use sift_store::cache::Cache;
@@ -8,7 +7,7 @@ use sift_store::files::Io;
 use sift_testkit::seeded::Seeded;
 
 use crate::clustered::{clustered, topical};
-use crate::rig::{Rig, Tested};
+use crate::rig::{Rig, Tested, nearest};
 use crate::vectors::unit;
 
 const CENTRE_READS: u64 = 2;

@@ -135,7 +135,24 @@ crate::merge::Target.vectors field u64
 crate::merge::join fn join (collection : & Collection , part : & Part , name : & str , span : Extent) -> Result < Imprint , Failure >
 crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target) -> Result < Merged , Failure >
 crate::probe mod
-crate::probe::nearest fn nearest (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , late : & mut dyn FnMut () -> bool ,) -> Result < Nearest , Failure >
+crate::probe::ENTRIES const u64
+crate::probe::Guess struct
+crate::probe::Guess.nearness field u32
+crate::probe::Guess.row field u32
+crate::probe::Guessed struct
+crate::probe::Guessed.found field Vec < Guess >
+crate::probe::Guessed.whole field bool
+crate::probe::Nearby struct
+crate::probe::Nearby.cluster field u32
+crate::probe::Nearby.rows field u32
+crate::probe::Nearby.score field i32
+crate::probe::PASSING const u64
+crate::probe::RESCORED const usize
+crate::probe::chosen fn chosen (rankings : & [& [Nearby]] , entries : u64) -> Vec < Vec < u32 > >
+crate::probe::guessed fn guessed (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , clusters : & [u32] , late : & mut dyn FnMut () -> bool ,) -> Result < Guessed , Failure >
+crate::probe::leading fn leading (guessed : & [& [Guess]] , most : usize) -> Vec < Vec < u32 > >
+crate::probe::ranked fn ranked (io : Io < '_ > , vectors : & Vectors , query : & [f32] , reach : u64) -> Result < Vec < Nearby > , Failure >
+crate::probe::reach fn reach (rows : u64 , passing : u64) -> u64
 crate::residue mod
 crate::residue::Aim struct
 crate::residue::Aim::along fn along (& self , signs : & [u8]) -> f32
@@ -184,8 +201,10 @@ crate::scan::Sought struct < 'a >
 crate::scan::Sought.barred field & 'a RowSet
 crate::scan::Sought.keep field usize
 crate::scan::Sought.query field & 'a [f32]
+crate::scan::admitted fn admitted (vectors : & Vectors , barred : & RowSet) -> Vec < u32 >
 crate::scan::covered fn covered (parts : & [std :: sync :: Arc < Vectors >]) -> u32
 crate::scan::probes fn probes (keep : usize) -> usize
+crate::scan::rescored fn rescored (io : Io < '_ > , vectors : & Vectors , query : & [f32] , locals : & [u32]) -> Result < Vec < Near > , Failure >
 crate::scan::scanned fn scanned (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , late : & mut dyn FnMut () -> bool ,) -> Result < Nearest , Failure >
 crate::segment mod
 crate::segment::Cut struct

@@ -7,7 +7,6 @@ use sift_core::num::far;
 use sift_core::passages::Policy;
 use sift_core::rows::RowSet;
 use sift_core::wire::{Reader, Writer};
-use sift_index::probe::nearest;
 use sift_index::scan::Sought;
 use sift_index::segment::built;
 use sift_index::texts::Texts;
@@ -19,7 +18,7 @@ use sift_testkit::kit::drafted;
 use sift_testkit::seeded::Seeded;
 
 use crate::clustered::clustered_in;
-use crate::rig::{LEX_TAGS, Rig, TEXT_TAGS, Tested, lex_path, text_path};
+use crate::rig::{LEX_TAGS, Rig, TEXT_TAGS, Tested, lex_path, nearest, text_path};
 use crate::vectors::{unit, vectored};
 
 const ROUNDS: u64 = 600;

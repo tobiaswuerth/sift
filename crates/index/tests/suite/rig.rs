@@ -9,9 +9,12 @@ use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
 use sift_index::lex::{LexWriter, Row, write_lex};
+use sift_index::probe::{RESCORED, chosen, guessed, leading, ranked, reach};
 use sift_index::rows::Rows;
+use sift_index::scan::{Nearest, Sought, rescored, scanned};
 use sift_index::segment::{Derived, built};
 use sift_index::texts::Texts;
+use sift_index::vectors::Vectors;
 use sift_index::words::Words;
 use sift_store::cache::Cache;
 use sift_store::container::{Container, Imprint, Packed, Tagged, packed};
@@ -119,4 +122,25 @@ pub(crate) fn segment(collection: &Collection, texts: &[&str]) -> Result<Segment
 
 pub(crate) fn raw(bytes: &[u8]) -> Packed {
     Packed { bytes: bytes.to_vec(), imprint: Imprint::default() }
+}
+
+pub(crate) fn nearest(
+    io: Io<'_>,
+    vectors: &Vectors,
+    sought: &Sought<'_>,
+    late: &mut dyn FnMut() -> bool,
+) -> Result<Nearest, Failure> {
+    if vectors.clustering().clusters == 0 {
+        return scanned(io, vectors, sought, late);
+    }
+    let passing = vectors.rows().saturating_sub(sought.barred.count());
+    let entries = reach(u64::from(vectors.rows()), u64::from(passing));
+    let ranking = ranked(io, vectors, sought.query, entries)?;
+    let clusters = chosen(&[&ranking], entries).pop().unwrap_or_default();
+    let wide = Sought { keep: RESCORED, ..*sought };
+    let guessed = guessed(io, vectors, &wide, &clusters, late)?;
+    let rows = leading(&[&guessed.found], RESCORED).pop().unwrap_or_default();
+    let mut found = rescored(io, vectors, sought.query, &rows)?;
+    found.truncate(sought.keep);
+    Ok(Nearest { found, whole: guessed.whole })
 }
