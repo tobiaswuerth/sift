@@ -21,6 +21,7 @@ use crate::jobs::Jobs;
 use crate::reply::Reply;
 use crate::setup::Setup;
 use crate::starter::Starter;
+use crate::veil::told;
 
 const REOPEN_AFTER: Duration = Duration::from_secs(30);
 const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
@@ -160,6 +161,10 @@ pub fn call_with(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply,
     if !matches!(reach, Granted::Everything) && matches!(call, Call::Status | Call::Stop) {
         return Err(Fault::Refused(format!("{ONLY_AGENT}{}", call.name())));
     }
+    told(reach, answered(engine, call, reach))
+}
+
+fn answered(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Fault> {
     match call {
         Call::Search(searched) => engine.handling()?.search(searched, reach).map(Reply::Answer),
         Call::Read(reading) => engine.handling()?.read(reading, reach).map(Reply::Documents),

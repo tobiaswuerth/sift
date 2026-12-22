@@ -188,7 +188,8 @@ fn a_remote_that_holds_no_such_collection_is_unreachable_or_confused_is_listed_w
     for (far, why) in cases {
         let (_rig, engine) = teamed(far)?;
         let team = listed(&engine)?.into_iter().find(|each| each.name == "team").ok_or("the remote")?;
-        assert_eq!(team.source, format!("shared at 127.0.0.1:9: {why}"));
+        assert_eq!(team.source, "shared at 127.0.0.1:9");
+        assert_eq!(team.fault.as_deref(), Some(why));
         assert_eq!(team.documents, 0);
     }
     Ok(())

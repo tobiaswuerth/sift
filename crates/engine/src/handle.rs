@@ -24,6 +24,7 @@ use crate::jobs::{Jobs, Order};
 use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Status, Synced};
 use crate::setup::{Scoped, Setup};
 use crate::tokens;
+use crate::veil::said;
 
 const FAR_SLACK: Duration = Duration::from_secs(2);
 const TRANSIT: Duration = Duration::from_millis(50);
@@ -72,9 +73,10 @@ impl Handling<'_> {
         if let Some(local) = local {
             answers.push(local?);
         }
-        answers.extend(distant.iter().zip(called).map(|(distant, called)| distant.answered(called)));
+        answers.extend(distant.iter().zip(called).map(|(distant, called)| distant.answered(called, reach)));
         let mut merged = merged(answers, searched.size, if searched.compact { Form::Bare } else { Form::Whole });
-        let broken_notes = broken.iter().map(|broken| format!("{} was left out: {}", broken.name, broken.fault));
+        let broken_notes =
+            broken.iter().map(|broken| format!("{} was left out: {}", broken.name, said(reach, &broken.fault)));
         let empty_notes = scopes
             .iter()
             .filter(|scope| scope.collection.snapshot().manifest().number == 0)
@@ -104,7 +106,7 @@ impl Handling<'_> {
                     budget = budget.saturating_sub(lines.at.len().saturating_add(lines.text.len()));
                     documents.read.push(lines);
                 }
-                Err(fault) => documents.failed.push(Missed { pointer: pointer.clone(), reason: fault.to_string() }),
+                Err(fault) => documents.failed.push(Missed { pointer: pointer.clone(), reason: said(reach, &fault) }),
             }
         }
         Ok(documents)
