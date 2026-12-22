@@ -6,11 +6,12 @@ use rustls::crypto::aws_lc_rs::default_provider;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::version::TLS13;
-use rustls::{AlertDescription, ClientConfig, RootCertStore};
+use rustls::{AlertDescription, CertificateError, ClientConfig, RootCertStore};
 
-use crate::mistrust::{Mistrust, NO_AUTHORITY};
+use crate::mistrust::{Blemish, Mistrust, NO_AUTHORITY};
 
 const NO_ROOT: &str = "the store is empty";
+const AUTHORITY_SHOWN: &str = "CaUsedAsEndEntity";
 
 #[derive(Clone, Debug)]
 pub struct Trusted {
@@ -59,10 +60,21 @@ pub fn named(address: &str) -> Result<ServerName<'static>, Mistrust> {
     ServerName::try_from(host.to_owned()).map_err(|_unnamed| Mistrust::Unnamed(address.to_owned()))
 }
 
+fn unvouched(why: &CertificateError) -> Mistrust {
+    if matches!(why, CertificateError::Expired | CertificateError::ExpiredContext { .. }) {
+        return Mistrust::Blemished(Blemish::Expired);
+    }
+    if matches!(why, CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. }) {
+        return Mistrust::Blemished(Blemish::Misnamed);
+    }
+    let cause = format!("{why:?}");
+    if cause.contains(AUTHORITY_SHOWN) { Mistrust::Blemished(Blemish::Authority) } else { Mistrust::Unvouched(cause) }
+}
+
 #[must_use]
 pub fn mistrusted(error: &rustls::Error) -> Mistrust {
     if let rustls::Error::InvalidCertificate(why) = error {
-        return Mistrust::Unvouched(format!("{why:?}"));
+        return unvouched(why);
     }
     if matches!(error, rustls::Error::InvalidMessage(_)) {
         return Mistrust::Plain;
@@ -79,7 +91,7 @@ pub fn broken(error: &io::Error) -> Mistrust {
     let inner = error.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>());
     match inner {
         Some(refused) => mistrusted(refused),
-        None if error.kind() == io::ErrorKind::UnexpectedEof => Mistrust::Plain,
+        None if error.kind() == io::ErrorKind::UnexpectedEof => Mistrust::Closed,
         None => Mistrust::Broken(error.to_string()),
     }
 }

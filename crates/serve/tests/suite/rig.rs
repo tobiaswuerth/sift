@@ -90,12 +90,18 @@ impl Rig {
     }
 
     pub(crate) fn engine(&self) -> Result<Arc<Engine>, Fault> {
-        self.engine_with(Arc::new(HttpFar))
+        self.engine_with(Arc::new(HttpFar::new(&self.home)))
     }
 
     pub(crate) fn engine_with(&self, far: Arc<dyn Far>) -> Result<Arc<Engine>, Fault> {
         Engine::open(self.home.clone(), options(), far).map(Arc::new)
     }
+}
+
+pub(crate) fn far() -> HttpFar {
+    let clock: Arc<dyn Clock> = Arc::new(Still::default());
+    let files = Arc::new(Memory::from(Arc::clone(&clock)));
+    HttpFar::new(&Home::new(Path::new("a-home-no-test-opens"), files, clock))
 }
 
 pub(crate) fn folders(pairs: &[(&str, &Path)]) -> Config {
@@ -139,11 +145,20 @@ impl Hosted {
     }
 
     pub(crate) fn over(change: impl FnOnce(&mut Config)) -> Result<Self, Box<dyn Error>> {
-        Self::faring(Arc::new(HttpFar), change)
+        let rig = Rig::new()?;
+        let far = Arc::new(HttpFar::new(&rig.home));
+        Self::settled(rig, far, change)
     }
 
     pub(crate) fn faring(far: Arc<dyn Far>, change: impl FnOnce(&mut Config)) -> Result<Self, Box<dyn Error>> {
-        let rig = Rig::new()?;
+        Self::settled(Rig::new()?, far, change)
+    }
+
+    pub(crate) fn settled(
+        rig: Rig,
+        far: Arc<dyn Far>,
+        change: impl FnOnce(&mut Config),
+    ) -> Result<Self, Box<dyn Error>> {
         let mut config = rig.notes()?;
         change(&mut config);
         Self::opened(rig, &config, far)
@@ -152,7 +167,8 @@ impl Hosted {
     pub(crate) fn filed(files: &[(&str, &str)]) -> Result<Self, Box<dyn Error>> {
         let rig = Rig::new()?;
         let docs = rig.folder("docs", files)?;
-        Self::opened(rig, &folders(&[("docs", &docs)]), Arc::new(HttpFar))
+        let far = Arc::new(HttpFar::new(&rig.home));
+        Self::opened(rig, &folders(&[("docs", &docs)]), far)
     }
 
     fn opened(rig: Rig, config: &Config, far: Arc<dyn Far>) -> Result<Self, Box<dyn Error>> {
@@ -204,7 +220,7 @@ impl Engines {
     pub(crate) fn starter(self: &Arc<Self>) -> EngineStart {
         let engines = Arc::clone(self);
         Arc::new(move |home: &Home| {
-            let engine = Arc::new(Engine::open(home.clone(), options(), Arc::new(HttpFar))?);
+            let engine = Arc::new(Engine::open(home.clone(), options(), Arc::new(HttpFar::new(home)))?);
             let host = Host::open(&engine)?;
             locked(&engines.kept).push((engine, host));
             Ok(())

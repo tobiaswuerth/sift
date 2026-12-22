@@ -1,5 +1,5 @@
 use std::io;
-use std::net::{SocketAddr, TcpListener};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,18 +14,20 @@ use sift_engine::secret::fresh;
 use sift_engine::tokens;
 
 use crate::arrivals::Opening;
-use crate::http::door::{ACCEPT_PAUSE, Listening, tcp_opening};
+use crate::http::door::{ACCEPT_PAUSE, Listening, Reception, tcp_opening};
 use crate::http::exchange::{
     Answered, Handler, HttpStatus, Inbound, MISSING_TOKEN, UNCHECKED_TOKEN, Verifier, refused,
 };
+use crate::identity::Renewal;
 use crate::wire::{replies, requests};
 
-const LOOPBACK: &str = "127.0.0.1:0";
+const LOOPBACK: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
 
 pub struct Host {
     home: Home,
     door: Door,
     network: Option<SocketAddr>,
+    renewal: Option<Renewal>,
     listening: Listening,
 }
 
@@ -38,8 +40,8 @@ fn unopened(address: &str, error: &io::Error) -> io::Error {
     io::Error::new(error.kind(), format!("{address} cannot be opened: {error}"))
 }
 
-fn bound(address: &str) -> io::Result<Bound> {
-    let opened = TcpListener::bind(address).and_then(|listener| {
+fn bound(address: &str, places: &[SocketAddr]) -> io::Result<Bound> {
+    let opened = TcpListener::bind(places).and_then(|listener| {
         let place = listener.local_addr()?;
         Ok(Bound { listener, place })
     });
@@ -48,10 +50,25 @@ fn bound(address: &str) -> io::Result<Bound> {
 
 struct NetworkDoor {
     address: String,
+    renewal: Option<Renewal>,
 }
 
-fn network_door(config: &Config) -> Option<NetworkDoor> {
-    config.listen.as_ref().map(|address| NetworkDoor { address: address.clone() })
+#[derive(Default)]
+struct Outward {
+    place: Option<SocketAddr>,
+    renewal: Option<Renewal>,
+}
+
+fn network_door(home: &Home, config: &Config) -> Result<Option<NetworkDoor>, Fault> {
+    let Some(address) = &config.listen else { return Ok(None) };
+    Ok(Some(NetworkDoor { address: address.clone(), renewal: Renewal::begin(home, config)? }))
+}
+
+fn plain(address: &str) -> Fault {
+    Fault::Refused(format!(
+        "`door.listen` is `{address}`, an address other machines reach, and a door on a network speaks TLS: give it \
+         a certificate and its key with `sift door {address} --certificate FILE --key FILE`, or listen on 127.0.0.1"
+    ))
 }
 
 fn loopback_guard(token: String) -> Verifier {
@@ -81,24 +98,47 @@ pub struct Given {
 
 impl Given {
     pub fn loopback() -> io::Result<Self> {
-        let local = bound(LOOPBACK)?;
+        let local = bound(&LOOPBACK.to_string(), &[LOOPBACK])?;
         Ok(Self { opening: tcp_opening(local.listener), place: local.place, pause: ACCEPT_PAUSE })
     }
 }
 
-fn hosted(engine: &Arc<Engine>, token: String, given: Given, network: Option<&NetworkDoor>) -> io::Result<Host> {
-    let clock = Arc::clone(&engine.home().clock);
-    let mut listening = Listening::begin(clock, given.pause)?;
-    let handler = handler(engine);
-    listening.serve(given.opening, Arc::clone(&handler), loopback_guard(token.clone()))?;
-    let mut opened = None;
-    if let Some(network) = network {
-        let door = bound(&network.address)?;
-        opened = Some(door.place);
-        listening.serve(tcp_opening(door.listener), handler, named_guard(engine))?;
+impl NetworkDoor {
+    fn places(&self) -> io::Result<Vec<SocketAddr>> {
+        let reached = self.address.to_socket_addrs().map(Iterator::collect);
+        reached.map_err(|error| unopened(&self.address, &error))
     }
+
+    fn secured_at(&self, places: &[SocketAddr]) -> Result<(), Fault> {
+        let outward = places.iter().any(|place| !place.ip().is_loopback());
+        if outward && self.renewal.is_none() { Err(plain(&self.address)) } else { Ok(()) }
+    }
+}
+
+pub fn check(home: &Home, config: &Config) -> Result<(), Fault> {
+    let Some(network) = network_door(home, config)? else { return Ok(()) };
+    network.places().map_or(Ok(()), |places| network.secured_at(&places))
+}
+
+fn networked(listening: &mut Listening, reception: Reception, network: NetworkDoor) -> Result<Outward, Fault> {
+    let places = network.places().map_err(Fault::failed)?;
+    network.secured_at(&places)?;
+    let door = bound(&network.address, &places).map_err(Fault::failed)?;
+    let presented = network.renewal.as_ref().map(Renewal::presented);
+    listening.serve(tcp_opening(door.listener), Reception { presented, ..reception }).map_err(Fault::failed)?;
+    Ok(Outward { place: Some(door.place), renewal: network.renewal })
+}
+
+fn hosted(engine: &Arc<Engine>, token: String, given: Given, network: Option<NetworkDoor>) -> Result<Host, Fault> {
+    let clock = Arc::clone(&engine.home().clock);
+    let mut listening = Listening::begin(clock, given.pause).map_err(Fault::failed)?;
+    let handler = handler(engine);
+    let local = Reception { handler: Arc::clone(&handler), guard: loopback_guard(token.clone()), presented: None };
+    listening.serve(given.opening, local).map_err(Fault::failed)?;
+    let named = Reception { handler, guard: named_guard(engine), presented: None };
+    let opened = network.map(|network| networked(&mut listening, named, network)).transpose()?.unwrap_or_default();
     let door = Door { address: given.place.to_string(), token: Secret::new(token) };
-    Ok(Host { home: engine.home().clone(), door, network: opened, listening })
+    Ok(Host { home: engine.home().clone(), door, network: opened.place, renewal: opened.renewal, listening })
 }
 
 impl Host {
@@ -108,8 +148,8 @@ impl Host {
 
     pub fn open_given(engine: &Arc<Engine>, given: Given) -> Result<Self, Fault> {
         let token = fresh()?;
-        let network = network_door(&engine.config()?);
-        let host = hosted(engine, token, given, network.as_ref()).map_err(Fault::failed)?;
+        let network = network_door(engine.home(), &engine.config()?)?;
+        let host = hosted(engine, token, given, network)?;
         door::announce(&host.home, &host.door)?;
         Ok(host)
     }
@@ -117,6 +157,10 @@ impl Host {
     #[must_use]
     pub const fn network(&self) -> Option<SocketAddr> {
         self.network
+    }
+
+    pub const fn renewal(&mut self) -> Option<Renewal> {
+        self.renewal.take()
     }
 
     pub fn serve_until(&mut self, ended: &mut dyn FnMut(Doors) -> bool) -> Result<(), Fault> {

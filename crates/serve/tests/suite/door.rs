@@ -304,8 +304,12 @@ impl Far for Panicking {
 #[test]
 fn a_call_that_panics_is_answered_500_and_the_door_goes_on() -> Tested {
     let hosted = Hosted::faring(Arc::new(Panicking), |config| {
-        let remote =
-            Remote { address: "127.0.0.1:1".to_owned(), token: Secret::new("t"), collection: "docs".to_owned() };
+        let remote = Remote {
+            address: "127.0.0.1:1".to_owned(),
+            token: Secret::new("t"),
+            collection: "docs".to_owned(),
+            certificate: None,
+        };
         config.collections.insert("far".to_owned(), Origin::Remote(remote));
     })?;
     let (status, said) = hosted.value("/v1/read", "{\"pointers\": \"far/a.md\"}")?;

@@ -23,7 +23,8 @@ use sift_model::package::{Package, Trust};
 use sift_sched::pool::cores;
 use sift_serve::client::Caller;
 use sift_serve::far::HttpFar;
-use sift_serve::host::{Doors, Host};
+use sift_serve::host::{Doors, Host, check};
+use sift_serve::identity::Renewal;
 use sift_serve::wire::printed::{Notice, shown};
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
@@ -103,7 +104,10 @@ fn change_with(home: &Home, change: Change, offering: &mut Offering<'_>) -> Resu
             changes::change(home, |config| Ok(ranked(config, fitting, worker)))?
         }
         Change::Add(adding) => changes::change(home, |config| add(home, config, adding))?,
-        Change::Door { listen, off } => changes::change(home, |config| open(config, listen.filter(|_| !off)))?,
+        Change::Door { listen, certificate, key, off } => {
+            let doorway = Doorway { listen: listen.filter(|_| !off), certificate, key };
+            changes::change(home, |config| open(home, config, doorway))?
+        }
     };
     Ok(Outcome::whole(text))
 }
@@ -142,7 +146,7 @@ fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault
         )));
     }
     let origin = match (adding.folder, adding.remote, adding.token) {
-        (Some(folder), None, None) if adding.collection.is_none() => {
+        (Some(folder), None, None) if adding.collection.is_none() && adding.certificate.is_none() => {
             let folder = absolute(folder).map_err(Fault::refused)?;
             Folder::present(&folder)?;
             Folder::apart(&folder, &home.folder)?;
@@ -152,7 +156,10 @@ fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault
             address(&remote)?;
             let collection = adding.collection.unwrap_or_else(|| name.clone());
             check_name(&collection)?;
-            Origin::Remote(Remote { address: remote, token: Secret::new(token), collection })
+            let certificate = adding.certificate.map(absolute).transpose().map_err(Fault::refused)?;
+            let remote = Remote { address: remote, token: Secret::new(token), collection, certificate };
+            HttpFar::new(home).trusted(&remote)?;
+            Origin::Remote(remote)
         }
         _ => return Err(Fault::Refused("give a FOLDER, or --remote HOST:PORT with --token TOKEN".to_owned())),
     };
@@ -303,16 +310,24 @@ fn address(given: &str) -> Result<(), Fault> {
     port.parse::<u16>().map(drop).map_err(|error| unreadable(&format!(" ({error})")))
 }
 
-fn open(config: &mut Config, listen: Option<String>) -> Result<String, Fault> {
-    match listen {
-        None => config.listen = None,
-        Some(listen) => {
-            address(&listen)?;
-            config.listen = Some(listen);
-        }
+struct Doorway {
+    listen: Option<String>,
+    certificate: Option<PathBuf>,
+    key: Option<PathBuf>,
+}
+
+fn open(home: &Home, config: &mut Config, doorway: Doorway) -> Result<String, Fault> {
+    if let Some(listen) = &doorway.listen {
+        address(listen)?;
     }
+    config.listen = doorway.listen;
+    config.certificate = doorway.certificate.map(absolute).transpose().map_err(Fault::refused)?;
+    config.key = doorway.key.map(absolute).transpose().map_err(Fault::refused)?;
+    check(home, config)?;
     let next = config.listen.is_some().then_some("restart `sift serve` to open it");
-    Ok(Notice::new().with("listen", config.listen.as_deref()).with("next", next).shown())
+    let speaks = config.listen.as_ref().map(|_| if config.certificate.is_some() { "TLS" } else { "plain HTTP" });
+    let notice = Notice::new().with("listen", config.listen.as_deref()).with("speaks", speaks);
+    Ok(notice.with("next", next).shown())
 }
 
 #[must_use]
@@ -331,8 +346,23 @@ fn ended(engine: &Engine, idle: Option<Duration>, doors: Doors) -> bool {
     engine.halt().asked(wait) || engine.idle() >= idle.unwrap_or(Duration::MAX)
 }
 
+struct Upkeep {
+    renewal: Option<Renewal>,
+    told: Option<Fault>,
+}
+
+impl Upkeep {
+    fn renew(&mut self) {
+        let fault = self.renewal.as_ref().and_then(|renewal| renewal.renew().err());
+        if let Some(fault) = fault.as_ref().filter(|fault| self.told.as_ref() != Some(*fault)) {
+            say(&format!("{fault}; the network door goes on showing the certificate it read before"));
+        }
+        self.told = fault;
+    }
+}
+
 pub(crate) fn serve(home: &Home, idle: Option<Duration>, deadline: Duration) -> Result<Outcome, Box<dyn Error>> {
-    let far = Arc::new(HttpFar);
+    let far = Arc::new(HttpFar::new(home));
     if let Some(fault) = &standing(home)?.fault {
         say(fault);
     }
@@ -341,7 +371,11 @@ pub(crate) fn serve(home: &Home, idle: Option<Duration>, deadline: Duration) -> 
     let network = host.network().map_or_else(|| "closed".to_owned(), |address| address.to_string());
     let folder = home.folder.display();
     say(&format!("serving {folder}; network door {network}; stop with `sift stop`"));
-    host.serve_until(&mut |doors| ended(&engine, idle, doors))?;
+    let mut upkeep = Upkeep { renewal: host.renewal(), told: None };
+    host.serve_until(&mut |doors| {
+        upkeep.renew();
+        ended(&engine, idle, doors)
+    })?;
     host.close()?;
     engine.close()?;
     Ok(Outcome::whole(Notice::new().with("stopped", Some(&folder.to_string())).shown()))

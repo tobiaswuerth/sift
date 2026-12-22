@@ -70,6 +70,7 @@ fn a_folder_origin_names_its_folder_and_a_remote_origin_none() {
         address: "127.0.0.1:1".to_owned(),
         token: Secret::new("t"),
         collection: "shared".to_owned(),
+        certificate: None,
     });
     assert_eq!(folder.folder(), Some(Path::new("notes-folder")));
     assert_eq!(remote.folder(), None);
@@ -78,8 +79,12 @@ fn a_folder_origin_names_its_folder_and_a_remote_origin_none() {
 #[test]
 fn no_printed_form_of_a_configuration_holds_a_token() -> Tested {
     let secret = "a-secret-token-text";
-    let remote =
-        Remote { address: "127.0.0.1:9".to_owned(), token: Secret::new(secret), collection: "shared".to_owned() };
+    let remote = Remote {
+        address: "127.0.0.1:9".to_owned(),
+        token: Secret::new(secret),
+        collection: "shared".to_owned(),
+        certificate: None,
+    };
     let worker = WorkerAt::parse(&format!("{secret}@127.0.0.1:4000"))?;
     let door = Door { address: "127.0.0.1:7000".to_owned(), token: Secret::new(secret) };
     let mut config = Config { worker: Some(worker.clone()), ranker_worker: Some(worker.clone()), ..Config::default() };

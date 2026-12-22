@@ -99,8 +99,8 @@ fn a_collection_that_mixes_or_lacks_what_it_holds_is_refused() -> Tested {
         (b"[collections.a]\n", "`collections.a` lacks `remote`: give folder, or remote and token"),
         (
             b"[collections.a]\ncolour = \"x\"\n",
-            "`collections.a.colour` is no setting: a collection holds folder and dimensions, or remote, token and \
-             collection",
+            "`collections.a.colour` is no setting: a collection holds folder and dimensions, or remote, token, \
+             collection and certificate",
         ),
         (
             b"[collections.a]\nfolder = \"x\"\ndimensions = \"many\"\n",

@@ -2,7 +2,12 @@ use std::sync::Arc;
 
 use hyper::StatusCode;
 use sift_engine::access::Granted;
+use std::net::IpAddr;
+
 use sift_engine::fault::Fault;
+use sift_tls::trust::Trusted;
+
+use crate::http::secured::Roots;
 
 pub(crate) const JSON: &str = "application/json";
 pub(crate) const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: Bearer TOKEN";
@@ -69,11 +74,21 @@ impl From<Posted> for Fault {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Assurance<'a> {
+    Plain,
+    Named(&'a Trusted),
+    Platform { roots: &'a Roots, near: Nearness },
+}
+
+pub type Nearness = fn(&IpAddr) -> bool;
+
 pub(crate) struct Post<'a> {
     pub(crate) address: &'a str,
     pub(crate) path: &'a str,
     pub(crate) token: &'a str,
     pub(crate) body: &'a [u8],
+    pub(crate) trust: Assurance<'a>,
 }
 
 pub(crate) fn refused(status: HttpStatus, reason: &str) -> Answered {
