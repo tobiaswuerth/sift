@@ -329,6 +329,7 @@ impl Rounds<'_> {
 fn apply(job: &mut SyncJob, report: &Report) {
     count(&mut job.synced, report);
     job.synced.encoded = report.encoded;
+    job.synced.restarts = report.restarts;
     job.stages.clone_from(&report.stages);
     if let Some(why) = &report.meaning {
         job.synced.fault = Some(format!("meaning: {why}"));

@@ -13,7 +13,8 @@ use sift_sched::chain::{By, Chain, Emit, Lease, Spec, Unit};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::pass::{Pass, Stopped, Stored, finished};
+use crate::pass::{Pass, Stopped, Stored, count_restart, finished};
+use crate::promise::Lent;
 use crate::work::{Chunk, Work};
 
 const AIM: Duration = Duration::from_millis(200);
@@ -26,6 +27,10 @@ const ENCODE: usize = MEANING_STAGES.len().saturating_sub(1);
 const LEASE_PATIENCE: Duration = Duration::from_millis(20);
 const BATCH_CAP: Duration = Duration::from_millis(25);
 const FLIGHT_LOOK: Duration = Duration::from_millis(20);
+const RENEWAL_LOOK: Duration = Duration::from_millis(20);
+pub const BATCH_TRIES: u32 = 3;
+const UNRENEWED: &str = "the model failed and was not started anew";
+const ANOTHER: &str = "what came in its place is broken too, or another model";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Budget {
@@ -150,10 +155,16 @@ fn cut(run: &Pass, work: &Chunk, emit: &mut Emit<Work>) {
 }
 
 struct InFlight {
-    lease: Lease<Work>,
+    batch: Batch,
+    sent_to: Arc<dyn Encoder>,
     pending: Encoding,
     area: u64,
     started: Moment,
+}
+
+struct Batch {
+    lease: Lease<Work>,
+    tries: u32,
 }
 
 struct Pace {
@@ -161,17 +172,22 @@ struct Pace {
     freed: Moment,
 }
 
+struct Flights<'a> {
+    run: &'a Pass,
+    chain: &'a Arc<Chain<Work>>,
+    encoder: Arc<dyn Encoder>,
+    flight: VecDeque<InFlight>,
+    again: VecDeque<Batch>,
+    pace: Pace,
+}
+
 pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
     let wrapped = std::panic::AssertUnwindSafe(|| {
         let Some(encoder) = awaited(run) else { return };
-        let mut pace = Pace { budget: Budget::fresh(), freed: Moment::default() };
-        let mut flight = VecDeque::new();
+        let pace = Pace { budget: Budget::fresh(), freed: Moment::default() };
+        let mut flights = Flights { run, chain, encoder, flight: VecDeque::new(), again: VecDeque::new(), pace };
         while !run.stopped() {
-            stock(&Driven { run, chain, encoder: &encoder }, &mut flight, pace.budget);
-            let Some(one) = flight.pop_front_if(|one| one.pending.arrived(FLIGHT_LOOK)) else { continue };
-            if let Err(fault) = finish(run, &mut pace, one) {
-                run.fail(Stopped::Model(fault));
-            }
+            flights.turn();
         }
     });
     if let Err(payload) = std::panic::catch_unwind(wrapped) {
@@ -207,67 +223,110 @@ fn drain(run: &Pass, chain: &Arc<Chain<Work>>) {
     }
 }
 
-struct Driven<'a> {
-    run: &'a Pass,
-    chain: &'a Arc<Chain<Work>>,
-    encoder: &'a Arc<dyn Encoder>,
-}
+impl Flights<'_> {
+    fn turn(&mut self) {
+        if self.encoder.broken().is_some() && !self.renewed() {
+            return;
+        }
+        self.stock();
+        let Some(one) = self.flight.pop_front_if(|one| one.pending.arrived(FLIGHT_LOOK)) else { return };
+        self.settle(one);
+    }
 
-fn stock(driven: &Driven<'_>, flight: &mut VecDeque<InFlight>, budget: Budget) {
-    let run = driven.run;
-    while flight.len() < MOST_BATCHES && !run.stopped() {
-        let Some(given) = leased(driven, budget) else { return };
-        match begin(driven, given) {
-            Ok(one) => flight.push_back(one),
-            Err(fault) => {
-                run.fail(Stopped::Model(fault));
-                return;
+    fn renewed(&mut self) -> bool {
+        let before = self.encoder.model().weights;
+        while !self.run.stopped() {
+            match self.run.loan.asked(RENEWAL_LOOK) {
+                Lent::Loading => {}
+                Lent::Failed(why) => self.run.fail(Stopped::Unready(format!("{UNRENEWED}: {why}"))),
+                Lent::Ready(fresh) if fresh.broken().is_some() || fresh.model().weights != before => {
+                    self.run.fail(Stopped::Unready(format!("{UNRENEWED}: {ANOTHER}")));
+                }
+                Lent::Ready(fresh) => {
+                    count_restart(self.run);
+                    self.encoder = fresh;
+                    return true;
+                }
             }
+        }
+        false
+    }
+
+    fn stock(&mut self) {
+        while self.flight.len() < MOST_BATCHES && !self.run.stopped() {
+            let Some(batch) = self.again.pop_front().or_else(|| self.leased()) else { return };
+            match self.begun(batch) {
+                Ok(one) => self.flight.push_back(one),
+                Err(unsent) => return self.retry(unsent),
+            }
+        }
+    }
+
+    fn leased(&self) -> Option<Batch> {
+        let model = self.encoder.model();
+        let (timing, most_rows, budget) = (&model.timing, at(model.most_rows), self.pace.budget);
+        let fits = |taken: &[Unit<Work>], next: &Unit<Work>| {
+            let rows = taken.len().saturating_add(1);
+            if rows > most_rows {
+                return false;
+            }
+            let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
+            if timing.shapes.is_empty() { budget.admits(rows, longest) } else { within_cap(timing, rows, longest) }
+        };
+        let lease = self.chain.lease(self.run.first.saturating_add(ENCODE), LEASE_PATIENCE, &fits)?;
+        Some(Batch { lease, tries: 0 })
+    }
+
+    fn begun(&self, batch: Batch) -> Result<InFlight, Unsent> {
+        let started = self.run.collection.clock().now();
+        let units = batch.lease.units();
+        let area = wide(units.len()).saturating_mul(units.iter().map(|unit| unit.weight).max().unwrap_or(1));
+        let mut rows = Vec::new();
+        for unit in units {
+            let Work::Chunk(chunk) = &unit.item else { continue };
+            rows.push(chunk.ids.clone());
+        }
+        match encoding(self.encoder.as_ref(), rows, Urgency::Bulk) {
+            Ok(pending) => Ok(InFlight { batch, sent_to: Arc::clone(&self.encoder), pending, area, started }),
+            Err(fault) => Err(Unsent { batch, fault, gone: self.encoder.broken().is_some() }),
+        }
+    }
+
+    fn settle(&mut self, one: InFlight) {
+        let InFlight { batch, sent_to, pending, area, started } = one;
+        let vectors = match pending.finish() {
+            Ok(vectors) => vectors,
+            Err(fault) => return self.retry(Unsent { batch, fault, gone: sent_to.broken().is_some() }),
+        };
+        deposit(self.run, batch.lease.units(), &vectors);
+        batch.lease.finish(Vec::new());
+        let now = self.run.collection.clock().now();
+        self.pace = Pace { budget: Budget::tuned(area, now.since(started.max(self.pace.freed))), freed: now };
+    }
+
+    fn retry(&mut self, unsent: Unsent) {
+        let Unsent { batch, fault, gone } = unsent;
+        let tries = batch.tries.saturating_add(1);
+        if !gone {
+            self.run.fail(Stopped::Model(fault));
+        } else if tries >= BATCH_TRIES {
+            self.run.fail(Stopped::Tried { fault, tries });
+        } else {
+            self.again.push_back(Batch { lease: batch.lease, tries });
         }
     }
 }
 
-fn leased(driven: &Driven<'_>, budget: Budget) -> Option<Lease<Work>> {
-    let (run, chain, model) = (driven.run, driven.chain, driven.encoder.model());
-    let (timing, most_rows) = (&model.timing, at(model.most_rows));
-    let fits = |taken: &[Unit<Work>], next: &Unit<Work>| {
-        let rows = taken.len().saturating_add(1);
-        if rows > most_rows {
-            return false;
-        }
-        let longest = taken.iter().map(|unit| unit.weight).max().unwrap_or(0).max(next.weight);
-        if timing.shapes.is_empty() { budget.admits(rows, longest) } else { within_cap(timing, rows, longest) }
-    };
-    chain.lease(run.first.saturating_add(ENCODE), LEASE_PATIENCE, &fits)
+struct Unsent {
+    batch: Batch,
+    fault: WorkerFault,
+    gone: bool,
 }
 
 fn within_cap(timing: &Timing, rows: usize, tokens: u64) -> bool {
     let rows = u32::try_from(rows).unwrap_or(u32::MAX);
     let tokens = u32::try_from(tokens).unwrap_or(u32::MAX);
     timing.estimate(rows, tokens).is_some_and(|spent| spent <= BATCH_CAP)
-}
-
-fn begin(driven: &Driven<'_>, lease: Lease<Work>) -> Result<InFlight, WorkerFault> {
-    let started = driven.run.collection.clock().now();
-    let area =
-        wide(lease.units().len()).saturating_mul(lease.units().iter().map(|unit| unit.weight).max().unwrap_or(1));
-    let mut rows = Vec::new();
-    for unit in lease.units() {
-        let Work::Chunk(chunk) = &unit.item else { continue };
-        rows.push(chunk.ids.clone());
-    }
-    let pending = encoding(driven.encoder.as_ref(), rows, Urgency::Bulk)?;
-    Ok(InFlight { lease, pending, area, started })
-}
-
-fn finish(run: &Pass, pace: &mut Pace, one: InFlight) -> Result<(), WorkerFault> {
-    let InFlight { lease, pending, area, started } = one;
-    let vectors = pending.finish()?;
-    deposit(run, lease.units(), &vectors);
-    lease.finish(Vec::new());
-    let now = run.collection.clock().now();
-    *pace = Pace { budget: Budget::tuned(area, now.since(started.max(pace.freed))), freed: now };
-    Ok(())
 }
 
 fn deposit(run: &Pass, units: &[Unit<Work>], vectors: &[Vec<f32>]) {

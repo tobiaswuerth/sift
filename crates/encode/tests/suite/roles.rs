@@ -9,7 +9,7 @@ use sift_testkit::ranker::FakeRanker;
 use sift_testkit::tiny::id;
 use sift_testkit::worker::Serving;
 
-use crate::{PATIENCE, TOKEN, Tested, finished, greeting_then, opened, ready, said};
+use crate::{PATIENCE, TOKEN, Tested, finished, greeting_then, joined, opened, ready, said};
 
 fn model(width: u32) -> Model {
     Model {
@@ -200,11 +200,10 @@ fn a_worker_pairs_and_ranks_through_a_ranking_worker() -> Tested {
 }
 
 #[test]
-fn a_rank_answered_with_a_failure_another_kind_or_a_wrong_count_is_an_error() -> Tested {
+fn a_rank_answered_with_another_kind_or_a_wrong_count_is_an_error() -> Tested {
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), |mut talk| {
-        let wrong: [fn(u64) -> Message; 3] = [
-            |id| Message::Failed { id, reason: "out of memory".to_owned() },
+        let wrong: [fn(u64) -> Message; 2] = [
             |id| Message::Vectors { id, width: 3, values: vec![1.0; 3] },
             |id| Message::Scores { id, values: vec![1.0] },
         ];
@@ -215,13 +214,49 @@ fn a_rank_answered_with_a_failure_another_kind_or_a_wrong_count_is_an_error() ->
         talk.drain()
     })?;
     let worker = Worker::joined(&address, TOKEN, &package, PATIENCE)?;
-    assert_eq!(said(worker.rank(vec![vec![1], vec![2]], Urgency::Bulk)).as_deref(), Some("out of memory"));
     for _ in 0..2 {
         assert_eq!(
             said(worker.rank(vec![vec![1], vec![2]], Urgency::Bulk)).as_deref(),
             Some("the model worker answered something else than scores")
         );
     }
+    drop(worker);
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn an_encode_answered_with_a_failure_ends_that_worker_with_the_failures_reason() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = greeting_then(ready(&package), |mut talk| {
+        let Some(Message::Encode { call, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        talk.say(&Message::Failed { id: call.id, reason: "out of memory".to_owned() })?;
+        talk.drain()
+    })?;
+    let worker = joined(&address, &package)?;
+    let rows = vec![vec![1, 2], vec![1, 3]];
+    assert_eq!(worker.broken(), None);
+    assert_eq!(worker.encode(rows.clone(), Urgency::Bulk), Err(WorkerFault::Refused("out of memory".to_owned())));
+    assert_eq!(worker.broken(), Some(WorkerFault::Ended("out of memory".to_owned())));
+    assert_eq!(worker.encode(rows, Urgency::Bulk), Err(WorkerFault::Ended("out of memory".to_owned())));
+    drop(worker);
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn a_rank_answered_with_a_failure_ends_that_worker_with_the_failures_reason() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = greeting_then(ready(&package), |mut talk| {
+        let Some(Message::Rank { call, .. }) = talk.hear()? else { return Err("a rank".to_owned()) };
+        talk.say(&Message::Failed { id: call.id, reason: "out of memory".to_owned() })?;
+        talk.drain()
+    })?;
+    let worker = Worker::joined(&address, TOKEN, &package, PATIENCE)?;
+    let pairs = vec![vec![1], vec![2]];
+    assert_eq!(worker.rank(pairs.clone(), Urgency::Bulk), Err(WorkerFault::Refused("out of memory".to_owned())));
+    assert_eq!(worker.broken(), Some(WorkerFault::Ended("out of memory".to_owned())));
+    assert_eq!(worker.rank(pairs, Urgency::Bulk), Err(WorkerFault::Ended("out of memory".to_owned())));
     drop(worker);
     finished(server)?;
     Ok(())

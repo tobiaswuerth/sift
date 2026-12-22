@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
@@ -30,6 +30,9 @@ pub struct Manner {
     pub pausing_at: Option<u64>,
     pub pausing_bulk_at: Option<u64>,
     pub mute: bool,
+    pub failing_at: Option<u64>,
+    pub ending_at: Option<u64>,
+    pub closed_from: Option<u64>,
 }
 
 impl Manner {
@@ -49,6 +52,8 @@ struct Faking {
     manner: Manner,
     released: Latch,
     calls: AtomicU64,
+    sent: AtomicU64,
+    ended: OnceLock<String>,
     rows: AtomicU64,
     tokens: AtomicU64,
     widest: AtomicU64,
@@ -76,6 +81,8 @@ impl Fake {
             manner,
             released: Latch::default(),
             calls: AtomicU64::new(0),
+            sent: AtomicU64::new(0),
+            ended: OnceLock::new(),
             rows: AtomicU64::new(0),
             tokens: AtomicU64::new(0),
             widest: AtomicU64::new(0),
@@ -104,23 +111,38 @@ impl Fake {
 }
 
 impl Faking {
-    fn answered(&self, rows: &[Vec<u32>], urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
-        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+    fn end(&self, reason: String) -> WorkerFault {
+        WorkerFault::Ended(self.ended.get_or_init(|| reason).clone())
+    }
+
+    fn pause(&self, call: u64, urgency: Urgency) -> Result<(), WorkerFault> {
         let paused = self.manner.pausing_at.is_some_and(|from| call >= from)
             || self.manner.pausing_bulk_at.is_some_and(|from| call >= from && matches!(urgency, Urgency::Bulk));
-        if paused {
-            let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
-            let late = self.released.closed_after(most) && most < HOLD;
-            if late {
-                return Err(WorkerFault::Late(most));
-            }
+        if !paused {
+            return Ok(());
         }
+        let most = if let Urgency::Within(limit) = urgency { limit.min(HOLD) } else { HOLD };
+        let late = self.released.closed_after(most) && most < HOLD;
+        if late { Err(WorkerFault::Late(most)) } else { Ok(()) }
+    }
+
+    fn fail(&self, call: u64) -> Result<(), WorkerFault> {
         if self.manner.unwinding_from.is_some_and(|from| call >= from) {
             std::panic::resume_unwind(Box::new(format!("the fake encoder broke at call {call}")));
         }
-        if self.manner.failing_from.is_some_and(|from| call >= from) {
+        if self.manner.ending_at.is_some_and(|from| call >= from) {
+            return Err(self.end(format!("the fake encoder ended at call {call}")));
+        }
+        if self.manner.failing_from.is_some_and(|from| call >= from) || self.manner.failing_at == Some(call) {
             return Err(WorkerFault::Refused(format!("the fake encoder was told to fail, at call {call}")));
         }
+        Ok(())
+    }
+
+    fn answered(&self, rows: &[Vec<u32>], urgency: Urgency) -> Result<Vec<Vec<f32>>, WorkerFault> {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+        self.pause(call, urgency)?;
+        self.fail(call)?;
         if self.manner.mute {
             return Ok(Vec::new());
         }
@@ -163,6 +185,10 @@ impl Running for Fake {
     fn model(&self) -> &Model {
         &self.model
     }
+
+    fn broken(&self) -> Option<WorkerFault> {
+        self.state.ended.get().cloned().map(WorkerFault::Ended)
+    }
 }
 
 impl Encoder for Fake {
@@ -180,6 +206,10 @@ impl Encoder for Fake {
     }
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
+        let sent = self.state.sent.fetch_add(1, Ordering::SeqCst);
+        if self.state.manner.closed_from.is_some_and(|from| sent >= from) {
+            return Err(self.state.end(format!("the fake encoder was closed at its call {sent}")));
+        }
         let state = Arc::clone(&self.state);
         Ok(Submitted::new(move || state.answered(&rows, urgency)))
     }

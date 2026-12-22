@@ -52,25 +52,25 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "d112f5a43829d8311b67ebe5d6bd8079",
+        hash: "2871d8d7a18eed6ebb0881472401cdf0",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "d112f5a43829d8311b67ebe5d6bd8079",
+        hash: "2871d8d7a18eed6ebb0881472401cdf0",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "d112f5a43829d8311b67ebe5d6bd8079",
+        hash: "2871d8d7a18eed6ebb0881472401cdf0",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "d112f5a43829d8311b67ebe5d6bd8079",
+        hash: "2871d8d7a18eed6ebb0881472401cdf0",
         reason: "one entry per source path that dropped fields in one sync, bounded by the source tree: input size",
     },
     Allowed {
@@ -304,7 +304,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "85fb893bfa14c6cb6736006b6276742c",
+        hash: "dc62bfb4384626521c3f098cc6abee75",
         reason: "one entry per encoded passage of the current meaning call, bounded by the snapshot's unencoded rows: call life",
     },
     Allowed {

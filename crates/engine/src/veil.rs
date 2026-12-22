@@ -49,6 +49,7 @@ fn synced(report: Synced) -> Synced {
         skipped_files: Vec::new(),
         passages: report.passages,
         encoded: report.encoded,
+        restarts: report.restarts,
         failed: Vec::new(),
         failures: report.failures,
         lost: Vec::new(),

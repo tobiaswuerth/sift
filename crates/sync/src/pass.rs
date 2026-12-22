@@ -33,6 +33,7 @@ pub(crate) struct Pass {
     pub(crate) failed: Mutex<Option<Stopped>>,
     life: AtomicU8,
     pub(crate) encoded: AtomicU64,
+    restarts: AtomicU64,
     pub(crate) first: usize,
     pub(crate) whole: bool,
     pub(crate) dimensions: Option<u32>,
@@ -77,6 +78,7 @@ pub enum Stopped {
     Model(WorkerFault),
     Store(Failure),
     Broken(String),
+    Tried { fault: WorkerFault, tries: u32 },
 }
 
 impl fmt::Display for Stopped {
@@ -86,6 +88,11 @@ impl fmt::Display for Stopped {
             Self::Model(fault) => fault.fmt(shown),
             Self::Store(failure) => failure.fmt(shown),
             Self::Broken(reason) => write!(shown, "the encoding stopped on an internal error: {reason}"),
+            Self::Tried { fault, tries } => write!(
+                shown,
+                "the model failed on the same batch {tries} times, though it was started anew in between: what is encoded is \
+                 kept and the next sync goes on from there ({fault})"
+            ),
         }
     }
 }
@@ -105,6 +112,7 @@ impl Pass {
             failed: Mutex::default(),
             life: AtomicU8::new(Life::Running.rank()),
             encoded: AtomicU64::new(0),
+            restarts: AtomicU64::new(0),
             first: footing.first,
             whole: false,
             dimensions: footing.dimensions,
@@ -185,6 +193,14 @@ impl Pass {
     pub(crate) fn failed(&self) -> Option<Stopped> {
         locked(&self.failed).take()
     }
+}
+
+pub(crate) fn count_restart(pass: &Pass) {
+    pass.restarts.fetch_add(1, Ordering::SeqCst);
+}
+
+pub(crate) fn restarts(pass: &Pass) -> u64 {
+    pass.restarts.load(Ordering::SeqCst)
 }
 
 pub(crate) fn finished(pass: &Pass) -> bool {

@@ -277,11 +277,10 @@ fn an_address_without_a_port_or_to_a_closed_port_names_the_address() -> Tested {
 }
 
 #[test]
-fn an_encode_answered_with_a_failure_another_kind_or_a_wrong_count_is_an_error() -> Tested {
+fn an_encode_answered_with_another_kind_or_a_wrong_count_is_an_error() -> Tested {
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), |mut talk| {
-        let wrong: [fn(u64) -> Message; 5] = [
-            |id| Message::Failed { id, reason: "out of memory".to_owned() },
+        let wrong: [fn(u64) -> Message; 4] = [
             |id| Message::Scores { id, values: vec![1.0] },
             |id| Message::Vectors { id, width: 3, values: vec![1.0; 5] },
             |id| Message::Vectors { id, width: 0, values: Vec::new() },
@@ -295,7 +294,6 @@ fn an_encode_answered_with_a_failure_another_kind_or_a_wrong_count_is_an_error()
     })?;
     let worker = joined(&address, &package)?;
     let rows = vec![vec![1, 2], vec![1, 3]];
-    assert_eq!(said(worker.encode(rows.clone(), Urgency::Bulk)).as_deref(), Some("out of memory"));
     for _ in 0..3 {
         let message = said(worker.encode(rows.clone(), Urgency::Bulk)).ok_or("an error")?;
         assert_eq!(message, "the model worker answered something else than vectors");
