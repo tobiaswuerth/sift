@@ -21,6 +21,7 @@ use tokio_rustls::rustls::{ServerConfig, ServerConnection, StreamOwned};
 use crate::support::Tried;
 
 const AGENT: &str = "sift/test";
+const SIZE: u64 = 5;
 const PATIENT: Duration = Duration::from_secs(5);
 const HELD: Duration = Duration::from_secs(8);
 const FAR_AHEAD: u64 = 4_102_444_800;
@@ -52,7 +53,7 @@ fn host(named: &str, reply: &'static str) -> Tried<Host> {
 }
 
 fn asked(client: &Https, address: &str, from: u64, patience: Duration) -> Result<Arrival, Unreached> {
-    client.ask(&Download { address, from, patience })
+    client.ask(&Download { address, from, length: SIZE, patience })
 }
 
 struct Got {
@@ -127,7 +128,7 @@ fn statuses_and_their_headers_are_told_apart() -> Tried<()> {
         Served::Refused(206),
         Served::Refused(206),
         Served::Refused(206),
-        Served::Part { from: u64::MAX },
+        Served::Missized { said: 3 },
         Served::Moved("https://mirror.example.org/x".to_owned()),
         Served::Refused(302),
         Served::Refused(201),
@@ -186,7 +187,7 @@ fn a_port_that_nobody_listens_on_is_not_reached() -> Tried<()> {
 
 #[test]
 fn a_name_is_tried_at_each_of_its_addresses() -> Tried<()> {
-    let host = host("localhost", "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")?;
+    let host = host("localhost", "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello")?;
     let port = host.server.address.rsplit_once(':').map_or("", |(_, port)| port);
     let address = format!("https://localhost:{port}/a");
     let arrival = asked(&host.client, &address, 0, PATIENT).map_err(|unreached| unreached.cause)?;
@@ -221,7 +222,7 @@ fn stalling(papers: &Papers, latch: Arc<Latch>) -> Tried<Acceptor> {
         let mut secured = StreamOwned::new(session, stream);
         let mut head = [0_u8; 4096];
         secured.read(&mut head).unwrap_or_default();
-        secured.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc").unwrap_or_default();
+        secured.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nabc").unwrap_or_default();
         secured.flush().unwrap_or_default();
         latch.closed_after(HELD);
     })?)
@@ -247,4 +248,34 @@ fn a_body_that_never_ends_is_a_timed_out_read() -> Tried<()> {
 fn the_platform_transport_is_built_from_this_machines_store() {
     assert_eq!(Https::platform(CLIENT).err(), None);
     assert_eq!(secure().err(), None);
+}
+
+#[test]
+fn an_answer_whose_stated_size_is_not_the_file_is_told_as_missized() -> Tried<()> {
+    let page = "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nnot found";
+    assert_eq!(answered(page)?, Served::Missized { said: 9 });
+    let parts = [
+        ("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-4/7\r\nContent-Length: 2\r\n\r\nlo", 7),
+        ("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-5/*\r\nContent-Length: 2\r\n\r\nlo", 6),
+        ("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-4/5\r\nContent-Length: 1\r\n\r\nl", 4),
+    ];
+    for (reply, said) in parts {
+        assert_eq!(got(reply, "/a", 3)?.answered, Served::Missized { said }, "{reply}");
+    }
+    let open = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-/*\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nlo\r\n0\r\n\r\n";
+    assert_eq!(got(open, "/a", 3)?.answered, Served::Part { from: 3 });
+    Ok(())
+}
+
+#[test]
+fn a_packed_answer_is_told_as_encoded_with_its_coding_cleaned_and_an_identity_one_is_read() -> Tried<()> {
+    let packed = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 5\r\n\r\nhello";
+    assert_eq!(answered(packed)?, Served::Encoded("gzip".to_owned()));
+    let long = "HTTP/1.1 206 Partial Content\r\nContent-Encoding: b r\tbrbrbrbrbrbrbrbrbrbrbrbrbrbrbrbrbr\r\nContent-Range: bytes 3-4/5\r\n\r\n";
+    assert_eq!(got(long, "/a", 3)?.answered, Served::Encoded("br".repeat(16)));
+    let plain = "HTTP/1.1 200 OK\r\nContent-Encoding: Identity\r\nContent-Length: 5\r\n\r\nhello";
+    assert_eq!(answered(plain)?, Served::Whole);
+    let refused = "HTTP/1.1 404 Not Found\r\nContent-Encoding: gzip\r\nContent-Length: 0\r\n\r\n";
+    assert_eq!(answered(refused)?, Served::Refused(404));
+    Ok(())
 }

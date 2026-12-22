@@ -13,7 +13,7 @@ struct Heard {
 }
 
 fn asked(depot: &Depot, address: &str, from: u64) -> Tried<Heard> {
-    let download = Download { address, from, patience: Duration::from_secs(1) };
+    let download = Download { address, from, length: 0, patience: Duration::from_secs(1) };
     let arrival = depot.ask(&download).map_err(|unreached| unreached.cause)?;
     let mut body = Vec::new();
     let mut reader = arrival.body;

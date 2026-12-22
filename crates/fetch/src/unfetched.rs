@@ -15,6 +15,8 @@ pub enum Marred {
     Cut { held: u64, length: u64, cause: String },
     Stalled { patience: Duration },
     Slow { patience: Duration, least: u64 },
+    Missized { length: u64, said: u64 },
+    Encoded { coding: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +52,16 @@ fn explain(file: &str, how: &Marred, shown: &mut fmt::Formatter<'_>) -> fmt::Res
             shown,
             "the server sent nothing of `{file}` for {}: run the command again to go on from where it stopped",
             spanned(*patience)
+        ),
+        Marred::Missized { length, said } => write!(
+            shown,
+            "the server offered {said} bytes as `{file}`, which has {length}, and nothing of it was taken: try again \
+             later, {BY_HAND}"
+        ),
+        Marred::Encoded { coding } => write!(
+            shown,
+            "the server sent `{file}` packed as `{coding}`, which was not asked for, and nothing of it was taken: try \
+             again later, {BY_HAND}"
         ),
         Marred::Slow { patience, least } => write!(
             shown,

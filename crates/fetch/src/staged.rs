@@ -131,7 +131,7 @@ impl Staging<'_> {
     fn asked(&self, address: &str, pin: &FilePin, from: u64) -> Result<Sending, Unfetched> {
         let mut address = address.to_owned();
         for _ in 0..=MOST_MOVES {
-            let asked = Download { address: &address, from, patience: self.patience };
+            let asked = Download { address: &address, from, length: pin.length, patience: self.patience };
             let Arrival { answered, body } = self
                 .transport
                 .ask(&asked)
@@ -140,6 +140,8 @@ impl Staging<'_> {
                 Served::Whole => return Ok(Sending { from: None, body }),
                 Served::Part { from: sent } => return Ok(Sending { from: Some(sent), body }),
                 Served::Refused(status) => return Err(Unfetched::Refused { file: pin.name.to_owned(), status }),
+                Served::Missized { said } => return Err(unfit(pin, Marred::Missized { length: pin.length, said })),
+                Served::Encoded(coding) => return Err(unfit(pin, Marred::Encoded { coding })),
                 Served::Moved(to) => address = moved(&address, &to, pin)?,
             }
         }
@@ -323,6 +325,10 @@ impl BodyPace {
 pub(crate) struct PinnedFile<'a> {
     pub(crate) address: &'a str,
     pub(crate) pin: &'a FilePin,
+}
+
+fn unfit(pin: &FilePin, how: Marred) -> Unfetched {
+    Unfetched::Marred { file: pin.name.to_owned(), how }
 }
 
 fn moved(from: &str, to: &str, pin: &FilePin) -> Result<String, Unfetched> {

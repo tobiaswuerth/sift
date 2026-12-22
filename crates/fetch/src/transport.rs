@@ -7,6 +7,7 @@ pub const SECURE: &str = "https://";
 pub struct Download<'a> {
     pub address: &'a str,
     pub from: u64,
+    pub length: u64,
     pub patience: Duration,
 }
 
@@ -16,6 +17,8 @@ pub enum Served {
     Part { from: u64 },
     Moved(String),
     Refused(u16),
+    Missized { said: u64 },
+    Encoded(String),
 }
 
 pub struct Arrival {
