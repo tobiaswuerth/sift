@@ -2,6 +2,7 @@ mod binary;
 mod rig;
 mod embed;
 mod engine;
+mod fetch;
 mod golden;
 mod graph;
 mod half;

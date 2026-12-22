@@ -1,0 +1,71 @@
+crate::fetch mod
+crate::fetch::Fetching struct < 'a >
+crate::fetch::Fetching.checking field Duration
+crate::fetch::Fetching.clock field & 'a dyn Clock
+crate::fetch::Fetching.files field & 'a dyn Files
+crate::fetch::Fetching.patience field Duration
+crate::fetch::Fetching.places field Places < 'a >
+crate::fetch::Fetching.transport field & 'a dyn Transport
+crate::fetch::PACKAGES const & str
+crate::fetch::Places struct < 'a >
+crate::fetch::Places.packages field & 'a Path
+crate::fetch::Places.staging field & 'a Path
+crate::fetch::STAGING const & str
+crate::fetch::fetched fn fetched (fetching : & Fetching < '_ > , entry : & Provided , progress : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
+crate::https mod
+crate::https::CLIENT const & str
+crate::https::Https struct
+crate::https::Https::new fn new (trusted : Trusted , client : & str) -> Self
+crate::https::Https::platform fn platform (client : & str) -> Result < Self , Unfetched >
+crate::https::secure fn secure () -> Result < Box < dyn Transport > , Unfetched >
+crate::named mod
+crate::named::Bringing struct < 'a >
+crate::named::Bringing.checking field Duration
+crate::named::Bringing.clock field & 'a dyn Clock
+crate::named::Bringing.dial field Dial < 'a >
+crate::named::Bringing.files field & 'a dyn Files
+crate::named::Bringing.packages field & 'a Path
+crate::named::Bringing.patience field Duration
+crate::named::CHECK_PATIENCE const Duration
+crate::named::Dial type < 'a > = & 'a dyn Fn () -> Result < Box < dyn Transport > , Unfetched >
+crate::named::STALL_PATIENCE const Duration
+crate::named::Wish struct < 'a >
+crate::named::Wish.entries field & 'a [Provided]
+crate::named::Wish.kind field Option < Purpose >
+crate::named::Wish.name field & 'a str
+crate::named::announce fn announce (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker , out : & mut dyn Write ,) -> Result < () , Unfetched >
+crate::named::brought fn brought (bringing : & Bringing < '_ > , wish : & Wish < '_ > , onlooker : & mut dyn Onlooker) -> Result < PathBuf , Unfetched >
+crate::progress mod
+crate::progress::Arrived struct < 'a >
+crate::progress::Arrived.file field & 'a str
+crate::progress::Arrived.held field u64
+crate::progress::Arrived.length field u64
+crate::progress::Arrived.rate field u64
+crate::progress::Arrived.whole field bool
+crate::progress::Onlooker trait
+crate::progress::Onlooker::tell fn tell (& mut self , step : & Arrived < '_ >)
+crate::progress::ProgressLines struct < W : Write >
+crate::progress::ProgressLines::new const fn new (to : W , screen : Screen) -> Self
+crate::progress::Screen enum {Terminal, Pipe}
+crate::progress::Silent struct
+crate::progress::TOLD_EVERY const Duration
+crate::staged mod
+crate::staged::MOST_PARTS const usize
+crate::transport mod
+crate::transport::Arrival struct
+crate::transport::Arrival.answered field Served
+crate::transport::Arrival.body field Box < dyn Read + Send >
+crate::transport::Download struct < 'a >
+crate::transport::Download.address field & 'a str
+crate::transport::Download.from field u64
+crate::transport::Download.patience field Duration
+crate::transport::SECURE const & str
+crate::transport::Served enum {Whole, Part { from : u64 }, Moved (String), Refused (u16)}
+crate::transport::Transport trait : Send + Sync
+crate::transport::Transport::ask fn ask (& self , asked : & Download < '_ >) -> Result < Arrival , Unreached >
+crate::transport::Unreached struct
+crate::transport::Unreached.cause field String
+crate::transport::Unreached.host field String
+crate::unfetched mod
+crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }}
+crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached { host : String , cause : String }, Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { package : String }, Rootless (String)}

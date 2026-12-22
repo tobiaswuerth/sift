@@ -29,6 +29,13 @@ crate::converter::FilingConverter::new const fn new (fake : Arc < ConverterFake 
 crate::converter::Trouble enum {None, Fails (String), Hangs, Dies, Garbage, Gigabyte, EndsOnce}
 crate::converter::nest fn nest (fake : & ConverterFake , name : & str , readouts : Vec < Readout >)
 crate::converter::script fn script (fake : & ConverterFake , name : & str , blocks : Vec < Piece >)
+crate::depot mod
+crate::depot::Depot struct
+crate::depot::Depot::asked fn asked (& self) -> Vec < String >
+crate::depot::Depot::bytes fn bytes (& self , file : & str) -> io :: Result < Vec < u8 > >
+crate::depot::Depot::entry const fn entry (& self) -> & Provided
+crate::depot::Depot::file fn file (& self , address : & str) -> Option < String >
+crate::depot::Depot::stocked fn stocked (package : & Path , name : & str , kind : Purpose) -> io :: Result < Self >
 crate::encoder mod
 crate::encoder::Fake struct
 crate::encoder::Fake::encoded fn encoded (& self) -> Fed
@@ -135,6 +142,16 @@ crate::memory::Stall::met fn met (& self) -> bool
 crate::memory::bytes_read fn bytes_read (faults : & Faults) -> u64
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::memory::stalled_write fn stalled_write (faults : & Faults , name : & str) -> Arc < Stall >
+crate::papers mod
+crate::papers::Papers struct
+crate::papers::Papers.certificate field String
+crate::papers::Papers.key field String
+crate::papers::Subject struct < 'a >
+crate::papers::Subject.begins field u64
+crate::papers::Subject.ends field u64
+crate::papers::Subject.host field & 'a str
+crate::papers::Subject.seed field u8
+crate::papers::issued fn issued (subject : & Subject < '_ >) -> Papers
 crate::pdfium mod
 crate::pdfium::library fn library () -> Option < PathBuf >
 crate::programs mod
@@ -169,6 +186,8 @@ crate::runtime::Unopened struct
 crate::runtime::library fn library () -> Option < PathBuf >
 crate::runtime::open_from fn open_from (library : Option < PathBuf >) -> Result < Runtime , Unopened >
 crate::runtime::shared fn shared () -> Result < & 'static Runtime , Unopened >
+crate::secure mod
+crate::secure::secure_host fn secure_host (papers : & Papers , reply : impl Fn (& str) -> Vec < u8 > + Send + Sync + 'static) -> io :: Result < Acceptor >
 crate::seeded mod
 crate::seeded::Seeded struct
 crate::seeded::Seeded::below fn below (& mut self , bound : u64) -> u64

@@ -21,3 +21,6 @@ pub mod wire;
 pub mod worker;
 pub mod golden;
 pub mod homes;
+pub mod papers;
+pub mod secure;
+pub mod depot;

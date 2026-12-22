@@ -1,0 +1,112 @@
+use sift_fetch::staged::MOST_PARTS;
+use sift_model::offered::FilePin;
+use sift_store::files::Files;
+
+use crate::support::{Meddled, Stocked, Tried, address_of, listed_in, opens_at, stocked};
+
+struct Seeded {
+    stock: Stocked,
+    target: FilePin,
+    bytes: Vec<u8>,
+}
+
+fn seeded() -> Tried<Seeded> {
+    let stock = stocked()?;
+    let target = stock.largest()?;
+    let bytes = stock.depot.bytes(target.name)?;
+    Ok(Seeded { stock, target, bytes })
+}
+
+impl Seeded {
+    fn write_part(&self, number: usize, bytes: &[u8]) -> Tried<()> {
+        let name = format!("{}.part{number}", self.target.name);
+        Ok(self.stock.files.write(&self.stock.stage().join(name), bytes)?)
+    }
+
+    fn target_asks(&self) -> Tried<Vec<String>> {
+        let server = Meddled::over(&self.stock.depot, |_| None);
+        assert_eq!(self.stock.fetch(&server), Ok(self.stock.place()));
+        assert_eq!(listed_in(&self.stock, &self.stock.place())?, self.stock.top());
+        assert!(opens_at(&self.stock, &self.stock.files, &self.stock.place()));
+        let address = address_of(&self.stock, &self.target);
+        Ok(server.heard().into_iter().filter(|asked| asked.starts_with(&format!("{address}@"))).collect())
+    }
+
+    fn asked_from(&self, from: usize) -> String {
+        format!("{}@{from}", address_of(&self.stock, &self.target))
+    }
+
+    fn write_bytewise(&self, count: usize) -> Tried<()> {
+        self.bytes.iter().take(count).enumerate().try_for_each(|(number, byte)| self.write_part(number, &[*byte]))
+    }
+}
+
+#[test]
+fn as_many_parts_as_allowed_make_the_file_start_over() -> Tried<()> {
+    assert_eq!(MOST_PARTS, 64);
+    let seeded = seeded()?;
+    seeded.write_bytewise(MOST_PARTS)?;
+    assert_eq!(seeded.target_asks()?, [seeded.asked_from(0)]);
+    Ok(())
+}
+
+#[test]
+fn one_part_fewer_than_allowed_goes_on_from_the_bytes_held() -> Tried<()> {
+    let seeded = seeded()?;
+    seeded.write_bytewise(MOST_PARTS - 1)?;
+    assert_eq!(seeded.target_asks()?, [seeded.asked_from(MOST_PARTS - 1)]);
+    Ok(())
+}
+
+#[test]
+fn parts_longer_than_the_file_are_thrown_away() -> Tried<()> {
+    let seeded = seeded()?;
+    let mut longer = seeded.bytes.clone();
+    longer.push(0);
+    seeded.write_part(0, &longer)?;
+    assert_eq!(seeded.target_asks()?, [seeded.asked_from(0)]);
+    Ok(())
+}
+
+#[test]
+fn parts_that_hold_the_whole_file_are_assembled_without_asking() -> Tried<()> {
+    let seeded = seeded()?;
+    let (front, back) = seeded.bytes.split_at(seeded.bytes.len() / 3);
+    seeded.write_part(0, front)?;
+    seeded.write_part(1, back)?;
+    assert_eq!(seeded.target_asks()?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_whole_staged_file_is_not_asked_for_again() -> Tried<()> {
+    let seeded = seeded()?;
+    let place = seeded.stock.stage().join(seeded.target.name);
+    seeded.stock.files.write(&place, &seeded.bytes)?;
+    assert_eq!(seeded.target_asks()?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_staged_file_of_another_length_is_fetched_anew() -> Tried<()> {
+    let seeded = seeded()?;
+    let place = seeded.stock.stage().join(seeded.target.name);
+    seeded.stock.files.write(&place, b"short")?;
+    assert_eq!(seeded.target_asks()?, [seeded.asked_from(0)]);
+    Ok(())
+}
+
+#[test]
+fn parts_left_beside_a_whole_staged_file_do_not_reach_the_package() -> Tried<()> {
+    let seeded = seeded()?;
+    let place = seeded.stock.stage().join(seeded.target.name);
+    seeded.stock.files.write(&place, &seeded.bytes)?;
+    seeded.write_part(1, b"left")?;
+    seeded.write_part(3, b"over")?;
+    assert_eq!(seeded.target_asks()?, Vec::<String>::new());
+    let placed = seeded.stock.place().join(seeded.target.name);
+    let beside = listed_in(&seeded.stock, placed.parent().ok_or("a file without a folder")?)?;
+    let leaf = placed.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
+    assert_eq!(beside.into_iter().filter(|name| name.starts_with(&leaf)).collect::<Vec<_>>(), [leaf]);
+    Ok(())
+}

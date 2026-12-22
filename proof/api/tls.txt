@@ -1,0 +1,11 @@
+crate::mistrust mod
+crate::mistrust::Mistrust enum {Unfit { file : PathBuf , lack : String }, Rootless (String), Unnamed (String), Unvouched (String), Plain, Outdated, Broken (String)}
+crate::mistrust::NO_AUTHORITY const & str
+crate::trust mod
+crate::trust::Trusted struct
+crate::trust::Trusted::config fn config (& self) -> Arc < ClientConfig >
+crate::trust::Trusted::platform fn platform () -> Result < Self , Mistrust >
+crate::trust::Trusted::read fn read (authority : & [u8] , file : & Path) -> Result < Self , Mistrust >
+crate::trust::broken fn broken (error : & io :: Error) -> Mistrust
+crate::trust::mistrusted fn mistrusted (error : & rustls :: Error) -> Mistrust
+crate::trust::named fn named (address : & str) -> Result < ServerName < 'static > , Mistrust >

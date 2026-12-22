@@ -118,6 +118,15 @@ pub const BANS: &[Ban] = &[
     Ban { pattern: "cfb::", within: "crates/", owners: &["crates/convert/src/mail/msg.rs"], instead: CONTAINED },
     Ban { pattern: "pdfium_render", within: "crates/", owners: &["crates/convert/src/pdf.rs"], instead: CONTAINED },
     Ban {
+        pattern: "rustls",
+        within: "crates/",
+        owners: &["crates/tls/src/", "crates/testkit/src/secure.rs"],
+        instead: CONTAINED,
+    },
+    Ban { pattern: "rustls_native_certs", within: "crates/", owners: &["crates/tls/src/trust.rs"], instead: CONTAINED },
+    Ban { pattern: "tokio_rustls", within: "crates/", owners: &["crates/fetch/src/https.rs"], instead: CONTAINED },
+    Ban { pattern: "aws_lc_rs", within: "crates/", owners: &["crates/testkit/src/papers.rs"], instead: CONTAINED },
+    Ban {
         pattern: "Deadline::never",
         within: "crates/",
         owners: &["crates/core/", "crates/index/src/collection.rs", "crates/index/tests/"],

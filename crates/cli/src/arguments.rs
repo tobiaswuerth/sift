@@ -111,7 +111,10 @@ pub(crate) enum Change {
     },
     #[command(about = "Set the embedding model that encodes passages for search by meaning")]
     Model {
-        #[arg(help = "The model package folder, holding package.json and its files")]
+        #[arg(
+            value_name = "PACKAGE",
+            help = "The model package: the name of one sift provides, or a folder holding package.json and its files"
+        )]
         folder: Option<PathBuf>,
         #[arg(long, help = "Run it on another machine's sift-model, as token@host:port")]
         worker: Option<String>,
@@ -120,7 +123,10 @@ pub(crate) enum Change {
     },
     #[command(about = "Set the model that ranks what a search found, or none")]
     Ranker {
-        #[arg(help = "The ranking package folder, holding package.json and its files (none: leave ranking out)")]
+        #[arg(
+            value_name = "PACKAGE",
+            help = "The ranking package: the name of one sift provides, or a folder holding package.json and its files (none: leave ranking out)"
+        )]
         folder: Option<PathBuf>,
         #[arg(long, help = "Run it on another machine's sift-model, as token@host:port")]
         worker: Option<String>,

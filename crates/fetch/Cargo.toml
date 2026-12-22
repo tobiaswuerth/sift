@@ -1,0 +1,25 @@
+[package]
+name = "sift-fetch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+http-body-util = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+sift-core = { workspace = true }
+sift-model = { workspace = true }
+sift-store = { workspace = true }
+sift-tls = { workspace = true }
+tokio = { workspace = true }
+tokio-rustls = { workspace = true }
+
+[dev-dependencies]
+sift-testkit = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

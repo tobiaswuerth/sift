@@ -6,6 +6,7 @@ mod homes;
 mod mcp;
 mod meaning;
 mod moving;
+mod named;
 mod output;
 mod pdf;
 mod reads;

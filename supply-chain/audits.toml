@@ -73,6 +73,12 @@ criteria = "safe-to-deploy"
 delta = "1.0.4 -> 1.0.5"
 notes = "Published 2026-09-16. A deprecation note and CI versions; no code change."
 
+[[audits.cmake]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.58"
+notes = "Published 2026-03-26. Read whole (src/lib.rs, 1,253 lines), since aws-lc-sys is built with it: no build script, one dependency (cc). It starts cmake (the one on PATH, the one an environment variable names, or Visual Studio's own, found through cc), for windows-gnu also make and mingw32-make with --version to choose a generator, and emcmake and emmake for emscripten. It reads the build's environment variables and writes only below OUT_DIR/build, which it removes when CMakeCache.txt names another source folder. One unsafe block: GetFullPathNameW, called for the length and then with a buffer of that length, the result checked against it. No network. Used while building only: nothing of it is in sift's programs."
+
 [[audits.console_error_panic_hook]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -192,6 +198,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 delta = "2.14.0 -> 2.15.0"
 notes = "Published 2026-12-12. Selection and splitting helpers; get_disjoint_mut checks bounds and duplicates before creating references."
+
+[[audits.jobserver]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.35"
+notes = "Published 2026-07-06. Read whole but for its tests (src, 1,808 lines), since cc uses it while aws-lc-sys is built: no build script; libc on Unix, getrandom on Windows for the name of its semaphore. It reads CARGO_MAKEFLAGS, MAKEFLAGS and MFLAGS and opens what they name: a named semaphore on Windows, a fifo or two file descriptors on Unix. Unsafe: on Windows the calls for semaphores and events, their handles closed on drop; on Unix pipe2, fcntl, fstat, poll, ioctl(FIONREAD), a SIGUSR1 handler that does nothing and pthread_kill to wake its helper thread, and descriptors taken over from the environment, for which from_env is itself unsafe. It writes no file and uses no network. Used while building only. Not read: tests/."
 
 [[audits.libloading]]
 who = "sift reviewer"
@@ -565,6 +577,12 @@ user-id = 6743 # Ed Page (epage)
 start = "2025-05-22"
 end = "2027-12-18"
 
+[[trusted.openssl-probe]]
+criteria = "safe-to-deploy"
+user-id = 4556 # Dirkjan Ochtman (djc)
+start = "2025-12-29"
+end = "2027-12-22"
+
 [[trusted.paste]]
 criteria = "safe-to-deploy"
 user-id = 3618 # David Tolnay (dtolnay)
@@ -612,6 +630,30 @@ criteria = "safe-to-deploy"
 user-id = 6825 # Dan Gohman (sunfishcode)
 start = "2021-10-29"
 end = "2027-12-18"
+
+[[trusted.rustls]]
+criteria = "safe-to-deploy"
+user-id = 2751 # Joe Birr-Pixton (ctz)
+start = "2019-04-02"
+end = "2027-12-22"
+
+[[trusted.rustls-native-certs]]
+criteria = "safe-to-deploy"
+user-id = 4556 # Dirkjan Ochtman (djc)
+start = "2023-06-14"
+end = "2027-12-22"
+
+[[trusted.rustls-pki-types]]
+criteria = "safe-to-deploy"
+user-id = 2751 # Joe Birr-Pixton (ctz)
+start = "2023-09-07"
+end = "2027-12-22"
+
+[[trusted.rustls-webpki]]
+criteria = "safe-to-deploy"
+user-id = 209038 # Daniel McCarney (cpu)
+start = "2023-07-04"
+end = "2027-12-22"
 
 [[trusted.rustversion]]
 criteria = "safe-to-deploy"
@@ -703,6 +745,12 @@ user-id = 6741 # Alice Ryhl (Darksonn)
 start = "2020-12-25"
 end = "2027-12-19"
 
+[[trusted.tokio-rustls]]
+criteria = "safe-to-deploy"
+user-id = 4556 # Dirkjan Ochtman (djc)
+start = "2023-06-09"
+end = "2027-12-22"
+
 [[trusted.toml]]
 criteria = "safe-to-deploy"
 user-id = 6743 # Ed Page (epage)
@@ -750,6 +798,66 @@ criteria = "safe-to-deploy"
 user-id = 64539 # Kenny Kerr (kennykerr)
 start = "2024-07-17"
 end = "2027-12-18"
+
+[[trusted.windows-sys]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-11-15"
+end = "2027-12-22"
+
+[[trusted.windows-targets]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2022-09-09"
+end = "2027-12-22"
+
+[[trusted.windows_aarch64_gnullvm]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2022-09-01"
+end = "2027-12-22"
+
+[[trusted.windows_aarch64_msvc]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-11-05"
+end = "2027-12-22"
+
+[[trusted.windows_i686_gnu]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-10-28"
+end = "2027-12-22"
+
+[[trusted.windows_i686_gnullvm]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2024-04-02"
+end = "2027-12-22"
+
+[[trusted.windows_i686_msvc]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-10-27"
+end = "2027-12-22"
+
+[[trusted.windows_x86_64_gnu]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-10-28"
+end = "2027-12-22"
+
+[[trusted.windows_x86_64_gnullvm]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2022-09-01"
+end = "2027-12-22"
+
+[[trusted.windows_x86_64_msvc]]
+criteria = "safe-to-deploy"
+user-id = 64539 # Kenny Kerr (kennykerr)
+start = "2021-10-27"
+end = "2027-12-22"
 
 [[trusted.winnow]]
 criteria = "safe-to-deploy"
