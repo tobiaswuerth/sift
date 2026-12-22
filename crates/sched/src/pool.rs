@@ -175,7 +175,8 @@ pub struct Alongside<T, R> {
     pub main: R,
 }
 
-fn broke(payload: &(dyn std::any::Any + Send)) -> Lost {
+#[must_use]
+pub fn broke(payload: &(dyn std::any::Any + Send)) -> Lost {
     Lost::Broke(said(payload))
 }
 

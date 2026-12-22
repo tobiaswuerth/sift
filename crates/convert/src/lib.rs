@@ -30,4 +30,4 @@ pub use crate::layout::converted;
 pub use crate::pdf::PdfLibrary;
 pub use crate::role::{Converter, ConverterKind};
 pub use crate::worker::{ANSWER_QUEUE, Process};
-pub use crate::{kind::kind, serve::serve, serve::serve_with};
+pub use crate::{kind::kind, serve::Readers, serve::serve, serve::serve_by, serve::serve_with};
