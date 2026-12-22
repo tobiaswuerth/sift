@@ -7,8 +7,17 @@ use crate::fault::ConvertFault;
 use crate::office::xml::{Event, Events, Namespace, Tag};
 
 const MOST_SPACES: usize = 1 << 10;
-const OPEN_UNSHOWN: &[&str] =
-    &["note-citation", "ruby-text", "tracked-changes", "hidden-text", "hidden-paragraph", "page-number", "page-count"];
+const OPEN_UNSHOWN: &[&str] = &[
+    "note-citation",
+    "ruby-text",
+    "tracked-changes",
+    "hidden-text",
+    "hidden-paragraph",
+    "page-number",
+    "page-count",
+    "script",
+];
+const OPEN_BYTES: &str = "binary-data";
 
 #[derive(Default)]
 pub(super) struct Inline {
@@ -60,7 +69,8 @@ pub(super) fn passed_over(element: &Tag, styles: &OpenStyles) -> bool {
     let veiled = styles.hides(StyleFamily::Span, element) || styles.hides(StyleFamily::Paragraph, element);
     let concealed = element.attribute(Namespace::OpenText, "display") == Some("none");
     let described = element.space() == Namespace::OpenPicture;
-    unshown || veiled || concealed || described || element.is(Namespace::OpenOffice, "annotation")
+    let wordless = element.is(Namespace::OpenOffice, "annotation") || element.is(Namespace::OpenOffice, OPEN_BYTES);
+    unshown || veiled || concealed || described || wordless
 }
 
 fn sign(element: &Tag) -> Option<String> {

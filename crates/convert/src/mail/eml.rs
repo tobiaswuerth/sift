@@ -1,6 +1,7 @@
 use mail_parser::{AddressList, DateTime, MessageParser, MessagePart};
 use sift_proto::block::Piece;
 
+use crate::codepage;
 use crate::fault::ConvertFault;
 use crate::html;
 use crate::mail::letter::{Enclosed, Enclosure, Letter, Party, leaf, suffixed, tell_apart};
@@ -21,6 +22,30 @@ struct Named {
     extension: &'static str,
 }
 
+const ESCAPE: u8 = 0x1B;
+const WIDE_CHARSETS: &[WideCharset] = &[
+    WideCharset { label: "gb2312", page: 936 },
+    WideCharset { label: "gbk", page: 936 },
+    WideCharset { label: "gb18030", page: 54936 },
+    WideCharset { label: "big5", page: 950 },
+    WideCharset { label: "big5-hkscs", page: 950 },
+    WideCharset { label: "shift_jis", page: 932 },
+    WideCharset { label: "shift-jis", page: 932 },
+    WideCharset { label: "sjis", page: 932 },
+    WideCharset { label: "windows-31j", page: 932 },
+    WideCharset { label: "euc-jp", page: 51932 },
+    WideCharset { label: "iso-2022-jp", page: 50220 },
+    WideCharset { label: "euc-kr", page: 51949 },
+    WideCharset { label: "ks_c_5601-1987", page: 949 },
+    WideCharset { label: "windows-949", page: 949 },
+    WideCharset { label: "iso-2022-kr", page: 50225 },
+];
+
+struct WideCharset {
+    label: &'static str,
+    page: u32,
+}
+
 pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, ConvertFault> {
     let message = MessageParser::default().parse(bytes).ok_or_else(|| ConvertFault::Refused(NO_MESSAGE.to_owned()))?;
     let mut letter = Letter {
@@ -36,14 +61,7 @@ pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, Co
             .map(i64::unsigned_abs),
         ..Letter::default()
     };
-    for part in message.text_body() {
-        let Some(text) = part.text() else { continue };
-        if part.is_content_type("text", "html") {
-            letter.body.extend(html::read(&text)?);
-        } else {
-            letter.body.extend(plain::parse(text.as_bytes()));
-        }
-    }
+    letter.body = said(message.text_body())?;
     letter.enclosed =
         (1_usize..).zip(message.attachments()).map(|(number, part)| enclosure(number, &part, wanted)).collect();
     tell_apart(&mut letter.enclosed);
@@ -53,9 +71,14 @@ pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, Co
 pub(crate) fn page(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
     let message =
         MessageParser::default().parse(bytes).ok_or_else(|| ConvertFault::Refused(NO_SAVED_PAGE.to_owned()))?;
+    said(message.html_body())
+}
+
+fn said<'a>(parts: impl Iterator<Item = MessagePart<'a>>) -> Result<Vec<Piece>, ConvertFault> {
     let mut blocks = Vec::new();
-    for part in message.html_body() {
+    for part in parts {
         let Some(text) = part.text() else { continue };
+        legible(&part, &text)?;
         if part.is_content_type("text", "html") {
             blocks.extend(html::read(&text)?);
         } else {
@@ -63,6 +86,13 @@ pub(crate) fn page(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
         }
     }
     Ok(blocks)
+}
+
+fn legible(part: &MessagePart<'_>, text: &str) -> Result<(), ConvertFault> {
+    let written = part.content_type().and_then(|kind| kind.attribute("charset")).unwrap_or_default();
+    let unread = WIDE_CHARSETS.iter().find(|wide| wide.label.eq_ignore_ascii_case(written.trim()));
+    let plain = text.bytes().all(|byte| byte.is_ascii() && byte != ESCAPE);
+    unread.filter(|_| !plain).map_or(Ok(()), |wide| Err(ConvertFault::Refused(codepage::unread(wide.page))))
 }
 
 fn parties(list: Option<AddressList<'_>>) -> Vec<Party> {

@@ -157,7 +157,7 @@ fn what_is_no_notebook_is_refused_with_the_reason_of_the_json_reader() -> Tested
         (r#"{"cells":[{"cell_type":1}]}"#, "invalid type: integer `1`, expected a string at line 1 column 24"),
         (
             r#"{"cells":[{"cell_type":"code","source":5}]}"#,
-            "data did not match any variant of untagged enum NotebookText at line 1 column 41",
+            "invalid type: integer `5`, expected a text or its lines at line 1 column 40",
         ),
         (
             r#"{"cells":[{"cell_type":"code","outputs":{}}]}"#,
@@ -168,6 +168,7 @@ fn what_is_no_notebook_is_refused_with_the_reason_of_the_json_reader() -> Tested
             "invalid value: integer `300`, expected u8 at line 1 column 44",
         ),
         (r#"{"worksheets":[5]}"#, "invalid type: integer `5`, expected an object at line 1 column 16"),
+        (r#"{"worksheets":5}"#, "invalid type: integer `5`, expected a sequence at line 1 column 15"),
     ];
     for (json, reason) in cases {
         let refusal = notebook(json).err().ok_or("a refusal")?;

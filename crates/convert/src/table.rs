@@ -1,10 +1,14 @@
 use std::fmt::Display;
 
+use crate::blocks::{MOST_TEXT, TOO_MUCH_TEXT};
 use crate::fault::ConvertFault;
 
 const CUT_ROWS: usize = 64;
 const CUT_BYTES: usize = 64 << 10;
-const MOST_COLUMNS: usize = 1 << 14;
+pub(crate) const MOST_COLUMNS: usize = 1 << 14;
+const MOST_HELD: usize = 1 << 20;
+pub(crate) const TOO_WIDE: &str = "a table holds more columns than the converter reads";
+const TOO_MANY_HELD: &str = "a table's merged cells keep more cells together than the converter reads at once";
 const MOST_SPAN: usize = 1 << 14;
 
 pub(crate) struct Cell {
@@ -18,13 +22,14 @@ pub(crate) struct Table {
     header: Vec<Cell>,
     body: Vec<Vec<Cell>>,
     bytes: usize,
+    cells: usize,
     covered: usize,
 }
 
 impl Table {
     pub(crate) fn push(&mut self, cells: Vec<Cell>) -> Result<Option<String>, ConvertFault> {
         if cells.len() > MOST_COLUMNS {
-            return Err(ConvertFault::Refused("a table holds more columns than the converter reads".to_owned()));
+            return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
         }
         if cells.is_empty() {
             return Ok(None);
@@ -32,15 +37,27 @@ impl Table {
         let bytes = cost(&cells);
         let reach = cells.iter().map(|cell| cell.tall.saturating_sub(1)).max().unwrap_or(0);
         if self.header.is_empty() {
-            (self.header, self.bytes, self.covered) = (cells, bytes, reach);
+            (self.cells, self.header, self.bytes, self.covered) = (cells.len(), cells, bytes, reach);
             return Ok(None);
         }
         let full = filled(self.body.len(), self.bytes.saturating_add(bytes));
         let finished = (full && self.covered == 0 && !self.body.is_empty()).then(|| self.cut());
+        self.hold(cells.len(), bytes)?;
         self.body.push(cells);
-        self.bytes = self.bytes.saturating_add(bytes);
         self.covered = self.covered.saturating_sub(1).max(reach);
         Ok(finished)
+    }
+
+    fn hold(&mut self, cells: usize, bytes: usize) -> Result<(), ConvertFault> {
+        self.cells = self.cells.saturating_add(cells);
+        self.bytes = self.bytes.saturating_add(bytes);
+        if self.cells > MOST_HELD {
+            return Err(ConvertFault::Refused(TOO_MANY_HELD.to_owned()));
+        }
+        if self.bytes > MOST_TEXT {
+            return Err(ConvertFault::Refused(TOO_MUCH_TEXT.to_owned()));
+        }
+        Ok(())
     }
 
     pub(crate) fn finish(self) -> Option<String> {
@@ -51,7 +68,7 @@ impl Table {
         let rendered = self.rendered();
         self.body.clear();
         self.header.iter_mut().for_each(|cell| cell.tall = 1);
-        self.bytes = cost(&self.header);
+        (self.cells, self.bytes) = (self.header.len(), cost(&self.header));
         rendered
     }
 

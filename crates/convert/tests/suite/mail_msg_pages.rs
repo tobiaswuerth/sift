@@ -183,7 +183,7 @@ fn an_html_body_in_a_code_page_that_is_not_read_refuses_the_message() -> Tested<
 fn each_code_page_property_governs_its_own_part_only() -> Tested<()> {
     let html = bare(&[number(MESSAGE_PAGE, 1251)]).binary("", BODY_HTML, "<p>Café</p>".as_bytes()).build()?;
     let narrow = bare(&[number(WEB_PAGE, 1251)]).narrow("", SUBJECT, b"Caf\xE9").build()?;
-    assert_eq!(read_outlook(html)?, body_only("CafГ©"));
+    assert_eq!(read_outlook(html)?, body_only("Café"));
     assert_eq!(read_outlook(narrow)?, subject_only("Café"));
     Ok(())
 }

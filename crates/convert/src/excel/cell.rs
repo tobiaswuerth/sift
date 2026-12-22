@@ -5,11 +5,11 @@ use sift_core::num::at;
 
 use super::calendar::Epoch;
 use super::format::Code;
-use super::reference::{Spot, number};
 use super::rich::{MOST_CELL_BYTES, rich, unescaped};
 use super::shared::Strings;
 use super::styles::Styles;
 use crate::fault::ConvertFault;
+use crate::grid::reference::{Spot, number};
 use crate::office::xml::{Events, Namespace, Tag};
 
 const SHOWN_TRUE: &str = "TRUE";

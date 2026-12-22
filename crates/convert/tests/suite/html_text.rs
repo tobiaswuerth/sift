@@ -19,7 +19,7 @@ pub(crate) fn prose(text: &str) -> Piece {
 #[test]
 fn a_name_ending_in_html_or_htm_is_read_as_a_web_page_in_any_case() {
     let kinds = ["page.html", "PAGE.HTM", "guide.Html", "old.htm"].map(sift_convert::kind);
-    let html = Some(ConverterKind { name: "html".to_owned(), version: 1, nests: false });
+    let html = Some(ConverterKind { name: "html".to_owned(), version: 2, nests: false });
     assert_eq!(kinds, [html.clone(), html.clone(), html.clone(), html]);
 }
 
@@ -137,7 +137,7 @@ fn an_empty_document_and_one_without_text_hold_no_blocks() -> Tested<()> {
 #[test]
 fn bytes_that_are_not_utf8_are_read_as_windows_1252() -> Tested<()> {
     let bytes = [b"<p>x ".as_slice(), &[0x80, b' ', 0xE4, b' ', 0x81, b' ', 0x99, b' ', 0xFF], b"</p>"].concat();
-    assert_eq!(convert("page.html", bytes)?, [prose("x \u{20ac} \u{e4} \u{81} \u{2122} \u{ff}")]);
+    assert_eq!(convert("page.html", bytes)?, [prose("x \u{20ac} \u{e4} \u{fffd} \u{2122} \u{ff}")]);
     Ok(())
 }
 

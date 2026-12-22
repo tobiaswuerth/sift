@@ -1,3 +1,5 @@
+use std::cell::LazyCell;
+
 use sift_core::text::Kind;
 
 pub(crate) struct Titled {
@@ -17,7 +19,7 @@ fn key(text: &str) -> String {
 
 pub(crate) fn sectioned(text: &str, titles: &[Titled]) -> Vec<Tract> {
     let lines: Vec<&str> = text.lines().collect();
-    let keys: Vec<String> = lines.iter().map(|line| key(line)).collect();
+    let keys = LazyCell::new(|| lines.iter().map(|line| key(line)).collect::<Vec<String>>());
     let between = |from: usize, until: usize| Tract {
         kind: Kind::Paragraph,
         text: lines.get(from..until).unwrap_or_default().join("\n"),
