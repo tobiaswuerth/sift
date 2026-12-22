@@ -73,7 +73,8 @@ impl Converted {
     }
 
     #[must_use]
-    pub fn blocked(mut self, blocks: Vec<Block>) -> Self {
+    pub fn blocked(mut self, mut blocks: Vec<Block>) -> Self {
+        blocks.sort_by_key(|block| block.first_line);
         self.blocks = blocks;
         self
     }
