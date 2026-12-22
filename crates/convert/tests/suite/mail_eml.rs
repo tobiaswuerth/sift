@@ -144,7 +144,7 @@ fn a_message_without_a_subject_has_no_subject_field_and_no_heading() -> Tested<(
     let readout = only(read_mail(eml(&head, WORDS))?)?;
     let expected = letter(
         "",
-        vec![field("date", "2026-03-10"), field("from", "mara@example.org"), field("to", "tomas@example.com")],
+        vec![field("date", "2026-03-10T09:30:00"), field("from", "mara@example.org"), field("to", "tomas@example.com")],
         vec![paragraph(HEADER_PARAGRAPH), paragraph("Ferries leave at dawn.")],
     );
     assert_eq!(readout, expected);
@@ -192,15 +192,15 @@ fn forty_recipients_give_thirty_two_fields_and_forty_names_in_the_line() -> Test
 }
 
 #[test]
-fn zone_offsets_become_utc_and_the_field_is_the_day() -> Tested<()> {
+fn zone_offsets_become_utc_in_the_field_and_in_the_head() -> Tested<()> {
     let cases = [
-        ("Tue, 10 Mar 2026 23:30:00 -0500", "2026-03-11", "2026-03-11T04:30:00"),
-        ("Wed, 11 Mar 2026 02:00:00 +0530", "2026-03-10", "2026-03-10T20:30:00"),
-        ("Tue, 10 Mar 2026 09:30:00 GMT", "2026-03-10", "2026-03-10T09:30:00"),
+        ("Tue, 10 Mar 2026 23:30:00 -0500", "2026-03-11T04:30:00"),
+        ("Wed, 11 Mar 2026 02:00:00 +0530", "2026-03-10T20:30:00"),
+        ("Tue, 10 Mar 2026 09:30:00 GMT", "2026-03-10T09:30:00"),
     ];
-    for (header, day, stamp) in cases {
+    for (header, stamp) in cases {
         let readout = read_headed(&[("Date", header)], WORDS)?;
-        assert_eq!(values(&readout.fields, "date"), [day], "{header}");
+        assert_eq!(values(&readout.fields, "date"), [stamp], "{header}");
         let pieces = blocks_of(readout)?;
         assert_eq!(pieces.get(1).map(|found| found.text.ends_with(&format!("Date: {stamp}"))), Some(true), "{header}");
     }
@@ -230,6 +230,6 @@ fn a_missing_an_invalid_and_a_pre_1970_date_give_neither_field_nor_line() -> Tes
 #[test]
 fn the_start_of_1970_is_a_date() -> Tested<()> {
     let readout = read_headed(&[("Date", "Thu, 01 Jan 1970 00:00:00 +0000")], WORDS)?;
-    assert_eq!(values(&readout.fields, "date"), ["1970-01-01"]);
+    assert_eq!(values(&readout.fields, "date"), ["1970-01-01T00:00:00"]);
     Ok(())
 }

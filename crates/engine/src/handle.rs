@@ -2,7 +2,6 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_convert::{Converter, Converters};
 use sift_core::time::Deadline;
 use sift_index::scan::covered;
 use sift_index::snapshot::Snapshot;
@@ -36,7 +35,6 @@ pub(crate) struct Handling<'a> {
     pub(crate) deadline: Duration,
     pub(crate) pool: &'a Arc<Pool>,
     pub(crate) jobs: &'a Arc<Jobs>,
-    pub(crate) converters: &'a Arc<Converters>,
     pub(crate) far: &'a dyn Far,
     pub(crate) setup: Arc<Setup>,
 }
@@ -143,8 +141,7 @@ impl Handling<'_> {
             return Err(Fault::Refused(NO_SYNC.to_owned()));
         }
         let Scoped { scopes, distant, broken } = self.setup.scoped(&syncing.collections, reach)?;
-        let held = Arc::clone(self.converters);
-        let converter: Arc<dyn Converter> = held;
+        let converter = self.setup.converter();
         let order = |scope: &Scope| Order {
             name: scope.name.clone(),
             collection: Arc::clone(&scope.collection),

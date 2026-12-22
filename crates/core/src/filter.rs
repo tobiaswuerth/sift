@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 
-use crate::fields::normalised;
+use crate::fields::{CLOCK_MARK, DAY_MARK, DateParts, dated, normalised};
 
 const MOST_TESTS: usize = 32;
 const MOST_DEPTH: usize = 16;
@@ -25,7 +25,7 @@ impl Operand {
     #[must_use]
     pub fn exact(&self) -> Option<&str> {
         match self {
-            Self::Written(text) if text.contains('*') || numeric(text) || dated(text) => None,
+            Self::Written(text) if text.contains('*') || numeric(text) || dated(text).is_some() => None,
             Self::Written(text) | Self::Quoted(text) => Some(text),
         }
     }
@@ -259,7 +259,7 @@ pub fn value_kind(value: &str) -> ValueKind {
         ValueKind::Decimal
     } else if matches!(float(value), Some(Ok(_))) {
         ValueKind::Float
-    } else if dated(value) {
+    } else if dated(value).is_some() {
         ValueKind::Date
     } else {
         ValueKind::Text
@@ -325,20 +325,25 @@ fn ordered(held: &str, wanted: &str) -> Option<Ordering> {
         return held.partial_cmp(&wanted);
     }
     match (dated(held), dated(wanted)) {
-        (true, true) => Some(by_parts(held, wanted)),
-        (false, false) if !numeric(held) && !numeric(wanted) => Some(held.cmp(wanted)),
+        (Some(own), Some(sought)) => Some(by_moment(own, sought)),
+        (None, None) if !numeric(held) && !numeric(wanted) => Some(held.cmp(wanted)),
         _ => None,
     }
+}
+
+fn by_moment(own: DateParts<'_>, sought: DateParts<'_>) -> Ordering {
+    let day = by_parts(own.day, sought.day, DAY_MARK);
+    if sought.time.is_empty() { day } else { day.then_with(|| by_parts(own.time, sought.time, CLOCK_MARK)) }
 }
 
 fn numeric(text: &str) -> bool {
     decimal(text).is_some() || matches!(float(text), Some(Ok(_)))
 }
 
-fn by_parts(held: &str, wanted: &str) -> Ordering {
-    let mut parts = held.split('-');
-    for sought in wanted.split('-') {
-        let Some(own) = parts.next() else { return Ordering::Less };
+fn by_parts(held: &str, wanted: &str, mark: char) -> Ordering {
+    let mut parts = held.split(mark);
+    for sought in wanted.split(mark) {
+        let own = parts.next().unwrap_or_default();
         let (own, sought) = (own.trim_start_matches('0'), sought.trim_start_matches('0'));
         let order = own.len().cmp(&sought.len()).then_with(|| own.cmp(sought));
         if order != Ordering::Equal {
@@ -351,11 +356,6 @@ fn by_parts(held: &str, wanted: &str) -> Ordering {
 fn float(text: &str) -> Option<Result<f64, std::num::ParseFloatError>> {
     let written = text.bytes().all(|byte| byte.is_ascii_digit() || FLOAT_MARKS.contains(&byte));
     written.then(|| text.parse::<f64>())
-}
-
-fn dated(value: &str) -> bool {
-    value.starts_with(|letter: char| letter.is_ascii_digit())
-        && value.chars().all(|letter| letter.is_ascii_digit() || letter == '-')
 }
 
 fn globbed(held: &str, pattern: &str) -> bool {

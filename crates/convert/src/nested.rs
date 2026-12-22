@@ -10,11 +10,13 @@ use sift_proto::readout::{Body, MOST_READ_NAME, MOST_READOUTS, Readout};
 use crate::archive::Archive;
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
+use crate::gzip;
 use crate::input::Input;
 use crate::kind::{Holder, ReaderKind, single, spec};
 use crate::mail::letter::{Enclosed, Letter};
 use crate::mail::{eml, msg};
 use crate::pdf::PdfLibrary;
+use crate::tar::Tar;
 
 const MOST_ENCLOSING: usize = 3;
 const MOST_INSIDE: u64 = 64 << 20;
@@ -23,6 +25,16 @@ const TOO_LARGE_INSIDE: &str = "is larger than 64 MiB: unpack it";
 const TOO_DEEP: &str = "lies inside more than three archives: unpack it";
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
 const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
+
+struct Begun {
+    readouts: usize,
+    bytes: u64,
+}
+
+struct Under<'a> {
+    path: &'a str,
+    name: &'a str,
+}
 
 struct Nest<'a> {
     readouts: Vec<Readout>,
@@ -37,16 +49,18 @@ pub(crate) fn parse(name: &str, input: Input<'_>, pdf: &mut PdfLibrary) -> Resul
         ReaderKind::Sole(sole) => Ok(vec![single(sole, input, pdf)?]),
         ReaderKind::Holder(holder) => {
             let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf };
-            nest.begin(holder, input)?;
+            nest.begin(holder, name, input)?;
             Ok(nest.readouts)
         }
     }
 }
 
 impl Nest<'_> {
-    fn begin(&mut self, holder: Holder, input: Input<'_>) -> Result<(), ConvertFault> {
+    fn begin(&mut self, holder: Holder, name: &str, input: Input<'_>) -> Result<(), ConvertFault> {
         match holder {
             Holder::Zip => self.unzip("", Archive::open(input)?, 1),
+            Holder::Tar => self.untar("", Tar::new(input), 1)?.map_or(Ok(()), Err),
+            Holder::Gzip => self.gunzip(&Under { path: "", name }, input, 1)?.map_or(Ok(()), Err),
             Holder::Eml => self.post("", eml::parse(&input.whole()?, wanted)?, &[], 1),
             Holder::Msg => {
                 let bytes = input.whole()?;
@@ -69,6 +83,60 @@ impl Nest<'_> {
             }
         }
         Ok(())
+    }
+
+    fn untar(
+        &mut self,
+        under: &str,
+        mut tar: Tar<impl Read>,
+        layer: usize,
+    ) -> Result<Option<ConvertFault>, ConvertFault> {
+        let begun = Begun { readouts: self.readouts.len(), bytes: self.bytes };
+        self.hold(under, Vec::new(), Body::Blocks(Vec::new()))?;
+        let mut names = Vec::new();
+        loop {
+            let entry = match tar.entry() {
+                Ok(Some(entry)) => entry,
+                Ok(None) => break,
+                Err(fault) => return Ok(Some(undone(self, &begun, fault))),
+            };
+            let path = below(under, &entry.name);
+            let most = if wanted(&path) { MOST_INSIDE } else { 0 };
+            names.push(entry.name);
+            match tar.held(entry.size, most) {
+                Ok(Some(bytes)) if most > 0 => self.place(&path, bytes, layer)?,
+                Ok(None) if most > 0 => self.refuse(&path, &TOO_LARGE_INSIDE)?,
+                Ok(_) => {}
+                Err(fault) => return Ok(Some(undone(self, &begun, fault))),
+            }
+        }
+        list(self, &begun, &names)?;
+        Ok(None)
+    }
+
+    fn gunzip(
+        &mut self,
+        under: &Under<'_>,
+        source: impl Read,
+        layer: usize,
+    ) -> Result<Option<ConvertFault>, ConvertFault> {
+        let inner = gzip::inner(under.name);
+        let stream = gzip::unpacked(source);
+        if gzip::holds_tar(&inner) {
+            return self.untar(under.path, Tar::new(stream), layer);
+        }
+        let begun = Begun { readouts: self.readouts.len(), bytes: self.bytes };
+        let path = below(under.path, &inner);
+        self.hold(under.path, Vec::new(), Body::Blocks(listed(&[inner])?))?;
+        if !wanted(&path) {
+            return Ok(None);
+        }
+        match gzip::whole(stream, MOST_INSIDE) {
+            Ok(Some(bytes)) => self.place(&path, bytes, layer)?,
+            Ok(None) => self.refuse(&path, &TOO_LARGE_INSIDE)?,
+            Err(fault) => return Ok(Some(undone(self, &begun, fault))),
+        }
+        Ok(None)
     }
 
     fn post(&mut self, under: &str, letter: Letter, source: &[u8], layer: usize) -> Result<(), ConvertFault> {
@@ -106,6 +174,14 @@ impl Nest<'_> {
                 Ok(archive) => self.unzip(path, archive, layer),
                 Err(fault) => self.refuse(path, &fault),
             },
+            Holder::Tar => {
+                let torn = self.untar(path, Tar::new(bytes), layer)?;
+                torn.map_or(Ok(()), |fault| self.refuse(path, &fault))
+            }
+            Holder::Gzip => {
+                let torn = self.gunzip(&Under { path, name: path }, bytes, layer)?;
+                torn.map_or(Ok(()), |fault| self.refuse(path, &fault))
+            }
             Holder::Eml => match eml::parse(bytes, wanted) {
                 Ok(letter) => self.post(path, letter, &[], layer),
                 Err(fault) => self.refuse(path, &fault),
@@ -137,6 +213,24 @@ impl Nest<'_> {
         self.readouts.push(Readout { name: name.to_owned(), fields, body });
         Ok(())
     }
+}
+
+fn undone(nest: &mut Nest<'_>, begun: &Begun, fault: ConvertFault) -> ConvertFault {
+    nest.readouts.truncate(begun.readouts);
+    nest.bytes = begun.bytes;
+    fault
+}
+
+fn list(nest: &mut Nest<'_>, begun: &Begun, names: &[String]) -> Result<(), ConvertFault> {
+    let listing = listed(names)?;
+    let size: u64 = listing.iter().map(|piece| wide(piece.text.len())).sum();
+    nest.bytes = nest.bytes.saturating_add(size);
+    if nest.bytes > MOST_UNFOLDED {
+        return Err(ConvertFault::Refused(TOO_MUCH.to_owned()));
+    }
+    let Some(own) = nest.readouts.get_mut(begun.readouts) else { return Ok(()) };
+    own.body = Body::Blocks(listing);
+    Ok(())
 }
 
 fn below(under: &str, name: &str) -> String {

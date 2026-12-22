@@ -35,7 +35,7 @@ pub(crate) fn letter(name: &str, fields: Vec<FieldValue>, pieces: Vec<Piece>) ->
 pub(crate) fn standard_fields() -> Vec<FieldValue> {
     vec![
         field("subject", "Harbor plan"),
-        field("date", "2026-03-10"),
+        field("date", "2026-03-10T09:30:00"),
         field("from", "mara@example.org"),
         field("to", "tomas@example.com"),
     ]

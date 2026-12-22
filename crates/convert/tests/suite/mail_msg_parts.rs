@@ -109,7 +109,7 @@ fn an_embedded_message_is_read_with_its_own_fields_recipients_and_attachment() -
                 Date: 2026-03-09T18:05:00";
     let fields = vec![
         field("subject", "Inner note"),
-        field("date", "2026-03-09"),
+        field("date", "2026-03-09T18:05:00"),
         field("from", "noor@example.net"),
         field("to", "ivo@example.net"),
         field("cc", "cy@example.net"),

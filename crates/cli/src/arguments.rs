@@ -45,6 +45,8 @@ pub(crate) enum Command {
     Service(Service),
     #[command(subcommand, about = "Name tokens, show their collections and rights, and withdraw them")]
     Token(TokenCommand),
+    #[command(about = "Show every setting of the home's sift.toml: its value in force and whether that is the default")]
+    Config,
 }
 
 #[derive(Subcommand)]

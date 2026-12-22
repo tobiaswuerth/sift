@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_convert::{Chooser, Converter, Converters};
 use sift_core::time::{Deadline, Moment};
 use sift_encode::worker::{Program, Worker};
 use sift_encode::{Encoder, Ranker, Running};
@@ -19,6 +20,7 @@ use crate::home::{Home, Standing, stored_source};
 use crate::model::{MODEL_LOADING, ModelSlot, Start};
 use crate::reply::Described;
 use crate::starter::Starter;
+use crate::tuning::Tuning;
 
 const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
 const WORKER_ANSWER: Duration = Duration::from_mins(10);
@@ -49,12 +51,19 @@ impl Scoped {
     }
 }
 
+pub(crate) struct Outfit<'a> {
+    pub(crate) program: &'a Program,
+    pub(crate) converter: &'a Path,
+    pub(crate) starter: &'a Starter,
+}
+
 pub(crate) struct Setup {
     pub(crate) config: Config,
     pub(crate) fault: Option<String>,
     pub(crate) local: BTreeMap<String, Result<Arc<Local>, Fault>>,
     pub(crate) encoders: Option<Arc<ModelSlot<dyn Encoder>>>,
     pub(crate) rankers: Option<Arc<ModelSlot<dyn Ranker>>>,
+    pub(crate) converters: Arc<Converters>,
     pub(crate) tried: Moment,
 }
 
@@ -76,15 +85,21 @@ impl Starting {
     }
 }
 
+fn paced(home: &Home, program: &Path, tuning: &Tuning, before: Option<&Setup>) -> Arc<Converters> {
+    let kept = before.filter(|earlier| {
+        let held = &earlier.config.tuning;
+        held.file_patience == tuning.file_patience && held.convert_memory == tuning.convert_memory
+    });
+    kept.map_or_else(
+        || Converters::spawned(program, Arc::clone(&home.clock), tuning.file_patience, tuning.convert_memory),
+        |earlier| Arc::clone(&earlier.converters),
+    )
+}
+
 impl Setup {
-    pub(crate) fn build(
-        home: &Home,
-        program: &Program,
-        starter: &Starter,
-        opened: Standing,
-        before: Option<&Self>,
-    ) -> Self {
+    pub(crate) fn build(home: &Home, outfit: &Outfit<'_>, opened: Standing, before: Option<&Self>) -> Self {
         let Standing { config, fault } = opened;
+        let Outfit { program, converter, starter } = *outfit;
         let mut local = BTreeMap::new();
         for (name, _) in config.collections.iter().filter(|(_, origin)| origin.folder().is_some()) {
             let kept = before.and_then(|before| before.local.get(name)).filter(|held| held.is_ok());
@@ -129,7 +144,14 @@ impl Setup {
                 |worker| Arc::new(worker),
             ),
         };
-        Self { config, fault, local, encoders, rankers, tried: home.clock.now() }
+        let converters = paced(home, converter, &config.tuning, before);
+        Self { config, fault, local, encoders, rankers, converters, tried: home.clock.now() }
+    }
+
+    pub(crate) fn converter(&self) -> Arc<dyn Converter> {
+        let unread: BTreeSet<String> = self.config.tuning.unread_kinds().into_iter().map(str::to_owned).collect();
+        let held = Arc::clone(&self.converters);
+        Arc::new(Chooser::new(held, unread))
     }
 
     pub(crate) fn sound(&self) -> Result<(), Fault> {

@@ -12,3 +12,4 @@ mod serving;
 mod smoke;
 mod start;
 mod tokens;
+mod settings;

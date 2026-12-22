@@ -138,9 +138,9 @@ fn the_date_is_the_submit_time_and_without_it_the_delivery_time() -> Tested<()> 
     let delivery = bare(&[time(DELIVERED, DELIVERED_AT)]).build()?;
     let submit = only(read_outlook(both)?)?;
     let delivered = only(read_outlook(delivery)?)?;
-    assert_eq!(values(&submit.fields, "date"), ["2026-03-10"]);
+    assert_eq!(values(&submit.fields, "date"), ["2026-03-10T09:30:00"]);
     assert_eq!(header_of(submit)?, "Date: 2026-03-10T09:30:00");
-    assert_eq!(values(&delivered.fields, "date"), ["2026-03-09"]);
+    assert_eq!(values(&delivered.fields, "date"), ["2026-03-09T18:05:00"]);
     assert_eq!(header_of(delivered)?, "Date: 2026-03-09T18:05:00");
     Ok(())
 }
@@ -164,7 +164,7 @@ fn the_last_year_of_four_digits_is_a_date_and_the_next_one_is_not() -> Tested<()
     let last = only(read_outlook(bare(&[time(SUBMITTED, 253_402_300_799)]).build()?)?)?;
     let next_bytes = bare(&[time(SUBMITTED, 253_402_300_800)]).wide("", SENDER_NAME, "Mara Quill").build()?;
     let next = only(read_outlook(next_bytes)?)?;
-    assert_eq!(values(&last.fields, "date"), ["9999-12-31"]);
+    assert_eq!(values(&last.fields, "date"), ["9999-12-31T23:59:59"]);
     assert_eq!(header_of(last)?, "Date: 9999-12-31T23:59:59");
     assert_eq!(values(&next.fields, "date"), Vec::<String>::new());
     assert_eq!(header_of(next)?, "From: Mara Quill");
@@ -199,7 +199,10 @@ fn the_smtp_sender_address_wins_over_the_plain_one_and_the_plain_one_serves_with
 #[test]
 fn a_message_without_a_sender_has_no_from_field_and_no_line() -> Tested<()> {
     let readout = only(read_outlook(bare(&[time(SUBMITTED, SENT)]).build()?)?)?;
-    assert_eq!(readout, letter("", vec![field("date", "2026-03-10")], vec![paragraph("Date: 2026-03-10T09:30:00")]));
+    assert_eq!(
+        readout,
+        letter("", vec![field("date", "2026-03-10T09:30:00")], vec![paragraph("Date: 2026-03-10T09:30:00")])
+    );
     Ok(())
 }
 
@@ -241,7 +244,7 @@ fn a_message_without_any_body_gives_only_its_head() -> Tested<()> {
         bare(&[time(SUBMITTED, SENT)]).wide("", SUBJECT, "Harbor plan").wide("", SENDER_NAME, "Mara Quill").build()?;
     let expected = letter(
         "",
-        vec![field("subject", "Harbor plan"), field("date", "2026-03-10"), field("from", "Mara Quill")],
+        vec![field("subject", "Harbor plan"), field("date", "2026-03-10T09:30:00"), field("from", "Mara Quill")],
         vec![piece(Kind::Heading(1), "Harbor plan"), paragraph("From: Mara Quill\nDate: 2026-03-10T09:30:00")],
     );
     assert_eq!(only(read_outlook(bytes)?)?, expected);

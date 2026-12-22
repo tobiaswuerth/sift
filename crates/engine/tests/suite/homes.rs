@@ -10,7 +10,9 @@ use sift_engine::home::{CONFIG, stored_source};
 use sift_store::lock::Lock;
 use sift_testkit::kit::VPN;
 
+use crate::mistakes::assert_refused;
 use crate::rig::{Rig, Tested, sync};
+use crate::settings::placed;
 
 fn full() -> Result<Config, Fault> {
     let mut config = Config {
@@ -55,7 +57,7 @@ fn a_default_configuration_is_written_without_keys_and_reads_back() -> Tested {
     let rig = Rig::new()?;
     rig.home.write(&Config::default())?;
     let bytes = rig.home.get(CONFIG)?.ok_or("a file")?;
-    assert_eq!(String::from_utf8(bytes)?, "{\n  \"collections\": {}\n}\n");
+    assert_eq!(String::from_utf8(bytes)?, crate::settings::OPENING);
     assert_eq!(rig.home.read()?, Config::default());
     Ok(())
 }
@@ -66,7 +68,7 @@ fn a_folder_that_holds_other_files_but_no_configuration_is_no_home() -> Tested {
     rig.home.put("holiday-photos.txt", b"x")?;
     let fault = rig.home.read().err().ok_or("a fault")?;
     let wanted = format!(
-        "{} holds `holiday-photos.txt` but no sift.json, so it is no sift 4 home: give an empty or new folder",
+        "{} holds `holiday-photos.txt` but no sift.toml, so it is no sift 4 home: give an empty or new folder",
         rig.home.folder.display()
     );
     assert_eq!(fault, Fault::Refused(wanted));
@@ -84,43 +86,26 @@ fn the_locks_the_door_and_the_stores_belong_to_a_home_without_a_configuration() 
 }
 
 #[test]
-fn a_configuration_that_is_not_json_fails_naming_the_file() -> Tested {
-    let rig = Rig::new()?;
-    rig.home.put(CONFIG, b"{ not json")?;
-    let fault = rig.home.read().err().ok_or("a fault")?;
-    let Fault::Failed(reason) = fault else { return Err("a failure".into()) };
-    assert!(reason.starts_with(&rig.home.folder.join(CONFIG).display().to_string()), "{reason}");
-    assert!(reason.contains("is not a sift configuration"), "{reason}");
-    Ok(())
+fn a_configuration_that_is_not_toml_fails_naming_the_file() -> Tested {
+    assert_refused(&[(b"{ not toml", "is not a sift configuration: line 1: invalid key-value pair, expected key")])
 }
 
 #[test]
 fn a_configuration_with_an_unknown_key_an_empty_value_or_a_mixed_collection_says_what_is_wrong() -> Tested {
-    let rig = Rig::new()?;
-    let cases = [
-        (r#"{"colour": "red"}"#, "is not a sift configuration"),
-        (r#"{"model": ""}"#, "`model` must not be empty"),
-        (r#"{"worker": "nowhere"}"#, "`nowhere` names no worker"),
-        (r#"{"device": "quantum"}"#, "`quantum` is not a device: give auto, gpu or cpu"),
-        (r#"{"collections": {"Bad Name": {"folder": "x"}}}"#, "cannot name a collection"),
-        (r#"{"collections": {"a": {"folder": "x", "token": "t"}}}"#, "collection `a` holds `folder` and `token`"),
-        (r#"{"collections": {"a": {"remote": "h:1"}}}"#, "collection `a` lacks `token`"),
-        (r#"{"collections": {"a": {"token": "t"}}}"#, "collection `a` lacks `remote`"),
-        (r#"{"collections": {"a": {"remote": "h:1", "token": "t", "collection": "Up"}}}"#, "cannot name a collection"),
-        (r#"{"collections": {"a": {"folder": ""}}}"#, "`folder` must not be empty"),
-    ];
-    for (written, said) in cases {
-        rig.home.put(CONFIG, written.as_bytes())?;
-        let fault = rig.home.read().err().ok_or("a fault")?;
-        assert!(fault.to_string().contains(said), "{written}: {fault}");
-    }
-    Ok(())
+    assert_refused(&[
+        (b"[colour]\n", "`colour` is no section of the settings: `sift config` lists the settings"),
+        (b"[model]\npackage = \"\"\n", "`model.package` must not be empty"),
+        (
+            b"[collections.a]\nfolder = \"x\"\ntoken = \"t\"\n",
+            "`collections.a` holds `folder` and `token`: give folder, or remote and token",
+        ),
+    ])
 }
 
 #[test]
 fn a_remote_without_a_collection_names_the_collection_after_itself() -> Tested {
     let rig = Rig::new()?;
-    rig.home.put(CONFIG, br#"{"collections": {"team": {"remote": "h:1", "token": "t"}}}"#)?;
+    placed(&rig, "[collections.team]\nremote = \"h:1\"\ntoken = \"t\"\n")?;
     let origin = rig.home.read()?.collections.remove("team").ok_or("an origin")?;
     let wanted = Remote { address: "h:1".to_owned(), token: Secret::new("t"), collection: "team".to_owned() };
     assert_eq!(origin, Origin::Remote(wanted));
@@ -211,7 +196,7 @@ fn a_change_that_fails_leaves_the_configuration_as_it_was() -> Tested {
 #[test]
 fn a_change_while_another_process_changes_waits_five_seconds_of_the_clock_then_says_so() -> Tested {
     let rig = Rig::new()?;
-    let _other = Lock::file(&rig.home.folder.join("sift.json.lock"))?;
+    let _other = Lock::file(&rig.home.folder.join("sift.toml.lock"))?;
     let before = rig.clock.now();
     let fault = change(&rig.home, |_| Ok(())).err().ok_or("a fault")?;
     let wanted =
@@ -252,21 +237,17 @@ fn retargeting_a_missing_remote_or_badly_named_collection_is_refused() -> Tested
 #[test]
 fn a_configuration_without_a_ranker_worker_reads_as_none_and_one_with_it_reads_it() -> Tested {
     let rig = Rig::new()?;
-    rig.home.put(CONFIG, br#"{"ranker": "r", "collections": {}}"#)?;
+    placed(&rig, "[ranker]\npackage = \"r\"\n")?;
     assert_eq!(rig.home.read()?.ranker_worker, None);
-    rig.home.put(CONFIG, br#"{"ranker": "r", "ranker_worker": "t@h:1", "collections": {}}"#)?;
+    placed(&rig, "[ranker]\npackage = \"r\"\nworker = \"t@h:1\"\n")?;
     assert_eq!(rig.home.read()?.ranker_worker, Some(WorkerAt::parse("t@h:1")?));
-    rig.home.put(CONFIG, br#"{"ranker": "r", "ranker_worker": "", "collections": {}}"#)?;
-    let fault = rig.home.read().err().ok_or("a fault")?;
-    assert!(fault.to_string().contains("`ranker_worker` must not be empty"), "{fault}");
-    Ok(())
+    assert_refused(&[(b"[ranker]\npackage = \"r\"\nworker = \"\"\n", "`ranker.worker` must not be empty")])
 }
 
 #[test]
 fn a_configuration_that_names_a_collection_twice_is_refused_naming_it() -> Tested {
-    let rig = Rig::new()?;
-    rig.home.put(CONFIG, br#"{"collections": {"notes": {"folder": "a"}, "notes": {"folder": "b"}}}"#)?;
-    let fault = rig.home.read().err().ok_or("a fault")?;
-    assert!(fault.to_string().contains("`notes` is named twice"), "{fault}");
-    Ok(())
+    assert_refused(&[(
+        b"[collections.notes]\nfolder = \"a\"\n[collections.notes]\nfolder = \"b\"\n",
+        "is not a sift configuration: line 3: duplicate key",
+    )])
 }

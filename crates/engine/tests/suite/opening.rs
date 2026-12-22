@@ -101,18 +101,24 @@ fn a_home_that_lost_its_configuration_opens_keeps_every_store_and_says_what_to_d
     assert!(kept.keys().any(|path| path.starts_with("stores/notes")), "the store was written");
     let file = rig.home.folder.join(CONFIG);
     let source = notes.to_string_lossy().into_owned();
-    let cut = original.get(..original.len() / 2).map(<[u8]>::to_vec);
-    let losses: [(&str, Option<Vec<u8>>); 3] = [("deleted", None), ("emptied", Some(Vec::new())), ("cut", cut)];
-    for (how, bytes) in losses {
+    let cut = original.get(..original.len().saturating_sub(3)).map(<[u8]>::to_vec);
+    let losses: [(&str, Option<Vec<u8>>, bool); 3] =
+        [("deleted", None, true), ("emptied", Some(Vec::new()), false), ("cut", cut, true)];
+    for (how, bytes, faulted) in losses {
         match &bytes {
             Some(bytes) => rig.home.put(CONFIG, bytes)?,
             None => rig.home.remove(CONFIG)?,
         }
         let opened = rig.engine()?;
         let seen = status(&opened)?;
-        let fault = seen.config.clone().ok_or("a fault")?;
-        assert!(fault.starts_with(&format!("{}: ", file.display())), "{how}: {fault}");
-        assert!(fault.contains("sift add NAME FOLDER") && fault.contains("no store has been erased"), "{how}: {fault}");
+        assert_eq!(seen.config.is_some(), faulted, "{how}");
+        if let Some(fault) = &seen.config {
+            assert!(fault.starts_with(&format!("{}: ", file.display())), "{how}: {fault}");
+            assert!(
+                fault.contains("sift add NAME FOLDER") && fault.contains("no store has been erased"),
+                "{how}: {fault}"
+            );
+        }
         assert_eq!(seen.collections, [], "{how}");
         let held = seen.held.first().ok_or("a held store")?;
         assert_eq!((seen.held.len(), held.name.as_str(), held.source.as_str()), (1, "notes", source.as_str()), "{how}");
@@ -122,8 +128,11 @@ fn a_home_that_lost_its_configuration_opens_keeps_every_store_and_says_what_to_d
             rig.home.store("notes").display()
         );
         assert_eq!(held.fault.as_deref(), Some(wanted.as_str()), "{how}");
-        let refused = opened.call(&Call::Collections).err().ok_or("a fault")?;
-        assert_eq!(refused.to_string(), fault, "{how}");
+        let answered = opened.call(&Call::Collections);
+        match &seen.config {
+            Some(fault) => assert_eq!(answered, Err(Fault::Failed(fault.clone())), "{how}"),
+            None => assert_eq!(answered, Ok(Reply::Collections(Vec::new())), "{how}"),
+        }
         assert_eq!(store_bytes(&rig)?, kept, "{how}");
         drop(opened);
         rig.home.put(CONFIG, &original)?;
@@ -202,7 +211,7 @@ fn a_configuration_that_cannot_be_read_is_named_in_status_and_fails_every_call_b
     let Reply::Status(seen) = engine.call(&Call::Status)? else { return Err("a status".into()) };
     let fault = seen.config.clone().ok_or("a fault")?;
     assert!(
-        fault.contains("sift.json: is not a sift configuration: key must be a string at line 1 column 3"),
+        fault.contains("sift.toml: is not a sift configuration: line 1: invalid key-value pair, expected key"),
         "{fault}"
     );
     assert!(fault.contains("no store has been erased"), "{fault}");

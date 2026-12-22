@@ -252,3 +252,44 @@ fn values_are_classified_and_ordered_as_the_filter_compares_them() {
     assert_eq!(value_order("2", "note"), None);
     assert_eq!(value_order("note", "other"), Some(Ordering::Less));
 }
+
+#[test]
+fn a_date_with_a_time_compares_with_a_date_at_the_precision_of_the_day() {
+    let held = "2031-03-05t08:30:00";
+    for (wanted, order) in [
+        ("2031-03-01", Ordering::Greater),
+        ("2031-03-05", Ordering::Equal),
+        ("2031-03-06", Ordering::Less),
+        ("2031-03", Ordering::Equal),
+        ("2031", Ordering::Equal),
+        ("2032", Ordering::Less),
+    ] {
+        assert_eq!(value_order(held, wanted), Some(order), "{wanted}");
+    }
+    assert_eq!(value_kind(held), ValueKind::Date);
+}
+
+#[test]
+fn two_dates_with_times_compare_by_their_times_and_a_date_alone_stands_for_the_start_of_its_day() {
+    for (held, wanted, order) in [
+        ("2031-03-05t08:30:00", "2031-03-05t08:30:00", Ordering::Equal),
+        ("2031-03-05t08:30:00", "2031-03-05t09:00", Ordering::Less),
+        ("2031-03-05t10:00:00", "2031-03-05t9:59:59", Ordering::Greater),
+        ("2031-03-05t08:30:00", "2031-03-05t08", Ordering::Equal),
+        ("2031-03-05t08:30:00", "2031-03-04t23:59", Ordering::Greater),
+        ("2031-03-05", "2031-03-05t00:00:00", Ordering::Equal),
+        ("2031-03-05", "2031-03-05t00:00:01", Ordering::Less),
+        ("2031-03-06", "2031-03-05t23:59:59", Ordering::Greater),
+    ] {
+        assert_eq!(value_order(held, wanted), Some(order), "{held} against {wanted}");
+    }
+}
+
+#[test]
+fn a_time_with_a_zone_a_time_alone_and_a_time_without_its_day_are_text_and_meet_no_date() {
+    for text in ["2031-03-05t08:30:00z", "2031-03-05t08:30:00-05:00", "08:30:00", "2031-03-05t", "t08:30"] {
+        assert_eq!(value_kind(text), ValueKind::Text, "{text}");
+        assert_eq!(value_order(text, "2031-03-05"), None, "{text}");
+        assert_eq!(value_order("2031-03-05", text), None, "{text}");
+    }
+}

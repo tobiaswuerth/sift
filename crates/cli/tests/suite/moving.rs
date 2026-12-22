@@ -73,7 +73,7 @@ fn a_moved_folder_derives_only_the_changed_file() -> Tested {
 fn a_move_to_a_missing_or_unusable_folder_is_refused_and_changes_nothing() -> Tested {
     let kit = sandbox()?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
-    let before = fs::read(kit.home.join("sift.json"))?;
+    let before = fs::read(kit.home.join("sift.toml"))?;
     let absent = kit.root.join("absent");
     let (absent_code, absent_said) = refused(&sift(&kit.home, &["move", "notes", &text(&absent)])?);
     assert_eq!(absent_code, Some(1));
@@ -87,7 +87,7 @@ fn a_move_to_a_missing_or_unusable_folder_is_refused_and_changes_nothing() -> Te
     let (inside_code, inside_said) = refused(&sift(&kit.home, &["move", "notes", &text(&inside)])?);
     assert_eq!(inside_code, Some(1));
     assert!(inside_said.contains("overlaps sift's own folder"), "{inside_said}");
-    assert_eq!(fs::read(kit.home.join("sift.json"))?, before);
+    assert_eq!(fs::read(kit.home.join("sift.toml"))?, before);
     Ok(())
 }
 
@@ -112,7 +112,7 @@ fn a_move_while_a_sync_holds_the_home_is_refused() -> Tested {
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     let other = kit.root.join("other");
     fs::create_dir_all(&other)?;
-    let before = fs::read(kit.home.join("sift.json"))?;
+    let before = fs::read(kit.home.join("sift.toml"))?;
     let lock = OpenOptions::new().write(true).create(true).truncate(false).open(kit.home.join("LOCK"))?;
     lock.try_lock()?;
     let (code, said) = refused(&sift(&kit.home, &["move", "notes", &text(&other)])?);
@@ -121,13 +121,13 @@ fn a_move_while_a_sync_holds_the_home_is_refused() -> Tested {
         said.starts_with("sift: a sync of the collection `notes` may be running: the engine holds the home"),
         "{said}"
     );
-    assert_eq!(fs::read(kit.home.join("sift.json"))?, before);
+    assert_eq!(fs::read(kit.home.join("sift.toml"))?, before);
     drop(lock);
     sift(&kit.home, &["sync", "--wait", "words"])?;
     let (engine_code, engine_said) = refused(&sift(&kit.home, &["move", "notes", &text(&other)])?);
     assert_eq!(engine_code, Some(1));
     assert!(engine_said.starts_with("sift: a sync of the collection `notes` may be running"), "{engine_said}");
-    assert_eq!(fs::read(kit.home.join("sift.json"))?, before);
+    assert_eq!(fs::read(kit.home.join("sift.toml"))?, before);
     quiet(&kit.home)?;
     Ok(())
 }

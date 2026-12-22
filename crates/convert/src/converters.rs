@@ -31,10 +31,10 @@ pub struct Converters {
 
 impl Converters {
     #[must_use]
-    pub fn spawned(program: &Path, clock: Arc<dyn Clock>, patience: Duration) -> Arc<Self> {
+    pub fn spawned(program: &Path, clock: Arc<dyn Clock>, patience: Duration, memory: u64) -> Arc<Self> {
         let path = program.to_path_buf();
         let open = move || {
-            let worker = Process::start(&path, patience, Some(MEMORY_CAP))?;
+            let worker = Process::start(&path, patience, Some(memory))?;
             let held: Arc<dyn Converter> = Arc::new(worker);
             Ok(held)
         };

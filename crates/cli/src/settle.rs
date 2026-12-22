@@ -11,7 +11,7 @@ use sift_engine::changes;
 use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
-use sift_engine::home::{Home, standing, stored_source};
+use sift_engine::home::{CONFIG, Home, standing, stored_source};
 use sift_engine::model::MODEL_LOADING;
 use sift_engine::starter::threaded;
 use sift_model::formula::Purpose;
@@ -91,6 +91,12 @@ pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Err
         Change::Door { listen, off } => changes::change(home, |config| open(config, listen.filter(|_| !off)))?,
     };
     Ok(Outcome::whole(text))
+}
+
+pub(crate) fn settings(home: &Home) -> Result<Outcome, Box<dyn Error>> {
+    let file = home.folder.join(CONFIG);
+    let held = sift_engine::settings::table::listed(&home.read()?);
+    Ok(Outcome::whole(sift_serve::wire::printed::settings(&file.to_string_lossy(), &held)))
 }
 
 pub(crate) fn tokens(home: &Home, command: TokenCommand) -> Result<Outcome, Box<dyn Error>> {

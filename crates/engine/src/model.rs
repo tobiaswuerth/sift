@@ -14,7 +14,6 @@ pub const MODEL_LOADING: Duration = Duration::from_secs(600);
 
 const STILL_LOADING: &str = "the model is still loading";
 const RESTART_AFTER: Duration = Duration::from_secs(30);
-const MODEL_IDLE: Duration = Duration::from_mins(5);
 
 pub type Start<M> = Arc<dyn Fn() -> Result<Arc<M>, Fault> + Send + Sync>;
 
@@ -121,7 +120,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         self.changed.notify_all();
     }
 
-    pub fn rest(self: &Arc<Self>) {
+    pub fn rest(self: &Arc<Self>, idle: Duration) {
         let mut kept = locked(&self.kept);
         let now = self.clock.now();
         let ModelStage::Ready(model) = &kept.stage else { return };
@@ -129,7 +128,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
             kept.used = now;
             return;
         }
-        if now.since(kept.used) >= MODEL_IDLE {
+        if now.since(kept.used) >= idle {
             self.release(kept);
         }
     }

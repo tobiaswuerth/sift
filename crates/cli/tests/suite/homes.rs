@@ -28,7 +28,7 @@ fn without_a_given_home_the_data_folders_sift4_holds_the_configuration() -> Test
     let home = homes::data(&mut added, &kit.root.join("data"));
     let shown = json(&added.output()?)?;
     assert_eq!(at(&shown, "/added"), json!("notes"));
-    assert!(home.join("sift.json").is_file());
+    assert!(home.join("sift.toml").is_file());
     let mut listed = command(None, &["collections"]);
     homes::data(&mut listed, &kit.root.join("data"));
     assert_eq!(at(&json(&listed.output()?)?, "/collections/0/name"), json!("notes"));
@@ -43,7 +43,7 @@ fn the_environment_home_wins_over_the_data_folder() -> Tested {
     let data = kit.root.join("data");
     homes::data(&mut added, &data);
     json(&homes::environment(&mut added, &kit.home).output()?)?;
-    assert!(kit.home.join("sift.json").is_file());
+    assert!(kit.home.join("sift.toml").is_file());
     assert!(!data.exists());
     Ok(())
 }
@@ -55,9 +55,9 @@ fn the_given_home_wins_over_the_environment_and_the_data_folder() -> Tested {
     let data = kit.root.join("data");
     homes::data(&mut added, &data);
     json(&homes::environment(&mut added, &kit.root.join("environment")).output()?)?;
-    assert!(kit.home.join("sift.json").is_file());
+    assert!(kit.home.join("sift.toml").is_file());
     assert!(!data.exists() && !kit.root.join("environment").exists());
-    assert!(fs::read_to_string(kit.home.join("sift.json"))?.contains("notes"));
+    assert!(fs::read_to_string(kit.home.join("sift.toml"))?.contains("notes"));
     Ok(())
 }
 
@@ -183,27 +183,29 @@ fn a_home_that_lost_its_configuration_keeps_its_store_and_add_takes_it_again() -
     sift(&kit.home, &["add", "notes", &notes])?;
     sift(&kit.home, &["sync", "--wait", "words"])?;
     quiet(&kit.home)?;
-    let original = fs::read(kit.home.join("sift.json"))?;
-    let cut = original.get(..original.len() / 2).map(<[u8]>::to_vec);
-    let losses = [None, Some(Vec::new()), cut];
-    for bytes in losses {
+    let original = fs::read(kit.home.join("sift.toml"))?;
+    let cut = original.get(..original.len().saturating_sub(3)).map(<[u8]>::to_vec);
+    let losses = [(None, true), (Some(Vec::new()), false), (cut, true)];
+    for (bytes, faulted) in losses {
         match &bytes {
-            Some(bytes) => fs::write(kit.home.join("sift.json"), bytes)?,
-            None => fs::remove_file(kit.home.join("sift.json"))?,
+            Some(bytes) => fs::write(kit.home.join("sift.toml"), bytes)?,
+            None => fs::remove_file(kit.home.join("sift.toml"))?,
         }
         let shown = json(&sift(&kit.home, &["status"])?)?;
-        let fault = at(&shown, "/config").as_str().map(str::to_owned).ok_or("a fault")?;
-        assert!(fault.starts_with(&format!("{}: ", kit.home.join("sift.json").display())), "{fault}");
-        assert!(fault.contains("no store has been erased"), "{fault}");
+        assert_eq!(at(&shown, "/config").is_string(), faulted, "{shown}");
+        if let Some(fault) = at(&shown, "/config").as_str() {
+            assert!(fault.starts_with(&format!("{}: ", kit.home.join("sift.toml").display())), "{fault}");
+            assert!(fault.contains("no store has been erased"), "{fault}");
+        }
         assert_eq!(at(&shown, "/held/0/name"), json!("notes"));
         assert_eq!(at(&shown, "/held/0/source"), json!(notes));
         let said = at(&shown, "/held/0/fault").as_str().ok_or("a fault")?.to_owned();
         assert!(said.starts_with("held, named by no collection: "), "{said}");
         assert!(said.contains(&format!("`sift add notes {notes}`")), "{said}");
         quiet(&kit.home)?;
-        fs::write(kit.home.join("sift.json"), &original)?;
+        fs::write(kit.home.join("sift.toml"), &original)?;
     }
-    fs::remove_file(kit.home.join("sift.json"))?;
+    fs::remove_file(kit.home.join("sift.toml"))?;
     let reopened = json(&sift(&kit.home, &["status"])?)?;
     assert_eq!(at(&reopened, "/held/0/name"), json!("notes"));
     json(&sift(&kit.home, &["add", "notes", &notes])?)?;
@@ -218,10 +220,11 @@ fn a_home_that_lost_its_configuration_keeps_its_store_and_add_takes_it_again() -
 fn a_ranker_set_on_a_home_whose_configuration_is_not_sifts_says_why_and_exits_with_one() -> Tested {
     let kit = sandbox()?;
     fs::create_dir_all(&kit.home)?;
-    fs::write(kit.home.join("sift.json"), "not a configuration")?;
+    fs::write(kit.home.join("sift.toml"), "not a configuration")?;
     let (code, said) = refused(&sift(&kit.home, &["ranker"])?);
-    let file = kit.home.join("sift.json");
-    let expected = format!("sift: {}: is not a sift configuration: expected ident at line 1 column 2", file.display());
+    let file = kit.home.join("sift.toml");
+    let expected =
+        format!("sift: {}: is not a sift configuration: line 1: key with no value, expected `=`", file.display());
     assert_eq!((code, said), (Some(1), expected));
     Ok(())
 }

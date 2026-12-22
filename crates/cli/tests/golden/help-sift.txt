@@ -18,6 +18,7 @@ Commands:
   stop         Stop the engine that runs for this home
   mcp          Answer an agent over standard input and output (Model Context Protocol)
   token        Name tokens, show their collections and rights, and withdraw them
+  config       Show every setting of the home's sift.toml: its value in force and whether that is the default
   help         Print this message or the help of the given subcommand(s)
 
 Options:

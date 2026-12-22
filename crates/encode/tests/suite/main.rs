@@ -6,6 +6,7 @@ mod link;
 mod roles;
 mod scripted;
 mod written;
+mod closed;
 
 use std::io;
 use std::net::{TcpListener, TcpStream};

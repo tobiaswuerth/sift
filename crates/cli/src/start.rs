@@ -2,13 +2,10 @@ use std::error::Error;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_engine::fault::Fault;
-use sift_engine::home::Home;
+use sift_engine::home::{Home, standing};
 use sift_serve::client::EngineStart;
-
-const BACKGROUND_IDLE: Duration = Duration::from_mins(5);
 
 pub type Launcher = Arc<dyn Fn(&Path, &[OsString]) -> Result<(), Fault> + Send + Sync>;
 
@@ -35,11 +32,15 @@ pub(crate) fn starter() -> Result<EngineStart, Box<dyn Error>> {
 
 #[must_use]
 pub fn engine_start(program: PathBuf, idle: Option<u64>, deadline: Option<u64>, launch: Launcher) -> EngineStart {
-    let idle = idle.unwrap_or(BACKGROUND_IDLE.as_secs()).to_string();
     let deadline = deadline.map(|millis| ["--deadline".to_owned(), millis.to_string()]);
     Arc::new(move |home: &Home| {
+        let idle = match idle {
+            Some(seconds) => seconds,
+            None => standing(home)?.config.tuning.engine_idle.as_secs(),
+        };
         let arguments = ["--home".into(), home.folder.clone().into_os_string(), "serve".into(), "--idle".into()];
-        let told = std::iter::once(OsString::from(&idle)).chain(deadline.iter().flatten().map(OsString::from));
+        let told = std::iter::once(OsString::from(idle.to_string()));
+        let told = told.chain(deadline.iter().flatten().map(OsString::from));
         launch(&program, &arguments.into_iter().chain(told).collect::<Vec<_>>())
     })
 }

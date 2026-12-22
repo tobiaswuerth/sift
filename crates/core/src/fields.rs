@@ -5,7 +5,9 @@ const SPLIT: char = '=';
 pub(crate) const MOST_FIELDS: usize = 64;
 const MOST_VALUE: usize = 200;
 const FIELD_NUMBER_MARKS: &str = "+-.e";
-const FIELD_DATE_MARKS: &str = "-:t";
+pub const DAY_MARK: char = '-';
+pub const CLOCK_MARK: char = ':';
+const TIME_MARK: char = 't';
 const FIELD_LEAST_DATE: usize = 7;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -58,8 +60,25 @@ pub fn number_like(value: &str) -> bool {
     written && value.parse::<f64>().is_ok()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DateParts<'a> {
+    pub day: &'a str,
+    pub time: &'a str,
+}
+
+#[must_use]
+pub fn dated(value: &str) -> Option<DateParts<'_>> {
+    let found = match value.split_once(TIME_MARK) {
+        Some((_, "")) => return None,
+        Some((day, time)) => DateParts { day, time },
+        None => DateParts { day: value, time: "" },
+    };
+    let made_of = |part: &str, mark: char| part.chars().all(|letter| letter.is_ascii_digit() || letter == mark);
+    let begun = found.day.starts_with(|letter: char| letter.is_ascii_digit());
+    (begun && made_of(found.day, DAY_MARK) && made_of(found.time, CLOCK_MARK)).then_some(found)
+}
+
 #[must_use]
 pub fn date_like(value: &str) -> bool {
-    value.len() >= FIELD_LEAST_DATE
-        && value.chars().all(|letter| letter.is_ascii_digit() || FIELD_DATE_MARKS.contains(letter))
+    value.len() >= FIELD_LEAST_DATE && dated(value).is_some()
 }

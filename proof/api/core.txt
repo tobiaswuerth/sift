@@ -1,9 +1,15 @@
 crate::fields mod
+crate::fields::CLOCK_MARK const char
+crate::fields::DAY_MARK const char
+crate::fields::DateParts struct < 'a >
+crate::fields::DateParts.day field & 'a str
+crate::fields::DateParts.time field & 'a str
 crate::fields::FieldValue struct
 crate::fields::FieldValue.name field String
 crate::fields::FieldValue.value field String
 crate::fields::MARK const char
 crate::fields::date_like fn date_like (value : & str) -> bool
+crate::fields::dated fn dated (value : & str) -> Option < DateParts < '_ > >
 crate::fields::keep fn keep (fields : & mut Vec < FieldValue > , key : & str , value : & str)
 crate::fields::normalised fn normalised (value : & str) -> String
 crate::fields::number_like fn number_like (value : & str) -> bool

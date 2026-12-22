@@ -32,3 +32,4 @@ mod sources;
 mod space;
 mod stages;
 mod support;
+mod switched;

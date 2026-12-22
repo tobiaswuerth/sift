@@ -7,6 +7,7 @@ use sift_encode::Running;
 use sift_engine::model::{ModelSlot, Start};
 use sift_engine::reply::ModelStatus;
 use sift_engine::starter::{Starter, threaded};
+use sift_engine::tuning::MODEL_IDLE;
 use sift_testkit::clock::Still;
 use sift_testkit::lingering::{Leaving, Lingering};
 
@@ -65,7 +66,7 @@ fn a_load_asked_for_during_a_release_whose_thread_cannot_start_fails_with_the_re
     drop(slot.loaded(PATIENCE)?);
     clock.advance(IDLE);
     let resting = Arc::clone(&slot);
-    let rest = std::thread::spawn(move || resting.rest());
+    let rest = std::thread::spawn(move || resting.rest(MODEL_IDLE));
     assert!(leaving.begun_within(PATIENCE));
     let during = slot.loaded(Duration::ZERO).err().map(|fault| fault.to_string());
     assert_eq!(during.as_deref(), Some("the model is still loading"));
@@ -85,7 +86,7 @@ fn a_load_asked_for_while_the_model_is_released_starts_only_once_the_release_end
     drop(slot.loaded(PATIENCE)?);
     clock.advance(IDLE);
     let resting = Arc::clone(&slot);
-    let rest = std::thread::spawn(move || resting.rest());
+    let rest = std::thread::spawn(move || resting.rest(MODEL_IDLE));
     assert!(leaving.begun_within(PATIENCE));
     let during = slot.loaded(Duration::ZERO).err().map(|fault| fault.to_string());
     assert_eq!(during.as_deref(), Some("the model is still loading"));

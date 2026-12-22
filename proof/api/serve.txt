@@ -32,6 +32,7 @@ crate::wire::printed::Notice struct
 crate::wire::printed::Notice::new fn new () -> Self
 crate::wire::printed::Notice::shown fn shown (& self) -> String
 crate::wire::printed::Notice::with fn with (mut self , key : & 'static str , value : Option < & str >) -> Self
+crate::wire::printed::settings fn settings (file : & str , held : & [InForce]) -> String
 crate::wire::printed::shown fn shown (reply : & Reply) -> String
 crate::wire::printed::token_added fn token_added (name : & str , minted : & Minted) -> String
 crate::wire::printed::token_list fn token_list (tokens : & BTreeMap < String , Credential >) -> String

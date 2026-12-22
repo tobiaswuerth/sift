@@ -95,11 +95,11 @@ fn a_named_token_reads_and_searches_past_a_broken_collection_without_its_reason(
 #[test]
 fn a_call_that_fails_where_it_is_served_tells_a_named_token_only_that_and_the_local_caller_why() -> Tested {
     let served = served()?;
-    served.rig.home.put(CONFIG, b"not json")?;
+    served.rig.home.put(CONFIG, b"not toml")?;
     for call in [searching(&["wireguard"], &[], 4_000), Call::Collections, syncing(), reading(&["notes/vpn.md"], 100)] {
         assert_eq!(call_with(&served.engine, &call, &served.reach), Err(Fault::Failed(UNTOLD.to_owned())));
         let local = call_with(&served.engine, &call, &Granted::Everything).err().ok_or("a fault")?;
-        assert!(local.to_string().contains("sift.json"), "{local}");
+        assert!(local.to_string().contains("sift.toml"), "{local}");
     }
     let refused = call_with(&served.engine, &Call::Status, &served.reach);
     assert_eq!(

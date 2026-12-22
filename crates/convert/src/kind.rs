@@ -17,6 +17,8 @@ const EXCEL_VERSION: u64 = 1;
 const HTML_VERSION: u64 = 1;
 const PDF_VERSION: u64 = 1;
 const ZIP_VERSION: u64 = 1;
+const TAR_VERSION: u64 = 1;
+const GZIP_VERSION: u64 = 1;
 const EML_VERSION: u64 = 1;
 const MSG_VERSION: u64 = 1;
 const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
@@ -36,6 +38,8 @@ pub(crate) enum Sole {
 #[derive(Clone, Copy)]
 pub(crate) enum Holder {
     Zip,
+    Tar,
+    Gzip,
     Eml,
     Msg,
 }
@@ -76,6 +80,13 @@ const SPECS: &[KindSpec] = &[
     },
     KindSpec { name: "pdf", extensions: &["pdf"], version: PDF_VERSION, reader: ReaderKind::Sole(Sole::Pdf) },
     KindSpec { name: "zip", extensions: &["zip"], version: ZIP_VERSION, reader: ReaderKind::Holder(Holder::Zip) },
+    KindSpec { name: "tar", extensions: &["tar"], version: TAR_VERSION, reader: ReaderKind::Holder(Holder::Tar) },
+    KindSpec {
+        name: "gzip",
+        extensions: &["gz", "tgz"],
+        version: GZIP_VERSION,
+        reader: ReaderKind::Holder(Holder::Gzip),
+    },
     KindSpec { name: "mail", extensions: &["eml"], version: EML_VERSION, reader: ReaderKind::Holder(Holder::Eml) },
     KindSpec { name: "outlook", extensions: &["msg"], version: MSG_VERSION, reader: ReaderKind::Holder(Holder::Msg) },
 ];
