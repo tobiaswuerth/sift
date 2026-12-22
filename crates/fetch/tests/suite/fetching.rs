@@ -163,7 +163,7 @@ fn too_little_free_space_is_told_before_the_first_byte() -> Tried<()> {
     let byte: Vec<u8> = stock.depot.bytes(first.name)?.into_iter().take(1).collect();
     stock.files.write(&stock.stage().join(format!("{}.part0", first.name)), &byte)?;
     let server = Meddled::over(&stock.depot, |_| None);
-    let needed = stock.entry().files.iter().map(|pin| pin.length).sum::<u64>() - 1;
+    let needed = stock.entry().files.iter().map(|pin| pin.length).sum::<u64>() - 1 + first.length;
     let little = Barred { inner: &stock.files, shut: PathBuf::new(), free: needed - 1 };
     assert_eq!(
         fetched(&stock.fetching_over(&server, &little), &stock.entry(), &mut Silent),

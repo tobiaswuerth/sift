@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::hash::Hashing;
-use sift_core::num::wide;
+use sift_core::num::{far, wide};
 use sift_core::time::{Clock, Deadline};
 use sift_model::offered::FilePin;
 use sift_store::failure::Failure;
@@ -18,7 +18,8 @@ const BODY_PIECE: usize = 64 << 10;
 const READ_PIECE: u64 = 8 << 20;
 pub(crate) const MOST_MOVES: usize = 5;
 const PARTIAL: u16 = 206;
-pub const MOST_PARTS: usize = 64;
+pub const MOST_PARTS: usize = 1 << 8;
+const LEAST_A_SECOND: u64 = 2 << 10;
 const ENDED_EARLY: &str = "the server ended its answer early";
 
 pub(crate) struct Staging<'a> {
@@ -44,6 +45,7 @@ enum BodyEnd {
     Whole,
     Cut(String),
     Stalled,
+    Slow,
     Overlong,
 }
 
@@ -60,11 +62,45 @@ fn parts(files: &dyn Files, place: &Path) -> Result<Vec<PathBuf>, Failure> {
     Ok((0..MOST_PARTS).take_while(present).map(|number| part(place, number)).collect())
 }
 
-pub(crate) fn held(files: &dyn Files, place: &Path, pin: &FilePin) -> Result<u64, Failure> {
+pub(crate) struct Owed {
+    pub(crate) arriving: u64,
+    pub(crate) joining: u64,
+}
+
+pub(crate) fn owed(files: &dyn Files, place: &Path, pin: &FilePin) -> Result<Owed, Failure> {
     if matches!(files.length(place), Ok(length) if length == pin.length) {
-        return Ok(pin.length);
+        return Ok(Owed { arriving: 0, joining: 0 });
     }
-    parts(files, place)?.iter().try_fold(0_u64, |sum, each| Ok(sum.saturating_add(files.length(each)?)))
+    let mut there = 0_u64;
+    for each in parts(files, place)? {
+        there = there.saturating_add(files.length(&each)?);
+    }
+    let joining = if there > 0 { pin.length } else { 0 };
+    Ok(Owed { arriving: pin.length.saturating_sub(there), joining })
+}
+
+fn pieces(
+    staging: &Staging<'_>,
+    path: &Path,
+    each: &mut dyn FnMut(&[u8]) -> Result<(), Failure>,
+) -> Result<u64, Failure> {
+    let length = staging.files.length(path)?;
+    let mut from = 0_u64;
+    while from < length {
+        let piece = READ_PIECE.min(length.saturating_sub(from));
+        each(&staging.files.read(path, from, piece, staging.deadline())?)?;
+        from = from.saturating_add(piece);
+    }
+    Ok(length)
+}
+
+fn sound(staging: &Staging<'_>, place: &Path, pin: &FilePin) -> Result<bool, Failure> {
+    let mut hashing = Hashing::default();
+    pieces(staging, place, &mut |piece| {
+        hashing.add(piece);
+        Ok(())
+    })?;
+    Ok(hashing.done().to_string() == pin.hash)
 }
 
 impl Staging<'_> {
@@ -73,20 +109,19 @@ impl Staging<'_> {
     }
 
     fn discard(&self, held: &Staged) -> Result<Staged, Failure> {
-        held.parts.iter().try_for_each(|each| self.files.remove(each))?;
+        held.parts.iter().rev().try_for_each(|each| self.files.remove(each))?;
         Ok(Staged::default())
     }
 
     fn gathered(&self, place: &Path, pin: &FilePin) -> Result<Staged, Failure> {
         let mut held = Staged { parts: parts(self.files, place)?, ..Staged::default() };
+        self.tidy(place, &held.parts)?;
         for each in &held.parts {
-            let length = self.files.length(each)?;
-            let mut from = 0_u64;
-            while from < length {
-                let piece = READ_PIECE.min(length.saturating_sub(from));
-                held.hashing.add(&self.files.read(each, from, piece, self.deadline())?);
-                from = from.saturating_add(piece);
-            }
+            let hashing = &mut held.hashing;
+            let length = pieces(self, each, &mut |piece| {
+                hashing.add(piece);
+                Ok(())
+            })?;
             held.length = held.length.saturating_add(length);
         }
         let spent = held.length > pin.length || held.parts.len() >= MOST_PARTS;
@@ -120,22 +155,37 @@ impl Staging<'_> {
                 Err(error) if error.kind() == io::ErrorKind::TimedOut => return Ok(BodyEnd::Stalled),
                 Err(error) => return Ok(BodyEnd::Cut(error.to_string())),
             };
-            let arrived = piece.get(..count).unwrap_or_default();
-            let length = flow.held.length.checked_add(wide(count)).filter(|length| *length <= pin.length);
-            let Some(length) = length else { return Ok(BodyEnd::Overlong) };
-            flow.draft.append(arrived)?;
-            flow.held.hashing.add(arrived);
-            flow.held.length = length;
-            if let Some(rate) = telling.pace.rate(self.clock, wide(count)) {
-                telling.progress.tell(&Arrived {
-                    file: pin.name,
-                    held: length,
-                    length: pin.length,
-                    rate,
-                    whole: false,
-                });
+            let slow = flow.pace.lags(self.clock, self.patience, wide(count));
+            let passed = flow.passing.min(wide(count));
+            flow.passing = flow.passing.saturating_sub(passed);
+            if !self.kept(pin, flow, piece.get(far(passed)..count).unwrap_or_default(), telling)? {
+                return Ok(BodyEnd::Overlong);
+            }
+            if slow {
+                return Ok(BodyEnd::Slow);
             }
         }
+    }
+
+    fn kept(
+        &self,
+        pin: &FilePin,
+        flow: &mut Inflow<'_>,
+        arrived: &[u8],
+        telling: &mut Telling<'_>,
+    ) -> Result<bool, Failure> {
+        let length = flow.held.length.checked_add(wide(arrived.len())).filter(|length| *length <= pin.length);
+        let Some(length) = length else { return Ok(false) };
+        if arrived.is_empty() {
+            return Ok(true);
+        }
+        flow.draft.append(arrived)?;
+        flow.held.hashing.add(arrived);
+        flow.held.length = length;
+        if let Some(rate) = telling.pace.rate(self.clock, wide(arrived.len())) {
+            telling.progress.tell(&Arrived { file: pin.name, held: length, length: pin.length, rate, whole: false });
+        }
+        Ok(true)
     }
 
     fn arrive(
@@ -147,50 +197,54 @@ impl Staging<'_> {
     ) -> Result<Staged, Unfetched> {
         let pin = wanted.pin;
         let reached = self.asked(wanted.address, pin, held.length)?;
-        let mut kept = match reached.from {
-            Some(from) if from == held.length => held,
+        let passing = match reached.from {
+            Some(from) if from == held.length => 0,
             Some(_) => return Err(Unfetched::Refused { file: pin.name.to_owned(), status: PARTIAL }),
-            None => self.discard(&held)?,
+            None => held.length,
         };
-        let fresh = part(place, kept.parts.len());
+        let before = held.length;
+        let fresh = part(place, held.parts.len());
         let draft = self.files.create(&fresh)?;
-        kept.parts.push(fresh);
-        let mut flow = Inflow { body: reached.body, draft, held: kept };
+        let least = LEAST_A_SECOND.saturating_mul(self.patience.as_secs());
+        let bringing = BodyPace { span: self.deadline(), brought: 0, least };
+        let mut flow = Inflow { body: reached.body, draft, held, passing, pace: bringing };
         let ended = self.taken(pin, &mut flow, telling);
-        let Inflow { draft: written, held: now, .. } = flow;
+        let Inflow { draft: written, held: mut now, .. } = flow;
         written.seal()?;
-        let cause = match ended? {
+        let ended = ended?;
+        if now.length == before {
+            self.files.remove(&fresh)?;
+        } else {
+            now.parts.push(fresh);
+        }
+        let marred = |how: Marred| Unfetched::Marred { file: pin.name.to_owned(), how };
+        let cause = match ended {
             BodyEnd::Overlong => {
                 self.discard(&now)?;
-                return Err(Unfetched::Marred {
-                    file: pin.name.to_owned(),
-                    how: Marred::Overlong { length: pin.length },
-                });
+                return Err(marred(Marred::Overlong { length: pin.length }));
             }
-            BodyEnd::Stalled => {
-                return Err(Unfetched::Marred {
-                    file: pin.name.to_owned(),
-                    how: Marred::Stalled { patience: self.patience },
-                });
-            }
+            BodyEnd::Stalled => return Err(marred(Marred::Stalled { patience: self.patience })),
+            BodyEnd::Slow => return Err(marred(Marred::Slow { patience: self.patience, least })),
             BodyEnd::Whole => ENDED_EARLY.to_owned(),
             BodyEnd::Cut(cause) => cause,
         };
         if now.length == pin.length {
             return Ok(now);
         }
-        Err(Unfetched::Marred {
-            file: pin.name.to_owned(),
-            how: Marred::Cut { held: now.length, length: pin.length, cause },
-        })
+        Err(marred(Marred::Cut { held: now.length, length: pin.length, cause }))
     }
 
-    fn tidy(&self, place: &Path) -> Result<(), Failure> {
+    fn tidy(&self, place: &Path, kept: &[PathBuf]) -> Result<(), Failure> {
         let folder = place.parent().unwrap_or(place);
         let leaf = place.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
         let left = format!("{leaf}{PART}");
+        let numbered = |name: &&String| {
+            name.strip_prefix(&left)
+                .is_some_and(|number| !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit()))
+        };
         let listed = self.files.list(folder)?;
-        listed.iter().filter(|name| name.starts_with(&left)).try_for_each(|name| self.files.remove(&folder.join(name)))
+        let stray = listed.iter().filter(numbered).map(|name| folder.join(name)).filter(|path| !kept.contains(path));
+        stray.rev().try_for_each(|path| self.files.remove(&path))
     }
 
     fn assemble(&self, place: &Path, held: &Staged) -> Result<(), Failure> {
@@ -199,16 +253,10 @@ impl Staging<'_> {
         }
         let mut whole = self.files.create(place)?;
         for each in &held.parts {
-            let length = self.files.length(each)?;
-            let mut from = 0_u64;
-            while from < length {
-                let piece = READ_PIECE.min(length.saturating_sub(from));
-                whole.append(&self.files.read(each, from, piece, self.deadline())?)?;
-                from = from.saturating_add(piece);
-            }
+            pieces(self, each, &mut |piece| whole.append(piece))?;
         }
         whole.seal()?;
-        held.parts.iter().try_for_each(|each| self.files.remove(each))
+        self.tidy(place, &[])
     }
 
     pub(crate) fn stage(
@@ -220,7 +268,7 @@ impl Staging<'_> {
         let pin = wanted.pin;
         let place = folder.join(pin.name);
         match self.files.length(&place) {
-            Ok(length) if length == pin.length => return Ok(self.tidy(&place)?),
+            Ok(length) if length == pin.length && sound(self, &place, pin)? => return Ok(self.tidy(&place, &[])?),
             Ok(_) => self.files.remove(&place)?,
             Err(Failure::Missing(_)) => {}
             Err(failure) => return Err(failure.into()),
@@ -249,6 +297,27 @@ struct Inflow<'a> {
     body: Box<dyn Read + Send + 'a>,
     draft: Box<dyn Draft>,
     held: Staged,
+    passing: u64,
+    pace: BodyPace,
+}
+
+struct BodyPace {
+    span: Deadline,
+    brought: u64,
+    least: u64,
+}
+
+impl BodyPace {
+    fn lags(&mut self, clock: &dyn Clock, patience: Duration, count: u64) -> bool {
+        self.brought = self.brought.saturating_add(count);
+        if !self.span.passed(clock) {
+            return false;
+        }
+        let slow = self.brought < self.least;
+        self.span = Deadline::within(clock, patience);
+        self.brought = 0;
+        slow
+    }
 }
 
 pub(crate) struct PinnedFile<'a> {
