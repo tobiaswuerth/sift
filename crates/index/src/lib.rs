@@ -10,6 +10,7 @@ pub mod best;
 pub mod frames;
 pub mod vectors;
 pub mod scan;
+pub mod contents;
 pub mod texts;
 pub mod text;
 pub mod snapshot;

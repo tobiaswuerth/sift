@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use sift_convert::ConverterKind;
-use sift_core::fields::front_matter;
+use sift_core::front_matter;
 use sift_core::hash::ContentHash;
 use sift_core::held::locked;
 use sift_core::markup::titled;
@@ -13,7 +13,7 @@ use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::manifest::Conversion;
 
 use crate::convert::{Format, convert_blocks, drafted, drafted_as, format, native_text};
-use crate::meaning;
+use crate::encode;
 use crate::records::record;
 use crate::run::{Run, Sighting, Sort, done_work, note_fields, resend, send, skip, unchanged_documents};
 use crate::seal::{finish_fold, gather, index};
@@ -47,7 +47,7 @@ pub(crate) fn stages(run: &Arc<Run>) -> Vec<Spec<Work>> {
     };
     let mut specs: Vec<Spec<Work>> = WORD_STAGES.into_iter().zip(run.plan.rooms).map(stage).collect();
     if let Some(pass) = &run.encoding {
-        specs.extend(meaning::specs(pass));
+        specs.extend(encode::specs(pass));
     }
     specs
 }
@@ -94,7 +94,7 @@ fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: &[u8], emi
             let Some(text) = decoded(bytes) else {
                 return fail_conversion(run, &fetch, &content, NOT_TEXT.to_owned());
             };
-            let fields = if matches!(format, Format::Markdown) { front_matter(&text) } else { Ok(Vec::new()) };
+            let fields = if matches!(format, Format::Markdown) { front_matter::read(&text) } else { Ok(Vec::new()) };
             let fields = match fields {
                 Ok(fields) => fields,
                 Err(fault) => {

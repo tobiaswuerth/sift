@@ -6,7 +6,7 @@ pub(crate) const ROW: [u32; 5] = [1, 3, 4, 5, 2];
 
 pub(crate) const BIASLESS_RANKER: f32 = -0.411_391_32;
 
-const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden.txt");
+const GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/vectors.txt");
 
 fn family(named: &str) -> Option<TinyModel> {
     match named {

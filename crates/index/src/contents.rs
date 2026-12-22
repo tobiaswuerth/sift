@@ -1,10 +1,22 @@
+use std::ops::Range;
+
 use sift_core::hash::ContentHash;
 use sift_core::wire::Damaged;
 use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use super::{CONTENT, Content, quad};
+pub(crate) const CONTENT: u64 = 60;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Content {
+    pub hash: ContentHash,
+    pub lines: u32,
+    pub frame: u32,
+    pub offset: u32,
+    pub marks: Range<u64>,
+    pub fields: Range<u64>,
+}
 
 #[derive(Clone)]
 struct ContentRow {
@@ -16,12 +28,12 @@ struct ContentRow {
     fields: u64,
 }
 
-pub(super) struct ContentRows {
+pub(crate) struct ContentRows {
     own: ContentRow,
     next: ContentRow,
 }
 
-pub(super) fn read_rows(container: &Container, io: Io<'_>, number: u32) -> Result<ContentRows, Failure> {
+pub(crate) fn read_rows(container: &Container, io: Io<'_>, number: u32) -> Result<ContentRows, Failure> {
     let start = u64::from(number).saturating_mul(CONTENT);
     let bytes = container.read(io, "contents", start..start.saturating_add(CONTENT.saturating_mul(2)))?;
     let rows: Vec<ContentRow> = bytes.as_chunks::<60>().0.iter().map(content_row).collect();
@@ -29,7 +41,7 @@ pub(super) fn read_rows(container: &Container, io: Io<'_>, number: u32) -> Resul
     Ok(ContentRows { own: own.clone(), next: next.clone() })
 }
 
-pub(super) const fn content_of(rows: &ContentRows) -> Result<Content, Damaged> {
+pub(crate) const fn content_of(rows: &ContentRows) -> Result<Content, Damaged> {
     let ContentRows { own, next } = rows;
     let ordered = own.marks <= next.marks
         && own.fields <= next.fields
@@ -59,4 +71,8 @@ fn hash_of(row: &[u8]) -> ContentHash {
 
 fn word(row: &[u8], place: usize) -> [u8; 4] {
     std::array::from_fn(|byte| row.get(place.saturating_mul(4).saturating_add(byte)).copied().unwrap_or_default())
+}
+
+pub(crate) fn quad(low: [u8; 4], high: [u8; 4]) -> u64 {
+    u64::from(u32::from_le_bytes(low)) | (u64::from(u32::from_le_bytes(high)) << 32)
 }

@@ -17,8 +17,8 @@ use sift_store::manifest::Segment;
 
 use crate::claims::Claims;
 use crate::marks::Marks;
-use crate::meaning::Pass;
 use crate::merge::Fold;
+use crate::pass::Pass;
 use crate::plan::{Plan, WORD_COUNT};
 use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
 use crate::source::Source;

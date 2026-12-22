@@ -3,7 +3,7 @@ use std::fs;
 use serde_json::json;
 use sift_testkit::tiny::{Pooled, TinyModel, packaged};
 
-use crate::common::{Sandbox, Tested, at, configure_runtime, hits, json, refused, sandbox, sift, text, worker};
+use crate::rig::{Sandbox, Tested, at, configure_runtime, hits, json, refused, sandbox, sift, text, worker};
 
 fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>> {
     worker()?;

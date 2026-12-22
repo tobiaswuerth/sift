@@ -1,4 +1,4 @@
-mod common;
+mod rig;
 mod attack;
 mod fields;
 mod help;

@@ -3,7 +3,7 @@ use std::process::Output;
 
 use sift_testkit::golden::assert_golden;
 
-use crate::common::{Tested, command, refused};
+use crate::rig::{Tested, command, refused};
 
 const CRATE: &str = env!("CARGO_MANIFEST_DIR");
 const COMMANDS: [&str; 15] = [

@@ -3,7 +3,7 @@ use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel, WIDE};
 
 use crate::Tested;
-use crate::common::{WIDTH, apart, load, model, row};
+use crate::rig::{WIDTH, apart, load, model, row};
 
 const EMBEDDERS: [TinyModel; 6] = [
     TinyModel::Qwen3,

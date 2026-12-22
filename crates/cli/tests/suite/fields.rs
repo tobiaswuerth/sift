@@ -2,9 +2,9 @@ use std::fs;
 
 use serde_json::{Value, json};
 
-use crate::common::{Tested, at, hits, json, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, hits, json, refused, sandbox, sift, text};
 
-fn filled() -> Result<crate::common::Sandbox, Box<dyn std::error::Error>> {
+fn filled() -> Result<crate::rig::Sandbox, Box<dyn std::error::Error>> {
     let kit = sandbox()?;
     let pairs = [("a.md", "2020", "note"), ("b.md", "2024", "memo")];
     for (name, year, kind) in pairs {

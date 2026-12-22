@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use sift_testkit::homes;
 
-use crate::common::{Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
 
 fn first_in(folder: &Path, wanted: impl Fn(&OsStr) -> bool) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let mut paths: Vec<PathBuf> = fs::read_dir(folder)?.filter_map(Result::ok).map(|entry| entry.path()).collect();

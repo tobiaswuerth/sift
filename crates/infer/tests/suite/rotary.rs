@@ -5,8 +5,8 @@ use sift_model::package::Device as PackageDevice;
 use sift_testkit::tiny::{Pooled, TinyModel};
 
 use crate::Tested;
-use crate::common::packed;
 use crate::reader::{Content, inner, messages, numbered, sole, text, unsigned};
+use crate::rig::packed;
 
 const QWEN: TinyModel = TinyModel::Qwen3;
 const LAST: Pooled = Pooled::Last;

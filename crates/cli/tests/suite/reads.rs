@@ -3,12 +3,12 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::common::{Tested, at, json, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, json, refused, sandbox, sift, text};
 
 const DOC: &str =
     "# Top\n\nintro text\n\n## Alpha\n\nalpha body\n\n### Deep\n\ndeep body\n\n## Beta\n\nbeta Caf\u{e9} body\n";
 
-fn ready(extra: &[(&str, &str)]) -> Result<crate::common::Sandbox, Box<dyn std::error::Error>> {
+fn ready(extra: &[(&str, &str)]) -> Result<crate::rig::Sandbox, Box<dyn std::error::Error>> {
     let kit = sandbox()?;
     fs::write(kit.notes.join("outline.md"), DOC)?;
     for (name, body) in extra {

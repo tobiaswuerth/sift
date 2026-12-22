@@ -2,6 +2,8 @@ mod fault;
 mod role;
 mod checked;
 mod link;
+mod ends;
+mod calls;
 pub mod worker;
 
 pub use crate::checked::{Encoding, encoding, scores, vectors};

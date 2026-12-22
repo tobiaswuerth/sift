@@ -1,5 +1,5 @@
 mod binary;
-mod common;
+mod rig;
 mod embed;
 mod engine;
 mod golden;

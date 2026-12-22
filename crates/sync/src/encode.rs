@@ -1,182 +1,65 @@
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_core::num::{at, thin, wide};
+use sift_core::num::{at, wide};
 use sift_core::time::Moment;
-use sift_encode::{Encoder, Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding};
-use sift_index::collection::Collection;
-use sift_index::scan::covered;
-use sift_index::snapshot::{Part, Snapshot};
-use sift_index::vectors::{Extent, Vectors, bits, code, coded};
+use sift_encode::{Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding};
+use sift_index::vectors::{Vectors, bits, code};
 use sift_proto::message::Timing;
 use sift_sched::chain::{By, Chain, Emit, Lease, Spec, Unit};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
-use sift_store::manifest::{Attached, vector_name};
 
-use super::{Budget, Encoded, Pass, Stopped, Stored};
+use crate::pass::{Pass, Stopped, Stored};
 use crate::work::{Chunk, Work};
 
-pub(crate) const ENCODE: usize = 2;
-const UNIT_ROWS: u32 = 256;
+const AIM: Duration = Duration::from_millis(200);
+const FIRST: u64 = 1 << 14;
+const LEAST_BUDGET: u64 = 1 << 11;
+const MOST_BUDGET: u64 = 1 << 18;
+pub const MEANING_STAGES: [&str; 3] = ["passages", "tokenize", "encode"];
+const ENCODE_ROOMS: [u64; 3] = [1 << 20, 64 << 20, 1 << 22];
+const ENCODE: usize = 2;
 const LEASE_PATIENCE: Duration = Duration::from_millis(20);
 const BATCH_CAP: Duration = Duration::from_millis(25);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Budget {
+    pub area: u64,
+}
+
+impl Budget {
+    #[must_use]
+    pub const fn fresh() -> Self {
+        Self { area: FIRST }
+    }
+
+    #[must_use]
+    pub fn admits(&self, rows: usize, longest: u64) -> bool {
+        wide(rows).saturating_mul(longest) <= self.area
+    }
+
+    #[must_use]
+    pub fn tuned(area: u64, spent: Duration) -> Self {
+        let nanos = u64::try_from(spent.as_nanos()).unwrap_or(u64::MAX).max(1);
+        let aim = u64::try_from(AIM.as_nanos()).unwrap_or(u64::MAX);
+        let budget = u128::from(area).saturating_mul(u128::from(aim)).checked_div(u128::from(nanos));
+        let limit = budget.map_or(MOST_BUDGET, |budget| u64::try_from(budget).unwrap_or(MOST_BUDGET));
+        Self { area: limit.clamp(LEAST_BUDGET, MOST_BUDGET) }
+    }
+}
 
 fn stored(vector: &[f32]) -> Stored {
     Stored { signs: bits(vector), codes: code(vector).into_iter().map(i8::cast_unsigned).collect() }
 }
 
-impl Pass {
-    pub(crate) fn admit(
-        collection: &Arc<Collection>,
-        encoder: &Arc<dyn Encoder>,
-        donors: &Arc<Snapshot>,
-        first: usize,
-    ) -> Result<Self, Failure> {
-        let key = encoder.model().weights;
-        if donors.manifest().encoder.is_some_and(|held| held != key) {
-            let reason = "its vectors come from another model: sync with that model, or into a new store".to_owned();
-            return Err(Failure::Refused { path: collection.folder().to_owned(), reason });
-        }
-        Ok(Self {
-            collection: Arc::clone(collection),
-            encoder: Arc::clone(encoder),
-            donors: Arc::clone(donors),
-            done: Mutex::default(),
-            failed: Mutex::default(),
-            stop: AtomicBool::new(false),
-            finished: AtomicBool::new(false),
-            encoded: AtomicU64::new(0),
-            first,
-            whole: false,
-        })
-    }
-
-    pub(crate) fn fail(&self, why: Stopped) {
-        locked(&self.failed).get_or_insert(why);
-        self.stop.store(true, Ordering::SeqCst);
-    }
-
-    pub(crate) fn abandon(&self) {
-        self.stop.store(true, Ordering::SeqCst);
-    }
-
-    pub(crate) fn stopped(&self) -> bool {
-        self.stop.load(Ordering::SeqCst)
-    }
-
-    pub(crate) fn finish(&self) {
-        self.stop.store(true, Ordering::SeqCst);
-        self.finished.store(true, Ordering::SeqCst);
-    }
-
-    pub(crate) fn count(&self) -> u64 {
-        self.encoded.load(Ordering::SeqCst)
-    }
-
-    pub(crate) fn failed(&self) -> Option<Stopped> {
-        locked(&self.failed).take()
-    }
-
-    pub(crate) fn feed(&self, chain: &Arc<Chain<Work>>, snapshot: &Snapshot) {
-        let parts: Vec<&Part> =
-            snapshot.parts().iter().filter(|part| covered(&part.vectors) < part.opened.rows.count()).collect();
-        prepare(&self.done, &parts);
-        feeds(chain, self.first, parts);
-    }
-
-    pub(crate) fn feed_new(&self, chain: &Arc<Chain<Work>>, snapshot: &Snapshot, ids: &[u64]) {
-        if ids.is_empty() {
-            return;
-        }
-        let parts: Vec<&Part> = snapshot
-            .parts()
-            .iter()
-            .filter(|part| ids.contains(&part.opened.id) && covered(&part.vectors) < part.opened.rows.count())
-            .collect();
-        prepare(&self.done, &parts);
-        feeds(chain, self.first, parts);
-    }
-
-    pub(crate) fn attach(&self) -> Result<Vec<u64>, Failure> {
-        let turn = self.collection.turn();
-        let before = turn.snapshot();
-        let mut manifest = before.manifest().clone();
-        let mut done = locked(&self.done);
-        let width = self.encoder.model().width;
-        let (mut added, mut complete) = (0_u64, Vec::new());
-        for (part, segment) in before.parts().iter().zip(&mut manifest.segments) {
-            let first = covered(&part.vectors);
-            let Some(waiting) = done.get_mut(&segment.id) else { continue };
-            let ready: Vec<Stored> = (first..segment.rows).map_while(|row| waiting.remove(&row)).collect();
-            if ready.is_empty() {
-                continue;
-            }
-            let rows = thin(ready.len());
-            let id = self.collection.fresh();
-            let signs: Vec<u8> = ready.iter().flat_map(|stored| stored.signs.iter().copied()).collect();
-            let codes: Vec<u8> = ready.iter().flat_map(|stored| stored.codes.iter().copied()).collect();
-            let file = coded(Extent { first, rows, width }, &signs, &codes);
-            let imprint = self.collection.files().place(&vector_name(segment.id, id), &file)?;
-            segment.parts.push(Attached { id, first, rows, imprint });
-            added = added.saturating_add(wide(ready.len()));
-            if first.saturating_add(rows) == segment.rows {
-                complete.push(segment.id);
-            }
-        }
-        drop(done);
-        if added > 0 {
-            manifest.encoder = Some(self.encoder.model().weights);
-            turn.publish(manifest)?;
-            self.encoded.fetch_add(added, Ordering::SeqCst);
-        }
-        Ok(complete)
-    }
-}
-
-fn prepare(done: &Mutex<Encoded>, parts: &[&Part]) {
-    let mut done = locked(done);
-    for part in parts {
-        done.entry(part.opened.id).or_default();
-    }
-}
-
-fn feeds(chain: &Arc<Chain<Work>>, place: usize, mut parts: Vec<&Part>) {
-    parts.sort_by_key(|part| part.opened.rows.count());
-    for part in parts {
-        let rows = part.opened.rows.count();
-        for first in (covered(&part.vectors)..rows).step_by(at(UNIT_ROWS)) {
-            let segment = Arc::clone(&part.opened);
-            let count = UNIT_ROWS.min(rows.saturating_sub(first));
-            let chunk = Chunk { segment, first, count, rows: Vec::new(), texts: Vec::new(), ids: Vec::new() };
-            chain.feed(place, Work::Chunk(chunk), 1);
-        }
-    }
-}
-
-pub(crate) fn held(pass: &Pass) -> Vec<u64> {
-    locked(&pass.done).keys().copied().collect()
-}
-
-pub(crate) fn holding(pass: &Pass, id: u64) -> bool {
-    locked(&pass.done).contains_key(&id)
-}
-
-pub(crate) fn hold(pass: &Pass, id: u64) {
-    locked(&pass.done).entry(id).or_default();
-}
-
-pub(crate) fn release(pass: &Pass, ids: &[u64]) {
-    locked(&pass.done).retain(|held, _| !ids.contains(held));
-}
-
 pub(crate) fn specs(run: &Arc<Pass>) -> Vec<Spec<Work>> {
     let (reading, cutting) = (Arc::clone(run), Arc::clone(run));
-    let [passages, tokens, batches] = super::ENCODE_ROOMS;
-    let [reads, cuts, encodes] = super::MEANING_STAGES;
+    let [passages, tokens, batches] = ENCODE_ROOMS;
+    let [reads, cuts, encodes] = MEANING_STAGES;
     vec![
         Spec {
             name: reads,

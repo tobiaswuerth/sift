@@ -13,7 +13,7 @@ use sift_testkit::clock::Still;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel};
 
-use crate::common::{WIDTH, apart, model, row};
+use crate::rig::{WIDTH, apart, model, row};
 
 use crate::Tested;
 

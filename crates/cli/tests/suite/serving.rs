@@ -8,7 +8,7 @@ use serde_json::json;
 use sift_cli::settle::until_idle;
 use sift_testkit::wire::request;
 
-use crate::common::{Sandbox, Tested, at, command, hits, json, quiet, refused, sandbox, sift, text, waited};
+use crate::rig::{Sandbox, Tested, at, command, hits, json, quiet, refused, sandbox, sift, text, waited};
 
 struct Serving(RefCell<Child>, PathBuf);
 

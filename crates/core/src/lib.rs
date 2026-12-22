@@ -3,6 +3,7 @@ pub mod wire;
 pub mod place;
 pub mod words;
 pub mod fields;
+pub mod front_matter;
 pub mod filter;
 pub mod hash;
 pub mod secret;

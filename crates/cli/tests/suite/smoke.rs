@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::json;
 
-use crate::common::{Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
 
 fn searched(home: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let found = json(&sift(home, &["search", "amber", "--also", "willow yarrow"])?)?;

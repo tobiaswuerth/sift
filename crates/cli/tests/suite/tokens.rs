@@ -2,7 +2,7 @@ use std::fs;
 
 use serde_json::{Value, json};
 
-use crate::common::{Tested, at, json, quiet, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, json, quiet, refused, sandbox, sift, text};
 
 fn keys(value: &Value) -> Vec<String> {
     let mut keys: Vec<String> = value.as_object().map_or_else(Vec::new, |object| object.keys().cloned().collect());

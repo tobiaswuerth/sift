@@ -308,17 +308,17 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one sheet per catalog layer of the snapshot, sized by the snapshot: input size",
     },
     Allowed {
-        place: "crates/sync/src/meaning.rs Stored",
+        place: "crates/sync/src/pass.rs Stored",
         kind: "signs",
         reason: "one sign bit per vector dimension of a passage, fixed by the model's width: input size",
     },
     Allowed {
-        place: "crates/sync/src/meaning.rs Stored",
+        place: "crates/sync/src/pass.rs Stored",
         kind: "codes",
         reason: "one code byte per vector dimension of a passage, fixed by the model's width: input size",
     },
     Allowed {
-        place: "crates/sync/src/meaning.rs Pass",
+        place: "crates/sync/src/pass.rs Pass",
         kind: "done",
         reason: "one entry per encoded passage of the current meaning call, bounded by the snapshot's unencoded rows: call life",
     },

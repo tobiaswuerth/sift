@@ -1,6 +1,6 @@
 use std::fs;
 
-use crate::common::{Tested, command, refused, sandbox};
+use crate::rig::{Tested, command, refused, sandbox};
 
 #[test]
 fn an_answer_that_cannot_be_written_ends_the_program_with_one_and_says_why() -> Tested {

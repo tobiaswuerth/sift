@@ -1,14 +1,8 @@
-mod matter;
-
-use std::fmt;
-
 use crate::words::folded;
-
-use self::matter::read;
 
 pub const MARK: char = '\u{1}';
 const SPLIT: char = '=';
-const MOST_FIELDS: usize = 64;
+pub(crate) const MOST_FIELDS: usize = 64;
 const MOST_VALUE: usize = 200;
 const FIELD_NUMBER_MARKS: &str = "+-.e";
 const FIELD_DATE_MARKS: &str = "-:t";
@@ -19,23 +13,6 @@ pub struct FieldValue {
     pub name: String,
     pub value: String,
 }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Unreadable {
-    Syntax(String),
-    Anchors,
-}
-
-impl fmt::Display for Unreadable {
-    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Syntax(cause) => write!(shown, "its front matter is not YAML: {cause}"),
-            Self::Anchors => shown.write_str("its front matter expands anchors beyond the limit"),
-        }
-    }
-}
-
-impl std::error::Error for Unreadable {}
 
 #[must_use]
 pub fn normalised(value: &str) -> String {
@@ -52,39 +29,11 @@ pub fn prefix(key: &str) -> String {
     format!("{MARK}{}{SPLIT}", folded(key.trim()))
 }
 
-#[must_use]
-pub fn front(text: &str) -> Vec<FieldValue> {
-    front_matter(text).unwrap_or_default()
-}
-
-pub fn front_matter(text: &str) -> Result<Vec<FieldValue>, Unreadable> {
-    let Some(body) = fenced(text) else {
-        return Ok(Vec::new());
-    };
-    read(&body)
-}
-
-fn fenced(text: &str) -> Option<String> {
-    let mut lines = text.strip_prefix('\u{feff}').unwrap_or(text).lines();
-    if lines.next().map(str::trim_end) != Some("---") {
-        return None;
-    }
-    let mut body = String::new();
-    for line in lines {
-        if matches!(line.trim_end(), "---" | "...") {
-            return Some(body);
-        }
-        body.push_str(line);
-        body.push('\n');
-    }
-    None
-}
-
 pub fn keep(fields: &mut Vec<FieldValue>, key: &str, value: &str) {
     hold_field(fields, key, &unquoted(value));
 }
 
-pub(super) fn hold_field(fields: &mut Vec<FieldValue>, key: &str, value: &str) {
+pub(crate) fn hold_field(fields: &mut Vec<FieldValue>, key: &str, value: &str) {
     let named = !key.trim().is_empty() && !key.contains(SPLIT);
     let fits = named && !value.is_empty() && value.len() <= MOST_VALUE;
     if fits && fields.len() < MOST_FIELDS {

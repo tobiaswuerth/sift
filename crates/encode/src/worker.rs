@@ -1,29 +1,24 @@
 use std::ffi::OsString;
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::process::Child;
+use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
-use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use sift_core::held::{awaited, locked, waited};
 use sift_model::formula::Formula;
 use sift_model::package::Package;
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Message, Model, VERSION};
 use sift_sched::pool::{Spawn, Task, spawned};
 
+use crate::calls::{self, refused};
+use crate::ends::{Ends, LinkStream};
 use crate::fault::WorkerFault;
-use crate::link::{Limit, Link, SILENT};
+use crate::link::{Limit, SILENT};
 use crate::role::{Encoder, Ranker, Running, Submitted, Urgency};
 
-mod roles;
-
 const WORKER_REACH: Duration = Duration::from_secs(5);
-const LEAVING: Duration = Duration::from_secs(5);
-const CHILD_NAP: Duration = Duration::from_millis(10);
-const CHILD_TRIES: usize = 500;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WorkerDevice {
@@ -51,108 +46,6 @@ impl WorkerDevice {
             Self::Gpu => "gpu",
             Self::Cpu => "cpu",
         }
-    }
-}
-
-#[derive(Default)]
-struct WriterDone {
-    done: Mutex<bool>,
-    changed: Condvar,
-}
-
-impl WriterDone {
-    fn finish(&self) {
-        *locked(&self.done) = true;
-        self.changed.notify_all();
-    }
-
-    fn await_end(&self, most: Duration) {
-        let waiting = awaited(&self.changed, locked(&self.done), most, |done| !*done);
-        drop(waiting);
-    }
-}
-
-struct Ends {
-    link: Arc<Link>,
-    writer: Arc<WriterDone>,
-    child: Mutex<Option<Child>>,
-    socket: Option<Arc<TcpStream>>,
-}
-
-struct LinkStream {
-    stream: Arc<TcpStream>,
-}
-
-impl Read for LinkStream {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let mut stream = self.stream.as_ref();
-        stream.read(buf)
-    }
-}
-
-impl Write for LinkStream {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        let mut stream = self.stream.as_ref();
-        stream.write(buf)
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        let mut stream = self.stream.as_ref();
-        stream.flush()
-    }
-}
-
-impl Ends {
-    fn open(
-        mut to: Box<dyn Write + Send>,
-        mut from: Box<dyn Read + Send>,
-        child: Option<Child>,
-        socket: Option<Arc<TcpStream>>,
-        spawn: Spawn<'_>,
-    ) -> Result<Self, WorkerFault> {
-        let link = Arc::new(Link::default());
-        let ended = Arc::new(WriterDone::default());
-        let ends = Self { link: Arc::clone(&link), writer: Arc::clone(&ended), child: Mutex::new(child), socket };
-        let writing = Arc::clone(&link);
-        let finished = Arc::clone(&ended);
-        let runs = move || {
-            writing.write(&mut to);
-            finished.finish();
-        };
-        if let Err(error) = spawn("sift-model-calls".to_owned(), Box::new(runs)) {
-            let fault = unstarted(&error);
-            ended.finish();
-            ends.link.end(fault.to_string());
-            return Err(fault);
-        }
-        let answering = Arc::clone(&link);
-        let answers = move || answering.read(&mut from);
-        if let Err(error) = spawn("sift-model-answers".to_owned(), Box::new(answers)) {
-            let fault = unstarted(&error);
-            ends.link.end(fault.to_string());
-            return Err(fault);
-        }
-        Ok(ends)
-    }
-
-    fn end(&self, grace: Duration) {
-        if let Some(child) = locked(&self.child).as_mut() {
-            self.link.await_end(grace);
-            stop(child);
-        }
-        self.socket.iter().for_each(|socket| socket.shutdown(Shutdown::Both).unwrap_or_default());
-    }
-}
-
-impl Drop for Ends {
-    fn drop(&mut self) {
-        if locked(&self.child).is_some() || self.socket.is_none() {
-            self.link.close();
-            self.writer.await_end(LEAVING);
-        }
-        self.end(LEAVING);
-        self.link.end(SILENT.to_owned());
-        self.writer.await_end(LEAVING);
     }
 }
 
@@ -272,13 +165,13 @@ impl Encoder for Worker {
     }
 
     fn submit(&self, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Submitted, WorkerFault> {
-        let call = roles::numbered(&self.calls, urgency);
+        let call = calls::numbered(&self.calls, urgency);
         let count = rows.len();
-        let receipt = roles::send_request(&self.ends, call.id, Message::Encode { call, rows })?;
+        let receipt = calls::send_request(&self.ends, call.id, Message::Encode { call, rows })?;
         let (ends, patience) = (Arc::clone(&self.ends), self.patience);
         Ok(Submitted::new(move || {
-            let answer = roles::receive_answer(&ends, receipt, patience, urgency)?;
-            roles::decoded(&answer, count)
+            let answer = calls::receive_answer(&ends, receipt, patience, urgency)?;
+            calls::decoded(&answer, count)
         }))
     }
 }
@@ -289,10 +182,10 @@ impl Ranker for Worker {
     }
 
     fn rank(&self, pairs: Vec<Vec<u32>>, urgency: Urgency) -> Result<Vec<f32>, WorkerFault> {
-        let call = roles::numbered(&self.calls, urgency);
+        let call = calls::numbered(&self.calls, urgency);
         let count = pairs.len();
-        let receipt = roles::send_request(&self.ends, call.id, Message::Rank { call, pairs })?;
-        let answer = roles::receive_answer(&self.ends, receipt, self.patience, urgency)?;
+        let receipt = calls::send_request(&self.ends, call.id, Message::Rank { call, pairs })?;
+        let answer = calls::receive_answer(&self.ends, receipt, self.patience, urgency)?;
         if let Message::Failed { reason, .. } = &answer {
             return Err(WorkerFault::Refused(reason.clone()));
         }
@@ -318,35 +211,6 @@ fn spawn_thread(name: &str, work: Task) -> std::io::Result<()> {
     Ok(())
 }
 
-fn stop(child: &mut Child) {
-    child.kill().unwrap_or_default();
-    for _ in 0..CHILD_TRIES {
-        if stopped(child) {
-            return;
-        }
-        nap(CHILD_NAP);
-    }
-}
-
-fn stopped(child: &mut Child) -> bool {
-    child.try_wait().is_ok_and(|done| done.is_some())
-}
-
-fn nap(most: Duration) {
-    let held = Mutex::new(());
-    let changed = Condvar::new();
-    let waiting = waited(&changed, locked(&held), most);
-    drop(waiting);
-}
-
-fn unstarted(error: &std::io::Error) -> WorkerFault {
-    WorkerFault::Unreachable(format!("no thread could be started: {error}"))
-}
-
 fn unable(named: &str, error: impl std::fmt::Display) -> WorkerFault {
     WorkerFault::Unreachable(format!("the model worker {named} could not be reached: {error}"))
-}
-
-fn refused(reason: impl std::fmt::Display) -> WorkerFault {
-    WorkerFault::Refused(reason.to_string())
 }
