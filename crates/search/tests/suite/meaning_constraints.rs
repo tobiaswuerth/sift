@@ -151,7 +151,7 @@ fn a_collection_whose_vectors_are_damaged_leaves_only_its_own_meaning_out() -> T
     let request =
         Request { queries: vec!["boat".to_owned()], size: 100_000, filter: None, compact: false, fields: Vec::new() };
     let answer = search(&alpha.pool, &scopes, &request, deadline, &learned::ready(&encoder))?;
-    let told = format!("beta {LACKING}: {}; meaning covers 80% of passages", damaged.display());
+    let told = format!("beta {LACKING}; meaning covers 80% of passages");
     assert_eq!(answer.partial, Some(told));
     assert!(paths(&answer).contains(&"near.txt".to_owned()), "{:?}", paths(&answer));
     Ok(())

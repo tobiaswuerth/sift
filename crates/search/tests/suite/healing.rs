@@ -46,7 +46,7 @@ fn a_damaged_segment_costs_only_its_documents_until_the_next_sync_derives_them_a
     let answer = hurt.search("stripes", 100_000)?;
     let found: Vec<String> = answer.hits.into_iter().map(|hit| hit.at).collect();
     let kept: Vec<String> = whole.iter().filter(|at| at.contains("gull")).cloned().collect();
-    assert_eq!((found, answer.partial), (kept, Some(format!("kit {LACKING}: {}", path.display()))));
+    assert_eq!((found, answer.partial), (kept, Some(format!("kit {LACKING}"))));
     let report = hurt.sync()?;
     assert_eq!((report.added, report.changed, report.removed, report.passages, report.failures), (0, 0, 0, 1, 0));
     let healed = hurt.search("stripes", 100_000)?;
@@ -68,7 +68,7 @@ fn a_damaged_catalog_answers_nothing_and_says_so_and_the_next_sync_rebuilds_it_w
     let path = PathBuf::from("store").join(catalog_name(layer));
     let hurt = hurt(&kit, &path)?;
     let answer = hurt.search("stripes", 100_000)?;
-    assert_eq!((answer.hits.len(), answer.partial), (0, Some(format!("kit {LACKING}: {}", path.display()))));
+    assert_eq!((answer.hits.len(), answer.partial), (0, Some(format!("kit {LACKING}"))));
     let report = hurt.sync()?;
     assert_eq!((report.added, report.passages, report.failures), (2, 0, 0));
     assert_eq!(hurt.found("stripes")?, whole);
@@ -112,8 +112,7 @@ fn several_damaged_files_are_told_as_the_first_and_how_many_more() -> Tested {
     }
     let hurt = kit.again(&files)?;
     let answer = hurt.search("stripes", 100_000)?;
-    let named = PathBuf::from("store").join(text_name(*first));
-    let told = format!("kit {LACKING}: {} and 1 more", named.display());
+    let told = format!("kit {LACKING}");
     assert_eq!((answer.hits.len(), answer.partial), (0, Some(told)));
     Ok(())
 }
@@ -174,7 +173,7 @@ fn a_file_damaged_under_an_open_store_costs_its_segment_in_the_search_that_meets
     let path = oldest_text(&kit)?;
     let open = reopened(&kit)?;
     open.files.faults.damage(&path, 30);
-    let told = Some(format!("kit {LACKING}: {}", path.display()));
+    let told = Some(format!("kit {LACKING}"));
     let kept: Vec<String> = whole.iter().filter(|at| at.contains("gull")).cloned().collect();
     for _ in 0..2 {
         let answer = open.search("stripes", 100_000)?;
@@ -198,10 +197,9 @@ fn a_read_that_meets_a_damaged_file_says_what_its_collection_lacks_and_reads_the
     let open = reopened(&kit)?;
     let gull = open.read("kit/new/gull.md:1-3", 100_000)?;
     open.files.faults.damage(&path, 30);
-    let reason = format!("{LACKING}: {}", path.display());
-    let lacking = Refusal::Lacking { pointer: "kit/old/zebra.md".to_owned(), reason: reason.clone() };
+    let lacking = Refusal::Lacking { pointer: "kit/old/zebra.md".to_owned(), reason: LACKING.to_owned() };
     assert_eq!(open.read("kit/old/zebra.md:1-3", 100_000).err(), Some(lacking.clone()));
-    assert_eq!(lacking.to_string(), format!("`kit/old/zebra.md` cannot be read now: its collection {reason}"));
+    assert_eq!(lacking.to_string(), format!("`kit/old/zebra.md` cannot be read now: its collection {LACKING}"));
     assert_eq!(open.read("kit/new/gull.md:1-3", 100_000)?, gull);
     let unknown = open.read("kit/old/absent.md:1-3", 100_000).err().map(|refusal| refusal.to_string());
     assert_eq!(unknown.as_deref(), Some("no document `kit/old/absent.md` is held: take the pointer from a search hit"));
@@ -218,9 +216,9 @@ fn a_store_still_marked_as_lacking_says_so_even_when_no_lost_file_is_known_any_m
     let hurt = hurt(&kit, &path)?;
     let marked = hurt.collection.snapshot().manifest().clone();
     let midway = hurt.collection.turn().publish(marked)?;
-    assert_eq!((midway.manifest().lacking, midway.damaged()), (true, [Failure::Damaged(path.clone())].as_slice()));
+    assert_eq!((midway.manifest().lacking, midway.damaged()), (true, [Failure::Damaged(path)].as_slice()));
     let named = hurt.search("stripes", 100_000)?.partial;
-    assert_eq!(named, Some(format!("kit {LACKING}: {}", path.display())));
+    assert_eq!(named, Some(format!("kit {LACKING}")));
     let later = reopened(&hurt)?;
     let unnamed = later.search("stripes", 100_000)?;
     assert_eq!((unnamed.hits.len(), unnamed.partial), (1, Some(format!("kit {LACKING}"))));

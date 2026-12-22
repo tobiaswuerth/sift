@@ -1,9 +1,13 @@
+use std::ffi::OsStr;
+use std::fs;
+
 use sift_engine::access::{Granted, Rights};
 use sift_engine::call::{Call, Syncing, Wait};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::home::CONFIG;
 use sift_engine::reply::{Described, Reply, Synced};
+use sift_search::answer::LACKING;
 use sift_store::lock::Lock;
 use sift_testkit::kit::VPN;
 
@@ -102,5 +106,42 @@ fn a_call_that_fails_where_it_is_served_tells_a_named_token_only_that_and_the_lo
         refused,
         Err(Fault::Refused("this token reaches search, read, collections and sync only, not status".to_owned()))
     );
+    Ok(())
+}
+
+#[test]
+fn an_answer_says_that_a_collection_is_searched_in_part_and_only_the_listing_names_the_store_file() -> Tested {
+    let served = served()?;
+    call_with(&served.engine, &syncing(), &served.reach)?;
+    settled(&served.engine);
+    let seg = served.rig.home.store("notes").join("seg");
+    let held = fs::read_dir(&seg)?.filter_map(Result::ok).map(|entry| entry.path());
+    let text = held.into_iter().find(|path| path.extension() == Some(OsStr::new("text"))).ok_or("a text file")?;
+    let mut bytes = fs::read(&text)?;
+    let Some(byte) = bytes.get_mut(30) else { return Err("a byte".into()) };
+    *byte ^= 0xff;
+    fs::write(&text, bytes)?;
+    let in_part = format!("locked was left out: {UNTOLD}; notes {LACKING}");
+    for reach in [&served.reach, &Granted::Everything] {
+        let answered = call_with(&served.engine, &searching(&["wireguard"], &["notes"], 4_000), reach)?;
+        let Reply::Answer(answer) = &answered else { return Err("no answer".into()) };
+        assert_eq!(answer.partial, Some(format!("notes {LACKING}")));
+        assert!(unplaced(&served, &answered));
+        let read = call_with(&served.engine, &reading(&["notes/vpn.md"], 1_000), reach)?;
+        let Reply::Documents(documents) = &read else { return Err("no read".into()) };
+        let reasons: Vec<&str> = documents.failed.iter().map(|missed| missed.reason.as_str()).collect();
+        assert_eq!(reasons, [format!("`notes/vpn.md` cannot be read now: its collection {LACKING}")]);
+        assert!(unplaced(&served, &read));
+    }
+    let everywhere = call_with(&served.engine, &searching(&["wireguard"], &[], 4_000), &served.reach)?;
+    let Reply::Answer(answer) = &everywhere else { return Err("no answer".into()) };
+    assert_eq!(answer.partial, Some(in_part));
+    let Reply::Collections(listed) = call_with(&served.engine, &Call::Collections, &Granted::Everything)? else {
+        return Err("no collections".into());
+    };
+    let named = listed.iter().find(|one| one.name == "notes").and_then(|one| one.fault.clone());
+    let file = text.file_name().map(|name| name.to_string_lossy().into_owned()).ok_or("a file name")?;
+    let stored = served.rig.home.store("notes").join(format!("seg/{file}"));
+    assert_eq!(named, Some(format!("{LACKING}: {}", stored.display())));
     Ok(())
 }

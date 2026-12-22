@@ -218,4 +218,8 @@ By the owner unless marked otherwise.
 - The reviewer, pending the owner (2026-12-22): a cell in Excel's machine-dependent date formats (the built-in
   formats 14 and 22) is written year-month-day, since what Excel shows there depends on the machine; a number
   format the reader cannot follow shows the plain value instead of refusing the workbook.
+- The reviewer, pending the owner (2026-12-22): an answer says that a collection is searched in part until its
+  next sync, not which file of its store is at fault: an answer goes to agents and to callers on a network, and
+  the store's files are the operator's matter. `status`, the listing of collections for the local caller and the
+  sync report name the files.
 - Not checked: macOS.

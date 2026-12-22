@@ -221,9 +221,9 @@ fn a_store_with_a_damaged_segment_is_listed_with_what_it_lacks_until_a_sync_heal
     fs::write(&path, bytes)?;
     let again = rig.engine()?;
     let lacking = format!("{LACKING}: {}", path.display());
-    assert_eq!(listed(&again)?.first().and_then(|each| each.fault.clone()), Some(lacking.clone()));
+    assert_eq!(listed(&again)?.first().and_then(|each| each.fault.clone()), Some(lacking));
     let answer = answered(&again, &searching(&["wireguard"], &[], 4000))?;
-    assert_eq!((answer.hits.len(), answer.partial), (0, Some(format!("notes {lacking}"))));
+    assert_eq!((answer.hits.len(), answer.partial), (0, Some(format!("notes {LACKING}"))));
     sync(&again, &[], Wait::Words)?;
     settled(&again);
     assert_eq!(listed(&again)?.first().and_then(|each| each.fault.clone()), None);
@@ -250,11 +250,11 @@ fn a_file_damaged_under_a_running_engine_costs_its_segment_until_a_sync_heals_it
     fs::write(&path, bytes)?;
     let lacking = format!("{LACKING}: {}", path.display());
     let answer = answered(&engine, &searching(&["wireguard"], &[], 4000))?;
-    assert_eq!((answer.hits.len(), answer.partial), (0, Some(format!("notes {lacking}"))));
-    assert_eq!(listed(&engine)?.first().and_then(|each| each.fault.clone()), Some(lacking.clone()));
+    assert_eq!((answer.hits.len(), answer.partial), (0, Some(format!("notes {LACKING}"))));
+    assert_eq!(listed(&engine)?.first().and_then(|each| each.fault.clone()), Some(lacking));
     let unread = read(&engine, &["notes/vpn.md:1-2"], 4_000)?;
     let reasons: Vec<&str> = unread.failed.iter().map(|missed| missed.reason.as_str()).collect();
-    assert_eq!(reasons, [format!("`notes/vpn.md` cannot be read now: its collection {lacking}")]);
+    assert_eq!(reasons, [format!("`notes/vpn.md` cannot be read now: its collection {LACKING}")]);
     sync(&engine, &[], Wait::Words)?;
     settled(&engine);
     assert_eq!(listed(&engine)?.first().and_then(|each| each.fault.clone()), None);

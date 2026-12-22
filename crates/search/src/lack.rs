@@ -6,15 +6,8 @@ use crate::answer::{LACKING, Refusal, Scope};
 
 #[must_use]
 pub fn lack(snapshot: &Snapshot) -> Option<String> {
-    let damaged = snapshot.damaged();
-    let Some(first) = damaged.first().and_then(Failure::unusable) else {
-        return snapshot.manifest().lacking.then(|| LACKING.to_owned());
-    };
-    let more = match damaged.len().saturating_sub(1) {
-        0 => String::new(),
-        rest => format!(" and {rest} more"),
-    };
-    Some(format!("{LACKING}: {}{more}", first.display()))
+    let unusable = snapshot.damaged().iter().any(|failure| failure.unusable().is_some());
+    (unusable || snapshot.manifest().lacking).then(|| LACKING.to_owned())
 }
 
 pub(crate) struct Blamed<'a> {
