@@ -7,6 +7,7 @@ mod mcp;
 mod meaning;
 mod moving;
 mod output;
+mod pdf;
 mod reads;
 mod serving;
 mod smoke;

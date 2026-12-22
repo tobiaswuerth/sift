@@ -170,6 +170,26 @@ pub(crate) struct StageBody {
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
+pub(crate) struct TextlessDocumentBody {
+    pub(crate) path: String,
+    pub(crate) pages: u64,
+    pub(crate) without_text: u64,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct TextlessBody {
+    pub(crate) documents: u64,
+    pub(crate) pages: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) listed: Vec<TextlessDocumentBody>,
+    pub(crate) counted_whole: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fault: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
 pub(crate) struct DetailBody {
     #[serde(flatten)]
     pub(crate) described: CollectionBody,
@@ -179,6 +199,7 @@ pub(crate) struct DetailBody {
     pub(crate) encoder: Option<String>,
     pub(crate) stages: Vec<StageBody>,
     pub(crate) last_sync: Option<SyncReportBody>,
+    pub(crate) pages_without_text: TextlessBody,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

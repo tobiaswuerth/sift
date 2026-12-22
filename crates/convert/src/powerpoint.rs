@@ -1,5 +1,5 @@
 mod text;
-mod shapes;
+pub(crate) mod shapes;
 
 use std::collections::BTreeSet;
 

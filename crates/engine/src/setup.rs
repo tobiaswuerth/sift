@@ -19,8 +19,9 @@ use crate::fault::Fault;
 use crate::home::{Home, Standing, stored_source};
 use crate::jobs::{Lending, REMOVED, UNSET};
 use crate::model::{MODEL_LOADING, ModelSlot, Start};
-use crate::reply::Described;
+use crate::reply::{Described, Textless};
 use crate::starter::Starter;
+use crate::survey::{Looking, PageSurvey};
 use crate::tuning::Tuning;
 
 const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
@@ -28,7 +29,14 @@ const WORKER_ANSWER: Duration = Duration::from_mins(10);
 
 pub(crate) struct Local {
     pub(crate) collection: Arc<Collection>,
+    survey: PageSurvey,
     _lock: Lock,
+}
+
+impl Local {
+    pub(crate) fn textless(&self, looking: &Looking<'_>) -> Textless {
+        self.survey.textless(&self.collection, looking)
+    }
 }
 
 pub(crate) struct Broken {
@@ -39,6 +47,7 @@ pub(crate) struct Broken {
 #[derive(Default)]
 pub(crate) struct Scoped {
     pub(crate) scopes: Vec<Scope>,
+    pub(crate) held: Vec<Arc<Local>>,
     pub(crate) distant: Vec<Distant>,
     pub(crate) broken: Vec<Broken>,
 }
@@ -198,6 +207,7 @@ impl Setup {
             match local {
                 Ok(local) => {
                     scoped.scopes.push(Scope { name: name.clone(), collection: Arc::clone(&local.collection) });
+                    scoped.held.push(Arc::clone(local));
                 }
                 Err(fault) => scoped.broken.push(Broken { name: name.clone(), fault: fault.clone() }),
             }
@@ -244,7 +254,7 @@ fn slot<M: Running + ?Sized + 'static>(
 fn open(home: &Home, store: &Path) -> Result<Local, Fault> {
     let lock = Lock::hold(store)?;
     let collection = Collection::open(Arc::clone(&home.files), Arc::clone(&home.clock), store)?;
-    Ok(Local { collection: Arc::new(collection), _lock: lock })
+    Ok(Local { collection: Arc::new(collection), survey: PageSurvey::default(), _lock: lock })
 }
 
 fn held_store(home: &Home, name: &str) -> Result<Described, Fault> {

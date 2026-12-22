@@ -24,6 +24,22 @@ fn paths(answer: &Value) -> Vec<String> {
 }
 
 #[test]
+fn status_shows_the_documents_of_a_synced_folder_that_hold_pages_without_text() -> Tested {
+    let kit = sandbox()?;
+    let note = "---\npages: 5\npages_without_text: 2\n---\n\nthe heron waits\n";
+    fs::write(kit.notes.join("scan.md"), note)?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let status = json(&sift(&kit.home, &["status"])?)?;
+    let wanted = json!({
+        "documents": 1, "pages": 2, "counted_whole": true,
+        "listed": [{ "path": "scan.md", "pages": 5, "without_text": 2 }]
+    });
+    assert_eq!(at(&status, "/collections/0/pages_without_text"), wanted);
+    Ok(())
+}
+
+#[test]
 fn search_with_where_returns_only_documents_whose_fields_pass() -> Tested {
     let kit = filled()?;
     let recent = json(&sift(&kit.home, &["search", "gull", "--where", "year >= 2022"])?)?;

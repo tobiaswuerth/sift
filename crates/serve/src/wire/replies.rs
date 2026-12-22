@@ -1,31 +1,24 @@
-use std::time::Duration;
-
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
-use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, SyncPhase, Synced};
-use sift_sched::chain::{StageReport, Tally};
+use sift_engine::reply::{
+    Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, Textless, TextlessDocument,
+};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
-use sift_sync::WORD_STAGES;
-use sift_sync::encode::MEANING_STAGES;
-use sift_sync::report::{Dropped, Loss, Skipped};
 
 use crate::wire::bodies::{
-    AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, DroppedBody, ErrorBody, FieldBody, HitBody,
-    LinesBody, LostBody, OmittedBody, SkippedBody, StageBody, StatusBody, StoppingBody, SyncReportBody, SyncedBody,
-    UnreadBody, fielded, unfielded,
+    AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody, HitBody, LinesBody,
+    OmittedBody, StatusBody, StoppingBody, SyncedBody, TextlessBody, TextlessDocumentBody, UnreadBody, fielded,
+    unfielded,
 };
 use crate::wire::phases::{phase, said};
+use crate::wire::reports::{reported, stage, staged, synced};
 
-pub(crate) const SAID_FAILED: &str = "failed";
-pub(crate) const SAID_DONE: &str = "done";
 const SAID_UNSET: &str = "none";
 const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
-const MILLIS_PER_SECOND: f64 = 1_000.0;
-const TENTHS_OF_MILLIS_PER_SECOND: f64 = 10_000.0;
 
 fn answered(answer: &Answer) -> AnswerBody {
     let several = answer.hits.iter().any(|hit| hit.phrasings != [0]);
@@ -134,111 +127,6 @@ fn collection(body: CollectionBody) -> Described {
     }
 }
 
-fn state_of(synced: &Synced) -> &'static str {
-    if synced.fault.is_some() {
-        return SAID_FAILED;
-    }
-    if matches!(synced.phase, SyncPhase::Merging | SyncPhase::Done) {
-        return SAID_DONE;
-    }
-    said(synced.phase).unwrap_or(SAID_DONE)
-}
-
-fn skipped_bodies(list: &[Skipped]) -> Vec<SkippedBody> {
-    list.iter().map(|each| SkippedBody { path: each.path.clone(), reason: each.reason.clone() }).collect()
-}
-
-fn skipped_entries(list: Vec<SkippedBody>) -> Vec<Skipped> {
-    list.into_iter().map(|each| Skipped { path: each.path, reason: each.reason }).collect()
-}
-
-fn reported(synced: &Synced) -> SyncReportBody {
-    let lost = synced.lost.iter().map(|each| LostBody { path: each.path.clone(), reason: each.reason.clone() });
-    let dropped =
-        synced.dropped_fields.iter().map(|each| DroppedBody { path: each.path.clone(), field: each.field.clone() });
-    SyncReportBody {
-        name: synced.name.clone(),
-        state: state_of(synced).to_owned(),
-        added: synced.added,
-        changed: synced.changed,
-        removed: synced.removed,
-        unchanged: synced.unchanged,
-        skipped: synced.skipped,
-        skipped_files: if synced.skipped > 0 { skipped_bodies(&synced.skipped_files) } else { Vec::new() },
-        passages: synced.passages,
-        encoded: synced.encoded,
-        failed: if synced.failures > 0 { skipped_bodies(&synced.failed) } else { Vec::new() },
-        failures: synced.failures,
-        lost: if synced.losses > 0 { lost.collect() } else { Vec::new() },
-        losses: synced.losses,
-        dropped: synced.dropped,
-        dropped_fields: dropped.collect(),
-        fault: synced.fault.clone(),
-        elapsed_ms: synced.elapsed_ms,
-    }
-}
-
-fn synced(body: SyncReportBody) -> Synced {
-    let running = phase(&body.state).filter(|phase| *phase != SyncPhase::Merging);
-    Synced {
-        name: body.name,
-        phase: running.unwrap_or(SyncPhase::Done),
-        added: body.added,
-        changed: body.changed,
-        removed: body.removed,
-        unchanged: body.unchanged,
-        skipped: body.skipped,
-        skipped_files: skipped_entries(body.skipped_files),
-        passages: body.passages,
-        encoded: body.encoded,
-        failed: skipped_entries(body.failed),
-        failures: body.failures,
-        lost: body.lost.into_iter().map(|each| Loss { path: each.path, reason: each.reason }).collect(),
-        losses: body.losses,
-        dropped: body.dropped,
-        dropped_fields: body
-            .dropped_fields
-            .into_iter()
-            .map(|each| Dropped { path: each.path, field: each.field })
-            .collect(),
-        fault: body.fault,
-        elapsed_ms: body.elapsed_ms,
-    }
-}
-
-fn millis(span: Duration) -> f64 {
-    (span.as_secs_f64() * TENTHS_OF_MILLIS_PER_SECOND).round() / 10.0
-}
-
-fn spans(millis: f64) -> Duration {
-    Duration::try_from_secs_f64(millis.max(0.0) / MILLIS_PER_SECOND).unwrap_or(Duration::MAX)
-}
-
-fn staged(stage: &StageReport) -> StageBody {
-    StageBody {
-        stage: stage.name.to_owned(),
-        units: stage.tally.units,
-        work_ms: millis(stage.tally.work),
-        busy_ms: millis(stage.tally.busy),
-        ready_ms: millis(stage.tally.ready),
-        starved_ms: millis(stage.tally.starved),
-        blocked_ms: millis(stage.tally.blocked),
-    }
-}
-
-fn stage(body: &StageBody) -> Option<StageReport> {
-    let name = WORD_STAGES.iter().chain(&MEANING_STAGES).find(|known| **known == body.stage)?;
-    let tally = Tally {
-        units: body.units,
-        work: spans(body.work_ms),
-        busy: spans(body.busy_ms),
-        ready: spans(body.ready_ms),
-        starved: spans(body.starved_ms),
-        blocked: spans(body.blocked_ms),
-    };
-    Some(StageReport { name, tally })
-}
-
 fn detailed(detail: &Detail) -> DetailBody {
     DetailBody {
         described: described(&detail.described),
@@ -248,6 +136,32 @@ fn detailed(detail: &Detail) -> DetailBody {
         encoder: detail.encoder.clone(),
         stages: detail.stages.iter().map(staged).collect(),
         last_sync: detail.last.as_ref().map(reported),
+        pages_without_text: TextlessBody {
+            documents: detail.textless.documents,
+            pages: detail.textless.pages,
+            listed: detail.textless.named.iter().map(textless_body).collect(),
+            counted_whole: detail.textless.whole,
+            fault: detail.textless.fault.clone(),
+        },
+    }
+}
+
+fn textless_body(document: &TextlessDocument) -> TextlessDocumentBody {
+    TextlessDocumentBody { path: document.path.clone(), pages: document.pages, without_text: document.without }
+}
+
+fn textless(body: TextlessBody) -> Textless {
+    let named = |document: TextlessDocumentBody| TextlessDocument {
+        path: document.path,
+        pages: document.pages,
+        without: document.without_text,
+    };
+    Textless {
+        documents: body.documents,
+        pages: body.pages,
+        named: body.listed.into_iter().map(named).collect(),
+        whole: body.counted_whole,
+        fault: body.fault,
     }
 }
 
@@ -260,6 +174,7 @@ fn detail(body: DetailBody) -> Detail {
         dead: body.dead_passages,
         encoder: body.encoder,
         last: body.last_sync.map(synced),
+        textless: textless(body.pages_without_text),
     }
 }
 

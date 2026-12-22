@@ -4,10 +4,14 @@ use crate::excel;
 use crate::fault::ConvertFault;
 use crate::html;
 use crate::input::Input;
+use crate::mail::eml;
+use crate::notebook;
+use crate::opendocument;
 use crate::pdf::PdfLibrary;
 use crate::plain;
 use crate::powerpoint;
 use crate::role::ConverterKind;
+use crate::rtf;
 use crate::word;
 
 const PLAIN_VERSION: u64 = 1;
@@ -15,12 +19,16 @@ const WORD_VERSION: u64 = 1;
 const POWERPOINT_VERSION: u64 = 1;
 const EXCEL_VERSION: u64 = 1;
 const HTML_VERSION: u64 = 1;
-const PDF_VERSION: u64 = 3;
-const ZIP_VERSION: u64 = 1;
+const OPEN_DOCUMENT_VERSION: u64 = 1;
+const SAVED_PAGE_VERSION: u64 = 1;
+const NOTEBOOK_VERSION: u64 = 1;
+const RICH_TEXT_VERSION: u64 = 1;
+const PDF_VERSION: u64 = 4;
+const ZIP_VERSION: u64 = 2;
 const TAR_VERSION: u64 = 1;
 const GZIP_VERSION: u64 = 1;
 const EML_VERSION: u64 = 1;
-const MSG_VERSION: u64 = 1;
+const MSG_VERSION: u64 = 2;
 const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
 const POWERPOINT_EXTENSIONS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
 const EXCEL_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm"];
@@ -29,9 +37,13 @@ const EXCEL_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm"];
 pub(crate) enum Sole {
     Plain,
     Html,
+    SavedPage,
+    Notebook,
+    RichText,
     Word,
     Powerpoint,
     Excel,
+    OpenDocument,
     Pdf,
 }
 
@@ -65,6 +77,24 @@ const SPECS: &[KindSpec] = &[
         version: HTML_VERSION,
         reader: ReaderKind::Sole(Sole::Html),
     },
+    KindSpec {
+        name: "saved-page",
+        extensions: &["mhtml", "mht"],
+        version: SAVED_PAGE_VERSION,
+        reader: ReaderKind::Sole(Sole::SavedPage),
+    },
+    KindSpec {
+        name: "notebook",
+        extensions: &["ipynb"],
+        version: NOTEBOOK_VERSION,
+        reader: ReaderKind::Sole(Sole::Notebook),
+    },
+    KindSpec {
+        name: "rich-text",
+        extensions: &["rtf"],
+        version: RICH_TEXT_VERSION,
+        reader: ReaderKind::Sole(Sole::RichText),
+    },
     KindSpec { name: "word", extensions: WORD_EXTENSIONS, version: WORD_VERSION, reader: ReaderKind::Sole(Sole::Word) },
     KindSpec {
         name: "powerpoint",
@@ -77,6 +107,24 @@ const SPECS: &[KindSpec] = &[
         extensions: EXCEL_EXTENSIONS,
         version: EXCEL_VERSION,
         reader: ReaderKind::Sole(Sole::Excel),
+    },
+    KindSpec {
+        name: "open-text",
+        extensions: &["odt", "ott"],
+        version: OPEN_DOCUMENT_VERSION,
+        reader: ReaderKind::Sole(Sole::OpenDocument),
+    },
+    KindSpec {
+        name: "open-sheet",
+        extensions: &["ods", "ots"],
+        version: OPEN_DOCUMENT_VERSION,
+        reader: ReaderKind::Sole(Sole::OpenDocument),
+    },
+    KindSpec {
+        name: "open-deck",
+        extensions: &["odp", "otp"],
+        version: OPEN_DOCUMENT_VERSION,
+        reader: ReaderKind::Sole(Sole::OpenDocument),
     },
     KindSpec { name: "pdf", extensions: &["pdf"], version: PDF_VERSION, reader: ReaderKind::Sole(Sole::Pdf) },
     KindSpec { name: "zip", extensions: &["zip"], version: ZIP_VERSION, reader: ReaderKind::Holder(Holder::Zip) },
@@ -109,9 +157,13 @@ pub(crate) fn single(sole: Sole, input: Input<'_>, pdf: &mut PdfLibrary) -> Resu
     let blocks = match sole {
         Sole::Plain => plain::parse(&input.whole()?),
         Sole::Html => html::parse(&input.whole()?)?,
+        Sole::SavedPage => eml::page(&input.whole()?)?,
+        Sole::Notebook => notebook::parse(&input.whole()?)?,
+        Sole::RichText => rtf::parse(&input.whole()?)?,
         Sole::Word => word::parse(input)?,
         Sole::Powerpoint => powerpoint::parse(input)?,
         Sole::Excel => excel::parse(input)?,
+        Sole::OpenDocument => opendocument::parse(input)?,
         Sole::Pdf => return pdf.read(&input.whole()?),
     };
     Ok(Readout::of(blocks))

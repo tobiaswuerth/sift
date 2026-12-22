@@ -4,7 +4,7 @@ use std::io;
 use std::path::PathBuf;
 
 use pdfium_render::prelude::{
-    PdfBookmark, PdfDocument, PdfDocumentMetadataTagType, PdfPageText, Pdfium, PdfiumError, PdfiumInternalError,
+    PdfBookmark, PdfDocument, PdfDocumentMetadataTagType, PdfPage, Pdfium, PdfiumError, PdfiumInternalError,
 };
 use sift_core::fields::FieldValue;
 use sift_core::place::Place;
@@ -23,16 +23,6 @@ const MOST_TITLES: usize = 1 << 12;
 const DEEPEST: u8 = 6;
 const NO_PAGE: i32 = -1;
 
-#[cfg(windows)]
-const fn pdf_library_name() -> &'static str {
-    "pdfium.dll"
-}
-
-#[cfg(not(windows))]
-const fn pdf_library_name() -> &'static str {
-    "libpdfium.so"
-}
-
 pub struct PdfLibrary {
     path: Option<PathBuf>,
     opened: Option<Pdfium>,
@@ -45,8 +35,8 @@ impl PdfLibrary {
     }
 
     #[must_use]
-    pub fn beside(program: io::Result<PathBuf>, named: Option<OsString>) -> Self {
-        let beside = |started: PathBuf| started.parent().map(|folder| folder.join(pdf_library_name()));
+    pub fn beside(program: io::Result<PathBuf>, named: Option<OsString>, file: &str) -> Self {
+        let beside = |started: PathBuf| started.parent().map(|folder| folder.join(file));
         Self::at(named.map(PathBuf::from).or_else(|| program.map_or(None, beside)))
     }
 
@@ -69,8 +59,7 @@ impl PdfLibrary {
         }
         let (mut blocks, mut bare, mut outline) = (Blocks::default(), 0_u32, outline(&document));
         for (number, index) in (1..=count).zip(0_i32..) {
-            let read = pages.get(index).and_then(|page| page.text().map(|text| shown(&written(&text))));
-            let text = read.unwrap_or_default();
+            let text = pages.get(index).and_then(|page| written(&page)).map_or_default(|text| shown(&text));
             for tract in sectioned(&text, &outline.remove(&number).unwrap_or_default()) {
                 blocks.push(tract.kind, &tract.text, Place::Page(number))?;
             }
@@ -110,12 +99,13 @@ fn shown(text: &str) -> String {
     text.replace("\r\n", "\n").replace(LINE_END_HYPHEN, "-\n")
 }
 
-fn written(text: &PdfPageText<'_>) -> String {
-    let whole = text.all();
-    if !whole.is_empty() || text.is_empty() {
-        return whole;
+fn written(page: &PdfPage<'_>) -> Result<String, PdfiumError> {
+    let text = page.text()?;
+    let seen = text.inside_rect(page.boundaries().bounding()?.bounds);
+    if !seen.is_empty() || text.is_empty() {
+        return Ok(seen);
     }
-    text.chars().iter().filter_map(|letter| letter.unicode_char()).collect()
+    Ok(text.chars().iter().filter_map(|letter| letter.unicode_char()).collect())
 }
 
 fn unread(error: &PdfiumError) -> ConvertFault {

@@ -13,8 +13,14 @@ const MOST_UNPACKED: u64 = 512 << 20;
 
 pub(crate) struct Archive<'a> {
     inner: ZipArchive<Input<'a>>,
-    names: BTreeMap<String, String>,
+    names: BTreeMap<String, ListedEntry>,
     spent: Rc<Cell<u64>>,
+}
+
+#[derive(Clone)]
+pub(crate) struct ListedEntry {
+    pub(crate) name: String,
+    index: usize,
 }
 
 pub(crate) struct ArchiveEntry<'b, 'a> {
@@ -41,28 +47,30 @@ impl<'a> Archive<'a> {
             return Err(ConvertFault::Refused(format!("the archive holds an entry outside its folder: `{shown}`")));
         }
         let mut names = BTreeMap::new();
-        for name in archive.file_names_raw().filter_map(|raw| str::from_utf8(raw).ok()) {
-            if names.insert(name.to_ascii_lowercase(), name.to_owned()).is_some() {
+        for (index, written) in archive.file_names().enumerate() {
+            let name = written.map_err(unread)?.into_owned();
+            if names.insert(name.to_ascii_lowercase(), ListedEntry { name, index }).is_some() {
                 return Err(twice());
             }
         }
         Ok(Self { inner: archive, names, spent: Rc::new(Cell::new(0)) })
     }
 
-    pub(crate) fn names(&self) -> Vec<String> {
-        self.names.values().filter(|name| !name.ends_with(['/', '\\'])).cloned().collect()
+    pub(crate) fn listed(&self) -> Vec<ListedEntry> {
+        self.names.values().filter(|listed| !listed.name.ends_with(['/', '\\'])).cloned().collect()
     }
 
     pub(crate) fn entry(&mut self, name: &str) -> Result<Option<ArchiveEntry<'_, 'a>>, ConvertFault> {
-        let Some(held) = self.names.get(&name.to_ascii_lowercase()).cloned() else { return Ok(None) };
-        self.held(&held).map(Some)
+        let Some(listed) = self.names.get(&name.to_ascii_lowercase()).cloned() else { return Ok(None) };
+        self.held(&listed).map(Some)
     }
 
-    pub(crate) fn held(&mut self, name: &str) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {
+    pub(crate) fn held(&mut self, listed: &ListedEntry) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {
+        let name = &listed.name;
         let options = ZipReadOptions::new().enforce_header_consistency(true);
         let file = self
             .inner
-            .by_name_with_options(name, options)
+            .by_index_with_options(listed.index, options)
             .map_err(|error| ConvertFault::Refused(format!("the archive entry `{name}` cannot be read: {error}")))?;
         if file.size() > MOST_UNPACKED {
             return Err(ConvertFault::Refused(format!(

@@ -80,7 +80,8 @@ pub const RUNTIME_LINUX: Library =
     Library { variable: "ORT_DYLIB_PATH_LINUX", hashes: &[LINUX_RUNTIME], install: RUNTIME_INSTALL };
 
 const PDF_INSTALL: &str = "download PDFium chromium/8179 of github.com/bblanchon/pdfium-binaries/releases, the archives \
-pdfium-win-x64.tgz and pdfium-linux-x64.tgz, unpack both outside the repository, set PDFIUM_DYLIB_PATH to the library \
+pdfium-win-x64.tgz and pdfium-linux-x64.tgz, unpack both whole outside the repository (the package step takes \
+LICENSE and the folder licenses from beside the library or one folder above), set PDFIUM_DYLIB_PATH to the library \
 of this system (bin/pdfium.dll or lib/libpdfium.so) and, on Windows, PDFIUM_DYLIB_PATH_LINUX to the Linux library as \
 WSL sees it on a Windows drive (/mnt/d/...)";
 const WINDOWS_PDF: &str = "ccabdc935b1465f11f3cda9c0e27ebb65708353b464ee7718ee1592111463c20";

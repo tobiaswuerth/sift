@@ -1,4 +1,5 @@
 use mail_parser::{AddressList, DateTime, MessageParser, MessagePart};
+use sift_proto::block::Piece;
 
 use crate::fault::ConvertFault;
 use crate::html;
@@ -6,6 +7,7 @@ use crate::mail::letter::{Enclosed, Enclosure, Letter, Party, leaf, suffixed, te
 use crate::plain;
 
 const NO_MESSAGE: &str = "is not a message that can be read";
+const NO_SAVED_PAGE: &str = "is not a saved web page that can be read";
 const EML_SUFFIX: &str = ".eml";
 const SUBTYPES: &[Named] = &[
     Named { subtype: "pdf", extension: ".pdf" },
@@ -46,6 +48,21 @@ pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, Co
         (1_usize..).zip(message.attachments()).map(|(number, part)| enclosure(number, &part, wanted)).collect();
     tell_apart(&mut letter.enclosed);
     Ok(letter)
+}
+
+pub(crate) fn page(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
+    let message =
+        MessageParser::default().parse(bytes).ok_or_else(|| ConvertFault::Refused(NO_SAVED_PAGE.to_owned()))?;
+    let mut blocks = Vec::new();
+    for part in message.html_body() {
+        let Some(text) = part.text() else { continue };
+        if part.is_content_type("text", "html") {
+            blocks.extend(html::read(&text)?);
+        } else {
+            blocks.extend(plain::parse(text.as_bytes()));
+        }
+    }
+    Ok(blocks)
 }
 
 fn parties(list: Option<AddressList<'_>>) -> Vec<Party> {

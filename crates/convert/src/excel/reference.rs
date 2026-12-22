@@ -4,13 +4,13 @@ const LETTERS: u32 = 26;
 const MOST_COLUMN_LETTERS: usize = 3;
 const MOST_FIGURES: usize = 7;
 pub(super) const RADIX: u32 = 10;
-pub(super) const LAST_ROW: u32 = 1 << 20;
-pub(super) const LAST_COLUMN: u32 = 1 << 14;
+pub(crate) const LAST_ROW: u32 = 1 << 20;
+pub(crate) const LAST_COLUMN: u32 = 1 << 14;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Spot {
-    pub(super) row: u32,
-    pub(super) column: u32,
+pub(crate) struct Spot {
+    pub(crate) row: u32,
+    pub(crate) column: u32,
 }
 
 impl fmt::Display for Spot {

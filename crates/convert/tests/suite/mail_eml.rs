@@ -36,7 +36,7 @@ fn values(fields: &[FieldValue], name: &str) -> Vec<String> {
 #[test]
 fn the_kinds_of_mail_are_mail_and_outlook_and_both_nest() {
     let mail = Some(ConverterKind { name: "mail".to_owned(), version: 1, nests: true });
-    let outlook = Some(ConverterKind { name: "outlook".to_owned(), version: 1, nests: true });
+    let outlook = Some(ConverterKind { name: "outlook".to_owned(), version: 2, nests: true });
     assert_eq!(["a.eml", "A.EML", "b.Eml"].map(sift_convert::kind), [mail.clone(), mail.clone(), mail]);
     assert_eq!(["a.msg", "A.MSG", "b.Msg"].map(sift_convert::kind), [outlook.clone(), outlook.clone(), outlook]);
 }

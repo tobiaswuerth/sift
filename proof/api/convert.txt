@@ -23,7 +23,7 @@ crate::kind::kind fn kind (name : & str) -> Option < ConverterKind >
 crate::layout::converted fn converted (blocks : & [Piece]) -> Converted
 crate::pdf::PdfLibrary struct
 crate::pdf::PdfLibrary::at const fn at (path : Option < PathBuf >) -> Self
-crate::pdf::PdfLibrary::beside fn beside (program : io :: Result < PathBuf > , named : Option < OsString >) -> Self
+crate::pdf::PdfLibrary::beside fn beside (program : io :: Result < PathBuf > , named : Option < OsString > , file : & str) -> Self
 crate::role::Converter trait : Send + Sync
 crate::role::Converter::broken fn broken (& self) -> Option < ConvertFault >
 crate::role::Converter::convert fn convert (& self , name : & str , bytes : Vec < u8 >) -> Result < Vec < Readout > , ConvertFault >

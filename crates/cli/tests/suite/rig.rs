@@ -71,6 +71,25 @@ pub(crate) fn worker() -> Result<PathBuf, Box<dyn Error>> {
     Ok(path)
 }
 
+pub(crate) fn pdf_library() -> Result<(), Box<dyn Error>> {
+    if std::env::var_os("SIFT_PACKAGED").is_some() {
+        return Ok(());
+    }
+    let name = format!("{}pdfium{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
+    let path = binary().with_file_name(&name);
+    if path.is_file() {
+        return Ok(());
+    }
+    let source = sift_testkit::pdfium::library().ok_or("PDFIUM_DYLIB_PATH names no library")?;
+    let holding = path.with_file_name(format!("{}-{name}", std::process::id()));
+    fs::copy(source, &holding)?;
+    if fs::rename(&holding, &path).is_err() && !path.is_file() {
+        return Err("the PDF library could not be put beside the command for the tests".into());
+    }
+    drop(fs::remove_file(&holding));
+    Ok(())
+}
+
 pub(crate) fn configure_runtime(home: &Path) -> Result<(), Box<dyn Error>> {
     if home.join("sift.toml").exists() {
         return Ok(());

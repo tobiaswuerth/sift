@@ -10,9 +10,9 @@ use crate::office::xml::{Events, Namespace, Tag};
 const MOST_MERGES: usize = 1 << 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Area {
-    pub(super) first: Spot,
-    pub(super) last: Spot,
+pub(crate) struct Area {
+    pub(crate) first: Spot,
+    pub(crate) last: Spot,
 }
 
 impl fmt::Display for Area {
@@ -57,7 +57,7 @@ impl Active {
 }
 
 #[derive(Default)]
-pub(super) struct Merges {
+pub(crate) struct Merges {
     areas: Vec<Area>,
 }
 
@@ -65,14 +65,14 @@ impl Merges {
     pub(super) fn read<R: Read>(&mut self, events: &mut Events<R>, sheet: &str) -> Result<(), ConvertFault> {
         while let Some(child) = events.child()? {
             if child.is(Namespace::Sheet, "mergeCell") {
-                self.add(area(&child, sheet)?, sheet)?;
+                self.hold(area(&child, sheet)?, sheet)?;
             }
             events.skip()?;
         }
         Ok(())
     }
 
-    fn add(&mut self, area: Area, sheet: &str) -> Result<(), ConvertFault> {
+    pub(crate) fn hold(&mut self, area: Area, sheet: &str) -> Result<(), ConvertFault> {
         if self.areas.len() >= MOST_MERGES {
             return Err(ConvertFault::Refused(format!(
                 "the sheet `{sheet}` merges more than {MOST_MERGES} ranges, more than the converter reads"
@@ -97,7 +97,7 @@ impl Merges {
         Ok(())
     }
 
-    pub(super) fn anchored(&self, row: u32) -> &[Area] {
+    pub(crate) fn anchored(&self, row: u32) -> &[Area] {
         let start = self.areas.partition_point(|area| area.first.row < row);
         let end = self.areas.partition_point(|area| area.first.row <= row);
         self.areas.get(start..end).unwrap_or_default()

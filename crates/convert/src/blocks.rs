@@ -5,7 +5,8 @@ use sift_proto::block::Piece;
 use crate::fault::ConvertFault;
 
 const MOST_PIECES: usize = 1 << 18;
-const MOST_TEXT: usize = 64 << 20;
+pub(crate) const MOST_TEXT: usize = 64 << 20;
+pub(crate) const TOO_MUCH_TEXT: &str = "the file holds more text than the converter returns";
 
 #[derive(Default)]
 pub(crate) struct Blocks {
@@ -27,7 +28,7 @@ impl Blocks {
         if body.is_empty() {
             return Ok(false);
         }
-        let long = || ConvertFault::Refused("the file holds more text than the converter returns".to_owned());
+        let long = || ConvertFault::Refused(TOO_MUCH_TEXT.to_owned());
         let bytes = self.bytes.checked_add(body.len()).filter(|bytes| *bytes <= MOST_TEXT).ok_or_else(long)?;
         if self.pieces.len() >= MOST_PIECES {
             return Err(ConvertFault::Refused("the file holds more blocks than the converter returns".to_owned()));

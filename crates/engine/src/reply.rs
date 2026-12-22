@@ -73,6 +73,34 @@ impl Synced {
     }
 }
 
+pub const MOST_TEXTLESS_NAMED: usize = 20;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TextlessDocument {
+    pub path: String,
+    pub pages: u64,
+    pub without: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Textless {
+    pub documents: u64,
+    pub pages: u64,
+    pub named: Vec<TextlessDocument>,
+    pub whole: bool,
+    pub fault: Option<String>,
+}
+
+impl Textless {
+    pub(crate) fn note(&mut self, document: TextlessDocument) {
+        self.documents = self.documents.saturating_add(1);
+        self.pages = self.pages.saturating_add(document.without);
+        if self.named.len() < MOST_TEXTLESS_NAMED {
+            self.named.push(document);
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Detail {
     pub described: Described,
@@ -82,6 +110,7 @@ pub struct Detail {
     pub encoder: Option<String>,
     pub stages: Vec<StageReport>,
     pub last: Option<Synced>,
+    pub textless: Textless,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

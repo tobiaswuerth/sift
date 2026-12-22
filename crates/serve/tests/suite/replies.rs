@@ -3,7 +3,10 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use sift_core::fields::FieldValue;
 use sift_engine::call::Call;
-use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, SyncPhase, Synced};
+use sift_engine::reply::{
+    Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, SyncPhase, Synced, Textless,
+    TextlessDocument,
+};
 use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_serve::wire::printed::shown;
@@ -96,6 +99,14 @@ fn stages() -> Vec<StageReport> {
     vec![StageReport { name: "list", tally }, StageReport { name: "encode", tally }]
 }
 
+fn textless() -> Textless {
+    let named = vec![
+        TextlessDocument { path: "scans/a.pdf".to_owned(), pages: 9, without: 4 },
+        TextlessDocument { path: "scans/b.pdf".to_owned(), pages: 2, without: 2 },
+    ];
+    Textless { documents: 3, pages: 7, named, whole: true, fault: Some("the store is damaged".to_owned()) }
+}
+
 fn status() -> Status {
     let detail = Detail {
         described: described(Some(SyncPhase::Merging), None),
@@ -105,6 +116,7 @@ fn status() -> Status {
         encoder: Some("kit".to_owned()),
         stages: stages(),
         last: Some(synced(SyncPhase::Done, None)),
+        textless: textless(),
     };
     Status {
         home: "home".to_owned(),
@@ -222,6 +234,42 @@ fn a_sync_report_with_failures_keeps_the_count_and_the_skipped_list() -> Tested 
         printed.pointer("/synced/0/failed"),
         Some(&json!([{ "path": "a.bin", "reason": "the file is not text" }]))
     );
+    Ok(())
+}
+
+#[test]
+fn a_status_shows_the_pages_without_text_of_each_collection() -> Tested {
+    let printed = serde_json::from_str::<Value>(&shown(&Reply::Status(Box::new(status()))))?;
+    let listed = json!([
+        { "path": "scans/a.pdf", "pages": 9, "without_text": 4 },
+        { "path": "scans/b.pdf", "pages": 2, "without_text": 2 }
+    ]);
+    let wanted = json!({
+        "documents": 3, "pages": 7, "listed": listed, "counted_whole": true, "fault": "the store is damaged"
+    });
+    assert_eq!(printed.pointer("/collections/0/pages_without_text"), Some(&wanted));
+    Ok(())
+}
+
+#[test]
+fn a_status_with_no_page_without_text_omits_the_list_and_the_fault() -> Tested {
+    let mut clean = status();
+    for detail in &mut clean.collections {
+        detail.textless = Textless::default();
+    }
+    let printed = serde_json::from_str::<Value>(&shown(&Reply::Status(Box::new(clean.clone()))))?;
+    let wanted = json!({ "documents": 0, "pages": 0, "counted_whole": false });
+    assert_eq!(printed.pointer("/collections/0/pages_without_text"), Some(&wanted));
+    assert_round(&Call::Status, &Reply::Status(Box::new(clean)))
+}
+
+#[test]
+fn a_status_of_an_engine_that_says_nothing_of_pages_without_text_reads_as_none_counted() -> Tested {
+    let body = r#"{"home": "h", "collections": [{"name": "docs"}]}"#;
+    let Reply::Status(status) = through("/v1/status", 200, body, &Call::Status)?? else {
+        return Err("no status".into());
+    };
+    assert_eq!(status.collections.first().map(|detail| detail.textless.clone()), Some(Textless::default()));
     Ok(())
 }
 

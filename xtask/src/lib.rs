@@ -45,5 +45,7 @@ pub mod processes;
 pub mod coverage;
 pub mod unrun;
 pub mod linux;
+pub mod notices;
+pub mod package;
 pub mod steps;
 pub mod commands;

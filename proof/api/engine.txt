@@ -159,10 +159,12 @@ crate::reply::Detail.last field Option < Synced >
 crate::reply::Detail.manifest field u64
 crate::reply::Detail.segments field u64
 crate::reply::Detail.stages field Vec < StageReport >
+crate::reply::Detail.textless field Textless
 crate::reply::Documents struct
 crate::reply::Documents.failed field Vec < Missed >
 crate::reply::Documents.left_out field Vec < String >
 crate::reply::Documents.read field Vec < Lines >
+crate::reply::MOST_TEXTLESS_NAMED const usize
 crate::reply::Missed struct
 crate::reply::Missed.pointer field String
 crate::reply::Missed.reason field String
@@ -202,6 +204,16 @@ crate::reply::Synced.skipped_files field Vec < Skipped >
 crate::reply::Synced.unchanged field u64
 crate::reply::Synced::failed fn failed (name : & str , reason : impl std :: fmt :: Display) -> Self
 crate::reply::Synced::faulted const fn faulted (& self) -> bool
+crate::reply::Textless struct
+crate::reply::Textless.documents field u64
+crate::reply::Textless.fault field Option < String >
+crate::reply::Textless.named field Vec < TextlessDocument >
+crate::reply::Textless.pages field u64
+crate::reply::Textless.whole field bool
+crate::reply::TextlessDocument struct
+crate::reply::TextlessDocument.pages field u64
+crate::reply::TextlessDocument.path field String
+crate::reply::TextlessDocument.without field u64
 crate::secret mod
 crate::secret::fresh fn fresh () -> Result < String , Fault >
 crate::secret::fresh_from fn fresh_from < E : Display > (fill : impl FnOnce (& mut [u8]) -> Result < () , E >) -> Result < String , Fault >
