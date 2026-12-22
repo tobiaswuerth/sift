@@ -312,21 +312,19 @@ impl Catalog {
         (alike || self.layers.len() > MOST_LAYERS).then(|| self.layers.len().saturating_sub(LAYER_FAN))
     }
 
-    pub fn folded(&self, io: Io<'_>, from: usize) -> Result<Vec<Entry>, Failure> {
-        let mut entries = Vec::new();
-        if from == 0 {
-            self.scan(io, "", &mut |entry| {
-                entries.push(entry);
-                true
-            })?;
-            return Ok(entries);
-        }
-        let layers = self.layers.get(from..).unwrap_or_default();
-        merge(io, layers, "", Visible::All, &mut |placed| {
-            entries.push(placed.entry);
-            true
+    pub fn fold(
+        &self,
+        io: Io<'_>,
+        from: usize,
+        take: &mut dyn FnMut(Entry) -> Result<(), Failure>,
+    ) -> Result<(), Failure> {
+        let rows = if from == 0 { Visible::Live } else { Visible::All };
+        let mut taken = Ok(());
+        merge(io, self.layers.get(from..).unwrap_or_default(), "", rows, &mut |placed| {
+            taken = take(placed.entry);
+            taken.is_ok()
         })?;
-        Ok(entries)
+        taken
     }
 }
 

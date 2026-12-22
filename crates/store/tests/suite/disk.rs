@@ -3,12 +3,18 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
+use sift_store::catalog::{Entry, State, encode};
 use sift_store::disk::{Disk, SystemClock, checked};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io, Space};
+use sift_store::layer::{LAYER_SPOOLS, LayerWriter};
 use sift_store::lock::Lock;
+use sift_store::manifest::catalog_name;
+use sift_store::publish::{drafted, promote};
+use sift_store::spool::Spool;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -216,5 +222,31 @@ fn erasing_what_is_not_a_folder_is_refused_and_leaves_it_alone() -> Tested {
     assert!(matches!(disk.erase(&path), Err(Failure::Refused { .. })));
     assert_eq!(disk.length(&path)?, 4);
     disk.erase(&folder.path().join("absent"))?;
+    Ok(())
+}
+
+#[test]
+fn a_layer_written_on_disk_through_spilled_runs_is_the_layer_encoded_at_once_and_leaves_no_spool() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let (disk, clock) = disk();
+    let soon = Deadline::within(clock.as_ref(), Duration::from_secs(30));
+    let held = |number: u64| Entry {
+        path: format!("notes/{number:05}.md"),
+        state: State::Held { size: number, changed: 3, content: Some(ContentHash::of(&(number % 90).to_le_bytes())) },
+    };
+    let entries: Vec<Entry> = (0..700).map(held).collect();
+    let name = catalog_name(1);
+    let spools = LAYER_SPOOLS.map(|tag| Spool::new(&disk, drafted(folder.path(), &format!("{name}.{tag}"))));
+    let mut writer = LayerWriter::begin(disk.create(&drafted(folder.path(), &name))?, spools, 100, soon)?;
+    for entry in &entries {
+        writer.add(entry.clone())?;
+    }
+    let imprint = writer.finish()?;
+    promote(&disk, folder.path(), &name)?;
+    let (expected, cache) = (encode(&entries), Cache::new(0));
+    let io = Io { files: &disk, cache: &cache, deadline: soon };
+    assert_eq!(imprint, expected.imprint);
+    assert!(io.whole(&folder.path().join(&name))? == expected.bytes, "the layer on disk");
+    assert_eq!(disk.list(&folder.path().join("tmp"))?, Vec::<String>::new());
     Ok(())
 }

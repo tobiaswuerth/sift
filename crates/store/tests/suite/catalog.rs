@@ -56,6 +56,15 @@ impl Rig {
         })?;
         Ok(rows)
     }
+
+    fn folded(&self, catalog: &Catalog, from: usize) -> Result<Vec<Entry>, Failure> {
+        let mut rows = Vec::new();
+        catalog.fold(self.io(), from, &mut |entry| {
+            rows.push(entry);
+            Ok(())
+        })?;
+        Ok(rows)
+    }
 }
 
 fn content(number: u64) -> ContentHash {
@@ -289,7 +298,7 @@ fn assert_agree_on_scans(rig: &Rig, catalog: &Catalog, layers: &[Vec<Entry>], se
     }
     for from in 0..=layers.len() {
         assert_eq!(
-            catalog.folded(rig.io(), from)?,
+            rig.folded(catalog, from)?,
             if from > 0 { newest_rows(layers, from) } else { live_rows(layers) },
             "folded {from}"
         );
@@ -328,7 +337,7 @@ fn a_folded_layer_replaces_the_layers_it_folds() -> Tested {
     }
     let all = rig.open(&[1, 2, 3, 4, 5, 6])?;
     for from in [0_usize, 2, 4] {
-        rig.put(9, &all.folded(rig.io(), from)?)?;
+        rig.put(9, &rig.folded(&all, from)?)?;
         let ids: Vec<u64> = (1..=u64::try_from(from)?).chain([9]).collect();
         let folded = rig.open(&ids)?;
         assert_eq!(rig.scanned(&folded, "", usize::MAX)?, live_rows(&layers), "from {from}");

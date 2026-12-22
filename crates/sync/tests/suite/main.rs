@@ -8,6 +8,7 @@ mod converting;
 mod crash;
 mod empty_segments;
 mod failure_count;
+mod folding;
 mod formats;
 mod healing;
 mod holding;

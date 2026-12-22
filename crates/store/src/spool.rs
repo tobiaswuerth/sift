@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use sift_core::num::wide;
+use sift_core::num::{far, wide};
 use sift_core::time::Deadline;
 
 use crate::container::Packer;
@@ -37,7 +37,7 @@ impl<'a> Spool<'a> {
         self.written
     }
 
-    fn spill(&mut self) -> Result<(), Failure> {
+    pub fn spill(&mut self) -> Result<(), Failure> {
         let mut draft = match self.spilled.take() {
             Some(draft) => draft,
             None if self.on_disk => {
@@ -66,6 +66,38 @@ impl<'a> Spool<'a> {
         }
         self.on_disk = false;
         self.files.remove(&self.path)
+    }
+
+    pub fn spooled(mut self) -> Result<Spooled<'a>, Failure> {
+        if self.on_disk {
+            self.spill()?;
+            self.spilled = None;
+        }
+        Ok(Spooled { spool: self })
+    }
+}
+
+pub struct Spooled<'a> {
+    spool: Spool<'a>,
+}
+
+impl Spooled<'_> {
+    #[must_use]
+    pub const fn length(&self) -> u64 {
+        self.spool.written
+    }
+
+    pub fn read(&self, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        let spool = &self.spool;
+        if spool.on_disk {
+            return spool.files.read(&spool.path, from, length, deadline);
+        }
+        let held = spool.held.get(far(from)..far(from.saturating_add(length)));
+        held.map(<[u8]>::to_vec).ok_or_else(|| Failure::Damaged(spool.path.clone()))
+    }
+
+    pub fn close(mut self) -> Result<(), Failure> {
+        if std::mem::take(&mut self.spool.on_disk) { self.spool.files.remove(&self.spool.path) } else { Ok(()) }
     }
 }
 

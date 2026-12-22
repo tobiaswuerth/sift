@@ -52,6 +52,7 @@ struct MemoryState {
     crashed: bool,
     reads: u64,
     read: u64,
+    largest: u64,
     unwinding: Option<Trip>,
     stalling: Option<Stalling>,
 }
@@ -79,6 +80,11 @@ pub struct Memory {
 #[must_use]
 pub fn bytes_read(faults: &Faults) -> u64 {
     locked(&faults.state).read
+}
+
+#[must_use]
+pub fn largest_write(faults: &Faults) -> u64 {
+    locked(&faults.state).largest
 }
 
 pub fn set_free(faults: &Faults, bytes: u64) {
@@ -196,6 +202,7 @@ struct Appended {
 impl Draft for Appended {
     fn append(&mut self, bytes: &[u8]) -> Result<(), Failure> {
         let mut state = change(&self.state, &self.path)?;
+        state.largest = state.largest.max(wide(bytes.len()));
         state.files.entry(self.path.clone()).or_default().extend_from_slice(bytes);
         Ok(())
     }
@@ -302,6 +309,7 @@ impl Files for Memory {
         if state.files.contains_key(path) {
             return Err(Failure::Exists(path.to_owned()));
         }
+        state.largest = state.largest.max(wide(bytes.len()));
         state.files.insert(path.to_owned(), bytes.to_vec());
         Ok(())
     }
