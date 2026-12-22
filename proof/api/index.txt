@@ -268,6 +268,9 @@ crate::stream::Allowance.cell_rows field u32
 crate::stream::Allowance.run_rows field usize
 crate::stream::Allowance.sample_rows field u32
 crate::stream::Pour type < 'a > = dyn Fn (& mut Sink < '_ >) -> Result < () , Failure > + 'a
+crate::stream::Poured struct
+crate::stream::Poured.codes field u64
+crate::stream::Poured.imprint field Imprint
 crate::stream::Pouring struct < 'a >
 crate::stream::Pouring.allowance field Allowance
 crate::stream::Pouring.collection field & 'a Collection
@@ -275,7 +278,7 @@ crate::stream::Pouring.io field Io < 'a >
 crate::stream::Pouring.name field & 'a str
 crate::stream::Pouring.span field Extent
 crate::stream::Sink type < 'a > = dyn FnMut (& [u8]) -> Result < () , Failure > + 'a
-crate::stream::write fn write (pouring : & Pouring < '_ > , pour : & Pour < '_ > , packer : & mut Packer) -> Result < u64 , Failure >
+crate::stream::write fn write (pouring : & Pouring < '_ > , pour : & Pour < '_ >) -> Result < Poured , Failure >
 crate::terms mod
 crate::terms::Term struct
 crate::terms::Term.heads field Range < u64 >

@@ -49,7 +49,7 @@ ae7cbc60e9c869687ef34d455bd208f9 tests/suite/clustering.rs::a_collection_that_ke
 7cd350fe1d70238dd60fee7167801d9b tests/suite/clustering.rs::a_passage_of_a_segment_stored_by_cluster_is_found_first_by_its_meaning
 e85b4ea7ced260043a0f188ea5e2eab0 tests/suite/clustering.rs::cars
 4f64944f3b9b1097dc3c1c0ac982b5b0 tests/suite/clustering.rs::clustered_segments_and_a_plain_one_answer_one_search_together
-a1c5126573af1be7ca082f6831d302f1 tests/suite/clustering.rs::file_by_cluster
+59fa68b368df86c821060abcf8720fe4 tests/suite/clustering.rs::file_by_cluster
 870273b350f707f136a519a14cc861d1 tests/suite/clustering.rs::kept
 85755aa3fdc5c1687529e9ac38a95e8f tests/suite/clustering.rs::merge_but
 44d7b0d72066967a4944270dec7fc5a9 tests/suite/clustering.rs::planted

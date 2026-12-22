@@ -30,7 +30,9 @@ A store is one folder. It holds derived data only: deleting it loses time, never
 | `LOCK` | Nothing; locked while one process owns the store | `sift_store::lock::Lock` | Never |
 
 Every file but the manifest and `LOCK` is one container: sections in blocks of 64 KiB, each with a checksum, and a
-footer that lists them, read with two range reads. A file is written front to back and never held whole in memory.
+footer that lists them, read with two range reads. A section may lie in blocks of 4 KiB instead, which its entry in
+the footer says: the `members`, `signs` and `codes` of a clustered vector file do, since a search reads a cluster or
+one row's code at a time. A file is written front to back and never held whole in memory.
 A published file never changes. The footer's checksum covers every block's checksum, so with the length it tells
 one file from any other: the writer hands both to the manifest, and a file is opened only if it is the one the
 manifest names. A file of another segment or another store under the right name, or an older copy of it, is

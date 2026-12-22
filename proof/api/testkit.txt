@@ -124,6 +124,7 @@ crate::memory::Memory struct
 crate::memory::Memory.faults field Faults
 crate::memory::Spaced struct
 crate::memory::Spaced.inner field Arc < Memory >
+crate::memory::bytes_read fn bytes_read (faults : & Faults) -> u64
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::pdfium mod
 crate::pdfium::library fn library () -> Option < PathBuf >

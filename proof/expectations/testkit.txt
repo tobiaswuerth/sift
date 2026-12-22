@@ -96,7 +96,7 @@ c26416859e0140ddff15b5ad9492d55a src/memory.rs::Memory::erase
 b84b95861a86d4aa6275dd1c9fd330a7 src/memory.rs::Memory::length
 f0861a9efa456b294ae00c9624973bde src/memory.rs::Memory::link
 9bda6f4d5a8ac5b49657d46c7a8d5bbd src/memory.rs::Memory::list
-f049a91a10da30c51e2c76465fb5aa95 src/memory.rs::Memory::read
+ebe06818ed1fd35f652f7dc10fe86c50 src/memory.rs::Memory::read
 30848277e6166de2186d7a2a9dee87a7 src/memory.rs::Memory::remove
 bb721f6677ccb56224cb9717ccffb654 src/memory.rs::Memory::rename
 35b75e7bd6ca314434200b7673338d22 src/memory.rs::Memory::settle
@@ -114,6 +114,7 @@ f5eb3813173fe74017ee25b33e776192 src/memory.rs::MemoryState::settle
 ab6270d530de2721df60e23fd89def36 src/memory.rs::Spaced::rename
 5ae4ab70d7b9e90c8c4dc683055ee3c5 src/memory.rs::Spaced::settle
 e8bfab556b33ef8aa0a2816e26ce2235 src/memory.rs::alive
+f58c37d92d6b6aae723a84b699f73f71 src/memory.rs::bytes_read
 7a05728591a7a0c6456e9db46eb0d127 src/memory.rs::change
 a0046fdac19e07668f4cf58957518371 src/memory.rs::crashed
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free

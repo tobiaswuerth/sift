@@ -75,11 +75,10 @@ impl Haul<'_> {
     }
 
     fn clustered(&self, name: &str, span: Extent) -> Result<Imprint, Failure> {
-        let mut packer = Packer::begin(self.collection.files().draft(name)?, "codes")?;
         let pouring = Pouring { collection: self.collection, io: self.io, name, span, allowance: Allowance::default() };
-        let written = stream::write(&pouring, &|sink| self.pour(Column::Codes, sink), &mut packer)?;
-        self.ensure(name, span, Column::Codes, written)?;
-        packer.finish()
+        let poured = stream::write(&pouring, &|sink| self.pour(Column::Codes, sink))?;
+        self.ensure(name, span, Column::Codes, poured.codes)?;
+        Ok(poured.imprint)
     }
 
     fn ensure(&self, name: &str, span: Extent, column: Column, written: u64) -> Result<(), Failure> {

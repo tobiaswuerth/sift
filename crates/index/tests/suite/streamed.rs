@@ -4,7 +4,6 @@ use std::path::Path;
 use sift_core::num::{at, thin};
 use sift_index::stream::{Allowance, Pouring, Sink, write};
 use sift_index::vectors::{Extent, Vectors};
-use sift_store::container::Packer;
 use sift_store::failure::Failure;
 use sift_testkit::seeded::Seeded;
 
@@ -80,7 +79,6 @@ fn refused(change: Option<u64>) -> Result<Outcome, Failure> {
     let rig = Rig::new();
     let collection = rig.collection()?;
     let codes = Seeded::new(43).bytes(700 * 16);
-    let mut packer = Packer::begin(collection.files().draft("whole")?, "codes")?;
     let before = rig.files.faults.changes();
     if let Some(after) = change {
         rig.files.faults.refuse_at(before.saturating_add(after));
@@ -89,7 +87,7 @@ fn refused(change: Option<u64>) -> Result<Outcome, Failure> {
     let pour = |mut sink: &mut Sink<'_>| codes.chunks_exact(width).try_for_each(&mut sink);
     let span = Extent { first: 0, rows: 700, width: WIDTH };
     let pouring = Pouring { collection: &collection, io: rig.io(), name: "whole", span, allowance: TIGHT };
-    let written = write(&pouring, &pour, &mut packer);
+    let written = write(&pouring, &pour);
     let changes = rig.files.faults.changes().saturating_sub(before);
     Ok(Outcome { changes, left: runs_left(&rig), whole: written.is_ok() })
 }

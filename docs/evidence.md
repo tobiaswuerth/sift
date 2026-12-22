@@ -586,7 +586,9 @@ what a search needs when each cluster is read exactly and every cluster's centre
   than the scan, on two conditions that the next two points price.
 - **Blocks.** The container checks its sections in blocks of 64 KiB, and a search wants clusters of 2.5 KB. The
   bold rows read 47 and 29 MB when a cluster is read exactly, 55 and 36 MB in blocks of 1 KiB, 86 and 62 MB in
-  blocks of 4 KiB, and 368 and 344 MB in today's blocks of 64 KiB.
+  blocks of 4 KiB, and 368 and 344 MB in blocks of 64 KiB. Built in blocks of 4 KiB, and counted through the
+  engine's own files on the 3,000,000 vectors below, each block once a phrasing: 36 MiB (23 of clusters, 13 of
+  codes) at 143,000 entries and 90 MiB at 600,000, where blocks of 64 KiB read 274 and 357 MiB.
 - **Centres.** One centre per 35 rows is 29 bytes a row as an 8-bit code: 372 MB here, 3.9 GB at 135 million
   passages, against 6 bytes for clusters of 162. Kept on disk instead, behind a coarse level in memory (one
   centre per 313 rows, 3 bytes a row) with each cluster's centre as a 72-byte entry against it, recall@200 falls
