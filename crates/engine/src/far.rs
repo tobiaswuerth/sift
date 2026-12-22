@@ -6,10 +6,12 @@ use sift_sched::pool::{Lost, alongside};
 use sift_search::answer::{Answer, Form, Hit, Lines};
 use sift_search::read::Excerpt;
 
+use crate::access::Granted;
 use crate::call::{Call, Reading};
 use crate::config::Remote;
 use crate::fault::Fault;
 use crate::reply::{Described, Reply, Synced};
+use crate::veil::said;
 
 pub trait Far: Send + Sync {
     fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault>;
@@ -41,11 +43,11 @@ impl Distant {
         pointer.strip_prefix(&self.name)?.strip_prefix('/')
     }
 
-    pub(crate) fn answered(&self, called: Called) -> Answer {
+    pub(crate) fn answered(&self, called: Called, reach: &Granted) -> Answer {
         let mut answer = match settled(called) {
             Ok(Reply::Answer(answer)) => answer,
-            Ok(_) => return left_out(&self.name, &other()),
-            Err(fault) => return left_out(&self.name, &fault),
+            Ok(_) => return left_out(&self.name, &said(reach, &other())),
+            Err(fault) => return left_out(&self.name, &said(reach, &fault)),
         };
         let hits = std::mem::take(&mut answer.hits).into_iter();
         answer.hits = hits
@@ -100,7 +102,8 @@ impl Distant {
         let place = format!("{} at {}", self.remote.collection, self.remote.address);
         let unreachable = |reason: &dyn std::fmt::Display| Described {
             name: self.name.clone(),
-            source: format!("{place}: {reason}"),
+            source: place.clone(),
+            fault: Some(reason.to_string()),
             ..Described::default()
         };
         match settled(called) {
@@ -117,7 +120,7 @@ impl Distant {
     }
 }
 
-fn left_out(name: &str, why: &Fault) -> Answer {
+fn left_out(name: &str, why: &str) -> Answer {
     Answer { partial: Some(format!("{name} was left out: {why}")), ..Answer::default() }
 }
 

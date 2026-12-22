@@ -82,6 +82,7 @@ pub(crate) struct FieldBody {
 #[serde(default)]
 pub(crate) struct CollectionBody {
     pub(crate) name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub(crate) source: String,
     pub(crate) documents: u64,
     pub(crate) passages: u64,

@@ -225,7 +225,7 @@ fn a_passage_the_store_cannot_read_costs_its_segment_and_the_rest_is_ranked() ->
     kit.files.remove(&path)?;
     let (fake, ranker) = pair(FakeRanker::new("rank"));
     let answer = ranked(&kit, "ferry", 100_000, &ranker)?;
-    let told = format!("kit {LACKING}: {}", path.display());
+    let told = format!("kit {LACKING}");
     assert_eq!((places(&answer), answer.partial), (["b", "c"].map(String::from).to_vec(), Some(told)));
     let mut asked: Vec<String> = fake.asked().into_iter().map(|asked| asked.passage).collect();
     asked.sort_unstable();
@@ -241,7 +241,7 @@ fn a_text_damaged_at_any_byte_costs_its_segment_and_never_only_the_ranking() -> 
     let lost = kit.collection.snapshot().manifest().segments.first().map(|segment| segment.id).ok_or("a segment")?;
     let kit = stocked(kit, &trio())?;
     let path = Path::new("store").join(text_name(lost));
-    let told = Some(format!("kit {LACKING}: {}", path.display()));
+    let told = Some(format!("kit {LACKING}"));
     let ferry = vec!["ferry".to_owned()];
     let request = Request { queries: ferry, size: 100_000, filter: None, compact: true, fields: Vec::new() };
     let mut healed = 0_usize;

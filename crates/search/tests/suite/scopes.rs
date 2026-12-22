@@ -112,7 +112,7 @@ fn a_collection_whose_files_fail_is_left_out_with_a_note_while_the_other_answers
     sift_store::files::Files::remove(beta.files.as_ref(), lexicon)?;
     let answer = asked(&alpha, &scopes, "gull")?;
     assert_eq!(places(&answer), ["alpha/a.txt:1-1"]);
-    assert_eq!(answer.partial, Some(format!("beta {LACKING}: {}", lexicon.display())));
+    assert_eq!(answer.partial, Some(format!("beta {LACKING}")));
     Ok(())
 }
 

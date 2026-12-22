@@ -128,9 +128,7 @@ fn a_store_file_damaged_anywhere_never_gives_a_phrase_answer_that_differs() -> T
             let answered = opened
                 .map_err(Refusal::Store)
                 .and_then(|store| search(&kit.pool, &scopes_of(store), &request, deadline, &Learned::default()));
-            let lacking = |note: &Option<String>| {
-                note.as_deref().is_some_and(|note| note.starts_with(&format!("kit {LACKING}: ")))
-            };
+            let lacking = |note: &Option<String>| *note == Some(format!("kit {LACKING}"));
             let whole = path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("MANIFEST-"));
             let sound = match answered {
                 Ok(answer) if answer.hits == expected && answer.partial.is_none() => true,

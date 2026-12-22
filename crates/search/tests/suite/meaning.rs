@@ -4,7 +4,7 @@ use std::time::Duration;
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::scan::covered;
-use sift_search::answer::{Answer, Missing, Request};
+use sift_search::answer::{Answer, LACKING, Missing, Request};
 use sift_search::search;
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
@@ -206,7 +206,7 @@ fn a_passed_deadline_gives_the_late_note_with_meaning_too() -> Tested {
 }
 
 #[test]
-fn a_damaged_vector_file_leaves_meaning_out_and_is_named() -> Tested {
+fn a_damaged_vector_file_leaves_meaning_out_and_the_answer_says_it_is_in_part() -> Tested {
     let kit = store(&NOTES)?;
     let encoder = pair(boats());
     encode(&kit, &encoder, EVERY)?;
@@ -216,7 +216,7 @@ fn a_damaged_vector_file_leaves_meaning_out_and_is_named() -> Tested {
     kit.files.faults.damage(&std::path::Path::new("store").join(vectors), 12);
     let answer = meant(&kit, "ferry", 100_000, Some(&encoder))?;
     assert!(places(&words).iter().all(|place| places(&answer).contains(place)), "{:?}", places(&answer));
-    assert!(answer.partial.as_deref().is_some_and(|note| note.contains(".vec-")), "{:?}", answer.partial);
+    assert_eq!(answer.partial, Some(format!("kit {LACKING}; meaning covers 80% of passages")));
     Ok(())
 }
 

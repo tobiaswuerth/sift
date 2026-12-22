@@ -1,0 +1,61 @@
+use crate::access::Granted;
+use crate::fault::Fault;
+use crate::reply::{Described, Reply, Synced};
+
+const UNTOLD: &str = "this did not work where the collection is served: whoever runs that sift can see why";
+
+pub(crate) fn said(reach: &Granted, fault: &Fault) -> String {
+    match (reach, fault) {
+        (Granted::Everything, _) | (Granted::Scoped { .. }, Fault::Refused(_)) => fault.to_string(),
+        (Granted::Scoped { .. }, Fault::Failed(_) | Fault::Unreachable(_)) => UNTOLD.to_owned(),
+    }
+}
+
+pub(crate) fn told(reach: &Granted, answered: Result<Reply, Fault>) -> Result<Reply, Fault> {
+    if matches!(reach, Granted::Everything) {
+        return answered;
+    }
+    match answered {
+        Ok(Reply::Collections(listed)) => Ok(Reply::Collections(listed.into_iter().map(described).collect())),
+        Ok(Reply::Synced(reports)) => Ok(Reply::Synced(reports.into_iter().map(synced).collect())),
+        Ok(reply) => Ok(reply),
+        Err(Fault::Refused(reason)) => Err(Fault::Refused(reason)),
+        Err(Fault::Failed(_) | Fault::Unreachable(_)) => Err(Fault::Failed(UNTOLD.to_owned())),
+    }
+}
+
+fn described(found: Described) -> Described {
+    Described {
+        name: found.name,
+        source: String::new(),
+        documents: found.documents,
+        passages: found.passages,
+        encoded: found.encoded,
+        fields: found.fields,
+        syncing: found.syncing,
+        fault: found.fault.map(|_| UNTOLD.to_owned()),
+    }
+}
+
+fn synced(report: Synced) -> Synced {
+    Synced {
+        name: report.name,
+        phase: report.phase,
+        added: report.added,
+        changed: report.changed,
+        removed: report.removed,
+        unchanged: report.unchanged,
+        skipped: report.skipped,
+        skipped_files: Vec::new(),
+        passages: report.passages,
+        encoded: report.encoded,
+        failed: Vec::new(),
+        failures: report.failures,
+        lost: Vec::new(),
+        losses: report.losses,
+        dropped: report.dropped,
+        dropped_fields: Vec::new(),
+        fault: report.fault.map(|_| UNTOLD.to_owned()),
+        elapsed_ms: report.elapsed_ms,
+    }
+}

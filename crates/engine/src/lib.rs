@@ -10,6 +10,7 @@ pub mod home;
 pub mod door;
 pub mod tokens;
 pub mod changes;
+mod veil;
 pub mod far;
 pub mod starter;
 pub mod model;

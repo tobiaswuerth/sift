@@ -82,10 +82,9 @@ fn a_read_from_a_collection_whose_catalog_is_lost_names_the_lack() -> Tested {
     let gone = Arc::new(kit.files.faults.restarted());
     Files::remove(gone.as_ref(), &catalog)?;
     let hurt = kit.again(&gone)?;
-    let told = format!("kit {LACKING}: {}", catalog.display());
+    let told = format!("kit {LACKING}");
     assert_eq!(hurt.search("zebra", 1000)?.partial, Some(told));
-    let reason = format!("{LACKING}: {}", catalog.display());
-    let lacked = Refusal::Lacking { pointer: "kit/a.md".to_owned(), reason };
+    let lacked = Refusal::Lacking { pointer: "kit/a.md".to_owned(), reason: LACKING.to_owned() };
     assert_eq!(hurt.read("kit/a.md", 100).err(), Some(lacked));
     Ok(())
 }

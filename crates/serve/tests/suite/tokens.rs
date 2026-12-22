@@ -43,6 +43,9 @@ fn a_named_token_reaches_only_its_collections_in_search_read_and_collections() -
     let collected = called(&address, "/v1/collections", "reader-secret", "{}")?;
     assert_eq!(collected.status, 200);
     assert_eq!(names(&json(&collected.body)?, "/collections"), ["alpha"]);
+    assert_eq!(json(&collected.body)?.pointer("/collections/0/source"), None);
+    let local = hosted.value("/v1/collections", "{}")?.1;
+    assert!(at(&local, "/collections/0/source").ends_with("alpha"), "{local}");
     let found = called(&address, "/v1/search", "reader-secret", r#"{"query":"wireguard"}"#)?;
     assert_eq!(found.status, 200);
     let hits = hits_of(&json(&found.body)?);

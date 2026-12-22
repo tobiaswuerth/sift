@@ -19,7 +19,7 @@ type Tested = Result<(), Box<dyn std::error::Error>>;
 
 fn left_out(answer: &Answer) -> bool {
     let note = answer.partial.as_deref().unwrap_or_default();
-    answer.hits.is_empty() && note.starts_with(&format!("kit {LACKING}: "))
+    answer.hits.is_empty() && note == format!("kit {LACKING}")
 }
 
 fn scopes_of(collection: Arc<Collection>) -> Vec<Scope> {
