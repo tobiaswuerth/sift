@@ -162,9 +162,7 @@ b454d3c1b788a4960cb73884eb59a98b tests/suite/rig.rs::Rig::serve
 63bc64e94ea862bc1cd0cab2e96859d9 tests/suite/rig.rs::Unplugged::call
 d190e8f8f034cb6469a75705e24d31ff tests/suite/rig.rs::abandoned
 f82c534fbd2e89288cd7bc5b984d338b tests/suite/rig.rs::answered
-f125d2fe46e19ce027c1d2fb3ad7296d tests/suite/rig.rs::converter_program
-2403a918d48307af1563d48708fad99d tests/suite/rig.rs::find_converter
-ba04775070bfa9ff9d2cd5018202804c tests/suite/rig.rs::find_worker
+e526a93f4fd0a932ca59e388decad486 tests/suite/rig.rs::converter_program
 2793bc8ca58a8b5abe16837586c7f6d5 tests/suite/rig.rs::gated_options
 9746e6d207678a3a6c39ccf7cd7c3763 tests/suite/rig.rs::held_work
 c00863d040d90410dc474181b2df07eb tests/suite/rig.rs::listed
@@ -184,7 +182,7 @@ e0368779ee3a6c8262e6bcdb448b3daf tests/suite/rig.rs::status
 ffe3a4a478979ee79c4f02b705a19d4c tests/suite/rig.rs::sync
 9cacda32a93f6d6d57f51e34d7c47837 tests/suite/rig.rs::syncing
 a02604cb7371492fb8ecff86d8e30076 tests/suite/rig.rs::timing_options
-7cf649919a63c8fdf942761449c23d8e tests/suite/rig.rs::worker_program
+05ca253f71970c76b6424c0ade06d1f6 tests/suite/rig.rs::worker_program
 29ebec5874aea5127a09e761253a6785 tests/suite/starting.rs::a_model_whose_thread_cannot_be_started_fails_the_meaning_of_a_sync_and_names_the_model
 7292dfa3d8dd84ab670c7fbd31901432 tests/suite/starting.rs::a_sync_whose_thread_cannot_be_started_fails_and_names_the_sync
 31d5c6322df5f39f65e52fec99d1d86f tests/suite/starting.rs::an_engine_shows_the_home_it_was_opened_on

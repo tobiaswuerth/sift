@@ -110,6 +110,9 @@ e8bfab556b33ef8aa0a2816e26ce2235 src/memory.rs::alive
 7a05728591a7a0c6456e9db46eb0d127 src/memory.rs::change
 a0046fdac19e07668f4cf58957518371 src/memory.rs::crashed
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
+0370caa4acee825b878ce7592a308c72 src/programs.rs::Companion::found
+1df14542ac326f1273aac073eb4d1c2a src/programs.rs::Companion::located
+971e38fba83c6d65d3ac17d129490ca3 src/programs.rs::Unbuilt::fmt
 1429a1fb6c6b38dd2c111160a5d13593 src/ranker.rs::FakeRanker::asked
 c6a0668f8c6798667c05ec85aa4989c9 src/ranker.rs::FakeRanker::late
 4f2c0a0c41877c788622d9abeb759974 src/ranker.rs::FakeRanker::model
@@ -218,6 +221,10 @@ be090855af2dcb32e0ab0adbe5d668e4 tests/suite/fakes.rs::moved
 d00c4b3315bb6549b1d47aa75c3fcd80 tests/suite/fakes.rs::the_files_in_memory_behave_like_the_files_on_disk
 dd910acf4eb23ce02cbd8531fb5e112b tests/suite/golden.rs::a_golden_that_differs_leaves_the_new_text_beside_it_and_a_match_passes
 77d3c616040d6efb42f8af593aaa6105 tests/suite/golden.rs::a_new_golden_file_that_cannot_be_written_fails
+1a705115233ef5c2bd124b98dcbedc32 tests/suite/programs.rs::a_program_that_lies_nowhere_near_says_which_command_builds_it
+9b304d2585e4c816e2d406ce76ea5d21 tests/suite/programs.rs::a_program_the_gate_names_is_taken_before_the_one_beside_the_tests
+b597dcbb07f2a79348052aa984495ca3 tests/suite/programs.rs::file
+c901aeba4a689cee64971ba5929ff176 tests/suite/programs.rs::put
 cb63c2211425c5fd756d416179e2e331 tests/suite/ranker.rs::a_fake_ranker_names_the_model_it_ranks_with
 ca1fe1d0eafb6997c8f593a3a10f580e tests/suite/runtime.rs::a_missing_runtime_library_names_the_environment_variable
 b33ebb5b7e8e68d0e43bc9f6a5afdfcb tests/suite/runtime.rs::a_runtime_library_that_cannot_load_names_the_path_and_cause
