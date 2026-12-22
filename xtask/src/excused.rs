@@ -80,6 +80,13 @@ pub const EXCUSED: &[Excused] = &[
     },
     Excused {
         package: "crates/store",
+        key: "src/publish.rs newer",
+        hash: "48d9ba2b531c406695671fe004d013c0",
+        mutant: "replace > with >= in newer",
+        reason: "the manifest whose number equals the newest named one is itself named, and the sweep keeps a named file before it asks whether one is newer",
+    },
+    Excused {
+        package: "crates/store",
         key: "src/disk.rs Written::seal",
         hash: "886e7a405f822539359a86974facfaf5",
         mutant: "replace <impl Draft for Written>::seal -> Result<(), Failure> with Ok(())",

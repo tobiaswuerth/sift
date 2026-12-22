@@ -308,6 +308,36 @@ fn a_block_count_or_block_length_beyond_the_bound_is_refused() {
     }]));
 }
 
+const fn piece(text: String, place: Option<Place>) -> Piece {
+    Piece { kind: Kind::Paragraph, text, place, marked: false }
+}
+
+#[test]
+fn rows_blocks_and_their_bytes_of_exactly_the_bound_are_read_and_one_more_is_refused() -> Tested {
+    let call = Ticket { id: 1, urgent: false, budget_ms: 0 };
+    let (rows, blocks, bytes) =
+        (usize::try_from(MOST_ROWS)?, usize::try_from(MOST_BLOCKS)?, usize::try_from(MOST_BLOCK_BYTES)?);
+    let whole = [
+        Message::Encode { call, rows: vec![Vec::new(); rows] },
+        Message::Blocks { id: 1, blocks: vec![piece(String::new(), None); blocks] },
+        Message::Blocks { id: 1, blocks: vec![piece("x".repeat(bytes), None)] },
+        Message::Blocks { id: 1, blocks: vec![piece(String::new(), Some(Place::Sheet("x".repeat(bytes))))] },
+    ];
+    for message in whole {
+        assert_eq!(Message::decode(&message.encode()).as_ref(), Ok(&message));
+    }
+    let beyond = [
+        Message::Encode { call, rows: vec![Vec::new(); rows + 1] },
+        Message::Blocks { id: 1, blocks: vec![piece(String::new(), None); blocks + 1] },
+        Message::Blocks { id: 1, blocks: vec![piece("x".repeat(bytes + 1), None)] },
+        Message::Blocks { id: 1, blocks: vec![piece(String::new(), Some(Place::Sheet("x".repeat(bytes + 1))))] },
+    ];
+    for message in beyond {
+        assert_eq!(Message::decode(&message.encode()), Err(Damaged));
+    }
+    Ok(())
+}
+
 #[test]
 fn a_block_flag_that_is_neither_set_nor_clear_is_refused() -> Tested {
     let described = model(&mut Seeded::new(9))?;

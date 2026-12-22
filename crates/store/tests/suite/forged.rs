@@ -35,12 +35,16 @@ fn forged(rows: &[u8], blocks: &[u8]) -> Vec<u8> {
 }
 
 fn sieved(rows: &[u8], blocks: &[u8], paths: &[u8]) -> Vec<u8> {
-    let counts = written(|writer| writer.number(2));
+    counted(2, Tagged { tag: "rows", bytes: rows }, Tagged { tag: "blocks", bytes: blocks }, paths)
+}
+
+fn counted(count: u64, rows: Tagged<'_>, blocks: Tagged<'_>, paths: &[u8]) -> Vec<u8> {
+    let counts = written(|writer| writer.number(count));
     let none = written(|writer| writer.number(0));
     let sections = [
         Tagged { tag: "counts", bytes: &counts },
-        Tagged { tag: "rows", bytes: rows },
-        Tagged { tag: "blocks", bytes: blocks },
+        rows,
+        blocks,
         Tagged { tag: "contents", bytes: &[] },
         Tagged { tag: "content-blocks", bytes: &none },
         Tagged { tag: "paths", bytes: paths },
@@ -203,6 +207,21 @@ fn a_first_block_that_does_not_start_at_row_zero_is_damaged() {
         block(writer, ("a", 0, 0, 128));
     });
     assert_eq!(opened(&forged(&[], &blocks), |_, _| Ok(())), Err(damaged()));
+}
+
+#[test]
+fn a_first_block_that_is_not_the_first_row_or_lies_past_the_rows_is_damaged() {
+    let second = written(|writer| {
+        writer.number(1);
+        block(writer, ("a", 0, 1, 1));
+    });
+    assert_eq!(opened(&forged(&[0, 0], &second), |_, _| Ok(())), Err(damaged()));
+    let beyond = written(|writer| {
+        writer.number(1);
+        block(writer, ("a", 0, 0, 0));
+    });
+    let empty = counted(0, Tagged { tag: "rows", bytes: &[] }, Tagged { tag: "blocks", bytes: &beyond }, &[u8::MAX; 8]);
+    assert_eq!(opened(&empty, |_, _| Ok(())), Err(damaged()));
 }
 
 #[test]

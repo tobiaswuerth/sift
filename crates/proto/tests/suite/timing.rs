@@ -78,6 +78,14 @@ fn a_timing_table_estimates_between_and_beyond_its_shapes() {
         ],
     };
     assert_eq!(ignored.estimate(1, 1), Some(Duration::from_micros(200)));
+    for zero in [
+        TimingShape { rows: 0, tokens: 1, micros: 900 },
+        TimingShape { rows: 1, tokens: 0, micros: 900 },
+        TimingShape { rows: 1, tokens: 1, micros: 0 },
+    ] {
+        let beside = Timing { shapes: vec![zero, TimingShape { rows: 2, tokens: 2, micros: 200 }] };
+        assert_eq!(beside.estimate(1, 1), Some(Duration::from_micros(200)), "{zero:?}");
+    }
 }
 
 #[test]

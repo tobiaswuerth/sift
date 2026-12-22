@@ -26,9 +26,11 @@ e55b0357465a086bc5f580528693df53 tests/suite/message.rs::empty_extreme_and_large
 982fc449d6d6eb94f9f4c571e9697734 tests/suite/message.rs::every_kind_of_message_survives_encoding_and_decoding
 3e2a955da641c9f15d292a8c41e5588a tests/suite/message.rs::floats
 4f9ed2cdc6eadb8c2ffcf6fbb684bda9 tests/suite/message.rs::model
+5551926d1e0b879061cf06d8b92f38fc tests/suite/message.rs::piece
 09633ab23dc33eb6c7d236c4fadf9928 tests/suite/message.rs::place
 49f6928ae05255eb663aeae6925788a3 tests/suite/message.rs::random_messages_survive_encoding_and_decoding
 ac4aa665c0dd419af6a392cdf1630673 tests/suite/message.rs::rows
+b123917438faebc63e1cdf980aaae83f tests/suite/message.rs::rows_blocks_and_their_bytes_of_exactly_the_bound_are_read_and_one_more_is_refused
 d82ac82064cf88f14c58050567e4d91b tests/suite/message.rs::text
 c9bcc6f1fb8ccaa5bd65f550809377af tests/suite/message.rs::text_that_is_not_utf8_is_rejected
 1799f6e147f123e5ddb11e8c953f6181 tests/suite/message.rs::timing
@@ -60,6 +62,6 @@ c84d1c688e3aa44697abbc2bb1983c07 tests/suite/stream.rs::framed
 f1609b1df4eb6537ee5576d2cbbaa150 tests/suite/stream.rs::sent
 6ffae0e6f8e3ec5bc62a8e6b6ab5f134 tests/suite/timing.rs::a_ready_with_or_without_a_timing_table_decodes
 1e06d6424d3811b35dc26914f08a3d63 tests/suite/timing.rs::a_timing_table_beyond_its_bound_or_with_a_zero_shape_is_refused
-4ac6c51fb816ed5c1a008402af137607 tests/suite/timing.rs::a_timing_table_estimates_between_and_beyond_its_shapes
+66289d92b6dd401c05774f526eb0f335 tests/suite/timing.rs::a_timing_table_estimates_between_and_beyond_its_shapes
 4d7b73441a9af3055c420fe2774b09c7 tests/suite/timing.rs::describe
 a414d106f1897994038140ef6d656948 tests/suite/timing.rs::write_old_ready

@@ -27,7 +27,7 @@ bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
 c5a0ec94120a9c2d33cbea43d8e35818 xtask/src/docnames.rs
 c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
 4433a52d6260d8575d354ac79a7034dd xtask/src/encoding.rs
-7828736057d85c5cc921cee8c6abc7f5 xtask/src/excused.rs
+99f27ae07dce19897ffa7b8015600044 xtask/src/excused.rs
 96e8dbc6e132970823888c81d52e005a xtask/src/expectations.rs
 923d6f2bedae677c6babdced96d4c3d3 xtask/src/files.rs
 a0e63dce124f5e439b45ef059e6ef93b xtask/src/folders.rs

@@ -17,11 +17,21 @@ fn disk() -> (Disk, Arc<SystemClock>) {
     (Disk::from(Arc::<SystemClock>::clone(&clock)), clock)
 }
 
+const MEBIBYTE: u64 = 1 << 20;
+
 #[test]
 fn a_volume_reports_room() -> Tested {
     let folder = tempfile::tempdir()?;
     let (disk, _) = disk();
-    assert!(disk.free(folder.path())? > 0);
+    assert!(disk.free(folder.path())? > MEBIBYTE);
+    Ok(())
+}
+
+#[test]
+fn a_file_system_that_does_not_measure_its_room_has_room_for_everything() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let unmeasured = sift_testkit::memory::Memory::from(clock);
+    assert_eq!(unmeasured.free(Path::new("anywhere"))?, u64::MAX);
     Ok(())
 }
 
