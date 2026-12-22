@@ -247,4 +247,11 @@ By the owner unless marked otherwise.
   inside that sift reads, addressed `path#name`; holders nest to a depth of three; a file inside that cannot be
   read is reported alone. A message's field `date` holds the day until a filter compares a date with a time (#406).
   The convert worker loads PDFium from beside its own program, or from the path its first argument names.
+- 2026-12-22, evening: no second embedding model is derived beside the serving one: a collection's dimensions are
+  cut from the model's vectors, and another model means adding the collection anew (#213). `sift stop` wins over a
+  caller that waits for its sync: the caller is told that the engine was stopped and starts none anew (#385). The
+  older binary Office formats (doc, xls, ppt, xlsb) and HEIC pictures are not read for the time being (#398). A
+  crate the workspace already uses is listed for another crate by the reviewer, who names it in the report; a
+  crate new to the workspace still needs the owner's word. A second session may work beside the first on other
+  crates: the first briefs it and reads what it lands.
 - Not checked at the moment: macOS; will be added later to GitHub CI.
