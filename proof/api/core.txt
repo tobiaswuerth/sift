@@ -73,6 +73,9 @@ crate::passages::Policy struct
 crate::passages::Policy::STANDARD const Self
 crate::passages::Policy::new fn new (target : u32 , most : u32) -> Option < Self >
 crate::passages::Policy::target const fn target (self) -> u32
+crate::passages::Reaching struct
+crate::passages::Reaching::crossing fn crossing < 'a > (& self , blocks : & 'a [Block] , first_line : u32 , last_line : u32) -> & 'a [Block]
+crate::passages::Reaching::of fn of (blocks : & [Block]) -> Self
 crate::passages::cut fn cut (converted : & Converted , policy : Policy) -> Vec < Passage >
 crate::place mod
 crate::place::Place enum {Page (u32), Slide (u32), Sheet { name : String , first : u32 , last : u32 }}
@@ -126,7 +129,7 @@ crate::text::Block.last_line field u32
 crate::text::Block.marked field bool
 crate::text::Block.place field Option < Place >
 crate::text::Converted struct
-crate::text::Converted::blocked fn blocked (mut self , blocks : Vec < Block >) -> Self
+crate::text::Converted::blocked fn blocked (mut self , mut blocks : Vec < Block >) -> Self
 crate::text::Converted::blocks fn blocks (& self) -> & [Block]
 crate::text::Converted::laid fn laid (text : & str) -> Self
 crate::text::Converted::line_at fn line_at (& self , offset : usize) -> u32

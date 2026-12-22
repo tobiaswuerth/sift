@@ -1,6 +1,8 @@
+use std::ops::Range;
+
 use crate::num::{at, thin};
 use crate::place::Place;
-use crate::text::{Converted, Kind};
+use crate::text::{Block, Converted, Kind};
 use crate::words;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +42,28 @@ struct Atom {
     opens: bool,
 }
 
+pub struct Reaching {
+    reach: Vec<u32>,
+}
+
+impl Reaching {
+    #[must_use]
+    pub fn of(blocks: &[Block]) -> Self {
+        let reached = blocks.iter().scan(0_u32, |most, block| {
+            *most = (*most).max(block.last_line);
+            Some(*most)
+        });
+        Self { reach: reached.collect() }
+    }
+
+    #[must_use]
+    pub fn crossing<'a>(&self, blocks: &'a [Block], first_line: u32, last_line: u32) -> &'a [Block] {
+        let from = self.reach.partition_point(|reached| *reached < first_line);
+        let until = blocks.partition_point(|block| block.first_line <= last_line);
+        blocks.get(from..until).unwrap_or_default()
+    }
+}
+
 #[must_use]
 pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
     let mut starts: Vec<usize> = Vec::new();
@@ -60,7 +84,8 @@ pub fn cut(converted: &Converted, policy: Policy) -> Vec<Passage> {
     }
     let starts = bounded(converted.text(), &starts);
     let ends = starts.iter().skip(1).copied().chain([converted.text().len()]);
-    starts.iter().zip(ends).map(|(start, end)| passage(converted, *start, end)).collect()
+    let reaching = Reaching::of(converted.blocks());
+    starts.iter().zip(ends).map(|(start, end)| passage(converted, &reaching, *start..end)).collect()
 }
 
 const MOST_BYTES: usize = 4 << 10;
@@ -84,11 +109,11 @@ fn bounded(text: &str, starts: &[usize]) -> Vec<usize> {
     bounded
 }
 
-fn passage(converted: &Converted, start: usize, end: usize) -> Passage {
+fn passage(converted: &Converted, reaching: &Reaching, bytes: Range<usize>) -> Passage {
+    let Range { start, end } = bytes;
     let (first_line, last_line) = (converted.line_at(start), converted.line_at(end.saturating_sub(1)));
-    let crossing = || {
-        converted.blocks().iter().filter(move |block| block.first_line <= last_line && block.last_line >= first_line)
-    };
+    let run = reaching.crossing(converted.blocks(), first_line, last_line);
+    let crossing = || run.iter().filter(move |block| block.last_line >= first_line);
     let touching = || crossing().filter(|block| block.place.is_some());
     let first_place = touching().next().and_then(|block| block.place.clone());
     let last_place = touching().next_back().and_then(|block| block.place.clone());
