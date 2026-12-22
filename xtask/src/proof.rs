@@ -327,10 +327,9 @@ pub fn prove(tool: &Tool<'_>, package: &str, say: &mut dyn FnMut(&str)) -> bool 
     if named(&known, package, say).is_empty() {
         return false;
     }
-    let Some(debt) = readable(ledger::inherited(tool.root, &known, package, Column::Mutants), say) else {
-        return false;
-    };
-    let chosen: Vec<&Known> = debt.into_iter().filter(|one| host_built(one)).collect();
+    let Some(waiting) = readable(ledger::waiting(tool.root, &known, Column::Mutants), say) else { return false };
+    let own = |one: &&Known| one.package == package && host_built(one);
+    let chosen: Vec<&Known> = waiting.into_iter().filter(own).collect();
     proven(tool, &known, &chosen, say)
 }
 

@@ -309,6 +309,33 @@ fn proving_mutates_only_the_inherited_debt_of_the_package_and_clears_it() -> Tes
 }
 
 #[test]
+fn proving_a_package_mutates_what_it_owes_beside_what_it_inherited_and_nothing_of_another() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    adopted(root, "fn alpha() {}\nfn beta() {}\n")?;
+    put(root, "crates/one/src/lib.rs", "fn alpha() { let a = 1; }\nfn beta() {}\nfn gamma() {}\n")?;
+    put(root, "crates/two/src/lib.rs", "fn delta() {}\n")?;
+    let seen = RefCell::new(Vec::new());
+    let caught = |_: &Path, selection: &Selection| {
+        seen.borrow_mut().push(format!("{} {}", selection.files.join(","), selection.pattern));
+        Some(0)
+    };
+    let result = heard(|say| proof::prove(&Tool { root, mutate: &caught, excused: &[] }, "crates/one", say));
+    assert_eq!(result, pass(&["3 functions are mutated"]));
+    assert_eq!(*seen.borrow(), [format!("crates/one/src/lib.rs {SELECTED}alpha|beta|gamma)\\b")]);
+    let (alpha, was) = (hash_of("fnalpha(){leta=1;}"), hash_of("fnalpha(){}"));
+    let (beta, gamma) = (hash_of("fnbeta(){}"), hash_of("fngamma(){}"));
+    let rows = [
+        format!("{alpha} ~{was} src/lib.rs alpha\n"),
+        format!("{beta} ~{beta} src/lib.rs beta\n"),
+        format!("{gamma} - src/lib.rs gamma\n"),
+    ];
+    assert_eq!(ledger(root)?, rows.concat());
+    assert!(!root.join("proof/ledger/two.txt").exists());
+    Ok(())
+}
+
+#[test]
 fn proving_with_surviving_mutants_fails() -> Tested {
     let folder = tempdir()?;
     adopted(folder.path(), "fn alpha() {}")?;
