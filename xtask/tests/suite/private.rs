@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::process::Command;
 
 use tempfile::tempdir;
 use xtask::private::{self, LISTED, MISSING, PUBLIC, UNVERSIONED};
@@ -7,7 +6,7 @@ use xtask::private::{self, LISTED, MISSING, PUBLIC, UNVERSIONED};
 use crate::{Tested, put};
 
 fn git(root: &Path, arguments: &[&str]) -> Tested {
-    let status = Command::new("git").args(arguments).current_dir(root).status()?;
+    let status = crate::git(root).args(arguments).status()?;
     assert!(status.success());
     Ok(())
 }

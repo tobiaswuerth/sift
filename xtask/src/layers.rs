@@ -1,7 +1,8 @@
 use std::path::Path;
-use std::process::Command;
 
 use serde_json::Value;
+
+use crate::children;
 
 pub const ORDER: &[&str] = &[
     "sift-core",
@@ -77,7 +78,7 @@ fn place(name: &str) -> Option<usize> {
 }
 
 pub fn packages(program: &str, root: &Path) -> std::io::Result<Vec<Package>> {
-    let mut command = Command::new(program);
+    let mut command = children::program(program);
     command.args(["metadata", "--format-version", "1", "--no-deps", "--locked"]).current_dir(root);
     let output = command.output()?;
     if !output.status.success() {

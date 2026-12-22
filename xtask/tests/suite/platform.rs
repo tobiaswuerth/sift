@@ -242,7 +242,8 @@ fn the_tests_under_mutation_are_told_where_each_built_program_lies_and_nothing_f
 
 #[test]
 fn the_mutants_command_takes_a_platform_word_and_refuses_another() -> Tested {
-    let gate = Gate { full: &[], bar: &[] };
+    let clock = crate::Ticking::started();
+    let gate = Gate { full: &[], bar: &[], alone: &[], clock: &clock };
     let host = if std::env::consts::OS == "windows" { "windows" } else { "unix" };
     let other = if host == "windows" { "unix" } else { "windows" };
     let folder = tempdir()?;
@@ -251,6 +252,7 @@ fn the_mutants_command_takes_a_platform_word_and_refuses_another() -> Tested {
         let owned: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
         heard(|say| commands::run(&owned, base, &gate, say))
     };
+    crate::repository(root)?;
     project(root, "fn alpha() {}\n")?;
     assert!(call(&["mutants", host], root).green);
     assert!(call(&["adopt", "crates/one"], root).green);
@@ -258,6 +260,7 @@ fn the_mutants_command_takes_a_platform_word_and_refuses_another() -> Tested {
     assert_eq!(call(&["mutants", other], root), fail(&[WRONG_HOST]));
     assert_eq!(call(&["mutants", "macos"], root), fail(&[USAGE]));
     let absent = tempdir()?;
+    crate::repository(absent.path())?;
     assert!(!call(&["mutants", host], absent.path()).green);
     put(root, "proof/ledger/one.txt", "broken\n")?;
     let unread = call(&["mutants", host], root);

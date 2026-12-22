@@ -18,18 +18,28 @@ form. `sift-model pack` builds a package from a published model, and `sift-model
 ## Gate
 
 `cargo xtask gate [STEP ...]` runs every check, or the steps named, and fails if one fails: `format`, `sealed`,
-`tools`, `lint`, `structure`, `dependencies`, `vet`, `unused`, `secrets`, `history`, `private`, `tests`, `linux`,
-`mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml`, the tools pinned in
+`tools`, `lint`, `structure`, `advisories`, `dependencies`, `vet`, `unused`, `secrets`, `history`, `private`, `tests`,
+`linux`, `mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml`, the tools pinned in
 `xtask/src/tools.rs`, and two libraries: ONNX Runtime 1.32.0 named by `ORT_DYLIB_PATH` and PDFium 8179 named by
 `PDFIUM_DYLIB_PATH` (on Windows also `ORT_DYLIB_PATH_LINUX` and `PDFIUM_DYLIB_PATH_LINUX`, the Linux libraries as WSL
 sees them); the `tools` step says where to get them. `linux` repeats lint and tests on Linux (WSL from a Windows host). `private` refuses a file
 that holds a word of `.git/info/private`, kept outside the repository. `vet` requires a recorded audit of every
-dependency version (`supply-chain/`). `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
+dependency version (`supply-chain/`). `advisories` fetches the advisory database; `dependencies` checks against the
+local copy without the network, says how old that copy is and fails once it is older than seven days, the bound
+`deny.toml` gives the tool itself. `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
 `RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean package joins and never
 leaves) and the checks of what is staged; the commit hook runs it, and `hooks/commit-msg` reads the message for
 private words (`git config core.hooksPath hooks`). A test that starts `sift-model` or `sift-convert` finds it beside
 the test program, where a build of the workspace puts it, or by `SIFT_TEST_MODEL` and `SIFT_TEST_CONVERT`, which
 the mutation step sets: no test starts a build.
+
+Runs take turns. A run with a step that builds or runs tests (`ALONE` in `xtask/src/steps.rs`), the bar and the
+commands `prove` and `mutants` first take the turn of the repository: a lock in the git folder, beside the guard's
+copy, which every worktree shares and which the system frees when its holder ends, however it ends. A run that finds
+the turn held says who holds it and for how long, and waits for up to forty minutes. The gate owns the two files
+there: `sift-turn/lock` stays, and `sift-turn/holder` is written when a run takes the turn and removed when it ends.
+Every program the gate starts is made in `xtask/src/children.rs`, which keeps from it the variables by which git
+tells a commit's hook which repository it is in: git and gitleaks alone keep them.
 
 Proof is owed per function: `proof/ledger/<crate>.txt` holds each function's hash when its mutants were last all
 caught and when it was last attacked. A new or changed function is owed: `mutants` mutates the owed ones, records

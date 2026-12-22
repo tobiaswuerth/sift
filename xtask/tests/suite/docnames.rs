@@ -36,6 +36,32 @@ fn a_name_in_backticks_must_exist_in_the_code_or_the_repository() -> Tested {
 }
 
 #[test]
+fn a_place_the_repository_leaves_out_is_named_by_its_ignore_file_and_not_by_what_lies_on_disk() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    put(root, ".gitignore", "# built\n/target\n\n/.claude/worktrees/\n!/.claude/kept\n*.log\n")?;
+    put(root, ".claude/settings.json", "{}")?;
+    let doc = [
+        "`.claude/worktrees/` and `.claude/worktrees/one/notes.md:3` and `.claude/settings.json` and `.claude/`",
+        "`.claude/worktree/` and `.claude/worktrees-old/` and `.claude/kept` and `.claude/built.log`",
+    ];
+    put(root, "AGENTS.md", &doc.join("\n"))?;
+    let trees = xtask::syntax::parse(&[]);
+    let unnamed = |name: &str| format!("AGENTS.md:2: `{name}` {UNNAMED}");
+    let expected = [
+        unnamed(".claude/worktree/"),
+        unnamed(".claude/worktrees-old/"),
+        unnamed(".claude/kept"),
+        unnamed(".claude/built.log"),
+    ];
+    assert_eq!(docnames::faults(root, &trees.parsed), expected);
+    std::fs::remove_file(root.join(".gitignore"))?;
+    let unlisted = format!("AGENTS.md:1: `.claude/worktrees/` {UNNAMED}");
+    assert_eq!(docnames::faults(root, &trees.parsed).first(), Some(&unlisted));
+    Ok(())
+}
+
+#[test]
 fn a_repository_without_docs_checks_its_root_documents_only() -> Tested {
     let folder = tempdir()?;
     put(folder.path(), "AGENTS.md", "`Absent`")?;

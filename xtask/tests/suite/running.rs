@@ -7,7 +7,7 @@ use xtask::processes::Run;
 use xtask::seal;
 use xtask::steps::{Check, Gate, Step, Told};
 
-use crate::{Heard, Tested, fail, failure, heard, pass, put};
+use crate::{Heard, Tested, Ticking, fail, failure, heard, pass, put};
 
 const VERSION: Run = Run { program: "cargo", arguments: &["--version"], environment: &[], packages: &[] };
 const UNKNOWN: Run =
@@ -18,7 +18,8 @@ fn arguments(words: &[&str]) -> Vec<String> {
 }
 
 fn ran(words: &[&str], root: &Path, steps: &[Step]) -> Heard {
-    heard(|say| run(&arguments(words), root, &Gate { full: steps, bar: steps }, say))
+    let plan = Gate { full: steps, bar: steps, alone: &[], clock: &Ticking::started() };
+    heard(|say| run(&arguments(words), root, &plan, say))
 }
 
 #[test]
@@ -151,6 +152,7 @@ fn the_seal_command_writes_the_seal_and_names_a_failure() -> Tested {
 fn the_ledger_commands_reach_the_proof_module() -> Tested {
     let folder = tempdir()?;
     let root = folder.path();
+    crate::repository(root)?;
     put(root, "crates/one/src/lib.rs", "fn alpha() {}\n")?;
     put(root, "xtask/src/lib.rs", "")?;
     let unadopted = "crates/one has no ledger yet: the reviewer adopts it with `cargo xtask adopt PACKAGE`";

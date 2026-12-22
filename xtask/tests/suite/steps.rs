@@ -8,14 +8,14 @@ use xtask::steps::{BAR, Check, GATE, Gate, STEPS, Step, Told};
 
 use crate::{Heard, Tested, fail, failure, heard, pass, put};
 
-const NO_ENVIRONMENT: &[EnvPair] = &[];
+pub(crate) const NO_ENVIRONMENT: &[EnvPair] = &[];
 const BROKEN_TOOLCHAIN: &[EnvPair] = &[EnvPair { name: "RUSTUP_TOOLCHAIN", value: "no-such-toolchain-for-the-gate" }];
 
-const fn cargo(arguments: &'static [&'static str], environment: &'static [EnvPair]) -> Run {
+pub(crate) const fn cargo(arguments: &'static [&'static str], environment: &'static [EnvPair]) -> Run {
     Run { program: "cargo", arguments, environment, packages: &[] }
 }
 
-fn passed(step: &Step, root: &std::path::Path) -> Heard {
+pub(crate) fn passed(step: &Step, root: &std::path::Path) -> Heard {
     heard(|say| step.passed(root, say))
 }
 
@@ -153,7 +153,7 @@ fn the_mutants_and_attack_steps_need_a_ledger_and_a_debt_run_whose_tool_breaks_f
         heard(|say| xtask::commands::run(
             &["adopt".to_owned(), "crates/one".to_owned()],
             root,
-            &Gate { full: &[], bar: &[] },
+            &Gate { full: &[], bar: &[], alone: &[], clock: &crate::Ticking::started() },
             say
         ))
         .green
@@ -175,6 +175,7 @@ fn the_gate_defines_its_steps_in_order_and_the_bar_is_the_cheap_ones_with_the_ra
             "tools",
             "lint",
             "structure",
+            "advisories",
             "dependencies",
             "vet",
             "unused",
@@ -337,9 +338,10 @@ fn what_cargo_starts_does_not_learn_which_repository_the_commit_that_runs_the_ga
         "GIT_REPLACE_REF_BASE",
         "GIT_SHALLOW_FILE",
         "GIT_WORK_TREE",
+        "SIFT_GATE_TURN",
     ];
     assert_eq!(unset("cargo"), naming);
-    assert_eq!(unset("gitleaks"), Vec::<String>::new());
+    assert_eq!(unset("gitleaks"), ["SIFT_GATE_TURN"]);
 }
 
 #[test]
@@ -348,7 +350,13 @@ fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
         .iter()
         .filter_map(|step| match &step.check {
             Check::Command(run) | Check::Tests(run) => Some(run.packages),
-            Check::Told(_) | Check::Linux(_) | Check::Mutants(_) | Check::Attack(_) | Check::Package(_) => None,
+            Check::Dependencies(_)
+            | Check::Advisories(_)
+            | Check::Told(_)
+            | Check::Linux(_)
+            | Check::Mutants(_)
+            | Check::Attack(_)
+            | Check::Package(_) => None,
         })
         .filter(|packages| !packages.is_empty())
         .collect();
@@ -369,6 +377,8 @@ fn the_ratchet_lints_its_packages_alone_and_not_the_workspace_crates_they_build_
     let linted = BAR.iter().find(|step| step.name == "ratchet-lint").map(|step| match &step.check {
         Check::Command(run) => run.arguments,
         Check::Tests(_)
+        | Check::Dependencies(_)
+        | Check::Advisories(_)
         | Check::Told(_)
         | Check::Linux(_)
         | Check::Mutants(_)

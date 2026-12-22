@@ -1,13 +1,14 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use crate::children;
 
 const SKIPPED: &[&str] = &[".git", "target"];
 const PRIVATE_LIST: &str = "info/private";
 
 pub fn git(root: &Path, arguments: &[&str]) -> io::Result<String> {
-    let output = Command::new("git").args(arguments).current_dir(root).output()?;
+    let output = children::program("git").args(arguments).current_dir(root).output()?;
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
         return Err(io::Error::other(format!("git {} failed: {}", arguments.join(" "), said.trim())));

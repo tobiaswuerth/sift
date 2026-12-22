@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use crate::children;
 
 struct Program {
     package: &'static str,
@@ -30,7 +31,7 @@ fn built(root: &Path, target: Option<&OsStr>, program: &Program) -> Option<PathB
     let base = target.map_or_else(|| root.join("target"), PathBuf::from);
     let path = base.join("debug").join(format!("{}{}", program.binary, std::env::consts::EXE_SUFFIX));
     if !path.is_file() {
-        let status = Command::new("cargo")
+        let status = children::program("cargo")
             .current_dir(root)
             .args(["build", "--locked", "--package", program.package, "--bin", program.binary])
             .status()

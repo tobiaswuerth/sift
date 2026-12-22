@@ -4,6 +4,8 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# The bar checks against the local copy; `cargo xtask gate advisories` fetches it. The gate's own bound is the same.
+maximum-db-staleness = "P7D"
 
 [licenses]
 version = 2
