@@ -137,6 +137,20 @@ fn a_folder_lists_its_files_and_folders_and_reads_ranges() -> Tested {
 }
 
 #[test]
+fn a_read_of_a_folder_holds_no_more_than_the_bytes_it_returns() -> Tested {
+    let root = tempfile::tempdir()?;
+    fs::write(root.path().join("records.jsonl"), vec![b'x'; 10_000])?;
+    let folder = Folder::new(root.path().to_owned());
+    let held =
+        |from: u64, most: u64| folder.read("records.jsonl", from, most).map(|bytes| [bytes.len(), bytes.capacity()]);
+    assert_eq!(held(100, 4_096)?, [4_096, 4_096]);
+    assert_eq!(held(9_000, 4_096)?, [1_000, 1_000]);
+    assert_eq!(held(0, 64 << 20)?, [10_000, 10_000]);
+    assert_eq!(held(20_000, 4_096)?, [0, 0]);
+    Ok(())
+}
+
+#[test]
 fn markdown_with_unparseable_front_matter_is_indexed_and_reported_as_skipped_once() -> Tested {
     let kit = Kit::new()?;
     kit.tree.put("bad.md", "---\ntitle: [open\n---\nthe gull glides\n");

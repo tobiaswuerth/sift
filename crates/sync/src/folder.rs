@@ -3,6 +3,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use sift_core::num::far;
 use sift_store::disk::checked_read;
 use sift_store::failure::Failure;
 
@@ -53,8 +54,9 @@ impl Source for Folder {
     fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
         let path = self.root.join(path);
         let mut file = checked_read(File::open(&path), &path)?;
+        let left = checked_read(file.metadata(), &path)?.len().saturating_sub(from);
         checked_read(file.seek(SeekFrom::Start(from)), &path)?;
-        let mut bytes = Vec::new();
+        let mut bytes = Vec::with_capacity(far(most.min(left)));
         checked_read(file.take(most).read_to_end(&mut bytes), &path)?;
         Ok(bytes)
     }
