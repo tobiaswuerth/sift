@@ -264,10 +264,7 @@ fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested
         assert_eq!(crash_reason(ended).as_deref(), Some("the process crashed"), "crash {crash}");
         drop(dying);
         let after = kit.again(&Arc::new(files.faults.restarted()))?;
-        let old = after.found("wireguard")? == ["kit/notes/vpn.md:1-7"]
-            && after.found("helpdesk")? == ["kit/notes/mfa.txt:1-3"];
-        let new = after.found("openvpn")? == ["kit/notes/vpn.md:1-3"] && after.found("helpdesk")?.is_empty();
-        assert!(old || new, "crash {crash}");
+        assert_old_or_new(&after, crash)?;
         after.sync()?;
         assert_eq!(after.found("openvpn")?, ["kit/notes/vpn.md:1-3"], "crash {crash}");
         assert_eq!(after.found("brand")?, ["kit/new.txt:1-1"], "crash {crash}");
@@ -287,6 +284,15 @@ fn a_sync_with_an_encoder_killed_at_any_write_leaves_a_state_the_next_sync_compl
 #[test]
 fn a_sync_with_an_encoder_killed_at_the_other_writes_leaves_a_state_the_next_sync_completes() -> Tested {
     assert_killed_writes(1, 2)
+}
+
+fn assert_old_or_new(after: &Kit, crash: u64) -> Tested {
+    let old = after.found("wireguard")? == ["kit/notes/vpn.md:1-7"] && after.found("openvpn")?.is_empty();
+    let new = after.found("openvpn")? == ["kit/notes/vpn.md:1-3"] && after.found("wireguard")?.is_empty();
+    let kept = after.found("helpdesk")? == ["kit/notes/mfa.txt:1-3"];
+    let removed = new && after.found("helpdesk")?.is_empty();
+    assert!((old || new) && (kept || removed), "crash {crash}");
+    Ok(())
 }
 
 fn assert_killed_writes(offset: u64, stride: u64) -> Tested {
@@ -313,10 +319,7 @@ fn assert_killed_writes(offset: u64, stride: u64) -> Tested {
         assert_eq!(crash_reason(ended).as_deref(), Some("the process crashed"), "crash {crash}");
         drop(dying);
         let after = kit.again(&Arc::new(files.faults.restarted()))?;
-        let old = after.found("wireguard")? == ["kit/notes/vpn.md:1-7"]
-            && after.found("helpdesk")? == ["kit/notes/mfa.txt:1-3"];
-        let new = after.found("openvpn")? == ["kit/notes/vpn.md:1-3"] && after.found("helpdesk")?.is_empty();
-        assert!(old || new, "crash {crash}");
+        assert_old_or_new(&after, crash)?;
         let report = encoded_sync(&after, &encoder, every)?;
         assert_eq!(report.meaning, None, "crash {crash}");
         assert_eq!(after.found("openvpn")?, ["kit/notes/vpn.md:1-3"], "crash {crash}");
