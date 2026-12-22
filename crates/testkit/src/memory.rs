@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::num::{far, wide};
@@ -9,9 +10,35 @@ use sift_core::time::{Clock, Deadline};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 
+use crate::latch::Latch;
+
+const LONGEST_STALL: Duration = Duration::from_secs(30);
+
 struct Trip {
     name: String,
     after: u64,
+}
+
+#[derive(Default)]
+pub struct Stall {
+    met: Latch,
+    over: Latch,
+}
+
+impl Stall {
+    #[must_use]
+    pub fn met(&self) -> bool {
+        !self.met.closed_after(Duration::ZERO)
+    }
+
+    pub fn end(&self) {
+        self.over.release();
+    }
+}
+
+struct Stalling {
+    name: String,
+    stall: Arc<Stall>,
 }
 
 #[derive(Default)]
@@ -26,6 +53,7 @@ struct MemoryState {
     reads: u64,
     read: u64,
     unwinding: Option<Trip>,
+    stalling: Option<Stalling>,
 }
 impl MemoryState {
     fn settle(&mut self, folder: &Path) {
@@ -55,6 +83,13 @@ pub fn bytes_read(faults: &Faults) -> u64 {
 
 pub fn set_free(faults: &Faults, bytes: u64) {
     faults.free.store(bytes, Ordering::Relaxed);
+}
+
+#[must_use]
+pub fn stalled_write(faults: &Faults, name: &str) -> Arc<Stall> {
+    let stall = Arc::new(Stall::default());
+    locked(&faults.state).stalling = Some(Stalling { name: name.to_owned(), stall: Arc::clone(&stall) });
+    stall
 }
 
 pub struct Faults {
@@ -131,7 +166,15 @@ fn alive<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'a
     if state.crashed { Err(crashed(path)) } else { Ok(state) }
 }
 
+fn stall(state: &Mutex<MemoryState>, path: &Path) {
+    let named = |stalling: &mut Stalling| path.to_string_lossy().contains(stalling.name.as_str());
+    let Some(stalling) = locked(state).stalling.take_if(named) else { return };
+    stalling.stall.met.release();
+    stalling.stall.over.closed_after(LONGEST_STALL);
+}
+
 fn change<'a>(state: &'a Mutex<MemoryState>, path: &Path) -> Result<MutexGuard<'a, MemoryState>, Failure> {
+    stall(state, path);
     let mut state = alive(state, path)?;
     if state.crash_at == Some(state.changes) {
         state.crashed = true;

@@ -113,11 +113,15 @@ f5eb3813173fe74017ee25b33e776192 src/memory.rs::MemoryState::settle
 79733d529f67e86138345b7afa5812fa src/memory.rs::Spaced::remove
 ab6270d530de2721df60e23fd89def36 src/memory.rs::Spaced::rename
 5ae4ab70d7b9e90c8c4dc683055ee3c5 src/memory.rs::Spaced::settle
+1c461a7a11a1a3f8aaff19ee82c4336b src/memory.rs::Stall::end
+2137e13fdad22a2474d3f6afb7b1b29e src/memory.rs::Stall::met
 e8bfab556b33ef8aa0a2816e26ce2235 src/memory.rs::alive
 f58c37d92d6b6aae723a84b699f73f71 src/memory.rs::bytes_read
-7a05728591a7a0c6456e9db46eb0d127 src/memory.rs::change
+8aa1da8911b77bae2d43481d945eff02 src/memory.rs::change
 a0046fdac19e07668f4cf58957518371 src/memory.rs::crashed
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
+e5c970a52898d64cd4966f31448fec34 src/memory.rs::stall
+c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
 cf68e2187b965b7f60d1461abab75c65 src/pdfium.rs::library
 0370caa4acee825b878ce7592a308c72 src/programs.rs::Companion::found
 1df14542ac326f1273aac073eb4d1c2a src/programs.rs::Companion::located

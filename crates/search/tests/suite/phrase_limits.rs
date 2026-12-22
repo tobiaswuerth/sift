@@ -66,6 +66,11 @@ fn a_phrase_held_by_more_than_twenty_thousand_passages_makes_the_answer_partial(
     assert_eq!(answer.hits.len(), 200);
     let said = answer.partial.unwrap_or_default();
     assert!(said.contains("more than 20,000 passages") && !said.contains("deadline"), "{said}");
+    Ok(())
+}
+
+#[test]
+fn a_phrase_held_by_twenty_thousand_passages_is_answered_without_a_note() -> Tested {
     let few = many(20_000)?.search("\"alpha beta\"", 1_000_000)?;
     assert_eq!((few.hits.len(), few.partial), (200, None));
     Ok(())
