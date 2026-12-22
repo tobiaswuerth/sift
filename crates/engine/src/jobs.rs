@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -37,6 +38,7 @@ const YIELDED: &str = "another sync was asked for: it encodes what is left";
 const REPLACED: &str = "another model was set: sync again to encode with it";
 pub(crate) const UNSET: &str = "no model is set any more: this sync encodes no further";
 pub(crate) const REMOVED: &str = "its collection was removed: this sync encodes no further";
+pub(crate) const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 const YIELD_LOOK: Duration = Duration::from_millis(50);
 
 pub(crate) enum Lending {
@@ -157,13 +159,21 @@ pub(crate) struct Progress {
 pub(crate) struct Jobs {
     held: Mutex<BTreeMap<String, SyncJob>>,
     changed: Condvar,
+    stopped: AtomicBool,
     clock: Arc<dyn Clock>,
     starter: Starter,
 }
 
 impl Jobs {
     pub(crate) fn new(clock: Arc<dyn Clock>, starter: Starter) -> Self {
-        Self { held: Mutex::default(), changed: Condvar::new(), clock, starter }
+        Self { held: Mutex::default(), changed: Condvar::new(), stopped: AtomicBool::new(false), clock, starter }
+    }
+
+    pub(crate) fn stop(&self) {
+        let held = locked(&self.held);
+        self.stopped.store(true, Ordering::SeqCst);
+        drop(held);
+        self.changed.notify_all();
     }
 
     pub(crate) fn start(self: &Arc<Self>, order: Order) -> Result<Started, Fault> {
@@ -183,12 +193,19 @@ impl Jobs {
     }
 
     pub(crate) fn synced(&self, started: &[Started], wait: Wait, patience: Duration) -> Vec<Synced> {
-        let pending = |held: &mut BTreeMap<String, SyncJob>| {
-            started.iter().any(|started| held.get(&started.name).is_some_and(|job| job.behind(started.round, wait)))
+        let stopped = || self.stopped.load(Ordering::SeqCst);
+        let behind = |held: &BTreeMap<String, SyncJob>, one: &Started| {
+            held.get(&one.name).is_some_and(|job| job.behind(one.round, wait))
         };
+        let pending = |held: &mut BTreeMap<String, SyncJob>| !stopped() && started.iter().any(|one| behind(held, one));
         let held = awaited(&self.changed, locked(&self.held), patience, pending);
         let now = self.clock.now();
-        started.iter().filter_map(|started| Some(held.get(&started.name)?.shown(started.round, now))).collect()
+        let shown = |one: &Started| {
+            let synced = held.get(&one.name)?.shown(one.round, now);
+            let cut = stopped() && behind(&held, one);
+            Some(if cut { synced.cut(STOPPED_SYNC) } else { synced })
+        };
+        started.iter().filter_map(shown).collect()
     }
 
     pub(crate) fn running(&self) -> bool {

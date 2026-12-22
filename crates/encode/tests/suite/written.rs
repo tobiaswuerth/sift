@@ -3,10 +3,10 @@ use std::net::TcpStream;
 use std::sync::{Arc, Condvar, Mutex};
 
 use sift_core::held::{awaited, locked};
-use sift_proto::message::Message;
-use sift_proto::stream::receive;
+use sift_proto::message::{Message, VERSION};
+use sift_proto::stream::{receive, send};
 
-use crate::PATIENCE;
+use crate::{PATIENCE, TOKEN};
 
 #[derive(Default)]
 struct Record {
@@ -92,5 +92,35 @@ impl Write for Recorder {
         }
         self.unflushed.clear();
         self.written.flushed(batch)
+    }
+}
+
+pub(crate) struct Cut {
+    inner: TcpStream,
+    left: usize,
+    kind: io::ErrorKind,
+    said: &'static str,
+}
+
+impl Cut {
+    pub(crate) fn after_greeting(inner: TcpStream, kind: io::ErrorKind, said: &'static str) -> io::Result<Self> {
+        let mut greeting = Vec::new();
+        send(&mut greeting, &Message::Hello { version: VERSION, token: TOKEN.to_owned() })?;
+        Ok(Self { inner, left: greeting.len(), kind, said })
+    }
+}
+
+impl Write for Cut {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.left == 0 {
+            return Err(io::Error::new(self.kind, self.said));
+        }
+        let taken = self.inner.write(buf.get(..self.left).unwrap_or(buf))?;
+        self.left = self.left.saturating_sub(taken);
+        Ok(taken)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
     }
 }

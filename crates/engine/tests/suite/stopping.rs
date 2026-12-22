@@ -61,3 +61,41 @@ fn a_stop_during_a_sync_says_what_happened_and_what_to_do() -> Tested {
     assert_eq!(engine.close(), Err(Fault::Failed(STOPPED.to_owned())));
     Ok(())
 }
+
+fn stalled(rig: &Rig) -> Result<Engine, Box<dyn std::error::Error>> {
+    let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
+    rig.add("notes", &folder)?;
+    let mut chosen = options();
+    chosen.starter = Arc::new(|name: String, work: Task| {
+        drop(name);
+        drop(work);
+        Ok(())
+    });
+    Ok(Engine::open(rig.home.clone(), chosen, Arc::new(Unplugged))?)
+}
+
+#[test]
+fn a_stop_while_a_caller_waits_for_its_sync_tells_the_caller_that_the_engine_stopped() -> Tested {
+    let rig = Rig::new()?;
+    let engine = Arc::new(stalled(&rig)?);
+    let waiting = Arc::clone(&engine);
+    let waiter = std::thread::spawn(move || sync(&waiting, &[], Wait::Words).map_err(|error| error.to_string()));
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    let told = waiter.join().map_err(|_error| "the waiting caller panicked")??;
+    let names: Vec<&str> = told.iter().map(|synced| synced.name.as_str()).collect();
+    let faults: Vec<Option<&str>> = told.iter().map(|synced| synced.fault.as_deref()).collect();
+    assert_eq!(names, ["notes"]);
+    assert_eq!(faults, [Some(STOPPED)]);
+    Ok(())
+}
+
+#[test]
+fn a_caller_that_waits_for_nothing_is_told_no_stop() -> Tested {
+    let rig = Rig::new()?;
+    let engine = stalled(&rig)?;
+    assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
+    let told = sync(&engine, &[], Wait::Nothing)?;
+    let faults: Vec<Option<&str>> = told.iter().map(|synced| synced.fault.as_deref()).collect();
+    assert_eq!(faults, [None]);
+    Ok(())
+}

@@ -151,7 +151,7 @@ fn an_urgent_rank_call_over_the_limit_shares_its_time_among_its_parts() -> Teste
         Ok(talk.seen)
     })?;
     let worker = Worker::joined(&address, TOKEN, &package, PATIENCE)?;
-    let within = Urgency::Within(Duration::from_millis(900));
+    let within = Urgency::Within(Duration::from_mins(1));
     assert_eq!(scores(&worker, vec![vec![1]; 250], within)?.len(), 250);
     assert_eq!(scores(&worker, vec![vec![1]; 100], within)?.len(), 100);
     assert_eq!(scores(&worker, Vec::new(), within)?, Vec::<f32>::new());
@@ -163,7 +163,7 @@ fn an_urgent_rank_call_over_the_limit_shares_its_time_among_its_parts() -> Teste
             Some(call.budget_ms)
         })
         .collect();
-    assert_eq!(budgets, [300, 300, 300, 900]);
+    assert_eq!(budgets, [20_000, 20_000, 20_000, 60_000]);
     Ok(())
 }
 

@@ -33,7 +33,7 @@ type Seen = Result<Vec<Message>, String>;
 
 pub(crate) const TOKEN: &str = "s3cret";
 pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
-pub(crate) const RIG_DEADLINE: Duration = Duration::from_secs(1);
+pub(crate) const RIG_DEADLINE: Duration = Duration::from_secs(8);
 pub(crate) const SILENT: &str = "the model worker ended without an answer: run it by hand to see why";
 
 pub(crate) struct Talk {

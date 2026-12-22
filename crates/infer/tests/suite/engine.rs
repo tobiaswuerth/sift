@@ -13,7 +13,7 @@ use sift_store::files::{Draft, Files, Space};
 use sift_testkit::tiny::{Pooled, TinyModel};
 
 use crate::Tested;
-use crate::rig::packed;
+use crate::rig::{OPEN_WAIT, packed};
 
 const QWEN: TinyModel = TinyModel::Qwen3;
 const LAST: Pooled = Pooled::Last;
@@ -322,7 +322,7 @@ fn a_denied_length_of_the_builder_engine_is_unreadable() -> Tested {
     let builder = compile(tools.path(), "ok")?;
     let clock: Arc<SystemClock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
-    let deadline = Deadline::within(clock.as_ref(), WAIT);
+    let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
     let faulty = FaultyLength { inner: &files };
     let said = sift_infer::pack::build_engine(&faulty, clock.as_ref(), deadline, &folder, &builder)
         .err()
