@@ -307,3 +307,23 @@ fn a_slow_server_that_brings_enough_in_every_span_is_waited_for() -> Tried<()> {
     assert!(opens_at(&stock, &stock.files, &stock.place()));
     Ok(())
 }
+
+#[test]
+fn an_answer_of_another_size_or_a_packed_one_is_refused_and_the_bytes_held_stay() -> Tried<()> {
+    let Held { stock, target, bytes } = half_held()?;
+    let answers = [
+        (Served::Missized { said: 9 }, Marred::Missized { length: target.length, said: 9 }, "offered 9 bytes"),
+        (Served::Encoded("gzip".to_owned()), Marred::Encoded { coding: "gzip".to_owned() }, "packed as `gzip`"),
+    ];
+    for (answer, how, words) in answers {
+        let address = address_of(&stock, &target);
+        let server = Meddled::over(&stock.depot, move |asked| {
+            (asked.address == address).then(|| Ok(replied(answer.clone(), b"a page".to_vec())))
+        });
+        let refused = Unfetched::Marred { file: target.name.to_owned(), how };
+        assert_eq!(stock.fetch(&server), Err(refused.clone()));
+        assert_eq!(refused.to_string().matches(words).count(), 1, "{refused}");
+        assert_eq!(stock.files.length(&stock.stage().join(format!("{}.part0", target.name)))?, bytes);
+    }
+    Ok(())
+}
