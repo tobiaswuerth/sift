@@ -190,19 +190,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "urgent",
-        hash: "c82b5db1dc612dd9e922c2754b176e10",
+        hash: "8769d265f9e129d621de661d4052d111",
         reason: "one entry per job of an urgent pool call in flight, bounded by the call's jobs and its deadline: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "bulk",
-        hash: "c82b5db1dc612dd9e922c2754b176e10",
+        hash: "8769d265f9e129d621de661d4052d111",
         reason: "one entry per chain running on the pool, bounded by active sync, meaning and search chains: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "alive",
-        hash: "c82b5db1dc612dd9e922c2754b176e10",
+        hash: "8769d265f9e129d621de661d4052d111",
         reason: "one entry per thread of the pool, fixed by the engine's threads option at start: input size",
     },
     Allowed {
