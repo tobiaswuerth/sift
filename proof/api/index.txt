@@ -342,6 +342,7 @@ crate::vectors::bits fn bits (vector : & [f32]) -> Vec < u8 >
 crate::vectors::code fn code (vector : & [f32]) -> Vec < i8 >
 crate::vectors::coded fn coded (span : Extent , signs : & [u8] , codes : & [u8]) -> Packed
 crate::vectors::head fn head (span : Extent , clustering : Clustering) -> Vec < u8 >
+crate::vectors::shortened fn shortened (vector : & [f32] , width : u32) -> Vec < f32 >
 crate::vectors::stride fn stride (width : u32) -> usize
 crate::words mod
 crate::words::HitsAt struct

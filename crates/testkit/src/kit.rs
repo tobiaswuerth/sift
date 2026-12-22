@@ -134,5 +134,6 @@ fn plan_of(kit: &Kit, every: Duration, encoder: Option<Arc<dyn Encoder>>) -> Pla
         source: "tree".to_owned(),
         converter: kit.converter.clone(),
         encoder: encoder.map(at_hand),
+        dimensions: None,
     }
 }

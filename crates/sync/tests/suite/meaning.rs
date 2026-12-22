@@ -308,14 +308,20 @@ fn a_changed_document_reuses_the_vectors_of_its_unchanged_passages() -> Tested {
 }
 
 #[test]
-fn vectors_of_another_width_are_not_reused_and_the_rows_are_encoded_again() -> Tested {
+fn an_encoding_into_a_store_whose_vectors_have_another_width_is_refused_and_adds_nothing() -> Tested {
     let rig = Rig::new()?;
     let texts: Vec<String> = (0..16).map(|number| format!("ferry {}", tag(number))).collect();
     let id = rig.craft(&texts)?;
     rig.attach(id, 0, 1)?;
     let (_, encoder) = pair(Fake::new("m"));
-    let meaning = encoded(&rig.pool, &rig.collection, &encoder, EVERY, &|_| {})?;
-    assert_eq!((meaning.encoded, meaning.failed), (15, None));
+    let refused = encoded(&rig.pool, &rig.collection, &encoder, EVERY, &|_| {}).map(|meaning| meaning.encoded);
+    let reason = "its vectors keep 8 dimensions and 128 are asked: remove the collection and add it anew with the \
+                  dimensions it shall keep";
+    let expected = Failure::Refused { path: rig.collection.folder().to_owned(), reason: reason.to_owned() };
+    assert_eq!(refused, Err(expected));
+    let snapshot = rig.collection.snapshot();
+    let rows: u32 = snapshot.parts().iter().flat_map(|part| part.vectors.iter()).map(|file| file.rows()).sum();
+    assert_eq!(rows, 1);
     Ok(())
 }
 

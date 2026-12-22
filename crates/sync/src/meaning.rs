@@ -10,7 +10,7 @@ use sift_store::failure::Failure;
 use crate::encode::{encode, specs};
 use crate::feed::feed;
 use crate::merge::joins;
-use crate::pass::{Pass, Stopped, attach, ending};
+use crate::pass::{Footing, Pass, Stopped, attach, ending};
 use crate::promise::at_hand;
 use crate::work::Enlisted;
 
@@ -31,7 +31,7 @@ pub fn encoded(
 ) -> Result<Meaning, Failure> {
     let started = collection.clock().now();
     let snapshot = collection.snapshot();
-    let mut alone = Pass::admit(collection, &at_hand(Arc::clone(encoder)), &snapshot, 0);
+    let mut alone = Pass::admit(collection, &at_hand(Arc::clone(encoder)), &snapshot, Footing::default());
     alone.fits(encoder)?;
     alone.loan.keep(encoder);
     alone.whole = true;

@@ -57,6 +57,7 @@ crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure
 crate::plan mod
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >
+crate::plan::Plan.dimensions field Option < u32 >
 crate::plan::Plan.encoder field Option < Arc < dyn Promised > >
 crate::plan::Plan.every field Duration
 crate::plan::Plan.policy field Policy

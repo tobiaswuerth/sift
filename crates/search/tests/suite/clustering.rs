@@ -2,15 +2,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::num::at;
+use sift_core::passages::Policy;
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
 use sift_index::stream::{Allowance, Pouring, Sink, write};
 use sift_index::vectors::{Clustering, Extent};
-use sift_search::answer::{Learned, Offer, Request};
+use sift_search::answer::{Learned, Offer, Request, Scope};
 use sift_search::search;
 use sift_store::container::Packer;
 use sift_store::manifest::{Attached, vector_name};
 use sift_sync::merge::{Fold, folded};
+use sift_sync::promise::at_hand;
+use sift_sync::source::Source;
+use sift_sync::{Plan, sync};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
@@ -159,5 +163,50 @@ fn a_filter_that_few_rows_pass_scores_each_of_them_exactly() -> Tested {
     let yard = yard()?;
     let found = cars(&yard, Some("type = first"), 100)?;
     assert_eq!((found.best, found.hidden), (vec!["kit/car.md:1-6".to_owned()], 0));
+    Ok(())
+}
+
+fn kept(
+    kit: &Kit,
+    encoder: &Arc<dyn Encoder>,
+    dimensions: Option<u32>,
+) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
+    let plan = Plan {
+        policy: Policy::STANDARD,
+        segment_rows: 100,
+        segment_bytes: u64::MAX,
+        every: Duration::from_secs(60),
+        rooms: [2, 1, 1, 1, 1, 1],
+        source: "tree".to_owned(),
+        converter: None,
+        encoder: Some(at_hand(Arc::clone(encoder))),
+        dimensions,
+    };
+    let source: Arc<dyn Source> = Arc::<sift_testkit::tree::Tree>::clone(&kit.tree);
+    sync(&kit.pool, &kit.collection, source, plan)?;
+    let snapshot = kit.collection.snapshot();
+    Ok(snapshot.parts().iter().flat_map(|part| part.vectors.iter()).map(|file| file.width()).collect())
+}
+
+#[test]
+fn a_collection_that_keeps_half_the_dimensions_is_ranked_on_one_scale_with_one_that_keeps_all() -> Tested {
+    let (half, whole) = (Kit::new()?, Kit::new()?);
+    let encoder: Arc<dyn Encoder> = Arc::new(Fake::with("model", Manner::aliased(&[["automobile", "car"]])));
+    half.tree.put("exact.md", "# car\n\ncar\n");
+    whole.tree.put("near.md", "# car\n\ncar car wheel\n");
+    whole.tree.put("far.md", "# wheel\n\nroad engine\n");
+    assert_eq!((kept(&half, &encoder, Some(64))?, kept(&whole, &encoder, None)?), (vec![64], vec![128]));
+    let scopes = [
+        Scope { name: "half".to_owned(), collection: Arc::clone(&half.collection) },
+        Scope { name: "whole".to_owned(), collection: Arc::clone(&whole.collection) },
+    ];
+    let deadline = Deadline::within(half.clock.as_ref(), Duration::from_secs(30));
+    let learned = Learned { meaning: Offer::Ready(Arc::clone(&encoder)), ranking: Offer::Off };
+    let answer = search(&half.pool, &scopes, &Request::one("automobile", 2_000), deadline, &learned)?;
+    let found: Vec<&str> = answer.hits.iter().map(|hit| hit.at.as_str()).collect();
+    assert_eq!(
+        (found, answer.partial.as_deref()),
+        (vec!["half/exact.md:1-3", "whole/near.md:1-3", "whole/far.md:1-3"], None)
+    );
     Ok(())
 }

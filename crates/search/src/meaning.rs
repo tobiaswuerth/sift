@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
 use sift_core::hash::ContentHash;
-use sift_core::num::thin;
+use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
 use sift_encode::{Encoder, WorkerFault, vectors};
 use sift_index::scan::covered;
 use sift_index::snapshot::Part;
+use sift_index::vectors::shortened;
 
 use crate::answer::Offer;
 use crate::gather::{Asked, Barred, ByWords, Gathered, Pinned, Site};
@@ -107,11 +108,15 @@ impl Shelving<'_, '_> {
                 part: part.clone(),
                 vectors: Arc::clone(vectors),
                 excluded: Arc::clone(&excluded),
-                query: Arc::clone(which.query),
+                query: fitted(which.query, vectors.width()),
                 phrases: Arc::clone(&which.phrases),
             }));
         }
     }
+}
+
+fn fitted(query: &Arc<Vec<f32>>, width: u32) -> Arc<Vec<f32>> {
+    if at(width) < query.len() { Arc::new(shortened(query, width)) } else { Arc::clone(query) }
 }
 
 struct Housed<'a> {

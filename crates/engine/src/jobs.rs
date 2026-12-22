@@ -266,6 +266,7 @@ impl Rounds<'_> {
             source,
             converter: Some(Arc::clone(&order.converter)),
             encoder: promised,
+            dimensions: None,
         };
         let hear = |heard: Heard| self.hear(heard);
         let folder = Folder::new(order.folder.clone());
