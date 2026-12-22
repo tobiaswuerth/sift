@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -14,9 +13,10 @@ use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_store::manifest::Manifest;
 use sift_sync::Report;
-use sift_sync::source::{Listing, Source};
+use sift_sync::source::Source;
 use sift_sync::sync;
 use sift_testkit::clock::{Ticking, until};
+use sift_testkit::gated::Gated;
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 use sift_testkit::tree::Tree;
@@ -133,25 +133,6 @@ fn fill(tree: &Tree, from: usize, count: usize) {
     }
 }
 
-struct Gated {
-    tree: Arc<Tree>,
-    open: Arc<AtomicBool>,
-    clock: Arc<dyn Clock>,
-    held: &'static str,
-}
-
-impl Source for Gated {
-    fn list(&self, folder: &str) -> Result<Listing, Failure> {
-        self.tree.list(folder)
-    }
-
-    fn read(&self, path: &str, from: u64, most: u64) -> Result<Vec<u8>, Failure> {
-        let deadline = Deadline::within(self.clock.as_ref(), LIMIT);
-        until(|| path != self.held || self.open.load(Ordering::SeqCst) || deadline.passed(self.clock.as_ref()));
-        self.tree.read(path, from, most)
-    }
-}
-
 #[test]
 fn a_sync_never_publishes_a_manifest_over_64_segments() -> Tested {
     let store = Store::new()?;
@@ -174,13 +155,8 @@ fn a_sync_never_publishes_a_manifest_over_64_segments() -> Tested {
 fn a_search_during_a_sync_never_meets_more_than_64_segments() -> Tested {
     let kit = Kit::new()?;
     fill(&kit.tree, 0, 150);
-    let open = Arc::new(AtomicBool::new(false));
-    let source = Arc::new(Gated {
-        tree: Arc::clone(&kit.tree),
-        open: Arc::clone(&open),
-        clock: Arc::clone(&kit.clock),
-        held: "docs/d070.txt",
-    });
+    let gated = Arc::new(Gated::holding(Arc::clone(&kit.tree), "docs/d070.txt"));
+    let source: Arc<dyn Source> = Arc::<Gated>::clone(&gated);
     let report = std::thread::scope(|scope| -> Result<Report, Failure> {
         let running = scope.spawn(|| sync(&kit.pool, &kit.collection, source, plan(1, Duration::from_millis(100))));
         let deadline = Deadline::within(kit.clock.as_ref(), LIMIT);
@@ -190,7 +166,7 @@ fn a_search_during_a_sync_never_meets_more_than_64_segments() -> Tested {
         let answer = kit
             .search("ferry", 100_000)
             .map_err(|refusal| Failure::Refused { path: PathBuf::from("store"), reason: refusal.to_string() });
-        open.store(true, Ordering::SeqCst);
+        gated.open();
         let report = running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
         assert!(live <= MOST_LIVE, "a search during the sync met {live} segments");
         let found = answer?.hits.len();

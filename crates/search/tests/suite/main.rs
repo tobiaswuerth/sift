@@ -9,6 +9,7 @@ mod language;
 mod marks;
 mod meaning;
 mod meaning_constraints;
+mod midway;
 mod merge_sequence;
 mod phrase_limits;
 mod phrasings;
