@@ -167,8 +167,10 @@ By the owner unless marked otherwise.
 - 2026-12-19: a model becomes a package through a packer written in Rust, a command of the model worker's
   program, which writes the graph from the published weights; no Python anywhere. The engine for full speed is
   built by TensorRT's own command-line builder.
-- 2026-12-19: the module that starts processes moves, with its one `unsafe` block, into a crate of its own below
-  `encode`, so that the engine can start a worker under a memory cap.
+- 2026-12-19: PDF files are read by the established C++ library as a pinned binary, loaded at run time by the
+  convert worker only; mail is read as `.eml` and `.msg`; the module that starts processes moves, with its one
+  `unsafe` block, into a crate of its own below `encode`, so that the engine can start a worker under a memory
+  cap.
 - 2026-12-19: the gate gets ONNX Runtime 1.32.0, the CPU build, from Microsoft's own release: the archives for
   Windows x64 and Linux x64, pinned by checksum as a tool, unpacked outside the repository and named to the
   tests by the environment variable the binding crate reads.
@@ -220,12 +222,10 @@ By the owner unless marked otherwise.
   sync, not which file of its store is at fault: an answer goes to agents and to callers on a network, and the
   store's files are the operator's matter. `status`, the listing of collections for the local caller and the
   sync report name the files.
-- 2026-12-22: every file is read through Xberg (the successor of Kreuzberg, a Rust crate under MIT) in the convert
-  worker, markdown, plain text and record files included. sift writes no reader of its own, and those it has go
-  once Xberg reads their files (#393, #394); the approvals of 2026-12-20 for the crates only they use end with
-  them, and those for the mail and PDF libraries, which were never used, end now. Images are read by default; an
-  archive, a mail archive and a record file become one document for each file or record inside. No Tesseract:
-  the reading model is sift's own, on ONNX Runtime and TensorRT, and Xberg calls it as its OCR backend.
+- 2026-12-22: sift reads files with readers of its own and hands none to a library that reads many formats for
+  it. The families it serves are PDF, Word, PowerPoint, pictures, Excel, text and notes, archives and mail (#398).
+  Pictures are read by default, an archive becomes one document for each file inside, and the reading model is
+  sift's own, on ONNX Runtime and TensorRT: no Tesseract.
 - 2026-12-22: one configuration file holds sift's settings, for a person to read and edit (#395).
 - 2026-12-22: an entry of the gate's allowlists carries the hash of its code and lapses when the code changes
   (#386); a timed run does not start beside another run of the repository (#387). A release-time check of
