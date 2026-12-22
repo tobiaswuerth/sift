@@ -14,7 +14,7 @@ use sift_store::failure::Failure;
 use crate::encode::encode;
 use crate::feed::{feed, feed_new};
 use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
-use crate::pass::{Pass, Stopped, attach, held, recalled, release};
+use crate::pass::{Pass, Stopped, attach, ending, held, recalled, release};
 use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
 use crate::publish::{Changes, Issued, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report};
@@ -22,7 +22,7 @@ use crate::run::{Ended, Run, ask_work, quiet, viewed};
 use crate::seal::crowd;
 use crate::source::Source;
 use crate::stages::{INDEX, MERGE, stages};
-use crate::work::{Word, Work};
+use crate::work::{Enlisted, Word, Work};
 
 const PROOF: Duration = Duration::from_secs(60);
 
@@ -55,7 +55,8 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     let (pool, collection) = (errand.pool, errand.collection);
     let started = collection.clock().now();
     let run = Arc::new(Run::new(Arc::clone(&errand.source), Arc::clone(collection), errand.plan.clone()));
-    let chain = pool.chain(stages(&run));
+    let enlisted = Enlisted::with(pool, stages(&run));
+    let chain = Arc::clone(&enlisted.chain);
     if let Some(pass) = &run.encoding
         && let Some(encoder) = pass.arm(Duration::ZERO)
     {
@@ -64,7 +65,7 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     ask_work(&run);
     chain.feed(0, Work::Word(Word::Folder(String::new())), 1);
     let Alongside { main, .. } = drive(&chain, &run, started, errand.hear);
-    pool.release(&chain);
+    drop(enlisted);
     let Carried { word_report } = main?;
     let ended = run.ended();
     if let Some(fault) = ended.fault {
@@ -98,8 +99,9 @@ fn drive(
     let (driving, lined, finishing) = (Arc::clone(pass), Arc::clone(chain), Arc::clone(pass));
     let job = move || encode(&driving, &lined);
     let main = || {
+        let ending = ending(&finishing);
         let carried = drained(chain, run, started, hear);
-        finishing.finish();
+        drop(ending);
         carried
     };
     alongside(vec![job], main)

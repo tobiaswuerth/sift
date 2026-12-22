@@ -1,6 +1,5 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use sift_core::held::locked;
@@ -14,7 +13,7 @@ use sift_sched::chain::{By, Chain, Emit, Lease, Spec, Unit};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::pass::{Pass, Stopped, Stored};
+use crate::pass::{Pass, Stopped, Stored, finished};
 use crate::work::{Chunk, Work};
 
 const AIM: Duration = Duration::from_millis(200);
@@ -23,7 +22,7 @@ const LEAST_BUDGET: u64 = 1 << 11;
 const MOST_BUDGET: u64 = 1 << 18;
 pub const MEANING_STAGES: [&str; 3] = ["passages", "tokenize", "encode"];
 const ENCODE_ROOMS: [u64; 3] = [1 << 20, 64 << 20, 1 << 22];
-const ENCODE: usize = 2;
+const ENCODE: usize = MEANING_STAGES.len().saturating_sub(1);
 const LEASE_PATIENCE: Duration = Duration::from_millis(20);
 const BATCH_CAP: Duration = Duration::from_millis(25);
 const FLIGHT_LOOK: Duration = Duration::from_millis(20);
@@ -160,15 +159,20 @@ struct InFlight {
     started: Moment,
 }
 
+struct Pace {
+    budget: Budget,
+    freed: Moment,
+}
+
 pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
     let wrapped = std::panic::AssertUnwindSafe(|| {
         let Some(encoder) = awaited(run) else { return };
-        let mut budget = Budget::fresh();
+        let mut pace = Pace { budget: Budget::fresh(), freed: Moment::default() };
         let mut flight = VecDeque::new();
         while !run.stopped() {
-            stock(&Driven { run, chain, encoder: &encoder }, &mut flight, budget);
+            stock(&Driven { run, chain, encoder: &encoder }, &mut flight, pace.budget);
             let Some(one) = flight.pop_front_if(|one| one.pending.arrived(FLIGHT_LOOK)) else { continue };
-            if let Err(fault) = finish(run, &mut budget, one) {
+            if let Err(fault) = finish(run, &mut pace, one) {
                 run.fail(Stopped::Model(fault));
             }
         }
@@ -198,7 +202,7 @@ fn unwound(payload: &Box<dyn std::any::Any + Send>) -> String {
 }
 
 fn drain(run: &Pass, chain: &Arc<Chain<Work>>) {
-    while !run.finished.load(Ordering::SeqCst) {
+    while !finished(run) {
         let Some(lease) = chain.lease(run.first.saturating_add(ENCODE), LEASE_PATIENCE, &|_, _| true) else {
             continue;
         };
@@ -259,12 +263,13 @@ fn begin(driven: &Driven<'_>, lease: Lease<Work>) -> Result<InFlight, WorkerFaul
     Ok(InFlight { lease, pending, area, started })
 }
 
-fn finish(run: &Pass, budget: &mut Budget, one: InFlight) -> Result<(), WorkerFault> {
+fn finish(run: &Pass, pace: &mut Pace, one: InFlight) -> Result<(), WorkerFault> {
     let InFlight { lease, pending, area, started } = one;
     let vectors = pending.finish()?;
     deposit(run, lease.units(), &vectors);
     lease.finish(Vec::new());
-    *budget = Budget::tuned(area, run.collection.clock().now().since(started));
+    let now = run.collection.clock().now();
+    *pace = Pace { budget: Budget::tuned(area, now.since(started.max(pace.freed))), freed: now };
     Ok(())
 }
 

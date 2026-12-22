@@ -10,8 +10,9 @@ use sift_store::failure::Failure;
 use crate::encode::{encode, specs};
 use crate::feed::feed;
 use crate::merge::joins;
-use crate::pass::{Pass, Stopped, attach};
+use crate::pass::{Pass, Stopped, attach, ending};
 use crate::promise::at_hand;
+use crate::work::Enlisted;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Meaning {
@@ -35,20 +36,22 @@ pub fn encoded(
     alone.loan.keep(encoder);
     alone.whole = true;
     let run = Arc::new(alone);
-    let chain = pool.chain(specs(&run));
+    let enlisted = Enlisted::with(pool, specs(&run));
+    let chain = Arc::clone(&enlisted.chain);
     seen(chain.report());
     feed(&run, &chain, &snapshot, encoder);
     let encoding = || encode(&run, &chain);
     let Alongside { main: published, .. } = alongside(vec![encoding], || {
+        let ending = ending(&run);
         let mut published = Ok(());
         while published.is_ok() && !chain.wait_dry(every) {
             published = attach(&run).map(drop).and_then(|()| joins(collection));
             seen(chain.report());
         }
-        run.abandon();
+        drop(ending);
         published
     });
-    pool.release(&chain);
+    drop(enlisted);
     if let Some(reason) = chain.broken() {
         run.fail(Stopped::Broken(reason));
     }

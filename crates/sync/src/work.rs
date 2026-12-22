@@ -6,6 +6,8 @@ use sift_core::hash::ContentHash;
 use sift_encode::Encoder;
 use sift_index::segment::Derived;
 use sift_index::snapshot::Opened;
+use sift_sched::chain::{Chain, Spec};
+use sift_sched::pool::Pool;
 use sift_store::catalog::{Entry, Stamp, State};
 
 use crate::convert::Format;
@@ -69,4 +71,21 @@ pub(crate) enum Word {
     Records { path: String, line: u64, bytes: Vec<u8> },
     Build(Vec<Ready>),
     Fold(Fold),
+}
+
+pub(crate) struct Enlisted<'a> {
+    pool: &'a Pool,
+    pub(crate) chain: Arc<Chain<Work>>,
+}
+
+impl<'a> Enlisted<'a> {
+    pub(crate) fn with(pool: &'a Pool, specs: Vec<Spec<Work>>) -> Self {
+        Self { pool, chain: pool.chain(specs) }
+    }
+}
+
+impl Drop for Enlisted<'_> {
+    fn drop(&mut self) {
+        self.pool.release(&self.chain);
+    }
 }
