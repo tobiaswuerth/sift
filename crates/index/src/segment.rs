@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use sift_core::fields::{FieldValue, term};
 use sift_core::hash::ContentHash;
-use sift_core::num::{at, thin};
+use sift_core::num::{at, thin, wide};
 use sift_core::text::Converted;
 use sift_core::words::folded;
 use sift_store::failure::Failure;
@@ -10,15 +10,16 @@ use sift_store::manifest::{Conversion, Segment, lex_name, text_name};
 
 use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
-use crate::lex::{LexWriter, RULES, Row, Weighted, write_lex};
+use crate::lex::{LexWriter, RULES, Row, write_lex};
 use crate::rows::{Span, Touched};
 use crate::text::TextWriter;
+use crate::wording::{Weighted, Wording};
 
 pub struct Cut {
     pub span: Span,
     pub touched: Touched,
     pub key: [u8; 16],
-    pub terms: Vec<Weighted>,
+    pub terms: Wording,
     pub marked: bool,
 }
 
@@ -30,6 +31,15 @@ pub struct Derived {
     pub fields: Vec<FieldValue>,
     pub cuts: Vec<Cut>,
     pub convert: Option<Conversion>,
+}
+
+impl Derived {
+    #[must_use]
+    pub fn held(&self) -> u64 {
+        let words = self.cuts.iter().fold(0_u64, |bytes, cut| bytes.saturating_add(cut.terms.held()));
+        let cuts = wide(self.cuts.len()).saturating_mul(wide(size_of::<Cut>()));
+        wide(self.converted.text().len()).saturating_add(words).saturating_add(cuts)
+    }
 }
 
 pub(crate) const TEXT_SPOOLS: [&str; 4] = ["contents", "frame-index", "marks", "fields"];
@@ -122,14 +132,17 @@ impl Sharing {
     }
 }
 
-fn add_shared_terms(rows: &mut [Row], contents: &[Vec<FieldValue>], name: &str, shared: &HashSet<String>) {
-    for row in rows {
+fn add_shared_terms(
+    rows: &[Row],
+    added: &mut [Vec<Weighted>],
+    contents: &[Vec<FieldValue>],
+    name: &str,
+    shared: &HashSet<String>,
+) {
+    for (row, more) in rows.iter().zip(added) {
         let Some(contents) = contents.get(at(row.span.content)) else { continue };
-        for value in values_for(contents, name) {
-            if shared.contains(&value) {
-                row.terms.push(Weighted { text: term(name, &value), impact: 0 });
-            }
-        }
+        let values = values_for(contents, name).into_iter().filter(|value| shared.contains(value));
+        more.extend(values.map(|value| Weighted { text: term(name, &value), impact: 0 }));
     }
 }
 
@@ -143,6 +156,7 @@ fn column_sections<'a>(
     let [values, heads] = files.spools(lex, COLUMN_SPOOLS);
     let mut builder = ColumnsBuilder::begin(values, heads);
     let folded: Vec<Vec<FieldValue>> = contents.iter().map(|fields| folded_fields(fields)).collect();
+    let mut added: Vec<Vec<Weighted>> = rows.iter().map(|_| Vec::new()).collect();
     for name in field_names(&folded) {
         builder.start(&name);
         let mut sharing = Sharing::default();
@@ -152,12 +166,11 @@ fn column_sections<'a>(
             builder.push(&held)?;
         }
         builder.finish_field()?;
-        add_shared_terms(rows, &folded, &name, &sharing.shared);
+        add_shared_terms(rows, &mut added, &folded, &name, &sharing.shared);
     }
     let sections = builder.finish();
-    for row in rows {
-        row.terms.sort_unstable_by(|one, other| one.text.cmp(&other.text));
-        row.terms.dedup_by(|later, earlier| later.text == earlier.text);
+    for (row, more) in rows.iter_mut().zip(added) {
+        row.terms = row.terms.with(more);
     }
     Ok(sections)
 }

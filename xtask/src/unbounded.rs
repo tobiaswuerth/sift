@@ -102,9 +102,9 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one offset per cluster of a clustered vector file, read with its centres and bounded by the segment's rows: input size",
     },
     Allowed {
-        place: "crates/index/src/segment.rs Cut",
-        kind: "terms",
-        reason: "weighted terms of one passage cut from a document, bounded by the 64 MiB document and dropped when the segment is built: call life",
+        place: "crates/index/src/wording.rs Wording",
+        kind: "packed",
+        reason: "the terms of one passage cut from a document, each once, bounded by the 64 MiB document and dropped when the segment is built: call life",
     },
     Allowed {
         place: "crates/index/src/segment.rs Derived",

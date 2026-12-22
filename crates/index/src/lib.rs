@@ -4,6 +4,7 @@ pub mod frequent;
 pub mod columns;
 pub(crate) mod column_write;
 pub mod rows;
+pub mod wording;
 pub mod lex;
 pub mod words;
 pub mod best;

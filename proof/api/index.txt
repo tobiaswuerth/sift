@@ -116,11 +116,8 @@ crate::lex::Row struct
 crate::lex::Row.key field [u8 ; 16]
 crate::lex::Row.marked field bool
 crate::lex::Row.span field Span
-crate::lex::Row.terms field Vec < Weighted >
+crate::lex::Row.terms field Wording
 crate::lex::Row.touched field Touched
-crate::lex::Weighted struct
-crate::lex::Weighted.impact field u8
-crate::lex::Weighted.text field String
 crate::lex::write_lex fn write_lex (mut writer : LexWriter < '_ > , rows : Vec < Row >) -> Result < Imprint , Failure >
 crate::merge mod
 crate::merge::Kept struct
@@ -211,7 +208,7 @@ crate::segment::Cut struct
 crate::segment::Cut.key field [u8 ; 16]
 crate::segment::Cut.marked field bool
 crate::segment::Cut.span field Span
-crate::segment::Cut.terms field Vec < Weighted >
+crate::segment::Cut.terms field Wording
 crate::segment::Cut.touched field Touched
 crate::segment::Derived struct
 crate::segment::Derived.convert field Option < Conversion >
@@ -219,6 +216,7 @@ crate::segment::Derived.converted field Converted
 crate::segment::Derived.cuts field Vec < Cut >
 crate::segment::Derived.fields field Vec < FieldValue >
 crate::segment::Derived.hash field ContentHash
+crate::segment::Derived::held fn held (& self) -> u64
 crate::segment::built fn built (collection : & Collection , id : u64 , drafts : Vec < Derived >) -> Result < Segment , Failure >
 crate::snapshot mod
 crate::snapshot::Opened struct
@@ -347,6 +345,19 @@ crate::vectors::coded fn coded (span : Extent , signs : & [u8] , codes : & [u8])
 crate::vectors::head fn head (span : Extent , clustering : Clustering) -> Vec < u8 >
 crate::vectors::shortened fn shortened (vector : & [f32] , width : u32) -> Vec < f32 >
 crate::vectors::stride fn stride (width : u32) -> usize
+crate::wording mod
+crate::wording::Rated struct < 'a >
+crate::wording::Rated.impact field u8
+crate::wording::Rated.text field & 'a str
+crate::wording::Ratings struct < 'a >
+crate::wording::Weighted struct
+crate::wording::Weighted.impact field u8
+crate::wording::Weighted.text field String
+crate::wording::Wording struct
+crate::wording::Wording::held fn held (& self) -> u64
+crate::wording::Wording::of fn of (terms : Vec < Weighted >) -> Self
+crate::wording::Wording::rated fn rated (& self) -> Ratings < '_ >
+crate::wording::Wording::with fn with (& self , mut more : Vec < Weighted >) -> Self
 crate::words mod
 crate::words::HitsAt struct
 crate::words::InRange struct

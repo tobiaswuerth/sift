@@ -196,7 +196,7 @@ d142585192726c461ffb73fe13fc934b tests/suite/lexicon.rs::lex_file
 472fdb8a561f553a36123e0b9c1c6ece tests/suite/lexicon.rs::lists_that_do_not_add_up_are_damaged_when_read
 5f23217c701baf7da07b13ad37017c26 tests/suite/lexicon.rs::many_terms_span_blocks_and_stay_findable
 6332b43a8ed7f80d3e84d5d380d2c203 tests/suite/lexicon.rs::marked_rows_are_stored_and_kept_beside_the_rows
-8e6b1662f0d25e4dba329069cade6ac3 tests/suite/lexicon.rs::row
+d23469e41e59e140c4ce96a5fceef37f tests/suite/lexicon.rs::row
 c8d33008408278602a71e1019cf0596b tests/suite/lexicon.rs::rows
 86df5e4cb538cd8628ee67e0a5014206 tests/suite/lexicon.rs::sound_rows
 36e5ce999cbbe640996830f57a9e4955 tests/suite/lexicon.rs::splice
@@ -385,3 +385,12 @@ e16abbb53512abbaad9daf5f21777dab tests/suite/word_lists.rs::forged
 942ad7b187b7f6daeea491ed7910ad14 tests/suite/word_lists.rs::heads_of
 5a91a467e91ac97233c7c5b183d755c7 tests/suite/word_lists.rs::ranged
 ead997f90c610881b893068ca849ba0a tests/suite/word_lists.rs::the_live_hits_of_a_list_are_those_whose_rows_are_not_dead
+e4a7a3b5c7556a625d9251aa99acfc64 tests/suite/wording.rs::a_wording_holds_two_bytes_beside_a_short_term_and_three_beside_a_long_one
+f1726e7b2e5f4526fd8c67b94d05b831 tests/suite/wording.rs::a_wording_lists_each_term_once_in_order_with_the_lowest_of_its_impacts
+c122dfdfb8f8a4e223d00c38cecb8146 tests/suite/wording.rs::an_empty_wording_lists_nothing_and_takes_what_is_added
+f0c98f5b85933df81eb35fcbdf704e12 tests/suite/wording.rs::drawn
+9a9a065f46d3d79329e0233347ee6a16 tests/suite/wording.rs::listed
+063e080e11fc9f86d5194bab8b2876b7 tests/suite/wording.rs::lowest
+7655a463a964a10df5140eec2ec92cfc tests/suite/wording.rs::sorted
+2df345eed52f7dda48808a18b46c2ace tests/suite/wording.rs::terms_added_to_a_wording_join_in_order_and_a_term_it_holds_keeps_its_impact
+1ec96d18c6833846dddd4757c5ee1942 tests/suite/wording.rs::weighted
