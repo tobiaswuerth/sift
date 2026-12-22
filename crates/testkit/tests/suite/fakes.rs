@@ -7,7 +7,7 @@ use sift_store::disk::{Disk, SystemClock};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::source::Source;
-use sift_testkit::memory::{Memory, Spaced};
+use sift_testkit::memory::{Memory, Spaced, largest_write};
 use sift_testkit::tree::Tree;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -104,6 +104,24 @@ fn a_change_the_files_refuse_fails_once_and_leaves_the_file_as_it_was() -> Teste
     memory.rename(from, to)?;
     assert_eq!(memory.read(to, 0, 4, soon)?, b"kept");
     assert_eq!(memory.faults.changes(), 3);
+    Ok(())
+}
+
+#[test]
+fn the_files_in_memory_tell_the_largest_single_write_since_they_started() -> Tested {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let memory = Memory::from(clock);
+    assert_eq!(largest_write(&memory.faults), 0);
+    memory.write(Path::new("root/whole"), b"12345")?;
+    assert_eq!(largest_write(&memory.faults), 5);
+    let mut draft = memory.create(Path::new("root/grown"))?;
+    for piece in [&b"123"[..], b"1234567", b"12"] {
+        draft.append(piece)?;
+    }
+    assert_eq!(largest_write(&memory.faults), 7);
+    memory.write(Path::new("root/larger"), b"123456789")?;
+    assert_eq!(largest_write(&memory.faults), 9);
+    assert_eq!(largest_write(&memory.faults.restarted().faults), 0);
     Ok(())
 }
 

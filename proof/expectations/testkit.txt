@@ -91,7 +91,7 @@ b1baef943bd08a3079e0d2c1b4c32e5c src/listen.rs::accept
 94bf9211ac7cf864087a717d298d1a2c src/meaning.rs::encode
 b6ed52345c6f852a3ea305b2db6e9114 src/meaning.rs::meant
 50cacf791feaa9c364f2bf5a4bec0eb9 src/meaning.rs::ranked
-d89b01e6b0583367f13e0552febe2f8c src/memory.rs::Appended::append
+0cb7bac282b693576ed16878e125e605 src/memory.rs::Appended::append
 a32a119196c4554e8a405082940aba17 src/memory.rs::Appended::seal
 3c71ef2f7715075105073287dc7358a5 src/memory.rs::Faults::changes
 c4fbae4dc36838b677c55a0e9f86e830 src/memory.rs::Faults::crash_at
@@ -113,7 +113,7 @@ ebe06818ed1fd35f652f7dc10fe86c50 src/memory.rs::Memory::read
 30848277e6166de2186d7a2a9dee87a7 src/memory.rs::Memory::remove
 bb721f6677ccb56224cb9717ccffb654 src/memory.rs::Memory::rename
 35b75e7bd6ca314434200b7673338d22 src/memory.rs::Memory::settle
-f5c33f7b42588f9b48090426456e624e src/memory.rs::Memory::write
+8145a88882f69b3acc810e3acedefb49 src/memory.rs::Memory::write
 f5eb3813173fe74017ee25b33e776192 src/memory.rs::MemoryState::settle
 8d7226556499d13385206f1aba2f47bb src/memory.rs::MemoryState::tripped
 43292e797391de0391477e6dd4ec6e14 src/memory.rs::Spaced::create
@@ -132,6 +132,7 @@ e8bfab556b33ef8aa0a2816e26ce2235 src/memory.rs::alive
 f58c37d92d6b6aae723a84b699f73f71 src/memory.rs::bytes_read
 8aa1da8911b77bae2d43481d945eff02 src/memory.rs::change
 a0046fdac19e07668f4cf58957518371 src/memory.rs::crashed
+3c4303ea85941a1c4b2324572f864fde src/memory.rs::largest_write
 c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
 e5c970a52898d64cd4966f31448fec34 src/memory.rs::stall
 c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
@@ -267,6 +268,7 @@ d08278ac6447d08c042cc59af76986a9 tests/suite/fakes.rs::a_tree_lists_and_reads_wh
 c27a39a7ea3eeac7df8799bf70648310 tests/suite/fakes.rs::erases
 be090855af2dcb32e0ab0adbe5d668e4 tests/suite/fakes.rs::moved
 d00c4b3315bb6549b1d47aa75c3fcd80 tests/suite/fakes.rs::the_files_in_memory_behave_like_the_files_on_disk
+21e82d087fe49541ef0d3c7fdc2d35dd tests/suite/fakes.rs::the_files_in_memory_tell_the_largest_single_write_since_they_started
 dd910acf4eb23ce02cbd8531fb5e112b tests/suite/golden.rs::a_golden_that_differs_leaves_the_new_text_beside_it_and_a_match_passes
 77d3c616040d6efb42f8af593aaa6105 tests/suite/golden.rs::a_new_golden_file_that_cannot_be_written_fails
 2f2a4eeb1f3184aae7d401dc332b4953 tests/suite/papers.rs::a_certificate_for_a_name_that_ends_after_2050_is_accepted

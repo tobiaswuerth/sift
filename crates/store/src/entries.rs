@@ -6,8 +6,8 @@ use crate::container::{Packed, Tagged, packed};
 use crate::manifest::content;
 use crate::sieve::Sieve;
 
-const PATHS_BLOCK: usize = 128;
-const HASHED: usize = 256;
+pub(crate) const PATHS_BLOCK: usize = 128;
+pub(crate) const HASHED: usize = 256;
 pub(crate) const COUNTS: &str = "counts";
 pub(crate) const ROWS: &str = "rows";
 pub(crate) const BLOCKS: &str = "blocks";
@@ -54,46 +54,79 @@ pub struct Entry {
     pub state: State,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct Holding {
+    pub(crate) content: ContentHash,
+    pub(crate) ordinal: u64,
+}
+
+pub(crate) struct Blocked {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) head: Vec<u8>,
+}
+
 #[must_use]
 pub fn encode(entries: &[Entry]) -> Packed {
-    let (mut rows, mut blocks, mut pairs) = (Writer::default(), Writer::default(), Vec::new());
-    blocks.number(wide(entries.len().div_ceil(PATHS_BLOCK)));
+    let (mut rows, mut blocks, mut holdings) = (Writer::default(), Writer::default(), Vec::new());
+    blocks.raw(&counted(wide(entries.len()), PATHS_BLOCK));
     for (number, group) in entries.chunks(PATHS_BLOCK).enumerate() {
-        let start = rows.written();
-        for entry in group {
-            row(&mut rows, entry);
-        }
-        blocks.text(group.first().map_or("", |entry| entry.path.as_str()));
-        blocks.number(start);
-        blocks.number(rows.written().saturating_sub(start));
-        blocks.number(wide(number.saturating_mul(PATHS_BLOCK)));
+        let block = rows_block(group, rows.written(), wide(number.saturating_mul(PATHS_BLOCK)));
+        rows.raw(&block.bytes);
+        blocks.raw(&block.head);
     }
     for (ordinal, entry) in entries.iter().enumerate() {
-        pairs.extend(entry.state.content().map(|content| (*content, wide(ordinal))));
+        holdings.extend(entry.state.content().map(|content| Holding { content: *content, ordinal: wide(ordinal) }));
     }
-    pairs.sort_unstable();
+    order(&mut holdings);
     let (mut contents, mut heads) = (Writer::default(), Writer::default());
-    heads.number(wide(pairs.len().div_ceil(HASHED)));
-    for group in pairs.chunks(HASHED) {
-        let start = contents.written();
-        for (content, ordinal) in group {
-            contents.raw(content.bytes());
-            contents.number(*ordinal);
-        }
-        heads.raw(group.first().map_or(&[0; 32], |(content, _)| content.bytes()));
-        heads.number(start);
-        heads.number(contents.written().saturating_sub(start));
+    heads.raw(&counted(wide(holdings.len()), HASHED));
+    for group in holdings.chunks(HASHED) {
+        let block = contents_block(group, contents.written());
+        contents.raw(&block.bytes);
+        heads.raw(&block.head);
     }
-    let mut counts = Writer::default();
-    counts.number(wide(entries.len()));
     packed(&[
-        Tagged { tag: COUNTS, bytes: &counts.finish() },
+        Tagged { tag: COUNTS, bytes: &counted(wide(entries.len()), 1) },
         Tagged { tag: ROWS, bytes: &rows.finish() },
         Tagged { tag: BLOCKS, bytes: &blocks.finish() },
         Tagged { tag: CONTENTS, bytes: &contents.finish() },
         Tagged { tag: CONTENT_BLOCKS, bytes: &heads.finish() },
         Tagged { tag: PATHS, bytes: &Sieve::built(entries.iter().map(|entry| entry.path.as_str())) },
     ])
+}
+
+pub(crate) fn counted(records: u64, block: usize) -> Vec<u8> {
+    let mut count = Writer::default();
+    count.number(records.div_ceil(wide(block)));
+    count.finish()
+}
+
+pub(crate) fn order(holdings: &mut [Holding]) {
+    holdings.sort_unstable_by_key(|holding| (holding.content, holding.ordinal));
+}
+
+pub(crate) fn rows_block(group: &[Entry], start: u64, ordinal: u64) -> Blocked {
+    let (mut rows, mut head) = (Writer::default(), Writer::default());
+    for entry in group {
+        row(&mut rows, entry);
+    }
+    head.text(group.first().map_or("", |entry| entry.path.as_str()));
+    head.number(start);
+    head.number(rows.written());
+    head.number(ordinal);
+    Blocked { bytes: rows.finish(), head: head.finish() }
+}
+
+pub(crate) fn contents_block(group: &[Holding], start: u64) -> Blocked {
+    let (mut contents, mut head) = (Writer::default(), Writer::default());
+    for holding in group {
+        contents.raw(holding.content.bytes());
+        contents.number(holding.ordinal);
+    }
+    head.raw(group.first().map_or(&[0; 32], |holding| holding.content.bytes()));
+    head.number(start);
+    head.number(contents.written());
+    Blocked { bytes: contents.finish(), head: head.finish() }
 }
 
 fn row(writer: &mut Writer, entry: &Entry) {

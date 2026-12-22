@@ -140,6 +140,7 @@ crate::memory::Stall struct
 crate::memory::Stall::end fn end (& self)
 crate::memory::Stall::met fn met (& self) -> bool
 crate::memory::bytes_read fn bytes_read (faults : & Faults) -> u64
+crate::memory::largest_write fn largest_write (faults : & Faults) -> u64
 crate::memory::set_free fn set_free (faults : & Faults , bytes : u64)
 crate::memory::stalled_write fn stalled_write (faults : & Faults , name : & str) -> Arc < Stall >
 crate::papers mod

@@ -244,7 +244,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/store/src/catalog.rs Catalog",
         kind: "layers",
-        hash: "88b21fde44b1987ef1eb8eaa451a67f4",
+        hash: "11c24b62f61daf2e1db3cf2415039282",
         reason: "one layer per catalog file, held to at most MOST_LAYERS in the same module: input size",
     },
     Allowed {

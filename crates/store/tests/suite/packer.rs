@@ -148,6 +148,71 @@ fn a_spool_whose_spill_failed_refuses_to_be_poured() -> Tested {
     Ok(())
 }
 
+#[test]
+fn a_spool_that_stays_small_is_read_back_from_memory_and_closes_without_a_file() -> Tested {
+    let (files, deadline) = memory();
+    let mut spool = Spool::new(&files, Path::new("tmp/section").to_owned());
+    spool.append(b"hello ")?;
+    spool.append(b"world")?;
+    let spooled = spool.spooled()?;
+    assert_eq!(spooled.length(), 11);
+    assert_eq!(spooled.read(0, 11, deadline)?, b"hello world");
+    assert_eq!(spooled.read(6, 5, deadline)?, b"world");
+    assert_eq!(spooled.read(11, 0, deadline)?, b"");
+    let damaged = Err(Failure::Damaged(Path::new("tmp/section").to_owned()));
+    assert_eq!(spooled.read(7, 5, deadline), damaged);
+    assert_eq!(spooled.read(u64::MAX, 2, deadline), damaged);
+    spooled.close()?;
+    assert_eq!((files.faults.changes(), files.faults.reads()), (0, 0));
+    Ok(())
+}
+
+#[test]
+fn a_spool_spilled_before_it_is_full_is_read_back_from_its_file_and_removes_it_when_closed() -> Tested {
+    let (files, deadline) = memory();
+    let section = Path::new("tmp/section").to_owned();
+    let mut spool = Spool::new(&files, section.clone());
+    spool.append(b"hello ")?;
+    spool.spill()?;
+    assert_eq!(stored(&files, &section)?, b"hello ");
+    spool.append(b"world")?;
+    assert_eq!(spool.written(), 11);
+    let spooled = spool.spooled()?;
+    assert_eq!(stored(&files, &section)?, b"hello world");
+    assert_eq!((spooled.length(), spooled.read(4, 4, deadline)?), (11, b"o wo".to_vec()));
+    assert_eq!(spooled.read(7, 5, deadline), Err(Failure::Damaged(section)));
+    spooled.close()?;
+    assert_eq!(files.faults.paths(), Vec::<std::path::PathBuf>::new());
+    Ok(())
+}
+
+#[test]
+fn what_was_spooled_to_a_file_removes_it_when_dropped_and_says_so_when_closing_fails() -> Tested {
+    let (files, _) = memory();
+    let section = Path::new("tmp/section").to_owned();
+    let mut spool = Spool::new(&files, section.clone());
+    spool.append(b"hello")?;
+    spool.spill()?;
+    drop(spool.spooled()?);
+    assert_eq!(files.faults.paths(), Vec::<std::path::PathBuf>::new());
+    let mut again = Spool::new(&files, section.clone());
+    again.append(b"hello")?;
+    again.spill()?;
+    let spooled = again.spooled()?;
+    files.faults.refuse_at(files.faults.changes());
+    let refused = spooled.close().err().map(|failure| failure.to_string());
+    assert_eq!(refused, Some("tmp/section: the fake files refused this write".to_owned()));
+    assert_eq!(files.faults.paths(), [section]);
+    Ok(())
+}
+
+#[test]
+fn a_spool_whose_spill_failed_refuses_to_be_read_back() {
+    let (files, _) = memory();
+    let refused = spool_after_failed_spill(&files).spooled().err();
+    assert!(matches!(&refused, Some(Failure::Refused { reason, .. }) if reason.starts_with(GIVEN_UP)), "{refused:?}");
+}
+
 struct Grained {
     files: Memory,
     deadline: Deadline,

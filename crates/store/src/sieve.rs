@@ -19,7 +19,11 @@ impl Probe {
 
     #[must_use]
     pub fn hashed(hash: &ContentHash) -> Self {
-        let short = hash.short();
+        Self::short(hash.short())
+    }
+
+    #[must_use]
+    pub fn short(short: u128) -> Self {
         let (low, high) = (u64::try_from(short & u128::from(u64::MAX)), u64::try_from(short >> 64));
         Self::halves(low.unwrap_or_default(), high.unwrap_or_default())
     }

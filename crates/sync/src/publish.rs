@@ -12,6 +12,7 @@ use sift_store::catalog::{self, Catalog, Entry, Stamp, State};
 use sift_store::container::{Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
+use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
 use sift_store::manifest::{Buried, Layered, Manifest, Segment, catalog_name, dead_name};
 
 use crate::claims::Claimed;
@@ -204,13 +205,20 @@ impl<'a> Publishing<'a> {
     }
 
     fn fold(&self, mut catalog: Catalog, manifest: &mut Manifest) -> Result<(), Failure> {
-        let collection = &self.run.collection;
+        let (collection, files) = (&self.run.collection, self.run.collection.files());
         while let Some(from) = catalog.due() {
-            let entries = catalog.folded(self.io, from)?;
+            let id = collection.fresh();
+            let name = catalog_name(id);
+            let spools = files.spools(&name, LAYER_SPOOLS);
+            let mut writer = LayerWriter::begin(files.draft(&name)?, spools, HELD_AT_ONCE, self.io.deadline)?;
+            catalog.fold(self.io, from, &mut |entry| writer.add(entry))?;
             manifest.catalogs.truncate(from);
-            if !entries.is_empty() {
-                let id = collection.fresh();
-                let imprint = collection.files().place(&catalog_name(id), &catalog::encode(&entries))?;
+            if writer.entered() == 0 {
+                drop(writer);
+                files.scrap(&name)?;
+            } else {
+                let imprint = writer.finish()?;
+                files.promote(&name)?;
                 manifest.catalogs.push(Layered { id, imprint });
             }
             catalog = Catalog::open(self.io, collection.folder(), &manifest.catalogs, &catalog)?;

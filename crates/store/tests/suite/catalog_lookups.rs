@@ -153,3 +153,17 @@ fn a_probe_with_an_odd_high_half_steps_by_exactly_that_half() -> Tested {
     assert!(Sieve::read(&bytes)?.maybe(&Probe::halves(0, 3)));
     Ok(())
 }
+
+#[test]
+fn a_probe_of_the_short_form_of_a_hash_is_the_probe_of_that_hash() {
+    use sift_store::sieve::{Probe, Sifting};
+    let sifted = |probe: &Probe| {
+        let mut sifting = Sifting::new(40);
+        sifting.add(probe);
+        sifting.finish()
+    };
+    let hash = ContentHash::of(b"notes/a.md");
+    assert_eq!(sifted(&Probe::short(hash.short())), sifted(&Probe::hashed(&hash)));
+    assert_eq!(sifted(&Probe::short(hash.short())), sifted(&Probe::of("notes/a.md")));
+    assert_eq!(sifted(&Probe::short(1 | (3 << 64))), sifted(&Probe::halves(1, 3)));
+}

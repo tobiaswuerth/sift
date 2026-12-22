@@ -11,7 +11,7 @@ crate::catalog mod
 crate::catalog use crate :: entries :: { Entry , Stamp , State , encode }
 crate::catalog::Catalog struct
 crate::catalog::Catalog::due fn due (& self) -> Option < usize >
-crate::catalog::Catalog::folded fn folded (& self , io : Io < '_ > , from : usize) -> Result < Vec < Entry > , Failure >
+crate::catalog::Catalog::fold fn fold (& self , io : Io < '_ > , from : usize , take : & mut dyn FnMut (Entry) -> Result < () , Failure > ,) -> Result < () , Failure >
 crate::catalog::Catalog::get fn get (& self , io : Io < '_ > , path : & str) -> Result < Option < Entry > , Failure >
 crate::catalog::Catalog::holders fn holders (& self , io : Io < '_ > , content : & ContentHash , most : usize) -> Result < Vec < String > , Failure >
 crate::catalog::Catalog::layers fn layers (& self) -> & [Arc < Layer >]
@@ -100,6 +100,14 @@ crate::files::Io::exact fn exact (& self , path : & Path , from : u64 , length :
 crate::files::Io::whole fn whole (& self , path : & Path) -> Result < Vec < u8 > , Failure >
 crate::files::Space trait
 crate::files::Space::free fn free (& self , _folder : & Path) -> Result < u64 , Failure >
+crate::layer mod
+crate::layer::HELD_AT_ONCE const usize
+crate::layer::LAYER_SPOOLS const [& str ; 5]
+crate::layer::LayerWriter struct < 'a >
+crate::layer::LayerWriter::add fn add (& mut self , entry : Entry) -> Result < () , Failure >
+crate::layer::LayerWriter::begin fn begin (draft : Box < dyn Draft > , spools : [Spool < 'a > ; 5] , most : usize , deadline : Deadline ,) -> Result < Self , Failure >
+crate::layer::LayerWriter::entered const fn entered (& self) -> u64
+crate::layer::LayerWriter::finish fn finish (mut self) -> Result < Imprint , Failure >
 crate::lock mod
 crate::lock::Lock struct
 crate::lock::Lock::file fn file (path : & Path) -> Result < Self , Failure >
@@ -160,6 +168,7 @@ crate::sieve::Probe struct
 crate::sieve::Probe::halves const fn halves (low : u64 , high : u64) -> Self
 crate::sieve::Probe::hashed fn hashed (hash : & ContentHash) -> Self
 crate::sieve::Probe::of fn of (path : & str) -> Self
+crate::sieve::Probe::short fn short (short : u128) -> Self
 crate::sieve::Sieve struct
 crate::sieve::Sieve::built fn built < 'a > (paths : impl ExactSizeIterator < Item = & 'a str >) -> Vec < u8 >
 crate::sieve::Sieve::maybe fn maybe (& self , probe : & Probe) -> bool
@@ -173,4 +182,10 @@ crate::spool::Spool struct < 'a >
 crate::spool::Spool::append fn append (& mut self , bytes : & [u8]) -> Result < () , Failure >
 crate::spool::Spool::new fn new (files : & 'a dyn Files , path : PathBuf) -> Self
 crate::spool::Spool::pour fn pour (mut self , packer : & mut Packer , deadline : Deadline) -> Result < () , Failure >
+crate::spool::Spool::spill fn spill (& mut self) -> Result < () , Failure >
+crate::spool::Spool::spooled fn spooled (mut self) -> Result < Spooled < 'a > , Failure >
 crate::spool::Spool::written const fn written (& self) -> u64
+crate::spool::Spooled struct < 'a >
+crate::spool::Spooled::close fn close (mut self) -> Result < () , Failure >
+crate::spool::Spooled::length const fn length (& self) -> u64
+crate::spool::Spooled::read fn read (& self , from : u64 , length : u64 , deadline : Deadline) -> Result < Vec < u8 > , Failure >

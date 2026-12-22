@@ -196,7 +196,7 @@ fn contents_cut_off_inside_a_hash_or_before_a_row_number_are_damaged_when_asked_
 
 #[test]
 fn rows_cut_off_inside_a_path_are_damaged_when_the_layers_are_folded() {
-    let found = opened(&held(&[5], &[]), |catalog, io| catalog.folded(io, 0));
+    let found = opened(&held(&[5], &[]), |catalog, io| catalog.fold(io, 0, &mut |_| Ok(())));
     assert_eq!(found, Err(damaged()));
 }
 
