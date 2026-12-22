@@ -88,6 +88,13 @@ pub(crate) struct Adding {
     pub(crate) collection: Option<String>,
     #[arg(
         long,
+        value_name = "FILE",
+        requires = "remote",
+        help = "The certificate that vouches for that door, in place of this machine's store: its authority's, or its own"
+    )]
+    pub(crate) certificate: Option<PathBuf>,
+    #[arg(
+        long,
         value_name = "N",
         value_parser = clap::value_parser!(u32).range(1..=65_535),
         help = "How many dimensions of each vector the collection keeps (default: all the model gives)"
@@ -135,6 +142,15 @@ pub(crate) enum Change {
     Door {
         #[arg(help = "The address to listen on, as host:port")]
         listen: Option<String>,
+        #[arg(
+            long,
+            value_name = "FILE",
+            requires_all = ["listen", "key"],
+            help = "The door's own certificate with its chain, in PEM, no authority's; a door other machines reach needs one"
+        )]
+        certificate: Option<PathBuf>,
+        #[arg(long, value_name = "FILE", requires_all = ["listen", "certificate"], help = "That certificate's private key, in PEM")]
+        key: Option<PathBuf>,
         #[arg(long, help = "Close the network door")]
         off: bool,
     },

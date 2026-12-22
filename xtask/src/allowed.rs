@@ -43,7 +43,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/door.rs serve",
         kind: "ok",
-        hash: "f7878b523fca6fb81c8953718f8e4994",
+        hash: "a29f9fef48be269fbdb202de74ef8760",
         reason: "a connection that breaks is its caller's loss alone: the door goes on for the others, and nobody \
                  is left to tell",
     },

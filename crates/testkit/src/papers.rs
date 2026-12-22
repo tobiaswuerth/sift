@@ -18,6 +18,9 @@ const NAMED_ADDRESS: u8 = 0x87;
 const ED25519: [u8; 3] = [0x2b, 0x65, 0x70];
 const COMMON_NAME: [u8; 3] = [0x55, 0x04, 0x03];
 const OTHER_NAMES: [u8; 3] = [0x55, 0x1d, 0x11];
+const CONSTRAINTS: [u8; 3] = [0x55, 0x1d, 0x13];
+const BOOLEAN: u8 = 0x01;
+const TRUE: [u8; 1] = [0xff];
 const KEY_FRONT: [u8; 16] =
     [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20];
 const SEED_BYTES: usize = 32;
@@ -86,13 +89,25 @@ fn named(host: &str) -> Vec<u8> {
     sequence(&[wrapped(SET, &sequence(&inner))])
 }
 
-fn reachable(host: &str) -> Vec<u8> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Office {
+    Server,
+    Authority,
+}
+
+fn extended(host: &str, office: Office) -> Vec<u8> {
     let entry = host.parse::<Ipv4Addr>().map_or_else(
         |_named| wrapped(NAMED_HOST, host.as_bytes()),
         |address| wrapped(NAMED_ADDRESS, &address.octets()),
     );
-    let extension = sequence(&[wrapped(OBJECT_ID, &OTHER_NAMES), wrapped(OCTET_STRING, &sequence(&[entry]))]);
-    wrapped(EXTENSIONS, &sequence(&[extension]))
+    let reachable = sequence(&[wrapped(OBJECT_ID, &OTHER_NAMES), wrapped(OCTET_STRING, &sequence(&[entry]))]);
+    let issuing = sequence(&[
+        wrapped(OBJECT_ID, &CONSTRAINTS),
+        wrapped(BOOLEAN, &TRUE),
+        wrapped(OCTET_STRING, &sequence(&[wrapped(BOOLEAN, &TRUE)])),
+    ]);
+    let extensions = if office == Office::Authority { vec![reachable, issuing] } else { vec![reachable] };
+    wrapped(EXTENSIONS, &sequence(&extensions))
 }
 
 fn based(bytes: &[u8]) -> String {
@@ -117,7 +132,8 @@ fn armoured(label: &str, bytes: &[u8]) -> String {
     format!("-----BEGIN {label}-----\n{}\n-----END {label}-----\n", lines.join("\n"))
 }
 
-fn signed(subject: &Subject<'_>, pair: &Ed25519KeyPair, seed: &[u8]) -> Papers {
+fn signed(subject: &Subject<'_>, pair: &Ed25519KeyPair, office: Office) -> Papers {
+    let seed = [subject.seed; SEED_BYTES];
     let scheme = sequence(&[wrapped(OBJECT_ID, &ED25519)]);
     let public = [&[0_u8], pair.public_key().as_ref()].concat();
     let body = sequence(&[
@@ -128,16 +144,22 @@ fn signed(subject: &Subject<'_>, pair: &Ed25519KeyPair, seed: &[u8]) -> Papers {
         sequence(&[timed(subject.begins), timed(subject.ends)]),
         named(subject.host),
         sequence(&[scheme.clone(), wrapped(BIT_STRING, &public)]),
-        reachable(subject.host),
+        extended(subject.host, office),
     ]);
     let signature = [&[0_u8], pair.sign(&body).as_ref()].concat();
     let certificate = sequence(&[body, scheme, wrapped(BIT_STRING, &signature)]);
-    let key = [KEY_FRONT.as_slice(), seed].concat();
+    let key = [KEY_FRONT.as_slice(), seed.as_slice()].concat();
     Papers { certificate: armoured("CERTIFICATE", &certificate), key: armoured("PRIVATE KEY", &key) }
 }
 
 #[must_use]
 pub fn issued(subject: &Subject<'_>) -> Papers {
     let seed = [subject.seed; SEED_BYTES];
-    Ed25519KeyPair::from_seed_unchecked(&seed).map_or_default(|pair| signed(subject, &pair, &seed))
+    Ed25519KeyPair::from_seed_unchecked(&seed).map_or_default(|pair| signed(subject, &pair, Office::Server))
+}
+
+#[must_use]
+pub fn authority(subject: &Subject<'_>) -> Papers {
+    let seed = [subject.seed; SEED_BYTES];
+    Ed25519KeyPair::from_seed_unchecked(&seed).map_or_default(|pair| signed(subject, &pair, Office::Authority))
 }

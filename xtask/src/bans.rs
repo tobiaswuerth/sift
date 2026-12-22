@@ -128,7 +128,12 @@ pub const BANS: &[Ban] = &[
         instead: CONTAINED,
     },
     Ban { pattern: "rustls_native_certs", within: "crates/", owners: &["crates/tls/src/trust.rs"], instead: CONTAINED },
-    Ban { pattern: "tokio_rustls", within: "crates/", owners: &["crates/fetch/src/https.rs"], instead: CONTAINED },
+    Ban {
+        pattern: "tokio_rustls",
+        within: "crates/",
+        owners: &["crates/fetch/src/https.rs", "crates/serve/src/http/secured.rs"],
+        instead: CONTAINED,
+    },
     Ban { pattern: "aws_lc_rs", within: "crates/", owners: &["crates/testkit/src/papers.rs"], instead: CONTAINED },
     Ban {
         pattern: "std::process::Command::new",

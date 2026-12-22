@@ -43,6 +43,7 @@ pub struct Remote {
     pub address: String,
     pub token: Secret,
     pub collection: String,
+    pub certificate: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,6 +95,8 @@ pub struct Config {
     pub ranker: Option<PathBuf>,
     pub ranker_worker: Option<WorkerAt>,
     pub listen: Option<String>,
+    pub certificate: Option<PathBuf>,
+    pub key: Option<PathBuf>,
     pub runtime: Option<PathBuf>,
     pub device: Option<WorkerDevice>,
     pub tuning: Tuning,

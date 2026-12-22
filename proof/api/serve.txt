@@ -10,7 +10,11 @@ crate::client::Caller::new fn new (home : Home , start : EngineStart) -> Self
 crate::client::Caller::reach fn reach (& self , call : & Call) -> Result < Option < Reply > , Fault >
 crate::client::EngineStart type = Arc < dyn Fn (& Home) -> Result < () , Fault > + Send + Sync >
 crate::far mod
+crate::far use crate :: http :: exchange :: Nearness
 crate::far::HttpFar struct
+crate::far::HttpFar::new fn new (home : & Home) -> Self
+crate::far::HttpFar::reaching fn reaching (home : & Home , near : Nearness) -> Self
+crate::far::HttpFar::trusted fn trusted (& self , remote : & Remote) -> Result < Option < Trusted > , Fault >
 crate::host mod
 crate::host::Doors enum {Open, Paused}
 crate::host::Given struct
@@ -23,7 +27,13 @@ crate::host::Host::close fn close (mut self) -> Result < () , Fault >
 crate::host::Host::network const fn network (& self) -> Option < SocketAddr >
 crate::host::Host::open fn open (engine : & Arc < Engine >) -> Result < Self , Fault >
 crate::host::Host::open_given fn open_given (engine : & Arc < Engine > , given : Given) -> Result < Self , Fault >
+crate::host::Host::renewal const fn renewal (& mut self) -> Option < Renewal >
 crate::host::Host::serve_until fn serve_until (& mut self , ended : & mut dyn FnMut (Doors) -> bool) -> Result < () , Fault >
+crate::host::check fn check (home : & Home , config : & Config) -> Result < () , Fault >
+crate::http::exchange::Nearness type = fn (& IpAddr) -> bool
+crate::identity mod
+crate::identity::Renewal struct
+crate::identity::Renewal::renew fn renew (& self) -> Result < () , Fault >
 crate::mcp mod
 crate::mcp::serve fn serve (caller : & Arc < Caller > , input : & mut dyn BufRead , output : Box < dyn Write + Send >) -> io :: Result < () >
 crate::wire mod

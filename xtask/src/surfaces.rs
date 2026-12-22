@@ -99,6 +99,7 @@ pub const SURFACES: &[Surface] = &[
     Surface { package: "crates/search", test: "hostile_addresses_are_read_or_refused", reads: "document addresses" },
     Surface { package: "crates/engine", test: "hostile_configuration_is_refused", reads: "sift.toml and door.json" },
     Surface { package: "crates/serve", test: "hostile_requests_are_refused", reads: "HTTP requests" },
+    Surface { package: "crates/serve", test: "hostile_greetings_are_turned_away", reads: "TLS greetings" },
     Surface { package: "crates/serve", test: "hostile_mcp_lines_are_refused", reads: "MCP lines" },
 ];
 

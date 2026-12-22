@@ -99,7 +99,12 @@ fn a_change_keeps_the_line_endings_of_a_file_written_on_windows() -> Tested {
 
 fn far() -> Origin {
     let token = Secret::new("secret");
-    Origin::Remote(Remote { address: "host:7461".to_owned(), token, collection: "papers".to_owned() })
+    Origin::Remote(Remote {
+        address: "host:7461".to_owned(),
+        token,
+        collection: "papers".to_owned(),
+        certificate: None,
+    })
 }
 
 fn collect(rig: &Rig, name: &str, origin: Origin) -> Tested {
@@ -198,7 +203,12 @@ fn a_setting_that_is_cleared_leaves_the_file_and_the_rest_stays() -> Tested {
 fn a_collection_that_turns_remote_loses_its_folder_and_one_that_turns_local_loses_its_remote() -> Tested {
     let rig = Rig::new()?;
     placed(&rig, "# kept\n[collections.notes]\nfolder = \"data/notes\" # here\n")?;
-    let far = Remote { address: "host:7461".to_owned(), token: Secret::new("s3"), collection: "papers".to_owned() };
+    let far = Remote {
+        address: "host:7461".to_owned(),
+        token: Secret::new("s3"),
+        collection: "papers".to_owned(),
+        certificate: None,
+    };
     rig.configure(|config| drop(config.collections.insert("notes".to_owned(), Origin::Remote(far))))?;
     let remote = "# kept\n[collections.notes]\nremote = \"host:7461\"\ntoken = \"s3\"\ncollection = \"papers\"\n";
     assert_eq!(contents(&rig)?, remote);

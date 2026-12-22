@@ -2,6 +2,7 @@ mod broken;
 mod attack;
 mod corners;
 mod calls;
+mod certificates;
 mod configs;
 mod doors;
 mod fakes;

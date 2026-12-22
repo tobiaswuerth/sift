@@ -17,7 +17,9 @@ sift-engine = { workspace = true }
 sift-sched = { workspace = true }
 sift-search = { workspace = true }
 sift-sync = { workspace = true }
+sift-tls = { workspace = true }
 tokio = { workspace = true }
+tokio-rustls = { workspace = true }
 
 [dev-dependencies]
 sift-encode = { workspace = true }

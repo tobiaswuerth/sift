@@ -45,7 +45,7 @@ fn text_without_a_usable_certificate_is_refused_with_the_file_name() {
     assert_eq!(found, vec![Some(unfit()); 5]);
     assert_eq!(
         unfit().to_string(),
-        "authority.pem holds no certificate in PEM: give the certificate the other side shows, or its authority"
+        "authority.pem holds no certificate in PEM: give the certificate that vouches for the other side's"
     );
 }
 

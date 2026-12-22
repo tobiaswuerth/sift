@@ -9,16 +9,46 @@ use hyper::{Method, Request, Response};
 use hyper_util::rt::TokioIo;
 use sift_core::num::wide;
 use sift_core::time::spanned;
+use sift_tls::mistrust::{Blemish, Mistrust};
+use sift_tls::trust::Trusted;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::runtime::Runtime;
 
-use crate::http::exchange::{JSON, Post, Posted, Received};
+use crate::http::exchange::{Assurance, JSON, Post, Posted, Received};
+use crate::http::secured::{GREETING, joined};
 
 const MOST_ANSWER: usize = 64 << 20;
 const CONNECT_REACH: Duration = Duration::from_secs(2);
 const LEAST_WAIT: Duration = Duration::from_millis(1);
+const NAME_IT: &str = ": name the certificate that vouches for it when adding its collection (`--certificate FILE`), its \
+                       authority's or, where it signed itself, its own";
+const OWN_CERTIFICATE: &str = ": its operator gives the door a certificate of its own, issued by that authority or \
+                               signed by itself without CA:TRUE";
+const NEW_CERTIFICATE: &str = ": its operator gives it a new one";
+const BY_ITS_NAME: &str = ": call it by a name its certificate holds, or have it given a certificate for this name";
+const GIVE_IT_ONE: &str = ": where it is a sift door, its operator gives it a certificate and a key with `sift door`";
+const UP_TO_DATE: &str = ": its operator brings it up to date";
+const AGAIN: &str = ": try again";
 
 fn unreachable(address: &str, error: &impl std::fmt::Display) -> Posted {
     Posted::Unreachable(format!("{address} could not be reached: {error}"))
+}
+
+const fn advised(mistrust: &Mistrust) -> &'static str {
+    match mistrust {
+        Mistrust::Unvouched(_) | Mistrust::Rootless(_) => NAME_IT,
+        Mistrust::Blemished(Blemish::Authority) => OWN_CERTIFICATE,
+        Mistrust::Blemished(Blemish::Expired) => NEW_CERTIFICATE,
+        Mistrust::Blemished(Blemish::Misnamed) => BY_ITS_NAME,
+        Mistrust::Plain => GIVE_IT_ONE,
+        Mistrust::Outdated => UP_TO_DATE,
+        Mistrust::Closed => AGAIN,
+        Mistrust::Unnamed(_) | Mistrust::Unfit { .. } | Mistrust::Broken(_) => "",
+    }
+}
+
+fn ungreeted(address: &str, mistrust: &Mistrust) -> Posted {
+    Posted::Unreachable(format!("{address} was not greeted over TLS: {mistrust}{}", advised(mistrust)))
 }
 
 fn broken(address: &str, error: &hyper::Error) -> Posted {
@@ -59,10 +89,46 @@ struct Connected {
     stream: tokio::net::TcpStream,
 }
 
-async fn sent(asked: Request<Full<Bytes>>, stream: tokio::net::TcpStream) -> hyper::Result<Response<Incoming>> {
+async fn sent<Stream>(asked: Request<Full<Bytes>>, stream: Stream) -> hyper::Result<Response<Incoming>>
+where
+    Stream: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
     tokio::spawn(connection);
     sender.send_request(asked).await
+}
+
+fn trusted(request: &Post<'_>, stream: &tokio::net::TcpStream) -> Result<Option<Trusted>, Posted> {
+    match request.trust {
+        Assurance::Plain => Ok(None),
+        Assurance::Named(trusted) => Ok(Some(trusted.clone())),
+        Assurance::Platform { roots, near } => {
+            if stream.peer_addr().is_ok_and(|peer| near(&peer.ip())) {
+                return Ok(None);
+            }
+            roots.trusted().map(Some).map_err(|mistrust| ungreeted(request.address, &mistrust))
+        }
+    }
+}
+
+async fn asked_of(
+    request: &Post<'_>,
+    asked: Request<Full<Bytes>>,
+    stream: tokio::net::TcpStream,
+) -> Result<Response<Incoming>, Posted> {
+    let address = request.address;
+    let answered = match trusted(request, &stream)? {
+        None => sent(asked, stream).await,
+        Some(trusted) => match tokio::time::timeout(GREETING, joined(stream, &trusted, address)).await {
+            Ok(secured) => sent(asked, secured.map_err(|mistrust| ungreeted(address, &mistrust))?).await,
+            Err(elapsed) => {
+                let within = spanned(GREETING);
+                let said = format!("{address} did not finish the TLS greeting within {within} ({elapsed})");
+                return Err(Posted::Unreachable(said));
+            }
+        },
+    };
+    answered.map_err(|error| broken(address, &error))
 }
 
 async fn exchanged(request: &Post<'_>, stream: tokio::net::TcpStream) -> Result<Received, Posted> {
@@ -75,7 +141,7 @@ async fn exchanged(request: &Post<'_>, stream: tokio::net::TcpStream) -> Result<
         .header(CONTENT_TYPE, JSON)
         .body(Full::new(Bytes::copy_from_slice(request.body)))
         .map_err(|error| Posted::Failed(format!("the call to {address} cannot be written: {error}")))?;
-    let answered = sent(asked, stream).await.map_err(|error| broken(address, &error))?;
+    let answered = asked_of(request, asked, stream).await?;
     let status = answered.status().as_u16();
     if answered.body().size_hint().lower() > wide(MOST_ANSWER) {
         let reason = format!("{address} promised more than {} MiB: none of it is read", MOST_ANSWER >> 20);

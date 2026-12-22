@@ -49,7 +49,7 @@ left out. Marks as in [README.md](README.md).
 |---|---|---|---|
 | Knowledge stays on its team's machine and is searched from others | Remote collections: an engine's collections join another home's searches, merged by turns; an engine that does not answer is named in `partial` | Required, built | Scores of separate collections cannot be compared [W2023624732] |
 | A GPU for machines without one | Remote model worker | Required, built for one engine and one worker | Several workers, and a worker for several engines: O4 |
-| A door that is safe on a network | TLS; a token that names the collections it reaches and can be withdrawn | Required before a second party connects, not built | Today one token per door reaches everything over plain HTTP |
+| A door that is safe on a network | TLS; a token that names the collections it reaches and can be withdrawn | Required before a second party connects; built for the HTTP door and its callers, not for the worker's link | The link to a remote model worker is plain TCP (#280) |
 | Seeing only what one may, and proving it | Permissions per document as a filter before retrieval; a log of who asked what; erasure on demand (O6) | Optional, not built | Filtering after retrieval exposed unauthorized text in 86.1% of queries [ACL 2026.trustnlp-main.15]; only deterministic enforcement holds [2509.14608] |
 | Growth | 10^5 to 10^9 passages a collection; beyond one machine, more engines | Required, partly | [storage.md](storage.md) |
 
