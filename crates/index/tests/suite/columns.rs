@@ -275,6 +275,19 @@ fn unique_values_live_in_the_column_and_shared_values_stay_terms() -> Tested {
 }
 
 #[test]
+fn a_value_that_every_passage_of_one_content_carries_is_shared_with_no_other_content() -> Tested {
+    let rig = Rig::new();
+    let long = "A paragraph of a long note about ferries.\n\n".repeat(400);
+    let several = drafted(ContentHash::of(long.as_bytes()), markdown(&long), &[field("tag", "x")], Policy::STANDARD);
+    let (rows, words) = built_rows(&rig, vec![several, draft(1, &[field("tag", "y")])])?;
+    assert_eq!(rows.count(), 17);
+    assert_eq!(words.held(rig.io(), &sift_core::fields::term("tag", "x"))?, 0);
+    let found = rows.columns().matching(rig.io(), "tag", Op::Is, &Operand::Quoted("x".to_owned()))?;
+    assert_eq!(found.map(|set| set.count()), Some(16));
+    Ok(())
+}
+
+#[test]
 fn merged_columns_follow_live_rows_and_missing_fields() -> Tested {
     let rig = Rig::new();
     let collection = rig.collection()?;

@@ -11,24 +11,10 @@ pub struct Excused {
 pub const EXCUSED: &[Excused] = &[
     Excused {
         package: "crates/index",
-        key: "src/words.rs Terms::peek",
-        hash: "2d88fa3b4fcd5af93c1c3345ebab86d8",
-        mutant: "replace < with <= in Terms<'_>::peek",
-        reason: "at the last block the mutant asks for one block more, which holds no term, and the walk ends at the same place",
-    },
-    Excused {
-        package: "crates/index",
         key: "src/vectors.rs bits",
         hash: "58fdc86da7cfd8ff6d11ca73f0074e3f",
         mutant: "replace | with ^ in bits",
         reason: "each bit of a byte is set at most once, so setting it with or and with exclusive or gives the same byte",
-    },
-    Excused {
-        package: "crates/index",
-        key: "src/contents.rs quad",
-        hash: "0d5afba35fefb65af205b1b4d0a7fe33",
-        mutant: "replace | with ^ in quad",
-        reason: "the low half fills bits 0 to 31 and the high half bits 32 to 63, so the two never overlap and or equals exclusive or",
     },
     Excused {
         package: "crates/index",

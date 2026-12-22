@@ -73,6 +73,7 @@ fn word(row: &[u8], place: usize) -> [u8; 4] {
     std::array::from_fn(|byte| row.get(place.saturating_mul(4).saturating_add(byte)).copied().unwrap_or_default())
 }
 
-pub(crate) fn quad(low: [u8; 4], high: [u8; 4]) -> u64 {
-    u64::from(u32::from_le_bytes(low)) | (u64::from(u32::from_le_bytes(high)) << 32)
+pub(crate) const fn quad(low: [u8; 4], high: [u8; 4]) -> u64 {
+    let ([one, two, three, four], [five, six, seven, eight]) = (low, high);
+    u64::from_le_bytes([one, two, three, four, five, six, seven, eight])
 }

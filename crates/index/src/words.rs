@@ -228,7 +228,7 @@ impl Words {
 
     #[must_use]
     pub const fn terms(&self) -> Terms<'_> {
-        Terms { words: self, next: 0, queue: VecDeque::new() }
+        Terms { words: self, blocks: 0..self.blocks.len(), queue: VecDeque::new() }
     }
 }
 
@@ -267,15 +267,15 @@ fn block(words: &Words, io: Io<'_>, number: usize) -> Result<VecDeque<Term>, Fai
 
 pub struct Terms<'a> {
     words: &'a Words,
-    next: usize,
+    blocks: Range<usize>,
     queue: VecDeque<Term>,
 }
 
 impl Terms<'_> {
     pub fn peek(&mut self, io: Io<'_>) -> Result<Option<&Term>, Failure> {
-        while self.queue.is_empty() && self.next < self.words.blocks.len() {
-            self.queue = block(self.words, io, self.next)?;
-            self.next = self.next.saturating_add(1);
+        while self.queue.is_empty() {
+            let Some(number) = self.blocks.next() else { break };
+            self.queue = block(self.words, io, number)?;
         }
         Ok(self.queue.front())
     }

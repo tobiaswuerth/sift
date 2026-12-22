@@ -195,3 +195,30 @@ fn a_bounded_list_whose_heads_do_not_add_up_is_damaged() -> Tested {
     assert_eq!(read.err(), Some(Failure::Damaged("long.lex".into())));
     Ok(())
 }
+
+#[test]
+fn a_range_just_past_the_barred_rows_is_not_scored() -> Tested {
+    let rig = Rig::new();
+    let io = rig.io();
+    let rows: Vec<Row> =
+        (0..256_u32).map(|number| row(0, 1, number, &[(if number < 128 { "other" } else { "amber" }, 10)])).collect();
+    rig.lexed("one.lex", rows)?;
+    let (_, words) = rig.opened("one.lex")?;
+    let amber = wanted(&words, 256, io, &["amber"])?;
+    assert_eq!(best(&amber, &RowSet::empty(256), 500, &mut || false).found.len(), 128);
+    assert_eq!(best(&amber, &RowSet::empty(128), 500, &mut || false).found.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_word_that_weighs_nothing_finds_no_row() -> Tested {
+    let rig = Rig::new();
+    let io = rig.io();
+    rig.lexed("one.lex", vec![row(0, 1, 0, &[("alpha", 9)]), row(0, 2, 1, &[("alpha", 9)])])?;
+    let (_, words) = rig.opened("one.lex")?;
+    let list = words.list(io, "alpha")?.ok_or("the list")?;
+    let weightless = [Wanted { list, rarity: 0.0 }];
+    let found = best(&weightless, &RowSet::empty(2), 500, &mut || false);
+    assert_eq!((found.found.len(), found.whole), (0, true));
+    Ok(())
+}

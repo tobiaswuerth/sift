@@ -22,9 +22,6 @@ pub fn squeezing(config: EncoderConfig, bytes: &[u8]) -> Result<Vec<u8>, Failure
 }
 
 pub fn restored(bytes: &[u8], raw: u64) -> Result<Vec<u8>, Damaged> {
-    if raw > MOST_FRAME {
-        return Err(Damaged);
-    }
     let header = FrameHeaderInfo::parse(bytes, FrameFormat::Standard).map_err(broken)?;
     let sound = header.kind == FrameKind::Zstandard
         && header.content_size == Some(raw)

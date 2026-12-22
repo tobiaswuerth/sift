@@ -130,7 +130,7 @@ pub struct Columns {
 
 fn checked_range(start: u64, length: u64, limit: u64) -> Result<Range<u64>, Damaged> {
     let end = start.checked_add(length).ok_or(Damaged)?;
-    if start > end || end > limit {
+    if end > limit {
         return Err(Damaged);
     }
     Ok(start..end)
@@ -271,7 +271,7 @@ fn decoded_blocks(bytes: &[u8], rows: u32, field: &ColumnField) -> Result<Vec<Co
     let (mut start, mut total) = (field.values.start, 0_u32);
     for _ in 0..field.blocks {
         let held = reader.small()?;
-        if held == 0 || held > COLUMN_ROWS {
+        if held > COLUMN_ROWS {
             return Err(Damaged);
         }
         let class = ColumnClass::of(reader.byte()?)?;
@@ -280,7 +280,7 @@ fn decoded_blocks(bytes: &[u8], rows: u32, field: &ColumnField) -> Result<Vec<Co
         let min = reader.text()?.to_owned();
         let max = reader.text()?.to_owned();
         let end = offset.checked_add(length).ok_or(Damaged)?;
-        if offset != start || end > field.values.end {
+        if offset != start {
             return Err(Damaged);
         }
         start = end;
@@ -345,7 +345,7 @@ fn block_needed(block: &ColumnBlock, op: Op, wanted: &Operand) -> bool {
                 return true;
             }
             let class = class_of(text);
-            if block.class != class || class == ColumnClass::Mixed {
+            if block.class != class {
                 return true;
             }
             value_order(&block.min, text)
