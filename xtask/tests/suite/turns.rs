@@ -7,7 +7,7 @@ use tempfile::tempdir;
 use xtask::commands::run;
 use xtask::processes::Run;
 use xtask::steps::{Check, Gate, Step};
-use xtask::turns::{self, Asked, Clock, ENDED_ABOVE, GLANCE, Holder, PATIENCE, UNSAID, Wall, spoken};
+use xtask::turns::{self, Above, Asked, Clock, ENDED_ABOVE, GLANCE, Holder, PATIENCE, UNSAID, Wall, spoken};
 
 use crate::{Heard, START, Tested, Ticking, fail, failure, heard, pass, put};
 
@@ -183,21 +183,63 @@ fn a_run_of_light_steps_and_a_bar_that_passed_already_take_no_turn() -> Tested {
 }
 
 #[test]
-fn a_run_under_a_run_that_holds_the_turn_goes_ahead_and_one_without_such_a_holder_is_refused() -> Tested {
+fn a_run_goes_ahead_under_the_run_that_started_it_and_under_no_other_record() -> Tested {
     let folder = repository()?;
     let root = folder.path();
-    let above = bar_since(Duration::ZERO);
-    let holder = held(root, Some(&above))?;
+    let started_by = bar_since(Duration::ZERO);
+    let holder = held(root, Some(&started_by))?;
     let record = turns::record(root)?;
     let clock = Ticking::started();
-    let asked = Asked { root, run: "gate tests", clock: &clock, above: Some(&record) };
-    assert_eq!(heard(|say| turns::alone(&asked, say, |_| true)), pass(&[]));
-    assert_eq!(fs::read_to_string(&record)?, above.written());
+    let under = |above: &Above| {
+        let asked = Asked { root, run: "gate tests", clock: &clock, above: Some(above) };
+        heard(|say| turns::alone(&asked, say, |_| true))
+    };
+    let handed = Above { process: 4242, since: START, record: record.clone() };
+    assert_eq!(under(&handed), pass(&[]));
+    assert_eq!(fs::read_to_string(&record)?, started_by.written());
     assert!(!free(root)?);
+    let other_process = Above { process: 4243, since: START, record: record.clone() };
+    let other_start =
+        Above { process: 4242, since: START.saturating_add(Duration::from_secs(1)), record: record.clone() };
+    for foreign in [&other_process, &other_start, &Above::default()] {
+        assert_eq!(under(foreign), fail(&[ENDED_ABOVE]), "{foreign:?}");
+    }
+    let next = Holder { process: 5151, ..bar_since(Duration::ZERO) };
+    fs::write(&record, next.written())?;
+    assert_eq!(under(&handed), fail(&[ENDED_ABOVE]));
     drop(holder);
     fs::remove_file(&record)?;
-    assert_eq!(heard(|say| turns::alone(&asked, say, |_| true)), fail(&[ENDED_ABOVE]));
+    assert_eq!(under(&handed), fail(&[ENDED_ABOVE]));
     assert_eq!(clock.now(), START);
+    Ok(())
+}
+
+#[test]
+fn what_a_run_is_told_of_the_turn_above_it_names_the_holder_and_the_record() {
+    let told = Above { process: 4242, since: START, record: "/fictional/git folder/sift-turn/holder".into() };
+    let said = format!("4242 {} /fictional/git folder/sift-turn/holder", START.as_secs());
+    assert_eq!(told.told("/fictional/git folder/sift-turn/holder"), said);
+    assert_eq!(Above::read(&said), Some(told));
+    for unreadable in ["", "4242", "4242 7", "x 7 /fictional/holder", "4242 y /fictional/holder", "/fictional/holder"] {
+        assert_eq!(Above::read(unreadable), None, "{unreadable:?}");
+    }
+}
+
+#[test]
+fn the_bar_waits_for_the_turn_as_the_gate_does() -> Tested {
+    let folder = repository()?;
+    let root = folder.path();
+    put(root, "AGENTS.md", "a")?;
+    let clock = Ticking::freeing(2, held(root, Some(&bar_since(Duration::from_mins(5))))?);
+    let steps = [
+        Step { name: "format", check: Check::Command(VERSION) },
+        Step { name: "ratchet-tests", check: Check::Command(VERSION) },
+    ];
+    let plan = Gate { full: &[], bar: &steps, alone: &["ratchet-tests"], clock: &clock };
+    let waited = format!("{WAITING} {BAR}, for 5 min");
+    assert_eq!(ran(&["bar"], root, &plan), pass(&[waited.as_str(), "pass format", "pass ratchet-tests"]));
+    assert_eq!(clock.now(), START.saturating_add(GLANCE.saturating_mul(2)));
+    assert_eq!((turns::record(root)?.exists(), free(root)?), (false, true));
     Ok(())
 }
 

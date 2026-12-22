@@ -86,7 +86,7 @@ pub fn exported(root: &Path) -> Vec<Exported> {
         let path = std::env::var(paired.linux.variable).ok()?;
         Some(Exported { variable: paired.here.variable, path })
     });
-    let above = turns::record(root).ok().as_deref().and_then(handed);
+    let above = turns::held(root).as_ref().and_then(handed);
     libraries.chain(above).collect()
 }
 
