@@ -1,5 +1,3 @@
-mod rows;
-
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::path::Path;
@@ -16,13 +14,11 @@ use sift_store::container::Container;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::contents::{CONTENT, Content, content_of, quad, read_rows};
 use crate::frames::{MOST_FRAME, restored};
 use crate::rows::Span;
 use crate::sorted::{HASHES, Sorted};
 
-use self::rows::{content_of, read_rows};
-
-pub(crate) const CONTENT: u64 = 60;
 pub(crate) const FRAMED: u64 = 24;
 pub(crate) const TEXT_VERSION: u8 = 4;
 pub(crate) const MARKED_CLEAR: u8 = 0;
@@ -58,16 +54,6 @@ impl Frame {
         }
         Ok(Self { bytes: start..end, raw, checksum: quad(low_sum, high_sum) })
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Content {
-    pub hash: ContentHash,
-    pub lines: u32,
-    pub frame: u32,
-    pub offset: u32,
-    pub marks: Range<u64>,
-    pub fields: Range<u64>,
 }
 
 pub struct Raw {
@@ -306,10 +292,6 @@ fn frame_at(container: &Container, io: Io<'_>, total: u32, number: u32) -> Resul
         return Err(container.damaged());
     }
     Ok(frame)
-}
-
-fn quad(low: [u8; 4], high: [u8; 4]) -> u64 {
-    u64::from(u32::from_le_bytes(low)) | (u64::from(u32::from_le_bytes(high)) << 32)
 }
 
 fn mark(reader: &mut Reader<'_>) -> Result<Mark, Damaged> {

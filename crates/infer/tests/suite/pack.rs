@@ -6,11 +6,11 @@ use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel, write};
 
 use crate::Tested;
-use crate::common::{
+use crate::golden;
+use crate::rig::{
     EMBEDDERS, GOLDEN_NEAR, MISSING, POOLINGS, RANK_POOLINGS, apart, embedding_rows, model, packed, packed_open,
     reencoded, retyped, runtime_folder, stripped, width_refusal, with_edge_halves,
 };
-use crate::golden;
 use crate::weights::Half;
 
 const COMPRESSED_NEAR: f32 = 0.05;
@@ -61,7 +61,7 @@ fn a_published_folder_with_a_missing_weight_is_refused_with_its_name() -> Tested
 fn the_packed_graph_equals_the_golden_vectors_for_compressed_weight_files() -> Tested {
     for half in [Half::Bf16, Half::F16] {
         let source = reencoded(TinyModel::ModernBert, Pooled::Mean, half)?;
-        let (published, loaded) = crate::common::load(source.path())?;
+        let (published, loaded) = crate::rig::load(source.path())?;
         let found = loaded.embed(&[golden::ROW.to_vec()])?;
         let wanted = golden::expected(TinyModel::ModernBert, Pooled::Mean)?;
         let inside = found.get(..wanted.len()).ok_or("the golden length")?;
@@ -74,7 +74,7 @@ fn the_packed_graph_equals_the_golden_vectors_for_compressed_weight_files() -> T
 #[test]
 fn a_ranker_without_a_classifier_bias_packs_and_matches() -> Tested {
     let folder = stripped(TinyModel::Ranker, Pooled::Mean, "classifier.bias")?;
-    let (_published, loaded) = crate::common::load(folder.path())?;
+    let (_published, loaded) = crate::rig::load(folder.path())?;
     let found = loaded.score(&[golden::ROW.to_vec()])?;
     let gap = (found.first().copied().unwrap_or_default() - golden::BIASLESS_RANKER).abs();
     assert!(gap < GOLDEN_NEAR, "differing by {gap}");

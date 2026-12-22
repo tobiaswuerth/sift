@@ -3,10 +3,7 @@ crate::fields::FieldValue struct
 crate::fields::FieldValue.name field String
 crate::fields::FieldValue.value field String
 crate::fields::MARK const char
-crate::fields::Unreadable enum {Syntax (String), Anchors}
 crate::fields::date_like fn date_like (value : & str) -> bool
-crate::fields::front fn front (text : & str) -> Vec < FieldValue >
-crate::fields::front_matter fn front_matter (text : & str) -> Result < Vec < FieldValue > , Unreadable >
 crate::fields::keep fn keep (fields : & mut Vec < FieldValue > , key : & str , value : & str)
 crate::fields::normalised fn normalised (value : & str) -> String
 crate::fields::number_like fn number_like (value : & str) -> bool
@@ -25,6 +22,10 @@ crate::filter::filter fn filter (text : & str) -> Result < Filter , Unfiltered >
 crate::filter::passes fn passes (op : Op , held : & str , wanted : & Operand) -> bool
 crate::filter::value_kind fn value_kind (value : & str) -> ValueKind
 crate::filter::value_order fn value_order (held : & str , wanted : & str) -> Option < Ordering >
+crate::front_matter mod
+crate::front_matter::Unreadable enum {Syntax (String), Anchors}
+crate::front_matter::front fn front (text : & str) -> Vec < FieldValue >
+crate::front_matter::read fn read (text : & str) -> Result < Vec < FieldValue > , Unreadable >
 crate::hash mod
 crate::hash::ContentHash struct
 crate::hash::ContentHash::bytes const fn bytes (& self) -> & [u8 ; 32]

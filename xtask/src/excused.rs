@@ -25,8 +25,8 @@ pub const EXCUSED: &[Excused] = &[
     },
     Excused {
         package: "crates/index",
-        key: "src/texts.rs quad",
-        hash: "513c0353a0f321abb48c82b8110ea0fe",
+        key: "src/contents.rs quad",
+        hash: "0d5afba35fefb65af205b1b4d0a7fe33",
         mutant: "replace | with ^ in quad",
         reason: "the low half fills bits 0 to 31 and the high half bits 32 to 63, so the two never overlap and or equals exclusive or",
     },

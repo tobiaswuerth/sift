@@ -14,6 +14,7 @@ mod duplicates;
 mod excused;
 mod expectations;
 mod fixture;
+mod folders;
 mod guard;
 mod globals;
 mod hatches;

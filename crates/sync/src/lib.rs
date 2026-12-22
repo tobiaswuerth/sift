@@ -8,6 +8,8 @@ pub mod plan;
 pub mod marks;
 pub mod claims;
 mod work;
+pub mod pass;
+pub mod encode;
 pub mod meaning;
 mod run;
 mod publish;

@@ -16,6 +16,13 @@ crate::convert::Format enum {Plain, Markdown, Records}
 crate::convert::drafted fn drafted (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy) -> Derived
 crate::convert::drafted_as fn drafted_as (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy , convert : Option < Conversion > ,) -> Derived
 crate::convert::format fn format (name : & str) -> Option < Format >
+crate::encode mod
+crate::encode::Budget struct
+crate::encode::Budget.area field u64
+crate::encode::Budget::admits fn admits (& self , rows : usize , longest : u64) -> bool
+crate::encode::Budget::fresh const fn fresh () -> Self
+crate::encode::Budget::tuned fn tuned (area : u64 , spent : Duration) -> Self
+crate::encode::MEANING_STAGES const [& str ; 3]
 crate::folder mod
 crate::folder::Folder struct
 crate::folder::Folder::apart fn apart (root : & Path , own : & Path) -> Result < () , Failure >
@@ -29,18 +36,11 @@ crate::marks::Marks::insert fn insert (& mut self , layer : usize , row : u64) -
 crate::marks::Marks::marked fn marked (& self) -> u64
 crate::marks::Marks::new fn new (rows : & [u64]) -> Self
 crate::meaning mod
-crate::meaning::Budget struct
-crate::meaning::Budget.area field u64
-crate::meaning::Budget::admits fn admits (& self , rows : usize , longest : u64) -> bool
-crate::meaning::Budget::fresh const fn fresh () -> Self
-crate::meaning::Budget::tuned fn tuned (area : u64 , spent : Duration) -> Self
-crate::meaning::MEANING_STAGES const [& str ; 3]
 crate::meaning::Meaning struct
 crate::meaning::Meaning.elapsed field Duration
 crate::meaning::Meaning.encoded field u64
 crate::meaning::Meaning.failed field Option < Stopped >
 crate::meaning::Meaning.stages field Vec < StageReport >
-crate::meaning::Stopped enum {Model (WorkerFault), Store (Failure), Broken (String)}
 crate::meaning::encoded fn encoded (pool : & Pool , collection : & Arc < Collection > , encoder : & Arc < dyn Encoder > , every : Duration , seen : & (dyn Fn (Vec < StageReport >) + Sync) ,) -> Result < Meaning , Failure >
 crate::merge mod
 crate::merge::Fold enum {Merge (Vec < u64 >), Join { segment : u64 , files : Vec < u64 > }}
@@ -53,6 +53,8 @@ crate::merge::due fn due (snapshot : & Snapshot , busy : & dyn Fn (u64) -> bool 
 crate::merge::folded fn folded (collection : & Arc < Collection > , fold : & Fold , held : & dyn Fn (u64) -> bool) -> Result < bool , Failure >
 crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () , Failure >
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >
+crate::pass mod
+crate::pass::Stopped enum {Model (WorkerFault), Store (Failure), Broken (String)}
 crate::plan mod
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >

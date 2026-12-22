@@ -2,7 +2,7 @@ use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel};
 
 use crate::Tested;
-use crate::common::{WIDTH, model};
+use crate::rig::{WIDTH, model};
 
 #[test]
 fn hostile_token_batches_are_refused() -> Tested {

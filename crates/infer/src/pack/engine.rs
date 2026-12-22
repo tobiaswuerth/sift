@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_model::context::ContextModel;
 use sift_model::formula::Formula;
-use sift_model::onnx::{ContextModel, Dimension, Element, ValueInfo};
+use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package, Trust};
 use sift_sched::pool::{Alongside, Lost, alongside};
 use sift_start::StartFault;

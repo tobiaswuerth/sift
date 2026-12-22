@@ -15,7 +15,7 @@ use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel, WIDE};
 
 use crate::Tested;
-use crate::common::{WIDTH, apart, model, model_folder, row, runtime_folder};
+use crate::rig::{WIDTH, apart, model, model_folder, row, runtime_folder};
 
 struct Ran {
     code: Option<i32>,

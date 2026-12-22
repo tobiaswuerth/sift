@@ -3,28 +3,24 @@ use std::fmt;
 
 use crate::protobuf::Emitter;
 
-mod context;
+pub(crate) const MODEL_IR_VERSION: u32 = 1;
+pub(crate) const MODEL_GRAPH: u32 = 7;
+pub(crate) const MODEL_OPSET_IMPORT: u32 = 8;
 
-pub use context::ContextModel;
+pub(crate) const OPSET_DOMAIN: u32 = 1;
+pub(crate) const OPSET_VERSION: u32 = 2;
 
-const MODEL_IR_VERSION: u32 = 1;
-const MODEL_GRAPH: u32 = 7;
-const MODEL_OPSET_IMPORT: u32 = 8;
-
-const OPSET_DOMAIN: u32 = 1;
-const OPSET_VERSION: u32 = 2;
-
-const GRAPH_NODE: u32 = 1;
-const GRAPH_NAME: u32 = 2;
+pub(crate) const GRAPH_NODE: u32 = 1;
+pub(crate) const GRAPH_NAME: u32 = 2;
 const GRAPH_INITIALIZER: u32 = 5;
-const GRAPH_INPUT: u32 = 11;
-const GRAPH_OUTPUT: u32 = 12;
+pub(crate) const GRAPH_INPUT: u32 = 11;
+pub(crate) const GRAPH_OUTPUT: u32 = 12;
 
-const NODE_INPUT: u32 = 1;
-const NODE_OUTPUT: u32 = 2;
-const NODE_NAME: u32 = 3;
-const NODE_OPERATOR: u32 = 4;
-const NODE_ATTRIBUTE: u32 = 5;
+pub(crate) const NODE_INPUT: u32 = 1;
+pub(crate) const NODE_OUTPUT: u32 = 2;
+pub(crate) const NODE_NAME: u32 = 3;
+pub(crate) const NODE_OPERATOR: u32 = 4;
+pub(crate) const NODE_ATTRIBUTE: u32 = 5;
 
 const ATTRIBUTE_NAME: u32 = 1;
 const ATTRIBUTE_FLOAT: u32 = 2;
@@ -148,7 +144,7 @@ pub struct ValueInfo {
 }
 
 impl ValueInfo {
-    fn encoded(&self) -> Emitter {
+    pub(crate) fn encoded(&self) -> Emitter {
         let mut shape = Emitter::default();
         for dimension in &self.shape {
             shape.message(SHAPE_DIMENSION, &dimension.encoded());
@@ -180,7 +176,7 @@ pub struct Attribute {
 }
 
 impl Attribute {
-    fn encoded(&self) -> Emitter {
+    pub(crate) fn encoded(&self) -> Emitter {
         let mut writer = Emitter::default();
         writer.text(ATTRIBUTE_NAME, &self.name);
         let kind = match &self.setting {

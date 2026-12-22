@@ -1,3 +1,12 @@
+crate::context mod
+crate::context::ContextModel struct
+crate::context::ContextModel.engine field String
+crate::context::ContextModel.hardware field String
+crate::context::ContextModel.inputs field Vec < ValueInfo >
+crate::context::ContextModel.model field String
+crate::context::ContextModel.name field String
+crate::context::ContextModel.output field ValueInfo
+crate::context::ContextModel::encoded fn encoded (& self) -> Vec < u8 >
 crate::formula mod
 crate::formula::EMBEDDING_ROWS const u32
 crate::formula::Formula struct
@@ -48,7 +57,6 @@ crate::offered::check fn check (entries : & [Provided]) -> Result < () , Unfit >
 crate::offered::entry fn entry (entries : & [Provided] , files : & dyn Files , folder : & Path , name : & str , deadline : Deadline ,) -> Result < String , Unfit >
 crate::offered::lookup fn lookup < 'a > (entries : & 'a [Provided] , name : & str , kind : Purpose) -> Result < & 'a Provided , Unfit >
 crate::onnx mod
-crate::onnx use context :: ContextModel
 crate::onnx::Attribute struct
 crate::onnx::Attribute.name field String
 crate::onnx::Attribute.setting field Setting
@@ -90,14 +98,6 @@ crate::onnx::ValueInfo struct
 crate::onnx::ValueInfo.element field Element
 crate::onnx::ValueInfo.name field String
 crate::onnx::ValueInfo.shape field Vec < Dimension >
-crate::onnx::context::ContextModel struct
-crate::onnx::context::ContextModel.engine field String
-crate::onnx::context::ContextModel.hardware field String
-crate::onnx::context::ContextModel.inputs field Vec < ValueInfo >
-crate::onnx::context::ContextModel.model field String
-crate::onnx::context::ContextModel.name field String
-crate::onnx::context::ContextModel.output field ValueInfo
-crate::onnx::context::ContextModel::encoded fn encoded (& self) -> Vec < u8 >
 crate::package mod
 crate::package::Device enum {Gpu, Cpu}
 crate::package::Package struct

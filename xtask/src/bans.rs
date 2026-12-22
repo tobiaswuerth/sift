@@ -74,7 +74,7 @@ pub const BANS: &[Ban] = &[
             "crates/cli/src/main.rs",
             "crates/convert/src/main.rs",
             "crates/convert/src/worker.rs",
-            "crates/encode/src/worker.rs",
+            "crates/encode/src/ends.rs",
             "crates/start/src/launch.rs",
             "crates/infer/src/main.rs",
         ],

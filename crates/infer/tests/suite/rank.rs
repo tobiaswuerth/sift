@@ -5,8 +5,8 @@ use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel};
 
 use crate::Tested;
-use crate::common::{GOLDEN_NEAR, WIDTH, apart, model, row};
 use crate::golden;
+use crate::rig::{GOLDEN_NEAR, WIDTH, apart, model, row};
 
 fn even(count: u64) -> Result<Vec<Vec<u32>>, Box<dyn Error>> {
     let mut seeded = Seeded::new(8);

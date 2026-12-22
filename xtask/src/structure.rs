@@ -3,8 +3,8 @@ use std::path::Path;
 use crate::bans::{self, Scope};
 use crate::{
     allowed, api, approved, audits, bounds, comments, complexity, configs, docnames, duplicates, encoding, excused,
-    expectations, globals, hatches, hazards, layers, ledger, levels, lookups, manifests, methods, names, paths, shapes,
-    sizes, sources, surfaces, syntax, trials,
+    expectations, folders, globals, hatches, hazards, layers, ledger, levels, lookups, manifests, methods, names,
+    paths, shapes, sizes, sources, surfaces, syntax, trials,
 };
 
 #[must_use]
@@ -44,6 +44,7 @@ pub fn faults(root: &Path) -> Vec<String> {
     faults.extend(shapes::faults(&trees.parsed));
     faults.extend(complexity::faults(&trees.parsed));
     faults.extend(levels::faults(&trees.parsed));
+    faults.extend(folders::faults(&sources));
     faults.extend(hazards::faults(&trees.parsed, allowed::ALLOWED));
     faults.extend(globals::faults(&trees.parsed, allowed::GLOBALS));
     faults.extend(bounds::faults(&trees.parsed, allowed::BOUNDS));

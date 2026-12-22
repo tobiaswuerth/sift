@@ -2,6 +2,7 @@ pub mod layers;
 pub mod approved;
 pub mod files;
 pub mod sources;
+pub mod folders;
 pub mod bans;
 pub mod comments;
 pub mod syntax;

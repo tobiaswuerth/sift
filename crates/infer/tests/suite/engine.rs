@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Deadline;
-use sift_model::onnx::{ContextModel, Dimension, Element, ValueInfo};
+use sift_model::context::ContextModel;
+use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package};
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::failure::Failure;
@@ -12,7 +13,7 @@ use sift_store::files::{Draft, Files, Space};
 use sift_testkit::tiny::{Pooled, TinyModel};
 
 use crate::Tested;
-use crate::common::packed;
+use crate::rig::packed;
 
 const QWEN: TinyModel = TinyModel::Qwen3;
 const LAST: Pooled = Pooled::Last;
@@ -101,7 +102,7 @@ fn change_mode(root: &Path, mode: &str) -> Tested {
     Ok(())
 }
 
-fn folder_of(package: &Package, cache: &crate::common::Packed) -> PathBuf {
+fn folder_of(package: &Package, cache: &crate::rig::Packed) -> PathBuf {
     cache.output.path().join(package.name().to_string())
 }
 

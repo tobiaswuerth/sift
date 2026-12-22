@@ -1,7 +1,8 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use sift_model::onnx::{ContextModel, Dimension, Element, ValueInfo};
+use sift_model::context::ContextModel;
+use sift_model::onnx::{Dimension, Element, ValueInfo};
 use sift_testkit::golden::assert_golden;
 
 use crate::reader::{Content, Tested, fields, inner, messages, text, unsigned};

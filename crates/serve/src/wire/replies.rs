@@ -8,7 +8,7 @@ use sift_engine::reply::{Described, Detail, Documents, Field, Missed, ModelStatu
 use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_sync::WORD_STAGES;
-use sift_sync::meaning::MEANING_STAGES;
+use sift_sync::encode::MEANING_STAGES;
 use sift_sync::report::{Dropped, Loss, Skipped};
 
 use crate::wire::bodies::{

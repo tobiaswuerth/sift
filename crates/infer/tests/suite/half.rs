@@ -5,8 +5,8 @@ use sift_model::package::Device as PackageDevice;
 use sift_testkit::tiny::{Pooled, TinyModel, write};
 
 use crate::Tested;
-use crate::common::packed;
 use crate::reader::{Content, inner, messages, numbered, text, unsigned};
+use crate::rig::packed;
 use crate::weights::{self, read_half};
 
 const QWEN: TinyModel = TinyModel::Qwen3;

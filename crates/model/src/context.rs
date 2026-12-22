@@ -1,9 +1,8 @@
-use crate::protobuf::Emitter;
-
-use super::{
+use crate::onnx::{
     Attribute, GRAPH_INPUT, GRAPH_NAME, GRAPH_NODE, GRAPH_OUTPUT, MODEL_GRAPH, MODEL_IR_VERSION, MODEL_OPSET_IMPORT,
     NODE_ATTRIBUTE, NODE_INPUT, NODE_NAME, NODE_OPERATOR, NODE_OUTPUT, OPSET_DOMAIN, OPSET_VERSION, Setting, ValueInfo,
 };
+use crate::protobuf::Emitter;
 
 const CONTEXT_IR_VERSION: u64 = 10;
 const CONTEXT_OPSET_VERSION: u64 = 17;

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::json;
 
-use crate::common::{Tested, at, hits, json, quiet, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, hits, json, quiet, refused, sandbox, sift, text};
 
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;

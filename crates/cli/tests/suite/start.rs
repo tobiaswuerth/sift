@@ -10,7 +10,7 @@ use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::homes::HOME_VARIABLE;
 
-use crate::common::{Tested, at, binary, command, json, quiet, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, binary, command, json, quiet, refused, sandbox, sift, text};
 
 const VERBATIM: &str = r"\\?\";
 const PART: &str = "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh";

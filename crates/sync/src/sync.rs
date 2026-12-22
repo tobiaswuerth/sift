@@ -11,8 +11,9 @@ use sift_sched::chain::Chain;
 use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 
-use crate::meaning::{Pass, encode, held, release};
+use crate::encode::encode;
 use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
+use crate::pass::{Pass, held, release};
 use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
 use crate::publish::{Changes, Issued, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report};

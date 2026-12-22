@@ -6,8 +6,8 @@ use sift_core::num::wide;
 use sift_index::segment::built;
 use sift_sched::chain::Emit;
 
-use crate::meaning;
 use crate::merge::{Fold, TIER_BITS, folded};
+use crate::pass;
 use crate::plan::{SWELL_FROM, SWELL_MORE_FROM};
 use crate::run::{Pending, Run, send};
 use crate::work::{Ready, Word, Work};
@@ -58,7 +58,7 @@ pub(crate) fn index(run: &Run, batch: Vec<Ready>) {
         Ok(segment) => {
             run.counts.passages.fetch_add(u64::from(segment.rows), Ordering::Relaxed);
             if let Some(pass) = run.encoding.as_ref().filter(|_| segment.rows > 0) {
-                meaning::hold(pass, segment.id);
+                pass::hold(pass, segment.id);
             }
             let mut done = locked(&run.done);
             run.claims.seal(segment.id, &contents);
@@ -73,9 +73,8 @@ pub(crate) fn index(run: &Run, batch: Vec<Ready>) {
 }
 
 pub(crate) fn finish_fold(run: &Run, fold: &Fold) {
-    let busy = |id: u64| {
-        locked(&run.fixed).contains(&id) || run.encoding.as_ref().is_some_and(|pass| meaning::holding(pass, id))
-    };
+    let busy =
+        |id: u64| locked(&run.fixed).contains(&id) || run.encoding.as_ref().is_some_and(|pass| pass::holding(pass, id));
     match folded(&run.collection, fold, &busy) {
         Ok(true) => {}
         Ok(false) => locked(&run.fixed).extend(fold.segments()),

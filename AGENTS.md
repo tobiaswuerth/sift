@@ -60,7 +60,8 @@ Each fault names its fix. In short:
   verb; a function that repeats another but for its names; logic written twice.
 - **Architecture:** a crate using a later one; a crate root holding more than `mod` and `use` lines (a program's
   also `fn main` and its allocator); a module using one declared after it (the `mod` lines of a root or module
-  folder run from the lowest module up); an undeclared module file; I/O in `core`; `std::env` outside the command
+  folder run from the lowest module up); an undeclared module file; a module root inside its folder (it lies
+  beside it, named like it) or a folder that holds one module; I/O in `core`; `std::env` outside the command
   line; a contained library outside its owning module; a dependency `xtask/src/approved.rs` does not list for that
   crate; tests that use a higher layer than the test kit; a crate manifest with any key beyond its name, inherited
   package fields, shared dependencies, features, targets under `src/` and the workspace's lints; a build script, or

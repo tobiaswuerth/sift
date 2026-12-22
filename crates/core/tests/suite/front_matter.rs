@@ -1,4 +1,5 @@
-use sift_core::fields::{MARK, Unreadable, date_like, front, front_matter, keep, number_like, prefix, term, value};
+use sift_core::fields::{MARK, date_like, keep, number_like, prefix, term, value};
+use sift_core::front_matter::{Unreadable, front, read};
 
 fn pairs(list: &[(&str, &str)]) -> Vec<sift_core::fields::FieldValue> {
     let named = |(key, held): &(&str, &str)| sift_core::fields::FieldValue {
@@ -69,7 +70,7 @@ fn quotes_that_are_part_of_a_yaml_value_stay_in_it() {
 fn an_unclosed_quote_makes_the_front_matter_unreadable() {
     for text in ["---\nc: \"open\n---\n", "---\ne: \"mixed'\n---\n"] {
         assert_eq!(front(text), Vec::new(), "{text:?}");
-        assert!(matches!(front_matter(text), Err(Unreadable::Syntax(_))), "{text:?}");
+        assert!(matches!(read(text), Err(Unreadable::Syntax(_))), "{text:?}");
     }
 }
 
@@ -77,7 +78,7 @@ fn an_unclosed_quote_makes_the_front_matter_unreadable() {
 fn a_stray_dash_or_plain_words_after_a_mapping_make_the_front_matter_unreadable() {
     for text in ["---\ntitle: x\n- stray\n---\n", "---\ntitle: x\njust words\n---\n"] {
         assert_eq!(front(text), Vec::new(), "{text:?}");
-        assert!(matches!(front_matter(text), Err(Unreadable::Syntax(_))), "{text:?}");
+        assert!(matches!(read(text), Err(Unreadable::Syntax(_))), "{text:?}");
     }
 }
 
@@ -170,14 +171,14 @@ fn an_alias_bomb_is_refused_within_the_budget() {
         "---\n"
     );
     assert_eq!(front(text), Vec::new());
-    assert_eq!(front_matter(text), Err(Unreadable::Anchors));
+    assert_eq!(read(text), Err(Unreadable::Anchors));
 }
 
 #[test]
 fn a_self_referencing_anchor_is_refused() {
     let text = "---\na: &x {b: *x}\n---\n";
     assert_eq!(front(text), Vec::new());
-    assert_eq!(front_matter(text), Err(Unreadable::Anchors));
+    assert_eq!(read(text), Err(Unreadable::Anchors));
 }
 
 #[test]
@@ -185,7 +186,7 @@ fn tabs_inside_scalars_are_kept_but_a_tab_that_indents_a_key_is_unreadable() {
     assert_eq!(front("---\ntitle: a\tb\n---\n"), pairs(&[("title", "a\tb")]));
     let bad = "---\na: 1\n\tb: 2\n---\n";
     assert_eq!(front(bad), Vec::new());
-    assert!(matches!(front_matter(bad), Err(Unreadable::Syntax(_))));
+    assert!(matches!(read(bad), Err(Unreadable::Syntax(_))));
 }
 
 #[test]

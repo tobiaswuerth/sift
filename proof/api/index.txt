@@ -55,6 +55,14 @@ crate::columns::Summary struct < 'a >
 crate::columns::Summary.distinct field u64
 crate::columns::Summary.kind field ColumnKind
 crate::columns::Summary.listed field & 'a [Tallied]
+crate::contents mod
+crate::contents::Content struct
+crate::contents::Content.fields field Range < u64 >
+crate::contents::Content.frame field u32
+crate::contents::Content.hash field ContentHash
+crate::contents::Content.lines field u32
+crate::contents::Content.marks field Range < u64 >
+crate::contents::Content.offset field u32
 crate::frames mod
 crate::frames::FRAME_TARGET const usize
 crate::frames::MOST_FRAME const u64
@@ -210,13 +218,6 @@ crate::text::TextWriter::copy fn copy (& mut self , raw : & Raw) -> Result < () 
 crate::text::TextWriter::count const fn count (& self) -> u32
 crate::text::TextWriter::indexed fn indexed (mut self) -> Result < Ordered , Failure >
 crate::texts mod
-crate::texts::Content struct
-crate::texts::Content.fields field Range < u64 >
-crate::texts::Content.frame field u32
-crate::texts::Content.hash field ContentHash
-crate::texts::Content.lines field u32
-crate::texts::Content.marks field Range < u64 >
-crate::texts::Content.offset field u32
 crate::texts::Frame struct
 crate::texts::Frame.bytes field Range < u64 >
 crate::texts::Frame.checksum field u64

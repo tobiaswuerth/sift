@@ -4,15 +4,14 @@ use std::time::Duration;
 use sift_core::num::at;
 use sift_proto::message::{Message, Ticket};
 
-use crate::WorkerFault;
+use crate::ends::Ends;
+use crate::fault::WorkerFault;
 use crate::link::{Limit, Receipt};
 use crate::role::Urgency;
 
-use super::{Ends, refused};
-
 const UNVECTORED: &str = "the model worker answered something else than vectors";
 
-pub(super) fn decoded(answer: &Message, count: usize) -> Result<Vec<Vec<f32>>, WorkerFault> {
+pub(crate) fn decoded(answer: &Message, count: usize) -> Result<Vec<Vec<f32>>, WorkerFault> {
     if let Message::Failed { reason, .. } = answer {
         return Err(WorkerFault::Refused(reason.clone()));
     }
@@ -23,7 +22,7 @@ pub(super) fn decoded(answer: &Message, count: usize) -> Result<Vec<Vec<f32>>, W
     whole.then(|| values.chunks(at(*width)).map(<[f32]>::to_vec).collect()).ok_or_else(|| refused(UNVECTORED))
 }
 
-pub(super) fn numbered(calls: &AtomicU64, urgency: Urgency) -> Ticket {
+pub(crate) fn numbered(calls: &AtomicU64, urgency: Urgency) -> Ticket {
     let budget_ms = match urgency {
         Urgency::Bulk => 0,
         Urgency::Within(limit) => u32::try_from(limit.as_millis()).unwrap_or(u32::MAX),
@@ -44,13 +43,13 @@ fn end_worker(ends: &Ends) {
     }
 }
 
-pub(super) fn send_request(ends: &Ends, id: u64, message: Message) -> Result<Receipt, WorkerFault> {
+pub(crate) fn send_request(ends: &Ends, id: u64, message: Message) -> Result<Receipt, WorkerFault> {
     let receipt = ends.link.ask(id, message);
     end_worker(ends);
     receipt
 }
 
-pub(super) fn receive_answer(
+pub(crate) fn receive_answer(
     ends: &Ends,
     receipt: Receipt,
     patience: Duration,
@@ -59,4 +58,8 @@ pub(super) fn receive_answer(
     let answer = receipt.answer(limit(patience, urgency));
     end_worker(ends);
     answer
+}
+
+pub(crate) fn refused(reason: impl std::fmt::Display) -> WorkerFault {
+    WorkerFault::Refused(reason.to_string())
 }

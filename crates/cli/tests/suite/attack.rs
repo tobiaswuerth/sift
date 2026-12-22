@@ -6,7 +6,7 @@ use std::process::{Child, Stdio};
 use serde_json::{Value, json};
 use sift_testkit::clock::until;
 
-use crate::common::{Tested, at, command, json, refused, sandbox, sift, text, waited};
+use crate::rig::{Tested, at, command, json, refused, sandbox, sift, text, waited};
 
 const PATIENCE_POLLS: u32 = 8_000;
 
