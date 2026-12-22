@@ -134,7 +134,7 @@ impl Responder<'_> {
             | Message::Scores { .. }
             | Message::Failed { .. }
             | Message::Convert { .. }
-            | Message::Blocks { .. } => Some(refusal("this worker only encodes")),
+            | Message::Readouts { .. } => Some(refusal("this worker only encodes")),
         }
     }
 

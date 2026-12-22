@@ -1,9 +1,10 @@
 crate use crate :: converters :: { CONVERT_DEADLINE , CONVERT_IDLE , Converters , MEMORY_CAP , Opener }
 crate use crate :: fault :: { ConvertFault , FILE_CHANGED }
 crate use crate :: layout :: converted
+crate use crate :: pdf :: PdfLibrary
 crate use crate :: role :: { Converter , ConverterKind }
 crate use crate :: worker :: { ANSWER_QUEUE , Process }
-crate use crate :: { kind :: kind , serve :: serve }
+crate use crate :: { kind :: kind , serve :: serve , serve :: serve_with }
 crate::converters::CONVERT_DEADLINE const Duration
 crate::converters::CONVERT_IDLE const Duration
 crate::converters::Converters struct
@@ -17,15 +18,20 @@ crate::fault::ConvertFault::ends_worker const fn ends_worker (& self) -> bool
 crate::fault::FILE_CHANGED const & str
 crate::kind::kind fn kind (name : & str) -> Option < ConverterKind >
 crate::layout::converted fn converted (blocks : & [Piece]) -> Converted
+crate::pdf::PdfLibrary struct
+crate::pdf::PdfLibrary::at const fn at (path : Option < PathBuf >) -> Self
+crate::pdf::PdfLibrary::beside fn beside (program : io :: Result < PathBuf > , named : Option < OsString >) -> Self
 crate::role::Converter trait : Send + Sync
 crate::role::Converter::broken fn broken (& self) -> Option < ConvertFault >
-crate::role::Converter::convert fn convert (& self , name : & str , bytes : Vec < u8 >) -> Result < Vec < Piece > , ConvertFault >
-crate::role::Converter::convert_file fn convert_file (& self , name : & str , file : & Path , size : u64) -> Result < Vec < Piece > , ConvertFault >
+crate::role::Converter::convert fn convert (& self , name : & str , bytes : Vec < u8 >) -> Result < Vec < Readout > , ConvertFault >
+crate::role::Converter::convert_file fn convert_file (& self , name : & str , file : & Path , size : u64) -> Result < Vec < Readout > , ConvertFault >
 crate::role::Converter::kind fn kind (& self , name : & str) -> Option < ConverterKind >
 crate::role::ConverterKind struct
 crate::role::ConverterKind.name field String
+crate::role::ConverterKind.nests field bool
 crate::role::ConverterKind.version field u64
 crate::serve::serve fn serve (from : & mut dyn Read , to : & mut dyn Write) -> io :: Result < () >
+crate::serve::serve_with fn serve_with (from : & mut dyn Read , to : & mut dyn Write , pdf : & mut PdfLibrary) -> io :: Result < () >
 crate::worker::ANSWER_QUEUE const usize
 crate::worker::Process struct
 crate::worker::Process::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration ,) -> Result < Self , ConvertFault >

@@ -7,6 +7,7 @@ use sift_convert::{CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Convert
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::message::{Message, Sent};
+use sift_proto::readout::Readout;
 use sift_proto::stream::receive;
 use sift_testkit::clock::Still;
 
@@ -25,11 +26,11 @@ impl Converter for Echo {
         None
     }
 
-    fn convert(&self, _name: &str, bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
+    fn convert(&self, _name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
         if self.ends {
             return Err(ConvertFault::Ended("ended".to_owned()));
         }
-        Ok(vec![paragraph(&String::from_utf8_lossy(&bytes))])
+        Ok(Readout::whole(vec![paragraph(&String::from_utf8_lossy(&bytes))]))
     }
 }
 
@@ -48,7 +49,7 @@ fn a_file_is_named_to_the_worker_by_its_path_and_size() -> Tested {
             if name != "deck.pptx" || sent != expected {
                 return Err(unmatched(&sent).into());
             }
-            answer(to, &Message::Blocks { id: call.id, blocks: vec![paragraph("by path")] })?;
+            answer(to, &Message::Readouts { id: call.id, readouts: Readout::whole(vec![paragraph("by path")]) })?;
             drain(from)
         },
         PATIENCE,
@@ -56,7 +57,7 @@ fn a_file_is_named_to_the_worker_by_its_path_and_size() -> Tested {
     let blocks = worker
         .convert_file("deck.pptx", Path::new("somewhere/deck.pptx"), 70 << 20)
         .map_err(|fault| fault.to_string())?;
-    assert_eq!(blocks, [paragraph("by path")]);
+    assert_eq!(blocks, Readout::whole(vec![paragraph("by path")]));
     drop(worker);
     finished(running)
 }
@@ -67,7 +68,10 @@ fn the_default_way_of_converting_a_file_reads_it_and_converts_the_bytes() -> Tes
     let path = folder.path().join("note.log");
     fs::write(&path, b"one two")?;
     let echo = Echo { ends: false };
-    assert_eq!(echo.convert_file("note.log", &path, 7).map_err(|fault| fault.to_string())?, [paragraph("one two")]);
+    assert_eq!(
+        echo.convert_file("note.log", &path, 7).map_err(|fault| fault.to_string())?,
+        Readout::whole(vec![paragraph("one two")])
+    );
     for told in [6, 8] {
         let refusal = echo.convert_file("note.log", &path, told).err().map(|fault| fault.to_string());
         assert_eq!(refusal, Some("changed while it was read: sync again".to_owned()), "told {told}");
@@ -93,10 +97,10 @@ fn a_file_named_to_the_converters_is_passed_on_and_a_worker_it_ends_is_started_a
     assert_eq!(first, Some("ended".to_owned()));
     assert_eq!(starts.load(Ordering::SeqCst), 1);
     let second = converters.convert_file("note.log", &path, 7).map_err(|fault| fault.to_string())?;
-    assert_eq!(second, [paragraph("one two")]);
+    assert_eq!(second, Readout::whole(vec![paragraph("one two")]));
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     let third = converters.convert_file("note.log", &path, 7).map_err(|fault| fault.to_string())?;
-    assert_eq!(third, [paragraph("one two")]);
+    assert_eq!(third, Readout::whole(vec![paragraph("one two")]));
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     Ok(())
 }

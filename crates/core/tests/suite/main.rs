@@ -1,5 +1,6 @@
 mod filter_parse;
 mod filter_passes;
+mod formats;
 mod front_matter;
 mod hash;
 mod held;

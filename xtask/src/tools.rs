@@ -79,6 +79,27 @@ pub const RUNTIME: Library =
 pub const RUNTIME_LINUX: Library =
     Library { variable: "ORT_DYLIB_PATH_LINUX", hashes: &[LINUX_RUNTIME], install: RUNTIME_INSTALL };
 
+const PDF_INSTALL: &str = "download PDFium chromium/8179 of github.com/bblanchon/pdfium-binaries/releases, the archives \
+pdfium-win-x64.tgz and pdfium-linux-x64.tgz, unpack both outside the repository, set PDFIUM_DYLIB_PATH to the library \
+of this system (bin/pdfium.dll or lib/libpdfium.so) and, on Windows, PDFIUM_DYLIB_PATH_LINUX to the Linux library as \
+WSL sees it on a Windows drive (/mnt/d/...)";
+const WINDOWS_PDF: &str = "ccabdc935b1465f11f3cda9c0e27ebb65708353b464ee7718ee1592111463c20";
+const LINUX_PDF: &str = "61c66f2e319f2f9da12fab48ad58a6ec0f19edb86041e96947ba21ad86e402ac";
+
+pub const PDF: Library =
+    Library { variable: "PDFIUM_DYLIB_PATH", hashes: &[WINDOWS_PDF, LINUX_PDF], install: PDF_INSTALL };
+pub const PDF_LINUX: Library =
+    Library { variable: "PDFIUM_DYLIB_PATH_LINUX", hashes: &[LINUX_PDF], install: PDF_INSTALL };
+
+pub struct Paired {
+    pub here: Library,
+    pub linux: Library,
+}
+
+pub const RUNTIME_PAIR: Paired = Paired { here: RUNTIME, linux: RUNTIME_LINUX };
+pub const PDF_PAIR: Paired = Paired { here: PDF, linux: PDF_LINUX };
+pub const LIBRARIES: &[Paired] = &[RUNTIME_PAIR, PDF_PAIR];
+
 #[must_use]
 pub fn fingerprint(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
@@ -111,20 +132,20 @@ fn unmounted(linux: &str) -> Option<PathBuf> {
 }
 
 #[must_use]
-pub fn runtime_faults(host: &str, here: Option<&Path>, linux: Option<&str>) -> Vec<String> {
-    let mut found = library_faults(&RUNTIME, here);
+pub fn paired_faults(paired: &Paired, host: &str, here: Option<&Path>, linux: Option<&str>) -> Vec<String> {
+    let mut found = library_faults(&paired.here, here);
     if host == "linux" {
         return found;
     }
     let Some(seen) = linux else {
-        found.extend(library_faults(&RUNTIME_LINUX, None));
+        found.extend(library_faults(&paired.linux, None));
         return found;
     };
     match unmounted(seen) {
-        Some(windows) => found.extend(library_faults(&RUNTIME_LINUX, Some(&windows))),
+        Some(windows) => found.extend(library_faults(&paired.linux, Some(&windows))),
         None => found.push(format!(
             "{} names {seen}, which WSL does not see on a Windows drive (/mnt/d/...): {}",
-            RUNTIME_LINUX.variable, RUNTIME_LINUX.install
+            paired.linux.variable, paired.linux.install
         )),
     }
     found

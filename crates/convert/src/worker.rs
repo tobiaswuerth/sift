@@ -12,8 +12,8 @@ use crate::kind;
 use crate::role::{Converter, ConverterKind};
 use sift_core::held::locked;
 use sift_core::text::told;
-use sift_proto::block::Piece;
 use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
 use sift_sched::pool::{Spawn, Task, spawned};
 
@@ -98,7 +98,7 @@ impl Process {
         Ok(Self { session: Mutex::new(session), child: Mutex::new(child), patience, calls: AtomicU64::new(1) })
     }
 
-    fn asked(&self, name: &str, sent: Sent) -> Result<Vec<Piece>, ConvertFault> {
+    fn asked(&self, name: &str, sent: Sent) -> Result<Vec<Readout>, ConvertFault> {
         let mut session = locked(&self.session);
         if let Some(reason) = &session.broken {
             return Err(ConvertFault::Ended(reason.clone()));
@@ -125,11 +125,11 @@ impl Converter for Process {
         locked(&self.session).broken.clone().map(ConvertFault::Ended)
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
+    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
         self.asked(name, Sent::Bytes(bytes))
     }
 
-    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Piece>, ConvertFault> {
+    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Readout>, ConvertFault> {
         self.asked(name, Sent::Path { path: file.to_string_lossy().into_owned(), size })
     }
 }
@@ -144,12 +144,12 @@ fn settled(
     session: &mut Conversation,
     id: u64,
     reply: Result<Intake, RecvTimeoutError>,
-) -> Result<Vec<Piece>, ConvertFault> {
+) -> Result<Vec<Readout>, ConvertFault> {
     match reply {
-        Ok(Intake::Message(Message::Blocks { id: got, blocks })) if got == id => Ok(blocks),
+        Ok(Intake::Message(Message::Readouts { id: got, readouts })) if got == id => Ok(readouts),
         Ok(Intake::Message(Message::Failed { id: got, reason })) if got == id => Err(ConvertFault::Refused(reason)),
         Ok(Intake::Message(Message::Failed { id: 0, reason }) | Intake::Closed(reason)) => Err(failed(session, reason)),
-        Ok(Intake::Message(Message::Blocks { .. } | Message::Failed { .. })) => {
+        Ok(Intake::Message(Message::Readouts { .. } | Message::Failed { .. })) => {
             Err(failed(session, CONVERT_UNASKED.to_owned()))
         }
         Ok(Intake::Message(_)) => Err(failed(session, CONVERT_ODD.to_owned())),

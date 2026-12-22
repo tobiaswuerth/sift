@@ -11,7 +11,7 @@ use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;
 
 use crate::convert::{Format, drafted, format};
-use crate::converting::{convert_file, convert_text};
+use crate::converting::{Lodging, RECORD, TAKEN, convert_file, convert_text, escaped, lodging};
 use crate::encode;
 use crate::records::record;
 use crate::run::{Run, Sighting, Sort, done_work, note_fields, resend, send, skip, unchanged_documents};
@@ -24,8 +24,6 @@ const HASH_STEP: u64 = 16 << 20;
 const TOO_LARGE_TEXT: &str = "is larger than 64 MiB: split the file";
 const RECORDS_READ: u64 = 4 << 20;
 const MOST_NESTED: usize = 256;
-const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
-const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
 const NOT_READ: &str = "is not a format sift reads: convert it to Markdown, text or JSON Lines";
 pub(crate) const INDEX: usize = 4;
 pub(crate) const MERGE: usize = 5;
@@ -71,6 +69,11 @@ fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
 
 const fn is_records(target: &FetchKind) -> bool {
     matches!(target, FetchKind::Native(Format::Records))
+}
+
+fn sort_of(target: &FetchKind) -> Sort {
+    let many = is_records(target) || target.kind().is_some_and(|kind| kind.nests);
+    if many { Sort::Record } else { Sort::File }
 }
 
 fn target_of(run: &Run, name: &str) -> Option<FetchKind> {
@@ -149,8 +152,7 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
         let held = known.as_ref().filter(|entry| entry.state.stamp() == Some(stamp));
         let fresh = held.is_some_and(|entry| fresh(run, &target, entry));
         if !run.rederiving && fresh {
-            let role = if is_records(&target) { Sort::Record } else { Sort::File };
-            let documents = held.map_or(0, |entry| unchanged_documents(run, &path, role, entry));
+            let documents = held.map_or(0, |entry| unchanged_documents(run, &path, sort_of(&target), entry));
             run.counts.unchanged.fetch_add(documents, Ordering::Relaxed);
             run.keep_under(&format!("{path}#"));
         } else {
@@ -176,7 +178,7 @@ fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     }
     let content = ContentHash::of(&bytes);
     let kind = fetch.target.kind().cloned();
-    if run.claim(&content, kind.as_ref()) {
+    if kind.as_ref().is_some_and(|kind| kind.nests) || run.claim(&content, kind.as_ref()) {
         let weight = wide(bytes.len());
         send(run, emit, Word::Text { fetch, content, bytes }, weight);
     } else {
@@ -193,7 +195,7 @@ fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
         Ok(None) => return refuse(run, fetch, FILE_CHANGED),
         Err(failure) => return run.fail(fetch.path, failure.to_string()),
     };
-    if run.claim(&content, fetch.target.kind()) {
+    if fetch.target.kind().is_some_and(|kind| kind.nests) || run.claim(&content, fetch.target.kind()) {
         send(run, emit, Word::File { fetch, content, file }, 1);
     } else {
         run.note(held(fetch.path, fetch.stamp, content));
@@ -262,10 +264,6 @@ fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     send(run, emit, Word::Records { path: fetch.path, line: fetch.line, bytes }, weight);
 }
 
-fn escaped(id: &str) -> String {
-    id.replace('%', "%25").replace(':', "%3A").replace('#', "%23")
-}
-
 fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
     if line.iter().all(u8::is_ascii_whitespace) {
         return None;
@@ -279,29 +277,21 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
     };
     let content = ContentHash::of(line);
     let entry = held(format!("{path}#{}", escaped(&record.id)), RECORD, content);
-    let hash = ContentHash::of(entry.path.as_bytes()).short();
-    let known = match run.see(&entry.path, Sort::Record) {
-        Sighting::Found(entry) => Some(entry),
-        Sighting::Missing => None,
-        Sighting::Again => {
-            let held = locked(&run.records);
-            let reason = match held.get(&hash) {
-                Some(source) if source == path => format!(
-                    "line {number}: another record of this file has the id `{}` too: give each record its own id",
-                    record.id
-                ),
-                Some(_) | None => format!("line {number}: {TAKEN}"),
-            };
-            drop(held);
+    let known = match lodging(run, path, &entry.path) {
+        Lodging::Free(known) => known,
+        Lodging::Twice => {
+            let reason = format!(
+                "line {number}: another record of this file has the id `{}` too: give each record its own id",
+                record.id
+            );
             run.fail(path.to_owned(), reason);
             return None;
         }
+        Lodging::Taken => {
+            run.fail(path.to_owned(), format!("line {number}: {TAKEN}"));
+            return None;
+        }
     };
-    if known.as_ref().is_some_and(|known| known.state.stamp() != Some(RECORD)) {
-        run.fail(path.to_owned(), format!("line {number}: {TAKEN}"));
-        return None;
-    }
-    locked(&run.records).insert(hash, path.to_owned());
     note_fields(run, path, number, record.dropped, record.first_dropped.as_deref());
     if !run.rederiving && known.is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);

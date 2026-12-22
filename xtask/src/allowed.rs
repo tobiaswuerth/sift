@@ -17,9 +17,16 @@ pub const ALLOWED: &[Allowed] = &[
         reason: "a scope joins its threads in any case, and each job carries a deadline of its own",
     },
     Allowed {
-        place: "crates/convert/src/office/archive.rs Archive::open",
+        place: "crates/convert/src/archive.rs Archive::open",
         kind: "ok",
-        reason: "an entry whose name is no UTF-8 text is no part of an office file: no relationship can name it",
+        reason: "an entry whose name is no UTF-8 text is no part of an office file: no relationship can name it; \
+                 a zip's reader leaves it out until names in older code pages are read",
+    },
+    Allowed {
+        place: "crates/convert/src/pdf.rs PdfLibrary::read",
+        kind: "Err(_)",
+        reason: "a page that cannot be loaded or read is counted among the pages without text, which the document's \
+                 field reports: one bad page does not fail the file",
     },
     Allowed {
         place: "crates/engine/src/door.rs found",

@@ -12,10 +12,9 @@ crate::claims::Claims::release fn release (& self , segments : & [u64]) -> HashS
 crate::claims::Claims::seal fn seal (& self , segment : u64 , contents : & [ContentHash])
 crate::claims::Claims::take fn take (& self , content : & ContentHash , stored : impl FnOnce () -> Result < bool , Failure >) -> Result < bool , Failure >
 crate::convert mod
-crate::convert::Format enum {Plain, Markdown, Records}
+crate::convert use sift_core :: formats :: { Format , format }
 crate::convert::drafted fn drafted (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy) -> Derived
 crate::convert::drafted_as fn drafted_as (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy , convert : Option < Conversion > ,) -> Derived
-crate::convert::format fn format (name : & str) -> Option < Format >
 crate::encode mod
 crate::encode::Budget struct
 crate::encode::Budget.area field u64

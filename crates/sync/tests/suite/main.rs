@@ -17,6 +17,8 @@ mod meaning;
 mod memory;
 mod merge_crash;
 mod merges;
+mod nested;
+mod nested_changes;
 mod promised;
 mod publishing;
 mod race;

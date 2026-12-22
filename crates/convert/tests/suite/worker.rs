@@ -7,6 +7,7 @@ use sift_core::text::Kind;
 use sift_core::wire::Writer;
 use sift_proto::block::{MOST_BLOCKS, Piece};
 use sift_proto::message::{Message, Ticket};
+use sift_proto::readout::Readout;
 use sift_proto::stream::receive;
 use sift_sched::pool::Task;
 use sift_testkit::latch::Latch;
@@ -32,14 +33,22 @@ fn a_convert_call_answers_with_blocks_and_dropping_closes_the_program() -> Teste
             let call = asked(from)?;
             let blocks =
                 vec![Piece { kind: Kind::Paragraph, text: "first\nsecond".to_owned(), place: None, marked: false }];
-            answer(to, &Message::Blocks { id: call.id, blocks })?;
+            answer(to, &Message::Readouts { id: call.id, readouts: Readout::whole(blocks) })?;
             drain(from)
         },
         PATIENCE,
     )?;
     let blocks = worker.convert("note.log", b"first\nsecond".to_vec()).map_err(|fault| fault.to_string())?;
-    assert_eq!(blocks, [Piece { kind: Kind::Paragraph, text: "first\nsecond".to_owned(), place: None, marked: false }]);
-    assert_eq!(worker.kind("note.log"), Some(ConverterKind { name: "plain".to_owned(), version: 1 }));
+    assert_eq!(
+        blocks,
+        Readout::whole(vec![Piece {
+            kind: Kind::Paragraph,
+            text: "first\nsecond".to_owned(),
+            place: None,
+            marked: false
+        }])
+    );
+    assert_eq!(worker.kind("note.log"), Some(ConverterKind { name: "plain".to_owned(), version: 1, nests: false }));
     assert_eq!(worker.broken(), None);
     drop(worker);
     finished(running)
@@ -52,7 +61,7 @@ fn a_refused_file_keeps_the_worker_for_the_next_file() -> Tested {
             let first = asked(from)?;
             answer(to, &Message::Failed { id: first.id, reason: "damaged file".to_owned() })?;
             let second = asked(from)?;
-            answer(to, &Message::Blocks { id: second.id, blocks: Vec::new() })?;
+            answer(to, &Message::Readouts { id: second.id, readouts: Vec::new() })?;
             drain(from)
         },
         PATIENCE,
@@ -92,7 +101,7 @@ fn a_hanging_worker_is_ended_after_the_deadline_and_a_late_answer_is_ignored() -
         move |from, to| {
             let call = asked(from)?;
             held.closed_after(PATIENCE);
-            drop(crate::answer(to, &Message::Blocks { id: call.id, blocks: Vec::new() }));
+            drop(crate::answer(to, &Message::Readouts { id: call.id, readouts: Readout::whole(Vec::new()) }));
             drain(from)
         },
         Duration::from_millis(80),
@@ -172,7 +181,7 @@ fn an_answer_of_another_kind_or_without_a_call_breaks_the_worker() -> Tested {
     let (unasked_worker, unasked_running) = server(
         |from, to| {
             let _call = asked(from)?;
-            answer(to, &Message::Blocks { id: 999, blocks: Vec::new() })?;
+            answer(to, &Message::Readouts { id: 999, readouts: Readout::whole(Vec::new()) })?;
             drain(from)
         },
         PATIENCE,
@@ -251,7 +260,12 @@ fn the_real_program_converts_a_log_file_through_the_standard_streams() -> Tested
         worker.convert("real.log", b"alpha beta\nsecond line\n".to_vec()).map_err(|fault| fault.to_string())?;
     assert_eq!(
         blocks,
-        [Piece { kind: Kind::Paragraph, text: "alpha beta\nsecond line".to_owned(), place: None, marked: false }]
+        Readout::whole(vec![Piece {
+            kind: Kind::Paragraph,
+            text: "alpha beta\nsecond line".to_owned(),
+            place: None,
+            marked: false
+        }])
     );
     drop(worker);
     Ok(())

@@ -7,7 +7,7 @@ search by exact words and by meaning, and a command line, an HTTP and an MCP doo
 ## Layout
 
 Crates are layers, each using only those before it: `core` (no I/O), `store`, `index`, `sched`, `proto` (worker
-messages), `start` (process start, memory cap), `convert` (the convert worker: file bytes in, blocks out), `model` (model folder, tokenizer), `infer` (the session runtime, the packer, the `sift-model` program,
+messages), `start` (process start, memory cap), `convert` (the convert worker: a file in, its documents out; the only user of the libraries for zip, mail and PDF), `model` (model folder, tokenizer), `infer` (the session runtime, the packer, the `sift-model` program,
 the only user of `ort`), `encode` (the engine's side of a worker), `sync`, `search`, `engine` (home, collections,
 background syncs, model slots, remote engines), `serve` (the doors: HTTP, MCP, their JSON, the client), `cli`.
 `testkit` holds the fakes and the reference scorer that tests share. A model runs through ONNX Runtime 1.32.0
@@ -20,8 +20,9 @@ form. `sift-model pack` builds a package from a published model, and `sift-model
 `cargo xtask gate [STEP ...]` runs every check, or the steps named, and fails if one fails: `format`, `sealed`,
 `tools`, `lint`, `structure`, `dependencies`, `vet`, `unused`, `secrets`, `history`, `private`, `tests`, `linux`,
 `mutants`, `attack`, `package`, `packaged`. It needs the toolchain of `rust-toolchain.toml`, the tools pinned in
-`xtask/src/tools.rs`, and ONNX Runtime 1.32.0 named by `ORT_DYLIB_PATH` (on Windows also `ORT_DYLIB_PATH_LINUX`,
-the Linux library as WSL sees it); the `tools` step says where to get it. `linux` repeats lint and tests on Linux (WSL from a Windows host). `private` refuses a file
+`xtask/src/tools.rs`, and two libraries: ONNX Runtime 1.32.0 named by `ORT_DYLIB_PATH` and PDFium 8179 named by
+`PDFIUM_DYLIB_PATH` (on Windows also `ORT_DYLIB_PATH_LINUX` and `PDFIUM_DYLIB_PATH_LINUX`, the Linux libraries as WSL
+sees them); the `tools` step says where to get them. `linux` repeats lint and tests on Linux (WSL from a Windows host). `private` refuses a file
 that holds a word of `.git/info/private`, kept outside the repository. `vet` requires a recorded audit of every
 dependency version (`supply-chain/`). `cargo xtask bar` runs the cheap steps, the ratchet (the packages of
 `RATCHET` in `xtask/src/ratchet.rs`, held to structure, lint and full coverage; a clean package joins and never
@@ -230,4 +231,8 @@ By the owner unless marked otherwise.
 - 2026-12-22: an entry of the gate's allowlists carries the hash of its code and lapses when the code changes
   (#386); a timed run does not start beside another run of the repository (#387). A release-time check of
   throughput is not built for now (#388).
+- 2026-12-22, proposed by the reviewer: a file that holds others is one document for itself and one for each file
+  inside that sift reads, addressed `path#name`; holders nest to a depth of three; a file inside that cannot be
+  read is reported alone. A message's field `date` holds the day until a filter compares a date with a time (#406).
+  The convert worker loads PDFium from beside its own program, or from the path its first argument names.
 - Not checked at the moment: macOS; will be added later to GitHub CI.

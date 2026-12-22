@@ -69,7 +69,7 @@ pub const BANS: &[Ban] = &[
     Ban {
         pattern: "std::env",
         within: "crates/",
-        owners: &["crates/cli/src/", "crates/infer/src/main.rs"],
+        owners: &["crates/cli/src/", "crates/infer/src/main.rs", "crates/convert/src/main.rs"],
         instead: EDGE,
     },
     Ban {
@@ -104,7 +104,10 @@ pub const BANS: &[Ban] = &[
     },
     Ban { pattern: "serde_json", within: "crates/", owners: JSON, instead: CONTAINED },
     Ban { pattern: "quick_xml", within: "crates/", owners: &["crates/convert/src/office/xml.rs"], instead: CONTAINED },
-    Ban { pattern: "zip::", within: "crates/", owners: &["crates/convert/src/office/archive.rs"], instead: CONTAINED },
+    Ban { pattern: "zip::", within: "crates/", owners: &["crates/convert/src/archive.rs"], instead: CONTAINED },
+    Ban { pattern: "mail_parser", within: "crates/", owners: &["crates/convert/src/mail/eml.rs"], instead: CONTAINED },
+    Ban { pattern: "cfb::", within: "crates/", owners: &["crates/convert/src/mail/msg.rs"], instead: CONTAINED },
+    Ban { pattern: "pdfium_render", within: "crates/", owners: &["crates/convert/src/pdf.rs"], instead: CONTAINED },
     Ban {
         pattern: "Deadline::never",
         within: "crates/",

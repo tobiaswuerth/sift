@@ -1,0 +1,168 @@
+use std::io::Read;
+
+use sift_core::fields::FieldValue;
+use sift_core::formats::{Format, format};
+use sift_core::num::wide;
+use sift_core::text::Kind;
+use sift_proto::block::Piece;
+use sift_proto::readout::{Body, MOST_READ_NAME, MOST_READOUTS, Readout};
+
+use crate::archive::Archive;
+use crate::blocks::Blocks;
+use crate::fault::ConvertFault;
+use crate::input::Input;
+use crate::kind::{Holder, ReaderKind, single, spec};
+use crate::mail::letter::{Enclosed, Letter};
+use crate::mail::{eml, msg};
+use crate::pdf::PdfLibrary;
+
+const MOST_ENCLOSING: usize = 3;
+const MOST_INSIDE: u64 = 64 << 20;
+const MOST_UNFOLDED: u64 = 128 << 20;
+const TOO_LARGE_INSIDE: &str = "is larger than 64 MiB: unpack it";
+const TOO_DEEP: &str = "lies inside more than three archives: unpack it";
+const TOO_MANY: &str = "holds more files than are read at once: unpack it";
+const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
+
+struct Nest<'a> {
+    readouts: Vec<Readout>,
+    bytes: u64,
+    pdf: &'a mut PdfLibrary,
+}
+
+pub(crate) fn parse(name: &str, input: Input<'_>, pdf: &mut PdfLibrary) -> Result<Vec<Readout>, ConvertFault> {
+    let found =
+        spec(name).ok_or_else(|| ConvertFault::Refused(format!("`{name}` is not a kind the converter reads")))?;
+    match found.reader {
+        ReaderKind::Sole(sole) => Ok(vec![single(sole, input, pdf)?]),
+        ReaderKind::Holder(holder) => {
+            let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf };
+            nest.begin(holder, input)?;
+            Ok(nest.readouts)
+        }
+    }
+}
+
+impl Nest<'_> {
+    fn begin(&mut self, holder: Holder, input: Input<'_>) -> Result<(), ConvertFault> {
+        match holder {
+            Holder::Zip => self.unzip("", Archive::open(input)?, 1),
+            Holder::Eml => self.post("", eml::parse(&input.whole()?, wanted)?, &[], 1),
+            Holder::Msg => {
+                let bytes = input.whole()?;
+                self.post("", msg::parse(&bytes, "", wanted)?, &bytes, 1)
+            }
+        }
+    }
+
+    fn unzip(&mut self, under: &str, mut archive: Archive<'_>, layer: usize) -> Result<(), ConvertFault> {
+        let names = archive.names();
+        self.hold(under, Vec::new(), Body::Blocks(listed(&names)?))?;
+        for name in names {
+            let path = below(under, &name);
+            if !wanted(&path) {
+                continue;
+            }
+            match unpacked(&mut archive, &name) {
+                Ok(bytes) => self.place(&path, bytes, layer)?,
+                Err(fault) => self.refuse(&path, &fault)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn post(&mut self, under: &str, letter: Letter, source: &[u8], layer: usize) -> Result<(), ConvertFault> {
+        self.hold(under, letter.fields(), Body::Blocks(letter.blocks()))?;
+        for enclosure in letter.enclosed {
+            let path = below(under, &enclosure.name);
+            match enclosure.held {
+                Enclosed::Bytes(bytes) if wanted(&path) => self.place(&path, bytes, layer)?,
+                Enclosed::Bytes(_) | Enclosed::Unread => {}
+                Enclosed::Message(_) if layer >= MOST_ENCLOSING => self.refuse(&path, &TOO_DEEP)?,
+                Enclosed::Message(storage) => match msg::parse(source, &storage, wanted) {
+                    Ok(inner) => self.post(&path, inner, source, layer.saturating_add(1))?,
+                    Err(fault) => self.refuse(&path, &fault)?,
+                },
+            }
+        }
+        Ok(())
+    }
+
+    fn place(&mut self, path: &str, bytes: Vec<u8>, layer: usize) -> Result<(), ConvertFault> {
+        match spec(path).map(|found| found.reader) {
+            Some(ReaderKind::Sole(sole)) => match single(sole, Input::held(&bytes), self.pdf) {
+                Ok(read) => self.hold(path, read.fields, read.body),
+                Err(fault) => self.refuse(path, &fault),
+            },
+            Some(ReaderKind::Holder(_)) if layer >= MOST_ENCLOSING => self.refuse(path, &TOO_DEEP),
+            Some(ReaderKind::Holder(holder)) => self.open(path, holder, &bytes, layer.saturating_add(1)),
+            None => self.hold(path, Vec::new(), Body::Raw(bytes)),
+        }
+    }
+
+    fn open(&mut self, path: &str, holder: Holder, bytes: &[u8], layer: usize) -> Result<(), ConvertFault> {
+        match holder {
+            Holder::Zip => match Archive::open(Input::held(bytes)) {
+                Ok(archive) => self.unzip(path, archive, layer),
+                Err(fault) => self.refuse(path, &fault),
+            },
+            Holder::Eml => match eml::parse(bytes, wanted) {
+                Ok(letter) => self.post(path, letter, &[], layer),
+                Err(fault) => self.refuse(path, &fault),
+            },
+            Holder::Msg => match msg::parse(bytes, "", wanted) {
+                Ok(letter) => self.post(path, letter, bytes, layer),
+                Err(fault) => self.refuse(path, &fault),
+            },
+        }
+    }
+
+    fn refuse(&mut self, path: &str, reason: &dyn std::fmt::Display) -> Result<(), ConvertFault> {
+        self.hold(path, Vec::new(), Body::Refused(reason.to_string()))
+    }
+
+    fn hold(&mut self, name: &str, fields: Vec<FieldValue>, body: Body) -> Result<(), ConvertFault> {
+        let size = match &body {
+            Body::Blocks(blocks) => blocks.iter().map(|piece| wide(piece.text.len())).sum(),
+            Body::Raw(bytes) => wide(bytes.len()),
+            Body::Refused(reason) => wide(reason.len()),
+        };
+        self.bytes = self.bytes.saturating_add(size);
+        if self.bytes > MOST_UNFOLDED {
+            return Err(ConvertFault::Refused(TOO_MUCH.to_owned()));
+        }
+        if wide(self.readouts.len()) >= MOST_READOUTS {
+            return Err(ConvertFault::Refused(TOO_MANY.to_owned()));
+        }
+        self.readouts.push(Readout { name: name.to_owned(), fields, body });
+        Ok(())
+    }
+}
+
+fn below(under: &str, name: &str) -> String {
+    if under.is_empty() { name.to_owned() } else { format!("{under}/{name}") }
+}
+
+fn wanted(path: &str) -> bool {
+    let read = spec(path).is_some() || matches!(format(path), Some(Format::Plain | Format::Markdown));
+    read && wide(path.len()) <= MOST_READ_NAME
+}
+
+fn listed(names: &[String]) -> Result<Vec<Piece>, ConvertFault> {
+    let mut listing = Blocks::default();
+    for name in names {
+        listing.add(Kind::Item, name)?;
+    }
+    Ok(listing.finish())
+}
+
+fn unpacked(archive: &mut Archive<'_>, name: &str) -> Result<Vec<u8>, ConvertFault> {
+    let mut entry = archive.held(name)?;
+    if entry.size() > MOST_INSIDE {
+        return Err(ConvertFault::Refused(TOO_LARGE_INSIDE.to_owned()));
+    }
+    let mut bytes = Vec::new();
+    let read = entry.read_to_end(&mut bytes);
+    read.map_err(|error| ConvertFault::Refused(format!("cannot be unpacked: {error}")))?;
+    Ok(bytes)
+}

@@ -2,7 +2,9 @@
 
 How office files, PDF, mail and scans become text an agent can read and cite. Decided by the owner on 2026-12-18:
 sift reads them itself, because it serves synchronized team folders as well as curated collections. Built so far:
-the convert worker, pages in addresses and the mark for what a model read; no parser and no reading model yet. Marks as in [README.md](README.md).
+the convert worker with readers of sift's own for Word, PowerPoint, Excel, web pages, zip archives, mail and the
+text of PDF files; pages, slides and sheet rows in addresses; the mark for what a model read. Not built: the reading
+model, so scans, pictures and formulas are not read yet. Marks as in [README.md](README.md).
 
 ## 1. What is read, and into what
 
@@ -12,7 +14,10 @@ the convert worker, pages in addresses and the mark for what a model read; no pa
 | Scanned pages, pictures of text | Text read by a model | Page |
 | Word, PowerPoint | Headings, paragraphs, lists, tables, notes | Page where known, slide |
 | Excel | A table per sheet, cut by rows with its header | Sheet and rows |
-| Mail | Headers as fields, the body as text, each attachment a document of its own | Message |
+| Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own | The message; an attachment by its name after the message's address |
+| Archives (`.zip`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three | The file's path inside the archive, after the archive's address |
+| Web pages | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
+| Notes, data and source code | Their text, line for line | Lines |
 | Tables | Markdown; HTML where cells are merged | |
 | Formulas | LaTeX | |
 | Pictures and charts | A description in words; a chart also as the table of its data | |
@@ -50,6 +55,13 @@ proved and builds it anew in the model worker on TensorRT.
 2. Pages and addresses: every block keeps its page, hits name it.
 3. The model screen, then scans, tables, formulas, figures on TensorRT.
 
-Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst` and not `.zip`; the PDF library
+A file that holds others (an archive, a message with attachments) is answered by the worker as a list of
+documents: the file itself first, then each one inside with its name, its fields and its text, or the reason it
+could not be read; one that cannot be read does not fail the others. The sync gives each the address
+`collection/path#name`, as it does for the records of a JSON Lines file, converts a changed file once and removes
+the documents that left it.
+
+Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst`; on 2026-12-22: an archive
+becomes one document for each file inside. The PDF library
 in C++ is used as a pinned binary that the convert worker alone loads at run time, since the readers in pure Rust
 are weaker; the convert worker runs under a memory cap set by the crate that starts processes.

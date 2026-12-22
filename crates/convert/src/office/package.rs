@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
+use crate::archive::{Archive, ArchiveEntry};
 use crate::fault::ConvertFault;
 use crate::input::Input;
-use crate::office::archive::{Archive, ArchiveEntry};
 use crate::office::xml::{Events, Namespace, Tag};
 
 const ROOT_RELATIONS: &str = "_rels/.rels";

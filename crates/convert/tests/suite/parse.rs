@@ -5,6 +5,7 @@ use sift_convert::{ConvertFault, kind, serve};
 use sift_core::text::Kind;
 use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
 use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
 
 use crate::Tested;
@@ -47,13 +48,13 @@ fn a_converted_plain_file_becomes_paragraphs_with_their_lines() -> Tested {
     let mut to = Vec::new();
     serve(&mut from, &mut to)?;
     let mut answers = Cursor::new(to);
-    let Some(Message::Blocks { id, blocks }) = receive(&mut answers)? else { return Err("blocks".into()) };
+    let Some(Message::Readouts { id, readouts }) = receive(&mut answers)? else { return Err("readouts".into()) };
     assert_eq!(id, 4);
     let expected = vec![
         Piece { kind: Kind::Paragraph, text: "first line\nsecond line".to_owned(), place: None, marked: false },
         Piece { kind: Kind::Paragraph, text: "another paragraph".to_owned(), place: None, marked: false },
     ];
-    assert_eq!(blocks, expected);
+    assert_eq!(readouts, Readout::whole(expected));
     Ok(())
 }
 

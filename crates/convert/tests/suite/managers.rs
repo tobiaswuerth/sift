@@ -6,6 +6,7 @@ use std::time::Duration;
 use sift_convert::{CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, Opener};
 use sift_core::time::Clock;
 use sift_proto::block::Piece;
+use sift_proto::readout::Readout;
 use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
 
@@ -44,10 +45,10 @@ impl Converter for Scripted {
         Path::new(name)
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("log"))
-            .then(|| ConverterKind { name: "plain".to_owned(), version: 1 })
+            .then(|| ConverterKind { name: "plain".to_owned(), version: 1, nests: false })
     }
 
-    fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
+    fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         if let (Some(entered), Some(gate)) = (&self.entered, &self.gate) {
             entered.release();
@@ -95,7 +96,7 @@ fn a_worker_starts_on_first_use_and_rests_after_idle() -> Tested {
     converters.rest();
     converters.convert("c.log", Vec::new()).map_err(|fault| fault.to_string())?;
     assert_eq!(starts.load(Ordering::SeqCst), 2);
-    assert_eq!(converters.kind("a.log"), Some(ConverterKind { name: "plain".to_owned(), version: 1 }));
+    assert_eq!(converters.kind("a.log"), Some(ConverterKind { name: "plain".to_owned(), version: 1, nests: false }));
     assert_eq!(converters.kind("a.txt"), None);
     Ok(())
 }
@@ -198,7 +199,7 @@ fn a_converter_without_a_broken_answer_is_not_broken() {
         fn kind(&self, _name: &str) -> Option<ConverterKind> {
             None
         }
-        fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
+        fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
             Ok(Vec::new())
         }
     }
@@ -220,7 +221,12 @@ fn the_real_program_runs_behind_the_converters_and_a_missing_one_is_unreachable(
     let blocks = converters.convert("a.log", b"one two".to_vec()).map_err(|fault| fault.to_string())?;
     assert_eq!(
         blocks,
-        [Piece { kind: sift_core::text::Kind::Paragraph, text: "one two".to_owned(), place: None, marked: false }]
+        Readout::whole(vec![Piece {
+            kind: sift_core::text::Kind::Paragraph,
+            text: "one two".to_owned(),
+            place: None,
+            marked: false
+        }])
     );
     assert_eq!(converters.kind("a.log").map(|kind| kind.name), Some("plain".to_owned()));
     Ok(())

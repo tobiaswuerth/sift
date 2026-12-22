@@ -305,6 +305,9 @@ fn stored(run: &Run, held: Result<bool, Failure>) -> bool {
 
 pub(crate) fn unchanged_documents(run: &Run, path: &str, sort: Sort, entry: &Entry) -> u64 {
     match &entry.state {
+        State::Held { content: Some(_), .. } if matches!(sort, Sort::Record) => {
+            records_under(run, path).saturating_add(1)
+        }
         State::Held { content: Some(_), .. } => 1,
         State::Held { content: None, .. } if matches!(sort, Sort::Record) => records_under(run, path),
         State::Held { content: None, .. } | State::Failed { .. } | State::Gone => 0,

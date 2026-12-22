@@ -10,6 +10,7 @@ pub mod secret;
 pub mod held;
 pub mod text;
 pub mod markup;
+pub mod formats;
 pub mod passages;
 pub mod query;
 pub mod rows;
