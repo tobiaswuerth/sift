@@ -12,7 +12,7 @@ use sift_search::answer::{Learned, Offer, Scope};
 use sift_store::lock::Lock;
 
 use crate::access::Granted;
-use crate::config::{Config, Origin, WorkerAt};
+use crate::config::{Config, NO_COLLECTION, Origin, WorkerAt, unknown};
 use crate::far::Distant;
 use crate::fault::Fault;
 use crate::home::{Home, Standing, stored_source};
@@ -22,7 +22,6 @@ use crate::starter::Starter;
 
 const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
 const WORKER_ANSWER: Duration = Duration::from_mins(10);
-const NO_COLLECTION: &str = "there is no collection yet: add one with `sift add NAME FOLDER`";
 
 pub(crate) struct Local {
     pub(crate) collection: Arc<Collection>,
@@ -160,12 +159,8 @@ impl Setup {
     pub(crate) fn scoped(&self, names: &[String], reach: &Granted) -> Result<Scoped, Fault> {
         let known: Vec<&str> =
             self.config.collections.keys().filter(|name| reach.admits(name)).map(String::as_str).collect();
-        if let Some(unknown) = names.iter().find(|name| !known.contains(&name.as_str())) {
-            return Err(Fault::Refused(if known.is_empty() {
-                NO_COLLECTION.to_owned()
-            } else {
-                format!("there is no collection `{unknown}`: the collections are {}", known.join(", "))
-            }));
+        if let Some(name) = names.iter().find(|name| !known.contains(&name.as_str())) {
+            return Err(unknown(name, &known));
         }
         let mut scoped = Scoped::default();
         let chosen = |name: &&String| (names.is_empty() || names.contains(name)) && reach.admits(name);

@@ -26,9 +26,6 @@ crate::host::Host::open_given fn open_given (engine : & Arc < Engine > , given :
 crate::host::Host::serve_until fn serve_until (& mut self , ended : & mut dyn FnMut (Doors) -> bool) -> Result < () , Fault >
 crate::mcp mod
 crate::mcp::serve fn serve (caller : & Arc < Caller > , input : & mut dyn BufRead , output : Box < dyn Write + Send >) -> io :: Result < () >
-crate::token mod
-crate::token::token fn token () -> Result < String , Fault >
-crate::token::token_from fn token_from < E : std :: fmt :: Display > (fill : impl FnOnce (& mut [u8]) -> Result < () , E >) -> Result < String , Fault >
 crate::wire mod
 crate::wire::printed mod
 crate::wire::printed::Notice struct
@@ -36,6 +33,6 @@ crate::wire::printed::Notice::new fn new () -> Self
 crate::wire::printed::Notice::shown fn shown (& self) -> String
 crate::wire::printed::Notice::with fn with (mut self , key : & 'static str , value : Option < & str >) -> Self
 crate::wire::printed::shown fn shown (reply : & Reply) -> String
-crate::wire::printed::token_added fn token_added (name : & str , secret : & str , token : & Credential) -> String
+crate::wire::printed::token_added fn token_added (name : & str , minted : & Minted) -> String
 crate::wire::printed::token_list fn token_list (tokens : & BTreeMap < String , Credential >) -> String
 crate::wire::printed::token_withdrawn fn token_withdrawn (name : & str) -> String

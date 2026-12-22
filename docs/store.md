@@ -4,9 +4,9 @@ As built on 2026-12-18. A home is one folder:
 
 | File | Holds | Written by | Deleted |
 |---|---|---|---|
-| `sift.json` | The configuration: the collections (a folder, or a remote engine's address, token and collection), the model with its worker, the ranking model with its worker, and the network door's address | `sift add`, `remove`, `model`, `ranker`, `door` through `Home::change` (a draft `sift.json.new` renamed over it) | Never by sift |
-| `sift.json.lock` | Nothing; locked while a command reads, changes and writes `sift.json` or `tokens.json`, so that two at once lose no change | `Home::change`, `sift_engine::tokens` | Never |
-| `tokens.json` | The named tokens: each name's collections, rights, salt and salted hash, never the token's text | `sift token add`, `withdraw` through `sift_engine::tokens` (a draft `tokens.json.new` renamed over it) | Never by sift |
+| `sift.json` | The configuration: the collections (a folder, or a remote engine's address, token and collection), the model with its worker, the ranking model with its worker, and the network door's address | `sift add`, `remove`, `model`, `ranker`, `door` through `sift_engine::changes::change` (a draft `sift.json.new` renamed over it) | Never by sift |
+| `sift.json.lock` | Nothing; locked while a command reads, changes and writes `sift.json` or `tokens.json`, so that two at once lose no change | `sift_engine::changes::change`, `sift_engine::tokens` | Never |
+| `tokens.json` | The named tokens: each name's collections, rights, salt and salted hash, never the token's text | `sift token add`, `withdraw` through `sift_engine::tokens`, which alone makes, checks and writes them; `sift remove` takes the removed collection out of every token in the same change, before the configuration is written, and withdraws a token that names no other (a draft `tokens.json.new` renamed over it) | Never by sift |
 | `door.json` | The loopback address and token of the engine that owns the home | `sift_serve::host::Host` when it opens, through `sift_engine::door::announce` | By that host when it closes, if the file still names it |
 | `stores/<name>/` | The store of a collection, as below | The engine | By `sift remove` when no engine holds the home; a store a running engine keeps from being erased is listed by `status` as held, named by no collection, and `sift add` keeps an existing store whose source is the same and erases one whose source differs |
 | `LOCK` | Nothing; locked while one engine owns the home | `sift_store::lock::Lock` | Never |

@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Moment};
 use sift_engine::call::Wait;
+use sift_engine::changes::change;
 use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, stored_source};
@@ -185,7 +186,7 @@ fn a_store_cannot_be_erased_by_a_name_that_names_no_collection() -> Tested {
 #[test]
 fn a_change_reads_edits_and_writes_the_configuration_and_returns_what_the_edit_gives() -> Tested {
     let rig = Rig::new()?;
-    let count = rig.home.change(|config| {
+    let count = change(&rig.home, |config| {
         config.listen = Some("127.0.0.1:7000".to_owned());
         Ok(config.collections.len())
     })?;
@@ -198,7 +199,7 @@ fn a_change_reads_edits_and_writes_the_configuration_and_returns_what_the_edit_g
 fn a_change_that_fails_leaves_the_configuration_as_it_was() -> Tested {
     let rig = Rig::new()?;
     rig.home.write(&full()?)?;
-    let fault = rig.home.change::<()>(|config| {
+    let fault = change::<()>(&rig.home, |config| {
         config.listen = None;
         Err(Fault::refused("not this"))
     });
@@ -212,7 +213,7 @@ fn a_change_while_another_process_changes_waits_five_seconds_of_the_clock_then_s
     let rig = Rig::new()?;
     let _other = Lock::file(&rig.home.folder.join("sift.json.lock"))?;
     let before = rig.clock.now();
-    let fault = rig.home.change(|_| Ok(())).err().ok_or("a fault")?;
+    let fault = change(&rig.home, |_| Ok(())).err().ok_or("a fault")?;
     let wanted =
         format!("another sift process is changing the configuration in {}: try again", rig.home.folder.display());
     assert_eq!(fault, Fault::Failed(wanted));
@@ -258,5 +259,14 @@ fn a_configuration_without_a_ranker_worker_reads_as_none_and_one_with_it_reads_i
     rig.home.put(CONFIG, br#"{"ranker": "r", "ranker_worker": "", "collections": {}}"#)?;
     let fault = rig.home.read().err().ok_or("a fault")?;
     assert!(fault.to_string().contains("`ranker_worker` must not be empty"), "{fault}");
+    Ok(())
+}
+
+#[test]
+fn a_configuration_that_names_a_collection_twice_is_refused_naming_it() -> Tested {
+    let rig = Rig::new()?;
+    rig.home.put(CONFIG, br#"{"collections": {"notes": {"folder": "a"}, "notes": {"folder": "b"}}}"#)?;
+    let fault = rig.home.read().err().ok_or("a fault")?;
+    assert!(fault.to_string().contains("`notes` is named twice"), "{fault}");
     Ok(())
 }

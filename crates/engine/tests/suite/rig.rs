@@ -11,6 +11,7 @@ use sift_core::time::Clock;
 use sift_core::time::Deadline;
 use sift_encode::worker::{Program, WorkerDevice};
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
+use sift_engine::changes;
 use sift_engine::config::WorkerAt;
 use sift_engine::config::{Config, Origin};
 use sift_engine::engine::{Engine, Options};
@@ -60,7 +61,7 @@ impl Rig {
     }
 
     pub(crate) fn add(&self, name: &str, folder: &Path) -> Result<(), Box<dyn Error>> {
-        self.home.change(|config| {
+        changes::change(&self.home, |config| {
             config.collections.insert(name.to_owned(), Origin::Folder(folder.to_path_buf()));
             Ok(())
         })?;
@@ -68,7 +69,7 @@ impl Rig {
     }
 
     pub(crate) fn configure(&self, change: impl FnOnce(&mut Config)) -> Result<(), Box<dyn Error>> {
-        self.home.change(|config| {
+        changes::change(&self.home, |config| {
             change(config);
             Ok(())
         })?;

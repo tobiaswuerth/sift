@@ -1,17 +1,16 @@
 use std::time::Duration;
 
-use sift_engine::access::{Credential, Rights};
+use sift_engine::access::Rights;
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::config::{Remote, Secret};
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
-use sift_engine::tokens;
 use sift_search::answer::Answer;
 use sift_serve::far::HttpFar;
 use sift_testkit::wire::{Canned, Fixed, Route, free_address};
 
-use crate::rig::{Hosted, Tested};
+use crate::rig::{Given, Hosted, Tested, granted};
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
 
@@ -222,8 +221,8 @@ fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
     let hosted = Hosted::over(|config| {
         config.listen = Some(wanted);
     })?;
-    let token = Credential::sealed(vec!["alpha".to_owned()], Rights::default(), "salt".to_owned(), "net-secret");
-    tokens::add(&hosted.rig.home, "remote", token)?;
+    let remote = Given { name: "remote", collections: &["alpha"], rights: Rights::default(), secret: "net-secret" };
+    granted(&hosted.rig.home, &remote)?;
     let door = Remote { address: listen, token: Secret::new("net-secret"), collection: "alpha".to_owned() };
     let Reply::Collections(found) = HttpFar.call(&door, &Call::Collections, PATIENCE)? else {
         return Err("no collections".into());

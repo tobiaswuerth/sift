@@ -60,6 +60,7 @@ d2b8ce8a7e84ee1b9dd3f828bbc43410 - src/front_matter.rs front
 69f3683f82a314e261bfedec12d9cc2b 69f3683f82a314e261bfedec12d9cc2b src/hash.rs ContentHash::fmt#2
 73613909ec4e35746c312a22f3c23f76 73613909ec4e35746c312a22f3c23f76 src/hash.rs ContentHash::from_bytes
 ed73737b9ba8a2a87a124f00f1ad78c0 ed73737b9ba8a2a87a124f00f1ad78c0 src/hash.rs ContentHash::of
+30fd2f1bd13b2d596064273db14042e6 - src/hash.rs ContentHash::parsed
 d571e7398f7d79bf079969cb0007e144 d571e7398f7d79bf079969cb0007e144 src/hash.rs ContentHash::short
 19ee431d9581a948df1454e76241e8ac 19ee431d9581a948df1454e76241e8ac src/hash.rs Hashing::add
 fd0d002ae10ac16a6982340508637fa6 fd0d002ae10ac16a6982340508637fa6 src/hash.rs Hashing::done

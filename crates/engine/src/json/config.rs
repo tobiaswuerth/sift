@@ -7,6 +7,7 @@ use sift_encode::worker::WorkerDevice;
 
 use crate::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
 use crate::fault::Fault;
+use crate::json::unique::unique;
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -25,7 +26,7 @@ struct ConfigFile {
     runtime: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     device: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "unique")]
     collections: BTreeMap<String, OriginFile>,
 }
 

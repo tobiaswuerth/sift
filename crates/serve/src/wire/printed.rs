@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::json;
-use sift_engine::access::{Credential, Rights};
+use sift_engine::access::Credential;
 use sift_engine::reply::Reply;
+use sift_engine::tokens::Minted;
 
 use crate::wire::replies::pretty;
 
@@ -50,19 +51,16 @@ pub fn shown(reply: &Reply) -> String {
     pretty(reply)
 }
 
-fn rights(granted: Rights) -> Vec<&'static str> {
-    if granted.sync { vec!["search", "read", "sync"] } else { vec!["search", "read"] }
-}
-
 #[must_use]
-pub fn token_added(name: &str, secret: &str, token: &Credential) -> String {
+pub fn token_added(name: &str, minted: &Minted) -> String {
+    let grant = minted.credential.grant();
     format!(
         "{:#}",
         json!({
             "name": name,
-            "token": secret,
-            "collections": token.collections,
-            "rights": rights(token.rights),
+            "token": minted.secret.as_str(),
+            "collections": grant.collections(),
+            "rights": grant.rights().words(),
         })
     )
 }
@@ -74,8 +72,8 @@ pub fn token_list(tokens: &BTreeMap<String, Credential>) -> String {
         .map(|(name, token)| {
             json!({
                 "name": name,
-                "collections": token.collections,
-                "rights": rights(token.rights),
+                "collections": token.grant().collections(),
+                "rights": token.grant().rights().words(),
             })
         })
         .collect();

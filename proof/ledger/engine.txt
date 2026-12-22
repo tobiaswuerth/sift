@@ -49,7 +49,6 @@ cf8d0740e6e70d1ce863ebf41982e9e4 cf8d0740e6e70d1ce863ebf41982e9e4 src/handle.rs 
 3ab529746030bd1d800f64adc6860cc2 3ab529746030bd1d800f64adc6860cc2 src/handle.rs Handling::search
 e282fea07e46e7626d98e8ffaf566b9a e282fea07e46e7626d98e8ffaf566b9a src/handle.rs Handling::status
 143536d7fca8a84903d1f4e3ed659236 143536d7fca8a84903d1f4e3ed659236 src/handle.rs Handling::sync
-b25f10f261c74eca0d8a02047dd9f71e b25f10f261c74eca0d8a02047dd9f71e src/home.rs Home::change
 f1ae1c7771bb0fc1763707f0a97c804f f1ae1c7771bb0fc1763707f0a97c804f src/home.rs Home::erase
 599d929f5ba80d59512695ee72b0b330 599d929f5ba80d59512695ee72b0b330 src/home.rs Home::get
 07d54a32e419f7438b8d1a7ac611b608 07d54a32e419f7438b8d1a7ac611b608 src/home.rs Home::new

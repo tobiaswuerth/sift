@@ -1,17 +1,15 @@
 use serde_json::{Value, json};
-use sift_engine::access::{Credential, Rights};
+use sift_engine::access::Rights;
+use sift_engine::home::TOKENS;
 use sift_engine::tokens;
-use sift_testkit::wire::{Response, free_address, request};
+use sift_testkit::wire::{Response, exchange, free_address, request};
 
-use crate::rig::{Hosted, Tested, at, json};
+use crate::rig::{Given, Hosted, Tested, at, json};
 
 const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: Bearer TOKEN";
 
 fn granted(hosted: &Hosted, name: &str, collections: &[&str], rights: Rights, secret: &str) -> Tested {
-    let collections = collections.iter().map(|one| (*one).to_owned()).collect();
-    let token = Credential::sealed(collections, rights, "salt".to_owned(), secret);
-    tokens::add(&hosted.rig.home, name, token)?;
-    Ok(())
+    Ok(crate::rig::granted(&hosted.rig.home, &Given { name, collections, rights, secret })?)
 }
 
 fn called(address: &str, path: &str, secret: &str, body: &str) -> Result<Response, Box<dyn std::error::Error>> {
@@ -121,18 +119,27 @@ fn a_withdrawn_token_is_refused_on_its_next_call_without_a_restart() -> Tested {
     Ok(())
 }
 
+const UNCHECKED_TOKEN: &str = "tokens cannot be checked here just now: try again later, or tell whoever runs this sift";
+
 #[test]
-fn a_broken_tokens_file_is_reported_to_a_network_caller() -> Tested {
+fn a_broken_tokens_file_answers_a_network_caller_unavailable_and_tells_only_the_local_one_why() -> Tested {
     let address = free_address()?;
     let wanted = address.clone();
     let hosted = Hosted::over(|config| {
         config.listen = Some(wanted);
     })?;
-    hosted.rig.home.put(tokens::TOKENS_FILE, b"not json")?;
-    let answer = called(&address, "/v1/collections", "any-secret", "{}")?;
-    assert_eq!(answer.status, 400);
-    let reason = at(&json(&answer.body)?, "/error");
-    assert!(reason.contains("tokens.json"), "{reason}");
+    granted(&hosted, "reader", &["alpha"], Rights::default(), "reader-secret")?;
+    hosted.rig.home.put(TOKENS, b"not json")?;
+    for secret in ["reader-secret", "any-secret", ""] {
+        let answer = called(&address, "/v1/collections", secret, "{}")?;
+        assert_eq!(answer.status, 503, "{secret}");
+        assert_eq!(String::from_utf8(answer.body)?, format!("{{\"error\":\"{UNCHECKED_TOKEN}\"}}"), "{secret}");
+    }
+    let (status, told) = hosted.value("/v1/status", "{}")?;
+    assert_eq!(status, 200);
+    let cause = at(&told, "/tokens");
+    assert!(cause.contains("tokens.json: is not a tokens file"), "{cause}");
+    assert!(cause.ends_with("give the tokens out again with `sift token add`"), "{cause}");
     Ok(())
 }
 
@@ -150,5 +157,35 @@ fn a_wrong_token_is_refused_like_a_missing_one_before_the_body_is_read() -> Test
     let missing = called(&address, "/v1/collections", "", "{}")?;
     assert_eq!(missing.status, 401);
     assert_eq!(at(&json(&missing.body)?, "/error"), MISSING_TOKEN);
+    let bodiless = |secret: &str| {
+        let head = format!(
+            "POST /v1/collections HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {secret}\r\nContent-Length: 64\r\n\r\n"
+        );
+        exchange(&address, head.as_bytes())
+    };
+    let unread = bodiless("wrong-secret")?;
+    assert_eq!(unread.status, 401);
+    assert_eq!(at(&json(&unread.body)?, "/error"), MISSING_TOKEN);
+    let awaited = bodiless("right-secret")?;
+    assert_eq!(awaited.status, 400);
+    Ok(())
+}
+
+#[test]
+fn a_named_token_cannot_stop_the_engine_and_the_engine_goes_on() -> Tested {
+    let address = free_address()?;
+    let wanted = address.clone();
+    let hosted = Hosted::over(|config| {
+        config.listen = Some(wanted);
+    })?;
+    granted(&hosted, "syncer", &["alpha"], Rights { sync: true }, "syncer-secret")?;
+    let stopped = called(&address, "/v1/stop", "syncer-secret", "{}")?;
+    assert_eq!(stopped.status, 400);
+    assert_eq!(
+        at(&json(&stopped.body)?, "/error"),
+        "this token reaches search, read, collections and sync only, not stop"
+    );
+    let after = called(&address, "/v1/collections", "syncer-secret", "{}")?;
+    assert_eq!(after.status, 200);
     Ok(())
 }

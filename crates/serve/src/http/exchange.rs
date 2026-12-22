@@ -6,6 +6,8 @@ use sift_engine::fault::Fault;
 
 pub(crate) const JSON: &str = "application/json";
 pub(crate) const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: Bearer TOKEN";
+pub(crate) const UNCHECKED_TOKEN: &str =
+    "tokens cannot be checked here just now: try again later, or tell whoever runs this sift";
 
 pub(crate) struct Inbound {
     pub(crate) path: String,
@@ -21,7 +23,7 @@ pub(crate) enum HttpStatus {
     NotFound,
     MethodNotAllowed,
     Failed,
-    Busy,
+    Unavailable,
 }
 
 impl HttpStatus {
@@ -33,7 +35,7 @@ impl HttpStatus {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::Failed => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::Busy => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 }

@@ -8,6 +8,7 @@ use serde_json::Value;
 use sift_core::held::locked;
 use sift_core::time::Clock;
 use sift_encode::worker::{Program, WorkerDevice};
+use sift_engine::access::{Grant, Rights};
 use sift_engine::call::{Call, Syncing, Wait};
 use sift_engine::config::{Config, Origin};
 use sift_engine::door::DOOR;
@@ -17,6 +18,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 use sift_engine::starter::threaded;
+use sift_engine::tokens::{self, Minted};
 use sift_serve::client::{Caller, EngineStart};
 use sift_serve::far::HttpFar;
 use sift_serve::host::Host;
@@ -170,6 +172,24 @@ impl Hosted {
         let answer = self.post(path, body)?;
         Ok((answer.status, json(&answer.body)?))
     }
+}
+
+pub(crate) struct Given<'a> {
+    pub(crate) name: &'a str,
+    pub(crate) collections: &'a [&'a str],
+    pub(crate) rights: Rights,
+    pub(crate) secret: &'a str,
+}
+
+pub(crate) fn minted(home: &Home, given: &Given<'_>) -> Result<Minted, Fault> {
+    let grant = Grant::new(given.collections.iter().map(|one| (*one).to_owned()).collect(), given.rights)?;
+    let mut texts = [given.secret, "salt"].into_iter();
+    let mut fresh = || texts.next().map(str::to_owned).ok_or_else(|| Fault::Failed("no text is left".to_owned()));
+    tokens::add_from(home, given.name, grant, &mut fresh)
+}
+
+pub(crate) fn granted(home: &Home, given: &Given<'_>) -> Result<(), Fault> {
+    minted(home, given).map(drop)
 }
 
 pub(crate) struct Engines {

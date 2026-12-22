@@ -31,6 +31,7 @@ crate::hash::ContentHash struct
 crate::hash::ContentHash::bytes const fn bytes (& self) -> & [u8 ; 32]
 crate::hash::ContentHash::from_bytes const fn from_bytes (bytes : [u8 ; 32]) -> Self
 crate::hash::ContentHash::of fn of (bytes : & [u8]) -> Self
+crate::hash::ContentHash::parsed fn parsed (text : & str) -> Option < Self >
 crate::hash::ContentHash::short fn short (& self) -> u128
 crate::hash::Hashing struct
 crate::hash::Hashing::add fn add (& mut self , bytes : & [u8])

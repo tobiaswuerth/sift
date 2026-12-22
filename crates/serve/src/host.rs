@@ -10,12 +10,14 @@ use sift_engine::door::{self, Door};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
+use sift_engine::secret::fresh;
 use sift_engine::tokens;
 
 use crate::arrivals::Opening;
 use crate::http::door::{ACCEPT_PAUSE, Listening, tcp_opening};
-use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, MISSING_TOKEN, Verifier, refused};
-use crate::token::token;
+use crate::http::exchange::{
+    Answered, Handler, HttpStatus, Inbound, MISSING_TOKEN, UNCHECKED_TOKEN, Verifier, refused,
+};
 use crate::wire::{replies, requests};
 
 const LOOPBACK: &str = "127.0.0.1:0";
@@ -67,7 +69,7 @@ fn named_guard(engine: &Arc<Engine>) -> Verifier {
     Arc::new(move |given: &str| match tokens::verified(engine.home(), given) {
         Ok(Some(reach)) => Ok(reach),
         Ok(None) => Err(refused(HttpStatus::Unauthorized, MISSING_TOKEN)),
-        Err(fault) => Err(faulted(&fault)),
+        Err(_unreadable) => Err(refused(HttpStatus::Unavailable, UNCHECKED_TOKEN)),
     })
 }
 
@@ -105,7 +107,7 @@ impl Host {
     }
 
     pub fn open_given(engine: &Arc<Engine>, given: Given) -> Result<Self, Fault> {
-        let token = token()?;
+        let token = fresh()?;
         let network = network_door(&engine.config()?);
         let host = hosted(engine, token, given, network.as_ref()).map_err(Fault::failed)?;
         door::announce(&host.home, &host.door)?;
