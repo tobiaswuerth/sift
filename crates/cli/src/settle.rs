@@ -33,6 +33,7 @@ use crate::words::say;
 
 pub(crate) const DEADLINE: Duration = Duration::from_millis(100);
 const UPKEEP: Duration = Duration::from_secs(5);
+const NOT_HERE: &str = "a collection another sift serves keeps the dimensions that sift keeps: leave --dimensions out";
 const KEPT: &str = "not yet: the running engine holds the home; run `sift stop`, then delete the folder or add the \
                     name again";
 
@@ -149,8 +150,20 @@ fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault
         Origin::Remote(remote) => format!("{} at {}", remote.collection, remote.address),
     };
     let next = format!("sift sync {name}");
+    let kept = sized(config, &name, &origin, adding.dimensions)?;
     config.collections.insert(name.clone(), origin);
-    Ok(Notice::new().with("added", Some(&name)).with("source", Some(&from)).with("next", Some(&next)).shown())
+    let notice = Notice::new().with("added", Some(&name)).with("source", Some(&from));
+    Ok(notice.with("dimensions", kept.as_deref()).with("next", Some(&next)).shown())
+}
+
+fn sized(config: &mut Config, name: &str, origin: &Origin, asked: Option<u32>) -> Result<Option<String>, Fault> {
+    config.dimensions.remove(name);
+    let Some(kept) = asked else { return Ok(None) };
+    if matches!(origin, Origin::Remote(_)) {
+        return Err(Fault::Refused(NOT_HERE.to_owned()));
+    }
+    config.dimensions.insert(name.to_owned(), kept);
+    Ok(Some(kept.to_string()))
 }
 
 fn reused(home: &Home, name: &str, origin: &Origin) -> Result<bool, Fault> {
@@ -162,6 +175,7 @@ fn reused(home: &Home, name: &str, origin: &Origin) -> Result<bool, Fault> {
 fn remove(home: &Home, name: &str) -> Result<String, Fault> {
     changes::change(home, |config| {
         let known = config.collections.remove(name);
+        config.dimensions.remove(name);
         known.map(drop).ok_or_else(|| Fault::Refused(format!("there is no collection `{name}`")))
     })?;
     let erased = match Lock::hold(&home.folder) {

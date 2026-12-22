@@ -137,6 +137,7 @@ pub(crate) struct Order {
     pub(crate) name: String,
     pub(crate) collection: Arc<Collection>,
     pub(crate) folder: PathBuf,
+    pub(crate) dimensions: Option<u32>,
     pub(crate) pool: Arc<Pool>,
     pub(crate) encoders: Option<Lender>,
     pub(crate) converter: Arc<dyn Converter>,
@@ -266,7 +267,7 @@ impl Rounds<'_> {
             source,
             converter: Some(Arc::clone(&order.converter)),
             encoder: promised,
-            dimensions: None,
+            dimensions: order.dimensions,
         };
         let hear = |heard: Heard| self.hear(heard);
         let folder = Folder::new(order.folder.clone());

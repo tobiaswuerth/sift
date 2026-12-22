@@ -159,6 +159,7 @@ impl Handling<'_> {
             name: scope.name.clone(),
             collection: Arc::clone(&scope.collection),
             folder: self.setup.folder(&scope.name),
+            dimensions: self.setup.config.dimensions.get(&scope.name).copied(),
             pool: Arc::clone(self.pool),
             encoders: self.setup.encoders.as_ref().map(|_| lender(&scope.name)),
             converter: Arc::clone(&converter),

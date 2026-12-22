@@ -99,7 +99,25 @@ fn a_collection_that_mixes_or_lacks_what_it_holds_is_refused() -> Tested {
         (b"[collections.a]\n", "`collections.a` lacks `remote`: give folder, or remote and token"),
         (
             b"[collections.a]\ncolour = \"x\"\n",
-            "`collections.a.colour` is no setting: a collection holds folder, or remote, token and collection",
+            "`collections.a.colour` is no setting: a collection holds folder and dimensions, or remote, token and \
+             collection",
+        ),
+        (
+            b"[collections.a]\nfolder = \"x\"\ndimensions = \"many\"\n",
+            "`collections.a.dimensions` must be a whole number from 1 to 65535",
+        ),
+        (
+            b"[collections.a]\nfolder = \"x\"\ndimensions = 0\n",
+            "`collections.a.dimensions` must be a whole number from 1 to 65535",
+        ),
+        (
+            b"[collections.a]\nfolder = \"x\"\ndimensions = 65536\n",
+            "`collections.a.dimensions` must be a whole number from 1 to 65535",
+        ),
+        (
+            b"[collections.a]\nremote = \"h:1\"\ntoken = \"t\"\ndimensions = 512\n",
+            "`collections.a` holds `remote` and `dimensions`: a collection another sift serves keeps what that sift \
+             keeps",
         ),
         (b"[collections.a]\nfolder = 1\n", "`collections.a.folder` must be text in quotes"),
         (b"[collections.a]\nfolder = \"\"\n", "`collections.a.folder` must not be empty"),

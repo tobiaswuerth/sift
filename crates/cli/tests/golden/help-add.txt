@@ -11,4 +11,5 @@ Options:
       --remote <REMOTE>  Another sift's network door, as host:port
       --token <TOKEN>    The token that door asks for
       --as <COLLECTION>  The collection's name over there (default: the same name)
+      --dimensions <N>   How many dimensions of each vector the collection keeps (default: all the model gives)
   -h, --help             Print help

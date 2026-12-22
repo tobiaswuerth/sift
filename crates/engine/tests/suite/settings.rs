@@ -126,6 +126,31 @@ fn a_collection_added_gets_its_section_and_one_removed_loses_it() -> Tested {
 }
 
 #[test]
+fn the_dimensions_a_collection_keeps_stand_in_its_section_and_leave_it_when_it_keeps_all() -> Tested {
+    let rig = Rig::new()?;
+    placed(&rig, "# mine\n[collections.notes]\nfolder = \"data/notes\" # here\n")?;
+    rig.configure(|config| {
+        config.dimensions.insert("notes".to_owned(), 512);
+    })?;
+    let kept = "# mine\n[collections.notes]\nfolder = \"data/notes\" # here\ndimensions = 512\n";
+    assert_eq!((contents(&rig)?.as_str(), rig.home.read()?.dimensions.get("notes")), (kept, Some(&512)));
+    let shown = listed(&rig.home.read()?);
+    let row = shown.iter().find(|one| one.key == "collections.notes.dimensions");
+    assert_eq!(row.map(|one| (one.value.as_str(), one.default)), Some(("512", false)));
+    rig.configure(|config| {
+        config.dimensions.insert("notes".to_owned(), 256);
+    })?;
+    assert_eq!(contents(&rig)?, kept.replace("512", "256"));
+    rig.configure(|config| {
+        config.dimensions.remove("notes");
+    })?;
+    let read = rig.home.read()?;
+    assert_eq!(contents(&rig)?, "# mine\n[collections.notes]\nfolder = \"data/notes\" # here\n");
+    assert_eq!((read.dimensions.len(), read.collections.len()), (0, 1));
+    Ok(())
+}
+
+#[test]
 fn a_moved_collection_changes_its_folder_and_keeps_the_comments() -> Tested {
     let rig = Rig::new()?;
     let written = "# mine\n\n# the notes\n[collections.notes]\n# where\nfolder = \"data/notes\" # here\n";

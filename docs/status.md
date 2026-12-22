@@ -2,7 +2,7 @@
 
 Where sift 4 stands on the branch v4 on 2026-12-22, by milestone. What is owed is the 38 open issues on GitHub; the
 owner's decisions are in [AGENTS.md](../AGENTS.md); a measurement marked [M n] is in [evidence.md](evidence.md). The
-code: 34,521 lines in fifteen crates, 2,318 in the test kit, 7,173 in the gate tool, and 2,488 tests.
+code: 34,521 lines in fifteen crates, 2,318 in the test kit, 7,173 in the gate tool, and 2,492 tests.
 
 Marks: ✅ done · 🟡 partly · ❌ not begun. Open: the milestone's open issues (of them waiting for the owner / needing
 the GPU).

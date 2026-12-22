@@ -22,6 +22,11 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
+        place: "crates/engine/src/config.rs Config",
+        kind: "dimensions",
+        reason: "at most one entry per collection in sift.toml, read from that collection's own section",
+    },
+    Allowed {
         place: "crates/engine/src/jobs.rs SyncJob",
         kind: "stages",
         reason: "one report per stage of the sync and meaning chains, fixed by WORD_STAGES and MEANING_STAGES while the job lives",
