@@ -2,8 +2,9 @@
 
 How office files, PDF, mail and scans become text an agent can read and cite. Decided by the owner on 2026-12-18:
 sift reads them itself, because it serves synchronized team folders as well as curated collections. Built so far:
-the convert worker with readers of sift's own for Word, PowerPoint, Excel, web pages, zip, tar and gzip archives, mail and the
-text of PDF files; pages, slides and sheet rows in addresses; the mark for what a model read. Not built: the reading
+the convert worker with readers of sift's own for Word, PowerPoint, Excel, OpenDocument files, rich text, notebooks,
+web pages, zip, tar and gzip archives, mail and the text of PDF files; pages, slides and sheet rows in addresses; the
+mark for what a model read. Not built: the reading
 model, so scans, pictures and formulas are not read yet. Marks as in [README.md](README.md).
 
 ## 1. What is read, and into what
@@ -12,11 +13,12 @@ model, so scans, pictures and formulas are not read yet. Marks as in [README.md]
 |---|---|---|
 | PDF with a text layer | Its own text, kept as it is, in reading order | Page |
 | Scanned pages, pictures of text | Text read by a model | Page |
-| Word, PowerPoint | Headings, paragraphs, lists, tables, notes | Page where known, slide |
-| Excel | A table per sheet, cut by rows with its header | Sheet and rows |
+| Word, PowerPoint, OpenDocument text and presentations (`.odt`, `.odp`), rich text (`.rtf`) | Headings, paragraphs, lists, tables, notes | Page where known, slide |
+| Excel, OpenDocument spreadsheets (`.ods`) | A table per sheet, cut by rows with its header | Sheet and rows |
 | Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own | The message; an attachment by its name after the message's address |
 | Archives (`.zip`, `.tar`, `.gz`, `.tgz`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three; a `.tar.gz` counts as one archive, and a `.gz` of one file gives that file | The file's path inside the archive, after the archive's address |
-| Web pages | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
+| Web pages, also saved with their pictures (`.mhtml`) | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
+| Notebooks (`.ipynb`) | Each cell in order: Markdown as written, code and what it printed as code | Lines |
 | Notes, data and source code | Their text, line for line | Lines |
 | Tables | Markdown; HTML where cells are merged | |
 | Formulas | LaTeX | |

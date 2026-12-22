@@ -18,6 +18,7 @@ const WAITS: &str = "a test waits on a fake clock, or through the test kit's wai
 const WORK: &str = "only a collection's own work reads without a moment in time: take its working or bulk reads";
 
 const JSON: &[&str] = &[
+    "crates/convert/src/notebook.rs",
     "crates/sync/src/records.rs",
     "crates/engine/src/json/",
     "crates/serve/src/wire/",

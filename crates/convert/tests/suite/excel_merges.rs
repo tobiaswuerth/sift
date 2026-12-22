@@ -86,3 +86,29 @@ fn excel_merges_that_reach_into_a_later_one_are_refused() -> Tested<()> {
     assert_eq!(blocks, vec![at("Merges", 2..=2, Kind::Table, "| Kept |\n| --- |")]);
     Ok(())
 }
+
+#[test]
+fn excel_merge_of_an_absent_row_still_covers_after_a_hidden_row() -> Tested<()> {
+    let body = concat!(
+        "<sheetData><row r=\"2\" hidden=\"1\"/>",
+        "<row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>Under</t></is></c>",
+        "<c r=\"B3\" t=\"inlineStr\"><is><t>Beside</t></is></c></row></sheetData>",
+        "<mergeCells count=\"1\"><mergeCell ref=\"A1:A3\"/></mergeCells>",
+    );
+    let blocks = convert("merge.xlsx", book(&[shown("Under", body)])?)?;
+    assert_eq!(blocks, vec![at("Under", 3..=3, Kind::Table, "| Beside |\n| --- |")]);
+    Ok(())
+}
+
+#[test]
+fn excel_merge_anchored_in_a_hidden_column_covers_nothing() -> Tested<()> {
+    let body = concat!(
+        "<cols><col min=\"1\" max=\"1\" hidden=\"1\"/></cols>",
+        "<sheetData><row r=\"1\"><c r=\"B1\" t=\"inlineStr\"><is><t>Head</t></is></c></row>",
+        "<row r=\"2\"><c r=\"B2\" t=\"inlineStr\"><is><t>Kept</t></is></c></row></sheetData>",
+        "<mergeCells count=\"1\"><mergeCell ref=\"A1:B2\"/></mergeCells>",
+    );
+    let blocks = convert("merge.xlsx", book(&[shown("Kept", body)])?)?;
+    assert_eq!(blocks, vec![at("Kept", 1..=2, Kind::Table, "| Head |\n| --- |\n| Kept |")]);
+    Ok(())
+}

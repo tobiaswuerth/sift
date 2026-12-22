@@ -215,7 +215,9 @@ fn every_family_can_be_switched_off_and_names_the_kinds_it_leaves_out() -> Teste
     placed(&rig, &format!("[reading]\n{off}archives = false\n"))?;
     let tuning = rig.home.read()?.tuning;
     let kinds: Vec<&str> = tuning.unread_kinds().into_iter().collect();
-    assert_eq!(kinds, ["excel", "gzip", "html", "mail", "outlook", "pdf", "powerpoint", "tar", "word", "zip"]);
+    let wanted = "excel gzip html mail open-deck open-sheet open-text outlook pdf powerpoint rich-text saved-page tar \
+                  word zip";
+    assert_eq!(kinds, wanted.split_whitespace().collect::<Vec<_>>());
     let held: Vec<bool> = Readable::EVERY.iter().map(|readable| tuning.unread.holds(*readable)).collect();
     assert_eq!(held, [true; 7]);
     Ok(())

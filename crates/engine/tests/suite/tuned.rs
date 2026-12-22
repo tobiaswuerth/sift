@@ -8,7 +8,9 @@ use sift_engine::reply::{ModelStatus, Synced};
 use sift_engine::tuning::{MODEL_IDLE, Readable};
 use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, Unplugged, converter_program, modelled, options, settled, sync};
+use crate::rig::{
+    Rig, Tested, Unplugged, answered, converter_program, modelled, options, places, searching, settled, sync,
+};
 
 const COMMENT_BYTES: usize = 60_000_000;
 const LETTER: &str = "From: ada@example.org\r\nTo: bo@example.org\r\nSubject: ferry\r\nMIME-Version: 1.0\r\n\
@@ -45,6 +47,20 @@ fn a_family_switched_off_gives_no_document_and_is_read_when_switched_on_again() 
     assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (1, 0, 0));
     switched_on(&rig, Readable::Web)?;
     assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (1, 0, 0));
+    Ok(())
+}
+
+#[test]
+fn a_rich_text_file_is_left_out_with_word_off_and_read_with_word_on() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("plan.rtf", "{\\rtf1 Harbor plan\\par}"), ("plain.txt", "cedar")])?;
+    rig.add("notes", &folder)?;
+    switched_off(&rig, Readable::Word)?;
+    let engine = converting(&rig)?;
+    assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (1, 0, 0));
+    switched_on(&rig, Readable::Word)?;
+    assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (1, 0, 0));
+    assert_eq!(places(&answered(&engine, &searching(&["harbor"], &[], 1_000))?), ["notes/plan.rtf:1-1"]);
     Ok(())
 }
 

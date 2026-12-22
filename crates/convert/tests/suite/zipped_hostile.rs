@@ -1,7 +1,7 @@
 use crate::office::{Tested, convert};
 use crate::zipped::{archive, listing, packed, raw, read, refusal, refused};
 
-fn replaced(mut bytes: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
+pub(crate) fn replaced(mut bytes: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
     let mut at = 0_usize;
     while let Some(found) = bytes.get(at..).and_then(|rest| rest.windows(from.len()).position(|part| part == from)) {
         let start = at.saturating_add(found);
@@ -81,10 +81,12 @@ fn an_archive_with_too_many_entries_is_refused() -> Tested<()> {
 }
 
 #[test]
-fn an_entry_whose_name_is_no_text_is_left_out_of_the_listing_and_not_read() -> Tested<()> {
+fn an_entry_whose_name_claims_utf8_and_is_not_is_read_by_code_page_437() -> Tested<()> {
     let bytes = archive(&[("\u{e9}.txt", b"Hidden\n"), ("kept.txt", b"Kept\n")])?;
-    let broken = replaced(bytes, "\u{e9}".as_bytes(), &[0xFF, 0xFF]);
-    assert_eq!(read(broken)?, vec![listing("", &["kept.txt"]), raw("kept.txt", b"Kept\n")]);
+    assert_eq!(bytes.get(6..8), Some([0x00, 0x08].as_slice()));
+    let broken = replaced(bytes, "\u{e9}".as_bytes(), &[0x81, 0x81]);
+    let expected = vec![listing("", &["kept.txt", "üü.txt"]), raw("kept.txt", b"Kept\n"), raw("üü.txt", b"Hidden\n")];
+    assert_eq!(read(broken)?, expected);
     Ok(())
 }
 

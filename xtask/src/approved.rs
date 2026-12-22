@@ -27,10 +27,10 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "quote", users: &["xtask"] },
     Approved { name: "ruzstd", users: &["sift-index"] },
     Approved { name: "saphyr-parser", users: &["sift-core"] },
-    Approved { name: "serde", users: &["sift-engine", "sift-model", "sift-serve", "sift-sync"] },
+    Approved { name: "serde", users: &["sift-convert", "sift-engine", "sift-model", "sift-serve", "sift-sync"] },
     Approved {
         name: "serde_json",
-        users: &["sift-cli", "sift-engine", "sift-model", "sift-serve", "sift-sync", "xtask"],
+        users: &["sift-cli", "sift-convert", "sift-engine", "sift-model", "sift-serve", "sift-sync", "xtask"],
     },
     Approved { name: "syn", users: &["xtask"] },
     Approved { name: "tempfile", users: ANY },

@@ -17,6 +17,7 @@ pub mod far;
 pub mod starter;
 pub mod model;
 mod jobs;
+mod survey;
 mod setup;
 mod handle;
 pub mod engine;

@@ -1,0 +1,82 @@
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
+use std::process::Command;
+
+use xtask::package::{host, library_file};
+use xtask::processes::Run;
+use xtask::steps::{Check, PARCEL, STEPS, Step};
+
+use crate::package::{SECOND_FAILS, Workshop, parcel};
+use crate::{Tested, fail, failure, heard};
+
+fn words(run: &Run) -> String {
+    format!("{} {}", run.program, run.arguments.join(" "))
+}
+
+#[test]
+fn the_parcel_of_the_gate_installs_the_three_programs_and_surveys_their_crates() {
+    let installs: Vec<String> = PARCEL.installs.iter().map(words).collect();
+    assert_eq!(
+        installs,
+        [
+            "cargo install --path crates/cli --locked --root target/package --force --quiet",
+            "cargo install --path crates/infer --locked --root target/package --force --quiet",
+            "cargo install --path crates/convert --locked --root target/package --force --quiet",
+        ]
+    );
+    assert_eq!(words(&PARCEL.survey), "cargo metadata --format-version 1 --locked");
+    assert_eq!(PARCEL.folder, "target/package");
+    assert_eq!(PARCEL.programs, ["sift", "sift-model", "sift-convert"]);
+    assert_eq!(PARCEL.crates, ["sift-cli", "sift-infer", "sift-convert"]);
+}
+
+#[test]
+fn the_package_step_of_the_gate_checks_the_parcel_of_the_gate() {
+    let held = STEPS.iter().find(|step| step.name == "package").and_then(|step| match &step.check {
+        Check::Package(held) => Some(held.crates),
+        Check::Command(_)
+        | Check::Tests(_)
+        | Check::Told(_)
+        | Check::Linux(_)
+        | Check::Mutants(_)
+        | Check::Attack(_) => None,
+    });
+    assert_eq!(held, Some(PARCEL.crates));
+}
+
+#[test]
+fn a_package_step_runs_the_installs_of_its_parcel_and_stops_where_one_fails() -> Tested {
+    let shop = Workshop::new()?;
+    let root = shop.root();
+    let step = Step { name: "package", check: Check::Package(parcel(SECOND_FAILS)) };
+    assert_eq!(heard(|say| step.passed(&root, say)), fail(&[]));
+    assert!(!root.join("target/package").exists());
+    Ok(())
+}
+
+#[test]
+fn the_library_stands_in_the_package_under_the_platform_name() {
+    assert_eq!(library_file(), format!("{DLL_PREFIX}pdfium{DLL_SUFFIX}"));
+}
+
+fn scripted(script: &str) -> Command {
+    let mut command = Command::new("git");
+    command.args(["-c", &format!("alias.say=!f(){{ {script}; }};f"), "say"]);
+    command
+}
+
+#[test]
+fn the_host_is_read_from_the_line_of_the_compiler_that_names_it() {
+    let mut said = scripted("echo 'rustc 1.0.0'; echo 'host: x86_64-test'; echo 'release: 1.0.0'");
+    assert_eq!(host(&mut said).map_err(|error| error.to_string()), Ok("x86_64-test".to_owned()));
+}
+
+#[test]
+fn a_compiler_that_names_no_host_fails_or_does_not_start_is_reported() {
+    let silent = host(&mut scripted("echo 'release: 1.0.0'")).map_err(|error| error.to_string());
+    assert_eq!(silent, Err("rustc -vV names no host".to_owned()));
+    let broken = host(&mut scripted("echo 'out of order' >&2; return 1")).map_err(|error| error.to_string());
+    assert_eq!(broken, Err("rustc failed: out of order".to_owned()));
+    let why = failure(Command::new("no-such-program-for-the-gate").status());
+    let absent = host(&mut Command::new("no-such-program-for-the-gate")).map_err(|error| error.to_string());
+    assert_eq!(absent, Err(format!("rustc did not start: {why}")));
+}

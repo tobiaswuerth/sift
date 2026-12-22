@@ -37,10 +37,10 @@ impl Readable {
     pub const fn kinds(self) -> &'static [&'static str] {
         match self {
             Self::Pdf => &["pdf"],
-            Self::Word => &["word"],
-            Self::Powerpoint => &["powerpoint"],
-            Self::Excel => &["excel"],
-            Self::Web => &["html"],
+            Self::Word => &["word", "rich-text", "open-text"],
+            Self::Powerpoint => &["powerpoint", "open-deck"],
+            Self::Excel => &["excel", "open-sheet"],
+            Self::Web => &["html", "saved-page"],
             Self::Mail => &["mail", "outlook"],
             Self::Archives => &["zip", "tar", "gzip"],
         }

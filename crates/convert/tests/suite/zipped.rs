@@ -60,7 +60,7 @@ pub(crate) fn refusal(bytes: Vec<u8>) -> Tested<String> {
 
 #[test]
 fn a_zip_in_any_case_is_the_kind_zip_that_nests() {
-    let expected = Some(sift_convert::ConverterKind { name: "zip".to_owned(), version: 1, nests: true });
+    let expected = Some(sift_convert::ConverterKind { name: "zip".to_owned(), version: 2, nests: true });
     for name in ["pack.zip", "pack.ZIP", "pack.Zip"] {
         assert_eq!(sift_convert::kind(name), expected, "{name}");
     }

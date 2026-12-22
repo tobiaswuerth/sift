@@ -147,6 +147,9 @@ c32bcb1a778b978eec8e97895f507b88 tests/suite/raw.rs::sent
 d60ec02428aef253e7e376343903718e tests/suite/raw.rs::talked
 6b5549254f1163b6fd06d60e0392b2a3 tests/suite/replies.rs::a_marked_hit_carries_mark_and_an_unmarked_one_omits_the_field
 c952fc074d23751cf3959fd71be8a6fb tests/suite/replies.rs::a_status_names_only_the_stages_the_engine_knows_and_clamps_the_times_it_reads
+175669d06969866f2b25b25b0ee31107 tests/suite/replies.rs::a_status_of_an_engine_that_says_nothing_of_pages_without_text_reads_as_none_counted
+c9ff30410f7151bbfc59c1bd15eb657f tests/suite/replies.rs::a_status_shows_the_pages_without_text_of_each_collection
+76c1379c3c2ec6138b18177ba5bc2d5b tests/suite/replies.rs::a_status_with_no_page_without_text_omits_the_list_and_the_fault
 77baa838ec38b0927548409984ac5138 tests/suite/replies.rs::a_sync_report_with_failures_keeps_the_count_and_the_skipped_list
 73356d3595c263f74c50aa391f3c74d9 tests/suite/replies.rs::a_sync_report_with_no_failures_omits_the_count_and_the_skipped_list
 350ab638fb542bdc7705a7943c6d864a tests/suite/replies.rs::an_answer_omits_the_default_halves_of_its_omitted_block
@@ -160,8 +163,9 @@ b3b8a2f07b748201380fd9c8109f1177 tests/suite/replies.rs::assert_round
 b599940ebb0e9854df82e7710d5c0648 tests/suite/replies.rs::lines
 d69cd4bf9371c576773070ddcf0a9639 tests/suite/replies.rs::skipped
 92bb2b5b12d6ad4c7fc915ebdd63b0f4 tests/suite/replies.rs::stages
-d81032b301df2d54d013ec8f63bbb964 tests/suite/replies.rs::status
+431be15a1fd66c5e652c65085dfb6a84 tests/suite/replies.rs::status
 e4ff3592be705c24e2047d9a2d59df3d tests/suite/replies.rs::synced
+a1e303f512080e2dcf21934ce777d4de tests/suite/replies.rs::textless
 84c8468db205e323a4f41fa2409a4de0 tests/suite/rig.rs::Engines::new
 8e9dbc8b911af7581520dc8e0bc14a22 tests/suite/rig.rs::Engines::started
 739f0b18563da0c694c6bb62540dd96d tests/suite/rig.rs::Engines::starter

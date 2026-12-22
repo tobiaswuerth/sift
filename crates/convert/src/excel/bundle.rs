@@ -8,15 +8,15 @@ use crate::fault::ConvertFault;
 use crate::table::{Cell, Table, filled};
 
 #[derive(Clone, Debug)]
-pub(super) struct Datum {
-    pub(super) column: u32,
-    pub(super) text: String,
+pub(crate) struct Datum {
+    pub(crate) column: u32,
+    pub(crate) text: String,
 }
 
 #[derive(Clone, Debug)]
-pub(super) struct Shown {
-    pub(super) row: u32,
-    pub(super) values: Vec<Datum>,
+pub(crate) struct Shown {
+    pub(crate) row: u32,
+    pub(crate) values: Vec<Datum>,
 }
 
 struct Spanning {
@@ -25,14 +25,14 @@ struct Spanning {
     tall: usize,
 }
 
-pub(super) struct Tabled {
-    pub(super) text: String,
-    pub(super) first: u32,
-    pub(super) last: u32,
+pub(crate) struct Tabled {
+    pub(crate) text: String,
+    pub(crate) first: u32,
+    pub(crate) last: u32,
 }
 
 #[derive(Default)]
-pub(super) struct Bundle {
+pub(crate) struct Bundle {
     header: Option<Shown>,
     header_bytes: usize,
     rows: Vec<Shown>,
@@ -41,7 +41,7 @@ pub(super) struct Bundle {
 }
 
 impl Bundle {
-    pub(super) fn add(&mut self, shown: Shown, merges: &Merges) -> Result<Vec<Tabled>, ConvertFault> {
+    pub(crate) fn add(&mut self, shown: Shown, merges: &Merges) -> Result<Vec<Tabled>, ConvertFault> {
         let cost = shown.values.iter().fold(0_usize, |total, datum| total.saturating_add(datum.text.len()));
         if self.header.is_none() {
             self.header = Some(shown);
@@ -59,7 +59,7 @@ impl Bundle {
         Ok(tables)
     }
 
-    pub(super) fn finish(mut self, merges: &Merges) -> Result<Vec<Tabled>, ConvertFault> {
+    pub(crate) fn finish(mut self, merges: &Merges) -> Result<Vec<Tabled>, ConvertFault> {
         self.cut(merges)
     }
 

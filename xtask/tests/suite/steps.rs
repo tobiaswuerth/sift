@@ -294,13 +294,7 @@ fn every_command_runs_without_inherited_rustflags_or_wrappers_and_with_the_gates
     let built = xtask::processes::command(&run, root);
     let mut set: Vec<String> = built
         .get_envs()
-        .map(|(name, value)| {
-            format!(
-                "{}={}",
-                name.to_string_lossy(),
-                value.map_or_else(Default::default, |value| value.to_string_lossy())
-            )
-        })
+        .filter_map(|(name, value)| Some(format!("{}={}", name.to_string_lossy(), value?.to_string_lossy())))
         .collect();
     set.sort();
     assert_eq!(
@@ -316,13 +310,45 @@ fn every_command_runs_without_inherited_rustflags_or_wrappers_and_with_the_gates
     );
 }
 
+fn unset(program: &'static str) -> Vec<String> {
+    let run = xtask::processes::Run::plain(program, &[]);
+    let built = xtask::processes::command(&run, std::path::Path::new("/fictional/root"));
+    let gone = built.get_envs().filter(|(_, value)| value.is_none());
+    let mut names: Vec<String> = gone.map(|(name, _)| name.to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn what_cargo_starts_does_not_learn_which_repository_the_commit_that_runs_the_gate_is_in() {
+    let naming = [
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_COMMON_DIR",
+        "GIT_CONFIG",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_DIR",
+        "GIT_GRAFT_FILE",
+        "GIT_IMPLICIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_NO_REPLACE_OBJECTS",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_PREFIX",
+        "GIT_REPLACE_REF_BASE",
+        "GIT_SHALLOW_FILE",
+        "GIT_WORK_TREE",
+    ];
+    assert_eq!(unset("cargo"), naming);
+    assert_eq!(unset("gitleaks"), Vec::<String>::new());
+}
+
 #[test]
 fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
     let ratcheted: Vec<&[&str]> = BAR
         .iter()
         .filter_map(|step| match &step.check {
             Check::Command(run) | Check::Tests(run) => Some(run.packages),
-            Check::Told(_) | Check::Linux(_) | Check::Mutants(_) | Check::Attack(_) => None,
+            Check::Told(_) | Check::Linux(_) | Check::Mutants(_) | Check::Attack(_) | Check::Package(_) => None,
         })
         .filter(|packages| !packages.is_empty())
         .collect();
@@ -342,7 +368,12 @@ fn the_ratchet_lints_and_tests_its_own_packages_named_as_cargo_names_them() {
 fn the_ratchet_lints_its_packages_alone_and_not_the_workspace_crates_they_build_on() {
     let linted = BAR.iter().find(|step| step.name == "ratchet-lint").map(|step| match &step.check {
         Check::Command(run) => run.arguments,
-        Check::Tests(_) | Check::Told(_) | Check::Linux(_) | Check::Mutants(_) | Check::Attack(_) => &[],
+        Check::Tests(_)
+        | Check::Told(_)
+        | Check::Linux(_)
+        | Check::Mutants(_)
+        | Check::Attack(_)
+        | Check::Package(_) => &[],
     });
     assert_eq!(linted, Some(["clippy", "--locked", "--all-targets", "--no-deps"].as_slice()));
 }

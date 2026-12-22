@@ -13,12 +13,12 @@ struct Band {
 }
 
 #[derive(Default)]
-pub(super) struct Hidden {
+pub(crate) struct Hidden {
     bands: Vec<Band>,
 }
 
 impl Hidden {
-    pub(super) fn holds(&self, column: u32) -> bool {
+    pub(crate) fn holds(&self, column: u32) -> bool {
         let after = self.bands.partition_point(|band| band.last < column);
         self.bands.get(after).is_some_and(|band| band.first <= column)
     }
@@ -56,10 +56,14 @@ impl Hidden {
                 written("max")
             ))
         })?;
+        self.hide(band.first, band.last)
+    }
+
+    pub(crate) fn hide(&mut self, first: u32, last: u32) -> Result<(), ConvertFault> {
         if self.bands.len() >= MOST_BANDS {
             return Err(ConvertFault::Refused(format!("a sheet hides more than {MOST_BANDS} column ranges")));
         }
-        self.bands.push(band);
+        self.bands.push(Band { first, last });
         Ok(())
     }
 }

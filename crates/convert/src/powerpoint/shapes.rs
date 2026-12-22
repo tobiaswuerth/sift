@@ -8,13 +8,13 @@ use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
 
-const NOTES_PREFIX: &str = "Notes: ";
+pub(crate) const NOTES_PREFIX: &str = "Notes: ";
 const SHAPES: [&str; 5] = ["sp", "pic", "graphicFrame", "grpSp", "cxnSp"];
 const LABELS: [&str; 5] = ["nvSpPr", "nvPicPr", "nvGraphicFramePr", "nvGrpSpPr", "nvCxnSpPr"];
 const UNSHOWN: [&str; 5] = ["sldImg", "sldNum", "hdr", "ftr", "dt"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Voice {
+pub(crate) enum Voice {
     Slide,
     Notes,
 }

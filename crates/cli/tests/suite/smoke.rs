@@ -3,7 +3,8 @@ use std::path::Path;
 
 use serde_json::json;
 
-use crate::rig::{Tested, at, command, hits, json, quiet, refused, sandbox, sift, text};
+use crate::pdf::pdf;
+use crate::rig::{Tested, at, command, hits, json, pdf_library, quiet, refused, sandbox, sift, text};
 
 fn searched(home: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let found = json(&sift(home, &["search", "amber", "--also", "willow yarrow"])?)?;
@@ -40,6 +41,31 @@ fn a_folder_is_added_synced_searched_read_counted_and_removed() -> Tested {
     assert_eq!(at(&removed, "/store_erased"), json!("now"));
     assert_eq!(at(&json(&sift(&kit.home, &["collections"])?)?, "/collections"), json!([]));
     assert_eq!(fs::read_dir(kit.home.join("stores"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_pdf_is_read_searched_by_page_and_its_pages_without_text_are_shown() -> Tested {
+    pdf_library()?;
+    let kit = sandbox()?;
+    let papers = kit.root.join("papers");
+    fs::create_dir_all(&papers)?;
+    fs::write(papers.join("tide.pdf"), pdf(&[Some("the lighthouse keeper logs the tide")]))?;
+    json(&sift(&kit.home, &["add", "papers", &text(&papers)])?)?;
+    let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    assert_eq!((at(&synced, "/synced/0/added"), at(&synced, "/synced/0/failed")), (json!(1), json!(null)));
+    let found = json(&sift(&kit.home, &["search", "lighthouse"])?)?;
+    assert_eq!((hits(&found), at(&found, "/hits/0/under")), (vec!["papers/tide.pdf:1-1".to_owned()], json!("p1")));
+    let status = json(&sift(&kit.home, &["status"])?)?;
+    assert_eq!(at(&status, "/collections/0/pages_without_text/documents"), json!(0));
+    fs::write(papers.join("scan.pdf"), pdf(&[Some("a page with words"), None]))?;
+    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let scanned = json(&sift(&kit.home, &["status"])?)?;
+    let wanted = json!({
+        "documents": 1, "pages": 1, "counted_whole": true,
+        "listed": [{ "path": "scan.pdf", "pages": 2, "without_text": 1 }]
+    });
+    assert_eq!(at(&scanned, "/collections/0/pages_without_text"), wanted);
     Ok(())
 }
 

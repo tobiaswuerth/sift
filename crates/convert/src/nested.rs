@@ -7,7 +7,7 @@ use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::readout::{Body, MOST_READ_NAME, MOST_READOUTS, Readout};
 
-use crate::archive::Archive;
+use crate::archive::{Archive, ListedEntry};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 use crate::gzip;
@@ -70,14 +70,15 @@ impl Nest<'_> {
     }
 
     fn unzip(&mut self, under: &str, mut archive: Archive<'_>, layer: usize) -> Result<(), ConvertFault> {
-        let names = archive.names();
+        let entries = archive.listed();
+        let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
         self.hold(under, Vec::new(), Body::Blocks(listed(&names)?))?;
-        for name in names {
-            let path = below(under, &name);
+        for entry in entries {
+            let path = below(under, &entry.name);
             if !wanted(&path) {
                 continue;
             }
-            match unpacked(&mut archive, &name) {
+            match unpacked(&mut archive, &entry) {
                 Ok(bytes) => self.place(&path, bytes, layer)?,
                 Err(fault) => self.refuse(&path, &fault)?,
             }
@@ -250,8 +251,8 @@ fn listed(names: &[String]) -> Result<Vec<Piece>, ConvertFault> {
     Ok(listing.finish())
 }
 
-fn unpacked(archive: &mut Archive<'_>, name: &str) -> Result<Vec<u8>, ConvertFault> {
-    let mut entry = archive.held(name)?;
+fn unpacked(archive: &mut Archive<'_>, listed: &ListedEntry) -> Result<Vec<u8>, ConvertFault> {
+    let mut entry = archive.held(listed)?;
     if entry.size() > MOST_INSIDE {
         return Err(ConvertFault::Refused(TOO_LARGE_INSIDE.to_owned()));
     }

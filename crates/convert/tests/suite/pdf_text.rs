@@ -58,7 +58,7 @@ fn mail(attachment: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_pdf_in_any_case_is_the_kind_pdf_that_does_not_nest() {
-    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 3, nests: false });
+    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 4, nests: false });
     for name in ["plan.pdf", "plan.PDF", "plan.Pdf"] {
         assert_eq!(sift_convert::kind(name), expected, "{name}");
     }
@@ -132,7 +132,10 @@ fn without_a_library_a_pdf_is_refused_with_the_advice_to_put_it_beside_the_progr
     let plain = read_sent("plan.pdf", Sent::Bytes(bytes.clone())).err().ok_or("a refusal")?.to_string();
     assert_eq!(plain, NO_LIBRARY);
     assert_eq!(refusal_via(&mut PdfLibrary::at(None), bytes.clone())?, NO_LIBRARY);
-    assert_eq!(refusal_via(&mut PdfLibrary::beside(Err(io::Error::other("no program")), None), bytes)?, NO_LIBRARY);
+    assert_eq!(
+        refusal_via(&mut PdfLibrary::beside(Err(io::Error::other("no program")), None, &library_name()), bytes)?,
+        NO_LIBRARY
+    );
     Ok(())
 }
 
@@ -150,7 +153,11 @@ fn a_path_that_names_no_library_is_refused_with_the_loaders_error_in_brackets() 
 fn the_library_beside_the_program_is_used() -> Tested<()> {
     let folder = tempfile::tempdir()?;
     let program = installed(folder.path())?;
-    let beside = read_via(&mut PdfLibrary::beside(Ok(program), None), "plan.pdf", Sent::Bytes(harbor().bytes()))?;
+    let beside = read_via(
+        &mut PdfLibrary::beside(Ok(program), None, &library_name()),
+        "plan.pdf",
+        Sent::Bytes(harbor().bytes()),
+    )?;
     assert_eq!(beside, vec![harbor_readout("")]);
     Ok(())
 }
@@ -161,10 +168,10 @@ fn a_program_with_no_library_beside_it_is_refused_and_a_wrong_name_beats_the_lib
     let without = tempfile::tempdir()?;
     let program = installed(with.path())?;
     let empty = without.path().join(program.file_name().ok_or("a name")?);
-    let lacking = refusal_via(&mut PdfLibrary::beside(Ok(empty), None), harbor().bytes())?;
+    let lacking = refusal_via(&mut PdfLibrary::beside(Ok(empty), None, &library_name()), harbor().bytes())?;
     assert!(lacking.starts_with(&format!("{NO_LIBRARY} (")), "{lacking}");
     let wrong = without.path().join("absent").into_os_string();
-    let loses = refusal_via(&mut PdfLibrary::beside(Ok(program), Some(wrong)), harbor().bytes())?;
+    let loses = refusal_via(&mut PdfLibrary::beside(Ok(program), Some(wrong), &library_name()), harbor().bytes())?;
     assert!(loses.starts_with(&format!("{NO_LIBRARY} (")), "{loses}");
     Ok(())
 }
@@ -174,7 +181,11 @@ fn a_named_library_is_used_though_the_program_has_none_beside_it() -> Tested<()>
     let folder = tempfile::tempdir()?;
     let empty = folder.path().join("sift-convert");
     let named = library_path()?.into_os_string();
-    let wins = read_via(&mut PdfLibrary::beside(Ok(empty), Some(named)), "plan.pdf", Sent::Bytes(harbor().bytes()))?;
+    let wins = read_via(
+        &mut PdfLibrary::beside(Ok(empty), Some(named), &library_name()),
+        "plan.pdf",
+        Sent::Bytes(harbor().bytes()),
+    )?;
     assert_eq!(wins, vec![harbor_readout("")]);
     Ok(())
 }

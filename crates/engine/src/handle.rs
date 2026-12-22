@@ -23,6 +23,7 @@ use crate::home::Home;
 use crate::jobs::{Jobs, Lender, Order};
 use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Status, Synced};
 use crate::setup::{Scoped, Setup};
+use crate::survey::{Looking, SURVEY_SPAN};
 use crate::tokens;
 use crate::veil::said;
 
@@ -44,7 +45,7 @@ pub(crate) struct Handling<'a> {
 impl Handling<'_> {
     pub(crate) fn search(&self, searched: &Searched, reach: &Granted) -> Result<Answer, Fault> {
         self.setup.sound()?;
-        let Scoped { scopes, distant, broken } = self.setup.scoped(&searched.collections, reach)?.filled()?;
+        let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&searched.collections, reach)?.filled()?;
         let span = searched.deadline.unwrap_or(self.deadline);
         let learned = self.setup.learned(&scopes);
         let deadline = Deadline::within(self.home.clock.as_ref(), span);
@@ -129,7 +130,7 @@ impl Handling<'_> {
 
     pub(crate) fn collections(&self, reach: &Granted) -> Result<Vec<Described>, Fault> {
         self.setup.sound()?;
-        let Scoped { scopes, distant, broken } = self.setup.scoped(&[], reach)?;
+        let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&[], reach)?;
         let mut listed: Vec<Described> = scopes.iter().map(|scope| self.described(scope)).collect();
         listed.extend(self.far_described(&distant));
         listed.extend(broken.iter().map(|broken| self.setup.faulty(broken)));
@@ -142,7 +143,7 @@ impl Handling<'_> {
         if !reach.may_sync() {
             return Err(Fault::Refused(NO_SYNC.to_owned()));
         }
-        let Scoped { scopes, distant, broken } = self.setup.scoped(&syncing.collections, reach)?;
+        let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&syncing.collections, reach)?;
         let converter = self.setup.converter();
         if let Some(slot) = &self.setup.encoders {
             slot.renew();
@@ -182,9 +183,15 @@ impl Handling<'_> {
     }
 
     pub(crate) fn status(&self) -> Result<Status, Fault> {
-        let Scoped { scopes, distant, broken } = self.setup.scoped(&[], &Granted::Everything)?;
+        let Scoped { scopes, held, distant, broken } = self.setup.scoped(&[], &Granted::Everything)?;
+        let clock = self.home.clock.as_ref();
+        let looking = Looking {
+            clock,
+            reading: Deadline::within(clock, self.deadline),
+            until: Deadline::within(clock, SURVEY_SPAN),
+        };
         let mut collections = Vec::new();
-        for scope in &scopes {
+        for (scope, local) in scopes.iter().zip(&held) {
             let snapshot = scope.collection.snapshot();
             let manifest = snapshot.manifest();
             let progress = self.jobs.progress(&scope.name);
@@ -196,6 +203,7 @@ impl Handling<'_> {
                 encoder: manifest.encoder.map(|key| key.to_string()),
                 stages: progress.stages,
                 last: progress.last,
+                textless: local.textless(&looking),
             });
         }
         Ok(Status {

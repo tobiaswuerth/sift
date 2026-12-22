@@ -47,6 +47,9 @@ mod syntax;
 mod tools;
 mod trials;
 mod unrun;
+mod notices;
+mod package;
+mod parcel;
 
 use std::fs;
 use std::io;

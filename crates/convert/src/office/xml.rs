@@ -22,6 +22,13 @@ pub(crate) enum Namespace {
     Link,
     Relationships,
     Compatibility,
+    OpenOffice,
+    OpenText,
+    OpenTable,
+    OpenDrawing,
+    OpenDeck,
+    OpenStyle,
+    OpenPicture,
     Other,
     Unbound,
 }
@@ -49,6 +56,13 @@ const SCHEMAS: &[Schema] = &[
     Schema { uri: "http://purl.oclc.org/ooxml/officeDocument/relationships", space: Namespace::Link },
     Schema { uri: "http://schemas.openxmlformats.org/package/2006/relationships", space: Namespace::Relationships },
     Schema { uri: "http://schemas.openxmlformats.org/markup-compatibility/2006", space: Namespace::Compatibility },
+    Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:office:1.0", space: Namespace::OpenOffice },
+    Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:text:1.0", space: Namespace::OpenText },
+    Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:table:1.0", space: Namespace::OpenTable },
+    Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0", space: Namespace::OpenDrawing },
+    Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0", space: Namespace::OpenDeck },
+    Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:style:1.0", space: Namespace::OpenStyle },
+    Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0", space: Namespace::OpenPicture },
 ];
 
 fn space_of(resolved: &ResolveResult<'_>) -> Namespace {

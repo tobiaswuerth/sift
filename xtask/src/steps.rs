@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::linux::{Exported, Linux, on_linux};
+use crate::package::{Parcel, Site, packed};
 use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
 use crate::proof::Tool;
 use crate::unrun::{MEASURED, explain};
@@ -46,6 +47,7 @@ pub enum Check {
     Linux(&'static str),
     Mutants(&'static [&'static str]),
     Attack(&'static [&'static str]),
+    Package(Parcel),
 }
 
 pub struct Step {
@@ -88,6 +90,10 @@ impl Step {
                 proof::mutants(&tool, packages, say)
             }
             Check::Attack(packages) => proof::attack(root, packages, say),
+            Check::Package(parcel) => {
+                let library = std::env::var_os(tools::PDF.variable).map(PathBuf::from);
+                packed(parcel, &Site { root, library: library.as_deref() }, say)
+            }
         }
     }
 }
@@ -97,8 +103,24 @@ const RATCHET_PROGRAMS: &[&str] =
     &["build", "--locked", "--package", "sift-infer", "--bin", "sift-model", "--target-dir", "target/llvm-cov-target"];
 const TESTS: &[&str] =
     &["llvm-cov", "nextest", "--locked", "--failure-mode", "all", "--summary-only", "--output-path", COVERAGE_REPORT];
-const PACKAGE: &[&str] =
-    &["install", "--path", "crates/cli", "--locked", "--root", "target/package", "--force", "--quiet"];
+const PACKAGE_FOLDER: &str = "target/package";
+const INSTALL_COMMAND: &[&str] =
+    &["install", "--path", "crates/cli", "--locked", "--root", PACKAGE_FOLDER, "--force", "--quiet"];
+const INSTALL_MODEL: &[&str] =
+    &["install", "--path", "crates/infer", "--locked", "--root", PACKAGE_FOLDER, "--force", "--quiet"];
+const INSTALL_CONVERT: &[&str] =
+    &["install", "--path", "crates/convert", "--locked", "--root", PACKAGE_FOLDER, "--force", "--quiet"];
+pub const PARCEL: Parcel = Parcel {
+    installs: &[
+        Run::plain("cargo", INSTALL_COMMAND),
+        Run::plain("cargo", INSTALL_MODEL),
+        Run::plain("cargo", INSTALL_CONVERT),
+    ],
+    survey: Run::plain("cargo", &["metadata", "--format-version", "1", "--locked"]),
+    folder: PACKAGE_FOLDER,
+    programs: &["sift", "sift-model", "sift-convert"],
+    crates: &["sift-cli", "sift-infer", "sift-convert"],
+};
 const PACKAGED: &[&str] = &["nextest", "run", "--package", "sift-cli", "--locked", "smoke"];
 
 const FORMAT_STEP: Step =
@@ -140,7 +162,7 @@ pub const STEPS: &[Step] = &[
     Step { name: "linux", check: Check::Linux("wsl") },
     Step { name: "mutants", check: Check::Mutants(&[]) },
     Step { name: "attack", check: Check::Attack(&[]) },
-    Step { name: "package", check: Check::Command(Run::plain("cargo", PACKAGE)) },
+    Step { name: "package", check: Check::Package(PARCEL) },
     Step {
         name: "packaged",
         check: Check::Command(Run {

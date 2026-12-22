@@ -23,7 +23,7 @@ fn mutated(random: &mut Seeded, base: &[u8]) -> Vec<u8> {
     bytes
 }
 
-fn hostile(random: &mut Seeded, round: usize, valid: &[u8]) -> Vec<u8> {
+pub(crate) fn hostile(random: &mut Seeded, round: usize, valid: &[u8]) -> Vec<u8> {
     match round.checked_rem(4) {
         Some(0) => mutated(random, valid),
         Some(1) => {
@@ -38,7 +38,7 @@ fn hostile(random: &mut Seeded, round: usize, valid: &[u8]) -> Vec<u8> {
     }
 }
 
-fn sound(result: Tested<Vec<Readout>>) -> bool {
+pub(crate) fn sound(result: Tested<Vec<Readout>>) -> bool {
     match result {
         Ok(readouts) => readouts.iter().all(|readout| match &readout.body {
             Body::Blocks(pieces) => fits(pieces),
