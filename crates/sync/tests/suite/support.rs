@@ -24,6 +24,7 @@ pub(crate) fn plan(segment_rows: usize, every: Duration) -> Plan {
         source: "tree".to_owned(),
         converter: None,
         encoder: None,
+        dimensions: None,
     }
 }
 

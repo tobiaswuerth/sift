@@ -28,6 +28,13 @@ pub fn code(vector: &[f32]) -> Vec<i8> {
 }
 
 #[must_use]
+pub fn shortened(vector: &[f32], width: u32) -> Vec<f32> {
+    let kept = vector.get(..at(width)).unwrap_or(vector);
+    let size = kept.iter().map(|value| value * value).sum::<f32>().sqrt().max(f32::MIN_POSITIVE);
+    kept.iter().map(|value| value / size).collect()
+}
+
+#[must_use]
 pub fn alike(query: &[f32], code: &[i8]) -> f32 {
     let dot: f32 = query.iter().zip(code).map(|(one, other)| one * f32::from(*other)).sum();
     let size: f32 = code.iter().map(|value| f32::from(*value) * f32::from(*value)).sum();

@@ -16,6 +16,7 @@ pub struct Plan {
     pub source: String,
     pub converter: Option<Arc<dyn Converter>>,
     pub encoder: Option<Arc<dyn Promised>>,
+    pub dimensions: Option<u32>,
 }
 
 pub(crate) const MOST_FOLDS: u64 = 2;

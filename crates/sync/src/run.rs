@@ -17,7 +17,7 @@ use sift_store::manifest::Segment;
 use crate::claims::Claims;
 use crate::marks::Marks;
 use crate::merge::Fold;
-use crate::pass::Pass;
+use crate::pass::{Footing, Pass};
 use crate::plan::{Plan, WORD_COUNT};
 use crate::promise::Promised;
 use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
@@ -118,7 +118,8 @@ impl Run {
         drop(turn);
         let rederiving = before.manifest().lacking || before.parts().iter().any(|part| part.rules != RULES);
         let rows: Vec<u64> = before.catalog().layers().iter().map(|layer| layer.rows()).collect();
-        let admitted = |promised: &Arc<dyn Promised>| Arc::new(Pass::admit(&collection, promised, &before, WORD_COUNT));
+        let footing = Footing { first: WORD_COUNT, dimensions: plan.dimensions };
+        let admitted = |promised: &Arc<dyn Promised>| Arc::new(Pass::admit(&collection, promised, &before, footing));
         let encoding = plan.encoder.as_ref().map(admitted);
         Self {
             source,
@@ -160,10 +161,10 @@ impl Run {
     pub(crate) fn unseen(&self) -> Result<Vec<Entry>, Failure> {
         let (marks, kept) = (locked(&self.marks), locked(&self.kept));
         let mut gone = Vec::new();
-        self.before.catalog().walk(self.collection.working(), "", &mut |placed| {
-            let path = placed.entry.path.as_str();
-            if !kept_whole(&kept, path) && !marks.contains(placed.layer, placed.row) {
-                gone.push(Entry { path: placed.entry.path, state: State::Gone });
+        self.before.catalog().walk(self.collection.working(), "", &mut |footing| {
+            let path = footing.entry.path.as_str();
+            if !kept_whole(&kept, path) && !marks.contains(footing.layer, footing.row) {
+                gone.push(Entry { path: footing.entry.path, state: State::Gone });
             }
             true
         })?;
@@ -331,7 +332,7 @@ fn observe(run: &Run, path: &str, role: Sort) -> Sighting {
         return Sighting::Again;
     }
     match run.before.catalog().locate(run.collection.working(), path) {
-        Ok(Some(placed)) => found(run, placed),
+        Ok(Some(footing)) => found(run, footing),
         Ok(None) => {
             if matches!(role, Sort::File) && path.contains('#') {
                 locked(&run.addresses).insert(hash);
@@ -349,11 +350,11 @@ fn taken(run: &Run, hash: u128) -> bool {
     locked(&run.records).contains_key(&hash) || locked(&run.addresses).contains(&hash)
 }
 
-fn found(run: &Run, placed: Position) -> Sighting {
-    if !locked(&run.marks).insert(placed.layer, placed.row) {
+fn found(run: &Run, footing: Position) -> Sighting {
+    if !locked(&run.marks).insert(footing.layer, footing.row) {
         return Sighting::Again;
     }
-    Sighting::Found(placed.entry)
+    Sighting::Found(footing.entry)
 }
 
 fn kept_whole(kept: &HashSet<String>, path: &str) -> bool {

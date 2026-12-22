@@ -34,6 +34,7 @@ fn big_segment(kit: &Kit, rows: usize) -> Result<(), Box<dyn std::error::Error>>
         source: "tree".to_owned(),
         converter: None,
         encoder: None,
+        dimensions: None,
     };
     sync(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), plan)?;
     Ok(())

@@ -35,6 +35,7 @@ pub(crate) struct Pass {
     pub(crate) encoded: AtomicU64,
     pub(crate) first: usize,
     pub(crate) whole: bool,
+    pub(crate) dimensions: Option<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -52,6 +53,12 @@ impl Life {
             Self::Finished => 2,
         }
     }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Footing {
+    pub(crate) first: usize,
+    pub(crate) dimensions: Option<u32>,
 }
 
 pub(crate) struct Ending<'a> {
@@ -88,7 +95,7 @@ impl Pass {
         collection: &Arc<Collection>,
         promised: &Arc<dyn Promised>,
         donors: &Arc<Snapshot>,
-        first: usize,
+        footing: Footing,
     ) -> Self {
         Self {
             collection: Arc::clone(collection),
@@ -98,8 +105,9 @@ impl Pass {
             failed: Mutex::default(),
             life: AtomicU8::new(Life::Running.rank()),
             encoded: AtomicU64::new(0),
-            first,
+            first: footing.first,
             whole: false,
+            dimensions: footing.dimensions,
         }
     }
 
@@ -129,11 +137,32 @@ impl Pass {
     }
 
     pub(crate) fn fits(&self, encoder: &Arc<dyn Encoder>) -> Result<(), Failure> {
-        if self.donors.manifest().encoder.is_some_and(|held| held != encoder.model().weights) {
-            let (path, reason) = (self.collection.folder().to_owned(), ANOTHER_MODEL.to_owned());
-            return Err(Failure::Refused { path, reason });
+        let refused = |reason: String| Failure::Refused { path: self.collection.folder().to_owned(), reason };
+        let model = encoder.model();
+        if self.donors.manifest().encoder.is_some_and(|held| held != model.weights) {
+            return Err(refused(ANOTHER_MODEL.to_owned()));
         }
-        Ok(())
+        if let Some(asked) = self.dimensions.filter(|asked| !(1..=model.width).contains(asked)) {
+            let most = model.width;
+            return Err(refused(format!(
+                "the collection is set to keep {asked} dimensions of each vector, and the model gives {most}: set \
+                 between 1 and {most}"
+            )));
+        }
+        let width = self.width(encoder.as_ref());
+        let files = self.donors.parts().iter().flat_map(|part| part.vectors.iter());
+        let other = files.map(|vectors| vectors.width()).find(|held| *held != width);
+        other.map_or(Ok(()), |held| {
+            Err(refused(format!(
+                "its vectors keep {held} dimensions and {width} are asked: remove the collection and add it anew \
+                 with the dimensions it shall keep"
+            )))
+        })
+    }
+
+    pub(crate) fn width(&self, encoder: &dyn Encoder) -> u32 {
+        let model = encoder.model().width;
+        self.dimensions.map_or(model, |asked| asked.min(model))
     }
 
     pub(crate) fn fail(&self, why: Stopped) {
@@ -172,7 +201,7 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
     let before = turn.snapshot();
     let mut manifest = before.manifest().clone();
     let mut done = locked(&pass.done);
-    let width = encoder.model().width;
+    let width = pass.width(encoder.as_ref());
     let (mut added, mut complete) = (0_u64, Vec::new());
     for (part, segment) in before.parts().iter().zip(&mut manifest.segments) {
         let first = covered(&part.vectors);

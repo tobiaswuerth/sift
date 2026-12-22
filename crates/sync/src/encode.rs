@@ -100,9 +100,8 @@ fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
     let io = run.collection.bulk();
     let (mut rows, mut places) = (Vec::new(), Vec::new());
     let end = work.first.saturating_add(work.count);
-    let width = work.encoder.model().width;
     for (row, keyed) in (work.first..).zip(work.segment.rows.keyed(io, work.first..end)?) {
-        if let Some(held) = kept(&Donated { donors: &run.donors, io, width }, &keyed.key)? {
+        if let Some(held) = kept(&Donated { donors: &run.donors, io }, &keyed.key)? {
             locked(&run.done).entry(work.segment.id).or_default().insert(row, held);
         } else {
             rows.push(row);
@@ -115,16 +114,14 @@ fn unencoded(run: &Pass, work: &Chunk) -> Result<Unencoded, Failure> {
 struct Donated<'a> {
     donors: &'a Snapshot,
     io: Io<'a>,
-    width: u32,
 }
 
 fn kept(donated: &Donated<'_>, key: &[u8; 16]) -> Result<Option<Stored>, Failure> {
-    let (io, width) = (donated.io, donated.width);
+    let io = donated.io;
     for part in donated.donors.parts().iter().filter(|part| !part.vectors.is_empty()) {
         let Some(row) = part.opened.rows.keys().find(io, key)? else { continue };
-        let holding = |vectors: &&Arc<Vectors>| {
-            vectors.width() == width && row.checked_sub(vectors.first()).is_some_and(|local| local < vectors.rows())
-        };
+        let holding =
+            |vectors: &&Arc<Vectors>| row.checked_sub(vectors.first()).is_some_and(|local| local < vectors.rows());
         if let Some(vectors) = part.vectors.iter().find(holding) {
             let local = row.saturating_sub(vectors.first());
             let one = local..local.saturating_add(1);
@@ -277,6 +274,7 @@ fn deposit(run: &Pass, units: &[Unit<Work>], vectors: &[Vec<f32>]) {
     let mut done = locked(&run.done);
     for (unit, vector) in units.iter().zip(vectors) {
         let Work::Chunk(chunk) = &unit.item else { continue };
-        done.entry(chunk.segment.id).or_default().insert(chunk.first, stored(vector));
+        let kept = vector.get(..at(run.width(chunk.encoder.as_ref()))).unwrap_or(vector);
+        done.entry(chunk.segment.id).or_default().insert(chunk.first, stored(kept));
     }
 }
