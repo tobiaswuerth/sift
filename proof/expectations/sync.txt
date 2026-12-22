@@ -16,7 +16,7 @@ d58ab9f09e87d3f2cee7e7bf91c27ee5 tests/suite/attacks.rs::Cycle::read
 98a666a8d931d9b24476df0f453b9465 tests/suite/attacks.rs::Overlap::read
 9731c00cb289adfefe7e847bcdc83b5e tests/suite/attacks.rs::Twice::list
 c5dd8d079f0b7e5af1594ed0a21a96e3 tests/suite/attacks.rs::Twice::read
-0a50687a41515559548f381d780a66d0 tests/suite/attacks.rs::a_file_in_a_later_folder_that_lands_on_a_record_address_is_named
+aa4ac11374bda331acb7c85c6f51b3c8 tests/suite/attacks.rs::a_file_in_a_later_folder_that_lands_on_a_record_address_is_named
 4ded211d2770bbe3d40e3dec217129c2 tests/suite/attacks.rs::a_file_that_changes_while_it_is_read_is_read_again_after_its_stamp_changes
 602b6cebf82cd4649abfd21a91e1f099 tests/suite/attacks.rs::a_file_that_later_lands_on_a_record_address_does_not_hide_the_record
 97cbd6501271d522680fe50bd3823a1b tests/suite/attacks.rs::a_folder_listed_twice_is_listed_once
@@ -27,7 +27,7 @@ a018937317f0574704c1c381553c4e6c tests/suite/attacks.rs::a_record_that_replaces_
 7a847d473aef88bd1457c34faf4e2076 tests/suite/attacks.rs::a_record_with_a_megabyte_id_is_indexed_once
 bbdf3ddaf8298b3dd4e810b619d5d35b tests/suite/attacks.rs::a_sync_killed_and_resumed_in_a_loop_still_completes
 9ce76e5c8c9023f6647867e504760698 tests/suite/attacks.rs::a_three_hundred_character_name_is_indexed
-26fbb0d8f816d2dec1d2739374001ac4 tests/suite/attacks.rs::two_syncs_of_one_collection_at_once_keep_one_copy
+d605e007dc6de143f4881e3a6cdf0c7c tests/suite/attacks.rs::two_syncs_of_one_collection_at_once_keep_one_copy
 3e97a301d254f2b424b4eb544fa97642 tests/suite/breaking.rs::Unlistable::list
 c5dd8d079f0b7e5af1594ed0a21a96e3 tests/suite/breaking.rs::Unlistable::read
 afb26d4ff1bd0106e31f9214ff8e7998 tests/suite/breaking.rs::a_healing_sync_that_breaks_off_leaves_the_mark
@@ -91,7 +91,7 @@ f671c64ac6cdade722ed1612b00c0a60 tests/suite/folding.rs::a_fold_writes_its_layer
 c3455ac416c472a8153a11d68abc121f tests/suite/folding.rs::before_a_fold
 31bd98870ecf6974a78d010f911d9bbf tests/suite/folding.rs::fold_changes
 8f7565bd382ec70d94231539be87ffcb tests/suite/folding.rs::folded
-400bdd311ad2b0dc8c6a58f80b50ecf2 tests/suite/folding.rs::four_layers_of_one_size_fold_into_one_on_a_disk_and_leave_no_draft
+dec032bd4d26e05a7ff1862e77d2dbe2 tests/suite/folding.rs::four_layers_of_one_size_fold_into_one_on_a_disk_and_leave_no_draft
 73fb43ebc2e129b17c00555e691db11d tests/suite/folding.rs::gone
 bdfbc9dd8b983562f90e3cd4dad4abcd tests/suite/folding.rs::layer_more
 ac340632762ce39c6e949ab46464ca73 tests/suite/folding.rs::live
@@ -160,7 +160,7 @@ d836f927e5fefdd9f59b00d1e25520d2 tests/suite/limits.rs::Exact::list
 4a62d8384f1e5cc1e49fd4b6f58357d3 tests/suite/limits.rs::a_file_of_exactly_64_mib_is_read_and_indexed
 a8fcd77093122d2b35d4b7a1744932af tests/suite/live.rs::Store::drop
 30a4cc396b8d0e0633ffd56a82ade22b tests/suite/live.rs::Store::new
-6e92bab5e15b2d49931d0ebb3fe20016 tests/suite/live.rs::Store::staffed
+431e9d972337c3486dff6a8b058fa83a tests/suite/live.rs::Store::staffed
 43292e797391de0391477e6dd4ec6e14 tests/suite/live.rs::Watching::create
 7f7ac335ca769499266f7d33951b09ba tests/suite/live.rs::Watching::erase
 80eb7bad6d58bff954e1dfdb6116fd5b tests/suite/live.rs::Watching::length
@@ -180,7 +180,7 @@ e7be41c19f522507909cdc65076e0deb tests/suite/live.rs::a_crowded_store_seals_what
 caaba9da72d2e6fcdc54149197121aee tests/suite/live.rs::a_store_seals_its_first_32_segments_at_the_planned_size
 8ed7a5d2d5c2ffcb4b162b6692550a02 tests/suite/live.rs::a_sync_is_not_cut_by_a_clock_that_runs_past_any_moment_between_two_reads
 45aebaa733358305bca82c5a6d0d3421 tests/suite/live.rs::a_sync_never_publishes_a_manifest_over_64_segments
-7ce3dcfff72efa2e68920e5cbb759e07 tests/suite/live.rs::a_sync_stopped_by_a_read_it_cannot_make_removes_nothing
+2ffedaaa582ed088d9f7830abc359f6d tests/suite/live.rs::a_sync_stopped_by_a_read_it_cannot_make_removes_nothing
 86c7a83ea003c827588c7983e20347c2 tests/suite/live.rs::assert_sealed
 3d6aead3dd792b9fa35b50ed35e79662 tests/suite/live.rs::counts
 da60c24cac45dd1586216f2eafd6e177 tests/suite/live.rs::fill
@@ -362,7 +362,7 @@ e43c2a759e4dc7b64460442b684dfd95 tests/suite/rig.rs::Rig::attach
 44238bfe5c87736f4b21aeeedb5fa1ec tests/suite/rig.rs::Rig::attach_span
 f2616ce744e9ec87a5a0aac4ab4f4fb6 tests/suite/rig.rs::Rig::craft
 a8fcd77093122d2b35d4b7a1744932af tests/suite/rig.rs::Rig::drop
-5ee0756b5440ab35ac7b3d05dc271ec5 tests/suite/rig.rs::Rig::new
+701d2fe1fdae1eb40dd6ab3bfa8becf1 tests/suite/rig.rs::Rig::new
 36e5cdcccad7ba583698bc61f640c85d tests/suite/rig.rs::Rig::sync
 5589f76319f46d12bde2e161172ba8dc tests/suite/rig.rs::touched
 d08bb323015adfdae074c4cbe79db815 tests/suite/rooms.rs::the_shipped_rooms_match_the_bounds_for_each_stage
@@ -387,7 +387,7 @@ ccbc11f80a400b0565663db6557e6491 tests/suite/space.rs::a_merge_without_room_wait
 b0e6adfa80e89814c0dbbff88e958bb0 tests/suite/space.rs::a_standalone_merge_waits_for_space_too
 878c3a5307008f78a71f6aaa2a9b45e6 tests/suite/space.rs::a_sync_that_cannot_merge_publishes_over_64_segments_and_says_what_waits
 d4a115f1e6e3cd8bb40e5067e4c15d00 tests/suite/space.rs::space
-98bb4437120f80a70a2af04dfa4c5f31 tests/suite/space.rs::spaced
+cc5218389a1a1b2da4d6157b72ee8546 tests/suite/space.rs::spaced
 50578491a4dcb87eda4f16ac4fd7371f tests/suite/stages.rs::Endless::list
 8e4512b66dfe6f1692f2d7b5c219bcea tests/suite/stages.rs::Endless::read
 73809825ba623bfe228defd532afb488 tests/suite/stages.rs::Fixed::list
@@ -419,14 +419,14 @@ e393dbdd5d48b5ec8451c40db8765930 tests/suite/stages.rs::many_small_syncs_fold_th
 b8e8f4786c46145d0cbeb214970b242e tests/suite/stages.rs::reason
 97310681dcadc5d184bd2aeac5ba26ed tests/suite/support.rs::plan
 5853b4fc7d66f0b029d5571a013b49cc tests/suite/support.rs::put
-c3e4221474b02043e79c1e102305aeea tests/suite/support.rs::reopened
+00a59ed56f5cc6c177ac01782149d673 tests/suite/support.rs::reopened
 25d9f76a40f092ee24c9ee1bfdfac2c8 tests/suite/support.rs::rows
 693cb62683820cd947dc86259a0ef292 tests/suite/support.rs::run
 84c398064e0abf7471ae2aa7ecac6e2b tests/suite/support.rs::segments
 93036874f5ca894695d75e43d0858deb tests/suite/support.rs::sized
 51bbfa293116bce48bee18211077a048 tests/suite/support.rs::tag
 09ba84d40ddc165436d451db33805482 tests/suite/support.rs::vectors
-d2a53af982fe17d32aa547b2c2c75b59 tests/suite/support.rs::without_room
+838cb1a9c2befc59ce89094c3edebb0f tests/suite/support.rs::without_room
 48f6eebb905064e10030fca21be0b9d6 tests/suite/switched.rs::a_family_switched_off_after_a_sync_removes_its_documents
 88a717f72793688ff57694d31d0f098e tests/suite/switched.rs::a_file_of_a_switched_off_family_inside_a_holder_appears_once_switched_on_without_new_bytes
 2ba162ad2a0e4cde45379c3a6a3dbe5f tests/suite/switched.rs::a_switched_off_family_gives_no_document_and_no_failure_and_is_read_once_switched_on

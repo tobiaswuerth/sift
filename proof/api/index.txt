@@ -46,7 +46,7 @@ crate::collection::Collection::files const fn files (& self) -> Filing < '_ >
 crate::collection::Collection::folder fn folder (& self) -> & Path
 crate::collection::Collection::fresh fn fresh (& self) -> u64
 crate::collection::Collection::io fn io (& self , deadline : Deadline) -> Io < '_ >
-crate::collection::Collection::open fn open (files : Arc < dyn Files > , clock : Arc < dyn Clock > , folder : & Path) -> Result < Self , Failure >
+crate::collection::Collection::open fn open (files : Arc < dyn Files > , clock : Arc < dyn Clock > , folder : & Path , helpers : Arc < dyn Helpers > ,) -> Result < Self , Failure >
 crate::collection::Collection::snapshot fn snapshot (& self) -> Arc < Snapshot >
 crate::collection::Collection::turn fn turn (& self) -> Turn < '_ >
 crate::collection::Collection::working fn working (& self) -> Io < '_ >
@@ -265,6 +265,7 @@ crate::stream::Allowance struct
 crate::stream::Allowance.cell_rows field u32
 crate::stream::Allowance.run_rows field usize
 crate::stream::Allowance.sample_rows field u32
+crate::stream::Allowance.shared_bytes field usize
 crate::stream::Pour type < 'a > = dyn Fn (& mut Sink < '_ >) -> Result < () , Failure > + 'a
 crate::stream::Poured struct
 crate::stream::Poured.codes field u64

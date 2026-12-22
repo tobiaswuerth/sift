@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::help::Helpers;
 use sift_core::time::Moment;
 use sift_encode::worker::Program;
 use sift_sched::pool::Pool;
@@ -53,7 +54,8 @@ impl Engine {
         let loaded = standing(&home)?;
         let pool = Pool::staffed(options.threads, Arc::clone(&home.clock), options.starter.as_ref())
             .map_err(|error| Fault::Failed(format!("the engine's threads could not be started: {error}")))?;
-        let setup = Arc::new(Mutex::new(Arc::new(Setup::build(&home, &outfit(&options), loaded, None))));
+        let helpers = pool.spare();
+        let setup = Arc::new(Mutex::new(Arc::new(Setup::build(&home, &outfit(&options, &helpers), loaded, None))));
         let jobs = Arc::new(Jobs::new(Arc::clone(&home.clock), Arc::clone(&options.starter)));
         let used = Mutex::new(home.clock.now());
         Ok(Self { home, halt: Halt::default(), options, pool: Arc::new(pool), jobs, far, setup, used, _lock: lock })
@@ -124,14 +126,15 @@ impl Engine {
         let broken = current.local.values().any(Result::is_err);
         let changed = current.config != loaded.config || current.fault != loaded.fault;
         if changed || broken && self.home.clock.now().since(current.tried) >= REOPEN_AFTER {
-            *current = Arc::new(Setup::build(&self.home, &outfit(&self.options), loaded, Some(&current)));
+            let helpers = self.pool.spare();
+            *current = Arc::new(Setup::build(&self.home, &outfit(&self.options, &helpers), loaded, Some(&current)));
         }
         Ok(Arc::clone(&current))
     }
 }
 
-fn outfit(options: &Options) -> Outfit<'_> {
-    Outfit { program: &options.program, converter: &options.converter, starter: &options.starter }
+fn outfit<'a>(options: &'a Options, helpers: &'a Arc<dyn Helpers>) -> Outfit<'a> {
+    Outfit { program: &options.program, converter: &options.converter, starter: &options.starter, helpers }
 }
 
 impl Drop for Engine {

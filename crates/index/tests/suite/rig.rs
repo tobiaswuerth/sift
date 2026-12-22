@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::help::{Alone, Helpers};
 use sift_core::markup::markdown;
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
@@ -69,9 +70,13 @@ impl Rig {
     }
 
     pub(crate) fn collection(&self) -> Result<Collection, Failure> {
+        self.helped(Arc::new(Alone))
+    }
+
+    pub(crate) fn helped(&self, helpers: Arc<dyn Helpers>) -> Result<Collection, Failure> {
         let files: Arc<dyn Files> = Arc::<Memory>::clone(&self.files);
         let clock: Arc<dyn Clock> = Arc::<Still>::clone(&self.clock);
-        Collection::open(files, clock, Path::new(FOLDER))
+        Collection::open(files, clock, Path::new(FOLDER), helpers)
     }
 
     pub(crate) fn lexed(&self, path: &str, rows: Vec<Row>) -> Result<(), Failure> {

@@ -6,11 +6,13 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use sift_core::held::{locked, waited};
+use sift_core::help::Helpers;
 use sift_core::time::{Clock, Deadline};
 
 use crate::chain::{Chain, Spec};
 use crate::signal::{Alive, Bulk, Enrolled, Signal, said};
 pub use crate::signal::{Job, Naps};
+use crate::spare::Spare;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lost {
@@ -105,6 +107,14 @@ impl Pool {
         let mut state = locked(&self.signal.state);
         state.bulk.clear();
         state.urgent.clear();
+        let spare = std::mem::take(&mut state.spare);
+        drop(state);
+        drop(spare);
+    }
+
+    #[must_use]
+    pub fn spare(&self) -> Arc<dyn Helpers> {
+        Arc::new(Spare::of(Arc::clone(&self.signal), Arc::clone(&self.clock)))
     }
 
     #[must_use]
@@ -240,7 +250,12 @@ fn work(alive: &Alive, clock: &dyn Clock) {
         if stepped(signal) {
             continue;
         }
-        let later = locked(&signal.state);
+        let mut later = locked(&signal.state);
+        if let Some(stint) = later.spare.pop_front() {
+            drop(later);
+            stint();
+            continue;
+        }
         signal.rest(later, clock, epoch);
     }
 }

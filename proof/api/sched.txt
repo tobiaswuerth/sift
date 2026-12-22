@@ -36,6 +36,7 @@ crate::pool::Pool::chain fn chain < T : Send + 'static > (& self , specs : Vec <
 crate::pool::Pool::close fn close (& self) -> Result < () , Stuck >
 crate::pool::Pool::paced fn paced (threads : usize , clock : Arc < dyn Clock > , naps : Naps , spawn : Spawn < '_ >) -> std :: io :: Result < Self >
 crate::pool::Pool::release fn release < T : Send + 'static > (& self , chain : & Arc < Chain < T > >)
+crate::pool::Pool::spare fn spare (& self) -> Arc < dyn Helpers >
 crate::pool::Pool::staffed fn staffed (threads : usize , clock : Arc < dyn Clock > , spawn : Spawn < '_ >) -> std :: io :: Result < Self >
 crate::pool::Pool::start fn start (threads : usize , clock : Arc < dyn Clock >) -> std :: io :: Result < Self >
 crate::pool::Pool::urgent fn urgent < T : Send + 'static > (& self , deadline : Deadline , jobs : Vec < Job < T > >) -> Vec < Result < T , Lost > >
@@ -48,9 +49,13 @@ crate::pool::broke fn broke (payload : & (dyn std :: any :: Any + Send)) -> Lost
 crate::pool::cores fn cores () -> usize
 crate::pool::spawned fn spawned (name : & str , run : impl FnOnce () + Send + 'static) -> std :: io :: Result < Joined >
 crate::signal::Job type < T > = Box < dyn FnOnce () -> T + Send >
+crate::signal::MOST_SPARE const usize
 crate::signal::Naps struct
 crate::signal::Naps.idle field Duration
 crate::signal::Naps.patience field Duration
+crate::spare mod
+crate::spare use crate :: signal :: MOST_SPARE
+crate::spare::Spare struct
 crate::stage::Fits type < 'a , T > = & 'a dyn Fn (& [Unit < T >] , & Unit < T >) -> bool
 crate::stage::Unit struct < T >
 crate::stage::Unit.item field T

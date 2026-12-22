@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_convert::{Chooser, Converter, Converters};
+use sift_core::help::Helpers;
 use sift_core::time::{Deadline, Moment};
 use sift_encode::worker::{Program, Worker};
 use sift_encode::{Encoder, Ranker, Running};
@@ -65,6 +66,7 @@ pub(crate) struct Outfit<'a> {
     pub(crate) program: &'a Program,
     pub(crate) converter: &'a Path,
     pub(crate) starter: &'a Starter,
+    pub(crate) helpers: &'a Arc<dyn Helpers>,
 }
 
 pub(crate) struct Setup {
@@ -109,11 +111,11 @@ fn paced(home: &Home, program: &Path, tuning: &Tuning, before: Option<&Setup>) -
 impl Setup {
     pub(crate) fn build(home: &Home, outfit: &Outfit<'_>, opened: Standing, before: Option<&Self>) -> Self {
         let Standing { config, fault } = opened;
-        let Outfit { program, converter, starter } = *outfit;
+        let Outfit { program, converter, starter, helpers } = *outfit;
         let mut local = BTreeMap::new();
         for (name, _) in config.collections.iter().filter(|(_, origin)| origin.folder().is_some()) {
             let kept = before.and_then(|before| before.local.get(name)).filter(|held| held.is_ok());
-            let held = kept.map_or_else(|| open(home, &home.store(name)).map(Arc::new), Clone::clone);
+            let held = kept.map_or_else(|| open(home, &home.store(name), helpers).map(Arc::new), Clone::clone);
             local.insert(name.clone(), held);
         }
         let configured = Program {
@@ -251,9 +253,9 @@ fn slot<M: Running + ?Sized + 'static>(
     starting.map(slot)
 }
 
-fn open(home: &Home, store: &Path) -> Result<Local, Fault> {
+fn open(home: &Home, store: &Path, helpers: &Arc<dyn Helpers>) -> Result<Local, Fault> {
     let lock = Lock::hold(store)?;
-    let collection = Collection::open(Arc::clone(&home.files), Arc::clone(&home.clock), store)?;
+    let collection = Collection::open(Arc::clone(&home.files), Arc::clone(&home.clock), store, Arc::clone(helpers))?;
     Ok(Local { collection: Arc::new(collection), survey: PageSurvey::default(), _lock: lock })
 }
 

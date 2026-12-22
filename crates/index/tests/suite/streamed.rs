@@ -11,7 +11,7 @@ use crate::clustered::{Laid, laid};
 use crate::rig::{Rig, Tested};
 
 const WIDTH: u32 = 16;
-const TIGHT: Allowance = Allowance { sample_rows: 200, cell_rows: 256, run_rows: 300 };
+const TIGHT: Allowance = Allowance { sample_rows: 200, cell_rows: 256, run_rows: 300, shared_bytes: 64 << 20 };
 const MEMBER: usize = 12;
 
 struct Outcome {

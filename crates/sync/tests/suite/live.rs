@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
+use sift_core::help::Alone;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
@@ -115,7 +116,7 @@ impl Store {
         let watching = Arc::new(Watching { inner, seen: Mutex::new(Vec::new()), denied: Mutex::new(None) });
         let files: Arc<dyn Files> = Arc::<Watching>::clone(&watching);
         let pool = Pool::start(threads, Arc::clone(&clock))?;
-        let collection = Arc::new(Collection::open(files, clock, Path::new("store"))?);
+        let collection = Arc::new(Collection::open(files, clock, Path::new("store"), Arc::new(Alone))?);
         Ok(Self { pool, collection, tree: Arc::new(Tree::default()), watching })
     }
 }
@@ -226,7 +227,8 @@ fn a_sync_stopped_by_a_read_it_cannot_make_removes_nothing() -> Tested {
     assert_eq!(sync(&store.pool, &store.collection, source(), plan(3, every))?.added, 2);
     fill(&store.tree, 2, 1);
     let files: Arc<dyn Files> = Arc::<Watching>::clone(&store.watching);
-    let uncached = Arc::new(Collection::open(files, Arc::new(SystemClock::default()), Path::new("store"))?);
+    let uncached =
+        Arc::new(Collection::open(files, Arc::new(SystemClock::default()), Path::new("store"), Arc::new(Alone))?);
     *locked(&store.watching.denied) = Some("catalog");
     let stopped = sync(&store.pool, &uncached, source(), plan(3, every));
     assert!(matches!(stopped, Err(Failure::Denied(_))), "{stopped:?}");

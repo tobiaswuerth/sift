@@ -5,6 +5,7 @@ mod formats;
 mod front_matter;
 mod hash;
 mod held;
+mod help;
 mod hostile;
 mod num;
 mod passages;
