@@ -1,6 +1,6 @@
 use sift_core::query::{MOST_TERMS, Query, Refused, holds, parsed};
 use sift_core::score::{impact, rarity, weighed};
-use sift_core::words::{apart, count, folded, forms, sentences, sequence, starts, terms};
+use sift_core::words::{apart, count, folded, forms, sentences, sequence, starts, terms, unbroken};
 
 #[test]
 fn words_are_folded_without_case_or_diacritics() {
@@ -18,6 +18,43 @@ fn a_word_with_inner_structure_is_kept_whole_and_by_its_parts() {
     assert_eq!(terms("3.12.4"), ["3", "12", "4", "3.12.4"]);
     assert_eq!(terms("a_\u{301}_b"), ["a", "b", "a__b"]);
     assert_eq!(terms("ABC"), ["abc"]);
+}
+
+#[test]
+fn a_word_hyphenated_at_a_lines_end_is_kept_by_its_parts_and_whole() {
+    assert_eq!(terms("an exam-\nple of"), ["an", "exam", "ple", "example", "of"]);
+    assert_eq!(terms("exam-\r\nple"), ["exam", "ple", "example"]);
+    assert_eq!(terms("exam- \n\t ple"), ["exam", "ple", "example"]);
+    assert_eq!(terms("exam\u{2010}\nple"), ["exam", "ple", "example"]);
+    assert_eq!(terms("exam\u{ad}\nple"), ["exam", "ple", "example"]);
+    assert_eq!(terms("inter-\nnatio-\nnal"), ["inter", "natio", "internatio", "nal", "international"]);
+    assert_eq!(terms("\u{dc}ber-\nma\u{df}"), ["uber", "mass", "ubermass"]);
+    assert_eq!(terms("getUser-\nname"), ["get", "user", "getuser", "name", "getusername"]);
+}
+
+#[test]
+fn a_hyphen_that_breaks_no_word_at_a_lines_end_joins_nothing() {
+    assert_eq!(terms("Smith-\nJones"), ["smith", "jones"]);
+    assert_eq!(terms("2020-\n21"), ["2020", "21"]);
+    assert_eq!(terms("COVID-\nrelated"), ["covid", "related"]);
+    assert_eq!(terms("exam-ple"), ["exam", "ple"]);
+    assert_eq!(terms("exam- ple"), ["exam", "ple"]);
+    assert_eq!(terms("exam -\nple"), ["exam", "ple"]);
+    assert_eq!(terms("exam--\nple"), ["exam", "ple"]);
+    assert_eq!(terms("exam-\n\nple"), ["exam", "ple"]);
+    assert_eq!(terms("exam\nple"), ["exam", "ple"]);
+    assert_eq!(terms("exam\u{ad} ple"), ["exam", "ple"]);
+    assert_eq!(terms("-\nple"), ["ple"]);
+}
+
+#[test]
+fn the_words_of_a_text_are_also_read_with_those_a_line_broke_written_whole() {
+    assert_eq!(unbroken("an exam-\nple of"), Some(owned(&["an", "example", "of"])));
+    assert_eq!(unbroken("inter-\nnatio-\nnal law"), Some(owned(&["international", "law"])));
+    assert_eq!(unbroken("an example of"), None);
+    assert_eq!(unbroken("Smith-\nJones"), None);
+    assert_eq!(unbroken(""), None);
+    assert_eq!(sequence("an exam-\nple of"), ["an", "exam", "ple", "of"]);
 }
 
 #[test]

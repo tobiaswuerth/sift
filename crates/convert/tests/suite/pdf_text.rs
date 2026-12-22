@@ -58,7 +58,7 @@ fn mail(attachment: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_pdf_in_any_case_is_the_kind_pdf_that_does_not_nest() {
-    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 1, nests: false });
+    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 2, nests: false });
     for name in ["plan.pdf", "plan.PDF", "plan.Pdf"] {
         assert_eq!(sift_convert::kind(name), expected, "{name}");
     }
@@ -261,5 +261,14 @@ fn a_page_that_cannot_be_loaded_is_counted_among_the_pages_without_text() -> Tes
     let lost = assembled(&[catalog, b"<< /Type /Pages /Kids [2 0 R] /Count 1 >>".to_vec()], "");
     let read = read_pdf("lost.pdf", Sent::Bytes(lost))?;
     assert_eq!(read, vec![readout("", fields(None, None, 1, 1), Vec::new())]);
+    Ok(())
+}
+
+#[test]
+fn a_word_hyphenated_at_a_lines_end_keeps_its_hyphen_and_its_line_break() -> Tested<()> {
+    let bytes = Pdf::new().page(&["The pier is an exam-", "ple of careful work"]).bytes();
+    let readouts = read_pdf("pier.pdf", Sent::Bytes(bytes))?;
+    let blocks = paragraph_blocks(&["The pier is an exam-\nple of careful work"]);
+    assert_eq!(readouts, vec![readout("", fields(None, None, 1, 0), blocks)]);
     Ok(())
 }

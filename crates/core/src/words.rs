@@ -6,17 +6,65 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::num::thin;
 
+const HYPHENS: [char; 2] = ['-', '\u{2010}'];
+const SOFT: char = '\u{ad}';
+
+struct Fragment<'a> {
+    text: &'a str,
+    continues: bool,
+}
+
+fn fragments(text: &str) -> impl Iterator<Item = Fragment<'_>> {
+    let (mut before, mut end) = ("", 0);
+    text.unicode_word_indices().map(move |(start, word)| {
+        let gap = text.get(end..start).unwrap_or_default();
+        let continues = broken(before, gap) && word.starts_with(char::is_lowercase);
+        (before, end) = (word, start.saturating_add(word.len()));
+        Fragment { text: word, continues }
+    })
+}
+
+fn broken(before: &str, gap: &str) -> bool {
+    let rest = if before.ends_with(SOFT) { Some(gap) } else { gap.strip_prefix(HYPHENS) };
+    let ended = rest.is_some_and(|rest| matches!(rest.trim_matches([' ', '\t']), "\n" | "\r\n"));
+    ended && before.trim_end_matches(SOFT).ends_with(char::is_lowercase)
+}
+
 #[must_use]
 pub fn terms(text: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for word in text.unicode_words() {
-        let pieces = pieces(word);
+    let mut whole = String::new();
+    for word in fragments(text) {
+        let pieces = pieces(word.text);
         if pieces.len() > 1 {
             found.extend(pieces);
         }
-        found.push(folded(word));
+        let plain = folded(word.text);
+        found.push(plain.clone());
+        if word.continues {
+            whole.push_str(&plain);
+            found.push(whole.clone());
+        } else {
+            whole = plain;
+        }
     }
     found
+}
+
+#[must_use]
+pub fn unbroken(text: &str) -> Option<Vec<String>> {
+    let mut whole: Vec<String> = Vec::new();
+    let mut joined = false;
+    for word in fragments(text) {
+        let plain = folded(word.text);
+        if let Some(last) = whole.last_mut().filter(|_| word.continues) {
+            last.push_str(&plain);
+            joined = true;
+        } else {
+            whole.push(plain);
+        }
+    }
+    joined.then_some(whole)
 }
 
 #[must_use]
