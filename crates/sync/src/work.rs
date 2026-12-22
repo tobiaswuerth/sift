@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use sift_convert::ConverterKind;
 use sift_core::hash::ContentHash;
+use sift_encode::Encoder;
 use sift_index::segment::Derived;
 use sift_index::snapshot::Opened;
 use sift_store::catalog::{Entry, Stamp};
@@ -36,6 +37,7 @@ pub(crate) struct Chunk {
     pub(crate) rows: Vec<u32>,
     pub(crate) texts: Vec<String>,
     pub(crate) ids: Vec<u32>,
+    pub(crate) encoder: Arc<dyn Encoder>,
 }
 
 pub(crate) enum Work {

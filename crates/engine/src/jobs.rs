@@ -14,11 +14,12 @@ use sift_sched::pool::Pool;
 use sift_store::failure::Failure;
 use sift_sync::folder::Folder;
 use sift_sync::merge::merges;
+use sift_sync::promise::{Lent, Promised};
 use sift_sync::{Heard, Plan, ROOMS, Report, watched};
 
 use crate::call::Wait;
 use crate::fault::Fault;
-use crate::model::{MODEL_LOADING, ModelSlot};
+use crate::model::ModelSlot;
 use crate::reply::{SyncPhase, Synced};
 use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
@@ -31,15 +32,31 @@ struct Finished {
     synced: Synced,
 }
 
-struct Chosen {
-    encoder: Option<Arc<dyn Encoder>>,
-    fault: Option<String>,
+const OVERTAKEN: &str = "another sync was asked for before the model was ready: that sync encodes";
+const YIELD_LOOK: Duration = Duration::from_millis(50);
+
+struct Awaited {
+    slot: Arc<ModelSlot<dyn Encoder>>,
+    jobs: Arc<Jobs>,
+    name: String,
+}
+
+impl Promised for Awaited {
+    fn lent(&self, patience: Duration) -> Lent {
+        let overtaken = self.jobs.asked_again(&self.name);
+        match self.slot.awaited(if overtaken { Duration::ZERO } else { patience.min(YIELD_LOOK) }) {
+            Some(Ok(encoder)) => Lent::Ready(encoder),
+            Some(Err(fault)) => Lent::Failed(fault.to_string()),
+            None if overtaken => Lent::Failed(OVERTAKEN.to_owned()),
+            None => Lent::Loading,
+        }
+    }
 }
 
 #[derive(Clone)]
 struct SyncJob {
     round: u64,
-    again: bool,
+    again: Option<Order>,
     started: Moment,
     synced: Synced,
     words: bool,
@@ -50,7 +67,7 @@ struct SyncJob {
 impl SyncJob {
     fn fresh(name: &str, round: u64, started: Moment, last: Option<Finished>) -> Self {
         let synced = Synced { name: name.to_owned(), ..Synced::default() };
-        Self { round, again: false, started, synced, words: false, stages: Vec::new(), last }
+        Self { round, again: None, started, synced, words: false, stages: Vec::new(), last }
     }
 
     fn shown(&self, round: u64, now: Moment) -> Synced {
@@ -85,6 +102,7 @@ fn millis(span: Duration) -> u64 {
     u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
 }
 
+#[derive(Clone)]
 pub(crate) struct Order {
     pub(crate) name: String,
     pub(crate) collection: Arc<Collection>,
@@ -122,12 +140,12 @@ impl Jobs {
         let name = order.name.clone();
         let (round, last) = held.get(&name).map_or((1, None), |job| (job.round.saturating_add(1), job.last.clone()));
         if let Some(job) = held.get_mut(&name).filter(|job| job.synced.phase != SyncPhase::Done) {
-            job.again = true;
+            job.again = Some(order);
             return Ok(Started { name, round });
         }
         let job = SyncJob::fresh(&name, round, self.clock.now(), last);
         let jobs = Arc::clone(self);
-        (self.starter)(format!("sift-sync-{name}"), Box::new(move || Rounds { jobs: &jobs, order: &order }.run()))
+        (self.starter)(format!("sift-sync-{name}"), Box::new(move || Rounds { jobs: &jobs, order }.run()))
             .map_err(|error| Fault::Failed(format!("no thread could be started for the sync: {error}")))?;
         held.insert(name.clone(), job);
         Ok(Started { name, round })
@@ -158,6 +176,10 @@ impl Jobs {
         })
     }
 
+    fn asked_again(&self, name: &str) -> bool {
+        locked(&self.held).get(name).is_some_and(|job| job.again.is_some())
+    }
+
     fn update(&self, name: &str, change: impl FnOnce(&mut SyncJob)) {
         locked(&self.held).get_mut(name).map_or_default(change);
         self.changed.notify_all();
@@ -165,8 +187,8 @@ impl Jobs {
 }
 
 struct Rounds<'a> {
-    jobs: &'a Jobs,
-    order: &'a Order,
+    jobs: &'a Arc<Jobs>,
+    order: Order,
 }
 
 impl Rounds<'_> {
@@ -174,33 +196,36 @@ impl Rounds<'_> {
         self.jobs.update(&self.order.name, change);
     }
 
-    fn run(&self) {
+    fn run(mut self) {
         loop {
             self.round();
-            let mut held = locked(&self.jobs.held);
-            let Some(job) = held.get_mut(&self.order.name) else { break };
-            let again = job.again;
-            if again {
-                *job = SyncJob::fresh(
-                    &self.order.name,
-                    job.round.saturating_add(1),
-                    self.jobs.clock.now(),
-                    job.last.take(),
-                );
-            } else {
-                job.synced.phase = SyncPhase::Done;
-            }
-            drop(held);
-            self.jobs.changed.notify_all();
-            if !again {
-                break;
-            }
+            let Some(next) = self.followed() else { break };
+            self.order = next;
         }
     }
 
+    fn followed(&self) -> Option<Order> {
+        let mut held = locked(&self.jobs.held);
+        let job = held.get_mut(&self.order.name)?;
+        let next = job.again.take();
+        if next.is_some() {
+            let (round, now) = (job.round.saturating_add(1), self.jobs.clock.now());
+            *job = SyncJob::fresh(&self.order.name, round, now, job.last.take());
+        } else {
+            job.synced.phase = SyncPhase::Done;
+        }
+        drop(held);
+        self.jobs.changed.notify_all();
+        next
+    }
+
     fn round(&self) {
-        let order = self.order;
-        let loaded = self.load();
+        let order = &self.order;
+        let promised = order.encoders.clone().map(|slot| {
+            let (jobs, name) = (Arc::clone(self.jobs), order.name.clone());
+            let awaited: Arc<dyn Promised> = Arc::new(Awaited { slot, jobs, name });
+            awaited
+        });
         let source = order.folder.to_string_lossy().into_owned();
         let plan = Plan {
             policy: Policy::STANDARD,
@@ -210,12 +235,12 @@ impl Rounds<'_> {
             rooms: ROOMS,
             source,
             converter: Some(Arc::clone(&order.converter)),
-            encoder: loaded.encoder,
+            encoder: promised,
         };
         let hear = |heard: Heard| self.hear(heard);
         let folder = Folder::new(order.folder.clone());
         match watched(&order.pool, &order.collection, Arc::new(folder), plan, &hear) {
-            Ok(report) => self.update(|job| apply(job, &report, loaded.fault)),
+            Ok(report) => self.update(|job| apply(job, &report)),
             Err(failure) => {
                 self.update(|job| job.synced.fault = Some(failure.to_string()));
                 return self.answer();
@@ -227,23 +252,15 @@ impl Rounds<'_> {
         }
     }
 
-    fn load(&self) -> Chosen {
-        let Some(encoders) = &self.order.encoders else {
-            return Chosen { encoder: None, fault: None };
-        };
-        self.update(|job| job.synced.phase = SyncPhase::Meaning);
-        match encoders.loaded(MODEL_LOADING) {
-            Ok(encoder) => Chosen { encoder: Some(encoder), fault: None },
-            Err(fault) => Chosen { encoder: None, fault: Some(format!("meaning: {fault}")) },
-        }
-    }
-
     fn hear(&self, heard: Heard) {
         match heard {
             Heard::Words(report) => self.update(|job| {
                 count(&mut job.synced, &report);
                 job.stages.clone_from(&report.stages);
                 job.words = true;
+                if self.order.encoders.is_some() {
+                    job.synced.phase = SyncPhase::Meaning;
+                }
             }),
             Heard::Stages(stages) => self.update(|job| job.stages.clone_from(&stages)),
         }
@@ -260,15 +277,12 @@ impl Rounds<'_> {
     }
 }
 
-fn apply(job: &mut SyncJob, report: &Report, fault: Option<String>) {
+fn apply(job: &mut SyncJob, report: &Report) {
     count(&mut job.synced, report);
     job.synced.encoded = report.encoded;
     job.stages.clone_from(&report.stages);
     if let Some(why) = &report.meaning {
         job.synced.fault = Some(format!("meaning: {why}"));
-    }
-    if let Some(fault) = fault {
-        job.synced.fault.get_or_insert(fault);
     }
 }
 

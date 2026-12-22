@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use sift_convert::Converter;
 use sift_core::passages::Policy;
-use sift_encode::Encoder;
+
+use crate::promise::Promised;
 
 #[derive(Clone)]
 pub struct Plan {
@@ -14,7 +15,7 @@ pub struct Plan {
     pub rooms: [u64; WORD_COUNT],
     pub source: String,
     pub converter: Option<Arc<dyn Converter>>,
-    pub encoder: Option<Arc<dyn Encoder>>,
+    pub encoder: Option<Arc<dyn Promised>>,
 }
 
 pub(crate) const MOST_FOLDS: u64 = 2;

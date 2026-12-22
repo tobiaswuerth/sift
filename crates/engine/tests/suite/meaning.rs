@@ -1,16 +1,15 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
-use std::sync::mpsc;
 use std::time::Duration;
 
 use sift_core::hash::{ContentHash, checksum};
 use sift_core::num::{far, wide};
 use sift_core::wire::Writer;
-use sift_engine::call::{Call, Syncing, Wait};
+use sift_engine::call::Wait;
 use sift_engine::config::WorkerAt;
 use sift_engine::engine::Engine;
-use sift_engine::reply::{ModelStatus, Reply, SyncPhase};
+use sift_engine::reply::{ModelStatus, SyncPhase};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::VPN;
@@ -224,32 +223,6 @@ fn a_worker_that_hangs_up_is_replaced_and_one_that_cannot_be_reached_is_tried_ag
 }
 
 #[test]
-fn a_sync_started_while_another_runs_waits_for_a_fresh_round_before_answering() -> Tested {
-    let kit = meant()?;
-    let silent = TcpListener::bind("127.0.0.1:0")?;
-    kit.rig.serve(&format!("tok@{}", silent.local_addr()?))?;
-    let engine = Arc::new(kit.rig.engine()?);
-    sync(&engine, &[], Wait::Nothing)?;
-    until(|| listed(&engine).is_ok_and(|all| all.iter().all(|each| each.syncing == Some(SyncPhase::Meaning))));
-    let running = Arc::clone(&engine);
-    let (done_tx, done_rx) = mpsc::channel();
-    let waiter = std::thread::spawn(move || {
-        let again = sync(&running, &[], Wait::Meaning).map_err(|error| error.to_string());
-        drop(done_tx.send(again));
-    });
-    let early = done_rx.recv_timeout(Duration::from_millis(100));
-    drop(silent);
-    settled(&engine);
-    let second = match early {
-        Ok(second) => second.map_err(std::io::Error::other)?,
-        Err(_) => done_rx.recv()?.map_err(std::io::Error::other)?,
-    };
-    waiter.join().map_err(|_error| "the helper thread panicked")?;
-    assert_eq!(second.first().map(|one| (one.phase, one.unchanged, one.added)), Some((SyncPhase::Done, 3, 0)));
-    Ok(())
-}
-
-#[test]
 fn a_failed_model_is_kept_when_another_setting_changes_and_rebuilt_when_its_worker_does() -> Tested {
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &[("vpn.md", VPN)])?;
@@ -350,10 +323,8 @@ fn a_silent_worker_shows_the_model_loading_and_a_sync_asked_meanwhile_runs_again
     sync(&engine, &[], Wait::Nothing)?;
     modelled(&engine, |model| *model == ModelStatus::Loading);
     until(|| listed(&engine).is_ok_and(|all| all.iter().all(|each| each.syncing == Some(SyncPhase::Meaning))));
-    let impatient =
-        Call::Sync(Syncing { collections: Vec::new(), wait: Wait::Nothing, patience: Duration::from_millis(100) });
-    let Reply::Synced(queued) = engine.call(&impatient)? else { return Err("a sync".into()) };
-    assert_eq!(queued.first().map(|one| one.phase), Some(SyncPhase::Meaning));
+    let queued = sync(&engine, &[], Wait::Words)?;
+    assert_eq!(queued.first().map(|one| (one.phase, one.unchanged, one.added)), Some((SyncPhase::Meaning, 3, 0)));
     assert_eq!(engine.idle(), Duration::ZERO);
     drop(silent);
     settled(&engine);

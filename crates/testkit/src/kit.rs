@@ -16,6 +16,7 @@ use sift_store::disk::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 pub use sift_sync::convert::drafted;
+use sift_sync::promise::at_hand;
 use sift_sync::source::Source;
 use sift_sync::{Plan, Report, sync};
 
@@ -132,6 +133,6 @@ fn plan_of(kit: &Kit, every: Duration, encoder: Option<Arc<dyn Encoder>>) -> Pla
         rooms,
         source: "tree".to_owned(),
         converter: kit.converter.clone(),
-        encoder,
+        encoder: encoder.map(at_hand),
     }
 }
