@@ -18,14 +18,15 @@ use sift_proto::block::Piece;
 use self::cell::Book;
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
+use crate::input::Input;
 use crate::office::package::OfficeFile;
 
 const WORKSHEET: &str = "worksheet";
 const SHARED_STRINGS: &str = "sharedStrings";
 const STYLES: &str = "styles";
 
-pub(crate) fn parse(bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
-    let mut package = OfficeFile::open(bytes)?;
+pub(crate) fn parse(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
+    let mut package = OfficeFile::open(input)?;
     let main = package.main()?;
     let workbook = workbook::read(&mut package, &main)?;
     let links = package.relations(&main)?;

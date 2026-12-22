@@ -16,6 +16,7 @@ pub mod meaning;
 mod run;
 mod publish;
 mod seal;
+mod converting;
 mod stages;
 mod sync;
 

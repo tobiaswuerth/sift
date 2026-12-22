@@ -5,7 +5,7 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::MOST_BLOCK_BYTES;
 
-use super::bundle::{Bundle, Datum, Shown};
+use super::bundle::{Bundle, Datum, Shown, Tabled};
 use super::cell::{Address, Book, shown};
 use super::columns::Hidden;
 use super::merges::{Cover, Merges};
@@ -165,9 +165,9 @@ impl Stream<'_> {
         Ok(values)
     }
 
-    fn publish(&mut self, tables: &[String]) -> Result<(), ConvertFault> {
-        let place = || Place::Sheet(self.name.to_owned());
-        tables.iter().try_for_each(|table| self.blocks.push(Kind::Table, table, place()).map(drop))
+    fn publish(&mut self, tables: &[Tabled]) -> Result<(), ConvertFault> {
+        let place = |table: &Tabled| Place::Sheet { name: self.name.to_owned(), first: table.first, last: table.last };
+        tables.iter().try_for_each(|table| self.blocks.push(Kind::Table, &table.text, place(table)).map(drop))
     }
 
     fn finish(mut self) -> Result<(), ConvertFault> {

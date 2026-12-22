@@ -1,4 +1,5 @@
 use std::fmt::Write as _;
+use std::ops::RangeInclusive;
 
 use sift_core::place::Place;
 use sift_core::text::Kind;
@@ -150,8 +151,12 @@ pub(crate) fn column(index: usize) -> String {
     letters
 }
 
-pub(crate) fn at(sheet: &str, kind: Kind, text: &str) -> Piece {
-    Piece { kind, text: text.to_owned(), place: Some(Place::Sheet(sheet.to_owned())), marked: false }
+pub(crate) fn rows_of(name: &str, rows: RangeInclusive<u32>) -> Place {
+    Place::Sheet { name: name.to_owned(), first: *rows.start(), last: *rows.end() }
+}
+
+pub(crate) fn at(sheet: &str, rows: RangeInclusive<u32>, kind: Kind, text: &str) -> Piece {
+    Piece { kind, text: text.to_owned(), place: Some(rows_of(sheet, rows)), marked: false }
 }
 
 #[test]
@@ -202,7 +207,7 @@ fn excel_sheets_become_placed_tables_and_hidden_sheets_are_left_out() -> Tested<
         "</table>"
     );
     let costs_table = "| Item | Cost |\n| --- | --- |\n| Rope | 12.50 |";
-    let expected = vec![at("Sales", Kind::Table, sales_table), at("Costs", Kind::Table, costs_table)];
+    let expected = vec![at("Sales", 1..=3, Kind::Table, sales_table), at("Costs", 1..=2, Kind::Table, costs_table)];
     assert_eq!(blocks, expected);
     Ok(())
 }
@@ -229,7 +234,7 @@ fn excel_hidden_rows_and_columns_are_left_out() -> Tested<()> {
     let bytes = book_with(&[shown("Visible", body)], None, None)?;
     let blocks = convert("hidden.xlsx", bytes)?;
     let table = "| Keep | Kept |\n| --- | --- |\n| Last |  |";
-    assert_eq!(blocks, vec![at("Visible", Kind::Table, table),]);
+    assert_eq!(blocks, vec![at("Visible", 2..=3, Kind::Table, table)]);
     assert!(!blocks.iter().any(|piece| piece.text.contains("Secret") || piece.text.contains("Hidden column")));
     Ok(())
 }
@@ -249,8 +254,8 @@ fn excel_rows_are_cut_with_the_header_repeated() -> Tested<()> {
     let bytes = book(&[shown("Many", &body)])?;
     let blocks = convert("many.xlsx", bytes)?;
     let [first, second] = blocks.as_slice() else { return Err("two tables".into()) };
-    assert_eq!(first.place, Some(Place::Sheet("Many".to_owned())));
-    assert_eq!(second.place, Some(Place::Sheet("Many".to_owned())));
+    assert_eq!(first.place, Some(rows_of("Many", 1..=65)));
+    assert_eq!(second.place, Some(rows_of("Many", 66..=71)));
     assert_eq!(first.text.lines().count(), 66);
     assert_eq!(second.text.lines().count(), 8);
     assert!(blocks.iter().all(|block| block.text.starts_with("| Name | Value |\n| --- | --- |\n")));
@@ -284,7 +289,7 @@ fn excel_cells_join_runs_and_leave_phonetic_runs_out() -> Tested<()> {
     );
     let bytes = book(&[shown("Words", body)])?;
     let blocks = convert("words.xlsx", bytes)?;
-    assert_eq!(blocks, vec![at("Words", Kind::Table, "| Harbor | Lanterns |\n| --- | --- |")]);
+    assert_eq!(blocks, vec![at("Words", 1..=1, Kind::Table, "| Harbor | Lanterns |\n| --- | --- |")]);
     Ok(())
 }
 
@@ -298,7 +303,7 @@ fn excel_cells_without_references_use_following_positions() -> Tested<()> {
     );
     let bytes = book(&[shown("Positions", body)])?;
     let blocks = convert("positions.xlsx", bytes)?;
-    assert_eq!(blocks, vec![at("Positions", Kind::Table, "| A | B |\n| --- | --- |\n| C | D |")]);
+    assert_eq!(blocks, vec![at("Positions", 1..=2, Kind::Table, "| A | B |\n| --- | --- |\n| C | D |")]);
     Ok(())
 }
 
@@ -319,7 +324,7 @@ fn excel_shown_values_cover_formula_strings_booleans_errors_dates_and_numbers() 
     let blocks = convert("shown.xlsx", bytes)?;
     let table =
         "| Formula text | TRUE | FALSE | #DIV/0! | 2026-01-02 | 7 | 3 |\n| --- | --- | --- | --- | --- | --- | --- |";
-    assert_eq!(blocks, vec![at("Shown", Kind::Table, table)]);
+    assert_eq!(blocks, vec![at("Shown", 1..=1, Kind::Table, table)]);
     Ok(())
 }
 
@@ -328,9 +333,9 @@ fn excel_empty_sheets_and_missing_styles_or_shared_strings_give_their_tables() -
     let body = "<sheetData><row r=\"1\"><c r=\"A1\"><v>42</v></c></row></sheetData>";
     let bytes = book_with(&[shown("Plain", body)], None, None)?;
     let blocks = convert("plain.xlsx", bytes)?;
-    assert_eq!(blocks, vec![at("Plain", Kind::Table, "| 42 |\n| --- |")]);
+    assert_eq!(blocks, vec![at("Plain", 1..=1, Kind::Table, "| 42 |\n| --- |")]);
     let empty = book(&[shown("Nothing", "<sheetData/>"), shown("After", body)])?;
     let after = convert("empty.xlsx", empty)?;
-    assert_eq!(after, vec![at("After", Kind::Table, "| 42 |\n| --- |")]);
+    assert_eq!(after, vec![at("After", 1..=1, Kind::Table, "| 42 |\n| --- |")]);
     Ok(())
 }

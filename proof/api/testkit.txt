@@ -18,6 +18,13 @@ crate::converter::ConverterFake::hold fn hold (& self)
 crate::converter::ConverterFake::new fn new () -> Self
 crate::converter::ConverterFake::release fn release (& self)
 crate::converter::ConverterFake::supporting fn supporting (& self , extension : & str , name : & str , version : u64)
+crate::converter::FileCall struct
+crate::converter::FileCall.name field String
+crate::converter::FileCall.path field PathBuf
+crate::converter::FileCall.size field u64
+crate::converter::FilingConverter struct
+crate::converter::FilingConverter::located fn located (& self) -> Vec < FileCall >
+crate::converter::FilingConverter::new const fn new (fake : Arc < ConverterFake >) -> Self
 crate::converter::Trouble enum {None, Fails (String), Hangs, Dies, Garbage, Gigabyte, EndsOnce}
 crate::converter::script fn script (fake : & ConverterFake , name : & str , blocks : Vec < Piece >)
 crate::encoder mod

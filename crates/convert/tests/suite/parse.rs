@@ -4,7 +4,7 @@ use std::time::Duration;
 use sift_convert::{ConvertFault, kind, serve};
 use sift_core::text::Kind;
 use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
-use sift_proto::message::{Message, Ticket};
+use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::stream::{receive, send};
 
 use crate::Tested;
@@ -41,7 +41,7 @@ fn a_converted_plain_file_becomes_paragraphs_with_their_lines() -> Tested {
     let request = Message::Convert {
         call: Ticket { id: 4, urgent: false, budget_ms: 100 },
         name: "notes.LOG".to_owned(),
-        bytes: b"first line\nsecond line\n\nanother paragraph\n".to_vec(),
+        sent: Sent::Bytes(b"first line\nsecond line\n\nanother paragraph\n".to_vec()),
     };
     let mut from = Cursor::new(told(&request)?);
     let mut to = Vec::new();
@@ -62,7 +62,7 @@ fn a_kind_the_converter_does_not_read_answers_with_its_reason() -> Tested {
     let request = Message::Convert {
         call: Ticket { id: 2, urgent: false, budget_ms: 0 },
         name: "note.txt".to_owned(),
-        bytes: b"not for the converter".to_vec(),
+        sent: Sent::Bytes(b"not for the converter".to_vec()),
     };
     let mut from = Cursor::new(told(&request)?);
     let mut to = Vec::new();
@@ -80,7 +80,7 @@ fn blocks_beyond_the_size_limit_are_refused_by_the_parser() -> Tested {
     let request = Message::Convert {
         call: Ticket { id: 3, urgent: false, budget_ms: 0 },
         name: "long.log".to_owned(),
-        bytes: too_long.into_bytes(),
+        sent: Sent::Bytes(too_long.into_bytes()),
     };
     let mut from = Cursor::new(told(&request)?);
     let mut to = Vec::new();
@@ -98,7 +98,7 @@ fn another_message_is_refused_and_bye_ends_the_answers_before_what_follows() -> 
     wire.extend(told(&Message::Convert {
         call: Ticket { id: 9, urgent: false, budget_ms: 0 },
         name: "never.log".to_owned(),
-        bytes: b"ignored".to_vec(),
+        sent: Sent::Bytes(b"ignored".to_vec()),
     })?);
     let mut from = Cursor::new(wire);
     let mut to = Vec::new();

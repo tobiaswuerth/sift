@@ -11,7 +11,7 @@ crate::block::read_blocks fn read_blocks (reader : & mut Reader < '_ >) -> Resul
 crate::block::write_blocks fn write_blocks (writer : & mut Writer , blocks : & [Piece])
 crate::message mod
 crate::message::MOST_TIMING_SHAPES const usize
-crate::message::Message enum {Hello { version : u32 , token : String }, Ready (Model), Encode { call : Ticket , rows : Vec < Vec < u32 > > }, Vectors { id : u64 , width : u32 , values : Vec < f32 > }, Rank { call : Ticket , pairs : Vec < Vec < u32 > > }, Scores { id : u64 , values : Vec < f32 > }, Failed { id : u64 , reason : String }, Convert { call : Ticket , name : String , bytes : Vec < u8 > }, Blocks { id : u64 , blocks : Vec < Piece > }, Bye}
+crate::message::Message enum {Hello { version : u32 , token : String }, Ready (Model), Encode { call : Ticket , rows : Vec < Vec < u32 > > }, Vectors { id : u64 , width : u32 , values : Vec < f32 > }, Rank { call : Ticket , pairs : Vec < Vec < u32 > > }, Scores { id : u64 , values : Vec < f32 > }, Failed { id : u64 , reason : String }, Convert { call : Ticket , name : String , sent : Sent }, Blocks { id : u64 , blocks : Vec < Piece > }, Bye}
 crate::message::Message::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
 crate::message::Message::encode fn encode (& self) -> Vec < u8 >
 crate::message::Model struct
@@ -23,6 +23,7 @@ crate::message::Model.ranks field bool
 crate::message::Model.timing field Timing
 crate::message::Model.weights field ContentHash
 crate::message::Model.width field u32
+crate::message::Sent enum {Bytes (Vec < u8 >), Path { path : String , size : u64 }}
 crate::message::Ticket struct
 crate::message::Ticket.budget_ms field u32
 crate::message::Ticket.id field u64

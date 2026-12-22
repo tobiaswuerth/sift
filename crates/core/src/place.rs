@@ -16,7 +16,7 @@ pub enum PlaceKind {
 pub enum Place {
     Page(u32),
     Slide(u32),
-    Sheet(String),
+    Sheet { name: String, first: u32, last: u32 },
 }
 
 impl Place {
@@ -25,7 +25,7 @@ impl Place {
         match self {
             Self::Page(_) => PlaceKind::Page,
             Self::Slide(_) => PlaceKind::Slide,
-            Self::Sheet(_) => PlaceKind::Sheet,
+            Self::Sheet { .. } => PlaceKind::Sheet,
         }
     }
 
@@ -33,7 +33,7 @@ impl Place {
     pub const fn number(&self) -> Option<u32> {
         match self {
             Self::Page(number) | Self::Slide(number) => Some(*number),
-            Self::Sheet(_) => None,
+            Self::Sheet { .. } => None,
         }
     }
 
@@ -42,8 +42,15 @@ impl Place {
         match self {
             Self::Page(number) => format!("p{number}"),
             Self::Slide(number) => format!("s{number}"),
-            Self::Sheet(name) => format!("sheet/{name}"),
+            Self::Sheet { name, first, last } => format!("sheet/{name}/{first}-{last}"),
         }
+    }
+
+    #[must_use]
+    pub fn covers(&self, held: &Self) -> bool {
+        let Self::Sheet { name, first, last } = self else { return self == held };
+        let Self::Sheet { name: other, first: from, last: to } = held else { return false };
+        name == other && first <= to && from <= last
     }
 }
 
@@ -58,9 +65,11 @@ pub fn write(writer: &mut Writer, place: Option<&Place>) {
             writer.byte(SLIDE);
             writer.number(u64::from(*number));
         }
-        Some(Place::Sheet(name)) => {
+        Some(Place::Sheet { name, first, last }) => {
             writer.byte(SHEET);
             writer.text(name);
+            writer.number(u64::from(*first));
+            writer.number(u64::from(*last));
         }
     }
 }
@@ -70,7 +79,13 @@ pub fn read(reader: &mut Reader<'_>) -> Result<Option<Place>, Damaged> {
         NO_PLACE => Ok(None),
         PAGE => Ok(Some(Place::Page(reader.small()?))),
         SLIDE => Ok(Some(Place::Slide(reader.small()?))),
-        SHEET => Ok(Some(Place::Sheet(reader.text()?.to_owned()))),
+        SHEET => {
+            let (name, first, last) = (reader.text()?.to_owned(), reader.small()?, reader.small()?);
+            if first == 0 || first > last {
+                return Err(Damaged);
+            }
+            Ok(Some(Place::Sheet { name, first, last }))
+        }
         _ => Err(Damaged),
     }
 }

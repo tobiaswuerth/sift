@@ -22,7 +22,7 @@ pub fn fits(blocks: &[Piece]) -> bool {
     let within = |piece: &Piece| {
         wide(piece.text.len()) <= MOST_BLOCK_BYTES
             && piece.place.as_ref().is_none_or(|place| match place {
-                Place::Sheet(name) => wide(name.len()) <= MOST_BLOCK_BYTES,
+                Place::Sheet { name, .. } => wide(name.len()) <= MOST_BLOCK_BYTES,
                 Place::Page(_) | Place::Slide(_) => true,
             })
     };
@@ -59,7 +59,7 @@ fn read_piece(reader: &mut Reader<'_>) -> Result<Piece, Damaged> {
     }
     let text = reader.raw(usize::try_from(length)?)?;
     let place = read_place(reader)?;
-    if let Some(Place::Sheet(name)) = &place
+    if let Some(Place::Sheet { name, .. }) = &place
         && wide(name.len()) > MOST_BLOCK_BYTES
     {
         return Err(Damaged);

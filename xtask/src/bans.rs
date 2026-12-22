@@ -46,7 +46,12 @@ pub const BANS: &[Ban] = &[
     Ban {
         pattern: "std::fs",
         within: "crates/",
-        owners: &["crates/store/src/disk.rs", "crates/store/src/lock.rs", "crates/sync/src/folder.rs"],
+        owners: &[
+            "crates/store/src/disk.rs",
+            "crates/store/src/lock.rs",
+            "crates/sync/src/folder.rs",
+            "crates/convert/src/input.rs",
+        ],
         instead: FILES,
     },
     Ban {

@@ -1,9 +1,12 @@
 use std::io::{self, Read, Write};
+use std::path::Path;
 
-use sift_proto::block::fits;
-use sift_proto::message::Message;
+use sift_proto::block::{Piece, fits};
+use sift_proto::message::{Message, Sent};
 use sift_proto::stream::{receive, send};
 
+use crate::fault::ConvertFault;
+use crate::input::Input;
 use crate::kind;
 
 const UNREAD: &str = "only convert is answered";
@@ -12,9 +15,14 @@ const OVERSIZE: &str = "the converter produced blocks beyond the size limit: spl
 pub fn serve(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<()> {
     while let Some(message) = receive(from)? {
         match message {
-            Message::Convert { call, name, bytes } => {
-                let answer = answered(call.id, &name, &bytes);
-                send(to, &answer)?;
+            Message::Convert { call, name, sent } => {
+                let read = match &sent {
+                    Sent::Bytes(bytes) => kind::parse(&name, Input::held(bytes)),
+                    Sent::Path { path, size } => {
+                        Input::named(Path::new(path), *size, |input| kind::parse(&name, input))
+                    }
+                };
+                send(to, &answered(call.id, read))?;
             }
             Message::Bye => return Ok(()),
             Message::Hello { .. }
@@ -32,9 +40,8 @@ pub fn serve(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<()> {
     Ok(())
 }
 
-#[must_use]
-pub(crate) fn answered(id: u64, name: &str, bytes: &[u8]) -> Message {
-    match kind::parse(name, bytes) {
+fn answered(id: u64, read: Result<Vec<Piece>, ConvertFault>) -> Message {
+    match read {
         Ok(blocks) if fits(&blocks) => Message::Blocks { id, blocks },
         Ok(_) => Message::Failed { id, reason: OVERSIZE.to_owned() },
         Err(fault) => Message::Failed { id, reason: fault.to_string() },

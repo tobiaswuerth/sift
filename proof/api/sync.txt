@@ -126,6 +126,7 @@ crate::source::Listing.folders field Vec < String >
 crate::source::Listing.unnamed field Vec < String >
 crate::source::Source trait : Send + Sync
 crate::source::Source::list fn list (& self , folder : & str) -> Result < Listing , Failure >
+crate::source::Source::local fn local (& self , _path : & str) -> Option < PathBuf >
 crate::source::Source::read fn read (& self , path : & str , from : u64 , most : u64) -> Result < Vec < u8 > , Failure >
 crate::stages::WORD_STAGES const [& str ; 6]
 crate::sync::sync fn sync (pool : & Pool , collection : & Arc < Collection > , source : Arc < dyn Source > , plan : Plan) -> Result < Report , Failure >

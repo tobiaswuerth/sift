@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use sift_convert::{ConvertFault, Converter};
+use sift_convert::ConvertFault;
 use sift_core::fields::FieldValue;
 use sift_core::hash::ContentHash;
 use sift_core::markup::{markdown, plain};
@@ -24,15 +24,29 @@ pub enum Format {
     Records,
 }
 
+struct Suffixes {
+    format: Format,
+    extensions: &'static [&'static str],
+}
+
+const NOTES: &[&str] = &["txt", "text", "rst", "tex", "url"];
+const DATA: &[&str] = &["csv", "tsv", "json", "xml", "yml", "yaml", "toml", "ini", "cfg", "conf", "properties", "sql"];
+const SOURCES: &[&str] = &[
+    "py", "js", "jsx", "ts", "tsx", "java", "kt", "groovy", "scala", "c", "h", "cpp", "hpp", "cs", "go", "rs", "rb",
+    "php", "swift", "r", "lua", "pl", "sh", "ps1", "bat", "cmd", "css", "scss", "tf",
+];
+const SUFFIXES: &[Suffixes] = &[
+    Suffixes { format: Format::Markdown, extensions: &["md", "markdown"] },
+    Suffixes { format: Format::Records, extensions: &["jsonl", "ndjson"] },
+    Suffixes { format: Format::Plain, extensions: NOTES },
+    Suffixes { format: Format::Plain, extensions: DATA },
+    Suffixes { format: Format::Plain, extensions: SOURCES },
+];
+
 #[must_use]
 pub fn format(name: &str) -> Option<Format> {
     let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase())?;
-    match extension.as_str() {
-        "md" | "markdown" => Some(Format::Markdown),
-        "txt" | "text" => Some(Format::Plain),
-        "jsonl" | "ndjson" => Some(Format::Records),
-        _ => None,
-    }
+    SUFFIXES.iter().find(|family| family.extensions.contains(&extension.as_str())).map(|family| family.format)
 }
 
 #[must_use]
@@ -60,10 +74,10 @@ pub(crate) fn native_text(format: Format, text: &str) -> Converted {
     if matches!(format, Format::Markdown) { markdown(text) } else { plain(text) }
 }
 
-pub(crate) fn convert_blocks(converter: &dyn Converter, name: &str, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
+pub(crate) fn convert_blocks(ask: impl Fn() -> Result<Vec<Piece>, ConvertFault>) -> Result<Vec<Piece>, ConvertFault> {
     let mut last = ConvertFault::Ended(String::new());
     for _ in 1..=MOST_TRIES {
-        match converter.convert(name, bytes.to_vec()) {
+        match ask() {
             Ok(blocks) => return Ok(blocks),
             Err(fault @ ConvertFault::Refused(_)) => return Err(fault),
             Err(fault) => last = fault,

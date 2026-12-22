@@ -1,31 +1,31 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use sift_convert::ConverterKind;
-use sift_core::front_matter;
-use sift_core::hash::ContentHash;
+use sift_convert::FILE_CHANGED;
+use sift_core::hash::{ContentHash, Hashing};
 use sift_core::held::locked;
 use sift_core::markup::titled;
 use sift_core::num::wide;
-use sift_core::text::decoded;
 use sift_sched::chain::{By, Emit, Spec};
 use sift_store::catalog::{Entry, Stamp, State};
-use sift_store::manifest::Conversion;
+use sift_store::failure::Failure;
 
-use crate::convert::{Format, convert_blocks, drafted, drafted_as, format, native_text};
+use crate::convert::{Format, drafted, format};
+use crate::converting::{convert_file, convert_text};
 use crate::encode;
 use crate::records::record;
 use crate::run::{Run, Sighting, Sort, done_work, note_fields, resend, send, skip, unchanged_documents};
 use crate::seal::{finish_fold, gather, index};
 use crate::source::Listed;
-use crate::work::{Fetch, FetchKind, Ready, Word, Work};
+use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
 
 const MOST_FILE: u64 = 64 << 20;
+const HASH_STEP: u64 = 16 << 20;
+const TOO_LARGE_TEXT: &str = "is larger than 64 MiB: split the file";
 const RECORDS_READ: u64 = 4 << 20;
 const MOST_NESTED: usize = 256;
 const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
 const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
-const NOT_TEXT: &str = "is not text in UTF-8 or UTF-16: convert it to UTF-8";
 const NOT_READ: &str = "is not a format sift reads: convert it to Markdown, text or JSON Lines";
 pub(crate) const INDEX: usize = 4;
 pub(crate) const MERGE: usize = 5;
@@ -59,6 +59,7 @@ fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
         Word::Read(fetch) if is_records(&fetch.target) => chunk(run, fetch, emit),
         Word::Read(fetch) => read_whole(run, fetch, emit),
         Word::Text { fetch, content, bytes } => convert_text(run, fetch, content, &bytes, emit),
+        Word::File { fetch, content, file } => convert_file(run, fetch, content, &file, emit),
         Word::Records { path, line, bytes } => {
             let lines = (line..).zip(bytes.split(|byte| *byte == b'\n'));
             gather(run, lines.filter_map(|(number, text)| recorded(run, &path, number, text)).collect(), emit);
@@ -72,13 +73,6 @@ const fn is_records(target: &FetchKind) -> bool {
     matches!(target, FetchKind::Native(Format::Records))
 }
 
-const fn kind_of(target: &FetchKind) -> Option<&ConverterKind> {
-    match target {
-        FetchKind::Native(_) => None,
-        FetchKind::Converted { kind, .. } => Some(kind),
-    }
-}
-
 fn target_of(run: &Run, name: &str) -> Option<FetchKind> {
     if let Some(format) = format(name) {
         return Some(FetchKind::Native(format));
@@ -88,46 +82,8 @@ fn target_of(run: &Run, name: &str) -> Option<FetchKind> {
     Some(FetchKind::Converted { name: name.to_owned(), kind, converter: Arc::clone(converter) })
 }
 
-fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: &[u8], emit: &mut Emit<Work>) {
-    let (converted, fields, convert) = match &fetch.target {
-        FetchKind::Native(format) => {
-            let Some(text) = decoded(bytes) else {
-                return fail_conversion(run, &fetch, &content, NOT_TEXT.to_owned());
-            };
-            let fields = if matches!(format, Format::Markdown) { front_matter::read(&text) } else { Ok(Vec::new()) };
-            let fields = match fields {
-                Ok(fields) => fields,
-                Err(fault) => {
-                    skip(run, fetch.path.clone(), fault.to_string());
-                    Vec::new()
-                }
-            };
-            (native_text(*format, &text), fields, None)
-        }
-        FetchKind::Converted { name, kind, converter } => match convert_blocks(converter.as_ref(), name, bytes) {
-            Ok(blocks) => (sift_convert::converted(&blocks), Vec::new(), Some(kind.clone())),
-            Err(fault) => return fail_conversion(run, &fetch, &content, fault.to_string()),
-        },
-    };
-    let conversion = convert.map(|kind| Conversion { name: kind.name, version: kind.version });
-    let draft = Some(drafted_as(content, converted, &fields, run.plan.policy, conversion));
-    gather(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
-}
-
-fn fail_conversion(run: &Run, fetch: &Fetch, content: &ContentHash, reason: String) {
-    let Stamp { size, changed } = fetch.stamp;
-    run.claims.fail(content, &reason);
-    run.fail(fetch.path.clone(), reason.clone());
-    run.note(Entry { path: fetch.path.clone(), state: State::Failed { size, changed, reason } });
-}
-
 fn below(folder: &str, name: &str) -> String {
     if folder.is_empty() { name.to_owned() } else { format!("{folder}/{name}") }
-}
-
-const fn held(path: String, stamp: Stamp, content: ContentHash) -> Entry {
-    let Stamp { size, changed } = stamp;
-    Entry { path, state: State::Held { size, changed, content: Some(content) } }
 }
 
 fn depth(folder: &str) -> usize {
@@ -204,8 +160,8 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
 }
 
 fn fresh(run: &Run, target: &FetchKind, entry: &Entry) -> bool {
-    let (Some(content), Some(kind)) = (entry.state.content(), kind_of(target)) else {
-        return entry.state.content().is_none() || kind_of(target).is_none();
+    let (Some(content), Some(kind)) = (entry.state.content(), target.kind()) else {
+        return entry.state.content().is_none() || target.kind().is_none();
     };
     crate::run::holds(run, content, Some(kind))
 }
@@ -216,19 +172,53 @@ fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
         Err(failure) => return run.fail(fetch.path, failure.to_string()),
     };
     if wide(bytes.len()) > MOST_FILE {
-        let reason = "is larger than 64 MiB: split the file".to_owned();
-        run.fail(fetch.path.clone(), reason.clone());
-        let Stamp { size, changed } = fetch.stamp;
-        return run.note(Entry { path: fetch.path, state: State::Failed { size, changed, reason } });
+        return read_large(run, fetch, &bytes, emit);
     }
     let content = ContentHash::of(&bytes);
-    let kind = kind_of(&fetch.target).cloned();
+    let kind = fetch.target.kind().cloned();
     if run.claim(&content, kind.as_ref()) {
         let weight = wide(bytes.len());
         send(run, emit, Word::Text { fetch, content, bytes }, weight);
     } else {
         run.note(held(fetch.path, fetch.stamp, content));
     }
+}
+
+fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
+    let Some(file) = fetch.target.kind().and_then(|_| run.source.local(&fetch.path)) else {
+        return refuse(run, fetch, TOO_LARGE_TEXT);
+    };
+    let content = match hashed(run, &fetch, first) {
+        Ok(Some(content)) => content,
+        Ok(None) => return refuse(run, fetch, FILE_CHANGED),
+        Err(failure) => return run.fail(fetch.path, failure.to_string()),
+    };
+    if run.claim(&content, fetch.target.kind()) {
+        send(run, emit, Word::File { fetch, content, file }, 1);
+    } else {
+        run.note(held(fetch.path, fetch.stamp, content));
+    }
+}
+
+fn refuse(run: &Run, fetch: Fetch, reason: &str) {
+    let Stamp { size, changed } = fetch.stamp;
+    run.fail(fetch.path.clone(), reason.to_owned());
+    run.note(Entry { path: fetch.path, state: State::Failed { size, changed, reason: reason.to_owned() } });
+}
+
+fn hashed(run: &Run, fetch: &Fetch, first: &[u8]) -> Result<Option<ContentHash>, Failure> {
+    let mut hashing = Hashing::default();
+    hashing.add(first);
+    let mut from = wide(first.len());
+    while from <= fetch.stamp.size {
+        let bytes = run.source.read(&fetch.path, from, HASH_STEP)?;
+        hashing.add(&bytes);
+        from = from.saturating_add(wide(bytes.len()));
+        if wide(bytes.len()) < HASH_STEP {
+            return Ok((from == fetch.stamp.size).then(|| hashing.done()));
+        }
+    }
+    Ok(None)
 }
 
 fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {

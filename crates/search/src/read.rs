@@ -1,5 +1,5 @@
 use sift_core::num::{at, thin};
-use sift_core::place::{Place, PlaceKind};
+use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::time::Deadline;
 use sift_core::words::{folded, forms};
@@ -13,6 +13,7 @@ use sift_store::files::Io;
 use crate::answer::{Lines, Refusal, Scope};
 use crate::fields::{chosen, unknown};
 use crate::lack::{Blamed, lack, refused};
+use crate::placed::{Range, available, place_range, place_token, range};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum View {
@@ -62,11 +63,6 @@ struct Quote {
     number: u32,
     text: String,
     marked: bool,
-}
-
-struct Range {
-    first: u32,
-    last: u32,
 }
 
 struct PlaceSpan<'a> {
@@ -305,92 +301,4 @@ fn pointed(pointer: &str) -> Option<Wished<'_>> {
         last: range.last,
         place,
     })
-}
-
-fn range(lines: &str) -> Option<Range> {
-    let (first, last) = lines.split_once('-').unwrap_or((lines, lines));
-    match (first.parse::<u32>(), last.parse::<u32>()) {
-        (Ok(first), Ok(last)) => Some(Range { first, last }),
-        _ => None,
-    }
-}
-
-fn place_token(token: &str) -> Option<Place> {
-    if let Some(number) = after_number(token, "p") {
-        return Some(Place::Page(number));
-    }
-    if let Some(number) = after_number(token, "s") {
-        return Some(Place::Slide(number));
-    }
-    let name = token.strip_prefix("sheet/")?;
-    (!name.is_empty()).then(|| Place::Sheet(name.to_owned()))
-}
-
-fn after_number(token: &str, prefix: &str) -> Option<u32> {
-    let rest = token.strip_prefix(prefix)?;
-    if rest.is_empty() || !rest.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let mut number = 0_u32;
-    for byte in rest.bytes() {
-        let digit = u32::from(byte.wrapping_sub(b'0'));
-        number = number.checked_mul(10)?.checked_add(digit)?;
-    }
-    Some(number)
-}
-
-fn place_range(marks: &[Mark], wanted: &Place) -> Option<Range> {
-    let mut found: Option<Range> = None;
-    for mark in marks.iter().filter(|mark| mark.block.place.as_ref() == Some(wanted)) {
-        let range = Range { first: mark.block.first_line, last: mark.block.last_line };
-        found = Some(match found {
-            Some(held) => Range { first: held.first.min(range.first), last: held.last.max(range.last) },
-            None => range,
-        });
-    }
-    found
-}
-
-fn available(marks: &[Mark]) -> String {
-    let mut places: Vec<&Place> = Vec::new();
-    for mark in marks {
-        if let Some(place) = mark.block.place.as_ref()
-            && !places.contains(&place)
-        {
-            places.push(place);
-        }
-    }
-    if places.is_empty() {
-        return "no places".to_owned();
-    }
-    let mut parts = Vec::new();
-    let mut at = 0_usize;
-    while let Some(place) = places.get(at) {
-        at = match place.kind() {
-            PlaceKind::Page | PlaceKind::Slide => numbered(&places, at, place.kind(), &mut parts),
-            PlaceKind::Sheet => {
-                parts.push(place.label());
-                at.saturating_add(1)
-            }
-        };
-    }
-    parts.join(", ")
-}
-
-fn numbered(places: &[&Place], start: usize, kind: PlaceKind, parts: &mut Vec<String>) -> usize {
-    let first = places.get(start).and_then(|place| place.number()).unwrap_or(0);
-    let mut end = start;
-    while let Some(place) = places.get(end) {
-        let offset = thin(end.saturating_sub(start));
-        let expected = first.saturating_add(offset);
-        if place.kind() != kind || place.number() != Some(expected) {
-            break;
-        }
-        end = end.saturating_add(1);
-    }
-    let last = places.get(end.saturating_sub(1)).and_then(|place| place.number()).unwrap_or(first);
-    let mark = if kind == PlaceKind::Page { "p" } else { "s" };
-    let shown = if first == last { format!("{mark}{first}") } else { format!("{mark}{first}-{mark}{last}") };
-    parts.push(shown);
-    end
 }

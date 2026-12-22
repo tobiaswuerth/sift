@@ -87,6 +87,18 @@ impl Converters {
         drop(slot);
         drop(old);
     }
+
+    fn passed(
+        &self,
+        ask: impl FnOnce(&dyn Converter) -> Result<Vec<Piece>, ConvertFault>,
+    ) -> Result<Vec<Piece>, ConvertFault> {
+        let worker = self.active()?;
+        let outcome = ask(worker.as_ref());
+        if outcome.as_ref().is_err_and(ConvertFault::ends_worker) {
+            self.retire(&worker);
+        }
+        outcome
+    }
 }
 
 impl Converter for Converters {
@@ -95,11 +107,10 @@ impl Converter for Converters {
     }
 
     fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Piece>, ConvertFault> {
-        let worker = self.active()?;
-        let outcome = worker.convert(name, bytes);
-        if outcome.as_ref().is_err_and(ConvertFault::ends_worker) {
-            self.retire(&worker);
-        }
-        outcome
+        self.passed(|worker| worker.convert(name, bytes))
+    }
+
+    fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Piece>, ConvertFault> {
+        self.passed(|worker| worker.convert_file(name, file, size))
     }
 }

@@ -25,25 +25,32 @@ struct Spanning {
     tall: usize,
 }
 
+pub(super) struct Tabled {
+    pub(super) text: String,
+    pub(super) first: u32,
+    pub(super) last: u32,
+}
+
 #[derive(Default)]
 pub(super) struct Bundle {
     header: Option<Shown>,
     header_bytes: usize,
     rows: Vec<Shown>,
     bytes: usize,
+    cited: bool,
 }
 
 impl Bundle {
-    pub(super) fn add(&mut self, shown: Shown, merges: &Merges) -> Result<Vec<String>, ConvertFault> {
+    pub(super) fn add(&mut self, shown: Shown, merges: &Merges) -> Result<Vec<Tabled>, ConvertFault> {
         let cost = shown.values.iter().fold(0_usize, |total, datum| total.saturating_add(datum.text.len()));
-        let Some(header) = &self.header else {
+        if self.header.is_none() {
             self.header = Some(shown);
             self.header_bytes = cost;
             self.bytes = cost;
             return Ok(Vec::new());
-        };
+        }
         let full = !self.rows.is_empty() && filled(self.rows.len(), self.bytes.saturating_add(cost));
-        let tables = if full { tables(header, mem::take(&mut self.rows), merges)? } else { Vec::new() };
+        let tables = if full { self.cut(merges)? } else { Vec::new() };
         if full {
             self.bytes = self.header_bytes;
         }
@@ -52,11 +59,19 @@ impl Bundle {
         Ok(tables)
     }
 
-    pub(super) fn finish(self, merges: &Merges) -> Result<Vec<String>, ConvertFault> {
-        match &self.header {
-            Some(header) => tables(header, self.rows, merges),
-            None => Ok(Vec::new()),
-        }
+    pub(super) fn finish(mut self, merges: &Merges) -> Result<Vec<Tabled>, ConvertFault> {
+        self.cut(merges)
+    }
+
+    fn cut(&mut self, merges: &Merges) -> Result<Vec<Tabled>, ConvertFault> {
+        let Some(header) = &self.header else { return Ok(Vec::new()) };
+        let rows = mem::take(&mut self.rows);
+        let below = rows.first().map_or(header.row, |shown| shown.row);
+        let first = if self.cited { below } else { header.row };
+        let last = rows.last().map_or(header.row, |shown| shown.row);
+        self.cited = true;
+        let texts = tables(header, rows, merges)?;
+        Ok(texts.into_iter().map(|text| Tabled { text, first, last }).collect())
     }
 }
 

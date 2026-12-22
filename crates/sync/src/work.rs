@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use sift_convert::ConverterKind;
@@ -5,7 +6,7 @@ use sift_core::hash::ContentHash;
 use sift_encode::Encoder;
 use sift_index::segment::Derived;
 use sift_index::snapshot::Opened;
-use sift_store::catalog::{Entry, Stamp};
+use sift_store::catalog::{Entry, Stamp, State};
 
 use crate::convert::Format;
 use crate::merge::Fold;
@@ -20,6 +21,20 @@ pub(crate) struct Ready {
 pub(crate) enum FetchKind {
     Native(Format),
     Converted { name: String, kind: ConverterKind, converter: Arc<dyn sift_convert::Converter> },
+}
+
+impl FetchKind {
+    pub(crate) const fn kind(&self) -> Option<&ConverterKind> {
+        match self {
+            Self::Native(_) => None,
+            Self::Converted { kind, .. } => Some(kind),
+        }
+    }
+}
+
+pub(crate) const fn held(path: String, stamp: Stamp, content: ContentHash) -> Entry {
+    let Stamp { size, changed } = stamp;
+    Entry { path, state: State::Held { size, changed, content: Some(content) } }
 }
 
 pub(crate) struct Fetch {
@@ -50,6 +65,7 @@ pub(crate) enum Word {
     Listed { folder: String, files: Vec<Listed> },
     Read(Fetch),
     Text { fetch: Fetch, content: ContentHash, bytes: Vec<u8> },
+    File { fetch: Fetch, content: ContentHash, file: PathBuf },
     Records { path: String, line: u64, bytes: Vec<u8> },
     Build(Vec<Ready>),
     Fold(Fold),

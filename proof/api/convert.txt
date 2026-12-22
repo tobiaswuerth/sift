@@ -1,5 +1,5 @@
 crate use crate :: converters :: { CONVERT_DEADLINE , CONVERT_IDLE , Converters , MEMORY_CAP , Opener }
-crate use crate :: fault :: ConvertFault
+crate use crate :: fault :: { ConvertFault , FILE_CHANGED }
 crate use crate :: layout :: converted
 crate use crate :: role :: { Converter , ConverterKind }
 crate use crate :: worker :: { ANSWER_QUEUE , Process }
@@ -14,11 +14,13 @@ crate::converters::MEMORY_CAP const u64
 crate::converters::Opener type = Arc < dyn Fn () -> Result < Arc < dyn Converter > , ConvertFault > + Send + Sync >
 crate::fault::ConvertFault enum {Unreachable (String), Ended (String), Refused (String), Late (Duration)}
 crate::fault::ConvertFault::ends_worker const fn ends_worker (& self) -> bool
+crate::fault::FILE_CHANGED const & str
 crate::kind::kind fn kind (name : & str) -> Option < ConverterKind >
 crate::layout::converted fn converted (blocks : & [Piece]) -> Converted
 crate::role::Converter trait : Send + Sync
 crate::role::Converter::broken fn broken (& self) -> Option < ConvertFault >
 crate::role::Converter::convert fn convert (& self , name : & str , bytes : Vec < u8 >) -> Result < Vec < Piece > , ConvertFault >
+crate::role::Converter::convert_file fn convert_file (& self , name : & str , file : & Path , size : u64) -> Result < Vec < Piece > , ConvertFault >
 crate::role::Converter::kind fn kind (& self , name : & str) -> Option < ConverterKind >
 crate::role::ConverterKind struct
 crate::role::ConverterKind.name field String
