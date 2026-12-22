@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_encode::worker::{Program, WorkerDevice};
-use sift_engine::access::{Credential, Rights};
+use sift_engine::access::{Grant, Rights};
 use sift_engine::call::Call;
+use sift_engine::changes;
 use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
@@ -19,7 +20,6 @@ use sift_sched::pool::cores;
 use sift_serve::client::Caller;
 use sift_serve::far::HttpFar;
 use sift_serve::host::{Doors, Host};
-use sift_serve::token::token;
 use sift_serve::wire::printed::{Notice, shown};
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
@@ -80,15 +80,15 @@ pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Err
         Change::Model { folder, worker, none } => {
             let fitting = folder.filter(|_| !none).map(|folder| fitting(home, folder, Role::Encoder)).transpose()?;
             let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
-            home.change(|config| Ok(modelled(config, fitting, worker)))?
+            changes::change(home, |config| Ok(modelled(config, fitting, worker)))?
         }
         Change::Ranker { folder, worker } => {
             let fitting = folder.map(|folder| fitting(home, folder, Role::Ranker)).transpose()?;
             let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
-            home.change(|config| Ok(ranked(config, fitting, worker)))?
+            changes::change(home, |config| Ok(ranked(config, fitting, worker)))?
         }
-        Change::Add(adding) => home.change(|config| add(home, config, adding))?,
-        Change::Door { listen, off } => home.change(|config| open(config, listen.filter(|_| !off)))?,
+        Change::Add(adding) => changes::change(home, |config| add(home, config, adding))?,
+        Change::Door { listen, off } => changes::change(home, |config| open(config, listen.filter(|_| !off)))?,
     };
     Ok(Outcome::whole(text))
 }
@@ -106,12 +106,10 @@ pub(crate) fn tokens(home: &Home, command: TokenCommand) -> Result<Outcome, Box<
 }
 
 fn added_token(home: &Home, adding: TokenAdding) -> Result<String, Fault> {
-    let secret = token()?;
-    let salt = token()?;
     let collections: Vec<String> = adding.given.into_iter().chain(adding.flagged).collect();
-    let made = Credential::sealed(collections, Rights { sync: adding.sync }, salt, &secret);
-    let recorded = sift_engine::tokens::add(home, &adding.name, made)?;
-    Ok(sift_serve::wire::printed::token_added(&adding.name, &secret, &recorded))
+    let grant = Grant::new(collections, Rights { sync: adding.sync })?;
+    let minted = sift_engine::tokens::add(home, &adding.name, grant)?;
+    Ok(sift_serve::wire::printed::token_added(&adding.name, &minted))
 }
 
 fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault> {
@@ -156,7 +154,7 @@ fn reused(home: &Home, name: &str, origin: &Origin) -> Result<bool, Fault> {
 }
 
 fn remove(home: &Home, name: &str) -> Result<String, Fault> {
-    home.change(|config| {
+    changes::change(home, |config| {
         let known = config.collections.remove(name);
         known.map(drop).ok_or_else(|| Fault::Refused(format!("there is no collection `{name}`")))
     })?;
@@ -178,7 +176,7 @@ fn relocate(home: &Home, name: &str, folder: PathBuf) -> Result<String, Fault> {
     let source = folder.to_string_lossy().into_owned();
     let _held = vacant_home(home, name)?;
     let next = format!("sift sync {name}");
-    let notice = home.change(|config| {
+    let notice = changes::change(home, |config| {
         config.retarget(name, &folder)?;
         Ok(Notice::new().with("moved", Some(name)).with("source", Some(&source)).with("next", Some(&next)).shown())
     })?;

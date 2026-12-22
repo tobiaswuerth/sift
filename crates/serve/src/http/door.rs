@@ -95,7 +95,8 @@ async fn serve(stream: tokio::net::TcpStream, handler: Handler, permit: Admissio
         let full = permit.is_err();
         let guard = Arc::clone(&guard);
         async move {
-            let answered = if full { refused(HttpStatus::Busy, BUSY) } else { answer(request, handler, &guard).await };
+            let answered =
+                if full { refused(HttpStatus::Unavailable, BUSY) } else { answer(request, handler, &guard).await };
             Ok::<_, Infallible>(responded(answered))
         }
     });

@@ -7,7 +7,7 @@ use sift_core::time::Deadline;
 use sift_store::files::Files;
 
 use crate::formula::{Purpose, RECIPE_FILE, relative};
-use crate::package::{Package, Trust, digest, listed};
+use crate::package::{Package, Trust, listed};
 use crate::reading::hashed;
 use crate::unfit::Unfit;
 
@@ -131,7 +131,7 @@ fn check_label(name: &str, what: &str, text: &str) -> Result<(), Unfit> {
 }
 
 fn check_hash(name: &str, what: &str, hash: &str) -> Result<(), Unfit> {
-    if digest(hash).is_some() {
+    if ContentHash::parsed(hash).is_some() {
         return Ok(());
     }
     Err(fault(name, &format!("the hash of {what} is not {HASH_DIGITS} hex digits")))

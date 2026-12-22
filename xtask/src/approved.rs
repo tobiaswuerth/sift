@@ -12,7 +12,7 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "ort", users: &["sift-infer"] },
     Approved { name: "clap", users: &["sift-cli", "sift-infer"] },
     Approved { name: "fs4", users: &["sift-store"] },
-    Approved { name: "getrandom", users: &["sift-serve"] },
+    Approved { name: "getrandom", users: &["sift-engine"] },
     Approved { name: "http-body-util", users: &["sift-serve"] },
     Approved { name: "hyper", users: &["sift-serve"] },
     Approved { name: "hyper-util", users: &["sift-serve"] },

@@ -1,4 +1,5 @@
 pub mod fault;
+pub mod secret;
 pub mod call;
 pub mod reply;
 pub mod halt;
@@ -8,6 +9,7 @@ pub mod json;
 pub mod home;
 pub mod door;
 pub mod tokens;
+pub mod changes;
 pub mod far;
 pub mod starter;
 pub mod model;

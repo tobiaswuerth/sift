@@ -1,7 +1,11 @@
 use std::fmt;
 
+const DIGEST_BYTES: usize = 32;
+const DIGIT_BASE: u32 = 16;
+const DIGITS_PER_BYTE: usize = 2;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ContentHash([u8; 32]);
+pub struct ContentHash([u8; DIGEST_BYTES]);
 
 impl ContentHash {
     #[must_use]
@@ -18,6 +22,21 @@ impl ContentHash {
     #[must_use]
     pub const fn from_bytes(bytes: [u8; 32]) -> Self {
         Self(bytes)
+    }
+
+    #[must_use]
+    pub fn parsed(text: &str) -> Option<Self> {
+        let digits = text.chars().map(|digit| digit.to_digit(DIGIT_BASE)).collect::<Option<Vec<u32>>>()?;
+        if digits.len() != DIGEST_BYTES * DIGITS_PER_BYTE {
+            return None;
+        }
+        let mut bytes = [0_u8; DIGEST_BYTES];
+        let (pairs, _) = digits.as_chunks::<DIGITS_PER_BYTE>();
+        for (slot, [high, low]) in bytes.iter_mut().zip(pairs) {
+            let [byte, ..] = high.checked_mul(DIGIT_BASE)?.checked_add(*low)?.to_le_bytes();
+            *slot = byte;
+        }
+        Some(Self(bytes))
     }
 
     #[must_use]

@@ -91,14 +91,6 @@ impl Home {
         self.put(CONFIG, &printed(config))
     }
 
-    pub fn change<T>(&self, change: impl FnOnce(&mut Config) -> Result<T, Fault>) -> Result<T, Fault> {
-        let _held = changeable(&self.folder, self.clock.as_ref())?;
-        let mut config = self.read()?;
-        let changed = change(&mut config)?;
-        self.write(&config)?;
-        Ok(changed)
-    }
-
     pub fn get(&self, name: &str) -> Result<Option<Vec<u8>>, Fault> {
         let path = self.folder.join(name);
         match self.files.length(&path) {

@@ -55,3 +55,19 @@ fn the_short_form_is_the_first_sixteen_bytes_read_little_endian() {
     assert_eq!(hash.short(), u128::from_le_bytes(head));
     assert_eq!(ContentHash::default().short(), 0);
 }
+
+#[test]
+fn a_hash_is_read_back_from_what_it_prints_in_either_case_and_nothing_else_is_a_hash() {
+    let hash = ContentHash::of(b"amber cedar");
+    let printed = hash.to_string();
+    assert_eq!(printed.len(), 64);
+    assert_eq!(ContentHash::parsed(&printed), Some(hash));
+    assert_eq!(ContentHash::parsed(&printed.to_uppercase()), Some(hash));
+    let first = ContentHash::from_bytes([0x1f; 32]);
+    assert_eq!(ContentHash::parsed(&"1f".repeat(32)), Some(first));
+    assert_ne!(ContentHash::parsed(&"f1".repeat(32)), Some(first));
+    let (short, long) = (printed.get(1..).unwrap_or_default(), format!("{printed}0"));
+    for written in ["", "ab", short, long.as_str(), &"g".repeat(64), &"\u{e9}".repeat(64), &" ".repeat(64)] {
+        assert_eq!(ContentHash::parsed(written), None, "{written:?}");
+    }
+}

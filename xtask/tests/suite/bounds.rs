@@ -1,5 +1,6 @@
-use xtask::allowed::{Allowed, BOUNDS};
+use xtask::allowed::Allowed;
 use xtask::bounds::{self, UNBOUNDED_CHANNEL, UNBOUNDED_FIELD, UNNEEDED_BOUND};
+use xtask::unbounded::BOUNDS;
 
 use crate::{parsed_faults, source};
 

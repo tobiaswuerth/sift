@@ -1,64 +1,132 @@
-use sift_engine::access::{Credential, Granted, Rights};
-use sift_engine::call::{Call, Wait};
-use sift_engine::engine::call_with;
+use std::error::Error;
+
+use serde_json::Value;
+use sift_engine::access::{Grant, Granted, Rights};
+use sift_engine::changes::change;
 use sift_engine::fault::Fault;
-use sift_engine::reply::Reply;
+use sift_engine::home::TOKENS;
 use sift_engine::tokens;
 
-use crate::rig::{Rig, Tested, listed, places, read, searching, settled, sync};
+use crate::rig::{Rig, Tested, status};
 
-fn sealed(collections: &[&str], rights: Rights, salt: &str, secret: &str) -> Credential {
-    let collections = collections.iter().map(|name| (*name).to_owned()).collect();
-    Credential::sealed(collections, rights, salt.to_owned(), secret)
+const UNSCOPED: &str = "a token must name at least one collection";
+
+pub(crate) fn grant(collections: &[&str], rights: Rights) -> Result<Grant, Fault> {
+    Grant::new(collections.iter().map(|name| (*name).to_owned()).collect(), rights)
+}
+
+pub(crate) fn granted(rig: &Rig, name: &str, collections: &[&str], rights: Rights) -> Result<Granted, Box<dyn Error>> {
+    let minted = tokens::add(&rig.home, name, grant(collections, rights)?)?;
+    Ok(tokens::verified(&rig.home, minted.secret.as_str())?.ok_or("the token just given out is unknown")?)
+}
+
+pub(crate) fn scoped(collections: &[&str], rights: Rights) -> Granted {
+    Granted::Scoped { collections: collections.iter().map(|name| (*name).to_owned()).collect(), sync: rights.sync }
+}
+
+fn stored(rig: &Rig) -> Result<String, Box<dyn Error>> {
+    Ok(String::from_utf8(rig.home.get(TOKENS)?.ok_or("the tokens file")?)?)
+}
+
+fn homed(names: &[&str]) -> Result<Rig, Box<dyn Error>> {
+    let rig = Rig::new()?;
+    for name in names {
+        let folder = rig.folder(name, &[("a.md", "amber cedar")])?;
+        rig.add(name, &folder)?;
+    }
+    Ok(rig)
 }
 
 #[test]
 fn a_token_is_kept_as_a_salted_hash_and_matches_only_its_secret() -> Tested {
-    let rig = Rig::new()?;
-    let alpha = rig.folder("alpha", &[("a.md", "amber cedar")])?;
-    rig.add("alpha", &alpha)?;
-    let token = sealed(&["alpha"], Rights { sync: true }, "pepper-one", "the-secret-token-text");
-    tokens::add(&rig.home, "reader", token.clone())?;
-    let bytes = rig.home.get(tokens::TOKENS_FILE)?.ok_or("the tokens file")?;
-    let shown = String::from_utf8(bytes)?;
+    let rig = homed(&["alpha"])?;
+    let mut texts = ["the-secret-token-text", "pepper-one", "the-secret-token-text", "pepper-two"].into_iter();
+    let mut fresh = || texts.next().map(str::to_owned).ok_or_else(|| Fault::Failed("no text is left".to_owned()));
+    let first = tokens::add_from(&rig.home, "reader", grant(&["alpha"], Rights { sync: true })?, &mut fresh)?;
+    assert_eq!(first.secret.as_str(), "the-secret-token-text");
+    assert_eq!(format!("{first:?}").matches("the-secret-token-text").count(), 0);
+    let shown = stored(&rig)?;
     assert!(!shown.contains("the-secret-token-text"), "{shown}");
-    assert!(shown.contains("pepper-one") && shown.contains(&token.hash), "{shown}");
-    assert_eq!(tokens::listed(&rig.home)?.get("reader"), Some(&token));
-    assert_eq!(tokens::verified(&rig.home, "the-secret-token-text")?, Some(token.reach()));
+    assert!(shown.contains("pepper-one"), "{shown}");
+    assert_eq!(tokens::listed(&rig.home)?.get("reader"), Some(&first.credential));
+    assert_eq!(tokens::verified(&rig.home, "the-secret-token-text")?, Some(scoped(&["alpha"], Rights { sync: true })));
     assert_eq!(tokens::verified(&rig.home, "wrong")?, None);
-    let another = sealed(&["alpha"], Rights { sync: true }, "pepper-two", "the-secret-token-text");
-    assert_ne!(another.hash, token.hash);
+    assert_eq!(tokens::verified(&rig.home, "")?, None);
+    tokens::add_from(&rig.home, "other", grant(&["alpha"], Rights { sync: true })?, &mut fresh)?;
+    let kept: Value = serde_json::from_str(&stored(&rig)?)?;
+    let hash = |name: &str| kept.pointer(&format!("/tokens/{name}/hash")).and_then(Value::as_str).map(str::to_owned);
+    assert_eq!(hash("reader").map(|hash| hash.len()), Some(64));
+    assert_ne!(hash("reader"), hash("other"));
     Ok(())
 }
 
 #[test]
 fn a_token_added_with_a_bad_name_or_collection_is_refused_and_a_second_is_refused() -> Tested {
-    let rig = Rig::new()?;
-    let alpha = rig.folder("alpha", &[("a.md", "amber cedar")])?;
-    rig.add("alpha", &alpha)?;
-    let bad = tokens::add(&rig.home, "Reader", sealed(&["alpha"], Rights::default(), "s", "t"));
+    let rig = homed(&["alpha"])?;
+    let bad = tokens::add(&rig.home, "Reader", grant(&["alpha"], Rights::default())?);
     assert!(bad.as_ref().is_err_and(|fault| fault.to_string().contains("cannot name a token")));
-    let unknown = tokens::add(&rig.home, "reader", sealed(&["beta"], Rights::default(), "s", "t"));
+    let unknown = tokens::add(&rig.home, "reader", grant(&["beta"], Rights::default())?);
     assert_eq!(unknown, Err(Fault::Refused("there is no collection `beta`: the collections are alpha".to_owned())));
-    let empty = tokens::add(&rig.home, "reader", sealed(&[], Rights::default(), "s", "t"));
-    assert!(empty.as_ref().is_err_and(|fault| fault.to_string().contains("at least one collection")));
-    tokens::add(&rig.home, "reader", sealed(&["alpha"], Rights::default(), "s", "t"))?;
-    let twice = tokens::add(&rig.home, "reader", sealed(&["alpha"], Rights { sync: true }, "u", "v"));
+    assert_eq!(grant(&[], Rights::default()), Err(Fault::Refused(UNSCOPED.to_owned())));
+    let misnamed = grant(&["alpha", "Not A Name"], Rights::default());
+    assert!(misnamed.as_ref().is_err_and(|fault| fault.to_string().contains("cannot name a collection")));
+    assert_eq!(rig.home.get(TOKENS)?, None);
+    tokens::add(&rig.home, "reader", grant(&["alpha"], Rights::default())?)?;
+    let twice = tokens::add(&rig.home, "reader", grant(&["alpha"], Rights { sync: true })?);
     assert!(twice.as_ref().is_err_and(|fault| fault.to_string().contains("exists already")));
+    assert_eq!(tokens::listed(&rig.home)?.keys().collect::<Vec<_>>(), ["reader"]);
+    Ok(())
+}
+
+#[test]
+fn collections_given_twice_are_kept_once_and_in_order() -> Tested {
+    let rig = homed(&["alpha", "beta"])?;
+    let minted = tokens::add(&rig.home, "reader", grant(&["beta", "alpha", "beta"], Rights::default())?)?;
+    assert_eq!(minted.credential.grant().collections().iter().collect::<Vec<_>>(), ["alpha", "beta"]);
+    assert_eq!(minted.credential.grant().rights().words(), ["search", "read"]);
+    assert_eq!(Rights { sync: true }.words(), ["search", "read", "sync"]);
+    let kept: Value = serde_json::from_str(&stored(&rig)?)?;
+    assert_eq!(kept.pointer("/tokens/reader/collections"), Some(&serde_json::json!(["alpha", "beta"])));
+    assert_eq!(kept.pointer("/tokens/reader/rights"), Some(&serde_json::json!(["search", "read"])));
+    assert_eq!(
+        tokens::verified(&rig.home, minted.secret.as_str())?,
+        Some(scoped(&["alpha", "beta"], Rights::default()))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_token_cannot_be_made_without_randomness_and_nothing_is_written() -> Tested {
+    let rig = homed(&["alpha"])?;
+    let dry = || Fault::Failed("no random token could be made: dry".to_owned());
+    let refused = tokens::add_from(&rig.home, "reader", grant(&["alpha"], Rights::default())?, &mut || Err(dry()));
+    assert_eq!(refused, Err(dry()));
+    assert_eq!(rig.home.get(TOKENS)?, None);
+    let mut once = [Ok("only-the-secret".to_owned()), Err(dry())].into_iter();
+    let halfway = tokens::add_from(&rig.home, "reader", grant(&["alpha"], Rights::default())?, &mut || {
+        once.next().unwrap_or_else(|| Err(dry()))
+    });
+    assert_eq!(halfway, Err(dry()));
+    assert_eq!(rig.home.get(TOKENS)?, None);
+    for empty in [["", "salt"], ["text", ""]] {
+        let mut texts = empty.into_iter();
+        let mut fresh = || texts.next().map(str::to_owned).ok_or_else(dry);
+        let unmade = tokens::add_from(&rig.home, "reader", grant(&["alpha"], Rights::default())?, &mut fresh);
+        let wanted = "no token was made: its text or its salt came out empty";
+        assert_eq!(unmade, Err(Fault::Failed(wanted.to_owned())), "{empty:?}");
+        assert_eq!(rig.home.get(TOKENS)?, None);
+    }
     Ok(())
 }
 
 #[test]
 fn withdrawing_a_token_removes_it_and_an_unknown_one_is_refused() -> Tested {
-    let rig = Rig::new()?;
-    let alpha = rig.folder("alpha", &[("a.md", "amber cedar")])?;
-    rig.add("alpha", &alpha)?;
-    tokens::add(&rig.home, "reader", sealed(&["alpha"], Rights::default(), "s", "the-secret"))?;
+    let rig = homed(&["alpha"])?;
+    let minted = tokens::add(&rig.home, "reader", grant(&["alpha"], Rights::default())?)?;
     tokens::withdraw(&rig.home, "reader")?;
-    assert_eq!(tokens::verified(&rig.home, "the-secret")?, None);
+    assert_eq!(tokens::verified(&rig.home, minted.secret.as_str())?, None);
     assert!(tokens::listed(&rig.home)?.is_empty());
-    let shown = String::from_utf8(rig.home.get(tokens::TOKENS_FILE)?.ok_or("the tokens file")?)?;
-    assert!(!shown.contains("the-secret"), "{shown}");
+    assert_eq!(stored(&rig)?, "{\n  \"tokens\": {}\n}\n");
     let missing = tokens::withdraw(&rig.home, "reader");
     assert_eq!(missing, Err(Fault::Refused("there is no token `reader`".to_owned())));
     Ok(())
@@ -73,140 +141,143 @@ fn a_tokens_file_that_is_not_understood_is_refused_naming_the_file() -> Tested {
         "{}",
         r#"{"tokens": {"a": {"collections": ["x"], "rights": ["nope"], "salt": "s", "hash": "h"}}}"#,
         r#"{"tokens": {"a": {"collections": [], "rights": ["search"], "salt": "s", "hash": "h"}}}"#,
+        r#"{"tokens": {"a": {"collections": ["Not A Name"], "rights": ["search"], "salt": "s", "hash": "h"}}}"#,
         r#"{"tokens": {"a": {"collections": ["x"], "rights": ["search"], "salt": "", "hash": "h"}}}"#,
         r#"{"tokens": {"a": {"collections": ["x"], "rights": ["search"], "salt": "s", "hash": ""}}}"#,
+        r#"{"tokens": {"Not A Name": {"collections": ["x"], "rights": ["search"], "salt": "s", "hash": "h"}}}"#,
     ] {
-        rig.home.put(tokens::TOKENS_FILE, written.as_bytes())?;
+        rig.home.put(TOKENS, written.as_bytes())?;
         let fault = tokens::listed(&rig.home).err().ok_or("a fault")?;
         let reason = fault.to_string();
         assert!(reason.contains("tokens.json"), "{written}: {reason}");
     }
-    rig.home.put(tokens::TOKENS_FILE, b"not json")?;
+    let unscoped = r#"{"tokens": {"a": {"collections": [], "rights": ["search"], "salt": "s", "hash": "h"}}}"#;
+    rig.home.put(TOKENS, unscoped.as_bytes())?;
+    let place = rig.home.folder.join(TOKENS);
+    let wanted = format!("{}: the token `a`: {UNSCOPED}", place.display());
+    assert_eq!(tokens::listed(&rig.home), Err(Fault::Refused(wanted)));
+    rig.home.put(TOKENS, b"not json")?;
     let fault = tokens::verified(&rig.home, "secret").err().ok_or("a fault")?;
     assert!(fault.to_string().contains("is not a tokens file"), "{fault}");
+    Ok(())
+}
+
+fn refusal(rig: &Rig, written: &str) -> Result<String, Box<dyn Error>> {
+    rig.home.put(TOKENS, written.as_bytes())?;
+    let fault = tokens::listed(&rig.home).err().ok_or("a fault")?;
+    let place = format!("{}: ", rig.home.folder.join(TOKENS).display());
+    Ok(fault.to_string().strip_prefix(&place).ok_or("the file at fault")?.to_owned())
+}
+
+#[test]
+fn a_tokens_file_that_names_a_token_twice_or_holds_one_seal_twice_or_no_hash_is_refused() -> Tested {
+    let rig = Rig::new()?;
+    let hash = "ab".repeat(32);
+    let entry = |collections: &str, sealed: &str| {
+        format!(r#"{{"collections": [{collections}], "rights": ["search", "read"], "salt": "s", "hash": "{sealed}"}}"#)
+    };
+    let whole =
+        format!(r#"{{"tokens": {{"a": {}, "b": {}}}}}"#, entry(r#""x""#, &hash), entry(r#""y""#, &"cd".repeat(32)));
+    rig.home.put(TOKENS, whole.as_bytes())?;
+    assert_eq!(tokens::listed(&rig.home)?.keys().collect::<Vec<_>>(), ["a", "b"]);
+    let twice = format!(r#"{{"tokens": {{"a": {}, "a": {}}}}}"#, entry(r#""x""#, &hash), entry(r#""x", "y""#, &hash));
+    let shapeless = refusal(&rig, r#"{"tokens": 5}"#)?;
+    let wanted =
+        "is not a tokens file: invalid type: integer `5`, expected an object that names each of its parts once";
+    assert!(shapeless.starts_with(wanted), "{shapeless}");
+    let named = refusal(&rig, &twice)?;
+    assert!(named.starts_with("is not a tokens file: `a` is named twice at line 1 column "), "{named}");
+    let shared = format!(r#"{{"tokens": {{"a": {}, "b": {}}}}}"#, entry(r#""x", "y""#, &hash), entry(r#""x""#, &hash));
+    assert_eq!(refusal(&rig, &shared)?, "the tokens `a` and `b` are one token written twice: keep one of them");
+    let upper =
+        format!(r#"{{"tokens": {{"a": {}, "b": {}}}}}"#, entry(r#""x""#, &hash), entry(r#""y""#, &"AB".repeat(32)));
+    assert_eq!(refusal(&rig, &upper)?, "the tokens `a` and `b` are one token written twice: keep one of them");
+    for unhashed in ["bb", &"ab".repeat(33), &"g".repeat(64)] {
+        let short = format!(r#"{{"tokens": {{"a": {}}}}}"#, entry(r#""x""#, unhashed));
+        let sealed = "a token is kept with its salt and its salted hash of 64 hex digits, and one of them is missing";
+        assert_eq!(refusal(&rig, &short)?, format!("the token `a`: {sealed}"), "{unhashed}");
+    }
+    Ok(())
+}
+
+#[test]
+fn status_tells_whoever_runs_the_engine_why_the_tokens_cannot_be_read() -> Tested {
+    let rig = homed(&["alpha"])?;
+    let engine = rig.engine()?;
+    assert_eq!(status(&engine)?.tokens, None);
+    tokens::add(&rig.home, "reader", grant(&["alpha"], Rights::default())?)?;
+    assert_eq!(status(&engine)?.tokens, None);
+    rig.home.put(TOKENS, b"not json")?;
+    let told = status(&engine)?.tokens.ok_or("the fault of the tokens file")?;
+    let place = rig.home.folder.join(TOKENS);
+    assert!(told.starts_with(&format!("{}: is not a tokens file: ", place.display())), "{told}");
+    let advice = ": fix the file, or remove it and give the tokens out again with `sift token add`";
+    assert!(told.ends_with(advice), "{told}");
+    Ok(())
+}
+
+#[test]
+fn a_collection_that_is_removed_takes_its_tokens_reach_with_it() -> Tested {
+    let rig = homed(&["alpha", "beta"])?;
+    let both = tokens::add(&rig.home, "both", grant(&["alpha", "beta"], Rights::default())?)?;
+    let only = tokens::add(&rig.home, "only", grant(&["beta"], Rights { sync: true })?)?;
+    let apart = tokens::add(&rig.home, "apart", grant(&["alpha"], Rights::default())?)?;
+    change(&rig.home, |config| {
+        config.collections.remove("beta");
+        Ok(())
+    })?;
+    assert_eq!(tokens::listed(&rig.home)?.keys().collect::<Vec<_>>(), ["apart", "both"]);
+    assert_eq!(tokens::verified(&rig.home, both.secret.as_str())?, Some(scoped(&["alpha"], Rights::default())));
+    assert_eq!(tokens::verified(&rig.home, apart.secret.as_str())?, Some(scoped(&["alpha"], Rights::default())));
+    assert_eq!(tokens::verified(&rig.home, only.secret.as_str())?, None);
+    let again = rig.folder("beta-again", &[("b.md", "blue stone")])?;
+    rig.add("beta", &again)?;
+    assert_eq!(tokens::verified(&rig.home, both.secret.as_str())?, Some(scoped(&["alpha"], Rights::default())));
+    assert_eq!(tokens::verified(&rig.home, only.secret.as_str())?, None);
+    Ok(())
+}
+
+#[test]
+fn removing_a_collection_of_a_home_without_tokens_writes_no_tokens_file() -> Tested {
+    let rig = homed(&["alpha"])?;
+    change(&rig.home, |config| {
+        config.collections.remove("alpha");
+        Ok(())
+    })?;
+    assert_eq!(rig.home.get(TOKENS)?, None);
+    Ok(())
+}
+
+#[test]
+fn a_change_that_removes_a_collection_no_token_names_keeps_the_tokens_and_needs_their_file_readable() -> Tested {
+    let rig = homed(&["alpha", "beta"])?;
+    tokens::add(&rig.home, "reader", grant(&["alpha"], Rights::default())?)?;
+    let before = stored(&rig)?;
+    change(&rig.home, |config| {
+        config.collections.remove("beta");
+        Ok(())
+    })?;
+    assert_eq!(stored(&rig)?, before);
+    rig.home.put(TOKENS, b"not json")?;
+    let gamma = rig.folder("gamma", &[("c.md", "green field")])?;
+    rig.add("gamma", &gamma)?;
+    assert_eq!(rig.home.get(TOKENS)?, Some(b"not json".to_vec()));
+    let refused = change(&rig.home, |config| {
+        config.collections.remove("alpha");
+        Ok(())
+    });
+    assert!(refused.as_ref().is_err_and(|fault| fault.to_string().contains("tokens.json")), "{refused:?}");
+    assert_eq!(rig.home.read()?.collections.keys().collect::<Vec<_>>(), ["alpha", "gamma"]);
     Ok(())
 }
 
 #[test]
 fn a_token_for_an_empty_home_names_no_known_collection() -> Tested {
     let rig = Rig::new()?;
-    let made = sealed(&["alpha"], Rights::default(), "s", "secret");
-    let refused = tokens::add(&rig.home, "reader", made);
+    let refused = tokens::add(&rig.home, "reader", grant(&["alpha"], Rights::default())?);
     assert_eq!(
         refused,
         Err(Fault::Refused("there is no collection yet: add one with `sift add NAME FOLDER`".to_owned()))
     );
-    Ok(())
-}
-
-#[test]
-fn a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections() -> Tested {
-    let rig = Rig::new()?;
-    let alpha = rig.folder("alpha", &[("a.md", "wireguard tunnel amber")])?;
-    let beta = rig.folder("beta", &[("b.md", "wireguard keys rotate")])?;
-    rig.add("alpha", &alpha)?;
-    rig.add("beta", &beta)?;
-    let engine = rig.engine()?;
-    sync(&engine, &[], Wait::Words)?;
-    let reach = sealed(&["alpha"], Rights::default(), "s", "reader").reach();
-    let only = call_with(&engine, &searching(&["wireguard"], &[], 4_000), &reach)?;
-    let Reply::Answer(answer) = only else { return Err("no answer".into()) };
-    assert_eq!(places(&answer), ["alpha/a.md:1-1"]);
-    let refused = call_with(&engine, &searching(&["wireguard"], &["beta"], 4_000), &reach);
-    assert_eq!(refused, Err(Fault::Refused("there is no collection `beta`: the collections are alpha".to_owned())));
-    let Reply::Collections(found) = call_with(&engine, &Call::Collections, &reach)? else {
-        return Err("no collections".into());
-    };
-    assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["alpha"]);
-    let documents = read(&engine, &["alpha/a.md"], 100)?;
-    assert_eq!(documents.read.len(), 1);
-    let scoped = sift_engine::call::Call::Sync(sift_engine::call::Syncing {
-        collections: vec!["beta".to_owned()],
-        wait: Wait::Words,
-        patience: crate::rig::PATIENCE,
-    });
-    let syncing = sealed(&["alpha"], Rights { sync: true }, "s", "syncer").reach();
-    assert_eq!(
-        call_with(&engine, &scoped, &syncing),
-        Err(Fault::Refused("there is no collection `beta`: the collections are alpha".to_owned()))
-    );
-    let status = call_with(&engine, &Call::Status, &reach);
-    assert_eq!(
-        status,
-        Err(Fault::Refused("this token reaches search, read, collections and sync only, not status".to_owned()))
-    );
-    Ok(())
-}
-
-#[test]
-fn a_token_with_the_sync_right_syncs_only_the_collections_it_names() -> Tested {
-    let rig = Rig::new()?;
-    let alpha = rig.folder("alpha", &[("a.md", "amber cedar")])?;
-    let beta = rig.folder("beta", &[("b.md", "amber cedar")])?;
-    rig.add("alpha", &alpha)?;
-    rig.add("beta", &beta)?;
-    let engine = rig.engine()?;
-    sync(&engine, &[], Wait::Words)?;
-    settled(&engine);
-    let reach = sealed(&["beta"], Rights { sync: true }, "s", "syncer").reach();
-    assert_eq!(reach, Granted::Scoped { collections: vec!["beta".to_owned()], sync: true });
-    let Reply::Synced(synced) = call_with(
-        &engine,
-        &Call::Sync(sift_engine::call::Syncing {
-            collections: Vec::new(),
-            wait: Wait::Words,
-            patience: crate::rig::PATIENCE,
-        }),
-        &reach,
-    )?
-    else {
-        return Err("no sync".into());
-    };
-    assert_eq!(synced.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["beta"]);
-    let no_right = sealed(&["beta"], Rights::default(), "s", "searcher").reach();
-    let refused = call_with(
-        &engine,
-        &Call::Sync(sift_engine::call::Syncing {
-            collections: Vec::new(),
-            wait: Wait::Words,
-            patience: crate::rig::PATIENCE,
-        }),
-        &no_right,
-    );
-    assert_eq!(
-        refused,
-        Err(Fault::Refused("this token may search and read its collections but may not sync".to_owned()))
-    );
-    Ok(())
-}
-
-#[test]
-fn a_scoped_read_of_a_collection_it_does_not_name_is_as_if_it_did_not_exist() -> Tested {
-    let rig = Rig::new()?;
-    let alpha = rig.folder("alpha", &[("a.md", "amber cedar")])?;
-    let beta = rig.folder("beta", &[("b.md", "blue stone")])?;
-    rig.add("alpha", &alpha)?;
-    rig.add("beta", &beta)?;
-    let engine = rig.engine()?;
-    sync(&engine, &[], Wait::Words)?;
-    settled(&engine);
-    let reach = sealed(&["alpha"], Rights::default(), "s", "reader").reach();
-    let Reply::Documents(documents) = call_with(
-        &engine,
-        &sift_engine::call::Call::Read(sift_engine::call::Reading {
-            pointers: vec!["beta/b.md".to_owned()],
-            size: 100,
-            shape: sift_engine::call::View::Lines,
-            fields: Vec::new(),
-        }),
-        &reach,
-    )?
-    else {
-        return Err("no read".into());
-    };
-    let reason = documents.failed.first().map(|missed| missed.reason.clone()).ok_or("a failure")?;
-    assert_eq!(reason, "no document `beta/b.md` is held: take the pointer from a search hit");
-    let all = listed(&engine)?;
-    assert_eq!(all.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["alpha", "beta"]);
     Ok(())
 }

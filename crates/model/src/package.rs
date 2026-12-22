@@ -13,10 +13,6 @@ use crate::unfit::Unfit;
 use crate::weights::Layout;
 
 const MOST_RECIPE: u64 = 64 << 10;
-const NAME_DIGITS: usize = 64;
-const DIGIT_BASE: u32 = 16;
-const DIGITS_PER_BYTE: usize = 2;
-const NIBBLE_BITS: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Device {
@@ -124,21 +120,7 @@ pub(crate) fn listed(formula: &Formula) -> [&str; 6] {
 
 fn named(folder: &Path) -> Result<ContentHash, Unfit> {
     let text = folder.file_name().map_or_default(|name| name.to_string_lossy().into_owned());
-    digest(&text).ok_or(Unfit::Name(text))
-}
-
-pub(crate) fn digest(text: &str) -> Option<ContentHash> {
-    let digits = text.chars().map(|digit| digit.to_digit(DIGIT_BASE)).collect::<Option<Vec<u32>>>()?;
-    if digits.len() != NAME_DIGITS {
-        return None;
-    }
-    let mut bytes = [0_u8; NAME_DIGITS / DIGITS_PER_BYTE];
-    let (pairs, _) = digits.as_chunks::<DIGITS_PER_BYTE>();
-    for (slot, [high, low]) in bytes.iter_mut().zip(pairs) {
-        let [byte, ..] = ((high << NIBBLE_BITS) | low).to_le_bytes();
-        *slot = byte;
-    }
-    Some(ContentHash::from_bytes(bytes))
+    ContentHash::parsed(&text).ok_or(Unfit::Name(text))
 }
 
 fn formula(files: &dyn Files, folder: &Path, deadline: Deadline) -> Result<Formula, Unfit> {

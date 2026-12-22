@@ -6,6 +6,7 @@ use sift_encode::worker::WorkerDevice;
 
 use crate::fault::Fault;
 
+pub const NO_COLLECTION: &str = "there is no collection yet: add one with `sift add NAME FOLDER`";
 const MOST_NAME: usize = 64;
 const MASKED: &str = "redacted";
 
@@ -132,6 +133,15 @@ fn check_label(name: &str, kind: &str) -> Result<(), Fault> {
              with a letter or digit"
         )))
     }
+}
+
+#[must_use]
+pub fn unknown(name: &str, known: &[&str]) -> Fault {
+    Fault::Refused(if known.is_empty() {
+        NO_COLLECTION.to_owned()
+    } else {
+        format!("there is no collection `{name}`: the collections are {}", known.join(", "))
+    })
 }
 
 pub fn check_name(name: &str) -> Result<(), Fault> {

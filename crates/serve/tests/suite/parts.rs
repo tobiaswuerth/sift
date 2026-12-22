@@ -1,27 +1,32 @@
-use sift_engine::fault::Fault;
+use sift_engine::access::Rights;
 use sift_engine::reply::Reply;
-use sift_serve::token::{token, token_from};
-use sift_serve::wire::printed::{Notice, shown};
+use sift_engine::tokens;
+use sift_serve::wire::printed::{Notice, shown, token_added, token_list, token_withdrawn};
 
-use crate::rig::Tested;
-
-#[test]
-fn a_token_comes_from_the_bytes_it_is_given_and_a_source_that_cannot_give_them_is_told() {
-    let made = token_from(|bytes: &mut [u8]| {
-        bytes.fill(0xab);
-        Ok::<(), String>(())
-    });
-    assert_eq!(made, Ok("ab".repeat(24)));
-    let refused = token_from(|_: &mut [u8]| Err("the system has no randomness".to_owned()));
-    assert_eq!(refused, Err(Fault::Failed("no random token could be made: the system has no randomness".to_owned())));
-}
+use crate::rig::{Given, Rig, Tested, minted};
 
 #[test]
-fn a_drawn_token_is_forty_eight_hex_digits_and_never_the_same_twice() -> Tested {
-    let (first, second) = (token()?, token()?);
-    assert_eq!(first.len(), 48);
-    assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()), "{first}");
-    assert_ne!(first, second);
+fn a_token_given_out_is_printed_with_its_text_and_a_listing_and_a_withdrawal_without_it() -> Tested {
+    let rig = Rig::seeded()?;
+    let wide = Given { name: "wide", collections: &["beta", "alpha"], rights: Rights { sync: true }, secret: "s3" };
+    let given = token_added("wide", &minted(&rig.home, &wide)?);
+    assert_eq!(
+        given,
+        concat!(
+            "{\n  \"name\": \"wide\",\n  \"token\": \"s3\",\n  \"collections\": [\n    \"alpha\",\n    \"beta\"\n  ],\n",
+            "  \"rights\": [\n    \"search\",\n    \"read\",\n    \"sync\"\n  ]\n}"
+        )
+    );
+    let listed = token_list(&tokens::listed(&rig.home)?);
+    assert_eq!(
+        listed,
+        concat!(
+            "{\n  \"tokens\": [\n    {\n      \"name\": \"wide\",\n      \"collections\": [\n        \"alpha\",\n",
+            "        \"beta\"\n      ],\n      \"rights\": [\n        \"search\",\n        \"read\",\n        \"sync\"\n",
+            "      ]\n    }\n  ]\n}"
+        )
+    );
+    assert_eq!(token_withdrawn("wide"), "{\n  \"withdrawn\": \"wide\"\n}");
     Ok(())
 }
 

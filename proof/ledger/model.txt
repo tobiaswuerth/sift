@@ -66,7 +66,6 @@
 ~f4f04e43fa6ff1670fef3bf33559c47b ~f4f04e43fa6ff1670fef3bf33559c47b src/package.rs Package::open
 ~02df0ef74548c831779eaabc6b618440 ~02df0ef74548c831779eaabc6b618440 src/package.rs Package::reference
 ~c8379981df8b5891434be39d70261646 ~c8379981df8b5891434be39d70261646 src/package.rs Package::tokenizer
-~bab6604db89d1e152b11ff2e5bc99415 ~bab6604db89d1e152b11ff2e5bc99415 src/package.rs digest
 ~b666daa4d14210b306444b65ce9569c4 ~b666daa4d14210b306444b65ce9569c4 src/package.rs formula
 ~5cec844790d76b85fe90f30c9ce99027 ~5cec844790d76b85fe90f30c9ce99027 src/package.rs listed
 ~49fb81c05adba55d1bba069518d489d2 ~49fb81c05adba55d1bba069518d489d2 src/package.rs named

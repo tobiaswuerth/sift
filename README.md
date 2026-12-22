@@ -51,7 +51,8 @@ thirty seconds. A listening worker serves one engine at a time.
 
 **Remote collections.** `sift door HOST:PORT` opens a network door for the next `sift serve`, answered with the
 named tokens that `sift token add NAME --collection COLLECTION` gives out (each listing tokens without their text;
-`sift token withdraw NAME` refuses one at its next call); another home adds a collection of it with `sift add papers
+`sift token withdraw NAME` refuses one at its next call, and a collection that is removed leaves every token's reach);
+another home adds a collection of it with `sift add papers
 --remote HOST:PORT --token TOKEN --as notes`, and searches
 and reads it with its own collections; answers from several engines are merged by turns. Doors and workers speak plain
 HTTP and TCP with a token: use them on a network you trust.

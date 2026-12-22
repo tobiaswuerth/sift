@@ -1,17 +1,17 @@
 crate::access mod
 crate::access::Credential struct
-crate::access::Credential.collections field Vec < String >
-crate::access::Credential.hash field String
-crate::access::Credential.rights field Rights
-crate::access::Credential.salt field String
-crate::access::Credential::matches fn matches (& self , given : & str) -> bool
-crate::access::Credential::reach fn reach (& self) -> Granted
-crate::access::Credential::sealed fn sealed (collections : Vec < String > , rights : Rights , salt : String , secret : & str) -> Self
+crate::access::Credential::grant const fn grant (& self) -> & Grant
+crate::access::Grant struct
+crate::access::Grant::collections const fn collections (& self) -> & BTreeSet < String >
+crate::access::Grant::new fn new (collections : Vec < String > , rights : Rights) -> Result < Self , Fault >
+crate::access::Grant::rights const fn rights (& self) -> Rights
 crate::access::Granted enum {Everything, Scoped { collections : Vec < String > , sync : bool }}
 crate::access::Granted::admits fn admits (& self , name : & str) -> bool
 crate::access::Granted::may_sync const fn may_sync (& self) -> bool
 crate::access::Rights struct
 crate::access::Rights.sync field bool
+crate::access::Rights::named fn named (words : & [String]) -> Result < Self , Fault >
+crate::access::Rights::words fn words (self) -> Vec < & 'static str >
 crate::call mod
 crate::call use sift_search :: read :: View
 crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Syncing), Status, Stop}
@@ -38,6 +38,8 @@ crate::call::Syncing.collections field Vec < String >
 crate::call::Syncing.patience field Duration
 crate::call::Syncing.wait field Wait
 crate::call::Wait enum {Nothing, # [default] Words, Meaning}
+crate::changes mod
+crate::changes::change fn change < T > (home : & Home , change : impl FnOnce (& mut Config) -> Result < T , Fault >) -> Result < T , Fault >
 crate::config mod
 crate::config::Config struct
 crate::config::Config.collections field BTreeMap < String , Origin >
@@ -49,6 +51,7 @@ crate::config::Config.ranker_worker field Option < WorkerAt >
 crate::config::Config.runtime field Option < PathBuf >
 crate::config::Config.worker field Option < WorkerAt >
 crate::config::Config::retarget fn retarget (& mut self , name : & str , folder : & Path) -> Result < () , Fault >
+crate::config::NO_COLLECTION const & str
 crate::config::Origin enum {Folder (PathBuf), Remote (Remote)}
 crate::config::Origin::folder fn folder (& self) -> Option < & Path >
 crate::config::Remote struct
@@ -65,6 +68,7 @@ crate::config::WorkerAt::parse fn parse (written : & str) -> Result < Self , Fau
 crate::config::WorkerAt::written fn written (& self) -> String
 crate::config::check_name fn check_name (name : & str) -> Result < () , Fault >
 crate::config::check_token_name fn check_token_name (name : & str) -> Result < () , Fault >
+crate::config::unknown fn unknown (name : & str , known : & [& str]) -> Fault
 crate::door mod
 crate::door::DOOR const & str
 crate::door::Door struct
@@ -107,7 +111,6 @@ crate::home::Home struct
 crate::home::Home.clock field Arc < dyn Clock >
 crate::home::Home.files field Arc < dyn Files >
 crate::home::Home.folder field PathBuf
-crate::home::Home::change fn change < T > (& self , change : impl FnOnce (& mut Config) -> Result < T , Fault >) -> Result < T , Fault >
 crate::home::Home::erase fn erase (& self , name : & str) -> Result < () , Fault >
 crate::home::Home::get fn get (& self , name : & str) -> Result < Option < Vec < u8 > > , Fault >
 crate::home::Home::new fn new (folder : & Path , files : Arc < dyn Files > , clock : Arc < dyn Clock >) -> Self
@@ -172,6 +175,7 @@ crate::reply::Status.home field String
 crate::reply::Status.model field ModelStatus
 crate::reply::Status.ranker field ModelStatus
 crate::reply::Status.remote field Vec < Described >
+crate::reply::Status.tokens field Option < String >
 crate::reply::SyncPhase enum {# [default] Words, Meaning, Merging, Done}
 crate::reply::Synced struct
 crate::reply::Synced.added field u64
@@ -194,12 +198,20 @@ crate::reply::Synced.skipped_files field Vec < Skipped >
 crate::reply::Synced.unchanged field u64
 crate::reply::Synced::failed fn failed (name : & str , reason : impl std :: fmt :: Display) -> Self
 crate::reply::Synced::faulted const fn faulted (& self) -> bool
+crate::secret mod
+crate::secret::fresh fn fresh () -> Result < String , Fault >
+crate::secret::fresh_from fn fresh_from < E : Display > (fill : impl FnOnce (& mut [u8]) -> Result < () , E >) -> Result < String , Fault >
 crate::starter mod
 crate::starter::Starter type = Arc < dyn Fn (String , Task) -> io :: Result < () > + Send + Sync >
 crate::starter::threaded fn threaded () -> Starter
 crate::tokens mod
-crate::tokens::TOKENS_FILE const & str
-crate::tokens::add fn add (home : & Home , name : & str , token : Credential) -> Result < Credential , Fault >
+crate::tokens::Minted struct
+crate::tokens::Minted.credential field Credential
+crate::tokens::Minted.secret field Secret
+crate::tokens::Secrets type < 'a > = & 'a mut dyn FnMut () -> Result < String , Fault >
+crate::tokens::add fn add (home : & Home , name : & str , grant : Grant) -> Result < Minted , Fault >
+crate::tokens::add_from fn add_from (home : & Home , name : & str , grant : Grant , fresh : Secrets < '_ >) -> Result < Minted , Fault >
+crate::tokens::fault fn fault (home : & Home) -> Option < String >
 crate::tokens::listed fn listed (home : & Home) -> Result < BTreeMap < String , Credential > , Fault >
 crate::tokens::verified fn verified (home : & Home , given : & str) -> Result < Option < Granted > , Fault >
 crate::tokens::withdraw fn withdraw (home : & Home , name : & str) -> Result < () , Fault >

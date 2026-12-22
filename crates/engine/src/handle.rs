@@ -23,6 +23,7 @@ use crate::home::Home;
 use crate::jobs::{Jobs, Order};
 use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Status, Synced};
 use crate::setup::{Scoped, Setup};
+use crate::tokens;
 
 const FAR_SLACK: Duration = Duration::from_secs(2);
 const TRANSIT: Duration = Duration::from_millis(50);
@@ -190,6 +191,7 @@ impl Handling<'_> {
             ranker: self.setup.rankers.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
             door: door::found(self.home).map(|door| door.address),
             config: self.setup.fault.clone(),
+            tokens: tokens::fault(self.home),
             collections,
             remote: self.far_described(&distant),
             broken: broken.iter().map(|broken| self.setup.faulty(broken)).collect(),

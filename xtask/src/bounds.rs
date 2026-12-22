@@ -12,8 +12,8 @@ pub const UNBOUNDED_CHANNEL: &str = "a channel without a capacity: use a channel
                                      sync_channel(CONST), and give the constant its bound in a test";
 pub const UNBOUNDED_FIELD: &str = "a collection field of a long-lived type without a bound: name a constant in \
                                    this module that a test asserts as its bound, or the reviewer lists the place \
-                                   with its reason in xtask/src/allowed.rs";
-pub const UNNEEDED_BOUND: &str = "is listed in xtask/src/allowed.rs as a bound and nothing there needs it: remove \
+                                   with its reason in xtask/src/unbounded.rs";
+pub const UNNEEDED_BOUND: &str = "is listed in xtask/src/unbounded.rs as a bound and nothing there needs it: remove \
                                   the entry";
 const COLLECTIONS: &[&str] =
     &["Vec", "VecDeque", "HashMap", "BTreeMap", "HashSet", "BTreeSet", "BinaryHeap", "LinkedList"];

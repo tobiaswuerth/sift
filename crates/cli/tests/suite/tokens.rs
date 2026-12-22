@@ -78,3 +78,23 @@ fn a_token_for_a_collection_that_does_not_exist_or_with_a_bad_name_is_refused() 
     quiet(&kit.home)?;
     Ok(())
 }
+
+#[test]
+fn a_collection_given_twice_is_kept_once_and_a_removed_collection_takes_its_tokens_reach_with_it() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    sift(&kit.home, &["add", "other", &text(&kit.notes)])?;
+    let twice = json(&sift(&kit.home, &["token", "add", "reader", "notes", "--collection", "notes"])?)?;
+    assert_eq!(at(&twice, "/collections"), json!(["notes"]));
+    let both = json(&sift(&kit.home, &["token", "add", "wide", "other", "notes"])?)?;
+    assert_eq!(at(&both, "/collections"), json!(["notes", "other"]));
+    let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
+    assert_eq!(at(&removed, "/removed"), json!("notes"));
+    let left = json(&sift(&kit.home, &["token", "list"])?)?;
+    assert_eq!(
+        at(&left, "/tokens"),
+        json!([{ "name": "wide", "collections": ["other"], "rights": ["search", "read"] }])
+    );
+    quiet(&kit.home)?;
+    Ok(())
+}
