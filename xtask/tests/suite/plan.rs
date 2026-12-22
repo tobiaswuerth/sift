@@ -81,33 +81,46 @@ fn the_steps_of_the_advisories_reach_their_checks_through_the_gate() -> Tested {
 }
 
 #[test]
-fn the_linux_step_exports_the_record_of_the_turn_of_its_repository() -> Tested {
+fn the_linux_step_exports_the_turn_only_while_this_run_holds_it_and_names_itself_as_the_holder() -> Tested {
+    use xtask::turns::{self, Asked, Clock};
     let folder = tempdir()?;
-    crate::repository(folder.path())?;
-    let turn = |root: &std::path::Path| -> Vec<String> {
+    let root = folder.path();
+    crate::repository(root)?;
+    let turn = || -> Vec<String> {
         let all = xtask::steps::exported(root).into_iter();
         all.filter(|exported| exported.variable == "SIFT_GATE_TURN").map(|exported| exported.path).collect()
     };
-    let record = xtask::turns::record(folder.path())?;
-    let seen: Vec<String> = xtask::linux::mounted(&record).into_iter().collect();
-    assert_eq!(turn(folder.path()), seen);
-    assert_eq!(seen.len(), usize::from(std::env::consts::OS == "windows"));
-    let outside = tempdir()?;
-    assert_eq!(turn(outside.path()), Vec::<String>::new());
+    assert_eq!(turn(), Vec::<String>::new());
+    let clock = crate::Ticking::started();
+    let asked = Asked { root, run: "gate linux", clock: &clock, above: None };
+    let mut inside = Vec::new();
+    assert!(turns::alone(&asked, &mut |_| {}, |_| {
+        inside = turn();
+        true
+    }));
+    let record = xtask::linux::mounted(&turns::record(root)?);
+    let own = record.map(|record| format!("{} {} {record}", std::process::id(), clock.now().as_secs()));
+    assert_eq!(inside, own.into_iter().collect::<Vec<String>>());
+    assert_eq!(inside.len(), usize::from(std::env::consts::OS == "windows"));
+    assert_eq!(turn(), Vec::<String>::new());
+    std::fs::write(turns::record(root)?, "bar\n/fictional/checkout\n1\n7\n")?;
+    assert_eq!(turn(), Vec::<String>::new());
     Ok(())
 }
 
 #[test]
 fn the_linux_step_hands_the_turn_it_runs_under_to_the_gate_inside() {
+    use std::time::Duration;
     use xtask::linux::{handed, settled};
-    let shown = |record: &str| {
-        handed(std::path::Path::new(record)).map(|exported| format!("{}={}", exported.variable, exported.path))
-    };
+    use xtask::turns::Above;
+    let above = |record: &str| Above { process: 7, since: Duration::from_secs(9), record: record.into() };
+    let shown =
+        |record: &str| handed(&above(record)).map(|exported| format!("{}={}", exported.variable, exported.path));
     let seen = shown("D:\\work\\.git\\sift-turn\\holder");
-    assert_eq!(seen.as_deref(), Some("SIFT_GATE_TURN=/mnt/d/work/.git/sift-turn/holder"));
+    assert_eq!(seen.as_deref(), Some("SIFT_GATE_TURN=7 9 /mnt/d/work/.git/sift-turn/holder"));
     assert_eq!(shown("relative/holder"), None);
-    let exported: Vec<_> = handed(std::path::Path::new("D:/work/.git/sift-turn/holder")).into_iter().collect();
-    assert!(settled("/mnt/d/work", &exported).ends_with(" SIFT_GATE_TURN='/mnt/d/work/.git/sift-turn/holder'"));
+    let exported: Vec<_> = handed(&above("D:/work/.git/sift-turn/holder")).into_iter().collect();
+    assert!(settled("/mnt/d/work", &exported).ends_with(" SIFT_GATE_TURN='7 9 /mnt/d/work/.git/sift-turn/holder'"));
 }
 
 #[test]

@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::children::{self, TURN_ABOVE};
 use crate::processes::{PROFILES, guarded};
 use crate::tools::PINNED;
+use crate::turns::Above;
 
 const LINUX_TOOLS: &[&str] = &["cargo-nextest", "cargo-llvm-cov", "cargo-mutants"];
 
@@ -39,8 +40,8 @@ pub struct Linux<'a> {
 }
 
 #[must_use]
-pub fn handed(record: &Path) -> Option<Exported> {
-    mounted(record).map(|path| Exported { variable: TURN_ABOVE, path })
+pub fn handed(above: &Above) -> Option<Exported> {
+    mounted(&above.record).map(|record| Exported { variable: TURN_ABOVE, path: above.told(&record) })
 }
 
 pub const NATIVE: &str = "pass: this host runs Linux, so the steps lint and tests cover it";
