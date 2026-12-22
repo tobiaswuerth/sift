@@ -1,7 +1,9 @@
+mod advisories;
 mod api;
 mod approved;
 mod bans;
 mod binary;
+mod children;
 mod comments;
 mod audits;
 mod bounds;
@@ -25,6 +27,7 @@ mod manifests;
 mod methods;
 mod names;
 mod paths;
+mod plan;
 mod private;
 mod proof;
 mod survivors;
@@ -46,18 +49,23 @@ mod surfaces;
 mod syntax;
 mod tools;
 mod trials;
+mod turns;
 mod unrun;
 mod notices;
 mod package;
 mod parcel;
 
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io;
 use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
+use xtask::children::REPOSITORY_NAMING;
 use xtask::sources::Source;
 use xtask::syntax::Parsed;
+use xtask::turns::Clock;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -88,9 +96,56 @@ fn unreadable(path: &Path) -> io::Result<Unreadable> {
     Ok(Unreadable { held: None })
 }
 
+fn git(root: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.current_dir(root);
+    for variable in REPOSITORY_NAMING {
+        command.env_remove(variable);
+    }
+    command
+}
+
 fn repository(root: &Path) -> io::Result<()> {
-    let status = Command::new("git").args(["init", "-q"]).current_dir(root).status()?;
+    let status = git(root).args(["init", "-q"]).status()?;
     if status.success() { Ok(()) } else { Err(io::Error::other("git init failed")) }
+}
+
+const START: Duration = Duration::from_hours(500_000);
+
+struct Freed {
+    after: u32,
+    lock: fs::File,
+}
+
+struct Ticking {
+    at: Cell<Duration>,
+    rests: Cell<u32>,
+    freed: RefCell<Option<Freed>>,
+}
+
+impl Ticking {
+    const fn started() -> Self {
+        Self { at: Cell::new(START), rests: Cell::new(0), freed: RefCell::new(None) }
+    }
+
+    const fn freeing(after: u32, lock: fs::File) -> Self {
+        Self { at: Cell::new(START), rests: Cell::new(0), freed: RefCell::new(Some(Freed { after, lock })) }
+    }
+}
+
+impl Clock for Ticking {
+    fn now(&self) -> Duration {
+        self.at.get()
+    }
+
+    fn rest(&self, span: Duration) {
+        self.at.set(self.at.get().saturating_add(span));
+        self.rests.set(self.rests.get().saturating_add(1));
+        let due = self.freed.borrow().as_ref().is_some_and(|freed| freed.after == self.rests.get());
+        if due {
+            drop(self.freed.borrow_mut().take().map(|freed| freed.lock));
+        }
+    }
 }
 
 fn put(root: &Path, path: &str, text: &str) -> io::Result<()> {

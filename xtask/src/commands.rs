@@ -1,20 +1,28 @@
-use std::path::Path;
-
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
+use crate::children::TURN_ABOVE;
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
+use crate::turns::{self, Asked};
 use crate::{api, excused, expectations, guard, private, proof, seal, sources, syntax};
 
 pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY | mutants PLATFORM";
 
-fn gate(named: &[String], root: &Path, steps: &[Step], say: &mut dyn FnMut(&str)) -> bool {
-    let wanted = |step: &&Step| named.is_empty() || named.iter().any(|name| name == step.name);
-    let chosen: Vec<&Step> = steps.iter().filter(wanted).collect();
-    if chosen.is_empty() {
-        say(USAGE);
-        return false;
-    }
+struct Called<'a> {
+    words: &'a [String],
+    root: &'a Path,
+    plan: &'a Gate<'a>,
+}
+
+fn alone(called: &Called<'_>, say: &mut dyn FnMut(&str), act: impl FnOnce(&mut dyn FnMut(&str)) -> bool) -> bool {
+    let above = std::env::var_os(TURN_ABOVE).map(PathBuf::from);
+    let run = called.words.join(" ");
+    let asked = Asked { root: called.root, run: &run, clock: called.plan.clock, above: above.as_deref() };
+    turns::alone(&asked, say, act)
+}
+
+fn stepped(chosen: &[&Step], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     let mut green = true;
     for step in chosen {
         let passed = step.passed(root, say);
@@ -24,13 +32,27 @@ fn gate(named: &[String], root: &Path, steps: &[Step], say: &mut dyn FnMut(&str)
     green
 }
 
-fn bar(root: &Path, steps: &[Step], say: &mut dyn FnMut(&str)) -> bool {
-    if seal::stamped(root) {
+fn gate(called: &Called<'_>, steps: &[Step], named: &[String], say: &mut dyn FnMut(&str)) -> bool {
+    let wanted = |step: &&Step| named.is_empty() || named.iter().any(|name| name == step.name);
+    let chosen: Vec<&Step> = steps.iter().filter(wanted).collect();
+    if chosen.is_empty() {
+        say(USAGE);
+        return false;
+    }
+    if chosen.iter().any(|step| called.plan.alone.contains(&step.name)) {
+        alone(called, say, |say| stepped(&chosen, called.root, say))
+    } else {
+        stepped(&chosen, called.root, say)
+    }
+}
+
+fn bar(called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bool {
+    if seal::stamped(called.root) {
         say("pass bar: this tree passed it already");
         return true;
     }
-    let green = gate(&[], root, steps, say);
-    if green && let Err(error) = seal::stamp(root) {
+    let green = gate(called, called.plan.bar, &[], say);
+    if green && let Err(error) = seal::stamp(called.root) {
         say(&format!("the pass could not be stamped: {error}"));
     }
     green
@@ -92,33 +114,36 @@ fn recorded(root: &Path, what: &str, record: Record, say: &mut dyn FnMut(&str)) 
 
 pub fn run(arguments: &[String], root: &Path, plan: &Gate<'_>, say: &mut dyn FnMut(&str)) -> bool {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let called = Called { words: arguments, root, plan };
     match words.as_slice() {
-        ["gate", ..] => gate(arguments.get(1..).unwrap_or_default(), root, plan.full, say),
-        ["bar"] => bar(root, plan.bar, say),
+        ["gate", ..] => gate(&called, plan.full, arguments.get(1..).unwrap_or_default(), say),
+        ["bar"] => bar(&called, say),
         ["message", file] => message(root, Path::new(file), say),
         ["seal"] => sealed(root, say),
         ["api"] => recorded(root, "public interfaces", api::record, say),
         ["sign"] => recorded(root, "expectations", expectations::sign, say),
-        _ => proving(&words, root, say),
+        _ => proving(&words, &called, say),
     }
 }
 
-fn proving(words: &[&str], root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+fn proving(words: &[&str], called: &Called<'_>, say: &mut dyn FnMut(&str)) -> bool {
+    let root = called.root;
+    let tool = proof::Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
     match words {
         ["debt"] => proof::debt(root, say),
         ["adopt", package] => proof::adopt(root, package, say),
-        ["prove", package] => {
-            let tool = proof::Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
-            proof::prove(&tool, package, say)
-        }
+        ["prove", package] => alone(called, say, |say| proof::prove(&tool, package, say)),
         ["attest", package, by] => proof::attest(root, package, by, say),
         ["mutants", word] => {
             let Some(target) = platform_target(word) else {
                 say(USAGE);
                 return false;
             };
-            let tool = proof::Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
-            proof::platform_mutants(&tool, target, say)
+            if target == Platform::host() {
+                alone(called, say, |say| proof::platform_mutants(&tool, target, say))
+            } else {
+                proof::platform_mutants(&tool, target, say)
+            }
         }
         _ => {
             say(USAGE);

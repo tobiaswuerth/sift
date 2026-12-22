@@ -8,6 +8,7 @@ use syn::{
     ItemType, TraitItemFn, Variant,
 };
 
+use crate::seal::within;
 use crate::syntax::Parsed;
 
 pub const UNNAMED: &str = "names nothing in the code or the repository: correct the doc or the name";
@@ -17,6 +18,7 @@ const OURS: &[&str] = &["sift_", "crate::"];
 const FOLDERS: &[&str] = &["crates/", "xtask/", "docs/", "proof/", "hooks/", ".cargo/", ".config/", ".claude/"];
 const ROOT_FILES: &[&str] =
     &["Cargo.toml", "Cargo.lock", "clippy.toml", "deny.toml", "rustfmt.toml", "rust-toolchain.toml"];
+const IGNORES: &str = ".gitignore";
 
 #[derive(Default)]
 struct Names(BTreeSet<String>);
@@ -120,10 +122,23 @@ fn held_exactly(root: &Path, plain: &str) -> bool {
     true
 }
 
-fn known(text: &str, root: &Path, defined: &BTreeSet<String>) -> bool {
+fn ignored(root: &Path) -> Vec<String> {
+    let listed = fs::read_to_string(root.join(IGNORES)).unwrap_or_default();
+    listed.lines().map(|line| line.trim().trim_matches('/').to_owned()).collect()
+}
+
+struct Repository<'a> {
+    root: &'a Path,
+    ignored: Vec<String>,
+    defined: BTreeSet<String>,
+}
+
+fn known(text: &str, repository: &Repository<'_>) -> bool {
+    let defined = &repository.defined;
     if path_like(text) {
         let plain = text.split(':').next().unwrap_or(text).trim_end_matches('/');
-        return plain.contains(['*', '<']) || held_exactly(root, plain);
+        let left_out = repository.ignored.iter().any(|place| within(plain, place));
+        return left_out || plain.contains(['*', '<']) || held_exactly(repository.root, plain);
     }
     if let Some((_, last)) = text.rsplit_once("::") {
         let ours = OURS.iter().any(|start| text.starts_with(start));
@@ -152,6 +167,7 @@ pub fn faults(root: &Path, parsed: &[Parsed<'_>]) -> Vec<String> {
     for tree in parsed {
         defined.visit_file(&tree.file);
     }
+    let repository = Repository { root, ignored: ignored(root), defined: defined.0 };
     let mut found = Vec::new();
     let listed = match documents(root) {
         Ok(listed) => listed,
@@ -167,7 +183,7 @@ pub fn faults(root: &Path, parsed: &[Parsed<'_>]) -> Vec<String> {
             }
         };
         for (number, line) in (1_usize..).zip(text.lines()) {
-            let unknown = spans(line).into_iter().filter(|span| !span.contains(' ') && !known(span, root, &defined.0));
+            let unknown = spans(line).into_iter().filter(|span| !span.contains(' ') && !known(span, &repository));
             found.extend(unknown.map(|span| format!("{document}:{number}: `{span}` {UNNAMED}")));
         }
     }

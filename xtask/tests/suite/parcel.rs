@@ -34,6 +34,8 @@ fn the_package_step_of_the_gate_checks_the_parcel_of_the_gate() {
     let held = STEPS.iter().find(|step| step.name == "package").and_then(|step| match &step.check {
         Check::Package(held) => Some(held.crates),
         Check::Command(_)
+        | Check::Dependencies(_)
+        | Check::Advisories(_)
         | Check::Tests(_)
         | Check::Told(_)
         | Check::Linux(_)
@@ -59,7 +61,7 @@ fn the_library_stands_in_the_package_under_the_platform_name() {
 }
 
 fn scripted(script: &str) -> Command {
-    let mut command = Command::new("git");
+    let mut command = crate::git(std::path::Path::new("."));
     command.args(["-c", &format!("alias.say=!f(){{ {script}; }};f"), "say"]);
     command
 }

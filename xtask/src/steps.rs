@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use crate::linux::{Exported, Linux, on_linux};
+use crate::advisories::{self, Copy};
+use crate::linux::{Exported, Linux, handed, on_linux};
 use crate::package::{Parcel, Site, packed};
 use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, command, guarded, ran, told};
 use crate::proof::Tool;
+use crate::turns::{self, Clock, Wall};
 use crate::unrun::{MEASURED, explain};
 use crate::{coverage, excused, private, proof, ratchet, seal, staged, structure, tools};
 
@@ -42,6 +44,8 @@ impl Told {
 
 pub enum Check {
     Command(Run),
+    Dependencies(Run),
+    Advisories(Run),
     Tests(Run),
     Told(Told),
     Linux(&'static str),
@@ -66,24 +70,40 @@ fn covered(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     passed
 }
 
+fn advised(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let copies = advisories::copies(std::env::var_os("CARGO_HOME"), std::env::home_dir());
+    let copy = Copy { copies: &copies, now: Wall.now() };
+    advisories::checked(&copy, &mut command(run, root), root, say)
+}
+
+#[must_use]
+pub fn exported(root: &Path) -> Vec<Exported> {
+    let libraries = tools::LIBRARIES.iter().filter_map(|paired| {
+        let path = std::env::var(paired.linux.variable).ok()?;
+        Some(Exported { variable: paired.here.variable, path })
+    });
+    let above = turns::record(root).ok().as_deref().and_then(handed);
+    libraries.chain(above).collect()
+}
+
 pub struct Gate<'a> {
     pub full: &'a [Step],
     pub bar: &'a [Step],
+    pub alone: &'a [&'a str],
+    pub clock: &'a dyn Clock,
 }
 
 impl Step {
     pub fn passed(&self, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
         match &self.check {
             Check::Command(run) => ran(&mut command(run, root), root, say),
+            Check::Dependencies(run) => advised(run, root, say),
+            Check::Advisories(run) => advisories::fetched_anew(&mut command(run, root), root, say),
             Check::Tests(run) => covered(run, root, say),
             Check::Told(check) => told(&check.faults(root), say),
             Check::Linux(program) => {
-                let seen = tools::LIBRARIES.iter().filter_map(|paired| {
-                    let path = std::env::var(paired.linux.variable).ok()?;
-                    Some(Exported { variable: paired.here.variable, path })
-                });
-                let libraries: Vec<Exported> = seen.collect();
-                on_linux(&Linux { root, host: std::env::consts::OS, program, libraries: &libraries }, say)
+                let linux = Linux { root, host: std::env::consts::OS, program, libraries: &exported(root) };
+                on_linux(&linux, say)
             }
             Check::Mutants(packages) => {
                 let tool = Tool { root, mutate: &proof::cargo_mutants, excused: excused::EXCUSED };
@@ -127,8 +147,10 @@ const FORMAT_STEP: Step =
     Step { name: "format", check: Check::Command(Run::plain("cargo", &["fmt", "--all", "--check"])) };
 const SEALED_STEP: Step = Step { name: "sealed", check: Check::Told(Told::Sealed) };
 const TOOLS_STEP: Step = Step { name: "tools", check: Check::Told(Told::Tools) };
+const ADVISORIES_STEP: Step =
+    Step { name: "advisories", check: Check::Advisories(Run::plain("cargo", &["deny", "fetch", "db", "index"])) };
 const DEPENDENCIES_STEP: Step =
-    Step { name: "dependencies", check: Check::Command(Run::plain("cargo", &["deny", "check"])) };
+    Step { name: "dependencies", check: Check::Dependencies(Run::plain("cargo", &["deny", "--offline", "check"])) };
 const VET_STEP: Step = Step { name: "vet", check: Check::Command(Run::plain("cargo", &["vet", "--locked"])) };
 const UNUSED_STEP: Step =
     Step { name: "unused", check: Check::Command(Run::plain("cargo-machete", &["--skip-target-dir"])) };
@@ -152,6 +174,7 @@ pub const STEPS: &[Step] = &[
         check: Check::Command(Run::plain("cargo", &["clippy", "--workspace", "--all-targets", "--locked"])),
     },
     Step { name: "structure", check: Check::Told(Told::Structure) },
+    ADVISORIES_STEP,
     DEPENDENCIES_STEP,
     VET_STEP,
     UNUSED_STEP,
@@ -203,4 +226,7 @@ pub const BAR: &[Step] = &[
     STAGED_SECRETS_STEP,
 ];
 
-pub const GATE: Gate<'static> = Gate { full: STEPS, bar: BAR };
+pub const ALONE: &[&str] =
+    &["lint", "tests", "linux", "mutants", "package", "packaged", "ratchet-lint", "ratchet-programs", "ratchet-tests"];
+
+pub const GATE: Gate<'static> = Gate { full: STEPS, bar: BAR, alone: ALONE, clock: &Wall };

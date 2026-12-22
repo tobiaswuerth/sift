@@ -1,6 +1,6 @@
 use std::path::Path;
-use std::process::Command;
 
+use crate::children::{self, TURN_ABOVE};
 use crate::processes::{PROFILES, guarded};
 use crate::tools::PINNED;
 
@@ -38,6 +38,11 @@ pub struct Linux<'a> {
     pub libraries: &'a [Exported],
 }
 
+#[must_use]
+pub fn handed(record: &Path) -> Option<Exported> {
+    mounted(record).map(|path| Exported { variable: TURN_ABOVE, path })
+}
+
 pub const NATIVE: &str = "pass: this host runs Linux, so the steps lint and tests cover it";
 pub const UNMOUNTED: &str = "the Linux step runs lint and tests in WSL, for a workspace on a Windows drive";
 
@@ -63,7 +68,7 @@ pub fn on_linux(linux: &Linux<'_>, say: &mut dyn FnMut(&str)) -> bool {
         settled(&folder, linux.libraries),
         pinned()
     );
-    let mut command = Command::new(linux.program);
+    let mut command = children::program(linux.program);
     command.args(["-e", "bash", "--noprofile", "--norc", "-c", &script]);
     guarded(&mut command, linux.root, say)
 }

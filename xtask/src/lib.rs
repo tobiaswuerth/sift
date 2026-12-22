@@ -1,6 +1,8 @@
+pub mod children;
 pub mod layers;
 pub mod approved;
 pub mod files;
+pub mod turns;
 pub mod sources;
 pub mod folders;
 pub mod bans;
@@ -42,6 +44,7 @@ pub mod structure;
 pub mod ratchet;
 pub mod tools;
 pub mod processes;
+pub mod advisories;
 pub mod coverage;
 pub mod unrun;
 pub mod linux;

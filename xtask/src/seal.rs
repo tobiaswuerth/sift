@@ -30,7 +30,8 @@ pub fn hashed(bytes: &[u8]) -> String {
     blake3::hash(&kept).to_hex().chars().take(HASH_LETTERS).collect()
 }
 
-fn within(path: &str, top: &str) -> bool {
+#[must_use]
+pub fn within(path: &str, top: &str) -> bool {
     path == top || path.strip_prefix(top).is_some_and(|rest| rest.starts_with('/'))
 }
 

@@ -2,13 +2,12 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::process::Command;
 
 use crate::excused::{self, Excused, Expected};
 use crate::ledger::{self, Column, Known};
 use crate::seal::{self, hashed};
 use crate::syntax::Platform;
-use crate::{programs, sources, syntax};
+use crate::{children, programs, sources, syntax};
 
 const ATTACKS: &str = "proof/attacks.txt";
 const LEDGER: &str = "the ledger";
@@ -62,7 +61,7 @@ pub fn arguments(selection: &Selection) -> Vec<String> {
 
 #[must_use]
 pub fn cargo_mutants(root: &Path, selection: &Selection) -> Option<i32> {
-    let mut command = Command::new("cargo");
+    let mut command = children::program("cargo");
     command.current_dir(root).env_remove("CARGO_TARGET_DIR");
     for program in programs::handed(root, std::env::var_os("CARGO_TARGET_DIR").as_deref()) {
         command.env(program.name, program.path);

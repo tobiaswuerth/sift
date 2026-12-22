@@ -5,7 +5,7 @@ use xtask::staged::{self, PARTIAL};
 use crate::{Tested, put};
 
 fn git(root: &std::path::Path, arguments: &[&str]) -> std::io::Result<()> {
-    let status = std::process::Command::new("git").args(arguments).current_dir(root).status()?;
+    let status = crate::git(root).args(arguments).status()?;
     if status.success() { Ok(()) } else { Err(std::io::Error::other(format!("git {} failed", arguments.join(" ")))) }
 }
 

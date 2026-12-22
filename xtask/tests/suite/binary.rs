@@ -34,6 +34,18 @@ fn the_binary_prints_the_usage_and_fails_when_it_is_given_no_command() -> Tested
 }
 
 #[test]
+fn the_binary_refuses_a_run_told_of_a_turn_above_it_that_nobody_holds() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
+        .args(["prove", "no-such-package-for-the-gate"])
+        .env("SIFT_GATE_TURN", folder.path().join("holder"))
+        .output()?;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(shown(&output.stderr), format!("{}\n", xtask::turns::ENDED_ABOVE));
+    Ok(())
+}
+
+#[test]
 fn the_binary_fails_for_a_step_that_does_not_exist() -> Tested {
     let output = Command::new(env!("CARGO_BIN_EXE_xtask")).args(["gate", "no-such-step"]).output()?;
     assert_eq!(output.status.code(), Some(1));

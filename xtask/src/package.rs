@@ -7,6 +7,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
+use crate::children;
 use crate::coverage::spoken;
 use crate::notices::{Beside, NOTICES_FILE, OWN_LICENCE, notices, shipped};
 use crate::processes::{Run, command, ran, told};
@@ -71,7 +72,7 @@ pub fn host(rustc: &mut Command) -> io::Result<String> {
 }
 
 fn surveyed(parcel: &Parcel, site: &Site<'_>) -> io::Result<Value> {
-    let host = host(&mut Command::new("rustc"))?;
+    let host = host(&mut children::program("rustc"))?;
     let mut survey = command(&parcel.survey, site.root);
     survey.current_dir(site.root).args(["--filter-platform", &host]);
     let said = spoken(parcel.survey.program, &mut survey)?;

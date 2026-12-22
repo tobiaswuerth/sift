@@ -5,6 +5,8 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use crate::children;
+
 const FOLDER: &str = "llvm-cov-target";
 const EXTENSION: &str = "profraw";
 const STEM: &str = "sift-";
@@ -77,10 +79,10 @@ struct Survey<'a> {
 
 impl Tools {
     fn found(say: &mut dyn FnMut(&str)) -> Option<Self> {
-        let mut sysroot = Command::new("rustc");
+        let mut sysroot = children::program("rustc");
         sysroot.args(["--print", "sysroot"]);
         let sysroot = spoken("rustc", &mut sysroot).ok();
-        let mut version = Command::new("rustc");
+        let mut version = children::program("rustc");
         version.arg("-vV");
         let host = spoken("rustc", &mut version).ok().as_deref().and_then(hosted);
         located(sysroot.as_deref(), host.as_deref(), say)
@@ -156,7 +158,7 @@ fn merge(tools: &Tools, files: &[PathBuf], out: &Path) -> io::Result<Vec<String>
     let listed: Vec<String> = files.iter().map(|file| file.display().to_string()).collect();
     let list = out.with_extension(LIST);
     fs::write(&list, listed.join("\n"))?;
-    let mut command = Command::new(&tools.profdata);
+    let mut command = children::program(&tools.profdata);
     command.arg("merge").arg("-sparse").arg(WHOLE_ONES).arg("-f").arg(&list).arg("-o").arg(out);
     let program = tools.profdata.display().to_string();
     let warned = String::from_utf8_lossy(&succeeded(&program, &mut command)?.stderr).into_owned();
@@ -171,7 +173,7 @@ fn cut(warning: &str) -> Option<&str> {
 }
 
 fn exported(tools: &Tools, profdata: &Path, objects: &[PathBuf]) -> io::Result<String> {
-    let mut command = Command::new(&tools.cov);
+    let mut command = children::program(&tools.cov);
     command.args(["export", "--format=lcov"]).arg("--instr-profile").arg(profdata);
     for object in objects {
         command.arg("--object").arg(object);

@@ -3,7 +3,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
 
-use crate::ratchet;
+use crate::{children, ratchet};
 
 pub const GUARD_HOME: &str = "target/guard-home";
 const UNGUARDED: &str = "a test used the home of the environment: give each test a temporary home of its own";
@@ -58,35 +58,14 @@ pub fn ran(command: &mut Command, root: &Path, say: &mut dyn FnMut(&str)) -> boo
 }
 
 const CLEARED: &[&str] = &["CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];
-const BUILDER: &str = "cargo";
-const REPOSITORY_NAMING: &[&str] = &[
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_CONFIG",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_CONFIG_COUNT",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_IMPLICIT_WORK_TREE",
-    "GIT_GRAFT_FILE",
-    "GIT_INDEX_FILE",
-    "GIT_NO_REPLACE_OBJECTS",
-    "GIT_REPLACE_REF_BASE",
-    "GIT_PREFIX",
-    "GIT_SHALLOW_FILE",
-    "GIT_COMMON_DIR",
-];
 pub const PROFILES: EnvPair = EnvPair { name: "LLVM_PROFILE_FILE_NAME", value: "sift-%m-%p.profraw" };
 
 #[must_use]
 pub fn command(run: &Run, root: &Path) -> Command {
-    let mut command = Command::new(run.program);
+    let mut command = children::program(run.program);
     command.envs(CLEARED.iter().map(|name| (name, ""))).env("CLIPPY_CONF_DIR", root).env(PROFILES.name, PROFILES.value);
     command.args(run.arguments).envs(run.environment.iter().map(|pair| (pair.name, pair.value)));
     command.args(run.packages.iter().flat_map(|package| ["--package".to_owned(), ratchet::name(package)]));
-    for name in REPOSITORY_NAMING.iter().filter(|_| run.program == BUILDER) {
-        command.env_remove(name);
-    }
     command
 }
 
