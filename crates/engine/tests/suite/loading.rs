@@ -6,6 +6,7 @@ use sift_core::hash::ContentHash;
 use sift_engine::call::{Call, Syncing, Wait};
 use sift_engine::engine::Engine;
 use sift_engine::reply::{ModelStatus, Reply, SyncPhase, Synced};
+use sift_testkit::clock::until;
 use sift_testkit::encoder::Fake;
 use sift_testkit::worker::Serving;
 
@@ -16,6 +17,8 @@ const NOTES: [(&str, &str); 3] = [
     ("b.md", "fjord garnet harbor island"),
     ("c.md", "juniper kelp lantern meadow"),
 ];
+
+const UNSET: &str = "meaning: no model is set any more: this sync stopped waiting for one";
 
 struct Waiting {
     _rig: Rig,
@@ -116,6 +119,58 @@ fn a_round_asked_for_after_the_model_was_changed_runs_with_the_model_set_then() 
     let again = sync(&engine, &[], Wait::Meaning)?;
     let one = again.first().ok_or("one sync")?;
     assert_eq!((one.phase, one.fault.as_deref(), one.unchanged, one.encoded), (SyncPhase::Done, None, 3, 3));
+    drop(silent);
+    Ok(())
+}
+
+#[test]
+fn a_sync_tries_a_model_that_failed_at_once_and_its_fault_says_when_sift_tries_by_itself() -> Tested {
+    let Waiting { _rig, engine, silent, front, .. } = waiting()?;
+    let address = silent.local_addr()?;
+    sync(&engine, &[], Wait::Words)?;
+    drop(silent);
+    let failed = finished(&engine)?.fault.unwrap_or_default();
+    assert!(failed.starts_with("meaning: the model did not start: "), "{failed}");
+    assert!(failed.ends_with("; sift tries again in 30 s, or at once with `sift sync`"), "{failed}");
+    let _served = Serving::on(TcpListener::bind(address)?, front, "tok", Fake::new("m"))?;
+    let again = sync(&engine, &[], Wait::Meaning)?;
+    assert_eq!(again.first().map(|one| (one.fault.clone(), one.encoded)), Some((None, 3)));
+    Ok(())
+}
+
+#[test]
+fn unsetting_the_model_ends_a_round_that_waits_for_it_and_says_why() -> Tested {
+    let Waiting { _rig: rig, engine, silent, .. } = waiting()?;
+    sync(&engine, &[], Wait::Words)?;
+    rig.configure(|config| (config.model, config.worker) = (None, None))?;
+    let last = finished(&engine)?;
+    assert_eq!((last.phase, last.encoded, last.fault.as_deref()), (SyncPhase::Done, 0, Some(UNSET)));
+    assert_eq!(status(&engine)?.model, ModelStatus::Unset);
+    drop(silent);
+    Ok(())
+}
+
+#[test]
+fn removing_a_collection_ends_its_round_that_waits_for_the_model() -> Tested {
+    let Waiting { _rig: rig, engine, silent, .. } = waiting()?;
+    sync(&engine, &[], Wait::Words)?;
+    rig.configure(|config| drop(config.collections.remove("notes")))?;
+    assert_eq!(status(&engine)?.collections.len(), 0);
+    rig.clock.advance(Duration::from_secs(1));
+    until(|| engine.idle() == Duration::from_secs(1));
+    assert_eq!(engine.idle(), Duration::from_secs(1));
+    drop(silent);
+    Ok(())
+}
+
+#[test]
+fn a_round_that_waits_goes_on_with_the_model_that_was_set_meanwhile() -> Tested {
+    let Waiting { _rig: rig, engine, silent, front, .. } = waiting()?;
+    sync(&engine, &[], Wait::Words)?;
+    let served = Serving::start(front, "tok", "m")?;
+    rig.serve(&format!("tok@{}", served.address))?;
+    let last = finished(&engine)?;
+    assert_eq!((last.phase, last.fault.as_deref(), last.encoded), (SyncPhase::Done, None, 3));
     drop(silent);
     Ok(())
 }

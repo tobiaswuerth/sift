@@ -135,6 +135,7 @@ crate::model::ModelSlot::awaited fn awaited (self : & Arc < Self > , patience : 
 crate::model::ModelSlot::loaded fn loaded (self : & Arc < Self > , patience : Duration) -> Result < Arc < M > , Fault >
 crate::model::ModelSlot::new fn new (start : Start < M > , clock : Arc < dyn Clock > , starter : Starter) -> Arc < Self >
 crate::model::ModelSlot::offer fn offer (self : & Arc < Self >) -> Offer < M >
+crate::model::ModelSlot::renew fn renew (& self)
 crate::model::ModelSlot::rest fn rest (self : & Arc < Self > , idle : Duration)
 crate::model::ModelSlot::status fn status (& self) -> ModelStatus
 crate::model::Start type < M > = Arc < dyn Fn () -> Result < Arc < M > , Fault > + Send + Sync >

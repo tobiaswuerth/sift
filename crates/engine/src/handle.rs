@@ -1,10 +1,11 @@
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sift_core::held::locked;
 use sift_core::time::Deadline;
 use sift_index::scan::covered;
-use sift_index::snapshot::Snapshot;
+use sift_index::snapshot::{Part, Snapshot};
 use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_search::answer::{Answer, Form, LACKING, Lines, Request, Scope};
 use sift_search::fields::fields;
@@ -19,7 +20,7 @@ use crate::door;
 use crate::far::{self, Distant, Far, merged};
 use crate::fault::Fault;
 use crate::home::Home;
-use crate::jobs::{Jobs, Order};
+use crate::jobs::{Jobs, Lender, Order};
 use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Status, Synced};
 use crate::setup::{Scoped, Setup};
 use crate::tokens;
@@ -37,6 +38,7 @@ pub(crate) struct Handling<'a> {
     pub(crate) jobs: &'a Arc<Jobs>,
     pub(crate) far: &'a dyn Far,
     pub(crate) setup: Arc<Setup>,
+    pub(crate) live: &'a Arc<Mutex<Arc<Setup>>>,
 }
 
 impl Handling<'_> {
@@ -142,12 +144,23 @@ impl Handling<'_> {
         }
         let Scoped { scopes, distant, broken } = self.setup.scoped(&syncing.collections, reach)?;
         let converter = self.setup.converter();
+        if let Some(slot) = &self.setup.encoders {
+            slot.renew();
+        }
+        if let Some(slot) = &self.setup.rankers {
+            slot.renew();
+        }
+        let lender = |name: &str| {
+            let (live, name) = (Arc::clone(self.live), name.to_owned());
+            let lender: Lender = Arc::new(move || locked(&live).lending(&name));
+            lender
+        };
         let order = |scope: &Scope| Order {
             name: scope.name.clone(),
             collection: Arc::clone(&scope.collection),
             folder: self.setup.folder(&scope.name),
             pool: Arc::clone(self.pool),
-            encoders: self.setup.encoders.clone(),
+            encoders: self.setup.encoders.as_ref().map(|_| lender(&scope.name)),
             converter: Arc::clone(&converter),
         };
         let started = scopes.iter().map(|scope| self.jobs.start(order(scope))).collect::<Result<Vec<_>, Fault>>()?;
@@ -210,12 +223,17 @@ impl Handling<'_> {
             source: self.setup.source(&scope.name),
             documents: snapshot.manifest().documents,
             passages: parts.iter().map(|part| u64::from(part.dead.rows().saturating_sub(part.dead.count()))).sum(),
-            encoded: parts.iter().map(|part| u64::from(covered(&part.vectors))).sum(),
+            encoded: parts.iter().map(|part| u64::from(alive(part))).sum(),
             fields: fields(&snapshot),
             syncing: self.jobs.phase(&scope.name),
             fault: lacking(&snapshot),
         }
     }
+}
+
+fn alive(part: &Part) -> u32 {
+    let encoded = covered(&part.vectors);
+    encoded.saturating_sub(part.dead.below(encoded))
 }
 
 fn lacking(snapshot: &Snapshot) -> Option<String> {

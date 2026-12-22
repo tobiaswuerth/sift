@@ -2,7 +2,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
-use sift_core::time::{Clock, Moment};
+use sift_core::time::{Clock, Moment, spanned};
 use sift_encode::Running;
 use sift_search::answer::Offer;
 
@@ -71,7 +71,7 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         kept.used = self.clock.now();
         match &kept.stage {
             ModelStage::Ready(model) => Some(Ok(Arc::clone(model))),
-            ModelStage::Failed { fault, .. } => Some(Err(fault.clone())),
+            ModelStage::Failed { fault, at } => Some(Err(retried(self.clock.as_ref(), fault, *at))),
             ModelStage::Idle | ModelStage::Loading | ModelStage::Releasing => None,
         }
     }
@@ -120,6 +120,13 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         self.changed.notify_all();
     }
 
+    pub fn renew(&self) {
+        let mut kept = locked(&self.kept);
+        if matches!(kept.stage, ModelStage::Failed { .. }) {
+            kept.stage = ModelStage::Idle;
+        }
+    }
+
     pub fn rest(self: &Arc<Self>, idle: Duration) {
         let mut kept = locked(&self.kept);
         let now = self.clock.now();
@@ -138,7 +145,15 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
             ModelStage::Idle | ModelStage::Releasing => ModelStatus::Unloaded,
             ModelStage::Loading => ModelStatus::Loading,
             ModelStage::Ready(model) => ModelStatus::Ready { device: model.model().device.clone() },
-            ModelStage::Failed { fault, .. } => ModelStatus::Failed(fault.to_string()),
+            ModelStage::Failed { fault, at } => {
+                ModelStatus::Failed(retried(self.clock.as_ref(), fault, *at).to_string())
+            }
         }
     }
+}
+
+fn retried(clock: &dyn Clock, fault: &Fault, at: Moment) -> Fault {
+    let left = RESTART_AFTER.saturating_sub(clock.now().since(at));
+    let whole = Duration::from_secs(left.as_secs().saturating_add(u64::from(left.subsec_nanos() > 0)));
+    Fault::Failed(format!("{fault}; sift tries again in {}, or at once with `sift sync`", spanned(whole)))
 }

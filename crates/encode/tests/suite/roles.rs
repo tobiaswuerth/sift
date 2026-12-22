@@ -60,6 +60,8 @@ fn a_worker_fault_shows_its_cause_and_its_bounded_wait() {
     assert_eq!(WorkerFault::Ended("b".to_owned()).to_string(), "b");
     assert_eq!(WorkerFault::Refused("c".to_owned()).to_string(), "c");
     assert_eq!(WorkerFault::Late(Duration::from_millis(5)).to_string(), "the model worker did not answer within 5 ms");
+    let long = WorkerFault::Late(Duration::from_mins(10)).to_string();
+    assert_eq!(long, "the model worker did not answer within 10 min");
 }
 
 #[test]

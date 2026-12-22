@@ -12,6 +12,7 @@ use crate::kind;
 use crate::role::{Converter, ConverterKind};
 use sift_core::held::locked;
 use sift_core::text::told;
+use sift_core::time::spanned;
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
@@ -154,8 +155,7 @@ fn settled(
         }
         Ok(Intake::Message(_)) => Err(failed(session, CONVERT_ODD.to_owned())),
         Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
-            let reason =
-                format!("the convert worker did not answer within {} ms: it is ended", process.patience.as_millis());
+            let reason = format!("the convert worker did not answer within {}: it is ended", spanned(process.patience));
             Err(failed(session, reason))
         }
     }
