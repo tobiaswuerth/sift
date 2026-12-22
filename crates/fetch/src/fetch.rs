@@ -10,7 +10,7 @@ use sift_store::files::Files;
 use sift_store::lock::Lock;
 
 use crate::progress::{Onlooker, Rate};
-use crate::staged::{PinnedFile, Staging, Telling, held};
+use crate::staged::{PinnedFile, Staging, Telling, owed};
 use crate::transport::Transport;
 use crate::unfetched::{Marred, Unfetched};
 
@@ -48,11 +48,14 @@ impl Fetching<'_> {
     }
 
     fn roomy(&self, stage: &Path, entry: &Provided) -> Result<(), Unfetched> {
-        let mut needed = 0_u64;
+        let mut arriving = 0_u64;
+        let mut joining = 0_u64;
         for pin in entry.files {
-            let there = held(self.files, &stage.join(pin.name), pin)?;
-            needed = needed.saturating_add(pin.length.saturating_sub(there));
+            let owed = owed(self.files, &stage.join(pin.name), pin)?;
+            arriving = arriving.saturating_add(owed.arriving);
+            joining = joining.max(owed.joining);
         }
+        let needed = arriving.saturating_add(joining);
         let free = self.files.free(self.places.staging)?;
         if free >= needed {
             return Ok(());
@@ -62,11 +65,10 @@ impl Fetching<'_> {
 
     fn place(&self, stage: &Path, place: &Path) -> Result<(), Unfetched> {
         self.files.settle(stage)?;
-        self.files.rename(stage, place)?;
-        if self.present(place)? {
-            return Ok(());
+        if self.present(stage)? {
+            return Ok(self.files.rename(stage, place)?);
         }
-        self.files.erase(place)?;
+        self.files.erase(stage)?;
         Err(Unfetched::Marred { file: WHOLE_PACKAGE.to_owned(), how: Marred::Mismatched })
     }
 }

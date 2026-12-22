@@ -14,6 +14,7 @@ pub enum Marred {
     Overlong { length: u64 },
     Cut { held: u64, length: u64, cause: String },
     Stalled { patience: Duration },
+    Slow { patience: Duration, least: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,6 +49,12 @@ fn explain(file: &str, how: &Marred, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         Marred::Stalled { patience } => write!(
             shown,
             "the server sent nothing of `{file}` for {}: run the command again to go on from where it stopped",
+            spanned(*patience)
+        ),
+        Marred::Slow { patience, least } => write!(
+            shown,
+            "the server sent less than {least} bytes of `{file}` in {}: run the command again to go on from where \
+             it stopped",
             spanned(*patience)
         ),
     }

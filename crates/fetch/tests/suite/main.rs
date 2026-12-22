@@ -7,4 +7,5 @@ mod naming;
 mod telling;
 mod sentences;
 mod hostile;
+mod crashing;
 mod wire;
