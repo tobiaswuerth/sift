@@ -1,11 +1,8 @@
+use super::hidden::Hidden;
+use super::reference::Spot;
+use crate::fault::ConvertFault;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::io::Read;
-
-use super::columns::Hidden;
-use super::reference::{Spot, spot};
-use crate::fault::ConvertFault;
-use crate::office::xml::{Events, Namespace, Tag};
 
 const MOST_MERGES: usize = 1 << 16;
 
@@ -56,22 +53,40 @@ impl Active {
     }
 }
 
+pub(crate) struct LaidAreas {
+    active: Active,
+    writer: &'static str,
+}
+
+impl LaidAreas {
+    pub(crate) fn written_by(writer: &'static str) -> Self {
+        Self { active: Active::default(), writer }
+    }
+
+    pub(crate) fn lay(&mut self, area: Area, sheet: &str) -> Result<(), ConvertFault> {
+        self.active.retire(area.first.row);
+        if let Some(held) = self.active.overlapping(&area) {
+            return Err(ConvertFault::Refused(format!(
+                "the sheet `{sheet}` merges the overlapping ranges {held} and {area}, which {} does not write",
+                self.writer
+            )));
+        }
+        self.active.admit(area);
+        Ok(())
+    }
+
+    pub(crate) fn under(&mut self, spot: Spot) -> Option<Area> {
+        self.active.retire(spot.row);
+        self.active.covering(spot.column).copied()
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Merges {
     areas: Vec<Area>,
 }
 
 impl Merges {
-    pub(super) fn read<R: Read>(&mut self, events: &mut Events<R>, sheet: &str) -> Result<(), ConvertFault> {
-        while let Some(child) = events.child()? {
-            if child.is(Namespace::Sheet, "mergeCell") {
-                self.hold(area(&child, sheet)?, sheet)?;
-            }
-            events.skip()?;
-        }
-        Ok(())
-    }
-
     pub(crate) fn hold(&mut self, area: Area, sheet: &str) -> Result<(), ConvertFault> {
         if self.areas.len() >= MOST_MERGES {
             return Err(ConvertFault::Refused(format!(
@@ -82,19 +97,10 @@ impl Merges {
         Ok(())
     }
 
-    pub(super) fn settle(&mut self, sheet: &str) -> Result<(), ConvertFault> {
+    pub(crate) fn settle(&mut self, sheet: &str, writer: &'static str) -> Result<(), ConvertFault> {
         self.areas.sort_unstable();
-        let mut active = Active::default();
-        for area in &self.areas {
-            active.retire(area.first.row);
-            if let Some(held) = active.overlapping(area) {
-                return Err(ConvertFault::Refused(format!(
-                    "the sheet `{sheet}` merges the overlapping ranges {held} and {area}, which Excel does not write"
-                )));
-            }
-            active.admit(*area);
-        }
-        Ok(())
+        let mut laid = LaidAreas::written_by(writer);
+        self.areas.iter().try_for_each(|area| laid.lay(*area, sheet))
     }
 
     pub(crate) fn anchored(&self, row: u32) -> &[Area] {
@@ -103,23 +109,23 @@ impl Merges {
         self.areas.get(start..end).unwrap_or_default()
     }
 
-    pub(super) fn cover(&self) -> Cover<'_> {
+    pub(crate) fn cover(&self) -> Cover<'_> {
         Cover { areas: &self.areas, next: 0, active: Active::default() }
     }
 }
 
-pub(super) struct Cover<'m> {
+pub(crate) struct Cover<'m> {
     areas: &'m [Area],
     next: usize,
     active: Active,
 }
 
 impl Cover<'_> {
-    pub(super) fn enter(&mut self, row: u32, hidden: &Hidden) {
+    pub(crate) fn enter(&mut self, row: u32, hidden: &Hidden) {
         self.advance(row, |area| !hidden.holds(area.first.column));
     }
 
-    pub(super) fn pass(&mut self, row: u32, hidden: &Hidden) {
+    pub(crate) fn pass(&mut self, row: u32, hidden: &Hidden) {
         self.advance(row, |area| area.first.row != row && !hidden.holds(area.first.column));
     }
 
@@ -133,23 +139,7 @@ impl Cover<'_> {
         }
     }
 
-    pub(super) fn covered(&self, spot: Spot) -> bool {
+    pub(crate) fn covered(&self, spot: Spot) -> bool {
         self.active.covering(spot.column).is_some_and(|area| area.first != spot)
     }
-}
-
-fn area(element: &Tag, sheet: &str) -> Result<Area, ConvertFault> {
-    let refused = |reason: String| ConvertFault::Refused(format!("the sheet `{sheet}` {reason}"));
-    let written = element.attribute(Namespace::Unbound, "ref").map(str::trim).filter(|written| !written.is_empty());
-    let written = written.ok_or_else(|| refused("names a merged range that has no reference".to_owned()))?;
-    let (start, end) = written
-        .split_once(':')
-        .ok_or_else(|| refused(format!("names a merged range `{written}` that is not a range")))?;
-    let unreadable = || refused(format!("names the merged range `{written}`, which the converter cannot read"));
-    let start = spot(start).ok_or_else(unreadable)?;
-    let end = spot(end).ok_or_else(unreadable)?;
-    Ok(Area {
-        first: Spot { row: start.row.min(end.row), column: start.column.min(end.column) },
-        last: Spot { row: start.row.max(end.row), column: start.column.max(end.column) },
-    })
 }

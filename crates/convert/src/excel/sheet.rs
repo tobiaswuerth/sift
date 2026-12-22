@@ -5,15 +5,18 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::MOST_BLOCK_BYTES;
 
-use super::bundle::{Bundle, Datum, Shown, Tabled};
 use super::cell::{Address, Book, shown};
-use super::columns::Hidden;
-use super::merges::{Cover, Merges};
-use super::reference::{LAST_COLUMN, LAST_ROW, Spot, row, spot};
+use super::{columns, merged};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
+use crate::grid::bundle::{Bundle, Datum, Shown, Tabled};
+use crate::grid::hidden::Hidden;
+use crate::grid::merges::{Cover, Merges};
+use crate::grid::reference::{LAST_COLUMN, LAST_ROW, Spot, row, spot};
 use crate::office::package::{OfficeFile, PartEvents};
 use crate::office::xml::{Events, Namespace, Tag};
+
+const EXCEL: &str = "Excel";
 
 #[derive(Default)]
 struct Covering {
@@ -78,15 +81,15 @@ fn outline(package: &mut OfficeFile<'_>, part: &str, name: &str) -> Result<Cover
     let mut outline = Covering::default();
     while let Some(child) = events.child()? {
         if child.is(Namespace::Sheet, "cols") {
-            outline.hidden.read(&mut events)?;
+            columns::read(&mut outline.hidden, &mut events)?;
         } else if child.is(Namespace::Sheet, "mergeCells") {
-            outline.merges.read(&mut events, name)?;
+            merged::read(&mut outline.merges, &mut events, name)?;
         } else {
             events.skip()?;
         }
     }
     outline.hidden.settle();
-    outline.merges.settle(name)?;
+    outline.merges.settle(name, EXCEL)?;
     Ok(outline)
 }
 

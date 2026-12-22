@@ -65,7 +65,10 @@ impl MessagePages {
     }
 
     fn page(self, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
-        match self.web.or(self.strings) {
+        if let Some(page) = self.web {
+            return html::read(paged(page, bytes)?.trim_end_matches('\0'));
+        }
+        match self.strings.filter(|page| *page != codepage::UTF_16 && std::str::from_utf8(bytes).is_err()) {
             Some(page) => html::read(paged(page, bytes)?.trim_end_matches('\0')),
             None => html::parse(bytes),
         }
@@ -129,7 +132,7 @@ impl Outlook<'_> {
     }
 
     fn text(&mut self, storage: &str, id: u16) -> Result<String, ConvertFault> {
-        let wide = self.property(storage, id, WIDE_TEXT)?.map(|bytes| spelled(&bytes));
+        let wide = self.property(storage, id, WIDE_TEXT)?.map(|bytes| codepage::wide(&bytes));
         let read = match (wide, self.property(storage, id, NARROW_TEXT)?) {
             (Some(text), _) => text,
             (None, Some(bytes)) => self.pages.narrow(&bytes)?,
@@ -164,19 +167,19 @@ impl Outlook<'_> {
             return Ok(plain::parse(text.as_bytes()));
         }
         let web = self.web(storage)?;
-        match self.property(storage, BODY_RICH, BINARY)?.filter(|_| web.is_empty()) {
-            Some(packed) => rtf::parse(&unpacked(&packed)?),
-            None => Ok(web),
-        }
+        let wordless = web.as_ref().is_none_or(Vec::is_empty);
+        let rich = self.property(storage, BODY_RICH, BINARY)?.filter(|packed| wordless && !packed.is_empty());
+        let Some(packed) = rich else { return Ok(web.unwrap_or_default()) };
+        unpacked(&packed).and_then(|raw| rtf::parse(&raw)).or_else(|fault| web.ok_or(fault))
     }
 
-    fn web(&mut self, storage: &str) -> Result<Vec<Piece>, ConvertFault> {
+    fn web(&mut self, storage: &str) -> Result<Option<Vec<Piece>>, ConvertFault> {
         if let Some(wide) = self.property(storage, BODY_HTML, WIDE_TEXT)? {
-            return html::read(spelled(&wide).trim_end_matches('\0'));
+            return html::read(codepage::wide(&wide).trim_end_matches('\0')).map(Some);
         }
         let binary = self.property(storage, BODY_HTML, BINARY)?;
         let narrow = self.property(storage, BODY_HTML, NARROW_TEXT)?;
-        binary.or(narrow).map_or_else(|| Ok(Vec::new()), |bytes| self.pages.page(&bytes))
+        binary.or(narrow).map(|bytes| self.pages.page(&bytes)).transpose()
     }
 
     fn storages(&self, within: &str, prefix: &str) -> Result<Vec<String>, ConvertFault> {
@@ -206,14 +209,8 @@ fn readable<T>(read: io::Result<T>) -> Result<T, ConvertFault> {
     read.map_err(|error| ConvertFault::Refused(format!("{NO_OUTLOOK_MESSAGE}: {error}")))
 }
 
-fn spelled(bytes: &[u8]) -> String {
-    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
-    String::from_utf16_lossy(&units)
-}
-
 fn paged(page: u32, bytes: &[u8]) -> Result<String, ConvertFault> {
-    let unread = || ConvertFault::Refused(format!("is written in the code page {page}, which is not read"));
-    codepage::decoded(page, bytes).ok_or_else(unread)
+    codepage::decoded(page, bytes).ok_or_else(|| ConvertFault::Refused(codepage::unread(page)))
 }
 
 fn fixed(properties: &[u8], header: usize, id: u16, kind: u16) -> Option<u64> {

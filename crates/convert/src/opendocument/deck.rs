@@ -10,7 +10,7 @@ use super::styles::{OpenStyles, StyleFamily};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
-use crate::powerpoint::shapes::{NOTES_PREFIX, Voice};
+use crate::slide::{NOTES_PREFIX, Voice};
 
 const SLIDE_FURNITURE: &[&str] = &["page-number", "date-time", "header", "footer", "page"];
 

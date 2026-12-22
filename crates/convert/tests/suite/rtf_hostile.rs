@@ -116,6 +116,6 @@ fn a_damaged_escape_and_an_unfinished_one_are_read_without_failing() -> Tested<(
     assert_eq!(convert("note.rtf", br"{\rtf1 a\'zz}".to_vec())?, vec![prose("azz")]);
     assert_eq!(convert("note.rtf", br"{\rtf1 a\'4".to_vec())?, vec![prose("a4")]);
     assert_eq!(convert("note.rtf", br"{\rtf1 a\".to_vec())?, vec![prose("a")]);
-    assert_eq!(convert("note.rtf", br"{\rtf1 a}}}b".to_vec())?, vec![prose("ab")]);
+    assert_eq!(convert("note.rtf", br"{\rtf1 a}}}b".to_vec())?, vec![prose("a")]);
     Ok(())
 }

@@ -1,0 +1,144 @@
+use sift_core::text::Kind;
+use sift_proto::block::Piece;
+use sift_proto::readout::Readout;
+
+use crate::mail_build::{field, letter, paragraph, piece, read_outlook};
+use crate::mail_msg::bare;
+use crate::mail_parts::item;
+use crate::msg_build::{
+    BODY_HTML, BODY_RICH, BODY_TEXT, Msg, PACKED, Recipient, SENDER_NAME, SENDER_SMTP, STORED, SUBJECT, TO, Token,
+    closing, flagged, framed, named, packed, rich_checksum, spoken, stored,
+};
+use crate::office::Tested;
+
+const TEXT: &[u8] = b"{\\rtf1 Tide}";
+const CHECKSUM_AT: usize = 12;
+const LETTER_AT: usize = 24;
+const SPECIFIED_SUM: u32 = 0xA7C7_C5F1;
+const SPECIFIED_BODY: &[u8] = b"\x03\x00\x0a\x00rcpg125B2\x0a\xf3 hel\x09\x00 bw\x05\xb0ld}\x0a\x80\x0f\xa0";
+
+fn outcome(property: &[u8]) -> Tested<&'static str> {
+    let read = read_outlook(bare(&[]).binary("", BODY_RICH, property).build()?);
+    Ok(if read.is_ok() { "read" } else { "refused" })
+}
+
+fn altered(property: &[u8], at: usize) -> Tested<Vec<u8>> {
+    let mut bytes = property.to_vec();
+    let byte = bytes.get_mut(at).ok_or("a byte to alter")?;
+    *byte ^= 1;
+    Ok(bytes)
+}
+
+fn overstated(kind: &[u8], body: &[u8]) -> Tested<Vec<u8>> {
+    let mut property = framed(kind, u32::try_from(TEXT.len())?, body)?;
+    let size = property.first_mut().ok_or("a size")?;
+    *size = size.saturating_add(4);
+    Ok(property)
+}
+
+fn ended() -> Tested<Vec<u8>> {
+    Ok(flagged(&[spoken(TEXT), vec![closing(TEXT.len())?]].concat()))
+}
+
+fn harbour(body: Msg) -> Msg {
+    let who = Recipient { name: "Tomas Reed", smtp: "tomas@example.com", kind: Some(TO) };
+    bare(&[])
+        .wide("", SUBJECT, "Harbor plan")
+        .wide("", SENDER_NAME, "Mara Quill")
+        .wide("", SENDER_SMTP, "mara@example.org")
+        .recipient("", 0, &who)
+        .attachment("", 0, &named("tides.pdf"))
+        .with(body)
+}
+
+fn harbour_read(body: Vec<Piece>) -> Vec<Readout> {
+    let fields =
+        vec![field("subject", "Harbor plan"), field("from", "mara@example.org"), field("to", "tomas@example.com")];
+    let head = vec![
+        piece(Kind::Heading(1), "Harbor plan"),
+        paragraph("From: Mara Quill <mara@example.org>\nTo: Tomas Reed <tomas@example.com>"),
+    ];
+    vec![letter("", fields, [head, body, vec![item("tides.pdf")]].concat())]
+}
+
+fn answer(msg: Msg) -> Tested<Result<Vec<Readout>, String>> {
+    Ok(read_outlook(msg.build()?).map_err(|refusal| refusal.to_string()))
+}
+
+fn broken() -> Msg {
+    Msg::new().binary("", BODY_RICH, b"short")
+}
+
+#[test]
+fn the_test_builder_writes_the_checksum_of_the_specification() {
+    assert_eq!(rich_checksum(SPECIFIED_BODY), SPECIFIED_SUM);
+}
+
+#[test]
+fn a_packed_body_whose_checksum_does_not_match_is_refused() -> Tested<()> {
+    let sound = packed(TEXT)?;
+    let wrong_sum = altered(&sound, CHECKSUM_AT)?;
+    let wrong_letter = altered(&sound, LETTER_AT)?;
+    assert_eq!([outcome(&wrong_sum)?, outcome(&wrong_letter)?], ["refused", "refused"]);
+    Ok(())
+}
+
+#[test]
+fn a_packed_body_with_fewer_bytes_than_its_header_says_is_refused() -> Tested<()> {
+    let compressed = overstated(PACKED, &ended()?)?;
+    let plain = overstated(STORED, TEXT)?;
+    assert_eq!([outcome(&compressed)?, outcome(&plain)?], ["refused", "refused"]);
+    Ok(())
+}
+
+#[test]
+fn a_packed_body_that_unpacks_to_fewer_bytes_than_its_raw_size_is_refused() -> Tested<()> {
+    let raw = u32::try_from(TEXT.len().saturating_add(1))?;
+    let compressed = framed(PACKED, raw, &ended()?)?;
+    let plain = framed(STORED, raw, TEXT)?;
+    assert_eq!([outcome(&compressed)?, outcome(&plain)?], ["refused", "refused"]);
+    Ok(())
+}
+
+#[test]
+fn a_packed_body_that_ends_inside_a_reference_is_refused() -> Tested<()> {
+    let mut body = flagged(&[spoken(b"{\\rtf1 a"), vec![Token::Reference(0x0D60)]].concat());
+    body.pop();
+    assert_eq!(outcome(&framed(PACKED, 10, &body)?)?, "refused");
+    Ok(())
+}
+
+#[test]
+fn an_empty_rich_body_reads_as_a_message_without_a_body() -> Tested<()> {
+    let msg = harbour(Msg::new().binary("", BODY_RICH, b""));
+    assert_eq!(answer(msg)?, Ok(harbour_read(Vec::new())));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_rich_body_beside_a_plain_body_leaves_the_plain_body_to_be_read() -> Tested<()> {
+    let msg = harbour(broken().wide("", BODY_TEXT, "Plain words."));
+    assert_eq!(answer(msg)?, Ok(harbour_read(vec![paragraph("Plain words.")])));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_rich_body_beside_a_web_body_leaves_the_web_body_to_be_read() -> Tested<()> {
+    let msg = harbour(broken().binary("", BODY_HTML, b"<p>Web words.</p>"));
+    assert_eq!(answer(msg)?, Ok(harbour_read(vec![paragraph("Web words.")])));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_rich_body_beside_a_web_body_without_words_does_not_refuse_the_message() -> Tested<()> {
+    let msg = harbour(broken().binary("", BODY_HTML, b"<p><img src=\"pier.png\"></p>"));
+    assert_eq!(answer(msg)?, Ok(harbour_read(Vec::new())));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_rich_body_that_is_the_only_body_refuses_the_message() -> Tested<()> {
+    let unreadable = stored(b"plain words")?;
+    assert_eq!([outcome(b"short")?, outcome(&unreadable)?], ["refused", "refused"]);
+    Ok(())
+}

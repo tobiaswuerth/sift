@@ -10,16 +10,17 @@ use super::flow::shown;
 use super::inline::repeated;
 use super::styles::{OpenStyles, StyleFamily};
 use crate::blocks::{Blocks, MOST_TEXT, TOO_MUCH_TEXT};
-use crate::excel::bundle::{Bundle, Datum, Shown, Tabled};
-use crate::excel::columns::Hidden;
-use crate::excel::merges::{Area, Merges};
-use crate::excel::reference::{LAST_COLUMN, LAST_ROW, Spot};
 use crate::fault::ConvertFault;
+use crate::grid::bundle::{Bundle, Datum, Shown, Tabled};
+use crate::grid::hidden::Hidden;
+use crate::grid::merges::{Area, LaidAreas, Merges};
+use crate::grid::reference::{LAST_COLUMN, LAST_ROW, Spot};
 use crate::office::xml::{Events, Namespace, Tag};
 
 const COLUMN_HOLDERS: &[&str] = &["table-columns", "table-column-group", "table-header-columns"];
 const ROW_GROUPS: &[&str] = &["table-rows", "table-row-group", "table-header-rows"];
 const OUT_OF_SIGHT: &[&str] = &["collapse", "filter"];
+const OPEN_WRITER: &str = "a spreadsheet";
 
 struct OpenSheet<'s> {
     name: String,
@@ -27,6 +28,7 @@ struct OpenSheet<'s> {
     blocks: &'s mut Blocks,
     hidden: Hidden,
     merges: Merges,
+    laid: LaidAreas,
     bundle: Bundle,
     declared: u32,
     row: u32,
@@ -55,6 +57,7 @@ pub(super) fn read<R: Read>(
             blocks: &mut *blocks,
             hidden: Hidden::default(),
             merges: Merges::default(),
+            laid: LaidAreas::written_by(OPEN_WRITER),
             bundle: Bundle::default(),
             declared: 0,
             row: 0,
@@ -117,7 +120,7 @@ impl OpenSheet<'_> {
         Ok(())
     }
 
-    fn read_cells<R: Read>(&self, events: &mut Events<R>, row: u32) -> Result<SheetRow, ConvertFault> {
+    fn read_cells<R: Read>(&mut self, events: &mut Events<R>, row: u32) -> Result<SheetRow, ConvertFault> {
         let mut read = SheetRow { values: Vec::new(), merged: Vec::new(), bytes: 0 };
         let mut column = 0_u32;
         while let Some(child) = events.child()? {
@@ -136,11 +139,25 @@ impl OpenSheet<'_> {
             if column > LAST_COLUMN || wide(read.bytes) > MOST_BLOCK_BYTES {
                 return Err(self.refused(&format!("holds more in row {row} than one block of the converter carries")));
             }
+            self.lay(&child, Spot { row, column: first }, column)?;
             let seen = (first..=column).filter(|seen| !self.hidden.holds(*seen));
             read.values.extend(seen.map(|seen| Datum { column: seen, text: text.clone() }));
             read.merged.extend(merged(&child, Spot { row, column: first }).filter(|_| !self.hidden.holds(first)));
         }
         Ok(read)
+    }
+
+    fn lay(&mut self, cell: &Tag, first: Spot, last: u32) -> Result<(), ConvertFault> {
+        for column in first.column..=last {
+            let spot = Spot { row: first.row, column };
+            if let Some(area) = self.laid.under(spot) {
+                let said = format!(
+                    "holds a value in {spot} under the merged range {area}, which {OPEN_WRITER} does not write"
+                );
+                return Err(self.refused(&said));
+            }
+        }
+        merged(cell, first).map_or(Ok(()), |area| self.laid.lay(area, &self.name))
     }
 
     fn publish(&mut self, tables: &[Tabled]) -> Result<(), ConvertFault> {

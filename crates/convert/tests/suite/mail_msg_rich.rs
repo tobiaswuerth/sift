@@ -7,16 +7,15 @@ use crate::mail_build::{letter, paragraph, piece, read_outlook};
 use crate::mail_hostile::{hostile, sound};
 use crate::mail_msg::bare;
 use crate::mail_parts::item;
-use crate::msg_build::{ATTACHED_LONG, BODY_HTML, BODY_TEXT, EMBEDDED_HEADER, Msg, attachment_at, embedded_at};
+use crate::msg_build::{
+    ATTACHED_LONG, BODY_HTML, BODY_RICH, BODY_TEXT, EMBEDDED_HEADER, Msg, PACKED, STORED, Token, attachment_at,
+    closing, embedded_at, flagged, framed, packed, spoken, stored,
+};
 use crate::office::Tested;
 use crate::zipped::refused;
 
-const BODY_RICH: u16 = 0x1009;
-const PACKED: &[u8] = b"LZFu";
-const STORED: &[u8] = b"MELA";
 const MOST_RAW: u32 = 64 << 20;
 const ROOMY: u32 = 1 << 16;
-const GROUP: usize = 8;
 const UNPACKABLE: &str = "holds a rich text body that cannot be unpacked";
 const NOT_RICH: &str = "is not rich text that can be read";
 const ROUNDS: usize = 300;
@@ -24,21 +23,13 @@ const SPECIFIED: &[u8] = b"\x2d\x00\x00\x00\x2b\x00\x00\x00\x4c\x5a\x46\x75\xf1\
 \x72\x63\x70\x67\x31\x32\x35\x42\x32\x0a\xf3\x20\x68\x65\x6c\x09\x00\x20\x62\x77\x05\xb0\x6c\x64\x7d\x0a\x80\
 \x0f\xa0";
 
-fn framed(kind: &[u8], raw: u32, body: &[u8]) -> Tested<Vec<u8>> {
-    let size = u32::try_from(body.len().saturating_add(12))?;
-    Ok([&size.to_le_bytes()[..], &raw.to_le_bytes(), kind, &[0; 4], body].concat())
-}
-
 fn literals(text: &[u8]) -> Vec<u8> {
-    text.chunks(GROUP).flat_map(|group| [&[0_u8][..], group].concat()).collect()
+    flagged(&spoken(text))
 }
 
-fn stored(text: &[u8]) -> Tested<Vec<u8>> {
-    framed(STORED, u32::try_from(text.len())?, text)
-}
-
-fn packed(text: &[u8]) -> Tested<Vec<u8>> {
-    framed(PACKED, u32::try_from(text.len())?, &literals(text))
+fn ended(tokens: &[Token], unpacked: usize) -> Tested<Vec<u8>> {
+    let all = [tokens, &[closing(unpacked)?]].concat();
+    framed(PACKED, u32::try_from(unpacked)?, &flagged(&all))
 }
 
 fn rich(property: &[u8]) -> Msg {
@@ -76,57 +67,57 @@ fn a_stored_body_and_a_body_of_literals_give_their_text() -> Tested<()> {
 }
 
 #[test]
-fn a_stored_body_shorter_than_its_stated_size_is_read_whole() -> Tested<()> {
-    assert_eq!(body_of(rich(&framed(STORED, ROOMY, b"{\\rtf1 Tide}")?))?, said("Tide"));
+fn a_stored_body_shorter_than_its_stated_size_is_refused() -> Tested<()> {
+    assert_eq!(refusal(rich(&framed(STORED, ROOMY, b"{\\rtf1 Tide}")?))?, UNPACKABLE);
     Ok(())
 }
 
 #[test]
 fn a_reference_reads_from_the_primed_dictionary() -> Tested<()> {
-    let body = [&[0x01, 0x00, 0x04][..], b" Tide}"].concat();
-    assert_eq!(body_of(rich(&framed(PACKED, 12, &body)?))?, said("Tide"));
+    let tokens = [vec![Token::Reference(0x0004)], spoken(b" Tide}")].concat();
+    assert_eq!(body_of(rich(&ended(&tokens, 12)?))?, said("Tide"));
     Ok(())
 }
 
 #[test]
 fn a_reference_that_overlaps_the_write_position_repeats_what_it_writes() -> Tested<()> {
-    let body = [&literals(b"{\\rtf1 a")[..], &[0x01, 0x0D, 0x6F], b"}"].concat();
-    assert_eq!(body_of(rich(&framed(PACKED, ROOMY, &body)?))?, said(&"a".repeat(18)));
+    let tokens = [spoken(b"{\\rtf1 a"), vec![Token::Reference(0x0D6F)], spoken(b"}")].concat();
+    assert_eq!(body_of(rich(&ended(&tokens, 26)?))?, said(&"a".repeat(18)));
     Ok(())
 }
 
 #[test]
-fn output_stops_at_the_stated_size_even_inside_a_reference() -> Tested<()> {
+fn a_body_that_unpacks_to_more_than_its_stated_size_is_refused() -> Tested<()> {
     let body = [&literals(b"{\\rtf1 a")[..], &[0x01, 0x0D, 0x6F], b"}"].concat();
-    assert_eq!(body_of(rich(&framed(PACKED, 11, &body)?))?, said("aaaa"));
+    assert_eq!(refusal(rich(&framed(PACKED, 11, &body)?))?, UNPACKABLE);
     let text = b"{\\rtf1 Tide table}";
-    assert_eq!(body_of(rich(&framed(PACKED, 11, &literals(text))?))?, said("Tide"));
-    assert_eq!(body_of(rich(&framed(STORED, 11, text)?))?, said("Tide"));
+    assert_eq!(refusal(rich(&framed(PACKED, 11, &literals(text))?))?, UNPACKABLE);
+    assert_eq!(refusal(rich(&framed(STORED, 11, text)?))?, UNPACKABLE);
     Ok(())
 }
 
 #[test]
 fn a_reference_to_the_write_position_ends_the_body() -> Tested<()> {
     let body = [&literals(b"{\\rtf1 a")[..], &[0x02], b"}", &[0x0D, 0x80], b" lost"].concat();
-    assert_eq!(body_of(rich(&framed(PACKED, ROOMY, &body)?))?, said("a"));
+    assert_eq!(body_of(rich(&framed(PACKED, 9, &body)?))?, said("a"));
     Ok(())
 }
 
 #[test]
 fn the_dictionary_wraps_and_a_reference_reads_across_its_end() -> Tested<()> {
     let text = format!("{{\\rtf1{{\\*\\pad {}}}Harbour ", "x".repeat(3873));
-    let body = [&literals(text.as_bytes())[..], &[0x01, 0xFF, 0xF6], b"}"].concat();
-    assert_eq!(body_of(rich(&framed(PACKED, ROOMY, &body)?))?, said("Harbour Harbour"));
+    let tokens = [spoken(text.as_bytes()), vec![Token::Reference(0xFFF6)], spoken(b"}")].concat();
+    assert_eq!(body_of(rich(&ended(&tokens, 3905)?))?, said("Harbour Harbour"));
     Ok(())
 }
 
 #[test]
-fn a_stream_cut_short_gives_what_was_unpacked_up_to_there() -> Tested<()> {
+fn a_stream_cut_short_is_refused() -> Tested<()> {
     let whole = packed(b"{\\rtf1 Lanterns burn}")?;
     let cut = whole.get(..31).ok_or("a prefix")?;
-    assert_eq!(body_of(rich(cut))?, said("Lanter"));
+    assert_eq!(refusal(rich(cut))?, UNPACKABLE);
     let half = [&literals(b"{\\rtf1 a")[..], &[0x01, 0x0D]].concat();
-    assert_eq!(body_of(rich(&framed(PACKED, ROOMY, &half)?))?, said("a"));
+    assert_eq!(refusal(rich(&framed(PACKED, ROOMY, &half)?))?, UNPACKABLE);
     Ok(())
 }
 
@@ -156,8 +147,9 @@ fn a_header_that_is_short_of_an_unknown_kind_or_states_too_much_is_refused() -> 
 
 #[test]
 fn a_stated_size_of_exactly_64_mib_is_read() -> Tested<()> {
-    assert_eq!(body_of(rich(&framed(STORED, MOST_RAW, b"{\\rtf1 a}")?))?, said("a"));
-    assert_eq!(body_of(rich(&framed(PACKED, MOST_RAW, &literals(b"{\\rtf1 a}"))?))?, said("a"));
+    let mut text = b"{\\rtf1 a}".to_vec();
+    text.resize(usize::try_from(MOST_RAW)?, 0);
+    assert_eq!(body_of(rich(&stored(&text)?))?, said("a"));
     Ok(())
 }
 
@@ -199,8 +191,8 @@ fn a_web_body_of_no_bytes_leaves_room_for_the_rich_body() -> Tested<()> {
 #[test]
 fn bytes_after_the_stated_packed_size_are_not_read() -> Tested<()> {
     let text: &[u8] = b"{\\rtf1 a";
-    let unpacked = [framed(PACKED, ROOMY, &literals(text))?, literals(b" lost}")].concat();
-    let plain = [framed(STORED, ROOMY, text)?, b" lost}".to_vec()].concat();
+    let unpacked = [ended(&spoken(text), text.len())?, literals(b" lost}")].concat();
+    let plain = [stored(text)?, b" lost}".to_vec()].concat();
     assert_eq!(body_of(rich(&unpacked))?, said("a"));
     assert_eq!(body_of(rich(&plain))?, said("a"));
     Ok(())
@@ -208,8 +200,8 @@ fn bytes_after_the_stated_packed_size_are_not_read() -> Tested<()> {
 
 #[test]
 fn a_reference_to_a_place_never_written_gives_zero_bytes() -> Tested<()> {
-    let body = [&literals(b"{\\rtf1 a")[..], &[0x01, 0x7D, 0x02], b"b}"].concat();
-    assert_eq!(body_of(rich(&framed(PACKED, ROOMY, &body)?))?, said("ab"));
+    let tokens = [spoken(b"{\\rtf1 a"), vec![Token::Reference(0x7D02)], spoken(b"b}")].concat();
+    assert_eq!(body_of(rich(&ended(&tokens, 14)?))?, said("ab"));
     Ok(())
 }
 

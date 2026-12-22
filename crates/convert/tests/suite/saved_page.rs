@@ -62,6 +62,13 @@ fn pictures_and_style_sheets_beside_the_page_give_nothing() -> Tested<()> {
 }
 
 #[test]
+fn only_the_first_web_page_of_a_related_set_is_read_as_its_root() -> Tested<()> {
+    let parts = [part(HTML, "7bit", "<p>Main page.</p>"), part(HTML, "7bit", "<p>Framed page.</p>")];
+    assert_eq!(saved(related(&parts))?, [prose("Main page.")]);
+    Ok(())
+}
+
+#[test]
 fn a_quoted_printable_page_is_decoded() -> Tested<()> {
     let body = "<p class=3D\"a\">Caf=C3=A9 by the har=\r\nbor</p>";
     let parts = [part(HTML, "quoted-printable", body)];

@@ -11,12 +11,11 @@ use sift_core::place::Place;
 use sift_proto::readout::{Body, Readout};
 
 use crate::blocks::Blocks;
-use crate::fault::ConvertFault;
+use crate::fault::{ConvertFault, LOCKED};
 use crate::outline::{Titled, sectioned};
 
 const MOST_PAGES: u32 = 20_000;
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
-const LOCKED: &str = "is protected by a password: save it without one";
 const TOO_MANY_PAGES: &str = "holds more than 20,000 pages: split it";
 const LINE_END_HYPHEN: char = '\u{2}';
 const MOST_TITLES: usize = 1 << 12;
