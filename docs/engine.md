@@ -56,7 +56,7 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 
 | Part | Rule | State |
 |---|---|---|
-| Worker | A process of its own that receives token ids and returns vectors, over any byte stream; it never sees text. A worker that does not answer is ended and started anew | Built |
+| Worker | A process of its own that receives token ids and returns vectors, over any byte stream; it never sees text. A worker that does not answer, or whose runtime fails on a batch, is ended and started anew | Built |
 | Runtime on an NVIDIA GPU | A TensorRT engine in 16-bit floats, built from the model package on the user's machine and cached: 2.35 times the runtime before it, with vectors equal to the original's [M 6]. Without an engine NVIDIA's RTX provider serves at four fifths of the speed | Built (#186, #188) and measured through the worker (#191): 377,695 tokens/s on the engine route, 284,454 on the RTX provider, vectors at cosine .99999 mean [M 6] |
 | Runtime elsewhere | ONNX Runtime's CPU provider on the package's 32-bit graph | Measured through the worker (#192): 1,119 tokens/s on 32 threads, vectors at cosine 1.000000, 4.1 s to load [M 6] |
 | Idle | After five idle minutes the worker ends and the GPU is free. The model's files stay in the system's file cache, and the next call starts the worker again while words answer | Exercised with a model (#192): GPU memory back at its idle baseline after five minutes and the worker gone; the next call answered words in 9 ms saying meaning was loading and meaning was ready 4.2 s later; a fresh server's first call answered words in 63 ms [M 6] |
@@ -108,6 +108,8 @@ A collection is encoded by one model: vectors of different models cannot be mixe
 - A file that cannot be read is a catalog row with its reason, tried again when the file changes.
 - A worker silent for ten minutes or with a broken link is ended and started at the next call; one that could not
   start is tried again after thirty seconds.
+- A worker that answers a batch with a fault of its runtime is ended as well. The sync that fed it waits for the new
+  worker and feeds the batch again; a batch that fails three times ends the round, with what is encoded kept.
 - Every wait has a deadline and every queue a bound. A deadline is checked before each read; a read in flight is
   not interrupted.
 - A damaged file costs only its segment: the search, the read or the sync that meets it leaves it out and goes

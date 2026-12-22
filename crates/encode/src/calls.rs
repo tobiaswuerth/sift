@@ -43,6 +43,12 @@ fn end_worker(ends: &Ends) {
     }
 }
 
+fn retire(ends: &Ends, answer: &Message) {
+    if let Message::Failed { reason, .. } = answer {
+        ends.link.end(reason.clone());
+    }
+}
+
 pub(crate) fn send_request(ends: &Ends, id: u64, message: Message) -> Result<Receipt, WorkerFault> {
     let receipt = ends.link.ask(id, message);
     end_worker(ends);
@@ -55,7 +61,7 @@ pub(crate) fn receive_answer(
     patience: Duration,
     urgency: Urgency,
 ) -> Result<Message, WorkerFault> {
-    let answer = receipt.answer(limit(patience, urgency));
+    let answer = receipt.answer(limit(patience, urgency)).inspect(|answer| retire(ends, answer));
     end_worker(ends);
     answer
 }

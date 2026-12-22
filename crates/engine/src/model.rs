@@ -13,6 +13,7 @@ use crate::starter::Starter;
 pub const MODEL_LOADING: Duration = Duration::from_secs(600);
 
 const STILL_LOADING: &str = "the model is still loading";
+const ANEW: &str = "the model has ended and is started anew by the next call that needs it";
 const RESTART_AFTER: Duration = Duration::from_secs(30);
 
 pub type Start<M> = Arc<dyn Fn() -> Result<Arc<M>, Fault> + Send + Sync>;
@@ -144,7 +145,10 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         match &locked(&self.kept).stage {
             ModelStage::Idle | ModelStage::Releasing => ModelStatus::Unloaded,
             ModelStage::Loading => ModelStatus::Loading,
-            ModelStage::Ready(model) => ModelStatus::Ready { device: model.model().device.clone() },
+            ModelStage::Ready(model) => model.broken().map_or_else(
+                || ModelStatus::Ready { device: model.model().device.clone() },
+                |fault| ModelStatus::Failed(format!("{fault}; {ANEW}")),
+            ),
             ModelStage::Failed { fault, at } => {
                 ModelStatus::Failed(retried(self.clock.as_ref(), fault, *at).to_string())
             }
