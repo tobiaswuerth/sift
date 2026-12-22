@@ -7,15 +7,14 @@ use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 use sift_search::answer::Answer;
-use sift_serve::far::HttpFar;
 use sift_testkit::wire::{Canned, Fixed, Route, free_address};
 
-use crate::rig::{Given, Hosted, Tested, granted};
+use crate::rig::{Given, Hosted, Tested, far, granted};
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
 
 pub(crate) fn remote(address: &str, token: &str) -> Remote {
-    Remote { address: address.to_owned(), token: Secret::new(token), collection: "docs".to_owned() }
+    Remote { address: address.to_owned(), token: Secret::new(token), collection: "docs".to_owned(), certificate: None }
 }
 
 pub(crate) fn searching() -> Call {
@@ -45,7 +44,7 @@ pub(crate) fn through(
     call: &Call,
 ) -> Result<Result<Reply, Fault>, std::io::Error> {
     let server = Fixed::start(vec![route(path, status, body)])?;
-    Ok(HttpFar.call(&remote(&server.address, "tok"), call, PATIENCE))
+    Ok(far().call(&remote(&server.address, "tok"), call, PATIENCE))
 }
 
 pub(crate) fn reading(shape: View) -> Call {
@@ -94,7 +93,7 @@ fn an_error_status_comes_back_as_the_fault_its_code_stands_for() -> Tested {
 #[test]
 fn a_call_is_sent_to_the_path_of_its_name_with_the_token_and_its_json() -> Tested {
     let server = Fixed::start(vec![route("/v1/search", 200, r#"{"hits": []}"#)])?;
-    let call = HttpFar.call(&remote(&server.address, "tok"), &searching(), PATIENCE);
+    let call = far().call(&remote(&server.address, "tok"), &searching(), PATIENCE);
     assert_eq!(call, Ok(Reply::Answer(Answer::default())));
     let seen = server.seen();
     let body = serde_json::from_str::<serde_json::Value>(&seen.first().map_or_default(|one| one.body.clone()))?;
@@ -132,7 +131,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
         timed,
     ];
     for call in calls {
-        HttpFar.call(&door, &call, PATIENCE)?;
+        far().call(&door, &call, PATIENCE)?;
     }
     let bodies: Vec<String> = server.seen().into_iter().map(|one| one.body).collect();
     assert_eq!(
@@ -151,7 +150,7 @@ fn every_call_is_written_as_the_json_the_door_reads() -> Tested {
 }
 
 fn blamed(address: &str, call: &Call, patience: Duration) -> Result<Fault, String> {
-    HttpFar.call(&remote(address, "tok"), call, patience).err().ok_or_else(|| format!("{address} answered"))
+    far().call(&remote(address, "tok"), call, patience).err().ok_or_else(|| format!("{address} answered"))
 }
 
 const fn kind(fault: &Fault) -> &'static str {
@@ -223,13 +222,14 @@ fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
     })?;
     let remote = Given { name: "remote", collections: &["alpha"], rights: Rights::default(), secret: "net-secret" };
     granted(&hosted.rig.home, &remote)?;
-    let door = Remote { address: listen, token: Secret::new("net-secret"), collection: "alpha".to_owned() };
-    let Reply::Collections(found) = HttpFar.call(&door, &Call::Collections, PATIENCE)? else {
+    let door =
+        Remote { address: listen, token: Secret::new("net-secret"), collection: "alpha".to_owned(), certificate: None };
+    let Reply::Collections(found) = far().call(&door, &Call::Collections, PATIENCE)? else {
         return Err("no collections".into());
     };
     assert_eq!(found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["alpha"]);
     let wrong = Remote { token: Secret::new("wrong"), ..door };
-    let refused = HttpFar.call(&wrong, &Call::Collections, PATIENCE);
+    let refused = far().call(&wrong, &Call::Collections, PATIENCE);
     assert_eq!(
         refused,
         Err(Fault::Refused("the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned()))
@@ -241,7 +241,7 @@ fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
 #[test]
 fn a_token_that_cannot_be_a_header_is_reported_as_a_call_that_cannot_be_written() -> Tested {
     let server = Fixed::start(vec![route("/v1/status", 200, "{}")])?;
-    let unsent = HttpFar.call(&remote(&server.address, "two\nlines"), &Call::Status, PATIENCE);
+    let unsent = far().call(&remote(&server.address, "two\nlines"), &Call::Status, PATIENCE);
     let Err(Fault::Failed(said)) = unsent else { return Err("a token with a newline was sent".into()) };
     assert!(said.starts_with(&format!("the call to {} cannot be written: ", server.address)), "{said}");
     Ok(())

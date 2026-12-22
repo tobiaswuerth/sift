@@ -6,6 +6,8 @@ Arguments:
   [LISTEN]  The address to listen on, as host:port
 
 Options:
-      --home <HOME>  The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
-      --off          Close the network door
-  -h, --help         Print help
+      --certificate <FILE>  The door's own certificate with its chain, in PEM, no authority's; a door other machines reach needs one
+      --home <HOME>         The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)
+      --key <FILE>          That certificate's private key, in PEM
+      --off                 Close the network door
+  -h, --help                Print help

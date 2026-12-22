@@ -98,7 +98,7 @@ A collection is encoded by one model: vectors of different models cannot be mixe
 |---|---|---|
 | Remote worker | `sift-model` listens on an address with a token and serves one engine at a time (several: O4), for the embedding model or the ranking model (`sift model --worker`, `sift ranker --worker`); the engine tokenizes and sends ids. Token ids are text to whoever holds the tokenizer | Built |
 | Remote collection | A home adds a collection of another engine by address, token and name; it is searched and read with the local ones and merged by turns ([retrieval.md](retrieval.md)); a call is passed on at most 64 times | Built |
-| Trust | A token and plain TCP or HTTP: a trusted network only. Tokens name the collections they may reach and their right to sync, can be withdrawn without a restart, and are kept as a salted hash: built. TLS is not built and is owed by R10 of [scope.md](scope.md) | Built (tokens); TLS not built |
+| Trust | A token, and TLS 1.3 for the HTTP door on a network and for the engine that calls it ([interface.md](interface.md) 5): the door shows the certificate its operator names, and the caller checks it against the certificate its collection names or the machine's store of trusted certificates. Tokens name the collections they may reach and their right to sync, can be withdrawn without a restart, and are kept as a salted hash. The link to a remote worker is a token and plain TCP still: a trusted network only, owed by R10 of [scope.md](scope.md) (#280) | Built (tokens, TLS of the HTTP door); the worker's link not built |
 
 ## 7. Failure
 

@@ -136,13 +136,14 @@ c915691c6596e3ce812d2c807cfbda11 src/memory.rs::set_free
 e5c970a52898d64cd4966f31448fec34 src/memory.rs::stall
 c3d8355822bf7ad4cbb1863808016118 src/memory.rs::stalled_write
 cd64ba8b52e53abc4d5d17bc7ec5bb37 src/papers.rs::armoured
+5e6301e5627a08d372875b2028c199ba src/papers.rs::authority
 b7d7b351ba72bbb4396ca66ed756e999 src/papers.rs::based
 170ad54b510849dd0f88475c08c588d3 src/papers.rs::civil
-2a71ef7fc6222bf943d4fa4e138c6264 src/papers.rs::issued
+4546acf88510a2ef53deed2975331487 src/papers.rs::extended
+ff4088627187fd410e2d213eb616029b src/papers.rs::issued
 bc157fca4bd2e2e46c06260371950311 src/papers.rs::named
-1f77bca48e7a34ab9586211cb1a2f689 src/papers.rs::reachable
 03e185b0c107fc0a4b3c3f69e210ee8f src/papers.rs::sequence
-9973c9203ced384f48cd1fde0f45db3b src/papers.rs::signed
+23202727d88a21943f6418cbe65dc70b src/papers.rs::signed
 c36f1f8a33210089940fb12fc2ad2e0f src/papers.rs::timed
 191eb22379e9252ad3ff66abfcf1b218 src/papers.rs::wrapped
 cf68e2187b965b7f60d1461abab75c65 src/pdfium.rs::library

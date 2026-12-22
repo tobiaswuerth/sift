@@ -40,7 +40,7 @@ fn a_registered_surface_owes_its_named_test_while_its_package_exists() {
         format!("crates/four: no test `hostile_names_are_refused` feeds hostile input to names: {OWED}"),
     ];
     assert_eq!(surfaces::faults(&trees.parsed, &registry), owed);
-    assert_eq!(SURFACES.len(), 31);
+    assert_eq!(SURFACES.len(), 32);
     assert!(SURFACES.iter().all(|surface| surface.test.starts_with("hostile_")));
 }
 

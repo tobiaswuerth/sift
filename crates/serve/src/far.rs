@@ -1,22 +1,54 @@
+use std::net::IpAddr;
 use std::time::Duration;
 
 use sift_engine::call::Call;
 use sift_engine::config::Remote;
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
+use sift_engine::home::Home;
 use sift_engine::reply::Reply;
+use sift_tls::trust::Trusted;
 
-use crate::http::exchange::Post;
+use crate::http::exchange::{Assurance, Post};
 use crate::http::post::post;
+use crate::http::secured::Roots;
+use crate::identity::{PemFile, pem, unfit};
 use crate::wire::{replies, requests};
 
-#[derive(Default)]
-pub struct HttpFar;
+pub use crate::http::exchange::Nearness;
+
+pub struct HttpFar {
+    home: Home,
+    roots: Roots,
+    near: Nearness,
+}
+
+impl HttpFar {
+    #[must_use]
+    pub fn new(home: &Home) -> Self {
+        Self::reaching(home, IpAddr::is_loopback)
+    }
+
+    #[must_use]
+    pub fn reaching(home: &Home, near: Nearness) -> Self {
+        Self { home: home.clone(), roots: Roots::default(), near }
+    }
+
+    pub fn trusted(&self, remote: &Remote) -> Result<Option<Trusted>, Fault> {
+        let Some(file) = &remote.certificate else { return Ok(None) };
+        let role = format!("the certificate named for {}", remote.address);
+        let bytes = pem(&self.home, &PemFile { role: &role, file })?;
+        Trusted::read(&bytes, file).map(Some).map_err(|mistrust| unfit(&role, &mistrust))
+    }
+}
 
 impl Far for HttpFar {
     fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault> {
         let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call));
-        let request = Post { address: &remote.address, path: &path, token: remote.token.as_str(), body: &body };
+        let named = self.trusted(remote)?;
+        let platform = Assurance::Platform { roots: &self.roots, near: self.near };
+        let trust = named.as_ref().map_or(platform, Assurance::Named);
+        let request = Post { address: &remote.address, path: &path, token: remote.token.as_str(), body: &body, trust };
         let received = post(&request, patience).map_err(Fault::from)?;
         replies::settled(call, received.status, &received.body)
     }

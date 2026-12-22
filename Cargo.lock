@@ -1662,8 +1662,10 @@ dependencies = [
  "sift-search",
  "sift-sync",
  "sift-testkit",
+ "sift-tls",
  "tempfile",
  "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]
@@ -1726,6 +1728,7 @@ version = "0.0.0"
 dependencies = [
  "rustls",
  "rustls-native-certs",
+ "sift-core",
  "sift-testkit",
  "tempfile",
 ]

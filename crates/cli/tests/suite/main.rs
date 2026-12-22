@@ -10,6 +10,7 @@ mod named;
 mod output;
 mod pdf;
 mod reads;
+mod secured;
 mod serving;
 mod smoke;
 mod start;

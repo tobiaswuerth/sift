@@ -42,9 +42,11 @@ crate::changes mod
 crate::changes::change fn change < T > (home : & Home , change : impl FnOnce (& mut Config) -> Result < T , Fault >) -> Result < T , Fault >
 crate::config mod
 crate::config::Config struct
+crate::config::Config.certificate field Option < PathBuf >
 crate::config::Config.collections field BTreeMap < String , Origin >
 crate::config::Config.device field Option < WorkerDevice >
 crate::config::Config.dimensions field BTreeMap < String , u32 >
+crate::config::Config.key field Option < PathBuf >
 crate::config::Config.listen field Option < String >
 crate::config::Config.model field Option < PathBuf >
 crate::config::Config.ranker field Option < PathBuf >
@@ -58,6 +60,7 @@ crate::config::Origin enum {Folder (PathBuf), Remote (Remote)}
 crate::config::Origin::folder fn folder (& self) -> Option < & Path >
 crate::config::Remote struct
 crate::config::Remote.address field String
+crate::config::Remote.certificate field Option < PathBuf >
 crate::config::Remote.collection field String
 crate::config::Remote.token field Secret
 crate::config::Secret struct

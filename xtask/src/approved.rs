@@ -39,7 +39,7 @@ pub const APPROVED: &[Approved] = &[
     Approved { name: "tempfile", users: ANY },
     Approved { name: "tokenizers", users: &["sift-model"] },
     Approved { name: "tokio", users: &["sift-fetch", "sift-serve"] },
-    Approved { name: "tokio-rustls", users: &["sift-fetch"] },
+    Approved { name: "tokio-rustls", users: &["sift-fetch", "sift-serve"] },
     Approved { name: "toml", users: &["sift-engine", "xtask"] },
     Approved { name: "toml_edit", users: &["sift-engine"] },
     Approved { name: "unicode-normalization", users: &["sift-core"] },

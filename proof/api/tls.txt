@@ -1,6 +1,19 @@
+crate::identity mod
+crate::identity::Presented struct
+crate::identity::Presented::config fn config (& self) -> Arc < ServerConfig >
+crate::identity::Presented::read fn read (certificate : & Sourced < '_ > , key : & Sourced < '_ >) -> Result < Self , Mistrust >
+crate::identity::Presented::renew fn renew (& self , certificate : & Sourced < '_ > , key : & Sourced < '_ >) -> Result < () , Mistrust >
+crate::identity::Sourced struct < 'a >
+crate::identity::Sourced.bytes field & 'a [u8]
+crate::identity::Sourced.file field & 'a Path
 crate::mistrust mod
-crate::mistrust::Mistrust enum {Unfit { file : PathBuf , lack : String }, Rootless (String), Unnamed (String), Unvouched (String), Plain, Outdated, Broken (String)}
+crate::mistrust::Blemish enum {Expired, Misnamed, Authority}
+crate::mistrust::Mistrust enum {Unfit { file : PathBuf , lack : String }, Rootless (String), Unnamed (String), Unvouched (String), Blemished (Blemish), Plain, Closed, Outdated, Broken (String)}
 crate::mistrust::NO_AUTHORITY const & str
+crate::mistrust::NO_CERTIFICATE const & str
+crate::mistrust::NO_KEY const & str
+crate::mistrust::OTHER_KEY const & str
+crate::mistrust::UNUSABLE_KEY const & str
 crate::trust mod
 crate::trust::Trusted struct
 crate::trust::Trusted::config fn config (& self) -> Arc < ClientConfig >

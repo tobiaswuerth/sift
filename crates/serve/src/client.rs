@@ -8,7 +8,7 @@ use sift_engine::fault::Fault;
 use sift_engine::home::{Home, standing};
 use sift_engine::reply::Reply;
 
-use crate::http::exchange::{Post, Posted};
+use crate::http::exchange::{Assurance, Post, Posted};
 use crate::http::post::post;
 use crate::wire::{replies, requests};
 
@@ -64,7 +64,8 @@ impl Caller {
     fn reached(&self, call: &Call, stale: &mut Option<Door>) -> Result<Option<Reply>, Fault> {
         while let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
             let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call));
-            let request = Post { address: &door.address, path: &path, token: door.token.as_str(), body: &body };
+            let token = door.token.as_str();
+            let request = Post { address: &door.address, path: &path, token, body: &body, trust: Assurance::Plain };
             match post(&request, call.patience().saturating_add(CALL_ANSWER)) {
                 Ok(received) => return replies::settled(call, received.status, &received.body).map(Some),
                 Err(Posted::Failed(reason)) => return Err(Fault::Failed(reason)),

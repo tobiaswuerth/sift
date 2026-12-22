@@ -38,7 +38,7 @@ fn a_fault_of_the_connection_is_read_from_the_error_it_carries() {
     ];
     let expected = [
         Mistrust::Plain,
-        Mistrust::Plain,
+        Mistrust::Closed,
         Mistrust::Broken("reset".to_owned()),
         Mistrust::Broken("something else".to_owned()),
     ];
@@ -59,13 +59,11 @@ fn every_mistrust_is_one_plain_sentence() {
     let shown: Vec<String> = cases.iter().map(ToString::to_string).collect();
     let expected = [
         "a.pem holds nothing",
-        "this machine's store of trusted certificates gave none (the store is empty): without one no server can be \
-         trusted",
-        "`:1` names no host a certificate can be checked against: write host:port",
-        "the certificate it shows is not vouched for by a trusted one (UnknownIssuer): trust the certificate it \
-         shows, or its authority",
-        "it does not speak TLS: give it a certificate and a key",
-        "it has no TLS 1.3: bring it up to date",
+        "this machine's store of trusted certificates gave none (the store is empty)",
+        "`:1` names no host a certificate can be checked against",
+        "the certificate it shows is not vouched for by a trusted one (UnknownIssuer)",
+        "it does not speak TLS",
+        "it has no TLS 1.3",
         "the TLS greeting failed: reset",
     ];
     assert_eq!(shown, expected);

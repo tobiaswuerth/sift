@@ -12,8 +12,12 @@ fn lines(at: &str, text: &str, rest: Option<&str>) -> Lines {
 fn remote_read(answered: Lines, size: usize) -> Result<Documents, Box<dyn std::error::Error>> {
     let rig = Rig::new()?;
     rig.configure(|config| {
-        let remote =
-            Remote { address: "127.0.0.1:9".to_owned(), token: Secret::new("peer"), collection: "shared".to_owned() };
+        let remote = Remote {
+            address: "127.0.0.1:9".to_owned(),
+            token: Secret::new("peer"),
+            collection: "shared".to_owned(),
+            certificate: None,
+        };
         config.collections.insert("team".to_owned(), Origin::Remote(remote));
     })?;
     let far = Scripted::new(move |_, _| {
