@@ -275,18 +275,12 @@ impl MatterReader {
     }
 
     fn attach(&mut self, attach: Option<String>, node: Arc<MatterNode>) {
-        let Some(frame) = self.frames.last_mut() else {
-            return;
-        };
-        match frame {
-            MatterFrame::Mapping(mapping) if mapping.held.store => {
-                let key = attach.unwrap_or_default();
-                mapping.children.push(MatterPair { key, value: node });
+        match self.frames.last_mut() {
+            Some(MatterFrame::Mapping(mapping)) => {
+                mapping.children.push(MatterPair { key: attach.unwrap_or_default(), value: node });
             }
-            MatterFrame::Sequence(sequence) if sequence.held.store => {
-                sequence.children.push(node);
-            }
-            MatterFrame::Mapping(_) | MatterFrame::Sequence(_) => {}
+            Some(MatterFrame::Sequence(sequence)) => sequence.children.push(node),
+            None => {}
         }
     }
 

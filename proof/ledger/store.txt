@@ -41,7 +41,6 @@ ccaf56a8a8e33963d1033d35baf4276e ccaf56a8a8e33963d1033d35baf4276e src/catalog.rs
 ca030318cd1ea636b4d708fab0288e6f ca030318cd1ea636b4d708fab0288e6f src/container.rs Packer::write
 3e60d79804299a0e8ab466d686b47982 3e60d79804299a0e8ab466d686b47982 src/container.rs Packer::written
 6d16b1f8bf8a6fc1de6d6720ba9838df 6d16b1f8bf8a6fc1de6d6720ba9838df src/container.rs Section::empty
-4a9cec8effeb03242fffcaebcbfcdaf6 4a9cec8effeb03242fffcaebcbfcdaf6 src/container.rs Section::end
 ~974134c66c4608f9940e9db3bf689d51 742448c4b3f84c094d437b1bd2bdd6db src/container.rs footed
 ~d5bd839e51a790a562369f4ae77d517a b89985ae8f8b3ec86daa5f0e28d64ecd src/container.rs packed
 d8f1be33fc32057d850029d7cc58578d d8f1be33fc32057d850029d7cc58578d src/container.rs sections
@@ -51,7 +50,6 @@ d8f1be33fc32057d850029d7cc58578d d8f1be33fc32057d850029d7cc58578d src/container.
 a6d4f5e1c66a217b9ad8c1ecaf0a42e3 a6d4f5e1c66a217b9ad8c1ecaf0a42e3 src/disk.rs Disk::length
 28a19220f24055ae7f8164d9f8659f63 28a19220f24055ae7f8164d9f8659f63 src/disk.rs Disk::link
 c9b0bdb869c934acfe4c17d9929c3eae c9b0bdb869c934acfe4c17d9929c3eae src/disk.rs Disk::list
-651aa60545070bc8250b608d2152587e 651aa60545070bc8250b608d2152587e src/disk.rs Disk::new
 04b1218b8214891013711db69e2bc6bc 04b1218b8214891013711db69e2bc6bc src/disk.rs Disk::read
 ~fd03673fdb8490e4 d15677674fbd6baf9b86e9018a5123fe src/disk.rs Disk::remove
 7ea37524ee31894efd74db28c5aa82a9 7ea37524ee31894efd74db28c5aa82a9 src/disk.rs Disk::rename
