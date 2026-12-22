@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
-use sift_store::container::{BLOCK, Container, Packer, Tagged, packed};
+use sift_store::container::{BLOCK, Container, FINE, Grain, Packer, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::spool::Spool;
 use sift_testkit::clock::Still;
-use sift_testkit::memory::Memory;
+use sift_testkit::memory::{Memory, bytes_read};
 use sift_testkit::seeded::Seeded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -145,5 +145,66 @@ fn a_spool_whose_spill_failed_refuses_to_be_poured() -> Tested {
     let spool = spool_after_failed_spill(&files);
     let refused = spool.pour(&mut packer, deadline).err();
     assert!(matches!(&refused, Some(Failure::Refused { reason, .. }) if reason.starts_with(GIVEN_UP)), "{refused:?}");
+    Ok(())
+}
+
+struct Grained {
+    files: Memory,
+    deadline: Deadline,
+    coarse: Vec<u8>,
+    fine: Vec<u8>,
+}
+
+fn grained(path: &Path) -> Result<Grained, Failure> {
+    let (files, deadline) = memory();
+    let mut random = Seeded::new(23);
+    let (coarse, fine) = (random.bytes(200_000), random.bytes(200_000));
+    let mut packer = Packer::begin_in(files.create(path)?, "first", Grain::Fine)?;
+    packer.write(&fine)?;
+    packer.section("coarse")?;
+    packer.write(&coarse)?;
+    packer.section_in("last", Grain::Fine)?;
+    packer.write(&fine)?;
+    packer.finish()?;
+    Ok(Grained { files, deadline, coarse, fine })
+}
+
+#[test]
+fn a_range_of_a_fine_section_reads_blocks_of_4_kibibytes_and_one_of_a_coarse_section_64() -> Tested {
+    let path = Path::new("grained");
+    let Grained { files, deadline, coarse, fine } = grained(path)?;
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let container = Container::open(io, path)?;
+    let mut read = Vec::new();
+    for (tag, held) in [("first", &fine), ("coarse", &coarse), ("last", &fine)] {
+        let before = bytes_read(&files.faults);
+        let got = container.read(io, tag, 10_000..10_100)?;
+        assert_eq!(Some(got.as_slice()), held.get(10_000..10_100), "{tag}");
+        read.push(bytes_read(&files.faults).saturating_sub(before));
+    }
+    assert_eq!((Grain::Fine.block(), Grain::Coarse.block()), (FINE, BLOCK));
+    assert_eq!((FINE, BLOCK, read), (4 << 10, 64 << 10, vec![4_096, 65_536, 4_096]));
+    Ok(())
+}
+
+#[test]
+fn sections_of_both_block_sizes_read_back_every_range_and_whole() -> Tested {
+    let path = Path::new("grained");
+    let Grained { files, deadline, coarse, fine } = grained(path)?;
+    let cache = Cache::new(8 << 20);
+    let io = Io { files: &files, cache: &cache, deadline };
+    let container = Container::open(io, path)?;
+    let mut random = Seeded::new(29);
+    for round in 0..200 {
+        let from = usize::try_from(random.below(200_000))?;
+        let until = from.saturating_add(usize::try_from(random.below(20_000))?).min(200_000);
+        for (tag, held) in [("first", &fine), ("coarse", &coarse), ("last", &fine)] {
+            let got = container.read(io, tag, u64::try_from(from)?..u64::try_from(until)?)?;
+            assert_eq!(Some(got.as_slice()), held.get(from..until), "round {round} {tag}");
+        }
+    }
+    assert_eq!((container.whole(io, "last")?, container.length("first")), (fine, 200_000));
+    Container::sound(io, path, container.imprint())?;
     Ok(())
 }

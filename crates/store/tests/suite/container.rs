@@ -222,9 +222,10 @@ fn a_footer_that_points_past_the_file_is_damaged() -> Tested {
     footer.number(1);
     footer.text("a");
     footer.number(5);
+    footer.number(BLOCK);
     footer.long(7);
     let footer = footer.finish();
-    let magic = b"SIFT4\0\0\x02";
+    let magic = b"SIFT4\0\0\x03";
     let mut bytes = magic.to_vec();
     bytes.push(9);
     bytes.extend_from_slice(&footer);
@@ -354,5 +355,36 @@ fn a_section_of_more_than_one_run_of_blocks_is_fetched_in_runs() -> Tested {
     let before = files.faults.reads();
     assert_eq!(container.whole(io, "long")?, long);
     assert_eq!(files.faults.reads() - before, 2);
+    Ok(())
+}
+
+#[test]
+fn a_footer_that_names_a_block_size_of_its_own_is_damaged() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(0);
+    let io = Io { files: &files, cache: &cache, deadline };
+    for (block, opens) in [(BLOCK, true), (4 << 10, true), (0, false), (1, false), (8 << 10, false), (u64::MAX, false)]
+    {
+        let name = format!("store/sized-{block}");
+        let path = Path::new(&name);
+        let mut footer = Writer::default();
+        footer.number(1);
+        footer.text("a");
+        footer.number(5);
+        footer.number(block);
+        footer.long(checksum(b"hello"));
+        let footer = footer.finish();
+        let magic = b"SIFT4\0\0\x03";
+        let mut bytes = magic.to_vec();
+        bytes.extend_from_slice(b"hello");
+        bytes.extend_from_slice(&footer);
+        bytes.extend_from_slice(&u64::try_from(footer.len())?.to_le_bytes());
+        bytes.extend_from_slice(&checksum(&footer).to_le_bytes());
+        bytes.extend_from_slice(magic);
+        files.write(path, &bytes)?;
+        let read = Container::open(io, path).and_then(|container| container.whole(io, "a"));
+        let expected = if opens { Ok(b"hello".to_vec()) } else { Err(Failure::Damaged(path.to_owned())) };
+        assert_eq!(read, expected, "block {block}");
+    }
     Ok(())
 }

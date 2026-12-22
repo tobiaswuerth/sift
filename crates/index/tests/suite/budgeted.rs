@@ -8,6 +8,7 @@ use sift_index::vectors::{Vectors, alike, code};
 use sift_store::cache::Cache;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
+use sift_testkit::memory::bytes_read;
 use sift_testkit::seeded::Seeded;
 
 use crate::clustered::{clustered, topical};
@@ -210,5 +211,23 @@ fn the_rows_of_a_file_that_are_not_barred_are_listed_by_their_place_in_the_file(
     }
     assert_eq!(admitted(&opened, &barred), [0, 2, 3, 4]);
     assert_eq!(admitted(&opened, &RowSet::empty(20)), [0, 1, 2, 3, 4, 5]);
+    Ok(())
+}
+
+#[test]
+fn a_cluster_and_a_code_of_a_large_file_are_read_in_blocks_of_4_kibibytes() -> Tested {
+    let Filed { rig, opened, all } = filed(8_000)?;
+    let query = all.first().ok_or("vector")?;
+    let best: Vec<u32> = ranked(rig.io(), &opened, query, u64::MAX)?.iter().take(1).map(|one| one.cluster).collect();
+    let uncached = Cache::new(0);
+    let io = Io { cache: &uncached, ..rig.io() };
+    let nothing = RowSet::empty(8_000);
+    let before = bytes_read(&rig.files.faults);
+    let found = guessed(io, &opened, &Sought { query, keep: 100, barred: &nothing }, &best, &mut || false)?.found;
+    let probed = bytes_read(&rig.files.faults).saturating_sub(before);
+    let row = found.first().map(|guess| guess.row).ok_or("a row")?;
+    rescored(io, &opened, query, &[row])?;
+    let scored = bytes_read(&rig.files.faults).saturating_sub(before).saturating_sub(probed);
+    assert_eq!((probed, scored), (8_192, 4_096));
     Ok(())
 }

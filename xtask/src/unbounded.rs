@@ -22,6 +22,11 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one entry per collection in sift.toml, the size of the configuration read at start, each name at most MOST_NAME",
     },
     Allowed {
+        place: "crates/store/src/container.rs Container",
+        kind: "footer",
+        reason: "eight bytes for each block of the one file it describes, read whole within that file's length",
+    },
+    Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "dimensions",
         reason: "at most one entry per collection in sift.toml, read from that collection's own section",

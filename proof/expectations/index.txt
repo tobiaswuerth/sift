@@ -35,6 +35,7 @@ e1bfd25a5373de607659bc89c1976dec tests/suite/bounds.rs::bounded
 e5455eaad669aed61894b2cacb964278 tests/suite/bounds.rs::ranges_beyond_the_barred_rows_are_never_scored
 d84ea4b6029cc84286a445cd33bd244c tests/suite/bounds.rs::ranges_that_hold_none_of_the_words_are_never_looked_at
 0626c5b47c380d26df62c4d28f38ffe1 tests/suite/bounds.rs::wanted
+14963affcd14b5224c7c493da81279e7 tests/suite/budgeted.rs::a_cluster_and_a_code_of_a_large_file_are_read_in_blocks_of_4_kibibytes
 3f1a8619dfb589ce7d85f463f6f19b17 tests/suite/budgeted.rs::a_cluster_whose_rows_are_all_barred_has_its_sign_bits_not_read
 0ad6ff640106e4368dc66d07e1e7d98f tests/suite/budgeted.rs::a_files_clusters_are_ranked_best_first_and_cut_where_the_reach_is_met
 2da9546693de3e5dbc2168b05bfbd5b2 tests/suite/budgeted.rs::a_search_reads_600000_entries_or_as_many_as_let_16000_rows_pass
@@ -64,7 +65,7 @@ ebfe41e991172917dcf78dbfbbe1dd42 tests/suite/clustered.rs::a_probe_that_may_read
 be066f4fee549ff93c57f41c165bd866 tests/suite/clustered.rs::clustered_in
 11c9ee9dde7c190da2b1a9dbebfbe482 tests/suite/clustered.rs::every_row_lies_in_exactly_one_cluster_of_at_most_64_rows
 ddcb1da9da49fe8e09a75491e5f7ed75 tests/suite/clustered.rs::five_numbers
-64c7ad6bf43cc598042390d7377d1e4b tests/suite/clustered.rs::laid
+6ee8b1c6822ba1f4688c302a1da3e068 tests/suite/clustered.rs::laid
 668e06a06811e24d5eab85f7ad2e3b62 tests/suite/clustered.rs::numbers
 9882824d109dd6ac7300d408a8c58352 tests/suite/clustered.rs::positive
 9d5f5e79559f53c0911a024009d2b67d tests/suite/clustered.rs::refusal
@@ -335,7 +336,7 @@ b842ed5c143abee467b5558516336f06 tests/suite/speed.rs::Counted::settle
 2011c87d4be5e5fb5c11bbb8418af565 tests/suite/streamed.rs::a_cell_that_holds_more_rows_than_a_run_is_clustered_in_pieces_and_loses_no_row
 2f2de5aaef86697128dbec9e731714eb tests/suite/streamed.rs::a_write_refused_while_the_runs_are_made_leaves_no_run_behind
 fb9cd2403189d61372dec009d16f6679 tests/suite/streamed.rs::census
-857e8daef9d6f29d89b45a61795f4414 tests/suite/streamed.rs::refused
+1807720c7f4e639b592cbdcf003d4d19 tests/suite/streamed.rs::refused
 e1a495de561ce72b37b603710debb298 tests/suite/streamed.rs::rows_sorted_through_several_runs_are_each_filed_once_and_their_codes_stay_in_row_order
 7e3d8bcd62b570b5cb88e8300d817e67 tests/suite/streamed.rs::runs_left
 de2999798c87650cee4570bd25be2806 tests/suite/text_edges.rs::Made::patched

@@ -24,6 +24,7 @@ struct MemoryState {
     refuse_at: Option<u64>,
     crashed: bool,
     reads: u64,
+    read: u64,
     unwinding: Option<Trip>,
 }
 impl MemoryState {
@@ -45,6 +46,11 @@ impl MemoryState {
 
 pub struct Memory {
     pub faults: Faults,
+}
+
+#[must_use]
+pub fn bytes_read(faults: &Faults) -> u64 {
+    locked(&faults.state).read
 }
 
 pub fn set_free(faults: &Faults, bytes: u64) {
@@ -226,6 +232,7 @@ impl Files for Memory {
             return Err(Failure::Late(path.to_owned()));
         }
         state.reads = state.reads.saturating_add(1);
+        state.read = state.read.saturating_add(length);
         let bytes = state.files.get(path).ok_or_else(|| Failure::Missing(path.to_owned()))?;
         let end = far(from.saturating_add(length));
         bytes.get(far(from)..end).map(<[u8]>::to_vec).ok_or_else(|| Failure::Damaged(path.to_owned()))

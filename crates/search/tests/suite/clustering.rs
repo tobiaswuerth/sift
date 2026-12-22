@@ -9,7 +9,6 @@ use sift_index::stream::{Allowance, Pouring, Sink, write};
 use sift_index::vectors::{Clustering, Extent};
 use sift_search::answer::{Learned, Offer, Request, Scope};
 use sift_search::search;
-use sift_store::container::Packer;
 use sift_store::manifest::{Attached, vector_name};
 use sift_sync::merge::{Fold, folded};
 use sift_sync::promise::at_hand;
@@ -46,11 +45,9 @@ fn file_by_cluster(kit: &Kit) -> Tested {
         let codes = plain.codes(collection.bulk(), 0..span.rows)?;
         let id = collection.fresh();
         let name = vector_name(part.opened.id, id);
-        let mut packer = Packer::begin(collection.files().draft(&name)?, "codes")?;
         let pour = |mut sink: &mut Sink<'_>| codes.chunks_exact(at(span.width)).try_for_each(&mut sink);
         let pouring = Pouring { collection, io: collection.bulk(), name: &name, span, allowance: Allowance::default() };
-        write(&pouring, &pour, &mut packer)?;
-        let imprint = packer.finish()?;
+        let imprint = write(&pouring, &pour)?.imprint;
         collection.files().promote(&name)?;
         segment.parts = vec![Attached { id, first: 0, rows: span.rows, imprint }];
     }

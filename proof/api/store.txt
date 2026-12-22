@@ -37,6 +37,9 @@ crate::container::Container::open fn open (io : Io < '_ > , path : & Path) -> Re
 crate::container::Container::read fn read (& self , io : Io < '_ > , tag : & str , range : Range < u64 >) -> Result < Vec < u8 > , Failure >
 crate::container::Container::sound fn sound (io : Io < '_ > , path : & Path , named : Imprint) -> Result < () , Failure >
 crate::container::Container::whole fn whole (& self , io : Io < '_ > , tag : & str) -> Result < Vec < u8 > , Failure >
+crate::container::FINE const u64
+crate::container::Grain enum {Coarse, Fine}
+crate::container::Grain::block const fn block (self) -> u64
 crate::container::Imprint struct
 crate::container::Imprint.identity field u64
 crate::container::Imprint.length field u64
@@ -45,9 +48,11 @@ crate::container::Packed struct
 crate::container::Packed.bytes field Vec < u8 >
 crate::container::Packed.imprint field Imprint
 crate::container::Packer struct
-crate::container::Packer::begin fn begin (mut draft : Box < dyn Draft > , tag : & str) -> Result < Self , Failure >
+crate::container::Packer::begin fn begin (draft : Box < dyn Draft > , tag : & str) -> Result < Self , Failure >
+crate::container::Packer::begin_in fn begin_in (mut draft : Box < dyn Draft > , tag : & str , grain : Grain) -> Result < Self , Failure >
 crate::container::Packer::finish fn finish (mut self) -> Result < Imprint , Failure >
 crate::container::Packer::section fn section (& mut self , tag : & str) -> Result < () , Failure >
+crate::container::Packer::section_in fn section_in (& mut self , tag : & str , grain : Grain) -> Result < () , Failure >
 crate::container::Packer::write fn write (& mut self , mut bytes : & [u8]) -> Result < () , Failure >
 crate::container::Packer::written fn written (& self) -> u64
 crate::container::Tagged struct < 'a >

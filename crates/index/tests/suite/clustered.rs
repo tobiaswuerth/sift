@@ -9,7 +9,7 @@ use sift_index::collection::Collection;
 use sift_index::scan::{Near, Sought};
 use sift_index::stream::{Allowance, Pouring, Sink, write};
 use sift_index::vectors::{Clustering, Extent, Vectors, alike, code};
-use sift_store::container::{Imprint, Packer};
+use sift_store::container::Imprint;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_testkit::seeded::Seeded;
@@ -32,12 +32,10 @@ pub(crate) struct Laid<'a> {
 pub(crate) fn laid(rig: &Rig, path: &Path, laid: &Laid<'_>) -> Result<Imprint, Failure> {
     let collection = laid.collection;
     let files = collection.files();
-    let mut packer = Packer::begin(files.draft(SCRATCH)?, "codes")?;
     let width = at(laid.span.width).max(1);
     let pour = |mut sink: &mut Sink<'_>| laid.codes.chunks_exact(width).try_for_each(&mut sink);
     let pouring = Pouring { collection, io: rig.io(), name: SCRATCH, span: laid.span, allowance: laid.allowance };
-    write(&pouring, &pour, &mut packer)?;
-    let imprint = packer.finish()?;
+    let imprint = write(&pouring, &pour)?.imprint;
     files.promote(SCRATCH)?;
     rig.files.rename(&Path::new(FOLDER).join(SCRATCH), path)?;
     Ok(imprint)

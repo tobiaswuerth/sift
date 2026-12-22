@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use sift_core::num::{at, thin, wide};
-use sift_store::container::{Container, Packer};
+use sift_store::container::{Container, Grain, Imprint, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::publish::drafted;
@@ -161,8 +161,11 @@ impl Sections<'_> {
         }
         packer.section("starts")?;
         packer.write(&started(&self.sizes))?;
-        for (tag, spool) in SPOOLED.into_iter().zip(self.spools) {
-            packer.section(tag)?;
+        let [centres, members, signs] = self.spools;
+        packer.section("centres")?;
+        centres.pour(packer, pouring.io.deadline)?;
+        for (tag, spool) in [("members", members), ("signs", signs)] {
+            packer.section_in(tag, Grain::Fine)?;
             spool.pour(packer, pouring.io.deadline)?;
         }
         Ok(())
@@ -207,10 +210,17 @@ fn poured(runs: &mut Runs<'_>, pour: &Pour<'_>, packer: &mut Packer) -> Result<u
     Ok(written)
 }
 
-pub fn write(pouring: &Pouring<'_>, pour: &Pour<'_>, packer: &mut Packer) -> Result<u64, Failure> {
+pub struct Poured {
+    pub imprint: Imprint,
+    pub codes: u64,
+}
+
+pub fn write(pouring: &Pouring<'_>, pour: &Pour<'_>) -> Result<Poured, Failure> {
+    let mut packer = Packer::begin_in(pouring.collection.files().draft(pouring.name)?, "codes", Grain::Fine)?;
     let record = at(pouring.span.width).saturating_add(KEY_BYTES);
     let mut runs = Runs { pouring, held: Vec::new(), record, names: Vec::new(), spilled: Vec::new() };
-    let written = poured(&mut runs, pour, packer);
+    let written = poured(&mut runs, pour, &mut packer);
+    let whole = written.and_then(|codes| Ok(Poured { imprint: packer.finish()?, codes }));
     let scrapped = runs.scrap();
-    written.and_then(|written| scrapped.map(|()| written))
+    whole.and_then(|poured| scrapped.map(|()| poured))
 }
