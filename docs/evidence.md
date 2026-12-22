@@ -560,7 +560,8 @@ under a filter that passes about 1% of the rows. Today's scan reads 1,635 MB of 
 
 Rows are grouped per segment by hierarchical spherical k-means (fan-out 64) and filed in the nearest cluster. An
 entry is the sign bits of a row's difference from its cluster's centre with two correction terms; the best
-estimates are scored again by their 8-bit codes. MB read = entries x (code bytes + 8) + rescored rows x 1,024.
+estimates are scored again by their 8-bit codes. MB read = entries x (code bytes + 8) + rescored rows x 1,024:
+what a search needs when each cluster is read exactly and every cluster's centre is held in memory.
 
 | Layout | Entries read | MB read | nDCG@10 | Recall@10 | Recall@200 |
 |---|---|---|---|---|---|
@@ -579,8 +580,17 @@ estimates are scored again by their 8-bit codes. MB read = entries x (code bytes
 | until 16,000 | **352,000** | **29** | **.7563** | **.989** | **.969** |
 | until 16,000, and the word search's 50 best scored by their vectors | 352,000 | 29 | .7582 | .994 | .972 |
 
-- The bars of recall@200 .95 and nDCG within .003 at 50 MB are met by the rows in bold: 35 times fewer bytes than
-  the scan.
+- The bars of recall@200 .95 and nDCG within .003 at 50 MB are met by the rows in bold, 35 times fewer bytes
+  than the scan, on two conditions that the next two points price.
+- **Blocks.** The container checks its sections in blocks of 64 KiB, and a search wants clusters of 2.5 KB. The
+  bold rows read 47 and 29 MB when a cluster is read exactly, 55 and 36 MB in blocks of 1 KiB, 86 and 62 MB in
+  blocks of 4 KiB, and 368 and 344 MB in today's blocks of 64 KiB.
+- **Centres.** One centre per 35 rows is 29 bytes a row as an 8-bit code: 372 MB here, 3.9 GB at 135 million
+  passages, against 6 bytes for clusters of 162. Kept on disk instead, behind a coarse level in memory (one
+  centre per 313 rows, 3 bytes a row) with each cluster's centre as a 72-byte entry against it, recall@200 falls
+  from .953 to .925 and nDCG from .7157 to .7111 at 600,000 entries; with the word search's best scored by
+  vector, nDCG stays .7182. A coarse level that reaches twice or four times the budget gives the same: the
+  estimate of a centre is the limit, not the reach.
 - Sign bits compared with the query's own bits rank too poorly inside a cluster. The difference from the centre
   with its correction terms ranks nearly as the codes do [2405.12497]; a random rotation added nothing.
 - Half the bits give the same nDCG and cost recall@200 unless twice as many are rescored; a quarter loses .003
@@ -589,8 +599,5 @@ estimates are scored again by their 8-bit codes. MB read = entries x (code bytes
   clustered too: scanning the small ones whole cost more and found less.
 - Scoring the word search's 50 best by their vectors makes the fused answer as good as the exact scan's at every
   budget: what the words find no longer depends on the probe.
-- The price of small clusters is their centres: one per 35 rows is 29 bytes a row as an 8-bit code (372 MB here,
-  3.9 GB at 135 million passages) against 6 for clusters of 162. Reaching clusters only through the tree nodes
-  that hold twice the budget cost .0025; the tree's reach is not tuned.
 - Owed: every time (a search's 15 ms warm; clustering 2^18, 2^21 and 2^24 rows), k-means in mini-batches with a
   moving average [2611.09501] and clustering on the sign bits alone [2608.14648].
