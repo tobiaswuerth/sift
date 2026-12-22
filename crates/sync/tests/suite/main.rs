@@ -5,6 +5,7 @@ mod budget;
 mod claims;
 mod clustering;
 mod converting;
+mod crash;
 mod empty_segments;
 mod failure_count;
 mod formats;

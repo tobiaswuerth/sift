@@ -9,7 +9,7 @@ use sift_sync::source::{Listed, Listing, Source};
 use sift_sync::{Report, sync};
 use sift_testkit::kit::Kit;
 
-use crate::support::{plan, put, reopened, run, sized, tag};
+use crate::support::{plan, put, run, sized, tag};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -198,13 +198,10 @@ fn a_record_line_longer_than_the_first_read_is_read_whole() -> Tested {
 #[test]
 fn a_records_file_over_the_first_read_is_read_in_parts_with_true_line_numbers() -> Tested {
     let kit = Kit::new()?;
-    let text = "word ".repeat(2_000);
+    let padding = " ".repeat(10_000);
+    let record = |number: usize| format!("{{\"id\": \"r{number}\",{padding}\"text\": \"granite {number}\"}}");
     let lines: Vec<String> =
-        (0..500)
-            .map(|number| {
-                if number == 449 { "{".to_owned() } else { format!("{{\"id\": \"r{number}\", \"text\": \"{text}\"}}") }
-            })
-            .collect();
+        (0..500).map(|number| if number == 449 { "{".to_owned() } else { record(number) }).collect();
     kit.tree.put("many.jsonl", &lines.join("\n"));
     let report = kit.sync()?;
     assert_eq!((report.added, report.failures), (499, 1));
@@ -319,38 +316,6 @@ fn many_small_syncs_fold_the_catalog_layers_and_lose_no_document() -> Tested {
     assert_eq!(kit.collection.snapshot().manifest().documents, 9);
     assert_eq!(kit.found("granite")?.len(), 9);
     assert_eq!(kit.collection.snapshot().manifest().catalogs.len(), 3);
-    Ok(())
-}
-
-#[test]
-fn a_sync_killed_at_any_write_leaves_a_state_the_next_sync_completes() -> Tested {
-    let mut kit = Kit::new()?;
-    put(&kit, 0, 24);
-    let seed = Arc::new(kit.files.faults.restarted());
-    kit.collection = reopened(&seed, &kit.clock)?;
-    kit.sync()?;
-    let changes = seed.faults.changes();
-    assert!(changes > 40, "{changes}");
-    for crash in 0..changes {
-        let files = Arc::new(kit.files.faults.restarted());
-        kit.collection = reopened(&files, &kit.clock)?;
-        files.faults.crash_at(crash);
-        let ended = kit.sync();
-        if files.faults.crashed() {
-            let failed = reason(ended);
-            assert!(failed.ends_with("the process crashed"), "crash {crash}: {failed}");
-        } else {
-            assert_eq!(
-                ended.map(|report| report.failures).ok(),
-                Some(0),
-                "crash {crash}: a sync that met no crash ends whole"
-            );
-        }
-        let after = Arc::new(files.faults.restarted());
-        kit.collection = reopened(&after, &kit.clock)?;
-        kit.sync()?;
-        assert_eq!(kit.found("ferry")?.len(), 24, "crash {crash}");
-    }
     Ok(())
 }
 

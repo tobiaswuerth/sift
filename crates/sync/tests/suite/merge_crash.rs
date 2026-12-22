@@ -1,23 +1,20 @@
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_encode::Encoder;
-use sift_index::collection::Collection;
 use sift_index::scan::covered;
-use sift_sched::pool::Pool;
-use sift_store::files::Files;
 use sift_sync::merge::{Limits, due};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::kit::Kit;
 use sift_testkit::meaning::{encode, meant};
-use sift_testkit::memory::{Memory, Spaced, set_free};
+use sift_testkit::memory::Memory;
 
-use crate::support::{plan, put, rows, run, sized, tag, vectors};
+use crate::support::{plan, put, rows, run, sized, tag, vectors, without_room};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_secs(60);
+const SHARES: usize = 4;
 const ROWS: usize = 10;
 const DOCUMENTS: usize = 70;
 const ADDED: usize = 10;
@@ -94,15 +91,6 @@ fn cold(kit: &Kit, files: &Arc<Memory>) -> Result<Kit, Box<dyn std::error::Error
     kit.again(&Arc::new(files.faults.restarted()))
 }
 
-fn without_room(kit: &Kit) -> Result<Kit, Box<dyn std::error::Error>> {
-    let files = Arc::new(kit.files.faults.restarted());
-    set_free(&files.faults, 0);
-    let storage: Arc<dyn Files> = Arc::new(Spaced { inner: Arc::clone(&files) });
-    let collection = Arc::new(Collection::open(storage, Arc::clone(&kit.clock), Path::new("store"))?);
-    let pool = Pool::start(2, Arc::clone(&kit.clock))?;
-    Ok(Kit { files, tree: Arc::clone(&kit.tree), clock: Arc::clone(&kit.clock), pool, collection, converter: None })
-}
-
 fn finished_merge(kit: &Kit, encoder: &Arc<dyn Encoder>, after: &[Seen]) -> Tested {
     let due = due(&kit.collection.snapshot(), &|_| false, Limits::default());
     assert_eq!(due.map(|fold| fold.segments().len()), None);
@@ -140,8 +128,7 @@ fn base_round(kit: &Kit, encoder: &Arc<dyn Encoder>, crash: u64, before: &[Seen]
     finished_merge(&opened, encoder, after)
 }
 
-#[test]
-fn a_merge_killed_at_any_write_leaves_the_last_or_next_state_and_a_sync_completes_it() -> Tested {
+fn assert_merge_killed_at_every_fourth_write(first: u64) -> Tested {
     let kit = Kit::new()?;
     let encoder = encoder();
     prepared(&kit, &encoder)?;
@@ -159,10 +146,34 @@ fn a_merge_killed_at_any_write_leaves_the_last_or_next_state_and_a_sync_complete
     assert!(changes > 30, "only {changes} writes were killed");
     let after = cold(&kit, &clean)?;
     let after_seen = answers(&after, &encoder)?;
-    for crash in 0..changes {
+    for crash in (first..changes).step_by(SHARES) {
         base_round(&kit, &encoder, crash, &before_seen, &after_seen)?;
     }
     Ok(())
+}
+
+#[test]
+fn a_merge_killed_at_every_fourth_write_from_the_first_leaves_the_last_or_next_state_and_a_sync_completes_it() -> Tested
+{
+    assert_merge_killed_at_every_fourth_write(0)
+}
+
+#[test]
+fn a_merge_killed_at_every_fourth_write_from_the_second_leaves_the_last_or_next_state_and_a_sync_completes_it() -> Tested
+{
+    assert_merge_killed_at_every_fourth_write(1)
+}
+
+#[test]
+fn a_merge_killed_at_every_fourth_write_from_the_third_leaves_the_last_or_next_state_and_a_sync_completes_it() -> Tested
+{
+    assert_merge_killed_at_every_fourth_write(2)
+}
+
+#[test]
+fn a_merge_killed_at_every_fourth_write_from_the_fourth_leaves_the_last_or_next_state_and_a_sync_completes_it() -> Tested
+{
+    assert_merge_killed_at_every_fourth_write(3)
 }
 
 fn finished_during(kit: &Kit, encoder: &Arc<dyn Encoder>, after: &[Seen]) -> Tested {
@@ -201,8 +212,7 @@ fn extended_round(kit: &Kit, encoder: &Arc<dyn Encoder>, crash: u64, published: 
     finished_during(&opened, encoder, &published.after)
 }
 
-#[test]
-fn a_merge_during_a_sync_with_new_documents_killed_at_any_write_leaves_a_state_the_sync_publishes() -> Tested {
+fn assert_merge_during_a_sync_killed_at_every_fourth_write(first: u64) -> Tested {
     let kit = Kit::new()?;
     let encoder = encoder();
     prepared(&kit, &encoder)?;
@@ -226,8 +236,32 @@ fn a_merge_during_a_sync_with_new_documents_killed_at_any_write_leaves_a_state_t
     let after = answers(&cold(&kit, &clean)?, &encoder)?;
     assert_ne!(before, after);
     let published = Published { before, merged, arrived, after };
-    for crash in 0..changes {
+    for crash in (first..changes).step_by(SHARES) {
         extended_round(&kit, &encoder, crash, &published)?;
     }
     Ok(())
+}
+
+#[test]
+fn a_merge_during_a_sync_with_new_documents_killed_at_every_fourth_write_from_the_first_leaves_a_state_the_sync_publishes()
+-> Tested {
+    assert_merge_during_a_sync_killed_at_every_fourth_write(0)
+}
+
+#[test]
+fn a_merge_during_a_sync_with_new_documents_killed_at_every_fourth_write_from_the_second_leaves_a_state_the_sync_publishes()
+-> Tested {
+    assert_merge_during_a_sync_killed_at_every_fourth_write(1)
+}
+
+#[test]
+fn a_merge_during_a_sync_with_new_documents_killed_at_every_fourth_write_from_the_third_leaves_a_state_the_sync_publishes()
+-> Tested {
+    assert_merge_during_a_sync_killed_at_every_fourth_write(2)
+}
+
+#[test]
+fn a_merge_during_a_sync_with_new_documents_killed_at_every_fourth_write_from_the_fourth_leaves_a_state_the_sync_publishes()
+-> Tested {
+    assert_merge_during_a_sync_killed_at_every_fourth_write(3)
 }

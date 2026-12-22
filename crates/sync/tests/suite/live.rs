@@ -202,16 +202,43 @@ fn a_search_during_a_sync_never_meets_more_than_64_segments() -> Tested {
     Ok(())
 }
 
-#[test]
-fn a_crowded_store_seals_segments_a_tier_larger_from_32_and_two_tiers_from_48() -> Tested {
-    for (documents, sealed) in [(96, 32), (120, 33), (480, 48), (528, 49), (672, 49), (675, 50)] {
-        let store = Store::staffed(1)?;
-        fill(&store.tree, 0, documents);
-        let source: Arc<dyn Source> = Arc::<Tree>::clone(&store.tree);
-        let report = sync(&store.pool, &store.collection, source, plan(3, Duration::from_secs(60)))?;
-        assert_eq!((counts(&store.watching).first().copied(), report.added), (Some(sealed), wide(documents)));
-    }
+fn assert_sealed(documents: usize, sealed: usize) -> Tested {
+    let store = Store::staffed(1)?;
+    fill(&store.tree, 0, documents);
+    let source: Arc<dyn Source> = Arc::<Tree>::clone(&store.tree);
+    let report = sync(&store.pool, &store.collection, source, plan(3, Duration::from_secs(60)))?;
+    assert_eq!((counts(&store.watching).first().copied(), report.added), (Some(sealed), wide(documents)));
     Ok(())
+}
+
+#[test]
+fn a_store_seals_its_first_32_segments_at_the_planned_size() -> Tested {
+    assert_sealed(96, 32)
+}
+
+#[test]
+fn a_crowded_store_seals_segments_a_tier_larger_from_32() -> Tested {
+    assert_sealed(120, 33)
+}
+
+#[test]
+fn a_crowded_store_seals_sixteen_segments_a_tier_larger_until_it_holds_48() -> Tested {
+    assert_sealed(480, 48)
+}
+
+#[test]
+fn a_crowded_store_seals_what_is_short_of_two_tiers_from_48_only_at_the_end() -> Tested {
+    assert_sealed(528, 49)
+}
+
+#[test]
+fn a_crowded_store_seals_segments_two_tiers_larger_from_48() -> Tested {
+    assert_sealed(672, 49)
+}
+
+#[test]
+fn a_crowded_store_seals_what_is_left_past_a_segment_two_tiers_larger_at_the_end() -> Tested {
+    assert_sealed(675, 50)
 }
 
 #[test]

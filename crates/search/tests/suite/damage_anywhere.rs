@@ -24,6 +24,18 @@ struct Tally {
     healed: usize,
 }
 
+#[derive(Clone, Copy)]
+struct Every {
+    step: usize,
+    first: usize,
+}
+
+const BYTE: Every = Every { step: 1, first: 0 };
+
+const fn fourth_byte_from(first: usize) -> Every {
+    Every { step: 4, first }
+}
+
 fn store() -> Result<Store, Box<dyn std::error::Error>> {
     let kit = two_segments()?;
     kit.tree.put("old/zebra.md", "# Zebra\n\nstripes in the tall grass");
@@ -47,11 +59,11 @@ fn sorted(found: Vec<String>) -> Vec<String> {
     found
 }
 
-fn whole_again_after_damage_to(wanted: &str) -> Result<Tally, Box<dyn std::error::Error>> {
+fn whole_again_after_damage_to(wanted: &str, every: Every) -> Result<Tally, Box<dyn std::error::Error>> {
     let Store { kit, whole } = store()?;
     let mut tally = Tally { places: 0, healed: 0 };
     for path in kit.files.faults.paths().into_iter().filter(|path| kind(path) == Some(wanted)) {
-        for place in 0..usize::try_from(kit.files.length(&path)?)? {
+        for place in (every.first..usize::try_from(kit.files.length(&path)?)?).step_by(every.step) {
             let files = Arc::new(kit.files.faults.restarted());
             files.faults.damage(&path, place);
             tally.places = tally.places.saturating_add(1);
@@ -88,28 +100,95 @@ fn every_file_of_the_store_is_of_a_kind_the_tests_below_damage() -> Tested {
 
 #[test]
 fn a_manifest_damaged_at_any_byte_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
-    let tally = whole_again_after_damage_to(MANIFEST)?;
+    let tally = whole_again_after_damage_to(MANIFEST, BYTE)?;
     assert!(tally.places > 0, "no manifest was damaged");
     Ok(())
 }
 
 #[test]
-fn a_catalog_layer_damaged_at_any_byte_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
-    let tally = whole_again_after_damage_to(CATALOG)?;
+fn a_catalog_layer_damaged_at_every_fourth_byte_from_the_first_leaves_a_store_whole_after_at_most_two_syncs() -> Tested
+{
+    let tally = whole_again_after_damage_to(CATALOG, fourth_byte_from(0))?;
     assert!(tally.places > 0, "no catalog layer was damaged");
     Ok(())
 }
 
 #[test]
-fn a_text_file_damaged_at_any_byte_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
-    let tally = whole_again_after_damage_to(TEXT)?;
+fn a_catalog_layer_damaged_at_every_fourth_byte_from_the_second_leaves_a_store_whole_after_at_most_two_syncs() -> Tested
+{
+    let tally = whole_again_after_damage_to(CATALOG, fourth_byte_from(1))?;
+    assert!(tally.places > 0, "no catalog layer was damaged");
+    Ok(())
+}
+
+#[test]
+fn a_catalog_layer_damaged_at_every_fourth_byte_from_the_third_leaves_a_store_whole_after_at_most_two_syncs() -> Tested
+{
+    let tally = whole_again_after_damage_to(CATALOG, fourth_byte_from(2))?;
+    assert!(tally.places > 0, "no catalog layer was damaged");
+    Ok(())
+}
+
+#[test]
+fn a_catalog_layer_damaged_at_every_fourth_byte_from_the_fourth_leaves_a_store_whole_after_at_most_two_syncs() -> Tested
+{
+    let tally = whole_again_after_damage_to(CATALOG, fourth_byte_from(3))?;
+    assert!(tally.places > 0, "no catalog layer was damaged");
+    Ok(())
+}
+
+#[test]
+fn a_text_file_damaged_at_every_fourth_byte_from_the_first_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
+    let tally = whole_again_after_damage_to(TEXT, fourth_byte_from(0))?;
     assert!(tally.healed > 0, "a search after the first sync met damage that the sync had not");
     Ok(())
 }
 
 #[test]
-fn a_word_file_damaged_at_any_byte_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
-    let tally = whole_again_after_damage_to(WORDS)?;
+fn a_text_file_damaged_at_every_fourth_byte_from_the_second_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
+    let tally = whole_again_after_damage_to(TEXT, fourth_byte_from(1))?;
+    assert!(tally.healed > 0, "a search after the first sync met damage that the sync had not");
+    Ok(())
+}
+
+#[test]
+fn a_text_file_damaged_at_every_fourth_byte_from_the_third_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
+    let tally = whole_again_after_damage_to(TEXT, fourth_byte_from(2))?;
+    assert!(tally.healed > 0, "a search after the first sync met damage that the sync had not");
+    Ok(())
+}
+
+#[test]
+fn a_text_file_damaged_at_every_fourth_byte_from_the_fourth_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
+    let tally = whole_again_after_damage_to(TEXT, fourth_byte_from(3))?;
+    assert!(tally.healed > 0, "a search after the first sync met damage that the sync had not");
+    Ok(())
+}
+
+#[test]
+fn a_word_file_damaged_at_every_fourth_byte_from_the_first_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
+    let tally = whole_again_after_damage_to(WORDS, fourth_byte_from(0))?;
+    assert!(tally.places > 0, "no word file was damaged");
+    Ok(())
+}
+
+#[test]
+fn a_word_file_damaged_at_every_fourth_byte_from_the_second_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
+    let tally = whole_again_after_damage_to(WORDS, fourth_byte_from(1))?;
+    assert!(tally.places > 0, "no word file was damaged");
+    Ok(())
+}
+
+#[test]
+fn a_word_file_damaged_at_every_fourth_byte_from_the_third_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
+    let tally = whole_again_after_damage_to(WORDS, fourth_byte_from(2))?;
+    assert!(tally.places > 0, "no word file was damaged");
+    Ok(())
+}
+
+#[test]
+fn a_word_file_damaged_at_every_fourth_byte_from_the_fourth_leaves_a_store_whole_after_at_most_two_syncs() -> Tested {
+    let tally = whole_again_after_damage_to(WORDS, fourth_byte_from(3))?;
     assert!(tally.places > 0, "no word file was damaged");
     Ok(())
 }
