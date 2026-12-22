@@ -50,6 +50,7 @@ mod mail_msg_cut;
 mod holders_hostile;
 mod pdf_kit;
 mod pdf_text;
+mod pdf_outline;
 mod pdf_hostile;
 
 use std::error::Error;

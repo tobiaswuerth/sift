@@ -15,6 +15,7 @@ mod word;
 mod powerpoint;
 mod excel;
 mod mail;
+mod outline;
 mod pdf;
 mod kind;
 mod nested;

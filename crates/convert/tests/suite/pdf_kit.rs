@@ -110,12 +110,12 @@ pub(crate) fn crowded(pages: usize, row: &str, rows: usize, spread: usize) -> Ve
     assembled(&objects, "")
 }
 
-fn page_dictionary(contents: Option<usize>) -> String {
+pub(crate) fn page_dictionary(contents: Option<usize>) -> String {
     let reference = contents.map_or_else(String::new, |number| format!(" /Contents {number} 0 R"));
     format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >>{reference} >>")
 }
 
-fn content(lines: &[String]) -> Vec<u8> {
+pub(crate) fn content(lines: &[String]) -> Vec<u8> {
     let shown: Vec<String> = lines
         .iter()
         .enumerate()

@@ -1,0 +1,41 @@
+use sift_core::text::Kind;
+
+pub(crate) struct Titled {
+    pub(crate) level: u8,
+    pub(crate) title: String,
+}
+
+pub(crate) struct Tract {
+    pub(crate) kind: Kind,
+    pub(crate) text: String,
+}
+
+fn key(text: &str) -> String {
+    let plain = text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    plain.trim_start_matches(|letter: char| letter.is_ascii_digit() || matches!(letter, '.' | ' ')).to_owned()
+}
+
+pub(crate) fn sectioned(text: &str, titles: &[Titled]) -> Vec<Tract> {
+    let lines: Vec<&str> = text.lines().collect();
+    let keys: Vec<String> = lines.iter().map(|line| key(line)).collect();
+    let between = |from: usize, until: usize| Tract {
+        kind: Kind::Paragraph,
+        text: lines.get(from..until).unwrap_or_default().join("\n"),
+    };
+    let mut tracts = Vec::new();
+    let mut from = 0;
+    for titled in titles {
+        let wanted = key(&titled.title);
+        let found = keys.iter().enumerate().skip(from).find(|(_, held)| !wanted.is_empty() && **held == wanted);
+        let kind = Kind::Heading(titled.level);
+        if let Some((at, _)) = found {
+            tracts.push(between(from, at));
+            tracts.push(Tract { kind, text: lines.get(at).copied().unwrap_or_default().to_owned() });
+            from = at.saturating_add(1);
+        } else {
+            tracts.push(Tract { kind, text: titled.title.clone() });
+        }
+    }
+    tracts.push(between(from, lines.len()));
+    tracts
+}
