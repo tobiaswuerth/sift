@@ -134,6 +134,8 @@ pub(crate) struct SyncReportBody {
     pub(crate) skipped_files: Vec<SkippedBody>,
     pub(crate) passages: u64,
     pub(crate) encoded: u64,
+    #[serde(skip_serializing_if = "empty")]
+    pub(crate) restarts: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) failed: Vec<SkippedBody>,
     #[serde(skip_serializing_if = "empty")]

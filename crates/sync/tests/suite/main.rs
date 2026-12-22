@@ -24,6 +24,7 @@ mod merges;
 mod nested;
 mod nested_changes;
 mod promised;
+mod renewing;
 mod publishing;
 mod race;
 mod revived;

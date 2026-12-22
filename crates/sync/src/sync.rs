@@ -14,7 +14,7 @@ use sift_store::failure::Failure;
 use crate::encode::encode;
 use crate::feed::{AHEAD, Due, feed_due, owing};
 use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
-use crate::pass::{Pass, Stopped, attach, ending, held, recalled, release};
+use crate::pass::{Pass, Stopped, attach, ending, held, recalled, release, restarts};
 use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
 use crate::publish::{Changes, Round, publish};
 use crate::report::{Heard, Loss, MOST_NAMED, Report};
@@ -80,6 +80,7 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
         waiting: locked(&run.waited).clone(),
         elapsed: collection.clock().now().since(started),
         encoded,
+        restarts: run.encoding.as_deref().map_or(0, restarts),
         meaning: failed,
         ..word_report.unwrap_or_default()
     })

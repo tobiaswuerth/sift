@@ -51,6 +51,7 @@ pub struct Synced {
     pub skipped_files: Vec<Skipped>,
     pub passages: u64,
     pub encoded: u64,
+    pub restarts: u64,
     pub failed: Vec<Skipped>,
     pub failures: u64,
     pub lost: Vec<Loss>,

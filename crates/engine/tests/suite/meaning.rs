@@ -302,15 +302,13 @@ fn a_ranking_model_that_cannot_start_shows_as_failed_and_a_search_says_ranking_w
 }
 
 #[test]
-fn a_worker_that_cuts_the_line_mid_sync_is_ended_and_started_anew_by_the_next_sync() -> Tested {
+fn a_worker_that_cuts_the_line_mid_sync_is_started_anew_and_the_same_sync_encodes_every_passage() -> Tested {
     let kit = meant()?;
     let served = Serving::cutting(kit.front, "tok", Fake::new("m"), 0)?;
     kit.rig.serve(&format!("tok@{}", served.address))?;
     let engine = Arc::new(kit.rig.engine()?);
-    let fault = fault_of(&engine)?;
-    assert!(fault.starts_with("meaning: "), "{fault}");
-    let again = sync(&engine, &[], Wait::Meaning)?;
-    assert_eq!(again.first().map(|one| (one.fault.clone(), one.encoded)), Some((None, 3)));
+    let synced = sync(&engine, &[], Wait::Meaning)?;
+    assert_eq!(synced.first().map(|one| (one.fault.clone(), one.encoded, one.restarts)), Some((None, 3, 1)));
     abandoned(engine);
     Ok(())
 }
