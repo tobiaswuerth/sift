@@ -47,8 +47,8 @@ pub fn spoken(span: Duration) -> String {
 pub const PATIENCE: Duration = Duration::from_mins(40);
 pub const GLANCE: Duration = Duration::from_secs(5);
 pub const UNSAID: &str = "a run that has not said what it is";
-pub const ENDED_ABOVE: &str = "this run was started under a run that held the turn of this repository, and no such \
-                               run holds it now: start it by itself";
+pub const ENDED_ABOVE: &str = "this run was started under a run that held the turn of this repository, and that run \
+                               does not hold it now: start it by itself";
 const TURN_FOLDER: &str = "sift-turn";
 const LOCK: &str = "lock";
 const RECORD: &str = "holder";
@@ -84,11 +84,37 @@ impl Holder {
     }
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Above {
+    pub process: u32,
+    pub since: Duration,
+    pub record: PathBuf,
+}
+
+impl Above {
+    #[must_use]
+    pub fn read(said: &str) -> Option<Self> {
+        let mut parts = said.splitn(3, ' ');
+        let process = parts.next()?.parse().ok()?;
+        let since = Duration::from_secs(parts.next()?.parse().ok()?);
+        Some(Self { process, since, record: PathBuf::from(parts.next()?) })
+    }
+
+    #[must_use]
+    pub fn told(&self, record: &str) -> String {
+        format!("{} {} {record}", self.process, self.since.as_secs())
+    }
+
+    fn holds(&self) -> bool {
+        recorded(&self.record).is_some_and(|holder| holder.process == self.process && holder.since == self.since)
+    }
+}
+
 pub struct Asked<'a> {
     pub root: &'a Path,
     pub run: &'a str,
     pub clock: &'a dyn Clock,
-    pub above: Option<&'a Path>,
+    pub above: Option<&'a Above>,
 }
 
 struct Held {
@@ -114,6 +140,13 @@ fn folder(root: &Path) -> io::Result<PathBuf> {
 
 pub fn record(root: &Path) -> io::Result<PathBuf> {
     Ok(folder(root)?.join(RECORD))
+}
+
+#[must_use]
+pub fn held(root: &Path) -> Option<Above> {
+    let record = record(root).ok()?;
+    let holder = recorded(&record).filter(|holder| holder.process == std::process::id())?;
+    Some(Above { process: holder.process, since: holder.since, record })
 }
 
 fn recorded(record: &Path) -> Option<Holder> {
@@ -170,7 +203,7 @@ fn claimed(asked: &Asked<'_>, say: &mut dyn FnMut(&str)) -> io::Result<Option<He
 
 pub fn taken(asked: &Asked<'_>, say: &mut dyn FnMut(&str)) -> Option<Turn> {
     if let Some(above) = asked.above {
-        if recorded(above).is_some() {
+        if above.holds() {
             return Some(Turn { held: None });
         }
         say(ENDED_ABOVE);

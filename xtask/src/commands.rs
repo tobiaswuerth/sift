@@ -1,10 +1,10 @@
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::children::TURN_ABOVE;
 use crate::steps::{Gate, Step};
 use crate::syntax::{Parsed, Platform};
-use crate::turns::{self, Asked};
+use crate::turns::{self, Above, Asked};
 use crate::{api, excused, expectations, guard, private, proof, seal, sources, syntax};
 
 pub const USAGE: &str = "usage: cargo xtask gate [STEP ...] | bar | message FILE | debt | seal | api | sign | adopt PACKAGE | prove PACKAGE | attest PACKAGE BY | mutants PLATFORM";
@@ -16,9 +16,10 @@ struct Called<'a> {
 }
 
 fn alone(called: &Called<'_>, say: &mut dyn FnMut(&str), act: impl FnOnce(&mut dyn FnMut(&str)) -> bool) -> bool {
-    let above = std::env::var_os(TURN_ABOVE).map(PathBuf::from);
+    let told = std::env::var_os(TURN_ABOVE);
+    let above = told.map(|said| Above::read(&said.to_string_lossy()).unwrap_or_default());
     let run = called.words.join(" ");
-    let asked = Asked { root: called.root, run: &run, clock: called.plan.clock, above: above.as_deref() };
+    let asked = Asked { root: called.root, run: &run, clock: called.plan.clock, above: above.as_ref() };
     turns::alone(&asked, say, act)
 }
 
