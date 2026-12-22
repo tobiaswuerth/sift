@@ -1,5 +1,6 @@
 use std::ops::Range;
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
 
 use sift_core::num::{at, rounded, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
@@ -40,31 +41,82 @@ pub struct Extent {
     pub width: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Clustering {
+    pub clusters: u32,
+    pub short: u32,
+}
+
+pub const MEMBER_BYTES: usize = 12;
+
+#[derive(Default)]
+pub struct Centred {
+    pub centres: Vec<u8>,
+    pub starts: Vec<u32>,
+}
+
 #[must_use]
 pub fn coded(span: Extent, signs: &[u8], codes: &[u8]) -> Packed {
     packed(&[
-        Tagged { tag: "head", bytes: &head(span) },
+        Tagged { tag: "head", bytes: &head(span, Clustering::default()) },
         Tagged { tag: "bits", bytes: signs },
         Tagged { tag: "codes", bytes: codes },
     ])
 }
 
 #[must_use]
-pub fn head(span: Extent) -> Vec<u8> {
+pub fn head(span: Extent, clustering: Clustering) -> Vec<u8> {
     let mut head = Writer::default();
-    for number in [span.first, span.rows, span.width] {
+    for number in [span.first, span.rows, span.width, clustering.clusters, clustering.short] {
         head.number(u64::from(number));
     }
     head.finish()
 }
 
+#[must_use]
+pub fn stride(width: u32) -> usize {
+    at(width).div_ceil(8)
+}
+
+fn signs(code: &[u8]) -> u8 {
+    let set = code.iter().enumerate().filter(|(_, value)| value.cast_signed() > 0);
+    set.fold(0_u8, |byte, (place, _)| byte | (1 << place))
+}
+
 pub struct Vectors {
     pub(crate) container: Container,
+    pub(crate) centred: OnceLock<Arc<Centred>>,
     id: u64,
     first: u32,
     rows: u32,
     width: u32,
     end: u32,
+    clustering: Clustering,
+}
+
+struct Preface {
+    span: Extent,
+    clustering: Clustering,
+}
+
+fn sized(container: &Container, tag: &str, count: u32, each: u64) -> bool {
+    u64::from(count).checked_mul(each) == Some(container.length(tag))
+}
+
+fn whole(container: &Container, preface: &Preface) -> bool {
+    let Preface { span, clustering } = preface;
+    let codes = sized(container, "codes", span.rows, u64::from(span.width));
+    if clustering.clusters == 0 {
+        return codes && clustering.short == 0 && sized(container, "bits", span.rows, wide(stride(span.width)));
+    }
+    let starts = clustering.clusters.checked_add(1).is_some_and(|ends| sized(container, "starts", ends, 4));
+    codes
+        && starts
+        && span.first == 0
+        && clustering.short <= span.width
+        && sized(container, "centres", clustering.clusters, u64::from(span.width))
+        && sized(container, "members", span.rows, wide(MEMBER_BYTES))
+        && sized(container, "signs", span.rows, wide(stride(clustering.short)))
 }
 
 impl Vectors {
@@ -91,13 +143,10 @@ impl Vectors {
     pub fn open(io: Io<'_>, path: &Path, id: u64) -> Result<Self, Failure> {
         let container = Container::open(io, path)?;
         let head = container.whole(io, "head")?;
-        let Extent { first, rows, width } = headed(&head).map_err(|Damaged| container.damaged())?;
-        let end = first.checked_add(rows).ok_or_else(|| container.damaged())?;
-        let stride = wide(at(width).div_ceil(8));
-        let bits = u64::from(rows).checked_mul(stride);
-        let codes = u64::from(rows).checked_mul(u64::from(width));
-        let whole = bits == Some(container.length("bits")) && codes == Some(container.length("codes"));
-        if whole { Ok(Self { container, id, first, rows, width, end }) } else { Err(container.damaged()) }
+        let preface = headed(&head).map_err(|Damaged| container.damaged())?;
+        let Preface { span: Extent { first, rows, width }, clustering } = preface;
+        let end = first.checked_add(rows).filter(|_| whole(&container, &preface)).ok_or_else(|| container.damaged())?;
+        Ok(Self { container, centred: OnceLock::new(), id, first, rows, width, end, clustering })
     }
 
     pub(crate) const fn end(&self) -> u32 {
@@ -105,12 +154,16 @@ impl Vectors {
     }
 
     #[must_use]
-    pub fn stride(&self) -> usize {
-        at(self.width).div_ceil(8)
+    pub const fn clustering(&self) -> Clustering {
+        self.clustering
     }
 
     pub fn bits(&self, io: Io<'_>, rows: Range<u32>) -> Result<Vec<u8>, Failure> {
-        let stride = wide(self.stride());
+        if self.clustering.clusters > 0 {
+            let codes = self.codes(io, rows)?;
+            return Ok(codes.chunks(at(self.width)).flat_map(|row| row.chunks(8).map(signs)).collect());
+        }
+        let stride = wide(stride(self.width));
         let start = u64::from(rows.start).saturating_mul(stride);
         let end = u64::from(rows.end).saturating_mul(stride);
         self.container.read(io, "bits", start..end)
@@ -133,8 +186,9 @@ impl Vectors {
     }
 }
 
-fn headed(head: &[u8]) -> Result<Extent, Damaged> {
+fn headed(head: &[u8]) -> Result<Preface, Damaged> {
     let mut reader = Reader::new(head);
-    let found = Extent { first: reader.small()?, rows: reader.small()?, width: reader.small()? };
-    if reader.is_empty() && found.width > 0 { Ok(found) } else { Err(Damaged) }
+    let span = Extent { first: reader.small()?, rows: reader.small()?, width: reader.small()? };
+    let clustering = Clustering { clusters: reader.small()?, short: reader.small()? };
+    if reader.is_empty() && span.width > 0 { Ok(Preface { span, clustering }) } else { Err(Damaged) }
 }

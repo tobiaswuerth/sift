@@ -82,6 +82,16 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "read lazily only for placed rows, bounded by the segment's rows in the store file: input size",
     },
     Allowed {
+        place: "crates/index/src/vectors.rs Centred",
+        kind: "centres",
+        reason: "one 8-bit centre per cluster of a clustered vector file, about 29 bytes a row of its segment, loaded at the first search and held while the file is open: the layout the owner chose on 2026-12-22 (#205)",
+    },
+    Allowed {
+        place: "crates/index/src/vectors.rs Centred",
+        kind: "starts",
+        reason: "one offset per cluster of a clustered vector file, read with its centres and bounded by the segment's rows: input size",
+    },
+    Allowed {
         place: "crates/index/src/segment.rs Cut",
         kind: "terms",
         reason: "weighted terms of one passage cut from a document, bounded by the 64 MiB document and dropped when the segment is built: call life",

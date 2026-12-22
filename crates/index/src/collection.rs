@@ -128,6 +128,10 @@ impl<'a> Filing<'a> {
         tags.map(|tag| Spool::new(collection.files.as_ref(), drafted(&collection.folder, &format!("{name}.{tag}"))))
     }
 
+    pub fn scrap(&self, name: &str) -> Result<(), Failure> {
+        self.collection.files.remove(&drafted(&self.collection.folder, name))
+    }
+
     pub fn promote(&self, name: &str) -> Result<(), Failure> {
         let collection = self.collection;
         tracked(collection, name, || promote(collection.files.as_ref(), &collection.folder, name))

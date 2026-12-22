@@ -240,6 +240,9 @@ By the owner unless marked otherwise.
 - 2026-12-22: an entry of the gate's allowlists carries the hash of its code and lapses when the code changes
   (#386); a timed run does not start beside another run of the repository (#387). A release-time check of
   throughput is not built for now (#388).
+- 2026-12-22: the vector clusters keep every cluster's centre in memory, about 29 bytes a row, and a search reads
+  the clusters it wants: of the two layouts the experiment left, the one that meets every accuracy bar (#205). The
+  owner's word was "lgtm" to the reviewer's recommendation.
 - 2026-12-22, proposed by the reviewer: a file that holds others is one document for itself and one for each file
   inside that sift reads, addressed `path#name`; holders nest to a depth of three; a file inside that cannot be
   read is reported alone. A message's field `date` holds the day until a filter compares a date with a time (#406).

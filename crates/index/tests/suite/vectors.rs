@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use sift_core::num::thin;
 use sift_core::wire::Writer;
-use sift_index::vectors::{Extent, Vectors, alike, bits, code, coded};
+use sift_index::vectors::{Extent, Vectors, alike, bits, code, coded, stride};
 use sift_store::container::{Packed, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -33,7 +33,7 @@ pub(crate) fn unit(seeded: &mut Seeded, width: usize) -> Vec<f32> {
 
 fn headed(numbers: [u64; 3]) -> Vec<u8> {
     let mut head = Writer::default();
-    for number in numbers {
+    for number in numbers.into_iter().chain([0, 0]) {
         head.number(number);
     }
     head.finish()
@@ -81,7 +81,7 @@ fn written_vectors_open_with_their_place_and_return_what_was_written() -> Tested
     let mut seeded = Seeded::new(2);
     let rows: Vec<Vec<f32>> = (0..5).map(|_| unit(&mut seeded, 20)).collect();
     let opened = open(&rig, "held", &vectored(7, 20, &rows))?;
-    assert_eq!((opened.first(), opened.rows(), opened.width(), opened.id(), opened.stride()), (7, 5, 20, 1, 3));
+    assert_eq!((opened.first(), opened.rows(), opened.width(), opened.id(), stride(opened.width())), (7, 5, 20, 1, 3));
     let signs: Vec<u8> = rows.iter().flat_map(|row| bits(row)).collect();
     assert_eq!(opened.bits(io, 0..5)?, signs);
     assert_eq!(opened.bits(io, 1..3)?, signs.get(3..9).unwrap_or_default());

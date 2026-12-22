@@ -5,7 +5,10 @@ use sift_core::hash::ContentHash;
 use sift_core::markup::markdown;
 use sift_core::num::far;
 use sift_core::passages::Policy;
+use sift_core::rows::RowSet;
 use sift_core::wire::{Reader, Writer};
+use sift_index::probe::nearest;
+use sift_index::scan::Sought;
 use sift_index::segment::built;
 use sift_index::texts::Texts;
 use sift_index::vectors::Vectors;
@@ -15,6 +18,7 @@ use sift_store::manifest::vector_name;
 use sift_testkit::kit::drafted;
 use sift_testkit::seeded::Seeded;
 
+use crate::clustered::clustered_in;
 use crate::rig::{LEX_TAGS, Rig, TEXT_TAGS, Tested, lex_path, text_path};
 use crate::vectors::{unit, vectored};
 
@@ -22,12 +26,15 @@ const ROUNDS: u64 = 600;
 const MAGIC_LENGTH: usize = 8;
 const LIMITS: [u64; 8] = [0, 1, 127, 128, 65_536, 65_537, 4_294_967_296, u64::MAX];
 const VECTOR_TAGS: [&str; 3] = ["head", "bits", "codes"];
+const CLUSTERED_TAGS: [&str; 6] = ["head", "centres", "starts", "members", "signs", "codes"];
+const FILED: [&str; 5] = ["centres", "starts", "members", "signs", "codes"];
 
 #[derive(Clone, Copy)]
 enum Kind {
     Text,
     Lex,
     Vectors,
+    Clustered,
 }
 
 struct Weak {
@@ -42,6 +49,7 @@ impl Kind {
             Self::Text => &TEXT_TAGS,
             Self::Lex => &LEX_TAGS,
             Self::Vectors => &VECTOR_TAGS,
+            Self::Clustered => &CLUSTERED_TAGS,
         }
     }
 
@@ -58,6 +66,7 @@ impl Kind {
                 counted: &[("counts", &[0])],
             },
             Self::Vectors => Weak { cut: &["bits", "codes"], noisy: &["bits", "codes"], counted: &[("head", &[1, 2])] },
+            Self::Clustered => Weak { cut: &FILED, noisy: &FILED, counted: &[("head", &[0, 1, 2, 3, 4])] },
         }
     }
 }
@@ -87,7 +96,15 @@ fn bases(rig: &Rig) -> Result<Vec<Base>, Box<dyn std::error::Error>> {
         let sections = rig.sections(&path.to_string_lossy(), kind.tags())?;
         Ok(Base { kind, path, sections })
     };
-    Ok(vec![make(Kind::Text, text_path(id))?, make(Kind::Lex, lex_path(id))?, make(Kind::Vectors, vector_path)?])
+    let many: Vec<Vec<f32>> = (0..200).map(|_| unit(&mut seeded, 16)).collect();
+    let centred_path = Path::new(crate::rig::FOLDER).join(vector_name(id, 2));
+    clustered_in(rig, &collection, &centred_path.to_string_lossy(), &many)?;
+    Ok(vec![
+        make(Kind::Text, text_path(id))?,
+        make(Kind::Lex, lex_path(id))?,
+        make(Kind::Vectors, vector_path)?,
+        make(Kind::Clustered, centred_path)?,
+    ])
 }
 
 fn exercised(rig: &Rig, kind: Kind, path: &Path) -> Result<(), Failure> {
@@ -125,13 +142,19 @@ fn exercised(rig: &Rig, kind: Kind, path: &Path) -> Result<(), Failure> {
             }
             Ok(())
         }
-        Kind::Vectors => {
-            let vectors = Vectors::open(io, path, 1)?;
-            vectors.bits(io, 0..vectors.rows())?;
-            vectors.codes(io, 0..vectors.rows())?;
-            vectors.code(io, 0).map(drop)
-        }
+        Kind::Vectors | Kind::Clustered => probed(rig, path),
     }
+}
+
+fn probed(rig: &Rig, path: &Path) -> Result<(), Failure> {
+    let io = rig.io();
+    let vectors = Vectors::open(io, path, 1)?;
+    vectors.bits(io, 0..vectors.rows())?;
+    vectors.codes(io, 0..vectors.rows())?;
+    vectors.code(io, 0)?;
+    let nothing = RowSet::empty(vectors.rows());
+    let sought = Sought { query: &[1.0; 16], keep: 5, barred: &nothing };
+    nearest(io, &vectors, &sought, &mut || false).map(drop)
 }
 
 fn place(random: &mut Seeded, length: usize) -> usize {

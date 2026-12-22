@@ -1,14 +1,14 @@
 use std::collections::BTreeSet;
-use std::ops::Range;
 use std::sync::Arc;
 
-use sift_core::num::{at, wide};
+use sift_core::num::at;
 use sift_core::rows::{Ranks, RowSet};
-use sift_store::container::{Imprint, Packer};
+use sift_store::container::Imprint;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::manifest::{Attached, Conversion, Segment, lex_name, text_name, vector_name};
 
+use crate::carry::{Haul, Lot};
 use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
 use crate::lex::{LexWriter, Marking};
@@ -18,7 +18,7 @@ use crate::segment::{COLUMN_SPOOLS, LEX_SPOOLS, TEXT_SPOOLS};
 use crate::snapshot::Part;
 use crate::sorted::{self, Sorted};
 use crate::text::TextWriter;
-use crate::vectors::{Extent, Vectors, head};
+use crate::vectors::{Extent, Vectors};
 use crate::words::Terms;
 
 const MERGE_STEP: u32 = 1 << 13;
@@ -68,35 +68,6 @@ struct Filed {
     imprint: Imprint,
 }
 
-#[derive(Clone, Copy)]
-enum Column {
-    Bits,
-    Codes,
-}
-
-impl Column {
-    const fn tag(self) -> &'static str {
-        match self {
-            Self::Bits => "bits",
-            Self::Codes => "codes",
-        }
-    }
-
-    fn size(self, width: u32) -> usize {
-        match self {
-            Self::Bits => at(width).div_ceil(8),
-            Self::Codes => at(width),
-        }
-    }
-
-    fn read(self, vectors: &Vectors, io: Io<'_>, rows: Range<u32>) -> Result<Vec<u8>, Failure> {
-        match self {
-            Self::Bits => vectors.bits(io, rows),
-            Self::Codes => vectors.codes(io, rows),
-        }
-    }
-}
-
 struct Donor<'a> {
     part: &'a Part,
     kept: &'a Kept,
@@ -126,14 +97,14 @@ pub fn merged(collection: &Collection, parts: &[&Part], target: Target) -> Resul
     let mut segment = Segment { id: target.segment, rows, text, lex, rules, converts, ..Segment::default() };
     if let Some(width) = width.filter(|_| whole && rows > 0) {
         let name = vector_name(target.segment, target.vectors);
-        let imprint = merge.vectors(&name, Extent { first: 0, rows, width })?;
+        let imprint = merge.haul().vectors(&name, Extent { first: 0, rows, width })?;
         segment.parts.push(Attached { id: target.vectors, first: 0, rows, imprint });
     }
     Ok(Merged { segment, contents: texts.count, kept: merge.kept })
 }
 
 pub fn join(collection: &Collection, part: &Part, name: &str, span: Extent) -> Result<Imprint, Failure> {
-    Merge { collection, io: collection.bulk(), parts: &[part], kept: vec![Kept::all(part)] }.vectors(name, span)
+    Merge { collection, io: collection.bulk(), parts: &[part], kept: vec![Kept::all(part)] }.haul().vectors(name, span)
 }
 
 fn dropped(io: Io<'_>, part: &Part) -> Result<RowSet, Failure> {
@@ -264,46 +235,15 @@ impl Merge<'_> {
         Ok(())
     }
 
-    fn vectors(&self, name: &str, span: Extent) -> Result<Imprint, Failure> {
-        let files = self.collection.files();
-        let mut packer = Packer::begin(files.draft(name)?, "head")?;
-        packer.write(&head(span))?;
-        for column in [Column::Bits, Column::Codes] {
-            self.fill(&mut packer, name, span, column)?;
-        }
-        let imprint = packer.finish()?;
-        files.promote(name)?;
-        Ok(imprint)
-    }
-
-    fn fill(&self, packer: &mut Packer, name: &str, span: Extent, column: Column) -> Result<(), Failure> {
-        packer.section(column.tag())?;
-        for source in self.sources() {
-            let mut held: Vec<&Arc<Vectors>> = source.part.vectors.iter().collect();
-            held.sort_by_key(|vectors| vectors.first());
-            for vectors in held {
-                self.carry(packer, vectors, source.kept, column)?;
-            }
-        }
-        if packer.written() == u64::from(span.rows).saturating_mul(wide(column.size(span.width))) {
-            return Ok(());
-        }
-        let reason = "the vectors of the segments to merge do not cover their rows".to_owned();
-        Err(Failure::Refused { path: self.collection.folder().join(name), reason })
-    }
-
-    fn carry(&self, packer: &mut Packer, vectors: &Vectors, kept: &Kept, column: Column) -> Result<(), Failure> {
-        let size = column.size(vectors.width()).max(1);
-        for from in (0..vectors.rows()).step_by(at(MERGE_STEP)) {
-            let bytes = column.read(vectors, self.io, from..vectors.rows().min(from.saturating_add(MERGE_STEP)))?;
-            let live = (from..)
-                .zip(bytes.chunks(size))
-                .filter(|(local, _)| kept.row(vectors.first().saturating_add(*local)).is_some());
-            for (_, row) in live {
-                packer.write(row)?;
-            }
-        }
-        Ok(())
+    fn haul(&self) -> Haul<'_> {
+        let lots = self.sources().map(|source| {
+            let mut files: Vec<&Arc<Vectors>> = source.part.vectors.iter().collect();
+            files.sort_by_key(|vectors| vectors.first());
+            let kept = source.kept;
+            Lot { files, alive: Box::new(move |row| kept.row(row).is_some()) }
+        });
+        let alive = self.kept.iter().map(|kept| kept.dead.rows().saturating_sub(kept.dead.count())).sum();
+        Haul { collection: self.collection, io: self.io, lots: lots.collect(), alive }
     }
 }
 

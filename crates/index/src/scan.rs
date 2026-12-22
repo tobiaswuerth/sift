@@ -5,7 +5,7 @@ use sift_core::rows::RowSet;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::vectors::{Vectors, alike, bits};
+use crate::vectors::{Vectors, alike, bits, stride};
 
 const SCAN_STEP: u32 = 1 << 13;
 const WIDEN: usize = 8;
@@ -28,15 +28,20 @@ pub struct Sought<'a> {
     pub barred: &'a RowSet,
 }
 
-pub fn nearest(
+#[must_use]
+pub fn probes(keep: usize) -> usize {
+    keep.saturating_mul(WIDEN).max(LEAST_PROBES)
+}
+
+pub fn scanned(
     io: Io<'_>,
     vectors: &Vectors,
     sought: &Sought<'_>,
     late: &mut dyn FnMut() -> bool,
 ) -> Result<Nearest, Failure> {
-    let Sought { query, keep, barred } = *sought;
+    let Sought { query, barred, .. } = *sought;
     let signs = bits(query);
-    let probes = keep.saturating_mul(WIDEN).max(LEAST_PROBES);
+    let probes = probes(sought.keep);
     let mut closest: BinaryHeap<Neighbour> = BinaryHeap::new();
     let mut whole = true;
     let mut from = 0;
@@ -47,7 +52,7 @@ pub fn nearest(
         }
         let until = vectors.rows().min(from.saturating_add(SCAN_STEP));
         let block = vectors.bits(io, from..until)?;
-        for (place, row) in block.chunks(vectors.stride()).enumerate() {
+        for (place, row) in block.chunks(stride(vectors.width())).enumerate() {
             let local = from.saturating_add(thin(place));
             if !barred.contains(vectors.first().saturating_add(local)) {
                 crowd(&mut closest, probes, Neighbour { distance: apart(row, &signs), local });
@@ -55,23 +60,32 @@ pub fn nearest(
         }
         from = until;
     }
+    Ok(Nearest { found: rescored(io, vectors, sought, closest)?, whole })
+}
+
+pub(crate) fn rescored(
+    io: Io<'_>,
+    vectors: &Vectors,
+    sought: &Sought<'_>,
+    closest: BinaryHeap<Neighbour>,
+) -> Result<Vec<Near>, Failure> {
     let mut found = Vec::with_capacity(closest.len());
     for Neighbour { local, .. } in closest {
-        let score = alike(query, &vectors.code(io, local)?);
+        let score = alike(sought.query, &vectors.code(io, local)?);
         found.push(Near { row: vectors.first().saturating_add(local), score });
     }
     found.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.row.cmp(&other.row)));
-    found.truncate(keep);
-    Ok(Nearest { found, whole })
+    found.truncate(sought.keep);
+    Ok(found)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Neighbour {
-    distance: u32,
-    local: u32,
+pub(crate) struct Neighbour {
+    pub(crate) distance: u32,
+    pub(crate) local: u32,
 }
 
-fn crowd(closest: &mut BinaryHeap<Neighbour>, probes: usize, candidate: Neighbour) {
+pub(crate) fn crowd(closest: &mut BinaryHeap<Neighbour>, probes: usize, candidate: Neighbour) {
     closest.push(candidate);
     if closest.len() > probes {
         closest.pop();

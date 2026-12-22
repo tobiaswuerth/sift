@@ -30,3 +30,7 @@ mod text_edges;
 mod texts;
 mod vectors;
 mod word_lists;
+mod clustered;
+mod probed;
+mod refiled;
+mod streamed;
