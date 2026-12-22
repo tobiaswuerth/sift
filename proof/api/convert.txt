@@ -5,7 +5,7 @@ crate use crate :: layout :: converted
 crate use crate :: pdf :: PdfLibrary
 crate use crate :: role :: { Converter , ConverterKind }
 crate use crate :: worker :: { ANSWER_QUEUE , Process }
-crate use crate :: { kind :: kind , serve :: serve , serve :: serve_with }
+crate use crate :: { kind :: kind , serve :: Readers , serve :: serve , serve :: serve_by , serve :: serve_with }
 crate::chooser::Chooser struct
 crate::chooser::Chooser::new const fn new (inner : Arc < dyn Converter > , unread : BTreeSet < String >) -> Self
 crate::converters::CONVERT_DEADLINE const Duration
@@ -33,7 +33,10 @@ crate::role::ConverterKind struct
 crate::role::ConverterKind.name field String
 crate::role::ConverterKind.nests field bool
 crate::role::ConverterKind.version field u64
+crate::serve::Readers trait
+crate::serve::Readers::read fn read (& mut self , name : & str , sent : & Sent) -> Result < Vec < Readout > , ConvertFault >
 crate::serve::serve fn serve (from : & mut dyn Read , to : & mut dyn Write) -> io :: Result < () >
+crate::serve::serve_by fn serve_by (from : & mut dyn Read , to : & mut dyn Write , readers : & mut dyn Readers) -> io :: Result < () >
 crate::serve::serve_with fn serve_with (from : & mut dyn Read , to : & mut dyn Write , pdf : & mut PdfLibrary) -> io :: Result < () >
 crate::worker::ANSWER_QUEUE const usize
 crate::worker::Process struct

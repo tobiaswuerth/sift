@@ -1,7 +1,7 @@
 use std::io::Cursor;
 use std::time::Duration;
 
-use sift_convert::{ConvertFault, kind, serve};
+use sift_convert::{ConvertFault, Readers, kind, serve, serve_by};
 use sift_core::text::Kind;
 use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
 use sift_proto::message::{Message, Sent, Ticket};
@@ -142,4 +142,58 @@ fn converted_blocks_keep_the_mark_of_a_model_read() {
     let converted = sift_convert::converted(&blocks);
     let marks: Vec<bool> = converted.blocks().iter().map(|block| block.marked).collect();
     assert_eq!(marks, [true, false]);
+}
+
+struct Brittle;
+
+impl Readers for Brittle {
+    fn read(&mut self, name: &str, _sent: &Sent) -> Result<Vec<Readout>, ConvertFault> {
+        match name {
+            "text.pdf" => std::panic::resume_unwind(Box::new("page 3 is no page")),
+            "owned.pdf" => std::panic::resume_unwind(Box::new(String::from("two answers"))),
+            "mute.pdf" => std::panic::resume_unwind(Box::new(7_u32)),
+            _ => Ok(Readout::whole(vec![Piece {
+                kind: Kind::Paragraph,
+                text: name.to_owned(),
+                place: None,
+                marked: false,
+            }])),
+        }
+    }
+}
+
+#[test]
+fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tested {
+    let mut wire = Vec::new();
+    for (id, name) in (1..).zip(["text.pdf", "owned.pdf", "mute.pdf", "good.txt"]) {
+        let call = Ticket { id, urgent: false, budget_ms: 100 };
+        wire.extend(told(&Message::Convert { call, name: name.to_owned(), sent: Sent::Bytes(Vec::new()) })?);
+    }
+    let (mut from, mut to) = (Cursor::new(wire), Vec::new());
+    serve_by(&mut from, &mut to, &mut Brittle)?;
+    let mut answers = Cursor::new(to);
+    let mut told_back = Vec::new();
+    while let Some(message) = receive(&mut answers)? {
+        told_back.push(match message {
+            Message::Failed { id, reason } => (id, reason),
+            Message::Readouts { id, readouts } => (id, format!("{} read", readouts.len())),
+            Message::Hello { .. }
+            | Message::Ready(_)
+            | Message::Encode { .. }
+            | Message::Vectors { .. }
+            | Message::Rank { .. }
+            | Message::Scores { .. }
+            | Message::Convert { .. }
+            | Message::Bye => (0, "another message".to_owned()),
+        });
+    }
+    let broke = "the reader broke on this file and left it out: the work broke off";
+    let expected = vec![
+        (1, format!("{broke}: page 3 is no page")),
+        (2, format!("{broke}: two answers")),
+        (3, format!("{broke}: it gave no reason")),
+        (4, "1 read".to_owned()),
+    ];
+    assert_eq!(told_back, expected);
+    Ok(())
 }
