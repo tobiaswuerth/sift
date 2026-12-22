@@ -549,3 +549,48 @@ Read at the publisher's page and snapshot on 2026-12-20, one entry per chosen mo
 Both allow the project to publish the converted package with the licence and notices beside it. A model added later is
 read the same way before it is published; one that does not allow it is reported to the owner with the alternative of
 the user's machine fetching the publisher's files and packing them there.
+
+## 16. Vector clusters
+
+Measured in the harness for #205, accuracy and bytes only: no time was taken. The vectors are the 12.4 million
+stored codes of the ten-million build (14 segments: five of 2.2 million rows, five of 270,000, four smaller) with
+the 174,072 passages of the twelve public sets planted among them, 12,592,195 rows; 3,633 queries; fused nDCG@10
+from the harness's word candidates and the engine's fusion rule. The exact scan by codes gives .7173, and .7581
+under a filter that passes about 1% of the rows. Today's scan reads 1,635 MB of sign bits per phrasing.
+
+Rows are grouped per segment by hierarchical spherical k-means (fan-out 64) and filed in the nearest cluster. An
+entry is the sign bits of a row's difference from its cluster's centre with two correction terms; the best
+estimates are scored again by their 8-bit codes. MB read = entries x (code bytes + 8) + rescored rows x 1,024.
+
+| Layout | Entries read | MB read | nDCG@10 | Recall@10 | Recall@200 |
+|---|---|---|---|---|---|
+| Clusters of 162 rows on average, 128-byte entries, 1,600 rescored | 300,000 | 42 | .7015 | .950 | .918 |
+| | 600,000 | 83 | .7092 | .971 | .949 |
+| | 1,200,000 | 165 | .7132 | .984 | .971 |
+| The same, each row filed in a second cluster too | 600,000 | 83 | .7135 | .986 | .966 |
+| | 1,200,000 | 165 | .7157 | .994 | .981 |
+| Clusters of 35 rows on average, 128-byte entries, 1,600 rescored | 300,000 | 42 | .7131 | .979 | .956 |
+| | 600,000 | 83 | .7158 | .989 | .974 |
+| Clusters of 35 rows, 64-byte entries (the first 512 dimensions), 3,200 rescored | 300,000 | 25 | .7130 | .979 | .939 |
+| | **600,000** | **47** | **.7157** | **.988** | **.953** |
+| The same, and the word search's 50 best scored by their vectors | 150,000 | 14 | .7185 | .974 | .919 |
+| | 600,000 | 47 | .7182 | .992 | .955 |
+| Filter of 1%, clusters of 35 rows, 64-byte entries, until 8,000 passing rows were seen | 153,000 | 14 | .7523 | .975 | .935 |
+| until 16,000 | **352,000** | **29** | **.7563** | **.989** | **.969** |
+| until 16,000, and the word search's 50 best scored by their vectors | 352,000 | 29 | .7582 | .994 | .972 |
+
+- The bars of recall@200 .95 and nDCG within .003 at 50 MB are met by the rows in bold: 35 times fewer bytes than
+  the scan.
+- Sign bits compared with the query's own bits rank too poorly inside a cluster. The difference from the centre
+  with its correction terms ranks nearly as the codes do [2405.12497]; a random rotation added nothing.
+- Half the bits give the same nDCG and cost recall@200 unless twice as many are rescored; a quarter loses .003
+  and a fifth of recall@200.
+- Smaller clusters serve better than filing a row twice, at equal bytes. Complete segments from 2^13 rows are
+  clustered too: scanning the small ones whole cost more and found less.
+- Scoring the word search's 50 best by their vectors makes the fused answer as good as the exact scan's at every
+  budget: what the words find no longer depends on the probe.
+- The price of small clusters is their centres: one per 35 rows is 29 bytes a row as an 8-bit code (372 MB here,
+  3.9 GB at 135 million passages) against 6 for clusters of 162. Reaching clusters only through the tree nodes
+  that hold twice the budget cost .0025; the tree's reach is not tuned.
+- Owed: every time (a search's 15 ms warm; clustering 2^18, 2^21 and 2^24 rows), k-means in mini-batches with a
+  moving average [2611.09501] and clustering on the sign bits alone [2608.14648].
