@@ -2,12 +2,6 @@ use crate::allowed::Allowed;
 
 pub const BOUNDS: &[Allowed] = &[
     Allowed {
-        place: "crates/core/src/rows.rs RowSet",
-        kind: "words",
-        hash: "79e52b38661969bc0a6418d836629adf",
-        reason: "a bitset of one bit per segment row, allocated when the segment is opened and sized by the segment's rows: input size",
-    },
-    Allowed {
         place: "crates/encode/src/link.rs Waiting",
         kind: "urgent",
         hash: "888a1dfe853f7f4c3231712f3b3c17a7",
@@ -74,12 +68,6 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
-        place: "crates/engine/src/reply.rs Synced",
-        kind: "dropped_fields",
-        hash: "d3c27686a0efad486c200bd8035357dd",
-        reason: "one entry per source path that dropped fields in one sync, bounded by the source tree: input size",
-    },
-    Allowed {
         place: "crates/engine/src/setup.rs Setup",
         kind: "local",
         hash: "5e08c1878cf7a27118c3b86097c203f8",
@@ -104,28 +92,10 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one entry per column field in the segment file, bounded by the segment's input",
     },
     Allowed {
-        place: "crates/index/src/rows.rs Rows",
-        kind: "firsts",
-        hash: "971693197ef14699b4c2a8510bd5e1d5",
-        reason: "one offset per segment row, bounded by the segment's rows in the store file: input size",
-    },
-    Allowed {
-        place: "crates/index/src/rows.rs Rows",
-        kind: "places",
-        hash: "971693197ef14699b4c2a8510bd5e1d5",
-        reason: "read lazily only for placed rows, bounded by the segment's rows in the store file: input size",
-    },
-    Allowed {
         place: "crates/index/src/vectors.rs Centred",
         kind: "centres",
         hash: "aae2177ed770aa5bb53fdcba39baa52a",
         reason: "one 8-bit centre per cluster of a clustered vector file, about 29 bytes a row of its segment, loaded at the first search and held while the file is open: the layout the owner chose on 2026-12-22 (#205)",
-    },
-    Allowed {
-        place: "crates/index/src/vectors.rs Centred",
-        kind: "starts",
-        hash: "aae2177ed770aa5bb53fdcba39baa52a",
-        reason: "one offset per cluster of a clustered vector file, read with its centres and bounded by the segment's rows: input size",
     },
     Allowed {
         place: "crates/index/src/segment.rs Derived",
@@ -138,42 +108,6 @@ pub const BOUNDS: &[Allowed] = &[
         kind: "cuts",
         hash: "e9d8b9004a7dde936879de617958f3d0",
         reason: "one cut per passage of one document, bounded by the 64 MiB document: call life",
-    },
-    Allowed {
-        place: "crates/index/src/snapshot.rs Part",
-        kind: "vectors",
-        hash: "12ceb43de2418f10b7528131d7877e5a",
-        reason: "one entry per vector file attached to a segment part in the manifest: input size",
-    },
-    Allowed {
-        place: "crates/index/src/snapshot.rs Part",
-        kind: "converts",
-        hash: "12ceb43de2418f10b7528131d7877e5a",
-        reason: "one entry per converter recorded on the segment in the manifest: input size",
-    },
-    Allowed {
-        place: "crates/index/src/snapshot.rs Snapshot",
-        kind: "parts",
-        hash: "c0a88317cf3c0cc8215f1bfcc0df9c65",
-        reason: "one part per segment in the manifest, opened once and never grown while the snapshot is held: input size",
-    },
-    Allowed {
-        place: "crates/index/src/snapshot.rs Snapshot",
-        kind: "damaged",
-        hash: "c0a88317cf3c0cc8215f1bfcc0df9c65",
-        reason: "one entry per damaged file left out of the manifest, bounded by the manifest's files: input size",
-    },
-    Allowed {
-        place: "crates/index/src/sorted.rs Sorted",
-        kind: "heads",
-        hash: "a4e5d5d8e77a568b4cc63b12875fcc5b",
-        reason: "one head per 1,024 entries of the sorted section, sized by the entries in the store file: input size",
-    },
-    Allowed {
-        place: "crates/index/src/words.rs Words",
-        kind: "blocks",
-        hash: "560a649bc76e6fbc1a05580cafd260f5",
-        reason: "one block head per block of the lex file, sized by the file's rows: input size",
     },
     Allowed {
         place: "crates/model/src/formula.rs Formula",
@@ -201,12 +135,6 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one entry per chain running on the pool, bounded by active sync, meaning and search chains: call life",
     },
     Allowed {
-        place: "crates/sched/src/signal.rs PoolState",
-        kind: "alive",
-        hash: "586cd840ca7bd25198cacf0a8251ee47",
-        reason: "one entry per thread of the pool, fixed by the engine's threads option at start: input size",
-    },
-    Allowed {
         place: "crates/sched/src/stage.rs Stage",
         kind: "queue",
         hash: "3b71923747c53911ddb0586f6e80c705",
@@ -231,76 +159,10 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one key per resident block, kept equal to Lru.blocks and bounded by the Cache's byte budget",
     },
     Allowed {
-        place: "crates/store/src/catalog.rs Layer",
-        kind: "blocks",
-        hash: "1ba6292c27efad467559109723ff9c9f",
-        reason: "one path block per catalog block in the layer file, bounded by the layer's rows and file size: input size",
-    },
-    Allowed {
-        place: "crates/store/src/catalog.rs Layer",
-        kind: "hashed",
-        hash: "1ba6292c27efad467559109723ff9c9f",
-        reason: "one content block per content block in the catalog file, bounded by the file's content count: input size",
-    },
-    Allowed {
-        place: "crates/store/src/catalog.rs Catalog",
-        kind: "layers",
-        hash: "11c24b62f61daf2e1db3cf2415039282",
-        reason: "one layer per catalog file, held to at most MOST_LAYERS in the same module: input size",
-    },
-    Allowed {
-        place: "crates/store/src/manifest.rs Segment",
-        kind: "parts",
-        hash: "702c4b13bea55106dac2bbae5703beff",
-        reason: "one attached vector part per vector file of the segment in the manifest: input size",
-    },
-    Allowed {
-        place: "crates/store/src/manifest.rs Segment",
-        kind: "converts",
-        hash: "702c4b13bea55106dac2bbae5703beff",
-        reason: "one converter per conversion recorded in the manifest for the segment: input size",
-    },
-    Allowed {
-        place: "crates/store/src/manifest.rs Manifest",
-        kind: "segments",
-        hash: "09992bb4dcd11957b8fa471a50fd6d39",
-        reason: "one segment per segment recorded in the manifest file: input size",
-    },
-    Allowed {
         place: "crates/store/src/manifest.rs Manifest",
         kind: "catalogs",
         hash: "09992bb4dcd11957b8fa471a50fd6d39",
         reason: "one layered catalog per catalog file recorded in the manifest, bounded by MOST_LAYERS in catalog",
-    },
-    Allowed {
-        place: "crates/store/src/sieve.rs Sieve",
-        kind: "words",
-        hash: "24b905c497f2030c64bf06a5069ae9dc",
-        reason: "the bits of the filter over the paths of a catalog layer or over the terms or contents of a segment, sized by the section that holds it: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/marks.rs Sheet",
-        kind: "words",
-        hash: "f7034221760a836917eda4c7d21434fd",
-        reason: "one bit per row of one catalog layer, sized when the sync starts from the snapshot's row counts: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/marks.rs Marks",
-        kind: "sheets",
-        hash: "38ea04fe86a9c1de8c85d7ae9f63a05a",
-        reason: "one sheet per catalog layer of the snapshot, sized by the snapshot: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/pass.rs Stored",
-        kind: "signs",
-        hash: "7ac73778a90ee103e422e9c9f05e7f64",
-        reason: "one sign bit per vector dimension of a passage, fixed by the model's width: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/pass.rs Stored",
-        kind: "codes",
-        hash: "7ac73778a90ee103e422e9c9f05e7f64",
-        reason: "one code byte per vector dimension of a passage, fixed by the model's width: input size",
     },
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
@@ -327,22 +189,10 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "the final-row entries of one sync, bounded by the input source: call life",
     },
     Allowed {
-        place: "crates/sync/src/run.rs Pending",
-        kind: "ready",
-        hash: "d65e4e2faf17d5173c2f533d44415afe",
-        reason: "ready documents waiting for one segment batch, held near plan.segment_rows and one document's passages: input size",
-    },
-    Allowed {
         place: "crates/sync/src/run.rs Failed",
         kind: "kept",
         hash: "4830c18075842ed04bd6fce8d7850db7",
         reason: "held to MOST_NAMED entries by remember in run.rs; the count carries the total",
-    },
-    Allowed {
-        place: "crates/sync/src/run.rs DroppedFields",
-        kind: "firsts",
-        hash: "90e459c7d5a8f38929b3251629537264",
-        reason: "one entry per source path that dropped a field in one sync, bounded by the source tree: input size",
     },
     Allowed {
         place: "crates/sync/src/claims.rs Claims",
@@ -351,40 +201,10 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "the contents being read, converted or built and those of segments not yet published, which the rooms of the stages bound, released with each publish; a failed conversion keeps its reason for the run: call life",
     },
     Allowed {
-        place: "crates/sync/src/addresses.rs Addresses",
-        kind: "owners",
-        hash: "a5391b49cad61895512b962c90602202",
-        reason: "one slot of 21 bytes per record address of one sync, bounded by the source tree's records: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/addresses.rs Addresses",
-        kind: "files",
-        hash: "a5391b49cad61895512b962c90602202",
-        reason: "one number per file of one sync that holds others (records, an archive, mail), bounded by the source tree's files: input size",
-    },
-    Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
         hash: "b1aaea98e470c9dcabeb5b430ac70b19",
         reason: "folds in flight, held to MOST_FOLDS by folds() in sync.rs: call life",
-    },
-    Allowed {
-        place: "crates/sync/src/run.rs Run",
-        kind: "fixed",
-        hash: "b1aaea98e470c9dcabeb5b430ac70b19",
-        reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/run.rs Run",
-        kind: "folders",
-        hash: "b1aaea98e470c9dcabeb5b430ac70b19",
-        reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
-    },
-    Allowed {
-        place: "crates/sync/src/run.rs Run",
-        kind: "kept",
-        hash: "b1aaea98e470c9dcabeb5b430ac70b19",
-        reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
