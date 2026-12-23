@@ -30,6 +30,8 @@ mod leavings;
 mod lingering;
 mod live;
 mod lossless;
+mod invisible;
+mod equal_bytes;
 mod meaning;
 mod memory;
 mod merge_crash;

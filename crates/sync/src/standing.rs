@@ -1,5 +1,6 @@
 use sift_store::catalog::{Entry, Position, Stamp, State, Trial};
 
+use crate::claims::Mishap;
 use crate::run::{RECORD, Run, checked, file_of, located};
 use crate::trials::raised;
 use crate::work::FetchKind;
@@ -97,6 +98,18 @@ pub(crate) fn spared(run: &Run, target: &FetchKind, path: &str) -> bool {
     }
     let refused = located(run, &inside(path)).map(|known| known.entry.state);
     !matches!(refused, Some(State::Failed { trial: Some(trial), .. }) if raised(&trial, target))
+}
+
+pub(crate) fn failed(run: &Run, path: String, stamp: Stamp, mishap: Mishap) -> Option<Entry> {
+    let Mishap { reason, trial, passing } = mishap;
+    if passing && standing(run, &path) {
+        run.keep_under(&inside(&path));
+        run.fail(path, format!("{reason}{STAYS}"));
+        return None;
+    }
+    run.fail(path.clone(), reason.clone());
+    let Stamp { size, changed } = stamp;
+    Some(Entry { path, state: State::Failed { size, changed, reason, trial } })
 }
 
 pub(crate) fn fail_unread(run: &Run, path: String, reason: &str) {

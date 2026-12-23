@@ -150,6 +150,9 @@ pub fn turn_after(fake: &ConverterFake, files: usize) {
 }
 
 fn gone_through(kept: &FakeState, name: &str, unfolding: &mut Unfolding) -> Option<Result<TurnEnd, ConvertFault>> {
+    if let Some(fault) = kept.stops.get(name) {
+        return Some(Err(fault.clone()));
+    }
     let mut readouts = kept.scripted.get(name)?.iter();
     let whole = InnerPlace::default();
     let own = readouts.next().filter(|_| !whole.encloses(&unfolding.terms().after)).cloned();

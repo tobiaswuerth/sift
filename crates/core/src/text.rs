@@ -76,6 +76,11 @@ impl Converted {
 
     #[must_use]
     pub fn blocked(mut self, mut blocks: Vec<Block>) -> Self {
+        let lines = self.lines();
+        blocks.retain(|block| block.first_line <= lines);
+        for block in &mut blocks {
+            block.last_line = block.last_line.min(lines);
+        }
         blocks.sort_by_key(|block| block.first_line);
         self.blocks = blocks.into_boxed_slice();
         self

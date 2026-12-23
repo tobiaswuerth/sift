@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use sift_core::fields::FieldValue;
-use sift_core::hash::ContentHash;
+use sift_core::hash::{ContentHash, Hashing};
 use sift_core::markup::{markdown, plain};
 use sift_core::num::{at, thin};
 use sift_core::passages::{Passage, Policy, cut};
@@ -34,6 +34,21 @@ pub fn drafted_as(
     let cuts = passages.iter().zip(unders).map(|(passage, under)| words(&converted, passage, &under, policy));
     let cuts = cuts.collect();
     Derived { hash, converted, fields: fields.to_vec(), cuts, convert }
+}
+
+pub(crate) fn content_as(reading: &str, bytes: ContentHash) -> ContentHash {
+    let mut hashing = Hashing::default();
+    hashing.add(bytes.bytes());
+    hashing.add(reading.as_bytes());
+    hashing.done()
+}
+
+pub(crate) fn native_content(format: Format, bytes: ContentHash) -> ContentHash {
+    match format {
+        Format::Plain => bytes,
+        Format::Markdown => content_as("text/markdown", bytes),
+        Format::Records => content_as("application/jsonl", bytes),
+    }
 }
 
 pub(crate) fn native_text(format: Format, text: &str) -> Converted {

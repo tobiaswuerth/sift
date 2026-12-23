@@ -21,6 +21,7 @@ crate::claims::Claims::release fn release (& self , segments : & [u64]) -> HashS
 crate::claims::Claims::seal fn seal (& self , segment : u64 , contents : & [ContentHash])
 crate::claims::Claims::take fn take (& self , content : & ContentHash , stored : impl FnOnce () -> Result < bool , Failure >) -> Result < bool , Failure >
 crate::claims::Mishap struct
+crate::claims::Mishap.passing field bool
 crate::claims::Mishap.reason field String
 crate::claims::Mishap.trial field Option < Trial >
 crate::control mod

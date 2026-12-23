@@ -46,8 +46,8 @@ fn the_50_best_of_the_words_are_scored_exactly_and_a_row_of_zeros_takes_no_place
     let by_words: Vec<String> = kit.found("harbour")?;
     assert_eq!(by_words.len(), HARBOURS);
     let row = |at: &str| {
-        let name = at.trim_start_matches("kit/h").split('.').next().unwrap_or_default();
-        row_of(&kit, &harbour(name.parse()?))
+        let path = at.trim_start_matches("kit/").split(':').next();
+        row_of(&kit, path.unwrap_or_default())
     };
     let ranks = by_words.iter().map(|at| row(at)).zip(0..).map(|(row, rank)| Ok((row?, rank)));
     let ranks: HashMap<usize, usize> = ranks.collect::<Result<_, Box<dyn std::error::Error>>>()?;

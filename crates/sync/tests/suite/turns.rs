@@ -193,7 +193,7 @@ fn an_archive_of_many_turns_killed_at_any_write_is_completed_by_the_next_sync() 
     Ok(())
 }
 
-fn state_of(kit: &Kit, path: &str) -> Tested<State> {
+pub(crate) fn state_of(kit: &Kit, path: &str) -> Tested<State> {
     let entry = kit.collection.snapshot().catalog().get(kit.collection.working(), path)?.ok_or("a row")?;
     Ok(entry.state)
 }

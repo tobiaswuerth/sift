@@ -38,7 +38,11 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 ```
 
 - A file whose size and change time are unchanged is not read again; of a file read, only the content hash decides
-  whether anything changed.
+  whether anything changed. The hash covers the bytes and what they are read as: files of equal bytes share one text
+  only when they are read alike, so notes.txt renamed to notes.md is read anew, with its front matter.
+- A file that cannot be read now, since access is denied or no convert worker could be started or take it, keeps what
+  an earlier sync read of it and is read again by the next sync; a file inside an archive goes only once the archive
+  was read without it. An archive that fails says nothing of another archive of equal bytes.
 - Text is found by its words after the first publish and by meaning as its encodings attach, part by part.
 - Sync keeps no memory of jobs: stopping, killing or doubling it changes nothing about what is missing. A kill
   costs time only: a file whose records or inner documents were published before it was read to its end is marked in

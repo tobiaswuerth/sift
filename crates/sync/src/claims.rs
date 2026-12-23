@@ -10,6 +10,7 @@ use sift_store::failure::Failure;
 pub struct Mishap {
     pub reason: String,
     pub trial: Option<Trial>,
+    pub passing: bool,
 }
 
 enum Claim {

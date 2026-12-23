@@ -52,6 +52,20 @@ fn every_passage_names_the_places_and_the_mark_of_the_blocks_that_cross_its_line
 }
 
 #[test]
+fn a_block_past_the_last_line_is_dropped_and_one_that_reaches_past_it_ends_there() {
+    let lines = |text: &str| -> Vec<[u32; 2]> {
+        let given = vec![block(1, 1), block(2, 3), block(3, 4), block(4, 4)];
+        let converted = Converted::laid(text).blocked(given);
+        converted.blocks().iter().map(|block| [block.first_line, block.last_line]).collect()
+    };
+    assert_eq!(lines("a\nb\nc\nd"), [[1, 1], [2, 3], [3, 4], [4, 4]]);
+    assert_eq!(lines("a\nb\nc\n"), [[1, 1], [2, 3], [3, 3]]);
+    assert_eq!(lines("a\nb"), [[1, 1], [2, 2]]);
+    assert_eq!(lines("\u{feff}"), [[0; 2]; 0]);
+    assert_eq!(cut(&Converted::laid("\u{feff}").blocked(vec![block(1, 1)]), Policy::STANDARD), []);
+}
+
+#[test]
 fn blocks_given_out_of_line_order_are_held_in_line_order() {
     let converted = Converted::laid("a\nb\nc\n").blocked(vec![block(3, 3), block(1, 2), block(2, 2), block(1, 1)]);
     let lines: Vec<[u32; 2]> = converted.blocks().iter().map(|block| [block.first_line, block.last_line]).collect();

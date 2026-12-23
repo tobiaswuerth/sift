@@ -3,10 +3,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sift_convert::ConvertFault;
 use sift_proto::readout::Readout;
 use sift_store::catalog::Entry;
 use sift_sync::merge::merges;
-use sift_testkit::converter::{ConverterFake, nest, turn_after};
+use sift_testkit::converter::{ConverterFake, nest, pass, stop_on, turn_after};
 use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 use sift_testkit::seeded::Seeded;
@@ -19,20 +20,28 @@ use crate::refused::reopened;
 const SEEDS: u64 = 8;
 const ROUNDS: u64 = 5;
 const WRITES: u64 = 60;
+const LATE: ConvertFault = ConvertFault::Late(Duration::from_secs(30));
 const WORDS: [&str; 7] = ["granite", "basalt", "quartz", "slate", "marl", "tuff", "gneiss"];
 const PATHS: [&str; 7] = ["a.jsonl", "a.jsonl#b.jsonl", "c.txt", "d/e.txt", "p.aa", "q.aa", "p.aa#r.aa"];
 const INSIDE: [&str; 5] = ["one.md", "two#x.md", "three.md", "in/four.md", "five.md"];
 
+#[derive(Clone, Default)]
+struct Pack {
+    bytes: String,
+    holds: Vec<Readout>,
+    late: bool,
+}
+
 #[derive(Clone)]
 struct Version {
     leaf: Option<Leaf>,
-    holds: Vec<Readout>,
+    pack: Pack,
 }
 
 struct World {
     seeded: Seeded,
     fake: Arc<ConverterFake>,
-    now: BTreeMap<&'static str, Vec<Readout>>,
+    now: BTreeMap<&'static str, Pack>,
     before: BTreeMap<&'static str, Version>,
 }
 
@@ -47,18 +56,41 @@ impl World {
         let count = usize::try_from(self.seeded.below(7)).unwrap_or(0);
         let kind = path.rsplit('.').next();
         if kind == Some("aa") {
-            let own = outer(&self.text());
-            let within = INSIDE.iter().take(count).map(|name| inner(name, &self.text()));
-            let holds: Vec<Readout> = std::iter::once(own).chain(within).collect();
-            nest(&self.fake, path, holds.clone());
-            self.now.insert(path, holds);
-            kit.tree.put(path, &format!("bytes {}", self.seeded.draw()));
+            let pack = self.pack(count);
+            kit.tree.put(path, &pack.bytes);
+            self.place(path, pack);
         } else if kind == Some("jsonl") {
             let rows: Vec<String> = (0..count).map(|_| self.text()).collect();
             kit.tree.put(path, &lines(&rows.iter().map(String::as_str).collect::<Vec<&str>>()));
         } else {
             kit.tree.put(path, &self.text());
         }
+    }
+
+    fn pack(&mut self, count: usize) -> Pack {
+        let late = self.seeded.below(4) == 0;
+        let equal = self.now.values().find(|pack| !pack.bytes.is_empty()).cloned();
+        if let Some(equal) = equal.filter(|_| self.seeded.below(2) == 0) {
+            return Pack { late, ..equal };
+        }
+        let own = outer(&self.text());
+        let within = INSIDE.iter().take(count).map(|name| inner(name, &self.text()));
+        let holds = std::iter::once(own).chain(within).collect();
+        Pack { bytes: format!("bytes {}", self.seeded.draw()), holds, late }
+    }
+
+    fn place(&mut self, path: &'static str, pack: Pack) {
+        nest(&self.fake, path, pack.holds.clone());
+        pass(&self.fake, path);
+        if pack.late {
+            stop_on(&self.fake, path, LATE);
+        }
+        self.now.insert(path, pack);
+    }
+
+    fn cut_off(&self) -> Vec<&'static str> {
+        let packs = self.now.iter().filter(|(_, pack)| !pack.bytes.is_empty() && !pack.late);
+        packs.map(|(path, _)| *path).collect()
     }
 
     fn change(&mut self, kit: &Kit) {
@@ -68,12 +100,11 @@ impl World {
                 continue;
             }
             let other = self.before.get(path).cloned().filter(|_| choice == 3);
-            let holds = self.now.get(path).cloned().unwrap_or_default();
+            let pack = self.now.remove(path).unwrap_or_default();
             let leaf = kit.tree.exchange(path, other.as_ref().and_then(|version| version.leaf.clone()));
-            self.before.insert(path, Version { leaf, holds });
+            self.before.insert(path, Version { leaf, pack });
             if let Some(version) = other {
-                nest(&self.fake, path, version.holds.clone());
-                self.now.insert(path, version.holds);
+                self.place(path, version.pack);
             } else if choice > 4 {
                 self.write(kit, path);
             }
@@ -124,6 +155,34 @@ fn broken_off(world: &mut World, kit: Kit) -> Result<Kit, Box<dyn std::error::Er
     reopened(&kit, &Arc::new(kit.files.faults.restarted()))
 }
 
+fn read_of(kit: &Kit, packs: &[&'static str]) -> Tested<Vec<Entry>> {
+    let mut rows = Vec::new();
+    kit.collection.snapshot().catalog().scan(kit.collection.working(), "", &mut |entry| {
+        let of = |path: &str| *path == entry.path || entry.path.starts_with(&format!("{path}#"));
+        let holder = PATHS.iter().filter(|path| of(path)).max_by_key(|path| path.len());
+        if entry.state.content().is_some() && holder.is_some_and(|holder| packs.contains(holder)) {
+            rows.push(entry);
+        }
+        true
+    })?;
+    Ok(rows)
+}
+
+fn assert_outage_costs_nothing(world: &World, kit: &Kit, drawn: &str) -> Tested {
+    let packs = world.cut_off();
+    for path in &packs {
+        stop_on(&world.fake, path, ConvertFault::Unreachable("the convert worker could not be reached".to_owned()));
+    }
+    let before = read_of(kit, &packs)?;
+    kit.synced(Duration::ZERO)?;
+    let after = read_of(kit, &packs)?;
+    assert_eq!(before, after, "{drawn}");
+    for path in &packs {
+        pass(&world.fake, path);
+    }
+    Ok(())
+}
+
 #[test]
 fn after_any_changes_and_kills_a_store_holds_what_a_fresh_sync_of_the_folder_holds() -> Tested {
     for seed in 0..SEEDS {
@@ -134,6 +193,7 @@ fn after_any_changes_and_kills_a_store_holds_what_a_fresh_sync_of_the_folder_hol
             turn_after(&world.fake, files_a_turn);
             world.change(&kit);
             kit = broken_off(&mut world, kit)?;
+            assert_outage_costs_nothing(&world, &kit, &format!("seed {seed}, round {round}"))?;
             kit.synced(Duration::ZERO)?;
             merges(&kit.collection)?;
             let fresh = reopened(&kit, &Arc::new(Memory::from(Arc::clone(&kit.clock))))?;
