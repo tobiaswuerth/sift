@@ -155,10 +155,18 @@ impl<'a> WeightWriter<'a> {
 
 fn stored(name: &str, recorded: &Recorded, precision: Precision, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {
     let wide_bytes = converted(name, recorded.scalar, bytes)?;
+    if !finite(&wide_bytes) {
+        return Err(PackFault::Numberless(name.to_owned()));
+    }
     if !precision.is_half() {
         return Ok(wide_bytes);
     }
     halves(name, &wide_bytes)
+}
+
+fn finite(bytes: &[u8]) -> bool {
+    let (chunks, _) = bytes.as_chunks::<FLOAT_PAIR>();
+    chunks.iter().all(|chunk| f32::from_le_bytes(*chunk).is_finite())
 }
 
 fn halves(name: &str, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {

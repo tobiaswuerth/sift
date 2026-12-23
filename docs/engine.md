@@ -63,7 +63,7 @@ list > diff > read and hash > convert > cut > index words > publish > tokenize >
 | Telemetry of the runtime | Off: `sift-model` turns it off where it makes the runtime's environment, and on Unix, where the published library sends before that place is reached, it first starts itself anew in the same process with `ORT_DISABLE_TELEMETRY` set, so that no uploader, event or identifier of the machine is made | Built (#492): a worker leaves the home of its user as it was, asserted by a test; that nothing is sent on Windows, where the library only offers events to the system, no test asserts |
 | Idle | After five idle minutes the worker ends and the GPU is free. The model's files stay in the system's file cache, and the next call starts the worker again while words answer | Exercised with a model (#192): GPU memory back at its idle baseline after five minutes and the worker gone; the next call answered words in 9 ms saying meaning was loading and meaning was ready 4.2 s later; a fresh server's first call answered words in 63 ms [M 6] |
 | Ranking model | A second model in the same worker and runtime; a search's passages go ahead of bulk work | A ranking package is packed in 16 bits and the worker scores pairs on each route (#198); a search is ranked by it inside its deadline and keeps the fused order with a note when it cannot (#199) |
-| Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept, how many tokens the model knows) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. The packer, a command of the model worker's program written in Rust, writes the graph from the published weights by the recipe of [M 6] and admits a package only if its vectors match the reference. No Python anywhere (decided by the owner on 2026-12-19). Every model that may need a GPU is provided by the project as a finished package on Hugging Face (decided by the owner on 2026-12-20): a user downloads it by name, never packs a model or runs a build tool, and the machine does the one step bound to its GPU; the project publishes no engine bound to a GPU (#277) | Built: the engine and worker read a package folder (#191); fetching a package by name is #275 |
+| Model package | A folder named by the hash of its contents: weights for the runtime, the tokenizer, a recipe (pooling, prefixes, dimensions kept, how many tokens the model knows) and reference outputs. A store names the package and the dimensions kept, where today it names the weights alone. The packer, a command of the model worker's program written in Rust, writes the graph from the published weights by the recipe of [M 6] and admits a package only if its vectors match the reference; published weights that hold a value that is no finite number are refused with the name of the weight. No Python anywhere (decided by the owner on 2026-12-19). Every model that may need a GPU is provided by the project as a finished package on Hugging Face (decided by the owner on 2026-12-20): a user downloads it by name, never packs a model or runs a build tool, and the machine does the one step bound to its GPU; the project publishes no engine bound to a GPU (#277) | Built: the engine and worker read a package folder (#191); fetching a package by name is #275 |
 
 A model package on Hugging Face lies under one organisation, one model repository per package name, at a pinned
 revision and never a branch. The repository holds the package's files as the packer wrote them; the file the RTX
@@ -109,13 +109,17 @@ A collection is encoded by one model: vectors of different models cannot be mixe
   list stays held, and the next sync goes on.
 - A file that cannot be read is a catalog row with its reason, tried again when the file changes.
 - A worker silent for ten minutes or with a broken link is ended and started at the next call; one that could not
-  start is tried again after thirty seconds.
+  start is tried again after thirty seconds. A worker is silent while it owes an answer and gives none, whoever waits:
+  the call that finds it so ends it, also where every search before gave up at its own deadline. A worker started by
+  hand for engines elsewhere has no engine to end it: it ends itself once a run of its model has lasted ten minutes.
 - A worker that answers a batch with a fault of its runtime is ended as well. The sync that fed it waits for the new
   worker and feeds the batch again; a batch that fails three times ends the round, with what is encoded kept.
 - A sync whose encoding ended by a fault answers at once: the merges and joins it had held back run after its answer.
 - A worker ends with its engine: once its input is closed, a call that has not returned within three seconds no longer
   keeps the process, and a load that outlasts the ten minutes the engine waits for one does not either. The process is
-  then cut off on the spot, without closing a runtime that a stuck call is still inside of. The end of the input is
+  then cut off on the spot, without closing a runtime that a stuck call is still inside of: it ends itself with the
+  exit code 70, which the system takes for an end and not for a crash, so that no dump of its memory is written and no
+  report is made. Only where the system refuses that does the process break off as a crash. The end of the input is
   heard whatever is waiting: the engine sends a worker at most eight calls ahead of their answers, the worker holds as
   many and drops a caller that sends more, and what waits beyond that waits in the engine, where a search that gives
   up takes its call back.

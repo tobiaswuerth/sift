@@ -6,7 +6,7 @@ use sift_encode::{Encoder, MOST_BATCHES, Running, Submitted, Urgency};
 
 use crate::scripted::{answer, shot};
 use crate::written::{Recorder, Written};
-use crate::{PATIENCE, TOKEN, Talk, Tested, finished, greeting_then, marked, opened, ready};
+use crate::{TOKEN, Talk, Tested, finished, greeting_then, marked, opened, patient, ready};
 
 fn held_back(mut talk: Talk) -> Result<Vec<sift_proto::message::Message>, String> {
     let first = shot(&mut talk)?;
@@ -36,7 +36,7 @@ fn the_link_keeps_two_batches_at_the_worker_and_sends_an_urgent_call_at_once() -
     let (control, reading) = (stream.try_clone()?, stream.try_clone()?);
     let written = Written::holding(2);
     let to = Box::new(Recorder::new(stream, &written));
-    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, PATIENCE)?;
+    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, &patient())?;
     let [one, two, three, four]: [Vec<Vec<u32>>; 4] = [vec![vec![10]], vec![vec![20]], vec![vec![30]], vec![vec![40]]];
     let first = worker.submit(one.clone(), Urgency::Bulk)?;
     assert!(written.held());

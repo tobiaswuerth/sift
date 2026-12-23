@@ -213,8 +213,8 @@ fn owned(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| (*item).to_owned()).collect()
 }
 
-pub(crate) fn searching(queries: &[&str], collections: &[&str], size: usize) -> Call {
-    Call::Search(Searched {
+pub(crate) fn searched(queries: &[&str], collections: &[&str], size: usize) -> Searched {
+    Searched {
         queries: owned(queries),
         filter: None,
         collections: owned(collections),
@@ -223,7 +223,11 @@ pub(crate) fn searching(queries: &[&str], collections: &[&str], size: usize) -> 
         fields: Vec::new(),
         deadline: None,
         timed: false,
-    })
+    }
+}
+
+pub(crate) fn searching(queries: &[&str], collections: &[&str], size: usize) -> Call {
+    Call::Search(searched(queries, collections, size))
 }
 
 pub(crate) fn reading(pointers: &[&str], size: usize) -> Call {

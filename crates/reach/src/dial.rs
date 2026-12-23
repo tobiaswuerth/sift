@@ -1,13 +1,12 @@
 use std::io;
 use std::net::{SocketAddr, TcpStream};
 use std::sync::Arc;
-use std::sync::mpsc::sync_channel;
 use std::time::Duration;
 
-use sift_core::time::{Clock, Deadline, spanned};
-use sift_sched::pool::spawned;
+use sift_core::time::{Clock, Deadline};
 use sift_store::disk::SystemClock;
 
+use crate::lookup::{Lookups, late};
 use crate::network::{Network, SystemNetwork};
 
 const LEAST_SHARE: Duration = Duration::from_millis(1);
@@ -16,6 +15,7 @@ const NAMES_NOTHING: &str = "the name leads to no address";
 #[derive(Clone)]
 pub struct Dialer {
     network: Arc<dyn Network>,
+    lookups: Lookups,
     pub(crate) clock: Arc<dyn Clock>,
 }
 
@@ -25,14 +25,10 @@ impl Default for Dialer {
     }
 }
 
-fn late(what: &str, most: Duration) -> io::Error {
-    io::Error::new(io::ErrorKind::TimedOut, format!("{what} within {}", spanned(most)))
-}
-
 impl Dialer {
     #[must_use]
     pub fn new(network: Arc<dyn Network>, clock: Arc<dyn Clock>) -> Self {
-        Self { network, clock }
+        Self { network, lookups: Lookups::default(), clock }
     }
 
     #[must_use]
@@ -59,17 +55,6 @@ impl Dialer {
     }
 
     fn places(&self, address: &str, most: Duration) -> io::Result<Vec<SocketAddr>> {
-        address.parse().map_or_else(|_name| self.looked_up(address, most), |place| Ok(vec![place]))
-    }
-
-    fn looked_up(&self, address: &str, most: Duration) -> io::Result<Vec<SocketAddr>> {
-        let (network, named) = (Arc::clone(&self.network), address.to_owned());
-        let (telling, told) = sync_channel(1);
-        let looking = spawned("sift-lookup", move || {
-            let sent = telling.send(network.places(&named));
-            drop(sent);
-        })?;
-        drop(looking);
-        told.recv_timeout(most).map_err(|_unheard| late("the name was not looked up", most))?
+        address.parse().map_or_else(|_name| self.lookups.places(&self.network, address, most), |place| Ok(vec![place]))
     }
 }

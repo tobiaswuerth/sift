@@ -19,6 +19,7 @@ mod renewal;
 mod session;
 mod soundness;
 mod tether;
+mod vigil;
 mod weights;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;

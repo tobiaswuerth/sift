@@ -4,6 +4,7 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 
 use clap::Parser;
+use sift_infer::tether::{STUCK_EXIT, WayOut};
 
 mod program;
 
@@ -23,9 +24,13 @@ fn main() -> ExitCode {
     };
     #[cfg(not(unix))]
     let silenced = Ok(());
+    #[cfg(unix)]
+    let ending = WayOut { leave: || sift_start::leave(STUCK_EXIT), last: std::process::abort };
+    #[cfg(windows)]
+    let ending = WayOut { leave: || sift_start::end(None, STUCK_EXIT), last: std::process::abort };
     let library = silenced.and_then(|()| runtime_library(&arguments, env::current_exe()));
     let outcome: Result<(), Box<dyn Error>> =
-        library.map_err(Into::into).and_then(|library| run(&arguments, &library, std::process::abort));
+        library.map_err(Into::into).and_then(|library| run(&arguments, &library, ending));
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

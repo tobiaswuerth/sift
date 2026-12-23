@@ -53,6 +53,7 @@ pub enum PackFault {
     Width { asked: u32, available: u32 },
     Graph { graph: String, flaw: Flaw },
     HalfOverflow(String),
+    Numberless(String),
     MissingEngine(PathBuf),
     BuilderUnstarted { program: String, cause: String },
     BuilderLate(String),
@@ -86,6 +87,7 @@ impl PackFault {
             }
             Self::Graph { graph, flaw } => write!(shown, "the graph `{graph}` is malformed: {flaw}"),
             Self::HalfOverflow(_)
+            | Self::Numberless(_)
             | Self::MissingEngine(_)
             | Self::BuilderUnstarted { .. }
             | Self::BuilderLate(_)
@@ -99,6 +101,11 @@ impl PackFault {
             Self::HalfOverflow(name) => {
                 write!(shown, "the tensor `{name}` holds a value too large for a 16-bit float")
             }
+            Self::Numberless(name) => write!(
+                shown,
+                "the weight `{name}` holds a value that is no finite number: the published files are damaged or \
+                 unfinished, so fetch them again or choose another model"
+            ),
             Self::MissingEngine(path) => {
                 write!(shown, "the builder wrote no engine file at {}", path.display())
             }

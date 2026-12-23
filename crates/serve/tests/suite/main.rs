@@ -16,5 +16,6 @@ mod replies;
 mod rig;
 mod secure;
 mod shapes;
+mod successor;
 mod tokens;
 mod tools;

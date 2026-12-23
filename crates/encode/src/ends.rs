@@ -8,7 +8,7 @@ use sift_core::held::{awaited, locked, waited};
 use sift_sched::pool::Spawn;
 
 use crate::fault::WorkerFault;
-use crate::link::{Link, SILENT};
+use crate::link::{Link, SILENT, WorkerPatience};
 
 const LEAVING: Duration = Duration::from_secs(5);
 const CHILD_NAP: Duration = Duration::from_millis(10);
@@ -39,6 +39,17 @@ pub(crate) struct Ends {
     socket: Option<Arc<TcpStream>>,
 }
 
+pub(crate) struct Wires {
+    pub(crate) to: Box<dyn Write + Send>,
+    pub(crate) from: Box<dyn Read + Send>,
+}
+
+#[derive(Default)]
+pub(crate) struct Behind {
+    pub(crate) child: Option<Child>,
+    pub(crate) socket: Option<Arc<TcpStream>>,
+}
+
 pub(crate) struct LinkStream {
     pub(crate) stream: Arc<TcpStream>,
 }
@@ -64,13 +75,14 @@ impl Write for LinkStream {
 
 impl Ends {
     pub(crate) fn open(
-        mut to: Box<dyn Write + Send>,
-        mut from: Box<dyn Read + Send>,
-        child: Option<Child>,
-        socket: Option<Arc<TcpStream>>,
+        wires: Wires,
+        behind: Behind,
+        patience: WorkerPatience,
         spawn: Spawn<'_>,
     ) -> Result<Self, WorkerFault> {
-        let link = Arc::new(Link::default());
+        let Wires { mut to, mut from } = wires;
+        let Behind { child, socket } = behind;
+        let link = Arc::new(Link::new(patience));
         let ended = Arc::new(WriterDone::default());
         let ends = Self { link: Arc::clone(&link), writer: Arc::clone(&ended), child: Mutex::new(child), socket };
         let writing = Arc::clone(&link);

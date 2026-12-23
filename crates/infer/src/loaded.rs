@@ -8,6 +8,7 @@ use sift_model::package::Package;
 use sift_proto::message::{Timing, TimingShape};
 
 use crate::session::{Breakdown, Choice, Course, Runtime, Session};
+use crate::tether::Vigil;
 
 const TIMED_ROWS: [u32; 3] = [1, 8, 32];
 const TIMED_TOKENS: [u32; 2] = [8, 64];
@@ -22,6 +23,7 @@ struct Makings {
 pub struct Loaded {
     seat: Arc<Mutex<Option<Session>>>,
     makings: Arc<Makings>,
+    vigil: Option<Arc<Vigil>>,
     device: &'static str,
     ranks: bool,
     most_rows: u32,
@@ -41,6 +43,7 @@ impl Loaded {
         Ok(Self {
             seat: Arc::new(Mutex::new(Some(session))),
             makings: Arc::new(makings),
+            vigil: None,
             device: if on_cpu { "cpu" } else { "cuda:0" },
             ranks: formula.kind == Purpose::Ranking,
             most_rows: formula.most_rows(),
@@ -48,8 +51,14 @@ impl Loaded {
         })
     }
 
+    #[must_use]
+    pub fn watched(self, vigil: Vigil) -> Self {
+        Self { vigil: Some(Arc::new(vigil)), ..self }
+    }
+
     fn run<T>(&self, call: impl FnOnce(&mut Session) -> Result<T, Breakdown>) -> Result<T, Breakdown> {
         let mut seat = locked(&self.seat);
+        let running = self.vigil.as_deref().map(Vigil::running);
         let mut session = match seat.take() {
             Some(session) => session,
             None => self.makings.runtime.session(&self.makings.package, self.makings.device)?,
@@ -58,6 +67,7 @@ impl Loaded {
         if answered.as_ref().err().is_none_or(Breakdown::harmless) {
             *seat = Some(session);
         }
+        drop(running);
         answered
     }
 

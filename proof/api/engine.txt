@@ -98,6 +98,7 @@ crate::door::Door.token field Secret
 crate::door::announce fn announce (home : & Home , door : & Door) -> Result < () , Fault >
 crate::door::found fn found (home : & Home) -> Option < Door >
 crate::door::withdraw fn withdraw (home : & Home , door : & Door) -> Result < () , Fault >
+crate::door::withheld fn withheld (home : & Home) -> Result < bool , Fault >
 crate::engine mod
 crate::engine::Engine struct
 crate::engine::Engine::call fn call (& self , call : & Call) -> Result < Reply , Fault >

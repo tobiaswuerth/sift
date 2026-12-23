@@ -13,7 +13,10 @@ use sift_testkit::latch::Latch;
 use sift_testkit::worker::Serving;
 
 use crate::written::{Cut, Recorder, Written};
-use crate::{RIG_DEADLINE, TOKEN, Talk, Tested, finished, greeting_then, joined, marked, opened, ready, remote, said};
+use crate::{
+    RIG_DEADLINE, TOKEN, Talk, Tested, finished, greeting_then, joined, marked, opened, patient, ready, remote, said,
+    within,
+};
 
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
 
@@ -110,7 +113,7 @@ fn a_failure_without_a_call_id_breaks_the_link_with_its_reason() -> Tested {
 fn a_call_not_answered_within_the_patience_ends_the_worker_and_says_so() -> Tested {
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), Talk::drain)?;
-    let worker = Worker::joined(&address, TOKEN, &package, Duration::from_millis(200))?;
+    let worker = Worker::joined(&address, TOKEN, &package, &within(Duration::from_millis(200)))?;
     let message = said(worker.encode(vec![vec![1, 2]], Urgency::Bulk)).ok_or("an error")?;
     assert_eq!(message, "the model worker did not answer within 200 ms: it is ended");
     assert_eq!(worker.broken().map(|fault| fault.to_string()).as_deref(), Some(message.as_str()));
@@ -144,8 +147,10 @@ fn a_peer_that_never_greets_back_is_given_up_within_the_patience() -> Tested {
         talk.hear()?;
         talk.drain()
     })?;
-    let message =
-        Worker::joined(&address, TOKEN, &package, Duration::from_millis(200)).err().ok_or("an error")?.to_string();
+    let message = Worker::joined(&address, TOKEN, &package, &within(Duration::from_millis(200)))
+        .err()
+        .ok_or("an error")?
+        .to_string();
     assert_eq!(message, "the model worker did not answer within 200 ms: it is ended");
     finished(server)?;
     Ok(())
@@ -229,7 +234,7 @@ fn a_failed_send_fails_a_waiting_call_at_once_with_its_cause() -> Tested {
     let control = stream.try_clone()?;
     let reading = stream.try_clone()?;
     let to = Box::new(Cut::after_greeting(stream, io::ErrorKind::Other, "the line broke")?);
-    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, crate::PATIENCE)?;
+    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, &patient())?;
     let message = said(worker.encode(vec![vec![1, 2]], Urgency::Bulk)).ok_or("an error")?;
     assert_eq!(message, "the model worker could not be told: the line broke");
     assert_eq!(worker.broken().map(|fault| fault.to_string()).as_deref(), Some(message.as_str()));
@@ -259,16 +264,14 @@ fn a_thread_that_cannot_start_ends_the_link_and_the_writer_leaves() -> Tested {
         drop(running);
         Ok(())
     };
-    let failed = Worker::joined_with(&served.address, TOKEN, &package, crate::PATIENCE, &spawn)
-        .err()
-        .ok_or("an error")?
-        .to_string();
+    let failed =
+        Worker::joined_with(&served.address, TOKEN, &package, &patient(), &spawn).err().ok_or("an error")?.to_string();
     assert_eq!(failed, "no thread could be started: the test refused the reader thread");
     assert!(!finished_writer.closed_after(RIG_DEADLINE));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     let refused =
         |_name: String, _work: Task| -> io::Result<()> { Err(io::Error::other("the test refused the writer thread")) };
-    let first = Worker::joined_with(&served.address, TOKEN, &package, crate::PATIENCE, &refused)
+    let first = Worker::joined_with(&served.address, TOKEN, &package, &patient(), &refused)
         .err()
         .ok_or("an error")?
         .to_string();
@@ -282,7 +285,7 @@ fn a_clean_pair_drop_tells_the_worker_bye() -> Tested {
     let served = Serving::start(package.name(), TOKEN, "m")?;
     let stream = TcpStream::connect(&served.address)?;
     let reading = stream.try_clone()?;
-    let worker = Worker::paired(Box::new(stream), Box::new(reading), &package, TOKEN, crate::PATIENCE)?;
+    let worker = Worker::paired(Box::new(stream), Box::new(reading), &package, TOKEN, &patient())?;
     assert_eq!(worker.model().front, package.name());
     drop(worker);
     Ok(())
@@ -325,7 +328,7 @@ fn an_urgent_call_is_sent_before_a_bulk_call_queued_ahead_of_it() -> Tested {
     let reading = stream.try_clone()?;
     let written = Written::holding(2);
     let to = Box::new(Recorder::new(stream, &written));
-    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, crate::PATIENCE)?;
+    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, &patient())?;
     let outcome: Tested = std::thread::scope(|scope| {
         let first = scope.spawn(|| worker.encode(vec![vec![1, 2]], Urgency::Bulk));
         assert!(written.held());

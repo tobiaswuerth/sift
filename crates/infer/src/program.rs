@@ -12,12 +12,12 @@ use sift_fetch::progress::{ProgressLines, Screen};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{listen, serve};
 use sift_infer::session::{Choice, Runtime};
-use sift_infer::tether::{CutOff, tethered};
+use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
 use sift_model::formula::Purpose;
 use sift_model::offered::{self, PROVIDED};
 use sift_model::package::{Package, Trust};
 use sift_proto::message::Model;
-use sift_sched::pool::cores;
+use sift_sched::pool::{cores, spawned};
 use sift_store::disk::{Disk, SystemClock};
 
 const CALL_PATIENCE: Duration = Duration::from_mins(10);
@@ -122,7 +122,7 @@ pub(crate) fn runtime_library(arguments: &WorkerArguments, exe: io::Result<PathB
     Ok(folder.join(library_name()))
 }
 
-pub(crate) fn run(arguments: &WorkerArguments, library: &Path, end: fn() -> !) -> Result<(), Box<dyn Error>> {
+pub(crate) fn run(arguments: &WorkerArguments, library: &Path, ending: WayOut) -> Result<(), Box<dyn Error>> {
     match &arguments.command {
         Some(PackCommand::Entry(entry)) => print_entry(entry),
         Some(PackCommand::Pack(pack)) => pack_model(pack, &Runtime::open(library)?),
@@ -133,7 +133,7 @@ pub(crate) fn run(arguments: &WorkerArguments, library: &Path, end: fn() -> !) -
                 let missing = "give --package FOLDER to run a model or the pack subcommand";
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
             };
-            worker(arguments, folder, library, end)
+            worker(arguments, folder, library, ending)
         }
     }
 }
@@ -220,16 +220,20 @@ fn untied(error: Box<dyn Error + Send + Sync>) -> Box<dyn Error> {
     error
 }
 
-fn worker(arguments: &WorkerArguments, folder: &Path, library: &Path, end: fn() -> !) -> Result<(), Box<dyn Error>> {
+fn worker(arguments: &WorkerArguments, folder: &Path, library: &Path, ending: WayOut) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let (token, device) = (arguments.token.clone(), arguments.device.into());
     if let Some(address) = &arguments.listen {
         let loaded = Preparing { folder, library, device, clock: &clock }.runnable();
         let Runnable { model, described } = loaded.map_err(untied)?;
-        return Ok(listen(&model, &described, &token, address, &mut io::stderr())?);
+        let vigil = Vigil::begin(&clock);
+        let watch = vigil.watch();
+        let watching = spawned("sift-model-vigil", move || watch.keep(CutOff { log: &mut io::stderr(), ending }))?;
+        drop(watching);
+        return Ok(listen(&model.watched(vigil), &described, &token, address, &mut io::stderr())?);
     }
     let (folder, library, ticking) = (folder.to_owned(), library.to_owned(), Arc::clone(&clock));
-    let cutting = CutOff { log: &mut io::stderr(), end };
+    let cutting = CutOff { log: &mut io::stderr(), ending };
     let served = tethered(io::stdin(), &clock, cutting, move |calls| {
         let preparing = Preparing { folder: &folder, library: &library, device, clock: &ticking };
         let Runnable { model, described } = preparing.runnable()?;

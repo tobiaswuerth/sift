@@ -7,7 +7,7 @@ use sift_convert::{Chooser, Converter, Converters};
 use sift_core::help::Helpers;
 use sift_core::time::{Deadline, Moment};
 use sift_encode::worker::{Program, Worker};
-use sift_encode::{Encoder, Ranker, Running};
+use sift_encode::{Encoder, Ranker, Running, WorkerPatience};
 use sift_index::collection::Collection;
 use sift_model::package::{Package, Trust};
 use sift_search::answer::{Learned, Offer, Scope};
@@ -90,9 +90,10 @@ impl Starting {
     fn start(&self) -> Result<Worker, Fault> {
         let deadline = Deadline::within(self.home.clock.as_ref(), MODEL_LOADING);
         let package = Package::open(self.home.files.as_ref(), &self.folder, Trust::Contents, deadline)?;
+        let patience = WorkerPatience { clock: Arc::clone(&self.home.clock), most: WORKER_ANSWER };
         Ok(match &self.worker {
-            Some(at) => Worker::joined(&at.address, at.token.as_str(), &package, WORKER_ANSWER)?,
-            None => Worker::start(&self.program, &package, &self.folder, WORKER_ANSWER)?,
+            Some(at) => Worker::joined(&at.address, at.token.as_str(), &package, &patience)?,
+            None => Worker::start(&self.program, &package, &self.folder, &patience)?,
         })
     }
 }
