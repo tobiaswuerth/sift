@@ -1,16 +1,18 @@
+use sift_core::fields::{PAGES_WITHOUT_TEXT, counted};
 use sift_core::num::{at, thin};
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::time::Deadline;
 use sift_core::words::{folded, forms};
 use sift_index::collection::retried;
+use sift_index::contents::Content;
 use sift_index::snapshot::Snapshot;
-use sift_index::texts::Mark;
+use sift_index::texts::{Mark, Texts};
 use sift_store::catalog::{Entry, State};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::answer::{Lines, Refusal, Scope};
+use crate::answer::{Lines, LinesHeld, Refusal, Scope};
 use crate::fields::{chosen, unknown};
 use crate::lack::{Blamed, lack, refused};
 use crate::placed::{Range, available, place_range, place_token, range};
@@ -108,6 +110,7 @@ fn excerpted(scopes: &[Scope], pointer: &str, wanted: Excerpt<'_>, deadline: Dea
     let (part, number) = located.ok_or_else(lacking)?;
     let texts = &part.opened.texts;
     let content = texts.content(io, number)?.ok_or_else(unknown)?;
+    refuse_textless(texts, io, &content, &wished, path)?;
     let marks = texts.marks(io, &content)?;
     let range = match &place {
         Some(place) => place_range(&marks, place)
@@ -149,10 +152,25 @@ fn unread(wished: &Wished<'_>, path: &str, entry: Option<&Entry>) -> Result<(), 
     Ok(())
 }
 
+fn refuse_textless(
+    texts: &Texts,
+    io: Io<'_>,
+    content: &Content,
+    wished: &Wished<'_>,
+    path: &str,
+) -> Result<(), Refusal> {
+    if content.lines > 0 {
+        return Ok(());
+    }
+    let waiting = counted(&texts.fields(io, content)?, PAGES_WITHOUT_TEXT);
+    let held = if waiting == 0 { LinesHeld::Nothing } else { LinesHeld::PagesToRead(waiting) };
+    Err(Refusal::Past { pointer: format!("{}/{}", wished.name, path), held })
+}
+
 fn line_range(wished: &Wished<'_>, lines: u32, pointer: &str) -> Result<Range, Refusal> {
     let end = wished.last.min(lines);
     if wished.first > end {
-        return Err(Refusal::Past { pointer: pointer.to_owned(), last: lines });
+        return Err(Refusal::Past { pointer: pointer.to_owned(), held: LinesHeld::UpTo(lines) });
     }
     Ok(Range { first: wished.first, last: end })
 }

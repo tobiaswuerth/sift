@@ -7,7 +7,7 @@ use crate::pdf::pdf;
 use crate::rig::{Tested, at, command, hits, json, led, pdf_library, quiet, refused, sandbox, sift, text};
 use crate::setup::{lines, set_up};
 
-const ONE_DOT: &[u8] = b"BM\x3a\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0\x01\0\0\0\x01\0\x18\0\
+pub(crate) const ONE_DOT: &[u8] = b"BM\x3a\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0\x01\0\0\0\x01\0\x18\0\
 \0\0\0\0\x04\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\xff\0\0\0";
 
 fn searched(home: &Path) -> Result<String, Box<dyn std::error::Error>> {
