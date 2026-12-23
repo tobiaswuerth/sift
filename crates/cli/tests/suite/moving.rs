@@ -7,9 +7,9 @@ use std::process::Stdio;
 use serde_json::{Value, json};
 use sift_store::lock::Lock;
 use sift_testkit::clock::until;
+use sift_testkit::listen::Acceptor;
 
 use crate::rig::{Sandbox, Tested, at, command, hits, json, led, quiet, refused, sandbox, sift, text};
-use crate::serving::free_address;
 
 const MOMENTS: u32 = 300;
 
@@ -122,7 +122,8 @@ fn a_move_while_a_sync_holds_the_home_is_refused() -> Tested {
     let before = fs::read(kit.home.join("sift.toml"))?;
     let lock = OpenOptions::new().write(true).create(true).truncate(false).open(kit.home.join("LOCK"))?;
     lock.try_lock()?;
-    let door = json!({"address": free_address()?, "token": "t"});
+    let left = Acceptor::start(drop)?;
+    let door = json!({"address": left.address, "token": "t"});
     fs::write(kit.home.join("door.json"), door.to_string())?;
     let (code, said) = refused(&sift(&kit.home, &["move", "notes", &text(&other)])?);
     assert_eq!(code, Some(1));

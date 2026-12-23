@@ -63,8 +63,9 @@ fn a_sync_on_a_worker_that_is_not_ready_indexes_its_words_and_its_phase_says_wha
     drop(silent);
     let last = finished(&engine)?;
     assert_eq!((last.phase, last.added, last.encoded), (SyncPhase::Done, 3, 0));
-    let fault = last.fault.unwrap_or_default();
-    assert!(fault.starts_with("meaning: the model did not start: "), "{fault}");
+    let ModelStatus::Failed(failed) = status(&engine)?.model else { return Err("a failure".into()) };
+    assert!(failed.starts_with("the model did not start: "), "{failed}");
+    assert_eq!(last.fault, Some(format!("meaning: {failed}")));
     Ok(())
 }
 

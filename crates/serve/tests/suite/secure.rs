@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::io::{Read, Write};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,13 +13,14 @@ use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
 use sift_serve::far::HttpFar;
+use sift_serve::host::DoorWaits;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::papers::{Papers, Subject, authority, issued};
 use sift_testkit::seeded::Seeded;
-use sift_testkit::wire::{free_address, request};
+use sift_testkit::wire::request;
 
 use crate::raw::{sent, talked};
-use crate::rig::{Given, Hosted, Rig, Tested, at, granted, json};
+use crate::rig::{ANY_PORT, BRIEF, Given, Hosted, Rig, Tested, at, granted, json};
 
 pub(crate) const HOST: &str = "127.0.0.1";
 pub(crate) const FAR_AHEAD: u64 = 4_102_444_800;
@@ -56,19 +58,23 @@ pub(crate) struct Secured {
 }
 
 pub(crate) fn secured(shown: &Papers) -> Result<Secured, Box<dyn Error>> {
+    secured_within(shown, DoorWaits::default())
+}
+
+fn secured_within(shown: &Papers, waits: DoorWaits) -> Result<Secured, Box<dyn Error>> {
     let rig = Rig::new()?;
     let certificate = laid(&rig, "door.pem", &shown.certificate)?;
     let key = laid(&rig, "door.key", &shown.key)?;
-    let listen = free_address()?;
     let far = Arc::new(HttpFar::new(&rig.home));
-    let (wanted, named) = (listen.clone(), certificate.clone());
-    let hosted = Hosted::settled(rig, far, |config| {
-        config.listen = Some(wanted);
+    let named = certificate.clone();
+    let hosted = Hosted::waiting(rig, far, waits, |config| {
+        config.listen = Some(ANY_PORT.to_owned());
         config.certificate = Some(named);
         config.key = Some(key);
     })?;
     let remote = Given { name: "remote", collections: &["alpha"], rights: Rights::default(), secret: SECRET };
     granted(&hosted.rig.home, &remote)?;
+    let listen = hosted.network()?;
     Ok(Secured { hosted, listen, certificate })
 }
 
@@ -167,11 +173,8 @@ fn a_sift_that_names_no_certificate_for_a_tls_door_on_its_own_machine_is_told_wh
 
 #[test]
 fn a_caller_that_expects_tls_from_a_plain_door_is_told_that_it_speaks_none() -> Tested {
-    let listen = free_address()?;
-    let wanted = listen.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let listen = hosted.network()?;
     let trusted = laid(&hosted.rig, "far.pem", &papers(1, HOST).certificate)?;
     let far = HttpFar::new(&hosted.rig.home);
     let refused = far.call(&door(&listen, Some(&trusted)), &Call::Collections, PATIENCE);
@@ -259,7 +262,7 @@ fn a_far_door_that_breaks_the_greeting_off_another_way_is_told_with_what_it_said
 
 #[test]
 fn a_caller_that_stalls_its_greeting_is_dropped_while_others_are_answered() -> Tested {
-    let door = secured(&papers(1, HOST))?;
+    let door = secured_within(&papers(1, HOST), DoorWaits { greeting: BRIEF, ..DoorWaits::default() })?;
     let stalled = sent(&door.listen, &[HANDSHAKE])?;
     assert_eq!(door.called(Some(&door.certificate))?, ["alpha"]);
     assert_eq!(crate::raw::drained(&stalled)?, Vec::<u8>::new());
@@ -282,8 +285,9 @@ fn a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline() ->
         let mut unread = Vec::new();
         (&stream).read_to_end(&mut unread).unwrap_or_default();
     })?;
-    let refused = HttpFar::new(&rig.home).call(&door(&silent.address, Some(&trusted)), &Call::Collections, PATIENCE);
-    let said = format!("{} did not finish the TLS greeting within 5 s (deadline has elapsed)", silent.address);
+    let far = HttpFar::reaching(&rig.home, IpAddr::is_loopback, BRIEF);
+    let refused = far.call(&door(&silent.address, Some(&trusted)), &Call::Collections, BRIEF * 60);
+    let said = format!("{} did not finish the TLS greeting within 1 s (deadline has elapsed)", silent.address);
     assert_eq!(refused, Err(Fault::Unreachable(said)));
     Ok(())
 }
@@ -291,7 +295,7 @@ fn a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline() ->
 #[test]
 fn a_door_on_another_machine_without_a_named_certificate_is_checked_against_this_machines_store() -> Tested {
     let door = secured(&papers(1, HOST))?;
-    let far = HttpFar::reaching(&door.hosted.rig.home, |_peer| false);
+    let far = HttpFar::reaching(&door.hosted.rig.home, |_peer| false, PATIENCE);
     let refused = door.ungreeted(&format!("{UNVOUCHED} (UnknownIssuer): {NAME_IT}"));
     for _again in 0..2 {
         let called = named(far.call(&self::door(&door.listen, None), &Call::Collections, PATIENCE));

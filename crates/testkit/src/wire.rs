@@ -1,5 +1,5 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, TcpStream};
 use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -11,10 +11,6 @@ use crate::listen::{Acceptor, Guard};
 
 const HEAD_END: &[u8] = b"\r\n\r\n";
 const WIRE_PATIENCE: Duration = Duration::from_secs(5);
-
-pub fn free_address() -> io::Result<String> {
-    Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string())
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Response {

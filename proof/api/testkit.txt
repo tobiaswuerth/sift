@@ -12,6 +12,10 @@ crate::clock::Still struct
 crate::clock::Still::advance fn advance (& self , span : Duration)
 crate::clock::Ticking struct
 crate::clock::Ticking::tick fn tick (& self , step : Duration)
+crate::clock::Together struct
+crate::clock::Together::leave fn leave (& self)
+crate::clock::Together::of fn of (working : usize) -> Self
+crate::clock::Together::rests fn rests (& self) -> u64
 crate::clock::until fn until (holds : impl Fn () -> bool)
 crate::converter mod
 crate::converter use sift_convert :: Converter
@@ -266,7 +270,6 @@ crate::wire::Seen.path field String
 crate::wire::Shared struct
 crate::wire::Shared::text fn text (& self) -> String
 crate::wire::exchange fn exchange (address : & str , bytes : & [u8]) -> io :: Result < Response >
-crate::wire::free_address fn free_address () -> io :: Result < String >
 crate::wire::request fn request (address : & str , path : & str , token : Option < & str > , body : & str) -> io :: Result < Response >
 crate::worker mod
 crate::worker::Serving struct

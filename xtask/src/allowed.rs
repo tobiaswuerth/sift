@@ -56,6 +56,20 @@ pub const ALLOWED: &[Allowed] = &[
                  is left to tell",
     },
     Allowed {
+        place: "crates/start/src/launch.rs reap",
+        kind: "wait",
+        hash: "e5cbf790aa8d2b8b7fcc884d7eb30f79",
+        reason: "the thread does nothing but take an ended program out of the system's table: it ends with that \
+                 program or with its own, nobody waits for it, and whether the start worked was told before",
+    },
+    Allowed {
+        place: "crates/start/src/launch.rs reap",
+        kind: "drop",
+        hash: "e5cbf790aa8d2b8b7fcc884d7eb30f79",
+        reason: "the thread does nothing but take an ended program out of the system's table: it ends with that \
+                 program or with its own, nobody waits for it, and whether the start worked was told before",
+    },
+    Allowed {
         place: "crates/serve/src/http/door.rs Tcp::arrive",
         kind: "accept",
         hash: "86ba4fda38f9f3d26acca38c4ba42cc3",

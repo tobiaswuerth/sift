@@ -50,5 +50,5 @@ fn unstarted(error: impl std::fmt::Display) -> Fault {
 }
 
 fn start(program: &Path, arguments: &[OsString]) -> Result<(), Fault> {
-    sift_start::start(program, arguments, None).map_err(unstarted)
+    sift_start::start(program, arguments).map_err(unstarted)
 }

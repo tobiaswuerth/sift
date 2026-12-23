@@ -13,7 +13,7 @@ crate::far mod
 crate::far use crate :: http :: exchange :: Nearness
 crate::far::HttpFar struct
 crate::far::HttpFar::new fn new (home : & Home) -> Self
-crate::far::HttpFar::reaching fn reaching (home : & Home , near : Nearness) -> Self
+crate::far::HttpFar::reaching fn reaching (home : & Home , near : Nearness , greeting : Duration) -> Self
 crate::far::HttpFar::trusted fn trusted (& self , remote : & Remote) -> Result < Option < Trusted > , Fault >
 crate::host mod
 crate::host use crate :: http :: connection :: DoorWaits

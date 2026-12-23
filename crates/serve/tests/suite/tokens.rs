@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use sift_engine::access::Rights;
 use sift_engine::home::TOKENS;
 use sift_engine::tokens;
-use sift_testkit::wire::{Response, exchange, free_address, request};
+use sift_testkit::wire::{Response, exchange, request};
 
 use crate::rig::{Given, Hosted, Tested, at, json};
 
@@ -34,11 +34,8 @@ fn hits_of(answer: &Value) -> Vec<String> {
 
 #[test]
 fn a_named_token_reaches_only_its_collections_in_search_read_and_collections() -> Tested {
-    let address = free_address()?;
-    let wanted = address.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let address = hosted.network()?;
     granted(&hosted, "reader", &["alpha"], Rights::default(), "reader-secret")?;
     let collected = called(&address, "/v1/collections", "reader-secret", "{}")?;
     assert_eq!(collected.status, 200);
@@ -65,11 +62,8 @@ fn a_named_token_reaches_only_its_collections_in_search_read_and_collections() -
 
 #[test]
 fn a_named_token_reads_only_its_collections_and_an_unreachable_one_looks_absent() -> Tested {
-    let address = free_address()?;
-    let wanted = address.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let address = hosted.network()?;
     granted(&hosted, "reader", &["alpha"], Rights::default(), "reader-secret")?;
     let beta = called(&address, "/v1/read", "reader-secret", r#"{"pointers":["beta/keys/rotate.txt"]}"#)?;
     let ghost = called(&address, "/v1/read", "reader-secret", r#"{"pointers":["gamma/keys/rotate.txt"]}"#)?;
@@ -86,11 +80,8 @@ fn a_named_token_reads_only_its_collections_and_an_unreachable_one_looks_absent(
 
 #[test]
 fn a_named_token_syncs_only_with_its_right_and_only_its_collections() -> Tested {
-    let address = free_address()?;
-    let wanted = address.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let address = hosted.network()?;
     granted(&hosted, "reader", &["alpha"], Rights::default(), "reader-secret")?;
     granted(&hosted, "syncer", &["beta"], Rights { sync: true }, "syncer-secret")?;
     let no_right = called(&address, "/v1/sync", "reader-secret", r#"{"wait":"nothing"}"#)?;
@@ -107,11 +98,8 @@ fn a_named_token_syncs_only_with_its_right_and_only_its_collections() -> Tested 
 
 #[test]
 fn a_withdrawn_token_is_refused_on_its_next_call_without_a_restart() -> Tested {
-    let address = free_address()?;
-    let wanted = address.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let address = hosted.network()?;
     granted(&hosted, "temp", &["alpha"], Rights::default(), "temp-secret")?;
     let before = called(&address, "/v1/collections", "temp-secret", "{}")?;
     assert_eq!(before.status, 200);
@@ -126,11 +114,8 @@ const UNCHECKED_TOKEN: &str = "tokens cannot be checked here just now: try again
 
 #[test]
 fn a_broken_tokens_file_answers_a_network_caller_unavailable_and_tells_only_the_local_one_why() -> Tested {
-    let address = free_address()?;
-    let wanted = address.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let address = hosted.network()?;
     granted(&hosted, "reader", &["alpha"], Rights::default(), "reader-secret")?;
     hosted.rig.home.put(TOKENS, b"not json")?;
     for secret in ["reader-secret", "any-secret", ""] {
@@ -148,11 +133,8 @@ fn a_broken_tokens_file_answers_a_network_caller_unavailable_and_tells_only_the_
 
 #[test]
 fn a_wrong_token_is_refused_like_a_missing_one_before_the_body_is_read() -> Tested {
-    let address = free_address()?;
-    let wanted = address.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let address = hosted.network()?;
     granted(&hosted, "reader", &["alpha"], Rights::default(), "right-secret")?;
     let wrong = called(&address, "/v1/collections", "wrong-secret", "{}")?;
     assert_eq!(wrong.status, 401);
@@ -176,11 +158,8 @@ fn a_wrong_token_is_refused_like_a_missing_one_before_the_body_is_read() -> Test
 
 #[test]
 fn a_named_token_cannot_stop_the_engine_and_the_engine_goes_on() -> Tested {
-    let address = free_address()?;
-    let wanted = address.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let address = hosted.network()?;
     granted(&hosted, "syncer", &["alpha"], Rights { sync: true }, "syncer-secret")?;
     let stopped = called(&address, "/v1/stop", "syncer-secret", "{}")?;
     assert_eq!(stopped.status, 400);

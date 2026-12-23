@@ -1,5 +1,7 @@
 mod allocating;
 mod caps;
+mod detached;
+#[cfg(windows)]
 mod fallback;
 mod orphans;
 mod quitting;

@@ -13,6 +13,11 @@ a4c7fcfd0df462a447a65475847c4c03 src/clock.rs::Still::rest
 68c8685cb3c77137897f2bab5ce06edb src/clock.rs::Ticking::now
 83dc87643169ae3d233d72fcbba4f208 src/clock.rs::Ticking::rest
 798d6f247c8a23e2bf3dd5d535e6a196 src/clock.rs::Ticking::tick
+1d1f6a21bf513a6086948955ad5f2db0 src/clock.rs::Together::leave
+f2cfcf0cbe86bff8f398d31a71560558 src/clock.rs::Together::now
+9a3ae7537c5546ab8a6b49c7f7c5fd57 src/clock.rs::Together::of
+aa5e4dc412ef21614ac617b695a025ab src/clock.rs::Together::rest
+d541a1f549ce3692b38462417be85246 src/clock.rs::Together::rests
 c5428efcf7b661bd4ede10709fcccc37 src/clock.rs::until
 51a7da06af684fc97dc0fd8cd94c4b62 src/converter.rs::ConverterFake::allotment
 bd55514e44d47b29da2ea45cf14bfa63 src/converter.rs::ConverterFake::behaving
@@ -245,7 +250,6 @@ bc426147f9bbbec9a1fa418ebc8794b9 src/wire.rs::Shared::write
 bd3f48dae48cb44de9ec0083fec7f246 src/wire.rs::answer
 7fbd578c97cd6c8f15ee41777648e995 src/wire.rs::answer_late
 7f5eea5221ce03e38b4437d161f4d646 src/wire.rs::exchange
-a877ea4859c3b8ab12ddf225b7cb1452 src/wire.rs::free_address
 a10ea67324ef9c108db89360bb9e4b36 src/wire.rs::heard
 cb0f0d3e3a889acc718ef845bd8360c8 src/wire.rs::parsed
 291cc82e6ea153ebfcdf4c0b52ec0b09 src/wire.rs::request
@@ -266,6 +270,7 @@ ff7d00b35c3b1a3c2060758a80e37d31 src/worker.rs::Serving::with
 c90cdf4eb12996d6e8e3a30340cb6005 src/worker.rs::refusal
 dc1676a2f40e29788e47add0a2530ac2 src/worker.rs::talk
 7cd3144032de7dd93ed47e1ffad53d1e tests/suite/clock.rs::a_counting_clock_counts_reads_and_does_not_count_a_rest
+08bbfb4caa208c13ddaf882521c49f98 tests/suite/clock.rs::a_shared_clock_moves_only_when_all_who_work_by_it_rest
 236fe637088d03bc083ee07e01422239 tests/suite/converter.rs::a_file_without_a_script_is_answered_with_its_bytes_as_text
 0bb6e688921b232eb04ec68f7e93a00f tests/suite/converter.rs::inside
 f6fe870a61fed1d7e86a152b5ea83b1f tests/suite/converter.rs::nest_makes_the_kind_nesting_and_the_fake_answer_the_scripted_readouts

@@ -69,15 +69,29 @@ fn a_machine_that_sleeps_through_a_run_does_not_end_the_program() -> Tested {
 }
 
 #[test]
-fn neither_a_run_just_within_its_time_nor_a_model_nobody_asks_is_ended() -> Tested {
+fn a_run_just_within_its_time_is_not_ended() -> Tested {
     let watched = Arc::new(Watched::default());
     let clock: Arc<dyn Clock> = Arc::<Watched>::clone(&watched);
     let vigil = Vigil::begin(&clock);
-    let first = vigil.running();
+    let running = vigil.running();
     let watch = vigil.watch();
     let keeping = std::thread::spawn(move || kept(watch));
     assert!(watched.turned(RUNNING.saturating_sub(LEAST)));
-    drop(first);
+    drop(running);
+    drop(vigil);
+    let kept = keeping.join().map_err(|_broke| "the watch broke off")?;
+    assert_eq!((kept.end, kept.log), (None, String::new()));
+    Ok(())
+}
+
+#[test]
+fn a_model_nobody_asks_for_longer_than_a_run_may_take_is_not_ended_and_runs_again() -> Tested {
+    let watched = Arc::new(Watched::default());
+    let clock: Arc<dyn Clock> = Arc::<Watched>::clone(&watched);
+    let vigil = Vigil::begin(&clock);
+    let watch = vigil.watch();
+    let keeping = std::thread::spawn(move || kept(watch));
+    drop(vigil.running());
     assert!(watched.turned(RUNNING.saturating_add(A_MINUTE)));
     drop(vigil.running());
     drop(vigil);

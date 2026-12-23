@@ -96,11 +96,13 @@ fn a_look_with_no_time_left_goes_one_stride_at_every_status_until_the_whole_is_s
 #[test]
 fn a_whole_look_costs_nothing_until_a_sync_changes_the_collection() -> Tested {
     let kit = ticked(Ticks::Engine, options())?;
-    assert_eq!(kit.counted(Duration::ZERO)?, all(NOTES));
+    let whole = kit.look(Duration::ZERO)?;
+    let first = whole.named.first().ok_or("a note")?.path.clone();
+    assert_eq!(Textless { named: Vec::new(), ..whole }, all(NOTES));
     assert_eq!(kit.counted(TOO_LATE)?, all(NOTES));
     kit.resync()?;
     assert_eq!(kit.counted(TOO_LATE)?, all(NOTES));
-    fs::remove_file(kit.folder.join("note000.md"))?;
+    fs::remove_file(kit.folder.join(first))?;
     kit.resync()?;
     assert_eq!(kit.counted(TOO_LATE)?, part(255));
     assert_eq!(kit.counted(Duration::ZERO)?, all(NOTES.saturating_sub(1)));

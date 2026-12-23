@@ -9,10 +9,11 @@ use sift_engine::door::DOOR;
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
+use sift_serve::host::DoorWaits;
 use sift_testkit::wire::{exchange, request};
 
 use crate::raw::{answer, drained, head, sent};
-use crate::rig::{Hosted, Tested, at, door_of, json};
+use crate::rig::{BRIEF, Hosted, Rig, Tested, at, door_of, far, json};
 
 const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: Bearer TOKEN";
 const CALLS_UNDER_V1: &str = "the calls live under /v1/: search, read, collections, sync, load, status, stop";
@@ -253,7 +254,9 @@ fn a_closed_host_stops_answering_and_the_home_can_be_opened_again() -> Tested {
 
 #[test]
 fn a_caller_that_stalls_its_head_or_its_body_is_cut_off() -> Tested {
-    let hosted = Hosted::new()?;
+    let rig = Rig::new()?;
+    let waits = DoorWaits { asking: BRIEF, ..DoorWaits::default() };
+    let hosted = Hosted::waiting(rig, Arc::new(far()), waits, |_| {})?;
     let mut headless = TcpStream::connect(&hosted.address)?;
     headless.write_all(b"POST /v1/status HTTP/1.1\r\nX-Slow: ")?;
     let bodiless = sent(

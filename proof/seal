@@ -14,11 +14,11 @@ cce408e81e6f76e476fd4a2532aa639a supply-chain/config.toml
 ef5d632195674b96f2ec883a10cec6d4 supply-chain/imports.lock
 6150de1489faa3531d454612c3731e61 xtask/Cargo.toml
 80b3f6db1b06e1b1f99006c00e0656c6 xtask/src/advisories.rs
-1e2874155edaf2d3b76fea2d7b590145 xtask/src/allowed.rs
+fa3475d0bbc2f32b6e462aa466a013f2 xtask/src/allowed.rs
 ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
 89c94ca062d39b099288b8e723637ddb xtask/src/approved.rs
 8cc8263ee476b5a3320faba30179090e xtask/src/audits.rs
-f844c7b84ed1f4038de28c6dd9e113bc xtask/src/bans.rs
+c17dfd082c5570a5a12e6b09fd4ffa87 xtask/src/bans.rs
 b14a59f2894af5eaa20dacaf182cf746 xtask/src/bounds.rs
 edffdca48842c211ab7375d09960d160 xtask/src/children.rs
 a55dbf4aa90456fa0086c5b39141d381 xtask/src/commands.rs

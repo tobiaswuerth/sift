@@ -221,3 +221,10 @@ fn a_request_in_flight_when_the_door_closes_is_answered_in_full() -> Tested {
     assert_eq!(at(&parsed, "/failed/0/reason"), "the handler was released");
     Ok(())
 }
+
+#[test]
+fn a_door_cuts_a_silent_caller_off_after_five_seconds_and_one_that_takes_nothing_after_twenty() {
+    let waits = DoorWaits::default();
+    assert_eq!([waits.greeting, waits.asking, waits.drain], [Duration::from_secs(5); 3]);
+    assert_eq!([waits.pause, waits.taking], [Duration::from_millis(100), Duration::from_secs(20)]);
+}
