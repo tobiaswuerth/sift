@@ -15,7 +15,7 @@ use sift_store::files::Io;
 
 use crate::control::{accompanied, vouched};
 use crate::deposit::{JudgedRows, deposit, leave_out};
-use crate::pass::{Pass, Stopped, Stored, count_restart, finished};
+use crate::pass::{Pass, Stopped, Stored, count_restart, finished, heed_recall};
 use crate::promise::Lent;
 use crate::work::{Chunk, Work};
 
@@ -201,6 +201,7 @@ pub(crate) fn encode(run: &Pass, chain: &Arc<Chain<Work>>) {
         let mut flights = Flights { run, chain, encoder, flight: VecDeque::new(), again: VecDeque::new(), pace };
         while !run.stopped() {
             flights.turn();
+            heed_recall(run);
         }
     });
     if let Err(payload) = std::panic::catch_unwind(wrapped) {

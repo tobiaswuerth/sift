@@ -48,7 +48,7 @@ fn words(run: Arc<Run>) -> Step<Work> {
     Box::new(move |work, emit| {
         let Work::Word(word) = work else { return };
         step(&run, word, emit);
-        done_work(&run);
+        done_work(&run, emit);
     })
 }
 

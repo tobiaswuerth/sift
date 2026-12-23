@@ -31,6 +31,7 @@ pub struct Emit<T> {
     next: Vec<Unit<T>>,
     again: Vec<Unit<T>>,
     crowded: bool,
+    rousing: bool,
 }
 
 impl<T> Emit<T> {
@@ -40,6 +41,10 @@ impl<T> Emit<T> {
 
     pub fn again(&mut self, item: T, weight: u64) {
         self.again.push(Unit { item, weight });
+    }
+
+    pub const fn rouse(&mut self) {
+        self.rousing = true;
     }
 
     #[must_use]
@@ -151,8 +156,15 @@ impl<T: Send> Chain<T> {
         stages.queue(place, kept(&self.halted, emit.again));
         stages.queue(place.saturating_add(1), kept(&self.halted, emit.next));
         stages.end(place, done);
+        if emit.rousing {
+            self.lanes.rouse();
+        }
         self.lanes.notify(stages);
     }
+}
+
+pub fn dry<T>(chain: &Chain<T>) -> bool {
+    chain.lanes.stages().idle()
 }
 
 impl<T: Send> Bulk for Chain<T> {
@@ -161,10 +173,10 @@ impl<T: Send> Bulk for Chain<T> {
             return false;
         };
         let started = self.lanes.now();
-        let mut emit = Emit { next: Vec::new(), again: Vec::new(), crowded };
+        let mut emit = Emit { next: Vec::new(), again: Vec::new(), crowded, rousing: false };
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| run(item, &mut emit))) {
             locked(&self.broken).get_or_insert_with(|| said(payload.as_ref()));
-            emit = Emit { next: Vec::new(), again: Vec::new(), crowded };
+            emit = Emit { next: Vec::new(), again: Vec::new(), crowded, rousing: false };
             self.halt();
         }
         self.give_back(place, &Spent { units: 1, weight, time: self.lanes.now().since(started) }, emit);
@@ -189,7 +201,7 @@ impl<T: Send> Lease<T> {
         let units = std::mem::take(&mut self.units);
         let time = self.chain.lanes.now().since(self.started);
         let done = Spent { units: wide(units.len()), weight: weight(&units), time };
-        self.chain.give_back(self.place, &done, Emit { next, again: Vec::new(), crowded: false });
+        self.chain.give_back(self.place, &done, Emit { next, again: Vec::new(), crowded: false, rousing: false });
     }
 }
 

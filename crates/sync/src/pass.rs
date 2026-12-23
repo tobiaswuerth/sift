@@ -230,8 +230,10 @@ pub(crate) const fn ending(pass: &Pass) -> Ending<'_> {
     Ending { pass }
 }
 
-pub(crate) fn recalled(pass: &Pass) -> Option<String> {
-    pass.loan.encoder().filter(|_| !pass.stopped()).and_then(|_| pass.loan.recalled())
+pub(crate) fn heed_recall(pass: &Pass) {
+    if let Some(why) = pass.loan.recalled().filter(|_| !pass.stopped()) {
+        pass.fail(Stopped::Unready(why));
+    }
 }
 
 pub(crate) fn held(pass: &Pass) -> Vec<u64> {

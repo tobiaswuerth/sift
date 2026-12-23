@@ -244,8 +244,10 @@ pub(crate) fn resend(run: &Run, emit: &mut Emit<Work>, work: Word, weight: u64) 
     emit.again(Work::Word(work), weight);
 }
 
-pub(crate) fn done_work(run: &Run) {
-    run.worded.fetch_sub(1, Ordering::SeqCst);
+pub(crate) fn done_work(run: &Run, emit: &mut Emit<Work>) {
+    if run.worded.fetch_sub(1, Ordering::SeqCst) == 1 {
+        emit.rouse();
+    }
 }
 
 pub(crate) fn quiet(run: &Run) -> bool {

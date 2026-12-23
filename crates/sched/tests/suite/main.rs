@@ -8,3 +8,4 @@ mod naps;
 mod pool;
 mod spare;
 mod staffing;
+mod rousing;

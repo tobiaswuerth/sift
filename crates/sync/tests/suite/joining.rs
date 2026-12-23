@@ -202,22 +202,20 @@ fn the_last_words_are_searchable_while_vector_files_are_still_being_joined() -> 
 
 struct Stepwise {
     inner: Fake,
-    model: Model,
     collection: Arc<Collection>,
     sent: AtomicU64,
 }
 
 impl Stepwise {
     fn over(collection: &Arc<Collection>) -> Arc<Self> {
-        let inner = Fake::new("m");
-        let model = Model { most_rows: 1, ..inner.model().clone() };
-        Arc::new(Self { inner, model, collection: Arc::clone(collection), sent: AtomicU64::default() })
+        let inner = Fake::with("m", Manner { most_rows: Some(1), ..Manner::default() });
+        Arc::new(Self { inner, collection: Arc::clone(collection), sent: AtomicU64::default() })
     }
 }
 
 impl Running for Stepwise {
     fn model(&self) -> &Model {
-        &self.model
+        self.inner.model()
     }
 }
 
@@ -286,7 +284,7 @@ fn once_the_encoding_has_stopped_the_end_of_a_join_begins_no_further_fold() -> T
     Ok(())
 }
 
-fn craft_scattered(collection: &Arc<Collection>, from: usize) -> Result<(), Failure> {
+pub(crate) fn craft_scattered(collection: &Arc<Collection>, from: usize) -> Result<(), Failure> {
     let id = craft(collection, &(from..).take(16).map(tag).collect::<Vec<String>>())?;
     (0..4).try_for_each(|first| attach(collection, id, Extent { first, rows: 1, width: 8 }))
 }

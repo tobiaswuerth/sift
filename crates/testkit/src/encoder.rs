@@ -39,6 +39,7 @@ pub struct Manner {
     pub passing: Option<String>,
     pub hollow: Option<String>,
     pub exacting: bool,
+    pub most_rows: Option<u32>,
 }
 
 impl Manner {
@@ -79,7 +80,7 @@ impl Fake {
             weights: Self::key(key),
             width: WIDTH,
             most_tokens: 4096,
-            most_rows: ENCODED_ROWS,
+            most_rows: manner.most_rows.unwrap_or(ENCODED_ROWS),
             ranks: false,
             device: "none".to_owned(),
             timing: Timing::default(),
