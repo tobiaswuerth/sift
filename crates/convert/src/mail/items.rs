@@ -14,6 +14,12 @@ pub(super) struct ItemDetail {
     pub(super) source: ItemSource,
 }
 
+#[derive(Default)]
+pub(super) struct DetailText {
+    pub(super) text: String,
+    pub(super) in_utc: bool,
+}
+
 struct ItemForm {
     classes: &'static [&'static str],
     details: &'static [ItemDetail],

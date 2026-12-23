@@ -5,7 +5,7 @@ use quick_xml::events::{BytesRef, BytesStart, Event as Raw};
 use quick_xml::name::{NamespaceResolver, ResolveResult};
 use quick_xml::reader::NsReader;
 
-use super::metered::Metered;
+use super::metered::{Metered, pass_text};
 use crate::blocks::{grown, too_much_text};
 use crate::fault::ConvertFault;
 
@@ -144,6 +144,7 @@ pub(crate) struct Events<R> {
     depth: usize,
     kept: usize,
     closing: bool,
+    ended: bool,
     type_line: TypeLine,
 }
 
@@ -151,7 +152,15 @@ impl<R: Read> Events<R> {
     pub(crate) fn new(input: R) -> Self {
         let mut reader = NsReader::from_reader(BufReader::new(Metered::new(input)));
         reader.config_mut().check_end_names = true;
-        Self { reader, buffer: Vec::new(), depth: 0, kept: 0, closing: false, type_line: TypeLine::Refused }
+        Self {
+            reader,
+            buffer: Vec::new(),
+            depth: 0,
+            kept: 0,
+            closing: false,
+            ended: false,
+            type_line: TypeLine::Refused,
+        }
     }
 
     pub(crate) fn of_any_type(input: R) -> Self {
@@ -185,6 +194,9 @@ impl<R: Read> Events<R> {
     pub(crate) fn skip(&mut self) -> Result<(), ConvertFault> {
         let mut open = 1_usize;
         while open > 0 {
+            if !self.closing {
+                pass_text(self.reader.get_mut()).map_err(unreadable)?;
+            }
             match self.next()? {
                 Event::Start(_) => open = open.saturating_add(1),
                 Event::End => open = open.saturating_sub(1),
@@ -192,6 +204,19 @@ impl<R: Read> Events<R> {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn tolerate(
+        &mut self,
+        read: impl FnOnce(&mut Self) -> Result<(), ConvertFault>,
+    ) -> Result<Option<ConvertFault>, ConvertFault> {
+        let depth = self.depth;
+        let Err(fault) = read(self) else { return Ok(None) };
+        let mut broken = self.ended;
+        while !broken && self.depth >= depth {
+            broken = self.next().is_err() && self.ended;
+        }
+        if broken { Err(fault) } else { Ok(Some(fault)) }
     }
 
     pub(crate) fn text(&mut self) -> Result<String, ConvertFault> {
@@ -219,39 +244,43 @@ impl<R: Read> Events<R> {
             self.closing = false;
             return Ok(Some(Event::End));
         }
-        loop {
-            self.buffer.clear();
-            self.reader.get_mut().get_mut().renew();
-            let (resolved, raw) = self.reader.read_resolved_event_into(&mut self.buffer).map_err(broken_off)?;
-            let space = space_of(&resolved);
-            match raw {
-                Raw::Start(start) => {
-                    self.depth = deeper(self.depth)?;
-                    return element(space, &start, self.reader.resolver()).map(|found| Some(Event::Start(found)));
-                }
-                Raw::Empty(start) => {
-                    deeper(self.depth)?;
-                    self.closing = true;
-                    return element(space, &start, self.reader.resolver()).map(|found| Some(Event::Start(found)));
-                }
-                Raw::End(_) => {
-                    self.depth = self.depth.saturating_sub(1);
-                    return Ok(Some(Event::End));
-                }
-                Raw::Text(text) => return Ok(Some(Event::Text(text.xml10_content().into_owned()))),
-                Raw::CData(data) => return Ok(Some(Event::Text(data.into_inner().into_owned()))),
-                Raw::GeneralRef(reference) => return reference_value(&reference).map(|text| Some(Event::Text(text))),
-                Raw::DocType(_) => self.type_line.pass()?,
-                Raw::Comment(_) | Raw::Decl(_) | Raw::PI(_) => {}
-                Raw::Eof => return Ok(None),
+        self.buffer.clear();
+        self.reader.get_mut().get_mut().renew();
+        let read = self.reader.read_resolved_event_into(&mut self.buffer);
+        self.ended = !read.as_ref().is_ok_and(|read| !matches!(read.1, Raw::Eof));
+        let (resolved, raw) = read.map_err(broken_off)?;
+        let space = space_of(&resolved);
+        let event = match raw {
+            Raw::Start(start) => {
+                self.depth = self.depth.saturating_add(1);
+                within(self.depth)?;
+                Event::Start(element(space, &start, self.reader.resolver())?)
             }
-        }
+            Raw::Empty(start) => {
+                within(self.depth.saturating_add(1))?;
+                self.closing = true;
+                Event::Start(element(space, &start, self.reader.resolver())?)
+            }
+            Raw::End(_) => {
+                self.depth = self.depth.saturating_sub(1);
+                Event::End
+            }
+            Raw::Text(text) => Event::Text(text.xml10_content().into_owned()),
+            Raw::CData(data) => Event::Text(data.into_inner().into_owned()),
+            Raw::GeneralRef(reference) => Event::Text(reference_value(&reference)?),
+            Raw::DocType(_) => self.type_line.pass().map(|()| Event::Text(String::new()))?,
+            Raw::Comment(_) | Raw::Decl(_) | Raw::PI(_) => Event::Text(String::new()),
+            Raw::Eof => return Ok(None),
+        };
+        Ok(Some(event))
     }
 }
 
-fn deeper(depth: usize) -> Result<usize, ConvertFault> {
-    let too_deep = || ConvertFault::Refused(format!("the XML nests deeper than {MOST_XML_DEPTH} elements"));
-    depth.checked_add(1).filter(|depth| *depth <= MOST_XML_DEPTH).ok_or_else(too_deep)
+fn within(depth: usize) -> Result<(), ConvertFault> {
+    if depth > MOST_XML_DEPTH {
+        return Err(ConvertFault::Refused(format!("the XML nests deeper than {MOST_XML_DEPTH} elements")));
+    }
+    Ok(())
 }
 
 fn element(space: Namespace, start: &BytesStart<'_>, resolver: &NamespaceResolver) -> Result<Tag, ConvertFault> {

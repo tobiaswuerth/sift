@@ -45,7 +45,7 @@ impl Converter for Scripted {
         Path::new(name)
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("log"))
-            .then(|| ConverterKind { name: "plain".to_owned(), version: 1, nests: false })
+            .then(|| ConverterKind { name: "plain".to_owned(), version: 2, nests: false })
     }
 
     fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
@@ -96,7 +96,7 @@ fn a_worker_starts_on_first_use_and_rests_after_idle() -> Tested {
     converters.rest();
     converters.convert("c.log", Vec::new()).map_err(|fault| fault.to_string())?;
     assert_eq!(starts.load(Ordering::SeqCst), 2);
-    assert_eq!(converters.kind("a.log"), Some(ConverterKind { name: "plain".to_owned(), version: 1, nests: false }));
+    assert_eq!(converters.kind("a.log"), Some(ConverterKind { name: "plain".to_owned(), version: 2, nests: false }));
     assert_eq!(converters.kind("a.txt"), None);
     Ok(())
 }

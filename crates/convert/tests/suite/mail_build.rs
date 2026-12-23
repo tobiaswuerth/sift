@@ -12,7 +12,7 @@ pub(crate) const SENT_HEADER: &str = "Tue, 10 Mar 2026 09:30:00 +0000";
 pub(crate) const STANDARD_HEAD: [(&str, &str); 4] =
     [("From", MARA), ("To", TOMAS), ("Subject", "Harbor plan"), ("Date", SENT_HEADER)];
 pub(crate) const HEADER_PARAGRAPH: &str =
-    "From: Mara Quill <mara@example.org>\nTo: Tomas Reed <tomas@example.com>\nDate: 2026-03-10T09:30:00";
+    "From: Mara Quill <mara@example.org>\nTo: Tomas Reed <tomas@example.com>\nDate: 2026-03-10T09:30:00 (UTC)";
 const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const LINE: usize = 76;
 

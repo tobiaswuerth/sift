@@ -18,7 +18,7 @@ fn told(message: &Message) -> Result<Vec<u8>, Box<dyn std::error::Error + Send +
 
 #[test]
 fn a_plain_kind_reads_under_its_extension_and_other_kinds_are_not_its() {
-    assert_eq!(kind("note.log").map(|kind| (kind.name, kind.version)), Some(("plain".to_owned(), 1)));
+    assert_eq!(kind("note.log").map(|kind| (kind.name, kind.version)), Some(("plain".to_owned(), 2)));
     assert_eq!(kind("NOTE.LOG").map(|kind| kind.name), Some("plain".to_owned()));
     assert_eq!(kind("note.txt"), None);
     assert_eq!(kind("note"), None);

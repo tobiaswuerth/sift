@@ -9,11 +9,13 @@ use pdfium_render::prelude::{
 };
 use sift_core::fields::FieldValue;
 use sift_core::place::Place;
+use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::readout::{Body, Readout};
 
 use crate::blocks::{Blocks, noted};
 use crate::fault::{ConvertFault, LOCKED};
+use crate::fields::{field, legible};
 use crate::outline::{Titled, sectioned};
 use crate::paragraphs::{LinePlace, parted};
 
@@ -28,6 +30,17 @@ const UNREADABLE: &str = "is not a PDF that can be read";
 const NAMED_PAGES: usize = 10;
 const MOST_SET_TEXT: usize = 1 << 16;
 const FARTHEST_LETTER: usize = 64;
+
+struct PdfHeading {
+    tag: PdfDocumentMetadataTagType,
+    name: &'static str,
+    label: &'static str,
+}
+
+const PDF_HEADINGS: [PdfHeading; 2] = [
+    PdfHeading { tag: PdfDocumentMetadataTagType::Title, name: "title", label: "Title" },
+    PdfHeading { tag: PdfDocumentMetadataTagType::Author, name: "author", label: "Author" },
+];
 
 struct LostPage {
     number: u32,
@@ -77,6 +90,7 @@ impl PdfLibrary {
             return Err(ConvertFault::Refused(TOO_MANY_PAGES.to_owned()));
         }
         let (mut blocks, mut bare, mut lost) = (Blocks::default(), 0_u32, Vec::new());
+        let named = headings(&document, &mut blocks)?;
         let mut outline = outline(&document);
         for (number, index) in (1..=count).zip(0_i32..) {
             let text = match pages.get(index).and_then(|page| written(&page)) {
@@ -92,24 +106,29 @@ impl PdfLibrary {
             bare = bare.saturating_add(u32::from(text.trim().is_empty()));
         }
         let gaps = gaps(&lost, count)?;
-        let said = |tag| document.metadata().get(tag).map(|held| held.value().trim().to_owned());
-        let named =
-            [("title", said(PdfDocumentMetadataTagType::Title)), ("author", said(PdfDocumentMetadataTagType::Author))];
-        let unread = (!lost.is_empty()).then(|| lost.len().to_string());
-        let counted = [
-            ("pages", Some(count.to_string())),
-            ("pages_without_text", Some(bare.to_string())),
-            ("pages_unread", unread),
-        ];
-        let held = named.into_iter().chain(counted).filter_map(|(name, value)| {
-            value.filter(|value| !value.is_empty()).map(|value| FieldValue { name: name.to_owned(), value })
-        });
+        let unread = if lost.is_empty() { String::new() } else { lost.len().to_string() };
+        let counted =
+            [("pages", count.to_string()), ("pages_without_text", bare.to_string()), ("pages_unread", unread)];
+        let counted = counted.iter().filter_map(|(name, value)| field(name, value));
         Ok(Readout {
             name: String::new(),
-            fields: held.collect(),
+            fields: named.into_iter().chain(counted).collect(),
             body: Body::Blocks(gaps.into_iter().chain(blocks.finish()).collect()),
         })
     }
+}
+
+fn headings(document: &PdfDocument<'_>, blocks: &mut Blocks) -> Result<Vec<FieldValue>, ConvertFault> {
+    let mut fields = Vec::new();
+    for PdfHeading { tag, name, label } in &PDF_HEADINGS {
+        let said = document.metadata().get(*tag).map_or_else(String::new, |held| legible(held.value()));
+        match field(name, &said) {
+            Some(field) => fields.push(field),
+            None if said.is_empty() => {}
+            None => drop(blocks.add(Kind::Paragraph, &format!("{label}: {said}"))?),
+        }
+    }
+    Ok(fields)
 }
 
 fn outline(document: &PdfDocument<'_>) -> BTreeMap<u32, Vec<Titled>> {

@@ -1,4 +1,4 @@
-use crate::office::Tested;
+use crate::office::{Tested, paragraph, word};
 use crate::zipped::{archive, listing, raw, read, refusal, refused};
 
 const MOST_INSIDE: usize = 64 << 20;
@@ -64,5 +64,20 @@ fn exactly_4096_readouts_are_read() -> Tested<()> {
     let entries: Vec<(&str, &[u8])> = names.iter().map(|name| (name.as_str(), b"x".as_slice())).collect();
     let readouts = read(archive(&entries)?)?;
     assert_eq!(readouts.len(), 4096);
+    Ok(())
+}
+
+#[test]
+fn a_file_inside_whose_reason_is_long_is_refused_alone_with_the_start_of_the_reason() -> Tested<()> {
+    let odd = word(&paragraph(&format!("&{};", "é".repeat(MOST_NAME))))?;
+    let whole = format!("the XML names an entity `{}", "é".repeat(MOST_NAME));
+    let kept = whole.get(..whole.floor_char_boundary(MOST_NAME - "…".len())).ok_or("a start")?;
+    let bytes = archive(&[("kept.txt", b"Kept\n"), ("odd.docx", &odd)])?;
+    let expected = vec![
+        listing("", &["kept.txt", "odd.docx"]),
+        raw("kept.txt", b"Kept\n"),
+        refused("odd.docx", &format!("{kept}…")),
+    ];
+    assert_eq!(read(bytes)?, expected);
     Ok(())
 }

@@ -4,6 +4,7 @@ use mail_parser::{AddressList, Charset, DateTime, HeaderName, Headers, MessagePa
 use sift_core::text::decoded;
 use sift_proto::block::Piece;
 
+use crate::calendar::SECONDS_TO_1970;
 use crate::codepage::{self, UnreadSet};
 use crate::fault::ConvertFault;
 use crate::html;
@@ -59,9 +60,7 @@ pub(crate) fn parse(bytes: &[u8], wanted: fn(&str) -> bool) -> Result<Letter, Co
         sent: message
             .date()
             .filter(DateTime::is_valid)
-            .map(|date| date.to_timestamp())
-            .filter(|sent| *sent >= 0)
-            .map(i64::unsigned_abs),
+            .and_then(|date| u64::try_from(date.to_timestamp()).map_or(None, |sent| sent.checked_add(SECONDS_TO_1970))),
         ..Letter::default()
     };
     letter.enclosed = (1_usize..)
@@ -89,7 +88,7 @@ fn said<'a>(
         match written(&part) {
             Err(set) => blocks.push(unreadable(&set)?),
             Ok(text) if part.is_content_type("text", "html") => blocks.extend(html::read(&text)?),
-            Ok(text) => blocks.extend(plain::parse(text.as_bytes())),
+            Ok(text) => blocks.extend(plain::parse(&text)),
         }
     }
     Ok(blocks)
@@ -100,7 +99,7 @@ fn written(part: &MessagePart<'_>) -> Result<String, UnreadSet> {
     let stated = part.content_type().and_then(|kind| kind.attribute("charset")).map(|label| label.trim().to_owned());
     let own = stated.filter(|label| !label.is_empty());
     let named = own.or_else(|| part.is_content_type("text", "html").then(|| declared(&bytes)).flatten());
-    let Some(label) = named else { return Ok(codepage::guessed(&bytes)) };
+    let Some(label) = named else { return Ok(codepage::unstated(&bytes)) };
     let read = match script(&label) {
         Script::Parsed(Charset::Utf8) => Some(codepage::utf8(&bytes)),
         Script::Parsed(Charset::Iso2022Jp) => codepage::decoded(codepage::MAIL_JAPANESE, &bytes),
