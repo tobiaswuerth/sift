@@ -15,6 +15,7 @@ use crate::rig::{FOLDER, Rig, Tested};
 const WIDTH: u32 = 16;
 const ROWS: u32 = 2_000;
 const CELLS: usize = 11;
+const RUNS: usize = 7;
 const TIGHT: Allowance = Allowance { sample_rows: 200, cell_rows: 256, run_rows: 300, shared_bytes: 64 << 20 };
 
 #[derive(Default)]
@@ -34,7 +35,10 @@ impl Helpers for Rounds {
     }
 }
 
-struct Leaving;
+struct Leaving {
+    after: usize,
+    rounds: Mutex<usize>,
+}
 
 impl Helpers for Leaving {
     fn hands(&self) -> usize {
@@ -42,13 +46,18 @@ impl Helpers for Leaving {
     }
 
     fn share(&self, stints: Vec<Stint>) -> Result<(), Unfinished> {
-        drop(stints);
-        Err(Unfinished { why: "the helpers went home".to_owned() })
+        let mut rounds = locked(&self.rounds);
+        if *rounds == self.after {
+            return Err(Unfinished { why: "the helpers went home".to_owned() });
+        }
+        *rounds = rounds.saturating_add(1);
+        Alone.share(stints)
     }
 }
 
 struct Written {
     bytes: Vec<u8>,
+    assigned: Vec<usize>,
     rounds: Vec<usize>,
 }
 
@@ -67,8 +76,17 @@ fn written(codes: &[u8], hands: usize, shared_bytes: usize) -> Result<Written, F
     collection.files().promote("whole")?;
     let path = Path::new(FOLDER).join("whole");
     let bytes = rig.files.read(&path, 0, rig.files.length(&path)?, rig.io().deadline)?;
-    let rounds = locked(&helpers.sizes).clone();
-    Ok(Written { bytes, rounds })
+    let mut assigned = locked(&helpers.sizes).clone();
+    let rounds = assigned.split_off(at(span.rows).div_ceil(TIGHT.run_rows));
+    Ok(Written { bytes, assigned, rounds })
+}
+
+#[test]
+fn a_clustered_write_finds_the_cells_of_each_run_of_rows_in_even_lots_one_for_each_hand() -> Tested {
+    assert_eq!(written(&seeded(41), 1, TIGHT.shared_bytes)?.assigned, [1; RUNS]);
+    assert_eq!(written(&seeded(41), 4, TIGHT.shared_bytes)?.assigned, [4; RUNS]);
+    assert_eq!(written(&seeded(41), 1_000, 1)?.assigned, [300, 300, 300, 300, 300, 300, 200]);
+    Ok(())
 }
 
 #[test]
@@ -83,7 +101,7 @@ fn a_clustered_write_hands_its_cells_to_the_helpers_in_rounds_of_their_hands() -
 fn the_bytes_that_wait_end_a_round_before_the_hands_are_full_and_what_is_left_goes_out_at_the_end() -> Tested {
     assert_eq!(written(&seeded(41), 1_000, 1)?.rounds, [1; CELLS]);
     assert_eq!(written(&seeded(41), 1_000, usize::MAX)?.rounds, [CELLS]);
-    assert_eq!(written(&seeded(41), 1_000, 12_000)?.rounds, [3, 4, 3, 1]);
+    assert_eq!(written(&seeded(41), 1_000, 10_000)?.rounds, [3, 4, 3, 1]);
     Ok(())
 }
 
@@ -106,8 +124,15 @@ fn a_clustered_file_holds_the_same_bytes_whoever_helped_and_in_whatever_order() 
 
 #[test]
 fn a_clustered_write_whose_helpers_leave_fails_with_why_and_leaves_no_run_behind() -> Tested {
+    for after in 0..RUNS + CELLS.div_ceil(2) {
+        assert_nothing_left_after(after)?;
+    }
+    Ok(())
+}
+
+fn assert_nothing_left_after(after: usize) -> Tested {
     let rig = Rig::new();
-    let collection = rig.helped(Arc::new(Leaving))?;
+    let collection = rig.helped(Arc::new(Leaving { after, rounds: Mutex::default() }))?;
     let codes = seeded(41);
     let pour = |mut sink: &mut Sink<'_>| codes.chunks_exact(at(WIDTH)).try_for_each(&mut sink);
     let span = Extent { first: 0, rows: ROWS, width: WIDTH };
@@ -115,7 +140,7 @@ fn a_clustered_write_whose_helpers_leave_fails_with_why_and_leaves_no_run_behind
     let said = ended.err().map(|failure| failure.to_string());
     let wanted =
         format!("{}: its clusters could not be made: the helpers went home", Path::new(FOLDER).join("whole").display());
-    assert_eq!(said, Some(wanted));
+    assert_eq!(said, Some(wanted), "after {after} rounds");
     let left = rig.files.faults.paths();
     assert_eq!(left.iter().filter(|path| path.to_string_lossy().contains(".run-")).count(), 0);
     assert_eq!(left.iter().filter(|path| path.ends_with("whole")).count(), 1);
