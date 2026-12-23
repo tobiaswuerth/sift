@@ -10,7 +10,7 @@ use sift_index::collection::Collection;
 use sift_index::lex::RULES;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_sched::chain::Emit;
-use sift_store::catalog::{Entry, Position, State};
+use sift_store::catalog::{Entry, Position, Stamp, State};
 use sift_store::failure::Failure;
 use sift_store::manifest::Segment;
 
@@ -24,6 +24,8 @@ use crate::promise::Promised;
 use crate::report::{Dropped, MOST_NAMED, Shortfall, Skipped};
 use crate::source::Source;
 use crate::work::{Ready, Word, Work};
+
+pub(crate) const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
 
 #[derive(Default)]
 pub(crate) struct Done {
@@ -44,12 +46,6 @@ pub(crate) struct Tallies {
     pub(crate) unchanged: AtomicU64,
     pub(crate) skipped: AtomicU64,
     pub(crate) passages: AtomicU64,
-}
-
-pub(crate) enum Sighting {
-    Again,
-    Missing,
-    Found(Entry),
 }
 
 #[derive(Clone, Copy)]
@@ -149,8 +145,8 @@ impl Run {
         }
     }
 
-    pub(crate) fn see(&self, path: &str, role: Sort) -> Sighting {
-        observe(self, path, role)
+    pub(crate) fn mark(&self, seen: &Position) -> bool {
+        locked(&self.marks).insert(seen.layer, seen.row)
     }
 
     pub(crate) fn keep_under(&self, prefix: &str) {
@@ -161,8 +157,7 @@ impl Run {
         let (marks, kept) = (locked(&self.marks), locked(&self.kept));
         let mut gone = Vec::new();
         self.before.catalog().walk(self.collection.working(), "", &mut |footing| {
-            let path = footing.entry.path.as_str();
-            if !kept_whole(&kept, path) && !marks.contains(footing.layer, footing.row) {
+            if !kept_whole(&kept, &footing.entry) && !marks.contains(footing.layer, footing.row) {
                 gone.push(Entry { path: footing.entry.path, state: State::Gone });
             }
             true
@@ -296,11 +291,23 @@ pub(crate) fn holds(run: &Run, content: &ContentHash, kind: Option<&ConverterKin
     stored(run, held)
 }
 
-fn stored(run: &Run, held: Result<bool, Failure>) -> bool {
+fn checked<T>(run: &Run, held: Result<T, Failure>, otherwise: T) -> T {
     held.unwrap_or_else(|failure| {
         run.stop(failure);
-        false
+        otherwise
     })
+}
+
+fn stored(run: &Run, held: Result<bool, Failure>) -> bool {
+    checked(run, held, false)
+}
+
+pub(crate) fn owner(run: &Run, file: &str) -> Owner {
+    checked(run, run.addresses.owner(file), Owner::FILE)
+}
+
+pub(crate) fn located(run: &Run, path: &str) -> Option<Position> {
+    checked(run, run.before.catalog().locate(run.collection.working(), path), None)
 }
 
 pub(crate) fn unchanged_documents(run: &Run, path: &str, sort: Sort, entry: &Entry) -> u64 {
@@ -319,41 +326,19 @@ fn records_under(run: &Run, path: &str) -> u64 {
     let mut count = 0_u64;
     let scan = run.before.catalog().scan(run.collection.working(), &prefix, &mut |entry| {
         let under = entry.path.starts_with(&prefix);
-        count = count.saturating_add(u64::from(under));
+        count = count.saturating_add(u64::from(under && of_record(&entry)));
         under
     });
     if stored(run, scan.map(|()| true)) { count } else { 0 }
 }
 
-fn observe(run: &Run, path: &str, role: Sort) -> Sighting {
-    let hash = ContentHash::of(path.as_bytes()).short();
-    if path.contains('#') && run.addresses.held_by(hash).is_some() {
-        return Sighting::Again;
-    }
-    match run.before.catalog().locate(run.collection.working(), path) {
-        Ok(Some(footing)) => found(run, footing),
-        Ok(None) => {
-            if matches!(role, Sort::File) && path.contains('#') {
-                run.addresses.hold(hash, Owner::FILE);
-            }
-            Sighting::Missing
-        }
-        Err(failure) => {
-            run.stop(failure);
-            Sighting::Missing
-        }
-    }
+pub(crate) fn of_record(entry: &Entry) -> bool {
+    entry.state.stamp() == Some(RECORD)
 }
 
-fn found(run: &Run, footing: Position) -> Sighting {
-    if !locked(&run.marks).insert(footing.layer, footing.row) {
-        return Sighting::Again;
-    }
-    Sighting::Found(footing.entry)
-}
-
-fn kept_whole(kept: &HashSet<String>, path: &str) -> bool {
-    let bounds = path.char_indices().filter(|(_, letter)| *letter == '/' || *letter == '#');
-    let prefixes = bounds.filter_map(|(place, _)| path.get(..=place));
+fn kept_whole(kept: &HashSet<String>, entry: &Entry) -> bool {
+    let record = of_record(entry);
+    let bounds = entry.path.char_indices().filter(|(_, letter)| *letter == '/' || record && *letter == '#');
+    let prefixes = bounds.filter_map(|(place, _)| entry.path.get(..=place));
     std::iter::once("").chain(prefixes).any(|prefix| kept.contains(prefix))
 }

@@ -167,7 +167,7 @@ pub const BOUNDS: &[Allowed] = &[
         place: "crates/index/src/sorted.rs Sorted",
         kind: "heads",
         hash: "a4e5d5d8e77a568b4cc63b12875fcc5b",
-        reason: "one head per 128-row range of the sorted section, sized by the rows in the store file: input size",
+        reason: "one head per 1,024 entries of the sorted section, sized by the entries in the store file: input size",
     },
     Allowed {
         place: "crates/index/src/words.rs Words",
@@ -190,19 +190,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "urgent",
-        hash: "c4dc67c0aae5f4b31103e30897d1d2b7",
+        hash: "586cd840ca7bd25198cacf0a8251ee47",
         reason: "one entry per job of an urgent pool call in flight, bounded by the call's jobs and its deadline: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "bulk",
-        hash: "c4dc67c0aae5f4b31103e30897d1d2b7",
+        hash: "586cd840ca7bd25198cacf0a8251ee47",
         reason: "one entry per chain running on the pool, bounded by active sync, meaning and search chains: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "alive",
-        hash: "c4dc67c0aae5f4b31103e30897d1d2b7",
+        hash: "586cd840ca7bd25198cacf0a8251ee47",
         reason: "one entry per thread of the pool, fixed by the engine's threads option at start: input size",
     },
     Allowed {
@@ -275,7 +275,7 @@ pub const BOUNDS: &[Allowed] = &[
         place: "crates/store/src/sieve.rs Sieve",
         kind: "words",
         hash: "24b905c497f2030c64bf06a5069ae9dc",
-        reason: "the bitset of the catalog's paths section, sized by the catalog file: input size",
+        reason: "the bits of the filter over the paths of a catalog layer or over the terms or contents of a segment, sized by the section that holds it: input size",
     },
     Allowed {
         place: "crates/sync/src/marks.rs Sheet",
@@ -352,43 +352,43 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/addresses.rs Addresses",
         kind: "owners",
-        hash: "4b3ee11f67e5fd6218e219998f936f8e",
+        hash: "a5391b49cad61895512b962c90602202",
         reason: "one slot of 21 bytes per record address of one sync, bounded by the source tree's records: input size",
     },
     Allowed {
         place: "crates/sync/src/addresses.rs Addresses",
         kind: "files",
-        hash: "4b3ee11f67e5fd6218e219998f936f8e",
-        reason: "one number per records file of one sync, bounded by the source tree's files: input size",
+        hash: "a5391b49cad61895512b962c90602202",
+        reason: "one number per file of one sync that holds others (records, an archive, mail), bounded by the source tree's files: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "b6605ea4120331a74da752fa412fe2d8",
+        hash: "b1aaea98e470c9dcabeb5b430ac70b19",
         reason: "folds in flight, held to MOST_FOLDS by folds() in sync.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "fixed",
-        hash: "b6605ea4120331a74da752fa412fe2d8",
+        hash: "b1aaea98e470c9dcabeb5b430ac70b19",
         reason: "segment ids fixed by forbidden folds during one sync, bounded by the snapshot's segments: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folders",
-        hash: "b6605ea4120331a74da752fa412fe2d8",
+        hash: "b1aaea98e470c9dcabeb5b430ac70b19",
         reason: "folder hashes visited during one sync, bounded by the source tree's folders: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "kept",
-        hash: "b6605ea4120331a74da752fa412fe2d8",
+        hash: "b1aaea98e470c9dcabeb5b430ac70b19",
         reason: "path prefixes kept during one sync, bounded by the source tree's paths: input size",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "b6605ea4120331a74da752fa412fe2d8",
+        hash: "b1aaea98e470c9dcabeb5b430ac70b19",
         reason: "held to MOST_NAMED entries by remember and skip in run.rs; the count carries the total",
     },
 ];

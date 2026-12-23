@@ -177,9 +177,11 @@ impl Pool {
         }
         drop(state);
         self.signal.stir();
-        while *locked(&gate.left) > 0 && !deadline.passed(self.clock.as_ref()) {
-            let Some((_, job)) = locked(&self.signal.state).urgent.pop_first() else { break };
-            job();
+        for priority in waiting {
+            let own = locked(&self.signal.state).urgent.remove(&priority);
+            if let Some(job) = own.filter(|_| !deadline.passed(self.clock.as_ref())) {
+                job();
+            }
         }
         let mut held = locked(&gate.left);
         while *held > 0 && !deadline.passed(self.clock.as_ref()) {
@@ -188,9 +190,6 @@ impl Pool {
         drop(held);
         let done = slots.iter().map(|slot| std::mem::replace(&mut *locked(slot), Err(Lost::Late))).collect();
         let mut ending = locked(&self.signal.state);
-        for priority in waiting {
-            ending.urgent.remove(&priority);
-        }
         ending.living = ending.living.saturating_sub(1);
         drop(ending);
         self.signal.stir();
@@ -270,9 +269,9 @@ fn work(alive: &Alive, clock: &dyn Clock) {
             continue;
         }
         let mut later = locked(&signal.state);
-        if let Some(stint) = later.spare.pop_front() {
+        if let Some(spared) = later.spare.pop_front() {
             drop(later);
-            stint();
+            (spared.stint)();
             continue;
         }
         signal.rest(later, clock, epoch);

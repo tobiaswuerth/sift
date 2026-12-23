@@ -5,11 +5,12 @@ crate use crate :: sync :: { sync , watched }
 crate::addresses mod
 crate::addresses::AddressHash type = [u8 ; 16]
 crate::addresses::Addresses struct
-crate::addresses::Addresses::held_by fn held_by (& self , address : u128) -> Option < Owner >
-crate::addresses::Addresses::hold fn hold (& self , address : u128 , owner : Owner)
-crate::addresses::Addresses::owner fn owner (& self , file : & str) -> Owner
+crate::addresses::Addresses::owner fn owner (& self , file : & str) -> Result < Owner , Failure >
+crate::addresses::Addresses::take fn take (& self , address : u128 , owner : Owner) -> Option < Owner >
 crate::addresses::Owner struct
 crate::addresses::Owner::FILE const Self
+crate::addresses::Owner::numbered fn numbered (file : & str , before : usize) -> Result < Self , Failure >
+crate::addresses::Owners type = HashMap < AddressHash , Owner >
 crate::claims mod
 crate::claims::Claimed enum {Never, Pending, Failed (String)}
 crate::claims::Claims struct

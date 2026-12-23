@@ -43,12 +43,17 @@ pub(crate) struct Priority {
     order: u64,
 }
 
+pub(crate) struct Spared {
+    pub(crate) caller: u64,
+    pub(crate) stint: Job<()>,
+}
+
 #[derive(Default)]
 pub(crate) struct PoolState {
     pub(crate) urgent: BTreeMap<Priority, Job<()>>,
     pub(crate) living: usize,
     pub(crate) bulk: Vec<Arc<Enrolled>>,
-    pub(crate) spare: VecDeque<Job<()>>,
+    pub(crate) spare: VecDeque<Spared>,
     pub(crate) epoch: u64,
     pub(crate) stopping: bool,
     alive: BTreeSet<String>,
@@ -56,9 +61,13 @@ pub(crate) struct PoolState {
 }
 
 impl PoolState {
-    pub(crate) const fn priority(&mut self, deadline: Deadline) -> Priority {
+    pub(crate) const fn numbered(&mut self) -> u64 {
         self.order = self.order.wrapping_add(1);
-        Priority { deadline, order: self.order }
+        self.order
+    }
+
+    pub(crate) const fn priority(&mut self, deadline: Deadline) -> Priority {
+        Priority { deadline, order: self.numbered() }
     }
 
     pub(crate) fn dismissed(&mut self, chain: &Arc<dyn Bulk>) -> Option<Arc<Enrolled>> {
@@ -66,12 +75,17 @@ impl PoolState {
         Some(self.bulk.remove(place))
     }
 
-    pub(crate) fn spared(&mut self, stint: Job<()>) -> Option<Job<()>> {
+    pub(crate) fn spared(&mut self, spared: Spared) -> Option<Spared> {
         if self.spare.len() >= MOST_SPARE {
-            return Some(stint);
+            return Some(spared);
         }
-        self.spare.push_back(stint);
+        self.spare.push_back(spared);
         None
+    }
+
+    pub(crate) fn taken_back(&mut self, caller: u64) -> Option<Spared> {
+        let place = self.spare.iter().position(|spared| spared.caller == caller)?;
+        self.spare.remove(place)
     }
 }
 

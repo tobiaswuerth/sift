@@ -14,11 +14,10 @@ use sift_store::manifest::Conversion;
 
 use crate::addresses::Owner;
 use crate::convert::{Format, drafted_as, format, native_text, retried};
-use crate::run::{Run, Sighting, Sort, skip};
+use crate::run::{RECORD, Run, located, of_record, owner, skip};
 use crate::seal::gather;
 use crate::work::{Fetch, FetchKind, Ready, Work, held};
 
-pub(crate) const RECORD: Stamp = Stamp { size: u64::MAX, changed: u64::MAX };
 pub(crate) const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
 const NOT_TEXT: &str = "is not text in UTF-8 or UTF-16: convert it to UTF-8";
 const INSIDE_TWICE: &str = "is held twice under one name by its file: only the first is read";
@@ -39,21 +38,21 @@ pub(crate) fn escaped(id: &str) -> String {
     id.replace('%', "%25").replace(':', "%3A").replace('#', "%23")
 }
 
-pub(crate) fn lodging(run: &Run, file: Owner, address: &str) -> Lodging {
-    let hash = ContentHash::of(address.as_bytes()).short();
-    let known = match run.see(address, Sort::Record) {
-        Sighting::Found(entry) => Some(entry),
-        Sighting::Missing => None,
-        Sighting::Again => {
-            let own = run.addresses.held_by(hash) == Some(file);
-            return if own { Lodging::Twice } else { Lodging::Taken };
-        }
-    };
-    if known.as_ref().is_some_and(|known| known.state.stamp() != Some(RECORD)) {
+pub(crate) fn lodging(run: &Run, owner: Owner, address: &str) -> Lodging {
+    let known = located(run, address);
+    if known.as_ref().is_some_and(|known| of_record(&known.entry) == (owner == Owner::FILE)) {
         return Lodging::Taken;
     }
-    run.addresses.hold(hash, file);
-    Lodging::Free(known)
+    let hash = ContentHash::of(address.as_bytes()).short();
+    if address.contains('#')
+        && let Some(holder) = run.addresses.take(hash, owner)
+    {
+        return if holder == owner { Lodging::Twice } else { Lodging::Taken };
+    }
+    match known {
+        Some(known) if !run.mark(&known) => Lodging::Twice,
+        known => Lodging::Free(known.map(|known| known.entry)),
+    }
 }
 
 pub(crate) fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes: &[u8], emit: &mut Emit<Work>) {
@@ -144,7 +143,7 @@ fn unfold(
 
 fn inside(run: &Run, fetch: &Fetch, readout: Readout) -> Option<Ready> {
     let address = format!("{}#{}", fetch.path, escaped(&readout.name));
-    let known = match lodging(run, run.addresses.owner(&fetch.path), &address) {
+    let known = match lodging(run, owner(run, &fetch.path), &address) {
         Lodging::Free(known) => known,
         Lodging::Twice => return refuse_inside(run, address, INSIDE_TWICE),
         Lodging::Taken => return refuse_inside(run, address, TAKEN),

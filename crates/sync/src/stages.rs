@@ -12,10 +12,10 @@ use sift_store::failure::Failure;
 
 use crate::addresses::Owner;
 use crate::convert::{Format, drafted, format};
-use crate::converting::{Lodging, RECORD, TAKEN, convert_file, convert_text, escaped, lodging};
+use crate::converting::{Lodging, TAKEN, convert_file, convert_text, escaped, lodging};
 use crate::encode;
 use crate::records::record;
-use crate::run::{Run, Sighting, Sort, done_work, note_fields, resend, send, skip, unchanged_documents};
+use crate::run::{RECORD, Run, Sort, done_work, note_fields, owner, resend, send, skip, unchanged_documents};
 use crate::seal::{finish_fold, gather, index};
 use crate::source::Listed;
 use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
@@ -62,7 +62,7 @@ fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
         Word::File { fetch, content, file } => convert_file(run, fetch, content, &file, emit),
         Word::Records { path, line, bytes } => {
             let lines = (line..).zip(bytes.split(|byte| *byte == b'\n'));
-            let file = RecordFile { path: &path, owner: run.addresses.owner(&path) };
+            let file = RecordFile { path: &path, owner: owner(run, &path) };
             gather(run, lines.filter_map(|(number, text)| recorded(run, &file, number, text)).collect(), emit);
         }
         Word::Build(batch) => index(run, batch),
@@ -138,21 +138,14 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
             skip(run, path, NOT_READ.to_owned());
             continue;
         };
-        let known = match run.see(&path, Sort::File) {
-            Sighting::Found(entry) => Some(entry),
-            Sighting::Missing => None,
-            Sighting::Again => {
-                let owner = run.addresses.held_by(ContentHash::of(path.as_bytes()).short());
-                if owner.is_some_and(|owner| owner != Owner::FILE) {
-                    run.fail(path, TAKEN.to_owned());
-                }
+        let known = match lodging(run, Owner::FILE, &path) {
+            Lodging::Free(known) => known,
+            Lodging::Twice => continue,
+            Lodging::Taken => {
+                run.fail(path, TAKEN.to_owned());
                 continue;
             }
         };
-        if known.as_ref().is_some_and(|entry| entry.state.stamp() == Some(RECORD)) {
-            run.fail(path, TAKEN.to_owned());
-            continue;
-        }
         let held = known.as_ref().filter(|entry| entry.state.stamp() == Some(stamp));
         let fresh = held.is_some_and(|entry| fresh(run, &target, entry));
         if !run.rederiving && fresh {

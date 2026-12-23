@@ -65,7 +65,7 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<S
         let content = texts.count();
         texts.add(&draft.hash, &draft.converted, &draft.fields)?;
         hashes.push((draft.hash, content));
-        contents.push(draft.fields);
+        contents.push(folded_fields(&draft.fields));
         converts.extend(draft.convert);
         let placed = |cut: Cut| Row {
             span: Span { content, ..cut.span },
@@ -164,18 +164,17 @@ fn column_sections<'a>(
     let files = collection.files();
     let [values, heads] = files.spools(lex, COLUMN_SPOOLS);
     let mut builder = ColumnsBuilder::begin(values, heads);
-    let folded: Vec<Vec<FieldValue>> = contents.iter().map(|fields| folded_fields(fields)).collect();
     let mut added: Vec<Vec<Weighted>> = rows.iter().map(|_| Vec::new()).collect();
-    for name in field_names(&folded) {
+    for name in field_names(contents) {
         builder.start(&name);
         let mut sharing = Sharing::default();
         for row in rows.iter() {
-            let held = folded.get(at(row.span.content)).map_or_else(Vec::new, |fields| values_for(fields, &name));
+            let held = contents.get(at(row.span.content)).map_or_else(Vec::new, |fields| values_for(fields, &name));
             sharing.see(row.span.content, &held);
             builder.push(&held)?;
         }
         builder.finish_field()?;
-        add_shared_terms(rows, &mut added, &folded, &name, &sharing.shared);
+        add_shared_terms(rows, &mut added, contents, &name, &sharing.shared);
     }
     let sections = builder.finish();
     for (row, more) in rows.iter_mut().zip(added) {

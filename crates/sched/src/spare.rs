@@ -6,7 +6,7 @@ use sift_core::help::{Helpers, Stint, Unfinished};
 use sift_core::time::Clock;
 
 pub use crate::signal::MOST_SPARE;
-use crate::signal::{Job, Signal, said};
+use crate::signal::{Signal, Spared, said};
 
 const CLOSED: &str = "the pool closed before the work was done";
 
@@ -56,15 +56,15 @@ impl Spare {
         Self { signal, clock }
     }
 
-    fn finish(&self, bunch: &Bunch) {
+    fn finish(&self, bunch: &Bunch, caller: u64) {
         loop {
             let mut state = locked(&self.signal.state);
             if locked(&bunch.left).open == 0 {
                 return;
             }
-            if let Some(job) = state.spare.pop_front() {
+            if let Some(own) = state.taken_back(caller) {
                 drop(state);
-                job();
+                (own.stint)();
                 continue;
             }
             self.signal.nap(state, self.clock.as_ref());
@@ -80,18 +80,19 @@ impl Helpers for Spare {
     fn share(&self, stints: Vec<Stint>) -> Result<(), Unfinished> {
         let counts = Mutex::new(Left { open: stints.len(), ..Left::default() });
         let bunch = Arc::new(Bunch { left: counts, signal: Arc::clone(&self.signal) });
-        let offers = stints.into_iter().map(|stint| -> Job<()> {
-            let offered = Offered { bunch: Arc::clone(&bunch), stint: Some(stint) };
-            Box::new(move || offered.run())
-        });
         let mut state = locked(&self.signal.state);
-        let over: Vec<Job<()>> = offers.filter_map(|offer| state.spared(offer)).collect();
+        let caller = state.numbered();
+        let offers = stints.into_iter().map(|stint| {
+            let offered = Offered { bunch: Arc::clone(&bunch), stint: Some(stint) };
+            Spared { caller, stint: Box::new(move || offered.run()) }
+        });
+        let over: Vec<Spared> = offers.filter_map(|offer| state.spared(offer)).collect();
         drop(state);
         self.signal.stir();
-        for job in over {
-            job();
+        for own in over {
+            (own.stint)();
         }
-        self.finish(&bunch);
+        self.finish(&bunch, caller);
         let mut left = locked(&bunch.left);
         let ended = left.broke.take().or_else(|| (left.unrun > 0).then(|| CLOSED.to_owned()));
         ended.map_or(Ok(()), |why| Err(Unfinished { why }))

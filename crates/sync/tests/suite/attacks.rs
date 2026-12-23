@@ -207,10 +207,10 @@ fn a_record_that_replaces_a_vanished_file_address_is_refused() -> Tested {
     kit.tree.remove("notes.jsonl#other.txt");
     kit.tree.put("notes.jsonl", "{\"id\": \"other.txt\", \"text\": \"alpha record\"}\n");
     let report = kit.sync()?;
-    assert_eq!((report.added, report.changed, report.removed, report.failures), (0, 0, 0, 1));
+    assert_eq!((report.added, report.changed, report.removed, report.failures), (0, 0, 1, 1));
     assert_eq!(report.failed.first().map(|skipped| skipped.path.as_str()), Some("notes.jsonl"));
     assert!(report.failed.first().is_some_and(|skipped| skipped.reason.contains("another document")));
-    assert_eq!(kit.found("beta")?.len(), 1);
+    assert_eq!(kit.found("beta")?.len(), 0);
     assert_eq!(kit.found("alpha")?.len(), 0);
     Ok(())
 }

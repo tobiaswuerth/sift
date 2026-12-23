@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use sift_convert::ConverterKind;
 use sift_core::hash::ContentHash;
+use sift_core::num::wide;
 use sift_encode::Encoder;
 use sift_index::segment::Derived;
 use sift_index::snapshot::Opened;
@@ -18,6 +19,13 @@ use crate::source::Listed;
 pub(crate) struct Ready {
     pub(crate) entry: Entry,
     pub(crate) draft: Option<Derived>,
+}
+
+impl Ready {
+    pub(crate) fn held(&self) -> u64 {
+        let own = size_of::<Entry>().saturating_add(self.entry.path.len());
+        self.draft.as_ref().map_or(0, Derived::held).saturating_add(wide(own))
+    }
 }
 
 #[derive(Clone)]
@@ -97,6 +105,11 @@ impl Drop for Enlisted<'_> {
 
 pub(crate) fn settled<T>(ended: Result<T, Failure>, left: Result<(), Unended>, source: &str) -> Result<T, Failure> {
     let Err(unended) = left else { return ended };
-    let before = ended.err().map_or_default(|failure| format!("{failure}; "));
-    Err(Failure::Refused { path: source.into(), reason: format!("{before}{unended}: sync again") })
+    match ended {
+        Err(failure) if failure.unusable().is_some() => Err(failure),
+        ended => {
+            let before = ended.err().map_or_default(|failure| format!("{failure}; "));
+            Err(Failure::Refused { path: source.into(), reason: format!("{before}{unended}: sync again") })
+        }
+    }
 }
