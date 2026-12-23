@@ -294,6 +294,14 @@ pub struct Session {
     bounds: Bounds,
 }
 
+fn finite(values: &[f32]) -> bool {
+    values.iter().all(|value| value.is_finite())
+}
+
+pub(crate) fn unsound(vectors: &[Vec<f32>]) -> Breakdown {
+    if vectors.iter().all(|vector| finite(vector)) { Breakdown::Length } else { Breakdown::Number }
+}
+
 struct Produced {
     width: usize,
     values: Vec<f32>,
@@ -309,9 +317,9 @@ impl Session {
         if rows.is_empty() {
             return Ok(Vec::new());
         }
-        let produced = self.run(rows)?;
-        let vectors: Vec<Vec<f32>> = produced.values.chunks_exact(produced.width).map(<[f32]>::to_vec).collect();
-        if vectors.iter().all(|vector| unit(vector)) { Ok(vectors) } else { Err(Breakdown::Length) }
+        let Produced { width, values } = self.run(rows)?;
+        let vectors: Vec<Vec<f32>> = values.chunks_exact(width).map(<[f32]>::to_vec).collect();
+        if vectors.iter().any(|vector| unit(vector)) { Ok(vectors) } else { Err(unsound(&vectors)) }
     }
 
     pub fn score(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
@@ -323,7 +331,7 @@ impl Session {
             let found = format!("one score a row needs width 1, the graph answers {}", produced.width);
             return Err(Breakdown::Shape(found));
         }
-        Ok(produced.values)
+        if finite(&produced.values) { Ok(produced.values) } else { Err(Breakdown::Number) }
     }
 
     fn run(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {
@@ -341,9 +349,6 @@ impl Session {
         };
         if rows.len().checked_mul(width) != Some(values.len()) {
             return Err(Breakdown::Shape(format!("{shape:?}")));
-        }
-        if values.iter().any(|value| !value.is_finite()) {
-            return Err(Breakdown::Number);
         }
         Ok(Produced { width, values: values.to_vec() })
     }

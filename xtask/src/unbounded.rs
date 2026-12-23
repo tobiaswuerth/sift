@@ -52,25 +52,31 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "skipped_files",
-        hash: "2871d8d7a18eed6ebb0881472401cdf0",
+        hash: "f8190648104789ef3750234e56cfcd7d",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
+        kind: "numberless_files",
+        hash: "f8190648104789ef3750234e56cfcd7d",
+        reason: "a clone of the sync report, held to MOST_NUMBERLESS entries by the pass that made it",
+    },
+    Allowed {
+        place: "crates/engine/src/reply.rs Synced",
         kind: "failed",
-        hash: "2871d8d7a18eed6ebb0881472401cdf0",
+        hash: "f8190648104789ef3750234e56cfcd7d",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "lost",
-        hash: "2871d8d7a18eed6ebb0881472401cdf0",
+        hash: "f8190648104789ef3750234e56cfcd7d",
         reason: "a clone of the sync report, held to MOST_NAMED entries by the report that made it",
     },
     Allowed {
         place: "crates/engine/src/reply.rs Synced",
         kind: "dropped_fields",
-        hash: "2871d8d7a18eed6ebb0881472401cdf0",
+        hash: "f8190648104789ef3750234e56cfcd7d",
         reason: "one entry per source path that dropped fields in one sync, bounded by the source tree: input size",
     },
     Allowed {
@@ -304,7 +310,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/pass.rs Pass",
         kind: "done",
-        hash: "dc62bfb4384626521c3f098cc6abee75",
+        hash: "4a34306fafc0859fbcd696d3659e964a",
         reason: "one entry per encoded passage of the current meaning call, bounded by the snapshot's unencoded rows: call life",
     },
     Allowed {

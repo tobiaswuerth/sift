@@ -8,11 +8,11 @@ use sift_encode::{Encoder, Running};
 use sift_store::failure::Failure;
 use sift_sync::promise::{Lent, Promised};
 use sift_sync::{Plan, Report, watched};
-use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::encoder::{Fake, Manner, times};
 use sift_testkit::kit::{Kit, encoded_sync};
 use sift_testkit::tree::Tree;
 
-use crate::support::{plan, put, rows, vectors};
+use crate::support::{plan, put, rows, tag, vectors};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -24,7 +24,7 @@ const ANOTHER: &str = "what came in its place is broken too, or another model";
 
 type Next = Result<Arc<Fake>, String>;
 
-struct Line {
+pub(crate) struct Line {
     waiting: Mutex<VecDeque<Next>>,
     serving: Mutex<Option<Arc<Fake>>>,
     looks: AtomicU64,
@@ -32,7 +32,7 @@ struct Line {
 }
 
 impl Line {
-    fn of(waiting: Vec<Next>) -> Arc<Self> {
+    pub(crate) fn of(waiting: Vec<Next>) -> Arc<Self> {
         let waiting = Mutex::new(waiting.into());
         Arc::new(Self { waiting, serving: Mutex::default(), looks: AtomicU64::new(0), started: AtomicU64::new(0) })
     }
@@ -65,7 +65,7 @@ impl Promised for Line {
     }
 }
 
-fn fake(manner: Manner) -> Arc<Fake> {
+pub(crate) fn fake(manner: Manner) -> Arc<Fake> {
     Arc::new(Fake::with("m", manner))
 }
 
@@ -77,7 +77,7 @@ fn ending_at(call: u64) -> Arc<Fake> {
     fake(Manner { ending_at: Some(call), ..Manner::default() })
 }
 
-fn synced(kit: &Kit, line: &Arc<Line>) -> Result<Report, Failure> {
+pub(crate) fn synced(kit: &Kit, line: &Arc<Line>) -> Result<Report, Failure> {
     let promised: Arc<dyn Promised> = Arc::<Line>::clone(line);
     let planned = Plan { encoder: Some(promised), ..plan(3, EVERY) };
     watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &|_| {})
@@ -98,7 +98,10 @@ fn a_worker_that_ends_once_is_started_anew_and_every_passage_is_encoded_once() -
     let wanted = u64::try_from(MANY)?;
     assert_eq!((report.meaning, report.encoded, report.restarts), (None, wanted, 1));
     assert_eq!((vectors(&kit), line.started()), (rows(&kit), 2));
-    assert_eq!(first.encoded().rows.saturating_add(second.encoded().rows), wanted);
+    for number in 0..MANY {
+        let text = format!("ferry {} cargo", tag(number));
+        assert_eq!(times(&first, &text)?.saturating_add(times(&second, &text)?), 1, "{text}");
+    }
     Ok(())
 }
 

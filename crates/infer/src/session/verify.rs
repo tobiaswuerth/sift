@@ -1,8 +1,9 @@
+use sift_core::num::unit;
 use sift_model::formula::Purpose;
 use sift_model::package::Package;
 
 use crate::session::vectors::cosine;
-use crate::session::{Breakdown, Session};
+use crate::session::{Breakdown, Session, unsound};
 
 const SCORE_GAP: f64 = 0.1;
 const TOGETHER: usize = 64;
@@ -23,7 +24,8 @@ fn answered(session: &mut Session, purpose: Purpose, rows: &[Vec<u32>]) -> Resul
     if purpose == Purpose::Ranking {
         return Ok(session.score(rows)?.into_iter().map(|score| vec![score]).collect());
     }
-    session.embed(rows)
+    let vectors = session.embed(rows)?;
+    if vectors.iter().all(|vector| unit(vector)) { Ok(vectors) } else { Err(unsound(&vectors)) }
 }
 
 pub(super) fn verify(session: &mut Session, package: &Package) -> Result<(), Breakdown> {

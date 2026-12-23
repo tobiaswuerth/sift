@@ -7,7 +7,7 @@ mod ends;
 mod calls;
 pub mod worker;
 
-pub use crate::checked::{Encoding, encoding, scores, vectors};
+pub use crate::checked::{Encoding, encoding, scores, unwhole, vectors};
 pub use crate::fault::WorkerFault;
 pub use crate::link::{CROWDED, MOST_PENDING, WorkerPatience};
 pub use crate::role::{Encoder, Ranker, Running, Submitted, Urgency};

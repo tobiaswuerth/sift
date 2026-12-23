@@ -63,6 +63,8 @@ fn synced(phase: SyncPhase, fault: Option<&str>) -> Synced {
         passages: 6,
         encoded: 7,
         restarts: 9,
+        numberless: 10,
+        numberless_files: vec![skipped("d.md")],
         failed: vec![skipped("a.bin"), skipped("b.bin")],
         failures: 2,
         lost: vec![Loss { path: "seg/1.text".to_owned(), reason: "is damaged".to_owned() }],
@@ -264,6 +266,18 @@ fn a_sync_report_counts_the_new_starts_of_the_model_and_omits_a_count_of_none() 
     let calm = Synced { restarts: 0, ..synced(SyncPhase::Done, None) };
     let quiet = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![calm])))?;
     assert_eq!(quiet.pointer("/synced/0/restarts"), None);
+    Ok(())
+}
+
+#[test]
+fn a_sync_report_names_the_files_of_passages_without_a_vector_and_omits_both_where_there_is_none() -> Tested {
+    let printed = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![synced(SyncPhase::Done, None)])))?;
+    assert_eq!(printed.pointer("/synced/0/numberless"), Some(&json!(10)));
+    assert_eq!(printed.pointer("/synced/0/numberless_files/0/path"), Some(&json!("d.md")));
+    let sound = Synced { numberless: 0, numberless_files: Vec::new(), ..synced(SyncPhase::Done, None) };
+    let quiet = serde_json::from_str::<Value>(&shown(&Reply::Synced(vec![sound])))?;
+    assert_eq!(quiet.pointer("/synced/0/numberless"), None);
+    assert_eq!(quiet.pointer("/synced/0/numberless_files"), None);
     Ok(())
 }
 

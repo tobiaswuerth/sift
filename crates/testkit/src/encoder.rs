@@ -1,14 +1,16 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
+use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_encode::{Encoder, Running, Submitted, Urgency, WorkerFault};
 use sift_proto::message::{Model, Timing};
 
 use crate::latch::Latch;
+use crate::tiny;
 
 const WIDTH: u32 = 128;
 const HOLD: Duration = Duration::from_secs(30);
@@ -33,6 +35,9 @@ pub struct Manner {
     pub failing_at: Option<u64>,
     pub ending_at: Option<u64>,
     pub closed_from: Option<u64>,
+    pub numberless: Option<String>,
+    pub hollow: Option<String>,
+    pub exacting: bool,
 }
 
 impl Manner {
@@ -57,6 +62,7 @@ struct Faking {
     rows: AtomicU64,
     tokens: AtomicU64,
     widest: AtomicU64,
+    texts: Mutex<BTreeMap<Vec<u32>, u64>>,
 }
 
 impl Fake {
@@ -86,6 +92,7 @@ impl Fake {
             rows: AtomicU64::new(0),
             tokens: AtomicU64::new(0),
             widest: AtomicU64::new(0),
+            texts: Mutex::default(),
         };
         Self { model, state: Arc::new(state) }
     }
@@ -108,6 +115,11 @@ impl Fake {
     pub fn widest(&self) -> u64 {
         self.state.widest.load(Ordering::SeqCst)
     }
+}
+
+pub fn times(fake: &Fake, text: &str) -> Result<u64, WorkerFault> {
+    let ids = fake.tokens(text, false)?;
+    Ok(locked(&fake.state.texts).get(&ids).copied().unwrap_or(0))
 }
 
 impl Faking {
@@ -149,7 +161,34 @@ impl Faking {
         self.rows.fetch_add(wide(rows.len()), Ordering::SeqCst);
         self.widest.fetch_max(wide(rows.len()), Ordering::SeqCst);
         self.tokens.fetch_add(rows.iter().map(|ids| wide(ids.len())).sum(), Ordering::SeqCst);
-        Ok(rows.iter().map(|ids| vector(ids)).collect())
+        let given: Vec<Vec<f32>> = rows.iter().map(|ids| self.given(ids)).collect();
+        if self.manner.exacting && given.iter().flatten().all(|value| value.is_nan()) {
+            return Err(self.end(format!("the fake encoder found no number at call {call}")));
+        }
+        let mut texts = locked(&self.texts);
+        for ids in rows {
+            let times = texts.entry(ids.clone()).or_default();
+            *times = times.saturating_add(1);
+        }
+        drop(texts);
+        Ok(given)
+    }
+
+    fn given(&self, ids: &[u32]) -> Vec<f32> {
+        let holds = |marked: &Option<String>| {
+            marked.as_deref().is_some_and(|word| {
+                ids.contains(&id(&self.manner.aliases, word))
+                    || tiny::id(word).is_some_and(|known| ids.contains(&known))
+            })
+        };
+        let mut given = vector(ids);
+        if holds(&self.manner.numberless) {
+            given.fill(f32::NAN);
+        } else if holds(&self.manner.hollow) {
+            given.fill(0.0);
+            given.iter_mut().rev().take(1).for_each(|last| *last = 1.0);
+        }
+        given
     }
 }
 

@@ -1,0 +1,26 @@
+use sift_core::num::at;
+use sift_encode::{Encoder, WorkerFault};
+
+pub const CONTROL: &str = "Plain sentences like this one have a vector in every model.";
+
+pub type Judged = Option<Vec<f32>>;
+
+fn beside_a_control(encoder: &dyn Encoder) -> usize {
+    at(encoder.model().most_rows).saturating_sub(1).max(1)
+}
+
+pub fn accompanied(encoder: &dyn Encoder, rows: &[Vec<u32>]) -> Result<Vec<Vec<u32>>, WorkerFault> {
+    let control = encoder.tokens(CONTROL, false)?;
+    let parts = rows.chunks(beside_a_control(encoder));
+    Ok(parts.flat_map(|part| part.iter().chain([&control])).cloned().collect())
+}
+
+#[must_use]
+pub fn vouched(encoder: &dyn Encoder, judged: &[Judged]) -> Option<Vec<Judged>> {
+    let mut vouched = Vec::with_capacity(judged.len());
+    for part in judged.chunks(beside_a_control(encoder).saturating_add(1)) {
+        let (Some(_), rows) = part.split_last()? else { return None };
+        vouched.extend_from_slice(rows);
+    }
+    Some(vouched)
+}

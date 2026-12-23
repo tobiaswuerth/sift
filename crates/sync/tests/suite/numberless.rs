@@ -1,0 +1,187 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use sift_encode::{Encoder, Running};
+use sift_sync::control::{CONTROL, Judged, accompanied, vouched};
+use sift_sync::numberless::MOST_NUMBERLESS;
+use sift_sync::promise::{Promised, at_hand};
+use sift_sync::report::Skipped;
+use sift_sync::{Plan, Report};
+use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::kit::Kit;
+
+use crate::renewing::{Line, fake, synced as renewed};
+use crate::support::{plan, put, run, tag, vectors};
+
+type Tested = Result<(), Box<dyn std::error::Error>>;
+
+const EVERY: Duration = Duration::from_millis(5);
+const KEPT: u32 = 64;
+const REASON: &str = "the model gave no vector for a passage: words still find it, meaning does not";
+const UNWHOLE: &str = "the model answered with vectors that are missing, of another width, not numbers or not of length \
+                       one: check the model folder, then sync again";
+
+struct Synced {
+    report: Report,
+    fake: Arc<Fake>,
+}
+
+fn synced(kit: &Kit, manner: Manner, dimensions: Option<u32>) -> Result<Synced, Box<dyn std::error::Error>> {
+    let fake = Arc::new(Fake::with("m", manner));
+    let encoder: Arc<dyn Encoder> = Arc::<Fake>::clone(&fake);
+    let report = run(kit, Plan { encoder: Some(at_hand(encoder)), dimensions, ..plan(1_000, EVERY) })?;
+    Ok(Synced { report, fake })
+}
+
+fn numberless() -> Manner {
+    Manner { numberless: Some("void".to_owned()), ..Manner::default() }
+}
+
+fn hollow() -> Manner {
+    Manner { hollow: Some("void".to_owned()), ..Manner::default() }
+}
+
+fn put_void(kit: &Kit, count: usize) {
+    for number in 0..count {
+        kit.tree.put(&format!("void/v{number:03}.txt"), &format!("void {} cargo", tag(number)));
+    }
+}
+
+fn named(paths: &[&str]) -> Vec<Skipped> {
+    paths.iter().map(|path| Skipped { path: (*path).to_owned(), reason: REASON.to_owned() }).collect()
+}
+
+fn blank_rows(kit: &Kit) -> Result<usize, Box<dyn std::error::Error>> {
+    let io = kit.collection.bulk();
+    let mut blank = 0_usize;
+    for file in kit.collection.snapshot().parts().iter().flat_map(|part| part.vectors.iter()) {
+        for row in 0..file.rows() {
+            let one = row..row.saturating_add(1);
+            let held = [file.bits(io, one.clone())?, file.codes(io, one)?].concat();
+            blank = blank.saturating_add(usize::from(held.iter().all(|byte| *byte == 0)));
+        }
+    }
+    Ok(blank)
+}
+
+#[test]
+fn a_passage_whose_vector_is_no_number_is_reported_and_the_rest_of_the_sync_goes_on() -> Tested {
+    let kit = Kit::new()?;
+    put(&kit, 0, 20);
+    put_void(&kit, 1);
+    let Synced { report, .. } = synced(&kit, numberless(), None)?;
+    assert_eq!((report.meaning, report.encoded, report.numberless), (None, 21, 1));
+    assert_eq!(report.numberless_files, named(&["void/v000.txt"]));
+    assert_eq!((vectors(&kit), blank_rows(&kit)?), (21, 1));
+    assert_eq!(kit.found("void")?.len(), 1);
+    let again = synced(&kit, numberless(), None)?;
+    assert_eq!((again.report.encoded, again.report.numberless, again.fake.encoded().rows), (0, 0, 0));
+    kit.tree.put("void/v000.txt", "a sound text now");
+    let mended = synced(&kit, numberless(), None)?.report;
+    assert_eq!((mended.encoded, mended.numberless), (1, 0));
+    Ok(())
+}
+
+#[test]
+fn a_vector_whose_kept_dimensions_are_all_zero_is_a_passage_without_a_vector_too() -> Tested {
+    let kit = Kit::new()?;
+    put(&kit, 0, 20);
+    put_void(&kit, 1);
+    let cut = synced(&kit, hollow(), Some(KEPT))?.report;
+    assert_eq!((cut.meaning, cut.encoded, cut.numberless), (None, 21, 1));
+    assert_eq!(cut.numberless_files, named(&["void/v000.txt"]));
+    assert_eq!((vectors(&kit), blank_rows(&kit)?), (21, 1));
+    let whole = Kit::new()?;
+    put(&whole, 0, 20);
+    put_void(&whole, 1);
+    assert_eq!(synced(&whole, hollow(), None)?.report.numberless, 0);
+    assert_eq!(blank_rows(&whole)?, 0);
+    Ok(())
+}
+
+#[test]
+fn a_hundred_passages_without_a_vector_are_named_and_one_more_stops_the_encoding() -> Tested {
+    let bearable = Kit::new()?;
+    put(&bearable, 0, 400);
+    put_void(&bearable, MOST_NUMBERLESS);
+    let borne = synced(&bearable, numberless(), None)?.report;
+    assert_eq!((borne.meaning, borne.numberless, borne.numberless_files.len()), (None, 100, MOST_NUMBERLESS));
+    assert_eq!(vectors(&bearable), 500);
+    let broken = Kit::new()?;
+    put(&broken, 0, 400);
+    put_void(&broken, MOST_NUMBERLESS.saturating_add(1));
+    let stopped = synced(&broken, numberless(), None)?.report;
+    assert_eq!(
+        stopped.meaning.as_deref(),
+        Some("the model gave no vector for more than 100 passages: check the model folder, then sync again")
+    );
+    assert_eq!((stopped.passages, stopped.numberless, stopped.numberless_files.len()), (501, 100, MOST_NUMBERLESS));
+    assert!(vectors(&broken) < 501);
+    Ok(())
+}
+
+#[test]
+fn a_sync_with_nothing_but_passages_without_a_vector_tells_them_from_a_broken_model() -> Tested {
+    let kit = Kit::new()?;
+    put_void(&kit, 3);
+    let report = synced(&kit, numberless(), None)?.report;
+    assert_eq!((report.meaning, report.numberless, report.restarts), (None, 3, 0));
+    assert_eq!(report.numberless_files, named(&["void/v000.txt", "void/v001.txt", "void/v002.txt"]));
+    assert_eq!((vectors(&kit), blank_rows(&kit)?), (3, 3));
+    Ok(())
+}
+
+#[test]
+fn a_model_that_gives_no_vector_for_the_control_either_stops_the_encoding_and_marks_no_passage() -> Tested {
+    let kit = Kit::new()?;
+    let word = CONTROL.split(' ').next().ok_or("a word")?;
+    kit.tree.put("a.txt", &format!("{word} amber"));
+    kit.tree.put("b.txt", &format!("{word} cedar"));
+    let broken = Manner { numberless: Some(word.to_lowercase()), ..Manner::default() };
+    let report = synced(&kit, broken, None)?.report;
+    assert_eq!((report.meaning.as_deref(), report.numberless, vectors(&kit)), (Some(UNWHOLE), 0, 0));
+    Ok(())
+}
+
+fn exacting(count: usize) -> Arc<Line> {
+    Line::of((0..count).map(|_| Ok(fake(Manner { exacting: true, ..numberless() }))).collect())
+}
+
+#[test]
+fn a_passage_without_a_vector_that_is_alone_in_its_batch_does_not_stop_the_sync() -> Tested {
+    let kit = Kit::new()?;
+    put_void(&kit, 1);
+    let report = renewed(&kit, &exacting(2))?;
+    assert_eq!((report.meaning, report.numberless, report.restarts), (None, 1, 1));
+    assert_eq!((report.numberless_files, vectors(&kit)), (named(&["void/v000.txt"]), 1));
+    let again = renewed(&kit, &exacting(1))?;
+    assert_eq!((again.meaning, again.encoded, again.restarts), (None, 0, 0));
+    Ok(())
+}
+
+#[test]
+fn a_batch_as_large_as_the_model_takes_without_one_sound_row_does_not_stop_the_sync() -> Tested {
+    let kit = Kit::new()?;
+    put_void(&kit, MOST_NUMBERLESS);
+    let line: Arc<dyn Promised> = exacting(MOST_NUMBERLESS);
+    let report = run(&kit, Plan { encoder: Some(line), ..plan(1_000, Duration::from_secs(60)) })?;
+    assert_eq!((report.meaning, report.numberless, vectors(&kit)), (None, 100, 100));
+    Ok(())
+}
+
+#[test]
+fn every_call_that_judges_rows_holds_a_control_whatever_their_number() -> Tested {
+    let fake = Fake::new("m");
+    let most = usize::try_from(fake.model().most_rows)?;
+    let control = fake.tokens(CONTROL, false)?;
+    for count in [0, 1, 62, 63, 64, 126, 127, 200] {
+        let rows: Vec<Vec<u32>> = (1..=count).map(|row| vec![row]).collect();
+        let sent = accompanied(&fake, &rows)?;
+        assert!(sent.chunks(most).all(|call| call.last() == Some(&control)), "{count} rows");
+        let judged: Vec<Judged> = sent.iter().map(|ids| (*ids == control).then(|| vec![1.0])).collect();
+        assert_eq!(vouched(&fake, &judged), Some(vec![None; rows.len()]), "{count} rows");
+        let unsound: Vec<Judged> = sent.iter().map(|ids| (*ids != control).then(|| vec![1.0])).collect();
+        assert_eq!(vouched(&fake, &unsound).is_some(), count == 0, "{count} rows");
+    }
+    Ok(())
+}

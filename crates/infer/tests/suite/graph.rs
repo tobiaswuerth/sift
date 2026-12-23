@@ -17,6 +17,7 @@ enum Flavour {
     Bent,
     Whole,
     Loose,
+    Stretched,
     Counted,
 }
 
@@ -119,6 +120,13 @@ fn loose_baked() -> Result<Baked, Box<dyn std::error::Error>> {
     Ok(Baked { nodes: loose_nodes(), name: "loose", element: Element::Float, shape })
 }
 
+fn stretched_baked() -> Result<Baked, Box<dyn std::error::Error>> {
+    let mut nodes = embedding_nodes();
+    nodes.push(node("Mul", &["vectors", "counted"], "stretched", Vec::new()));
+    let shape = vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(u64::try_from(WIDTH)?)];
+    Ok(Baked { nodes, name: "stretched", element: Element::Float, shape })
+}
+
 fn counted_baked() -> Baked {
     let shape = vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(1)];
     Baked { nodes: counted_nodes(), name: "counted", element: Element::Float, shape }
@@ -168,6 +176,7 @@ fn baked(flavour: Flavour) -> Result<Baked, Box<dyn std::error::Error>> {
             Ok(Baked { nodes, name: "whole", element: Element::Int64, shape })
         }
         Flavour::Loose => loose_baked(),
+        Flavour::Stretched => stretched_baked(),
         Flavour::Counted => Ok(counted_baked()),
     }
 }
@@ -217,6 +226,10 @@ pub(crate) fn whole() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 pub(crate) fn loose() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     Ok(model(Flavour::Loose)?.encoded()?)
+}
+
+pub(crate) fn stretched() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Stretched)?.encoded()?)
 }
 
 pub(crate) fn counted() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
