@@ -190,7 +190,7 @@ fn a_file_that_cannot_be_opened_says_that_its_earlier_text_is_still_found_and_on
     Ok(())
 }
 
-fn reopened(kit: &Kit, files: &Arc<Memory>) -> Result<Kit, Box<dyn std::error::Error>> {
+pub(crate) fn reopened(kit: &Kit, files: &Arc<Memory>) -> Result<Kit, Box<dyn std::error::Error>> {
     let mut again = kit.again(files)?;
     again.converter.clone_from(&kit.converter);
     Ok(again)

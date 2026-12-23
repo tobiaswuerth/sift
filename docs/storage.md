@@ -12,6 +12,7 @@ attached columns), per their documentation.
 |---|---|
 | Derived data only | A store is a pure function of its sources, the rules and the model: deleting it loses time, never information. For the reference knowledge base that time is 33 hours of a GPU [M 9], so a store copied while no engine runs is a backup worth having |
 | One state per reader | Immutable files under a manifest per state; a manifest counts only with its checksum; publishing is one link that fails if the name exists. A kill at any instant leaves the last published state |
+| A file's row comes last | The row that says a file has been read is published together with everything that changed inside the file, the documents that left it included, or after it; the row of a file of records at the end of its sync. A sync that stops in between reads the file again |
 | Later work attaches files | Vectors attach to a segment in parts; dead rows are a bitmap beside it. No file is rewritten because another derivation finished |
 | One row order per segment | Words, vectors and filters address the same rows, so one filter serves every leg |
 | One container | Sections in blocks of 64 KiB, each with a checksum, and a footer that lists them: a file opens with two range reads and is written front to back, never held whole in memory |

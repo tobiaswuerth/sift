@@ -270,6 +270,7 @@ ff7d00b35c3b1a3c2060758a80e37d31 src/worker.rs::Serving::with
 c90cdf4eb12996d6e8e3a30340cb6005 src/worker.rs::refusal
 dc1676a2f40e29788e47add0a2530ac2 src/worker.rs::talk
 7cd3144032de7dd93ed47e1ffad53d1e tests/suite/clock.rs::a_counting_clock_counts_reads_and_does_not_count_a_rest
+08bbfb4caa208c13ddaf882521c49f98 tests/suite/clock.rs::a_shared_clock_moves_only_when_all_who_work_by_it_rest
 236fe637088d03bc083ee07e01422239 tests/suite/converter.rs::a_file_without_a_script_is_answered_with_its_bytes_as_text
 0bb6e688921b232eb04ec68f7e93a00f tests/suite/converter.rs::inside
 f6fe870a61fed1d7e86a152b5ea83b1f tests/suite/converter.rs::nest_makes_the_kind_nesting_and_the_fake_answer_the_scripted_readouts

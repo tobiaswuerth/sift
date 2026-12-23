@@ -12,7 +12,7 @@ use sift_store::failure::Failure;
 
 use crate::addresses::Owner;
 use crate::convert::{Format, drafted, format};
-use crate::converting::{Lodging, TAKEN, convert_file, convert_text, escaped, lodging};
+use crate::converting::{Lodging, TAKEN, convert_file, convert_text, escaped, lodging, refuse};
 use crate::encode;
 use crate::folding::{MERGE, finish_fold};
 use crate::gaps::{Cause, Gap};
@@ -21,7 +21,7 @@ use crate::run::{RECORD, Run, done_work, note_fields, owner, resend, send, skip}
 use crate::seal::{gather, index};
 use crate::source::Listed;
 use crate::standing::{Sort, Unchanged, fail_unread, unchanged};
-use crate::trials::{stands, trial};
+use crate::trials::stands;
 use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
 
 const MOST_FILE: u64 = 64 << 20;
@@ -69,7 +69,7 @@ fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
         Word::Read(fetch) if is_records(&fetch.target) => chunk(run, fetch, emit),
         Word::Read(fetch) => read_whole(run, fetch, emit),
         Word::Text { fetch, content, bytes } => convert_text(run, fetch, content, &bytes, emit),
-        Word::File { fetch, content, file } => convert_file(run, fetch, content, &file, emit),
+        Word::File { fetch, content, file } => convert_file(run, &fetch, content, &file, emit),
         Word::Records { path, line, bytes } => {
             let lines = (line..).zip(bytes.split(|byte| *byte == b'\n'));
             let file = RecordFile { path: &path, owner: owner(run, &path) };
@@ -203,11 +203,11 @@ fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
 
 fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
     let Some(file) = fetch.target.kind().and_then(|_| run.source.local(&fetch.path)) else {
-        return refuse(run, fetch, TOO_LARGE_TEXT);
+        return refuse(run, &fetch, &ConvertFault::Refused(TOO_LARGE_TEXT.to_owned()));
     };
     let content = match hashed(run, &fetch, first) {
         Ok(Some(content)) => content,
-        Ok(None) => return refuse(run, fetch, FILE_CHANGED),
+        Ok(None) => return refuse(run, &fetch, &ConvertFault::Refused(FILE_CHANGED.to_owned())),
         Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
     };
     if fetch.target.kind().is_some_and(|kind| kind.nests) || run.claim(&content, fetch.target.kind()) {
@@ -215,13 +215,6 @@ fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
     } else {
         run.note(held(fetch.path, fetch.stamp, content));
     }
-}
-
-fn refuse(run: &Run, fetch: Fetch, reason: &str) {
-    let Stamp { size, changed } = fetch.stamp;
-    let trial = trial(&fetch.target, &ConvertFault::Refused(reason.to_owned()));
-    run.fail(fetch.path.clone(), reason.to_owned());
-    run.note(Entry { path: fetch.path, state: State::Failed { size, changed, reason: reason.to_owned(), trial } });
 }
 
 fn hashed(run: &Run, fetch: &Fetch, first: &[u8]) -> Result<Option<ContentHash>, Failure> {

@@ -1,6 +1,6 @@
-use sift_store::catalog::{Entry, Stamp, State};
+use sift_store::catalog::{Entry, Position, Stamp, State};
 
-use crate::run::{RECORD, Run, checked, located, of_record, stored};
+use crate::run::{RECORD, Run, checked, file_of, located};
 
 const UNSETTLED: Stamp = Stamp { size: u64::MAX, changed: 0 };
 const STAYS: &str = "; what an earlier sync read of it is still found";
@@ -32,20 +32,39 @@ fn inside(path: &str) -> String {
     format!("{path}#")
 }
 
+fn walk_under(run: &Run, prefix: &str, visit: &mut dyn FnMut(Position) -> bool) {
+    let walk = run
+        .before
+        .catalog()
+        .walk(run.collection.working(), prefix, &mut |seen| seen.entry.path.starts_with(prefix) && visit(seen));
+    checked(run, walk, ());
+}
+
+fn walk_inside(run: &Run, path: &str, visit: &mut dyn FnMut(Position) -> bool) {
+    walk_under(run, &inside(path), &mut |seen| file_of(&seen.entry) != path || visit(seen));
+}
+
 fn within(run: &Run, path: &str) -> Unchanged {
-    let prefix = inside(path);
     let mut found = Unchanged { documents: 0, refused: None };
-    let scan = run.before.catalog().scan(run.collection.working(), &prefix, &mut |entry| {
-        let under = entry.path.starts_with(&prefix);
-        if under && of_record(&entry) {
-            found.documents = found.documents.saturating_add(u64::from(entry.state.content().is_some()));
-            if let State::Failed { reason, .. } = entry.state {
-                found.refused = Some(reason);
-            }
+    walk_inside(run, path, &mut |seen| {
+        found.documents = found.documents.saturating_add(u64::from(seen.entry.state.content().is_some()));
+        if let State::Failed { reason, .. } = seen.entry.state {
+            found.refused = Some(reason);
         }
-        under
+        true
     });
-    checked(run, scan.map(|()| found), Unchanged { documents: 0, refused: None })
+    found
+}
+
+pub(crate) fn vanished(run: &Run, path: &str) -> Vec<Entry> {
+    let mut gone = Vec::new();
+    walk_inside(run, path, &mut |seen| {
+        if run.mark(&seen) {
+            gone.push(Entry { path: seen.entry.path, state: State::Gone });
+        }
+        true
+    });
+    gone
 }
 
 pub(crate) struct Settled {
@@ -79,16 +98,15 @@ pub(crate) fn fail_unread(run: &Run, path: String, reason: &str) {
 }
 
 fn standing(run: &Run, path: &str) -> bool {
-    let own = located(run, path).is_some_and(|known| known.entry.state.content().is_some());
-    own || held_under(run, &inside(path), of_record) || held_under(run, &format!("{path}/"), |_| true)
-}
-
-fn held_under(run: &Run, prefix: &str, meant: fn(&Entry) -> bool) -> bool {
-    let mut found = false;
-    let scan = run.before.catalog().scan(run.collection.working(), prefix, &mut |entry| {
-        let under = entry.path.starts_with(prefix);
-        found = under && meant(&entry) && entry.state.content().is_some();
-        under && !found
+    let mut found = located(run, path).is_some_and(|known| known.entry.state.content().is_some());
+    let folder = format!("{path}/");
+    walk_inside(run, path, &mut |seen| {
+        found = found || seen.entry.state.content().is_some();
+        !found
     });
-    stored(run, scan.map(|()| found))
+    walk_under(run, &folder, &mut |seen| {
+        found = found || file_of(&seen.entry).len() > folder.len() && seen.entry.state.content().is_some();
+        !found
+    });
+    found
 }

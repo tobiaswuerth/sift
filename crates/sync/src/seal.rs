@@ -17,21 +17,22 @@ pub(crate) fn crowd(run: &Run) -> usize {
 
 pub(crate) fn gather(run: &Run, ready: Vec<Ready>, emit: &mut Emit<Work>) {
     let mut pending = locked(&run.pending);
-    for item in ready {
-        match &item.draft {
-            Some(draft) => {
-                pending.rows = pending.rows.saturating_add(draft.cuts.len());
-                pending.bytes = pending.bytes.saturating_add(item.held());
-                pending.ready.push(item);
-            }
-            None => run.note(item.entry),
-        }
+    if ready.iter().all(|item| item.draft.is_none()) {
+        locked(&run.done).entries.extend(ready.into_iter().map(|item| item.entry));
+    } else {
+        pending.rows = pending.rows.saturating_add(ready.iter().map(rows).fold(0, usize::saturating_add));
+        pending.bytes = pending.bytes.saturating_add(ready.iter().map(Ready::held).fold(0, u64::saturating_add));
+        pending.ready.extend(ready);
     }
     if sealing(run, &pending) {
         let batch = std::mem::take(&mut *pending);
         run.unpublished.fetch_add(1, Ordering::SeqCst);
         send(run, emit, Word::Build(batch.ready), batch.bytes);
     }
+}
+
+fn rows(item: &Ready) -> usize {
+    item.draft.as_ref().map_or(0, |draft| draft.cuts.len())
 }
 
 fn sealing(run: &Run, pending: &Pending) -> bool {

@@ -5,6 +5,7 @@ use sift_convert::ConvertFault;
 use sift_core::fields::{FieldValue, HeldFields};
 use sift_core::front_matter::{self, FrontMatter};
 use sift_core::hash::ContentHash;
+use sift_core::held::locked;
 use sift_core::text::{Converted, decoded};
 use sift_core::wire::Writer;
 use sift_proto::readout::{Body, Readout, write_content};
@@ -17,7 +18,7 @@ use crate::convert::{Format, drafted_as, format, native_text, retried};
 use crate::gaps::{Cause, Gap};
 use crate::run::{RECORD, Run, located, note_fields, of_record, owner, skip};
 use crate::seal::gather;
-use crate::standing::{Settled, settled};
+use crate::standing::{Settled, settled, vanished};
 use crate::trials::{conversion, trial};
 use crate::work::{Fetch, FetchKind, Ready, Work, held};
 
@@ -66,10 +67,10 @@ pub(crate) fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes:
         }
         FetchKind::Converted { name, converter, .. } => retried(|| converter.convert(name, bytes.to_vec())),
     };
-    unfold(run, fetch, content, read, emit);
+    unfold(run, &fetch, content, read, emit);
 }
 
-pub(crate) fn convert_file(run: &Run, fetch: Fetch, content: ContentHash, file: &Path, emit: &mut Emit<Work>) {
+pub(crate) fn convert_file(run: &Run, fetch: &Fetch, content: ContentHash, file: &Path, emit: &mut Emit<Work>) {
     let FetchKind::Converted { name, converter, .. } = &fetch.target else { return };
     let read = retried(|| converter.convert_file(name, file, fetch.stamp.size));
     unfold(run, fetch, content, read, emit);
@@ -124,29 +125,29 @@ fn settle(run: &Run, fetch: Fetch, content: ContentHash, laid: Result<Laid, Conv
 
 fn unfold(
     run: &Run,
-    fetch: Fetch,
+    fetch: &Fetch,
     content: ContentHash,
     read: Result<Vec<Readout>, ConvertFault>,
     emit: &mut Emit<Work>,
 ) {
     let mut readouts = match read {
         Ok(readouts) => readouts.into_iter(),
-        Err(fault) => return fail_conversion(run, &fetch, &content, &fault),
+        Err(fault) => return fail_conversion(run, fetch, &content, &fault),
     };
     let whole = readouts.next().unwrap_or_else(|| Readout::of(Vec::new()));
     let kind = fetch.target.kind();
     let laid = match laid(run, &fetch.path, whole) {
         Ok(laid) => laid,
-        Err(fault) => return fail_conversion(run, &fetch, &content, &fault),
+        Err(fault) => return fail_conversion(run, fetch, &content, &fault),
     };
     let fresh = kind.is_none_or(|kind| !kind.nests) || run.claim(&content, kind);
     let derived = kind.map(conversion);
     let draft = fresh.then(|| drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
     let mut ready: Vec<Ready> =
-        (0..).zip(readouts).filter_map(|(place, readout)| inside(run, &fetch, place, readout)).collect();
-    let Settled { file, refused } = settled(run, held(fetch.path, fetch.stamp, content));
+        (0..).zip(readouts).filter_map(|(place, readout)| inside(run, fetch, place, readout)).collect();
+    let Settled { file, refused } = settled(run, held(fetch.path.clone(), fetch.stamp, content));
     ready.push(Ready { entry: file, draft });
-    ready.extend(refused.map(|entry| Ready { entry, draft: None }));
+    ready.extend(refused.into_iter().chain(vanished(run, &fetch.path)).map(|entry| Ready { entry, draft: None }));
     gather(run, ready, emit);
 }
 
@@ -197,9 +198,15 @@ fn summed(readout: &Readout) -> ContentHash {
 }
 
 fn fail_conversion(run: &Run, fetch: &Fetch, content: &ContentHash, fault: &ConvertFault) {
+    run.claims.fail(content, Mishap { reason: fault.to_string(), trial: trial(&fetch.target, fault) });
+    refuse(run, fetch, fault);
+}
+
+pub(crate) fn refuse(run: &Run, fetch: &Fetch, fault: &ConvertFault) {
     let Stamp { size, changed } = fetch.stamp;
     let (reason, trial) = (fault.to_string(), trial(&fetch.target, fault));
-    run.claims.fail(content, Mishap { reason: reason.clone(), trial: trial.clone() });
     run.fail(fetch.path.clone(), reason.clone());
-    run.note(Entry { path: fetch.path.clone(), state: State::Failed { size, changed, reason, trial } });
+    let file = Entry { path: fetch.path.clone(), state: State::Failed { size, changed, reason, trial } };
+    let entries = vanished(run, &fetch.path).into_iter().chain(std::iter::once(file));
+    locked(&run.done).entries.extend(entries);
 }
