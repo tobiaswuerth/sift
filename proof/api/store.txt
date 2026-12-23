@@ -27,6 +27,8 @@ crate::catalog::Position struct
 crate::catalog::Position.entry field Entry
 crate::catalog::Position.layer field usize
 crate::catalog::Position.row field u64
+crate::clock mod
+crate::clock::SystemClock struct
 crate::container mod
 crate::container use crate :: section :: { BLOCK , FINE , Grain }
 crate::container::Container struct
@@ -60,7 +62,6 @@ crate::container::Tagged.tag field & 'a str
 crate::container::packed fn packed (sections : & [Tagged < '_ >]) -> Packed
 crate::disk mod
 crate::disk::Disk struct
-crate::disk::SystemClock struct
 crate::disk::checked fn checked < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
 crate::disk::checked_read fn checked_read < T > (result : io :: Result < T > , path : & Path) -> Result < T , Failure >
 crate::entries::Entry struct

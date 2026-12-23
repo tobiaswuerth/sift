@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_store::disk::SystemClock;
+use sift_store::clock::SystemClock;
 
 use crate::lookup::{Lookups, late};
 use crate::network::{Network, SystemNetwork};

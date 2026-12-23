@@ -20,7 +20,8 @@ use sift_model::provided::PROVIDED;
 use sift_proto::message::{Message, Model};
 use sift_proto::stream::send;
 use sift_sched::pool::{cores, spawned};
-use sift_store::disk::{Disk, SystemClock};
+use sift_store::clock::SystemClock;
+use sift_store::disk::Disk;
 
 const CALL_PATIENCE: Duration = Duration::from_mins(10);
 

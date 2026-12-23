@@ -7,7 +7,7 @@ use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline, Moment};
 use sift_sched::chain::{By, Emit, Spec, Step, Tally};
 use sift_sched::pool::{Alongside, Job, Lost, Naps, Pool, Task, alongside, cores, spawned};
-use sift_store::disk::SystemClock;
+use sift_store::clock::SystemClock;
 use sift_testkit::clock::{Still, until};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;

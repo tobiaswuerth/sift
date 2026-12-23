@@ -11,6 +11,7 @@ mod entries;
 pub mod catalog;
 pub mod handles;
 pub mod patience;
+pub mod clock;
 pub mod disk;
 pub mod lock;
 pub mod publish;

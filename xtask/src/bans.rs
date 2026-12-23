@@ -62,13 +62,13 @@ pub const BANS: &[Ban] = &[
     Ban {
         pattern: "std::time::Instant",
         within: "crates/",
-        owners: &["crates/store/src/disk.rs"],
+        owners: &["crates/store/src/clock.rs"],
         instead: "time comes from a sift_core::time::Clock",
     },
     Ban {
         pattern: "std::thread",
         within: "crates/",
-        owners: &["crates/sched/src/pool.rs", "crates/store/src/disk.rs"],
+        owners: &["crates/sched/src/pool.rs", "crates/store/src/clock.rs"],
         instead: "work runs as units on the pool, and a wait rests on the clock",
     },
     Ban {

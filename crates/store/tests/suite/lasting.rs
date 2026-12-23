@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use sift_core::num::{far, wide};
 use sift_core::time::{Clock, Deadline};
-use sift_store::disk::{Disk, SystemClock};
+use sift_store::clock::SystemClock;
+use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Space};
 use sift_testkit::seeded::Seeded;
