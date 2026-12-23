@@ -18,8 +18,9 @@ use sift_sync::promise::at_hand;
 use sift_sync::source::Source;
 use sift_sync::{Plan, sync};
 use sift_testkit::encoder::{Fake, Manner};
-use sift_testkit::kit::Kit;
+use sift_testkit::kit::{Kit, synced_in_order};
 use sift_testkit::meaning::{encode, meant};
+use sift_testkit::tree::Tree;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -95,19 +96,19 @@ fn yard() -> Result<Yard, Box<dyn std::error::Error>> {
         kit.tree.put(&format!("a{number}.md"), &sheet(&format!("a{number}x"), SHEET_ROWS));
     }
     kit.tree.put("car.md", &planted("first", 1));
-    kit.sync()?;
+    synced_in_order(&kit, Arc::<Tree>::clone(&kit.tree))?;
     let first = merge_but(&kit, &[])?;
     for number in 0..SHEETS {
         kit.tree.put(&format!("b{number}.md"), &sheet(&format!("b{number}x"), SHEET_ROWS));
     }
     kit.tree.put("wheels.md", &planted("second", 2));
     kit.tree.put("other.md", &planted("hidden", 3));
-    kit.sync()?;
+    synced_in_order(&kit, Arc::<Tree>::clone(&kit.tree))?;
     merge_but(&kit, &[first])?;
     encode(&kit, &encoder, Duration::from_secs(60))?;
     file_by_cluster(&kit, Allowance::default())?;
     kit.tree.put("fresh.md", &planted("third", 4));
-    kit.sync()?;
+    synced_in_order(&kit, Arc::<Tree>::clone(&kit.tree))?;
     encode(&kit, &encoder, Duration::from_secs(60))?;
     Ok(Yard { kit, encoder })
 }
@@ -216,7 +217,7 @@ fn every_meaning_is_found_in_a_file_whose_clusters_fill_several_lots() -> Tested
     for [_, named] in TWINS {
         kit.tree.put(&format!("{named}.md"), &format!("# {named}\n\n{named}\n"));
     }
-    kit.sync()?;
+    synced_in_order(&kit, Arc::<Tree>::clone(&kit.tree))?;
     merge_but(&kit, &[])?;
     encode(&kit, &encoder, Duration::from_secs(60))?;
     file_by_cluster(&kit, SMALL_CELLS)?;
