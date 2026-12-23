@@ -5,36 +5,44 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Moment};
 use sift_infer::tether::{CutOff, LOADING, PARTING, Tethered, WayOut, tethered};
-use sift_testkit::clock::Still;
-use sift_testkit::latch::Latch;
+use sift_testkit::clock::{Still, until};
 
 use crate::Tested;
 
-const LONG: Duration = Duration::from_secs(8);
 pub(crate) const LEAST: Duration = Duration::from_nanos(1);
-const LOOKS: u64 = 2;
+const LOOKS: u64 = 3;
+pub(crate) const A_MINUTE: Duration = Duration::from_mins(1);
+pub(crate) const A_NIGHT: Duration = Duration::from_hours(8);
 
 #[derive(Default)]
 pub(crate) struct Watched {
     pub(crate) still: Still,
     looks: AtomicU64,
-    looked: Latch,
 }
 
 impl Watched {
     pub(crate) fn turned(&self, span: Duration) -> bool {
+        let mut left = span;
+        while !left.is_zero() {
+            let step = left.min(A_MINUTE);
+            self.slept(step);
+            left = left.saturating_sub(step);
+        }
+        true
+    }
+
+    pub(crate) fn slept(&self, span: Duration) -> bool {
         self.still.advance(span);
-        !self.looked.closed_after(LONG)
+        let wanted = self.looks.load(Ordering::SeqCst).saturating_add(LOOKS);
+        until(|| self.looks.load(Ordering::SeqCst) >= wanted);
+        true
     }
 }
 
 impl Clock for Watched {
     fn now(&self) -> Moment {
-        let now = self.still.now();
-        if now > Moment::default() && self.looks.fetch_add(1, Ordering::SeqCst) >= LOOKS {
-            self.looked.release();
-        }
-        now
+        self.looks.fetch_add(1, Ordering::SeqCst);
+        self.still.now()
     }
 
     fn rest(&self, span: Duration) {
@@ -127,10 +135,20 @@ fn work_that_does_not_come_to_its_input_is_waited_for_until_the_loading_is_over_
 }
 
 #[test]
+fn a_machine_that_sleeps_while_the_model_loads_does_not_end_the_load() {
+    let loading = held(|input, clock| {
+        let slept = clock.slept(A_NIGHT);
+        drop(input);
+        slept
+    });
+    assert_finished(&loading);
+}
+
+#[test]
 fn work_whose_input_stays_open_is_never_hurried() {
     let attended = held(|mut input, clock| {
         let read = input.read(&mut [0_u8; 8]).is_ok_and(|count| count == 0);
-        clock.turned(LOADING.saturating_mul(100)) && read
+        clock.turned(LOADING.saturating_add(A_MINUTE)) && read
     });
     assert_finished(&attended);
 }

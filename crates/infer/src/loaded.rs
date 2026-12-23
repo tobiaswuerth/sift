@@ -53,6 +53,7 @@ impl Loaded {
 
     #[must_use]
     pub fn watched(self, vigil: Vigil) -> Self {
+        vigil.attend();
         Self { vigil: Some(Arc::new(vigil)), ..self }
     }
 

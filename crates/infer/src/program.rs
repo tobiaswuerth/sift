@@ -224,12 +224,12 @@ fn worker(arguments: &WorkerArguments, folder: &Path, library: &Path, ending: Wa
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let (token, device) = (arguments.token.clone(), arguments.device.into());
     if let Some(address) = &arguments.listen {
-        let loaded = Preparing { folder, library, device, clock: &clock }.runnable();
-        let Runnable { model, described } = loaded.map_err(untied)?;
         let vigil = Vigil::begin(&clock);
         let watch = vigil.watch();
         let watching = spawned("sift-model-vigil", move || watch.keep(CutOff { log: &mut io::stderr(), ending }))?;
         drop(watching);
+        let loaded = Preparing { folder, library, device, clock: &clock }.runnable();
+        let Runnable { model, described } = loaded.map_err(untied)?;
         return Ok(listen(&model.watched(vigil), &described, &token, address, &mut io::stderr())?);
     }
     let (folder, library, ticking) = (folder.to_owned(), library.to_owned(), Arc::clone(&clock));

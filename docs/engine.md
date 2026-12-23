@@ -111,7 +111,9 @@ A collection is encoded by one model: vectors of different models cannot be mixe
 - A worker silent for ten minutes or with a broken link is ended and started at the next call; one that could not
   start is tried again after thirty seconds. A worker is silent while it owes an answer and gives none, whoever waits:
   the call that finds it so ends it, also where every search before gave up at its own deadline. A worker started by
-  hand for engines elsewhere has no engine to end it: it ends itself once a run of its model has lasted ten minutes.
+  hand for engines elsewhere has no engine to end it: it ends itself once loading its model, or a run of it, has
+  lasted ten minutes, of which a sleep of the machine counts as one at most. The call that ends a worker does not wait
+  for its process to be gone.
 - A worker that answers a batch with a fault of its runtime is ended as well. The sync that fed it waits for the new
   worker and feeds the batch again; a batch that fails three times ends the round, with what is encoded kept.
 - A sync whose encoding ended by a fault answers at once: the merges and joins it had held back run after its answer.

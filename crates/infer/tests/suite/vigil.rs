@@ -3,12 +3,12 @@ use std::sync::Arc;
 
 use sift_core::time::Clock;
 use sift_infer::tether::{CutOff, RUNNING, Vigil, Watch};
-use sift_testkit::clock::Counting;
+use sift_testkit::clock::{Counting, Ticking};
 use sift_testkit::tiny::{Pooled, TinyModel};
 
 use crate::Tested;
 use crate::rig::model;
-use crate::tether::{CUT, ENDING, LEAST, REFUSED, Watched};
+use crate::tether::{A_MINUTE, A_NIGHT, CUT, ENDING, LEAST, REFUSED, Watched};
 
 struct Kept {
     end: Option<String>,
@@ -24,18 +24,48 @@ fn kept(watch: Watch) -> Kept {
     Kept { end, log: String::from_utf8_lossy(&log).into_owned() }
 }
 
+fn a_clock_that_ticks_minutes() -> Arc<dyn Clock> {
+    let ticking = Ticking::default();
+    ticking.tick(A_MINUTE);
+    Arc::new(ticking)
+}
+
+fn assert_cut(kept: &Kept, said: &str) {
+    assert_eq!(kept.end.as_deref(), Some(CUT));
+    assert_eq!(kept.log, format!("sift-model: {said} within 10 min: the program ends without it\n{REFUSED}"));
+}
+
 #[test]
 fn a_run_that_does_not_end_within_ten_minutes_ends_the_program_and_says_so() {
+    let vigil = Vigil::begin(&a_clock_that_ticks_minutes());
+    let running = vigil.running();
+    let kept = kept(vigil.watch());
+    drop(running);
+    assert_cut(&kept, "a run of the model did not come to an end");
+}
+
+#[test]
+fn a_model_that_is_not_loaded_within_ten_minutes_ends_the_program_and_says_so() {
+    let vigil = Vigil::begin(&a_clock_that_ticks_minutes());
+    let kept = kept(vigil.watch());
+    drop(vigil);
+    assert_cut(&kept, "the model was not loaded");
+}
+
+#[test]
+fn a_machine_that_sleeps_through_a_run_does_not_end_the_program() -> Tested {
     let watched = Arc::new(Watched::default());
     let clock: Arc<dyn Clock> = Arc::<Watched>::clone(&watched);
     let vigil = Vigil::begin(&clock);
     let running = vigil.running();
-    watched.still.advance(RUNNING);
-    let kept = kept(vigil.watch());
+    let watch = vigil.watch();
+    let keeping = std::thread::spawn(move || kept(watch));
+    assert!(watched.slept(A_NIGHT));
     drop(running);
-    assert_eq!(kept.end.as_deref(), Some(CUT));
-    let said = "sift-model: a run of the model did not come to an end within 10 min: the program ends without it";
-    assert_eq!(kept.log, format!("{said}\n{REFUSED}"));
+    drop(vigil);
+    let kept = keeping.join().map_err(|_broke| "the watch broke off")?;
+    assert_eq!((kept.end, kept.log), (None, String::new()));
+    Ok(())
 }
 
 #[test]
@@ -48,7 +78,7 @@ fn neither_a_run_just_within_its_time_nor_a_model_nobody_asks_is_ended() -> Test
     let keeping = std::thread::spawn(move || kept(watch));
     assert!(watched.turned(RUNNING.saturating_sub(LEAST)));
     drop(first);
-    watched.still.advance(RUNNING.saturating_mul(100));
+    assert!(watched.turned(RUNNING.saturating_add(A_MINUTE)));
     drop(vigil.running());
     drop(vigil);
     let kept = keeping.join().map_err(|_broke| "the watch broke off")?;
@@ -67,6 +97,6 @@ fn a_loaded_model_tells_its_watch_when_each_run_begins_and_ends() -> Tested {
         assert_eq!(watched.embed(&[vec![1, 2, 3]])?.len(), 16);
         reads.push(counting.reads());
     }
-    assert_eq!(reads, [1, 3, 5]);
+    assert_eq!(reads, [2, 4, 6]);
     Ok(())
 }

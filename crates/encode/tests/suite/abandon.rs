@@ -1,7 +1,7 @@
 use std::net::{Shutdown, TcpStream};
 use std::sync::mpsc;
 
-use sift_encode::worker::Worker;
+use sift_encode::worker::{RemoteWorker, Worker};
 use sift_encode::{Encoder, Running, Urgency};
 use sift_testkit::worker::Serving;
 
@@ -70,7 +70,7 @@ fn a_dropped_call_that_was_sent_has_its_late_answer_discarded_and_the_next_call_
 fn a_dropped_call_whose_answer_had_come_is_forgotten_and_the_link_stays_open() -> Tested {
     let (_folder, package) = opened(None)?;
     let served = Serving::start(package.name(), TOKEN, "m")?;
-    let worker = Worker::joined(&served.address, TOKEN, &package, &patient())?;
+    let worker = RemoteWorker::new(&served.address, TOKEN).joined(&package, &patient())?;
     for _ in 0..ROUNDS {
         let answered_first = worker.submit(vec![vec![5]], Urgency::Bulk)?;
         assert_eq!(worker.encode(vec![vec![6]], Urgency::Bulk)?.len(), 1);
