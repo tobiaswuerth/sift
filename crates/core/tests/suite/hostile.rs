@@ -250,8 +250,9 @@ fn hostile_documents_are_cut_into_passages() {
         let policies = [tight, loose, Some(Policy::STANDARD)];
         let sound = converted.iter().all(|one| policies.iter().flatten().all(|policy| cut_is_whole(one, *policy)));
         let fields = front_matter::read(&text);
-        let bounded =
-            fields.as_ref().map_or_else(|unreadable| !unreadable.to_string().is_empty(), |found| found.len() <= 64);
+        let bounded = fields
+            .as_ref()
+            .map_or_else(|unreadable| !unreadable.to_string().is_empty(), |found| found.fields.values().len() <= 64);
         if !sound || !bounded {
             violations.push(text);
         }

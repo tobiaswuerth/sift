@@ -1,4 +1,5 @@
-use crate::text::{Block, Converted, Kind};
+use crate::front_matter;
+use crate::text::{BYTE_ORDER_MARK, Block, Converted, Kind, signed};
 
 const MOST_LEVEL: usize = 6;
 const CODE_INDENT: usize = 4;
@@ -8,6 +9,7 @@ const LEAST_FENCE: usize = 3;
 struct Fence {
     mark: char,
     length: usize,
+    indent: usize,
 }
 
 #[must_use]
@@ -19,7 +21,7 @@ pub fn plain(text: &str) -> Converted {
 
 #[must_use]
 pub fn titled(title: &str, body: &str) -> Converted {
-    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let title = title.replace(BYTE_ORDER_MARK, "").split_whitespace().collect::<Vec<_>>().join(" ");
     if title.is_empty() {
         return plain(body);
     }
@@ -33,11 +35,16 @@ pub fn titled(title: &str, body: &str) -> Converted {
 pub fn markdown(text: &str) -> Converted {
     let laid = Converted::laid(text);
     let mut parser = Parser::default();
-    for number in 1..=laid.lines() {
+    let led = front_matter::read(laid.text()).map_or(0, |front| front.lines);
+    for number in 1..=led {
+        parser.extend(Kind::Paragraph, number);
+    }
+    parser.close();
+    for number in led.saturating_add(1)..=laid.lines() {
         parser.mark(number, laid.span(number, number));
     }
     let blocks = parser.finish();
-    laid.blocked(blocks)
+    signed(laid.blocked(blocks))
 }
 
 fn paragraphs(laid: &Converted, from: u32, blocks: Vec<Block>) -> Vec<Block> {
@@ -78,14 +85,20 @@ impl Parser {
     }
 
     fn mark(&mut self, number: u32, line: &str) {
+        let Some(open) = self.fence.take().filter(|open| !leaves(*open, line)) else {
+            return self.mark_outside(number, line);
+        };
+        self.extend(Kind::Code, number);
+        if closes(open, line) {
+            self.close();
+        } else {
+            self.fence = Some(open);
+        }
+    }
+
+    fn mark_outside(&mut self, number: u32, line: &str) {
         let text = line.trim_start();
-        if let Some(open) = self.fence {
-            self.extend(Kind::Code, number);
-            if closes(open, line) {
-                self.fence = None;
-                self.close();
-            }
-        } else if let Some(open) = fence(line) {
+        if let Some(open) = fence(line).or_else(|| listed_fence(line)) {
             self.close();
             self.extend(Kind::Code, number);
             self.fence = Some(open);
@@ -93,7 +106,7 @@ impl Parser {
             self.close();
             self.extend(Kind::Heading(level), number);
             self.close();
-        } else if item(text) {
+        } else if item_mark(text).is_some() {
             self.close();
             self.extend(Kind::Item, number);
         } else if text.is_empty() {
@@ -119,10 +132,16 @@ impl Parser {
     }
 }
 
+fn indent(line: &str) -> usize {
+    let lead = line.chars().take_while(|letter| matches!(letter, ' ' | '\t'));
+    lead.fold(0, |columns: usize, letter| {
+        let next = columns.saturating_add(1);
+        if letter == '\t' { next.next_multiple_of(CODE_INDENT) } else { next }
+    })
+}
+
 fn unindented(line: &str) -> Option<&str> {
-    let text = line.trim_start_matches([' ', '\t']);
-    let lead = line.get(..line.len().saturating_sub(text.len())).unwrap_or_default();
-    (!lead.contains('\t') && lead.len() < CODE_INDENT).then_some(text)
+    (indent(line) < CODE_INDENT).then(|| line.trim_start_matches([' ', '\t']))
 }
 
 fn fence(line: &str) -> Option<Fence> {
@@ -130,11 +149,25 @@ fn fence(line: &str) -> Option<Fence> {
     let mark = text.chars().next().filter(|mark| matches!(mark, '`' | '~'))?;
     let length = text.chars().take_while(|letter| *letter == mark).count();
     let info = text.get(length..).unwrap_or_default();
-    (length >= LEAST_FENCE && !(mark == '`' && info.contains('`'))).then_some(Fence { mark, length })
+    (length >= LEAST_FENCE && !(mark == '`' && info.contains('`'))).then_some(Fence { mark, length, indent: 0 })
+}
+
+fn listed_fence(line: &str) -> Option<Fence> {
+    let text = line.trim_start_matches([' ', '\t']);
+    let inside = text.get(item_mark(text)?..)?;
+    let before = text.len().saturating_sub(inside.len()).saturating_add(indent(inside));
+    fence(inside).map(|open| Fence { indent: indent(line).saturating_add(before), ..open })
+}
+
+fn leaves(open: Fence, line: &str) -> bool {
+    !line.trim().is_empty() && indent(line) < open.indent
 }
 
 fn closes(open: Fence, line: &str) -> bool {
-    let Some(text) = unindented(line) else { return false };
+    if indent(line) >= open.indent.saturating_add(CODE_INDENT) {
+        return false;
+    }
+    let text = line.trim_start_matches([' ', '\t']);
     let length = text.chars().take_while(|letter| *letter == open.mark).count();
     length >= open.length && text.get(length..).is_some_and(|rest| rest.trim().is_empty())
 }
@@ -147,9 +180,9 @@ fn heading(line: &str) -> Option<u8> {
     (rest.is_empty() || rest.starts_with([' ', '\t'])).then_some(level)
 }
 
-fn item(text: &str) -> bool {
-    let bullet = ["- ", "* ", "+ "].iter().any(|mark| text.starts_with(mark));
+fn item_mark(text: &str) -> Option<usize> {
     let digits = text.bytes().take_while(u8::is_ascii_digit).count();
+    let marks = if digits == 0 { ["- ", "* ", "+ "].as_slice() } else { [". ", ") "].as_slice() };
     let rest = text.get(digits..).unwrap_or_default();
-    bullet || (digits > 0 && (rest.starts_with(". ") || rest.starts_with(") ")))
+    marks.iter().find(|mark| rest.starts_with(**mark)).map(|mark| digits.saturating_add(mark.len()))
 }

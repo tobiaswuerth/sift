@@ -29,9 +29,9 @@ fn marked_kit() -> Result<Kit, Box<dyn std::error::Error>> {
         &fake,
         "scan.pdf",
         vec![
-            model_piece(Kind::Heading(1), "# Scanned", Place::Page(1)),
+            model_piece(Kind::Heading(1), "Scanned", Place::Page(1)),
             model_piece(Kind::Paragraph, "alpha model words", Place::Page(1)),
-            own_piece(Kind::Heading(2), "## Native", Place::Page(2)),
+            own_piece(Kind::Heading(2), "Native", Place::Page(2)),
             own_piece(Kind::Paragraph, "beta written words", Place::Page(2)),
         ],
     );
@@ -98,9 +98,9 @@ fn a_marked_document_says_so_in_search_and_a_filter_keeps_or_excludes_it() -> Te
 fn read_and_outline_mark_the_lines_a_model_read_while_unmarked_lines_stay_as_before() -> Tested {
     let kit = marked_kit()?;
     let whole = kit.read("kit/scan.pdf", 100_000)?;
-    assert_eq!(whole.text, "~ # Scanned\n\n~ alpha model words\n\n## Native\n\nbeta written words");
+    assert_eq!(whole.text, "~ Scanned\n\n~ alpha model words\n\nNative\n\nbeta written words");
     let native = kit.read("kit/scan.pdf:5-7", 100_000)?;
-    assert_eq!(native.text, "## Native\n\nbeta written words");
+    assert_eq!(native.text, "Native\n\nbeta written words");
     let found = shaped(&kit, "kit/scan.pdf", &View::Find("alpha".to_owned()))?;
     assert_eq!(found, ["~ 3: alpha model words"]);
     let outline = shaped(&kit, "kit/scan.pdf", &View::Outline)?;

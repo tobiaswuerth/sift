@@ -40,6 +40,8 @@ answered together, each getting its share. Answers lead with their signals: `par
 Tests: `=`, `!=`, `<`, `<=`, `>`, `>=` (numbers as numbers, dates such as `2024-05` at the precision given, other
 values as text), a bare field name for presence, `*` in a value for any letters, values with spaces in single or
 double quotes; joined by `and`, `or`, `not` and parentheses (at most 32 tests, 16 levels deep). Values are compared case- and accent-blind; a list holds each of its items.
+A document holds up to 64 fields, each name and each value up to 200 bytes; a sync reports what it left out. A null in
+front matter gives no field.
 
 **Setup.** `sift setup` is the one command that downloads, and only what its licence was accepted for: the model for
 search by meaning (`voyage-4-nano`, 2.1 GB) and the one that ranks what a search found

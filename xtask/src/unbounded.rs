@@ -8,18 +8,6 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "a bitset of one bit per segment row, allocated when the segment is opened and sized by the segment's rows: input size",
     },
     Allowed {
-        place: "crates/core/src/text.rs Converted",
-        kind: "starts",
-        hash: "c5aa0321cd281336f2ee24689f09b8eb",
-        reason: "one entry per line of a document being converted, bounded by the 64 MiB document read and dropped after the segment is built: call life",
-    },
-    Allowed {
-        place: "crates/core/src/text.rs Converted",
-        kind: "blocks",
-        hash: "c5aa0321cd281336f2ee24689f09b8eb",
-        reason: "one entry per block of a document being converted, bounded by the 64 MiB document read and dropped after the segment is built: call life",
-    },
-    Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
         hash: "8e2d258c61eedf4db73399a1e324543c",

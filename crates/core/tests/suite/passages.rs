@@ -2,6 +2,7 @@ use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::at;
 use sift_core::passages::{Policy, cut};
 use sift_core::text::Converted;
+use sift_core::words::terms;
 use sift_testkit::seeded::Seeded;
 
 fn pieces(converted: &Converted, target: u32, most: u32) -> Result<Vec<&str>, String> {
@@ -253,5 +254,60 @@ fn every_line_of_generated_markdown_and_text_lies_in_one_passage() -> Result<(),
         faults.extend(found.into_iter().map(|fault| format!("round {round}: {fault}")));
     }
     assert_eq!(faults, Vec::<String>::new());
+    Ok(())
+}
+
+fn starts(converted: &Converted) -> Vec<u32> {
+    cut(converted, Policy::STANDARD).iter().map(|passage| passage.start).collect()
+}
+
+fn found(converted: &Converted) -> Result<Vec<String>, String> {
+    let texts = pieces(converted, 200, 400)?;
+    Ok(texts.iter().flat_map(|text| terms(text)).collect())
+}
+
+#[test]
+fn a_long_line_is_cut_at_its_last_sentence_in_reach() {
+    let sentence = "Гавань закрыта до рассвета и до прилива. ";
+    let line = sentence.repeat(56);
+    assert_eq!(starts(&plain(&line)), [0, u32::try_from(4_096 / sentence.len() * sentence.len()).unwrap_or(0)]);
+}
+
+#[test]
+fn a_long_sentence_is_cut_at_its_last_word_in_reach() -> Result<(), String> {
+    let line = (0..380).map(|number| format!("слово{number}")).collect::<Vec<_>>().join(" ");
+    let converted = plain(&line);
+    assert_eq!(starts(&converted).len(), 2);
+    assert_eq!(found(&converted)?, terms(&line));
+    Ok(())
+}
+
+#[test]
+fn a_line_break_in_reach_wins_over_a_later_sentence() {
+    let short = "Гавань закрыта.\n";
+    let text = format!("{short}{}", "Гавань закрыта до рассвета и до прилива. ".repeat(56));
+    assert_eq!(starts(&plain(&text)).get(1).copied(), u32::try_from(short.len()).ok());
+}
+
+#[test]
+fn no_word_of_a_text_is_cut_in_two() -> Result<(), String> {
+    let words = [
+        "гаваньгавань",
+        "é",
+        "корабельный.",
+        "\u{65e5}\u{672c}",
+        "маяк",
+        "longer-word",
+        "Прилив!",
+        "\u{915}\u{93e}\u{92e}",
+    ];
+    let mut random = Seeded::new(0x51f7_0513);
+    for _ in 0..40 {
+        let count = random.below(1_200);
+        let picks = (0..count).filter_map(|_| words.get(usize::try_from(random.below(8)).unwrap_or(0)));
+        let line = picks.copied().collect::<Vec<_>>().join(" ");
+        let converted = plain(&line);
+        assert_eq!(found(&converted)?, terms(converted.text()), "{line:?}");
+    }
     Ok(())
 }

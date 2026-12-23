@@ -2,14 +2,16 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use saphyr_parser::{Event, Parser, ScanError};
+use saphyr_parser::{Event, Parser, ScalarStyle, ScanError};
 
-use crate::fields::{FieldValue, MOST_FIELDS, hold_field};
+use crate::fields::{HeldFields, MOST_FIELD_NAME};
+use crate::num::thin;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unreadable {
     Syntax(String),
     Anchors,
+    Deep,
 }
 
 impl fmt::Display for Unreadable {
@@ -17,22 +19,26 @@ impl fmt::Display for Unreadable {
         match self {
             Self::Syntax(cause) => write!(shown, "its front matter is not YAML: {cause}"),
             Self::Anchors => shown.write_str("its front matter expands anchors beyond the limit"),
+            Self::Deep => write!(shown, "its front matter is nested more than {MOST_MATTER_DEPTH} levels deep"),
         }
     }
 }
 
 impl std::error::Error for Unreadable {}
 
-#[must_use]
-pub fn front(text: &str) -> Vec<FieldValue> {
-    read(text).unwrap_or_default()
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FrontMatter {
+    pub fields: HeldFields,
+    pub lines: u32,
 }
 
-pub fn read(text: &str) -> Result<Vec<FieldValue>, Unreadable> {
+pub fn read(text: &str) -> Result<FrontMatter, Unreadable> {
     let Some(body) = fenced(text) else {
-        return Ok(Vec::new());
+        return Ok(FrontMatter::default());
     };
-    parsed(&body)
+    let reader = parsed(&body)?;
+    let lines = if reader.mapped { thin(body.lines().count()).saturating_add(FENCES) } else { 0 };
+    Ok(FrontMatter { fields: reader.fields, lines })
 }
 
 fn fenced(text: &str) -> Option<String> {
@@ -51,7 +57,10 @@ fn fenced(text: &str) -> Option<String> {
     None
 }
 
+const FENCES: u32 = 2;
 const MOST_ANCHOR_NODES: usize = 4096;
+const MOST_MATTER_DEPTH: usize = 64;
+const NULL_FORMS: [&str; 4] = ["~", "null", "Null", "NULL"];
 
 fn dotted(prefix: &str, key: &str) -> String {
     let key = key.trim();
@@ -153,6 +162,14 @@ struct MatterSpot {
     store: bool,
 }
 
+fn named(fields: &mut HeldFields, spot: MatterSpot) -> MatterSpot {
+    if spot.name.len() <= MOST_FIELD_NAME {
+        return spot;
+    }
+    fields.leave_out(&spot.name);
+    MatterSpot { name: String::new(), live: false, ..spot }
+}
+
 struct MatterFinished {
     held: MatterHeld,
     node: MatterNode,
@@ -160,38 +177,34 @@ struct MatterFinished {
 
 #[derive(Default)]
 struct MatterReader {
-    fields: Vec<FieldValue>,
+    fields: HeldFields,
+    mapped: bool,
     anchors: BTreeMap<usize, Arc<MatterNode>>,
     frames: Vec<MatterFrame>,
     pending: Option<String>,
     steps: usize,
 }
 
-fn parsed(body: &str) -> Result<Vec<FieldValue>, Unreadable> {
+fn parsed(body: &str) -> Result<MatterReader, Unreadable> {
     let mut reader = MatterReader::default();
     for drawn in Parser::new_from_str(body) {
         let (event, _) = drawn.map_err(|error| syntax(&error))?;
         reader.event(event)?;
     }
-    Ok(reader.fields)
+    Ok(reader)
 }
 
 impl MatterReader {
     fn event(&mut self, event: Event<'_>) -> Result<(), Unreadable> {
-        if self.fields.len() >= MOST_FIELDS {
-            return Ok(());
-        }
         match event {
-            Event::MappingStart(anchor, _) => {
-                self.begin(anchor, MatterShape::Mapping);
-                Ok(())
-            }
-            Event::SequenceStart(anchor, _) => {
-                self.begin(anchor, MatterShape::Sequence);
-                Ok(())
-            }
+            Event::MappingStart(anchor, _) => self.begin(anchor, MatterShape::Mapping),
+            Event::SequenceStart(anchor, _) => self.begin(anchor, MatterShape::Sequence),
             Event::MappingEnd | Event::SequenceEnd => self.end(),
-            Event::Scalar(text, _, anchor, _) => self.scalar(text.as_ref(), anchor),
+            Event::Scalar(text, style, anchor, tag) => {
+                let plain = style == ScalarStyle::Plain && tag.is_none();
+                let nothing = plain && NULL_FORMS.contains(&text.as_ref()) && !self.begins_key();
+                self.scalar(if nothing { "" } else { text.as_ref() }, anchor)
+            }
             Event::Alias(anchor) => self.alias(anchor),
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentStart(_) | Event::DocumentEnd => {
                 Ok(())
@@ -203,15 +216,20 @@ impl MatterReader {
         matches!(self.frames.last(), Some(MatterFrame::Mapping(_))) && self.pending.is_none()
     }
 
-    fn begin(&mut self, anchor: usize, shape: MatterShape) {
+    fn begin(&mut self, anchor: usize, shape: MatterShape) -> Result<(), Unreadable> {
+        if self.frames.len() >= MOST_MATTER_DEPTH {
+            return Err(Unreadable::Deep);
+        }
+        self.mapped = self.mapped || (self.frames.is_empty() && shape == MatterShape::Mapping);
         let as_key = self.begins_key();
         let spot = if as_key {
             MatterSpot { name: String::new(), live: false, attach: None, store: false }
         } else {
-            self.take()
+            let taken = self.take();
+            named(&mut self.fields, taken)
         };
         let parent_store = self.frames.last().is_some_and(|frame| frame.held().store);
-        let store = !as_key && spot.live && (parent_store || anchor != 0);
+        let store = anchor != 0 || (!as_key && parent_store);
         let mode = if as_key {
             MatterMode::Key
         } else if spot.live {
@@ -225,6 +243,7 @@ impl MatterReader {
             MatterShape::Sequence => MatterFrame::Sequence(MatterSequence { held, children: Vec::new() }),
         };
         self.frames.push(frame);
+        Ok(())
     }
 
     fn take(&mut self) -> MatterSpot {
@@ -258,8 +277,8 @@ impl MatterReader {
             return Ok(());
         }
         let spot = self.take();
-        if spot.live {
-            hold_field(&mut self.fields, &spot.name, text);
+        if spot.live && !text.trim().is_empty() {
+            self.fields.hold(&spot.name, text);
         }
         if spot.store || anchor != 0 {
             self.spend()?;
@@ -294,9 +313,9 @@ impl MatterReader {
                 MatterFinished { held: inner.held, node: MatterNode::Sequence(inner.children) }
             }
         };
-        if finished.held.mode.key() {
+        let key = finished.held.mode.key();
+        if key {
             self.pending = Some(String::new());
-            return Ok(());
         }
         if !finished.held.store {
             return Ok(());
@@ -306,7 +325,9 @@ impl MatterReader {
         if finished.held.anchor != 0 {
             self.anchors.insert(finished.held.anchor, Arc::clone(&node));
         }
-        self.attach(finished.held.attach, node);
+        if !key {
+            self.attach(finished.held.attach, node);
+        }
         Ok(())
     }
 
@@ -335,12 +356,14 @@ impl MatterReader {
     fn expand(&mut self, node: &Arc<MatterNode>, name: &str) -> Result<(), Unreadable> {
         let mut pending = vec![MatterPending { node: Arc::clone(node), name: name.to_owned() }];
         while let Some(item) = pending.pop() {
-            if self.fields.len() >= MOST_FIELDS {
-                return Ok(());
-            }
             self.spend()?;
+            if item.name.len() > MOST_FIELD_NAME {
+                self.fields.leave_out(&item.name);
+                continue;
+            }
             match &*item.node {
-                MatterNode::Scalar(text) => hold_field(&mut self.fields, &item.name, text),
+                MatterNode::Scalar(text) if text.trim().is_empty() => {}
+                MatterNode::Scalar(text) => self.fields.hold(&item.name, text),
                 MatterNode::Sequence(items) => pending.extend(sequence_children(&item.name, items)),
                 MatterNode::Mapping(pairs) => pending.extend(mapping_children(&item.name, pairs)),
             }

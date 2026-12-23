@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use sift_core::fields::{FieldValue, prefix, value};
+use sift_core::fields::{FieldValue, term as field_term};
 use sift_core::filter::{Op, Operand, passes};
 use sift_core::hash::ContentHash;
 use sift_core::markup::{markdown, plain};
@@ -81,10 +81,10 @@ struct TermTest<'a> {
 }
 
 fn term_rows(io: Io<'_>, words: &Words, test: &TermTest<'_>, rows: u32) -> Result<RowSet, Failure> {
-    let field_prefix = prefix(test.name);
+    let field_prefix = field_term(test.name, "");
     let mut chosen = Vec::new();
     words.starting(io, &field_prefix, &mut |term| {
-        if value(&term.text, &field_prefix).is_some_and(|held| passes(test.op, held, test.wanted)) {
+        if term.text.strip_prefix(&field_prefix).is_some_and(|held| passes(test.op, held, test.wanted)) {
             chosen.push(term.clone());
         }
         true
@@ -99,7 +99,7 @@ fn term_rows(io: Io<'_>, words: &Words, test: &TermTest<'_>, rows: u32) -> Resul
 }
 
 fn term_has(io: Io<'_>, words: &Words, name: &str, rows: u32) -> Result<RowSet, Failure> {
-    let field_prefix = prefix(name);
+    let field_prefix = field_term(name, "");
     let mut chosen = Vec::new();
     words.starting(io, &field_prefix, &mut |term| {
         chosen.push(term.clone());

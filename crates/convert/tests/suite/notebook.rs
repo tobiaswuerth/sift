@@ -21,8 +21,8 @@ fn a_markdown_cell_is_read_as_markdown() -> Tested<()> {
         r###""at dawn.\n","\n","- rope\n","- lantern\n","\n","```py\n","x = 1\n","```\n","| a |\n","| - |"]}]}"###,
     );
     let expected = [
-        block(Kind::Heading(1), "# Harbor"),
-        block(Kind::Heading(2), "## Tides"),
+        block(Kind::Heading(1), "Harbor"),
+        block(Kind::Heading(2), "Tides"),
         prose("Ferries leave\nat dawn."),
         block(Kind::Item, "- rope"),
         block(Kind::Item, "- lantern"),

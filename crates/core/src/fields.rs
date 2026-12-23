@@ -2,11 +2,15 @@ use crate::words::folded;
 
 pub const MARK: char = '\u{1}';
 const SPLIT: char = '=';
-pub(crate) const MOST_FIELDS: usize = 64;
+const MOST_FIELDS: usize = 64;
+pub(crate) const MOST_FIELD_NAME: usize = 200;
 const MOST_VALUE: usize = 200;
 pub const DAY_MARK: char = '-';
 pub const CLOCK_MARK: char = ':';
 const TIME_MARK: char = 't';
+const UTC_MARK: char = 'z';
+const OFFSET_MARKS: [char; 2] = ['+', '-'];
+const FRACTION_MARK: char = '.';
 const FIELD_LEAST_DATE: usize = 7;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -25,32 +29,50 @@ pub fn term(key: &str, value: &str) -> String {
     format!("{MARK}{}{SPLIT}{}", folded(key.trim()), normalised(value))
 }
 
-#[must_use]
-pub fn prefix(key: &str) -> String {
-    format!("{MARK}{}{SPLIT}", folded(key.trim()))
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HeldFields {
+    values: Vec<FieldValue>,
+    dropped: u64,
+    first_dropped: Option<String>,
 }
 
-pub fn keep(fields: &mut Vec<FieldValue>, key: &str, value: &str) {
-    hold_field(fields, key, &unquoted(value));
-}
-
-pub(crate) fn hold_field(fields: &mut Vec<FieldValue>, key: &str, value: &str) {
-    let named = !key.trim().is_empty() && !key.contains(SPLIT);
-    let fits = named && !value.is_empty() && value.len() <= MOST_VALUE;
-    if fits && fields.len() < MOST_FIELDS {
-        fields.push(FieldValue { name: key.trim().to_owned(), value: value.to_owned() });
+impl HeldFields {
+    pub fn hold(&mut self, name: &str, value: &str) {
+        let name = name.trim();
+        let named = !name.is_empty() && name.len() <= MOST_FIELD_NAME && !name.contains(SPLIT);
+        let valued = !value.trim().is_empty() && value.len() <= MOST_VALUE;
+        if named && valued && self.values.len() < MOST_FIELDS {
+            self.values.push(FieldValue { name: name.to_owned(), value: value.to_owned() });
+        } else {
+            self.leave_out(name);
+        }
     }
-}
 
-fn unquoted(value: &str) -> String {
-    let value = value.trim();
-    let inner = ['"', '\''].iter().find_map(|quote| value.strip_prefix(*quote)?.strip_suffix(*quote));
-    inner.unwrap_or(value).to_owned()
-}
+    pub fn leave_out(&mut self, name: &str) {
+        self.dropped = self.dropped.saturating_add(1);
+        let shown = name.get(..name.floor_char_boundary(MOST_FIELD_NAME)).unwrap_or(name);
+        self.first_dropped.get_or_insert_with(|| shown.to_owned());
+    }
 
-#[must_use]
-pub fn value<'a>(term: &'a str, prefix: &str) -> Option<&'a str> {
-    term.strip_prefix(prefix)
+    #[must_use]
+    pub fn values(&self) -> &[FieldValue] {
+        &self.values
+    }
+
+    #[must_use]
+    pub fn into_values(self) -> Vec<FieldValue> {
+        self.values
+    }
+
+    #[must_use]
+    pub const fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
+    #[must_use]
+    pub fn first_dropped(&self) -> Option<&str> {
+        self.first_dropped.as_deref()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,12 +85,27 @@ pub struct DateParts<'a> {
 pub fn dated(value: &str) -> Option<DateParts<'_>> {
     let found = match value.split_once(TIME_MARK) {
         Some((_, "")) => return None,
-        Some((day, time)) => DateParts { day, time },
+        Some((day, time)) => DateParts { day, time: clock(time)? },
         None => DateParts { day: value, time: "" },
     };
     let made_of = |part: &str, mark: char| part.chars().all(|letter| letter.is_ascii_digit() || letter == mark);
     let begun = found.day.starts_with(|letter: char| letter.is_ascii_digit());
     (begun && made_of(found.day, DAY_MARK) && made_of(found.time, CLOCK_MARK)).then_some(found)
+}
+
+fn clock(time: &str) -> Option<&str> {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let local = match (time.strip_suffix(UTC_MARK), time.rsplit_once(OFFSET_MARKS)) {
+        (Some(local), _) => local,
+        (None, Some((local, offset))) if digits(&offset.replacen(CLOCK_MARK, "", 1)) => local,
+        (None, Some(_)) => return None,
+        (None, None) => time,
+    };
+    match local.split_once(FRACTION_MARK) {
+        Some((whole, fraction)) => digits(fraction).then_some(whole),
+        None => Some(local),
+    }
+    .filter(|whole| !whole.is_empty())
 }
 
 #[must_use]

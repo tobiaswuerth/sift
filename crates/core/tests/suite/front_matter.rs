@@ -1,11 +1,16 @@
-use sift_core::fields::{MARK, date_like, keep, prefix, term, value};
-use sift_core::front_matter::{Unreadable, front, read};
+use sift_core::fields::{DateParts, FieldValue, HeldFields, MARK, date_like, dated, term};
+use sift_core::front_matter::{Unreadable, read};
 
-fn pairs(list: &[(&str, &str)]) -> Vec<sift_core::fields::FieldValue> {
-    let named = |(key, held): &(&str, &str)| sift_core::fields::FieldValue {
-        name: (*key).to_owned(),
-        value: (*held).to_owned(),
-    };
+fn values(text: &str) -> Result<Vec<FieldValue>, Unreadable> {
+    read(text).map(|front| front.fields.into_values())
+}
+
+fn front(text: &str) -> Vec<FieldValue> {
+    values(text).unwrap_or_default()
+}
+
+pub(crate) fn pairs(list: &[(&str, &str)]) -> Vec<FieldValue> {
+    let named = |(key, held): &(&str, &str)| FieldValue { name: (*key).to_owned(), value: (*held).to_owned() };
     list.iter().map(named).collect()
 }
 
@@ -171,7 +176,7 @@ fn an_alias_bomb_is_refused_within_the_budget() {
         "---\n"
     );
     assert_eq!(front(text), Vec::new());
-    assert_eq!(read(text), Err(Unreadable::Anchors));
+    assert_eq!(values(text), Err(Unreadable::Anchors));
 }
 
 #[test]
@@ -184,14 +189,14 @@ fn what_stands_under_an_empty_key_or_inside_a_key_gives_no_fields() {
         "kept: yes\n",
         "---\n"
     );
-    assert_eq!(read(text), Ok(pairs(&[("kept", "yes")])));
+    assert_eq!(values(text), Ok(pairs(&[("kept", "yes")])));
 }
 
 #[test]
 fn text_without_anchors_spends_none_of_the_budget_for_them() {
     let empties = vec!["\"\""; 5_000].join(", ");
     let text = format!("---\nmany: [{empties}]\nnested:\n  more: [{empties}]\nkept: yes\n---\n");
-    assert_eq!(read(&text), Ok(pairs(&[("kept", "yes")])));
+    assert_eq!(values(&text), Ok(pairs(&[("kept", "yes")])));
 }
 
 #[test]
@@ -200,15 +205,15 @@ fn anchored_nodes_are_read_up_to_exactly_the_budget() {
         let empties = vec!["\"\""; count].join(", ");
         format!("---\nheld: &held [{empties}]\nkept: yes\n---\n")
     };
-    assert_eq!(read(&anchored(4_095)), Ok(pairs(&[("kept", "yes")])));
-    assert_eq!(read(&anchored(4_096)), Err(Unreadable::Anchors));
+    assert_eq!(values(&anchored(4_095)), Ok(pairs(&[("kept", "yes")])));
+    assert_eq!(values(&anchored(4_096)), Err(Unreadable::Anchors));
 }
 
 #[test]
 fn a_self_referencing_anchor_is_refused() {
     let text = "---\na: &x {b: *x}\n---\n";
     assert_eq!(front(text), Vec::new());
-    assert_eq!(read(text), Err(Unreadable::Anchors));
+    assert_eq!(values(text), Err(Unreadable::Anchors));
 }
 
 #[test]
@@ -249,15 +254,27 @@ fn at_most_64_fields_are_kept_and_a_dropped_value_takes_no_place() {
 }
 
 #[test]
-fn keep_applies_the_same_limits_to_pairs_from_other_sources() {
-    let mut fields = Vec::new();
-    for (key, value) in [("a", "1"), ("", "x"), ("b", ""), ("c", &"q".repeat(201)), ("d", "4"), ("e", "'5'")] {
-        keep(&mut fields, key, value);
+fn pairs_from_other_sources_are_held_as_given_within_the_same_limits() {
+    let mut fields = HeldFields::default();
+    for (key, value) in [("a", "1"), ("", "x"), ("b", " "), ("c", &"q".repeat(201)), (" d ", "4"), ("e", "'5'")] {
+        fields.hold(key, value);
     }
-    assert_eq!(fields, pairs(&[("a", "1"), ("d", "4"), ("e", "5")]));
-    let mut many = Vec::new();
-    (0..100).for_each(|number| keep(&mut many, &format!("k{number}"), "v"));
-    assert_eq!((many.len(), many.last()), (64, pairs(&[("k63", "v")]).first()));
+    fields.hold("motto", "\"Alpha\" or \"Beta\"");
+    assert_eq!((fields.dropped(), fields.first_dropped()), (3, Some("")));
+    let expected = pairs(&[("a", "1"), ("d", "4"), ("e", "'5'"), ("motto", "\"Alpha\" or \"Beta\"")]);
+    assert_eq!(fields.into_values(), expected);
+    let mut many = HeldFields::default();
+    (0..100).for_each(|number| many.hold(&format!("k{number}"), "v"));
+    assert_eq!((many.dropped(), many.first_dropped()), (36, Some("k64")));
+    assert_eq!((many.values().len(), many.values().last()), (64, pairs(&[("k63", "v")]).first()));
+}
+
+#[test]
+fn a_name_left_out_is_told_by_its_first_200_bytes() {
+    let mut fields = HeldFields::default();
+    fields.leave_out(&"é".repeat(101));
+    fields.leave_out("later");
+    assert_eq!((fields.dropped(), fields.first_dropped()), (2, Some("é".repeat(100).as_str())));
 }
 
 #[test]
@@ -271,16 +288,6 @@ fn a_list_of_millions_of_items_keeps_the_first_that_fit() {
 fn a_term_holds_the_mark_the_folded_key_and_the_folded_value() {
     assert_eq!(term("Year", " 2024 "), format!("{MARK}year=2024"));
     assert_eq!(term(" Café ", "Crème"), format!("{MARK}cafe=creme"));
-    assert_eq!(prefix(" Tags "), format!("{MARK}tags="));
-}
-
-#[test]
-fn a_term_starts_with_its_fields_prefix_and_no_other() {
-    let held = term("tag", "red");
-    assert_eq!(value(&held, &prefix("tag")), Some("red"));
-    assert_eq!(value(&held, &prefix("tags")), None);
-    assert_eq!(value(&held, &prefix("ta")), None);
-    assert_eq!(value("red", &prefix("tag")), None);
 }
 
 #[test]
@@ -292,10 +299,10 @@ fn a_term_is_never_a_word() {
 #[test]
 fn a_key_that_holds_the_mark_between_key_and_value_is_left_out() {
     assert_eq!(front("---\na=b: c\nkind: note\n---\n"), pairs(&[("kind", "note")]));
-    let mut fields = Vec::new();
-    keep(&mut fields, "a=b", "c");
-    keep(&mut fields, "a", "b=c");
-    assert_eq!(fields, pairs(&[("a", "b=c")]));
+    let mut fields = HeldFields::default();
+    fields.hold("a=b", "c");
+    fields.hold("a", "b=c");
+    assert_eq!(fields.into_values(), pairs(&[("a", "b=c")]));
     assert_ne!(term("a", "b=c"), term("ab", "c"));
 }
 
@@ -308,11 +315,25 @@ fn dates_are_recognised_by_their_marks_and_length() {
 }
 
 #[test]
-fn a_time_alone_a_time_with_an_offset_and_a_day_without_its_time_are_no_dates() {
-    for text in ["08:30:00", "2024-05-17t10:30-05:00", "2024-05-17t", "t10:30:00", "-2024-05"] {
+fn a_time_alone_and_a_day_without_its_time_are_no_dates() {
+    for text in ["08:30:00", "2024-05-17t", "t10:30:00", "-2024-05"] {
         assert!(!date_like(text), "{text}");
     }
     assert!(date_like("2024-05-17t10"));
+}
+
+#[test]
+fn a_moment_with_a_zone_or_a_fraction_is_a_date_by_its_written_parts() {
+    let written = Some(DateParts { day: "2024-05-17", time: "10:30:00" });
+    for end in ["z", "+02:00", "-0500", "+02", ".5", ".123z", ".123456-05:00"] {
+        assert_eq!(dated(&format!("2024-05-17t10:30:00{end}")), written, "{end}");
+    }
+    for end in ["z", "zz", "+", "+2:0:0", "+0a", ".", ".z", ".5.5", "+01+02", "z+01"] {
+        assert_eq!(dated(&format!("2024-05-17t{end}")), None, "{end}");
+    }
+    for end in ["zz", "+", "+2:0:0", "+0a", ".", ".z", ".5.5", "+01+02", "z+01"] {
+        assert_eq!(dated(&format!("2024-05-17t10:30:00{end}")), None, "{end}");
+    }
 }
 
 #[test]

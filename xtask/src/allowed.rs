@@ -7,6 +7,13 @@ pub struct Allowed {
 
 pub const ALLOWED: &[Allowed] = &[
     Allowed {
+        place: "crates/core/src/text.rs present",
+        kind: "ok",
+        hash: "cc6450e7b85b571b258ccb91f802eb3c",
+        reason: "the bytes are asked whether they are text in the encoding their mark names: which byte is not, is \
+                 told to nobody",
+    },
+    Allowed {
         place: "crates/engine/src/engine.rs Engine::drop",
         kind: "ok",
         hash: "eded30f76a46edac7c708f8c7562cdf6",

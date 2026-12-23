@@ -124,11 +124,49 @@ fn cell(row: &[usize], column: usize) -> usize {
     row.get(column).copied().unwrap_or_default()
 }
 
+const ACCENTS: [RangeInclusive<char>; 11] = [
+    '\u{300}'..='\u{36f}',
+    '\u{483}'..='\u{489}',
+    '\u{591}'..='\u{5c7}',
+    '\u{610}'..='\u{6ed}',
+    '\u{897}'..='\u{8ff}',
+    '\u{1ab0}'..='\u{1aff}',
+    '\u{1dc0}'..='\u{1dff}',
+    '\u{20d0}'..='\u{20ff}',
+    '\u{fb1e}'..='\u{fb1e}',
+    '\u{fe20}'..='\u{fe2f}',
+    '\u{10efc}'..='\u{10eff}',
+];
+
+#[derive(PartialEq, Eq)]
+struct MarkedLetter {
+    letter: char,
+    mark: char,
+}
+
+const OWN_LETTERS: [MarkedLetter; 3] = [
+    MarkedLetter { letter: 'и', mark: '\u{306}' },
+    MarkedLetter { letter: 'у', mark: '\u{306}' },
+    MarkedLetter { letter: 'і', mark: '\u{308}' },
+];
+
+fn accent(letter: char) -> bool {
+    is_combining_mark(letter) && ACCENTS.iter().any(|range| range.contains(&letter))
+}
+
 #[must_use]
 pub fn folded(word: &str) -> String {
-    let shown = |letter: &char| !is_combining_mark(*letter) && !ignorable(*letter);
     let mut folded = String::with_capacity(word.len());
-    for letter in word.nfkd().filter(shown).flat_map(char::to_lowercase) {
+    let mut base = None;
+    for letter in word.nfkd().filter(|letter| !ignorable(*letter)).flat_map(char::to_lowercase) {
+        if accent(letter) {
+            let marked = base.map(|base| MarkedLetter { letter: base, mark: letter });
+            if marked.is_some_and(|marked| OWN_LETTERS.contains(&marked)) {
+                folded.push(letter);
+            }
+            continue;
+        }
+        base = Some(letter);
         match letter {
             'ß' => folded.push_str("ss"),
             'ς' => folded.push('σ'),
@@ -172,9 +210,7 @@ fn pieces(word: &str) -> Vec<String> {
     let mut pieces = Vec::new();
     let mut piece = String::new();
     for (place, letter) in letters.iter().copied().enumerate() {
-        let before = place.checked_sub(1).and_then(|before| letters.get(before)).copied();
-        let after = letters.get(place.saturating_add(1)).copied();
-        if !joins(letter) || before.is_some_and(|before| parted(before, letter, after)) {
+        if !joins(letter) || begins(&letters, place, letter) {
             pieces.push(folded(&piece));
             piece.clear();
         }
@@ -185,6 +221,23 @@ fn pieces(word: &str) -> Vec<String> {
     pieces.push(folded(&piece));
     pieces.retain(|found| !found.is_empty());
     pieces
+}
+
+fn begins(letters: &[char], place: usize, letter: char) -> bool {
+    if is_combining_mark(letter) {
+        return false;
+    }
+    let before = letters.get(..place).unwrap_or_default().iter().rev();
+    let after = letters.iter().skip(place).skip(1);
+    unmarked(before).is_some_and(|before| parted(before, letter, unmarked(after)))
+}
+
+fn unmarked<'a>(mut letters: impl Iterator<Item = &'a char>) -> Option<char> {
+    letters.find(|letter| !is_combining_mark(**letter)).copied()
+}
+
+pub(crate) fn base_letters(word: &str) -> impl Iterator<Item = char> {
+    word.chars().filter(|letter| !is_combining_mark(*letter))
 }
 
 fn joins(letter: char) -> bool {

@@ -7,14 +7,18 @@ crate::fields::DateParts.time field & 'a str
 crate::fields::FieldValue struct
 crate::fields::FieldValue.name field String
 crate::fields::FieldValue.value field String
+crate::fields::HeldFields struct
+crate::fields::HeldFields::dropped const fn dropped (& self) -> u64
+crate::fields::HeldFields::first_dropped fn first_dropped (& self) -> Option < & str >
+crate::fields::HeldFields::hold fn hold (& mut self , name : & str , value : & str)
+crate::fields::HeldFields::into_values fn into_values (self) -> Vec < FieldValue >
+crate::fields::HeldFields::leave_out fn leave_out (& mut self , name : & str)
+crate::fields::HeldFields::values fn values (& self) -> & [FieldValue]
 crate::fields::MARK const char
 crate::fields::date_like fn date_like (value : & str) -> bool
 crate::fields::dated fn dated (value : & str) -> Option < DateParts < '_ > >
-crate::fields::keep fn keep (fields : & mut Vec < FieldValue > , key : & str , value : & str)
 crate::fields::normalised fn normalised (value : & str) -> String
-crate::fields::prefix fn prefix (key : & str) -> String
 crate::fields::term fn term (key : & str , value : & str) -> String
-crate::fields::value fn value < 'a > (term : & 'a str , prefix : & str) -> Option < & 'a str >
 crate::filter mod
 crate::filter::Filter enum {Has (String), Test { key : String , op : Op , value : Operand }, Marked, All (Vec < Self >), Any (Vec < Self >), Not (Box < Self >)}
 crate::filter::Op enum {Is, Below, AtMost, Above, AtLeast}
@@ -33,9 +37,11 @@ crate::formats mod
 crate::formats::Format enum {Plain, Markdown, Records}
 crate::formats::format fn format (name : & str) -> Option < Format >
 crate::front_matter mod
-crate::front_matter::Unreadable enum {Syntax (String), Anchors}
-crate::front_matter::front fn front (text : & str) -> Vec < FieldValue >
-crate::front_matter::read fn read (text : & str) -> Result < Vec < FieldValue > , Unreadable >
+crate::front_matter::FrontMatter struct
+crate::front_matter::FrontMatter.fields field HeldFields
+crate::front_matter::FrontMatter.lines field u32
+crate::front_matter::Unreadable enum {Syntax (String), Anchors, Deep}
+crate::front_matter::read fn read (text : & str) -> Result < FrontMatter , Unreadable >
 crate::hash mod
 crate::hash::ContentHash struct
 crate::hash::ContentHash::bytes const fn bytes (& self) -> & [u8 ; 32]
@@ -133,6 +139,7 @@ crate::score::weighed fn weighed (rarity : f64 , impact : u8) -> f64
 crate::secret mod
 crate::secret::same fn same (one : & str , other : & str) -> bool
 crate::text mod
+crate::text::BYTE_ORDER_MARK const char
 crate::text::Block struct
 crate::text::Block.first_line field u32
 crate::text::Block.kind field Kind
@@ -160,7 +167,6 @@ crate::text::Kind::tag const fn tag (self) -> u8
 crate::text::decoded fn decoded (bytes : & [u8]) -> Option < String >
 crate::text::headed fn headed (under : & [impl AsRef < str >] , text : & str) -> String
 crate::text::key fn key (read : & str) -> [u8 ; 16]
-crate::text::path fn path < 'a > (headings : impl Iterator < Item = Heading < 'a > > , line : u32) -> Vec < & 'a str >
 crate::text::paths fn paths < 'a > (headings : impl Iterator < Item = Heading < 'a > > , lines : & [u32]) -> Vec < Vec < & 'a str > >
 crate::text::told fn told (error : impl std :: fmt :: Display) -> String
 crate::time mod

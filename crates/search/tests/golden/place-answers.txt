@@ -1,12 +1,12 @@
 hit kit/report.pdf:1-4
 under p1 > Report
-# Report
+Report
 
 alpha on the first page
 
 
 read kit/report.pdf:5-7
-## Second
+Second
 
 beta on the second page
 
