@@ -24,6 +24,7 @@ use crate::fault::{ConvertFault, guarded};
 use crate::pages::{LostPage, counted, gap};
 use crate::picture::canvas::ONLY_PAGE;
 use crate::picture::refusal::no_page;
+use crate::picture::size::PictureSize;
 
 const NO_PICTURE: &str = "is no picture of a format sift reads: PNG, JPEG, GIF, WebP, TIFF or BMP";
 const CONTAINER: &[u8] = b"RIFF";
@@ -63,7 +64,7 @@ const SIGNATURES: [Signature; 9] = [
 ];
 
 impl OnePicture {
-    fn check(self, bytes: &[u8]) -> Result<(), ConvertFault> {
+    fn sized(self, bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
         let sized = match self {
             Self::Png => png_file::sized,
             Self::Jpeg => jpeg_file::sized,
@@ -71,7 +72,7 @@ impl OnePicture {
             Self::Webp => webp_file::sized,
             Self::Bmp => bmp_file::sized,
         };
-        sized(bytes).map(drop)
+        sized(bytes)
     }
 
     fn drawn(self, bytes: &[u8], longest: u16) -> Result<DrawnPage, ConvertFault> {
@@ -94,9 +95,16 @@ fn format(bytes: &[u8]) -> Result<PictureFormat, ConvertFault> {
     named.map(|signature| signature.format).ok_or_else(|| ConvertFault::Refused(NO_PICTURE.to_owned()))
 }
 
+pub(crate) fn size(bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
+    match format(bytes)? {
+        PictureFormat::One(picture) => picture.sized(bytes),
+        PictureFormat::Tiff => tiff_file::sized(bytes),
+    }
+}
+
 pub(crate) fn read(bytes: &[u8]) -> Result<Readout, ConvertFault> {
     let pages = match format(bytes)? {
-        PictureFormat::One(picture) => vec![picture.check(bytes)],
+        PictureFormat::One(picture) => vec![picture.sized(bytes).map(drop)],
         PictureFormat::Tiff => tiff_file::pages(bytes)?,
     };
     let count = thin(pages.len());

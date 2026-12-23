@@ -68,6 +68,12 @@ pub const SIZED: &[Allowed] = &[
         reason: "one block head per block of the lex file, sized by the file's rows: input size",
     },
     Allowed {
+        place: "crates/index/src/words.rs Words",
+        kind: "head_bytes",
+        hash: "560a649bc76e6fbc1a05580cafd260f5",
+        reason: "the first word of every block of the lex file, packed as the file holds them and read whole within that file's length: input size",
+    },
+    Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "alive",
         hash: "586cd840ca7bd25198cacf0a8251ee47",
@@ -84,6 +90,12 @@ pub const SIZED: &[Allowed] = &[
         kind: "hashed",
         hash: "1ba6292c27efad467559109723ff9c9f",
         reason: "one content block per content block in the catalog file, bounded by the file's content count: input size",
+    },
+    Allowed {
+        place: "crates/store/src/catalog.rs Layer",
+        kind: "block_bytes",
+        hash: "1ba6292c27efad467559109723ff9c9f",
+        reason: "the first path of every catalog block, packed as the layer file holds them and read whole within that file's length: input size",
     },
     Allowed {
         place: "crates/store/src/catalog.rs Catalog",

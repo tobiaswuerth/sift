@@ -15,6 +15,7 @@ use crate::fault::ConvertFault;
 use crate::grid::bundle::{Bundle, Datum, Shown, Tabled};
 use crate::grid::hidden::Hidden;
 use crate::grid::merges::{Area, LaidMerges};
+use crate::grid::naming::sheet_name;
 use crate::grid::reference::{LAST_COLUMN, LAST_ROW, Spot};
 use crate::office::xml::{Events, Namespace, Tag};
 
@@ -64,7 +65,7 @@ pub(super) fn read<R: Read>(
             events.skip()?;
             continue;
         }
-        let name = child.attribute(Namespace::OpenTable, "name").unwrap_or_default().to_owned();
+        let name = sheet_name(child.attribute(Namespace::OpenTable, "name").unwrap_or_default());
         let mut sheet = OpenSheet {
             name,
             styles,
