@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
-use sift_store::catalog::{Entry, State, encode};
+use sift_store::catalog::{Entry, State};
 use sift_store::disk::{Disk, SystemClock, checked};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io, Space};
@@ -15,6 +15,7 @@ use sift_store::lock::Lock;
 use sift_store::manifest::catalog_name;
 use sift_store::publish::{drafted, promote};
 use sift_store::spool::Spool;
+use sift_testkit::catalogs::encoded;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -58,6 +59,7 @@ fn a_file_written_is_read_back_listed_renamed_linked_and_removed() -> Tested {
     let linked = folder.path().join("linked/three.bin");
     disk.link(&moved, &linked)?;
     assert_eq!(disk.link(&moved, &linked), Err(Failure::Exists(linked.clone())));
+    assert_eq!(disk.link(&path, &folder.path().join("four.bin")), Err(Failure::Missing(path.clone())));
     assert_eq!(disk.read(&linked, 0, 10, soon)?, b"0123456789");
     disk.write(&folder.path().join("deep/a.bin"), b"")?;
     assert_eq!(disk.list(&folder.path().join("deep"))?, ["a.bin", "er", "moved"]);
@@ -243,7 +245,7 @@ fn a_layer_written_on_disk_through_spilled_runs_is_the_layer_encoded_at_once_and
     }
     let imprint = writer.finish()?;
     promote(&disk, folder.path(), &name)?;
-    let (expected, cache) = (encode(&entries), Cache::new(0));
+    let (expected, cache) = (encoded(&entries)?, Cache::new(0));
     let io = Io { files: &disk, cache: &cache, deadline: soon };
     assert_eq!(imprint, expected.imprint);
     assert!(io.whole(&folder.path().join(&name))? == expected.bytes, "the layer on disk");

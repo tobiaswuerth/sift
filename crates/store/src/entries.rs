@@ -2,9 +2,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 
-use crate::container::{Packed, Tagged, packed};
 use crate::manifest::content;
-use crate::sieve::Sieve;
 
 pub(crate) const PATHS_BLOCK: usize = 128;
 pub(crate) const HASHED: usize = 256;
@@ -63,36 +61,6 @@ pub(crate) struct Holding {
 pub(crate) struct Blocked {
     pub(crate) bytes: Vec<u8>,
     pub(crate) head: Vec<u8>,
-}
-
-#[must_use]
-pub fn encode(entries: &[Entry]) -> Packed {
-    let (mut rows, mut blocks, mut holdings) = (Writer::default(), Writer::default(), Vec::new());
-    blocks.raw(&counted(wide(entries.len()), PATHS_BLOCK));
-    for (number, group) in entries.chunks(PATHS_BLOCK).enumerate() {
-        let block = rows_block(group, rows.written(), wide(number.saturating_mul(PATHS_BLOCK)));
-        rows.raw(&block.bytes);
-        blocks.raw(&block.head);
-    }
-    for (ordinal, entry) in entries.iter().enumerate() {
-        holdings.extend(entry.state.content().map(|content| Holding { content: *content, ordinal: wide(ordinal) }));
-    }
-    order(&mut holdings);
-    let (mut contents, mut heads) = (Writer::default(), Writer::default());
-    heads.raw(&counted(wide(holdings.len()), HASHED));
-    for group in holdings.chunks(HASHED) {
-        let block = contents_block(group, contents.written());
-        contents.raw(&block.bytes);
-        heads.raw(&block.head);
-    }
-    packed(&[
-        Tagged { tag: COUNTS, bytes: &counted(wide(entries.len()), 1) },
-        Tagged { tag: ROWS, bytes: &rows.finish() },
-        Tagged { tag: BLOCKS, bytes: &blocks.finish() },
-        Tagged { tag: CONTENTS, bytes: &contents.finish() },
-        Tagged { tag: CONTENT_BLOCKS, bytes: &heads.finish() },
-        Tagged { tag: PATHS, bytes: &Sieve::built(entries.iter().map(|entry| entry.path.as_str())) },
-    ])
 }
 
 pub(crate) fn counted(records: u64, block: usize) -> Vec<u8> {

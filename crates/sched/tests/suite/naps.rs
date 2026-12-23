@@ -129,7 +129,7 @@ fn a_napping_pool_thread_holds_no_chain_that_was_released() -> Tested {
     chain.feed(0, 5, 1);
     until(|| watch.upgrade().is_some_and(|sum| sum.load(Ordering::SeqCst) == 5));
     until(|| clock.reads() >= reads.load(Ordering::SeqCst) + READS_AFTER_A_RUN);
-    pool.release(&chain);
+    pool.release(&chain)?;
     drop(chain);
     until(|| watch.upgrade().is_none());
     assert_eq!(watch.strong_count(), 0);

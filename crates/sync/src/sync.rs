@@ -23,7 +23,7 @@ use crate::run::{Ended, Run, ask_work, quiet, viewed};
 use crate::seal::crowd;
 use crate::source::Source;
 use crate::stages::{INDEX, MERGE, stages};
-use crate::work::{Enlisted, Word, Work};
+use crate::work::{Enlisted, Word, Work, settled};
 
 const PROOF: Duration = Duration::from_secs(60);
 
@@ -64,14 +64,12 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     ask_work(&run);
     chain.feed(0, Work::Word(Word::Folder(String::new())), 1);
     let Alongside { main, .. } = drive(&chain, &run, started, errand.hear);
-    drop(enlisted);
+    let left = enlisted.leave();
     let forgotten = run.encoding.as_deref().map_or(Ok(()), forget_withheld);
-    let Carried { word_report } = main?;
-    forgotten?;
     let ended = run.ended();
-    if let Some(fault) = ended.fault {
-        return Err(fault);
-    }
+    let faultless = forgotten.and_then(|()| ended.fault.map_or(Ok(()), Err));
+    let carried = main.and_then(|carried| faultless.map(|()| carried));
+    let Carried { word_report } = settled(carried, left, &run.plan.source)?;
     if let Some(unlisted) = ended.failed.kept.iter().find(|skipped| skipped.path.is_empty()) {
         let reason = format!("its folder could not be listed, so nothing was changed: {}", unlisted.reason);
         return Err(Failure::Refused { path: run.plan.source.clone().into(), reason });

@@ -6,11 +6,12 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
-use sift_store::catalog::{self, Catalog, Entry, Stamp, State};
+use sift_store::catalog::{Catalog, Entry, Stamp, State};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{Layered, catalog_name};
 use sift_store::publish::place;
+use sift_testkit::catalogs::encoded;
 use sift_testkit::clock::Still;
 use sift_testkit::imprints::layers;
 use sift_testkit::memory::Memory;
@@ -40,7 +41,7 @@ impl Rig {
     }
 
     fn put(&self, id: u64, entries: &[Entry]) -> Result<(), Failure> {
-        place(&self.files, Path::new(FOLDER), &catalog_name(id), &catalog::encode(entries).bytes)
+        place(&self.files, Path::new(FOLDER), &catalog_name(id), &encoded(entries)?.bytes)
     }
 
     fn open(&self, ids: &[u64]) -> Result<Catalog, Failure> {

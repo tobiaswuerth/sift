@@ -10,10 +10,11 @@ use sift_index::collection::Collection;
 use sift_index::segment::built;
 use sift_search::answer::{Learned, Request, Scope};
 use sift_search::search;
-use sift_store::catalog::{self, Entry, State};
+use sift_store::catalog::{Entry, State};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Layered, Manifest, Segment, catalog_name};
 use sift_sync::convert::drafted;
+use sift_testkit::catalogs::encoded;
 use sift_testkit::clock::Still;
 use sift_testkit::memory::Memory;
 
@@ -42,7 +43,7 @@ fn a_text_that_no_live_document_holds_is_not_answered() -> Tested {
     )?);
     let first = segment(&collection, &["alpha shared", "beta shared"])?;
     let layer = collection.fresh();
-    let imprint = collection.files().place(&catalog_name(layer), &catalog::encode(&[held("a.md", "alpha shared")]))?;
+    let imprint = collection.files().place(&catalog_name(layer), &encoded(&[held("a.md", "alpha shared")])?)?;
     collection.turn().publish(Manifest {
         segments: vec![first],
         catalogs: vec![Layered { id: layer, imprint }],

@@ -1,3 +1,6 @@
+crate::catalogs mod
+crate::catalogs::encoded fn encoded (entries : & [Entry]) -> Result < Packed , Failure >
+crate::catalogs::sifted fn sifted < 'a > (paths : impl ExactSizeIterator < Item = & 'a str >) -> Vec < u8 >
 crate::clock mod
 crate::clock::Counting struct
 crate::clock::Counting::reads fn reads (& self) -> u64

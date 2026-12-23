@@ -59,13 +59,13 @@ impl Spare {
     fn finish(&self, bunch: &Bunch) {
         loop {
             let mut state = locked(&self.signal.state);
+            if locked(&bunch.left).open == 0 {
+                return;
+            }
             if let Some(job) = state.spare.pop_front() {
                 drop(state);
                 job();
                 continue;
-            }
-            if locked(&bunch.left).open == 0 {
-                return;
             }
             self.signal.nap(state, self.clock.as_ref());
         }

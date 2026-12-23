@@ -7,10 +7,10 @@ use sift_core::help::Alone;
 use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
-use sift_store::catalog::{Entry, State, encode};
+use sift_store::catalog::{Entry, State};
 use sift_store::files::{Draft, Files, Space};
 use sift_store::manifest::{Layered, Manifest, catalog_name};
-use sift_store::sieve::Sieve;
+use sift_testkit::catalogs::{encoded, sifted};
 use sift_testkit::memory::Memory;
 
 use crate::rig::{FOLDER, Rig, Tested, segment};
@@ -80,8 +80,8 @@ fn opening_a_collection_reads_no_catalog_path_sieve() -> Tested {
             state: State::Held { size: 1, changed: number, content: Some(ContentHash::of(&number.to_le_bytes())) },
         })
         .collect();
-    let sieve = Sieve::built(entries.iter().map(|entry| entry.path.as_str()));
-    let packed = encode(&entries);
+    let sieve = sifted(entries.iter().map(|entry| entry.path.as_str()));
+    let packed = encoded(&entries)?;
     let imprint = collection.files().place(&catalog_name(id), &packed)?;
     let catalog = vec![Layered { id, imprint }];
     let published =

@@ -138,7 +138,7 @@ fn a_worker_takes_the_work_of_a_stage_before_shared_work() -> Tested {
     until(|| locked(&told).len() == 3);
     blocked.release();
     let ended = sharing.join().map_err(|_error| "the sharer unwound")?;
-    held.pool.release(&chain);
+    held.pool.release(&chain)?;
     held.pool.close()?;
     assert_eq!(ended, Ok(()));
     assert_eq!(*locked(&told), ["mine began", "stage", "spare", "mine ended"]);

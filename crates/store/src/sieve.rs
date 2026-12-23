@@ -63,18 +63,7 @@ pub struct Sieve {
 }
 
 impl Sieve {
-    #[must_use]
-    pub fn built<'a>(paths: impl ExactSizeIterator<Item = &'a str>) -> Vec<u8> {
-        let mut sifting = Sifting::new(wide(paths.len()));
-        paths.for_each(|path| sifting.add(&Probe::of(path)));
-        sifting.finish()
-    }
-
-    pub fn read(bytes: &[u8]) -> Result<Self, Damaged> {
-        Self::held(bytes.to_vec())
-    }
-
-    pub(crate) fn held(words: Vec<u8>) -> Result<Self, Damaged> {
+    pub fn read(words: Vec<u8>) -> Result<Self, Damaged> {
         if words.is_empty() || !words.len().is_multiple_of(8) {
             return Err(Damaged);
         }

@@ -91,8 +91,11 @@ fn midway(kit: &Kit, lending: &Arc<Lending>, ending: impl Fn()) -> Result<Midway
         let running = scope.spawn(|| lent_to(kit, lending, source));
         until(|| !unnamed(kit).is_empty() && vectors(kit) >= 6);
         let blank = blank_rows(kit)?;
-        let found = meant(kit, "freight", SIZE, Some(&lending.encoder))?.hits.len();
-        let covered = vectors(kit);
+        let (mut found, mut covered) = (0, 0);
+        while covered < vectors(kit) {
+            covered = vectors(kit);
+            found = meant(kit, "freight", SIZE, Some(&lending.encoder))?.hits.len();
+        }
         ending();
         gated.open();
         let ended = running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));

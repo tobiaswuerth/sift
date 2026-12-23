@@ -1,3 +1,5 @@
+0d85700a23699b9437da227e305e51cd src/catalogs.rs::encoded
+9c1dcb7be9a41aba9316b48d8c8c3866 src/catalogs.rs::sifted
 9e51a3c6a3be7006089ef67016a7424f src/clock.rs::Counting::now
 3fcc5dccd74fcddb18d12c983b4ed6c6 src/clock.rs::Counting::reads
 e5a47820c16e74d348f8b8d2d549c2b8 src/clock.rs::Counting::rest

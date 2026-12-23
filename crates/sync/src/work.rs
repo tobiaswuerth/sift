@@ -7,8 +7,9 @@ use sift_encode::Encoder;
 use sift_index::segment::Derived;
 use sift_index::snapshot::Opened;
 use sift_sched::chain::{Chain, Spec};
-use sift_sched::pool::Pool;
+use sift_sched::pool::{Pool, Unended};
 use sift_store::catalog::{Entry, Stamp, State};
+use sift_store::failure::Failure;
 
 use crate::convert::Format;
 use crate::merge::Fold;
@@ -82,10 +83,20 @@ impl<'a> Enlisted<'a> {
     pub(crate) fn with(pool: &'a Pool, specs: Vec<Spec<Work>>) -> Self {
         Self { pool, chain: pool.chain(specs) }
     }
+
+    pub(crate) fn leave(self) -> Result<(), Unended> {
+        self.pool.release(&self.chain)
+    }
 }
 
 impl Drop for Enlisted<'_> {
     fn drop(&mut self) {
-        self.pool.release(&self.chain);
+        self.pool.dismiss(&self.chain);
     }
+}
+
+pub(crate) fn settled<T>(ended: Result<T, Failure>, left: Result<(), Unended>, source: &str) -> Result<T, Failure> {
+    let Err(unended) = left else { return ended };
+    let before = ended.err().map_or_default(|failure| format!("{failure}; "));
+    Err(Failure::Refused { path: source.into(), reason: format!("{before}{unended}: sync again") })
 }

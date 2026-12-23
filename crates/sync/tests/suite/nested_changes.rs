@@ -155,7 +155,7 @@ fn a_store_indexed_by_older_word_rules_is_rederived_with_its_inner_documents() -
     let current = kit.collection.snapshot().manifest().clone();
     let aged: Vec<Segment> = current.segments.iter().map(|segment| Segment { rules: 0, ..segment.clone() }).collect();
     let older = Manifest { number: current.number.saturating_add(1), segments: aged, ..current };
-    sift_store::publish::publish(kit.files.as_ref(), kit.collection.folder(), &older)?;
+    sift_store::publish::publish(kit.files.as_ref(), kit.collection.folder(), &older)?.settle()?;
     let mut reopened = kit.again(&kit.files)?;
     reopened.converter.clone_from(&kit.converter);
     let report = reopened.sync()?;

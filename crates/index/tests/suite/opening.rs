@@ -7,7 +7,7 @@ use sift_core::rows::RowSet;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
 use sift_index::snapshot::{Seat, Snapshot};
-use sift_store::catalog::{Entry, State, encode};
+use sift_store::catalog::{Entry, State};
 use sift_store::container::{Imprint, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -15,6 +15,7 @@ use sift_store::manifest::{
     Attached, Buried, FORMAT, Layered, Manifest, Segment, catalog_name, dead_name, lex_name, name, vector_name,
 };
 use sift_store::publish::publish;
+use sift_testkit::catalogs::encoded;
 use sift_testkit::clock::Ticking;
 use sift_testkit::memory::Memory;
 
@@ -33,7 +34,7 @@ fn catalog() -> Vec<Entry> {
 pub(crate) fn published(collection: &Collection) -> Result<(Segment, Arc<Snapshot>), Box<dyn std::error::Error>> {
     let first = segment(collection, &["# One\nalpha", "# Two\nbeta"])?;
     let id = collection.fresh();
-    let imprint = collection.files().place(&catalog_name(id), &encode(&catalog()))?;
+    let imprint = collection.files().place(&catalog_name(id), &encoded(&catalog())?)?;
     let catalogs = vec![Layered { id, imprint }];
     let manifest = Manifest { segments: vec![first.clone()], catalogs, ..Manifest::default() };
     Ok((first, collection.turn().publish(manifest)?))
@@ -162,7 +163,7 @@ fn a_store_of_another_format_is_refused_and_told_to_sync_anew() -> Tested {
         segments: vec![Segment { id: 1, rows: 4, ..Segment::default() }],
         ..Manifest::default()
     };
-    publish(rig.files.as_ref(), folder, &older)?;
+    publish(rig.files.as_ref(), folder, &older)?.settle()?;
     let refused = rig.collection().err();
     assert_eq!(
         refused,
@@ -181,7 +182,7 @@ fn a_damaged_newest_manifest_is_passed_over_and_its_number_is_not_reused_after_a
     let folder = Path::new(FOLDER);
     for number in 1..=3 {
         let manifest = Manifest { number, format: FORMAT, ..Manifest::default() };
-        publish(rig.files.as_ref(), folder, &manifest)?;
+        publish(rig.files.as_ref(), folder, &manifest)?.settle()?;
     }
     rig.files.faults.damage(&folder.join(name(3)), 3);
     let reopened = rig.collection()?;
@@ -203,8 +204,8 @@ fn a_store_of_another_format_is_refused_even_when_a_later_manifest_is_damaged() 
     let rig = Rig::new();
     let folder = Path::new(FOLDER);
     let older = Manifest { number: 1, source: "notes".to_owned(), next: 9, format: FORMAT - 4, ..Manifest::default() };
-    publish(rig.files.as_ref(), folder, &older)?;
-    publish(rig.files.as_ref(), folder, &Manifest { number: 2, format: FORMAT, ..Manifest::default() })?;
+    publish(rig.files.as_ref(), folder, &older)?.settle()?;
+    publish(rig.files.as_ref(), folder, &Manifest { number: 2, format: FORMAT, ..Manifest::default() })?.settle()?;
     rig.files.faults.damage(&folder.join(name(2)), 3);
     let refused = rig.collection().err();
     assert_eq!(
@@ -222,7 +223,8 @@ fn a_store_of_another_format_is_refused_even_when_a_later_manifest_is_damaged() 
 fn a_manifest_at_the_largest_number_leaves_no_later_one() -> Tested {
     let rig = Rig::new();
     let folder = Path::new(FOLDER);
-    publish(rig.files.as_ref(), folder, &Manifest { number: u64::MAX, format: FORMAT, ..Manifest::default() })?;
+    publish(rig.files.as_ref(), folder, &Manifest { number: u64::MAX, format: FORMAT, ..Manifest::default() })?
+        .settle()?;
     let collection = rig.collection()?;
     let refused = collection.turn().publish(Manifest::default());
     assert_eq!(

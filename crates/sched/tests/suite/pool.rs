@@ -236,7 +236,7 @@ fn a_unit_may_queue_more_for_its_own_stage_and_is_told_when_that_is_crowded() ->
     });
     until(|| chain.wait_dry(MILLI));
     assert_eq!(*locked(&seen), [(1, true), (1, true), (1, true), (0, true), (0, true), (0, false)]);
-    pool.release(&chain);
+    pool.release(&chain)?;
     chain.feed(0, 5, 1);
     assert!(!chain.wait_dry(Duration::from_millis(30)));
     assert_eq!(locked(&seen).len(), 6);
@@ -336,7 +336,7 @@ fn a_stage_that_unwinds_halts_its_chain_with_why_and_the_pool_serves_on() -> Tes
     until(|| chain.wait_dry(MILLI));
     assert_eq!(chain.broken().as_deref(), Some("stage three broke"));
     assert!(locked(&seen).iter().all(|item| *item < 3), "nothing after the break is run: {:?}", locked(&seen));
-    pool.release(&chain);
+    pool.release(&chain)?;
     let deadline = Deadline::within(clock.as_ref(), Duration::from_secs(20));
     let unwinding: Job<u64> = Box::new(|| std::panic::resume_unwind(Box::new(String::from("job broke"))));
     let answered = pool.urgent(deadline, vec![unwinding, Box::new(|| 7)]);
@@ -347,7 +347,7 @@ fn a_stage_that_unwinds_halts_its_chain_with_why_and_the_pool_serves_on() -> Tes
     silent.feed(0, 1, 1);
     until(|| silent.wait_dry(MILLI));
     assert_eq!(silent.broken().as_deref(), Some("it gave no reason"));
-    pool.release(&silent);
+    pool.release(&silent)?;
     pool.close()?;
     Ok(())
 }

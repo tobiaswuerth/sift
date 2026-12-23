@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::time::Clock;
 use sift_sched::chain::{By, Spec, Step};
-use sift_sched::pool::{Naps, Pool, Stuck, Task, spawned};
+use sift_sched::pool::{Naps, Pool, Stuck, Task, Unended, spawned};
 use sift_testkit::clock::{Counting, Still, Ticking, until};
 use sift_testkit::latch::Latch;
 
@@ -123,13 +123,14 @@ fn a_chain_released_while_its_work_runs_is_let_go_only_when_that_work_has_ended(
     let (asking, lined, noting, back) =
         (Arc::clone(&pool), Arc::clone(&chain), Arc::clone(&told), Arc::clone(&returned));
     let releasing = std::thread::spawn(move || {
-        asking.release(&lined);
+        let ended = asking.release(&lined);
         locked(&noting).push("released");
         back.store(true, Ordering::SeqCst);
+        ended
     });
     until(|| clock.reads() > before || returned.load(Ordering::SeqCst));
     blocked.release();
-    releasing.join().map_err(|_error| "the releaser unwound")?;
+    assert_eq!(releasing.join().map_err(|_error| "the releaser unwound")?, Ok(()));
     until(|| locked(&told).len() == 3);
     assert_eq!(*locked(&told), ["began", "ended", "released"]);
     pool.close()?;
@@ -137,7 +138,7 @@ fn a_chain_released_while_its_work_runs_is_let_go_only_when_that_work_has_ended(
 }
 
 #[test]
-fn a_release_gives_up_when_the_work_does_not_end_within_the_pools_patience() -> Tested {
+fn a_release_gives_up_and_says_so_when_the_work_does_not_end_within_the_pools_patience() -> Tested {
     let clock = Arc::new(Ticking::default());
     clock.tick(Duration::from_millis(1));
     let naps = Naps { idle: Duration::from_millis(1), patience: Duration::from_millis(5) };
@@ -162,13 +163,15 @@ fn a_release_gives_up_when_the_work_does_not_end_within_the_pools_patience() -> 
     let worker = spawned("sift-test-worker", task)?;
     until(|| locked(&told).len() == 1);
     let before = clock.now();
-    pool.release(&chain);
+    let left = pool.release(&chain);
     let at = clock.now();
     let seen = locked(&told).clone();
     blocked.release();
     until(|| locked(&told).len() == 2);
     pool.close()?;
     worker.join().map_err(|_error| "the worker unwound")?;
+    assert_eq!(left, Err(Unended { after: Duration::from_millis(5) }));
+    assert_eq!(pool.release(&chain), Ok(()));
     assert_eq!(seen, ["began"]);
     assert_eq!(at.since(before), Duration::from_millis(7));
     Ok(())
