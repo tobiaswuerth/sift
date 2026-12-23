@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::words::{folded, ignorable, sequence, terms, written};
+use crate::words::{base_letters, folded, ignorable, sequence, terms, written};
 
 pub const MOST_TERMS: usize = 64;
 const LEAST_PREFIX: usize = 2;
@@ -155,7 +155,8 @@ fn leave_out(query: &mut Query, token: &str, word: &str) -> Result<(), Refused> 
 fn look_for(query: &mut Query, token: &str) -> Result<(), Refused> {
     if let Some(stem) = token.strip_suffix('*') {
         let prefix = folded(stem);
-        if prefix.chars().count() < LEAST_PREFIX || prefix.chars().any(|letter| !letter.is_alphanumeric()) {
+        let letters: Vec<char> = base_letters(&prefix).collect();
+        if letters.len() < LEAST_PREFIX || letters.iter().any(|letter| !letter.is_alphanumeric()) {
             return Err(Refused::Prefix(token.to_owned()));
         }
         if !query.prefixes.contains(&prefix) {

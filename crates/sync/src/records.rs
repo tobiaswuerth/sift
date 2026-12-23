@@ -1,8 +1,7 @@
 use std::fmt;
 
 use serde_json::{Map, Value};
-use sift_core::fields::FieldValue;
-use sift_core::fields::keep;
+use sift_core::fields::{FieldValue, HeldFields};
 
 pub struct Record {
     pub id: String,
@@ -43,24 +42,23 @@ pub fn record(line: &[u8], number: u64) -> Result<Record, Unread> {
     let text = TEXTS.iter().find_map(|key| prose(fields.get(*key)?)).or_else(|| longest(fields));
     let text = text.or_else(|| (!title.trim().is_empty()).then(String::new));
     let text = text.ok_or(Unread::NoText)?;
-    let gathered = scalars(fields, &text);
-    Ok(Record { id, title, fields: gathered.fields, text, dropped: gathered.dropped, first_dropped: gathered.first })
+    let held = scalars(fields, &text).held;
+    let (dropped, first_dropped) = (held.dropped(), held.first_dropped().map(str::to_owned));
+    Ok(Record { id, title, fields: held.into_values(), text, dropped, first_dropped })
 }
 
 #[derive(Default)]
 struct GatheredFields {
-    fields: Vec<FieldValue>,
-    dropped: u64,
-    first: Option<String>,
+    held: HeldFields,
 }
 
 impl GatheredFields {
     fn attach(&mut self, name: &str, value: &Value) {
         match value {
-            Value::String(held) => self.hold(name, held),
-            Value::Number(number) => self.hold(name, &number.to_string()),
-            Value::Bool(flag) => self.hold(name, &flag.to_string()),
-            Value::Null => self.drop_field(name),
+            Value::String(text) => self.held.hold(name, text),
+            Value::Number(number) => self.held.hold(name, &number.to_string()),
+            Value::Bool(flag) => self.held.hold(name, &flag.to_string()),
+            Value::Null => self.held.leave_out(name),
             Value::Array(items) => self.attach_all(name, items),
             Value::Object(map) => self.attach_object(name, map),
         }
@@ -68,7 +66,7 @@ impl GatheredFields {
 
     fn attach_all(&mut self, name: &str, items: &[Value]) {
         if items.is_empty() {
-            self.drop_field(name);
+            self.held.leave_out(name);
             return;
         }
         for item in items {
@@ -78,25 +76,12 @@ impl GatheredFields {
 
     fn attach_object(&mut self, name: &str, map: &Map<String, Value>) {
         if map.is_empty() {
-            self.drop_field(name);
+            self.held.leave_out(name);
             return;
         }
         for (key, value) in map {
             self.attach(&dotted(name, key), value);
         }
-    }
-
-    fn hold(&mut self, name: &str, value: &str) {
-        let before = self.fields.len();
-        keep(&mut self.fields, name, value);
-        if self.fields.len() == before {
-            self.drop_field(name);
-        }
-    }
-
-    fn drop_field(&mut self, name: &str) {
-        self.dropped = self.dropped.saturating_add(1);
-        self.first.get_or_insert_with(|| name.to_owned());
     }
 }
 

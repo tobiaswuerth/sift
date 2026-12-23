@@ -24,18 +24,18 @@ fn text_piece(kind: Kind, text: &str, place: Option<Place>) -> Piece {
 
 fn paged() -> Vec<Piece> {
     vec![
-        text_piece(Kind::Heading(1), "# Report", Some(Place::Page(1))),
+        text_piece(Kind::Heading(1), "Report", Some(Place::Page(1))),
         text_piece(Kind::Paragraph, "alpha on the first page", Some(Place::Page(1))),
-        text_piece(Kind::Heading(2), "## Second", Some(Place::Page(2))),
+        text_piece(Kind::Heading(2), "Second", Some(Place::Page(2))),
         text_piece(Kind::Paragraph, "beta on the second page", Some(Place::Page(2))),
     ]
 }
 
 fn slides() -> Vec<Piece> {
     vec![
-        text_piece(Kind::Heading(1), "# Intro", Some(Place::Slide(1))),
+        text_piece(Kind::Heading(1), "Intro", Some(Place::Slide(1))),
         text_piece(Kind::Paragraph, "slide one opens", Some(Place::Slide(1))),
-        text_piece(Kind::Heading(1), "# End", Some(Place::Slide(3))),
+        text_piece(Kind::Heading(1), "End", Some(Place::Slide(3))),
         text_piece(Kind::Paragraph, "slide three closes omega", Some(Place::Slide(3))),
     ]
 }
@@ -46,15 +46,14 @@ fn tabled(name: &str, rows: RangeInclusive<u32>, heading: &str, text: &str) -> [
 }
 
 fn sheets() -> Vec<Piece> {
-    [tabled("Sales", 1..=3, "# Sales", "units sold alpha"), tabled("Costs", 1..=2, "# Costs", "rent costs beta")]
-        .concat()
+    [tabled("Sales", 1..=3, "Sales", "units sold alpha"), tabled("Costs", 1..=2, "Costs", "rent costs beta")].concat()
 }
 
 fn ledger() -> Vec<Piece> {
     [
-        tabled("Ledger", 1..=65, "# Early", "early entries gamma"),
-        tabled("Ledger", 66..=129, "# Middle", "middle entries delta"),
-        tabled("Ledger", 130..=193, "# Late", "late entries sigma"),
+        tabled("Ledger", 1..=65, "Early", "early entries gamma"),
+        tabled("Ledger", 66..=129, "Middle", "middle entries delta"),
+        tabled("Ledger", 130..=193, "Late", "late entries sigma"),
     ]
     .concat()
 }
@@ -112,7 +111,7 @@ fn a_block_place_is_stored_in_the_index_and_a_hit_names_it_under() -> Tested {
     let first = kit.search("first", 4_000)?;
     let first_hit = first.hits.first().ok_or("first hit")?;
     assert_eq!((first_hit.at.as_str(), first_hit.under.as_str()), ("kit/report.pdf:1-4", "p1 > Report"));
-    assert_eq!(first_hit.text, "# Report\n\nalpha on the first page\n");
+    assert_eq!(first_hit.text, "Report\n\nalpha on the first page\n");
     let second = kit.search("second", 4_000)?;
     let second_hit = second.hits.first().ok_or("second hit")?;
     assert_eq!((second_hit.at.as_str(), second_hit.under.as_str()), ("kit/report.pdf:5-7", "p2 > Report > Second"));
@@ -132,11 +131,11 @@ fn a_block_place_is_stored_in_the_index_and_a_hit_names_it_under() -> Tested {
 fn read_returns_a_place_by_lines_and_outline_lists_places() -> Tested {
     let (kit, _) = kit()?;
     let page = kit.read("kit/report.pdf#p2", 4_000)?;
-    assert_eq!((page.at.as_str(), page.text.as_str()), ("kit/report.pdf:5-7", "## Second\n\nbeta on the second page"));
+    assert_eq!((page.at.as_str(), page.text.as_str()), ("kit/report.pdf:5-7", "Second\n\nbeta on the second page"));
     let slide = kit.read("kit/deck.pptx#s3", 4_000)?;
-    assert_eq!((slide.at.as_str(), slide.text.as_str()), ("kit/deck.pptx:5-7", "# End\n\nslide three closes omega"));
+    assert_eq!((slide.at.as_str(), slide.text.as_str()), ("kit/deck.pptx:5-7", "End\n\nslide three closes omega"));
     let sheet = kit.read("kit/book.xlsx#sheet/Costs", 4_000)?;
-    assert_eq!((sheet.at.as_str(), sheet.text.as_str()), ("kit/book.xlsx:5-7", "# Costs\n\nrent costs beta"));
+    assert_eq!((sheet.at.as_str(), sheet.text.as_str()), ("kit/book.xlsx:5-7", "Costs\n\nrent costs beta"));
     let scanned = kit.read("kit/scan.pdf#p2", 4_000)?;
     assert_eq!((scanned.at.as_str(), scanned.text.as_str()), ("kit/scan.pdf:3-3", "second scanned page"));
     let outline = shown_lines(&kit, "kit/report.pdf", &View::Outline)?;
@@ -200,17 +199,17 @@ fn a_missing_place_is_refused_with_the_range_that_exists() -> Tested {
 fn a_sheet_address_reads_all_its_tables_or_those_whose_rows_overlap() -> Tested {
     let (kit, _) = kit()?;
     let whole = kit.read("kit/ledger.xlsx#sheet/Ledger", 4_000)?;
-    let all = "# Early\n\nearly entries gamma\n\n# Middle\n\nmiddle entries delta\n\n# Late\n\nlate entries sigma";
+    let all = "Early\n\nearly entries gamma\n\nMiddle\n\nmiddle entries delta\n\nLate\n\nlate entries sigma";
     assert_eq!((whole.at.as_str(), whole.text.as_str()), ("kit/ledger.xlsx:1-11", all));
     let middle = kit.read("kit/ledger.xlsx#sheet/Ledger/66-100", 4_000)?;
-    assert_eq!((middle.at.as_str(), middle.text.as_str()), ("kit/ledger.xlsx:5-7", "# Middle\n\nmiddle entries delta"));
+    assert_eq!((middle.at.as_str(), middle.text.as_str()), ("kit/ledger.xlsx:5-7", "Middle\n\nmiddle entries delta"));
     let two = kit.read("kit/ledger.xlsx#sheet/Ledger/65-66", 4_000)?;
     assert_eq!(
         (two.at.as_str(), two.text.as_str()),
-        ("kit/ledger.xlsx:1-7", "# Early\n\nearly entries gamma\n\n# Middle\n\nmiddle entries delta")
+        ("kit/ledger.xlsx:1-7", "Early\n\nearly entries gamma\n\nMiddle\n\nmiddle entries delta")
     );
     let one = kit.read("kit/ledger.xlsx#sheet/Ledger/193-900", 4_000)?;
-    assert_eq!((one.at.as_str(), one.text.as_str()), ("kit/ledger.xlsx:9-11", "# Late\n\nlate entries sigma"));
+    assert_eq!((one.at.as_str(), one.text.as_str()), ("kit/ledger.xlsx:9-11", "Late\n\nlate entries sigma"));
     Ok(())
 }
 

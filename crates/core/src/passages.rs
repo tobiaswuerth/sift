@@ -98,15 +98,18 @@ fn bounded(text: &str, starts: &[usize]) -> Vec<usize> {
         bounded.push(at);
         while end.saturating_sub(at) > MOST_BYTES {
             let reach = text.floor_char_boundary(at.saturating_add(MOST_BYTES));
-            let line = text
-                .get(at..reach)
-                .and_then(|piece| piece.rfind('\n'))
-                .map(|place| at.saturating_add(place).saturating_add(1));
-            at = line.unwrap_or(reach);
+            at = text.get(at..reach).map_or(reach, |piece| at.saturating_add(first_part(piece)));
             bounded.push(at);
         }
     }
     bounded
+}
+
+fn first_part(piece: &str) -> usize {
+    let line = piece.rfind('\n').map(|place| place.saturating_add(1));
+    let sentence = || words::sentences(piece).last().map(|sentence| sentence.offset).filter(|start| *start > 0);
+    let word = || words::starts(piece).last().copied().filter(|start| *start > 0);
+    line.or_else(sentence).or_else(word).unwrap_or(piece.len())
 }
 
 fn passage(converted: &Converted, reaching: &Reaching, bytes: Range<usize>) -> Passage {

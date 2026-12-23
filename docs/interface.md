@@ -44,9 +44,10 @@ One string, as agents already write searches [2602.05975]:
   A field's name stands in quotes where it holds a space, a parenthesis, a quote mark or an operator, as in `"date
   created" > 2024`. A comparison stays within one kind. A number written in digits compares exactly, at any length,
   and with an exponent as floating point, and meets only values that are numbers. A date compares part by part as
-  numbers, and a shorter one stands for all that begin so: `day = 2024-05` meets every day of that month. Other words
-  compare as text with text, and under `=` a `*` stands for any letters. A value in quotes, single or double, is taken
-  as written, `*` included, and compares as text with every value; inside, the quote mark is written twice.
+  numbers, and a shorter one stands for all that begin so: `day = 2024-05` meets every day of that month. A time
+  compares as it is written: its fraction of a second and its zone are left aside. Other words compare as text with
+  text, and under `=` a `*` stands for any letters. A value in quotes, single or double, is taken as written, `*`
+  included, and compares as text with every value; inside, the quote mark is written twice.
   `marked` keeps spans whose text a model read or described, and `not marked` excludes them.
 - Several phrasings may restate one need or ask different things; they are encoded as one batch and answered
   together.

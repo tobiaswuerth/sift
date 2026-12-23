@@ -286,8 +286,8 @@ fn two_dates_with_times_compare_by_their_times_and_a_date_alone_stands_for_the_s
 }
 
 #[test]
-fn a_time_with_a_zone_a_time_alone_and_a_time_without_its_day_are_text_and_meet_no_date() {
-    for text in ["2031-03-05t08:30:00z", "2031-03-05t08:30:00-05:00", "08:30:00", "2031-03-05t", "t08:30"] {
+fn a_time_alone_and_a_time_without_its_day_or_with_a_broken_zone_are_text_and_meet_no_date() {
+    for text in ["08:30:00", "2031-03-05t", "t08:30", "2031-03-05tz", "2031-03-05t08:30-", "2031-03-05t08:30.z"] {
         assert_eq!(value_kind(text), ValueKind::Text, "{text}");
         assert_eq!(value_order(text, "2031-03-05"), None, "{text}");
         assert_eq!(value_order("2031-03-05", text), None, "{text}");

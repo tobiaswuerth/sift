@@ -5,7 +5,7 @@ use crate::office::{Files, Tested, convert};
 
 const EXTENSIONS: &[Expected] = &[
     Expected { extension: "rtf", name: "rich-text", version: 6 },
-    Expected { extension: "ipynb", name: "notebook", version: 5 },
+    Expected { extension: "ipynb", name: "notebook", version: 6 },
     Expected { extension: "mhtml", name: "saved-page", version: 7 },
     Expected { extension: "mht", name: "saved-page", version: 7 },
     Expected { extension: "odt", name: "open-text", version: 5 },

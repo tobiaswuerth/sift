@@ -161,8 +161,8 @@ b9a38b39b535f10efc5f16031f8f6278 tests/suite/columns.rs::kind_of
 9bf99812cb62e57e2d1246381d1aa2bb tests/suite/columns.rs::palette
 a0f4b9f3d6b3ba71e48cf0d7e318032c tests/suite/columns.rs::property_drafts
 061ef8481e051caa7eddc91c77bfe78a tests/suite/columns.rs::tallied
-50016509570f7e8c3e5bcbe68961700c tests/suite/columns.rs::term_has
-b76f9ad474fa8dc6143a53605326fe05 tests/suite/columns.rs::term_rows
+53d27c484c828a429ffb41fe3ed115d1 tests/suite/columns.rs::term_has
+9cefc4487ef86c1e83f3db5198b40882 tests/suite/columns.rs::term_rows
 abbbcde89d892987829ea39c55761e5a tests/suite/columns.rs::unique_values_live_in_the_column_and_shared_values_stay_terms
 819cd43e032fa03f439ff818bdaad2e3 tests/suite/columns.rs::values_at_the_128_row_borders_are_found_from_columns
 97ede8c47c464f7e7d106eb29dda3943 tests/suite/crashing.rs::a_crash_at_any_step_of_a_merge_is_an_error

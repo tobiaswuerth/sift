@@ -1,12 +1,15 @@
 mod crossing;
 mod filter_parse;
 mod filter_passes;
+mod folding;
 mod formats;
 mod front_matter;
+mod front_matter_limits;
 mod hash;
 mod held;
 mod help;
 mod hostile;
+mod markdown;
 mod num;
 mod passages;
 mod place;

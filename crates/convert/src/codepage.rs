@@ -2,7 +2,7 @@ use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
 use encoding_rs::{Encoding, WINDOWS_1252};
-use sift_core::text::decoded as marked;
+use sift_core::text::{BYTE_ORDER_MARK, decoded as marked};
 
 pub(crate) const WESTERN: u32 = 1252;
 pub(crate) const UTF_8: u32 = 65001;
@@ -28,7 +28,6 @@ const CONTROLS: RangeInclusive<char> = '\u{80}'..='\u{9f}';
 const WINDOWS: &str = "windows-";
 const PRIMARY_LANGUAGE: u32 = 0x3FF;
 const HIGH_FROM: usize = 0x80;
-const BYTE_ORDER_MARK: char = '\u{feff}';
 const TURNED_MARK: &[u8] = &[0xFE, 0xFF];
 const NEVER_IN_TEXT: Range<u8> = 0..b'\t';
 const PAGE_RADIX: u32 = 10;

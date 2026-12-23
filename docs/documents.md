@@ -18,7 +18,7 @@ reading model, so scans, pictures and formulas are not read yet. Marks as in [RE
 | Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a contact its name, company and addresses | The message; an attachment by its name after the message's address |
 | Archives (`.zip`, `.tar`, `.gz`, `.tgz`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three; a `.tar.gz` counts as one archive, and a `.gz` of one file gives that file | The file's path inside the archive, after the archive's address |
 | Web pages, also saved with their pictures (`.mhtml`) | Headings, paragraphs, lists, tables and code; scripts, styles and hidden parts left out | Lines |
-| Notebooks (`.ipynb`) | Each cell in order: Markdown as written, code and what it printed as code, a table it showed as a table; of what one cell showed the first 256 KiB, then a line that says the output goes on | Lines |
+| Notebooks (`.ipynb`) | Each cell in order: Markdown as written, but for the marks of its headings, code and what it printed as code, a table it showed as a table; of what one cell showed the first 256 KiB, then a line that says the output goes on | Lines |
 | Notes, data and source code | Their text, line for line | Lines |
 | Tables | Markdown; HTML where cells are merged | |
 | Formulas | LaTeX | |
@@ -99,7 +99,8 @@ least a fifth of its letters are no writing: without a letter in the font's tabl
 characters or controls. Only letters inside the visible part of the page count. A page is first judged by a sample, 16
 runs of eight letters spread evenly over it, and every letter is asked only where one of the sample is in doubt or more
 than half of the letters lie outside the visible part: asked of every letter, the same questions made reading a plain
-page about a fifth slower, and the sample judged all 393 pages below alike.
+page about a fifth slower, and the sample judged all 393 pages below alike. It can miss a page only where the letters
+in doubt neither stand in one run nor repeat within eight letters.
 How much of a page its pictures cover says nothing: of 393 pages of eight public files, pictures lay over at least 80%
 of all 70 scanned pages and of 8 slides with ordinary text, while invisible letters named the 70 alone. Not found so
 far: a scan that carries a little visible text, a stamp or a page number, and nothing beneath.

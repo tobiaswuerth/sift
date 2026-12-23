@@ -211,7 +211,7 @@ fn the_fields_a_worker_names_are_held_to_the_limits_of_the_store() -> Tested {
     crowded.fields = (0..70).map(|number| field(&format!("f{number:02}"), "v")).collect();
     pack(&fake, &kit, vec![whole, crowded]);
     kit.sync()?;
-    assert_eq!(fields_of(&kit, "pack.aa")?, [field("kind", "archive"), field("kept", &"y".repeat(200))]);
+    assert_eq!(fields_of(&kit, "pack.aa")?, [field("kind", "\"archive\""), field("kept", &"y".repeat(200))]);
     let held = fields_of(&kit, "pack.aa#many")?;
     assert_eq!((held.len(), held.first(), held.last()), (64, Some(&field("f00", "v")), Some(&field("f63", "v"))));
     Ok(())

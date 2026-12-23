@@ -333,7 +333,7 @@ f525b02365cf11cd89432e99bfed64f1 tests/suite/nested.rs::raw
 9df8750cdf7e4c4de4d8b1f605876eb7 tests/suite/nested.rs::refused
 bcd530f9c8d27bb0643a96d6fa54da8f tests/suite/nested.rs::rig
 03b519d63bddd015c4f912c9656df4bf tests/suite/nested.rs::skipped
-fedcfb7618fa449184de9606e911b615 tests/suite/nested.rs::the_fields_a_worker_names_are_held_to_the_limits_of_the_store
+f4a97cbaa0d6a1628175a807259ff6fb tests/suite/nested.rs::the_fields_a_worker_names_are_held_to_the_limits_of_the_store
 279ef666b48d797cc5af6191a78e454d tests/suite/nested.rs::the_fields_of_the_file_and_of_each_inner_document_are_held
 da80890a2b302272af22b9e9df996526 tests/suite/nested.rs::two_inner_documents_under_one_name_read_the_first_and_fail_the_second
 e83b91b9a0e6dc2a345bbfba49aa915f tests/suite/nested_changes.rs::a_changed_file_that_loses_one_inner_document_changes_one_and_keeps_one
@@ -552,6 +552,9 @@ b6daed383a010d0f29c3e056437a18b7 tests/suite/switched.rs::switched
 800ea62f7057a079d70cc104f417d9c4 tests/suite/tail.rs::Followed::tokens
 9eb0a5979fdd91369b0910601403f7bc tests/suite/tail.rs::as_the_last_passage_is_encoded_no_segment_owes_a_fold_but_those_with_the_model
 18923f93a3122bdac24ff9a14de9280d tests/suite/tail.rs::holdings
+feb0e108b147eefca2078815b3170e44 tests/suite/unheld_fields.rs::a_field_a_converter_gives_that_is_not_held_is_reported_with_its_document
+b5798ff2ff4b82bc8f323000dffef90e tests/suite/unheld_fields.rs::a_notes_fields_that_are_not_held_are_counted_and_the_first_of_each_note_named
+c0e7d4059167a196c7f8a2fb570b2165 tests/suite/unheld_fields.rs::dropped
 8a7aa55a469f7b1c29ba54ab263e2070 tests/suite/unwinding.rs::Paced::model
 c0cc552bc3b47afa27721f9c4e6d472c tests/suite/unwinding.rs::Paced::submit
 800ea62f7057a079d70cc104f417d9c4 tests/suite/unwinding.rs::Paced::tokens

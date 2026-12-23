@@ -2,7 +2,7 @@ use sift_core::hash::ContentHash;
 use sift_core::markup::{markdown, plain, titled};
 use sift_core::num::{at, far};
 use sift_core::passages::{Passage, Policy, cut};
-use sift_core::text::{Block, Converted, Kind, decoded, headed, key, path, paths, told};
+use sift_core::text::{Block, Converted, Kind, decoded, headed, key, paths, told};
 use sift_core::words::terms;
 use sift_testkit::seeded::Seeded;
 
@@ -67,8 +67,7 @@ fn markdown_is_split_into_headings_code_items_tables_and_paragraphs() {
     let heading = |level, line, title| sift_core::text::Heading { level, line, title };
     let nested =
         [heading(1, 1, "a"), heading(2, 2, "b"), heading(3, 3, "c"), heading(2, 4, "d"), heading(1, 9, "late")];
-    assert_eq!(path(nested.into_iter(), 3), ["a", "b", "c"]);
-    assert_eq!(path(nested.into_iter(), 4), ["a", "d"]);
+    assert_eq!(paths(nested.into_iter(), &[3, 4]), [vec!["a", "b", "c"], vec!["a", "d"]]);
 }
 
 #[test]
@@ -205,7 +204,8 @@ fn the_paths_of_many_lines_in_any_order_agree_with_each_line_alone() {
         })
         .collect();
     let lines: Vec<u32> = (0..300).map(|_| u32::try_from(next(u64::from(line) + 10)).unwrap_or(0)).collect();
-    let alone: Vec<Vec<&str>> = lines.iter().map(|wanted| path(headings.iter().copied(), *wanted)).collect();
+    let alone = |wanted: &u32| paths(headings.iter().copied(), &[*wanted]).pop().unwrap_or_default();
+    let alone: Vec<Vec<&str>> = lines.iter().map(alone).collect();
     assert_eq!(paths(headings.iter().copied(), &lines), alone);
     assert_eq!(paths(headings.iter().copied(), &[]), Vec::<Vec<&str>>::new());
 }

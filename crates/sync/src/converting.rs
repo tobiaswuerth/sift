@@ -2,8 +2,8 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 use sift_convert::{ConvertFault, ConverterKind};
-use sift_core::fields::{FieldValue, keep};
-use sift_core::front_matter;
+use sift_core::fields::{FieldValue, HeldFields};
+use sift_core::front_matter::{self, FrontMatter};
 use sift_core::hash::ContentHash;
 use sift_core::text::{Converted, decoded};
 use sift_core::wire::Writer;
@@ -14,7 +14,7 @@ use sift_store::manifest::Conversion;
 
 use crate::addresses::Owner;
 use crate::convert::{Format, drafted_as, format, native_text, retried};
-use crate::run::{RECORD, Run, located, of_record, owner, skip};
+use crate::run::{RECORD, Run, located, note_fields, of_record, owner, skip};
 use crate::seal::gather;
 use crate::work::{Fetch, FetchKind, Ready, Work, held};
 
@@ -25,7 +25,7 @@ const INSIDE_UNREAD: &str = "is not a format sift reads inside another file: unp
 
 struct Laid {
     converted: Converted,
-    fields: Vec<FieldValue>,
+    fields: HeldFields,
 }
 
 pub(crate) enum Lodging {
@@ -74,17 +74,20 @@ pub(crate) fn convert_file(run: &Run, fetch: Fetch, content: ContentHash, file: 
 
 fn native(run: &Run, path: &str, format: Format, bytes: &[u8]) -> Result<Laid, ConvertFault> {
     let text = decoded(bytes).ok_or_else(|| ConvertFault::Refused(NOT_TEXT.to_owned()))?;
-    let fields = if matches!(format, Format::Markdown) { front_matter::read(&text) } else { Ok(Vec::new()) };
-    let fields = fields.unwrap_or_else(|fault| {
+    let front = if matches!(format, Format::Markdown) { front_matter::read(&text) } else { Ok(FrontMatter::default()) };
+    let front = front.unwrap_or_else(|fault| {
         skip(run, path.to_owned(), fault.to_string());
-        Vec::new()
+        FrontMatter::default()
     });
-    Ok(Laid { converted: native_text(format, &text), fields })
+    Ok(told(run, path, Laid { converted: native_text(format, &text), fields: front.fields }))
 }
 
 fn laid(run: &Run, address: &str, readout: Readout) -> Result<Laid, ConvertFault> {
     match readout.body {
-        Body::Blocks(blocks) => Ok(Laid { converted: sift_convert::converted(&blocks), fields: kept(&readout.fields) }),
+        Body::Blocks(blocks) => {
+            let fields = kept(&readout.fields);
+            Ok(told(run, address, Laid { converted: sift_convert::converted(&blocks), fields }))
+        }
         Body::Raw(bytes) => match format(&readout.name) {
             Some(Format::Records) | None => Err(ConvertFault::Refused(INSIDE_UNREAD.to_owned())),
             Some(read) => native(run, address, read, &bytes),
@@ -93,10 +96,15 @@ fn laid(run: &Run, address: &str, readout: Readout) -> Result<Laid, ConvertFault
     }
 }
 
-fn kept(given: &[FieldValue]) -> Vec<FieldValue> {
-    let mut fields = Vec::new();
-    for field in given {
-        keep(&mut fields, &field.name, &field.value);
+fn told(run: &Run, address: &str, laid: Laid) -> Laid {
+    note_fields(run, address, 1, laid.fields.dropped(), laid.fields.first_dropped());
+    laid
+}
+
+fn kept(given: &[FieldValue]) -> HeldFields {
+    let mut fields = HeldFields::default();
+    for field in given.iter().filter(|field| !field.value.trim().is_empty()) {
+        fields.hold(&field.name, &field.value);
     }
     fields
 }
@@ -111,7 +119,7 @@ fn settle(run: &Run, fetch: Fetch, content: ContentHash, laid: Result<Laid, Conv
         Err(fault) => return fail_conversion(run, &fetch, &content, fault.to_string()),
     };
     let derived = fetch.target.kind().map(conversion);
-    let draft = Some(drafted_as(content, laid.converted, &laid.fields, run.plan.policy, derived));
+    let draft = Some(drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
     gather(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
 }
 
@@ -134,7 +142,7 @@ fn unfold(
     };
     let fresh = kind.is_none_or(|kind| !kind.nests) || run.claim(&content, kind);
     let derived = kind.map(conversion);
-    let draft = fresh.then(|| drafted_as(content, laid.converted, &laid.fields, run.plan.policy, derived));
+    let draft = fresh.then(|| drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
     let within: Vec<Ready> = readouts.filter_map(|readout| inside(run, &fetch, readout)).collect();
     let mut ready = vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }];
     ready.extend(within);
@@ -159,8 +167,9 @@ fn inside(run: &Run, fetch: &Fetch, readout: Readout) -> Option<Ready> {
     };
     let kind = fetch.target.kind();
     let derived = kind.map(conversion);
-    let draft =
-        run.claim(&content, kind).then(|| drafted_as(content, laid.converted, &laid.fields, run.plan.policy, derived));
+    let draft = run
+        .claim(&content, kind)
+        .then(|| drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
     Some(Ready { entry: held(address, RECORD, content), draft })
 }
 

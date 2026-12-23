@@ -10,6 +10,7 @@ pub enum Kind {
     Table,
 }
 
+pub const BYTE_ORDER_MARK: char = '\u{feff}';
 const PARAGRAPH_TAG: u8 = 0;
 const CODE_TAG: u8 = 1;
 const ITEM_TAG: u8 = 2;
@@ -57,25 +58,26 @@ pub struct Block {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Converted {
     text: String,
-    starts: Vec<u32>,
-    blocks: Vec<Block>,
+    starts: Box<[u32]>,
+    blocks: Box<[Block]>,
+    signed: bool,
 }
 
 impl Converted {
     #[must_use]
     pub fn laid(text: &str) -> Self {
-        let lines = text.trim_start_matches('\u{feff}').split('\n').map(|line| line.trim_end_matches('\r'));
+        let lines = text.trim_start_matches(BYTE_ORDER_MARK).split('\n').map(|line| line.trim_end_matches('\r'));
         let joined = lines.collect::<Vec<_>>().join("\n");
         let after =
             joined.bytes().enumerate().filter(|(_, byte)| *byte == b'\n').map(|(place, _)| place.saturating_add(1));
         let starts = std::iter::once(0).chain(after).filter(|start| *start < joined.len()).map(thin).collect();
-        Self { text: joined, starts, blocks: Vec::new() }
+        Self { text: joined, starts, blocks: Box::default(), signed: false }
     }
 
     #[must_use]
     pub fn blocked(mut self, mut blocks: Vec<Block>) -> Self {
         blocks.sort_by_key(|block| block.first_line);
-        self.blocks = blocks;
+        self.blocks = blocks.into_boxed_slice();
         self
     }
 
@@ -113,7 +115,11 @@ impl Converted {
 
     #[must_use]
     pub fn title(&self, block: &Block) -> &str {
-        let text = self.span(block.first_line, block.first_line).trim().trim_start_matches('#').trim();
+        let text = self.span(block.first_line, block.first_line).trim();
+        if !self.signed {
+            return text;
+        }
+        let text = text.trim_start_matches('#').trim();
         let closed = text.trim_end_matches('#');
         if closed.is_empty() || closed.ends_with([' ', '\t']) { closed.trim_end() } else { text }
     }
@@ -128,16 +134,16 @@ impl Converted {
     }
 }
 
+#[must_use]
+pub(crate) fn signed(converted: Converted) -> Converted {
+    Converted { signed: true, ..converted }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Heading<'a> {
     pub level: u8,
     pub line: u32,
     pub title: &'a str,
-}
-
-#[must_use]
-pub fn path<'a>(headings: impl Iterator<Item = Heading<'a>>, line: u32) -> Vec<&'a str> {
-    paths(headings, &[line]).pop().unwrap_or_default()
 }
 
 #[must_use]
@@ -194,11 +200,5 @@ fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> Option<String> {
 }
 
 fn present<T, E>(result: Result<T, E>) -> Option<T> {
-    match result {
-        Ok(value) => Some(value),
-        Err(error) => {
-            let _held = error;
-            None
-        }
-    }
+    result.ok()
 }

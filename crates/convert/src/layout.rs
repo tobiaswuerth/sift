@@ -1,12 +1,16 @@
 use sift_core::num::thin;
-use sift_core::text::{Block, Converted};
+use sift_core::text::{Block, Converted, Kind};
 use sift_proto::block::Piece;
 
 #[must_use]
 pub(crate) fn pieces(converted: &Converted) -> Vec<Piece> {
+    let text = |block: &Block| match block.kind {
+        Kind::Heading(_) => converted.title(block),
+        Kind::Paragraph | Kind::Code | Kind::Item | Kind::Table => converted.span(block.first_line, block.last_line),
+    };
     let block = |block: &Block| Piece {
         kind: block.kind,
-        text: converted.span(block.first_line, block.last_line).to_owned(),
+        text: text(block).to_owned(),
         place: block.place.clone(),
         marked: block.marked,
     };
