@@ -1,21 +1,124 @@
 # Status
 
-Where sift 4 stands on the branch v4 on 2026-12-23, by milestone. What is owed is the 38 open issues on GitHub; the
-owner's decisions are in [AGENTS.md](../AGENTS.md); a measurement marked [M n] is in [evidence.md](evidence.md). The
-code: 41,255 lines in seventeen crates, 2,769 in the test kit, 8,365 in the gate tool, and 3,099 tests.
+The branch v4 on 2026-12-23: 38 issues open, 127 closed; 41,255 lines in seventeen crates, 3,099 tests. Decisions:
+[AGENTS.md](../AGENTS.md). Numbers: [evidence.md](evidence.md).
 
-Marks: ✅ done · 🟡 partly · ❌ not begun. Open: the milestone's open issues (of them waiting for the owner / needing
-the GPU).
+✅ met · 🟡 partly · ❌ not met or not begun · 🔧 feature · 🐞 defect · 📏 measurement · 🧪 proof · 🚧 gate · 👤 waits for the
+owner · 🖥 needs the GPU
 
-| Milestone | Done when | Stands | Falls short | Open |
+## Milestones
+
+| | Milestone | Closed | Open | Done when | Today |
+|---|---|---|---|---|---|
+| 🟡 | 1 Tests and gate | 47 | 6 | The whole gate is green | The commit bar is green on every crate; mutation and attack are owed for what changed |
+| 🟡 | 2 Runtime | 25 | 11 | A sync encodes 344,000 tokens a second | 377,695 on a TensorRT engine; the model is loaded once and freed after five idle minutes; no package published |
+| ✅ | 3 Ranking | 4 | 1 | Fused nDCG@10 rises as screened | .7433 to .7679 at p95 91 ms; the package is not published |
+| 🟡 | 4 A build that finishes | 10 | 1 | Ten million abstracts: under 64 segments, under 4 GB | 51 segments; 5.35 GiB |
+| 🟡 | 5 A search that scales | 7 | 4 | The search targets of [storage.md](storage.md) | Median 244 ms on 12.4 million passages; long questions over a second |
+| 🟡 | 6 Documents | 15 | 10 | Office files cited by page; scans at a measured rate | Word, Excel, PowerPoint, PDF text, mail, archives, notes; no pictures and no reading model |
+| ❌ | 7 Reference knowledge base |  |  | 135 million passages built and measured | Not run: waits for the owner's go |
+| 🟡 | 8 Hardening | 19 | 4 | Every function mutated and attacked | Store heals, tokens scoped, the door speaks TLS 1.3; the remote worker's link is plain TCP |
+
+## Bars
+
+| | Bar | Target | Measured | Issue |
 |---|---|---|---|---|
-| 🟡 Server and interface | A second caller finds the model loaded; a survey of 40 hits fits 4,000 characters; the GPU's memory is free five minutes after the last call | The engine started by the first call, the command line, the HTTP and MCP doors and remote collections. With a real model (#192, #358): words answer in 9-63 ms while it loads, and five minutes after the last call the worker and its GPU memory are gone [M 6] | `OR` is read as nothing; quoted text is checked in at most 20,000 passages a segment (O3) | Under 2 Runtime |
-| 🟡 1 Tests and gate | The gate is green | Every crate and the gate tool are in the ratchet: shape, lint, one test program, every line. Proven by mutation and attacked: core, proto, sched, store, index, sync, search, engine, serve, cli and the gate tool. Runs of the gate take turns through a lock that every worktree shares; an allowlist entry carries the hash of its code and lapses when it changes; a file outside the layout cannot land (#386, #387, #400, #411) | Changed functions owe proof again (#197); start, convert, model, encode and infer were never mutated or attacked (#195); the bar does not hold proof (#180); 67 dependencies are exempted from audit (#407); the reviews of the lock, the hashes and the notices left findings (#465, #466); a coverage run can lose the measurements of a test process (#403) | 6 (1 / 0) |
-| 🟡 2 Runtime | A sync on real text reaches 344,000 tokens/s; every vector within cosine .9999 of the package's reference outputs; the model's tokens/s on a CPU on record | ONNX Runtime sessions on a TensorRT engine, NVIDIA's RTX provider or the CPU, with the packer (#186–#189, #274). voyage-4-nano: 377,695 tokens/s on the engine route, 284,454 on the RTX provider, 1,119 on the CPU (#191, #192). A sync feeds the model at 96% of the worker alone, the largest search meanwhile takes 58.9 ms (#193, #194) [M 7]. One settings file, `sift.toml`, read strictly and changed by the commands with a person's comments kept; `sift config` lists every setting (#395). A fault of the model's runtime costs a sync one batch: the worker is started anew and the batch fed again, three times at most (#435). A package the project provides is fetched by its name over HTTPS, checked against its hashes and resumable (#275) | No package is published yet (#273, #276); the review of the fetch left findings (#464); a model worker can hang when it ends (#404) | 11 (4 / 5) |
-| ✅ 3 Ranking | Fused nDCG@10 on the 12 sets rises as the screen measured, inside the time it measured | Horizon multilingual-reranker-base at 1,279 pairs/s: fused nDCG@10 rises from .7433 to .7679 at p95 91 ms (#198–#200) [M 13] | The package is not yet published and fetched by name (#281) | 1 (1 / 1) |
-| 🟡 4 A build that finishes | The numbers of the first table of [storage.md](storage.md) 2; a sync of 10 million public abstracts ends with under 64 segments and under 4 GB of memory besides the cache | Merges during a sync; a publish or a merge killed at any write leaves the last state whole. 10 million public abstracts (#203) [M 7]: 12,418,123 passages in 7,582 s, 14 segments, door ready in 65 ms, first search in 196 ms; never more than 64 live segments without a model (#345). With the model (2026-12-23, a run cut at a fifth of its encoding): at most 51 live segments while the words are indexed and 13 while the model encodes (#436); `status` on the finished store takes 159 ms. A fold of the catalog streams: 85 MiB for 5 million entries where it took 2,694 MiB (#357) | The first sync peaks at 5.35 GiB (median 4.53) where 4 GB besides the 512 MiB cache is the bar (#347) | 1 |
-| 🟡 5 A search that scales | The numbers of the second table of [storage.md](storage.md) 2 | Words gathered by range, text in Zstandard frames, fields in typed columns (#208–#211). Vectors: complete segments from 8,192 rows are stored by cluster (#206), a search reads the nearest clusters of all segments within one budget (#207) in blocks of 4 KiB, and a collection may keep fewer dimensions (#213). With the engine's own code on 3 million real vectors: recall@200 .952 at the experiment's share of entries, 36 MiB read a phrasing ([evidence.md](evidence.md) 16). On a store of 12.4 million passages a search answers at a median of 244 ms, p95 1,347 ms [M 7]. The cells of a segment are clustered on the pool's idle threads: 11 times as fast with 32 threads on one file (#452) | Questions of 16 to 32 words take over a second (#473); the last fold of a first sync is not timed with the new code (#452); fused nDCG through the engine on the 12.6 million vectors (#205); a store of 135 million passages built this way [M 9] | 4 (0 / 1) |
-| 🟡 6 Documents | A folder of mixed office files is found and cited by page; scans at a measured number of pages a second | Readers of sift's own in the convert worker, under a deadline and a memory cap (#214–#218, #356): Word, PowerPoint and Excel as the applications show them (2,282 of 2,286 number formats as Excel), files over 64 MiB by path (#364), sheet rows in addresses (#363), web pages, text and code, rich text, OpenDocument files, notebooks and saved web pages (#438). Zip, tar and gzip archives and mail give a document for each file inside and each attachment (#220, #398); a family of files can be switched off in the settings. PDF text through PDFium, cited by page and by the headings of the file's outline: 393 public pages in 1.8 s (#219) | No pictures and no reading model. Outlook files are not checked against Outlook's own (#409); PDF's library is not shipped (#408); the rest by family in #398; the review of the new readers left findings on hostile files (#467); the screen for the reading model has read 4 of 18 models (#221) | 10 (3 / 5) |
-| ❌ The reference knowledge base | R3 and R4 hold as measured numbers at 135 million passages; `status` names every file left out and why |  | Not run: it reads 190 GB and writes about 270 GB, and starts after the vector clusters of milestone 5 (the owner, 2026-12-22) | No issue yet |
-| 🟡 8 Hardening | Mutation and attack on record for every function | A swapped store file is refused and a damaged one heals within two syncs; every cache and queue is bounded (#225–#239). Named tokens reach only their collections and tell a network caller nothing about the machine (#237, #359, #381). The HTTP door on a network speaks TLS 1.3 with the operator's certificate, and a sift that calls it checks that certificate (#236) | The link to a remote worker is plain TCP (#280); `status` does not warn before the door's certificate ends (#450); the outgoing connection is written three times (#454); a rename that Windows denies for a moment fails a write (#462); a door file answered by a foreign program fails the call (#463) | 4 |
-| ❌ Optional parts | Each by its test, O1 first |  |  | No issue yet |
+| ✅ | Tokens a second in a sync | 344,000 | 377,695 on the engine route, 284,454 on the RTX provider, 1,119 on the CPU |  |
+| ✅ | The model beside a sync | 96% of the worker alone | 96.0%; the largest search meanwhile 58.9 ms |  |
+| ✅ | GPU memory after the last call | free within five minutes | free; words answer in 9 to 63 ms while the model loads |  |
+| ✅ | Ranking, fused nDCG@10 on 12 sets | rises as screened | .7433 to .7679, 1,279 pairs a second |  |
+| ✅ | Live segments, first sync of ten million abstracts | under 64 | 51 while words are indexed, 13 while the model encodes |  |
+| ❌ | Engine memory in that sync | 4 GB besides the 512 MiB cache | 5.35 GiB at the peak, 4.53 at the median | [#347](../../../issues/347) |
+| ✅ | Door and status on 12.4 million passages |  | 205 ms to the door, 159 ms for status |  |
+| 🟡 | A search on 12.4 million passages | the vectors within 15 ms | median 244 ms, p95 1,347 ms; up to 8 words 200 ms, 16 to 32 words 1,160 ms | [#473](../../../issues/473) |
+| 🟡 | Vectors by cluster, recall@200 | .953 | .952 on 3 million vectors; 12.6 million through the engine owed | [#205](../../../issues/205) |
+| 🟡 | The last fold of a first sync | a small share of the sync | 7 minutes on one core before; 11 times as fast with 32 threads on one file, whole sync not timed | [#452](../../../issues/452) |
+| ❌ | Pages a second of the reading model | about 10 | not measured: 4 of 18 models read for accuracy | [#221](../../../issues/221) |
+| ❌ | Proof | every function mutated and attacked | ten crates and the gate tool proven once; changed functions owe it again | [#197](../../../issues/197) [#195](../../../issues/195) |
+
+## Open issues
+
+### 1 Tests and gate
+
+| Issue | | What | Where it stands |
+|---|---|---|---|
+| [#180](../../../issues/180) | 🚧 | gate: proof is owed at the bar, and faults carry their package | an older draft exists, being assessed |
+| [#403](../../../issues/403) | 🚧 | A coverage run that stalled or lost measurements says so | draft of the coverage part exists, unreviewed |
+| [#407](../../../issues/407) | 🚧 | Every dependency is read or exempted for a stated reason, and exemptions only fall | 67 dependencies exempted |
+| [#443](../../../issues/443) | 👤 | The package step runs whole on each platform, and the notices cover the runtime once it is shipped | needs the PDF library's licence folder |
+| [#465](../../../issues/465) | 🚧 | The gate's turns, advisories and bans: what their review found | 20 findings; 2 fixed |
+| [#466](../../../issues/466) | 🚧 | Allowlist hashes, layout and notices: what their review found | 17 findings |
+
+### 2 Runtime
+
+| Issue | | What | Where it stands |
+|---|---|---|---|
+| [#195](../../../issues/195) | 🧪 | Proof and attack: model, infer and encode | five crates never mutated or attacked |
+| [#197](../../../issues/197) | 🚧 | The whole gate passes | owed by every function changed since its proof |
+| [#273](../../../issues/273) | 📏👤 | Decided: sift provides its models as packages on Hugging Face; each model's licence is read before it is published | organisation name |
+| [#276](../../../issues/276) | 📏👤🖥 | The embedding package is published and fetched by its name | after the reading model's benchmark |
+| [#277](../../../issues/277) | 📏👤🖥 | Experiment: the last step runs on the user's machine: what the project prepares for it, and how full speed is built there |  |
+| [#278](../../../issues/278) | 🔧🖥 | The first load on a GPU says what it does, and what was prepared for it comes with the package |  |
+| [#279](../../../issues/279) | 📏👤🖥 | Experiment and decision: the GPU libraries reach a user's machine without a build |  |
+| [#280](../../../issues/280) | 🔧🖥 | A remote worker runs every model: it fetches its own package and serves each route | link is plain TCP |
+| [#404](../../../issues/404) | 🐞 | A model worker ends when its engine is gone | 100 runs left no worker behind; second loop owed |
+| [#464](../../../issues/464) | 🐞 | The package fetch: what its review found | 8 of 18 findings fixed |
+| [#470](../../../issues/470) |  | A sync through the real programs survives a model worker ended in its middle | not run with a real model |
+
+### 3 Ranking
+
+| Issue | | What | Where it stands |
+|---|---|---|---|
+| [#281](../../../issues/281) | 📏👤🖥 | The ranking package is published and fetched by its name | after the reading model's benchmark |
+
+### 4 A build that finishes
+
+| Issue | | What | Where it stands |
+|---|---|---|---|
+| [#347](../../../issues/347) |  | Measured: peak build memory passes 4 GB besides the cache | 5.35 GiB peak, the bar is 4.5 |
+
+### 5 A search that scales
+
+| Issue | | What | Where it stands |
+|---|---|---|---|
+| [#205](../../../issues/205) | 📏🖥 | Experiment: clusters per segment on ten million real vectors | fused nDCG on 12.6M vectors through the engine owed |
+| [#212](../../../issues/212) | 📏 | Measured: bytes read per search, by section |  |
+| [#452](../../../issues/452) | 📏 | A first sync ends without a tail of folding its vector files | cells clustered on idle threads; whole sync not timed |
+| [#473](../../../issues/473) | 🐞 | A question of 16 to 32 words takes over a second on 12 million passages | median 1,160 ms for 16 to 32 words |
+
+### 6 Documents
+
+| Issue | | What | Where it stands |
+|---|---|---|---|
+| [#221](../../../issues/221) | 📏🖥 | Experiment: the screen for the reading model | 4 of 18 models read; no speed yet |
+| [#222](../../../issues/222) | 🔧🖥 | The reading model in the model worker | all three model families run through ONNX Runtime on the CPU |
+| [#224](../../../issues/224) | 📏🖥 | Scans end to end |  |
+| [#282](../../../issues/282) | 🔧🖥 | Pictures, charts and tables on pages that hold text are read by the model |  |
+| [#283](../../../issues/283) | 🔧👤🖥 | The reading model is set by name, published as a package, and runs on a remote worker |  |
+| [#439](../../../issues/439) | 🔧👤 | Pictures are decoded and handed to the reading model |  |
+| [#440](../../../issues/440) | 🔧 | OpenDocument, rich text and notebooks: what the first readers leave out |  |
+| [#441](../../../issues/441) | 🔧 | PDF: paragraphs, the cause of a page that cannot be read, one binding for the process, a long test |  |
+| [#442](../../../issues/442) | 🔧👤 | Mail: double-byte code pages, the fields of an appointment, mail-parser's checked reading | needs a decoder crate |
+| [#467](../../../issues/467) | 🐞 | The document readers: what is left after the review fixes | 1 not fixed, 9 in part, 12 new |
+
+### 8 Hardening
+
+| Issue | | What | Where it stands |
+|---|---|---|---|
+| [#450](../../../issues/450) | 🔧 | status tells when the door's certificate ends, a week ahead |  |
+| [#454](../../../issues/454) | 🔧 | One crate holds the outgoing connection: reach, TLS join and HTTP exchange | the connection is written three times |
+| [#462](../../../issues/462) | 🐞 | A rename that Windows denies for a moment fails the write | seen once |
+| [#463](../../../issues/463) | 🐞 | A door file answered by a program that is no sift door is taken for no door | seen once |
+
+### Without a milestone
+
+| Issue | | What | Where it stands |
+|---|---|---|---|
+| [#388](../../../issues/388) |  | A release-time check that throughput still meets its stated bars | decided: not built for now |
+
+## Not in an issue
+
+| | What |
+|---|---|
+| 🟡 | A search reads OR as nothing; quoted text is checked in at most 20,000 passages a segment |
+| ❌ | Optional parts: each by its test, none begun |
