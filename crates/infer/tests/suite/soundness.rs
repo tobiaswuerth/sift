@@ -87,6 +87,19 @@ fn a_graph_whose_vectors_are_not_of_length_one_is_refused() -> Tested {
 }
 
 #[test]
+fn one_vector_of_another_length_in_the_reference_refuses_a_graph_that_answers_the_others_well() -> Tested {
+    for (rows, unsound) in [(vec![vec![1], vec![2]], false), (vec![vec![1], vec![1, 2]], true)] {
+        let recipe = recipe("embedding", graph::WIDTH, "stretched", 0.99);
+        let fixture = placed(&graph::stretched()?, &recipe, &embedding_reference(&rows)?)?;
+        let opened = runtime()?.session(&fixture.package, Choice::Cpu).map(|session| session.course());
+        let said = "no route could run the package: cpu: the graph answered a vector that is not of length one";
+        let wanted = if unsound { Err(said.to_owned()) } else { Ok(Course::Cpu) };
+        assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), wanted, "{rows:?}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_ranking_package_whose_reference_scores_differ_is_refused_with_the_gap_found() -> Tested {
     let near = scored_off(0.05)?;
     assert_eq!(runtime()?.session(&near.package, Choice::Cpu).map(|session| session.course()).ok(), Some(Course::Cpu));

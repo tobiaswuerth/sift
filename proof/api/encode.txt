@@ -1,4 +1,4 @@
-crate use crate :: checked :: { Encoding , encoding , scores , vectors }
+crate use crate :: checked :: { Encoding , encoding , scores , unwhole , vectors }
 crate use crate :: fault :: WorkerFault
 crate use crate :: link :: { CROWDED , MOST_PENDING , WorkerPatience }
 crate use crate :: role :: { Encoder , Ranker , Running , Submitted , Urgency }
@@ -6,8 +6,10 @@ crate use crate :: underway :: { MOST_BATCHES , MOST_SENT }
 crate::checked::Encoding struct
 crate::checked::Encoding::arrived fn arrived (& self , patience : Duration) -> bool
 crate::checked::Encoding::finish fn finish (self) -> Result < Vec < Vec < f32 > > , WorkerFault >
+crate::checked::Encoding::judged fn judged (self) -> Result < Vec < Option < Vec < f32 > > > , WorkerFault >
 crate::checked::encoding fn encoding (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Encoding , WorkerFault >
 crate::checked::scores fn scores (ranker : & dyn Ranker , pairs : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < f32 > , WorkerFault >
+crate::checked::unwhole fn unwhole () -> WorkerFault
 crate::checked::vectors fn vectors (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Late (Duration), Refused (String)}
 crate::link::CROWDED const & str

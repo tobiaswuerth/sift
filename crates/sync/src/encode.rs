@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::num::{at, wide};
 use sift_core::time::Moment;
-use sift_encode::{Encoder, Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding};
+use sift_encode::{Encoder, Encoding, MOST_BATCHES, Urgency, WorkerFault, encoding, unwhole};
 use sift_index::snapshot::Snapshot;
 use sift_index::vectors::{Vectors, bits, code};
 use sift_proto::message::Timing;
@@ -13,6 +13,7 @@ use sift_sched::chain::{By, Chain, Emit, Lease, Spec, Unit};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
+use crate::control::{accompanied, vouched};
 use crate::pass::{Pass, Stopped, Stored, count_restart, finished};
 use crate::promise::Lent;
 use crate::work::{Chunk, Work};
@@ -281,12 +282,13 @@ impl Flights<'_> {
         let started = self.run.collection.clock().now();
         let units = batch.lease.units();
         let area = wide(units.len()).saturating_mul(units.iter().map(|unit| unit.weight).max().unwrap_or(1));
-        let mut rows = Vec::new();
-        for unit in units {
-            let Work::Chunk(chunk) = &unit.item else { continue };
-            rows.push(chunk.ids.clone());
-        }
-        match encoding(self.encoder.as_ref(), rows, Urgency::Bulk) {
+        let encoder = self.encoder.as_ref();
+        let rows = units
+            .iter()
+            .filter_map(|unit| if let Work::Chunk(chunk) = &unit.item { Some(chunk.ids.clone()) } else { None });
+        let rows: Vec<Vec<u32>> = rows.collect();
+        let rows = if batch.tries > 0 { accompanied(encoder, &rows) } else { Ok(rows) };
+        match rows.and_then(|rows| encoding(encoder, rows, Urgency::Bulk)) {
             Ok(pending) => Ok(InFlight { batch, sent_to: Arc::clone(&self.encoder), pending, area, started }),
             Err(fault) => Err(Unsent { batch, fault, gone: self.encoder.broken().is_some() }),
         }
@@ -294,14 +296,30 @@ impl Flights<'_> {
 
     fn settle(&mut self, one: InFlight) {
         let InFlight { batch, sent_to, pending, area, started } = one;
-        let vectors = match pending.finish() {
-            Ok(vectors) => vectors,
+        let rows = match pending.judged() {
+            Ok(rows) => rows,
             Err(fault) => return self.retry(Unsent { batch, fault, gone: sent_to.broken().is_some() }),
         };
-        deposit(self.run, batch.lease.units(), &vectors);
+        let rows = if batch.tries > 0 {
+            vouched(sent_to.as_ref(), &rows)
+        } else {
+            Some(rows).filter(|rows| rows.iter().any(Option::is_some))
+        };
+        let Some(rows) = rows else { return self.doubt(batch) };
+        if let Err(why) = deposit(self.run, batch.lease.units(), &rows) {
+            return self.run.fail(why);
+        }
         batch.lease.finish(Vec::new());
         let now = self.run.collection.clock().now();
         self.pace = Pace { budget: Budget::tuned(area, now.since(started.max(self.pace.freed))), freed: now };
+    }
+
+    fn doubt(&mut self, batch: Batch) {
+        if batch.tries > 0 {
+            self.run.fail(Stopped::Model(unwhole()));
+        } else {
+            self.again.push_back(Batch { tries: 1, ..batch });
+        }
     }
 
     fn retry(&mut self, unsent: Unsent) {
@@ -329,11 +347,28 @@ fn within_cap(timing: &Timing, rows: usize, tokens: u64) -> bool {
     timing.estimate(rows, tokens).is_some_and(|spent| spent <= BATCH_CAP)
 }
 
-fn deposit(run: &Pass, units: &[Unit<Work>], vectors: &[Vec<f32>]) {
-    let mut done = locked(&run.done);
-    for (unit, vector) in units.iter().zip(vectors) {
+fn deposit(run: &Pass, units: &[Unit<Work>], rows: &[Option<Vec<f32>>]) -> Result<(), Stopped> {
+    for (unit, row) in units.iter().zip(rows) {
         let Work::Chunk(chunk) = &unit.item else { continue };
-        let kept = vector.get(..at(run.width(chunk.encoder.as_ref()))).unwrap_or(vector);
-        done.entry(chunk.segment.id).or_default().insert(chunk.first, stored(kept));
+        let width = at(run.width(chunk.encoder.as_ref()));
+        let kept = row.as_deref().map(|vector| stored(vector.get(..width).unwrap_or(vector)));
+        let kept = match kept.filter(|kept| kept.codes.iter().any(|code| *code != 0)) {
+            Some(kept) => kept,
+            None => leave_out(run, chunk).map(|()| stored(&vec![0.0; width]))?,
+        };
+        locked(&run.done).entry(chunk.segment.id).or_default().insert(chunk.first, kept);
     }
+    Ok(())
+}
+
+fn leave_out(run: &Pass, chunk: &Chunk) -> Result<(), Stopped> {
+    let holder = holder(run, chunk).map_err(Stopped::Store)?;
+    if locked(&run.numberless).admitted(holder) { Ok(()) } else { Err(Stopped::Numberless) }
+}
+
+fn holder(run: &Pass, chunk: &Chunk) -> Result<Option<String>, Failure> {
+    let io = run.collection.bulk();
+    let Some(span) = chunk.segment.rows.span(io, chunk.first)? else { return Ok(None) };
+    let Some(content) = chunk.segment.texts.content(io, span.content)? else { return Ok(None) };
+    Ok(run.collection.snapshot().catalog().holders(io, &content.hash, 1)?.pop())
 }
