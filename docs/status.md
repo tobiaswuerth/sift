@@ -30,7 +30,7 @@ owner · 🖥 needs the GPU
 | ✅ | Live segments, first sync of ten million abstracts | under 64 | 51 while words are indexed, 13 while the model encodes |  |
 | ❌ | Engine memory in that sync | 4 GB besides the 512 MiB cache | 5.35 GiB at the peak, 4.53 at the median | [#347](../../../issues/347) |
 | ✅ | Door and status on 12.4 million passages |  | 205 ms to the door, 159 ms for status |  |
-| 🟡 | A search on 12.4 million passages | the vectors within 15 ms | median 244 ms, p95 1,347 ms; up to 8 words 200 ms, 16 to 32 words 1,160 ms | [#473](../../../issues/473) |
+| 🟡 | A search on 12.4 million passages | 16 to 32 words under 400 ms at p95; the vectors within 15 ms | median 211 ms, p95 288 ms; 16 to 32 words 248 and 325 ms (1,165 and 1,691 before the lists were read in stretches); the vector step 127 ms | [#473](../../../issues/473) |
 | 🟡 | Vectors by cluster, recall@200 | .953 | .952 on 3 million vectors; 12.6 million through the engine owed | [#205](../../../issues/205) |
 | 🟡 | The last fold of a first sync | a small share of the sync | 7 minutes on one core before; 11 times as fast with 32 threads on one file, whole sync not timed | [#452](../../../issues/452) |
 | ❌ | Pages a second of the reading model | about 10 | not measured: 4 of 18 models read for accuracy | [#221](../../../issues/221) |

@@ -282,4 +282,19 @@ By the owner unless marked otherwise.
   named as unaudited, for aws-lc-rs, aws-lc-sys, ring and getrandom 0.2 (ring's tree is not built), schannel,
   security-framework and core-foundation; audits by the reviewer of the small crates. The owner's word was "a" to the
   reviewer's recommendation.
+- 2026-12-23: the packages live under the owner's own account on Hugging Face, one repository for each model; the
+  reviewer uploads them as private and they become public on the owner's word (#273). No engine prepared for a GPU
+  is published beside a package (#277). A new model for fetching by name comes with a new release, whose table
+  names the repository's commit; an older release keeps fetching its own commit.
+- 2026-12-23: a decoder crate for the double-byte character sets of mail is allowed, with the licence
+  BSD-3-Clause for that crate alone, once the reviewer has verified it (#442). No crate for the trusted roots for
+  now: what the documentation says of the environment's certificate files holds (#464). The crate untrusted may
+  appear in two versions, as `deny.toml` records. The agent tool's local settings file is ignored by git (#466).
+  The archive of the PDF library is fetched anew and unpacked whole with its licence folder (#443).
+- 2026-12-23: a passage whose vector is no number is left out of meaning and reported, words still find it, and
+  a sync stops only when many are (#475). Weights that are no numbers refuse a model at packing (#475).
+- 2026-12-23: three lanes on Opus write and land the issues of one area each, beside a lead session that briefs,
+  decides and measures; the lanes run no mutation and no attack, which become one pass when the code has settled
+  (#195), and several issues may land as one pull request with one run of the bar.
+- 2026-12-23, by the reviewer: a value under a merged cell is left out in OpenDocument as in Excel (#467).
 - Not checked at the moment: macOS; will be added later to GitHub CI.
