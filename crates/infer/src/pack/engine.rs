@@ -10,8 +10,9 @@ use sift_start::{Consulted, Consulting, StartFault, consult};
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::pack::PackFault;
 use crate::pack::graph::{PACK_GRAPH_NAME, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
+use crate::pack::place::PackingPlace;
+use crate::pack::{BuilderFault, PackFault};
 use crate::profile::{Compiler, Dimensions, Profile, profile};
 
 pub(crate) const ENGINES_FOLDER: &str = "engines";
@@ -19,6 +20,9 @@ const BUILDING_FOLDER: &str = ".building";
 const MARKER_FILE: &str = ".marker";
 const ENGINE_FILE: &str = "engine.plan";
 const ENGINE_CONTEXT_FILE: &str = "context.onnx";
+const CONTEXT_DRAFT: &str = "context.new";
+const MOST_QUOTED_LINES: usize = 5;
+const MOST_QUOTED_LETTERS: usize = 1 << 10;
 const MOST_REPORTED: usize = 16 << 20;
 const BUILDER_LEVEL: &str = "3";
 const BANNER: &str = "[TensorRT v";
@@ -44,6 +48,7 @@ struct Building<'a> {
     deadline: Deadline,
     package: &'a Package,
     builder: &'a Path,
+    engines: &'a Path,
     temporary: &'a Path,
 }
 
@@ -61,22 +66,12 @@ pub(crate) fn build(
     builder: &Path,
 ) -> Result<BuiltEngine, PackFault> {
     let package = Package::open(files, package_folder, Trust::Contents, deadline)?;
-    let temporary = package_folder.join(ENGINES_FOLDER).join(BUILDING_FOLDER);
-    files.erase(&temporary)?;
-    files.write(&temporary.join(MARKER_FILE), &[])?;
-    let building = Building { files, clock, deadline, package: &package, builder, temporary: &temporary };
-    let outcome = attempt(&building);
-    let erased = files.erase(&temporary);
-    match outcome {
-        Ok(built) => {
-            erased?;
-            Ok(built)
-        }
-        Err(fault) => {
-            erased?;
-            Err(fault)
-        }
-    }
+    let engines = package_folder.join(ENGINES_FOLDER);
+    let place = PackingPlace::begin(files, &engines.join(BUILDING_FOLDER))?;
+    place.run(|temporary| {
+        files.write(&temporary.join(MARKER_FILE), &[])?;
+        attempt(&Building { files, clock, deadline, package: &package, builder, engines: &engines, temporary })
+    })
 }
 
 fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
@@ -88,20 +83,19 @@ fn attempt(building: &Building<'_>) -> Result<BuiltEngine, PackFault> {
     let output = run_builder(building, &arguments)?;
     let report = reported(&output, &program)?;
     require_engine(building.files, &temporary_engine)?;
-    let engines = building.temporary.parent().unwrap_or(building.temporary);
-    let folder = engines.join(folder_name(&report.device, &report.version));
-    building.files.erase(&folder)?;
-    let engine = folder.join(ENGINE_FILE);
+    let drafted = building.temporary.join(CONTEXT_DRAFT);
+    building.files.write(&drafted, &context_bytes(package, &report)?)?;
+    let folder = building.engines.join(folder_name(&report.device, &report.version));
+    let (engine, context) = (folder.join(ENGINE_FILE), folder.join(ENGINE_CONTEXT_FILE));
     building.files.rename(&temporary_engine, &engine)?;
-    let context = folder.join(ENGINE_CONTEXT_FILE);
-    building.files.write(&context, &context_bytes(package, &report)?)?;
+    building.files.rename(&drafted, &context)?;
     Ok(BuiltEngine { folder, engine, context, device: report.device, version: report.version })
 }
 
 fn require_engine(files: &dyn Files, engine: &Path) -> Result<(), PackFault> {
     match files.length(engine) {
         Ok(length) if length > 0 => Ok(()),
-        Ok(_) | Err(Failure::Missing(_)) => Err(PackFault::MissingEngine(engine.to_owned())),
+        Ok(_) | Err(Failure::Missing(_)) => Err(BuilderFault::Missing(engine.to_owned()).into()),
         Err(other) => Err(PackFault::Unreadable(other)),
     }
 }
@@ -127,10 +121,20 @@ fn run_builder(building: &Building<'_>, arguments: &[OsString]) -> Result<String
     let consulting = Consulting { clock: building.clock, deadline: building.deadline, most: MOST_REPORTED };
     match consult(building.builder, arguments, &consulting) {
         Ok(Consulted { code: Some(0), output }) => Ok(String::from_utf8_lossy(&output).into_owned()),
-        Ok(Consulted { code, .. }) => Err(PackFault::BuilderFailed { program, code }),
-        Err(StartFault::Late) => Err(PackFault::BuilderLate(program)),
-        Err(fault) => Err(PackFault::BuilderUnstarted { program, cause: fault.to_string() }),
+        Ok(Consulted { code, output }) => {
+            let said = last_words(&String::from_utf8_lossy(&output));
+            Err(BuilderFault::Failed { program, code, said }.into())
+        }
+        Err(StartFault::Late) => Err(BuilderFault::Late(program).into()),
+        Err(fault) => Err(BuilderFault::Unstarted { program, cause: fault.to_string() }.into()),
     }
+}
+
+fn last_words(output: &str) -> String {
+    let lines: Vec<&str> = output.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+    let quoted = lines.get(lines.len().saturating_sub(MOST_QUOTED_LINES)..).unwrap_or_default().join("; ");
+    let beyond = quoted.chars().count().saturating_sub(MOST_QUOTED_LETTERS);
+    quoted.chars().skip(beyond).collect()
 }
 
 fn reported(output: &str, program: &str) -> Result<DeviceReport, PackFault> {
@@ -168,7 +172,7 @@ fn version_text(value: u32) -> String {
 }
 
 fn missing(program: &str, what: &str) -> PackFault {
-    PackFault::BuilderReport { program: program.to_owned(), missing: what.to_owned() }
+    BuilderFault::Unreported { program: program.to_owned(), missing: what.to_owned() }.into()
 }
 
 fn folder_name(device: &str, version: &str) -> String {

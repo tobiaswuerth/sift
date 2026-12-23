@@ -40,3 +40,25 @@ fn a_turning_number_that_is_no_number_is_lacking() {
     let named = format!("{QWEN}, \"rope_theta\": \"10000\"");
     assert_eq!(refused(&named), Some(Unfit::Config(String::from("lacks `rope_theta`"))));
 }
+
+#[test]
+fn a_turning_base_below_one_is_refused() {
+    let near = "\"sliding_attention\": {\"rope_theta\": 20000";
+    let far = "\"full_attention\": {\"rope_theta\": 160000";
+    for (body, stated, name) in [
+        (QWEN, "\"rope_theta\": 1000000.0", "rope_theta"),
+        (MODERN, near, "rope_parameters.sliding_attention.rope_theta"),
+        (MODERN, far, "rope_parameters.full_attention.rope_theta"),
+    ] {
+        let given = |value: &str| {
+            let key = stated.rsplit_once(' ').map_or(stated, |(key, _)| key);
+            body.replace(stated, &format!("{key} {value}"))
+        };
+        for value in ["0", "-10000.0", "0.99"] {
+            let shown = value.parse::<f64>().unwrap_or(f64::NAN);
+            let what = format!("has a `{name}` of {shown}, where a number from 1 on can be run");
+            assert_eq!(refused(&given(value)), Some(Unfit::Config(what)), "{value}");
+        }
+        assert_eq!(refused(&given("1")), None, "{name}");
+    }
+}

@@ -27,7 +27,7 @@ mod verify;
 mod wording;
 
 pub(crate) use bare::bare;
-pub(crate) use verify::answers;
+pub(crate) use verify::{answers, verify};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Shaping<'a> {
@@ -82,6 +82,7 @@ pub enum Breakdown {
     Unknown { id: u32, known: u32 },
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unranked,
+    Unembedded,
 }
 
 impl std::error::Error for Breakdown {}
@@ -89,7 +90,7 @@ impl std::error::Error for Breakdown {}
 impl Breakdown {
     #[must_use]
     pub const fn harmless(&self) -> bool {
-        matches!(self, Self::Empty | Self::Long { .. } | Self::Unknown { .. } | Self::Unranked)
+        matches!(self, Self::Empty | Self::Long { .. } | Self::Unknown { .. } | Self::Unranked | Self::Unembedded)
     }
 }
 
@@ -244,7 +245,7 @@ fn recording(builder: SessionBuilder, context: &Path) -> Result<SessionBuilder, 
 
 fn commit(package: &Package, plan: RoutePlan, builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
     let mut session = built(package, plan, builder, graph)?;
-    verify::verify(&mut session, package)?;
+    verify(&mut session, package)?;
     Ok(session)
 }
 
@@ -269,6 +270,10 @@ fn finite(values: &[f32]) -> bool {
 
 pub(crate) fn meaningless(vectors: &[Vec<f32>]) -> bool {
     !vectors.is_empty() && !vectors.iter().any(|vector| unit(vector))
+}
+
+pub(crate) fn scoreless(scores: &[f32]) -> bool {
+    !scores.is_empty() && !scores.iter().any(|score| score.is_finite())
 }
 
 pub(crate) fn unsound(vectors: &[Vec<f32>]) -> Breakdown {
@@ -300,6 +305,11 @@ impl Session {
     }
 
     pub fn score(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
+        let scores = self.scores(rows)?;
+        if finite(&scores) { Ok(scores) } else { Err(Breakdown::Number) }
+    }
+
+    pub(crate) fn scores(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
         if rows.is_empty() {
             return Ok(Vec::new());
         }
@@ -308,7 +318,7 @@ impl Session {
             let found = format!("one score a row needs width 1, the graph answers {}", produced.width);
             return Err(Breakdown::Shape(found));
         }
-        if finite(&produced.values) { Ok(produced.values) } else { Err(Breakdown::Number) }
+        Ok(produced.values)
     }
 
     fn run(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {

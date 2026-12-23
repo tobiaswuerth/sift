@@ -5,7 +5,7 @@ use sift_model::package::Package;
 use crate::session::vectors::cosine;
 use crate::session::{Breakdown, Session, unsound};
 
-const SCORE_GAP: f64 = 0.1;
+const SCORE_GAP: f32 = 0.1;
 const TOGETHER: usize = 64;
 
 pub(crate) fn answers(session: &mut Session, purpose: Purpose, rows: &[Vec<u32>]) -> Result<Vec<Vec<f32>>, Breakdown> {
@@ -28,7 +28,7 @@ fn answered(session: &mut Session, purpose: Purpose, rows: &[Vec<u32>]) -> Resul
     if vectors.iter().all(|vector| unit(vector)) { Ok(vectors) } else { Err(unsound(&vectors)) }
 }
 
-pub(super) fn verify(session: &mut Session, package: &Package) -> Result<(), Breakdown> {
+pub(crate) fn verify(session: &mut Session, package: &Package) -> Result<(), Breakdown> {
     let formula = package.formula();
     let cases = package.reference().cases();
     let rows: Vec<Vec<u32>> = cases.iter().map(|case| case.ids.clone()).collect();
@@ -48,5 +48,6 @@ pub(super) fn verify(session: &mut Session, package: &Package) -> Result<(), Bre
 fn scored_alike(answer: &[f32], wanted: &[f32]) -> Result<(), Breakdown> {
     let score = |values: &[f32]| values.first().copied().map_or(f64::NAN, f64::from);
     let gap = (score(answer) - score(wanted)).abs();
-    if gap.is_finite() && gap <= SCORE_GAP { Ok(()) } else { Err(Breakdown::Score { gap, bound: SCORE_GAP }) }
+    let bound = f64::from(SCORE_GAP);
+    if gap <= bound { Ok(()) } else { Err(Breakdown::Score { gap, bound }) }
 }

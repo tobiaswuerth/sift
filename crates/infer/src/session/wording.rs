@@ -27,6 +27,7 @@ fn write_request(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::
             write!(shown, "a row holds the token {id}, but the model knows only {known}: use its own tokenizer")
         }
         Breakdown::Unranked => shown.write_str("this model embeds and does not rank"),
+        Breakdown::Unembedded => shown.write_str("this model ranks and does not embed"),
         Breakdown::Library { .. }
         | Breakdown::Runtime(_)
         | Breakdown::Shape(_)
@@ -55,7 +56,8 @@ fn write_answer(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::R
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
         | Breakdown::Engines { .. }
-        | Breakdown::Unranked => Ok(()),
+        | Breakdown::Unranked
+        | Breakdown::Unembedded => Ok(()),
     }
 }
 
@@ -74,7 +76,8 @@ fn write_load(breakdown: &Breakdown, shown: &mut fmt::Formatter<'_>) -> fmt::Res
         | Breakdown::Length
         | Breakdown::Long { .. }
         | Breakdown::Unknown { .. }
-        | Breakdown::Unranked => Ok(()),
+        | Breakdown::Unranked
+        | Breakdown::Unembedded => Ok(()),
     }
 }
 

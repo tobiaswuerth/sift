@@ -141,11 +141,7 @@ fn a_number_is_read_from_one_up_to_its_bound_and_refused_outside_it() {
     let bounds = [
         (QWEN, "num_hidden_layers", 1024_u64),
         (QWEN, "hidden_size", 65_536),
-        (QWEN, "num_attention_heads", 1024),
-        (QWEN, "num_key_value_heads", 1024),
-        (QWEN, "head_dim", 65_536),
         (QWEN, "max_position_embeddings", 4_294_967_295),
-        (MODERN, "hidden_size", 65_536),
         (MODERN, "local_attention", 8192),
     ];
     for (body, key, most) in bounds {
@@ -235,4 +231,73 @@ fn a_pooling_prompt_or_modules_file_that_is_not_json_is_refused_by_name() -> Tes
         assert_eq!(unfit.to_string(), shown);
     }
     Ok(())
+}
+
+#[test]
+fn heads_are_counted_from_one_up_to_1024_whether_they_are_shared_or_not() {
+    let counted = |heads: u64, shared: u64| {
+        format!("{QWEN}, \"num_attention_heads\": {heads}, \"num_key_value_heads\": {shared}")
+    };
+    for (heads, shared) in [(1, 1), (1024, 1), (1024, 1024)] {
+        assert_eq!(with(&counted(heads, shared), &[]).err(), None, "{heads} {shared}");
+    }
+    for (key, heads, shared) in [("num_attention_heads", 1025, 1), ("num_key_value_heads", 1024, 1025)] {
+        assert_configured(&counted(heads, shared), &format!("has a `{key}` of 1025, where 1 to 1024 can be run"));
+    }
+    for (key, heads, shared) in [("num_attention_heads", 0, 1), ("num_key_value_heads", 1, 0)] {
+        assert_configured(&counted(heads, shared), &format!("has a `{key}` of 0, where 1 to 1024 can be run"));
+    }
+}
+
+#[test]
+fn heads_that_cannot_share_their_keys_or_the_hidden_size_are_refused() {
+    let unshared = format!("{QWEN}, \"num_key_value_heads\": 4");
+    assert_configured(
+        &unshared,
+        "has a `num_attention_heads` of 6, which its `num_key_value_heads` of 4 does not divide",
+    );
+    let uneven = format!("{MODERN}, \"num_attention_heads\": 5");
+    assert_configured(&uneven, "has a `hidden_size` of 32, which its `num_attention_heads` of 5 does not divide");
+    assert_eq!(with(&format!("{QWEN}, \"hidden_size\": 50"), &[]).err(), None);
+}
+
+#[test]
+fn a_head_holds_an_even_number_of_values_up_to_1024() {
+    let refused =
+        |width: u64| format!("has heads of {width} values each, where an even number from 2 to 1024 can be run");
+    for width in [2_u64, 1024] {
+        assert_eq!(with(&format!("{QWEN}, \"head_dim\": {width}"), &[]).err(), None, "{width}");
+        let hidden = width.saturating_mul(4);
+        assert_eq!(with(&format!("{MODERN}, \"hidden_size\": {hidden}"), &[]).err(), None, "{width}");
+    }
+    for width in [0, 1, 3, 1023, 1025, 1026, 65_536] {
+        assert_configured(&format!("{QWEN}, \"head_dim\": {width}"), &refused(width));
+    }
+    for width in [1_u64, 3, 1026] {
+        let hidden = width.saturating_mul(4);
+        assert_configured(&format!("{MODERN}, \"hidden_size\": {hidden}"), &refused(width));
+    }
+}
+
+#[test]
+fn a_model_that_sets_biases_is_refused_where_its_family_would_use_them() {
+    let ranker = ranker();
+    let used = [
+        (QWEN, "attention_bias"),
+        (MODERN, "attention_bias"),
+        (MODERN, "mlp_bias"),
+        (MODERN, "norm_bias"),
+        (ranker.as_str(), "norm_bias"),
+        (ranker.as_str(), "classifier_bias"),
+    ];
+    for (body, key) in used {
+        for set in ["true", "1"] {
+            let said = format!("sets `{key}`, where sift writes a model without such biases alone");
+            assert_configured(&format!("{body}, \"{key}\": {set}"), &said);
+        }
+        for unset in ["false", "null"] {
+            assert_eq!(with(&format!("{body}, \"{key}\": {unset}"), &[]).err(), None, "{key} {unset}");
+        }
+    }
+    assert_eq!(with(&format!("{MODERN}, \"classifier_bias\": true"), &[]).err(), None);
 }

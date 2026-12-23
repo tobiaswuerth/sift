@@ -20,6 +20,12 @@ const SUBNORMAL_SHIFT_BASE: i32 = 126;
 const ROUND_SHIFT: u32 = 13;
 const HALF_EXPONENT_LIMIT: u32 = 0x1f;
 const F16_ROUND_LIMIT_SHIFT: u32 = 63;
+const F64_SIGN: u64 = 1 << 63;
+const F64_SIGN_SHIFT: u32 = 32;
+const F64_ROUND_SHIFT: u32 = 29;
+const F64_TO_F32_BIAS: u64 = 896 << F32_MANTISSA_BITS;
+const F32_LEAST_NORMAL: u64 = 1 << F32_MANTISSA_BITS;
+const F32_INFINITY: u64 = 0xff << F32_MANTISSA_BITS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Precision {
@@ -61,7 +67,7 @@ pub fn halved(value: f32) -> Option<u16> {
     let exponent = i32::try_from((bits >> F32_EXPONENT_SHIFT) & F32_EXPONENT_MASK).unwrap_or(0);
     let mantissa = bits & F32_MANTISSA_MASK;
     if exponent == F32_INFINITE_EXPONENT {
-        return Some(infinite(bits, sign, mantissa));
+        return Some(sign | if mantissa == 0 { INFINITY } else { NAN });
     }
     if exponent == F32_ZERO_EXPONENT {
         return Some(sign);
@@ -73,14 +79,6 @@ pub fn halved(value: f32) -> Option<u16> {
         return Some(subnormal(sign, exponent, mantissa));
     }
     normal(sign, exponent, mantissa)
-}
-
-fn infinite(bits: u32, sign: u16, mantissa: u32) -> u16 {
-    if mantissa == 0 {
-        return sign | INFINITY;
-    }
-    let top = u16::try_from(bits >> ROUND_SHIFT).unwrap_or(0) & HALF_MANTISSA_MASK;
-    sign | NAN | top
 }
 
 fn subnormal(sign: u16, exponent: i32, mantissa: u32) -> u16 {
@@ -119,4 +117,13 @@ const fn rounded_right(value: u64, shift: u32) -> u64 {
     let halfway = 1_u64 << shift.saturating_sub(1);
     let round_up = remainder > halfway || (remainder == halfway && quotient & 1 == 1);
     if round_up { quotient.saturating_add(1) } else { quotient }
+}
+
+#[must_use]
+pub fn narrowed(value: f64) -> f32 {
+    let bits = value.to_bits();
+    let sign = u32::try_from((bits & F64_SIGN) >> F64_SIGN_SHIFT).unwrap_or(0);
+    let rounded = rounded_right(bits & !F64_SIGN, F64_ROUND_SHIFT).saturating_sub(F64_TO_F32_BIAS);
+    let size = if rounded < F32_LEAST_NORMAL { 0 } else { rounded.min(F32_INFINITY) };
+    f32::from_bits(sign | u32::try_from(size).unwrap_or(0))
 }

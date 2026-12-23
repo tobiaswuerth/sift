@@ -8,7 +8,7 @@ use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_proto::message::{Timing, TimingShape};
 
-use crate::session::{Breakdown, Runtime, Session, meaningless};
+use crate::session::{Breakdown, Runtime, Session, meaningless, scoreless};
 use crate::tether::Vigil;
 
 const TIMED_ROWS: [u32; 3] = [1, 8, 32];
@@ -77,6 +77,9 @@ impl Loaded {
     }
 
     pub fn embed(&self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
+        if self.ranks {
+            return Err(Breakdown::Unembedded);
+        }
         let vectors = self.run(|session| {
             let vectors = session.answers(rows)?;
             if meaningless(&vectors) {
@@ -91,17 +94,23 @@ impl Loaded {
         if !self.ranks {
             return Err(Breakdown::Unranked);
         }
-        self.run(|session| session.score(rows))
+        self.run(|session| {
+            let scores = session.scores(rows)?;
+            if scoreless(&scores) {
+                session.score(&control(&self.makings.package))?;
+            }
+            Ok(scores)
+        })
     }
 
     pub fn measure(&self, clock: &dyn Clock) -> Result<Timing, Breakdown> {
-        let first = TIMED_TOKENS[0].min(self.most_tokens).max(1);
+        let first = TIMED_TOKENS[0].min(self.most_tokens);
         self.exercise(&batch(1, first))?;
         let mut shapes = Vec::new();
         for rows in TIMED_ROWS {
             for tokens in TIMED_TOKENS {
                 let rows = rows.min(self.most_rows);
-                let tokens = tokens.min(self.most_tokens).max(1);
+                let tokens = tokens.min(self.most_tokens);
                 let started = clock.now();
                 self.exercise(&batch(rows, tokens))?;
                 let elapsed = clock.now().since(started);

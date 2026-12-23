@@ -8,7 +8,7 @@ use crate::Tested;
 use crate::graph;
 use crate::rig::{MUTED, apart, model, muted};
 use crate::serve::{call, encoded, failure, hello, refusal, replies, vectors};
-use crate::session::{embedding_reference, placed, recipe, runtime};
+use crate::session::{Fixture, Sample, embedding_reference, placed, recipe, reference, runtime};
 
 #[test]
 fn a_call_the_model_refuses_leaves_the_loaded_model_in_place() -> Tested {
@@ -74,5 +74,56 @@ fn a_row_that_is_no_number_is_sent_as_it_is_beside_the_sound_ones_and_the_model_
     assert!(void.iter().all(|value| value.is_nan()) && !void.is_empty(), "{void:?}");
     let alone = vectors(answered.get(2)).ok_or("vectors")?;
     assert!(apart(sound, alone.2) < 1e-5);
+    Ok(())
+}
+
+fn hollow() -> Result<Fixture, Box<dyn std::error::Error>> {
+    let samples = [vec![1], vec![2, 3]].map(|row| Sample { row, output: vec![1.0] });
+    placed(&graph::hollow()?, &recipe("ranking", 1, "hollow", 0.99), &reference(1, samples.into())?)
+}
+
+const fn scores(message: Option<&Message>) -> Option<&Vec<f32>> {
+    if let Some(Message::Scores { values, .. }) = message { Some(values) } else { None }
+}
+
+#[test]
+fn a_pair_without_a_score_is_sent_as_it_is_beside_the_sound_ones_and_the_model_stays_loaded() -> Tested {
+    let fixture = hollow()?;
+    let loaded = Loaded::load(&fixture.package, runtime()?, ModelRoute::Cpu)?;
+    std::fs::remove_file(fixture.package.files(PackageDevice::Cpu).graph)?;
+    let mixed = Message::Rank { call: call(5), pairs: vec![vec![1], vec![0], vec![2]] };
+    let silent = Message::Rank { call: call(6), pairs: vec![vec![0], vec![0, 0]] };
+    let fine = Message::Rank { call: call(7), pairs: vec![vec![4]] };
+    let answered = replies(&loaded, &fixture.package, &encoded(&[hello(), mixed, silent, fine])?)?;
+    let beside = scores(answered.get(1)).ok_or("scores")?;
+    assert_eq!(beside.iter().map(|score| score.is_nan()).collect::<Vec<bool>>(), [false, true, false]);
+    let alone = scores(answered.get(2)).ok_or("scores")?;
+    assert_eq!(alone.iter().map(|score| score.is_nan()).collect::<Vec<bool>>(), [true, true]);
+    assert_eq!(scores(answered.get(3)), Some(&vec![1.0]));
+    Ok(())
+}
+
+#[test]
+fn a_run_without_a_score_even_for_a_row_of_the_reference_has_failed_and_the_next_call_loads_the_model_anew() -> Tested {
+    let mut samples = Vec::new();
+    for row in [vec![1], vec![2]] {
+        let output = vec![graph::expected_score(&row)?];
+        samples.push(Sample { row, output });
+    }
+    let recipe = recipe("ranking", 1, "forlorn", 0.99);
+    let fixture = placed(&graph::forlorn()?, &recipe, &reference(1, samples)?)?;
+    let loaded = Loaded::load(&fixture.package, runtime()?, ModelRoute::Cpu)?;
+    assert_eq!(loaded.score(&[])?, Vec::<f32>::new());
+    let alone = Message::Rank { call: call(5), pairs: vec![vec![1, 5, 2]] };
+    let fine = Message::Rank { call: call(6), pairs: vec![vec![1], vec![2]] };
+    let answered = replies(&loaded, &fixture.package, &encoded(&[hello(), alone.clone(), fine.clone()])?)?;
+    assert_eq!(failure(answered.get(1)), Some((5, "the graph answered a value that is not a number")));
+    assert_eq!(scores(answered.get(2)).map(Vec::len), Some(2));
+    std::fs::remove_file(fixture.package.files(PackageDevice::Cpu).graph)?;
+    let again = replies(&loaded, &fixture.package, &encoded(&[hello(), alone, fine])?)?;
+    assert_eq!(failure(again.get(1)).map(|(id, _)| id), Some(5));
+    let (unloaded_id, unloaded) = failure(again.get(2)).ok_or("the spent model answered once more")?;
+    assert_eq!(unloaded_id, 6);
+    assert!(unloaded.starts_with("the runtime failed: "), "{unloaded}");
     Ok(())
 }

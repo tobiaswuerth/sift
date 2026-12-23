@@ -299,8 +299,10 @@ fn the_sixteen_bit_conversion_rounds_to_even_and_refuses_overflow() {
     for (value, wanted) in known {
         assert_eq!(sift_infer::pack::halved(value), wanted, "{value}");
     }
-    let nan = sift_infer::pack::halved(f32::NAN);
-    assert!(nan.is_some_and(|bits| bits & 0x7c00 == 0x7c00 && bits & 0x03ff != 0), "{nan:?}");
+    let unnumbered = [(0x7fc0_0000, 0x7e00), (0xffc0_0000, 0xfe00), (0x7f80_2000, 0x7e00), (0xffff_ffff, 0xfe00)];
+    for (bits, wanted) in unnumbered {
+        assert_eq!(sift_infer::pack::halved(f32::from_bits(bits)), Some(wanted), "{bits:x}");
+    }
 }
 
 #[test]

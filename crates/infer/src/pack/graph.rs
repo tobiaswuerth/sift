@@ -110,6 +110,7 @@ impl Builder {
     }
 
     pub(crate) fn finish(self, inputs: Vec<ValueInfo>, output: ValueInfo) -> Result<Built, PackFault> {
+        refuse_biases(&self.layout, &self.needed)?;
         let planned = planned(&self.layout, &self.needed, self.precision)?;
         let mut tensors = self.tensors;
         for entry in &planned.entries {
@@ -154,6 +155,12 @@ fn resolved(layout: &Layout, needed: &mut BTreeSet<String>, name: String) -> Res
     }
     needed.insert(name.clone());
     Ok(name)
+}
+
+fn refuse_biases(layout: &Layout, needed: &BTreeSet<String>) -> Result<(), PackFault> {
+    let beside = needed.iter().filter_map(|name| name.strip_suffix(".weight")).map(|part| format!("{part}.bias"));
+    let left = beside.into_iter().find(|bias| !needed.contains(bias) && layout.tensor(bias).is_some());
+    left.map_or(Ok(()), |bias| Err(PackFault::Biased(bias)))
 }
 
 fn fresh_name(counter: &mut usize, purpose: &str) -> String {

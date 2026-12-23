@@ -73,3 +73,13 @@ fn an_embedder_states_its_width_and_cannot_score() -> Tested {
     assert_eq!(refusal.as_deref(), Some("this model embeds and does not rank"));
     Ok(())
 }
+
+#[test]
+fn a_ranker_refuses_to_embed_and_goes_on_scoring() -> Tested {
+    let (_folder, _package, loaded) = model(TinyModel::Ranker)?;
+    let refused = loaded.embed(&even(2)?).err().ok_or("a ranker embedded")?;
+    assert_eq!(refused.to_string(), "this model ranks and does not embed");
+    assert!(refused.harmless());
+    assert_eq!(loaded.score(&even(2)?)?.len(), 2);
+    Ok(())
+}

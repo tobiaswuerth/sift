@@ -20,6 +20,8 @@ enum Flavour {
     Stretched,
     Counted,
     Lonely,
+    Hollow,
+    Forlorn,
 }
 
 struct Baked {
@@ -129,18 +131,47 @@ fn stretched_baked() -> Result<Baked, Box<dyn std::error::Error>> {
     Ok(Baked { nodes, name: "stretched", element: Element::Float, shape })
 }
 
-fn lonely_baked() -> Result<Baked, Box<dyn std::error::Error>> {
-    let mut nodes = embedding_nodes();
+fn one_a_row() -> Vec<Dimension> {
+    vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(1)]
+}
+
+fn scored_nodes(output: &str) -> Vec<Node> {
+    let mut nodes = masked_nodes();
     nodes.extend([
+        node("ReduceSum", &["masked", "tokens_axis"], "summed", vec![int("keepdims", 0)]),
+        node("ReduceSum", &["summed", "tokens_axis"], output, vec![int("keepdims", 1)]),
+    ]);
+    nodes
+}
+
+fn hollow_baked() -> Baked {
+    let mut nodes = scored_nodes("whole");
+    nodes.push(node("Div", &["whole", "whole"], "hollow", Vec::new()));
+    Baked { nodes, name: "hollow", element: Element::Float, shape: one_a_row() }
+}
+
+fn by_the_others(input: &str, output: &str) -> Vec<Node> {
+    vec![
         node("Shape", &["attention_mask"], "shape", Vec::new()),
         node("Sub", &["tokens_axis", "tokens_axis"], "rows_axis", Vec::new()),
         node("Gather", &["shape", "rows_axis"], "held", Vec::new()),
         node("Sub", &["held", "tokens_axis"], "others", Vec::new()),
         node("Cast", &["others"], "others_real", vec![int("to", 1)]),
-        node("Div", &["vectors", "others_real"], "lonely", Vec::new()),
-    ]);
+        node("Div", &[input, "others_real"], output, Vec::new()),
+    ]
+}
+
+fn lonely_baked() -> Result<Baked, Box<dyn std::error::Error>> {
+    let mut nodes = embedding_nodes();
+    nodes.extend(by_the_others("vectors", "lonely"));
     let shape = vec![Dimension::Named("rows".to_owned()), Dimension::Fixed(u64::try_from(WIDTH)?)];
     Ok(Baked { nodes, name: "lonely", element: Element::Float, shape })
+}
+
+fn forlorn_baked() -> Baked {
+    let mut nodes = scored_nodes("whole");
+    nodes.extend(by_the_others("whole", "forlorn"));
+    Baked { nodes, name: "forlorn", element: Element::Float, shape: one_a_row() }
 }
 
 fn counted_baked() -> Baked {
@@ -159,12 +190,7 @@ fn baked(flavour: Flavour) -> Result<Baked, Box<dyn std::error::Error>> {
             shape: vec![rows(), Dimension::Fixed(u64::try_from(WIDTH)?)],
         }),
         Flavour::Ranking => {
-            let mut nodes = masked_nodes();
-            nodes.extend([
-                node("ReduceSum", &["masked", "tokens_axis"], "summed", vec![int("keepdims", 0)]),
-                node("ReduceSum", &["summed", "tokens_axis"], "scores", vec![int("keepdims", 1)]),
-            ]);
-            Ok(Baked { nodes, name: "scores", element: real, shape: vec![rows(), Dimension::Fixed(1)] })
+            Ok(Baked { nodes: scored_nodes("scores"), name: "scores", element: real, shape: one_a_row() })
         }
         Flavour::Poisoned => {
             let mut nodes = embedding_nodes();
@@ -195,6 +221,8 @@ fn baked(flavour: Flavour) -> Result<Baked, Box<dyn std::error::Error>> {
         Flavour::Stretched => stretched_baked(),
         Flavour::Lonely => lonely_baked(),
         Flavour::Counted => Ok(counted_baked()),
+        Flavour::Hollow => Ok(hollow_baked()),
+        Flavour::Forlorn => Ok(forlorn_baked()),
     }
 }
 
@@ -255,6 +283,14 @@ pub(crate) fn lonely() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 pub(crate) fn counted() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     Ok(model(Flavour::Counted)?.encoded()?)
+}
+
+pub(crate) fn hollow() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Hollow)?.encoded()?)
+}
+
+pub(crate) fn forlorn() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    Ok(model(Flavour::Forlorn)?.encoded()?)
 }
 
 pub(crate) fn expected(row: &[u32]) -> Result<Vec<f32>, Box<dyn std::error::Error>> {

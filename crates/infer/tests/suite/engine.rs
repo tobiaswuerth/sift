@@ -10,10 +10,10 @@ use sift_model::package::{Device as PackageDevice, Package};
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 use sift_store::failure::Failure;
-use sift_store::files::{Draft, Files, Space};
 use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
+use crate::faulty::{Faulty, Step};
 use crate::rig::{OPEN_WAIT, packed};
 
 const QWEN: TinyModel = TinyModel::Qwen3;
@@ -33,6 +33,22 @@ fn main() {
     match mode.trim() {
         "slow" => loop { thread::sleep(Duration::from_millis(50)); },
         "fail" => std::process::exit(7),
+        "explained" => {
+            println!("an early line");
+            for line in 1..=5 { println!("  [E] reason {line}\n"); }
+            std::process::exit(7)
+        }
+        "wordy" => {
+            println!("{}ü", "x".repeat(3000));
+            std::process::exit(7)
+        }
+        "empty-engine" => {
+            println!("&&&& RUNNING TensorRT.trtexec [TensorRT v101601] [b11] # fake");
+            println!("Selected Device: NVIDIA GeForce RTX 4090");
+            println!("Compute Capability: 8.9");
+            let engine = args.iter().find_map(|arg| arg.strip_prefix("--saveEngine=")).expect("saveEngine");
+            fs::write(engine, b"").expect("engine");
+        }
         "no-engine" => {
             println!("&&&& RUNNING TensorRT.trtexec [TensorRT v101601] [b11] # fake");
             println!("Selected Device: NVIDIA GeForce RTX 4090");
@@ -85,7 +101,7 @@ fn write_engine(args: &[String]) {
 }
 "#;
 
-fn compile(root: &Path, mode: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+pub(crate) fn compile(root: &Path, mode: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let source = root.join("builder.rs");
     std::fs::write(&source, FAKE)?;
     let exe = root.join(format!("builder{}", std::env::consts::EXE_SUFFIX));
@@ -97,12 +113,12 @@ fn compile(root: &Path, mode: &str) -> Result<PathBuf, Box<dyn std::error::Error
     Ok(exe)
 }
 
-fn change_mode(root: &Path, mode: &str) -> Tested {
+pub(crate) fn change_mode(root: &Path, mode: &str) -> Tested {
     std::fs::write(root.join("mode.txt"), mode)?;
     Ok(())
 }
 
-fn folder_of(package: &Package, cache: &crate::rig::Packed) -> PathBuf {
+pub(crate) fn folder_of(package: &Package, cache: &crate::rig::Packed) -> PathBuf {
     cache.output.path().join(package.name().to_string())
 }
 
@@ -142,7 +158,7 @@ fn expected_arguments(folder: &Path, package: &Package) -> Vec<String> {
         sift_model::formula::Purpose::Embedding => (64, 64, most.min(256).max(smallest)),
     };
     let graph = package.files(PackageDevice::Gpu).graph;
-    let engine = folder.join("engines").join(".building").join(ENGINE_FILE);
+    let engine = folder.join("engines").join(".building").join("0").join(ENGINE_FILE);
     vec![
         format!("--onnx={}", graph.display()),
         String::from("--stronglyTyped"),
@@ -214,7 +230,7 @@ fn a_slow_builder_is_ended_at_the_deadline_and_leaves_no_building_folder() -> Te
         .map(|fault| fault.to_string());
     let expected = format!("the builder `{}` did not finish within its deadline: it was ended", builder.display());
     assert_eq!(said.as_deref(), Some(expected.as_str()));
-    assert!(!folder.join("engines").join(".building").exists());
+    assert!(!folder.join("engines").join(".building").join("0").exists());
     Ok(())
 }
 
@@ -241,53 +257,6 @@ fn a_failing_silent_or_unreporting_builder_is_refused_with_its_reason() -> Teste
         "{missing:?}"
     );
     Ok(())
-}
-
-struct FaultyLength<'a> {
-    inner: &'a Disk,
-}
-
-impl Space for FaultyLength<'_> {}
-
-impl Files for FaultyLength<'_> {
-    fn length(&self, path: &Path) -> Result<u64, Failure> {
-        if path.file_name().is_some_and(|name| name == ENGINE_FILE) {
-            return Err(Failure::Denied(path.to_owned()));
-        }
-        self.inner.length(path)
-    }
-
-    fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
-        self.inner.create(path)
-    }
-
-    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-        self.inner.read(path, from, length, deadline)
-    }
-
-    fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
-        self.inner.rename(from, to)
-    }
-
-    fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
-        self.inner.link(from, to)
-    }
-
-    fn remove(&self, path: &Path) -> Result<(), Failure> {
-        self.inner.remove(path)
-    }
-
-    fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
-        self.inner.list(folder)
-    }
-
-    fn settle(&self, folder: &Path) -> Result<(), Failure> {
-        self.inner.settle(folder)
-    }
-
-    fn erase(&self, folder: &Path) -> Result<(), Failure> {
-        self.inner.erase(folder)
-    }
 }
 
 #[test]
@@ -323,13 +292,13 @@ fn a_denied_length_of_the_builder_engine_is_unreadable() -> Tested {
     let clock: Arc<SystemClock> = Arc::new(SystemClock::default());
     let files = Disk::from(Arc::clone(&clock));
     let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
-    let faulty = FaultyLength { inner: &files };
+    let faulty = Faulty { inner: &files, refused: Step::Length };
     let said = sift_infer::pack::build_engine(&faulty, clock.as_ref(), deadline, &folder, &builder)
         .err()
         .map(|fault| fault.to_string());
-    let engine = folder.join("engines").join(".building").join(ENGINE_FILE);
+    let engine = folder.join("engines").join(".building").join("0").join(ENGINE_FILE);
     let expected = sift_infer::pack::PackFault::Unreadable(Failure::Denied(engine)).to_string();
     assert_eq!(said.as_deref(), Some(expected.as_str()));
-    assert!(!folder.join("engines").join(".building").exists());
+    assert!(!folder.join("engines").join(".building").join("0").exists());
     Ok(())
 }

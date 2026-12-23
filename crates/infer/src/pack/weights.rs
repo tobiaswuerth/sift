@@ -13,9 +13,11 @@ pub(crate) const WEIGHT_FILE: &str = "weights.safetensors";
 const HALF_PAIR: usize = 2;
 const FLOAT_PAIR: usize = 4;
 const HALF_SIGN: u16 = 0x8000;
-const HALF_EXPONENT: u16 = 0x7c00;
-const HALF_MANTISSA: u16 = 0x03ff;
-const HALF_INFINITY: u32 = 0x7f80_0000;
+const HALF_INFINITY: u16 = 0x7c00;
+const HALF_LEAST_NORMAL: u16 = 0x0400;
+const HALF_STEP: f32 = 1.0 / 16_777_216.0;
+const HALF_MANTISSA_SHIFT: u32 = 13;
+const HALF_TO_SINGLE_BIAS: u32 = 112 << 23;
 const MLP_DIVISOR: f32 = 8.0;
 pub(crate) const STREAM_DIVISOR: f32 = MLP_DIVISOR * MLP_DIVISOR;
 const EMBEDDING_WEIGHT: &str = "embed_tokens.weight";
@@ -190,34 +192,20 @@ fn bfloat(bytes: &[u8]) -> Vec<u8> {
 fn half(bytes: &[u8]) -> Vec<u8> {
     let (pairs, _) = bytes.as_chunks::<HALF_PAIR>();
     let mut out = Vec::with_capacity(bytes.len().saturating_mul(HALF_PAIR));
-    for [low, high] in pairs {
-        let bits = half_bits(u16::from_le_bytes([*low, *high]));
-        out.extend(f32::from_bits(bits).to_le_bytes());
+    for pair in pairs {
+        out.extend(doubled(u16::from_le_bytes(*pair)).to_le_bytes());
     }
     out
 }
 
-fn half_bits(bits: u16) -> u32 {
-    let sign = u32::from(bits & HALF_SIGN) << 16;
-    let field = bits & HALF_EXPONENT;
-    let mantissa = bits & HALF_MANTISSA;
-    if field == 0 {
-        if mantissa == 0 {
-            return sign;
-        }
-        let (mut value, mut shifts) = (u32::from(mantissa), 0_u32);
-        while value & 0x0400 == 0 {
-            value = value.checked_shl(1).unwrap_or(0);
-            shifts = shifts.saturating_add(1);
-        }
-        let exponent = 127_i32.saturating_sub(14).saturating_sub(i32::try_from(shifts).unwrap_or(0));
-        let field_bits = u32::try_from(exponent).unwrap_or(0) << 23;
-        return sign | field_bits | ((value & 0x03ff) << 13);
-    }
-    if field == HALF_EXPONENT {
-        return sign | HALF_INFINITY | (u32::from(mantissa) << 13);
-    }
-    let exponent = i32::try_from(u32::from(field >> 10)).unwrap_or(0).saturating_sub(15).saturating_add(127);
-    let field_bits = u32::try_from(exponent).unwrap_or(0) << 23;
-    sign | field_bits | (u32::from(mantissa) << 13)
+fn doubled(bits: u16) -> f32 {
+    let size = bits & !HALF_SIGN;
+    let number = if size >= HALF_INFINITY {
+        f32::INFINITY
+    } else if size < HALF_LEAST_NORMAL {
+        f32::from(size) * HALF_STEP
+    } else {
+        f32::from_bits((u32::from(size) << HALF_MANTISSA_SHIFT).saturating_add(HALF_TO_SINGLE_BIAS))
+    };
+    if bits == size { number } else { -number }
 }

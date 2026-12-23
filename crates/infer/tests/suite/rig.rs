@@ -128,11 +128,19 @@ pub(crate) fn model_folder(root: &TempDir, package: &Package) -> PathBuf {
     root.path().join("packed").join(package.name().to_string())
 }
 
-pub(crate) fn packed_open(folder: &Path) -> Result<Package, Box<dyn Error>> {
+fn opened_with(folder: &Path, trust: Trust) -> Result<Package, Box<dyn Error>> {
     let clock: Arc<Still> = Arc::new(Still::default());
     let shared: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
     let deadline = Deadline::within(clock.as_ref(), OPEN_WAIT);
-    Ok(Package::open(&Disk::from(shared), folder, Trust::Contents, deadline)?)
+    Ok(Package::open(&Disk::from(shared), folder, trust, deadline)?)
+}
+
+pub(crate) fn packed_open(folder: &Path) -> Result<Package, Box<dyn Error>> {
+    opened_with(folder, Trust::Contents)
+}
+
+pub(crate) fn packed_by_name(folder: &Path) -> Result<Package, Box<dyn Error>> {
+    opened_with(folder, Trust::Name)
 }
 
 pub(crate) fn packed(kind: TinyModel) -> Result<Packed, Box<dyn Error>> {

@@ -17,6 +17,16 @@ As built on 2026-12-18. A home is one folder:
 | `packages/.staging/<hash>.lock` | Nothing; locked while one fetch of that package runs, so that two at once do not write the same files | `sift_store::lock::Lock` | Never |
 | `LOCK` | Nothing; locked while one engine owns the home | `sift_store::lock::Lock` | Never |
 
+The folder that `sift-model pack` is told to write to, and a package that `sift-model engine` builds for:
+
+| File | Holds | Written by | Deleted |
+|---|---|---|---|
+| `<hash>/` | A package, put in place in one step once both of its graphs answered its reference | `sift-model pack` | By hand; packing the same model again keeps a whole package, and of a damaged one replaces the files a package lists, and leaves its engines in either case |
+| `.staging/<n>/` | A package as it is written, for one of at most 16 runs at once | The same | By that run when it ends, also when it fails; what a killed run left, by the next run that takes the place |
+| `.staging/<n>.lock` | Nothing; locked while a run writes in that place | `sift_store::lock::Lock` | Never |
+| `<hash>/engines/<gpu>-<version>/` | A TensorRT engine with its context | `sift-model engine`, file by file once both are whole | By hand; a later build for the same GPU and version replaces both files |
+| `<hash>/engines/.building/<n>/` and `<n>.lock` | The same as under `.staging`, for the engine being built | `sift-model engine` | The folder and the lock as above |
+
 Files written on Unix are readable by their owner only (the stores hold derived copies of private documents, the
 configuration and the door their tokens).
 

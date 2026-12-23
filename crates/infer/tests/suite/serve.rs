@@ -1,15 +1,16 @@
 use std::io::{self, Read, Write};
+use std::time::Duration;
 
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{QUEUED, REPORT_QUEUE, serve};
 use sift_model::package::Package;
 use sift_proto::message::{Message, Model, Ticket, Timing, VERSION};
 use sift_proto::stream::{receive, send};
-use sift_testkit::clock::Still;
+use sift_testkit::clock::{Still, Ticking};
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::TinyModel;
+use sift_testkit::tiny::{TinyModel, write};
 
-use crate::rig::{WIDTH, apart, model, row, work_of};
+use crate::rig::{WIDTH, apart, load, model, row, work_of};
 
 use crate::Tested;
 
@@ -184,6 +185,32 @@ fn a_loaded_model_measures_the_shapes_of_a_timing_table_and_sends_it_ready() -> 
     serve(&loaded, &described, TOKEN, encoded(&[hello()])?.as_slice(), &mut output)?;
     let mut from = output.as_slice();
     assert_eq!(receive(&mut from)?, Some(Message::Ready(described)));
+    Ok(())
+}
+
+fn placed_in(kind: TinyModel, places: u32) -> Result<Loaded, Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    write(folder.path(), kind)?;
+    let path = folder.path().join("config.json");
+    let text = std::fs::read_to_string(&path)?;
+    let stated = "\"max_position_embeddings\": ";
+    std::fs::write(&path, text.replace(&format!("{stated}64"), &format!("{stated}{places}")))?;
+    Ok(load(folder.path())?.1)
+}
+
+#[test]
+fn a_timing_table_holds_the_shapes_the_model_can_take_with_the_time_each_took() -> Tested {
+    const STEP: Duration = Duration::from_micros(3000);
+    for (kind, places, longer) in [(TinyModel::Qwen3, 64, 64), (TinyModel::Ranker, 32, 32), (TinyModel::Qwen3, 8, 8)] {
+        let clock = Ticking::default();
+        clock.tick(STEP);
+        let shapes = placed_in(kind, places)?.measure(&clock)?.shapes;
+        let found: Vec<[u32; 3]> = shapes.iter().map(|shape| [shape.rows, shape.tokens, shape.micros]).collect();
+        let wanted = [1, 8, 32].map(|rows| [[rows, 8, 3000], [rows, longer, 3000]]);
+        assert_eq!(found, wanted.concat(), "{kind:?} {places}");
+    }
+    let shapes = placed_in(TinyModel::Qwen3, 5)?.measure(&Still::default())?.shapes;
+    assert!(shapes.iter().all(|shape| (shape.tokens, shape.micros) == (5, 1)), "{shapes:?}");
     Ok(())
 }
 

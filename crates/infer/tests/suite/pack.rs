@@ -254,7 +254,7 @@ fn the_pack_command_writes_the_package_and_prints_its_path_and_verdict() -> Test
 
 #[test]
 fn pack_faults_show_their_reason_and_cause() {
-    use sift_infer::pack::PackFault;
+    use sift_infer::pack::{BuilderFault, PackFault};
     use sift_model::onnx::Flaw;
     use sift_store::failure::Failure;
 
@@ -271,7 +271,8 @@ fn pack_faults_show_their_reason_and_cause() {
         coded.to_string(),
         "the graph `sift` is malformed: the graph's output `out` is provided by no input, tensor or node: name one that is"
     );
-    let ended = PackFault::BuilderFailed { program: "trtexec".to_owned(), code: None };
+    let ended =
+        PackFault::from(BuilderFault::Failed { program: "trtexec".to_owned(), code: None, said: String::new() });
     assert_eq!(ended.to_string(), "the builder `trtexec` ended without an exit code");
 }
 
@@ -288,7 +289,9 @@ fn extreme_rope_theta_values_convert_without_infinite_or_nan_tables() -> Tested 
     assert_eq!(packed.verdict, "passed");
     std::fs::write(&path, text.replace("\"rope_theta\": 10000.0", "\"rope_theta\": -10000.0"))?;
     let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err().ok_or("a negative theta")?;
-    assert_eq!(refused.to_string(), "the graph answered a value that is not a number");
+    let said = "the model's config.json has a `rope_theta` of -10000, where a number from 1 on can be run: name a \
+                folder holding a whole model";
+    assert_eq!(refused.to_string(), said);
     Ok(())
 }
 
