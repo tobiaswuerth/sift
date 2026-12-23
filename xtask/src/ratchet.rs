@@ -19,6 +19,7 @@ pub const RATCHET: &[&str] = &[
     "crates/testkit",
     "crates/tls",
     "crates/fetch",
+    "crates/reach",
     "xtask",
 ];
 const NAMED: &[&str] = &["crates/", "xtask", "sift-"];

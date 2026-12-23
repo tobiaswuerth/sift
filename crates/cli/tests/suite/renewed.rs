@@ -1,3 +1,5 @@
+#[cfg(unix)]
+use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::path::{Path, PathBuf};
@@ -6,14 +8,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use sift_core::held::locked;
 use sift_testkit::listen::Acceptor;
 
 use crate::meaning::modelled;
 use crate::rig::{Tested, at, json, quiet, sift, worker};
+#[cfg(unix)]
+use crate::rig::{binary, command_of};
 
 const TOKEN: &str = "tok";
+#[cfg(unix)]
+const CUT_AFTER: usize = 24;
 
 struct Running {
     child: Child,
@@ -110,6 +116,13 @@ fn relayed(caller: &TcpStream, started: &Started) -> io::Result<()> {
     })
 }
 
+fn assert_whole(synced: &Value) {
+    let passages = at(synced, "/synced/0/passages");
+    assert!(passages.as_u64().is_some_and(|count| count >= 2), "{synced}");
+    let told = ["state", "fault", "restarts", "encoded"].map(|name| at(synced, &format!("/synced/0/{name}")));
+    assert_eq!(told, [json!("done"), json!(null), json!(1), passages]);
+}
+
 #[test]
 fn a_sync_outlives_a_model_worker_that_is_ended_in_the_middle_of_its_first_batch() -> Tested {
     let (kit, model) = modelled()?;
@@ -117,14 +130,42 @@ fn a_sync_outlives_a_model_worker_that_is_ended_in_the_middle_of_its_first_batch
     let worker = format!("{TOKEN}@{}", relay.acceptor.address);
     json(&sift(&kit.home, &["model", &model, "--worker", &worker])?)?;
     let synced = json(&sift(&kit.home, &["sync"])?)?;
-    let passages = at(&synced, "/synced/0/passages");
-    assert!(passages.as_u64().is_some_and(|count| count >= 2), "{synced}");
-    let told = ["state", "fault", "restarts", "encoded"].map(|name| at(&synced, &format!("/synced/0/{name}")));
-    assert_eq!(told, [json!("done"), json!(null), json!(1), passages.clone()]);
+    assert_whole(&synced);
     let status = json(&sift(&kit.home, &["status"])?)?;
-    assert_eq!(at(&status, "/collections/0/encoded"), passages);
+    assert_eq!(at(&status, "/collections/0/encoded"), at(&synced, "/synced/0/passages"));
     assert_eq!(at(&status, "/collections/0/last_sync/restarts"), json!(1));
     assert_eq!(relay.started.count(), 2);
+    quiet(&kit.home)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn cut_off_once(folder: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let (program, model) = (folder.join("sift"), folder.join("sift-model"));
+    fs::create_dir(folder)?;
+    fs::copy(binary(), &program)?;
+    let (once, anew, worker) = (folder.join("once"), folder.join("anew"), worker()?);
+    let script = format!(
+        "#!/bin/sh\nif mkdir '{}'; then\n    dd bs=1 count={CUT_AFTER} 2>/dev/null | '{worker}' \"$@\"\n    exit\nfi\nmkdir '{}'\nexec \
+         '{worker}' \"$@\"\n",
+        once.display(),
+        anew.display(),
+        worker = worker.display()
+    );
+    fs::write(&model, script)?;
+    fs::set_permissions(&model, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    Ok(program)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_sync_outlives_the_end_of_the_engines_own_model_worker_in_the_middle_of_its_first_batch() -> Tested {
+    let (kit, model) = modelled()?;
+    let folder = kit.root.join("programs");
+    let program = cut_off_once(&folder)?;
+    json(&sift(&kit.home, &["model", &model])?)?;
+    assert_whole(&json(&command_of(&program, Some(&kit.home), &["sync"]).output()?)?);
+    assert!(folder.join("once").is_dir() && folder.join("anew").is_dir());
     quiet(&kit.home)?;
     Ok(())
 }

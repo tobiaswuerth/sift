@@ -6,7 +6,6 @@ crate::fetch::Fetching.files field & 'a dyn Files
 crate::fetch::Fetching.patience field Duration
 crate::fetch::Fetching.places field Places < 'a >
 crate::fetch::Fetching.transport field & 'a dyn Transport
-crate::fetch::PACKAGES const & str
 crate::fetch::Places struct < 'a >
 crate::fetch::Places.packages field & 'a Path
 crate::fetch::Places.staging field & 'a Path

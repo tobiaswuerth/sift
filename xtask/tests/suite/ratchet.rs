@@ -26,6 +26,7 @@ fn a_package_is_named_by_its_folder_and_its_cargo_name() {
         "crates/testkit",
         "crates/tls",
         "crates/fetch",
+        "crates/reach",
         "xtask",
     ];
     assert_eq!(RATCHET, held);

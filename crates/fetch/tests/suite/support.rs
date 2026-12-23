@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
-use sift_fetch::fetch::{Fetching, PACKAGES, Places, STAGING, fetched};
+use sift_fetch::fetch::{Fetching, Places, STAGING, fetched};
 use sift_fetch::progress::Silent;
 use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
 use sift_fetch::unfetched::Unfetched;
@@ -89,7 +89,7 @@ pub(crate) fn stocked() -> Tried<Stocked> {
     let depot = Depot::stocked(&source, NAME, Purpose::Embedding)?;
     let clock = Arc::new(Still::default());
     let ticking: Arc<dyn Clock> = Arc::<Still>::clone(&clock);
-    let packages = home.path().join(PACKAGES);
+    let packages = home.path().join("packages");
     let staging = packages.join(STAGING);
     Ok(Stocked { home, packages, staging, source, depot, files: Disk::from(ticking), clock })
 }

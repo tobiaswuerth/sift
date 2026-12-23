@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 use sift_core::fields::FieldValue;
 use sift_engine::call::Call;
 use sift_engine::reply::{
-    Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, SyncPhase, Synced, Textless,
-    TextlessDocument,
+    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status,
+    SyncPhase, Synced, Textless, TextlessDocument,
 };
 use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
@@ -124,6 +124,7 @@ fn status() -> Status {
         model: ModelStatus::Ready { device: "cpu".to_owned() },
         ranker: ModelStatus::Failed("the model did not start: no such folder".to_owned()),
         door: Some("127.0.0.1:7461".to_owned()),
+        certificate: None,
         config: Some("home/sift.toml: is missing: restore it".to_owned()),
         tokens: Some("home/tokens.json: is not a tokens file: fix the file".to_owned()),
         collections: vec![detail],
@@ -182,6 +183,35 @@ fn every_kind_of_reply_survives_the_trip_through_its_json() -> Tested {
     let loading = Status { model: ModelStatus::Loading, ranker: ModelStatus::Unset, door: None, ..status() };
     assert_round(&Call::Status, &Reply::Status(Box::new(loading)))?;
     assert_round(&Call::Stop, &Reply::Stopping)
+}
+
+#[test]
+fn the_line_of_the_doors_certificate_survives_the_trip_and_is_absent_without_one() -> Tested {
+    let states = [
+        (CertificateState::Sound, "sound"),
+        (
+            CertificateState::Ending,
+            "ends within 7 days: put a new certificate and its key in the place of these files, and the door shows \
+             it without a restart",
+        ),
+        (
+            CertificateState::Ended,
+            "has ended, so callers refuse the door: put a new certificate and its key in the place of these files, \
+             and the door shows it without a restart",
+        ),
+        (CertificateState::Unfit("`door.key`: it is missing".to_owned()), "`door.key`: it is missing"),
+    ];
+    for (state, said) in states {
+        let ends = Some("2030-03-17 17:46:40 UTC".to_owned());
+        let certificate = Some(CertificateStatus { file: "home/door.pem".to_owned(), ends, state });
+        let reply = Reply::Status(Box::new(Status { certificate, ..status() }));
+        assert_round(&Call::Status, &reply)?;
+        let line = json!({"file": "home/door.pem", "ends": "2030-03-17 17:46:40 UTC", "state": said});
+        assert_eq!(serde_json::from_str::<Value>(&shown(&reply))?.pointer("/certificate"), Some(&line));
+    }
+    let without = serde_json::from_str::<Value>(&shown(&Reply::Status(Box::new(status()))))?;
+    assert_eq!(without.pointer("/certificate"), None);
+    Ok(())
 }
 
 #[test]

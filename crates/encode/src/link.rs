@@ -14,6 +14,7 @@ pub(crate) const SILENT: &str = "the model worker ended without an answer: run i
 const UNASKED: &str = "the model worker answered a call it was not asked: use the same sift on both ends";
 const LINK_IDLE: Duration = Duration::from_secs(60);
 pub const MOST_BATCHES: usize = 2;
+pub const MOST_SENT: usize = 8;
 pub const MOST_PENDING: usize = 64;
 pub const CROWDED: &str = "the model worker has too many calls waiting: try again when it has answered some";
 
@@ -34,6 +35,7 @@ struct Waiting {
     bulk: VecDeque<Queued>,
     asked: HashSet<u64>,
     in_flight: HashSet<u64>,
+    batches: HashSet<u64>,
     abandoned: HashSet<u64>,
     answered: HashMap<u64, Message>,
     broken: Option<String>,
@@ -66,23 +68,38 @@ impl Waiting {
     }
 
     fn roomy(&self) -> bool {
-        self.in_flight.len() < MOST_BATCHES
+        self.in_flight.len() < MOST_SENT
+    }
+
+    fn urgent_due(&self) -> bool {
+        !self.urgent.is_empty() && self.roomy()
+    }
+
+    fn bulk_due(&self) -> bool {
+        !self.bulk.is_empty() && self.roomy() && self.batches.len() < MOST_BATCHES
     }
 
     fn due(&self) -> bool {
-        !self.urgent.is_empty() || (!self.bulk.is_empty() && self.roomy())
+        self.urgent_due() || self.bulk_due()
     }
 
     fn pop(&mut self) -> Option<Message> {
-        if let Some(queued) = self.urgent.pop_front() {
-            return Some(queued.message);
-        }
-        if !self.roomy() {
+        let queued = if self.urgent_due() {
+            self.urgent.pop_front()?
+        } else if self.bulk_due() {
+            let batch = self.bulk.pop_front()?;
+            self.batches.extend(batch.id);
+            batch
+        } else {
             return None;
-        }
-        let queued = self.bulk.pop_front()?;
+        };
         self.in_flight.extend(queued.id);
         Some(queued.message)
+    }
+
+    fn land(&mut self, id: u64) {
+        self.in_flight.remove(&id);
+        self.batches.remove(&id);
     }
 
     fn withdraw(&mut self, id: u64) -> bool {
@@ -99,12 +116,12 @@ impl Waiting {
         let spent = if let Message::Failed { reason, .. } = &answer { Some(reason.clone()) } else { None };
         match called(&answer) {
             Some(id) if self.asked.contains(&id) => {
-                self.in_flight.remove(&id);
+                self.land(id);
                 self.answered.insert(id, answer);
                 spent
             }
             Some(id) if self.abandoned.remove(&id) => {
-                self.in_flight.remove(&id);
+                self.land(id);
                 spent
             }
             Some(0) if spent.is_some() => spent,

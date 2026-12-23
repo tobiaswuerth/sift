@@ -1565,6 +1565,7 @@ dependencies = [
  "sift-core",
  "sift-model",
  "sift-proto",
+ "sift-reach",
  "sift-sched",
  "sift-start",
  "sift-store",
@@ -1589,6 +1590,7 @@ dependencies = [
  "sift-store",
  "sift-sync",
  "sift-testkit",
+ "sift-tls",
  "tempfile",
  "toml",
  "toml_edit",
@@ -1598,16 +1600,13 @@ dependencies = [
 name = "sift-fetch"
 version = "0.0.0"
 dependencies = [
- "http-body-util",
- "hyper",
- "hyper-util",
  "sift-core",
  "sift-model",
+ "sift-reach",
  "sift-store",
  "sift-testkit",
  "sift-tls",
  "tempfile",
- "tokio",
  "tokio-rustls",
 ]
 
@@ -1659,6 +1658,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sift-reach"
+version = "0.0.0"
+dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "sift-core",
+ "sift-sched",
+ "sift-store",
+ "sift-testkit",
+ "sift-tls",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
 name = "sift-sched"
 version = "0.0.0"
 dependencies = [
@@ -1692,6 +1707,7 @@ dependencies = [
  "sift-core",
  "sift-encode",
  "sift-engine",
+ "sift-reach",
  "sift-sched",
  "sift-search",
  "sift-sync",

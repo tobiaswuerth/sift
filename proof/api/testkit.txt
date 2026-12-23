@@ -70,6 +70,7 @@ crate::homes mod
 crate::homes::HOME_VARIABLE const & str
 crate::homes::data fn data (command : & mut Command , folder : & Path) -> PathBuf
 crate::homes::environment fn environment < 'a > (command : & 'a mut Command , home : & Path) -> & 'a mut Command
+crate::homes::of_a_user fn of_a_user < 'a > (command : & 'a mut Command , folder : & Path) -> & 'a mut Command
 crate::homes::sealed fn sealed (command : & mut Command) -> & mut Command
 crate::imprints mod
 crate::imprints::imprint fn imprint (io : Io < '_ > , path : & Path) -> Result < Imprint , Failure >
@@ -190,6 +191,7 @@ crate::runtime mod
 crate::runtime::Unopened struct
 crate::runtime::library fn library () -> Option < PathBuf >
 crate::runtime::open_from fn open_from (library : Option < PathBuf >) -> Result < Runtime , Unopened >
+crate::runtime::refuse_loud fn refuse_loud (telemetry : Option < & OsStr >) -> Result < () , Unopened >
 crate::runtime::shared fn shared () -> Result < & 'static Runtime , Unopened >
 crate::secure mod
 crate::secure::secure_host fn secure_host (papers : & Papers , reply : impl Fn (& str) -> Vec < u8 > + Send + Sync + 'static) -> io :: Result < Acceptor >
@@ -203,6 +205,8 @@ crate::seeded::Seeded::note fn note (& mut self , sections : u64) -> String
 crate::seeded::Seeded::word fn word (& mut self) -> & 'static str
 crate::seeded::Seeded::words fn words (& mut self , count : u64) -> String
 crate::seeded::VOCABULARY const & [& str]
+crate::stuck mod
+crate::stuck::stuck_on fn stuck_on (package : & Path , word : & str) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny mod
 crate::tiny::Pooled enum {Last, First, Mean}
 crate::tiny::TinyModel enum {Qwen3, Qwen3Mha, Qwen3Both, Qwen3Wide, ModernBert, Ranker, Bert}

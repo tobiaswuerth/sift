@@ -30,6 +30,7 @@ use sift_testkit::tiny::{Pooled, TinyModel, packaged};
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(30);
+pub(crate) const NOW: Duration = Duration::from_secs(2_000_000_000);
 
 pub(crate) struct Rig {
     pub(crate) dir: tempfile::TempDir,
@@ -120,6 +121,7 @@ pub(crate) fn options() -> Options {
         deadline: PATIENCE,
         threads: 2,
         starter: threaded(),
+        calendar: Arc::new(|| NOW),
     }
 }
 

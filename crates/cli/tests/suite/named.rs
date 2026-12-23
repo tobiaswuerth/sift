@@ -22,7 +22,7 @@ use tempfile::TempDir;
 
 use crate::rig::{Tested, at, json, refused, sandbox, sift};
 
-const OFFERED_NAME: &str = "tiny-offered";
+pub(crate) const OFFERED_NAME: &str = "tiny-offered";
 
 struct LentDepot(Arc<Depot>);
 
@@ -32,19 +32,23 @@ impl Transport for LentDepot {
     }
 }
 
-struct Counter {
+pub(crate) struct Counter {
     folder: TempDir,
-    home: Home,
+    pub(crate) home: Home,
     built: PathBuf,
-    depot: Arc<Depot>,
+    pub(crate) depot: Arc<Depot>,
     dials: Cell<u32>,
 }
 
 impl Counter {
     fn stocked() -> Result<Self, Box<dyn Error>> {
+        Self::holding(TinyModel::Qwen3, Purpose::Embedding)
+    }
+
+    pub(crate) fn holding(model: TinyModel, kind: Purpose) -> Result<Self, Box<dyn Error>> {
         let folder = tempfile::tempdir()?;
-        let built = packaged(&folder.path().join("built"), TinyModel::Qwen3, Pooled::Last)?;
-        let depot = Arc::new(Depot::stocked(&built, OFFERED_NAME, Purpose::Embedding)?);
+        let built = packaged(&folder.path().join("built"), model, Pooled::Last)?;
+        let depot = Arc::new(Depot::stocked(&built, OFFERED_NAME, kind)?);
         let clock: Arc<dyn Clock> = Arc::new(Still::default());
         let files = Arc::new(Disk::from(Arc::clone(&clock)));
         let home = Home::new(&folder.path().join("home"), files, clock);
@@ -64,7 +68,7 @@ impl Counter {
         self.asked_for(std::slice::from_ref(self.depot.entry()), PathBuf::from(written), kind)
     }
 
-    fn resting_place(&self) -> PathBuf {
+    pub(crate) fn resting_place(&self) -> PathBuf {
         self.home.folder.join("packages").join(self.depot.entry().hash)
     }
 }

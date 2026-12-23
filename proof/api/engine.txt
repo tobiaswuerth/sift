@@ -12,6 +12,9 @@ crate::access::Rights struct
 crate::access::Rights.sync field bool
 crate::access::Rights::named fn named (words : & [String]) -> Result < Self , Fault >
 crate::access::Rights::words fn words (self) -> Vec < & 'static str >
+crate::calendar mod
+crate::calendar::Calendar type = Arc < dyn Fn () -> Duration + Send + Sync >
+crate::calendar::machine_calendar fn machine_calendar () -> Calendar
 crate::call mod
 crate::call use sift_search :: read :: View
 crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Syncing), Status, Stop}
@@ -39,6 +42,18 @@ crate::call::Syncing.collections field Vec < String >
 crate::call::Syncing.patience field Duration
 crate::call::Syncing.wait field Wait
 crate::call::Wait enum {Nothing, # [default] Words, Meaning}
+crate::certificate mod
+crate::certificate::PemBytes struct
+crate::certificate::PemFile struct < 'a >
+crate::certificate::PemFile.file field & 'a Path
+crate::certificate::PemFile.role field & 'a str
+crate::certificate::PemPair struct
+crate::certificate::PemPair::named fn named (config : & Config) -> Option < Self >
+crate::certificate::PemPair::presented fn presented (& self , drawn : & PemBytes) -> Result < Presented , Fault >
+crate::certificate::PemPair::read fn read (& self , home : & Home) -> Result < PemBytes , Fault >
+crate::certificate::PemPair::renew fn renew (& self , presented : & Presented , drawn : & PemBytes) -> Result < () , Fault >
+crate::certificate::pem fn pem (home : & Home , named : & PemFile < '_ >) -> Result < Vec < u8 > , Fault >
+crate::certificate::unfit fn unfit (role : & str , mistrust : & Mistrust) -> Fault
 crate::changes mod
 crate::changes::change fn change < T > (home : & Home , change : impl FnOnce (& mut Config) -> Result < T , Fault >) -> Result < T , Fault >
 crate::config mod
@@ -94,6 +109,7 @@ crate::engine::Engine::idle fn idle (& self) -> Duration
 crate::engine::Engine::open fn open (home : Home , options : Options , far : Arc < dyn Far >) -> Result < Self , Fault >
 crate::engine::Engine::rest fn rest (& self)
 crate::engine::Options struct
+crate::engine::Options.calendar field Calendar
 crate::engine::Options.converter field PathBuf
 crate::engine::Options.deadline field Duration
 crate::engine::Options.program field Program
@@ -126,6 +142,7 @@ crate::home::Home::remove fn remove (& self , name : & str) -> Result < () , Fau
 crate::home::Home::store fn store (& self , name : & str) -> PathBuf
 crate::home::Home::stores fn stores (& self) -> Result < Vec < String > , Fault >
 crate::home::Home::write fn write (& self , config : & Config) -> Result < () , Fault >
+crate::home::PACKAGES const & str
 crate::home::Standing struct
 crate::home::Standing.config field Config
 crate::home::Standing.fault field Option < String >
@@ -146,6 +163,11 @@ crate::model::ModelSlot::status fn status (& self) -> ModelStatus
 crate::model::Start type < M > = Arc < dyn Fn () -> Result < Arc < M > , Fault > + Send + Sync >
 crate::reply mod
 crate::reply use sift_search :: fields :: Field
+crate::reply::CertificateState enum {Sound, Ending, Ended, Unfit (String)}
+crate::reply::CertificateStatus struct
+crate::reply::CertificateStatus.ends field Option < String >
+crate::reply::CertificateStatus.file field String
+crate::reply::CertificateStatus.state field CertificateState
 crate::reply::Described struct
 crate::reply::Described.documents field u64
 crate::reply::Described.encoded field u64
@@ -177,6 +199,7 @@ crate::reply::Reply enum {Answer (Answer), Documents (Documents), Collections (V
 crate::reply::Reply::faulted fn faulted (& self) -> bool
 crate::reply::Status struct
 crate::reply::Status.broken field Vec < Described >
+crate::reply::Status.certificate field Option < CertificateStatus >
 crate::reply::Status.collections field Vec < Detail >
 crate::reply::Status.config field Option < String >
 crate::reply::Status.door field Option < String >

@@ -49,6 +49,7 @@ ed0098e3ea6324cf366e7bf1d6afb789 tests/suite/corners.rs::a_model_that_has_encode
 39e23a57088cd014e1e88f1493543890 tests/suite/corners.rs::a_store_whose_index_cannot_be_read_is_still_listed_from_its_summaries
 b5026d380f128ba3d1b8e836e1e1649b tests/suite/corners.rs::a_store_with_a_damaged_segment_is_listed_with_what_it_lacks_until_a_sync_heals_it
 52722ef3df08d33ffa647606de9ab20c tests/suite/corners.rs::a_sweep_that_fails_after_a_sync_is_noted_on_the_sync_and_its_last_answer
+778335bd9734947c2716bcffc4029477 tests/suite/corners.rs::a_sweep_that_fails_after_the_model_failed_is_told_beside_the_models_fault
 77edd44132a94c629ce85ceb92a3a344 tests/suite/corners.rs::a_sync_of_a_folder_that_vanished_reports_the_failure_and_is_done
 6367c0c5928be883ff4e4b6dfe68b915 tests/suite/corners.rs::failing_engine
 c2eb3f0494df1a13540a24c2eb9161c1 tests/suite/corners.rs::only_a_failed_read_or_a_failed_sync_counts_as_faulted
@@ -58,6 +59,13 @@ c2eb3f0494df1a13540a24c2eb9161c1 tests/suite/corners.rs::only_a_failed_read_or_a
 5db212dbb785bc36b5319dbdea6126b4 tests/suite/doors.rs::door
 49fbedc19f1dd7964cfbf897a18bee8a tests/suite/earlier.rs::a_home_that_holds_both_configurations_reads_the_toml_one
 a7bf520896b07ff62b273ade0418b9b5 tests/suite/earlier.rs::a_home_with_an_earlier_configuration_is_refused_with_the_advice_and_nothing_is_touched
+86ff3281e4a87e952ce8f86e9692111a tests/suite/expiring.rs::Doorway::line
+b16bc87aaa9ba69cdb5be7eb79963676 tests/suite/expiring.rs::Doorway::showing
+1290fabc22112fb08a08594e4f1977e8 tests/suite/expiring.rs::Doorway::told
+ba16ab4e2082530e1709ab0950328e14 tests/suite/expiring.rs::a_home_without_a_door_on_the_network_or_without_a_certificate_has_no_such_line
+bda04ab9c6b32b30956ce671c8c69811 tests/suite/expiring.rs::papers
+de9dac74832a17710a92140156287b0a tests/suite/expiring.rs::status_tells_a_key_that_does_not_belong_to_the_certificate_and_a_file_that_is_gone
+0b44c8c9cbb81f53f1b52db41cfd4de0 tests/suite/expiring.rs::status_warns_from_a_week_before_the_doors_certificate_ends
 8705c8ecbb3ae0880b47b0ce15ffddf7 tests/suite/fakes.rs::Scripted::call
 96133d84f48e6c036e5feb722fb380c1 tests/suite/fakes.rs::Scripted::new
 f00ec6361a7909e92c147c3de98877b6 tests/suite/fakes.rs::Scripted::seen
@@ -87,6 +95,7 @@ efc1ac6b3880b036f22291ae9b2cfa0a tests/suite/homes.rs::full
 992d82b384be622dabd93765f0bafb9e tests/suite/homes.rs::retargeting_a_missing_remote_or_badly_named_collection_is_refused
 a3d0ea8b2c646297c9ed40a2ab54e25a tests/suite/homes.rs::stores_are_listed_and_a_store_is_erased_by_name
 d6b2a778700760abeaf6adc337b402a5 tests/suite/homes.rs::the_locks_the_door_and_the_stores_belong_to_a_home_without_a_configuration
+ddaa3e8448724ecf31c34806072bb040 tests/suite/homes.rs::the_packages_fetched_into_a_new_home_belong_to_it
 b3f4c1b883c8de61c492554de301e3f2 tests/suite/hostile.rs::assert_written
 89f0c715c6b5079c62cff2284e7fc7d4 tests/suite/hostile.rs::at
 f9545b24cfd85eb47bf502dd034c30f9 tests/suite/hostile.rs::chosen
@@ -218,7 +227,7 @@ e526a93f4fd0a932ca59e388decad486 tests/suite/rig.rs::converter_program
 c00863d040d90410dc474181b2df07eb tests/suite/rig.rs::listed
 92a14f0899f0a15a0092e4c814d24ae9 tests/suite/rig.rs::modelled
 25b32225c72ebe8d49c1e0e39b2f3152 tests/suite/rig.rs::modelled_ranker
-88489ee2a36b16309b286d63bef9409a tests/suite/rig.rs::options
+97fa7d16c946bf0e35d8d524692bde9a tests/suite/rig.rs::options
 a63df04d8c472f4468dcdcc96a71f70f tests/suite/rig.rs::owned
 d25e55ce9cf73f09add8dbe52fcad4b0 tests/suite/rig.rs::places
 d1f230eb77cf4da6ad45f5a4366a4bc1 tests/suite/rig.rs::read

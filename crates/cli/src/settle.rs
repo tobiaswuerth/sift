@@ -7,7 +7,7 @@ use std::time::Duration;
 use sift_core::time::Deadline;
 use sift_encode::worker::{Program, WorkerDevice};
 use sift_engine::access::{Grant, Rights};
-use sift_engine::call::Call;
+use sift_engine::calendar::machine_calendar;
 use sift_engine::changes;
 use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
 use sift_engine::engine::{Engine, Options};
@@ -21,11 +21,10 @@ use sift_model::formula::Purpose;
 use sift_model::offered::PROVIDED;
 use sift_model::package::{Package, Trust};
 use sift_sched::pool::cores;
-use sift_serve::client::Caller;
 use sift_serve::far::HttpFar;
 use sift_serve::host::{Doors, Host, check};
 use sift_serve::identity::Renewal;
-use sift_serve::wire::printed::{Notice, shown};
+use sift_serve::wire::printed::Notice;
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
@@ -34,7 +33,6 @@ use sift_sync::source::Source;
 use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
 use crate::named::{Offering, package};
 use crate::outcome::Outcome;
-use crate::start::starter;
 use crate::words::say;
 
 pub(crate) const DEADLINE: Duration = Duration::from_millis(100);
@@ -43,10 +41,10 @@ const NOT_HERE: &str = "a collection another sift serves keeps the dimensions th
 const KEPT: &str = "not yet: the running engine holds the home; run `sift stop`, then delete the folder or add the \
                     name again";
 
-#[derive(Clone, Copy)]
-enum Role {
-    Encoder,
-    Ranker,
+pub struct Chosen {
+    pub kind: Purpose,
+    pub package: Option<PathBuf>,
+    pub worker: Option<String>,
 }
 
 struct Fitting {
@@ -77,7 +75,7 @@ fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
     let program = exe.with_file_name(format!("sift-model{}", std::env::consts::EXE_SUFFIX));
     let converter = exe.with_file_name(format!("sift-convert{}", std::env::consts::EXE_SUFFIX));
     let program = Program { path: program, runtime: None, device: WorkerDevice::Auto };
-    Ok(Options { program, converter, deadline, threads: cores(), starter: threaded() })
+    Ok(Options { program, converter, deadline, threads: cores(), starter: threaded(), calendar: machine_calendar() })
 }
 
 pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Error>> {
@@ -92,16 +90,10 @@ fn change_with(home: &Home, change: Change, offering: &mut Offering<'_>) -> Resu
         Change::Remove { name } => remove(home, &name)?,
         Change::Move { name, folder } => relocate(home, &name, folder)?,
         Change::Model { folder, worker, none } => {
-            let asked = folder.filter(|_| !none).map(|folder| package(home, folder, Purpose::Embedding, offering));
-            let fitting = asked.transpose()?.map(|found| fitting(home, found, Role::Encoder)).transpose()?;
-            let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
-            changes::change(home, |config| Ok(modelled(config, fitting, worker)))?
+            choose(home, Chosen { kind: Purpose::Embedding, package: folder.filter(|_| !none), worker }, offering)?
         }
         Change::Ranker { folder, worker } => {
-            let asked = folder.map(|folder| package(home, folder, Purpose::Ranking, offering));
-            let fitting = asked.transpose()?.map(|found| fitting(home, found, Role::Ranker)).transpose()?;
-            let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
-            changes::change(home, |config| Ok(ranked(config, fitting, worker)))?
+            choose(home, Chosen { kind: Purpose::Ranking, package: folder, worker }, offering)?
         }
         Change::Add(adding) => changes::change(home, |config| add(home, config, adding))?,
         Change::Door { listen, certificate, key, off } => {
@@ -110,6 +102,20 @@ fn change_with(home: &Home, change: Change, offering: &mut Offering<'_>) -> Resu
         }
     };
     Ok(Outcome::whole(text))
+}
+
+pub fn choose(home: &Home, chosen: Chosen, offering: &mut Offering<'_>) -> Result<String, Fault> {
+    let Chosen { kind, package: written, worker } = chosen;
+    let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
+    home.read()?;
+    let found = written.map(|written| package(home, written, kind, offering)).transpose()?;
+    let fitting = found.map(|folder| fitting(home, folder, kind)).transpose()?;
+    changes::change(home, |config| {
+        Ok(match kind {
+            Purpose::Embedding => modelled(config, fitting, worker),
+            Purpose::Ranking => ranked(config, fitting, worker),
+        })
+    })
 }
 
 pub(crate) fn settings(home: &Home) -> Result<Outcome, Box<dyn Error>> {
@@ -266,19 +272,18 @@ fn clear(home: &Home, name: &str) -> Result<(), Fault> {
     }
 }
 
-fn fitting(home: &Home, folder: PathBuf, role: Role) -> Result<Fitting, Fault> {
+fn fitting(home: &Home, folder: PathBuf, kind: Purpose) -> Result<Fitting, Fault> {
     let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
     let package = Package::open(home.files.as_ref(), &folder, Trust::Contents, deadline)?;
-    let ranks = package.formula().kind == Purpose::Ranking;
-    match (ranks, role) {
-        (true, Role::Encoder) => {
-            Err(Fault::Refused("this model ranks and does not encode: set it with `sift ranker FOLDER`".to_owned()))
-        }
-        (false, Role::Ranker) => {
-            Err(Fault::Refused("this model encodes and does not rank: set it with `sift model FOLDER`".to_owned()))
-        }
-        _ => Ok(Fitting { folder, width: package.formula().width }),
+    let formula = package.formula();
+    if formula.kind == kind {
+        return Ok(Fitting { folder, width: formula.width });
     }
+    let fitted = match kind {
+        Purpose::Embedding => "this model ranks and does not encode: set it with `sift ranker FOLDER`",
+        Purpose::Ranking => "this model encodes and does not rank: set it with `sift model FOLDER`",
+    };
+    Err(Fault::Refused(fitted.to_owned()))
 }
 
 fn modelled(config: &mut Config, fitting: Option<Fitting>, worker: Option<WorkerAt>) -> String {
@@ -379,12 +384,4 @@ pub(crate) fn serve(home: &Home, idle: Option<Duration>, deadline: Duration) -> 
     host.close()?;
     engine.close()?;
     Ok(Outcome::whole(Notice::new().with("stopped", Some(&folder.to_string())).shown()))
-}
-
-pub(crate) fn stop(home: Home) -> Result<Outcome, Box<dyn Error>> {
-    let folder = home.folder.display().to_string();
-    let caller = Caller::new(home, starter()?);
-    let absent =
-        || Notice::new().with("stopping", None).with("why", Some(&format!("no engine runs for {folder}"))).shown();
-    Ok(Outcome::whole(caller.reach(&Call::Stop)?.map_or_else(absent, |reply| shown(&reply))))
 }

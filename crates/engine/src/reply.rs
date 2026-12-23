@@ -131,12 +131,28 @@ pub enum ModelStatus {
     Failed(String),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CertificateState {
+    Sound,
+    Ending,
+    Ended,
+    Unfit(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CertificateStatus {
+    pub file: String,
+    pub ends: Option<String>,
+    pub state: CertificateState,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
     pub home: String,
     pub model: ModelStatus,
     pub ranker: ModelStatus,
     pub door: Option<String>,
+    pub certificate: Option<CertificateStatus>,
     pub config: Option<String>,
     pub tokens: Option<String>,
     pub collections: Vec<Detail>,

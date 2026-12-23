@@ -182,9 +182,10 @@ b3b8a2f07b748201380fd9c8109f1177 tests/suite/replies.rs::assert_round
 b599940ebb0e9854df82e7710d5c0648 tests/suite/replies.rs::lines
 d69cd4bf9371c576773070ddcf0a9639 tests/suite/replies.rs::skipped
 92bb2b5b12d6ad4c7fc915ebdd63b0f4 tests/suite/replies.rs::stages
-431be15a1fd66c5e652c65085dfb6a84 tests/suite/replies.rs::status
+9a838e6ad0e51f9b67043f14cfece2e1 tests/suite/replies.rs::status
 d8326f58495206abf991586337a03d0f tests/suite/replies.rs::synced
 a1e303f512080e2dcf21934ce777d4de tests/suite/replies.rs::textless
+c7744eeccdfa5cee9ea384274a9f5ea4 tests/suite/replies.rs::the_line_of_the_doors_certificate_survives_the_trip_and_is_absent_without_one
 84c8468db205e323a4f41fa2409a4de0 tests/suite/rig.rs::Engines::new
 8e9dbc8b911af7581520dc8e0bc14a22 tests/suite/rig.rs::Engines::started
 8d4bab161c07e142d3b1a9bb1685f6cc tests/suite/rig.rs::Engines::starter
@@ -210,7 +211,7 @@ ab20c77c80e939efbfbc8521a2464bff tests/suite/rig.rs::caller
 7495cfe9216f1d9f0b4c3581a995d765 tests/suite/rig.rs::granted
 ccdd18707aa77cc5f460bdf0ba5100ff tests/suite/rig.rs::json
 81c8e5e98de49b003638f9f8a1f25c9e tests/suite/rig.rs::minted
-f5485128a2e271760136ae51723a8592 tests/suite/rig.rs::options
+e419a7ddc4d248f113b08b60f2ed2ad2 tests/suite/rig.rs::options
 bfa3ecbdf948639c22d89a3495bc90b2 tests/suite/rig.rs::synced_words
 5ab22bee34f2bc176e4b482cbd4f1445 tests/suite/secure.rs::Secured::called
 7a2414387f789febafc99aab283241b8 tests/suite/secure.rs::Secured::ungreeted
@@ -229,6 +230,7 @@ d33bf65a6b2c31844f5f303f999f06c0 tests/suite/secure.rs::a_certificate_for_anothe
 49b9c05b25427c293273c70fa65f24d1 tests/suite/secure.rs::a_far_door_that_closes_during_the_greeting_is_told_as_closed_not_as_plain
 45bfac310c26f7d6364cf75897b6f5ca tests/suite/secure.rs::a_far_door_that_never_answers_the_greeting_ends_the_call_at_its_deadline
 0f5f7821db512f7bddf975498c3defb4 tests/suite/secure.rs::a_far_door_without_tls_1_3_is_told_as_out_of_date
+6aeed328cf00cbf26ed88383aacee8e2 tests/suite/secure.rs::a_key_on_disk_that_no_longer_fits_is_told_in_status_while_the_door_goes_on
 d1a0f3a62932f6c5e650c835a322c410 tests/suite/secure.rs::a_named_certificate_that_is_missing_or_holds_none_is_refused_before_any_call
 bc7b3f32421275e67e84ec515cc748db tests/suite/secure.rs::a_sift_that_names_no_certificate_for_a_tls_door_on_its_own_machine_is_told_what_to_do
 cdbcef567edaf6eaf85103c1067e3ee1 tests/suite/secure.rs::door

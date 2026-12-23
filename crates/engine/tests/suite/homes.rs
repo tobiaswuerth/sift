@@ -87,6 +87,14 @@ fn the_locks_the_door_and_the_stores_belong_to_a_home_without_a_configuration() 
 }
 
 #[test]
+fn the_packages_fetched_into_a_new_home_belong_to_it() -> Tested {
+    let rig = Rig::new()?;
+    rig.home.files.write(&rig.home.folder.join("packages").join(".staging").join("graph.onnx.part0"), b"x")?;
+    assert_eq!(rig.home.read()?, Config::default());
+    Ok(())
+}
+
+#[test]
 fn a_configuration_that_is_not_toml_fails_naming_the_file() -> Tested {
     assert_refused(&[(b"{ not toml", "is not a sift configuration: line 1: invalid key-value pair, expected key")])
 }

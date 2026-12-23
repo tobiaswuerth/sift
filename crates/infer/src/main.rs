@@ -1,5 +1,6 @@
+use std::env;
 use std::error::Error;
-use std::io::Write;
+use std::io::{self, Write};
 use std::process::ExitCode;
 
 use clap::Parser;
@@ -10,13 +11,25 @@ use crate::program::{WorkerArguments, run, runtime_library};
 
 fn main() -> ExitCode {
     let arguments = WorkerArguments::parse();
-    let outcome: Result<(), Box<dyn Error>> = runtime_library(&arguments, std::env::current_exe())
-        .map_err(Into::into)
-        .and_then(|library| run(&arguments, &library));
+    #[cfg(unix)]
+    let silenced = if env::var_os(sift_start::RUNTIME_TELEMETRY).is_some_and(|set| set == sift_start::TURNED_OFF) {
+        Ok(())
+    } else {
+        env::current_exe().and_then(|program| {
+            let mut anew = std::process::Command::new(program);
+            anew.args(env::args_os().skip(1)).env(sift_start::RUNTIME_TELEMETRY, sift_start::TURNED_OFF);
+            Err(std::os::unix::process::CommandExt::exec(&mut anew))
+        })
+    };
+    #[cfg(not(unix))]
+    let silenced = Ok(());
+    let library = silenced.and_then(|()| runtime_library(&arguments, env::current_exe()));
+    let outcome: Result<(), Box<dyn Error>> =
+        library.map_err(Into::into).and_then(|library| run(&arguments, &library, std::process::abort));
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let written = writeln!(std::io::stderr(), "sift-model: {error}");
+            let written = writeln!(io::stderr(), "sift-model: {error}");
             drop(written);
             ExitCode::FAILURE
         }

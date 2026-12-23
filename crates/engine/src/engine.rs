@@ -10,6 +10,7 @@ use sift_sched::pool::Pool;
 use sift_store::lock::Lock;
 
 use crate::access::Granted;
+use crate::calendar::Calendar;
 use crate::call::Call;
 use crate::config::Config;
 use crate::far::Far;
@@ -33,6 +34,7 @@ pub struct Options {
     pub deadline: Duration,
     pub threads: usize,
     pub starter: Starter,
+    pub calendar: Calendar,
 }
 
 pub struct Engine {
@@ -115,6 +117,7 @@ impl Engine {
             pool: &self.pool,
             jobs: &self.jobs,
             far: self.far.as_ref(),
+            calendar: &self.options.calendar,
             setup: self.setup()?,
             live: &self.setup,
         })

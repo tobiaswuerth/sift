@@ -17,6 +17,7 @@ pub mod runtime;
 pub mod pdfium;
 pub mod programs;
 pub mod tiny;
+pub mod stuck;
 pub mod wire;
 pub mod worker;
 pub mod golden;

@@ -17,11 +17,11 @@ const OWN_STARTS: usize = 8;
 const MOST_STARTS: usize = 64;
 const ROUNDS: usize = 5;
 
-fn told(flag: &str) -> bool {
+pub(crate) fn told(flag: &str) -> bool {
     env::args().any(|argument| argument == flag)
 }
 
-fn child_arguments(test: &str, flag: &str) -> Vec<OsString> {
+pub(crate) fn child_arguments(test: &str, flag: &str) -> Vec<OsString> {
     ["--exact", test, "--", flag].iter().map(OsString::from).collect()
 }
 

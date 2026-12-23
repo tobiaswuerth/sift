@@ -14,6 +14,7 @@ mod reader;
 mod rotary;
 mod runtime;
 mod serve;
+mod queue;
 mod renewal;
 mod session;
 mod soundness;

@@ -14,6 +14,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sift-core = { workspace = true }
 sift-engine = { workspace = true }
+sift-reach = { workspace = true }
 sift-sched = { workspace = true }
 sift-search = { workspace = true }
 sift-sync = { workspace = true }

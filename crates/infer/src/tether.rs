@@ -1,4 +1,4 @@
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -9,7 +9,7 @@ use sift_sched::pool::spawned;
 
 const LOOK: Duration = Duration::from_millis(50);
 pub const LOADING: Duration = Duration::from_mins(10);
-pub const PARTING: Duration = Duration::from_secs(10);
+pub const PARTING: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Attendance {
@@ -94,13 +94,23 @@ impl Drop for Finishing {
     }
 }
 
-fn late(said: &str, most: Duration) -> io::Error {
-    io::Error::new(io::ErrorKind::TimedOut, format!("{said} within {}: the program ends without it", spanned(most)))
+pub struct CutOff<'a> {
+    pub log: &'a mut dyn Write,
+    pub end: fn() -> !,
+}
+
+impl CutOff<'_> {
+    fn cut(self, said: &str, most: Duration) -> ! {
+        let told = writeln!(self.log, "sift-model: {said} within {}: the program ends without it", spanned(most));
+        drop(told);
+        (self.end)()
+    }
 }
 
 pub fn tethered<Input, Outcome>(
     input: Input,
     clock: &Arc<dyn Clock>,
+    cutting: CutOff<'_>,
     work: impl FnOnce(Tethered<Input>) -> Outcome + Send + 'static,
 ) -> io::Result<Outcome>
 where
@@ -118,8 +128,8 @@ where
     })?;
     drop(running);
     match tether.end() {
-        Attendance::Loading => Err(late("the model was not loaded", LOADING)),
-        Attendance::Parted => Err(late("the caller is gone and the model did not come to an end", PARTING)),
+        Attendance::Loading => cutting.cut("the model was not loaded", LOADING),
+        Attendance::Parted => cutting.cut("the caller is gone and the model did not come to an end", PARTING),
         Attendance::Attended | Attendance::Finished => {
             told.try_recv().map_err(|error| io::Error::other(format!("the model's thread broke off: {error}")))
         }

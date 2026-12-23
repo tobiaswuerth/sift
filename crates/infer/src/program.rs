@@ -12,7 +12,7 @@ use sift_fetch::progress::{ProgressLines, Screen};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{listen, serve};
 use sift_infer::session::{Choice, Runtime};
-use sift_infer::tether::tethered;
+use sift_infer::tether::{CutOff, tethered};
 use sift_model::formula::Purpose;
 use sift_model::offered::{self, PROVIDED};
 use sift_model::package::{Package, Trust};
@@ -122,7 +122,7 @@ pub(crate) fn runtime_library(arguments: &WorkerArguments, exe: io::Result<PathB
     Ok(folder.join(library_name()))
 }
 
-pub(crate) fn run(arguments: &WorkerArguments, library: &Path) -> Result<(), Box<dyn Error>> {
+pub(crate) fn run(arguments: &WorkerArguments, library: &Path, end: fn() -> !) -> Result<(), Box<dyn Error>> {
     match &arguments.command {
         Some(PackCommand::Entry(entry)) => print_entry(entry),
         Some(PackCommand::Pack(pack)) => pack_model(pack, &Runtime::open(library)?),
@@ -133,7 +133,7 @@ pub(crate) fn run(arguments: &WorkerArguments, library: &Path) -> Result<(), Box
                 let missing = "give --package FOLDER to run a model or the pack subcommand";
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
             };
-            worker(arguments, folder, &Runtime::open(library)?.staffed(cores()))
+            worker(arguments, folder, library, end)
         }
     }
 }
@@ -188,17 +188,18 @@ struct Runnable {
 
 struct Preparing<'a> {
     folder: &'a Path,
-    runtime: &'a Runtime,
+    library: &'a Path,
     device: Choice,
     clock: &'a Arc<dyn Clock>,
 }
 
 impl Preparing<'_> {
     fn runnable(&self) -> Result<Runnable, Box<dyn Error + Send + Sync>> {
+        let runtime = Runtime::open(self.library)?.staffed(cores());
         let files = Disk::from(Arc::clone(self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), CALL_PATIENCE);
         let package = Package::open(&files, self.folder, Trust::Contents, deadline)?;
-        let model = Loaded::load(&package, self.runtime, self.device)?;
+        let model = Loaded::load(&package, &runtime, self.device)?;
         let timing = model.measure(self.clock.as_ref())?;
         let formula = package.formula();
         let described = Model {
@@ -219,17 +220,18 @@ fn untied(error: Box<dyn Error + Send + Sync>) -> Box<dyn Error> {
     error
 }
 
-fn worker(arguments: &WorkerArguments, folder: &Path, runtime: &Runtime) -> Result<(), Box<dyn Error>> {
+fn worker(arguments: &WorkerArguments, folder: &Path, library: &Path, end: fn() -> !) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let (token, device) = (arguments.token.clone(), arguments.device.into());
     if let Some(address) = &arguments.listen {
-        let loaded = Preparing { folder, runtime, device, clock: &clock }.runnable();
+        let loaded = Preparing { folder, library, device, clock: &clock }.runnable();
         let Runnable { model, described } = loaded.map_err(untied)?;
         return Ok(listen(&model, &described, &token, address, &mut io::stderr())?);
     }
-    let (folder, runtime, ticking) = (folder.to_owned(), runtime.clone(), Arc::clone(&clock));
-    let served = tethered(io::stdin(), &clock, move |calls| {
-        let preparing = Preparing { folder: &folder, runtime: &runtime, device, clock: &ticking };
+    let (folder, library, ticking) = (folder.to_owned(), library.to_owned(), Arc::clone(&clock));
+    let cutting = CutOff { log: &mut io::stderr(), end };
+    let served = tethered(io::stdin(), &clock, cutting, move |calls| {
+        let preparing = Preparing { folder: &folder, library: &library, device, clock: &ticking };
         let Runnable { model, described } = preparing.runnable()?;
         Ok(serve(&model, &described, &token, calls, &mut io::stdout().lock())?)
     })?;

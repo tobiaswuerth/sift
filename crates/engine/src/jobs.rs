@@ -113,7 +113,7 @@ impl SyncJob {
         let note = format!("merging: {failure}");
         let answered = self.last.iter_mut().map(|last| &mut last.synced);
         for synced in std::iter::once(&mut self.synced).chain(answered) {
-            synced.fault.get_or_insert_with(|| note.clone());
+            synced.fault = Some(synced.fault.take().map_or_else(|| note.clone(), |fault| format!("{fault}; {note}")));
         }
     }
 

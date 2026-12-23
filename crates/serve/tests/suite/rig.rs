@@ -31,6 +31,7 @@ use tempfile::TempDir;
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
 const WORKER_DEADLINE: Duration = Duration::from_secs(30);
+pub(crate) const NOW: Duration = Duration::from_secs(2_000_000_000);
 const WORKER_THREADS: usize = 2;
 const SYNC_PATIENCE: Duration = Duration::from_secs(30);
 
@@ -46,6 +47,7 @@ pub(crate) fn options() -> Options {
         deadline: WORKER_DEADLINE,
         threads: WORKER_THREADS,
         starter: threaded(),
+        calendar: Arc::new(|| NOW),
     }
 }
 

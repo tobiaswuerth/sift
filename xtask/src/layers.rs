@@ -12,6 +12,7 @@ pub const ORDER: &[&str] = &[
     "sift-proto",
     "sift-start",
     "sift-tls",
+    "sift-reach",
     "sift-convert",
     "sift-model",
     "sift-fetch",

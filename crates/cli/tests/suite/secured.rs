@@ -148,6 +148,23 @@ fn a_second_home_searches_through_a_tls_door_whose_certificate_it_names() -> Tes
 }
 
 #[test]
+fn status_tells_a_door_certificate_that_has_ended_from_one_that_is_sound() -> Tested {
+    let kit = sandbox()?;
+    let past = issued(&Subject { seed: 1, host: HOST, begins: 0, ends: 1_000_000_000 });
+    let mut told = Vec::new();
+    for (name, papers) in [("past", past), ("sound", papers(1))] {
+        json(&opened(&kit.home, "127.0.0.1:0", &laid(&kit, name, &papers)?)?)?;
+        let status = json(&sift(&kit.home, &["status"])?)?;
+        let state = at(&status, "/certificate/state").as_str().unwrap_or_default().to_owned();
+        let state = state.split_once(',').map(|(first, _)| first.to_owned()).unwrap_or(state);
+        told.push(format!("{}: {state}", at(&status, "/certificate/ends").as_str().unwrap_or_default()));
+        quiet(&kit.home)?;
+    }
+    assert_eq!(told, ["2001-09-09 01:46:40 UTC: has ended", "2100-01-01 00:00:00 UTC: sound"]);
+    Ok(())
+}
+
+#[test]
 fn a_replacement_that_does_not_fit_is_told_once_by_the_serving_engine() -> Tested {
     let kit = sandbox()?;
     let (address, laid) = (free_address()?, laid(&kit, "door", &papers(1))?);

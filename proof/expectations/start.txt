@@ -9,7 +9,9 @@ e70d8c71eba2fc58db77250f822ab4eb tests/suite/caps.rs::a_cap_of_zero_is_refused_b
 245be25e0dba9bd88f02735c49fbdd6d tests/suite/caps.rs::a_program_that_cannot_be_started_names_its_refusal
 7520973e547fddcc5bde780c5e962263 tests/suite/caps.rs::allocating_arguments
 e97539fcf9c39fb8addaec39f577d011 tests/suite/fallback.rs::only_a_refused_breakaway_is_tried_again_without_it
-ad59e937cac9084f8f9e719601c5f826 tests/suite/orphans.rs::child_arguments
+0a3c3104e3c6bccde3f266966af495c7 tests/suite/orphans.rs::child_arguments
 6d87b0f405276d5ad60f7a860b2e6922 tests/suite/orphans.rs::every_child_of_a_starter_that_ends_while_it_starts_them_ends_too
 1677ae8a3916513d1c288e9bbd222ce2 tests/suite/orphans.rs::starting_child
-8d9ad2fc53872b1f68695ed45fae752e tests/suite/orphans.rs::told
+3c9170823bf2262a02b6fb85ea6176ed tests/suite/orphans.rs::told
+8564121c5b8576a69cfb249e4cea65b1 tests/suite/telemetry.rs::a_worker_is_started_with_the_telemetry_of_the_model_runtime_turned_off
+1ca27aea2a49d7990127b944fa857c0a tests/suite/telemetry.rs::loud_starter
