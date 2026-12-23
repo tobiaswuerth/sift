@@ -111,6 +111,11 @@ fn raised(base: u32, bits: u64) -> impl Iterator<Item = u32> {
     each.map(move |held| base.saturating_add(held.trailing_zeros()))
 }
 
+#[must_use]
+pub fn overlapping(one: &RowSet, other: &RowSet) -> bool {
+    one.words.iter().zip(&other.words).any(|(word, more)| word & more != 0)
+}
+
 pub fn absent(set: &RowSet) -> impl Iterator<Item = u32> + '_ {
     let words = (0_u32..).step_by(64).zip(&set.words);
     words.flat_map(|(base, word)| raised(base, !word)).take_while(|row| *row < set.rows)

@@ -56,15 +56,6 @@ pub const EXCUSED: &[Excused] = &[
                  keeps their order; a hit carries no score, so only the order shows",
     },
     Excused {
-        package: "crates/sync",
-        key: "src/merge.rs Replacing::published",
-        hash: "31236696fe3b99497cbcb026b0092c32",
-        mutant: "replace > with < in Replacing<'_>::published",
-        reason: "a merged segment writes only the rows whose text was kept, so its row count is positive only when \
-                 its kept text count is positive; the mutant decides from the kept text count alone and keeps or \
-                 drops the same segment",
-    },
-    Excused {
         package: "crates/store",
         key: "src/publish.rs newer",
         hash: "48d9ba2b531c406695671fe004d013c0",

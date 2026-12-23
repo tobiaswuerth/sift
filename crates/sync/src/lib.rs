@@ -3,6 +3,7 @@ pub mod convert;
 pub mod records;
 pub mod source;
 pub mod folder;
+mod resting;
 pub mod merge;
 pub mod promise;
 pub mod plan;

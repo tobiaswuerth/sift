@@ -233,13 +233,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "47abd1c161f62e3f9e8dd339ed0df593",
+        hash: "27605f20a4e9f1cde250b2122298ade2",
         reason: "folds in flight, held to MOST_FOLDS by next() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "47abd1c161f62e3f9e8dd339ed0df593",
+        hash: "27605f20a4e9f1cde250b2122298ade2",
         reason: "held to MOST_NAMED entries by remember and skip in run.rs; the count carries the total",
     },
 ];

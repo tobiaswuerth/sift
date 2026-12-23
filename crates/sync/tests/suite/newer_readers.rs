@@ -10,7 +10,7 @@ use sift_testkit::converter::{ConverterFake, change, nest};
 use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
 
-use crate::halfway::Breaking;
+use crate::halfway::breaking;
 use crate::nested::{Tested, inner, outer, rig};
 use crate::refused::reopened;
 use crate::support::plan;
@@ -64,8 +64,7 @@ fn a_second_archive_that_could_not_be_read_under_a_newer_converter_is_read_by_th
 #[test]
 fn a_second_archive_is_read_by_a_newer_converter_though_the_sync_before_ended_after_the_first() -> Tested {
     let (fake, kit) = twins()?;
-    let (files, collection) = (Arc::clone(&kit.files), Arc::clone(&kit.collection));
-    let breaking = Breaking { fake: Arc::clone(&fake), files, collection, after: "one.aa#new.md", at: "two.aa" };
+    let breaking = breaking(&fake, &kit, "one.aa#new.md", "two.aa");
     assert!(!whole(&kit, Arc::new(breaking))?, "the sync was not stopped");
     let after = reopened(&kit, &Arc::new(kit.files.faults.restarted()))?;
     let held = |name: &str| after.read(&format!("kit/{name}#new.md:1-1"), 4_000).is_ok();

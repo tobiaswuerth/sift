@@ -195,6 +195,28 @@ fn a_store_seals_its_first_32_segments_at_the_planned_size() -> Tested {
 }
 
 #[test]
+fn a_sync_whose_texts_change_places_never_publishes_a_manifest_over_64_segments() -> Tested {
+    let store = Store::new()?;
+    fill(&store.tree, 0, 400);
+    let source = || -> Arc<dyn Source> { Arc::<Tree>::clone(&store.tree) };
+    sync(&store.pool, &store.collection, source(), plan(3, Duration::from_secs(60)))?;
+    locked(&store.watching.seen).clear();
+    for number in 0..400 {
+        store.tree.put(&format!("docs/d{number:03}.txt"), &format!("ferry {} cargo", tag(399 - number)));
+        store.tree.put(&format!("docs/d{number:03}n.txt"), &format!("granite {} slate", tag(number)));
+    }
+    let report = sync(&store.pool, &store.collection, source(), plan(3, Duration::ZERO))?;
+    assert_eq!((report.added, report.changed, report.failures), (400, 400, 0));
+    let seen = counts(&store.watching);
+    let most = seen.iter().copied().max().unwrap_or(0);
+    assert!((9..=MOST_LIVE).contains(&most), "a live manifest held {most} segments: {seen:?}");
+    let snapshot = store.collection.snapshot();
+    let live = snapshot.parts().iter().map(|part| part.opened.rows.count().saturating_sub(part.dead.count()));
+    assert_eq!((snapshot.manifest().documents, live.sum::<u32>()), (800, 800));
+    Ok(())
+}
+
+#[test]
 fn a_crowded_store_seals_segments_a_tier_larger_from_32() -> Tested {
     assert_sealed(120, 33)
 }

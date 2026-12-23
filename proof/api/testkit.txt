@@ -237,8 +237,10 @@ crate::tiny::packaged_with fn packaged_with (to : & Path , kind : TinyModel , qu
 crate::tiny::tokenizer fn tokenizer () -> String
 crate::tiny::write fn write (folder : & Path , kind : TinyModel) -> Made
 crate::tree mod
+crate::tree::Leaf struct
 crate::tree::Tree struct
 crate::tree::Tree::breaks fn breaks (& self , paths : & [& str])
+crate::tree::Tree::exchange fn exchange (& self , path : & str , other : Option < Leaf >) -> Option < Leaf >
 crate::tree::Tree::put fn put (& self , path : & str , text : & str)
 crate::tree::Tree::reads fn reads (& self) -> u64
 crate::tree::Tree::refuse fn refuse (& self , paths : & [& str])

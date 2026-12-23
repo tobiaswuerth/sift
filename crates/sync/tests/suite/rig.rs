@@ -108,9 +108,13 @@ pub(crate) struct Rig {
 
 impl Rig {
     pub(crate) fn new() -> Result<Arc<Self>, Box<dyn std::error::Error>> {
+        Self::staffed(2)
+    }
+
+    pub(crate) fn staffed(threads: usize) -> Result<Arc<Self>, Box<dyn std::error::Error>> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let files = Arc::new(Hooked { inner: Arc::new(Memory::from(Arc::clone(&clock))), armed: Mutex::new(None) });
-        let pool = Pool::start(2, Arc::clone(&clock))?;
+        let pool = Pool::start(threads, Arc::clone(&clock))?;
         let collection =
             Arc::new(Collection::open(Arc::<Hooked>::clone(&files), clock, Path::new("store"), Arc::new(Alone))?);
         Ok(Arc::new(Self { pool, collection, tree: Arc::new(Tree::default()), files }))

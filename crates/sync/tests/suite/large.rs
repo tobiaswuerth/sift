@@ -8,9 +8,10 @@ use sift_sync::folder::Folder;
 use sift_sync::report::Skipped;
 use sift_sync::source::{Listed, Listing, Source};
 use sift_sync::{Report, sync};
-use sift_testkit::converter::{ConverterFake, FileCall, FilingConverter};
+use sift_testkit::converter::{ConverterFake, FileCall, FilingConverter, nest};
 use sift_testkit::kit::Kit;
 
+use crate::nested::{inner, outer};
 use crate::support::plan;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
@@ -201,6 +202,21 @@ impl Source for Plain {
     fn read(&self, _path: &str, _from: u64, _most: u64) -> Result<Vec<u8>, Failure> {
         Ok(Vec::new())
     }
+}
+
+#[test]
+fn the_documents_of_an_archive_that_grew_past_64_mib_stay_when_its_reading_fails_midway() -> Tested {
+    let kit = Kit::new()?;
+    let inner_fake = Arc::new(ConverterFake::new());
+    inner_fake.supporting("aa", "alpha", 1);
+    nest(&inner_fake, "torn.aa", vec![outer("granite outer"), inner("note.md", "basalt note")]);
+    let fake = Arc::new(FilingConverter::new(inner_fake));
+    assert_eq!(synced(&kit, &fake, vec![lying("torn.aa", 9, 9, b'z')], Reach::Local)?.added, 2);
+    let report = synced(&kit, &fake, vec![lying("torn.aa", 70 * MIB, 70 * MIB, b'z')], Reach::Local)?;
+    assert_eq!((report.removed, report.failures), (0, 1));
+    assert_eq!(kit.found("granite")?, ["kit/torn.aa:1-1"]);
+    assert_eq!(kit.found("basalt")?, ["kit/torn.aa#note.md:1-1"]);
+    Ok(())
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use sift_core::held::locked;
 use sift_core::rows::RowSet;
 use sift_index::clustered::clusterable;
 use sift_index::collection::Collection;
@@ -13,6 +14,7 @@ use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Buried, Conversion, Segment, dead_name, lex_name, text_name, vector_name};
 
 use crate::report::Shortfall;
+use crate::resting::Resting;
 
 pub(crate) const MERGE_FAN: usize = 8;
 pub(crate) const PRESSURE_FAN: usize = 2;
@@ -195,38 +197,54 @@ fn rewritten(snapshot: &Snapshot, fold: &Fold) -> Rewritten {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fate {
+    Published,
+    Postponed,
+    Refused,
+}
+
 pub fn folded(collection: &Arc<Collection>, fold: &Fold, held: &dyn Fn(u64) -> bool) -> Result<bool, Failure> {
+    Ok(fate(collection, fold, held, &Mutex::default())? == Fate::Published)
+}
+
+pub(crate) fn fate(
+    collection: &Arc<Collection>,
+    fold: &Fold,
+    held: &dyn Fn(u64) -> bool,
+    resting: &Mutex<Resting>,
+) -> Result<Fate, Failure> {
     let writing = collection.files().writing();
     let snapshot = collection.snapshot();
     if room(collection, &snapshot, std::slice::from_ref(fold))?.is_some() {
-        return Ok(false);
+        return Ok(Fate::Refused);
     }
     let found = |id: &u64| snapshot.parts().iter().find(|part| part.opened.id == *id);
-    let (names, published) = match fold {
+    let (names, fate) = match fold {
         Fold::Merge(ids) => {
             let parts: Vec<&Part> = ids.iter().filter_map(found).collect();
             if parts.len() != ids.len() {
-                return Ok(false);
+                return Ok(Fate::Refused);
             }
             let target = Target { segment: collection.fresh(), vectors: collection.fresh() };
             let merged = merged(collection, &parts, target)?;
             let replacing = Replacing { parts: &parts, merged: &merged };
-            (replacing.names(), replacing.published(collection, held)?)
+            (replacing.names(), replacing.published(collection, held, resting)?)
         }
         Fold::Join { segment, files } => {
             let Some(Fusion { name, joined }) =
                 found(segment).map(|part| gathered(collection, part, files)).transpose()?.flatten()
             else {
-                return Ok(false);
+                return Ok(Fate::Refused);
             };
             (vec![name], attached(collection, *segment, files, joined)?)
         }
     };
-    if !published {
+    if fate != Fate::Published {
         collection.files().discard(&names)?;
     }
     drop(writing);
-    Ok(published)
+    Ok(fate)
 }
 
 struct Replacing<'a> {
@@ -241,25 +259,39 @@ impl Replacing<'_> {
         [text_name(segment.id), lex_name(segment.id)].into_iter().chain(encoded).collect()
     }
 
-    fn published(&self, collection: &Collection, held: &dyn Fn(u64) -> bool) -> Result<bool, Failure> {
+    fn published(
+        &self,
+        collection: &Collection,
+        held: &dyn Fn(u64) -> bool,
+        resting: &Mutex<Resting>,
+    ) -> Result<Fate, Failure> {
         let turn = collection.turn();
         let now = turn.snapshot();
-        let Some(died) = self.died(&now, held) else { return Ok(false) };
+        let mut resting = locked(resting);
+        if self.parts.iter().any(|part| resting.on_dead(part)) {
+            return Ok(Fate::Postponed);
+        }
+        let Some(died) = self.died(&now, held) else { return Ok(Fate::Refused) };
         let ids: Vec<u64> = self.parts.iter().map(|part| part.opened.id).collect();
         let mut manifest = now.manifest().clone();
         let Some(place) = manifest.segments.iter().position(|segment| ids.contains(&segment.id)) else {
-            return Ok(false);
+            return Ok(Fate::Refused);
         };
         manifest.segments.retain(|segment| !ids.contains(&segment.id));
-        let kept_any = self.merged.segment.rows > 0 || self.merged.contents > 0;
+        let kept_any = self.merged.contents > 0;
         if kept_any {
             manifest.segments.insert(place.min(manifest.segments.len()), self.segment(collection, &died)?);
         }
         turn.publish(manifest)?;
+        let Segment { id, rows, .. } = self.merged.segment;
+        for (part, kept) in self.parts.iter().zip(&self.merged.kept) {
+            resting.follow(part.opened.id, &|row| kept.row(row), id, rows);
+        }
+        drop(resting);
         if !kept_any {
             collection.files().discard(&self.names())?;
         }
-        Ok(true)
+        Ok(Fate::Published)
     }
 
     fn died(&self, now: &Snapshot, held: &dyn Fn(u64) -> bool) -> Option<RowSet> {
@@ -316,15 +348,15 @@ fn gathered(collection: &Collection, part: &Part, ids: &[u64]) -> Result<Option<
     Ok(Some(Fusion { name, joined: Attached { id, first, rows, imprint } }))
 }
 
-fn attached(collection: &Collection, segment: u64, files: &[u64], joined: Attached) -> Result<bool, Failure> {
+fn attached(collection: &Collection, segment: u64, files: &[u64], joined: Attached) -> Result<Fate, Failure> {
     let turn = collection.turn();
     let mut manifest = turn.snapshot().manifest().clone();
-    let Some(held) = manifest.segments.iter_mut().find(|held| held.id == segment) else { return Ok(false) };
+    let Some(held) = manifest.segments.iter_mut().find(|held| held.id == segment) else { return Ok(Fate::Refused) };
     let place = held.parts.iter().position(|part| files.contains(&part.id));
     let all = files.iter().all(|id| held.parts.iter().any(|part| part.id == *id));
-    let Some(place) = place.filter(|_| all) else { return Ok(false) };
+    let Some(place) = place.filter(|_| all) else { return Ok(Fate::Refused) };
     held.parts.retain(|part| !files.contains(&part.id));
     held.parts.insert(place.min(held.parts.len()), joined);
     turn.publish(manifest)?;
-    Ok(true)
+    Ok(Fate::Published)
 }

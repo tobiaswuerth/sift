@@ -5,7 +5,7 @@ use sift_index::snapshot::Snapshot;
 use sift_sched::chain::{Chain, Emit};
 use sift_store::failure::Failure;
 
-use crate::merge::{Fold, Limits, MERGE_FAN, PRESSURE_FAN, due_join, due_merge, folded, room};
+use crate::merge::{Fate, Fold, Limits, MERGE_FAN, PRESSURE_FAN, due_join, due_merge, fate, room};
 use crate::pass::{held, holding};
 use crate::plan::{MOST_LIVE, STEADY_FOLDS, SWELL_FROM};
 use crate::run::{Run, encoding_stopped};
@@ -44,11 +44,11 @@ pub(crate) fn begin_folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<(), Fai
 pub(crate) fn finish_fold(run: &Run, fold: &Fold, emit: &mut Emit<Work>) {
     let busy =
         |id: u64| locked(&run.fixed).contains(&id) || run.encoding.as_ref().is_some_and(|pass| holding(pass, id));
-    let folded = folded(&run.collection, fold, &busy);
+    let ended = fate(&run.collection, fold, &busy, &run.resting);
     let mut folding = locked(&run.folding);
     folding.retain(|held| held != fold);
-    let further = folded.and_then(|published| {
-        if !published {
+    let further = ended.and_then(|fate| {
+        if fate == Fate::Refused {
             locked(&run.fixed).extend(fold.segments());
         }
         if encoding_stopped(run) { Ok(None) } else { next(run, &mut folding) }
@@ -89,6 +89,9 @@ fn most_folds(run: &Run) -> usize {
 fn chosen(run: &Run, snapshot: &Snapshot, folding: &[Fold]) -> Option<Fold> {
     let mut busy = locked(&run.fixed).clone();
     busy.extend(folding.iter().flat_map(Fold::segments));
+    let resting = locked(&run.resting);
+    busy.extend(snapshot.parts().iter().filter(|part| resting.on_dead(part)).map(|part| part.opened.id));
+    drop(resting);
     let with_the_model = run.encoding.as_deref().map_or_else(Vec::new, held);
     let taken = |id: u64| busy.contains(&id) || with_the_model.contains(&id);
     let joined = |passed: &dyn Fn(u64) -> bool| {
