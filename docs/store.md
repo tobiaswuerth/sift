@@ -44,7 +44,13 @@ refused as damaged.
 
 A segment's files are read by range: an open segment keeps the sparse indexes and reads rows, terms, lists and
 frames as a search needs them, through the collection's block cache (512 MiB; a merge reads through a cache of
-64 MiB of its own).
+64 MiB of its own). Sections in blocks of 4 KiB are read past the cache.
+
+The container files that are read stay open between reads: `sift_store::disk::Disk` owns the handles, lends each
+to one reader at a time and keeps at most 512 that wait. It closes those of a file, and of what lies below a
+folder, before it renames or removes it, and keeps none that was open meanwhile; the rest close with the `Disk`.
+A rename or removal that Windows denies, as it does while another program holds the file, is tried again for up to
+two seconds and then fails with the advice to close that program.
 
 The sweep runs when a store is opened, after each publish and after a sync's merges. It removes only files under `seg/`, `catalog/` and
 `tmp/` (the latter only when the store is opened) and files named `MANIFEST-*`; it spares what a manifest still

@@ -133,6 +133,7 @@ crate::merge::join fn join (collection : & Collection , part : & Part , name : &
 crate::merge::merged fn merged (collection : & Collection , parts : & [& Part] , target : Target) -> Result < Merged , Failure >
 crate::probe mod
 crate::probe::ENTRIES const u64
+crate::probe::ESTIMATED_LOT const usize
 crate::probe::Guess struct
 crate::probe::Guess.nearness field u32
 crate::probe::Guess.row field u32
@@ -144,11 +145,14 @@ crate::probe::Nearby.cluster field u32
 crate::probe::Nearby.rows field u32
 crate::probe::Nearby.score field i32
 crate::probe::PASSING const u64
+crate::probe::RANKED_LOT const usize
 crate::probe::RESCORED const usize
+crate::probe::RESCORED_LOT const usize
 crate::probe::chosen fn chosen (rankings : & [& [Nearby]] , entries : u64) -> Vec < Vec < u32 > >
+crate::probe::even fn even (count : usize , most : usize) -> Vec < Range < usize > >
 crate::probe::guessed fn guessed (io : Io < '_ > , vectors : & Vectors , sought : & Sought < '_ > , clusters : & [u32] , late : & mut dyn FnMut () -> bool ,) -> Result < Guessed , Failure >
 crate::probe::leading fn leading (guessed : & [& [Guess]] , most : usize) -> Vec < Vec < u32 > >
-crate::probe::ranked fn ranked (io : Io < '_ > , vectors : & Vectors , query : & [f32] , reach : u64) -> Result < Vec < Nearby > , Failure >
+crate::probe::ranked fn ranked (io : Io < '_ > , vectors : & Vectors , query : & [f32] , clusters : & Range < usize > , reach : u64 ,) -> Result < Vec < Nearby > , Failure >
 crate::probe::reach fn reach (rows : u64 , passing : u64) -> u64
 crate::residue mod
 crate::residue::Aim struct
@@ -332,8 +336,8 @@ crate::vectors::MEMBER_BYTES const usize
 crate::vectors::Vectors struct
 crate::vectors::Vectors::bits fn bits (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < u8 > , Failure >
 crate::vectors::Vectors::clustering const fn clustering (& self) -> Clustering
-crate::vectors::Vectors::code fn code (& self , io : Io < '_ > , row : u32) -> Result < Vec < i8 > , Failure >
 crate::vectors::Vectors::codes fn codes (& self , io : Io < '_ > , rows : Range < u32 >) -> Result < Vec < u8 > , Failure >
+crate::vectors::Vectors::codes_of fn codes_of (& self , io : Io < '_ > , rows : & [u32]) -> Result < Vec < u8 > , Failure >
 crate::vectors::Vectors::first const fn first (& self) -> u32
 crate::vectors::Vectors::id const fn id (& self) -> u64
 crate::vectors::Vectors::open fn open (io : Io < '_ > , path : & Path , id : u64) -> Result < Self , Failure >

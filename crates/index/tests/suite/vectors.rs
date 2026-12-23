@@ -87,11 +87,12 @@ fn written_vectors_open_with_their_place_and_return_what_was_written() -> Tested
     assert_eq!(opened.bits(io, 1..3)?, signs.get(3..9).unwrap_or_default());
     let codes: Vec<u8> = rows.iter().flat_map(|row| code(row)).map(i8::cast_unsigned).collect();
     assert_eq!(opened.codes(io, 2..4)?, codes.get(40..80).unwrap_or_default());
-    for (place, row) in (0..).zip(&rows) {
-        assert_eq!(opened.code(io, place)?, code(row));
+    let of = |row: usize| codes.get(row * 20..(row + 1) * 20).unwrap_or_default();
+    assert_eq!(opened.codes_of(io, &[3, 0, 3, 4])?, [of(3), of(0), of(3), of(4)].concat());
+    assert_eq!(opened.codes_of(io, &[])?, b"");
+    for outside in [5, u32::MAX] {
+        assert_eq!(opened.codes_of(io, &[0, outside]), Err(Failure::Damaged(PathBuf::from("held"))), "{outside}");
     }
-    assert_eq!(opened.code(io, 5), Err(Failure::Damaged(PathBuf::from("held"))));
-    assert_eq!(opened.code(io, u32::MAX), Err(Failure::Damaged(PathBuf::from("held"))));
     Ok(())
 }
 

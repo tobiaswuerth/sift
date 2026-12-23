@@ -15,6 +15,9 @@ use crate::vectors::{Centred, MEMBER_BYTES, Vectors, code, stride};
 pub const ENTRIES: u64 = 600_000;
 pub const PASSING: u64 = 16_000;
 pub const RESCORED: usize = 3_200;
+pub const RANKED_LOT: usize = 4_096;
+pub const ESTIMATED_LOT: usize = 128;
+pub const RESCORED_LOT: usize = 64;
 const LATE_LOOK: usize = 64;
 const SIGN_BIT: u32 = 1 << 31;
 
@@ -30,12 +33,28 @@ pub fn reach(rows: u64, passing: u64) -> u64 {
     ENTRIES.max(PASSING.saturating_mul(rows).checked_div(passing).unwrap_or(0))
 }
 
-pub fn ranked(io: Io<'_>, vectors: &Vectors, query: &[f32], reach: u64) -> Result<Vec<Nearby>, Failure> {
+#[must_use]
+pub fn even(count: usize, most: usize) -> Vec<Range<usize>> {
+    let lots = count.div_ceil(most.max(1));
+    let each = count.checked_div(lots).unwrap_or(0);
+    let longer = count.checked_rem(lots).unwrap_or(0);
+    let start = |lot: usize| lot.saturating_mul(each).saturating_add(lot.min(longer));
+    (0..lots).map(|lot| start(lot)..start(lot.saturating_add(1))).collect()
+}
+
+pub fn ranked(
+    io: Io<'_>,
+    vectors: &Vectors,
+    query: &[f32],
+    clusters: &Range<usize>,
+    reach: u64,
+) -> Result<Vec<Nearby>, Failure> {
     let centred = centred(io, vectors)?;
     let asked: Vec<u8> = code(query).into_iter().map(i8::cast_unsigned).collect();
     let starts = &centred.starts;
     let sizes = starts.iter().zip(starts.iter().skip(1)).map(|(start, end)| end.saturating_sub(*start));
-    let scored = centred.centres.chunks_exact(at(vectors.width()).max(1)).zip(sizes).zip(0_u32..);
+    let numbered = centred.centres.chunks_exact(at(vectors.width()).max(1)).zip(sizes).zip(0_u32..);
+    let scored = numbered.skip(clusters.start).take(clusters.len());
     let all = scored.map(|((centre, rows), cluster)| Nearby { score: dot(&asked, centre), cluster, rows });
     let mut ranked: Vec<Nearby> = all.collect();
     ranked.sort_unstable_by_key(|one| (Reverse(one.score), one.cluster));
@@ -75,8 +94,21 @@ pub fn chosen(rankings: &[&[Nearby]], entries: u64) -> Vec<Vec<u32>> {
         heads.extend(head(rankings, best.file.0, best.place.0.saturating_add(1)));
         taken.push(best);
     }
-    let of = |file: usize| taken.iter().filter(move |head| head.file.0 == file).map(|head| head.cluster).collect();
-    (0..rankings.len()).map(of).collect()
+    shared(rankings.len(), taken.into_iter().map(|head| Share { file: head.file.0, number: head.cluster }))
+}
+
+struct Share {
+    file: usize,
+    number: u32,
+}
+
+fn shared(files: usize, all: impl Iterator<Item = Share>) -> Vec<Vec<u32>> {
+    let mut shares: Vec<Vec<u32>> = (0..files).map(|_| Vec::new()).collect();
+    for share in all {
+        let Some(own) = shares.get_mut(share.file) else { continue };
+        own.push(share.number);
+    }
+    shares
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,20 +161,38 @@ struct Hunt<'a> {
     each: usize,
 }
 
+struct Household<'a> {
+    lodge: &'a Lodge<'a>,
+    tenants: Vec<Tenant>,
+}
+
 impl Hunt<'_> {
-    fn take(&self, closest: &mut BinaryHeap<Neighbour>, lodge: &Lodge<'_>) -> Result<(), Failure> {
-        let listed = members(self.io, self.vectors, &lodge.span)?;
-        let tenants: Vec<Tenant> = listed.as_chunks::<MEMBER_BYTES>().0.iter().map(tenant).collect();
-        let open = |tenant: &Tenant| !self.sought.barred.contains(self.vectors.first().saturating_add(tenant.row));
-        if !tenants.iter().any(open) {
-            return Ok(());
-        }
-        let held = signs(self.io, self.vectors, &lodge.span)?;
-        let centre = self.aim.centre(lodge.centre);
-        let scored = tenants.iter().zip(held.chunks_exact(self.each)).filter(|scored| open(scored.0));
-        for (tenant, signs) in scored {
-            let estimate = tenant.scale.mul_add(self.aim.along(signs), centre) / tenant.own.max(f32::MIN_POSITIVE);
-            crowd(closest, self.sought.keep, Neighbour { distance: !nearness(estimate), local: tenant.row });
+    fn open(&self, tenant: &Tenant) -> bool {
+        !self.sought.barred.contains(self.vectors.first().saturating_add(tenant.row))
+    }
+
+    fn visited<'b>(&self, lodges: &'b [Lodge<'b>]) -> Result<Vec<Household<'b>>, Failure> {
+        let spans: Vec<Range<u32>> = lodges.iter().map(|lodge| lodge.span.clone()).collect();
+        let listed = members(self.io, self.vectors, &spans)?;
+        let mut tenants = listed.as_chunks::<MEMBER_BYTES>().0.iter().map(tenant);
+        let homes = lodges.iter().map(|lodge| {
+            let own = tenants.by_ref().take(lodge.span.len()).collect();
+            Household { lodge, tenants: own }
+        });
+        Ok(homes.filter(|home| home.tenants.iter().any(|tenant| self.open(tenant))).collect())
+    }
+
+    fn take(&self, closest: &mut BinaryHeap<Neighbour>, lodges: &[Lodge<'_>]) -> Result<(), Failure> {
+        let homes = self.visited(lodges)?;
+        let spans: Vec<Range<u32>> = homes.iter().map(|home| home.lodge.span.clone()).collect();
+        let held = signs(self.io, self.vectors, &spans)?;
+        let mut held = held.chunks_exact(self.each);
+        for home in &homes {
+            let centre = self.aim.centre(home.lodge.centre);
+            for (tenant, signs) in home.tenants.iter().zip(held.by_ref()).filter(|scored| self.open(scored.0)) {
+                let estimate = tenant.scale.mul_add(self.aim.along(signs), centre) / tenant.own.max(f32::MIN_POSITIVE);
+                crowd(closest, self.sought.keep, Neighbour { distance: !nearness(estimate), local: tenant.row });
+            }
         }
         Ok(())
     }
@@ -161,12 +211,13 @@ pub fn guessed(
     let mut closest = BinaryHeap::new();
     let mut whole = true;
     let lodges = clusters.iter().filter_map(|cluster| lodge(&centred, at(vectors.width()), *cluster));
-    for (number, lodge) in lodges.enumerate() {
-        if number.is_multiple_of(LATE_LOOK) && late() {
+    let lodges: Vec<Lodge<'_>> = lodges.collect();
+    for near in lodges.chunks(LATE_LOOK) {
+        if late() {
             whole = false;
             break;
         }
-        hunt.take(&mut closest, &lodge)?;
+        hunt.take(&mut closest, near)?;
     }
     let found = closest.into_iter().map(|near| Guess { nearness: !near.distance, row: near.local });
     Ok(Guessed { found: found.collect(), whole })
@@ -186,8 +237,10 @@ pub fn leading(guessed: &[&[Guess]], most: usize) -> Vec<Vec<u32>> {
         found.iter().map(move |guess| Lead { nearness: Reverse(guess.nearness), file, row: guess.row })
     });
     let mut all: Vec<Lead> = leads.collect();
-    all.sort_unstable();
+    if let Some(last) = most.checked_sub(1).filter(|last| *last < all.len()) {
+        all.select_nth_unstable(last);
+    }
     all.truncate(most);
-    let of = |file: usize| all.iter().filter(move |lead| lead.file == file).map(|lead| lead.row).collect();
-    (0..guessed.len()).map(of).collect()
+    all.sort_unstable();
+    shared(guessed.len(), all.into_iter().map(|lead| Share { file: lead.file, number: lead.row }))
 }

@@ -37,4 +37,5 @@ mod refiled;
 mod streamed;
 mod shared;
 mod budgeted;
+mod lots;
 mod sweeping;

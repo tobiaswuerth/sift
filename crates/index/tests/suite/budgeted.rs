@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
+use std::ops::Range;
 use std::path::PathBuf;
 
+use sift_core::num::far;
 use sift_core::rows::RowSet;
 use sift_index::probe::{ENTRIES, Guess, Nearby, PASSING, RESCORED, chosen, guessed, leading, ranked, reach};
 use sift_index::scan::{Near, Sought, admitted, rescored};
@@ -54,6 +56,10 @@ fn of_two_equal_centres_the_earlier_file_is_read_first() {
     assert_eq!(chosen(&[&second, &first], 5), [vec![8], vec![]]);
 }
 
+fn every(vectors: &Vectors) -> Range<usize> {
+    0..far(u64::from(vectors.clustering().clusters))
+}
+
 struct Filed {
     rig: Rig,
     opened: Vectors,
@@ -72,7 +78,7 @@ fn filed(rows: usize) -> Result<Filed, Failure> {
 fn a_files_clusters_are_ranked_best_first_and_cut_where_the_reach_is_met() -> Tested {
     let Filed { rig, opened, all } = filed(600)?;
     let query = all.first().ok_or("vector")?;
-    let whole = ranked(rig.io(), &opened, query, u64::MAX)?;
+    let whole = ranked(rig.io(), &opened, query, &every(&opened), u64::MAX)?;
     let mut ordered = whole.clone();
     ordered.sort_by_key(|one| (std::cmp::Reverse(one.score), one.cluster));
     assert_eq!(whole, ordered);
@@ -86,8 +92,8 @@ fn a_files_clusters_are_ranked_best_first_and_cut_where_the_reach_is_met() -> Te
         open
     });
     let expected: Vec<Nearby> = within.copied().collect();
-    assert_eq!(ranked(rig.io(), &opened, query, 100)?, expected);
-    assert_eq!(ranked(rig.io(), &opened, query, 0)?, []);
+    assert_eq!(ranked(rig.io(), &opened, query, &every(&opened), 100)?, expected);
+    assert_eq!(ranked(rig.io(), &opened, query, &every(&opened), 0)?, []);
     Ok(())
 }
 
@@ -114,7 +120,8 @@ fn tenants(rig: &Rig, cluster: u32) -> Result<Vec<u32>, Failure> {
 fn only_the_rows_of_the_named_clusters_are_estimated_and_none_that_is_barred() -> Tested {
     let Filed { rig, opened, all } = filed(600)?;
     let query = all.first().ok_or("vector")?;
-    let best: Vec<u32> = ranked(rig.io(), &opened, query, u64::MAX)?.iter().take(2).map(|one| one.cluster).collect();
+    let best: Vec<u32> =
+        ranked(rig.io(), &opened, query, &every(&opened), u64::MAX)?.iter().take(2).map(|one| one.cluster).collect();
     let [one, other] = best.as_slice() else { return Err("two clusters".into()) };
     let mut lodged = tenants(&rig, *one)?;
     lodged.extend(tenants(&rig, *other)?);
@@ -133,7 +140,8 @@ fn only_the_rows_of_the_named_clusters_are_estimated_and_none_that_is_barred() -
 fn of_all_the_rows_read_the_nearest_estimates_are_the_ones_kept() -> Tested {
     let Filed { rig, opened, all } = filed(600)?;
     let query = all.get(7).ok_or("vector")?;
-    let every: Vec<u32> = ranked(rig.io(), &opened, query, u64::MAX)?.iter().map(|one| one.cluster).collect();
+    let every: Vec<u32> =
+        ranked(rig.io(), &opened, query, &every(&opened), u64::MAX)?.iter().map(|one| one.cluster).collect();
     let nothing = RowSet::empty(600);
     let wide = guessed(rig.io(), &opened, &Sought { query, keep: 600, barred: &nothing }, &every, &mut || false)?;
     let narrow = guessed(rig.io(), &opened, &Sought { query, keep: 5, barred: &nothing }, &every, &mut || false)?;
@@ -150,7 +158,8 @@ fn of_all_the_rows_read_the_nearest_estimates_are_the_ones_kept() -> Tested {
 fn a_cluster_whose_rows_are_all_barred_has_its_sign_bits_not_read() -> Tested {
     let Filed { rig, opened, all } = filed(600)?;
     let query = all.first().ok_or("vector")?;
-    let best: Vec<u32> = ranked(rig.io(), &opened, query, u64::MAX)?.iter().take(1).map(|one| one.cluster).collect();
+    let best: Vec<u32> =
+        ranked(rig.io(), &opened, query, &every(&opened), u64::MAX)?.iter().take(1).map(|one| one.cluster).collect();
     let mut barred = RowSet::empty(600);
     for row in tenants(&rig, best.first().copied().ok_or("a cluster")?)? {
         barred.insert(row);
@@ -218,7 +227,8 @@ fn the_rows_of_a_file_that_are_not_barred_are_listed_by_their_place_in_the_file(
 fn a_cluster_and_a_code_of_a_large_file_are_read_in_blocks_of_4_kibibytes() -> Tested {
     let Filed { rig, opened, all } = filed(8_000)?;
     let query = all.first().ok_or("vector")?;
-    let best: Vec<u32> = ranked(rig.io(), &opened, query, u64::MAX)?.iter().take(1).map(|one| one.cluster).collect();
+    let best: Vec<u32> =
+        ranked(rig.io(), &opened, query, &every(&opened), u64::MAX)?.iter().take(1).map(|one| one.cluster).collect();
     let uncached = Cache::new(0);
     let io = Io { cache: &uncached, ..rig.io() };
     let nothing = RowSet::empty(8_000);

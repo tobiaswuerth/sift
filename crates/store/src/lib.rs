@@ -1,11 +1,16 @@
+mod shards;
 pub mod cache;
 pub mod failure;
 pub mod files;
+pub mod swaths;
+mod section;
 pub mod container;
 pub mod manifest;
 pub mod sieve;
 mod entries;
 pub mod catalog;
+pub mod handles;
+pub mod patience;
 pub mod disk;
 pub mod lock;
 pub mod publish;
