@@ -1,4 +1,4 @@
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,7 +9,6 @@ use sift_engine::door::DOOR;
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
-use sift_testkit::clock::until;
 use sift_testkit::wire::{exchange, request};
 
 use crate::raw::{answer, drained, head, sent};
@@ -19,8 +18,6 @@ const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: 
 const CALLS_UNDER_V1: &str = "the calls live under /v1/: search, read, collections, sync, load, status, stop";
 const ONLY_POST: &str = "every call is a POST of JSON";
 const MOST_BODY: usize = 1 << 20;
-const MOST_OPEN: usize = 64;
-const PATIENCE: Duration = Duration::from_secs(5);
 
 fn error_of(raw: &[u8]) -> Result<(u16, String), Box<dyn std::error::Error>> {
     let response = answer(raw);
@@ -251,28 +248,6 @@ fn a_closed_host_stops_answering_and_the_home_can_be_opened_again() -> Tested {
     assert_eq!(rig.engine().map(|_| ()), Ok(()));
     let reached = TcpStream::connect(&address).map(|_| ()).map_err(|error| error.kind());
     assert_eq!(reached, Err(io::ErrorKind::ConnectionRefused));
-    Ok(())
-}
-
-#[test]
-fn sixty_four_connections_at_once_are_served_and_the_next_is_told_to_try_again() -> Tested {
-    let hosted = Hosted::new()?;
-    let idle: Vec<TcpStream> = (0..MOST_OPEN).map(|_| TcpStream::connect(&hosted.address)).collect::<Result<_, _>>()?;
-    let probe = head("POST /v1/status HTTP/1.1", &hosted.token, "Content-Length: 0\r\n");
-    let refused = exchange(&hosted.address, probe.as_bytes())?;
-    assert_eq!(
-        (refused.status, at(&json(&refused.body)?, "/error")),
-        (503, "too many calls at once: try again".to_owned())
-    );
-    let ask = format!("{}Content-Length: 2\r\n\r\n{{}}", head("POST /v1/status HTTP/1.1", &hosted.token, ""));
-    for mut stream in idle {
-        stream.set_read_timeout(Some(PATIENCE))?;
-        stream.write_all(ask.as_bytes())?;
-        let mut raw = Vec::new();
-        stream.read_to_end(&mut raw)?;
-        assert_eq!(answer(&raw).status, 200);
-    }
-    until(|| hosted.post("/v1/status", "{}").is_ok_and(|answered| answered.status == 200));
     Ok(())
 }
 

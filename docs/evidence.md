@@ -417,7 +417,8 @@ Field-rich records:
   vs 43.1 us, cold p95 57.3 vs 58.9 us, peak 95.8 vs 95.9 MB. Every frame the store writes is decoded by
   ruzstd 0.9.1 in the test suite, and an audit entry must name its crate's publish date, at least seven days old.
 - Vectors add 1,152 bytes per passage at 1,024 dims (3).
-- The four tool definitions hold 4,194 characters, about 1,050 tokens; the server's instructions 274 characters.
+- The four tool definitions hold 3,919 characters, 958 tokens with cl100k_base; the server's instructions 251
+  characters.
 
 Ten million public abstracts with the voyage-4-nano package (2026-12-21, #203): 12,418,123 passages from
 11,638,420 documents, store 38.11 GB (35.5 GiB), 3,069 bytes a passage: vectors 14.31 GB (1,152 bytes a passage),

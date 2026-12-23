@@ -1,11 +1,7 @@
 use std::io;
-use std::sync::Mutex;
 use std::time::Duration;
 
-use sift_core::held::locked;
 use sift_tls::identity::Presented;
-use sift_tls::mistrust::Mistrust;
-use sift_tls::trust::Trusted;
 use tokio::net::TcpStream;
 use tokio_rustls::{TlsAcceptor, server};
 
@@ -30,23 +26,6 @@ async fn met(stream: TcpStream, presented: &Presented) -> io::Result<Welcomed> {
     Ok(Welcomed::Secured(Box::new(secured)))
 }
 
-pub(crate) async fn welcomed(stream: TcpStream, presented: &Presented) -> io::Result<Welcomed> {
-    tokio::time::timeout(GREETING, met(stream, presented)).await?
-}
-
-#[derive(Default)]
-pub(crate) struct Roots {
-    held: Mutex<Option<Trusted>>,
-}
-
-impl Roots {
-    pub(crate) fn trusted(&self) -> Result<Trusted, Mistrust> {
-        let mut held = locked(&self.held);
-        if let Some(trusted) = held.as_ref() {
-            return Ok(trusted.clone());
-        }
-        let fresh = Trusted::platform()?;
-        *held = Some(fresh.clone());
-        Ok(fresh)
-    }
+pub(crate) async fn welcomed(stream: TcpStream, presented: &Presented, greeting: Duration) -> io::Result<Welcomed> {
+    tokio::time::timeout(greeting, met(stream, presented)).await?
 }

@@ -1,3 +1,5 @@
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::time::Duration;
 
 use sift_engine::access::Rights;
@@ -5,8 +7,9 @@ use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::config::{Remote, Secret};
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
-use sift_engine::reply::Reply;
+use sift_engine::reply::{Documents, Reply};
 use sift_search::answer::Answer;
+use sift_testkit::listen::Acceptor;
 use sift_testkit::wire::{Canned, Fixed, Route, free_address};
 
 use crate::rig::{Given, Hosted, Tested, far, granted};
@@ -81,7 +84,10 @@ fn an_error_status_comes_back_as_the_fault_its_code_stands_for() -> Tested {
     let refused = through("/v1/search", 400, r#"{"error": "give a query"}"#, &searching())?;
     assert_eq!(refused, Err(Fault::Misasked("give a query".to_owned())));
     let unauthorized = through("/v1/search", 401, r#"{"error": "the token is wrong"}"#, &searching())?;
-    assert_eq!(unauthorized, Err(Fault::Misasked("the token is wrong".to_owned())));
+    assert_eq!(unauthorized, Err(Fault::Refused("the token is wrong".to_owned())));
+    for (code, page) in [(400, "<p>bad gateway name</p>"), (404, "<p>nobody lives here</p>")] {
+        assert_eq!(through("/v1/search", code, page, &searching())?, Err(Fault::Refused(page.to_owned())));
+    }
     let gateway = through("/v1/search", 502, r#"{"error": "it is down"}"#, &searching())?;
     assert_eq!(gateway, Err(Fault::Unreachable("it is down".to_owned())));
     let failed = through("/v1/search", 500, "the disk is full", &searching())?;
@@ -89,6 +95,38 @@ fn an_error_status_comes_back_as_the_fault_its_code_stands_for() -> Tested {
     let silent = through("/v1/search", 200, "not json", &searching())?;
     let Err(Fault::Failed(said)) = silent else { return Err(format!("{silent:?}").into()) };
     assert!(said.starts_with("the answer is not the JSON expected: "), "{said}");
+    Ok(())
+}
+
+#[test]
+fn a_reason_is_what_the_peer_said_cut_short_where_it_is_long() -> Tested {
+    let told = |body: &str| through("/v1/search", 500, body, &searching());
+    let failed = |reason: &str| Err(Fault::Failed(reason.to_owned()));
+    let wordless = "the remote engine answered status 500 with no reason";
+    let foreign = r#"{"message": "no upstream"}"#;
+    assert_eq!([told("")?, told(" {} ")?, told(foreign)?], [failed(wordless), failed(wordless), failed(foreign)]);
+    let said = |length: usize| format!("{{\"error\": \"{}\"}}", "é".repeat(length));
+    assert_eq!(told(&said(1_000))?, failed(&"é".repeat(1_000)));
+    assert_eq!(told(&said(1_001))?, failed(&format!("{}…", "é".repeat(1_000))));
+    assert_eq!(told(&"é".repeat(200))?, failed(&"é".repeat(200)));
+    assert_eq!(told(&"é".repeat(201))?, failed(&format!("{}…", "é".repeat(200))));
+    Ok(())
+}
+
+#[test]
+fn a_call_past_what_a_door_takes_is_refused_before_it_is_sent() -> Tested {
+    let server = Fixed::start(vec![route("/v1/read", 200, r#"{"documents": []}"#)])?;
+    let asked = |length: usize| {
+        let pointers = vec!["a".repeat(length)];
+        let call = Call::Read(Reading { pointers, size: 100, shape: View::Lines, fields: Vec::new() });
+        far().call(&remote(&server.address, "tok"), &call, PATIENCE)
+    };
+    let around = r#"{"fields":[],"find":null,"outline":false,"pointers":[""],"size":100}"#.len();
+    let most = (1_usize << 20).saturating_sub(around);
+    assert_eq!(asked(most), Ok(Reply::Documents(Documents::default())));
+    let said = "the call holds 1048577 bytes, and a door takes at most 1 MiB: ask for less in one call";
+    assert_eq!(asked(most.saturating_add(1)), Err(Fault::Misasked(said.to_owned())));
+    assert_eq!(server.seen().len(), 1);
     Ok(())
 }
 
@@ -183,11 +221,25 @@ fn a_remote_nobody_listens_at_is_unreachable_and_one_that_stays_silent_is_given_
 }
 
 #[test]
+fn an_answer_that_goes_on_past_what_is_read_is_given_up() -> Tested {
+    let server = Acceptor::start(|mut stream: TcpStream| {
+        stream.read(&mut [0_u8; 4096]).unwrap_or_default();
+        stream.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4000001\r\n").unwrap_or_default();
+        let piece = vec![b' '; 1 << 20];
+        while stream.write_all(&piece).is_ok() {}
+    })?;
+    let endless = blamed(&server.address, &Call::Status, PATIENCE)?;
+    let said = format!("{} answered past what is read: length limit exceeded", server.address);
+    assert_eq!(endless, Fault::Failed(said));
+    Ok(())
+}
+
+#[test]
 fn an_answer_that_breaks_off_or_is_no_http_is_reported_with_where_it_came_from() -> Tested {
     let cut = Canned::start(b"HTTP/1.1 200 X\r\nContent-Length: 100\r\n\r\nshort".to_vec(), Duration::ZERO)?;
     let short = blamed(&cut.address, &Call::Status, PATIENCE)?;
-    assert_eq!(kind(&short), "failed");
-    assert!(short.to_string().starts_with(&format!("{} answered past what is read: ", cut.address)), "{short}");
+    assert_eq!(kind(&short), "unreachable");
+    assert!(short.to_string().starts_with(&format!("{} broke off the call: ", cut.address)), "{short}");
     let odd = Canned::start(b"HTTP/1.1 abc X\r\nContent-Length: 0\r\n\r\n".to_vec(), Duration::ZERO)?;
     let strange = blamed(&odd.address, &Call::Status, PATIENCE)?;
     assert_eq!(kind(&strange), "failed");
@@ -238,7 +290,7 @@ fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
     let refused = far().call(&wrong, &Call::Collections, PATIENCE);
     assert_eq!(
         refused,
-        Err(Fault::Misasked("the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned()))
+        Err(Fault::Refused("the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned()))
     );
     drop(hosted);
     Ok(())

@@ -1,14 +1,16 @@
-use std::sync::Arc;
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex};
 
 use hyper::StatusCode;
+use sift_core::held::locked;
 use sift_engine::access::Granted;
-use std::net::IpAddr;
-
+use sift_engine::call::Call;
 use sift_engine::fault::Fault;
+use sift_tls::mistrust::Mistrust;
 use sift_tls::trust::Trusted;
 
-use crate::http::secured::Roots;
-
+pub(crate) const CALL_PATH: &str = "/v1/";
+pub(crate) const MOST_BODY: usize = 1 << 20;
 pub(crate) const JSON: &str = "application/json";
 pub(crate) const DOOR_SIGN: &str = "sift";
 pub(crate) const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: Bearer TOKEN";
@@ -51,11 +53,6 @@ pub(crate) struct Answered {
     pub(crate) body: Vec<u8>,
 }
 
-pub(crate) struct Received {
-    pub(crate) status: u16,
-    pub(crate) body: Vec<u8>,
-}
-
 pub(crate) type Handler = Arc<dyn Fn(&Inbound) -> Answered + Send + Sync>;
 pub(crate) type Verifier = Arc<dyn Fn(&str) -> Result<Granted, Answered> + Send + Sync>;
 
@@ -64,15 +61,33 @@ pub(crate) enum Posted {
     Unreachable(String),
     Gone(String),
     Foreign(String),
-    Failed(String),
+    Settled(Fault),
 }
 
 impl From<Posted> for Fault {
     fn from(posted: Posted) -> Self {
         match posted {
             Posted::Unreachable(reason) | Posted::Gone(reason) => Self::Unreachable(reason),
-            Posted::Foreign(reason) | Posted::Failed(reason) => Self::Failed(reason),
+            Posted::Foreign(reason) => Self::Failed(reason),
+            Posted::Settled(fault) => fault,
         }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Roots {
+    held: Mutex<Option<Trusted>>,
+}
+
+impl Roots {
+    pub(crate) fn trusted(&self) -> Result<Trusted, Mistrust> {
+        let mut held = locked(&self.held);
+        if let Some(trusted) = held.as_ref() {
+            return Ok(trusted.clone());
+        }
+        let fresh = Trusted::platform()?;
+        *held = Some(fresh.clone());
+        Ok(fresh)
     }
 }
 
@@ -87,9 +102,8 @@ pub type Nearness = fn(&IpAddr) -> bool;
 
 pub(crate) struct Post<'a> {
     pub(crate) address: &'a str,
-    pub(crate) path: &'a str,
     pub(crate) token: &'a str,
-    pub(crate) body: &'a [u8],
+    pub(crate) call: &'a Call,
     pub(crate) trust: Assurance<'a>,
 }
 

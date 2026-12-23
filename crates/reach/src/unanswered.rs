@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::io;
+use std::iter::successors;
 
 use sift_tls::mistrust::Mistrust;
 
@@ -15,12 +16,25 @@ pub enum Unanswered {
     Overlong(String),
 }
 
+pub(crate) fn told(error: &hyper::Error) -> String {
+    let causes = successors(error.source(), |cause| (*cause).source());
+    causes.fold(error.to_string(), |said, cause| format!("{said}: {cause}"))
+}
+
+fn cut(error: &hyper::Error) -> bool {
+    let cause = error.source().and_then(<dyn Error>::downcast_ref::<io::Error>);
+    cause.is_some_and(|cause| !matches!(cause.kind(), io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData))
+}
+
 pub(crate) fn unanswered(error: &hyper::Error) -> Unanswered {
-    let said = error.to_string();
-    let cut = error.source().is_some_and(<dyn Error>::is::<io::Error>);
-    if cut || error.is_closed() || error.is_incomplete_message() || error.is_canceled() {
+    let said = told(error);
+    if cut(error) || error.is_closed() || error.is_incomplete_message() || error.is_canceled() {
         Unanswered::Gone(said)
     } else {
         Unanswered::Foreign(said)
     }
+}
+
+pub(crate) fn unread(error: &(dyn Error + Send + Sync + 'static)) -> Unanswered {
+    error.downcast_ref::<hyper::Error>().map_or_else(|| Unanswered::Overlong(error.to_string()), unanswered)
 }

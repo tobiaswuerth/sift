@@ -1,4 +1,8 @@
 use serde_json::{Value, json};
+use sift_engine::call::{DEFAULT_SIZE, MOST_PATIENCE, MOST_POINTERS};
+use sift_search::answer::{MOST_PHRASINGS, MOST_SIZE};
+
+use crate::wire::requests::SYNC_PATIENCE;
 
 const SEARCH_SAID: &str = "Find spans answering a query by exact words and meaning together. Query: words/question; more/rarer rank higher; \"quoted\" in order; prefix*; -word excludes; OR/AND unread. Paragraph: first 64 words for words, all for meaning. List: phrasings share; several name a hit in for. Best first, one/document before second; excess size in omitted. compact: pointers+headings only. fields: hit document fields. absent: unheld words+nearest; partial: gaps. Model-read: \"mark\":true, read starts those lines with ~, where marked/not marked; cut: \"cut\":true. Answer: {\"hits\":[{\"at\":\"notes/a.md:1-7\",\"under\":\"VPN\",\"text\":\"...\"}],\"omitted\":{\"size\":[\"notes/b.md:1-2\"],\"more\":3}}";
 const READ_SAID: &str = "Read documents by pointer: exactly lines asked, up to 20/call. collection/path:first-last as hits give, or whole collection/path; places #p12 page, #s3 slide, #sheet/Name sheet. outline: headings+line ranges+places; find: lines holding a text, numbered. Past size stops at a line, rest in rest. fields: named document fields. Answer: {\"documents\":[{\"at\":\"notes/a.md:1-7\",\"text\":\"...\"}]}";
@@ -12,7 +16,7 @@ pub(crate) fn tools() -> Value {
     let collections = json!({ "type": "array", "items": { "type": "string" }, "description": "default: all" });
     let fields = json!({ "type": "array", "items": { "type": "string" }, "description": "fields as collections" });
     let searched = json!({
-        "query": one_or_more("words/question; list=phrasings"),
+        "query": one_or_more("words/question; list=phrasings", MOST_PHRASINGS),
         "where": { "type": "string", "description": "fields, e.g. year >= 2024, tags = ml; = != < <= > >= and/or/not (), *; marked" },
         "collections": collections,
         "size": size(),
@@ -20,14 +24,14 @@ pub(crate) fn tools() -> Value {
         "fields": fields,
     });
     let read = json!({
-        "pointers": one_or_more("collection/path:first-last"),
+        "pointers": one_or_more("collection/path:first-last", MOST_POINTERS),
         "outline": { "type": "boolean", "description": "headings+line ranges+places" },
         "find": { "type": "string", "description": "lines holding text, case/accents ignored" },
         "size": size(),
         "fields": fields,
     });
-    let patience =
-        json!({ "type": "integer", "minimum": 0, "maximum": 86_400, "description": "longest seconds (default 50)" });
+    let usual = format!("longest seconds (default {})", SYNC_PATIENCE.as_secs());
+    let patience = json!({ "type": "integer", "minimum": 0, "maximum": MOST_PATIENCE.as_secs(), "description": usual });
     let synced = json!({ "collections": collections, "wait": { "enum": ["words", "meaning", "nothing"] }, "patience_s": patience });
     json!([
         Tool { name: "search", title: "Search documents", said: SEARCH_SAID, required: &["query"], reads: true }
@@ -70,11 +74,11 @@ impl Tool {
     }
 }
 
-fn one_or_more(described: &str) -> Value {
-    let several = json!({ "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 20 });
+fn one_or_more(described: &str, most: usize) -> Value {
+    let several = json!({ "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": most });
     json!({ "anyOf": [{ "type": "string" }, several], "description": described })
 }
 
 fn size() -> Value {
-    json!({ "type": "integer", "minimum": 0, "maximum": 1_000_000, "description": "max chars (default 4000)" })
+    json!({ "type": "integer", "minimum": 0, "maximum": MOST_SIZE, "description": format!("max chars (default {DEFAULT_SIZE})") })
 }

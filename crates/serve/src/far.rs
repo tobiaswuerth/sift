@@ -12,10 +12,8 @@ use sift_engine::reply::Reply;
 use sift_reach::dial::Dialer;
 use sift_tls::trust::Trusted;
 
-use crate::http::exchange::{Assurance, Post};
+use crate::http::exchange::{Assurance, Post, Roots};
 use crate::http::post::post;
-use crate::http::secured::Roots;
-use crate::wire::{replies, requests};
 
 pub use crate::http::exchange::Nearness;
 
@@ -48,12 +46,10 @@ impl HttpFar {
 
 impl Far for HttpFar {
     fn call(&self, remote: &Remote, call: &Call, patience: Duration) -> Result<Reply, Fault> {
-        let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call));
         let named = self.trusted(remote)?;
         let platform = Assurance::Platform { roots: &self.roots, near: self.near };
         let trust = named.as_ref().map_or(platform, Assurance::Named);
-        let request = Post { address: &remote.address, path: &path, token: remote.token.as_str(), body: &body, trust };
-        let received = post(&self.dialer, &request, patience).map_err(Fault::from)?;
-        replies::settled(call, received.status, &received.body)
+        let request = Post { address: &remote.address, token: remote.token.as_str(), call, trust };
+        Ok(post(&self.dialer, &request, patience)?)
     }
 }

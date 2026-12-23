@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_engine::call::{Call, Reading, Syncing, View, Wait};
+use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::config::{Origin, Remote, Secret};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
@@ -10,7 +10,7 @@ use sift_search::answer::{Answer, Hit, Lines, Missing};
 use sift_testkit::kit::VPN;
 
 use crate::fakes::{Asked, Scripted};
-use crate::rig::{Rig, Tested, answered, listed, places, read, searching, settled, status, sync};
+use crate::rig::{Rig, Tested, answered, listed, places, read, searched, searching, settled, status, sync};
 
 const ADDRESS: &str = "127.0.0.1:9";
 
@@ -88,6 +88,21 @@ fn a_search_merges_the_hits_of_the_home_and_the_remote_by_turns_under_the_local_
         (pointers(&["shared"]), pointers(&["wireguard"]), Some(Duration::from_secs(24)))
     );
     assert_eq!(patience, Duration::from_millis(30_050));
+    Ok(())
+}
+
+#[test]
+fn a_remote_is_given_no_longer_deadline_than_a_door_takes() -> Tested {
+    let far = answering(remote_answer());
+    let (_rig, engine) = teamed(Arc::clone(&far))?;
+    for (seconds, given) in [(75, 60), (76, 60)] {
+        let asked =
+            Searched { deadline: Some(Duration::from_secs(seconds)), ..searched(&["wireguard"], &["team"], 100) };
+        engine.call(&Call::Search(asked))?;
+        let sent = far.seen().pop().map(|each| each.call);
+        let Some(Call::Search(sent)) = sent else { return Err("a search was sent".into()) };
+        assert_eq!(sent.deadline, Some(Duration::from_secs(given)), "{seconds} s");
+    }
     Ok(())
 }
 

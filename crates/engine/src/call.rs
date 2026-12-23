@@ -4,6 +4,7 @@ pub use sift_search::read::View;
 
 pub const MOST_POINTERS: usize = 20;
 pub const DEFAULT_SIZE: usize = 4_000;
+pub const MOST_DEADLINE: Duration = Duration::from_secs(60);
 pub const MOST_PATIENCE: Duration = Duration::from_hours(24);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

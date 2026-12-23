@@ -5,11 +5,12 @@ use std::thread;
 use std::time::Duration;
 
 use sift_engine::call::{Call, Searched};
-use sift_engine::door::DOOR;
+use sift_engine::door::{DOOR, vacated};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 use sift_serve::client::Caller;
+use sift_testkit::clock::Eventful;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::wire::{Canned, Fixed};
 use tokio::net::TcpSocket;
@@ -120,7 +121,7 @@ fn a_door_that_refuses_the_token_is_reported_and_not_replaced() -> Tested {
     let engines = Engines::new();
     let refused = caller(&hosted.rig.home, &engines).call(&Call::Collections);
     let reason = "the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned();
-    assert_eq!(refused, Err(Fault::Misasked(reason)));
+    assert_eq!(refused, Err(Fault::Refused(reason)));
     assert_eq!((hosted.rig.home.get(DOOR)?, engines.started()), (Some(door.into_bytes()), 0));
     Ok(())
 }
@@ -153,7 +154,7 @@ fn a_door_that_answers_with_an_error_is_reported_and_not_replaced() -> Tested {
     rig.home.put(DOOR, door.as_bytes())?;
     let engines = Engines::new();
     let answered = caller(&rig.home, &engines).call(&Call::Status);
-    assert_eq!(answered, Err(Fault::Misasked("no such route".to_owned())));
+    assert_eq!(answered, Err(Fault::Refused("no such route".to_owned())));
     assert_eq!(rig.home.get(DOOR)?, Some(door.into_bytes()));
     assert_eq!((other.seen().len(), engines.started()), (1, 0));
     Ok(())
@@ -248,6 +249,35 @@ fn a_door_whose_engine_ends_before_answering_is_left_and_the_call_made_again() -
     let engines = Engines::new();
     assert_eq!(names(caller(&rig.home, &engines).call(&Call::Collections)?), ["alpha", "beta"]);
     assert_ne!(door_of(&rig.home)?.0, ending.address);
+    Ok(())
+}
+
+#[test]
+fn a_door_whose_engine_ends_in_the_middle_of_its_answer_is_left_and_the_call_made_again() -> Tested {
+    let begun = b"HTTP/1.1 200 OK\r\nServer: sift\r\nContent-Length: 18\r\n\r\n{\"coll".to_vec();
+    assert_replaced(&Canned::start(begun, Duration::ZERO)?.address, "an answer that breaks off")
+}
+
+fn left_for_another(home: &Home, ended: &str) -> Result<Home, Box<dyn std::error::Error>> {
+    home.put(DOOR, door_text(ended, "first").as_bytes())?;
+    let (held, folder, second) = (vacated(home)?, home.clone(), door_text(ended, "second"));
+    let event = move || {
+        folder.put(DOOR, second.as_bytes()).ok();
+        drop(held);
+    };
+    Ok(Home { clock: Arc::new(Eventful::at_first_rest(Box::new(event))), ..home.clone() })
+}
+
+#[test]
+fn an_engine_of_another_caller_that_ends_before_it_answers_is_left_too() -> Tested {
+    let ended = Canned::start(Vec::new(), Duration::ZERO)?;
+    let (reaching, calling, engines) = (Rig::seeded()?, Rig::seeded()?, Engines::new());
+    let left = left_for_another(&reaching.home, &ended.address)?;
+    assert_eq!(caller(&left, &engines).reach(&Call::Collections), Ok(None));
+    assert_eq!(engines.started(), 0);
+    let home = left_for_another(&calling.home, &ended.address)?;
+    assert_eq!(names(caller(&home, &engines).call(&Call::Collections)?), ["alpha", "beta"]);
+    assert_eq!(engines.started(), 1);
     Ok(())
 }
 

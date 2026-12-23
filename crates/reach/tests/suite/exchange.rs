@@ -8,6 +8,7 @@ use sift_core::held::locked;
 use sift_reach::dial::Dialer;
 use sift_reach::exchange::{Header, Outgoing, Patience, Responded, responded};
 use sift_reach::unanswered::Unanswered;
+use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::papers::{Papers, Subject, issued};
@@ -23,6 +24,7 @@ const PATIENCE: Patience = Patience { reach: PATIENT, greeting: PATIENT, answer:
 const MOST: usize = 256;
 const CASES: u64 = 300;
 const HELD: Duration = Duration::from_secs(8);
+const PAUSE: Duration = Duration::from_millis(50);
 const FAR_AHEAD: u64 = 4_102_444_800;
 const PLAIN: Outgoing<'_> = Outgoing { address: "", host: "example.org", path: "/a", headers: &[], posted: None };
 
@@ -160,6 +162,37 @@ fn an_answer_over_tls_is_read_piece_by_piece_and_a_certificate_nobody_vouches_fo
     let unknown = vouched(&server.address, &papers(2), PATIENCE).err();
     let unvouched = Mistrust::Unvouched("BadSignature".to_owned());
     assert!(matches!(&unknown, Some(Unanswered::Ungreeted(told)) if *told == unvouched), "{unknown:?}");
+    Ok(())
+}
+
+#[test]
+fn a_body_that_breaks_off_is_of_a_peer_that_is_gone_and_a_malformed_one_of_a_stranger() {
+    let said = |reply: &[u8]| whole(reply.to_vec()).map_err(|error| error.to_string());
+    let cut = said(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort");
+    let ended = "error reading a body from connection: end of file before message length reached";
+    assert_eq!(cut, Err(format!("Gone({ended:?})")));
+    let odd = said(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nno count\r\n");
+    let unread = "Foreign(\"error reading a body from connection: Invalid chunk";
+    assert!(odd.as_ref().is_err_and(|told| told.starts_with(unread)), "{odd:?}");
+}
+
+#[test]
+fn an_answer_is_waited_for_from_the_moment_the_call_is_sent() -> Tested {
+    let clock = Arc::new(Still::default());
+    let server = Acceptor::start(move |mut stream: TcpStream| {
+        stream.read(&mut [0_u8; 4096]).unwrap_or_default();
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n").unwrap_or_default();
+        Latch::default().closed_after(PAUSE);
+        stream.write_all(b"amber").unwrap_or_default();
+    })?;
+    let slow = |_peer| {
+        clock.advance(PATIENT);
+        Ok(None)
+    };
+    let dialer = Dialer::timed(Arc::<Still>::clone(&clock));
+    let asking = Outgoing { address: &server.address, ..PLAIN };
+    let answered = responded(&dialer, &asking, PATIENCE, &slow).map_err(|unanswered| format!("{unanswered:?}"))?;
+    assert_eq!(answered.whole(MOST).map_err(|unanswered| format!("{unanswered:?}")), Ok(b"amber".to_vec()));
     Ok(())
 }
 

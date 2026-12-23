@@ -3,13 +3,17 @@ use std::time::Duration;
 
 use sift_core::num::wide;
 use sift_core::time::spanned;
+use sift_engine::fault::Fault;
+use sift_engine::reply::Reply;
 use sift_reach::dial::Dialer;
 use sift_reach::exchange::{Header, Outgoing, Patience, Responded, responded};
 use sift_reach::unanswered::Unanswered;
 use sift_tls::mistrust::{Blemish, Mistrust};
 
-use crate::http::exchange::{Assurance, DOOR_SIGN, JSON, Post, Posted, Received};
+use crate::http::exchange::{Assurance, CALL_PATH, DOOR_SIGN, JSON, MOST_BODY, Post, Posted};
 use crate::http::secured::GREETING;
+use crate::wire::replies::settled;
+use crate::wire::requests::encoded;
 
 const MOST_ANSWER: usize = 64 << 20;
 const CONNECT_REACH: Duration = Duration::from_secs(2);
@@ -37,6 +41,10 @@ const fn advised(mistrust: &Mistrust) -> &'static str {
     }
 }
 
+const fn failed(reason: String) -> Posted {
+    Posted::Settled(Fault::Failed(reason))
+}
+
 struct Waited<'a> {
     address: &'a str,
     most: Duration,
@@ -57,10 +65,10 @@ impl Waited<'_> {
             }
             Unanswered::Gone(said) => Posted::Gone(format!("{address} broke off the call: {said}")),
             Unanswered::Foreign(said) => Posted::Foreign(format!("{address} broke off the call: {said}")),
-            Unanswered::Unwritten(said) => Posted::Failed(format!("the call to {address} cannot be written: {said}")),
-            Unanswered::Overlong(said) => Posted::Failed(format!("{address} answered past what is read: {said}")),
+            Unanswered::Unwritten(said) => failed(format!("the call to {address} cannot be written: {said}")),
+            Unanswered::Overlong(said) => failed(format!("{address} answered past what is read: {said}")),
             Unanswered::Late(said) => {
-                Posted::Failed(format!("{address} did not answer within {} ({said})", spanned(self.most)))
+                failed(format!("{address} did not answer within {} ({said})", spanned(self.most)))
             }
         }
     }
@@ -70,12 +78,20 @@ fn signed(answered: &Responded) -> bool {
     answered.header("server").is_some_and(|sign| sign == DOOR_SIGN)
 }
 
-pub(crate) fn post(dialer: &Dialer, request: &Post<'_>, wait: Duration) -> Result<Received, Posted> {
-    let address = request.address;
+pub(crate) fn post(dialer: &Dialer, request: &Post<'_>, wait: Duration) -> Result<Reply, Posted> {
+    let (address, call) = (request.address, request.call);
+    let body = encoded(call);
+    if body.len() > MOST_BODY {
+        let held = body.len();
+        let most = MOST_BODY >> 20;
+        let reason =
+            format!("the call holds {held} bytes, and a door takes at most {most} MiB: ask for less in one call");
+        return Err(Posted::Settled(Fault::Misasked(reason)));
+    }
     let waited = Waited { address, most: wait.max(LEAST_WAIT) };
-    let bearer = format!("Bearer {}", request.token);
+    let (path, bearer) = (format!("{CALL_PATH}{}", call.name()), format!("Bearer {}", request.token));
     let headers = [Header { name: "authorization", value: &bearer }, Header { name: "content-type", value: JSON }];
-    let asked = Outgoing { address, host: address, path: request.path, headers: &headers, posted: Some(request.body) };
+    let asked = Outgoing { address, host: address, path: &path, headers: &headers, posted: Some(&body) };
     let patience = Patience { reach: CONNECT_REACH.min(waited.most), greeting: GREETING, answer: waited.most };
     let vouching = |peer: IpAddr| match request.trust {
         Assurance::Signed => Ok(None),
@@ -88,10 +104,9 @@ pub(crate) fn post(dialer: &Dialer, request: &Post<'_>, wait: Duration) -> Resul
         return Err(Posted::Foreign(format!("{address} is answered by a program that is no sift door")));
     }
     if answered.promised() > wide(MOST_ANSWER) {
-        let reason = format!("{address} promised more than {} MiB: none of it is read", MOST_ANSWER >> 20);
-        return Err(Posted::Failed(reason));
+        return Err(failed(format!("{address} promised more than {} MiB: none of it is read", MOST_ANSWER >> 20)));
     }
     let status = answered.status();
-    let body = answered.whole(MOST_ANSWER).map_err(|error| waited.posted(error))?;
-    Ok(Received { status, body })
+    let reply = answered.whole(MOST_ANSWER).map_err(|error| waited.posted(error))?;
+    settled(call, status, &reply).map_err(Posted::Settled)
 }

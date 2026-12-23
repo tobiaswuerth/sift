@@ -5,21 +5,24 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use sift_core::time::{Clock, Moment};
 use sift_engine::call::Call;
-use sift_engine::config::{Origin, Remote, Secret};
+use sift_engine::config::{Origin, Remote};
 use sift_engine::door::DOOR;
 use sift_engine::engine::Engine;
 use sift_engine::far::Far;
 use sift_engine::fault::Fault;
+use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 use sift_serve::arrivals::{Arrivals, Arriving, Opening};
 use sift_serve::host::{DoorWaits, Given, Host};
-use sift_testkit::clock::until;
+use sift_testkit::clock::{Still, until};
 use sift_testkit::latch::Latch;
 use sift_testkit::wire::request;
 
+use crate::far::remote;
 use crate::raw::{answer, head};
-use crate::rig::{Rig, Tested, at, door_of, json};
+use crate::rig::{Rig, Tested, at, door_of, far, json, options};
 
 const PAUSE: Duration = Duration::from_millis(25);
 pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
@@ -61,6 +64,56 @@ fn a_door_whose_accept_fails_pauses_and_goes_on_serving() -> Tested {
     assert_eq!(address, place.to_string());
     assert_eq!(request(&address, "/v1/status", Some(&token), "{}")?.status, 200);
     assert_eq!(rig.home.clock.now().since(started), PAUSE);
+    host.close()?;
+    Ok(())
+}
+
+struct GivesOne {
+    given: AtomicBool,
+    listener: TcpListener,
+}
+
+impl Arrivals for GivesOne {
+    fn arrive(&self) -> Arriving<'_> {
+        let given = self.given.swap(true, Ordering::SeqCst);
+        let arrived = if given { Err(io::Error::other("out of handles")) } else { self.listener.accept() };
+        Box::pin(future::ready(arrived.map(|(stream, _)| stream)))
+    }
+}
+
+#[derive(Default)]
+struct Resting {
+    still: Still,
+    released: Latch,
+}
+
+impl Clock for Resting {
+    fn now(&self) -> Moment {
+        self.still.now()
+    }
+
+    fn rest(&self, _: Duration) {
+        assert!(!self.released.closed_after(HOLD), "the rest was never ended");
+    }
+}
+
+#[test]
+fn a_caller_is_answered_while_the_door_rests_after_a_failed_accept() -> Tested {
+    let rig = Rig::seeded()?;
+    let resting = Arc::new(Resting::default());
+    let clock: Arc<dyn Clock> = Arc::<Resting>::clone(&resting);
+    let engine = Arc::new(Engine::open(Home { clock, ..rig.home.clone() }, options(), Arc::new(far()))?);
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let place = listener.local_addr()?;
+    let arrivals: Box<dyn Arrivals> = Box::new(GivesOne { given: AtomicBool::new(false), listener });
+    let host = Host::open_given(
+        &engine,
+        Given { opening: Box::new(move || Ok(arrivals)), place, waits: DoorWaits::default() },
+    )?;
+    let (address, token) = door_of(&rig.home)?;
+    let answered = request(&address, "/v1/collections", Some(&token), "{}").map(|response| response.status);
+    resting.released.release();
+    assert_eq!(answered.map_err(|error| error.kind()), Ok(200));
     host.close()?;
     Ok(())
 }
@@ -124,18 +177,17 @@ pub(crate) struct Stuck {
     pub(crate) released: Arc<Latch>,
 }
 
+pub(crate) fn far_rig() -> Result<Rig, Box<dyn std::error::Error>> {
+    let rig = Rig::new()?;
+    let mut config = rig.notes()?;
+    config.collections.insert("far".to_owned(), Origin::Remote(remote("127.0.0.1:1", "t")));
+    rig.home.write(&config)?;
+    Ok(rig)
+}
+
 impl Stuck {
     pub(crate) fn begin() -> Result<Self, Box<dyn std::error::Error>> {
-        let rig = Rig::new()?;
-        let mut config = rig.notes()?;
-        let remote = Remote {
-            address: "127.0.0.1:1".to_owned(),
-            token: Secret::new("t"),
-            collection: "docs".to_owned(),
-            certificate: None,
-        };
-        config.collections.insert("far".to_owned(), Origin::Remote(remote));
-        rig.home.write(&config)?;
+        let rig = far_rig()?;
         let entered = Arc::new(Latch::default());
         let released = Arc::new(Latch::default());
         let far: Arc<dyn Far> = Arc::new(Held { entered: Arc::clone(&entered), released: Arc::clone(&released) });
