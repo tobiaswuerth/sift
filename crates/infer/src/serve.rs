@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked};
@@ -21,6 +21,7 @@ const REPORT_WAIT: Duration = Duration::from_secs(5);
 pub const REPORT_QUEUE: usize = 16;
 const REFUSED: &str = "the greeting names another protocol version or a wrong token: use the same sift on both ends";
 pub const QUEUED: usize = 8;
+const OVERRUN: &str = "ahead of their answers: use the same sift on both ends";
 
 #[derive(Default)]
 struct Calls {
@@ -38,8 +39,16 @@ struct Inbox {
 }
 
 impl Inbox {
+    fn idle(&self) -> bool {
+        self.urgent.is_empty() && self.bulk.is_empty() && !self.read
+    }
+
     fn full(&self) -> bool {
         self.urgent.len().saturating_add(self.bulk.len()) >= QUEUED
+    }
+
+    fn break_off(&mut self, error: io::Error) {
+        (self.read, self.error) = (true, Some(error));
     }
 
     fn enqueue(&mut self, message: Message) {
@@ -52,22 +61,20 @@ impl Inbox {
     }
 }
 
-impl Calls {
-    fn until<'a>(&'a self, mut held: MutexGuard<'a, Inbox>, pending: fn(&Inbox) -> bool) -> MutexGuard<'a, Inbox> {
-        while pending(&held) {
-            held = awaited(&self.changed, held, CALLER_IDLE, |held| pending(held));
-        }
-        held
-    }
+fn overrun() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, format!("the caller sent more than {QUEUED} calls {OVERRUN}"))
+}
 
+impl Calls {
     fn hear(&self, mut from: impl Read) {
         loop {
             let heard = receive(&mut from);
-            let mut held = self.until(locked(&self.held), |held| held.full() && !held.gone);
+            let mut held = locked(&self.held);
             match heard {
                 Ok(Some(Message::Bye) | None) => held.read = true,
-                Ok(Some(message)) => held.enqueue(message),
-                Err(error) => (held.read, held.error) = (true, Some(error)),
+                Ok(Some(message)) if !held.full() => held.enqueue(message),
+                Ok(Some(_)) => held.break_off(overrun()),
+                Err(error) => held.break_off(error),
             }
             let stop = held.read || held.gone;
             drop(held);
@@ -79,8 +86,10 @@ impl Calls {
     }
 
     fn next(&self) -> io::Result<Option<Message>> {
-        let mut held =
-            self.until(locked(&self.held), |held| held.urgent.is_empty() && held.bulk.is_empty() && !held.read);
+        let mut held = locked(&self.held);
+        while held.idle() {
+            held = awaited(&self.changed, held, CALLER_IDLE, |held| held.idle());
+        }
         let next = held.urgent.pop_front().or_else(|| held.bulk.pop_front());
         let error = if next.is_none() { held.error.take() } else { None };
         drop(held);

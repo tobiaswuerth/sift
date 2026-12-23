@@ -1,6 +1,5 @@
 use std::ffi::OsString;
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -10,6 +9,7 @@ use sift_model::formula::Formula;
 use sift_model::package::Package;
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Message, Model, VERSION};
+use sift_reach::dial::Dialer;
 use sift_sched::pool::{Spawn, Task, spawned};
 
 use crate::calls::{self, refused};
@@ -115,15 +115,7 @@ fn joined_from(
     spawn: Spawn<'_>,
 ) -> Result<Worker, WorkerFault> {
     let refused = |error: std::io::Error| unable(address, &error);
-    let nowhere = format!("the worker address {address} names no machine: write host:port");
-    let mut reached = Err(WorkerFault::Unreachable(nowhere));
-    for found in address.to_socket_addrs().map_err(refused)? {
-        reached = TcpStream::connect_timeout(&found, WORKER_REACH).map_err(refused);
-        if reached.is_ok() {
-            break;
-        }
-    }
-    let stream = reached?;
+    let stream = Dialer::default().connected(address, WORKER_REACH).map_err(refused)?;
     stream.set_write_timeout(Some(patience)).map_err(refused)?;
     stream.set_nodelay(true).map_err(refused)?;
     let shared = Arc::new(stream);

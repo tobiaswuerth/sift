@@ -1,0 +1,33 @@
+crate::dial mod
+crate::dial::Dialer struct
+crate::dial::Dialer::connected fn connected (& self , address : & str , most : Duration) -> io :: Result < TcpStream >
+crate::dial::Dialer::new fn new (network : Arc < dyn Network > , clock : Arc < dyn Clock >) -> Self
+crate::dial::Dialer::timed fn timed (clock : Arc < dyn Clock >) -> Self
+crate::exchange mod
+crate::exchange::Header struct < 'a >
+crate::exchange::Header.name field & 'static str
+crate::exchange::Header.value field & 'a str
+crate::exchange::Outgoing struct < 'a >
+crate::exchange::Outgoing.address field & 'a str
+crate::exchange::Outgoing.headers field & 'a [Header < 'a >]
+crate::exchange::Outgoing.host field & 'a str
+crate::exchange::Outgoing.path field & 'a str
+crate::exchange::Outgoing.posted field Option < & 'a [u8] >
+crate::exchange::Patience struct
+crate::exchange::Patience.answer field Duration
+crate::exchange::Patience.greeting field Duration
+crate::exchange::Patience.reach field Duration
+crate::exchange::Responded struct
+crate::exchange::Responded::header fn header (& self , name : & str) -> Option < String >
+crate::exchange::Responded::promised fn promised (& self) -> u64
+crate::exchange::Responded::status fn status (& self) -> u16
+crate::exchange::Responded::whole fn whole (self , most : usize) -> Result < Vec < u8 > , Unanswered >
+crate::exchange::Vouching type < 'a > = dyn Fn (IpAddr) -> Result < Option < Trusted > , Mistrust > + 'a
+crate::exchange::responded fn responded (dialer : & Dialer , asked : & Outgoing < '_ > , patience : Patience , vouching : & Vouching < '_ > ,) -> Result < Responded , Unanswered >
+crate::network mod
+crate::network::Network trait : Send + Sync
+crate::network::Network::connect fn connect (& self , place : & SocketAddr , most : Duration) -> io :: Result < TcpStream >
+crate::network::Network::places fn places (& self , address : & str) -> io :: Result < Vec < SocketAddr > >
+crate::network::SystemNetwork struct
+crate::unanswered mod
+crate::unanswered::Unanswered enum {Unreached (io :: Error), Ungreeted (Mistrust), Unwritten (String), Hushed (String), Late (String), Gone (String), Foreign (String), Overlong (String)}

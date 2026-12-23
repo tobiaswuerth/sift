@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::children::{self, TURN_ABOVE};
+use crate::children::{self, TELEMETRY_SWITCH, TURN_ABOVE, TURNED_OFF};
 use crate::processes::{PROFILES, guarded};
 use crate::tools::PINNED;
 use crate::turns::Above;
@@ -13,7 +13,7 @@ pub fn settled(folder: &str, libraries: &[Exported]) -> String {
     let library: String = named.collect();
     let (profiles, pattern) = (PROFILES.name, PROFILES.value);
     format!(
-        "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='{folder}' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= {profiles}='{pattern}'{library}"
+        "export PATH=\"$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\"$HOME/.cache/sift4-target\" CLIPPY_CONF_DIR='{folder}' CARGO_ENCODED_RUSTFLAGS= RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= {profiles}='{pattern}' {TELEMETRY_SWITCH}={TURNED_OFF}{library}"
     )
 }
 

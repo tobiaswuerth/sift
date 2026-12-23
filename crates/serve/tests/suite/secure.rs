@@ -106,6 +106,23 @@ fn a_caller_that_trusts_the_doors_certificate_is_answered_over_tls() -> Tested {
 }
 
 #[test]
+fn a_key_on_disk_that_no_longer_fits_is_told_in_status_while_the_door_goes_on() -> Tested {
+    let door = secured(&papers(1, HOST))?;
+    let line = |told: &serde_json::Value| ["ends", "state"].map(|name| at(told, &format!("/certificate/{name}")));
+    let (_, sound) = door.hosted.value("/v1/status", "{}")?;
+    assert_eq!(line(&sound), ["2100-01-01 00:00:00 UTC", "sound"]);
+    let key = laid(&door.hosted.rig, "door.key", &papers(2, HOST).key)?;
+    let (_, told) = door.hosted.value("/v1/status", "{}")?;
+    let said = format!(
+        "`door.key`: {} holds a key that does not belong to the certificate: give the two that were made together",
+        key.display()
+    );
+    assert_eq!(line(&told), ["2100-01-01 00:00:00 UTC".to_owned(), said]);
+    assert_eq!(door.called(Some(&door.certificate))?, ["alpha"]);
+    Ok(())
+}
+
+#[test]
 fn a_certificate_for_another_name_is_refused_in_one_sentence() -> Tested {
     let door = secured(&papers(1, "sift.example"))?;
     let cause = "the certificate it shows is for another name: call it by a name its certificate holds, or have it \

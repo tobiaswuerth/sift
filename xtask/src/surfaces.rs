@@ -96,6 +96,16 @@ pub const SURFACES: &[Surface] = &[
         test: "hostile_servers_are_cut_off_or_refused",
         reads: "what a server sends for a package",
     },
+    Surface {
+        package: "crates/tls",
+        test: "hostile_certificates_give_an_end_or_none",
+        reads: "the end of a certificate",
+    },
+    Surface {
+        package: "crates/reach",
+        test: "hostile_answers_are_read_within_the_bound_or_refused",
+        reads: "what a peer answers",
+    },
     Surface { package: "crates/search", test: "hostile_addresses_are_read_or_refused", reads: "document addresses" },
     Surface { package: "crates/engine", test: "hostile_configuration_is_refused", reads: "sift.toml and door.json" },
     Surface { package: "crates/serve", test: "hostile_requests_are_refused", reads: "HTTP requests" },

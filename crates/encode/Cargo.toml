@@ -10,6 +10,7 @@ publish.workspace = true
 sift-core = { workspace = true }
 sift-model = { workspace = true }
 sift-proto = { workspace = true }
+sift-reach = { workspace = true }
 sift-sched = { workspace = true }
 sift-start = { workspace = true }
 

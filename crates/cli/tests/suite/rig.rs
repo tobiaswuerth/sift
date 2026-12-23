@@ -115,7 +115,11 @@ pub(crate) fn sandbox() -> Result<Sandbox, std::io::Error> {
 }
 
 pub(crate) fn command(home: Option<&Path>, arguments: &[&str]) -> Command {
-    let mut command = Command::new(binary());
+    command_of(&binary(), home, arguments)
+}
+
+pub(crate) fn command_of(program: &Path, home: Option<&Path>, arguments: &[&str]) -> Command {
+    let mut command = Command::new(program);
     homes::sealed(&mut command).env("SIFT4_IDLE_S", IDLE).env("SIFT4_DEADLINE_MS", PATIENT);
     if let Some(home) = home {
         command.arg("--home").arg(home);

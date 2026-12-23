@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Wait;
+use sift_engine::config::Config;
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
@@ -120,6 +121,29 @@ fn a_sweep_that_fails_after_a_sync_is_noted_on_the_sync_and_its_last_answer() ->
     let detail = status(&engine)?;
     let last = detail.collections.first().and_then(|each| each.last.as_ref()).ok_or("a last sync")?;
     assert!(last.fault.as_deref().is_some_and(|fault| fault.starts_with("merging: ")), "{last:?}");
+    Ok(())
+}
+
+#[test]
+fn a_sweep_that_fails_after_the_model_failed_is_told_beside_the_models_fault() -> Tested {
+    let rig = Rig::new()?;
+    let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
+    rig.add("notes", &folder)?;
+    let gone = rig.home.folder.join("no-model");
+    rig.home.write(&Config { model: Some(gone), ..rig.home.read()? })?;
+    let (engine, armed) = failing_engine(&rig)?;
+    let before = sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    let fault = before.first().and_then(|one| one.fault.clone()).ok_or("the model's fault")?;
+    assert!(!fault.contains("merging: "), "{fault}");
+    fs::write(folder.join("mfa.txt"), "Codes now come from a hardware key.")?;
+    armed.removals.store(true, Ordering::SeqCst);
+    sync(&engine, &[], Wait::Meaning)?;
+    settled(&engine);
+    let detail = status(&engine)?;
+    let last = detail.collections.first().and_then(|each| each.last.as_ref()).ok_or("a last sync")?;
+    let told = last.fault.as_deref().ok_or("a fault")?;
+    assert!(told.starts_with(&format!("{fault}; merging: ")), "{told}");
     Ok(())
 }
 

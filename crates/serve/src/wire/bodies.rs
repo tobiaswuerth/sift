@@ -216,6 +216,8 @@ pub(crate) struct StatusBody {
     #[serde(default)]
     pub(crate) door: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) certificate: Option<CertificateBody>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) config: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) tokens: Option<String>,
@@ -227,6 +229,14 @@ pub(crate) struct StatusBody {
     pub(crate) broken: Vec<CollectionBody>,
     #[serde(default)]
     pub(crate) held: Vec<CollectionBody>,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct CertificateBody {
+    pub(crate) file: String,
+    pub(crate) ends: Option<String>,
+    pub(crate) state: String,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

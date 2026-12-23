@@ -12,6 +12,11 @@ crate::outcome::finish fn finish (result : Result < Outcome , Box < dyn Error > 
 crate::run mod
 crate::run::run fn run (arguments : Arguments) -> Result < Outcome , Box < dyn Error > >
 crate::settle mod
+crate::settle::Chosen struct
+crate::settle::Chosen.kind field Purpose
+crate::settle::Chosen.package field Option < PathBuf >
+crate::settle::Chosen.worker field Option < String >
+crate::settle::choose fn choose (home : & Home , chosen : Chosen , offering : & mut Offering < '_ >) -> Result < String , Fault >
 crate::settle::until_idle fn until_idle (span : Option < Duration > , idle : Duration) -> Duration
 crate::start mod
 crate::start::Launcher type = Arc < dyn Fn (& Path , & [OsString]) -> Result < () , Fault > + Send + Sync >

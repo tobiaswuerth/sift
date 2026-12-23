@@ -1,8 +1,7 @@
 use std::path::{PathBuf, absolute};
 
 use sift_engine::fault::Fault;
-use sift_engine::home::Home;
-use sift_fetch::fetch::PACKAGES;
+use sift_engine::home::{Home, PACKAGES};
 use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, Wish, brought};
 use sift_fetch::progress::Onlooker;
 use sift_fetch::unfetched::Unfetched;

@@ -4,6 +4,7 @@ use std::process::Command;
 const NOTHING: &str = "";
 pub const HOME_VARIABLE: &str = "SIFT4_HOME";
 const TOOLKIT_VARIABLE: &str = "CUDA_PATH";
+const QUIETING: &[&str] = &["ORT_DISABLE_TELEMETRY", "ORT_RUNNING_UNIT_TESTS", "CI", "GITHUB_ACTIONS"];
 
 pub fn sealed(command: &mut Command) -> &mut Command {
     command
@@ -12,6 +13,13 @@ pub fn sealed(command: &mut Command) -> &mut Command {
         .env("LOCALAPPDATA", NOTHING)
         .env("XDG_DATA_HOME", NOTHING)
         .env("HOME", NOTHING)
+}
+
+pub fn of_a_user<'a>(command: &'a mut Command, folder: &Path) -> &'a mut Command {
+    for variable in QUIETING {
+        command.env_remove(variable);
+    }
+    command.env("LOCALAPPDATA", folder).env("XDG_CACHE_HOME", NOTHING).env("HOME", folder)
 }
 
 pub fn environment<'a>(command: &'a mut Command, home: &Path) -> &'a mut Command {

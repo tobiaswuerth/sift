@@ -1,8 +1,5 @@
 use std::io::{self, Read, Write};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
 
-use sift_core::held::{awaited, locked};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{QUEUED, REPORT_QUEUE, serve};
 use sift_model::formula::Purpose;
@@ -17,14 +14,14 @@ use crate::rig::{WIDTH, apart, model, row};
 
 use crate::Tested;
 
-const TOKEN: &str = "s3cret";
+pub(crate) const TOKEN: &str = "s3cret";
 
 #[test]
 fn the_inbox_and_report_queue_hold_at_most_the_stated_number_of_calls() {
     assert_eq!((QUEUED, REPORT_QUEUE), (8, 16));
 }
 
-fn described(package: &Package) -> Model {
+pub(crate) fn described(package: &Package) -> Model {
     let formula = package.formula();
     Model {
         front: package.name(),
@@ -293,90 +290,5 @@ fn a_session_cut_off_in_a_message_or_unable_to_write_is_an_error() -> Tested {
     let wrong = encoded(&[Message::Bye])?;
     let failed = serve(&loaded, &described(&package), TOKEN, wrong.as_slice(), &mut Closed);
     assert_eq!(failed.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::BrokenPipe));
-    Ok(())
-}
-
-#[derive(Default)]
-struct Gate {
-    state: Mutex<(bool, bool)>,
-    changed: Condvar,
-}
-
-const GATED: Duration = Duration::from_secs(10);
-
-struct Parted<'a> {
-    first: &'a [u8],
-    rest: &'a [u8],
-    gate: Arc<Gate>,
-}
-
-impl Read for Parted<'_> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if !self.first.is_empty() {
-            return self.first.read(buf);
-        }
-        let opened = awaited(&self.gate.changed, locked(&self.gate.state), GATED, |(released, _)| !*released);
-        if !opened.0 {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        drop(opened);
-        let count = self.rest.read(buf)?;
-        if count == 0 && !buf.is_empty() {
-            locked(&self.gate.state).1 = true;
-            self.gate.changed.notify_all();
-        }
-        Ok(count)
-    }
-}
-
-struct Holding {
-    written: Vec<u8>,
-    flushes: usize,
-    gate: Arc<Gate>,
-}
-
-impl Write for Holding {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.written.extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.flushes = self.flushes.saturating_add(1);
-        if self.flushes == 2 {
-            locked(&self.gate.state).0 = true;
-            self.gate.changed.notify_all();
-            let read = awaited(&self.gate.changed, locked(&self.gate.state), GATED, |(_, drained)| !*drained);
-            if !read.1 {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
-        }
-        Ok(())
-    }
-}
-
-#[test]
-fn an_urgent_call_is_answered_before_the_bulk_calls_queued_ahead_of_it() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
-    let mut seeded = Seeded::new(11);
-    let mut bulk =
-        |id| Ok::<_, Box<dyn std::error::Error>>(Message::Encode { call: call(id), rows: vec![row(&mut seeded, 3)?] });
-    let mut messages = vec![hello()];
-    for id in 1..=4 {
-        messages.push(bulk(id)?);
-    }
-    let urgent = Ticket { id: 5, urgent: true, budget_ms: 0 };
-    messages.push(Message::Encode { call: urgent, rows: vec![vec![1, 5, 2]] });
-    let (first, rest) = (encoded(messages.get(..2).ok_or("two")?)?, encoded(messages.get(2..).ok_or("rest")?)?);
-    let gate = Arc::new(Gate::default());
-    let mut from = Parted { first: &first, rest: &rest, gate: Arc::clone(&gate) };
-    let mut to = Holding { written: Vec::new(), flushes: 0, gate };
-    serve(&loaded, &described(&package), TOKEN, &mut from, &mut to)?;
-    let mut heard = to.written.as_slice();
-    let mut ids = Vec::new();
-    while let Some(message) = receive(&mut heard)? {
-        ids.extend(vectors(Some(&message)).map(|(id, _, _)| id));
-    }
-    assert_eq!(ids, [1, 5, 2, 3, 4]);
     Ok(())
 }

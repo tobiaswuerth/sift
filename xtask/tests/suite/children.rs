@@ -44,6 +44,15 @@ fn a_program_the_gate_starts_does_not_learn_which_repository_the_commit_is_in_un
 }
 
 #[test]
+fn a_program_the_gate_starts_has_the_telemetry_of_the_model_runtime_turned_off() {
+    for name in ["cargo", "git", "wsl"] {
+        let started = program(name);
+        let silenced = started.get_envs().find(|(variable, _)| *variable == "ORT_DISABLE_TELEMETRY");
+        assert_eq!(silenced.and_then(|(_, value)| value), Some("1".as_ref()), "{name}");
+    }
+}
+
+#[test]
 fn the_gate_starts_a_program_in_one_module_only_under_any_name_an_import_gives() {
     let started = "use std::process::Command;\nfn start() { Command::new(\"cargo\"); }";
     let renamed = "use std::process::Command as Starter;\nfn start() {\n    Starter::new(\"cargo\");\n}";

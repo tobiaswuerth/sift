@@ -1,4 +1,6 @@
 use std::cell::RefCell;
+use std::fs;
+use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
@@ -6,6 +8,8 @@ use std::time::Duration;
 
 use serde_json::json;
 use sift_cli::settle::until_idle;
+use sift_store::lock::Lock;
+use sift_testkit::listen::Acceptor;
 use sift_testkit::wire::request;
 
 use crate::rig::{Sandbox, Tested, at, command, hits, json, quiet, refused, sandbox, sift, text, waited};
@@ -164,6 +168,33 @@ fn stop_without_a_running_engine_says_so_and_starts_none() -> Tested {
     assert_eq!(at(&said, "/stopping"), json!(null));
     assert!(at(&said, "/why").as_str().is_some_and(|why| why.starts_with("no engine runs for")), "{said}");
     assert!(!kit.home.join("door.json").exists() && !kit.home.join("LOCK").exists());
+    Ok(())
+}
+
+#[test]
+fn stop_tells_an_engine_whose_door_answers_as_another_sift_from_a_door_file_left_behind() -> Tested {
+    let kit = sandbox()?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    let older = Acceptor::start(|mut caller| {
+        let asked = caller.read(&mut [0_u8; 1024]).unwrap_or_default();
+        if asked > 0 {
+            caller.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}").ok();
+        }
+    })?;
+    let held = Lock::hold(&kit.home)?;
+    let doorless = json(&sift(&kit.home, &["stop"])?)?;
+    assert!(at(&doorless, "/why").as_str().is_some_and(|why| why.starts_with("no engine runs for")), "{doorless}");
+    fs::write(kit.home.join("door.json"), json!({"address": older.address, "token": "t"}).to_string())?;
+    let said = format!(
+        "sift: an engine holds {}, but its door does not answer as this sift's does: it may be an older sift that \
+         still runs: end its process",
+        kit.home.display()
+    );
+    assert_eq!(refused(&sift(&kit.home, &["stop"])?), (Some(1), said));
+    drop(held);
+    let left = json(&sift(&kit.home, &["stop"])?)?;
+    assert!(at(&left, "/why").as_str().is_some_and(|why| why.starts_with("no engine runs for")), "{left}");
+    fs::remove_file(kit.home.join("door.json"))?;
     Ok(())
 }
 

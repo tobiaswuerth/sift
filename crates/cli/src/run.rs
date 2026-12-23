@@ -16,8 +16,9 @@ use sift_sync::folder::Folder;
 
 use crate::arguments::{Arguments, Command, Question, Service};
 use crate::outcome::Outcome;
-use crate::settle::{DEADLINE, change, home_folder, serve, settings, stop, tokens};
+use crate::settle::{DEADLINE, change, home_folder, serve, settings, tokens};
 use crate::start::starter;
+use crate::stop::stop;
 
 pub fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
@@ -73,7 +74,7 @@ fn provide(home: Home, service: &Service) -> Result<Outcome, Box<dyn Error>> {
         Service::Serve { idle, deadline } => {
             serve(&home, idle.map(Duration::from_secs), deadline.map_or(DEADLINE, Duration::from_millis))
         }
-        Service::Stop => stop(home),
+        Service::Stop => stop(&home),
         Service::Mcp => {
             let caller = Arc::new(Caller::new(home, starter()?));
             sift_serve::mcp::serve(&caller, &mut std::io::stdin().lock(), Box::new(std::io::stdout()))?;

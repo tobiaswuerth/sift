@@ -62,6 +62,7 @@ d0dbe00d8ea2a6f9ffd11a90444e12ac src/golden.rs::assert_golden
 1eccf91622c6aa3549aee9eada962e5f src/homes.rs::data
 c508ca10c6bab90a561a6ff49ce2bdd9 src/homes.rs::data#2
 b2c1d880e72f8b6f99e2445ec102e961 src/homes.rs::environment
+8db88cfb3fb9be431818aa642a90b7c4 src/homes.rs::of_a_user
 519e3da614a402fc18038651b6f89f6c src/homes.rs::sealed
 0efe6661e7b472d78d72c4e109072905 src/imprints.rs::imprint
 94f306fa0e7911167b561b5d64d8192d src/imprints.rs::layers
@@ -169,7 +170,8 @@ ec2b89fb11e071b777035646daeac6a6 src/ranker.rs::ids
 971e38fba83c6d65d3ac17d129490ca3 src/runtime.rs::Unopened::fmt
 dd1722ac248f0e10088e967ee52fc0ab src/runtime.rs::library
 4804979102d857c55158d515ba8086ef src/runtime.rs::open_from
-199bbe2f2277be245f2d8926aa5ba704 src/runtime.rs::opened
+733290e235eba163bdbadd6bb55745c4 src/runtime.rs::opened
+652abf9aae69c2e3a65eedff023af068 src/runtime.rs::refuse_loud
 63bc91221c0c3a21a39e92a3c5f0a76f src/runtime.rs::shared
 1032b2e0bb8feeaf1a592cf022325a29 src/secure.rs::answer
 3a1135829123fd8761b30970804e07e3 src/secure.rs::head
@@ -183,6 +185,12 @@ e4bd2563376268dcd64c69c5a353f3b2 src/seeded.rs::Seeded::new
 def9dfa2f1520d66365a7aa8965e9f4a src/seeded.rs::Seeded::word
 b76a7e61e84b6bbff8fbf746a9ade7bf src/seeded.rs::Seeded::words
 c00c12014999237dc843db721b8a6b37 src/seeded.rs::wide_len
+cdc8825026e808fd77e6fea3c1b424fc src/stuck.rs::Computation::written
+30bb6d660cec40480c95670ac7eef41e src/stuck.rs::endless
+d463f6c61f1c84a2a46fe498069a587c src/stuck.rs::numbered
+286dce809f1fbf5b694764baeee5814b src/stuck.rs::round
+c2c62d4d7053f6b553662cf2c8604174 src/stuck.rs::scalar
+33f844d122c3f82f0aa0889da74e784d src/stuck.rs::stuck_on
 a9d390c8ac53e623a5817a1d5379ac63 src/tiny.rs::Maker::bias
 ce6b3dc897b26525b2eb56aaf0fce8c6 src/tiny.rs::Maker::matrix
 f996500d1b61183e68d126ac65555918 src/tiny.rs::Maker::put
@@ -291,6 +299,7 @@ c901aeba4a689cee64971ba5929ff176 tests/suite/programs.rs::put
 cb63c2211425c5fd756d416179e2e331 tests/suite/ranker.rs::a_fake_ranker_names_the_model_it_ranks_with
 ca1fe1d0eafb6997c8f593a3a10f580e tests/suite/runtime.rs::a_missing_runtime_library_names_the_environment_variable
 b33ebb5b7e8e68d0e43bc9f6a5afdfcb tests/suite/runtime.rs::a_runtime_library_that_cannot_load_names_the_path_and_cause
+0c2150d150b91deaacc9d0f52d089b04 tests/suite/runtime.rs::a_runtime_that_would_send_telemetry_is_not_opened
 0dac3fb6325df61a7c56cd33a155dc14 tests/suite/secure.rs::a_request_that_ends_without_a_blank_line_is_heard_as_far_as_it_goes
 8f08e0099c0acb63c6a5511d8328e456 tests/suite/secure.rs::a_request_without_an_end_is_heard_up_to_its_bound
 44715b2ecbe8d0e8addccbede3b1dc06 tests/suite/secure.rs::heard_of

@@ -7,6 +7,7 @@ use sift_engine::door::{self, Door};
 use sift_engine::fault::Fault;
 use sift_engine::home::{Home, standing};
 use sift_engine::reply::Reply;
+use sift_reach::dial::Dialer;
 
 use crate::http::exchange::{Assurance, Post, Posted};
 use crate::http::post::post;
@@ -20,6 +21,7 @@ pub type EngineStart = Arc<dyn Fn(&Home) -> Result<(), Fault> + Send + Sync>;
 
 pub struct Caller {
     home: Home,
+    dialer: Dialer,
     start: EngineStart,
     starting: Mutex<()>,
 }
@@ -27,7 +29,8 @@ pub struct Caller {
 impl Caller {
     #[must_use]
     pub fn new(home: Home, start: EngineStart) -> Self {
-        Self { home, start, starting: Mutex::new(()) }
+        let dialer = Dialer::timed(Arc::clone(&home.clock));
+        Self { home, dialer, start, starting: Mutex::new(()) }
     }
 
     pub fn call(&self, call: &Call) -> Result<Reply, Fault> {
@@ -71,7 +74,7 @@ impl Caller {
             let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call));
             let token = door.token.as_str();
             let request = Post { address: &door.address, path: &path, token, body: &body, trust: Assurance::Signed };
-            match post(&request, call.patience().saturating_add(CALL_ANSWER)) {
+            match post(&self.dialer, &request, call.patience().saturating_add(CALL_ANSWER)) {
                 Ok(received) => return replies::settled(call, received.status, &received.body).map(Some),
                 Err(Posted::Failed(reason)) => return Err(Fault::Failed(reason)),
                 Err(Posted::Unreachable(_) | Posted::Gone(_) | Posted::Foreign(_)) => *stale = Some(door),

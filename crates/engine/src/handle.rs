@@ -15,7 +15,9 @@ use sift_store::failure::Failure;
 use sift_sync::report::MOST_NAMED;
 
 use crate::access::Granted;
+use crate::calendar::Calendar;
 use crate::call::{Call, MOST_POINTERS, Reading, Searched, Syncing};
+use crate::certificate::door_certificate;
 use crate::door;
 use crate::far::{self, Distant, Far, merged};
 use crate::fault::Fault;
@@ -38,6 +40,7 @@ pub(crate) struct Handling<'a> {
     pub(crate) pool: &'a Arc<Pool>,
     pub(crate) jobs: &'a Arc<Jobs>,
     pub(crate) far: &'a dyn Far,
+    pub(crate) calendar: &'a Calendar,
     pub(crate) setup: Arc<Setup>,
     pub(crate) live: &'a Arc<Mutex<Arc<Setup>>>,
 }
@@ -215,6 +218,7 @@ impl Handling<'_> {
             model: self.setup.encoders.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
             ranker: self.setup.rankers.as_ref().map_or(ModelStatus::Unset, |slot| slot.status()),
             door: door::found(self.home).map(|door| door.address),
+            certificate: door_certificate(self.home, &self.setup.config, (self.calendar)()),
             config: self.setup.fault.clone(),
             tokens: tokens::fault(self.home),
             collections,

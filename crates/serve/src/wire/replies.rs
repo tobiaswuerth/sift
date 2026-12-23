@@ -5,14 +5,15 @@ use serde_json::{Map, Value, json};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{
-    Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status, Textless, TextlessDocument,
+    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status,
+    Textless, TextlessDocument,
 };
 use sift_search::answer::{Answer, Hit, Lines, Missing, STEPS, Timed};
 
 use crate::wire::bodies::{
-    AnswerBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody, HitBody, LinesBody,
-    OmittedBody, StatusBody, StoppingBody, SyncedBody, TextlessBody, TextlessDocumentBody, UnreadBody, fielded,
-    unfielded,
+    AnswerBody, CertificateBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody,
+    HitBody, LinesBody, OmittedBody, StatusBody, StoppingBody, SyncedBody, TextlessBody, TextlessDocumentBody,
+    UnreadBody, fielded, unfielded,
 };
 use crate::wire::phases::{phase, said};
 use crate::wire::reports::{reported, stage, staged, synced};
@@ -22,6 +23,11 @@ const SAID_UNSET: &str = "none";
 const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
+const SAID_SOUND: &str = "sound";
+const SAID_ENDING: &str = "ends within 7 days: put a new certificate and its key in the place of these files, and the \
+                           door shows it without a restart";
+const SAID_ENDED: &str = "has ended, so callers refuse the door: put a new certificate and its key in the place of \
+                          these files, and the door shows it without a restart";
 
 fn answered(answer: &Answer) -> AnswerBody {
     let several = answer.hits.iter().any(|hit| hit.phrasings != [0]);
@@ -216,12 +222,33 @@ fn model(said: &str) -> ModelStatus {
     }
 }
 
+fn vouching(certificate: &CertificateStatus) -> CertificateBody {
+    let state = match &certificate.state {
+        CertificateState::Sound => SAID_SOUND,
+        CertificateState::Ending => SAID_ENDING,
+        CertificateState::Ended => SAID_ENDED,
+        CertificateState::Unfit(reason) => reason,
+    };
+    CertificateBody { file: certificate.file.clone(), ends: certificate.ends.clone(), state: state.to_owned() }
+}
+
+fn vouched(body: CertificateBody) -> CertificateStatus {
+    let state = match body.state.as_str() {
+        SAID_SOUND => CertificateState::Sound,
+        SAID_ENDING => CertificateState::Ending,
+        SAID_ENDED => CertificateState::Ended,
+        reason => CertificateState::Unfit(reason.to_owned()),
+    };
+    CertificateStatus { file: body.file, ends: body.ends, state }
+}
+
 fn stated(status: &Status) -> StatusBody {
     StatusBody {
         home: status.home.clone(),
         model: loaded(&status.model),
         ranker: loaded(&status.ranker),
         door: status.door.clone(),
+        certificate: status.certificate.as_ref().map(vouching),
         config: status.config.clone(),
         tokens: status.tokens.clone(),
         collections: status.collections.iter().map(detailed).collect(),
@@ -237,6 +264,7 @@ fn status(body: StatusBody) -> Status {
         ranker: model(&body.ranker),
         home: body.home,
         door: body.door,
+        certificate: body.certificate.map(vouched),
         config: body.config,
         tokens: body.tokens,
         collections: body.collections.into_iter().map(detail).collect(),

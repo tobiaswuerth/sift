@@ -14,7 +14,6 @@ use crate::staged::{PinnedFile, Staging, Telling, owed};
 use crate::transport::Transport;
 use crate::unfetched::{Marred, Unfetched};
 
-pub const PACKAGES: &str = "packages";
 pub const STAGING: &str = ".staging";
 const LOCK_SUFFIX: &str = ".lock";
 const WHOLE_PACKAGE: &str = "the package";

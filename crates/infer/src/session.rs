@@ -184,7 +184,7 @@ impl Runtime {
     pub fn open(library: &Path) -> Result<Self, Breakdown> {
         let refused = |cause: String| Breakdown::Library { path: library.to_owned(), cause };
         let builder = ort::init_from(library).map_err(|error| refused(error.to_string()))?;
-        let environment = builder.with_name(ENVIRONMENT).build().map_err(fault)?;
+        let environment = builder.with_name(ENVIRONMENT).with_telemetry(false).build().map_err(fault)?;
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let files: Arc<dyn Files> = Arc::new(Disk::from(clock));
         Ok(Self { environment, library: library.to_owned(), threads: DEFAULT_THREADS, files })

@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use sift_proto::message::{Message, Ticket, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
+use sift_testkit::homes;
 use sift_testkit::seeded::Seeded;
 use sift_testkit::tiny::{Pooled, TinyModel, WIDE};
 
@@ -24,9 +25,12 @@ struct Ran {
 }
 
 fn run(folder: &Path, extra: &[&str], input: &[Message]) -> Result<Ran, Box<dyn std::error::Error>> {
-    let runtime = runtime_folder()?;
     let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
-    command.arg("--runtime").arg(&runtime).arg("--package").arg(folder).args(extra);
+    command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(folder).args(extra);
+    ran(command, input)
+}
+
+fn ran(mut command: Command, input: &[Message]) -> Result<Ran, Box<dyn std::error::Error>> {
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let mut wire = Vec::new();
     for message in input {
@@ -122,6 +126,21 @@ fn a_row_longer_than_the_model_allows_is_refused_and_the_worker_goes_on() -> Tes
     let Some(Message::Vectors { id, values, .. }) = ran.messages.get(2) else { return Err("vectors".into()) };
     assert_eq!(*id, 6);
     assert!(apart(values, &loaded.embed(&[vec![1, 5, 2]])?) < 1e-5);
+    Ok(())
+}
+
+#[test]
+fn the_runtime_leaves_no_identifier_and_no_events_in_the_home_of_the_user() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let user = tempfile::tempdir()?;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
+    command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(model_folder(&folder, &package));
+    homes::of_a_user(&mut command, user.path());
+    let session = [hello(""), Message::Encode { call: call(8), rows: vec![vec![1, 2]] }, Message::Bye];
+    let ran = ran(command, &session)?;
+    assert_eq!((ran.code, ran.errors.as_str(), ran.messages.len()), (Some(0), "", 2));
+    let left = fs::read_dir(user.path())?.map(|entry| Ok(entry?.file_name())).collect::<io::Result<Vec<_>>>()?;
+    assert!(left.is_empty(), "{left:?}");
     Ok(())
 }
 

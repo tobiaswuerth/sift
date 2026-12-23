@@ -11,6 +11,7 @@ members = [
     "crates/infer",
     "crates/model",
     "crates/proto",
+    "crates/reach",
     "crates/sched",
     "crates/search",
     "crates/serve",
@@ -39,6 +40,7 @@ sift-index = { path = "crates/index" }
 sift-infer = { path = "crates/infer" }
 sift-model = { path = "crates/model" }
 sift-proto = { path = "crates/proto" }
+sift-reach = { path = "crates/reach" }
 sift-sched = { path = "crates/sched" }
 sift-search = { path = "crates/search" }
 sift-serve = { path = "crates/serve" }

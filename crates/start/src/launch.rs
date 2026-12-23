@@ -38,6 +38,10 @@ fn folder(program: &Path) -> &Path {
 }
 
 #[cfg(not(windows))]
+pub const RUNTIME_TELEMETRY: &str = "ORT_DISABLE_TELEMETRY";
+#[cfg(not(windows))]
+pub const TURNED_OFF: &str = "1";
+#[cfg(not(windows))]
 const BYTES_PER_KIB: u64 = 1024;
 #[cfg(not(windows))]
 const SHELL: &str = "/bin/sh";
@@ -77,7 +81,7 @@ fn platform(request: &Invocation<'_>) -> Result<Option<Child>, StartFault> {
             Ok(None)
         }
         Mode::Piped => {
-            command.stdin(Stdio::piped()).stdout(Stdio::piped());
+            command.env(RUNTIME_TELEMETRY, TURNED_OFF).stdin(Stdio::piped()).stdout(Stdio::piped());
             command.spawn().map(Some).map_err(StartFault::from)
         }
     }

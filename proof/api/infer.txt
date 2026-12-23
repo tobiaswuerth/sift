@@ -49,7 +49,10 @@ crate::session::Session::course const fn course (& self) -> Course
 crate::session::Session::embed fn embed (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < Vec < f32 > > , Breakdown >
 crate::session::Session::score fn score (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
 crate::tether mod
+crate::tether::CutOff struct < 'a >
+crate::tether::CutOff.end field fn () -> !
+crate::tether::CutOff.log field & 'a mut dyn Write
 crate::tether::LOADING const Duration
 crate::tether::PARTING const Duration
 crate::tether::Tethered struct < Input >
-crate::tether::tethered fn tethered < Input , Outcome > (input : Input , clock : & Arc < dyn Clock > , work : impl FnOnce (Tethered < Input >) -> Outcome + Send + 'static ,) -> io :: Result < Outcome > where Input : Send + 'static , Outcome : Send + 'static ,
+crate::tether::tethered fn tethered < Input , Outcome > (input : Input , clock : & Arc < dyn Clock > , cutting : CutOff < '_ > , work : impl FnOnce (Tethered < Input >) -> Outcome + Send + 'static ,) -> io :: Result < Outcome > where Input : Send + 'static , Outcome : Send + 'static ,

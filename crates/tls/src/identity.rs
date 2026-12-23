@@ -20,7 +20,7 @@ pub struct Sourced<'a> {
 }
 
 impl Sourced<'_> {
-    fn unfit(&self, lack: &str) -> Mistrust {
+    pub(crate) fn unfit(&self, lack: &str) -> Mistrust {
         Mistrust::Unfit { file: self.file.to_owned(), lack: lack.to_owned() }
     }
 }
@@ -43,7 +43,7 @@ pub struct Presented {
     provider: Arc<CryptoProvider>,
 }
 
-fn chain(certificate: &Sourced<'_>) -> Result<Vec<CertificateDer<'static>>, Mistrust> {
+pub(crate) fn chain(certificate: &Sourced<'_>) -> Result<Vec<CertificateDer<'static>>, Mistrust> {
     let found: Result<Vec<CertificateDer<'static>>, _> = CertificateDer::pem_slice_iter(certificate.bytes).collect();
     let chain = found.map_err(|_broken| certificate.unfit(NO_CERTIFICATE))?;
     if chain.is_empty() { Err(certificate.unfit(NO_CERTIFICATE)) } else { Ok(chain) }
