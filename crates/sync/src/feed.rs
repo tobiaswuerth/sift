@@ -53,8 +53,9 @@ pub(crate) fn owing(pass: &Pass, snapshot: &Snapshot) -> bool {
 }
 
 fn owed(pass: &Pass, part: &Part) -> u64 {
-    let withheld = locked(&pass.numberless).reached(part.opened.id).unwrap_or(0);
-    u64::from(part.opened.rows.count().saturating_sub(covered(&part.vectors).max(withheld)))
+    let covered = covered(&part.vectors);
+    let reached = locked(&pass.numberless).reached(part.opened.id, covered).unwrap_or(covered);
+    u64::from(part.opened.rows.count().saturating_sub(reached))
 }
 
 fn prepare(done: &Mutex<Encoded>, parts: &[&Part]) {

@@ -18,8 +18,8 @@ use crate::merge::{Fold, Limits, PRESSURE_FAN, due, joins, room};
 use crate::pass::{Pass, Stopped, ending, held, numberless, recalled, release, restarts};
 use crate::plan::{MOST_FOLDS, MOST_LIVE, Plan};
 use crate::publish::{Changes, Round, publish};
-use crate::report::{Heard, Loss, MOST_NAMED, Report};
-use crate::run::{Ended, Run, ask_work, quiet, viewed};
+use crate::report::{Heard, Loss, MOST_NAMED, Report, Skipped};
+use crate::run::{Ended, Failed, Run, ask_work, quiet, viewed};
 use crate::seal::crowd;
 use crate::source::Source;
 use crate::stages::{INDEX, MERGE, stages};
@@ -70,7 +70,7 @@ fn attempted(errand: &Errand<'_>) -> Result<Report, Failure> {
     let faultless = forgotten.and_then(|()| ended.fault.map_or(Ok(()), Err));
     let carried = main.and_then(|carried| faultless.map(|()| carried));
     let Carried { word_report } = settled(carried, left, &run.plan.source)?;
-    if let Some(unlisted) = ended.failed.kept.iter().find(|skipped| skipped.path.is_empty()) {
+    if let Some(unlisted) = unlisted(&ended.failed) {
         let reason = format!("its folder could not be listed, so nothing was changed: {}", unlisted.reason);
         return Err(Failure::Refused { path: run.plan.source.clone().into(), reason });
     }
@@ -192,8 +192,9 @@ impl Draining<'_> {
         if let Some(why) = recalled(pass) {
             pass.fail(Stopped::Unready(why));
         }
+        let landed = self.chain.wait_dry(Duration::ZERO);
         let complete = attach(pass)?;
-        release(pass, &complete);
+        release(pass, &if landed && !pass.stopped() { held(pass) } else { complete });
         if pass.stopped() {
             forget_withheld(pass)?;
             self.settle(pass);
@@ -291,9 +292,15 @@ impl Draining<'_> {
         if pass.stopped() {
             return Ok(());
         }
-        name_withheld(pass)?;
+        if unlisted(&viewed(self.run).failed).is_none() {
+            name_withheld(pass)?;
+        }
         joins(&self.run.collection)
     }
+}
+
+fn unlisted(failed: &Failed) -> Option<&Skipped> {
+    failed.kept.iter().find(|skipped| skipped.path.is_empty())
 }
 
 fn encoding_stopped(run: &Run) -> bool {

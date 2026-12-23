@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use sift_core::held::locked;
 use sift_core::num::thin;
 use sift_index::scan::covered;
-use sift_index::snapshot::Part;
+use sift_index::snapshot::{Part, Snapshot};
 use sift_index::vectors::{Extent, coded};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, Segment, vector_name};
@@ -66,6 +66,7 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
     let Some(encoder) = pass.loan.encoder() else { return Ok(Vec::new()) };
     let turn = pass.collection.turn();
     let before = turn.snapshot();
+    forget_adrift(pass, &before)?;
     let mut manifest = before.manifest().clone();
     let mut done = locked(&pass.done);
     let placing = Placing { pass, width: pass.width(encoder.as_ref()) };
@@ -90,7 +91,9 @@ pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
 pub(crate) fn name_withheld(pass: &Pass) -> Result<(), Failure> {
     let Some(encoder) = pass.loan.encoder().filter(|_| !pass.stopped()) else { return Ok(()) };
     let turn = pass.collection.turn();
-    let mut manifest = turn.snapshot().manifest().clone();
+    let before = turn.snapshot();
+    forget_adrift(pass, &before)?;
+    let mut manifest = before.manifest().clone();
     let mut added = 0_u64;
     let mut numberless = locked(&pass.numberless);
     for segment in &mut manifest.segments {
@@ -105,6 +108,15 @@ pub(crate) fn name_withheld(pass: &Pass) -> Result<(), Failure> {
         pass.encoded.fetch_add(added, Ordering::SeqCst);
     }
     Ok(())
+}
+
+fn forget_adrift(pass: &Pass, snapshot: &Snapshot) -> Result<(), Failure> {
+    let mut numberless = locked(&pass.numberless);
+    let parts = snapshot.parts().iter();
+    let adrift: Vec<String> =
+        parts.flat_map(|part| numberless.adrift(part.opened.id, covered(&part.vectors))).collect();
+    drop(numberless);
+    pass.collection.files().discard(&adrift)
 }
 
 pub(crate) fn forget_withheld(pass: &Pass) -> Result<(), Failure> {

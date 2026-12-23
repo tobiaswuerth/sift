@@ -30,28 +30,32 @@ pub(crate) const fn end(piece: &Attached) -> u32 {
 pub struct Numberless {
     pub(crate) count: u64,
     pub(crate) files: BTreeSet<Skipped>,
-    first: BTreeMap<u64, u32>,
+    rows: BTreeMap<u64, BTreeSet<u32>>,
     withheld: BTreeMap<u64, Vec<Attached>>,
 }
 
 impl Numberless {
     pub(crate) fn admitted(&mut self, passage: Vectorless) -> bool {
-        let admitted = self.count < wide(MOST_NUMBERLESS);
-        if admitted {
-            let Vectorless { segment, row, holder } = passage;
-            self.count = self.count.saturating_add(1);
-            self.files.extend(holder.map(|path| Skipped { path, reason: REASON.to_owned() }));
-            self.first.entry(segment).and_modify(|first| *first = row.min(*first)).or_insert(row);
+        let Vectorless { segment, row, holder } = passage;
+        if self.rows.get(&segment).is_some_and(|rows| rows.contains(&row)) {
+            return true;
         }
-        admitted
+        if self.count >= wide(MOST_NUMBERLESS) {
+            return false;
+        }
+        self.count = self.count.saturating_add(1);
+        self.files.extend(holder.map(|path| Skipped { path, reason: REASON.to_owned() }));
+        self.rows.entry(segment).or_default().insert(row)
     }
 
     pub(crate) fn first(&self, segment: u64) -> Option<u32> {
-        self.first.get(&segment).copied()
+        self.rows.get(&segment)?.first().copied()
     }
 
-    pub(crate) fn reached(&self, segment: u64) -> Option<u32> {
-        self.withheld.get(&segment)?.last().map(end)
+    pub(crate) fn reached(&self, segment: u64, covered: u32) -> Option<u32> {
+        let pieces = self.withheld.get(&segment)?;
+        pieces.first().filter(|piece| piece.first == covered)?;
+        pieces.last().map(end)
     }
 
     #[must_use]
@@ -75,13 +79,22 @@ impl Numberless {
         self.withheld.remove(&segment).unwrap_or_default()
     }
 
+    pub(crate) fn adrift(&mut self, segment: u64, covered: u32) -> Vec<String> {
+        if self.withheld.contains_key(&segment) && self.reached(segment, covered).is_none() {
+            files(segment, self.released(segment))
+        } else {
+            Vec::new()
+        }
+    }
+
     pub(crate) fn forgotten(&mut self) -> Vec<String> {
         let forgotten = std::mem::take(&mut self.withheld);
-        let named = |(segment, pieces): (u64, Vec<Attached>)| {
-            pieces.into_iter().map(move |piece| vector_name(segment, piece.id))
-        };
-        forgotten.into_iter().flat_map(named).collect()
+        forgotten.into_iter().flat_map(|(segment, pieces)| files(segment, pieces)).collect()
     }
+}
+
+fn files(segment: u64, pieces: Vec<Attached>) -> Vec<String> {
+    pieces.into_iter().map(|piece| vector_name(segment, piece.id)).collect()
 }
 
 pub(crate) struct Vectorless {

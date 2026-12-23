@@ -8,6 +8,7 @@ use sift_core::held::locked;
 use sift_encode::{Encoder, WorkerFault};
 use sift_index::collection::Collection;
 use sift_index::snapshot::Snapshot;
+use sift_index::vectors::{bits, code};
 use sift_store::failure::Failure;
 
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
@@ -18,6 +19,15 @@ const ANOTHER_MODEL: &str = "its vectors come from another model: sync with that
 pub(crate) struct Stored {
     pub(crate) signs: Vec<u8>,
     pub(crate) codes: Vec<u8>,
+}
+
+pub(crate) fn stored(vector: &[f32]) -> Stored {
+    Stored { signs: bits(vector), codes: code(vector).into_iter().map(i8::cast_unsigned).collect() }
+}
+
+pub(crate) fn directed(vector: &[f32], width: usize) -> Option<Stored> {
+    let stored = stored(vector.get(..width).unwrap_or(vector));
+    stored.codes.iter().any(|code| *code != 0).then_some(stored)
 }
 
 pub(crate) type Encoded = BTreeMap<u64, BTreeMap<u32, Stored>>;
@@ -231,7 +241,7 @@ pub(crate) fn held(pass: &Pass) -> Vec<u64> {
 }
 
 pub(crate) fn holding(pass: &Pass, id: u64) -> bool {
-    feeding(pass, id) || locked(&pass.numberless).reached(id).is_some()
+    feeding(pass, id) || locked(&pass.numberless).segments().any(|segment| segment == id)
 }
 
 pub(crate) fn feeding(pass: &Pass, id: u64) -> bool {

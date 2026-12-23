@@ -1,18 +1,13 @@
 use sift_core::held::locked;
 use sift_core::num::at;
 use sift_encode::Encoder;
-use sift_index::vectors::{bits, code};
 use sift_sched::chain::Unit;
 use sift_store::failure::Failure;
 
 use crate::control::Judged;
 use crate::numberless::Vectorless;
-use crate::pass::{Pass, Stopped, Stored};
+use crate::pass::{Pass, Stopped, Stored, directed, stored};
 use crate::work::{Chunk, Work};
-
-fn stored(vector: &[f32]) -> Stored {
-    Stored { signs: bits(vector), codes: code(vector).into_iter().map(i8::cast_unsigned).collect() }
-}
 
 pub(crate) struct JudgedRows<'a> {
     pub(crate) units: &'a [Unit<Work>],
@@ -25,8 +20,7 @@ pub(crate) fn deposit(run: &Pass, encoder: &dyn Encoder, looked: JudgedRows<'_>)
     let mut without = Vec::new();
     for (place, vector) in looked.places.iter().zip(looked.judged) {
         let Some(Work::Chunk(chunk)) = looked.units.get(*place).map(|unit| &unit.item) else { continue };
-        let kept = vector.map(|vector| stored(vector.get(..width).unwrap_or(&vector)));
-        match kept.filter(|kept| kept.codes.iter().any(|code| *code != 0)) {
+        match vector.and_then(|vector| directed(&vector, width)) {
             Some(kept) => keep(run, chunk, kept),
             None => without.push(*place),
         }

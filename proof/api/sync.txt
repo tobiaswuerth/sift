@@ -23,7 +23,7 @@ crate::control mod
 crate::control::CONTROL const & str
 crate::control::Judged type = Option < Vec < f32 > >
 crate::control::accompanied fn accompanied (encoder : & dyn Encoder , rows : & [Vec < u32 >]) -> Result < Vec < Vec < u32 > > , WorkerFault >
-crate::control::vouched fn vouched (encoder : & dyn Encoder , judged : & [Judged]) -> Option < Vec < Judged > >
+crate::control::vouched fn vouched (encoder : & dyn Encoder , judged : & [Judged] , width : usize) -> Option < Vec < Judged > >
 crate::convert mod
 crate::convert use sift_core :: formats :: { Format , format }
 crate::convert::drafted fn drafted (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy) -> Derived
