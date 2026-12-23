@@ -312,3 +312,35 @@ fn a_subject_in_a_set_that_no_one_knows_is_noted_unless_it_is_utf8() -> Tested<(
     );
     Ok(())
 }
+
+#[test]
+fn a_sound_name_that_holds_a_letter_of_an_unread_one_is_kept() -> Tested<()> {
+    for sound in ["Reģis Žagars", "ģertrude Quill", "Mara Haģ"] {
+        let to = format!("{LETTER_ALSO_VALID_AS_UTF8} <a@example.org>, {sound} <b@example.org>");
+        let read = read_mail(eml(&[("To", &to)], "Words."))?;
+        let pieces = vec![
+            paragraph(&format!("To: a@example.org, {sound} <b@example.org>")),
+            noted("name of a sender or recipient", "EUC-TW"),
+            paragraph("Words."),
+        ];
+        assert_eq!(read, [letter("", vec![field("to", "a@example.org"), field("to", "b@example.org")], pieces)]);
+    }
+    Ok(())
+}
+
+#[test]
+fn an_unread_name_in_several_coded_words_or_beside_plain_ones_is_noted() -> Tested<()> {
+    let names = [
+        format!("{LETTER_ALSO_VALID_AS_UTF8} {LETTER_ALSO_VALID_AS_UTF8}"),
+        format!("{LETTER_ALSO_VALID_AS_UTF8}\r\n =?EUC-TW?B?xKM=?= =?UTF-8?Q?J=C3=BCrg?="),
+        format!("Mara {LETTER_ALSO_VALID_AS_UTF8}"),
+        format!("{LETTER_ALSO_VALID_AS_UTF8} Quill"),
+    ];
+    for name in names {
+        let read = read_mail(eml(&[("To", &format!("{name} <a@example.org>"))], "Words."))?;
+        let pieces =
+            vec![paragraph("To: a@example.org"), noted("name of a sender or recipient", "EUC-TW"), paragraph("Words.")];
+        assert_eq!(read, [letter("", vec![field("to", "a@example.org")], pieces)], "{name}");
+    }
+    Ok(())
+}

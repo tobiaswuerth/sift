@@ -86,3 +86,22 @@ fn a_rich_body_in_an_unread_page_is_noted() -> Tested<()> {
     assert_eq!(answer(bare(&[]).binary("", BODY_RICH, &rich))?, noted);
     Ok(())
 }
+
+#[test]
+fn single_bytes_under_the_turned_utf16_page_are_read_as_such_and_pairs_in_its_order() -> Tested<()> {
+    let turned = |text: &str| text.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>();
+    let page = b"<p>Hi</p>".to_vec();
+    for body in [page, turned("<p>Hi</p>"), turned("\u{feff}<p>Hi</p>")] {
+        let own = bare(&[number(WEB_PAGE, 1201)]).binary("", BODY_HTML, &body);
+        assert_eq!(answer(own)?, Ok(body_only("Hi")));
+        let outer = bare(&[number(MESSAGE_PAGE, 1201)]).binary("", BODY_HTML, &body);
+        assert_eq!(answer(outer)?, Ok(body_only("Hi")));
+    }
+    for bytes in [b"Harbor plan".to_vec(), turned("Harbor plan")] {
+        let subject = bare(&[number(MESSAGE_PAGE, 1201)]).narrow("", SUBJECT, &bytes);
+        let expected =
+            vec![letter("", vec![field("subject", "Harbor plan")], vec![piece(Kind::Heading(1), "Harbor plan")])];
+        assert_eq!(answer(subject)?, Ok(expected));
+    }
+    Ok(())
+}

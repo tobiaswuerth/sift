@@ -62,19 +62,26 @@ struct MessagePages {
 
 impl MessagePages {
     fn narrow(self, bytes: &[u8]) -> Result<String, UnreadSet> {
-        let page = self.strings.filter(|page| *page != codepage::UTF_16 || codepage::paired(bytes));
+        let page = self.strings.filter(|page| !wide(*page) || codepage::paired(bytes));
         page.map_or_else(|| Ok(codepage::guessed(bytes)), |page| codepage::read(page, bytes))
     }
 
     fn markup(self, bytes: &[u8]) -> Result<String, UnreadSet> {
-        if let Some(page) = self.web.filter(|page| *page != codepage::UTF_16) {
+        if let Some(page) = self.web.filter(|page| !wide(*page)) {
             return codepage::read(page, bytes);
         }
         if codepage::paired(bytes) {
-            return codepage::read(codepage::UTF_16, bytes);
+            return codepage::read(
+                self.web.or(self.strings).filter(|page| wide(*page)).unwrap_or(codepage::UTF_16),
+                bytes,
+            );
         }
-        html::text(bytes, self.strings.filter(|page| *page != codepage::UTF_16))
+        html::text(bytes, self.strings.filter(|page| !wide(*page)))
     }
+}
+
+fn wide(page: u32) -> bool {
+    codepage::WIDE_PAGES.contains(&page)
 }
 
 struct OutlookFile<'a> {

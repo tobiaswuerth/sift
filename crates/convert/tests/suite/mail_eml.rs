@@ -90,10 +90,10 @@ fn a_base64_utf8_body_is_decoded() -> Tested<()> {
 }
 
 #[test]
-fn a_body_that_claims_utf8_but_holds_latin_one_bytes_is_read_with_the_replacement_mark() -> Tested<()> {
+fn a_body_that_claims_utf8_but_holds_latin_one_bytes_keeps_its_letters() -> Tested<()> {
     let head = eml(&headed(&[("Content-Type", "text/plain; charset=UTF-8")]), "");
     let readouts = read_mail([head, b"Caf\xE9 au lait\r\n".to_vec()].concat())?;
-    assert_eq!(only(readouts)?, standard("", vec![paragraph("Caf\u{fffd} au lait")]));
+    assert_eq!(only(readouts)?, standard("", vec![paragraph("Café au lait")]));
     Ok(())
 }
 
