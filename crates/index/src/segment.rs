@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
+use std::ops::Range;
 
 use sift_core::fields::{FieldValue, term};
 use sift_core::hash::ContentHash;
@@ -10,6 +11,7 @@ use sift_store::manifest::{Conversion, Segment, lex_name, text_name};
 
 use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
+use crate::columns::ColumnRow;
 use crate::lex::{LexWriter, RULES, Row, write_lex};
 use crate::rows::{Span, Touched};
 use crate::text::TextWriter;
@@ -65,7 +67,8 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<S
         let content = texts.count();
         texts.add(&draft.hash, &draft.converted, &draft.fields)?;
         hashes.push((draft.hash, content));
-        contents.push(folded_fields(&draft.fields));
+        let fields = folded_fields(&draft.fields);
+        let start = thin(rows.len());
         converts.extend(draft.convert);
         let placed = |cut: Cut| Row {
             span: Span { content, ..cut.span },
@@ -75,6 +78,7 @@ pub fn built(collection: &Collection, id: u64, drafts: Vec<Derived>) -> Result<S
             marked: cut.marked,
         };
         rows.extend(draft.cuts.into_iter().map(placed));
+        contents.push(FieldedRows { fields, rows: start..thin(rows.len()) });
     }
     hashes.sort_unstable();
     let mut ordered = texts.indexed()?;
@@ -99,82 +103,71 @@ fn folded_fields(fields: &[FieldValue]) -> Vec<FieldValue> {
         .collect()
 }
 
-fn field_names(contents: &[Vec<FieldValue>]) -> Vec<String> {
-    let mut names = BTreeSet::new();
-    for field in contents.iter().flatten() {
-        names.insert(field.name.clone());
+struct FieldedRows {
+    fields: Vec<FieldValue>,
+    rows: Range<u32>,
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct ColumnCell<'a> {
+    name: &'a str,
+    start: u32,
+    value: &'a str,
+    end: u32,
+}
+
+fn cells(contents: &[FieldedRows]) -> Vec<ColumnCell<'_>> {
+    let mut found: Vec<ColumnCell<'_>> = Vec::new();
+    for FieldedRows { fields, rows } in contents.iter().filter(|fielded| !fielded.rows.is_empty()) {
+        let Range { start, end } = *rows;
+        found.extend(fields.iter().map(|field| ColumnCell { name: &field.name, start, value: &field.value, end }));
     }
-    names.into_iter().collect()
+    found.sort_unstable();
+    found.dedup();
+    found
 }
 
-fn values_for(fields: &[FieldValue], name: &str) -> Vec<String> {
-    let mut values: Vec<String> =
-        fields.iter().filter(|field| field.name == name).map(|field| field.value.clone()).collect();
-    values.sort_unstable();
-    values.dedup();
-    values
+fn shared_values<'a>(column: &[ColumnCell<'a>]) -> HashSet<&'a str> {
+    let mut seen = HashSet::new();
+    column.iter().map(|cell| cell.value).filter(|value| !seen.insert(*value)).collect()
 }
 
-#[derive(Default)]
-struct Sharing {
-    last: HashMap<String, u32>,
-    shared: HashSet<String>,
-}
-
-impl Sharing {
-    fn see(&mut self, content: u32, values: &[String]) {
-        for value in values {
-            if self.shared.contains(value) {
-                continue;
-            }
-            match self.last.get(value) {
-                Some(seen) if *seen != content => {
-                    self.last.remove(value);
-                    self.shared.insert(value.clone());
-                }
-                Some(_) => {}
-                None => {
-                    self.last.insert(value.clone(), content);
-                }
-            }
-        }
-    }
-}
-
-fn add_shared_terms(
-    rows: &[Row],
+fn fill(
+    builder: &mut ColumnsBuilder<'_>,
     added: &mut [Vec<Weighted>],
-    contents: &[Vec<FieldValue>],
-    name: &str,
-    shared: &HashSet<String>,
-) {
-    for (row, more) in rows.iter().zip(added) {
-        let Some(contents) = contents.get(at(row.span.content)) else { continue };
-        let values = values_for(contents, name).into_iter().filter(|value| shared.contains(value));
-        more.extend(values.map(|value| Weighted { text: term(name, &value), impact: 0 }));
+    held: &[ColumnCell<'_>],
+    shared: &HashSet<&str>,
+) -> Result<(), Failure> {
+    let [ColumnCell { name, start, end, .. }, ..] = held else { return Ok(()) };
+    let values: Vec<String> = held.iter().map(|cell| cell.value.to_owned()).collect();
+    let terms = values.iter().filter(|value| shared.contains(value.as_str()));
+    let terms: Vec<Weighted> = terms.map(|value| Weighted { text: term(name, value), impact: 0 }).collect();
+    for row in *start..*end {
+        builder.push(ColumnRow { row, values: values.clone() })?;
+        let Some(more) = added.get_mut(at(row)) else { continue };
+        more.extend_from_slice(&terms);
     }
+    Ok(())
 }
 
 fn column_sections<'a>(
     collection: &'a Collection,
     lex: &str,
     rows: &mut [Row],
-    contents: &[Vec<FieldValue>],
+    contents: &[FieldedRows],
 ) -> Result<ColumnSections<'a>, Failure> {
     let files = collection.files();
     let [values, heads] = files.spools(lex, COLUMN_SPOOLS);
     let mut builder = ColumnsBuilder::begin(values, heads);
     let mut added: Vec<Vec<Weighted>> = rows.iter().map(|_| Vec::new()).collect();
-    for name in field_names(contents) {
-        builder.start(&name);
-        let mut sharing = Sharing::default();
-        for row in rows.iter() {
-            let held = contents.get(at(row.span.content)).map_or_else(Vec::new, |fields| values_for(fields, &name));
-            sharing.see(row.span.content, &held);
-            builder.push(&held)?;
+    for column in cells(contents).chunk_by(|one, next| one.name == next.name) {
+        let [ColumnCell { name, .. }, ..] = column else { continue };
+        builder.start(name);
+        let shared = shared_values(column);
+        for held in column.chunk_by(|one, next| one.start == next.start) {
+            fill(&mut builder, &mut added, held, &shared)?;
         }
         builder.finish_field()?;
-        add_shared_terms(rows, &mut added, contents, &name, &sharing.shared);
     }
     let sections = builder.finish();
     for (row, more) in rows.iter_mut().zip(added) {

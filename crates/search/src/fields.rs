@@ -46,7 +46,7 @@ pub fn fields(snapshot: &Snapshot) -> Vec<Field> {
     for part in snapshot.parts() {
         let columns = part.opened.rows.columns();
         for name in columns.names() {
-            let Some(summary) = columns.summary(&name).filter(|summary| summary.distinct > 0) else { continue };
+            let Some(summary) = columns.summary(&name) else { continue };
             found.entry(name).or_default().push(summary);
         }
     }
@@ -56,7 +56,7 @@ pub fn fields(snapshot: &Snapshot) -> Vec<Field> {
 #[must_use]
 pub fn holds(snapshot: &Snapshot, key: &str) -> bool {
     let name = folded(key.trim());
-    snapshot.parts().iter().any(|part| part.opened.rows.columns().holds(&name) == Some(true))
+    snapshot.parts().iter().any(|part| part.opened.rows.columns().holds(&name))
 }
 
 #[must_use]

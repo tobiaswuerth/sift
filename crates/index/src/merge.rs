@@ -11,6 +11,7 @@ use sift_store::manifest::{Attached, Conversion, Segment, lex_name, text_name, v
 use crate::carry::{Haul, Lot};
 use crate::collection::Collection;
 use crate::column_write::{ColumnSections, ColumnsBuilder};
+use crate::columns::ColumnRow;
 use crate::lex::{LexWriter, Marking};
 use crate::rows::Span;
 use crate::scan::covered;
@@ -277,21 +278,8 @@ fn append_source(
     kept: &Kept,
     field: &str,
 ) -> Result<(), Failure> {
-    let rows = &part.opened.rows;
-    let columns = rows.columns();
-    if columns.holds(field).is_none() {
-        let live = rows.count().saturating_sub(part.dead.count());
-        for _ in 0..live {
-            builder.push(&[])?;
-        }
-        return Ok(());
-    }
-    let mut row = 0_u32;
-    columns.for_each_row(io, field, &mut |values| {
-        if kept.row(row).is_some() {
-            builder.push(values)?;
-        }
-        row = row.saturating_add(1);
-        Ok(())
+    part.opened.rows.columns().for_each_row(io, field, &mut |ColumnRow { row, values }| {
+        let Some(row) = kept.row(row) else { return Ok(()) };
+        builder.push(ColumnRow { row, values })
     })
 }

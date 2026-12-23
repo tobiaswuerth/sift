@@ -25,6 +25,7 @@ mod scanning;
 mod searching;
 mod short;
 mod sorted_tables;
+mod sparse_columns;
 mod speed;
 mod text_edges;
 mod texts;

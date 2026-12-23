@@ -271,9 +271,9 @@ fn unique_values_live_in_the_column_and_shared_values_stay_terms() -> Tested {
     let columns = rows.columns();
     assert_eq!(kind_of(columns, "kind"), Some("text"));
     assert_eq!(kind_of(columns, "young"), Some("number"));
-    assert_eq!(columns.holds("kind"), Some(true));
-    assert_eq!(columns.holds("young"), Some(true));
-    assert_eq!(columns.holds("absent"), None);
+    assert!(columns.holds("kind"), "every row has a kind");
+    assert!(columns.holds("young"), "every row has the field");
+    assert!(!columns.holds("absent"), "no row has the field");
     let memo = columns.matching(io, "kind", Op::Is, &Operand::Quoted("memo".to_owned()))?;
     assert_eq!(memo.map(|set| set.count()), Some(1));
     Ok(())
@@ -335,7 +335,7 @@ fn merged_columns_follow_live_rows_and_missing_fields() -> Tested {
 }
 
 #[test]
-fn float_and_empty_blocks_are_read_and_skipped() -> Tested {
+fn blocks_of_floats_are_read_and_a_field_that_no_passage_holds_has_no_column() -> Tested {
     let rig = Rig::new();
     let floats = vec![draft(0, &[field("f", "1.5e2")]), draft(1, &[field("f", "2e3")])];
     let (float_rows, _) = built_rows(&rig, floats)?;
@@ -365,10 +365,9 @@ fn float_and_empty_blocks_are_read_and_skipped() -> Tested {
     let body = drafted(ContentHash::of(b"body"), plain("a passage"), &[], Policy::STANDARD);
     let (empty_rows, _) = built_rows(&rig, vec![empty, body])?;
     let empty_columns = empty_rows.columns();
-    assert_eq!(empty_columns.holds("ghost"), Some(false));
-    assert_eq!(empty_columns.present(io, "ghost")?, Some(holding(empty_rows.count(), &[])));
-    let none = empty_columns.matching(io, "ghost", Op::Is, &Operand::Written("1".to_owned()))?;
-    assert_eq!(none, Some(holding(empty_rows.count(), &[])));
+    assert!(!empty_columns.holds("ghost"), "the only document with the field has no passage");
+    assert_eq!(empty_columns.present(io, "ghost")?, None);
+    assert_eq!(empty_columns.matching(io, "ghost", Op::Is, &Operand::Written("1".to_owned()))?, None);
     Ok(())
 }
 
@@ -384,7 +383,7 @@ fn columns_of_generated_records_open_with_all_of_their_blocks() -> Tested {
         let columns = table.columns();
         for name in columns.names() {
             let found = columns.present(io, &name)?;
-            assert_eq!(found.is_some(), columns.holds(&name) == Some(true), "round {round}, {name}");
+            assert!(found.is_some_and(|set| set.count() > 0) && columns.holds(&name), "round {round}, {name}");
         }
     }
     Ok(())

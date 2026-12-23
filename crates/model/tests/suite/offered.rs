@@ -70,6 +70,14 @@ fn unlisted(name: &str, kind: &'static str, known: &str) -> Unfit {
 }
 
 #[test]
+fn an_entry_names_its_page_its_publisher_and_the_bytes_of_all_its_files() {
+    assert_eq!(ALPHA.page(), format!("https://huggingface.co/sift/alpha-4/tree/{REVISION}"));
+    assert_eq!(ALPHA.publisher(), "sift");
+    let larger = Provided { files: &[FILE, FilePin { name: "tokenizer.json", length: 32, hash: HASH }], ..ALPHA };
+    assert_eq!((ALPHA.length(), larger.length()), (10, 42));
+}
+
+#[test]
 fn the_shipped_table_is_well_formed_and_offers_one_package_of_each_kind() {
     assert_eq!(check(PROVIDED), Ok(()));
     let named: Vec<(&str, Purpose)> = PROVIDED.iter().map(|entry| (entry.name, entry.kind)).collect();
