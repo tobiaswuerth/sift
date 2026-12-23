@@ -36,7 +36,7 @@ impl Rig {
         Self { files: Memory::from(clock), cache: Cache::new(1 << 24), deadline }
     }
 
-    fn io(&self) -> Io<'_> {
+    pub(crate) fn io(&self) -> Io<'_> {
         Io { files: &self.files, cache: &self.cache, deadline: self.deadline }
     }
 

@@ -11,7 +11,7 @@ use sift_store::catalog::{Catalog, Entry, State};
 use sift_store::container::{Container, Imprint, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
-use sift_store::manifest::{FORMAT, Layered, Manifest, catalog_name};
+use sift_store::manifest::{Conversion, FORMAT, Layered, Manifest, catalog_name};
 use sift_store::publish::{newest, publish};
 use sift_testkit::catalogs::{encoded, trial};
 use sift_testkit::clock::Still;
@@ -133,7 +133,7 @@ fn path_of(number: u64) -> String {
 fn entries() -> Vec<Entry> {
     (0..PATHS)
         .map(|number| {
-            let state = match number % 5 {
+            let state = match number % 6 {
                 0 => State::Gone,
                 1 => State::Failed {
                     size: number,
@@ -142,6 +142,12 @@ fn entries() -> Vec<Entry> {
                     trial: trial(&mut Seeded::new(number)),
                 },
                 2 => State::Held { size: number, changed: 4, content: None },
+                3 => State::Unfolded {
+                    size: number,
+                    changed: 4,
+                    content: content(number % CONTENTS),
+                    converter: Conversion { name: "zip".to_owned(), version: number },
+                },
                 _ => State::Held { size: number, changed: 4, content: Some(content(number % CONTENTS)) },
             };
             Entry { path: path_of(number), state }

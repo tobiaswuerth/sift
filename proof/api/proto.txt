@@ -71,6 +71,7 @@ crate::readout::Readout struct
 crate::readout::Readout.body field Body
 crate::readout::Readout.fields field Vec < FieldValue >
 crate::readout::Readout.name field String
+crate::readout::Readout.source field Option < ContentHash >
 crate::readout::Readout.to_read field Vec < PageToRead >
 crate::readout::Readout::of const fn of (blocks : Vec < Piece >) -> Self
 crate::readout::Readout::whole fn whole (blocks : Vec < Piece >) -> Vec < Self >

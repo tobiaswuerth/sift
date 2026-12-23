@@ -24,6 +24,7 @@ const PERMITTED: &[&str] = &[
     "serde",
 ];
 const PLATFORMS: &[&str] = &["windows", "unix", "not(windows)", "not(unix)"];
+const ASKED_BY_TESTS: &str = "mail_parser_checked_str";
 
 fn platform(tokens: &proc_macro2::TokenStream) -> bool {
     PLATFORMS.contains(&dense(&tokens.to_string()).as_str())
@@ -58,6 +59,10 @@ impl Hatches<'_> {
         }
     }
 
+    fn asks(&self, tokens: &proc_macro2::TokenStream) -> bool {
+        platform(tokens) || (self.source.test() && dense(&tokens.to_string()) == ASKED_BY_TESTS)
+    }
+
     fn refuse_unsafe(&mut self, at: usize) {
         if self.source.path != START {
             self.note(at, "unsafe", UNSAFE);
@@ -77,7 +82,7 @@ impl<'a> Visit<'a> for Hatches<'_> {
     }
 
     fn visit_macro(&mut self, called: &'a Macro) {
-        if called.path.is_ident("cfg") && !platform(&called.tokens) {
+        if called.path.is_ident("cfg") && !self.asks(&called.tokens) {
             self.note(line(called.bang_token.span), "cfg!", CONDITION);
         }
         visit::visit_macro(self, called);

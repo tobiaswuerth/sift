@@ -5,6 +5,8 @@ use xtask::configs::{self, SHADOW, SILENCED};
 
 use crate::{Tested, failure, put};
 
+const OWN_FLAG: &str = "[build]\nrustflags = [\"--cfg\", \"mail_parser_checked_str\"]\n";
+
 #[test]
 fn a_configuration_beside_the_gates_own_is_named_wherever_it_lies_and_git_ignores_nothing_here() -> Tested {
     let folder = tempdir()?;
@@ -35,6 +37,7 @@ fn a_configuration_beside_the_gates_own_is_named_wherever_it_lies_and_git_ignore
     for path in own.iter().chain(&shadows) {
         put(root, path, "")?;
     }
+    put(root, ".cargo/config.toml", OWN_FLAG)?;
     put(root, ".gitignore", "ignored/\n")?;
     put(root, "target/clippy.toml", "build output")?;
     put(root, ".claude/worktrees/agent-1/clippy.toml", "a sub-agent's checkout")?;
@@ -113,5 +116,27 @@ test-group = 'heavy'
     )?;
     assert_eq!(configs::runner(root).len(), 1);
     assert_eq!(configs::runner(&root.join("absent")), Vec::<String>::new());
+    Ok(())
+}
+
+fn flagged(config: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let folder = tempdir()?;
+    put(folder.path(), ".cargo/config.toml", config)?;
+    Ok(configs::compiler(folder.path()))
+}
+
+#[test]
+fn the_one_compiler_flag_of_the_repository_is_the_checked_reading_of_mail_and_any_other_is_refused() -> Tested {
+    let fault = |place: &str| vec![format!(".cargo/config.toml: {place}: {}", configs::OTHER_FLAGS)];
+    assert_eq!(flagged(OWN_FLAG)?, Vec::<String>::new());
+    for other in ["[]", "[\"--cfg\", \"mail_parser_checked_str\", \"-Awarnings\"]", "\"--cfg mail_parser_checked_str\""]
+    {
+        assert_eq!(flagged(&format!("[build]\nrustflags = {other}\n"))?, fault("build.rustflags"), "{other}");
+    }
+    assert_eq!(flagged("[alias]\n")?, fault("build.rustflags"));
+    let beside = format!("{OWN_FLAG}[target.x86_64-pc-windows-msvc]\nrustflags = [\"-Awarnings\"]\n");
+    assert_eq!(flagged(&beside)?, fault("target.x86_64-pc-windows-msvc.rustflags"));
+    assert_eq!(flagged("not = [\n")?.len(), 1);
+    assert_eq!(configs::compiler(tempdir()?.path()), Vec::<String>::new());
     Ok(())
 }

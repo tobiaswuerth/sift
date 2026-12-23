@@ -53,6 +53,18 @@ fn a_program_the_gate_starts_has_the_telemetry_of_the_model_runtime_turned_off()
 }
 
 #[test]
+fn a_program_the_gate_starts_builds_with_the_one_compiler_flag_of_the_repository() -> Result<(), std::io::Error> {
+    let held = std::fs::read_to_string(crate::real_root().join(".cargo").join("config.toml"))?;
+    assert!(held.contains("rustflags = [\"--cfg\", \"mail_parser_checked_str\"]"), "{held}");
+    for name in ["cargo", "rustc", "wsl"] {
+        let started = program(name);
+        let flags = started.get_envs().find(|(variable, _)| *variable == "CARGO_ENCODED_RUSTFLAGS");
+        assert_eq!(flags.and_then(|(_, value)| value), Some("--cfg\u{1f}mail_parser_checked_str".as_ref()), "{name}");
+    }
+    Ok(())
+}
+
+#[test]
 fn the_gate_starts_a_program_in_one_module_only_under_any_name_an_import_gives() {
     let started = "use std::process::Command;\nfn start() { Command::new(\"cargo\"); }";
     let renamed = "use std::process::Command as Starter;\nfn start() {\n    Starter::new(\"cargo\");\n}";

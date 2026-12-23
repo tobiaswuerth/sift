@@ -70,9 +70,10 @@ crate::entries::Entry.state field State
 crate::entries::Stamp struct
 crate::entries::Stamp.changed field u64
 crate::entries::Stamp.size field u64
-crate::entries::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Failed { size : u64 , changed : u64 , reason : String , trial : Option < Trial > }, Gone}
+crate::entries::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Unfolded { size : u64 , changed : u64 , content : ContentHash , converter : Conversion }, Failed { size : u64 , changed : u64 , reason : String , trial : Option < Trial > }, Gone}
 crate::entries::State::content const fn content (& self) -> Option < & ContentHash >
 crate::entries::State::stamp const fn stamp (& self) -> Option < Stamp >
+crate::entries::State::stamped fn stamped (self , stamp : Stamp) -> Self
 crate::entries::Trial struct
 crate::entries::Trial.converter field Conversion
 crate::entries::Trial.memory field Option < u64 >

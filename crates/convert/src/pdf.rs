@@ -134,6 +134,7 @@ impl PdfLibrary {
             fields: named.into_iter().chain(counted(count, bare, &lost)).collect(),
             body: Body::Blocks(gap(&lost, count, "PDF").into_iter().chain(blocks.finish()).collect()),
             to_read,
+            source: None,
         })
     }
 

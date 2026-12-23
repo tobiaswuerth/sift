@@ -7,7 +7,7 @@ use sift_proto::stream::send;
 use crate::office::Tested;
 use crate::parse::Stuffed;
 use crate::pdf_kit::{real_library, undrawn, wanted};
-use crate::picture_kit::{TiffPage, answers, gray_page, picture, seen, tag, tiff_of, unhexed, without_text};
+use crate::picture_kit::{TiffPage, answers, gray_page, inner_picture, picture, seen, tag, tiff_of, unhexed};
 use crate::picture_samples::PROGRESSIVE_JPEG;
 use crate::zipped::{archive, refused};
 
@@ -55,7 +55,7 @@ fn a_file_of_an_archive_that_breaks_its_reader_leaves_the_files_beside_it() -> T
     let sound = tiff_of(&[gray_page(2, 1, Vec::new())?])?;
     let read = seen("pack.zip", archive(&[("a.tif", &breaking_tiff()?), ("b.tif", &sound)])?)?;
     let [_, inner @ ..] = read.as_slice() else { return Err("an archive".into()) };
-    assert_eq!(inner, [refused("a.tif", BROKE_READING), without_text("b.tif", 1)]);
+    assert_eq!(inner, [refused("a.tif", BROKE_READING), inner_picture("b.tif", &sound)]);
     Ok(())
 }
 

@@ -9,7 +9,7 @@ use crate::mail_build::{
     attached, eml, forwarded, headed, mixed, paragraph, piece, read_mail, standard, under, unnamed,
 };
 use crate::office::{Tested, convert, paragraph as word_paragraph, read_sent, word};
-use crate::zipped::{TOO_DEEP, archive, blocks, listing, raw, read, refused};
+use crate::zipped::{TOO_DEEP, archive, blocks, listing, raw, read, refused, sourced};
 
 const NO_PDF_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 
@@ -47,8 +47,8 @@ fn a_text_attachment_gives_its_bytes_as_raw() -> Tested<()> {
 fn a_word_attachment_gives_the_blocks_it_gives_alone() -> Tested<()> {
     let document = word(&word_paragraph("Harbor plan"))?;
     let bytes = with(&[attached("report.docx", "application/octet-stream", &document)]);
-    let alone = convert("report.docx", document)?;
-    assert_eq!(read_mail(bytes)?, vec![outer(&["report.docx"]), blocks("report.docx", alone)]);
+    let alone = sourced(blocks("report.docx", convert("report.docx", document.clone())?), &document);
+    assert_eq!(read_mail(bytes)?, vec![outer(&["report.docx"]), alone]);
     Ok(())
 }
 
@@ -115,7 +115,7 @@ fn unnamed_parts_are_named_by_their_number_and_subtype() -> Tested<()> {
     let expected = vec![
         outer(&listed),
         refused("part-1.pdf", NO_PDF_LIBRARY),
-        blocks("part-2.html", page),
+        sourced(blocks("part-2.html", page), b"<p>Page words.</p>"),
         raw("part-3.txt", b"Plain words\n"),
         listing("part-4.zip", &["a.txt"]),
         raw("part-4.zip/a.txt", b"Zip words\n"),

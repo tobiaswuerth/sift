@@ -1,5 +1,5 @@
 46f8735e338837edf48a97ed5a027cd6 tests/suite/catalog.rs::Rig::folded
-6b6364635900f319f089ff0fe5425038 tests/suite/catalog.rs::Rig::io
+ef7d77a1994f86a233409d145488b10b tests/suite/catalog.rs::Rig::io
 59a42928172443519317d17f2852c6f9 tests/suite/catalog.rs::Rig::new
 2bde72043c9323e1d411e10a8803e702 tests/suite/catalog.rs::Rig::open
 1b62ab86f9d376e48c4180aae774f151 tests/suite/catalog.rs::Rig::put
@@ -136,7 +136,7 @@ d1b231624cef8f2d87f5a1b7ed8243e6 tests/suite/hostile.rs::container_bytes
 07b488a1b8dbdb43217d3330bce2c0ed tests/suite/hostile.rs::content
 af7bcdfc5b6811c80231b578b6e8dfa0 tests/suite/hostile.rs::contents
 7349846bbe1316bab3f11a9e3a52742c tests/suite/hostile.rs::damaged
-7b6df0b5baadec9fbdd0b70a1a7a5272 tests/suite/hostile.rs::entries
+b298508fecf521f8eb9b5b951cd3027c tests/suite/hostile.rs::entries
 fed52be3b11e79cdde7333ba11d8d0b2 tests/suite/hostile.rs::extended
 f38c8f1a8331984ebb14a6b7a50310f4 tests/suite/hostile.rs::flipped
 a489d0448e20145d1cfaf090d99d4f16 tests/suite/hostile.rs::forged_catalog
@@ -196,10 +196,10 @@ dc1ce34589e5fc74fc3901ce950fed6b tests/suite/layering.rs::layers_of_no_entry_one
 6bb8729a85f836eac8ddc21315844208 tests/suite/layering.rs::long_rows
 176ba7d7510cfd0a2973bcd1424d66cc tests/suite/layering.rs::path_of
 b0ff63ffe5a195039866e88377cab07c tests/suite/layering.rs::random_layer
-5df430e11f5afd4f6a7f11565f5b8d32 tests/suite/layering.rs::random_state
+39fba359fefb45c174c6774f46854687 tests/suite/layering.rs::random_state
 9c1cb796dc31e0d71b6298629b960c67 tests/suite/layering.rs::reference
 9cdc58f1c21d9819af390f835696b9ba tests/suite/layering.rs::refused
-b732030552f7c373ca660ff2c4a0ac55 tests/suite/layering.rs::row
+a6fc76362596a9b15179e4655ec5d32d tests/suite/layering.rs::row
 ed39eae69032346bc36bf782c9801d3b tests/suite/layering.rs::sorted
 1febeae1dfbedac791e84cdb615906b3 tests/suite/layering.rs::sorted_in_runs
 3a1709a01e8d989517535c8eb4cd13aa tests/suite/layering.rs::sorted_paths
@@ -282,3 +282,5 @@ efe42c6c8844f23b75aeeb6e352e8b7d tests/suite/sharing.rs::a_block_that_is_put_and
 16e30ecdbd0f9387bf8e192d050c6b7a tests/suite/sharing.rs::key
 22e95116875759c9c3890f6d29f68123 tests/suite/sharing.rs::strange
 a2e6e89df34690108700af9c65917b3e tests/suite/trials.rs::a_failed_row_keeps_the_converter_and_the_limits_it_failed_under
+c916ea79c053b83239c75355c1858a32 tests/suite/trials.rs::a_row_under_another_size_and_time_keeps_all_else_it_says_and_a_gone_one_has_neither
+7d183a170deb1b44f352c4f0114acaf4 tests/suite/trials.rs::the_row_of_a_file_that_holds_others_keeps_the_converter_it_was_read_by_and_counts_as_a_document

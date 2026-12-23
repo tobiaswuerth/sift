@@ -125,6 +125,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Readout, ConvertFault> {
         fields: counted(count, thin(to_read.len()), &lost),
         body: Body::Blocks(gap(&lost, count, "picture").into_iter().collect()),
         to_read,
+        source: None,
     })
 }
 

@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::io::Read;
 
 use sift_core::formats::{Format, format};
+use sift_core::hash::ContentHash;
 use sift_core::num::wide;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
@@ -240,7 +241,10 @@ impl Nest<'_, '_> {
         }
         match spec(path).map(|found| found.reader) {
             Some(ReaderKind::Sole(sole)) => match guarded(|| single(sole, Input::held(&bytes), self.pdf)) {
-                Ok(read) => self.hold(Readout { name: path.to_owned(), ..read }),
+                Ok(read) => {
+                    let source = Some(ContentHash::of(&bytes));
+                    self.hold(Readout { name: path.to_owned(), source, ..read })
+                }
                 Err(fault) => self.refuse(path, &fault),
             },
             Some(ReaderKind::Holder(_)) if layer >= MOST_ENCLOSING => self.refuse(path, &TOO_DEEP),
@@ -297,7 +301,7 @@ impl Nest<'_, '_> {
 }
 
 fn bare(path: &str, body: Body) -> Readout {
-    Readout { name: path.to_owned(), fields: Vec::new(), body, to_read: Vec::new() }
+    Readout { name: path.to_owned(), fields: Vec::new(), body, to_read: Vec::new(), source: None }
 }
 
 fn undone(nest: &mut Nest<'_, '_>, begun: &Begun, fault: ConvertFault) -> ConvertFault {

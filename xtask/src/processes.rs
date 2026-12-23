@@ -57,7 +57,7 @@ pub fn ran(command: &mut Command, root: &Path, say: &mut dyn FnMut(&str)) -> boo
     }
 }
 
-const CLEARED: &[&str] = &["CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];
+const CLEARED: &[&str] = &["RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER"];
 pub const PROFILES: EnvPair = EnvPair { name: "LLVM_PROFILE_FILE_NAME", value: "sift-%m-%p.profraw" };
 
 #[must_use]

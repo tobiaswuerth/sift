@@ -62,7 +62,8 @@ A file that holds others (an archive, a message with attachments) is answered by
 documents: the file itself first, then each one inside with its name, its fields and its text, or the reason it
 could not be read; one that cannot be read does not fail the others, and reading its address gives its reason. The sync gives each the address
 `collection/path#name`, as it does for the records of a JSON Lines file, converts a changed file once and removes
-the documents that left it.
+the documents that left it. A document inside is known by its fields, its text and the hash of its own bytes: two
+pictures without text in one archive are two contents, the same picture under two names is one.
 
 That holds also where a file inside ends the convert worker or outlasts it. The worker says which file inside it
 begins and when it is back in the one that holds it. Each file inside has the seconds one file may take
@@ -205,9 +206,10 @@ cannot be read are left out with a note, and the message is read.
 A field holds at most 1 KiB. A longer subject, place or address, or a longer title or author of a PDF, stands in the
 text and in no field. A field holds no control characters.
 
-A file that holds others is read anew when the reader of anything it may hold changes. A value under a merged cell
-is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it. The name of a sheet stands
-with every piece of its tables: past 200 bytes it is cut, with a mark (Excel allows 31 characters).
+A file that holds others is read anew when the reader of anything it may hold changes, also where the sync that
+began with the new reader did not reach it: its row names the versions it was read under. A value under a merged
+cell is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it. The name of a sheet
+stands with every piece of its tables: past 200 bytes it is cut, with a mark (Excel allows 31 characters).
 
 Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst`; on 2026-12-22: pictures are read
 by default, and an archive becomes one document for each file inside. The PDF library

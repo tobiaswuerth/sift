@@ -48,9 +48,10 @@ fn an_inner_document_of_which_only_the_pages_to_read_changed_is_unchanged() -> T
 }
 
 #[test]
-fn the_content_of_an_inner_document_is_its_fields_and_its_body_and_not_its_name() -> Tested {
+fn the_content_of_an_inner_document_is_its_fields_its_body_and_its_own_bytes_and_not_its_name() -> Tested {
     let (fake, kit) = rig()?;
-    let named = Readout { fields: vec![field("author", "Ada")], ..inner("a", "basalt first") };
+    let own = ContentHash::of(b"the bytes of a");
+    let named = Readout { fields: vec![field("author", "Ada")], source: Some(own), ..inner("a", "basalt first") };
     pack(&fake, &kit, vec![outer("granite outer"), named]);
     kit.sync()?;
     let mut hashed = Writer::default();
@@ -65,6 +66,8 @@ fn the_content_of_an_inner_document_is_its_fields_and_its_body_and_not_its_name(
     hashed.text("basalt first");
     hashed.byte(0);
     hashed.byte(0);
+    hashed.byte(1);
+    hashed.raw(own.bytes());
     let entry = kit.collection.snapshot().catalog().get(kit.collection.working(), "pack.aa#a")?;
     let held = entry.and_then(|entry| entry.state.content().copied());
     assert_eq!(held, Some(ContentHash::of(&hashed.finish())));

@@ -1,5 +1,10 @@
 [alias]
 xtask = "run --quiet --locked --package xtask --"
 
+[build]
+# The mail library then checks every text it hands out instead of trusting its own bookkeeping with `unsafe`
+# (the owner, 2026-12-23; #442). The gate builds with the same flag (xtask/src/children.rs) and refuses any other.
+rustflags = ["--cfg", "mail_parser_checked_str"]
+
 [env]
 SIFT4_HOME = { value = "target/guard-home", force = true, relative = true }

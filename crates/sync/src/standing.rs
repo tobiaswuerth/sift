@@ -80,18 +80,12 @@ pub(crate) fn settled(run: &Run, file: Entry, trial: Option<Trial>) -> Settled {
     if let Some(known) = located(run, &path) {
         run.mark(&known);
     }
-    let file = if lacking.contested() { unsettled(file) } else { file };
+    let state = if lacking.contested() { file.state.stamped(UNSETTLED) } else { file.state };
     let Stamp { size, changed } = RECORD;
     Settled {
-        file,
+        file: Entry { state, ..file },
         refused: Some(Entry { path, state: State::Failed { size, changed, reason: lacking.told(), trial } }),
     }
-}
-
-fn unsettled(file: Entry) -> Entry {
-    let Stamp { size, changed } = UNSETTLED;
-    let content = file.state.content().copied();
-    Entry { state: State::Held { size, changed, content }, ..file }
 }
 
 pub(crate) fn spared(run: &Run, target: &FetchKind, path: &str) -> bool {

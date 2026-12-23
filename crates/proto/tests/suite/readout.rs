@@ -1,4 +1,5 @@
 use sift_core::fields::FieldValue;
+use sift_core::hash::ContentHash;
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Reader, Writer};
@@ -22,7 +23,7 @@ fn field(name: &str, value: &str) -> FieldValue {
 }
 
 fn named(name: &str, body: Body) -> Readout {
-    Readout { name: name.to_owned(), fields: Vec::new(), body, to_read: Vec::new() }
+    Readout { name: name.to_owned(), fields: Vec::new(), body, to_read: Vec::new(), source: None }
 }
 
 fn every_body() -> Vec<Readout> {
@@ -38,6 +39,7 @@ fn every_body() -> Vec<Readout> {
                 PageToRead { number: 2, cause: ReadingCause::Unseen },
                 PageToRead { number: 7, cause: ReadingCause::Garbled },
             ],
+            source: Some(ContentHash::of(b"the bytes of a file")),
         },
         named("raw.txt", Body::Raw(vec![0, 255, 10, 13])),
         named("empty.bin", Body::Raw(Vec::new())),
@@ -68,7 +70,8 @@ fn drawn(seeded: &mut Seeded) -> Readout {
         }
         _ => Body::Refused(seeded.words(3)),
     };
-    Readout { name, fields, body, to_read: Vec::new() }
+    let source = (seeded.below(2) == 0).then(|| ContentHash::of(&seeded.bytes(8)));
+    Readout { name, fields, body, to_read: Vec::new(), source }
 }
 
 #[test]
@@ -109,7 +112,13 @@ fn of_and_whole_make_unnamed_readouts_of_blocks() {
     let one = Readout::of(blocks.clone());
     assert_eq!(
         one,
-        Readout { name: String::new(), fields: Vec::new(), body: Body::Blocks(blocks.clone()), to_read: Vec::new() }
+        Readout {
+            name: String::new(),
+            fields: Vec::new(),
+            body: Body::Blocks(blocks.clone()),
+            to_read: Vec::new(),
+            source: None
+        }
     );
     assert_eq!(Readout::whole(blocks), vec![one]);
 }
@@ -125,6 +134,19 @@ fn an_unknown_body_tag_is_refused() {
         writer.number(0);
         assert_eq!(read(&writer.finish()), Err(Damaged), "tag {tag}");
     }
+}
+
+#[test]
+fn an_unknown_source_tag_and_a_source_cut_short_are_refused() {
+    let whole = written(&[Readout { source: Some(ContentHash::of(b"a file")), ..named("a", Body::Raw(Vec::new())) }]);
+    let tag = whole.len().saturating_sub(34);
+    assert_eq!(whole.get(tag), Some(&1));
+    for unknown in [2_u8, 100, 255] {
+        let mut other = whole.clone();
+        other.splice(tag..=tag, [unknown]);
+        assert_eq!(read(&other), Err(Damaged), "tag {unknown}");
+    }
+    assert_eq!(read(whole.get(..whole.len().saturating_sub(2)).unwrap_or_default()), Err(Damaged));
 }
 
 #[test]
@@ -193,6 +215,7 @@ fn with_fields(count: u64, name: &str, value: &str) -> Readout {
         fields: (0..count).map(|_| field(name, value)).collect(),
         body: Body::Blocks(Vec::new()),
         to_read: Vec::new(),
+        source: None,
     }
 }
 

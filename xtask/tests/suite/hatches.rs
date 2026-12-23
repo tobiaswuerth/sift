@@ -91,3 +91,13 @@ fn the_cfg_macro_is_held_to_the_platforms_like_the_attribute() {
     let sources = [source(path, text)];
     assert_eq!(parsed_faults(&sources, hatches::faults), named(path, &[(5, "cfg!", CONDITION)]));
 }
+
+#[test]
+fn a_test_alone_may_ask_whether_the_mail_library_checks_what_it_reads() {
+    let text = "fn f() -> bool {\n    cfg!(mail_parser_checked_str)\n}\nfn g() -> bool {\n    cfg!(mail_parser)\n}\n#[cfg(mail_parser_checked_str)]\nfn h() {}";
+    let (product, suite) = ("crates/one/src/a.rs", "crates/one/tests/suite/a.rs");
+    let other = [(5, "cfg!", CONDITION), (7, "#[cfg]", CONDITION)];
+    let refused = [&[(2, "cfg!", CONDITION)], other.as_slice()].concat();
+    assert_eq!(parsed_faults(&[source(product, text)], hatches::faults), named(product, &refused));
+    assert_eq!(parsed_faults(&[source(suite, text)], hatches::faults), named(suite, &other));
+}
