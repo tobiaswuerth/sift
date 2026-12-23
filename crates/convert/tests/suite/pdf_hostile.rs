@@ -193,7 +193,7 @@ fn enlarged(random: &mut Seeded, base: &[u8]) -> Vec<u8> {
     [base.get(..at).unwrap_or_default(), b"99999999999", base.get(at..).unwrap_or_default()].concat()
 }
 
-fn mutated(random: &mut Seeded, base: &[u8], round: usize) -> Vec<u8> {
+pub(crate) fn mutated(random: &mut Seeded, base: &[u8], round: usize) -> Vec<u8> {
     let mut bytes = base.to_vec();
     match round.checked_rem(5) {
         Some(0) => {

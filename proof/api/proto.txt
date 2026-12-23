@@ -11,7 +11,7 @@ crate::block::read_blocks fn read_blocks (reader : & mut Reader < '_ >) -> Resul
 crate::block::write_blocks fn write_blocks (writer : & mut Writer , blocks : & [Piece])
 crate::message mod
 crate::message::MOST_TIMING_SHAPES const usize
-crate::message::Message enum {Hello { version : u32 , token : String }, Ready (Model), Encode { call : Ticket , rows : Vec < Vec < u32 > > }, Vectors { id : u64 , width : u32 , values : Vec < f32 > }, Rank { call : Ticket , pairs : Vec < Vec < u32 > > }, Scores { id : u64 , values : Vec < f32 > }, Failed { id : u64 , reason : String }, Refused { id : u64 , reason : String }, Convert { call : Ticket , name : String , sent : Sent }, Readouts { id : u64 , readouts : Vec < Readout > }, Bye}
+crate::message::Message enum {Hello { version : u32 , token : String }, Ready (Model), Encode { call : Ticket , rows : Vec < Vec < u32 > > }, Vectors { id : u64 , width : u32 , values : Vec < f32 > }, Rank { call : Ticket , pairs : Vec < Vec < u32 > > }, Scores { id : u64 , values : Vec < f32 > }, Failed { id : u64 , reason : String }, Refused { id : u64 , reason : String }, Convert { call : Ticket , name : String , sent : Sent }, Readouts { id : u64 , readouts : Vec < Readout > }, Draw { call : Ticket , name : String , sent : Sent , wanted : PagesWanted }, Drawn { id : u64 , page : DrawnPage }, Undrawn { id : u64 , number : u32 , reason : String }, Bye}
 crate::message::Message::decode fn decode (bytes : & [u8]) -> Result < Self , Damaged >
 crate::message::Message::encode fn encode (& self) -> Vec < u8 >
 crate::message::Model struct
@@ -36,6 +36,30 @@ crate::message::TimingShape.micros field u32
 crate::message::TimingShape.rows field u32
 crate::message::TimingShape.tokens field u32
 crate::message::VERSION const u32
+crate::page mod
+crate::page::DrawnPage struct
+crate::page::DrawnPage.height field u32
+crate::page::DrawnPage.number field u32
+crate::page::DrawnPage.pixels field Vec < u8 >
+crate::page::DrawnPage.width field u32
+crate::page::MOST_PAGES const u32
+crate::page::MOST_PIXELS const u32
+crate::page::PIXEL_BYTES const u32
+crate::page::PageToRead struct
+crate::page::PageToRead.cause field ReadingCause
+crate::page::PageToRead.number field u32
+crate::page::PagesWanted struct
+crate::page::PagesWanted.longest field u16
+crate::page::PagesWanted.pages field Vec < u32 >
+crate::page::PagesWanted.within field String
+crate::page::ReadingCause enum {Wordless, Unseen, Garbled}
+crate::page::read_page fn read_page (reader : & mut Reader < '_ >) -> Result < DrawnPage , Damaged >
+crate::page::read_request fn read_request (reader : & mut Reader < '_ >) -> Result < PagesWanted , Damaged >
+crate::page::read_to_read fn read_to_read (reader : & mut Reader < '_ >) -> Result < Vec < PageToRead > , Damaged >
+crate::page::rising fn rising (mut numbers : impl Iterator < Item = u32 >) -> bool
+crate::page::write_page fn write_page (writer : & mut Writer , page : & DrawnPage)
+crate::page::write_request fn write_request (writer : & mut Writer , wanted : & PagesWanted)
+crate::page::write_to_read fn write_to_read (writer : & mut Writer , pages : & [PageToRead])
 crate::readout mod
 crate::readout::Body enum {Blocks (Vec < Piece >), Raw (Vec < u8 >), Refused (String)}
 crate::readout::MOST_RAW const u64
@@ -46,6 +70,7 @@ crate::readout::Readout struct
 crate::readout::Readout.body field Body
 crate::readout::Readout.fields field Vec < FieldValue >
 crate::readout::Readout.name field String
+crate::readout::Readout.to_read field Vec < PageToRead >
 crate::readout::Readout::of const fn of (blocks : Vec < Piece >) -> Self
 crate::readout::Readout::whole fn whole (blocks : Vec < Piece >) -> Vec < Self >
 crate::readout::read_readouts fn read_readouts (reader : & mut Reader < '_ >) -> Result < Vec < Readout > , Damaged >

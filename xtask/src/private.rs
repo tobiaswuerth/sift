@@ -52,6 +52,11 @@ fn gathered(root: &Path) -> Result<Gathered, Unlisted> {
 }
 
 #[must_use]
+pub fn spared(path: &str) -> bool {
+    PUBLIC.contains(&path)
+}
+
+#[must_use]
 pub fn held(text: &str, words: &[String]) -> Vec<usize> {
     let lowered = text.to_lowercase();
     (1_usize..).zip(words).filter(|(_, word)| lowered.contains(word.as_str())).map(|(number, _)| number).collect()
@@ -72,7 +77,7 @@ pub fn faults(root: &Path) -> Vec<String> {
         Err(unlisted) => return vec![unlisted.to_string()],
     };
     let mut found = Vec::new();
-    for path in listed.iter().filter(|path| !PUBLIC.contains(&path.as_str())) {
+    for path in listed.iter().filter(|path| !spared(path)) {
         found.extend(name_faults(path, &words));
         if !root.join(path).is_file() {
             continue;

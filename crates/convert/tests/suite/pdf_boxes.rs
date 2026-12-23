@@ -2,23 +2,14 @@ use sift_proto::message::Sent;
 use sift_proto::readout::Readout;
 
 use crate::office::Tested;
-use crate::pdf_kit::{assembled, fields, paragraph_blocks, read_pdf, readout, stream};
+use crate::pdf_kit::{Sheet, fields, paragraph_blocks, read_pdf, readout};
 
 fn placed_text(x: u32, y: u32, text: &str) -> String {
     format!("BT /F1 12 Tf {x} {y} Td ({text}) Tj ET")
 }
 
 fn one_page(boxes: &str, texts: &[String]) -> Vec<u8> {
-    let page =
-        format!("<< /Type /Page /Parent 2 0 R {boxes} /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>");
-    let objects = vec![
-        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
-        b"<< /Type /Pages /Kids [4 0 R] /Count 1 >>".to_vec(),
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
-        page.into_bytes(),
-        stream("", texts.join("\n").as_bytes()),
-    ];
-    assembled(&objects, "")
+    Sheet { boxes, resources: "", content: &texts.join("\n"), more: Vec::new() }.bytes()
 }
 
 fn read(bytes: Vec<u8>) -> Tested<Vec<Readout>> {

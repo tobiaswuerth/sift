@@ -1,6 +1,6 @@
+use std::borrow::Cow;
 use std::io::Read;
 
-use sift_core::fields::FieldValue;
 use sift_core::formats::{Format, format};
 use sift_core::num::{far, wide};
 use sift_core::text::Kind;
@@ -12,7 +12,7 @@ use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 use crate::gzip;
 use crate::input::Input;
-use crate::kind::{Holder, ReaderKind, single, spec};
+use crate::kind::{Holder, ReaderKind, Sole, single, spec};
 use crate::mail::letter::{Enclosed, Letter};
 use crate::mail::{eml, msg};
 use crate::pdf::PdfLibrary;
@@ -26,6 +26,8 @@ const CUT_REASON: &str = "…";
 const TOO_DEEP: &str = "lies inside more than three archives: unpack it";
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
 const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
+const NO_PAGES: &str = "has no pages that can be drawn";
+const NOT_HELD: &str = "does not hold the file whose pages were asked for: sync again";
 
 struct Begun {
     readouts: usize,
@@ -37,10 +39,16 @@ struct Under<'a> {
     name: &'a str,
 }
 
+struct SoughtFile<'a> {
+    path: &'a str,
+    bytes: Option<Vec<u8>>,
+}
+
 struct Nest<'a> {
     readouts: Vec<Readout>,
     bytes: u64,
     pdf: &'a mut PdfLibrary,
+    sought: Option<SoughtFile<'a>>,
 }
 
 pub(crate) fn parse(name: &str, input: Input<'_>, pdf: &mut PdfLibrary) -> Result<Vec<Readout>, ConvertFault> {
@@ -49,14 +57,39 @@ pub(crate) fn parse(name: &str, input: Input<'_>, pdf: &mut PdfLibrary) -> Resul
     match found.reader {
         ReaderKind::Sole(sole) => Ok(vec![single(sole, input, pdf)?]),
         ReaderKind::Holder(holder) => {
-            let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf };
+            let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf, sought: None };
             nest.begin(holder, name, input)?;
             Ok(nest.readouts)
         }
     }
 }
 
+pub(crate) fn paged<'a>(
+    name: &str,
+    within: &str,
+    input: Input<'a>,
+    pdf: &mut PdfLibrary,
+) -> Result<Cow<'a, [u8]>, ConvertFault> {
+    let reader = |path: &str| spec(path).map(|found| found.reader);
+    if !matches!(reader(if within.is_empty() { name } else { within }), Some(ReaderKind::Sole(Sole::Pdf))) {
+        return Err(ConvertFault::Refused(NO_PAGES.to_owned()));
+    }
+    if within.is_empty() {
+        return input.whole();
+    }
+    let not_held = || ConvertFault::Refused(NOT_HELD.to_owned());
+    let Some(ReaderKind::Holder(holder)) = reader(name) else { return Err(not_held()) };
+    let sought = Some(SoughtFile { path: within, bytes: None });
+    let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf, sought };
+    nest.begin(holder, name, input)?;
+    nest.sought.and_then(|found| found.bytes).map(Cow::Owned).ok_or_else(not_held)
+}
+
 impl Nest<'_> {
+    fn opens(&self, path: &str) -> bool {
+        wanted(path) && self.sought.as_ref().is_none_or(|sought| sought.path.starts_with(path))
+    }
+
     fn begin(&mut self, holder: Holder, name: &str, input: Input<'_>) -> Result<(), ConvertFault> {
         match holder {
             Holder::Zip => self.unzip("", Archive::open(input)?, 1),
@@ -73,10 +106,10 @@ impl Nest<'_> {
     fn unzip(&mut self, under: &str, mut archive: Archive<'_>, layer: usize) -> Result<(), ConvertFault> {
         let entries = archive.listed();
         let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
-        self.hold(under, Vec::new(), Body::Blocks(listed(&names)?))?;
+        self.hold(bare(under, Body::Blocks(listed(&names)?)))?;
         for entry in entries {
             let path = below(under, &entry.name);
-            if !wanted(&path) {
+            if !self.opens(&path) {
                 continue;
             }
             match unpacked(&mut archive, &entry) {
@@ -94,16 +127,16 @@ impl Nest<'_> {
         layer: usize,
     ) -> Result<Option<ConvertFault>, ConvertFault> {
         let begun = Begun { readouts: self.readouts.len(), bytes: self.bytes };
-        self.hold(under, Vec::new(), Body::Blocks(Vec::new()))?;
+        self.hold(bare(under, Body::Blocks(Vec::new())))?;
         let mut names = Vec::new();
-        loop {
+        while self.sought.as_ref().is_none_or(|sought| sought.bytes.is_none()) {
             let entry = match tar.entry() {
                 Ok(Some(entry)) => entry,
                 Ok(None) => break,
                 Err(fault) => return Ok(Some(undone(self, &begun, fault))),
             };
             let path = below(under, &entry.name);
-            let most = if wanted(&path) { MOST_INSIDE } else { 0 };
+            let most = if self.opens(&path) { MOST_INSIDE } else { 0 };
             names.push(entry.name);
             match tar.held(entry.size, most) {
                 Ok(Some(bytes)) if most > 0 => self.place(&path, bytes, layer)?,
@@ -129,8 +162,8 @@ impl Nest<'_> {
         }
         let begun = Begun { readouts: self.readouts.len(), bytes: self.bytes };
         let path = below(under.path, &inner);
-        self.hold(under.path, Vec::new(), Body::Blocks(listed(&[inner])?))?;
-        if !wanted(&path) {
+        self.hold(bare(under.path, Body::Blocks(listed(&[inner])?)))?;
+        if !self.opens(&path) {
             return Ok(None);
         }
         match gzip::whole(stream, MOST_INSIDE) {
@@ -142,12 +175,15 @@ impl Nest<'_> {
     }
 
     fn post(&mut self, under: &str, letter: Letter, source: &[u8], layer: usize) -> Result<(), ConvertFault> {
-        self.hold(under, letter.fields(), Body::Blocks(letter.blocks()))?;
+        self.hold(Readout { fields: letter.fields(), ..bare(under, Body::Blocks(letter.blocks())) })?;
         for enclosure in letter.enclosed {
             let path = below(under, &enclosure.name);
+            if !self.opens(&path) {
+                continue;
+            }
             match enclosure.held {
-                Enclosed::Bytes(bytes) if wanted(&path) => self.place(&path, bytes, layer)?,
-                Enclosed::Bytes(_) | Enclosed::Unread => {}
+                Enclosed::Bytes(bytes) => self.place(&path, bytes, layer)?,
+                Enclosed::Unread => {}
                 Enclosed::Message(_) if layer >= MOST_ENCLOSING => self.refuse(&path, &TOO_DEEP)?,
                 Enclosed::Message(storage) => match msg::parse(source, &storage, wanted) {
                     Ok(inner) => self.post(&path, inner, source, layer.saturating_add(1))?,
@@ -159,14 +195,18 @@ impl Nest<'_> {
     }
 
     fn place(&mut self, path: &str, bytes: Vec<u8>, layer: usize) -> Result<(), ConvertFault> {
+        if let Some(sought) = self.sought.as_mut().filter(|sought| sought.path == path) {
+            sought.bytes = Some(bytes);
+            return Ok(());
+        }
         match spec(path).map(|found| found.reader) {
             Some(ReaderKind::Sole(sole)) => match single(sole, Input::held(&bytes), self.pdf) {
-                Ok(read) => self.hold(path, read.fields, read.body),
+                Ok(read) => self.hold(Readout { name: path.to_owned(), ..read }),
                 Err(fault) => self.refuse(path, &fault),
             },
             Some(ReaderKind::Holder(_)) if layer >= MOST_ENCLOSING => self.refuse(path, &TOO_DEEP),
             Some(ReaderKind::Holder(holder)) => self.open(path, holder, &bytes, layer.saturating_add(1)),
-            None => self.hold(path, Vec::new(), Body::Raw(bytes)),
+            None => self.hold(bare(path, Body::Raw(bytes))),
         }
     }
 
@@ -196,11 +236,11 @@ impl Nest<'_> {
     }
 
     fn refuse(&mut self, path: &str, reason: &dyn std::fmt::Display) -> Result<(), ConvertFault> {
-        self.hold(path, Vec::new(), Body::Refused(begun_with(&reason.to_string())))
+        self.hold(bare(path, Body::Refused(begun_with(&reason.to_string()))))
     }
 
-    fn hold(&mut self, name: &str, fields: Vec<FieldValue>, body: Body) -> Result<(), ConvertFault> {
-        let size = match &body {
+    fn hold(&mut self, readout: Readout) -> Result<(), ConvertFault> {
+        let size = match &readout.body {
             Body::Blocks(blocks) => blocks.iter().map(|piece| wide(piece.text.len())).sum(),
             Body::Raw(bytes) => wide(bytes.len()),
             Body::Refused(reason) => wide(reason.len()),
@@ -212,9 +252,13 @@ impl Nest<'_> {
         if wide(self.readouts.len()) >= MOST_READOUTS {
             return Err(ConvertFault::Refused(TOO_MANY.to_owned()));
         }
-        self.readouts.push(Readout { name: name.to_owned(), fields, body });
+        self.readouts.push(readout);
         Ok(())
     }
+}
+
+fn bare(path: &str, body: Body) -> Readout {
+    Readout { name: path.to_owned(), fields: Vec::new(), body, to_read: Vec::new() }
 }
 
 fn undone(nest: &mut Nest<'_>, begun: &Begun, fault: ConvertFault) -> ConvertFault {

@@ -4,22 +4,25 @@ use std::io;
 use std::path::PathBuf;
 
 use pdfium_render::prelude::{
-    PdfBookmark, PdfDocument, PdfDocumentMetadataTagType, PdfPage, PdfPageText, PdfPageTextChar, PdfRect, Pdfium,
+    PdfBitmapFormat, PdfBookmark, PdfDocument, PdfDocumentMetadataTagType, PdfPage, PdfPageObject, PdfPageObjectCommon,
+    PdfPageObjectsCommon, PdfPageText, PdfPageTextChar, PdfPageTextRenderMode, PdfRect, PdfRenderConfig, Pdfium,
     PdfiumError, PdfiumInternalError,
 };
 use sift_core::fields::FieldValue;
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
+use sift_proto::page::{DrawnPage, MOST_PAGES, PageToRead, PagesWanted, ReadingCause};
 use sift_proto::readout::{Body, Readout};
 
 use crate::blocks::{Blocks, noted};
+use crate::drawing::{GivePage, fitting, packed};
 use crate::fault::{ConvertFault, LOCKED};
 use crate::fields::{field, legible};
+use crate::legibility::{LetterCount, PageLetter};
 use crate::outline::{Titled, sectioned};
 use crate::paragraphs::{LinePlace, parted};
 
-const MOST_PAGES: u32 = 20_000;
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 const TOO_MANY_PAGES: &str = "holds more than 20,000 pages: split it";
 const LINE_END_HYPHEN: char = '\u{2}';
@@ -30,6 +33,9 @@ const UNREADABLE: &str = "is not a PDF that can be read";
 const NAMED_PAGES: usize = 10;
 const MOST_SET_TEXT: usize = 1 << 16;
 const FARTHEST_LETTER: usize = 64;
+const MOST_TIMES_PAINTED: f32 = 1024.0;
+const OVERPAINTED: &str = "paints its area more than 1,024 times over";
+const UNDRAWN: &str = "cannot be drawn";
 
 struct PdfHeading {
     tag: PdfDocumentMetadataTagType,
@@ -50,6 +56,16 @@ struct LostPage {
 struct PrintedLetter {
     sign: char,
     place: LinePlace,
+}
+
+struct PdfFile<'a> {
+    document: PdfDocument<'a>,
+    count: u32,
+}
+
+struct ReadPage {
+    text: String,
+    cause: Option<ReadingCause>,
 }
 
 pub struct PdfLibrary {
@@ -82,24 +98,30 @@ impl PdfLibrary {
         Ok(self.opened.insert(opened))
     }
 
-    pub(crate) fn read(&mut self, bytes: &[u8]) -> Result<Readout, ConvertFault> {
+    fn document<'a>(&'a mut self, bytes: &'a [u8]) -> Result<PdfFile<'a>, ConvertFault> {
         let document = self.open()?.load_pdf_from_byte_slice(bytes, None).map_err(|error| unread(&error))?;
-        let pages = document.pages();
-        let count = u32::try_from(pages.len()).unwrap_or(u32::MAX);
+        let count = u32::try_from(document.pages().len()).unwrap_or(u32::MAX);
         if count > MOST_PAGES {
             return Err(ConvertFault::Refused(TOO_MANY_PAGES.to_owned()));
         }
-        let (mut blocks, mut bare, mut lost) = (Blocks::default(), 0_u32, Vec::new());
+        Ok(PdfFile { document, count })
+    }
+
+    pub(crate) fn read(&mut self, bytes: &[u8]) -> Result<Readout, ConvertFault> {
+        let PdfFile { document, count } = self.document(bytes)?;
+        let pages = document.pages();
+        let (mut blocks, mut bare, mut lost, mut to_read) = (Blocks::default(), 0_u32, Vec::new(), Vec::new());
         let named = headings(&document, &mut blocks)?;
         let mut outline = outline(&document);
         for (number, index) in (1..=count).zip(0_i32..) {
-            let text = match pages.get(index).and_then(|page| written(&page)) {
-                Ok(text) => text,
+            let ReadPage { text, cause } = match pages.get(index).and_then(|page| read_page(&page)) {
+                Ok(page) => page,
                 Err(cause) => {
                     lost.push(LostPage { number, cause });
-                    String::new()
+                    ReadPage { text: String::new(), cause: None }
                 }
             };
+            to_read.extend(cause.map(|cause| PageToRead { number, cause }));
             for tract in sectioned(&text, &outline.remove(&number).unwrap_or_default()) {
                 blocks.push(tract.kind, &tract.text, Place::Page(number))?;
             }
@@ -114,7 +136,23 @@ impl PdfLibrary {
             name: String::new(),
             fields: named.into_iter().chain(counted).collect(),
             body: Body::Blocks(gaps.into_iter().chain(blocks.finish()).collect()),
+            to_read,
         })
+    }
+
+    pub(crate) fn draw(
+        &mut self,
+        bytes: &[u8],
+        wanted: &PagesWanted,
+        give: &mut GivePage<'_>,
+    ) -> Result<(), ConvertFault> {
+        let PdfFile { document, .. } = self.document(bytes)?;
+        for number in &wanted.pages {
+            if give(*number, drawn(&document, *number, wanted.longest)).is_break() {
+                break;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -172,24 +210,32 @@ fn shown(text: &str) -> String {
     text.replace("\r\n", "\n").replace(LINE_END_HYPHEN, "-\n")
 }
 
-fn written(page: &PdfPage<'_>) -> Result<String, PdfiumError> {
+fn read_page(page: &PdfPage<'_>) -> Result<ReadPage, PdfiumError> {
     let text = page.text()?;
-    let bounds = page.boundaries().bounding()?.bounds;
-    let seen = shown(&text.inside_rect(bounds));
-    if !seen.is_empty() || text.is_empty() {
-        return Ok(if seen.len() > MOST_SET_TEXT {
-            seen
-        } else {
-            parted(&seen, &places(&seen, &letters(&text, &bounds)))
-        });
-    }
-    Ok(shown(&text.chars().iter().filter_map(|letter| letter.unicode_char()).collect::<String>()))
+    let mut count = LetterCount::default();
+    let written = written(page, &text, &mut count)?;
+    let draws = || page.objects().iter().any(|object| object.as_text_object().is_none());
+    let cause = count.cause().filter(|cause| *cause != ReadingCause::Wordless || draws());
+    Ok(ReadPage { text: written, cause })
 }
 
-fn letters(text: &PdfPageText<'_>, bounds: &PdfRect) -> Vec<PrintedLetter> {
-    let printed = |letter: &PdfPageTextChar<'_>| {
-        let sign = letter.unicode_char().filter(|sign| !sign.is_whitespace())?;
-        let sign = if sign == LINE_END_HYPHEN { '-' } else { sign };
+fn written(page: &PdfPage<'_>, text: &PdfPageText<'_>, count: &mut LetterCount) -> Result<String, PdfiumError> {
+    let bounds = page.boundaries().bounding()?.bounds;
+    let seen = shown(&text.inside_rect(bounds));
+    let letters = letters(text, &bounds, count);
+    if seen.is_empty() && !text.is_empty() {
+        return Ok(shown(&text.chars().iter().filter_map(|letter| letter.unicode_char()).collect::<String>()));
+    }
+    Ok(if seen.len() > MOST_SET_TEXT { seen } else { parted(&seen, &places(&seen, &letters)) })
+}
+
+fn letters(text: &PdfPageText<'_>, bounds: &PdfRect, count: &mut LetterCount) -> Vec<PrintedLetter> {
+    let mut printed = |letter: &PdfPageTextChar<'_>| {
+        let sign = letter.unicode_char().map(|sign| if sign == LINE_END_HYPHEN { '-' } else { sign });
+        let nameless = letter.has_unicode_map_error().is_ok_and(|named| !named);
+        let unseen = letter.render_mode().is_ok_and(|mode| mode == PdfPageTextRenderMode::Invisible);
+        count.add(&PageLetter { sign: sign.filter(|_| !nameless), unseen });
+        let sign = sign.filter(|sign| !sign.is_whitespace())?;
         letter.origin().map_or(None, |(left, baseline)| {
             let place = LinePlace { left: left.value, baseline: baseline.value };
             bounds.contains(left, baseline).then_some(PrintedLetter { sign, place })
@@ -215,6 +261,41 @@ fn places(text: &str, letters: &[PrintedLetter]) -> Vec<Option<LinePlace>> {
             first
         })
         .collect()
+}
+
+fn drawn(document: &PdfDocument<'_>, number: u32, longest: u16) -> Result<DrawnPage, ConvertFault> {
+    let undrawn = |error: PdfiumError| ConvertFault::Refused(format!("{UNDRAWN}: {error:?}"));
+    let index = i32::try_from(number).map_or(NO_PAGE, |number| number.saturating_sub(1));
+    let page = document.pages().get(index).map_err(undrawn)?;
+    fitting(page.width().value, page.height().value, longest)?;
+    if times_painted(&page) > MOST_TIMES_PAINTED {
+        return Err(ConvertFault::Refused(OVERPAINTED.to_owned()));
+    }
+    let drawn = page.render_with_config(&setting(&page, longest)).map_err(undrawn)?;
+    let side = |pixels: i32| u32::try_from(pixels).unwrap_or_default();
+    Ok(packed(number, side(drawn.width()), side(drawn.height()), &drawn.as_raw_bytes()))
+}
+
+fn setting(page: &PdfPage<'_>, longest: u16) -> PdfRenderConfig {
+    let setting = PdfRenderConfig::new()
+        .set_format(PdfBitmapFormat::BGR)
+        .set_reverse_byte_order(true)
+        .limit_render_image_cache_size(true);
+    let longest = i32::from(longest);
+    if page.width() > page.height() { setting.set_target_width(longest) } else { setting.set_target_height(longest) }
+}
+
+fn times_painted(page: &PdfPage<'_>) -> f32 {
+    let whole = page.width().value * page.height().value;
+    page.objects().iter().map(|object| painted(&object, 1.0, whole)).sum::<f32>() / whole
+}
+
+fn painted(object: &PdfPageObject<'_>, scale: f32, whole: f32) -> f32 {
+    if let Some(drawing) = object.as_x_object_form_object() {
+        let scale = drawing.matrix().map_or(scale, |placed| scale * placed.determinant().abs());
+        return drawing.iter().map(|inner| painted(&inner, scale, whole)).sum();
+    }
+    object.bounds().map_or(0.0, |bounds| (bounds.width().value * bounds.height().value * scale).min(whole))
 }
 
 fn unread(error: &PdfiumError) -> ConvertFault {

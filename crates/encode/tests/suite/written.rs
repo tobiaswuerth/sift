@@ -55,13 +55,18 @@ impl Written {
 const fn called(message: &Message) -> Option<u64> {
     match message {
         Message::Hello { .. } => Some(0),
-        Message::Encode { call, .. } | Message::Rank { call, .. } | Message::Convert { call, .. } => Some(call.id),
+        Message::Encode { call, .. }
+        | Message::Rank { call, .. }
+        | Message::Convert { call, .. }
+        | Message::Draw { call, .. } => Some(call.id),
         Message::Ready(_)
         | Message::Vectors { .. }
         | Message::Scores { .. }
         | Message::Failed { .. }
         | Message::Refused { .. }
         | Message::Readouts { .. }
+        | Message::Drawn { .. }
+        | Message::Undrawn { .. }
         | Message::Bye => None,
     }
 }

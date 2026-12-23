@@ -4,6 +4,7 @@ use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
 use sift_proto::message::Message;
+use sift_proto::page::{PageToRead, ReadingCause};
 use sift_proto::readout::{
     Body, MOST_RAW, MOST_READ_FIELDS, MOST_READ_NAME, MOST_READOUTS, Readout, read_readouts, sound, write_readouts,
 };
@@ -20,7 +21,7 @@ fn field(name: &str, value: &str) -> FieldValue {
 }
 
 fn named(name: &str, body: Body) -> Readout {
-    Readout { name: name.to_owned(), fields: Vec::new(), body }
+    Readout { name: name.to_owned(), fields: Vec::new(), body, to_read: Vec::new() }
 }
 
 fn every_body() -> Vec<Readout> {
@@ -32,6 +33,10 @@ fn every_body() -> Vec<Readout> {
                 Piece { kind: Kind::Heading(3), text: "Head".to_owned(), place: Some(Place::Page(2)), marked: true },
                 piece("caf\u{e9}"),
             ]),
+            to_read: vec![
+                PageToRead { number: 2, cause: ReadingCause::Unseen },
+                PageToRead { number: 7, cause: ReadingCause::Garbled },
+            ],
         },
         named("raw.txt", Body::Raw(vec![0, 255, 10, 13])),
         named("empty.bin", Body::Raw(Vec::new())),
@@ -62,7 +67,7 @@ fn drawn(seeded: &mut Seeded) -> Readout {
         }
         _ => Body::Refused(seeded.words(3)),
     };
-    Readout { name, fields, body }
+    Readout { name, fields, body, to_read: Vec::new() }
 }
 
 #[test]
@@ -101,7 +106,10 @@ fn random_readouts_survive_writing_reading_and_messages() -> Tested {
 fn of_and_whole_make_unnamed_readouts_of_blocks() {
     let blocks = vec![piece("one"), piece("two")];
     let one = Readout::of(blocks.clone());
-    assert_eq!(one, Readout { name: String::new(), fields: Vec::new(), body: Body::Blocks(blocks.clone()) });
+    assert_eq!(
+        one,
+        Readout { name: String::new(), fields: Vec::new(), body: Body::Blocks(blocks.clone()), to_read: Vec::new() }
+    );
     assert_eq!(Readout::whole(blocks), vec![one]);
 }
 
@@ -183,6 +191,7 @@ fn with_fields(count: u64, name: &str, value: &str) -> Readout {
         name: String::new(),
         fields: (0..count).map(|_| field(name, value)).collect(),
         body: Body::Blocks(Vec::new()),
+        to_read: Vec::new(),
     }
 }
 

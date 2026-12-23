@@ -1,10 +1,11 @@
 use std::io::Cursor;
 use std::time::Duration;
 
-use sift_convert::{ConvertFault, Readers, kind, serve, serve_by};
+use sift_convert::{ConvertFault, GivePage, Readers, kind, serve, serve_by};
 use sift_core::text::Kind;
 use sift_proto::block::{MOST_BLOCK_BYTES, Piece};
 use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::page::PagesWanted;
 use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
 
@@ -110,7 +111,7 @@ fn another_message_is_refused_and_bye_ends_the_answers_before_what_follows() -> 
     serve(&mut second_from, &mut second_to)?;
     let mut answers = Cursor::new(second_to);
     let Some(Message::Failed { id, reason }) = receive(&mut answers)? else { return Err("a failure".into()) };
-    assert_eq!((id, reason.as_str()), (0, "only convert is answered"));
+    assert_eq!((id, reason.as_str()), (0, "only convert and draw are answered"));
     let mut empty = Cursor::new(Vec::new());
     let mut sink = Vec::new();
     serve(&mut empty, &mut sink)?;
@@ -144,7 +145,10 @@ fn converted_blocks_keep_the_mark_of_a_model_read() {
     assert_eq!(marks, [true, false]);
 }
 
-struct Brittle;
+#[derive(Default)]
+struct Brittle {
+    broken_off: Vec<u32>,
+}
 
 impl Readers for Brittle {
     fn read(&mut self, name: &str, _sent: &Sent) -> Result<Vec<Readout>, ConvertFault> {
@@ -160,6 +164,25 @@ impl Readers for Brittle {
             }])),
         }
     }
+
+    fn draw(
+        &mut self,
+        name: &str,
+        _sent: &Sent,
+        wanted: &PagesWanted,
+        give: &mut GivePage<'_>,
+    ) -> Result<(), ConvertFault> {
+        for number in &wanted.pages {
+            if name == "text.pdf" && *number == 2 {
+                std::panic::resume_unwind(Box::new("page 2 is no page"));
+            }
+            if give(*number, Err(ConvertFault::Refused(name.to_owned()))).is_break() {
+                self.broken_off.push(*number);
+                break;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[test]
@@ -170,7 +193,7 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
         wire.extend(told(&Message::Convert { call, name: name.to_owned(), sent: Sent::Bytes(Vec::new()) })?);
     }
     let (mut from, mut to) = (Cursor::new(wire), Vec::new());
-    serve_by(&mut from, &mut to, &mut Brittle)?;
+    serve_by(&mut from, &mut to, &mut Brittle::default())?;
     let mut answers = Cursor::new(to);
     let mut told_back = Vec::new();
     while let Some(message) = receive(&mut answers)? {
@@ -185,6 +208,9 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
             | Message::Scores { .. }
             | Message::Refused { .. }
             | Message::Convert { .. }
+            | Message::Draw { .. }
+            | Message::Drawn { .. }
+            | Message::Undrawn { .. }
             | Message::Bye => (0, "another message".to_owned()),
         });
     }
@@ -196,5 +222,61 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
         (4, "1 read".to_owned()),
     ];
     assert_eq!(told_back, expected);
+    Ok(())
+}
+
+fn draw(id: u64, name: &str) -> Message {
+    let wanted = PagesWanted { within: String::new(), pages: vec![1, 2, 3], longest: 9 };
+    let call = Ticket { id, urgent: false, budget_ms: 100 };
+    Message::Draw { call, name: name.to_owned(), sent: Sent::Bytes(Vec::new()), wanted }
+}
+
+#[test]
+fn a_reader_that_breaks_on_a_page_ends_that_call_and_serves_the_next() -> Tested {
+    let wire = [told(&draw(1, "text.pdf"))?, told(&draw(2, "good.pdf"))?].concat();
+    let mut to = Vec::new();
+    serve_by(&mut Cursor::new(wire), &mut to, &mut Brittle::default())?;
+    let mut answers = Cursor::new(to);
+    let mut told_back = Vec::new();
+    while let Some(message) = receive(&mut answers)? {
+        told_back.push(message);
+    }
+    let undrawn = |id, number, reason: &str| Message::Undrawn { id, number, reason: reason.to_owned() };
+    let broke = "the reader broke on this file and left it out: the work broke off: page 2 is no page";
+    let expected = vec![
+        undrawn(1, 1, "text.pdf"),
+        Message::Failed { id: 1, reason: broke.to_owned() },
+        undrawn(2, 1, "good.pdf"),
+        undrawn(2, 2, "good.pdf"),
+        undrawn(2, 3, "good.pdf"),
+    ];
+    assert_eq!(told_back, expected);
+    Ok(())
+}
+
+pub(crate) struct Stuffed {
+    pub(crate) writes: usize,
+    pub(crate) refused: usize,
+}
+
+impl std::io::Write for Stuffed {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.writes = self.writes.saturating_add(1);
+        if self.writes == self.refused { Err(std::io::Error::other("the pipe is closed")) } else { Ok(buf.len()) }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn an_answer_that_cannot_be_sent_ends_the_drawing_and_the_serving() -> Tested {
+    let mut from = Cursor::new(told(&draw(1, "good.pdf"))?);
+    let mut to = Stuffed { writes: 0, refused: 4 };
+    let mut readers = Brittle::default();
+    let ended = serve_by(&mut from, &mut to, &mut readers).err().ok_or("an error")?;
+    assert_eq!((ended.to_string().as_str(), to.writes), ("the pipe is closed", 4));
+    assert_eq!(readers.broken_off, vec![2]);
     Ok(())
 }

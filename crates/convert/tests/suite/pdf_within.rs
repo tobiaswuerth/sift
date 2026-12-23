@@ -1,0 +1,117 @@
+use std::fs;
+
+use sift_proto::message::{Message, Sent};
+
+use crate::mail_build::{attached, headed, mixed};
+use crate::msg_build::{TOP_HEADER, standard_msg, texts};
+use crate::office::Tested;
+use crate::pdf_kit::{Pdf, Sheet, drawn_of, unanswered, wanted};
+use crate::tarred_kit::{BLOCK, gzip, plain};
+use crate::zipped::archive;
+
+const NOT_HELD: &str = "does not hold the file whose pages were asked for: sync again";
+const NO_PAGES: &str = "has no pages that can be drawn";
+
+fn sized(width: u32) -> Vec<u8> {
+    let boxes = format!("/MediaBox [0 0 {width} 100]");
+    Sheet { boxes: &boxes, resources: "", content: "", more: Vec::new() }.bytes()
+}
+
+fn width_drawn(name: &str, bytes: Vec<u8>, within: &str) -> Tested<u32> {
+    match drawn_of(name, Sent::Bytes(bytes), wanted(within, &[1], 100))?.as_slice() {
+        [Message::Drawn { page, .. }] => Ok(page.width),
+        other => Err(format!("one drawn page: {other:?}").into()),
+    }
+}
+
+fn assert_unanswered(name: &str, bytes: Vec<u8>, within: &str, reason: &str) -> Tested<()> {
+    let answers = drawn_of(name, Sent::Bytes(bytes), wanted(within, &[1], 100))?;
+    assert_eq!(answers, unanswered(reason), "{name} {within}");
+    Ok(())
+}
+
+#[test]
+fn a_page_of_a_file_inside_another_is_drawn_from_every_kind_of_holder() -> Tested<()> {
+    let entries: &[(&str, &[u8])] = &[("other.pdf", &sized(20)), ("scans/quay.pdf", &sized(50))];
+    let mail = mixed("cut", &headed(&[]), "See the scan", &[attached("quay.pdf", "application/pdf", &sized(50))]);
+    let outlook = standard_msg("", TOP_HEADER).attachment("", 0, &texts("quay.pdf", &sized(50))).build()?;
+    assert_eq!(width_drawn("pack.zip", archive(entries)?, "scans/quay.pdf")?, 50);
+    assert_eq!(width_drawn("pack.tar", plain(entries), "scans/quay.pdf")?, 50);
+    assert_eq!(width_drawn("pack.tar.gz", gzip(&plain(entries)), "scans/quay.pdf")?, 50);
+    assert_eq!(width_drawn("quay.pdf.gz", gzip(&sized(50)), "quay.pdf")?, 50);
+    assert_eq!(width_drawn("note.eml", mail, "quay.pdf")?, 50);
+    assert_eq!(width_drawn("note.msg", outlook, "quay.pdf")?, 50);
+    Ok(())
+}
+
+#[test]
+fn a_file_three_holders_deep_is_drawn_and_one_four_deep_is_not_held() -> Tested<()> {
+    let one = archive(&[("quay.pdf", &sized(50))])?;
+    let two = plain(&[("quay.pdf", &sized(20)), ("one.zip", &one)]);
+    let three = archive(&[("quay.pdf", &sized(30)), ("two.tar", &two)])?;
+    assert_eq!(width_drawn("three.zip", three.clone(), "two.tar/one.zip/quay.pdf")?, 50);
+    assert_eq!(width_drawn("three.zip", three.clone(), "two.tar/quay.pdf")?, 20);
+    assert_eq!(width_drawn("three.zip", three.clone(), "quay.pdf")?, 30);
+    let four = archive(&[("three.zip", &three)])?;
+    assert_unanswered("four.zip", four, "three.zip/two.tar/one.zip/quay.pdf", NOT_HELD)
+}
+
+#[test]
+fn of_two_files_of_one_name_the_first_is_drawn_as_it_is_the_one_that_is_read() -> Tested<()> {
+    let twice = plain(&[("quay.pdf", &sized(50)), ("quay.pdf", &sized(20))]);
+    assert_eq!(width_drawn("pack.tar", twice, "quay.pdf")?, 50);
+    Ok(())
+}
+
+#[test]
+fn an_archive_is_read_no_further_than_the_file_asked_for() -> Tested<()> {
+    let entries: &[(&str, &[u8])] = &[("quay.pdf", &sized(50)), ("plan.txt", b"Harbour plan")];
+    let mut torn = plain(entries);
+    torn.truncate(plain(&[("quay.pdf", &sized(50))]).len().saturating_sub(BLOCK));
+    assert_eq!(width_drawn("pack.tar", torn.clone(), "quay.pdf")?, 50);
+    let answers = drawn_of("pack.tar", Sent::Bytes(torn), wanted("plan.txt.pdf", &[1], 100))?;
+    assert!(matches!(answers.as_slice(), [Message::Failed { .. }]), "{answers:?}");
+    Ok(())
+}
+
+#[test]
+fn a_file_that_only_begins_with_the_name_asked_for_is_passed_over() -> Tested<()> {
+    let entries: &[(&str, &[u8])] =
+        &[("scan.log", b"Scanned"), ("scan.log/quay.pdf.log", b"Quay"), ("scan.log/quay.pdf", &sized(50))];
+    assert_eq!(width_drawn("pack.zip", archive(entries)?, "scan.log/quay.pdf")?, 50);
+    assert_unanswered("pack.zip", archive(entries)?, "can.log/quay.pdf", NOT_HELD)?;
+    assert_unanswered("pack.zip", archive(entries)?, "scan.log/quay.pd.pdf", NOT_HELD)
+}
+
+#[test]
+fn a_file_without_pages_is_refused_by_that() -> Tested<()> {
+    let pack = archive(&[("plan.txt", b"Harbour plan"), ("quay.pdf", &sized(50))])?;
+    assert_unanswered("note.log", b"Harbour plan".to_vec(), "", NO_PAGES)?;
+    assert_unanswered("note.txt", b"Harbour plan".to_vec(), "", NO_PAGES)?;
+    assert_unanswered("pack.zip", pack.clone(), "", NO_PAGES)?;
+    assert_unanswered("pack.zip", pack.clone(), "plan.txt", NO_PAGES)?;
+    assert_unanswered("pack.zip", pack, "gone.pdf", NOT_HELD)?;
+    assert_unanswered("quay.pdf", sized(50), "inner.pdf", NOT_HELD)?;
+    assert_unanswered(
+        "pack.zip",
+        b"no archive".to_vec(),
+        "quay.pdf",
+        "the file is not a readable archive: invalid Zip archive: Could not find EOCD",
+    )
+}
+
+#[test]
+fn a_file_named_by_its_path_is_drawn_and_a_changed_one_is_refused() -> Tested<()> {
+    let folder = tempfile::tempdir()?;
+    let bytes = Pdf::new().blank(2).bytes();
+    let path = folder.path().join("quay.pdf");
+    fs::write(&path, &bytes)?;
+    let size = u64::try_from(bytes.len())?;
+    let sent = |told: u64| Sent::Path { path: path.to_string_lossy().into_owned(), size: told };
+    let by_path = drawn_of("quay.pdf", sent(size), wanted("", &[1, 2], 40))?;
+    assert_eq!(by_path, drawn_of("quay.pdf", Sent::Bytes(bytes), wanted("", &[1, 2], 40))?);
+    assert_eq!(by_path.len(), 2);
+    let changed = drawn_of("quay.pdf", sent(size.saturating_add(1)), wanted("", &[1, 2], 40))?;
+    assert_eq!(changed, unanswered("changed while it was read: sync again"));
+    Ok(())
+}

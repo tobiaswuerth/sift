@@ -2,9 +2,11 @@ use std::cmp::Reverse;
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_core::num::{far, wide};
+use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 
+use crate::floats::{read_floats, write_floats};
+use crate::page::{DrawnPage, PagesWanted, read_page, read_request, write_page, write_request};
 use crate::readout::{Readout, read_readouts, write_readouts};
 
 pub const VERSION: u32 = 3;
@@ -20,13 +22,15 @@ const KIND_BYE: u8 = 8;
 const KIND_CONVERT: u8 = 9;
 const KIND_READOUTS: u8 = 10;
 const KIND_REFUSED: u8 = 11;
+const KIND_DRAW: u8 = 12;
+const KIND_DRAWN: u8 = 13;
+const KIND_UNDRAWN: u8 = 14;
 const SENT_BYTES: u8 = 0;
 const SENT_PATH: u8 = 1;
 
 const FLAG_CLEAR: u8 = 0;
 const FLAG_SET: u8 = 1;
 const HASH_BYTES: usize = 32;
-const FLOAT_BYTES: usize = 4;
 const MOST_ROWS: u64 = 1 << 20;
 pub const MOST_TIMING_SHAPES: usize = 64;
 
@@ -133,6 +137,9 @@ pub enum Message {
     Refused { id: u64, reason: String },
     Convert { call: Ticket, name: String, sent: Sent },
     Readouts { id: u64, readouts: Vec<Readout> },
+    Draw { call: Ticket, name: String, sent: Sent, wanted: PagesWanted },
+    Drawn { id: u64, page: DrawnPage },
+    Undrawn { id: u64, number: u32, reason: String },
     Bye,
 }
 
@@ -140,6 +147,7 @@ impl Message {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut writer = Writer::default();
+        write_converting(&mut writer, self);
         match self {
             Self::Hello { version, token } => {
                 writer.byte(KIND_HELLO);
@@ -165,12 +173,11 @@ impl Message {
                 writer.number(*id);
                 writer.text(reason);
             }
-            Self::Convert { call, name, sent } => write_convert(&mut writer, *call, name, sent),
-            Self::Readouts { id, readouts } => {
-                writer.byte(KIND_READOUTS);
-                writer.number(*id);
-                write_readouts(&mut writer, readouts);
-            }
+            Self::Convert { .. }
+            | Self::Readouts { .. }
+            | Self::Draw { .. }
+            | Self::Drawn { .. }
+            | Self::Undrawn { .. } => {}
             Self::Bye => writer.byte(KIND_BYE),
         }
         writer.finish()
@@ -184,6 +191,28 @@ impl Message {
         let mut reader = Reader::new(bytes);
         let message = read_message(&mut reader)?;
         if reader.is_empty() { Ok(message) } else { Err(Damaged) }
+    }
+}
+
+fn write_converting(writer: &mut Writer, message: &Message) {
+    if let Message::Convert { call, name, sent } = message {
+        write_file(writer, KIND_CONVERT, *call, name, sent);
+    } else if let Message::Readouts { id, readouts } = message {
+        writer.byte(KIND_READOUTS);
+        writer.number(*id);
+        write_readouts(writer, readouts);
+    } else if let Message::Draw { call, name, sent, wanted } = message {
+        write_file(writer, KIND_DRAW, *call, name, sent);
+        write_request(writer, wanted);
+    } else if let Message::Drawn { id, page } = message {
+        writer.byte(KIND_DRAWN);
+        writer.number(*id);
+        write_page(writer, page);
+    } else if let Message::Undrawn { id, number, reason } = message {
+        writer.byte(KIND_UNDRAWN);
+        writer.number(*id);
+        writer.number(u64::from(*number));
+        writer.text(reason);
     }
 }
 
@@ -206,8 +235,8 @@ fn write_ready(writer: &mut Writer, model: &Model) {
     }
 }
 
-fn write_convert(writer: &mut Writer, call: Ticket, name: &str, sent: &Sent) {
-    writer.byte(KIND_CONVERT);
+fn write_file(writer: &mut Writer, kind: u8, call: Ticket, name: &str, sent: &Sent) {
+    writer.byte(kind);
     write_ticket(writer, call);
     writer.text(name);
     match sent {
@@ -236,6 +265,7 @@ fn read_message(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
         kind @ KIND_HELLO..=KIND_FAILED => read_model(reader, kind),
         kind @ KIND_CONVERT..=KIND_READOUTS => read_converted(reader, kind),
         KIND_REFUSED => Ok(Message::Refused { id: reader.number()?, reason: reader.text()?.to_owned() }),
+        kind @ KIND_DRAW..=KIND_UNDRAWN => read_drawing(reader, kind),
         KIND_BYE => Ok(Message::Bye),
         _ => Err(Damaged),
     }
@@ -246,9 +276,11 @@ fn read_model(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
         KIND_HELLO => Ok(Message::Hello { version: reader.small()?, token: reader.text()?.to_owned() }),
         KIND_READY => read_ready(reader),
         KIND_ENCODE => Ok(Message::Encode { call: call(reader)?, rows: rows(reader)? }),
-        KIND_VECTORS => Ok(Message::Vectors { id: reader.number()?, width: reader.small()?, values: values(reader)? }),
+        KIND_VECTORS => {
+            Ok(Message::Vectors { id: reader.number()?, width: reader.small()?, values: read_floats(reader)? })
+        }
         KIND_RANK => Ok(Message::Rank { call: call(reader)?, pairs: rows(reader)? }),
-        KIND_SCORES => Ok(Message::Scores { id: reader.number()?, values: values(reader)? }),
+        KIND_SCORES => Ok(Message::Scores { id: reader.number()?, values: read_floats(reader)? }),
         _ => Ok(Message::Failed { id: reader.number()?, reason: reader.text()?.to_owned() }),
     }
 }
@@ -259,6 +291,19 @@ fn read_converted(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged>
             Ok(Message::Convert { call: call(reader)?, name: reader.text()?.to_owned(), sent: read_sent(reader)? })
         }
         _ => Ok(Message::Readouts { id: reader.number()?, readouts: read_readouts(reader)? }),
+    }
+}
+
+fn read_drawing(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
+    match kind {
+        KIND_DRAW => Ok(Message::Draw {
+            call: call(reader)?,
+            name: reader.text()?.to_owned(),
+            sent: read_sent(reader)?,
+            wanted: read_request(reader)?,
+        }),
+        KIND_DRAWN => Ok(Message::Drawn { id: reader.number()?, page: read_page(reader)? }),
+        _ => Ok(Message::Undrawn { id: reader.number()?, number: reader.small()?, reason: reader.text()?.to_owned() }),
     }
 }
 
@@ -316,12 +361,6 @@ fn write_call(writer: &mut Writer, kind: u8, call: Ticket, rows: &[Vec<u32>]) {
     }
 }
 
-fn write_floats(writer: &mut Writer, values: &[f32]) {
-    writer.number(wide(values.len()));
-    let bytes: Vec<u8> = values.iter().flat_map(|value| value.to_le_bytes()).collect();
-    writer.raw(&bytes);
-}
-
 fn flag(reader: &mut Reader<'_>) -> Result<bool, Damaged> {
     match reader.byte()? {
         FLAG_CLEAR => Ok(false),
@@ -349,10 +388,4 @@ fn rows(reader: &mut Reader<'_>) -> Result<Vec<Vec<u32>>, Damaged> {
         rows.push((0..length).map(|_| reader.small()).collect::<Result<Vec<u32>, Damaged>>()?);
     }
     Ok(rows)
-}
-
-fn values(reader: &mut Reader<'_>) -> Result<Vec<f32>, Damaged> {
-    let count = far(reader.number()?);
-    let bytes = reader.raw(count.checked_mul(FLOAT_BYTES).ok_or(Damaged)?)?;
-    Ok(bytes.as_chunks::<FLOAT_BYTES>().0.iter().map(|chunk| f32::from_le_bytes(*chunk)).collect())
 }

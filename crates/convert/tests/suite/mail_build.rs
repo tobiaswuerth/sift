@@ -29,7 +29,7 @@ pub(crate) fn paragraph(text: &str) -> Piece {
 }
 
 pub(crate) fn letter(name: &str, fields: Vec<FieldValue>, pieces: Vec<Piece>) -> Readout {
-    Readout { name: name.to_owned(), fields, body: Body::Blocks(pieces) }
+    Readout { name: name.to_owned(), fields, body: Body::Blocks(pieces), to_read: Vec::new() }
 }
 
 pub(crate) fn standard_fields() -> Vec<FieldValue> {

@@ -4,8 +4,8 @@ How office files, PDF, mail and scans become text an agent can read and cite. De
 sift reads them itself, because it serves synchronized team folders as well as curated collections. Built so far:
 the convert worker with readers of sift's own for Word, PowerPoint, Excel, OpenDocument files, rich text, notebooks,
 web pages, zip, tar and gzip archives, mail and the text of PDF files; pages, slides and sheet rows in addresses; the
-mark for what a model read. Not built: the reading
-model, so scans, pictures and formulas are not read yet. Marks as in [README.md](README.md).
+mark for what a model read; the pages of a PDF that need a model are found and can be drawn for it. Not built: the
+reading model, so scans, pictures and formulas are not read yet. Marks as in [README.md](README.md).
 
 ## 1. What is read, and into what
 
@@ -92,12 +92,39 @@ lines and than the distances beside it, and at an indented line after a finished
 ends in a hyphen. Three or more single lines in a row that are all set equally far apart come as one paragraph. The
 words and their order stay as the file has them. A page of more than 64 KiB of text is kept in one piece.
 
+A readout names the pages of its PDF that a model should read, each with its cause; the text the file holds is kept
+beside it. A page is *wordless* when it draws something and holds no letter, *unseen* when more than half of its
+letters are invisible (the text a scanner's program laid under its picture), and *garbled* when at least a fifth of its
+letters are no writing: without a letter in the font's table, private characters, replacement characters or controls.
+How much of a page its pictures cover says nothing: of 393 pages of eight public files, pictures lay over at least 80%
+of all 70 scanned pages and of 8 slides with ordinary text, while invisible letters named the 70 alone. Not found so
+far: a scan that carries a little visible text, a stamp or a page number, and nothing beneath.
+
+The worker draws such pages when it is asked: the call names the file, the file inside it where it holds others, the
+pages in rising order and the length of the longest side in pixels. One answer comes back for each page, in that order:
+its rows from the top, three bytes (red, green, blue) for a pixel and nothing between the rows, or the reason why it
+cannot be drawn. A file that cannot be opened is answered once. A file inside others is taken out again for each call,
+under the same limits: 0.2 s for a scan at the end of a packed archive of 500 MiB. A call should therefore name all
+the pages wanted of one file. A page that would hold more than 4,194,304 pixels (2,048 by 2,048) or whose shorter side would be
+less than one pixel is refused before anything is drawn. What a hostile page may cost was measured on files made for it
+(PDFium 8179, longest side 1,540 pixels):
+
+| Page | Memory | Time | What bounds it |
+|---|---|---|---|
+| One picture of 140 megapixels, asked for its size in JPEG 2000 | 2,050 MB | 10 s | Never asked: drawn, the same picture takes 79 MB and 0.1 s |
+| 2,000 different pictures, each over the whole page | 5,764 MB; 126 MB with the library's small picture cache | 10 s | The small cache, and the area painted |
+| 100,000 lines across the whole page | 36 MB | 13 s | The area painted |
+
+The area painted is the sum of what every shape, picture and text on the page covers, each counted as at most the whole
+page; a page that paints more than 1,024 times its own area is refused. What passes that ends at the deadline and the
+memory cap of the worker.
+
 A text of OpenDocument gives the headers of its pages first and their footers last, each wording once, without the
 page number; a header that is switched off is left out, and so are the headers of sheets and slides. When they cannot
 be read, the text is read and a note says so. A flat OpenDocument file, one XML text instead of an archive, is read
 like the packed one, and the pictures it holds are passed over whatever their size; it is refused only where its XML
-itself is broken, since nothing after that place can be found. A rich text gives the description of a picture or shape as a paragraph after
-the one it stands in, never its bytes.
+itself is broken, since nothing after that place can be found. A rich text gives the description of a picture or shape
+as a paragraph after the one it stands in, never its bytes.
 
 An output of a notebook is read in the form that says most: a web form when it holds a table, or when the plain form
 only names an object (`<IPython.core.display.HTML object>`); then Markdown; else the plain form, as code. A heading in
