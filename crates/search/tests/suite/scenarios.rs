@@ -40,7 +40,7 @@ fn a_synced_folder_is_found_by_its_words() -> Tested {
     assert_eq!((answer.hits.len(), answer.left_out.len(), answer.more, answer.partial.clone()), (1, 0, 0, None));
     assert_eq!(
         answer.steps.iter().map(|timed| timed.step).collect::<Vec<_>>(),
-        ["parse", "gather", "rank", "assemble"]
+        ["parse", "words", "encode", "vectors", "rank", "assemble"]
     );
     Ok(())
 }

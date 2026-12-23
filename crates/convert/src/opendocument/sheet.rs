@@ -7,6 +7,7 @@ use sift_core::text::Kind;
 use sift_proto::block::MOST_BLOCK_BYTES;
 
 use super::flow::shown;
+use super::held::HeldText;
 use super::inline::repeated;
 use super::styles::{OpenStyles, StyleFamily};
 use crate::blocks::{Blocks, MOST_TEXT, TOO_MUCH_TEXT};
@@ -34,10 +35,24 @@ struct OpenSheet<'s> {
     row: u32,
 }
 
-struct SheetRow {
-    values: Vec<Datum>,
-    merged: Vec<Area>,
-    bytes: usize,
+struct OpenCell {
+    first: u32,
+    last: u32,
+    text: String,
+    across: u32,
+    down: u32,
+}
+
+impl OpenCell {
+    fn weight(&self) -> usize {
+        let copies = self.last.saturating_sub(self.first).saturating_add(1);
+        self.text.len().saturating_mul(far(u64::from(copies)))
+    }
+
+    fn merged(&self, first: Spot) -> Option<Area> {
+        let last = Spot { row: first.row.saturating_add(self.down), column: first.column.saturating_add(self.across) };
+        (first != last).then_some(Area { first, last })
+    }
 }
 
 pub(super) fn read<R: Read>(
@@ -100,64 +115,78 @@ impl OpenSheet<'_> {
         if unseen(element) {
             return events.skip();
         }
-        let read = self.read_cells(events, first)?;
-        if read.values.is_empty() {
+        let cells = self.read_cells(events, first)?;
+        if cells.is_empty() {
             return Ok(());
         }
         if self.row > LAST_ROW {
             return Err(self.refused(&format!("holds more than {LAST_ROW} rows")));
         }
-        if read.bytes.saturating_mul(far(u64::from(times))) > MOST_TEXT {
+        let bytes = cells.iter().fold(0_usize, |total, cell| total.saturating_add(cell.weight()));
+        if bytes.saturating_mul(far(u64::from(times))) > MOST_TEXT {
             return Err(ConvertFault::Refused(TOO_MUCH_TEXT.to_owned()));
         }
-        for area in read.merged {
-            self.merges.hold(area, &self.name)?;
-        }
         for row in first..=self.row {
-            let tables = self.bundle.add(Shown { row, values: read.values.clone() }, &self.merges)?;
+            let values = self.lay(&cells, row)?;
+            if values.is_empty() {
+                continue;
+            }
+            let tables = self.bundle.add(Shown { row, values }, &self.merges)?;
             self.publish(&tables)?;
         }
         Ok(())
     }
 
-    fn read_cells<R: Read>(&mut self, events: &mut Events<R>, row: u32) -> Result<SheetRow, ConvertFault> {
-        let mut read = SheetRow { values: Vec::new(), merged: Vec::new(), bytes: 0 };
+    fn read_cells<R: Read>(&self, events: &mut Events<R>, row: u32) -> Result<Vec<OpenCell>, ConvertFault> {
+        let mut cells = Vec::new();
+        let mut bytes = 0_usize;
         let mut column = 0_u32;
         while let Some(child) = events.child()? {
-            let times = repeats(&child, "number-columns-repeated");
             let first = column.saturating_add(1);
-            column = column.saturating_add(times);
-            let text =
-                if child.is(Namespace::OpenTable, "table-cell") { shown(events, self.styles)? } else { String::new() };
+            column = column.saturating_add(repeats(&child, "number-columns-repeated"));
             if !child.is(Namespace::OpenTable, "table-cell") {
                 events.skip()?;
+                continue;
             }
+            let text = shown(events, self.styles, &HeldText::default())?;
             if text.is_empty() {
                 continue;
             }
-            read.bytes = read.bytes.saturating_add(text.len().saturating_mul(far(u64::from(times))));
-            if column > LAST_COLUMN || wide(read.bytes) > MOST_BLOCK_BYTES {
+            let reach = |name: &str| repeats(&child, name).saturating_sub(1);
+            let (across, down) = (reach("number-columns-spanned"), reach("number-rows-spanned"));
+            let cell = OpenCell { first, last: column, text, across, down };
+            bytes = bytes.saturating_add(cell.weight());
+            if column > LAST_COLUMN || wide(bytes) > MOST_BLOCK_BYTES {
                 return Err(self.refused(&format!("holds more in row {row} than one block of the converter carries")));
             }
-            self.lay(&child, Spot { row, column: first }, column)?;
-            let seen = (first..=column).filter(|seen| !self.hidden.holds(*seen));
-            read.values.extend(seen.map(|seen| Datum { column: seen, text: text.clone() }));
-            read.merged.extend(merged(&child, Spot { row, column: first }).filter(|_| !self.hidden.holds(first)));
-        }
-        Ok(read)
-    }
-
-    fn lay(&mut self, cell: &Tag, first: Spot, last: u32) -> Result<(), ConvertFault> {
-        for column in first.column..=last {
-            let spot = Spot { row: first.row, column };
-            if let Some(area) = self.laid.under(spot) {
-                let said = format!(
-                    "holds a value in {spot} under the merged range {area}, which {OPEN_WRITER} does not write"
-                );
-                return Err(self.refused(&said));
+            if (first..=column).any(|seen| !self.hidden.holds(seen)) {
+                cells.push(cell);
             }
         }
-        merged(cell, first).map_or(Ok(()), |area| self.laid.lay(area, &self.name))
+        Ok(cells)
+    }
+
+    fn lay(&mut self, cells: &[OpenCell], row: u32) -> Result<Vec<Datum>, ConvertFault> {
+        let mut values = Vec::new();
+        for cell in cells {
+            for column in cell.first..=cell.last {
+                values.extend(self.datum(cell, Spot { row, column })?);
+            }
+        }
+        Ok(values)
+    }
+
+    fn datum(&mut self, cell: &OpenCell, spot: Spot) -> Result<Option<Datum>, ConvertFault> {
+        if self.hidden.holds(spot.column) {
+            return Ok(None);
+        }
+        if let Some(area) = cell.merged(spot) {
+            self.laid.lay(area, &self.name)?;
+            self.merges.hold(area, &self.name)?;
+        } else if self.laid.under(spot).is_some() {
+            return Ok(None);
+        }
+        Ok(Some(Datum { column: spot.column, text: cell.text.clone() }))
     }
 
     fn publish(&mut self, tables: &[Tabled]) -> Result<(), ConvertFault> {
@@ -176,11 +205,4 @@ fn repeats(element: &Tag, name: &str) -> u32 {
 
 fn unseen(element: &Tag) -> bool {
     element.attribute(Namespace::OpenTable, "visibility").is_some_and(|visibility| OUT_OF_SIGHT.contains(&visibility))
-}
-
-fn merged(cell: &Tag, first: Spot) -> Option<Area> {
-    let reach = |name: &str| repeats(cell, name).saturating_sub(1);
-    let (across, down) = (reach("number-columns-spanned"), reach("number-rows-spanned"));
-    let last = Spot { row: first.row.saturating_add(down), column: first.column.saturating_add(across) };
-    (across > 0 || down > 0).then_some(Area { first, last })
 }

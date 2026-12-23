@@ -1,15 +1,34 @@
+use std::ops::Range;
+
 pub(crate) const WESTERN: u32 = 1252;
-const UTF_8: u32 = 65001;
+pub(crate) const UTF_8: u32 = 65001;
 pub(crate) const UTF_16: u32 = 1200;
 const ASCII: u32 = 20127;
 const ASCII_BELOW: &[u32] = &[
-    737, 775, 852, 855, 857, 858, 860, 861, 862, 863, 865, 869, 932, 936, 949, 950, 1361, 20932, 20936, 20949, 28593,
-    28596, 28598, 38598, 51932, 51936, 51949, 54936,
+    720, 737, 775, 852, 855, 857, 858, 860, 861, 862, 863, 865, 869, 932, 936, 949, 950, 1361, 10006, 10007, 10029,
+    20932, 20936, 20949, 28593, 28596, 28598, 28600, 38598, 51932, 51936, 51949, 51950, 54936,
 ];
-const UNKNOWN: char = '\u{fffd}';
+const ESCAPE: u8 = 0x1B;
+const SHIFT_OUT: u8 = 0x0E;
+const SHIFTED: &[Shifted] = &[
+    Shifted { page: 50220, shifts: &[ESCAPE, SHIFT_OUT] },
+    Shifted { page: 50221, shifts: &[ESCAPE, SHIFT_OUT] },
+    Shifted { page: 50222, shifts: &[ESCAPE, SHIFT_OUT] },
+    Shifted { page: 50225, shifts: &[ESCAPE, SHIFT_OUT] },
+    Shifted { page: 52936, shifts: b"~" },
+];
+pub(crate) const ESCAPED: char = '\u{1b}';
+pub(crate) const UNKNOWN: char = '\u{fffd}';
 const PRIMARY_LANGUAGE: u32 = 0x3FF;
 const HIGH_FROM: usize = 0x80;
 const BYTE_ORDER_MARK: char = '\u{feff}';
+const TURNED_MARK: &[u8] = &[0xFE, 0xFF];
+const NEVER_IN_TEXT: Range<u8> = 0..b'\t';
+
+struct Shifted {
+    page: u32,
+    shifts: &'static [u8],
+}
 
 struct Alphabet {
     page: u32,
@@ -108,10 +127,23 @@ pub(crate) fn decoded(page: u32, bytes: &[u8]) -> Option<String> {
         ASCII => Some(bytes.iter().map(|byte| if byte.is_ascii() { char::from(*byte) } else { UNKNOWN }).collect()),
         _ => {
             let alphabet = ALPHABETS.iter().find(|alphabet| alphabet.page == page);
-            let plain = || (ASCII_BELOW.contains(&page) && bytes.is_ascii()).then(|| spelled(PAGE_1252, bytes));
-            alphabet.map(|alphabet| spelled(alphabet.high, bytes)).or_else(plain)
+            alphabet
+                .map(|alphabet| spelled(alphabet.high, bytes))
+                .or_else(|| plain(page, bytes).then(|| spelled(PAGE_1252, bytes)))
         }
     }
+}
+
+fn plain(page: u32, bytes: &[u8]) -> bool {
+    let shifted = SHIFTED.iter().find(|shifted| shifted.page == page);
+    let unshifted = shifted.is_some_and(|shifted| !bytes.iter().any(|byte| shifted.shifts.contains(byte)));
+    bytes.is_ascii() && (unshifted || ASCII_BELOW.contains(&page))
+}
+
+pub(crate) fn paired(bytes: &[u8]) -> bool {
+    let end = bytes.iter().rposition(|byte| *byte != 0).map_or(0, |last| last.saturating_add(1));
+    let telling = bytes.get(..end).unwrap_or_default().iter().any(|byte| NEVER_IN_TEXT.contains(byte));
+    telling && bytes.len().is_multiple_of(2) && !bytes.starts_with(TURNED_MARK)
 }
 
 struct Locale {
@@ -170,6 +202,10 @@ pub(crate) fn of_locale(locale: u32) -> u32 {
 
 fn unmarked(text: &str) -> String {
     text.strip_prefix(BYTE_ORDER_MARK).unwrap_or(text).to_owned()
+}
+
+pub(crate) fn guessed(bytes: &[u8]) -> String {
+    std::str::from_utf8(bytes).map_or_else(|_| western(bytes), str::to_owned)
 }
 
 pub(crate) fn western(bytes: &[u8]) -> String {

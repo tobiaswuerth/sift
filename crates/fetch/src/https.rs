@@ -10,11 +10,12 @@ use hyper::header::{
 };
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
+use sift_tls::mistrust::Mistrust;
 use sift_tls::trust::{Trusted, broken, named};
 use tokio::runtime::Runtime;
 use tokio_rustls::TlsConnector;
 
-use crate::transport::{Arrival, Download, SECURE, Served, Transport, Unreached};
+use crate::transport::{Arrival, Download, Hurdle, SECURE, Served, Transport, Unreached};
 use crate::unfetched::Unfetched;
 
 pub const CLIENT: &str = concat!("sift/", env!("CARGO_PKG_VERSION"));
@@ -40,7 +41,11 @@ struct Hosted<'a> {
 
 impl Hosted<'_> {
     fn unreached(&self, cause: &dyn fmt::Display) -> Unreached {
-        Unreached { host: self.host.to_owned(), cause: cause.to_string() }
+        Unreached { hurdle: Hurdle::Network, host: self.host.to_owned(), cause: cause.to_string() }
+    }
+
+    fn ungreeted(&self, mistrust: &Mistrust) -> Unreached {
+        Unreached { hurdle: Hurdle::Greeting, ..self.unreached(mistrust) }
     }
 }
 
@@ -161,9 +166,9 @@ impl Https {
         from: u64,
         stream: tokio::net::TcpStream,
     ) -> Result<Response<Incoming>, Unreached> {
-        let name = named(&found.reach).map_err(|mistrust| found.unreached(&mistrust))?;
+        let name = named(&found.reach).map_err(|mistrust| found.ungreeted(&mistrust))?;
         let greeting = TlsConnector::from(self.trusted.config()).connect(name, stream).await;
-        let secured = greeting.map_err(|error| found.unreached(&broken(&error)))?;
+        let secured = greeting.map_err(|error| found.ungreeted(&broken(&error)))?;
         let shaken = hyper::client::conn::http1::handshake(TokioIo::new(secured)).await;
         let (mut sender, connection) = shaken.map_err(|error| found.unreached(&error))?;
         tokio::spawn(connection);
@@ -191,7 +196,8 @@ impl Https {
 impl Transport for Https {
     fn ask(&self, asked: &Download<'_>) -> Result<Arrival, Unreached> {
         let Some(found) = place(asked.address) else {
-            return Err(Unreached { host: asked.address.to_owned(), cause: NO_HTTPS.to_owned() });
+            let host = asked.address.to_owned();
+            return Err(Unreached { hurdle: Hurdle::Network, host, cause: NO_HTTPS.to_owned() });
         };
         self.arrived(&found, asked)
     }

@@ -33,6 +33,7 @@ crate::call::Searched.fields field Vec < String >
 crate::call::Searched.filter field Option < String >
 crate::call::Searched.queries field Vec < String >
 crate::call::Searched.size field usize
+crate::call::Searched.timed field bool
 crate::call::Syncing struct
 crate::call::Syncing.collections field Vec < String >
 crate::call::Syncing.patience field Duration

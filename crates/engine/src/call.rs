@@ -23,6 +23,7 @@ pub struct Searched {
     pub compact: bool,
     pub fields: Vec<String>,
     pub deadline: Option<Duration>,
+    pub timed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

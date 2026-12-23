@@ -130,9 +130,10 @@ fn a_damaged_rich_body_beside_a_web_body_leaves_the_web_body_to_be_read() -> Tes
 }
 
 #[test]
-fn a_damaged_rich_body_beside_a_web_body_without_words_does_not_refuse_the_message() -> Tested<()> {
+fn a_damaged_rich_body_beside_a_web_body_without_words_is_noted_and_does_not_refuse_the_message() -> Tested<()> {
     let msg = harbour(broken().binary("", BODY_HTML, b"<p><img src=\"pier.png\"></p>"));
-    assert_eq!(answer(msg)?, Ok(harbour_read(Vec::new())));
+    let note = "This message holds a rich text body that cannot be read: open it in a mail program to read it";
+    assert_eq!(answer(msg)?, Ok(harbour_read(vec![paragraph(note)])));
     Ok(())
 }
 

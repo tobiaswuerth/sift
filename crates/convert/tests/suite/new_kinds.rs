@@ -4,16 +4,16 @@ use crate::html_text::prose;
 use crate::office::{Files, Tested, convert};
 
 const EXTENSIONS: &[Expected] = &[
-    Expected { extension: "rtf", name: "rich-text", version: 2 },
-    Expected { extension: "ipynb", name: "notebook", version: 2 },
-    Expected { extension: "mhtml", name: "saved-page", version: 2 },
-    Expected { extension: "mht", name: "saved-page", version: 2 },
-    Expected { extension: "odt", name: "open-text", version: 2 },
-    Expected { extension: "ott", name: "open-text", version: 2 },
-    Expected { extension: "ods", name: "open-sheet", version: 2 },
-    Expected { extension: "ots", name: "open-sheet", version: 2 },
-    Expected { extension: "odp", name: "open-deck", version: 2 },
-    Expected { extension: "otp", name: "open-deck", version: 2 },
+    Expected { extension: "rtf", name: "rich-text", version: 3 },
+    Expected { extension: "ipynb", name: "notebook", version: 3 },
+    Expected { extension: "mhtml", name: "saved-page", version: 3 },
+    Expected { extension: "mht", name: "saved-page", version: 3 },
+    Expected { extension: "odt", name: "open-text", version: 3 },
+    Expected { extension: "ott", name: "open-text", version: 3 },
+    Expected { extension: "ods", name: "open-sheet", version: 3 },
+    Expected { extension: "ots", name: "open-sheet", version: 3 },
+    Expected { extension: "odp", name: "open-deck", version: 3 },
+    Expected { extension: "otp", name: "open-deck", version: 3 },
 ];
 const OPEN_TEXT: &str = concat!(
     "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",

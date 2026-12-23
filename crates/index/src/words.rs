@@ -20,6 +20,7 @@ pub struct Survey {
     bytes: AtomicU64,
     ranges: AtomicU64,
     pointers: AtomicU64,
+    reads: AtomicU64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -29,6 +30,7 @@ pub struct Surveyed {
     pub bytes: u64,
     pub ranges: u64,
     pub pointers: u64,
+    pub reads: u64,
 }
 
 impl Survey {
@@ -60,6 +62,7 @@ impl Survey {
             bytes: self.bytes.load(Ordering::SeqCst),
             ranges: self.ranges.load(Ordering::SeqCst),
             pointers: self.pointers.load(Ordering::SeqCst),
+            reads: self.reads.load(Ordering::SeqCst),
         }
     }
 }
@@ -76,18 +79,25 @@ pub struct HitsAt {
 }
 
 impl HitsAt {
-    fn range(&self, io: Io<'_>, head: &RangeHead, survey: &Survey) -> Result<Vec<InRange>, Failure> {
+    fn stretch(&self, io: Io<'_>, span: &Range<usize>, survey: &Survey) -> Result<Vec<u8>, Failure> {
         let base = self.hits.start;
-        let start = base.saturating_add(wide(head.span.start));
-        let end = base.saturating_add(wide(head.span.end));
+        let start = base.saturating_add(wide(span.start));
+        let end = base.saturating_add(wide(span.end));
         let bytes = self.container.read(io, "hits", start..end)?;
         survey.add_bytes(wide(bytes.len()));
         survey.add_postings(wide(bytes.len() / 2));
+        survey.reads.fetch_add(1, Ordering::SeqCst);
+        Ok(bytes)
+    }
+
+    fn sound(&self, head: &RangeHead, shown: Option<u8>) -> Result<(), Failure> {
+        if shown == Some(head.most) { Ok(()) } else { Err(self.container.damaged()) }
+    }
+
+    fn range(&self, io: Io<'_>, head: &RangeHead, survey: &Survey) -> Result<Vec<InRange>, Failure> {
+        let bytes = self.stretch(io, &head.span, survey)?;
         let pairs = bytes.as_chunks::<2>().0;
-        let shown = pairs.iter().map(|&[_, impact]| impact).max();
-        if shown != Some(head.most) {
-            return Err(self.container.damaged());
-        }
+        self.sound(head, pairs.iter().map(|&[_, impact]| impact).max())?;
         Ok(pairs.iter().map(|&[offset, impact]| InRange { offset, impact }).collect())
     }
 }
@@ -119,6 +129,14 @@ impl List {
 
     pub fn range(&self, io: Io<'_>, head: &RangeHead, survey: &Survey) -> Result<Vec<InRange>, Failure> {
         self.origin.as_ref().map_or_else(|| Ok(self.hits(head).collect()), |origin| origin.range(io, head, survey))
+    }
+
+    pub(crate) fn stretch(&self, io: Io<'_>, span: &Range<usize>, survey: &Survey) -> Result<Option<Vec<u8>>, Failure> {
+        self.origin.as_ref().map(|origin| origin.stretch(io, span, survey)).transpose()
+    }
+
+    pub(crate) fn sound(&self, head: &RangeHead, shown: Option<u8>) -> Result<(), Failure> {
+        self.origin.as_ref().map_or(Ok(()), |origin| origin.sound(head, shown))
     }
 
     pub fn live(&self, io: Io<'_>, dead: &RowSet, survey: &Survey) -> Result<u32, Failure> {

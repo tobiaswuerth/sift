@@ -251,7 +251,7 @@ fn a_tool_that_does_not_exist_or_is_misused_is_a_result_with_is_error_not_a_prot
         (
             4,
             "the search request is refused: unknown field `nope`, expected one of `query`, `where`, `collections`, \
-             `size`, `compact`, `fields`, `deadline_ms`",
+             `size`, `compact`, `fields`, `deadline_ms`, `timed`",
         ),
         (5, "`size` must be a whole number from 0 to 1000000"),
         (6, "the sync request is refused: unknown variant `later`, expected one of `words`, `meaning`, `nothing`"),

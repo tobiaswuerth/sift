@@ -2,10 +2,11 @@ use sift_core::text::Kind;
 use sift_proto::block::Piece;
 
 use super::entities::plain;
+use super::grid::Grid;
 use super::markup::Began;
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
-use crate::table::{Cell, Table, span};
+use crate::table::span;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Effect {
@@ -90,14 +91,6 @@ struct Unshown {
 }
 
 #[derive(Default)]
-struct Grid {
-    rows: Vec<Vec<Cell>>,
-    wide: usize,
-    tall: usize,
-    celled: bool,
-}
-
-#[derive(Default)]
 pub(super) struct Webpage {
     blocks: Blocks,
     text: String,
@@ -168,10 +161,7 @@ impl Webpage {
         match effect(name) {
             Effect::Title => self.entitle(),
             Effect::Table => self.unlay(),
-            Effect::Cell if self.nested == 1 => {
-                self.gap = fill(self.grid.as_mut(), &mut self.text);
-                Ok(())
-            }
+            Effect::Cell if self.nested == 1 => fill(self.grid.as_mut(), &mut self.text, &mut self.gap),
             Effect::Cell | Effect::Break | Effect::Heading(_) | Effect::Item | Effect::Code | Effect::Row => self.end(),
             Effect::Skip | Effect::Line | Effect::Picture | Effect::Flows => Ok(()),
         }
@@ -204,7 +194,7 @@ impl Webpage {
 
     fn end(&mut self) -> Result<(), ConvertFault> {
         self.gap = false;
-        if self.grid.as_ref().is_some_and(|grid| grid.celled) {
+        if self.grid.as_ref().is_some_and(Grid::celled) {
             if !self.text.is_empty() && !self.text.ends_with(' ') {
                 self.text.push(' ');
             }
@@ -239,14 +229,13 @@ impl Webpage {
         if self.nested != 1 {
             return self.end();
         }
-        self.gap = fill(self.grid.as_mut(), &mut self.text);
+        fill(self.grid.as_mut(), &mut self.text, &mut self.gap)?;
         let (wide, tall) = (span(element.attribute("colspan"))?, span(element.attribute("rowspan"))?);
         let Some(grid) = &mut self.grid else { return Ok(()) };
         if found == Effect::Row {
-            grid.rows.push(Vec::new());
-        } else {
-            (grid.wide, grid.tall, grid.celled) = (wide, tall, true);
+            return grid.end_row(&mut self.blocks);
         }
+        grid.open_cell(wide, tall);
         Ok(())
     }
 
@@ -255,20 +244,8 @@ impl Webpage {
         if self.nested > 0 {
             return self.end();
         }
-        self.gap = fill(self.grid.as_mut(), &mut self.text);
-        let Some(grid) = self.grid.take() else { return Ok(()) };
-        let rows: Vec<Vec<Cell>> = grid.rows.into_iter().filter(|row| !row.is_empty()).collect();
-        if rows.len() < 2 || rows.iter().all(|row| row.len() < 2) {
-            let mut cells = rows.into_iter().flatten();
-            return cells.try_for_each(|cell| self.blocks.add(Kind::Paragraph, &cell.text).map(drop));
-        }
-        let mut table = Table::default();
-        for row in rows {
-            if let Some(cut) = table.push(row)? {
-                self.blocks.add(Kind::Table, &cut)?;
-            }
-        }
-        table.finish().map_or(Ok(()), |last| self.blocks.add(Kind::Table, &last).map(drop))
+        fill(self.grid.as_mut(), &mut self.text, &mut self.gap)?;
+        self.grid.take().map_or(Ok(()), |grid| grid.finish(&mut self.blocks))
     }
 }
 
@@ -283,15 +260,9 @@ fn spell(text: &mut String, gap: &mut bool, letter: char) {
     text.push(letter);
 }
 
-fn fill(grid: Option<&mut Grid>, text: &mut String) -> bool {
-    let Some(grid) = grid.filter(|grid| grid.celled) else { return false };
-    let cell = Cell { text: std::mem::take(text).trim().to_owned(), wide: grid.wide, tall: grid.tall };
-    grid.celled = false;
-    match grid.rows.last_mut() {
-        Some(row) => row.push(cell),
-        None => grid.rows.push(vec![cell]),
-    }
-    false
+fn fill(grid: Option<&mut Grid>, text: &mut String, gap: &mut bool) -> Result<(), ConvertFault> {
+    *gap = false;
+    grid.map_or(Ok(()), |grid| grid.fill(text))
 }
 
 fn hidden(element: &Began<'_>) -> bool {

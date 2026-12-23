@@ -18,17 +18,17 @@ const PLAIN_VERSION: u64 = 1;
 const WORD_VERSION: u64 = 1;
 const POWERPOINT_VERSION: u64 = 1;
 const EXCEL_VERSION: u64 = 1;
-const HTML_VERSION: u64 = 2;
-const OPEN_DOCUMENT_VERSION: u64 = 2;
-const SAVED_PAGE_VERSION: u64 = 2;
-const NOTEBOOK_VERSION: u64 = 2;
-const RICH_TEXT_VERSION: u64 = 2;
+const HTML_VERSION: u64 = 3;
+const OPEN_DOCUMENT_VERSION: u64 = 3;
+const SAVED_PAGE_VERSION: u64 = 3;
+const NOTEBOOK_VERSION: u64 = 3;
+const RICH_TEXT_VERSION: u64 = 3;
 const PDF_VERSION: u64 = 4;
 const ZIP_VERSION: u64 = 2;
 const TAR_VERSION: u64 = 1;
 const GZIP_VERSION: u64 = 1;
-const EML_VERSION: u64 = 2;
-const MSG_VERSION: u64 = 3;
+const EML_VERSION: u64 = 3;
+const MSG_VERSION: u64 = 4;
 const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
 const POWERPOINT_EXTENSIONS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
 const EXCEL_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm"];
@@ -67,6 +67,15 @@ pub(crate) struct KindSpec {
     extensions: &'static [&'static str],
     version: u64,
     pub(crate) reader: ReaderKind,
+}
+
+impl KindSpec {
+    fn answered(&self) -> u64 {
+        if matches!(self.reader, ReaderKind::Holder(_)) {
+            return SPECS.iter().fold(0, |total, held| total.saturating_add(held.version));
+        }
+        self.version
+    }
 }
 
 const SPECS: &[KindSpec] = &[
@@ -148,7 +157,7 @@ pub(crate) fn spec(name: &str) -> Option<&'static KindSpec> {
 pub fn kind(name: &str) -> Option<ConverterKind> {
     spec(name).map(|spec| ConverterKind {
         name: spec.name.to_owned(),
-        version: spec.version,
+        version: spec.answered(),
         nests: matches!(spec.reader, ReaderKind::Holder(_)),
     })
 }

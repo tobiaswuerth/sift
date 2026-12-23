@@ -183,6 +183,8 @@ pub(crate) enum Question {
         compact: bool,
         #[arg(long, value_delimiter = ',', help = "Fields of each hit's document to show, as NAME,NAME")]
         fields: Vec<String>,
+        #[arg(long, help = "Also say how long each step of the search took, in milliseconds")]
+        timed: bool,
     },
     #[command(about = "Read lines of documents")]
     Read {
@@ -224,9 +226,9 @@ impl From<Question> for Call {
             Question::Sync { names, wait } => {
                 Self::Sync(Syncing { collections: names, wait: wait.into(), patience: MOST_PATIENCE })
             }
-            Question::Search { query, also, collections, filter, size, compact, fields } => {
+            Question::Search { query, also, collections, filter, size, compact, fields, timed } => {
                 let queries = std::iter::once(query.join(" ")).chain(also).collect();
-                Self::Search(Searched { queries, filter, collections, size, compact, fields, deadline: None })
+                Self::Search(Searched { queries, filter, collections, size, compact, fields, deadline: None, timed })
             }
             Question::Read { pointers, outline, find, size, fields } => {
                 let shape = find.map(View::Find).or_else(|| outline.then_some(View::Outline)).unwrap_or(View::Lines);

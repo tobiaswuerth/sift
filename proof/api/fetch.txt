@@ -60,6 +60,7 @@ crate::transport::Download.address field & 'a str
 crate::transport::Download.from field u64
 crate::transport::Download.length field u64
 crate::transport::Download.patience field Duration
+crate::transport::Hurdle enum {Network, Greeting}
 crate::transport::SECURE const & str
 crate::transport::Served enum {Whole, Part { from : u64 }, Moved (String), Refused (u16), Missized { said : u64 }, Encoded (String)}
 crate::transport::Transport trait : Send + Sync
@@ -67,6 +68,7 @@ crate::transport::Transport::ask fn ask (& self , asked : & Download < '_ >) -> 
 crate::transport::Unreached struct
 crate::transport::Unreached.cause field String
 crate::transport::Unreached.host field String
+crate::transport::Unreached.hurdle field Hurdle
 crate::unfetched mod
 crate::unfetched::Marred enum {Mismatched, Overlong { length : u64 }, Cut { held : u64 , length : u64 , cause : String }, Stalled { patience : Duration }, Slow { patience : Duration , least : u64 }, Missized { length : u64 , said : u64 }, Encoded { coding : String }}
-crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached { host : String , cause : String }, Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { package : String }, Rootless (String)}
+crate::unfetched::Unfetched enum {Unfit (Unfit), Stored (Failure), Unreached { host : String , cause : String }, Ungreeted { host : String , cause : String }, Refused { file : String , status : u16 }, Astray { file : String , to : String }, Marred { file : String , how : Marred }, Cramped { folder : PathBuf , needed : u64 , free : u64 }, Busy { package : String }, Rootless (String)}

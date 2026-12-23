@@ -110,6 +110,8 @@ pub struct Missing {
     pub nearest: Option<String>,
 }
 
+pub const STEPS: [&str; 6] = ["parse", "words", "encode", "vectors", "rank", "assemble"];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timed {
     pub step: &'static str,

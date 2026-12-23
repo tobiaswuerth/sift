@@ -148,12 +148,12 @@ fn a_deadline_passing_while_hits_are_assembled_leaves_the_rest_as_pointers_witho
     let all = sweep(&quiet(&kit)?, &ticking, &Request::one("zebra", 4000), &Learned::default(), 0..40)?;
     let shapes: Vec<(u64, usize, usize, u64, Option<&str>)> = all
         .iter()
-        .filter(|(budget, _)| [22, 25, 33].contains(budget))
+        .filter(|(budget, _)| [24, 27, 35].contains(budget))
         .map(|(budget, answer)| {
             (*budget, answer.hits.len(), answer.left_out.len(), answer.more, answer.partial.as_deref())
         })
         .collect();
-    let pinned = [(22, 0, 3, 0, Some(LATE)), (25, 1, 2, 0, Some(LATE)), (33, 3, 3, 0, Some(LATE))];
+    let pinned = [(24, 0, 3, 0, Some(LATE)), (27, 1, 2, 0, Some(LATE)), (35, 3, 3, 0, Some(LATE))];
     assert_eq!(shapes, pinned, "a search that reads the clock more or less often moves these budgets: {all:?}");
     Ok(())
 }

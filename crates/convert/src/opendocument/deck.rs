@@ -5,6 +5,7 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 
 use super::flow::OpenFlow;
+use super::held::HeldText;
 use super::inline::passed_over;
 use super::styles::{OpenStyles, StyleFamily};
 use crate::blocks::Blocks;
@@ -64,7 +65,7 @@ impl OpenSlide<'_> {
                 continue;
             };
             let mut found = |kind, text: &str| self.say(standing, kind, text);
-            OpenFlow::new(styles, &mut found).read(events)?;
+            OpenFlow::new(styles, &HeldText::default(), &mut found).read(events)?;
         }
         Ok(())
     }

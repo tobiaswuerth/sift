@@ -76,6 +76,7 @@ its file again: the same id in two files is two documents.
 | One answer for several phrasings | A span found for several appears once and names them in `for` | Built |
 | Copies | Documents with equal contents are one hit that lists the other paths; diverse sources help, copies do not [2608.13956] | Cited, built |
 | No scores | The order is the ranking; a score compares nothing across calls | Built |
+| Times on request | `timed` on the HTTP door and `--timed` on the command line add `took_ms`: the milliseconds of each step (`parse`, `words`, `encode`, `vectors`, `rank`, `assemble`), for a caller who may search everything and of this engine's own collections. No agent tool offers it | Built |
 | Pages and readings | A hit from a paged source names its page, and `read` takes pages; a hit whose text a model read or described carries `"mark": true` (absent otherwise), `read` starts such lines with `~ `, and `where: marked` keeps only marked spans (use `not marked` to exclude them) ([documents.md](documents.md)) | Built |
 | `read` | Exactly the lines asked for; `outline`: headings with their line ranges; `find`: the lines that hold a text. Past `size` it stops at a line and names the rest | Cited, built |
 

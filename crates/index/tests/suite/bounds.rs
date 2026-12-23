@@ -87,7 +87,10 @@ fn a_word_list_is_read_by_the_ranges_that_can_enter_the_result() -> Tested {
     let wanted = bounded(&words, 1280, io, &["amber"], &survey)?;
     let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1280), 3, &mut || false)?;
     assert_eq!(found.found.iter().map(|held| held.row).collect::<Vec<_>>(), [896, 897, 898]);
-    assert_eq!(survey.surveyed(), Surveyed { postings: 128, scored: 128, bytes: 286, ranges: 10, pointers: 0 });
+    assert_eq!(
+        survey.surveyed(),
+        Surveyed { postings: 128, scored: 128, bytes: 286, ranges: 10, pointers: 0, reads: 1 }
+    );
     Ok(())
 }
 
@@ -104,7 +107,10 @@ fn bounds_are_kept_only_for_ranges_holding_a_wanted_word() -> Tested {
     let wanted = bounded(&words, 1280, io, &["amber"], &survey)?;
     let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(1280), 500, &mut || false)?;
     assert_eq!((found.found.len(), found.whole), (128, true));
-    assert_eq!(survey.surveyed(), Surveyed { postings: 128, scored: 128, bytes: 259, ranges: 1, pointers: 0 });
+    assert_eq!(
+        survey.surveyed(),
+        Surveyed { postings: 128, scored: 128, bytes: 259, ranges: 1, pointers: 0, reads: 1 }
+    );
     Ok(())
 }
 
@@ -172,7 +178,7 @@ fn ranges_beyond_the_barred_rows_are_never_scored() -> Tested {
     let wanted = bounded(&words, 1280, io, &["amber"], &survey)?;
     let found = best_read(&Seeking { io, survey: &survey }, &wanted, &RowSet::empty(128), 500, &mut || false)?;
     assert_eq!((found.found.len(), found.whole), (0, true));
-    assert_eq!(survey.surveyed(), Surveyed { postings: 0, scored: 0, bytes: 3, ranges: 0, pointers: 0 });
+    assert_eq!(survey.surveyed(), Surveyed { postings: 0, scored: 0, bytes: 3, ranges: 0, pointers: 0, reads: 0 });
     Ok(())
 }
 

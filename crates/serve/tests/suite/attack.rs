@@ -108,6 +108,7 @@ fn a_remote_that_points_at_the_engine_itself_is_bounded() -> Tested {
         compact: false,
         fields: Vec::new(),
         deadline: None,
+        timed: false,
     });
     let reply = hosted.engine.call(&call)?;
     let Reply::Answer(answer) = reply else { return Err("no answer".into()) };

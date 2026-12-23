@@ -2,14 +2,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use sift_core::time::Clock;
+use sift_core::time::{Clock, Deadline};
 use sift_model::formula::Purpose;
 use sift_model::offered::{Provided, lookup};
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::fetch::{Fetching, Places, STAGING, fetched};
+use crate::fetch::{Fetching, Places, STAGING, obtained, present};
 use crate::progress::Onlooker;
 use crate::transport::Transport;
 use crate::unfetched::Unfetched;
@@ -44,6 +44,10 @@ fn listed<'a>(wish: &Wish<'a>) -> Result<&'a Provided, Unfit> {
 
 pub fn brought(bringing: &Bringing<'_>, wish: &Wish<'_>, onlooker: &mut dyn Onlooker) -> Result<PathBuf, Unfetched> {
     let entry = listed(wish)?;
+    let place = bringing.packages.join(entry.hash);
+    if present(bringing.files, &place, Deadline::within(bringing.clock, bringing.checking))? {
+        return Ok(place);
+    }
     let transport = (bringing.dial)()?;
     let staging = bringing.packages.join(STAGING);
     let fetching = Fetching {
@@ -54,7 +58,7 @@ pub fn brought(bringing: &Bringing<'_>, wish: &Wish<'_>, onlooker: &mut dyn Onlo
         patience: bringing.patience,
         checking: bringing.checking,
     };
-    fetched(&fetching, entry, onlooker)
+    obtained(&fetching, entry, onlooker)
 }
 
 pub fn announce(

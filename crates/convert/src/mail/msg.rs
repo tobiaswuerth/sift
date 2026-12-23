@@ -7,7 +7,7 @@ use sift_proto::block::Piece;
 use crate::codepage;
 use crate::fault::ConvertFault;
 use crate::html;
-use crate::mail::letter::{Enclosed, Enclosure, Letter, Party, leaf, suffixed, tell_apart};
+use crate::mail::letter::{Enclosed, Enclosure, Letter, Party, leaf, noted, suffixed, tell_apart};
 use crate::mail::packed::unpacked;
 use crate::plain;
 use crate::rtf;
@@ -50,6 +50,8 @@ const TO: u64 = 1;
 const CC: u64 = 2;
 const LOW_HALF: u64 = 0xFFFF_FFFF;
 const MSG_SUFFIX: &str = ".msg";
+const RICH_UNREAD: &str =
+    "This message holds a rich text body that cannot be read: open it in a mail program to read it";
 const NO_OUTLOOK_MESSAGE: &str = "is not an Outlook message that can be read";
 
 #[derive(Clone, Copy, Default)]
@@ -60,18 +62,23 @@ struct MessagePages {
 
 impl MessagePages {
     fn narrow(self, bytes: &[u8]) -> Result<String, ConvertFault> {
-        let guessed = || std::str::from_utf8(bytes).map_or_else(|_| codepage::western(bytes), str::to_owned);
-        self.strings.map_or_else(|| Ok(guessed()), |page| paged(page, bytes))
+        let page = self.strings.filter(|page| *page != codepage::UTF_16 || codepage::paired(bytes));
+        page.map_or_else(|| Ok(codepage::guessed(bytes)), |page| paged(page, bytes))
     }
 
     fn page(self, bytes: &[u8]) -> Result<Vec<Piece>, ConvertFault> {
-        if let Some(page) = self.web {
-            return html::read(paged(page, bytes)?.trim_end_matches('\0'));
+        html::read(self.markup(bytes)?.trim_end_matches('\0'))
+    }
+
+    fn markup(self, bytes: &[u8]) -> Result<String, ConvertFault> {
+        if let Some(page) = self.web.filter(|page| *page != codepage::UTF_16) {
+            return paged(page, bytes);
         }
-        match self.strings.filter(|page| *page != codepage::UTF_16 && std::str::from_utf8(bytes).is_err()) {
-            Some(page) => html::read(paged(page, bytes)?.trim_end_matches('\0')),
-            None => html::parse(bytes),
+        if codepage::paired(bytes) {
+            return paged(codepage::UTF_16, bytes);
         }
+        let named = self.strings.filter(|page| *page != codepage::UTF_16 && std::str::from_utf8(bytes).is_err());
+        named.map_or_else(|| Ok(html::text(bytes)), |page| paged(page, bytes))
     }
 }
 
@@ -166,11 +173,17 @@ impl Outlook<'_> {
         if !text.is_empty() {
             return Ok(plain::parse(text.as_bytes()));
         }
-        let web = self.web(storage)?;
-        let wordless = web.as_ref().is_none_or(Vec::is_empty);
-        let rich = self.property(storage, BODY_RICH, BINARY)?.filter(|packed| wordless && !packed.is_empty());
-        let Some(packed) = rich else { return Ok(web.unwrap_or_default()) };
-        unpacked(&packed).and_then(|raw| rtf::parse(&raw)).or_else(|fault| web.ok_or(fault))
+        let web = self.web(storage);
+        if web.as_ref().is_ok_and(|web| web.as_ref().is_some_and(|pieces| !pieces.is_empty())) {
+            return web.map(Option::unwrap_or_default);
+        }
+        let rich = self.property(storage, BODY_RICH, BINARY)?.filter(|packed| !packed.is_empty());
+        let Some(packed) = rich else { return web.map(Option::unwrap_or_default) };
+        match unpacked(&packed).and_then(|raw| rtf::parse(&raw)) {
+            Ok(pieces) if pieces.is_empty() => web.map(Option::unwrap_or_default),
+            Ok(pieces) => Ok(pieces),
+            Err(fault) => web?.map(|_wordless| vec![noted(RICH_UNREAD)]).ok_or(fault),
+        }
     }
 
     fn web(&mut self, storage: &str) -> Result<Option<Vec<Piece>>, ConvertFault> {

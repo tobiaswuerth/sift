@@ -220,6 +220,7 @@ pub(crate) fn searching(queries: &[&str], collections: &[&str], size: usize) -> 
         compact: false,
         fields: Vec::new(),
         deadline: None,
+        timed: false,
     })
 }
 

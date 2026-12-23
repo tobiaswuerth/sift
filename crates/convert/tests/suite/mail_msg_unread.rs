@@ -1,0 +1,107 @@
+use sift_core::text::Kind;
+use sift_proto::readout::Readout;
+
+use crate::mail_build::{field, letter, paragraph, piece, read_outlook};
+use crate::mail_msg::bare;
+use crate::msg_build::{BODY_HTML, BODY_RICH, Msg, SUBJECT, number, stored};
+use crate::office::Tested;
+
+const MESSAGE_PAGE: u16 = 0x3FFD;
+const WEB_PAGE: u16 = 0x3FDE;
+const RICH: &[u8] = b"{\\rtf1 Tide}";
+const PICTURE_ONLY: &[u8] = b"<p><img src=\"pier.png\"></p>";
+const ASCII_BELOW_PAGES: [u32; 9] = [50220, 50221, 50222, 50225, 10006, 10007, 10029, 720, 28600];
+const SHIFTING_PAGES: [u32; 4] = [50220, 50221, 50222, 50225];
+
+fn answer(msg: Msg) -> Tested<Result<Vec<Readout>, String>> {
+    Ok(read_outlook(msg.build()?).map_err(|refusal| refusal.to_string()))
+}
+
+fn body_only(text: &str) -> Vec<Readout> {
+    vec![letter("", Vec::new(), vec![paragraph(text)])]
+}
+
+fn subject_only(subject: &str) -> Vec<Readout> {
+    vec![letter("", vec![field("subject", subject)], vec![piece(Kind::Heading(1), subject)])]
+}
+
+fn web_paged(page: u32, body: &[u8]) -> Msg {
+    bare(&[number(WEB_PAGE, u64::from(page))]).binary("", BODY_HTML, body)
+}
+
+fn utf16(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+#[test]
+fn a_narrow_subject_of_single_bytes_under_the_utf16_page_is_not_paired_into_garbage() -> Tested<()> {
+    let msg = bare(&[number(MESSAGE_PAGE, 1200)]).narrow("", SUBJECT, b"Harbor plan");
+    assert_eq!(answer(msg)?, Ok(subject_only("Harbor plan")));
+    Ok(())
+}
+
+#[test]
+fn a_web_body_of_single_bytes_under_its_own_utf16_page_is_not_paired_into_garbage() -> Tested<()> {
+    assert_eq!(answer(web_paged(1200, b"<p>High tide</p>"))?, Ok(body_only("High tide")));
+    Ok(())
+}
+
+#[test]
+fn a_utf16_web_body_without_a_mark_under_the_utf16_message_page_is_read_in_pairs() -> Tested<()> {
+    let msg = bare(&[number(MESSAGE_PAGE, 1200)]).binary("", BODY_HTML, &utf16("<p>High tide</p>"));
+    assert_eq!(answer(msg)?, Ok(body_only("High tide")));
+    Ok(())
+}
+
+#[test]
+fn an_english_web_body_in_a_page_that_holds_ascii_is_read() -> Tested<()> {
+    let mut unread = Vec::new();
+    for page in ASCII_BELOW_PAGES {
+        if answer(web_paged(page, b"<p>All English.</p>"))? != Ok(body_only("All English.")) {
+            unread.push(page);
+        }
+    }
+    assert_eq!(unread, Vec::<u32>::new());
+    Ok(())
+}
+
+#[test]
+fn letters_shifted_in_by_an_escape_are_refused_with_the_page_named() -> Tested<()> {
+    let mut answers = Vec::new();
+    for page in SHIFTING_PAGES {
+        answers.push(answer(web_paged(page, b"<p>\x1B$BF|K\\\x1B(B</p>"))?);
+    }
+    let expected = SHIFTING_PAGES.map(|page| Err(format!("is written in the code page {page}, which is not read")));
+    assert_eq!(answers, expected);
+    Ok(())
+}
+
+#[test]
+fn a_zero_at_the_end_of_a_web_body_is_no_text() -> Tested<()> {
+    let unnamed = bare(&[]).binary("", BODY_HTML, b"<p>High tide</p>\0");
+    let named = bare(&[number(MESSAGE_PAGE, 1252)]).binary("", BODY_HTML, b"<p>High tide</p>\0");
+    assert_eq!([answer(unnamed)?, answer(named)?], [Ok(body_only("High tide")), Ok(body_only("High tide"))]);
+    Ok(())
+}
+
+#[test]
+fn a_web_body_of_a_single_zero_leaves_the_rich_body_to_be_read() -> Tested<()> {
+    let msg = bare(&[]).binary("", BODY_HTML, b"\0").binary("", BODY_RICH, &stored(RICH)?);
+    assert_eq!(answer(msg)?, Ok(body_only("Tide")));
+    Ok(())
+}
+
+#[test]
+fn a_web_body_that_cannot_be_read_leaves_the_rich_body_to_be_read() -> Tested<()> {
+    let msg = web_paged(932, b"<p>\x93\xFA</p>").binary("", BODY_RICH, &stored(RICH)?);
+    assert_eq!(answer(msg)?, Ok(body_only("Tide")));
+    Ok(())
+}
+
+#[test]
+fn a_damaged_rich_body_beside_a_web_body_without_words_is_not_passed_over_in_silence() -> Tested<()> {
+    let web = || bare(&[]).wide("", SUBJECT, "Harbor plan").binary("", BODY_HTML, PICTURE_ONLY);
+    let damaged = answer(web().binary("", BODY_RICH, b"short"))?;
+    assert_ne!(damaged, answer(web())?);
+    Ok(())
+}

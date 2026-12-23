@@ -40,6 +40,8 @@ pub(crate) struct AnswerBody {
     pub(crate) hits: Vec<HitBody>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) omitted: Option<OmittedBody>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub(crate) took_ms: Map<String, Value>,
 }
 
 #[derive(Debug, Default, Deserialize, Serialize)]

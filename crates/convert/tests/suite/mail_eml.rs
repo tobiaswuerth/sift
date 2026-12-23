@@ -1,4 +1,3 @@
-use sift_convert::ConverterKind;
 use sift_core::fields::FieldValue;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
@@ -35,10 +34,11 @@ fn values(fields: &[FieldValue], name: &str) -> Vec<String> {
 
 #[test]
 fn the_kinds_of_mail_are_mail_and_outlook_and_both_nest() {
-    let mail = Some(ConverterKind { name: "mail".to_owned(), version: 2, nests: true });
-    let outlook = Some(ConverterKind { name: "outlook".to_owned(), version: 3, nests: true });
-    assert_eq!(["a.eml", "A.EML", "b.Eml"].map(sift_convert::kind), [mail.clone(), mail.clone(), mail]);
-    assert_eq!(["a.msg", "A.MSG", "b.Msg"].map(sift_convert::kind), [outlook.clone(), outlook.clone(), outlook]);
+    let kind = |name: &str| sift_convert::kind(name).map(|kind| (kind.name, kind.nests));
+    let mail = Some(("mail".to_owned(), true));
+    let outlook = Some(("outlook".to_owned(), true));
+    assert_eq!(["a.eml", "A.EML", "b.Eml"].map(kind), [mail.clone(), mail.clone(), mail]);
+    assert_eq!(["a.msg", "A.MSG", "b.Msg"].map(kind), [outlook.clone(), outlook.clone(), outlook]);
 }
 
 #[test]

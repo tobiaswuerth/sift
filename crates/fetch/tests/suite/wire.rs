@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_fetch::https::{CLIENT, Https, secure};
-use sift_fetch::transport::{Arrival, Download, Served, Transport, Unreached};
+use sift_fetch::transport::{Arrival, Download, Hurdle, Served, Transport, Unreached};
 use sift_testkit::latch::Latch;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::papers::{Papers, Subject, issued};
@@ -24,13 +24,13 @@ const AGENT: &str = "sift/test";
 const SIZE: u64 = 5;
 const PATIENT: Duration = Duration::from_secs(5);
 const HELD: Duration = Duration::from_secs(8);
-const FAR_AHEAD: u64 = 4_102_444_800;
+pub(crate) const FAR_AHEAD: u64 = 4_102_444_800;
 
-fn papers_for(host: &str, seed: u8) -> Papers {
+pub(crate) fn papers_for(host: &str, seed: u8) -> Papers {
     issued(&Subject { seed, host, begins: 0, ends: FAR_AHEAD })
 }
 
-fn client(papers: &Papers) -> Tried<Https> {
+pub(crate) fn client(papers: &Papers) -> Tried<Https> {
     let trusted = Trusted::read(papers.certificate.as_bytes(), Path::new("authority.pem"))?;
     Ok(Https::new(trusted, AGENT))
 }
@@ -52,7 +52,7 @@ fn host(named: &str, reply: &'static str) -> Tried<Host> {
     Ok(Host { server, client: client(&papers)?, heard })
 }
 
-fn asked(client: &Https, address: &str, from: u64, patience: Duration) -> Result<Arrival, Unreached> {
+pub(crate) fn asked(client: &Https, address: &str, from: u64, patience: Duration) -> Result<Arrival, Unreached> {
     client.ask(&Download { address, from, length: SIZE, patience })
 }
 
@@ -138,7 +138,7 @@ fn statuses_and_their_headers_are_told_apart() -> Tried<()> {
     Ok(())
 }
 
-fn unreached(client: &Https, address: &str) -> Option<Unreached> {
+pub(crate) fn unreached(client: &Https, address: &str) -> Option<Unreached> {
     asked(client, address, 0, PATIENT).err()
 }
 
@@ -147,8 +147,13 @@ fn an_address_that_is_not_https_is_not_reached() -> Tried<()> {
     let client = client(&papers_for("127.0.0.1", 1))?;
     let told: Vec<Option<Unreached>> =
         ["http://example.org/a", "https:///a"].iter().map(|address| unreached(&client, address)).collect();
-    let refused =
-        |address: &str| Some(Unreached { host: address.to_owned(), cause: "it is no HTTPS address".to_owned() });
+    let refused = |address: &str| {
+        Some(Unreached {
+            hurdle: Hurdle::Network,
+            host: address.to_owned(),
+            cause: "it is no HTTPS address".to_owned(),
+        })
+    };
     assert_eq!(told, [refused("http://example.org/a"), refused("https:///a")]);
     Ok(())
 }
@@ -159,7 +164,7 @@ fn a_certificate_that_is_not_trusted_is_told() -> Tried<()> {
     let client = client(&papers_for("127.0.0.1", 2))?;
     let found = unreached(&client, &format!("https://{}/a", host.server.address));
     let cause = Mistrust::Unvouched("BadSignature".to_owned()).to_string();
-    assert_eq!(found, Some(Unreached { host: host.server.address, cause }));
+    assert_eq!(found, Some(Unreached { hurdle: Hurdle::Greeting, host: host.server.address, cause }));
     Ok(())
 }
 
@@ -172,7 +177,10 @@ fn a_host_that_does_not_speak_tls_is_told() -> Tried<()> {
     })?;
     let client = client(&papers_for("127.0.0.1", 1))?;
     let found = unreached(&client, &format!("https://{}/a", server.address));
-    assert_eq!(found, Some(Unreached { host: server.address, cause: Mistrust::Plain.to_string() }));
+    assert_eq!(
+        found,
+        Some(Unreached { hurdle: Hurdle::Greeting, host: server.address, cause: Mistrust::Plain.to_string() })
+    );
     Ok(())
 }
 
@@ -207,7 +215,7 @@ fn a_server_that_never_answers_is_given_up_after_the_patience() -> Tried<()> {
     let found = asked(&client(&papers)?, &format!("https://{}/a", server.address), 0, Duration::from_millis(500));
     latch.release();
     let cause = "it did not answer in time".to_owned();
-    assert_eq!(found.err(), Some(Unreached { host: server.address, cause }));
+    assert_eq!(found.err(), Some(Unreached { hurdle: Hurdle::Network, host: server.address, cause }));
     Ok(())
 }
 

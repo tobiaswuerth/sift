@@ -40,6 +40,20 @@ fn status_shows_the_documents_of_a_synced_folder_that_hold_pages_without_text() 
 }
 
 #[test]
+fn search_with_timed_says_how_long_each_step_took_and_says_nothing_without() -> Tested {
+    let kit = filled()?;
+    let timed = json(&sift(&kit.home, &["search", "gull", "--timed"])?)?;
+    let took = timed.get("took_ms").and_then(Value::as_object).ok_or("no times were told")?;
+    let steps: Vec<&str> = took.keys().map(String::as_str).collect();
+    assert_eq!(steps, ["parse", "words", "encode", "vectors", "rank", "assemble"]);
+    assert_eq!(took.values().filter(|spent| spent.is_f64()).count(), 6);
+    assert_eq!(paths(&timed), ["notes/a.md", "notes/b.md", "notes/c.md"]);
+    let plain = json(&sift(&kit.home, &["search", "gull"])?)?;
+    assert_eq!(plain.get("took_ms"), None);
+    Ok(())
+}
+
+#[test]
 fn search_with_where_returns_only_documents_whose_fields_pass() -> Tested {
     let kit = filled()?;
     let recent = json(&sift(&kit.home, &["search", "gull", "--where", "year >= 2022"])?)?;

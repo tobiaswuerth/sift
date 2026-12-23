@@ -50,6 +50,7 @@ crate::answer::Request.filter field Option < String >
 crate::answer::Request.queries field Vec < String >
 crate::answer::Request.size field usize
 crate::answer::Request::one fn one (query : & str , size : usize) -> Self
+crate::answer::STEPS const [& str ; 6]
 crate::answer::Scope struct
 crate::answer::Scope.collection field Arc < Collection >
 crate::answer::Scope.name field String

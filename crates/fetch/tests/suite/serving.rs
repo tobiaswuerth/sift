@@ -6,7 +6,7 @@ use std::time::Duration;
 use sift_core::num::wide;
 use sift_fetch::fetch::{Fetching, fetched};
 use sift_fetch::progress::Silent;
-use sift_fetch::transport::{Arrival, Served, Unreached};
+use sift_fetch::transport::{Arrival, Hurdle, Served, Unreached};
 use sift_fetch::unfetched::{Marred, Unfetched};
 use sift_model::offered::FilePin;
 use sift_store::files::Files;
@@ -66,9 +66,10 @@ fn a_server_that_ignores_the_range_makes_the_file_start_over() -> Tried<()> {
 #[test]
 fn an_answer_for_another_range_is_refused_and_the_bytes_held_stay() -> Tried<()> {
     let Held { stock, target, bytes } = half_held()?;
-    let server = Meddled::over(&stock.depot, |asked| {
+    let address = address_of(&stock, &target);
+    let server = Meddled::over(&stock.depot, move |asked| {
         let from = asked.from.saturating_add(1);
-        (asked.from > 0).then(|| Ok(replied(Served::Part { from }, Vec::new())))
+        (asked.address == address).then(|| Ok(replied(Served::Part { from }, Vec::new())))
     });
     let refused = Unfetched::Refused { file: target.name.to_owned(), status: 206 };
     assert_eq!(stock.fetch(&server), Err(refused));
@@ -208,7 +209,11 @@ fn a_status_other_than_success_is_refused_with_the_status() -> Tried<()> {
 fn an_unreachable_host_is_told_in_one_sentence_that_names_the_way_by_hand() -> Tried<()> {
     let stock = stocked()?;
     let server = Meddled::over(&stock.depot, |_| {
-        Some(Err(Unreached { host: "models.example.org".to_owned(), cause: "no route".to_owned() }))
+        Some(Err(Unreached {
+            hurdle: Hurdle::Network,
+            host: "models.example.org".to_owned(),
+            cause: "no route".to_owned(),
+        }))
     });
     let outcome = stock.fetch(&server);
     let unreached = Unfetched::Unreached { host: "models.example.org".to_owned(), cause: "no route".to_owned() };
@@ -325,5 +330,66 @@ fn an_answer_of_another_size_or_a_packed_one_is_refused_and_the_bytes_held_stay(
         assert_eq!(refused.to_string().matches(words).count(), 1, "{refused}");
         assert_eq!(stock.files.length(&stock.stage().join(format!("{}.part0", target.name)))?, bytes);
     }
+    Ok(())
+}
+
+#[test]
+fn a_server_that_brings_exactly_the_least_in_every_span_is_waited_for() -> Tried<()> {
+    let stock = stocked()?;
+    assert!(stock.largest()?.length > wide(LEAST_IN_BRIEF * 2));
+    assert_eq!(dripped(&stock, BRIEF, BRIEF, LEAST_IN_BRIEF)?, Ok(stock.place()));
+    Ok(())
+}
+
+#[test]
+fn a_server_that_turns_slow_after_a_fast_start_is_cut_off() -> Tried<()> {
+    let stock = stocked()?;
+    let target = stock.largest()?;
+    let address = address_of(&stock, &target);
+    let bytes = stock.depot.bytes(target.name)?;
+    let clock = Arc::clone(&stock.clock);
+    let server = Meddled::over(&stock.depot, move |asked| {
+        let (fast, rest) = bytes.split_at(LEAST_IN_BRIEF * 2);
+        let paced =
+            |drop: usize, left: &[u8]| Dripping { clock: Arc::clone(&clock), every: BRIEF, drop, left: left.to_vec() };
+        let body = Box::new(paced(LEAST_IN_BRIEF * 2, fast).chain(paced(1, rest)));
+        (asked.address == address).then_some(Ok(Arrival { answered: Served::Whole, body }))
+    });
+    let fetching = Fetching { patience: BRIEF, ..stock.fetching_over(&server, &stock.files) };
+    let slow = Marred::Slow { patience: BRIEF, least: wide(LEAST_IN_BRIEF) };
+    let refused = Unfetched::Marred { file: target.name.to_owned(), how: slow };
+    assert_eq!(fetched(&fetching, &stock.entry(), &mut Silent), Err(refused));
+    Ok(())
+}
+
+#[test]
+fn a_file_of_which_nothing_is_held_is_asked_for_once_when_its_range_is_refused() -> Tried<()> {
+    let stock = stocked()?;
+    let first = first_pin(&stock)?;
+    let server = Meddled::over(&stock.depot, |_| Some(Ok(replied(Served::Refused(416), Vec::new()))));
+    assert_eq!(stock.fetch(&server), Err(Unfetched::Refused { file: first.name.to_owned(), status: 416 }));
+    assert_eq!(server.heard(), [format!("{}@0", address_of(&stock, &first))]);
+    Ok(())
+}
+
+struct StalledOnce(bool);
+
+impl Read for StalledOnce {
+    fn read(&mut self, _into: &mut [u8]) -> io::Result<usize> {
+        if std::mem::replace(&mut self.0, true) { Ok(0) } else { Err(io::ErrorKind::TimedOut.into()) }
+    }
+}
+
+#[test]
+fn a_whole_answer_that_stalls_among_the_bytes_held_is_given_up_at_once() -> Tried<()> {
+    let Held { stock, target, bytes } = half_held()?;
+    let address = address_of(&stock, &target);
+    let server = Meddled::over(&stock.depot, move |asked| {
+        let body = Box::new(io::Cursor::new(b"first").chain(StalledOnce(false)).chain(io::Cursor::new(b"later")));
+        (asked.address == address).then_some(Ok(Arrival { answered: Served::Whole, body }))
+    });
+    let stalled = Unfetched::Marred { file: target.name.to_owned(), how: Marred::Stalled { patience: PATIENCE } };
+    assert_eq!(stock.fetch(&server), Err(stalled));
+    assert_eq!(stock.files.length(&stock.stage().join(format!("{}.part0", target.name)))?, bytes);
     Ok(())
 }

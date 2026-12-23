@@ -4,6 +4,7 @@ use sift_core::hash::ContentHash;
 use sift_core::num::{at, thin};
 use sift_core::query::Query;
 use sift_core::rows::RowSet;
+use sift_core::time::Moment;
 use sift_encode::{Encoder, WorkerFault, vectors};
 use sift_index::scan::covered;
 use sift_index::snapshot::Part;
@@ -18,6 +19,7 @@ const OTHER: &str = "meaning was left out: the vectors come from another model t
 pub(crate) struct Meant {
     pub(crate) found: Vec<Gathered>,
     pub(crate) note: Option<String>,
+    pub(crate) encoded: Moment,
 }
 
 pub(crate) fn meant(
@@ -26,7 +28,10 @@ pub(crate) fn meant(
     asked_for: &[Arc<Query>],
     words: &ByWords,
 ) -> Meant {
-    let nothing = |note: Option<String>| Meant { found: asked_for.iter().map(|_| Gathered::EMPTY).collect(), note };
+    let nothing = |note: Option<String>| {
+        let found = asked_for.iter().map(|_| Gathered::EMPTY).collect();
+        Meant { found, note, encoded: asked.clock.now() }
+    };
     let encoder = match meaning {
         Offer::Off => return nothing(None),
         Offer::Unready(why) => return nothing(Some(format!("meaning was left out: {why}"))),
@@ -43,6 +48,7 @@ pub(crate) fn meant(
     let tokens: Result<Vec<Vec<u32>>, WorkerFault> =
         asked_for.iter().map(|query| encoder.tokens(&query.plain, true)).collect();
     let queries = tokens.and_then(|ids| vectors(encoder.as_ref(), ids, asked.urgency()));
+    let turned = asked.clock.now();
     let found = queries.map(|queries| {
         let queries: Vec<Arc<Vec<f32>>> = queries.into_iter().map(Arc::new).collect();
         swept(asked, &shelved(asked, key, &queries, asked_for, &words.barred), &words.found)
@@ -50,7 +56,7 @@ pub(crate) fn meant(
     match found {
         Ok(scanning) => {
             let notes: Vec<String> = scanning.faults.into_iter().chain(coverage(asked, key)).collect();
-            Meant { found: scanning.found, note: (!notes.is_empty()).then(|| notes.join("; ")) }
+            Meant { found: scanning.found, note: (!notes.is_empty()).then(|| notes.join("; ")), encoded: turned }
         }
         Err(reason) => nothing(Some(format!("meaning was left out: {reason}"))),
     }

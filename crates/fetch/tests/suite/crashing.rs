@@ -5,6 +5,7 @@ use std::sync::Arc;
 use sift_core::time::Clock;
 use sift_fetch::fetch::fetched;
 use sift_fetch::progress::Silent;
+use sift_fetch::staged::MOST_PARTS;
 use sift_fetch::transport::{Served, Transport};
 use sift_fetch::unfetched::{Marred, Unfetched};
 use sift_model::offered::Provided;
@@ -17,6 +18,8 @@ use crate::hostile::{Blow, Foldered, harmed, unharmed};
 use crate::support::{Meddled, Stocked, Tried, address_of, broken_after, opens_at, replied, stocked};
 
 const RUNS_UNTIL_SETTLED: usize = 3;
+const JOINING_CHANGES: u64 = 2 * 256 + 4;
+const JOINING_BLOWS: [u64; 11] = [0, 1, 256, 257, 258, 259, 260, 387, 513, 514, 515];
 const OTHER_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 #[derive(Clone, Copy, Debug)]
@@ -186,5 +189,68 @@ fn a_file_held_in_parts_needs_room_for_joining_it_and_the_fetch_says_so_before_i
     let short = needed.saturating_sub(1);
     assert_eq!(fetch(short), Err(Unfetched::Cramped { folder: stock.staging.clone(), needed, free: short }));
     assert_eq!(fetch(needed), Ok(stock.place()));
+    Ok(())
+}
+
+fn held_in_parts(stock: &Stocked) -> Tried<Foldered> {
+    let target = stock.largest()?;
+    let place = stock.stage().join(target.name);
+    let base = empty(stock);
+    for (number, byte) in stock.depot.bytes(target.name)?.iter().take(MOST_PARTS).enumerate() {
+        base.memory.write(&stock.stage().join(format!("{}.part{number}", target.name)), &[*byte])?;
+    }
+    base.memory.settle(place.parent().ok_or("a file without a folder")?)?;
+    Ok(base)
+}
+
+fn withheld(stock: &Stocked) -> Tried<Meddled<'_>> {
+    let address = address_of(stock, &stock.largest()?);
+    Ok(Meddled::over(&stock.depot, move |asked| {
+        (asked.address == address).then(|| Ok(replied(Served::Refused(503), Vec::new())))
+    }))
+}
+
+fn joining_changes(scene: &Scene<'_>) -> Tried<Vec<u64>> {
+    let clean = unharmed(scene.base.memory.faults.restarted());
+    if run(scene, &clean, &withheld(scene.stock)?).is_ok() {
+        return Err("a withheld file was fetched".into());
+    }
+    let begun = clean.memory.faults.changes().checked_sub(JOINING_CHANGES).ok_or("the parts were not joined")?;
+    Ok(JOINING_BLOWS.into_iter().map(|step| begun.saturating_add(step)).collect())
+}
+
+fn asked_after(scene: &Scene<'_>, blow: Blow, unsettled: Unsettled) -> Tried<Vec<String>> {
+    let memory = scene.base.memory.faults.restarted();
+    if matches!(unsettled, Unsettled::Lost) {
+        memory.faults.lose_unsettled_on_restart();
+    }
+    let hit = harmed(memory, blow);
+    let struck = run(scene, &hit, &withheld(scene.stock)?);
+    let next = Meddled::over(&scene.stock.depot, |_| None);
+    let outcome = run(scene, &unharmed(hit.memory.faults.restarted()), &next);
+    if struck.is_ok() || outcome != Ok(scene.stock.place()) {
+        return Err(format!("{blow:?}, {unsettled:?}: {struck:?}, then {outcome:?}").into());
+    }
+    let address = address_of(scene.stock, &scene.stock.largest()?);
+    Ok(next.heard().into_iter().filter(|asked| asked.starts_with(&format!("{address}@"))).collect())
+}
+
+#[test]
+fn a_fetch_killed_or_refused_at_each_kind_of_write_while_it_joins_parts_loses_none_of_the_bytes_held() -> Tried<()> {
+    let stock = stocked()?;
+    let base = held_in_parts(&stock)?;
+    let scene = Scene { stock: &stock, entry: stock.entry(), base: &base, placed: true };
+    let wanted = [format!("{}@{MOST_PARTS}", address_of(&stock, &stock.largest()?))];
+    let mut lost = Vec::new();
+    let blows = joining_changes(&scene)?.into_iter().flat_map(|at| [Blow::Crash(at), Blow::Refuse(at)]);
+    for (blow, unsettled) in
+        blows.flat_map(|blow| [Unsettled::Kept, Unsettled::Lost].map(|unsettled| (blow, unsettled)))
+    {
+        let asked = asked_after(&scene, blow, unsettled)?;
+        if asked != wanted {
+            lost.push(format!("{blow:?}, {unsettled:?}: {asked:?}"));
+        }
+    }
+    assert_eq!(lost, Vec::<String>::new());
     Ok(())
 }
