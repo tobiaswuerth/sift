@@ -5,14 +5,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_core::num::{thin, wide};
 use sift_encode::{Encoder, WorkerFault};
 use sift_index::collection::Collection;
-use sift_index::scan::covered;
 use sift_index::snapshot::Snapshot;
-use sift_index::vectors::{Extent, coded};
 use sift_store::failure::Failure;
-use sift_store::manifest::{Attached, vector_name};
 
 use crate::numberless::{MOST_NUMBERLESS, Numberless};
 use crate::promise::{Lent, Loan, Promised};
@@ -93,7 +89,8 @@ impl fmt::Display for Stopped {
             Self::Broken(reason) => write!(shown, "the encoding stopped on an internal error: {reason}"),
             Self::Numberless => write!(
                 shown,
-                "the model gave no vector for more than {MOST_NUMBERLESS} passages: check the model folder, then sync again"
+                "the model gave no vector for more than {MOST_NUMBERLESS} passages, so none of them is left out: something is \
+                 wrong with the model or with what it runs on; mend that, then sync again"
             ),
             Self::Tried { fault, tries } => write!(
                 shown,
@@ -223,51 +220,21 @@ pub(crate) const fn ending(pass: &Pass) -> Ending<'_> {
     Ending { pass }
 }
 
-pub(crate) fn attach(pass: &Pass) -> Result<Vec<u64>, Failure> {
-    let Some(encoder) = pass.loan.encoder() else { return Ok(Vec::new()) };
-    let turn = pass.collection.turn();
-    let before = turn.snapshot();
-    let mut manifest = before.manifest().clone();
-    let mut done = locked(&pass.done);
-    let width = pass.width(encoder.as_ref());
-    let (mut added, mut complete) = (0_u64, Vec::new());
-    for (part, segment) in before.parts().iter().zip(&mut manifest.segments) {
-        let first = covered(&part.vectors);
-        let Some(waiting) = done.get_mut(&segment.id) else { continue };
-        let ready: Vec<Stored> = (first..segment.rows).map_while(|row| waiting.remove(&row)).collect();
-        if ready.is_empty() {
-            continue;
-        }
-        let rows = thin(ready.len());
-        let id = pass.collection.fresh();
-        let signs: Vec<u8> = ready.iter().flat_map(|stored| stored.signs.iter().copied()).collect();
-        let codes: Vec<u8> = ready.iter().flat_map(|stored| stored.codes.iter().copied()).collect();
-        let file = coded(Extent { first, rows, width }, &signs, &codes);
-        let imprint = pass.collection.files().place(&vector_name(segment.id, id), &file)?;
-        segment.parts.push(Attached { id, first, rows, imprint });
-        added = added.saturating_add(wide(ready.len()));
-        if first.saturating_add(rows) == segment.rows {
-            complete.push(segment.id);
-        }
-    }
-    drop(done);
-    if added > 0 {
-        manifest.encoder = Some(encoder.model().weights);
-        turn.publish(manifest)?;
-        pass.encoded.fetch_add(added, Ordering::SeqCst);
-    }
-    Ok(complete)
-}
-
 pub(crate) fn recalled(pass: &Pass) -> Option<String> {
     pass.loan.encoder().filter(|_| !pass.stopped()).and_then(|_| pass.loan.recalled())
 }
 
 pub(crate) fn held(pass: &Pass) -> Vec<u64> {
-    locked(&pass.done).keys().copied().collect()
+    let mut held: Vec<u64> = locked(&pass.done).keys().copied().collect();
+    held.extend(locked(&pass.numberless).segments());
+    held
 }
 
 pub(crate) fn holding(pass: &Pass, id: u64) -> bool {
+    feeding(pass, id) || locked(&pass.numberless).reached(id).is_some()
+}
+
+pub(crate) fn feeding(pass: &Pass, id: u64) -> bool {
     locked(&pass.done).contains_key(&id)
 }
 

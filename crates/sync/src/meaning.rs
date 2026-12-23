@@ -7,10 +7,11 @@ use sift_sched::chain::StageReport;
 use sift_sched::pool::{Alongside, Pool, alongside};
 use sift_store::failure::Failure;
 
+use crate::attach::{attach, forget_withheld, name_withheld};
 use crate::encode::{encode, specs};
 use crate::feed::feed;
 use crate::merge::joins;
-use crate::pass::{Footing, Pass, Stopped, attach, ending};
+use crate::pass::{Footing, Pass, Stopped, ending};
 use crate::promise::at_hand;
 use crate::work::Enlisted;
 
@@ -55,8 +56,9 @@ pub fn encoded(
     if let Some(reason) = chain.broken() {
         run.fail(Stopped::Broken(reason));
     }
-    published?;
-    attach(&run)?;
+    let ended = published.and_then(|()| attach(&run)).and_then(|_| name_withheld(&run));
+    let forgotten = forget_withheld(&run);
+    ended.and(forgotten)?;
     joins(collection)?;
     Ok(Meaning {
         encoded: run.count(),

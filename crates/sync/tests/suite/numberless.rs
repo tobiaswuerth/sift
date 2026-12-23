@@ -7,17 +7,20 @@ use sift_sync::numberless::MOST_NUMBERLESS;
 use sift_sync::promise::{Promised, at_hand};
 use sift_sync::report::Skipped;
 use sift_sync::{Plan, Report};
-use sift_testkit::encoder::{Fake, Manner};
+use sift_testkit::encoder::{Fake, Manner, times};
 use sift_testkit::kit::Kit;
 
 use crate::renewing::{Line, fake, synced as renewed};
 use crate::support::{plan, put, run, tag, vectors};
+use crate::withheld::leaked;
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const EVERY: Duration = Duration::from_millis(5);
 const KEPT: u32 = 64;
 const REASON: &str = "the model gave no vector for a passage: words still find it, meaning does not";
+const TOO_MANY: &str = "the model gave no vector for more than 100 passages, so none of them is left out: something is \
+                        wrong with the model or with what it runs on; mend that, then sync again";
 const UNWHOLE: &str = "the model answered with vectors that are missing, of another width, not numbers or not of length \
                        one: check the model folder, then sync again";
 
@@ -41,7 +44,7 @@ fn hollow() -> Manner {
     Manner { hollow: Some("void".to_owned()), ..Manner::default() }
 }
 
-fn put_void(kit: &Kit, count: usize) {
+pub(crate) fn put_void(kit: &Kit, count: usize) {
     for number in 0..count {
         kit.tree.put(&format!("void/v{number:03}.txt"), &format!("void {} cargo", tag(number)));
     }
@@ -51,7 +54,7 @@ fn named(paths: &[&str]) -> Vec<Skipped> {
     paths.iter().map(|path| Skipped { path: (*path).to_owned(), reason: REASON.to_owned() }).collect()
 }
 
-fn blank_rows(kit: &Kit) -> Result<usize, Box<dyn std::error::Error>> {
+pub(crate) fn blank_rows(kit: &Kit) -> Result<usize, Box<dyn std::error::Error>> {
     let io = kit.collection.bulk();
     let mut blank = 0_usize;
     for file in kit.collection.snapshot().parts().iter().flat_map(|part| part.vectors.iter()) {
@@ -79,6 +82,40 @@ fn a_passage_whose_vector_is_no_number_is_reported_and_the_rest_of_the_sync_goes
     kit.tree.put("void/v000.txt", "a sound text now");
     let mended = synced(&kit, numberless(), None)?.report;
     assert_eq!((mended.encoded, mended.numberless), (1, 0));
+    Ok(())
+}
+
+fn passing() -> Manner {
+    Manner { passing: Some("void".to_owned()), ..Manner::default() }
+}
+
+#[test]
+fn a_passage_without_a_vector_once_is_run_again_beside_a_control_and_gets_its_vector() -> Tested {
+    let kit = Kit::new()?;
+    put(&kit, 0, 20);
+    put_void(&kit, 2);
+    let Synced { report, fake } = synced(&kit, passing(), None)?;
+    assert_eq!((report.meaning, report.encoded, report.numberless), (None, 22, 0));
+    assert_eq!((report.numberless_files, vectors(&kit), blank_rows(&kit)?), (Vec::new(), 22, 0));
+    for number in 0..20 {
+        assert_eq!(times(&fake, &format!("ferry {} cargo", tag(number)))?, 1);
+    }
+    for number in 0..2 {
+        assert_eq!(times(&fake, &format!("void {} cargo", tag(number)))?, 2);
+    }
+    assert_ne!(times(&fake, CONTROL)?, 0);
+    Ok(())
+}
+
+#[test]
+fn a_passage_without_a_vector_in_the_first_run_after_a_restart_is_run_again_too() -> Tested {
+    let kit = Kit::new()?;
+    put(&kit, 0, 3);
+    put_void(&kit, 1);
+    let ending = fake(Manner { ending_at: Some(0), ..Manner::default() });
+    let report = renewed(&kit, &Line::of(vec![Ok(ending), Ok(fake(passing()))]))?;
+    assert_eq!((report.meaning, report.restarts, report.numberless), (None, 1, 0));
+    assert_eq!((vectors(&kit), blank_rows(&kit)?), (4, 0));
     Ok(())
 }
 
@@ -111,12 +148,14 @@ fn a_hundred_passages_without_a_vector_are_named_and_one_more_stops_the_encoding
     put(&broken, 0, 400);
     put_void(&broken, MOST_NUMBERLESS.saturating_add(1));
     let stopped = synced(&broken, numberless(), None)?.report;
-    assert_eq!(
-        stopped.meaning.as_deref(),
-        Some("the model gave no vector for more than 100 passages: check the model folder, then sync again")
-    );
+    assert_eq!(stopped.meaning.as_deref(), Some(TOO_MANY));
     assert_eq!((stopped.passages, stopped.numberless, stopped.numberless_files.len()), (501, 100, MOST_NUMBERLESS));
-    assert!(vectors(&broken) < 501);
+    assert_eq!((blank_rows(&broken)?, leaked(&broken)?), (0, Vec::new()));
+    let again = synced(&broken, numberless(), None)?.report;
+    assert_eq!((again.meaning.as_deref(), again.numberless, blank_rows(&broken)?), (Some(TOO_MANY), 100, 0));
+    let mended = synced(&broken, Manner::default(), None)?.report;
+    assert_eq!((mended.meaning, mended.numberless), (None, 0));
+    assert_eq!((vectors(&broken), blank_rows(&broken)?), (501, 0));
     Ok(())
 }
 

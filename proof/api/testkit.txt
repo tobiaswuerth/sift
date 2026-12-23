@@ -57,6 +57,7 @@ crate::encoder::Manner.failing_from field Option < u64 >
 crate::encoder::Manner.hollow field Option < String >
 crate::encoder::Manner.mute field bool
 crate::encoder::Manner.numberless field Option < String >
+crate::encoder::Manner.passing field Option < String >
 crate::encoder::Manner.pausing_at field Option < u64 >
 crate::encoder::Manner.pausing_bulk_at field Option < u64 >
 crate::encoder::Manner.refused field Option < String >
