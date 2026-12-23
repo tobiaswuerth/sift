@@ -98,7 +98,7 @@ fn the_worker_of_a_wide_model_reports_and_sends_the_width_it_keeps() -> Tested {
 }
 
 #[test]
-fn the_worker_ranks_rows_and_answers_an_empty_batch_with_none() -> Tested {
+fn the_worker_ranks_rows_answers_an_empty_batch_with_none_and_refuses_to_embed() -> Tested {
     let (folder, package, loaded) = model(TinyModel::Ranker)?;
     let pairs = vec![row(&mut Seeded::new(21), 4)?, row(&mut Seeded::new(22), 6)?];
     let ask = Message::Rank { call: call(2), pairs: pairs.clone() };
@@ -111,10 +111,8 @@ fn the_worker_ranks_rows_and_answers_an_empty_batch_with_none() -> Tested {
     let Some(Message::Scores { id, values }) = ran.messages.get(1) else { return Err("scores".into()) };
     assert_eq!(*id, 2);
     assert!(apart(values, &loaded.score(&pairs)?) < 1e-5);
-    assert_eq!(
-        ran.messages.get(2),
-        Some(&Message::Vectors { id: 3, width: package.formula().width, values: Vec::new() })
-    );
+    let unembedded = "this model ranks and does not embed".to_owned();
+    assert_eq!(ran.messages.get(2), Some(&Message::Refused { id: 3, reason: unembedded }));
     assert_eq!(ran.messages.get(3), Some(&Message::Scores { id: 4, values: Vec::new() }));
     Ok(())
 }

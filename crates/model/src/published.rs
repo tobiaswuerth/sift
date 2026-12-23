@@ -13,6 +13,11 @@ use crate::unfit::Unfit;
 const MOST_MODEL_LAYERS: u64 = 1024;
 const MOST_HIDDEN: u64 = 1 << 16;
 const MOST_HEADS: u64 = 1024;
+const MOST_HEAD_WIDTH: usize = 1024;
+const LEAST_TURNING_BASE: f64 = 1.0;
+const DECODER_BIASES: [&str; 1] = ["attention_bias"];
+const ENCODER_BIASES: [&str; 3] = ["attention_bias", "mlp_bias", "norm_bias"];
+const RANKING_BIASES: [&str; 1] = ["classifier_bias"];
 const POOLING_FILE: &str = "1_Pooling/config.json";
 const WAY_FLAGS: &str = "pooling_mode_";
 const WAY_WORD: &str = "pooling_mode";
@@ -117,7 +122,11 @@ fn needed(config: &Value, key: &str, most: u64) -> Result<usize, Unfit> {
 
 fn turn(config: &Value, pointer: &str) -> Result<f64, Unfit> {
     let named = pointer.trim_start_matches('/').replace('/', ".");
-    config.pointer(pointer).and_then(Value::as_f64).ok_or_else(|| lacking(&named))
+    let base = config.pointer(pointer).and_then(Value::as_f64).ok_or_else(|| lacking(&named))?;
+    if base >= LEAST_TURNING_BASE {
+        return Ok(base);
+    }
+    Err(Unfit::Config(format!("has a `{named}` of {base}, where a number from {LEAST_TURNING_BASE} on can be run")))
 }
 
 fn small(config: &Value, key: &str) -> Result<f32, Unfit> {
@@ -136,6 +145,12 @@ fn require(config: &Value, key: &str, written: &str) -> Result<(), Unfit> {
         }
         Some(_) | None => Ok(()),
     }
+}
+
+fn refuse_biases(config: &Value, keys: &[&str]) -> Result<(), Unfit> {
+    let set = |key: &str| !matches!(config.get(key), None | Some(Value::Null | Value::Bool(false)));
+    let Some(key) = keys.iter().find(|key| set(key)) else { return Ok(()) };
+    Err(Unfit::Config(format!("sets `{key}`, where sift writes a model without such biases alone")))
 }
 
 const TURNED_PLAINLY: &str = "default";
@@ -186,19 +201,45 @@ fn shape(config: &Value) -> Result<Shape, Unfit> {
     }
 }
 
+struct KeyedSize<'a> {
+    key: &'a str,
+    size: usize,
+}
+
+fn require_divisor(whole: &KeyedSize<'_>, by: &KeyedSize<'_>) -> Result<(), Unfit> {
+    if whole.size.is_multiple_of(by.size) {
+        return Ok(());
+    }
+    let (whole, by) = (format!("`{}` of {}", whole.key, whole.size), format!("`{}` of {}", by.key, by.size));
+    Err(Unfit::Config(format!("has a {whole}, which its {by} does not divide")))
+}
+
+fn head_width(found: usize) -> Result<usize, Unfit> {
+    if (2..=MOST_HEAD_WIDTH).contains(&found) && found.is_multiple_of(2) {
+        return Ok(found);
+    }
+    let range = format!("an even number from 2 to {MOST_HEAD_WIDTH}");
+    Err(Unfit::Config(format!("has heads of {found} values each, where {range} can be run")))
+}
+
 fn decoder(config: &Value, sizes: &Sizes) -> Result<Shape, Unfit> {
     if config.get("use_bidirectional_attention").and_then(Value::as_bool) != Some(true) {
         return Err(Unfit::Causal);
     }
     require(config, "hidden_act", DECODER_ACTIVATION)?;
+    refuse_biases(config, &DECODER_BIASES)?;
+    let kv_heads = needed(config, "num_key_value_heads", MOST_HEADS)?;
+    let heads = KeyedSize { key: "num_attention_heads", size: sizes.heads };
+    require_divisor(&heads, &KeyedSize { key: "num_key_value_heads", size: kv_heads })?;
+    let head_dim = count(config, "head_dim").ok_or_else(|| lacking("head_dim"))?;
     let theta = turn(config, "/rope_theta")?;
     Ok(Shape {
         family: Family::Qwen3,
         layers: sizes.layers,
         hidden: sizes.hidden,
         heads: sizes.heads,
-        kv_heads: needed(config, "num_key_value_heads", MOST_HEADS)?,
-        head_dim: needed(config, "head_dim", MOST_HIDDEN)?,
+        kv_heads,
+        head_dim: head_width(far(head_dim))?,
         eps: small(config, "rms_norm_eps")?,
         theta_full: theta,
         theta_near: theta,
@@ -209,13 +250,16 @@ fn decoder(config: &Value, sizes: &Sizes) -> Result<Shape, Unfit> {
 
 fn encoder(config: &Value, sizes: &Sizes) -> Result<Shape, Unfit> {
     require(config, "hidden_activation", ACTIVATION)?;
+    refuse_biases(config, &ENCODER_BIASES)?;
+    let hidden = KeyedSize { key: "hidden_size", size: sizes.hidden };
+    require_divisor(&hidden, &KeyedSize { key: "num_attention_heads", size: sizes.heads })?;
     Ok(Shape {
         family: Family::ModernBert,
         layers: sizes.layers,
         hidden: sizes.hidden,
         heads: sizes.heads,
         kv_heads: sizes.heads,
-        head_dim: sizes.hidden.div_euclid(sizes.heads),
+        head_dim: head_width(sizes.hidden.div_euclid(sizes.heads))?,
         eps: small(config, "norm_eps")?,
         theta_full: turn(config, "/rope_parameters/full_attention/rope_theta")?,
         theta_near: turn(config, "/rope_parameters/sliding_attention/rope_theta")?,
@@ -261,6 +305,7 @@ fn recipe(config: &Value, shape: &Shape, stated: &Value, prompts: &Value) -> Res
     let classified: Vec<&str> = config.get("classifier_pooling").and_then(Value::as_str).into_iter().collect();
     if ranks {
         require(config, "classifier_activation", ACTIVATION)?;
+        refuse_biases(config, &RANKING_BIASES)?;
     }
     pooled_by_mean(&if ranks { classified } else { ways_stated(stated) })?;
     let prompt = |key: &str| prompts.pointer(&format!("/prompts/{key}")).and_then(Value::as_str).unwrap_or_default();

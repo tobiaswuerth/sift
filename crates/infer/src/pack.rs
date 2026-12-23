@@ -11,6 +11,7 @@ use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
+use crate::pack::place::MOST_AT_ONCE;
 use crate::session::{Breakdown, Runtime};
 
 mod precision;
@@ -25,11 +26,14 @@ mod output;
 mod reference;
 mod decoder;
 mod encoder;
+mod unbuilt;
+mod place;
 mod package;
 mod engine;
 
 pub use engine::BuiltEngine;
-pub use precision::halved;
+pub use precision::{halved, narrowed};
+pub use unbuilt::BuilderFault;
 
 const PACK_PATIENCE: Duration = Duration::from_mins(30);
 const ENGINE_PATIENCE: Duration = Duration::from_mins(30);
@@ -52,18 +56,10 @@ pub enum PackFault {
     Graph { graph: String, flaw: Flaw },
     HalfOverflow(String),
     Numberless(String),
-    MissingEngine(PathBuf),
-    BuilderUnstarted { program: String, cause: String },
-    BuilderLate(String),
-    BuilderFailed { program: String, code: Option<i32> },
-    BuilderReport { program: String, missing: String },
-}
-
-impl fmt::Display for PackFault {
-    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.write_earlier(shown)?;
-        self.write_later(shown)
-    }
+    Biased(String),
+    Unlike(Breakdown),
+    Crowded(PathBuf),
+    Unbuilt(BuilderFault),
 }
 
 impl PackFault {
@@ -83,11 +79,10 @@ impl PackFault {
             Self::Graph { graph, flaw } => write!(shown, "the graph `{graph}` is malformed: {flaw}"),
             Self::HalfOverflow(_)
             | Self::Numberless(_)
-            | Self::MissingEngine(_)
-            | Self::BuilderUnstarted { .. }
-            | Self::BuilderLate(_)
-            | Self::BuilderFailed { .. }
-            | Self::BuilderReport { .. } => Ok(()),
+            | Self::Biased(_)
+            | Self::Unlike(_)
+            | Self::Crowded(_)
+            | Self::Unbuilt(_) => Ok(()),
         }
     }
 
@@ -101,22 +96,22 @@ impl PackFault {
                 "the weight `{name}` holds a value that is no finite number: the published files are damaged or \
                  unfinished, so fetch them again or choose another model"
             ),
-            Self::MissingEngine(path) => {
-                write!(shown, "the builder wrote no engine file at {}", path.display())
+            Self::Biased(name) => {
+                write!(
+                    shown,
+                    "the weights hold the bias `{name}`, which sift does not write: use a model without biases"
+                )
             }
-            Self::BuilderUnstarted { program, cause } => {
-                write!(shown, "the builder `{program}` could not run: {cause}")
+            Self::Unlike(breakdown) => write!(
+                shown,
+                "the 16-bit graph does not answer like the 32-bit one, so the model would answer otherwise on a GPU \
+                 ({breakdown}): use another model"
+            ),
+            Self::Crowded(staging) => {
+                let staging = staging.display();
+                write!(shown, "{MOST_AT_ONCE} other runs write under {staging} already: wait until one has ended")
             }
-            Self::BuilderLate(program) => {
-                write!(shown, "the builder `{program}` did not finish within its deadline: it was ended")
-            }
-            Self::BuilderFailed { program, code } => match code {
-                Some(code) => write!(shown, "the builder `{program}` failed with exit code {code}"),
-                None => write!(shown, "the builder `{program}` ended without an exit code"),
-            },
-            Self::BuilderReport { program, missing } => {
-                write!(shown, "the builder `{program}` did not report {missing}")
-            }
+            Self::Unbuilt(unbuilt) => fmt::Display::fmt(unbuilt, shown),
             Self::Unreadable(_)
             | Self::Unfit(_)
             | Self::Session(_)
@@ -126,6 +121,13 @@ impl PackFault {
             | Self::Width { .. }
             | Self::Graph { .. } => Ok(()),
         }
+    }
+}
+
+impl fmt::Display for PackFault {
+    fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_earlier(shown)?;
+        self.write_later(shown)
     }
 }
 
@@ -146,6 +148,12 @@ impl From<Failure> for PackFault {
 impl From<Unfit> for PackFault {
     fn from(unfit: Unfit) -> Self {
         Self::Unfit(unfit)
+    }
+}
+
+impl From<BuilderFault> for PackFault {
+    fn from(unbuilt: BuilderFault) -> Self {
+        Self::Unbuilt(unbuilt)
     }
 }
 

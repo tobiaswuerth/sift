@@ -122,6 +122,33 @@ fn engine_contexts_beyond_the_walk_depth_are_not_used() -> Tested {
 }
 
 #[test]
+fn an_engine_context_at_the_deepest_level_of_the_walk_is_tried() -> Tested {
+    let fixture = embedding()?;
+    context_at(&fixture, "level0/level1/level2")?;
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert!(said.starts_with("every engine context under "), "{said}");
+    assert!(said.contains("level2"), "{said}");
+    Ok(())
+}
+
+#[test]
+fn engine_contexts_of_one_time_are_tried_in_the_order_of_their_names() -> Tested {
+    let fixture = embedding()?;
+    let time = fs::metadata(fixture.folder.join("package.json"))?.modified()?;
+    let names = ["d-context", "a-context", "c-context", "b-context"];
+    for name in names {
+        fs::File::options().write(true).open(context_at(&fixture, name)?)?.set_modified(time)?;
+    }
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    let mut places = Vec::new();
+    for name in ["a-context", "b-context", "c-context", "d-context"] {
+        places.push(said.find(name).ok_or("a context that is not named")?);
+    }
+    assert!(places.is_sorted(), "{said}");
+    Ok(())
+}
+
+#[test]
 fn the_worker_runs_on_the_route_it_is_given_and_on_no_other() -> Tested {
     let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
     let path = model_folder(&folder, &package);

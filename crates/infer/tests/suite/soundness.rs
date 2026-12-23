@@ -114,3 +114,28 @@ fn a_ranking_package_whose_reference_scores_differ_is_refused_with_the_gap_found
     );
     Ok(())
 }
+
+#[test]
+fn a_score_may_differ_from_the_reference_by_a_tenth_and_by_no_more() -> Tested {
+    let off = |by: f32| -> Result<Fixture, Box<dyn std::error::Error>> {
+        let samples = vec![Sample { row: vec![0], output: vec![by] }];
+        placed(&graph::scored()?, &recipe("ranking", 1, "scores", 0.99), &reference(1, samples)?)
+    };
+    for by in [0.1_f32, -0.1] {
+        let opened = runtime()?.session(&off(by)?.package, ModelRoute::Cpu).map(|session| session.route());
+        assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), Ok(ModelRoute::Cpu), "{by}");
+        let beyond = f32::from_bits(by.to_bits().saturating_add(1));
+        let said = refusal(runtime()?.session(&off(beyond)?.package, ModelRoute::Cpu))?;
+        assert_eq!(said, "the reference check found a score 0.1000 off, more than the allowed 0.1000");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_vector_exactly_as_near_to_the_reference_as_the_recipe_asks_is_accepted() -> Tested {
+    let reference = embedding_reference(&[vec![2]])?;
+    let fixture = placed(&graph::pooled()?, &recipe("embedding", graph::WIDTH, "vectors", 1.0), &reference)?;
+    let opened = runtime()?.session(&fixture.package, ModelRoute::Cpu).map(|session| session.route());
+    assert_eq!(opened.map_err(|breakdown| breakdown.to_string()), Ok(ModelRoute::Cpu));
+    Ok(())
+}

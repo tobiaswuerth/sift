@@ -174,8 +174,10 @@ the change, the tests to write first and when it is done, and names the issues i
   download, a copy of data) and waits for the owner's answer in that issue; nothing in it is assumed. A new
   dependency is proposed there with its licence, its last release and who maintains it, unless the issue says
   the owner has decided.
-- **What is found on the way** (a defect, a gap, a number that misses its bar) becomes an issue of its own in
-  the milestone where it belongs. `docs/status.md` keeps progress and proof, this file the decisions; the issues keep
+- **What is found on the way** (a defect, a gap, a number that misses its bar) is mended in the pull request at
+  hand or becomes a comment on the open issue it belongs to; it becomes an issue of its own only where no open issue
+  holds it and it is not mended at once. An issue whose rest lands with another is closed into that one with a
+  comment that carries its bar. `docs/status.md` keeps progress and proof, this file the decisions; the issues keep
   what is owed.
 - **The machine:** at most four heavy jobs at once (a benchmark, a full gate, a mutation run); look at the load
   before a measurement. Nothing of the owner's machine or data goes into an issue, a pull request or a commit:
@@ -343,4 +345,41 @@ By the owner unless marked otherwise.
   and the TensorRT route's libraries are ten files, on the worker's search path (#561).
 - 2026-12-23, evening: zune-jpeg stays at 0.5.15, the release that was audited, until the first build for ARM: the
   fault in its ARM kernel is out of reach on the platforms that are built (#567).
+- 2026-12-23, night: reading by a model is cut into the issues that need no model (#573, #585 to #588) and those
+  that wait for its choice (#222, #224, #282, #283). A page's hidden text of an earlier recognition is ignored and the
+  page is read anew; the hidden text serves where no model is set or the reading fails. On a page that holds text and
+  pictures the file's text is kept and the picture regions are read, the whole page only where it is mostly a
+  picture. A new reading model reads no page again. The bar is ten pages a second on the reference GPU. The reader is
+  a fast pipeline of small networks for every page with a small vision-language model for charts, figures and hard
+  pages, or one model if a single one reaches the bar; its weights carry a permissive licence, unless a restricted
+  one is the only good option. Pictures inside Word, PowerPoint and OpenDocument files are read like a mail's (#282).
+- 2026-12-23, night: the link between an engine and a model worker on another machine runs under TLS, and no plain
+  option stays (#280). The device setting names the route that runs, and setup writes it from what the machine has:
+  there is no automatic value. A route that does not load steps down to the next slower one, and the engine says so
+  with its reason; sift fits whatever GPU it finds by measuring from small shapes to large (#566).
+- 2026-12-23, night: the libraries of a GPU are fetched from their publishers, pinned: sift ships none and hosts no
+  copy. TensorRT becomes the one GPU route and the default with the first release of ONNX Runtime that holds the
+  correction; the RTX route serves until then and is dropped after; no nightly build is pinned (#277). The model
+  worker is not sandboxed for now; when pins change, the reviewer looks at the fetched libraries for network
+  libraries and watches one run for outside connections.
+- 2026-12-23, night: the setup command is the primary setup and nothing else (#562): a header and two lines of
+  intro; where sift keeps its data; the GPU or the processor, each with what it needs, and that choice is the yes;
+  the downloads side by side with their progress; on a GPU the model prepared in view; done, with what is set and
+  the next commands. A user gets the models sift provides: setup asks for none. No licence is listed or accepted in
+  setup; the documentation holds one table of everything setup fetches, with publisher, version, licence and page.
+  Setup adds no folder and starts no sync.
+- 2026-12-23, night, by the reviewer: the ten patiences a file that holds others gets are the length of a turn, not
+  a verdict: after them it gives the convert worker back and goes on behind its place in the same sync, and it ends
+  early only for a reason of its own (#577).
+- 2026-12-23, night: the reference knowledge base is built last; until then scaling is measured at four sizes and
+  extrapolated (#584). The mail library's checked reading is on, as the one compiler flag of the workspace (#442).
+  The guard refuses a sub-agent's writes outside the repository and its scratch folder (#583). The step of the bar
+  that refuses a commit while proof is owed comes after the pass of proof and attack (#180, #195). The list of issues
+  is kept short: closing comes before finding, as the section on working from the issues says.
+- 2026-12-23, night: before its mutation run a crate is read whole by single readers on the small models, again
+  and again until a read brings no major finding; then by a panel of readers, each from another side, three for a
+  small crate and up to eight for the largest; only when the panel too finds nothing major do the mutants start.
+  Readers also follow flows across crates. Every finding is listed and the reviewer judges; what the reads find is
+  one issue with a list a crate (#599). Measurements stay as small as decides the question: the ten million are
+  not embedded anew for a change of code.
 - Not checked at the moment: macOS; will be added later to GitHub CI.
