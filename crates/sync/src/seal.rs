@@ -22,7 +22,7 @@ pub(crate) fn gather(run: &Run, ready: Vec<Ready>, emit: &mut Emit<Work>) {
         match &item.draft {
             Some(draft) => {
                 pending.rows = pending.rows.saturating_add(draft.cuts.len());
-                pending.bytes = pending.bytes.saturating_add(draft.held());
+                pending.bytes = pending.bytes.saturating_add(item.held());
                 pending.ready.push(item);
             }
             None => run.note(item.entry),
@@ -40,8 +40,7 @@ fn sealing(run: &Run, pending: &Pending) -> bool {
     let tiers = u32::from(crowd >= SWELL_FROM).saturating_add(u32::from(crowd >= SWELL_MORE_FROM));
     let larger = 1_usize.checked_shl(TIER_BITS.saturating_mul(tiers)).unwrap_or(usize::MAX);
     let wanted = run.plan.segment_rows.saturating_mul(larger);
-    let heavy = pending.bytes >= run.plan.segment_bytes;
-    pending.rows >= run.plan.segment_rows && (pending.rows >= wanted || heavy)
+    pending.rows >= wanted || pending.bytes >= run.plan.segment_bytes
 }
 
 pub(crate) fn index(run: &Run, batch: Vec<Ready>) {

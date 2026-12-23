@@ -10,6 +10,7 @@ mod crash;
 mod empty_segments;
 mod failure_count;
 mod folding;
+mod gaps;
 mod formats;
 mod healing;
 mod holding;

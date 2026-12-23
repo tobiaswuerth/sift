@@ -81,7 +81,9 @@ read as far as its number, source and next file id, and opening the collection r
 says to delete the store and sync anew; nothing is published over it.
 
 A damaged file costs only what it held. A segment whose text, word or dead-row file is damaged, gone or not the
-one the manifest names is left out, a vector file alone is left out without its segment, and a damaged catalog
+one the manifest names is left out. A vector file is left out without its segment, and with it the later vector
+files of that segment: what stays covers the segment's rows from the first on without a gap, so the next encoding
+gives every row after it a vector again, and until then an answer says how much meaning covers. A damaged catalog
 layer leaves the segments under an empty catalog. That happens when a store is opened, and afterwards whenever a
 search, a read or a sync meets such a file: the collection then reads the whole file once more, past every cache,
 and leaves it out only if that proves it unusable, so a read that failed once costs nothing. The search, the read

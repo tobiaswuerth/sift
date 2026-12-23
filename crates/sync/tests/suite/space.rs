@@ -97,7 +97,7 @@ fn a_sync_that_cannot_merge_publishes_over_64_segments_and_says_what_waits() -> 
     space(&kit, 0);
     put(&kit, 0, 400);
     let report = run(&kit, Plan { segment_bytes: 1, ..plan(3, Duration::from_secs(60)) })?;
-    assert_eq!((report.added, report.passages, segments(&kit)), (400, 400, 134));
+    assert_eq!((report.added, report.passages, segments(&kit)), (400, 400, 400));
     assert_eq!(report.waiting.map(|waiting| waiting.free), Some(0));
     assert_eq!(kit.collection.snapshot().manifest().documents, 400);
     Ok(())

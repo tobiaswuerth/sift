@@ -198,12 +198,15 @@ fn owns(segment: &Segment, named: &dyn Fn(String) -> bool) -> bool {
 }
 
 fn strip(segment: &mut Segment, part: &mut Part, named: &dyn Fn(String) -> bool) -> bool {
-    let Some(place) = segment.parts.iter().position(|attached| named(vector_name(segment.id, attached.id))) else {
-        return false;
-    };
-    let id = segment.parts.remove(place).id;
-    part.vectors.retain(|vectors| vectors.id() != id);
-    true
+    let shorter = shorten(segment, named);
+    part.vectors.retain(|vectors| segment.parts.iter().any(|run| run.id == vectors.id()));
+    shorter
+}
+
+fn shorten(segment: &mut Segment, lost: &dyn Fn(String) -> bool) -> bool {
+    let first = segment.parts.iter().find(|run| lost(vector_name(segment.id, run.id))).map(|run| run.first);
+    segment.parts.retain(|run| first.is_none_or(|first| run.first < first));
+    first.is_some()
 }
 
 fn lost(failure: Failure) -> Result<Failure, Failure> {
@@ -221,11 +224,9 @@ fn salvaged(
             Ok(part) => return Ok(Some(Salvaged { segment, part })),
             Err(failure) => lost(failure)?,
         };
-        let attached = segment.parts.len();
-        let unusable = failure.unusable().map(Path::to_owned);
-        segment.parts.retain(|vectors| Some(folder.join(vector_name(segment.id, vectors.id))) != unusable);
+        let shorter = shorten(&mut segment, &|name| failure.unusable() == Some(&folder.join(name)));
         damaged.push(failure);
-        if segment.parts.len() == attached {
+        if !shorter {
             return Ok(None);
         }
     }

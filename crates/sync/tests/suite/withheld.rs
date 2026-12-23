@@ -119,7 +119,10 @@ fn midway(kit: &Kit, lending: &Arc<Lending>, ending: impl Fn()) -> Result<Midway
         let blank = blank_rows(kit)?;
         let (mut found, mut covered) = (0, 0);
         while covered < vectors(kit) {
-            covered = vectors(kit);
+            let now = vectors(kit);
+            let between = usize::try_from(covered)?..=usize::try_from(now)?;
+            assert!(between.contains(&found), "a search found {found} rows while {between:?} had vectors");
+            covered = now;
             found = meant(kit, "freight", SIZE, Some(&lending.encoder))?.hits.len();
         }
         ending();

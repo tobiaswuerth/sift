@@ -6,6 +6,7 @@ mod columns;
 mod copies_bound;
 mod damaged_fields;
 mod field_filters;
+mod gaps;
 mod language;
 mod marks;
 mod meaning;
