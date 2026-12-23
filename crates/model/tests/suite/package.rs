@@ -226,6 +226,7 @@ fn a_tokenizer_that_cannot_be_used_is_refused() -> Tested {
 #[test]
 fn a_tokenizer_that_knows_a_token_beyond_the_models_table_is_refused() -> Tested {
     let highest = Tokens::load(sift_testkit::tiny::tokenizer().as_bytes(), 512)?.highest().ok_or("a vocabulary")?;
+    assert_eq!(usize::try_from(highest)?, sift_testkit::seeded::VOCABULARY.len().saturating_add(2));
     let short = formula().replace("\"vocabulary\":4096", &format!("\"vocabulary\":{highest}"));
     let unfit = refused_by(&parts(&short)?)?;
     let lacking = format!("knows the token {highest}, which the model's table of {highest} rows lacks");
@@ -241,6 +242,8 @@ fn a_damaged_reference_is_refused_by_its_file() -> Tested {
     assert!(matches!(damaged, Unfit::Part { .. }), "{damaged}");
     let large = refusal(&formula(), REFERENCE, &vec![0_u8; (16 << 20) + 1])?;
     assert!(matches!(&large, Unfit::Part { what, .. } if what.contains("16 MiB")), "{large}");
+    let full = refusal(&formula(), REFERENCE, &vec![0_u8; 16 << 20])?;
+    assert!(matches!(&full, Unfit::Part { what, .. } if !what.contains("16 MiB")), "{full}");
     Ok(())
 }
 
