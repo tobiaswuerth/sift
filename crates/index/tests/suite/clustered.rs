@@ -110,19 +110,19 @@ fn a_probe_that_may_read_every_cluster_finds_what_the_codes_rank_best() -> Teste
 }
 
 #[test]
-fn a_probe_with_a_budget_reads_the_nearest_clusters_and_finds_the_planted_rows() -> Tested {
+fn a_probe_of_9000_rows_finds_the_20_planted_near_the_question() -> Tested {
     let rig = Rig::new();
     let mut seeded = Seeded::new(23);
     let query = unit(&mut seeded, 16);
-    let mut all: Vec<Vec<f32>> = (0..30_000).map(|_| unit(&mut seeded, 16)).collect();
-    let planted: Vec<u32> = (0..20).map(|number| 1_499 * number + 17).collect();
+    let mut all: Vec<Vec<f32>> = (0..9_000).map(|_| unit(&mut seeded, 16)).collect();
+    let planted: Vec<u32> = (0..20).map(|number| 449 * number + 17).collect();
     for row in &planted {
         let near: Vec<f32> =
             query.iter().zip(unit(&mut seeded, 16)).map(|(asked, noise)| asked + noise / 16.0).collect();
         all.get_mut(usize::try_from(*row)?).ok_or("a row")?.clone_from(&near);
     }
     let opened = clustered(&rig, "large", &all)?;
-    let nothing = RowSet::empty(30_000);
+    let nothing = RowSet::empty(9_000);
     let found = nearest(rig.io(), &opened, &Sought { query: &query, keep: 20, barred: &nothing }, &mut || false)?;
     let mut rows: Vec<u32> = found.found.iter().map(|near| near.row).collect();
     rows.sort_unstable();

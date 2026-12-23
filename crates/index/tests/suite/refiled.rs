@@ -211,26 +211,39 @@ fn a_file_over_part_of_a_segment_is_joined_plain_however_many_rows_it_holds() ->
     Ok(())
 }
 
-#[test]
-fn rows_of_zeros_are_carried_unchanged_by_merges_and_joins_of_plain_and_clustered_files() -> Tested {
+fn blanked(seeded: &mut Seeded, rows: usize) -> Vec<u8> {
+    let mut codes = seeded.bytes(rows.saturating_mul(8));
+    codes.chunks_mut(8).skip(2).step_by(5).for_each(|code| code.fill(0));
+    codes
+}
+
+fn assert_zeros_carried(sizes: [u32; 2], arrangement: Arrangement, merged: &Sizing) -> Tested {
     let mut seeded = Seeded::new(47);
-    let mut blanked = |rows: usize| {
-        let mut codes = seeded.bytes(rows * 8);
-        codes.chunks_mut(8).skip(2).step_by(5).for_each(|code| code.fill(0));
-        codes
-    };
-    for (sizes, clustered) in [([5_000, 4_000], true), ([3_000, 1_000], false)] {
-        for arrangement in [Arrangement::Plain, Arrangement::Clustered] {
-            let codes: Vec<Vec<u8>> = sizes.iter().map(|rows| blanked(at(*rows))).collect();
-            let stock = stocked_with(Stocking { sizes: &sizes, cuts: &[], width: 8, arrangement }, codes)?;
-            let rows = sizes.iter().sum();
-            let merging = folded(&stock, &stock.parts.iter().collect::<Vec<&Part>>())?;
-            assert_eq!(sizing(&merging.opened), Sizing { rows, clustered });
-            assert_eq!(merging.opened.codes(stock.rig.io(), 0..rows)?, stock.codes.concat());
-            assert_eq!(merging.opened.bits(stock.rig.io(), 0..rows)?, positive(&stock.codes.concat()));
-        }
-    }
-    let codes = vec![blanked(8_192)];
+    let codes: Vec<Vec<u8>> = sizes.iter().map(|rows| blanked(&mut seeded, at(*rows))).collect();
+    let stock = stocked_with(Stocking { sizes: &sizes, cuts: &[], width: 8, arrangement }, codes)?;
+    let merging = folded(&stock, &stock.parts.iter().collect::<Vec<&Part>>())?;
+    let rows = merged.rows;
+    assert_eq!(sizing(&merging.opened), *merged);
+    assert_eq!(merging.opened.codes(stock.rig.io(), 0..rows)?, stock.codes.concat());
+    assert_eq!(merging.opened.bits(stock.rig.io(), 0..rows)?, positive(&stock.codes.concat()));
+    Ok(())
+}
+
+#[test]
+fn rows_of_zeros_are_carried_unchanged_by_a_merge_of_plain_files() -> Tested {
+    assert_zeros_carried([3_000, 1_000], Arrangement::Plain, &Sizing { rows: 4_000, clustered: false })?;
+    assert_zeros_carried([5_000, 3_300], Arrangement::Plain, &Sizing { rows: 8_300, clustered: true })
+}
+
+#[test]
+fn rows_of_zeros_are_carried_unchanged_by_a_merge_of_clustered_files() -> Tested {
+    assert_zeros_carried([3_000, 1_000], Arrangement::Clustered, &Sizing { rows: 4_000, clustered: false })?;
+    assert_zeros_carried([5_000, 3_300], Arrangement::Clustered, &Sizing { rows: 8_300, clustered: true })
+}
+
+#[test]
+fn rows_of_zeros_are_carried_unchanged_by_a_join_of_two_halves() -> Tested {
+    let codes = vec![blanked(&mut Seeded::new(48), 8_192)];
     let halves = Stocking { sizes: &[8_192], cuts: &[3_000], width: 8, arrangement: Arrangement::Plain };
     let stock = stocked_with(halves, codes)?;
     let opened = joined(&stock, &Selection { skip: 0, take: 2 }, Extent { first: 0, rows: 8_192, width: 8 })?;

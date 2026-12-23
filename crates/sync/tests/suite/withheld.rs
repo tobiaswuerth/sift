@@ -26,7 +26,7 @@ const EVERY: Duration = Duration::from_millis(1);
 const HELD: &str = "held.txt";
 const GONE: &str = "the test took its model back";
 const SIZE: usize = 100_000;
-const HALVES: usize = 2;
+const QUARTERS: usize = 4;
 
 pub(crate) struct Lending {
     encoder: Arc<dyn Encoder>,
@@ -170,7 +170,7 @@ fn assert_whole_after(first: u64, break_at: fn(&Faults, u64)) -> Tested {
     synced(&whole)?;
     let changes = whole.files.faults.changes();
     assert!(changes > 8, "{changes}");
-    for broken in (first..changes).step_by(HALVES) {
+    for broken in (first..changes).step_by(QUARTERS) {
         let breaking = kit.again(&Arc::new(kit.files.faults.restarted()))?;
         break_at(&breaking.files.faults, broken);
         drop(synced(&breaking));
@@ -186,23 +186,43 @@ fn assert_whole_after(first: u64, break_at: fn(&Faults, u64)) -> Tested {
 }
 
 #[test]
-fn a_sync_killed_at_every_second_write_leaves_all_passages_without_a_vector_out_or_none() -> Tested {
+fn a_sync_killed_at_every_fourth_write_from_the_first_leaves_all_passages_without_a_vector_out_or_none() -> Tested {
     assert_whole_after(0, Faults::crash_at)
 }
 
 #[test]
-fn a_sync_killed_at_every_second_write_from_the_second_leaves_all_of_them_out_or_none() -> Tested {
+fn a_sync_killed_at_every_fourth_write_from_the_second_leaves_all_passages_without_a_vector_out_or_none() -> Tested {
     assert_whole_after(1, Faults::crash_at)
 }
 
 #[test]
-fn a_store_opened_after_every_second_write_was_refused_lacks_no_file_and_no_passage() -> Tested {
+fn a_sync_killed_at_every_fourth_write_from_the_third_leaves_all_passages_without_a_vector_out_or_none() -> Tested {
+    assert_whole_after(2, Faults::crash_at)
+}
+
+#[test]
+fn a_sync_killed_at_every_fourth_write_from_the_fourth_leaves_all_passages_without_a_vector_out_or_none() -> Tested {
+    assert_whole_after(3, Faults::crash_at)
+}
+
+#[test]
+fn a_store_opened_after_every_fourth_write_from_the_first_was_refused_lacks_no_file_and_no_passage() -> Tested {
     assert_whole_after(0, Faults::refuse_at)
 }
 
 #[test]
-fn a_store_opened_after_every_second_write_from_the_second_was_refused_lacks_none_either() -> Tested {
+fn a_store_opened_after_every_fourth_write_from_the_second_was_refused_lacks_no_file_and_no_passage() -> Tested {
     assert_whole_after(1, Faults::refuse_at)
+}
+
+#[test]
+fn a_store_opened_after_every_fourth_write_from_the_third_was_refused_lacks_no_file_and_no_passage() -> Tested {
+    assert_whole_after(2, Faults::refuse_at)
+}
+
+#[test]
+fn a_store_opened_after_every_fourth_write_from_the_fourth_was_refused_lacks_no_file_and_no_passage() -> Tested {
+    assert_whole_after(3, Faults::refuse_at)
 }
 
 #[test]

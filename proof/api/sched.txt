@@ -59,6 +59,7 @@ crate::signal::MOST_SPARE const usize
 crate::signal::Naps struct
 crate::signal::Naps.idle field Duration
 crate::signal::Naps.patience field Duration
+crate::signal::Naps::spans fn spans (self) -> impl Iterator < Item = Duration >
 crate::spare mod
 crate::spare use crate :: signal :: MOST_SPARE
 crate::spare::Spare struct

@@ -193,20 +193,24 @@ fn dated(random: &mut Seeded) -> String {
     if random.below(2) == 0 { day } else { format!("{day}t{}", numbers_under(random, 3, ":")) }
 }
 
+fn alternating<T: Clone>(pairs: &[[T; 2]]) -> Vec<T> {
+    pairs.iter().flat_map(|pair| (0..HALF_A_BLOCK).flat_map(|_| pair.clone())).collect()
+}
+
 #[test]
 fn a_filter_on_dates_finds_in_blocks_what_it_finds_value_by_value() -> Tested {
     let mut random = Seeded::new(336);
     let pairs: Vec<[String; 2]> = (0..DATE_BLOCKS).map(|_| [dated(&mut random), dated(&mut random)]).collect();
-    let values: Vec<String> =
-        pairs.iter().flat_map(|[one, next]| (0..HALF_A_BLOCK).flat_map(|_| [one.clone(), next.clone()])).collect();
     let rig = Rig::new();
-    let (rows, _, _) = built_file(&rig, valued(&values))?;
+    let (rows, _, _) = built_file(&rig, valued(&alternating(&pairs)))?;
     for _ in 0..DATE_BLOCKS {
         let wanted = written(&dated(&mut random));
         for op in [Op::Is, Op::Below, Op::AtMost, Op::Above, Op::AtLeast] {
             let found = rows.columns().matching(rig.io(), "a", op, &wanted)?;
+            let passing: Vec<[bool; 2]> =
+                pairs.iter().map(|pair| pair.each_ref().map(|value| passes(op, value, &wanted))).collect();
             let held: Vec<u32> =
-                (0_u32..).zip(&values).filter(|(_, value)| passes(op, value, &wanted)).map(|(row, _)| row).collect();
+                (0_u32..).zip(alternating(&passing)).filter(|(_, passes)| *passes).map(|(row, _)| row).collect();
             assert_eq!(found, Some(holding(rows.count(), &held)), "{op:?} {wanted:?}");
         }
     }

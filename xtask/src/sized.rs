@@ -74,9 +74,15 @@ pub const SIZED: &[Allowed] = &[
         reason: "the first word of every block of the lex file, packed as the file holds them and read whole within that file's length: input size",
     },
     Allowed {
+        place: "crates/sched/src/pool.rs Stuck",
+        kind: "names",
+        hash: "a9858c0ad340b654bd2a4257884eed55",
+        reason: "one name per thread of the pool, fixed by the engine's threads option at start: input size",
+    },
+    Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "alive",
-        hash: "586cd840ca7bd25198cacf0a8251ee47",
+        hash: "bbb4ebedf28bd0a5cc6d941d25bb75a1",
         reason: "one entry per thread of the pool, fixed by the engine's threads option at start: input size",
     },
     Allowed {

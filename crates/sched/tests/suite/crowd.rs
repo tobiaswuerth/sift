@@ -7,6 +7,7 @@ use std::time::Duration;
 use sift_core::held::locked;
 use sift_core::help::Stint;
 use sift_core::time::Deadline;
+use sift_sched::chain::{By, Spec};
 use sift_sched::pool::{Job, Pool};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::seeded::Seeded;
@@ -103,5 +104,17 @@ fn callers_of_shared_work_all_return_when_the_pool_closes_meanwhile_and_say_what
         });
         assert_eq!(closed.map_err(|stuck| stuck.to_string()), Ok(()));
     }
+    Ok(())
+}
+
+#[test]
+fn a_chain_with_work_is_served_while_the_chain_before_it_has_none() -> Tested {
+    let pool = Pool::start(1, Arc::new(Still::default()))?;
+    let plan = || vec![Spec { name: "count", room: 1, by: By::Pool(Box::new(|_: u64, _| {})) }];
+    let (idle, busy) = (pool.chain(plan()), pool.chain(plan()));
+    busy.feed(0, 1, 1);
+    assert!(busy.wait_dry(Duration::from_secs(8)), "the second chain was not served");
+    assert_eq!([idle, busy].map(|chain| chain.report().iter().map(|stage| stage.tally.units).sum::<u64>()), [0, 1]);
+    pool.close()?;
     Ok(())
 }

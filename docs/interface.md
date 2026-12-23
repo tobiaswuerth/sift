@@ -40,17 +40,19 @@ One string, as agents already write searches [2602.05975]:
   whole.
 - `"quoted words"` must occur in that order, `-word` must not occur, `prefix*` finds words that start so; a prefix
   holds two letters or digits at least, and a `*` anywhere else is refused.
-- `where` is an expression over a document's fields and marks: `year >= 2024 and (tags = ml or tags = nlp) and not
-  draft`. A field's name stands in quotes where it holds a space, a parenthesis, a quote mark or an operator, as in
-  `"date created" > 2024`. A comparison stays within one kind. A number written in digits compares exactly, at any
-  length, and with an exponent as floating point, and meets only values that are numbers. A date compares part by part
-  as numbers, and a shorter one stands for all that begin so: `day = 2024-05` meets every day of that month. A date is
-  `2024-05` or `2024-05-20`, a time follows it after a `T`, or a whole day after a space, and may end in a zone:
-  `2024-05-20T08:00`, `2024-05-20 08:00:00.5 +02:00`; any other form (`20.05.2024`, `May 2024`) is text. A time
-  compares as it is written, its fraction of a second and its zone left aside: `day = 2024-05-20` meets
-  `2024-05-20T00:30+02:00`, the day the document names, though that moment is still the 19th in UTC. Other words compare as text with text, and under `=` a
-  `*` stands for any letters. A value in quotes, single or double, is taken as written, `*` included, and compares as
-  text with every value; inside, the quote mark is written twice.
+- `where` is an expression over a document's fields and marks:
+  `year >= 2024 and (tags = ml or tags = nlp) and not draft`. A field's name stands in quotes where it holds a space,
+  a parenthesis, a quote mark, `<`, `>` or `!`, as in `"date created" > 2024`; a field whose name holds `=` is not
+  kept, and the report of the sync names it. A comparison stays within one kind. A number written in digits compares
+  exactly, at any length, and with an exponent as floating point, and meets only values that are numbers. A date
+  compares part by part as numbers, and a shorter one stands for all that begin so: `day = 2024-05` meets every day
+  of that month. A date is `2024-05` or `2024-05-20`, a time follows it after a `T`, or a whole day after a space,
+  and may end in a zone: `2024-05-20T08:00`, `2024-05-20 08:00:00.5 +02:00`; any other form (`20.05.2024`,
+  `May 2024`) is text. A time compares as it is written, its fraction of a second and its zone left aside:
+  `day = 2024-05-20` meets `2024-05-20T00:30+02:00`, the day the document names, though that moment is still the 19th
+  in UTC. Other words compare as text with text, and under `=` a `*` stands for any letters. A value in quotes,
+  single or double, is taken as written, `*` included, and compares as text with every value; inside, the quote mark
+  is written twice.
   `marked` keeps spans whose text a model read or described, and `not marked` excludes them.
 - Several phrasings may restate one need or ask different things; they are encoded as one batch and answered
   together.

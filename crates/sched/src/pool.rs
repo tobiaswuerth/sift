@@ -1,7 +1,6 @@
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -9,8 +8,8 @@ use sift_core::held::{locked, waited};
 use sift_core::help::Helpers;
 use sift_core::time::{Clock, Deadline};
 
-use crate::chain::{Chain, Spec};
-use crate::signal::{Alive, Bulk, Enrolled, Lull, Signal, said};
+use crate::chain::{Chain, Spec, gripped};
+use crate::signal::{Alive, Bulk, Enrolled, Signal, said};
 pub use crate::signal::{Job, Naps};
 use crate::spare::Spare;
 
@@ -76,7 +75,7 @@ impl Gate {
 pub struct Pool {
     signal: Arc<Signal>,
     clock: Arc<dyn Clock>,
-    closed: AtomicBool,
+    closed: OnceLock<Result<(), Stuck>>,
 }
 
 #[must_use]
@@ -94,7 +93,7 @@ impl Pool {
     }
 
     pub fn paced(threads: usize, clock: Arc<dyn Clock>, naps: Naps, spawn: Spawn<'_>) -> std::io::Result<Self> {
-        let pool = Self { signal: Arc::new(Signal::new(naps)), clock, closed: AtomicBool::new(false) };
+        let pool = Self { signal: Arc::new(Signal::new(naps)), clock, closed: OnceLock::new() };
         for number in 0..threads {
             let name = format!("sift-pool-{number}");
             let alive = Alive::enter(&pool.signal, name.clone());
@@ -105,13 +104,13 @@ impl Pool {
     }
 
     pub fn close(&self) -> Result<(), Stuck> {
-        if self.closed.swap(true, Ordering::SeqCst) {
-            return Ok(());
-        }
-        self.signal.stop();
-        let names = self.signal.left(self.clock.as_ref());
-        self.tidy();
-        if names.is_empty() { Ok(()) } else { Err(Stuck { names }) }
+        let ended = self.closed.get_or_init(|| {
+            self.signal.stop();
+            let names = self.signal.left();
+            self.tidy();
+            if names.is_empty() { Ok(()) } else { Err(Stuck { names }) }
+        });
+        ended.clone()
     }
 
     fn tidy(&self) {
@@ -130,9 +129,11 @@ impl Pool {
 
     #[must_use]
     pub fn chain<T: Send + 'static>(&self, specs: Vec<Spec<T>>) -> Arc<Chain<T>> {
-        let chain = Arc::new(Chain::new(specs, Arc::clone(&self.signal), Arc::clone(&self.clock)));
+        let grip = Arc::new(());
+        let (signal, clock) = (Arc::clone(&self.signal), Arc::clone(&self.clock));
+        let chain = Arc::new(Chain::new(specs, signal, clock, Arc::downgrade(&grip)));
         let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(&chain);
-        locked(&self.signal.state).bulk.push(Arc::new(Enrolled { chain: bulk }));
+        locked(&self.signal.state).bulk.push(Enrolled { chain: bulk, grip });
         chain
     }
 
@@ -143,18 +144,11 @@ impl Pool {
     }
 
     pub fn release<T: Send + 'static>(&self, chain: &Arc<Chain<T>>) -> Result<(), Unended> {
-        let bulk: Arc<dyn Bulk> = Arc::<Chain<T>>::clone(chain);
-        let naps = self.signal.naps();
-        let mut state = locked(&self.signal.state);
-        let Some(enrolled) = state.dismissed(&bulk) else { return Ok(()) };
-        let mut lull = Lull::of(naps, self.clock.as_ref());
-        while Arc::strong_count(&enrolled) > 1 {
-            if lull.spent() {
-                return Err(Unended { after: naps.patience });
-            }
-            state = lull.nap(&self.signal.wake, state);
-        }
-        Ok(())
+        self.dismiss(chain);
+        let state = self.signal.outwaited(&self.signal.wake, |_state| gripped(chain));
+        let stepping = gripped(chain);
+        drop(state);
+        if stepping { Err(Unended { after: self.signal.naps().patience }) } else { Ok(()) }
     }
 
     #[must_use]
@@ -197,9 +191,6 @@ impl Pool {
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        if self.closed.load(Ordering::SeqCst) {
-            return;
-        }
         self.signal.stop();
         self.tidy();
     }
@@ -285,6 +276,11 @@ fn work(alive: &Alive, clock: &dyn Clock) {
 }
 
 fn stepped(signal: &Signal) -> bool {
-    let enrolled = (0..).map_while(|place| locked(&signal.state).bulk.get(place).cloned());
-    enrolled.into_iter().any(|enrolled| enrolled.chain.step())
+    let mut enrolled = (0..).map_while(|place| locked(&signal.state).bulk.get(place).cloned());
+    enrolled.any(|Enrolled { chain, grip }| {
+        let worked = chain.step();
+        drop(chain);
+        drop(grip);
+        worked
+    })
 }

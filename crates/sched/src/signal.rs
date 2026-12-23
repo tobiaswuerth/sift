@@ -4,7 +4,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sift_core::held::{awaited, locked, waited};
-use sift_core::time::{Clock, Deadline, Moment};
+use sift_core::time::{Clock, Deadline};
 
 const THREAD_IDLE: Duration = Duration::from_millis(50);
 const EXIT_PATIENCE: Duration = Duration::from_secs(5);
@@ -23,6 +23,19 @@ impl Default for Naps {
     }
 }
 
+impl Naps {
+    pub fn spans(self) -> impl Iterator<Item = Duration> {
+        let longest = self.idle.max(FIRST_NAP);
+        let (mut left, mut next) = (self.patience, FIRST_NAP);
+        std::iter::from_fn(move || {
+            let span = next.min(left);
+            left = left.saturating_sub(span);
+            next = next.saturating_mul(2).min(longest);
+            (!span.is_zero()).then_some(span)
+        })
+    }
+}
+
 pub type Job<T> = Box<dyn FnOnce() -> T + Send>;
 
 pub(crate) fn said(payload: &(dyn Any + Send)) -> String {
@@ -34,8 +47,10 @@ pub(crate) trait Bulk: Send + Sync {
     fn step(&self) -> bool;
 }
 
+#[derive(Clone)]
 pub(crate) struct Enrolled {
     pub(crate) chain: Arc<dyn Bulk>,
+    pub(crate) grip: Arc<()>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -53,7 +68,7 @@ pub(crate) struct Spared {
 pub(crate) struct PoolState {
     pub(crate) urgent: BTreeMap<Priority, Job<()>>,
     pub(crate) living: usize,
-    pub(crate) bulk: Vec<Arc<Enrolled>>,
+    pub(crate) bulk: Vec<Enrolled>,
     pub(crate) spare: VecDeque<Spared>,
     pub(crate) epoch: u64,
     pub(crate) stopping: bool,
@@ -71,7 +86,7 @@ impl PoolState {
         Priority { deadline, order: self.numbered() }
     }
 
-    pub(crate) fn dismissed(&mut self, chain: &Arc<dyn Bulk>) -> Option<Arc<Enrolled>> {
+    pub(crate) fn dismissed(&mut self, chain: &Arc<dyn Bulk>) -> Option<Enrolled> {
         let place = self.bulk.iter().position(|enrolled| Arc::ptr_eq(&enrolled.chain, chain))?;
         Some(self.bulk.remove(place))
     }
@@ -87,35 +102,6 @@ impl PoolState {
     pub(crate) fn taken_back(&mut self, caller: u64) -> Option<Spared> {
         let place = self.spare.iter().position(|spared| spared.caller == caller)?;
         self.spare.remove(place)
-    }
-}
-
-pub(crate) struct Lull<'a> {
-    clock: &'a dyn Clock,
-    looked: Moment,
-    left: Duration,
-    nap: Duration,
-    longest: Duration,
-}
-
-impl<'a> Lull<'a> {
-    pub(crate) fn of(naps: Naps, clock: &'a dyn Clock) -> Self {
-        let longest = naps.idle.max(FIRST_NAP);
-        Self { clock, looked: clock.now(), left: naps.patience, nap: FIRST_NAP, longest }
-    }
-
-    pub(crate) const fn spent(&self) -> bool {
-        self.left.is_zero()
-    }
-
-    pub(crate) fn nap<'s>(&mut self, signal: &Condvar, held: MutexGuard<'s, PoolState>) -> MutexGuard<'s, PoolState> {
-        let nap = self.nap.min(self.left);
-        let state = waited(signal, held, nap);
-        let now = self.clock.now();
-        self.left = self.left.saturating_sub(now.since(self.looked).min(nap));
-        self.looked = now;
-        self.nap = self.nap.saturating_mul(2).min(self.longest);
-        state
     }
 }
 
@@ -155,13 +141,17 @@ impl Signal {
         self.stir();
     }
 
-    pub(crate) fn left(&self, clock: &dyn Clock) -> Vec<String> {
-        let mut state = locked(&self.state);
-        let mut lull = Lull::of(self.naps, clock);
-        while !state.alive.is_empty() && !lull.spent() {
-            state = lull.nap(&self.exited, state);
-        }
+    pub(crate) fn left(&self) -> Vec<String> {
+        let state = self.outwaited(&self.exited, |state| !state.alive.is_empty());
         state.alive.iter().cloned().collect()
+    }
+
+    pub(crate) fn outwaited(
+        &self,
+        signal: &Condvar,
+        mut pending: impl FnMut(&mut PoolState) -> bool,
+    ) -> MutexGuard<'_, PoolState> {
+        self.naps.spans().fold(locked(&self.state), |state, span| awaited(signal, state, span, &mut pending))
     }
 
     pub(crate) fn nap(&self, state: MutexGuard<'_, PoolState>, clock: &dyn Clock) {

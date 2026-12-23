@@ -137,19 +137,19 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/chain.rs Chain",
         kind: "specs",
-        hash: "b39a5451eadd4023a01307e98d2ca109",
+        hash: "0a67feffe163dcbee4d8b88d3ee435fd",
         reason: "one spec per stage of the plan and of the encoding, fixed when the chain is built: at most nine",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "urgent",
-        hash: "586cd840ca7bd25198cacf0a8251ee47",
+        hash: "bbb4ebedf28bd0a5cc6d941d25bb75a1",
         reason: "one entry per job of an urgent pool call in flight, bounded by the call's jobs and its deadline: call life",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
         kind: "bulk",
-        hash: "586cd840ca7bd25198cacf0a8251ee47",
+        hash: "bbb4ebedf28bd0a5cc6d941d25bb75a1",
         reason: "one entry per chain running on the pool, bounded by active sync, meaning and search chains: call life",
     },
     Allowed {
