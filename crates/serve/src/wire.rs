@@ -7,3 +7,4 @@ pub(crate) mod replies;
 pub(crate) mod tools;
 pub(crate) mod rpc;
 pub mod printed;
+pub mod setup;

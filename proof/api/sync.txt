@@ -42,6 +42,7 @@ crate::folder::Folder struct
 crate::folder::Folder::apart fn apart (root : & Path , own : & Path) -> Result < () , Failure >
 crate::folder::Folder::new const fn new (root : PathBuf) -> Self
 crate::folder::Folder::present fn present (root : & std :: path :: Path) -> Result < () , Failure >
+crate::folder::Folder::same fn same (one : & Path , other : & Path) -> bool
 crate::marks mod
 crate::marks::Marks struct
 crate::marks::Marks::bytes fn bytes (& self) -> usize

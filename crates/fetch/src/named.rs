@@ -5,6 +5,7 @@ use std::time::Duration;
 use sift_core::time::{Clock, Deadline};
 use sift_model::formula::Purpose;
 use sift_model::offered::{Provided, lookup};
+use sift_model::package::Trust;
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -45,7 +46,7 @@ fn listed<'a>(wish: &Wish<'a>) -> Result<&'a Provided, Unfit> {
 pub fn brought(bringing: &Bringing<'_>, wish: &Wish<'_>, onlooker: &mut dyn Onlooker) -> Result<PathBuf, Unfetched> {
     let entry = listed(wish)?;
     let place = bringing.packages.join(entry.hash);
-    if present(bringing.files, &place, Deadline::within(bringing.clock, bringing.checking))? {
+    if present(bringing.files, &place, Trust::Contents, Deadline::within(bringing.clock, bringing.checking))? {
         return Ok(place);
     }
     let transport = (bringing.dial)()?;

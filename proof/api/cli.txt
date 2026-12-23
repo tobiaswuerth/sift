@@ -1,23 +1,61 @@
 crate::arguments mod
 crate::arguments::Arguments struct
+crate::arguments::Caution struct
+crate::arguments::Caution.check field bool
+crate::arguments::Caution.verify field bool
+crate::arguments::SetupArguments struct
+crate::arguments::SetupArguments.accept field Vec < String >
+crate::arguments::SetupArguments.caution field Caution
+crate::arguments::SetupArguments.collections field Vec < String >
+crate::arguments::SetupArguments.defaults field bool
+crate::arguments::SetupArguments.model field Option < PathBuf >
+crate::arguments::SetupArguments.ranker field Option < PathBuf >
+crate::arguments::SetupArguments.route field Option < String >
+crate::models mod
+crate::models::Chosen struct
+crate::models::Chosen.kind field Purpose
+crate::models::Chosen.package field Option < PathBuf >
+crate::models::Chosen.worker field Option < String >
+crate::models::choose fn choose (home : & Home , chosen : Chosen , entries : & [Provided]) -> Result < String , Fault >
 crate::named mod
 crate::named::Offering struct < 'a >
 crate::named::Offering.dial field Dial < 'a >
 crate::named::Offering.entries field & 'a [Provided]
 crate::named::Offering.onlooker field & 'a mut dyn Onlooker
-crate::named::package fn package (home : & Home , written : PathBuf , kind : Purpose , offering : & mut Offering < '_ >) -> Result < PathBuf , Fault >
+crate::named::Packages struct < 'a >
+crate::named::Packages.entries field & 'a [Provided]
+crate::named::Packages.home field & 'a Home
+crate::named::Packages.trust field Trust
+crate::named::Packages::whereabouts fn whereabouts (& self , written : & Path , kind : Purpose) -> Result < Whereabouts < 'a > , Fault >
+crate::named::Parcel struct < 'a >
+crate::named::Parcel.entry field & 'a Provided
+crate::named::Parcel.here field bool
+crate::named::Parcel.place field PathBuf
+crate::named::Whereabouts enum < 'a > {Folder (PathBuf), Offered (Parcel < 'a >)}
+crate::named::fetched fn fetched (home : & Home , entry : & Provided , offering : & mut Offering < '_ >) -> Result < PathBuf , Unfetched >
 crate::outcome mod
 crate::outcome::Outcome struct
 crate::outcome::finish fn finish (result : Result < Outcome , Box < dyn Error > >) -> bool
 crate::run mod
 crate::run::run fn run (arguments : Arguments) -> Result < Outcome , Box < dyn Error > >
 crate::settle mod
-crate::settle::Chosen struct
-crate::settle::Chosen.kind field Purpose
-crate::settle::Chosen.package field Option < PathBuf >
-crate::settle::Chosen.worker field Option < String >
-crate::settle::choose fn choose (home : & Home , chosen : Chosen , offering : & mut Offering < '_ >) -> Result < String , Fault >
 crate::settle::until_idle fn until_idle (span : Option < Duration > , idle : Duration) -> Duration
+crate::setup mod
+crate::setup use crate :: setup :: console :: Console
+crate::setup use crate :: setup :: steps :: { Refresh , Surroundings }
+crate::setup::console::Console struct < 'a >
+crate::setup::console::Console.attended field bool
+crate::setup::console::Console.input field & 'a mut dyn BufRead
+crate::setup::console::Console.said field & 'a mut dyn Write
+crate::setup::console::Console.told field & 'a mut dyn Write
+crate::setup::setup fn setup (around : & mut Surroundings < '_ > , flags : & SetupArguments) -> Result < bool , Fault >
+crate::setup::steps::Refresh type < 'a > = & 'a mut dyn FnMut (Vec < String >) -> Result < Reply , Fault >
+crate::setup::steps::Surroundings struct < 'a >
+crate::setup::steps::Surroundings.console field Console < 'a >
+crate::setup::steps::Surroundings.home field & 'a Home
+crate::setup::steps::Surroundings.invoked field & 'a str
+crate::setup::steps::Surroundings.offering field Offering < 'a >
+crate::setup::steps::Surroundings.syncing field Refresh < 'a >
 crate::start mod
 crate::start::Launcher type = Arc < dyn Fn (& Path , & [OsString]) -> Result < () , Fault > + Send + Sync >
 crate::start::engine_start fn engine_start (program : PathBuf , idle : Option < u64 > , deadline : Option < u64 > , launch : Launcher) -> EngineStart

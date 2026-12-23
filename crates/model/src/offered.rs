@@ -14,6 +14,7 @@ use crate::unfit::Unfit;
 const HOST: &str = "huggingface.co";
 const SCHEME: &str = "https://";
 const RESOLVE: &str = "/resolve/";
+const TREE: &str = "/tree/";
 const HASH_DIGITS: usize = 64;
 const REVISION_DIGITS: usize = 40;
 const MOST_LABEL: usize = 128;
@@ -43,6 +44,21 @@ impl Provided {
     #[must_use]
     pub fn address(&self) -> String {
         format!("{SCHEME}{HOST}/{}{RESOLVE}{}", self.repository, self.revision)
+    }
+
+    #[must_use]
+    pub fn page(&self) -> String {
+        format!("{SCHEME}{HOST}/{}{TREE}{}", self.repository, self.revision)
+    }
+
+    #[must_use]
+    pub fn publisher(&self) -> &'static str {
+        self.repository.split('/').next().unwrap_or(self.repository)
+    }
+
+    #[must_use]
+    pub fn length(&self) -> u64 {
+        self.files.iter().fold(0, |sum, file| file.length.saturating_add(sum))
     }
 }
 

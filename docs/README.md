@@ -21,7 +21,7 @@ Nothing else is built unless these need it or a test named in [scope.md](scope.m
 | File | Holds |
 |---|---|
 | [scope.md](scope.md) | Who sift serves and what each needs; what is required, optional and left out |
-| [interface.md](interface.md) | The four calls, the query, the answer, tokens, the one server |
+| [interface.md](interface.md) | The four calls, the query, the answer, tokens, the one server, the settings, the setup |
 | [retrieval.md](retrieval.md) | Passages, words, vectors, fusion; what a search costs |
 | [storage.md](storage.md) | The store's design, and what it needs to hold terabytes |
 | [engine.md](engine.md) | Processes, the pool, sync, the model runtime, hardware, remote workers and collections |

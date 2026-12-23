@@ -4,5 +4,7 @@ pub mod outcome;
 mod stop;
 pub mod arguments;
 pub mod named;
+pub mod models;
 pub mod settle;
+pub mod setup;
 pub mod run;

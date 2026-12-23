@@ -5,6 +5,7 @@ use serde_json::json;
 
 use crate::pdf::pdf;
 use crate::rig::{Tested, at, command, hits, json, pdf_library, quiet, refused, sandbox, sift, text};
+use crate::setup::{lines, set_up};
 
 fn searched(home: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let found = json(&sift(home, &["search", "amber", "--also", "willow yarrow"])?)?;
@@ -139,5 +140,23 @@ fn a_sync_with_a_document_that_failed_prints_the_report_and_exits_with_one() -> 
     let report: serde_json::Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(at(&report, "/synced/0/failed/0/path"), json!("items.jsonl"));
     assert_eq!(at(&report, "/synced/0/added"), json!(3));
+    Ok(())
+}
+
+#[test]
+fn a_new_home_is_set_up_by_flags_alone_and_answers_a_search() -> Tested {
+    let kit = sandbox()?;
+    let output = set_up(&kit, &[])?;
+    let source = text(&kit.notes);
+    let told = [
+        json!({"step": "collection", "name": "notes", "source": source, "state": "added"}),
+        json!({"step": "route", "route": "cpu", "state": "set"}),
+        json!({"step": "model", "package": null, "state": "kept"}),
+        json!({"step": "ranker", "package": null, "state": "kept"}),
+        json!({"step": "sync", "collections": ["notes"], "added": 2, "failures": 0, "state": "done"}),
+        json!({"step": "ready", "ready": true, "missing": [], "next": null}),
+    ];
+    assert_eq!((lines(&output)?, output.status.code()), (told.to_vec(), Some(0)));
+    assert_eq!(hits(&json(&sift(&kit.home, &["search", "basalt"])?)?), ["notes/harbor.md:1-3"]);
     Ok(())
 }

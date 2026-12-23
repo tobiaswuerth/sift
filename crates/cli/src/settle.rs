@@ -1,24 +1,18 @@
 use std::error::Error;
-use std::io::IsTerminal;
 use std::path::{PathBuf, absolute};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sift_core::time::Deadline;
 use sift_encode::worker::{Program, WorkerDevice};
 use sift_engine::access::{Grant, Rights};
 use sift_engine::calendar::machine_calendar;
 use sift_engine::changes;
-use sift_engine::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
+use sift_engine::config::{Config, Origin, Remote, Secret, check_name};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, standing, stored_source};
-use sift_engine::model::MODEL_LOADING;
 use sift_engine::starter::threaded;
-use sift_fetch::https::secure;
-use sift_fetch::progress::{ProgressLines, Screen};
 use sift_model::formula::Purpose;
-use sift_model::package::{Package, Trust};
 use sift_model::provided::PROVIDED;
 use sift_sched::pool::cores;
 use sift_serve::far::HttpFar;
@@ -31,7 +25,7 @@ use sift_sync::folder::Folder;
 use sift_sync::source::Source;
 
 use crate::arguments::{Adding, Change, TokenAdding, TokenCommand};
-use crate::named::{Offering, package};
+use crate::models::{Chosen, choose};
 use crate::outcome::Outcome;
 use crate::words::say;
 
@@ -40,17 +34,6 @@ const UPKEEP: Duration = Duration::from_secs(5);
 const NOT_HERE: &str = "a collection another sift serves keeps the dimensions that sift keeps: leave --dimensions out";
 const KEPT: &str = "not yet: the running engine holds the home; run `sift stop`, then delete the folder or add the \
                     name again";
-
-pub struct Chosen {
-    pub kind: Purpose,
-    pub package: Option<PathBuf>,
-    pub worker: Option<String>,
-}
-
-struct Fitting {
-    folder: PathBuf,
-    width: u32,
-}
 
 pub(crate) fn home_folder(given: Option<PathBuf>) -> Result<PathBuf, Box<dyn Error>> {
     let set = std::env::var_os("SIFT4_HOME").filter(|value| !value.is_empty()).map(PathBuf::from);
@@ -79,21 +62,14 @@ fn options(deadline: Duration) -> Result<Options, Box<dyn Error>> {
 }
 
 pub(crate) fn change(home: &Home, change: Change) -> Result<Outcome, Box<dyn Error>> {
-    let stderr = std::io::stderr();
-    let screen = if stderr.is_terminal() { Screen::Terminal } else { Screen::Pipe };
-    let mut lines = ProgressLines::new(stderr.lock(), screen);
-    change_with(home, change, &mut Offering { entries: PROVIDED, dial: &secure, onlooker: &mut lines })
-}
-
-fn change_with(home: &Home, change: Change, offering: &mut Offering<'_>) -> Result<Outcome, Box<dyn Error>> {
     let text = match change {
         Change::Remove { name } => remove(home, &name)?,
         Change::Move { name, folder } => relocate(home, &name, folder)?,
         Change::Model { folder, worker, none } => {
-            choose(home, Chosen { kind: Purpose::Embedding, package: folder.filter(|_| !none), worker }, offering)?
+            choose(home, Chosen { kind: Purpose::Embedding, package: folder.filter(|_| !none), worker }, PROVIDED)?
         }
         Change::Ranker { folder, worker } => {
-            choose(home, Chosen { kind: Purpose::Ranking, package: folder, worker }, offering)?
+            choose(home, Chosen { kind: Purpose::Ranking, package: folder, worker }, PROVIDED)?
         }
         Change::Add(adding) => changes::change(home, |config| add(home, config, adding))?,
         Change::Door { listen, certificate, key, off } => {
@@ -102,20 +78,6 @@ fn change_with(home: &Home, change: Change, offering: &mut Offering<'_>) -> Resu
         }
     };
     Ok(Outcome::whole(text))
-}
-
-pub fn choose(home: &Home, chosen: Chosen, offering: &mut Offering<'_>) -> Result<String, Fault> {
-    let Chosen { kind, package: written, worker } = chosen;
-    let worker = worker.as_deref().map(WorkerAt::parse).transpose()?;
-    home.read()?;
-    let found = written.map(|written| package(home, written, kind, offering)).transpose()?;
-    let fitting = found.map(|folder| fitting(home, folder, kind)).transpose()?;
-    changes::change(home, |config| {
-        Ok(match kind {
-            Purpose::Embedding => modelled(config, fitting, worker),
-            Purpose::Ranking => ranked(config, fitting, worker),
-        })
-    })
 }
 
 pub(crate) fn settings(home: &Home) -> Result<Outcome, Box<dyn Error>> {
@@ -153,10 +115,7 @@ fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault
     }
     let origin = match (adding.folder, adding.remote, adding.token) {
         (Some(folder), None, None) if adding.collection.is_none() && adding.certificate.is_none() => {
-            let folder = absolute(folder).map_err(Fault::refused)?;
-            Folder::present(&folder)?;
-            Folder::apart(&folder, &home.folder)?;
-            Origin::Folder(folder)
+            Origin::Folder(local(home, folder)?)
         }
         (None, Some(remote), Some(token)) => {
             address(&remote)?;
@@ -169,18 +128,35 @@ fn add(home: &Home, config: &mut Config, adding: Adding) -> Result<String, Fault
         }
         _ => return Err(Fault::Refused("give a FOLDER, or --remote HOST:PORT with --token TOKEN".to_owned())),
     };
-    if home.stores()?.contains(&name) && !reused(home, &name, &origin)? {
-        clear(home, &name)?;
-    }
-    let from = match &origin {
-        Origin::Folder(folder) => folder.to_string_lossy().into_owned(),
-        Origin::Remote(remote) => format!("{} at {}", remote.collection, remote.address),
-    };
+    vacate(home, &name, &origin)?;
+    let from = shown(&origin);
     let next = format!("sift sync {name}");
     let kept = sized(config, &name, &origin, adding.dimensions)?;
     config.collections.insert(name.clone(), origin);
     let notice = Notice::new().with("added", Some(&name)).with("source", Some(&from));
     Ok(notice.with("dimensions", kept.as_deref()).with("next", Some(&next)).shown())
+}
+
+pub(crate) fn enter(home: &Home, config: &mut Config, name: &str, folder: PathBuf) -> Result<(), Fault> {
+    let origin = Origin::Folder(local(home, folder)?);
+    vacate(home, name, &origin)?;
+    config.dimensions.remove(name);
+    config.collections.insert(name.to_owned(), origin);
+    Ok(())
+}
+
+fn vacate(home: &Home, name: &str, origin: &Origin) -> Result<(), Fault> {
+    if home.stores()?.iter().any(|store| store == name) && !reused(home, name, origin)? {
+        clear(home, name)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn shown(held: &Origin) -> String {
+    match held {
+        Origin::Folder(folder) => folder.to_string_lossy().into_owned(),
+        Origin::Remote(remote) => format!("{} at {}", remote.collection, remote.address),
+    }
 }
 
 fn sized(config: &mut Config, name: &str, origin: &Origin, asked: Option<u32>) -> Result<Option<String>, Fault> {
@@ -241,10 +217,15 @@ fn ensure_local(home: &Home, name: &str) -> Result<(), Fault> {
     }
 }
 
-fn checked_folder(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
+pub(crate) fn local(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
     let folder = absolute(folder).map_err(Fault::refused)?;
     Folder::present(&folder)?;
     Folder::apart(&folder, &home.folder)?;
+    Ok(folder)
+}
+
+fn checked_folder(home: &Home, folder: PathBuf) -> Result<PathBuf, Fault> {
+    let folder = local(home, folder)?;
     Folder::new(folder.clone()).list("")?;
     Ok(folder)
 }
@@ -270,42 +251,6 @@ fn clear(home: &Home, name: &str) -> Result<(), Fault> {
             home.erase(name)
         }
     }
-}
-
-fn fitting(home: &Home, folder: PathBuf, kind: Purpose) -> Result<Fitting, Fault> {
-    let deadline = Deadline::within(home.clock.as_ref(), MODEL_LOADING);
-    let package = Package::open(home.files.as_ref(), &folder, Trust::Contents, deadline)?;
-    let formula = package.formula();
-    if formula.kind == kind {
-        return Ok(Fitting { folder, width: formula.width });
-    }
-    let fitted = match kind {
-        Purpose::Embedding => "this model ranks and does not encode: set it with `sift ranker FOLDER`",
-        Purpose::Ranking => "this model encodes and does not rank: set it with `sift model FOLDER`",
-    };
-    Err(Fault::Refused(fitted.to_owned()))
-}
-
-fn modelled(config: &mut Config, fitting: Option<Fitting>, worker: Option<WorkerAt>) -> String {
-    let Some(Fitting { folder, width }) = fitting else {
-        config.model = None;
-        config.worker = None;
-        return Notice::new().with("model", None).shown();
-    };
-    let (shown, width) = (folder.to_string_lossy().into_owned(), width.to_string());
-    let address = worker.as_ref().map(|worker| worker.address.clone());
-    config.model = Some(folder);
-    config.worker = worker;
-    Notice::new().with("model", Some(&shown)).with("width", Some(&width)).with("worker", address.as_deref()).shown()
-}
-
-fn ranked(config: &mut Config, fitting: Option<Fitting>, worker: Option<WorkerAt>) -> String {
-    let worker = worker.filter(|_| fitting.is_some());
-    let named = fitting.as_ref().map(|fitting| fitting.folder.to_string_lossy().into_owned());
-    let address = worker.as_ref().map(|worker| worker.address.clone());
-    config.ranker = fitting.map(|fitting| fitting.folder);
-    config.ranker_worker = worker;
-    Notice::new().with("ranker", named.as_deref()).with("worker", address.as_deref()).shown()
 }
 
 fn address(given: &str) -> Result<(), Fault> {

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf, absolute};
 use std::sync::Arc;
 
 use serde_json::{Value, json as expected};
-use sift_cli::named::{Offering, package};
+use sift_cli::named::{Offering, Packages, Parcel, Whereabouts, fetched};
 use sift_core::time::Clock;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
@@ -14,6 +14,7 @@ use sift_fetch::transport::{Arrival, Download, Transport, Unreached};
 use sift_fetch::unfetched::Unfetched;
 use sift_model::formula::Purpose;
 use sift_model::offered::Provided;
+use sift_model::package::Trust;
 use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::depot::Depot;
@@ -24,11 +25,16 @@ use crate::rig::{Tested, at, json, refused, sandbox, sift};
 
 pub(crate) const OFFERED_NAME: &str = "tiny-offered";
 
-struct LentDepot(Arc<Depot>);
+pub(crate) type Serving = fn(&Depot, &Download<'_>) -> Result<Arrival, Unreached>;
 
-impl Transport for LentDepot {
+struct Counterfeit {
+    depot: Arc<Depot>,
+    serving: Serving,
+}
+
+impl Transport for Counterfeit {
     fn ask(&self, asked: &Download<'_>) -> Result<Arrival, Unreached> {
-        self.0.ask(asked)
+        (self.serving)(&self.depot, asked)
     }
 }
 
@@ -37,7 +43,7 @@ pub(crate) struct Counter {
     pub(crate) home: Home,
     built: PathBuf,
     pub(crate) depot: Arc<Depot>,
-    dials: Cell<u32>,
+    pub(crate) dials: Cell<u32>,
 }
 
 impl Counter {
@@ -55,17 +61,27 @@ impl Counter {
         Ok(Self { folder, home, built, depot, dials: Cell::new(0) })
     }
 
-    fn asked_for(&self, entries: &[Provided], written: PathBuf, kind: Purpose) -> Result<PathBuf, Fault> {
-        let dial = || {
-            self.dials.set(self.dials.get().saturating_add(1));
-            let lent: Box<dyn Transport> = Box::new(LentDepot(Arc::clone(&self.depot)));
-            Ok(lent)
-        };
-        package(&self.home, written, kind, &mut Offering { entries, dial: &dial, onlooker: &mut Silent })
+    pub(crate) fn dialled(&self, serving: Serving) -> Box<dyn Transport> {
+        self.dials.set(self.dials.get().saturating_add(1));
+        Box::new(Counterfeit { depot: Arc::clone(&self.depot), serving })
     }
 
-    fn offered(&self, written: &str, kind: Purpose) -> Result<PathBuf, Fault> {
-        self.asked_for(std::slice::from_ref(self.depot.entry()), PathBuf::from(written), kind)
+    pub(crate) fn entries(&self) -> &[Provided] {
+        std::slice::from_ref(self.depot.entry())
+    }
+
+    pub(crate) fn fetch(&self) -> Result<PathBuf, Unfetched> {
+        let dial = || Ok(self.dialled(Depot::ask));
+        let mut offering = Offering { entries: self.entries(), dial: &dial, onlooker: &mut Silent };
+        fetched(&self.home, self.depot.entry(), &mut offering)
+    }
+
+    fn sought<'a>(&'a self, entries: &'a [Provided], written: &Path, kind: Purpose) -> Result<Whereabouts<'a>, Fault> {
+        Packages { home: &self.home, entries, trust: Trust::Contents }.whereabouts(written, kind)
+    }
+
+    fn offered(&self, written: &str, kind: Purpose) -> Result<Whereabouts<'_>, Fault> {
+        self.sought(self.entries(), Path::new(written), kind)
     }
 
     pub(crate) fn resting_place(&self) -> PathBuf {
@@ -73,22 +89,27 @@ impl Counter {
     }
 }
 
-fn absolutely(written: &str) -> Result<PathBuf, std::io::Error> {
-    absolute(Path::new(written))
+fn absolutely(written: &str) -> Result<Whereabouts<'static>, std::io::Error> {
+    absolute(Path::new(written)).map(Whereabouts::Folder)
 }
 
 #[test]
-fn a_name_that_is_offered_is_fetched_under_its_hash_and_not_asked_for_again() -> Tested {
+fn a_name_that_is_offered_is_here_once_it_was_fetched_and_is_not_asked_for_again() -> Tested {
     let counter = Counter::stocked()?;
-    let placed = counter.offered(OFFERED_NAME, Purpose::Embedding)?;
+    let (entry, place) = (counter.depot.entry(), counter.resting_place());
+    let absent = Whereabouts::Offered(Parcel { entry, place: place.clone(), here: false });
+    assert_eq!(counter.offered(OFFERED_NAME, Purpose::Embedding)?, absent);
+    assert_eq!(counter.dials.get(), 0);
+    let placed = counter.fetch()?;
     let asked = counter.depot.asked();
     assert_eq!(placed, counter.resting_place());
     assert_eq!(asked.len(), counter.depot.entry().files.len());
     for pin in counter.depot.entry().files {
         assert_eq!(fs::read(placed.join(pin.name))?, fs::read(counter.built.join(pin.name))?);
     }
-    assert_eq!(counter.offered(OFFERED_NAME, Purpose::Embedding)?, placed);
-    assert_eq!(counter.depot.asked(), asked);
+    let present = Whereabouts::Offered(Parcel { entry, place, here: true });
+    assert_eq!(counter.offered(OFFERED_NAME, Purpose::Embedding)?, present);
+    assert_eq!((counter.fetch()?, counter.depot.asked()), (placed, asked));
     Ok(())
 }
 
@@ -96,8 +117,8 @@ fn a_name_that_is_offered_is_fetched_under_its_hash_and_not_asked_for_again() ->
 fn an_existing_folder_is_returned_as_its_absolute_path_and_no_host_is_dialled() -> Tested {
     let counter = Counter::stocked()?;
     let whole = counter.folder.path().to_owned();
-    let entries = std::slice::from_ref(counter.depot.entry());
-    assert_eq!(counter.asked_for(entries, whole.clone(), Purpose::Embedding)?, whole);
+    let found = counter.sought(counter.entries(), &whole, Purpose::Embedding)?;
+    assert_eq!(found, Whereabouts::Folder(whole.clone()));
     assert_eq!(counter.offered("tests", Purpose::Embedding)?, absolutely("tests")?);
     assert_eq!(counter.dials.get(), 0);
     Ok(())
@@ -127,7 +148,7 @@ fn an_empty_argument_is_refused_with_the_reason_of_the_path() -> Tested {
 fn a_plain_name_that_is_not_offered_is_refused_as_neither_package_nor_folder() -> Tested {
     let counter = Counter::stocked()?;
     for name in ["no-such-package".to_owned(), "a".repeat(128)] {
-        let refusal = counter.asked_for(&[], PathBuf::from(&name), Purpose::Embedding);
+        let refusal = counter.sought(&[], Path::new(&name), Purpose::Embedding);
         let said = format!(
             "sift provides no embedding package named `{name}`: no embedding package is provided yet, and no folder \
              of that name is here"
@@ -152,12 +173,11 @@ fn a_name_offered_for_the_other_kind_fails_with_the_wrong_kind_sentence() -> Tes
 fn a_host_that_cannot_be_dialled_fails_with_the_reason_it_gave() -> Tested {
     let counter = Counter::stocked()?;
     let dial = || Err(Unfetched::Rootless("no trusted root is known here".to_owned()));
-    let entries = std::slice::from_ref(counter.depot.entry());
-    let mut offering = Offering { entries, dial: &dial, onlooker: &mut Silent };
+    let mut offering = Offering { entries: counter.entries(), dial: &dial, onlooker: &mut Silent };
     let said = "no trusted root is known here: give this machine trusted certificates, or copy the package folder \
                 from another machine and give that folder instead of the name";
-    let fault = package(&counter.home, PathBuf::from(OFFERED_NAME), Purpose::Embedding, &mut offering);
-    assert_eq!(fault, Err(Fault::Failed(said.to_owned())));
+    let fault = fetched(&counter.home, counter.depot.entry(), &mut offering);
+    assert_eq!(fault.map_err(|fault| fault.to_string()), Err(said.to_owned()));
     Ok(())
 }
 
@@ -174,7 +194,7 @@ fn a_host_that_serves_a_changed_byte_is_refused_and_nothing_is_put_in_place() ->
         "`{name}` arrived with other bytes than the package names, and nothing was put in place: try again, or copy \
          the package folder from another machine and give that folder instead of the name"
     );
-    assert_eq!(counter.offered(OFFERED_NAME, Purpose::Embedding), Err(Fault::Failed(said)));
+    assert_eq!(counter.fetch().map_err(|fault| fault.to_string()), Err(said));
     assert!(!counter.resting_place().try_exists()?);
     Ok(())
 }
