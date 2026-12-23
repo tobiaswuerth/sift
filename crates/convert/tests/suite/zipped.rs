@@ -35,19 +35,19 @@ pub(crate) fn listing(name: &str, names: &[&str]) -> Readout {
         .iter()
         .map(|item| Piece { kind: Kind::Item, text: (*item).to_owned(), place: None, marked: false })
         .collect();
-    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Blocks(items) }
+    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Blocks(items), to_read: Vec::new() }
 }
 
 pub(crate) fn raw(name: &str, bytes: &[u8]) -> Readout {
-    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Raw(bytes.to_vec()) }
+    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Raw(bytes.to_vec()), to_read: Vec::new() }
 }
 
 pub(crate) fn refused(name: &str, reason: &str) -> Readout {
-    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Refused(reason.to_owned()) }
+    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Refused(reason.to_owned()), to_read: Vec::new() }
 }
 
 pub(crate) fn blocks(name: &str, pieces: Vec<Piece>) -> Readout {
-    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Blocks(pieces) }
+    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Blocks(pieces), to_read: Vec::new() }
 }
 
 pub(crate) fn read(bytes: Vec<u8>) -> Tested<Vec<Readout>> {

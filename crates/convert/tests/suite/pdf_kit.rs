@@ -8,6 +8,7 @@ use sift_core::fields::FieldValue;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::{Body, Readout};
 use sift_proto::stream::{receive, send};
 
@@ -135,6 +136,31 @@ pub(crate) fn with_content(object: Vec<u8>) -> Vec<u8> {
     assembled(&objects, "")
 }
 
+pub(crate) struct Sheet<'a> {
+    pub(crate) boxes: &'a str,
+    pub(crate) resources: &'a str,
+    pub(crate) content: &'a str,
+    pub(crate) more: Vec<Vec<u8>>,
+}
+
+impl Sheet<'_> {
+    pub(crate) fn bytes(self) -> Vec<u8> {
+        let Self { boxes, resources, content, more } = self;
+        let page = format!(
+            "<< /Type /Page /Parent 2 0 R {boxes} /Resources << /Font << /F1 3 0 R >> {resources} >> /Contents 5 0 R >>"
+        );
+        let mut objects = vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [4 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+            page.into_bytes(),
+            stream("", content.as_bytes()),
+        ];
+        objects.extend(more);
+        assembled(&objects, "")
+    }
+}
+
 pub(crate) fn stream(entries: &str, data: &[u8]) -> Vec<u8> {
     let head = format!("<< /Length {} {entries} >>\nstream\n", data.len());
     [head.as_bytes(), data, b"\nendstream"].concat()
@@ -181,14 +207,14 @@ pub(crate) fn paragraph_blocks(pages: &[&str]) -> Vec<Piece> {
 }
 
 pub(crate) fn readout(name: &str, fields: Vec<FieldValue>, blocks: Vec<Piece>) -> Readout {
-    Readout { name: name.to_owned(), fields, body: Body::Blocks(blocks) }
+    Readout { name: name.to_owned(), fields, body: Body::Blocks(blocks), to_read: Vec::new() }
 }
 
 pub(crate) fn asked(id: u64, name: &str, sent: Sent) -> Message {
     Message::Convert { call: Ticket { id, urgent: false, budget_ms: 0 }, name: name.to_owned(), sent }
 }
 
-pub(crate) fn served(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<Answer>> {
+pub(crate) fn told_back(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<Message>> {
     let mut wire = Vec::new();
     for call in calls {
         send(&mut wire, call)?;
@@ -198,6 +224,14 @@ pub(crate) fn served(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<
     let mut answers = Cursor::new(to);
     let mut found = Vec::new();
     while let Some(message) = receive(&mut answers)? {
+        found.push(message);
+    }
+    Ok(found)
+}
+
+pub(crate) fn served(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<Answer>> {
+    let mut found = Vec::new();
+    for message in told_back(library, calls)? {
         match message {
             Message::Readouts { readouts, .. } => found.push(Ok(readouts)),
             Message::Failed { reason, .. } => found.push(Err(reason)),
@@ -209,6 +243,9 @@ pub(crate) fn served(library: &mut PdfLibrary, calls: &[Message]) -> Tested<Vec<
             | Message::Scores { .. }
             | Message::Refused { .. }
             | Message::Convert { .. }
+            | Message::Draw { .. }
+            | Message::Drawn { .. }
+            | Message::Undrawn { .. }
             | Message::Bye) => return Err(format!("an unexpected answer: {other:?}").into()),
         }
     }
@@ -226,6 +263,30 @@ pub(crate) fn real_library() -> PdfLibrary {
 
 pub(crate) fn read_pdf(name: &str, sent: Sent) -> Tested<Vec<Readout>> {
     read_via(&mut real_library(), name, sent)
+}
+
+pub(crate) fn wanted(within: &str, pages: &[u32], longest: u16) -> PagesWanted {
+    PagesWanted { within: within.to_owned(), pages: pages.to_vec(), longest }
+}
+
+pub(crate) fn drawn_of(name: &str, sent: Sent, wanted: PagesWanted) -> Tested<Vec<Message>> {
+    let call = Ticket { id: 7, urgent: false, budget_ms: 0 };
+    told_back(&mut real_library(), &[Message::Draw { call, name: name.to_owned(), sent, wanted }])
+}
+
+pub(crate) fn undrawn(number: u32, reason: &str) -> Message {
+    Message::Undrawn { id: 7, number, reason: reason.to_owned() }
+}
+
+pub(crate) fn unanswered(reason: &str) -> Vec<Message> {
+    vec![Message::Failed { id: 7, reason: reason.to_owned() }]
+}
+
+pub(crate) fn first_page(bytes: Vec<u8>, longest: u16) -> Tested<DrawnPage> {
+    match drawn_of("quay.pdf", Sent::Bytes(bytes), wanted("", &[1], longest))?.as_slice() {
+        [Message::Drawn { id: 7, page }] => Ok(page.clone()),
+        other => Err(format!("one drawn page and no more: {other:?}").into()),
+    }
 }
 
 pub(crate) fn refusal_via(library: &mut PdfLibrary, bytes: Vec<u8>) -> Tested<String> {

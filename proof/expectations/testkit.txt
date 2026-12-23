@@ -244,7 +244,7 @@ cb0f0d3e3a889acc718ef845bd8360c8 src/wire.rs::parsed
 291cc82e6ea153ebfcdf4c0b52ec0b09 src/wire.rs::request
 677446d456357db2ed345e1b4d1682c7 src/worker.rs::Responder::encoded
 754c2a1bd6e5accc445a63697bd35d39 src/worker.rs::Responder::ranked
-341cba766b58a45367d281faf6781cba src/worker.rs::Responder::reply
+c5fcaf57f8b12186d8e4d21ab4e1f5c5 src/worker.rs::Responder::reply
 e4af18b5cabf369d4d4b4ba1717f2bc3 src/worker.rs::Serving::answering
 914b95070da340f97c6676f5ce28220b src/worker.rs::Serving::asked
 82d82c4ade484eb06aa543a1778a08f5 src/worker.rs::Serving::bound
@@ -260,8 +260,8 @@ c90cdf4eb12996d6e8e3a30340cb6005 src/worker.rs::refusal
 dc1676a2f40e29788e47add0a2530ac2 src/worker.rs::talk
 7cd3144032de7dd93ed47e1ffad53d1e tests/suite/clock.rs::a_counting_clock_counts_reads_and_does_not_count_a_rest
 236fe637088d03bc083ee07e01422239 tests/suite/converter.rs::a_file_without_a_script_is_answered_with_its_bytes_as_text
-9bba86eb0866545335d814a4b03cf978 tests/suite/converter.rs::inside
-1124d60968099a6084caaf9752d10bc6 tests/suite/converter.rs::nest_makes_the_kind_nesting_and_the_fake_answer_the_scripted_readouts
+0bb6e688921b232eb04ec68f7e93a00f tests/suite/converter.rs::inside
+f6fe870a61fed1d7e86a152b5ea83b1f tests/suite/converter.rs::nest_makes_the_kind_nesting_and_the_fake_answer_the_scripted_readouts
 bdcd6f188b8e234e1c3d94d53e7adf99 tests/suite/converter.rs::nest_with_a_name_of_an_unknown_extension_leaves_the_kinds_alone
 27517e524f29d4bd127f78cb327ce78e tests/suite/converter.rs::script_answers_one_unnamed_readout_of_blocks
 02bbe405f5420cb902b3657ac8a92759 tests/suite/converter.rs::the_fake_converter_knows_its_kinds_and_answers_blocks_or_refusals

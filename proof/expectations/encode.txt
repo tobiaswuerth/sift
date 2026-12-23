@@ -115,4 +115,4 @@ d572fc916da03ecf28a75cb15ac01d15 tests/suite/written.rs::Written::flushed
 cd96ab739b1b6bb6e2d92126b88ca6a9 tests/suite/written.rs::Written::held
 68fcb4f7174ecb92c04d6ea680db9373 tests/suite/written.rs::Written::holding
 99e88303f30bd27aa3e7e2a415b3aaac tests/suite/written.rs::Written::release
-eed2f34ba8bd5d01224a857424617e1f tests/suite/written.rs::called
+77c6243ee867c8f81024d7626bbcce15 tests/suite/written.rs::called

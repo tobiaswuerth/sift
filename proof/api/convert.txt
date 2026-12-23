@@ -1,5 +1,6 @@
 crate use crate :: chooser :: Chooser
 crate use crate :: converters :: { CONVERT_DEADLINE , CONVERT_IDLE , Converters , MEMORY_CAP , Opener }
+crate use crate :: drawing :: GivePage
 crate use crate :: fault :: { ConvertFault , FILE_CHANGED }
 crate use crate :: layout :: converted
 crate use crate :: pdf :: PdfLibrary
@@ -16,6 +17,7 @@ crate::converters::Converters::rest fn rest (& self)
 crate::converters::Converters::spawned fn spawned (program : & Path , clock : Arc < dyn Clock > , patience : Duration , memory : u64) -> Arc < Self >
 crate::converters::MEMORY_CAP const u64
 crate::converters::Opener type = Arc < dyn Fn () -> Result < Arc < dyn Converter > , ConvertFault > + Send + Sync >
+crate::drawing::GivePage type < 'a > = dyn FnMut (u32 , Result < DrawnPage , ConvertFault >) -> ControlFlow < () > + 'a
 crate::fault::ConvertFault enum {Unreachable (String), Ended (String), Refused (String), Late (Duration)}
 crate::fault::ConvertFault::ends_worker const fn ends_worker (& self) -> bool
 crate::fault::FILE_CHANGED const & str
@@ -34,6 +36,7 @@ crate::role::ConverterKind.name field String
 crate::role::ConverterKind.nests field bool
 crate::role::ConverterKind.version field u64
 crate::serve::Readers trait
+crate::serve::Readers::draw fn draw (& mut self , name : & str , sent : & Sent , wanted : & PagesWanted , give : & mut GivePage < '_ > ,) -> Result < () , ConvertFault >
 crate::serve::Readers::read fn read (& mut self , name : & str , sent : & Sent) -> Result < Vec < Readout > , ConvertFault >
 crate::serve::serve fn serve (from : & mut dyn Read , to : & mut dyn Write) -> io :: Result < () >
 crate::serve::serve_by fn serve_by (from : & mut dyn Read , to : & mut dyn Write , readers : & mut dyn Readers) -> io :: Result < () >
