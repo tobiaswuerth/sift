@@ -275,6 +275,24 @@ After #346 the same five-run cold check gave door ready 43.1 ms (42.0-43.7) at 1
 100k, and first search 42.2 ms (29.8-63.8) against 24.6 ms (17.5-26.6), both within factor two; the speed locks
 count open bytes and first-search pointers deterministically.
 
+### A store of 12.4 million passages, 2026-12-23
+
+The ten million public abstracts (12,418,124 passages, 16 segments, every passage encoded, vectors by cluster), the
+programs of v4 at `3ff76a25`, a quiet machine, the embedding model on the GPU; 1,000 public questions of the twelve
+evaluation sets through the HTTP door, `size` 4000.
+
+| | p50 | p95 | largest |
+|---|---|---|---|
+| First round after the store is opened | 294 ms | 1,440 ms | 2,329 ms |
+| Second round | 244 ms | 1,347 ms | 2,210 ms |
+| Second round, questions of up to 8 words | 200 ms | 315 ms | 414 ms |
+| Second round, questions of 16 to 32 words | 1,160 ms | 1,564 ms | 1,845 ms |
+
+The door answered 205 ms after the engine started, `status` took 159 ms, the model was warm after 9 s, the engine
+held 1.6 GB. A first sync of the same abstracts with the model, sampled every second, was cut at 21% of its encoding
+by a crash of the machine: all passages known after 311 s, until then the engine at a median of 4.53 GiB, p99 5.30,
+largest 5.35, and at most 51 live segments; then 13 segments, 3.0 GiB and 1,944 passages a second.
+
 ## 8. Sizes
 
 Bytes per passage after a sync without a model, on samples of eight kinds of collection (20,000 records or 500
