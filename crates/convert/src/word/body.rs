@@ -183,7 +183,7 @@ fn read_mark<R: Read>(
         paragraph.attach(Attachment::TextBox(collected(events, rules.aside())?));
     } else if child.is(Namespace::WordDrawing, "docPr") {
         if let Some(alternative) = described(child) {
-            paragraph.describe(alternative);
+            paragraph.attach(Attachment::Picture(alternative.to_owned()));
         }
         events.skip()?;
     } else {

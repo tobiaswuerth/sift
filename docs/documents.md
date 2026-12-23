@@ -105,8 +105,9 @@ A mail file, `.eml` or `.msg`, is read past what it cannot show: a text, a subje
 that is not read is left out and a note names the set, while the other fields, texts and attachments are read. A
 message that carries its text in several forms shows the first one that can be read. A packed rich text body whose
 size or checksum does not hold is passed over with a note when the message also carries its web page. A PDF some of
-whose pages cannot be loaded is read without them: a note names the pages and the cause, and the field
-`pages_unread` counts them.
+whose pages cannot be loaded is read without them: a note names the pages and the cause, the field
+`pages_unread` counts them and `unread_cause` holds the cause of the first, so that `status` can name the document with
+both. Such a page is not counted as one without text. A TIFF tells the pages it cannot read in the same way.
 
 A picture that a mail shows inside its text is a document of its own from 200 pixels on each side, as its header
 says; a smaller one, mostly a logo, a line or a dot that counts readers, stays a name in the mail's list of
@@ -203,8 +204,12 @@ A text of OpenDocument gives the headers of its pages first and their footers la
 page number; a header that is switched off is left out, and so are the headers of sheets and slides. When they cannot
 be read, the text is read and a note says so. A flat OpenDocument file, one XML text instead of an archive, is read
 like the packed one, and the pictures it holds are passed over whatever their size; it is refused only where its XML
-itself is broken, since nothing after that place can be found. A rich text gives the description of a picture or shape
-as a paragraph after the one it stands in, never its bytes.
+itself is broken, since nothing after that place can be found. A rich text never gives the bytes of a picture.
+
+What a picture says about itself, its description or else its title, is read alike from Word, OpenDocument and rich
+text: as a paragraph of its own after the one that holds the picture, in a table at the end of its cell, and for a text
+box before the text in it. On a slide it is a paragraph of that slide. A picture in a header, a footer, the notes of a
+slide or a cell of a sheet says nothing, and neither do the areas of an image map.
 
 An output of a notebook is read in the form that says most: a web form when it holds a table, or when the plain form
 only names an object (`<IPython.core.display.HTML object>`); then Markdown; else the plain form, as code. A heading in

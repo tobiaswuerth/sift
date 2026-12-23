@@ -102,7 +102,7 @@ fn the_pages_asked_for_come_back_one_by_one_in_their_order() -> Tested<()> {
         blank(2),
         blank(4),
         undrawn(5, "cannot be drawn: PageIndexOutOfBounds"),
-        undrawn(u32::MAX, "cannot be drawn: PdfiumLibraryInternalError(Unknown)"),
+        undrawn(u32::MAX, "cannot be drawn: the PDF library gives no reason"),
     ];
     assert_eq!(answers, expected);
     Ok(())

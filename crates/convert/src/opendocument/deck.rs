@@ -6,7 +6,8 @@ use sift_core::text::Kind;
 
 use super::flow::OpenFlow;
 use super::held::HeldText;
-use super::inline::passed_over;
+use super::inline::{OpenSaid, passed_over};
+use super::label::OpenLabel;
 use super::styles::{OpenStyles, StyleFamily};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
@@ -51,7 +52,12 @@ pub(super) fn read<R: Read>(
 
 impl OpenSlide<'_> {
     fn read<R: Read>(&mut self, events: &mut Events<R>, styles: &OpenStyles) -> Result<(), ConvertFault> {
+        let mut label = OpenLabel::default();
         while let Some(child) = events.child()? {
+            if OpenLabel::named(&child) {
+                label.read(events, &child)?;
+                continue;
+            }
             if child.is(Namespace::OpenDeck, "notes") {
                 self.read_as(events, styles, Voice::Notes)?;
                 continue;
@@ -64,10 +70,10 @@ impl OpenSlide<'_> {
                 events.skip()?;
                 continue;
             };
-            let mut found = |kind, text: &str| self.say(standing, kind, text);
+            let mut found = |said, text: &str| self.say(standing, said, text);
             OpenFlow::new(styles, &HeldText::default(), &mut found).read(events)?;
         }
-        Ok(())
+        label.told().map_or(Ok(()), |told| self.describe(&told))
     }
 
     fn read_as<R: Read>(
@@ -82,18 +88,26 @@ impl OpenSlide<'_> {
         read
     }
 
-    fn say(&mut self, standing: SlideStanding, kind: Kind, text: &str) -> Result<(), ConvertFault> {
+    fn describe(&mut self, told: &str) -> Result<(), ConvertFault> {
+        if self.voice == Voice::Slide {
+            self.blocks.push(Kind::Paragraph, told, Place::Slide(self.number))?;
+        }
+        Ok(())
+    }
+
+    fn say(&mut self, standing: SlideStanding, said: OpenSaid, text: &str) -> Result<(), ConvertFault> {
+        let OpenSaid::Words(kind) = said else { return self.describe(text) };
         let body = text.trim();
         if body.is_empty() {
             return Ok(());
         }
         let place = Place::Slide(self.number);
-        let said = match (standing, kind) {
+        let pushed = match (standing, kind) {
             (SlideStanding::Notes, _) => self.blocks.push(kind, &format!("{NOTES_PREFIX}{body}"), place),
             (SlideStanding::Title(level), Kind::Paragraph) => self.blocks.push(Kind::Heading(level), body, place),
             (SlideStanding::Title(_) | SlideStanding::Body, _) => self.blocks.push(kind, body, place),
         };
-        said.map(drop)
+        pushed.map(drop)
     }
 }
 

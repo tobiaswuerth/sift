@@ -125,7 +125,9 @@ fn pages_that_cannot_be_read_are_named_beside_those_that_can() -> Tested<()> {
     let read = seen("a.tif", file.clone())?;
     let [only] = read.as_slice() else { return Err("one document".into()) };
     let counted = |name: &str, value: &str| FieldValue { name: name.to_owned(), value: value.to_owned() };
-    assert_eq!(only.fields, [counted("pages", "3"), counted("pages_without_text", "1"), counted("pages_unread", "2")]);
+    let cause = "holds a picture packed for the Group 3 fax, which sift does not read: save it as PNG";
+    let fields = [("pages", "3"), ("pages_without_text", "1"), ("pages_unread", "2"), ("unread_cause", cause)];
+    assert_eq!(only.fields, fields.map(|(name, value)| counted(name, value)));
     assert_eq!(only.to_read, [PageToRead { number: 2, cause: ReadingCause::Wordless }]);
     let note = "2 of the 3 pages of this file cannot be loaded (page 1, 3: holds a picture packed for the Group 3 fax, \
                 which sift does not read: save it as PNG): open the file in a picture viewer to read it whole";
@@ -168,7 +170,10 @@ fn a_tiff_whose_pages_run_in_a_ring_or_out_of_the_file_ends_there() -> Tested<()
     let read = seen("a.tif", leading(9_000))?;
     let [only] = read.as_slice() else { return Err("one document".into()) };
     let counts: Vec<&str> = only.fields.iter().map(|field| field.value.as_str()).collect();
-    assert_eq!((counts, only.to_read.len()), (vec!["2", "1", "1"], 1));
+    assert_eq!(
+        (counts, only.to_read.len()),
+        (vec!["2", "1", "1", "cannot be decoded: failed to fill whole buffer"], 1)
+    );
     assert_eq!(told(b"II\x2a\0\x08\0\0\0".to_vec()).as_deref(), Some("cannot be decoded: failed to fill whole buffer"));
     let cut = page(2, vec![tag(258, PLAIN)], &[])?;
     assert_eq!(unseen("a.tif", tiff_of(&[cut])?)?, "cannot be decoded: failed to fill whole buffer");

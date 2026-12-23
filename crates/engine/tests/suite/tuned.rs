@@ -13,7 +13,8 @@ use crate::rig::{
 };
 
 const COMMENT_BYTES: usize = 60_000_000;
-const ATTACHED_COMMENT_BYTES: usize = 26 << 20;
+const ATTACHED_ROWS: usize = 250_000;
+const ATTACHED_COMMENT_BYTES: usize = 4 << 20;
 const HEAD: &str = "From: ada@example.org\r\nTo: bo@example.org\r\nSubject: ferry\r\nMIME-Version: 1.0\r\n\
 Content-Type: multipart/mixed; boundary=\"cut\"\r\n\r\n";
 const LETTER: &str = "From: ada@example.org\r\nTo: bo@example.org\r\nSubject: ferry\r\nMIME-Version: 1.0\r\n\
@@ -108,7 +109,8 @@ fn an_attachment_that_breaks_the_memory_cap_is_left_out_alone_until_the_cap_is_r
         let disposition = format!("Content-Disposition: attachment; filename=\"{name}\"");
         format!("--cut\r\nContent-Type: {kind}\r\n{disposition}\r\n\r\n{body}\r\n")
     };
-    let large = format!("<p>marble</p><!-- {} -->", "x".repeat(ATTACHED_COMMENT_BYTES));
+    let (rows, comment) = ("<tr><td></tr>".repeat(ATTACHED_ROWS), "x".repeat(ATTACHED_COMMENT_BYTES));
+    let large = format!("<p>marble</p><!-- {comment} --><table>{rows}</table>");
     let parts = [
         part("first.txt", "text/plain", "basalt"),
         part("large.html", "text/html", &large),

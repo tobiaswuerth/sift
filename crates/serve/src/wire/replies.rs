@@ -6,15 +6,15 @@ use sift_engine::call::Call;
 use sift_engine::certificate::WARNED_DAYS;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{
-    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, Reply,
-    Status, Textless, TextlessDocument,
+    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, PageCount,
+    Reply, Status, TextlessDocument, UnreadDocument,
 };
 use sift_search::answer::{Answer, Hit, Lines, Missing, STEPS, Timed};
 
 use crate::wire::bodies::{
     AnswerBody, CertificateBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody,
-    HitBody, LinesBody, LoadedBody, OmittedBody, StatusBody, StoppingBody, SyncedBody, TextlessBody,
-    TextlessDocumentBody, UnreadBody, fielded, unfielded,
+    HitBody, LinesBody, LoadedBody, OmittedBody, PageCountBody, StatusBody, StoppingBody, SyncedBody,
+    TextlessDocumentBody, UnreadBody, UnreadDocumentBody, fielded, unfielded,
 };
 use crate::wire::phases::{phase, said};
 use crate::wire::reports::{reported, stage, staged, synced, tenths};
@@ -159,13 +159,28 @@ fn detailed(detail: &Detail) -> DetailBody {
         encoder: detail.encoder.clone(),
         stages: detail.stages.iter().map(staged).collect(),
         last_sync: detail.last.as_ref().map(reported),
-        pages_without_text: TextlessBody {
-            documents: detail.textless.documents,
-            pages: detail.textless.pages,
-            listed: detail.textless.named.iter().map(textless_body).collect(),
-            counted_whole: detail.textless.whole,
-            fault: detail.textless.fault.clone(),
-        },
+        pages_without_text: page_count_body(&detail.textless, textless_body),
+        pages_unread: page_count_body(&detail.unread, unread_body),
+    }
+}
+
+fn page_count_body<D, B>(count: &PageCount<D>, body: impl Fn(&D) -> B) -> PageCountBody<B> {
+    PageCountBody {
+        documents: count.documents,
+        pages: count.pages,
+        listed: count.named.iter().map(body).collect(),
+        counted_whole: count.whole,
+        fault: count.fault.clone(),
+    }
+}
+
+fn page_count<D, B>(body: PageCountBody<B>, document: impl Fn(B) -> D) -> PageCount<D> {
+    PageCount {
+        documents: body.documents,
+        pages: body.pages,
+        named: body.listed.into_iter().map(document).collect(),
+        whole: body.counted_whole,
+        fault: body.fault,
     }
 }
 
@@ -173,19 +188,17 @@ fn textless_body(document: &TextlessDocument) -> TextlessDocumentBody {
     TextlessDocumentBody { path: document.path.clone(), pages: document.pages, without_text: document.without }
 }
 
-fn textless(body: TextlessBody) -> Textless {
-    let named = |document: TextlessDocumentBody| TextlessDocument {
-        path: document.path,
-        pages: document.pages,
-        without: document.without_text,
-    };
-    Textless {
-        documents: body.documents,
-        pages: body.pages,
-        named: body.listed.into_iter().map(named).collect(),
-        whole: body.counted_whole,
-        fault: body.fault,
-    }
+fn textless(body: TextlessDocumentBody) -> TextlessDocument {
+    TextlessDocument { path: body.path, pages: body.pages, without: body.without_text }
+}
+
+fn unread_body(document: &UnreadDocument) -> UnreadDocumentBody {
+    let UnreadDocument { path, pages, unread, cause } = document.clone();
+    UnreadDocumentBody { path, pages, unread, cause }
+}
+
+fn unread(body: UnreadDocumentBody) -> UnreadDocument {
+    UnreadDocument { path: body.path, pages: body.pages, unread: body.unread, cause: body.cause }
 }
 
 fn detail(body: DetailBody) -> Detail {
@@ -197,7 +210,8 @@ fn detail(body: DetailBody) -> Detail {
         dead: body.dead_passages,
         encoder: body.encoder,
         last: body.last_sync.map(synced),
-        textless: textless(body.pages_without_text),
+        textless: page_count(body.pages_without_text, textless),
+        unread: page_count(body.pages_unread, unread),
     }
 }
 

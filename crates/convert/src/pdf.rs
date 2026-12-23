@@ -31,6 +31,7 @@ const LINE_END_HYPHEN: char = '\u{2}';
 const MOST_TITLES: usize = 1 << 12;
 const DEEPEST: u8 = 6;
 const NO_PAGE: i32 = -1;
+const UNEXPLAINED: &str = "the PDF library gives no reason";
 const UNREADABLE: &str = "is not a PDF that can be read";
 const MOST_SET_TEXT: usize = 1 << 16;
 const MOST_TIMES_PAINTED: f32 = 1024.0;
@@ -115,7 +116,7 @@ impl PdfLibrary {
             let ReadPage { text, cause } = match pages.get(index).and_then(|page| read_page(&page)) {
                 Ok(page) => page,
                 Err(cause) => {
-                    lost.push(LostPage { number, cause: format!("{cause:?}") });
+                    lost.push(LostPage { number, cause: reason(&cause) });
                     ReadPage { text: String::new(), cause: None }
                 }
             };
@@ -129,9 +130,10 @@ impl PdfLibrary {
             let told = format!("{UNREADABLE}: none of its {count} pages can be loaded ({})", first.cause);
             return Err(ConvertFault::Refused(told));
         }
+        let without_text = bare.saturating_sub(thin(lost.len()));
         Ok(Readout {
             name: String::new(),
-            fields: named.into_iter().chain(counted(count, bare, &lost)).collect(),
+            fields: named.into_iter().chain(counted(count, without_text, &lost)).collect(),
             body: Body::Blocks(gap(&lost, count, "PDF").into_iter().chain(blocks.finish()).collect()),
             to_read,
             source: None,
@@ -260,7 +262,7 @@ fn printed(
 }
 
 fn drawn(document: &PdfDocument<'_>, number: u32, longest: u16) -> Result<DrawnPage, ConvertFault> {
-    let undrawn = |error: PdfiumError| ConvertFault::Refused(format!("{UNDRAWN}: {error:?}"));
+    let undrawn = |error: PdfiumError| ConvertFault::Refused(format!("{UNDRAWN}: {}", reason(&error)));
     let index = i32::try_from(number).map_or(NO_PAGE, |number| number.saturating_sub(1));
     let page = document.pages().get(index).map_err(undrawn)?;
     fitting(page.width().value, page.height().value, longest)?;
@@ -367,5 +369,12 @@ fn unread(error: &PdfiumError) -> ConvertFault {
     if matches!(error, PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError)) {
         return ConvertFault::Refused(LOCKED.to_owned());
     }
-    ConvertFault::Refused(format!("{UNREADABLE}: {error:?}"))
+    ConvertFault::Refused(format!("{UNREADABLE}: {}", reason(error)))
+}
+
+fn reason(error: &PdfiumError) -> String {
+    if matches!(error, PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::Unknown)) {
+        return UNEXPLAINED.to_owned();
+    }
+    format!("{error:?}")
 }

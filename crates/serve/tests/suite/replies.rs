@@ -5,7 +5,7 @@ use sift_core::fields::FieldValue;
 use sift_engine::call::Call;
 use sift_engine::reply::{
     CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, Reply,
-    Status, SyncPhase, Synced, Textless, TextlessDocument,
+    Status, SyncPhase, Synced, Textless, TextlessDocument, UnreadDocument, UnreadPages,
 };
 use sift_sched::chain::{StageReport, Tally};
 use sift_search::answer::{Answer, Hit, Lines, Missing};
@@ -112,6 +112,15 @@ fn textless() -> Textless {
     Textless { documents: 3, pages: 7, named, whole: true, fault: Some("the store is damaged".to_owned()) }
 }
 
+fn unread() -> UnreadPages {
+    let document = |path: &str, cause: &str| {
+        let (path, cause) = (path.to_owned(), cause.to_owned());
+        UnreadDocument { path, pages: 9, unread: 2, cause }
+    };
+    let named = vec![document("scans/c.pdf", "the page is torn"), document("scans/d.pdf", "")];
+    UnreadPages { documents: 2, pages: 4, named, whole: true, fault: None }
+}
+
 fn status() -> Status {
     let detail = Detail {
         described: described(Some(SyncPhase::Merging), None),
@@ -122,6 +131,7 @@ fn status() -> Status {
         stages: stages(),
         last: Some(synced(SyncPhase::Done, None)),
         textless: textless(),
+        unread: unread(),
     };
     Status {
         home: "home".to_owned(),
@@ -334,6 +344,18 @@ fn a_status_shows_the_pages_without_text_of_each_collection() -> Tested {
 }
 
 #[test]
+fn a_status_names_the_documents_with_pages_that_could_not_be_read_and_the_cause() -> Tested {
+    let printed = serde_json::from_str::<Value>(&shown(&Reply::Status(Box::new(status()))))?;
+    let listed = json!([
+        { "path": "scans/c.pdf", "pages": 9, "unread": 2, "cause": "the page is torn" },
+        { "path": "scans/d.pdf", "pages": 9, "unread": 2 }
+    ]);
+    let wanted = json!({ "documents": 2, "pages": 4, "listed": listed, "counted_whole": true });
+    assert_eq!(printed.pointer("/collections/0/pages_unread"), Some(&wanted));
+    Ok(())
+}
+
+#[test]
 fn a_status_with_no_page_without_text_omits_the_list_and_the_fault() -> Tested {
     let mut clean = status();
     for detail in &mut clean.collections {
@@ -352,6 +374,7 @@ fn a_status_of_an_engine_that_says_nothing_of_pages_without_text_reads_as_none_c
         return Err("no status".into());
     };
     assert_eq!(status.collections.first().map(|detail| detail.textless.clone()), Some(Textless::default()));
+    assert_eq!(status.collections.first().map(|detail| detail.unread.clone()), Some(UnreadPages::default()));
     Ok(())
 }
 

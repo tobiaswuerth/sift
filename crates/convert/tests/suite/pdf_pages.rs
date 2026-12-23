@@ -42,10 +42,10 @@ fn texts(readout: &Readout) -> Vec<&str> {
 #[test]
 fn a_page_that_cannot_be_loaded_is_named_beside_the_pages_that_are_read() -> Tested<()> {
     let read = one(holed(&[2], 3))?;
-    let note = "1 of the 3 pages of this file cannot be loaded (page 2: PdfiumLibraryInternalError(Unknown)): open the file in a PDF viewer to read it whole";
+    let note = "1 of the 3 pages of this file cannot be loaded (page 2: the PDF library gives no reason): open the file in a PDF viewer to read it whole";
     assert_eq!(texts(&read), [note, "Harbor lights", "Harbor lights"]);
-    let named = ["pages", "pages_without_text", "pages_unread"].map(|name| value(&read.fields, name));
-    assert_eq!(named, [Some("3"), Some("1"), Some("1")]);
+    let named = ["pages", "pages_without_text", "pages_unread", "unread_cause"].map(|name| value(&read.fields, name));
+    assert_eq!(named, [Some("3"), Some("0"), Some("1"), Some("the PDF library gives no reason")]);
     let Body::Blocks(pieces) = &read.body else { return Err("a body of blocks".into()) };
     let places: Vec<Option<Place>> = pieces.iter().map(|piece| piece.place.clone()).collect();
     assert_eq!(places, [None, Some(Place::Page(1)), Some(Place::Page(3))]);
@@ -58,7 +58,7 @@ fn of_many_pages_that_cannot_be_loaded_the_first_are_named_and_all_are_counted()
     let read = one(holed(&lost, 14))?;
     let first = joined(2..2_usize.saturating_add(NAMED_PAGES), |page| format!("{page}, "));
     let note = format!(
-        "12 of the 14 pages of this file cannot be loaded (page {first}…: PdfiumLibraryInternalError(Unknown)): open the file in a PDF viewer to read it \
+        "12 of the 14 pages of this file cannot be loaded (page {first}…: the PDF library gives no reason): open the file in a PDF viewer to read it \
          whole"
     );
     assert_eq!(texts(&read).first().copied(), Some(note.as_str()));
@@ -68,7 +68,7 @@ fn of_many_pages_that_cannot_be_loaded_the_first_are_named_and_all_are_counted()
 #[test]
 fn a_file_all_of_whose_pages_can_be_loaded_says_nothing_of_unread_pages() -> Tested<()> {
     let read = one(Pdf::new().page(&["Harbor lights"]).blank(1).bytes())?;
-    assert_eq!(value(&read.fields, "pages_unread"), None);
+    assert_eq!(["pages_unread", "unread_cause"].map(|name| value(&read.fields, name)), [None, None]);
     assert_eq!(read.body, Body::Blocks(paragraph_blocks(&["Harbor lights"])));
     assert_eq!(texts(&read).first().map(|_| Kind::Paragraph), Some(Kind::Paragraph));
     Ok(())
@@ -79,7 +79,7 @@ fn a_file_none_of_whose_pages_can_be_loaded_is_refused() -> Tested<()> {
     let said = read_pdf("plan.pdf", Sent::Bytes(holed(&[1, 2], 2))).err().ok_or("a refusal")?.to_string();
     assert_eq!(
         said,
-        "is not a PDF that can be read: none of its 2 pages can be loaded (PdfiumLibraryInternalError(Unknown))"
+        "is not a PDF that can be read: none of its 2 pages can be loaded (the PDF library gives no reason)"
     );
     Ok(())
 }

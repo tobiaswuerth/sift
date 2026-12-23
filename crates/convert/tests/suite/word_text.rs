@@ -66,9 +66,11 @@ fn word_alternative_text_falls_back_to_title_and_skips_hidden() -> Tested<()> {
     );
     let blocks = convert("plan.docx", word(body)?)?;
     let expected = vec![
-        placed(1, Kind::Paragraph, "Harbor A chart"),
+        placed(1, Kind::Paragraph, "Harbor"),
+        placed(1, Kind::Paragraph, "A chart"),
         placed(1, Kind::Paragraph, "Kept"),
-        placed(1, Kind::Paragraph, "Spaced map"),
+        placed(1, Kind::Paragraph, "Spaced"),
+        placed(1, Kind::Paragraph, "map"),
     ];
     assert_eq!(blocks, expected);
     Ok(())

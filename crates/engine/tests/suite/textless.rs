@@ -3,7 +3,7 @@ use std::fs;
 
 use sift_engine::call::Wait;
 use sift_engine::engine::Engine;
-use sift_engine::reply::{MOST_TEXTLESS_NAMED, Textless, TextlessDocument};
+use sift_engine::reply::{MOST_DOCUMENTS_NAMED, Textless, TextlessDocument};
 
 use crate::rig::{Rig, Tested, status, sync};
 
@@ -101,8 +101,8 @@ fn twenty_of_the_counted_documents_are_named_and_all_are_counted() -> Tested {
     let files: Vec<(&str, &str)> = names.iter().map(String::as_str).zip(texts.iter().map(String::as_str)).collect();
     let engine = synced(&rig, &files)?;
     let found = textless(&engine, "notes")?;
-    assert_eq!((found.documents, found.pages, found.whole, found.named.len()), (25, 50, true, MOST_TEXTLESS_NAMED));
-    assert_eq!(MOST_TEXTLESS_NAMED, 20);
+    assert_eq!((found.documents, found.pages, found.whole, found.named.len()), (25, 50, true, MOST_DOCUMENTS_NAMED));
+    assert_eq!(MOST_DOCUMENTS_NAMED, 20);
     let mut distinct = found.named.clone();
     distinct.dedup_by(|one, other| one.path == other.path);
     let wanted: Vec<TextlessDocument> =

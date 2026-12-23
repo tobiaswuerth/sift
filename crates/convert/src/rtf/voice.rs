@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::mem;
 
-use super::draft::{RtfDraft, RtfEnding, RtfShape};
+use super::draft::{RtfAside, RtfDraft, RtfEnding, RtfShape};
 use super::words::RtfDestination;
 use crate::fault::ConvertFault;
 
@@ -157,7 +157,7 @@ impl RtfVoice {
             self.styles.close(closed.style);
         }
         if closed.destination == RtfDestination::Note && outer.destination != RtfDestination::Note {
-            self.draft.note(mem::take(&mut self.note));
+            self.draft.attach(RtfAside::Note, mem::take(&mut self.note));
         }
         if closed.destination == RtfDestination::Property && outer.destination != RtfDestination::Property {
             self.describe(outer);
@@ -169,7 +169,7 @@ impl RtfVoice {
         let described = property.value.trim();
         if !described.is_empty() && !outer.hidden {
             self.begin(described);
-            self.draft.note(described.to_owned());
+            self.draft.attach(RtfAside::Picture, described.to_owned());
         }
     }
 
