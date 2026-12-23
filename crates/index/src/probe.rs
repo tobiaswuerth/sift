@@ -10,7 +10,7 @@ use crate::cluster::dot;
 use crate::clustered::{centred, members, signs};
 use crate::residue::Aim;
 use crate::scan::{Neighbour, Sought, crowd};
-use crate::vectors::{Centred, MEMBER_BYTES, Vectors, code, stride};
+use crate::vectors::{Centred, MEMBER_BYTES, Vectors, blank, code, stride};
 
 pub const ENTRIES: u64 = 600_000;
 pub const PASSING: u64 = 16_000;
@@ -54,7 +54,7 @@ pub fn ranked(
     let starts = &centred.starts;
     let sizes = starts.iter().zip(starts.iter().skip(1)).map(|(start, end)| end.saturating_sub(*start));
     let numbered = centred.centres.chunks_exact(at(vectors.width()).max(1)).zip(sizes).zip(0_u32..);
-    let scored = numbered.skip(clusters.start).take(clusters.len());
+    let scored = numbered.skip(clusters.start).take(clusters.len()).filter(|((centre, _), _)| !blank(centre));
     let all = scored.map(|((centre, rows), cluster)| Nearby { score: dot(&asked, centre), cluster, rows });
     let mut ranked: Vec<Nearby> = all.collect();
     ranked.sort_unstable_by_key(|one| (Reverse(one.score), one.cluster));

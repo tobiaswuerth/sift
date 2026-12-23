@@ -146,3 +146,13 @@ fn a_vector_is_coded_by_its_direction_and_one_too_small_to_measure_is_coded_to_z
     assert_eq!(code(&[1.0; 16]), [32_i8; 16]);
     assert_eq!(code(&[1.0e-30; 16]), [0_i8; 16]);
 }
+
+#[test]
+fn a_vector_of_length_one_never_gets_a_code_of_zeros_however_even_or_steep_it_is() {
+    for width in [1_u16, 2, 16, 1_024, 4_096] {
+        let even = vec![1.0 / f32::from(width).sqrt(); usize::from(width)];
+        let steep = (0..width).map(|place| if place + 1 == width { -1.0 } else { 0.0 }).collect::<Vec<f32>>();
+        assert!(code(&even).iter().all(|step| *step >= 31), "{width}");
+        assert_eq!(code(&steep).iter().filter(|step| **step <= -31).count(), 1, "{width}");
+    }
+}

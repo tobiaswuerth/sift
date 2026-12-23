@@ -29,6 +29,13 @@ e9abdfe17b83a182b763d90aabd2c40b tests/suite/attack.rs::deadline
 91403680f1dc352a95df5c2a2ad68bff tests/suite/attack.rs::only_stop_marks_and_unbalanced_quotes_are_refused_by_the_query
 b8cd188a4ec0489c7d0af3c8507d229c tests/suite/attack.rs::overlapping_spans_of_one_document_are_one_hit_naming_both_phrasings
 731de4f0aa16aa5f4ea3af9d4e49b9e5 tests/suite/attack.rs::twenty_phrasings_of_ten_thousand_characters_are_answered_in_one_call
+2e6f9df0662f71fc6eb710c0f085321b tests/suite/blanks.rs::a_passage_whose_vector_is_a_row_of_zeros_is_found_by_its_words_and_never_by_meaning
+460d788259650d554ca88ecb2c44a36c tests/suite/blanks.rs::blanked
+032518328e972c2f50cd81682b00479a tests/suite/blanks.rs::by_cluster
+b235ed52eca81410f87980aeae92aa07 tests/suite/blanks.rs::places
+9bc9cb9d433ff0ef4ff91507fbe78387 tests/suite/blanks.rs::plain
+621d873d636c76bde1b3b58dd0461315 tests/suite/blanks.rs::row_of
+2dc2bd8537757cbdf9604282cecd0820 tests/suite/blanks.rs::vector_files
 43292e797391de0391477e6dd4ec6e14 tests/suite/breaking.rs::Faulting::create
 7f7ac335ca769499266f7d33951b09ba tests/suite/breaking.rs::Faulting::erase
 80eb7bad6d58bff954e1dfdb6116fd5b tests/suite/breaking.rs::Faulting::length

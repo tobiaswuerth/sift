@@ -59,16 +59,20 @@ fn filed(rig: &Rig, name: &str, held: &Laid<'_>, arrangement: Arrangement) -> Re
 }
 
 fn stocked(stocking: Stocking<'_>) -> Result<Stock, Box<dyn std::error::Error>> {
+    let mut seeded = Seeded::new(31);
+    let drawn = |size: &u32| seeded.bytes(at(*size).saturating_mul(at(stocking.width)));
+    let codes = stocking.sizes.iter().map(drawn).collect();
+    stocked_with(stocking, codes)
+}
+
+fn stocked_with(stocking: Stocking<'_>, codes: Vec<Vec<u8>>) -> Result<Stock, Box<dyn std::error::Error>> {
     let Stocking { sizes, cuts, width, arrangement } = stocking;
     let rig = Rig::new();
     let collection = rig.collection()?;
-    let mut seeded = Seeded::new(31);
     let mut manifest = collection.snapshot().manifest().clone();
-    let mut codes = Vec::new();
-    for (number, size) in sizes.iter().enumerate() {
+    for ((number, size), bytes) in sizes.iter().enumerate().zip(&codes) {
         let texts = sheets(number, *size);
         let mut held = segment(&collection, &texts.iter().map(String::as_str).collect::<Vec<&str>>())?;
-        let bytes = seeded.bytes(at(*size).saturating_mul(at(width)));
         let ends = cuts.iter().copied().chain([*size]);
         for (first, end) in std::iter::once(0).chain(cuts.iter().copied()).zip(ends) {
             let id = collection.fresh();
@@ -80,7 +84,6 @@ fn stocked(stocking: Stocking<'_>) -> Result<Stock, Box<dyn std::error::Error>> 
             held.parts.push(Attached { id, first, rows: span.rows, imprint });
         }
         manifest.segments.push(held);
-        codes.push(bytes);
     }
     let parts = collection.turn().publish(manifest)?.parts().to_vec();
     Ok(Stock { rig, collection, parts, codes })
@@ -205,5 +208,32 @@ fn a_file_over_part_of_a_segment_is_joined_plain_however_many_rows_it_holds() ->
     assert_eq!(opened.first(), 100);
     let expected = stock.codes.concat();
     assert_eq!(opened.codes(stock.rig.io(), 0..8_300)?, expected.get(800..).ok_or("codes")?);
+    Ok(())
+}
+
+#[test]
+fn rows_of_zeros_are_carried_unchanged_by_merges_and_joins_of_plain_and_clustered_files() -> Tested {
+    let mut seeded = Seeded::new(47);
+    let mut blanked = |rows: usize| {
+        let mut codes = seeded.bytes(rows * 8);
+        codes.chunks_mut(8).skip(2).step_by(5).for_each(|code| code.fill(0));
+        codes
+    };
+    for (sizes, clustered) in [([5_000, 4_000], true), ([3_000, 1_000], false)] {
+        for arrangement in [Arrangement::Plain, Arrangement::Clustered] {
+            let codes: Vec<Vec<u8>> = sizes.iter().map(|rows| blanked(at(*rows))).collect();
+            let stock = stocked_with(Stocking { sizes: &sizes, cuts: &[], width: 8, arrangement }, codes)?;
+            let rows = sizes.iter().sum();
+            let merging = folded(&stock, &stock.parts.iter().collect::<Vec<&Part>>())?;
+            assert_eq!(sizing(&merging.opened), Sizing { rows, clustered });
+            assert_eq!(merging.opened.codes(stock.rig.io(), 0..rows)?, stock.codes.concat());
+            assert_eq!(merging.opened.bits(stock.rig.io(), 0..rows)?, positive(&stock.codes.concat()));
+        }
+    }
+    let codes = vec![blanked(8_192)];
+    let halves = Stocking { sizes: &[8_192], cuts: &[3_000], width: 8, arrangement: Arrangement::Plain };
+    let stock = stocked_with(halves, codes)?;
+    let opened = joined(&stock, &Selection { skip: 0, take: 2 }, Extent { first: 0, rows: 8_192, width: 8 })?;
+    assert_eq!(opened.codes(stock.rig.io(), 0..8_192)?, stock.codes.concat());
     Ok(())
 }

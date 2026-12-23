@@ -1,7 +1,7 @@
 use sift_core::num::thin;
 
 use crate::residue::{Residue, residue};
-use crate::vectors::code;
+use crate::vectors::{blank, code};
 
 pub const LEAF_ROWS: usize = 64;
 const FAN_OUT: usize = 64;
@@ -53,7 +53,11 @@ fn mean(members: &[Coded<'_>], width: usize) -> Vec<u8> {
             *sum += f32::from(value.cast_signed());
         }
     }
-    code(&sums).into_iter().map(i8::cast_unsigned).collect()
+    let middle: Vec<u8> = code(&sums).into_iter().map(i8::cast_unsigned).collect();
+    match members.first() {
+        Some(member) if blank(&middle) => member.code.to_vec(),
+        _ => middle,
+    }
 }
 
 fn parted<'a>(members: &[Coded<'a>], centres: &[u8], width: usize) -> Vec<Vec<Coded<'a>>> {

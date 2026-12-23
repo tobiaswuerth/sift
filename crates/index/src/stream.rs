@@ -11,7 +11,7 @@ use sift_store::spool::Spool;
 use crate::cluster::{Clusters, Coarse, Coded, Widths, grouped, rowed};
 use crate::clustered::{short, started};
 use crate::collection::Collection;
-use crate::vectors::{Clustering, Extent, head};
+use crate::vectors::{Clustering, Extent, blank, head};
 
 const SAMPLE_ROWS: u32 = 1 << 16;
 const CELL_ROWS: u32 = 1 << 12;
@@ -211,7 +211,7 @@ fn coarse(pouring: &Pouring<'_>, pour: &Pour<'_>) -> Result<Coarse, Failure> {
     let stride = pouring.span.rows.div_ceil(pouring.allowance.sample_rows.max(1)).max(1);
     let (mut sample, mut seen) = (Vec::new(), 0_u32);
     pour(&mut |code| {
-        if seen.is_multiple_of(stride) {
+        if seen.is_multiple_of(stride) && !blank(code) {
             sample.extend_from_slice(code);
         }
         seen = seen.saturating_add(1);
@@ -225,10 +225,11 @@ fn coarse(pouring: &Pouring<'_>, pour: &Pour<'_>) -> Result<Coarse, Failure> {
 fn poured(runs: &mut Runs<'_>, pour: &Pour<'_>, packer: &mut Packer) -> Result<u64, Failure> {
     let pouring = runs.pouring;
     let coarse = coarse(pouring, pour)?;
+    let apart = coarse.cells();
     let mut row = 0_u32;
     pour(&mut |code| {
         packer.write(code)?;
-        runs.push(coarse.cell(code), row, code)?;
+        runs.push(if blank(code) { apart } else { coarse.cell(code) }, row, code)?;
         row = row.saturating_add(1);
         Ok(())
     })?;
@@ -237,7 +238,7 @@ fn poured(runs: &mut Runs<'_>, pour: &Pour<'_>, packer: &mut Packer) -> Result<u
     let spools = pouring.collection.files().spools(pouring.name, SPOOLED);
     let mut sections =
         Sections { pouring, spools, sizes: Vec::new(), record: runs.record, waiting: Vec::new(), held: 0 };
-    for cell in 0..coarse.cells() {
+    for cell in 0..=apart {
         sections.gather(pouring.io, &mut runs.spilled, cell)?;
     }
     sections.group()?;
