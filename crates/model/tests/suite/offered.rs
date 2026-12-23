@@ -13,7 +13,7 @@ use crate::parts::{CPU_GRAPH, Rig, Tested, formula, installed, named, parts, pla
 const CRATE: &str = env!("CARGO_MANIFEST_DIR");
 const GOLDEN: &str = "provided-entry.txt";
 const HASH: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-const TINY_HASH: &str = "19f30b569980e63ef2ef8c5221e16618fea1232987a07ee292bd3ba9c79557c3";
+const TINY_HASH: &str = "7f3786e04df8393bb9f791a2718725f71933a4ef3d2be32fd85c43024be70e39";
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 
 const FILE: FilePin = FilePin { name: "package.json", length: 10, hash: HASH };

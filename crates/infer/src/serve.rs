@@ -165,11 +165,14 @@ fn fitting(described: &Model, id: u64, rows: &[Vec<u32>], run: impl FnOnce() -> 
         "a call of {} rows is more than the {most} this worker takes at once: split it into smaller calls",
         rows.len()
     );
-    Message::Failed { id, reason }
+    Message::Refused { id, reason }
 }
 
 fn failed(id: u64, result: Result<Message, Breakdown>) -> Message {
-    result.unwrap_or_else(|error| Message::Failed { id, reason: error.to_string() })
+    result.unwrap_or_else(|error| {
+        let reason = error.to_string();
+        if error.harmless() { Message::Refused { id, reason } } else { Message::Failed { id, reason } }
+    })
 }
 
 fn drain(log: &mut dyn Write, heard: &mpsc::Receiver<String>) -> io::Result<()> {

@@ -103,6 +103,21 @@ fn a_most_tokens_of_zero_or_above_8192_is_refused() -> Tested {
 }
 
 #[test]
+fn a_vocabulary_of_zero_or_above_sixteen_million_is_refused_and_a_recipe_without_one_too() -> Tested {
+    for known in ["0", "16777217"] {
+        let text = changed("\"vocabulary\":4096", &format!("\"vocabulary\":{known}"));
+        assert!(says(&refusal(&text)?, &["vocabulary", "1 and 16777216"]), "{known}");
+    }
+    assert!(says(&refusal(&changed("\"vocabulary\":4096,", ""))?, &["lacks `vocabulary`"]));
+    assert_eq!(
+        Formula::read(changed("\"vocabulary\":4096", "\"vocabulary\":16777216").as_bytes())?.vocabulary,
+        1 << 24
+    );
+    assert_eq!(Formula::read(changed("\"vocabulary\":4096", "\"vocabulary\":1").as_bytes())?.vocabulary, 1);
+    Ok(())
+}
+
+#[test]
 fn a_prefix_longer_than_1024_bytes_is_refused() -> Tested {
     let long = "x".repeat(1025);
     assert!(says(&refusal(&changed("query: ", &long))?, &["query", "1024"]));

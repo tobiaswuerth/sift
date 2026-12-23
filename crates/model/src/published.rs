@@ -131,9 +131,28 @@ fn real(config: &Value, keys: &[&str], otherwise: f64) -> f64 {
     keys.iter().find_map(|key| config.get(*key).and_then(Value::as_f64)).unwrap_or(otherwise)
 }
 
+const TURNED_PLAINLY: &str = "default";
+const TURNING_RULES: [&str; 5] = [
+    "/rope_parameters/rope_type",
+    "/rope_parameters/full_attention/rope_type",
+    "/rope_parameters/sliding_attention/rope_type",
+    "/rope_scaling/rope_type",
+    "/rope_scaling/type",
+];
+
 fn theta(config: &Value, layer: &str, keys: &[&str], otherwise: f64) -> f64 {
-    let pointer = format!("/rope_parameters/{layer}/rope_theta");
-    config.pointer(&pointer).and_then(Value::as_f64).unwrap_or_else(|| real(config, keys, otherwise))
+    let by_layer = format!("/rope_parameters/{layer}/rope_theta");
+    let stated = [by_layer.as_str(), "/rope_parameters/rope_theta"];
+    let found = stated.into_iter().find_map(|pointer| config.pointer(pointer).and_then(Value::as_f64));
+    found.unwrap_or_else(|| real(config, keys, otherwise))
+}
+
+fn turned_plainly(config: &Value) -> Result<(), Unfit> {
+    let rules = TURNING_RULES.iter().filter_map(|pointer| config.pointer(pointer).and_then(Value::as_str));
+    let other = rules.into_iter().find(|rule| *rule != TURNED_PLAINLY);
+    other.map_or(Ok(()), |rule| {
+        Err(Unfit::Config(format!("turns its positions by the rule `{rule}`, which sift cannot write: only `default`")))
+    })
 }
 
 fn shape(config: &Value) -> Result<Shape, Unfit> {
@@ -147,6 +166,7 @@ fn shape(config: &Value) -> Result<Shape, Unfit> {
     let (layers, hidden) =
         (needed(config, "num_hidden_layers", MOST_MODEL_LAYERS)?, needed(config, "hidden_size", MOST_HIDDEN)?);
     let heads = needed(config, "num_attention_heads", MOST_HEADS)?.max(1);
+    turned_plainly(config)?;
     Ok(Shape {
         family,
         layers,
@@ -243,7 +263,7 @@ fn small(config: &Value, keys: &[&str]) -> Result<Option<f32>, Unfit> {
     };
     let parsed = found.as_number().map(|number| number.to_string().parse::<f32>());
     match parsed {
-        Some(Ok(value)) if value.is_finite() => Ok(Some(value)),
+        Some(Ok(value)) if value.is_finite() && value > 0.0 => Ok(Some(value)),
         _ => Err(Unfit::Config(format!("has a `{key}` that is not a number a model can use"))),
     }
 }

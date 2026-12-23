@@ -4,7 +4,8 @@ use sift_model::package::{Device as PackageDevice, Package};
 
 use super::scanning::{contexts, engines_folder};
 use super::{
-    Breakdown, CONTEXT_FILE, EngineRefusal, RTX_FOLDER, RoutePlan, Runtime, Session, Shaping, commit, session_builder,
+    Breakdown, CONTEXT_FILE, EngineRefusal, RTX_FOLDER, RoutePlan, Runtime, Session, Shaping, commit, fault,
+    session_builder,
 };
 use crate::profile::{Compiler, profile};
 
@@ -53,12 +54,11 @@ fn context(runtime: &Runtime, package: &Package, plan: RoutePlan) -> Result<Sess
 fn rtx(runtime: &Runtime, package: &Package, plan: RoutePlan) -> Result<Session, Breakdown> {
     let folder = engines_folder(package).join(RTX_FOLDER);
     let context = folder.join(CONTEXT_FILE);
-    let place = if context.is_file() {
-        GraphPlace { graph: context, cache: None }
-    } else {
-        GraphPlace { graph: package.files(PackageDevice::Gpu).graph, cache: Some(folder) }
-    };
-    open_on(runtime, package, plan, &place.graph, place.cache.as_deref())
+    let held = context.is_file().then_some(GraphPlace { graph: context, cache: None });
+    let kept = try_graphs(runtime, package, plan, held.into_iter());
+    kept.session.is_none().then(|| runtime.files.erase(&folder)).transpose().map_err(fault)?;
+    let graph = package.files(PackageDevice::Gpu).graph;
+    kept.session.map_or_else(|| open_on(runtime, package, plan, &graph, Some(&folder)), Ok)
 }
 
 fn cpu(runtime: &Runtime, package: &Package, plan: RoutePlan) -> Result<Session, Breakdown> {

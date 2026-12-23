@@ -10,12 +10,13 @@ pub const RANKING_TOKENS: u32 = 512;
 pub const EMBEDDING_ROWS: u32 = 64;
 pub const RANKING_ROWS: u32 = 100;
 pub(crate) const MOST_WIDTH: u64 = 1024;
+const MOST_VOCABULARY: u64 = 1 << 24;
 pub(crate) const RECIPE_FILE: &str = "package.json";
 const MOST_PREFIX: usize = 1024;
 const MOST_LETTERS: usize = 128;
 const MOST_INPUTS: usize = 8;
 const FORMULA_KEYS: &[&str] =
-    &["kind", "width", "most_tokens", "query", "passage", "inputs", "output", "files", "cosine"];
+    &["kind", "width", "most_tokens", "vocabulary", "query", "passage", "inputs", "output", "files", "cosine"];
 const FILE_KEYS: &[&str] = &["tokenizer", "reference", "gpu", "cpu"];
 const PAIR_KEYS: &[&str] = &["graph", "weights"];
 
@@ -44,6 +45,7 @@ pub struct Formula {
     pub kind: Purpose,
     pub width: u32,
     pub most_tokens: u32,
+    pub vocabulary: u32,
     pub query: String,
     pub passage: String,
     pub inputs: Vec<String>,
@@ -73,6 +75,7 @@ impl Formula {
             kind,
             width,
             most_tokens: bounded(map, "most_tokens", MOST_TOKENS)?,
+            vocabulary: bounded(map, "vocabulary", MOST_VOCABULARY)?,
             query: prefix(map, "query")?,
             passage: prefix(map, "passage")?,
             inputs: inputs(map)?,

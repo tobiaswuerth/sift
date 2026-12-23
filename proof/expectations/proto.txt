@@ -33,9 +33,9 @@ e533587bfa8b8b76ee48cee4cbb0ef08 tests/suite/message.rs::a_number_too_long_or_a_
 e0b07054733639a0e206c4fdccd4da8e tests/suite/message.rs::announced_counts_beyond_the_bytes_are_rejected_without_exhausting_memory
 4a8a6c8f0daa1515a6e8e4dce00616f6 tests/suite/message.rs::blocks
 bc3e9c52f644b65ce9fbdb2b78ce7a07 tests/suite/message.rs::call
-30c66e3d6473509bf67fcd3302cb0c4a tests/suite/message.rs::drawn
+3801d9cee1bb809fefca48552cfbf3b6 tests/suite/message.rs::drawn
 07329e8348bc1cb53b7510ef4f5b2a4e tests/suite/message.rs::empty_extreme_and_large_payloads_survive
-646ffc7bcc818f0e4d7d5fb7bf9d1436 tests/suite/message.rs::every_kind
+0d91ee534e4dd24cb087a66c4eb7977a tests/suite/message.rs::every_kind
 982fc449d6d6eb94f9f4c571e9697734 tests/suite/message.rs::every_kind_of_message_survives_encoding_and_decoding
 3e2a955da641c9f15d292a8c41e5588a tests/suite/message.rs::floats
 4f9ed2cdc6eadb8c2ffcf6fbb684bda9 tests/suite/message.rs::model

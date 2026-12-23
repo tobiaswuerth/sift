@@ -15,6 +15,7 @@ fd59771c20435b3de6a8898ff40b4b3a tests/suite/link.rs::a_call_not_answered_within
 2e1857003a57d527ff36edbd75fb16d6 tests/suite/link.rs::a_clean_pair_drop_tells_the_worker_bye
 f1a2a9a199053fa537c65baf7c494fac tests/suite/link.rs::a_damaged_answer_breaks_the_link_and_says_what_was_wrong
 06c24fab268a9918026eb45abcbef995 tests/suite/link.rs::a_failed_send_fails_a_waiting_call_at_once_with_its_cause
+f5a2de3aeb7570caa0eed78b1d9d77ce tests/suite/link.rs::a_failure_that_comes_after_its_caller_gave_up_ends_the_worker
 e290b0866e294602ddf7d34f3e39593e tests/suite/link.rs::a_failure_without_a_call_id_breaks_the_link_with_its_reason
 451c0040b457ae524fd89851dd78e407 tests/suite/link.rs::a_peer_that_never_greets_back_is_given_up_within_the_patience
 d009264911cdf62375b37d92bb1d63fb tests/suite/link.rs::a_request_from_the_worker_breaks_the_link_as_unasked
@@ -52,11 +53,15 @@ bb814eaba44c99f96f0533b862c58740 tests/suite/main.rs::refusal
 27c51958f13148892658e48bf881b969 tests/suite/main.rs::remote
 8c1da65d1a4fd6d6427f50cf751d256b tests/suite/main.rs::said
 a83e537586318f9b755598203274f9a8 tests/suite/main.rs::tokens_start_with_the_query_or_the_passage_prompt
+4f2c0a0c41877c788622d9abeb759974 tests/suite/roles.rs::Skewed::model
+051b0d68cc73e135628985ca7481c324 tests/suite/roles.rs::Skewed::submit
+568084d7b0c716a15458a5ed5609092b tests/suite/roles.rs::Skewed::tokens
 4f2c0a0c41877c788622d9abeb759974 tests/suite/roles.rs::Thin::model
 942aa8a62bfe013d638873c84ac16d2c tests/suite/roles.rs::Thin::pair
 1501ef4456e6b9f22797f178046acdc2 tests/suite/roles.rs::Thin::rank
 06dc4f49f24221077f7aeef1ffb46f79 tests/suite/roles.rs::Thin::submit
 568084d7b0c716a15458a5ed5609092b tests/suite/roles.rs::Thin::tokens
+9c2b360c0bf2c6daae5932cf73083141 tests/suite/roles.rs::a_call_answered_with_a_refusal_is_an_error_and_the_worker_goes_on
 99d5ac9d6b510d2b82e7fdc509c86fc9 tests/suite/roles.rs::a_model_that_takes_no_rows_in_a_call_is_refused_before_any_call
 403dfb98e9886df1f98082c68b3ca51f tests/suite/roles.rs::a_rank_answered_with_a_failure_ends_that_worker_with_the_failures_reason
 f412a4c7d4670ae1966e3b9583486e97 tests/suite/roles.rs::a_rank_answered_with_another_kind_or_a_wrong_count_is_an_error
@@ -69,9 +74,11 @@ abf3f428dde56cf2729022cca15ed81e tests/suite/roles.rs::an_encode_answered_with_a
 9e58a1e34fe04417553b2dc82543caa9 tests/suite/roles.rs::an_urgent_rank_call_over_the_limit_shares_its_time_among_its_parts
 f244e517786b59f64b6d399e721f1567 tests/suite/roles.rs::checked_scores_pass_a_whole_answer_and_refuse_a_short_one
 f23302d7caeeae29cab1cf2a8881b955 tests/suite/roles.rs::checked_vectors_over_the_stated_limit_are_encoded_in_parts_and_joined_in_order
-10f3eeed1273555e3feb8c44b8141517 tests/suite/roles.rs::checked_vectors_pass_a_whole_answer_and_refuse_a_short_one
+4bc9c05f7444c1c7e1db6bf827b5624c tests/suite/roles.rs::checked_vectors_pass_a_whole_answer_and_refuse_a_short_one
+f45903112b32e355a2ac9224cfd557af tests/suite/roles.rs::checked_vectors_refuse_a_vector_that_is_not_of_length_one
 47aeed2080e761655d1e27bdf6e87dc9 tests/suite/roles.rs::first_of
 a607caface8e8aa95b07afec3e6255ef tests/suite/roles.rs::model
+10755f3f72a1da3f366d4521ca394e27 tests/suite/roles.rs::rows_without_a_token_or_longer_than_the_model_takes_are_refused_before_they_are_sent
 547e42117eb49c53a4b3f9bd02ee99a3 tests/suite/scripted.rs::answer
 69c4f73db9cfc64ba3e2f7d09c803d15 tests/suite/scripted.rs::shot
 36db4477d0757687e6ad33f0ca2f8dcb tests/suite/written.rs::Cut::after_greeting
@@ -85,4 +92,4 @@ d572fc916da03ecf28a75cb15ac01d15 tests/suite/written.rs::Written::flushed
 cd96ab739b1b6bb6e2d92126b88ca6a9 tests/suite/written.rs::Written::held
 68fcb4f7174ecb92c04d6ea680db9373 tests/suite/written.rs::Written::holding
 99e88303f30bd27aa3e7e2a415b3aaac tests/suite/written.rs::Written::release
-27e1a956487ad909cb336aa0fc5afc70 tests/suite/written.rs::called
+eed2f34ba8bd5d01224a857424617e1f tests/suite/written.rs::called

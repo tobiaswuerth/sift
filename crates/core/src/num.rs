@@ -43,3 +43,11 @@ pub fn rounded(value: f32) -> i8 {
     let size = i8::try_from(whole.min(MOST_MAGNITUDE)).unwrap_or(i8::MAX);
     if nearest.is_sign_negative() { size.saturating_neg() } else { size }
 }
+
+const UNIT_SLACK: f64 = 0.02;
+
+#[must_use]
+pub fn unit(vector: &[f32]) -> bool {
+    let squared: f64 = vector.iter().map(|value| f64::from(*value) * f64::from(*value)).sum();
+    (squared - 1.0).abs() <= UNIT_SLACK
+}

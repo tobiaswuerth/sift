@@ -118,7 +118,7 @@ fn a_row_longer_than_the_model_allows_is_refused_and_the_worker_goes_on() -> Tes
     let ran = run(&model_folder(&folder, &package), &[], &[hello(""), long, fine, Message::Bye])?;
     assert_eq!(ran.code, Some(0));
     let reason = format!("a row holds {too_long} tokens, more than the recipe's {most}: cut it to most_tokens");
-    assert_eq!(ran.messages.get(1), Some(&Message::Failed { id: 5, reason }));
+    assert_eq!(ran.messages.get(1), Some(&Message::Refused { id: 5, reason }));
     let Some(Message::Vectors { id, values, .. }) = ran.messages.get(2) else { return Err("vectors".into()) };
     assert_eq!(*id, 6);
     assert!(apart(values, &loaded.embed(&[vec![1, 5, 2]])?) < 1e-5);

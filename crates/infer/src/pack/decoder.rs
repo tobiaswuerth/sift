@@ -12,6 +12,7 @@ struct DecoderWriter {
     mask: String,
     turns: rotary::Turning,
     shape: Shape,
+    stream_eps: f32,
 }
 
 impl DecoderWriter {
@@ -20,7 +21,7 @@ impl DecoderWriter {
         let summed = ops::binary(builder, "Add", states, &heard);
         let named = |part: &str| format!("layers.{number}.{part}.weight");
         let after_weight = builder.weight_body(&named("post_attention_layernorm"))?;
-        let after = ops::rms_norm(builder, &summed, &after_weight, self.shape.eps);
+        let after = ops::rms_norm(builder, &summed, &after_weight, self.stream_eps);
         let gate_weight = builder.weight_body(&named("mlp.gate_proj"))?;
         let up_weight = builder.weight_body(&named("mlp.up_proj"))?;
         let down_weight = builder.weight_body(&named("mlp.down_proj"))?;
@@ -36,7 +37,7 @@ impl DecoderWriter {
         let (eps, heads, shared, dim) = (self.shape.eps, self.shape.heads, self.shape.kv_heads, self.shape.head_dim);
         let named = |part: &str| format!("layers.{number}.{part}.weight");
         let before_weight = builder.weight_body(&named("input_layernorm"))?;
-        let inner = ops::rms_norm(builder, states, &before_weight, eps);
+        let inner = ops::rms_norm(builder, states, &before_weight, self.stream_eps);
         let q_weight = builder.weight_body(&named("self_attn.q_proj"))?;
         let k_weight = builder.weight_body(&named("self_attn.k_proj"))?;
         let v_weight = builder.weight_body(&named("self_attn.v_proj"))?;
@@ -74,8 +75,8 @@ pub(crate) fn written(
 ) -> Result<Built, PackFault> {
     let shape = &published.shape;
     let mut builder = Builder::new(layout, precision);
-    let table = builder.weight_body("embed_tokens.weight")?;
-    let states = ops::gathered(&mut builder, &table, PACK_TOKENS_INPUT, 0);
+    let stream_eps = ops::stream_eps(&builder, shape.eps)?;
+    let states = graph::token_states(&mut builder, "embed_tokens.weight")?;
     let mask = if shape.causal {
         let veil = masks::causal_mask(&mut builder, PACK_TOKENS_INPUT)?;
         let groups = i64::try_from(shape.heads.checked_div(shape.kv_heads).unwrap_or(1)).unwrap_or(1);
@@ -85,13 +86,13 @@ pub(crate) fn written(
     };
     let turns =
         rotary::turning_tables(&mut builder, at(published.recipe.most_tokens), shape.head_dim, shape.theta_full)?;
-    let writer = DecoderWriter { mask, turns, shape: shape.clone() };
+    let writer = DecoderWriter { mask, turns, shape: shape.clone(), stream_eps };
     let mut states = states;
     for number in 0..shape.layers {
         states = writer.layer(&mut builder, &states, number)?;
     }
     let last = builder.weight_body("norm.weight")?;
-    let states = ops::rms_norm(&mut builder, &states, &last, shape.eps);
+    let states = ops::rms_norm(&mut builder, &states, &last, stream_eps);
     let pooled = pooling::pooled_states(&mut builder, &states, PACK_MASK_INPUT, published.recipe.pooling);
     let output = output::output_value(&mut builder, &pooled, width, published)?;
     let inputs = vec![graph::tokens_input(PACK_TOKENS_INPUT), graph::tokens_input(PACK_MASK_INPUT)];

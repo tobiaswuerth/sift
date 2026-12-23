@@ -91,7 +91,7 @@ fn blocks(seeded: &mut Seeded) -> Vec<Piece> {
 }
 
 fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
-    Ok(match seeded.below(10) {
+    Ok(match seeded.below(11) {
         0 => Message::Hello { version: u32::try_from(seeded.below(1 << 32))?, token: text(seeded) },
         1 => Message::Ready(model(seeded)?),
         2 => Message::Encode { call: call(seeded)?, rows: rows(seeded, 6, 20)? },
@@ -101,6 +101,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
         6 => Message::Failed { id: seeded.draw(), reason: text(seeded) },
         7 => Message::Convert { call: call(seeded)?, name: text(seeded), sent: Sent::Bytes(seeded.bytes(8)) },
         8 => Message::Readouts { id: seeded.draw(), readouts: Readout::whole(blocks(seeded)) },
+        9 => Message::Refused { id: seeded.draw(), reason: text(seeded) },
         _ => Message::Bye,
     })
 }
@@ -108,7 +109,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
 fn every_kind() -> Result<Vec<Message>, std::num::TryFromIntError> {
     let mut seeded = Seeded::new(5);
     let mut found = Vec::new();
-    while found.len() < 10 {
+    while found.len() < 11 {
         let next = drawn(&mut seeded)?;
         if !found.iter().any(|held| std::mem::discriminant(held) == std::mem::discriminant(&next)) {
             found.push(next);

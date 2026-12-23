@@ -32,9 +32,13 @@ pub(crate) struct Profile {
     pub(crate) largest: Dimensions,
 }
 
+pub(crate) fn fewest_tokens(formula: &Formula) -> u32 {
+    formula.most_tokens.min(SMALLEST_TOKENS)
+}
+
 pub(crate) fn profile(formula: &Formula, compiler: Compiler) -> Profile {
     let largest = Dimensions { rows: formula.most_rows(), tokens: formula.most_tokens };
-    let smallest = Dimensions { rows: SMALLEST_ROWS, tokens: largest.tokens.min(SMALLEST_TOKENS) };
+    let smallest = Dimensions { rows: SMALLEST_ROWS, tokens: fewest_tokens(formula) };
     let usual = match (compiler, formula.kind) {
         (Compiler::TensorRt, Purpose::Ranking) => Dimensions { rows: RANKED_TOGETHER, tokens: RANKED_TOKENS },
         (Compiler::Rtx, Purpose::Embedding | Purpose::Ranking) | (Compiler::TensorRt, Purpose::Embedding) => {

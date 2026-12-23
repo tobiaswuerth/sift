@@ -32,6 +32,7 @@ pub struct Pieces {
     pub weights: PathBuf,
 }
 
+#[derive(Clone)]
 pub struct Package {
     folder: PathBuf,
     name: ContentHash,
@@ -52,7 +53,11 @@ impl Package {
             }
         }
         let tokenizer = whole(files, &folder.join(&formula.files.tokenizer), deadline)?;
-        Tokens::load(&tokenizer, formula.most_tokens)?;
+        let highest = Tokens::load(&tokenizer, formula.most_tokens)?.highest();
+        if let Some(id) = highest.filter(|id| *id >= formula.vocabulary) {
+            let unknown = format!("knows the token {id}, which the model's table of {} rows lacks", formula.vocabulary);
+            return Err(Unfit::part(&formula.files.tokenizer, unknown));
+        }
         let reference = reference(files, folder, &formula, deadline)?;
         let gpu = Layout::read(files, &folder.join(&formula.files.gpu.weights), deadline)?;
         let cpu = Layout::read(files, &folder.join(&formula.files.cpu.weights), deadline)?;

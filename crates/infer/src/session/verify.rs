@@ -4,20 +4,47 @@ use sift_model::package::Package;
 use crate::session::vectors::cosine;
 use crate::session::{Breakdown, Session};
 
+const SCORE_GAP: f64 = 0.1;
+const TOGETHER: usize = 64;
+
+pub(crate) fn answers(session: &mut Session, purpose: Purpose, rows: &[Vec<u32>]) -> Result<Vec<Vec<f32>>, Breakdown> {
+    let long = |row: &Vec<u32>| row.len() > TOGETHER;
+    let short: Vec<Vec<u32>> = rows.iter().filter(|row| !long(row)).cloned().collect();
+    let mut together = answered(session, purpose, &short)?.into_iter();
+    let mut found = Vec::with_capacity(rows.len());
+    for row in rows {
+        let alone = if long(row) { answered(session, purpose, std::slice::from_ref(row))? } else { Vec::new() };
+        found.extend(alone.into_iter().next().or_else(|| together.next()));
+    }
+    Ok(found)
+}
+
+fn answered(session: &mut Session, purpose: Purpose, rows: &[Vec<u32>]) -> Result<Vec<Vec<f32>>, Breakdown> {
+    if purpose == Purpose::Ranking {
+        return Ok(session.score(rows)?.into_iter().map(|score| vec![score]).collect());
+    }
+    session.embed(rows)
+}
+
 pub(super) fn verify(session: &mut Session, package: &Package) -> Result<(), Breakdown> {
-    let bound = package.formula().cosine;
+    let formula = package.formula();
     let cases = package.reference().cases();
     let rows: Vec<Vec<u32>> = cases.iter().map(|case| case.ids.clone()).collect();
-    let answered: Vec<Vec<f32>> = if package.formula().kind == Purpose::Ranking {
-        session.score(&rows)?.into_iter().map(|score| vec![score]).collect()
-    } else {
-        session.embed(&rows)?
-    };
-    for (case, vector) in cases.iter().zip(&answered) {
-        let found = cosine(vector, &case.output)?;
-        if !found.is_finite() || found < bound {
-            return Err(Breakdown::Reference { cosine: found, bound });
+    for (case, answer) in cases.iter().zip(answers(session, formula.kind, &rows)?) {
+        if formula.kind == Purpose::Ranking {
+            scored_alike(&answer, &case.output)?;
+        } else {
+            let found = cosine(&answer, &case.output)?;
+            if !found.is_finite() || found < formula.cosine {
+                return Err(Breakdown::Reference { cosine: found, bound: formula.cosine });
+            }
         }
     }
     Ok(())
+}
+
+fn scored_alike(answer: &[f32], wanted: &[f32]) -> Result<(), Breakdown> {
+    let score = |values: &[f32]| values.first().copied().map_or(f64::NAN, f64::from);
+    let gap = (score(answer) - score(wanted)).abs();
+    if gap.is_finite() && gap <= SCORE_GAP { Ok(()) } else { Err(Breakdown::Score { gap, bound: SCORE_GAP }) }
 }

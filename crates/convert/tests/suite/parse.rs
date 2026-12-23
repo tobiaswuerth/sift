@@ -183,6 +183,7 @@ fn a_reader_that_breaks_on_a_file_refuses_that_file_and_serves_the_next() -> Tes
             | Message::Vectors { .. }
             | Message::Rank { .. }
             | Message::Scores { .. }
+            | Message::Refused { .. }
             | Message::Convert { .. }
             | Message::Bye => (0, "another message".to_owned()),
         });

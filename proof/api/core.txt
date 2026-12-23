@@ -68,6 +68,7 @@ crate::num::at fn at (value : u32) -> usize
 crate::num::far fn far (value : u64) -> usize
 crate::num::rounded fn rounded (value : f32) -> i8
 crate::num::thin fn thin (value : usize) -> u32
+crate::num::unit fn unit (vector : & [f32]) -> bool
 crate::num::wide fn wide (value : usize) -> u64
 crate::passages mod
 crate::passages::Passage struct

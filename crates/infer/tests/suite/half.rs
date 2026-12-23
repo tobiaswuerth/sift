@@ -16,6 +16,8 @@ const HALF: u64 = 10;
 const EXTERNAL: u64 = 1;
 const CAST_WIDE: u64 = 1;
 const CAST_HALF: u64 = 10;
+const EPS: f32 = 1e-6;
+const STREAM_SCALE: f32 = 64.0 * 64.0;
 
 struct Node {
     operator: String,
@@ -27,6 +29,17 @@ struct Node {
 struct Graph {
     nodes: Vec<Node>,
     by_output: BTreeMap<String, usize>,
+    scalars: BTreeMap<String, f32>,
+}
+
+fn scalars(graph: &[u8]) -> Result<BTreeMap<String, f32>, Box<dyn std::error::Error>> {
+    let mut found = BTreeMap::new();
+    for tensor in messages(graph, 5)? {
+        let raw = messages(&tensor, 9)?;
+        let Some(Ok(four)) = raw.first().map(|bytes| <[u8; 4]>::try_from(bytes.as_slice())) else { continue };
+        found.insert(text(&tensor, 8)?, f32::from_le_bytes(four));
+    }
+    Ok(found)
 }
 
 impl Graph {
@@ -46,7 +59,7 @@ impl Graph {
             .enumerate()
             .flat_map(|(place, node)| node.outputs.iter().map(move |output| (output.clone(), place)))
             .collect();
-        Ok(Self { nodes, by_output })
+        Ok(Self { nodes, by_output, scalars: scalars(&graph)? })
     }
 
     fn made(&self, output: &str) -> Result<&Node, Box<dyn std::error::Error>> {
@@ -100,6 +113,9 @@ fn check_norm(graph: &Graph, reduction: &Node, norms: &BTreeSet<String>, found: 
     assert_eq!((wide_node.operator.as_str(), cast_target(wide_node)?), ("Cast", CAST_WIDE));
     let original = first_input(wide_node)?;
     let mut held = Graph::output_of(reduction)?.to_owned();
+    let shifted = graph.used(&held)?;
+    let eps_name = shifted.inputs.iter().find(|input| **input != held).ok_or("a norm without its epsilon")?;
+    let eps = *graph.scalars.get(eps_name).ok_or("an epsilon that is no scalar")?;
     for operator in ["Add", "Sqrt", "Reciprocal", "Cast"] {
         let next = graph.used(&held)?;
         assert_eq!(next.operator, operator);
@@ -115,6 +131,9 @@ fn check_norm(graph: &Graph, reduction: &Node, norms: &BTreeSet<String>, found: 
     let scaled = graph.used(Graph::output_of(divided)?)?;
     assert_eq!(scaled.operator, "Mul");
     let weight = scaled.inputs.iter().find(|input| norms.contains(*input)).ok_or("a norm without its weight")?;
+    let of_stream = !weight.contains("q_norm") && !weight.contains("k_norm");
+    let wanted = if of_stream { EPS / STREAM_SCALE } else { EPS };
+    assert_eq!(eps.to_bits(), wanted.to_bits(), "{weight}");
     assert!(found.insert(weight.clone()), "the norm weight {weight} appears twice");
     Ok(())
 }
@@ -123,11 +142,12 @@ fn norm_names(weights: &BTreeMap<String, weights::Tensor>) -> BTreeSet<String> {
     weights.keys().filter(|name| name.contains("norm") && name.ends_with(".weight")).cloned().collect()
 }
 
-fn scaled_name(name: &str) -> bool {
+fn divisor(name: &str) -> f32 {
     let base = name.strip_prefix("model.").unwrap_or(name);
-    base == "embed_tokens.weight"
-        || base.ends_with(".self_attn.o_proj.weight")
-        || base.ends_with(".mlp.down_proj.weight")
+    if base == "embed_tokens.weight" || base.ends_with(".self_attn.o_proj.weight") {
+        return 64.0;
+    }
+    if base.ends_with(".mlp.up_proj.weight") || base.ends_with(".mlp.down_proj.weight") { 8.0 } else { 1.0 }
 }
 
 fn check_weights(singles: &BTreeMap<String, weights::Tensor>, halves: &BTreeMap<String, weights::Halved>) -> Tested {
@@ -136,12 +156,10 @@ fn check_weights(singles: &BTreeMap<String, weights::Tensor>, halves: &BTreeMap<
     for (name, single) in singles {
         let half = halves.get(name).ok_or_else(|| format!("the half weights lack {name}"))?;
         assert_eq!(single.sides, half.sides, "{name}");
-        let factor = if scaled_name(name) {
+        let factor = divisor(name);
+        if factor > 1.0 {
             scaled = scaled.saturating_add(1);
-            64.0
-        } else {
-            1.0
-        };
+        }
         let expected: Vec<u16> = single
             .values
             .iter()
@@ -149,7 +167,7 @@ fn check_weights(singles: &BTreeMap<String, weights::Tensor>, halves: &BTreeMap<
             .collect::<Result<_, _>>()?;
         assert_eq!(half.values, expected, "{name}");
     }
-    assert_eq!(scaled, 5);
+    assert_eq!(scaled, 7);
     Ok(())
 }
 
@@ -186,6 +204,17 @@ fn check_reductions(graph: &Graph, norms: &BTreeSet<String>) -> Tested {
     Ok(())
 }
 
+fn check_length(graph: &Graph) -> Tested {
+    let divided = graph.made(first_input(graph.made("vectors")?)?)?;
+    assert_eq!(divided.operator, "Div");
+    let [wide, size] = divided.inputs.as_slice() else { return Err("a division of two".into()) };
+    let widened = graph.made(wide)?;
+    assert_eq!((widened.operator.as_str(), cast_target(widened)?), ("Cast", CAST_WIDE));
+    let measured = graph.made(size)?;
+    assert_eq!((measured.operator.as_str(), first_input(measured)?), ("ReduceL2", wide.as_str()));
+    Ok(())
+}
+
 fn assert_packed(kind: TinyModel) -> Tested {
     let cache = packed(kind, LAST)?;
     let singles = weights::read(&cache.package.files(PackageDevice::Cpu).weights)?;
@@ -197,6 +226,7 @@ fn assert_packed(kind: TinyModel) -> Tested {
     check_graph_weights(&cache.package.files(PackageDevice::Gpu).graph, halves.len(), HALF)?;
     check_graph_weights(&cache.package.files(PackageDevice::Cpu).graph, singles.len(), FLOAT)?;
     check_reductions(&graph, &norms)?;
+    check_length(&graph)?;
     Ok(())
 }
 
@@ -222,6 +252,24 @@ fn a_modernbert_ranker_is_packed_in_sixteen_bits_with_wide_casts() -> Tested {
         }
     }
     assert!(targets.contains(&FLOAT) && targets.contains(&HALF), "{targets:?}");
+    Ok(())
+}
+
+#[test]
+fn a_mean_is_taken_over_the_positions_that_are_there_by_choice_and_not_by_a_product() -> Tested {
+    for device in [PackageDevice::Cpu, PackageDevice::Gpu] {
+        let cache = packed(TinyModel::ModernBert, Pooled::Mean)?;
+        let graph = Graph::read(&cache.package.files(device).graph)?;
+        let mut chosen = 0_usize;
+        for node in graph.nodes.iter().filter(|node| node.operator == "Where") {
+            let summed = graph.used(Graph::output_of(node)?).is_ok_and(|next| next.operator == "ReduceSum");
+            if summed {
+                assert_eq!(graph.made(first_input(node)?)?.operator, "Unsqueeze");
+                chosen = chosen.saturating_add(1);
+            }
+        }
+        assert_eq!(chosen, 1);
+    }
     Ok(())
 }
 

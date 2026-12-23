@@ -7,7 +7,7 @@ use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::readout::{Readout, read_readouts, write_readouts};
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 const KIND_HELLO: u8 = 1;
 const KIND_READY: u8 = 2;
@@ -19,6 +19,7 @@ const KIND_FAILED: u8 = 7;
 const KIND_BYE: u8 = 8;
 const KIND_CONVERT: u8 = 9;
 const KIND_READOUTS: u8 = 10;
+const KIND_REFUSED: u8 = 11;
 const SENT_BYTES: u8 = 0;
 const SENT_PATH: u8 = 1;
 
@@ -129,6 +130,7 @@ pub enum Message {
     Rank { call: Ticket, pairs: Vec<Vec<u32>> },
     Scores { id: u64, values: Vec<f32> },
     Failed { id: u64, reason: String },
+    Refused { id: u64, reason: String },
     Convert { call: Ticket, name: String, sent: Sent },
     Readouts { id: u64, readouts: Vec<Readout> },
     Bye,
@@ -158,8 +160,8 @@ impl Message {
                 writer.number(*id);
                 write_floats(&mut writer, values);
             }
-            Self::Failed { id, reason } => {
-                writer.byte(KIND_FAILED);
+            Self::Failed { id, reason } | Self::Refused { id, reason } => {
+                writer.byte(self.declining());
                 writer.number(*id);
                 writer.text(reason);
             }
@@ -172,6 +174,10 @@ impl Message {
             Self::Bye => writer.byte(KIND_BYE),
         }
         writer.finish()
+    }
+
+    const fn declining(&self) -> u8 {
+        if matches!(self, Self::Refused { .. }) { KIND_REFUSED } else { KIND_FAILED }
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, Damaged> {
@@ -229,6 +235,7 @@ fn read_message(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
     match reader.byte()? {
         kind @ KIND_HELLO..=KIND_FAILED => read_model(reader, kind),
         kind @ KIND_CONVERT..=KIND_READOUTS => read_converted(reader, kind),
+        KIND_REFUSED => Ok(Message::Refused { id: reader.number()?, reason: reader.text()?.to_owned() }),
         KIND_BYE => Ok(Message::Bye),
         _ => Err(Damaged),
     }

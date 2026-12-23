@@ -164,6 +164,36 @@ fn half_edge_values_in_an_unused_row_convert() -> Tested {
 }
 
 #[test]
+fn a_position_table_shorter_than_the_longest_text_is_refused() -> Tested {
+    let runtime = sift_testkit::runtime::shared()?;
+    let folder = tempfile::tempdir()?;
+    write(folder.path(), TinyModel::Bert, Pooled::Mean)?;
+    let path = folder.path().join("config.json");
+    let text = std::fs::read_to_string(&path)?;
+    std::fs::write(&path, text.replace("\"max_position_embeddings\": 40", "\"max_position_embeddings\": 41"))?;
+    let to = tempfile::tempdir()?;
+    let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err().ok_or("a short table")?;
+    assert_eq!(refused.to_string(), "the position table holds 40 rows, where the longest text needs 41");
+    Ok(())
+}
+
+#[test]
+fn an_epsilon_too_small_for_sixteen_bits_is_refused() -> Tested {
+    let runtime = sift_testkit::runtime::shared()?;
+    let folder = tempfile::tempdir()?;
+    write(folder.path(), TinyModel::Qwen3, Pooled::Last)?;
+    let path = folder.path().join("config.json");
+    let text = std::fs::read_to_string(&path)?;
+    let to = tempfile::tempdir()?;
+    std::fs::write(&path, text.replace("\"rms_norm_eps\": 1e-6", "\"rms_norm_eps\": 9.6e-7"))?;
+    assert_eq!(sift_infer::pack::pack(folder.path(), to.path(), 16, runtime)?.verdict, "passed");
+    std::fs::write(&path, text.replace("\"rms_norm_eps\": 1e-6", "\"rms_norm_eps\": 9.4e-7"))?;
+    let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err().ok_or("a tiny epsilon")?;
+    assert_eq!(refused.to_string(), "the tensor `the norm's epsilon` holds a value too large for a 16-bit float");
+    Ok(())
+}
+
+#[test]
 fn folders_that_cannot_be_used_are_refused() -> Tested {
     let runtime = sift_testkit::runtime::shared()?;
     let empty = tempfile::tempdir()?;
@@ -220,7 +250,7 @@ fn the_pack_command_writes_the_package_and_prints_its_path_and_verdict() -> Test
     assert_eq!(named.len(), 64);
     assert_eq!(lines.get(1), Some(&"reference check: passed"));
     let package = packed_open(&path)?;
-    assert_eq!(package.reference().cases().len(), 24);
+    assert_eq!(package.reference().cases().len(), 26);
     assert_eq!(package.reference().width(), 16);
     Ok(())
 }
@@ -261,11 +291,7 @@ fn extreme_rope_theta_values_convert_without_infinite_or_nan_tables() -> Tested 
     assert_eq!(packed.verdict, "passed");
     std::fs::write(&path, text.replace("\"rope_theta\": 10000.0", "\"rope_theta\": -10000.0"))?;
     let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err().ok_or("a negative theta")?;
-    assert_eq!(
-        refused.to_string(),
-        "the package file `reference.bin` cannot be used, as it holds a value that is not finite: build the package \
-         again with the packer"
-    );
+    assert_eq!(refused.to_string(), "the graph answered a value that is not a number");
     Ok(())
 }
 

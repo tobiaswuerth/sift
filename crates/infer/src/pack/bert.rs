@@ -116,8 +116,13 @@ impl BertWriter {
 pub(crate) fn written(published: &Published, layout: Layout, kept: u32) -> Result<Built, PackFault> {
     let shape = &published.shape;
     let mut builder = Builder::new(layout, Precision::Single);
-    let words = builder.weight_body("embeddings.word_embeddings.weight")?;
+    let word_vectors = graph::token_states(&mut builder, "embeddings.word_embeddings.weight")?;
     let places_weight = builder.weight_body("embeddings.position_embeddings.weight")?;
+    let held = builder.weight_shape(&places_weight).and_then(|sides| sides.first().copied()).unwrap_or(0);
+    let needed = u64::from(shape.pad).saturating_add(1).saturating_add(u64::from(published.recipe.most_tokens));
+    if held < needed {
+        return Err(PackFault::Places { held, needed });
+    }
     let kinds = builder.weight_body("embeddings.token_type_embeddings.weight")?;
     let first_weight = builder.weight_body("embeddings.LayerNorm.weight")?;
     let first_bias = builder.weight_body("embeddings.LayerNorm.bias")?;
@@ -131,7 +136,6 @@ pub(crate) fn written(published: &Published, layout: Layout, kept: u32) -> Resul
     let real = ops::unsqueeze(&mut builder, &real, &[0]);
     let padding = ops::scalar_i64(&mut builder, "pad_position", pad);
     let chosen_places = ops::chosen(&mut builder, &present, &real, &padding);
-    let word_vectors = ops::gathered(&mut builder, &words, PACK_TOKENS_INPUT, 0);
     let place_vectors = ops::gathered(&mut builder, &places_weight, &chosen_places, 0);
     let kind_index = ops::vector_i64(&mut builder, "kind_index", &[0]);
     let kind_row = ops::gathered(&mut builder, &kinds, &kind_index, 0);

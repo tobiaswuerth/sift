@@ -18,6 +18,7 @@ crate::formula::Formula.most_tokens field u32
 crate::formula::Formula.output field String
 crate::formula::Formula.passage field String
 crate::formula::Formula.query field String
+crate::formula::Formula.vocabulary field u32
 crate::formula::Formula.width field u32
 crate::formula::Formula::most_rows const fn most_rows (& self) -> u32
 crate::formula::Formula::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
@@ -170,6 +171,7 @@ crate::reference::Reference::read fn read (bytes : & [u8]) -> Result < Self , Un
 crate::reference::Reference::width const fn width (& self) -> u32
 crate::tokens mod
 crate::tokens::Tokens struct
+crate::tokens::Tokens::highest fn highest (& self) -> Option < u32 >
 crate::tokens::Tokens::ids fn ids (& self , text : & str) -> Result < Vec < u32 > , Unfit >
 crate::tokens::Tokens::load fn load (bytes : & [u8] , most : u32) -> Result < Self , Unfit >
 crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) -> Result < Vec < u32 > , Unfit >

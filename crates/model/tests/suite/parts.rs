@@ -29,7 +29,7 @@ pub(crate) const STAGE: &str = "stage";
 pub(crate) const HEADER: &str = "{\"w\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}";
 
 const MINUTE: Duration = Duration::from_secs(60);
-const EXAMPLE: &str = "{\"kind\":\"embedding\",\"width\":4,\"most_tokens\":512,\"query\":\"query: \",\
+const EXAMPLE: &str = "{\"kind\":\"embedding\",\"width\":4,\"most_tokens\":512,\"vocabulary\":4096,\"query\":\"query: \",\
     \"passage\":\"passage: \",\"inputs\":[\"input_ids\",\"attention_mask\"],\"output\":\"embedding\",\
     \"files\":{\"tokenizer\":\"tokenizer.json\",\"reference\":\"reference.bin\",\
     \"gpu\":{\"graph\":\"graphs.gpu/model.onnx\",\"weights\":\"graphs.gpu/weights.safetensors\"},\

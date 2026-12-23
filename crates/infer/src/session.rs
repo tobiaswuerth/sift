@@ -1,16 +1,20 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use ort::environment::Environment;
 use ort::ep::{CPU, CUDA, TensorRT};
 use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
 use ort::value::TensorRef;
 
-use sift_core::num::at;
+use sift_core::num::{at, unit};
+use sift_core::time::Clock;
 use sift_model::package::Package;
+use sift_store::disk::{Disk, SystemClock};
+use sift_store::files::Files;
 
-use crate::profile::Profile;
-use crate::session::padding::padded;
+use crate::profile::{Profile, fewest_tokens};
+use crate::session::padding::{Bounds, padded};
 
 mod bare;
 mod padding;
@@ -21,6 +25,7 @@ mod verify;
 mod wording;
 
 pub(crate) use bare::bare;
+pub(crate) use verify::answers;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Shaping<'a> {
@@ -99,14 +104,24 @@ pub enum Breakdown {
     Empty,
     Shape(String),
     Reference { cosine: f64, bound: f64 },
+    Score { gap: f64, bound: f64 },
     Number,
+    Length,
     Long { tokens: usize, most: usize },
+    Unknown { id: u32, known: u32 },
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
     Unavailable(Vec<Rejection>),
     Unranked,
 }
 
 impl std::error::Error for Breakdown {}
+
+impl Breakdown {
+    #[must_use]
+    pub const fn harmless(&self) -> bool {
+        matches!(self, Self::Empty | Self::Long { .. } | Self::Unknown { .. } | Self::Unranked)
+    }
+}
 
 impl From<std::io::Error> for Breakdown {
     fn from(error: std::io::Error) -> Self {
@@ -157,10 +172,12 @@ const CPU_PLAN: RoutePlan = RoutePlan {
     threads: true,
 };
 
+#[derive(Clone)]
 pub struct Runtime {
     environment: Environment,
     library: PathBuf,
     threads: usize,
+    files: Arc<dyn Files>,
 }
 
 impl Runtime {
@@ -168,12 +185,14 @@ impl Runtime {
         let refused = |cause: String| Breakdown::Library { path: library.to_owned(), cause };
         let builder = ort::init_from(library).map_err(|error| refused(error.to_string()))?;
         let environment = builder.with_name(ENVIRONMENT).build().map_err(fault)?;
-        Ok(Self { environment, library: library.to_owned(), threads: DEFAULT_THREADS })
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+        let files: Arc<dyn Files> = Arc::new(Disk::from(clock));
+        Ok(Self { environment, library: library.to_owned(), threads: DEFAULT_THREADS, files })
     }
 
     #[must_use]
     pub fn staffed(&self, threads: usize) -> Self {
-        Self { environment: self.environment.clone(), library: self.library.clone(), threads }
+        Self { threads, ..self.clone() }
     }
 
     pub fn session(&self, package: &Package, device: Choice) -> Result<Session, Breakdown> {
@@ -262,19 +281,17 @@ fn commit(package: &Package, plan: RoutePlan, builder: SessionBuilder, graph: &P
 
 fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph: &Path) -> Result<Session, Breakdown> {
     let inner = builder.commit_from_file(graph).map_err(fault)?;
-    Ok(Session {
-        inner,
-        course: plan.course,
-        output: package.formula().output.clone(),
-        most: at(package.formula().most_tokens),
-    })
+    let formula = package.formula();
+    let bounds =
+        Bounds { most: at(formula.most_tokens), fewest: at(fewest_tokens(formula)), known: formula.vocabulary };
+    Ok(Session { inner, course: plan.course, output: formula.output.clone(), bounds })
 }
 
 pub struct Session {
     inner: ort::session::Session,
     output: String,
     course: Course,
-    most: usize,
+    bounds: Bounds,
 }
 
 struct Produced {
@@ -293,7 +310,8 @@ impl Session {
             return Ok(Vec::new());
         }
         let produced = self.run(rows)?;
-        Ok(produced.values.chunks_exact(produced.width).map(<[f32]>::to_vec).collect())
+        let vectors: Vec<Vec<f32>> = produced.values.chunks_exact(produced.width).map(<[f32]>::to_vec).collect();
+        if vectors.iter().all(|vector| unit(vector)) { Ok(vectors) } else { Err(Breakdown::Length) }
     }
 
     pub fn score(&mut self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
@@ -309,7 +327,7 @@ impl Session {
     }
 
     fn run(&mut self, rows: &[Vec<u32>]) -> Result<Produced, Breakdown> {
-        let padding = padded(rows, self.most)?;
+        let padding = padded(rows, self.bounds)?;
         let ids = TensorRef::from_array_view((padding.shape, padding.ids.as_slice())).map_err(fault)?;
         let mask = TensorRef::from_array_view((padding.shape, padding.mask.as_slice())).map_err(fault)?;
         let outputs = self.inner.run(ort::inputs![TOKEN_INPUT => ids, MASK_INPUT => mask]).map_err(fault)?;
@@ -323,6 +341,9 @@ impl Session {
         };
         if rows.len().checked_mul(width) != Some(values.len()) {
             return Err(Breakdown::Shape(format!("{shape:?}")));
+        }
+        if values.iter().any(|value| !value.is_finite()) {
+            return Err(Breakdown::Number);
         }
         Ok(Produced { width, values: values.to_vec() })
     }

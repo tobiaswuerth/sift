@@ -44,6 +44,28 @@ impl Encoder for Thin {
     }
 }
 
+struct Skewed {
+    model: Model,
+    answer: Vec<f32>,
+}
+
+impl Running for Skewed {
+    fn model(&self) -> &Model {
+        &self.model
+    }
+}
+
+impl Encoder for Skewed {
+    fn tokens(&self, _text: &str, _query: bool) -> Result<Vec<u32>, WorkerFault> {
+        Ok(Vec::new())
+    }
+
+    fn submit(&self, rows: Vec<Vec<u32>>, _urgency: Urgency) -> Result<Submitted, WorkerFault> {
+        let answer = self.answer.clone();
+        Ok(Submitted::new(move || Ok(rows.iter().map(|_| answer.clone()).collect())))
+    }
+}
+
 impl Ranker for Thin {
     fn pair(&self, _query: &str, _passage: &str) -> Result<Vec<u32>, WorkerFault> {
         Ok(Vec::new())
@@ -86,10 +108,65 @@ fn checked_vectors_pass_a_whole_answer_and_refuse_a_short_one() -> Tested {
     assert_eq!(
         said(vectors(&thin, vec![vec![1]], Urgency::Bulk)).as_deref(),
         Some(
-            "the model answered with vectors that are missing, of another width or not numbers: check the model \
-             folder, then sync again"
+            "the model answered with vectors that are missing, of another width, not numbers or not of length one: \
+             check the model folder, then sync again"
         )
     );
+    Ok(())
+}
+
+#[test]
+fn checked_vectors_refuse_a_vector_that_is_not_of_length_one() -> Tested {
+    let unwhole = "the model answered with vectors that are missing, of another width, not numbers or not of length one: \
+                   check the model folder, then sync again";
+    for answer in [vec![0.0, 0.0], vec![2.0, 0.0], vec![0.6, 0.6], vec![f32::NAN, 1.0], vec![f32::INFINITY, 0.0]] {
+        let skewed = Skewed { model: model(2), answer: answer.clone() };
+        assert_eq!(
+            said(vectors(&skewed, vec![vec![1], vec![2]], Urgency::Bulk)).as_deref(),
+            Some(unwhole),
+            "{answer:?}"
+        );
+    }
+    for answer in [vec![1.0, 0.0], vec![0.6, 0.8], vec![-0.7, 0.72]] {
+        let unit = Skewed { model: model(2), answer: answer.clone() };
+        assert_eq!(vectors(&unit, vec![vec![1], vec![2]], Urgency::Bulk)?, [answer.clone(), answer]);
+    }
+    Ok(())
+}
+
+#[test]
+fn rows_without_a_token_or_longer_than_the_model_takes_are_refused_before_they_are_sent() -> Tested {
+    let unfit = "a text became no token or more tokens than the model takes: use the same model folder on both ends";
+    let fake = Fake::new("m");
+    let longest = usize::try_from(fake.model().most_tokens)?;
+    assert_eq!(said(vectors(&fake, vec![vec![1], Vec::new()], Urgency::Bulk)).as_deref(), Some(unfit));
+    assert_eq!(said(vectors(&fake, vec![vec![1; longest.saturating_add(1)]], Urgency::Bulk)).as_deref(), Some(unfit));
+    assert_eq!(said(scores(&FakeRanker::new("r"), vec![Vec::new()], Urgency::Bulk)).as_deref(), Some(unfit));
+    assert_eq!(vectors(&fake, vec![vec![1; longest]], Urgency::Bulk)?.len(), 1);
+    assert_eq!(fake.encoded().rows, 1);
+    Ok(())
+}
+
+#[test]
+fn a_call_answered_with_a_refusal_is_an_error_and_the_worker_goes_on() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (address, server) = greeting_then(ready(&package), |mut talk| {
+        let Some(Message::Encode { call: empty, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        talk.say(&Message::Refused { id: empty.id, reason: "a row holds no token".to_owned() })?;
+        let Some(Message::Rank { call: ranked, .. }) = talk.hear()? else { return Err("a rank".to_owned()) };
+        talk.say(&Message::Refused { id: ranked.id, reason: "this model embeds".to_owned() })?;
+        let Some(Message::Encode { call: fine, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
+        talk.say(&Message::Vectors { id: fine.id, width: 3, values: vec![1.0, 0.0, 0.0] })?;
+        talk.drain()
+    })?;
+    let worker = joined(&address, &package)?;
+    let refused = worker.encode(vec![vec![1, 2]], Urgency::Bulk);
+    assert_eq!(refused, Err(WorkerFault::Refused("a row holds no token".to_owned())));
+    assert_eq!(worker.rank(vec![vec![1]], Urgency::Bulk), Err(WorkerFault::Refused("this model embeds".to_owned())));
+    assert_eq!(worker.broken(), None);
+    assert_eq!(worker.encode(vec![vec![1, 2]], Urgency::Bulk)?, [vec![1.0, 0.0, 0.0]]);
+    drop(worker);
+    finished(server)?;
     Ok(())
 }
 

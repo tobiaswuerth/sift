@@ -1,14 +1,16 @@
 use std::time::Duration;
 
-use sift_core::num::at;
+use sift_core::num::{at, unit};
 use sift_proto::message::Model;
 
 use crate::fault::WorkerFault;
 use crate::role::{Encoder, Ranker, Submitted, Urgency};
 
+const UNFIT_ROW: &str =
+    "a text became no token or more tokens than the model takes: use the same model folder on both ends";
 const ROWLESS: &str = "the model worker takes no rows in a call: use the same sift on both ends";
-const UNWHOLE_VECTORS: &str = "the model answered with vectors that are missing, of another width or not numbers: check the model folder, then \
-     sync again";
+const UNWHOLE_VECTORS: &str = "the model answered with vectors that are missing, of another width, not numbers or not of length one: check \
+     the model folder, then sync again";
 const UNWHOLE_SCORES: &str =
     "the ranking model answered with scores that are missing or not numbers: check the model folder";
 
@@ -29,8 +31,7 @@ impl Encoding {
         for part in self.parts {
             vectors.extend(part.finish()?);
         }
-        let complete = |vector: &Vec<f32>| vector.len() == self.width && vector.iter().all(|value| value.is_finite());
-        if vectors.len() == self.asked && vectors.iter().all(complete) {
+        if vectors.len() == self.asked && vectors.iter().all(|vector| vector.len() == self.width && unit(vector)) {
             Ok(vectors)
         } else {
             Err(WorkerFault::Refused(UNWHOLE_VECTORS.to_owned()))
@@ -47,6 +48,9 @@ fn parted(model: &Model, rows: Vec<Vec<u32>>, urgency: Urgency) -> Result<Parted
     let most = at(model.most_rows);
     if most == 0 {
         return Err(WorkerFault::Refused(ROWLESS.to_owned()));
+    }
+    if rows.iter().any(|row| row.is_empty() || row.len() > at(model.most_tokens)) {
+        return Err(WorkerFault::Refused(UNFIT_ROW.to_owned()));
     }
     let mut rest = rows.into_iter().peekable();
     let mut parts = Vec::new();

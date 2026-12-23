@@ -23,11 +23,15 @@ fn masked_by(builder: &mut Builder, condition: &str) -> Result<String, PackFault
     Ok(chosen(builder, condition, &open, &shut))
 }
 
-pub(crate) fn padding_mask(builder: &mut Builder, attention_mask: &str) -> Result<String, PackFault> {
+pub(crate) fn present(builder: &mut Builder, attention_mask: &str) -> String {
     let places = positions(builder, attention_mask);
     let columns = unsqueeze(builder, &places, &[0]);
     let lengths = reduce_sum(builder, attention_mask, &[1], 1);
-    let present = binary(builder, "Less", &columns, &lengths);
+    binary(builder, "Less", &columns, &lengths)
+}
+
+pub(crate) fn padding_mask(builder: &mut Builder, attention_mask: &str) -> Result<String, PackFault> {
+    let present = present(builder, attention_mask);
     let shaped = unsqueeze(builder, &present, &[1, 2]);
     masked_by(builder, &shaped)
 }

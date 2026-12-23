@@ -5,7 +5,7 @@ use sift_model::published::{Published, Recipe};
 use crate::pack::PackFault;
 use crate::pack::graph::{Builder, output_at, vectors_output};
 use crate::pack::ops::{
-    binary, gelu_erf_wide, layer_norm_wide, linear, reduce_sum, sliced_last, unary, widened, zeros_wide,
+    binary, gelu_erf_wide, layer_norm_wide, linear, reduce_norm, sliced_last, unary, widened, zeros_wide,
 };
 
 pub(crate) fn embedding_output(
@@ -18,11 +18,9 @@ pub(crate) fn embedding_output(
     let spread = projected.map_or_else(|| pooled.to_owned(), |weight| linear(builder, pooled, weight));
     let squashed = if recipe.squashed { unary(builder, "Tanh", &spread) } else { spread };
     let cut = sliced_last(builder, &squashed, 0, i64::from(width));
-    let squared = binary(builder, "Mul", &cut, &cut);
-    let total = reduce_sum(builder, &squared, &[-1], 1);
-    let root = unary(builder, "Sqrt", &total);
-    let divided = binary(builder, "Div", &cut, &root);
-    let output = widened(builder, &divided);
+    let wide = widened(builder, &cut);
+    let size = reduce_norm(builder, &wide, &[-1], 1);
+    let output = binary(builder, "Div", &wide, &size);
     output_at(builder, &output, "vectors")
 }
 

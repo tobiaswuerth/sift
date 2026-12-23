@@ -17,10 +17,20 @@ const HALF_SIGN: u16 = 0x8000;
 const HALF_EXPONENT: u16 = 0x7c00;
 const HALF_MANTISSA: u16 = 0x03ff;
 const HALF_INFINITY: u32 = 0x7f80_0000;
-const SCALE_DIVISOR: f32 = 64.0;
+const MLP_DIVISOR: f32 = 8.0;
+pub(crate) const STREAM_DIVISOR: f32 = MLP_DIVISOR * MLP_DIVISOR;
 const EMBEDDING_WEIGHT: &str = "embed_tokens.weight";
-const ATTENTION_OUTPUT: &str = ".self_attn.o_proj.weight";
-const MLP_OUTPUT: &str = ".mlp.down_proj.weight";
+
+struct Divided {
+    ending: &'static str,
+    by: f32,
+}
+
+const DIVIDED: [Divided; 3] = [
+    Divided { ending: ".self_attn.o_proj.weight", by: STREAM_DIVISOR },
+    Divided { ending: ".mlp.up_proj.weight", by: MLP_DIVISOR },
+    Divided { ending: ".mlp.down_proj.weight", by: MLP_DIVISOR },
+];
 
 pub(crate) fn prefix_of(layout: &Layout) -> &'static str {
     if layout.tensors().iter().any(|tensor| tensor.name.starts_with("model.")) { "model." } else { "" }
@@ -155,19 +165,21 @@ fn halves(name: &str, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {
     let (chunks, _) = bytes.as_chunks::<FLOAT_PAIR>();
     let capacity = bytes.len().checked_div(HALF_PAIR).unwrap_or(0);
     let mut out = Vec::with_capacity(capacity);
-    let scaled = scaled_weight(name);
+    let divisor = divisor(name);
     for chunk in chunks {
         let value = f32::from_le_bytes(*chunk);
-        let held = if scaled { value / SCALE_DIVISOR } else { value };
-        let bits = halved(held).ok_or_else(|| PackFault::HalfOverflow(name.to_owned()))?;
+        let bits = halved(value / divisor).ok_or_else(|| PackFault::HalfOverflow(name.to_owned()))?;
         out.extend(bits.to_le_bytes());
     }
     Ok(out)
 }
 
-fn scaled_weight(name: &str) -> bool {
+fn divisor(name: &str) -> f32 {
     let base = name.strip_prefix("model.").unwrap_or(name);
-    base == EMBEDDING_WEIGHT || base.ends_with(ATTENTION_OUTPUT) || base.ends_with(MLP_OUTPUT)
+    if base == EMBEDDING_WEIGHT {
+        return STREAM_DIVISOR;
+    }
+    DIVIDED.iter().find(|divided| base.ends_with(divided.ending)).map_or(1.0, |divided| divided.by)
 }
 
 fn converted(name: &str, scalar: Scalar, bytes: &[u8]) -> Result<Vec<u8>, PackFault> {

@@ -16,18 +16,18 @@ use crate::graph;
 const NEAR: f32 = 1e-6;
 const OPEN_WAIT: Duration = Duration::from_secs(60);
 
-struct Fixture {
+pub(crate) struct Fixture {
     _root: TempDir,
-    folder: PathBuf,
-    package: Package,
+    pub(crate) folder: PathBuf,
+    pub(crate) package: Package,
 }
 
-struct Sample {
-    row: Vec<u32>,
-    output: Vec<f32>,
+pub(crate) struct Sample {
+    pub(crate) row: Vec<u32>,
+    pub(crate) output: Vec<f32>,
 }
 
-fn runtime() -> Result<&'static Runtime, Box<dyn std::error::Error>> {
+pub(crate) fn runtime() -> Result<&'static Runtime, Box<dyn std::error::Error>> {
     Ok(sift_testkit::runtime::shared()?)
 }
 
@@ -51,7 +51,7 @@ fn weights() -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     Ok(bytes)
 }
 
-fn placed(graph: &[u8], recipe: &str, reference: &[u8]) -> Result<Fixture, Box<dyn std::error::Error>> {
+pub(crate) fn placed(graph: &[u8], recipe: &str, reference: &[u8]) -> Result<Fixture, Box<dyn std::error::Error>> {
     let root = tempfile::tempdir()?;
     let folder = root.path().join("a".repeat(64));
     let weights = weights()?;
@@ -68,11 +68,11 @@ fn placed(graph: &[u8], recipe: &str, reference: &[u8]) -> Result<Fixture, Box<d
     Ok(Fixture { _root: root, folder, package })
 }
 
-fn recipe(kind: &str, width: usize, output: &str, cosine: f64) -> String {
+pub(crate) fn recipe(kind: &str, width: usize, output: &str, cosine: f64) -> String {
     let most = graph::WORDS;
     format!(
         concat!(
-            r#"{{"kind":"{kind}","width":{width},"most_tokens":{most},"query":"query: ","#,
+            r#"{{"kind":"{kind}","width":{width},"most_tokens":{most},"vocabulary":4096,"query":"query: ","#,
             r#""passage":"passage: ","inputs":["input_ids","attention_mask"],"output":"{output}","#,
             r#""files":{{"tokenizer":"tokenizer.json","reference":"reference.bin","#,
             r#""gpu":{{"graph":"graphs.gpu/model.onnx","weights":"graphs.gpu/weights.safetensors"}},"#,
@@ -87,16 +87,16 @@ fn recipe(kind: &str, width: usize, output: &str, cosine: f64) -> String {
     )
 }
 
-fn reference(width: u32, samples: Vec<Sample>) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+pub(crate) fn reference(width: u32, samples: Vec<Sample>) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let cases = samples.into_iter().map(|sample| Case { ids: sample.row, output: sample.output });
     Ok(Reference::new(width, cases.collect::<Vec<Case>>())?.bytes())
 }
 
-fn sample_rows() -> Vec<Vec<u32>> {
+pub(crate) fn sample_rows() -> Vec<Vec<u32>> {
     vec![vec![1, 2, 3], vec![7], vec![0, 4, 5, 6, 2]]
 }
 
-fn embedding_reference(rows: &[Vec<u32>]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+pub(crate) fn embedding_reference(rows: &[Vec<u32>]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let mut samples = Vec::new();
     for row in rows {
         samples.push(Sample { row: row.clone(), output: graph::expected(row)? });
@@ -104,7 +104,7 @@ fn embedding_reference(rows: &[Vec<u32>]) -> Result<Vec<u8>, Box<dyn std::error:
     reference(u32::try_from(graph::WIDTH)?, samples)
 }
 
-fn embedding() -> Result<Fixture, Box<dyn std::error::Error>> {
+pub(crate) fn embedding() -> Result<Fixture, Box<dyn std::error::Error>> {
     let reference = embedding_reference(&sample_rows())?;
     placed(&graph::pooled()?, &recipe("embedding", graph::WIDTH, "vectors", 0.99), &reference)
 }
@@ -141,7 +141,7 @@ fn context_at(fixture: &Fixture, name: &str) -> Result<PathBuf, Box<dyn std::err
     Ok(path)
 }
 
-fn refusal(result: Result<Session, Breakdown>) -> Result<String, Box<dyn std::error::Error>> {
+pub(crate) fn refusal(result: Result<Session, Breakdown>) -> Result<String, Box<dyn std::error::Error>> {
     match result {
         Err(breakdown) => Ok(breakdown.to_string()),
         Ok(_) => Err("the session was opened".into()),
