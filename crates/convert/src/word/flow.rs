@@ -70,11 +70,11 @@ impl<'n> Flow<'n> {
     fn attach(&mut self, attachments: &[Attachment]) -> Result<(), ConvertFault> {
         let notes = self.notes;
         for attachment in attachments {
-            let items = match attachment {
-                Attachment::Note(mark) => notes.items(mark),
-                Attachment::TextBox(items) => items.as_slice(),
-            };
-            items.iter().try_for_each(|item| self.place(item))?;
+            match attachment {
+                Attachment::Note(mark) => notes.items(mark).iter().try_for_each(|item| self.place(item))?,
+                Attachment::TextBox(items) => items.iter().try_for_each(|item| self.place(item))?,
+                Attachment::Picture(described) => self.add(Kind::Paragraph, described, self.page)?,
+            }
         }
         Ok(())
     }

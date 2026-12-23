@@ -94,7 +94,7 @@ impl Synced {
     }
 }
 
-pub const MOST_TEXTLESS_NAMED: usize = 20;
+pub const MOST_DOCUMENTS_NAMED: usize = 20;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TextlessDocument {
@@ -104,19 +104,30 @@ pub struct TextlessDocument {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Textless {
+pub struct UnreadDocument {
+    pub path: String,
+    pub pages: u64,
+    pub unread: u64,
+    pub cause: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PageCount<D> {
     pub documents: u64,
     pub pages: u64,
-    pub named: Vec<TextlessDocument>,
+    pub named: Vec<D>,
     pub whole: bool,
     pub fault: Option<String>,
 }
 
-impl Textless {
-    pub(crate) fn note(&mut self, document: TextlessDocument) {
+pub type Textless = PageCount<TextlessDocument>;
+pub type UnreadPages = PageCount<UnreadDocument>;
+
+impl<D> PageCount<D> {
+    pub(crate) fn note(&mut self, document: D, pages: u64) {
         self.documents = self.documents.saturating_add(1);
-        self.pages = self.pages.saturating_add(document.without);
-        if self.named.len() < MOST_TEXTLESS_NAMED {
+        self.pages = self.pages.saturating_add(pages);
+        if self.named.len() < MOST_DOCUMENTS_NAMED {
             self.named.push(document);
         }
     }
@@ -140,6 +151,7 @@ pub struct Detail {
     pub stages: Vec<StageReport>,
     pub last: Option<Synced>,
     pub textless: Textless,
+    pub unread: UnreadPages,
     pub without_vector: WithoutVector,
 }
 

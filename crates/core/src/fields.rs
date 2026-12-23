@@ -14,6 +14,8 @@ const FRACTION_MARK: char = '.';
 const DAY_MARKS: usize = 2;
 const FIELD_LEAST_DATE: usize = 7;
 pub const PAGES_WITHOUT_TEXT: &str = "pages_without_text";
+pub const PAGES_UNREAD: &str = "pages_unread";
+pub const UNREAD_CAUSE: &str = "unread_cause";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FieldValue {

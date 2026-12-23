@@ -26,6 +26,12 @@ pub(super) enum RtfShape {
     Heading(u8),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RtfAside {
+    Note,
+    Picture,
+}
+
 #[derive(Default)]
 pub(super) struct RtfDraft {
     blocks: Blocks,
@@ -35,6 +41,7 @@ pub(super) struct RtfDraft {
     tabled: bool,
     row: Vec<Cell>,
     table: Option<Table>,
+    pictured: Vec<String>,
     notes: Vec<String>,
 }
 
@@ -43,8 +50,11 @@ impl RtfDraft {
         self.text.push_str(text);
     }
 
-    pub(super) fn note(&mut self, text: String) {
-        self.notes.push(text);
+    pub(super) fn attach(&mut self, aside: RtfAside, text: String) {
+        match aside {
+            RtfAside::Picture if self.tabled => self.pictured.push(text),
+            RtfAside::Picture | RtfAside::Note => self.notes.push(text),
+        }
     }
 
     pub(super) fn shape(&mut self, shape: RtfShape) {
@@ -60,6 +70,7 @@ impl RtfDraft {
     pub(super) fn end(&mut self, ending: RtfEnding) -> Result<(), ConvertFault> {
         match ending {
             RtfEnding::Paragraph if self.tabled => {
+                describe(&mut self.text, &mut self.pictured);
                 self.text.push('\n');
                 Ok(())
             }
@@ -81,6 +92,7 @@ impl RtfDraft {
         if self.row.len() >= MOST_COLUMNS {
             return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
         }
+        describe(&mut self.text, &mut self.pictured);
         let text = mem::take(&mut self.text).trim().to_owned();
         self.row.push(Cell { text, wide: 1, tall: 1 });
         Ok(())
@@ -99,7 +111,8 @@ impl RtfDraft {
     }
 
     fn release(&mut self) -> Result<(), ConvertFault> {
-        mem::take(&mut self.notes).iter().try_for_each(|note| self.blocks.add(Kind::Paragraph, note).map(drop))
+        let mut asides = mem::take(&mut self.pictured).into_iter().chain(mem::take(&mut self.notes));
+        asides.try_for_each(|aside| self.blocks.add(Kind::Paragraph, &aside).map(drop))
     }
 
     fn end_row(&mut self) -> Result<(), ConvertFault> {
@@ -119,6 +132,13 @@ impl RtfDraft {
             self.blocks.add(Kind::Table, &text)?;
         }
         self.release()
+    }
+}
+
+fn describe(text: &mut String, pictured: &mut Vec<String>) {
+    for described in pictured.drain(..) {
+        text.push('\n');
+        text.push_str(&described);
     }
 }
 

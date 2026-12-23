@@ -29,7 +29,7 @@ use crate::jobs::{Jobs, Lender, Order};
 use crate::model::{Anew, ModelSlot, proven};
 use crate::reply::{Described, Detail, Documents, MOST_FIELDS_LISTED, Missed, ModelStatus, Models, Status, Synced};
 use crate::setup::{Scoped, Setup};
-use crate::survey::{Looking, SURVEY_SPAN, without_vector};
+use crate::survey::{Looking, PagesFound, SURVEY_SPAN, without_vector};
 use crate::tokens;
 use crate::veil::said;
 
@@ -234,6 +234,7 @@ impl Handling<'_> {
             let snapshot = scope.collection.snapshot();
             let manifest = snapshot.manifest();
             let progress = self.jobs.progress(&scope.name);
+            let PagesFound { textless, unread } = local.pages(&looking);
             collections.push(Detail {
                 described: self.described(scope),
                 manifest: manifest.number,
@@ -242,7 +243,8 @@ impl Handling<'_> {
                 encoder: manifest.encoder.map(|key| key.to_string()),
                 stages: progress.stages,
                 last: progress.last,
-                textless: local.textless(&looking),
+                textless,
+                unread,
                 without_vector: without_vector(&snapshot, scope.collection.io(looking.reading)),
             });
         }

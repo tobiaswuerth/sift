@@ -1,5 +1,6 @@
 mod styles;
 mod held;
+mod label;
 mod inline;
 mod flow;
 mod furniture;
@@ -13,6 +14,7 @@ use sift_proto::block::Piece;
 use self::flow::OpenFlow;
 use self::furniture::PageFurniture;
 use self::held::HeldText;
+use self::inline::OpenSaid;
 use self::styles::OpenStyles;
 use crate::archive::Archive;
 use crate::blocks::Blocks;
@@ -111,7 +113,7 @@ impl OpenReader {
         while let Some(child) = events.child()? {
             if child.is(Namespace::OpenOffice, "text") {
                 self.written = true;
-                let mut found = |kind, text: &str| self.body.add(kind, text).map(drop);
+                let mut found = |said: OpenSaid, text: &str| self.body.add(said.kind(), text).map(drop);
                 OpenFlow::new(styles, &HeldText::default(), &mut found).read(events)?;
             } else if child.is(Namespace::OpenOffice, "spreadsheet") {
                 sheet::read(events, styles, &mut self.body)?;

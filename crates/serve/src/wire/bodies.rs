@@ -201,11 +201,21 @@ pub(crate) struct TextlessDocumentBody {
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
-pub(crate) struct TextlessBody {
+pub(crate) struct UnreadDocumentBody {
+    pub(crate) path: String,
+    pub(crate) pages: u64,
+    pub(crate) unread: u64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) cause: String,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct PageCountBody<D> {
     pub(crate) documents: u64,
     pub(crate) pages: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) listed: Vec<TextlessDocumentBody>,
+    pub(crate) listed: Vec<D>,
     pub(crate) counted_whole: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fault: Option<String>,
@@ -222,7 +232,8 @@ pub(crate) struct DetailBody {
     pub(crate) encoder: Option<String>,
     pub(crate) stages: Vec<StageBody>,
     pub(crate) last_sync: Option<SyncReportBody>,
-    pub(crate) pages_without_text: TextlessBody,
+    pub(crate) pages_without_text: PageCountBody<TextlessDocumentBody>,
+    pub(crate) pages_unread: PageCountBody<UnreadDocumentBody>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) numberless_files: Vec<SkippedBody>,
     #[serde(skip_serializing_if = "Option::is_none")]

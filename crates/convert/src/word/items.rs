@@ -34,6 +34,7 @@ pub(super) struct NoteMark {
 pub(super) enum Attachment {
     Note(NoteMark),
     TextBox(Vec<Item>),
+    Picture(String),
 }
 
 pub(super) enum Item {
@@ -68,13 +69,6 @@ impl Paragraph {
 
     pub(super) fn turn(&mut self) {
         self.parts.push(mem::take(&mut self.text));
-    }
-
-    pub(super) fn describe(&mut self, alternative: &str) {
-        if self.text.chars().last().is_some_and(|letter| !letter.is_whitespace()) {
-            self.text.push(' ');
-        }
-        self.text.push_str(alternative);
     }
 
     pub(super) fn attach(&mut self, attachment: Attachment) {

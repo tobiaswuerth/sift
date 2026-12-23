@@ -75,6 +75,33 @@ fn a_pdf_is_read_searched_by_page_and_its_pages_without_text_are_shown() -> Test
 }
 
 #[test]
+fn a_pdf_with_a_page_that_cannot_be_loaded_is_named_by_status_with_the_number_and_the_cause() -> Tested {
+    pdf_library()?;
+    let kit = sandbox()?;
+    let papers = kit.root.join("papers");
+    fs::create_dir_all(&papers)?;
+    let pages = [Some("the lighthouse keeper logs the tide"), None];
+    fs::write(papers.join("whole.pdf"), pdf(&pages))?;
+    let torn = String::from_utf8(pdf(&pages))?.replace("6 0 R] /Count", "9 0 R] /Count");
+    fs::write(papers.join("torn.pdf"), torn)?;
+    json(&sift(&kit.home, &["add", "papers", &text(&papers)])?)?;
+    json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
+    let status = json(&sift(&kit.home, &["status"])?)?;
+    let cause = "the PDF library gives no reason";
+    let wanted = json!({
+        "documents": 1, "pages": 1, "counted_whole": true,
+        "listed": [{ "path": "torn.pdf", "pages": 2, "unread": 1, "cause": cause }]
+    });
+    assert_eq!(at(&status, "/collections/0/pages_unread"), wanted);
+    let blank = json!({
+        "documents": 1, "pages": 1, "counted_whole": true,
+        "listed": [{ "path": "whole.pdf", "pages": 2, "without_text": 1 }]
+    });
+    assert_eq!(at(&status, "/collections/0/pages_without_text"), blank);
+    Ok(())
+}
+
+#[test]
 fn a_folder_of_pictures_is_counted_as_pages_without_text_and_a_broken_one_is_named() -> Tested {
     let kit = sandbox()?;
     let pictures = kit.root.join("pictures");

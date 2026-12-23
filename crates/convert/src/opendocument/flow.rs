@@ -7,7 +7,8 @@ use sift_core::num::far;
 use sift_core::text::Kind;
 
 use super::held::{HeldText, repeated_bytes};
-use super::inline::{Inline, paragraph, passed_over, repeated};
+use super::inline::{Inline, OpenSaid, paragraph, passed_over, repeated};
+use super::label::OpenLabel;
 use super::styles::OpenStyles;
 use crate::fault::ConvertFault;
 use crate::office::xml::{Events, Namespace, Tag};
@@ -18,7 +19,13 @@ const MOST_REPEATS: u32 = 1 << 14;
 const TOO_REPEATED: &str = "a table repeats a row or a cell more often than the converter reads";
 const ROW_HOLDERS: &[&str] = &["table-header-rows", "table-rows", "table-row-group"];
 
-pub(super) type OpenFound<'f> = &'f mut dyn FnMut(Kind, &str) -> Result<(), ConvertFault>;
+pub(super) type OpenFound<'f> = &'f mut dyn FnMut(OpenSaid, &str) -> Result<(), ConvertFault>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OpenPictures {
+    Told,
+    PassedOver,
+}
 
 pub(super) struct OpenFlow<'s, 'f> {
     styles: &'s OpenStyles,
@@ -33,10 +40,15 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
     }
 
     pub(super) fn read<R: Read>(&mut self, events: &mut Events<R>) -> Result<(), ConvertFault> {
+        let mut label = OpenLabel::default();
         while let Some(child) = events.child()? {
-            self.place(events, &child)?;
+            if OpenLabel::named(&child) {
+                label.read(events, &child)?;
+            } else {
+                self.place(events, &child)?;
+            }
         }
-        Ok(())
+        label.told().map_or(Ok(()), |told| (self.found)(OpenSaid::Picture, &told))
     }
 
     fn place<R: Read>(&mut self, events: &mut Events<R>, child: &Tag) -> Result<(), ConvertFault> {
@@ -50,7 +62,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             let mut table = Table::default();
             self.read_rows(events, &mut table)?;
             self.held.release(table.weight());
-            return table.finish()?.map_or(Ok(()), |text| (self.found)(Kind::Table, &text));
+            return table.finish()?.map_or(Ok(()), |text| (self.found)(OpenSaid::Words(Kind::Table), &text));
         }
         let listed = self.listed || child.is(Namespace::OpenText, "list");
         let outer = mem::replace(&mut self.listed, listed);
@@ -68,8 +80,8 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
         let mut inline = Inline::default();
         inline.read(events, self.styles, self.held)?;
         self.held.release(inline.weight());
-        (self.found)(kind, &inline.text)?;
-        inline.asides.iter().try_for_each(|aside| (self.found)(Kind::Paragraph, aside))
+        (self.found)(OpenSaid::Words(kind), &inline.text)?;
+        inline.asides.iter().try_for_each(|aside| (self.found)(aside.said, &aside.text))
     }
 
     fn read_rows<R: Read>(&mut self, events: &mut Events<R>, table: &mut Table) -> Result<(), ConvertFault> {
@@ -93,7 +105,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
         self.held.release(table.weight());
         let cut = table.push(cells.iter().map(copied).collect())?;
         self.held.take(table.weight())?;
-        cut.map_or(Ok(()), |cut| (self.found)(Kind::Table, &cut))
+        cut.map_or(Ok(()), |cut| (self.found)(OpenSaid::Words(Kind::Table), &cut))
     }
 
     fn read_cells<R: Read>(&self, events: &mut Events<R>) -> Result<Vec<Cell>, ConvertFault> {
@@ -106,7 +118,7 @@ impl<'s, 'f> OpenFlow<'s, 'f> {
             let spanned = |name: &str| span(child.attribute(Namespace::OpenTable, name));
             let (wide, tall) = (spanned("number-columns-spanned")?, spanned("number-rows-spanned")?);
             let times = times(&child, "number-columns-repeated")?;
-            let cell = Cell { text: shown(events, self.styles, self.held)?, wide, tall };
+            let cell = Cell { text: shown(events, self.styles, self.held, OpenPictures::Told)?, wide, tall };
             if cells.len().saturating_add(far(u64::from(times))) > MOST_COLUMNS {
                 return Err(ConvertFault::Refused(TOO_WIDE.to_owned()));
             }
@@ -121,10 +133,14 @@ pub(super) fn shown<R: Read>(
     events: &mut Events<R>,
     styles: &OpenStyles,
     held: &HeldText,
+    pictures: OpenPictures,
 ) -> Result<String, ConvertFault> {
     let mut lines = String::new();
-    let mut found = |kind: Kind, text: &str| {
-        let line = if kind == Kind::Table { Cow::Borrowed(text) } else { Cow::Owned(inline(text)) };
+    let mut found = |said: OpenSaid, text: &str| {
+        if said == OpenSaid::Picture && pictures == OpenPictures::PassedOver {
+            return Ok(());
+        }
+        let line = if said.kind() == Kind::Table { Cow::Borrowed(text) } else { Cow::Owned(inline(text)) };
         if line.is_empty() {
             return Ok(());
         }

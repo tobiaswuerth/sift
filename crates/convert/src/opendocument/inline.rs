@@ -1,8 +1,10 @@
 use std::io::Read;
 
 use sift_core::num::far;
+use sift_core::text::Kind;
 
 use super::held::HeldText;
+use super::label::OpenLabel;
 use super::styles::{OpenStyles, StyleFamily};
 use crate::fault::ConvertFault;
 use crate::office::xml::{Event, Events, Namespace, Tag};
@@ -32,15 +34,36 @@ const OPEN_HOLDERS: &[&str] = &[
 ];
 const ASIDE_COST: usize = 48;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OpenSaid {
+    Words(Kind),
+    Picture,
+}
+
+impl OpenSaid {
+    pub(super) const fn kind(self) -> Kind {
+        match self {
+            Self::Words(kind) => kind,
+            Self::Picture => Kind::Paragraph,
+        }
+    }
+}
+
+pub(super) struct OpenAside {
+    pub(super) said: OpenSaid,
+    pub(super) text: String,
+}
+
 #[derive(Default)]
 pub(super) struct Inline {
     pub(super) text: String,
-    pub(super) asides: Vec<String>,
+    pub(super) asides: Vec<OpenAside>,
 }
 
 impl Inline {
     pub(super) fn weight(&self) -> usize {
-        let beside = |total: usize, aside: &String| total.saturating_add(aside.len()).saturating_add(ASIDE_COST);
+        let beside =
+            |total: usize, aside: &OpenAside| total.saturating_add(aside.text.len()).saturating_add(ASIDE_COST);
         self.asides.iter().fold(self.text.len(), beside)
     }
 
@@ -50,10 +73,13 @@ impl Inline {
         styles: &OpenStyles,
         held: &HeldText,
     ) -> Result<(), ConvertFault> {
+        let first = self.asides.len();
+        let mut label = OpenLabel::default();
         loop {
             match events.next()? {
-                Event::End => return Ok(()),
+                Event::End => return label.told().map_or(Ok(()), |told| self.describe(first, told, held)),
                 Event::Text(text) => self.write(&text, held)?,
+                Event::Start(element) if OpenLabel::named(&element) => label.read(events, &element)?,
                 Event::Start(element) => self.enter(events, styles, held, &element)?,
             }
         }
@@ -62,6 +88,12 @@ impl Inline {
     fn write(&mut self, text: &str, held: &HeldText) -> Result<(), ConvertFault> {
         held.take(text.len())?;
         self.text.push_str(text);
+        Ok(())
+    }
+
+    fn describe(&mut self, first: usize, told: String, held: &HeldText) -> Result<(), ConvertFault> {
+        held.take(told.len().saturating_add(ASIDE_COST))?;
+        self.asides.insert(first, OpenAside { said: OpenSaid::Picture, text: told });
         Ok(())
     }
 
@@ -85,7 +117,7 @@ impl Inline {
         held.take(ASIDE_COST)?;
         let mut aside = Self::default();
         aside.read(events, styles, held)?;
-        self.asides.push(aside.text);
+        self.asides.push(OpenAside { said: OpenSaid::Words(Kind::Paragraph), text: aside.text });
         self.asides.append(&mut aside.asides);
         Ok(())
     }
@@ -99,9 +131,9 @@ pub(super) fn passed_over(element: &Tag, styles: &OpenStyles) -> bool {
     let unshown = element.space() == Namespace::OpenText && OPEN_UNSHOWN.contains(&element.name());
     let veiled = styles.hides(StyleFamily::Span, element) || styles.hides(StyleFamily::Paragraph, element);
     let concealed = element.attribute(Namespace::OpenText, "display") == Some("none");
-    let described = element.space() == Namespace::OpenPicture;
+    let drawn = element.space() == Namespace::OpenPicture || element.is(Namespace::OpenDrawing, "image-map");
     let wordless = element.space() == Namespace::OpenOffice && !OPEN_HOLDERS.contains(&element.name());
-    unshown || veiled || concealed || described || wordless
+    unshown || veiled || concealed || drawn || wordless
 }
 
 fn sign(element: &Tag) -> Option<String> {

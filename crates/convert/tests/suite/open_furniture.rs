@@ -161,3 +161,12 @@ fn a_header_counts_among_the_blocks_a_file_may_give() -> Tested<()> {
     assert_eq!(refusal, "the file holds more blocks than the converter returns");
     Ok(())
 }
+
+#[test]
+fn a_picture_in_a_header_says_nothing_as_in_word_and_rich_text() -> Tested<()> {
+    let logo = "<draw:frame><draw:image/><svg:desc>The lantern of the harbor office</svg:desc></draw:frame>";
+    let header = format!("<style:header><text:p>Harbor{logo}</text:p>{logo}</style:header>");
+    let expected = ["Harbor", "The harbor opens at dawn."].map(prose);
+    assert_eq!(paged(&page("A", &header))?, expected);
+    Ok(())
+}

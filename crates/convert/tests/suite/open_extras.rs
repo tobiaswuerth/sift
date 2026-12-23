@@ -41,18 +41,6 @@ fn open_comments_on_a_slide_give_nothing() -> Tested<()> {
 }
 
 #[test]
-fn open_picture_titles_and_descriptions_give_nothing() -> Tested<()> {
-    let body = concat!(
-        "<text:p>a<draw:frame><draw:image/><svg:title>Logo</svg:title>",
-        "<svg:desc>A drawn lantern</svg:desc></draw:frame>b</text:p>",
-    );
-    assert_eq!(text_document("", body)?, vec![block(Kind::Paragraph, "ab")]);
-    let slide = "<draw:page><draw:frame><draw:image/><svg:title>Logo</svg:title></draw:frame></draw:page>";
-    assert_eq!(slideshow("", slide)?, Vec::new());
-    Ok(())
-}
-
-#[test]
 fn open_text_and_slide_tables_repeat_their_cells_and_rows() -> Tested<()> {
     let markdown = "| k | k |\n| --- | --- |\n| k | k |";
     assert_eq!(text_document("", &repeating())?, vec![block(Kind::Table, markdown)]);

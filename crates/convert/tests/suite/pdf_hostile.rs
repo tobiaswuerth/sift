@@ -17,7 +17,7 @@ use crate::pdf_kit::{
 
 const UNREADABLE: &str = "is not a PDF that can be read";
 const NO_PAGE_LOADED: &str =
-    "is not a PDF that can be read: none of its 1 pages can be loaded (PdfiumLibraryInternalError(Unknown))";
+    "is not a PDF that can be read: none of its 1 pages can be loaded (the PDF library gives no reason)";
 const TOO_MANY: &str = "holds more than 20,000 pages: split it";
 const LOCKED: &str = "is protected by a password: save it without one";
 const MOST_PAGES: usize = 20_000;

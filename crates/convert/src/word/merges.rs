@@ -52,7 +52,12 @@ impl RowDraft {
             Item::Paragraph(paragraph) => {
                 self.turns = self.turns.saturating_add(thin(paragraph.parts.len()));
                 texts.extend(paragraph.parts.into_iter().chain(iter::once(paragraph.text)));
-                self.attachments.extend(paragraph.attachments);
+                for attachment in paragraph.attachments {
+                    match attachment {
+                        Attachment::Picture(described) => texts.push(described),
+                        Attachment::Note(_) | Attachment::TextBox(_) => self.attachments.push(attachment),
+                    }
+                }
             }
             Item::Table(table) => {
                 for row in table.rows {

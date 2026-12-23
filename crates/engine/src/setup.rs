@@ -16,10 +16,10 @@ use crate::far::Distant;
 use crate::fault::Fault;
 use crate::home::{Home, Standing, stored_source};
 use crate::jobs::{Lending, REMOVED, UNSET};
-use crate::reply::{Described, Textless};
+use crate::reply::Described;
 use crate::slots::{Earlier, ModelSlots};
 use crate::starter::Starter;
-use crate::survey::{Looking, PageSurvey};
+use crate::survey::{Looking, PageSurvey, PagesFound};
 use crate::tuning::Tuning;
 
 const UNENCODED: &str = "no passage is encoded yet: sync to encode them";
@@ -31,8 +31,8 @@ pub(crate) struct Local {
 }
 
 impl Local {
-    pub(crate) fn textless(&self, looking: &Looking<'_>) -> Textless {
-        self.survey.textless(&self.collection, looking)
+    pub(crate) fn pages(&self, looking: &Looking<'_>) -> PagesFound {
+        self.survey.look(&self.collection, looking)
     }
 }
 

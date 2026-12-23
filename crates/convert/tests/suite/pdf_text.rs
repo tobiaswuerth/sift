@@ -61,7 +61,7 @@ fn mail(attachment: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_pdf_in_any_case_is_the_kind_pdf_that_does_not_nest() {
-    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 7, nests: false });
+    let expected = Some(ConverterKind { name: "pdf".to_owned(), version: 8, nests: false });
     for name in ["plan.pdf", "plan.PDF", "plan.Pdf"] {
         assert_eq!(sift_convert::kind(name), expected, "{name}");
     }

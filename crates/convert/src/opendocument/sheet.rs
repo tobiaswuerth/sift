@@ -6,7 +6,7 @@ use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::MOST_BLOCK_BYTES;
 
-use super::flow::shown;
+use super::flow::{OpenPictures, shown};
 use super::held::{HeldText, repeated_bytes};
 use super::inline::repeated;
 use super::styles::{OpenStyles, StyleFamily};
@@ -145,7 +145,7 @@ impl OpenSheet<'_> {
                 events.skip()?;
                 continue;
             }
-            let text = shown(events, self.styles, &HeldText::default())?;
+            let text = shown(events, self.styles, &HeldText::default(), OpenPictures::PassedOver)?;
             if text.is_empty() {
                 continue;
             }
