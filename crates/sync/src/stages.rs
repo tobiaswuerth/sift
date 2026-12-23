@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use sift_convert::FILE_CHANGED;
+use sift_convert::{ConvertFault, FILE_CHANGED};
 use sift_core::hash::{ContentHash, Hashing};
 use sift_core::held::locked;
 use sift_core::markup::titled;
@@ -21,6 +21,7 @@ use crate::run::{RECORD, Run, done_work, note_fields, owner, resend, send, skip}
 use crate::seal::{gather, index};
 use crate::source::Listed;
 use crate::standing::{Sort, Unchanged, fail_unread, unchanged};
+use crate::trials::{stands, trial};
 use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
 
 const MOST_FILE: u64 = 64 << 20;
@@ -173,6 +174,9 @@ fn pass_over(run: &Run, sort: Sort, entry: Entry) {
 }
 
 fn fresh(run: &Run, target: &FetchKind, entry: &Entry) -> bool {
+    if let State::Failed { trial, .. } = &entry.state {
+        return stands(trial.as_ref(), target);
+    }
     let (Some(content), Some(kind)) = (entry.state.content(), target.kind()) else {
         return entry.state.content().is_none() || target.kind().is_none();
     };
@@ -215,8 +219,9 @@ fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
 
 fn refuse(run: &Run, fetch: Fetch, reason: &str) {
     let Stamp { size, changed } = fetch.stamp;
+    let trial = trial(&fetch.target, &ConvertFault::Refused(reason.to_owned()));
     run.fail(fetch.path.clone(), reason.to_owned());
-    run.note(Entry { path: fetch.path, state: State::Failed { size, changed, reason: reason.to_owned() } });
+    run.note(Entry { path: fetch.path, state: State::Failed { size, changed, reason: reason.to_owned(), trial } });
 }
 
 fn hashed(run: &Run, fetch: &Fetch, first: &[u8]) -> Result<Option<ContentHash>, Failure> {

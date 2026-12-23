@@ -4,7 +4,7 @@ crate use crate :: drawing :: GivePage
 crate use crate :: fault :: { ConvertFault , FILE_CHANGED }
 crate use crate :: layout :: converted
 crate use crate :: pdf :: PdfLibrary
-crate use crate :: role :: { Converter , ConverterKind }
+crate use crate :: role :: { Allotment , Converter , ConverterKind }
 crate use crate :: worker :: { ANSWER_QUEUE , Process }
 crate use crate :: { kind :: kind , serve :: Readers , serve :: serve , serve :: serve_by , serve :: serve_with }
 crate::chooser::Chooser struct
@@ -12,7 +12,7 @@ crate::chooser::Chooser::new const fn new (inner : Arc < dyn Converter > , unrea
 crate::converters::CONVERT_DEADLINE const Duration
 crate::converters::CONVERT_IDLE const Duration
 crate::converters::Converters struct
-crate::converters::Converters::new fn new (open : Opener , clock : Arc < dyn Clock > , idle : Duration) -> Arc < Self >
+crate::converters::Converters::new fn new (open : Opener , clock : Arc < dyn Clock > , idle : Duration , allotment : Allotment) -> Arc < Self >
 crate::converters::Converters::rest fn rest (& self)
 crate::converters::Converters::spawned fn spawned (program : & Path , clock : Arc < dyn Clock > , patience : Duration , memory : u64) -> Arc < Self >
 crate::converters::MEMORY_CAP const u64
@@ -26,7 +26,11 @@ crate::layout::converted fn converted (blocks : & [Piece]) -> Converted
 crate::pdf::PdfLibrary struct
 crate::pdf::PdfLibrary::at const fn at (path : Option < PathBuf >) -> Self
 crate::pdf::PdfLibrary::beside fn beside (program : io :: Result < PathBuf > , named : Option < OsString > , file : & str) -> Self
+crate::role::Allotment struct
+crate::role::Allotment.memory field u64
+crate::role::Allotment.patience field Duration
 crate::role::Converter trait : Send + Sync
+crate::role::Converter::allotment fn allotment (& self) -> Allotment
 crate::role::Converter::broken fn broken (& self) -> Option < ConvertFault >
 crate::role::Converter::convert fn convert (& self , name : & str , bytes : Vec < u8 >) -> Result < Vec < Readout > , ConvertFault >
 crate::role::Converter::convert_file fn convert_file (& self , name : & str , file : & Path , size : u64) -> Result < Vec < Readout > , ConvertFault >

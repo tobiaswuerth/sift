@@ -6,7 +6,7 @@ use sift_core::hash::checksum;
 use sift_proto::readout::Readout;
 
 use crate::fault::ConvertFault;
-use crate::role::{Converter, ConverterKind};
+use crate::role::{Allotment, Converter, ConverterKind};
 
 pub struct Chooser {
     inner: Arc<dyn Converter>,
@@ -44,6 +44,10 @@ impl Converter for Chooser {
         let left: Vec<&str> = self.unread.iter().map(String::as_str).collect();
         let version = checksum(format!("{} without {}", kind.version, left.join(",")).as_bytes());
         Some(ConverterKind { version, ..kind })
+    }
+
+    fn allotment(&self) -> Allotment {
+        self.inner.allotment()
     }
 
     fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {

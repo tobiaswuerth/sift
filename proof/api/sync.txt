@@ -12,14 +12,17 @@ crate::addresses::Owner::FILE const Self
 crate::addresses::Owner::numbered fn numbered (file : & str , before : usize) -> Result < Self , Failure >
 crate::addresses::Owners type = HashMap < AddressHash , Owner >
 crate::claims mod
-crate::claims::Claimed enum {Never, Pending, Failed (String)}
+crate::claims::Claimed enum {Never, Pending, Failed (Mishap)}
 crate::claims::Claims struct
-crate::claims::Claims::fail fn fail (& self , content : & ContentHash , reason : & str)
+crate::claims::Claims::fail fn fail (& self , content : & ContentHash , mishap : Mishap)
 crate::claims::Claims::held fn held (& self) -> usize
 crate::claims::Claims::of fn of (& self , content : & ContentHash) -> Claimed
 crate::claims::Claims::release fn release (& self , segments : & [u64]) -> HashSet < ContentHash >
 crate::claims::Claims::seal fn seal (& self , segment : u64 , contents : & [ContentHash])
 crate::claims::Claims::take fn take (& self , content : & ContentHash , stored : impl FnOnce () -> Result < bool , Failure >) -> Result < bool , Failure >
+crate::claims::Mishap struct
+crate::claims::Mishap.reason field String
+crate::claims::Mishap.trial field Option < Trial >
 crate::control mod
 crate::control::CONTROL const & str
 crate::control::Judged type = Option < Vec < f32 > >

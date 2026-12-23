@@ -1,9 +1,9 @@
 46f8735e338837edf48a97ed5a027cd6 tests/suite/catalog.rs::Rig::folded
 6b6364635900f319f089ff0fe5425038 tests/suite/catalog.rs::Rig::io
-3ae42b52c82b4e7a1d7d40f9f0991de9 tests/suite/catalog.rs::Rig::new
-b4937290e8e0d4e555753f11b11b1de8 tests/suite/catalog.rs::Rig::open
-a34eca7b9e457a271f7cb06978f2f963 tests/suite/catalog.rs::Rig::put
-d59e545e3d70b324925225533dfc323a tests/suite/catalog.rs::Rig::scanned
+59a42928172443519317d17f2852c6f9 tests/suite/catalog.rs::Rig::new
+2bde72043c9323e1d411e10a8803e702 tests/suite/catalog.rs::Rig::open
+1b62ab86f9d376e48c4180aae774f151 tests/suite/catalog.rs::Rig::put
+d22ee27ec28ba2c5b89d2d984c8d7bc0 tests/suite/catalog.rs::Rig::scanned
 cc6b40e57375ac70985de832458eabab tests/suite/catalog.rs::a_catalog_file_changed_at_any_byte_is_damaged_when_read
 f84e4db75d4fd8c3063f42152da9860b tests/suite/catalog.rs::a_folded_layer_replaces_the_layers_it_folds
 29be05093f60ac107f71b48608bd257c tests/suite/catalog.rs::a_layer_that_is_not_the_one_the_manifest_names_is_refused_as_damaged
@@ -14,7 +14,7 @@ fe4e15ccbabbd0d81aa5932c4c18dc7f tests/suite/catalog.rs::assert_agree_on_paths
 f11c6ece80dc7a69ae268b39a341bc31 tests/suite/catalog.rs::assert_agree_on_scans
 07b488a1b8dbdb43217d3330bce2c0ed tests/suite/catalog.rs::content
 dc2747cf86e08cb4e52813a8afb5760e tests/suite/catalog.rs::due
-b1bc65a2982f0be0f0c1548cab4c16a8 tests/suite/catalog.rs::entries
+a47db3190574057d07f768706ebeac70 tests/suite/catalog.rs::entries
 4adfd4988ddfc210636251135ff52e80 tests/suite/catalog.rs::exercised
 657dc06611103b6bd695235c9d7cea03 tests/suite/catalog.rs::four_layers_of_one_size_are_due_for_folding_and_unlike_ones_are_not
 7eab004f79536913b7dc7560a642ef84 tests/suite/catalog.rs::gone
@@ -27,7 +27,7 @@ db1a96c70d436c33981023dd9c7b4505 tests/suite/catalog.rs::newest_rows
 d3e4fed967b0538c4968132396df40dd tests/suite/catalog.rs::path_of
 6dab107fa05b7a90a01dcc5b9d52a240 tests/suite/catalog.rs::paths
 0b03e810899ba749848499615ea0bcb4 tests/suite/catalog.rs::random_layer
-0a23f0e5c7540ec6b66035281459a251 tests/suite/catalog.rs::random_state
+3dffea0c7da79182d62f4ceb652532a2 tests/suite/catalog.rs::random_state
 63c0d72af86f1f2dcc4717d8d7d8fdaa tests/suite/catalog.rs::rows_of
 c19343de05a99d70c9e564b97d347660 tests/suite/catalog.rs::rows_survive_their_encoding_and_a_gone_row_is_not_a_document
 a7ec3c8b05aeda15ad533c5142ef56a9 tests/suite/catalog.rs::start
@@ -93,6 +93,7 @@ cb213ab4388344030705a631c12121f2 tests/suite/folds.rs::assert_agrees_with_the_mo
 db1a96c70d436c33981023dd9c7b4505 tests/suite/folds.rs::newest_rows
 b19a929b129fd0ef348e195172446a83 tests/suite/folds.rs::random_layers
 b45580a68ab3aae3529b09db061f145d tests/suite/forged.rs::a_content_row_that_names_a_row_the_layer_lacks_is_damaged_when_asked_for_holders
+3cb679cc8f4abafbd48bfb7d906c271e tests/suite/forged.rs::a_failed_row_with_a_limit_of_an_unknown_kind_is_damaged_when_read
 d1fabdb6debf1d0bd742438814b8139a tests/suite/forged.rs::a_first_block_that_does_not_start_at_row_zero_is_damaged
 bd0dc9a4577f28470b2f3510e63ea604 tests/suite/forged.rs::a_first_block_that_is_not_the_first_row_or_lies_past_the_rows_is_damaged
 90c60a3c8b64a65b0fab544047f8d0ee tests/suite/forged.rs::a_layer_that_counts_more_rows_than_its_rows_can_hold_is_damaged
@@ -135,7 +136,7 @@ d1b231624cef8f2d87f5a1b7ed8243e6 tests/suite/hostile.rs::container_bytes
 07b488a1b8dbdb43217d3330bce2c0ed tests/suite/hostile.rs::content
 af7bcdfc5b6811c80231b578b6e8dfa0 tests/suite/hostile.rs::contents
 7349846bbe1316bab3f11a9e3a52742c tests/suite/hostile.rs::damaged
-4a8054691a97bcc2f0be59cb396469de tests/suite/hostile.rs::entries
+7b6df0b5baadec9fbdd0b70a1a7a5272 tests/suite/hostile.rs::entries
 fed52be3b11e79cdde7333ba11d8d0b2 tests/suite/hostile.rs::extended
 f38c8f1a8331984ebb14a6b7a50310f4 tests/suite/hostile.rs::flipped
 a489d0448e20145d1cfaf090d99d4f16 tests/suite/hostile.rs::forged_catalog
@@ -195,13 +196,14 @@ dc1ce34589e5fc74fc3901ce950fed6b tests/suite/layering.rs::layers_of_no_entry_one
 6bb8729a85f836eac8ddc21315844208 tests/suite/layering.rs::long_rows
 176ba7d7510cfd0a2973bcd1424d66cc tests/suite/layering.rs::path_of
 b0ff63ffe5a195039866e88377cab07c tests/suite/layering.rs::random_layer
-6833afc77bc4f23fb27df8ceb738625e tests/suite/layering.rs::random_state
+5df430e11f5afd4f6a7f11565f5b8d32 tests/suite/layering.rs::random_state
 9c1cb796dc31e0d71b6298629b960c67 tests/suite/layering.rs::reference
 9cdc58f1c21d9819af390f835696b9ba tests/suite/layering.rs::refused
-2bf0463fce63c82d1155ce3a640684fa tests/suite/layering.rs::row
+b732030552f7c373ca660ff2c4a0ac55 tests/suite/layering.rs::row
 ed39eae69032346bc36bf782c9801d3b tests/suite/layering.rs::sorted
 1febeae1dfbedac791e84cdb615906b3 tests/suite/layering.rs::sorted_in_runs
 3a1709a01e8d989517535c8eb4cd13aa tests/suite/layering.rs::sorted_paths
+dddef996f4adb6c6dbc8d98c3da9d82f tests/suite/layering.rs::tried
 33a15c7c489d468a1e74a4f7e021243e tests/suite/packer.rs::a_container_of_64_sections_opens_and_one_of_65_is_damaged
 a48e41e8056537483aad8f878182cfac tests/suite/packer.rs::a_packer_writes_the_file_that_packed_describes_across_block_boundaries
 c11a622b038a6aae8913dd594375bae4 tests/suite/packer.rs::a_range_of_a_fine_section_reads_blocks_of_4_kibibytes_and_one_of_a_coarse_section_64
@@ -279,3 +281,4 @@ efe42c6c8844f23b75aeeb6e352e8b7d tests/suite/sharing.rs::a_block_that_is_put_and
 9c7157f98ac8911fef25a726b64b05ef tests/suite/sharing.rs::kept
 16e30ecdbd0f9387bf8e192d050c6b7a tests/suite/sharing.rs::key
 22e95116875759c9c3890f6d29f68123 tests/suite/sharing.rs::strange
+3924c9f7fcfc2720e58b0b3887a19147 tests/suite/trials.rs::a_failed_row_keeps_the_converter_and_the_limit_it_failed_under

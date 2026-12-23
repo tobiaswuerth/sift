@@ -8,7 +8,7 @@ crate::cache::Cache::holds fn holds (& self , key : BlockKey) -> bool
 crate::cache::Cache::new fn new (budget : u64) -> Self
 crate::cache::Cache::put fn put (& self , key : BlockKey , block : & Arc < [u8] >)
 crate::catalog mod
-crate::catalog use crate :: entries :: { Entry , Stamp , State }
+crate::catalog use crate :: entries :: { Entry , Exhausted , Stamp , State , Trial }
 crate::catalog::Catalog struct
 crate::catalog::Catalog::due fn due (& self) -> Option < usize >
 crate::catalog::Catalog::fold fn fold (& self , io : Io < '_ > , from : usize , take : & mut dyn FnMut (Entry) -> Result < () , Failure > ,) -> Result < () , Failure >
@@ -67,12 +67,16 @@ crate::disk::checked_read fn checked_read < T > (result : io :: Result < T > , p
 crate::entries::Entry struct
 crate::entries::Entry.path field String
 crate::entries::Entry.state field State
+crate::entries::Exhausted enum {Memory { bytes : u64 }, Patience { millis : u64 }}
 crate::entries::Stamp struct
 crate::entries::Stamp.changed field u64
 crate::entries::Stamp.size field u64
-crate::entries::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Failed { size : u64 , changed : u64 , reason : String }, Gone}
+crate::entries::State enum {Held { size : u64 , changed : u64 , content : Option < ContentHash > }, Failed { size : u64 , changed : u64 , reason : String , trial : Option < Trial > }, Gone}
 crate::entries::State::content const fn content (& self) -> Option < & ContentHash >
 crate::entries::State::stamp const fn stamp (& self) -> Option < Stamp >
+crate::entries::Trial struct
+crate::entries::Trial.converter field Conversion
+crate::entries::Trial.exhausted field Option < Exhausted >
 crate::failure mod
 crate::failure::Failure enum {Missing (PathBuf), Exists (PathBuf), Owned (PathBuf), Late (PathBuf), Damaged (PathBuf), Denied (PathBuf), Barred { path : PathBuf , tries : u32 }, Refused { path : PathBuf , reason : String }}
 crate::failure::Failure::unusable fn unusable (& self) -> Option < & Path >

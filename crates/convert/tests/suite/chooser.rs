@@ -2,10 +2,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use sift_convert::{Chooser, ConvertFault, Converter, ConverterKind, kind};
+use sift_convert::{Allotment, Chooser, ConvertFault, Converter, ConverterKind, kind};
 use sift_proto::readout::Readout;
 
-use crate::Tested;
+use crate::{ALLOTTED, Tested};
 
 const NAMES: [&str; 7] = ["", "a.pdf", "b.txt", "in.zip", "in.zip/c.txt", "in.zip/deep/d.txt", "e.pdf.txt"];
 
@@ -23,6 +23,10 @@ fn readouts() -> Vec<Readout> {
 impl Converter for Stub {
     fn kind(&self, name: &str) -> Option<ConverterKind> {
         kind(name)
+    }
+
+    fn allotment(&self) -> Allotment {
+        ALLOTTED
     }
 
     fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
@@ -65,6 +69,11 @@ fn a_kind_that_is_read_keeps_its_version_unless_it_holds_others_and_something_is
     let other = leaving(&["pdf", "word"]).kind("a.eml").ok_or("a kind")?;
     assert_ne!(other.version, without.version);
     Ok(())
+}
+
+#[test]
+fn a_chooser_is_allotted_what_its_converter_is() {
+    assert_eq!(leaving(&["pdf"]).allotment(), ALLOTTED);
 }
 
 #[test]

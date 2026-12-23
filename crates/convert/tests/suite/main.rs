@@ -112,7 +112,7 @@ use std::io::{self, Read, Write};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use sift_convert::Process;
+use sift_convert::{Allotment, Process};
 use sift_core::hash::checksum;
 use sift_proto::message::Message;
 use sift_proto::stream::{receive, send};
@@ -120,6 +120,7 @@ use sift_proto::stream::{receive, send};
 pub(crate) type Tested = Result<(), Box<dyn Error + Send + Sync>>;
 
 pub(crate) const PATIENCE: Duration = Duration::from_secs(5);
+pub(crate) const ALLOTTED: Allotment = Allotment { memory: 96 << 20, patience: PATIENCE };
 
 pub(crate) fn server(
     script: impl FnOnce(&mut dyn Read, &mut dyn Write) -> Tested + Send + 'static,

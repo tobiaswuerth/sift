@@ -3,14 +3,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sift_convert::{CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, MEMORY_CAP, Opener};
+use sift_convert::{Allotment, CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, MEMORY_CAP, Opener};
 use sift_core::time::Clock;
 use sift_proto::block::Piece;
 use sift_proto::readout::Readout;
 use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
 
-use crate::{PATIENCE, Tested};
+use crate::{ALLOTTED, PATIENCE, Tested};
 
 #[derive(Clone, Copy)]
 enum Action {
@@ -46,6 +46,10 @@ impl Converter for Scripted {
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("log"))
             .then(|| ConverterKind { name: "plain".to_owned(), version: 2, nests: false })
+    }
+
+    fn allotment(&self) -> Allotment {
+        ALLOTTED
     }
 
     fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
@@ -87,7 +91,7 @@ fn a_worker_starts_on_first_use_and_rests_after_idle() -> Tested {
         let held: Arc<dyn Converter> = Arc::new(Scripted::new(Action::Work));
         Ok(held)
     });
-    let converters = Converters::new(open, shared, CONVERT_IDLE);
+    let converters = Converters::new(open, shared, CONVERT_IDLE, ALLOTTED);
     converters.rest();
     converters.convert("a.log", Vec::new()).map_err(|fault| fault.to_string())?;
     converters.convert("b.log", Vec::new()).map_err(|fault| fault.to_string())?;
@@ -119,7 +123,7 @@ fn a_worker_in_use_is_not_rested_but_a_stale_one_is_restarted() -> Tested {
         let held: Arc<dyn Converter> = Arc::new(worker);
         Ok(held)
     });
-    let converters = Converters::new(open, shared, CONVERT_IDLE);
+    let converters = Converters::new(open, shared, CONVERT_IDLE, ALLOTTED);
     let used = Arc::clone(&converters);
     let caller = std::thread::spawn(move || used.convert("a.log", Vec::new()).map(|_| ()));
     while entered.closed_after(Duration::ZERO) {
@@ -150,7 +154,7 @@ fn a_broken_worker_is_started_anew_at_the_next_call() -> Tested {
         let held: Arc<dyn Converter> = Arc::new(Scripted::new(action));
         Ok(held)
     });
-    let converters = Converters::new(open, clock, CONVERT_IDLE);
+    let converters = Converters::new(open, clock, CONVERT_IDLE, ALLOTTED);
     converters.convert("a.log", Vec::new()).map_err(|fault| fault.to_string())?;
     converters.convert("b.log", Vec::new()).map_err(|fault| fault.to_string())?;
     assert_eq!(starts.load(Ordering::SeqCst), 2);
@@ -174,7 +178,7 @@ fn a_failed_start_an_ended_worker_and_a_refusal_are_told_apart() {
         let held: Arc<dyn Converter> = Arc::new(Scripted::new(action));
         Ok(held)
     });
-    let converters = Converters::new(open, clock, CONVERT_IDLE);
+    let converters = Converters::new(open, clock, CONVERT_IDLE, ALLOTTED);
     assert_eq!(
         converters.convert("a.log", Vec::new()).err().map(|fault| fault.to_string()),
         Some("start failed".to_owned())
@@ -198,6 +202,9 @@ fn a_converter_without_a_broken_answer_is_not_broken() {
     impl Converter for Quiet {
         fn kind(&self, _name: &str) -> Option<ConverterKind> {
             None
+        }
+        fn allotment(&self) -> Allotment {
+            ALLOTTED
         }
         fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
             Ok(Vec::new())
@@ -229,5 +236,6 @@ fn the_real_program_runs_behind_the_converters_and_a_missing_one_is_unreachable(
         }])
     );
     assert_eq!(converters.kind("a.log").map(|kind| kind.name), Some("plain".to_owned()));
+    assert_eq!(converters.allotment(), Allotment { memory: MEMORY_CAP, patience: PATIENCE });
     Ok(())
 }

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
-use sift_convert::{ConvertFault, ConverterKind};
+use sift_convert::ConvertFault;
 use sift_core::fields::{FieldValue, HeldFields};
 use sift_core::front_matter::{self, FrontMatter};
 use sift_core::hash::ContentHash;
@@ -10,14 +10,15 @@ use sift_core::wire::Writer;
 use sift_proto::readout::{Body, Readout, write_content};
 use sift_sched::chain::Emit;
 use sift_store::catalog::{Entry, Stamp, State};
-use sift_store::manifest::Conversion;
 
 use crate::addresses::Owner;
+use crate::claims::Mishap;
 use crate::convert::{Format, drafted_as, format, native_text, retried};
 use crate::gaps::{Cause, Gap};
 use crate::run::{RECORD, Run, located, note_fields, of_record, owner, skip};
 use crate::seal::gather;
 use crate::standing::{Settled, settled};
+use crate::trials::{conversion, trial};
 use crate::work::{Fetch, FetchKind, Ready, Work, held};
 
 pub(crate) const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
@@ -111,14 +112,10 @@ fn kept(given: &[FieldValue]) -> HeldFields {
     fields
 }
 
-fn conversion(kind: &ConverterKind) -> Conversion {
-    Conversion { name: kind.name.clone(), version: kind.version }
-}
-
 fn settle(run: &Run, fetch: Fetch, content: ContentHash, laid: Result<Laid, ConvertFault>, emit: &mut Emit<Work>) {
     let laid = match laid {
         Ok(laid) => laid,
-        Err(fault) => return fail_conversion(run, &fetch, &content, fault.to_string()),
+        Err(fault) => return fail_conversion(run, &fetch, &content, &fault),
     };
     let derived = fetch.target.kind().map(conversion);
     let draft = Some(drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
@@ -134,13 +131,13 @@ fn unfold(
 ) {
     let mut readouts = match read {
         Ok(readouts) => readouts.into_iter(),
-        Err(fault) => return fail_conversion(run, &fetch, &content, fault.to_string()),
+        Err(fault) => return fail_conversion(run, &fetch, &content, &fault),
     };
     let whole = readouts.next().unwrap_or_else(|| Readout::of(Vec::new()));
     let kind = fetch.target.kind();
     let laid = match laid(run, &fetch.path, whole) {
         Ok(laid) => laid,
-        Err(fault) => return fail_conversion(run, &fetch, &content, fault.to_string()),
+        Err(fault) => return fail_conversion(run, &fetch, &content, &fault),
     };
     let fresh = kind.is_none_or(|kind| !kind.nests) || run.claim(&content, kind);
     let derived = kind.map(conversion);
@@ -199,9 +196,10 @@ fn summed(readout: &Readout) -> ContentHash {
     ContentHash::of(&writer.finish())
 }
 
-fn fail_conversion(run: &Run, fetch: &Fetch, content: &ContentHash, reason: String) {
+fn fail_conversion(run: &Run, fetch: &Fetch, content: &ContentHash, fault: &ConvertFault) {
     let Stamp { size, changed } = fetch.stamp;
-    run.claims.fail(content, &reason);
+    let (reason, trial) = (fault.to_string(), trial(&fetch.target, fault));
+    run.claims.fail(content, Mishap { reason: reason.clone(), trial: trial.clone() });
     run.fail(fetch.path.clone(), reason.clone());
-    run.note(Entry { path: fetch.path.clone(), state: State::Failed { size, changed, reason } });
+    run.note(Entry { path: fetch.path.clone(), state: State::Failed { size, changed, reason, trial } });
 }

@@ -13,7 +13,7 @@ use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::manifest::{FORMAT, Layered, Manifest, catalog_name};
 use sift_store::publish::{newest, publish};
-use sift_testkit::catalogs::encoded;
+use sift_testkit::catalogs::{encoded, trial};
 use sift_testkit::clock::Still;
 use sift_testkit::imprints::layers;
 use sift_testkit::memory::Memory;
@@ -135,7 +135,12 @@ fn entries() -> Vec<Entry> {
         .map(|number| {
             let state = match number % 5 {
                 0 => State::Gone,
-                1 => State::Failed { size: number, changed: 3, reason: "unreadable".to_owned() },
+                1 => State::Failed {
+                    size: number,
+                    changed: 3,
+                    reason: "unreadable".to_owned(),
+                    trial: trial(&mut Seeded::new(number)),
+                },
                 2 => State::Held { size: number, changed: 4, content: None },
                 _ => State::Held { size: number, changed: 4, content: Some(content(number % CONTENTS)) },
             };

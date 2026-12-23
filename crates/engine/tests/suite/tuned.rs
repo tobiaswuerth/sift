@@ -94,7 +94,7 @@ fn a_memory_cap_changed_while_the_engine_runs_is_taken_up_by_the_next_call() -> 
     assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (0, 0, 1));
     rig.configure(|config| config.tuning.convert_memory = 512 << 20)?;
     fs::write(folder.join("again.html"), commented("cedar"))?;
-    assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (1, 0, 1));
+    assert_eq!(counted(&sync(&engine, &[], Wait::Words)?)?, (2, 0, 0));
     Ok(())
 }
 

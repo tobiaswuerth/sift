@@ -28,7 +28,9 @@ impl fmt::Display for ConvertFault {
     fn fmt(&self, shown: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unreachable(reason) | Self::Ended(reason) | Self::Refused(reason) => shown.write_str(reason),
-            Self::Late(waited) => write!(shown, "the convert worker did not answer within {}", spanned(*waited)),
+            Self::Late(waited) => {
+                write!(shown, "the convert worker did not answer within {}: it is ended", spanned(*waited))
+            }
         }
     }
 }

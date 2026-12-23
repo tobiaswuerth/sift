@@ -11,6 +11,7 @@ pub mod claims;
 pub mod addresses;
 pub mod numberless;
 mod work;
+mod trials;
 pub mod pass;
 mod attach;
 mod feed;

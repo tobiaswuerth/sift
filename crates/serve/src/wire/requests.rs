@@ -4,6 +4,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sift_core::num::{far, wide};
+use sift_core::time::millis;
 use sift_engine::call::{Call, DEFAULT_SIZE, MOST_DEADLINE, MOST_PATIENCE, Reading, Searched, Syncing, View, Wait};
 use sift_engine::fault::Fault;
 use sift_search::answer::MOST_SIZE;
@@ -181,10 +182,6 @@ const fn waited(wait: Wait) -> WaitWord {
         Wait::Meaning => WaitWord::Meaning,
         Wait::Nothing => WaitWord::Nothing,
     }
-}
-
-fn millis(span: Duration) -> u64 {
-    u64::try_from(span.as_millis()).unwrap_or(u64::MAX)
 }
 
 pub(crate) fn encoded(call: &Call) -> Vec<u8> {

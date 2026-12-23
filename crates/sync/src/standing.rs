@@ -61,7 +61,10 @@ pub(crate) fn settled(run: &Run, file: Entry) -> Settled {
     }
     let file = if lacking.contested() { unsettled(file) } else { file };
     let Stamp { size, changed } = RECORD;
-    Settled { file, refused: Some(Entry { path, state: State::Failed { size, changed, reason: lacking.told() } }) }
+    Settled {
+        file,
+        refused: Some(Entry { path, state: State::Failed { size, changed, reason: lacking.told(), trial: None } }),
+    }
 }
 
 fn unsettled(file: Entry) -> Entry {

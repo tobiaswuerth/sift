@@ -7,7 +7,7 @@ use sift_sync::report::Skipped;
 use sift_sync::source::Source;
 use sift_sync::{Heard, Plan, watched};
 use sift_testkit::clock::until;
-use sift_testkit::converter::{ConverterFake, Trouble};
+use sift_testkit::converter::{ConverterFake, Trouble, change};
 use sift_testkit::kit::Kit;
 use sift_testkit::tree::Tree;
 
@@ -102,7 +102,7 @@ fn a_converter_that_hangs_dies_answers_garbage_or_a_gigabyte_ends_the_worker_twi
             Trouble::Hangs => "the convert worker did not answer within 30 s: it is ended",
             Trouble::Dies => "the convert worker ended without an answer: run it by hand to see why",
             Trouble::Garbage => "a message arrived damaged: the bytes end early or hold a value out of range",
-            Trouble::Gigabyte | Trouble::None | Trouble::Fails(_) | Trouble::EndsOnce => {
+            Trouble::Gigabyte | Trouble::None | Trouble::Missing | Trouble::Fails(_) | Trouble::EndsOnce => {
                 "a message larger than 256 MiB was announced"
             }
         };
@@ -136,7 +136,7 @@ fn a_new_converter_version_derives_again_only_the_kind_it_changed_while_searches
     kit.tree.put("b.bb", "granite beta");
     assert_eq!(kit.sync()?.added, 2);
     assert_eq!(fake.calls().len(), 2);
-    fake.changing("aa", 2);
+    change(&fake, "aa", 2);
     fake.hold();
     let before = fake.calls().len();
     let running = Arc::clone(&kit);
@@ -168,7 +168,7 @@ fn a_converter_version_of_one_kind_does_not_reconvert_an_unchanged_file() -> Tes
     kit.tree.put("a.aa", "granite alpha");
     kit.tree.put("b.bb", "granite beta");
     kit.sync()?;
-    fake.changing("aa", 2);
+    change(&fake, "aa", 2);
     let report = kit.sync()?;
     assert_eq!((report.added, report.changed, report.removed, report.failures), (0, 0, 0, 0));
     let mut calls = fake.calls();
@@ -202,7 +202,7 @@ fn a_content_shared_by_two_files_has_one_live_copy_after_its_converter_changed()
     kit.tree.put("one.aa", "the same note");
     kit.tree.put("two.aa", "the same note");
     assert_eq!(kit.sync()?.added, 2);
-    fake.changing("aa", 2);
+    change(&fake, "aa", 2);
     kit.sync()?;
     let snapshot = kit.collection.snapshot();
     let live: u32 = snapshot.parts().iter().map(|part| part.opened.rows.count() - part.dead.count()).sum();

@@ -43,6 +43,6 @@ pub use crate::drawing::GivePage;
 pub use crate::fault::{ConvertFault, FILE_CHANGED};
 pub use crate::layout::converted;
 pub use crate::pdf::PdfLibrary;
-pub use crate::role::{Converter, ConverterKind};
+pub use crate::role::{Allotment, Converter, ConverterKind};
 pub use crate::worker::{ANSWER_QUEUE, Process};
 pub use crate::{kind::kind, serve::Readers, serve::serve, serve::serve_by, serve::serve_with};

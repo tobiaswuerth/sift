@@ -78,13 +78,16 @@ fn run(files: Vec<Lying>, reach: Reach) -> Result<(Report, Arc<FilingConverter>,
     let inner = Arc::new(ConverterFake::new());
     inner.supporting("aa", "alpha", 1);
     let fake = Arc::new(FilingConverter::new(inner));
-    let held = Arc::clone(&fake);
+    let report = synced(&kit, &fake, files, reach)?;
+    Ok((report, fake, kit))
+}
+
+fn synced(kit: &Kit, fake: &Arc<FilingConverter>, files: Vec<Lying>, reach: Reach) -> Result<Report, Failure> {
+    let held = Arc::clone(fake);
     let converter: Arc<dyn Converter> = held;
     let mut plan = plan(3, Duration::from_secs(60));
     plan.converter = Some(converter);
-    let report =
-        sync(&kit.pool, &kit.collection, Arc::new(Large { files, local: matches!(reach, Reach::Local) }), plan)?;
-    Ok((report, fake, kit))
+    sync(&kit.pool, &kit.collection, Arc::new(Large { files, local: matches!(reach, Reach::Local) }), plan)
 }
 
 fn located(name: &str, size: u64) -> FileCall {
@@ -135,6 +138,16 @@ fn a_text_file_over_64_mib_is_refused_even_when_the_source_has_local_paths() -> 
         assert_eq!(report.failed, [Skipped { path: name.to_owned(), reason: TOO_LARGE.to_owned() }], "{name}");
         assert_eq!((report.added, report.failures), (0, 1), "{name}");
         assert_eq!(fake.located(), [], "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_refused_for_its_size_is_not_read_again_while_its_listing_stays() -> Tested {
+    for name in ["big.aa", "big.txt"] {
+        let (report, fake, kit) = run(vec![lying(name, 70 * MIB, 70 * MIB, b'z')], Reach::Remote)?;
+        let again = synced(&kit, &fake, vec![lying(name, 70 * MIB, 9, b'z')], Reach::Remote)?;
+        assert_eq!((again.failed, again.added), (report.failed, 0), "{name}");
     }
     Ok(())
 }

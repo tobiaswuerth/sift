@@ -8,7 +8,7 @@ use sift_proto::readout::Readout;
 
 use crate::fault::ConvertFault;
 use crate::kind;
-use crate::role::{Converter, ConverterKind};
+use crate::role::{Allotment, Converter, ConverterKind};
 use crate::worker::Process;
 
 pub const MEMORY_CAP: u64 = 512 << 20;
@@ -27,6 +27,7 @@ pub struct Converters {
     clock: Arc<dyn Clock>,
     open: Opener,
     idle: Duration,
+    allotment: Allotment,
 }
 
 impl Converters {
@@ -38,13 +39,13 @@ impl Converters {
             let held: Arc<dyn Converter> = Arc::new(worker);
             Ok(held)
         };
-        Self::new(Arc::new(open), clock, CONVERT_IDLE)
+        Self::new(Arc::new(open), clock, CONVERT_IDLE, Allotment { memory, patience })
     }
 
     #[must_use]
-    pub fn new(open: Opener, clock: Arc<dyn Clock>, idle: Duration) -> Arc<Self> {
+    pub fn new(open: Opener, clock: Arc<dyn Clock>, idle: Duration, allotment: Allotment) -> Arc<Self> {
         let slot = Slot { worker: None, used: clock.now() };
-        Arc::new(Self { kept: Mutex::new(slot), clock, open, idle })
+        Arc::new(Self { kept: Mutex::new(slot), clock, open, idle, allotment })
     }
 
     pub fn rest(&self) {
@@ -104,6 +105,10 @@ impl Converters {
 impl Converter for Converters {
     fn kind(&self, name: &str) -> Option<ConverterKind> {
         kind::kind(name)
+    }
+
+    fn allotment(&self) -> Allotment {
+        self.allotment
     }
 
     fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {

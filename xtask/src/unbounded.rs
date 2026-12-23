@@ -227,8 +227,8 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/claims.rs Claims",
         kind: "held",
-        hash: "4e4eb9260b06897b477f631a6ef25eeb",
-        reason: "the contents being read, converted or built and those of segments not yet published, which the rooms of the stages bound, released with each publish; a failed conversion keeps its reason for the run: call life",
+        hash: "40d0d63ed9078eac8c49ffc75122f8b3",
+        reason: "the contents being read, converted or built and those of segments not yet published, which the rooms of the stages bound, released with each publish; a failed conversion keeps its reason and what it was tried with for the run: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",

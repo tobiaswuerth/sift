@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::path::Path;
+use std::time::Duration;
 
 use sift_proto::readout::Readout;
 
@@ -13,8 +14,16 @@ pub struct ConverterKind {
     pub nests: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Allotment {
+    pub memory: u64,
+    pub patience: Duration,
+}
+
 pub trait Converter: Send + Sync {
     fn kind(&self, name: &str) -> Option<ConverterKind>;
+
+    fn allotment(&self) -> Allotment;
 
     fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault>;
 

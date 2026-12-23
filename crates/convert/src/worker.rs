@@ -9,10 +9,9 @@ use std::time::Duration;
 
 use crate::fault::ConvertFault;
 use crate::kind;
-use crate::role::{Converter, ConverterKind};
+use crate::role::{Allotment, Converter, ConverterKind};
 use sift_core::held::{locked, nap};
 use sift_core::text::told;
-use sift_core::time::spanned;
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
@@ -39,7 +38,7 @@ struct Conversation {
 pub struct Process {
     session: Mutex<Conversation>,
     child: Mutex<Option<Child>>,
-    patience: Duration,
+    allotment: Allotment,
     calls: AtomicU64,
 }
 
@@ -59,7 +58,8 @@ impl Process {
             .map_err(|error| unable(&program.display().to_string(), &error))?;
         let pipes = child.stdin.take().zip(child.stdout.take());
         let Some((to, from)) = pipes else { return Err(ConvertFault::Ended(CONVERT_SILENT.to_owned())) };
-        Self::open(Box::new(to), Box::new(from), Some(child), patience, spawn)
+        let allotment = Allotment { memory: cap.unwrap_or(u64::MAX), patience };
+        Self::open(Box::new(to), Box::new(from), Some(child), allotment, spawn)
     }
 
     pub fn paired(
@@ -76,14 +76,14 @@ impl Process {
         patience: Duration,
         spawn: Spawn<'_>,
     ) -> Result<Self, ConvertFault> {
-        Self::open(to, from, None, patience, spawn)
+        Self::open(to, from, None, Allotment { memory: u64::MAX, patience }, spawn)
     }
 
     fn open(
         to: Box<dyn Write + Send>,
         from: Box<dyn Read + Send>,
         child: Option<Child>,
-        patience: Duration,
+        allotment: Allotment,
         spawn: Spawn<'_>,
     ) -> Result<Self, ConvertFault> {
         let (sender, answers) = sync_channel(ANSWER_QUEUE);
@@ -96,25 +96,25 @@ impl Process {
             return Err(unstarted(&error));
         }
         let session = Conversation { to, answers, broken: None };
-        Ok(Self { session: Mutex::new(session), child: Mutex::new(child), patience, calls: AtomicU64::new(1) })
+        Ok(Self { session: Mutex::new(session), child: Mutex::new(child), allotment, calls: AtomicU64::new(1) })
     }
+}
 
-    fn asked(&self, name: &str, sent: Sent) -> Result<Vec<Readout>, ConvertFault> {
-        let mut session = locked(&self.session);
-        if let Some(reason) = &session.broken {
-            return Err(ConvertFault::Ended(reason.clone()));
-        }
-        let id = self.calls.fetch_add(1, Ordering::Relaxed);
-        let budget_ms = u32::try_from(self.patience.as_millis()).unwrap_or(u32::MAX);
-        let call = Ticket { id, urgent: false, budget_ms };
-        let message = Message::Convert { call, name: name.to_owned(), sent };
-        if let Err(error) = send(&mut *session.to, &message) {
-            let reason = format!("the convert worker could not be told: {}", told(error));
-            return Err(failed(&mut session, reason));
-        }
-        let reply = session.answers.recv_timeout(self.patience);
-        settled(self, &mut session, id, reply)
+fn asked(process: &Process, name: &str, sent: Sent) -> Result<Vec<Readout>, ConvertFault> {
+    let mut session = locked(&process.session);
+    if let Some(reason) = &session.broken {
+        return Err(ConvertFault::Ended(reason.clone()));
     }
+    let id = process.calls.fetch_add(1, Ordering::Relaxed);
+    let budget_ms = u32::try_from(process.allotment.patience.as_millis()).unwrap_or(u32::MAX);
+    let call = Ticket { id, urgent: false, budget_ms };
+    let message = Message::Convert { call, name: name.to_owned(), sent };
+    if let Err(error) = send(&mut *session.to, &message) {
+        let reason = format!("the convert worker could not be told: {}", told(error));
+        return Err(failed(&mut session, reason));
+    }
+    let reply = session.answers.recv_timeout(process.allotment.patience);
+    settled(process, &mut session, id, reply)
 }
 
 impl Converter for Process {
@@ -122,16 +122,20 @@ impl Converter for Process {
         kind::kind(name)
     }
 
+    fn allotment(&self) -> Allotment {
+        self.allotment
+    }
+
     fn broken(&self) -> Option<ConvertFault> {
         locked(&self.session).broken.clone().map(ConvertFault::Ended)
     }
 
     fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
-        self.asked(name, Sent::Bytes(bytes))
+        asked(self, name, Sent::Bytes(bytes))
     }
 
     fn convert_file(&self, name: &str, file: &Path, size: u64) -> Result<Vec<Readout>, ConvertFault> {
-        self.asked(name, Sent::Path { path: file.to_string_lossy().into_owned(), size })
+        asked(self, name, Sent::Path { path: file.to_string_lossy().into_owned(), size })
     }
 }
 
@@ -155,8 +159,9 @@ fn settled(
         }
         Ok(Intake::Message(_)) => Err(failed(session, CONVERT_ODD.to_owned())),
         Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
-            let reason = format!("the convert worker did not answer within {}: it is ended", spanned(process.patience));
-            Err(failed(session, reason))
+            let late = ConvertFault::Late(process.allotment.patience);
+            session.broken = Some(late.to_string());
+            Err(late)
         }
     }
 }

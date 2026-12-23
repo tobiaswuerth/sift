@@ -31,7 +31,11 @@ fn faults_describe_themselves_and_a_refusal_keeps_the_worker() {
         (ConvertFault::Unreachable("u".to_owned()), false, "u"),
         (ConvertFault::Ended("e".to_owned()), true, "e"),
         (ConvertFault::Refused("r".to_owned()), false, "r"),
-        (ConvertFault::Late(Duration::from_millis(7)), true, "the convert worker did not answer within 7 ms"),
+        (
+            ConvertFault::Late(Duration::from_millis(7)),
+            true,
+            "the convert worker did not answer within 7 ms: it is ended",
+        ),
     ];
     for (fault, ends, shown) in faults {
         assert_eq!((fault.ends_worker(), fault.to_string()), (ends, shown.to_owned()));
