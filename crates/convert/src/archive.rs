@@ -61,8 +61,12 @@ impl<'a> Archive<'a> {
     }
 
     pub(crate) fn entry(&mut self, name: &str) -> Result<Option<ArchiveEntry<'_, 'a>>, ConvertFault> {
-        let Some(listed) = self.names.get(&name.to_ascii_lowercase()).cloned() else { return Ok(None) };
+        let Some(listed) = self.find(name) else { return Ok(None) };
         self.held(&listed).map(Some)
+    }
+
+    pub(crate) fn find(&self, name: &str) -> Option<ListedEntry> {
+        self.names.get(&name.to_ascii_lowercase()).cloned()
     }
 
     pub(crate) fn held(&mut self, listed: &ListedEntry) -> Result<ArchiveEntry<'_, 'a>, ConvertFault> {

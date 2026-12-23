@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use crate::fault::guarded;
 use crate::mail::letter::Enclosed;
 use crate::picture;
 
@@ -9,7 +8,6 @@ const ADDRESS_ENDS: &[char] = &['"', '\'', '<', '>', '(', ')', '&', ';'];
 const ID_ESCAPE: char = '%';
 const HEX: u32 = 16;
 const MOST_SHOWN_IDS: usize = 1 << 14;
-const LEAST_READ_SIDE: u32 = 200;
 
 pub(super) struct EnclosureRules<'a> {
     pub(super) read: fn(&str) -> bool,
@@ -42,9 +40,7 @@ impl ShownParts {
 }
 
 pub(super) fn large_or_unread(shown: Vec<u8>) -> Enclosed {
-    let size = guarded(|| picture::size(&shown));
-    let small = size.is_ok_and(|size| size.width.min(size.height) < LEAST_READ_SIDE);
-    if small { Enclosed::Unread } else { Enclosed::Bytes(shown) }
+    if picture::is_small(&shown) { Enclosed::Unread } else { Enclosed::Bytes(shown) }
 }
 
 fn compared(id: &str) -> String {

@@ -1,6 +1,5 @@
 use std::fmt::Display;
 
-use sift_core::fields::FieldValue;
 use sift_proto::inside::{InnerPlace, ReadTerms};
 use sift_proto::message::Message;
 use sift_proto::readout::{Body, Readout};
@@ -48,14 +47,14 @@ impl Tour<'_> {
         self.stand(holder.path, holder.place);
     }
 
-    pub(crate) fn introduce(&mut self, holder: &Enclosing<'_>, body: Body, fields: Vec<FieldValue>) {
+    pub(crate) fn introduce(&mut self, holder: &Enclosing<'_>, readout: Readout) {
         if !holder.place.encloses(&self.terms.after) {
-            self.describe(holder, body, fields);
+            self.describe(holder, readout);
         }
     }
 
-    pub(crate) fn describe(&mut self, holder: &Enclosing<'_>, body: Body, fields: Vec<FieldValue>) {
-        self.send(holder.place, Readout { fields, ..bare(holder.path, body) });
+    pub(crate) fn describe(&mut self, holder: &Enclosing<'_>, readout: Readout) {
+        self.send(holder.place, Readout { name: holder.path.to_owned(), ..readout });
     }
 
     pub(crate) fn give(&mut self, inner: &InnerFile, readout: Readout) {

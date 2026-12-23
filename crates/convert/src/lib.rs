@@ -28,6 +28,7 @@ mod legibility;
 mod pages;
 mod drawing;
 mod painting;
+mod covering;
 mod pdf;
 mod picture;
 mod mail;

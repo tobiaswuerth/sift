@@ -5,7 +5,7 @@ use sift_core::text::Kind;
 
 use super::flow::OpenFlow;
 use super::held::HeldText;
-use super::inline::OpenSaid;
+use super::label::OpenSaid;
 use super::styles::OpenStyles;
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
@@ -70,8 +70,10 @@ impl PageFurniture {
 impl ToldOnce {
     fn read<R: Read>(&mut self, events: &mut Events<R>, styles: &OpenStyles) -> Result<(), ConvertFault> {
         let mut found = |said: OpenSaid, text: &str| {
-            if said != OpenSaid::Picture && self.seen.insert(text.trim().to_owned()) {
-                self.told.add(said.kind(), text)?;
+            if let OpenSaid::Words(kind) = said
+                && self.seen.insert(text.trim().to_owned())
+            {
+                self.told.add(kind, text)?;
             }
             Ok(())
         };

@@ -7,16 +7,13 @@ pub const MOST_PAGES: u32 = 20_000;
 pub const MOST_PIXELS: u32 = 1 << 22;
 pub const PIXEL_BYTES: u32 = 3;
 
-const CAUSE_WORDLESS: u8 = 0;
-const CAUSE_UNSEEN: u8 = 1;
-const CAUSE_GARBLED: u8 = 2;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ReadingCause {
     Wordless,
     Unseen,
     Garbled,
+    Pictured,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,12 +67,18 @@ impl Picture {
     }
 }
 
+const CAUSE_WORDLESS: u8 = 0;
+const CAUSE_UNSEEN: u8 = 1;
+const CAUSE_GARBLED: u8 = 2;
+const CAUSE_PICTURED: u8 = 3;
+
 impl ReadingCause {
     const fn tag(self) -> u8 {
         match self {
             Self::Wordless => CAUSE_WORDLESS,
             Self::Unseen => CAUSE_UNSEEN,
             Self::Garbled => CAUSE_GARBLED,
+            Self::Pictured => CAUSE_PICTURED,
         }
     }
 
@@ -84,6 +87,7 @@ impl ReadingCause {
             CAUSE_WORDLESS => Ok(Self::Wordless),
             CAUSE_UNSEEN => Ok(Self::Unseen),
             CAUSE_GARBLED => Ok(Self::Garbled),
+            CAUSE_PICTURED => Ok(Self::Pictured),
             _ => Err(Damaged),
         }
     }

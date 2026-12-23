@@ -11,10 +11,12 @@ use sift_proto::stream::receive;
 use sift_testkit::clock::Ticking;
 use sift_testkit::converter::readouts_of;
 
+use crate::picture_kit::without_text;
 use crate::zipped::{listing, raw, refused};
 use crate::{PATIENCE, Tested, answer, drain, finished, nothing, served_at};
 
 const FILES: u32 = 25;
+const MOST_WAITING: u32 = 65_536;
 const SHORT: Duration = Duration::from_secs(1);
 const OVER: &str = "the convert worker is ended: the turn of the file it read is over";
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
@@ -176,6 +178,29 @@ fn a_file_beyond_the_most_that_are_kept_ends_the_worker_and_what_was_read_stays(
     drop(worker);
     finished(running)?;
     assert_eq!(u64::try_from(readouts_of(unfolding).len())?, MOST_READOUTS + 1);
+    Ok(())
+}
+
+#[test]
+fn pictures_that_wait_to_be_read_take_no_place_of_a_text_and_have_a_limit_of_their_own() -> Tested {
+    let mut single = Unfolding::default();
+    single.hold(place(1), without_text("quay.png", 1))?;
+    assert_eq!(single.own(), Some(Readout::of(Vec::new())));
+    let mut unfolding = Unfolding::default();
+    let steps = u32::try_from(MOST_READOUTS)?.saturating_add(MOST_WAITING);
+    for step in 1..=MOST_WAITING {
+        unfolding.hold(place(step), without_text("quay.png", 1))?;
+    }
+    let scan = without_text("scan.pdf", 1);
+    let partly = Readout { body: listing("", &["Quay"]).body, ..scan };
+    for step in (MOST_WAITING.saturating_add(1)..=steps).step_by(2) {
+        unfolding.hold(place(step), partly.clone())?;
+        unfolding.hold(place(step.saturating_add(1)), Readout::of(Vec::new()))?;
+    }
+    let refusal = || Err(ConvertFault::Refused(TOO_MANY.to_owned()));
+    let beyond = place(steps.saturating_add(1));
+    assert_eq!(unfolding.hold(beyond.clone(), without_text("quay.png", 1)), refusal());
+    assert_eq!(unfolding.hold(beyond, raw("tides.txt", b"")), refusal());
     Ok(())
 }
 

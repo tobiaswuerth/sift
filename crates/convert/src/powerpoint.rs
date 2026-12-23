@@ -3,12 +3,11 @@ mod shapes;
 
 use std::collections::BTreeSet;
 
-use sift_proto::block::Piece;
-
 use self::shapes::{Page, read_shapes};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
 use crate::input::Input;
+use crate::office::illustrations::{Illustrated, Illustrations};
 use crate::office::package::OfficeFile;
 use crate::office::xml::Namespace;
 use crate::slide::Voice;
@@ -16,24 +15,27 @@ use crate::slide::Voice;
 const SLIDE_NOTES: &str = "notesSlide";
 const MOST_SLIDES: usize = 1 << 12;
 
-pub(crate) fn parse(input: Input<'_>) -> Result<Vec<Piece>, ConvertFault> {
+pub(crate) fn parse(input: Input<'_>) -> Result<Illustrated<'_>, ConvertFault> {
     let mut package = OfficeFile::open(input)?;
     let main = package.main()?;
     let listed = slide_ids(&mut package, &main)?;
     let slides = package.relations(&main)?;
     let mut blocks = Blocks::default();
+    let mut pictures = Illustrations::default();
     let mut read = BTreeSet::new();
     for (number, id) in (1_u32..).zip(&listed) {
         let unheld = || ConvertFault::Refused(format!("the deck lists the slide `{id}`, which the file does not hold"));
         let slide = slides.part(id).ok_or_else(unheld)?;
-        let shown =
-            read_part(&mut package, slide, &mut read, Page { blocks: &mut blocks, number, voice: Voice::Slide })?;
-        let notes = package.relations(slide)?.parts(SLIDE_NOTES).next().map(str::to_owned);
-        if let Some(notes) = notes.filter(|_| shown) {
-            read_part(&mut package, &notes, &mut read, Page { blocks: &mut blocks, number, voice: Voice::Notes })?;
+        let relations = package.relations(slide)?;
+        let mut page =
+            Page { blocks: &mut blocks, pictures: &mut pictures, relations: &relations, number, voice: Voice::Slide };
+        let shown = read_part(&mut package, slide, &mut read, &mut page)?;
+        if let Some(notes) = relations.parts(SLIDE_NOTES).next().filter(|_| shown) {
+            page.voice = Voice::Notes;
+            read_part(&mut package, notes, &mut read, &mut page)?;
         }
     }
-    Ok(blocks.finish())
+    Ok(Illustrated { blocks: blocks.finish(), pictures, package: Some(package.closed()) })
 }
 
 fn slide_ids(package: &mut OfficeFile<'_>, main: &str) -> Result<Vec<String>, ConvertFault> {
@@ -62,7 +64,7 @@ fn read_part(
     package: &mut OfficeFile<'_>,
     path: &str,
     read: &mut BTreeSet<String>,
-    mut page: Page<'_>,
+    page: &mut Page<'_>,
 ) -> Result<bool, ConvertFault> {
     if !read.insert(path.to_owned()) {
         return Err(ConvertFault::Refused(format!("the deck uses the part `{path}` twice")));
@@ -70,7 +72,7 @@ fn read_part(
     let mut events = package.part(path)?;
     let shown = events.root()?.on(Namespace::Unbound, "show");
     if shown {
-        read_shapes(&mut events, &mut page)?;
+        read_shapes(&mut events, page)?;
     }
     Ok(shown)
 }

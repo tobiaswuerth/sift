@@ -31,6 +31,8 @@ pub(crate) enum Namespace {
     OpenDeck,
     OpenStyle,
     OpenPicture,
+    OpenLink,
+    OldDrawing,
     Other,
     Unbound,
 }
@@ -65,6 +67,8 @@ const SCHEMAS: &[Schema] = &[
     Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0", space: Namespace::OpenDeck },
     Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:style:1.0", space: Namespace::OpenStyle },
     Schema { uri: "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0", space: Namespace::OpenPicture },
+    Schema { uri: "http://www.w3.org/1999/xlink", space: Namespace::OpenLink },
+    Schema { uri: "urn:schemas-microsoft-com:vml", space: Namespace::OldDrawing },
 ];
 
 fn space_of(resolved: &ResolveResult<'_>) -> Namespace {

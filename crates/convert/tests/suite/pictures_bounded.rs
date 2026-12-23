@@ -20,6 +20,7 @@ const SIZES: u16 = 279;
 const TABLES: u16 = 347;
 const JPEG_AT: u32 = 8;
 const JPEG_BYTES: u32 = 103;
+const TABLE_BYTES: u32 = 289;
 const DIRECTORY: usize = 112;
 const LARGER_JPEG: &str = "cannot be decoded: its JPEG is larger than the part of the picture it fills";
 const TWO_FRAMES: &str = "cannot be decoded: its JPEG has two frames";
@@ -119,7 +120,7 @@ fn a_strip_whose_jpeg_is_larger_than_the_strip_is_refused_and_a_last_one_that_fi
 #[test]
 fn a_tiff_whose_strips_share_their_data_is_drawn_up_to_so_much_of_it() -> Tested<()> {
     let bounded = |count: u32| -> Tested<Vec<u8>> {
-        let mut file = strips(count, 1, usize::try_from(count)?, 1 << 20)?;
+        let mut file = strips(count, 1, usize::try_from(count)?, (1 << 20) - TABLE_BYTES)?;
         file.resize(8 + (1 << 20), 0);
         Ok(file)
     };
@@ -129,13 +130,26 @@ fn a_tiff_whose_strips_share_their_data_is_drawn_up_to_so_much_of_it() -> Tested
 }
 
 #[test]
+fn the_tables_of_a_tiff_count_with_each_strip_that_shares_them() -> Tested<()> {
+    let refusal = |bytes: usize| -> Tested<String> {
+        let mut file = strips(1_024, 1, 1_024, JPEG_BYTES)?;
+        listed(&mut file, TABLES, bytes, &vec![0; bytes])?;
+        unseen("a.tif", file)
+    };
+    let shared = (384 << 10) - usize::try_from(JPEG_BYTES)?;
+    assert_eq!(refusal(shared)?, "cannot be decoded: its JPEG has no frame");
+    assert_eq!(refusal(shared.saturating_add(1))?, TOO_MUCH_PACKED);
+    Ok(())
+}
+
+#[test]
 fn the_tables_of_a_tiff_that_hold_a_frame_are_refused_before_it_is_unpacked() -> Tested<()> {
     assert_eq!(picture("a.tif", tabled(b"\xff\xfe\0\x04ok")?, 100)?, picture("a.tif", unhexed(JPEG_TIFF)?, 100)?);
     let frame = [VAST_FRAME.as_slice(), &VAST_PARTS].concat();
     let scanned = [frame.as_slice(), &SCAN].concat();
     let hidden = [b"\xff\xd0\0\x15".as_slice(), &frame].concat();
-    let cases = [(frame, TWO_FRAMES), (scanned, LARGER_JPEG), (hidden, TWO_FRAMES)];
-    for (put, reason) in cases {
+    assert_eq!(picture("a.tif", tabled(&hidden)?, 100)?, picture("a.tif", unhexed(JPEG_TIFF)?, 100)?);
+    for (put, reason) in [(frame, TWO_FRAMES), (scanned, LARGER_JPEG)] {
         assert_eq!(answers("a.tif", tabled(&put)?, &[1], 100)?, [undrawn(1, reason)]);
     }
     Ok(())

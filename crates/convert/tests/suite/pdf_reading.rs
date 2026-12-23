@@ -5,23 +5,23 @@ use crate::office::Tested;
 use crate::pdf_kit::{Pdf, Sheet, assembled, content, page_dictionary, read_pdf, stream};
 use crate::zipped::archive;
 
-const LETTER_PAGE: &str = "/MediaBox [0 0 612 792]";
+pub(crate) const LETTER_PAGE: &str = "/MediaBox [0 0 612 792]";
 const WHOLE_PAGE_PICTURE: &str = "q 612 0 0 792 0 0 cm /I Do Q";
-const PICTURE: &str = "/XObject << /I 6 0 R >>";
+pub(crate) const PICTURE: &str = "/XObject << /I 6 0 R >>";
 
-fn to_read(bytes: Vec<u8>) -> Tested<Vec<PageToRead>> {
+pub(crate) fn to_read(bytes: Vec<u8>) -> Tested<Vec<PageToRead>> {
     Ok(read_pdf("quay.pdf", Sent::Bytes(bytes))?.pop().ok_or("a readout")?.to_read)
 }
 
-fn caused(cause: ReadingCause) -> Vec<PageToRead> {
+pub(crate) fn caused(cause: ReadingCause) -> Vec<PageToRead> {
     vec![PageToRead { number: 1, cause }]
 }
 
-fn dot() -> Vec<u8> {
+pub(crate) fn dot() -> Vec<u8> {
     stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", b"\x80")
 }
 
-fn sheet(resources: &str, content: &str, more: Vec<Vec<u8>>) -> Vec<u8> {
+pub(crate) fn sheet(resources: &str, content: &str, more: Vec<Vec<u8>>) -> Vec<u8> {
     Sheet { boxes: LETTER_PAGE, resources, content, more }.bytes()
 }
 
@@ -61,7 +61,8 @@ fn a_scan_placed_as_an_annotation_needs_reading() -> Tested<()> {
     assert_eq!(to_read(annotated(stamp, ""))?, caused(ReadingCause::Wordless));
     assert_eq!(to_read(annotated(&format!("{stamp} /F 2"), ""))?, Vec::new());
     assert_eq!(to_read(annotated("/Subtype /Link /Rect [0 0 612 792]", ""))?, Vec::new());
-    assert_eq!(to_read(annotated(stamp, "BT /F1 12 Tf 72 720 Td (Harbour plan) Tj ET"))?, Vec::new());
+    let written = annotated(stamp, "BT /F1 12 Tf 72 720 Td (Harbour plan) Tj ET");
+    assert_eq!(to_read(written)?, caused(ReadingCause::Pictured));
     Ok(())
 }
 
@@ -104,7 +105,8 @@ fn a_blank_page_and_one_of_spaces_need_no_reading() -> Tested<()> {
 
 #[test]
 fn a_page_of_visible_text_needs_no_reading_whatever_picture_lies_behind_it() -> Tested<()> {
-    let slide = format!("{WHOLE_PAGE_PICTURE} BT /F1 12 Tf 72 720 Td (Harbour plan) Tj ET");
+    let line = "(The harbour plan shows every berth of the northern quay) Tj T*";
+    let slide = format!("{WHOLE_PAGE_PICTURE} BT /F1 12 Tf 14 TL 72 720 Td {} ET", line.repeat(5));
     assert_eq!(to_read(sheet(PICTURE, &slide, vec![dot()]))?, Vec::new());
     Ok(())
 }

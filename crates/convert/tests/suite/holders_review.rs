@@ -14,6 +14,7 @@ const READERS: &[&str] = &[
     "a.log", "a.html", "a.mht", "a.ipynb", "a.rtf", "a.docx", "a.pptx", "a.xlsx", "a.odt", "a.ods", "a.odp", "a.pdf",
     "a.png",
 ];
+const OFFICE_FILES: [&str; 5] = ["a.docx", "a.pptx", "a.odt", "a.ods", "a.odp"];
 const HOLDERS: [&str; 5] = ["a.zip", "a.tar", "a.gz", "a.eml", "a.msg"];
 const HOLDERS_THEMSELVES: u64 = 28;
 const TOO_WIDE: &str = "a table holds more columns than the converter reads";
@@ -68,7 +69,8 @@ fn a_file_that_holds_others_is_read_anew_after_the_readers_of_what_it_holds_chan
 #[test]
 fn the_version_of_a_file_that_holds_others_rises_with_that_of_every_reader() {
     let version = |name: &str| sift_convert::kind(name).map_or(0, |kind| kind.version);
-    let readers: u64 = READERS.iter().map(|name| version(name)).sum();
+    let pictures = |name: &&str| if OFFICE_FILES.contains(name) { version("a.png") } else { 0 };
+    let readers: u64 = READERS.iter().map(|name| version(name).saturating_sub(pictures(name))).sum();
     for name in HOLDERS {
         assert_eq!(version(name), readers.saturating_add(HOLDERS_THEMSELVES), "{name}");
     }

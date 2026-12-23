@@ -15,10 +15,12 @@ use crate::blocks::Blocks;
 use crate::fault::{ConvertFault, guarded};
 use crate::gzip;
 use crate::input::Input;
-use crate::kind::{Drawable, Holder, ReaderKind, Sole, kind, single, spec};
+use crate::kind::{Drawable, Holder, OfficeFamily, ReaderKind, Sole, kind, single, spec};
 use crate::mail::letter::{Enclosed, Letter};
 use crate::mail::{eml, msg};
+use crate::office::illustrations::Illustrated;
 use crate::pdf::PdfLibrary;
+use crate::picture;
 use crate::tar::Tar;
 use crate::tour::{Enclosing, InnerFile, Tour, bare};
 
@@ -120,6 +122,7 @@ impl Nest<'_, '_> {
 
     fn unfold(&mut self, holder: Holder, under: &Enclosing<'_>, input: Input<'_>) -> Result<(), ConvertFault> {
         match holder {
+            Holder::Office(office) => self.illustrate(office, under, input, None)?,
             Holder::Zip => self.unzip(under, Archive::open(input)?)?,
             Holder::Tar => self.untar(under, Tar::new(input))?,
             Holder::Gzip => self.gunzip(under, input)?,
@@ -132,10 +135,39 @@ impl Nest<'_, '_> {
         Ok(())
     }
 
+    fn illustrate(
+        &mut self,
+        office: OfficeFamily,
+        under: &Enclosing<'_>,
+        input: Input<'_>,
+        source: Option<ContentHash>,
+    ) -> Result<(), ConvertFault> {
+        if self.sought.is_some() {
+            return self.unzip(under, Archive::open(input)?);
+        }
+        let Illustrated { blocks, pictures, package } = guarded(|| office.read(input))?;
+        self.tour.introduce(under, Readout { source, ..Readout::of(blocks) });
+        let Some(mut package) = package else { return Ok(()) };
+        for (step, part) in (1..).zip(pictures.parts()) {
+            let listed = package.find(part);
+            let inner = under.inner(step, listed.as_ref().map_or(part, |entry| entry.name.as_str()));
+            if !self.enters(&inner) {
+                continue;
+            }
+            match listed.ok_or_else(|| unheld(part)).and_then(|entry| unpacked(&mut package, &entry)) {
+                Ok(bytes) if picture::is_small(&bytes) => {}
+                Ok(bytes) => self.place(&inner, bytes, under.layer),
+                Err(fault) => self.tour.refuse(&inner, &fault),
+            }
+            self.tour.return_to(under);
+        }
+        Ok(())
+    }
+
     fn unzip(&mut self, under: &Enclosing<'_>, mut archive: Archive<'_>) -> Result<(), ConvertFault> {
         let entries = archive.listed();
         let names: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
-        self.tour.introduce(under, Body::Blocks(listed(&names)?), Vec::new());
+        self.tour.introduce(under, Readout::of(listed(&names)?));
         for (step, entry) in (1..).zip(entries) {
             let inner = under.inner(step, &entry.name);
             if !self.enters(&inner) {
@@ -164,7 +196,7 @@ impl Nest<'_, '_> {
             }
             self.tour.return_to(under);
         }
-        self.tour.describe(under, Body::Blocks(listed(&names)?), Vec::new());
+        self.tour.describe(under, Readout::of(listed(&names)?));
         Ok(())
     }
 
@@ -182,12 +214,12 @@ impl Nest<'_, '_> {
             }
             self.tour.return_to(under);
         }
-        self.tour.describe(under, Body::Blocks(listed(&[name])?), Vec::new());
+        self.tour.describe(under, Readout::of(listed(&[name])?));
         Ok(())
     }
 
     fn post(&mut self, under: &Enclosing<'_>, letter: Letter, source: &[u8]) {
-        self.tour.introduce(under, Body::Blocks(letter.blocks()), letter.fields());
+        self.tour.introduce(under, Readout { fields: letter.fields(), ..Readout::of(letter.blocks()) });
         for (step, enclosure) in (1..).zip(letter.enclosed) {
             let inner = under.inner(step, &enclosure.name);
             if !self.enters(&inner) {
@@ -217,20 +249,28 @@ impl Nest<'_, '_> {
             sought.bytes = Some(bytes);
             return;
         }
-        match spec(&inner.path).map(|found| found.reader) {
-            Some(ReaderKind::Sole(sole)) => match guarded(|| single(sole, Input::held(&bytes), self.pdf)) {
-                Ok(read) => self.tour.give(inner, Readout { source: Some(ContentHash::of(&bytes)), ..read }),
-                Err(fault) => self.tour.refuse(inner, &fault),
-            },
-            Some(ReaderKind::Holder(_)) if layer >= MOST_ENCLOSING => self.tour.refuse(inner, &TOO_DEEP),
-            Some(ReaderKind::Holder(holder)) => {
-                if let Err(fault) = self.unfold(holder, &inner.holding(layer), Input::held(&bytes)) {
-                    self.tour.refuse(inner, &fault);
-                }
+        let input = Input::held(&bytes);
+        let read = match spec(&inner.path).map(|found| found.reader) {
+            Some(ReaderKind::Sole(sole)) => guarded(|| single(sole, input, self.pdf))
+                .map(|read| self.tour.give(inner, Readout { source: Some(ContentHash::of(&bytes)), ..read })),
+            Some(ReaderKind::Holder(Holder::Office(office))) => {
+                self.illustrate(office, &inner.holding(layer), input, Some(ContentHash::of(&bytes)))
             }
-            None => self.tour.give(inner, bare(&inner.path, Body::Raw(bytes))),
+            Some(ReaderKind::Holder(_)) if layer >= MOST_ENCLOSING => Err(ConvertFault::Refused(TOO_DEEP.to_owned())),
+            Some(ReaderKind::Holder(holder)) => self.unfold(holder, &inner.holding(layer), input),
+            None => {
+                self.tour.give(inner, bare(&inner.path, Body::Raw(bytes)));
+                Ok(())
+            }
+        };
+        if let Err(fault) = read {
+            self.tour.refuse(inner, &fault);
         }
     }
+}
+
+fn unheld(part: &str) -> ConvertFault {
+    ConvertFault::Refused(format!("the office file names `{part}`, which it does not hold"))
 }
 
 fn is_of(path: &str, family: &str) -> bool {

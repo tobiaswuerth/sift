@@ -16,7 +16,7 @@ use crate::picture::jpeg_file::check_header;
 use crate::picture::jpeg_frame::JpegFrame;
 use crate::picture::refusal::{no_page, undecoded, unsupported};
 use crate::picture::signs::signs;
-use crate::picture::size::{MOST_DECODED, PictureSize, check_memory};
+use crate::picture::size::{MOST_DECODED, PictureSize, check_memory, check_passes};
 use crate::picture::tiff_weight::weigh;
 use crate::picture::turning::upright;
 
@@ -149,11 +149,13 @@ impl TiffPage {
     fn drawn(&self, decoder: &mut TiffDecoder<'_>, bytes: &[u8], longest: u16) -> Result<DrawnPage, ConvertFault> {
         let mut canvas = Canvas::new(self.size, longest, self.ink)?;
         let parts = parts(decoder, bytes)?;
-        if parts.iter().map(|part| wide(part.len())).fold(0, u64::saturating_add) > MOST_DECODED {
+        let tables = if self.jpeg { tables(decoder)? } else { Vec::new() };
+        let packed = parts.iter().map(|part| wide(part.len().saturating_add(tables.len())));
+        if packed.fold(0, u64::saturating_add) > MOST_DECODED {
             return Err(ConvertFault::Refused(TOO_MUCH_PACKED.to_owned()));
         }
         if self.jpeg {
-            self.weigh_jpegs(decoder, &parts)?;
+            self.weigh_jpegs(decoder, &tables, &parts)?;
         }
         let reflections = upright(told(decoder, Tag::Orientation, 1)?);
         let mut shades = decoder.read_image().map_err(undecoded)?;
@@ -178,22 +180,28 @@ impl TiffPage {
         }
     }
 
-    fn weigh_jpegs(&self, decoder: &mut TiffDecoder<'_>, parts: &[&[u8]]) -> Result<(), ConvertFault> {
-        let tables = decoder.find_tag(Tag::JPEGTables).and_then(|held| held.map(Value::into_u8_vec).transpose());
-        let tables = tables.map_err(undecoded)?.unwrap_or_default();
+    fn weigh_jpegs(&self, decoder: &TiffDecoder<'_>, tables: &[u8], parts: &[&[u8]]) -> Result<(), ConvertFault> {
         let (width, height) = decoder.chunk_dimensions();
+        let mut passed = 0_u64;
         for part in parts {
-            let jpeg = joined(&tables, part);
+            let jpeg = joined(tables, part);
             let frame = JpegFrame::of(&jpeg)?;
             if frame.size.width > width || frame.size.height > height {
                 return Err(undecoded(LARGER_JPEG));
             }
             let whole = self.size.pixels().saturating_mul(3);
             check_memory(frame.size.pixels().saturating_mul(frame.bytes_of_a_pixel()).saturating_add(whole))?;
+            passed = passed.saturating_add(frame.pixels_passed());
+            check_passes(passed)?;
             check_header(&jpeg, frame.size)?;
         }
         Ok(())
     }
+}
+
+fn tables(decoder: &mut TiffDecoder<'_>) -> Result<Vec<u8>, ConvertFault> {
+    let held = decoder.find_tag(Tag::JPEGTables).and_then(|held| held.map(Value::into_u8_vec).transpose());
+    Ok(held.map_err(undecoded)?.unwrap_or_default())
 }
 
 fn joined<'a>(tables: &[u8], part: &'a [u8]) -> Cow<'a, [u8]> {

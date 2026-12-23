@@ -17,6 +17,7 @@ use crate::grid::hidden::Hidden;
 use crate::grid::merges::{Area, LaidMerges};
 use crate::grid::naming::sheet_name;
 use crate::grid::reference::{LAST_COLUMN, LAST_ROW, Spot};
+use crate::office::illustrations::Illustrations;
 use crate::office::xml::{Events, Namespace, Tag};
 
 const COLUMN_HOLDERS: &[&str] = &["table-columns", "table-column-group", "table-header-columns"];
@@ -28,6 +29,7 @@ struct OpenSheet<'s> {
     name: String,
     styles: &'s OpenStyles,
     blocks: &'s mut Blocks,
+    pictures: &'s mut Illustrations,
     hidden: Hidden,
     merges: LaidMerges,
     bundle: Bundle,
@@ -59,6 +61,7 @@ pub(super) fn read<R: Read>(
     events: &mut Events<R>,
     styles: &OpenStyles,
     blocks: &mut Blocks,
+    pictures: &mut Illustrations,
 ) -> Result<(), ConvertFault> {
     while let Some(child) = events.child()? {
         if !child.is(Namespace::OpenTable, "table") || styles.hides(StyleFamily::Table, &child) {
@@ -70,6 +73,7 @@ pub(super) fn read<R: Read>(
             name,
             styles,
             blocks: &mut *blocks,
+            pictures: &mut *pictures,
             hidden: Hidden::default(),
             merges: LaidMerges::written_by(OPEN_WRITER),
             bundle: Bundle::default(),
@@ -92,6 +96,8 @@ impl OpenSheet<'_> {
                 events.skip()?;
             } else if child.is(Namespace::OpenTable, "table-row") {
                 self.read_row(events, &child)?;
+            } else if child.is(Namespace::OpenTable, "shapes") {
+                shown(events, self.styles, &HeldText::default(), OpenPictures::PassedOver, self.pictures)?;
             } else if grouped(COLUMN_HOLDERS) || grouped(ROW_GROUPS) {
                 self.read(events)?;
             } else {
@@ -134,7 +140,7 @@ impl OpenSheet<'_> {
         Ok(())
     }
 
-    fn read_cells<R: Read>(&self, events: &mut Events<R>, row: u32) -> Result<Vec<OpenCell>, ConvertFault> {
+    fn read_cells<R: Read>(&mut self, events: &mut Events<R>, row: u32) -> Result<Vec<OpenCell>, ConvertFault> {
         let mut cells = Vec::new();
         let mut bytes = 0_usize;
         let mut column = 0_u32;
@@ -145,7 +151,12 @@ impl OpenSheet<'_> {
                 events.skip()?;
                 continue;
             }
-            let text = shown(events, self.styles, &HeldText::default(), OpenPictures::PassedOver)?;
+            let mut pictures = Illustrations::default();
+            let text = shown(events, self.styles, &HeldText::default(), OpenPictures::PassedOver, &mut pictures)?;
+            let seen = |sheet: &Self| (first..=column.min(LAST_COLUMN)).any(|seen| !sheet.hidden.holds(seen));
+            if pictures.parts().next().is_some() && seen(self) {
+                pictures.parts().for_each(|part| self.pictures.show(part));
+            }
             if text.is_empty() {
                 continue;
             }
@@ -156,7 +167,7 @@ impl OpenSheet<'_> {
             if column > LAST_COLUMN || wide(bytes) > MOST_BLOCK_BYTES {
                 return Err(self.refused(&format!("holds more in row {row} than one block of the converter carries")));
             }
-            if (first..=column).any(|seen| !self.hidden.holds(seen)) {
+            if seen(self) {
                 cells.push(cell);
             }
         }

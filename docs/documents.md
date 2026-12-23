@@ -4,8 +4,9 @@ How office files, PDF, mail and scans become text an agent can read and cite. De
 sift reads them itself, because it serves synchronized team folders as well as curated collections. Built so far:
 the convert worker with readers of sift's own for Word, PowerPoint, Excel, OpenDocument files, rich text, notebooks,
 web pages, zip, tar and gzip archives, mail and the text of PDF files; pages, slides and sheet rows in addresses; the
-mark for what a model read; the pages of a PDF that need a model and pictures in a folder, an archive or a mail are
-found and can be drawn for it. Not built: the reading model, so scans, pictures and formulas are not read yet. Marks as in [README.md](README.md).
+mark for what a model read; the pages of a PDF that need a model and pictures in a folder, an archive, a mail or an
+office file are found and can be drawn for it. Not built: the reading model, so scans, pictures and formulas are not
+read yet. Marks as in [README.md](README.md).
 
 ## 1. What is read, and into what
 
@@ -14,7 +15,7 @@ found and can be drawn for it. Not built: the reading model, so scans, pictures 
 | PDF with a text layer | Its own text, kept as it is, in reading order | Page |
 | Scanned pages, pictures of text | Text read by a model | Page |
 | Pictures (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.tif`, `.tiff`, `.bmp`) | A page without text until a model has read it; each page of a TIFF is one | Page |
-| Word, PowerPoint, OpenDocument text and presentations (`.odt`, `.odp`, also flat as `.fodt`, `.fodp`), rich text (`.rtf`) | Headings, paragraphs, lists, tables, notes | Page where known, slide |
+| Word, PowerPoint, OpenDocument text and presentations (`.odt`, `.odp`, also flat as `.fodt`, `.fodp`), rich text (`.rtf`) | Headings, paragraphs, lists, tables, notes; each picture the text shows is a document of its own | Page where known, slide; a picture by its path inside the file, after the file's address |
 | Excel, OpenDocument spreadsheets (`.ods`, `.fods`) | A table per sheet, cut by rows with its header | Sheet and rows |
 | Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a contact its name, company and addresses | The message; an attachment by its name after the message's address |
 | Archives (`.zip`, `.tar`, `.gz`, `.tgz`) | The list of what the archive holds; each file inside that sift reads is a document of its own, archives inside archives to a depth of three; a `.tar.gz` counts as one archive, and a `.gz` of one file gives that file | The file's path inside the archive, after the archive's address |
@@ -78,7 +79,8 @@ takes, never what the store holds of it. The sync report names each file that to
 number, as `long_files`. A turn in which nothing was read leaves out the file the worker stood at.
 
 An archive ends early where it is damaged in the middle, where a ninth file stops the worker, where it holds more
-than 4,096 documents or 128 MiB of their text, and where its own directory or its unpacking outlasts the seconds of
+than 4,096 documents or 128 MiB of their text (pictures that wait for a model are no such document and have a limit of
+their own, 65,536), and where its own directory or its unpacking outlasts the seconds of
 one file. What was read of it stays, the file is told with the reason, and what an earlier sync read of the rest
 leaves the collection. If the worker could only not be reached, that stays too, and the next sync reads the file
 again. A file is refused whole only where nothing of it was read. The file's own row is written last: if the sync is
@@ -134,16 +136,20 @@ words and their order stay as the file has them. A page of more than 64 KiB of t
 
 A readout names the pages of its PDF that a model should read, each with its cause; the text the file holds is kept
 beside it. A page is *wordless* when it draws something, be it in an annotation, and holds no letter, *unseen* when more
-than half of its letters are invisible (the text a scanner's program laid under its picture), and *garbled* when at
+than half of its letters are invisible (the text a scanner's program laid under its picture), *garbled* when at
 least a fifth of its letters are no writing: without a letter in the font's table, private characters, replacement
-characters or controls. Only letters inside the visible part of the page count. A page is first judged by a sample, 16
+characters or controls, and *pictured* when pictures cover at least three quarters of it and it shows at most 200
+letters: a scan with a stamp, a slide that is a photograph with a title. Only letters inside the visible part of the page count. A page is first judged by a sample, 16
 runs of eight letters spread evenly over it, and every letter is asked only where one of the sample is in doubt or more
 than half of the letters lie outside the visible part: asked of every letter, the same questions made reading a plain
 page about a fifth slower, and the sample judged all 393 pages below alike. It can miss a page only where the letters
 in doubt neither stand in one run nor repeat within eight letters.
-How much of a page its pictures cover says nothing: of 393 pages of eight public files, pictures lay over at least 80%
-of all 70 scanned pages and of 8 slides with ordinary text, while invisible letters named the 70 alone. Not found so
-far: a scan that carries a little visible text, a stamp or a page number, and nothing beneath.
+How much of a page its pictures cover says too little alone: of 393 pages of eight public files, pictures lay over at
+least 80% of all 70 scanned pages and of 8 slides with ordinary text, while invisible letters named the 70 alone. So it
+counts only beside the number of letters: of the 48 slides, 9 are three quarters a picture, and the 6 of them with 54
+to 198 letters are read, the 3 with 249 to 661 are not; of the other files none. The share is counted in 32 by 32 cells
+by their centres, so that strips and tiles count together and a picture under another counts once; pictures are asked
+for their place alone. No file at hand is a stamped scan without text beneath: the rule is tested on pages made for it.
 
 The worker draws such pages when it is asked: the call names the file, the file inside it where it holds others, the
 pages in rising order and the length of the longest side in pixels. One answer comes back for each page, in that order:
@@ -193,8 +199,11 @@ loss, in layers or packed by arithmetic. Pictures of the HEIC family are not rea
 is named beside those that can. A TIFF is refused before its pages are read when it has more than 20,000 of them,
 copies and masks counted, or describes them with more than 67,108,864 numbers. What a header does not say is bounded
 before it is unpacked too: the tiles of a TIFF count with what reaches beyond the picture, its strips or tiles may hold
-no more packed data than 384 MiB together, and one of them no JPEG larger than itself, the tables they share counted
-with it; a WebP frame lies within its canvas, a JPEG has one frame, and the colour profile of a PNG is not unpacked.
+no more packed data than 384 MiB together, the tables they share counted once for each, and one of them no JPEG larger
+than itself; a WebP frame lies within its canvas, a JPEG has one frame, and the colour profile of a PNG is not unpacked.
+A JPEG in several scans goes over its pixels once for each scan and colour, and a few bytes make a scan: it is refused
+when that comes to more than 2,147,483,648 pixels, the strips of a TIFF counted together, which is about seven seconds
+of work. A usual progressive picture of 44 million pixels comes to a third of it.
 The five decoders (png, zune-jpeg, gif, image-webp, tiff) are each used by one module, are given these bounds before
 they start, and may use the wide instructions a processor says it has; bitmaps are read by a reader of sift's own. On pictures made for it, close to each of these bounds, the worker held at most 461 MiB of
 its 512. A decoder that breaks on a file ends the reading of that file or page alone: the files beside it in an archive
@@ -205,6 +214,17 @@ page number; a header that is switched off is left out, and so are the headers o
 be read, the text is read and a note says so. A flat OpenDocument file, one XML text instead of an archive, is read
 like the packed one, and the pictures it holds are passed over whatever their size; it is refused only where its XML
 itself is broken, since nothing after that place can be found. A rich text never gives the bytes of a picture.
+
+A picture that a Word, PowerPoint or OpenDocument file shows is a document of its own, at the address
+`letter.docx#word/media/image1.png`: a page without text until a model has read it, like any other picture, and drawn
+from inside the file. Shown is what the text, a note, a slide or a sheet names, whether as a picture, as the fill of a
+shape or as the background of a slide; the package is never searched for more, so its preview and what was deleted but
+left behind give nothing. Passed over are a picture that is hidden, or stands in a hidden or deleted part, in a header, a
+footer or the notes of a slide; one that is linked and not held; one smaller than 200 pixels on a side; and the formats
+that are drawings and no pictures (EMF, WMF, SVG), where an OpenDocument file that holds a second form of it gives that
+one. A picture shown twice is one document. A picture the file names but does not hold, or that cannot be read, is
+refused alone with its reason, and the text stays. At most 4,095 pictures of one file are read. A flat OpenDocument
+file, a rich text and an Excel workbook give none.
 
 What a picture says about itself, its description or else its title, is read alike from Word, OpenDocument and rich
 text: as a paragraph of its own after the one that holds the picture, in a table at the end of its cell, and for a text

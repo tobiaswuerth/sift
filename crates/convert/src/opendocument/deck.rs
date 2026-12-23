@@ -6,11 +6,12 @@ use sift_core::text::Kind;
 
 use super::flow::OpenFlow;
 use super::held::HeldText;
-use super::inline::{OpenSaid, passed_over};
-use super::label::OpenLabel;
+use super::inline::passed_over;
+use super::label::{OpenLabel, OpenSaid};
 use super::styles::{OpenStyles, StyleFamily};
 use crate::blocks::Blocks;
 use crate::fault::ConvertFault;
+use crate::office::illustrations::Illustrations;
 use crate::office::xml::{Events, Namespace, Tag};
 use crate::slide::{NOTES_PREFIX, Voice};
 
@@ -25,6 +26,7 @@ enum SlideStanding {
 
 struct OpenSlide<'b> {
     blocks: &'b mut Blocks,
+    pictures: &'b mut Illustrations,
     number: u32,
     voice: Voice,
 }
@@ -33,6 +35,7 @@ pub(super) fn read<R: Read>(
     events: &mut Events<R>,
     styles: &OpenStyles,
     blocks: &mut Blocks,
+    pictures: &mut Illustrations,
 ) -> Result<(), ConvertFault> {
     let mut number = 0_u32;
     while let Some(child) = events.child()? {
@@ -45,7 +48,8 @@ pub(super) fn read<R: Read>(
             events.skip()?;
             continue;
         }
-        OpenSlide { blocks: &mut *blocks, number, voice: Voice::Slide }.read(events, styles)?;
+        OpenSlide { blocks: &mut *blocks, pictures: &mut *pictures, number, voice: Voice::Slide }
+            .read(events, styles)?;
     }
     Ok(())
 }
@@ -73,7 +77,7 @@ impl OpenSlide<'_> {
             let mut found = |said, text: &str| self.say(standing, said, text);
             OpenFlow::new(styles, &HeldText::default(), &mut found).read(events)?;
         }
-        label.told().map_or(Ok(()), |told| self.describe(&told))
+        label.asides().iter().try_for_each(|aside| self.say(SlideStanding::Body, aside.said, &aside.text))
     }
 
     fn read_as<R: Read>(
@@ -95,8 +99,21 @@ impl OpenSlide<'_> {
         Ok(())
     }
 
+    fn show(&mut self, path: &str) {
+        if self.voice == Voice::Slide {
+            self.pictures.show(path);
+        }
+    }
+
     fn say(&mut self, standing: SlideStanding, said: OpenSaid, text: &str) -> Result<(), ConvertFault> {
-        let OpenSaid::Words(kind) = said else { return self.describe(text) };
+        let kind = match said {
+            OpenSaid::Words(kind) => kind,
+            OpenSaid::Picture => return self.describe(text),
+            OpenSaid::Shown => {
+                self.show(text);
+                return Ok(());
+            }
+        };
         let body = text.trim();
         if body.is_empty() {
             return Ok(());

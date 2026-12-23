@@ -17,17 +17,17 @@ use sift_proto::page::{DrawnPage, MOST_PAGES, PageToRead, PagesWanted, ReadingCa
 use sift_proto::readout::{Body, Readout};
 
 use crate::blocks::Blocks;
+use crate::covering::PictureCover;
 use crate::drawing::{GivePage, fitting, give_each, packed};
 use crate::fault::{ConvertFault, LOCKED};
 use crate::fields::{field, legible};
-use crate::legibility::{Doubt, LetterCount, PageLetter, no_writing, sampled};
+use crate::legibility::{Doubt, LINE_END_HYPHEN, LetterCount, PageLetter, no_writing, sampled, shown};
 use crate::outline::{Titled, sectioned};
 use crate::pages::{LostPage, TOO_MANY_PAGES, counted, gap};
 use crate::painting::{Contour, Dot, Fit, Patch};
 use crate::paragraphs::{LinePlace, PrintedLetter, parted, places};
 
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
-const LINE_END_HYPHEN: char = '\u{2}';
 const MOST_TITLES: usize = 1 << 12;
 const DEEPEST: u8 = 6;
 const NO_PAGE: i32 = -1;
@@ -40,16 +40,7 @@ const MOST_CORNERS: u32 = 64;
 const OVERPAINTED: &str = "paints its area more than 1,024 times over";
 const UNDRAWN: &str = "cannot be drawn";
 
-struct PdfHeading {
-    tag: PdfDocumentMetadataTagType,
-    name: &'static str,
-    label: &'static str,
-}
-
-const PDF_HEADINGS: [PdfHeading; 2] = [
-    PdfHeading { tag: PdfDocumentMetadataTagType::Title, name: "title", label: "Title" },
-    PdfHeading { tag: PdfDocumentMetadataTagType::Author, name: "author", label: "Author" },
-];
+type ObjectVisit<'f> = &'f mut dyn FnMut(&PdfPageObject<'_>, &Sight);
 
 struct Sight {
     placed: PdfMatrix,
@@ -154,8 +145,9 @@ impl PdfLibrary {
 
 fn headings(document: &PdfDocument<'_>, blocks: &mut Blocks) -> Result<Vec<FieldValue>, ConvertFault> {
     let mut fields = Vec::new();
-    for PdfHeading { tag, name, label } in &PDF_HEADINGS {
-        let said = document.metadata().get(*tag).map_or_else(String::new, |held| legible(held.value()));
+    let (title, author) = (PdfDocumentMetadataTagType::Title, PdfDocumentMetadataTagType::Author);
+    for (tag, name, label) in [(title, "title", "Title"), (author, "author", "Author")] {
+        let said = document.metadata().get(tag).map_or_else(String::new, |held| legible(held.value()));
         match field(name, &said) {
             Some(field) => fields.push(field),
             None if said.is_empty() => {}
@@ -184,10 +176,6 @@ fn page_of(bookmark: &PdfBookmark<'_>) -> Option<u32> {
     u32::try_from(index).map_or(None, |index| index.checked_add(1))
 }
 
-fn shown(text: &str) -> String {
-    text.replace("\r\n", "\n").replace(LINE_END_HYPHEN, "-\n")
-}
-
 fn read_page(page: &PdfPage<'_>) -> Result<ReadPage, PdfiumError> {
     let text = page.text()?;
     let bounds = page.boundaries().bounding()?.bounds;
@@ -198,9 +186,7 @@ fn read_page(page: &PdfPage<'_>) -> Result<ReadPage, PdfiumError> {
     let mut count = LetterCount::among(letters.len());
     let set = doubt.any() || seen.len() <= MOST_SET_TEXT;
     let printed = if set { printed(&letters, &bounds, &doubt, &mut count) } else { Vec::new() };
-    let wordless = || seen.trim().is_empty().then_some(ReadingCause::Wordless);
-    let cause = if doubt.any() { count.cause() } else { wordless() };
-    let cause = cause.filter(|cause| *cause != ReadingCause::Wordless || draws(page));
+    let cause = cause(page, &if doubt.any() { count } else { LetterCount::of(&seen) })?;
     let written = if seen.is_empty() {
         shown(&letters.iter().filter_map(PdfPageTextChar::unicode_char).collect::<String>())
     } else if seen.len() > MOST_SET_TEXT {
@@ -209,6 +195,14 @@ fn read_page(page: &PdfPage<'_>) -> Result<ReadPage, PdfiumError> {
         parted(&seen, &places(&seen, &printed))
     };
     Ok(ReadPage { text: written, cause })
+}
+
+fn cause(page: &PdfPage<'_>, letters: &LetterCount) -> Result<Option<ReadingCause>, PdfiumError> {
+    match letters.cause() {
+        Some(ReadingCause::Wordless) if !draws(page) => Ok(None),
+        None if letters.are_hardly_any() && pictured(page)? => Ok(Some(ReadingCause::Pictured)),
+        found => Ok(found),
+    }
 }
 
 fn doubted(letters: &[PdfPageTextChar<'_>], seen: &str) -> Doubt {
@@ -283,24 +277,49 @@ fn setting(page: &PdfPage<'_>, longest: u16) -> PdfRenderConfig {
     if page.width() > page.height() { setting.set_target_width(longest) } else { setting.set_target_height(longest) }
 }
 
+fn pictured(page: &PdfPage<'_>) -> Result<bool, PdfiumError> {
+    let whole = whole(page)?;
+    let mut covering = PictureCover::of(whole.clip);
+    visit_page(page, &whole, &mut |object, sight| {
+        if object.as_image_object().is_some() {
+            covering.cover(&place(object, sight));
+        }
+    });
+    Ok(covering.mostly())
+}
+
 fn times_painted(page: &PdfPage<'_>) -> Result<f32, PdfiumError> {
+    let whole = whole(page)?;
+    let mut drawn = 0.0;
+    visit_page(page, &whole, &mut |object, sight| drawn += painted(object, sight));
+    Ok(drawn / whole.clip.size())
+}
+
+fn whole(page: &PdfPage<'_>) -> Result<Sight, PdfiumError> {
     let clip = patch(&page.boundaries().bounding()?.bounds);
-    let sight = Sight { placed: PdfMatrix::IDENTITY, clip, page: clip.longer() };
-    let drawn: f32 = page.objects().iter().map(|object| painted(&object, &sight)).sum();
-    let noted: f32 = page.annotations().iter().map(|annotation| stamped(&annotation, &sight)).sum();
-    Ok((drawn + noted) / clip.size())
+    Ok(Sight { placed: PdfMatrix::IDENTITY, clip, page: clip.longer() })
+}
+
+fn visit_page(page: &PdfPage<'_>, whole: &Sight, found: ObjectVisit<'_>) {
+    page.objects().iter().for_each(|object| visit(&object, whole, found));
+    page.annotations().iter().for_each(|annotation| visit_stamp(&annotation, whole, found));
+}
+
+fn visit(object: &PdfPageObject<'_>, sight: &Sight, found: ObjectVisit<'_>) {
+    let clip = clipped(object, sight);
+    let Some(drawing) = object.as_x_object_form_object() else { return found(object, &Sight { clip, ..*sight }) };
+    let placed = drawing.matrix().map_or(sight.placed, |matrix| matrix.multiply(sight.placed));
+    drawing.iter().for_each(|held| visit(&held, &Sight { placed, clip, ..*sight }, found));
+}
+
+fn place(object: &PdfPageObject<'_>, sight: &Sight) -> Patch {
+    let bounds = object.bounds().map_or(sight.clip, |bounds| patch(&bounds.to_rect().transform(sight.placed)));
+    sight.clip.shared(&bounds)
 }
 
 fn painted(object: &PdfPageObject<'_>, sight: &Sight) -> f32 {
-    let clip = clipped(object, sight);
-    if let Some(drawing) = object.as_x_object_form_object() {
-        let placed = drawing.matrix().map_or(sight.placed, |matrix| matrix.multiply(sight.placed));
-        let inner = Sight { placed, clip, ..*sight };
-        return drawing.iter().map(|held| painted(&held, &inner)).sum();
-    }
-    let bounds = object.bounds().map_or(clip, |bounds| patch(&bounds.to_rect().transform(sight.placed)));
-    let covered = clip.shared(&bounds).size();
-    object.as_path_object().map_or(covered, |path| outlined(path, covered, &Sight { clip, ..*sight }))
+    let covered = place(object, sight).size();
+    object.as_path_object().map_or(covered, |path| outlined(path, covered, sight))
 }
 
 fn outlined(path: &PdfPagePathObject<'_>, covered: f32, sight: &Sight) -> f32 {
@@ -343,16 +362,16 @@ fn boxed(path: &PdfClipPathSegments<'_>, placed: PdfMatrix) -> Option<Patch> {
     path.iter().map(|corner| Patch::at(dot(&corner, placed))).reduce(|all, corner| all.around(&corner))
 }
 
-fn stamped(annotation: &PdfPageAnnotation<'_>, page: &Sight) -> f32 {
+fn visit_stamp(annotation: &PdfPageAnnotation<'_>, page: &Sight, found: ObjectVisit<'_>) {
     let objects = annotation.objects();
     let bounds = |object: PdfPageObject<'_>| object.bounds().map_or(None, |bounds| Some(patch(&bounds.to_rect())));
     let frame = objects.iter().filter_map(bounds).reduce(|all, one| all.around(&one));
-    let (Some(frame), Ok(place), false) = (frame, annotation.bounds(), annotation.is_hidden()) else { return 0.0 };
+    let (Some(frame), Ok(place), false) = (frame, annotation.bounds(), annotation.is_hidden()) else { return };
     let place = patch(&place);
     let Fit { across, up, right, higher } = frame.fitted(&place);
     let placed = PdfMatrix::new(across, 0.0, 0.0, up, right, higher);
     let sight = Sight { placed, clip: page.clip.shared(&place), page: page.page };
-    objects.iter().map(|object| painted(&object, &sight)).sum()
+    objects.iter().for_each(|object| visit(&object, &sight, found));
 }
 
 const fn patch(rect: &PdfRect) -> Patch {

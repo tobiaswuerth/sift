@@ -47,16 +47,20 @@ impl RowDraft {
         self.deleted = true;
     }
 
+    fn attach(&mut self, attachment: Attachment, texts: &mut Vec<String>) {
+        match attachment {
+            Attachment::Picture(described) => texts.push(described),
+            Attachment::Note(_) | Attachment::TextBox(_) | Attachment::Shown(_) => self.attachments.push(attachment),
+        }
+    }
+
     fn absorb(&mut self, item: Item, texts: &mut Vec<String>) {
         match item {
             Item::Paragraph(paragraph) => {
                 self.turns = self.turns.saturating_add(thin(paragraph.parts.len()));
                 texts.extend(paragraph.parts.into_iter().chain(iter::once(paragraph.text)));
                 for attachment in paragraph.attachments {
-                    match attachment {
-                        Attachment::Picture(described) => texts.push(described),
-                        Attachment::Note(_) | Attachment::TextBox(_) => self.attachments.push(attachment),
-                    }
+                    self.attach(attachment, texts);
                 }
             }
             Item::Table(table) => {

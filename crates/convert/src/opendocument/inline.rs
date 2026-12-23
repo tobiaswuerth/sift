@@ -4,7 +4,7 @@ use sift_core::num::far;
 use sift_core::text::Kind;
 
 use super::held::HeldText;
-use super::label::OpenLabel;
+use super::label::{OpenAside, OpenLabel, OpenSaid};
 use super::styles::{OpenStyles, StyleFamily};
 use crate::fault::ConvertFault;
 use crate::office::xml::{Event, Events, Namespace, Tag};
@@ -34,26 +34,6 @@ const OPEN_HOLDERS: &[&str] = &[
 ];
 const ASIDE_COST: usize = 48;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum OpenSaid {
-    Words(Kind),
-    Picture,
-}
-
-impl OpenSaid {
-    pub(super) const fn kind(self) -> Kind {
-        match self {
-            Self::Words(kind) => kind,
-            Self::Picture => Kind::Paragraph,
-        }
-    }
-}
-
-pub(super) struct OpenAside {
-    pub(super) said: OpenSaid,
-    pub(super) text: String,
-}
-
 #[derive(Default)]
 pub(super) struct Inline {
     pub(super) text: String,
@@ -77,10 +57,13 @@ impl Inline {
         let mut label = OpenLabel::default();
         loop {
             match events.next()? {
-                Event::End => return label.told().map_or(Ok(()), |told| self.describe(first, told, held)),
+                Event::End => return self.describe(first, label.asides(), held),
                 Event::Text(text) => self.write(&text, held)?,
                 Event::Start(element) if OpenLabel::named(&element) => label.read(events, &element)?,
-                Event::Start(element) => self.enter(events, styles, held, &element)?,
+                Event::Start(element) => {
+                    label.notice(&element);
+                    self.enter(events, styles, held, &element)?;
+                }
             }
         }
     }
@@ -91,9 +74,9 @@ impl Inline {
         Ok(())
     }
 
-    fn describe(&mut self, first: usize, told: String, held: &HeldText) -> Result<(), ConvertFault> {
-        held.take(told.len().saturating_add(ASIDE_COST))?;
-        self.asides.insert(first, OpenAside { said: OpenSaid::Picture, text: told });
+    fn describe(&mut self, first: usize, told: Vec<OpenAside>, held: &HeldText) -> Result<(), ConvertFault> {
+        told.iter().try_for_each(|aside| held.take(aside.text.len().saturating_add(ASIDE_COST)))?;
+        self.asides.splice(first..first, told);
         Ok(())
     }
 

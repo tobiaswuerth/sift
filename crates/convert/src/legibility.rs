@@ -1,7 +1,10 @@
 use std::ops::RangeInclusive;
 
+use sift_core::num::thin;
 use sift_proto::page::ReadingCause;
 
+pub(crate) const LINE_END_HYPHEN: char = '\u{2}';
+const HARDLY_ANY: u32 = 200;
 const GARBLED_SHARE: u32 = 5;
 const SAMPLED_PARTS: usize = 16;
 const SAMPLED_RUN: usize = 8;
@@ -32,7 +35,12 @@ pub(crate) struct LetterCount {
 
 impl LetterCount {
     pub(crate) fn among(letters: usize) -> Self {
-        Self { most: u32::try_from(letters).unwrap_or(u32::MAX), all: 0, unseen: 0, garbled: 0 }
+        Self { most: thin(letters), all: 0, unseen: 0, garbled: 0 }
+    }
+
+    pub(crate) fn of(seen: &str) -> Self {
+        let letters = seen.chars().filter(|sign| !sign.is_whitespace()).count();
+        Self { all: thin(letters), ..Self::among(letters) }
     }
 
     pub(crate) fn add(&mut self, letter: &PageLetter) {
@@ -45,6 +53,10 @@ impl LetterCount {
         self.unseen > self.most.saturating_sub(self.unseen)
     }
 
+    pub(crate) const fn are_hardly_any(&self) -> bool {
+        self.all.saturating_sub(self.unseen) <= HARDLY_ANY
+    }
+
     pub(crate) fn cause(&self) -> Option<ReadingCause> {
         if self.all == 0 {
             return Some(ReadingCause::Wordless);
@@ -54,6 +66,10 @@ impl LetterCount {
         }
         (self.unseen > self.all.saturating_sub(self.unseen)).then_some(ReadingCause::Unseen)
     }
+}
+
+pub(crate) fn shown(text: &str) -> String {
+    text.replace("\r\n", "\n").replace(LINE_END_HYPHEN, "-\n")
 }
 
 pub(crate) fn sampled<T>(letters: &[T]) -> impl Iterator<Item = &[T]> {

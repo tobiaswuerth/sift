@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use crate::archive::{Archive, ArchiveEntry};
 use crate::fault::ConvertFault;
@@ -13,9 +14,20 @@ const MOST_PATH_BYTES: usize = 512;
 
 pub(crate) type PartEvents<'b, 'a> = Events<ArchiveEntry<'b, 'a>>;
 
+struct PictureMark {
+    space: Namespace,
+    element: &'static str,
+    reference: &'static str,
+}
+
+const PICTURE_MARKS: [PictureMark; 2] = [
+    PictureMark { space: Namespace::Drawing, element: "blip", reference: "embed" },
+    PictureMark { space: Namespace::OldDrawing, element: "imagedata", reference: "id" },
+];
+
 struct Relation {
     kind: String,
-    part: String,
+    part: Rc<str>,
 }
 
 #[derive(Default)]
@@ -25,8 +37,13 @@ pub(crate) struct Relations {
 }
 
 impl Relations {
-    pub(crate) fn part(&self, id: &str) -> Option<&str> {
-        self.relation(id).map(|relation| relation.part.as_str())
+    pub(crate) fn part(&self, id: &str) -> Option<&Rc<str>> {
+        self.relation(id).map(|relation| &relation.part)
+    }
+
+    pub(crate) fn picture(&self, element: &Tag) -> Option<&Rc<str>> {
+        let mark = PICTURE_MARKS.iter().find(|mark| element.is(mark.space, mark.element))?;
+        self.part(element.attribute(Namespace::Link, mark.reference)?)
     }
 
     pub(crate) fn kind(&self, id: &str) -> Option<&str> {
@@ -38,7 +55,7 @@ impl Relations {
     }
 
     pub(crate) fn parts<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a str> {
-        self.listed.iter().filter(move |relation| relation.kind == kind).map(|relation| relation.part.as_str())
+        self.listed.iter().filter(move |relation| relation.kind == kind).map(|relation| relation.part.as_ref())
     }
 
     fn add(&mut self, element: &Tag, folder: &str) -> Result<(), ConvertFault> {
@@ -54,7 +71,7 @@ impl Relations {
         if self.numbers.insert(id.to_owned(), self.listed.len()).is_some() {
             return Err(ConvertFault::Refused(format!("the file names the reference `{id}` twice")));
         }
-        self.listed.push(Relation { kind, part: resolved(folder, target)? });
+        self.listed.push(Relation { kind, part: resolved(folder, target)?.into() });
         Ok(())
     }
 }
@@ -66,6 +83,10 @@ pub(crate) struct OfficeFile<'a> {
 impl<'a> OfficeFile<'a> {
     pub(crate) fn open(input: Input<'a>) -> Result<Self, ConvertFault> {
         Archive::open(input).map(|archive| Self { archive })
+    }
+
+    pub(crate) fn closed(self) -> Archive<'a> {
+        self.archive
     }
 
     pub(crate) fn main(&mut self) -> Result<String, ConvertFault> {
@@ -105,8 +126,12 @@ impl<'a> OfficeFile<'a> {
 
 fn resolved(folder: &str, target: &str) -> Result<String, ConvertFault> {
     let outside = || ConvertFault::Refused(format!("the file references `{target}` outside its archive"));
+    within(folder, target).ok_or_else(outside)
+}
+
+pub(crate) fn within(folder: &str, target: &str) -> Option<String> {
     if target.contains(['\\', ':', '\0']) {
-        return Err(outside());
+        return None;
     }
     let (base, path) = target.strip_prefix('/').map_or((folder, target), |rooted| ("", rooted));
     let mut parts: Vec<&str> = base.split('/').filter(|part| !part.is_empty()).collect();
@@ -114,14 +139,11 @@ fn resolved(folder: &str, target: &str) -> Result<String, ConvertFault> {
         match part {
             "" | "." => {}
             ".." => {
-                parts.pop().ok_or_else(outside)?;
+                parts.pop()?;
             }
             other => parts.push(other),
         }
     }
     let joined = parts.join("/");
-    if joined.is_empty() || joined.len() > MOST_PATH_BYTES {
-        return Err(outside());
-    }
-    Ok(joined)
+    (!joined.is_empty() && joined.len() <= MOST_PATH_BYTES).then_some(joined)
 }

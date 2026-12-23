@@ -32,6 +32,7 @@ const NO_PICTURE: &str = "is no picture of a format sift reads: PNG, JPEG, GIF, 
 const CONTAINER: &[u8] = b"RIFF";
 const WEBP_NAME: &[u8] = b"WEBP";
 const WEBP_PLACE: usize = 8;
+const LEAST_READ_SIDE: u32 = 200;
 
 #[derive(Clone, Copy)]
 enum PictureFormat {
@@ -97,11 +98,15 @@ fn format(bytes: &[u8]) -> Result<PictureFormat, ConvertFault> {
     named.map(|signature| signature.format).ok_or_else(|| ConvertFault::Refused(NO_PICTURE.to_owned()))
 }
 
-pub(crate) fn size(bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
+fn size(bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
     match format(bytes)? {
         PictureFormat::One(picture) => picture.sized(bytes),
         PictureFormat::Tiff => tiff_file::sized(bytes),
     }
+}
+
+pub(crate) fn is_small(bytes: &[u8]) -> bool {
+    guarded(|| size(bytes)).is_ok_and(|size| size.width.min(size.height) < LEAST_READ_SIDE)
 }
 
 pub(crate) fn read(bytes: &[u8]) -> Result<Readout, ConvertFault> {
