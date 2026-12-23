@@ -1,5 +1,5 @@
 6777151caf5ccf366b1715d92a2c746f .cargo/config.toml
-30cb80d7738105aaf4aef57a39d559c3 .config/nextest.toml
+d288b97d34fff42c824d4faaddf8ebfb .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
 b6a41e54fd5a9f32d9445fbaf028abd8 AGENTS.md
 fbe67e951cfe0ad998723b05186de56b Cargo.toml
@@ -24,7 +24,7 @@ b14a59f2894af5eaa20dacaf182cf746 xtask/src/bounds.rs
 a55dbf4aa90456fa0086c5b39141d381 xtask/src/commands.rs
 bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
 8c100110f8a464c2134727ddcbd2a2e5 xtask/src/complexity.rs
-fa2057150eb2b05892852d9550ce3fde xtask/src/configs.rs
+c6e0199557cf45db7272dc0e2b40467f xtask/src/configs.rs
 47613ba6eb34f103cacfd4a4cbb70eed xtask/src/coverage.rs
 aab20a75f6bf8db76e25a7f835f7c633 xtask/src/docnames.rs
 c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
@@ -42,7 +42,7 @@ a0e63dce124f5e439b45ef059e6ef93b xtask/src/folders.rs
 49368e0f694f51f714dea6c9357a9bfe xtask/src/layout.rs
 84f35e96bdeea451b6d841b6a9fa7116 xtask/src/ledger.rs
 75800d92bfdf344ca1a12dea66e36e74 xtask/src/levels.rs
-742fd44ec10d3a583dae45116e470e81 xtask/src/lib.rs
+791da4a6f5302eb151c1ee9bb2e46e44 xtask/src/lib.rs
 297f063a071bbfa03a28d33f3b9a438c xtask/src/linux.rs
 944c1e0e550e2a1ea8b0362c96eadb58 xtask/src/lookups.rs
 ca6580c591cfa1b8753e3922dbf5c6b4 xtask/src/main.rs
@@ -63,10 +63,11 @@ bccbe4fed9111323d852f9e6dd083fcc xtask/src/shapes.rs
 447a377ba13b9acf8a2f1340349d2070 xtask/src/sizes.rs
 15ca68b0ba7413fe5654ff48b062da7e xtask/src/sources.rs
 59f5a54acc38972ee4e0d1a8c3308605 xtask/src/staged.rs
-ab77365f431d86c5252da23900c9a4aa xtask/src/steps.rs
+2985b863ffbd461e60133cd3be165c2e xtask/src/steps.rs
 522d1248a8f91827d5132684cc6fffca xtask/src/structure.rs
 f2f2b194510c389ffd77c403b123803b xtask/src/surfaces.rs
 e019646f60955cb662fb84022ac1738f xtask/src/syntax.rs
+8c80f2cc21a4a893784d3b5a6e9fe2c1 xtask/src/times.rs
 865506ebdf241aa54c27d1b25db9aac1 xtask/src/tools.rs
 b725ffb857b3ed3bf85a6345eedb4929 xtask/src/trials.rs
 4219a2134ab5bad1295954706f0555f2 xtask/src/turns.rs
@@ -77,7 +78,7 @@ b53a46cb043e1d4a8ed88a53bd716f8b xtask/tests/suite/advisories.rs
 b66de1dd2a3cd5702c479792aa0c5bbf xtask/tests/suite/approved.rs
 69eb7f4964f3671bdbc0fa6be8280fa1 xtask/tests/suite/audits.rs
 14e026b228f3e01504832c5a76c5fd77 xtask/tests/suite/bans.rs
-3abcd7fe2045f6251da93d5e19244be3 xtask/tests/suite/binary.rs
+83518ee2700061f88a005cd532dbb74d xtask/tests/suite/binary.rs
 39a446e87b58b035c02652be50c58d6b xtask/tests/suite/bounds.rs
 d6ccfefd9b3300f677371d49d4ce9403 xtask/tests/suite/children.rs
 8870476aa30a8193c9e58cceea9dfdea xtask/tests/suite/comments.rs
@@ -102,7 +103,7 @@ d485d7ad9443cac21b3eb771cb02ee28 xtask/tests/suite/layers.rs
 61ebfa9a54c11ba3f3934541fc70648b xtask/tests/suite/ledger.rs
 e816216f379064e617b5d6256dfca50d xtask/tests/suite/levels.rs
 f4dc305dcbbfe61aaf75a2ff14ab88b0 xtask/tests/suite/lookups.rs
-09a10a100f7cdf7bf1210b75367048e0 xtask/tests/suite/main.rs
+2078a2e8af0b0fdfecfb39fc6fc286df xtask/tests/suite/main.rs
 e0161212acc0d3c9c81a073d1cefcaec xtask/tests/suite/manifests.rs
 871667a4c1f77a638dcb5cca5a9f4902 xtask/tests/suite/methods.rs
 4a900b3080f89bb0a0ca53ca3326a562 xtask/tests/suite/names.rs
@@ -127,6 +128,7 @@ b099761b1fd464c111aaf1b952694082 xtask/tests/suite/staged.rs
 0d7374a17506bd48ad7acf61ac93ef87 xtask/tests/suite/surfaces.rs
 f7f2f7522ff10253ee85a01b46335c2b xtask/tests/suite/survivors.rs
 4247abbac0411e088b5d73288c17bc58 xtask/tests/suite/syntax.rs
+cd04166ad9ab45dccd138a05daa5d8a1 xtask/tests/suite/times.rs
 4ac10a6b527de5110d8cf889f7fda9ae xtask/tests/suite/tools.rs
 dd5252d4f6a3d40aeecb4de5a32bcd13 xtask/tests/suite/trials.rs
 7b4394c793e4fef40055668b56982261 xtask/tests/suite/turns.rs

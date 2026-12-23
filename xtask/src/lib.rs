@@ -50,6 +50,7 @@ pub mod processes;
 pub mod advisories;
 pub mod coverage;
 pub mod unrun;
+pub mod times;
 pub mod linux;
 pub mod notices;
 pub mod package;

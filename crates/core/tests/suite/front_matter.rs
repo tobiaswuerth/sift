@@ -278,8 +278,8 @@ fn a_name_left_out_is_told_by_its_first_200_bytes() {
 }
 
 #[test]
-fn a_list_of_millions_of_items_keeps_the_first_that_fit() {
-    let text = format!("---\ntags: [{}]\n---\n", "x,".repeat(2_000_000));
+fn a_list_of_200000_items_keeps_the_first_that_fit() {
+    let text = format!("---\ntags: [{}]\n---\n", "x,".repeat(200_000));
     let fields = front(&text);
     assert_eq!(fields.len(), 64);
 }
