@@ -8,7 +8,7 @@ use sift_core::num::{far, wide};
 use sift_core::time::{Clock, Deadline, Moment};
 
 use crate::failure::Failure;
-use crate::files::{Draft, Files, Space};
+use crate::files::{Draft, Files, OpenFiles, Space};
 use crate::handles::{Handles, MOST_IDLE};
 use crate::patience::{held_elsewhere, insisted};
 
@@ -34,14 +34,18 @@ impl Clock for SystemClock {
     }
 }
 
-pub struct Disk {
+struct OpenHandles {
     clock: Arc<dyn Clock>,
     handles: Handles<File>,
 }
 
+pub struct Disk {
+    open: OpenHandles,
+}
+
 impl From<Arc<dyn Clock>> for Disk {
     fn from(clock: Arc<dyn Clock>) -> Self {
-        Self { clock, handles: Handles::new(MOST_IDLE) }
+        Self { open: OpenHandles { clock, handles: Handles::new(MOST_IDLE) } }
     }
 }
 
@@ -57,10 +61,26 @@ impl Space for Disk {
         checked_read(fs4::available_space(folder), folder)
     }
 
-    fn read_kept(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Option<Result<Vec<u8>, Failure>> {
-        let read = || self.handles.lent(path, || File::open(path), |file| stretch(file, from, length));
-        Some(in_time(self.clock.as_ref(), path, deadline).and_then(|()| whole(read(), path)))
+    fn kept(&self) -> Option<&dyn OpenFiles> {
+        Some(&self.open)
     }
+}
+
+impl OpenFiles for OpenHandles {
+    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
+        in_time(self.clock.as_ref(), path, deadline)?;
+        whole(self.handles.lent(path, || File::open(path), |file| stretch(file, from, length)), path)
+    }
+
+    fn remove_now(&self, path: &Path) -> Result<(), Failure> {
+        let removed = self.handles.closed(&[path], || delete(path));
+        let barred = removed.as_ref().is_err_and(held_elsewhere);
+        if barred { Err(Failure::Barred { path: path.to_owned(), tries: 1 }) } else { checked(removed, path) }
+    }
+}
+
+fn delete(path: &Path) -> io::Result<()> {
+    if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
 }
 
 fn in_time(clock: &dyn Clock, path: &Path, deadline: Deadline) -> Result<(), Failure> {
@@ -73,7 +93,7 @@ impl Files for Disk {
     }
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-        in_time(self.clock.as_ref(), path, deadline)?;
+        in_time(self.open.clock.as_ref(), path, deadline)?;
         whole(File::open(path).and_then(|mut file| stretch(&mut file, from, length)), path)
     }
 
@@ -84,8 +104,8 @@ impl Files for Disk {
 
     fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
         with_parent(to)?;
-        let rename = || self.handles.closed(&[from, to], || fs::rename(from, to));
-        checked(insisted(self.clock.as_ref(), from, held_elsewhere, rename)?, from)
+        let rename = || self.open.handles.closed(&[from, to], || fs::rename(from, to));
+        checked(insisted(self.open.clock.as_ref(), from, held_elsewhere, rename)?, from)
     }
 
     fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
@@ -94,8 +114,8 @@ impl Files for Disk {
     }
 
     fn remove(&self, path: &Path) -> Result<(), Failure> {
-        let remove = || if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
-        checked(insisted(self.clock.as_ref(), path, held_elsewhere, || self.handles.closed(&[path], remove))?, path)
+        let remove = || self.open.handles.closed(&[path], || delete(path));
+        checked(insisted(self.open.clock.as_ref(), path, held_elsewhere, remove)?, path)
     }
 
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {

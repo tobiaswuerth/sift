@@ -5,10 +5,13 @@ use sift_core::num::at;
 use sift_core::passages::Policy;
 use sift_core::time::Deadline;
 use sift_encode::Encoder;
+use sift_index::collection::Collection;
 use sift_index::stream::{Allowance, Pouring, Sink, write};
 use sift_index::vectors::{Clustering, Extent};
 use sift_search::answer::{Learned, Offer, Request, Scope};
 use sift_search::search;
+use sift_store::container::Imprint;
+use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, vector_name};
 use sift_sync::merge::{Fold, folded};
 use sift_sync::promise::at_hand;
@@ -25,7 +28,7 @@ const SHEET_ROWS: u32 = 128;
 const PLANTED: [&str; 4] = ["kit/car.md:4-6", "kit/fresh.md:4-6", "kit/other.md:4-6", "kit/wheels.md:4-6"];
 const HIDDEN: &str = "kit/other.md:4-6";
 
-fn sheet(kind: &str, sections: u32) -> String {
+pub(crate) fn sheet(kind: &str, sections: u32) -> String {
     let headed: Vec<String> = (0..sections).map(|number| format!("# {kind}{number}\n\n{kind}{number}\n\n")).collect();
     format!("---\ntype: {kind}\n---\n{}", headed.concat())
 }
@@ -34,7 +37,14 @@ fn planted(kind: &str, cars: usize) -> String {
     format!("---\ntype: {kind}\n---\n# car\n\n{}\n", vec!["car"; cars].join(" "))
 }
 
-fn file_by_cluster(kit: &Kit, allowance: Allowance) -> Tested {
+pub(crate) struct Plain<'a> {
+    pub(crate) collection: &'a Collection,
+    pub(crate) name: String,
+    pub(crate) span: Extent,
+    pub(crate) codes: Vec<u8>,
+}
+
+pub(crate) fn refiled(kit: &Kit, write: impl Fn(&Plain<'_>) -> Result<Imprint, Failure>) -> Tested {
     let collection = &kit.collection;
     let turn = collection.turn();
     let snapshot = turn.snapshot();
@@ -44,18 +54,24 @@ fn file_by_cluster(kit: &Kit, allowance: Allowance) -> Tested {
         let span = Extent { first: 0, rows: plain.rows(), width: plain.width() };
         let codes = plain.codes(collection.bulk(), 0..span.rows)?;
         let id = collection.fresh();
-        let name = vector_name(part.opened.id, id);
-        let pour = |mut sink: &mut Sink<'_>| codes.chunks_exact(at(span.width)).try_for_each(&mut sink);
-        let pouring = Pouring { collection, io: collection.bulk(), name: &name, span, allowance };
-        let imprint = write(&pouring, &pour)?.imprint;
-        collection.files().promote(&name)?;
+        let whole = Plain { collection, name: vector_name(part.opened.id, id), span, codes };
+        let imprint = write(&whole)?;
+        collection.files().promote(&whole.name)?;
         segment.parts = vec![Attached { id, first: 0, rows: span.rows, imprint }];
     }
     turn.publish(manifest)?;
     Ok(())
 }
 
-fn merge_but(kit: &Kit, kept: &[u64]) -> Result<u64, Box<dyn std::error::Error>> {
+fn file_by_cluster(kit: &Kit, allowance: Allowance) -> Tested {
+    refiled(kit, |Plain { collection, name, span, codes }| {
+        let pour = |mut sink: &mut Sink<'_>| codes.chunks_exact(at(span.width)).try_for_each(&mut sink);
+        let pouring = Pouring { collection, io: collection.bulk(), name, span: *span, allowance };
+        write(&pouring, &pour).map(|poured| poured.imprint)
+    })
+}
+
+pub(crate) fn merge_but(kit: &Kit, kept: &[u64]) -> Result<u64, Box<dyn std::error::Error>> {
     let snapshot = kit.collection.snapshot();
     let ids = snapshot.parts().iter().map(|part| part.opened.id).filter(|id| !kept.contains(id));
     let fresh: Vec<u64> = ids.collect();

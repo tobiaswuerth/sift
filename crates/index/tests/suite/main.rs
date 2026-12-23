@@ -39,3 +39,4 @@ mod shared;
 mod budgeted;
 mod lots;
 mod sweeping;
+mod clearing;

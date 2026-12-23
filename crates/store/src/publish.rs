@@ -72,18 +72,31 @@ pub fn publish(files: &dyn Files, folder: &Path, manifest: &Manifest) -> Result<
 }
 
 pub fn sweep(files: &dyn Files, folder: &Path, named: &BTreeSet<String>, subs: &[&str]) -> Result<(), Failure> {
-    let newest_named = named.iter().filter_map(|listed| number(listed)).max();
     for sub in subs {
-        for name in files.list(&folder.join(sub))? {
-            let known = if sub.is_empty() { name.clone() } else { format!("{sub}/{name}") };
-            let ours = !sub.is_empty() || name.starts_with(PREFIX);
-            let kept = named.contains(&known) || (sub.is_empty() && newer(&name, newest_named));
-            if ours && !kept {
-                files.remove(&folder.join(sub).join(&name))?;
-            }
+        let mut all = true;
+        for name in files.list(&folder.join(sub))?.iter().filter(|name| unnamed(sub, name, named)) {
+            all &= cleared(files, &folder.join(sub).join(name))?;
+        }
+        if sub.is_empty() && !all {
+            break;
         }
     }
     Ok(())
+}
+
+fn unnamed(sub: &str, listed: &str, named: &BTreeSet<String>) -> bool {
+    if !sub.is_empty() {
+        return !named.contains(&format!("{sub}/{listed}"));
+    }
+    let newest_named = named.iter().filter_map(|name| number(name)).max();
+    listed.starts_with(PREFIX) && !named.contains(listed) && !newer(listed, newest_named)
+}
+
+pub fn cleared(files: &dyn Files, path: &Path) -> Result<bool, Failure> {
+    match files.kept().map_or_else(|| files.remove(path), |kept| kept.remove_now(path)) {
+        Err(Failure::Barred { .. }) => Ok(false),
+        removed => removed.map(|()| true),
+    }
 }
 
 fn newer(listed: &str, than: Option<u64>) -> bool {

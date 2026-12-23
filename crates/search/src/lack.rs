@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use sift_core::time::Deadline;
 use sift_index::snapshot::Snapshot;
 use sift_store::failure::Failure;
@@ -18,7 +20,8 @@ pub(crate) struct Blamed<'a> {
 impl Blamed<'_> {
     pub(crate) fn forsaken(&self, failures: &[Failure]) -> bool {
         let mut any = false;
-        for failure in failures {
+        let mut met = HashSet::new();
+        for failure in failures.iter().filter(|failure| met.insert(failure.unusable())) {
             any |= self.scopes.iter().any(|scope| scope.collection.turn().forsake(failure, self.deadline));
         }
         any

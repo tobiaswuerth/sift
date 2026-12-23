@@ -16,15 +16,14 @@ pub trait Space {
         Ok(u64::MAX)
     }
 
-    fn read_kept(
-        &self,
-        _path: &Path,
-        _from: u64,
-        _length: u64,
-        _deadline: Deadline,
-    ) -> Option<Result<Vec<u8>, Failure>> {
+    fn kept(&self) -> Option<&dyn OpenFiles> {
         None
     }
+}
+
+pub trait OpenFiles {
+    fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure>;
+    fn remove_now(&self, path: &Path) -> Result<(), Failure>;
 }
 
 pub trait Files: Space + Send + Sync {
@@ -65,8 +64,8 @@ impl Io<'_> {
     }
 
     pub fn lasting(&self, path: &Path, from: u64, length: u64) -> Result<Vec<u8>, Failure> {
-        let kept = self.files.read_kept(path, from, length, self.deadline);
-        full(kept.unwrap_or_else(|| self.files.read(path, from, length, self.deadline))?, path, length)
+        let Some(kept) = self.files.kept() else { return self.exact(path, from, length) };
+        full(kept.read(path, from, length, self.deadline)?, path, length)
     }
 
     pub fn whole(&self, path: &Path) -> Result<Vec<u8>, Failure> {

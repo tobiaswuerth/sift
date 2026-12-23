@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_store::cache::Cache;
-use sift_store::container::{BLOCK, Container, FINE, Grain, Packer, Tagged, packed};
+use sift_store::container::{BLOCK, Container, FINE, Grain, MOST_FILE_SECTIONS, Packer, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::spool::Spool;
@@ -25,6 +25,23 @@ fn memory() -> (Memory, Deadline) {
 fn stored(files: &Memory, path: &Path) -> Result<Vec<u8>, Failure> {
     let (length, clock) = (files.length(path)?, Arc::new(Still::default()));
     files.read(path, 0, length, Deadline::within(clock.as_ref(), Duration::from_secs(5)))
+}
+
+#[test]
+fn a_container_of_64_sections_opens_and_one_of_65_is_damaged() -> Tested {
+    let (files, deadline) = memory();
+    let cache = Cache::new(64 << 20);
+    let io = Io { files: &files, cache: &cache, deadline };
+    assert_eq!(MOST_FILE_SECTIONS, 64);
+    let tags: Vec<String> = (0..=MOST_FILE_SECTIONS).map(|number| format!("s{number}")).collect();
+    let all: Vec<Tagged<'_>> = tags.iter().map(|tag| Tagged { tag, bytes: tag.as_bytes() }).collect();
+    let (_, most) = all.split_last().ok_or("sections")?;
+    let (held, refused) = (Path::new("store/most"), Path::new("store/more"));
+    files.write(held, &packed(most).bytes)?;
+    files.write(refused, &packed(&all).bytes)?;
+    assert_eq!(Container::open(io, held)?.whole(io, "s63")?, b"s63");
+    assert_eq!(Container::open(io, refused).err(), Some(Failure::Damaged(refused.to_owned())));
+    Ok(())
 }
 
 #[test]

@@ -42,6 +42,7 @@ crate::container::Imprint struct
 crate::container::Imprint.identity field u64
 crate::container::Imprint.length field u64
 crate::container::Imprint::admit fn admit (self , held : Self , path : & Path) -> Result < () , Failure >
+crate::container::MOST_FILE_SECTIONS const u64
 crate::container::Packed struct
 crate::container::Packed.bytes field Vec < u8 >
 crate::container::Packed.imprint field Imprint
@@ -97,13 +98,16 @@ crate::files::Io.files field & 'a dyn Files
 crate::files::Io::exact fn exact (& self , path : & Path , from : u64 , length : u64) -> Result < Vec < u8 > , Failure >
 crate::files::Io::lasting fn lasting (& self , path : & Path , from : u64 , length : u64) -> Result < Vec < u8 > , Failure >
 crate::files::Io::whole fn whole (& self , path : & Path) -> Result < Vec < u8 > , Failure >
+crate::files::OpenFiles trait
+crate::files::OpenFiles::read fn read (& self , path : & Path , from : u64 , length : u64 , deadline : Deadline) -> Result < Vec < u8 > , Failure >
+crate::files::OpenFiles::remove_now fn remove_now (& self , path : & Path) -> Result < () , Failure >
 crate::files::Space trait
 crate::files::Space::free fn free (& self , _folder : & Path) -> Result < u64 , Failure >
-crate::files::Space::read_kept fn read_kept (& self , _path : & Path , _from : u64 , _length : u64 , _deadline : Deadline ,) -> Option < Result < Vec < u8 > , Failure > >
+crate::files::Space::kept fn kept (& self) -> Option < & dyn OpenFiles >
 crate::handles mod
 crate::handles::Handles struct < T >
 crate::handles::Handles::closed fn closed < R > (& self , paths : & [& Path] , act : impl FnOnce () -> R) -> R
-crate::handles::Handles::lent fn lent < R > (& self , path : & Path , open : impl FnOnce () -> io :: Result < T > , read : impl FnOnce (& mut T) -> io :: Result < R > ,) -> io :: Result < R >
+crate::handles::Handles::lent fn lent < R > (& self , path : & Path , open : impl FnOnce () -> io :: Result < T > , mut read : impl FnMut (& mut T) -> io :: Result < R > ,) -> io :: Result < R >
 crate::handles::Handles::new fn new (most_idle : usize) -> Self
 crate::handles::MOST_IDLE const usize
 crate::layer mod
@@ -168,6 +172,7 @@ crate::patience::held_elsewhere const fn held_elsewhere (_error : & io :: Error)
 crate::patience::held_elsewhere fn held_elsewhere (error : & io :: Error) -> bool
 crate::patience::insisted fn insisted < T > (clock : & dyn Clock , path : & Path , barred : fn (& io :: Error) -> bool , mut act : impl FnMut () -> io :: Result < T > ,) -> Result < io :: Result < T > , Failure >
 crate::publish mod
+crate::publish::cleared fn cleared (files : & dyn Files , path : & Path) -> Result < bool , Failure >
 crate::publish::drafted fn drafted (folder : & Path , name : & str) -> PathBuf
 crate::publish::newest fn newest (io : Io < '_ > , folder : & Path) -> Result < Manifest , Failure >
 crate::publish::place fn place (files : & dyn Files , folder : & Path , name : & str , bytes : & [u8]) -> Result < () , Failure >

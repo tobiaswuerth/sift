@@ -19,8 +19,8 @@ fn disk() -> Disk {
 }
 
 fn kept(disk: &Disk, path: &Path, range: Range<u64>, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-    let read = disk.read_kept(path, range.start, range.end.saturating_sub(range.start), deadline);
-    read.unwrap_or_else(|| Err(Failure::Missing("a kept handle".into())))
+    let open = disk.kept().ok_or_else(|| Failure::Missing("a kept handle".into()))?;
+    open.read(path, range.start, range.end.saturating_sub(range.start), deadline)
 }
 
 fn lasting(disk: &Disk, path: &Path, length: u64) -> Result<Vec<u8>, Failure> {
@@ -174,6 +174,7 @@ fn files_replaced_and_removed_while_many_read_them_are_never_misread() -> Tested
 
 #[cfg(windows)]
 mod held {
+    use std::collections::BTreeSet;
     use std::fs::{File, OpenOptions};
     use std::os::windows::fs::OpenOptionsExt;
     use std::path::Path;
@@ -185,6 +186,7 @@ mod held {
     use sift_store::disk::Disk;
     use sift_store::failure::Failure;
     use sift_store::files::Files;
+    use sift_store::publish::sweep;
     use sift_testkit::clock::Still;
 
     use super::Tested;
@@ -238,6 +240,43 @@ mod held {
         assert_eq!(disk.rename(&path, &to), barred);
         assert_eq!(disk.remove(&path), barred);
         assert_eq!((path.exists(), to.exists()), (true, false));
+        Ok(())
+    }
+
+    #[test]
+    fn a_sweep_leaves_a_file_that_another_program_holds_to_the_next_one_and_never_waits_for_it() -> Tested {
+        let folder = tempfile::tempdir()?;
+        let clock = Arc::new(Still::default());
+        let disk = Disk::from(Arc::<Still>::clone(&clock));
+        let segments = folder.path().join("seg");
+        for name in ["1.lex", "2.lex", "3.lex"] {
+            disk.write(&segments.join(name), b"swept")?;
+        }
+        let swept = || sweep(&disk, folder.path(), &BTreeSet::new(), &["", "seg", "catalog"]);
+        let held = unshared(&segments.join("2.lex"))?;
+        swept()?;
+        assert_eq!((disk.list(&segments)?, clock.now()), (vec!["2.lex".to_owned()], Moment::default()));
+        drop(held);
+        swept()?;
+        assert_eq!(disk.list(&segments)?, Vec::<String>::new());
+        Ok(())
+    }
+
+    #[test]
+    fn while_an_older_manifest_is_held_a_sweep_leaves_the_files_it_may_name() -> Tested {
+        let folder = tempfile::tempdir()?;
+        let disk = Disk::from(Arc::new(Still::default()));
+        let (older, segment) = (folder.path().join("MANIFEST-1"), folder.path().join("seg/1.lex"));
+        disk.write(&older, b"older")?;
+        disk.write(&segment, b"named by the older")?;
+        let named = BTreeSet::from(["MANIFEST-2".to_owned()]);
+        let swept = || sweep(&disk, folder.path(), &named, &["", "seg"]);
+        let held = unshared(&older)?;
+        swept()?;
+        assert_eq!((older.exists(), segment.exists()), (true, true));
+        drop(held);
+        swept()?;
+        assert_eq!((older.exists(), segment.exists()), (false, false));
         Ok(())
     }
 }
