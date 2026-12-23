@@ -7,9 +7,12 @@ search by exact words and by meaning, and a command line, an HTTP and an MCP doo
 ## Layout
 
 Crates are layers, each using only those before it: `core` (no I/O), `store`, `index`, `sched`, `proto` (worker
-messages), `start` (process start, memory cap), `convert` (the convert worker: a file in, its documents out; the only user of the libraries for zip, mail and PDF), `model` (model folder, tokenizer), `infer` (the session runtime, the packer, the `sift-model` program,
-the only user of `ort`), `encode` (the engine's side of a worker), `sync`, `search`, `engine` (home, collections,
-background syncs, model slots, remote engines), `serve` (the doors: HTTP, MCP, their JSON, the client), `cli`.
+messages), `start` (process start, memory cap), `tls` (certificates: whom a connection trusts and what a door
+shows), `convert` (the convert worker: a file in, its documents out; the only user of the libraries for zip,
+mail and PDF), `model` (model folder, tokenizer), `fetch` (a provided package by its name, over HTTPS, checked and
+resumable), `infer` (the session runtime, the packer, the `sift-model` program, the only user of `ort`), `encode`
+(the engine's side of a worker), `sync`, `search`, `engine` (home, collections, background syncs, model slots,
+remote engines), `serve` (the doors: HTTP, MCP, their JSON, the client), `cli`.
 `testkit` holds the fakes and the reference scorer that tests share. A model runs through ONNX Runtime 1.32.0
 (`session.rs` holds that seam) on the CPU, CUDA, TensorRT or the RTX provider; the gate builds and tests the CPU
 form. `sift-model pack` builds a package from a published model, and `sift-model engine` its TensorRT engine.
