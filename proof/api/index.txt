@@ -71,7 +71,7 @@ crate::columns::ColumnKind enum {Number, Date, Text}
 crate::columns::ColumnKind::joined fn joined (self , other : Self) -> Self
 crate::columns::ColumnKind::name const fn name (self) -> & 'static str
 crate::columns::Columns struct
-crate::columns::Columns::holds fn holds (& self , name : & str) -> Option < bool >
+crate::columns::Columns::holds fn holds (& self , name : & str) -> bool
 crate::columns::Columns::matching fn matching (& self , io : Io < '_ > , name : & str , op : Op , wanted : & Operand) -> Result < Option < RowSet > , Failure >
 crate::columns::Columns::names fn names (& self) -> Vec < String >
 crate::columns::Columns::present fn present (& self , io : Io < '_ > , name : & str) -> Result < Option < RowSet > , Failure >
