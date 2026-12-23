@@ -64,13 +64,15 @@ crate::config::Config.device field Option < WorkerDevice >
 crate::config::Config.dimensions field BTreeMap < String , u32 >
 crate::config::Config.key field Option < PathBuf >
 crate::config::Config.listen field Option < String >
-crate::config::Config.model field Option < PathBuf >
-crate::config::Config.ranker field Option < PathBuf >
+crate::config::Config.model field ModelChoice
+crate::config::Config.ranker field ModelChoice
 crate::config::Config.ranker_worker field Option < WorkerAt >
 crate::config::Config.runtime field Option < PathBuf >
 crate::config::Config.tuning field Tuning
 crate::config::Config.worker field Option < WorkerAt >
 crate::config::Config::retarget fn retarget (& mut self , name : & str , folder : & Path) -> Result < () , Fault >
+crate::config::ModelChoice enum {# [default] Open, Without, Package (PathBuf)}
+crate::config::ModelChoice::package const fn package (& self) -> Option < & PathBuf >
 crate::config::NO_COLLECTION const & str
 crate::config::Origin enum {Folder (PathBuf), Remote (Remote)}
 crate::config::Origin::folder fn folder (& self) -> Option < & Path >
@@ -122,7 +124,7 @@ crate::far mod
 crate::far::Far trait : Send + Sync
 crate::far::Far::call fn call (& self , remote : & Remote , call : & Call , patience : Duration) -> Result < Reply , Fault >
 crate::fault mod
-crate::fault::Fault enum {Refused (String), Failed (String), Unreachable (String)}
+crate::fault::Fault enum {Misasked (String), Refused (String), Failed (String), Unreachable (String)}
 crate::fault::Fault::at fn at (self , place : impl fmt :: Display) -> Self
 crate::fault::Fault::failed fn failed (reason : impl fmt :: Display) -> Self
 crate::fault::Fault::refused fn refused (reason : impl fmt :: Display) -> Self
@@ -240,6 +242,7 @@ crate::reply::Synced.skipped_files field Vec < Skipped >
 crate::reply::Synced.unchanged field u64
 crate::reply::Synced::failed fn failed (name : & str , reason : impl std :: fmt :: Display) -> Self
 crate::reply::Synced::faulted const fn faulted (& self) -> bool
+crate::reply::Synced::stopped fn stopped (& self) -> bool
 crate::reply::Textless struct
 crate::reply::Textless.documents field u64
 crate::reply::Textless.fault field Option < String >
@@ -267,7 +270,7 @@ crate::settings::table::Put enum {Text (TextSlot), Number (NumberSlot), Reads (R
 crate::settings::table::Read type = fn (& Config) -> Option < Stated >
 crate::settings::table::Stated enum {Text (String), Number (u64), Switch (bool)}
 crate::settings::table::TUNABLES const & [Tunable]
-crate::settings::table::TextSlot enum {Folder (fn (& mut Config) -> & mut Option < PathBuf >), Worker (fn (& mut Config) -> & mut Option < WorkerAt >), Device, Address}
+crate::settings::table::TextSlot enum {Folder (fn (& mut Config) -> & mut Option < PathBuf >), Package (fn (& mut Config) -> & mut ModelChoice), Worker (fn (& mut Config) -> & mut Option < WorkerAt >), Device, Address}
 crate::settings::table::Tunable struct
 crate::settings::table::Tunable.about field & 'static str
 crate::settings::table::Tunable.key field & 'static str

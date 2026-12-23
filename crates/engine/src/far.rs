@@ -73,7 +73,7 @@ impl Distant {
         let call = Call::Read(Reading { pointers: vec![asked], size, shape, fields });
         let Reply::Documents(documents) = far.call(&self.remote, &call, patience)? else { return Err(other()) };
         if let Some(missed) = documents.failed.into_iter().next() {
-            return Err(Fault::Refused(missed.reason));
+            return Err(Fault::Misasked(missed.reason));
         }
         let nothing = || Fault::Unreachable("the remote engine read nothing".to_owned());
         let lines = documents.read.into_iter().next().ok_or_else(nothing)?;

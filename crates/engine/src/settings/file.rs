@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use sift_encode::worker::WorkerDevice;
 use toml::{Table, Value};
 
-use crate::config::{Config, Origin, Remote, Secret, WorkerAt, check_name};
+use crate::config::{Config, ModelChoice, NONE, Origin, Remote, Secret, WorkerAt, check_name};
 use crate::fault::Fault;
 use crate::settings::table::{NumberSlot, Put, TUNABLES, TextSlot, Tunable};
 
@@ -46,6 +46,8 @@ fn mistyped(put: &Put) -> Mistake {
 fn spell(config: &mut Config, worded: &TextSlot, text: String) -> Result<(), Mistake> {
     match worded {
         TextSlot::Folder(slot) => *slot(config) = Some(PathBuf::from(text)),
+        TextSlot::Package(slot) if text == NONE => *slot(config) = ModelChoice::Without,
+        TextSlot::Package(slot) => *slot(config) = ModelChoice::Package(PathBuf::from(text)),
         TextSlot::Worker(slot) => {
             *slot(config) = Some(WorkerAt::parse(&text).map_err(|fault| mistaken(fault.to_string()))?);
         }

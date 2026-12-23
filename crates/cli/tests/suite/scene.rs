@@ -9,7 +9,7 @@ use sift_cli::named::Offering;
 use sift_cli::setup::{Console, Surroundings, setup};
 use sift_encode::worker::WorkerDevice;
 use sift_engine::call::Call;
-use sift_engine::config::{Config, Origin};
+use sift_engine::config::{Config, ModelChoice, Origin};
 use sift_engine::fault::Fault;
 use sift_engine::reply::{ModelStatus, Models, Reply, Synced};
 use sift_fetch::progress::Silent;
@@ -33,6 +33,7 @@ pub(crate) struct Scene {
     pub(crate) serving: Serving,
     pub(crate) answering: Answering,
     pub(crate) loading: Loading,
+    pub(crate) invoked: &'static str,
 }
 
 pub(crate) struct Seen {
@@ -66,6 +67,7 @@ impl Scene {
             serving: Depot::ask,
             answering: |names| Ok(well(names)),
             loading: |_| Ok(Reply::Loaded(Models { model: running(), ranker: running() })),
+            invoked: "sift",
         })
     }
 
@@ -93,9 +95,14 @@ impl Scene {
         let ready = setup(
             &mut Surroundings {
                 home: &self.counter.home,
-                invoked: "sift",
                 offering: Offering { entries: self.counter.entries(), dial: &dial, onlooker: &mut Silent },
-                console: Console { input: &mut input, said: &mut said, told: &mut told, attended: answers.is_some() },
+                console: Console {
+                    input: &mut input,
+                    said: &mut said,
+                    told: &mut told,
+                    attended: answers.is_some(),
+                    invoked: self.invoked,
+                },
                 asking,
             },
             flags,
@@ -129,7 +136,7 @@ impl Scene {
     }
 
     pub(crate) fn whole(&self) -> Config {
-        Config { model: Some(self.counter.resting_place()), ..self.kept() }
+        Config { model: ModelChoice::Package(self.counter.resting_place()), ..self.kept() }
     }
 }
 

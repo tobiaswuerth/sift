@@ -6,6 +6,7 @@ mod door;
 mod ending;
 mod far;
 mod hostile;
+mod leaving;
 mod lines;
 mod mcp;
 mod network;

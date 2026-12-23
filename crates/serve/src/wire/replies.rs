@@ -318,7 +318,7 @@ fn fault(code: u16, body: &[u8]) -> Fault {
         worded(code, body)
     };
     match code {
-        400..=499 => Fault::Refused(reason),
+        400..=499 => Fault::Misasked(reason),
         502..=504 => Fault::Unreachable(reason),
         _ => Fault::Failed(reason),
     }

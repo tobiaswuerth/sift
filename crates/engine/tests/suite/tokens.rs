@@ -66,7 +66,7 @@ fn a_token_added_with_a_bad_name_or_collection_is_refused_and_a_second_is_refuse
     let bad = tokens::add(&rig.home, "Reader", grant(&["alpha"], Rights::default())?);
     assert!(bad.as_ref().is_err_and(|fault| fault.to_string().contains("cannot name a token")));
     let unknown = tokens::add(&rig.home, "reader", grant(&["beta"], Rights::default())?);
-    assert_eq!(unknown, Err(Fault::Refused("there is no collection `beta`: the collections are alpha".to_owned())));
+    assert_eq!(unknown, Err(Fault::Misasked("there is no collection `beta`: the collections are alpha".to_owned())));
     assert_eq!(grant(&[], Rights::default()), Err(Fault::Refused(UNSCOPED.to_owned())));
     let misnamed = grant(&["alpha", "Not A Name"], Rights::default());
     assert!(misnamed.as_ref().is_err_and(|fault| fault.to_string().contains("cannot name a collection")));
@@ -277,7 +277,7 @@ fn a_token_for_an_empty_home_names_no_known_collection() -> Tested {
     let refused = tokens::add(&rig.home, "reader", grant(&["alpha"], Rights::default())?);
     assert_eq!(
         refused,
-        Err(Fault::Refused("there is no collection yet: add one with `sift add NAME FOLDER`".to_owned()))
+        Err(Fault::Misasked("there is no collection yet: add one with `sift add NAME FOLDER`".to_owned()))
     );
     Ok(())
 }

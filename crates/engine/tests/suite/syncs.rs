@@ -167,7 +167,7 @@ fn a_sync_of_a_collection_that_is_not_configured_names_the_ones_that_are() -> Te
     notes(&rig)?;
     let engine = rig.engine()?;
     let fault = engine.call(&syncing_of("mail")).err().ok_or("a fault")?;
-    assert_eq!(fault, Fault::Refused("there is no collection `mail`: the collections are notes".to_owned()));
+    assert_eq!(fault, Fault::Misasked("there is no collection `mail`: the collections are notes".to_owned()));
     Ok(())
 }
 
@@ -175,7 +175,7 @@ fn a_sync_of_a_collection_that_is_not_configured_names_the_ones_that_are() -> Te
 fn without_any_collection_a_search_a_sync_and_a_read_say_how_to_add_one() -> Tested {
     let rig = Rig::new()?;
     let engine = rig.engine()?;
-    let wanted = Fault::Refused("there is no collection yet: add one with `sift add NAME FOLDER`".to_owned());
+    let wanted = Fault::Misasked("there is no collection yet: add one with `sift add NAME FOLDER`".to_owned());
     assert_eq!(engine.call(&searching(&["x"], &[], 100)).err(), Some(wanted.clone()));
     assert_eq!(engine.call(&syncing_of("mail")).err(), Some(wanted));
     assert_eq!(listed(&engine)?, []);

@@ -103,6 +103,20 @@ fn dimensions_for_a_collection_another_sift_serves_are_refused_and_so_is_none_at
 }
 
 #[test]
+fn a_refused_add_leaves_the_store_that_an_earlier_collection_of_that_name_left() -> Tested {
+    let kit = sandbox()?;
+    let left = kit.home.join("stores").join("papers").join("left");
+    fs::create_dir_all(left.parent().ok_or("a folder")?)?;
+    fs::write(&left, "left")?;
+    let far = ["add", "papers", "--remote", "127.0.0.1:1", "--token", "t"];
+    let refused = sift(&kit.home, &[far.as_slice(), &["--dimensions", "512"]].concat())?;
+    assert_eq!((refused.status.code(), fs::read_to_string(&left)?.as_str()), (Some(1), "left"));
+    let added = sift(&kit.home, &far)?;
+    assert_eq!((added.status.code(), left.exists()), (Some(0), false));
+    Ok(())
+}
+
+#[test]
 fn a_remote_added_without_a_collection_names_the_collection_after_itself() -> Tested {
     let kit = sandbox()?;
     let added = sift(&kit.home, &["add", "papers", "--remote", "127.0.0.1:1", "--token", "t"])?;

@@ -79,9 +79,9 @@ pub(crate) const fn path_of(call: &Call) -> &'static str {
 #[test]
 fn an_error_status_comes_back_as_the_fault_its_code_stands_for() -> Tested {
     let refused = through("/v1/search", 400, r#"{"error": "give a query"}"#, &searching())?;
-    assert_eq!(refused, Err(Fault::Refused("give a query".to_owned())));
+    assert_eq!(refused, Err(Fault::Misasked("give a query".to_owned())));
     let unauthorized = through("/v1/search", 401, r#"{"error": "the token is wrong"}"#, &searching())?;
-    assert_eq!(unauthorized, Err(Fault::Refused("the token is wrong".to_owned())));
+    assert_eq!(unauthorized, Err(Fault::Misasked("the token is wrong".to_owned())));
     let gateway = through("/v1/search", 502, r#"{"error": "it is down"}"#, &searching())?;
     assert_eq!(gateway, Err(Fault::Unreachable("it is down".to_owned())));
     let failed = through("/v1/search", 500, "the disk is full", &searching())?;
@@ -160,6 +160,7 @@ fn blamed(address: &str, call: &Call, patience: Duration) -> Result<Fault, Strin
 
 const fn kind(fault: &Fault) -> &'static str {
     match fault {
+        Fault::Misasked(_) => "misasked",
         Fault::Refused(_) => "refused",
         Fault::Failed(_) => "failed",
         Fault::Unreachable(_) => "unreachable",
@@ -237,7 +238,7 @@ fn a_home_with_a_network_door_answers_another_through_the_far() -> Tested {
     let refused = far().call(&wrong, &Call::Collections, PATIENCE);
     assert_eq!(
         refused,
-        Err(Fault::Refused("the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned()))
+        Err(Fault::Misasked("the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned()))
     );
     drop(hosted);
     Ok(())

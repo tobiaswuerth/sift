@@ -88,11 +88,39 @@ impl WorkerAt {
     }
 }
 
+pub(crate) const NONE: &str = "none";
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ModelChoice {
+    #[default]
+    Open,
+    Without,
+    Package(PathBuf),
+}
+
+impl ModelChoice {
+    #[must_use]
+    pub const fn package(&self) -> Option<&PathBuf> {
+        match self {
+            Self::Open | Self::Without => None,
+            Self::Package(folder) => Some(folder),
+        }
+    }
+
+    pub(crate) fn written(&self) -> Option<&Path> {
+        match self {
+            Self::Open => None,
+            Self::Without => Some(Path::new(NONE)),
+            Self::Package(folder) => Some(folder),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Config {
-    pub model: Option<PathBuf>,
+    pub model: ModelChoice,
     pub worker: Option<WorkerAt>,
-    pub ranker: Option<PathBuf>,
+    pub ranker: ModelChoice,
     pub ranker_worker: Option<WorkerAt>,
     pub listen: Option<String>,
     pub certificate: Option<PathBuf>,
@@ -147,7 +175,7 @@ fn check_label(name: &str, kind: &str) -> Result<(), Fault> {
 
 #[must_use]
 pub fn unknown(name: &str, known: &[&str]) -> Fault {
-    Fault::Refused(if known.is_empty() {
+    Fault::Misasked(if known.is_empty() {
         NO_COLLECTION.to_owned()
     } else {
         format!("there is no collection `{name}`: the collections are {}", known.join(", "))

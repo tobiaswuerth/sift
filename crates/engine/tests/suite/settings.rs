@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use sift_engine::config::{Config, Origin, Remote, Secret};
+use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::home::CONFIG;
 use sift_engine::settings::table::{TUNABLES, listed};
 use sift_engine::tuning::Readable;
@@ -70,7 +70,7 @@ fn a_setting_cleared_leaves_the_file_and_one_added_joins_its_section() -> Tested
     placed(&rig, "[door]\nlisten = \"0.0.0.0:7000\"\n\n[model]\n# warm\nidle_minutes = 30\n")?;
     rig.configure(|config| {
         config.listen = None;
-        config.model = Some(PathBuf::from("models/small"));
+        config.model = ModelChoice::Package(PathBuf::from("models/small"));
     })?;
     let wanted = "[door]\n\n[model]\n# warm\nidle_minutes = 30\npackage = \"models/small\"\n";
     assert_eq!(contents(&rig)?, wanted);
@@ -194,7 +194,7 @@ fn a_setting_changed_in_a_section_written_inline_is_read_back() -> Tested {
 fn a_setting_that_is_cleared_leaves_the_file_and_the_rest_stays() -> Tested {
     let rig = Rig::new()?;
     placed(&rig, KEPT)?;
-    rig.configure(|config| config.model = None)?;
+    rig.configure(|config| config.model = ModelChoice::Open)?;
     assert_eq!(contents(&rig)?, KEPT.replace("package = \"models/embedder\"\n", ""));
     Ok(())
 }

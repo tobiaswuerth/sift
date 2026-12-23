@@ -120,7 +120,7 @@ fn a_door_that_refuses_the_token_is_reported_and_not_replaced() -> Tested {
     let engines = Engines::new();
     let refused = caller(&hosted.rig.home, &engines).call(&Call::Collections);
     let reason = "the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned();
-    assert_eq!(refused, Err(Fault::Refused(reason)));
+    assert_eq!(refused, Err(Fault::Misasked(reason)));
     assert_eq!((hosted.rig.home.get(DOOR)?, engines.started()), (Some(door.into_bytes()), 0));
     Ok(())
 }
@@ -153,7 +153,7 @@ fn a_door_that_answers_with_an_error_is_reported_and_not_replaced() -> Tested {
     rig.home.put(DOOR, door.as_bytes())?;
     let engines = Engines::new();
     let answered = caller(&rig.home, &engines).call(&Call::Status);
-    assert_eq!(answered, Err(Fault::Refused("no such route".to_owned())));
+    assert_eq!(answered, Err(Fault::Misasked("no such route".to_owned())));
     assert_eq!(rig.home.get(DOOR)?, Some(door.into_bytes()));
     assert_eq!((other.seen().len(), engines.started()), (1, 0));
     Ok(())
@@ -173,7 +173,7 @@ fn an_error_of_the_engine_comes_back_as_the_same_fault_for_every_caller() -> Tes
         deadline: None,
         timed: false,
     });
-    let wanted = Err(Fault::Refused("there is no collection `zeta`: the collections are alpha, beta".to_owned()));
+    let wanted = Err(Fault::Misasked("there is no collection `zeta`: the collections are alpha, beta".to_owned()));
     assert_eq!(caller(&rig.home, &engines).call(&searching), wanted);
     assert_eq!(caller(&rig.home, &engines).call(&searching), wanted);
     Ok(())

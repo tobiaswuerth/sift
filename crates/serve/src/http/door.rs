@@ -1,7 +1,10 @@
 use std::convert::Infallible;
+use std::future::poll_fn;
 use std::io;
 use std::net::TcpListener;
+use std::pin::pin;
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
@@ -16,7 +19,7 @@ use sift_core::time::Clock;
 use sift_tls::identity::Presented;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::runtime::Runtime;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError, watch};
 use tokio::task::JoinHandle;
 
 use crate::arrivals::{Arrivals, Arriving, Opening};
@@ -28,7 +31,7 @@ const MOST_BODY: usize = 1 << 20;
 const MOST_OPEN: u32 = 64;
 const ASKING: Duration = Duration::from_secs(5);
 const DRAIN: Duration = Duration::from_secs(5);
-pub(crate) const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 const LINGER: Duration = Duration::from_secs(1);
 const DOOR_THREADS: usize = 2;
 const BEARER: &str = "Bearer ";
@@ -36,7 +39,22 @@ const BUSY: &str = "too many calls at once: try again";
 const POST_ONLY: &str = "every call is a POST of JSON";
 const SLOW_BODY: &str = "the body did not arrive in time";
 const UNREAD_BODY: &str = "the body could not be read (give at most 1 MiB)";
+const STOPPED_CALL: &str =
+    "the engine was stopped before it answered this call: make the call again if you still need it";
 const TLS_ONLY: &str = "this door speaks TLS only: call it over https, and trust the certificate it shows";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DoorWaits {
+    pub pause: Duration,
+    pub asking: Duration,
+    pub drain: Duration,
+}
+
+impl Default for DoorWaits {
+    fn default() -> Self {
+        Self { pause: ACCEPT_PAUSE, asking: ASKING, drain: DRAIN }
+    }
+}
 
 pub(crate) struct Listening {
     runtime: Option<Runtime>,
@@ -44,7 +62,8 @@ pub(crate) struct Listening {
     entrances: Vec<Entrance>,
     accepting: Vec<JoinHandle<Infallible>>,
     clock: Arc<dyn Clock>,
-    pause: Duration,
+    waits: DoorWaits,
+    leaving: watch::Sender<bool>,
 }
 
 #[derive(Clone)]
@@ -57,6 +76,14 @@ pub(crate) struct Reception {
 struct Entrance {
     arrivals: Arc<dyn Arrivals>,
     reception: Reception,
+}
+
+#[derive(Clone)]
+struct Connection {
+    reception: Reception,
+    admittance: Admittance,
+    waits: DoorWaits,
+    leaving: watch::Receiver<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -74,19 +101,19 @@ fn responded(answered: Answered) -> Response<Full<Bytes>> {
     response
 }
 
-async fn inbound(request: Request<Incoming>, guard: &Verifier) -> Result<Inbound, Answered> {
+async fn inbound(request: Request<Incoming>, connection: &Connection) -> Result<Inbound, Answered> {
     if request.method() != Method::POST {
         return Err(refused(HttpStatus::MethodNotAllowed, POST_ONLY));
     }
     let path = request.uri().path().to_owned();
     let given = request.headers().get(AUTHORIZATION).map(HeaderValue::as_bytes);
     let bearer = given.and_then(|bytes| bytes.strip_prefix(BEARER.as_bytes())).unwrap_or_default();
-    let reach = guard(&String::from_utf8_lossy(bearer))?;
+    let reach = (connection.reception.guard)(&String::from_utf8_lossy(bearer))?;
     if request.body().size_hint().lower() > wide(MOST_BODY) {
         return Err(refused(HttpStatus::BadRequest, UNREAD_BODY));
     }
-    let collected = tokio::time::timeout(ASKING, Limited::new(request.into_body(), MOST_BODY).collect()).await;
-    let body = match collected {
+    let body = Limited::new(request.into_body(), MOST_BODY).collect();
+    let body = match tokio::time::timeout(connection.waits.asking, body).await {
         Ok(Ok(body)) => body.to_bytes().to_vec(),
         Ok(Err(error)) => return Err(refused(HttpStatus::BadRequest, &format!("{UNREAD_BODY}: {error}"))),
         Err(elapsed) => return Err(refused(HttpStatus::BadRequest, &format!("{SLOW_BODY}: {elapsed}"))),
@@ -94,28 +121,42 @@ async fn inbound(request: Request<Incoming>, guard: &Verifier) -> Result<Inbound
     Ok(Inbound { path, body, reach })
 }
 
-async fn answer(request: Request<Incoming>, handler: Handler, guard: &Verifier) -> Answered {
-    let asked = match inbound(request, guard).await {
+async fn answer(request: Request<Incoming>, connection: &Connection) -> Answered {
+    let asked = match inbound(request, connection).await {
         Ok(asked) => asked,
         Err(answered) => return answered,
     };
-    match tokio::task::spawn_blocking(move || handler(&asked)).await {
-        Ok(answered) => answered,
-        Err(error) => refused(HttpStatus::Failed, &format!("the call broke off: {error}")),
+    let handler = Arc::clone(&connection.reception.handler);
+    let mut leaving = connection.leaving.clone();
+    let working = tokio::task::spawn_blocking(move || handler(&asked));
+    match unless(working, leaving.wait_for(|left| *left)).await {
+        Some(Ok(answered)) => answered,
+        Some(Err(error)) => refused(HttpStatus::Failed, &format!("the call broke off: {error}")),
+        None => refused(HttpStatus::Failed, STOPPED_CALL),
     }
+}
+
+async fn unless<Work: Future, Ending: Future>(work: Work, ending: Ending) -> Option<Work::Output> {
+    let (mut work, mut ending) = (pin!(work), pin!(ending));
+    poll_fn(|context| match work.as_mut().poll(context) {
+        Poll::Ready(done) => Poll::Ready(Some(done)),
+        Poll::Pending => ending.as_mut().poll(context).map(|_| None),
+    })
+    .await
 }
 
 type Admission = Result<OwnedSemaphorePermit, TryAcquireError>;
 
-async fn converse<Stream>(stream: Stream, reception: Reception, admittance: Admittance) -> io::Result<()>
+async fn converse<Stream>(stream: Stream, connection: Connection) -> io::Result<()>
 where
     Stream: AsyncRead + AsyncWrite + Unpin,
 {
+    let asking = connection.waits.asking;
     let service = service_fn(move |request: Request<Incoming>| {
-        let (handler, guard) = (Arc::clone(&reception.handler), Arc::clone(&reception.guard));
+        let connection = connection.clone();
         async move {
-            let answered = match admittance {
-                Admittance::Open => answer(request, handler, &guard).await,
+            let answered = match connection.admittance {
+                Admittance::Open => answer(request, &connection).await,
                 Admittance::Full => refused(HttpStatus::Unavailable, BUSY),
                 Admittance::Plain => refused(HttpStatus::BadRequest, TLS_ONLY),
             };
@@ -128,24 +169,24 @@ where
         .half_close(true)
         .max_buf_size(MOST_HEAD)
         .timer(TokioTimer::new())
-        .header_read_timeout(ASKING);
+        .header_read_timeout(asking);
     builder.serve_connection(TokioIo::new(stream), service).await.map_err(io::Error::other)
 }
 
-async fn admit(stream: tokio::net::TcpStream, reception: Reception, admittance: Admittance) -> io::Result<()> {
-    let Some(presented) = reception.presented.clone() else {
-        return converse(stream, reception, admittance).await;
+async fn admit(stream: tokio::net::TcpStream, connection: Connection) -> io::Result<()> {
+    let Some(presented) = connection.reception.presented.clone() else {
+        return converse(stream, connection).await;
     };
     match welcomed(stream, &presented).await? {
-        Welcomed::Secured(secured) => converse(*secured, reception, admittance).await,
-        Welcomed::Plain(stream) => converse(stream, reception, Admittance::Plain).await,
+        Welcomed::Secured(secured) => converse(*secured, connection).await,
+        Welcomed::Plain(stream) => converse(stream, Connection { admittance: Admittance::Plain, ..connection }).await,
         Welcomed::Gone => Ok(()),
     }
 }
 
-async fn serve(stream: tokio::net::TcpStream, reception: Reception, permit: Admission) {
-    let admittance = if permit.is_ok() { Admittance::Open } else { Admittance::Full };
-    admit(stream, reception, admittance).await.ok();
+async fn serve(stream: tokio::net::TcpStream, connection: Connection, permit: Admission) {
+    let admittance = if permit.is_ok() { connection.admittance } else { Admittance::Full };
+    admit(stream, Connection { admittance, ..connection }).await.ok();
     drop(permit);
 }
 
@@ -181,7 +222,7 @@ async fn next_stream(arrivals: &dyn Arrivals, clock: &dyn Clock, pause: Duration
 }
 
 impl Listening {
-    pub(crate) fn begin(clock: Arc<dyn Clock>, pause: Duration) -> io::Result<Self> {
+    pub(crate) fn begin(clock: Arc<dyn Clock>, waits: DoorWaits) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(DOOR_THREADS)
             .thread_name("sift-door")
@@ -195,7 +236,8 @@ impl Listening {
             entrances: Vec::new(),
             accepting: Vec::new(),
             clock,
-            pause,
+            waits,
+            leaving: watch::Sender::new(false),
         })
     }
 
@@ -212,13 +254,19 @@ impl Listening {
     }
 
     fn accept(&self, runtime: &Runtime, entrance: &Entrance) -> JoinHandle<Infallible> {
-        let (arrivals, reception) = (Arc::clone(&entrance.arrivals), entrance.reception.clone());
-        let (open, clock, pause) = (Arc::clone(&self.open), Arc::clone(&self.clock), self.pause);
+        let arrivals = Arc::clone(&entrance.arrivals);
+        let connection = Connection {
+            reception: entrance.reception.clone(),
+            admittance: Admittance::Open,
+            waits: self.waits,
+            leaving: self.leaving.subscribe(),
+        };
+        let (open, clock) = (Arc::clone(&self.open), Arc::clone(&self.clock));
         runtime.spawn(async move {
             loop {
-                let stream = next_stream(arrivals.as_ref(), clock.as_ref(), pause).await;
+                let stream = next_stream(arrivals.as_ref(), clock.as_ref(), connection.waits.pause).await;
                 let admission = Arc::clone(&open).try_acquire_owned();
-                tokio::spawn(serve(stream, reception.clone(), admission));
+                tokio::spawn(serve(stream, connection.clone(), admission));
             }
         })
     }
@@ -236,15 +284,15 @@ impl Listening {
         })
     }
 
-    fn drain(&self) {
+    fn drain(&self, drain: Duration) {
         let Some(runtime) = &self.runtime else { return };
         let open = Arc::clone(&self.open);
-        runtime.block_on(async move { tokio::time::timeout(DRAIN, open.acquire_many_owned(MOST_OPEN)).await.ok() });
+        runtime.block_on(async move { tokio::time::timeout(drain, open.acquire_many_owned(MOST_OPEN)).await.ok() });
     }
 
     pub(crate) fn pause(&mut self) -> io::Result<()> {
         self.stop()?;
-        self.drain();
+        self.drain(self.waits.drain);
         Ok(())
     }
 
@@ -254,9 +302,14 @@ impl Listening {
     }
 
     pub(crate) fn close(&mut self) -> io::Result<()> {
+        let accepted = !self.accepting.is_empty();
         let stopped = self.stop();
         self.entrances.clear();
-        self.drain();
+        if accepted {
+            self.drain(self.waits.drain);
+        }
+        self.leaving.send_replace(true);
+        self.drain(LINGER);
         if let Some(runtime) = self.runtime.take() {
             runtime.shutdown_timeout(LINGER);
         }

@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_engine::call::{Call, Syncing, Wait};
+use sift_engine::config::ModelChoice;
 use sift_engine::engine::Engine;
+use sift_engine::fault::Fault;
 use sift_engine::reply::{ModelStatus, Reply, SyncPhase, Synced};
 use sift_testkit::clock::until;
 use sift_testkit::encoder::Fake;
@@ -82,6 +84,21 @@ fn the_same_sync_encodes_once_its_worker_is_ready_without_a_second_round() -> Te
 }
 
 #[test]
+fn a_stop_ends_a_wait_for_the_models_and_says_that_the_engine_was_stopped() -> Tested {
+    let Waiting { _rig, engine, silent, .. } = waiting()?;
+    let ended = std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| engine.call(&Call::Load(Duration::from_secs(600))));
+        until(|| status(&engine).is_ok_and(|seen| seen.model == ModelStatus::Loading));
+        let stopping = engine.call(&Call::Stop);
+        (stopping, waiting.join().ok())
+    });
+    let said = "the engine was stopped while it started the models: run `sift setup` again to see that they run";
+    assert_eq!(ended, (Ok(Reply::Stopping), Some(Err(Fault::Failed(said.to_owned())))));
+    drop(silent);
+    Ok(())
+}
+
+#[test]
 fn a_sync_asked_while_another_runs_is_answered_by_a_fresh_round() -> Tested {
     let Waiting { _rig, engine, silent, .. } = waiting()?;
     sync(&engine, &[], Wait::Words)?;
@@ -142,7 +159,7 @@ fn a_sync_tries_a_model_that_failed_at_once_and_its_fault_says_when_sift_tries_b
 fn unsetting_the_model_ends_a_round_that_waits_for_it_and_says_why() -> Tested {
     let Waiting { _rig: rig, engine, silent, .. } = waiting()?;
     sync(&engine, &[], Wait::Words)?;
-    rig.configure(|config| (config.model, config.worker) = (None, None))?;
+    rig.configure(|config| (config.model, config.worker) = (ModelChoice::Open, None))?;
     let last = finished(&engine)?;
     assert_eq!((last.phase, last.encoded, last.fault.as_deref()), (SyncPhase::Done, 0, Some(UNSET)));
     assert_eq!(status(&engine)?.model, ModelStatus::Unset);

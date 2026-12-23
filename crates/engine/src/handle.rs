@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use sift_core::held::locked;
 use sift_core::time::Deadline;
+use sift_encode::Running;
 use sift_index::scan::covered;
 use sift_index::snapshot::{Part, Snapshot};
 use sift_sched::pool::{Alongside, Pool, alongside};
@@ -21,9 +22,10 @@ use crate::certificate::door_certificate;
 use crate::door;
 use crate::far::{self, Distant, Far, merged};
 use crate::fault::Fault;
+use crate::halt::Halt;
 use crate::home::Home;
 use crate::jobs::{Jobs, Lender, Order};
-use crate::model::proven;
+use crate::model::{ModelSlot, proven};
 use crate::reply::{Described, Detail, Documents, Missed, ModelStatus, Models, Status, Synced};
 use crate::setup::{Scoped, Setup};
 use crate::survey::{Looking, SURVEY_SPAN};
@@ -33,6 +35,9 @@ use crate::veil::said;
 const FAR_SLACK: Duration = Duration::from_secs(2);
 const TRANSIT: Duration = Duration::from_millis(50);
 const REMOTE_SHARE: f64 = 0.8;
+const HALT_LOOK: Duration = Duration::from_millis(50);
+const STOPPED_LOAD: &str =
+    "the engine was stopped while it started the models: run `sift setup` again to see that they run";
 const NO_SYNC: &str = "this token may search and read its collections but may not sync";
 
 pub(crate) struct Handling<'a> {
@@ -40,6 +45,7 @@ pub(crate) struct Handling<'a> {
     pub(crate) deadline: Duration,
     pub(crate) pool: &'a Arc<Pool>,
     pub(crate) jobs: &'a Arc<Jobs>,
+    pub(crate) halt: &'a Halt,
     pub(crate) far: &'a dyn Far,
     pub(crate) calendar: &'a Calendar,
     pub(crate) setup: Arc<Setup>,
@@ -99,7 +105,7 @@ impl Handling<'_> {
         self.setup.sound()?;
         if reading.pointers.is_empty() || reading.pointers.len() > MOST_POINTERS {
             let given = reading.pointers.len();
-            return Err(Fault::Refused(format!("give between 1 and {MOST_POINTERS} pointers, not {given}")));
+            return Err(Fault::Misasked(format!("give between 1 and {MOST_POINTERS} pointers, not {given}")));
         }
         let scoped = self.setup.scoped(&[], reach)?;
         let mut documents = Documents::default();
@@ -149,7 +155,7 @@ impl Handling<'_> {
     pub(crate) fn sync(&self, syncing: &Syncing, reach: &Granted) -> Result<Vec<Synced>, Fault> {
         self.setup.sound()?;
         if !reach.may_sync() {
-            return Err(Fault::Refused(NO_SYNC.to_owned()));
+            return Err(Fault::Misasked(NO_SYNC.to_owned()));
         }
         let Scoped { scopes, distant, broken, .. } = self.setup.scoped(&syncing.collections, reach)?;
         let converter = self.setup.converter();
@@ -188,13 +194,29 @@ impl Handling<'_> {
     pub(crate) fn load(&self, patience: Duration) -> Result<Models, Fault> {
         self.setup.sound()?;
         renew(&self.setup);
-        let clock = self.home.clock.as_ref();
-        let until = Deadline::within(clock, patience);
-        let (encoders, rankers) = (self.setup.encoders.as_ref(), self.setup.rankers.as_ref());
+        let mut left = patience;
+        let rankers = self.setup.rankers.as_ref();
         let begun = proven(rankers, Duration::ZERO);
-        let model = proven(encoders, until.left(clock));
-        let ranker = if begun == ModelStatus::Loading { proven(rankers, until.left(clock)) } else { begun };
+        let model = self.started(self.setup.encoders.as_ref(), &mut left)?;
+        let ranker = if begun == ModelStatus::Loading { self.started(rankers, &mut left)? } else { begun };
         Ok(Models { model, ranker })
+    }
+
+    fn started<M: Running + ?Sized + 'static>(
+        &self,
+        slot: Option<&Arc<ModelSlot<M>>>,
+        left: &mut Duration,
+    ) -> Result<ModelStatus, Fault> {
+        loop {
+            let status = proven(slot, (*left).min(HALT_LOOK));
+            if status != ModelStatus::Loading || left.is_zero() {
+                return Ok(status);
+            }
+            if self.halt.asked(Duration::ZERO) {
+                return Err(Fault::Failed(STOPPED_LOAD.to_owned()));
+            }
+            *left = left.saturating_sub(HALT_LOOK);
+        }
     }
 
     pub(crate) fn status(&self) -> Result<Status, Fault> {

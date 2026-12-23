@@ -6,6 +6,7 @@ mod stop;
 pub mod arguments;
 pub mod named;
 pub mod models;
+mod vacancy;
 pub mod settle;
 pub mod setup;
 pub mod run;

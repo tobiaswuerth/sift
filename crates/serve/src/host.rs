@@ -1,7 +1,6 @@
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, ToSocketAddrs};
 use std::sync::Arc;
-use std::time::Duration;
 
 use sift_core::secret::same;
 use sift_engine::access::Granted;
@@ -10,11 +9,13 @@ use sift_engine::door::{self, Door};
 use sift_engine::engine::{Engine, call_with};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
+use sift_engine::reply::Reply;
 use sift_engine::secret::fresh;
 use sift_engine::tokens;
 
 use crate::arrivals::Opening;
-use crate::http::door::{ACCEPT_PAUSE, Listening, Reception, tcp_opening};
+pub use crate::http::door::DoorWaits;
+use crate::http::door::{Listening, Reception, tcp_opening};
 use crate::http::exchange::{
     Answered, Handler, HttpStatus, Inbound, MISSING_TOKEN, UNCHECKED_TOKEN, Verifier, refused,
 };
@@ -93,13 +94,13 @@ fn named_guard(engine: &Arc<Engine>) -> Verifier {
 pub struct Given {
     pub opening: Opening,
     pub place: SocketAddr,
-    pub pause: Duration,
+    pub waits: DoorWaits,
 }
 
 impl Given {
     pub fn loopback() -> io::Result<Self> {
         let local = bound(&LOOPBACK.to_string(), &[LOOPBACK])?;
-        Ok(Self { opening: tcp_opening(local.listener), place: local.place, pause: ACCEPT_PAUSE })
+        Ok(Self { opening: tcp_opening(local.listener), place: local.place, waits: DoorWaits::default() })
     }
 }
 
@@ -131,13 +132,13 @@ fn networked(listening: &mut Listening, reception: Reception, network: NetworkDo
 
 fn hosted(engine: &Arc<Engine>, token: String, given: Given, network: Option<NetworkDoor>) -> Result<Host, Fault> {
     let clock = Arc::clone(&engine.home().clock);
-    let mut listening = Listening::begin(clock, given.pause).map_err(Fault::failed)?;
-    let handler = handler(engine);
-    let local = Reception { handler: Arc::clone(&handler), guard: loopback_guard(token.clone()), presented: None };
+    let mut listening = Listening::begin(clock, given.waits).map_err(Fault::failed)?;
+    let door = Door { address: given.place.to_string(), token: Secret::new(token.clone()) };
+    let handler = handler(engine, door.clone());
+    let local = Reception { handler: Arc::clone(&handler), guard: loopback_guard(token), presented: None };
     listening.serve(given.opening, local).map_err(Fault::failed)?;
     let named = Reception { handler, guard: named_guard(engine), presented: None };
     let opened = network.map(|network| networked(&mut listening, named, network)).transpose()?.unwrap_or_default();
-    let door = Door { address: given.place.to_string(), token: Secret::new(token) };
     Ok(Host { home: engine.home().clone(), door, network: opened.place, renewal: opened.renewal, listening })
 }
 
@@ -194,7 +195,7 @@ impl Drop for Host {
     }
 }
 
-fn handler(engine: &Arc<Engine>) -> Handler {
+fn handler(engine: &Arc<Engine>, door: Door) -> Handler {
     let engine = Arc::clone(engine);
     Arc::new(move |asked: &Inbound| -> Answered {
         let Some(name) = asked.path.strip_prefix("/v1/") else {
@@ -203,8 +204,13 @@ fn handler(engine: &Arc<Engine>) -> Handler {
                 "the calls live under /v1/: search, read, collections, sync, load, status, stop",
             );
         };
-        let answered =
-            requests::decoded(name, &asked.body).and_then(|call| call_with(engine.as_ref(), &call, &asked.reach));
+        let answered = requests::decoded(name, &asked.body).and_then(|call| {
+            let reply = call_with(engine.as_ref(), &call, &asked.reach)?;
+            if reply == Reply::Stopping {
+                door::withdraw(engine.home(), &door)?;
+            }
+            Ok(reply)
+        });
         match answered {
             Ok(reply) => Answered { status: HttpStatus::Ok, body: replies::encoded(&reply) },
             Err(fault) => faulted(&fault),
@@ -214,7 +220,7 @@ fn handler(engine: &Arc<Engine>) -> Handler {
 
 fn faulted(fault: &Fault) -> Answered {
     let status = match fault {
-        Fault::Refused(_) => HttpStatus::BadRequest,
+        Fault::Misasked(_) | Fault::Refused(_) => HttpStatus::BadRequest,
         Fault::Failed(_) | Fault::Unreachable(_) => HttpStatus::Failed,
     };
     refused(status, &fault.to_string())

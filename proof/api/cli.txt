@@ -38,6 +38,7 @@ crate::outcome::Outcome struct
 crate::run mod
 crate::run::run fn run (arguments : Arguments) -> bool
 crate::settle mod
+crate::settle::remove fn remove (home : & Home , name : & str , kept : & str) -> Result < String , Fault >
 crate::settle::until_idle fn until_idle (span : Option < Duration > , idle : Duration) -> Duration
 crate::setup mod
 crate::setup use crate :: setup :: console :: Console
@@ -46,6 +47,7 @@ crate::setup use crate :: setup :: steps :: Surroundings
 crate::setup::console::Console struct < 'a >
 crate::setup::console::Console.attended field bool
 crate::setup::console::Console.input field & 'a mut dyn BufRead
+crate::setup::console::Console.invoked field & 'a str
 crate::setup::console::Console.said field & 'a mut dyn Write
 crate::setup::console::Console.told field & 'a mut dyn Write
 crate::setup::proving::Asking type < 'a > = & 'a mut dyn FnMut (& Call) -> Result < Reply , Fault >
@@ -54,7 +56,6 @@ crate::setup::steps::Surroundings struct < 'a >
 crate::setup::steps::Surroundings.asking field Asking < 'a >
 crate::setup::steps::Surroundings.console field Console < 'a >
 crate::setup::steps::Surroundings.home field & 'a Home
-crate::setup::steps::Surroundings.invoked field & 'a str
 crate::setup::steps::Surroundings.offering field Offering < 'a >
 crate::start mod
 crate::start::Launcher type = Arc < dyn Fn (& Path , & [OsString]) -> Result < () , Fault > + Send + Sync >

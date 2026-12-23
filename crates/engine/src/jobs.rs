@@ -21,7 +21,7 @@ use sift_sync::{Heard, Plan, ROOMS, Report, SEGMENT_BYTES, watched};
 use crate::call::Wait;
 use crate::fault::Fault;
 use crate::model::ModelSlot;
-use crate::reply::{SyncPhase, Synced};
+use crate::reply::{STOPPED_SYNC, SyncPhase, Synced};
 use crate::starter::Starter;
 const SEGMENT_ROWS: usize = 1 << 15;
 const EVERY: Duration = Duration::from_secs(2);
@@ -37,7 +37,6 @@ const YIELDED: &str = "another sync was asked for: it encodes what is left";
 const REPLACED: &str = "another model was set: sync again to encode with it";
 pub(crate) const UNSET: &str = "no model is set any more: this sync encodes no further";
 pub(crate) const REMOVED: &str = "its collection was removed: this sync encodes no further";
-pub(crate) const STOPPED_SYNC: &str = "the engine stopped while a sync was running: run `sift sync` again to finish it";
 const YIELD_LOOK: Duration = Duration::from_millis(50);
 
 pub(crate) enum Lending {

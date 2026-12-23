@@ -1,16 +1,16 @@
 use std::path::{Path, PathBuf};
 
 use sift_encode::worker::WorkerDevice;
-use sift_engine::config::{Config, Origin, check_name};
+use sift_engine::config::{Config, ModelChoice, Origin, check_name};
 use sift_engine::fault::Fault;
 use sift_engine::home::{CONFIG, Home, stored_source};
 use sift_model::formula::Purpose;
 use sift_model::offered::Provided;
 use sift_sync::folder::Folder;
 
-use crate::models::{fitting, flag, held};
+use crate::models::{choice, fitting, flag, held};
 use crate::named::{Packages, Parcel, Whereabouts, place};
-use crate::settle::local;
+use crate::settle::{kept, local};
 use crate::setup::answers::{Answers, NamedFolder, Pick};
 
 pub(crate) struct Findings<'a> {
@@ -22,6 +22,7 @@ pub(crate) struct Findings<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Provision<'a> {
     Kept(Option<PathBuf>),
+    Open(&'a Provided),
     Cleared,
     Folder(PathBuf),
     Unfit { folder: PathBuf, why: String },
@@ -62,34 +63,46 @@ impl<'a> Findings<'a> {
         let NamedFolder { name, folder } = wanted;
         check_name(&name)?;
         let folder = local(self.packages.home, folder)?;
-        match self.config.collections.get(&name) {
-            None => Ok(Some(NamedFolder { name, folder })),
-            Some(Origin::Folder(held)) if Folder::same(held, &folder) => Ok(None),
-            Some(_) => Err(Fault::Refused(format!(
-                "the collection `{name}` holds another folder: point it there with `sift move {name} FOLDER`, or \
-                 pick another name"
-            ))),
+        Ok(if kept(&self.config, &name, &folder)? { None } else { Some(NamedFolder { name, folder }) })
+    }
+
+    pub(crate) fn owed(&self, kind: Purpose) -> Option<&'a Provided> {
+        let open = *choice(&self.config, kind) == ModelChoice::Open;
+        self.packages.entries.iter().find(|entry| open && entry.kind == kind)
+    }
+
+    pub(crate) fn usual(&self) -> Answers {
+        let owed = |kind| self.owed(kind).map(|entry| Pick::Package(PathBuf::from(entry.name)));
+        Answers {
+            collections: Some(Vec::new()),
+            route: Some(self.config.device.unwrap_or_default()),
+            model: owed(Purpose::Embedding),
+            ranker: owed(Purpose::Ranking),
         }
     }
 
     pub(crate) fn provision(&self, pick: Option<Pick>, kind: Purpose) -> Result<Provision<'a>, Fault> {
-        let held = held(&self.config, kind);
-        let unasked = pick.is_none();
-        let found = match (pick, held) {
-            (Some(Pick::Package(written)), _) => self.packages.whereabouts(&written, kind)?,
-            (Some(Pick::Nothing), Some(_)) => return Ok(Provision::Cleared),
-            (None, Some(folder)) => self.packages.held(folder)?,
-            (Some(Pick::Nothing) | None, None) => return Ok(Provision::Kept(None)),
-        };
+        match (pick, choice(&self.config, kind)) {
+            (Some(Pick::Package(written)), _) => self.provided(self.packages.whereabouts(&written, kind)?, kind),
+            (Some(Pick::Nothing), ModelChoice::Open | ModelChoice::Package(_)) => Ok(Provision::Cleared),
+            (None, ModelChoice::Package(folder)) => match self.packages.held(folder)? {
+                Whereabouts::Folder(folder) => {
+                    Ok(self.own(folder.clone(), kind).unwrap_or_else(|fault| unfit(folder, kind, &fault)))
+                }
+                offered @ Whereabouts::Offered(_) => self.provided(offered, kind),
+            },
+            (None, ModelChoice::Open) => Ok(self.owed(kind).map_or(Provision::Kept(None), Provision::Open)),
+            (Some(Pick::Nothing) | None, ModelChoice::Without) => Ok(Provision::Kept(None)),
+        }
+    }
+
+    fn provided(&self, found: Whereabouts<'a>, kind: Purpose) -> Result<Provision<'a>, Fault> {
         match found {
+            Whereabouts::Folder(folder) => self.own(folder, kind),
             Whereabouts::Offered(offered) if offered.here && self.set(&offered.place, kind) => {
                 Ok(Provision::Kept(Some(offered.place)))
             }
             Whereabouts::Offered(offered) => Ok(Provision::Offered(offered)),
-            Whereabouts::Folder(folder) => match self.own(folder.clone(), kind) {
-                Err(fault) if unasked => Ok(unfit(folder, kind, &fault)),
-                judged => judged,
-            },
         }
     }
 
@@ -125,6 +138,7 @@ impl<'a> Agenda<'a> {
             Provision::Offered(Parcel { entry, here: false, .. }) => Some(*entry),
             Provision::Offered(_)
             | Provision::Kept(_)
+            | Provision::Open(_)
             | Provision::Cleared
             | Provision::Folder(_)
             | Provision::Unfit { .. } => None,

@@ -99,9 +99,9 @@ fn package(console: &mut Console<'_>, findings: &Findings<'_>, kind: Purpose) ->
         Purpose::Embedding => "\nThe model for search by meaning: a name, a folder, or none",
         Purpose::Ranking => "\nThe model that ranks what was found: a name, a folder, or none",
     };
-    let first = findings.packages.entries.iter().find(|entry| findings.fresh && entry.kind == kind);
     let kept = held(&findings.config, kind).map(|folder| findings.shown(folder));
-    let usual = kept.or_else(|| first.map(|entry| entry.name.to_owned())).unwrap_or_else(|| WITHOUT.to_owned());
+    let usual =
+        kept.or_else(|| findings.owed(kind).map(|entry| entry.name.to_owned())).unwrap_or_else(|| WITHOUT.to_owned());
     loop {
         let pick = Pick::of(Path::new(&console.ask(question, &usual)?));
         match findings.provision(Some(pick.clone()), kind) {

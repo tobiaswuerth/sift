@@ -21,7 +21,8 @@ pub(crate) struct Conclusion<'a> {
 }
 
 impl Conclusion<'_> {
-    pub(crate) fn conclude(&self, invoked: &str, console: &mut Console<'_>) -> Result<bool, Fault> {
+    pub(crate) fn conclude(&self, console: &mut Console<'_>) -> Result<bool, Fault> {
+        let invoked = console.invoked;
         let names = self.lacking.iter().map(|entry| entry.name.to_owned());
         let missing: Vec<String> = names.chain(self.unfit.iter().chain(&self.unstarted).cloned()).collect();
         let next = if self.planned { None } else { self.next(invoked) };

@@ -5,7 +5,7 @@ use std::time::Duration;
 use sift_engine::call::{Call, Wait};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
-use sift_engine::reply::Reply;
+use sift_engine::reply::{Reply, Synced};
 use sift_sched::pool::Task;
 use sift_testkit::kit::VPN;
 
@@ -85,7 +85,7 @@ fn a_stop_while_a_caller_waits_for_its_sync_tells_the_caller_that_the_engine_sto
     let names: Vec<&str> = told.iter().map(|synced| synced.name.as_str()).collect();
     let faults: Vec<Option<&str>> = told.iter().map(|synced| synced.fault.as_deref()).collect();
     assert_eq!(names, ["notes"]);
-    assert_eq!(faults, [Some(STOPPED)]);
+    assert_eq!((faults, told.iter().all(Synced::stopped)), (vec![Some(STOPPED)], true));
     Ok(())
 }
 
@@ -96,6 +96,6 @@ fn a_caller_that_waits_for_nothing_is_told_no_stop() -> Tested {
     assert_eq!(engine.call(&Call::Stop)?, Reply::Stopping);
     let told = sync(&engine, &[], Wait::Nothing)?;
     let faults: Vec<Option<&str>> = told.iter().map(|synced| synced.fault.as_deref()).collect();
-    assert_eq!(faults, [None]);
+    assert_eq!((faults, told.iter().any(Synced::stopped)), (vec![None], false));
     Ok(())
 }

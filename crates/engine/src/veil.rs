@@ -6,8 +6,8 @@ const UNTOLD: &str = "this did not work where the collection is served: whoever 
 
 pub(crate) fn said(reach: &Granted, fault: &Fault) -> String {
     match (reach, fault) {
-        (Granted::Everything, _) | (Granted::Scoped { .. }, Fault::Refused(_)) => fault.to_string(),
-        (Granted::Scoped { .. }, Fault::Failed(_) | Fault::Unreachable(_)) => UNTOLD.to_owned(),
+        (Granted::Everything, _) | (Granted::Scoped { .. }, Fault::Misasked(_)) => fault.to_string(),
+        (Granted::Scoped { .. }, Fault::Refused(_) | Fault::Failed(_) | Fault::Unreachable(_)) => UNTOLD.to_owned(),
     }
 }
 
@@ -19,8 +19,8 @@ pub(crate) fn told(reach: &Granted, answered: Result<Reply, Fault>) -> Result<Re
         Ok(Reply::Collections(listed)) => Ok(Reply::Collections(listed.into_iter().map(described).collect())),
         Ok(Reply::Synced(reports)) => Ok(Reply::Synced(reports.into_iter().map(synced).collect())),
         Ok(reply) => Ok(reply),
-        Err(Fault::Refused(reason)) => Err(Fault::Refused(reason)),
-        Err(Fault::Failed(_) | Fault::Unreachable(_)) => Err(Fault::Failed(UNTOLD.to_owned())),
+        Err(Fault::Misasked(reason)) => Err(Fault::Misasked(reason)),
+        Err(Fault::Refused(_) | Fault::Failed(_) | Fault::Unreachable(_)) => Err(Fault::Failed(UNTOLD.to_owned())),
     }
 }
 

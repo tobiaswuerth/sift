@@ -152,8 +152,8 @@ fn a_new_home_is_set_up_by_flags_alone_and_answers_a_search() -> Tested {
     let told = [
         json!({"step": "collection", "name": "notes", "source": source, "state": "added"}),
         json!({"step": "route", "route": "cpu", "state": "set"}),
-        json!({"step": "model", "package": null, "state": "kept"}),
-        json!({"step": "ranker", "package": null, "state": "kept"}),
+        json!({"step": "model", "package": null, "state": "set"}),
+        json!({"step": "ranker", "package": null, "state": "set"}),
         json!({"step": "sync", "collections": ["notes"], "added": 2, "failures": 0, "state": "done"}),
         json!({"step": "ready", "ready": true, "missing": [], "next": null}),
     ];

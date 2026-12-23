@@ -138,7 +138,7 @@ pub(crate) fn incoming(line: &str) -> Incoming {
 }
 
 fn tool_call(params: Params) -> Result<Call, Fault> {
-    let name = params.name.ok_or_else(|| Fault::Refused("the call names no tool".to_owned()))?;
+    let name = params.name.ok_or_else(|| Fault::Misasked("the call names no tool".to_owned()))?;
     let mut arguments = params.arguments.unwrap_or_else(|| json!({}));
     if name == "search"
         && let Some(object) = arguments.as_object_mut()
@@ -147,9 +147,9 @@ fn tool_call(params: Params) -> Result<Call, Fault> {
     }
     match name.as_str() {
         "search" | "read" | "collections" | "sync" => requests::called(&name, arguments),
-        other => {
-            Err(Fault::Refused(format!("there is no tool `{other}`: the tools are search, read, collections and sync")))
-        }
+        other => Err(Fault::Misasked(format!(
+            "there is no tool `{other}`: the tools are search, read, collections and sync"
+        ))),
     }
 }
 

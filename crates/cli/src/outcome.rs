@@ -1,10 +1,10 @@
 use std::error::Error;
 use std::io::Write;
 
+use sift_serve::wire::setup::{ADVISED, HOMED};
+
 use crate::home::PLAIN;
 use crate::words::say;
-
-const ADVISED: &str = "`sift ";
 
 pub struct Outcome {
     pub(crate) text: String,
@@ -29,7 +29,7 @@ fn printed(outcome: Outcome) -> Result<bool, Box<dyn Error>> {
 }
 
 fn advising(result: &Result<Outcome, Box<dyn Error>>) -> bool {
-    let unled = |told: &str| told.split(ADVISED).skip(1).any(|call| !call.starts_with("--home "));
+    let unled = |told: &str| told.split(ADVISED).skip(1).any(|call| !call.starts_with(HOMED));
     result.as_ref().map_or_else(|error| unled(&error.to_string()), |outcome| !outcome.quoting && unled(&outcome.text))
 }
 

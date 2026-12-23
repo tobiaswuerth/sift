@@ -9,7 +9,7 @@ use sift_cli::setup::{Console, Surroundings, setup};
 use sift_core::num::{far, wide};
 use sift_encode::worker::WorkerDevice;
 use sift_engine::call::Call;
-use sift_engine::config::{Config, Origin, Remote, Secret};
+use sift_engine::config::{Config, ModelChoice, Origin, Remote, Secret};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::{Reply, Synced};
@@ -50,7 +50,7 @@ fn a_ranking_model_is_brought_and_set_and_needs_no_sync() -> Tested {
     let ranker = SetupArguments { model: None, ranker: Some(PathBuf::from(OFFERED_NAME)), ..accepted("none") };
     let seen = scene.run(&SetupArguments { defaults: true, ..ranker }, None);
     let place = scene.counter.resting_place();
-    let wanted = Config { ranker: Some(place), device: Some(WorkerDevice::Auto), ..Config::default() };
+    let wanted = Config { ranker: ModelChoice::Package(place), device: Some(WorkerDevice::Auto), ..Config::default() };
     assert_eq!((seen.ready, scene.counter.home.read()?), (Ok(true), wanted));
     assert_eq!(seen.synced, Vec::<Vec<String>>::new());
     assert_eq!(at_step(&seen.told, "ranker")?, json!({"step": "ranker", "package": OFFERED_NAME, "state": "set"}));
@@ -83,6 +83,19 @@ fn a_changed_model_syncs_every_folder_of_this_home_and_no_remote_collection() ->
 }
 
 #[test]
+fn a_licence_is_accepted_in_any_case_and_one_that_no_package_has_is_refused_before_anything_changes() -> Tested {
+    let scene = Scene::begin()?;
+    let flags = first_flags(&scene);
+    let unknown = SetupArguments { accept: vec!["MIT".to_owned(), "GPL-3.0".to_owned()], ..flags.clone() };
+    let said = "no package that sift provides has the licence `GPL-3.0`: accept one of MIT".to_owned();
+    assert_eq!(scene.run(&unknown, None).ready, Err(Fault::Refused(said)));
+    assert!(!scene.counter.home.folder.try_exists()?);
+    let small = SetupArguments { accept: vec!["mit".to_owned()], ..flags };
+    assert_eq!((scene.run(&small, None).ready, scene.counter.home.read()?), (Ok(true), scene.whole()));
+    Ok(())
+}
+
+#[test]
 fn a_model_folder_is_set_kept_and_cleared() -> Tested {
     let scene = Scene::begin()?;
     let folder = packaged(&scene.folder.path().join("own"), TinyModel::Qwen3Mha)?;
@@ -97,7 +110,7 @@ fn a_model_folder_is_set_kept_and_cleared() -> Tested {
     assert_eq!(states_of(&wished(&shown))?, told(json!(shown), "kept"));
     assert_eq!(states_of(&SetupArguments::default())?, told(json!(shown), "kept"));
     assert_eq!(states_of(&wished("none"))?, told(Value::Null, "set"));
-    assert_eq!(scene.counter.home.read()?.model, None);
+    assert_eq!(scene.counter.home.read()?.model, ModelChoice::Without);
     Ok(())
 }
 
@@ -111,7 +124,7 @@ fn a_check_names_what_would_be_downloaded_and_changes_nothing() -> Tested {
         json!(["route", "wanted"]),
         json!(["download", "wanted"]),
         json!(["model", "wanted"]),
-        json!(["ranker", "kept"]),
+        json!(["ranker", "wanted"]),
         json!(["sync", "wanted"]),
         json!(["start", "wanted"]),
         json!(["ready", null]),
@@ -173,12 +186,9 @@ impl Write for Broken {
 fn heard(scene: &Scene, input: &mut dyn BufRead, said: &mut dyn Write) -> Result<bool, Fault> {
     let dial = || Ok(scene.counter.dialled(Depot::ask));
     let offering = Offering { entries: scene.counter.entries(), dial: &dial, onlooker: &mut Silent };
-    let console = Console { input, said, told: &mut Vec::new(), attended: true };
+    let console = Console { input, said, told: &mut Vec::new(), attended: true, invoked: "sift" };
     let asking = &mut |call: &Call| scene.asked(call);
-    setup(
-        &mut Surroundings { home: &scene.counter.home, invoked: "sift", offering, console, asking },
-        &SetupArguments::default(),
-    )
+    setup(&mut Surroundings { home: &scene.counter.home, offering, console, asking }, &SetupArguments::default())
 }
 
 #[test]
@@ -225,10 +235,11 @@ fn an_output_that_closes_after_any_line_ends_the_setup_with_the_reason() -> Test
             said: &mut Closing { lines: said },
             told: &mut Closing { lines: told },
             attended: true,
+            invoked: "sift",
         };
         let offering = Offering { entries: scene.counter.entries(), dial: &dial, onlooker: &mut Silent };
         let asking = &mut |call: &Call| scene.asked(call);
-        let around = &mut Surroundings { home: &home, invoked: "sift", offering, console, asking };
+        let around = &mut Surroundings { home: &home, offering, console, asking };
         let ended = setup(around, &SetupArguments::default());
         let why = "what setup has to say could not be written";
         assert!(matches!(&ended, Err(Fault::Failed(reason)) if reason.starts_with(why)), "{said} {told}: {ended:?}");

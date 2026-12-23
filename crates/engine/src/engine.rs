@@ -18,8 +18,8 @@ use crate::fault::Fault;
 use crate::halt::Halt;
 use crate::handle::Handling;
 use crate::home::{Home, standing};
-use crate::jobs::{Jobs, STOPPED_SYNC};
-use crate::reply::Reply;
+use crate::jobs::Jobs;
+use crate::reply::{Reply, STOPPED_SYNC};
 use crate::setup::{Outfit, Setup};
 use crate::starter::Starter;
 use crate::veil::told;
@@ -122,6 +122,7 @@ impl Engine {
             deadline: self.options.deadline,
             pool: &self.pool,
             jobs: &self.jobs,
+            halt: &self.halt,
             far: self.far.as_ref(),
             calendar: &self.options.calendar,
             setup: self.setup()?,
@@ -174,7 +175,7 @@ impl Drop for Using<'_> {
 pub fn call_with(engine: &Engine, call: &Call, reach: &Granted) -> Result<Reply, Fault> {
     let _using = Using::begin(engine);
     if !matches!(reach, Granted::Everything) && matches!(call, Call::Load(_) | Call::Status | Call::Stop) {
-        return Err(Fault::Refused(format!("{ONLY_AGENT}{}", call.name())));
+        return Err(Fault::Misasked(format!("{ONLY_AGENT}{}", call.name())));
     }
     told(reach, answered(engine, call, reach))
 }

@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_engine::call::Wait;
-use sift_engine::config::Config;
+use sift_engine::config::{Config, ModelChoice};
 use sift_engine::engine::Engine;
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
@@ -130,7 +130,7 @@ fn a_sweep_that_fails_after_the_model_failed_is_told_beside_the_models_fault() -
     let folder = rig.folder("notes", &[("vpn.md", VPN), ("mfa.txt", MFA)])?;
     rig.add("notes", &folder)?;
     let gone = rig.home.folder.join("no-model");
-    rig.home.write(&Config { model: Some(gone), ..rig.home.read()? })?;
+    rig.home.write(&Config { model: ModelChoice::Package(gone), ..rig.home.read()? })?;
     let (engine, armed) = failing_engine(&rig)?;
     let before = sync(&engine, &[], Wait::Meaning)?;
     settled(&engine);

@@ -16,11 +16,12 @@ crate::far::HttpFar::new fn new (home : & Home) -> Self
 crate::far::HttpFar::reaching fn reaching (home : & Home , near : Nearness) -> Self
 crate::far::HttpFar::trusted fn trusted (& self , remote : & Remote) -> Result < Option < Trusted > , Fault >
 crate::host mod
+crate::host use crate :: http :: door :: DoorWaits
 crate::host::Doors enum {Open, Paused}
 crate::host::Given struct
 crate::host::Given.opening field Opening
-crate::host::Given.pause field Duration
 crate::host::Given.place field SocketAddr
+crate::host::Given.waits field DoorWaits
 crate::host::Given::loopback fn loopback () -> io :: Result < Self >
 crate::host::Host struct
 crate::host::Host::close fn close (mut self) -> Result < () , Fault >
@@ -30,6 +31,10 @@ crate::host::Host::open_given fn open_given (engine : & Arc < Engine > , given :
 crate::host::Host::renewal const fn renewal (& mut self) -> Option < Renewal >
 crate::host::Host::serve_until fn serve_until (& mut self , ended : & mut dyn FnMut (Doors) -> bool) -> Result < () , Fault >
 crate::host::check fn check (home : & Home , config : & Config) -> Result < () , Fault >
+crate::http::door::DoorWaits struct
+crate::http::door::DoorWaits.asking field Duration
+crate::http::door::DoorWaits.drain field Duration
+crate::http::door::DoorWaits.pause field Duration
 crate::http::exchange::Nearness type = fn (& IpAddr) -> bool
 crate::identity mod
 crate::identity::Renewal struct
@@ -48,6 +53,9 @@ crate::wire::printed::token_added fn token_added (name : & str , minted : & Mint
 crate::wire::printed::token_list fn token_list (tokens : & BTreeMap < String , Credential >) -> String
 crate::wire::printed::token_withdrawn fn token_withdrawn (name : & str) -> String
 crate::wire::setup mod
+crate::wire::setup::ADVISED const & str
+crate::wire::setup::HOMED const & str
 crate::wire::setup::SetupState enum {Kept, Wanted, Added, Set, Brought, Declined, Failed, Done}
 crate::wire::setup::SetupStep enum < 'a > {Collection { name : & 'a str , source : & 'a str , state : SetupState , }, Route { route : & 'a str , state : SetupState , }, Download { package : & 'a str , publisher : & 'a str , page : & 'a str , bytes : u64 , licence : & 'a str , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Model { package : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Ranker { package : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Sync { collections : & 'a [String] , added : u64 , failures : u64 , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Start { package : & 'a str , # [serde (skip_serializing_if = "Option::is_none")] device : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Ready { ready : bool , missing : & 'a [String] , next : Option < & 'a str > , }}
-crate::wire::setup::SetupStep::line fn line (& self) -> String
+crate::wire::setup::SetupStep::line fn line (& self , invoked : & str) -> String
+crate::wire::setup::led fn led (told : & str , invoked : & str) -> String

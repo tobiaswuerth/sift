@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::fs;
+use std::io::Read;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
@@ -41,13 +42,16 @@ pub(crate) fn free_address() -> Result<String, std::io::Error> {
 }
 
 pub(crate) fn serve(home: &Path) -> Result<Serving, Box<dyn std::error::Error>> {
-    let child =
-        command(Some(home), &["serve"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    let mut child =
+        command(Some(home), &["serve"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+    let mut said = child.stderr.take().ok_or("the error output")?;
     let serving = Serving(RefCell::new(child), home.to_path_buf());
     let door = home.join("door.json");
     waited(|| door.is_file() || serving.ended());
     if !door.is_file() {
-        return Err("sift serve did not open its door".into());
+        let mut why = String::new();
+        said.read_to_string(&mut why)?;
+        return Err(format!("sift serve did not open its door: {why}").into());
     }
     Ok(serving)
 }

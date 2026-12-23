@@ -13,7 +13,7 @@ use sift_encode::worker::{Program, WorkerDevice};
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::changes;
 use sift_engine::config::WorkerAt;
-use sift_engine::config::{Config, Origin};
+use sift_engine::config::{Config, ModelChoice, Origin};
 use sift_engine::engine::{Engine, Options};
 use sift_engine::far::Far;
 use sift_engine::home::Home;
@@ -81,7 +81,7 @@ impl Rig {
         let folder = packaged(self.dir.path(), TinyModel::Qwen3)?;
         *locked(&self.built) = Some(folder.clone());
         self.configure(|config| {
-            config.model = Some(folder.clone());
+            config.model = ModelChoice::Package(folder.clone());
         })?;
         let clock: Arc<dyn Clock> = Arc::<Still>::clone(&self.clock);
         let deadline = Deadline::within(clock.as_ref(), PATIENCE);
@@ -95,7 +95,7 @@ impl Rig {
         let folder = locked(&self.built).clone().ok_or("a model package was built first")?;
         let worker = WorkerAt::parse(written)?;
         self.configure(|config| {
-            config.model = Some(folder);
+            config.model = ModelChoice::Package(folder);
             config.worker = Some(worker);
         })
     }

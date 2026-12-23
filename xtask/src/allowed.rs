@@ -50,7 +50,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/door.rs serve",
         kind: "ok",
-        hash: "a29f9fef48be269fbdb202de74ef8760",
+        hash: "20c54bbd317ab8708c3a4ce8c8ccb4e4",
         reason: "a connection that breaks is its caller's loss alone: the door goes on for the others, and nobody \
                  is left to tell",
     },
@@ -70,7 +70,7 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/door.rs Listening::drain",
         kind: "ok",
-        hash: "581700ea54b3061c34ff20df247decfe",
+        hash: "1a3f48205c4dc80b1f3f8ea81473a162",
         reason: "the drain has a deadline of its own, and connections still open when it passes are closed with \
                  the runtime",
     },
