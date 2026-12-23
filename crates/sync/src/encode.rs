@@ -309,7 +309,11 @@ impl Flights<'_> {
             Ok(judged) => judged,
             Err(fault) => return self.retry(Unsent { batch, fault, gone: sent_to.broken().is_some() }),
         };
-        let judged = if batch.accompanied() { vouched(sent_to.as_ref(), &judged) } else { Some(judged) };
+        let judged = if batch.accompanied() {
+            vouched(sent_to.as_ref(), &judged, at(self.run.width(sent_to.as_ref())))
+        } else {
+            Some(judged)
+        };
         let Some(judged) = judged else { return self.run.fail(Stopped::Model(unwhole())) };
         let places = batch.places();
         let without =

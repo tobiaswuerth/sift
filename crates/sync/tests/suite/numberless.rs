@@ -209,6 +209,17 @@ fn a_batch_as_large_as_the_model_takes_without_one_sound_row_does_not_stop_the_s
 }
 
 #[test]
+fn a_model_without_a_direction_in_the_kept_dimensions_leaves_no_passage_out() -> Tested {
+    let kit = Kit::new()?;
+    kit.tree.put("one.txt", "a model railway");
+    kit.tree.put("two.txt", "a model ship");
+    let flat = Manner { hollow: Some("model".to_owned()), ..Manner::default() };
+    let report = synced(&kit, flat, Some(KEPT))?.report;
+    assert_eq!((report.meaning.as_deref(), report.numberless, vectors(&kit)), (Some(UNWHOLE), 0, 0));
+    Ok(())
+}
+
+#[test]
 fn every_call_that_judges_rows_holds_a_control_whatever_their_number() -> Tested {
     let fake = Fake::new("m");
     let most = usize::try_from(fake.model().most_rows)?;
@@ -218,9 +229,9 @@ fn every_call_that_judges_rows_holds_a_control_whatever_their_number() -> Tested
         let sent = accompanied(&fake, &rows)?;
         assert!(sent.chunks(most).all(|call| call.last() == Some(&control)), "{count} rows");
         let judged: Vec<Judged> = sent.iter().map(|ids| (*ids == control).then(|| vec![1.0])).collect();
-        assert_eq!(vouched(&fake, &judged), Some(vec![None; rows.len()]), "{count} rows");
+        assert_eq!(vouched(&fake, &judged, 1), Some(vec![None; rows.len()]), "{count} rows");
         let unsound: Vec<Judged> = sent.iter().map(|ids| (*ids != control).then(|| vec![1.0])).collect();
-        assert_eq!(vouched(&fake, &unsound).is_some(), count == 0, "{count} rows");
+        assert_eq!(vouched(&fake, &unsound, 1).is_some(), count == 0, "{count} rows");
     }
     Ok(())
 }

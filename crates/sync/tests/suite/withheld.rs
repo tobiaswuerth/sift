@@ -28,16 +28,20 @@ const GONE: &str = "the test took its model back";
 const SIZE: usize = 100_000;
 const HALVES: usize = 2;
 
-struct Lending {
+pub(crate) struct Lending {
     encoder: Arc<dyn Encoder>,
     recalled: OnceLock<String>,
 }
 
 impl Lending {
-    fn whole() -> Arc<Self> {
+    pub(crate) fn whole() -> Arc<Self> {
         let aliases = Manner::aliased(&[["freight", "cargo"]]).aliases;
         let fake = Fake::with("m", Manner { aliases, numberless: Some("void".to_owned()), ..Manner::default() });
-        Arc::new(Self { encoder: Arc::new(fake), recalled: OnceLock::new() })
+        Self::of(Arc::new(fake))
+    }
+
+    pub(crate) fn of(encoder: Arc<dyn Encoder>) -> Arc<Self> {
+        Arc::new(Self { encoder, recalled: OnceLock::new() })
     }
 }
 
@@ -51,16 +55,16 @@ impl Promised for Lending {
     }
 }
 
-fn lent_to(kit: &Kit, lending: &Arc<Lending>, source: Arc<dyn Source>) -> Result<Report, Failure> {
+pub(crate) fn lent_to(kit: &Kit, lending: &Arc<Lending>, source: Arc<dyn Source>) -> Result<Report, Failure> {
     let promised: Arc<dyn Promised> = Arc::<Lending>::clone(lending);
     sync(&kit.pool, &kit.collection, source, Plan { encoder: Some(promised), ..plan(3, EVERY) })
 }
 
-fn synced(kit: &Kit) -> Result<Report, Failure> {
+pub(crate) fn synced(kit: &Kit) -> Result<Report, Failure> {
     lent_to(kit, &Lending::whole(), Arc::<sift_testkit::tree::Tree>::clone(&kit.tree))
 }
 
-fn unnamed(kit: &Kit) -> Vec<PathBuf> {
+pub(crate) fn unnamed(kit: &Kit) -> Vec<PathBuf> {
     let named = kit.collection.snapshot().manifest().names();
     let named: Vec<PathBuf> = named.iter().map(|name| kit.collection.folder().join(name)).collect();
     let vectors = |path: &PathBuf| {
@@ -74,37 +78,59 @@ pub(crate) fn leaked(kit: &Kit) -> Result<Vec<PathBuf>, Failure> {
     Ok(unnamed(kit))
 }
 
-struct Midway {
-    ended: Result<Report, Failure>,
-    blank: usize,
-    found: usize,
-    covered: u32,
+pub(crate) struct Amid<T> {
+    pub(crate) ended: Result<Report, Failure>,
+    pub(crate) seen: T,
 }
 
-fn midway(kit: &Kit, lending: &Arc<Lending>, ending: impl Fn()) -> Result<Midway, Box<dyn std::error::Error>> {
-    put(kit, 0, 8);
-    put_void(kit, 1);
+pub(crate) fn amid<T>(
+    kit: &Kit,
+    lending: &Arc<Lending>,
+    reached: impl Fn() -> bool,
+    act: impl FnOnce() -> T,
+) -> Amid<T> {
     kit.tree.put(HELD, "a last cargo");
     let gated = Arc::new(Gated::holding(Arc::clone(&kit.tree), HELD));
     let source: Arc<dyn Source> = Arc::<Gated>::clone(&gated);
     std::thread::scope(|scope| {
         let running = scope.spawn(|| lent_to(kit, lending, source));
-        until(|| !unnamed(kit).is_empty() && vectors(kit) >= 6);
+        until(reached);
+        let seen = act();
+        gated.open();
+        Amid { ended: running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), seen }
+    })
+}
+
+struct Seen {
+    blank: usize,
+    found: usize,
+    covered: u32,
+}
+
+struct Midway {
+    ended: Result<Report, Failure>,
+    seen: Seen,
+}
+
+fn midway(kit: &Kit, lending: &Arc<Lending>, ending: impl Fn()) -> Result<Midway, Box<dyn std::error::Error>> {
+    put(kit, 0, 8);
+    put_void(kit, 1);
+    let look = || -> Result<Seen, Box<dyn std::error::Error>> {
         let blank = blank_rows(kit)?;
         let found = meant(kit, "freight", SIZE, Some(&lending.encoder))?.hits.len();
         let covered = vectors(kit);
         ending();
-        gated.open();
-        let ended = running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-        Ok(Midway { ended, blank, found, covered })
-    })
+        Ok(Seen { blank, found, covered })
+    };
+    let Amid { ended, seen } = amid(kit, lending, || !unnamed(kit).is_empty() && vectors(kit) >= 6, look);
+    Ok(Midway { ended, seen: seen? })
 }
 
 #[test]
 fn no_search_sees_a_row_from_the_first_passage_without_a_vector_on_until_the_sync_has_ended_well() -> Tested {
     let kit = Kit::new()?;
     let lending = Lending::whole();
-    let Midway { ended, blank, found, covered } = midway(&kit, &lending, || {})?;
+    let Midway { ended, seen: Seen { blank, found, covered } } = midway(&kit, &lending, || {})?;
     let report = ended?;
     assert_eq!((blank, found), (0, usize::try_from(covered)?));
     assert!(covered < 9, "{covered}");

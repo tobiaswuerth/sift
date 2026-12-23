@@ -42,21 +42,23 @@ pub fn encoded(
     seen(chain.report());
     feed(&run, &chain, &snapshot, encoder);
     let encoding = || encode(&run, &chain);
-    let Alongside { main: published, .. } = alongside(vec![encoding], || {
+    let Alongside { main: ended, .. } = alongside(vec![encoding], || {
         let ending = ending(&run);
         let mut published = Ok(());
         while published.is_ok() && !chain.wait_dry(every) {
             published = attach(&run).map(drop).and_then(|()| joins(collection));
             seen(chain.report());
         }
+        let sound = || chain.broken().is_none();
+        let ended = published.and_then(|()| attach(&run));
+        let ended = ended.and_then(|_| if sound() { name_withheld(&run) } else { Ok(()) });
         drop(ending);
-        published
+        ended
     });
     drop(enlisted);
     if let Some(reason) = chain.broken() {
         run.fail(Stopped::Broken(reason));
     }
-    let ended = published.and_then(|()| attach(&run)).and_then(|_| name_withheld(&run));
     let forgotten = forget_withheld(&run);
     ended.and(forgotten)?;
     joins(collection)?;
