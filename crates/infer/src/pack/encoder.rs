@@ -97,7 +97,7 @@ pub(crate) fn written(
         states = writer.layer(&mut builder, &states, number)?;
     }
     let states = layer_norm(&mut builder, &states, &last, &writer.zero, shape.eps);
-    let pooled = pooling::pooled_states(&mut builder, &states, PACK_MASK_INPUT, published.recipe.pooling);
+    let pooled = pooling::mean_states(&mut builder, &states, PACK_MASK_INPUT);
     let output = output::output_value(&mut builder, &pooled, kept, published)?;
     let inputs = vec![graph::tokens_input(PACK_TOKENS_INPUT), graph::tokens_input(PACK_MASK_INPUT)];
     builder.finish(inputs, output)

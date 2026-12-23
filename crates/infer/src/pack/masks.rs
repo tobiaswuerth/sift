@@ -2,7 +2,6 @@ use crate::pack::PackFault;
 use crate::pack::graph::Builder;
 use crate::pack::ops::{
     binary, chosen, range_values, reduce_sum, scalar_f32, scalar_i64, shape_of, shape_scalar, unary, unsqueeze,
-    vector_i64,
 };
 
 const SHUT_VALUE: f32 = -1.0e30;
@@ -36,15 +35,6 @@ pub(crate) fn padding_mask(builder: &mut Builder, attention_mask: &str) -> Resul
     masked_by(builder, &shaped)
 }
 
-pub(crate) fn causal_mask(builder: &mut Builder, ids: &str) -> Result<String, PackFault> {
-    let places = positions(builder, ids);
-    let rows = unsqueeze(builder, &places, &[1]);
-    let columns = unsqueeze(builder, &places, &[0]);
-    let present = binary(builder, "GreaterOrEqual", &rows, &columns);
-    let shaped = unsqueeze(builder, &present, &[0, 1]);
-    masked_by(builder, &shaped)
-}
-
 pub(crate) fn window_mask(builder: &mut Builder, ids: &str, reach: usize) -> Result<String, PackFault> {
     let places = positions(builder, ids);
     let rows = unsqueeze(builder, &places, &[1]);
@@ -59,9 +49,4 @@ pub(crate) fn window_mask(builder: &mut Builder, ids: &str, reach: usize) -> Res
 
 pub(crate) fn combined_mask(builder: &mut Builder, left: &str, right: &str) -> String {
     binary(builder, "Add", left, right)
-}
-
-pub(crate) fn tiled(builder: &mut Builder, input: &str, repeats: &[i64]) -> String {
-    let repeats_name = vector_i64(builder, "repeats", repeats);
-    builder.operator("Tile", &[input, &repeats_name], Vec::new())
 }

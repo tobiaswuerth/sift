@@ -50,6 +50,7 @@ fn node(operator: &str, inputs: &[&str], output: &str, attributes: Vec<Attribute
         inputs: inputs.iter().map(|input| (*input).to_owned()).collect(),
         outputs: vec![output.to_owned()],
         attributes,
+        domain: String::new(),
     }
 }
 

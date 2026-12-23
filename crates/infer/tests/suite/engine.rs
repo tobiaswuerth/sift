@@ -5,18 +5,17 @@ use std::time::Duration;
 
 use sift_core::time::Deadline;
 use sift_model::context::ContextModel;
-use sift_model::onnx::{Dimension, Element, ValueInfo};
+use sift_model::onnx::{Dimension, Element, Flaw, ValueInfo};
 use sift_model::package::{Device as PackageDevice, Package};
 use sift_store::disk::{Disk, SystemClock};
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
-use sift_testkit::tiny::{Pooled, TinyModel};
+use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
 use crate::rig::{OPEN_WAIT, packed};
 
 const QWEN: TinyModel = TinyModel::Qwen3;
-const LAST: Pooled = Pooled::Last;
 const WAIT: Duration = Duration::from_millis(120);
 const ENGINE_FILE: &str = "engine.plan";
 const CONTEXT_FILE: &str = "context.onnx";
@@ -106,7 +105,7 @@ fn folder_of(package: &Package, cache: &crate::rig::Packed) -> PathBuf {
     cache.output.path().join(package.name().to_string())
 }
 
-fn expected_context(package: &Package) -> Vec<u8> {
+fn expected_context(package: &Package) -> Result<Vec<u8>, Flaw> {
     let formula = package.formula();
     let inputs = formula
         .inputs
@@ -157,7 +156,7 @@ fn expected_arguments(folder: &Path, package: &Package) -> Vec<String> {
 
 #[test]
 fn the_engine_command_builds_under_the_gpu_and_version_folder_and_writes_the_context() -> Tested {
-    let cache = packed(QWEN, LAST)?;
+    let cache = packed(QWEN)?;
     let folder = folder_of(&cache.package, &cache);
     let tools = tempfile::tempdir()?;
     let builder = compile(tools.path(), "ok")?;
@@ -173,7 +172,7 @@ fn the_engine_command_builds_under_the_gpu_and_version_folder_and_writes_the_con
     let expected = folder.join("engines").join("nvidia-geforce-rtx-4090-10.16.1");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), format!("{}\n", expected.display()));
     assert_eq!(std::fs::read(expected.join(ENGINE_FILE))?, b"engine bytes");
-    assert_eq!(std::fs::read(expected.join(CONTEXT_FILE))?, expected_context(&cache.package));
+    assert_eq!(std::fs::read(expected.join(CONTEXT_FILE))?, expected_context(&cache.package)?);
     let args = std::fs::read_to_string(tools.path().join("args.txt"))?;
     let lines: Vec<String> = args.split('\n').map(str::to_owned).collect();
     assert_eq!(lines, expected_arguments(&folder, &cache.package));
@@ -182,7 +181,7 @@ fn the_engine_command_builds_under_the_gpu_and_version_folder_and_writes_the_con
 
 #[test]
 fn the_engine_command_builds_a_ranking_package_for_up_to_100_pairs() -> Tested {
-    let cache = packed(TinyModel::Ranker, Pooled::Mean)?;
+    let cache = packed(TinyModel::Ranker)?;
     let folder = folder_of(&cache.package, &cache);
     let tools = tempfile::tempdir()?;
     let builder = compile(tools.path(), "ok")?;
@@ -202,7 +201,7 @@ fn the_engine_command_builds_a_ranking_package_for_up_to_100_pairs() -> Tested {
 
 #[test]
 fn a_slow_builder_is_ended_at_the_deadline_and_leaves_no_building_folder() -> Tested {
-    let cache = packed(QWEN, LAST)?;
+    let cache = packed(QWEN)?;
     let folder = folder_of(&cache.package, &cache);
     let tools = tempfile::tempdir()?;
     let builder = compile(tools.path(), "slow")?;
@@ -220,7 +219,7 @@ fn a_slow_builder_is_ended_at_the_deadline_and_leaves_no_building_folder() -> Te
 
 #[test]
 fn a_failing_silent_or_unreporting_builder_is_refused_with_its_reason() -> Tested {
-    let cache = packed(QWEN, LAST)?;
+    let cache = packed(QWEN)?;
     let folder = folder_of(&cache.package, &cache);
     let tools = tempfile::tempdir()?;
     let builder = compile(tools.path(), "fail")?;
@@ -292,7 +291,7 @@ impl Files for FaultyLength<'_> {
 
 #[test]
 fn a_builder_that_omits_capability_or_version_or_names_an_odd_device_is_handled() -> Tested {
-    let cache = packed(QWEN, LAST)?;
+    let cache = packed(QWEN)?;
     let folder = folder_of(&cache.package, &cache);
     let tools = tempfile::tempdir()?;
     let builder = compile(tools.path(), "ok")?;
@@ -316,7 +315,7 @@ fn a_builder_that_omits_capability_or_version_or_names_an_odd_device_is_handled(
 
 #[test]
 fn a_denied_length_of_the_builder_engine_is_unreadable() -> Tested {
-    let cache = packed(QWEN, LAST)?;
+    let cache = packed(QWEN)?;
     let folder = folder_of(&cache.package, &cache);
     let tools = tempfile::tempdir()?;
     let builder = compile(tools.path(), "ok")?;

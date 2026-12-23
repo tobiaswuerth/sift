@@ -13,6 +13,9 @@ pub enum Unfit {
     Tokens(String),
     Extra { name: &'static str, reason: String },
     Module(String),
+    Pooled(String),
+    Unpooled,
+    Causal,
     Part { file: String, what: String },
     Outside(String),
     Name(String),
@@ -32,10 +35,9 @@ impl Unfit {
         match self {
             Self::Unreadable(failure) => Some(write!(formatter, "{failure}")),
             Self::Config(what) => Some(write!(formatter, "the model's config.json {what}: {WHOLE_MODEL}")),
-            Self::Family(named) => Some(write!(
-                formatter,
-                "models of the kind `{named}` cannot be run: use a qwen3, modernbert, bert or xlm-roberta model"
-            )),
+            Self::Family(named) => {
+                Some(write!(formatter, "models of the kind `{named}` cannot be run: use a qwen3 or modernbert model"))
+            }
             Self::Tokens(reason) => Some(write!(formatter, "the model's tokenizer.json cannot be used: {reason}")),
             Self::Extra { name, reason } => {
                 Some(write!(formatter, "the model's {name} is not JSON ({reason}): {WHOLE_MODEL}"))
@@ -44,6 +46,20 @@ impl Unfit {
                 formatter,
                 "the model's modules.json names the step `{named}`, which cannot be run: use a model of a \
                  transformer, a pooling and at most a normalizing step"
+            )),
+            Self::Pooled(named) => Some(write!(
+                formatter,
+                "the model pools its tokens by `{named}`, which cannot be written: use a model that pools by the mean"
+            )),
+            Self::Unpooled => Some(write!(
+                formatter,
+                "the model does not say how it pools its tokens: use a model that states the mean, in its \
+                 1_Pooling/config.json or as its `classifier_pooling`"
+            )),
+            Self::Causal => Some(write!(
+                formatter,
+                "the model reads its tokens in one direction only, which cannot be written: use a qwen3 model that \
+                 sets `use_bidirectional_attention`"
             )),
             Self::Part { .. }
             | Self::Outside(_)
@@ -81,6 +97,9 @@ impl Unfit {
             | Self::Tokens(_)
             | Self::Extra { .. }
             | Self::Module(_)
+            | Self::Pooled(_)
+            | Self::Unpooled
+            | Self::Causal
             | Self::Unlisted { .. }
             | Self::WrongKind { .. }
             | Self::Entry { .. } => None,
@@ -107,6 +126,9 @@ impl Unfit {
             | Self::Tokens(_)
             | Self::Extra { .. }
             | Self::Module(_)
+            | Self::Pooled(_)
+            | Self::Unpooled
+            | Self::Causal
             | Self::Part { .. }
             | Self::Outside(_)
             | Self::Name(_)

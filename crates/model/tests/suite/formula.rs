@@ -152,6 +152,16 @@ fn inputs_and_output_are_plain_distinct_names() -> Tested {
 }
 
 #[test]
+fn an_output_named_like_an_input_is_refused() -> Tested {
+    for input in ["input_ids", "attention_mask"] {
+        let shared = changed("\"embedding\",\"files\"", &format!("\"{input}\",\"files\""));
+        let what = format!("names its `output` `{input}` like one of its `inputs`");
+        assert_eq!(refusal(&shared)?, Unfit::part("package.json", what), "{input}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_cosine_must_lie_above_zero_and_at_most_one() -> Tested {
     for cosine in ["0", "-0.5", "1.0001", "2", "\"x\"", "null"] {
         let text = changed("\"cosine\":0.5", &format!("\"cosine\":{cosine}"));
@@ -209,6 +219,47 @@ fn hostile(seeded: &mut Seeded) -> Vec<u8> {
         }
     }
     bytes
+}
+
+const PUBLISHED: [&str; 2] = [
+    "{\"kind\":\"embedding\",\"width\":1024,\"most_tokens\":8192,\"vocabulary\":151936,\
+     \"query\":\"Represent the query for retrieving supporting documents: \",\
+     \"passage\":\"Represent the document for retrieval: \",\"inputs\":[\"input_ids\",\"attention_mask\"],\
+     \"output\":\"vectors\",\"files\":{\"tokenizer\":\"tokenizer.json\",\"reference\":\"reference.bin\",\
+     \"gpu\":{\"graph\":\"graphs.gpu/model.onnx\",\"weights\":\"graphs.gpu/weights.safetensors\"},\
+     \"cpu\":{\"graph\":\"graphs.cpu/model.onnx\",\"weights\":\"graphs.cpu/weights.safetensors\"}},\"cosine\":0.999}",
+    "{\"kind\":\"ranking\",\"width\":1,\"most_tokens\":512,\"vocabulary\":256000,\"query\":\"\",\"passage\":\"\",\
+     \"inputs\":[\"input_ids\",\"attention_mask\"],\"output\":\"scores\",\
+     \"files\":{\"tokenizer\":\"tokenizer.json\",\"reference\":\"reference.bin\",\
+     \"gpu\":{\"graph\":\"graphs.gpu/model.onnx\",\"weights\":\"graphs.gpu/weights.safetensors\"},\
+     \"cpu\":{\"graph\":\"graphs.cpu/model.onnx\",\"weights\":\"graphs.cpu/weights.safetensors\"}},\"cosine\":0.999}",
+];
+
+#[test]
+fn the_recipes_of_the_two_published_packages_are_written_byte_for_byte() -> Tested {
+    for published in PUBLISHED {
+        assert_eq!(Formula::read(published.as_bytes())?.text(), published);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_recipe_written_again_reads_as_the_same_recipe_whatever_its_text_holds() -> Tested {
+    let awkward = "say \"hi\" \\ path\r\nline\ttab\u{1}\u{7f} caf\u{e9} \u{65e5}\u{672c}";
+    let mut odd = Formula::read(formula().as_bytes())?;
+    odd.query = awkward.to_owned();
+    odd.cosine = 1.0;
+    assert_eq!(Formula::read(odd.text().as_bytes())?, odd);
+    let mut seeded = Seeded::new(SEED);
+    let mut read = 0_u32;
+    for _ in 0..ROUNDS {
+        if let Ok(formula) = Formula::read(&hostile(&mut seeded)) {
+            assert_eq!(Formula::read(formula.text().as_bytes())?, formula);
+            read += 1;
+        }
+    }
+    assert_eq!(read, 14);
+    Ok(())
 }
 
 #[test]

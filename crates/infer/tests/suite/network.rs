@@ -12,7 +12,7 @@ use sift_proto::message::{Message, Model, Ticket, Timing, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::clock::until;
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::{Pooled, TinyModel};
+use sift_testkit::tiny::TinyModel;
 
 use crate::rig::{WIDTH, apart, model, row};
 
@@ -111,7 +111,7 @@ fn assert_answered(messages: &[Message], rows: &[Vec<u32>], loaded: &Loaded) -> 
 
 #[test]
 fn callers_are_served_one_after_another_and_a_broken_caller_is_dropped_and_logged() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let rows = vec![row(&mut Seeded::new(5), 4)?];
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
@@ -150,7 +150,7 @@ fn callers_are_served_one_after_another_and_a_broken_caller_is_dropped_and_logge
 
 #[test]
 fn a_caller_that_could_not_be_taken_is_logged_and_the_next_is_served() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let rows = vec![row(&mut Seeded::new(7), 3)?];
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
@@ -174,7 +174,7 @@ fn a_caller_that_could_not_be_taken_is_logged_and_the_next_is_served() -> Tested
 
 #[test]
 fn listening_is_refused_without_a_token() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let log = Shared::default();
     let refused = listen(&loaded, &described(&package), "", "127.0.0.1:0", &mut log.clone());
     let error = refused.err().ok_or("a refusal")?;
@@ -186,7 +186,7 @@ fn listening_is_refused_without_a_token() -> Tested {
 
 #[test]
 fn an_address_that_cannot_be_bound_is_an_error() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let taken = TcpListener::bind("127.0.0.1:0")?;
     let in_use = taken.local_addr()?.to_string();
     for address in ["not an address", "127.0.0.1:99999", in_use.as_str(), ""] {
@@ -201,7 +201,7 @@ fn an_address_that_cannot_be_bound_is_an_error() -> Tested {
 
 #[test]
 fn a_slow_greeting_does_not_hold_the_worker_listener() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let rows = vec![row(&mut Seeded::new(18), 3)?];
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let address = listener.local_addr()?.to_string();
@@ -223,7 +223,7 @@ fn a_slow_greeting_does_not_hold_the_worker_listener() -> Tested {
 
 #[test]
 fn a_listening_worker_answers_a_caller_on_the_address_it_announces() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
+    let (_folder, package, loaded) = model(TinyModel::ModernBert)?;
     let rows = vec![row(&mut Seeded::new(6), 3)?, row(&mut Seeded::new(7), 3)?];
     let log = Shared::default();
     let (writing, model) = (log.clone(), described(&package));

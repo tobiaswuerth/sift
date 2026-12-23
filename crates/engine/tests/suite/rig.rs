@@ -25,7 +25,7 @@ use sift_search::answer::Answer;
 use sift_store::disk::Disk;
 use sift_testkit::clock::{Still, until};
 use sift_testkit::programs::{CONVERT_WORKER, MODEL_WORKER};
-use sift_testkit::tiny::{Pooled, TinyModel, packaged};
+use sift_testkit::tiny::{TinyModel, packaged};
 
 pub(crate) type Tested = Result<(), Box<dyn Error>>;
 
@@ -78,7 +78,7 @@ impl Rig {
     }
 
     pub(crate) fn model(&self) -> Result<ContentHash, Box<dyn Error>> {
-        let folder = packaged(self.dir.path(), TinyModel::Qwen3, Pooled::Last)?;
+        let folder = packaged(self.dir.path(), TinyModel::Qwen3)?;
         *locked(&self.built) = Some(folder.clone());
         self.configure(|config| {
             config.model = Some(folder.clone());

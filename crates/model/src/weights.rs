@@ -54,6 +54,11 @@ const SPELLED: [Spelled; 13] = [
 
 impl Scalar {
     #[must_use]
+    pub fn spelling(self) -> &'static str {
+        SPELLED.iter().find(|spelled| spelled.scalar == self).map_or("", |spelled| spelled.text)
+    }
+
+    #[must_use]
     pub const fn size(self) -> u64 {
         match self {
             Self::Bool | Self::U8 | Self::I8 => 1,
@@ -71,6 +76,21 @@ pub struct Recorded {
     pub shape: Vec<u64>,
     pub from: u64,
     pub to: u64,
+}
+
+impl Recorded {
+    #[must_use]
+    pub fn text(&self) -> String {
+        let sides: Vec<String> = self.shape.iter().map(ToString::to_string).collect();
+        format!(
+            "{}:{{\"dtype\":\"{}\",\"shape\":[{}],\"data_offsets\":[{},{}]}}",
+            Value::from(self.name.as_str()),
+            self.scalar.spelling(),
+            sides.join(","),
+            self.from,
+            self.to
+        )
+    }
 }
 
 struct Placement {
@@ -207,7 +227,7 @@ fn scalar(map: &Map<String, Value>, wrong: &dyn Fn(&str) -> Unfit) -> Result<Sca
 fn shape(map: &Map<String, Value>, wrong: &dyn Fn(&str) -> Unfit) -> Result<Vec<u64>, Unfit> {
     let list = map.get("shape").and_then(Value::as_array).ok_or_else(|| wrong("lacks a `shape` list"))?;
     if list.len() > MOST_DIMENSIONS {
-        return Err(wrong("has a `shape` of more than 8 dimensions"));
+        return Err(wrong(&format!("has a `shape` of more than {MOST_DIMENSIONS} dimensions")));
     }
     let sides = list.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>();
     sides.ok_or_else(|| wrong("has a `shape` that is not whole numbers"))

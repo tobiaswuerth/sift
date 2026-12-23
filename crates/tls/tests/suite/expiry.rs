@@ -125,6 +125,21 @@ fn a_file_without_a_certificate_and_one_whose_end_cannot_be_read_are_told_apart(
 }
 
 #[test]
+fn a_chain_ends_when_the_first_of_its_certificates_ends_wherever_that_one_stands() {
+    let file = Path::new("door.pem");
+    let lasting = issued(&Subject { seed: 1, host: "sift.example", begins: 0, ends: 1_900_000_000 }).certificate;
+    let brief = issued(&Subject { seed: 2, host: "authority.example", begins: 0, ends: 1_800_000_000 }).certificate;
+    let hollow = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+    let read = |text: String| expiry(&Sourced { file, bytes: text.as_bytes() }).map(|end| end.written);
+    let sooner = Ok(String::from("2027-01-15 08:00:00 UTC"));
+    assert_eq!(read(format!("{lasting}{brief}")), sooner);
+    assert_eq!(read(format!("{brief}{lasting}")), sooner);
+    assert_eq!(read(format!("{lasting}{lasting}")), Ok(String::from("2030-03-17 17:46:40 UTC")));
+    let unfit = Mistrust::Unfit { file: file.to_owned(), lack: NO_END.to_owned() };
+    assert_eq!(read(format!("{lasting}{hollow}")), Err(unfit));
+}
+
+#[test]
 fn every_moment_a_certificate_is_made_with_is_read_back() -> Tried {
     let mut random = Seeded::new(0x656e_6473);
     for _ in 0..MOMENTS {

@@ -216,14 +216,13 @@ crate::seeded::VOCABULARY const & [& str]
 crate::stuck mod
 crate::stuck::stuck_on fn stuck_on (package : & Path , word : & str) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny mod
-crate::tiny::Pooled enum {Last, First, Mean}
-crate::tiny::TinyModel enum {Qwen3, Qwen3Mha, Qwen3Both, Qwen3Wide, ModernBert, Ranker, Bert}
+crate::tiny::TinyModel enum {Qwen3, Qwen3Mha, Qwen3Wide, ModernBert, Ranker}
 crate::tiny::WIDE const usize
 crate::tiny::id fn id (word : & str) -> Option < u32 >
-crate::tiny::packaged fn packaged (to : & Path , kind : TinyModel , pooled : Pooled) -> Result < PathBuf , Box < dyn Error > >
-crate::tiny::packaged_with fn packaged_with (to : & Path , kind : TinyModel , pooled : Pooled , query : & str , passage : & str ,) -> Result < PathBuf , Box < dyn Error > >
+crate::tiny::packaged fn packaged (to : & Path , kind : TinyModel) -> Result < PathBuf , Box < dyn Error > >
+crate::tiny::packaged_with fn packaged_with (to : & Path , kind : TinyModel , query : & str , passage : & str) -> Result < PathBuf , Box < dyn Error > >
 crate::tiny::tokenizer fn tokenizer () -> String
-crate::tiny::write fn write (folder : & Path , kind : TinyModel , pooled : Pooled) -> Made
+crate::tiny::write fn write (folder : & Path , kind : TinyModel) -> Made
 crate::tree mod
 crate::tree::Tree struct
 crate::tree::Tree::breaks fn breaks (& self , paths : & [& str])

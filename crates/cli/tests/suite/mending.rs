@@ -7,7 +7,7 @@ use sift_cli::arguments::{Caution, SetupArguments};
 use sift_engine::config::{Config, WorkerAt};
 use sift_engine::fault::Fault;
 use sift_fetch::transport::{Arrival, Served};
-use sift_testkit::tiny::{Pooled, TinyModel, packaged};
+use sift_testkit::tiny::{TinyModel, packaged};
 
 use crate::named::OFFERED_NAME;
 use crate::rig::{Tested, at, text};
@@ -27,7 +27,7 @@ fn another_model_does_not_run_on_the_worker_that_serves_the_earlier_one() -> Tes
     scene.counter.home.write(&served)?;
     assert_eq!(scene.run(&wished(OFFERED_NAME), None).ready, Ok(true));
     assert_eq!(scene.counter.home.read()?, served);
-    let other = packaged(&scene.folder.path().join("own"), TinyModel::Qwen3Mha, Pooled::Last)?;
+    let other = packaged(&scene.folder.path().join("own"), TinyModel::Qwen3Mha)?;
     assert_eq!(scene.run(&wished(&text(&other)), None).ready, Ok(true));
     assert_eq!(scene.counter.home.read()?, Config { model: Some(other), ..scene.kept() });
     Ok(())
@@ -74,7 +74,7 @@ fn a_check_names_no_call_that_finishes_since_nothing_was_done() -> Tested {
 #[test]
 fn a_model_folder_that_is_gone_is_told_and_the_rest_is_set_up() -> Tested {
     let scene = Scene::begin()?;
-    let folder = packaged(&scene.folder.path().join("own"), TinyModel::Qwen3Mha, Pooled::Last)?;
+    let folder = packaged(&scene.folder.path().join("own"), TinyModel::Qwen3Mha)?;
     let shown = text(&folder);
     scene.run(&SetupArguments { defaults: true, ..wished(&shown) }, None);
     fs::remove_dir_all(&folder)?;

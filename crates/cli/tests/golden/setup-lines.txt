@@ -1,6 +1,6 @@
 {"step":"collection","name":"harbor-notes","source":"NOTES","state":"added"}
 {"step":"route","route":"auto","state":"set"}
-{"step":"download","package":"tiny-offered","publisher":"example-org","page":"https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567","bytes":83454,"licence":"MIT","state":"brought"}
+{"step":"download","package":"tiny-offered","publisher":"example-org","page":"https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567","bytes":83025,"licence":"MIT","state":"brought"}
 {"step":"model","package":"tiny-offered","state":"set"}
 {"step":"ranker","package":null,"state":"kept"}
 {"step":"sync","collections":["harbor-notes"],"added":1,"failures":0,"state":"done"}

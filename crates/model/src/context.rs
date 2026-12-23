@@ -1,14 +1,9 @@
-use crate::onnx::{
-    Attribute, GRAPH_INPUT, GRAPH_NAME, GRAPH_NODE, GRAPH_OUTPUT, MODEL_GRAPH, MODEL_IR_VERSION, MODEL_OPSET_IMPORT,
-    NODE_ATTRIBUTE, NODE_INPUT, NODE_NAME, NODE_OPERATOR, NODE_OUTPUT, OPSET_DOMAIN, OPSET_VERSION, Setting, ValueInfo,
-};
-use crate::protobuf::Emitter;
+use crate::onnx::{Attribute, Flaw, Graph, NetworkModel, Node, Opset, Setting, ValueInfo};
 
 const CONTEXT_IR_VERSION: u64 = 10;
 const CONTEXT_OPSET_VERSION: u64 = 17;
 const CONTEXT_PROVIDER_DOMAIN: &str = "com.microsoft";
 const CONTEXT_PROVIDER_OPSET: u64 = 1;
-const CONTEXT_NODE_DOMAIN: u32 = 7;
 const EPCONTEXT_OPERATOR: &str = "EPContext";
 const TENSORRT_SOURCE: &str = "TensorrtExecutionProvider";
 
@@ -23,29 +18,27 @@ pub struct ContextModel {
 }
 
 impl ContextModel {
-    #[must_use]
-    pub fn encoded(&self) -> Vec<u8> {
-        let node = self.node();
-        let graph = self.graph(&node);
-        let mut writer = Emitter::default();
-        writer.natural(MODEL_IR_VERSION, CONTEXT_IR_VERSION);
-        writer.message(MODEL_GRAPH, &graph);
-        writer.message(MODEL_OPSET_IMPORT, &opset("", CONTEXT_OPSET_VERSION));
-        writer.message(MODEL_OPSET_IMPORT, &opset(CONTEXT_PROVIDER_DOMAIN, CONTEXT_PROVIDER_OPSET));
-        writer.finish()
-    }
-
-    fn node(&self) -> Emitter {
-        let mut writer = Emitter::default();
-        self.inputs.iter().for_each(|input| writer.text(NODE_INPUT, &input.name));
-        writer.text(NODE_OUTPUT, &self.output.name);
-        writer.text(NODE_NAME, &self.name);
-        writer.text(NODE_OPERATOR, EPCONTEXT_OPERATOR);
-        for attribute in self.attributes() {
-            writer.message(NODE_ATTRIBUTE, &attribute.encoded());
-        }
-        writer.text(CONTEXT_NODE_DOMAIN, CONTEXT_PROVIDER_DOMAIN);
-        writer
+    pub fn encoded(&self) -> Result<Vec<u8>, Flaw> {
+        let node = Node {
+            name: self.name.clone(),
+            operator: String::from(EPCONTEXT_OPERATOR),
+            inputs: self.inputs.iter().map(|input| input.name.clone()).collect(),
+            outputs: vec![self.output.name.clone()],
+            attributes: self.attributes().into(),
+            domain: String::from(CONTEXT_PROVIDER_DOMAIN),
+        };
+        let graph = Graph {
+            name: self.name.clone(),
+            nodes: vec![node],
+            tensors: Vec::new(),
+            inputs: self.inputs.clone(),
+            outputs: vec![self.output.clone()],
+        };
+        let opsets = vec![
+            Opset { domain: String::new(), version: CONTEXT_OPSET_VERSION },
+            Opset { domain: String::from(CONTEXT_PROVIDER_DOMAIN), version: CONTEXT_PROVIDER_OPSET },
+        ];
+        NetworkModel { ir_version: CONTEXT_IR_VERSION, opsets, graph }.encoded()
     }
 
     fn attributes(&self) -> [Attribute; 5] {
@@ -57,20 +50,4 @@ impl ContextModel {
             Attribute { name: String::from("source"), setting: Setting::Text(String::from(TENSORRT_SOURCE)) },
         ]
     }
-
-    fn graph(&self, node: &Emitter) -> Emitter {
-        let mut writer = Emitter::default();
-        writer.message(GRAPH_NODE, node);
-        writer.text(GRAPH_NAME, &self.name);
-        self.inputs.iter().for_each(|input| writer.message(GRAPH_INPUT, &input.encoded()));
-        writer.message(GRAPH_OUTPUT, &self.output.encoded());
-        writer
-    }
-}
-
-fn opset(domain: &str, version: u64) -> Emitter {
-    let mut writer = Emitter::default();
-    writer.text(OPSET_DOMAIN, domain);
-    writer.natural(OPSET_VERSION, version);
-    writer
 }

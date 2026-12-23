@@ -1,4 +1,5 @@
 use sift_model::onnx::Element;
+use sift_model::weights::Scalar;
 
 const SIGN: u16 = 0x8000;
 const INFINITY: u16 = 0x7c00;
@@ -34,10 +35,10 @@ impl Precision {
         }
     }
 
-    pub(crate) const fn spelling(self) -> &'static str {
+    pub(crate) const fn scalar(self) -> Scalar {
         match self {
-            Self::Single => "F32",
-            Self::Half => "F16",
+            Self::Single => Scalar::F32,
+            Self::Half => Scalar::F16,
         }
     }
 

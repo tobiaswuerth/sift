@@ -3,11 +3,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rustls::crypto::aws_lc_rs::default_provider;
-use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, ServerName};
+use rustls::pki_types::ServerName;
 use rustls::version::TLS13;
 use rustls::{AlertDescription, CertificateError, ClientConfig, RootCertStore};
 
+use crate::identity::{Sourced, chain};
 use crate::mistrust::{Blemish, Mistrust, NO_AUTHORITY};
 
 const NO_ROOT: &str = "the store is empty";
@@ -18,19 +18,14 @@ pub struct Trusted {
     config: Arc<ClientConfig>,
 }
 
-fn unfit(file: &Path, lack: &str) -> Mistrust {
-    Mistrust::Unfit { file: file.to_owned(), lack: lack.to_owned() }
-}
-
 impl Trusted {
     pub fn read(authority: &[u8], file: &Path) -> Result<Self, Mistrust> {
-        let found: Result<Vec<CertificateDer<'static>>, _> = CertificateDer::pem_slice_iter(authority).collect();
-        let chain = found.map_err(|_broken| unfit(file, NO_AUTHORITY))?;
+        let source = Sourced { file, bytes: authority };
         let mut roots = RootCertStore::empty();
-        for certificate in chain {
-            roots.add(certificate).map_err(|_unfit| unfit(file, NO_AUTHORITY))?;
+        for certificate in chain(&source, NO_AUTHORITY)? {
+            roots.add(certificate).map_err(|_unfit| source.unfit(NO_AUTHORITY))?;
         }
-        if roots.is_empty() { Err(unfit(file, NO_AUTHORITY)) } else { Self::rooted(roots) }
+        Self::rooted(roots)
     }
 
     pub fn platform() -> Result<Self, Mistrust> {

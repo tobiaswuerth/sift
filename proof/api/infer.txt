@@ -10,7 +10,7 @@ crate::loaded::Loaded::watched fn watched (self , vigil : Vigil) -> Self
 crate::pack mod
 crate::pack use engine :: BuiltEngine
 crate::pack use precision :: halved
-crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Places { held : u64 , needed : u64 }, Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }, HalfOverflow (String), Numberless (String), MissingEngine (PathBuf), BuilderUnstarted { program : String , cause : String }, BuilderLate (String), BuilderFailed { program : String , code : Option < i32 > }, BuilderReport { program : String , missing : String }}
+crate::pack::PackFault enum {Unreadable (Failure), Unfit (Unfit), Session (Breakdown), MissingWeight (String), WeightKind { name : String , kind : String }, WeightExtent (String), Width { asked : u32 , available : u32 }, Graph { graph : String , flaw : Flaw }, HalfOverflow (String), Numberless (String), MissingEngine (PathBuf), BuilderUnstarted { program : String , cause : String }, BuilderLate (String), BuilderFailed { program : String , code : Option < i32 > }, BuilderReport { program : String , missing : String }}
 crate::pack::PackedPackage struct
 crate::pack::PackedPackage.path field PathBuf
 crate::pack::PackedPackage.verdict field String

@@ -8,7 +8,7 @@ use sift_proto::message::{Message, Model, Ticket, Timing, VERSION};
 use sift_proto::stream::{receive, send};
 use sift_testkit::clock::Still;
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::{Pooled, TinyModel};
+use sift_testkit::tiny::TinyModel;
 
 use crate::rig::{WIDTH, apart, model, row};
 
@@ -99,7 +99,7 @@ impl Write for Closed {
 
 #[test]
 fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let later = Message::Encode { call: call(1), rows: vec![vec![1, 2]] };
     let wrong = [
         Message::Hello { version: VERSION + 1, token: TOKEN.to_owned() },
@@ -133,7 +133,7 @@ fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
 
 #[test]
 fn a_greeting_that_arrives_too_slowly_is_an_error() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let mut from = Late;
     let mut output = Vec::new();
     let error = serve(&loaded, &described(&package), TOKEN, &mut from, &mut output).err().ok_or("a timeout")?;
@@ -152,7 +152,7 @@ impl Read for Late {
 
 #[test]
 fn the_right_greeting_gets_ready_and_a_clean_end_ends_the_session() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::ModernBert, Pooled::Mean)?;
+    let (_folder, package, loaded) = model(TinyModel::ModernBert)?;
     let answered = replies(&loaded, &package, &encoded(&[hello()])?)?;
     assert_eq!(answered, [Message::Ready(described(&package))]);
     Ok(())
@@ -160,7 +160,7 @@ fn the_right_greeting_gets_ready_and_a_clean_end_ends_the_session() -> Tested {
 
 #[test]
 fn a_loaded_model_measures_the_shapes_of_a_timing_table_and_sends_it_ready() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let timing = loaded.measure(&Still::default())?;
     let formula = package.formula();
     assert_eq!(timing.shapes.len(), 6);
@@ -178,7 +178,7 @@ fn a_loaded_model_measures_the_shapes_of_a_timing_table_and_sends_it_ready() -> 
 
 #[test]
 fn a_loaded_ranking_model_measures_a_timing_table_too() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Ranker, Pooled::Mean)?;
+    let (_folder, package, loaded) = model(TinyModel::Ranker)?;
     let timing = loaded.measure(&Still::default())?;
     let formula = package.formula();
     assert_eq!(timing.shapes.len(), 6);
@@ -192,7 +192,7 @@ fn a_loaded_ranking_model_measures_a_timing_table_too() -> Tested {
 
 #[test]
 fn encode_gets_vectors_of_the_stated_width_with_the_calls_id() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let mut seeded = Seeded::new(9);
     let rows = vec![row(&mut seeded, 5)?, row(&mut seeded, 2)?];
     let ask = Message::Encode { call: Ticket { id: 41, urgent: true, budget_ms: 5 }, rows: rows.clone() };
@@ -209,12 +209,12 @@ fn rank_gets_scores_from_a_ranker_and_a_refusal_from_an_embedder() -> Tested {
     let mut seeded = Seeded::new(10);
     let pairs = vec![row(&mut seeded, 4)?, row(&mut seeded, 4)?, row(&mut seeded, 4)?];
     let ask = Message::Rank { call: call(7), pairs: pairs.clone() };
-    let (_folder, package, ranker) = model(TinyModel::Ranker, Pooled::Mean)?;
+    let (_folder, package, ranker) = model(TinyModel::Ranker)?;
     let answered = replies(&ranker, &package, &encoded(&[hello(), ask.clone()])?)?;
     let Some(Message::Scores { id, values }) = answered.get(1) else { return Err("scores".into()) };
     assert_eq!((*id, values.len()), (7, 3));
     assert!(apart(values, &ranker.score(&pairs)?) < 1e-6);
-    let (_other, other_package, embedder) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_other, other_package, embedder) = model(TinyModel::Qwen3)?;
     let refused = replies(&embedder, &other_package, &encoded(&[hello(), ask])?)?;
     let (refused_id, reason) = refusal(refused.get(1)).ok_or("a refusal")?;
     assert_eq!(refused_id, 7);
@@ -229,7 +229,7 @@ fn rows(seeded: &mut Seeded, count: usize) -> Result<Vec<Vec<u32>>, std::num::Tr
 #[test]
 fn a_call_over_the_rows_the_greeting_states_is_refused_and_one_at_the_limit_is_answered() -> Tested {
     let mut seeded = Seeded::new(12);
-    let (_folder, package, ranker) = model(TinyModel::Ranker, Pooled::Mean)?;
+    let (_folder, package, ranker) = model(TinyModel::Ranker)?;
     assert_eq!(described(&package).most_rows, 100);
     let over = Message::Rank { call: call(3), pairs: rows(&mut seeded, 101)? };
     let limit = Message::Rank { call: call(4), pairs: rows(&mut seeded, 100)? };
@@ -238,7 +238,7 @@ fn a_call_over_the_rows_the_greeting_states_is_refused_and_one_at_the_limit_is_a
     assert_eq!(refusal(answered.get(1)), Some((3, over_limit)));
     let Some(Message::Scores { id, values }) = answered.get(2) else { return Err("scores".into()) };
     assert_eq!((*id, values.len()), (4, 100));
-    let (_other, embedding, embedder) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_other, embedding, embedder) = model(TinyModel::Qwen3)?;
     let many = Message::Encode { call: call(5), rows: rows(&mut seeded, 65)? };
     let refused = replies(&embedder, &embedding, &encoded(&[hello(), many])?)?;
     let more = "a call of 65 rows is more than the 64 this worker takes at once: split it into smaller calls";
@@ -248,7 +248,7 @@ fn a_call_over_the_rows_the_greeting_states_is_refused_and_one_at_the_limit_is_a
 
 #[test]
 fn any_other_message_gets_failed_and_the_session_goes_on() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Bert, Pooled::Mean)?;
+    let (_folder, package, loaded) = model(TinyModel::ModernBert)?;
     let stray = [
         hello(),
         Message::Ready(described(&package)),
@@ -269,7 +269,7 @@ fn any_other_message_gets_failed_and_the_session_goes_on() -> Tested {
 
 #[test]
 fn bye_ends_the_session_before_later_calls() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Mean)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let ask = Message::Encode { call: call(1), rows: vec![vec![1, 2]] };
     let answered = replies(&loaded, &package, &encoded(&[hello(), Message::Bye, ask])?)?;
     assert_eq!(answered, [Message::Ready(described(&package))]);
@@ -278,7 +278,7 @@ fn bye_ends_the_session_before_later_calls() -> Tested {
 
 #[test]
 fn a_session_cut_off_in_a_message_or_unable_to_write_is_an_error() -> Tested {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let mut wire = encoded(&[hello(), Message::Encode { call: call(1), rows: vec![vec![1, 2]] }])?;
     wire.truncate(wire.len() - 3);
     let mut output = Vec::new();

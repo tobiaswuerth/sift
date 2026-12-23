@@ -20,7 +20,7 @@ pub(crate) struct Built {
     pub(crate) graph: Vec<u8>,
     pub(crate) layout: Layout,
     pub(crate) weights: PlannedWeights,
-    pub(crate) vocabulary: u64,
+    pub(crate) vocabulary: u32,
 }
 
 struct Floats {
@@ -36,7 +36,7 @@ pub(crate) struct Builder {
     nodes: Vec<Node>,
     tensors: Vec<Tensor>,
     counter: usize,
-    vocabulary: u64,
+    vocabulary: u32,
 }
 
 impl Builder {
@@ -103,6 +103,7 @@ impl Builder {
             inputs: inputs.iter().map(|input| (*input).to_owned()).collect(),
             outputs: vec![output.clone()],
             attributes,
+            domain: String::new(),
         };
         self.nodes.push(node);
         output
@@ -142,7 +143,8 @@ pub(crate) fn integer(name: &str, value: i64) -> Attribute {
 pub(crate) fn token_states(builder: &mut Builder, table: &str) -> Result<String, PackFault> {
     let table = builder.weight_body(table)?;
     let rows = builder.weight_shape(&table).and_then(|shape| shape.first().copied());
-    builder.vocabulary = rows.ok_or_else(|| PackFault::MissingWeight(table.clone()))?;
+    let rows = rows.ok_or_else(|| PackFault::MissingWeight(table.clone()))?;
+    builder.vocabulary = u32::try_from(rows).map_err(|_beyond| PackFault::WeightExtent(table.clone()))?;
     Ok(builder.operator("Gather", &[&table, PACK_TOKENS_INPUT], vec![integer("axis", 0)]))
 }
 
@@ -180,6 +182,7 @@ pub(crate) fn output_at(builder: &mut Builder, input: &str, name: &str) -> Strin
         inputs: vec![input.to_owned()],
         outputs: vec![name.to_owned()],
         attributes: Vec::new(),
+        domain: String::new(),
     };
     builder.nodes.push(node);
     name.to_owned()

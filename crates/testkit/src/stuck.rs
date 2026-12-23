@@ -5,6 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_model::onnx::{
+    GRAPH_INITIALIZER, GRAPH_INPUT, GRAPH_NAME, GRAPH_NODE, GRAPH_OUTPUT, NODE_ATTRIBUTE, NODE_INPUT, NODE_NAME,
+    NODE_OPERATOR, NODE_OUTPUT,
+};
 use sift_model::package::Package;
 use sift_model::protobuf::Emitter;
 use sift_store::disk::Disk;
@@ -15,16 +19,6 @@ use crate::tiny::id;
 const CPU_GRAPH: &str = "graphs.cpu/model.onnx";
 const NAMING: Duration = Duration::from_secs(30);
 const GRAPH_OF_MODEL: u32 = 7;
-const GRAPH_STEP: u32 = 1;
-const GRAPH_LABEL: u32 = 2;
-const GRAPH_CONSTANT: u32 = 5;
-const GRAPH_TAKES: u32 = 11;
-const GRAPH_GIVES: u32 = 12;
-const STEP_TAKES: u32 = 1;
-const STEP_GIVES: u32 = 2;
-const STEP_LABEL: u32 = 3;
-const STEP_OPERATOR: u32 = 4;
-const STEP_SETTING: u32 = 5;
 const SETTING_LABEL: u32 = 1;
 const SETTING_NUMBER: u32 = 3;
 const SETTING_GRAPH: u32 = 6;
@@ -52,11 +46,11 @@ struct Computation<'a> {
 impl Computation<'_> {
     fn written(self) -> Emitter {
         let mut step = Emitter::default();
-        self.takes.iter().for_each(|name| step.text(STEP_TAKES, name));
-        self.gives.iter().for_each(|name| step.text(STEP_GIVES, name));
-        step.text(STEP_LABEL, &format!("{}_step", self.gives.concat()));
-        step.text(STEP_OPERATOR, self.operator);
-        self.settings.iter().for_each(|setting| step.message(STEP_SETTING, setting));
+        self.takes.iter().for_each(|name| step.text(NODE_INPUT, name));
+        self.gives.iter().for_each(|name| step.text(NODE_OUTPUT, name));
+        step.text(NODE_NAME, &format!("{}_step", self.gives.concat()));
+        step.text(NODE_OPERATOR, self.operator);
+        self.settings.iter().for_each(|setting| step.message(NODE_ATTRIBUTE, setting));
         step
     }
 }
@@ -83,14 +77,14 @@ fn round() -> Emitter {
     let mut body = Emitter::default();
     let again = Computation { operator: "Identity", takes: &["again"], gives: &["still"], settings: Vec::new() };
     let same = Computation { operator: "Identity", takes: &["held"], gives: &["kept"], settings: Vec::new() };
-    body.message(GRAPH_STEP, &again.written());
-    body.message(GRAPH_STEP, &same.written());
-    body.text(GRAPH_LABEL, "round");
+    body.message(GRAPH_NODE, &again.written());
+    body.message(GRAPH_NODE, &same.written());
+    body.text(GRAPH_NAME, "round");
     for (name, element) in [("turn", WHOLE), ("again", TRUTH), ("held", WHOLE)] {
-        body.message(GRAPH_TAKES, &scalar(name, element));
+        body.message(GRAPH_INPUT, &scalar(name, element));
     }
-    body.message(GRAPH_GIVES, &scalar("still", TRUTH));
-    body.message(GRAPH_GIVES, &scalar("kept", WHOLE));
+    body.message(GRAPH_OUTPUT, &scalar("still", TRUTH));
+    body.message(GRAPH_OUTPUT, &scalar("kept", WHOLE));
     let mut setting = Emitter::default();
     setting.text(SETTING_LABEL, "body");
     setting.message(SETTING_GRAPH, &body);
@@ -137,10 +131,10 @@ fn endless(word: u32) -> Vec<u8> {
     ];
     let (mut graph, mut model) = (Emitter::default(), Emitter::default());
     for step in steps {
-        graph.message(GRAPH_STEP, &step.written());
+        graph.message(GRAPH_NODE, &step.written());
     }
-    graph.message(GRAPH_CONSTANT, &wanted);
-    graph.message(GRAPH_GIVES, &scalar("stuck_end", WHOLE));
+    graph.message(GRAPH_INITIALIZER, &wanted);
+    graph.message(GRAPH_OUTPUT, &scalar("stuck_end", WHOLE));
     model.message(GRAPH_OF_MODEL, &graph);
     model.finish()
 }

@@ -6,7 +6,7 @@ crate::context::ContextModel.inputs field Vec < ValueInfo >
 crate::context::ContextModel.model field String
 crate::context::ContextModel.name field String
 crate::context::ContextModel.output field ValueInfo
-crate::context::ContextModel::encoded fn encoded (& self) -> Vec < u8 >
+crate::context::ContextModel::encoded fn encoded (& self) -> Result < Vec < u8 > , Flaw >
 crate::formula mod
 crate::formula::EMBEDDING_ROWS const u32
 crate::formula::Formula struct
@@ -22,6 +22,7 @@ crate::formula::Formula.vocabulary field u32
 crate::formula::Formula.width field u32
 crate::formula::Formula::most_rows const fn most_rows (& self) -> u32
 crate::formula::Formula::read fn read (bytes : & [u8]) -> Result < Self , Unfit >
+crate::formula::Formula::text fn text (& self) -> String
 crate::formula::Names struct
 crate::formula::Names.cpu field Pair
 crate::formula::Names.gpu field Pair
@@ -31,6 +32,7 @@ crate::formula::Pair struct
 crate::formula::Pair.graph field String
 crate::formula::Pair.weights field String
 crate::formula::Purpose enum {Embedding, Ranking}
+crate::formula::Purpose::word const fn word (self) -> & 'static str
 crate::formula::RANKING_ROWS const u32
 crate::formula::RANKING_TOKENS const u32
 crate::offered mod
@@ -60,18 +62,28 @@ crate::onnx::Attribute.name field String
 crate::onnx::Attribute.setting field Setting
 crate::onnx::Contents enum {Raw (Vec < u8 >), External (External)}
 crate::onnx::Dimension enum {Fixed (u64), Named (String)}
-crate::onnx::Element enum {Float, Float16, Int8, Int32, Int64}
+crate::onnx::Element enum {Float, Float16, Int64}
 crate::onnx::External struct
 crate::onnx::External.length field u64
 crate::onnx::External.location field String
 crate::onnx::External.offset field u64
 crate::onnx::Flaw enum {Repeated (String), Missing { node : String , input : String }, Unmade (String)}
+crate::onnx::GRAPH_INITIALIZER const u32
+crate::onnx::GRAPH_INPUT const u32
+crate::onnx::GRAPH_NAME const u32
+crate::onnx::GRAPH_NODE const u32
+crate::onnx::GRAPH_OUTPUT const u32
 crate::onnx::Graph struct
 crate::onnx::Graph.inputs field Vec < ValueInfo >
 crate::onnx::Graph.name field String
 crate::onnx::Graph.nodes field Vec < Node >
 crate::onnx::Graph.outputs field Vec < ValueInfo >
 crate::onnx::Graph.tensors field Vec < Tensor >
+crate::onnx::NODE_ATTRIBUTE const u32
+crate::onnx::NODE_INPUT const u32
+crate::onnx::NODE_NAME const u32
+crate::onnx::NODE_OPERATOR const u32
+crate::onnx::NODE_OUTPUT const u32
 crate::onnx::NetworkModel struct
 crate::onnx::NetworkModel.graph field Graph
 crate::onnx::NetworkModel.ir_version field u64
@@ -79,6 +91,7 @@ crate::onnx::NetworkModel.opsets field Vec < Opset >
 crate::onnx::NetworkModel::encoded fn encoded (& self) -> Result < Vec < u8 > , Flaw >
 crate::onnx::Node struct
 crate::onnx::Node.attributes field Vec < Attribute >
+crate::onnx::Node.domain field String
 crate::onnx::Node.inputs field Vec < String >
 crate::onnx::Node.name field String
 crate::onnx::Node.operator field String
@@ -86,7 +99,7 @@ crate::onnx::Node.outputs field Vec < String >
 crate::onnx::Opset struct
 crate::onnx::Opset.domain field String
 crate::onnx::Opset.version field u64
-crate::onnx::Setting enum {Int (i64), Ints (Vec < i64 >), Float (f32), Text (String)}
+crate::onnx::Setting enum {Int (i64), Ints (Vec < i64 >), Text (String)}
 crate::onnx::Tensor struct
 crate::onnx::Tensor.contents field Contents
 crate::onnx::Tensor.dims field Vec < u64 >
@@ -115,7 +128,6 @@ crate::protobuf mod
 crate::protobuf::Emitter struct
 crate::protobuf::Emitter::bytes fn bytes (& mut self , number : u32 , payload : & [u8])
 crate::protobuf::Emitter::finish fn finish (self) -> Vec < u8 >
-crate::protobuf::Emitter::float fn float (& mut self , number : u32 , value : f32)
 crate::protobuf::Emitter::integer fn integer (& mut self , number : u32 , value : i64)
 crate::protobuf::Emitter::message fn message (& mut self , number : u32 , inner : & Self)
 crate::protobuf::Emitter::natural fn natural (& mut self , number : u32 , value : u64)
@@ -124,28 +136,21 @@ crate::protobuf::Emitter::varint fn varint (& mut self , value : u64)
 crate::provided mod
 crate::provided::PROVIDED const & [Provided]
 crate::published mod
-crate::published::Family enum {Qwen3, ModernBert, Bert}
-crate::published::Pooling enum {Last, Mean, First}
+crate::published::Family enum {Qwen3, ModernBert}
 crate::published::Published struct
 crate::published::Published.folder field PathBuf
-crate::published::Published.front field ContentHash
 crate::published::Published.recipe field Recipe
 crate::published::Published.shape field Shape
 crate::published::Published.tokenizer field Vec < u8 >
 crate::published::Published::open fn open (files : & dyn Files , folder : & Path , deadline : Deadline) -> Result < Self , Unfit >
-crate::published::Published::weighed fn weighed (& self , files : & dyn Files , deadline : Deadline) -> Result < ContentHash , Unfit >
 crate::published::Published::weights fn weights (& self) -> PathBuf
 crate::published::Recipe struct
 crate::published::Recipe.most_tokens field u32
 crate::published::Recipe.passage field String
 crate::published::Recipe.pooled field u32
-crate::published::Recipe.pooling field Pooling
 crate::published::Recipe.query field String
 crate::published::Recipe.ranks field bool
-crate::published::Recipe.squashed field bool
-crate::published::Recipe.width field u32
 crate::published::Shape struct
-crate::published::Shape.causal field bool
 crate::published::Shape.eps field f32
 crate::published::Shape.family field Family
 crate::published::Shape.full field Vec < bool >
@@ -154,7 +159,6 @@ crate::published::Shape.heads field usize
 crate::published::Shape.hidden field usize
 crate::published::Shape.kv_heads field usize
 crate::published::Shape.layers field usize
-crate::published::Shape.pad field u32
 crate::published::Shape.theta_full field f64
 crate::published::Shape.theta_near field f64
 crate::published::Shape.window field usize
@@ -175,7 +179,7 @@ crate::tokens::Tokens::ids fn ids (& self , text : & str) -> Result < Vec < u32 
 crate::tokens::Tokens::load fn load (bytes : & [u8] , most : u32) -> Result < Self , Unfit >
 crate::tokens::Tokens::pair fn pair (& self , first : & str , second : & str) -> Result < Vec < u32 > , Unfit >
 crate::unfit mod
-crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Module (String), Part { file : String , what : String }, Outside (String), Name (String), Altered { named : String , found : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }}
+crate::unfit::Unfit enum {Unreadable (Failure), Config (String), Family (String), Tokens (String), Extra { name : & 'static str , reason : String }, Module (String), Pooled (String), Unpooled, Causal, Part { file : String , what : String }, Outside (String), Name (String), Altered { named : String , found : String }, Unlisted { name : String , kind : & 'static str , known : String }, WrongKind { name : String , wanted : & 'static str , found : & 'static str }, Entry { name : String , what : String }}
 crate::unfit::Unfit::part fn part (file : & str , what : impl Into < String >) -> Self
 crate::weights mod
 crate::weights::Layout struct
@@ -189,5 +193,7 @@ crate::weights::Recorded.name field String
 crate::weights::Recorded.scalar field Scalar
 crate::weights::Recorded.shape field Vec < u64 >
 crate::weights::Recorded.to field u64
+crate::weights::Recorded::text fn text (& self) -> String
 crate::weights::Scalar enum {Bool, U8, I8, U16, I16, F16, Bf16, U32, I32, F32, U64, I64, F64}
 crate::weights::Scalar::size const fn size (self) -> u64
+crate::weights::Scalar::spelling fn spelling (self) -> & 'static str

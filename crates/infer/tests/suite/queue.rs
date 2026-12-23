@@ -6,7 +6,7 @@ use sift_infer::serve::serve;
 use sift_proto::message::{Message, Ticket};
 use sift_proto::stream::receive;
 use sift_testkit::latch::Latch;
-use sift_testkit::tiny::{Pooled, TinyModel};
+use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
 use crate::rig::model;
@@ -74,7 +74,7 @@ struct Session {
 }
 
 fn stuck_at_the_first(calls: &[Message], lost: usize) -> Result<Session, Box<dyn std::error::Error>> {
-    let (_folder, package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let (one, others) = calls.split_first().ok_or("a call")?;
     let (first, mut rest) = (encoded(&[hello(), one.clone()])?, encoded(others)?);
     rest.truncate(rest.len().saturating_sub(lost));

@@ -17,7 +17,7 @@ use sift_fetch::transport::Transport as _;
 use sift_model::formula::Purpose;
 use sift_testkit::depot::Depot;
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::{Pooled, TinyModel, packaged};
+use sift_testkit::tiny::{TinyModel, packaged};
 
 use crate::named::OFFERED_NAME;
 use crate::rig::{Tested, at, text};
@@ -84,7 +84,7 @@ fn a_changed_model_syncs_every_folder_of_this_home_and_no_remote_collection() ->
 #[test]
 fn a_model_folder_is_set_kept_and_cleared() -> Tested {
     let scene = Scene::begin()?;
-    let folder = packaged(&scene.folder.path().join("own"), TinyModel::Qwen3Mha, Pooled::Last)?;
+    let folder = packaged(&scene.folder.path().join("own"), TinyModel::Qwen3Mha)?;
     let shown = text(&folder);
     let states_of = |flags: &SetupArguments| {
         let seen = scene.run(flags, None);

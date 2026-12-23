@@ -1,14 +1,14 @@
 use std::fs;
 
 use serde_json::json;
-use sift_testkit::tiny::{Pooled, TinyModel, packaged};
+use sift_testkit::tiny::{TinyModel, packaged};
 
 use crate::rig::{Sandbox, Tested, at, configure_runtime, hits, json, refused, sandbox, sift, text, worker};
 
 pub(crate) fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>> {
     worker()?;
     let kit = sandbox()?;
-    let model = packaged(&kit.root, TinyModel::Qwen3, Pooled::Last)?;
+    let model = packaged(&kit.root, TinyModel::Qwen3)?;
     configure_runtime(&kit.home)?;
     sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
     Ok((kit, text(&model)))
@@ -84,7 +84,7 @@ fn a_sync_that_waits_for_words_only_still_finds_by_words() -> Tested {
 
 fn ranking(kit: &Sandbox) -> Result<String, Box<dyn std::error::Error>> {
     worker()?;
-    let folder = packaged(&kit.root, TinyModel::Ranker, Pooled::Last)?;
+    let folder = packaged(&kit.root, TinyModel::Ranker)?;
     Ok(text(&folder))
 }
 

@@ -7,7 +7,7 @@ use sift_model::onnx::{
 };
 use sift_testkit::golden::assert_golden;
 
-use crate::reader::{Content, Tested, fields, inner, messages, numbered, sole, text, unsigned};
+use crate::reader::{Content, Tested, fields, inner, messages, numbered, text, unsigned};
 
 const CRATE: &str = env!("CARGO_MANIFEST_DIR");
 const IR_VERSION: u64 = 8;
@@ -35,6 +35,7 @@ fn node(operator: &str, inputs: &[&str], outputs: &[&str]) -> Node {
         inputs: inputs.iter().map(|word| name(word)).collect(),
         outputs: outputs.iter().map(|word| name(word)).collect(),
         attributes: Vec::new(),
+        domain: String::new(),
     }
 }
 
@@ -141,7 +142,6 @@ fn a_value_info_holds_its_element_and_a_shape_of_numbers_and_names() -> Tested {
 fn attributes_of_every_kind_are_written_with_their_type() -> Tested {
     let mut gemm = node("Gemm", &["x"], &["y"]);
     gemm.attributes = vec![
-        Attribute { name: name("alpha"), setting: Setting::Float(0.5) },
         Attribute { name: name("axis"), setting: Setting::Int(-1) },
         Attribute { name: name("axes"), setting: Setting::Ints(vec![0, 2, -3]) },
         Attribute { name: name("mode"), setting: Setting::Text(name("nearest")) },
@@ -149,11 +149,9 @@ fn attributes_of_every_kind_are_written_with_their_type() -> Tested {
     let written = model(graph(vec![gemm], &["x"], &["y"])).encoded()?;
     let nodes = messages(&graph_bytes(&written)?, 1)?;
     let attributes = messages(nodes.first().ok_or("no node")?, 5)?;
-    assert_eq!(attributes.len(), 4);
-    let [scale, axis, listed, mode] = attributes.as_slice() else { return Err("four attributes expected".into()) };
-    assert_eq!(text(scale, 1)?, "alpha");
-    assert_eq!(sole(scale, 2)?, Content::Fixed32(0.5_f32.to_bits()));
-    assert_eq!(unsigned(scale, 20)?, 1);
+    assert_eq!(attributes.len(), 3);
+    let [axis, listed, mode] = attributes.as_slice() else { return Err("three attributes expected".into()) };
+    assert_eq!(text(axis, 1)?, "axis");
     assert_eq!(unsigned(axis, 3)?, u64::MAX);
     assert_eq!(unsigned(axis, 20)?, 2);
     assert_eq!(numbered(listed, 8)?, [Content::Varint(0), Content::Varint(2), Content::Varint(u64::MAX - 2)]);
@@ -205,8 +203,7 @@ fn a_tensor_with_its_values_inside_holds_them_as_raw_data() -> Tested {
 
 #[test]
 fn every_element_kind_has_its_own_code() -> Tested {
-    let kinds =
-        [(Element::Float, 1), (Element::Int8, 3), (Element::Int32, 6), (Element::Int64, 7), (Element::Float16, 10)];
+    let kinds = [(Element::Float, 1), (Element::Int64, 7), (Element::Float16, 10)];
     for (element, code) in kinds {
         let mut held = graph(vec![node("Relu", &["x"], &["y"])], &["x"], &["y"]);
         held.inputs = vec![ValueInfo { name: name("x"), element, shape: Vec::new() }];

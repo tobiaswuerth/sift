@@ -55,7 +55,7 @@ ed1d389234a538cfbc9bae72df3a3be6 tests/suite/main.rs::an_encode_answered_with_an
 861619bdfd8edaa48814c33faa062661 tests/suite/main.rs::greeting_then
 74dad933f6f1f50dccd8abcba75ebc20 tests/suite/main.rs::joined
 c5a655bce07b780e7c25154884dc25c4 tests/suite/main.rs::marked
-653e32b0ee145de4122d8f8dd742dafa tests/suite/main.rs::opened
+1b513b0ca7b7c6334d07a5e22c8858ec tests/suite/main.rs::opened
 2bc03f36d3ff287b49f5d61d4b227501 tests/suite/main.rs::package_folder
 bfb7bce9a8b4e5b6385f10cad420c7e6 tests/suite/main.rs::patient
 defd421679eb23d8de4dacb57db567ce tests/suite/main.rs::program

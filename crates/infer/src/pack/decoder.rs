@@ -77,13 +77,7 @@ pub(crate) fn written(
     let mut builder = Builder::new(layout, precision);
     let stream_eps = ops::stream_eps(&builder, shape.eps)?;
     let states = graph::token_states(&mut builder, "embed_tokens.weight")?;
-    let mask = if shape.causal {
-        let veil = masks::causal_mask(&mut builder, PACK_TOKENS_INPUT)?;
-        let groups = i64::try_from(shape.heads.checked_div(shape.kv_heads).unwrap_or(1)).unwrap_or(1);
-        masks::tiled(&mut builder, &veil, &[1, 1, groups, 1])
-    } else {
-        masks::padding_mask(&mut builder, PACK_MASK_INPUT)?
-    };
+    let mask = masks::padding_mask(&mut builder, PACK_MASK_INPUT)?;
     let turns =
         rotary::turning_tables(&mut builder, at(published.recipe.most_tokens), shape.head_dim, shape.theta_full)?;
     let writer = DecoderWriter { mask, turns, shape: shape.clone(), stream_eps };
@@ -93,7 +87,7 @@ pub(crate) fn written(
     }
     let last = builder.weight_body("norm.weight")?;
     let states = ops::rms_norm(&mut builder, &states, &last, stream_eps);
-    let pooled = pooling::pooled_states(&mut builder, &states, PACK_MASK_INPUT, published.recipe.pooling);
+    let pooled = pooling::mean_states(&mut builder, &states, PACK_MASK_INPUT);
     let output = output::output_value(&mut builder, &pooled, width, published)?;
     let inputs = vec![graph::tokens_input(PACK_TOKENS_INPUT), graph::tokens_input(PACK_MASK_INPUT)];
     builder.finish(inputs, output)

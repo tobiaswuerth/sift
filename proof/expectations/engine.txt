@@ -173,7 +173,7 @@ c09e9e620f828fb47517993386151778 tests/suite/opening.rs::store_bytes
 b68b0edaf8c49ce4fdd5b7d492bc5e7a tests/suite/ranking.rs::a_failed_ranking_model_is_kept_when_another_setting_changes_and_rebuilt_when_its_worker_does
 1990b38a0b99fa5837684f46525e1324 tests/suite/ranking.rs::a_search_is_ordered_by_a_ranker_joined_over_a_worker_address_and_a_new_address_starts_it_anew
 dda87608e3ead979448517d6efa06232 tests/suite/ranking.rs::joined
-3c39773589e528b736f425069f2b6c58 tests/suite/ranking.rs::ranker_folder
+30871d99caeba0b1f6a64844ae2621c8 tests/suite/ranking.rs::ranker_folder
 e734a5ef22ec02d9b921c148efcb7721 tests/suite/reach.rs::a_scoped_reach_searches_reads_lists_and_syncs_only_its_collections
 cf3beae09abdafcdeb430e0878c1be82 tests/suite/reach.rs::a_scoped_read_of_a_collection_it_does_not_name_is_as_if_it_did_not_exist
 aa09911fdc52106f3e22f74fa7721d05 tests/suite/reach.rs::a_token_with_the_sync_right_syncs_only_the_collections_it_names
@@ -221,7 +221,7 @@ c23749e5d94ff8af448bc1ce7dee573b tests/suite/rig.rs::Rig::configure
 0711b02aaf5ff0837504b0ae88e80d60 tests/suite/rig.rs::Rig::engine
 49aef473f2b63d9024c9ad45538dd8bd tests/suite/rig.rs::Rig::engine_with
 e000491ca0f97513310a20d34100d42a tests/suite/rig.rs::Rig::folder
-c615c7b0df5d6fe12ed156f88a40ab07 tests/suite/rig.rs::Rig::model
+9b65cfa1034fbeae6f4c098a950bea42 tests/suite/rig.rs::Rig::model
 b3e1e590453d5d30b61c8f05cb138964 tests/suite/rig.rs::Rig::new
 b454d3c1b788a4960cb73884eb59a98b tests/suite/rig.rs::Rig::serve
 63bc64e94ea862bc1cd0cab2e96859d9 tests/suite/rig.rs::Unplugged::call

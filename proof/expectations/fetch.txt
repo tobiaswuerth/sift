@@ -188,7 +188,7 @@ cd0c7a3790da8110a365dd086add67ef tests/suite/support.rs::broken_after
 aff29dba1aea2a7a7251f3e9fe2a3b3c tests/suite/support.rs::listed_in
 a6f54abb58682636f46eba6a8bdde43c tests/suite/support.rs::opens_at
 5eadfc6e59a99d118ab765c5668ff110 tests/suite/support.rs::replied
-03d85c7ecb164a56e0cbc50654fb15f2 tests/suite/support.rs::stocked
+dfb4959146591f946b27d075ffeea788 tests/suite/support.rs::stocked
 1aad15046a353031300d3866b803c7c8 tests/suite/support.rs::whole_asks
 15588cdd87cef3acf75a441498145074 tests/suite/telling.rs::Noted::tell
 4fbe72534b1acecfc375a546a8463cb2 tests/suite/telling.rs::Paced::read

@@ -1,12 +1,12 @@
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::{Pooled, TinyModel};
+use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
 use crate::rig::{WIDTH, model};
 
 #[test]
 fn hostile_token_batches_are_refused() -> Tested {
-    let (_folder, _package, loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let (_folder, _package, loaded) = model(TinyModel::Qwen3)?;
     let mut seeded = Seeded::new(17);
     for _ in 0..16 {
         let count = seeded.below(4);

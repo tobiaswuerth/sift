@@ -2,16 +2,17 @@ use std::path::Path;
 
 use sift_core::num::at;
 use sift_core::time::Deadline;
+use sift_model::formula::{Formula, Names, Pair, Purpose};
 use sift_model::package::{Package, Trust};
 use sift_model::published::{Family, Published};
 use sift_model::reference::{Case, Reference};
 use sift_model::weights::Layout;
 use sift_store::files::Files;
 
-use crate::pack::graph::Built;
+use crate::pack::graph::{Built, PACK_MASK_INPUT, PACK_TOKENS_INPUT};
 use crate::pack::precision::Precision;
 use crate::pack::weights::WeightWriter;
-use crate::pack::{PackFault, PackedPackage, bert, decoder, encoder, reference, text};
+use crate::pack::{PackFault, PackedPackage, decoder, encoder, reference};
 use crate::session::{Choice, Runtime, bare};
 
 const PACK_STAGE: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -50,7 +51,7 @@ pub(crate) fn assemble(
     let published = Published::open(files, request.from, deadline)?;
     checked_width(&published, request.width)?;
     let cpu = drawn(&published, files, deadline, request.width, Precision::Single)?;
-    let gpu = drawn(&published, files, deadline, request.width, gpu_precision(&published))?;
+    let gpu = drawn(&published, files, deadline, request.width, Precision::Half)?;
     let stage = request.to.join(PACK_STAGE);
     files.erase(&stage)?;
     let placement = PackagePlacement {
@@ -79,13 +80,6 @@ pub(crate) fn assemble(
     Ok(PackedPackage { path: target, verdict: String::from("passed") })
 }
 
-const fn gpu_precision(published: &Published) -> Precision {
-    match published.shape.family {
-        Family::Qwen3 | Family::ModernBert => Precision::Half,
-        Family::Bert => Precision::Single,
-    }
-}
-
 fn drawn(
     published: &Published,
     files: &dyn Files,
@@ -97,7 +91,6 @@ fn drawn(
     match published.shape.family {
         Family::Qwen3 => decoder::written(published, layout, width, precision),
         Family::ModernBert => encoder::written(published, layout, width, precision),
-        Family::Bert => bert::written(published, layout, width),
     }
 }
 
@@ -125,27 +118,29 @@ fn place(context: &PackagePlacement<'_>) -> Result<(), PackFault> {
     let cases = vec![Case { ids: vec![1], output: vec![0.0; at(width)] }];
     let placeholder = Reference::new(width, cases)?;
     files.write(&stage.join(PACK_REFERENCE), &placeholder.bytes())?;
-    let recipe = recipe_text(context.published, context.width, context.cpu.vocabulary);
-    files.write(&stage.join(PACK_RECIPE), recipe.as_bytes())?;
+    let recipe = recipe(context.published, context.width, context.cpu.vocabulary);
+    files.write(&stage.join(PACK_RECIPE), recipe.text().as_bytes())?;
     Ok(())
 }
 
-fn recipe_text(published: &Published, width: u32, vocabulary: u64) -> String {
-    let recipe = &published.recipe;
-    let kind = if recipe.ranks { "ranking" } else { "embedding" };
-    let kept = if recipe.ranks { 1 } else { width };
-    let output = if recipe.ranks { "scores" } else { "vectors" };
-    let files = format!(
-        "{{\"tokenizer\":\"{PACK_TOKENIZER}\",\"reference\":\"{PACK_REFERENCE}\",\
-         \"gpu\":{{\"graph\":\"{PACK_GPU_GRAPH}\",\"weights\":\"{PACK_GPU_WEIGHTS}\"}},\
-         \"cpu\":{{\"graph\":\"{PACK_CPU_GRAPH}\",\"weights\":\"{PACK_CPU_WEIGHTS}\"}}}}"
-    );
-    format!(
-        "{{\"kind\":\"{kind}\",\"width\":{kept},\"most_tokens\":{},\"vocabulary\":{vocabulary},\"query\":{},\
-         \"passage\":{},\"inputs\":[\"input_ids\",\"attention_mask\"],\"output\":\"{output}\",\"files\":{files},\
-         \"cosine\":{PACK_COSINE:.3}}}",
-        recipe.most_tokens,
-        text::quoted(&recipe.query),
-        text::quoted(&recipe.passage),
-    )
+fn recipe(published: &Published, width: u32, vocabulary: u32) -> Formula {
+    let made = &published.recipe;
+    let pair = |graph: &str, weights: &str| Pair { graph: graph.to_owned(), weights: weights.to_owned() };
+    Formula {
+        kind: if made.ranks { Purpose::Ranking } else { Purpose::Embedding },
+        width: if made.ranks { 1 } else { width },
+        most_tokens: made.most_tokens,
+        vocabulary,
+        query: made.query.clone(),
+        passage: made.passage.clone(),
+        inputs: vec![PACK_TOKENS_INPUT.to_owned(), PACK_MASK_INPUT.to_owned()],
+        output: String::from(if made.ranks { "scores" } else { "vectors" }),
+        files: Names {
+            tokenizer: PACK_TOKENIZER.to_owned(),
+            reference: PACK_REFERENCE.to_owned(),
+            gpu: pair(PACK_GPU_GRAPH, PACK_GPU_WEIGHTS),
+            cpu: pair(PACK_CPU_GRAPH, PACK_CPU_WEIGHTS),
+        },
+        cosine: PACK_COSINE,
+    }
 }

@@ -1,15 +1,17 @@
 use std::path::{Path, PathBuf};
 
+use sift_core::hash::{ContentHash, Hashing};
 use sift_model::formula::Purpose;
 use sift_model::package::{Device, Package, Trust};
 use sift_model::tokens::Tokens;
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
+use sift_testkit::seeded::Seeded;
 
 use crate::parts::{
-    ALL, CPU_GRAPH, CPU_WEIGHTS, FORMULA, GPU_GRAPH, GPU_WEIGHTS, HEADER, REFERENCE, Rig, TOKENIZER, Tested, WIDTH,
-    formula, installed, named, opened_by, parts, placed, reference, refused_by, safetensors, with,
+    ALL, CPU_GRAPH, CPU_WEIGHTS, FORMULA, GPU_GRAPH, GPU_WEIGHTS, HEADER, Part, REFERENCE, Rig, TOKENIZER, Tested,
+    WIDTH, formula, installed, named, opened_by, parts, placed, reference, refused_by, safetensors, with,
 };
 
 fn opened(rig: &Rig, folder: &Path) -> Result<Package, Unfit> {
@@ -122,6 +124,39 @@ fn the_identity_changes_with_any_file_and_ignores_the_engines() -> Tested {
     Ok(())
 }
 
+const PIECE: usize = 32 << 20;
+
+fn assert_hashed_in_pieces(size: usize) -> Tested {
+    let block = Seeded::new(21).bytes(1 << 20);
+    let mut whole = block.repeat(size.div_ceil(block.len()));
+    whole.truncate(size);
+    for (number, chunk) in whole.chunks_mut(block.len()).enumerate() {
+        if let Some(first) = chunk.first_mut() {
+            *first = u8::try_from(number & 0xff)?;
+        }
+    }
+    let unweighted = Rig::new();
+    named(&unweighted, &with(parts(&formula())?, CPU_WEIGHTS, b""))?;
+    let rig = Rig::new();
+    let heavy = with(parts(&formula())?, CPU_WEIGHTS, &whole);
+    let mut expected = Hashing::default();
+    for part in &heavy {
+        expected.add(ContentHash::of(&part.bytes).bytes());
+    }
+    assert_eq!(named(&rig, &heavy)?, expected.done(), "size {size}");
+    let pieces = rig.memory.faults.reads().saturating_sub(unweighted.memory.faults.reads());
+    assert_eq!(pieces, u64::try_from(size.div_ceil(PIECE))?, "size {size}");
+    Ok(())
+}
+
+#[test]
+fn a_file_is_hashed_in_pieces_of_32_mib_like_the_whole_file() -> Tested {
+    for size in [1, 999, (1 << 20) + 3, PIECE, PIECE + 1, 2 * PIECE] {
+        assert_hashed_in_pieces(size)?;
+    }
+    Ok(())
+}
+
 #[test]
 fn the_identity_does_not_confuse_where_one_file_ends_and_the_next_begins() -> Tested {
     let first = with(with(parts(&formula())?, GPU_GRAPH, b"ab"), CPU_GRAPH, b"c");
@@ -206,6 +241,28 @@ fn a_damaged_reference_is_refused_by_its_file() -> Tested {
     assert!(matches!(damaged, Unfit::Part { .. }), "{damaged}");
     let large = refusal(&formula(), REFERENCE, &vec![0_u8; (16 << 20) + 1])?;
     assert!(matches!(&large, Unfit::Part { what, .. } if what.contains("16 MiB")), "{large}");
+    Ok(())
+}
+
+#[test]
+fn a_damaged_reference_is_refused_under_the_name_its_recipe_gives_it() -> Tested {
+    let mut held = parts(&formula().replace(REFERENCE, "checks.dat"))?;
+    for part in held.iter_mut().filter(|part| part.name == REFERENCE) {
+        *part = Part { name: "checks.dat", bytes: b"not a reference".to_vec() };
+    }
+    let Unfit::Part { file, .. } = refused_by(&held)? else { return Err("another refusal".into()) };
+    assert_eq!(file, "checks.dat");
+    Ok(())
+}
+
+#[test]
+fn a_tokenizer_larger_than_64_mib_is_refused_before_it_is_read() -> Tested {
+    let rig = Rig::new();
+    let folder = placed(&rig, &with(parts(&formula())?, TOKENIZER, &vec![b' '; (64 << 20) + 1]))?;
+    let before = rig.memory.faults.reads();
+    let large = opened(&rig, &folder).err();
+    assert_eq!(large, Some(Unfit::part(TOKENIZER, "is larger than 64 MiB")));
+    assert_eq!(rig.memory.faults.reads().saturating_sub(before), 1);
     Ok(())
 }
 

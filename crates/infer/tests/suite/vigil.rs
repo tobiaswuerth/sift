@@ -4,7 +4,7 @@ use std::sync::Arc;
 use sift_core::time::Clock;
 use sift_infer::tether::{CutOff, RUNNING, Vigil, Watch};
 use sift_testkit::clock::{Counting, Ticking};
-use sift_testkit::tiny::{Pooled, TinyModel};
+use sift_testkit::tiny::TinyModel;
 
 use crate::Tested;
 use crate::rig::model;
@@ -88,7 +88,7 @@ fn neither_a_run_just_within_its_time_nor_a_model_nobody_asks_is_ended() -> Test
 
 #[test]
 fn a_loaded_model_tells_its_watch_when_each_run_begins_and_ends() -> Tested {
-    let (_folder, _package, loaded) = model(TinyModel::Bert, Pooled::Mean)?;
+    let (_folder, _package, loaded) = model(TinyModel::ModernBert)?;
     let counting = Arc::new(Counting::default());
     let clock: Arc<dyn Clock> = Arc::<Counting>::clone(&counting);
     let watched = loaded.watched(Vigil::begin(&clock));
