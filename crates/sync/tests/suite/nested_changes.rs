@@ -1,9 +1,13 @@
+use sift_core::hash::ContentHash;
+use sift_core::text::Kind;
+use sift_core::wire::Writer;
+use sift_proto::page::{PageToRead, ReadingCause};
 use sift_proto::readout::Readout;
 use sift_store::manifest::{Manifest, Segment};
 use sift_testkit::converter::{Trouble, nest};
 use sift_testkit::kit::Kit;
 
-use crate::nested::{Tested, inner, outer, pack, refused, rig, skipped};
+use crate::nested::{Tested, field, inner, outer, pack, refused, rig, skipped};
 
 const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
 
@@ -26,6 +30,44 @@ fn a_second_sync_of_unchanged_files_converts_nothing_and_counts_every_document_u
     assert_eq!(fake.calls(), ["pack.aa"]);
     assert_eq!(kit.found("basalt")?, ["kit/pack.aa#a:1-1"]);
     assert_eq!(kit.found("quartz")?, ["kit/pack.aa#b:1-1"]);
+    Ok(())
+}
+
+#[test]
+fn an_inner_document_of_which_only_the_pages_to_read_changed_is_unchanged() -> Tested {
+    let (fake, kit) = rig()?;
+    pack(&fake, &kit, three());
+    kit.sync()?;
+    let scanned =
+        Readout { to_read: vec![PageToRead { number: 2, cause: ReadingCause::Unseen }], ..inner("a", "basalt first") };
+    nest(&fake, "pack.aa", vec![outer("granite outer"), scanned, inner("b", "quartz second")]);
+    kit.tree.put("pack.aa", "other bytes of the pack");
+    let report = kit.sync()?;
+    assert_eq!((report.added, report.changed, report.removed, report.unchanged, report.failures), (0, 1, 0, 2, 0));
+    Ok(())
+}
+
+#[test]
+fn the_content_of_an_inner_document_is_its_fields_and_its_body_and_not_its_name() -> Tested {
+    let (fake, kit) = rig()?;
+    let named = Readout { fields: vec![field("author", "Ada")], ..inner("a", "basalt first") };
+    pack(&fake, &kit, vec![outer("granite outer"), named]);
+    kit.sync()?;
+    let mut hashed = Writer::default();
+    hashed.number(1);
+    hashed.text("");
+    hashed.number(1);
+    hashed.text("author");
+    hashed.text("Ada");
+    hashed.byte(0);
+    hashed.number(1);
+    hashed.byte(Kind::Paragraph.tag());
+    hashed.text("basalt first");
+    hashed.byte(0);
+    hashed.byte(0);
+    let entry = kit.collection.snapshot().catalog().get(kit.collection.working(), "pack.aa#a")?;
+    let held = entry.and_then(|entry| entry.state.content().copied());
+    assert_eq!(held, Some(ContentHash::of(&hashed.finish())));
     Ok(())
 }
 

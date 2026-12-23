@@ -1,5 +1,6 @@
 use std::iter;
 
+const FARTHEST_LETTER: usize = 64;
 const WIDER_GAP: f32 = 1.3;
 const SMALLEST_STEP: f32 = 1.0;
 const SMALLEST_INDENT: f32 = 0.5;
@@ -12,6 +13,11 @@ const GOING_ON: &[char] = &[',', '-', '\u{ad}', '\u{2010}', '\u{2013}', '\u{2014
 pub(crate) struct LinePlace {
     pub(crate) left: f32,
     pub(crate) baseline: f32,
+}
+
+pub(crate) struct PrintedLetter {
+    pub(crate) sign: char,
+    pub(crate) place: LinePlace,
 }
 
 struct PageSetting<'a> {
@@ -100,4 +106,23 @@ impl PageSetting<'_> {
         let below = step(above, line) > SMALLEST_STEP && step(line, next) > SMALLEST_STEP;
         below && returned && (SMALLEST_INDENT..=LARGEST_INDENT).contains(&indent)
     }
+}
+
+pub(crate) fn places(text: &str, letters: &[PrintedLetter]) -> Vec<Option<LinePlace>> {
+    let mut rest = letters;
+    let mut place = |sign: char| {
+        let at = rest.iter().take(FARTHEST_LETTER).position(|letter| letter.sign == sign)?;
+        let (_, from) = rest.split_at_checked(at)?;
+        let (found, after) = from.split_first()?;
+        rest = after;
+        Some(found.place)
+    };
+    text.lines()
+        .map(|line| {
+            let mut found = line.chars().filter(|sign| !sign.is_whitespace()).map(&mut place);
+            let first = found.next().flatten();
+            found.for_each(drop);
+            first
+        })
+        .collect()
 }

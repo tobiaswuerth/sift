@@ -62,6 +62,7 @@ e45f4f357bb2cf68b9544ba2c5aea19d tests/suite/page.rs::hostile_pages_are_read_or_
 193d6a0b57e07e90aecd02ec8c86cf5d tests/suite/page.rs::page_of
 793535bfd55fff96fbdfafdc3003df49 tests/suite/page.rs::pages_to_read_that_do_not_rise_from_one_are_unsound_and_refused
 be49d792635773bfc3d3b14ee6fd5f2c tests/suite/page.rs::the_pages_to_read_of_every_cause_survive
+2868808adfd22505a19aa2ec2f1219d4 tests/suite/page.rs::the_reason_for_a_page_not_drawn_holds_at_most_1024_bytes
 d616e7905f8c957f71c834e4e752fe23 tests/suite/page.rs::told
 ffc21c773f54a961da9ad357bcbe1699 tests/suite/page.rs::valid
 fde2e0df49cab35782406df5dfb0d906 tests/suite/page.rs::within_bounds

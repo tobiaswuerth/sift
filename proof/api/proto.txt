@@ -75,6 +75,7 @@ crate::readout::Readout::of const fn of (blocks : Vec < Piece >) -> Self
 crate::readout::Readout::whole fn whole (blocks : Vec < Piece >) -> Vec < Self >
 crate::readout::read_readouts fn read_readouts (reader : & mut Reader < '_ >) -> Result < Vec < Readout > , Damaged >
 crate::readout::sound fn sound (readouts : & [Readout]) -> bool
+crate::readout::write_content fn write_content (writer : & mut Writer , readout : & Readout)
 crate::readout::write_readouts fn write_readouts (writer : & mut Writer , readouts : & [Readout])
 crate::stream mod
 crate::stream::MOST_MESSAGE const u64

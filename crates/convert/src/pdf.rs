@@ -4,9 +4,10 @@ use std::io;
 use std::path::PathBuf;
 
 use pdfium_render::prelude::{
-    PdfBitmapFormat, PdfBookmark, PdfDocument, PdfDocumentMetadataTagType, PdfPage, PdfPageObject, PdfPageObjectCommon,
-    PdfPageObjectsCommon, PdfPageText, PdfPageTextChar, PdfPageTextRenderMode, PdfRect, PdfRenderConfig, Pdfium,
-    PdfiumError, PdfiumInternalError,
+    PdfBitmapFormat, PdfBookmark, PdfClipPathSegments, PdfDocument, PdfDocumentMetadataTagType, PdfMatrix, PdfPage,
+    PdfPageAnnotation, PdfPageAnnotationCommon, PdfPageObject, PdfPageObjectCommon, PdfPageObjectsCommon,
+    PdfPagePathObject, PdfPageTextChar, PdfPageTextRenderMode, PdfPathFillMode, PdfPathSegment, PdfPathSegmentType,
+    PdfPathSegments, PdfRect, PdfRenderConfig, Pdfium, PdfiumError, PdfiumInternalError,
 };
 use sift_core::fields::FieldValue;
 use sift_core::place::Place;
@@ -19,9 +20,10 @@ use crate::blocks::{Blocks, noted};
 use crate::drawing::{GivePage, fitting, packed};
 use crate::fault::{ConvertFault, LOCKED};
 use crate::fields::{field, legible};
-use crate::legibility::{LetterCount, PageLetter};
+use crate::legibility::{Doubt, LetterCount, PageLetter, no_writing, sampled};
 use crate::outline::{Titled, sectioned};
-use crate::paragraphs::{LinePlace, parted};
+use crate::painting::{Contour, Dot, Fit, Patch};
+use crate::paragraphs::{LinePlace, PrintedLetter, parted, places};
 
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
 const TOO_MANY_PAGES: &str = "holds more than 20,000 pages: split it";
@@ -32,8 +34,9 @@ const NO_PAGE: i32 = -1;
 const UNREADABLE: &str = "is not a PDF that can be read";
 const NAMED_PAGES: usize = 10;
 const MOST_SET_TEXT: usize = 1 << 16;
-const FARTHEST_LETTER: usize = 64;
 const MOST_TIMES_PAINTED: f32 = 1024.0;
+const MOST_CLIPS: usize = 16;
+const MOST_CORNERS: u32 = 64;
 const OVERPAINTED: &str = "paints its area more than 1,024 times over";
 const UNDRAWN: &str = "cannot be drawn";
 
@@ -53,9 +56,10 @@ struct LostPage {
     cause: PdfiumError,
 }
 
-struct PrintedLetter {
-    sign: char,
-    place: LinePlace,
+struct Sight {
+    placed: PdfMatrix,
+    clip: Patch,
+    page: f32,
 }
 
 struct PdfFile<'a> {
@@ -212,55 +216,75 @@ fn shown(text: &str) -> String {
 
 fn read_page(page: &PdfPage<'_>) -> Result<ReadPage, PdfiumError> {
     let text = page.text()?;
-    let mut count = LetterCount::default();
-    let written = written(page, &text, &mut count)?;
-    let draws = || page.objects().iter().any(|object| object.as_text_object().is_none());
-    let cause = count.cause().filter(|cause| *cause != ReadingCause::Wordless || draws());
+    let bounds = page.boundaries().bounding()?.bounds;
+    let seen = shown(&text.inside_rect(bounds));
+    let chars = text.chars();
+    let letters: Vec<PdfPageTextChar<'_>> = chars.iter().collect();
+    let doubt = doubted(&letters, &seen);
+    let mut count = LetterCount::among(letters.len());
+    let set = doubt.any() || seen.len() <= MOST_SET_TEXT;
+    let printed = if set { printed(&letters, &bounds, &doubt, &mut count) } else { Vec::new() };
+    let wordless = || seen.trim().is_empty().then_some(ReadingCause::Wordless);
+    let cause = if doubt.any() { count.cause() } else { wordless() };
+    let cause = cause.filter(|cause| *cause != ReadingCause::Wordless || draws(page));
+    let written = if seen.is_empty() {
+        shown(&letters.iter().filter_map(PdfPageTextChar::unicode_char).collect::<String>())
+    } else if seen.len() > MOST_SET_TEXT {
+        seen
+    } else {
+        parted(&seen, &places(&seen, &printed))
+    };
     Ok(ReadPage { text: written, cause })
 }
 
-fn written(page: &PdfPage<'_>, text: &PdfPageText<'_>, count: &mut LetterCount) -> Result<String, PdfiumError> {
-    let bounds = page.boundaries().bounding()?.bounds;
-    let seen = shown(&text.inside_rect(bounds));
-    let letters = letters(text, &bounds, count);
-    if seen.is_empty() && !text.is_empty() {
-        return Ok(shown(&text.chars().iter().filter_map(|letter| letter.unicode_char()).collect::<String>()));
+fn doubted(letters: &[PdfPageTextChar<'_>], seen: &str) -> Doubt {
+    let cropped = letters.len() > seen.chars().count().saturating_mul(2);
+    Doubt {
+        garbled: cropped || sampled(letters).flatten().any(garbled),
+        unseen: cropped || sampled(letters).filter_map(<[_]>::first).any(unseen),
     }
-    Ok(if seen.len() > MOST_SET_TEXT { seen } else { parted(&seen, &places(&seen, &letters)) })
 }
 
-fn letters(text: &PdfPageText<'_>, bounds: &PdfRect, count: &mut LetterCount) -> Vec<PrintedLetter> {
+fn garbled(letter: &PdfPageTextChar<'_>) -> bool {
+    sign(letter).is_some_and(no_writing) || letter.has_unicode_map_error().is_ok_and(|named| !named)
+}
+
+fn unseen(letter: &PdfPageTextChar<'_>) -> bool {
+    letter.render_mode().is_ok_and(|mode| mode == PdfPageTextRenderMode::Invisible)
+}
+
+fn sign(letter: &PdfPageTextChar<'_>) -> Option<char> {
+    letter.unicode_char().map(|sign| if sign == LINE_END_HYPHEN { '-' } else { sign })
+}
+
+fn draws(page: &PdfPage<'_>) -> bool {
+    page.objects().iter().any(|object| object.as_text_object().is_none())
+        || page.annotations().iter().any(|annotation| !annotation.is_hidden() && !annotation.objects().is_empty())
+}
+
+fn printed(
+    letters: &[PdfPageTextChar<'_>],
+    bounds: &PdfRect,
+    doubt: &Doubt,
+    count: &mut LetterCount,
+) -> Vec<PrintedLetter> {
     let mut printed = |letter: &PdfPageTextChar<'_>| {
-        let sign = letter.unicode_char().map(|sign| if sign == LINE_END_HYPHEN { '-' } else { sign });
-        let nameless = letter.has_unicode_map_error().is_ok_and(|named| !named);
-        let unseen = letter.render_mode().is_ok_and(|mode| mode == PdfPageTextRenderMode::Invisible);
-        count.add(&PageLetter { sign: sign.filter(|_| !nameless), unseen });
-        let sign = sign.filter(|sign| !sign.is_whitespace())?;
+        let sign = sign(letter);
+        if sign.is_some_and(char::is_whitespace) {
+            return None;
+        }
         letter.origin().map_or(None, |(left, baseline)| {
-            let place = LinePlace { left: left.value, baseline: baseline.value };
-            bounds.contains(left, baseline).then_some(PrintedLetter { sign, place })
+            if !bounds.contains(left, baseline) {
+                return None;
+            }
+            if doubt.any() {
+                let unseen = doubt.unseen && !count.surely_unseen() && unseen(letter);
+                count.add(&PageLetter { garbled: doubt.garbled && garbled(letter), unseen });
+            }
+            sign.map(|sign| PrintedLetter { sign, place: LinePlace { left: left.value, baseline: baseline.value } })
         })
     };
-    text.chars().iter().filter_map(|letter| printed(&letter)).collect()
-}
-
-fn places(text: &str, letters: &[PrintedLetter]) -> Vec<Option<LinePlace>> {
-    let mut rest = letters;
-    let mut place = |sign: char| {
-        let at = rest.iter().take(FARTHEST_LETTER).position(|letter| letter.sign == sign)?;
-        let (_, from) = rest.split_at_checked(at)?;
-        let (found, after) = from.split_first()?;
-        rest = after;
-        Some(found.place)
-    };
-    text.lines()
-        .map(|line| {
-            let mut found = line.chars().filter(|sign| !sign.is_whitespace()).map(&mut place);
-            let first = found.next().flatten();
-            found.for_each(drop);
-            first
-        })
-        .collect()
+    letters.iter().filter_map(&mut printed).collect()
 }
 
 fn drawn(document: &PdfDocument<'_>, number: u32, longest: u16) -> Result<DrawnPage, ConvertFault> {
@@ -268,7 +292,7 @@ fn drawn(document: &PdfDocument<'_>, number: u32, longest: u16) -> Result<DrawnP
     let index = i32::try_from(number).map_or(NO_PAGE, |number| number.saturating_sub(1));
     let page = document.pages().get(index).map_err(undrawn)?;
     fitting(page.width().value, page.height().value, longest)?;
-    if times_painted(&page) > MOST_TIMES_PAINTED {
+    if times_painted(&page).map_err(undrawn)? > MOST_TIMES_PAINTED {
         return Err(ConvertFault::Refused(OVERPAINTED.to_owned()));
     }
     let drawn = page.render_with_config(&setting(&page, longest)).map_err(undrawn)?;
@@ -285,17 +309,86 @@ fn setting(page: &PdfPage<'_>, longest: u16) -> PdfRenderConfig {
     if page.width() > page.height() { setting.set_target_width(longest) } else { setting.set_target_height(longest) }
 }
 
-fn times_painted(page: &PdfPage<'_>) -> f32 {
-    let whole = page.width().value * page.height().value;
-    page.objects().iter().map(|object| painted(&object, 1.0, whole)).sum::<f32>() / whole
+fn times_painted(page: &PdfPage<'_>) -> Result<f32, PdfiumError> {
+    let clip = patch(&page.boundaries().bounding()?.bounds);
+    let sight = Sight { placed: PdfMatrix::IDENTITY, clip, page: clip.longer() };
+    let drawn: f32 = page.objects().iter().map(|object| painted(&object, &sight)).sum();
+    let noted: f32 = page.annotations().iter().map(|annotation| stamped(&annotation, &sight)).sum();
+    Ok((drawn + noted) / clip.size())
 }
 
-fn painted(object: &PdfPageObject<'_>, scale: f32, whole: f32) -> f32 {
+fn painted(object: &PdfPageObject<'_>, sight: &Sight) -> f32 {
+    let clip = clipped(object, sight);
     if let Some(drawing) = object.as_x_object_form_object() {
-        let scale = drawing.matrix().map_or(scale, |placed| scale * placed.determinant().abs());
-        return drawing.iter().map(|inner| painted(&inner, scale, whole)).sum();
+        let placed = drawing.matrix().map_or(sight.placed, |matrix| matrix.multiply(sight.placed));
+        let inner = Sight { placed, clip, ..*sight };
+        return drawing.iter().map(|held| painted(&held, &inner)).sum();
     }
-    object.bounds().map_or(0.0, |bounds| (bounds.width().value * bounds.height().value * scale).min(whole))
+    let bounds = object.bounds().map_or(clip, |bounds| patch(&bounds.to_rect().transform(sight.placed)));
+    let covered = clip.shared(&bounds).size();
+    object.as_path_object().map_or(covered, |path| outlined(path, covered, &Sight { clip, ..*sight }))
+}
+
+fn outlined(path: &PdfPagePathObject<'_>, covered: f32, sight: &Sight) -> f32 {
+    let placed = path.matrix().map_or(sight.placed, |matrix| matrix.multiply(sight.placed));
+    let filled = path.fill_mode().is_ok_and(|mode| mode != PdfPathFillMode::None);
+    let edge = Contour::edge(&sight.clip, sight.page);
+    let inside = if filled { covered.max(traced(path, placed, edge)) } else { 0.0 };
+    if !path.is_stroked().unwrap_or(true) {
+        return inside;
+    }
+    let stretched = placed.a().hypot(placed.b()).max(placed.c().hypot(placed.d()));
+    let width = path.stroke_width().map_or(0.0, |width| width.value * stretched);
+    inside + traced(path, placed, Contour::line(&sight.clip, width, sight.page))
+}
+
+fn traced(path: &PdfPagePathObject<'_>, placed: PdfMatrix, mut contour: Contour) -> f32 {
+    let segments = path.segments();
+    for segment in segments.iter() {
+        let to = dot(&segment, placed);
+        if segment.segment_type() == PdfPathSegmentType::MoveTo {
+            contour.begin(to);
+        } else {
+            contour.draw(to);
+        }
+        if segment.is_close() {
+            contour.close();
+        }
+    }
+    contour.painted()
+}
+
+fn clipped(object: &PdfPageObject<'_>, sight: &Sight) -> Patch {
+    let Some(clip) = object.get_clip_path() else { return sight.clip };
+    let innermost = clip.iter().skip(usize::from(clip.len()).saturating_sub(MOST_CLIPS));
+    let boxes = innermost.filter(|path| path.len() <= MOST_CORNERS).filter_map(|path| boxed(&path, sight.placed));
+    boxes.fold(sight.clip, |left, boxed| left.shared(&boxed))
+}
+
+fn boxed(path: &PdfClipPathSegments<'_>, placed: PdfMatrix) -> Option<Patch> {
+    path.iter().map(|corner| Patch::at(dot(&corner, placed))).reduce(|all, corner| all.around(&corner))
+}
+
+fn stamped(annotation: &PdfPageAnnotation<'_>, page: &Sight) -> f32 {
+    let objects = annotation.objects();
+    let bounds = |object: PdfPageObject<'_>| object.bounds().map_or(None, |bounds| Some(patch(&bounds.to_rect())));
+    let frame = objects.iter().filter_map(bounds).reduce(|all, one| all.around(&one));
+    let (Some(frame), Ok(place), false) = (frame, annotation.bounds(), annotation.is_hidden()) else { return 0.0 };
+    let place = patch(&place);
+    let Fit { across, up, right, higher } = frame.fitted(&place);
+    let placed = PdfMatrix::new(across, 0.0, 0.0, up, right, higher);
+    let sight = Sight { placed, clip: page.clip.shared(&place), page: page.page };
+    objects.iter().map(|object| painted(&object, &sight)).sum()
+}
+
+const fn patch(rect: &PdfRect) -> Patch {
+    Patch { left: rect.left().value, bottom: rect.bottom().value, right: rect.right().value, top: rect.top().value }
+}
+
+fn dot(segment: &PdfPathSegment<'_>, placed: PdfMatrix) -> Dot {
+    let (x, y) = segment.point();
+    let (x, y) = placed.apply_to_points(x, y);
+    Dot { x: x.value, y: y.value }
 }
 
 fn unread(error: &PdfiumError) -> ConvertFault {

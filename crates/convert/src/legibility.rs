@@ -3,28 +3,46 @@ use std::ops::RangeInclusive;
 use sift_proto::page::ReadingCause;
 
 const GARBLED_SHARE: u32 = 5;
+const SAMPLED_PARTS: usize = 16;
+const SAMPLED_RUN: usize = 8;
 const PRIVATE_USE: RangeInclusive<char> = '\u{e000}'..='\u{f8ff}';
 
-pub(crate) struct PageLetter {
-    pub(crate) sign: Option<char>,
+pub(crate) struct Doubt {
+    pub(crate) garbled: bool,
     pub(crate) unseen: bool,
 }
 
-#[derive(Default)]
+impl Doubt {
+    pub(crate) const fn any(&self) -> bool {
+        self.garbled || self.unseen
+    }
+}
+
+pub(crate) struct PageLetter {
+    pub(crate) garbled: bool,
+    pub(crate) unseen: bool,
+}
+
 pub(crate) struct LetterCount {
+    most: u32,
     all: u32,
     unseen: u32,
     garbled: u32,
 }
 
 impl LetterCount {
+    pub(crate) fn among(letters: usize) -> Self {
+        Self { most: u32::try_from(letters).unwrap_or(u32::MAX), all: 0, unseen: 0, garbled: 0 }
+    }
+
     pub(crate) fn add(&mut self, letter: &PageLetter) {
-        if letter.sign.is_some_and(char::is_whitespace) {
-            return;
-        }
         self.all = self.all.saturating_add(1);
         self.unseen = self.unseen.saturating_add(u32::from(letter.unseen));
-        self.garbled = self.garbled.saturating_add(u32::from(letter.sign.is_none_or(no_writing)));
+        self.garbled = self.garbled.saturating_add(u32::from(letter.garbled));
+    }
+
+    pub(crate) const fn surely_unseen(&self) -> bool {
+        self.unseen > self.most.saturating_sub(self.unseen)
     }
 
     pub(crate) fn cause(&self) -> Option<ReadingCause> {
@@ -38,6 +56,10 @@ impl LetterCount {
     }
 }
 
-fn no_writing(sign: char) -> bool {
-    sign.is_control() || sign == char::REPLACEMENT_CHARACTER || PRIVATE_USE.contains(&sign)
+pub(crate) fn sampled<T>(letters: &[T]) -> impl Iterator<Item = &[T]> {
+    letters.chunks(letters.len().div_ceil(SAMPLED_PARTS).max(1)).map(|part| part.get(..SAMPLED_RUN).unwrap_or(part))
+}
+
+pub(crate) fn no_writing(sign: char) -> bool {
+    !sign.is_whitespace() && (sign.is_control() || sign == char::REPLACEMENT_CHARACTER || PRIVATE_USE.contains(&sign))
 }
