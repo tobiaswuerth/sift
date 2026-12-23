@@ -14,8 +14,10 @@ use sift_store::manifest::Conversion;
 
 use crate::addresses::Owner;
 use crate::convert::{Format, drafted_as, format, native_text, retried};
+use crate::gaps::{Cause, Gap};
 use crate::run::{RECORD, Run, located, note_fields, of_record, owner, skip};
 use crate::seal::gather;
+use crate::standing::{Settled, settled};
 use crate::work::{Fetch, FetchKind, Ready, Work, held};
 
 pub(crate) const TAKEN: &str = "its address is also another document's: rename the file or give the record another id";
@@ -143,27 +145,31 @@ fn unfold(
     let fresh = kind.is_none_or(|kind| !kind.nests) || run.claim(&content, kind);
     let derived = kind.map(conversion);
     let draft = fresh.then(|| drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
-    let within: Vec<Ready> = readouts.filter_map(|readout| inside(run, &fetch, readout)).collect();
-    let mut ready = vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }];
-    ready.extend(within);
+    let mut ready: Vec<Ready> =
+        (0..).zip(readouts).filter_map(|(place, readout)| inside(run, &fetch, place, readout)).collect();
+    let Settled { file, refused } = settled(run, held(fetch.path, fetch.stamp, content));
+    ready.push(Ready { entry: file, draft });
+    ready.extend(refused.map(|entry| Ready { entry, draft: None }));
     gather(run, ready, emit);
 }
 
-fn inside(run: &Run, fetch: &Fetch, readout: Readout) -> Option<Ready> {
-    let address = format!("{}#{}", fetch.path, escaped(&readout.name));
+fn inside(run: &Run, fetch: &Fetch, place: u64, readout: Readout) -> Option<Ready> {
+    let name = readout.name.clone();
+    let address = address_inside(fetch, &name);
+    let gap = |reason: &str, cause| Gap { place, reason: reason.to_owned(), cause };
     let known = match lodging(run, owner(run, &fetch.path), &address) {
-        Lodging::Free(known) => known,
-        Lodging::Twice => return refuse_inside(run, address, INSIDE_TWICE),
-        Lodging::Taken => return refuse_inside(run, address, TAKEN),
+        Lodging::Free(known) => known.filter(|known| known.state.content().is_some()),
+        Lodging::Twice => return refuse_inside(run, fetch, &name, None, gap(INSIDE_TWICE, Cause::Content)),
+        Lodging::Taken => return refuse_inside(run, fetch, &name, None, gap(TAKEN, Cause::Address)),
     };
     let content = summed(&readout);
-    if !run.rederiving && known.is_some_and(|known| known.state.content() == Some(&content)) {
+    if !run.rederiving && known.as_ref().is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;
     }
     let laid = match laid(run, &address, readout) {
         Ok(laid) => laid,
-        Err(fault) => return refuse_inside(run, address, &fault.to_string()),
+        Err(fault) => return refuse_inside(run, fetch, &name, known, gap(&fault.to_string(), Cause::Content)),
     };
     let kind = fetch.target.kind();
     let derived = kind.map(conversion);
@@ -173,9 +179,16 @@ fn inside(run: &Run, fetch: &Fetch, readout: Readout) -> Option<Ready> {
     Some(Ready { entry: held(address, RECORD, content), draft })
 }
 
-fn refuse_inside(run: &Run, address: String, reason: &str) -> Option<Ready> {
-    run.fail(address, reason.to_owned());
-    None
+fn address_inside(fetch: &Fetch, name: &str) -> String {
+    format!("{}#{}", fetch.path, escaped(name))
+}
+
+fn refuse_inside(run: &Run, fetch: &Fetch, name: &str, known: Option<Entry>, gap: Gap) -> Option<Ready> {
+    let Gap { place, reason, cause } = gap;
+    let told = format!("holds `{name}`, which is left out: {reason}");
+    run.fail(address_inside(fetch, name), reason);
+    run.gaps.add(&fetch.path, Gap { place, reason: told, cause });
+    known.map(|known| Ready { entry: Entry { state: State::Gone, ..known }, draft: None })
 }
 
 fn summed(readout: &Readout) -> ContentHash {

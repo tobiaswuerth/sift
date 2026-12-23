@@ -64,6 +64,14 @@ could not be read; one that cannot be read does not fail the others. The sync gi
 `collection/path#name`, as it does for the records of a JSON Lines file, converts a changed file once and removes
 the documents that left it.
 
+Every sync tells what could not be read, not only the first one, until the file changes or goes. A failure that lies
+in the file (a format, a line or a document inside that cannot be read, a name held twice) is a row of the catalog, so
+telling it again reads nothing: the file's own row, or for what a file holds one row at the address `path#`, which
+names the first refusal and counts them. A refusal because another document has the address can heal while the file
+stays the same, so the next sync reads the file again. What sift finds is what a file held when it was last read: a
+file that was read and refused, alone or inside another, loses its earlier text; one that could not be opened or read
+to its end keeps it, and its failure says so.
+
 A reader refuses with the reason what it cannot read whole, rather than returning a part of it: a file protected
 by a password (PDF, OpenDocument), with the advice to save it without one; a web page, a saved page or a rich text
 in a character set sift does not read, with the set named; a PDF none of whose pages can be loaded; a sheet whose
