@@ -196,11 +196,6 @@ impl Columns {
         find_field(&self.fields, name).map(|field| field.distinct > 0)
     }
 
-    #[must_use]
-    pub fn kind_name(&self, name: &str) -> Option<&'static str> {
-        find_field(&self.fields, name).map(|field| field.kind.name())
-    }
-
     pub fn present(&self, io: Io<'_>, name: &str) -> Result<Option<RowSet>, Failure> {
         let Some(field) = find_field(&self.fields, name) else { return Ok(None) };
         let mut found = RowSet::empty(self.rows);

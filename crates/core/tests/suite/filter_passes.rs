@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use sift_core::filter::{Op, Operand, ValueKind, value_kind, value_order};
+use sift_core::filter::{Op, Operand, ValueKind, numeric, value_kind, value_order, value_sorting};
 use sift_testkit::seeded::Seeded;
 
 const OPS: [Op; 5] = [Op::Is, Op::Below, Op::AtMost, Op::Above, Op::AtLeast];
@@ -292,4 +292,69 @@ fn a_time_with_a_zone_a_time_alone_and_a_time_without_its_day_are_text_and_meet_
         assert_eq!(value_order(text, "2031-03-05"), None, "{text}");
         assert_eq!(value_order("2031-03-05", text), None, "{text}");
     }
+}
+
+#[test]
+fn a_time_after_a_month_or_a_year_is_met_by_that_moment_and_not_by_every_day_at_that_time() {
+    let found = ["2031-03-05t08:30", "2031-03t08:30", "2031-03-00t08:30:59", "2031-03t09"]
+        .map(|held| [passes(Op::Is, held, "2031-03t08:30"), passes(Op::Above, held, "2031-03t08:30")]);
+    assert_eq!(found, [[false, true], [true, false], [true, false], [false, true]]);
+}
+
+#[test]
+fn a_longer_date_sorts_after_the_shorter_one_it_begins_with() {
+    let sorted = ["2023-12-31t23:59", "2024-0", "2024-05", "2024-5-17", "2024-05-17t08", "2024-05-17t08:30", "2024-10"];
+    for pair in sorted.windows(2) {
+        let [one, next] = pair else { continue };
+        assert_eq!([value_sorting(one, next), value_sorting(next, one)], [Ordering::Less, Ordering::Greater]);
+    }
+    assert_eq!(value_sorting("2024-05", "2024-5-0t00:00"), Ordering::Equal);
+}
+
+#[test]
+fn values_sort_by_their_kind_and_then_as_the_filter_compares_them() {
+    let sorted = ["-10", "007", "9", "10", "1e2", "2e2", "2024-05", "9999-1", "7 notes", "alpha", "memo"];
+    let mut mixed = ["memo", "1e2", "10", "2024-05", "7 notes", "007", "alpha", "9999-1", "-10", "2e2", "9"];
+    mixed.sort_by(|one, next| value_sorting(one, next));
+    assert_eq!(mixed, sorted);
+}
+
+fn parts(random: &mut Seeded, most: u64, mark: &str) -> String {
+    let count = random.below(most).saturating_add(1);
+    (0..count).map(|_| random.below(3).to_string()).collect::<Vec<_>>().join(mark)
+}
+
+fn drawn(random: &mut Seeded) -> String {
+    match random.below(8) {
+        0 => random.word().to_owned(),
+        1 => number(random).to_string(),
+        2 => format!("{}e{}", random.below(3), random.below(3)),
+        3 | 4 => parts(random, 4, "-"),
+        _ => format!("{}t{}", parts(random, 4, "-"), parts(random, 3, ":")),
+    }
+}
+
+#[test]
+fn what_lies_between_two_sorted_values_compares_between_them_with_any_operand() {
+    let mut random = Seeded::new(512);
+    for _ in 0..20_000 {
+        let mut held = [drawn(&mut random), drawn(&mut random), drawn(&mut random)];
+        held.sort_by(|one, next| value_sorting(one, next));
+        let [low, middle, high] = &held;
+        let wanted = drawn(&mut random);
+        if [low, high, &wanted].iter().any(|value| value_kind(value) != value_kind(middle)) {
+            continue;
+        }
+        let orders = [low, middle, high].map(|value| value_order(value, &wanted));
+        assert!(orders.is_sorted(), "{held:?} against {wanted}: {orders:?}");
+        assert!(orders.iter().all(Option::is_some), "{held:?} against {wanted}");
+        assert_eq!(value_sorting(low, high), value_sorting(high, low).reverse());
+    }
+}
+
+#[test]
+fn a_number_is_what_the_filter_compares_as_one() {
+    let numbers = ["1e3", "1E3", "-2.5", "+4", "007"].map(numeric);
+    let words = ["nan", "", "-", "1e", "2024-05", "1_000"].map(numeric);
+    assert_eq!((numbers, words), ([true; 5], [false; 6]));
 }

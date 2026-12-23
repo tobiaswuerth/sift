@@ -100,7 +100,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/columns.rs Columns",
         kind: "fields",
-        hash: "d119ba515bbbd214c1969d6394cd1673",
+        hash: "aa94a96abb2c0df10c852074b71073ae",
         reason: "one entry per column field in the segment file, bounded by the segment's input",
     },
     Allowed {

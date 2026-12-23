@@ -205,27 +205,35 @@ impl Lexed {
                     _ => Err(Unfiltered("a parenthesis is not closed".to_owned())),
                 }
             }
-            Some(Token::Word(key)) if ["and", "or"].iter().any(|word| key.eq_ignore_ascii_case(word)) => {
-                Err(Unfiltered(format!("`{key}` cannot start a test: name a field")))
-            }
-            Some(Token::Word(key)) => self.test(key),
-            Some(token) => Err(Unfiltered(format!("{} cannot start a test: name a field", shown(&token)))),
+            Some(first) => self.test(first),
             None => Err(Unfiltered("it ends where a test was expected".to_owned())),
         }
     }
 
-    fn test(&mut self, key: String) -> Result<Filter, Unfiltered> {
+    fn test(&mut self, first: Token) -> Result<Filter, Unfiltered> {
+        let word = |wanted: &str| matches!(&first, Token::Word(word) if word.eq_ignore_ascii_case(wanted));
+        if word("marked") {
+            return self.count().map(|()| Filter::Marked);
+        }
+        match first {
+            Token::Word(key) if !word("and") && !word("or") => self.tested(key),
+            Token::Quoted(key) if !key.trim().is_empty() => self.tested(key),
+            other @ (Token::Word(_) | Token::Quoted(_) | Token::Op(_) | Token::Open | Token::Close) => {
+                Err(Unfiltered(format!("{} cannot start a test: name a field", shown(&other))))
+            }
+        }
+    }
+
+    fn count(&mut self) -> Result<(), Unfiltered> {
         self.tests = self.tests.saturating_add(1);
         if self.tests > MOST_TESTS {
             return Err(Unfiltered(format!("it holds more than {MOST_TESTS} tests")));
         }
-        if key.eq_ignore_ascii_case("marked") {
-            return Ok(Filter::Marked);
-        }
-        self.tested(key)
+        Ok(())
     }
 
     fn tested(&mut self, key: String) -> Result<Filter, Unfiltered> {
+        self.count()?;
         let Some(Token::Op(op)) = self.list.get(self.at).cloned() else { return Ok(Filter::Has(key)) };
         self.at = self.at.saturating_add(1);
         let wanted = match self.next() {
@@ -245,7 +253,7 @@ impl Lexed {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ValueKind {
     Decimal,
     Float,
@@ -269,6 +277,17 @@ pub fn value_kind(value: &str) -> ValueKind {
 #[must_use]
 pub fn value_order(held: &str, wanted: &str) -> Option<Ordering> {
     ordered(held, wanted)
+}
+
+#[must_use]
+pub fn value_sorting(one: &str, other: &str) -> Ordering {
+    let kinds = value_kind(one).cmp(&value_kind(other));
+    kinds.then_with(|| match (dated(one), dated(other)) {
+        (Some(own), Some(second)) => {
+            by_every_part(own.day, second.day, DAY_MARK).then_with(|| by_every_part(own.time, second.time, CLOCK_MARK))
+        }
+        _ => ordered(one, other).unwrap_or(Ordering::Equal),
+    })
 }
 
 #[must_use]
@@ -332,11 +351,14 @@ fn ordered(held: &str, wanted: &str) -> Option<Ordering> {
 }
 
 fn by_moment(own: DateParts<'_>, sought: DateParts<'_>) -> Ordering {
-    let day = by_parts(own.day, sought.day, DAY_MARK);
-    if sought.time.is_empty() { day } else { day.then_with(|| by_parts(own.time, sought.time, CLOCK_MARK)) }
+    if sought.time.is_empty() {
+        return by_parts(own.day, sought.day, DAY_MARK);
+    }
+    by_every_part(own.day, sought.day, DAY_MARK).then_with(|| by_parts(own.time, sought.time, CLOCK_MARK))
 }
 
-fn numeric(text: &str) -> bool {
+#[must_use]
+pub fn numeric(text: &str) -> bool {
     decimal(text).is_some() || matches!(float(text), Some(Ok(_)))
 }
 
@@ -351,6 +373,10 @@ fn by_parts(held: &str, wanted: &str, mark: char) -> Ordering {
         }
     }
     Ordering::Equal
+}
+
+fn by_every_part(one: &str, other: &str, mark: char) -> Ordering {
+    by_parts(one, other, mark).then_with(|| by_parts(other, one, mark).reverse())
 }
 
 fn float(text: &str) -> Option<Result<f64, std::num::ParseFloatError>> {

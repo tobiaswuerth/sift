@@ -12,7 +12,6 @@ crate::fields::date_like fn date_like (value : & str) -> bool
 crate::fields::dated fn dated (value : & str) -> Option < DateParts < '_ > >
 crate::fields::keep fn keep (fields : & mut Vec < FieldValue > , key : & str , value : & str)
 crate::fields::normalised fn normalised (value : & str) -> String
-crate::fields::number_like fn number_like (value : & str) -> bool
 crate::fields::prefix fn prefix (key : & str) -> String
 crate::fields::term fn term (key : & str , value : & str) -> String
 crate::fields::value fn value < 'a > (term : & 'a str , prefix : & str) -> Option < & 'a str >
@@ -25,9 +24,11 @@ crate::filter::Unfiltered struct
 crate::filter::Unfiltered.0 field String
 crate::filter::ValueKind enum {Decimal, Float, Date, Text}
 crate::filter::filter fn filter (text : & str) -> Result < Filter , Unfiltered >
+crate::filter::numeric fn numeric (text : & str) -> bool
 crate::filter::passes fn passes (op : Op , held : & str , wanted : & Operand) -> bool
 crate::filter::value_kind fn value_kind (value : & str) -> ValueKind
 crate::filter::value_order fn value_order (held : & str , wanted : & str) -> Option < Ordering >
+crate::filter::value_sorting fn value_sorting (one : & str , other : & str) -> Ordering
 crate::formats mod
 crate::formats::Format enum {Plain, Markdown, Records}
 crate::formats::format fn format (name : & str) -> Option < Format >

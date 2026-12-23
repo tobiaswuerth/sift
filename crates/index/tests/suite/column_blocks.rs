@@ -1,8 +1,9 @@
-use sift_core::filter::{Op, Operand};
+use sift_core::filter::{Op, Operand, passes};
 use sift_core::num::wide;
 use sift_core::wire::{Damaged, Reader, Writer};
 use sift_index::segment::Derived;
 use sift_store::failure::Failure;
+use sift_testkit::seeded::Seeded;
 
 use crate::columns::{ALL_TAGS, built_file, draft, field, holding};
 use crate::damaged_columns::{crafted, damaged_file};
@@ -20,6 +21,19 @@ const NUMBERS_READ: [(Op, &str); 8] = [
 ];
 const NUMBERS_SKIPPED: [(Op, &str); 6] =
     [(Op::Is, "5"), (Op::Is, "25"), (Op::Below, "10"), (Op::AtMost, "9"), (Op::Above, "20"), (Op::AtLeast, "21")];
+const DATE_BLOCKS: usize = 30;
+const HALF_A_BLOCK: usize = 64;
+const DATES_READ: [(Op, &str); 7] = [
+    (Op::Above, "2024-05-10"),
+    (Op::Is, "2024-05-20"),
+    (Op::Is, "2024-05-20t08"),
+    (Op::AtLeast, "2024-05-20t08:30"),
+    (Op::Below, "2024-05"),
+    (Op::Is, "2024"),
+    (Op::Above, "2024-05t09:00"),
+];
+const DATES_SKIPPED: [(Op, &str); 4] =
+    [(Op::Above, "2024-05-20"), (Op::Is, "2024-05-20t08:31"), (Op::Below, "2024-04"), (Op::Is, "2025-01")];
 const WORDS_READ: [(Op, &str); 2] = [(Op::Is, "n"), (Op::AtLeast, "p")];
 const WORDS_SKIPPED: [(Op, &str); 2] = [(Op::Is, "a"), (Op::Is, "z")];
 
@@ -150,6 +164,49 @@ fn a_block_of_mixed_kinds_is_read_for_every_written_value_and_by_its_range_for_a
     unreadable.assert_read(Op::Is, &written("zebra"));
     unreadable.assert_read(Op::Is, &quoted("seven"));
     unreadable.assert_skipped(Op::Is, &quoted("zebra"));
+    Ok(())
+}
+
+#[test]
+fn a_block_of_dates_of_unlike_length_is_skipped_only_when_no_date_of_it_can_match() -> Tested {
+    let dates = ["2024-05", "2024-05-20", "2024-05-20t08:30", "2024-04"].map(str::to_owned).to_vec();
+    let unreadable = Unreadable::of(&dates)?;
+    for (op, wanted) in DATES_READ {
+        unreadable.assert_read(op, &written(wanted));
+    }
+    for (op, wanted) in DATES_SKIPPED {
+        unreadable.assert_skipped(op, &written(wanted));
+    }
+    Ok(())
+}
+
+fn numbers_under(random: &mut Seeded, most: u64, mark: &str) -> String {
+    let count = random.below(most).saturating_add(1);
+    (0..count).map(|_| random.below(3).to_string()).collect::<Vec<_>>().join(mark)
+}
+
+fn dated(random: &mut Seeded) -> String {
+    let day = format!("2024-{}", numbers_under(random, 3, "-"));
+    if random.below(2) == 0 { day } else { format!("{day}t{}", numbers_under(random, 3, ":")) }
+}
+
+#[test]
+fn a_filter_on_dates_finds_in_blocks_what_it_finds_value_by_value() -> Tested {
+    let mut random = Seeded::new(336);
+    let pairs: Vec<[String; 2]> = (0..DATE_BLOCKS).map(|_| [dated(&mut random), dated(&mut random)]).collect();
+    let values: Vec<String> =
+        pairs.iter().flat_map(|[one, next]| (0..HALF_A_BLOCK).flat_map(|_| [one.clone(), next.clone()])).collect();
+    let rig = Rig::new();
+    let (rows, _, _) = built_file(&rig, valued(&values))?;
+    for _ in 0..DATE_BLOCKS {
+        let wanted = written(&dated(&mut random));
+        for op in [Op::Is, Op::Below, Op::AtMost, Op::Above, Op::AtLeast] {
+            let found = rows.columns().matching(rig.io(), "a", op, &wanted)?;
+            let held: Vec<u32> =
+                (0_u32..).zip(&values).filter(|(_, value)| passes(op, value, &wanted)).map(|(row, _)| row).collect();
+            assert_eq!(found, Some(holding(rows.count(), &held)), "{op:?} {wanted:?}");
+        }
+    }
     Ok(())
 }
 

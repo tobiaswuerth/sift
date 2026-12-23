@@ -7,6 +7,7 @@ use sift_core::markup::{markdown, plain};
 use sift_core::passages::Policy;
 use sift_core::rows::RowSet;
 use sift_core::words::folded;
+use sift_index::columns::Columns;
 use sift_index::frequent::Tallied;
 use sift_index::lex::RULES;
 use sift_index::merge::{Target, merged};
@@ -111,6 +112,10 @@ fn term_has(io: Io<'_>, words: &Words, name: &str, rows: u32) -> Result<RowSet, 
         }
     }
     Ok(found)
+}
+
+fn kind_of(columns: &Columns, name: &str) -> Option<&'static str> {
+    columns.summary(name).map(|summary| summary.kind.name())
 }
 
 fn palette() -> Vec<(&'static str, Vec<&'static str>)> {
@@ -242,9 +247,9 @@ fn fields_missing_in_some_rows_and_mixed_kinds_keep_their_comparisons() -> Teste
         }
         assert_eq!(columns.matching(io, "v", op, &operand)?, Some(expected), "{op:?} {wanted}");
     }
-    assert_eq!(columns.kind_name("flag"), Some("text"));
-    assert_eq!(columns.kind_name("v"), Some("text"));
-    assert_eq!(columns.kind_name("absent"), None);
+    assert_eq!(kind_of(columns, "flag"), Some("text"));
+    assert_eq!(kind_of(columns, "v"), Some("text"));
+    assert_eq!(kind_of(columns, "absent"), None);
     Ok(())
 }
 
@@ -264,8 +269,8 @@ fn unique_values_live_in_the_column_and_shared_values_stay_terms() -> Tested {
     assert_eq!(words.held(io, &unique)?, 0);
     assert_eq!(words.held(io, &sift_core::fields::term("young", "1"))?, 0);
     let columns = rows.columns();
-    assert_eq!(columns.kind_name("kind"), Some("text"));
-    assert_eq!(columns.kind_name("young"), Some("number"));
+    assert_eq!(kind_of(columns, "kind"), Some("text"));
+    assert_eq!(kind_of(columns, "young"), Some("number"));
     assert_eq!(columns.holds("kind"), Some(true));
     assert_eq!(columns.holds("young"), Some(true));
     assert_eq!(columns.holds("absent"), None);
@@ -336,7 +341,7 @@ fn float_and_empty_blocks_are_read_and_skipped() -> Tested {
     let (float_rows, _) = built_rows(&rig, floats)?;
     let io = rig.io();
     let columns = float_rows.columns();
-    assert_eq!(columns.kind_name("f"), Some("number"));
+    assert_eq!(kind_of(columns, "f"), Some("number"));
     let found = |op: Op, wanted: &str| -> Result<Option<u32>, Failure> {
         let set = columns.matching(io, "f", op, &Operand::Written(wanted.to_owned()))?;
         Ok(set.map(|set| set.count()))

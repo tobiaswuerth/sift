@@ -134,9 +134,9 @@ fn exercised(rig: &Rig, kind: Kind, path: &Path) -> Result<(), Failure> {
             let columns = table.columns();
             for name in columns.names() {
                 assert_eq!(columns.holds(&name), Some(true), "{name}");
-                assert_eq!(columns.kind_name(&name), Some("text"), "{name}");
                 columns.present(io, &name)?;
                 let summary = columns.summary(&name).ok_or_else(|| Failure::Missing(path.to_owned()))?;
+                assert_eq!(summary.kind.name(), "text", "{name}");
                 assert!(summary.listed.len() <= far(summary.distinct), "{name}");
             }
             Ok(())

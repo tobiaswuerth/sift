@@ -4,7 +4,6 @@ pub const MARK: char = '\u{1}';
 const SPLIT: char = '=';
 pub(crate) const MOST_FIELDS: usize = 64;
 const MOST_VALUE: usize = 200;
-const FIELD_NUMBER_MARKS: &str = "+-.e";
 pub const DAY_MARK: char = '-';
 pub const CLOCK_MARK: char = ':';
 const TIME_MARK: char = 't';
@@ -52,12 +51,6 @@ fn unquoted(value: &str) -> String {
 #[must_use]
 pub fn value<'a>(term: &'a str, prefix: &str) -> Option<&'a str> {
     term.strip_prefix(prefix)
-}
-
-#[must_use]
-pub fn number_like(value: &str) -> bool {
-    let written = value.chars().all(|letter| letter.is_ascii_digit() || FIELD_NUMBER_MARKS.contains(letter));
-    written && value.parse::<f64>().is_ok()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
