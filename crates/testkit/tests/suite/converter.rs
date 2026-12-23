@@ -40,6 +40,7 @@ fn inside(name: &str, text: &str) -> Readout {
         fields: Vec::new(),
         body: Body::Blocks(vec![Piece { kind: Kind::Paragraph, text: text.to_owned(), place: None, marked: false }]),
         to_read: Vec::new(),
+        source: None,
     }
 }
 
@@ -51,7 +52,13 @@ fn nest_makes_the_kind_nesting_and_the_fake_answer_the_scripted_readouts() -> Te
     let answer = vec![
         inside("", "outer"),
         inside("one.md", "inner"),
-        Readout { name: "two.bin".to_owned(), fields: Vec::new(), body: Body::Raw(vec![1, 2]), to_read: Vec::new() },
+        Readout {
+            name: "two.bin".to_owned(),
+            fields: Vec::new(),
+            body: Body::Raw(vec![1, 2]),
+            to_read: Vec::new(),
+            source: None,
+        },
     ];
     nest(&fake, "PACK.AA", answer.clone());
     assert_eq!(fake.kind("pack.aa"), Some(ConverterKind { name: "alpha".to_owned(), version: 4, nests: true }));

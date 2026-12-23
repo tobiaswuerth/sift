@@ -144,10 +144,17 @@ fn unfold(run: &Run, fetch: &Fetch, content: ContentHash, answer: LastAnswer, em
     let mut ready: Vec<Ready> =
         (0..).zip(readouts).filter_map(|(place, readout)| inside(run, fetch, place, readout)).collect();
     let spent = trial(&fetch.target, &left_out).filter(|_| !left_out.is_empty());
-    let Settled { file, refused } = settled(run, held(fetch.path.clone(), fetch.stamp, content), spent);
+    let Settled { file, refused } = settled(run, read_entry(fetch, content), spent);
     ready.push(Ready { entry: file, draft });
     ready.extend(refused.into_iter().chain(vanished(run, &fetch.path)).map(|entry| Ready { entry, draft: None }));
     gather(run, ready, emit);
+}
+
+fn read_entry(fetch: &Fetch, content: ContentHash) -> Entry {
+    let entry = held(fetch.path.clone(), fetch.stamp, content);
+    let Some(kind) = fetch.target.kind().filter(|kind| kind.nests) else { return entry };
+    let Stamp { size, changed } = fetch.stamp;
+    Entry { state: State::Unfolded { size, changed, content, converter: conversion(kind) }, ..entry }
 }
 
 fn inside(run: &Run, fetch: &Fetch, place: u64, readout: Readout) -> Option<Ready> {

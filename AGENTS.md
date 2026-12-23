@@ -87,12 +87,14 @@ Each fault names its fix. In short:
   crate; tests that use a higher layer than the test kit; a crate manifest with any key beyond its name, inherited
   package fields, shared dependencies, features, targets under `src/` and the workspace's lints; a build script, or
   a configuration file beside the gate's own (`clippy.toml`, `rustfmt.toml`, `.cargo/`, `.gitleaksignore` and the
-  like); a secret silenced by its marker.
+  like); a compiler flag in `.cargo/config.toml` beside its one, by which the mail library checks every text it
+  reads; a secret silenced by its marker.
 - **Robustness:** any attribute but `derive`, `must_use`, `inline`, `repr`, `non_exhaustive`, `default`,
-  `global_allocator` and the helpers of clap and serde: a `cfg` names `windows` or `unix`, `#[test]` stands only
-  under `tests/`, `#[expect]` and `unsafe` only in `crates/start/src/launch.rs`; a macro defined in the code,
-  `include!` or a glob import; an assertion in product code; unchecked integer arithmetic; and in product code a
-  wait without a deadline or an error turned into nothing, unless `xtask/src/allowed.rs` lists the place and why.
+  `global_allocator` and the helpers of clap and serde: a `cfg` names `windows` or `unix` (a test may also ask
+  for that compiler flag), `#[test]` stands only under `tests/`, `#[expect]` and `unsafe` only in
+  `crates/start/src/launch.rs`; a macro defined in the code, `include!` or a glob import; an assertion in product
+  code; unchecked integer arithmetic; and in product code a wait without a deadline or an error turned into
+  nothing, unless `xtask/src/allowed.rs` lists the place and why.
   A listed place that no longer needs its leave is a fault, and so is one whose code changed since its hash was
   recorded: an entry of `xtask/src/allowed.rs`, `xtask/src/unbounded.rs` or `xtask/src/sized.rs` (a field that
   grows with the input by design, apart from one bounded elsewhere in the code) carries the hash of the function it

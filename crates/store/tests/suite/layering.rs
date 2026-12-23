@@ -12,7 +12,7 @@ use sift_store::container::{BLOCK, Packed, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
 use sift_store::layer::{HELD_AT_ONCE, LAYER_SPOOLS, LayerWriter};
-use sift_store::manifest::{Layered, catalog_name};
+use sift_store::manifest::{Conversion, Layered, catalog_name};
 use sift_store::publish::{drafted, place, promote};
 use sift_store::spool::Spool;
 use sift_testkit::catalogs::{encoded, sifted, trial};
@@ -122,6 +122,10 @@ fn random_state(seeded: &mut Seeded) -> State {
             State::Failed { size: seeded.below(99), changed: 5, reason, trial: trial(seeded) }
         }
         3 => State::Held { size: seeded.draw(), changed: 2, content: None },
+        4 => {
+            let converter = Conversion { name: seeded.word().to_owned(), version: seeded.draw() };
+            State::Unfolded { size: 2, changed: seeded.draw(), content: content(seeded.below(CONTENTS)), converter }
+        }
         _ => State::Held { size: 1, changed: seeded.draw(), content: Some(content(seeded.below(CONTENTS))) },
     }
 }
@@ -153,6 +157,14 @@ fn row(writer: &mut Writer, entry: &Entry) {
             writer.number(*size);
             writer.number(*changed);
             writer.raw(content.as_ref().map_or(&[][..], |content| content.bytes().as_slice()));
+        }
+        State::Unfolded { size, changed, content, converter } => {
+            writer.byte(4);
+            writer.number(*size);
+            writer.number(*changed);
+            writer.raw(content.bytes());
+            writer.text(&converter.name);
+            writer.number(converter.version);
         }
         State::Failed { size, changed, reason, trial } => {
             writer.byte(3);

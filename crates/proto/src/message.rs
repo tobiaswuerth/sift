@@ -7,11 +7,11 @@ use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::floats::{read_floats, write_floats};
 use crate::page::{DrawnPage, PagesWanted, read_page, read_request, write_page, write_request};
-use crate::readout::{Readout, read_readouts, short, write_readouts};
+use crate::readout::{Readout, hash, read_readouts, short, write_readouts};
 pub use crate::sent::{MOST_SKIPPED, Sent, SkippedFile};
 use crate::sent::{read_skips, read_source, write_skips, write_source};
 
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 const KIND_HELLO: u8 = 1;
 const KIND_READY: u8 = 2;
@@ -31,7 +31,6 @@ const KIND_READING: u8 = 15;
 
 const FLAG_CLEAR: u8 = 0;
 const FLAG_SET: u8 = 1;
-const HASH_BYTES: usize = 32;
 const MOST_ROWS: u64 = 1 << 20;
 pub const MOST_TIMING_SHAPES: usize = 64;
 
@@ -361,10 +360,6 @@ fn flag(reader: &mut Reader<'_>) -> Result<bool, Damaged> {
         FLAG_SET => Ok(true),
         _ => Err(Damaged),
     }
-}
-
-fn hash(reader: &mut Reader<'_>) -> Result<ContentHash, Damaged> {
-    reader.raw(HASH_BYTES)?.first_chunk::<HASH_BYTES>().map(|bytes| ContentHash::from_bytes(*bytes)).ok_or(Damaged)
 }
 
 fn call(reader: &mut Reader<'_>) -> Result<Ticket, Damaged> {

@@ -10,7 +10,8 @@ use crate::msg_build::{TOP_HEADER, standard_msg, texts};
 use crate::office::Tested;
 use crate::pdf_kit::{drawn_of, unanswered, undrawn, wanted};
 use crate::picture_kit::{
-    BLACK, BLUE, Bitmap, GREEN, RED, WHITE, alike, answers, corners, picture, pixel, seen, unhexed, without_text,
+    BLACK, BLUE, Bitmap, GREEN, RED, WHITE, alike, answers, corners, inner_picture, picture, pixel, seen, unhexed,
+    without_text,
 };
 use crate::picture_samples::{
     FAX_TIFF, GIF, GRAY_JPEG, JPEG, JPEG_TIFF, LOSSLESS_WEBP, PNG, PRINT_JPEG, PROGRESSIVE_JPEG, TIFF, TURNED_JPEG,
@@ -110,11 +111,12 @@ fn a_picture_has_one_page_and_no_other() -> Tested<()> {
 
 #[test]
 fn a_picture_inside_an_archive_is_a_document_of_its_own_and_is_drawn_from_there() -> Tested<()> {
-    let held = archive(&[("photos/pier.png", &unhexed(PNG)?), ("quay.jpg", &unhexed(JPEG)?)])?;
+    let (pier, quay) = (unhexed(PNG)?, unhexed(JPEG)?);
+    let held = archive(&[("photos/pier.png", &pier), ("quay.jpg", &quay)])?;
     let expected = vec![
         listing("", &["photos/pier.png", "quay.jpg"]),
-        without_text("photos/pier.png", 1),
-        without_text("quay.jpg", 1),
+        inner_picture("photos/pier.png", &pier),
+        inner_picture("quay.jpg", &quay),
     ];
     assert_eq!(seen("photos.zip", held.clone())?, expected);
     let drawn = drawn_of("photos.zip", Sent::Bytes(held), wanted("photos/pier.png", &[1], 100))?;
@@ -130,7 +132,7 @@ fn a_picture_attached_to_a_message_is_a_document_of_its_own() -> Tested<()> {
     let note = standard_msg("", TOP_HEADER).attachment("", 0, &texts("pier.png", &picture)).build()?;
     for (name, message) in [("letter.eml", letter), ("note.msg", note)] {
         let read = seen(name, message.clone())?;
-        assert_eq!(read.get(1..), Some(&[without_text("pier.png", 1)][..]), "{name}");
+        assert_eq!(read.get(1..), Some(&[inner_picture("pier.png", &picture)][..]), "{name}");
         let drawn = drawn_of(name, Sent::Bytes(message), wanted("pier.png", &[1], 100))?;
         let [Message::Drawn { id: 7, page }] = drawn.as_slice() else { return Err(format!("{drawn:?}").into()) };
         assert_eq!((page.width, page.height), (24, 16), "{name}");

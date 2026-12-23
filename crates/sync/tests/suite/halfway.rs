@@ -27,10 +27,12 @@ const LAST: &str = "zz.aa";
 const NOTE: &str = "pack.aa#note.md";
 const LIMIT: Duration = Duration::from_secs(4);
 
-struct Breaking {
-    fake: Arc<ConverterFake>,
-    files: Arc<Memory>,
-    collection: Arc<Collection>,
+pub(crate) struct Breaking {
+    pub(crate) fake: Arc<ConverterFake>,
+    pub(crate) files: Arc<Memory>,
+    pub(crate) collection: Arc<Collection>,
+    pub(crate) after: &'static str,
+    pub(crate) at: &'static str,
 }
 
 fn holds(collection: &Collection, path: &str) -> bool {
@@ -47,10 +49,10 @@ impl Converter for Breaking {
     }
 
     fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
-        if name == LAST {
+        if name == self.at {
             let clock = SystemClock::default();
             let deadline = Deadline::within(&clock, LIMIT);
-            until(|| holds(&self.collection, MARKER) || deadline.passed(&clock));
+            until(|| holds(&self.collection, self.after) || deadline.passed(&clock));
             self.files.faults.crash_at(self.files.faults.changes());
         }
         self.fake.convert(name, bytes, skipped)
@@ -80,7 +82,7 @@ fn broken_off(fake: &Arc<ConverterFake>, kit: &Kit) -> Result<Kit, Box<dyn std::
     kit.tree.put(MARKER, "the bytes of the marker");
     kit.tree.put(LAST, "the bytes of the last");
     let (files, collection) = (Arc::clone(&kit.files), Arc::clone(&kit.collection));
-    let breaking = Breaking { fake: Arc::clone(fake), files, collection };
+    let breaking = Breaking { fake: Arc::clone(fake), files, collection, after: MARKER, at: LAST };
     let pool = Pool::start(1, Arc::clone(&kit.clock))?;
     let planned = Plan { converter: Some(Arc::new(breaking)), ..plan(1_000, Duration::from_millis(1)) };
     let ended = sync(&pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned);

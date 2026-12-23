@@ -207,7 +207,7 @@ pub(crate) fn paragraph_blocks(pages: &[&str]) -> Vec<Piece> {
 }
 
 pub(crate) fn readout(name: &str, fields: Vec<FieldValue>, blocks: Vec<Piece>) -> Readout {
-    Readout { name: name.to_owned(), fields, body: Body::Blocks(blocks), to_read: Vec::new() }
+    Readout { name: name.to_owned(), fields, body: Body::Blocks(blocks), to_read: Vec::new(), source: None }
 }
 
 pub(crate) fn asked(id: u64, name: &str, sent: Sent) -> Message {

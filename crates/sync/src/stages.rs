@@ -21,7 +21,7 @@ use crate::run::{RECORD, Run, done_work, note_fields, owner, resend, send, skip}
 use crate::seal::{gather, index};
 use crate::source::Listed;
 use crate::standing::{Sort, Unchanged, fail_unread, spared, unchanged};
-use crate::trials::stands;
+use crate::trials::{conversion, stands};
 use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
 
 const MOST_FILE: u64 = 64 << 20;
@@ -174,13 +174,14 @@ fn pass_over(run: &Run, sort: Sort, entry: Entry) {
 }
 
 fn fresh(run: &Run, target: &FetchKind, entry: &Entry) -> bool {
-    if let State::Failed { trial, .. } = &entry.state {
-        return stands(trial.as_ref(), target);
-    }
-    let (Some(content), Some(kind)) = (entry.state.content(), target.kind()) else {
-        return entry.state.content().is_none() || target.kind().is_none();
+    let same = match (&entry.state, target.kind()) {
+        (State::Failed { trial, .. }, _) => return stands(trial.as_ref(), target),
+        (_, None) => return true,
+        (State::Unfolded { converter, .. }, Some(kind)) => *converter == conversion(kind),
+        (State::Held { .. } | State::Gone, Some(kind)) => !kind.nests,
     };
-    crate::run::holds(run, content, Some(kind)) && spared(run, target, &entry.path)
+    let held = |content| crate::run::holds(run, content, target.kind());
+    same && entry.state.content().is_none_or(held) && spared(run, target, &entry.path)
 }
 
 fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {

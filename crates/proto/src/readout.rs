@@ -1,4 +1,5 @@
 use sift_core::fields::FieldValue;
+use sift_core::hash::ContentHash;
 use sift_core::num::{at, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
 
@@ -14,9 +15,12 @@ const HEAD_ROOM: u64 = 32;
 const READOUT_ROOM: u64 = 64;
 const FIELD_ROOM: u64 = 24;
 const PAGE_ROOM: u64 = 16;
+const HASH_BYTES: usize = 32;
 const BODY_BLOCKS: u8 = 0;
 const BODY_RAW: u8 = 1;
 const BODY_REFUSED: u8 = 2;
+const NO_SOURCE: u8 = 0;
+const OWN_SOURCE: u8 = 1;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Body {
@@ -31,12 +35,13 @@ pub struct Readout {
     pub fields: Vec<FieldValue>,
     pub body: Body,
     pub to_read: Vec<PageToRead>,
+    pub source: Option<ContentHash>,
 }
 
 impl Readout {
     #[must_use]
     pub const fn of(blocks: Vec<Piece>) -> Self {
-        Self { name: String::new(), fields: Vec::new(), body: Body::Blocks(blocks), to_read: Vec::new() }
+        Self { name: String::new(), fields: Vec::new(), body: Body::Blocks(blocks), to_read: Vec::new(), source: None }
     }
 
     #[must_use]
@@ -128,6 +133,9 @@ pub fn write_content(writer: &mut Writer, readout: &Readout) {
             writer.text(reason);
         }
     }
+    let Some(source) = &readout.source else { return writer.byte(NO_SOURCE) };
+    writer.byte(OWN_SOURCE);
+    writer.raw(source.bytes());
 }
 
 pub fn read_readouts(reader: &mut Reader<'_>) -> Result<Vec<Readout>, Damaged> {
@@ -149,7 +157,16 @@ fn read_readout(reader: &mut Reader<'_>) -> Result<Readout, Damaged> {
         BODY_REFUSED => Body::Refused(short(reader)?),
         _ => return Err(Damaged),
     };
-    Ok(Readout { name, fields, body, to_read: read_to_read(reader)? })
+    let source = read_own(reader)?;
+    Ok(Readout { name, fields, body, to_read: read_to_read(reader)?, source })
+}
+
+fn read_own(reader: &mut Reader<'_>) -> Result<Option<ContentHash>, Damaged> {
+    match reader.byte()? {
+        NO_SOURCE => Ok(None),
+        OWN_SOURCE => hash(reader).map(Some),
+        _ => Err(Damaged),
+    }
 }
 
 fn read_field(reader: &mut Reader<'_>) -> Result<FieldValue, Damaged> {
@@ -162,6 +179,10 @@ fn raw(reader: &mut Reader<'_>) -> Result<Vec<u8>, Damaged> {
         return Err(Damaged);
     }
     Ok(bytes.to_vec())
+}
+
+pub(crate) fn hash(reader: &mut Reader<'_>) -> Result<ContentHash, Damaged> {
+    reader.raw(HASH_BYTES)?.first_chunk::<HASH_BYTES>().map(|bytes| ContentHash::from_bytes(*bytes)).ok_or(Damaged)
 }
 
 pub(crate) fn short(reader: &mut Reader<'_>) -> Result<String, Damaged> {

@@ -1,8 +1,8 @@
-beff6afb6f60794ed9dbbb1f732f7ef9 .cargo/config.toml
+6777151caf5ccf366b1715d92a2c746f .cargo/config.toml
 30cb80d7738105aaf4aef57a39d559c3 .config/nextest.toml
 564d425cd84fa45a429ddc8a0766409c .gitleaks.toml
-8448235e74f0ef81cbc88c4a0f4ceb8d AGENTS.md
-c2b5f1584d073f952fd8c3b49edb3a15 Cargo.toml
+b6a41e54fd5a9f32d9445fbaf028abd8 AGENTS.md
+fbe67e951cfe0ad998723b05186de56b Cargo.toml
 78d62f50cea103fd8e661f9149a5e270 clippy.toml
 bebad96bda483c971fe4185229cdc10b deny.toml
 951047896907ab2c27b48da4417205b9 hooks/commit-msg
@@ -20,11 +20,11 @@ ac8881220c6ecc5a1de01261ef8f04e2 xtask/src/api.rs
 8cc8263ee476b5a3320faba30179090e xtask/src/audits.rs
 c17dfd082c5570a5a12e6b09fd4ffa87 xtask/src/bans.rs
 b14a59f2894af5eaa20dacaf182cf746 xtask/src/bounds.rs
-edffdca48842c211ab7375d09960d160 xtask/src/children.rs
+30e49b8934a228955abcf8c0730a4843 xtask/src/children.rs
 a55dbf4aa90456fa0086c5b39141d381 xtask/src/commands.rs
 bac7c1ad3738b73fdda90d4b30b793fa xtask/src/comments.rs
 8c100110f8a464c2134727ddcbd2a2e5 xtask/src/complexity.rs
-629a172e9e99afff9518c486491ca567 xtask/src/configs.rs
+fa2057150eb2b05892852d9550ce3fde xtask/src/configs.rs
 47613ba6eb34f103cacfd4a4cbb70eed xtask/src/coverage.rs
 aab20a75f6bf8db76e25a7f835f7c633 xtask/src/docnames.rs
 c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
@@ -35,7 +35,7 @@ c483fcb92fcfdb21d5073361b9455705 xtask/src/duplicates.rs
 a0e63dce124f5e439b45ef059e6ef93b xtask/src/folders.rs
 8f88f190649a234d29b9888e21d5aa59 xtask/src/globals.rs
 94e8e63b218a75d370292d473d30f995 xtask/src/guard.rs
-103a7286f76f5f251a90493d020e8ab5 xtask/src/hatches.rs
+23af9081ea5ad0b1774b368c2dfdfa33 xtask/src/hatches.rs
 0c7303744c32d908a987f8944fac034a xtask/src/hazards.rs
 8c059997b340a426cf87c94d187fc10d xtask/src/lapses.rs
 4b53e7059d84fe0cbb30b1e491027805 xtask/src/layers.rs
@@ -43,7 +43,7 @@ a0e63dce124f5e439b45ef059e6ef93b xtask/src/folders.rs
 84f35e96bdeea451b6d841b6a9fa7116 xtask/src/ledger.rs
 75800d92bfdf344ca1a12dea66e36e74 xtask/src/levels.rs
 742fd44ec10d3a583dae45116e470e81 xtask/src/lib.rs
-2b5491c34734b387938a8920c50745ce xtask/src/linux.rs
+297f063a071bbfa03a28d33f3b9a438c xtask/src/linux.rs
 944c1e0e550e2a1ea8b0362c96eadb58 xtask/src/lookups.rs
 ca6580c591cfa1b8753e3922dbf5c6b4 xtask/src/main.rs
 e00c35648cd96268e3a28fa73a72ab2a xtask/src/manifests.rs
@@ -53,7 +53,7 @@ c1fa27abebe428d018811c2b7099eac2 xtask/src/names.rs
 44295367d6a73d7633ce4adf4b96a494 xtask/src/package.rs
 39225d30c8802607f2fea65102b0ed0f xtask/src/paths.rs
 3289cd623b7a5b31443cbeb2cac5deec xtask/src/private.rs
-87569ebf71077d1fee3dda5b74f92de9 xtask/src/processes.rs
+d6e6d39b004325f091f64637204e060d xtask/src/processes.rs
 178fd7212d6938a6110ec90872330e60 xtask/src/programs.rs
 0c806dfae4886433ad1b841139578959 xtask/src/proof.rs
 64564eb64125ef7f3856ed2addeecbda xtask/src/ratchet.rs
@@ -79,10 +79,10 @@ b66de1dd2a3cd5702c479792aa0c5bbf xtask/tests/suite/approved.rs
 14e026b228f3e01504832c5a76c5fd77 xtask/tests/suite/bans.rs
 3abcd7fe2045f6251da93d5e19244be3 xtask/tests/suite/binary.rs
 39a446e87b58b035c02652be50c58d6b xtask/tests/suite/bounds.rs
-0505da126c006110c17965150a60974d xtask/tests/suite/children.rs
+d6ccfefd9b3300f677371d49d4ce9403 xtask/tests/suite/children.rs
 8870476aa30a8193c9e58cceea9dfdea xtask/tests/suite/comments.rs
 bfac82de00c003b54a2c7478bca01229 xtask/tests/suite/complexity.rs
-51269518985ff037968f4e1aab5080e7 xtask/tests/suite/configs.rs
+7387bce241bc38db100b00b7801cb9c6 xtask/tests/suite/configs.rs
 01f97efbad197c571b4636241e9afd09 xtask/tests/suite/coverage.rs
 c1db969abeb27fd230ba050c99b63003 xtask/tests/suite/debt.rs
 08c09f6064a240d1c1e4fc158d3be0dd xtask/tests/suite/docnames.rs
@@ -94,7 +94,7 @@ f4ebfdac09d8850dde106b380c64e7f5 xtask/tests/suite/fixture.rs
 727d8e2041c515bd639867eb6c6616c0 xtask/tests/suite/folders.rs
 7541d5e0f13af0e0ac7289c3157b7172 xtask/tests/suite/globals.rs
 7c64cb20cbe26ee6663497bba324785e xtask/tests/suite/guard.rs
-ecb56af0e199a46da54e453c2cd29bcd xtask/tests/suite/hatches.rs
+6244e36548ecf241504068a83d718179 xtask/tests/suite/hatches.rs
 f954fc8db7c3fe9f4da3bec130109a3f xtask/tests/suite/hazards.rs
 2a35a6dc2fff54f44127cedecc4adf0d xtask/tests/suite/lapses.rs
 d485d7ad9443cac21b3eb771cb02ee28 xtask/tests/suite/layers.rs
@@ -122,7 +122,7 @@ edb3d3b03bf83539acbfec6e0148e2c6 xtask/tests/suite/shapes.rs
 50a7a03f752828aa13bbe43ffc315546 xtask/tests/suite/sizes.rs
 da5a20ff8bee4885bee1f9b3385efb1a xtask/tests/suite/sources.rs
 b099761b1fd464c111aaf1b952694082 xtask/tests/suite/staged.rs
-f1afc2e7ec70dddbc5d3bacf28d4e197 xtask/tests/suite/steps.rs
+0c34b79f06c52a486a98a09fb2f791e6 xtask/tests/suite/steps.rs
 0f06d59633f0a685aea31d32634e4454 xtask/tests/suite/structure.rs
 18fdbd4a1effbc7af73a7c46c4d67f96 xtask/tests/suite/surfaces.rs
 f7f2f7522ff10253ee85a01b46335c2b xtask/tests/suite/survivors.rs

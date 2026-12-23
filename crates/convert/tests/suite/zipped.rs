@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::{Cursor, Write};
 
+use sift_core::hash::ContentHash;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::message::Sent;
@@ -35,19 +36,35 @@ pub(crate) fn listing(name: &str, names: &[&str]) -> Readout {
         .iter()
         .map(|item| Piece { kind: Kind::Item, text: (*item).to_owned(), place: None, marked: false })
         .collect();
-    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Blocks(items), to_read: Vec::new() }
+    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Blocks(items), to_read: Vec::new(), source: None }
 }
 
 pub(crate) fn raw(name: &str, bytes: &[u8]) -> Readout {
-    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Raw(bytes.to_vec()), to_read: Vec::new() }
+    Readout {
+        name: name.to_owned(),
+        fields: Vec::new(),
+        body: Body::Raw(bytes.to_vec()),
+        to_read: Vec::new(),
+        source: None,
+    }
 }
 
 pub(crate) fn refused(name: &str, reason: &str) -> Readout {
-    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Refused(reason.to_owned()), to_read: Vec::new() }
+    Readout {
+        name: name.to_owned(),
+        fields: Vec::new(),
+        body: Body::Refused(reason.to_owned()),
+        to_read: Vec::new(),
+        source: None,
+    }
 }
 
 pub(crate) fn blocks(name: &str, pieces: Vec<Piece>) -> Readout {
-    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Blocks(pieces), to_read: Vec::new() }
+    Readout { name: name.to_owned(), fields: Vec::new(), body: Body::Blocks(pieces), to_read: Vec::new(), source: None }
+}
+
+pub(crate) fn sourced(readout: Readout, bytes: &[u8]) -> Readout {
+    Readout { source: Some(ContentHash::of(bytes)), ..readout }
 }
 
 pub(crate) fn read(bytes: Vec<u8>) -> Tested<Vec<Readout>> {
@@ -92,9 +109,9 @@ fn a_zip_gives_its_listing_then_one_readout_for_each_readable_file() -> Tested<(
         raw("a.txt", b"Plain words\n"),
         raw("b.md", b"# Title\n\nSome *notes*.\n"),
         raw("docs/c.csv", b"town,count\nNorthvale,3\n"),
-        blocks("e.html", convert("e.html", page.to_vec())?),
-        blocks("f.log", convert("f.log", log.to_vec())?),
-        blocks("g.docx", vec![placed(1, Kind::Paragraph, "Harbor plan")]),
+        sourced(blocks("e.html", convert("e.html", page.to_vec())?), page),
+        sourced(blocks("f.log", convert("f.log", log.to_vec())?), log),
+        sourced(blocks("g.docx", vec![placed(1, Kind::Paragraph, "Harbor plan")]), &document),
     ];
     assert_eq!(read(bytes)?, expected);
     Ok(())

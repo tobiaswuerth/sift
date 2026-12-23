@@ -12,7 +12,7 @@ use crate::pdf_kit::{
     Pdf, asked, fields, installed, library_name, library_path, paragraph_blocks, read_pdf, read_via, readout,
     real_library, refusal_via, served, stream, with_content,
 };
-use crate::zipped::{archive, listing, raw, refused};
+use crate::zipped::{archive, listing, raw, refused, sourced};
 
 const FIELD_ROOM: usize = 1 << 10;
 const NO_LIBRARY: &str = "cannot be read without sift's PDF library: put it beside sift-convert";
@@ -230,8 +230,9 @@ fn the_same_pdf_by_path_gives_the_readout_it_gives_as_bytes() -> Tested<()> {
 
 #[test]
 fn a_pdf_in_a_zip_keeps_its_fields_and_blocks_under_its_path() -> Tested<()> {
-    let zipped = archive(&[("docs/plan.pdf", &harbor().bytes())])?;
-    let expected = vec![listing("", &["docs/plan.pdf"]), harbor_readout("docs/plan.pdf")];
+    let plan = harbor().bytes();
+    let zipped = archive(&[("docs/plan.pdf", &plan)])?;
+    let expected = vec![listing("", &["docs/plan.pdf"]), sourced(harbor_readout("docs/plan.pdf"), &plan)];
     assert_eq!(read_pdf("pack.zip", Sent::Bytes(zipped))?, expected);
     Ok(())
 }
@@ -274,9 +275,10 @@ fn a_pdf_by_path_of_more_than_sixty_four_mebibytes_is_refused_before_the_library
 
 #[test]
 fn a_pdf_attached_to_a_mail_keeps_its_fields_and_blocks_under_its_name() -> Tested<()> {
-    let readouts = read_pdf("letter.eml", Sent::Bytes(mail(&harbor().bytes())))?;
+    let plan = harbor().bytes();
+    let readouts = read_pdf("letter.eml", Sent::Bytes(mail(&plan)))?;
     let attached: Vec<&Readout> = readouts.iter().filter(|held| held.name == "plan.pdf").collect();
-    assert_eq!(attached, vec![&harbor_readout("plan.pdf")]);
+    assert_eq!(attached, vec![&sourced(harbor_readout("plan.pdf"), &plan)]);
     assert_eq!(readouts.len(), 2);
     Ok(())
 }

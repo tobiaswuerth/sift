@@ -6,6 +6,7 @@ use sift_proto::readout::{Body, Readout};
 
 use crate::office::{Tested, read_sent};
 use crate::pdf_kit::{drawn_of, wanted};
+use crate::zipped::sourced;
 
 pub(crate) const RED: [u8; 3] = [255, 0, 0];
 pub(crate) const GREEN: [u8; 3] = [0, 255, 0];
@@ -54,7 +55,12 @@ pub(crate) fn without_text(name: &str, pages: u32) -> Readout {
         fields: crate::pdf_kit::fields(None, None, pages, pages),
         body: Body::Blocks(Vec::new()),
         to_read: (1..=pages).map(|number| PageToRead { number, cause: ReadingCause::Wordless }).collect(),
+        source: None,
     }
+}
+
+pub(crate) fn inner_picture(name: &str, bytes: &[u8]) -> Readout {
+    sourced(without_text(name, 1), bytes)
 }
 
 pub(crate) fn seen(name: &str, bytes: Vec<u8>) -> Tested<Vec<Readout>> {

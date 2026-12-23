@@ -3,7 +3,7 @@ use sift_core::text::Kind;
 use crate::mail_build::{read_mail, under};
 use crate::office::{Tested, paragraph, placed, word};
 use crate::tarred_kit::{binary, file, gzip, header, long_name, member, pax, plain, read_as, record, resized, tar};
-use crate::zipped::{TOO_DEEP, archive, blocks, listing, raw, refused};
+use crate::zipped::{TOO_DEEP, archive, blocks, listing, raw, refused, sourced};
 
 fn read_tar(members: &[Vec<u8>]) -> Tested<Vec<sift_proto::readout::Readout>> {
     read_as("pack.tar", tar(members))
@@ -223,7 +223,7 @@ fn office_files_zips_and_mail_inside_a_tar_are_read_by_their_own_readers() -> Te
     let bytes = plain(&[("r.docx", &document), ("in.zip", &zipped), ("note.eml", mail)]);
     let mut expected = vec![
         listing("", &["r.docx", "in.zip", "note.eml"]),
-        blocks("r.docx", vec![placed(1, Kind::Paragraph, "Harbor plan")]),
+        sourced(blocks("r.docx", vec![placed(1, Kind::Paragraph, "Harbor plan")]), &document),
         listing("in.zip", &["z.txt"]),
         raw("in.zip/z.txt", b"Zipped\n"),
     ];

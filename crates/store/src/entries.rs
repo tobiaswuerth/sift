@@ -33,6 +33,7 @@ pub struct Trial {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
     Held { size: u64, changed: u64, content: Option<ContentHash> },
+    Unfolded { size: u64, changed: u64, content: ContentHash, converter: Conversion },
     Failed { size: u64, changed: u64, reason: String, trial: Option<Trial> },
     Gone,
 }
@@ -41,10 +42,21 @@ impl State {
     #[must_use]
     pub const fn stamp(&self) -> Option<Stamp> {
         match self {
-            Self::Held { size, changed, .. } | Self::Failed { size, changed, .. } => {
-                Some(Stamp { size: *size, changed: *changed })
-            }
+            Self::Held { size, changed, .. }
+            | Self::Unfolded { size, changed, .. }
+            | Self::Failed { size, changed, .. } => Some(Stamp { size: *size, changed: *changed }),
             Self::Gone => None,
+        }
+    }
+
+    #[must_use]
+    pub fn stamped(self, stamp: Stamp) -> Self {
+        let Stamp { size, changed } = stamp;
+        match self {
+            Self::Held { content, .. } => Self::Held { size, changed, content },
+            Self::Unfolded { content, converter, .. } => Self::Unfolded { size, changed, content, converter },
+            Self::Failed { reason, trial, .. } => Self::Failed { size, changed, reason, trial },
+            Self::Gone => Self::Gone,
         }
     }
 
@@ -52,6 +64,7 @@ impl State {
     pub const fn content(&self) -> Option<&ContentHash> {
         match self {
             Self::Held { content, .. } => content.as_ref(),
+            Self::Unfolded { content, .. } => Some(content),
             Self::Failed { .. } | Self::Gone => None,
         }
     }
@@ -118,6 +131,13 @@ fn row(writer: &mut Writer, entry: &Entry) {
             writer.number(*changed);
             writer.raw(content.as_ref().map_or(&[][..], |content| content.bytes().as_slice()));
         }
+        State::Unfolded { size, changed, content, converter } => {
+            writer.byte(4);
+            writer.number(*size);
+            writer.number(*changed);
+            writer.raw(content.bytes());
+            write_conversion(writer, converter);
+        }
         State::Failed { size, changed, reason, trial } => {
             writer.byte(3);
             writer.number(*size);
@@ -131,10 +151,18 @@ fn row(writer: &mut Writer, entry: &Entry) {
 fn write_trial(writer: &mut Writer, trial: Option<&Trial>) {
     let Some(Trial { converter, memory, millis }) = trial else { return writer.byte(UNTRIED) };
     writer.byte(TRIED);
-    writer.text(&converter.name);
-    writer.number(converter.version);
+    write_conversion(writer, converter);
     write_limit(writer, *memory);
     write_limit(writer, *millis);
+}
+
+fn write_conversion(writer: &mut Writer, converter: &Conversion) {
+    writer.text(&converter.name);
+    writer.number(converter.version);
+}
+
+fn read_conversion(reader: &mut Reader<'_>) -> Result<Conversion, Damaged> {
+    Ok(Conversion { name: reader.text()?.to_owned(), version: reader.number()? })
 }
 
 fn write_limit(writer: &mut Writer, limit: Option<u64>) {
@@ -147,7 +175,7 @@ fn read_trial(reader: &mut Reader<'_>) -> Result<Option<Trial>, Damaged> {
     match reader.byte()? {
         UNTRIED => Ok(None),
         TRIED => {
-            let converter = Conversion { name: reader.text()?.to_owned(), version: reader.number()? };
+            let converter = read_conversion(reader)?;
             Ok(Some(Trial { converter, memory: read_limit(reader)?, millis: read_limit(reader)? }))
         }
         _ => Err(Damaged),
@@ -172,6 +200,10 @@ pub(crate) fn state(reader: &mut Reader<'_>) -> Result<State, Damaged> {
         1 => Ok(State::Held { size, changed, content: Some(content(reader.raw(32)?)?) }),
         2 => Ok(State::Held { size, changed, content: None }),
         3 => Ok(State::Failed { size, changed, reason: reader.text()?.to_owned(), trial: read_trial(reader)? }),
+        4 => {
+            let content = content(reader.raw(32)?)?;
+            Ok(State::Unfolded { size, changed, content, converter: read_conversion(reader)? })
+        }
         _ => Err(Damaged),
     }
 }

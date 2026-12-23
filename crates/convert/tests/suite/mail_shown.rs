@@ -6,9 +6,9 @@ use crate::mail_build::{attached, eml, headed, inlined, paragraph, read_mail, re
 use crate::mail_parts::item;
 use crate::msg_build::{BODY_HTML, Fixed, Msg, PART_HEADER, TOP_HEADER, attachment_at, number, standard_msg, texts};
 use crate::office::{Tested, joined};
-use crate::picture_kit::{Bitmap, gray_page, tiff_of, unhexed, without_text};
+use crate::picture_kit::{Bitmap, gray_page, inner_picture, tiff_of, unhexed, without_text};
 use crate::picture_samples::PNG;
-use crate::zipped::refused;
+use crate::zipped::{refused, sourced};
 
 const LOGO: &str = "logo@harbor.example";
 const CONTENT_ID: u16 = 0x3712;
@@ -31,10 +31,10 @@ fn picture(width: i32, height: i32) -> Tested<Vec<u8>> {
     Bitmap::plain(width, height, 24, Vec::new()).bytes()
 }
 
-fn told(items: &[&str], documents: &[&str]) -> Vec<Readout> {
+fn told(items: &[&str], documents: &[Readout]) -> Vec<Readout> {
     let listed = items.iter().map(|name| item(name)).collect();
     let letter = standard("", [vec![paragraph("Ferries leave at dawn.")], listed].concat());
-    once(letter).chain(documents.iter().map(|name| without_text(name, 1))).collect()
+    once(letter).chain(documents.iter().cloned()).collect()
 }
 
 fn showing(named: &str) -> String {
@@ -51,7 +51,7 @@ fn a_small_picture_in_the_text_of_a_mail_is_a_line_of_its_list_and_an_attached_o
     let logo = identified(LOGO, &inlined("logo.png", "image/png", &small));
     let quay = identified("quay@harbor.example", &attached("quay.png", "image/png", &small));
     let read = read_mail(paged(&showing("cid:logo@harbor.example"), &[logo, quay]))?;
-    assert_eq!(read, told(&["logo.png", "quay.png"], &["quay.png"]));
+    assert_eq!(read, told(&["logo.png", "quay.png"], &[inner_picture("quay.png", &small)]));
     Ok(())
 }
 
@@ -60,7 +60,8 @@ fn a_picture_its_mail_calls_an_attachment_is_a_document_whatever_the_page_names(
     let small = unhexed(PNG)?;
     let page = showing("cid:logo@harbor.example");
     let read = |part: String| read_mail(paged(&page, &[identified(LOGO, &part)]));
-    let (shown, whole) = (told(&["logo.png"], &[]), told(&["logo.png"], &["logo.png"]));
+    let own = [inner_picture("logo.png", &small)];
+    let (shown, whole) = (told(&["logo.png"], &[]), told(&["logo.png"], &own));
     let called = |disposition: &str| inlined("logo.png", "image/png", &small).replace("inline", disposition);
     assert_eq!(read(attached("logo.png", "image/png", &small))?, whole);
     assert_eq!(read(called("ATTACHMENT"))?, whole);
@@ -89,9 +90,10 @@ fn the_host_of_a_content_id_is_compared_without_its_case_and_what_stands_before_
 #[test]
 fn a_picture_in_the_text_is_a_document_from_two_hundred_pixels_on_each_side() -> Tested<()> {
     for (width, height, read) in [(200, 200, true), (199, 200, false), (200, 199, false), (4_000, 40, false)] {
-        let documents: &[&str] = if read { &["logo.png"] } else { &[] };
-        let found = shown("cid:logo@harbor.example", &picture(width, height)?)?;
-        assert_eq!(found, told(&["logo.png"], documents), "{width} x {height}");
+        let bytes = picture(width, height)?;
+        let documents: Vec<Readout> = read.then(|| inner_picture("logo.png", &bytes)).into_iter().collect();
+        let found = shown("cid:logo@harbor.example", &bytes)?;
+        assert_eq!(found, told(&["logo.png"], &documents), "{width} x {height}");
     }
     Ok(())
 }
@@ -99,10 +101,10 @@ fn a_picture_in_the_text_is_a_document_from_two_hundred_pixels_on_each_side() ->
 #[test]
 fn the_first_page_of_a_tiff_in_the_text_decides_whether_it_is_read() -> Tested<()> {
     let page = |width| gray_page(width, 200, Vec::new());
-    for (widths, documents) in [([199, 200], &[][..]), ([200, 199], &[without_text("logo.png", 2)])] {
-        let pages = widths.into_iter().map(page).collect::<Tested<Vec<_>>>()?;
-        let found = shown("cid:logo@harbor.example", &tiff_of(&pages)?)?;
-        assert_eq!(found, [told(&["logo.png"], &[]), documents.to_vec()].concat());
+    for (widths, read) in [([199, 200], false), ([200, 199], true)] {
+        let pages = tiff_of(&widths.into_iter().map(page).collect::<Tested<Vec<_>>>()?)?;
+        let documents: Vec<Readout> = read.then(|| sourced(without_text("logo.png", 2), &pages)).into_iter().collect();
+        assert_eq!(shown("cid:logo@harbor.example", &pages)?, told(&["logo.png"], &documents), "{widths:?}");
     }
     Ok(())
 }
@@ -110,7 +112,7 @@ fn the_first_page_of_a_tiff_in_the_text_decides_whether_it_is_read() -> Tested<(
 #[test]
 fn of_a_page_that_names_pictures_without_end_the_first_16384_names_are_heard() -> Tested<()> {
     let small = picture(1, 1)?;
-    for (before, documents) in [(16_383, &[][..]), (16_384, &["logo.png"])] {
+    for (before, documents) in [(16_383, &[][..]), (16_384, &[inner_picture("logo.png", &small)])] {
         let others = joined(0..before, |number| format!("<img src=\"cid:{number}\">"));
         let page = format!("<p>Ferries leave at dawn.</p>{others}<img src=\"cid:{LOGO}\">");
         let read = read_mail(paged(&page, &[identified(LOGO, &inlined("logo.png", "image/png", &small))]))?;
@@ -165,10 +167,13 @@ fn a_picture_in_the_text_whose_size_nobody_can_tell_is_named_with_the_reason() -
 #[test]
 fn a_picture_without_a_name_is_named_by_what_it_says_it_is() -> Tested<()> {
     let kinds = ["png", "jpeg", "gif", "webp", "tiff", "bmp"];
-    let parts = kinds.map(|kind| Ok(unnamed(&format!("image/{kind}"), &picture(1, 1)?)));
-    let parts: Vec<String> = parts.into_iter().collect::<Tested<_>>()?;
+    let bytes = picture(1, 1)?;
+    let parts = kinds.map(|kind| unnamed(&format!("image/{kind}"), &bytes));
     let names = ["part-1.png", "part-2.jpg", "part-3.gif", "part-4.webp", "part-5.tif", "part-6.bmp"];
-    assert_eq!(read_mail(paged("<p>Ferries leave at dawn.</p>", &parts))?, told(&names, &names));
+    assert_eq!(
+        read_mail(paged("<p>Ferries leave at dawn.</p>", &parts))?,
+        told(&names, &names.map(|name| inner_picture(name, &bytes)))
+    );
     Ok(())
 }
 
@@ -185,19 +190,20 @@ fn an_outlook_message_tells_by_its_page_or_by_a_mark_which_pictures_it_shows() -
         read_outlook(message)
     };
     let (small, large) = (picture(199, 200)?, picture(200, 200)?);
-    let (listed, read) = (told(&["logo.png"], &[]), told(&["logo.png"], &["logo.png"]));
+    let listed = told(&["logo.png"], &[]);
+    let read = |bytes: &[u8]| told(&["logo.png"], &[inner_picture("logo.png", bytes)]);
     let other = "quay@harbor.example";
     let hidden = |value| Fixed { id: HIDDEN, kind: BOOLEAN, value };
     assert_eq!(of(LOGO, &[], &small)?, listed);
     assert_eq!(of(&format!("<{LOGO}>"), &[], &small)?, listed);
     assert_eq!(of(other, &[number(FLAGS, 4)], &small)?, listed);
     assert_eq!(of("", &[hidden(1)], &small)?, listed);
-    assert_eq!(of(other, &[number(FLAGS, 3), hidden(0)], &small)?, read);
-    assert_eq!(of("", &[], &small)?, read);
-    assert_eq!(of(LOGO, &[hidden(0)], &small)?, read);
-    assert_eq!(of(LOGO, &[number(FLAGS, 4), hidden(0)], &small)?, read);
+    assert_eq!(of(other, &[number(FLAGS, 3), hidden(0)], &small)?, read(&small));
+    assert_eq!(of("", &[], &small)?, read(&small));
+    assert_eq!(of(LOGO, &[hidden(0)], &small)?, read(&small));
+    assert_eq!(of(LOGO, &[number(FLAGS, 4), hidden(0)], &small)?, read(&small));
     assert_eq!(of("logo@HARBOR.example", &[], &small)?, listed);
-    assert_eq!(of(LOGO, &[number(FLAGS, 4), hidden(1)], &large)?, read);
+    assert_eq!(of(LOGO, &[number(FLAGS, 4), hidden(1)], &large)?, read(&large));
     Ok(())
 }
 
@@ -215,6 +221,6 @@ fn the_page_of_an_outlook_message_names_its_pictures_however_it_is_stored() -> T
     assert_eq!(with(|message, held| message.binary("", BODY_HTML, held), &paired)?, listed);
     let as_text = |message: Msg, held: &[u8]| message.put("", "__substg1.0_1013001F", held.to_vec());
     assert_eq!(with(as_text, &paired)?, listed);
-    assert_eq!(with(|message, _| message, &[])?, told(&["logo.png"], &["logo.png"]));
+    assert_eq!(with(|message, _| message, &[])?, told(&["logo.png"], &[inner_picture("logo.png", &small)]));
     Ok(())
 }

@@ -1,6 +1,6 @@
 0485558f56892bf6ce1f995f50304fc4 tests/suite/blocks.rs::a_block_count_beyond_the_bound_is_refused
 d6f4f1c3dc70f934d7000c97c65d0ced tests/suite/blocks.rs::a_block_length_beyond_the_bound_is_refused
-1ea8fa84651e808627bc681eba48d53a tests/suite/blocks.rs::a_framed_readout_without_blocks_is_read
+4b0ceafd5689d3f5f8645db67dba5d88 tests/suite/blocks.rs::a_framed_readout_without_blocks_is_read
 3466a61fc2063daad3b3dd67b964145c tests/suite/blocks.rs::a_sheet_name_beyond_the_bound_is_refused
 af2aaef4119347bf9d2b2899f1f5d081 tests/suite/blocks.rs::a_text_or_sheet_name_beyond_the_bound_does_not_fit
 643553b40e5ce16473a964adf5cdb3b1 tests/suite/blocks.rs::an_unknown_block_kind_is_refused
@@ -77,14 +77,15 @@ c62514de2c770ca7dbc664e80c1d7e8d tests/suite/readout.rs::a_reader_refuses_more_p
 b0ebcf867a6bda26d395e5e12a3523cd tests/suite/readout.rs::a_reader_refuses_what_sound_refuses_in_a_field_a_reason_and_raw_bytes
 de34328f062ba9dc33496831cfc17d43 tests/suite/readout.rs::a_readout_count_beyond_the_bound_is_refused
 c96c38f4229bf538d148ac44d03c5638 tests/suite/readout.rs::an_unknown_body_tag_is_refused
+5b8e7e9789da516d0a6bf8b1f5bbdf5b tests/suite/readout.rs::an_unknown_source_tag_and_a_source_cut_short_are_refused
 d93cc1dc99cf6cf99fb3a54e25f6e11e tests/suite/readout.rs::blocks_of
 56e241b37528c8a3ac4a991b9e2fc4b1 tests/suite/readout.rs::bytes_that_end_early_are_refused_at_every_position
-830b7ae5c3f9999283eea23c9dc6a014 tests/suite/readout.rs::drawn
-9e1930b68dc489753c20f74b0e23ffb9 tests/suite/readout.rs::every_body
+263415dfde6c9d1049844e538ae0a2ab tests/suite/readout.rs::drawn
+b06ca1c89b3fee1f3d0c290c1cc687ef tests/suite/readout.rs::every_body
 64e95a71de4a31ac13fb1e6dc0ba3f66 tests/suite/readout.rs::field
-5752e89932206e1b1ab8d4537a275bd5 tests/suite/readout.rs::named
+f968e2586ce60823b2f1a083235a2a30 tests/suite/readout.rs::named
 1d15c7881b36371d5eac84a7f9f75316 tests/suite/readout.rs::no_readouts_at_all_survive
-075a5c80f74b79bb15e74544035dd000 tests/suite/readout.rs::of_and_whole_make_unnamed_readouts_of_blocks
+e73dc561e59f8f822ee7d141b7fa15a0 tests/suite/readout.rs::of_and_whole_make_unnamed_readouts_of_blocks
 94a53b7e4cd24cd43d343d3910f1d904 tests/suite/readout.rs::pages
 c657c228aee31a43bedabcbae3cf2633 tests/suite/readout.rs::piece
 40c04c15fd3d43c381f1adca0ceb3b93 tests/suite/readout.rs::pieces
@@ -100,7 +101,7 @@ d963d9010556e88b6fee448a5f6f3795 tests/suite/readout.rs::sound_bounds_the_pieces
 4a0d38ef662ddbe3376f3159d62f3b95 tests/suite/readout.rs::sound_refuses_a_message_too_large_to_send_although_each_of_its_parts_fits
 0ed1c95dbd784f3cf3b1cc2757f2bcc5 tests/suite/readout.rs::sound_refuses_blocks_that_do_not_fit
 e3a6faf2752dfa3feddf9e6115514ffd tests/suite/readout.rs::text_that_is_not_utf8_is_refused_in_a_name_a_field_and_a_reason
-2fbbd81b4c8a23b59f06f7123f4282e9 tests/suite/readout.rs::with_fields
+49bf4df8a6d8e37200efc6e243314d87 tests/suite/readout.rs::with_fields
 a7c2f2e836f5be15f6e832704865d378 tests/suite/readout.rs::written
 faa016fc429108bffdd1dc09f2e328c8 tests/suite/stream.rs::FailsOnce::read
 b6d446c7e690054d160ad604ea2c879f tests/suite/stream.rs::Interrupting::read

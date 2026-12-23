@@ -29,6 +29,7 @@ pub(crate) fn readouts_up_to_blocks() -> Writer {
 fn a_framed_readout_without_blocks_is_read() {
     let mut writer = readouts_up_to_blocks();
     writer.number(0);
+    writer.byte(0);
     writer.number(0);
     assert_eq!(
         Message::decode(&writer.finish()),
