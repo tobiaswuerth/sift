@@ -7,7 +7,7 @@ use crate::processes::{COVERAGE_REPORT, EnvPair, Run, WHOLE_TESTS, command, guar
 use crate::proof::Tool;
 use crate::turns::{self, Clock, Wall};
 use crate::unrun::{MEASURED, explain};
-use crate::{coverage, excused, layout, private, proof, ratchet, seal, staged, structure, tools};
+use crate::{coverage, excused, layout, private, proof, ratchet, seal, staged, structure, times, tools};
 
 #[derive(Clone, Copy)]
 pub enum Told {
@@ -65,13 +65,18 @@ pub struct Step {
 
 fn covered(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     let measured = run.arguments.first() == MEASURED.first();
+    if let Err(error) = times::clear(root) {
+        say(&format!("{}: {error}", times::UNCLEARED));
+        return false;
+    }
     let folder = coverage::folder(root, std::env::var_os("CARGO_TARGET_DIR").as_deref());
-    let passed = guarded(&mut command(run, root), root, say)
-        && (!measured || coverage::covered(root, &folder, run.packages, say));
-    if !passed && measured {
+    let passed = guarded(&mut command(run, root), root, say);
+    let whole = passed && (!measured || coverage::covered(root, &folder, run.packages, say));
+    if !whole && measured {
         explain(&Run { arguments: MEASURED, ..*run }, root, say);
     }
-    passed
+    let timely = !passed || !measured || told(&times::faults(root), say);
+    whole && timely
 }
 
 fn advised(run: &Run, root: &Path, say: &mut dyn FnMut(&str)) -> bool {

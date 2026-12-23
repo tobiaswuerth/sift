@@ -88,7 +88,10 @@ fn the_guard_blocks_a_sub_agent_that_runs_a_reserved_command_with_exit_code_two(
 
 #[test]
 fn the_binary_succeeds_when_a_read_only_command_has_nothing_to_complain_about() -> Tested {
-    let output = Command::new(env!("CARGO_BIN_EXE_xtask")).arg("debt").output()?;
+    let folder = tempfile::tempdir()?;
+    let message = folder.path().join("message.txt");
+    std::fs::write(&message, "The harbor opens at dawn.\n")?;
+    let output = Command::new(env!("CARGO_BIN_EXE_xtask")).arg("message").arg(&message).output()?;
     assert_eq!(output.status.code(), Some(0));
     Ok(())
 }

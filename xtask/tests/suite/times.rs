@@ -1,0 +1,111 @@
+use std::fs;
+use std::time::Duration;
+
+use tempfile::tempdir;
+use xtask::steps::{Check, Step};
+use xtask::times::{clear, faults, limit, slow};
+
+use crate::steps::{NO_ENVIRONMENT, cargo, passed};
+use crate::{Tested, fail, failure, put};
+
+const RUNNER: &str = ".config/nextest.toml";
+const REPORT: &str = "target/nextest/default/times.xml";
+const TEN: &str = "[profile.default]\nslow-timeout = { period = \"10s\", terminate-after = 1 }\n";
+const UNTIMED: &str =
+    "the run did not tell the time of each test: `[profile.default.junit]` of .config/nextest.toml names the file";
+const LIMITLESS: &str = ".config/nextest.toml gives no test a limit in whole seconds: name it as `period = \"10s\"`";
+
+fn case(name: &str, seconds: &str) -> String {
+    format!(
+        "        <testcase name=\"{name}\" classname=\"sift-one::suite\" timestamp=\"2026-01-01T10:00:00.000+01:00\" time=\"{seconds}\""
+    )
+}
+
+fn told(cases: &[String]) -> String {
+    let suite = "    <testsuite name=\"sift-one::suite\" tests=\"9\" time=\"99.000\">";
+    format!(
+        "<testsuites name=\"nextest-run\" time=\"99.000\">\n{suite}\n{}\n    </testsuite>\n</testsuites>\n",
+        cases.join("\n")
+    )
+}
+
+fn slowly(name: &str, took: &str) -> String {
+    format!(
+        "sift-one::suite {name} took {took} of its 10 seconds, and on a busy machine it runs out of them: shorten it, or \
+         split it by its cases"
+    )
+}
+
+#[test]
+fn a_test_that_takes_more_than_half_of_its_limit_is_named_with_its_time_the_slowest_first() {
+    let report = told(&[
+        format!("{}/>", case("doors::a_quick_one", "0.016")),
+        format!("{}/>", case("doors::exactly_half", "5.000")),
+        format!("{}/>", case("doors::just_above_half", "5.001")),
+        format!(
+            "{}>\n            <system-out>time=\"9.000\"</system-out>\n        </testcase>",
+            case("doors::b_slow", "8.250")
+        ),
+        format!("{}/>", case("doors::a_slow", "8.250")),
+    ]);
+    let expected =
+        [slowly("doors::a_slow", "8.2"), slowly("doors::b_slow", "8.2"), slowly("doors::just_above_half", "5.0")];
+    assert_eq!(slow(&report, Duration::from_secs(10)), expected);
+}
+
+#[test]
+fn a_run_that_does_not_tell_the_time_of_each_test_is_a_fault() {
+    let quick = format!("{}/>", case("doors::a_quick_one", "0.016"));
+    let beside = |seconds: &str| told(&[quick.clone(), format!("{}/>", case("doors::another", seconds))]);
+    let nameless = told(&[quick.replace(" name=", " title=")]);
+    for report in [String::new(), told(&[]), beside("soon"), beside("-1"), nameless] {
+        assert_eq!(slow(&report, Duration::from_secs(10)), [UNTIMED], "{report}");
+    }
+}
+
+#[test]
+fn the_limit_is_the_one_the_runner_ends_a_test_at() {
+    assert_eq!(limit(TEN), Some(Duration::from_secs(10)));
+    for unnamed in ["", "[profile.default]\nslow-timeout = \"10s\"\n", &TEN.replace("10s", "1m"), "[profile"] {
+        assert_eq!(limit(unnamed), None, "{unnamed}");
+    }
+}
+
+#[test]
+fn the_times_of_a_run_before_are_cleared_and_what_cannot_be_read_is_named() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    clear(root)?;
+    let (runner, report) = (root.join(RUNNER), root.join(REPORT));
+    let unread = |path: &std::path::Path| format!("{} cannot be read: {}", path.display(), failure(fs::read(path)));
+    assert_eq!(faults(root), [unread(&runner), unread(&report)]);
+    put(root, REPORT, &told(&[format!("{}/>", case("doors::a", "6.000"))]))?;
+    assert_eq!(faults(root), [unread(&runner)]);
+    put(root, RUNNER, "[profile.default]\n")?;
+    assert_eq!(faults(root), [LIMITLESS]);
+    put(root, RUNNER, TEN)?;
+    assert_eq!(faults(root), [slowly("doors::a", "6.0")]);
+    clear(root)?;
+    assert_eq!(faults(root), [unread(&report)]);
+    fs::create_dir(&report)?;
+    let refused = failure(fs::remove_file(&report));
+    assert_eq!(clear(root).map_err(|error| error.to_string()), Err(refused));
+    Ok(())
+}
+
+#[test]
+fn a_coverage_step_that_ran_is_judged_by_its_own_times_and_not_by_those_of_a_run_before() -> Tested {
+    let folder = tempdir()?;
+    let root = folder.path();
+    let report = root.join(REPORT);
+    put(root, RUNNER, TEN)?;
+    put(root, REPORT, &told(&[format!("{}/>", case("doors::a", "9.000"))]))?;
+    let step = Step { name: "tests", check: Check::Tests(cargo(&["llvm-cov", "--version"], NO_ENVIRONMENT)) };
+    let judged = passed(&step, root);
+    let unread = format!("{} cannot be read: {}", report.display(), failure(fs::read(&report)));
+    assert_eq!((judged.green, judged.said.last()), (false, Some(&unread)));
+    fs::create_dir(&report)?;
+    let said = format!("the times of an earlier run cannot be removed: {}", failure(fs::remove_file(&report)));
+    assert_eq!(passed(&step, root), fail(&[said.as_str()]));
+    Ok(())
+}

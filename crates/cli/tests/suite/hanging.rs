@@ -9,7 +9,7 @@ use sift_testkit::stuck::stuck_on;
 use crate::meaning::modelled;
 use crate::rig::{Tested, at, command, json, sift, text, waited};
 
-const PARTED: &str = "sift-model: the caller is gone and the model did not come to an end within 3 s: the program ends \
+const PARTED: &str = "sift-model: the caller is gone and the model did not come to an end within 1 s: the program ends \
                       without it";
 
 const SEARCHES: usize = 12;

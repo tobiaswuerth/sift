@@ -276,7 +276,7 @@ fn a_worker_stuck_in_a_call_when_its_engine_is_gone_exits_with_its_own_code_and_
     drop(to);
     let output = child.wait_with_output()?;
     let errors = String::from_utf8_lossy(&output.stderr);
-    let said = "sift-model: the caller is gone and the model did not come to an end within 3 s: the program ends \
+    let said = "sift-model: the caller is gone and the model did not come to an end within 1 s: the program ends \
                 without it\n";
     assert_eq!((output.status.code(), errors.as_ref()), (Some(i32::from(STUCK_EXIT)), said));
     Ok(())

@@ -9,7 +9,7 @@ use sift_sched::pool::spawned;
 
 const LOOK: Duration = Duration::from_millis(50);
 pub const LOADING: Duration = Duration::from_mins(10);
-pub const PARTING: Duration = Duration::from_secs(3);
+pub const PARTING: Duration = Duration::from_secs(1);
 pub const RUNNING: Duration = Duration::from_mins(10);
 const MOST_A_LOOK: Duration = Duration::from_mins(1);
 pub const STUCK_EXIT: u8 = 70;

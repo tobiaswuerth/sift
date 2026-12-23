@@ -94,8 +94,8 @@ fn assert_cut(left: Left<bool>, said: &str) {
 }
 
 #[test]
-fn a_load_has_the_engines_ten_minutes_and_a_call_three_seconds_once_the_caller_is_gone() {
-    assert_eq!((LOADING, PARTING), (Duration::from_mins(10), Duration::from_secs(3)));
+fn a_load_has_the_engines_ten_minutes_and_a_call_one_second_once_the_caller_is_gone() {
+    assert_eq!((LOADING, PARTING), (Duration::from_mins(10), Duration::from_secs(1)));
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn work_that_outlasts_its_input_is_waited_for_until_the_parting_is_over_and_left
         })
     };
     assert_finished(&parted(PARTING.saturating_sub(LEAST)));
-    assert_cut(parted(PARTING), "the caller is gone and the model did not come to an end within 3 s");
+    assert_cut(parted(PARTING), "the caller is gone and the model did not come to an end within 1 s");
 }
 
 fn loading_for(span: Duration) -> Left<bool> {
