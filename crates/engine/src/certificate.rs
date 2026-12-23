@@ -16,7 +16,8 @@ const MOST_PEM: u64 = 1 << 20;
 const PEM_PATIENCE: Duration = Duration::from_secs(5);
 const CERTIFICATE: &str = "`door.certificate`";
 const KEY: &str = "`door.key`";
-const WARNED_AHEAD: Duration = Duration::from_hours(7 * 24);
+pub const WARNED_DAYS: u64 = 7;
+const WARNED_AHEAD: Duration = Duration::from_hours(WARNED_DAYS * 24);
 
 pub struct PemFile<'a> {
     pub role: &'a str,

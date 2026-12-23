@@ -1,5 +1,6 @@
+use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::reply::Reply;
@@ -24,6 +25,11 @@ fn present<'de, D: Deserializer<'de>>(given: D) -> Result<Option<Value>, D::Erro
     Value::deserialize(given).map(Some)
 }
 
+fn object<'de, Given: Deserializer<'de>, Read: DeserializeOwned>(given: Given) -> Result<Read, Given::Error> {
+    let fields = Map::<String, Value>::deserialize(given)?;
+    Read::deserialize(Value::Object(fields)).map_err(Given::Error::custom)
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Meta {
@@ -32,13 +38,13 @@ struct Meta {
 }
 
 #[derive(Default, Deserialize)]
-#[serde(default, expecting = "an object of named params")]
+#[serde(default)]
 struct Params {
     #[serde(rename = "protocolVersion")]
     protocol_version: Option<String>,
     name: Option<String>,
     arguments: Option<Value>,
-    #[serde(rename = "_meta")]
+    #[serde(rename = "_meta", deserialize_with = "object")]
     meta: Meta,
 }
 
@@ -94,9 +100,8 @@ fn requested(envelope: Envelope) -> Result<RpcRequest, Box<Incoming>> {
     }
     let params = match envelope.params {
         None | Some(Value::Null) => Params::default(),
-        Some(given) => {
-            serde_json::from_value(given).map_err(|error| Box::new(invalid(Some(&id), &error.to_string())))?
-        }
+        Some(given) => object(given)
+            .map_err(|error| Box::new(invalid(Some(&id), &format!("`params` must be an object: {error}"))))?,
     };
     Ok(RpcRequest { id: Id(id), method, params })
 }
@@ -204,7 +209,7 @@ fn server() -> Value {
 }
 
 fn supported() -> Value {
-    json!([LATEST, EARLIER[0], EARLIER[1], EARLIER[2], EARLIER[3]])
+    std::iter::once(LATEST).chain(EARLIER).collect()
 }
 
 fn initialized(version: &str) -> Value {

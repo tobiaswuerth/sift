@@ -21,6 +21,7 @@ crate::call::Call enum {Search (Searched), Read (Reading), Collections, Sync (Sy
 crate::call::Call::name const fn name (& self) -> & 'static str
 crate::call::Call::patience fn patience (& self) -> Duration
 crate::call::DEFAULT_SIZE const usize
+crate::call::MOST_DEADLINE const Duration
 crate::call::MOST_PATIENCE const Duration
 crate::call::MOST_POINTERS const usize
 crate::call::Reading struct
@@ -52,6 +53,7 @@ crate::certificate::PemPair::named fn named (config : & Config) -> Option < Self
 crate::certificate::PemPair::presented fn presented (& self , drawn : & PemBytes) -> Result < Presented , Fault >
 crate::certificate::PemPair::read fn read (& self , home : & Home) -> Result < PemBytes , Fault >
 crate::certificate::PemPair::renew fn renew (& self , presented : & Presented , drawn : & PemBytes) -> Result < () , Fault >
+crate::certificate::WARNED_DAYS const u64
 crate::certificate::pem fn pem (home : & Home , named : & PemFile < '_ >) -> Result < Vec < u8 > , Fault >
 crate::certificate::unfit fn unfit (role : & str , mistrust : & Mistrust) -> Fault
 crate::changes mod

@@ -17,7 +17,7 @@ use tokio::runtime::{Builder, Runtime};
 
 use crate::dial::Dialer;
 use crate::join::joined;
-use crate::unanswered::{Unanswered, unanswered};
+use crate::unanswered::{Unanswered, told, unanswered, unread};
 
 const UNHEARD: &str = "it did not answer in time";
 
@@ -80,7 +80,6 @@ pub fn responded(
     let runtime = Builder::new_current_thread().enable_io().enable_time().build().map_err(Unanswered::Unreached)?;
     let stream = dialer.connected(asked.address, patience.reach).map_err(Unanswered::Unreached)?;
     let peer = stream.peer_addr().map_err(Unanswered::Unreached)?.ip();
-    let until = Deadline::within(dialer.clock.as_ref(), patience.answer);
     let trusted = vouching(peer).map_err(Unanswered::Ungreeted)?;
     let request = asked.request()?;
     let answering = async {
@@ -95,6 +94,7 @@ pub fn responded(
         };
         answered.map_err(|error| unanswered(&error))
     };
+    let until = Deadline::within(dialer.clock.as_ref(), patience.answer);
     let answered = runtime.block_on(async { tokio::time::timeout(patience.answer, answering).await });
     let response = answered.map_err(|elapsed| Unanswered::Late(elapsed.to_string()))??;
     let clock = Arc::clone(&dialer.clock);
@@ -122,7 +122,7 @@ impl Responded {
         let collecting = Limited::new(self.response.into_body(), most).collect();
         let collected = self.runtime.block_on(async { tokio::time::timeout(left, collecting).await });
         let read = collected.map_err(|elapsed| Unanswered::Late(elapsed.to_string()))?;
-        read.map(|body| body.to_bytes().to_vec()).map_err(|error| Unanswered::Overlong(error.to_string()))
+        read.map(|body| body.to_bytes().to_vec()).map_err(|error| unread(error.as_ref()))
     }
 }
 
@@ -133,7 +133,7 @@ impl Read for Responded {
             let next = self.runtime.block_on(async { tokio::time::timeout(self.patience, body.frame()).await });
             let frame = next.map_err(|_late| io::Error::new(io::ErrorKind::TimedOut, UNHEARD))?;
             let Some(frame) = frame else { return Ok(0) };
-            self.ready = frame.map_err(io::Error::other)?.into_data().unwrap_or_default();
+            self.ready = frame.map_err(|error| io::Error::other(told(&error)))?.into_data().unwrap_or_default();
         }
         let count = self.ready.len().min(buf.len());
         let taken = self.ready.split_to(count);

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 use sift_core::num::{far, wide};
 use sift_serve::client::Caller;
-use sift_serve::mcp::serve;
+use sift_serve::mcp::{MCP_DRAIN, serve};
 use sift_testkit::seeded::Seeded;
 use sift_testkit::wire::Shared;
 
@@ -170,7 +170,7 @@ fn hostile_mcp_lines_are_refused() -> Tested {
     let lines: Vec<String> = (0..LINES).map(|_| hostile_line(&mut rng)).collect();
     let out = Shared::default();
     let mut input = Cursor::new(lines.join("\n").into_bytes());
-    serve(&caller, &mut input, Box::new(out.clone()))?;
+    serve(&caller, &mut input, Box::new(out.clone()), MCP_DRAIN)?;
     let answers: Vec<Value> = out.text().lines().map(serde_json::from_str).collect::<Result<_, _>>()?;
     let sent = lines.join("\n").lines().count();
     assert!(answers.len() <= sent, "{} answers to {sent} lines", answers.len());

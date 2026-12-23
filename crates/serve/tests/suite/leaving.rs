@@ -65,7 +65,7 @@ fn a_call_still_open_when_the_doors_have_waited_is_told_of_the_stop_and_starts_n
 
 #[test]
 fn a_door_waits_as_long_as_the_page_says_unless_told_otherwise() {
-    let DoorWaits { pause, asking, drain } = DoorWaits::default();
-    let spans = [Duration::from_millis(100), Duration::from_secs(5), Duration::from_secs(5)];
-    assert_eq!([pause, asking, drain], spans);
+    let DoorWaits { pause, greeting, asking, taking, drain } = DoorWaits::default();
+    assert_eq!(pause, Duration::from_millis(100));
+    assert_eq!([greeting, asking, taking, drain], [5, 5, 20, 5].map(Duration::from_secs));
 }

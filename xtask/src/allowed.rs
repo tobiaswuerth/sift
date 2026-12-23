@@ -49,9 +49,9 @@ pub const ALLOWED: &[Allowed] = &[
                  caller hears only that tokens cannot be checked, and status tells the operator the cause",
     },
     Allowed {
-        place: "crates/serve/src/http/door.rs serve",
+        place: "crates/serve/src/http/connection.rs Connection::serve",
         kind: "ok",
-        hash: "20c54bbd317ab8708c3a4ce8c8ccb4e4",
+        hash: "ec920081255f062de033bc684b1cd8ff",
         reason: "a connection that breaks is its caller's loss alone: the door goes on for the others, and nobody \
                  is left to tell",
     },
@@ -64,22 +64,16 @@ pub const ALLOWED: &[Allowed] = &[
     Allowed {
         place: "crates/serve/src/http/door.rs next_stream",
         kind: "Err(_)",
-        hash: "77b9e5fc92744cadaa37890e662a3747",
+        hash: "4015ca961627c3ab404d20558308378d",
         reason: "an accept that fails, as when the machine is out of handles, is tried again after a pause: the \
                  door must outlast it",
     },
     Allowed {
         place: "crates/serve/src/http/door.rs Listening::drain",
         kind: "ok",
-        hash: "1a3f48205c4dc80b1f3f8ea81473a162",
+        hash: "8c637719197170a85c9b0b2c9745441d",
         reason: "the drain has a deadline of its own, and connections still open when it passes are closed with \
                  the runtime",
-    },
-    Allowed {
-        place: "crates/serve/src/mcp.rs serve",
-        kind: "drop",
-        hash: "54c6be3040d05f9acca79f1848aa14cd",
-        reason: "the wait for calls in flight has a deadline of its own and hands back the lock, not an error",
     },
     Allowed {
         place: "crates/cli/src/words.rs say",

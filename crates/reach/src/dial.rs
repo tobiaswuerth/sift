@@ -54,7 +54,7 @@ impl Dialer {
         Err(last)
     }
 
-    fn places(&self, address: &str, most: Duration) -> io::Result<Vec<SocketAddr>> {
+    pub fn places(&self, address: &str, most: Duration) -> io::Result<Vec<SocketAddr>> {
         address.parse().map_or_else(|_name| self.lookups.places(&self.network, address, most), |place| Ok(vec![place]))
     }
 }
