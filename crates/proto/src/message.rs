@@ -82,7 +82,7 @@ impl Timing {
     }
 
     fn lower(&self, area: u64) -> Option<TimingPoint> {
-        self.points().filter(|point| point.area <= area).max_by_key(|point| point.area)
+        self.points().filter(|point| point.area <= area).max_by_key(|point| (point.area, point.micros))
     }
 
     fn upper(&self, area: u64) -> Option<TimingPoint> {

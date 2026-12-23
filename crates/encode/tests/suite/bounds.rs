@@ -83,3 +83,58 @@ fn calls_past_what_a_worker_holds_wait_here_where_they_can_still_be_withdrawn() 
     assert_eq!(rows, [0, 1, 2, 3, 4, 5, 6, 7, 30]);
     Ok(())
 }
+
+#[test]
+fn searches_that_wait_crowd_no_batch_out_and_batches_no_search() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (tell, heard) = mpsc::channel::<()>();
+    let (address, server) = greeting_then(ready(&package), move |mut talk| {
+        for _ in 0..MOST_SENT {
+            shot(&mut talk)?;
+            tell.send(()).map_err(|error| error.to_string())?;
+        }
+        talk.drain()
+    })?;
+    let worker = joined(&address, &package)?;
+    let soon = Urgency::Within(PATIENCE);
+    let searches = (0..MOST_PENDING).map(|_| worker.submit(vec![vec![1]], soon)).collect::<Result<Vec<_>, _>>()?;
+    (0..MOST_SENT).try_for_each(|_| heard.recv_timeout(PATIENCE))?;
+    assert_eq!(said(worker.submit(vec![vec![1]], soon)).as_deref(), Some(CROWDED));
+    let batches =
+        (0..MOST_PENDING).map(|_| worker.submit(vec![vec![2]], Urgency::Bulk)).collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(said(worker.submit(vec![vec![2]], Urgency::Bulk)).as_deref(), Some(CROWDED));
+    assert_eq!(said(worker.submit(vec![vec![1]], soon)).as_deref(), Some(CROWDED));
+    assert_eq!(worker.broken(), None);
+    drop(searches);
+    let again = worker.submit(vec![vec![1]], soon)?;
+    assert_eq!(said(worker.submit(vec![vec![2]], Urgency::Bulk)).as_deref(), Some(CROWDED));
+    drop(batches);
+    drop(again);
+    drop(worker);
+    finished(server)?;
+    Ok(())
+}
+
+#[test]
+fn a_call_with_less_than_a_millisecond_left_is_still_urgent() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let (tell, heard) = mpsc::channel();
+    let (address, server) = greeting_then(ready(&package), move |mut talk| {
+        while let Some(message) = talk.hear()? {
+            if let Message::Encode { call, .. } = &message {
+                tell.send((call.urgent, call.budget_ms)).map_err(|error| error.to_string())?;
+            }
+            if matches!(message, Message::Bye) {
+                break;
+            }
+        }
+        Ok(talk.seen)
+    })?;
+    let worker = joined(&address, &package)?;
+    let asked = worker.submit(vec![vec![1]], Urgency::Within(Duration::from_micros(500)))?;
+    assert_eq!(heard.recv_timeout(PATIENCE)?, (true, 0));
+    drop(asked);
+    drop(worker);
+    finished(server)?;
+    Ok(())
+}

@@ -106,3 +106,13 @@ fn a_timing_table_beyond_its_bound_or_with_a_zero_shape_is_refused() {
         assert_eq!(Message::decode(&writer.finish()), Err(Damaged), "shape {shape:?}");
     }
 }
+
+#[test]
+fn an_estimate_does_not_fall_as_the_area_grows_past_two_shapes_of_one_area() {
+    let shape = |rows, tokens, micros| TimingShape { rows, tokens, micros };
+    let timing = Timing { shapes: vec![shape(1, 64, 1_000), shape(8, 8, 100), shape(32, 8, 1_000)] };
+    assert_eq!(timing.estimate(1, 64), Some(Duration::from_micros(1_000)));
+    assert_eq!(timing.estimate(1, 65), Some(Duration::from_micros(1_000)));
+    let turned = Timing { shapes: vec![shape(8, 8, 100), shape(1, 64, 1_000), shape(32, 8, 1_000)] };
+    assert_eq!(turned.estimate(1, 65), Some(Duration::from_micros(1_000)));
+}

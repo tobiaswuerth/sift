@@ -56,6 +56,7 @@ crate::hash::checksum fn checksum (bytes : & [u8]) -> u64
 crate::held mod
 crate::held::awaited fn awaited < 'a , T > (signal : & Condvar , guard : MutexGuard < 'a , T > , most : Duration , pending : impl FnMut (& mut T) -> bool ,) -> MutexGuard < 'a , T >
 crate::held::locked fn locked < T > (mutex : & Mutex < T >) -> MutexGuard < '_ , T >
+crate::held::nap fn nap (most : Duration)
 crate::held::waited fn waited < 'a , T > (signal : & Condvar , guard : MutexGuard < 'a , T > , most : Duration) -> MutexGuard < 'a , T >
 crate::help mod
 crate::help::Alone struct

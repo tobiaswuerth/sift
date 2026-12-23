@@ -10,13 +10,13 @@ use std::time::Duration;
 use crate::fault::ConvertFault;
 use crate::kind;
 use crate::role::{Converter, ConverterKind};
-use sift_core::held::locked;
+use sift_core::held::{locked, nap};
 use sift_core::text::told;
 use sift_core::time::spanned;
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
 use sift_proto::stream::{receive, send};
-use sift_sched::pool::{Spawn, Task, spawned};
+use sift_sched::pool::{Spawn, detach};
 
 const CONVERT_SILENT: &str = "the convert worker ended without an answer: run it by hand to see why";
 const CONVERT_UNASKED: &str = "the convert worker answered a call it was not asked: run the same sift on both ends";
@@ -45,7 +45,7 @@ pub struct Process {
 
 impl Process {
     pub fn start(program: &Path, patience: Duration, cap: Option<u64>) -> Result<Self, ConvertFault> {
-        Self::started_with(program, patience, cap, &spawn_default)
+        Self::started_with(program, patience, cap, &detach)
     }
 
     pub fn started_with(
@@ -67,7 +67,7 @@ impl Process {
         from: Box<dyn Read + Send>,
         patience: Duration,
     ) -> Result<Self, ConvertFault> {
-        Self::paired_with(to, from, patience, &spawn_default)
+        Self::paired_with(to, from, patience, &detach)
     }
 
     pub fn paired_with(
@@ -193,13 +193,6 @@ fn read_answers(mut from: Box<dyn Read + Send>, sender: &SyncSender<Intake>) {
     }
 }
 
-fn spawn_default(name: String, work: Task) -> std::io::Result<()> {
-    let running = spawned(&name, work)?;
-    drop(name);
-    drop(running);
-    Ok(())
-}
-
 fn stop(child: &mut Child) {
     child.kill().unwrap_or_default();
     for _ in 0..STOP_TRIES {
@@ -208,13 +201,6 @@ fn stop(child: &mut Child) {
         }
         nap(STOP_NAP);
     }
-}
-
-fn nap(most: Duration) {
-    let held = Mutex::new(());
-    let changed = std::sync::Condvar::new();
-    let waiting = sift_core::held::awaited(&changed, locked(&held), most, |()| true);
-    drop(waiting);
 }
 
 fn unstarted(error: &std::io::Error) -> ConvertFault {

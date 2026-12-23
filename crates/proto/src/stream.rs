@@ -3,9 +3,10 @@ use std::io::{self, Read, Write};
 use sift_core::hash::checksum;
 use sift_core::num::wide;
 
+pub use crate::block::MOST_MESSAGE;
 use crate::message::Message;
 
-pub const MOST_MESSAGE: u64 = 256 << 20;
+const BYTES_IN_MIB: u64 = 1 << 20;
 
 const DAMAGED: &str = "a message arrived damaged";
 const CUT_OFF: &str = "a message was cut off";
@@ -18,7 +19,7 @@ pub fn send(to: &mut dyn Write, message: &Message) -> io::Result<()> {
 pub fn frame(to: &mut dyn Write, message: &Message) -> io::Result<()> {
     let body = message.encode();
     if wide(body.len()) > MOST_MESSAGE {
-        let said = format!("a message larger than {} MiB cannot be sent: send it in parts", MOST_MESSAGE >> 20);
+        let said = format!("a message larger than {} cannot be sent: send it in parts", sized(MOST_MESSAGE));
         return Err(io::Error::new(io::ErrorKind::InvalidInput, said));
     }
     to.write_all(&wide(body.len()).to_le_bytes())?;
@@ -27,6 +28,10 @@ pub fn frame(to: &mut dyn Write, message: &Message) -> io::Result<()> {
 }
 
 pub fn receive(from: &mut dyn Read) -> io::Result<Option<Message>> {
+    receive_within(from, MOST_MESSAGE)
+}
+
+pub fn receive_within(from: &mut dyn Read, most: u64) -> io::Result<Option<Message>> {
     let mut length = [0_u8; 8];
     if !filled(from, &mut length)? {
         return Ok(None);
@@ -36,8 +41,8 @@ pub fn receive(from: &mut dyn Read) -> io::Result<Option<Message>> {
         return Err(io::Error::new(io::ErrorKind::UnexpectedEof, CUT_OFF));
     }
     let length = u64::from_le_bytes(length);
-    if length > MOST_MESSAGE {
-        let said = format!("a message larger than {} MiB was announced", MOST_MESSAGE >> 20);
+    if length > most {
+        let said = format!("a message larger than {} was announced", sized(most));
         return Err(io::Error::new(io::ErrorKind::InvalidData, said));
     }
     let mut body = Vec::new();
@@ -51,6 +56,14 @@ pub fn receive(from: &mut dyn Read) -> io::Result<Option<Message>> {
     Message::decode(&body)
         .map(Some)
         .map_err(|cause| io::Error::new(io::ErrorKind::InvalidData, format!("{DAMAGED}: {cause}")))
+}
+
+fn sized(bytes: u64) -> String {
+    if bytes >= BYTES_IN_MIB {
+        format!("{} MiB", bytes.div_euclid(BYTES_IN_MIB))
+    } else {
+        format!("{} KiB", bytes >> 10)
+    }
 }
 
 fn filled(from: &mut dyn Read, head: &mut [u8]) -> io::Result<bool> {
