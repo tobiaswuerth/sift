@@ -1,14 +1,17 @@
 use std::io;
-use std::net::{Shutdown, TcpStream};
+use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use sift_encode::worker::Worker;
+use sift_encode::worker::{RemoteWorker, Worker};
 use sift_encode::{Encoder, Running, Urgency, WorkerFault};
 use sift_proto::message::{Message, Sent, Ticket};
 use sift_proto::readout::Readout;
+use sift_reach::dial::Dialer;
+use sift_reach::network::Network;
 use sift_sched::pool::{Task, spawned};
+use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
 use sift_testkit::worker::Serving;
 
@@ -113,7 +116,7 @@ fn a_failure_without_a_call_id_breaks_the_link_with_its_reason() -> Tested {
 fn a_call_not_answered_within_the_patience_ends_the_worker_and_says_so() -> Tested {
     let (_folder, package) = opened(None)?;
     let (address, server) = greeting_then(ready(&package), Talk::drain)?;
-    let worker = Worker::joined(&address, TOKEN, &package, &within(Duration::from_millis(200)))?;
+    let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &within(Duration::from_millis(200)))?;
     let message = said(worker.encode(vec![vec![1, 2]], Urgency::Bulk)).ok_or("an error")?;
     assert_eq!(message, "the model worker did not answer within 200 ms: it is ended");
     assert_eq!(worker.broken().map(|fault| fault.to_string()).as_deref(), Some(message.as_str()));
@@ -147,7 +150,8 @@ fn a_peer_that_never_greets_back_is_given_up_within_the_patience() -> Tested {
         talk.hear()?;
         talk.drain()
     })?;
-    let message = Worker::joined(&address, TOKEN, &package, &within(Duration::from_millis(200)))
+    let message = RemoteWorker::new(&address, TOKEN)
+        .joined(&package, &within(Duration::from_millis(200)))
         .err()
         .ok_or("an error")?
         .to_string();
@@ -264,14 +268,18 @@ fn a_thread_that_cannot_start_ends_the_link_and_the_writer_leaves() -> Tested {
         drop(running);
         Ok(())
     };
-    let failed =
-        Worker::joined_with(&served.address, TOKEN, &package, &patient(), &spawn).err().ok_or("an error")?.to_string();
+    let failed = RemoteWorker::new(&served.address, TOKEN)
+        .joined_with(&package, &patient(), &spawn)
+        .err()
+        .ok_or("an error")?
+        .to_string();
     assert_eq!(failed, "no thread could be started: the test refused the reader thread");
     assert!(!finished_writer.closed_after(RIG_DEADLINE));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     let refused =
         |_name: String, _work: Task| -> io::Result<()> { Err(io::Error::other("the test refused the writer thread")) };
-    let first = Worker::joined_with(&served.address, TOKEN, &package, &patient(), &refused)
+    let first = RemoteWorker::new(&served.address, TOKEN)
+        .joined_with(&package, &patient(), &refused)
         .err()
         .ok_or("an error")?
         .to_string();
@@ -346,5 +354,35 @@ fn an_urgent_call_is_sent_before_a_bulk_call_queued_ahead_of_it() -> Tested {
     assert_eq!(worker.broken(), None);
     control.shutdown(Shutdown::Both)?;
     drop(worker);
+    Ok(())
+}
+
+#[derive(Default)]
+struct Nameless {
+    asked: AtomicUsize,
+}
+
+impl Network for Nameless {
+    fn places(&self, _address: &str) -> io::Result<Vec<SocketAddr>> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Err(io::Error::other("the test knows no name"))
+    }
+
+    fn connect(&self, _place: &SocketAddr, _most: Duration) -> io::Result<TcpStream> {
+        Err(io::Error::other("the test connects nowhere"))
+    }
+}
+
+#[test]
+fn every_start_of_a_remote_worker_looks_its_name_up_through_the_one_dialer_it_was_given() -> Tested {
+    let (_folder, package) = opened(None)?;
+    let network = Arc::new(Nameless::default());
+    let dialer = Dialer::new(Arc::<Nameless>::clone(&network), Arc::new(Still::default()));
+    let remote = RemoteWorker::through(dialer, "models.example.org:7420", TOKEN);
+    for starts in 1..=2 {
+        let failed = remote.joined(&package, &patient()).err().ok_or("an error")?.to_string();
+        assert!(failed.contains("the test knows no name"), "{failed}");
+        assert_eq!(network.asked.load(Ordering::SeqCst), starts);
+    }
     Ok(())
 }

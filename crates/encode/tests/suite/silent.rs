@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use sift_encode::worker::Worker;
+use sift_encode::worker::{RemoteWorker, Worker};
 use sift_encode::{Encoder, Running, Urgency, WorkerFault, WorkerPatience};
 use sift_testkit::clock::Still;
 
@@ -46,7 +46,7 @@ impl Hushed {
         })?;
         let clock = Arc::new(Still::default());
         let patience = WorkerPatience { clock: Arc::<Still>::clone(&clock), most: PATIENCE };
-        let worker = Worker::joined(&address, TOKEN, &package, &patience)?;
+        let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &patience)?;
         Ok(Self { worker, clock, heard, server })
     }
 

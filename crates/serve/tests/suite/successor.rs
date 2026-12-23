@@ -91,6 +91,21 @@ fn while_an_engine_whose_door_does_not_answer_holds_the_home_no_other_is_started
 }
 
 #[test]
+fn an_engine_that_has_taken_its_door_back_and_still_holds_the_home_is_ending_and_no_older_sift() -> Tested {
+    let Succeeded { rig, engine, _left } = Succeeded::new()?;
+    let engines = Engines::new();
+    let withdrawn = Arc::new(Mutex::new(None));
+    let (kept, told) = (rig.home.clone(), Arc::clone(&withdrawn));
+    let home = waited_through(&rig.home, move || *locked(&told) = Some(kept.remove(DOOR)));
+    let said = format!("the engine of {} is ending and still holds it: try again in a moment", home.folder.display());
+    assert_eq!(caller(&home, &engines).call(&Call::Status), Err(Fault::Unreachable(said)));
+    assert_eq!(*locked(&withdrawn), Some(Ok(())));
+    assert_eq!(engines.started(), 0);
+    drop(engine);
+    Ok(())
+}
+
+#[test]
 fn a_door_left_behind_is_not_held_against_the_engine_that_has_yet_to_announce_its_own() -> Tested {
     let first = Succeeded::new()?;
     let opened = Arc::new(Mutex::new(None));

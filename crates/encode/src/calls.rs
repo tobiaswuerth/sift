@@ -57,7 +57,7 @@ fn limit(patience: Duration, urgency: Urgency) -> Limit {
 
 fn end_worker(ends: &Ends) {
     if ends.link.broken().is_some() {
-        ends.end(Duration::ZERO);
+        ends.cut();
     }
 }
 

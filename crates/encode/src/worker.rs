@@ -13,7 +13,7 @@ use sift_reach::dial::Dialer;
 use sift_sched::pool::{Spawn, Task, spawned};
 
 use crate::calls::{self, refused};
-use crate::ends::{Behind, Ends, LinkStream, Wires};
+use crate::ends::{Attended, Behind, Ends, LinkStream, Wires};
 use crate::fault::WorkerFault;
 use crate::link::{Limit, Receipt, SILENT, WorkerPatience};
 use crate::role::{Encoder, Forthcoming, Ranker, Running, Submitted, Urgency, Vectored};
@@ -82,27 +82,17 @@ impl Worker {
         let ended = WorkerFault::Ended(SILENT.to_owned());
         let (to, from) = pipes.ok_or(ended)?;
         let wires = Wires { to: Box::new(to), from: Box::new(from) };
-        let behind = Behind { child: Some(child), socket: None };
+        Self::attended(wires, Box::new(child), package, patience)
+    }
+
+    pub fn attended(
+        wires: Wires,
+        process: Box<dyn Attended>,
+        package: &Package,
+        patience: &WorkerPatience,
+    ) -> Result<Self, WorkerFault> {
+        let behind = Behind { child: Some(process), socket: None };
         greeted(Ends::open(wires, behind, patience.clone(), &spawn_default)?, package, "")
-    }
-
-    pub fn joined(
-        address: &str,
-        token: &str,
-        package: &Package,
-        patience: &WorkerPatience,
-    ) -> Result<Self, WorkerFault> {
-        Self::joined_with(address, token, package, patience, &spawn_default)
-    }
-
-    pub fn joined_with(
-        address: &str,
-        token: &str,
-        package: &Package,
-        patience: &WorkerPatience,
-        spawn: Spawn<'_>,
-    ) -> Result<Self, WorkerFault> {
-        joined_from(address, token, package, patience, spawn)
     }
 
     pub fn paired(
@@ -117,22 +107,43 @@ impl Worker {
     }
 }
 
-fn joined_from(
-    address: &str,
-    token: &str,
-    package: &Package,
-    patience: &WorkerPatience,
-    spawn: Spawn<'_>,
-) -> Result<Worker, WorkerFault> {
-    let refused = |error: std::io::Error| unable(address, &error);
-    let stream = Dialer::default().connected(address, WORKER_REACH).map_err(refused)?;
-    stream.set_write_timeout(Some(patience.most)).map_err(refused)?;
-    stream.set_nodelay(true).map_err(refused)?;
-    let shared = Arc::new(stream);
-    let to = Box::new(LinkStream { stream: Arc::clone(&shared) });
-    let from = Box::new(LinkStream { stream: Arc::clone(&shared) });
-    let behind = Behind { child: None, socket: Some(shared) };
-    greeted(Ends::open(Wires { to, from }, behind, patience.clone(), spawn)?, package, token)
+pub struct RemoteWorker {
+    address: String,
+    token: String,
+    dialer: Dialer,
+}
+
+impl RemoteWorker {
+    #[must_use]
+    pub fn new(address: &str, token: &str) -> Self {
+        Self::through(Dialer::default(), address, token)
+    }
+
+    #[must_use]
+    pub fn through(dialer: Dialer, address: &str, token: &str) -> Self {
+        Self { address: address.to_owned(), token: token.to_owned(), dialer }
+    }
+
+    pub fn joined(&self, package: &Package, patience: &WorkerPatience) -> Result<Worker, WorkerFault> {
+        self.joined_with(package, patience, &spawn_default)
+    }
+
+    pub fn joined_with(
+        &self,
+        package: &Package,
+        patience: &WorkerPatience,
+        spawn: Spawn<'_>,
+    ) -> Result<Worker, WorkerFault> {
+        let refused = |error: std::io::Error| unable(&self.address, &error);
+        let stream = self.dialer.connected(&self.address, WORKER_REACH).map_err(refused)?;
+        stream.set_write_timeout(Some(patience.most)).map_err(refused)?;
+        stream.set_nodelay(true).map_err(refused)?;
+        let shared = Arc::new(stream);
+        let to = Box::new(LinkStream { stream: Arc::clone(&shared) });
+        let from = Box::new(LinkStream { stream: Arc::clone(&shared) });
+        let behind = Behind { child: None, socket: Some(shared) };
+        greeted(Ends::open(Wires { to, from }, behind, patience.clone(), spawn)?, package, &self.token)
+    }
 }
 
 fn greeted(ends: Ends, package: &Package, token: &str) -> Result<Worker, WorkerFault> {
