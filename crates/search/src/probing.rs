@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
@@ -67,6 +68,11 @@ enum Outset {
 
 type Chore<T> = Job<Result<T, Failure>>;
 
+struct Weighed {
+    checked: Checked,
+    blank: Vec<u32>,
+}
+
 struct Shelved<T> {
     shelf: usize,
     held: T,
@@ -120,11 +126,37 @@ fn guess(asked: &Asked<'_>, shelf: &Shelf, clusters: Vec<u32>) -> Chore<Guessed>
     })
 }
 
-fn rescore(asked: &Asked<'_>, shelf: &Shelf, rows: Vec<u32>) -> Chore<Checked> {
+fn weigh(asked: &Asked<'_>, shelf: &Shelf, mut rows: Vec<u32>) -> Chore<Weighed> {
     work(asked, shelf, move |shelf, io, _| {
         let near = rescored(io, &shelf.vectors, &shelf.query, &rows)?;
-        held(shelf, io, Checked { found: scored(&near), whole: true })
+        let sound: HashSet<u32> = near.iter().map(|near| near.row.saturating_sub(shelf.vectors.first())).collect();
+        rows.retain(|row| !sound.contains(row));
+        let checked = held(shelf, io, Checked { found: scored(&near), whole: true })?;
+        Ok(Weighed { checked, blank: rows })
     })
+}
+
+fn rescued<'a>(shelf: &'a Shelf, words: &'a [Gathered], turns: &[Range<usize>]) -> impl Iterator<Item = u32> + 'a {
+    let phrasing = shelf.site.phrasing;
+    let best = words.get(phrasing).map_or(&[][..], |gathered| gathered.candidates.as_slice());
+    let turn = turns.get(phrasing).cloned().unwrap_or_default();
+    best.iter().skip(turn.start).take(turn.len()).filter_map(|candidate| shelf.local(candidate))
+}
+
+fn following(
+    shelves: &[Shelf],
+    words: &[Gathered],
+    turns: &[Range<usize>],
+    blanks: &[Shelved<Vec<u32>>],
+) -> Vec<Range<usize>> {
+    let vacant = |phrasing: usize| {
+        let own = blanks.iter().filter_map(|blank| {
+            let shelf = shelves.get(blank.shelf).filter(|shelf| shelf.site.phrasing == phrasing)?;
+            Some(rescued(shelf, words, turns).filter(|row| blank.held.contains(row)).count())
+        });
+        own.fold(0_usize, usize::saturating_add)
+    };
+    turns.iter().enumerate().map(|(phrasing, turn)| turn.end..turn.end.saturating_add(vacant(phrasing))).collect()
 }
 
 fn unread(asked: &Asked<'_>, site: Site, why: &dyn fmt::Display) -> String {
@@ -263,18 +295,31 @@ impl Sweep<'_, '_> {
         for phrasing in 0..self.reaches.len() {
             join(&mut rows, guesses, leading(&own(shelves, phrasing, guesses), RESCORED));
         }
+        let mut turns: Vec<Range<usize>> = words.iter().map(|_| 0..RESCUED).collect();
+        while turns.iter().any(|turn| !turn.is_empty()) {
+            for (shelf, held) in shelves.iter().zip(&mut rows) {
+                held.extend(rescued(shelf, words, &turns));
+            }
+            let blanks = self.rescore(&mut rows);
+            turns = following(shelves, words, &turns, &blanks);
+        }
+    }
+
+    fn rescore(&mut self, rows: &mut [Vec<u32>]) -> Vec<Shelved<Vec<u32>>> {
         let mut queued = Vec::new();
-        for (place, (shelf, held)) in shelves.iter().zip(&mut rows).enumerate() {
-            let best = words.get(shelf.site.phrasing).map_or(&[][..], |gathered| gathered.candidates.as_slice());
-            held.extend(best.iter().take(RESCUED).filter_map(|candidate| shelf.local(candidate)));
-            held.sort_unstable();
-            held.dedup();
-            let most = if shelf.phrases.is_empty() { RESCORED_LOT } else { held.len() };
-            queued.extend(lots(place, held, most, |lot| rescore(self.asked, shelf, lot)));
+        for (place, (shelf, held)) in self.shelves.iter().zip(rows).enumerate() {
+            let mut own = std::mem::take(held);
+            own.sort_unstable();
+            own.dedup();
+            let most = if shelf.phrases.is_empty() { RESCORED_LOT } else { own.len() };
+            queued.extend(lots(place, &own, most, |lot| weigh(self.asked, shelf, lot)));
         }
-        for Shelved { shelf, held } in self.run(queued) {
-            self.keep(shelf, &held);
+        let mut blanks = Vec::new();
+        for Shelved { shelf, held: Weighed { checked, blank } } in self.run(queued) {
+            self.keep(shelf, &checked);
+            blanks.push(Shelved { shelf, held: blank });
         }
+        blanks
     }
 }
 

@@ -8,6 +8,7 @@ pub mod promise;
 pub mod plan;
 pub mod marks;
 pub mod claims;
+pub mod addresses;
 mod work;
 pub mod pass;
 mod feed;

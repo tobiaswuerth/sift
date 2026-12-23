@@ -29,12 +29,12 @@ e9abdfe17b83a182b763d90aabd2c40b tests/suite/attack.rs::deadline
 91403680f1dc352a95df5c2a2ad68bff tests/suite/attack.rs::only_stop_marks_and_unbalanced_quotes_are_refused_by_the_query
 b8cd188a4ec0489c7d0af3c8507d229c tests/suite/attack.rs::overlapping_spans_of_one_document_are_one_hit_naming_both_phrasings
 731de4f0aa16aa5f4ea3af9d4e49b9e5 tests/suite/attack.rs::twenty_phrasings_of_ten_thousand_characters_are_answered_in_one_call
-2e6f9df0662f71fc6eb710c0f085321b tests/suite/blanks.rs::a_passage_whose_vector_is_a_row_of_zeros_is_found_by_its_words_and_never_by_meaning
+71e06b8082340447866a72857f30cf2f tests/suite/blanks.rs::a_passage_whose_vector_is_a_row_of_zeros_is_found_by_its_words_and_never_by_meaning
 460d788259650d554ca88ecb2c44a36c tests/suite/blanks.rs::blanked
 032518328e972c2f50cd81682b00479a tests/suite/blanks.rs::by_cluster
 b235ed52eca81410f87980aeae92aa07 tests/suite/blanks.rs::places
 9bc9cb9d433ff0ef4ff91507fbe78387 tests/suite/blanks.rs::plain
-621d873d636c76bde1b3b58dd0461315 tests/suite/blanks.rs::row_of
+1a91a0d195a1744b38edda68ae958774 tests/suite/blanks.rs::row_of
 2dc2bd8537757cbdf9604282cecd0820 tests/suite/blanks.rs::vector_files
 43292e797391de0391477e6dd4ec6e14 tests/suite/breaking.rs::Faulting::create
 7f7ac335ca769499266f7d33951b09ba tests/suite/breaking.rs::Faulting::erase
@@ -94,9 +94,10 @@ bfbdc3bebfd4e968b1efa05d41233759 tests/suite/cutting.rs::Garbling::read
 79733d529f67e86138345b7afa5812fa tests/suite/cutting.rs::Garbling::remove
 ab6270d530de2721df60e23fd89def36 tests/suite/cutting.rs::Garbling::rename
 5ae4ab70d7b9e90c8c4dc683055ee3c5 tests/suite/cutting.rs::Garbling::settle
-76ebf96c7e12348a2d575749c667507b tests/suite/cutting.rs::a_cluster_for_each_row
+ed81147f342f3648b3ac42d54ef350cf tests/suite/cutting.rs::a_cluster_for_each_row
 582b93b162328c074bee76a634804609 tests/suite/cutting.rs::a_file_that_many_lots_of_one_question_read_wrong_is_proven_once
 0bf8dff0eed493e1b8c4c931ef78a48a tests/suite/cutting.rs::a_search_cut_into_lots_finds_what_one_job_a_step_finds_on_one_thread_and_on_eight
+9c48ae1f32888b0d967d18186d6e8acf tests/suite/cutting.rs::clustered_by_row
 0e6cf60b293162b7ef95ad8212158d0f tests/suite/cutting.rs::in_rounds
 2dd34c66b110961dbfe80619d3502b0c tests/suite/cutting.rs::named
 91179d1b8dff1a2d4656cdbdd5e4bbc3 tests/suite/cutting.rs::one_job_a_step
@@ -383,6 +384,9 @@ e2b8663b08eb32c5f21d29669c22e44b tests/suite/request_edges.rs::a_prefix_matching
 6ca7bc009d87958f9ee99499c737913f tests/suite/request_edges.rs::letter
 93f0deaaa85f38cf8c9fd1f31b857e9b tests/suite/request_edges.rs::the_note_of_a_wide_prefix_is_paid_from_the_size_before_hits_are_placed
 9dfc888f836831a58e41ff215abd78b6 tests/suite/request_edges.rs::zetas
+856108302ed536e03377b2d5127f9d0f tests/suite/rescued.rs::filed
+4b2c70aaa7cfea872efe5122f6b80e1b tests/suite/rescued.rs::harbour
+26befa884eb6e5654b68462524cd3a6e tests/suite/rescued.rs::the_50_best_of_the_words_are_scored_exactly_and_a_row_of_zeros_takes_no_place_among_them
 b954f86147d4ecfcd8ee203c3d31b41c tests/suite/scenarios.rs::a_long_sync_publishes_as_it_goes
 a5d1d533bd6a3518da574dc1d729ad98 tests/suite/scenarios.rs::a_query_longer_than_the_words_searched_says_it_was_searched_by_its_beginning
 56f3d512133951fca12ec520893aefbd tests/suite/scenarios.rs::a_record_whose_id_another_record_of_its_file_has_is_reported_and_the_other_kept

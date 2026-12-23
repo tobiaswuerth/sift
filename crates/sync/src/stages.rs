@@ -10,6 +10,7 @@ use sift_sched::chain::{By, Emit, Spec};
 use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::failure::Failure;
 
+use crate::addresses::Owner;
 use crate::convert::{Format, drafted, format};
 use crate::converting::{Lodging, RECORD, TAKEN, convert_file, convert_text, escaped, lodging};
 use crate::encode;
@@ -22,7 +23,7 @@ use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
 const MOST_FILE: u64 = 64 << 20;
 const HASH_STEP: u64 = 16 << 20;
 const TOO_LARGE_TEXT: &str = "is larger than 64 MiB: split the file";
-const RECORDS_READ: u64 = 4 << 20;
+const RECORDS_READ: u64 = 1 << 20;
 const MOST_NESTED: usize = 256;
 const NOT_READ: &str = "is not a format sift reads: convert it to Markdown, text or JSON Lines";
 pub(crate) const INDEX: usize = 4;
@@ -60,7 +61,8 @@ fn step(run: &Run, work: Word, emit: &mut Emit<Work>) {
         Word::File { fetch, content, file } => convert_file(run, fetch, content, &file, emit),
         Word::Records { path, line, bytes } => {
             let lines = (line..).zip(bytes.split(|byte| *byte == b'\n'));
-            gather(run, lines.filter_map(|(number, text)| recorded(run, &path, number, text)).collect(), emit);
+            let file = RecordFile { path: &path, owner: run.addresses.owner(&path) };
+            gather(run, lines.filter_map(|(number, text)| recorded(run, &file, number, text)).collect(), emit);
         }
         Word::Build(batch) => index(run, batch),
         Word::Fold(fold) => finish_fold(run, &fold),
@@ -139,7 +141,8 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
             Sighting::Found(entry) => Some(entry),
             Sighting::Missing => None,
             Sighting::Again => {
-                if locked(&run.records).contains_key(&ContentHash::of(path.as_bytes()).short()) {
+                let owner = run.addresses.held_by(ContentHash::of(path.as_bytes()).short());
+                if owner.is_some_and(|owner| owner != Owner::FILE) {
                     run.fail(path, TAKEN.to_owned());
                 }
                 continue;
@@ -264,7 +267,13 @@ fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     send(run, emit, Word::Records { path: fetch.path, line: fetch.line, bytes }, weight);
 }
 
-fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
+struct RecordFile<'a> {
+    path: &'a str,
+    owner: Owner,
+}
+
+fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Option<Ready> {
+    let path = file.path;
     if line.iter().all(u8::is_ascii_whitespace) {
         return None;
     }
@@ -277,7 +286,7 @@ fn recorded(run: &Run, path: &str, number: u64, line: &[u8]) -> Option<Ready> {
     };
     let content = ContentHash::of(line);
     let entry = held(format!("{path}#{}", escaped(&record.id)), RECORD, content);
-    let known = match lodging(run, path, &entry.path) {
+    let known = match lodging(run, file.owner, &entry.path) {
         Lodging::Free(known) => known,
         Lodging::Twice => {
             let reason = format!(
