@@ -2,6 +2,7 @@ use std::io::Read;
 
 use super::calendar::Epoch;
 use crate::fault::ConvertFault;
+use crate::grid::naming::sheet_name;
 use crate::office::package::OfficeFile;
 use crate::office::xml::{Events, Namespace, Tag};
 
@@ -55,9 +56,10 @@ fn tab(element: &Tag) -> Result<Tab, ConvertFault> {
     let name = element.attribute(Namespace::Unbound, "name").filter(|name| !name.trim().is_empty());
     let name = name.ok_or_else(|| ConvertFault::Refused("the workbook names a sheet without a name".to_owned()))?;
     let link = element.attribute(Namespace::Link, "id").filter(|link| !link.is_empty()).ok_or_else(|| {
+        let name = sheet_name(name);
         ConvertFault::Refused(format!("the workbook names the sheet `{name}` without a reference to its part"))
     })?;
     let hidden =
         element.attribute(Namespace::Unbound, "state").is_some_and(|state| HIDDEN_STATES.contains(&state.trim()));
-    Ok(Tab { name: name.to_owned(), link: link.to_owned(), hidden })
+    Ok(Tab { name: sheet_name(name), link: link.to_owned(), hidden })
 }

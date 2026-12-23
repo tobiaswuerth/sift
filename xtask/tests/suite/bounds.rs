@@ -151,6 +151,31 @@ fn a_reachable_field_without_a_test_asserting_its_constant_is_named() {
 }
 
 #[test]
+fn a_slice_a_long_lived_type_may_own_is_a_collection_in_every_form() {
+    let path = "crates/one/src/a.rs";
+    let faults = |kind: &str, bound: &str| {
+        let code = format!(
+            "const LIMIT: usize = 2;\ntype Row = Box<[u8]>;\nstruct Worker<'a> {{ held: {kind} }}\n\
+             fn fits(worker: &Worker<'_>) -> bool {{ worker.held.len() <= {bound} }}\n"
+        );
+        let tests = "#[test]\nfn t() { assert_eq!(LIMIT, 2); }\n";
+        parsed_faults(&[source(path, &code), source("crates/one/tests/suite/main.rs", tests)], |parsed| {
+            bounds::faults(parsed, &[])
+        })
+    };
+    let owned =
+        ["Box<[u8]>", "Arc<[Mutex<u8>]>", "Rc<[u8]>", "Cow<'a, [u8]>", "Option<Box<[String]>>", "Row", "&'a Row"];
+    for kind in owned {
+        assert_eq!(faults(kind, "2"), [field(path, 3, "Worker", "held")], "{kind}");
+        assert_eq!(faults(kind, "LIMIT"), Vec::<String>::new(), "{kind}");
+    }
+    for kind in ["&'a [u8]", "&'a mut [u8]", "[u8; 4]", "Box<[u8; 4]>", "Box<str>", "String", "Cow<'a, str>"] {
+        assert_eq!(faults(kind, "2"), Vec::<String>::new(), "{kind}");
+    }
+    assert_eq!(faults("&'a [Vec<u8>]", "2"), [field(path, 3, "Worker", "held")]);
+}
+
+#[test]
 fn every_bound_exception_names_its_reason() {
     assert_eq!(BOUNDS.iter().chain(SIZED).filter(|entry| entry.reason.trim().is_empty()).count(), 0);
 }

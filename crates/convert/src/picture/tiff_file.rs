@@ -49,6 +49,16 @@ struct TiffPage {
     jpeg: bool,
 }
 
+fn opened(bytes: &[u8]) -> Result<TiffDecoder<'_>, ConvertFault> {
+    let mut limits = Limits::default();
+    limits.decoding_buffer_size = far(MOST_DECODED);
+    Ok(Decoder::new(Cursor::new(bytes)).map_err(undecoded)?.with_limits(limits))
+}
+
+pub(crate) fn sized(bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
+    TiffPage::of(&mut opened(bytes)?).map(|page| page.size)
+}
+
 pub(crate) fn pages(bytes: &[u8]) -> Result<Vec<Result<(), ConvertFault>>, ConvertFault> {
     let mut pages = Vec::new();
     walk(bytes, |_, page, _| {
@@ -80,9 +90,7 @@ fn walk<'a>(
     bytes: &'a [u8],
     mut visit: impl FnMut(u32, Result<TiffPage, ConvertFault>, &mut TiffDecoder<'a>) -> ControlFlow<()>,
 ) -> Result<(), ConvertFault> {
-    let mut limits = Limits::default();
-    limits.decoding_buffer_size = far(MOST_DECODED);
-    let mut decoder = Decoder::new(Cursor::new(bytes)).map_err(undecoded)?.with_limits(limits);
+    let mut decoder = opened(bytes)?;
     let mut number = 1;
     let mut stopped = visit(number, TiffPage::of(&mut decoder), &mut decoder);
     while stopped.is_continue() && decoder.more_images() {

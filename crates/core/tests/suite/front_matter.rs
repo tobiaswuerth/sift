@@ -1,4 +1,4 @@
-use sift_core::fields::{DateParts, FieldValue, HeldFields, MARK, date_like, dated, term};
+use sift_core::fields::{FieldValue, HeldFields, MARK, term};
 use sift_core::front_matter::{Unreadable, read};
 
 fn values(text: &str) -> Result<Vec<FieldValue>, Unreadable> {
@@ -304,36 +304,6 @@ fn a_key_that_holds_the_mark_between_key_and_value_is_left_out() {
     fields.hold("a", "b=c");
     assert_eq!(fields.into_values(), pairs(&[("a", "b=c")]));
     assert_ne!(term("a", "b=c"), term("ab", "c"));
-}
-
-#[test]
-fn dates_are_recognised_by_their_marks_and_length() {
-    assert!(date_like("2024-05"));
-    assert!(date_like("2024-05-17t10:30"));
-    assert!(!date_like("2024-1"));
-    assert!(!date_like("2024-05-17z"));
-}
-
-#[test]
-fn a_time_alone_and_a_day_without_its_time_are_no_dates() {
-    for text in ["08:30:00", "2024-05-17t", "t10:30:00", "-2024-05"] {
-        assert!(!date_like(text), "{text}");
-    }
-    assert!(date_like("2024-05-17t10"));
-}
-
-#[test]
-fn a_moment_with_a_zone_or_a_fraction_is_a_date_by_its_written_parts() {
-    let written = Some(DateParts { day: "2024-05-17", time: "10:30:00" });
-    for end in ["z", "+02:00", "-0500", "+02", ".5", ".123z", ".123456-05:00"] {
-        assert_eq!(dated(&format!("2024-05-17t10:30:00{end}")), written, "{end}");
-    }
-    for end in ["z", "zz", "+", "+2:0:0", "+0a", ".", ".z", ".5.5", "+01+02", "z+01"] {
-        assert_eq!(dated(&format!("2024-05-17t{end}")), None, "{end}");
-    }
-    for end in ["zz", "+", "+2:0:0", "+0a", ".", ".z", ".5.5", "+01+02", "z+01"] {
-        assert_eq!(dated(&format!("2024-05-17t10:30:00{end}")), None, "{end}");
-    }
 }
 
 #[test]
