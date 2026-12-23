@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
 
@@ -101,7 +102,7 @@ impl<'de> Visitor<'de> for AttachedNames {
 
     fn visit_map<A: MapAccess<'de>>(mut self, mut map: A) -> Result<Self, A::Error> {
         while let Some(name) = map.next_key::<String>()? {
-            map.next_value::<IgnoredAny>()?;
+            map.next_value::<BTreeMap<String, IgnoredAny>>()?;
             self.0.push(name);
         }
         Ok(self)
@@ -112,6 +113,20 @@ impl<'de> Deserialize<'de> for AttachedNames {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer.deserialize_map(Self::default())
     }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum NotebookGiven<T> {
+    Meant(T),
+    Other(IgnoredAny),
+}
+
+pub(super) fn meant<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Option<T>, D::Error> {
+    NotebookGiven::deserialize(deserializer).map(|given| match given {
+        NotebookGiven::Meant(value) => Some(value),
+        NotebookGiven::Other(IgnoredAny) => None,
+    })
 }
 
 pub(super) fn said(kind: Kind, text: &str) -> Vec<Piece> {

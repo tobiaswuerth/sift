@@ -1,5 +1,6 @@
 use sift_proto::readout::Readout;
 
+use crate::codepage;
 use crate::excel;
 use crate::fault::ConvertFault;
 use crate::html;
@@ -14,21 +15,21 @@ use crate::role::ConverterKind;
 use crate::rtf;
 use crate::word;
 
-const PLAIN_VERSION: u64 = 1;
-const WORD_VERSION: u64 = 1;
-const POWERPOINT_VERSION: u64 = 1;
-const EXCEL_VERSION: u64 = 1;
-const HTML_VERSION: u64 = 5;
-const OPEN_DOCUMENT_VERSION: u64 = 4;
-const SAVED_PAGE_VERSION: u64 = 6;
-const NOTEBOOK_VERSION: u64 = 4;
+const PLAIN_VERSION: u64 = 2;
+const WORD_VERSION: u64 = 2;
+const POWERPOINT_VERSION: u64 = 2;
+const EXCEL_VERSION: u64 = 2;
+const HTML_VERSION: u64 = 6;
+const OPEN_DOCUMENT_VERSION: u64 = 5;
+const SAVED_PAGE_VERSION: u64 = 7;
+const NOTEBOOK_VERSION: u64 = 5;
 const RICH_TEXT_VERSION: u64 = 6;
-const PDF_VERSION: u64 = 6;
+const PDF_VERSION: u64 = 7;
 const ZIP_VERSION: u64 = 2;
 const TAR_VERSION: u64 = 1;
 const GZIP_VERSION: u64 = 1;
-const EML_VERSION: u64 = 6;
-const MSG_VERSION: u64 = 7;
+const EML_VERSION: u64 = 7;
+const MSG_VERSION: u64 = 8;
 const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
 const POWERPOINT_EXTENSIONS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
 const EXCEL_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm"];
@@ -164,7 +165,7 @@ pub fn kind(name: &str) -> Option<ConverterKind> {
 
 pub(crate) fn single(sole: Sole, input: Input<'_>, pdf: &mut PdfLibrary) -> Result<Readout, ConvertFault> {
     let blocks = match sole {
-        Sole::Plain => plain::parse(&input.whole()?),
+        Sole::Plain => plain::parse(&codepage::unstated(&input.whole()?)),
         Sole::Html => html::parse(&input.whole()?)?,
         Sole::SavedPage => eml::page(&input.whole()?)?,
         Sole::Notebook => notebook::parse(&input.whole()?)?,

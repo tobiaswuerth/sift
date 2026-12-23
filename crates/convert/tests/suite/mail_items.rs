@@ -10,7 +10,7 @@ use crate::office::Tested;
 
 const ROUNDS: usize = 200;
 const DAY_AND_TIME: usize = 19;
-const CLASS: u16 = 0x001A;
+pub(crate) const CLASS: u16 = 0x001A;
 const COMPANY: u16 = 0x3A16;
 const CONTACT_NAME: u16 = 0x3001;
 const MESSAGE_PAGE: u16 = 0x3FFD;
@@ -19,10 +19,10 @@ const NAMED_BY_TEXT: u16 = APPOINTMENTS + 1;
 const ADDRESSES: u16 = 8;
 const OTHER_PLACE: u16 = 0x8000;
 const WORDED_PLACE: u16 = 0x8001;
-const START: u16 = 0x8002;
-const END: u16 = 0x8003;
-const PLACE: u16 = 0x8004;
-const START_ZONE: u16 = 0x8005;
+pub(crate) const START: u16 = 0x8002;
+pub(crate) const END: u16 = 0x8003;
+pub(crate) const PLACE: u16 = 0x8004;
+pub(crate) const START_ZONE: u16 = 0x8005;
 const END_ZONE: u16 = 0x8006;
 const FIRST_ADDRESS: u16 = 0x8007;
 const FIRST_SHOWN: u16 = 0x8008;
@@ -43,7 +43,7 @@ const KNOWN: [Naming; 12] = [
     Naming { number: 0x801B, kind: ADDRESSES },
     Naming { number: 0x801A, kind: ADDRESSES },
 ];
-const JANUARY: u64 = 1_768_519_800;
+pub(crate) const JANUARY: u64 = 1_768_519_800;
 const JULY: u64 = 1_784_154_600;
 
 struct Naming {
@@ -58,7 +58,7 @@ struct Turn {
     hour: u16,
 }
 
-struct Rule {
+pub(crate) struct Rule {
     year: u16,
     bias: i32,
     winter: Turn,
@@ -69,7 +69,7 @@ const fn at(month: u16, weekday: u16, week: u16, hour: u16) -> Turn {
     Turn { month, weekday, week, hour }
 }
 
-const fn zurich() -> Rule {
+pub(crate) const fn zurich() -> Rule {
     Rule { year: 1601, bias: -60, winter: at(10, 0, 5, 3), summer: at(3, 0, 5, 2) }
 }
 
@@ -86,7 +86,7 @@ fn turned(turn: &Turn) -> Vec<u8> {
     parts.into_iter().flat_map(u16::to_le_bytes).collect()
 }
 
-fn zone(rules: &[Rule]) -> Vec<u8> {
+pub(crate) fn zone(rules: &[Rule]) -> Vec<u8> {
     let mut bytes = vec![2, 1, 8, 0, 2, 0, 1, 0, 65, 0];
     bytes.extend(u16::try_from(rules.len()).unwrap_or(0).to_le_bytes());
     for rule in rules {
@@ -100,7 +100,7 @@ fn zone(rules: &[Rule]) -> Vec<u8> {
     bytes
 }
 
-fn known() -> Msg {
+pub(crate) fn known() -> Msg {
     listed(&entries())
 }
 
@@ -120,13 +120,13 @@ fn listed(entries: &[u8]) -> Msg {
     Msg::new().binary(storage, 0x0002, &[set(2), set(4)].concat()).binary(storage, 0x0003, entries)
 }
 
-fn appointment(start: u64, end: u64) -> Msg {
+pub(crate) fn appointment(start: u64, end: u64) -> Msg {
     bare(&[time(START, start), time(END, end)]).with(known()).wide("", CLASS, "IPM.Appointment")
 }
 
 fn told(lines: &[&str]) -> Vec<Readout> {
     let fields = lines.iter().filter_map(|line| line.split_once(": "));
-    let fields = fields.map(|(label, value)| field(&label.to_lowercase(), value)).collect();
+    let fields = fields.map(|(label, value)| field(&label.to_lowercase(), value.trim_end_matches(" (UTC)"))).collect();
     let words = if lines.is_empty() { Vec::new() } else { vec![paragraph(&lines.join("\n"))] };
     vec![letter("", fields, words)]
 }
@@ -273,7 +273,7 @@ fn an_appointment_attached_to_a_message_finds_its_details_by_the_names_of_the_ou
     let expected = letter(
         "Tour.msg",
         vec![field("subject", "Tour"), field("start", "2026-01-15T23:30:00"), field("place", "Pier 4")],
-        vec![piece(Kind::Heading(1), "Tour"), paragraph("Start: 2026-01-15T23:30:00\nPlace: Pier 4")],
+        vec![piece(Kind::Heading(1), "Tour"), paragraph("Start: 2026-01-15T23:30:00 (UTC)\nPlace: Pier 4")],
     );
     assert_eq!(read_outlook(msg.build()?)?.last(), Some(&expected));
     Ok(())

@@ -78,14 +78,14 @@ whose pages cannot be loaded is read without them: a note names the pages and th
 
 Text is read in the set the file states. The sets of the web standard are read (UTF-8 and UTF-16, the ISO 8859,
 Windows, KOI8 and Mac sets it lists, and those of Chinese, Japanese and Korean), and the DOS pages 437 and 850. Not
-read are the pages 720, 852, 857, 1361 and other old single-byte pages, ISO-2022-KR, ISO-2022-CN, HZ and EUC-TW,
-and a Japanese text that shifts half-width letters in (ISO-2022-JP, pages 50220 to 50222); English text in one of
-them is. A web page that is valid UTF-8 is read as such whatever it states, and one that states no known set as
-Western. A text of a mail or of an Outlook file that names no set is read as UTF-8 where it is valid, else as
-Western. A text that states UTF-8 but holds more broken sequences than sound letters of it is read as Western. Bytes a
-code page leaves undefined are shown as the replacement character. The page 21866 (KOI8-U) follows the web standard
-and Windows, with the letters ў and Ў at AE and BE; the pages 28591 and 28599 show at 80 to 9F the letters of the
-Windows page that goes with them, as browsers do.
+read are the pages 720, 852, 857, 1361 and other old single-byte pages, ISO-2022-KR, ISO-2022-CN, HZ and EUC-TW, and a
+Japanese text that shifts half-width letters in (ISO-2022-JP, pages 50220 to 50222); English text in one of them is. A
+web page that is valid UTF-8 is read as such whatever it states, else in the set it states. A text that states no set,
+in a web page, a mail, an Outlook file or a log (`.log`), and one that states UTF-8 are judged by their letters: UTF-8
+unless they hold more broken sequences than sound letters of it, else Western; a byte-order mark decides for UTF-16.
+Bytes a code page leaves undefined are shown as the replacement character. The page 21866 (KOI8-U) follows the web
+standard and Windows, with the letters ў and Ў at AE and BE; the pages 28591 and 28599 show at 80 to 9F the letters of
+the Windows page that goes with them, as browsers do.
 
 A page of a PDF is cut into paragraphs where its lines show them: at a gap wider than the usual distance of the page's
 lines and than the distances beside it, and at an indented line after a finished sentence; never after a line that
@@ -93,20 +93,26 @@ ends in a hyphen. Three or more single lines in a row that are all set equally f
 words and their order stay as the file has them. A page of more than 64 KiB of text is kept in one piece.
 
 A text of OpenDocument gives the headers of its pages first and their footers last, each wording once, without the
-page number; a header that is switched off is left out, and so are the headers of sheets and slides. When the part
-that holds them is damaged, the text is read and a note says so. A flat OpenDocument file, one XML text instead of an
-archive, is read like the packed one. A rich text gives the description of a picture or shape as a paragraph after
+page number; a header that is switched off is left out, and so are the headers of sheets and slides. When they cannot
+be read, the text is read and a note says so. A flat OpenDocument file, one XML text instead of an archive, is read
+like the packed one, and the pictures it holds are passed over whatever their size; it is refused only where its XML
+itself is broken, since nothing after that place can be found. A rich text gives the description of a picture or shape as a paragraph after
 the one it stands in, never its bytes.
 
 An output of a notebook is read in the form that says most: a web form when it holds a table, or when the plain form
 only names an object (`<IPython.core.display.HTML object>`); then Markdown; else the plain form, as code. A heading in
 an output is text, since it is no heading of the notebook. The attachments of a cell are named in a line that says
-they are not read.
+they are not read. A value of another type than the format gives it is passed over where the notebook shows an output
+or an attachment; the source of a cell must be a text or its lines.
 
 The start and end of an Outlook appointment or meeting are told on the clock of the zone the appointment itself holds,
 summer time included, so that a filter by day finds it on the day its people see; without a zone that can be followed
-they are told in UTC. The fields are `start`, `end` and `place`; those of a contact are `name`, `company`, `email` and
-`address`.
+they are told in UTC. A line that tells a time in UTC says so, the date of a mail too; the field holds the time alone.
+The fields are `start`, `end` and `place`; those of a contact are `name`, `company`, `email` and `address`. Details that
+cannot be read are left out with a note, and the message is read.
+
+A field holds at most 1 KiB. A longer subject, place or address, or a longer title or author of a PDF, stands in the
+text and in no field. A field holds no control characters.
 
 A file that holds others is read anew when the reader of anything it may hold changes. A value under a merged cell
 is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it.

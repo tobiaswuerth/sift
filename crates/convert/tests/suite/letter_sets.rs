@@ -30,7 +30,7 @@ const SCRIPTS: &[Script] = &[
     Script { label: "euc-jp", page: 51932, bytes: b"\xC6\xFC\xCB\xDC\xB8\xEC", text: "日本語" },
     Script { label: "iso-2022-jp", page: 50220, bytes: b"\x1B$BF|K\\8l\x1B(B", text: "日本語" },
     Script { label: "gb2312", page: 936, bytes: b"\xD6\xD0\xCE\xC4", text: "中文" },
-    Script { label: "gb18030", page: 54936, bytes: b"\xD6\xD0\x81\x30\x81\x30", text: "中\u{80}" },
+    Script { label: "gb18030", page: 54936, bytes: b"\xD6\xD0\x81\x30\x84\x36", text: "中¥" },
     Script { label: "big5", page: 950, bytes: b"\xA4\xA4\xA4\xE5", text: "中文" },
     Script { label: "euc-kr", page: 949, bytes: b"\xC7\xD1\xB1\xDB", text: "한글" },
     Script { label: "iso-8859-3", page: 28593, bytes: b"\xB1\xF5", text: "ħġ" },

@@ -13,11 +13,11 @@ const HEADED: &str = concat!(
     "<text:page-number text:fixed=\"false\">1</text:page-number></text:p></style:footer></style:master-page>",
 );
 
-fn body(kind: &str, inner: &str) -> String {
+pub(crate) fn body(kind: &str, inner: &str) -> String {
     content("", &format!("<office:{kind}>{inner}</office:{kind}>"))
 }
 
-fn styled(automatic: &str, pages: &str) -> String {
+pub(crate) fn styled(automatic: &str, pages: &str) -> String {
     let opened = content(automatic, "").replace("document-content", "document-styles");
     opened.replace("<office:body></office:body>", &format!("<office:master-styles>{pages}</office:master-styles>"))
 }
@@ -27,12 +27,12 @@ fn paged(pages: &str) -> Tested<Vec<Piece>> {
     convert("letter.odt", Files::new().with("content.xml", &text).with("styles.xml", &styled("", pages)).zipped()?)
 }
 
-fn flat(pages: &str, kind: &str, inner: &str) -> String {
+pub(crate) fn flat(pages: &str, kind: &str, inner: &str) -> String {
     let opened = body(kind, inner).replace("document-content", "document");
     opened.replace("<office:body>", &format!("<office:master-styles>{pages}</office:master-styles><office:body>"))
 }
 
-fn page(name: &str, inner: &str) -> String {
+pub(crate) fn page(name: &str, inner: &str) -> String {
     format!("<style:master-page style:name=\"{name}\">{inner}</style:master-page>")
 }
 

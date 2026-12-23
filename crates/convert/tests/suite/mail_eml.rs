@@ -163,7 +163,7 @@ fn several_recipients_a_cc_and_a_group_become_fields_in_header_order() -> Tested
     let pieces = blocks_of(readout)?;
     let line = "From: Mara Quill <mara@example.org>\n\
                 To: Ana Hart <ana@example.org>, Ben Cole <ben@example.com>, cy@example.net, dee@example.net\n\
-                Cc: Eve Moss <eve@example.org>\nDate: 2026-03-10T09:30:00";
+                Cc: Eve Moss <eve@example.org>\nDate: 2026-03-10T09:30:00 (UTC)";
     assert_eq!(pieces.get(1), Some(&paragraph(line)));
     Ok(())
 }
@@ -173,7 +173,7 @@ fn a_recipient_without_an_address_gives_the_name_in_the_field_and_the_line() -> 
     let readout = read_headed(&[("To", "\"Dock Office\"")], WORDS)?;
     assert_eq!(values(&readout.fields, "to"), ["Dock Office"]);
     let pieces = blocks_of(readout)?;
-    let line = "From: Mara Quill <mara@example.org>\nTo: Dock Office\nDate: 2026-03-10T09:30:00";
+    let line = "From: Mara Quill <mara@example.org>\nTo: Dock Office\nDate: 2026-03-10T09:30:00 (UTC)";
     assert_eq!(pieces.get(1), Some(&paragraph(line)));
     Ok(())
 }
@@ -186,7 +186,8 @@ fn forty_recipients_give_thirty_two_fields_and_forty_names_in_the_line() -> Test
     assert_eq!(values(&readout.fields, "to"), first);
     assert_eq!(readout.fields.len(), 2 + 1 + 32);
     let pieces = blocks_of(readout)?;
-    let line = format!("From: Mara Quill <mara@example.org>\nTo: {}\nDate: 2026-03-10T09:30:00", names.join(", "));
+    let line =
+        format!("From: Mara Quill <mara@example.org>\nTo: {}\nDate: 2026-03-10T09:30:00 (UTC)", names.join(", "));
     assert_eq!(pieces.get(1), Some(&paragraph(&line)));
     Ok(())
 }
@@ -202,7 +203,11 @@ fn zone_offsets_become_utc_in_the_field_and_in_the_head() -> Tested<()> {
         let readout = read_headed(&[("Date", header)], WORDS)?;
         assert_eq!(values(&readout.fields, "date"), [stamp], "{header}");
         let pieces = blocks_of(readout)?;
-        assert_eq!(pieces.get(1).map(|found| found.text.ends_with(&format!("Date: {stamp}"))), Some(true), "{header}");
+        assert_eq!(
+            pieces.get(1).map(|found| found.text.ends_with(&format!("Date: {stamp} (UTC)"))),
+            Some(true),
+            "{header}"
+        );
     }
     Ok(())
 }

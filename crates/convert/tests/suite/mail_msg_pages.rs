@@ -210,7 +210,7 @@ fn a_message_with_a_time_and_both_code_pages_reads_each() -> Tested<()> {
     let entries = [time(SUBMITTED, SENT), number(MESSAGE_PAGE, 1250), number(WEB_PAGE, 1251)];
     let bytes = bare(&entries).narrow("", SUBJECT, b"\x9Aip").binary("", BODY_HTML, b"<p>\xCF\xF0\xE8</p>").build()?;
     let fields = vec![field("subject", "šip"), field("date", "2026-03-10T09:30:00")];
-    let pieces = vec![piece(Kind::Heading(1), "šip"), paragraph("Date: 2026-03-10T09:30:00"), paragraph("При")];
+    let pieces = vec![piece(Kind::Heading(1), "šip"), paragraph("Date: 2026-03-10T09:30:00 (UTC)"), paragraph("При")];
     assert_eq!(read_outlook(bytes)?, vec![letter("", fields, pieces)]);
     Ok(())
 }

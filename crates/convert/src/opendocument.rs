@@ -90,12 +90,19 @@ impl OpenReader {
             if child.is(Namespace::OpenOffice, "automatic-styles") {
                 styles.read(events)?;
             } else if child.is(Namespace::OpenOffice, "master-styles") {
-                self.furniture.read(events, &styles)?;
+                self.read_furniture(events, &styles)?;
             } else if child.is(Namespace::OpenOffice, "body") {
                 self.read_body(events, &styles)?;
             } else {
                 events.skip()?;
             }
+        }
+        Ok(())
+    }
+
+    fn read_furniture<R: Read>(&mut self, events: &mut Events<R>, styles: &OpenStyles) -> Result<(), ConvertFault> {
+        if let Some(fault) = events.tolerate(|events| self.furniture.read(events, styles))? {
+            self.furniture = PageFurniture::unread(&fault)?;
         }
         Ok(())
     }

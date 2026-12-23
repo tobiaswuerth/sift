@@ -1,6 +1,8 @@
-use std::io::{self, Read};
+use std::io::{self, BufRead, BufReader, Read};
 
 use crate::blocks::{MOST_TEXT, TOO_MUCH_TEXT};
+
+const MARKUP: u8 = b'<';
 
 pub(super) struct Metered<R> {
     inner: R,
@@ -26,4 +28,17 @@ impl<R: Read> Read for Metered<R> {
         self.left = self.left.saturating_sub(read);
         Ok(read)
     }
+}
+
+pub(super) fn pass_text<R: Read>(source: &mut BufReader<Metered<R>>) -> io::Result<()> {
+    let mut passing = true;
+    while passing {
+        source.get_mut().renew();
+        let held = source.fill_buf()?;
+        let markup = held.iter().position(|byte| *byte == MARKUP);
+        passing = markup.is_none() && !held.is_empty();
+        let passed = markup.unwrap_or(held.len());
+        source.consume(passed);
+    }
+    Ok(())
 }

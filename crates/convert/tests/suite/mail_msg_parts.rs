@@ -106,7 +106,7 @@ fn a_picture_and_an_attachment_without_data_are_listed_and_not_read() -> Tested<
 fn an_embedded_message_is_read_with_its_own_fields_recipients_and_attachment() -> Tested<()> {
     let readouts = read_outlook(forwarding()?)?;
     let head = "From: Noor Vale <noor@example.net>\nTo: Ivo Lane <ivo@example.net>\nCc: Cy Dunn <cy@example.net>\n\
-                Date: 2026-03-09T18:05:00";
+                Date: 2026-03-09T18:05:00 (UTC)";
     let fields = vec![
         field("subject", "Inner note"),
         field("date", "2026-03-09T18:05:00"),

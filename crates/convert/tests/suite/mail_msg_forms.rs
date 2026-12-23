@@ -44,7 +44,8 @@ fn a_narrow_subject_under_the_utf16_page_is_read_as_its_bytes_say() -> Tested<()
         (b"A\x0B\tB".to_vec(), "A\u{b}\tB"),
     ];
     for (bytes, text) in cases {
-        let expected = vec![letter("", vec![field("subject", text)], vec![piece(Kind::Heading(1), text)])];
+        let shown = text.replace(['\u{b}', '\t'], " ");
+        let expected = vec![letter("", vec![field("subject", &shown)], vec![piece(Kind::Heading(1), text)])];
         assert_eq!(subject(&bytes)?, Ok(expected));
     }
     Ok(())

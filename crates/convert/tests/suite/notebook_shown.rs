@@ -127,10 +127,39 @@ fn the_attachments_of_a_cell_are_named_as_not_read() -> Tested<()> {
 }
 
 #[test]
-fn attachments_that_are_no_object_are_refused_like_every_damaged_part() -> Tested<()> {
-    let json = br#"{"cells":[{"cell_type":"raw","source":"Kept.","attachments":["pier.png"]}]}"#;
-    let refusal = convert("notes.ipynb", json.to_vec()).err().ok_or("a refusal")?.to_string();
-    let reason = "is not a notebook that can be read: invalid type: sequence, expected an object at line 1 column 60";
-    assert_eq!(refusal, reason);
+fn attachments_that_are_no_object_are_passed_over() -> Tested<()> {
+    for odd in ["[]", r#"["pier.png"]"#, r#"[{"pier.png":[1]}]"#, "4", "-4", "0.5", "true", r#""pier.png""#] {
+        let json = format!(r#"{{"cells":[{{"cell_type":"raw","source":"Kept.","attachments":{odd}}}]}}"#);
+        assert_eq!(convert("notes.ipynb", json.into_bytes())?, [prose("Kept.")], "{odd}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_form_of_an_output_that_is_no_text_is_passed_over() -> Tested<()> {
+    for odd in ["{}", r#"{"a":["<p>x</p>",{}]}"#, "[]", "[{},4]", "4", "-4", "0.5", "false", "null"] {
+        for form in ["text/html", "text/markdown"] {
+            let beside = data(&format!(r#""{form}":{odd},"text/plain":"<IPython.core.display.HTML object>""#));
+            let read = shown(&[beside, data(r#""text/plain":"4""#)].join(","))?;
+            assert_eq!(read, [code("<IPython.core.display.HTML object>"), code("4")], "{form} {odd}");
+        }
+        let plain = data(&format!(r#""text/plain":{odd},"text/html":"<p>Tide</p>""#));
+        assert_eq!(shown(&plain)?, [prose("Tide")], "{odd}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_form_that_is_not_shown_does_not_cut_the_outputs_of_its_cell() -> Tested<()> {
+    let long = "x".repeat(SHOWN_ROOM + 1);
+    let table = format!(
+        r#""text/html":"<table><tr><td>Boat</td><td>Pier</td></tr><tr><td>Heron</td><td>4</td></tr></table>","text/markdown":"{long}""#
+    );
+    let followed = |output: &str| shown(&[data(output), data(r#""text/plain":"4""#)].join(","));
+    assert_eq!(followed(&table)?, [block(Kind::Table, "| Boat | Pier |\n| --- | --- |\n| Heron | 4 |"), code("4")]);
+    let written = format!(r#""text/html":"<!--{long}-->","text/markdown":"Tide""#);
+    assert_eq!(followed(&written)?, [prose("Tide"), code("4")]);
+    let cut = followed(&format!(r#""text/markdown":"Tide\n\n{long}""#))?;
+    assert_eq!(cut.last(), Some(&prose(GOES_ON)));
     Ok(())
 }

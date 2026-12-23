@@ -30,7 +30,7 @@ pub(crate) fn text(bytes: &[u8], usual: Option<u32>) -> Result<String, UnreadSet
         let page = codepage::of_label(&label).filter(|page| !codepage::WIDE_PAGES.contains(page))?;
         Some(codepage::decoded(page, bytes).ok_or(UnreadSet::Label(label)))
     };
-    let assumed = || usual.map_or_else(|| Ok(codepage::western(bytes)), |page| codepage::read(page, bytes));
+    let assumed = || usual.map_or_else(|| Ok(codepage::unstated(bytes)), |page| codepage::read(page, bytes));
     marked.map(Ok).or_else(stated).unwrap_or_else(assumed)
 }
 
