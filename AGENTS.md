@@ -335,4 +335,10 @@ By the owner unless marked otherwise.
 - 2026-12-23, evening, by the reviewer: a picture that a mail shows inside its text is a document of its own only from
   200 pixels on each side, so that a pasted screenshot is read and a logo costs the reading model no page; an attached
   picture always is one (#552).
+- 2026-12-23, evening: TensorRT is an option of the setup command and its default; before anything of it is fetched,
+  setup shows one line that says what TensorRT's licence lets the software collect, with the licence's address
+  (#562). By the reviewer, from a run on the GPU: the default holds where the engine fits the GPU's memory (#566),
+  and the TensorRT route's libraries are ten files, on the worker's search path (#561).
+- 2026-12-23, evening: zune-jpeg stays at 0.5.15, the release that was audited, until the first build for ARM: the
+  fault in its ARM kernel is out of reach on the platforms that are built (#567).
 - Not checked at the moment: macOS; will be added later to GitHub CI.
