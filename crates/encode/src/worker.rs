@@ -10,7 +10,7 @@ use sift_model::package::Package;
 use sift_model::tokens::Tokens;
 use sift_proto::message::{Message, Model, VERSION};
 use sift_reach::dial::Dialer;
-use sift_sched::pool::{Spawn, Task, spawned};
+use sift_sched::pool::{Spawn, detach};
 
 use crate::calls::{self, refused};
 use crate::ends::{Attended, Behind, Ends, LinkStream, Wires};
@@ -92,7 +92,7 @@ impl Worker {
         patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
         let behind = Behind { child: Some(process), socket: None };
-        greeted(Ends::open(wires, behind, patience.clone(), &spawn_default)?, package, "")
+        greeted(Ends::open(wires, behind, patience.clone(), &detach)?, package, "")
     }
 
     pub fn paired(
@@ -102,7 +102,7 @@ impl Worker {
         token: &str,
         patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
-        let ends = Ends::open(Wires { to, from }, Behind::default(), patience.clone(), &spawn_default)?;
+        let ends = Ends::open(Wires { to, from }, Behind::default(), patience.clone(), &detach)?;
         greeted(ends, package, token)
     }
 }
@@ -125,7 +125,7 @@ impl RemoteWorker {
     }
 
     pub fn joined(&self, package: &Package, patience: &WorkerPatience) -> Result<Worker, WorkerFault> {
-        self.joined_with(package, patience, &spawn_default)
+        self.joined_with(package, patience, &detach)
     }
 
     pub fn joined_with(
@@ -215,18 +215,6 @@ impl Ranker for Worker {
         let answer = calls::receive_answer(&self.ends, receipt, urgency)?;
         calls::scored(answer, count)
     }
-}
-
-fn spawn_default(name: String, work: Task) -> std::io::Result<()> {
-    let running = spawn_thread(&name, work);
-    drop(name);
-    running
-}
-
-fn spawn_thread(name: &str, work: Task) -> std::io::Result<()> {
-    let running = spawned(name, work)?;
-    drop(running);
-    Ok(())
 }
 
 fn unable(named: &str, error: impl std::fmt::Display) -> WorkerFault {

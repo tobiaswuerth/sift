@@ -8,6 +8,18 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "a bitset of one bit per segment row, allocated when the segment is opened and sized by the segment's rows: input size",
     },
     Allowed {
+        place: "crates/encode/src/link.rs Waiting",
+        kind: "urgent",
+        hash: "888a1dfe853f7f4c3231712f3b3c17a7",
+        reason: "holds only calls that `admit` took and that were not sent yet, at most MOST_PENDING of them, and the one farewell of `close`",
+    },
+    Allowed {
+        place: "crates/encode/src/link.rs Waiting",
+        kind: "bulk",
+        hash: "888a1dfe853f7f4c3231712f3b3c17a7",
+        reason: "holds only batches that `admit` took and that were not sent yet, at most MOST_PENDING of them",
+    },
+    Allowed {
         place: "crates/engine/src/config.rs Config",
         kind: "collections",
         hash: "8e2d258c61eedf4db73399a1e324543c",

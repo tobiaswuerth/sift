@@ -19,3 +19,9 @@ pub fn awaited<'a, T>(
     let waited = signal.wait_timeout_while(guard, most, pending);
     waited.map_or_else(|poisoned| poisoned.into_inner().0, |(held, _)| held)
 }
+
+pub fn nap(most: Duration) {
+    let held = Mutex::new(());
+    let rested = waited(&Condvar::new(), locked(&held), most);
+    drop(rested);
+}

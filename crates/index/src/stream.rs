@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
+use std::sync::Arc;
 
-use sift_core::help::{Unfinished, shared};
+use sift_core::help::shared;
 use sift_core::num::{at, thin, wide};
 use sift_store::container::{Container, Grain, Imprint, Packer};
 use sift_store::failure::Failure;
@@ -11,17 +12,19 @@ use sift_store::spool::Spool;
 use crate::cluster::{Clusters, Coarse, Coded, Widths, grouped, rowed};
 use crate::clustered::{short, started};
 use crate::collection::Collection;
+use crate::probe::even;
 use crate::vectors::{Clustering, Extent, blank, head};
 
 const SAMPLE_ROWS: u32 = 1 << 16;
 const CELL_ROWS: u32 = 1 << 12;
 const LEAST_CELL_SAMPLE: usize = 8;
 const RUN_ROWS: usize = 1 << 16;
-const KEY_BYTES: usize = 8;
+const ROW_BYTES: usize = 4;
 const SHARED_BYTES: usize = 64 << 20;
 const UNGROUPED: &str = "its clusters could not be made";
 const SPOOLED: [&str; 3] = ["centres", "members", "signs"];
 
+type Duty<T> = Box<dyn FnOnce() -> T + Send>;
 pub type Sink<'a> = dyn FnMut(&[u8]) -> Result<(), Failure> + 'a;
 pub type Pour<'a> = dyn Fn(&mut Sink<'_>) -> Result<(), Failure> + 'a;
 
@@ -47,13 +50,22 @@ pub struct Pouring<'a> {
     pub allowance: Allowance,
 }
 
-fn celled(record: &[u8]) -> u32 {
-    record.as_chunks::<4>().0.first().map_or(0, |four| u32::from_le_bytes(*four))
+impl Pouring<'_> {
+    fn shared<T: Send + 'static>(&self, tasks: Vec<Duty<T>>) -> Result<Vec<T>, Failure> {
+        shared(self.collection.helpers.as_ref(), tasks).map_err(|unfinished| Failure::Refused {
+            path: self.collection.folder().join(self.name),
+            reason: format!("{UNGROUPED}: {}", unfinished.why),
+        })
+    }
 }
 
 fn coded(record: &[u8]) -> Coded<'_> {
-    let row = record.as_chunks::<4>().0.get(1).map_or(0, |four| u32::from_le_bytes(*four));
-    Coded { row, code: record.get(KEY_BYTES..).unwrap_or_default() }
+    let row = record.as_chunks::<ROW_BYTES>().0.first().map_or(0, |four| u32::from_le_bytes(*four));
+    Coded { row, code: record.get(ROW_BYTES..).unwrap_or_default() }
+}
+
+fn placed(coarse: &Coarse, code: &[u8]) -> u32 {
+    if blank(code) { coarse.cells() } else { coarse.cell(code) }
 }
 
 struct Spell {
@@ -76,38 +88,51 @@ struct Runs<'a> {
 }
 
 impl Runs<'_> {
-    fn push(&mut self, cell: u32, row: u32, code: &[u8]) -> Result<(), Failure> {
-        self.held.extend_from_slice(&cell.to_le_bytes());
+    fn push(&mut self, coarse: &Arc<Coarse>, row: u32, code: &[u8]) -> Result<(), Failure> {
         self.held.extend_from_slice(&row.to_le_bytes());
         self.held.extend_from_slice(code);
         if self.held.len() >= self.pouring.allowance.run_rows.saturating_mul(self.record) {
-            self.spill()
+            self.spill(coarse)
         } else {
             Ok(())
         }
     }
 
-    fn spill(&mut self) -> Result<(), Failure> {
+    fn cells(&self, coarse: &Arc<Coarse>, held: &Arc<Vec<u8>>) -> Result<Vec<u32>, Failure> {
+        let (record, rows) = (self.record, held.len().div_euclid(self.record));
+        let lots = even(rows, rows.div_ceil(self.pouring.collection.helpers.hands().max(1)));
+        let tasks = lots.into_iter().map(|lot| -> Duty<Vec<u32>> {
+            let (coarse, held) = (Arc::clone(coarse), Arc::clone(held));
+            Box::new(move || {
+                let records = held.chunks_exact(record).skip(lot.start).take(lot.len());
+                records.map(|one| placed(&coarse, coded(one).code)).collect()
+            })
+        });
+        Ok(self.pouring.shared(tasks.collect())?.concat())
+    }
+
+    fn spill(&mut self, coarse: &Arc<Coarse>) -> Result<(), Failure> {
         if self.held.is_empty() {
             return Ok(());
         }
-        let mut records: Vec<&[u8]> = self.held.chunks_exact(self.record.max(1)).collect();
-        records.sort_by_key(|record| celled(record));
+        let held = Arc::new(std::mem::take(&mut self.held));
+        let cells = self.cells(coarse, &held)?;
+        let mut records: Vec<_> = cells.into_iter().zip(held.chunks_exact(self.record)).collect();
+        records.sort_by_key(|record| record.0);
         let name = format!("{}.run-{}", self.pouring.name, self.names.len());
         let draft = self.pouring.collection.files().draft(&name)?;
         self.names.push(name.clone());
         let mut packer = Packer::begin(draft, "records")?;
         for record in &records {
-            packer.write(record)?;
+            packer.write(record.1)?;
         }
         packer.finish()?;
-        let groups = records.chunk_by(|one, next| celled(one) == celled(next));
+        let groups = records.chunk_by(|one, next| one.0 == next.0);
         let spells = groups
-            .map(|group| Spell { cell: group.first().map_or(0, |one| celled(one)), records: thin(group.len()) })
+            .map(|group| Spell { cell: group.first().map_or(0, |one| one.0), records: thin(group.len()) })
             .collect();
         let container = Container::open(self.pouring.io, &drafted(self.pouring.collection.folder(), &name))?;
         self.spilled.push(Spilled { container, spells, cursor: 0 });
-        self.held.clear();
         Ok(())
     }
 
@@ -155,18 +180,12 @@ impl Sections<'_> {
         }
         let pouring = self.pouring;
         let widths = Widths { width: at(pouring.span.width), short: at(short(pouring.span)) };
-        let record = self.record.max(1);
-        let jobs = std::mem::take(&mut self.waiting).into_iter().map(|held| -> Box<dyn FnOnce() -> Clusters + Send> {
+        let record = self.record;
+        let tasks = std::mem::take(&mut self.waiting).into_iter().map(|held| -> Duty<Clusters> {
             Box::new(move || grouped(held.chunks_exact(record).map(coded).collect(), widths))
         });
         self.held = 0;
-        let cut = |unfinished: Unfinished| Failure::Refused {
-            path: pouring.collection.folder().join(pouring.name),
-            reason: format!("{UNGROUPED}: {}", unfinished.why),
-        };
-        for Clusters { centres, sizes, members, signs } in
-            shared(pouring.collection.helpers.as_ref(), jobs.collect()).map_err(cut)?
-        {
+        for Clusters { centres, sizes, members, signs } in pouring.shared(tasks.collect())? {
             for (spool, bytes) in self.spools.iter_mut().zip([centres, members, signs]) {
                 spool.append(&bytes)?;
             }
@@ -224,21 +243,20 @@ fn coarse(pouring: &Pouring<'_>, pour: &Pour<'_>) -> Result<Coarse, Failure> {
 
 fn poured(runs: &mut Runs<'_>, pour: &Pour<'_>, packer: &mut Packer) -> Result<u64, Failure> {
     let pouring = runs.pouring;
-    let coarse = coarse(pouring, pour)?;
-    let apart = coarse.cells();
+    let coarse = Arc::new(coarse(pouring, pour)?);
     let mut row = 0_u32;
     pour(&mut |code| {
         packer.write(code)?;
-        runs.push(if blank(code) { apart } else { coarse.cell(code) }, row, code)?;
+        runs.push(&coarse, row, code)?;
         row = row.saturating_add(1);
         Ok(())
     })?;
     let written = packer.written();
-    runs.spill()?;
+    runs.spill(&coarse)?;
     let spools = pouring.collection.files().spools(pouring.name, SPOOLED);
     let mut sections =
         Sections { pouring, spools, sizes: Vec::new(), record: runs.record, waiting: Vec::new(), held: 0 };
-    for cell in 0..=apart {
+    for cell in 0..=coarse.cells() {
         sections.gather(pouring.io, &mut runs.spilled, cell)?;
     }
     sections.group()?;
@@ -253,7 +271,7 @@ pub struct Poured {
 
 pub fn write(pouring: &Pouring<'_>, pour: &Pour<'_>) -> Result<Poured, Failure> {
     let mut packer = Packer::begin_in(pouring.collection.files().draft(pouring.name)?, "codes", Grain::Fine)?;
-    let record = at(pouring.span.width).saturating_add(KEY_BYTES);
+    let record = at(pouring.span.width).saturating_add(ROW_BYTES);
     let mut runs = Runs { pouring, held: Vec::new(), record, names: Vec::new(), spilled: Vec::new() };
     let written = poured(&mut runs, pour, &mut packer);
     let whole = written.and_then(|codes| Ok(Poured { imprint: packer.finish()?, codes }));

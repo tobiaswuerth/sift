@@ -40,10 +40,9 @@ struct Queued {
 struct Waiting {
     urgent: VecDeque<Queued>,
     bulk: VecDeque<Queued>,
-    asked: HashSet<u64>,
+    asked: HashMap<u64, Option<Message>>,
+    batches: HashSet<u64>,
     underway: Underway,
-    abandoned: HashSet<u64>,
-    answered: HashMap<u64, Message>,
     broken: Option<String>,
     leaving: bool,
 }
@@ -61,16 +60,35 @@ enum Flushing {
 
 impl Waiting {
     fn enqueue(&mut self, message: Message, id: Option<u64>) {
-        let bulk = matches!(
-            &message,
-            Message::Encode { call, .. } | Message::Rank { call, .. } | Message::Convert { call, .. } if !call.urgent
-        );
-        let queued = Queued { message, id };
-        if bulk {
-            self.bulk.push_back(queued);
-        } else {
-            self.urgent.push_back(queued);
+        let queue = if bulk(&message) { &mut self.bulk } else { &mut self.urgent };
+        queue.push_back(Queued { message, id });
+    }
+
+    fn admit(&mut self, id: u64, message: Message) -> bool {
+        let batch = bulk(&message);
+        let batches = self.batches.len();
+        let held = if batch { batches } else { self.asked.len().saturating_sub(batches) };
+        if held >= MOST_PENDING {
+            return false;
         }
+        self.asked.insert(id, None);
+        if batch {
+            self.batches.insert(id);
+        }
+        self.enqueue(message, Some(id));
+        true
+    }
+
+    fn forget(&mut self, id: u64) -> bool {
+        self.batches.remove(&id);
+        self.asked.remove(&id).is_some()
+    }
+
+    fn outlasted(&mut self, patience: &WorkerPatience) -> bool {
+        if self.underway.silent_for(patience.clock.now()) >= patience.most {
+            self.broken.get_or_insert_with(|| overdue(patience.most));
+        }
+        self.broken.is_some()
     }
 
     fn urgent_due(&self) -> bool {
@@ -103,21 +121,15 @@ impl Waiting {
         withdrawn(&mut self.urgent, id) || withdrawn(&mut self.bulk, id)
     }
 
-    fn full(&self) -> bool {
-        let queued = self.urgent.len().saturating_add(self.bulk.len());
-        let held = [queued, self.asked.len(), self.abandoned.len(), self.answered.len()];
-        held.into_iter().max().unwrap_or(0) >= MOST_PENDING
-    }
-
     fn file(&mut self, answer: Message, now: Moment) -> Option<String> {
         let spent = if let Message::Failed { reason, .. } = &answer { Some(reason.clone()) } else { None };
         match called(&answer) {
-            Some(id) if self.asked.contains(&id) => {
+            Some(id) if self.asked.contains_key(&id) => {
                 self.underway.land(id, now);
-                self.answered.insert(id, answer);
+                self.asked.insert(id, Some(answer));
                 spent
             }
-            Some(id) if self.abandoned.remove(&id) => {
+            Some(id) if self.underway.holds(id) => {
                 self.underway.land(id, now);
                 spent
             }
@@ -125,6 +137,10 @@ impl Waiting {
             _ => Some(UNASKED.to_owned()),
         }
     }
+}
+
+const fn bulk(message: &Message) -> bool {
+    matches!(message, Message::Encode { call, .. } | Message::Rank { call, .. } if !call.urgent)
 }
 
 fn withdrawn(queue: &mut VecDeque<Queued>, id: u64) -> bool {
@@ -147,8 +163,8 @@ impl Receipt {
         let (link, id) = (&self.link, self.id);
         let Limit { most, giving_up } = wait;
         let mut waiting = awaited(&link.changed, locked(&link.held), most, unanswered(id));
-        if let Some(answer) = waiting.answered.remove(&id) {
-            waiting.asked.remove(&id);
+        if let Some(answer) = waiting.asked.get_mut(&id).and_then(Option::take) {
+            waiting.forget(id);
             return Ok(answer);
         }
         if giving_up && waiting.broken.is_none() {
@@ -161,24 +177,34 @@ impl Receipt {
     }
 
     pub(crate) fn arrived(&self, patience: Duration) -> bool {
-        let waiting = awaited(&self.link.changed, locked(&self.link.held), patience, unanswered(self.id));
-        waiting.answered.contains_key(&self.id) || waiting.broken.is_some()
+        let link = &self.link;
+        let mut waiting = awaited(&link.changed, locked(&link.held), patience, unanswered(self.id));
+        if answered(&waiting, self.id) {
+            return true;
+        }
+        let ended = waiting.outlasted(&link.patience);
+        drop(waiting);
+        if ended {
+            link.changed.notify_all();
+        }
+        ended
     }
 }
 
+fn answered(held: &Waiting, id: u64) -> bool {
+    held.asked.get(&id).is_some_and(Option::is_some)
+}
+
 fn unanswered(id: u64) -> impl Fn(&mut Waiting) -> bool {
-    move |held| !held.answered.contains_key(&id) && held.broken.is_none()
+    move |held| !answered(held, id) && held.broken.is_none()
 }
 
 impl Drop for Receipt {
     fn drop(&mut self) {
         let mut waiting = locked(&self.link.held);
-        if !waiting.asked.remove(&self.id) {
-            return;
-        }
-        let settled = waiting.answered.remove(&self.id).is_some() || waiting.withdraw(self.id);
-        if !settled {
-            waiting.abandoned.insert(self.id);
+        let unanswered = !answered(&waiting, self.id);
+        if waiting.forget(self.id) && unanswered {
+            waiting.withdraw(self.id);
         }
     }
 }
@@ -194,19 +220,15 @@ impl Link {
 
     pub(crate) fn ask(self: &Arc<Self>, id: u64, message: Message) -> Result<Receipt, WorkerFault> {
         let mut waiting = locked(&self.held);
-        if waiting.underway.silent_for(self.patience.clock.now()) >= self.patience.most {
-            waiting.broken.get_or_insert_with(|| overdue(self.patience.most));
-        }
+        waiting.outlasted(&self.patience);
         if let Some(reason) = waiting.broken.clone() {
             drop(waiting);
             self.changed.notify_all();
             return Err(WorkerFault::Ended(reason));
         }
-        if waiting.full() {
+        if !waiting.admit(id, message) {
             return Err(WorkerFault::Refused(CROWDED.to_owned()));
         }
-        waiting.asked.insert(id);
-        waiting.enqueue(message, Some(id));
         drop(waiting);
         self.changed.notify_all();
         Ok(Receipt { link: Arc::clone(self), id })

@@ -38,6 +38,10 @@ impl Underway {
         self.owing = if self.calls.is_empty() { None } else { Some(now) };
     }
 
+    pub(crate) fn holds(&self, id: u64) -> bool {
+        self.calls.contains(&id)
+    }
+
     pub(crate) fn silent_for(&self, now: Moment) -> Duration {
         self.owing.map_or(Duration::ZERO, |since| now.since(since))
     }

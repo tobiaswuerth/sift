@@ -10,7 +10,7 @@ use crate::picture::signs::signs;
 use crate::picture::size::PictureSize;
 
 const ROW_BITS: u64 = 32;
-const ROW_BYTES: u64 = 4;
+const ROW_UNIT: u64 = 4;
 const BLACK: [u8; COLOURS] = [0; COLOURS];
 
 pub(crate) fn sized(bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
@@ -41,7 +41,7 @@ pub(crate) fn drawn(bytes: &[u8], longest: u16) -> Result<DrawnPage, ConvertFaul
 }
 
 fn rows<'a>(head: &BitmapHead<'a>, bits: u32) -> impl Iterator<Item = &'a [u8]> {
-    let line = u64::from(head.size.width).saturating_mul(u64::from(bits)).div_ceil(ROW_BITS).saturating_mul(ROW_BYTES);
+    let line = u64::from(head.size.width).saturating_mul(u64::from(bits)).div_ceil(ROW_BITS).saturating_mul(ROW_UNIT);
     head.rows.chunks_exact(far(line).max(1)).take(at(head.size.height))
 }
 

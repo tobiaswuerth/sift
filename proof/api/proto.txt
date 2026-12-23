@@ -1,6 +1,7 @@
 crate::block mod
 crate::block::MOST_BLOCKS const u64
 crate::block::MOST_BLOCK_BYTES const u64
+crate::block::MOST_MESSAGE const u64
 crate::block::Piece struct
 crate::block::Piece.kind field Kind
 crate::block::Piece.marked field bool
@@ -78,7 +79,8 @@ crate::readout::sound fn sound (readouts : & [Readout]) -> bool
 crate::readout::write_content fn write_content (writer : & mut Writer , readout : & Readout)
 crate::readout::write_readouts fn write_readouts (writer : & mut Writer , readouts : & [Readout])
 crate::stream mod
-crate::stream::MOST_MESSAGE const u64
+crate::stream use crate :: block :: MOST_MESSAGE
 crate::stream::frame fn frame (to : & mut dyn Write , message : & Message) -> io :: Result < () >
 crate::stream::receive fn receive (from : & mut dyn Read) -> io :: Result < Option < Message > >
+crate::stream::receive_within fn receive_within (from : & mut dyn Read , most : u64) -> io :: Result < Option < Message > >
 crate::stream::send fn send (to : & mut dyn Write , message : & Message) -> io :: Result < () >

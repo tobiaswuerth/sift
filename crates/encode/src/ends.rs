@@ -4,7 +4,7 @@ use std::process::{Child, ExitStatus};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use sift_core::held::{awaited, locked, waited};
+use sift_core::held::{awaited, locked, nap};
 use sift_sched::pool::Spawn;
 
 use crate::fault::WorkerFault;
@@ -173,13 +173,6 @@ fn await_death(child: &WorkerProcess) {
         }
         nap(CHILD_NAP);
     }
-}
-
-fn nap(most: Duration) {
-    let held = Mutex::new(());
-    let changed = Condvar::new();
-    let waiting = waited(&changed, locked(&held), most);
-    drop(waiting);
 }
 
 fn unstarted(error: &std::io::Error) -> WorkerFault {

@@ -6,9 +6,11 @@
 b2997dabb63b252e54923997d86e82a1 tests/suite/apart.rs::an_answer_that_lacks_a_row_is_refused_whole
 46bfbbc94638e0834ff11dd8096d9dac tests/suite/apart.rs::asked
 154149d63340b334263a7b9d5a5a3ba1 tests/suite/apart.rs::numberless
+2096bfd3bd564b964643ef11fed0d3d5 tests/suite/bounds.rs::a_call_with_less_than_a_millisecond_left_is_still_urgent
 45e4b6ec89ddd5fafaab34dea16d0085 tests/suite/bounds.rs::asked_row
 af875c9ee4090fd4628e1f573df4a84a tests/suite/bounds.rs::calls_past_the_queue_bound_are_refused_and_a_call_given_up_before_it_was_sent_is_never_sent
 910c40b7e317577647c016c9c4f262c4 tests/suite/bounds.rs::calls_past_what_a_worker_holds_wait_here_where_they_can_still_be_withdrawn
+1efd6c971f95c32377b371c43474136b tests/suite/bounds.rs::searches_that_wait_crowd_no_batch_out_and_batches_no_search
 8c0b7587d879d8d5bdf3df754489ecda tests/suite/closed.rs::Closed::flush
 4bc3f87ab8c9306587950e7189dad43a tests/suite/closed.rs::Closed::write
 1331bc0d299720b693f09d2f92a23690 tests/suite/closed.rs::Told::read
@@ -102,6 +104,7 @@ a607caface8e8aa95b07afec3e6255ef tests/suite/roles.rs::model
 f91ae8be0a0d1ec9fb90619b1bacacff tests/suite/silent.rs::Hushed::assert_ended
 888bed798ee0b3dc0f77c8a182d0e8f3 tests/suite/silent.rs::Hushed::begin
 07b7f87aa633915744a0f03336b31591 tests/suite/silent.rs::Hushed::given_up
+1492b150d1cd6e670d1869a13a3fca1d tests/suite/silent.rs::a_batch_waited_for_alone_ends_a_worker_that_stays_silent_past_its_patience
 7c4268c01b389f6d5138367c1b84a03f tests/suite/silent.rs::a_worker_that_answers_no_search_within_its_patience_is_ended_by_the_next_search
 a4504c539e8209f7fd9c0c1ac2043f18 tests/suite/silent.rs::a_worker_that_owes_no_answer_is_not_ended_however_long_nobody_asks
 fa4d99e3cd1f5484555cc04af797f9bb tests/suite/silent.rs::each_answer_begins_the_patience_with_the_calls_still_owed_anew

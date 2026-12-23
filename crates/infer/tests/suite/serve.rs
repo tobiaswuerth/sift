@@ -132,6 +132,18 @@ fn a_wrong_version_or_token_or_no_greeting_gets_failed_and_ends() -> Tested {
 }
 
 #[test]
+fn a_greeting_longer_than_4_kib_is_refused_before_its_body_is_read() -> Tested {
+    let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
+    let wire = encoded(&[Message::Hello { version: VERSION, token: "t".repeat(5000) }])?;
+    let mut from = io::Cursor::new(wire.as_slice());
+    let mut output = Vec::new();
+    let refused = serve(&loaded, &described(&package), TOKEN, &mut from, &mut output).err().ok_or("it was greeted")?;
+    assert_eq!(refused.to_string(), "a message larger than 4 KiB was announced");
+    assert_eq!((from.position(), output.len()), (16, 0));
+    Ok(())
+}
+
+#[test]
 fn a_greeting_that_arrives_too_slowly_is_an_error() -> Tested {
     let (_folder, package, loaded) = model(TinyModel::Qwen3)?;
     let mut from = Late;

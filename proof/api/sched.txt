@@ -52,6 +52,7 @@ crate::pool::Unended.after field Duration
 crate::pool::alongside fn alongside < T : Send , R > (jobs : Vec < impl FnOnce () -> T + Send > , main : impl FnOnce () -> R) -> Alongside < T , R >
 crate::pool::broke fn broke (payload : & (dyn std :: any :: Any + Send)) -> Lost
 crate::pool::cores fn cores () -> usize
+crate::pool::detach fn detach (name : String , work : Task) -> std :: io :: Result < () >
 crate::pool::spawned fn spawned (name : & str , run : impl FnOnce () + Send + 'static) -> std :: io :: Result < Joined >
 crate::signal::Job type < T > = Box < dyn FnOnce () -> T + Send >
 crate::signal::MOST_SPARE const usize
