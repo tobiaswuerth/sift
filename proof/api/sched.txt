@@ -1,7 +1,7 @@
 crate::chain mod
 crate::chain use crate :: stage :: { Fits , Unit }
 crate::chain use crate :: tally :: Tally
-crate::chain::By enum < T > {Pool (Step < T >), Lease}
+crate::chain::By enum < T > {Pool (Step < T >), PoolHolding (Step < T >), Lease}
 crate::chain::Chain struct < T >
 crate::chain::Chain::broken fn broken (& self) -> Option < String >
 crate::chain::Chain::feed fn feed (& self , place : usize , item : T , weight : u64)

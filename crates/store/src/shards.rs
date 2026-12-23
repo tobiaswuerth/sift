@@ -23,7 +23,7 @@ impl<T> Shards<T> {
         locked(place.and_then(|place| self.others.get(far(place))).unwrap_or(&self.first))
     }
 
-    pub fn each(&self) -> impl Iterator<Item = MutexGuard<'_, T>> {
+    pub(crate) fn each(&self) -> impl Iterator<Item = MutexGuard<'_, T>> {
         std::iter::once(&self.first).chain(&self.others).map(locked)
     }
 }

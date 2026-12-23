@@ -16,11 +16,19 @@ pub struct Unit<T> {
 pub(crate) struct Room {
     pub(crate) size: u64,
     pub(crate) leased: bool,
+    pub(crate) holding: bool,
+}
+
+pub(crate) struct Spent {
+    pub(crate) units: u64,
+    pub(crate) weight: u64,
+    pub(crate) time: Duration,
 }
 
 struct Stage<T> {
     queue: VecDeque<Unit<T>>,
     leased: bool,
+    holding: bool,
     weight: u64,
     room: u64,
     running: u32,
@@ -36,6 +44,7 @@ impl<T> Stages<T> {
         let stage = |room: Room| Stage {
             queue: VecDeque::new(),
             leased: room.leased,
+            holding: room.holding,
             weight: 0,
             room: room.size,
             running: 0,
@@ -71,15 +80,20 @@ impl<T> Stages<T> {
     pub(crate) fn take(&mut self, place: usize, fits: Fits<'_, T>) -> Vec<Unit<T>> {
         let Some(stage) = self.0.get_mut(place) else { return Vec::new() };
         let taken = if stage.leased { nearest(&mut stage.queue, fits) } else { leading(&mut stage.queue, fits) };
-        stage.weight = stage.weight.saturating_sub(weight(&taken));
+        if !stage.holding {
+            stage.weight = stage.weight.saturating_sub(weight(&taken));
+        }
         stage.running = stage.running.saturating_add(u32::from(!taken.is_empty()));
         taken
     }
 
-    pub(crate) fn end(&mut self, place: usize, units: u64, spent: Duration) {
+    pub(crate) fn end(&mut self, place: usize, done: &Spent) {
         let Some(stage) = self.0.get_mut(place) else { return };
         stage.running = stage.running.saturating_sub(1);
-        stage.tally.credit(units, spent);
+        stage.tally.credit(done.units, done.time);
+        if stage.holding {
+            stage.weight = stage.weight.saturating_sub(done.weight);
+        }
     }
 
     pub(crate) fn settle(&mut self, now: Moment) {
@@ -105,7 +119,7 @@ impl<T> Stages<T> {
     }
 }
 
-fn weight<T>(units: &[Unit<T>]) -> u64 {
+pub(crate) fn weight<T>(units: &[Unit<T>]) -> u64 {
     units.iter().fold(0, |total, unit| total.saturating_add(unit.weight))
 }
 
