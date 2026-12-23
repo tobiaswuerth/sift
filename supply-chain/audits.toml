@@ -55,6 +55,12 @@ criteria = "safe-to-deploy"
 version = "1.5.1"
 notes = "Published 2026-12-01. Pulled by utf16string under pdfium-render: 40 unsafe sites that copy fixed-size integers to and from slices of checked length; no build script; no file, process or network use."
 
+[[audits.byteorder-lite]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.0"
+notes = "Published 2024-04-07. Read in full for the WebP decoder: forbids unsafe code, no dependencies, no build script; reads and writes numbers through the caller's reader, writer and slices and never allocates. It panics on a length the caller gets wrong, as its documentation says."
+
 [[audits.castaway]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -139,6 +145,12 @@ criteria = "safe-to-deploy"
 delta = "2.3.0 -> 2.5.0"
 notes = "Published 2026-07-19. Inclusive float ranges, a const seed constructor, getrandom 0.4 API; no unsafe."
 
+[[audits.fax]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.2.7"
+notes = "Published 2026-04-27. Read in full for the fax compression of TIFF: denies unsafe code, no build script, and its one optional dependency, a derive macro that regenerates its tables, is off. It decodes from the caller's reader into callbacks, with width and height given by the caller; two public debugging methods print to standard output when called."
+
 [[audits.fearless_simd]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -169,6 +181,12 @@ criteria = "safe-to-deploy"
 version = "0.3.34"
 notes = "Published 2026-08-11. Not built: reached only through js-sys, which pdfium-render, web-time and uuid name for wasm targets alone; cargo tree lists it for none of the targets sift supports; no build script. Not read."
 
+[[audits.gif]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.14.2"
+notes = "Published 2026-04-09. Read in full: forbids unsafe code, no build script, no input or output beyond the caller's reader and writer; an empty extern block in a macro only attaches documentation. The pixel buffer is checked against the memory limit, 50 MB by default; skipping a frame reserves up to a quarter of width times height outside that limit, fallibly. The low-level streaming decoder can spin on bytes after the trailer; the Decoder stops at the end."
+
 [[audits.glob]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -192,6 +210,12 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "1.0.3"
 notes = "Published 2023-08-13. Read for downgrade to 1.0.3: older date parser; no unsafe, no I/O."
+
+[[audits.image-webp]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.2.5"
+notes = "Published 2026-12-02. Read in full: forbids unsafe code, no build script, depends on byteorder-lite and quick-error alone and reads through the caller's reader. A header of a few bytes can ask for gigabytes, since buffers are sized from the canvas before the data is checked and the memory limit is off by default and not asked everywhere, and some paths panic on degenerate sizes: a caller that reads untrusted files checks the dimensions first and contains memory and panics from outside."
 
 [[audits.indexmap]]
 who = "sift reviewer"
@@ -235,6 +259,12 @@ criteria = "safe-to-deploy"
 delta = "0.1.37 -> 0.1.52"
 notes = "Published 2026-05-22. The Rust wrapper always calls the aligned allocation functions; the C library is libmimalloc-sys, audited apart."
 
+[[audits.miniz_oxide]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+delta = "0.8.9 -> 0.9.1"
+notes = "Published 2026-03-13. The diff read in full: the crate still forbids unsafe code and has no build script. Compression levels and stored blocks are reworked, inflate now accepts a literal or distance table whose longest code is one bit although it is incomplete, and two assertions on the compression side became debug assertions."
+
 [[audits.mzstd]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -258,6 +288,18 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "1.0.1"
 notes = "Published 2021-10-20. Pulled by vecmath: float traits in 435 lines; no unsafe, no build script, no I/O."
+
+[[audits.png]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.18.1"
+notes = "Published 2026-02-14. Read in full: forbids unsafe code, no build script, files are opened only in tests and doc examples; depends on bitflags, crc32fast, fdeflate, flate2 and miniz_oxide. The Decoder charges row buffers against its limit, 64 MiB by default, while the stream decoder beneath has none of its own; a compressed text chunk inflates without a bound unless read through the call that takes a limit; hostile animation chunks reach assertions and panic. Checksums of the zlib stream are not verified by default."
+
+[[audits.quick-error]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "2.0.1"
+notes = "Published 2021-05-07. Read in full: one declarative macro that defines an error type with its Display, Error and From impls, and a map_err helper beside it; no unsafe, no dependencies, no build script."
 
 [[audits.quick-xml]]
 who = "sift reviewer"
@@ -313,6 +355,12 @@ criteria = "safe-to-deploy"
 delta = "0.13.2 -> 0.14.0"
 notes = "Published 2026-07-30. Procedural-macro helper moved to syn 3; no file, environment, process or network use."
 
+[[audits.tiff]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.11.3"
+notes = "Published 2026-02-10. Read in full. Its two unsafe blocks, in bytecast.rs, view a slice of integers or floats as bytes in both directions: the length comes from size_of_val, bytes need no alignment and every bit pattern is valid, so they are sound for every input. No build script; it reads only the caller's reader. Tag values are held to the decoding buffer limit, but a tile's row buffer and a JPEG strip are not; some files panic, such as an 8-bit float image with the float predictor read as bytes, and one refused tag prints a debug line to standard error."
+
 [[audits.toml_edit]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -361,6 +409,12 @@ criteria = "safe-to-deploy"
 version = "1.1.0"
 notes = "Published 2024-03-01. Pulled by cfb: on native targets it only re-exports std::time; no unsafe, no build script; its JavaScript dependencies are for wasm targets."
 
+[[audits.weezl]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.1.12"
+notes = "Published 2025-11-11. Read in full: forbids unsafe code, no build script, the optional futures dependency is off. The table and the buffer are fixed at 4096 entries and bytes, the output is bounded by the caller's slice, and an invalid code is an error."
+
 [[audits.yoke]]
 who = "sift reviewer"
 criteria = "safe-to-deploy"
@@ -396,6 +450,18 @@ who = "sift reviewer"
 criteria = "safe-to-deploy"
 version = "9.9.0"
 notes = "Published 2026-11-28. Read for sift-convert's office archives: bounded entry reads, duplicate and traversal names refused by callers, deflate via flate2/miniz; no network; internal unsafe confined to format parsing."
+
+[[audits.zune-core]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.5.1"
+notes = "Published 2026-01-15. Read in full: no unsafe, no build script, the optional log and serde are off; it holds the decoders' options, byte readers over the caller's reader and the run-time detection of AVX2. The default options turn the decoders' SIMD paths on, although the documentation of new_safe says otherwise."
+
+[[audits.zune-jpeg]]
+who = "sift reviewer"
+criteria = "safe-to-deploy"
+version = "0.5.15"
+notes = "Published 2026-03-26. Read in full; the reviewer read the SIMD dispatch, the upsamplers, the colour kernels and the IDCT stores. AVX2 code runs only after run-time detection, SIMD loads read arrays of fixed size and the IDCT stores go through checked slices. The colour kernels for RGB store 48 bytes, and on aarch64 the one for RGBA 64, without a length check and rely on the caller's chunks: on aarch64 a program that changes the output colour space from RGBA to RGB or BGR after decode_headers makes the kernel write 16 bytes past the output, where x86 and the scalar code panic. A hostile file alone cannot do that; set the colour space before decode_headers (tiff 0.11.3 changes it only to the input's own, which converts nothing). Later releases check the length. Header dimensions size allocations up to the caller's largest width and height, and crafted sampling layouts panic."
 
 [[trusted.aho-corasick]]
 criteria = "safe-to-deploy"
