@@ -106,6 +106,7 @@ pub const SURFACES: &[Surface] = &[
         test: "hostile_open_documents_are_read_or_refused",
         reads: "OpenDocument files",
     },
+    Surface { package: "crates/convert", test: "hostile_pictures_are_read_or_refused", reads: "pictures" },
     Surface {
         package: "crates/fetch",
         test: "hostile_servers_are_cut_off_or_refused",

@@ -1,0 +1,32 @@
+use sift_core::num::at;
+use sift_proto::page::DrawnPage;
+use zune_core::bytestream::ZCursor;
+use zune_core::colorspace::ColorSpace;
+use zune_core::options::DecoderOptions;
+use zune_jpeg::JpegDecoder;
+
+use crate::fault::ConvertFault;
+use crate::picture::canvas::Canvas;
+use crate::picture::ink::Ink;
+use crate::picture::jpeg_frame::JpegFrame;
+use crate::picture::refusal::undecoded;
+use crate::picture::size::PictureSize;
+
+pub(crate) fn sized(bytes: &[u8]) -> Result<PictureSize, ConvertFault> {
+    let frame = JpegFrame::of(bytes)?;
+    frame.size.within(frame.bytes_of_a_pixel())
+}
+
+pub(crate) fn drawn(bytes: &[u8], longest: u16) -> Result<DrawnPage, ConvertFault> {
+    let size = sized(bytes)?;
+    let frame = JpegFrame::of(bytes)?;
+    let (ink, colours) = if frame.is_gray() { (Ink::Gray, ColorSpace::Luma) } else { (Ink::Colour, ColorSpace::RGB) };
+    let mut canvas = Canvas::new(size, longest, ink)?;
+    let options = DecoderOptions::default()
+        .set_max_width(size.line())
+        .set_max_height(at(size.height))
+        .jpeg_set_out_colorspace(colours);
+    let pixels = JpegDecoder::new_with_options(ZCursor::new(bytes), options).decode().map_err(undecoded)?;
+    canvas.lay_all(&pixels, size);
+    canvas.finish(frame.reflections)
+}

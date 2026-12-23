@@ -4,8 +4,8 @@ How office files, PDF, mail and scans become text an agent can read and cite. De
 sift reads them itself, because it serves synchronized team folders as well as curated collections. Built so far:
 the convert worker with readers of sift's own for Word, PowerPoint, Excel, OpenDocument files, rich text, notebooks,
 web pages, zip, tar and gzip archives, mail and the text of PDF files; pages, slides and sheet rows in addresses; the
-mark for what a model read; the pages of a PDF that need a model are found and can be drawn for it. Not built: the
-reading model, so scans, pictures and formulas are not read yet. Marks as in [README.md](README.md).
+mark for what a model read; the pages of a PDF that need a model and pictures in a folder, an archive or a mail are
+found and can be drawn for it. Not built: the reading model, so scans, pictures and formulas are not read yet. Marks as in [README.md](README.md).
 
 ## 1. What is read, and into what
 
@@ -13,6 +13,7 @@ reading model, so scans, pictures and formulas are not read yet. Marks as in [RE
 |---|---|---|
 | PDF with a text layer | Its own text, kept as it is, in reading order | Page |
 | Scanned pages, pictures of text | Text read by a model | Page |
+| Pictures (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.tif`, `.tiff`, `.bmp`) | A page without text until a model has read it; each page of a TIFF is one | Page |
 | Word, PowerPoint, OpenDocument text and presentations (`.odt`, `.odp`, also flat as `.fodt`, `.fodp`), rich text (`.rtf`) | Headings, paragraphs, lists, tables, notes | Page where known, slide |
 | Excel, OpenDocument spreadsheets (`.ods`, `.fods`) | A table per sheet, cut by rows with its header | Sheet and rows |
 | Mail (`.eml`, `.msg`) | Sender, recipients, day and subject as fields, the body as text, each attachment a document of its own; an Outlook appointment also gives start, end and place, a contact its name, company and addresses | The message; an attachment by its name after the message's address |
@@ -130,6 +131,32 @@ repeated, what a soft mask or a font made of drawings paints, nor the frame of a
 beyond it, and a page may name thousands of large pictures at one point: such a page ends at the deadline and the
 memory cap of the worker.
 
+A picture is a document of one page without text, a TIFF of as many as it holds, but for the small copies and masks
+beside them. What the file holds decides its format, not its name. The sync reads the header alone; `status` counts the
+page as one without text. Drawn, a picture stands upright as the camera recorded it, lies on white where it is
+transparent, is the first frame where it moves, and is made smaller to the longest side asked for, each pixel the mean
+of the area behind it; it is never made larger. A picture is refused from its header, before a pixel is unpacked, when a
+side is longer than 1,048,576 pixels, when it holds more than 536,870,912 pixels, or when its decoder would hold more
+than 384 MiB:
+
+| Format | Read | Held while it is unpacked | Most pixels by that |
+|---|---|---|---|
+| PNG | Every kind | A row; 4 bytes a pixel where it is stored in passes | 536 million; 100 million |
+| JPEG | In one scan or progressive, 8 bits; gray, colour and for print | 3 bytes a pixel, gray 1; in several scans 2 more for each colour | 134 million; 44 million |
+| GIF | The first frame | 1 byte a pixel | 402 million |
+| WebP | Lossy and lossless, the first frame | 5 bytes a pixel; transparent, lossless or moving 12 | 80 million; 33 million |
+| TIFF | Plain, LZW, Deflate, PackBits, Group 4 fax and JPEG; 1 to 16 bits; gray, colour and for print | As stored; packed as JPEG one strip or tile more | 134 million in colour of 8 bits |
+| BMP | 1 to 32 bits, with runs, with masks | A row | 536 million |
+
+What is not read is refused by its name, with the advice to save the picture as PNG: a TIFF with a palette, of the
+Group 3 fax, with a JPEG stored in the old way, with its colours apart or in fractions; a JPEG of 12 bits, without
+loss, in layers or packed by arithmetic. Pictures of the HEIC family are not read. A page of a TIFF that cannot be read
+is named beside those that can. The five decoders (png, zune-jpeg, gif, image-webp, tiff) are each used by one module,
+are given these bounds before they start, and may use the wide instructions a processor says it has; bitmaps are read
+by a reader of sift's own. On pictures made for it, close to each of these bounds, the worker held at most 461 MiB of
+its 512. A decoder that breaks on a file ends the reading of that file or page alone: the files beside it in an archive
+and the pages beside it in a TIFF are read.
+
 A text of OpenDocument gives the headers of its pages first and their footers last, each wording once, without the
 page number; a header that is switched off is left out, and so are the headers of sheets and slides. When they cannot
 be read, the text is read and a note says so. A flat OpenDocument file, one XML text instead of an archive, is read
@@ -155,7 +182,7 @@ text and in no field. A field holds no control characters.
 A file that holds others is read anew when the reader of anything it may hold changes. A value under a merged cell
 is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it.
 
-Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst`; on 2026-12-22: an archive
-becomes one document for each file inside. The PDF library
+Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst`; on 2026-12-22: pictures are read
+by default, and an archive becomes one document for each file inside. The PDF library
 in C++ is used as a pinned binary that the convert worker alone loads at run time, since the readers in pure Rust
 are weaker; the convert worker runs under a memory cap set by the crate that starts processes.

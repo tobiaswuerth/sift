@@ -30,13 +30,13 @@ fn a_tar_lists_every_file_and_reads_those_sift_knows_in_the_archives_order() -> 
     let members = [
         member(b'5', b"docs/", b""),
         file("docs/b.md", b"# Title\n"),
-        file("photo.png", b"\x89PNG"),
+        file("song.mp3", b"ID3"),
         file("a.txt", b"Plain words\n"),
         member(0, b"old.txt", b"Old kind\n"),
         member(b'7', b"run.txt", b"Contiguous\n"),
     ];
     let expected = vec![
-        listing("", &["docs/b.md", "photo.png", "a.txt", "old.txt", "run.txt"]),
+        listing("", &["docs/b.md", "song.mp3", "a.txt", "old.txt", "run.txt"]),
         raw("docs/b.md", b"# Title\n"),
         raw("a.txt", b"Plain words\n"),
         raw("old.txt", b"Old kind\n"),

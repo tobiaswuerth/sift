@@ -104,14 +104,14 @@ fn a_zip_gives_its_listing_then_one_readout_for_each_readable_file() -> Tested<(
 fn files_of_formats_nobody_reads_and_folders_are_only_listed_or_not_at_all() -> Tested<()> {
     let bytes = archive(&[
         ("folder/", b""),
-        ("folder/photo.png", b"\x89PNG"),
+        ("folder/song.mp3", b"ID3"),
         ("blob.bin", b"\0\x01"),
         ("README", b"no extension"),
         ("rows.jsonl", b"{\"a\":1}\n"),
         ("kept.txt", b"Kept\n"),
     ])?;
     let expected = vec![
-        listing("", &["blob.bin", "folder/photo.png", "kept.txt", "README", "rows.jsonl"]),
+        listing("", &["blob.bin", "folder/song.mp3", "kept.txt", "README", "rows.jsonl"]),
         raw("kept.txt", b"Kept\n"),
     ];
     assert_eq!(read(bytes)?, expected);

@@ -1,15 +1,28 @@
 use std::ops::ControlFlow;
 
 use sift_core::num::at;
-use sift_proto::page::{DrawnPage, MOST_PIXELS, PIXEL_BYTES};
+use sift_proto::page::{DrawnPage, MOST_PIXELS, PIXEL_BYTES, PagesWanted};
 
 use crate::fault::ConvertFault;
 
 const ROW_STEP: usize = 4;
-const TOO_NARROW: &str = "is less than one pixel wide at the size asked for";
-const TOO_MANY_PIXELS: &str = "holds more than 4,194,304 pixels at the size asked for: ask for a shorter longest side";
+pub(crate) const TOO_NARROW: &str = "is less than one pixel wide at the size asked for";
+pub(crate) const TOO_MANY_PIXELS: &str =
+    "holds more than 4,194,304 pixels at the size asked for: ask for a shorter longest side";
 
 pub type GivePage<'a> = dyn FnMut(u32, Result<DrawnPage, ConvertFault>) -> ControlFlow<()> + 'a;
+
+pub(crate) fn give_each(
+    wanted: &PagesWanted,
+    give: &mut GivePage<'_>,
+    drawn: impl Fn(u32) -> Result<DrawnPage, ConvertFault>,
+) {
+    for number in &wanted.pages {
+        if give(*number, drawn(*number)).is_break() {
+            break;
+        }
+    }
+}
 
 pub(crate) fn fitting(width: f32, height: f32, longest: u16) -> Result<(), ConvertFault> {
     let longest = f32::from(longest);

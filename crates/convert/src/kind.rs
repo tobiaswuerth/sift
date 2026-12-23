@@ -9,6 +9,7 @@ use crate::mail::eml;
 use crate::notebook;
 use crate::opendocument;
 use crate::pdf::PdfLibrary;
+use crate::picture;
 use crate::plain;
 use crate::powerpoint;
 use crate::role::ConverterKind;
@@ -25,6 +26,7 @@ const SAVED_PAGE_VERSION: u64 = 7;
 const NOTEBOOK_VERSION: u64 = 6;
 const RICH_TEXT_VERSION: u64 = 6;
 const PDF_VERSION: u64 = 7;
+const PICTURE_VERSION: u64 = 1;
 const ZIP_VERSION: u64 = 2;
 const TAR_VERSION: u64 = 1;
 const GZIP_VERSION: u64 = 1;
@@ -33,6 +35,13 @@ const MSG_VERSION: u64 = 8;
 const WORD_EXTENSIONS: &[&str] = &["docx", "docm", "dotx", "dotm"];
 const POWERPOINT_EXTENSIONS: &[&str] = &["pptx", "pptm", "ppsx", "ppsm", "potx", "potm"];
 const EXCEL_EXTENSIONS: &[&str] = &["xlsx", "xlsm", "xltx", "xltm"];
+const PICTURE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "tif", "tiff", "bmp"];
+
+#[derive(Clone, Copy)]
+pub(crate) enum Drawable {
+    Pdf,
+    Picture,
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Sole {
@@ -45,7 +54,7 @@ pub(crate) enum Sole {
     Powerpoint,
     Excel,
     OpenDocument,
-    Pdf,
+    Paged(Drawable),
 }
 
 #[derive(Clone, Copy)]
@@ -136,7 +145,18 @@ const SPECS: &[KindSpec] = &[
         version: OPEN_DOCUMENT_VERSION,
         reader: ReaderKind::Sole(Sole::OpenDocument),
     },
-    KindSpec { name: "pdf", extensions: &["pdf"], version: PDF_VERSION, reader: ReaderKind::Sole(Sole::Pdf) },
+    KindSpec {
+        name: "pdf",
+        extensions: &["pdf"],
+        version: PDF_VERSION,
+        reader: ReaderKind::Sole(Sole::Paged(Drawable::Pdf)),
+    },
+    KindSpec {
+        name: "picture",
+        extensions: PICTURE_EXTENSIONS,
+        version: PICTURE_VERSION,
+        reader: ReaderKind::Sole(Sole::Paged(Drawable::Picture)),
+    },
     KindSpec { name: "zip", extensions: &["zip"], version: ZIP_VERSION, reader: ReaderKind::Holder(Holder::Zip) },
     KindSpec { name: "tar", extensions: &["tar"], version: TAR_VERSION, reader: ReaderKind::Holder(Holder::Tar) },
     KindSpec {
@@ -163,6 +183,15 @@ pub fn kind(name: &str) -> Option<ConverterKind> {
     })
 }
 
+impl Drawable {
+    fn read(self, bytes: &[u8], pdf: &mut PdfLibrary) -> Result<Readout, ConvertFault> {
+        match self {
+            Self::Pdf => pdf.read(bytes),
+            Self::Picture => picture::read(bytes),
+        }
+    }
+}
+
 pub(crate) fn single(sole: Sole, input: Input<'_>, pdf: &mut PdfLibrary) -> Result<Readout, ConvertFault> {
     let blocks = match sole {
         Sole::Plain => plain::parse(&codepage::unstated(&input.whole()?)),
@@ -174,7 +203,7 @@ pub(crate) fn single(sole: Sole, input: Input<'_>, pdf: &mut PdfLibrary) -> Resu
         Sole::Powerpoint => powerpoint::parse(input)?,
         Sole::Excel => excel::parse(input)?,
         Sole::OpenDocument => opendocument::parse(input)?,
-        Sole::Pdf => return pdf.read(&input.whole()?),
+        Sole::Paged(drawable) => return drawable.read(&input.whole()?, pdf),
     };
     Ok(Readout::of(blocks))
 }

@@ -10,8 +10,10 @@ use crate::zipped::{archive, raw, read};
 const PAST_ONE_BLOCK: usize = (1 << 20) + 1;
 const MOST_COLUMNS: usize = 1 << 14;
 const MOST_PIECES: usize = 1 << 18;
-const READERS: &[&str] =
-    &["a.log", "a.html", "a.mht", "a.ipynb", "a.rtf", "a.docx", "a.pptx", "a.xlsx", "a.odt", "a.ods", "a.odp", "a.pdf"];
+const READERS: &[&str] = &[
+    "a.log", "a.html", "a.mht", "a.ipynb", "a.rtf", "a.docx", "a.pptx", "a.xlsx", "a.odt", "a.ods", "a.odp", "a.pdf",
+    "a.png",
+];
 const HOLDERS: [&str; 5] = ["a.zip", "a.tar", "a.gz", "a.eml", "a.msg"];
 const HOLDERS_THEMSELVES: u64 = 19;
 const TOO_WIDE: &str = "a table holds more columns than the converter reads";

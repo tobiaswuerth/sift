@@ -93,12 +93,12 @@ fn a_path_in_an_attachment_name_is_cut_to_its_last_part_and_equal_names_are_told
 }
 
 #[test]
-fn a_picture_and_an_attachment_without_data_are_listed_and_not_read() -> Tested<()> {
+fn a_sound_and_an_attachment_without_data_are_listed_and_not_read() -> Tested<()> {
     let bytes = standard_msg("", TOP_HEADER)
-        .attachment("", 0, &texts("photo.png", b"\x89PNG"))
+        .attachment("", 0, &texts("song.mp3", b"ID3"))
         .attachment("", 1, &named("missing.txt"))
         .build()?;
-    assert_eq!(read_outlook(bytes)?, vec![outer_msg(&["photo.png", "missing.txt"])]);
+    assert_eq!(read_outlook(bytes)?, vec![outer_msg(&["song.mp3", "missing.txt"])]);
     Ok(())
 }
 

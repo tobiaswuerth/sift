@@ -56,9 +56,11 @@ clap = { version = "4.6.10", features = ["derive"] }
 encoding_rs = "=0.8.44"
 fs4 = "1.1.1"
 getrandom = "0.4.4"
+gif = { version = "=0.14.2", default-features = false, features = ["std"] }
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
+image-webp = "=0.2.5"
 mail-parser = { version = "=1.0.6", default-features = false, features = ["full_encoding"] }
 mimalloc = "0.1.52"
 mzstd = "0.2.17"
@@ -68,6 +70,7 @@ rustls-native-certs = "0.8.5"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"] }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22", "cuda", "tensorrt"] }
 pdfium-render = { version = "=0.9.7", default-features = false, features = ["pdfium_8179", "thread_safe"] }
+png = "=0.18.1"
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["span-locations"] }
 quick-xml = { version = "=0.42.0", default-features = false }
 quote = { version = "1.0.47", default-features = false }
@@ -76,11 +79,14 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 syn = { version = "3.0.10", default-features = false, features = ["full", "parsing", "printing", "visit"] }
 tempfile = "3.27.0"
+tiff = "=0.11.3"
 tokio = { version = "1.54.2", features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 toml = { version = "1.2.3", default-features = false, features = ["std", "parse", "serde"] }
 toml_edit = { version = "=0.25.21", default-features = false, features = ["parse", "display"] }
 zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
+zune-core = "=0.5.1"
+zune-jpeg = "=0.5.15"
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 unicode-normalization = "0.1.26"
 unicode-segmentation = "1.14.0"
@@ -190,4 +196,25 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.pdfium-render]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+[profile.dev.package.gif]
+opt-level = 3
+
+[profile.dev.package.image-webp]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.tiff]
+opt-level = 3
+
+[profile.dev.package.weezl]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
 opt-level = 3

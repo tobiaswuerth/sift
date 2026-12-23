@@ -155,3 +155,12 @@ pub(crate) fn answer(to: &mut dyn Write, message: &Message) -> Tested {
     Ok(send(to, message)?)
 }
 mod unstated_sets;
+mod picture_samples;
+mod picture_kit;
+mod pictures;
+mod pictures_drawn;
+mod pictures_bitmap;
+mod pictures_tiff;
+mod pictures_limits;
+mod pictures_hostile;
+mod pictures_breaking;

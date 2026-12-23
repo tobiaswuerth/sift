@@ -7,6 +7,9 @@ use crate::pdf::pdf;
 use crate::rig::{Tested, at, command, hits, json, led, pdf_library, quiet, refused, sandbox, sift, text};
 use crate::setup::{lines, set_up};
 
+const ONE_DOT: &[u8] = b"BM\x3a\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0\x01\0\0\0\x01\0\x18\0\
+\0\0\0\0\x04\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\xff\0\0\0";
+
 fn searched(home: &Path) -> Result<String, Box<dyn std::error::Error>> {
     let found = json(&sift(home, &["search", "amber", "--also", "willow yarrow"])?)?;
     assert_eq!(at(&found, "/partial"), json!(null));
@@ -68,6 +71,31 @@ fn a_pdf_is_read_searched_by_page_and_its_pages_without_text_are_shown() -> Test
         "listed": [{ "path": "scan.pdf", "pages": 2, "without_text": 1 }]
     });
     assert_eq!(at(&scanned, "/collections/0/pages_without_text"), wanted);
+    Ok(())
+}
+
+#[test]
+fn a_folder_of_pictures_is_counted_as_pages_without_text_and_a_broken_one_is_named() -> Tested {
+    let kit = sandbox()?;
+    let pictures = kit.root.join("pictures");
+    fs::create_dir_all(&pictures)?;
+    fs::write(pictures.join("quay.bmp"), ONE_DOT)?;
+    fs::write(pictures.join("harbor.PNG"), ONE_DOT)?;
+    fs::write(pictures.join("torn.jpg"), "no picture")?;
+    json(&sift(&kit.home, &["add", "pictures", &text(&pictures)])?)?;
+    let output = sift(&kit.home, &["sync", "--wait", "words"])?;
+    assert_eq!(output.status.code(), Some(1), "a sync with a failed file exits with one");
+    let synced: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    let unread = "is no picture of a format sift reads: PNG, JPEG, GIF, WebP, TIFF or BMP";
+    assert_eq!(at(&synced, "/synced/0/failed"), json!([{ "path": "torn.jpg", "reason": unread }]));
+    let status = json(&sift(&kit.home, &["status"])?)?;
+    let textless = at(&status, "/collections/0/pages_without_text");
+    assert_eq!((at(&textless, "/documents"), at(&textless, "/pages")), (json!(2), json!(2)));
+    let listed = at(&textless, "/listed");
+    for path in ["quay.bmp", "harbor.PNG"] {
+        let page = json!({ "path": path, "pages": 1, "without_text": 1 });
+        assert!(listed.as_array().is_some_and(|listed| listed.contains(&page)), "{path}: {listed}");
+    }
     Ok(())
 }
 
