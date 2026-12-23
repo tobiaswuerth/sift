@@ -5,8 +5,7 @@ use sift_core::held::locked;
 use sift_index::segment::built;
 use sift_sched::chain::Emit;
 
-use crate::merge::{Fold, TIER_BITS, folded};
-use crate::pass;
+use crate::merge::TIER_BITS;
 use crate::plan::{SWELL_FROM, SWELL_MORE_FROM};
 use crate::run::{Pending, Run, send};
 use crate::work::{Ready, Word, Work};
@@ -65,15 +64,4 @@ pub(crate) fn index(run: &Run, batch: Vec<Ready>) {
             run.stop(failure);
         }
     }
-}
-
-pub(crate) fn finish_fold(run: &Run, fold: &Fold) {
-    let busy =
-        |id: u64| locked(&run.fixed).contains(&id) || run.encoding.as_ref().is_some_and(|pass| pass::holding(pass, id));
-    match folded(&run.collection, fold, &busy) {
-        Ok(true) => {}
-        Ok(false) => locked(&run.fixed).extend(fold.segments()),
-        Err(failure) => run.stop(failure),
-    }
-    locked(&run.folding).retain(|held| held != fold);
 }

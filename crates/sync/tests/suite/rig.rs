@@ -120,41 +120,49 @@ impl Rig {
         let plan = crate::support::plan(rows, Duration::from_secs(60));
         sift_sync::sync(&self.pool, &self.collection, Arc::<Tree>::clone(&self.tree), plan)
     }
+
     pub(crate) fn craft(&self, texts: &[String]) -> Result<u64, Failure> {
-        let drafts = texts
-            .iter()
-            .map(|text| {
-                drafted(ContentHash::of(text.as_bytes()), plain(text), &Vec::<FieldValue>::new(), Policy::STANDARD)
-            })
-            .collect();
-        let segment = built(&self.collection, self.collection.fresh(), drafts)?;
-        let id = segment.id;
-        let turn = self.collection.turn();
-        let mut manifest = turn.snapshot().manifest().clone();
-        manifest.segments.push(segment);
-        turn.publish(manifest)?;
-        Ok(id)
+        craft(&self.collection, texts)
     }
 
     pub(crate) fn attach(&self, segment: u64, first: u32, rows: u32) -> Result<(), Failure> {
-        self.attach_span(segment, first, rows, WIDTH)
+        attach(&self.collection, segment, Extent { first, rows, width: WIDTH })
     }
 
     pub(crate) fn attach_span(&self, segment: u64, first: u32, rows: u32, width: u32) -> Result<(), Failure> {
-        let id = self.collection.fresh();
-        let count = usize::try_from(rows).unwrap_or(0);
-        let stride = usize::try_from(width).unwrap_or(0).div_ceil(8);
-        let signs = vec![0; stride.saturating_mul(count)];
-        let codes = vec![0; usize::try_from(width).unwrap_or(0).saturating_mul(count)];
-        let file = coded(Extent { first, rows, width }, &signs, &codes);
-        let imprint = self.collection.files().place(&vector_name(segment, id), &file)?;
-        let turn = self.collection.turn();
-        let mut manifest = turn.snapshot().manifest().clone();
-        for held in manifest.segments.iter_mut().filter(|held| held.id == segment) {
-            held.parts.push(Attached { id, first, rows, imprint });
-        }
-        turn.publish(manifest).map(drop)
+        attach(&self.collection, segment, Extent { first, rows, width })
     }
+}
+
+pub(crate) fn craft(collection: &Arc<Collection>, texts: &[String]) -> Result<u64, Failure> {
+    let drafts = texts
+        .iter()
+        .map(|text| drafted(ContentHash::of(text.as_bytes()), plain(text), &Vec::<FieldValue>::new(), Policy::STANDARD))
+        .collect();
+    let segment = built(collection, collection.fresh(), drafts)?;
+    let id = segment.id;
+    let turn = collection.turn();
+    let mut manifest = turn.snapshot().manifest().clone();
+    manifest.segments.push(segment);
+    turn.publish(manifest)?;
+    Ok(id)
+}
+
+pub(crate) fn attach(collection: &Collection, segment: u64, extent: Extent) -> Result<(), Failure> {
+    let Extent { first, rows, width } = extent;
+    let id = collection.fresh();
+    let count = usize::try_from(rows).unwrap_or(0);
+    let stride = usize::try_from(width).unwrap_or(0).div_ceil(8);
+    let signs = vec![0; stride.saturating_mul(count)];
+    let codes = vec![0; usize::try_from(width).unwrap_or(0).saturating_mul(count)];
+    let file = coded(extent, &signs, &codes);
+    let imprint = collection.files().place(&vector_name(segment, id), &file)?;
+    let turn = collection.turn();
+    let mut manifest = turn.snapshot().manifest().clone();
+    for held in manifest.segments.iter_mut().filter(|held| held.id == segment) {
+        held.parts.push(Attached { id, first, rows, imprint });
+    }
+    turn.publish(manifest).map(drop)
 }
 
 impl Drop for Rig {

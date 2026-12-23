@@ -22,7 +22,8 @@ use sift_testkit::kit::Kit;
 use sift_testkit::memory::Memory;
 use sift_testkit::tree::Tree;
 
-use crate::support::{plan, tag};
+use crate::rig::craft;
+use crate::support::{plan, run, segments, tag};
 
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
@@ -253,5 +254,26 @@ fn a_sync_is_not_cut_by_a_clock_that_runs_past_any_moment_between_two_reads() ->
     ticking.tick(Duration::ZERO);
     let report = report?;
     assert_eq!((report.added, report.changed, report.unchanged), (9, 1, 8));
+    Ok(())
+}
+
+fn left_of(count: usize) -> Result<usize, Box<dyn std::error::Error>> {
+    let kit = Kit::new()?;
+    for number in 0..count {
+        craft(&kit.collection, &[tag(number)])?;
+    }
+    let turn = kit.collection.turn();
+    let mut manifest = turn.snapshot().manifest().clone();
+    for (number, segment) in manifest.segments.iter_mut().enumerate() {
+        segment.rules = wide(number.max(1));
+    }
+    turn.publish(manifest)?;
+    run(&kit, plan(16, Duration::from_millis(1)))?;
+    Ok(segments(&kit))
+}
+
+#[test]
+fn a_store_of_more_than_64_segments_merges_the_only_two_alike_and_one_of_64_waits_for_more_of_them() -> Tested {
+    assert_eq!([left_of(MOST_LIVE)?, left_of(MOST_LIVE + 1)?], [MOST_LIVE, MOST_LIVE]);
     Ok(())
 }

@@ -65,6 +65,7 @@ crate::merge::Limits.dead_share field u32
 crate::merge::Limits.fan field usize
 crate::merge::Limits.rows field u32
 crate::merge::due fn due (snapshot : & Snapshot , busy : & dyn Fn (u64) -> bool , limits : Limits) -> Option < Fold >
+crate::merge::due_join fn due_join (snapshot : & Snapshot , busy : & dyn Fn (u64) -> bool) -> Option < Fold >
 crate::merge::folded fn folded (collection : & Arc < Collection > , fold : & Fold , held : & dyn Fn (u64) -> bool) -> Result < bool , Failure >
 crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () , Failure >
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >
