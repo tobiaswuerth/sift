@@ -34,8 +34,8 @@ pub struct Fetching<'a> {
     pub checking: Duration,
 }
 
-pub(crate) fn present(files: &dyn Files, place: &Path, deadline: Deadline) -> Result<bool, Unfetched> {
-    let Err(unfit) = Package::open(files, place, Trust::Contents, deadline) else { return Ok(true) };
+pub fn present(files: &dyn Files, place: &Path, trust: Trust, deadline: Deadline) -> Result<bool, Unfetched> {
+    let Err(unfit) = Package::open(files, place, trust, deadline) else { return Ok(true) };
     if let Unfit::Unreadable(failure) = unfit
         && !matches!(failure, Failure::Missing(_) | Failure::Damaged(_))
     {
@@ -46,7 +46,7 @@ pub(crate) fn present(files: &dyn Files, place: &Path, deadline: Deadline) -> Re
 
 impl Fetching<'_> {
     fn present(&self, place: &Path) -> Result<bool, Unfetched> {
-        present(self.files, place, Deadline::within(self.clock, self.checking))
+        present(self.files, place, Trust::Contents, Deadline::within(self.clock, self.checking))
     }
 
     fn roomy(&self, stage: &Path, entry: &Provided) -> Result<(), Unfetched> {
@@ -68,6 +68,7 @@ impl Fetching<'_> {
     fn place(&self, stage: &Path, place: &Path) -> Result<(), Unfetched> {
         self.files.settle(stage)?;
         if self.present(stage)? {
+            self.files.erase(place)?;
             return Ok(self.files.rename(stage, place)?);
         }
         self.files.erase(stage)?;
@@ -96,7 +97,6 @@ pub(crate) fn obtained(
     if fetching.present(&place)? {
         return Ok(place);
     }
-    fetching.files.erase(&place)?;
     fetching.roomy(&stage, entry)?;
     let staging = Staging {
         files: fetching.files,

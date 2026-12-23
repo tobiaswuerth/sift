@@ -37,6 +37,10 @@ impl From<Until> for Wait {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
+    #[command(
+        about = "Set sift up: the folders to search, where the models run, and the models; the one command that downloads"
+    )]
+    Setup(SetupArguments),
     #[command(flatten)]
     Change(Change),
     #[command(flatten)]
@@ -47,6 +51,48 @@ pub(crate) enum Command {
     Token(TokenCommand),
     #[command(about = "Show every setting of the home's sift.toml: its value in force and whether that is the default")]
     Config,
+}
+
+#[derive(Args, Clone, Debug, Default)]
+pub struct SetupArguments {
+    #[arg(
+        long = "collection",
+        value_name = "NAME=FOLDER",
+        help = "A folder to search and the name of its collection; repeat it for more, or give none"
+    )]
+    pub collections: Vec<String>,
+    #[arg(long, value_name = "ROUTE", help = "Where the models run: auto, gpu or cpu")]
+    pub route: Option<String>,
+    #[arg(
+        long,
+        value_name = "PACKAGE",
+        help = "The model for search by meaning: the name of one sift provides, a folder, or none"
+    )]
+    pub model: Option<PathBuf>,
+    #[arg(
+        long,
+        value_name = "PACKAGE",
+        help = "The model that ranks what was found: the name of one sift provides, a folder, or none"
+    )]
+    pub ranker: Option<PathBuf>,
+    #[arg(
+        long,
+        value_name = "LICENCE",
+        help = "Accept the licence of that name for what is downloaded, as Apache-2.0; repeat it for more"
+    )]
+    pub accept: Vec<String>,
+    #[arg(long, help = "Ask nothing and take the default of every answer not given; no licence is accepted by it")]
+    pub defaults: bool,
+    #[command(flatten)]
+    pub caution: Caution,
+}
+
+#[derive(Args, Clone, Copy, Debug, Default)]
+pub struct Caution {
+    #[arg(long, help = "Show what setup would do and download, and change nothing")]
+    pub check: bool,
+    #[arg(long, help = "Read the packages that are here whole, and bring one anew whose contents were altered")]
+    pub verify: bool,
 }
 
 #[derive(Subcommand)]
@@ -120,7 +166,7 @@ pub(crate) enum Change {
     Model {
         #[arg(
             value_name = "PACKAGE",
-            help = "The model package: the name of one sift provides, or a folder holding package.json and its files"
+            help = "The model package: the name of one that sift setup brought, or a folder holding package.json and its files"
         )]
         folder: Option<PathBuf>,
         #[arg(long, help = "Run it on another machine's sift-model, as token@host:port")]
@@ -132,7 +178,7 @@ pub(crate) enum Change {
     Ranker {
         #[arg(
             value_name = "PACKAGE",
-            help = "The ranking package: the name of one sift provides, or a folder holding package.json and its files (none: leave ranking out)"
+            help = "The ranking package: the name of one that sift setup brought, or a folder holding package.json and its files (none: leave ranking out)"
         )]
         folder: Option<PathBuf>,
         #[arg(long, help = "Run it on another machine's sift-model, as token@host:port")]

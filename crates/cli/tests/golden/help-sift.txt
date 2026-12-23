@@ -3,6 +3,7 @@ Indexes documents and answers retrieval calls by their words and their meaning
 Usage: sift [OPTIONS] <COMMAND>
 
 Commands:
+  setup        Set sift up: the folders to search, where the models run, and the models; the one command that downloads
   add          Add a collection: a folder of documents, or a collection another sift serves
   remove       Remove a collection and its derived data
   move         Point a collection at another folder, keeping its store; a copy of the store made while no engine runs is a backup

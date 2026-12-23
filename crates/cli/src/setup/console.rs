@@ -1,0 +1,51 @@
+use std::fmt::Display;
+use std::io::{BufRead, Read, Write};
+
+use sift_core::num::wide;
+use sift_engine::fault::Fault;
+use sift_serve::wire::setup::SetupStep;
+
+const MOST_TYPED: u64 = 4 << 10;
+const ENDED: &str = "the input ended before every question was answered, and nothing was changed: run `sift setup` \
+                     again, or give the answers as flags, which `sift setup --help` lists";
+
+pub struct Console<'a> {
+    pub input: &'a mut dyn BufRead,
+    pub said: &'a mut dyn Write,
+    pub told: &'a mut dyn Write,
+    pub attended: bool,
+}
+
+fn unwritten(error: impl Display) -> Fault {
+    Fault::Failed(format!("what setup has to say could not be written: {error}"))
+}
+
+fn unread(error: impl Display) -> Fault {
+    Fault::Refused(format!("the answer could not be read, and nothing was changed: {error}"))
+}
+
+impl Console<'_> {
+    pub(crate) fn say(&mut self, text: &str) -> Result<(), Fault> {
+        writeln!(self.said, "{text}").map_err(unwritten)
+    }
+
+    pub(crate) fn tell(&mut self, step: &SetupStep<'_>) -> Result<(), Fault> {
+        writeln!(self.told, "{}", step.line()).and_then(|()| self.told.flush()).map_err(unwritten)
+    }
+
+    pub(crate) fn ask(&mut self, question: &str, usual: &str) -> Result<String, Fault> {
+        let offered = if usual.is_empty() { String::new() } else { format!(" [{usual}]") };
+        write!(self.said, "{question}{offered}: ").and_then(|()| self.said.flush()).map_err(unwritten)?;
+        let mut line = Vec::new();
+        (&mut *self.input).take(MOST_TYPED).read_until(b'\n', &mut line).map_err(unread)?;
+        if line.is_empty() {
+            return Err(Fault::Refused(ENDED.to_owned()));
+        }
+        if wide(line.len()) == MOST_TYPED && !line.ends_with(b"\n") {
+            return Err(unread(format!("it is longer than {MOST_TYPED} bytes")));
+        }
+        let answer = String::from_utf8(line).map_err(unread)?;
+        let answer = answer.trim().trim_matches('"');
+        Ok(if answer.is_empty() { usual } else { answer }.to_owned())
+    }
+}

@@ -47,3 +47,7 @@ crate::wire::printed::shown fn shown (reply : & Reply) -> String
 crate::wire::printed::token_added fn token_added (name : & str , minted : & Minted) -> String
 crate::wire::printed::token_list fn token_list (tokens : & BTreeMap < String , Credential >) -> String
 crate::wire::printed::token_withdrawn fn token_withdrawn (name : & str) -> String
+crate::wire::setup mod
+crate::wire::setup::SetupState enum {Kept, Wanted, Added, Set, Brought, Declined, Failed, Done}
+crate::wire::setup::SetupStep enum < 'a > {Collection { name : & 'a str , source : & 'a str , state : SetupState , }, Route { route : & 'a str , state : SetupState , }, Download { package : & 'a str , publisher : & 'a str , page : & 'a str , bytes : u64 , licence : & 'a str , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Model { package : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Ranker { package : Option < & 'a str > , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Sync { collections : & 'a [String] , added : u64 , failures : u64 , state : SetupState , # [serde (skip_serializing_if = "Option::is_none")] why : Option < & 'a str > , }, Ready { ready : bool , missing : & 'a [String] , next : Option < & 'a str > , }}
+crate::wire::setup::SetupStep::line fn line (& self) -> String

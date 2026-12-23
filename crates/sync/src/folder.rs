@@ -28,13 +28,26 @@ impl Folder {
     }
 
     pub fn apart(root: &Path, own: &Path) -> Result<(), Failure> {
-        let (real, owned) = (checked_read(fs::canonicalize(root), root)?, checked_read(fs::canonicalize(own), own)?);
+        let (real, owned) = (checked_read(fs::canonicalize(root), root)?, settled(own)?);
         if real.starts_with(&owned) || owned.starts_with(&real) {
             let reason = format!("overlaps sift's own folder {}, whose files a collection cannot index", own.display());
             return Err(Failure::Refused { path: root.to_owned(), reason });
         }
         Ok(())
     }
+
+    #[must_use]
+    pub fn same(one: &Path, other: &Path) -> bool {
+        one == other || fs::canonicalize(one).is_ok_and(|real| fs::canonicalize(other).is_ok_and(|found| real == found))
+    }
+}
+
+fn settled(path: &Path) -> Result<PathBuf, Failure> {
+    let found = checked_read(fs::canonicalize(path), path);
+    let (Err(Failure::Missing(_)), Some(parent), Some(leaf)) = (&found, path.parent(), path.file_name()) else {
+        return found;
+    };
+    Ok(settled(parent)?.join(leaf))
 }
 
 impl Source for Folder {

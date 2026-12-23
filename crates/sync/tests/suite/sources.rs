@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -238,5 +239,34 @@ fn a_folder_is_present_when_it_is_a_folder_and_apart_when_it_does_not_overlap_th
         Folder::apart(&root.path().join("absent"), own.path()),
         Err(Failure::Missing(root.path().join("absent")))
     );
+    Ok(())
+}
+
+#[test]
+fn a_folder_of_its_own_that_does_not_exist_yet_is_judged_by_where_it_will_lie() -> Tested {
+    let root = tempfile::tempdir()?;
+    let notes = root.path().join("notes");
+    fs::create_dir(&notes)?;
+    assert_eq!(Folder::apart(&notes, &root.path().join("home")), Ok(()));
+    assert_eq!(Folder::apart(&notes, &root.path().join("later").join("home")), Ok(()));
+    for own in [notes.join("home"), notes.join("later").join("home")] {
+        let over = Folder::apart(&notes, &own).err().map(|failure| failure.to_string());
+        assert!(over.is_some_and(|reason| reason.contains("overlaps sift's own folder")), "{}", own.display());
+    }
+    assert_eq!(Folder::apart(&notes, Path::new("")), Err(Failure::Missing(PathBuf::new())));
+    Ok(())
+}
+
+#[test]
+fn one_folder_is_the_same_however_it_is_written_and_a_missing_one_only_as_itself() -> Tested {
+    let root = tempfile::tempdir()?;
+    let notes = root.path().join("notes");
+    fs::create_dir(&notes)?;
+    let absent = root.path().join("absent");
+    assert!(Folder::same(&notes, &notes.join("..").join("notes")));
+    assert!(Folder::same(&absent, &absent));
+    for (one, other) in [(&notes, root.path()), (&notes, absent.as_path()), (&absent, notes.as_path())] {
+        assert!(!Folder::same(one, other), "{} {}", one.display(), other.display());
+    }
     Ok(())
 }

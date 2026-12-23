@@ -1,12 +1,16 @@
 use std::error::Error;
+use std::io::IsTerminal;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::Clock;
-use sift_engine::call::Call;
+use sift_engine::call::{Call, MOST_PATIENCE, Syncing, Wait};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
+use sift_fetch::https::secure;
+use sift_fetch::progress::{ProgressLines, Screen};
+use sift_model::provided::PROVIDED;
 use sift_serve::client::Caller;
 use sift_serve::wire::printed::shown;
 use sift_store::disk::{Disk, SystemClock};
@@ -14,15 +18,18 @@ use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::folder::Folder;
 
-use crate::arguments::{Arguments, Command, Question, Service};
+use crate::arguments::{Arguments, Command, Question, Service, SetupArguments};
+use crate::named::Offering;
 use crate::outcome::Outcome;
 use crate::settle::{DEADLINE, change, home_folder, serve, settings, tokens};
+use crate::setup::{Console, Surroundings, setup};
 use crate::start::starter;
 use crate::stop::stop;
 
 pub fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
     let files: Arc<dyn Files> = Arc::new(Disk::from(Arc::clone(&clock)));
+    let invoked = invoked(arguments.home.as_deref());
     let folder = home_folder(arguments.home)?;
     home_ready(&folder)?;
     let home = Home::new(&folder, files, clock);
@@ -32,7 +39,28 @@ pub fn run(arguments: Arguments) -> Result<Outcome, Box<dyn Error>> {
         Command::Service(service) => provide(home, &service),
         Command::Token(command) => tokens(&home, command),
         Command::Config => settings(&home),
+        Command::Setup(flags) => establish(&home, &invoked, &flags),
     }
+}
+
+fn invoked(home: Option<&Path>) -> String {
+    home.map_or_else(|| "sift".to_owned(), |folder| format!("sift --home \"{}\"", folder.display()))
+}
+
+fn establish(home: &Home, invoked: &str, flags: &SetupArguments) -> Result<Outcome, Box<dyn Error>> {
+    let (stdin, stderr) = (std::io::stdin(), std::io::stderr());
+    let attended = stdin.is_terminal() && stderr.is_terminal();
+    let screen = if stderr.is_terminal() { Screen::Terminal } else { Screen::Pipe };
+    let caller = Caller::new(home.clone(), starter()?);
+    let console =
+        Console { input: &mut stdin.lock(), said: &mut stderr.lock(), told: &mut std::io::stdout(), attended };
+    let mut lines = ProgressLines::new(std::io::stderr(), screen);
+    let offering = Offering { entries: PROVIDED, dial: &secure, onlooker: &mut lines };
+    let syncing = &mut |collections| {
+        caller.call(&Call::Sync(Syncing { collections, wait: Wait::Words, patience: MOST_PATIENCE }))
+    };
+    let whole = setup(&mut Surroundings { home, invoked, offering, console, syncing }, flags)?;
+    Ok(Outcome { text: String::new(), whole })
 }
 
 fn home_ready(folder: &Path) -> Result<(), Fault> {

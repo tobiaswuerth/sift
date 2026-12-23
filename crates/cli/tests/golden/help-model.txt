@@ -3,7 +3,7 @@ Set the embedding model that encodes passages for search by meaning
 Usage: sift model [OPTIONS] [PACKAGE]
 
 Arguments:
-  [PACKAGE]  The model package: the name of one sift provides, or a folder holding package.json and its files
+  [PACKAGE]  The model package: the name of one that sift setup brought, or a folder holding package.json and its files
 
 Options:
       --home <HOME>      The folder of configuration and stores (default: SIFT4_HOME, else the data folder's sift4)

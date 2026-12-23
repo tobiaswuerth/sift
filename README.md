@@ -4,9 +4,8 @@ A retrieval engine for documents that live elsewhere. It indexes folders into st
 answers searches by exact words and by meaning together, citing lines, for agents first and people second.
 
 ```sh
+sift setup                                # asks for folders, route and models, downloads and syncs; flags answer it too
 sift add notes ~/notes                    # a collection: a folder of Markdown, text or JSON Lines
-sift model voyage-4-nano                  # optional: fetch the model for search by meaning, 2.1 GB
-sift ranker multilingual-reranker-base    # optional: fetch the model that ranks what a search found, 1.9 GB
 sift sync                                 # words at once, meaning as it is encoded; reports what changed
 sift search "tunnel client" vpn* -legacy  # spans that match, within --size characters; --also adds a phrasing
 sift search tunnel --where 'year >= 2024' # only documents whose fields pass
@@ -41,6 +40,12 @@ answered together, each getting its share. Answers lead with their signals: `par
 Tests: `=`, `!=`, `<`, `<=`, `>`, `>=` (numbers as numbers, dates such as `2024-05` at the precision given, other
 values as text), a bare field name for presence, `*` in a value for any letters, values with spaces in single or
 double quotes; joined by `and`, `or`, `not` and parentheses (at most 32 tests, 16 levels deep). Values are compared case- and accent-blind; a list holds each of its items.
+
+**Setup.** `sift setup` is the one command that downloads, and only what its licence was accepted for: the model for
+search by meaning (`voyage-4-nano`, 2.1 GB) and the one that ranks what a search found
+(`multilingual-reranker-base`, 1.9 GB). It asks a person at a terminal; an agent gives each answer as a flag, as in
+`sift setup --collection notes=FOLDER --route auto --model voyage-4-nano --ranker none --accept Apache-2.0`.
+Run again it changes only what the answers change ([docs/interface.md](docs/interface.md) 7).
 
 **Meaning.** With a model set, a sync also encodes every passage and a search fuses both legs. The model runs in
 `sift-model`, a second binary beside `sift`; `sift model FOLDER --worker TOKEN@HOST:PORT` uses one that another

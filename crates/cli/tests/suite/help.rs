@@ -6,7 +6,8 @@ use sift_testkit::golden::assert_golden;
 use crate::rig::{Tested, command, refused};
 
 const CRATE: &str = env!("CARGO_MANIFEST_DIR");
-const COMMANDS: [&str; 15] = [
+const COMMANDS: [&str; 16] = [
+    "setup",
     "add",
     "remove",
     "move",
