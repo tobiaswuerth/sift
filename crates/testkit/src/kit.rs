@@ -12,7 +12,7 @@ use sift_sched::pool::Pool;
 use sift_search::answer::{Answer, Learned, Lines, Refusal, Request, Scope};
 use sift_search::read::{Excerpt, View, read};
 use sift_search::search;
-use sift_store::disk::SystemClock;
+use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 pub use sift_sync::convert::drafted;

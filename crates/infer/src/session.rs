@@ -10,7 +10,8 @@ use ort::value::TensorRef;
 use sift_core::num::{at, unit};
 use sift_core::time::Clock;
 use sift_model::package::Package;
-use sift_store::disk::{Disk, SystemClock};
+use sift_store::clock::SystemClock;
+use sift_store::disk::Disk;
 use sift_store::files::Files;
 
 use crate::profile::{Profile, fewest_tokens};

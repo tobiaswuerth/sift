@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sift_index::collection::Collection;
 use sift_sched::pool::{Naps, Pool, spawned};
-use sift_store::disk::SystemClock;
+use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_sync::merge::{Fold, folded};
 use sift_sync::{Plan, ROOMS, Report, sync};

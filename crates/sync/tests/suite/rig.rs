@@ -13,7 +13,7 @@ use sift_index::collection::Collection;
 use sift_index::segment::built;
 use sift_index::vectors::{Extent, coded};
 use sift_sched::pool::Pool;
-use sift_store::disk::SystemClock;
+use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::{Draft, Files, Space};
 use sift_store::manifest::{Attached, vector_name};

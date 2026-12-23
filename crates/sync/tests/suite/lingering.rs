@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_sched::pool::{Naps, Pool, spawned};
-use sift_store::disk::SystemClock;
+use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::manifest::text_name;
 use sift_sync::{Plan, ROOMS, sync};

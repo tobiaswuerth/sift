@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
-use sift_store::disk::{Disk, SystemClock};
+use sift_store::clock::SystemClock;
+use sift_store::disk::Disk;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_sync::source::Source;

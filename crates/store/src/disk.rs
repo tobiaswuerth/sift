@@ -2,10 +2,9 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use sift_core::num::{far, wide};
-use sift_core::time::{Clock, Deadline, Moment};
+use sift_core::time::{Clock, Deadline};
 
 use crate::failure::Failure;
 use crate::files::{Draft, Files, OpenFiles, Space};
@@ -13,26 +12,6 @@ use crate::handles::{Handles, MOST_IDLE};
 use crate::patience::{held_elsewhere, insisted};
 
 const READ_STEP: usize = 8 << 20;
-
-pub struct SystemClock {
-    origin: Instant,
-}
-
-impl Default for SystemClock {
-    fn default() -> Self {
-        Self { origin: Instant::now() }
-    }
-}
-
-impl Clock for SystemClock {
-    fn now(&self) -> Moment {
-        Moment::at(u64::try_from(self.origin.elapsed().as_nanos()).unwrap_or(u64::MAX))
-    }
-
-    fn rest(&self, span: Duration) {
-        std::thread::sleep(span);
-    }
-}
 
 struct OpenHandles {
     clock: Arc<dyn Clock>,

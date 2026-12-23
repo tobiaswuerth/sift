@@ -14,7 +14,8 @@ use sift_model::provided::PROVIDED;
 use sift_serve::client::Caller;
 use sift_serve::mcp;
 use sift_serve::wire::printed::shown;
-use sift_store::disk::{Disk, SystemClock};
+use sift_store::clock::SystemClock;
+use sift_store::disk::Disk;
 use sift_store::files::Files;
 
 use crate::arguments::{Arguments, Command, Question, Service, SetupArguments};

@@ -7,7 +7,7 @@ use sift_core::help::Alone;
 use sift_core::time::Clock;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_store::disk::SystemClock;
+use sift_store::clock::SystemClock;
 use sift_store::files::Files;
 use sift_sync::Plan;
 use sift_sync::merge::merges;

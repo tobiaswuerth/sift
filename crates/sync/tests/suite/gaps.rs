@@ -7,7 +7,7 @@ use sift_core::num::at;
 use sift_core::time::Clock;
 use sift_encode::Encoder;
 use sift_index::collection::Collection;
-use sift_store::disk::SystemClock;
+use sift_store::clock::SystemClock;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 use sift_store::manifest::{Attached, vector_name};
