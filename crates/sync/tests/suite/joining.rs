@@ -289,20 +289,18 @@ pub(crate) fn craft_scattered(collection: &Arc<Collection>, from: usize) -> Resu
     (0..4).try_for_each(|first| attach(collection, id, Extent { first, rows: 1, width: 8 }))
 }
 
-#[test]
-fn a_join_that_ends_begins_the_next_at_once_and_not_a_round_later() -> Tested {
+fn assert_all_joined_while_the_model_rests(segments: usize) -> Tested {
     let observed = Observed::new()?;
     let Observed { kit, published } = &observed;
-    for number in [0, 16, 32] {
-        craft_scattered(&kit.collection, number)?;
-    }
+    (0..segments).try_for_each(|number| craft_scattered(&kit.collection, number.saturating_mul(16)))?;
+    let wanted = wide(segments);
     published.stalled.store(true, Ordering::SeqCst);
     let fake = Arc::new(Fake::with("m", Manner { pausing_bulk_at: Some(0), ..Manner::default() }));
     let rounds = AtomicU64::default();
     let hear = |heard: Heard| {
         if matches!(heard, Heard::Stages(_)) && rounds.fetch_add(1, Ordering::SeqCst) == 1 {
             published.stalled.store(false, Ordering::SeqCst);
-            wait(published, || published.begun.load(Ordering::SeqCst) == 3);
+            wait(published, || published.begun.load(Ordering::SeqCst) == wanted);
             fake.resume();
         }
     };
@@ -311,6 +309,16 @@ fn a_join_that_ends_begins_the_next_at_once_and_not_a_round_later() -> Tested {
     watched(&kit.pool, &kit.collection, Arc::<Tree>::clone(&kit.tree), planned, &hear)?;
     assert_eq!(published.overdue.load(Ordering::SeqCst), 0);
     Ok(())
+}
+
+#[test]
+fn a_join_that_ends_begins_the_next_at_once_and_not_a_round_later() -> Tested {
+    assert_all_joined_while_the_model_rests(3)
+}
+
+#[test]
+fn files_are_joined_while_the_model_holds_more_segments_than_may_live() -> Tested {
+    assert_all_joined_while_the_model_rests(65)
 }
 
 struct LateModel {

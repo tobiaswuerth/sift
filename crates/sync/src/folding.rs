@@ -83,9 +83,9 @@ fn chosen(run: &Run, snapshot: &Snapshot, folding: &[Fold]) -> Option<Fold> {
     busy.extend(folding.iter().flat_map(Fold::segments));
     let with_the_model = run.encoding.as_deref().map_or_else(Vec::new, held);
     let taken = |id: u64| busy.contains(&id) || with_the_model.contains(&id);
-    let fold = due(snapshot, &taken, Limits::default());
-    if fold.is_none() && crowd(run) > MOST_LIVE {
-        return due(snapshot, &taken, Limits { fan: PRESSURE_FAN, ..Limits::default() });
-    }
-    fold.or_else(|| due_join(snapshot, &|id| busy.contains(&id)))
+    let pressed = || {
+        let limits = Limits { fan: PRESSURE_FAN, ..Limits::default() };
+        if crowd(run) > MOST_LIVE { due(snapshot, &taken, limits) } else { None }
+    };
+    due(snapshot, &taken, Limits::default()).or_else(pressed).or_else(|| due_join(snapshot, &|id| busy.contains(&id)))
 }
