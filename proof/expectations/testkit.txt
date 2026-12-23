@@ -225,7 +225,7 @@ e6e307c4fdf75f4122ef294eb867a03a src/wire.rs::Fixed::start
 8c0b7587d879d8d5bdf3df754489ecda src/wire.rs::Shared::flush
 6208f6b6a93fefd2665719fa60c5875d src/wire.rs::Shared::text
 bc426147f9bbbec9a1fa418ebc8794b9 src/wire.rs::Shared::write
-f5986f1a9a6f2ded4507c0d04bb20aa7 src/wire.rs::answer
+bd3f48dae48cb44de9ec0083fec7f246 src/wire.rs::answer
 7fbd578c97cd6c8f15ee41777648e995 src/wire.rs::answer_late
 7f5eea5221ce03e38b4437d161f4d646 src/wire.rs::exchange
 a877ea4859c3b8ab12ddf225b7cb1452 src/wire.rs::free_address

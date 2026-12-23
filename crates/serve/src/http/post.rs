@@ -1,10 +1,11 @@
+use std::error::Error;
 use std::io;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Body, Bytes, Incoming};
-use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HOST};
+use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HOST, SERVER};
 use hyper::{Method, Request, Response};
 use hyper_util::rt::TokioIo;
 use sift_core::num::wide;
@@ -14,7 +15,7 @@ use sift_tls::trust::Trusted;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::runtime::Runtime;
 
-use crate::http::exchange::{Assurance, JSON, Post, Posted, Received};
+use crate::http::exchange::{Assurance, DOOR_SIGN, JSON, Post, Posted, Received};
 use crate::http::secured::{GREETING, joined};
 
 const MOST_ANSWER: usize = 64 << 20;
@@ -53,11 +54,16 @@ fn ungreeted(address: &str, mistrust: &Mistrust) -> Posted {
 
 fn broken(address: &str, error: &hyper::Error) -> Posted {
     let said = format!("{address} broke off the call: {error}");
-    if error.is_closed() || error.is_incomplete_message() || error.is_canceled() {
+    let cut = error.source().is_some_and(<dyn Error>::is::<io::Error>);
+    if cut || error.is_closed() || error.is_incomplete_message() || error.is_canceled() {
         Posted::Gone(said)
     } else {
-        Posted::Failed(said)
+        Posted::Foreign(said)
     }
+}
+
+fn signed(answered: &Response<Incoming>) -> bool {
+    answered.headers().get(SERVER).is_some_and(|sign| sign == DOOR_SIGN)
 }
 
 fn connected(address: &str, wait: Duration) -> io::Result<tokio::net::TcpStream> {
@@ -100,7 +106,7 @@ where
 
 fn trusted(request: &Post<'_>, stream: &tokio::net::TcpStream) -> Result<Option<Trusted>, Posted> {
     match request.trust {
-        Assurance::Plain => Ok(None),
+        Assurance::Signed => Ok(None),
         Assurance::Named(trusted) => Ok(Some(trusted.clone())),
         Assurance::Platform { roots, near } => {
             if stream.peer_addr().is_ok_and(|peer| near(&peer.ip())) {
@@ -142,6 +148,9 @@ async fn exchanged(request: &Post<'_>, stream: tokio::net::TcpStream) -> Result<
         .body(Full::new(Bytes::copy_from_slice(request.body)))
         .map_err(|error| Posted::Failed(format!("the call to {address} cannot be written: {error}")))?;
     let answered = asked_of(request, asked, stream).await?;
+    if matches!(request.trust, Assurance::Signed) && !signed(&answered) {
+        return Err(Posted::Foreign(format!("{address} is answered by a program that is no sift door")));
+    }
     let status = answered.status().as_u16();
     if answered.body().size_hint().lower() > wide(MOST_ANSWER) {
         let reason = format!("{address} promised more than {} MiB: none of it is read", MOST_ANSWER >> 20);

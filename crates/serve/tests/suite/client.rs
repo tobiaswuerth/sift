@@ -1,3 +1,5 @@
+use std::io::Write;
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -8,9 +10,13 @@ use sift_engine::fault::Fault;
 use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 use sift_serve::client::Caller;
-use sift_testkit::wire::{Canned, Fixed, free_address};
+use sift_testkit::listen::Acceptor;
+use sift_testkit::wire::{Canned, Fixed};
+use tokio::net::TcpSocket;
 
-use crate::rig::{Engines, Rig, Tested, caller, door_of};
+use crate::rig::{Engines, Hosted, Rig, Tested, caller, door_of};
+
+const HELD_OPEN: Duration = Duration::from_secs(30);
 
 fn names(reply: Reply) -> Vec<String> {
     let Reply::Collections(listed) = reply else { return Vec::new() };
@@ -39,17 +45,83 @@ fn with_no_engine_running_a_caller_starts_one_and_a_second_call_reaches_it() -> 
     Ok(())
 }
 
-#[test]
-fn a_door_file_that_nobody_listens_at_is_replaced_by_a_fresh_engine() -> Tested {
+fn assert_replaced(address: &str, told: &str) -> Tested {
     let rig = Rig::seeded()?;
-    let dead = door_text(&free_address()?, "old");
+    let dead = door_text(address, "old");
     rig.home.put(DOOR, dead.as_bytes())?;
     let engines = Engines::new();
-    assert_eq!(names(caller(&rig.home, &engines).call(&Call::Collections)?), ["alpha", "beta"]);
-    let (address, token) = door_of(&rig.home)?;
-    assert_ne!(token, "old");
-    assert!(!dead.contains(&address), "the door file names the new engine");
-    assert_eq!(engines.started(), 1);
+    assert_eq!(names(caller(&rig.home, &engines).call(&Call::Collections)?), ["alpha", "beta"], "{told}");
+    let (fresh, token) = door_of(&rig.home)?;
+    assert_ne!((fresh.as_str(), token.as_str()), (address, "old"), "the door file names the new engine: {told}");
+    assert_eq!(engines.started(), 1, "{told}");
+    Ok(())
+}
+
+#[test]
+fn a_door_file_that_nobody_listens_at_is_replaced_by_a_fresh_engine() -> Tested {
+    let held = TcpSocket::new_v4()?;
+    held.bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))?;
+    assert_replaced(&held.local_addr()?.to_string(), "an address that is held and not listened at")
+}
+
+#[test]
+fn a_door_file_answered_by_another_program_is_replaced_by_a_fresh_engine() -> Tested {
+    let answers: [&[u8]; 7] = [
+        b"HTTP/1.1 abc X\r\nContent-Length: 0\r\n\r\n",
+        b"\x00\x01\x02 no protocol of ours \xff\r\n\r\n",
+        b"HTTP/2.0 200 OK\r\n\r\n",
+        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi",
+        b"HTTP/1.1 200 OK\r\nServer: another/1.0\r\nContent-Length: 18\r\n\r\n{\"collections\":[]}",
+        b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 17\r\n\r\n{\"error\":\"token\"}",
+        b"HTTP/1.1 503 Busy\r\nServer: sifter\r\nContent-Length: 0\r\n\r\n",
+    ];
+    for answer in answers {
+        let other = Canned::start(answer.to_vec(), Duration::ZERO)?;
+        assert_replaced(&other.address, &String::from_utf8_lossy(answer))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_door_file_whose_program_speaks_first_or_hangs_up_at_once_is_replaced_by_a_fresh_engine() -> Tested {
+    let greeting = Acceptor::start(|mut stream: TcpStream| {
+        stream.write_all(b"220 mail.example.org ready\r\n").ok();
+    })?;
+    assert_replaced(&greeting.address, "a program that greets before it is asked")?;
+    let closing = Acceptor::start(drop)?;
+    assert_replaced(&closing.address, "a program that closes at once")
+}
+
+#[test]
+fn an_answer_of_another_program_is_left_before_its_body_is_waited_for() -> Tested {
+    let endless = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: 1\n\n".to_vec();
+    assert_replaced(&Canned::start(endless, HELD_OPEN)?.address, "an answer without an end")
+}
+
+#[test]
+fn a_door_that_promises_more_than_is_read_is_reported_and_not_replaced() -> Tested {
+    let rig = Rig::seeded()?;
+    let flood = b"HTTP/1.1 200 OK\r\nServer: sift\r\nContent-Length: 67108865\r\n\r\n".to_vec();
+    let flooding = Canned::start(flood, Duration::ZERO)?;
+    let door = door_text(&flooding.address, "t");
+    rig.home.put(DOOR, door.as_bytes())?;
+    let engines = Engines::new();
+    let reason = format!("{} promised more than 64 MiB: none of it is read", flooding.address);
+    assert_eq!(caller(&rig.home, &engines).call(&Call::Status), Err(Fault::Failed(reason)));
+    assert_eq!((rig.home.get(DOOR)?, engines.started()), (Some(door.into_bytes()), 0));
+    Ok(())
+}
+
+#[test]
+fn a_door_that_refuses_the_token_is_reported_and_not_replaced() -> Tested {
+    let hosted = Hosted::new()?;
+    let door = door_text(&hosted.address, "another token");
+    hosted.rig.home.put(DOOR, door.as_bytes())?;
+    let engines = Engines::new();
+    let refused = caller(&hosted.rig.home, &engines).call(&Call::Collections);
+    let reason = "the token is missing or wrong: send Authorization: Bearer TOKEN".to_owned();
+    assert_eq!(refused, Err(Fault::Refused(reason)));
+    assert_eq!((hosted.rig.home.get(DOOR)?, engines.started()), (Some(door.into_bytes()), 0));
     Ok(())
 }
 
@@ -142,6 +214,20 @@ fn an_engine_that_never_opens_its_door_is_given_up_on_after_the_reach() -> Teste
 }
 
 #[test]
+fn an_engine_that_ends_in_the_middle_of_the_call_that_started_it_is_reported_at_once() -> Tested {
+    let rig = Rig::seeded()?;
+    let ending = Acceptor::start(drop)?;
+    let door = door_text(&ending.address, "fresh");
+    let opening = Caller::new(rig.home.clone(), Arc::new(move |home: &Home| home.put(DOOR, door.as_bytes())));
+    let folder = rig.home.folder.display();
+    let said = format!("the engine of {folder} ended before it answered: run `sift serve` to see why");
+    let started = rig.home.clock.now();
+    assert_eq!(opening.call(&Call::Status), Err(Fault::Unreachable(said)));
+    assert_eq!(rig.home.clock.now().since(started), Duration::ZERO);
+    Ok(())
+}
+
+#[test]
 fn reach_answers_only_a_running_engine() -> Tested {
     let rig = Rig::seeded()?;
     let engines = Engines::new();
@@ -180,20 +266,5 @@ fn callers_racing_for_a_new_home_all_get_an_answer_from_the_one_engine() -> Test
         assert_eq!(names(answer.join().map_err(|_panicked| "a call panicked")??), ["alpha", "beta"]);
     }
     assert_eq!(engines.started(), 1);
-    Ok(())
-}
-
-#[test]
-fn a_door_that_answers_something_else_than_http_is_reported_and_not_replaced() -> Tested {
-    let rig = Rig::seeded()?;
-    let odd = Canned::start(b"HTTP/1.1 abc X\r\nContent-Length: 0\r\n\r\n".to_vec(), Duration::ZERO)?;
-    let door = door_text(&odd.address, "t");
-    rig.home.put(DOOR, door.as_bytes())?;
-    let engines = Engines::new();
-    let Err(Fault::Failed(said)) = caller(&rig.home, &engines).call(&Call::Status) else {
-        return Err("an odd door was taken".into());
-    };
-    assert!(said.starts_with(&format!("{} broke off the call: ", odd.address)), "{said}");
-    assert_eq!((rig.home.get(DOOR)?, engines.started()), (Some(door.into_bytes()), 0));
     Ok(())
 }

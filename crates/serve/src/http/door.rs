@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Body, Bytes, Incoming};
-use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
+use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue, SERVER};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response};
@@ -20,7 +20,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 use tokio::task::JoinHandle;
 
 use crate::arrivals::{Arrivals, Arriving, Opening};
-use crate::http::exchange::{Answered, Handler, HttpStatus, Inbound, JSON, Verifier, refused};
+use crate::http::exchange::{Answered, DOOR_SIGN, Handler, HttpStatus, Inbound, JSON, Verifier, refused};
 use crate::http::secured::{Welcomed, welcomed};
 
 const MOST_HEAD: usize = 16 << 10;
@@ -70,6 +70,7 @@ fn responded(answered: Answered) -> Response<Full<Bytes>> {
     let mut response = Response::new(Full::new(Bytes::from(answered.body)));
     *response.status_mut() = answered.status.code();
     response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static(JSON));
+    response.headers_mut().insert(SERVER, HeaderValue::from_static(DOOR_SIGN));
     response
 }
 

@@ -12,6 +12,7 @@ use sift_fetch::progress::{ProgressLines, Screen};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{listen, serve};
 use sift_infer::session::{Choice, Runtime};
+use sift_infer::tether::tethered;
 use sift_model::formula::Purpose;
 use sift_model::offered::{self, PROVIDED};
 use sift_model::package::{Package, Trust};
@@ -180,27 +181,57 @@ fn fetch_package(fetch: &FetchArguments) -> Result<(), Box<dyn Error>> {
     Ok(announce(&bringing, &wish, &mut lines, &mut io::stdout().lock())?)
 }
 
+struct Runnable {
+    model: Loaded,
+    described: Model,
+}
+
+struct Preparing<'a> {
+    folder: &'a Path,
+    runtime: &'a Runtime,
+    device: Choice,
+    clock: &'a Arc<dyn Clock>,
+}
+
+impl Preparing<'_> {
+    fn runnable(&self) -> Result<Runnable, Box<dyn Error + Send + Sync>> {
+        let files = Disk::from(Arc::clone(self.clock));
+        let deadline = Deadline::within(self.clock.as_ref(), CALL_PATIENCE);
+        let package = Package::open(&files, self.folder, Trust::Contents, deadline)?;
+        let model = Loaded::load(&package, self.runtime, self.device)?;
+        let timing = model.measure(self.clock.as_ref())?;
+        let formula = package.formula();
+        let described = Model {
+            front: package.name(),
+            weights: package.name(),
+            width: formula.width,
+            most_tokens: formula.most_tokens,
+            most_rows: model.most_rows(),
+            ranks: formula.kind == Purpose::Ranking,
+            device: model.device().to_owned(),
+            timing,
+        };
+        Ok(Runnable { model, described })
+    }
+}
+
+fn untied(error: Box<dyn Error + Send + Sync>) -> Box<dyn Error> {
+    error
+}
+
 fn worker(arguments: &WorkerArguments, folder: &Path, runtime: &Runtime) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let files = Disk::from(Arc::clone(&clock));
-    let deadline = Deadline::within(clock.as_ref(), CALL_PATIENCE);
-    let package = Package::open(&files, folder, Trust::Contents, deadline)?;
-    let model = Loaded::load(&package, runtime, arguments.device.into())?;
-    let timing = model.measure(clock.as_ref())?;
-    let formula = package.formula();
-    let described = Model {
-        front: package.name(),
-        weights: package.name(),
-        width: formula.width,
-        most_tokens: formula.most_tokens,
-        most_rows: model.most_rows(),
-        ranks: formula.kind == Purpose::Ranking,
-        device: model.device().to_owned(),
-        timing,
-    };
-    match &arguments.listen {
-        Some(address) => listen(&model, &described, &arguments.token, address, &mut io::stderr())?,
-        None => serve(&model, &described, &arguments.token, &mut io::stdin(), &mut io::stdout().lock())?,
+    let (token, device) = (arguments.token.clone(), arguments.device.into());
+    if let Some(address) = &arguments.listen {
+        let loaded = Preparing { folder, runtime, device, clock: &clock }.runnable();
+        let Runnable { model, described } = loaded.map_err(untied)?;
+        return Ok(listen(&model, &described, &token, address, &mut io::stderr())?);
     }
-    Ok(())
+    let (folder, runtime, ticking) = (folder.to_owned(), runtime.clone(), Arc::clone(&clock));
+    let served = tethered(io::stdin(), &clock, move |calls| {
+        let preparing = Preparing { folder: &folder, runtime: &runtime, device, clock: &ticking };
+        let Runnable { model, described } = preparing.runnable()?;
+        Ok(serve(&model, &described, &token, calls, &mut io::stdout().lock())?)
+    })?;
+    served.map_err(untied)
 }

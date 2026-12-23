@@ -41,20 +41,25 @@ impl Caller {
             return Ok(reply);
         }
         (self.start)(&self.home)?;
-        let started = self.home.clock.now();
+        let (started, before) = (self.home.clock.now(), stale.clone());
         loop {
             if let Some(reply) = self.reached(call, &mut stale)? {
                 drop(starting);
                 return Ok(reply);
             }
+            if stale != before {
+                return Err(self.unanswered("ended before it answered"));
+            }
             if self.home.clock.now().since(started) >= DOOR_REACH {
-                let folder = self.home.folder.display();
-                return Err(Fault::Unreachable(format!(
-                    "the engine of {folder} did not open its door: run `sift serve` to see why"
-                )));
+                return Err(self.unanswered("did not open its door"));
             }
             self.home.clock.rest(DOOR_POLL);
         }
+    }
+
+    fn unanswered(&self, what: &str) -> Fault {
+        let folder = self.home.folder.display();
+        Fault::Unreachable(format!("the engine of {folder} {what}: run `sift serve` to see why"))
     }
 
     pub fn reach(&self, call: &Call) -> Result<Option<Reply>, Fault> {
@@ -65,11 +70,11 @@ impl Caller {
         while let Some(door) = door::found(&self.home).filter(|door| Some(door) != stale.as_ref()) {
             let (path, body) = (format!("/v1/{}", call.name()), requests::encoded(call));
             let token = door.token.as_str();
-            let request = Post { address: &door.address, path: &path, token, body: &body, trust: Assurance::Plain };
+            let request = Post { address: &door.address, path: &path, token, body: &body, trust: Assurance::Signed };
             match post(&request, call.patience().saturating_add(CALL_ANSWER)) {
                 Ok(received) => return replies::settled(call, received.status, &received.body).map(Some),
                 Err(Posted::Failed(reason)) => return Err(Fault::Failed(reason)),
-                Err(Posted::Unreachable(_) | Posted::Gone(_)) => *stale = Some(door),
+                Err(Posted::Unreachable(_) | Posted::Gone(_) | Posted::Foreign(_)) => *stale = Some(door),
             }
         }
         Ok(None)
