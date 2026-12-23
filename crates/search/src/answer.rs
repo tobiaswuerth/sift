@@ -188,12 +188,32 @@ pub struct Lines {
     pub fields: Vec<FieldValue>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinesHeld {
+    UpTo(u32),
+    Nothing,
+    PagesToRead(u64),
+}
+
+impl fmt::Display for LinesHeld {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UpTo(last) => {
+                write!(f, "asks for lines past the document's last line, {last}: ask for lines up to {last}")
+            }
+            Self::Nothing => f.write_str("is empty: it holds no text to read"),
+            Self::PagesToRead(1) => f.write_str("holds no text yet: 1 page waits for the reading model"),
+            Self::PagesToRead(pages) => write!(f, "holds no text yet: {pages} pages wait for the reading model"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
     Query(Refused),
     Store(Failure),
     Pointer(String),
-    Past { pointer: String, last: u32 },
+    Past { pointer: String, held: LinesHeld },
     Place { pointer: String, available: String },
     Unknown(String),
     Unread { pointer: String, reason: String },
@@ -213,12 +233,7 @@ impl fmt::Display for Refusal {
                     "`{pointer}` is not an address: write it as collection/path or collection/path#key, adding :first-last for lines"
                 )
             }
-            Self::Past { pointer, last } => {
-                write!(
-                    f,
-                    "`{pointer}` asks for lines past the document's last line, {last}: ask for lines up to {last}"
-                )
-            }
+            Self::Past { pointer, held } => write!(f, "`{pointer}` {held}"),
             Self::Place { pointer, available } => {
                 write!(f, "`{pointer}` names no place: the document holds {available}")
             }

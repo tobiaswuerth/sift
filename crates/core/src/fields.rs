@@ -13,6 +13,7 @@ const OFFSET_MARKS: [char; 2] = ['+', '-'];
 const FRACTION_MARK: char = '.';
 const DAY_MARKS: usize = 2;
 const FIELD_LEAST_DATE: usize = 7;
+pub const PAGES_WITHOUT_TEXT: &str = "pages_without_text";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FieldValue {
@@ -28,6 +29,11 @@ pub fn normalised(value: &str) -> String {
 #[must_use]
 pub fn term(key: &str, value: &str) -> String {
     format!("{MARK}{}{SPLIT}{}", folded(key.trim()), normalised(value))
+}
+
+#[must_use]
+pub fn counted(fields: &[FieldValue], name: &str) -> u64 {
+    fields.iter().find(|field| field.name == name).map_or(0, |field| field.value.trim().parse().unwrap_or(0))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

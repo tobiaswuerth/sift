@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use sift_core::fields::FieldValue;
+use sift_core::fields::{PAGES_WITHOUT_TEXT, counted};
 use sift_core::held::locked;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
@@ -15,7 +15,6 @@ use crate::reply::{Textless, TextlessDocument};
 pub(crate) const SURVEY_SPAN: Duration = Duration::from_millis(250);
 const SURVEY_STRIDE: u32 = 256;
 const PAGES: &str = "pages";
-const PAGES_WITHOUT_TEXT: &str = "pages_without_text";
 
 #[derive(Default)]
 struct Reached {
@@ -98,8 +97,4 @@ fn telling(part: &Part, content: &Content) -> bool {
     let textless = content.lines == 0;
     let mixed = || part.opened.rows.columns().holds(PAGES_WITHOUT_TEXT) == Some(true);
     !content.fields.is_empty() && (textless || mixed())
-}
-
-fn counted(fields: &[FieldValue], name: &str) -> u64 {
-    fields.iter().find(|field| field.name == name).map_or(0, |field| field.value.trim().parse().unwrap_or(0))
 }
