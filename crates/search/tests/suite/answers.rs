@@ -8,7 +8,7 @@ use sift_core::query::Refused;
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
 use sift_sched::pool::Pool;
-use sift_search::answer::{Answer, Hit, LACKING, Learned, Lines, Refusal, Request, Scope};
+use sift_search::answer::{Answer, Hit, LACKING, Learned, Lines, LinesHeld, Refusal, Request, Scope};
 use sift_search::search;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -105,7 +105,7 @@ fn a_pointer_reads_exactly_its_lines() -> Tested {
         assert_eq!(kit.read(pointer, 4000).err(), Some(Refusal::Pointer(pointer.to_owned())), "{pointer}");
     }
     let past = "kit/notes/vpn.md:8-9";
-    assert_eq!(kit.read(past, 4000).err(), Some(Refusal::Past { pointer: past.to_owned(), last: 7 }));
+    assert_eq!(kit.read(past, 4000).err(), Some(Refusal::Past { pointer: past.to_owned(), held: LinesHeld::UpTo(7) }));
     assert_eq!(kit.read("kit/notes/none.md:1-2", 4000).err(), Some(Refusal::Unknown("kit/notes/none.md".to_owned())));
     assert_eq!(kit.read("kit/data/items.jsonl", 4000).err(), Some(Refusal::Unknown("kit/data/items.jsonl".to_owned())));
     assert_eq!(kit.read("odd:name", 4000).err(), Some(Refusal::Pointer("odd:name".to_owned())));
