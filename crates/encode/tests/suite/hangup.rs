@@ -5,7 +5,7 @@ use sift_encode::worker::Worker;
 use sift_model::package::Package;
 use sift_proto::message::Message;
 
-use crate::{PATIENCE, TOKEN, Talk, Tested, finished, greeting_then, joined, opened, ready};
+use crate::{TOKEN, Talk, Tested, finished, greeting_then, joined, opened, patient, ready};
 
 #[test]
 fn dropping_a_paired_worker_says_bye_before_the_link_ends() -> Tested {
@@ -20,7 +20,7 @@ fn dropping_a_paired_worker_says_bye_before_the_link_ends() -> Tested {
     })?;
     let stream = TcpStream::connect(&address)?;
     let reading = stream.try_clone()?;
-    drop(Worker::paired(Box::new(stream), Box::new(reading), &package, TOKEN, PATIENCE)?);
+    drop(Worker::paired(Box::new(stream), Box::new(reading), &package, TOKEN, &patient())?);
     assert_eq!(finished(server)?.last(), Some(&Message::Bye));
     Ok(())
 }

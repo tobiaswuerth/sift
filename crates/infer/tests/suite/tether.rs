@@ -4,25 +4,25 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use sift_core::time::{Clock, Moment};
-use sift_infer::tether::{CutOff, LOADING, PARTING, Tethered, tethered};
+use sift_infer::tether::{CutOff, LOADING, PARTING, Tethered, WayOut, tethered};
 use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
 
 use crate::Tested;
 
 const LONG: Duration = Duration::from_secs(8);
-const LEAST: Duration = Duration::from_nanos(1);
+pub(crate) const LEAST: Duration = Duration::from_nanos(1);
 const LOOKS: u64 = 2;
 
 #[derive(Default)]
-struct Watched {
-    still: Still,
+pub(crate) struct Watched {
+    pub(crate) still: Still,
     looks: AtomicU64,
     looked: Latch,
 }
 
 impl Watched {
-    fn turned(&self, span: Duration) -> bool {
+    pub(crate) fn turned(&self, span: Duration) -> bool {
         self.still.advance(span);
         !self.looked.closed_after(LONG)
     }
@@ -42,7 +42,11 @@ impl Clock for Watched {
     }
 }
 
-const CUT: &str = "cut";
+pub(crate) const CUT: &str = "cut";
+
+pub(crate) const REFUSED: &str = "sift-model: it could not end itself and breaks off: refused\n";
+
+pub(crate) const ENDING: WayOut = WayOut { leave: || Err(io::Error::other("refused")), last: cut };
 
 fn cut() -> ! {
     std::panic::resume_unwind(Box::new(CUT))
@@ -59,7 +63,7 @@ fn left<Input: Read + Send + 'static, Outcome: Send + 'static>(
     work: impl FnOnce(Tethered<Input>) -> Outcome + Send + 'static,
 ) -> Left<Outcome> {
     let mut log = Vec::new();
-    let cutting = CutOff { log: &mut log, end: cut };
+    let cutting = CutOff { log: &mut log, ending: ENDING };
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tethered(input, clock, cutting, work)))
         .map_err(|how| how.downcast_ref::<&str>().copied().unwrap_or("another end").to_owned());
     Left { outcome, log: String::from_utf8_lossy(&log).into_owned() }
@@ -78,7 +82,7 @@ fn assert_finished(left: &Left<bool>) {
 
 fn assert_cut(left: Left<bool>, said: &str) {
     assert_eq!(left.outcome.err().as_deref(), Some(CUT));
-    assert_eq!(left.log, format!("sift-model: {said}: the program ends without it\n"));
+    assert_eq!(left.log, format!("sift-model: {said}: the program ends without it\n{REFUSED}"));
 }
 
 #[test]

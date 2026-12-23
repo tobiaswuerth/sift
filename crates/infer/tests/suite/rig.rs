@@ -182,7 +182,7 @@ pub(crate) fn retyped(folder: &Path, from: &[u8], to: &[u8]) -> Result<(), Box<d
     Ok(())
 }
 
-pub(crate) fn with_edge_halves(folder: &Path) -> Result<(), Box<dyn Error>> {
+pub(crate) fn with_unused_row(folder: &Path, edges: &[f32], half: Option<Half>) -> Result<(), Box<dyn Error>> {
     let path = folder.join("model.safetensors");
     let mut held = read(&path)?;
     let places = held.get_mut("embeddings.word_embeddings.weight").ok_or("words")?;
@@ -191,11 +191,10 @@ pub(crate) fn with_edge_halves(folder: &Path) -> Result<(), Box<dyn Error>> {
     let last_start = rows.checked_sub(1).and_then(|last| last.checked_mul(columns)).ok_or("a last row")?;
     let end = last_start.checked_add(columns).ok_or("a last row")?;
     let last = places.values.get_mut(last_start..end).ok_or("a last row")?;
-    let edges = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1.0e-8, 2.5e-6, 0.0, -0.0];
-    for (slot, value) in last.iter_mut().zip(edges.into_iter().cycle()) {
-        *slot = value;
+    for (slot, value) in last.iter_mut().zip(edges.iter().cycle()) {
+        *slot = *value;
     }
-    save(&path, &held, Some(Half::F16))?;
+    save(&path, &held, half)?;
     Ok(())
 }
 

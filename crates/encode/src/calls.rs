@@ -67,13 +67,8 @@ pub(crate) fn send_request(ends: &Ends, id: u64, message: Message) -> Result<Rec
     receipt
 }
 
-pub(crate) fn receive_answer(
-    ends: &Ends,
-    receipt: Receipt,
-    patience: Duration,
-    urgency: Urgency,
-) -> Result<Message, WorkerFault> {
-    let answer = receipt.answer(limit(patience, urgency));
+pub(crate) fn receive_answer(ends: &Ends, receipt: Receipt, urgency: Urgency) -> Result<Message, WorkerFault> {
+    let answer = receipt.answer(limit(ends.link.patience(), urgency));
     end_worker(ends);
     answer
 }

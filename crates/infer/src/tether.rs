@@ -10,11 +10,14 @@ use sift_sched::pool::spawned;
 const LOOK: Duration = Duration::from_millis(50);
 pub const LOADING: Duration = Duration::from_mins(10);
 pub const PARTING: Duration = Duration::from_secs(3);
+pub const RUNNING: Duration = Duration::from_mins(10);
+pub const STUCK_EXIT: u8 = 70;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Attendance {
     Loading,
     Attended,
+    Running,
     Parted,
     Finished,
 }
@@ -23,6 +26,7 @@ impl Attendance {
     const fn most(self) -> Option<Duration> {
         match self {
             Self::Loading => Some(LOADING),
+            Self::Running => Some(RUNNING),
             Self::Parted => Some(PARTING),
             Self::Attended | Self::Finished => None,
         }
@@ -42,8 +46,8 @@ struct Tether {
 }
 
 impl Tether {
-    fn begin(clock: &Arc<dyn Clock>) -> Arc<Self> {
-        let reached = Mutex::new(Attending { attendance: Attendance::Loading, since: clock.now() });
+    fn begin(clock: &Arc<dyn Clock>, attendance: Attendance) -> Arc<Self> {
+        let reached = Mutex::new(Attending { attendance, since: clock.now() });
         Arc::new(Self { reached, changed: Condvar::new(), clock: Arc::clone(clock) })
     }
 
@@ -84,26 +88,71 @@ impl<Input> Drop for Tethered<Input> {
     }
 }
 
-struct Finishing {
+pub struct Passing {
     tether: Arc<Tether>,
+    next: Attendance,
 }
 
-impl Drop for Finishing {
+impl Drop for Passing {
     fn drop(&mut self) {
-        self.tether.reach(Attendance::Finished);
+        self.tether.reach(self.next);
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct WayOut {
+    pub leave: fn() -> io::Result<()>,
+    pub last: fn() -> !,
 }
 
 pub struct CutOff<'a> {
     pub log: &'a mut dyn Write,
-    pub end: fn() -> !,
+    pub ending: WayOut,
 }
 
 impl CutOff<'_> {
     fn cut(self, said: &str, most: Duration) -> ! {
         let told = writeln!(self.log, "sift-model: {said} within {}: the program ends without it", spanned(most));
         drop(told);
-        (self.end)()
+        let stayed = (self.ending.leave)()
+            .map_err(|error| writeln!(self.log, "sift-model: it could not end itself and breaks off: {error}"));
+        drop(stayed);
+        (self.ending.last)()
+    }
+}
+
+pub struct Vigil {
+    finishing: Passing,
+}
+
+impl Vigil {
+    #[must_use]
+    pub fn begin(clock: &Arc<dyn Clock>) -> Self {
+        let tether = Tether::begin(clock, Attendance::Attended);
+        Self { finishing: Passing { tether, next: Attendance::Finished } }
+    }
+
+    #[must_use]
+    pub fn running(&self) -> Passing {
+        self.finishing.tether.reach(Attendance::Running);
+        Passing { tether: Arc::clone(&self.finishing.tether), next: Attendance::Attended }
+    }
+
+    #[must_use]
+    pub fn watch(&self) -> Watch {
+        Watch { tether: Arc::clone(&self.finishing.tether) }
+    }
+}
+
+pub struct Watch {
+    tether: Arc<Tether>,
+}
+
+impl Watch {
+    pub fn keep(self, cutting: CutOff<'_>) {
+        if self.tether.end() == Attendance::Running {
+            cutting.cut("a run of the model did not come to an end", RUNNING);
+        }
     }
 }
 
@@ -117,9 +166,9 @@ where
     Input: Send + 'static,
     Outcome: Send + 'static,
 {
-    let tether = Tether::begin(clock);
+    let tether = Tether::begin(clock, Attendance::Loading);
     let held = Tethered { input, tether: Arc::clone(&tether) };
-    let finishing = Finishing { tether: Arc::clone(&tether) };
+    let finishing = Passing { tether: Arc::clone(&tether), next: Attendance::Finished };
     let (telling, told) = sync_channel(1);
     let running = spawned("sift-model-work", move || {
         let sent = telling.send(work(held));
@@ -130,7 +179,7 @@ where
     match tether.end() {
         Attendance::Loading => cutting.cut("the model was not loaded", LOADING),
         Attendance::Parted => cutting.cut("the caller is gone and the model did not come to an end", PARTING),
-        Attendance::Attended | Attendance::Finished => {
+        Attendance::Attended | Attendance::Running | Attendance::Finished => {
             told.try_recv().map_err(|error| io::Error::other(format!("the model's thread broke off: {error}")))
         }
     }

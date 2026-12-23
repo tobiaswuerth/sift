@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
+use sift_infer::tether::STUCK_EXIT;
 use sift_model::formula::Purpose;
 use sift_proto::message::{Message, Ticket, VERSION};
 use sift_proto::stream::{receive, send};
@@ -13,7 +14,8 @@ use sift_store::disk::Disk;
 use sift_testkit::clock::Still;
 use sift_testkit::homes;
 use sift_testkit::seeded::Seeded;
-use sift_testkit::tiny::{Pooled, TinyModel, WIDE};
+use sift_testkit::stuck::stuck_on;
+use sift_testkit::tiny::{Pooled, TinyModel, WIDE, id, packaged};
 
 use crate::Tested;
 use crate::rig::{WIDTH, apart, model, model_folder, row, runtime_folder};
@@ -229,6 +231,31 @@ fn a_worker_whose_engine_is_gone_in_the_middle_of_its_calls_ends() -> Tested {
     let errors = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{errors}");
     assert!(errors.starts_with("sift-model: ") && !errors.contains("the caller is gone"), "{errors}");
+    Ok(())
+}
+
+#[test]
+fn a_worker_stuck_in_a_call_when_its_engine_is_gone_exits_with_its_own_code_and_not_as_a_crash() -> Tested {
+    let folder = tempfile::tempdir()?;
+    let stuck = stuck_on(&packaged(folder.path(), TinyModel::Bert, Pooled::Mean)?, "quartz")?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_sift-model"))
+        .arg("--runtime")
+        .arg(runtime_folder()?)
+        .arg("--package")
+        .arg(stuck)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut to = child.stdin.take().ok_or("a pipe")?;
+    send(&mut to, &hello(""))?;
+    send(&mut to, &Message::Encode { call: call(1), rows: vec![vec![id("quartz").ok_or("a word")?]] })?;
+    drop(to);
+    let output = child.wait_with_output()?;
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let said = "sift-model: the caller is gone and the model did not come to an end within 3 s: the program ends \
+                without it\n";
+    assert_eq!((output.status.code(), errors.as_ref()), (Some(i32::from(STUCK_EXIT)), said));
     Ok(())
 }
 

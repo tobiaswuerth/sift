@@ -1,7 +1,8 @@
 crate use crate :: checked :: { Encoding , encoding , scores , vectors }
 crate use crate :: fault :: WorkerFault
-crate use crate :: link :: { CROWDED , MOST_BATCHES , MOST_PENDING , MOST_SENT }
+crate use crate :: link :: { CROWDED , MOST_PENDING , WorkerPatience }
 crate use crate :: role :: { Encoder , Ranker , Running , Submitted , Urgency }
+crate use crate :: underway :: { MOST_BATCHES , MOST_SENT }
 crate::checked::Encoding struct
 crate::checked::Encoding::arrived fn arrived (& self , patience : Duration) -> bool
 crate::checked::Encoding::finish fn finish (self) -> Result < Vec < Vec < f32 > > , WorkerFault >
@@ -10,9 +11,10 @@ crate::checked::scores fn scores (ranker : & dyn Ranker , pairs : Vec < Vec < u3
 crate::checked::vectors fn vectors (encoder : & dyn Encoder , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::fault::WorkerFault enum {Unreachable (String), Ended (String), Late (Duration), Refused (String)}
 crate::link::CROWDED const & str
-crate::link::MOST_BATCHES const usize
 crate::link::MOST_PENDING const usize
-crate::link::MOST_SENT const usize
+crate::link::WorkerPatience struct
+crate::link::WorkerPatience.clock field Arc < dyn Clock >
+crate::link::WorkerPatience.most field Duration
 crate::role::Encoder trait : Running
 crate::role::Encoder::encode fn encode (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Vec < Vec < f32 > > , WorkerFault >
 crate::role::Encoder::submit fn submit (& self , rows : Vec < Vec < u32 > > , urgency : Urgency) -> Result < Submitted , WorkerFault >
@@ -29,16 +31,18 @@ crate::role::Submitted::finish fn finish (self) -> Vectored
 crate::role::Submitted::new fn new (answer : impl FnOnce () -> Vectored + Send + 'static) -> Self
 crate::role::Urgency enum {Bulk, Within (Duration)}
 crate::role::Urgency::shared fn shared (self , parts : usize) -> Self
+crate::underway::MOST_BATCHES const usize
+crate::underway::MOST_SENT const usize
 crate::worker mod
 crate::worker::Program struct
 crate::worker::Program.device field WorkerDevice
 crate::worker::Program.path field PathBuf
 crate::worker::Program.runtime field Option < PathBuf >
 crate::worker::Worker struct
-crate::worker::Worker::joined fn joined (address : & str , token : & str , package : & Package , patience : Duration) -> Result < Self , WorkerFault >
-crate::worker::Worker::joined_with fn joined_with (address : & str , token : & str , package : & Package , patience : Duration , spawn : Spawn < '_ > ,) -> Result < Self , WorkerFault >
-crate::worker::Worker::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , package : & Package , token : & str , patience : Duration ,) -> Result < Self , WorkerFault >
-crate::worker::Worker::start fn start (program : & Program , package : & Package , folder : & Path , patience : Duration) -> Result < Self , WorkerFault >
+crate::worker::Worker::joined fn joined (address : & str , token : & str , package : & Package , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
+crate::worker::Worker::joined_with fn joined_with (address : & str , token : & str , package : & Package , patience : & WorkerPatience , spawn : Spawn < '_ > ,) -> Result < Self , WorkerFault >
+crate::worker::Worker::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , package : & Package , token : & str , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
+crate::worker::Worker::start fn start (program : & Program , package : & Package , folder : & Path , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
 crate::worker::WorkerDevice enum {# [default] Auto, Gpu, Cpu}
 crate::worker::WorkerDevice::parse fn parse (written : & str) -> Option < Self >
 crate::worker::WorkerDevice::written const fn written (self) -> & 'static str

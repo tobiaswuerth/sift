@@ -13,9 +13,9 @@ use sift_reach::dial::Dialer;
 use sift_sched::pool::{Spawn, Task, spawned};
 
 use crate::calls::{self, refused};
-use crate::ends::{Ends, LinkStream};
+use crate::ends::{Behind, Ends, LinkStream, Wires};
 use crate::fault::WorkerFault;
-use crate::link::{Limit, Receipt, SILENT};
+use crate::link::{Limit, Receipt, SILENT, WorkerPatience};
 use crate::role::{Encoder, Forthcoming, Ranker, Running, Submitted, Urgency, Vectored};
 
 const WORKER_REACH: Duration = Duration::from_secs(5);
@@ -58,7 +58,6 @@ pub struct Program {
 
 pub struct Worker {
     ends: Arc<Ends>,
-    patience: Duration,
     tokens: Tokens,
     formula: Formula,
     model: Model,
@@ -66,7 +65,12 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn start(program: &Program, package: &Package, folder: &Path, patience: Duration) -> Result<Self, WorkerFault> {
+    pub fn start(
+        program: &Program,
+        package: &Package,
+        folder: &Path,
+        patience: &WorkerPatience,
+    ) -> Result<Self, WorkerFault> {
         let mut arguments: Vec<OsString> =
             vec!["--package".into(), folder.as_os_str().to_owned(), "--device".into(), program.device.written().into()];
         if let Some(runtime) = &program.runtime {
@@ -77,11 +81,17 @@ impl Worker {
         let pipes = child.stdin.take().zip(child.stdout.take());
         let ended = WorkerFault::Ended(SILENT.to_owned());
         let (to, from) = pipes.ok_or(ended)?;
-        let ends = Ends::open(Box::new(to), Box::new(from), Some(child), None, &spawn_default)?;
-        greeted(ends, package, "", patience)
+        let wires = Wires { to: Box::new(to), from: Box::new(from) };
+        let behind = Behind { child: Some(child), socket: None };
+        greeted(Ends::open(wires, behind, patience.clone(), &spawn_default)?, package, "")
     }
 
-    pub fn joined(address: &str, token: &str, package: &Package, patience: Duration) -> Result<Self, WorkerFault> {
+    pub fn joined(
+        address: &str,
+        token: &str,
+        package: &Package,
+        patience: &WorkerPatience,
+    ) -> Result<Self, WorkerFault> {
         Self::joined_with(address, token, package, patience, &spawn_default)
     }
 
@@ -89,7 +99,7 @@ impl Worker {
         address: &str,
         token: &str,
         package: &Package,
-        patience: Duration,
+        patience: &WorkerPatience,
         spawn: Spawn<'_>,
     ) -> Result<Self, WorkerFault> {
         joined_from(address, token, package, patience, spawn)
@@ -100,10 +110,10 @@ impl Worker {
         from: Box<dyn Read + Send>,
         package: &Package,
         token: &str,
-        patience: Duration,
+        patience: &WorkerPatience,
     ) -> Result<Self, WorkerFault> {
-        let ends = Ends::open(to, from, None, None, &spawn_default)?;
-        greeted(ends, package, token, patience)
+        let ends = Ends::open(Wires { to, from }, Behind::default(), patience.clone(), &spawn_default)?;
+        greeted(ends, package, token)
     }
 }
 
@@ -111,25 +121,25 @@ fn joined_from(
     address: &str,
     token: &str,
     package: &Package,
-    patience: Duration,
+    patience: &WorkerPatience,
     spawn: Spawn<'_>,
 ) -> Result<Worker, WorkerFault> {
     let refused = |error: std::io::Error| unable(address, &error);
     let stream = Dialer::default().connected(address, WORKER_REACH).map_err(refused)?;
-    stream.set_write_timeout(Some(patience)).map_err(refused)?;
+    stream.set_write_timeout(Some(patience.most)).map_err(refused)?;
     stream.set_nodelay(true).map_err(refused)?;
     let shared = Arc::new(stream);
     let to = Box::new(LinkStream { stream: Arc::clone(&shared) });
     let from = Box::new(LinkStream { stream: Arc::clone(&shared) });
-    let ends = Ends::open(to, from, None, Some(shared), spawn)?;
-    greeted(ends, package, token, patience)
+    let behind = Behind { child: None, socket: Some(shared) };
+    greeted(Ends::open(Wires { to, from }, behind, patience.clone(), spawn)?, package, token)
 }
 
-fn greeted(ends: Ends, package: &Package, token: &str, patience: Duration) -> Result<Worker, WorkerFault> {
+fn greeted(ends: Ends, package: &Package, token: &str) -> Result<Worker, WorkerFault> {
     let formula = package.formula().clone();
     let tokens = Tokens::load(package.tokenizer(), formula.most_tokens).map_err(refused)?;
     let hello = Message::Hello { version: VERSION, token: token.to_owned() };
-    let answer = ends.link.ask(0, hello)?.answer(Limit { most: patience, giving_up: false })?;
+    let answer = ends.link.ask(0, hello)?.answer(Limit { most: ends.link.patience(), giving_up: false })?;
     let Message::Ready(model) = answer else {
         let reason = if let Message::Failed { reason, .. } = answer { reason } else { SILENT.to_owned() };
         return Err(WorkerFault::Ended(reason));
@@ -137,7 +147,7 @@ fn greeted(ends: Ends, package: &Package, token: &str, patience: Duration) -> Re
     if model.front != package.name() {
         return Err(refused("the worker runs another model than this one: give both the same model folder"));
     }
-    Ok(Worker { ends: Arc::new(ends), patience, tokens, formula, model, calls: AtomicU64::new(1) })
+    Ok(Worker { ends: Arc::new(ends), tokens, formula, model, calls: AtomicU64::new(1) })
 }
 
 impl Running for Worker {
@@ -160,15 +170,13 @@ impl Encoder for Worker {
         let call = calls::numbered(&self.calls, urgency);
         let count = rows.len();
         let receipt = calls::send_request(&self.ends, call.id, Message::Encode { call, rows })?;
-        let (ends, patience) = (Arc::clone(&self.ends), self.patience);
-        Ok(Submitted::forthcoming(Outstanding { ends, receipt, patience, urgency, count }))
+        Ok(Submitted::forthcoming(Outstanding { ends: Arc::clone(&self.ends), receipt, urgency, count }))
     }
 }
 
 struct Outstanding {
     ends: Arc<Ends>,
     receipt: Receipt,
-    patience: Duration,
     urgency: Urgency,
     count: usize,
 }
@@ -179,7 +187,7 @@ impl Forthcoming for Outstanding {
     }
 
     fn finish(self: Box<Self>) -> Vectored {
-        let answer = calls::receive_answer(&self.ends, self.receipt, self.patience, self.urgency)?;
+        let answer = calls::receive_answer(&self.ends, self.receipt, self.urgency)?;
         calls::decoded(&answer, self.count)
     }
 }
@@ -193,7 +201,7 @@ impl Ranker for Worker {
         let call = calls::numbered(&self.calls, urgency);
         let count = pairs.len();
         let receipt = calls::send_request(&self.ends, call.id, Message::Rank { call, pairs })?;
-        let answer = calls::receive_answer(&self.ends, receipt, self.patience, urgency)?;
+        let answer = calls::receive_answer(&self.ends, receipt, urgency)?;
         calls::scored(answer, count)
     }
 }

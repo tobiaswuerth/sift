@@ -7,6 +7,7 @@ mod roles;
 mod scripted;
 mod written;
 mod closed;
+mod silent;
 
 use std::io;
 use std::net::{TcpListener, TcpStream};
@@ -18,7 +19,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
 use sift_encode::worker::{Program, Worker, WorkerDevice};
-use sift_encode::{Encoder, Running, Urgency, WorkerFault};
+use sift_encode::{Encoder, Running, Urgency, WorkerFault, WorkerPatience};
 use sift_model::package::{Package, Trust};
 use sift_proto::message::{Message, Model, Timing, VERSION};
 use sift_proto::stream::{receive, send};
@@ -54,6 +55,14 @@ impl Drop for Releasing {
     fn drop(&mut self) {
         self.done.release();
     }
+}
+
+pub(crate) fn within(most: Duration) -> WorkerPatience {
+    WorkerPatience { clock: Arc::new(Still::default()), most }
+}
+
+pub(crate) fn patient() -> WorkerPatience {
+    within(PATIENCE)
 }
 
 fn explained(error: &io::Error) -> String {
@@ -141,7 +150,7 @@ pub(crate) fn finished(server: Remote) -> Result<Vec<Message>, Box<dyn std::erro
 }
 
 pub(crate) fn joined(address: &str, package: &Package) -> Result<Worker, String> {
-    Worker::joined(address, TOKEN, package, PATIENCE).map_err(|fault| fault.to_string())
+    Worker::joined(address, TOKEN, package, &patient()).map_err(|fault| fault.to_string())
 }
 
 pub(crate) fn refusal(address: &str, package: &Package) -> Result<String, Box<dyn std::error::Error>> {
@@ -344,10 +353,10 @@ fn a_worker_program_that_does_not_exist_is_an_error_naming_it() -> Tested {
     let (root, package) = opened(None)?;
     let folder = package_folder(&root, &package);
     let path = PathBuf::from("definitely-not-a-program-sift");
-    let message = Worker::start(&program(&path), &package, &folder, PATIENCE).err().ok_or("an error")?.to_string();
+    let message = Worker::start(&program(&path), &package, &folder, &patient()).err().ok_or("an error")?.to_string();
     assert!(message.contains("definitely-not-a-program-sift") && message.contains("could not be reached"), "{message}");
     let runtime = Program { path, runtime: Some(PathBuf::from("a-runtime-folder")), device: WorkerDevice::Gpu };
-    let again = Worker::start(&runtime, &package, &folder, PATIENCE).err().ok_or("an error")?.to_string();
+    let again = Worker::start(&runtime, &package, &folder, &patient()).err().ok_or("an error")?.to_string();
     assert!(again.contains("definitely-not-a-program-sift"), "{again}");
     Ok(())
 }
@@ -380,7 +389,7 @@ fn a_program_that_is_no_worker_is_ended_and_the_start_says_so() -> Tested {
     let (root, package) = opened(None)?;
     let folder = package_folder(&root, &package);
     let path = std::env::current_exe()?;
-    let message = Worker::start(&program(&path), &package, &folder, PATIENCE).err().ok_or("an error")?.to_string();
+    let message = Worker::start(&program(&path), &package, &folder, &patient()).err().ok_or("an error")?.to_string();
     assert_eq!(message, SILENT);
     Ok(())
 }

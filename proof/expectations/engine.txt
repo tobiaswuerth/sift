@@ -55,6 +55,7 @@ b5026d380f128ba3d1b8e836e1e1649b tests/suite/corners.rs::a_store_with_a_damaged_
 c2eb3f0494df1a13540a24c2eb9161c1 tests/suite/corners.rs::only_a_failed_read_or_a_failed_sync_counts_as_faulted
 1bc8780dbf2395402f023ffa28d62c21 tests/suite/doors.rs::a_door_file_that_is_no_door_is_not_found
 2a0053178ae0c59a6e79ba2d6112bd0c tests/suite/doors.rs::a_door_of_another_engine_is_not_withdrawn
+90ddd042431b1138af902aae555c7167 tests/suite/doors.rs::a_home_is_withheld_while_an_engine_lives_and_free_once_it_is_gone
 1985c4033a78f630dc352fe363a9ff75 tests/suite/doors.rs::an_announced_door_is_found_and_withdrawn
 5db212dbb785bc36b5319dbdea6126b4 tests/suite/doors.rs::door
 49fbedc19f1dd7964cfbf897a18bee8a tests/suite/earlier.rs::a_home_that_holds_both_configurations_reads_the_toml_one
@@ -110,6 +111,8 @@ a5b044ddcdc10029cbc5e3f5d6943dda tests/suite/hostile.rs::picked
 129e1c8892bed23df02234724b26b4a3 tests/suite/hostile.rs::tuning
 109f6738c72e90968e0ca7e2b6a48730 tests/suite/hostile.rs::whatever_is_written_over_what_was_written_reads_back_the_same
 23f642046e56f7fa297b6823c8532352 tests/suite/hostile.rs::worker
+cc172f2085b0e13f5491126088e571f7 tests/suite/hung.rs::a_model_that_hangs_while_only_searches_wait_is_ended_after_ten_minutes_and_started_anew
+475614c33523ebfedcafa8a78816b35b tests/suite/hung.rs::hurried
 14fac09f45ecabdf36cadbf836755478 tests/suite/listed_docs.rs::the_interface_docs_list_every_setting_with_its_default_and_meaning_in_the_tables_order
 dec142fd3f401bf2497802c43c239754 tests/suite/loading.rs::a_round_asked_for_after_the_model_was_changed_runs_with_the_model_set_then
 6d279f1a8afad0edd3f0edaa1fd0f6ee tests/suite/loading.rs::a_round_that_waits_goes_on_with_the_model_that_was_set_meanwhile
@@ -235,7 +238,8 @@ d1f230eb77cf4da6ad45f5a4366a4bc1 tests/suite/rig.rs::read
 47a76e3ca6507932bf964bb15aa7f05a tests/suite/rig.rs::refusing
 8231986f169764703b4d7aa34bcce984 tests/suite/rig.rs::resting
 0ab65152ba30c66b0c6fbc7e66d5cd02 tests/suite/rig.rs::runtime_folder
-1905983de1f5afb3fc97858389036ddb tests/suite/rig.rs::searching
+10c23fe1ec4c3b4640da3917c9fcbebc tests/suite/rig.rs::searched
+b79196a751235a933e3eb6d0a0113f26 tests/suite/rig.rs::searching
 24a77fbe44ef862f8429f82d2823c7a9 tests/suite/rig.rs::settled
 e0368779ee3a6c8262e6bcdb448b3daf tests/suite/rig.rs::status
 ffe3a4a478979ee79c4f02b705a19d4c tests/suite/rig.rs::sync

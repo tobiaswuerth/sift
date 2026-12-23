@@ -40,7 +40,7 @@ impl Caller {
         }
         standing(&self.home)?;
         let starting = locked(&self.starting);
-        if let Some(reply) = self.reached(call, &mut stale)? {
+        if let Some(reply) = self.succeeded(call, &mut stale)? {
             return Ok(reply);
         }
         (self.start)(&self.home)?;
@@ -66,7 +66,29 @@ impl Caller {
     }
 
     pub fn reach(&self, call: &Call) -> Result<Option<Reply>, Fault> {
-        self.reached(call, &mut None)
+        self.succeeded(call, &mut None)
+    }
+
+    fn succeeded(&self, call: &Call, stale: &mut Option<Door>) -> Result<Option<Reply>, Fault> {
+        let begun = self.home.clock.now();
+        loop {
+            let reply = self.reached(call, stale)?;
+            if reply.is_some() || stale.is_none() || !door::withheld(&self.home)? {
+                return Ok(reply);
+            }
+            if self.home.clock.now().since(begun) >= DOOR_REACH {
+                return Err(self.unknown());
+            }
+            self.home.clock.rest(DOOR_POLL);
+        }
+    }
+
+    fn unknown(&self) -> Fault {
+        let folder = self.home.folder.display();
+        Fault::Refused(format!(
+            "an engine holds {folder}, but its door does not answer as this sift's does: it may be an older sift that \
+             still runs: end its process"
+        ))
     }
 
     fn reached(&self, call: &Call, stale: &mut Option<Door>) -> Result<Option<Reply>, Fault> {

@@ -1,9 +1,12 @@
 crate use crate :: fault :: StartFault
-crate use crate :: launch :: { RUNTIME_TELEMETRY , TURNED_OFF }
+crate use crate :: launch :: end
+crate use crate :: launch :: { RUNTIME_TELEMETRY , TURNED_OFF , leave }
 crate use crate :: launch :: { retried , spawn , start }
 crate::fault::StartFault enum {Failed (String)}
 crate::launch::RUNTIME_TELEMETRY const & str
 crate::launch::TURNED_OFF const & str
+crate::launch::end fn end (child : Option < & Child > , code : u8) -> std :: io :: Result < () >
+crate::launch::leave fn leave (code : u8) -> std :: io :: Result < () >
 crate::launch::retried fn retried (first : & std :: io :: Result < () >) -> bool
 crate::launch::spawn fn spawn (program : & Path , arguments : & [OsString] , cap : Option < u64 >) -> Result < Child , StartFault >
 crate::launch::start fn start (program : & Path , arguments : & [OsString] , cap : Option < u64 >) -> Result < () , StartFault >

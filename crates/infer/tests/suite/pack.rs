@@ -9,7 +9,7 @@ use crate::Tested;
 use crate::golden;
 use crate::rig::{
     EMBEDDERS, GOLDEN_NEAR, MISSING, POOLINGS, RANK_POOLINGS, apart, embedding_rows, model, packed, packed_open,
-    reencoded, retyped, runtime_folder, stripped, width_refusal, with_edge_halves,
+    reencoded, retyped, runtime_folder, stripped, width_refusal, with_unused_row,
 };
 use crate::weights::Half;
 
@@ -154,12 +154,30 @@ fn prompts_with_escapes_are_written_into_the_recipe() -> Tested {
 fn half_edge_values_in_an_unused_row_convert() -> Tested {
     let folder = tempfile::tempdir()?;
     write(folder.path(), TinyModel::Bert, Pooled::Mean)?;
-    with_edge_halves(folder.path())?;
+    with_unused_row(folder.path(), &[1.0e-8, 2.5e-6, 0.0, -0.0], Some(Half::F16))?;
     let runtime = sift_testkit::runtime::shared()?;
     let to = tempfile::tempdir()?;
     let result = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime)?;
     let package = packed_open(&result.path)?;
     assert_eq!(package.reference().width(), 16);
+    Ok(())
+}
+
+#[test]
+fn weights_that_are_no_numbers_refuse_a_model_even_in_an_unused_row() -> Tested {
+    let runtime = sift_testkit::runtime::shared()?;
+    for half in [None, Some(Half::F16), Some(Half::Bf16)] {
+        for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let folder = tempfile::tempdir()?;
+            write(folder.path(), TinyModel::Bert, Pooled::Mean)?;
+            with_unused_row(folder.path(), &[1.0, value], half)?;
+            let to = tempfile::tempdir()?;
+            let refused = sift_infer::pack::pack(folder.path(), to.path(), 16, runtime).err();
+            let said = "the weight `embeddings.word_embeddings.weight` holds a value that is no finite number: the \
+                        published files are damaged or unfinished, so fetch them again or choose another model";
+            assert_eq!(refused.map(|fault| fault.to_string()).as_deref(), Some(said), "{value} as {half:?}");
+        }
+    }
     Ok(())
 }
 

@@ -87,6 +87,17 @@ fn platform(request: &Invocation<'_>) -> Result<Option<Child>, StartFault> {
     }
 }
 
+#[cfg(not(windows))]
+pub fn leave(code: u8) -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    Err(Command::new(SHELL).arg("-c").arg(format!("exit {code}")).exec())
+}
+
+#[cfg(windows)]
+pub fn end(child: Option<&Child>, code: u8) -> std::io::Result<()> {
+    native(Planned::Culled(Culled { process: child.map(AsRawHandle::as_raw_handle), code }), None, 0).map(drop)
+}
+
 #[cfg(windows)]
 const QUOTE: u16 = 0x22;
 #[cfg(windows)]
@@ -106,8 +117,8 @@ use windows_sys::Win32::System::JobObjects::{
 };
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::{
-    CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CreateProcessW, PROCESS_INFORMATION,
-    STARTUPINFOW, TerminateProcess,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CreateProcessW, GetCurrentProcess,
+    PROCESS_INFORMATION, STARTUPINFOW, TerminateProcess,
 };
 
 #[cfg(windows)]
@@ -135,9 +146,16 @@ impl Launch {
 }
 
 #[cfg(windows)]
+struct Culled {
+    process: Option<HANDLE>,
+    code: u8,
+}
+
+#[cfg(windows)]
 enum Planned {
     Detached(Launch),
     Piped(Command),
+    Culled(Culled),
 }
 
 #[cfg(windows)]
@@ -224,8 +242,9 @@ fn started(
 #[cfg(windows)]
 #[expect(
     unsafe_code,
-    reason = "the standard library cannot start a process that inherits no handle, and a job limit needs these \
-              calls; every pointer is null or points to a value that outlives the call, and each text ends in a zero"
+    reason = "the standard library cannot start a process that inherits no handle, nor end its own without a crash or \
+              the closing code of its libraries, and a job limit needs these calls; every pointer is null or points to \
+              a value that outlives the call, and each text ends in a zero"
 )]
 fn native(prepared: Planned, cap: Option<usize>, startup: u32) -> std::io::Result<Option<Child>> {
     let shown = STARTUPINFOW { cb: startup, ..STARTUPINFOW::default() };
@@ -270,6 +289,10 @@ fn native(prepared: Planned, cap: Option<usize>, startup: u32) -> std::io::Resul
                 attempts(create).map(|()| None)
             }
             Planned::Piped(command) => started(command, job, assign).map(Some),
+            Planned::Culled(Culled { process, code }) => {
+                let whom = process.unwrap_or_else(|| GetCurrentProcess());
+                check(TerminateProcess(whom, u32::from(code))).map(|()| None)
+            }
         };
         let _closed = job.map(close);
         result

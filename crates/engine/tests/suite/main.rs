@@ -19,6 +19,7 @@ mod remote;
 mod rig;
 mod secrets;
 mod starting;
+mod hung;
 mod stopping;
 mod syncs;
 mod tokens;

@@ -1,3 +1,6 @@
+use sift_store::failure::Failure;
+use sift_store::lock::Lock;
+
 use crate::config::Secret;
 use crate::fault::Fault;
 use crate::home::Home;
@@ -20,6 +23,14 @@ fn heard(home: &Home) -> Result<Option<Door>, Fault> {
 #[must_use]
 pub fn found(home: &Home) -> Option<Door> {
     heard(home).ok().flatten()
+}
+
+pub fn withheld(home: &Home) -> Result<bool, Fault> {
+    match Lock::hold(&home.folder) {
+        Ok(_free) => Ok(false),
+        Err(Failure::Owned(_)) => Ok(true),
+        Err(failure) => Err(failure.into()),
+    }
 }
 
 pub fn announce(home: &Home, door: &Door) -> Result<(), Fault> {

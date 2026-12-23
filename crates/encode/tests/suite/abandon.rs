@@ -7,7 +7,7 @@ use sift_testkit::worker::Serving;
 
 use crate::scripted::{answer, shot};
 use crate::written::{Recorder, Written};
-use crate::{PATIENCE, RIG_DEADLINE, TOKEN, Tested, finished, greeting_then, joined, marked, opened, ready};
+use crate::{PATIENCE, RIG_DEADLINE, TOKEN, Tested, finished, greeting_then, joined, marked, opened, patient, ready};
 
 const DROPS: u32 = 1_000;
 const ROUNDS: u64 = 100;
@@ -20,7 +20,7 @@ fn a_call_dropped_a_thousand_times_before_it_was_sent_is_never_sent_and_leaves_t
     let (control, reading) = (stream.try_clone()?, stream.try_clone()?);
     let written = Written::holding(2);
     let to = Box::new(Recorder::new(stream, &written));
-    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, PATIENCE)?;
+    let worker = Worker::paired(to, Box::new(reading), &package, TOKEN, &patient())?;
     let kept = worker.submit(vec![vec![1, 2]], Urgency::Bulk)?;
     assert!(written.held());
     for round in 0..DROPS {
@@ -70,7 +70,7 @@ fn a_dropped_call_that_was_sent_has_its_late_answer_discarded_and_the_next_call_
 fn a_dropped_call_whose_answer_had_come_is_forgotten_and_the_link_stays_open() -> Tested {
     let (_folder, package) = opened(None)?;
     let served = Serving::start(package.name(), TOKEN, "m")?;
-    let worker = Worker::joined(&served.address, TOKEN, &package, PATIENCE)?;
+    let worker = Worker::joined(&served.address, TOKEN, &package, &patient())?;
     for _ in 0..ROUNDS {
         let answered_first = worker.submit(vec![vec![5]], Urgency::Bulk)?;
         assert_eq!(worker.encode(vec![vec![6]], Urgency::Bulk)?.len(), 1);

@@ -28,3 +28,11 @@ a0468c02082fe93d55cad1106bef2740 tests/suite/exchange.rs::silent
 2b09720759bf24cb6b4ab8b0e1dbd52c tests/suite/exchange.rs::sized
 f653f3f30d27d3ae192da4ab5887d981 tests/suite/exchange.rs::vouched
 d0b4ef8202d7e857caa8e24a9d6a1170 tests/suite/exchange.rs::whole
+920994978901d7383d6d99f27586fd9e tests/suite/lookup.rs::Hanging::connect
+6bb47c994af9acc93c7b4144a0fff0a6 tests/suite/lookup.rs::Hanging::places
+d52c55241a09bdd042d48421160afbc3 tests/suite/lookup.rs::Hung::asked
+42a85dd41799427b99a23d246dfc4ebc tests/suite/lookup.rs::Hung::said
+a2d132ce360fdeb933a081e97564bb30 tests/suite/lookup.rs::a_lookup_that_others_gave_up_on_still_answers_who_waits_and_the_next_call_looks_anew
+e5a3f5b369ce679a2d957d1f968bd9b8 tests/suite/lookup.rs::a_name_that_cannot_be_looked_up_is_refused_with_the_systems_kind_and_reason
+7ac6061fdc7c0d1692ee29b9bc3a7f2a tests/suite/lookup.rs::hung
+4422a9f8fa4fac4051a49a8e40092e00 tests/suite/lookup.rs::while_the_lookup_of_a_name_hangs_further_calls_begin_no_other_for_it
