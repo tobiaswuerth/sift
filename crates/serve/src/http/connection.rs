@@ -118,11 +118,16 @@ async fn unless<Work: Future, Ending: Future>(work: Work, ending: Ending) -> Opt
 impl Connection {
     async fn answer(&self, request: Request<Incoming>) -> Result<Answered, Answered> {
         let reach = allowed(&request, &self.reception.guard)?;
-        let _place = self.calls.try_acquire().map_err(|_full| refused(HttpStatus::Unavailable, BUSY))?;
+        let place = Arc::clone(&self.calls).try_acquire_owned();
+        let place = place.map_err(|_full| refused(HttpStatus::Unavailable, BUSY))?;
         let asked = inbound(request, reach, self.waits.asking).await?;
         let handler = Arc::clone(&self.reception.handler);
         let mut leaving = self.leaving.clone();
-        let working = tokio::task::spawn_blocking(move || handler(&asked));
+        let working = tokio::task::spawn_blocking(move || {
+            let answered = handler(&asked);
+            drop(place);
+            answered
+        });
         match unless(working, leaving.wait_for(|left| *left)).await {
             Some(Ok(answered)) => Ok(answered),
             Some(Err(error)) => Err(refused(HttpStatus::Failed, &format!("the call broke off: {error}"))),

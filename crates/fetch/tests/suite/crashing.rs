@@ -98,13 +98,12 @@ fn struck(scene: &Scene<'_>, blow: Blow, unsettled: Unsettled) -> Vec<String> {
     settled(scene, &after).into_iter().map(told).collect()
 }
 
-fn faults_of(scene: &Scene<'_>) -> Vec<String> {
+fn faults_of(scene: &Scene<'_>, blow_at: fn(u64) -> Blow) -> Vec<String> {
     let clean = unharmed(scene.base.memory.faults.restarted());
     let mut faults = settled(scene, &clean);
     let changes = clean.memory.faults.changes();
-    let blows = (0..changes).flat_map(|at| [Blow::Crash(at), Blow::Refuse(at)]);
-    let each = |blow| [Unsettled::Kept, Unsettled::Lost].map(|unsettled| struck(scene, blow, unsettled));
-    faults.extend(blows.flat_map(each).flatten());
+    let each = |at| [Unsettled::Kept, Unsettled::Lost].map(|unsettled| struck(scene, blow_at(at), unsettled));
+    faults.extend((0..changes).flat_map(each).flatten());
     faults
 }
 
@@ -142,34 +141,58 @@ fn wrongly_held(stock: &Stocked) -> Tried<Foldered> {
     Ok(files)
 }
 
-#[test]
-fn a_fetch_killed_or_refused_at_any_write_while_it_goes_on_from_held_bytes_places_the_package_next_time() -> Tried<()> {
+fn going_on(blow_at: fn(u64) -> Blow) -> Tried<Vec<String>> {
     let stock = stocked()?;
     let base = half_held(&stock)?;
-    assert_eq!(
-        faults_of(&Scene { stock: &stock, entry: stock.entry(), base: &base, placed: true }),
-        Vec::<String>::new()
-    );
+    Ok(faults_of(&Scene { stock: &stock, entry: stock.entry(), base: &base, placed: true }, blow_at))
+}
+
+#[test]
+fn a_fetch_killed_at_any_write_while_it_goes_on_from_held_bytes_places_the_package_next_time() -> Tried<()> {
+    assert_eq!(going_on(Blow::Crash)?, Vec::<String>::new());
     Ok(())
 }
 
 #[test]
-fn a_fetch_killed_or_refused_at_any_write_while_it_throws_wrong_parts_away_ships_none_of_them() -> Tried<()> {
+fn a_fetch_refused_at_any_write_while_it_goes_on_from_held_bytes_places_the_package_next_time() -> Tried<()> {
+    assert_eq!(going_on(Blow::Refuse)?, Vec::<String>::new());
+    Ok(())
+}
+
+fn throwing_away(blow_at: fn(u64) -> Blow) -> Tried<Vec<String>> {
     let stock = stocked()?;
     let base = wrongly_held(&stock)?;
-    assert_eq!(
-        faults_of(&Scene { stock: &stock, entry: stock.entry(), base: &base, placed: true }),
-        Vec::<String>::new()
-    );
+    Ok(faults_of(&Scene { stock: &stock, entry: stock.entry(), base: &base, placed: true }, blow_at))
+}
+
+#[test]
+fn a_fetch_killed_at_any_write_while_it_throws_wrong_parts_away_ships_none_of_them() -> Tried<()> {
+    assert_eq!(throwing_away(Blow::Crash)?, Vec::<String>::new());
     Ok(())
+}
+
+#[test]
+fn a_fetch_refused_at_any_write_while_it_throws_wrong_parts_away_ships_none_of_them() -> Tried<()> {
+    assert_eq!(throwing_away(Blow::Refuse)?, Vec::<String>::new());
+    Ok(())
+}
+
+fn misnamed(blow_at: fn(u64) -> Blow) -> Tried<Vec<String>> {
+    let stock = stocked()?;
+    let base = empty(&stock);
+    let entry = Provided { hash: OTHER_HASH, ..stock.entry() };
+    Ok(faults_of(&Scene { stock: &stock, entry, base: &base, placed: false }, blow_at))
 }
 
 #[test]
 fn a_package_whose_contents_do_not_give_its_name_never_lies_at_its_place_wherever_the_fetch_is_killed() -> Tried<()> {
-    let stock = stocked()?;
-    let base = empty(&stock);
-    let entry = Provided { hash: OTHER_HASH, ..stock.entry() };
-    assert_eq!(faults_of(&Scene { stock: &stock, entry, base: &base, placed: false }), Vec::<String>::new());
+    assert_eq!(misnamed(Blow::Crash)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_package_whose_contents_do_not_give_its_name_never_lies_at_its_place_whichever_write_is_refused() -> Tried<()> {
+    assert_eq!(misnamed(Blow::Refuse)?, Vec::<String>::new());
     Ok(())
 }
 

@@ -22,13 +22,13 @@ use sift_serve::client::Caller;
 use sift_serve::host::{DoorWaits, Given as Opened, Host};
 use sift_testkit::clock::{Still, until};
 use sift_testkit::latch::Latch;
-use sift_testkit::wire::{Fixed, free_address, request};
+use sift_testkit::wire::{Fixed, request};
 use sift_tls::trust::Trusted;
 
 use crate::accept::{PATIENCE, far_rig};
 use crate::far::{remote, route};
 use crate::raw::{answer, drained, head, sent};
-use crate::rig::{Given, Hosted, Rig, Tested, at, door_of, granted, json, options};
+use crate::rig::{ANY_PORT, Given, Hosted, Rig, Tested, at, door_of, granted, json, options};
 use crate::secure::{HOST, laid, papers};
 
 const MOST_CALLS: usize = 64;
@@ -44,9 +44,8 @@ fn silent(address: &str, count: usize) -> io::Result<Vec<TcpStream>> {
 
 #[test]
 fn silent_peers_on_the_network_shut_out_neither_the_local_caller_nor_one_with_a_token() -> Tested {
-    let listen = free_address()?;
-    let wanted = listen.clone();
-    let hosted = Hosted::over(|config| config.listen = Some(wanted))?;
+    let hosted = Hosted::doored()?;
+    let listen = hosted.network()?;
     let named = Given { name: "remote", collections: &["alpha"], rights: Rights::default(), secret: SECRET };
     granted(&hosted.rig.home, &named)?;
     let _silent = silent(&listen, MOST_CALLS)?;
@@ -86,20 +85,45 @@ impl Far for Gathering {
     }
 }
 
+fn crowded(gathering: &Gathering, address: &str, token: &str) -> Result<Vec<TcpStream>, Box<dyn std::error::Error>> {
+    let body = "{\"pointers\": [\"far/a.md\"]}";
+    let ask =
+        format!("{}{body}", head("POST /v1/read HTTP/1.1", token, &format!("Content-Length: {}\r\n", body.len())));
+    let calls = (0..MOST_CALLS).map(|_| sent(address, ask.as_bytes())).collect::<Result<_, _>>()?;
+    until(|| gathering.reads.load(Ordering::SeqCst) == MOST_CALLS);
+    Ok(calls)
+}
+
+fn assert_turned_away(address: &str, token: &str) -> Tested {
+    let refused = request(address, "/v1/status", Some(token), "{}")?;
+    let said = at(&json(&refused.body)?, "/error");
+    assert_eq!((refused.status, said.as_str()), (503, "too many calls at once: try again"));
+    Ok(())
+}
+
+#[test]
+fn a_call_whose_caller_hung_up_keeps_its_place_until_it_has_ended() -> Tested {
+    let (rig, gathering) = (far_rig()?, Arc::new(Gathering::default()));
+    let engine = rig.engine_with(Arc::<Gathering>::clone(&gathering))?;
+    let _host = Host::open(&engine)?;
+    let (address, token) = door_of(&rig.home)?;
+    drop(crowded(&gathering, &address, &token)?);
+    for _ in 0..MOST_CALLS {
+        assert_turned_away(&address, &token)?;
+    }
+    gathering.released.release();
+    until(|| request(&address, "/v1/status", Some(&token), "{}").is_ok_and(|answered| answered.status == 200));
+    Ok(())
+}
+
 #[test]
 fn sixty_four_calls_at_once_are_served_and_the_next_is_told_to_try_again() -> Tested {
     let (rig, gathering) = (far_rig()?, Arc::new(Gathering::default()));
     let engine = rig.engine_with(Arc::<Gathering>::clone(&gathering))?;
     let _host = Host::open(&engine)?;
     let (address, token) = door_of(&rig.home)?;
-    let body = "{\"pointers\": [\"far/a.md\"]}";
-    let ask =
-        format!("{}{body}", head("POST /v1/read HTTP/1.1", &token, &format!("Content-Length: {}\r\n", body.len())));
-    let calls: Vec<TcpStream> = (0..MOST_CALLS).map(|_| sent(&address, ask.as_bytes())).collect::<Result<_, _>>()?;
-    until(|| gathering.reads.load(Ordering::SeqCst) == MOST_CALLS);
-    let refused = request(&address, "/v1/status", Some(&token), "{}")?;
-    let said = at(&json(&refused.body)?, "/error");
-    assert_eq!((refused.status, said.as_str()), (503, "too many calls at once: try again"));
+    let calls = crowded(&gathering, &address, &token)?;
+    assert_turned_away(&address, &token)?;
     gathering.released.release();
     for call in calls {
         assert_eq!(answer(&drained(&call)?).status, 200);
@@ -120,9 +144,8 @@ impl Far for Shouting {
 fn a_caller_that_takes_nothing_of_its_answer_is_cut_off() -> Tested {
     let rig = Rig::new()?;
     let shown = papers(1, HOST);
-    let listen = free_address()?;
     let mut config = rig.notes()?;
-    config.listen = Some(listen.clone());
+    config.listen = Some(ANY_PORT.to_owned());
     config.certificate = Some(laid(&rig, "door.pem", &shown.certificate)?);
     config.key = Some(laid(&rig, "door.key", &shown.key)?);
     config.collections.insert("far".to_owned(), Origin::Remote(remote("127.0.0.1:1", "t")));
@@ -130,6 +153,7 @@ fn a_caller_that_takes_nothing_of_its_answer_is_cut_off() -> Tested {
     let engine = rig.engine_with(Arc::new(Shouting))?;
     let waits = DoorWaits { taking: SHORT, drain: LONG, ..DoorWaits::default() };
     let host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
+    let listen = host.network().ok_or("no network door")?.to_string();
     granted(&rig.home, &Given { name: "remote", collections: &["far"], rights: Rights::default(), secret: SECRET })?;
     let trusted = Trusted::read(shown.certificate.as_bytes(), "door.pem".as_ref())?;
     let clock: Arc<dyn Clock> = Arc::new(Still::default());

@@ -11,7 +11,6 @@ use sift_reach::unanswered::Unanswered;
 use sift_tls::mistrust::{Blemish, Mistrust};
 
 use crate::http::exchange::{Assurance, CALL_PATH, DOOR_SIGN, JSON, MOST_BODY, Post, Posted};
-use crate::http::secured::GREETING;
 use crate::wire::replies::settled;
 use crate::wire::requests::encoded;
 
@@ -47,6 +46,7 @@ const fn failed(reason: String) -> Posted {
 
 struct Waited<'a> {
     address: &'a str,
+    greeting: Duration,
     most: Duration,
 }
 
@@ -60,7 +60,7 @@ impl Waited<'_> {
                 Posted::Unreachable(format!("{address} was not greeted over TLS: {mistrust}{advice}"))
             }
             Unanswered::Hushed(said) => {
-                let within = spanned(GREETING);
+                let within = spanned(self.greeting);
                 Posted::Unreachable(format!("{address} did not finish the TLS greeting within {within} ({said})"))
             }
             Unanswered::Gone(said) => Posted::Gone(format!("{address} broke off the call: {said}")),
@@ -88,11 +88,11 @@ pub(crate) fn post(dialer: &Dialer, request: &Post<'_>, wait: Duration) -> Resul
             format!("the call holds {held} bytes, and a door takes at most {most} MiB: ask for less in one call");
         return Err(Posted::Settled(Fault::Misasked(reason)));
     }
-    let waited = Waited { address, most: wait.max(LEAST_WAIT) };
+    let waited = Waited { address, greeting: request.greeting, most: wait.max(LEAST_WAIT) };
     let (path, bearer) = (format!("{CALL_PATH}{}", call.name()), format!("Bearer {}", request.token));
     let headers = [Header { name: "authorization", value: &bearer }, Header { name: "content-type", value: JSON }];
     let asked = Outgoing { address, host: address, path: &path, headers: &headers, posted: Some(&body) };
-    let patience = Patience { reach: CONNECT_REACH.min(waited.most), greeting: GREETING, answer: waited.most };
+    let patience = Patience { reach: CONNECT_REACH.min(waited.most), greeting: waited.greeting, answer: waited.most };
     let vouching = |peer: IpAddr| match request.trust {
         Assurance::Signed => Ok(None),
         Assurance::Named(trusted) => Ok(Some(trusted.clone())),

@@ -121,17 +121,22 @@ fn work_that_outlasts_its_input_is_waited_for_until_the_parting_is_over_and_left
     assert_cut(parted(PARTING), "the caller is gone and the model did not come to an end within 3 s");
 }
 
+fn loading_for(span: Duration) -> Left<bool> {
+    held(move |input, clock| {
+        let looked = clock.turned(span);
+        drop(input);
+        looked
+    })
+}
+
 #[test]
-fn work_that_does_not_come_to_its_input_is_waited_for_until_the_loading_is_over_and_left_then() {
-    let loading = |span: Duration| {
-        held(move |input, clock| {
-            let looked = clock.turned(span);
-            drop(input);
-            looked
-        })
-    };
-    assert_finished(&loading(LOADING.saturating_sub(LEAST)));
-    assert_cut(loading(LOADING), "the model was not loaded within 10 min");
+fn work_that_does_not_come_to_its_input_is_waited_for_until_the_loading_is_over() {
+    assert_finished(&loading_for(LOADING.saturating_sub(LEAST)));
+}
+
+#[test]
+fn work_that_has_not_come_to_its_input_when_the_loading_is_over_is_left() {
+    assert_cut(loading_for(LOADING), "the model was not loaded within 10 min");
 }
 
 #[test]

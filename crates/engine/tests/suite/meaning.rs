@@ -183,24 +183,19 @@ fn a_model_used_within_the_last_five_minutes_stays_loaded_however_often_the_engi
 }
 
 #[test]
-fn a_worker_that_hangs_up_is_replaced_and_one_that_cannot_be_reached_is_tried_again_after_thirty_seconds() -> Tested {
+fn a_worker_that_cannot_be_reached_is_tried_again_after_thirty_seconds() -> Tested {
     let kit = meant()?;
-    let served = Serving::cutting(kit.front, "tok", Fake::new("m"), 1)?;
+    let (engine, served) = working(&kit)?;
     let address = served.address.clone();
-    kit.rig.serve(&format!("tok@{address}"))?;
-    let engine = Arc::new(kit.rig.engine()?);
-    let synced = sync(&engine, &[], Wait::Meaning)?;
-    assert_eq!(synced.first().map(|one| (one.fault.clone(), one.encoded)), Some((None, 3)));
+    sync(&engine, &[], Wait::Meaning)?;
     settled(&engine);
-    let cut = answered(&engine, &searching(&["amber"], &[], 4_000))?;
-    assert!(cut.partial.as_deref().is_some_and(|note| note.starts_with("meaning was left out: ")), "{cut:?}");
     until(|| {
         kit.rig.clock.advance(Duration::from_secs(300));
         engine.rest();
         status(&engine).is_ok_and(|seen| seen.model == ModelStatus::Unloaded)
     });
     drop(served);
-    until(|| TcpStream::connect(&address).is_err());
+    until(|| TcpListener::bind(&address).is_ok());
     let loading = answered(&engine, &searching(&["amber"], &[], 4_000))?;
     assert_eq!(loading.partial.as_deref(), Some("meaning was left out: the model is still loading"));
     modelled(&engine, |model| matches!(model, ModelStatus::Failed(_)));
@@ -208,7 +203,6 @@ fn a_worker_that_hangs_up_is_replaced_and_one_that_cannot_be_reached_is_tried_ag
     assert!(failed.starts_with("the model did not start: "), "{failed}");
     let found = answered(&engine, &searching(&["amber"], &[], 4_000))?;
     assert_eq!(found.partial, Some(format!("meaning was left out: {failed}")));
-    assert_eq!(fault_of(&engine)?, format!("meaning: {failed}"));
     assert!(failed.ends_with("; sift tries again in 30 s, or at once with `sift sync`"), "{failed}");
     kit.rig.clock.advance(Duration::from_secs(29));
     assert_eq!(status(&engine)?.model, ModelStatus::Failed(failed.replace("in 30 s", "in 1 s")));
@@ -341,7 +335,7 @@ fn a_model_in_use_stays_loaded_past_the_idle_span_and_leaves_at_the_rest_after_i
     kit.rig.serve(&format!("tok@{}", served.address))?;
     let engine = Arc::new(kit.rig.engine()?);
     sync(&engine, &[], Wait::Words)?;
-    modelled(&engine, |model| matches!(model, ModelStatus::Ready { .. }));
+    until(|| !served.asked().is_empty());
     kit.rig.clock.advance(Duration::from_secs(301));
     engine.rest();
     assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });

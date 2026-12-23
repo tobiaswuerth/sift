@@ -56,6 +56,7 @@ pub const BANS: &[Ban] = &[
             "crates/store/src/lock.rs",
             "crates/sync/src/folder.rs",
             "crates/convert/src/input.rs",
+            "crates/start/src/launch.rs",
         ],
         instead: FILES,
     },

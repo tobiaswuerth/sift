@@ -132,6 +132,9 @@ A collection is encoded by one model: vectors of different models cannot be mixe
 - A worker that answers a batch with a fault of its runtime is ended as well. The sync that fed it waits for the new
   worker and feeds the batch again; a batch that fails three times ends the round, with what is encoded kept.
 - A sync whose encoding ended by a fault answers at once: the merges and joins it had held back run after its answer.
+- What starts a program also takes its end, which Unix keeps in its table of processes until it is asked for. The
+  engine asks for the end of each worker it stops, a bounded number of times. A caller that starts an engine leaves
+  that to one thread for each start, which does nothing else.
 - A worker ends with its engine: once its input is closed, a call that has not returned within three seconds no longer
   keeps the process, and a load that outlasts the ten minutes the engine waits for one does not either. The process is
   then cut off on the spot, without closing a runtime that a stuck call is still inside of: it ends itself with the

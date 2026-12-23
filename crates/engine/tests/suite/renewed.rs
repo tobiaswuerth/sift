@@ -1,5 +1,7 @@
+use std::io;
 use std::sync::Arc;
 
+use sift_core::hash::ContentHash;
 use sift_engine::access::Rights;
 use sift_engine::call::Wait;
 use sift_engine::engine::{Engine, call_with};
@@ -7,7 +9,7 @@ use sift_engine::reply::{ModelStatus, Reply, SyncPhase};
 use sift_testkit::encoder::{Fake, Manner};
 use sift_testkit::worker::Serving;
 
-use crate::rig::{Rig, Tested, listed, status, sync, syncing};
+use crate::rig::{Rig, Tested, answered, listed, searching, settled, status, sync, syncing};
 use crate::tokens::scoped;
 
 const NOTES: [(&str, &str); 3] = [
@@ -27,10 +29,14 @@ struct Faulty {
 }
 
 fn faulty(manner: Manner) -> Result<Faulty, Box<dyn std::error::Error>> {
+    served(|front| Serving::with(front, "tok", Fake::with("m", manner)))
+}
+
+fn served(serving: impl FnOnce(ContentHash) -> io::Result<Serving>) -> Result<Faulty, Box<dyn std::error::Error>> {
     let rig = Rig::new()?;
     let folder = rig.folder("notes", &NOTES)?;
     rig.add("notes", &folder)?;
-    let served = Serving::with(rig.model()?, "tok", Fake::with("m", manner))?;
+    let served = serving(rig.model()?)?;
     rig.serve(&format!("tok@{}", served.address))?;
     let engine = Arc::new(rig.engine()?);
     Ok(Faulty { _rig: rig, engine, served })
@@ -72,5 +78,16 @@ fn a_caller_on_a_network_is_told_how_often_the_model_was_started_anew_but_not_th
     let Reply::Synced(synced) = reply else { return Err(format!("a sync was answered with {reply:?}").into()) };
     let told: Vec<(Option<&str>, u64)> = synced.iter().map(|one| (one.fault.as_deref(), one.restarts)).collect();
     assert_eq!(told, [(Some(UNTOLD), 2)]);
+    Ok(())
+}
+
+#[test]
+fn a_worker_that_hangs_up_is_replaced_and_a_search_it_leaves_says_so() -> Tested {
+    let Faulty { _rig, engine, served: _served } = served(|front| Serving::cutting(front, "tok", Fake::new("m"), 1))?;
+    let synced = sync(&engine, &[], Wait::Meaning)?;
+    assert_eq!(synced.first().map(|one| (one.fault.clone(), one.encoded)), Some((None, 3)));
+    settled(&engine);
+    let cut = answered(&engine, &searching(&["amber"], &[], 4_000))?;
+    assert!(cut.partial.as_deref().is_some_and(|note| note.starts_with("meaning was left out: ")), "{cut:?}");
     Ok(())
 }

@@ -23,12 +23,13 @@ use sift_store::disk::Disk;
 use sift_store::lock::Lock;
 use sift_store::manifest::{FORMAT, Manifest};
 use sift_store::publish::publish;
-use sift_testkit::clock::Still;
+use sift_testkit::clock::{Still, Together, until};
 use tempfile::TempDir;
 
 use crate::rig::{Tested, text};
 
 const ROUNDS: usize = 12;
+const MORE_THAN_PATIENCE: u64 = 300;
 const CHANGING: &str = "sift.toml.lock";
 
 struct Shared {
@@ -174,11 +175,13 @@ fn of_two_setups_that_give_one_name_two_folders_at_once_one_is_refused() -> Test
     let mut rounds = Vec::new();
     for _ in 0..ROUNDS {
         let shared = shared()?;
-        let barrier = Barrier::new(2);
+        let (barrier, clock) = (Barrier::new(2), Arc::new(Together::of(2)));
         let run = |name: &'static str| {
-            let home = homed(shared.folder.path(), Arc::new(Still::default()));
+            let home = homed(shared.folder.path(), Arc::<Together>::clone(&clock));
             barrier.wait();
-            heard(&home, &shared.flags(name), None).ready
+            let ready = heard(&home, &shared.flags(name), None).ready;
+            clock.leave();
+            ready
         };
         let ended = std::thread::scope(|scope| {
             [scope.spawn(|| run("ours")), scope.spawn(|| run("theirs"))].map(|running| running.join().ok())
@@ -191,6 +194,24 @@ fn of_two_setups_that_give_one_name_two_folders_at_once_one_is_refused() -> Test
         });
     }
     assert_eq!(rounds, [true; ROUNDS]);
+    Ok(())
+}
+
+#[test]
+fn a_setup_waits_for_the_settings_as_long_as_another_works_on_them() -> Tested {
+    let shared = shared()?;
+    shared.home.write(&Config::default())?;
+    let clock = Arc::new(Together::of(2));
+    let home = homed(shared.folder.path(), Arc::<Together>::clone(&clock));
+    let changing = Lock::file(&shared.home.folder.join(CHANGING))?;
+    let ready = std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| heard(&home, &shared.flags("ours"), None).ready);
+        until(|| waiting.is_finished() || clock.rests() > MORE_THAN_PATIENCE);
+        drop(changing);
+        clock.leave();
+        waiting.join().ok()
+    });
+    assert_eq!(ready, Some(Ok(true)));
     Ok(())
 }
 

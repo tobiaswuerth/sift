@@ -21,7 +21,7 @@ use sift_engine::starter::threaded;
 use sift_engine::tokens::{self, Minted};
 use sift_serve::client::{Caller, EngineStart};
 use sift_serve::far::HttpFar;
-use sift_serve::host::Host;
+use sift_serve::host::{DoorWaits, Given as Opened, Host};
 use sift_testkit::clock::Still;
 use sift_testkit::kit::{MFA, VPN};
 use sift_testkit::memory::Memory;
@@ -132,6 +132,9 @@ pub(crate) fn door_of(home: &Home) -> Result<(String, String), Box<dyn Error>> {
     Ok((at(&door, "/address"), at(&door, "/token")))
 }
 
+pub(crate) const ANY_PORT: &str = "127.0.0.1:0";
+pub(crate) const BRIEF: Duration = Duration::from_secs(1);
+
 pub(crate) struct Hosted {
     pub(crate) host: Host,
     pub(crate) engine: Arc<Engine>,
@@ -149,35 +152,44 @@ impl Hosted {
     pub(crate) fn over(change: impl FnOnce(&mut Config)) -> Result<Self, Box<dyn Error>> {
         let rig = Rig::new()?;
         let far = Arc::new(HttpFar::new(&rig.home));
-        Self::settled(rig, far, change)
+        Self::waiting(rig, far, DoorWaits::default(), change)
+    }
+
+    pub(crate) fn doored() -> Result<Self, Box<dyn Error>> {
+        Self::over(|config| config.listen = Some(ANY_PORT.to_owned()))
+    }
+
+    pub(crate) fn network(&self) -> Result<String, Box<dyn Error>> {
+        Ok(self.host.network().ok_or("no network door")?.to_string())
     }
 
     pub(crate) fn faring(far: Arc<dyn Far>, change: impl FnOnce(&mut Config)) -> Result<Self, Box<dyn Error>> {
-        Self::settled(Rig::new()?, far, change)
+        Self::waiting(Rig::new()?, far, DoorWaits::default(), change)
     }
 
-    pub(crate) fn settled(
+    pub(crate) fn waiting(
         rig: Rig,
         far: Arc<dyn Far>,
+        waits: DoorWaits,
         change: impl FnOnce(&mut Config),
     ) -> Result<Self, Box<dyn Error>> {
         let mut config = rig.notes()?;
         change(&mut config);
-        Self::opened(rig, &config, far)
+        Self::opened(rig, &config, far, waits)
     }
 
     pub(crate) fn filed(files: &[(&str, &str)]) -> Result<Self, Box<dyn Error>> {
         let rig = Rig::new()?;
         let docs = rig.folder("docs", files)?;
         let far = Arc::new(HttpFar::new(&rig.home));
-        Self::opened(rig, &folders(&[("docs", &docs)]), far)
+        Self::opened(rig, &folders(&[("docs", &docs)]), far, DoorWaits::default())
     }
 
-    fn opened(rig: Rig, config: &Config, far: Arc<dyn Far>) -> Result<Self, Box<dyn Error>> {
+    fn opened(rig: Rig, config: &Config, far: Arc<dyn Far>, waits: DoorWaits) -> Result<Self, Box<dyn Error>> {
         rig.home.write(config)?;
         let engine = rig.engine_with(far)?;
         let synced = engine.call(&synced_words())?;
-        let host = Host::open(&engine)?;
+        let host = Host::open_given(&engine, Opened { waits, ..Opened::loopback()? })?;
         let (address, token) = door_of(&rig.home)?;
         Ok(Self { host, engine, rig, address, token, synced })
     }

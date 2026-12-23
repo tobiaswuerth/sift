@@ -4,20 +4,17 @@ use sift_engine::access::Rights;
 use sift_engine::door::DOOR;
 use sift_engine::fault::Fault;
 use sift_serve::host::Host;
-use sift_testkit::wire::{free_address, request};
+use sift_testkit::wire::request;
 
 use crate::rig::{Given, Hosted, Rig, Tested, door_of, folders, granted};
 
 #[test]
 fn a_network_door_answers_with_its_named_tokens_and_the_local_door_with_its_own() -> Tested {
-    let listen = free_address()?;
-    let wanted = listen.clone();
-    let hosted = Hosted::over(|config| {
-        config.listen = Some(wanted);
-    })?;
+    let hosted = Hosted::doored()?;
+    let listen = hosted.network()?;
     let remote = Given { name: "remote", collections: &["alpha"], rights: Rights::default(), secret: "net-secret" };
     granted(&hosted.rig.home, &remote)?;
-    assert_eq!(hosted.host.network().map(|place| place.to_string()), Some(listen.clone()));
+    assert!(listen.starts_with("127.0.0.1:"), "{listen}");
     assert_eq!(request(&listen, "/v1/collections", Some("net-secret"), "{}")?.status, 200);
     assert_eq!(request(&listen, "/v1/collections", Some(&hosted.token), "{}")?.status, 401);
     assert_eq!(request(&listen, "/v1/collections", None, "{}")?.status, 401);
