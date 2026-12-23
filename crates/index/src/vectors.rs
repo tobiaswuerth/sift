@@ -1,6 +1,6 @@
 use std::ops::Range;
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use sift_core::num::{at, rounded, wide};
 use sift_core::wire::{Damaged, Reader, Writer};
@@ -92,7 +92,7 @@ fn signs(code: &[u8]) -> u8 {
 
 pub struct Vectors {
     pub(crate) container: Container,
-    pub(crate) centred: OnceLock<Arc<Centred>>,
+    pub(crate) centred: Mutex<Option<Arc<Centred>>>,
     id: u64,
     first: u32,
     rows: u32,
@@ -153,7 +153,7 @@ impl Vectors {
         let preface = headed(&head).map_err(|Damaged| container.damaged())?;
         let Preface { span: Extent { first, rows, width }, clustering } = preface;
         let end = first.checked_add(rows).filter(|_| whole(&container, &preface)).ok_or_else(|| container.damaged())?;
-        Ok(Self { container, centred: OnceLock::new(), id, first, rows, width, end, clustering })
+        Ok(Self { container, centred: Mutex::default(), id, first, rows, width, end, clustering })
     }
 
     pub(crate) const fn end(&self) -> u32 {
@@ -183,13 +183,11 @@ impl Vectors {
         self.container.read(io, "codes", start..end)
     }
 
-    pub fn code(&self, io: Io<'_>, row: u32) -> Result<Vec<i8>, Failure> {
+    pub fn codes_of(&self, io: Io<'_>, rows: &[u32]) -> Result<Vec<u8>, Failure> {
         let width = u64::from(self.width);
-        let next = row.checked_add(1).ok_or_else(|| self.container.damaged())?;
-        let start = u64::from(row).saturating_mul(width);
-        let end = u64::from(next).saturating_mul(width);
-        let bytes = self.container.read(io, "codes", start..end)?;
-        Ok(bytes.into_iter().map(u8::cast_signed).collect())
+        let starts = rows.iter().map(|row| u64::from(*row).saturating_mul(width));
+        let ranges: Vec<Range<u64>> = starts.map(|start| start..start.saturating_add(width)).collect();
+        self.container.gathered(io, "codes", &ranges)
     }
 }
 

@@ -1,11 +1,15 @@
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use sift_core::num::{at, wide};
 use sift_core::rows::RowSet;
 use sift_index::best::Found;
 use sift_index::collection::Collection;
-use sift_index::probe::{Guess, Guessed, Nearby, RESCORED, chosen, guessed, leading, ranked, reach};
+use sift_index::probe::{
+    ESTIMATED_LOT, Guess, Guessed, Nearby, RANKED_LOT, RESCORED, RESCORED_LOT, chosen, even, guessed, leading, ranked,
+    reach,
+};
 use sift_index::scan::{Near, Sought, admitted, rescored, scanned};
 use sift_index::snapshot::Part;
 use sift_index::vectors::Vectors;
@@ -62,6 +66,12 @@ enum Outset {
 }
 
 type Chore<T> = Job<Result<T, Failure>>;
+
+struct Shelved<T> {
+    shelf: usize,
+    held: T,
+}
+
 type Late<'a> = dyn FnMut() -> bool + 'a;
 
 fn work<T: Send + 'static>(
@@ -97,8 +107,10 @@ fn scan(asked: &Asked<'_>, shelf: &Shelf) -> Chore<Outset> {
     })
 }
 
-fn rank(asked: &Asked<'_>, shelf: &Shelf, reach: u64) -> Chore<Outset> {
-    work(asked, shelf, move |shelf, io, _| ranked(io, &shelf.vectors, &shelf.query, reach).map(Outset::Ranked))
+fn rank(asked: &Asked<'_>, shelf: &Shelf, clusters: Range<usize>, reach: u64) -> Chore<Outset> {
+    work(asked, shelf, move |shelf, io, _| {
+        ranked(io, &shelf.vectors, &shelf.query, &clusters, reach).map(Outset::Ranked)
+    })
 }
 
 fn guess(asked: &Asked<'_>, shelf: &Shelf, clusters: Vec<u32>) -> Chore<Guessed> {
@@ -131,19 +143,21 @@ fn reaches(shelves: &[Shelf], phrasings: usize) -> Vec<Option<u64>> {
     (0..phrasings).map(budget).collect()
 }
 
-fn own<'a, T>(shelves: &[Shelf], phrasing: usize, held: &'a [Vec<T>]) -> Vec<&'a [T]> {
-    let masked = shelves.iter().zip(held).map(
-        |(shelf, each)| {
-            if shelf.site.phrasing == phrasing { each.as_slice() } else { &[] }
-        },
-    );
-    masked.collect()
+fn own<'a, T>(shelves: &[Shelf], phrasing: usize, shares: &'a [Shelved<Vec<T>>]) -> Vec<&'a [T]> {
+    let ours = |share: &Shelved<Vec<T>>| shelves.get(share.shelf).is_some_and(|shelf| shelf.site.phrasing == phrasing);
+    shares.iter().map(|share| if ours(share) { share.held.as_slice() } else { &[] }).collect()
 }
 
-fn join(all: &mut [Vec<u32>], more: Vec<Vec<u32>>) {
-    for (held, added) in all.iter_mut().zip(more) {
+fn join<T>(all: &mut [Vec<u32>], shares: &[Shelved<Vec<T>>], more: Vec<Vec<u32>>) {
+    for (share, added) in shares.iter().zip(more) {
+        let Some(held) = all.get_mut(share.shelf) else { continue };
         held.extend(added);
     }
+}
+
+fn lots<T>(shelf: usize, numbers: &[u32], most: usize, chore: impl Fn(Vec<u32>) -> Chore<T>) -> Vec<Shelved<Chore<T>>> {
+    let cut = even(numbers.len(), most).into_iter().filter_map(|lot| numbers.get(lot));
+    cut.map(|lot| Shelved { shelf, held: chore(lot.to_vec()) }).collect()
 }
 
 struct Sweep<'a, 'b> {
@@ -173,22 +187,21 @@ impl Sweep<'_, '_> {
         gathered.whole = false;
     }
 
-    fn run<T: Send + 'static>(&mut self, queued: Vec<Option<Chore<T>>>) -> Vec<Option<T>> {
-        let wanted: Vec<bool> = queued.iter().map(Option::is_some).collect();
-        let replies = self.asked.pool.urgent(self.asked.deadline, queued.into_iter().flatten().collect());
-        let mut replies = replies.into_iter();
+    fn run<T: Send + 'static>(&mut self, errands: Vec<Shelved<Chore<T>>>) -> Vec<Shelved<T>> {
+        let (places, chores): (Vec<usize>, _) = errands.into_iter().map(|errand| (errand.shelf, errand.held)).unzip();
+        let replies = self.asked.pool.urgent(self.asked.deadline, chores);
         let shelves = self.shelves;
-        let each = wanted.iter().zip(shelves).map(|(wanted, shelf)| {
-            let reply = wanted.then(|| replies.next()).flatten();
-            reply.and_then(|answered| self.settled(shelf.site, answered))
+        let answered = places.into_iter().zip(replies).filter_map(|(shelf, answered)| {
+            let site = shelves.get(shelf)?.site;
+            self.settled(site, answered).map(|held| Shelved { shelf, held })
         });
-        each.collect()
+        answered.collect()
     }
 
-    fn keep(&mut self, site: Site, checked: &Checked) {
-        let Some(gathered) = self.found.get_mut(site.phrasing) else { return };
+    fn keep(&mut self, place: usize, checked: &Checked) {
+        let Some(Site { phrasing, scope, part }) = self.shelves.get(place).map(|shelf| shelf.site) else { return };
+        let Some(gathered) = self.found.get_mut(phrasing) else { return };
         gathered.whole &= checked.whole;
-        let Site { scope, part, .. } = site;
         let rows = checked.found.iter();
         gathered.candidates.extend(rows.map(|row| Candidate { score: row.score, scope, part, row: row.row }));
     }
@@ -197,45 +210,50 @@ impl Sweep<'_, '_> {
         self.reaches.get(site.phrasing).copied().flatten()
     }
 
-    fn open(&mut self) -> Vec<Vec<Nearby>> {
-        let queued = self.shelves.iter().map(|shelf| match (shelf.clustered(), self.reach(shelf.site)) {
-            (false, _) => Some(scan(self.asked, shelf)),
-            (true, Some(reach)) => Some(rank(self.asked, shelf, reach)),
-            (true, None) => None,
-        });
-        let opened = self.run(queued.collect());
-        let shelves = self.shelves;
-        let rankings = shelves.iter().zip(opened).map(|(shelf, opening)| match opening {
-            Some(Outset::Ranked(ranking)) => ranking,
-            Some(Outset::Scanned(checked)) => {
-                self.keep(shelf.site, &checked);
-                Vec::new()
+    fn open(&mut self) -> Vec<Shelved<Vec<Nearby>>> {
+        let mut queued = Vec::new();
+        for (place, shelf) in self.shelves.iter().enumerate() {
+            match (shelf.clustered(), self.reach(shelf.site)) {
+                (false, _) => queued.push(Shelved { shelf: place, held: scan(self.asked, shelf) }),
+                (true, Some(reach)) => {
+                    let cut = even(at(shelf.vectors.clustering().clusters), RANKED_LOT).into_iter();
+                    queued.extend(cut.map(|lot| Shelved { shelf: place, held: rank(self.asked, shelf, lot, reach) }));
+                }
+                (true, None) => {}
             }
-            None => Vec::new(),
-        });
-        rankings.collect()
+        }
+        let mut rankings = Vec::new();
+        for Shelved { shelf, held } in self.run(queued) {
+            match held {
+                Outset::Ranked(ranking) => rankings.push(Shelved { shelf, held: ranking }),
+                Outset::Scanned(checked) => self.keep(shelf, &checked),
+            }
+        }
+        rankings
     }
 
-    fn estimate(&mut self, rankings: &[Vec<Nearby>]) -> Vec<Vec<Guess>> {
+    fn estimate(&mut self, rankings: &[Shelved<Vec<Nearby>>]) -> Vec<Shelved<Vec<Guess>>> {
         let shelves = self.shelves;
         let mut picked: Vec<Vec<u32>> = shelves.iter().map(|_| Vec::new()).collect();
         for (phrasing, reach) in self.reaches.iter().enumerate() {
-            join(&mut picked, chosen(&own(shelves, phrasing, rankings), reach.unwrap_or(0)));
+            join(&mut picked, rankings, chosen(&own(shelves, phrasing, rankings), reach.unwrap_or(0)));
         }
-        let queued = shelves
-            .iter()
-            .zip(picked)
-            .map(|(shelf, clusters)| (!clusters.is_empty()).then(|| guess(self.asked, shelf, clusters)));
-        let estimated = self.run(queued.collect());
-        let found = shelves.iter().zip(estimated).map(|(shelf, read)| {
-            let Guessed { found, whole } = read.unwrap_or(Guessed { found: Vec::new(), whole: true });
-            self.keep(shelf.site, &Checked { found: Vec::new(), whole });
-            found
-        });
-        found.collect()
+        let mut queued = Vec::new();
+        for (place, (shelf, clusters)) in shelves.iter().zip(&mut picked).enumerate() {
+            clusters.sort_unstable();
+            queued.extend(lots(place, clusters, ESTIMATED_LOT, |lot| guess(self.asked, shelf, lot)));
+        }
+        let mut guesses: Vec<Shelved<Vec<Guess>>> =
+            (0..shelves.len()).map(|shelf| Shelved { shelf, held: Vec::new() }).collect();
+        for Shelved { shelf, held } in self.run(queued) {
+            self.keep(shelf, &Checked { found: Vec::new(), whole: held.whole });
+            let Some(own) = guesses.get_mut(shelf) else { continue };
+            own.held.extend(held.found);
+        }
+        guesses
     }
 
-    fn close(&mut self, guesses: &[Vec<Guess>], words: &[Gathered]) {
+    fn close(&mut self, guesses: &[Shelved<Vec<Guess>>], words: &[Gathered]) {
         let shelves = self.shelves;
         let direct = shelves.iter().map(|shelf| {
             let few = shelf.clustered() && self.reach(shelf.site).is_none();
@@ -243,20 +261,19 @@ impl Sweep<'_, '_> {
         });
         let mut rows: Vec<Vec<u32>> = direct.collect();
         for phrasing in 0..self.reaches.len() {
-            join(&mut rows, leading(&own(shelves, phrasing, guesses), RESCORED));
+            join(&mut rows, guesses, leading(&own(shelves, phrasing, guesses), RESCORED));
         }
-        for (shelf, held) in shelves.iter().zip(&mut rows) {
+        let mut queued = Vec::new();
+        for (place, (shelf, held)) in shelves.iter().zip(&mut rows).enumerate() {
             let best = words.get(shelf.site.phrasing).map_or(&[][..], |gathered| gathered.candidates.as_slice());
             held.extend(best.iter().take(RESCUED).filter_map(|candidate| shelf.local(candidate)));
             held.sort_unstable();
             held.dedup();
+            let most = if shelf.phrases.is_empty() { RESCORED_LOT } else { held.len() };
+            queued.extend(lots(place, held, most, |lot| rescore(self.asked, shelf, lot)));
         }
-        let queued =
-            shelves.iter().zip(rows).map(|(shelf, held)| (!held.is_empty()).then(|| rescore(self.asked, shelf, held)));
-        let scored = self.run(queued.collect());
-        for (shelf, checked) in shelves.iter().zip(scored) {
-            let Some(checked) = checked else { continue };
-            self.keep(shelf.site, &checked);
+        for Shelved { shelf, held } in self.run(queued) {
+            self.keep(shelf, &held);
         }
     }
 }

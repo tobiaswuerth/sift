@@ -150,7 +150,7 @@ fn probed(rig: &Rig, path: &Path) -> Result<(), Failure> {
     let vectors = Vectors::open(io, path, 1)?;
     vectors.bits(io, 0..vectors.rows())?;
     vectors.codes(io, 0..vectors.rows())?;
-    vectors.code(io, 0)?;
+    vectors.codes_of(io, &[0])?;
     let nothing = RowSet::empty(vectors.rows());
     let sought = Sought { query: &[1.0; 16], keep: 5, barred: &nothing };
     nearest(io, &vectors, &sought, &mut || false).map(drop)

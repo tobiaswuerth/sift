@@ -6,6 +6,7 @@ use std::time::Duration;
 use sift_core::hash::ContentHash;
 use sift_core::help::{Alone, Helpers};
 use sift_core::markup::markdown;
+use sift_core::num::far;
 use sift_core::passages::Policy;
 use sift_core::time::{Clock, Deadline};
 use sift_index::collection::Collection;
@@ -140,7 +141,8 @@ pub(crate) fn nearest(
     }
     let passing = vectors.rows().saturating_sub(sought.barred.count());
     let entries = reach(u64::from(vectors.rows()), u64::from(passing));
-    let ranking = ranked(io, vectors, sought.query, entries)?;
+    let all = 0..far(u64::from(vectors.clustering().clusters));
+    let ranking = ranked(io, vectors, sought.query, &all, entries)?;
     let clusters = chosen(&[&ranking], entries).pop().unwrap_or_default();
     let wide = Sought { keep: RESCORED, ..*sought };
     let guessed = guessed(io, vectors, &wide, &clusters, late)?;

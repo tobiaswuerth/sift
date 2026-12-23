@@ -1,0 +1,172 @@
+use std::ops::Range;
+use std::path::Path;
+use std::sync::Arc;
+
+use sift_core::hash::checksum;
+use sift_core::num::far;
+
+use crate::cache::BlockKey;
+use crate::failure::Failure;
+use crate::files::Io;
+use crate::swaths::{Swath, swaths};
+
+pub const BLOCK: u64 = 64 << 10;
+pub const FINE: u64 = 4 << 10;
+const LONGEST_SWATH: u64 = 8 << 20;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grain {
+    Coarse,
+    Fine,
+}
+
+impl Grain {
+    #[must_use]
+    pub const fn block(self) -> u64 {
+        match self {
+            Self::Coarse => BLOCK,
+            Self::Fine => FINE,
+        }
+    }
+
+    pub(crate) const fn of(block: u64) -> Option<Self> {
+        match block {
+            BLOCK => Some(Self::Coarse),
+            FINE => Some(Self::Fine),
+            _ => None,
+        }
+    }
+
+    const fn before(self, offset: u64) -> u64 {
+        match self {
+            Self::Coarse => offset / BLOCK,
+            Self::Fine => offset / FINE,
+        }
+    }
+
+    pub(crate) const fn holding(self, length: u64) -> u64 {
+        match self {
+            Self::Coarse => length.div_ceil(BLOCK),
+            Self::Fine => length.div_ceil(FINE),
+        }
+    }
+
+    pub(crate) const fn run(self) -> u64 {
+        self.before(LONGEST_SWATH)
+    }
+}
+
+pub(crate) struct Held {
+    pub(crate) tag: String,
+    pub(crate) offset: u64,
+    pub(crate) length: u64,
+    pub(crate) grain: Grain,
+    pub(crate) sums: Range<usize>,
+}
+
+pub(crate) struct SectionReader<'a> {
+    pub(crate) io: Io<'a>,
+    pub(crate) path: &'a Path,
+    pub(crate) file: u64,
+    pub(crate) section: &'a Held,
+    pub(crate) sums: &'a [[u8; 8]],
+}
+
+impl SectionReader<'_> {
+    fn damaged(&self) -> Failure {
+        Failure::Damaged(self.path.to_owned())
+    }
+
+    pub(crate) fn gathered(&self, ranges: &[Range<u64>]) -> Result<Vec<u8>, Failure> {
+        if ranges.iter().any(|range| range.start > range.end || range.end > self.section.length) {
+            return Err(self.damaged());
+        }
+        let length = ranges.iter().fold(0, |sum, range| range.end.saturating_sub(range.start).saturating_add(sum));
+        let mut bytes = Vec::with_capacity(far(length));
+        match self.section.grain {
+            Grain::Coarse => ranges.iter().try_for_each(|range| self.add_through_cache(range, &mut bytes))?,
+            Grain::Fine => {
+                let swaths = swaths(ranges, FINE, LONGEST_SWATH);
+                swaths.iter().try_for_each(|swath| self.add_past_cache(swath, &mut bytes))?;
+            }
+        }
+        Ok(bytes)
+    }
+
+    fn add_through_cache(&self, range: &Range<u64>, bytes: &mut Vec<u8>) -> Result<(), Failure> {
+        let grain = self.section.grain;
+        let first = grain.before(range.start);
+        for (number, block) in (first..).zip(&self.cached(first..grain.holding(range.end))?) {
+            let base = number.checked_mul(grain.block()).ok_or_else(|| self.damaged())?;
+            let from = far(range.start.saturating_sub(base));
+            let to = far(range.end.saturating_sub(base).min(grain.block()));
+            bytes.extend_from_slice(block.get(from..to).ok_or_else(|| self.damaged())?);
+        }
+        Ok(())
+    }
+
+    fn add_past_cache(&self, swath: &Swath, bytes: &mut Vec<u8>) -> Result<(), Failure> {
+        let grain = self.section.grain;
+        let held = self.stretch(&swath.blocks)?;
+        let base = swath.blocks.start.checked_mul(grain.block()).ok_or_else(|| self.damaged())?;
+        let mut proven = swath.blocks.start;
+        for piece in &swath.pieces {
+            let from = proven.max(grain.before(piece.start));
+            proven = proven.max(grain.holding(piece.end));
+            let unproven = held.chunks(far(grain.block())).zip(swath.blocks.clone());
+            let unproven = unproven.skip(far(from.saturating_sub(swath.blocks.start)));
+            unproven.take_while(|(_, number)| *number < proven).try_for_each(|(block, at)| self.admit(at, block))?;
+            let within = far(piece.start.saturating_sub(base))..far(piece.end.saturating_sub(base));
+            bytes.extend_from_slice(held.get(within).ok_or_else(|| self.damaged())?);
+        }
+        Ok(())
+    }
+
+    fn cached(&self, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
+        let mut blocks = Vec::with_capacity(far(numbers.end.saturating_sub(numbers.start)));
+        let mut number = numbers.start;
+        while number < numbers.end {
+            let next = number.checked_add(1).ok_or_else(|| self.damaged())?;
+            if let Some(block) = self.io.cache.get(self.key(number)?) {
+                blocks.push(block);
+                number = next;
+                continue;
+            }
+            let most = number.saturating_add(self.section.grain.run()).min(numbers.end);
+            let held = |at: &u64| self.key(*at).is_ok_and(|key| self.io.cache.holds(key));
+            let end = (next..most).find(held).unwrap_or(most);
+            for (at, block) in (number..).zip(self.fetched(number..end)?) {
+                self.io.cache.put(self.key(at)?, &block);
+                blocks.push(block);
+            }
+            number = end;
+        }
+        Ok(blocks)
+    }
+
+    pub(crate) fn fetched(&self, numbers: Range<u64>) -> Result<Vec<Arc<[u8]>>, Failure> {
+        let held = self.stretch(&numbers)?;
+        let blocks = held.chunks(far(self.section.grain.block())).zip(numbers);
+        blocks.map(|(block, number)| self.admit(number, block).map(|()| Arc::from(block))).collect()
+    }
+
+    fn stretch(&self, numbers: &Range<u64>) -> Result<Vec<u8>, Failure> {
+        let (block, section) = (self.section.grain.block(), self.section);
+        let from = numbers.start.checked_mul(block).ok_or_else(|| self.damaged())?;
+        let until = numbers.end.checked_mul(block).and_then(|end| end.min(section.length).checked_sub(from));
+        let length = until.ok_or_else(|| self.damaged())?;
+        let offset = section.offset.checked_add(from).ok_or_else(|| self.damaged())?;
+        self.io.lasting(self.path, offset, length)
+    }
+
+    fn admit(&self, number: u64, block: &[u8]) -> Result<(), Failure> {
+        let sum = self.sums.get(far(number)).copied().map(u64::from_le_bytes);
+        if sum == Some(checksum(block)) { Ok(()) } else { Err(self.damaged()) }
+    }
+
+    fn key(&self, number: u64) -> Result<BlockKey, Failure> {
+        let within = number.checked_mul(self.section.grain.block());
+        let block = within.and_then(|within| self.section.offset.checked_add(within)).ok_or_else(|| self.damaged())?;
+        Ok(BlockKey { file: self.file, block })
+    }
+}

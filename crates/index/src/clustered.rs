@@ -1,6 +1,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use sift_core::held::locked;
 use sift_core::num::wide;
 use sift_store::failure::Failure;
 use sift_store::files::Io;
@@ -31,8 +32,9 @@ pub(crate) fn started(sizes: &[u32]) -> Vec<u8> {
 }
 
 pub(crate) fn centred(io: Io<'_>, vectors: &Vectors) -> Result<Arc<Centred>, Failure> {
-    if let Some(held) = vectors.centred.get() {
-        return Ok(Arc::clone(held));
+    let mut held = locked(&vectors.centred);
+    if let Some(kept) = held.as_ref() {
+        return Ok(Arc::clone(kept));
     }
     let centres = vectors.container.whole(io, "centres")?;
     let listed = vectors.container.whole(io, "starts")?;
@@ -40,18 +42,20 @@ pub(crate) fn centred(io: Io<'_>, vectors: &Vectors) -> Result<Arc<Centred>, Fai
     if starts.first() != Some(&0) || starts.last() != Some(&vectors.rows()) || !starts.is_sorted() {
         return Err(vectors.container.damaged());
     }
-    Ok(Arc::clone(vectors.centred.get_or_init(|| Arc::new(Centred { centres, starts }))))
+    let read = Arc::new(Centred { centres, starts });
+    *held = Some(Arc::clone(&read));
+    Ok(read)
 }
 
-fn stretch(span: &Range<u32>, each: usize) -> Range<u64> {
-    let each = wide(each);
-    u64::from(span.start).saturating_mul(each)..u64::from(span.end).saturating_mul(each)
+fn stretches(spans: &[Range<u32>], each: usize) -> Vec<Range<u64>> {
+    let place = |row: u32| u64::from(row).saturating_mul(wide(each));
+    spans.iter().map(|span| place(span.start)..place(span.end)).collect()
 }
 
-pub(crate) fn members(io: Io<'_>, vectors: &Vectors, span: &Range<u32>) -> Result<Vec<u8>, Failure> {
-    vectors.container.read(io, "members", stretch(span, MEMBER_BYTES))
+pub(crate) fn members(io: Io<'_>, vectors: &Vectors, spans: &[Range<u32>]) -> Result<Vec<u8>, Failure> {
+    vectors.container.gathered(io, "members", &stretches(spans, MEMBER_BYTES))
 }
 
-pub(crate) fn signs(io: Io<'_>, vectors: &Vectors, span: &Range<u32>) -> Result<Vec<u8>, Failure> {
-    vectors.container.read(io, "signs", stretch(span, stride(vectors.clustering().short)))
+pub(crate) fn signs(io: Io<'_>, vectors: &Vectors, spans: &[Range<u32>]) -> Result<Vec<u8>, Failure> {
+    vectors.container.gathered(io, "signs", &stretches(spans, stride(vectors.clustering().short)))
 }

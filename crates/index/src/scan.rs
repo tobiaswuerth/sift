@@ -1,6 +1,6 @@
 use std::collections::BinaryHeap;
 
-use sift_core::num::thin;
+use sift_core::num::{at, thin};
 use sift_core::rows::{RowSet, absent};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
@@ -69,11 +69,13 @@ pub fn scanned(
 pub fn rescored(io: Io<'_>, vectors: &Vectors, query: &[f32], locals: &[u32]) -> Result<Vec<Near>, Failure> {
     let mut order = locals.to_vec();
     order.sort_unstable();
-    let mut found = Vec::with_capacity(order.len());
-    for local in order {
-        let score = alike(query, &vectors.code(io, local)?);
-        found.push(Near { row: vectors.first().saturating_add(local), score });
-    }
+    let codes = vectors.codes_of(io, &order)?;
+    let scored = order.iter().zip(codes.chunks_exact(at(vectors.width()).max(1)));
+    let near = scored.map(|(local, code)| {
+        let code: Vec<i8> = code.iter().copied().map(u8::cast_signed).collect();
+        Near { row: vectors.first().saturating_add(*local), score: alike(query, &code) }
+    });
+    let mut found: Vec<Near> = near.collect();
     found.sort_by(|one, other| other.score.total_cmp(&one.score).then(one.row.cmp(&other.row)));
     Ok(found)
 }

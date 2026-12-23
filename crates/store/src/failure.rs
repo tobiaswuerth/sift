@@ -9,6 +9,7 @@ pub enum Failure {
     Late(PathBuf),
     Damaged(PathBuf),
     Denied(PathBuf),
+    Barred { path: PathBuf, tries: u32 },
     Refused { path: PathBuf, reason: String },
 }
 
@@ -29,6 +30,14 @@ impl fmt::Display for Failure {
                 write!(
                     formatter,
                     "{} cannot be written: make its folder writable or give permission, then try again",
+                    path.display()
+                )
+            }
+            Self::Barred { path, tries } => {
+                write!(
+                    formatter,
+                    "{} cannot be moved or removed: {tries} tries were denied, as while another program holds it open; \
+                     close that program or give permission, then try again",
                     path.display()
                 )
             }

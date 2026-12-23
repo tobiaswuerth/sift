@@ -4,11 +4,15 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use sift_core::num::wide;
+use sift_core::num::{far, wide};
 use sift_core::time::{Clock, Deadline, Moment};
 
 use crate::failure::Failure;
 use crate::files::{Draft, Files, Space};
+use crate::handles::{Handles, MOST_IDLE};
+use crate::patience::{held_elsewhere, insisted};
+
+const READ_STEP: usize = 8 << 20;
 
 pub struct SystemClock {
     origin: Instant,
@@ -32,18 +36,19 @@ impl Clock for SystemClock {
 
 pub struct Disk {
     clock: Arc<dyn Clock>,
+    handles: Handles<File>,
 }
 
 impl From<Arc<dyn Clock>> for Disk {
     fn from(clock: Arc<dyn Clock>) -> Self {
-        Self { clock }
+        Self { clock, handles: Handles::new(MOST_IDLE) }
     }
 }
 
 impl<T: Clock + 'static> From<Arc<T>> for Disk {
     fn from(clock: Arc<T>) -> Self {
         let clock: Arc<dyn Clock> = clock;
-        Self { clock }
+        Self::from(clock)
     }
 }
 
@@ -51,6 +56,15 @@ impl Space for Disk {
     fn free(&self, folder: &Path) -> Result<u64, Failure> {
         checked_read(fs4::available_space(folder), folder)
     }
+
+    fn read_kept(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Option<Result<Vec<u8>, Failure>> {
+        let read = || self.handles.lent(path, || File::open(path), |file| stretch(file, from, length));
+        Some(in_time(self.clock.as_ref(), path, deadline).and_then(|()| whole(read(), path)))
+    }
+}
+
+fn in_time(clock: &dyn Clock, path: &Path, deadline: Deadline) -> Result<(), Failure> {
+    if deadline.passed(clock) { Err(Failure::Late(path.to_owned())) } else { Ok(()) }
 }
 
 impl Files for Disk {
@@ -59,14 +73,8 @@ impl Files for Disk {
     }
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
-        if deadline.passed(self.clock.as_ref()) {
-            return Err(Failure::Late(path.to_owned()));
-        }
-        let mut file = checked_read(File::open(path), path)?;
-        checked_read(file.seek(SeekFrom::Start(from)), path)?;
-        let mut bytes = Vec::new();
-        checked_read(file.take(length).read_to_end(&mut bytes), path)?;
-        if wide(bytes.len()) == length { Ok(bytes) } else { Err(Failure::Damaged(path.to_owned())) }
+        in_time(self.clock.as_ref(), path, deadline)?;
+        whole(File::open(path).and_then(|mut file| stretch(&mut file, from, length)), path)
     }
 
     fn create(&self, path: &Path) -> Result<Box<dyn Draft>, Failure> {
@@ -76,7 +84,8 @@ impl Files for Disk {
 
     fn rename(&self, from: &Path, to: &Path) -> Result<(), Failure> {
         with_parent(to)?;
-        checked(fs::rename(from, to), from)
+        let rename = || self.handles.closed(&[from, to], || fs::rename(from, to));
+        checked(insisted(self.clock.as_ref(), from, held_elsewhere, rename)?, from)
     }
 
     fn link(&self, from: &Path, to: &Path) -> Result<(), Failure> {
@@ -85,8 +94,8 @@ impl Files for Disk {
     }
 
     fn remove(&self, path: &Path) -> Result<(), Failure> {
-        let removed = if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
-        checked(removed, path)
+        let remove = || if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
+        checked(insisted(self.clock.as_ref(), path, held_elsewhere, || self.handles.closed(&[path], remove))?, path)
     }
 
     fn list(&self, folder: &Path) -> Result<Vec<String>, Failure> {
@@ -103,12 +112,24 @@ impl Files for Disk {
     fn settle(&self, folder: &Path) -> Result<(), Failure> {
         checked(settle(folder), folder)
     }
+}
 
-    fn erase(&self, folder: &Path) -> Result<(), Failure> {
-        match fs::remove_dir_all(folder) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            erased => checked(erased, folder),
-        }
+fn stretch(file: &mut File, from: u64, length: u64) -> io::Result<Vec<u8>> {
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = Vec::new();
+    while wide(bytes.len()) < length {
+        let held = bytes.len();
+        let step = far(length.saturating_sub(wide(held))).min(READ_STEP);
+        bytes.resize(held.saturating_add(step), 0);
+        file.read_exact(bytes.get_mut(held..).unwrap_or_default())?;
+    }
+    Ok(bytes)
+}
+
+fn whole(read: io::Result<Vec<u8>>, path: &Path) -> Result<Vec<u8>, Failure> {
+    match read {
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Err(Failure::Damaged(path.to_owned())),
+        read => checked_read(read, path),
     }
 }
 

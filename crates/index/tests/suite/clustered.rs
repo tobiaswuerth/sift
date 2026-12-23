@@ -225,8 +225,8 @@ fn assert_stored(width: usize) -> Tested {
         opened.codes(rig.io(), 3..7)?,
         codes.get(width.saturating_mul(3)..width.saturating_mul(7)).ok_or("codes")?
     );
-    for (row, vector) in (0..).zip(&all) {
-        assert_eq!(opened.code(rig.io(), row)?, code(vector), "row {row}");
+    for (row, own) in (0..).zip(codes.chunks(width)) {
+        assert_eq!(opened.codes_of(rig.io(), &[row])?, own, "row {row}");
     }
     let signs: Vec<u8> = codes.chunks(width).flat_map(positive).collect();
     assert_eq!(opened.bits(rig.io(), 0..100)?, signs);
