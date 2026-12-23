@@ -7,7 +7,7 @@ use sift_core::front_matter;
 use sift_core::hash::ContentHash;
 use sift_core::text::{Converted, decoded};
 use sift_core::wire::Writer;
-use sift_proto::readout::{Body, Readout, write_readouts};
+use sift_proto::readout::{Body, Readout, write_content};
 use sift_sched::chain::Emit;
 use sift_store::catalog::{Entry, Stamp, State};
 use sift_store::manifest::Conversion;
@@ -141,14 +141,14 @@ fn unfold(
     gather(run, ready, emit);
 }
 
-fn inside(run: &Run, fetch: &Fetch, mut readout: Readout) -> Option<Ready> {
+fn inside(run: &Run, fetch: &Fetch, readout: Readout) -> Option<Ready> {
     let address = format!("{}#{}", fetch.path, escaped(&readout.name));
     let known = match lodging(run, owner(run, &fetch.path), &address) {
         Lodging::Free(known) => known,
         Lodging::Twice => return refuse_inside(run, address, INSIDE_TWICE),
         Lodging::Taken => return refuse_inside(run, address, TAKEN),
     };
-    let content = summed(&mut readout);
+    let content = summed(&readout);
     if !run.rederiving && known.is_some_and(|known| known.state.content() == Some(&content)) {
         run.counts.unchanged.fetch_add(1, Ordering::Relaxed);
         return None;
@@ -169,11 +169,11 @@ fn refuse_inside(run: &Run, address: String, reason: &str) -> Option<Ready> {
     None
 }
 
-fn summed(readout: &mut Readout) -> ContentHash {
-    let name = std::mem::take(&mut readout.name);
+fn summed(readout: &Readout) -> ContentHash {
     let mut writer = Writer::default();
-    write_readouts(&mut writer, std::slice::from_ref(readout));
-    readout.name = name;
+    writer.number(1);
+    writer.text("");
+    write_content(&mut writer, readout);
     ContentHash::of(&writer.finish())
 }
 

@@ -62,26 +62,30 @@ pub fn write_readouts(writer: &mut Writer, readouts: &[Readout]) {
     writer.number(wide(readouts.len()));
     for readout in readouts {
         writer.text(&readout.name);
-        writer.number(wide(readout.fields.len()));
-        for field in &readout.fields {
-            writer.text(&field.name);
-            writer.text(&field.value);
-        }
-        match &readout.body {
-            Body::Blocks(blocks) => {
-                writer.byte(BODY_BLOCKS);
-                write_blocks(writer, blocks);
-            }
-            Body::Raw(bytes) => {
-                writer.byte(BODY_RAW);
-                writer.bytes(bytes);
-            }
-            Body::Refused(reason) => {
-                writer.byte(BODY_REFUSED);
-                writer.text(reason);
-            }
-        }
+        write_content(writer, readout);
         write_to_read(writer, &readout.to_read);
+    }
+}
+
+pub fn write_content(writer: &mut Writer, readout: &Readout) {
+    writer.number(wide(readout.fields.len()));
+    for field in &readout.fields {
+        writer.text(&field.name);
+        writer.text(&field.value);
+    }
+    match &readout.body {
+        Body::Blocks(blocks) => {
+            writer.byte(BODY_BLOCKS);
+            write_blocks(writer, blocks);
+        }
+        Body::Raw(bytes) => {
+            writer.byte(BODY_RAW);
+            writer.bytes(bytes);
+        }
+        Body::Refused(reason) => {
+            writer.byte(BODY_REFUSED);
+            writer.text(reason);
+        }
     }
 }
 

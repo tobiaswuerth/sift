@@ -26,6 +26,7 @@ mod outline;
 mod paragraphs;
 mod legibility;
 mod drawing;
+mod painting;
 mod pdf;
 mod kind;
 mod nested;

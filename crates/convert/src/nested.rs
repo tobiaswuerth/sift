@@ -2,14 +2,14 @@ use std::borrow::Cow;
 use std::io::Read;
 
 use sift_core::formats::{Format, format};
-use sift_core::num::{far, wide};
+use sift_core::num::wide;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
 use sift_proto::readout::{Body, MOST_READ_NAME, MOST_READOUTS, Readout};
 
 use crate::archive::{Archive, ListedEntry};
 use crate::blocks::Blocks;
-use crate::fault::ConvertFault;
+use crate::fault::{ConvertFault, brief};
 use crate::gzip;
 use crate::input::Input;
 use crate::kind::{Holder, ReaderKind, Sole, single, spec};
@@ -22,7 +22,6 @@ const MOST_ENCLOSING: usize = 3;
 const MOST_INSIDE: u64 = 64 << 20;
 const MOST_UNFOLDED: u64 = 128 << 20;
 const TOO_LARGE_INSIDE: &str = "is larger than 64 MiB: unpack it";
-const CUT_REASON: &str = "…";
 const TOO_DEEP: &str = "lies inside more than three archives: unpack it";
 const TOO_MANY: &str = "holds more files than are read at once: unpack it";
 const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
@@ -77,12 +76,20 @@ pub(crate) fn paged<'a>(
     if within.is_empty() {
         return input.whole();
     }
-    let not_held = || ConvertFault::Refused(NOT_HELD.to_owned());
-    let Some(ReaderKind::Holder(holder)) = reader(name) else { return Err(not_held()) };
+    let Some(ReaderKind::Holder(holder)) = reader(name) else {
+        return Err(ConvertFault::Refused(NOT_HELD.to_owned()));
+    };
     let sought = Some(SoughtFile { path: within, bytes: None });
     let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf, sought };
     nest.begin(holder, name, input)?;
-    nest.sought.and_then(|found| found.bytes).map(Cow::Owned).ok_or_else(not_held)
+    let refused = nest.readouts.iter().find_map(|readout| refusal(readout, within)).unwrap_or(NOT_HELD).to_owned();
+    nest.sought.and_then(|found| found.bytes).map(Cow::Owned).ok_or(ConvertFault::Refused(refused))
+}
+
+fn refusal<'a>(readout: &'a Readout, within: &str) -> Option<&'a str> {
+    let Body::Refused(reason) = &readout.body else { return None };
+    let holds = within.strip_prefix(&readout.name).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    holds.then_some(reason.as_str())
 }
 
 impl Nest<'_> {
@@ -236,7 +243,7 @@ impl Nest<'_> {
     }
 
     fn refuse(&mut self, path: &str, reason: &dyn std::fmt::Display) -> Result<(), ConvertFault> {
-        self.hold(bare(path, Body::Refused(begun_with(&reason.to_string()))))
+        self.hold(bare(path, Body::Refused(brief(&reason.to_string()))))
     }
 
     fn hold(&mut self, readout: Readout) -> Result<(), ConvertFault> {
@@ -277,15 +284,6 @@ fn list(nest: &mut Nest<'_>, begun: &Begun, names: &[String]) -> Result<(), Conv
     let Some(own) = nest.readouts.get_mut(begun.readouts) else { return Ok(()) };
     own.body = Body::Blocks(listing);
     Ok(())
-}
-
-fn begun_with(reason: &str) -> String {
-    let most = far(MOST_READ_NAME);
-    if reason.len() <= most {
-        return reason.to_owned();
-    }
-    let kept = reason.get(..reason.floor_char_boundary(most.saturating_sub(CUT_REASON.len()))).unwrap_or_default();
-    format!("{kept}{CUT_REASON}")
 }
 
 fn below(under: &str, name: &str) -> String {

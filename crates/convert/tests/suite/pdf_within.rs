@@ -1,11 +1,12 @@
 use std::fs;
 
 use sift_proto::message::{Message, Sent};
+use sift_proto::readout::{Body, Readout};
 
 use crate::mail_build::{attached, headed, mixed};
 use crate::msg_build::{TOP_HEADER, standard_msg, texts};
 use crate::office::Tested;
-use crate::pdf_kit::{Pdf, Sheet, drawn_of, unanswered, wanted};
+use crate::pdf_kit::{Pdf, Sheet, drawn_of, read_pdf, unanswered, wanted};
 use crate::tarred_kit::{BLOCK, gzip, plain};
 use crate::zipped::archive;
 
@@ -30,6 +31,10 @@ fn assert_unanswered(name: &str, bytes: Vec<u8>, within: &str, reason: &str) -> 
     Ok(())
 }
 
+const fn reason(readout: &Readout) -> Option<&str> {
+    if let Body::Refused(reason) = &readout.body { Some(reason.as_str()) } else { None }
+}
+
 #[test]
 fn a_page_of_a_file_inside_another_is_drawn_from_every_kind_of_holder() -> Tested<()> {
     let entries: &[(&str, &[u8])] = &[("other.pdf", &sized(20)), ("scans/quay.pdf", &sized(50))];
@@ -45,7 +50,7 @@ fn a_page_of_a_file_inside_another_is_drawn_from_every_kind_of_holder() -> Teste
 }
 
 #[test]
-fn a_file_three_holders_deep_is_drawn_and_one_four_deep_is_not_held() -> Tested<()> {
+fn a_file_three_holders_deep_is_drawn_and_one_four_deep_is_refused() -> Tested<()> {
     let one = archive(&[("quay.pdf", &sized(50))])?;
     let two = plain(&[("quay.pdf", &sized(20)), ("one.zip", &one)]);
     let three = archive(&[("quay.pdf", &sized(30)), ("two.tar", &two)])?;
@@ -53,7 +58,8 @@ fn a_file_three_holders_deep_is_drawn_and_one_four_deep_is_not_held() -> Tested<
     assert_eq!(width_drawn("three.zip", three.clone(), "two.tar/quay.pdf")?, 20);
     assert_eq!(width_drawn("three.zip", three.clone(), "quay.pdf")?, 30);
     let four = archive(&[("three.zip", &three)])?;
-    assert_unanswered("four.zip", four, "three.zip/two.tar/one.zip/quay.pdf", NOT_HELD)
+    let too_deep = "lies inside more than three archives: unpack it";
+    assert_unanswered("four.zip", four, "three.zip/two.tar/one.zip/quay.pdf", too_deep)
 }
 
 #[test]
@@ -81,6 +87,25 @@ fn a_file_that_only_begins_with_the_name_asked_for_is_passed_over() -> Tested<()
     assert_eq!(width_drawn("pack.zip", archive(entries)?, "scan.log/quay.pdf")?, 50);
     assert_unanswered("pack.zip", archive(entries)?, "can.log/quay.pdf", NOT_HELD)?;
     assert_unanswered("pack.zip", archive(entries)?, "scan.log/quay.pd.pdf", NOT_HELD)
+}
+
+#[test]
+fn a_file_that_cannot_be_taken_out_is_refused_as_it_is_when_the_holder_is_read() -> Tested<()> {
+    let mut sealed = archive(&[("quay.pdf", &sized(50))])?;
+    for (mark, flags) in [(b"PK\x03\x04", 6), (b"PK\x01\x02", 8)] {
+        let place = sealed.windows(4).position(|bytes| bytes == mark).ok_or("a header")?.saturating_add(flags);
+        *sealed.get_mut(place).ok_or("the flags")? |= 1;
+    }
+    let pack = archive(&[("sealed.zip", &sealed), ("broken.zip", b"no archive"), ("quay.pdf", &sized(20))])?;
+    let read = read_pdf("pack.zip", Sent::Bytes(pack.clone()))?;
+    for (refused, within) in
+        [("sealed.zip/quay.pdf", "sealed.zip/quay.pdf"), ("broken.zip", "broken.zip/scans/quay.pdf")]
+    {
+        let reasons: Vec<&str> = read.iter().filter(|one| one.name == refused).filter_map(reason).collect();
+        let [told] = reasons.as_slice() else { return Err(format!("one refusal of {refused}: {reasons:?}").into()) };
+        assert_unanswered("pack.zip", pack.clone(), within, told)?;
+    }
+    Ok(())
 }
 
 #[test]

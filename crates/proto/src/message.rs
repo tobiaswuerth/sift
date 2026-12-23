@@ -7,7 +7,7 @@ use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::floats::{read_floats, write_floats};
 use crate::page::{DrawnPage, PagesWanted, read_page, read_request, write_page, write_request};
-use crate::readout::{Readout, read_readouts, write_readouts};
+use crate::readout::{MOST_READ_NAME, Readout, read_readouts, write_readouts};
 
 pub const VERSION: u32 = 3;
 
@@ -303,8 +303,13 @@ fn read_drawing(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
             wanted: read_request(reader)?,
         }),
         KIND_DRAWN => Ok(Message::Drawn { id: reader.number()?, page: read_page(reader)? }),
-        _ => Ok(Message::Undrawn { id: reader.number()?, number: reader.small()?, reason: reader.text()?.to_owned() }),
+        _ => Ok(Message::Undrawn { id: reader.number()?, number: reader.small()?, reason: read_reason(reader)? }),
     }
+}
+
+fn read_reason(reader: &mut Reader<'_>) -> Result<String, Damaged> {
+    let reason = reader.text()?;
+    if wide(reason.len()) > MOST_READ_NAME { Err(Damaged) } else { Ok(reason.to_owned()) }
 }
 
 fn read_ready(reader: &mut Reader<'_>) -> Result<Message, Damaged> {

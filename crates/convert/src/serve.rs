@@ -11,7 +11,7 @@ use sift_sched::pool::broke;
 
 use crate::blocks::OVERSIZE;
 use crate::drawing::GivePage;
-use crate::fault::ConvertFault;
+use crate::fault::{ConvertFault, brief};
 use crate::input::Input;
 use crate::nested;
 use crate::pdf::PdfLibrary;
@@ -115,7 +115,7 @@ fn draw(to: &mut dyn Write, readers: &mut dyn Readers, asked: &DrawCall) -> io::
     let mut give = |number: u32, page: Result<DrawnPage, ConvertFault>| {
         let answer = match page {
             Ok(page) => Message::Drawn { id: *id, page },
-            Err(fault) => Message::Undrawn { id: *id, number, reason: fault.to_string() },
+            Err(fault) => Message::Undrawn { id: *id, number, reason: brief(&fault.to_string()) },
         };
         told = send(to, &answer);
         if told.is_ok() { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }

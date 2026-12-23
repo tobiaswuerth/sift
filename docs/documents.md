@@ -93,9 +93,13 @@ ends in a hyphen. Three or more single lines in a row that are all set equally f
 words and their order stay as the file has them. A page of more than 64 KiB of text is kept in one piece.
 
 A readout names the pages of its PDF that a model should read, each with its cause; the text the file holds is kept
-beside it. A page is *wordless* when it draws something and holds no letter, *unseen* when more than half of its
-letters are invisible (the text a scanner's program laid under its picture), and *garbled* when at least a fifth of its
-letters are no writing: without a letter in the font's table, private characters, replacement characters or controls.
+beside it. A page is *wordless* when it draws something, be it in an annotation, and holds no letter, *unseen* when more
+than half of its letters are invisible (the text a scanner's program laid under its picture), and *garbled* when at
+least a fifth of its letters are no writing: without a letter in the font's table, private characters, replacement
+characters or controls. Only letters inside the visible part of the page count. A page is first judged by a sample, 16
+runs of eight letters spread evenly over it, and every letter is asked only where one of the sample is in doubt or more
+than half of the letters lie outside the visible part: asked of every letter, the same questions made reading a plain
+page about a fifth slower, and the sample judged all 393 pages below alike.
 How much of a page its pictures cover says nothing: of 393 pages of eight public files, pictures lay over at least 80%
 of all 70 scanned pages and of 8 slides with ordinary text, while invisible letters named the 70 alone. Not found so
 far: a scan that carries a little visible text, a stamp or a page number, and nothing beneath.
@@ -115,8 +119,14 @@ less than one pixel is refused before anything is drawn. What a hostile page may
 | 2,000 different pictures, each over the whole page | 5,764 MB; 126 MB with the library's small picture cache | 10 s | The small cache, and the area painted |
 | 100,000 lines across the whole page | 36 MB | 13 s | The area painted |
 
-The area painted is the sum of what every shape, picture and text on the page covers, each counted as at most the whole
-page; a page that paints more than 1,024 times its own area is refused. What passes that ends at the deadline and the
+The area painted is the sum of what every shape, picture and text on the page covers inside its clip, each counted as at
+most the whole page; a page that paints more than 1,024 times its own area is refused, which is about a second of
+drawing. A line counts by its length and its width, and as at least an eleventh of the page's longer side wide, since
+a hairline costs that much: a line from corner to corner takes 0.13 ms and a fill of the whole page 0.89 ms. A filled
+shape counts by its edges, each a forty-eighth of that side wide, where they come to more than its area. What an
+annotation shows counts at the size of its place on the page. The library does not tell how often a pattern is
+repeated, what a soft mask or a font made of drawings paints, nor the frame of an annotation whose drawing reaches
+beyond it, and a page may name thousands of large pictures at one point: such a page ends at the deadline and the
 memory cap of the worker.
 
 A text of OpenDocument gives the headers of its pages first and their footers last, each wording once, without the
