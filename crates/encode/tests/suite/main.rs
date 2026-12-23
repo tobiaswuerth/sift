@@ -9,6 +9,7 @@ mod scripted;
 mod written;
 mod closed;
 mod silent;
+mod stubborn;
 
 use std::io;
 use std::net::{TcpListener, TcpStream};
@@ -19,7 +20,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
-use sift_encode::worker::{Program, Worker, WorkerDevice};
+use sift_encode::worker::{Program, RemoteWorker, Worker, WorkerDevice};
 use sift_encode::{Encoder, Running, Urgency, WorkerFault, WorkerPatience};
 use sift_model::package::{Package, Trust};
 use sift_proto::message::{Message, Model, Timing, VERSION};
@@ -151,7 +152,7 @@ pub(crate) fn finished(server: Remote) -> Result<Vec<Message>, Box<dyn std::erro
 }
 
 pub(crate) fn joined(address: &str, package: &Package) -> Result<Worker, String> {
-    Worker::joined(address, TOKEN, package, &patient()).map_err(|fault| fault.to_string())
+    RemoteWorker::new(address, TOKEN).joined(package, &patient()).map_err(|fault| fault.to_string())
 }
 
 pub(crate) fn refusal(address: &str, package: &Package) -> Result<String, Box<dyn std::error::Error>> {

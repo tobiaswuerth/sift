@@ -11,7 +11,9 @@ const LOOK: Duration = Duration::from_millis(50);
 pub const LOADING: Duration = Duration::from_mins(10);
 pub const PARTING: Duration = Duration::from_secs(3);
 pub const RUNNING: Duration = Duration::from_mins(10);
+const MOST_A_LOOK: Duration = Duration::from_mins(1);
 pub const STUCK_EXIT: u8 = 70;
+const UNLOADED: &str = "the model was not loaded";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Attendance {
@@ -36,7 +38,23 @@ impl Attendance {
 #[derive(Clone, Copy)]
 struct Attending {
     attendance: Attendance,
-    since: Moment,
+    seen: Moment,
+    spent: Duration,
+}
+
+impl Attending {
+    const fn begin(attendance: Attendance, now: Moment) -> Self {
+        Self { attendance, seen: now, spent: Duration::ZERO }
+    }
+
+    fn look(&mut self, now: Moment) {
+        self.spent = self.spent.saturating_add(now.since(self.seen).min(MOST_A_LOOK));
+        self.seen = now;
+    }
+
+    fn over(&self) -> bool {
+        self.attendance == Attendance::Finished || self.attendance.most().is_some_and(|most| self.spent >= most)
+    }
 }
 
 struct Tether {
@@ -47,22 +65,21 @@ struct Tether {
 
 impl Tether {
     fn begin(clock: &Arc<dyn Clock>, attendance: Attendance) -> Arc<Self> {
-        let reached = Mutex::new(Attending { attendance, since: clock.now() });
+        let reached = Mutex::new(Attending::begin(attendance, clock.now()));
         Arc::new(Self { reached, changed: Condvar::new(), clock: Arc::clone(clock) })
     }
 
     fn reach(&self, attendance: Attendance) {
-        *locked(&self.reached) = Attending { attendance, since: self.clock.now() };
+        *locked(&self.reached) = Attending::begin(attendance, self.clock.now());
         self.changed.notify_all();
     }
 
     fn end(&self) -> Attendance {
         let mut reached = locked(&self.reached);
         loop {
-            let Attending { attendance, since } = *reached;
-            let spent = self.clock.now().since(since);
-            let overdue = attendance.most().is_some_and(|most| spent >= most);
-            if overdue || attendance == Attendance::Finished {
+            reached.look(self.clock.now());
+            let attendance = reached.attendance;
+            if reached.over() {
                 return attendance;
             }
             reached = awaited(&self.changed, reached, LOOK, |now| now.attendance == attendance);
@@ -128,8 +145,12 @@ pub struct Vigil {
 impl Vigil {
     #[must_use]
     pub fn begin(clock: &Arc<dyn Clock>) -> Self {
-        let tether = Tether::begin(clock, Attendance::Attended);
+        let tether = Tether::begin(clock, Attendance::Loading);
         Self { finishing: Passing { tether, next: Attendance::Finished } }
+    }
+
+    pub(crate) fn attend(&self) {
+        self.finishing.tether.reach(Attendance::Attended);
     }
 
     #[must_use]
@@ -150,8 +171,10 @@ pub struct Watch {
 
 impl Watch {
     pub fn keep(self, cutting: CutOff<'_>) {
-        if self.tether.end() == Attendance::Running {
-            cutting.cut("a run of the model did not come to an end", RUNNING);
+        match self.tether.end() {
+            Attendance::Loading => cutting.cut(UNLOADED, LOADING),
+            Attendance::Running => cutting.cut("a run of the model did not come to an end", RUNNING),
+            Attendance::Attended | Attendance::Parted | Attendance::Finished => {}
         }
     }
 }
@@ -177,7 +200,7 @@ where
     })?;
     drop(running);
     match tether.end() {
-        Attendance::Loading => cutting.cut("the model was not loaded", LOADING),
+        Attendance::Loading => cutting.cut(UNLOADED, LOADING),
         Attendance::Parted => cutting.cut("the caller is gone and the model did not come to an end", PARTING),
         Attendance::Attended | Attendance::Running | Attendance::Finished => {
             told.try_recv().map_err(|error| io::Error::other(format!("the model's thread broke off: {error}")))

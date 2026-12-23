@@ -214,9 +214,7 @@ impl Link {
     pub(crate) fn close(&self) {
         let mut waiting = locked(&self.held);
         waiting.leaving = true;
-        if waiting.broken.is_none() {
-            waiting.enqueue(Message::Bye, None);
-        }
+        waiting.enqueue(Message::Bye, None);
         drop(waiting);
         self.changed.notify_all();
     }

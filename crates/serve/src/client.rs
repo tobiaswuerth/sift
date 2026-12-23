@@ -77,14 +77,19 @@ impl Caller {
                 return Ok(reply);
             }
             if self.home.clock.now().since(begun) >= DOOR_REACH {
-                return Err(self.unknown());
+                return Err(self.withholding());
             }
             self.home.clock.rest(DOOR_POLL);
         }
     }
 
-    fn unknown(&self) -> Fault {
+    fn withholding(&self) -> Fault {
         let folder = self.home.folder.display();
+        if door::found(&self.home).is_none() {
+            return Fault::Unreachable(format!(
+                "the engine of {folder} is ending and still holds it: try again in a moment"
+            ));
+        }
         Fault::Refused(format!(
             "an engine holds {folder}, but its door does not answer as this sift's does: it may be an older sift that \
              still runs: end its process"

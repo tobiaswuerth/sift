@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use sift_core::hash::ContentHash;
-use sift_encode::worker::Worker;
+use sift_encode::worker::RemoteWorker;
 use sift_encode::{Encoder, Ranker, Running, Submitted, Urgency, WorkerFault, scores, vectors};
 use sift_proto::message::{Message, Model, Timing};
 use sift_testkit::encoder::Fake;
@@ -198,7 +198,7 @@ fn a_rank_call_over_the_stated_limit_reaches_the_worker_in_parts_and_comes_back_
         }
         Ok(talk.seen)
     })?;
-    let worker = Worker::joined(&address, TOKEN, &package, &patient())?;
+    let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &patient())?;
     for count in [250, 100] {
         let asked: Vec<Vec<u32>> = (0..count).map(|number| vec![number]).collect();
         let expected: Vec<f32> = (0..u16::try_from(count)?).map(f32::from).collect();
@@ -227,7 +227,7 @@ fn an_urgent_rank_call_over_the_limit_shares_its_time_among_its_parts() -> Teste
         }
         Ok(talk.seen)
     })?;
-    let worker = Worker::joined(&address, TOKEN, &package, &patient())?;
+    let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &patient())?;
     let within = Urgency::Within(Duration::from_mins(1));
     assert_eq!(scores(&worker, vec![vec![1]; 250], within)?.len(), 250);
     assert_eq!(scores(&worker, vec![vec![1]; 100], within)?.len(), 100);
@@ -267,7 +267,7 @@ fn a_model_that_takes_no_rows_in_a_call_is_refused_before_any_call() {
 fn a_worker_pairs_and_ranks_through_a_ranking_worker() -> Tested {
     let (_folder, package) = opened(None)?;
     let served = Serving::ranking(package.name(), TOKEN, "r")?;
-    let worker = Worker::joined(&served.address, TOKEN, &package, &patient())?;
+    let worker = RemoteWorker::new(&served.address, TOKEN).joined(&package, &patient())?;
     let pair = worker.pair("amber", "cedar")?;
     let (amber, cedar) = (id("amber").ok_or("a word")?, id("cedar").ok_or("a word")?);
     assert_eq!(pair, [1, amber, 2, cedar, 2]);
@@ -290,7 +290,7 @@ fn a_rank_answered_with_another_kind_or_a_wrong_count_is_an_error() -> Tested {
         }
         talk.drain()
     })?;
-    let worker = Worker::joined(&address, TOKEN, &package, &patient())?;
+    let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &patient())?;
     for _ in 0..2 {
         assert_eq!(
             said(worker.rank(vec![vec![1], vec![2]], Urgency::Bulk)).as_deref(),
@@ -329,7 +329,7 @@ fn a_rank_answered_with_a_failure_ends_that_worker_with_the_failures_reason() ->
         talk.say(&Message::Failed { id: call.id, reason: "out of memory".to_owned() })?;
         talk.drain()
     })?;
-    let worker = Worker::joined(&address, TOKEN, &package, &patient())?;
+    let worker = RemoteWorker::new(&address, TOKEN).joined(&package, &patient())?;
     let pairs = vec![vec![1], vec![2]];
     assert_eq!(worker.rank(pairs.clone(), Urgency::Bulk), Err(WorkerFault::Refused("out of memory".to_owned())));
     assert_eq!(worker.broken(), Some(WorkerFault::Ended("out of memory".to_owned())));
