@@ -2,6 +2,7 @@ mod addresses;
 mod attacks;
 mod breaking;
 mod budget;
+mod building;
 mod claims;
 mod clustering;
 mod converting;

@@ -9,14 +9,15 @@ use sift_core::time::{Clock, Moment};
 
 use crate::lanes::Lanes;
 use crate::signal::{Bulk, Signal, said};
-use crate::stage::Room;
 pub use crate::stage::{Fits, Unit};
+use crate::stage::{Room, Spent, weight};
 pub use crate::tally::Tally;
 
 pub type Step<T> = Box<dyn Fn(T, &mut Emit<T>) + Send + Sync>;
 
 pub enum By<T> {
     Pool(Step<T>),
+    PoolHolding(Step<T>),
     Lease,
 }
 
@@ -56,7 +57,7 @@ pub struct StageReport {
 struct Taken<'a, T> {
     place: usize,
     run: &'a Step<T>,
-    item: T,
+    unit: Unit<T>,
     crowded: bool,
 }
 
@@ -69,7 +70,11 @@ pub struct Chain<T> {
 
 impl<T: Send> Chain<T> {
     pub(crate) fn new(specs: Vec<Spec<T>>, signal: Arc<Signal>, clock: Arc<dyn Clock>) -> Self {
-        let rooms = specs.iter().map(|spec| Room { size: spec.room, leased: matches!(spec.by, By::Lease) });
+        let rooms = specs.iter().map(|spec| Room {
+            size: spec.room,
+            leased: matches!(spec.by, By::Lease),
+            holding: matches!(spec.by, By::PoolHolding(_)),
+        });
         let lanes = Lanes::new(rooms, signal, clock);
         Self { specs, lanes, halted: AtomicBool::new(false), broken: Mutex::new(None) }
     }
@@ -84,8 +89,9 @@ impl<T: Send> Chain<T> {
         let mut stages = self.lanes.stages();
         self.halted.store(true, Ordering::SeqCst);
         for place in 0..self.specs.len() {
-            if !stages.take(place, &|_, _| true).is_empty() {
-                stages.end(place, 0, Duration::ZERO);
+            let dropped = stages.take(place, &|_, _| true);
+            if !dropped.is_empty() {
+                stages.end(place, &Spent { units: 0, weight: weight(&dropped), time: Duration::ZERO });
             }
         }
         self.lanes.notify(stages);
@@ -130,28 +136,28 @@ impl<T: Send> Chain<T> {
     fn taken(&self) -> Option<Taken<'_, T>> {
         let mut stages = self.lanes.stages();
         let runs = self.specs.iter().enumerate().rev().filter_map(|(place, spec)| match &spec.by {
-            By::Pool(run) => Some((place, run)),
+            By::Pool(run) | By::PoolHolding(run) => Some((place, run)),
             By::Lease => None,
         });
         let (place, run) = runs.into_iter().find(|(place, _)| stages.ready(*place))?;
         let crowded = stages.full(place);
-        let item = stages.take(place, &|_, _| false).pop()?.item;
+        let unit = stages.take(place, &|_, _| false).pop()?;
         stages.settle(self.lanes.now());
-        Some(Taken { place, run, item, crowded })
+        Some(Taken { place, run, unit, crowded })
     }
 
-    fn give_back(&self, place: usize, units: u64, emit: Emit<T>, spent: Duration) {
+    fn give_back(&self, place: usize, done: &Spent, emit: Emit<T>) {
         let mut stages = self.lanes.stages();
         stages.queue(place, kept(&self.halted, emit.again));
         stages.queue(place.saturating_add(1), kept(&self.halted, emit.next));
-        stages.end(place, units, spent);
+        stages.end(place, done);
         self.lanes.notify(stages);
     }
 }
 
 impl<T: Send> Bulk for Chain<T> {
     fn step(&self) -> bool {
-        let Some(Taken { place, run, item, crowded }) = self.taken() else {
+        let Some(Taken { place, run, unit: Unit { item, weight }, crowded }) = self.taken() else {
             return false;
         };
         let started = self.lanes.now();
@@ -161,7 +167,7 @@ impl<T: Send> Bulk for Chain<T> {
             emit = Emit { next: Vec::new(), again: Vec::new(), crowded };
             self.halt();
         }
-        self.give_back(place, 1, emit, self.lanes.now().since(started));
+        self.give_back(place, &Spent { units: 1, weight, time: self.lanes.now().since(started) }, emit);
         true
     }
 }
@@ -180,18 +186,20 @@ impl<T: Send> Lease<T> {
     }
 
     pub fn finish(mut self, next: Vec<Unit<T>>) {
-        let units = wide(std::mem::take(&mut self.units).len());
-        let spent = self.chain.lanes.now().since(self.started);
-        self.chain.give_back(self.place, units, Emit { next, again: Vec::new(), crowded: false }, spent);
+        let units = std::mem::take(&mut self.units);
+        let time = self.chain.lanes.now().since(self.started);
+        let done = Spent { units: wide(units.len()), weight: weight(&units), time };
+        self.chain.give_back(self.place, &done, Emit { next, again: Vec::new(), crowded: false });
     }
 }
 
 impl<T: Send> Drop for Lease<T> {
     fn drop(&mut self) {
         if !self.units.is_empty() {
+            let done = Spent { units: 0, weight: weight(&self.units), time: Duration::ZERO };
             let mut stages = self.chain.lanes.stages();
             stages.requeue(self.place, kept(&self.chain.halted, std::mem::take(&mut self.units)));
-            stages.end(self.place, 0, Duration::ZERO);
+            stages.end(self.place, &done);
             self.chain.lanes.notify(stages);
         }
     }

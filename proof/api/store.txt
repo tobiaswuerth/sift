@@ -185,7 +185,6 @@ crate::section::Grain enum {Coarse, Fine}
 crate::section::Grain::block const fn block (self) -> u64
 crate::shards mod
 crate::shards::Shards struct < T >
-crate::shards::Shards::each fn each (& self) -> impl Iterator < Item = MutexGuard < '_ , T > >
 crate::shards::Shards::new fn new (count : usize) -> Self
 crate::shards::Shards::of fn of (& self , key : & (impl Hash + ? Sized)) -> MutexGuard < '_ , T >
 crate::sieve mod

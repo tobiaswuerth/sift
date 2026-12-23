@@ -184,8 +184,8 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/chain.rs Chain",
         kind: "specs",
-        hash: "5ec8130333523d8b3020419e429c0386",
-        reason: "one spec per stage of the plan, fixed when the chain is built, at most plan.rooms.len()",
+        hash: "21279fb08a015d28ffc54ece652de2c9",
+        reason: "one spec per stage of the plan and of the encoding, fixed when the chain is built: at most nine",
     },
     Allowed {
         place: "crates/sched/src/signal.rs PoolState",
@@ -208,14 +208,14 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sched/src/stage.rs Stage",
         kind: "queue",
-        hash: "49f06f16de6fb9d2c352592e2a6478e9",
+        hash: "3b71923747c53911ddb0586f6e80c705",
         reason: "units queued on one stage of a chain, bounded by the work fed from the source or snapshot and drained before the chain ends: call life",
     },
     Allowed {
         place: "crates/sched/src/stage.rs Stages",
         kind: "0",
-        hash: "b0e1bf40f8bddf3142622560499e1bbb",
-        reason: "one stage per room of the plan, fixed when the chain is built, at most plan.rooms.len()",
+        hash: "0ae80518dd9bebe7a54e31ac6f0577ee",
+        reason: "one stage per spec of its chain, fixed when the chain is built: at most nine",
     },
     Allowed {
         place: "crates/store/src/cache.rs Lru",

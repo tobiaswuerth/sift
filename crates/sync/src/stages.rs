@@ -32,19 +32,20 @@ pub(crate) const MERGE: usize = 5;
 pub const WORD_STAGES: [&str; 6] = ["list", "diff", "read", "convert", "index", "merge"];
 
 pub(crate) fn stages(run: &Arc<Run>) -> Vec<Spec<Work>> {
-    let stage = |(name, room): (&'static str, u64)| {
+    let stage = |(place, (name, room)): (usize, (&'static str, u64))| {
         let run = Arc::clone(run);
+        let by = if place == INDEX { By::PoolHolding } else { By::Pool };
         Spec {
             name,
             room,
-            by: By::Pool(Box::new(move |work: Work, emit: &mut Emit<Work>| {
+            by: by(Box::new(move |work: Work, emit: &mut Emit<Work>| {
                 let Work::Word(word) = work else { return };
                 step(&run, word, emit);
                 done_work(&run);
             })),
         }
     };
-    let mut specs: Vec<Spec<Work>> = WORD_STAGES.into_iter().zip(run.plan.rooms).map(stage).collect();
+    let mut specs: Vec<Spec<Work>> = WORD_STAGES.into_iter().zip(run.plan.rooms).enumerate().map(stage).collect();
     if let Some(pass) = &run.encoding {
         specs.extend(encode::specs(pass));
     }
