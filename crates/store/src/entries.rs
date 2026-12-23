@@ -14,8 +14,8 @@ pub(crate) const CONTENT_BLOCKS: &str = "content-blocks";
 pub(crate) const PATHS: &str = "paths";
 const UNTRIED: u8 = 0;
 const TRIED: u8 = 1;
-const OUT_OF_MEMORY: u8 = 2;
-const OUT_OF_PATIENCE: u8 = 3;
+const UNLIMITED: u8 = 0;
+const LIMITED: u8 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stamp {
@@ -23,16 +23,11 @@ pub struct Stamp {
     pub changed: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Exhausted {
-    Memory { bytes: u64 },
-    Patience { millis: u64 },
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trial {
     pub converter: Conversion,
-    pub exhausted: Option<Exhausted>,
+    pub memory: Option<u64>,
+    pub millis: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -134,32 +129,37 @@ fn row(writer: &mut Writer, entry: &Entry) {
 }
 
 fn write_trial(writer: &mut Writer, trial: Option<&Trial>) {
-    let Some(Trial { converter, exhausted }) = trial else { return writer.byte(UNTRIED) };
-    writer.byte(match exhausted {
-        None => TRIED,
-        Some(Exhausted::Memory { .. }) => OUT_OF_MEMORY,
-        Some(Exhausted::Patience { .. }) => OUT_OF_PATIENCE,
-    });
+    let Some(Trial { converter, memory, millis }) = trial else { return writer.byte(UNTRIED) };
+    writer.byte(TRIED);
     writer.text(&converter.name);
     writer.number(converter.version);
-    if let Some(Exhausted::Memory { bytes: limit } | Exhausted::Patience { millis: limit }) = exhausted {
-        writer.number(*limit);
-    }
+    write_limit(writer, *memory);
+    write_limit(writer, *millis);
+}
+
+fn write_limit(writer: &mut Writer, limit: Option<u64>) {
+    let Some(limit) = limit else { return writer.byte(UNLIMITED) };
+    writer.byte(LIMITED);
+    writer.number(limit);
 }
 
 fn read_trial(reader: &mut Reader<'_>) -> Result<Option<Trial>, Damaged> {
-    let ended = reader.byte()?;
-    if ended == UNTRIED {
-        return Ok(None);
+    match reader.byte()? {
+        UNTRIED => Ok(None),
+        TRIED => {
+            let converter = Conversion { name: reader.text()?.to_owned(), version: reader.number()? };
+            Ok(Some(Trial { converter, memory: read_limit(reader)?, millis: read_limit(reader)? }))
+        }
+        _ => Err(Damaged),
     }
-    let converter = Conversion { name: reader.text()?.to_owned(), version: reader.number()? };
-    let exhausted = match ended {
-        TRIED => None,
-        OUT_OF_MEMORY => Some(Exhausted::Memory { bytes: reader.number()? }),
-        OUT_OF_PATIENCE => Some(Exhausted::Patience { millis: reader.number()? }),
-        _ => return Err(Damaged),
-    };
-    Ok(Some(Trial { converter, exhausted }))
+}
+
+fn read_limit(reader: &mut Reader<'_>) -> Result<Option<u64>, Damaged> {
+    match reader.byte()? {
+        UNLIMITED => Ok(None),
+        LIMITED => reader.number().map(Some),
+        _ => Err(Damaged),
+    }
 }
 
 pub(crate) fn state(reader: &mut Reader<'_>) -> Result<State, Damaged> {

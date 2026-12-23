@@ -5,6 +5,7 @@ use sift_core::formats::{Format, format};
 use sift_core::num::wide;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
+use sift_proto::message::SkippedFile;
 use sift_proto::readout::{Body, MOST_READ_NAME, MOST_READOUTS, Readout};
 
 use crate::archive::{Archive, ListedEntry};
@@ -28,6 +29,11 @@ const TOO_MUCH: &str = "holds more text than is read at once: unpack it";
 const NO_PAGES: &str = "has no pages that can be drawn";
 const NOT_HELD: &str = "does not hold the file whose pages were asked for: sync again";
 
+pub struct Tour<'a> {
+    pub skipped: &'a [SkippedFile],
+    pub tell: &'a mut dyn FnMut(&str),
+}
+
 pub(crate) struct Paged<'a> {
     pub(crate) drawable: Drawable,
     pub(crate) bytes: Cow<'a, [u8]>,
@@ -48,20 +54,26 @@ struct SoughtFile<'a> {
     bytes: Option<Vec<u8>>,
 }
 
-struct Nest<'a> {
+struct Nest<'a, 'c> {
     readouts: Vec<Readout>,
     bytes: u64,
     pdf: &'a mut PdfLibrary,
     sought: Option<SoughtFile<'a>>,
+    tour: Tour<'c>,
 }
 
-pub(crate) fn parse(name: &str, input: Input<'_>, pdf: &mut PdfLibrary) -> Result<Vec<Readout>, ConvertFault> {
+pub(crate) fn parse(
+    name: &str,
+    input: Input<'_>,
+    pdf: &mut PdfLibrary,
+    tour: Tour<'_>,
+) -> Result<Vec<Readout>, ConvertFault> {
     let found =
         spec(name).ok_or_else(|| ConvertFault::Refused(format!("`{name}` is not a kind the converter reads")))?;
     match found.reader {
         ReaderKind::Sole(sole) => Ok(vec![single(sole, input, pdf)?]),
         ReaderKind::Holder(holder) => {
-            let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf, sought: None };
+            let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf, sought: None, tour };
             nest.begin(holder, name, input)?;
             Ok(nest.readouts)
         }
@@ -86,7 +98,7 @@ pub(crate) fn paged<'a>(
         return Err(ConvertFault::Refused(NOT_HELD.to_owned()));
     };
     let sought = Some(SoughtFile { path: within, bytes: None });
-    let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf, sought };
+    let mut nest = Nest { readouts: Vec::new(), bytes: 0, pdf, sought, tour: Tour { skipped: &[], tell: &mut |_| {} } };
     nest.begin(holder, name, input)?;
     let refused = nest.readouts.iter().find_map(|readout| refusal(readout, within)).unwrap_or(NOT_HELD).to_owned();
     let bytes = nest.sought.and_then(|found| found.bytes).ok_or(ConvertFault::Refused(refused))?;
@@ -99,9 +111,18 @@ fn refusal<'a>(readout: &'a Readout, within: &str) -> Option<&'a str> {
     holds.then_some(reason.as_str())
 }
 
-impl Nest<'_> {
-    fn opens(&self, path: &str) -> bool {
-        wanted(path) && self.sought.as_ref().is_none_or(|sought| sought.path.starts_with(path))
+impl Nest<'_, '_> {
+    fn enters(&mut self, path: &str) -> Result<bool, ConvertFault> {
+        if !wanted(path) || self.sought.as_ref().is_some_and(|sought| !sought.path.starts_with(path)) {
+            return Ok(false);
+        }
+        let skipped = self.tour.skipped.iter().find(|file| file.path == path);
+        if let Some(file) = skipped {
+            self.refuse(path, &file.reason)?;
+        } else {
+            (self.tour.tell)(path);
+        }
+        Ok(skipped.is_none())
     }
 
     fn begin(&mut self, holder: Holder, name: &str, input: Input<'_>) -> Result<(), ConvertFault> {
@@ -123,13 +144,14 @@ impl Nest<'_> {
         self.hold(bare(under, Body::Blocks(listed(&names)?)))?;
         for entry in entries {
             let path = below(under, &entry.name);
-            if !self.opens(&path) {
+            if !self.enters(&path)? {
                 continue;
             }
             match unpacked(&mut archive, &entry) {
                 Ok(bytes) => self.place(&path, bytes, layer)?,
                 Err(fault) => self.refuse(&path, &fault)?,
             }
+            (self.tour.tell)(under);
         }
         Ok(())
     }
@@ -150,14 +172,15 @@ impl Nest<'_> {
                 Err(fault) => return Ok(Some(undone(self, &begun, fault))),
             };
             let path = below(under, &entry.name);
-            let most = if self.opens(&path) { MOST_INSIDE } else { 0 };
+            let most = if self.enters(&path)? { MOST_INSIDE } else { 0 };
             names.push(entry.name);
             match tar.held(entry.size, most) {
                 Ok(Some(bytes)) if most > 0 => self.place(&path, bytes, layer)?,
                 Ok(None) if most > 0 => self.refuse(&path, &TOO_LARGE_INSIDE)?,
-                Ok(_) => {}
+                Ok(_) => continue,
                 Err(fault) => return Ok(Some(undone(self, &begun, fault))),
             }
+            (self.tour.tell)(under);
         }
         list(self, &begun, &names)?;
         Ok(None)
@@ -177,7 +200,7 @@ impl Nest<'_> {
         let begun = Begun { readouts: self.readouts.len(), bytes: self.bytes };
         let path = below(under.path, &inner);
         self.hold(bare(under.path, Body::Blocks(listed(&[inner])?)))?;
-        if !self.opens(&path) {
+        if !self.enters(&path)? {
             return Ok(None);
         }
         match gzip::whole(stream, MOST_INSIDE) {
@@ -185,6 +208,7 @@ impl Nest<'_> {
             Ok(None) => self.refuse(&path, &TOO_LARGE_INSIDE)?,
             Err(fault) => return Ok(Some(undone(self, &begun, fault))),
         }
+        (self.tour.tell)(under.path);
         Ok(None)
     }
 
@@ -192,7 +216,7 @@ impl Nest<'_> {
         self.hold(Readout { fields: letter.fields(), ..bare(under, Body::Blocks(letter.blocks())) })?;
         for enclosure in letter.enclosed {
             let path = below(under, &enclosure.name);
-            if !self.opens(&path) {
+            if !self.enters(&path)? {
                 continue;
             }
             match enclosure.held {
@@ -204,6 +228,7 @@ impl Nest<'_> {
                     Err(fault) => self.refuse(&path, &fault)?,
                 },
             }
+            (self.tour.tell)(under);
         }
         Ok(())
     }
@@ -275,13 +300,13 @@ fn bare(path: &str, body: Body) -> Readout {
     Readout { name: path.to_owned(), fields: Vec::new(), body, to_read: Vec::new() }
 }
 
-fn undone(nest: &mut Nest<'_>, begun: &Begun, fault: ConvertFault) -> ConvertFault {
+fn undone(nest: &mut Nest<'_, '_>, begun: &Begun, fault: ConvertFault) -> ConvertFault {
     nest.readouts.truncate(begun.readouts);
     nest.bytes = begun.bytes;
     fault
 }
 
-fn list(nest: &mut Nest<'_>, begun: &Begun, names: &[String]) -> Result<(), ConvertFault> {
+fn list(nest: &mut Nest<'_, '_>, begun: &Begun, names: &[String]) -> Result<(), ConvertFault> {
     let listing = listed(names)?;
     let size: u64 = listing.iter().map(|piece| wide(piece.text.len())).sum();
     nest.bytes = nest.bytes.saturating_add(size);

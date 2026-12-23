@@ -20,7 +20,7 @@ use crate::records::record;
 use crate::run::{RECORD, Run, done_work, note_fields, owner, resend, send, skip};
 use crate::seal::{gather, index};
 use crate::source::Listed;
-use crate::standing::{Sort, Unchanged, fail_unread, unchanged};
+use crate::standing::{Sort, Unchanged, fail_unread, spared, unchanged};
 use crate::trials::stands;
 use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
 
@@ -180,7 +180,7 @@ fn fresh(run: &Run, target: &FetchKind, entry: &Entry) -> bool {
     let (Some(content), Some(kind)) = (entry.state.content(), target.kind()) else {
         return entry.state.content().is_none() || target.kind().is_none();
     };
-    crate::run::holds(run, content, Some(kind))
+    crate::run::holds(run, content, Some(kind)) && spared(run, target, &entry.path)
 }
 
 fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
@@ -203,11 +203,11 @@ fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
 
 fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
     let Some(file) = fetch.target.kind().and_then(|_| run.source.local(&fetch.path)) else {
-        return refuse(run, &fetch, &ConvertFault::Refused(TOO_LARGE_TEXT.to_owned()));
+        return refuse(run, &fetch, &[ConvertFault::Refused(TOO_LARGE_TEXT.to_owned())]);
     };
     let content = match hashed(run, &fetch, first) {
         Ok(Some(content)) => content,
-        Ok(None) => return refuse(run, &fetch, &ConvertFault::Refused(FILE_CHANGED.to_owned())),
+        Ok(None) => return refuse(run, &fetch, &[ConvertFault::Refused(FILE_CHANGED.to_owned())]),
         Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
     };
     if fetch.target.kind().is_some_and(|kind| kind.nests) || run.claim(&content, fetch.target.kind()) {

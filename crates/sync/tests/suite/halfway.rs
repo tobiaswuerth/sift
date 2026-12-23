@@ -5,6 +5,7 @@ use std::time::Duration;
 use sift_convert::{Allotment, ConvertFault, Converter, ConverterKind};
 use sift_core::time::Deadline;
 use sift_index::collection::Collection;
+use sift_proto::message::SkippedFile;
 use sift_proto::readout::Readout;
 use sift_sched::pool::Pool;
 use sift_store::catalog::Entry;
@@ -45,18 +46,24 @@ impl Converter for Breaking {
         self.fake.kind(name)
     }
 
-    fn convert(&self, name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
+    fn convert(&self, name: &str, bytes: Vec<u8>, skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
         if name == LAST {
             let clock = SystemClock::default();
             let deadline = Deadline::within(&clock, LIMIT);
             until(|| holds(&self.collection, MARKER) || deadline.passed(&clock));
             self.files.faults.crash_at(self.files.faults.changes());
         }
-        self.fake.convert(name, bytes)
+        self.fake.convert(name, bytes, skipped)
     }
 
-    fn convert_file(&self, name: &str, _file: &Path, _size: u64) -> Result<Vec<Readout>, ConvertFault> {
-        self.fake.convert(name, Vec::new())
+    fn convert_file(
+        &self,
+        name: &str,
+        _file: &Path,
+        _size: u64,
+        skipped: &[SkippedFile],
+    ) -> Result<Vec<Readout>, ConvertFault> {
+        self.fake.convert(name, Vec::new(), skipped)
     }
 }
 

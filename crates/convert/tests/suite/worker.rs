@@ -12,9 +12,9 @@ use sift_proto::stream::receive;
 use sift_sched::pool::Task;
 use sift_testkit::latch::Latch;
 
-use crate::{PATIENCE, Tested, answer, drain, finished, framed, server};
+use crate::{PATIENCE, Tested, answer, clock, drain, finished, framed, server};
 
-fn asked(from: &mut dyn Read) -> Result<Ticket, String> {
+pub(crate) fn asked(from: &mut dyn Read) -> Result<Ticket, String> {
     match receive(from).map_err(|error| error.to_string())? {
         Some(Message::Convert { call, .. }) => Ok(call),
         other => Err(format!("an unexpected call: {other:?}")),
@@ -38,7 +38,7 @@ fn a_convert_call_answers_with_blocks_and_dropping_closes_the_program() -> Teste
         },
         PATIENCE,
     )?;
-    let blocks = worker.convert("note.log", b"first\nsecond".to_vec()).map_err(|fault| fault.to_string())?;
+    let blocks = worker.convert("note.log", b"first\nsecond".to_vec(), &[]).map_err(|fault| fault.to_string())?;
     assert_eq!(
         blocks,
         Readout::whole(vec![Piece {
@@ -66,10 +66,10 @@ fn a_refused_file_keeps_the_worker_for_the_next_file() -> Tested {
         },
         PATIENCE,
     )?;
-    let refusal = worker.convert("bad.log", Vec::new()).err().ok_or("a refusal")?;
+    let refusal = worker.convert("bad.log", Vec::new(), &[]).err().ok_or("a refusal")?;
     assert_eq!(refusal, ConvertFault::Refused("damaged file".to_owned()));
     assert_eq!(worker.broken(), None);
-    assert_eq!(worker.convert("good.log", Vec::new()).map_err(|error| error.to_string())?, []);
+    assert_eq!(worker.convert("good.log", Vec::new(), &[]).map_err(|error| error.to_string())?, []);
     drop(worker);
     finished(running)
 }
@@ -84,10 +84,10 @@ fn a_garbage_answer_breaks_the_worker_and_says_so() -> Tested {
         },
         PATIENCE,
     )?;
-    let fault = worker.convert("broken.log", Vec::new()).err().ok_or("a fault")?;
+    let fault = worker.convert("broken.log", Vec::new(), &[]).err().ok_or("a fault")?;
     assert_eq!(fault.to_string(), "the convert worker ended without an answer: run it by hand to see why");
     assert_eq!(worker.broken().map(|broken| broken.to_string()), Some(fault.to_string()));
-    let again = worker.convert("again.log", Vec::new()).err().ok_or("a fault")?;
+    let again = worker.convert("again.log", Vec::new(), &[]).err().ok_or("a fault")?;
     assert_eq!(again.to_string(), "the convert worker ended without an answer: run it by hand to see why");
     drop(worker);
     finished(running)
@@ -106,7 +106,7 @@ fn a_hanging_worker_is_ended_after_the_deadline_and_a_late_answer_is_ignored() -
         },
         Duration::from_millis(80),
     )?;
-    let fault = worker.convert("slow.log", Vec::new()).err().ok_or("a timeout")?;
+    let fault = worker.convert("slow.log", Vec::new(), &[]).err().ok_or("a timeout")?;
     assert_eq!(fault.to_string(), "the convert worker did not answer within 80 ms: it is ended");
     gate.release();
     drop(worker);
@@ -124,7 +124,7 @@ fn a_damaged_or_gigabyte_answer_breaks_the_worker() -> Tested {
         },
         PATIENCE,
     )?;
-    let garbage_fault = worker.convert("garbage.log", Vec::new()).err().ok_or("a fault")?;
+    let garbage_fault = worker.convert("garbage.log", Vec::new(), &[]).err().ok_or("a fault")?;
     assert_eq!(garbage_fault.to_string(), "a message arrived damaged");
     drop(worker);
     finished(running)?;
@@ -138,7 +138,7 @@ fn a_damaged_or_gigabyte_answer_breaks_the_worker() -> Tested {
         },
         PATIENCE,
     )?;
-    let huge_fault = huge_worker.convert("huge.log", Vec::new()).err().ok_or("a fault")?;
+    let huge_fault = huge_worker.convert("huge.log", Vec::new(), &[]).err().ok_or("a fault")?;
     assert_eq!(huge_fault.to_string(), "a message larger than 256 MiB was announced");
     drop(huge_worker);
     finished(huge_running)
@@ -158,7 +158,7 @@ fn a_blocks_answer_over_the_block_count_bound_breaks_the_worker() -> Tested {
         },
         PATIENCE,
     )?;
-    let fault = worker.convert("many.log", Vec::new()).err().ok_or("a fault")?;
+    let fault = worker.convert("many.log", Vec::new(), &[]).err().ok_or("a fault")?;
     assert_eq!(fault.to_string(), "a message arrived damaged: the bytes end early or hold a value out of range");
     drop(worker);
     finished(running)
@@ -174,7 +174,7 @@ fn an_answer_of_another_kind_or_without_a_call_breaks_the_worker() -> Tested {
         },
         PATIENCE,
     )?;
-    let odd_fault = odd_worker.convert("odd.log", Vec::new()).err().ok_or("a fault")?;
+    let odd_fault = odd_worker.convert("odd.log", Vec::new(), &[]).err().ok_or("a fault")?;
     assert_eq!(odd_fault.to_string(), "the convert worker answered something else than blocks");
     drop(odd_worker);
     finished(odd_running)?;
@@ -186,7 +186,7 @@ fn an_answer_of_another_kind_or_without_a_call_breaks_the_worker() -> Tested {
         },
         PATIENCE,
     )?;
-    let unasked_fault = unasked_worker.convert("unasked.log", Vec::new()).err().ok_or("a fault")?;
+    let unasked_fault = unasked_worker.convert("unasked.log", Vec::new(), &[]).err().ok_or("a fault")?;
     assert_eq!(
         unasked_fault.to_string(),
         "the convert worker answered a call it was not asked: run the same sift on both ends"
@@ -201,7 +201,7 @@ fn an_answer_of_another_kind_or_without_a_call_breaks_the_worker() -> Tested {
         },
         PATIENCE,
     )?;
-    let unsolicited_fault = unsolicited_worker.convert("unsolicited.log", Vec::new()).err().ok_or("a fault")?;
+    let unsolicited_fault = unsolicited_worker.convert("unsolicited.log", Vec::new(), &[]).err().ok_or("a fault")?;
     assert_eq!(unsolicited_fault.to_string(), "not a call");
     drop(unsolicited_worker);
     finished(unsolicited_running)
@@ -219,8 +219,9 @@ fn a_send_that_fails_breaks_the_link_with_its_cause() -> Tested {
         }
     }
     let (reader, writer) = io::pipe()?;
-    let worker = Process::paired(Box::new(Failing), Box::new(reader), PATIENCE).map_err(|fault| fault.to_string())?;
-    let fault = worker.convert("note.log", Vec::new()).err().ok_or("a fault")?;
+    let worker =
+        Process::paired(Box::new(Failing), Box::new(reader), PATIENCE, clock()).map_err(|fault| fault.to_string())?;
+    let fault = worker.convert("note.log", Vec::new(), &[]).err().ok_or("a fault")?;
     assert_eq!(fault.to_string(), "the convert worker could not be told: the pipe broke");
     drop(worker);
     drop(writer);
@@ -232,13 +233,13 @@ fn a_thread_that_cannot_start_is_reported_and_the_child_is_stopped() -> Tested {
     let refused =
         |_name: String, _work: Task| -> io::Result<()> { Err(io::Error::other("the test refused the reader thread")) };
     let (reader, writer) = io::pipe()?;
-    let failed = Process::paired_with(Box::new(Vec::new()), Box::new(reader), PATIENCE, &refused)
+    let failed = Process::paired_with(Box::new(Vec::new()), Box::new(reader), PATIENCE, clock(), &refused)
         .err()
         .ok_or("a fault")?
         .to_string();
     assert_eq!(failed, "no thread could be started: the test refused the reader thread");
     let program = std::path::Path::new(env!("CARGO_BIN_EXE_sift-convert"));
-    let started = Process::started_with(program, PATIENCE, None, &refused).err().ok_or("a fault")?.to_string();
+    let started = Process::started_with(program, PATIENCE, None, clock(), &refused).err().ok_or("a fault")?.to_string();
     assert_eq!(started, "no thread could be started: the test refused the reader thread");
     drop(writer);
     Ok(())
@@ -246,7 +247,7 @@ fn a_thread_that_cannot_start_is_reported_and_the_child_is_stopped() -> Tested {
 
 #[test]
 fn a_program_that_does_not_exist_is_unreachable_and_names_it() {
-    let message = Process::start(std::path::Path::new("no-such-sift-convert"), PATIENCE, None)
+    let message = Process::start(std::path::Path::new("no-such-sift-convert"), PATIENCE, None, clock())
         .err()
         .map_or_default(|fault| fault.to_string());
     assert!(message.contains("no-such-sift-convert") && message.contains("could not be reached"), "{message}");
@@ -255,9 +256,9 @@ fn a_program_that_does_not_exist_is_unreachable_and_names_it() {
 #[test]
 fn the_real_program_converts_a_log_file_through_the_standard_streams() -> Tested {
     let program = std::path::Path::new(env!("CARGO_BIN_EXE_sift-convert"));
-    let worker = Process::start(program, PATIENCE, Some(64 << 20)).map_err(|fault| fault.to_string())?;
+    let worker = Process::start(program, PATIENCE, Some(64 << 20), clock()).map_err(|fault| fault.to_string())?;
     let blocks =
-        worker.convert("real.log", b"alpha beta\nsecond line\n".to_vec()).map_err(|fault| fault.to_string())?;
+        worker.convert("real.log", b"alpha beta\nsecond line\n".to_vec(), &[]).map_err(|fault| fault.to_string())?;
     assert_eq!(
         blocks,
         Readout::whole(vec![Piece {
@@ -275,7 +276,7 @@ fn the_real_program_converts_a_log_file_through_the_standard_streams() -> Tested
 fn a_worker_is_allotted_the_cap_it_was_started_with_and_without_one_all_there_is() -> Tested {
     let program = std::path::Path::new(env!("CARGO_BIN_EXE_sift-convert"));
     for (cap, memory) in [(Some(64 << 20), 64 << 20), (None, u64::MAX)] {
-        let worker = Process::start(program, PATIENCE, cap).map_err(|fault| fault.to_string())?;
+        let worker = Process::start(program, PATIENCE, cap, clock()).map_err(|fault| fault.to_string())?;
         assert_eq!(worker.allotment(), Allotment { memory, patience: PATIENCE });
     }
     Ok(())

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::Deadline;
-use sift_store::catalog::{Exhausted, Trial};
+use sift_store::catalog::Trial;
 use sift_store::failure::Failure;
 use sift_store::manifest::Conversion;
 use sift_sync::claims::{Claimed, Claims, Mishap};
@@ -74,7 +74,7 @@ fn a_content_whose_conversion_failed_is_not_claimed_again_and_keeps_its_reason()
     let content = ContentHash::of(b"broken");
     assert!(claims.take(&content, || Ok(false))?);
     let converter = Conversion { name: "alpha".to_owned(), version: 1 };
-    let trial = Some(Trial { converter, exhausted: Some(Exhausted::Memory { bytes: 9 }) });
+    let trial = Some(Trial { converter, memory: Some(9), millis: None });
     let mishap = Mishap { reason: "this file was refused".to_owned(), trial };
     claims.fail(&content, mishap.clone());
     assert_eq!(claims.of(&content), Claimed::Failed(mishap));

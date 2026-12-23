@@ -5,9 +5,9 @@ use sift_core::text::Kind;
 use sift_proto::block::{Piece, fits};
 use sift_proto::readout::Readout;
 
-use crate::PATIENCE;
 use crate::html_text::{block, prose};
 use crate::office::{Tested, convert, joined};
+use crate::{PATIENCE, clock};
 
 const EMPTIES: usize = 1_000_000;
 const SMALL_CAP: u64 = 64 << 20;
@@ -23,8 +23,8 @@ fn empties(written: &str) -> String {
 
 fn through_the_worker(json: String) -> Tested<Vec<Readout>> {
     let program = Path::new(env!("CARGO_BIN_EXE_sift-convert"));
-    let worker = Process::start(program, PATIENCE, Some(SMALL_CAP)).map_err(|fault| fault.to_string())?;
-    let read = worker.convert("notes.ipynb", json.into_bytes()).map_err(|fault| fault.to_string());
+    let worker = Process::start(program, PATIENCE, Some(SMALL_CAP), clock()).map_err(|fault| fault.to_string())?;
+    let read = worker.convert("notes.ipynb", json.into_bytes(), &[]).map_err(|fault| fault.to_string());
     drop(worker);
     Ok(read?)
 }

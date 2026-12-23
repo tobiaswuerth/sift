@@ -7,9 +7,11 @@ use sift_core::wire::{Damaged, Reader, Writer};
 
 use crate::floats::{read_floats, write_floats};
 use crate::page::{DrawnPage, PagesWanted, read_page, read_request, write_page, write_request};
-use crate::readout::{MOST_READ_NAME, Readout, read_readouts, write_readouts};
+use crate::readout::{Readout, read_readouts, short, write_readouts};
+pub use crate::sent::{MOST_SKIPPED, Sent, SkippedFile};
+use crate::sent::{read_skips, read_source, write_skips, write_source};
 
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 const KIND_HELLO: u8 = 1;
 const KIND_READY: u8 = 2;
@@ -25,8 +27,7 @@ const KIND_REFUSED: u8 = 11;
 const KIND_DRAW: u8 = 12;
 const KIND_DRAWN: u8 = 13;
 const KIND_UNDRAWN: u8 = 14;
-const SENT_BYTES: u8 = 0;
-const SENT_PATH: u8 = 1;
+const KIND_READING: u8 = 15;
 
 const FLAG_CLEAR: u8 = 0;
 const FLAG_SET: u8 = 1;
@@ -119,12 +120,6 @@ pub struct Ticket {
     pub budget_ms: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Sent {
-    Bytes(Vec<u8>),
-    Path { path: String, size: u64 },
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
     Hello { version: u32, token: String },
@@ -135,12 +130,19 @@ pub enum Message {
     Scores { id: u64, values: Vec<f32> },
     Failed { id: u64, reason: String },
     Refused { id: u64, reason: String },
-    Convert { call: Ticket, name: String, sent: Sent },
+    Convert { call: Ticket, name: String, sent: Sent, skipped: Vec<SkippedFile> },
+    Reading { id: u64, path: String },
     Readouts { id: u64, readouts: Vec<Readout> },
     Draw { call: Ticket, name: String, sent: Sent, wanted: PagesWanted },
     Drawn { id: u64, page: DrawnPage },
     Undrawn { id: u64, number: u32, reason: String },
     Bye,
+}
+
+struct CalledFile {
+    call: Ticket,
+    name: String,
+    sent: Sent,
 }
 
 impl Message {
@@ -174,6 +176,7 @@ impl Message {
                 writer.text(reason);
             }
             Self::Convert { .. }
+            | Self::Reading { .. }
             | Self::Readouts { .. }
             | Self::Draw { .. }
             | Self::Drawn { .. }
@@ -195,8 +198,13 @@ impl Message {
 }
 
 fn write_converting(writer: &mut Writer, message: &Message) {
-    if let Message::Convert { call, name, sent } = message {
+    if let Message::Convert { call, name, sent, skipped } = message {
         write_file(writer, KIND_CONVERT, *call, name, sent);
+        write_skips(writer, skipped);
+    } else if let Message::Reading { id, path } = message {
+        writer.byte(KIND_READING);
+        writer.number(*id);
+        writer.text(path);
     } else if let Message::Readouts { id, readouts } = message {
         writer.byte(KIND_READOUTS);
         writer.number(*id);
@@ -239,25 +247,11 @@ fn write_file(writer: &mut Writer, kind: u8, call: Ticket, name: &str, sent: &Se
     writer.byte(kind);
     write_ticket(writer, call);
     writer.text(name);
-    match sent {
-        Sent::Bytes(bytes) => {
-            writer.byte(SENT_BYTES);
-            writer.bytes(bytes);
-        }
-        Sent::Path { path, size } => {
-            writer.byte(SENT_PATH);
-            writer.text(path);
-            writer.number(*size);
-        }
-    }
+    write_source(writer, sent);
 }
 
-fn read_sent(reader: &mut Reader<'_>) -> Result<Sent, Damaged> {
-    match reader.byte()? {
-        SENT_BYTES => Ok(Sent::Bytes(reader.bytes()?.to_vec())),
-        SENT_PATH => Ok(Sent::Path { path: reader.text()?.to_owned(), size: reader.number()? }),
-        _ => Err(Damaged),
-    }
+fn read_file(reader: &mut Reader<'_>) -> Result<CalledFile, Damaged> {
+    Ok(CalledFile { call: call(reader)?, name: reader.text()?.to_owned(), sent: read_source(reader)? })
 }
 
 fn read_message(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
@@ -267,6 +261,7 @@ fn read_message(reader: &mut Reader<'_>) -> Result<Message, Damaged> {
         KIND_REFUSED => Ok(Message::Refused { id: reader.number()?, reason: reader.text()?.to_owned() }),
         kind @ KIND_DRAW..=KIND_UNDRAWN => read_drawing(reader, kind),
         KIND_BYE => Ok(Message::Bye),
+        KIND_READING => Ok(Message::Reading { id: reader.number()?, path: short(reader)? }),
         _ => Err(Damaged),
     }
 }
@@ -288,7 +283,8 @@ fn read_model(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
 fn read_converted(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
     match kind {
         KIND_CONVERT => {
-            Ok(Message::Convert { call: call(reader)?, name: reader.text()?.to_owned(), sent: read_sent(reader)? })
+            let CalledFile { call, name, sent } = read_file(reader)?;
+            Ok(Message::Convert { call, name, sent, skipped: read_skips(reader)? })
         }
         _ => Ok(Message::Readouts { id: reader.number()?, readouts: read_readouts(reader)? }),
     }
@@ -296,20 +292,13 @@ fn read_converted(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged>
 
 fn read_drawing(reader: &mut Reader<'_>, kind: u8) -> Result<Message, Damaged> {
     match kind {
-        KIND_DRAW => Ok(Message::Draw {
-            call: call(reader)?,
-            name: reader.text()?.to_owned(),
-            sent: read_sent(reader)?,
-            wanted: read_request(reader)?,
-        }),
+        KIND_DRAW => {
+            let CalledFile { call, name, sent } = read_file(reader)?;
+            Ok(Message::Draw { call, name, sent, wanted: read_request(reader)? })
+        }
         KIND_DRAWN => Ok(Message::Drawn { id: reader.number()?, page: read_page(reader)? }),
-        _ => Ok(Message::Undrawn { id: reader.number()?, number: reader.small()?, reason: read_reason(reader)? }),
+        _ => Ok(Message::Undrawn { id: reader.number()?, number: reader.small()?, reason: short(reader)? }),
     }
-}
-
-fn read_reason(reader: &mut Reader<'_>) -> Result<String, Damaged> {
-    let reason = reader.text()?;
-    if wide(reason.len()) > MOST_READ_NAME { Err(Damaged) } else { Ok(reason.to_owned()) }
 }
 
 fn read_ready(reader: &mut Reader<'_>) -> Result<Message, Damaged> {

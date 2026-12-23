@@ -4,7 +4,7 @@ use sift_core::text::Kind;
 use sift_core::wire::{Damaged, Writer};
 use sift_proto::block::Piece;
 use sift_proto::block::{MOST_BLOCK_BYTES, MOST_BLOCKS};
-use sift_proto::message::{Message, Model, Sent, Ticket, Timing, TimingShape};
+use sift_proto::message::{Message, Model, Sent, SkippedFile, Ticket, Timing, TimingShape};
 use sift_proto::page::{DrawnPage, PagesWanted};
 use sift_proto::readout::Readout;
 use sift_testkit::seeded::Seeded;
@@ -92,7 +92,7 @@ fn blocks(seeded: &mut Seeded) -> Vec<Piece> {
 }
 
 fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
-    Ok(match seeded.below(14) {
+    Ok(match seeded.below(15) {
         0 => Message::Hello { version: u32::try_from(seeded.below(1 << 32))?, token: text(seeded) },
         1 => Message::Ready(model(seeded)?),
         2 => Message::Encode { call: call(seeded)?, rows: rows(seeded, 6, 20)? },
@@ -100,7 +100,12 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
         4 => Message::Rank { call: call(seeded)?, pairs: rows(seeded, 4, 20)? },
         5 => Message::Scores { id: seeded.draw(), values: floats(seeded, 5)? },
         6 => Message::Failed { id: seeded.draw(), reason: text(seeded) },
-        7 => Message::Convert { call: call(seeded)?, name: text(seeded), sent: Sent::Bytes(seeded.bytes(8)) },
+        7 => Message::Convert {
+            call: call(seeded)?,
+            name: text(seeded),
+            sent: Sent::Bytes(seeded.bytes(8)),
+            skipped: vec![SkippedFile { path: text(seeded), reason: text(seeded) }],
+        },
         8 => Message::Readouts { id: seeded.draw(), readouts: Readout::whole(blocks(seeded)) },
         9 => Message::Refused { id: seeded.draw(), reason: text(seeded) },
         10 => Message::Draw {
@@ -114,6 +119,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
             page: DrawnPage { number: 4, width: 2, height: 3, pixels: seeded.bytes(18) },
         },
         12 => Message::Undrawn { id: seeded.draw(), number: 300, reason: text(seeded) },
+        13 => Message::Reading { id: seeded.draw(), path: text(seeded) },
         _ => Message::Bye,
     })
 }
@@ -121,7 +127,7 @@ fn drawn(seeded: &mut Seeded) -> Result<Message, std::num::TryFromIntError> {
 fn every_kind() -> Result<Vec<Message>, std::num::TryFromIntError> {
     let mut seeded = Seeded::new(5);
     let mut found = Vec::new();
-    while found.len() < 14 {
+    while found.len() < 15 {
         let next = drawn(&mut seeded)?;
         if !found.iter().any(|held| std::mem::discriminant(held) == std::mem::discriminant(&next)) {
             found.push(next);
@@ -153,6 +159,7 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
     let call = Ticket { id: u64::MAX, urgent: true, budget_ms: u32::MAX };
     let mut seeded = Seeded::new(3);
     let large = rows(&mut seeded, 40, 5000)?;
+    let asked = |name: &str, sent| Message::Convert { call, name: name.to_owned(), sent, skipped: Vec::new() };
     let cases = [
         Message::Encode { call, rows: Vec::new() },
         Message::Encode { call, rows: vec![Vec::new(), vec![u32::MAX, 0], Vec::new()] },
@@ -166,13 +173,10 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
             timing: Timing { shapes: vec![TimingShape { rows: 4, tokens: 8, micros: 2_000 }; 64] },
             ..model(&mut seeded)?
         }),
-        Message::Convert { call, name: "note.log".to_owned(), sent: Sent::Bytes(vec![0, 1, 2, 255]) },
-        Message::Convert {
-            call,
-            name: "deck.pptx".to_owned(),
-            sent: Sent::Path { path: "files/deck.pptx".to_owned(), size: u64::MAX },
-        },
-        Message::Convert { call, name: String::new(), sent: Sent::Path { path: String::new(), size: 0 } },
+        asked("note.log", Sent::Bytes(vec![0, 1, 2, 255])),
+        asked("deck.pptx", Sent::Path { path: "files/deck.pptx".to_owned(), size: u64::MAX }),
+        asked("", Sent::Path { path: String::new(), size: 0 }),
+        Message::Reading { id: u64::MAX, path: String::new() },
         Message::Readouts {
             id: u64::MAX,
             readouts: Readout::whole(vec![
@@ -201,7 +205,7 @@ fn empty_extreme_and_large_payloads_survive() -> Tested {
 #[test]
 fn an_unknown_kind_or_no_bytes_are_rejected() {
     assert_eq!(Message::decode(&[]), Err(Damaged));
-    for kind in [0_u8, 9, 10, 15, 100, 255] {
+    for kind in [0_u8, 9, 10, 16, 100, 255] {
         assert_eq!(Message::decode(&[kind]), Err(Damaged), "kind {kind}");
     }
 }

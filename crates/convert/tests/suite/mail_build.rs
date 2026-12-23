@@ -98,6 +98,10 @@ pub(crate) fn attached(name: &str, kind: &str, bytes: &[u8]) -> String {
     )
 }
 
+pub(crate) fn inlined(name: &str, kind: &str, bytes: &[u8]) -> String {
+    attached(name, kind, bytes).replace("Disposition: attachment", "Disposition: inline")
+}
+
 pub(crate) fn unnamed(kind: &str, bytes: &[u8]) -> String {
     format!(
         "Content-Type: {kind}\r\nContent-Disposition: attachment\r\nContent-Transfer-Encoding: base64\r\n\r\n{}\r\n",

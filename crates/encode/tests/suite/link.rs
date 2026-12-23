@@ -317,7 +317,12 @@ fn a_blocks_answer_or_a_convert_request_breaks_the_link_for_the_model_worker() -
     let (second_address, second_server) = greeting_then(ready(&package), |mut talk| {
         let Some(Message::Encode { call, .. }) = talk.hear()? else { return Err("an encode".to_owned()) };
         let call = Ticket { id: call.id, urgent: false, budget_ms: 0 };
-        talk.say(&Message::Convert { call, name: "note.log".to_owned(), sent: Sent::Bytes(Vec::new()) })?;
+        talk.say(&Message::Convert {
+            call,
+            name: "note.log".to_owned(),
+            sent: Sent::Bytes(Vec::new()),
+            skipped: Vec::new(),
+        })?;
         talk.drain()
     })?;
     let second_worker = joined(&second_address, &package)?;
