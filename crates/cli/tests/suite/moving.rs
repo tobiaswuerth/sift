@@ -1,10 +1,17 @@
+use std::cell::Cell;
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::Path;
+use std::process::Stdio;
 
-use serde_json::json;
+use serde_json::{Value, json};
+use sift_store::lock::Lock;
+use sift_testkit::clock::until;
 
-use crate::rig::{Tested, at, hits, json, quiet, refused, sandbox, sift, text};
+use crate::rig::{Sandbox, Tested, at, command, hits, json, led, quiet, refused, sandbox, sift, text};
+use crate::serving::free_address;
+
+const MOMENTS: u32 = 300;
 
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
@@ -31,7 +38,7 @@ fn a_moved_folder_syncs_without_reading_any_file_again() -> Tested {
     let notice = json(&sift(&kit.home, &["move", "notes", &text(&moved)])?)?;
     assert_eq!(at(&notice, "/moved"), json!("notes"));
     assert_eq!(at(&notice, "/source"), json!(text(&moved)));
-    assert_eq!(at(&notice, "/next"), json!("sift sync notes"));
+    assert_eq!(at(&notice, "/next"), json!(format!("{} sync notes", led(&kit.home))));
     let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
     assert_eq!(at(&synced, "/synced/0/unchanged"), json!(2));
     assert_eq!(at(&synced, "/synced/0/added"), json!(0));
@@ -115,6 +122,8 @@ fn a_move_while_a_sync_holds_the_home_is_refused() -> Tested {
     let before = fs::read(kit.home.join("sift.toml"))?;
     let lock = OpenOptions::new().write(true).create(true).truncate(false).open(kit.home.join("LOCK"))?;
     lock.try_lock()?;
+    let door = json!({"address": free_address()?, "token": "t"});
+    fs::write(kit.home.join("door.json"), door.to_string())?;
     let (code, said) = refused(&sift(&kit.home, &["move", "notes", &text(&other)])?);
     assert_eq!(code, Some(1));
     assert!(
@@ -146,5 +155,28 @@ fn a_home_copied_while_no_engine_runs_opens_and_answers() -> Tested {
     let found = json(&sift(&copy, &["search", "amber"])?)?;
     assert!(hits(&found).iter().any(|at| at.starts_with("notes/harbor.md:")), "{found}");
     quiet(&copy)?;
+    Ok(())
+}
+
+fn called_while_an_engine_ends(kit: &Sandbox, arguments: &[&str]) -> Result<Value, Box<dyn std::error::Error>> {
+    let ending = Lock::hold(&kit.home)?;
+    let mut child = command(Some(&kit.home), arguments).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let polls = Cell::new(0_u32);
+    until(|| polls.replace(polls.get().saturating_add(1)) > MOMENTS);
+    assert_eq!(child.try_wait()?, None, "{arguments:?} did not wait");
+    drop(ending);
+    json(&child.wait_with_output()?)
+}
+
+#[test]
+fn a_move_and_a_removal_right_after_a_stop_wait_until_the_ending_engine_is_gone() -> Tested {
+    let kit = sandbox()?;
+    let meadow = kit.root.join("meadow");
+    fs::create_dir_all(&meadow)?;
+    sift(&kit.home, &["add", "notes", &text(&kit.notes)])?;
+    let moved = called_while_an_engine_ends(&kit, &["move", "notes", &text(&meadow)])?;
+    assert_eq!(at(&moved, "/source"), json!(text(&meadow)));
+    let removed = called_while_an_engine_ends(&kit, &["remove", "notes"])?;
+    assert_eq!(at(&removed, "/store_erased"), json!("now"));
     Ok(())
 }

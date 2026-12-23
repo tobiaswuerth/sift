@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use sift_engine::call::{Call, MOST_PATIENCE, Syncing, Wait};
 use sift_engine::changes;
 use sift_engine::config::Origin;
 use sift_engine::fault::Fault;
@@ -17,17 +18,16 @@ use crate::settle::{enter, shown};
 use crate::setup::conclusion::Conclusion;
 use crate::setup::console::Console;
 use crate::setup::plan::{Agenda, Findings, Provision, unsynced};
+use crate::setup::proving::{Asking, Startable, plan, prove};
 
 const READING: &str = "Reading the words, which may take a while; stopping it loses nothing:";
-
-pub type Refresh<'a> = &'a mut dyn FnMut(Vec<String>) -> Result<Reply, Fault>;
 
 pub struct Surroundings<'a> {
     pub home: &'a Home,
     pub invoked: &'a str,
     pub offering: Offering<'a>,
     pub console: Console<'a>,
-    pub syncing: Refresh<'a>,
+    pub asking: Asking<'a>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +42,12 @@ pub(crate) struct Walk<'a, 'b> {
     accepted: BTreeSet<String>,
     gait: Gait,
     encoding: bool,
+    startable: Vec<Startable>,
     conclusion: Conclusion<'a>,
+}
+
+fn refreshing(names: &[String]) -> Call {
+    Call::Sync(Syncing { collections: names.to_vec(), wait: Wait::Words, patience: MOST_PATIENCE })
 }
 
 fn reported(reply: Reply) -> Result<Vec<Synced>, Fault> {
@@ -66,7 +71,15 @@ impl<'a, 'b> Walk<'a, 'b> {
         accepted: BTreeSet<String>,
         gait: Gait,
     ) -> Self {
-        Self { around, findings, accepted, gait, encoding: false, conclusion: Conclusion::default() }
+        Self {
+            around,
+            findings,
+            accepted,
+            gait,
+            encoding: false,
+            startable: Vec::new(),
+            conclusion: Conclusion::default(),
+        }
     }
 
     const fn done(&mut self, state: SetupState) -> SetupState {
@@ -85,6 +98,15 @@ impl<'a, 'b> Walk<'a, 'b> {
         self.equip(Purpose::Embedding, agenda.model)?;
         self.equip(Purpose::Ranking, agenda.ranker)?;
         self.sync(added)?;
+        let console = &mut self.around.console;
+        if matches!(self.gait, Gait::Checking) {
+            plan(&self.startable, console)?;
+            self.conclusion.planned |= !self.startable.is_empty();
+        } else {
+            let lacking = &self.conclusion.lacking;
+            self.startable.retain(|one| lacking.iter().all(|entry| entry.name != one.package));
+            self.conclusion.unstarted = prove(&self.startable, console, &mut *self.around.asking)?;
+        }
         self.conclusion.conclude(self.around.invoked, &mut self.around.console)
     }
 
@@ -154,7 +176,9 @@ impl<'a, 'b> Walk<'a, 'b> {
 
     fn present(&mut self, kind: Purpose, folder: Option<&Path>, state: SetupState) -> Result<(), Fault> {
         let shown = folder.map(|folder| self.findings.shown(folder));
-        self.around.console.tell(&chosen(kind, shown.as_deref(), state, None))
+        self.around.console.tell(&chosen(kind, shown.as_deref(), state, None))?;
+        self.startable.extend(shown.map(|package| Startable { kind, package }));
+        Ok(())
     }
 
     fn bring(&mut self, entry: &'a Provided) -> Result<bool, Fault> {
@@ -193,7 +217,7 @@ impl<'a, 'b> Walk<'a, 'b> {
             self.around.console.say(&format!("\n{READING} {}", names.join(", ")))?;
         }
         let synced =
-            if self.checking() { Ok(Vec::new()) } else { (self.around.syncing)(names.clone()).and_then(reported) };
+            if self.checking() { Ok(Vec::new()) } else { (self.around.asking)(&refreshing(&names)).and_then(reported) };
         let reports = synced.as_deref().unwrap_or_default();
         let faults = reports.iter().find_map(|report| report.fault.clone());
         let why = synced.as_ref().err().map(ToString::to_string).or(faults);

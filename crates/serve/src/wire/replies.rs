@@ -5,15 +5,15 @@ use serde_json::{Map, Value, json};
 use sift_engine::call::Call;
 use sift_engine::fault::Fault;
 use sift_engine::reply::{
-    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Reply, Status,
-    Textless, TextlessDocument,
+    CertificateState, CertificateStatus, Described, Detail, Documents, Field, Missed, ModelStatus, Models, Reply,
+    Status, Textless, TextlessDocument,
 };
 use sift_search::answer::{Answer, Hit, Lines, Missing, STEPS, Timed};
 
 use crate::wire::bodies::{
     AnswerBody, CertificateBody, CollectionBody, CollectionsBody, DetailBody, DocumentsBody, ErrorBody, FieldBody,
-    HitBody, LinesBody, OmittedBody, StatusBody, StoppingBody, SyncedBody, TextlessBody, TextlessDocumentBody,
-    UnreadBody, fielded, unfielded,
+    HitBody, LinesBody, LoadedBody, OmittedBody, StatusBody, StoppingBody, SyncedBody, TextlessBody,
+    TextlessDocumentBody, UnreadBody, fielded, unfielded,
 };
 use crate::wire::phases::{phase, said};
 use crate::wire::reports::{reported, stage, staged, synced};
@@ -24,6 +24,8 @@ const SAID_UNLOADED: &str = "not loaded";
 const SAID_LOADING: &str = "loading";
 const SAID_READY_ON: &str = "ready on ";
 const SAID_SOUND: &str = "sound";
+const SAID_EARLY: &str = "is not valid yet, so callers refuse the door until it begins: check the clock of this \
+                          machine, or put a certificate that is valid now and its key in the place of these files";
 const SAID_ENDING: &str = "ends within 7 days: put a new certificate and its key in the place of these files, and the \
                            door shows it without a restart";
 const SAID_ENDED: &str = "has ended, so callers refuse the door: put a new certificate and its key in the place of \
@@ -225,21 +227,24 @@ fn model(said: &str) -> ModelStatus {
 fn vouching(certificate: &CertificateStatus) -> CertificateBody {
     let state = match &certificate.state {
         CertificateState::Sound => SAID_SOUND,
+        CertificateState::Early => SAID_EARLY,
         CertificateState::Ending => SAID_ENDING,
         CertificateState::Ended => SAID_ENDED,
         CertificateState::Unfit(reason) => reason,
     };
-    CertificateBody { file: certificate.file.clone(), ends: certificate.ends.clone(), state: state.to_owned() }
+    let CertificateStatus { file, begins, ends, .. } = certificate.clone();
+    CertificateBody { file, begins, ends, state: state.to_owned() }
 }
 
 fn vouched(body: CertificateBody) -> CertificateStatus {
     let state = match body.state.as_str() {
         SAID_SOUND => CertificateState::Sound,
+        SAID_EARLY => CertificateState::Early,
         SAID_ENDING => CertificateState::Ending,
         SAID_ENDED => CertificateState::Ended,
         reason => CertificateState::Unfit(reason.to_owned()),
     };
-    CertificateStatus { file: body.file, ends: body.ends, state }
+    CertificateStatus { file: body.file, begins: body.begins, ends: body.ends, state }
 }
 
 fn stated(status: &Status) -> StatusBody {
@@ -280,6 +285,7 @@ fn bodied(reply: &Reply) -> Value {
         Reply::Documents(documents) => json!(read(documents)),
         Reply::Collections(listed) => json!(CollectionsBody { collections: listed.iter().map(described).collect() }),
         Reply::Synced(listed) => json!(SyncedBody { synced: listed.iter().map(reported).collect() }),
+        Reply::Loaded(models) => json!(LoadedBody { model: loaded(&models.model), ranker: loaded(&models.ranker) }),
         Reply::Status(status) => json!(stated(status)),
         Reply::Stopping => json!(StoppingBody { stopping: true }),
     }
@@ -338,6 +344,10 @@ pub(crate) fn settled(call: &Call, code: u16, body: &[u8]) -> Result<Reply, Faul
             Reply::Collections(parsed::<CollectionsBody>(body)?.collections.into_iter().map(collection).collect())
         }
         Call::Sync(_) => Reply::Synced(parsed::<SyncedBody>(body)?.synced.into_iter().map(synced).collect()),
+        Call::Load(_) => {
+            let body = parsed::<LoadedBody>(body)?;
+            Reply::Loaded(Models { model: model(&body.model), ranker: model(&body.ranker) })
+        }
         Call::Status => Reply::Status(Box::new(status(parsed(body)?))),
         Call::Stop => Reply::Stopping,
     })

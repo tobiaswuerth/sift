@@ -77,6 +77,7 @@ fn a_read_or_a_sync_with_an_unknown_key_a_wrong_type_or_a_value_out_of_bounds_is
         ),
         ("sync", "{\"wait\": 5}", refused("sync", "invalid type: number, expected string or map")),
         ("sync", "{\"patience_s\": 86401}", "`patience_s` must be a whole number from 0 to 86400".to_owned()),
+        ("load", "{\"patience_s\": 86401}", "`patience_s` must be a whole number from 0 to 86400".to_owned()),
         (
             "sync",
             "{\"deadline_ms\": 5}",
@@ -114,6 +115,8 @@ fn the_bounds_themselves_are_accepted() -> Tested {
         ("sync", "{\"patience_s\": 86400, \"wait\": \"nothing\", \"collections\": []}"),
         ("sync", "{\"patience_s\": 0, \"wait\": \"meaning\"}"),
         ("sync", "{\"wait\": \"words\", \"collections\": \"alpha\"}"),
+        ("load", "{\"patience_s\": 86400}"),
+        ("load", "{}"),
     ] {
         let (status, answered) = hosted.value(&format!("/v1/{call}"), body)?;
         assert_eq!(status, 200, "{call} {body}: {answered}");

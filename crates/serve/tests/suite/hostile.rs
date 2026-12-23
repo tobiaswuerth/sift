@@ -95,10 +95,10 @@ fn hostile_request(rng: &mut Seeded, token: &str) -> (Vec<u8>, bool) {
         let garbage = scattered(rng);
         return (garbage, false);
     }
-    let calls = ["search", "read", "collections", "sync", "status", "stop", "nope"];
+    let calls = ["search", "read", "collections", "sync", "load", "status", "stop", "nope"];
     let path = match rng.below(4) {
         0 => format!("/{}/{}", rng.word(), rng.word()),
-        _ => format!("/v1/{}", calls.get(far(rng.below(7))).copied().unwrap_or("status")),
+        _ => format!("/v1/{}", calls.get(far(rng.below(8))).copied().unwrap_or("status")),
     };
     let body = hostile_body(rng);
     let bearer = if rng.below(6) == 0 { rng.word().to_owned() } else { token.to_owned() };

@@ -4,7 +4,7 @@ use std::path::Path;
 use serde_json::json;
 
 use crate::pdf::pdf;
-use crate::rig::{Tested, at, command, hits, json, pdf_library, quiet, refused, sandbox, sift, text};
+use crate::rig::{Tested, at, command, hits, json, led, pdf_library, quiet, refused, sandbox, sift, text};
 use crate::setup::{lines, set_up};
 
 fn searched(home: &Path) -> Result<String, Box<dyn std::error::Error>> {
@@ -21,7 +21,8 @@ fn searched(home: &Path) -> Result<String, Box<dyn std::error::Error>> {
 fn a_folder_is_added_synced_searched_read_counted_and_removed() -> Tested {
     let kit = sandbox()?;
     let added = json(&sift(&kit.home, &["add", "notes", &text(&kit.notes)])?)?;
-    assert_eq!((at(&added, "/added"), at(&added, "/next")), (json!("notes"), json!("sift sync notes")));
+    let next = json!(format!("{} sync notes", led(&kit.home)));
+    assert_eq!((at(&added, "/added"), at(&added, "/next")), (json!("notes"), next));
     let synced = json(&sift(&kit.home, &["sync", "--wait", "words"])?)?;
     assert_eq!(at(&synced, "/synced/0/added"), json!(2));
     assert_eq!(at(&synced, "/synced/0/failed"), json!(null));

@@ -112,6 +112,7 @@ fn a_person_who_runs_it_again_and_takes_every_default_changes_nothing() -> Teste
         json!(["model", "kept"]),
         json!(["ranker", "kept"]),
         json!(["sync", "done"]),
+        json!(["start", "done"]),
         json!(["ready", null]),
     ];
     assert_eq!((seen.ready, states(&seen.told)?), (Ok(true), wanted.to_vec()));
@@ -145,6 +146,7 @@ fn a_package_that_is_here_is_trusted_by_its_name_and_read_whole_and_brought_anew
         json!(["download", "brought"]),
         json!(["model", "kept"]),
         json!(["ranker", "kept"]),
+        json!(["start", "done"]),
         json!(["ready", null]),
     ];
     assert_eq!(states(&told.told)?, wanted);

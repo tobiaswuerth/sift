@@ -6,9 +6,11 @@ use sift_core::time::{Clock, Moment, spanned};
 use sift_encode::Running;
 use sift_search::answer::Offer;
 
+use crate::access::Granted;
 use crate::fault::Fault;
 use crate::reply::ModelStatus;
 use crate::starter::Starter;
+use crate::veil::said;
 
 pub const MODEL_LOADING: Duration = Duration::from_secs(600);
 
@@ -77,10 +79,11 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
         }
     }
 
-    pub fn offer(self: &Arc<Self>) -> Offer<M> {
-        match self.loaded(Duration::ZERO) {
-            Ok(model) => Offer::Ready(model),
-            Err(fault) => Offer::Unready(fault.to_string()),
+    pub fn offer(self: &Arc<Self>, reach: &Granted) -> Offer<M> {
+        match self.awaited(Duration::ZERO) {
+            Some(Ok(model)) => Offer::Ready(model),
+            Some(Err(fault)) => Offer::Unready(said(reach, &fault)),
+            None => Offer::Unready(STILL_LOADING.to_owned()),
         }
     }
 
@@ -153,6 +156,18 @@ impl<M: Running + ?Sized + 'static> ModelSlot<M> {
                 ModelStatus::Failed(retried(self.clock.as_ref(), fault, *at).to_string())
             }
         }
+    }
+}
+
+pub(crate) fn proven<M: Running + ?Sized + 'static>(
+    slot: Option<&Arc<ModelSlot<M>>>,
+    patience: Duration,
+) -> ModelStatus {
+    let Some(slot) = slot else { return ModelStatus::Unset };
+    match slot.awaited(patience) {
+        Some(Ok(model)) => ModelStatus::Ready { device: model.model().device.clone() },
+        Some(Err(fault)) => ModelStatus::Failed(fault.to_string()),
+        None => ModelStatus::Loading,
     }
 }
 

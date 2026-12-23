@@ -11,7 +11,7 @@ use sift_store::lock::Lock;
 use sift_testkit::listen::Acceptor;
 use sift_testkit::wire::request;
 
-use crate::rig::{Sandbox, Tested, at, command, hits, json, quiet, refused, sandbox, sift, text, waited};
+use crate::rig::{Sandbox, Tested, at, command, hits, json, led, quiet, refused, sandbox, sift, text, waited};
 
 pub(crate) struct Serving(RefCell<Child>, PathBuf);
 
@@ -137,9 +137,10 @@ fn a_plain_search_in_a_home_that_is_served_answers_through_its_door() -> Tested 
     let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
     assert_eq!(
         at(&removed, "/store_erased"),
-        json!(
-            "not yet: the running engine holds the home; run `sift stop`, then delete the folder or add the name again"
-        )
+        json!(format!(
+            "not yet: the running engine holds the home; run `{} stop`, then delete the folder or add the name again",
+            led(&kit.home)
+        ))
     );
     Ok(())
 }
@@ -199,9 +200,10 @@ fn a_name_removed_while_serve_runs_is_taken_again_only_with_a_fresh_store() -> T
     let removed = json(&sift(&kit.home, &["remove", "notes"])?)?;
     assert_eq!(
         at(&removed, "/store_erased"),
-        json!(
-            "not yet: the running engine holds the home; run `sift stop`, then delete the folder or add the name again"
-        )
+        json!(format!(
+            "not yet: the running engine holds the home; run `{} stop`, then delete the folder or add the name again",
+            led(&kit.home)
+        ))
     );
     let (code, said) = refused(&sift(&kit.home, &["add", "notes", &text(&other)])?);
     assert_eq!(code, Some(1));

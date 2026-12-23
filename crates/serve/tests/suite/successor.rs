@@ -2,7 +2,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sift_core::held::locked;
-use sift_core::time::{Clock, Moment};
 use sift_engine::call::Call;
 use sift_engine::door::DOOR;
 use sift_engine::engine::Engine;
@@ -11,37 +10,15 @@ use sift_engine::home::Home;
 use sift_engine::reply::Reply;
 use sift_serve::client::Caller;
 use sift_serve::host::Host;
-use sift_testkit::clock::Still;
+use sift_testkit::clock::Eventful;
 use sift_testkit::wire::Canned;
 
 use crate::rig::{Engines, Rig, Tested, caller};
 
 const REACH: Duration = Duration::from_secs(20);
 
-type Event = Box<dyn FnOnce() + Send>;
-
-struct Eventful {
-    still: Still,
-    event: Mutex<Option<Event>>,
-}
-
-impl Clock for Eventful {
-    fn now(&self) -> Moment {
-        self.still.now()
-    }
-
-    fn rest(&self, span: Duration) {
-        self.still.rest(span);
-        let event = locked(&self.event).take();
-        if let Some(event) = event {
-            event();
-        }
-    }
-}
-
 fn waited_through(home: &Home, event: impl FnOnce() + Send + 'static) -> Home {
-    let event: Option<Event> = Some(Box::new(event));
-    Home { clock: Arc::new(Eventful { still: Still::default(), event: Mutex::new(event) }), ..home.clone() }
+    Home { clock: Arc::new(Eventful::at_first_rest(Box::new(event))), ..home.clone() }
 }
 
 struct Succeeded {
@@ -123,5 +100,34 @@ fn an_engine_that_ends_while_a_caller_waits_for_its_door_makes_room_for_a_fresh_
     let home = waited_through(&rig.home, move || drop(engine));
     assert_eq!(counted(&caller(&home, &engines).call(&Call::Collections)?), 2);
     assert_eq!(engines.started(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_call_that_comes_while_an_engine_without_a_door_ends_is_answered_by_a_fresh_one() -> Tested {
+    let rig = Rig::seeded()?;
+    let ending = rig.engine()?;
+    let engines = Engines::new();
+    let home = waited_through(&rig.home, move || drop(ending));
+    let begun = home.clock.now();
+    assert_eq!(counted(&caller(&home, &engines).call(&Call::Collections)?), 2);
+    assert_eq!(engines.started(), 1);
+    assert_eq!(home.clock.now().since(begun), Duration::from_millis(50));
+    Ok(())
+}
+
+#[test]
+fn a_home_held_without_a_door_is_given_up_on_by_a_call_after_the_reach_and_by_a_stop_at_once() -> Tested {
+    let rig = Rig::seeded()?;
+    let _ending = rig.engine()?;
+    let engines = Engines::new();
+    let calling = caller(&rig.home, &engines);
+    let begun = rig.home.clock.now();
+    assert_eq!(calling.reach(&Call::Stop), Ok(None));
+    assert_eq!(rig.home.clock.now(), begun);
+    let folder = rig.home.folder.display();
+    let said = format!("the engine of {folder} is ending and still holds it: try again in a moment");
+    assert_eq!(calling.call(&Call::Status), Err(Fault::Unreachable(said)));
+    assert_eq!((rig.home.clock.now().since(begun), engines.started()), (REACH, 0));
     Ok(())
 }

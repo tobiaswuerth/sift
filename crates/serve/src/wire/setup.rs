@@ -56,6 +56,14 @@ pub enum SetupStep<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         why: Option<&'a str>,
     },
+    Start {
+        package: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        device: Option<&'a str>,
+        state: SetupState,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        why: Option<&'a str>,
+    },
     Ready {
         ready: bool,
         missing: &'a [String],

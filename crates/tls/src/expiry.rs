@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::identity::{Sourced, chain};
-use crate::mistrust::{Mistrust, NO_CERTIFICATE, NO_END};
+use crate::mistrust::{Mistrust, NO_CERTIFICATE, UNDATED};
 
 const PARTS_TAG: u8 = 0x30;
 const VERSION_TAG: u8 = 0xa0;
@@ -18,9 +18,15 @@ const HOURS: u64 = 24;
 const SIXTY: u64 = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CertificateEnd {
+pub struct CertificateMoment {
     pub since_1970: Duration,
     pub written: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Validity {
+    pub begins: CertificateMoment,
+    pub ends: CertificateMoment,
 }
 
 struct DerField<'a> {
@@ -64,16 +70,14 @@ impl<'a> DerFields<'a> {
     }
 }
 
-fn last_moment(certificate: &[u8]) -> Option<DerField<'_>> {
+fn dates(certificate: &[u8]) -> Option<DerFields<'_>> {
     let mut signed = DerFields { rest: certificate }.sequence()?.sequence()?;
     if signed.field()?.tag == VERSION_TAG {
         signed.field()?;
     }
     signed.sequence()?;
     signed.sequence()?;
-    let mut validity = signed.sequence()?;
-    validity.field()?;
-    validity.field()
+    signed.sequence()
 }
 
 fn figures(digits: &[u8]) -> Option<u64> {
@@ -95,7 +99,7 @@ fn days_before(year: u64) -> Option<u64> {
     year.checked_sub(FIRST_YEAR)?.checked_mul(YEAR_DAYS)?.checked_add(leaps)
 }
 
-struct WrittenEnd {
+struct WrittenMoment {
     year: u64,
     month: u64,
     date: u64,
@@ -104,7 +108,7 @@ struct WrittenEnd {
     second: u64,
 }
 
-impl WrittenEnd {
+impl WrittenMoment {
     fn read(field: &DerField<'_>) -> Option<Self> {
         let digits = field.content.strip_suffix(b"Z")?;
         let short = field.tag == SHORT_YEAR_TAG;
@@ -141,18 +145,29 @@ impl WrittenEnd {
     }
 }
 
-#[must_use]
-pub fn ends(certificate: &[u8]) -> Option<CertificateEnd> {
-    let end = WrittenEnd::read(&last_moment(certificate)?)?;
-    let since_1970 = Duration::from_secs(end.seconds()?);
-    let WrittenEnd { year, month, date, hour, minute, second } = end;
+fn moment(field: &DerField<'_>) -> Option<CertificateMoment> {
+    let read = WrittenMoment::read(field)?;
+    let since_1970 = Duration::from_secs(read.seconds()?);
+    let WrittenMoment { year, month, date, hour, minute, second } = read;
     let written = format!("{year:04}-{month:02}-{date:02} {hour:02}:{minute:02}:{second:02} UTC");
-    Some(CertificateEnd { since_1970, written })
+    Some(CertificateMoment { since_1970, written })
 }
 
-pub fn expiry(certificate: &Sourced<'_>) -> Result<CertificateEnd, Mistrust> {
+#[must_use]
+pub fn validity(certificate: &[u8]) -> Option<Validity> {
+    let mut dates = dates(certificate)?;
+    Some(Validity { begins: moment(&dates.field()?)?, ends: moment(&dates.field()?)? })
+}
+
+fn narrowed(held: Validity, other: Validity) -> Validity {
+    Validity {
+        begins: std::cmp::max_by_key(held.begins, other.begins, |begin| begin.since_1970),
+        ends: std::cmp::min_by_key(held.ends, other.ends, |end| end.since_1970),
+    }
+}
+
+pub fn expiry(certificate: &Sourced<'_>) -> Result<Validity, Mistrust> {
     let chain = chain(certificate, NO_CERTIFICATE)?;
-    let ends = chain.iter().map(|one| ends(one)).collect::<Option<Vec<CertificateEnd>>>();
-    let soonest = ends.and_then(|ends| ends.into_iter().min_by_key(|end| end.since_1970));
-    soonest.ok_or_else(|| certificate.unfit(NO_END))
+    let held = chain.iter().map(|one| validity(one)).collect::<Option<Vec<Validity>>>();
+    held.and_then(|held| held.into_iter().reduce(narrowed)).ok_or_else(|| certificate.unfit(UNDATED))
 }

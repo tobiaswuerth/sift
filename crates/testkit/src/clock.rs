@@ -1,6 +1,8 @@
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use sift_core::held::locked;
 use sift_core::time::{Clock, Moment};
 
 pub fn until(holds: impl Fn() -> bool) {
@@ -28,6 +30,34 @@ impl Clock for Still {
 
     fn rest(&self, span: Duration) {
         self.advance(span);
+    }
+}
+
+pub type Occurrence = Box<dyn FnOnce() + Send>;
+
+pub struct Eventful {
+    still: Still,
+    event: Mutex<Option<Occurrence>>,
+}
+
+impl Eventful {
+    #[must_use]
+    pub fn at_first_rest(event: Occurrence) -> Self {
+        Self { still: Still::default(), event: Mutex::new(Some(event)) }
+    }
+}
+
+impl Clock for Eventful {
+    fn now(&self) -> Moment {
+        self.still.now()
+    }
+
+    fn rest(&self, span: Duration) {
+        self.still.rest(span);
+        let event = locked(&self.event).take();
+        if let Some(event) = event {
+            event();
+        }
     }
 }
 

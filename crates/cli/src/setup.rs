@@ -2,6 +2,7 @@ mod console;
 mod conclusion;
 mod answers;
 mod plan;
+mod proving;
 mod questions;
 mod steps;
 
@@ -17,9 +18,10 @@ use crate::named::Packages;
 use crate::setup::answers::Answers;
 pub use crate::setup::console::Console;
 use crate::setup::plan::{Agenda, Findings};
+pub use crate::setup::proving::Asking;
 use crate::setup::questions::{ask_all, ask_licences};
+pub use crate::setup::steps::Surroundings;
 use crate::setup::steps::{Gait, Walk};
-pub use crate::setup::steps::{Refresh, Surroundings};
 
 const UNATTENDED: &str = "nobody is here to ask, and nothing was changed";
 

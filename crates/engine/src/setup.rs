@@ -192,14 +192,14 @@ impl Setup {
         Ok(held)
     }
 
-    pub(crate) fn learned(&self, scopes: &[Scope]) -> Learned {
+    pub(crate) fn learned(&self, scopes: &[Scope], reach: &Granted) -> Learned {
         let encoded = |scope: &Scope| scope.collection.snapshot().parts().iter().any(|part| !part.vectors.is_empty());
         let meaning = match &self.encoders {
             None => Offer::Off,
-            Some(slot) if scopes.iter().any(encoded) => slot.offer(),
+            Some(slot) if scopes.iter().any(encoded) => slot.offer(reach),
             Some(_) => Offer::Unready(UNENCODED.to_owned()),
         };
-        Learned { meaning, ranking: self.rankers.as_ref().map_or(Offer::Off, ModelSlot::offer) }
+        Learned { meaning, ranking: self.rankers.as_ref().map_or(Offer::Off, |slot| slot.offer(reach)) }
     }
 
     pub(crate) fn scoped(&self, names: &[String], reach: &Granted) -> Result<Scoped, Fault> {

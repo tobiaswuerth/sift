@@ -8,6 +8,7 @@ use sift_cli::named::Offering;
 use sift_cli::setup::{Console, Surroundings, setup};
 use sift_core::num::{far, wide};
 use sift_encode::worker::WorkerDevice;
+use sift_engine::call::Call;
 use sift_engine::config::{Config, Origin, Remote, Secret};
 use sift_engine::fault::Fault;
 use sift_engine::home::Home;
@@ -112,6 +113,7 @@ fn a_check_names_what_would_be_downloaded_and_changes_nothing() -> Tested {
         json!(["model", "wanted"]),
         json!(["ranker", "kept"]),
         json!(["sync", "wanted"]),
+        json!(["start", "wanted"]),
         json!(["ready", null]),
     ];
     assert_eq!((seen.ready, states(&seen.told)?), (Ok(false), wanted.to_vec()));
@@ -172,9 +174,9 @@ fn heard(scene: &Scene, input: &mut dyn BufRead, said: &mut dyn Write) -> Result
     let dial = || Ok(scene.counter.dialled(Depot::ask));
     let offering = Offering { entries: scene.counter.entries(), dial: &dial, onlooker: &mut Silent };
     let console = Console { input, said, told: &mut Vec::new(), attended: true };
-    let syncing = &mut scene.answering.clone();
+    let asking = &mut |call: &Call| scene.asked(call);
     setup(
-        &mut Surroundings { home: &scene.counter.home, invoked: "sift", offering, console, syncing },
+        &mut Surroundings { home: &scene.counter.home, invoked: "sift", offering, console, asking },
         &SetupArguments::default(),
     )
 }
@@ -215,8 +217,8 @@ fn an_output_that_closes_after_any_line_ends_the_setup_with_the_reason() -> Test
     let answers = scene.script("NOTES\n\n\n\n\n\nyes\n");
     let whole = scene.run(&SetupArguments::default(), Some(&answers));
     let ends = [whole.said.matches('\n').count(), whole.told.matches('\n').count()];
-    assert_eq!(ends, [16, 7]);
-    for [said, told] in (0..16).map(|lines| [lines, 7]).chain((0..7).map(|lines| [16, lines])) {
+    assert_eq!(ends, [17, 8]);
+    for [said, told] in (0..17).map(|lines| [lines, 8]).chain((0..8).map(|lines| [17, lines])) {
         let home = Home { folder: scene.folder.path().join(format!("{said}-{told}")), ..scene.counter.home.clone() };
         let console = Console {
             input: &mut Cursor::new(&answers),
@@ -225,8 +227,8 @@ fn an_output_that_closes_after_any_line_ends_the_setup_with_the_reason() -> Test
             attended: true,
         };
         let offering = Offering { entries: scene.counter.entries(), dial: &dial, onlooker: &mut Silent };
-        let syncing = &mut scene.answering.clone();
-        let around = &mut Surroundings { home: &home, invoked: "sift", offering, console, syncing };
+        let asking = &mut |call: &Call| scene.asked(call);
+        let around = &mut Surroundings { home: &home, invoked: "sift", offering, console, asking };
         let ended = setup(around, &SetupArguments::default());
         let why = "what setup has to say could not be written";
         assert!(matches!(&ended, Err(Fault::Failed(reason)) if reason.starts_with(why)), "{said} {told}: {ended:?}");

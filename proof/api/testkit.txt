@@ -4,6 +4,9 @@ crate::catalogs::sifted fn sifted < 'a > (paths : impl ExactSizeIterator < Item 
 crate::clock mod
 crate::clock::Counting struct
 crate::clock::Counting::reads fn reads (& self) -> u64
+crate::clock::Eventful struct
+crate::clock::Eventful::at_first_rest fn at_first_rest (event : Occurrence) -> Self
+crate::clock::Occurrence type = Box < dyn FnOnce () + Send >
 crate::clock::Still struct
 crate::clock::Still::advance fn advance (& self , span : Duration)
 crate::clock::Ticking struct

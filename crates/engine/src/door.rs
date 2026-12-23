@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use sift_store::failure::Failure;
 use sift_store::lock::Lock;
 
@@ -7,6 +9,8 @@ use crate::home::Home;
 use crate::json::door::{DoorFile, FILE, door_parsed, door_printed};
 
 pub const DOOR: &str = FILE;
+const VACATING: Duration = Duration::from_secs(15);
+const VACATING_POLL: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Door {
@@ -30,6 +34,18 @@ pub fn withheld(home: &Home) -> Result<bool, Fault> {
         Ok(_free) => Ok(false),
         Err(Failure::Owned(_)) => Ok(true),
         Err(failure) => Err(failure.into()),
+    }
+}
+
+pub fn vacated(home: &Home) -> Result<Lock, Failure> {
+    let begun = home.clock.now();
+    loop {
+        match Lock::hold(&home.folder) {
+            Err(Failure::Owned(_)) if found(home).is_none() && home.clock.now().since(begun) < VACATING => {
+                home.clock.rest(VACATING_POLL);
+            }
+            held => return held,
+        }
     }
 }
 
