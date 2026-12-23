@@ -293,6 +293,37 @@ held 1.6 GB. A first sync of the same abstracts with the model, sampled every se
 by a crash of the machine: all passages known after 311 s, until then the engine at a median of 4.53 GiB, p99 5.30,
 largest 5.35, and at most 51 live segments; then 13 segments, 3.0 GiB and 1,944 passages a second.
 
+### What a question reads, by section, 2026-12-23
+
+Counted, not timed (#212): the same store as above, 1,000 public questions of the twelve sets by words alone, `size`
+4000, in four parts of 250, each part from an opened store with an empty block cache (512 MiB). In KiB a question:
+"used" is what the readers asked for, a block counts once a question, and "read" is what came from the files.
+
+| Section | Used | In blocks of 64 KiB | Used of it | In blocks of 4 KiB | Used of it | Read cold, times / KiB |
+|---|---|---|---|---|---|---|
+| Word file, hits (the word lists) | 24,984 | 37,605 | 66% | 26,477 | 94% | 207 / 13,310 |
+| Word file, heads of the lists | 1,470 | 12,542 | 12% | 2,195 | 67% | 82 / 5,929 |
+| Word file, dictionary | 820 | 11,331 | 7.2% | 1,564 | 52% | 44 / 2,925 |
+| Word file, rows | 6.9 | 11,361 | 0.06% | 754 | 0.9% | 105 / 6,713 |
+| Text file, frames of text | 86.5 | 296 | 29% | 99.6 | 87% | 3 / 295 |
+| Text file, where a document lies | 1.4 | 730 | 0.19% | 48.2 | 2.9% | 11 / 701 |
+| Text file, where its frames lie | 0.1 | 200 | 0.04% | 13.2 | 0.6% | 2 / 108 |
+| Text file, marks | 1.0 | 729 | 0.13% | 47.7 | 2.0% | 11 / 704 |
+| Catalog, entries | 758 | 4,770 | 16% | 1,060 | 72% | 46 / 3,252 |
+| Catalog, rows | 122 | 850 | 14% | 167 | 73% | 11 / 818 |
+| Catalog, sieve of the paths | 56.8 | 57.9 | 98% | 56.9 | 99.9% | 0 / 57 |
+| All | 28,307 | 80,471 | 35% | 32,482 | 87% | 522 / 34,811 |
+
+- A question touches blocks of 78.6 MiB, so the cache is turned over about every six questions and the second round
+  reads as much as the first: 33.6 and 34.0 MiB.
+- Five sections use under a tenth of the blocks read for them: the rows and the dictionary of the word files, and in
+  the text files the places of documents and of frames and the marks. The heads of the word lists and the
+  entries and rows of the catalog use 12 to 16%.
+- With these eight in blocks of 4 KiB a question would touch 42.8 MiB, of which 36.7 are the word lists. Their
+  checksums would take 0.87 bytes of memory a passage in place of 0.05. #491 (M5.14) proposes it.
+- The sections of clustered vector files lie in blocks of 4 KiB already. For 20 of the questions, warm: members and
+  sign bits 43.5 of 76.8 MiB used (57%), codes 3.1 of 12.3 MiB (25%). Section 16 has the counts at 64 KiB.
+
 ## 8. Sizes
 
 Bytes per passage after a sync without a model, on samples of eight kinds of collection (20,000 records or 500
