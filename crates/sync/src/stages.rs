@@ -15,10 +15,12 @@ use crate::convert::{Format, drafted, format};
 use crate::converting::{Lodging, TAKEN, convert_file, convert_text, escaped, lodging};
 use crate::encode;
 use crate::folding::{MERGE, finish_fold};
+use crate::gaps::{Cause, Gap};
 use crate::records::record;
-use crate::run::{RECORD, Run, Sort, done_work, note_fields, owner, resend, send, skip, unchanged_documents};
+use crate::run::{RECORD, Run, done_work, note_fields, owner, resend, send, skip};
 use crate::seal::{gather, index};
 use crate::source::Listed;
+use crate::standing::{Sort, Unchanged, fail_unread, unchanged};
 use crate::work::{Fetch, FetchKind, Ready, Word, Work, held};
 
 const MOST_FILE: u64 = 64 << 20;
@@ -116,7 +118,7 @@ fn list(run: &Run, start: String, emit: &mut Emit<Work>) {
             Ok(listing) => listing,
             Err(failure) => {
                 run.keep_under(&below(&folder, ""));
-                run.fail(folder, failure.to_string());
+                fail_unread(run, folder, &failure.to_string());
                 continue;
             }
         };
@@ -152,15 +154,21 @@ fn compare(run: &Run, folder: &str, files: Vec<Listed>, emit: &mut Emit<Work>) {
                 continue;
             }
         };
-        let held = known.as_ref().filter(|entry| entry.state.stamp() == Some(stamp));
-        let fresh = held.is_some_and(|entry| fresh(run, &target, entry));
-        if !run.rederiving && fresh {
-            let documents = held.map_or(0, |entry| unchanged_documents(run, &path, sort_of(&target), entry));
-            run.counts.unchanged.fetch_add(documents, Ordering::Relaxed);
-            run.keep_under(&format!("{path}#"));
+        let held = known.filter(|entry| entry.state.stamp() == Some(stamp) && !run.rederiving);
+        if let Some(entry) = held.filter(|entry| fresh(run, &target, entry)) {
+            pass_over(run, sort_of(&target), entry);
         } else {
             send(run, emit, Word::Read(Fetch { path, stamp, target, from: 0, line: 1 }), 1);
         }
+    }
+}
+
+fn pass_over(run: &Run, sort: Sort, entry: Entry) {
+    let Unchanged { documents, refused } = unchanged(run, sort, &entry);
+    run.counts.unchanged.fetch_add(documents, Ordering::Relaxed);
+    run.keep_under(&format!("{}#", entry.path));
+    if let Some(reason) = refused {
+        run.fail(entry.path, reason);
     }
 }
 
@@ -174,7 +182,7 @@ fn fresh(run: &Run, target: &FetchKind, entry: &Entry) -> bool {
 fn read_whole(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
     let bytes = match run.source.read(&fetch.path, 0, MOST_FILE + 1) {
         Ok(bytes) => bytes,
-        Err(failure) => return run.fail(fetch.path, failure.to_string()),
+        Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
     };
     if wide(bytes.len()) > MOST_FILE {
         return read_large(run, fetch, &bytes, emit);
@@ -196,7 +204,7 @@ fn read_large(run: &Run, fetch: Fetch, first: &[u8], emit: &mut Emit<Work>) {
     let content = match hashed(run, &fetch, first) {
         Ok(Some(content)) => content,
         Ok(None) => return refuse(run, fetch, FILE_CHANGED),
-        Err(failure) => return run.fail(fetch.path, failure.to_string()),
+        Err(failure) => return fail_unread(run, fetch.path, &failure.to_string()),
     };
     if fetch.target.kind().is_some_and(|kind| kind.nests) || run.claim(&content, fetch.target.kind()) {
         send(run, emit, Word::File { fetch, content, file }, 1);
@@ -233,7 +241,7 @@ fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
             Ok(bytes) => bytes,
             Err(failure) => {
                 run.keep_under(&format!("{}#", fetch.path));
-                return run.fail(fetch.path, failure.to_string());
+                return fail_unread(run, fetch.path, &failure.to_string());
             }
         };
         let last = wide(bytes.len()) < span;
@@ -242,7 +250,7 @@ fn chunk(run: &Run, fetch: Fetch, emit: &mut Emit<Work>) {
             Some(end) => break (bytes, end, last),
             None if span >= MOST_FILE => {
                 run.keep_under(&format!("{}#", fetch.path));
-                return run.fail(fetch.path, "holds a line longer than 64 MiB: split it".to_owned());
+                return fail_unread(run, fetch.path, "holds a line longer than 64 MiB: split it");
             }
             None => span = span.saturating_mul(2),
         }
@@ -280,8 +288,8 @@ fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Optio
     let record = match record(line, number) {
         Ok(record) => record,
         Err(unread) => {
-            run.fail(path.to_owned(), format!("line {number} {unread}"));
-            return None;
+            let reason = format!("line {number} {unread}");
+            return refuse_line(run, path, Gap { place: number, reason, cause: Cause::Content });
         }
     };
     let content = ContentHash::of(line);
@@ -293,12 +301,11 @@ fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Optio
                 "line {number}: another record of this file has the id `{}` too: give each record its own id",
                 record.id
             );
-            run.fail(path.to_owned(), reason);
-            return None;
+            return refuse_line(run, path, Gap { place: number, reason, cause: Cause::Content });
         }
         Lodging::Taken => {
-            run.fail(path.to_owned(), format!("line {number}: {TAKEN}"));
-            return None;
+            let reason = format!("line {number}: {TAKEN}");
+            return refuse_line(run, path, Gap { place: number, reason, cause: Cause::Address });
         }
     };
     note_fields(run, path, number, record.dropped, record.first_dropped.as_deref());
@@ -309,4 +316,10 @@ fn recorded(run: &Run, file: &RecordFile<'_>, number: u64, line: &[u8]) -> Optio
     let fresh = run.claim(&content, None);
     let draft = fresh.then(|| drafted(content, titled(&record.title, &record.text), &record.fields, run.plan.policy));
     Some(Ready { entry, draft })
+}
+
+fn refuse_line(run: &Run, path: &str, gap: Gap) -> Option<Ready> {
+    run.fail(path.to_owned(), gap.reason.clone());
+    run.gaps.add(path, gap);
+    None
 }

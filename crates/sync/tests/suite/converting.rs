@@ -77,7 +77,7 @@ fn a_converter_that_fails_leaves_a_failed_row_tried_again_only_when_the_file_cha
     assert_eq!((report.failed.len(), report.failures, report.added), (1, 1, 1));
     assert_eq!(fake.calls(), ["bad.aa"]);
     let again = kit.sync()?;
-    assert_eq!((again.failures, again.unchanged), (0, 1));
+    assert_eq!((again.failed, again.failures, again.unchanged), (report.failed, 1, 1));
     assert_eq!(fake.calls(), ["bad.aa"]);
     fake.behaving(Trouble::None);
     kit.tree.put("bad.aa", "granite repaired");
@@ -109,7 +109,7 @@ fn a_converter_that_hangs_dies_answers_garbage_or_a_gigabyte_ends_the_worker_twi
         assert_eq!(failed.reason, wanted, "{trouble:?}");
         assert_eq!(fake.calls(), ["bad.aa", "bad.aa"], "{trouble:?}");
         let again = kit.sync()?;
-        assert_eq!((again.failures, again.unchanged), (0, 0));
+        assert_eq!((again.failed, again.failures, again.unchanged), (report.failed, 1, 0));
         assert_eq!(fake.calls().len(), 2, "{trouble:?}");
     }
     Ok(())
@@ -191,7 +191,7 @@ fn every_file_of_a_content_that_cannot_be_converted_is_named_as_failed() -> Test
     assert_eq!((report.failed, report.failures, report.added), (vec![named("one.aa"), named("two.aa")], 2, 0));
     assert_eq!(fake.calls().len(), 1);
     let again = kit.sync()?;
-    assert_eq!((again.failures, again.added, fake.calls().len()), (0, 0, 1));
+    assert_eq!((again.failed, again.added, fake.calls().len()), (vec![named("one.aa"), named("two.aa")], 0, 1));
     Ok(())
 }
 

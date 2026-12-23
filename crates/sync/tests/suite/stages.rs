@@ -11,6 +11,8 @@ use sift_testkit::kit::Kit;
 
 use crate::support::{plan, put, run, sized, tag};
 
+const STAYS: &str = "; what an earlier sync read of it is still found";
+
 type Tested = Result<(), Box<dyn std::error::Error>>;
 
 const ONE_RECORD: &str = "{\"id\": \"a\", \"text\": \"first granite\"}\n";
@@ -80,7 +82,7 @@ fn a_folder_that_cannot_be_listed_is_named_and_what_it_held_is_kept() -> Tested 
     assert_eq!(kit.sync()?.added, 3);
     kit.tree.refuse(&["bad"]);
     let report = kit.sync()?;
-    assert_eq!(report.failed, [Skipped { path: "bad".to_owned(), reason: "bad: access is denied".to_owned() }]);
+    assert_eq!(report.failed, [Skipped { path: "bad".to_owned(), reason: format!("bad: access is denied{STAYS}") }]);
     assert_eq!((report.removed, report.unchanged), (0, 1));
     assert_eq!(kit.collection.snapshot().manifest().documents, 3);
     Ok(())
@@ -221,7 +223,7 @@ fn a_records_file_that_cannot_be_read_is_named_and_its_records_are_kept() -> Tes
     let report = kit.sync()?;
     assert_eq!(
         report.failed,
-        [Skipped { path: "rows.jsonl".to_owned(), reason: "rows.jsonl: access is denied".to_owned() }]
+        [Skipped { path: "rows.jsonl".to_owned(), reason: format!("rows.jsonl: access is denied{STAYS}") }]
     );
     assert_eq!((report.removed, kit.collection.snapshot().manifest().documents), (0, 1));
     Ok(())

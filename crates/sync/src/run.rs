@@ -16,6 +16,7 @@ use sift_store::manifest::Segment;
 
 use crate::addresses::{Addresses, Owner};
 use crate::claims::Claims;
+use crate::gaps::Gaps;
 use crate::marks::Marks;
 use crate::merge::Fold;
 use crate::pass::{Footing, Pass};
@@ -46,12 +47,6 @@ pub(crate) struct Tallies {
     pub(crate) unchanged: AtomicU64,
     pub(crate) skipped: AtomicU64,
     pub(crate) passages: AtomicU64,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum Sort {
-    File,
-    Record,
 }
 
 #[derive(Clone, Default)]
@@ -100,6 +95,7 @@ pub(crate) struct Run {
     marks: Mutex<Marks>,
     kept: Mutex<HashSet<String>>,
     pub(crate) claims: Claims,
+    pub(crate) gaps: Gaps,
     failed: Mutex<Failed>,
     skipped: Mutex<BTreeSet<Skipped>>,
     dropped_fields: Mutex<DroppedFields>,
@@ -137,6 +133,7 @@ impl Run {
             marks: Mutex::new(Marks::new(&rows)),
             kept: Mutex::default(),
             claims: Claims::default(),
+            gaps: Gaps::default(),
             failed: Mutex::default(),
             skipped: Mutex::default(),
             dropped_fields: Mutex::default(),
@@ -293,14 +290,14 @@ pub(crate) fn holds(run: &Run, content: &ContentHash, kind: Option<&ConverterKin
     stored(run, held)
 }
 
-fn checked<T>(run: &Run, held: Result<T, Failure>, otherwise: T) -> T {
+pub(crate) fn checked<T>(run: &Run, held: Result<T, Failure>, otherwise: T) -> T {
     held.unwrap_or_else(|failure| {
         run.stop(failure);
         otherwise
     })
 }
 
-fn stored(run: &Run, held: Result<bool, Failure>) -> bool {
+pub(crate) fn stored(run: &Run, held: Result<bool, Failure>) -> bool {
     checked(run, held, false)
 }
 
@@ -310,28 +307,6 @@ pub(crate) fn owner(run: &Run, file: &str) -> Owner {
 
 pub(crate) fn located(run: &Run, path: &str) -> Option<Position> {
     checked(run, run.before.catalog().locate(run.collection.working(), path), None)
-}
-
-pub(crate) fn unchanged_documents(run: &Run, path: &str, sort: Sort, entry: &Entry) -> u64 {
-    match &entry.state {
-        State::Held { content: Some(_), .. } if matches!(sort, Sort::Record) => {
-            records_under(run, path).saturating_add(1)
-        }
-        State::Held { content: Some(_), .. } => 1,
-        State::Held { content: None, .. } if matches!(sort, Sort::Record) => records_under(run, path),
-        State::Held { content: None, .. } | State::Failed { .. } | State::Gone => 0,
-    }
-}
-
-fn records_under(run: &Run, path: &str) -> u64 {
-    let prefix = format!("{path}#");
-    let mut count = 0_u64;
-    let scan = run.before.catalog().scan(run.collection.working(), &prefix, &mut |entry| {
-        let under = entry.path.starts_with(&prefix);
-        count = count.saturating_add(u64::from(under && of_record(&entry)));
-        under
-    });
-    if stored(run, scan.map(|()| true)) { count } else { 0 }
 }
 
 pub(crate) fn of_record(entry: &Entry) -> bool {
