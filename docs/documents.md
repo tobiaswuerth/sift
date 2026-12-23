@@ -85,6 +85,11 @@ size or checksum does not hold is passed over with a note when the message also 
 whose pages cannot be loaded is read without them: a note names the pages and the cause, and the field
 `pages_unread` counts them.
 
+A picture that a mail shows inside its text is a document of its own from 200 pixels on each side, as its header
+says; a smaller one, mostly a logo, a line or a dot that counts readers, stays a name in the mail's list of
+attachments and costs the reading model no page. Shown is what the mail's web page names by its content id, and what
+Outlook marks as drawn in the body or as hidden from the list. An attached picture is a document whatever its size.
+
 Text is read in the set the file states. The sets of the web standard are read (UTF-8 and UTF-16, the ISO 8859,
 Windows, KOI8 and Mac sets it lists, and those of Chinese, Japanese and Korean), and the DOS pages 437 and 850. Not
 read are the pages 720, 852, 857, 1361 and other old single-byte pages, ISO-2022-KR, ISO-2022-CN, HZ and EUC-TW, and a
@@ -188,7 +193,8 @@ A field holds at most 1 KiB. A longer subject, place or address, or a longer tit
 text and in no field. A field holds no control characters.
 
 A file that holds others is read anew when the reader of anything it may hold changes. A value under a merged cell
-is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it.
+is left out, in Excel and OpenDocument alike, as the spreadsheet program does not show it. The name of a sheet stands
+with every piece of its tables: past 200 bytes it is cut, with a mark (Excel allows 31 characters).
 
 Decided by the owner on 2026-12-19: mail is read as `.eml` and `.msg`, not `.pst`; on 2026-12-22: pictures are read
 by default, and an archive becomes one document for each file inside. The PDF library

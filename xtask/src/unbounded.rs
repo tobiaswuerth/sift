@@ -2,6 +2,18 @@ use crate::allowed::Allowed;
 
 pub const BOUNDS: &[Allowed] = &[
     Allowed {
+        place: "crates/core/src/text.rs Converted",
+        kind: "starts",
+        hash: "8e28e30cc1c5bdbf69f019e867cc029d",
+        reason: "one entry per line of a document being converted, bounded by the 64 MiB document read and dropped after the segment is built: call life",
+    },
+    Allowed {
+        place: "crates/core/src/text.rs Converted",
+        kind: "blocks",
+        hash: "8e28e30cc1c5bdbf69f019e867cc029d",
+        reason: "one entry per block of a document being converted, bounded by the 64 MiB document read and dropped after the segment is built: call life",
+    },
+    Allowed {
         place: "crates/encode/src/link.rs Waiting",
         kind: "urgent",
         hash: "888a1dfe853f7f4c3231712f3b3c17a7",
@@ -110,6 +122,12 @@ pub const BOUNDS: &[Allowed] = &[
         reason: "one cut per passage of one document, bounded by the 64 MiB document: call life",
     },
     Allowed {
+        place: "crates/index/src/wording.rs Wording",
+        kind: "packed",
+        hash: "7acf79ca0ad778a7d919de783df5f450",
+        reason: "the words of one passage once each with their weights, bounded by the passage and the title and headings above it, and dropped after its segment is built: call life",
+    },
+    Allowed {
         place: "crates/model/src/formula.rs Formula",
         kind: "inputs",
         hash: "f7f8f032ccbdd03ea239428af8d07bc7",
@@ -163,6 +181,18 @@ pub const BOUNDS: &[Allowed] = &[
         kind: "catalogs",
         hash: "09992bb4dcd11957b8fa471a50fd6d39",
         reason: "one layered catalog per catalog file recorded in the manifest, bounded by MOST_LAYERS in catalog",
+    },
+    Allowed {
+        place: "crates/store/src/cache.rs Resident",
+        kind: "block",
+        hash: "6f6f29e61c116d9206d56584dbec12b4",
+        reason: "one block of a file as it was read, counted in Lru.bytes, which eviction keeps within the shard's room",
+    },
+    Allowed {
+        place: "crates/store/src/shards.rs Shards",
+        kind: "others",
+        hash: "74257b087b5efe046fec5fa2b22a336d",
+        reason: "as many locks as the maker asks for, made once and never grown: one for each 8 MiB of the cache's budget, the racks of the open files, SHARD_COUNT for addresses",
     },
     Allowed {
         place: "crates/sync/src/pass.rs Pass",

@@ -11,6 +11,7 @@ const TIME_MARK: char = 't';
 const UTC_MARK: char = 'z';
 const OFFSET_MARKS: [char; 2] = ['+', '-'];
 const FRACTION_MARK: char = '.';
+const DAY_MARKS: usize = 2;
 const FIELD_LEAST_DATE: usize = 7;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -83,7 +84,9 @@ pub struct DateParts<'a> {
 
 #[must_use]
 pub fn dated(value: &str) -> Option<DateParts<'_>> {
-    let found = match value.split_once(TIME_MARK) {
+    let whole_day = |day: &str| day.matches(DAY_MARK).count() == DAY_MARKS;
+    let spaced = || value.split_once(' ').filter(|(day, time)| whole_day(day) && time.contains(CLOCK_MARK));
+    let found = match value.split_once(TIME_MARK).or_else(spaced) {
         Some((_, "")) => return None,
         Some((day, time)) => DateParts { day, time: clock(time)? },
         None => DateParts { day: value, time: "" },
@@ -100,7 +103,8 @@ fn clock(time: &str) -> Option<&str> {
         (None, Some((local, offset))) if digits(&offset.replacen(CLOCK_MARK, "", 1)) => local,
         (None, Some(_)) => return None,
         (None, None) => time,
-    };
+    }
+    .trim();
     match local.split_once(FRACTION_MARK) {
         Some((whole, fraction)) => digits(fraction).then_some(whole),
         None => Some(local),

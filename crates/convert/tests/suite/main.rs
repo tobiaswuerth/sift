@@ -164,3 +164,4 @@ mod pictures_tiff;
 mod pictures_limits;
 mod pictures_hostile;
 mod pictures_breaking;
+mod mail_shown;
