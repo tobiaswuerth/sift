@@ -5,7 +5,7 @@ use sift_convert::serve;
 use sift_core::place::Place;
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::{Message, Sent, Ticket};
+use sift_proto::message::{Message, Sent, SkippedFile, Ticket};
 use sift_proto::readout::{Body, Readout};
 use sift_proto::stream::{receive, send};
 
@@ -288,15 +288,24 @@ pub(crate) fn convert_sent(name: &str, sent: Sent) -> Tested<Vec<Piece>> {
     }
 }
 
-pub(crate) fn read_sent(name: &str, sent: Sent) -> Tested<Vec<Readout>> {
-    let request = Message::Convert { call: Ticket { id: 1, urgent: false, budget_ms: 0 }, name: name.to_owned(), sent };
+pub(crate) fn answers_to(name: &str, sent: Sent, skipped: Vec<SkippedFile>) -> Tested<Vec<Message>> {
+    let call = Ticket { id: 1, urgent: false, budget_ms: 0 };
+    let request = Message::Convert { call, name: name.to_owned(), sent, skipped };
     let mut wire = Vec::new();
     send(&mut wire, &request)?;
     let mut from = Cursor::new(wire);
     let mut to = Vec::new();
     serve(&mut from, &mut to)?;
     let mut answers = Cursor::new(to);
-    match receive(&mut answers)? {
+    let mut found = Vec::new();
+    while let Some(answer) = receive(&mut answers)? {
+        found.push(answer);
+    }
+    Ok(found)
+}
+
+pub(crate) fn read_sent(name: &str, sent: Sent) -> Tested<Vec<Readout>> {
+    match answers_to(name, sent, Vec::new())?.pop() {
         Some(Message::Readouts { readouts, .. }) => Ok(readouts),
         Some(Message::Failed { reason, .. }) => Err(reason.into()),
         other => Err(format!("an unexpected answer: {other:?}").into()),

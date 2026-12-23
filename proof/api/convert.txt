@@ -3,6 +3,7 @@ crate use crate :: converters :: { CONVERT_DEADLINE , CONVERT_IDLE , Converters 
 crate use crate :: drawing :: GivePage
 crate use crate :: fault :: { ConvertFault , FILE_CHANGED }
 crate use crate :: layout :: converted
+crate use crate :: nested :: Tour
 crate use crate :: pdf :: PdfLibrary
 crate use crate :: role :: { Allotment , Converter , ConverterKind }
 crate use crate :: worker :: { ANSWER_QUEUE , Process }
@@ -18,11 +19,16 @@ crate::converters::Converters::spawned fn spawned (program : & Path , clock : Ar
 crate::converters::MEMORY_CAP const u64
 crate::converters::Opener type = Arc < dyn Fn () -> Result < Arc < dyn Converter > , ConvertFault > + Send + Sync >
 crate::drawing::GivePage type < 'a > = dyn FnMut (u32 , Result < DrawnPage , ConvertFault >) -> ControlFlow < () > + 'a
-crate::fault::ConvertFault enum {Unreachable (String), Ended (String), Refused (String), Late (Duration)}
+crate::fault::ConvertFault enum {Unreachable (String), Ended (String), Refused (String), Late (Duration), Untaken (String), Inside { path : String , others : usize , fault : Box < Self > }}
 crate::fault::ConvertFault::ends_worker const fn ends_worker (& self) -> bool
+crate::fault::ConvertFault::root fn root (& self) -> & Self
+crate::fault::ConvertFault::skipping fn skipping (& self) -> Option < SkippedFile >
 crate::fault::FILE_CHANGED const & str
 crate::kind::kind fn kind (name : & str) -> Option < ConverterKind >
 crate::layout::converted fn converted (blocks : & [Piece]) -> Converted
+crate::nested::Tour struct < 'a >
+crate::nested::Tour.skipped field & 'a [SkippedFile]
+crate::nested::Tour.tell field & 'a mut dyn FnMut (& str)
 crate::pdf::PdfLibrary struct
 crate::pdf::PdfLibrary::at const fn at (path : Option < PathBuf >) -> Self
 crate::pdf::PdfLibrary::beside fn beside (program : io :: Result < PathBuf > , named : Option < OsString > , file : & str) -> Self
@@ -32,8 +38,8 @@ crate::role::Allotment.patience field Duration
 crate::role::Converter trait : Send + Sync
 crate::role::Converter::allotment fn allotment (& self) -> Allotment
 crate::role::Converter::broken fn broken (& self) -> Option < ConvertFault >
-crate::role::Converter::convert fn convert (& self , name : & str , bytes : Vec < u8 >) -> Result < Vec < Readout > , ConvertFault >
-crate::role::Converter::convert_file fn convert_file (& self , name : & str , file : & Path , size : u64) -> Result < Vec < Readout > , ConvertFault >
+crate::role::Converter::convert fn convert (& self , name : & str , bytes : Vec < u8 > , skipped : & [SkippedFile]) -> Result < Vec < Readout > , ConvertFault >
+crate::role::Converter::convert_file fn convert_file (& self , name : & str , file : & Path , size : u64 , skipped : & [SkippedFile] ,) -> Result < Vec < Readout > , ConvertFault >
 crate::role::Converter::kind fn kind (& self , name : & str) -> Option < ConverterKind >
 crate::role::ConverterKind struct
 crate::role::ConverterKind.name field String
@@ -41,13 +47,13 @@ crate::role::ConverterKind.nests field bool
 crate::role::ConverterKind.version field u64
 crate::serve::Readers trait
 crate::serve::Readers::draw fn draw (& mut self , name : & str , sent : & Sent , wanted : & PagesWanted , give : & mut GivePage < '_ > ,) -> Result < () , ConvertFault >
-crate::serve::Readers::read fn read (& mut self , name : & str , sent : & Sent) -> Result < Vec < Readout > , ConvertFault >
+crate::serve::Readers::read fn read (& mut self , name : & str , sent : & Sent , tour : Tour < '_ >) -> Result < Vec < Readout > , ConvertFault >
 crate::serve::serve fn serve (from : & mut dyn Read , to : & mut dyn Write) -> io :: Result < () >
 crate::serve::serve_by fn serve_by (from : & mut dyn Read , to : & mut dyn Write , readers : & mut dyn Readers) -> io :: Result < () >
 crate::serve::serve_with fn serve_with (from : & mut dyn Read , to : & mut dyn Write , pdf : & mut PdfLibrary) -> io :: Result < () >
 crate::worker::ANSWER_QUEUE const usize
 crate::worker::Process struct
-crate::worker::Process::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration ,) -> Result < Self , ConvertFault >
-crate::worker::Process::paired_with fn paired_with (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration , spawn : Spawn < '_ > ,) -> Result < Self , ConvertFault >
-crate::worker::Process::start fn start (program : & Path , patience : Duration , cap : Option < u64 >) -> Result < Self , ConvertFault >
-crate::worker::Process::started_with fn started_with (program : & Path , patience : Duration , cap : Option < u64 > , spawn : Spawn < '_ > ,) -> Result < Self , ConvertFault >
+crate::worker::Process::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration , clock : Arc < dyn Clock > ,) -> Result < Self , ConvertFault >
+crate::worker::Process::paired_with fn paired_with (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , patience : Duration , clock : Arc < dyn Clock > , spawn : Spawn < '_ > ,) -> Result < Self , ConvertFault >
+crate::worker::Process::start fn start (program : & Path , patience : Duration , cap : Option < u64 > , clock : Arc < dyn Clock > ,) -> Result < Self , ConvertFault >
+crate::worker::Process::started_with fn started_with (program : & Path , patience : Duration , cap : Option < u64 > , clock : Arc < dyn Clock > , spawn : Spawn < '_ > ,) -> Result < Self , ConvertFault >

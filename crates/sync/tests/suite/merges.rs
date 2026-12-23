@@ -180,11 +180,13 @@ fn a_document_without_passages_is_still_read_after_its_segment_is_merged() -> Te
     put(&kit, 0, 2);
     kit.sync()?;
     assert_eq!(segments(&kit), 1);
-    let before = kit.read("kit/docs/blank.txt", 100)?;
+    let told = |from: &Kit| from.read("kit/docs/blank.txt", 100).err().map(|refusal| refusal.to_string());
+    let empty = Some("`kit/docs/blank.txt` is empty: it holds no text to read".to_owned());
+    assert_eq!(told(&kit), empty);
     put(&kit, 2, 21);
     kit.sync()?;
     assert_eq!(segments(&kit), 1);
-    assert_eq!(kit.read("kit/docs/blank.txt", 100)?, before);
+    assert_eq!(told(&kit), empty);
     Ok(())
 }
 

@@ -6,6 +6,7 @@ use crate::picture::turning::{EXIF_NAME, Reflection, recorded};
 const MARKER: u8 = 0xff;
 const JPEG_START: [u8; 2] = [MARKER, 0xd8];
 const NO_FRAME: &str = "its JPEG has no frame";
+const TWO_FRAMES: &str = "its JPEG has two frames";
 const BYTES_OF_A_COLOUR: u64 = 3;
 const BYTES_OF_A_COEFFICIENT: u64 = 2;
 
@@ -33,9 +34,8 @@ impl JpegFrame {
         let (mut frame, mut exif) = (None, None);
         while let Some(part) = next(rest) {
             match part.mark {
-                0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
-                    frame = Some(FrameHead { coding: part.mark, held: part.held });
-                }
+                mark if starts_frame(mark) && frame.is_some() => return Err(undecoded(TWO_FRAMES)),
+                mark if starts_frame(mark) => frame = Some(FrameHead { coding: mark, held: part.held }),
                 0xe1 if part.held.starts_with(EXIF_NAME) => exif = Some(part.held),
                 0xda => return frame.map_or_else(|| Err(undecoded(NO_FRAME)), |frame| frame.told(part.held, exif)),
                 _ => {}
@@ -81,6 +81,10 @@ impl FrameHead<'_> {
             in_one_scan: self.coding != 0xc2 && scan.first() == Some(parts),
         })
     }
+}
+
+const fn starts_frame(mark: u8) -> bool {
+    matches!(mark, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf)
 }
 
 fn next(bytes: &[u8]) -> Option<JpegPart<'_>> {

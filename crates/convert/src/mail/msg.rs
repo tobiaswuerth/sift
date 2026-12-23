@@ -349,11 +349,11 @@ impl Outlook<'_> {
 
     fn shows(&mut self, storage: &str, shown: &ShownParts) -> Result<bool, ConvertFault> {
         let properties = self.held.stream(storage, PROPERTIES)?.unwrap_or_default();
-        let marked = [(ATTACHMENT_FLAGS, WHOLE_NUMBER, RENDERED_IN_BODY), (ATTACHMENT_HIDDEN, YES_OR_NO, HIDDEN_MARK)];
-        let marked = marked
-            .into_iter()
-            .any(|(id, kind, mark)| fixed(&properties, PART_HEADER, id, kind).is_some_and(|value| value & mark != 0));
-        Ok(marked || self.text(storage, CONTENT_ID)?.is_ok_and(|id| shown.names(&id)))
+        if let Some(hidden) = fixed(&properties, PART_HEADER, ATTACHMENT_HIDDEN, YES_OR_NO) {
+            return Ok(hidden & HIDDEN_MARK != 0);
+        }
+        let flags = fixed(&properties, PART_HEADER, ATTACHMENT_FLAGS, WHOLE_NUMBER).unwrap_or(0);
+        Ok(flags & RENDERED_IN_BODY != 0 || self.text(storage, CONTENT_ID)?.is_ok_and(|id| shown.names(&id)))
     }
 
     fn enclosure(

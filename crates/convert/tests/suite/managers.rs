@@ -6,6 +6,7 @@ use std::time::Duration;
 use sift_convert::{Allotment, CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, MEMORY_CAP, Opener};
 use sift_core::time::Clock;
 use sift_proto::block::Piece;
+use sift_proto::message::SkippedFile;
 use sift_proto::readout::Readout;
 use sift_testkit::clock::Still;
 use sift_testkit::latch::Latch;
@@ -52,7 +53,7 @@ impl Converter for Scripted {
         ALLOTTED
     }
 
-    fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
+    fn convert(&self, _name: &str, _bytes: Vec<u8>, _skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         if let (Some(entered), Some(gate)) = (&self.entered, &self.gate) {
             entered.release();
@@ -93,12 +94,12 @@ fn a_worker_starts_on_first_use_and_rests_after_idle() -> Tested {
     });
     let converters = Converters::new(open, shared, CONVERT_IDLE, ALLOTTED);
     converters.rest();
-    converters.convert("a.log", Vec::new()).map_err(|fault| fault.to_string())?;
-    converters.convert("b.log", Vec::new()).map_err(|fault| fault.to_string())?;
+    converters.convert("a.log", Vec::new(), &[]).map_err(|fault| fault.to_string())?;
+    converters.convert("b.log", Vec::new(), &[]).map_err(|fault| fault.to_string())?;
     assert_eq!(starts.load(Ordering::SeqCst), 1);
     clock.advance(CONVERT_IDLE);
     converters.rest();
-    converters.convert("c.log", Vec::new()).map_err(|fault| fault.to_string())?;
+    converters.convert("c.log", Vec::new(), &[]).map_err(|fault| fault.to_string())?;
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     assert_eq!(converters.kind("a.log"), Some(ConverterKind { name: "plain".to_owned(), version: 2, nests: false }));
     assert_eq!(converters.kind("a.txt"), None);
@@ -125,7 +126,7 @@ fn a_worker_in_use_is_not_rested_but_a_stale_one_is_restarted() -> Tested {
     });
     let converters = Converters::new(open, shared, CONVERT_IDLE, ALLOTTED);
     let used = Arc::clone(&converters);
-    let caller = std::thread::spawn(move || used.convert("a.log", Vec::new()).map(|_| ()));
+    let caller = std::thread::spawn(move || used.convert("a.log", Vec::new(), &[]).map(|_| ()));
     while entered.closed_after(Duration::ZERO) {
         std::thread::yield_now();
     }
@@ -138,7 +139,7 @@ fn a_worker_in_use_is_not_rested_but_a_stale_one_is_restarted() -> Tested {
     assert_eq!(starts.load(Ordering::SeqCst), 1);
     clock.advance(CONVERT_IDLE);
     converters.rest();
-    converters.convert("b.log", Vec::new()).map_err(|fault| fault.to_string())?;
+    converters.convert("b.log", Vec::new(), &[]).map_err(|fault| fault.to_string())?;
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     Ok(())
 }
@@ -155,8 +156,8 @@ fn a_broken_worker_is_started_anew_at_the_next_call() -> Tested {
         Ok(held)
     });
     let converters = Converters::new(open, clock, CONVERT_IDLE, ALLOTTED);
-    converters.convert("a.log", Vec::new()).map_err(|fault| fault.to_string())?;
-    converters.convert("b.log", Vec::new()).map_err(|fault| fault.to_string())?;
+    converters.convert("a.log", Vec::new(), &[]).map_err(|fault| fault.to_string())?;
+    converters.convert("b.log", Vec::new(), &[]).map_err(|fault| fault.to_string())?;
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     Ok(())
 }
@@ -180,17 +181,20 @@ fn a_failed_start_an_ended_worker_and_a_refusal_are_told_apart() {
     });
     let converters = Converters::new(open, clock, CONVERT_IDLE, ALLOTTED);
     assert_eq!(
-        converters.convert("a.log", Vec::new()).err().map(|fault| fault.to_string()),
+        converters.convert("a.log", Vec::new(), &[]).err().map(|fault| fault.to_string()),
         Some("start failed".to_owned())
     );
-    assert_eq!(converters.convert("a.log", Vec::new()).err().map(|fault| fault.to_string()), Some("ended".to_owned()));
     assert_eq!(
-        converters.convert("a.log", Vec::new()).err().map(|fault| fault.to_string()),
+        converters.convert("a.log", Vec::new(), &[]).err().map(|fault| fault.to_string()),
+        Some("ended".to_owned())
+    );
+    assert_eq!(
+        converters.convert("a.log", Vec::new(), &[]).err().map(|fault| fault.to_string()),
         Some("refused".to_owned())
     );
     assert_eq!(starts.load(Ordering::SeqCst), 3);
     assert_eq!(
-        converters.convert("a.log", Vec::new()).err().map(|fault| fault.to_string()),
+        converters.convert("a.log", Vec::new(), &[]).err().map(|fault| fault.to_string()),
         Some("refused".to_owned())
     );
     assert_eq!(starts.load(Ordering::SeqCst), 3);
@@ -206,7 +210,12 @@ fn a_converter_without_a_broken_answer_is_not_broken() {
         fn allotment(&self) -> Allotment {
             ALLOTTED
         }
-        fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
+        fn convert(
+            &self,
+            _name: &str,
+            _bytes: Vec<u8>,
+            _skipped: &[SkippedFile],
+        ) -> Result<Vec<Readout>, ConvertFault> {
             Ok(Vec::new())
         }
     }
@@ -219,13 +228,13 @@ fn the_real_program_runs_behind_the_converters_and_a_missing_one_is_unreachable(
     let missing = Converters::spawned(Path::new("no-such-sift-convert"), Arc::clone(&clock), PATIENCE, MEMORY_CAP);
     assert!(
         missing
-            .convert("a.log", Vec::new())
+            .convert("a.log", Vec::new(), &[])
             .err()
             .is_some_and(|fault| fault.to_string().contains("no-such-sift-convert"))
     );
     let program = Path::new(env!("CARGO_BIN_EXE_sift-convert"));
     let converters = Converters::spawned(program, clock, PATIENCE, MEMORY_CAP);
-    let blocks = converters.convert("a.log", b"one two".to_vec()).map_err(|fault| fault.to_string())?;
+    let blocks = converters.convert("a.log", b"one two".to_vec(), &[]).map_err(|fault| fault.to_string())?;
     assert_eq!(
         blocks,
         Readout::whole(vec![Piece {

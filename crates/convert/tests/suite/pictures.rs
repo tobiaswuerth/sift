@@ -33,7 +33,7 @@ pub(crate) fn four_corners() -> Bitmap {
 fn each_ending_of_a_picture_is_one_kind() {
     for name in ["a.png", "a.jpg", "a.jpeg", "a.gif", "a.webp", "a.tif", "a.tiff", "a.bmp", "A.PNG"] {
         let found = kind(name).map(|kind| (kind.name, kind.version, kind.nests));
-        assert_eq!(found, Some(("picture".to_owned(), 1, false)), "{name}");
+        assert_eq!(found, Some(("picture".to_owned(), 2, false)), "{name}");
     }
     assert_eq!(kind("a.heic"), None);
 }

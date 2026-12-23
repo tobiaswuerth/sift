@@ -325,6 +325,7 @@ const fn called(answer: &Message) -> Option<u64> {
         | Message::Scores { id, .. }
         | Message::Failed { id, .. }
         | Message::Refused { id, .. }
+        | Message::Reading { id, .. }
         | Message::Readouts { id, .. }
         | Message::Drawn { id, .. }
         | Message::Undrawn { id, .. } => Some(*id),

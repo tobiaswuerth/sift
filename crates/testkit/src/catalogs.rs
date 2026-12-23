@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
-use sift_store::catalog::{Entry, Exhausted, Trial};
+use sift_store::catalog::{Entry, Trial};
 use sift_store::container::Packed;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
@@ -28,14 +28,12 @@ pub fn encoded(entries: &[Entry]) -> Result<Packed, Failure> {
 
 #[must_use]
 pub fn trial(seeded: &mut Seeded) -> Option<Trial> {
+    if seeded.below(4) == 0 {
+        return None;
+    }
     let converter = Conversion { name: seeded.words(1), version: seeded.draw() };
-    let exhausted = match seeded.below(4) {
-        0 => return None,
-        1 => None,
-        2 => Some(Exhausted::Memory { bytes: seeded.draw() }),
-        _ => Some(Exhausted::Patience { millis: seeded.draw() }),
-    };
-    Some(Trial { converter, exhausted })
+    let mut limit = || (seeded.below(2) == 1).then(|| seeded.draw());
+    Some(Trial { converter, memory: limit(), millis: limit() })
 }
 
 #[must_use]

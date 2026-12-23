@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sift_convert::{Allotment, Chooser, ConvertFault, Converter, ConverterKind, kind};
+use sift_proto::message::SkippedFile;
 use sift_proto::readout::Readout;
 
 use crate::{ALLOTTED, Tested};
@@ -29,11 +30,17 @@ impl Converter for Stub {
         ALLOTTED
     }
 
-    fn convert(&self, _name: &str, _bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
+    fn convert(&self, _name: &str, _bytes: Vec<u8>, _skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
         Ok(readouts())
     }
 
-    fn convert_file(&self, _name: &str, _file: &Path, _size: u64) -> Result<Vec<Readout>, ConvertFault> {
+    fn convert_file(
+        &self,
+        _name: &str,
+        _file: &Path,
+        _size: u64,
+        _skipped: &[SkippedFile],
+    ) -> Result<Vec<Readout>, ConvertFault> {
         Ok(readouts())
     }
 
@@ -80,10 +87,10 @@ fn a_chooser_is_allotted_what_its_converter_is() {
 fn an_answer_loses_what_is_switched_off_and_what_lies_below_it_and_keeps_the_first() -> Tested {
     let chooser = leaving(&["pdf", "zip"]);
     let wanted = ["", "b.txt", "e.pdf.txt"];
-    assert_eq!(names(chooser.convert("note.eml", Vec::new())?), wanted);
-    assert_eq!(names(chooser.convert_file("note.eml", Path::new("note.eml"), 0)?), wanted);
+    assert_eq!(names(chooser.convert("note.eml", Vec::new(), &[])?), wanted);
+    assert_eq!(names(chooser.convert_file("note.eml", Path::new("note.eml"), 0, &[])?), wanted);
     let every = leaving(&[]);
-    assert_eq!(names(every.convert("note.eml", Vec::new())?), NAMES);
+    assert_eq!(names(every.convert("note.eml", Vec::new(), &[])?), NAMES);
     Ok(())
 }
 

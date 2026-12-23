@@ -122,7 +122,8 @@ A collection is encoded by one model: vectors of different models cannot be mixe
 - A sync that breaks off on an error of its own publishes no final state and starts no merge: what it did not
   list stays held, and the next sync goes on.
 - A file that cannot be read is a catalog row with its reason, tried again when the file changes, its converter has a
-  new version or the limit it failed at is raised.
+  new version or the limit it failed at is raised. A file inside another at which the convert worker stops costs that
+  file alone ([documents.md](documents.md)).
 - A worker silent for ten minutes or with a broken link is ended and started at the next call; one that could not
   start is tried again after thirty seconds. A worker is silent while it owes an answer and gives none, whoever waits:
   the call that finds it so ends it, also where every search before gave up at its own deadline. A worker started by

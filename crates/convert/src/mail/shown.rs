@@ -31,13 +31,13 @@ impl ShownParts {
             if self.ids.len() >= MOST_SHOWN_IDS {
                 return;
             }
-            self.ids.extend([id.to_owned(), unescaped(id)]);
+            self.ids.extend([compared(id), compared(&unescaped(id))]);
         }
     }
 
     pub(super) fn names(&self, id: &str) -> bool {
         let id = id.trim().trim_start_matches('<').trim_end_matches('>');
-        !id.is_empty() && self.ids.contains(id)
+        !id.is_empty() && self.ids.contains(&compared(id))
     }
 }
 
@@ -45,6 +45,10 @@ pub(super) fn large_or_unread(shown: Vec<u8>) -> Enclosed {
     let size = guarded(|| picture::size(&shown));
     let small = size.is_ok_and(|size| size.width.min(size.height) < LEAST_READ_SIDE);
     if small { Enclosed::Unread } else { Enclosed::Bytes(shown) }
+}
+
+fn compared(id: &str) -> String {
+    id.rsplit_once('@').map_or_else(|| id.to_owned(), |(own, host)| format!("{own}@{}", host.to_ascii_lowercase()))
 }
 
 fn unescaped(id: &str) -> String {

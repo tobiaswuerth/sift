@@ -12,6 +12,7 @@ pub(crate) const GREEN: [u8; 3] = [0, 255, 0];
 pub(crate) const BLUE: [u8; 3] = [0, 0, 255];
 pub(crate) const BLACK: [u8; 3] = [0, 0, 0];
 pub(crate) const WHITE: [u8; 3] = [255, 255, 255];
+pub(crate) const TOO_MUCH_PACKED: &str = "holds more packed data than is unpacked at once: save it anew";
 pub(crate) const TOO_LARGE: &str = "holds more pixels than are read at once: save it smaller";
 pub(crate) const CUT: &str = "ends before its last pixel";
 const LOSS: u8 = 24;

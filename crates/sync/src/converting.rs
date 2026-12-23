@@ -13,8 +13,9 @@ use sift_sched::chain::Emit;
 use sift_store::catalog::{Entry, Stamp, State};
 
 use crate::addresses::Owner;
+use crate::attempts::{LastAnswer, attempted};
 use crate::claims::Mishap;
-use crate::convert::{Format, drafted_as, format, native_text, retried};
+use crate::convert::{Format, drafted_as, format, native_text};
 use crate::gaps::{Cause, Gap};
 use crate::run::{RECORD, Run, located, note_fields, of_record, owner, skip};
 use crate::seal::gather;
@@ -65,14 +66,16 @@ pub(crate) fn convert_text(run: &Run, fetch: Fetch, content: ContentHash, bytes:
             let laid = native(run, &fetch.path, *format, bytes);
             return settle(run, fetch, content, laid, emit);
         }
-        FetchKind::Converted { name, converter, .. } => retried(|| converter.convert(name, bytes.to_vec())),
+        FetchKind::Converted { name, converter, .. } => {
+            attempted(|skipped| converter.convert(name, bytes.to_vec(), skipped))
+        }
     };
     unfold(run, &fetch, content, read, emit);
 }
 
 pub(crate) fn convert_file(run: &Run, fetch: &Fetch, content: ContentHash, file: &Path, emit: &mut Emit<Work>) {
     let FetchKind::Converted { name, converter, .. } = &fetch.target else { return };
-    let read = retried(|| converter.convert_file(name, file, fetch.stamp.size));
+    let read = attempted(|skipped| converter.convert_file(name, file, fetch.stamp.size, skipped));
     unfold(run, fetch, content, read, emit);
 }
 
@@ -116,36 +119,32 @@ fn kept(given: &[FieldValue]) -> HeldFields {
 fn settle(run: &Run, fetch: Fetch, content: ContentHash, laid: Result<Laid, ConvertFault>, emit: &mut Emit<Work>) {
     let laid = match laid {
         Ok(laid) => laid,
-        Err(fault) => return fail_conversion(run, &fetch, &content, &fault),
+        Err(fault) => return fail_conversion(run, &fetch, &content, &[fault]),
     };
     let derived = fetch.target.kind().map(conversion);
     let draft = Some(drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
     gather(run, vec![Ready { entry: held(fetch.path, fetch.stamp, content), draft }], emit);
 }
 
-fn unfold(
-    run: &Run,
-    fetch: &Fetch,
-    content: ContentHash,
-    read: Result<Vec<Readout>, ConvertFault>,
-    emit: &mut Emit<Work>,
-) {
+fn unfold(run: &Run, fetch: &Fetch, content: ContentHash, answer: LastAnswer, emit: &mut Emit<Work>) {
+    let LastAnswer { read, left_out } = answer;
     let mut readouts = match read {
         Ok(readouts) => readouts.into_iter(),
-        Err(fault) => return fail_conversion(run, fetch, &content, &fault),
+        Err(fault) => return fail_conversion(run, fetch, &content, &[left_out, vec![fault]].concat()),
     };
     let whole = readouts.next().unwrap_or_else(|| Readout::of(Vec::new()));
     let kind = fetch.target.kind();
     let laid = match laid(run, &fetch.path, whole) {
         Ok(laid) => laid,
-        Err(fault) => return fail_conversion(run, fetch, &content, &fault),
+        Err(fault) => return fail_conversion(run, fetch, &content, &[fault]),
     };
     let fresh = kind.is_none_or(|kind| !kind.nests) || run.claim(&content, kind);
     let derived = kind.map(conversion);
     let draft = fresh.then(|| drafted_as(content, laid.converted, laid.fields.values(), run.plan.policy, derived));
     let mut ready: Vec<Ready> =
         (0..).zip(readouts).filter_map(|(place, readout)| inside(run, fetch, place, readout)).collect();
-    let Settled { file, refused } = settled(run, held(fetch.path.clone(), fetch.stamp, content));
+    let spent = trial(&fetch.target, &left_out).filter(|_| !left_out.is_empty());
+    let Settled { file, refused } = settled(run, held(fetch.path.clone(), fetch.stamp, content), spent);
     ready.push(Ready { entry: file, draft });
     ready.extend(refused.into_iter().chain(vanished(run, &fetch.path)).map(|entry| Ready { entry, draft: None }));
     gather(run, ready, emit);
@@ -157,8 +156,14 @@ fn inside(run: &Run, fetch: &Fetch, place: u64, readout: Readout) -> Option<Read
     let gap = |reason: &str, cause| Gap { place, reason: reason.to_owned(), cause };
     let known = match lodging(run, owner(run, &fetch.path), &address) {
         Lodging::Free(known) => known.filter(|known| known.state.content().is_some()),
-        Lodging::Twice => return refuse_inside(run, fetch, &name, None, gap(INSIDE_TWICE, Cause::Content)),
-        Lodging::Taken => return refuse_inside(run, fetch, &name, None, gap(TAKEN, Cause::Address)),
+        Lodging::Twice => {
+            leave_out(run, fetch, &name, gap(INSIDE_TWICE, Cause::Content));
+            return None;
+        }
+        Lodging::Taken => {
+            leave_out(run, fetch, &name, gap(TAKEN, Cause::Address));
+            return None;
+        }
     };
     let content = summed(&readout);
     if !run.rederiving && known.as_ref().is_some_and(|known| known.state.content() == Some(&content)) {
@@ -167,7 +172,13 @@ fn inside(run: &Run, fetch: &Fetch, place: u64, readout: Readout) -> Option<Read
     }
     let laid = match laid(run, &address, readout) {
         Ok(laid) => laid,
-        Err(fault) => return refuse_inside(run, fetch, &name, known, gap(&fault.to_string(), Cause::Content)),
+        Err(fault) => {
+            let reason = fault.to_string();
+            leave_out(run, fetch, &name, gap(&reason, Cause::Content));
+            let Stamp { size, changed } = RECORD;
+            let state = State::Failed { size, changed, reason, trial: None };
+            return Some(Ready { entry: Entry { path: address, state }, draft: None });
+        }
     };
     let kind = fetch.target.kind();
     let derived = kind.map(conversion);
@@ -181,12 +192,11 @@ fn address_inside(fetch: &Fetch, name: &str) -> String {
     format!("{}#{}", fetch.path, escaped(name))
 }
 
-fn refuse_inside(run: &Run, fetch: &Fetch, name: &str, known: Option<Entry>, gap: Gap) -> Option<Ready> {
+fn leave_out(run: &Run, fetch: &Fetch, name: &str, gap: Gap) {
     let Gap { place, reason, cause } = gap;
     let told = format!("holds `{name}`, which is left out: {reason}");
     run.fail(address_inside(fetch, name), reason);
     run.gaps.add(&fetch.path, Gap { place, reason: told, cause });
-    known.map(|known| Ready { entry: Entry { state: State::Gone, ..known }, draft: None })
 }
 
 fn summed(readout: &Readout) -> ContentHash {
@@ -197,14 +207,15 @@ fn summed(readout: &Readout) -> ContentHash {
     ContentHash::of(&writer.finish())
 }
 
-fn fail_conversion(run: &Run, fetch: &Fetch, content: &ContentHash, fault: &ConvertFault) {
-    run.claims.fail(content, Mishap { reason: fault.to_string(), trial: trial(&fetch.target, fault) });
-    refuse(run, fetch, fault);
+fn fail_conversion(run: &Run, fetch: &Fetch, content: &ContentHash, faults: &[ConvertFault]) {
+    let reason = faults.last().map_or_default(ToString::to_string);
+    run.claims.fail(content, Mishap { reason, trial: trial(&fetch.target, faults) });
+    refuse(run, fetch, faults);
 }
 
-pub(crate) fn refuse(run: &Run, fetch: &Fetch, fault: &ConvertFault) {
+pub(crate) fn refuse(run: &Run, fetch: &Fetch, faults: &[ConvertFault]) {
     let Stamp { size, changed } = fetch.stamp;
-    let (reason, trial) = (fault.to_string(), trial(&fetch.target, fault));
+    let (reason, trial) = (faults.last().map_or_default(ToString::to_string), trial(&fetch.target, faults));
     run.fail(fetch.path.clone(), reason.clone());
     let file = Entry { path: fetch.path.clone(), state: State::Failed { size, changed, reason, trial } };
     let entries = vanished(run, &fetch.path).into_iter().chain(std::iter::once(file));

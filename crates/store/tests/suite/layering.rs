@@ -7,7 +7,7 @@ use sift_core::num::wide;
 use sift_core::time::{Clock, Deadline};
 use sift_core::wire::Writer;
 use sift_store::cache::Cache;
-use sift_store::catalog::{Catalog, Entry, Exhausted, State, Trial};
+use sift_store::catalog::{Catalog, Entry, State, Trial};
 use sift_store::container::{BLOCK, Packed, Tagged, packed};
 use sift_store::failure::Failure;
 use sift_store::files::{Files, Io};
@@ -132,17 +132,15 @@ pub(crate) fn random_layer(seeded: &mut Seeded, paths: u64, share: u64) -> Vec<E
 }
 
 fn tried(writer: &mut Writer, trial: Option<&Trial>) {
-    let Some(Trial { converter, exhausted }) = trial else { return writer.byte(0) };
-    let (kind, limit) = match exhausted {
-        None => (1, None),
-        Some(Exhausted::Memory { bytes }) => (2, Some(*bytes)),
-        Some(Exhausted::Patience { millis }) => (3, Some(*millis)),
-    };
-    writer.byte(kind);
+    let Some(Trial { converter, memory, millis }) = trial else { return writer.byte(0) };
+    writer.byte(1);
     writer.text(&converter.name);
     writer.number(converter.version);
-    if let Some(limit) = limit {
-        writer.number(limit);
+    for limit in [memory, millis] {
+        writer.byte(u8::from(limit.is_some()));
+        if let Some(limit) = limit {
+            writer.number(*limit);
+        }
     }
 }
 

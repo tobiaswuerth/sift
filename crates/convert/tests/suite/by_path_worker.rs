@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sift_convert::{Allotment, CONVERT_IDLE, ConvertFault, Converter, ConverterKind, Converters, Opener};
 use sift_core::text::Kind;
 use sift_proto::block::Piece;
-use sift_proto::message::{Message, Sent};
+use sift_proto::message::{Message, Sent, SkippedFile};
 use sift_proto::readout::Readout;
 use sift_proto::stream::receive;
 use sift_testkit::clock::Still;
@@ -30,7 +30,7 @@ impl Converter for Echo {
         ALLOTTED
     }
 
-    fn convert(&self, _name: &str, bytes: Vec<u8>) -> Result<Vec<Readout>, ConvertFault> {
+    fn convert(&self, _name: &str, bytes: Vec<u8>, _skipped: &[SkippedFile]) -> Result<Vec<Readout>, ConvertFault> {
         if self.ends {
             return Err(ConvertFault::Ended("ended".to_owned()));
         }
@@ -46,7 +46,7 @@ fn unmatched(sent: &Sent) -> String {
 fn a_file_is_named_to_the_worker_by_its_path_and_size() -> Tested {
     let (worker, running) = server(
         |from, to| {
-            let Some(Message::Convert { call, name, sent }) = receive(from)? else {
+            let Some(Message::Convert { call, name, sent, .. }) = receive(from)? else {
                 return Err("a convert call".into());
             };
             let expected = Sent::Path { path: "somewhere/deck.pptx".to_owned(), size: 70 << 20 };
@@ -59,7 +59,7 @@ fn a_file_is_named_to_the_worker_by_its_path_and_size() -> Tested {
         PATIENCE,
     )?;
     let blocks = worker
-        .convert_file("deck.pptx", Path::new("somewhere/deck.pptx"), 70 << 20)
+        .convert_file("deck.pptx", Path::new("somewhere/deck.pptx"), 70 << 20, &[])
         .map_err(|fault| fault.to_string())?;
     assert_eq!(blocks, Readout::whole(vec![paragraph("by path")]));
     drop(worker);
@@ -73,14 +73,14 @@ fn the_default_way_of_converting_a_file_reads_it_and_converts_the_bytes() -> Tes
     fs::write(&path, b"one two")?;
     let echo = Echo { ends: false };
     assert_eq!(
-        echo.convert_file("note.log", &path, 7).map_err(|fault| fault.to_string())?,
+        echo.convert_file("note.log", &path, 7, &[]).map_err(|fault| fault.to_string())?,
         Readout::whole(vec![paragraph("one two")])
     );
     for told in [6, 8] {
-        let refusal = echo.convert_file("note.log", &path, told).err().map(|fault| fault.to_string());
+        let refusal = echo.convert_file("note.log", &path, told, &[]).err().map(|fault| fault.to_string());
         assert_eq!(refusal, Some("changed while it was read: sync again".to_owned()), "told {told}");
     }
-    let absent = echo.convert_file("note.log", &folder.path().join("absent.log"), 0).err();
+    let absent = echo.convert_file("note.log", &folder.path().join("absent.log"), 0, &[]).err();
     assert!(absent.is_some_and(|fault| fault.to_string().starts_with("cannot be read")));
     Ok(())
 }
@@ -97,13 +97,13 @@ fn a_file_named_to_the_converters_is_passed_on_and_a_worker_it_ends_is_started_a
         Ok(held)
     });
     let converters = Converters::new(open, Arc::new(Still::default()), CONVERT_IDLE, ALLOTTED);
-    let first = converters.convert_file("note.log", &path, 7).err().map(|fault| fault.to_string());
+    let first = converters.convert_file("note.log", &path, 7, &[]).err().map(|fault| fault.to_string());
     assert_eq!(first, Some("ended".to_owned()));
     assert_eq!(starts.load(Ordering::SeqCst), 1);
-    let second = converters.convert_file("note.log", &path, 7).map_err(|fault| fault.to_string())?;
+    let second = converters.convert_file("note.log", &path, 7, &[]).map_err(|fault| fault.to_string())?;
     assert_eq!(second, Readout::whole(vec![paragraph("one two")]));
     assert_eq!(starts.load(Ordering::SeqCst), 2);
-    let third = converters.convert_file("note.log", &path, 7).map_err(|fault| fault.to_string())?;
+    let third = converters.convert_file("note.log", &path, 7, &[]).map_err(|fault| fault.to_string())?;
     assert_eq!(third, Readout::whole(vec![paragraph("one two")]));
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     Ok(())

@@ -1,20 +1,23 @@
+use std::borrow::Cow;
 use std::io::Cursor;
 use std::ops::ControlFlow;
 
 use sift_core::num::{at, far, wide};
-use sift_proto::page::{DrawnPage, MOST_PAGES, PagesWanted};
-use tiff::decoder::{Decoder, DecodingBuffer, Limits};
+use sift_proto::page::{DrawnPage, PagesWanted};
+use tiff::decoder::ifd::Value;
+use tiff::decoder::{ChunkType, Decoder, DecodingBuffer, Limits};
 use tiff::tags::Tag;
 
 use crate::drawing::GivePage;
 use crate::fault::{ConvertFault, guarded};
-use crate::pages::TOO_MANY_PAGES;
 use crate::picture::canvas::Canvas;
 use crate::picture::ink::Ink;
+use crate::picture::jpeg_file::check_header;
 use crate::picture::jpeg_frame::JpegFrame;
-use crate::picture::refusal::{cut, no_page, undecoded, unsupported};
+use crate::picture::refusal::{no_page, undecoded, unsupported};
 use crate::picture::signs::signs;
 use crate::picture::size::{MOST_DECODED, PictureSize, check_memory};
+use crate::picture::tiff_weight::weigh;
 use crate::picture::turning::upright;
 
 const COPY_OR_MASK: u64 = 0b101;
@@ -24,6 +27,9 @@ const SEPARATE: u64 = 2;
 const PALETTE: u64 = 3;
 const WHOLE_NUMBERS: [u64; 2] = [1, 4];
 const BYTE_BITS: u32 = 8;
+const MARK_BYTES: usize = 2;
+const TOO_MUCH_PACKED: &str = "holds more packed data than is unpacked at once: save it anew";
+const LARGER_JPEG: &str = "its JPEG is larger than the part of the picture it fills";
 
 struct KnownInk {
     light: u64,
@@ -50,6 +56,7 @@ struct TiffPage {
 }
 
 fn opened(bytes: &[u8]) -> Result<TiffDecoder<'_>, ConvertFault> {
+    weigh(bytes)?;
     let mut limits = Limits::default();
     limits.decoding_buffer_size = far(MOST_DECODED);
     Ok(Decoder::new(Cursor::new(bytes)).map_err(undecoded)?.with_limits(limits))
@@ -100,9 +107,6 @@ fn walk<'a>(
             Err(fault) => Err(fault),
         };
         number = number.saturating_add(1);
-        if number > MOST_PAGES {
-            return Err(ConvertFault::Refused(TOO_MANY_PAGES.to_owned()));
-        }
         stopped = visit(number, page, &mut decoder);
     }
     Ok(())
@@ -124,7 +128,7 @@ impl TiffPage {
     fn of(decoder: &mut TiffDecoder<'_>) -> Result<Self, ConvertFault> {
         let (width, height) = decoder.dimensions().map_err(undecoded)?;
         let size = PictureSize::of(width, height)?;
-        PictureSize::of(decoder.chunk_dimensions().0, 1)?;
+        check_tiles(decoder, size)?;
         let packing = told(decoder, Tag::Compression, UNPACKED)?;
         match packing {
             UNPACKED | JPEG | 4 | 5 | 8 | 32_773 | 32_946 => {}
@@ -144,8 +148,12 @@ impl TiffPage {
 
     fn drawn(&self, decoder: &mut TiffDecoder<'_>, bytes: &[u8], longest: u16) -> Result<DrawnPage, ConvertFault> {
         let mut canvas = Canvas::new(self.size, longest, self.ink)?;
+        let parts = parts(decoder, bytes)?;
+        if parts.iter().map(|part| wide(part.len())).fold(0, u64::saturating_add) > MOST_DECODED {
+            return Err(ConvertFault::Refused(TOO_MUCH_PACKED.to_owned()));
+        }
         if self.jpeg {
-            self.weigh_jpegs(decoder, bytes)?;
+            self.weigh_jpegs(decoder, &parts)?;
         }
         let reflections = upright(told(decoder, Tag::Orientation, 1)?);
         let mut shades = decoder.read_image().map_err(undecoded)?;
@@ -170,16 +178,49 @@ impl TiffPage {
         }
     }
 
-    fn weigh_jpegs(&self, decoder: &mut TiffDecoder<'_>, bytes: &[u8]) -> Result<(), ConvertFault> {
-        let mut starts = listed(decoder, Tag::StripOffsets)?;
-        starts.extend(listed(decoder, Tag::TileOffsets)?);
-        for start in starts {
-            let frame = JpegFrame::of(bytes.get(far(start)..).ok_or_else(cut)?)?;
+    fn weigh_jpegs(&self, decoder: &mut TiffDecoder<'_>, parts: &[&[u8]]) -> Result<(), ConvertFault> {
+        let tables = decoder.find_tag(Tag::JPEGTables).and_then(|held| held.map(Value::into_u8_vec).transpose());
+        let tables = tables.map_err(undecoded)?.unwrap_or_default();
+        let (width, height) = decoder.chunk_dimensions();
+        for part in parts {
+            let jpeg = joined(&tables, part);
+            let frame = JpegFrame::of(&jpeg)?;
+            if frame.size.width > width || frame.size.height > height {
+                return Err(undecoded(LARGER_JPEG));
+            }
             let whole = self.size.pixels().saturating_mul(3);
             check_memory(frame.size.pixels().saturating_mul(frame.bytes_of_a_pixel()).saturating_add(whole))?;
+            check_header(&jpeg, frame.size)?;
         }
         Ok(())
     }
+}
+
+fn joined<'a>(tables: &[u8], part: &'a [u8]) -> Cow<'a, [u8]> {
+    let Some((tables, _)) = tables.split_last_chunk::<MARK_BYTES>() else { return Cow::Borrowed(part) };
+    Cow::Owned([tables, part.get(MARK_BYTES..).unwrap_or_default()].concat())
+}
+
+fn parts<'a>(decoder: &mut TiffDecoder<'_>, bytes: &'a [u8]) -> Result<Vec<&'a [u8]>, ConvertFault> {
+    let [starts, lengths] = match decoder.get_chunk_type() {
+        ChunkType::Strip => [Tag::StripOffsets, Tag::StripByteCounts],
+        ChunkType::Tile => [Tag::TileOffsets, Tag::TileByteCounts],
+    };
+    let (starts, lengths) = (listed(decoder, starts)?, listed(decoder, lengths)?);
+    let held = |start: &u64, length: u64| {
+        let rest = bytes.get(far(*start)..).unwrap_or_default();
+        rest.get(..far(length)).unwrap_or(rest)
+    };
+    Ok(starts.iter().zip(lengths).map(|(start, length)| held(start, length)).collect())
+}
+
+fn check_tiles(decoder: &TiffDecoder<'_>, size: PictureSize) -> Result<(), ConvertFault> {
+    if decoder.get_chunk_type() == ChunkType::Strip {
+        return Ok(());
+    }
+    let (width, height) = decoder.chunk_dimensions();
+    let filled = |side: u32, tile: u32| side.checked_next_multiple_of(tile).unwrap_or(u32::MAX);
+    PictureSize::of(filled(size.width, width), filled(size.height, height)).map(drop)
 }
 
 fn ink(decoder: &mut TiffDecoder<'_>) -> Result<Ink, ConvertFault> {
