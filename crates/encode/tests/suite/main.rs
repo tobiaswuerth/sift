@@ -1,4 +1,5 @@
 mod abandon;
+mod apart;
 mod bounds;
 mod depth;
 mod hangup;

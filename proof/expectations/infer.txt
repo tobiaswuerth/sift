@@ -63,7 +63,7 @@ d2863cb6da5f38dfa63806c3953a58b4 tests/suite/engine.rs::folder_of
 908e71589e69b25d8fe47d6336ca8035 tests/suite/golden.rs::expected
 6df09c17e2ff0b124e446003a9f84d12 tests/suite/golden.rs::family
 27646bd588fe38d40d1d435f6b37141c tests/suite/golden.rs::pooling
-261eebaad578a62124a4c3fe00c0db39 tests/suite/graph.rs::baked
+79fc4f2d2e212f7672c128c96a01878f tests/suite/graph.rs::baked
 9af3cadaabaab949ef53bc069fa25c75 tests/suite/graph.rs::bent
 33de7a61396e35ee8fce57fb3bcc1867 tests/suite/graph.rs::counted
 e9ef63c3e2bb483bb469f1f91d91628d tests/suite/graph.rs::counted_baked
@@ -82,6 +82,8 @@ fa719eaf457616eeb758be6618ee0e39 tests/suite/graph.rs::loose_baked
 498a8c9cac254093d77e8a97a18f1947 tests/suite/graph.rs::poisoned
 34fb83b5a77606c5e1efd1d5cb67e12b tests/suite/graph.rs::pooled
 3ba3d5dbbe581a839bae07a0b609a48f tests/suite/graph.rs::scored
+1c65b501a59ce00881e042f495f0a7a5 tests/suite/graph.rs::stretched
+62d27ae419bf94274e8743a9b406b4f4 tests/suite/graph.rs::stretched_baked
 b881da528b72e10c32eded8939bbd7d4 tests/suite/graph.rs::table
 a1d8df9f521f0dcc345323f6489340a2 tests/suite/graph.rs::tensor
 7fd09a2d923b126ef27089be4b93549c tests/suite/graph.rs::tokens
@@ -171,6 +173,7 @@ cce9805d5e2e7d065ddacbda1132cbbb tests/suite/reader.rs::sole
 fb13e37553b9dfe11d1dcfceda5b01a5 tests/suite/reader.rs::unsigned
 5c668b224022bbdf69bbb4808907f2dc tests/suite/reader.rs::varint
 b4f2d42d6bc4e4e214b8ed49cbc023b3 tests/suite/renewal.rs::a_call_the_model_refuses_leaves_the_loaded_model_in_place
+0c1cfe6004caa03a081c0cf4664bcd9b tests/suite/renewal.rs::a_row_that_is_no_number_is_sent_as_it_is_beside_the_sound_ones_and_the_model_stays_loaded
 93582e0f601b4ef34ba1a7404229a033 tests/suite/renewal.rs::a_run_that_fails_is_answered_as_failed_and_the_next_call_loads_the_model_anew
 b967592f69dae055c745f58c63dbb563 tests/suite/rig.rs::apart
 b29f84bff44bb954816f83971d13f83c tests/suite/rig.rs::embedding_rows
@@ -260,6 +263,7 @@ a99930ca2f59cfae5011ce28eeccf765 tests/suite/soundness.rs::a_ranking_package_who
 a8bd3ed350b48d1f396d1d087d5515c2 tests/suite/soundness.rs::a_token_the_model_does_not_know_is_refused_before_the_run
 606f3bc1fb7843a4575cfa7180254bfd tests/suite/soundness.rs::an_rtx_context_that_is_refused_is_cleared_for_a_new_one
 247288909aa3ebe41c456f705ff3cbec tests/suite/soundness.rs::counting
+32e0dc576200e4e0a7f6b3b1d6d2e758 tests/suite/soundness.rs::one_vector_of_another_length_in_the_reference_refuses_a_graph_that_answers_the_others_well
 4ac6ba3cf8f4bcdc6386a46f3494d63c tests/suite/soundness.rs::rows_shorter_than_the_smallest_shape_of_an_engine_reach_the_graph_at_that_shape
 a6e8241e33e0d271faca0776b201b201 tests/suite/soundness.rs::scored_off
 ca23f8919ed06c318e97ba961ea31dec tests/suite/tether.rs::Watched::now

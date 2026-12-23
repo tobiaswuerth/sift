@@ -27,16 +27,24 @@ impl Encoding {
     }
 
     pub fn finish(self) -> Result<Vec<Vec<f32>>, WorkerFault> {
+        self.judged()?.into_iter().collect::<Option<_>>().ok_or_else(unwhole)
+    }
+
+    pub fn judged(self) -> Result<Vec<Option<Vec<f32>>>, WorkerFault> {
         let mut vectors = Vec::new();
         for part in self.parts {
             vectors.extend(part.finish()?);
         }
-        if vectors.len() == self.asked && vectors.iter().all(|vector| vector.len() == self.width && unit(vector)) {
-            Ok(vectors)
-        } else {
-            Err(WorkerFault::Refused(UNWHOLE_VECTORS.to_owned()))
+        if vectors.len() != self.asked || vectors.iter().any(|vector| vector.len() != self.width) {
+            return Err(unwhole());
         }
+        Ok(vectors.into_iter().map(|vector| Some(vector).filter(|vector| unit(vector))).collect())
     }
+}
+
+#[must_use]
+pub fn unwhole() -> WorkerFault {
+    WorkerFault::Refused(UNWHOLE_VECTORS.to_owned())
 }
 
 struct Parted {

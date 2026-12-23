@@ -14,6 +14,7 @@ use sift_index::vectors::{Extent, coded};
 use sift_store::failure::Failure;
 use sift_store::manifest::{Attached, vector_name};
 
+use crate::numberless::{MOST_NUMBERLESS, Numberless};
 use crate::promise::{Lent, Loan, Promised};
 
 const ANOTHER_MODEL: &str = "its vectors come from another model: sync with that model, or into a new store";
@@ -30,6 +31,7 @@ pub(crate) struct Pass {
     pub(crate) loan: Loan,
     pub(crate) donors: Arc<Snapshot>,
     pub(crate) done: Mutex<Encoded>,
+    pub(crate) numberless: Mutex<Numberless>,
     pub(crate) failed: Mutex<Option<Stopped>>,
     life: AtomicU8,
     pub(crate) encoded: AtomicU64,
@@ -79,6 +81,7 @@ pub enum Stopped {
     Store(Failure),
     Broken(String),
     Tried { fault: WorkerFault, tries: u32 },
+    Numberless,
 }
 
 impl fmt::Display for Stopped {
@@ -88,6 +91,10 @@ impl fmt::Display for Stopped {
             Self::Model(fault) => fault.fmt(shown),
             Self::Store(failure) => failure.fmt(shown),
             Self::Broken(reason) => write!(shown, "the encoding stopped on an internal error: {reason}"),
+            Self::Numberless => write!(
+                shown,
+                "the model gave no vector for more than {MOST_NUMBERLESS} passages: check the model folder, then sync again"
+            ),
             Self::Tried { fault, tries } => write!(
                 shown,
                 "the model failed on the same batch {tries} times, though it was started anew in between: what is encoded is \
@@ -109,6 +116,7 @@ impl Pass {
             loan: Loan::of(promised),
             donors: Arc::clone(donors),
             done: Mutex::default(),
+            numberless: Mutex::default(),
             failed: Mutex::default(),
             life: AtomicU8::new(Life::Running.rank()),
             encoded: AtomicU64::new(0),
@@ -197,6 +205,10 @@ impl Pass {
 
 pub(crate) fn count_restart(pass: &Pass) {
     pass.restarts.fetch_add(1, Ordering::SeqCst);
+}
+
+pub(crate) fn numberless(pass: &Pass) -> Numberless {
+    locked(&pass.numberless).clone()
 }
 
 pub(crate) fn restarts(pass: &Pass) -> u64 {

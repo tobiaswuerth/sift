@@ -138,6 +138,10 @@ pub(crate) struct SyncReportBody {
     pub(crate) encoded: u64,
     #[serde(skip_serializing_if = "empty")]
     pub(crate) restarts: u64,
+    #[serde(skip_serializing_if = "empty")]
+    pub(crate) numberless: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) numberless_files: Vec<SkippedBody>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) failed: Vec<SkippedBody>,
     #[serde(skip_serializing_if = "empty")]

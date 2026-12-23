@@ -224,6 +224,8 @@ crate::reply::Synced.fault field Option < String >
 crate::reply::Synced.losses field u64
 crate::reply::Synced.lost field Vec < Loss >
 crate::reply::Synced.name field String
+crate::reply::Synced.numberless field u64
+crate::reply::Synced.numberless_files field Vec < Skipped >
 crate::reply::Synced.passages field u64
 crate::reply::Synced.phase field SyncPhase
 crate::reply::Synced.removed field u64

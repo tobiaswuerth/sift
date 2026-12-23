@@ -3,7 +3,7 @@ use sift_proto::message::Message;
 use sift_testkit::tiny::{Pooled, TinyModel};
 
 use crate::Tested;
-use crate::rig::{MUTED, model, muted};
+use crate::rig::{MUTED, apart, model, muted};
 use crate::serve::{call, encoded, failure, hello, refusal, replies, vectors};
 
 #[test]
@@ -37,5 +37,20 @@ fn a_run_that_fails_is_answered_as_failed_and_the_next_call_loads_the_model_anew
     let (unloaded_id, unloaded) = failure(again.get(2)).ok_or("the spent model answered once more")?;
     assert_eq!(unloaded_id, 6);
     assert!(unloaded.starts_with("no route could run the package: cpu: the runtime failed: "), "{unloaded}");
+    Ok(())
+}
+
+#[test]
+fn a_row_that_is_no_number_is_sent_as_it_is_beside_the_sound_ones_and_the_model_stays_loaded() -> Tested {
+    let (_folder, package, loaded) = muted()?;
+    std::fs::remove_file(package.files(PackageDevice::Cpu).graph)?;
+    let mixed = Message::Encode { call: call(5), rows: vec![vec![1, 5, 2], vec![MUTED]] };
+    let fine = Message::Encode { call: call(6), rows: vec![vec![1, 5, 2]] };
+    let answered = replies(&loaded, &package, &encoded(&[hello(), mixed, fine])?)?;
+    let (_, width, values) = vectors(answered.get(1)).ok_or("vectors")?;
+    let (sound, void) = values.split_at(usize::try_from(width)?);
+    assert!(void.iter().all(|value| value.is_nan()) && !void.is_empty(), "{void:?}");
+    let alone = vectors(answered.get(2)).ok_or("vectors")?;
+    assert!(apart(sound, alone.2) < 1e-5);
     Ok(())
 }

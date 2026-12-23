@@ -19,6 +19,11 @@ crate::claims::Claims::of fn of (& self , content : & ContentHash) -> Claimed
 crate::claims::Claims::release fn release (& self , segments : & [u64]) -> HashSet < ContentHash >
 crate::claims::Claims::seal fn seal (& self , segment : u64 , contents : & [ContentHash])
 crate::claims::Claims::take fn take (& self , content : & ContentHash , stored : impl FnOnce () -> Result < bool , Failure >) -> Result < bool , Failure >
+crate::control mod
+crate::control::CONTROL const & str
+crate::control::Judged type = Option < Vec < f32 > >
+crate::control::accompanied fn accompanied (encoder : & dyn Encoder , rows : & [Vec < u32 >]) -> Result < Vec < Vec < u32 > > , WorkerFault >
+crate::control::vouched fn vouched (encoder : & dyn Encoder , judged : & [Judged]) -> Option < Vec < Judged > >
 crate::convert mod
 crate::convert use sift_core :: formats :: { Format , format }
 crate::convert::drafted fn drafted (hash : ContentHash , converted : Converted , fields : & [FieldValue] , policy : Policy) -> Derived
@@ -61,8 +66,10 @@ crate::merge::due fn due (snapshot : & Snapshot , busy : & dyn Fn (u64) -> bool 
 crate::merge::folded fn folded (collection : & Arc < Collection > , fold : & Fold , held : & dyn Fn (u64) -> bool) -> Result < bool , Failure >
 crate::merge::joins fn joins (collection : & Arc < Collection >) -> Result < () , Failure >
 crate::merge::merges fn merges (collection : & Arc < Collection >) -> Result < u64 , Failure >
+crate::numberless mod
+crate::numberless::MOST_NUMBERLESS const usize
 crate::pass mod
-crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }}
+crate::pass::Stopped enum {Unready (String), Model (WorkerFault), Store (Failure), Broken (String), Tried { fault : WorkerFault , tries : u32 }, Numberless}
 crate::plan mod
 crate::plan::Plan struct
 crate::plan::Plan.converter field Option < Arc < dyn Converter > >
@@ -112,6 +119,8 @@ crate::report::Report.failures field u64
 crate::report::Report.losses field u64
 crate::report::Report.lost field Vec < Loss >
 crate::report::Report.meaning field Option < String >
+crate::report::Report.numberless field u64
+crate::report::Report.numberless_files field Vec < Skipped >
 crate::report::Report.passages field u64
 crate::report::Report.removed field u64
 crate::report::Report.restarts field u64
