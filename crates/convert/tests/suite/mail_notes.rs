@@ -335,6 +335,8 @@ fn an_unread_name_in_several_coded_words_or_beside_plain_ones_is_noted() -> Test
         format!("{LETTER_ALSO_VALID_AS_UTF8}\r\n =?EUC-TW?B?xKM=?= =?UTF-8?Q?J=C3=BCrg?="),
         format!("Mara {LETTER_ALSO_VALID_AS_UTF8}"),
         format!("{LETTER_ALSO_VALID_AS_UTF8} Quill"),
+        "=?EUC-TW?Q?=C4=A3?b?=".to_owned(),
+        format!("=?EUC-TW?Q?=C4=A3?b?= {LETTER_ALSO_VALID_AS_UTF8}"),
     ];
     for name in names {
         let read = read_mail(eml(&[("To", &format!("{name} <a@example.org>"))], "Words."))?;
@@ -342,5 +344,16 @@ fn an_unread_name_in_several_coded_words_or_beside_plain_ones_is_noted() -> Test
             vec![paragraph("To: a@example.org"), noted("name of a sender or recipient", "EUC-TW"), paragraph("Words.")];
         assert_eq!(read, [letter("", vec![field("to", "a@example.org")], pieces)], "{name}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_coded_word_that_is_none_is_shown_as_written_and_the_one_inside_it_is_noted() -> Tested<()> {
+    let read = read_mail(eml(&[("Subject", "=?EUC-TW?Q?=C4=A3=?b?=")], "Words."))?;
+    let shown = "=?EUC-TW?Q?=C4=A3=?b?=";
+    let pieces = vec![piece(Kind::Heading(1), shown), paragraph("Words.")];
+    assert_eq!(read, [letter("", vec![field("subject", shown)], pieces)]);
+    let within = read_mail(eml(&[("Subject", "=?EUC-TW?Q?a=?EUC-TW?B?xKM=?=")], "Words."))?;
+    assert_eq!(within, [letter("", Vec::new(), vec![noted("subject", "EUC-TW"), paragraph("Words.")])]);
     Ok(())
 }

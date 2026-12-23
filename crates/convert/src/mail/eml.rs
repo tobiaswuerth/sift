@@ -29,7 +29,7 @@ struct Named {
 const UNPARSED: &[Charset] = &[Charset::Replacement, Charset::XUserDefined];
 const WORD_OPENS: &str = "=?";
 const WORD_CLOSES: &str = "?=";
-const WORD_MARKS: usize = 3;
+const WORD_MARKS: usize = 2;
 const MOST_LOOKALIKES: usize = 64;
 const ESCAPED: char = '\u{1b}';
 const WRITER_DEFINED: RangeInclusive<char> = '\u{f780}'..='\u{f7ff}';
@@ -147,10 +147,11 @@ fn lookalikes(raw: &str) -> Vec<String> {
 fn coded_runs(raw: &str) -> Vec<Range<usize>> {
     let mut runs: Vec<Range<usize>> = Vec::new();
     for (start, _) in raw.match_indices(WORD_OPENS) {
-        let end = raw.get(start..).and_then(coded_length).and_then(|length| start.checked_add(length));
-        let Some(end) = end else { continue };
+        if runs.last().is_some_and(|run| start < run.end) {
+            continue;
+        }
+        let Some(end) = coded_end(raw, start) else { break };
         match runs.last_mut() {
-            Some(run) if start < run.end => {}
             Some(run) if raw.get(run.end..start).is_some_and(|gap| gap.trim().is_empty()) => run.end = end,
             _ => runs.push(start..end),
         }
@@ -158,10 +159,11 @@ fn coded_runs(raw: &str) -> Vec<Range<usize>> {
     runs
 }
 
-fn coded_length(from: &str) -> Option<usize> {
-    let (last, _) = from.match_indices('?').nth(WORD_MARKS)?;
-    from.get(last..).filter(|rest| rest.starts_with(WORD_CLOSES))?;
-    last.checked_add(WORD_CLOSES.len())
+fn coded_end(raw: &str, start: usize) -> Option<usize> {
+    let (last, mark) = raw.get(start..)?.match_indices('?').nth(WORD_MARKS)?;
+    let text = start.checked_add(last)?.checked_add(mark.len())?;
+    let length = raw.get(text..)?.find(WORD_CLOSES)?;
+    text.checked_add(length)?.checked_add(WORD_CLOSES.len())
 }
 
 fn whole(text: &str, words: &str) -> bool {
