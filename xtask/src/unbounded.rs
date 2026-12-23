@@ -46,7 +46,7 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/engine/src/jobs.rs SyncJob",
         kind: "stages",
-        hash: "c0f6b8035e73655b998925606d521677",
+        hash: "e136801437617297ab5cbefb25ccc1b0",
         reason: "one report per stage of the sync and meaning chains, fixed by WORD_STAGES and MEANING_STAGES while the job lives",
     },
     Allowed {
@@ -88,13 +88,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "issued",
-        hash: "effbbafd2aa05e29623e6dec248fd931",
+        hash: "6791915fbb5037d8f669f1abd7a12983",
         reason: "the snapshots issued since the last sweep, which every publish runs and which keeps only those a reader still holds",
     },
     Allowed {
         place: "crates/index/src/collection.rs Collection",
         kind: "pending",
-        hash: "effbbafd2aa05e29623e6dec248fd931",
+        hash: "6791915fbb5037d8f669f1abd7a12983",
         reason: "names of files placed or promoted for the live manifest, released on discard, publish or a failed place and bounded by input and work in flight",
     },
     Allowed {
@@ -233,13 +233,13 @@ pub const BOUNDS: &[Allowed] = &[
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "folding",
-        hash: "a6da36c835fc65b45a6424827e993835",
+        hash: "842a2254a5d771bbbcee1bcfb35767e9",
         reason: "folds in flight, held to MOST_FOLDS by next() in folding.rs: call life",
     },
     Allowed {
         place: "crates/sync/src/run.rs Run",
         kind: "skipped",
-        hash: "a6da36c835fc65b45a6424827e993835",
+        hash: "842a2254a5d771bbbcee1bcfb35767e9",
         reason: "held to MOST_NAMED entries by remember and skip in run.rs; the count carries the total",
     },
 ];

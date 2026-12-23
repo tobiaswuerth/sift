@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
@@ -44,6 +44,7 @@ pub struct Collection {
     current: Mutex<Arc<Snapshot>>,
     issued: Mutex<Vec<Weak<Snapshot>>>,
     pending: Mutex<HashSet<String>>,
+    writers: Arc<()>,
     fresh: AtomicU64,
     losses: AtomicU64,
 }
@@ -65,8 +66,8 @@ impl Collection {
         let issued = Mutex::new(vec![Arc::downgrade(&snapshot)]);
         let current = Mutex::new(snapshot);
         let (bulk, folder, turn) = (Cache::new(BULK), folder.to_owned(), Mutex::default());
-        let (pending, losses) = (Mutex::default(), AtomicU64::new(0));
-        Ok(Self { files, clock, helpers, cache, bulk, folder, turn, current, issued, pending, fresh, losses })
+        let (pending, writers, losses) = (Mutex::default(), Arc::default(), AtomicU64::new(0));
+        Ok(Self { files, clock, helpers, cache, bulk, folder, turn, current, issued, pending, writers, fresh, losses })
     }
 
     #[must_use]
@@ -163,6 +164,28 @@ impl<'a> Filing<'a> {
         let named = named.chain(pending.iter().cloned()).collect();
         sweep(collection.files.as_ref(), &collection.folder, &named, &["", "seg", "catalog"])
     }
+
+    #[must_use]
+    pub fn writing(&self) -> Writing {
+        let _pending = locked(&self.collection.pending);
+        Writing { _held: Arc::clone(&self.collection.writers) }
+    }
+
+    pub fn clear(&self) -> Result<(), Failure> {
+        let collection = self.collection;
+        let mut pending = locked(&collection.pending);
+        if Arc::strong_count(&collection.writers) > 1 {
+            return Ok(());
+        }
+        pending.clear();
+        sweep(collection.files.as_ref(), &collection.folder, &BTreeSet::new(), &["tmp"])?;
+        drop(pending);
+        self.sweep()
+    }
+}
+
+pub struct Writing {
+    _held: Arc<()>,
 }
 
 pub struct Turn<'a> {

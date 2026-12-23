@@ -107,8 +107,8 @@ impl SyncJob {
         }
     }
 
-    fn note_merge_failure(&mut self, failure: &Failure) {
-        let note = format!("merging: {failure}");
+    fn note_failure(&mut self, step: &str, failure: &Failure) {
+        let note = format!("{step}: {failure}");
         let answered = self.last.iter_mut().map(|last| &mut last.synced);
         for synced in std::iter::once(&mut self.synced).chain(answered) {
             synced.fault = Some(synced.fault.take().map_or_else(|| note.clone(), |fault| format!("{fault}; {note}")));
@@ -286,16 +286,17 @@ impl Rounds<'_> {
         };
         let hear = |heard: Heard| self.hear(heard);
         let folder = Folder::new(order.folder.clone());
-        match watched(&order.pool, &order.collection, Arc::new(folder), plan, &hear) {
-            Ok(report) => self.update(|job| apply(job, &report)),
-            Err(failure) => {
-                self.update(|job| job.synced.fault = Some(failure.to_string()));
-                return self.answer();
-            }
-        }
+        let ended = watched(&order.pool, &order.collection, Arc::new(folder), plan, &hear);
+        let failed = ended.is_err();
+        self.update(|job| match ended {
+            Ok(report) => apply(job, &report),
+            Err(failure) => job.synced.fault = Some(failure.to_string()),
+        });
         self.answer();
-        if let Err(failure) = merges(&order.collection).and_then(|_| order.collection.files().sweep()) {
-            self.update(|job| job.note_merge_failure(&failure));
+        let (step, merged) = if failed { ("clearing", Ok(0)) } else { ("merging", merges(&order.collection)) };
+        let cleared = order.collection.files().clear();
+        if let Err(failure) = merged.and(cleared) {
+            self.update(|job| job.note_failure(step, &failure));
         }
     }
 

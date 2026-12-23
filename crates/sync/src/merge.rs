@@ -189,6 +189,7 @@ fn rewritten(snapshot: &Snapshot, fold: &Fold) -> Rewritten {
 }
 
 pub fn folded(collection: &Arc<Collection>, fold: &Fold, held: &dyn Fn(u64) -> bool) -> Result<bool, Failure> {
+    let writing = collection.files().writing();
     let snapshot = collection.snapshot();
     if room(collection, &snapshot, fold)?.is_some() {
         return Ok(false);
@@ -217,6 +218,7 @@ pub fn folded(collection: &Arc<Collection>, fold: &Fold, held: &dyn Fn(u64) -> b
     if !published {
         collection.files().discard(&names)?;
     }
+    drop(writing);
     Ok(published)
 }
 

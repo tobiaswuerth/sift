@@ -51,6 +51,7 @@ crate::collection::Collection::snapshot fn snapshot (& self) -> Arc < Snapshot >
 crate::collection::Collection::turn fn turn (& self) -> Turn < '_ >
 crate::collection::Collection::working fn working (& self) -> Io < '_ >
 crate::collection::Filing struct < 'a >
+crate::collection::Filing::clear fn clear (& self) -> Result < () , Failure >
 crate::collection::Filing::discard fn discard (& self , names : & [String]) -> Result < () , Failure >
 crate::collection::Filing::draft fn draft (& self , name : & str) -> Result < Box < dyn Draft > , Failure >
 crate::collection::Filing::place fn place (& self , name : & str , packed : & Packed) -> Result < Imprint , Failure >
@@ -58,12 +59,14 @@ crate::collection::Filing::promote fn promote (& self , name : & str) -> Result 
 crate::collection::Filing::scrap fn scrap (& self , name : & str) -> Result < () , Failure >
 crate::collection::Filing::spools fn spools < const N : usize > (& self , name : & str , tags : [& str ; N]) -> [Spool < 'a > ; N]
 crate::collection::Filing::sweep fn sweep (& self) -> Result < () , Failure >
+crate::collection::Filing::writing fn writing (& self) -> Writing
 crate::collection::MOST_LOSSES const u32
 crate::collection::Turn struct < 'a >
 crate::collection::Turn::forsake fn forsake (& self , failure : & Failure , deadline : Deadline) -> bool
 crate::collection::Turn::losses fn losses (& self) -> u64
 crate::collection::Turn::publish fn publish (self , mut manifest : Manifest) -> Result < Arc < Snapshot > , Failure >
 crate::collection::Turn::snapshot fn snapshot (& self) -> Arc < Snapshot >
+crate::collection::Writing struct
 crate::collection::retried fn retried < T > (attempt : impl Fn () -> T , lost : impl Fn (& T) -> bool) -> T
 crate::columns mod
 crate::columns::COLUMN_ROWS const u32
