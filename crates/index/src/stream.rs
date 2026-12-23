@@ -3,17 +3,19 @@ use std::sync::Arc;
 
 use sift_core::help::shared;
 use sift_core::num::{at, thin, wide};
+use sift_core::rows::RowSet;
 use sift_store::container::{Container, Grain, Imprint, Packer};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 use sift_store::publish::drafted;
 use sift_store::spool::Spool;
 
+use crate::blanks::{self, blank, note};
 use crate::cluster::{Clusters, Coarse, Coded, Widths, grouped, rowed};
 use crate::clustered::{short, started};
 use crate::collection::Collection;
 use crate::probe::even;
-use crate::vectors::{Clustering, Extent, blank, head};
+use crate::vectors::{Clustering, Extent, head};
 
 const SAMPLE_ROWS: u32 = 1 << 16;
 const CELL_ROWS: u32 = 1 << 12;
@@ -244,9 +246,10 @@ fn coarse(pouring: &Pouring<'_>, pour: &Pour<'_>) -> Result<Coarse, Failure> {
 fn poured(runs: &mut Runs<'_>, pour: &Pour<'_>, packer: &mut Packer) -> Result<u64, Failure> {
     let pouring = runs.pouring;
     let coarse = Arc::new(coarse(pouring, pour)?);
-    let mut row = 0_u32;
+    let (mut row, mut blanks) = (0_u32, RowSet::empty(pouring.span.rows));
     pour(&mut |code| {
         packer.write(code)?;
+        note(&mut blanks, row, code);
         runs.push(&coarse, row, code)?;
         row = row.saturating_add(1);
         Ok(())
@@ -261,6 +264,7 @@ fn poured(runs: &mut Runs<'_>, pour: &Pour<'_>, packer: &mut Packer) -> Result<u
     }
     sections.group()?;
     sections.pour(packer, pouring)?;
+    blanks::pour(packer, &blanks)?;
     Ok(written)
 }
 

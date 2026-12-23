@@ -1,5 +1,6 @@
 mod addresses;
 mod attacks;
+mod blank_passages;
 mod breaking;
 mod budget;
 mod building;

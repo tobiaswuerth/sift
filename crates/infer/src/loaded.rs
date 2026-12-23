@@ -8,7 +8,7 @@ use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_proto::message::{Timing, TimingShape};
 
-use crate::session::{Breakdown, Runtime, Session};
+use crate::session::{Breakdown, Runtime, Session, meaningless};
 use crate::tether::Vigil;
 
 const TIMED_ROWS: [u32; 3] = [1, 8, 32];
@@ -77,7 +77,13 @@ impl Loaded {
     }
 
     pub fn embed(&self, rows: &[Vec<u32>]) -> Result<Vec<f32>, Breakdown> {
-        let vectors = self.run(|session| session.embed(rows))?;
+        let vectors = self.run(|session| {
+            let vectors = session.answers(rows)?;
+            if meaningless(&vectors) {
+                session.embed(&control(&self.makings.package))?;
+            }
+            Ok(vectors)
+        })?;
         Ok(vectors.into_iter().flatten().collect())
     }
 
@@ -109,6 +115,11 @@ impl Loaded {
     fn exercise(&self, rows: &[Vec<u32>]) -> Result<(), Breakdown> {
         self.run(|session| if self.ranks { session.score(rows).map(drop) } else { session.embed(rows).map(drop) })
     }
+}
+
+fn control(package: &Package) -> Vec<Vec<u32>> {
+    let rows = package.reference().cases().iter().map(|case| &case.ids);
+    rows.min_by_key(|row| row.len()).cloned().into_iter().collect()
 }
 
 fn batch(rows: u32, tokens: u32) -> Vec<Vec<u32>> {

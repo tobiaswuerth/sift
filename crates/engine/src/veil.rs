@@ -31,7 +31,9 @@ fn described(found: Described) -> Described {
         documents: found.documents,
         passages: found.passages,
         encoded: found.encoded,
+        numberless: found.numberless,
         fields: found.fields,
+        more_fields: found.more_fields,
         syncing: found.syncing,
         fault: found.fault.map(|_| UNTOLD.to_owned()),
     }

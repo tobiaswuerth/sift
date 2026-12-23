@@ -41,5 +41,6 @@ mod budgeted;
 mod lots;
 mod sweeping;
 mod clearing;
+mod blank_rows;
 mod blanks;
 mod refusals;

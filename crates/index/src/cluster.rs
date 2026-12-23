@@ -1,7 +1,8 @@
 use sift_core::num::thin;
 
+use crate::blanks::blank;
 use crate::residue::{Residue, residue};
-use crate::vectors::{blank, code};
+use crate::vectors::code;
 
 pub const LEAF_ROWS: usize = 64;
 const FAN_OUT: usize = 64;

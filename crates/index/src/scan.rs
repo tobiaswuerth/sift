@@ -6,7 +6,8 @@ use sift_core::rows::{RowSet, absent};
 use sift_store::failure::Failure;
 use sift_store::files::Io;
 
-use crate::vectors::{Vectors, alike, bits, blank, stride};
+use crate::blanks::blank;
+use crate::vectors::{Vectors, alike, bits, stride};
 
 const SCAN_STEP: u32 = 1 << 13;
 const WIDEN: usize = 8;

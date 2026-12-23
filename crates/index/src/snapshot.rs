@@ -33,6 +33,11 @@ pub struct Opened {
 }
 
 impl Opened {
+    pub fn document(&self, io: Io<'_>, row: u32) -> Result<Option<ContentHash>, Failure> {
+        let Some(span) = self.rows.span(io, row)? else { return Ok(None) };
+        Ok(self.texts.content(io, span.content)?.map(|content| content.hash))
+    }
+
     pub fn passages(&self, io: Io<'_>, spans: &[Span]) -> Result<Vec<String>, Failure> {
         let mut texts = Vec::with_capacity(spans.len());
         for run in spans.chunk_by(|one, other| one.content == other.content) {
@@ -61,6 +66,13 @@ impl Part {
     pub fn holding(&self, vectors: Vec<Arc<Vectors>>) -> Self {
         Self { vectors, ..self.clone() }
     }
+}
+
+pub fn vectorless(part: &Part) -> impl Iterator<Item = u32> + '_ {
+    part.vectors.iter().flat_map(|vectors| {
+        let blank = (0..vectors.blanks.rows()).filter(|row| vectors.blanks.contains(*row));
+        blank.map(|row| vectors.first().saturating_add(row)).filter(|row| !part.dead.contains(*row))
+    })
 }
 
 pub struct Snapshot {

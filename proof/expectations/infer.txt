@@ -56,7 +56,7 @@ d2863cb6da5f38dfa63806c3953a58b4 tests/suite/engine.rs::folder_of
 5e1c63d381ba53f616a9162c4b953cd8 tests/suite/fetch.rs::fetching
 2d0d04d5856c1cc0517c8f5bc3901c69 tests/suite/fetch.rs::the_fetch_command_describes_its_name_and_its_folder
 47d8eb0e33254c41b4786225ff364090 tests/suite/golden.rs::expected
-79fc4f2d2e212f7672c128c96a01878f tests/suite/graph.rs::baked
+43002b7d7fe558e8aecc97f158820bd7 tests/suite/graph.rs::baked
 9af3cadaabaab949ef53bc069fa25c75 tests/suite/graph.rs::bent
 33de7a61396e35ee8fce57fb3bcc1867 tests/suite/graph.rs::counted
 e9ef63c3e2bb483bb469f1f91d91628d tests/suite/graph.rs::counted_baked
@@ -66,6 +66,8 @@ da5b7948efefc702fbd35fd99d841857 tests/suite/graph.rs::expected
 efbf85f20fac7e1b411faabe0ca31f46 tests/suite/graph.rs::expected_score
 d73aaa8f237c7c971ba9dfe2fa1b7b64 tests/suite/graph.rs::flat
 f9f44b3bbd6dbe29b575a59a37411e0e tests/suite/graph.rs::int
+7f78952bd5325acf7cd2623b5562627d tests/suite/graph.rs::lonely
+c0a8f7afd31baf2f31e662298b0cea67 tests/suite/graph.rs::lonely_baked
 5f26ea1d303cb12a496e582f98582642 tests/suite/graph.rs::loose
 fa719eaf457616eeb758be6618ee0e39 tests/suite/graph.rs::loose_baked
 1009012f29fb51db0ec9bcf84f7e52d3 tests/suite/graph.rs::loose_nodes
@@ -166,7 +168,8 @@ fb13e37553b9dfe11d1dcfceda5b01a5 tests/suite/reader.rs::unsigned
 5c668b224022bbdf69bbb4808907f2dc tests/suite/reader.rs::varint
 7522ed6c314a095007500795eb205c8b tests/suite/renewal.rs::a_call_the_model_refuses_leaves_the_loaded_model_in_place
 0c1cfe6004caa03a081c0cf4664bcd9b tests/suite/renewal.rs::a_row_that_is_no_number_is_sent_as_it_is_beside_the_sound_ones_and_the_model_stays_loaded
-d5365a87a2d4fbeb84849f274539e184 tests/suite/renewal.rs::a_run_that_fails_is_answered_as_failed_and_the_next_call_loads_the_model_anew
+9d92ad809281d6cd39a90363e69c8a6a tests/suite/renewal.rs::a_run_of_nothing_but_rows_without_a_vector_is_answered_as_it_is_and_the_model_stays_loaded
+31d00e8644e7f2110b9771b0b3879466 tests/suite/renewal.rs::a_run_without_a_vector_even_for_a_row_of_the_reference_has_failed_and_the_next_call_loads_the_model_anew
 b967592f69dae055c745f58c63dbb563 tests/suite/rig.rs::apart
 b29f84bff44bb954816f83971d13f83c tests/suite/rig.rs::embedding_rows
 cf5ba1b70047f08f9fe1c58e642d7085 tests/suite/rig.rs::kept_width

@@ -13,6 +13,8 @@ crate::best::Wanted.list field List
 crate::best::Wanted.rarity field f64
 crate::best::best fn best (wanted : & [Wanted] , barred : & RowSet , most : usize , late : & mut dyn FnMut () -> bool) -> Best
 crate::best::best_read fn best_read (seeking : & Seeking < '_ > , wanted : & [Wanted] , barred : & RowSet , most : usize , late : & mut dyn FnMut () -> bool ,) -> Result < Best , Failure >
+crate::blanks mod
+crate::blanks::blank fn blank (bytes : & [u8]) -> bool
 crate::cluster mod
 crate::cluster::Clusters struct
 crate::cluster::Clusters.centres field Vec < u8 >
@@ -81,6 +83,7 @@ crate::columns::Columns::present fn present (& self , io : Io < '_ > , name : & 
 crate::columns::Columns::summary fn summary (& self , name : & str) -> Option < Summary < '_ > >
 crate::columns::Summary struct < 'a >
 crate::columns::Summary.distinct field u64
+crate::columns::Summary.held field u32
 crate::columns::Summary.kind field ColumnKind
 crate::columns::Summary.listed field & 'a [Tallied]
 crate::contents mod
@@ -230,6 +233,7 @@ crate::snapshot::Opened.id field u64
 crate::snapshot::Opened.rows field Rows
 crate::snapshot::Opened.texts field Texts
 crate::snapshot::Opened.words field Words
+crate::snapshot::Opened::document fn document (& self , io : Io < '_ > , row : u32) -> Result < Option < ContentHash > , Failure >
 crate::snapshot::Opened::passages fn passages (& self , io : Io < '_ > , spans : & [Span]) -> Result < Vec < String > , Failure >
 crate::snapshot::Part struct
 crate::snapshot::Part.buried field Option < Buried >
@@ -252,6 +256,7 @@ crate::snapshot::Snapshot::parts fn parts (& self) -> & [Part]
 crate::snapshot::Snapshot::place fn place (& self , io : Io < '_ > , content : & ContentHash) -> Result < Option < Seat > , Failure >
 crate::snapshot::Snapshot::places fn places (& self , io : Io < '_ > , content : & ContentHash) -> Result < Vec < Seat > , Failure >
 crate::snapshot::Snapshot::without fn without (& self , folder : & Path , failure : & Failure) -> Option < Self >
+crate::snapshot::vectorless fn vectorless (part : & Part) -> impl Iterator < Item = u32 > + '_
 crate::sorted mod
 crate::sorted::HASHES const Tags
 crate::sorted::KEYS const Tags

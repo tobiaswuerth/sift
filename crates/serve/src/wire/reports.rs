@@ -24,11 +24,11 @@ fn state_of(synced: &Synced) -> &'static str {
     said(synced.phase).unwrap_or(SAID_DONE)
 }
 
-fn skipped_bodies(list: &[Skipped]) -> Vec<SkippedBody> {
+pub(crate) fn skipped_bodies(list: &[Skipped]) -> Vec<SkippedBody> {
     list.iter().map(|each| SkippedBody { path: each.path.clone(), reason: each.reason.clone() }).collect()
 }
 
-fn skipped_entries(list: Vec<SkippedBody>) -> Vec<Skipped> {
+pub(crate) fn skipped_entries(list: Vec<SkippedBody>) -> Vec<Skipped> {
     list.into_iter().map(|each| Skipped { path: each.path, reason: each.reason }).collect()
 }
 

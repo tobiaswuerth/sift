@@ -312,7 +312,7 @@ fn the_fields_of_a_collection_list_kind_common_values_and_count() -> Tested {
     }
     kit.tree.put("dated.md", "---\nwhen: 2024-05-17\n---\ntext");
     kit.sync()?;
-    let held = fields(&kit.collection.snapshot());
+    let held = fields(&kit.collection.snapshot(), usize::MAX).fields;
     let names: Vec<&str> = held.iter().map(|field| field.name.as_str()).collect();
     assert_eq!(names, ["type", "when", "year"]);
     let year = held.iter().find(|field| field.name == "year").ok_or("year")?;
@@ -335,7 +335,7 @@ fn only_text_of_digits_signs_points_and_exponents_is_a_number() -> Tested {
     kit.tree.put("b.md", "---\ncode: inf\nsize: -2.5\nmark: 7\n---\ntext");
     kit.tree.put("c.md", "---\nsize: +4\n---\ntext");
     kit.sync()?;
-    let held = fields(&kit.collection.snapshot());
+    let held = fields(&kit.collection.snapshot(), usize::MAX).fields;
     let kinds: Vec<(&str, &str)> = held.iter().map(|field| (field.name.as_str(), field.kind.as_str())).collect();
     assert_eq!(kinds, [("code", "text"), ("mark", "text"), ("size", "number")]);
     Ok(())
@@ -352,7 +352,7 @@ fn only_values_of_digits_and_date_marks_that_are_long_enough_make_a_date_field()
     kit.tree.put("a.md", "---\nauthor: gullfeather\nmark: tt\nshort: 2024-1\nwhen: 2024-05-17T10:30\n---\ntext");
     kit.tree.put("b.md", "---\nauthor: harbourmaster\nmark: t\nshort: 2024-2\nwhen: 2025-01-02\n---\ntext");
     kit.sync()?;
-    let held = fields(&kit.collection.snapshot());
+    let held = fields(&kit.collection.snapshot(), usize::MAX).fields;
     let kinds: Vec<(&str, &str)> = held.iter().map(|field| (field.name.as_str(), field.kind.as_str())).collect();
     assert_eq!(kinds, [("author", "text"), ("mark", "text"), ("short", "text"), ("when", "date")]);
     Ok(())

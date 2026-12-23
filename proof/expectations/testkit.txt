@@ -69,7 +69,7 @@ c23e777ed01466044363646380ef3738 src/encoder.rs::Fake::submit
 654462382b0dc05f9dab67bfef2810c7 src/encoder.rs::Fake::tokens
 7fdaebc42f03f01a28d910a07f24c9b4 src/encoder.rs::Fake::widest
 e71519edc56384627d66540d9c600032 src/encoder.rs::Fake::with
-97301dc8925d08462375b4ef8b5d0ab8 src/encoder.rs::Faking::answered
+5cccfc15683522d5baee2b314dae7239 src/encoder.rs::Faking::answered
 37b3bdf8e87df3230efea64e55e75ba6 src/encoder.rs::Faking::end
 b0d6d5e0100b94c376e12b82cc9db610 src/encoder.rs::Faking::fail
 f0386fe147585cba608d77959fea0525 src/encoder.rs::Faking::given
