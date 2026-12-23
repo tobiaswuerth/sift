@@ -21,6 +21,10 @@ pub(crate) fn told(flag: &str) -> bool {
     env::args().any(|argument| argument == flag)
 }
 
+pub(crate) fn after(flag: &str) -> Option<String> {
+    env::args().find_map(|argument| argument.strip_prefix(flag).map(str::to_owned))
+}
+
 pub(crate) fn child_arguments(test: &str, flag: &str) -> Vec<OsString> {
     ["--exact", test, "--", flag].iter().map(OsString::from).collect()
 }

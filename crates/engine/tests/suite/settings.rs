@@ -232,3 +232,21 @@ fn every_family_can_be_switched_off_and_names_the_kinds_it_leaves_out() -> Teste
     assert_eq!(held, [true; 7]);
     Ok(())
 }
+
+#[test]
+fn an_accepted_licence_is_kept_with_the_mark_of_its_text_until_it_is_taken_back() -> Tested {
+    let rig = Rig::new()?;
+    placed(&rig, KEPT)?;
+    let accept =
+        |name: &str, mark: &str| rig.configure(|config| drop(config.licences.insert(name.into(), mark.into())));
+    accept("Harbour-1.0", "ab12")?;
+    accept("Quay-2.0", "https://example.org/quay.whl")?;
+    let added = "\n[licences]\n\"Harbour-1.0\" = \"ab12\"\n\"Quay-2.0\" = \"https://example.org/quay.whl\"\n";
+    assert_eq!(contents(&rig)?, format!("{KEPT}{added}"));
+    let held = rig.home.read()?.licences;
+    assert_eq!(held.get("Harbour-1.0").map(String::as_str), Some("ab12"));
+    accept("Harbour-1.0", "cd34")?;
+    rig.configure(|config| drop(config.licences.remove("Quay-2.0")))?;
+    assert_eq!(contents(&rig)?, format!("{KEPT}\n[licences]\n\"Harbour-1.0\" = \"cd34\"\n"));
+    Ok(())
+}

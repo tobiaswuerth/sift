@@ -9,6 +9,7 @@ use ort::value::TensorRef;
 
 use sift_core::num::{at, unit};
 use sift_core::time::Clock;
+use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
@@ -52,45 +53,14 @@ const CONTEXT_EMBED: &str = "ep.context_embed_mode";
 const CONTEXT_ON: &str = "1";
 const CONTEXT_EXTERNAL: &str = "0";
 
-#[cfg(windows)]
-const fn rtx_plugin() -> &'static str {
+const RTX_PLUGIN: &str = if cfg!(windows) {
     "onnxruntime_providers_nv_tensorrt_rtx.dll"
-}
-
-#[cfg(not(windows))]
-const fn rtx_plugin() -> &'static str {
-    "onnxruntime_providers_nv_tensorrt_rtx.so"
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Choice {
-    Auto,
-    Gpu,
-    Cpu,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Course {
-    Context,
-    Rtx,
-    Cpu,
-}
-
-impl Course {
-    fn allowed(self, device: Choice) -> bool {
-        match device {
-            Choice::Auto => true,
-            Choice::Cpu => self == Self::Cpu,
-            Choice::Gpu => self != Self::Cpu,
-        }
-    }
-}
-
-#[derive(Debug)]
-pub struct Rejection {
-    pub course: Course,
-    pub failure: Breakdown,
-}
+} else {
+    "libonnxruntime_providers_nv_tensorrt_rtx.so"
+};
+const TENSORRT_PROVIDER: &str =
+    if cfg!(windows) { "onnxruntime_providers_tensorrt.dll" } else { "libonnxruntime_providers_tensorrt.so" };
+const NOT_THERE: &str = "it is not there: `sift setup` brings the libraries of a route";
 
 #[derive(Debug)]
 pub struct EngineRefusal {
@@ -111,7 +81,6 @@ pub enum Breakdown {
     Long { tokens: usize, most: usize },
     Unknown { id: u32, known: u32 },
     Engines { folder: PathBuf, refused: Vec<EngineRefusal> },
-    Unavailable(Vec<Rejection>),
     Unranked,
 }
 
@@ -144,30 +113,28 @@ enum Provider {
 
 #[derive(Clone, Copy)]
 struct RoutePlan {
-    course: Course,
+    route: ModelRoute,
     providers: &'static [Provider],
     optimisation: GraphOptimizationLevel,
     threads: bool,
 }
 
-const ROUTE_PLANS: [RoutePlan; 3] = [
-    RoutePlan {
-        course: Course::Context,
-        providers: &[Provider::TensorRt, Provider::Cuda],
-        optimisation: GraphOptimizationLevel::Disable,
-        threads: false,
-    },
-    RoutePlan {
-        course: Course::Rtx,
-        providers: &[Provider::Rtx],
-        optimisation: GraphOptimizationLevel::Level3,
-        threads: false,
-    },
-    CPU_PLAN,
-];
+const TENSORRT_PLAN: RoutePlan = RoutePlan {
+    route: ModelRoute::TensorRt,
+    providers: &[Provider::TensorRt, Provider::Cuda],
+    optimisation: GraphOptimizationLevel::Disable,
+    threads: false,
+};
+
+const RTX_PLAN: RoutePlan = RoutePlan {
+    route: ModelRoute::Rtx,
+    providers: &[Provider::Rtx],
+    optimisation: GraphOptimizationLevel::Level3,
+    threads: false,
+};
 
 const CPU_PLAN: RoutePlan = RoutePlan {
-    course: Course::Cpu,
+    route: ModelRoute::Cpu,
     providers: &[Provider::Cpu],
     optimisation: GraphOptimizationLevel::Level3,
     threads: true,
@@ -176,7 +143,7 @@ const CPU_PLAN: RoutePlan = RoutePlan {
 #[derive(Clone)]
 pub struct Runtime {
     environment: Environment,
-    library: PathBuf,
+    plugin: PathBuf,
     threads: usize,
     files: Arc<dyn Files>,
 }
@@ -188,7 +155,7 @@ impl Runtime {
         let environment = builder.with_name(ENVIRONMENT).with_telemetry(false).build().map_err(fault)?;
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
         let files: Arc<dyn Files> = Arc::new(Disk::from(clock));
-        Ok(Self { environment, library: library.to_owned(), threads: DEFAULT_THREADS, files })
+        Ok(Self { environment, plugin: library.with_file_name(RTX_PLUGIN), threads: DEFAULT_THREADS, files })
     }
 
     #[must_use]
@@ -196,39 +163,45 @@ impl Runtime {
         Self { threads, ..self.clone() }
     }
 
-    pub fn session(&self, package: &Package, device: Choice) -> Result<Session, Breakdown> {
-        let mut rejected = Vec::new();
-        for plan in ROUTE_PLANS.iter().copied().filter(|plan| plan.course.allowed(device)) {
-            match routing::attempt(self, package, plan) {
-                Ok(session) => return Ok(session),
-                Err(failure) => rejected.push(Rejection { course: plan.course, failure }),
-            }
+    #[must_use]
+    pub fn provided(&self, folder: &Path) -> Self {
+        Self { plugin: folder.join(RTX_PLUGIN), ..self.clone() }
+    }
+
+    pub fn session(&self, package: &Package, route: ModelRoute) -> Result<Session, Breakdown> {
+        match route {
+            ModelRoute::TensorRt => routing::tensorrt(self, package),
+            ModelRoute::Rtx => routing::rtx(self, package),
+            ModelRoute::Cpu => routing::cpu(self, package),
         }
-        Err(Breakdown::Unavailable(rejected))
     }
 }
 
-fn session_builder(
-    environment: &Environment,
-    library: &Path,
-    plan: RoutePlan,
-    shaping: Shaping<'_>,
-) -> Result<SessionBuilder, Breakdown> {
-    let builder = ort::session::Session::builder(environment).map_err(fault)?;
+pub fn check_provider(route: ModelRoute, folder: &Path) -> Result<(), Breakdown> {
+    let provider = match route {
+        ModelRoute::TensorRt => TENSORRT_PROVIDER,
+        ModelRoute::Rtx => RTX_PLUGIN,
+        ModelRoute::Cpu => return Ok(()),
+    };
+    let path = folder.join(provider);
+    if path.is_file() { Ok(()) } else { Err(Breakdown::Library { path, cause: NOT_THERE.to_owned() }) }
+}
+
+fn session_builder(runtime: &Runtime, plan: RoutePlan, shaping: Shaping<'_>) -> Result<SessionBuilder, Breakdown> {
+    let builder = ort::session::Session::builder(&runtime.environment).map_err(fault)?;
     let builder = builder.with_optimization_level(plan.optimisation).map_err(fault)?;
     let builder = if plan.threads { builder.with_intra_threads(shaping.threads).map_err(fault)? } else { builder };
     let builder = match shaping.cache {
         Some(folder) => recording(builder, &folder.join(CONTEXT_FILE))?,
         None => builder,
     };
-    install(environment, builder, plan, library, shaping)
+    install(runtime, builder, plan, shaping)
 }
 
 fn install(
-    environment: &Environment,
+    runtime: &Runtime,
     mut builder: SessionBuilder,
     plan: RoutePlan,
-    library: &Path,
     shaping: Shaping<'_>,
 ) -> Result<SessionBuilder, Breakdown> {
     let mut dispatched = Vec::new();
@@ -237,19 +210,14 @@ fn install(
             Provider::TensorRt => dispatched.push(TensorRT::default().build().error_on_failure()),
             Provider::Cuda => dispatched.push(CUDA::default().build().error_on_failure()),
             Provider::Cpu => dispatched.push(CPU::default().build().error_on_failure()),
-            Provider::Rtx => builder = attach_rtx(environment, builder, library, shaping)?,
+            Provider::Rtx => builder = attach_rtx(runtime, builder, shaping)?,
         }
     }
     builder.with_execution_providers(dispatched).map_err(fault)
 }
 
-fn attach_rtx(
-    environment: &Environment,
-    builder: SessionBuilder,
-    library: &Path,
-    shaping: Shaping<'_>,
-) -> Result<SessionBuilder, Breakdown> {
-    let plugin = library.with_file_name(rtx_plugin());
+fn attach_rtx(runtime: &Runtime, builder: SessionBuilder, shaping: Shaping<'_>) -> Result<SessionBuilder, Breakdown> {
+    let Runtime { environment, plugin, .. } = runtime;
     let mut options = Vec::new();
     if let Some(folder) = shaping.cache {
         options.push((format!("{RTX_PROVIDER}.{CACHE_OPTION}"), folder.display().to_string()));
@@ -258,7 +226,7 @@ fn attach_rtx(
     options.push((format!("{RTX_PROVIDER}.{PROFILE_MIN}"), smallest.written(TOKEN_INPUT, MASK_INPUT)));
     options.push((format!("{RTX_PROVIDER}.{PROFILE_OPT}"), optimal.written(TOKEN_INPUT, MASK_INPUT)));
     options.push((format!("{RTX_PROVIDER}.{PROFILE_MAX}"), largest.written(TOKEN_INPUT, MASK_INPUT)));
-    let registered = environment.register_ep_library(RTX_PROVIDER, &plugin).map_err(fault);
+    let registered = environment.register_ep_library(RTX_PROVIDER, plugin).map_err(fault);
     let devices: Vec<_> =
         environment.devices().filter(|device| matches!(device.ep(), Ok(name) if name == RTX_PROVIDER)).collect();
     let absent =
@@ -285,13 +253,13 @@ fn built(package: &Package, plan: RoutePlan, mut builder: SessionBuilder, graph:
     let formula = package.formula();
     let bounds =
         Bounds { most: at(formula.most_tokens), fewest: at(fewest_tokens(formula)), known: formula.vocabulary };
-    Ok(Session { inner, course: plan.course, output: formula.output.clone(), bounds })
+    Ok(Session { inner, route: plan.route, output: formula.output.clone(), bounds })
 }
 
 pub struct Session {
     inner: ort::session::Session,
     output: String,
-    course: Course,
+    route: ModelRoute,
     bounds: Bounds,
 }
 
@@ -310,8 +278,8 @@ struct Produced {
 
 impl Session {
     #[must_use]
-    pub const fn course(&self) -> Course {
-        self.course
+    pub const fn route(&self) -> ModelRoute {
+        self.route
     }
 
     pub fn embed(&mut self, rows: &[Vec<u32>]) -> Result<Vec<Vec<f32>>, Breakdown> {

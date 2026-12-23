@@ -4,13 +4,14 @@ use std::time::Duration;
 
 use sift_core::time::{Clock, Deadline};
 use sift_model::formula::Purpose;
+use sift_model::libraries::{ModelRoute, Needed};
 use sift_model::offered::{Provided, lookup};
-use sift_model::package::Trust;
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 use sift_store::files::Files;
 
-use crate::fetch::{Fetching, Places, STAGING, obtained, present};
+use crate::fetch::{Fetching, Load, Obtained, Places, STAGING, obtained};
+use crate::libraries::RouteLibraries;
 use crate::progress::Onlooker;
 use crate::transport::Transport;
 use crate::unfetched::Unfetched;
@@ -31,7 +32,7 @@ pub struct Wish<'a> {
 pub struct Bringing<'a> {
     pub files: &'a dyn Files,
     pub clock: &'a dyn Clock,
-    pub packages: &'a Path,
+    pub shelf: &'a Path,
     pub dial: Dial<'a>,
     pub patience: Duration,
     pub checking: Duration,
@@ -43,23 +44,42 @@ fn listed<'a>(wish: &Wish<'a>) -> Result<&'a Provided, Unfit> {
     if other { lookup(wish.entries, wish.name, Purpose::Ranking) } else { found }
 }
 
-pub fn brought(bringing: &Bringing<'_>, wish: &Wish<'_>, onlooker: &mut dyn Onlooker) -> Result<PathBuf, Unfetched> {
-    let entry = listed(wish)?;
-    let place = bringing.packages.join(entry.hash);
-    if present(bringing.files, &place, Trust::Contents, Deadline::within(bringing.clock, bringing.checking))? {
-        return Ok(place);
-    }
+fn bring(bringing: &Bringing<'_>, load: &dyn Load, onlooker: &mut dyn Onlooker) -> Result<Obtained, Unfetched> {
     let transport = (bringing.dial)()?;
-    let staging = bringing.packages.join(STAGING);
+    let staging = bringing.shelf.join(STAGING);
     let fetching = Fetching {
         files: bringing.files,
         transport: transport.as_ref(),
         clock: bringing.clock,
-        places: Places { packages: bringing.packages, staging: &staging },
+        places: Places { shelf: bringing.shelf, staging: &staging },
         patience: bringing.patience,
         checking: bringing.checking,
     };
-    obtained(&fetching, entry, onlooker)
+    obtained(&fetching, load, onlooker)
+}
+
+pub fn shelved(bringing: &Bringing<'_>, load: &dyn Load, onlooker: &mut dyn Onlooker) -> Result<PathBuf, Unfetched> {
+    let place = bringing.shelf.join(load.folder());
+    let whole = load.whole(bringing.files, &place, Deadline::within(bringing.clock, bringing.checking))?;
+    if whole { Ok(place) } else { Ok(bring(bringing, load, onlooker)?.place) }
+}
+
+pub fn brought(bringing: &Bringing<'_>, wish: &Wish<'_>, onlooker: &mut dyn Onlooker) -> Result<PathBuf, Unfetched> {
+    shelved(bringing, listed(wish)?, onlooker)
+}
+
+pub fn licence(
+    bringing: &Bringing<'_>,
+    route: ModelRoute,
+    text: Needed,
+    onlooker: &mut dyn Onlooker,
+) -> Result<String, Unfetched> {
+    let alone = [text];
+    let held = bring(bringing, &RouteLibraries::new(route, &alone), onlooker)?;
+    let deadline = Deadline::within(bringing.clock, bringing.checking);
+    let bytes = bringing.files.read(&held.place.join(text.library.name), 0, text.library.length, deadline)?;
+    bringing.files.erase(&held.place)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub fn announce(

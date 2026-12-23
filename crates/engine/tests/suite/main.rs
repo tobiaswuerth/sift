@@ -19,6 +19,7 @@ mod readings;
 mod releasing;
 mod remote;
 mod rig;
+mod routes;
 mod secrets;
 mod starting;
 mod hung;

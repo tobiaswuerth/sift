@@ -31,13 +31,13 @@ fn a_model_that_hangs_while_only_searches_wait_is_ended_after_ten_minutes_and_st
     let engine = Arc::new(rig.engine()?);
     sync(&engine, &[], Wait::Meaning)?;
     assert_eq!(hurried(&engine)?.as_deref(), Some(LATE));
-    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     rig.clock.advance(TEN_MINUTES);
     assert_eq!(hurried(&engine)?, Some(format!("meaning was left out: {ENDED}")));
     let gone = format!("{ENDED}; the model has ended and is started anew by the next call that needs it");
     assert_eq!(status(&engine)?.model, ModelStatus::Failed(gone));
     served.resume();
     until(|| hurried(&engine).is_ok_and(|partial| partial.is_none()));
-    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned() });
+    assert_eq!(status(&engine)?.model, ModelStatus::Ready { device: "cpu".to_owned(), note: None });
     Ok(())
 }

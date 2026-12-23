@@ -101,9 +101,10 @@ fn heard(home: &Home, flags: &SetupArguments, input: Option<&mut dyn BufRead>) -
     let mut silent = Cursor::new("");
     let input = input.unwrap_or(&mut silent);
     let dial = || Err(Unfetched::Rootless("this test dials nobody".to_owned()));
-    let offering = Offering { entries: &[], dial: &dial, onlooker: &mut Silent };
+    let offering = Offering { entries: &[], libraries: &[], dial: &dial, onlooker: &mut Silent };
     let console = Console { input, said: &mut said, told: &mut told, attended, invoked: "sift" };
-    let around = &mut Surroundings { home, offering, console, asking: &mut answered };
+    let probe = &|| Err(Fault::Failed("this test asks for no GPU".to_owned()));
+    let around = &mut Surroundings { home, offering, probe, console, asking: &mut answered };
     let ready = setup(around, flags);
     Heard { ready, told: String::from_utf8_lossy(&told).into_owned() }
 }

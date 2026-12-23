@@ -2,22 +2,28 @@ use std::path::{Path, PathBuf, absolute};
 
 use sift_core::time::Deadline;
 use sift_engine::fault::Fault;
-use sift_engine::home::{Home, PACKAGES};
+use sift_engine::home::{Home, PACKAGES, RUNTIMES};
 use sift_engine::model::MODEL_LOADING;
 use sift_fetch::fetch::present;
-use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, Wish, brought};
+use sift_fetch::libraries::{RouteLibraries, sweep};
+use sift_fetch::named::{Bringing, CHECK_PATIENCE, Dial, STALL_PATIENCE, licence, shelved};
 use sift_fetch::progress::Onlooker;
 use sift_fetch::unfetched::Unfetched;
 use sift_model::formula::Purpose;
+use sift_model::libraries::{Libraries, ModelRoute, Needed, folder};
 use sift_model::offered::{Provided, lookup, plain};
 use sift_model::package::Trust;
+use sift_model::supplied::HERE;
 use sift_model::unfit::Unfit;
+use sift_store::failure::Failure;
+use sift_store::lock::Lock;
 use sift_sync::folder::Folder;
 
 const NO_FOLDER: &str = "and no folder of that name is here";
 
 pub struct Offering<'a> {
     pub entries: &'a [Provided],
+    pub libraries: &'a [Libraries],
     pub dial: Dial<'a>,
     pub onlooker: &'a mut dyn Onlooker,
 }
@@ -72,16 +78,56 @@ impl<'a> Packages<'a> {
     }
 }
 
-pub fn fetched(home: &Home, entry: &Provided, offering: &mut Offering<'_>) -> Result<PathBuf, Unfetched> {
-    let packages = home.folder.join(PACKAGES);
+fn through<T>(
+    home: &Home,
+    shelf: &str,
+    offering: &mut Offering<'_>,
+    act: impl FnOnce(&Bringing<'_>, &mut dyn Onlooker) -> T,
+) -> T {
+    let shelf = home.folder.join(shelf);
     let bringing = Bringing {
         files: home.files.as_ref(),
         clock: home.clock.as_ref(),
-        packages: &packages,
+        shelf: &shelf,
         dial: offering.dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
     };
-    let wish = Wish { entries: offering.entries, name: entry.name, kind: Some(entry.kind) };
-    brought(&bringing, &wish, offering.onlooker)
+    act(&bringing, offering.onlooker)
+}
+
+pub fn fetched(home: &Home, entry: &Provided, offering: &mut Offering<'_>) -> Result<PathBuf, Unfetched> {
+    through(home, PACKAGES, offering, |bringing, onlooker| shelved(bringing, entry, onlooker))
+}
+
+pub(crate) fn supplied(
+    home: &Home,
+    route: ModelRoute,
+    needed: &[Needed],
+    offering: &mut Offering<'_>,
+) -> Result<PathBuf, Unfetched> {
+    let libraries = RouteLibraries::new(route, needed);
+    through(home, RUNTIMES, offering, |bringing, onlooker| shelved(bringing, &libraries, onlooker))
+}
+
+pub(crate) fn licence_text(
+    home: &Home,
+    route: ModelRoute,
+    text: Needed,
+    offering: &mut Offering<'_>,
+) -> Result<String, Unfetched> {
+    through(home, RUNTIMES, offering, |bringing, onlooker| licence(bringing, route, text, onlooker))
+}
+
+pub(crate) fn tidy(home: &Home, route: ModelRoute, brought: &Path, tables: &[Libraries]) -> Result<(), Unfetched> {
+    let _held = match Lock::hold(&home.folder) {
+        Ok(held) => held,
+        Err(Failure::Owned(_)) => return Ok(()),
+        Err(failure) => return Err(failure.into()),
+    };
+    let others = tables.iter().filter(|libraries| libraries.system == HERE && libraries.route != route);
+    let folders = others.flat_map(|libraries| libraries.kinds().into_iter().map(|kind| folder(libraries.route, &kind)));
+    let made = brought.file_name().map(|name| name.to_string_lossy().into_owned());
+    let kept: Vec<String> = folders.chain(made).collect();
+    sweep(home.files.as_ref(), &home.folder.join(RUNTIMES), &kept)
 }

@@ -22,7 +22,7 @@ fn full() -> Result<Config, Fault> {
         ranker_worker: Some(WorkerAt::parse("rank-tok@127.0.0.1:4001")?),
         listen: Some("0.0.0.0:7000".to_owned()),
         runtime: Some(PathBuf::from("runtime")),
-        device: Some(sift_encode::worker::WorkerDevice::Cpu),
+        route: Some(sift_model::libraries::ModelRoute::Cpu),
         ..Config::default()
     };
     config.collections.insert("notes".to_owned(), Origin::Folder(PathBuf::from("data/notes")));

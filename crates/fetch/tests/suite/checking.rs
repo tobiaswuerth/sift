@@ -36,7 +36,7 @@ impl Slow {
             files: &self.files,
             transport: server,
             clock: self.clock.as_ref(),
-            places: Places { packages: &stock.packages, staging: &stock.staging },
+            places: Places { shelf: &stock.packages, staging: &stock.staging },
             patience: PATIENCE,
             checking,
         }
@@ -72,10 +72,11 @@ fn a_package_that_cannot_be_read_in_time_stays_in_place_and_the_fault_is_told() 
     Ok(())
 }
 
-struct Veiled<'a> {
-    inner: &'a dyn Files,
-    under: PathBuf,
-    first: AtomicBool,
+pub(crate) struct Veiled<'a> {
+    pub(crate) inner: &'a dyn Files,
+    pub(crate) under: PathBuf,
+    pub(crate) failure: Failure,
+    pub(crate) first: AtomicBool,
 }
 
 impl Veiled<'_> {
@@ -89,7 +90,7 @@ impl Space for Veiled<'_> {}
 impl Files for Veiled<'_> {
     fn length(&self, path: &Path) -> Result<u64, Failure> {
         if self.hides(path) {
-            return Err(Failure::Missing(path.to_owned()));
+            return Err(self.failure.clone());
         }
         self.inner.length(path)
     }
@@ -100,7 +101,7 @@ impl Files for Veiled<'_> {
 
     fn read(&self, path: &Path, from: u64, length: u64, deadline: Deadline) -> Result<Vec<u8>, Failure> {
         if self.hides(path) {
-            return Err(Failure::Missing(path.to_owned()));
+            return Err(self.failure.clone());
         }
         self.inner.read(path, from, length, deadline)
     }
@@ -134,7 +135,8 @@ impl Files for Veiled<'_> {
 fn a_package_that_another_fetch_placed_before_the_lock_was_taken_is_returned_without_asking() -> Tried<()> {
     let stock = stocked()?;
     assert_eq!(stock.fetch(&stock.depot), Ok(stock.place()));
-    let veiled = Veiled { inner: &stock.files, under: stock.place(), first: AtomicBool::new(true) };
+    let failure = Failure::Missing(stock.place());
+    let veiled = Veiled { inner: &stock.files, under: stock.place(), failure, first: AtomicBool::new(true) };
     let server = Meddled::over(&stock.depot, |_| None);
     assert_eq!(fetched(&stock.fetching_over(&server, &veiled), &stock.entry(), &mut Silent), Ok(stock.place()));
     assert_eq!(server.heard(), Vec::<String>::new());

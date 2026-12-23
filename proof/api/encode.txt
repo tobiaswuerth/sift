@@ -44,9 +44,12 @@ crate::underway::MOST_BATCHES const usize
 crate::underway::MOST_SENT const usize
 crate::worker mod
 crate::worker::Program struct
-crate::worker::Program.device field WorkerDevice
+crate::worker::Program.libraries field Option < PathBuf >
 crate::worker::Program.path field PathBuf
+crate::worker::Program.route field ModelRoute
 crate::worker::Program.runtime field Option < PathBuf >
+crate::worker::Program.searched field Option < OsString >
+crate::worker::Program::new const fn new (path : PathBuf) -> Self
 crate::worker::RemoteWorker struct
 crate::worker::RemoteWorker::joined fn joined (& self , package : & Package , patience : & WorkerPatience) -> Result < Worker , WorkerFault >
 crate::worker::RemoteWorker::joined_with fn joined_with (& self , package : & Package , patience : & WorkerPatience , spawn : Spawn < '_ > ,) -> Result < Worker , WorkerFault >
@@ -56,6 +59,3 @@ crate::worker::Worker struct
 crate::worker::Worker::attended fn attended (wires : Wires , process : Box < dyn Attended > , package : & Package , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
 crate::worker::Worker::paired fn paired (to : Box < dyn Write + Send > , from : Box < dyn Read + Send > , package : & Package , token : & str , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
 crate::worker::Worker::start fn start (program : & Program , package : & Package , folder : & Path , patience : & WorkerPatience ,) -> Result < Self , WorkerFault >
-crate::worker::WorkerDevice enum {# [default] Auto, Gpu, Cpu}
-crate::worker::WorkerDevice::parse fn parse (written : & str) -> Option < Self >
-crate::worker::WorkerDevice::written const fn written (self) -> & 'static str

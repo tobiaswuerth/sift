@@ -89,12 +89,7 @@ impl Engine {
     pub fn rest(&self) {
         let setup = Arc::clone(&locked(&self.setup));
         let idle = setup.config.tuning.model_idle;
-        if let Some(slot) = &setup.encoders {
-            slot.rest(idle);
-        }
-        if let Some(slot) = &setup.rankers {
-            slot.rest(idle);
-        }
+        setup.models.rest(idle);
         setup.converters.rest();
     }
 

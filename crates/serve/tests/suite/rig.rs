@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 use sift_core::held::locked;
 use sift_core::time::Clock;
-use sift_encode::worker::{Program, WorkerDevice};
+use sift_encode::worker::Program;
 use sift_engine::access::{Grant, Rights};
 use sift_engine::call::{Call, Syncing, Wait};
 use sift_engine::config::{Config, Origin};
@@ -36,11 +36,7 @@ const WORKER_THREADS: usize = 2;
 const SYNC_PATIENCE: Duration = Duration::from_secs(30);
 
 pub(crate) fn options() -> Options {
-    let program = Program {
-        path: PathBuf::from("a-worker-program-that-does-not-exist"),
-        runtime: None,
-        device: WorkerDevice::Auto,
-    };
+    let program = Program::new(PathBuf::from("a-worker-program-that-does-not-exist"));
     Options {
         program,
         converter: PathBuf::from("a-converter-that-does-not-exist"),

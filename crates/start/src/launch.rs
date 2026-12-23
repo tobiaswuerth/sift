@@ -2,11 +2,31 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, absolute};
 use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use sift_core::time::{Clock, Deadline};
 
 use crate::fault::StartFault;
+use crate::searched::{LibraryPath, SEARCH_PATH};
+
+pub(crate) const NAP: Duration = Duration::from_millis(10);
+const ENDING_PATIENCE: Duration = Duration::from_secs(5);
 
 pub fn start(program: &Path, arguments: &[OsString]) -> Result<(), StartFault> {
     Ok(launch(&absolute(program)?, arguments)?)
+}
+
+pub fn spawn_beside(program: &Path, arguments: &[OsString], sought: LibraryPath<'_>) -> Result<Child, StartFault> {
+    Ok(piped(Command::new(program), arguments).env(SEARCH_PATH, sought.path()?).spawn()?)
+}
+
+pub(crate) fn cut(child: &mut Child, clock: &dyn Clock) -> Result<(), StartFault> {
+    child.kill()?;
+    let deadline = Deadline::within(clock, ENDING_PATIENCE);
+    while child.try_wait()?.is_none() && !deadline.passed(clock) {
+        clock.rest(NAP);
+    }
+    Ok(())
 }
 
 fn folder(program: &Path) -> &Path {
@@ -59,10 +79,15 @@ fn capped(program: &Path, cap: u64) -> Result<Command, StartFault> {
 }
 
 #[cfg(not(windows))]
-pub fn spawn(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result<Child, StartFault> {
-    let mut command = cap.map_or_else(|| Ok(Command::new(program)), |cap| capped(program, cap))?;
+fn piped(mut command: Command, arguments: &[OsString]) -> Command {
     command.args(arguments).env(RUNTIME_TELEMETRY, TURNED_OFF).stdin(Stdio::piped()).stdout(Stdio::piped());
-    Ok(command.spawn()?)
+    command
+}
+
+#[cfg(not(windows))]
+pub fn spawn(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result<Child, StartFault> {
+    let command = cap.map_or_else(|| Ok(Command::new(program)), |cap| capped(program, cap))?;
+    Ok(piped(command, arguments).spawn()?)
 }
 
 #[cfg(not(windows))]
@@ -176,8 +201,14 @@ fn capacity(bytes: u64) -> usize {
 }
 
 #[cfg(windows)]
+fn piped(mut command: Command, arguments: &[OsString]) -> Command {
+    command.args(arguments).stdin(Stdio::piped()).stdout(Stdio::piped());
+    command
+}
+
+#[cfg(windows)]
 pub fn spawn(program: &Path, arguments: &[OsString], cap: Option<u64>) -> Result<Child, StartFault> {
-    let mut child = Command::new(program).args(arguments).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let mut child = piped(Command::new(program), arguments).spawn()?;
     let Some(limit) = cap.map(capacity) else { return Ok(child) };
     if let Err(error) = native(&Planned::Capped(Capped { process: child.as_raw_handle(), limit })) {
         child.kill()?;

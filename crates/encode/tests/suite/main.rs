@@ -10,6 +10,7 @@ mod written;
 mod closed;
 mod silent;
 mod stubborn;
+mod routed;
 
 use std::io;
 use std::net::{TcpListener, TcpStream};
@@ -20,7 +21,7 @@ use std::time::Duration;
 
 use sift_core::hash::ContentHash;
 use sift_core::time::{Clock, Deadline};
-use sift_encode::worker::{Program, RemoteWorker, Worker, WorkerDevice};
+use sift_encode::worker::{Program, RemoteWorker, Worker};
 use sift_encode::{Encoder, Running, Urgency, WorkerFault, WorkerPatience};
 use sift_model::package::{Package, Trust};
 use sift_proto::message::{Message, Model, Timing, VERSION};
@@ -174,7 +175,7 @@ pub(crate) fn said<T>(result: Result<T, WorkerFault>) -> Option<String> {
 }
 
 pub(crate) fn program(path: &std::path::Path) -> Program {
-    Program { path: path.to_path_buf(), runtime: None, device: WorkerDevice::Auto }
+    Program::new(path.to_path_buf())
 }
 
 pub(crate) fn package_folder(folder: &TempDir, package: &Package) -> PathBuf {
@@ -357,20 +358,10 @@ fn a_worker_program_that_does_not_exist_is_an_error_naming_it() -> Tested {
     let path = PathBuf::from("definitely-not-a-program-sift");
     let message = Worker::start(&program(&path), &package, &folder, &patient()).err().ok_or("an error")?.to_string();
     assert!(message.contains("definitely-not-a-program-sift") && message.contains("could not be reached"), "{message}");
-    let runtime = Program { path, runtime: Some(PathBuf::from("a-runtime-folder")), device: WorkerDevice::Gpu };
+    let runtime = Program { runtime: Some(PathBuf::from("a-runtime-folder")), ..Program::new(path) };
     let again = Worker::start(&runtime, &package, &folder, &patient()).err().ok_or("an error")?.to_string();
     assert!(again.contains("definitely-not-a-program-sift"), "{again}");
     Ok(())
-}
-
-#[test]
-fn devices_are_read_and_written_by_their_names() {
-    for (text, device) in [("auto", WorkerDevice::Auto), ("gpu", WorkerDevice::Gpu), ("cpu", WorkerDevice::Cpu)] {
-        assert_eq!(
-            (WorkerDevice::parse(text), device.written(), WorkerDevice::parse("other")),
-            (Some(device), text, None)
-        );
-    }
 }
 
 #[test]

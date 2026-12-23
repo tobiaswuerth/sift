@@ -118,7 +118,12 @@ pub const BANS: &[Ban] = &[
     },
     Ban { pattern: "quick_xml", within: "crates/", owners: &["crates/convert/src/office/xml.rs"], instead: CONTAINED },
     Ban { pattern: "zip::", within: "crates/", owners: &["crates/convert/src/archive.rs"], instead: CONTAINED },
-    Ban { pattern: "flate2", within: "crates/", owners: &["crates/convert/src/gzip.rs"], instead: CONTAINED },
+    Ban {
+        pattern: "flate2",
+        within: "crates/",
+        owners: &["crates/convert/src/gzip.rs", "crates/fetch/src/unpacked.rs"],
+        instead: CONTAINED,
+    },
     Ban { pattern: "mail_parser", within: "crates/", owners: &["crates/convert/src/mail/eml.rs"], instead: CONTAINED },
     Ban { pattern: "encoding_rs", within: "crates/", owners: &["crates/convert/src/codepage.rs"], instead: CONTAINED },
     Ban { pattern: "cfb::", within: "crates/", owners: &["crates/convert/src/mail/msg.rs"], instead: CONTAINED },
@@ -166,7 +171,12 @@ pub const BANS: &[Ban] = &[
         owners: &["crates/reach/src/join.rs", "crates/serve/src/http/secured.rs"],
         instead: CONTAINED,
     },
-    Ban { pattern: "aws_lc_rs", within: "crates/", owners: &["crates/testkit/src/papers.rs"], instead: CONTAINED },
+    Ban {
+        pattern: "aws_lc_rs",
+        within: "crates/",
+        owners: &["crates/fetch/src/digest.rs", "crates/testkit/src/papers.rs"],
+        instead: CONTAINED,
+    },
     Ban {
         pattern: "std::process::Command::new",
         within: "xtask/",

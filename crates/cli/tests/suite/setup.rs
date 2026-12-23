@@ -23,12 +23,12 @@ fn settings(home: &Path) -> Result<String, std::io::Error> {
 #[test]
 fn a_new_home_without_a_terminal_is_refused_with_every_flag_that_is_missing_and_nothing_is_made() -> Tested {
     let kit = sandbox()?;
-    let all = "sift: nobody is here to ask, and nothing was changed: give --collection NAME=FOLDER, --route ROUTE, \
-               --model PACKAGE, --ranker PACKAGE (each may be `none` but the route), or --defaults";
-    assert_eq!(refused(&sift(&kit.home, &["setup"])?), (Some(1), all.to_owned()));
-    let some = "sift: nobody is here to ask, and nothing was changed: give --route ROUTE, --ranker PACKAGE (each may \
-                be `none` but the route), or --defaults";
-    let given = sift(&kit.home, &["setup", "--collection", "none", "--model", "none"])?;
+    let all = "sift: nobody is here to ask, and nothing was changed: give --collection NAME=FOLDER, --model PACKAGE, \
+               --ranker PACKAGE (each may be `none`), or --defaults";
+    assert_eq!(refused(&sift(&kit.home, &["setup", "--route", "cpu"])?), (Some(1), all.to_owned()));
+    let some = "sift: nobody is here to ask, and nothing was changed: give --ranker PACKAGE (each may be `none`), or \
+                --defaults";
+    let given = sift(&kit.home, &["setup", "--route", "cpu", "--collection", "none", "--model", "none"])?;
     assert_eq!(refused(&given), (Some(1), some.to_owned()));
     assert!(!kit.home.exists());
     Ok(())
@@ -75,9 +75,7 @@ fn one_changed_answer_changes_only_that() -> Tested {
     ];
     assert_eq!((states, output.status.code()), (told.to_vec(), Some(0)));
     assert_eq!(hits(&shown(&sift(&kit.home, &["search", "obsidian"])?)?), ["more/tide.md:1-1"]);
-    let route = sift(&kit.home, &["setup", "--route", "auto"])?;
-    assert_eq!(at(&json!(lines(&route)?), "/2/state"), json!("set"));
-    assert!(settings(&kit.home)?.contains("device = \"auto\""));
+    assert!(settings(&kit.home)?.contains("device = \"cpu\""));
     Ok(())
 }
 
@@ -89,9 +87,10 @@ fn a_package_that_is_not_here_is_refused_until_its_licence_is_accepted() -> Test
     let said = "sift: nobody is here to ask, and nothing was changed: to download `voyage-4-nano` the licence must be \
                 accepted: give --accept Apache-2.0";
     assert_eq!(refused(&sift(&kit.home, &["setup", "--model", "voyage-4-nano"])?), (Some(1), said.to_owned()));
-    let other = sift(&kit.home, &["setup", "--model", "voyage-4-nano", "--accept", "MIT"])?;
-    let unknown = "sift: no package that sift provides has the licence `MIT`: accept one of Apache-2.0";
-    assert_eq!(refused(&other), (Some(1), unknown.to_owned()));
+    let other = sift(&kit.home, &["setup", "--model", "voyage-4-nano", "--accept", "GPL-3.0"])?;
+    let unknown = "sift: nothing that sift downloads has the licence `GPL-3.0`: give one of Apache-2.0, ";
+    let (code, told) = refused(&other);
+    assert!(code == Some(1) && told.starts_with(unknown), "{told}");
     let both = sift(&kit.home, &["setup", "--model", "voyage-4-nano", "--ranker", "multilingual-reranker-base"])?;
     let names = said.replace("`voyage-4-nano`", "`voyage-4-nano`, `multilingual-reranker-base`");
     assert_eq!(refused(&both), (Some(1), names));
@@ -103,7 +102,7 @@ fn a_package_that_is_not_here_is_refused_until_its_licence_is_accepted() -> Test
 fn the_defaults_accept_no_licence_set_up_the_rest_and_name_the_call_that_finishes() -> Tested {
     let kit = sandbox()?;
     let notes = format!("notes={}", text(&kit.notes));
-    let output = sift(&kit.home, &["setup", "--defaults", "--collection", &notes])?;
+    let output = sift(&kit.home, &["setup", "--defaults", "--route", "cpu", "--collection", &notes])?;
     let told = lines(&output)?;
     let states: Vec<Value> = told.iter().map(|line| json!([at(line, "/step"), at(line, "/state")])).collect();
     let wanted = [
@@ -159,7 +158,7 @@ fn an_answer_that_cannot_hold_is_refused_before_anything_changes() -> Tested {
         (vec!["--collection", &gone], format!("{} is missing", kit.root.join("gone").display())),
         (vec!["--collection", "Notes=here"], "`Notes` cannot name a collection".to_owned()),
         (vec!["--collection", "notes"], "`notes` names no folder: write NAME=FOLDER, or none".to_owned()),
-        (vec!["--route", "fast"], "`fast` is no route: give auto, gpu or cpu".to_owned()),
+        (vec!["--route", "fast"], "`fast` is no route: give tensorrt, rtx or cpu".to_owned()),
         (vec!["--model", "no-such-package"], "sift provides no embedding package named `no-such-package`".to_owned()),
     ];
     for (flags, reason) in refusals {

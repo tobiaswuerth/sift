@@ -5,7 +5,7 @@ use sift_fetch::unfetched::{Marred, Unfetched};
 use sift_model::unfit::Unfit;
 use sift_store::failure::Failure;
 
-const BY_HAND: &str = "or copy the package folder from another machine and give that folder instead of the name";
+const BY_HAND: &str = "or copy the folder from the sift home of a machine that has it to the same place here";
 
 struct Told {
     refusal: Unfetched,
@@ -50,8 +50,8 @@ fn served() -> Vec<Told> {
         told(
             Unfetched::Marred { file: file(), how: Marred::Mismatched },
             format!(
-                "`weights` arrived with other bytes than the package names, and nothing was put in place: try \
-                 again, {BY_HAND}"
+                "`weights` did not arrive as it was published, and nothing was put in place: try again, \
+                 {BY_HAND}"
             ),
         ),
         told(
@@ -70,6 +70,12 @@ fn served() -> Vec<Told> {
     ]
 }
 
+fn unparted() -> Told {
+    let refusal = Unfetched::Marred { file: file(), how: Marred::Unparted };
+    let said = "the server sends no part of an archive alone, and nothing of `weights` was taken: try again later";
+    told(refusal, format!("{said}, {BY_HAND}"))
+}
+
 fn local() -> Vec<Told> {
     let folder = PathBuf::from("store");
     vec![
@@ -77,11 +83,11 @@ fn local() -> Vec<Told> {
         told(Unfetched::from(Failure::Missing(folder.clone())), "store is missing"),
         told(
             Unfetched::Cramped { folder, needed: 100, free: 7 },
-            "the package needs 100 bytes more and store has 7 free: make room, then run the command again",
+            "the download needs 100 bytes more and store has 7 free: make room, then run the command again",
         ),
         told(
-            Unfetched::Busy { package: "tiny".to_owned() },
-            "another sift is fetching the package tiny right now: wait for it, then run the command again",
+            Unfetched::Busy { label: "tiny".to_owned() },
+            "another sift is fetching `tiny` right now: wait for it, then run the command again",
         ),
         told(
             Unfetched::Rootless("no roots here".to_owned()),
@@ -92,7 +98,7 @@ fn local() -> Vec<Told> {
 
 #[test]
 fn every_refusal_is_one_plain_sentence() {
-    let cases: Vec<Told> = served().into_iter().chain(local()).collect();
+    let cases: Vec<Told> = served().into_iter().chain([unparted()]).chain(local()).collect();
     let shown: Vec<String> = cases.iter().map(|case| case.refusal.to_string()).collect();
     let expected: Vec<String> = cases.iter().map(|case| case.sentence.clone()).collect();
     assert_eq!(shown, expected);

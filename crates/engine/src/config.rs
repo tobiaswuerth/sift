@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use sift_encode::worker::WorkerDevice;
+use sift_model::libraries::ModelRoute;
 
 use crate::fault::Fault;
 use crate::tuning::Tuning;
@@ -126,7 +126,8 @@ pub struct Config {
     pub certificate: Option<PathBuf>,
     pub key: Option<PathBuf>,
     pub runtime: Option<PathBuf>,
-    pub device: Option<WorkerDevice>,
+    pub route: Option<ModelRoute>,
+    pub licences: BTreeMap<String, String>,
     pub tuning: Tuning,
     pub collections: BTreeMap<String, Origin>,
     pub dimensions: BTreeMap<String, u32>,

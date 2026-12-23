@@ -8,7 +8,7 @@ use sift_infer::tether::{STUCK_EXIT, WayOut};
 
 mod program;
 
-use crate::program::{WorkerArguments, run, runtime_library, tell};
+use crate::program::{WorkerArguments, located, run, tell};
 
 fn main() -> ExitCode {
     let arguments = WorkerArguments::parse();
@@ -28,9 +28,11 @@ fn main() -> ExitCode {
     let ending = WayOut { leave: || sift_start::leave(STUCK_EXIT), last: std::process::abort };
     #[cfg(windows)]
     let ending = WayOut { leave: || sift_start::end(None, STUCK_EXIT), last: std::process::abort };
-    let library = silenced.and_then(|()| runtime_library(&arguments, env::current_exe()));
+    let paths = env::var_os(sift_start::SEARCH_PATH).unwrap_or_default();
+    let searched: Vec<_> = env::split_paths(&paths).collect();
+    let located = silenced.and_then(|()| located(&arguments, env::current_exe(), &searched));
     let outcome: Result<(), Box<dyn Error>> =
-        library.map_err(Into::into).and_then(|library| run(&arguments, &library, ending));
+        located.map_err(Into::into).and_then(|located| run(&arguments, &located, ending));
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

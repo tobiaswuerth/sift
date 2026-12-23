@@ -140,8 +140,8 @@ that no model is wanted, which `sift setup` then respects; a model that was neve
 | `model` | `idle_minutes` | 5 | Minutes without a call after which a loaded model leaves memory |
 | `ranker` | `package` | none | The ranking model's package folder, or none; without it no model ranks what was found |
 | `ranker` | `worker` | none | Another machine's sift-model that runs the ranking model, as token@host:port |
-| `runtime` | `library` | none | ONNX Runtime's library file, where it does not lie beside sift-model |
-| `runtime` | `device` | auto | Where the models run: auto, gpu or cpu |
+| `runtime` | `library` | none | The folder that holds ONNX Runtime, where it does not lie beside sift-model |
+| `runtime` | `device` | cpu | The route the models run on: tensorrt or rtx on an NVIDIA GPU, or cpu; `sift setup` sets it |
 | `door` | `listen` | none | The network door's address, as host:port; without it only this machine calls |
 | `door` | `certificate` | none | The certificate the network door shows, a PEM file with its chain; a door other machines reach needs one |
 | `door` | `key` | none | The private key of the door's certificate, a PEM file |
@@ -161,23 +161,37 @@ archive or a message, and documents read earlier leave the collection at the nex
 `memory_mib` is raised, the next sync reads again the files that failed at the lower limit, and those out of which a
 file inside was left for it.
 
+`device` names the one route that is wanted. Where it does not load at a start, the engine goes down to the next
+slower route whose libraries lie in the home, at last to the processor. The setting stays as chosen, and `status`,
+the report of the sync and the first answer of a search that needed the model say so in one sentence with the
+reason: "set to rtx, runs on cpu: ...". The next start tries the route that was chosen again. A model worker by
+itself never changes its route.
+
+The section `licences` is written by `sift setup`: one key for each licence that was accepted for the libraries of
+a GPU, with the mark of its text (its SHA-256, or the address of the package where that holds no text). A
+licence whose text changed with a newer sift is asked for again; a key taken out takes the consent back.
+
 ## 7. Setup
 
 ```sh
 sift setup                                   # a person is asked, and Enter takes the default of a question
-sift setup --collection notes=FOLDER --route auto --model voyage-4-nano --ranker none --accept Apache-2.0
+sift setup --collection notes=FOLDER --route cpu --model voyage-4-nano --ranker none --accept Apache-2.0
+sift setup --route rtx --accept NVIDIA-TensorRT-RTX   # the libraries of a GPU, fetched from their publisher
+sift setup --show-licence NVIDIA-TensorRT-RTX         # what that licence is, before it is accepted
 sift setup --defaults --collection notes=FOLDER   # no question; no licence is accepted by it
 ```
 
 ```json
 {"step":"collection","name":"notes","source":"/home/ada/notes","state":"added"}
-{"step":"route","route":"auto","state":"set"}
+{"step":"libraries","route":"rtx","bytes":104685415,"disk":264033328,"licences":[{"name":"NVIDIA-TensorRT-RTX",
+ "publisher":"NVIDIA","page":"https://...","remark":"..."}],"state":"brought"}
+{"step":"route","route":"rtx","state":"set"}
 {"step":"download","package":"voyage-4-nano","publisher":"...","page":"https://...","bytes":2098000000,
  "licence":"Apache-2.0","state":"declined"}
 {"step":"model","package":null,"state":"kept"}
 {"step":"ranker","package":"multilingual-reranker-base","state":"kept"}
 {"step":"sync","collections":["notes"],"added":214,"failures":0,"state":"done"}
-{"step":"start","package":"multilingual-reranker-base","device":"cpu","state":"done"}
+{"step":"start","package":"multilingual-reranker-base","device":"rtx","state":"done"}
 {"step":"ready","ready":false,"missing":["voyage-4-nano"],
  "next":"sift setup --model voyage-4-nano --accept Apache-2.0"}
 ```
@@ -185,12 +199,14 @@ sift setup --defaults --collection notes=FOLDER   # no question; no licence is a
 | Part | Rule |
 |---|---|
 | One place that downloads | No other command of `sift` fetches anything, and nothing is fetched at first use. What is fetched is named with its publisher, size, licence and page, and nothing is fetched whose licence was not accepted by name |
-| Answers | `--collection NAME=FOLDER` (repeated for more), `--route` (`auto`, `gpu` or `cpu`), `--model` and `--ranker` (a name, a folder), each `none` to go without but the route; `--accept LICENCE`, in capitals or not and repeated for more; a licence that no provided package has is refused |
+| Answers | `--collection NAME=FOLDER` (repeated for more), `--route` (`tensorrt`, `rtx` or `cpu`), `--model` and `--ranker` (a name, a folder), each `none` to go without but the route; `--accept LICENCE`, in capitals or not and repeated for more; a licence that nothing sift downloads has is refused |
 | A person | Is asked for what no flag answers, if input and error output are both a terminal. Questions go to the error output. A wrong answer is asked again with the reason, and a licence that is declined leaves its package out. Every question comes before the first change: an input that ends early leaves nothing behind |
-| An agent | Is asked nothing. In a home without settings a missing answer is refused in one sentence that names every flag that is missing, and `--defaults` fills them in, in any home, where neither a flag nor the settings answer: no folder, the route `auto`, the two provided models. A package named without its licence accepted is refused likewise; under `--defaults` it is left out as `declined` |
+| An agent | Is asked nothing. In a home without settings a missing answer is refused in one sentence that names every flag that is missing, and `--defaults` fills them in, in any home, where neither a flag nor the settings answer: no folder, the fastest route of this machine whose licences are accepted and otherwise `cpu`, the two provided models. A package named without its licence accepted is refused likewise; under `--defaults` it is left out as `declined` |
 | A second run | In a home with settings what no flag names stays as it is and is told as `kept`; a run without flags tells what is there, and names a model that was never chosen, or whose download failed, as missing. A model that is set and cannot be used any more is told as `failed`, or as `declined` where it could be downloaded again, and the rest goes on. Another model runs on this machine: a worker elsewhere, which serves the earlier one, is set anew with `sift model --worker`. Only a collection that is new, was never synced or whose model changed is synced, until its words are found; the meaning follows in the background. A collection's name with another folder is refused with the advice to use `sift move`, also where another call added it while this one was asking |
 | Packages that are here | Are trusted by the name of their folder, which is their contents' hash; `--verify` reads them whole, and one that was altered is brought anew; the altered one stays until the new one is whole. The model worker checks a package's reference when it loads it in any case |
-| Proof | At the end the engine starts every model that is set and here whole, also in a second run, and setup waits for it up to 10 minutes (the call `load`, which the door of this machine takes and a token does not): its step `start` says what it runs on (`device`), or `failed` with the reason the model worker gives, such as a library that cannot be loaded. The words are found all the same. A model that did not start is tried anew at once by the next `sift setup`. Where `sift stop` ended the sync, or the sync got no answer, no model is started, and `next` is the sync. A search tells a caller with a token only that the model did not run, never the reason, which may name files of the serving machine |
+| Proof | At the end the engine starts every model that is set and here whole, also in a second run, and setup waits for it up to 10 minutes (the call `load`, which the door of this machine takes and a token does not): its step `start` says what it runs on (`device`), or `failed` with the reason the model worker gives, such as a library that cannot be loaded; a model that runs on a slower route than the one that is set carries the reason as `why`, and sift is not called ready. The words are found all the same. A model that did not start is tried anew at once by the next `sift setup`. Where `sift stop` ended the sync, or the sync got no answer, no model is started, and `next` is the sync. A search tells a caller with a token only that the model did not run, never the reason, which may name files of the serving machine |
 | The steps | One JSON line each on the output, in the order above. `state` is `kept`, `added`, `set`, `brought`, `declined`, `failed` (with `why`), `done`, or `wanted` under `--check`, which tells the plan, starts no model and changes nothing |
 | The end | The last line says whether sift is ready, what is missing and, as `next`, the call that finishes it, which works as it is printed (5); `next` is null under `--check` and where only another answer helps. The exit code is 0 only if sift is ready: nothing is missing and every model that is set has started, which a `--check` leaves open wherever a model is set. Search by words alone counts as ready if that is what was chosen, by the answer `none`. A download that fails leaves the rest set up, and the next call goes on from the bytes that are here |
-| The libraries of a GPU | Are not brought yet: `gpu` and `auto` use those that lie beside `sift-model` |
+| The route | Setup asks the driver of an NVIDIA GPU (`nvidia-smi`) for its name, driver, memory and generation. Without a GPU that fits any route nothing is asked: `cpu` is set, with the reason. With one, the routes that fit are offered, the fastest first and as the default, each slower one named as so many times slower, with what it downloads and needs, and `cpu` last; a route that does not fit is named with its reason (the driver, the memory, the generation, or a release it waits for) and refused if asked for. A home that never chose a route is told what this machine offers |
+| The libraries of a GPU | Come from their publishers: only the files the route and this GPU's generation need, by their byte ranges out of the published packages, each checked against the hash that sift holds, the licence first. The route is set once the folder is whole; a fetch that fails or a licence that is declined leaves the route as it was. A fetch that was cut goes on from its bytes, and folders that no route uses any more are erased unless an engine holds the home. A file that its publisher changed ends the fetch: a newer sift is needed |
+| A licence | Is shown before it is accepted: its publisher, its page, the package that holds its text and what is worth knowing of it. `show` as the answer to the question, or `--show-licence LICENCE` as a flag, fetches the text alone out of the package, checks it and prints it; where the package holds none, the page is the text. A licence of libraries is remembered with the mark of the text that was accepted (6) |

@@ -1,0 +1,184 @@
+use std::ffi::OsStr;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use sift_infer::session::check_provider;
+use sift_model::libraries::ModelRoute;
+use sift_proto::message::Message;
+use sift_start::SEARCH_PATH;
+use sift_testkit::runtime::library;
+use sift_testkit::tiny::TinyModel;
+
+use crate::Tested;
+use crate::binary::{Ran, hello, ran, reason, run};
+use crate::graph;
+use crate::rig::{model, model_folder, runtime_folder};
+use crate::session::{Fixture, embedding, refusal, runtime};
+
+#[cfg(windows)]
+const RTX_PROVIDER: &str = "onnxruntime_providers_nv_tensorrt_rtx.dll";
+#[cfg(unix)]
+const RTX_PROVIDER: &str = "libonnxruntime_providers_nv_tensorrt_rtx.so";
+#[cfg(windows)]
+const TENSORRT_PROVIDER: &str = "onnxruntime_providers_tensorrt.dll";
+#[cfg(unix)]
+const TENSORRT_PROVIDER: &str = "libonnxruntime_providers_tensorrt.so";
+
+fn context_at(fixture: &Fixture, name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let at = fixture.folder.join("engines").join(name);
+    fs::create_dir_all(&at)?;
+    let path = at.join("context.onnx");
+    fs::write(&path, graph::pooled()?)?;
+    fs::write(at.join("engine.plan"), b"a plan beside its context")?;
+    Ok(path)
+}
+
+#[test]
+fn the_tensorrt_route_tries_every_engine_built_for_it_the_newest_first_and_says_why_each_was_refused() -> Tested {
+    let fixture = embedding()?;
+    let time = fs::metadata(fixture.folder.join("package.json"))?.modified()?;
+    let late = time.checked_add(Duration::from_secs(60)).ok_or("a later time")?;
+    let first = context_at(&fixture, "first-context")?;
+    let second = context_at(&fixture, "second-context")?;
+    context_at(&fixture, "rtx")?;
+    fs::File::options().write(true).open(&first)?.set_modified(time)?;
+    fs::File::options().write(true).open(&second)?.set_modified(late)?;
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert!(said.starts_with("every engine context under "), "{said}");
+    let second_at = said.find("second-context").ok_or("the newer context is not named")?;
+    let first_at = said.find("first-context").ok_or("the older context is not named")?;
+    assert!(second_at < first_at, "{said}");
+    assert!(!said.contains("rtx"), "{said}");
+    Ok(())
+}
+
+#[test]
+fn the_rtx_route_takes_its_provider_from_the_folder_of_its_libraries_or_from_beside_the_runtime() -> Tested {
+    let fixture = embedding()?;
+    let beside = library().and_then(|library| Some(library.parent()?.to_owned())).ok_or("the runtime's folder")?;
+    let brought = tempfile::tempdir()?;
+    let given = runtime()?.provided(brought.path());
+    for (runtime, folder) in [(runtime()?, beside.as_path()), (&given, brought.path())] {
+        let said = refusal(runtime.session(&fixture.package, ModelRoute::Rtx))?;
+        assert!(said.starts_with("the runtime failed: "), "{said}");
+        assert!(said.contains(&folder.join(RTX_PROVIDER).display().to_string()), "{said}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_route_whose_provider_is_not_in_the_folder_is_refused_before_anything_is_loaded() -> Tested {
+    let folder = tempfile::tempdir()?;
+    for (route, provider) in [(ModelRoute::Rtx, RTX_PROVIDER), (ModelRoute::TensorRt, TENSORRT_PROVIDER)] {
+        let path = folder.path().join(provider);
+        let said = check_provider(route, folder.path()).err().map(|breakdown| breakdown.to_string());
+        let wanted = format!(
+            "the runtime library {} cannot be loaded: it is not there: `sift setup` brings the libraries of a route",
+            path.display()
+        );
+        assert_eq!(said, Some(wanted));
+        fs::write(&path, b"a provider")?;
+        check_provider(route, folder.path())?;
+    }
+    check_provider(ModelRoute::Cpu, &folder.path().join("nowhere"))?;
+    Ok(())
+}
+
+#[test]
+fn an_rtx_context_is_opened_without_writing_options() -> Tested {
+    let fixture = embedding()?;
+    let folder = fixture.folder.join("engines").join("rtx");
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join("context.onnx"), graph::pooled()?)?;
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::Rtx))?;
+    assert!(said.starts_with("the runtime failed: "), "{said}");
+    Ok(())
+}
+
+#[test]
+fn an_engines_path_that_is_not_a_folder_is_reported() -> Tested {
+    let fixture = embedding()?;
+    fs::write(fixture.folder.join("engines"), b"not a folder")?;
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert!(said.starts_with("the runtime failed: the folder "), "{said}");
+    assert!(said.contains("cannot be read: "), "{said}");
+    Ok(())
+}
+
+#[test]
+fn engine_contexts_beyond_the_walk_depth_are_not_used() -> Tested {
+    let fixture = embedding()?;
+    let mut at = fixture.folder.join("engines");
+    for place in 0..4 {
+        at = at.join(format!("level{place}"));
+    }
+    fs::create_dir_all(&at)?;
+    fs::write(at.join("context.onnx"), graph::pooled()?)?;
+    let said = refusal(runtime()?.session(&fixture.package, ModelRoute::TensorRt))?;
+    assert!(said.starts_with("no engine context lies under "), "{said}");
+    Ok(())
+}
+
+#[test]
+fn the_worker_runs_on_the_route_it_is_given_and_on_no_other() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
+    let path = model_folder(&folder, &package);
+    for given in [["--device", "cpu"].as_slice(), &[]] {
+        let cpu = run(&path, given, &[hello(""), Message::Bye])?;
+        assert_eq!(cpu.code, Some(0), "{}", cpu.errors);
+        let [Message::Ready(model)] = cpu.messages.as_slice() else { return Err("one model".into()) };
+        assert_eq!(model.device, "cpu");
+    }
+    for route in ["rtx", "tensorrt"] {
+        let refused = run(&path, &["--device", route], &[hello("")])?;
+        assert_eq!((refused.code, refused.messages.as_slice()), (Some(1), [reason(&refused)].as_slice()));
+        assert!(refused.errors.starts_with("sift-model: the runtime library "), "{}", refused.errors);
+        assert!(refused.errors.contains("it is not there: `sift setup` brings"), "{}", refused.errors);
+    }
+    for gone in ["auto", "gpu"] {
+        let refused = run(&path, &["--device", gone], &[])?;
+        assert_eq!(refused.code, Some(2), "{}", refused.errors);
+        assert!(refused.errors.contains("[possible values: tensorrt, rtx, cpu]"), "{}", refused.errors);
+    }
+    Ok(())
+}
+
+fn with_libraries(package: &Path, libraries: &Path, searched: &Path) -> Result<Ran, Box<dyn std::error::Error>> {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
+    command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(package);
+    command.args(["--device", "rtx", "--libraries"]).arg(libraries).env(SEARCH_PATH, searched);
+    ran(command, &[hello("")])
+}
+
+#[test]
+fn a_worker_refuses_the_libraries_of_a_folder_that_the_system_does_not_search() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
+    let (path, libraries) = (model_folder(&folder, &package), tempfile::tempdir()?);
+    let unsought = with_libraries(&path, libraries.path(), folder.path())?;
+    let wanted = format!(
+        "sift-model: the system does not search {} for libraries: put it into {SEARCH_PATH} first",
+        libraries.path().display()
+    );
+    assert_eq!((unsought.code, unsought.errors.trim_end()), (Some(1), wanted.as_str()));
+    let absent = with_libraries(&path, libraries.path(), libraries.path())?;
+    let named = format!("sift-model: the runtime library {}", libraries.path().display());
+    assert!(absent.errors.starts_with(&named) && absent.errors.contains("it is not there"), "{}", absent.errors);
+    Ok(())
+}
+
+#[test]
+fn libraries_that_bring_a_runtime_of_their_own_are_run_by_it() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
+    let libraries = tempfile::tempdir()?;
+    let runtime = library().ok_or("a runtime")?;
+    for name in [runtime.file_name().ok_or("the runtime's name")?, OsStr::new(RTX_PROVIDER)] {
+        fs::write(libraries.path().join(name), b"no library")?;
+    }
+    let ran = with_libraries(&model_folder(&folder, &package), libraries.path(), libraries.path())?;
+    let brought = libraries.path().join(runtime.file_name().ok_or("the runtime's name")?);
+    let wanted = format!("sift-model: the runtime library {} cannot be loaded: ", brought.display());
+    assert!(ran.errors.starts_with(&wanted) && !ran.errors.contains("it is not there"), "{}", ran.errors);
+    Ok(())
+}

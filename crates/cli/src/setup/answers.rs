@@ -1,12 +1,14 @@
 use std::path::{Path, PathBuf};
 
-use sift_encode::worker::WorkerDevice;
 use sift_engine::config::check_name;
 use sift_engine::fault::Fault;
+use sift_model::libraries::ModelRoute;
 
 use crate::arguments::SetupArguments;
+use crate::setup::directions::Supplies;
 
 pub(crate) const WITHOUT: &str = "none";
+pub(crate) const ROUTE_OWED: &str = "--route ROUTE";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct NamedFolder {
@@ -23,7 +25,7 @@ pub(crate) enum Pick {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Answers {
     pub(crate) collections: Option<Vec<NamedFolder>>,
-    pub(crate) route: Option<WorkerDevice>,
+    pub(crate) route: Option<ModelRoute>,
     pub(crate) model: Option<Pick>,
     pub(crate) ranker: Option<Pick>,
 }
@@ -44,9 +46,9 @@ fn collections(written: &[String]) -> Result<Option<Vec<NamedFolder>>, Fault> {
     }
 }
 
-pub(crate) fn route(written: &str) -> Result<WorkerDevice, Fault> {
-    WorkerDevice::parse(written)
-        .ok_or_else(|| Fault::Refused(format!("`{written}` is no route: give auto, gpu or cpu")))
+pub(crate) fn route(written: &str) -> Result<ModelRoute, Fault> {
+    ModelRoute::named(written)
+        .ok_or_else(|| Fault::Refused(format!("`{written}` is no route: give tensorrt, rtx or cpu")))
 }
 
 impl Pick {
@@ -74,10 +76,10 @@ impl Answers {
         }
     }
 
-    pub(crate) fn missing(&self) -> Vec<&'static str> {
+    pub(crate) fn missing(&self, offered: &[Supplies<'_>]) -> Vec<&'static str> {
         [
             self.collections.is_none().then_some("--collection NAME=FOLDER"),
-            self.route.is_none().then_some("--route ROUTE"),
+            (self.route.is_none() && !offered.is_empty()).then_some(ROUTE_OWED),
             self.model.is_none().then_some("--model PACKAGE"),
             self.ranker.is_none().then_some("--ranker PACKAGE"),
         ]

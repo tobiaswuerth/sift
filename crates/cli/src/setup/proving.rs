@@ -7,11 +7,16 @@ use sift_model::formula::Purpose;
 use sift_serve::wire::setup::{SetupState, SetupStep};
 
 use crate::setup::console::Console;
+use crate::setup::surroundings::Asking;
 
 const STARTING: &str = "Starting the models once to see that they run, which may take minutes:";
 const UNSTARTED: &str = "the engine did not start it";
 
-pub type Asking<'a> = &'a mut dyn FnMut(&Call) -> Result<Reply, Fault>;
+#[derive(Default)]
+pub(crate) struct Proof {
+    pub(crate) unstarted: Vec<String>,
+    pub(crate) slowed: Option<String>,
+}
 
 pub(crate) struct Startable {
     pub(crate) kind: Purpose,
@@ -40,11 +45,11 @@ fn hindrance(status: &ModelStatus) -> Option<String> {
 }
 
 fn told(package: &str, status: &ModelStatus, console: &mut Console<'_>) -> Result<bool, Fault> {
-    let device = if let ModelStatus::Ready { device } = status { Some(device.as_str()) } else { None };
-    let why = hindrance(status);
-    let state = if why.is_none() { SetupState::Done } else { SetupState::Failed };
-    console.tell(&SetupStep::Start { package, device, state, why: why.as_deref() })?;
-    Ok(why.is_none())
+    let device = if let ModelStatus::Ready { device, .. } = status { Some(device.as_str()) } else { None };
+    let hindrance = hindrance(status);
+    let state = if hindrance.is_none() { SetupState::Done } else { SetupState::Failed };
+    console.tell(&SetupStep::Start { package, device, state, why: hindrance.as_deref().or_else(|| status.note()) })?;
+    Ok(hindrance.is_none())
 }
 
 pub(crate) fn plan(startable: &[Startable], console: &mut Console<'_>) -> Result<(), Fault> {
@@ -52,28 +57,27 @@ pub(crate) fn plan(startable: &[Startable], console: &mut Console<'_>) -> Result
     startable.iter().try_for_each(|one| console.tell(&wanted(&one.package)))
 }
 
-pub(crate) fn prove(
-    startable: &[Startable],
-    console: &mut Console<'_>,
-    asking: Asking<'_>,
-) -> Result<Vec<String>, Fault> {
+pub(crate) fn prove(startable: &[Startable], console: &mut Console<'_>, asking: Asking<'_>) -> Result<Proof, Fault> {
+    let mut proof = Proof::default();
     if startable.is_empty() {
-        return Ok(Vec::new());
+        return Ok(proof);
     }
     if console.attended {
         let names: Vec<&str> = startable.iter().map(|one| one.package.as_str()).collect();
         console.say(&format!("{STARTING} {}", names.join(", ")))?;
     }
     let models = asking(&Call::Load(MODEL_LOADING)).and_then(answered).unwrap_or_else(|fault| unanswered(&fault));
-    let mut unstarted = Vec::new();
     for Startable { kind, package } in startable {
         let status = match kind {
             Purpose::Embedding => &models.model,
             Purpose::Ranking => &models.ranker,
         };
         if !told(package, status, console)? {
-            unstarted.push(package.clone());
+            proof.unstarted.push(package.clone());
+        }
+        if let ModelStatus::Ready { device, note: Some(_) } = status {
+            proof.slowed = Some(device.clone());
         }
     }
-    Ok(unstarted)
+    Ok(proof)
 }

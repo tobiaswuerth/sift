@@ -1,0 +1,18 @@
+Which folders should sift search?
+A folder, or Enter to go on:   The name of its collection [harbor-notes]: A folder, or Enter to go on: 
+Where should the models run? This machine has the GPU Harbour RTX with 24.0 GB, driver 591.44.
+  tensorrt  the fastest here: 0.1 GB to download, 0.1 GB on the disk, 15.0 GB of the GPU's memory
+  rtx       about 1.5 times slower than tensorrt: 0.1 GB to download, 0.1 GB on the disk, 2.0 GB of the GPU's memory
+  cpu       the processor alone, about 268 times slower than tensorrt
+How fast is meant for the model for search by meaning, on the machine this project measures on.
+The route [tensorrt]: 
+The model for search by meaning: a name, a folder, or none [tiny-offered]: 
+The model that ranks what was found: a name, a folder, or none [none]: 
+To be downloaded:
+  the libraries of tensorrt: 0.1 GB, 0.1 GB on the disk, under
+    Harbour-Engine, by Harbour Works: https://example.org/engine-licence; its package https://example.org/wheels/engine.whl
+    It lets the software tell its maker what this machine is.
+Accept the licence Harbour-Engine? yes, no or show [no]: You may use the engine.
+Accept the licence Harbour-Engine? yes, no or show [no]: 
+Reading the words, which may take a while; stopping it loses nothing: harbor-notes
+sift is ready: ask it with `sift search WORDS`, or connect an agent with `sift mcp`

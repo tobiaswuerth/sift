@@ -11,15 +11,17 @@ use sift_fetch::named::{Bringing, CHECK_PATIENCE, STALL_PATIENCE, Wish, announce
 use sift_fetch::progress::{ProgressLines, Screen};
 use sift_infer::loaded::Loaded;
 use sift_infer::serve::{listen, serve};
-use sift_infer::session::{Choice, Runtime};
+use sift_infer::session::{Runtime, check_provider};
 use sift_infer::tether::{CutOff, Vigil, WayOut, tethered};
 use sift_model::formula::Purpose;
+use sift_model::libraries::ModelRoute;
 use sift_model::offered;
 use sift_model::package::{Package, Trust};
 use sift_model::provided::PROVIDED;
 use sift_proto::message::{Message, Model};
 use sift_proto::stream::send;
 use sift_sched::pool::{cores, spawned};
+use sift_start::SEARCH_PATH;
 use sift_store::clock::SystemClock;
 use sift_store::disk::Disk;
 
@@ -36,18 +38,18 @@ const fn library_name() -> &'static str {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
-pub(crate) enum DeviceChoice {
-    Auto,
-    Gpu,
+pub(crate) enum RouteChoice {
+    Tensorrt,
+    Rtx,
     Cpu,
 }
 
-impl From<DeviceChoice> for Choice {
-    fn from(device: DeviceChoice) -> Self {
-        match device {
-            DeviceChoice::Auto => Self::Auto,
-            DeviceChoice::Gpu => Self::Gpu,
-            DeviceChoice::Cpu => Self::Cpu,
+impl From<RouteChoice> for ModelRoute {
+    fn from(route: RouteChoice) -> Self {
+        match route {
+            RouteChoice::Tensorrt => Self::TensorRt,
+            RouteChoice::Rtx => Self::Rtx,
+            RouteChoice::Cpu => Self::Cpu,
         }
     }
 }
@@ -63,8 +65,10 @@ pub(crate) struct WorkerArguments {
     pub(crate) token: String,
     #[arg(long, help = "Answer other machines on this address (host:port) instead of the caller that started it")]
     pub(crate) listen: Option<String>,
-    #[arg(long, value_enum, default_value = "auto", help = "Run on this device: auto, gpu or cpu")]
-    pub(crate) device: DeviceChoice,
+    #[arg(long, value_enum, default_value = "cpu", help = "Run the model on this route, and on no other")]
+    pub(crate) device: RouteChoice,
+    #[arg(long, help = "The folder of the route's libraries, which must be on the system's search path for libraries")]
+    pub(crate) libraries: Option<PathBuf>,
     #[arg(long, global = true, help = "The folder holding ONNX Runtime (default: the program's own folder)")]
     pub(crate) runtime: Option<PathBuf>,
 }
@@ -115,20 +119,40 @@ pub(crate) struct PackArguments {
     pub(crate) width: u32,
 }
 
-pub(crate) fn runtime_library(arguments: &WorkerArguments, exe: io::Result<PathBuf>) -> io::Result<PathBuf> {
-    let folder = if let Some(folder) = &arguments.runtime {
+#[derive(Clone)]
+pub(crate) struct RuntimePlace {
+    library: PathBuf,
+    providers: PathBuf,
+}
+
+pub(crate) fn located(
+    arguments: &WorkerArguments,
+    exe: io::Result<PathBuf>,
+    searched: &[PathBuf],
+) -> io::Result<RuntimePlace> {
+    let own = if let Some(folder) = &arguments.runtime {
         folder.clone()
     } else {
         let here = PathBuf::from(".");
         exe?.parent().map_or(here, Path::to_path_buf)
     };
-    Ok(folder.join(library_name()))
+    let Some(folder) = &arguments.libraries else {
+        return Ok(RuntimePlace { library: own.join(library_name()), providers: own });
+    };
+    if !searched.contains(folder) {
+        let folder = folder.display();
+        let unsought = format!("the system does not search {folder} for libraries: put it into {SEARCH_PATH} first");
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, unsought));
+    }
+    let brought = folder.join(library_name());
+    let library = if brought.is_file() { brought } else { own.join(library_name()) };
+    Ok(RuntimePlace { library, providers: folder.clone() })
 }
 
-pub(crate) fn run(arguments: &WorkerArguments, library: &Path, ending: WayOut) -> Result<(), Box<dyn Error>> {
+pub(crate) fn run(arguments: &WorkerArguments, located: &RuntimePlace, ending: WayOut) -> Result<(), Box<dyn Error>> {
     match &arguments.command {
         Some(PackCommand::Entry(entry)) => print_entry(entry),
-        Some(PackCommand::Pack(pack)) => pack_model(pack, &Runtime::open(library)?),
+        Some(PackCommand::Pack(pack)) => pack_model(pack, &Runtime::open(&located.library)?),
         Some(PackCommand::Engine(engine)) => run_engine(engine),
         Some(PackCommand::Fetch(fetch)) => fetch_package(fetch),
         None => {
@@ -136,7 +160,7 @@ pub(crate) fn run(arguments: &WorkerArguments, library: &Path, ending: WayOut) -
                 let missing = "give --package FOLDER to run a model or the pack subcommand";
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, missing).into());
             };
-            worker(arguments, folder, library, ending)
+            worker(arguments, folder, located, ending)
         }
     }
 }
@@ -175,7 +199,7 @@ fn fetch_package(fetch: &FetchArguments) -> Result<(), Box<dyn Error>> {
     let bringing = Bringing {
         files: &files,
         clock: clock.as_ref(),
-        packages: &fetch.to,
+        shelf: &fetch.to,
         dial: &secure,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
@@ -191,18 +215,19 @@ struct Runnable {
 
 struct Preparing<'a> {
     folder: &'a Path,
-    library: &'a Path,
-    device: Choice,
+    located: &'a RuntimePlace,
+    route: ModelRoute,
     clock: &'a Arc<dyn Clock>,
 }
 
 impl Preparing<'_> {
     fn runnable(&self) -> Result<Runnable, Box<dyn Error + Send + Sync>> {
-        let runtime = Runtime::open(self.library)?.staffed(cores());
+        check_provider(self.route, &self.located.providers)?;
+        let runtime = Runtime::open(&self.located.library)?.provided(&self.located.providers).staffed(cores());
         let files = Disk::from(Arc::clone(self.clock));
         let deadline = Deadline::within(self.clock.as_ref(), CALL_PATIENCE);
         let package = Package::open(&files, self.folder, Trust::Contents, deadline)?;
-        let model = Loaded::load(&package, &runtime, self.device)?;
+        let model = Loaded::load(&package, &runtime, self.route)?;
         let timing = model.measure(self.clock.as_ref())?;
         let formula = package.formula();
         let described = Model {
@@ -228,22 +253,27 @@ fn untied(error: Box<dyn Error + Send + Sync>) -> Box<dyn Error> {
     error
 }
 
-fn worker(arguments: &WorkerArguments, folder: &Path, library: &Path, ending: WayOut) -> Result<(), Box<dyn Error>> {
+fn worker(
+    arguments: &WorkerArguments,
+    folder: &Path,
+    located: &RuntimePlace,
+    ending: WayOut,
+) -> Result<(), Box<dyn Error>> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
-    let (token, device) = (arguments.token.clone(), arguments.device.into());
+    let (token, route) = (arguments.token.clone(), arguments.device.into());
     if let Some(address) = &arguments.listen {
         let vigil = Vigil::begin(&clock);
         let watch = vigil.watch();
         let watching = spawned("sift-model-vigil", move || watch.keep(CutOff { log: &mut io::stderr(), ending }))?;
         drop(watching);
-        let loaded = Preparing { folder, library, device, clock: &clock }.runnable();
+        let loaded = Preparing { folder, located, route, clock: &clock }.runnable();
         let Runnable { model, described } = loaded.map_err(untied)?;
         return Ok(listen(&model.watched(vigil), &described, &token, address, &mut io::stderr())?);
     }
-    let (folder, library, ticking) = (folder.to_owned(), library.to_owned(), Arc::clone(&clock));
+    let (folder, located, ticking) = (folder.to_owned(), located.clone(), Arc::clone(&clock));
     let cutting = CutOff { log: &mut io::stderr(), ending };
     let served = tethered(io::stdin(), &clock, cutting, move |calls| {
-        let preparing = Preparing { folder: &folder, library: &library, device, clock: &ticking };
+        let preparing = Preparing { folder: &folder, located: &located, route, clock: &ticking };
         let Runnable { model, described } = preparing.runnable()?;
         Ok(serve(&model, &described, &token, calls, &mut io::stdout().lock())?)
     })?;

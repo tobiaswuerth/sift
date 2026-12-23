@@ -62,6 +62,8 @@ impl Promised for Awaited {
         let overtaken = self.jobs.asked_again(&self.name);
         match slot.awaited(if overtaken { Duration::ZERO } else { patience.min(YIELD_LOOK) }) {
             Some(Ok(encoder)) => {
+                let note = slot.status().note().map(str::to_owned);
+                self.jobs.update(&self.name, |job| job.synced.note = note);
                 *locked(&self.lent) = Some(slot);
                 Lent::Ready(encoder)
             }

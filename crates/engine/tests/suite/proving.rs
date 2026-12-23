@@ -21,7 +21,7 @@ fn loaded(engine: &Engine, patience: Duration) -> Result<Models, Box<dyn std::er
 }
 
 fn ready() -> ModelStatus {
-    ModelStatus::Ready { device: "cpu".to_owned() }
+    ModelStatus::Ready { device: "cpu".to_owned(), note: None }
 }
 
 #[test]

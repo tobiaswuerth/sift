@@ -9,7 +9,7 @@ use sift_core::hash::ContentHash;
 use sift_core::held::{awaited, locked};
 use sift_core::time::Clock;
 use sift_core::time::Deadline;
-use sift_encode::worker::{Program, WorkerDevice};
+use sift_encode::worker::Program;
 use sift_engine::call::{Call, Reading, Searched, Syncing, View, Wait};
 use sift_engine::changes;
 use sift_engine::config::WorkerAt;
@@ -110,11 +110,7 @@ impl Rig {
 }
 
 pub(crate) fn options() -> Options {
-    let program = Program {
-        path: PathBuf::from("a-worker-program-that-does-not-exist"),
-        runtime: None,
-        device: WorkerDevice::Auto,
-    };
+    let program = Program::new(PathBuf::from("a-worker-program-that-does-not-exist"));
     Options {
         program,
         converter: PathBuf::from("a-converter-that-does-not-exist"),
@@ -130,7 +126,7 @@ pub(crate) fn converter_program() -> Result<PathBuf, Box<dyn Error>> {
 }
 
 pub(crate) fn worker_program() -> Result<Program, Box<dyn Error>> {
-    Ok(Program { path: MODEL_WORKER.found()?, runtime: None, device: WorkerDevice::Auto })
+    Ok(Program::new(MODEL_WORKER.found()?))
 }
 
 pub(crate) fn runtime_folder() -> Result<PathBuf, Box<dyn Error>> {

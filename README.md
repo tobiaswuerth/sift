@@ -45,8 +45,9 @@ front matter gives no field.
 
 **Setup.** `sift setup` is the one command that downloads, and only what its licence was accepted for: the model for
 search by meaning (`voyage-4-nano`, 2.1 GB) and the one that ranks what a search found
-(`multilingual-reranker-base`, 1.9 GB). It asks a person at a terminal; an agent gives each answer as a flag, as in
-`sift setup --collection notes=FOLDER --route auto --model voyage-4-nano --ranker none --accept Apache-2.0`.
+(`multilingual-reranker-base`, 1.9 GB), and for an NVIDIA GPU the libraries of the route it runs on (`--route rtx`,
+0.2 GB from NVIDIA). It asks a person at a terminal; an agent gives each answer as a flag, as in
+`sift setup --collection notes=FOLDER --route cpu --model voyage-4-nano --ranker none --accept Apache-2.0`.
 Run again it changes only what the answers change ([docs/interface.md](docs/interface.md) 7).
 
 **Meaning.** With a model set, a sync also encodes every passage and a search fuses both legs. The model runs in

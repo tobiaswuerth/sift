@@ -7,22 +7,23 @@ use serde_json::{Value, from_str, json};
 use sift_cli::arguments::SetupArguments;
 use sift_cli::named::Offering;
 use sift_cli::setup::{Console, Surroundings, setup};
-use sift_encode::worker::WorkerDevice;
 use sift_engine::call::Call;
 use sift_engine::config::{Config, ModelChoice, Origin};
 use sift_engine::fault::Fault;
 use sift_engine::reply::{ModelStatus, Models, Reply, Synced};
 use sift_fetch::progress::Silent;
-use sift_fetch::transport::Transport as _;
 use sift_model::formula::Purpose;
-use sift_testkit::depot::Depot;
+use sift_model::gpu::Gpu;
+use sift_model::libraries::ModelRoute;
 use sift_testkit::tiny::TinyModel;
 use tempfile::TempDir;
 
 use crate::named::{Counter, OFFERED_NAME, Serving};
 use crate::rig::{at, text};
+use crate::wheels::{TABLES, served};
 
 pub(crate) const LICENCE: &str = "MIT";
+pub(crate) const NO_GPU: &str = "no NVIDIA GPU answers here: nvidia-smi lists none";
 
 pub(crate) type Answering = fn(Vec<String>) -> Result<Reply, Fault>;
 pub(crate) type Loading = fn(Duration) -> Result<Reply, Fault>;
@@ -31,6 +32,7 @@ pub(crate) struct Scene {
     pub(crate) counter: Counter,
     pub(crate) folder: TempDir,
     pub(crate) serving: Serving,
+    pub(crate) gpu: Result<Gpu, Fault>,
     pub(crate) answering: Answering,
     pub(crate) loading: Loading,
     pub(crate) invoked: &'static str,
@@ -50,7 +52,7 @@ fn well(names: Vec<String>) -> Reply {
 }
 
 fn running() -> ModelStatus {
-    ModelStatus::Ready { device: "cpu".to_owned() }
+    ModelStatus::Ready { device: "cpu".to_owned(), note: None }
 }
 
 impl Scene {
@@ -64,7 +66,8 @@ impl Scene {
         Ok(Self {
             counter: Counter::holding(model, kind)?,
             folder,
-            serving: Depot::ask,
+            serving: served,
+            gpu: Err(Fault::Failed(NO_GPU.to_owned())),
             answering: |names| Ok(well(names)),
             loading: |_| Ok(Reply::Loaded(Models { model: running(), ranker: running() })),
             invoked: "sift",
@@ -95,7 +98,13 @@ impl Scene {
         let ready = setup(
             &mut Surroundings {
                 home: &self.counter.home,
-                offering: Offering { entries: self.counter.entries(), dial: &dial, onlooker: &mut Silent },
+                offering: Offering {
+                    entries: self.counter.entries(),
+                    libraries: TABLES,
+                    dial: &dial,
+                    onlooker: &mut Silent,
+                },
+                probe: &|| self.gpu.clone(),
                 console: Console {
                     input: &mut input,
                     said: &mut said,
@@ -130,7 +139,7 @@ impl Scene {
     pub(crate) fn kept(&self) -> Config {
         Config {
             collections: [("harbor-notes".to_owned(), Origin::Folder(self.notes()))].into(),
-            device: Some(WorkerDevice::Auto),
+            route: Some(ModelRoute::Cpu),
             ..Config::default()
         }
     }

@@ -8,11 +8,11 @@ pub struct Approved {
 const ANY: &[&str] = &["*"];
 
 pub const APPROVED: &[Approved] = &[
-    Approved { name: "aws-lc-rs", users: &["sift-testkit"] },
+    Approved { name: "aws-lc-rs", users: &["sift-fetch", "sift-testkit"] },
     Approved { name: "blake3", users: &["sift-core", "xtask"] },
     Approved { name: "cfb", users: &["sift-convert"] },
     Approved { name: "encoding_rs", users: &["sift-convert"] },
-    Approved { name: "flate2", users: &["sift-convert"] },
+    Approved { name: "flate2", users: &["sift-convert", "sift-fetch"] },
     Approved { name: "mail-parser", users: &["sift-convert"] },
     Approved { name: "pdfium-render", users: &["sift-convert"] },
     Approved { name: "gif", users: &["sift-convert"] },

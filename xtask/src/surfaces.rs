@@ -113,6 +113,11 @@ pub const SURFACES: &[Surface] = &[
         reads: "what a server sends for a package",
     },
     Surface {
+        package: "crates/fetch",
+        test: "hostile_archives_are_unpacked_as_published_or_refused",
+        reads: "the packed libraries of a route",
+    },
+    Surface {
         package: "crates/tls",
         test: "hostile_certificates_give_an_end_or_none",
         reads: "the end of a certificate",

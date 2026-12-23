@@ -4,8 +4,15 @@ use std::time::Duration;
 pub const SECURE: &str = "https://";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Slice {
+    pub first: u64,
+    pub whole: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Download<'a> {
     pub address: &'a str,
+    pub slice: Option<Slice>,
     pub from: u64,
     pub length: u64,
     pub patience: Duration,
@@ -17,7 +24,7 @@ pub enum Served {
     Part { from: u64 },
     Moved(String),
     Refused(u16),
-    Missized { said: u64 },
+    Missized { length: u64, said: u64 },
     Encoded(String),
 }
 

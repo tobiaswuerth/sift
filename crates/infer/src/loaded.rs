@@ -4,10 +4,11 @@ use sift_core::held::locked;
 use sift_core::num::at;
 use sift_core::time::Clock;
 use sift_model::formula::Purpose;
+use sift_model::libraries::ModelRoute;
 use sift_model::package::Package;
 use sift_proto::message::{Timing, TimingShape};
 
-use crate::session::{Breakdown, Choice, Course, Runtime, Session};
+use crate::session::{Breakdown, Runtime, Session};
 use crate::tether::Vigil;
 
 const TIMED_ROWS: [u32; 3] = [1, 8, 32];
@@ -16,7 +17,7 @@ const TIMED_TOKENS: [u32; 2] = [8, 64];
 struct Makings {
     package: Package,
     runtime: Runtime,
-    device: Choice,
+    route: ModelRoute,
 }
 
 #[derive(Clone)]
@@ -24,27 +25,20 @@ pub struct Loaded {
     seat: Arc<Mutex<Option<Session>>>,
     makings: Arc<Makings>,
     vigil: Option<Arc<Vigil>>,
-    device: &'static str,
     ranks: bool,
     most_rows: u32,
     most_tokens: u32,
 }
 
 impl Loaded {
-    pub fn load(package: &Package, runtime: &Runtime, choice: Choice) -> Result<Self, Breakdown> {
-        let session = runtime.session(package, choice)?;
-        let on_cpu = session.course() == Course::Cpu;
+    pub fn load(package: &Package, runtime: &Runtime, route: ModelRoute) -> Result<Self, Breakdown> {
+        let session = runtime.session(package, route)?;
         let formula = package.formula();
-        let makings = Makings {
-            package: package.clone(),
-            runtime: runtime.clone(),
-            device: if on_cpu { Choice::Cpu } else { Choice::Gpu },
-        };
+        let makings = Makings { package: package.clone(), runtime: runtime.clone(), route };
         Ok(Self {
             seat: Arc::new(Mutex::new(Some(session))),
             makings: Arc::new(makings),
             vigil: None,
-            device: if on_cpu { "cpu" } else { "cuda:0" },
             ranks: formula.kind == Purpose::Ranking,
             most_rows: formula.most_rows(),
             most_tokens: formula.most_tokens,
@@ -62,7 +56,7 @@ impl Loaded {
         let running = self.vigil.as_deref().map(Vigil::running);
         let mut session = match seat.take() {
             Some(session) => session,
-            None => self.makings.runtime.session(&self.makings.package, self.makings.device)?,
+            None => self.makings.runtime.session(&self.makings.package, self.makings.route)?,
         };
         let answered = call(&mut session);
         if answered.as_ref().err().is_none_or(Breakdown::harmless) {
@@ -73,8 +67,8 @@ impl Loaded {
     }
 
     #[must_use]
-    pub const fn device(&self) -> &'static str {
-        self.device
+    pub fn device(&self) -> &'static str {
+        self.makings.route.word()
     }
 
     #[must_use]

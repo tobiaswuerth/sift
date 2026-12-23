@@ -8,7 +8,7 @@ use sift_reach::unanswered::Unanswered;
 use sift_tls::mistrust::Mistrust;
 use sift_tls::trust::Trusted;
 
-use crate::transport::{Arrival, Download, Hurdle, SECURE, Served, Transport, Unreached};
+use crate::transport::{Arrival, Download, Hurdle, SECURE, Served, Slice, Transport, Unreached};
 use crate::unfetched::Unfetched;
 
 pub const CLIENT: &str = concat!("sift/", env!("CARGO_PKG_VERSION"));
@@ -83,9 +83,27 @@ fn ranged(written: &str) -> Option<Ranged> {
     Some(Ranged { from: figure(first)?, last: figure(last), total: figure(total) })
 }
 
-fn sized(claims: [Option<u64>; 3], asked: &Download<'_>, fitting: Served) -> Served {
-    let other = claims.into_iter().flatten().find(|said| *said != asked.length);
-    other.map_or(fitting, |said| Served::Missized { said })
+fn sized(claims: &[Option<u64>], length: u64, fitting: Served) -> Served {
+    let other = claims.iter().flatten().find(|said| **said != length);
+    other.map_or(fitting, |said| Served::Missized { length, said: *said })
+}
+
+fn parted(range: &Ranged, stated: Option<u64>, asked: &Download<'_>) -> Served {
+    let Slice { first, whole } = asked.slice.unwrap_or(Slice { first: 0, whole: asked.length });
+    let within = |place: u64| place.checked_sub(first);
+    let Some(from) = within(range.from) else { return Served::Refused(STATUS_PART) };
+    let ends = range.last.and_then(|last| within(last.saturating_add(1)));
+    let adds = stated.map(|rest| from.saturating_add(rest));
+    let fitting = sized(&[ends, adds], asked.length, Served::Part { from });
+    sized(&[range.total], whole, fitting)
+}
+
+fn wanted_range(asked: &Download<'_>) -> Option<String> {
+    let Some(Slice { first, .. }) = asked.slice else {
+        return (asked.from > 0).then(|| format!("bytes={}-", asked.from));
+    };
+    let last = first.saturating_add(asked.length).saturating_sub(1);
+    Some(format!("bytes={}-{last}", first.saturating_add(asked.from)))
 }
 
 fn answered(response: &Responded, asked: &Download<'_>) -> Served {
@@ -100,12 +118,11 @@ fn answered(response: &Responded, asked: &Download<'_>) -> Served {
     }
     let stated = response.header("content-length").as_deref().and_then(figure);
     if status == STATUS_WHOLE {
-        return sized([stated, None, None], asked, Served::Whole);
+        let length = asked.slice.map_or(asked.length, |slice| slice.whole);
+        return sized(&[stated], length, Served::Whole);
     }
-    let Some(range) = response.header("content-range").as_deref().and_then(ranged) else { return refused };
-    let ends = range.last.map(|last| last.saturating_add(1));
-    let adds = stated.map(|rest| range.from.saturating_add(rest));
-    sized([range.total, ends, adds], asked, Served::Part { from: range.from })
+    let range = response.header("content-range").as_deref().and_then(ranged);
+    range.map_or(refused, |range| parted(&range, stated, asked))
 }
 
 impl Https {
@@ -120,14 +137,12 @@ impl Https {
     }
 
     fn arrived(&self, found: &Hosted<'_>, asked: &Download<'_>) -> Result<Arrival, Unreached> {
-        let range = format!("bytes={}-", asked.from);
+        let range = wanted_range(asked);
         let mut headers = vec![
             Header { name: "user-agent", value: &self.client },
             Header { name: "accept-encoding", value: PLAIN_BYTES },
         ];
-        if asked.from > 0 {
-            headers.push(Header { name: "range", value: &range });
-        }
+        headers.extend(range.as_deref().map(|value| Header { name: "range", value }));
         let asking =
             Outgoing { address: &found.reach, host: found.host, path: found.path, headers: &headers, posted: None };
         let patience = Patience { reach: HTTPS_REACH, greeting: asked.patience, answer: asked.patience };

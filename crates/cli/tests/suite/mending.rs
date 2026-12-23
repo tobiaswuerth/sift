@@ -53,7 +53,7 @@ fn folders_of_one_name_are_offered_names_of_their_own_and_a_taken_name_is_refuse
     fs::create_dir_all(more.join("Harbor Notes"))?;
     fs::create_dir(&long)?;
     let (second, third) = (text(&more.join("Harbor Notes")), text(&long));
-    let answers = format!("NOTES\n\n{second}\nharbor-notes\n\n{third}\n\nNOTES\n\n\n\nnone\nnone\n");
+    let answers = format!("NOTES\n\n{second}\nharbor-notes\n\n{third}\n\nNOTES\n\n\nnone\nnone\n");
     let seen = scene.run(&SetupArguments::default(), Some(&answers));
     assert_eq!(seen.ready, Ok(true), "{}", seen.said);
     assert!(seen.said.contains("`harbor-notes` is the name of NOTES: pick another name"), "{}", seen.said);

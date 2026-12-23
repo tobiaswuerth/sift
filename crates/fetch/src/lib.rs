@@ -4,5 +4,8 @@ pub mod https;
 pub mod progress;
 mod inflow;
 pub mod staged;
+mod digest;
+mod unpacked;
 pub mod fetch;
+pub mod libraries;
 pub mod named;

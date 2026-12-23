@@ -1,5 +1,5 @@
 {"step":"collection","name":"harbor-notes","source":"NOTES","state":"added"}
-{"step":"route","route":"auto","state":"set"}
+{"step":"route","route":"cpu","state":"set","why":"no NVIDIA GPU answers here: nvidia-smi lists none"}
 {"step":"download","package":"tiny-offered","publisher":"example-org","page":"https://huggingface.co/example-org/tiny/tree/0123456789abcdef0123456789abcdef01234567","bytes":83025,"licence":"MIT","state":"brought"}
 {"step":"model","package":"tiny-offered","state":"set"}
 {"step":"ranker","package":null,"state":"set"}

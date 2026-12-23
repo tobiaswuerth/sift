@@ -20,19 +20,19 @@ use sift_testkit::tiny::{TinyModel, WIDE, id, packaged};
 use crate::Tested;
 use crate::rig::{WIDTH, apart, model, model_folder, row, runtime_folder};
 
-struct Ran {
-    code: Option<i32>,
-    messages: Vec<Message>,
-    errors: String,
+pub(crate) struct Ran {
+    pub(crate) code: Option<i32>,
+    pub(crate) messages: Vec<Message>,
+    pub(crate) errors: String,
 }
 
-fn run(folder: &Path, extra: &[&str], input: &[Message]) -> Result<Ran, Box<dyn std::error::Error>> {
+pub(crate) fn run(folder: &Path, extra: &[&str], input: &[Message]) -> Result<Ran, Box<dyn std::error::Error>> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_sift-model"));
     command.arg("--runtime").arg(runtime_folder()?).arg("--package").arg(folder).args(extra);
     ran(command, input)
 }
 
-fn ran(mut command: Command, input: &[Message]) -> Result<Ran, Box<dyn std::error::Error>> {
+pub(crate) fn ran(mut command: Command, input: &[Message]) -> Result<Ran, Box<dyn std::error::Error>> {
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let mut wire = Vec::new();
     for message in input {
@@ -53,7 +53,7 @@ fn ran(mut command: Command, input: &[Message]) -> Result<Ran, Box<dyn std::erro
     Ok(Ran { code: output.status.code(), messages, errors: String::from_utf8_lossy(&output.stderr).into_owned() })
 }
 
-fn hello(token: &str) -> Message {
+pub(crate) fn hello(token: &str) -> Message {
     Message::Hello { version: VERSION, token: token.to_owned() }
 }
 
@@ -162,7 +162,7 @@ fn a_wrong_token_gets_failed_and_a_clean_exit() -> Tested {
     Ok(())
 }
 
-fn reason(ran: &Ran) -> Message {
+pub(crate) fn reason(ran: &Ran) -> Message {
     let reason = ran.errors.trim_end().trim_start_matches("sift-model: ").to_owned();
     Message::Failed { id: 0, reason }
 }
@@ -318,19 +318,6 @@ fn the_entry_command_prints_the_pinned_entry_of_a_tiny_package() -> Tested {
     let files = Disk::from(clock);
     let expected = sift_model::offered::entry(sift_model::provided::PROVIDED, &files, &package, name, deadline)?;
     assert_eq!(String::from_utf8(output.stdout)?, expected);
-    Ok(())
-}
-
-#[test]
-fn the_worker_runs_on_the_device_it_is_given() -> Tested {
-    let (folder, package, _loaded) = model(TinyModel::Qwen3)?;
-    let path = model_folder(&folder, &package);
-    let cpu = run(&path, &["--device", "cpu"], &[hello(""), Message::Bye])?;
-    assert_eq!(cpu.code, Some(0), "{}", cpu.errors);
-    assert!(matches!(cpu.messages.as_slice(), [Message::Ready(_)]));
-    let gpu = run(&path, &["--device", "gpu"], &[])?;
-    assert_eq!(gpu.code, Some(1));
-    assert!(gpu.errors.starts_with("sift-model: no route could run the package: "), "{}", gpu.errors);
     Ok(())
 }
 

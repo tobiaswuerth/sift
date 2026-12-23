@@ -1,6 +1,8 @@
 mod support;
+mod supply;
 mod checking;
 mod fetching;
+mod libraries;
 mod serving;
 mod staging;
 mod naming;
@@ -8,6 +10,8 @@ mod telling;
 mod sentences;
 mod hostile;
 mod crashing;
+mod libraries_kept;
+mod libraries_struck;
 mod wire;
 mod leftover;
 mod peer;

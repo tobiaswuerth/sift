@@ -31,7 +31,7 @@ fn bring(stock: &Stocked, name: &str, listed: Purpose, wanted: Option<Purpose>) 
     let bringing = Bringing {
         files: &stock.files,
         clock: stock.clock.as_ref(),
-        packages: &stock.packages,
+        shelf: &stock.packages,
         dial: &dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
@@ -98,7 +98,7 @@ fn announced(stock: &Stocked, out: &mut dyn Write) -> Result<(), Unfetched> {
     let bringing = Bringing {
         files: &stock.files,
         clock: stock.clock.as_ref(),
-        packages: &stock.packages,
+        shelf: &stock.packages,
         dial: &dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
@@ -131,7 +131,7 @@ fn a_dial_that_fails_is_passed_on() -> Tried<()> {
     let bringing = Bringing {
         files: &stock.files,
         clock: stock.clock.as_ref(),
-        packages: &stock.packages,
+        shelf: &stock.packages,
         dial: &dial,
         patience: STALL_PATIENCE,
         checking: CHECK_PATIENCE,
