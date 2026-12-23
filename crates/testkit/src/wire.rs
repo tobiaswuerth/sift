@@ -139,7 +139,8 @@ fn answer(stream: &TcpStream, routes: &[Route], log: &Log, pause: Duration) -> i
     let (status, body) =
         route.map_or((404, "{\"error\":\"no such route\"}"), |route| (route.status, route.body.as_str()));
     let head = format!(
-        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} X\r\nServer: sift\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n",
         body.len()
     );
     let mut out = stream;

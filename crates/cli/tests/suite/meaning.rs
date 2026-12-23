@@ -5,7 +5,7 @@ use sift_testkit::tiny::{Pooled, TinyModel, packaged};
 
 use crate::rig::{Sandbox, Tested, at, configure_runtime, hits, json, refused, sandbox, sift, text, worker};
 
-fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>> {
+pub(crate) fn modelled() -> Result<(Sandbox, String), Box<dyn std::error::Error>> {
     worker()?;
     let kit = sandbox()?;
     let model = packaged(&kit.root, TinyModel::Qwen3, Pooled::Last)?;

@@ -111,6 +111,9 @@ A collection is encoded by one model: vectors of different models cannot be mixe
   start is tried again after thirty seconds.
 - A worker that answers a batch with a fault of its runtime is ended as well. The sync that fed it waits for the new
   worker and feeds the batch again; a batch that fails three times ends the round, with what is encoded kept.
+- A sync whose encoding ended by a fault answers at once: the merges and joins it had held back run after its answer.
+- A worker ends with its engine: once its input is closed, a call that has not returned within ten seconds no longer
+  keeps the process, and a load that outlasts the ten minutes the engine waits for one does not either.
 - Every wait has a deadline and every queue a bound. A deadline is checked before each read; a read in flight is
   not interrupted.
 - A damaged file costs only its segment: the search, the read or the sync that meets it leaves it out and goes

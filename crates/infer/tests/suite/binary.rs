@@ -187,6 +187,33 @@ fn a_caller_that_hangs_up_mid_message_ends_the_worker_with_an_error() -> Tested 
 }
 
 #[test]
+fn a_worker_whose_engine_is_gone_in_the_middle_of_its_calls_ends() -> Tested {
+    let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_sift-model"))
+        .arg("--runtime")
+        .arg(runtime_folder()?)
+        .arg("--package")
+        .arg(model_folder(&folder, &package))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let (mut to, mut from) = child.stdin.take().zip(child.stdout.take()).ok_or("pipes")?;
+    send(&mut to, &hello(""))?;
+    assert!(matches!(receive(&mut from)?, Some(Message::Ready(_))));
+    let rows = vec![row(&mut Seeded::new(15), 40)?; 8];
+    for id in 1..=6 {
+        send(&mut to, &Message::Encode { call: call(id), rows: rows.clone() })?;
+    }
+    drop((to, from));
+    let output = child.wait_with_output()?;
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{errors}");
+    assert!(errors.starts_with("sift-model: ") && !errors.contains("the caller is gone"), "{errors}");
+    Ok(())
+}
+
+#[test]
 fn listening_on_an_unusable_address_or_without_a_token_exits_with_one() -> Tested {
     let (folder, package, _loaded) = model(TinyModel::Qwen3, Pooled::Last)?;
     let path = model_folder(&folder, &package);

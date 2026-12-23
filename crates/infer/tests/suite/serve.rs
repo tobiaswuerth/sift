@@ -58,7 +58,7 @@ pub(crate) fn replies(
     input: &[u8],
 ) -> Result<Vec<Message>, Box<dyn std::error::Error>> {
     let mut output = Vec::new();
-    serve(loaded, &described(package), TOKEN, &mut &*input, &mut output)?;
+    serve(loaded, &described(package), TOKEN, input, &mut output)?;
     let mut from = output.as_slice();
     let mut found = Vec::new();
     while let Some(message) = receive(&mut from)? {
@@ -173,7 +173,7 @@ fn a_loaded_model_measures_the_shapes_of_a_timing_table_and_sends_it_ready() -> 
     }
     let described = Model { timing, ..described(&package) };
     let mut output = Vec::new();
-    serve(&loaded, &described, TOKEN, &mut encoded(&[hello()])?.as_slice(), &mut output)?;
+    serve(&loaded, &described, TOKEN, encoded(&[hello()])?.as_slice(), &mut output)?;
     let mut from = output.as_slice();
     assert_eq!(receive(&mut from)?, Some(Message::Ready(described)));
     Ok(())
@@ -285,13 +285,13 @@ fn a_session_cut_off_in_a_message_or_unable_to_write_is_an_error() -> Tested {
     let mut wire = encoded(&[hello(), Message::Encode { call: call(1), rows: vec![vec![1, 2]] }])?;
     wire.truncate(wire.len() - 3);
     let mut output = Vec::new();
-    let cut = serve(&loaded, &described(&package), TOKEN, &mut wire.as_slice(), &mut output);
+    let cut = serve(&loaded, &described(&package), TOKEN, wire.as_slice(), &mut output);
     assert_eq!(cut.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::UnexpectedEof));
     let greeting = encoded(&[hello()])?;
-    let refused = serve(&loaded, &described(&package), TOKEN, &mut greeting.as_slice(), &mut Closed);
+    let refused = serve(&loaded, &described(&package), TOKEN, greeting.as_slice(), &mut Closed);
     assert_eq!(refused.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::BrokenPipe));
     let wrong = encoded(&[Message::Bye])?;
-    let failed = serve(&loaded, &described(&package), TOKEN, &mut wrong.as_slice(), &mut Closed);
+    let failed = serve(&loaded, &described(&package), TOKEN, wrong.as_slice(), &mut Closed);
     assert_eq!(failed.err().as_ref().map(io::Error::kind), Some(io::ErrorKind::BrokenPipe));
     Ok(())
 }

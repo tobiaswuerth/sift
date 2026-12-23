@@ -60,9 +60,9 @@ impl Calls {
         held
     }
 
-    fn hear(&self, from: &mut (dyn Read + Send)) {
+    fn hear(&self, mut from: impl Read) {
         loop {
-            let heard = receive(from);
+            let heard = receive(&mut from);
             let mut held = self.until(locked(&self.held), |held| held.full() && !held.gone);
             match heard {
                 Ok(Some(Message::Bye) | None) => held.read = true,
@@ -98,16 +98,16 @@ pub fn serve(
     model: &Loaded,
     described: &Model,
     token: &str,
-    from: &mut (dyn Read + Send),
+    mut from: impl Read + Send,
     to: &mut dyn Write,
 ) -> io::Result<()> {
-    if !welcome(described, token, from, to)? {
+    if !welcome(described, token, &mut from, to)? {
         return Ok(());
     }
     answer_all(model, described, from, to)
 }
 
-fn welcome(described: &Model, token: &str, from: &mut (dyn Read + Send), to: &mut dyn Write) -> io::Result<bool> {
+fn welcome(described: &Model, token: &str, from: &mut impl Read, to: &mut dyn Write) -> io::Result<bool> {
     let greeted = receive(from)?;
     let welcome =
         matches!(&greeted, Some(Message::Hello { version, token: given }) if *version == VERSION && same(given, token));
@@ -119,7 +119,7 @@ fn welcome(described: &Model, token: &str, from: &mut (dyn Read + Send), to: &mu
     Ok(false)
 }
 
-fn answer_all(model: &Loaded, described: &Model, from: &mut (dyn Read + Send), to: &mut dyn Write) -> io::Result<()> {
+fn answer_all(model: &Loaded, described: &Model, from: impl Read + Send, to: &mut dyn Write) -> io::Result<()> {
     let calls = Calls::default();
     let answered = alongside(vec![|| calls.hear(from)], || {
         let done = answer(model, described, &calls, to);

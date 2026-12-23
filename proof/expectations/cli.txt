@@ -67,7 +67,7 @@ c0553323f5b4794a14e3e084711d73b3 tests/suite/meaning.rs::a_model_may_run_on_a_wo
 c2772305fb2e2b32fea3c16f7b0e0d9b tests/suite/meaning.rs::a_ranking_model_may_run_on_a_worker_of_another_machine_and_clearing_it_clears_the_worker
 9b5bfc2a4991278c059c8a9d6bebfdc7 tests/suite/meaning.rs::a_sync_that_waits_for_words_only_still_finds_by_words
 30cc01675ae10ded4a5c1fb53529bc0c tests/suite/meaning.rs::a_sync_with_a_model_encodes_every_passage_and_a_search_answers_by_meaning
-60e8d32a10bef97e1d8b429ad5f66823 tests/suite/meaning.rs::modelled
+78c93ae1474decff582219982303fa80 tests/suite/meaning.rs::modelled
 99d63854ed72ae916945aeddc9a71ef4 tests/suite/meaning.rs::ranking
 600af20a24256253a6ddc0f20544639f tests/suite/moving.rs::a_home_copied_while_no_engine_runs_opens_and_answers
 5e230ad46b8d28cfddb29585283360e9 tests/suite/moving.rs::a_move_needs_a_collection_with_a_folder_source
@@ -105,6 +105,14 @@ e77825fc0197c3884bf99c6c28d19fd4 tests/suite/reads.rs::read
 9896f24208533c57ca6e1059cb361c2d tests/suite/reads.rs::read_with_find_lists_the_numbered_lines_holding_the_text
 076e2ac496f2349bd83b7b65c5bbd26b tests/suite/reads.rs::read_with_outline_lists_the_headings_and_their_sections
 112a69a017f633e66aa022faa0a6b124 tests/suite/reads.rs::ready
+14a91a08763a07a6644666bb6adcefea tests/suite/renewed.rs::Relay::drop
+fa9df2a16ab8f10014699825067a16c7 tests/suite/renewed.rs::Relay::ending_the_first
+98ddaf5a1898ba8c58ed4371b9d4ca39 tests/suite/renewed.rs::Started::anew
+76a6bd5f12da8114a1f183ec065eb977 tests/suite/renewed.rs::Started::count
+ce9e42bb4ad3d849bbcd18b30d4637ed tests/suite/renewed.rs::Started::end
+daec4629f573d2e9dfa30d53767df793 tests/suite/renewed.rs::a_sync_outlives_a_model_worker_that_is_ended_in_the_middle_of_its_first_batch
+95fc869c88f2ebdf04bdb9cea7e1921b tests/suite/renewed.rs::passed
+83fd8bba072cd968c82e04d5506f5fd2 tests/suite/renewed.rs::relayed
 6f17f2ad35695c7e091909ca37105431 tests/suite/rig.rs::Sandbox::drop
 0dc4e0d95b0ae516a320d3f7b21923ae tests/suite/rig.rs::at
 90f6146fe0a5555221f386467f319718 tests/suite/rig.rs::binary

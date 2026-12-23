@@ -10,6 +10,7 @@ use sift_tls::trust::Trusted;
 use crate::http::secured::Roots;
 
 pub(crate) const JSON: &str = "application/json";
+pub(crate) const DOOR_SIGN: &str = "sift";
 pub(crate) const MISSING_TOKEN: &str = "the token is missing or wrong: send Authorization: Bearer TOKEN";
 pub(crate) const UNCHECKED_TOKEN: &str =
     "tokens cannot be checked here just now: try again later, or tell whoever runs this sift";
@@ -62,6 +63,7 @@ pub(crate) type Verifier = Arc<dyn Fn(&str) -> Result<Granted, Answered> + Send 
 pub(crate) enum Posted {
     Unreachable(String),
     Gone(String),
+    Foreign(String),
     Failed(String),
 }
 
@@ -69,14 +71,14 @@ impl From<Posted> for Fault {
     fn from(posted: Posted) -> Self {
         match posted {
             Posted::Unreachable(reason) | Posted::Gone(reason) => Self::Unreachable(reason),
-            Posted::Failed(reason) => Self::Failed(reason),
+            Posted::Foreign(reason) | Posted::Failed(reason) => Self::Failed(reason),
         }
     }
 }
 
 #[derive(Clone, Copy)]
 pub(crate) enum Assurance<'a> {
-    Plain,
+    Signed,
     Named(&'a Trusted),
     Platform { roots: &'a Roots, near: Nearness },
 }

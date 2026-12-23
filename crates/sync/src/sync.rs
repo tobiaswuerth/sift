@@ -160,8 +160,10 @@ impl Draining<'_> {
             if self.step == Phased::Waiting && self.words()? {
                 continue;
             }
-            let folding = folds(self.chain, self.run)?;
-            self.folding = folding;
+            if !encoding_stopped(self.run) {
+                folds(self.chain, self.run)?;
+            }
+            self.folding = !locked(&self.run.folding).is_empty();
             if self.finish() {
                 break;
             }
@@ -281,8 +283,12 @@ impl Draining<'_> {
         }
         let complete = attach(pass)?;
         release(pass, &complete);
-        joins(&self.run.collection)
+        if pass.stopped() { Ok(()) } else { joins(&self.run.collection) }
     }
+}
+
+fn encoding_stopped(run: &Run) -> bool {
+    run.encoding.as_ref().is_some_and(|pass| pass.stopped())
 }
 
 fn feed_more(run: &Run, chain: &Arc<Chain<Work>>) {
@@ -325,7 +331,7 @@ fn broke(chain: &Chain<Work>, run: &Run) -> bool {
     true
 }
 
-fn folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<bool, Failure> {
+fn folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<(), Failure> {
     let snapshot = run.collection.snapshot();
     let tight = crowd(run) > MOST_LIVE;
     let mut folding = locked(&run.folding);
@@ -349,5 +355,5 @@ fn folds(chain: &Arc<Chain<Work>>, run: &Run) -> Result<bool, Failure> {
         ask_work(run);
         chain.feed(MERGE, Work::Word(Word::Fold(fold)), 1);
     }
-    Ok(!folding.is_empty())
+    Ok(())
 }

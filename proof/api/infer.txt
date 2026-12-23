@@ -28,7 +28,7 @@ crate::serve::QUEUED const usize
 crate::serve::REPORT_QUEUE const usize
 crate::serve::answering fn answering (model : & Loaded , described : & Model , token : & str , callers : & mut dyn Iterator < Item = io :: Result < TcpStream > > , log : & mut dyn Write ,) -> io :: Result < () >
 crate::serve::listen fn listen (model : & Loaded , described : & Model , token : & str , address : & str , log : & mut dyn Write) -> io :: Result < () >
-crate::serve::serve fn serve (model : & Loaded , described : & Model , token : & str , from : & mut (dyn Read + Send) , to : & mut dyn Write ,) -> io :: Result < () >
+crate::serve::serve fn serve (model : & Loaded , described : & Model , token : & str , mut from : impl Read + Send , to : & mut dyn Write ,) -> io :: Result < () >
 crate::session mod
 crate::session::Breakdown enum {Library { path : PathBuf , cause : String }, Runtime (String), Empty, Shape (String), Reference { cosine : f64 , bound : f64 }, Score { gap : f64 , bound : f64 }, Number, Length, Long { tokens : usize , most : usize }, Unknown { id : u32 , known : u32 }, Engines { folder : PathBuf , refused : Vec < EngineRefusal > }, Unavailable (Vec < Rejection >), Unranked}
 crate::session::Breakdown::harmless const fn harmless (& self) -> bool
@@ -48,3 +48,8 @@ crate::session::Session struct
 crate::session::Session::course const fn course (& self) -> Course
 crate::session::Session::embed fn embed (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < Vec < f32 > > , Breakdown >
 crate::session::Session::score fn score (& mut self , rows : & [Vec < u32 >]) -> Result < Vec < f32 > , Breakdown >
+crate::tether mod
+crate::tether::LOADING const Duration
+crate::tether::PARTING const Duration
+crate::tether::Tethered struct < Input >
+crate::tether::tethered fn tethered < Input , Outcome > (input : Input , clock : & Arc < dyn Clock > , work : impl FnOnce (Tethered < Input >) -> Outcome + Send + 'static ,) -> io :: Result < Outcome > where Input : Send + 'static , Outcome : Send + 'static ,
